@@ -30,8 +30,8 @@ from hearthprobe_binary_defs import (
 PAGE_SIZE: int = os.sysconf("SC_PAGE_SIZE") if hasattr(os, "sysconf") else 4096
 MAP_LIMIT: int = 2 * 1024 * 1024
 MAX_VMA_COUNT: int = 2048
-MAX_BATCH_PAGES: int = 16
-MAX_PROC_READ_BYTES: int = 256 * 1024
+MAX_BATCH_PAGES: int = 64
+MAX_PROC_READ_BYTES: int = 1024 * 1024
 
 SYS_LIB_PREFIXES: tuple[str, ...] = (
     "/usr/lib/",
@@ -100,6 +100,7 @@ MEM_RULE_IDS: frozenset[str] = frozenset({
     "mem.running_exe_hearthprobe",
     "mem.memfd_fileless_exec",
     "mem.deleted_running_exe",
+    "mem.spoofed_tmp_mount_exe",
     "mem.cow_text_patch",
     "mem.anon_exec_raw_syscalls",
     "mem.reflective_elf",
@@ -421,6 +422,75 @@ def _has_valid_elf_magic_anywhere(buf: bytes) -> bool:
         start = pos + 4
 
 
+_EXEC_FAST_NEEDLES: tuple[bytes, ...] = (
+    b"\x0f\x05",
+    b"\x0f\x34",
+    b"\xcd\x80",
+    b"\x01\x00\x00\xd4",
+    b"\x7fELF",
+    b"/lib64/",
+    b".dynsym",
+    b"shadow",
+    b"beacon.",
+    b"agent-c2.",
+    b"ld_preload",
+    b"authorized_keys",
+    b"id_rsa",
+)
+
+
+def _is_uniform_filler_page(page: bytes) -> bool:
+    """Fast C-speed check for uniform 1-byte or 2-byte filler/NOP sled pages."""
+    n = len(page)
+    if n == 0:
+        return True
+    if page == page[:1] * n:
+        return True
+    return n >= 2 and (n % 2 == 0) and page == page[:2] * (n // 2)
+
+
+def compact_anon_exec_pages(pages_by_va: dict[int, bytes], *, max_out_pages: int = 64) -> bytes:
+    """Compact up to 1 MiB of resident anonymous exec pages without missing interior payloads (RC-15)."""
+    if not pages_by_va:
+        return b""
+    vas = sorted(pages_by_va)
+    if len(vas) <= max_out_pages:
+        return b"".join(pages_by_va[va] for va in vas)
+    priority: list[int] = [vas[0]]
+    seen: set[int] = {vas[0]}
+    non_filler: list[int] = []
+    for va in vas[1:]:
+        pg = pages_by_va[va]
+        if _is_uniform_filler_page(pg):
+            continue
+        low_hit = any(tok in pg for tok in _EXEC_FAST_NEEDLES)
+        if low_hit and len(priority) < max_out_pages:
+            priority.append(va)
+            seen.add(va)
+        else:
+            non_filler.append(va)
+    rem = max_out_pages - len(priority)
+    if rem > 0 and non_filler:
+        if len(non_filler) <= rem:
+            for va in non_filler:
+                if va not in seen:
+                    priority.append(va)
+                    seen.add(va)
+        else:
+            step = max(1, len(non_filler) // rem)
+            for idx in range(0, len(non_filler), step):
+                va = non_filler[idx]
+                if va not in seen:
+                    priority.append(va)
+                    seen.add(va)
+                if len(priority) >= max_out_pages:
+                    break
+            if non_filler[-1] not in seen and len(priority) < max_out_pages:
+                priority.append(non_filler[-1])
+    priority.sort()
+    return b"".join(pages_by_va[va] for va in priority)
+
+
 def has_headerless_elf_morphology(buf: bytes) -> bool:
     """Detect reflective ELF / SHELF images even when the 64-byte \\x7fELF header is erased."""
     if len(buf) < 256:
@@ -428,7 +498,7 @@ def has_headerless_elf_morphology(buf: bytes) -> bool:
     if _has_valid_elf_magic_anywhere(buf):
         return True
     # Check page-aligned windows (handles zero/NOP sleds before a headerless reflective ELF)
-    for base in range(0, min(len(buf), 131072), PAGE_SIZE):
+    for base in range(0, min(len(buf), 262144), PAGE_SIZE):
         if base + 0x40 + 56 * 3 > len(buf):
             break
         if buf[base : base + 16] == b"\x00" * 16:
@@ -578,8 +648,8 @@ def analyze_anon_exec_bytes(
     # 3. Obfuscated/decrypted payloads (XOR/RC4/C2/cred markers) across sampled buffer
     low = buf.lower()
     marker_hits = sum(1 for m in _RAW_EXEC_IOC_MARKERS if m in low)
-    xor_tag, xor_matches, _ = _recover_xor_rodata(buf[:131072], "mem")
-    rc4_hits = _detect_rc4_ksa_sbox([buf[:131072]])
+    xor_tag, xor_matches, _ = _recover_xor_rodata(buf[:262144], "mem")
+    rc4_hits = _detect_rc4_ksa_sbox([buf[:262144]])
     if marker_hits >= 1 or (xor_tag is not None and xor_matches) or rc4_hits:
         findings.append(MemFinding(
             rule_id="mem.anon_exec_obfuscated_payload",
@@ -635,8 +705,10 @@ def to_immune_threat_delta(report: InspectionReport) -> dict[str, float]:
     if rules & {"mem.cow_text_patch", "mem.anon_exec_raw_syscalls", "mem.got_plt_hijack", "mem.sleep_obfuscation_flip"}:
         delta["writable_code"] = 1.0
         delta["new_code"] = 1.0
-    if "mem.rogue_shared_object" in rules:
+    if "mem.rogue_shared_object" in rules or "mem.spoofed_tmp_mount_exe" in rules:
         delta["mapped_temp"] = 1.0
+    if "mem.spoofed_tmp_mount_exe" in rules:
+        delta["volatile"] = 1.0
     if "mem.ai_apt_fileless_agent" in rules:
         delta["cred_or_decoy_touch"] = 1.0
         delta["volatile"] = 1.0

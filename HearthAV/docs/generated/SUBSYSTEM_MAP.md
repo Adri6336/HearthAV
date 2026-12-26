@@ -162,7 +162,7 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`adaptive.py`](../../src/monitoring/adaptive.py) | 709 | 2 | 2 | — | 5 | Tiny local online autoencoders. Decisions here can request review only. |
-| [`behavior.py`](../../src/monitoring/behavior.py) | 1040 | 1 | 7 | `FFI` | 12 | Defensive observations only. No process intervention or collection of raw arguments. |
+| [`behavior.py`](../../src/monitoring/behavior.py) | 1097 | 1 | 7 | `FFI` | 12 | Defensive observations only. No process intervention or collection of raw arguments. |
 | [`browser.py`](../../src/monitoring/browser.py) | 411 | 1 | 3 | — | 4 | Observe browser code and bridge manifests, without opening user browsing stores. |
 | [`deception.py`](../../src/monitoring/deception.py) | 1038 | 3 | 7 | `FFI` | 16 | Local file and endpoint monitoring with heuristic alerts. |
 | [`deception_attribution.py`](../../src/monitoring/deception_attribution.py) | 641 | 1 | 1 | — | 0 | Same-UID /proc, mountinfo, Flatpak/AppImage, and backup-session attribution for traps. |
@@ -170,8 +170,8 @@ flowchart LR
 | [`deception_evidence.py`](../../src/monitoring/deception_evidence.py) | 449 | 2 | 1 | — | 0 | Pure statistical and heuristic evidence scoring engine for intrusion traps. |
 | [`intake.py`](../../src/monitoring/intake.py) | 91 | 0 | 6 | — | 1 | Explicit file staging. Never execute, extract, or grant kernel permissions. |
 | [`intake_policy.py`](../../src/monitoring/intake_policy.py) | 159 | 2 | 3 | — | 1 | Managed intake origin vocabulary, held-file classification and release assessment. |
-| [`mem_inspector.py`](../../src/monitoring/mem_inspector.py) | 1117 | 1 | 2 | `FFI` | 1 | HearthMem v1: Battery-optimized 3-tier dual-plane live process memory inspector. |
-| [`mem_inspector_rules.py`](../../src/monitoring/mem_inspector_rules.py) | 643 | 1 | 2 | — | 1 | Pure Layer-1 rules, bounded procfs/ELF parsers, and privacy-safe memory analyzers for HearthMem. |
+| [`mem_inspector.py`](../../src/monitoring/mem_inspector.py) | 1230 | 1 | 2 | `FFI` | 1 | HearthMem v1: Battery-optimized 3-tier dual-plane live process memory inspector. |
+| [`mem_inspector_rules.py`](../../src/monitoring/mem_inspector_rules.py) | 715 | 1 | 2 | — | 1 | Pure Layer-1 rules, bounded procfs/ELF parsers, and privacy-safe memory analyzers for HearthMem. |
 | [`monitor.py`](../../src/monitoring/monitor.py) | 1892 | 0 | 16 | `subproc` | 30 | Unprivileged session monitor. Live file events take priority over scheduled scans. |
 | [`mountpolicy.py`](../../src/monitoring/mountpolicy.py) | 129 | 3 | 1 | — | 1 | Verify an optional, administrator-provisioned mount. Never mount or remount. |
 | [`preservation.py`](../../src/monitoring/preservation.py) | 394 | 4 | 2 | — | 5 | Create, verify or recover a detached Documents snapshot into a fresh review directory. |

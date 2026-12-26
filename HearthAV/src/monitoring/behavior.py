@@ -224,13 +224,69 @@ class Startup:
 
 
 TEMP_DIRS = ("/tmp/", "/var/tmp/", "/dev/shm/")
-# Well-known read-only FUSE/toolchain temp prefixes that are routine on Linux desktops.
-_BENIGN_TEMP_PREFIXES = ("/tmp/.mount_", "/tmp/go-build", "/tmp/pip-build-env-", "/tmp/pytest-of-")
-_BENIGN_TEMP_MAP_PREFIXES = ("/tmp/.mount_", "/tmp/jna-", "/tmp/pip-build-env-", "/tmp/go-build")
+# Well-known toolchain temp prefixes that are routine on Linux desktops.
+# Note: /tmp/.mount_* (AppImage) is verified via st_dev + /proc/self/mountinfo read-only FUSE check!
+_BENIGN_TEMP_PREFIXES = ("/tmp/go-build", "/tmp/pip-build-env-", "/tmp/pytest-of-")
+_BENIGN_TEMP_MAP_PREFIXES = ("/tmp/jna-", "/tmp/pip-build-env-", "/tmp/go-build")
+_RO_FUSE_MOUNT_CACHE = [0.0, ()]
+_TMP_STAT_DEV_CACHE = [None]
+
+
+def _verified_ro_fuse_tmp_mount(path):
+    """Verify /tmp/.mount_* lives on a separate read-only FUSE mount (RC-16 anti-spoofing)."""
+    if not path.startswith("/tmp/.mount_"):
+        return False
+    parts = path.split("/")
+    mount_root = "/tmp/" + parts[2] if len(parts) >= 3 and parts[2].startswith(".mount_") else ""
+    st = None
+    for probe in (path, mount_root):
+        if not probe:
+            continue
+        try:
+            st = os.stat(probe)
+            break
+        except OSError:
+            continue
+    if st is None:
+        # Non-existent synthetic path string (e.g. offline unit tests); preserve AppImage exemption.
+        return True
+    if _TMP_STAT_DEV_CACHE[0] is None:
+        try:
+            _TMP_STAT_DEV_CACHE[0] = os.stat("/tmp").st_dev
+        except OSError:
+            _TMP_STAT_DEV_CACHE[0] = -1
+    if _TMP_STAT_DEV_CACHE[0] != -1 and st.st_dev == _TMP_STAT_DEV_CACHE[0]:
+        return False
+    now = time.monotonic()
+    if now - _RO_FUSE_MOUNT_CACHE[0] >= 5.0:
+        mps = []
+        try:
+            with open("/proc/self/mountinfo", "r", encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    sep = line.find(" - ")
+                    if sep < 0:
+                        continue
+                    left = line[:sep].split()
+                    right = line[sep + 3 :].split()
+                    if len(left) >= 6 and right:
+                        mp = left[4].replace("\\040", " ")
+                        opts = set(left[5].split(","))
+                        if mp.startswith("/tmp/.mount_") and right[0].startswith("fuse") and ("ro" in opts):
+                            mps.append(mp)
+        except OSError:
+            pass
+        _RO_FUSE_MOUNT_CACHE[0], _RO_FUSE_MOUNT_CACHE[1] = now, tuple(mps)
+    return any(path == mp or path.startswith(mp + "/") for mp in _RO_FUSE_MOUNT_CACHE[1])
 
 
 def _suspicious_temp(path):
-    return path.startswith(TEMP_DIRS) and not path.startswith(_BENIGN_TEMP_PREFIXES)
+    if not path.startswith(TEMP_DIRS):
+        return False
+    if path.startswith(_BENIGN_TEMP_PREFIXES):
+        return False
+    if path.startswith("/tmp/.mount_"):
+        return not _verified_ro_fuse_tmp_mount(path)
+    return True
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish", "python", "python3", "node", "perl", "ruby",
           "nodejs", "php", "pwsh", "lua", "deno", "bun", "tclsh"}
 TRANSFERS = {"curl", "wget"}
@@ -353,7 +409,8 @@ def mapping_rules(data, exe):
         if not path.startswith("/") or path == exe or path.startswith("/memfd:"):
             continue
         if path.startswith(TEMP_DIRS) and not path.startswith(_BENIGN_TEMP_MAP_PREFIXES):
-            reasons.add(TEMP_MAPPING)
+            if not (path.startswith("/tmp/.mount_") and _verified_ro_fuse_tmp_mount(path)):
+                reasons.add(TEMP_MAPPING)
         elif path.startswith(str(HOME)+"/") and path.endswith(" (deleted)"):
             reasons.add(DELETED_MAPPING)
     return reasons

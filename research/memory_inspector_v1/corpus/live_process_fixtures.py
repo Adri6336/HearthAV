@@ -637,8 +637,8 @@ def spawn_all_fixtures(work_dir: Path) -> tuple[list[LiveFixture], list[LiveFixt
     ext4_got_lib = home_bin_dir / "libbenign_got.so"
     shutil.copy2(bins["got_lib"], ext4_got_lib)
 
-    # Benign tmpfs mount prefix explicitly allowed by behavior.py (_BENIGN_TEMP_PREFIXES = "/tmp/.mount_")
-    tmpfs_benign_dir = Path("/tmp/.mount_hearth_benign_app")
+    # Benign tmpfs build prefix explicitly allowed by behavior.py (avoids spoofing /tmp/.mount_ AppImage FUSE!)
+    tmpfs_benign_dir = Path("/tmp/pytest-of-hearthmem_tmpfs")
     tmpfs_benign_dir.mkdir(parents=True, exist_ok=True)
     tmpfs_clean_bin = tmpfs_benign_dir / "clean_tmpfs_app"
     shutil.copy2(bins["clean_host"], tmpfs_clean_bin)

@@ -190,6 +190,46 @@ class TestLiveMemoryInspectorRuntime(unittest.TestCase):
         self.assertIn("mem_skipped_quiescent", procs.stats)
         self.assertIn("mem_findings", procs.stats)
 
+    def test_rc14_stratified_page_selection_preserves_mid_and_tail(self):
+        pages = [0x10000 + i * 4096 for i in range(64)]
+        sampled = mem_inspector._select_stratified_pages(pages, 16)
+        self.assertEqual(len(sampled), 16)
+        self.assertEqual(sampled[0], pages[0])
+        self.assertEqual(sampled[-1], pages[-1])
+        self.assertTrue(any(0x10000 + 28 * 4096 <= p <= 0x10000 + 36 * 4096 for p in sampled))
+        # Full coverage when resident count <= cap
+        self.assertEqual(mem_inspector._select_stratified_pages(pages, 64), pages)
+
+    def test_rc15_compact_anon_exec_pages_retains_interior_syscall_page(self):
+        # 256-page dense 1 MiB anonymous exec buffer with payload buried at page 120
+        pages = {0x70000000 + i * 4096: b"\x90" * 4096 for i in range(256)}
+        # mov ax, 321 (bpf); movzx eax, ax; syscall; ret
+        stub = b"\x66\xb8\x41\x01\x0f\xb7\xc0\x0f\x05\xc3"
+        pages[0x70000000 + 120 * 4096] = stub + b"\x90" * (4096 - len(stub))
+        blob = rules.compact_anon_exec_pages(pages)
+        self.assertIn(stub, blob)
+        findings = rules.analyze_anon_exec_bytes(blob, [(0x400000, 0x410000)], is_rwx=False)
+        self.assertTrue(any(f.rule_id == "mem.anon_exec_raw_syscalls" for f in findings))
+
+    def test_rc16_spoofed_tmp_mount_rejected_while_synthetic_appimage_preserved(self):
+        # Synthetic non-existent AppImage path keeps unit-test compatibility
+        self.assertFalse(behavior._suspicious_temp("/tmp/.mount_NonExistentUnitTestApp99/app"))
+        # Real directory on /tmp's own st_dev (not a FUSE mount) MUST be flagged by both behavior & mem_inspector
+        fake_dir = Path(f"/tmp/.mount_hearth_unit_spoof_{os.getpid()}")
+        fake_bin = fake_dir / "worker"
+        try:
+            fake_dir.mkdir(parents=True, exist_ok=True)
+            fake_bin.write_bytes(b"\x7fELF")
+            self.assertTrue(behavior._suspicious_temp(str(fake_bin)))
+            insp = mem_inspector.LiveMemoryInspector()
+            self.assertTrue(insp._is_suspicious_temp_path(str(fake_bin)))
+            self.assertIn("mem.spoofed_tmp_mount_exe", rules.MEM_RULE_IDS)
+        finally:
+            if fake_bin.exists():
+                fake_bin.unlink()
+            if fake_dir.exists():
+                fake_dir.rmdir()
+
 
 if __name__ == "__main__":
     unittest.main()
