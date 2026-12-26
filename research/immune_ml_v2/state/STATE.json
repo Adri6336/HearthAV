@@ -2,9 +2,9 @@
   "program": "HearthImmune ML v2 (Session 4) \u2014 Battery-Efficient Liquid/Event-Driven ML & Closed-Loop Active Healing R&D",
   "branch": "research/immune-ml-v2",
   "started_at": "2026-12-26 00:08:06 UTC",
-  "updated_at": "2026-12-26 00:26:23 UTC",
+  "updated_at": "2026-12-26 00:39:17 UTC",
   "status": "RUNNING",
-  "current_phase": "Phase 4 \u00b7 H6 Independent Read-Only Red-Team Adversarial Wargame (Law 4)",
+  "current_phase": "Phase 5 \u00b7 H7 Blue-Team Structural Remediation (RC-1..RC-10) & Law 5 Prep",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none)",
@@ -72,14 +72,14 @@
     {
       "name": "Independent Red-Team Reviewer",
       "branch": "research/imm-ml/redteam",
-      "status": "ACTIVE",
-      "focus": "Read-only SHA-256 disjoint adversarial evasion, boiling-frog poisoning, sleep-gap & battery-drain DoS wargame"
+      "status": "DONE",
+      "focus": "Completed Law 4 Wargame (H6): honest REJECT verdict (13/50 held, 10 root causes RC-1..RC-10); standing by for Law 5 re-audit."
     },
     {
       "name": "Blue-Team Hardening Engineer",
       "branch": "research/imm-ml/blue-hardening",
-      "status": "PENDING",
-      "focus": "Root-cause remediation of Red-Team findings & Law 5 unseen generalization verification"
+      "status": "ACTIVE",
+      "focus": "Engineering structural H7 architecture & engine fixes for RC-1..RC-10 without overfitting."
     }
   ],
   "git": {
@@ -88,20 +88,21 @@
     "research_branches": [
       {
         "name": "research/immune-ml-v2",
-        "sha": "c82a48c",
-        "when": "16 minutes ago",
-        "subject": "chore(immune-ml-v2): boot Session 4 scientific toolkit, literature review, 8-metric spec & H1-H7"
+        "sha": "e0c7760",
+        "when": "13 minutes ago",
+        "subject": "feat(immune-ml-v2): H1-H5 ablation & production Delta-LIF INT8 Liquid-CT HearthImmune sentinel (99.69% KVM)"
       },
       {
         "name": "research/scanner-v5",
         "sha": "a5186bf",
-        "when": "44 minutes ago",
+        "when": "56 minutes ago",
         "subject": "docs(readme): bump Desktop to 4.1.0~rc2~dev6.4.5, document Custom Scanner v5 & refresh live GTK 3 screenshots"
       }
     ],
-    "commits_ahead_of_main": 1,
+    "commits_ahead_of_main": 2,
     "recent_commits": [
-      "c82a48c (HEAD -> research/immune-ml-v2) chore(immune-ml-v2): boot Session 4 scientific toolkit, literature review, 8-metric spec & H1-H7"
+      "e0c7760 (HEAD -> research/immune-ml-v2) feat(immune-ml-v2): H1-H5 ablation & production Delta-LIF INT8 Liquid-CT HearthImmune sentinel (99.69% KVM)",
+      "c82a48c chore(immune-ml-v2): boot Session 4 scientific toolkit, literature review, 8-metric spec & H1-H7"
     ]
   }
 }

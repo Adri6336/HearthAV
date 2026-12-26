@@ -1,8 +1,8 @@
 # HearthImmune ML v2 (Session 4) — Scientific Lab Notebook
 
 - **Branch:** `research/immune-ml-v2`
-- **Status:** `RUNNING` — Phase 3 · H5 Production Integration (hearth_immune_ml.py + ImmuneEngine + KVM Verification)
-- **Started:** 2026-12-26 00:08:06 UTC · **Last Updated:** 2026-12-26 00:26:23 UTC
+- **Status:** `RUNNING` — Phase 4 · H6 Independent Read-Only Red-Team Adversarial Wargame (Law 4)
+- **Started:** 2026-12-26 00:08:06 UTC · **Last Updated:** 2026-12-26 00:39:17 UTC
 - **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none), runs: 5)
 
 ## Headline HearthImmune ML & Battery Efficiency KPI Progression (KVM VM Measured)
@@ -31,9 +31,9 @@
 | **H2** | S4-C1 | **REJECTED** | `research/imm-ml/ml-architectures` | `—` | Dense ODE-Solved Liquid Time-Constant Network (Hasani et al., AAAI 2021) |
 | **H3** | S4-C1 | **ACCEPTED** | `research/imm-ml/ml-architectures` | `—` | Head-to-Head Edge ML Ablation: OnlineHD, minGRU, minGRU-CT, and Dense CfC |
 | **H4** | S4-C2 | **REVISED** | `research/imm-ml/ml-architectures` | `—` | Sparse Event-Driven Quantized Delta-LIF-NCP-CfC Architecture |
-| **H5** | S4-C3 | **ACCEPTED** | `research/imm-ml/immune-fusion` | `—` | Anchor-Bounded Conformal PID + Anytime-Valid e-Process Closed-Loop Healing Bridge |
-| **H6** | S4-C4 | **PROPOSED** | `research/imm-ml/redteam` | `—` | Independent Read-Only Red-Team Adversarial Wargame (Law 4) |
-| **H7** | S4-C5 | **PROPOSED** | `research/imm-ml/blue-hardening` | `—` | Blue-Team Root-Cause Hardening & Law 5 Unseen Generalization Audit |
+| **H5** | S4-C3 | **REVISED** | `research/imm-ml/immune-fusion` | `—` | Anchor-Bounded Conformal PID + Anytime-Valid e-Process Closed-Loop Healing Bridge |
+| **H6** | S4-C4 | **ACCEPTED** | `research/imm-ml/redteam` | `—` | Independent Read-Only Red-Team Adversarial Wargame (Law 4) |
+| **H7** | S4-C5 | **TESTING** | `research/imm-ml/blue-hardening` | `—` | Blue-Team Root-Cause Hardening & Law 5 Unseen Generalization Audit |
 | **H4b** | S4-C2 | **ACCEPTED** | `research/imm-ml/ml-architectures` | `—` | Quiescent-Margin & Early-Onset Calibrated INT8 Delta-LIF-NCP-CfC |
 
 ### H1: Stateless Autoencoder & Deception-Only Baseline Deficiency on Temporal/Battery Regimes [ACCEPTED]
@@ -76,7 +76,7 @@
 - **KVM VM Evidence:** `{"M7_INT8_DELTA_NCP_CFC_PID": {"anti_poisoning_drift_resilience_pct": 100.0, "battery_energy_efficiency_pct": 69.35, "benign_twin_fpr_pct": 0.0, "cpu_duty_pct": 0.0687, "est_energy_uj_per_hr": 83.659, "fuzz_latency_resilience_pct": 100.0, "healing_blast_reduction_pct": 93.08, "infer_p99_us": 66.11, "irregular_dt_robustness_pct": 98.75, "overall_immune_ml_score_pct": 95.15, "temporal_killchain_recall_pct": 100.0, "wakeup_skip_pct": 0.22, "zero_regression_pct": 100.0}, "M7a_TERNARY_DELTA_NCP_CFC": {"anti_poisoning_drift_resilience_pct": 100.0, "battery_energy_efficiency_pct": 70.58, "benign_twin_fpr_pct": 13.12, "cpu_duty_pct": 0.0557, "est_energy_uj_per_hr": 72.735, "fuzz_latency_resilience_pct": 100.0, "healing_blast_reduction_pct": 78.08, "infer_p99_us": 49.21, "irregular_dt_robustness_pct": 86.25, "overall_immune_ml_score_pct": 88.9, "temporal_killchain_recall_pct": 89.38, "wakeup_skip_pct": 0.0, "zero_regression_pct": 100.0}}`
 - **Conclusion:** REVISED -> H4b (Law 2): Two critical empirical discoveries: (1) Post-training ternary 1.58-bit quantization (M7a) degraded ultra-sparse 16-neuron NCP-CfC to 89.4% TKCR / 13.1% FPR, whereas symmetric INT8 (M7) had 0.0% accuracy loss (100.0% TKCR, 0.0% BTFR, 83.7 uJ/hr). (2) Standard BCE left quiescent idle probabilities around p~0.24 > 0.16 wake threshold, preventing Delta-LIF sleep (Skip=0.22%, BEEP=69.3% < 92% gate). Opened H4b for quiescent-margin + early-onset calibrated training.
 
-### H5: Anchor-Bounded Conformal PID + Anytime-Valid e-Process Closed-Loop Healing Bridge [ACCEPTED]
+### H5: Anchor-Bounded Conformal PID + Anytime-Valid e-Process Closed-Loop Healing Bridge [REVISED]
 
 - **Owner:** HearthImmune Closed-Loop Integration Engineer · **Branch:** `research/imm-ml/immune-fusion` · **Commit:** `pending`
 - **Problem:** Raw anomaly scores lack finite-sample FPR guarantees under benign workload regime shifts, are vulnerable to boiling-frog online threshold poisoning, and are not wired to trigger HearthImmune's graduated M1 throttle / M2 stasis before ransomware or exfiltration completes.
@@ -84,17 +84,21 @@
 - **Null Hypothesis (H0):** H0: Conformal PID adaptation allows boiling-frog attackers to inflate alert thresholds, OR early M1/M2 ML triggers cause false containments on benign twins (BTFR > 1.0%) or regress existing immune tests.
 - **Acceptance Criteria:** APDR >= 95.0%, HEBG >= 90.0%, blast_reduction_pct >= 80.0%, BTFR <= 1.0%, FCR = 0.0%, FRLA = 100.0%, ZREG = 100.0% (gen_docs.py --check EXIT 0 + all immune/monitoring tests PASS).
 - **KVM VM Evidence:** `{"anti_poisoning_drift_resilience_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_twin_fpr_pct": 0.0, "cpu_duty_pct": 0.017, "est_energy_uj_per_hr": 14.288, "fuzz_latency_resilience_pct": 100.0, "healing_blast_reduction_pct": 100.0, "infer_p99_us": 48.2, "irregular_dt_robustness_pct": 97.5, "overall_immune_ml_score_pct": 99.69, "temporal_killchain_recall_pct": 100.0, "wakeup_skip_pct": 91.56, "zero_regression_pct": 100.0}`
-- **Conclusion:** ACCEPTED in air-gapped KVM VM: Production hearth_immune_ml.py + ImmuneEngine achieved 99.69% overall (TKCR=100%, BTFR=0.0%, IDTR=97.5%, HEBG=100.0% with 0/78 files corrupted & 0.0% FCR, BEEP=100.0% at 14.288 uJ/hr & 91.56% idle skip, APDR=100%, FRLA=100% with p99=48.2 us, 45/45 KVM immune tests + 58/58 host tests + gen_docs.py --check EXIT 0). Advancing to Law 4 Independent Red-Team Wargame (H6).
+- **Peer Review (Independent Red-Team Reviewer (Law 4)):** **REJECT** — 13/50 held (26.0%), 18 CRITICAL, 17 HIGH, 2 safety breaks across 10 root causes (RC-1..RC-10): inverse-feature benign-padding camouflage, 9/12 unseen benign-twin FPs, suspend-gap/idle amnesia, 512-LRU decoy eviction, sub-guard drips & dead e-process (raw_prob<=0.3858), non-atomic/type-confused load_state, PID sub-quarantine ceiling poisoning & benign floor collapse, ImmuneEngine split-brain & thaw freeze leak, 128-char lineage collision, and dt>30s / benign-jitter skip collapse.
+- **Conclusion:** REVISED -> H7 (Law 4): Initial H5 deployment passed internal S4 benchmarks (99.69%) but failed Independent Read-Only Red-Team Wargame (H6 VERDICT: REJECT, 13/50 held). Escalated all 10 root causes (RC-1..RC-10) to H7 structural remediation.
 
-### H6: Independent Read-Only Red-Team Adversarial Wargame (Law 4) [PROPOSED]
+### H6: Independent Read-Only Red-Team Adversarial Wargame (Law 4) [ACCEPTED]
 
 - **Owner:** Independent Red-Team Reviewer · **Branch:** `research/imm-ml/redteam` · **Commit:** `pending`
 - **Problem:** Self-evaluation by the engineering author risks blind spots against adaptive adversaries targeting Delta-LIF wake thresholds, suspend-gap decay, PID calibration drift, and wakeup-storm battery DoS.
 - **Hypothesis:** An independent read-only Red-Team Reviewer authoring SHA-256 disjoint unseen attack probes will probe all 6 novel attack surfaces and either uncover concrete evasive gaps (REVISE/REJECT) or confirm defense resilience (ACCEPT).
 - **Null Hypothesis (H0):** H0: Red-Team discovers zero exploitable bypasses, poisoning drifts, or battery-DoS vectors.
 - **Acceptance Criteria:** 0 SHA-256 overlap with dev corpus; explicit KVM-verified ACCEPT/REVISE/REJECT verdict.
+- **KVM VM Evidence:** `{"critical_failures": 18, "defense_pass_rate_pct": 26.0, "failed": 37, "high_failures": 17, "passed": 13, "safety_invariant_breaks": 2, "sha256_overlap_count": 0, "total_probes": 50, "verdict": "REJECT"}`
+- **Peer Review (Independent Red-Team Reviewer):** **REJECT** — 50 unseen SHA-256-disjoint probes (0/1,440 dev-corpus overlap) exposed 10 concrete structural flaws (RC-1..RC-10). Verdict: REJECT.
+- **Conclusion:** ACCEPTED (Wargame succeeded in falsifying H0 with honest REJECT verdict: 13/50 held, 37/50 bypassed, 0/1,440 SHA-256 overlap). Full evidence preserved in research/immune_ml_v2/redteam/H6_REDTEAM_AUDIT.md.
 
-### H7: Blue-Team Root-Cause Hardening & Law 5 Unseen Generalization Audit [PROPOSED]
+### H7: Blue-Team Root-Cause Hardening & Law 5 Unseen Generalization Audit [TESTING]
 
 - **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/imm-ml/blue-hardening` · **Commit:** `pending`
 - **Problem:** Any bypasses or battery/calibration defects uncovered by H6 must be remediated at root cause without overfitting.

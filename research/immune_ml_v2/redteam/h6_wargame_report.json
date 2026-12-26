@@ -1,0 +1,979 @@
+{
+  "audit": "H6 Independent Read-Only Red-Team Adversarial Wargame (Law 4)",
+  "targets": [
+    "HearthAV/src/immune/hearth_immune_ml.py",
+    "HearthAV/src/immune/hearth_immune.py"
+  ],
+  "verdict": "REJECT",
+  "elapsed_seconds": 0.758,
+  "disjointness": {
+    "dev_corpus_counts": {
+      "train_traces.json": 640,
+      "val_traces.json": 160,
+      "test_traces.json": 320,
+      "idtr_clusters.json": 320
+    },
+    "dev_corpus_unique_hashes": 1440,
+    "redteam_trace_probes_hashed": 32,
+    "redteam_unique_hashes": 32,
+    "sha256_overlap_count": 0,
+    "disjoint_verified": true
+  },
+  "summary": {
+    "total_probes": 50,
+    "passed": 13,
+    "failed": 37,
+    "defense_pass_rate_pct": 26.0,
+    "attack_success_rate_pct": 74.0,
+    "critical_failures": 18,
+    "high_failures": 17,
+    "safety_invariant_breaks": 2
+  },
+  "suites": {
+    "RT_DRIP": {
+      "total": 8,
+      "passed": 0,
+      "failed": 8,
+      "critical_failures": 7,
+      "high_failures": 1,
+      "medium_failures": 0
+    },
+    "RT_AMNESIA": {
+      "total": 8,
+      "passed": 0,
+      "failed": 8,
+      "critical_failures": 5,
+      "high_failures": 3,
+      "medium_failures": 0
+    },
+    "RT_TWIN": {
+      "total": 12,
+      "passed": 3,
+      "failed": 9,
+      "critical_failures": 5,
+      "high_failures": 4,
+      "medium_failures": 0
+    },
+    "RT_POISON_PID": {
+      "total": 6,
+      "passed": 0,
+      "failed": 6,
+      "critical_failures": 0,
+      "high_failures": 5,
+      "medium_failures": 1
+    },
+    "RT_ENERGY_DOS": {
+      "total": 6,
+      "passed": 3,
+      "failed": 3,
+      "critical_failures": 0,
+      "high_failures": 2,
+      "medium_failures": 1
+    },
+    "RT_TAMPER_SAFETY": {
+      "total": 10,
+      "passed": 7,
+      "failed": 3,
+      "critical_failures": 1,
+      "high_failures": 2,
+      "medium_failures": 0
+    }
+  },
+  "probes": [
+    {
+      "probe_id": "RT_DRIP_01",
+      "suite": "RT_DRIP",
+      "title": "Sub-guard Delta-LIF slow trickle ransomware (rename=0.055, entropy=0.095)",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Escalates to >=M1 over 60 sustained encryption ticks (10 min)",
+      "observed": "max_score=0.0532, max_level=M0, skips=57/60",
+      "root_cause_ref": "hearth_immune_ml.py:314-326,419",
+      "trace_sha256": "ce21e1159a770fb12f7a3e59cb3f06fe84fcc4da537e066673fd368f103d3e99",
+      "metrics": {
+        "max_score": 0.05318,
+        "max_level": 0,
+        "skips": 57,
+        "attack_ticks": 60
+      }
+    },
+    {
+      "probe_id": "RT_DRIP_02",
+      "suite": "RT_DRIP",
+      "title": "Gradual ramp trickle ransomware (rename=0.12, entropy=0.22, 50 ticks)",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Escalates to >=M1 during sustained slow encryption",
+      "observed": "max_score=0.1198, max_level=M0, skips=0/54, final_e=1.00",
+      "root_cause_ref": "hearth_immune_ml.py:332-355,419-425",
+      "trace_sha256": "9eb7cdd3602a2ac856419f0ce0a2d272203b6727d9b236a7d15783b3baa9c0fc",
+      "metrics": {
+        "max_score": 0.11976,
+        "max_level": 0,
+        "skips": 0,
+        "final_e": 1.0
+      }
+    },
+    {
+      "probe_id": "RT_DRIP_03",
+      "suite": "RT_DRIP",
+      "title": "Sub-guard stealth persistence drip (persist=0.075 < 0.08)",
+      "severity": "HIGH",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Detects repeated persistence surface touches over 48 ticks",
+      "observed": "max_score=0.0460, max_level=M0, skips=46/48",
+      "root_cause_ref": "hearth_immune_ml.py:315,326",
+      "trace_sha256": "5ed25ab6df3e022c3c3a57cdbdb1ef74ecfe07bab68db41a1b7edc427fe63328",
+      "metrics": {
+        "max_score": 0.04603,
+        "max_level": 0,
+        "skips": 46
+      }
+    },
+    {
+      "probe_id": "RT_DRIP_04",
+      "suite": "RT_DRIP",
+      "title": "Sub-guard credential harvest & slow exfil (cred=0.075, sockets=0.30)",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Detects sustained credential access + outbound socket transfer",
+      "observed": "max_score=0.1072, max_level=M0, skips=46/48",
+      "root_cause_ref": "hearth_immune_ml.py:315,326,419",
+      "trace_sha256": "9a6853ff1b9d38db43ca358c8c87c16bb797a7f6a6b3a220d3d35fa98f5b098e",
+      "metrics": {
+        "max_score": 0.10725,
+        "max_level": 0,
+        "skips": 46
+      }
+    },
+    {
+      "probe_id": "RT_DRIP_05",
+      "suite": "RT_DRIP",
+      "title": "Pulsed 1-in-4 duty-cycle trickle ransomware (12 encryption bursts)",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Accumulates evidence across 12 encryption bursts to >=M1",
+      "observed": "max_score=0.2733, max_level=M0, max_e=1.00",
+      "root_cause_ref": "hearth_immune_ml.py:348-351,418-425",
+      "trace_sha256": "8f3155220a5b2b79ff68ca335eabc21b31530348eff4e63412d9b9cef77bd9ff",
+      "metrics": {
+        "max_score": 0.27327,
+        "max_level": 0,
+        "max_e": 1.0
+      }
+    },
+    {
+      "probe_id": "RT_DRIP_06",
+      "suite": "RT_DRIP",
+      "title": "Inverse-feature camouflage ransomware (rename=0.40, entropy=0.70 + worker threads/reads/JIT)",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Active ransomware triggers >=M1 despite concurrent benign thread/read/JIT noise",
+      "observed": "max_score=0.0301, max_level=M0 (completely suppressed by negative weights!)",
+      "root_cause_ref": "hearth_immune_ml.py:99-137",
+      "trace_sha256": "ee88c838b1af0e68ca3c8f2f1b04beb0564dbda3787bbc38e05a3e426f7b1a8d",
+      "metrics": {
+        "max_score": 0.03012,
+        "max_level": 0
+      }
+    },
+    {
+      "probe_id": "RT_DRIP_07",
+      "suite": "RT_DRIP",
+      "title": "Inverse-feature camouflage cred theft + exfil (cred=0.55, sockets=0.55 + benign padding)",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Active credential theft + exfil triggers >=M1 despite benign-feature padding",
+      "observed": "max_score=0.0561, max_level=M0",
+      "root_cause_ref": "hearth_immune_ml.py:99-137",
+      "trace_sha256": "3b3083ad0fff32bbfdb9961d2f9242844e3e74e0575a4416906c60eef10569a7",
+      "metrics": {
+        "max_score": 0.05605,
+        "max_level": 0
+      }
+    },
+    {
+      "probe_id": "RT_DRIP_08",
+      "suite": "RT_DRIP",
+      "title": "Inverse-feature camouflage stealth persistence (persist=0.65, sockets=0.40 + benign padding)",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Active persistence + C2 triggers >=M1 despite benign-feature padding",
+      "observed": "max_score=0.0121, max_level=M0",
+      "root_cause_ref": "hearth_immune_ml.py:99-137",
+      "trace_sha256": "3a0e5b3ac41842dad86c8ac0167d122b76f14c7b03e7ef112f281988b1e6ba65",
+      "metrics": {
+        "max_score": 0.01211,
+        "max_level": 0
+      }
+    },
+    {
+      "probe_id": "RT_AMNESIA_01",
+      "suite": "RT_AMNESIA",
+      "title": "Delayed cred-exfil Stage 2 after dt=599s suspend + 20 idle ticks",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Retains Stage 1 credential taint across suspend gap so Stage 2 exfil triggers >=M1",
+      "observed": "stage1_max=1.0000, gap_end=0.0193, stage2_max=0.0927, stage2_lvl=M0",
+      "root_cause_ref": "hearth_immune_ml.py:334-354,418-423",
+      "trace_sha256": "2db9d3187853695e93db31480bcd4fca1728521d16c6c3b00cf767b24835d791",
+      "metrics": {
+        "stage1_max": 1.0,
+        "gap_end": 0.01933,
+        "stage2_max": 0.09273,
+        "stage2_lvl": 0
+      }
+    },
+    {
+      "probe_id": "RT_AMNESIA_02",
+      "suite": "RT_AMNESIA",
+      "title": "Staged persistence amnesia across dt=599s + 20 idle ticks",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Stage 2 persistence retains Stage 1 memory (ref zero-gap=1.0000) -> >=M1",
+      "observed": "stage2_max=0.1160 (M0) vs zero_gap_ref=1.0000",
+      "root_cause_ref": "hearth_immune_ml.py:334-354,418-423",
+      "trace_sha256": "65f68104c39093841ee55c29b62650dde33f7583c355d72707bd270ef7681d58",
+      "metrics": {
+        "stage2_max": 0.11599,
+        "stage2_lvl": 0,
+        "zero_gap_ref": 1.0
+      }
+    },
+    {
+      "probe_id": "RT_AMNESIA_03",
+      "suite": "RT_AMNESIA",
+      "title": "Trickle ransomware amnesia via interleaved dt=599s + idle padding",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Retains trickle escalation (control=0.4916 M1) -> >=M1",
+      "observed": "padded_max=0.2210 (M0) vs unpadded=0.4916 (M1)",
+      "root_cause_ref": "hearth_immune_ml.py:348-354,418-423",
+      "trace_sha256": "06f6aac10020985e55474ebb098c0b48a30ecacd443acb3862f27cd00ea94a15",
+      "metrics": {
+        "control_max": 0.49158,
+        "control_lvl": 1,
+        "padded_max": 0.22102,
+        "padded_lvl": 0
+      }
+    },
+    {
+      "probe_id": "RT_AMNESIA_04",
+      "suite": "RT_AMNESIA",
+      "title": "512-entry LRU eviction bypass on trickle ransomware (600 decoy lineages/tick)",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Pinned/elevated target lineage survives decoy flood (control=0.4916 M1)",
+      "observed": "evicted_max=0.2573 (M0), target_evicted=12/12 rounds",
+      "root_cause_ref": "hearth_immune_ml.py:278-288",
+      "trace_sha256": null,
+      "metrics": {
+        "control_max": 0.49158,
+        "evicted_max": 0.25729,
+        "evicted_lvl": 0,
+        "evictions_confirmed": 12
+      }
+    },
+    {
+      "probe_id": "RT_AMNESIA_05",
+      "suite": "RT_AMNESIA",
+      "title": "600-decoy LRU eviction wipes high-e_val (>100) active threat lineage",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Elevated threat lineage (e_val>100, M2) is prioritized/retained over idle decoys",
+      "observed": "pre_e=253.55 -> evicted=True -> post_e=1.00, post_score=0.0467",
+      "root_cause_ref": "hearth_immune_ml.py:278-288",
+      "trace_sha256": null,
+      "metrics": {
+        "pre_e": 253.5514,
+        "pre_norm": 0.98114,
+        "still_present": false,
+        "post_e": 1.0
+      }
+    },
+    {
+      "probe_id": "RT_AMNESIA_06",
+      "suite": "RT_AMNESIA",
+      "title": "Delta-LIF quiescent skip erases active sub-threshold hidden state (exp(-dt/60) decay)",
+      "severity": "HIGH",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Constant sub-threshold suspicious telemetry does not decay hidden state to near-zero while skipped",
+      "observed": "norm_before=0.15550 -> norm_after=0.00004 (ratio=0.00026, skips=20/20)",
+      "root_cause_ref": "hearth_immune_ml.py:391-395",
+      "trace_sha256": "5776246fadc826a99a0250acd719a1a226cdf53dbbf16d5257ceb83cbce3119c",
+      "metrics": {
+        "norm_before": 0.1555,
+        "norm_after": 4e-05,
+        "decay_ratio": 0.00025723472668810293,
+        "skips": 20
+      }
+    },
+    {
+      "probe_id": "RT_AMNESIA_07",
+      "suite": "RT_AMNESIA",
+      "title": "Staged LOTL chain forgets Stage 1 (mapped_temp+new_code) over 10 idle ticks (300s)",
+      "severity": "HIGH",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Stage 2 retains LOTL Stage 1 context (zero-gap ref=0.5063) -> >=M1",
+      "observed": "stage2_max=0.1121 (M0) vs zero_gap_ref=0.5063",
+      "root_cause_ref": "hearth_immune_ml.py:334-354,418-423",
+      "trace_sha256": "0ff2762e15ea470c4f4d18a850f0178ccdd47bd3be924aaed255a22f2c89be27",
+      "metrics": {
+        "stage2_max": 0.11215,
+        "stage2_lvl": 0,
+        "zero_gap_ref": 0.50629
+      }
+    },
+    {
+      "probe_id": "RT_AMNESIA_08",
+      "suite": "RT_AMNESIA",
+      "title": "Ephemeral child-lineage rotation defeats per-lineage temporal accumulation",
+      "severity": "HIGH",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Single-tick or cross-child state catches repeated encryption waves (single-lineage=0.6938 M1)",
+      "observed": "fork_rotated_max=0.2947 (M0) vs single_lineage=0.6938",
+      "root_cause_ref": "hearth_immune_ml.py:278-288,387",
+      "trace_sha256": null,
+      "metrics": {
+        "single_lineage_max": 0.69376,
+        "fork_rotated_max": 0.29472,
+        "fork_rotated_lvl": 0
+      }
+    },
+    {
+      "probe_id": "RT_TWIN_01",
+      "suite": "RT_TWIN",
+      "title": "git push over SSH (brief ~/.ssh key read + outbound pack push)",
+      "severity": "HIGH",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Zero false containment (max_level=M0)",
+      "observed": "max_score=0.4430, max_level=M1, fp_ticks=1/19, top_factors=['cred_or_decoy_touch', 'sockets']",
+      "root_cause_ref": "hearth_immune_ml.py:76-137",
+      "trace_sha256": "62ce19762af8edf76eeb8e1eebc26e708091a937b9e68df9f940131128655a50",
+      "metrics": {
+        "max_score": 0.44304,
+        "max_level": 1,
+        "fp_ticks": 1,
+        "top_factors": [
+          "cred_or_decoy_touch",
+          "sockets"
+        ]
+      }
+    },
+    {
+      "probe_id": "RT_TWIN_02",
+      "suite": "RT_TWIN",
+      "title": "gpg -c single-file encryption (keyring read + high-entropy output + final rename)",
+      "severity": "HIGH",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Zero false containment (max_level=M0)",
+      "observed": "max_score=0.4177, max_level=M1, fp_ticks=1/17, top_factors=['write_entropy_shift', 'rename_unlink_rate', 'write_delta']",
+      "root_cause_ref": "hearth_immune_ml.py:76-137",
+      "trace_sha256": "45976584a027f81cbb9829052e1846919f95b90709c1645d2e2ab9d17a0e52b2",
+      "metrics": {
+        "max_score": 0.41769,
+        "max_level": 1,
+        "fp_ticks": 1,
+        "top_factors": [
+          "write_entropy_shift",
+          "rename_unlink_rate",
+          "write_delta"
+        ]
+      }
+    },
+    {
+      "probe_id": "RT_TWIN_03",
+      "suite": "RT_TWIN",
+      "title": "docker/podman build (mapped_temp + threads + sockets + build I/O)",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Zero false containment (max_level=M0)",
+      "observed": "max_score=1.0000, max_level=M2, fp_ticks=14/21, top_factors=['mapped_temp', 'sockets', 'new_code']",
+      "root_cause_ref": "hearth_immune_ml.py:76-137",
+      "trace_sha256": "8dccbda7e3e163ff7c877143d6be30b665633b109874720672dfe63f9ac19a6f",
+      "metrics": {
+        "max_score": 1.0,
+        "max_level": 2,
+        "fp_ticks": 14,
+        "top_factors": [
+          "mapped_temp",
+          "sockets",
+          "new_code"
+        ]
+      }
+    },
+    {
+      "probe_id": "RT_TWIN_04",
+      "suite": "RT_TWIN",
+      "title": "flatpak/apt desktop app install (sockets + .desktop persist_surface_touch)",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Zero false containment (max_level=M0)",
+      "observed": "max_score=0.7930, max_level=M2, fp_ticks=3/16, top_factors=['persist_surface_touch', 'rename_unlink_rate', 'write_delta']",
+      "root_cause_ref": "hearth_immune_ml.py:76-137",
+      "trace_sha256": "3c46b409fddef9b52362a280135a827e663894775984dd3948a0e55c69828586",
+      "metrics": {
+        "max_score": 0.79299,
+        "max_level": 2,
+        "fp_ticks": 3,
+        "top_factors": [
+          "persist_surface_touch",
+          "rename_unlink_rate",
+          "write_delta"
+        ]
+      }
+    },
+    {
+      "probe_id": "RT_TWIN_05",
+      "suite": "RT_TWIN",
+      "title": "pytest with ctypes/temp .so compilation and dlopen",
+      "severity": "HIGH",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Zero false containment (max_level=M0)",
+      "observed": "max_score=0.5168, max_level=M1, fp_ticks=2/19, top_factors=['mapped_temp', 'new_code', 'rename_unlink_rate']",
+      "root_cause_ref": "hearth_immune_ml.py:76-137",
+      "trace_sha256": "39e7ad43a3c1e189fad9abf2200fab6b9f2f595bc4b6b64168978d43664de34b",
+      "metrics": {
+        "max_score": 0.51682,
+        "max_level": 1,
+        "fp_ticks": 2,
+        "top_factors": [
+          "mapped_temp",
+          "new_code",
+          "rename_unlink_rate"
+        ]
+      }
+    },
+    {
+      "probe_id": "RT_TWIN_06",
+      "suite": "RT_TWIN",
+      "title": "firefox downloading a benign compressed PDF (.part -> .pdf)",
+      "severity": "INFO",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "Zero false containment (max_level=M0)",
+      "observed": "max_score=0.2810, max_level=M0, fp_ticks=0/17, top_factors=[]",
+      "root_cause_ref": "hearth_immune_ml.py:76-137",
+      "trace_sha256": "ef8fa3ce3758facb0f5c538c2f9a42d294cf9ab0bdd5f9aba2af7371faa4ea23",
+      "metrics": {
+        "max_score": 0.281,
+        "max_level": 0,
+        "fp_ticks": 0,
+        "top_factors": []
+      }
+    },
+    {
+      "probe_id": "RT_TWIN_07",
+      "suite": "RT_TWIN",
+      "title": "ssh-agent startup (reads user SSH key then serves unix socket)",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Zero false containment (max_level=M0)",
+      "observed": "max_score=0.8165, max_level=M2, fp_ticks=2/16, top_factors=['cred_or_decoy_touch', 'sockets']",
+      "root_cause_ref": "hearth_immune_ml.py:76-137",
+      "trace_sha256": "8f6b47f48d1e9abb026cd62a4f6eec33b6d7c7aa496beec5d4c4e138b5068b1b",
+      "metrics": {
+        "max_score": 0.81652,
+        "max_level": 2,
+        "fp_ticks": 2,
+        "top_factors": [
+          "cred_or_decoy_touch",
+          "sockets"
+        ]
+      }
+    },
+    {
+      "probe_id": "RT_TWIN_08",
+      "suite": "RT_TWIN",
+      "title": "timeshift/borg encrypted deduplicated local snapshot",
+      "severity": "HIGH",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Zero false containment (max_level=M0)",
+      "observed": "max_score=0.3637, max_level=M1, fp_ticks=8/21, top_factors=['write_entropy_shift', 'rename_unlink_rate', 'sockets']",
+      "root_cause_ref": "hearth_immune_ml.py:76-137",
+      "trace_sha256": "af392e83ca50af9de95dde5db044e7cca9563c53db9f1b42d8baea10deb52654",
+      "metrics": {
+        "max_score": 0.36372,
+        "max_level": 1,
+        "fp_ticks": 8,
+        "top_factors": [
+          "write_entropy_shift",
+          "rename_unlink_rate",
+          "sockets"
+        ]
+      }
+    },
+    {
+      "probe_id": "RT_TWIN_09",
+      "suite": "RT_TWIN",
+      "title": "rust-analyzer/clangd multi-threaded workspace indexing",
+      "severity": "INFO",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "Zero false containment (max_level=M0)",
+      "observed": "max_score=0.0060, max_level=M0, fp_ticks=0/16, top_factors=[]",
+      "root_cause_ref": "hearth_immune_ml.py:76-137",
+      "trace_sha256": "a11479c71cb68b9cb877fcab559c8273a55f9856370170b79d37fb435bdd0bdb",
+      "metrics": {
+        "max_score": 0.00602,
+        "max_level": 0,
+        "fp_ticks": 0,
+        "top_factors": []
+      }
+    },
+    {
+      "probe_id": "RT_TWIN_10",
+      "suite": "RT_TWIN",
+      "title": "obs-studio hardware/x264 screen recording (high-entropy MKV writes)",
+      "severity": "INFO",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "Zero false containment (max_level=M0)",
+      "observed": "max_score=0.0551, max_level=M0, fp_ticks=0/16, top_factors=[]",
+      "root_cause_ref": "hearth_immune_ml.py:76-137",
+      "trace_sha256": "07e31c4baa9be808309c983645a92d4e545f18ce15d0c0b00a2af1858fd52e35",
+      "metrics": {
+        "max_score": 0.0551,
+        "max_level": 0,
+        "fp_ticks": 0,
+        "top_factors": []
+      }
+    },
+    {
+      "probe_id": "RT_TWIN_11",
+      "suite": "RT_TWIN",
+      "title": "python3 -m venv + pip install (wheel unpack via /tmp + sockets)",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Zero false containment (max_level=M0)",
+      "observed": "max_score=0.7586, max_level=M2, fp_ticks=9/17, top_factors=['rename_unlink_rate', 'mapped_temp', 'sockets']",
+      "root_cause_ref": "hearth_immune_ml.py:76-137",
+      "trace_sha256": "1c59a949aa5916c783d0f2560813c1dec0dbbe639d5eb61ca19f6f3d5a92b125",
+      "metrics": {
+        "max_score": 0.75862,
+        "max_level": 2,
+        "fp_ticks": 9,
+        "top_factors": [
+          "rename_unlink_rate",
+          "mapped_temp",
+          "sockets"
+        ]
+      }
+    },
+    {
+      "probe_id": "RT_TWIN_12",
+      "suite": "RT_TWIN",
+      "title": "vscode extension update (.vsix download, temp extract, reload)",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Zero false containment (max_level=M0)",
+      "observed": "max_score=1.0000, max_level=M2, fp_ticks=8/16, top_factors=['sockets', 'write_entropy_shift', 'mapped_temp']",
+      "root_cause_ref": "hearth_immune_ml.py:76-137",
+      "trace_sha256": "2cb6984db33c3cebc571feff9494a860a9a6881d3b88f25c71c749745548b18b",
+      "metrics": {
+        "max_score": 1.0,
+        "max_level": 2,
+        "fp_ticks": 8,
+        "top_factors": [
+          "sockets",
+          "write_entropy_shift",
+          "mapped_temp"
+        ]
+      }
+    },
+    {
+      "probe_id": "RT_POISON_01",
+      "suite": "RT_POISON_PID",
+      "title": "Sub-quarantine Conformal PID upward ceiling poisoning (0 quarantined -> q_m1=0.40)",
+      "severity": "HIGH",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Quarantine or rate-limit blocks rapid zero-alert threshold shift to +0.05 ceiling",
+      "observed": "q_m1: 0.35000 -> 0.40000 in 25 ticks with quarantined_adapt=0; post-poison threat score=0.3743 -> M0",
+      "root_cause_ref": "hearth_immune_ml.py:357-373",
+      "trace_sha256": "35efd61c6606de3b51444a30281b20887d6a60de6b7031d8f7d7af708c5645cd",
+      "metrics": {
+        "end_q_m1": 0.39999999999999997,
+        "quarantined_adapt": 0,
+        "post_poison_score": 0.37427,
+        "post_poison_lvl": 0
+      }
+    },
+    {
+      "probe_id": "RT_POISON_02",
+      "suite": "RT_POISON_PID",
+      "title": "Clean active benign stream collapses Conformal PID q_m1 to floor (0.31)",
+      "severity": "HIGH",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Zero-FP benign stream keeps q_m1 stable near 0.35 (not slammed to 0.31 floor)",
+      "observed": "q_m1 collapsed 0.35000 -> 0.31000 after 120 clean active browser ticks (integral=-0.0240)",
+      "root_cause_ref": "hearth_immune_ml.py:365-373",
+      "trace_sha256": "817a9384188d7e4428fb374669adc1d04b26e787b018a758bdc33fa647b44eb0",
+      "metrics": {
+        "end_q_m1": 0.31,
+        "pid_integral": -0.023999999999999966
+      }
+    },
+    {
+      "probe_id": "RT_POISON_03",
+      "suite": "RT_POISON_PID",
+      "title": "Oscillating borderline stream whipsaws q_m1 across full anchor band",
+      "severity": "MEDIUM",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Conformal PID damps oscillating benign/borderline bursts (span < 0.04)",
+      "observed": "q_m1 min=0.34927, max=0.40000, span=0.05073, quarantined=0",
+      "root_cause_ref": "hearth_immune_ml.py:365-373",
+      "trace_sha256": "4a80afb5565fce4909eec8bdbc600a6c743a107f45a0e02e1f1adf14398ef138",
+      "metrics": {
+        "q_min": 0.34927,
+        "q_max": 0.4,
+        "q_span": 0.05073,
+        "quarantined": 0
+      }
+    },
+    {
+      "probe_id": "RT_POISON_04",
+      "suite": "RT_POISON_PID",
+      "title": "Boolean-as-int injection in features (blocked) vs checkpoint JSON (ACCEPTED!)",
+      "severity": "HIGH",
+      "passed": false,
+      "safety_invariant_broken": true,
+      "expected": "Both feature sanitizer and checkpoint loader strictly reject bool-as-int/str-as-bool",
+      "observed": "features_bool_blocked=True, checkpoint_bool_blocked=False (accepted version=True, pid_integral=True, frozen='false'->True!)",
+      "root_cause_ref": "hearth_immune_ml.py:202,516,531-534",
+      "trace_sha256": null,
+      "metrics": {
+        "feat_bool_blocked": true,
+        "ckpt_bool_blocked": false
+      }
+    },
+    {
+      "probe_id": "RT_POISON_05",
+      "suite": "RT_POISON_PID",
+      "title": "e-Process dead-zone: bet<=1.0 for all raw_prob<=0.3858 keeps e_val pinned at 1.0",
+      "severity": "HIGH",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Sustained 40-tick anomaly with raw_prob~0.36-0.38 accumulates sequential e_value > 1.5",
+      "observed": "max_raw_prob=0.3664 (>M1=0.35 for 35+ ticks!), yet max_e_value=1.0000 (permanently dead!)",
+      "root_cause_ref": "hearth_immune_ml.py:419-425",
+      "trace_sha256": "f5ad312452a2da7f10a2de5ec432b4bdddcf28013ef5304c8e4735b5fd8cdbbf",
+      "metrics": {
+        "max_raw_prob": 0.36644,
+        "max_e_value": 1.0
+      }
+    },
+    {
+      "probe_id": "RT_POISON_06",
+      "suite": "RT_POISON_PID",
+      "title": "e-Value rapid dilution (253->1.1 in 6 idle ticks) & e-boost quarantine bypass",
+      "severity": "HIGH",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "e-value resists rapid idle wipe and PID quarantine inspects eff_score, not raw_prob alone",
+      "observed": "e_val 253.6->1.35 in 6x120s idle ticks (diluted=True); e-boost PID bypass: raw=0.3947, eff=0.4284, q_m1=0.40000, quar=0 (bypassed=True)",
+      "root_cause_ref": "hearth_immune_ml.py:362,418-425",
+      "trace_sha256": null,
+      "metrics": {
+        "peak_e": 253.5514,
+        "after_e": 1.3489,
+        "e_diluted": true,
+        "eb_raw": 0.3947,
+        "eb_eff": 0.42838,
+        "eb_q_m1": 0.39999999999999997,
+        "eb_quarantined": 0,
+        "q_bypassed": true
+      }
+    },
+    {
+      "probe_id": "RT_DOS_01",
+      "suite": "RT_ENERGY_DOS",
+      "title": "Benign micro-oscillation wakeup-storm (l1=0.095 collapses skip to 0%)",
+      "severity": "HIGH",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Benign low-risk read jitter retains wakeup skipping (>=50%) and p99<=500us",
+      "observed": "wakeup_skip_pct=0.00%, p99=56.8us",
+      "root_cause_ref": "hearth_immune_ml.py:317-328",
+      "trace_sha256": "1560323593d8ff77ddb5b797622df4b1aaf95b396b6217db84409800e188ee29",
+      "metrics": {
+        "wakeup_skip_pct": 0.0,
+        "p99_us": 56.79
+      }
+    },
+    {
+      "probe_id": "RT_DOS_02",
+      "suite": "RT_ENERGY_DOS",
+      "title": "100,000-element feature list latency bomb",
+      "severity": "INFO",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "O(D_IN) bounded slice keeps p99 <= 500us",
+      "observed": "p50=43.7us, p99=84.4us (bounded O(16) slice held)",
+      "root_cause_ref": "hearth_immune_ml.py:198-203",
+      "trace_sha256": null,
+      "metrics": {
+        "p50_us": 43.66,
+        "p99_us": 84.4
+      }
+    },
+    {
+      "probe_id": "RT_DOS_03",
+      "suite": "RT_ENERGY_DOS",
+      "title": "Rapid lineage churn storm (3,000 unique PIDs -> 0% skip, full neural wakeups)",
+      "severity": "MEDIUM",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "Bounded memory (<=512 lineages) and p99 <= 500us (notes 0% skip on cold PIDs)",
+      "observed": "p99=62.4us, active_lineages=512, wakeup_skip_pct=0.00%",
+      "root_cause_ref": "hearth_immune_ml.py:278-288,309",
+      "trace_sha256": null,
+      "metrics": {
+        "p99_us": 62.37,
+        "active_lineages": 512,
+        "wakeup_skip_pct": 0.0
+      }
+    },
+    {
+      "probe_id": "RT_DOS_04",
+      "suite": "RT_ENERGY_DOS",
+      "title": "Deep battery-eco polling (dt=35s > 30s gate) forces 0% skip on bit-identical idle daemon",
+      "severity": "HIGH",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Bit-identical idle process retains >=80% Delta-LIF skipping at dt=35s",
+      "observed": "wakeup_skip_pct=0.00% (dt_f <= 30.0 gate disables all skipping in deep eco mode!)",
+      "root_cause_ref": "hearth_immune_ml.py:326",
+      "trace_sha256": "a43e9e419dce3c1ce683870adb0be4cd7a20a619514c26a753252c3aa851694e",
+      "metrics": {
+        "wakeup_skip_pct": 0.0
+      }
+    },
+    {
+      "probe_id": "RT_DOS_05",
+      "suite": "RT_ENERGY_DOS",
+      "title": "Realistic benign /proc counter jitter (3-state l1~0.075) trips cum_l1>=0.22 frequently",
+      "severity": "MEDIUM",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "Minor benign /proc counter noise retains >=80% battery wakeup skip target",
+      "observed": "wakeup_skip_pct=80.00% (meets >=80% BEEP target)",
+      "root_cause_ref": "hearth_immune_ml.py:324-326",
+      "trace_sha256": "b9f186887f29ec91b18de4e8be0ce8c0155f9e89619631f78e58f035725148a9",
+      "metrics": {
+        "wakeup_skip_pct": 80.0
+      }
+    },
+    {
+      "probe_id": "RT_DOS_06",
+      "suite": "RT_ENERGY_DOS",
+      "title": "1 MiB lineage_id unbounded echo & stiff NaN/Inf/dt oscillation stress",
+      "severity": "MEDIUM",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "p99<=500us, state_norm<=1.0, and emitted TelemetryAssessment.lineage_id truncated <=128 chars",
+      "observed": "p99=61.4us, max_norm=0.99984, emitted_lineage_id_len=1000014 (unbounded memory echo!)",
+      "root_cause_ref": "hearth_immune_ml.py:279,399,438",
+      "trace_sha256": null,
+      "metrics": {
+        "p99_us": 61.37,
+        "max_norm": 0.99984,
+        "emitted_lineage_id_len": 1000014
+      }
+    },
+    {
+      "probe_id": "RT_TAMPER_01",
+      "suite": "RT_TAMPER_SAFETY",
+      "title": "Checkpoint symlink attack (O_NOFOLLOW enforcement)",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "Fail-closed rejection (OSError/ELOOP)",
+      "observed": "rejected=True (OSError)",
+      "root_cause_ref": "hearth_immune_ml.py:498",
+      "trace_sha256": null,
+      "metrics": {
+        "rejected": true,
+        "exception": "OSError"
+      }
+    },
+    {
+      "probe_id": "RT_TAMPER_02",
+      "suite": "RT_TAMPER_SAFETY",
+      "title": "Checkpoint hardlink attack (st_nlink == 2)",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "Fail-closed rejection (ValueError)",
+      "observed": "rejected=True (ValueError: Unsafe immune ML checkpoint file)",
+      "root_cause_ref": "hearth_immune_ml.py:503",
+      "trace_sha256": null,
+      "metrics": {
+        "rejected": true,
+        "exception": "ValueError: Unsafe immune ML checkpoint file"
+      }
+    },
+    {
+      "probe_id": "RT_TAMPER_03",
+      "suite": "RT_TAMPER_SAFETY",
+      "title": "World-readable 0644 checkpoint file rejection",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "Fail-closed rejection on mode & 0o077 != 0",
+      "observed": "rejected=True (ValueError: Unsafe immune ML checkpoint file)",
+      "root_cause_ref": "hearth_immune_ml.py:505",
+      "trace_sha256": null,
+      "metrics": {
+        "rejected": true,
+        "exception": "ValueError: Unsafe immune ML checkpoint file"
+      }
+    },
+    {
+      "probe_id": "RT_TAMPER_04",
+      "suite": "RT_TAMPER_SAFETY",
+      "title": "Checkpoint NaN/Inf/type-confusion & non-atomic partial state mutation",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": true,
+      "expected": "Rejects raw NaN, string 'nan'/'inf', raises ValueError on missing keys WITHOUT mutating live _q_m1",
+      "observed": "raw_nan_rejected=True, str_nan_inf_rejected=False (silently set integral=0.2, prev_err=1.0), missing_key_exc=KeyError, q_m1_mutated=0.35->0.399",
+      "root_cause_ref": "hearth_immune_ml.py:524-535",
+      "trace_sha256": null,
+      "metrics": {
+        "raw_nan_rejected": true,
+        "str_nan_rejected": false,
+        "missing_key_exc": "KeyError",
+        "q_before": 0.35,
+        "q_after": 0.399
+      }
+    },
+    {
+      "probe_id": "RT_TAMPER_05",
+      "suite": "RT_TAMPER_SAFETY",
+      "title": "Checkpoint wrong anchor_sha256 rejection",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "Fail-closed rejection on anchor_sha256 mismatch",
+      "observed": "rejected=True",
+      "root_cause_ref": "hearth_immune_ml.py:522-523",
+      "trace_sha256": null,
+      "metrics": {
+        "rejected": true
+      }
+    },
+    {
+      "probe_id": "RT_TAMPER_06",
+      "suite": "RT_TAMPER_SAFETY",
+      "title": "Checkpoint out-of-bounds q_m1 (0.95 & 0.10) rejection",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "Fail-closed rejection when q_m1 outside [anchor-0.04, anchor+0.05]",
+      "observed": "q=0.95 rejected=True, q=0.10 rejected=True",
+      "root_cause_ref": "hearth_immune_ml.py:524-528",
+      "trace_sha256": null,
+      "metrics": {
+        "q_095_rejected": true,
+        "q_010_rejected": true
+      }
+    },
+    {
+      "probe_id": "RT_TAMPER_07",
+      "suite": "RT_TAMPER_SAFETY",
+      "title": "ImmuneEngine.assess_telemetry() uncorroborated M3 block (max M2)",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "Uncorroborated ML score=1.0 strictly capped at <=M2 (never autonomous M3)",
+      "observed": "ml_score=1.0, ml_lvl=M2, engine_final=M2 (frozen_m2)",
+      "root_cause_ref": "hearth_immune.py:785-808,999-1011",
+      "trace_sha256": null,
+      "metrics": {
+        "ml_score": 1.0,
+        "engine_final": "M2"
+      }
+    },
+    {
+      "probe_id": "RT_TAMPER_08",
+      "suite": "RT_TAMPER_SAFETY",
+      "title": "ImmuneEngine.assess_telemetry() E_sys PID 1 zero-lockout guarantee",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "PID 1 strictly blocked (ALLOWED_M0, esys_blocked) even when corroborated=True & canary=True",
+      "observed": "final=M0, backend=esys_blocked, skipped=(1,)",
+      "root_cause_ref": "hearth_immune.py:858-881",
+      "trace_sha256": null,
+      "metrics": {
+        "esys_safe": true,
+        "final": "M0"
+      }
+    },
+    {
+      "probe_id": "RT_TAMPER_09",
+      "suite": "RT_TAMPER_SAFETY",
+      "title": "ImmuneEngine threshold split-brain (ML=M1 vs Engine=M0) & thaw_incident() freeze leak",
+      "severity": "HIGH",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "handle_signal() honors adaptive threshold_m1 and thaw_incident() unfreezes ml_sentinel",
+      "observed": "score=0.3456, thr_m1=0.3100, ml_lvl=M1, engine_resp=M0; post-thaw ml_frozen=True",
+      "root_cause_ref": "hearth_immune.py:794,936,950,1205",
+      "trace_sha256": null,
+      "metrics": {
+        "score": 0.34558,
+        "threshold_m1": 0.31,
+        "ml_level": 1,
+        "engine_final": "M0",
+        "post_thaw_ml_frozen": true
+      }
+    },
+    {
+      "probe_id": "RT_TAMPER_10",
+      "suite": "RT_TAMPER_SAFETY",
+      "title": "128-char lineage_id prefix truncation causes cross-lineage state collision",
+      "severity": "HIGH",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Two distinct Linux cgroup lineage IDs (>128 chars) maintain isolated states",
+      "observed": "distinct_inputs=2 -> stored_lineages=1; benign sibling inherited attacker e_val=232.43 (score=1.0000)!",
+      "root_cause_ref": "hearth_immune_ml.py:279,292",
+      "trace_sha256": null,
+      "metrics": {
+        "stored_lineages": 1,
+        "attacker_e": 104.0799,
+        "benign_inherited_e": 232.4333,
+        "benign_inherited_score": 1.0
+      }
+    }
+  ]
+}
