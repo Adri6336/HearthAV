@@ -353,6 +353,28 @@ class TestHearthImmuneML(unittest.TestCase):
         v_lb = [0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.0, 0.40, 0.45, 0.0, 0.14, 0.0, 0.45, 0.37, 0.0, 0.0]
         self.assertGreaterEqual(max(s_lb.observe("lb", v_lb, 3.0).recommended_level for _ in range(15)), 1)
 
+    def test_law5c_zero_idle_detonation_and_latch_family_diversity(self) -> None:
+        # L5C-RC1: Benign 42s container pull followed by 20 min idle MUST stay M0 and skip >80% of idle ticks
+        s = iml.LiquidImmuneSentinel()
+        idle = [0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.0, 0.02, 0.0, 0.0, 0.10, 0.0, 0.0, 0.0, 0.0, 0.0]
+        pull = [0.0, 0.0, 0.0, 0.48, 0.0, 0.35, 0.45, 0.55, 0.68, 0.65, 0.58, 0.0, 0.26, 0.42, 0.0, 0.0]
+        for _ in range(14):
+            self.assertEqual(s.observe("k3s", pull, 3.0).recommended_level, 0)
+        # First idle tick transitions last_active_x; subsequent 20x60s idle ticks MUST stay M0 and skip!
+        s.observe("k3s", idle, 3.0)
+        idle_res = [s.observe("k3s", idle, 60.0) for _ in range(20)]
+        self.assertEqual(max(r.recommended_level for r in idle_res), 0)
+        self.assertGreaterEqual(sum(1 for r in idle_res if r.skipped_quiescent), 16)
+
+        # L5C-RC4: 150 single-family Stage-1 latches MUST NOT evict an unrelated Stage-1 victim latch
+        s_lf = iml.LiquidImmuneSentinel()
+        v_vic = [0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.12, 0.0, 0.0, 0.0, 0.0, 0.65]
+        v_fld = [0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.12, 0.0, 0.0, 0.0, 0.0, 0.72]
+        s_lf.observe("victim_latch", v_vic, 3.0)
+        for i in range(150):
+            s_lf.observe(f"flood_latch_{i:03d}", v_fld, 3.0)
+        self.assertIn("victim_latch", s_lf._lineages)
+
 
 if __name__ == "__main__":
     unittest.main()
