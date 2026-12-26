@@ -2,7 +2,7 @@
   <img src="HearthAV/system/hearthav.svg" width="84" alt="HearthAV shield symbol">
   <h1>HearthAV for Linux</h1>
   <p><b>Free, open-source antivirus built for AI-era threats.</b><br>
-  Checks disguised files, explains copied terminal commands, watches folders and network traffic, and includes an offline rescue scan. No cloud uploads or heavy local AI.</p>
+  Checks disguised files, explains copied terminal commands, inspects running programs in memory, watches folders and network traffic, and includes an offline rescue scan. No cloud uploads or heavy local AI.</p>
 
   <p><a href="#limits"><img src="https://img.shields.io/badge/Privacy-100%25%20Local-2e6f40?style=flat-square" height="20" alt="Privacy: 100% Local"></a>&nbsp;&nbsp;<a href="#supported-linux-systems"><img src="https://img.shields.io/badge/Platform-Linux-d95b26?style=flat-square" height="20" alt="Platform: Linux"></a>&nbsp;&nbsp;<a href="#for-administrators-and-developers"><img src="https://img.shields.io/badge/License-GPL--2.0-282531?style=flat-square" height="20" alt="License: GPL-2.0"></a></p>
 
@@ -43,7 +43,7 @@ Read the <a href="end-user%20HearthAV%20whitepaper.pdf">Plain-English End-User W
 
 ## What HearthAV does
 
-HearthAV checks five parts of your Linux system so one disguised trick cannot slip through unchecked.
+HearthAV checks six parts of your Linux system so one disguised trick cannot slip through unchecked.
 
 ### 1. Checks downloads for hidden threats (`HearthProbe` + ClamAV)
 When you download a file, HearthAV pairs ClamAV signatures with its own deep static scanner, **`HearthProbe`** (running in Python during manual desktop/offline scans and in memory-safe zero-unsafe Rust inside the sandboxed background `hearth-scan-worker`):
@@ -84,7 +84,24 @@ When you copy a terminal command on a supported 64-bit Intel/AMD Linux desktop, 
 
 </details>
 
-### 3. Watches for ransomware, prowlers, and unusual behavior (`HearthImmune`)
+### 3. Inspects running programs in memory (`HearthMem`)
+Fileless Linux malware and AI-era implants often run directly from RAM (`memfd_create`), delete their own file right after starting, patch running program code in place, or hide encrypted payloads between sleep cycles—skipping traditional on-disk antivirus scans altogether.
+
+**`HearthMem`** (`mem_inspector.py` + `mem_inspector_rules.py`) inspects live running programs without pausing your apps or draining laptop battery:
+
+* **Checks live executables & code integrity:** Scans running `/proc/<pid>/exe` binaries (including RAM-only `memfd` and deleted executables) once per unique binary identity with `HearthProbe`, verifies `/tmp/.mount_*` read-only FUSE provenance, detects Copy-on-Write `.text` code tampering via hardware page-table flags, and flags live GOT/PLT hijacking, W^X two-step/reflective ELF payloads, sleep-obfuscation flips (`mprotect`/`mremap`), and fileless interpreter scripts.
+* **Battery-optimized & quiet on real apps:** Pairs a nanosecond `/proc/<pid>/schedstat` zero-execution pre-gate with binary `/proc/<pid>/pagemap` introspection (avoiding heavy `smaps` walks) to skip **`100%`** of idle process ticks—keeping CPU duty around **`0.11%`** (`14.6 J/hr` estimated energy, **`174×`** lower than brute-force memory scanning and **`2.1×`** lower than HearthAV's prior metadata-only checks) with **`0%`** false alarms on `libffi`/`ctypes`, W^X JIT compilers, and `tmpfs` binaries.
+* **Non-disruptive & privacy-safe:** Never freezes apps (`0` `SIGSTOP`), checks resident flags before reading so swapped-out disk pages are never woken (`0` swap-ins), and discards raw memory bytes so passwords, tokens, and personal data in RAM never enter alerts or logs.
+
+<details>
+<summary><b>HearthMem v1 benchmarks, Linux Yama scope &amp; research paper</b></summary>
+
+* Benchmarked across `11` architectures on real compiled Linux 6.8 live processes inside an air-gapped KVM VM, `HearthMem v1` raised live in-memory threat recall from `27.3%` to **`100.0%`** (`62.18% → 99.72%` 8-metric composite score, `0.00%` benign-twin FPR, `9.92 ms` `p99`) and earned an **unconditional `ACCEPT`** across four independent read-only adversarial audits (`44/44` SHA-256-disjoint probes passed, `19` root causes closed).
+* **Privilege boundary (`kernel.yama.ptrace_scope = 1`):** Under default unprivileged Linux desktop settings, `HearthMem` covers running `/proc/<pid>/exe` ELF scanning (including deleted and `memfd:` detached siblings), rogue `.so` provenance, permanent `pagemap` bit-61 CoW `.text` scars, and sleep-flip transitions across same-user processes; direct `process_vm_readv` byte inspection applies to descendant processes (or system-wide when paired with optional privileged inspection). See the [HearthMem v1 Research Paper](research/papers/2026-12-25_HEARTHAV_MEMORY_INSPECTOR_V1_RESEARCH_PAPER.md) and [HearthAV Research Hub](research/README.md).
+
+</details>
+
+### 4. Watches for ransomware, prowlers, and unusual behavior (`HearthImmune`)
 On native Linux desktops, HearthAV can place a few harmless decoy files in your home folder using names generated for your machine. You never touch them, so any unknown program rummaging through your folders trips the alarm fast. HearthAV also watches for sudden bursts of file changes and learns what normal files and apps look like on your PC. That local learning waits before trusting new patterns and can only raise a review alert—it never deletes files or pauses apps by itself.
 
 If you opt into **HearthImmune** (off by default), HearthAV pairs that local protection with a tiny, battery-efficient behavioral sentinel and closed-loop self-healing:
@@ -100,10 +117,10 @@ If you opt into **HearthImmune** (off by default), HearthAV pairs that local pro
 
 </details>
 
-### 4. Adds system and network checks (Unified protection)
+### 5. Adds system and network checks (Unified protection)
 On supported 64-bit Linux PCs (`x86_64` and `aarch64` with kernel BTF and cgroup v2), **Unified protection** installs a background system service that watches running program activity alongside **HearthGate** (checking programs launched from `~/Downloads` and its subfolders where the kernel supports it) and **HearthWall** (monitoring outbound connections for suspicious behavior and data smuggling). On Fedora with SELinux enforcing, HearthWall runs in observe mode and leaves firewall management to Linux.
 
-### 5. Scans your drive before Linux starts (`HearthAV Rescue`)
+### 6. Scans your drive before Linux starts (`HearthAV Rescue`)
 If a severe infection ever gets into the core of an operating system, it can hide its files from any scanner running inside that OS. **HearthAV Rescue** boots a small Debian Live graphical scanner that checks your Linux `ext4` drive in read-only mode before your normal desktop starts. On supported `x86_64` APT desktops using UEFI and `systemd-boot`, installing Rescue lets you launch it from **Offline scan** in the app and also saves a verified bootable USB image at `~/HearthAV-Rescue/HearthAV-Rescue-amd64.iso` without touching any plugged-in USB drives.
 
 ---
@@ -220,6 +237,7 @@ No antivirus catches everything. HearthAV handles file and system threats well, 
 | :--- | :--- | :--- |
 | **Disguised downloads** *(programs tucked inside PDFs, photos, zips, or scripts)* | Checks ClamAV signatures (sandboxed) alongside `HearthProbe` (sandboxed zero-unsafe Rust background worker + unprivileged Python deep scanner) with specific plain-English threat and coverage labels; optional automatic quarantine when two independent scans match the same signature. | Password-encrypted archives, ratio bombs, corrupted containers, unsupported codecs, and oversized files cannot always be read completely. HearthAV flags them with a specific **incomplete scan** reason. |
 | **Copy-paste "ClickFix" scams** | Bash Inspector clears the clipboard, exposes hidden characters, and explains commands in plain English; `hearthav inspect-cmd` adds hijack checks, link provenance, and A–F grading. | A quick paste can beat the drawer, and clipboard history tools may retain a copy. |
+| **Fileless & in-memory attacks** *(RAM-only `memfd` binaries, deleted programs, injected code, or in-memory scripts)* | `HearthMem` scans live running executables, catches Copy-on-Write `.text` patching, rogue `.so` libraries, GOT/PLT hooks, sleep-obfuscation flips, and anonymous shellcode/reflective ELFs without pausing apps or waking swap. | Under default unprivileged Linux `yama/ptrace_scope = 1`, byte-level RAM reads apply to child processes rather than unrelated sibling apps (though running-executable scanning, CoW-scar detection, and sleep-flip tracking still work across same-user siblings). Kernel-level rootkits require offline **Rescue**. |
 | **Ransomware or folder thieves** | Decoy tripwires, bulk-change alerts, and opt-in `HearthImmune` (battery-efficient liquid behavioral sentinel plus shadow-copy and persistence recovery) flag and contain unauthorized prowling early. | Keep an **unplugged USB backup** of irreplaceable photos and documents. No antivirus replaces offline backups. |
 | **Phishing sites & social scams** | Unified mode can block known bad network lists, but software cannot tell when a brand-new fake login page tricks you. | Use a **password manager** (such as Bitwarden or KeePassXC) and **two-factor authentication (2FA)**. |
 | **Typing your admin password for a fake installer, or hardware tampering** | Once you hand over your password, Linux obeys you. HearthAV can still flag odd system changes or scan offline via **Rescue**. | Never enter your password for an unfamiliar download or copied command. Hardware and firmware chip attacks are outside ordinary software. |
@@ -275,4 +293,4 @@ HearthAV is written in Python (`HearthAV/src/`), zero-unsafe Rust (`HearthAV/cor
 | [ABI_IPC_BPF_LEDGER.md](HearthAV/docs/generated/ABI_IPC_BPF_LEDGER.md) | eBPF hooks, C `_Static_assert` contracts, IPC sockets, and FFI bridges |
 | [SUBSYSTEM_MAP.md](HearthAV/docs/generated/SUBSYSTEM_MAP.md) | Full module, crate, binary, and systemd unit inventory |
 | [CLI_AND_POLICY_SURFACE.md](HearthAV/docs/generated/CLI_AND_POLICY_SURFACE.md) | Live `hearthav` / `hearth-ctl` commands and preference schema |
-| [HearthAV Research Hub](research/README.md) | KVM VM adversarial benchmarks, Red-Team audits, and technical papers ([v3](research/papers/2026-12-25_HEARTHSHELL_V3_BASH_INSPECTOR_RESEARCH_PAPER.md), [v4](research/papers/2026-12-25_HEARTHSHELL_V4_MOVED_GOALPOST_DEFENSE_PAPER.md), [v5](research/papers/2026-12-25_HEARTHAV_CUSTOM_SCANNER_V5_RESEARCH_PAPER.md), [Immune ML v2](research/papers/2026-12-25_HEARTHIMMUNE_ML_V2_LIQUID_BATTERY_PAPER.md)) |
+| [HearthAV Research Hub](research/README.md) | KVM VM adversarial benchmarks, Red-Team audits, and technical papers ([v3](research/papers/2026-12-25_HEARTHSHELL_V3_BASH_INSPECTOR_RESEARCH_PAPER.md), [v4](research/papers/2026-12-25_HEARTHSHELL_V4_MOVED_GOALPOST_DEFENSE_PAPER.md), [v5](research/papers/2026-12-25_HEARTHAV_CUSTOM_SCANNER_V5_RESEARCH_PAPER.md), [Immune ML v2](research/papers/2026-12-25_HEARTHIMMUNE_ML_V2_LIQUID_BATTERY_PAPER.md), [HearthMem v1](research/papers/2026-12-25_HEARTHAV_MEMORY_INSPECTOR_V1_RESEARCH_PAPER.md)) |
