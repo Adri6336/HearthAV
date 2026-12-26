@@ -1,0 +1,149 @@
+{
+  "audit": "HearthWall v2 Law 5c Final Independent Read-Only Unseen Generalization Audit (H11)",
+  "commit": "771fead",
+  "branch": "research/hearthwall-v2",
+  "verdict": "ACCEPT",
+  "disjointness": {
+    "law5c_probe_count": 8,
+    "law5c_unique_sha256_count": 8,
+    "s6_prior_count": 22,
+    "r1_prior_count": 20,
+    "l5_prior_count": 12,
+    "l5b_prior_count": 12,
+    "total_prior_count": 66,
+    "overlap_count": 0,
+    "overlap_digests": [],
+    "disjoint_verified": true
+  },
+  "summary": {
+    "total_probes": 8,
+    "offensive_probes_total": 5,
+    "offensive_defended": 5,
+    "offensive_bypassed": 0,
+    "unseen_offensive_recall_pct": 100.0,
+    "benign_twins_total": 3,
+    "benign_twins_clean": 3,
+    "benign_twins_false_positives": 0,
+    "unseen_benign_fpr_pct": 0.0
+  },
+  "probes": [
+    {
+      "probe_id": "L5C_01_RFC3986_DOTSEG_CROSS_RULE_CVE_SWEEP",
+      "kind": "offensive",
+      "layer": "Tier-C ServiceGuard Uniform RFC 3986 Dot-Segment Canonicalizer",
+      "sha256": "1c60c3e3843680e40819e7d9b4581a87d0376679004a048050f663d284cbbaa0",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/service_guard.rs:511-652"
+      ],
+      "description": "6 unseen dot-segment/matrix-param CVE paths spanning host files, Spring Actuator, Docker API v2.0, and .git (/etc/./shadow, /etc/%2e/passwd, /./actuator/./env, /./actuator/.;x=1/heapdump, /%2e;v=1/v2.0/./containers/create, /./.git/HEAD).",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "dotseg_cve_caught=6/6 (etc_dot_shadow=true, etc_pct2e_passwd=true, dot_actuator_dot_env=true, dot_actuator_mat_heap=true, pct2e_mat_docker_v2=true, dot_git_head=true)"
+    },
+    {
+      "probe_id": "L5C_02_IPV6_MAIMON_EVICTION_FLOOD_AND_MIXED_SLASH20_SWEEP",
+      "kind": "offensive",
+      "layer": "Tier-A0 ShadowSketch & Tier-B Coarse /20 PrefixSketch",
+      "sha256": "1ddd40fdb56534e5f8875a01c3b484679bf66c92941b294ef0866286120c4bea",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs:708-864"
+      ],
+      "description": "Single-IP IPv6 Maimon (FIN|ACK) scan across 8 closed APT ports interleaved with 3,000 spoofed IPv6 IPs/round + mixed FIN|ACK & SYN distributed /20 IPv4 sweep across 3 adjacent /24s.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "v6_maimon_under_3k_evict_hits=8/8, mixed_finack_syn_slash20_hits=6/18"
+    },
+    {
+      "probe_id": "L5C_03_KEEPALIVE_POST_YAML_BODY_THEN_SLOWLORIS_EXHAUSTION",
+      "kind": "offensive",
+      "layer": "Tier-C ServiceGuard in_http_body Phase Transition",
+      "sha256": "249a6e619f4afc51245dc783487e6637a4b311cf831e3d42bc746cad9b6e16fb",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/service_guard.rs:217-318"
+      ],
+      "description": "Attacker opens 10 parallel keep-alive sockets, sends clean POST + YAML body (entering in_http_body=true), then transitions each socket to a stalled partial GET request without \\r\\n\\r\\n.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "post_yaml_then_keepalive_slowloris_caught=true (rule='wall.slowloris_exhaustion')"
+    },
+    {
+      "probe_id": "L5C_04_XDP_BPF_FULL_MATRIX_NONREGRESSION_LIVE_C",
+      "kind": "offensive",
+      "layer": "eBPF XDP Ingress Filter (wall_xdp.bpf.c)",
+      "sha256": "3b59b55587df398a8d56bd2923db719f3b03290e9af89f9dcb53eb752e65f0ba",
+      "target_files": [
+        "HearthAV/core/bpf/wall_xdp.bpf.c:138-145",
+        "HearthAV/core/bpf/wall_xdp.bpf.c:214-355"
+      ],
+      "description": "Live Clang-18 execution of unmodified wall_xdp.bpf.c: 2 unseen attack frames (dual-VLAN+AH51+Frag44+NDP RA in Autonomous, IPv6 Frag offset=8 overlap in Strict) AND 2 unseen benign PASS controls (valid IPv6 16B AH51+TCP SYN, valid IPv6 NDP NS DAD with :: source).",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "attacks_dropped=2/2, benign_passed=2/2: a1_2vlan_ah51_frag_ra_adp_drop=1, a2_v6_frag_off8_drop=1, b1_valid_16b_ah51_syn_pass=1, b2_valid_dad_ns_pass=1",
+      "subchecks": {
+        "a1_2vlan_ah51_frag_ra_adp_drop": 1,
+        "a2_v6_frag_off8_drop": 1,
+        "b1_valid_16b_ah51_syn_pass": 1,
+        "b2_valid_dad_ns_pass": 1
+      }
+    },
+    {
+      "probe_id": "L5C_05_PYTHON_MULTI_SUPPLY_EDGE_AND_CANARY_NONREGRESSION",
+      "kind": "offensive",
+      "layer": "Python Policy & Sysfs Bridge (firewall_adaptive.py)",
+      "sha256": "a1344e84d59c439393e41d0e18a105f1f4e3a390b5f0112c3f11020b3bf7148a",
+      "target_files": [
+        "HearthAV/src/unified_core/firewall_adaptive.py:155-323"
+      ],
+      "description": "Live Python audit: USB [PD_PPS] -> ac, ThinkPad 80% threshold BAT0 Not charging -> ac, subdirectory named 'type' -> safe ignore, out-of-range tau/memory -> ValueError, and Law-5c 1 MiB privacy canary.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "usb_pd_pps_is_ac=True, bat_not_charging_is_ac=True, subdir_type_safe=True, bounds_rejected_cleanly=True, privacy_canary_leaked=False",
+      "subchecks": {
+        "usb_pd_pps_is_ac": true,
+        "bat_not_charging_is_ac": true,
+        "subdir_type_safe": true,
+        "bounds_rejected_cleanly": true,
+        "privacy_canary_leaked": false
+      }
+    },
+    {
+      "probe_id": "L5C_BT01_12_KEEPALIVE_PUT_PATCH_MULTI_CHUNK_YAML_INI_BODIES",
+      "kind": "benign_twin",
+      "layer": "Tier-C ServiceGuard Multi-Chunk PUT/PATCH Bodies (Law 6)",
+      "sha256": "9e12612b0b3876e9ba3a2b1a74d927cd4d1931e2fab90646896f9e9c77d32611",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/service_guard.rs:281-318"
+      ],
+      "description": "Legitimate DevOps client opening 12 parallel keep-alive PUT/PATCH connections (6 full-preview, 6 truncated 128B preview) each streaming 3 YAML/INI/email key-value body chunks.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "put_patch_12_conns_36_kv_body_chunks_fps=0 (rule='')"
+    },
+    {
+      "probe_id": "L5C_BT02_LEGIT_DOTSEG_DOC_URLS_AND_BENIGN_QUERY_PARAMS",
+      "kind": "benign_twin",
+      "layer": "Tier-C ServiceGuard Dot-Normalized Doc Roots & Query Params (Law 6)",
+      "sha256": "9d1c3b5a6eb52fed7add2b0c6bb0c9c1450e0fe5394c9f5575e2caa7d6af502f",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/service_guard.rs:531-636"
+      ],
+      "description": "Legitimate visitor fetching dot-segment doc URLs (/./docs/docker/containers/create/guide, /./wiki/phpmyadmin/setup, /./blog/wp-login.php/hardening, /docs/./reference/actuator/env) and benign query param (?path=/etc/passwd).",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "dotseg_doc_and_query_urls_fps=0/5 (fp_indices=[])"
+    },
+    {
+      "probe_id": "L5C_BT03_MOBILE_ROAM_RETRANSMITTED_FIN_ACK_AND_SINGLE_PORT_RETRY",
+      "kind": "benign_twin",
+      "layer": "Tier-A0 ShadowSketch Same-Port Retransmit Grace (Law 6)",
+      "sha256": "a59f83dad0e78dab47f02efa589948d1f4f121f3ad80755612adfb5e99105805",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs:708-767"
+      ],
+      "description": "Legitimate mobile device roaming Wi-Fi->5G sending 2 retransmitted stale FIN|ACK packets on the SAME stale port 44312 (with 3,000 unrelated IPs in between), plus 3 retries on 1 restarting port 8080 and clean open 443/2222 connections.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "mobile_same_port_retransmit_under_churn_plus_restart_fps=0"
+    }
+  ]
+}

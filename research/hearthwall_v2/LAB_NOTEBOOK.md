@@ -1,8 +1,8 @@
 # HearthWall v2 (Session 6) — Scientific Lab Notebook
 
 - **Branch:** `research/hearthwall-v2`
-- **Status:** `RUNNING` — Phase 5b · S6-C5 H10 Remediated (100.00%, 0.222 J/hr, 12/12 Law-5) -> Law 5b Second-Round Unseen Audit
-- **Started:** 2026-12-26 14:38:29 UTC · **Last Updated:** 2026-12-26 15:54:35 UTC
+- **Status:** `RUNNING` — Phase 5c · S6-C6 H11 Remediated (100.00%, 0.2246 J/hr, 12/12 Law-5b) -> Law 5c Final Unseen Audit
+- **Started:** 2026-12-26 14:38:29 UTC · **Last Updated:** 2026-12-26 16:00:45 UTC
 - **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust/eBPF Lab (hearthav-lab:phase3), runs: 9)
 
 ## Headline Adaptive Firewall, Deception & Battery KPI Progression (KVM + Offline Rust Lab)
@@ -45,7 +45,7 @@
 | **H8** | S6-C3 | **REVISED** | `research/hearthwall-v2` | `—` | Graduate HearthWall v2 (M6) into Zero-Unsafe Rust hearth-wall::inbound + Clang 18 eBPF wall_xdp.bpf.c + Python Policy Bridge |
 | **H9** | S6-C4 | **REVISED** | `research/hearthwall-v2` | `—` | Blue-Team Root-Cause Remediation of Law 4 RC-01..RC-14 Across Rust inbound, C eBPF wall_xdp.bpf.c & Python firewall_adaptive.py |
 | **H10** |  | **REVISED** | `` | `—` | Law 5 Generalization Hardening (RC-15..RC-24: Anchored Radio Window, Full RFC 4302/6980 XDP, Preview-Safe Tier-C) |
-| **H11** |  | **TESTING** | `` | `—` | Law 5c Final Generalization Hardening (RC-25..RC-27: RFC 3986 Dot-Segment Norm, Maimon ShadowSketch Integration, HTTP Body Phase) |
+| **H11** |  | **ACCEPTED** | `` | `—` | Law 5c Final Generalization Hardening (RC-25..RC-27: RFC 3986 Dot-Segment Norm, Maimon ShadowSketch Integration, HTTP Body Phase) |
 
 ### H1 — Quantify HearthWall v1 / hearth-netlink Baseline Blindness on Slow, Distributed, Stealth & Deception Metrics (`ACCEPTED`)
 - **Cycle:** S6-C0 · **Owner:** Network Corpus & Energy Scientist · **Branch:** `research/hearthwall-v2` · **Commit:** `pending`
@@ -127,13 +127,13 @@
 - **Acceptance Criteria:** —
 - **Conclusion:** Independent Read-Only Law 5b Audit on 1527282 confirmed 12/12 PASS on Law 5 re-check and 9/12 PASS on 12 brand-new SHA-256 disjoint probes (100% PASS across EB-Mirage multi-spacing, 74B IPv6 quarantine LRU, live C wall_xdp.bpf.c 5/5+5/5, Python firewall_adaptive.py 7/7, and 100% catalog parity), returning REVISE for 3 final surgical root causes (RC-25 RFC 3986 dot-segment /. bypass of Docker API anchor; RC-26 single-IP Maimon eviction-flood bypass of ShadowSketch; RC-27 HTTP POST YAML body false-positive after \r\n\r\n). Superseded by H11.
 
-### H11 — Law 5c Final Generalization Hardening (RC-25..RC-27: RFC 3986 Dot-Segment Norm, Maimon ShadowSketch Integration, HTTP Body Phase) (`TESTING`)
+### H11 — Law 5c Final Generalization Hardening (RC-25..RC-27: RFC 3986 Dot-Segment Norm, Maimon ShadowSketch Integration, HTTP Body Phase) (`ACCEPTED`)
 - **Cycle:** — · **Owner:** — · **Branch:** `—` · **Commit:** `pending`
 - **Problem:** —
 - **Hypothesis:** —
 - **Null Hypothesis (`H0`):** H0: Uniform RFC 3986 single-dot segment stripping, Maimon ShadowSketch queries, and in_http_body phase tracking regress M6/Law-5/Law-5b or fail unseen Law 5c generalization.
 - **Acceptance Criteria:** —
-- **Conclusion:** All 3 remaining Law-5b root causes (RC-25..RC-27) remediated cleanly: S6 M6 100.00% (0.2246 J/hr, 66.43x vs M1, p50=0.044us, p99=0.349us, 493.0 KiB), 64/64 hearth-wall tests, 23/23 Python/doc/shipment tests, 0 clippy/rustdoc/BPF warnings, and 12/12 local Law-5b pass. Entering Law 5c Independent Read-Only Final Unseen Audit.
+- **Conclusion:** ACCEPTED (UNCONDITIONAL Law 5c ACCEPT on commit 771fead): Part A 12/12 PASS on Law 5b re-check; Part B 8/8 PASS on brand-new SHA-256 disjoint probes (0 overlap vs all 66 prior digests; 5/5 unseen offensive, 3/3 unseen benign twins at 0.0% FPR, 4/4 live C wall_xdp.bpf.c checks, 5/5 Python checks, 0 canary leaks). All 27 independent Red-Team root causes (RC-01..RC-27) cleanly remediated at architectural roots. Production HearthWall v2 achieves 100.00% overall score, 0.2246 J/hr (66.43x below M1 naive, 266.7x below M2), p50=0.044us / p99=0.349us, 493.0 KiB fixed RAM, 0 unsafe, 64/64 Rust tests, 23/23 Python/doc/shipment tests, 0 clippy/rustdoc/BPF warnings, gen_docs --check EXIT 0.
 
 ## Recorded Benchmark Cycles
 

@@ -10,7 +10,8 @@ Welcome to HearthAV's unified research repository. Every scientific investigatio
 | :--- | :--- |
 | **How to do the science, use every tool, & run future research** | [`SCIENTIFIC_METHODOLOGY_AND_TOOLKIT_GUIDE.md`](SCIENTIFIC_METHODOLOGY_AND_TOOLKIT_GUIDE.md) |
 | **Formal dated research papers (human-first monographs)** | [`papers/`](papers/) |
-| **Latest HearthMem v1 (Session 5) — Battery-Optimized Live Process Memory Inspection** | [`memory_inspector_v1/`](memory_inspector_v1/) ([`FINAL_REPORT.md`](memory_inspector_v1/FINAL_REPORT.md), [`DEFENSE_METRICS_SPEC.md`](memory_inspector_v1/DEFENSE_METRICS_SPEC.md), [`LITERATURE_REVIEW.md`](memory_inspector_v1/LITERATURE_REVIEW.md)) |
+| **Latest HearthWall v2 (Session 6) — Adaptive, Stateful, Battery-Optimized & Deceptive Firewall** | [`hearthwall_v2/`](hearthwall_v2/) ([`FINAL_REPORT.md`](hearthwall_v2/FINAL_REPORT.md), [`DEFENSE_METRICS_SPEC.md`](hearthwall_v2/DEFENSE_METRICS_SPEC.md), [`LITERATURE_REVIEW.md`](hearthwall_v2/LITERATURE_REVIEW.md)) |
+| **HearthMem v1 (Session 5) — Battery-Optimized Live Process Memory Inspection** | [`memory_inspector_v1/`](memory_inspector_v1/) ([`FINAL_REPORT.md`](memory_inspector_v1/FINAL_REPORT.md), [`DEFENSE_METRICS_SPEC.md`](memory_inspector_v1/DEFENSE_METRICS_SPEC.md), [`LITERATURE_REVIEW.md`](memory_inspector_v1/LITERATURE_REVIEW.md)) |
 | **HearthImmune ML v2 (Session 4) — Battery-Efficient Liquid ML & Active Healing** | [`immune_ml_v2/`](immune_ml_v2/) ([`FINAL_REPORT.md`](immune_ml_v2/FINAL_REPORT.md), [`DEFENSE_METRICS_SPEC.md`](immune_ml_v2/DEFENSE_METRICS_SPEC.md), [`LITERATURE_REVIEW.md`](immune_ml_v2/LITERATURE_REVIEW.md)) |
 | **Custom Scanner v5 (Session 3) — Detection, Context & Parity (Excl. ClamAV)** | [`scanner_v5/`](scanner_v5/) ([`FINAL_REPORT_V5.md`](scanner_v5/FINAL_REPORT_V5.md), [`DEFENSE_METRICS_SPEC.md`](scanner_v5/DEFENSE_METRICS_SPEC.md)) |
 | **HearthShell v4 (Session 2) — Moved-Goalpost Defense** | [`hearthshell_v4/`](hearthshell_v4/) ([`FINAL_REPORT_V4.md`](hearthshell_v4/FINAL_REPORT_V4.md), [`DEFENSE_METRICS_SPEC.md`](hearthshell_v4/DEFENSE_METRICS_SPEC.md)) |
@@ -28,11 +29,24 @@ research/
 ├── SCIENTIFIC_METHODOLOGY_AND_TOOLKIT_GUIDE.md      # Complete methodology & tool handbook for future sessions
 │
 ├── papers/                                          # Formal dated technical monographs
+│   ├── 2026-12-26_HEARTHWALL_V2_ADAPTIVE_DECEPTIVE_FIREWALL_PAPER.md
 │   ├── 2026-12-25_HEARTHAV_CUSTOM_SCANNER_V5_RESEARCH_PAPER.md
 │   ├── 2026-12-25_HEARTHAV_MEMORY_INSPECTOR_V1_RESEARCH_PAPER.md
 │   ├── 2026-12-25_HEARTHIMMUNE_ML_V2_LIQUID_BATTERY_PAPER.md
 │   ├── 2026-12-25_HEARTHSHELL_V3_BASH_INSPECTOR_RESEARCH_PAPER.md
 │   └── 2026-12-25_HEARTHSHELL_V4_MOVED_GOALPOST_DEFENSE_PAPER.md
+│
+├── hearthwall_v2/                                   # Session 6: Adaptive, Stateful, Battery-Optimized & Deceptive Firewall (H1–H11★)
+│   ├── LITERATURE_REVIEW.md                         #   25-citation survey (Jung S&P, Ramdas, Cormode, Cohen-Strauss, Provos, SipHash, XDP, Horowitz, Balasubramanian, PentestGPT)
+│   ├── DEFENSE_METRICS_SPEC.md                      #   Formal definitions & gates for APDR, BTFR, DCPE, SPOF, BEEP, FRLA, PRVS, ZREG
+│   ├── FINAL_REPORT.md                              #   Executive summary, M0..M6 ablation, H1–H11 ledger, 4-round Law 4/5 audit trail & revertibility map
+│   ├── LAB_NOTEBOOK.md                              #   Auto-rendered chronological lab notebook
+│   ├── corpus/                                      #   22-scenario synthetic network corpus, Horowitz/Balasubramanian energy model, KVM & Rust M6 runners
+│   ├── gui/                                         #   research_viewer_wall.py (live GTK 3 dashboard)
+│   ├── redteam/                                     #   4-round Independent Read-Only Law 4/5a-5c audits (52 unseen probes, RC-01..27 -> Law 5c UNCONDITIONAL ACCEPT)
+│   ├── reports/                                     #   Captured KVM & Rust JSON reports (S6_C0..S6_C6) & Pareto/latency/audit PNG figures
+│   ├── scripts/                                     #   research_tracker_wall.py, cycle recorders & plot_results.py
+│   └── state/                                       #   Live state files (STATE.json, hypotheses.json, benchmarks.json, events.jsonl)
 │
 ├── memory_inspector_v1/                             # Session 5: Battery-Optimized Live Process Memory Inspection (H1–H9c)
 │   ├── LITERATURE_REVIEW.md                         #   18-citation survey (Cozzi S&P, Block DFRWS, Pagani USENIX, Horowitz ISSCC, etc.) + 4 Linux 6.8 discoveries
@@ -104,6 +118,7 @@ research/
 
 | Date | Program | Release Target | Headline Verified Outcome (Air-Gapped KVM VM) | Paper |
 | :---: | :--- | :---: | :--- | :--- |
+| **2026-12-26** | **HearthWall v2 (Session 6)** | `4.1.0~rc2~dev6.4.8` | 8 firewall, deception & battery metrics (`M0→M6 / H11★`, zero-unsafe Rust `hearth-wall::inbound` + Clang 18 `wall_xdp.bpf.c` + `firewall_adaptive.py`): `64.15% → 100.00%`, `APDR 25.0% → 100.0%`, `BTFR 0.00%`, `DCPE 0% → 100%` (`2.507 b` MTD, `18.0×` tarpit), `SPOF 16.7% → 100%`, energy `5.924 → 0.2246 J/hr` (**26.4×** vs `M0`, **66.4×** vs `M1`, **266.7×** vs `M2`, `0` idle wakes, `493.0 KiB`, `0.349 µs` p99), `52`-probe 4-round Law 5c `ACCEPT` (`RC-01..27` closed) | [Read Paper](papers/2026-12-26_HEARTHWALL_V2_ADAPTIVE_DECEPTIVE_FIREWALL_PAPER.md) |
 | **2026-12-25** | **HearthMem v1 (Session 5)** | `4.1.0~rc2~dev6.4.7` | 8 live-memory & battery metrics (`M0→H9c★`, zero-`smaps` binary PTE + Tier-00 `schedstat`, zero `SIGSTOP`, zero swap-ins): `62.18% → 99.72%`, `IMTR 27.3% → 100%`, `BTFR 0.00%`, `EVSR 50% → 100%`, `CIFA 0% → 100%`, energy `30.95 → 14.63 J/hr` (**2.12×** below baseline `M0`, **174.1×** below brute-force `M1`, `100%` skip, `0.113%` CPU, `9.92 ms` p99), `44/44` 4-round Law 5c `ACCEPT` (`RC-1..19` closed) | [Read Paper](papers/2026-12-25_HEARTHAV_MEMORY_INSPECTOR_V1_RESEARCH_PAPER.md) |
 | **2026-12-25** | **HearthImmune ML v2 (Session 4)** | `4.1.0~rc2~dev6.4.6` | 8 immune-ML/battery metrics (`M0→M10f`, `150` NNZ, `81.48%` sparse, `804 B` L1d): `70.70% → 99.21%`, `TKCR 25% → 100%`, `BTFR 0.00%` (`0/560`), `IDTR 62.5% → 100%`, `HEBG 30% → 93.65%` (`11/78` files, `0%` FCR), energy `55.29 → 17.21 uJ/hr` (**3.2×** vs baseline, **43.0×** vs dense ODE-LTC, `92.3%` skip), `200`-probe 8-round Law 5h `ACCEPT` | [Read Paper](papers/2026-12-25_HEARTHIMMUNE_ML_V2_LIQUID_BATTERY_PAPER.md) |
 | **2026-12-25** | **Custom Scanner v5 (Session 3, Excl. ClamAV)** | `4.1.0~rc2~dev6.4.5` | 8 custom-scanner metrics: `75.68% → 100.00%`, `DCFI 25.71% → 100.00%`, `PRCF 46.67% → 100.00%`, KVM `static_p99` `175.41 → 37.99 ms` (**4.6×**), `PYRS 100%` (`0` panics), `122/122` unseen Red-Team Law 5 `ACCEPT` (`603/603` total) | [Read Paper](papers/2026-12-25_HEARTHAV_CUSTOM_SCANNER_V5_RESEARCH_PAPER.md) |
@@ -120,7 +135,10 @@ research/
 # 1. Verify the reusable air-gapped KVM VM lab (~5 s)
 python3 HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py smoke
 
-# 2. Launch the Session 5 (HearthMem v1) Live GTK 3 Scientific Research Viewer
+# 2. Launch the Session 6 (HearthWall v2) Live GTK 3 Scientific Research Viewer
+python3 research/hearthwall_v2/gui/research_viewer_wall.py
+
+# 3. Launch the Session 5 (HearthMem v1) Live GTK 3 Scientific Research Viewer
 python3 research/memory_inspector_v1/gui/research_viewer_mem.py
 
 # 3. Launch the Session 4 (HearthImmune ML v2) Live GTK 3 Scientific Research Viewer

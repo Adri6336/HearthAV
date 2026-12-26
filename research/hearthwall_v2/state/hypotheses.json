@@ -349,7 +349,7 @@
     "title": "Law 5c Final Generalization Hardening (RC-25..RC-27: RFC 3986 Dot-Segment Norm, Maimon ShadowSketch Integration, HTTP Body Phase)",
     "null_hypothesis": "H0: Uniform RFC 3986 single-dot segment stripping, Maimon ShadowSketch queries, and in_http_body phase tracking regress M6/Law-5/Law-5b or fail unseen Law 5c generalization.",
     "prediction": "Overall=100.00%, BEEP=100% (<=0.25 J/hr, >=60x vs M1), p99<=1.0us, RAM<=512 KiB, 12/12 Law-5b PASS, and UNCONDITIONAL ACCEPT on Law 5c unseen generalization audit.",
-    "status": "TESTING",
+    "status": "ACCEPTED",
     "vm_evidence": {
       "apt_recon_detection_pct": 100.0,
       "benign_workflow_fpr_pct": 0.0,
@@ -373,8 +373,18 @@
       "os_fp_entropy_bits": 2.507,
       "tarpit_delay_multiplier": 18.0
     },
-    "conclusion": "All 3 remaining Law-5b root causes (RC-25..RC-27) remediated cleanly: S6 M6 100.00% (0.2246 J/hr, 66.43x vs M1, p50=0.044us, p99=0.349us, 493.0 KiB), 64/64 hearth-wall tests, 23/23 Python/doc/shipment tests, 0 clippy/rustdoc/BPF warnings, and 12/12 local Law-5b pass. Entering Law 5c Independent Read-Only Final Unseen Audit.",
-    "updated_at": "2026-12-26 15:54:35 UTC",
-    "created_at": "2026-12-26 15:54:35 UTC"
+    "conclusion": "ACCEPTED (UNCONDITIONAL Law 5c ACCEPT on commit 771fead): Part A 12/12 PASS on Law 5b re-check; Part B 8/8 PASS on brand-new SHA-256 disjoint probes (0 overlap vs all 66 prior digests; 5/5 unseen offensive, 3/3 unseen benign twins at 0.0% FPR, 4/4 live C wall_xdp.bpf.c checks, 5/5 Python checks, 0 canary leaks). All 27 independent Red-Team root causes (RC-01..RC-27) cleanly remediated at architectural roots. Production HearthWall v2 achieves 100.00% overall score, 0.2246 J/hr (66.43x below M1 naive, 266.7x below M2), p50=0.044us / p99=0.349us, 493.0 KiB fixed RAM, 0 unsafe, 64/64 Rust tests, 23/23 Python/doc/shipment tests, 0 clippy/rustdoc/BPF warnings, gen_docs --check EXIT 0.",
+    "updated_at": "2026-12-26 16:00:45 UTC",
+    "created_at": "2026-12-26 16:00:45 UTC",
+    "peer_review": {
+      "verdict": "UNCONDITIONAL_ACCEPT",
+      "audit_rounds": 4,
+      "total_unseen_probes": 52,
+      "total_root_causes_closed": 27,
+      "law5b_recheck": "12/12",
+      "law5c_unseen": "8/8 (5/5 offensive, 3/3 benign, 4/4 C XDP, 5/5 Python, 0 canary leaks)",
+      "sha256_overlap_vs_66_prior": 0,
+      "commit": "771fead"
+    }
   }
 ]
