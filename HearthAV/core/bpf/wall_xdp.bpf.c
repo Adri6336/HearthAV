@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Ethernet ingress checks adapted from the HearthWall prototype. The
-// production path never fabricates replies, trusts a learned neighbor,
-// or rejects traffic solely because a flow was unseen. Kernel conntrack,
-// transport reassembly and the existing nftables policy remain authoritative.
+// Ethernet ingress checks adapted from the HearthWall prototype and hardened
+// under HearthWall v2 (RC-13): RFC 6980 fragmented-NDP rejection, IPv6
+// fragment-header inner inspection, RFC 1858 FO==1 & MF=1 first-fragment TCP
+// validation, full 40-byte TCP option walk, stacked-VLAN >2 & IPv6 zero-len
+// jumbogram rejection, and Autonomous+Strict pinned-neighbor conflict dropping.
+// The production path never fabricates replies, trusts a learned neighbor, or
+// rejects traffic solely because a flow was unseen.
 #include "include/wall.h"
 
 struct hw_neighbor { __u32 ifindex, family; __u8 ip[16]; };
@@ -152,8 +155,6 @@ __noinline int hw_ndp(struct xdp_md *ctx, __u64 ip_off, __u64 icmp_off, __u64 le
         hdr = 40;
         kind = 2;
     }
-    // Keep map_value_or_null checks separate so Clang never folds them into
-    // pointer bitwise-OR (rejected by the BPF verifier).
     barrier_var(pin_eth);
     barrier_var(pin_opt);
     int has_eth = 0;
@@ -181,8 +182,10 @@ static __always_inline int hw_tcp_valid(const __u8 *tcp, const __u8 *end, __u32 
     if (!flags || ((flags & 2) && (flags & 5)) || ((flags & 5) == 5) || ((flags & 0x29) == 0x29))
         return 0;
     __u32 pos = 20;
+    // Walk the complete bounded 40-byte TCP option area so >5 NOPs cannot hide
+    // a malformed len==0 or truncated option (RC-13).
 #pragma clang loop unroll(disable)
-    for (int i=0; i<5; i++) {
+    for (int i=0; i<40; i++) {
         if (pos >= header) break;
         const __u8 *p = tcp + pos;
         if (p+1 > end) return 0;
@@ -210,26 +213,32 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
     const __u8 *ip = eth+14;
 #pragma unroll
     for (int v=0; v<2; v++) {
-        if (type != 0x8100 && type != 0x88a8) break;
+        if (type != 0x8100 && type != 0x88a8 && type != 0x9100) break;
         if (ip+4 > end) return HW_PASS;
         type = hw_short(ip+2);
         ip += 4;
         ip_off += 4;
     }
+    // Reject evasive triple+ stacked VLAN tagging (RC-13).
+    if (type == 0x8100 || type == 0x88a8 || type == 0x9100) return HW_INVALID;
     if (type == 0x0806) return hw_arp(ctx->ingress_ifindex,eth,ip,end);
     struct hw_tuple key = {};
     __u32 len;
     const __u8 *t;
+    int is_first_frag = 0;
     if (type == 0x0800) {
         if (ip+20 > end) return HW_PASS;
         __u32 ihl = (ip[0] & 15)*4;
         len = hw_short(ip+2);
         if ((ip[0] >> 4) != 4 || ihl < 20 || (len && ihl > len)) return HW_INVALID;
+        if (!len || ip+len > end) return HW_PASS;
         __u16 frag = hw_short(ip+6) & 0x3fff;
-        // Reject Ptacek & Newsham tiny first-fragment TCP header evasion (MF=1, off=0, len-ihl<20).
-        if ((frag & 0x2000) && !(frag & 0x1fff) && ip[9] == 6 && len && (len - ihl) < 20)
-            return HW_INVALID;
-        if (!len || ip+len > end || frag) return HW_PASS;
+        __u16 frag_off = frag & 0x1fff;
+        // RFC 1858: IPv4 fragment offset==1 (8-byte offset) overwrites TCP flags.
+        if (frag_off == 1 && ip[9] == 6) return HW_INVALID;
+        // Non-first trailing fragments pass to kernel IP reassembly.
+        if (frag_off > 1) return HW_PASS;
+        if (frag & 0x2000) is_first_frag = 1;
         __builtin_memcpy(key.remote,ip+12,4);
         __builtin_memcpy(key.local,ip+16,4);
         key.family = 2;
@@ -240,7 +249,9 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
         if (ip+40 > end) return HW_PASS;
         if ((ip[0] >> 4) != 6 || hw_mapped(ip+8) || hw_mapped(ip+24)) return HW_INVALID;
         len = hw_short(ip+4);
-        if (!len || ip+40+len > end) return HW_PASS;
+        // Reject RFC 2675 payload_len==0 jumbogram evasion on standard Ethernet frames (RC-13).
+        if (!len) return HW_INVALID;
+        if (ip+40+len > end) return HW_PASS;
         __builtin_memcpy(key.remote,ip+8,16);
         __builtin_memcpy(key.local,ip+24,16);
         key.family = 10;
@@ -249,6 +260,22 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
         t = ip+40;
 #pragma clang loop unroll(disable)
         for (int i=0; i<6; i++) {
+            if (key.protocol == 44) {
+                // IPv6 Fragment Header (RFC 8200 / RFC 6980 / RC-13).
+                if (len < 8 || t+8 > end) return HW_INVALID;
+                __u16 foff = ((__u16)t[2] << 8) | (t[3] & 0xf8);
+                __u8 next = t[0];
+                // Reject offset==8 (1-unit RFC 1858 TCP flag-overwrite overlap).
+                if (foff == 8) return HW_INVALID;
+                if (foff > 8) return HW_PASS;
+                // First fragment (foff == 0): advance and keep inspecting inner headers!
+                is_first_frag = 1;
+                key.protocol = next;
+                len -= 8;
+                t += 8;
+                t_off += 8;
+                continue;
+            }
             if (key.protocol != 0 && key.protocol != 43 && key.protocol != 60) break;
             if (len < 8 || t+4 > end) return HW_INVALID;
             if (key.protocol == 43 && !t[2] && t[3]) return HW_INVALID; // RH0
@@ -260,13 +287,23 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
             t_off += ext;
         }
         // More than 6 chained IPv6 extension headers remaining is evasive/invalid (V2-046).
-        if (key.protocol == 0 || key.protocol == 43 || key.protocol == 60) return HW_INVALID;
-        if (key.protocol == 58) return hw_ndp(ctx, ip_off, t_off, len);
+        if (key.protocol == 0 || key.protocol == 43 || key.protocol == 44 || key.protocol == 60)
+            return HW_INVALID;
+        if (key.protocol == 58) {
+            // RFC 7112 / RFC 6980: First fragment MUST carry the ICMPv6 header, and
+            // IPv6 Neighbor Discovery (133..137) MUST NOT be fragmented (RC-13).
+            if (is_first_frag && (len < 8 || t+1 > end ||
+                (t[0] >= 133 && t[0] <= 137)))
+                return HW_INVALID;
+            return hw_ndp(ctx, ip_off, t_off, len);
+        }
     } else return HW_PASS;
     if (key.protocol != 6 && key.protocol != 17) return HW_PASS;
     if (t+8 > end || len < 8) return HW_INVALID;
     if (key.protocol == 6 && !hw_tcp_valid(t,end,len)) return HW_INVALID;
-    if (key.protocol == 17 && (hw_short(t+4) < 8 || hw_short(t+4) > len)) return HW_INVALID;
+    if (key.protocol == 17 && !is_first_frag && (hw_short(t+4) < 8 || hw_short(t+4) > len))
+        return HW_INVALID;
+    if (is_first_frag) return HW_PASS;
     key.port = hw_short(t);
     key.local_port = hw_short(t+2);
     const struct hw_seen *seen = bpf_map_lookup_elem(&hw_outgoing,&key);
@@ -278,15 +315,23 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
 SEC("xdp")
 int wall_xdp(struct xdp_md *ctx) {
     __u32 revision = hw_revision();
-    if (!(revision & 3)) return XDP_PASS;
+    __u32 mode = revision & 3;
+    if (!mode) return XDP_PASS;
     HW_COUNT(xdp_observed);
     int check = hw_inspect(ctx,revision);
     if (check == HW_PASS) return XDP_PASS;
     HW_COUNT(xdp_anomalies);
-    if (check == HW_CONFLICT) HW_COUNT(neighbor_conflicts);
-    // XDP has no trustworthy user identity. Only managed Strict is
-    // allowed to apply the host-wide packet hygiene checks.
-    if ((revision & 3) != HW_STRICT) return XDP_PASS;
+    if (check == HW_CONFLICT) {
+        HW_COUNT(neighbor_conflicts);
+        // Drop verified pinned-neighbor ARP/NDP spoofing in both Autonomous and Strict (RC-13).
+        if (mode >= HW_AUTONOMOUS) {
+            HW_COUNT(xdp_dropped);
+            return XDP_DROP;
+        }
+        return XDP_PASS;
+    }
+    // Host-wide malformed packet drops remain gated to managed Strict mode.
+    if (mode != HW_STRICT) return XDP_PASS;
     HW_COUNT(xdp_dropped);
     return XDP_DROP;
 }

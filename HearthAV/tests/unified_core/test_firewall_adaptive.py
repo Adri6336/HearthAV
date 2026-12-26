@@ -22,7 +22,7 @@ class TestFirewallAdaptive(unittest.TestCase):
         self.assertEqual(cfg.power_profile, "auto")
         self.assertTrue(cfg.deception_enabled)
         self.assertEqual(cfg.mirage_tx_cap_battery_pps, 8)
-        self.assertEqual(cfg.slow_scan_tau_hours, 6)
+        self.assertEqual(cfg.slow_scan_tau_hours, 24)
 
         cfg2 = fa.validate_config({
             "mode": "adaptive",
@@ -30,7 +30,7 @@ class TestFirewallAdaptive(unittest.TestCase):
             "deception_enabled": True,
             "mirage_tx_cap_battery_pps": 4,
             "mirage_tx_cap_ac_pps": 32,
-            "slow_scan_tau_hours": 12,
+            "slow_scan_tau_hours": 24,
             "max_fixed_memory_kib": 512,
         })
         self.assertEqual(cfg2.mode, "adaptive")
@@ -43,6 +43,8 @@ class TestFirewallAdaptive(unittest.TestCase):
             {"deception_enabled": "yes"},
             {"mirage_tx_cap_battery_pps": 999},
             {"mirage_tx_cap_battery_pps": True},
+            {"mirage_tx_cap_battery_pps": 16, "mirage_tx_cap_ac_pps": 4},
+            {1: "bad_key_type", "mode": "shadow"},
             {"slow_scan_tau_hours": 0},
             {"max_fixed_memory_kib": 65536},
         ):
@@ -54,6 +56,17 @@ class TestFirewallAdaptive(unittest.TestCase):
             root = Path(td)
             # Desktop with no battery -> ac
             self.assertEqual(fa.detect_linux_power_profile(power_supply_root=root), "ac")
+            # Desktop with HID wireless mouse battery (scope=Device) -> still ac! (RC-14)
+            (root / "hidpp_battery_0").mkdir()
+            (root / "hidpp_battery_0" / "type").write_text("Battery\n", encoding="ascii")
+            (root / "hidpp_battery_0" / "scope").write_text("Device\n", encoding="ascii")
+            self.assertEqual(fa.detect_linux_power_profile(power_supply_root=root), "ac")
+            # Symlink trap inside sysfs -> skipped safely via O_NOFOLLOW (RC-14)
+            target_big = root / "_external_target"
+            target_big.write_text("Battery\n" + "X" * 4096, encoding="ascii")
+            (root / "BAT_SYM").mkdir()
+            (root / "BAT_SYM" / "type").symlink_to(target_big)
+            self.assertEqual(fa.detect_linux_power_profile(power_supply_root=root), "ac")
             # Laptop on battery (BAT0 present, AC offline) -> battery
             (root / "BAT0").mkdir()
             (root / "BAT0" / "type").write_text("Battery\n", encoding="ascii")
@@ -61,7 +74,11 @@ class TestFirewallAdaptive(unittest.TestCase):
             (root / "AC" / "type").write_text("Mains\n", encoding="ascii")
             (root / "AC" / "online").write_text("0\n", encoding="ascii")
             self.assertEqual(fa.detect_linux_power_profile(power_supply_root=root), "battery")
-            # Plugged in -> ac
+            # Plugged in even with >16 peripheral entries -> ac (RC-14)
+            for idx in range(20):
+                d = root / f"aaa_dev_{idx:02d}"
+                d.mkdir()
+                (d / "type").write_text("USB\n", encoding="ascii")
             (root / "AC" / "online").write_text("1\n", encoding="ascii")
             self.assertEqual(fa.detect_linux_power_profile(power_supply_root=root), "ac")
 
@@ -74,6 +91,16 @@ class TestFirewallAdaptive(unittest.TestCase):
         serialized = str(rec)
         self.assertNotIn("192.0.2.91", serialized)
         self.assertNotIn("HEARTH_NET_CANARY_TOKEN", serialized)
+
+        # RC-14: hostile non-string/unhashable/NaN/Inf/bool inputs never crash
+        for bad_rule in (["unhashable"], {"k": "v"}, 123, None):
+            meta = fa.describe_inbound_rule(bad_rule)  # type: ignore[arg-type]
+            self.assertEqual(meta["mitre"], "T1046")
+        for bad_score in (float("nan"), float("inf"), True, "bad", None):
+            r = fa.redact_inbound_telemetry("wall.quarantined_peer_drop", bad_score, None)  # type: ignore[arg-type]
+            self.assertEqual(r["rule"], "wall.quarantined_peer_drop")
+            self.assertEqual(r["score"], 0)
+            self.assertEqual(r["level"], "observe")
 
         known = fa.redact_inbound_telemetry("wall.mirage_exploit_capture", 96, "sever")
         self.assertEqual(known["severity"], "critical")

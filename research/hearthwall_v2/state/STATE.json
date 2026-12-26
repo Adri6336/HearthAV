@@ -2,15 +2,15 @@
   "program": "HearthWall v2 (Session 6) \u2014 Adaptive, Deceptive, Slow-Scan/AI-APT & Battery-Optimized Linux Firewall R&D",
   "branch": "research/hearthwall-v2",
   "started_at": "2026-12-26 14:38:29 UTC",
-  "updated_at": "2026-12-26 14:56:58 UTC",
+  "updated_at": "2026-12-26 15:23:53 UTC",
   "status": "RUNNING",
-  "current_phase": "Phase 4 \u00b7 S6-C3 H8 Graduated (100.00%, 0.2026 J/hr, 0.259us p99) -> Law 4 Independent Red-Team Wargame",
+  "current_phase": "Phase 5 \u00b7 S6-C4 H9 Remediated (100.00%, 0.223 J/hr, 0.352us p99) -> Law 5 Unseen Generalization Audit",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust/eBPF Lab (hearthav-lab:phase3)",
     "kernel": "Linux 6.8.0-163-generic (KVM) + rustc 1.95.0 / clang 18.1.3",
-    "runs_completed": 6,
-    "last_run_at": "2026-12-26 14:56:58 UTC"
+    "runs_completed": 7,
+    "last_run_at": "2026-12-26 15:23:53 UTC"
   },
   "kpis": {
     "baseline": {
@@ -36,20 +36,20 @@
       "spoof_and_evasion_resilience_pct": 100.0,
       "battery_energy_efficiency_pct": 100.0,
       "fuzz_latency_resilience_pct": 100.0,
-      "pkt_p50_us": 0.021,
-      "pkt_p99_us": 0.259,
+      "pkt_p50_us": 0.044,
+      "pkt_p99_us": 0.352,
       "privacy_safety_and_reversibility_pct": 100.0,
       "zero_regression_pct": 100.0,
       "overall_wall_score_pct": 100.0,
-      "total_energy_j_hr": 0.2026,
-      "energy_reduction_vs_naive": 73.64,
+      "total_energy_j_hr": 0.223,
+      "energy_reduction_vs_naive": 66.88,
       "fastpath_bypass_pct": 99.36,
       "idle_timer_wakeups_per_hr": 0,
-      "fixed_memory_kib": 444.5,
+      "fixed_memory_kib": 493.0,
       "wifi_tx_bursts_hr": 4,
       "wifi_tx_tail_j_hr": 0.1808,
-      "cpu_compute_j_hr": 0.0093,
-      "os_fp_entropy_bits": 2.542,
+      "cpu_compute_j_hr": 0.0298,
+      "os_fp_entropy_bits": 2.507,
       "tarpit_delay_multiplier": 18.0
     }
   },
@@ -76,19 +76,19 @@
       "name": "Rust Core, eBPF & Python Integration Engineer",
       "branch": "research/hearthwall-v2",
       "status": "DONE",
-      "focus": "Graduated zero-unsafe Rust hearth-wall::inbound, Clang 18 eBPF wall_xdp.bpf.c & firewall_adaptive.py (100% pre-Red-Team)"
+      "focus": "Remediated RC-01..RC-14 (63/63 Rust tests, 0 clippy/rustdoc/BPF warnings, 493.0 KiB, 0.223 J/hr, 0.352us p99)"
     },
     {
       "name": "Independent Red-Team Reviewer (Read-Only)",
       "branch": "research/hw2/redteam",
       "status": "ACTIVE",
-      "focus": "Executing Law 4 SHA-256 disjoint read-only adversarial wargame against HearthWall v2"
+      "focus": "Executing Law 5 independent read-only unseen generalization audit (12 brand-new SHA-256 disjoint probes + Law 4 re-verification)"
     },
     {
       "name": "Blue-Team Hardening Engineer",
       "branch": "research/hearthwall-v2",
-      "status": "PENDING",
-      "focus": "Root-cause remediation of Red-Team findings & Law 5 unseen generalization sign-off"
+      "status": "ACTIVE",
+      "focus": "Closing all 14 root causes (H9: RC-01..RC-14) across Rust, C eBPF & Python"
     }
   ],
   "git": {
@@ -97,14 +97,14 @@
     "research_branches": [
       {
         "name": "research/hearthwall-v2",
-        "sha": "631c343",
-        "when": "39 minutes ago",
-        "subject": "docs(readme): document HearthMem v1 battery-optimized live memory inspector & paper"
+        "sha": "718a2f4",
+        "when": "27 minutes ago",
+        "subject": "feat(hearthwall-v2): graduate H8 zero-unsafe Rust inbound sentinel, XDP normalization & Python bridge (100% pre-RT, 0.2026 J/hr, 0.259us p99)"
       },
       {
         "name": "research/memory-inspector-v1",
         "sha": "631c343",
-        "when": "39 minutes ago",
+        "when": "66 minutes ago",
         "subject": "docs(readme): document HearthMem v1 battery-optimized live memory inspector & paper"
       },
       {
@@ -116,11 +116,13 @@
       {
         "name": "research/scanner-v5",
         "sha": "a5186bf",
-        "when": "15 hours ago",
+        "when": "16 hours ago",
         "subject": "docs(readme): bump Desktop to 4.1.0~rc2~dev6.4.5, document Custom Scanner v5 & refresh live GTK 3 screenshots"
       }
     ],
-    "commits_ahead_of_main": 0,
-    "recent_commits": []
+    "commits_ahead_of_main": 1,
+    "recent_commits": [
+      "718a2f4 (HEAD -> research/hearthwall-v2) feat(hearthwall-v2): graduate H8 zero-unsafe Rust inbound sentinel, XDP normalization & Python bridge (100% pre-RT, 0.2026 J/hr, 0.259us p99)"
+    ]
   }
 }

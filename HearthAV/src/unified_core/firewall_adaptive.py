@@ -3,21 +3,28 @@
 
 Pure unprivileged Layer-1/2 helper for HearthAV desktop, CLI, and audit views:
   - Validates typed HearthWall v2 adaptive inbound firewall settings fail-closed
-    (no shell commands, file paths, or raw peer inputs accepted).
-  - Detects laptop AC vs. battery power state via read-only `/sys/class/power_supply`
-    so `EB-Mirage` radio-tail budgets scale automatically without polling timers.
+    (no shell commands, file paths, non-string keys, or incoherent battery/AC caps).
+  - Detects laptop AC vs. battery power state via symlink-safe (`O_NOFOLLOW`),
+    size-bounded (`<= 64 B`) reads of `/sys/class/power_supply`, ignoring peripheral
+    wireless device batteries (`scope=Device`, e.g. mice/keyboards).
   - Maps static `hearth-wall::inbound` rule labels to plain-English explanations
-    and MITRE ATT&CK Linux reconnaissance/defense tags with zero IP or payload PII.
+    and MITRE ATT&CK Linux reconnaissance/defense tags with zero IP or payload PII,
+    never crashing on malformed/non-hashable/NaN/Inf telemetry inputs (`RC-14`).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
+import os
 from pathlib import Path
+import stat
 from typing import Any
 
 VALID_MODES = frozenset({"off", "shadow", "adaptive", "strict"})
 VALID_POWER_PROFILES = frozenset({"auto", "battery", "ac"})
+MAX_SYSFS_ENTRIES = 64
+MAX_SYSFS_READ_BYTES = 64
 
 # Static, privacy-safe rule catalog aligned 1:1 with HearthAV/core/crates/hearth-wall/src/inbound/
 INBOUND_RULE_CATALOG: dict[str, dict[str, str]] = {
@@ -37,13 +44,13 @@ INBOUND_RULE_CATALOG: dict[str, dict[str, str]] = {
         "title": "Coordinated subnet sweep detected",
         "severity": "high",
         "mitre": "T1595.001",
-        "summary": "Multiple addresses in the same IPv4 /24 or IPv6 /64 prefix coordinated probes across closed ports; normal open-service users remain unaffected.",
+        "summary": "Multiple addresses in the same IPv4 /24-/20 or IPv6 /64-/48 prefix coordinated probes across closed ports; normal open-service users remain unaffected.",
     },
     "wall.stealth_os_fingerprint_scan": {
         "title": "Stealth TCP flag / OS fingerprint scan blocked",
         "severity": "high",
         "mitre": "T1595.002",
-        "summary": "Non-standard TCP flag combinations (NULL, FIN, XMAS, or anomalous stack-fingerprinting options) were dropped before reaching local sockets.",
+        "summary": "Non-standard TCP flag combinations (NULL, FIN, XMAS, Maimon, or anomalous stack-fingerprinting options) were dropped before reaching local sockets.",
     },
     "wall.lan_lateral_recon": {
         "title": "Local-network lateral movement probe detected",
@@ -62,6 +69,12 @@ INBOUND_RULE_CATALOG: dict[str, dict[str, str]] = {
         "severity": "critical",
         "mitre": "T1557.002",
         "summary": "An IPv6 NDP advertisement conflicted with a pinned router/neighbor link-layer address and was dropped.",
+    },
+    "wall.quarantined_peer_drop": {
+        "title": "Verified attacker traffic dropped",
+        "severity": "high",
+        "mitre": "T1046",
+        "summary": "Subsequent packets from a cryptographically verified hostile peer were dropped during its bounded quarantine window.",
     },
     "wall.udp_service_recon": {
         "title": "Unsolicited UDP service scan detected",
@@ -97,13 +110,13 @@ INBOUND_RULE_CATALOG: dict[str, dict[str, str]] = {
         "title": "Split-packet protocol smuggling blocked",
         "severity": "high",
         "mitre": "T1571",
-        "summary": "A peer sent a mismatched protocol banner split across tiny TCP segments to an open service port.",
+        "summary": "A peer sent a mismatched or split protocol banner to an exposed local service port.",
     },
     "wall.slowloris_exhaustion": {
         "title": "Slowloris connection exhaustion blocked",
         "severity": "high",
         "mitre": "T1499.002",
-        "summary": "A peer opened many stalled partial-header requests against an exposed service to exhaust slots at low packet rate.",
+        "summary": "A peer held many concurrent stalled partial-header requests open against an exposed service.",
     },
     "wall.mirage_handshake_verified": {
         "title": "Confirmed attacker trapped by Cryptographic Mirage",
@@ -129,11 +142,11 @@ class AdaptiveWallConfig:
     deception_enabled: bool = True
     mirage_tx_cap_battery_pps: int = 8
     mirage_tx_cap_ac_pps: int = 64
-    slow_scan_tau_hours: int = 6
+    slow_scan_tau_hours: int = 24
     max_fixed_memory_kib: int = 512
 
     def effective_power_profile(self, *, power_supply_root: Path = Path("/sys/class/power_supply")) -> str:
-        """Resolve `auto` power profile via read-only Linux sysfs (`battery` or `ac`)."""
+        """Resolve `auto` power profile via symlink-safe Linux sysfs (`battery` or `ac`)."""
         if self.power_profile in ("battery", "ac"):
             return self.power_profile
         return detect_linux_power_profile(power_supply_root=power_supply_root)
@@ -145,6 +158,8 @@ def validate_config(raw: dict[str, Any] | None) -> AdaptiveWallConfig:
         return AdaptiveWallConfig()
     if not isinstance(raw, dict):
         raise ValueError("Adaptive firewall config must be a mapping")
+    if not all(isinstance(k, str) for k in raw.keys()):
+        raise ValueError("Adaptive firewall config keys must all be strings")
     allowed_keys = {
         "mode",
         "power_profile",
@@ -174,61 +189,86 @@ def validate_config(raw: dict[str, Any] | None) -> AdaptiveWallConfig:
             raise ValueError(f"{key} must be an integer in [{lo}, {hi}]")
         return val
 
+    bat_pps = _int_bound("mirage_tx_cap_battery_pps", 8, 1, 16)
+    ac_pps = _int_bound("mirage_tx_cap_ac_pps", 64, 1, 128)
+    if bat_pps > ac_pps:
+        raise ValueError("mirage_tx_cap_battery_pps must not exceed mirage_tx_cap_ac_pps")
+
     return AdaptiveWallConfig(
         mode=mode,
         power_profile=power_profile,
         deception_enabled=deception,
-        mirage_tx_cap_battery_pps=_int_bound("mirage_tx_cap_battery_pps", 8, 1, 16),
-        mirage_tx_cap_ac_pps=_int_bound("mirage_tx_cap_ac_pps", 64, 1, 128),
-        slow_scan_tau_hours=_int_bound("slow_scan_tau_hours", 6, 1, 24),
+        mirage_tx_cap_battery_pps=bat_pps,
+        mirage_tx_cap_ac_pps=ac_pps,
+        slow_scan_tau_hours=_int_bound("slow_scan_tau_hours", 24, 1, 48),
         max_fixed_memory_kib=_int_bound("max_fixed_memory_kib", 512, 256, 1024),
     )
 
 
-def detect_linux_power_profile(*, power_supply_root: Path = Path("/sys/class/power_supply")) -> str:
-    """Detect whether the Linux host is on AC mains (`ac`) or battery (`battery`).
+def _read_sysfs_attr_bounded(path: Path) -> str | None:
+    """Read at most 64 bytes from a regular sysfs attribute without following symlinks."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(str(path), flags)
+    except OSError:
+        return None
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            return None
+        raw = os.read(fd, MAX_SYSFS_READ_BYTES)
+    except OSError:
+        return None
+    finally:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+    return raw.decode("ascii", errors="ignore").strip().lower()
 
-    Reads at most 16 sysfs entries safely without executing subprocesses or
-    network calls. Defaults to `battery` (conservative energy cap) if a battery
-    is present and no mains supply reports `online == 1`; defaults to `ac` on
-    desktops/servers with no battery entries.
+
+def detect_linux_power_profile(*, power_supply_root: Path = Path("/sys/class/power_supply")) -> str:
+    """Detect whether the Linux host is on AC mains (`ac`) or system battery (`battery`).
+
+    Reads up to 64 sysfs entries with `O_NOFOLLOW` and a 64-byte per-attribute cap,
+    and ignores peripheral wireless batteries (`scope == "device"` such as Bluetooth
+    mice/keyboards/headsets) so desktops with wireless peripherals stay on `ac` (`RC-14`).
     """
     if not power_supply_root.is_dir():
         return "ac"
-    saw_battery = False
+    saw_system_battery = False
     saw_mains_online = False
     try:
-        entries = sorted(power_supply_root.iterdir())[:16]
+        entries = sorted(power_supply_root.iterdir())[:MAX_SYSFS_ENTRIES]
     except OSError:
         return "battery"
     for entry in entries:
-        type_file = entry / "type"
-        try:
-            kind = type_file.read_text(encoding="ascii", errors="ignore").strip().lower()
-        except OSError:
+        kind = _read_sysfs_attr_bounded(entry / "type")
+        if kind is None:
             continue
         if kind == "battery":
-            saw_battery = True
+            scope = _read_sysfs_attr_bounded(entry / "scope")
+            if scope == "device":
+                continue  # Wireless mouse / keyboard / headset peripheral battery
+            saw_system_battery = True
         elif kind == "mains":
-            try:
-                online = (entry / "online").read_text(encoding="ascii", errors="ignore").strip()
-            except OSError:
-                continue
+            online = _read_sysfs_attr_bounded(entry / "online")
             if online == "1":
                 saw_mains_online = True
     if saw_mains_online:
         return "ac"
-    return "battery" if saw_battery else "ac"
+    return "battery" if saw_system_battery else "ac"
 
 
-def describe_inbound_rule(rule: str) -> dict[str, str]:
+def describe_inbound_rule(rule: Any) -> dict[str, str]:
     """Return strictly static, privacy-safe desktop metadata for an inbound rule label.
 
-    Unknown or malformed labels never echo caller input back into UI or audit logs.
+    Non-string, unhashable, unknown, or oversized labels never crash or echo input (`RC-14`).
     """
-    entry = INBOUND_RULE_CATALOG.get(rule)
-    if entry is not None:
-        return dict(entry)
+    if isinstance(rule, str) and len(rule) <= 128:
+        entry = INBOUND_RULE_CATALOG.get(rule)
+        if entry is not None:
+            return dict(entry)
     return {
         "title": "Inbound network defense event",
         "severity": "low",
@@ -237,12 +277,22 @@ def describe_inbound_rule(rule: str) -> dict[str, str]:
     }
 
 
-def redact_inbound_telemetry(rule: str, score: int, level: str) -> dict[str, Any]:
+def redact_inbound_telemetry(rule: Any, score: Any, level: Any) -> dict[str, Any]:
     """Build a strictly redacted desktop/MCP advisory record with zero raw IP/payload PII."""
     info = describe_inbound_rule(rule)
-    safe_rule = rule if rule in INBOUND_RULE_CATALOG else "wall.inbound_observation"
-    bounded_score = max(0, min(100, int(score))) if not isinstance(score, bool) else 0
-    safe_level = level if level in ("pass", "observe", "throttle", "sever", "freeze") else "observe"
+    safe_rule = (
+        rule
+        if isinstance(rule, str) and len(rule) <= 128 and rule in INBOUND_RULE_CATALOG
+        else "wall.inbound_observation"
+    )
+    bounded_score = 0
+    if not isinstance(score, bool) and isinstance(score, (int, float)) and math.isfinite(score):
+        bounded_score = max(0, min(100, int(score)))
+    safe_level = (
+        level
+        if isinstance(level, str) and level in ("pass", "observe", "throttle", "sever", "freeze")
+        else "observe"
+    )
     return {
         "rule": safe_rule,
         "title": info["title"],

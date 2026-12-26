@@ -1,9 +1,9 @@
 # HearthWall v2 (Session 6) — Scientific Lab Notebook
 
 - **Branch:** `research/hearthwall-v2`
-- **Status:** `RUNNING` — Phase 3 · S6-C2 H7 REVISED (92.30% Py) -> Graduating Native Zero-Unsafe Rust + eBPF HearthWall v2 (H8)
-- **Started:** 2026-12-26 14:38:29 UTC · **Last Updated:** 2026-12-26 14:56:58 UTC
-- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust/eBPF Lab (hearthav-lab:phase3), runs: 6)
+- **Status:** `RUNNING` — Phase 5 · Law 4 Audit REJECT (RC-01..RC-14) -> Engineering H9 Root-Cause Remediation
+- **Started:** 2026-12-26 14:38:29 UTC · **Last Updated:** 2026-12-26 15:23:53 UTC
+- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust/eBPF Lab (hearthav-lab:phase3), runs: 7)
 
 ## Headline Adaptive Firewall, Deception & Battery KPI Progression (KVM + Offline Rust Lab)
 
@@ -15,20 +15,20 @@
 | `spoof_and_evasion_resilience_pct` | `16.67` | `100.0` | `+83.33` |
 | `battery_energy_efficiency_pct` | `71.6` | `100.0` | `+28.40` |
 | `fuzz_latency_resilience_pct` | `100.0` | `100.0` | `+0.00` |
-| `pkt_p99_us` | `6.812` | `0.259` | `-6.55` |
+| `pkt_p99_us` | `6.812` | `0.352` | `-6.46` |
 | `privacy_safety_and_reversibility_pct` | `100.0` | `100.0` | `+0.00` |
 | `zero_regression_pct` | `100.0` | `100.0` | `+0.00` |
 | `overall_wall_score_pct` | `64.16` | `100.0` | `+35.84` |
-| `total_energy_j_hr` | `5.5903` | `0.2026` | `-5.39` |
-| `energy_reduction_vs_naive` | `2.66` | `73.64` | `+70.98` |
+| `total_energy_j_hr` | `5.5903` | `0.223` | `-5.37` |
+| `energy_reduction_vs_naive` | `2.66` | `66.88` | `+64.22` |
 | `idle_timer_wakeups_per_hr` | `0` | `0` | `+0` |
-| `fixed_memory_kib` | `272.44` | `444.5` | `+172.06` |
-| `pkt_p50_us` | `—` | `0.021` | `—` |
+| `fixed_memory_kib` | `272.44` | `493.0` | `+220.56` |
+| `pkt_p50_us` | `—` | `0.044` | `—` |
 | `fastpath_bypass_pct` | `—` | `99.36` | `—` |
 | `wifi_tx_bursts_hr` | `—` | `4` | `—` |
 | `wifi_tx_tail_j_hr` | `—` | `0.1808` | `—` |
-| `cpu_compute_j_hr` | `—` | `0.0093` | `—` |
-| `os_fp_entropy_bits` | `—` | `2.542` | `—` |
+| `cpu_compute_j_hr` | `—` | `0.0298` | `—` |
+| `os_fp_entropy_bits` | `—` | `2.507` | `—` |
 | `tarpit_delay_multiplier` | `—` | `18.0` | `—` |
 
 ## Session 6 Hypotheses Ledger (`H1`+)
@@ -42,7 +42,8 @@
 | **H5** | S6-C2 | **REVISED** | `research/hearthwall-v2` | `—` | Dual-Scale Continuous-Time e-TRW-Sketch + Public-Service Guard (M4) Solves Slow/Distributed/AI-APT Detection with Zero Idle Wakeups |
 | **H6** | S6-C2 | **REVISED** | `research/hearthwall-v2` | `—` | HearthWall v2 Full Synthesis (M5): e-TRW-Sketch + Energy-Budgeted Stateless Cryptographic Mirage & Coherent MTD (EB-Mirage) |
 | **H7** | S6-C2 | **REVISED** | `research/hearthwall-v2` | `—` | HearthWall v2-Opt (M5b): Finite-Challenge EB-Mirage + 16 KiB Pre-SLRU Shadow Sketch + Kirsch-Mitzenmacher Double-Hashing + Zero-Parse Fast-Path |
-| **H8** | S6-C3 | **TESTING** | `research/hearthwall-v2` | `—` | Graduate HearthWall v2 (M6) into Zero-Unsafe Rust hearth-wall::inbound + Clang 18 eBPF wall_xdp.bpf.c + Python Policy Bridge |
+| **H8** | S6-C3 | **REVISED** | `research/hearthwall-v2` | `—` | Graduate HearthWall v2 (M6) into Zero-Unsafe Rust hearth-wall::inbound + Clang 18 eBPF wall_xdp.bpf.c + Python Policy Bridge |
+| **H9** | S6-C4 | **TESTING** | `research/hearthwall-v2` | `—` | Blue-Team Root-Cause Remediation of Law 4 RC-01..RC-14 Across Rust inbound, C eBPF wall_xdp.bpf.c & Python firewall_adaptive.py |
 
 ### H1 — Quantify HearthWall v1 / hearth-netlink Baseline Blindness on Slow, Distributed, Stealth & Deception Metrics (`ACCEPTED`)
 - **Cycle:** S6-C0 · **Owner:** Network Corpus & Energy Scientist · **Branch:** `research/hearthwall-v2` · **Commit:** `pending`
@@ -100,13 +101,21 @@
 - **Acceptance Criteria:** Overall >= 98.5%, APDR = 100%, BTFR = 0%, DCPE = 100%, SPOF = 100%, BEEP >= 92%, pkt_p99_us <= 20.0, fixed_memory_kib <= 512 KiB.
 - **Conclusion:** REVISED: M5b achieved 100% APDR, 0% BTFR, 100% DCPE, 100% SPOF (16 KiB shadow sketch defeated 10k-IP flood!), 100% PRVS, and slashed Wi-Fi tail 12x (16.27 -> 1.36 J/hr, Overall=92.30%), BUT CPython bytecode still burned 3.99 J/hr CPU (p99=26.29 us), proving native compiled zero-unsafe Rust + eBPF XDP (H8) is needed to achieve >50x energy reduction and sub-microsecond p99.
 
-### H8 — Graduate HearthWall v2 (M6) into Zero-Unsafe Rust hearth-wall::inbound + Clang 18 eBPF wall_xdp.bpf.c + Python Policy Bridge (`TESTING`)
+### H8 — Graduate HearthWall v2 (M6) into Zero-Unsafe Rust hearth-wall::inbound + Clang 18 eBPF wall_xdp.bpf.c + Python Policy Bridge (`REVISED`)
 - **Cycle:** S6-C3 · **Owner:** Rust Core, eBPF & Python Integration Engineer · **Branch:** `research/hearthwall-v2` · **Commit:** `pending`
 - **Problem:** Python M5b proved algorithmic optimality (100% APDR/DCPE/SPOF/PRVS, 0% BTFR) but CPython overhead burns 3.99 J/hr (p99=26.29 us) and K_challenge=3 uncoalesced replies trigger 3 Wi-Fi tails per scan wave.
 - **Hypothesis:** Graduating HearthWall v2 into zero-unsafe, zero-allocation compiled Rust (hearth-wall::inbound) with Radio-Coalesced Finite-Challenge EB-Mirage (K=1 battery / <=200ms burst window), Clang 18 eBPF XDP stealth-probe telemetry (wall_xdp.bpf.c), and a flat Python policy/simulation bridge will achieve Overall >= 99.5%, APDR=100%, BTFR=0%, DCPE=100%, SPOF=100%, BEEP >= 96% (>50x energy reduction vs M1), pkt_p99_us <= 2.0 us, 0 clippy/rustdoc warnings, and gen_docs --check EXIT 0.
 - **Null Hypothesis (`H0`):** Rust zero-unsafe implementation fails clippy/rustdoc/eBPF verification, exceeds 512 KiB budget, drops below 50x energy reduction, or introduces regressions in existing 96 Rust / Python suites.
 - **Acceptance Criteria:** Overall >= 99.5%, APDR=100%, BTFR=0%, DCPE=100%, SPOF=100%, BEEP >= 96%, pkt_p99_us <= 2.0 us, cargo test/clippy/doc -D warnings PASS, Clang 18 BPF compile PASS, gen_docs --check EXIT 0.
-- **Conclusion:** Pre-Red-Team graduation verified: 100.00% overall, 0.2026 J/hr (73.6x below M1), p50=0.021us / p99=0.259us, 444.5 KiB fixed RAM, 0 unsafe, 0 clippy/rustdoc warnings, Clang 18 BPF clean, gen_docs --check EXIT 0. Now entering Law 4 Independent Read-Only Red-Team Wargame.
+- **Conclusion:** REVISED after Law 4 Independent Read-Only Red-Team Wargame (REJECT: 0/14 unseen offensive probes defended, 3/6 benign twins clean, 0/8 live C XDP evasions blocked, 14 real root causes RC-01..RC-14 exposed). Opened H9 Blue-Team root-cause remediation.
+
+### H9 — Blue-Team Root-Cause Remediation of Law 4 RC-01..RC-14 Across Rust inbound, C eBPF wall_xdp.bpf.c & Python firewall_adaptive.py (`TESTING`)
+- **Cycle:** S6-C4 · **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/hearthwall-v2` · **Commit:** `pending`
+- **Problem:** Law 4 Read-Team Wargame exposed 14 real root causes: RC-01 unkeyed port_bit collisions, RC-02 Maimon FIN|ACK bypass, RC-03 established fastpath bypassing normalization & Tier-C split/Slowloris, RC-04 keep-alive buffer saturation/URL-encoded CVEs/33B Slowloris/port hardcoding, RC-05 Tier-C benign-twin FPs (docs URLs, non-decrementing Slowloris, non-decaying healthchecks), RC-06 ::ffff IPv4-mapped split, RC-07/RC-08 multi-scale decay ceilings & 12h cliff, RC-09 write-only exhaustible verified_quarantine, RC-10 5-bit epoch wraparound 32-min replay, RC-11 650.9 J/hr Wi-Fi tail drain & ZWP starvation & ts=0/u64::MAX edge cases, RC-12 IPv6 >=74B anti-amp & ECN-SYN, RC-13 wall_xdp.bpf.c live C evasions, RC-14 firewall_adaptive.py crashes/sysfs symlinks/device-battery bug.
+- **Hypothesis:** Closing all 14 root causes architecturally (keyed SipHash port hashing + exact small port-set, Maimon FIN|ACK slow-channel tracking, normalization BEFORE fastpath + Tier-C flow-state tracking for established opening prefixes, URL-canonicalized path-boundary CVE detector + multi-request HTTP line parser + proper Slowloris completion decrement + healthcheck decay, canonical IPv4-mapped normalization, 3-tier 48h/6h/60s & /22+/56 aggregate prefix sketches, fixed-slot TTL-LRU enforced verified_quarantine inside 512 KiB budget, full 64-bit epoch in SipHash cookie MAC, separate reserved ZWP TX bucket + battery radio-tail cap <= 12 tails/hr + monotonic clock guards, IPv6 >=74B anti-amp & ECN-SYN mirage, hardened wall_xdp.bpf.c RFC 6980/1858/VLAN/NOP-loop checks, and O_NOFOLLOW bounded sysfs & strict Python validation) will pass 20/20 Law 4 Wargame + 100% M6 benchmark (<= 0.30 J/hr, p99 <= 2 us, <= 512 KiB) + 0 regressions.
+- **Null Hypothesis (`H0`):** Hardening introduces benign-twin FPs (BTFR > 0%), breaches 512 KiB RAM / 0.30 J/hr energy / 2 us p99, breaks Clang 18 BPF -Wframe-larger-than=512, or leaves Law 4 / Law 5 residual bypasses.
+- **Acceptance Criteria:** 20/20 Law 4 Wargame PASS (14/14 offensive + 6/6 benign twins + 8/8 live C XDP + Python hardened), M6 Overall = 100.0% (<= 0.30 J/hr, p99 <= 2.0 us, RAM <= 512 KiB), cargo test/clippy/doc -D warnings PASS, Clang 18 BPF PASS, gen_docs --check EXIT 0, ready for Law 5 Unseen Generalization Audit.
+- **Conclusion:** All 14 Law-4 root causes (RC-01..RC-14) remediated in production Rust/eBPF/Python: S6 benchmark 100.00% (0.223 J/hr, 66.88x vs M1, p50=0.044us, p99=0.352us, 493.0 KiB), 63/63 hearth-wall tests + 23/23 Python/doc/shipment tests + 0 clippy/rustdoc/BPF warnings + 20/20 local Law-4 re-check. Entering Law 5 Independent Read-Only Unseen Generalization Audit.
 
 ## Recorded Benchmark Cycles
 
@@ -118,3 +127,5 @@
   - Summary: `{"apt_recon_detection_pct": 100.0, "battery_energy_efficiency_pct": 71.7, "benign_workflow_fpr_pct": 0.0, "deception_effectiveness_pct": 100.0, "energy_reduction_vs_naive": 2.83, "fixed_memory_kib": 432.0, "fuzz_latency_resilience_pct": 66.67, "idle_timer_wakeups_per_hr": 0, "overall_wall_score_pct": 92.3, "pkt_p99_us": 26.288, "privacy_safety_and_reversibility_pct": 100.0, "spoof_and_evasion_resilience_pct": 100.0, "total_energy_j_hr": 5.3625, "zero_regression_pct": 100.0}`
 - **`S6_C3_H8_M6_RUST_PROD`** (2026-12-26 14:56:58 UTC): H8 (M6 Graduated Production Rust hearth-wall::inbound + Clang 18 eBPF wall_xdp.bpf.c + Python bridge)
   - Summary: `{"apt_recon_detection_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_workflow_fpr_pct": 0.0, "cpu_compute_j_hr": 0.0093, "deception_effectiveness_pct": 100.0, "energy_reduction_vs_naive": 73.64, "fastpath_bypass_pct": 99.36, "fixed_memory_kib": 444.5, "fuzz_latency_resilience_pct": 100.0, "idle_timer_wakeups_per_hr": 0, "os_fp_entropy_bits": 2.542, "overall_wall_score_pct": 100.0, "pkt_p50_us": 0.021, "pkt_p99_us": 0.259, "privacy_safety_and_reversibility_pct": 100.0, "spoof_and_evasion_resilience_pct": 100.0, "tarpit_delay_multiplier": 18.0, "total_energy_j_hr": 0.2026, "wifi_tx_bursts_hr": 4, "wifi_tx_tail_j_hr": 0.1808, "zero_regression_pct": 100.0}`
+- **`S6_C4_H9_BLUE_REMEDIATION`** (2026-12-26 15:23:53 UTC): H9 Blue-Team Root-Cause Remediation (RC-01..RC-14 across Rust hearth-wall::inbound, C wall_xdp.bpf.c, Python firewall_adaptive.py)
+  - Summary: `{"apt_recon_detection_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_workflow_fpr_pct": 0.0, "cpu_compute_j_hr": 0.0298, "deception_effectiveness_pct": 100.0, "energy_reduction_vs_naive": 66.88, "fastpath_bypass_pct": 99.36, "fixed_memory_kib": 493.0, "fuzz_latency_resilience_pct": 100.0, "idle_timer_wakeups_per_hr": 0, "os_fp_entropy_bits": 2.507, "overall_wall_score_pct": 100.0, "pkt_p50_us": 0.044, "pkt_p99_us": 0.352, "privacy_safety_and_reversibility_pct": 100.0, "spoof_and_evasion_resilience_pct": 100.0, "tarpit_delay_multiplier": 18.0, "total_energy_j_hr": 0.223, "wifi_tx_bursts_hr": 4, "wifi_tx_tail_j_hr": 0.1808, "zero_regression_pct": 100.0}`

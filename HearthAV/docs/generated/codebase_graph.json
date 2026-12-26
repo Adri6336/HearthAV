@@ -747,7 +747,7 @@
         "family": "xdp",
         "file": "HearthAV/core/bpf/wall_xdp.bpf.c",
         "function": "wall_xdp",
-        "line": 278,
+        "line": 315,
         "section": "xdp"
       }
     ],
@@ -1094,12 +1094,12 @@
       },
       {
         "file": "HearthAV/core/bpf/wall_xdp.bpf.c",
-        "line": 18,
+        "line": 21,
         "name": "hw_empty"
       },
       {
         "file": "HearthAV/core/bpf/wall_xdp.bpf.c",
-        "line": 24,
+        "line": 27,
         "name": "hw_neighbors"
       }
     ],
@@ -1369,7 +1369,7 @@
         "assertion": "sizeof(struct hw_neighbor) == 24 && sizeof(struct hw_link_addr) == 8",
         "file": "HearthAV/core/bpf/wall_xdp.bpf.c",
         "label": "HearthWall neighbor ABI",
-        "line": 10
+        "line": 13
       },
       {
         "assertion": "sizeof(struct hs_atlas_header) == 64U",
@@ -2251,10 +2251,10 @@
     "python_modules": 145,
     "python_tests": 129,
     "rust_docstrings": {
-      "pub_doc": 762,
-      "pub_total": 1683,
+      "pub_doc": 767,
+      "pub_total": 1688,
       "rs_files": 194,
-      "rs_loc": 117763,
+      "rs_loc": 118540,
       "rs_mod_doc": 174
     },
     "rust_members": 24,
@@ -3434,7 +3434,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 254,
+      "loc": 304,
       "long_functions": [],
       "name": "firewall_adaptive",
       "path": "HearthAV/src/unified_core/firewall_adaptive.py",
@@ -17900,27 +17900,27 @@
           "path": "HearthAV/core/crates/hearth-wall/src/identity.rs"
         },
         {
-          "loc": 325,
+          "loc": 473,
           "path": "HearthAV/core/crates/hearth-wall/src/inbound/mirage.rs"
         },
         {
-          "loc": 841,
+          "loc": 950,
           "path": "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs"
         },
         {
-          "loc": 245,
+          "loc": 484,
           "path": "HearthAV/core/crates/hearth-wall/src/inbound/service_guard.rs"
         },
         {
-          "loc": 187,
+          "loc": 220,
           "path": "HearthAV/core/crates/hearth-wall/src/inbound/siphash.rs"
         },
         {
-          "loc": 264,
+          "loc": 336,
           "path": "HearthAV/core/crates/hearth-wall/src/inbound/sketch.rs"
         },
         {
-          "loc": 312,
+          "loc": 488,
           "path": "HearthAV/core/crates/hearth-wall/src/inbound/tests.rs"
         },
         {
@@ -17969,7 +17969,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 7414,
+      "loc": 8191,
       "name": "hearth-wall",
       "path": "HearthAV/core/crates/hearth-wall",
       "summary": "In-memory HearthWall analysis of normalized kernel events. No socket or"

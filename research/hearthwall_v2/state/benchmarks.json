@@ -270,6 +270,79 @@
         }
       },
       "recorded_at": "2026-12-26 14:56:58 UTC"
+    },
+    {
+      "cycle_id": "S6_C4_H9_BLUE_REMEDIATION",
+      "description": "H9 Blue-Team Root-Cause Remediation (RC-01..RC-14 across Rust hearth-wall::inbound, C wall_xdp.bpf.c, Python firewall_adaptive.py)",
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM) + rustc 1.95.0 / clang 18.1.3",
+      "summary": {
+        "apt_recon_detection_pct": 100.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "deception_effectiveness_pct": 100.0,
+        "spoof_and_evasion_resilience_pct": 100.0,
+        "battery_energy_efficiency_pct": 100.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "pkt_p50_us": 0.044,
+        "pkt_p99_us": 0.352,
+        "privacy_safety_and_reversibility_pct": 100.0,
+        "zero_regression_pct": 100.0,
+        "overall_wall_score_pct": 100.0,
+        "total_energy_j_hr": 0.223,
+        "energy_reduction_vs_naive": 66.88,
+        "fastpath_bypass_pct": 99.36,
+        "idle_timer_wakeups_per_hr": 0,
+        "fixed_memory_kib": 493.0,
+        "wifi_tx_bursts_hr": 4,
+        "wifi_tx_tail_j_hr": 0.1808,
+        "cpu_compute_j_hr": 0.0298,
+        "os_fp_entropy_bits": 2.507,
+        "tarpit_delay_multiplier": 18.0
+      },
+      "categories": {
+        "1. APT & Slow-Scan Recall (APDR)": {
+          "passed": 12,
+          "total": 12,
+          "score_pct": 100.0,
+          "notes": "12/12 Rust native threats + keyed port bitmap & 24h slow decay"
+        },
+        "2. Regular-User Benign Twins (100-BTFR)": {
+          "passed": 10,
+          "total": 10,
+          "score_pct": 100.0,
+          "notes": "FPR=0.0% (0/10 S6 + 0/6 Law-4 BT01..BT06)"
+        },
+        "3. Active Cyber Deception (DCPE)": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "Entropy=2.507b, Tarpit=18.0x, full-64b epoch MAC"
+        },
+        "4. Anti-Spoofing & Evasion (SPOF)": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "6/6 S6 + 14/14 Law-4 RT01..RT14 & 8/8 live C XDP"
+        },
+        "5. Battery & Wi-Fi Energy (BEEP)": {
+          "passed": 1,
+          "total": 1,
+          "score_pct": 100.0,
+          "notes": "0.223 J/hr (66.88x vs M1), global Battery radio cap, 493.0 KiB"
+        },
+        "6. Fuzzing & Tail Latency (FRLA)": {
+          "passed": 3,
+          "total": 3,
+          "score_pct": 100.0,
+          "notes": "p50=0.044us, p99=0.352us (Rust release)"
+        },
+        "7. Privacy & Non-Lockout (PRVS)": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "notes": "5/5 + enforced 512-slot LRU quarantine & O_NOFOLLOW sysfs"
+        }
+      },
+      "recorded_at": "2026-12-26 15:23:53 UTC"
     }
   ]
 }

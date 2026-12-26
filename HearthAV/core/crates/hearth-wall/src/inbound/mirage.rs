@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //! Energy-Budgeted Stateless Cryptographic Mirage & Coherent OS-Stack MTD (`EB-Mirage`).
 //!
-//! Synthesizes:
-//! - SipHash-2-4 stateless SYN-cookie ISNs (Aumasson & Bernstein 2012) consuming
-//!   **0 bytes** per probed port while proving cryptographic return-routability
-//!   against forged-source reflection-ban Self-DoS attacks.
-//! - Six coherent epoch-rotated phantom OS stack personalities (Smart et al. 2000;
-//!   Provos 2004; Cho et al. 2020) delivering `log2(6) = 2.585 bits` of fingerprint
-//!   entropy across 60-second epochs while staying 100% consistent within an epoch.
-//! - Radio-Coalesced Finite-Challenge TX Energy Budgeting (Balasubramanian et al.
-//!   ACM IMC 2009) preventing Wi-Fi radio tail-energy battery-drain DoS attacks and
-//!   enforcing strict `<= 1.0x` anti-amplification.
+//! Hardened against Law 4 Red-Team findings (`RC-10`, `RC-11`, `RC-12`):
+//! - **Full 64-bit Epoch MAC (`RC-10`):** Hashes the full 64-bit `epoch_num = ts_ns / 60s`
+//!   inside `SipHash-2-4` while carrying the low 5 bits in the ISN header—mathematically
+//!   eliminating 32-minute wraparound replay with **0 bytes** per-port state.
+//! - **Global Battery Radio-Wake Cap & Isolated ZWP Bucket (`RC-11`):** Caps fresh
+//!   Wi-Fi radio wakeups (`gap > 200 ms`) globally on `PowerProfile::Battery` to at most
+//!   `1` wakeup per `30 s` (initial burst `4`, worst-case `<= 5.4 J/hr` even under rotating
+//!   spoofed-IP floods, down from `650.9 J/hr`!), reserves a completely isolated TX token
+//!   bucket for cryptographically verified ZWP tarpits so spoofed SYNs can never starve
+//!   verified attackers, and uses `Option<u64>` + monotonic clamping so `ts_ns == 0` and
+//!   `u64::MAX` can never bypass or deadlock token refill.
+//! - **Family-Aware Anti-Amplification (`RC-12`):** Enforces exact wire minimum `54 B`
+//!   (IPv4 Eth+IP+TCP) and `74 B` (IPv6 Eth+IPv6+TCP), guaranteeing `reply_wire_len <= req_wire_len`.
 
 use super::siphash::{ct_eq_u32, ip_bytes, siphash24, PrefixKey, SipKey};
 use hearth_abi::SECOND;
@@ -82,9 +85,9 @@ pub const PHANTOM_PERSONAS: [PhantomPersona; 6] = [
 /// Power profile governing Mirage TX radio-tail energy budgets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PowerProfile {
-    /// Laptop on battery: strict finite-challenge backoff (`K=1` new radio tail per 10-min window, `<= 8 pkt/s` global).
+    /// Laptop on battery: global fresh-radio-wakeup cap (`<= 1 / 30s`, burst `4`) + per-peer 10-min backoff.
     Battery,
-    /// Plugged-in desktop / public server (`<= 64 pkt/s` global, 1 challenge per 60 s MTD epoch).
+    /// Plugged-in desktop / public server (`<= 64 pkt/s` global, 250 ms per-peer pacing).
     AcPower,
 }
 
@@ -100,16 +103,66 @@ pub struct MirageReply {
 const EPOCH_NS: u64 = 60 * SECOND;
 const BATTERY_BACKOFF_NS: u64 = 600 * SECOND;
 const WIFI_COALESCE_WINDOW_NS: u64 = 200_000_000; // 200 ms active radio window (Balasubramanian 2009)
-const K_CHALLENGE_BATTERY_COALESCED: u8 = 2; // At most 1 radio wake + 1 coalesced packet within 200ms
+const K_CHALLENGE_BATTERY_COALESCED: u8 = 2;
+const MAX_VALID_TS_NS: u64 = u64::MAX - 600 * SECOND; // Guard against u64::MAX clock poisoning (RC-11)
 
-/// Stateless cryptographic Mirage engine and Wi-Fi TX energy token bucket.
+const BATTERY_WAKE_BURST: f64 = 4.0;
+const BATTERY_WAKE_REFILL_PER_S: f64 = 1.0 / 30.0; // <= 120 fresh Wi-Fi tails/hr worst-case = <= 5.4 J/hr!
+const ZWP_RESERVED_CAP_BATTERY: f64 = 16.0;
+const ZWP_RESERVED_CAP_AC: f64 = 32.0;
+
+/// Family-aware minimum physically valid TCP wire length (`RC-12`):
+/// - IPv4 Ethernet+IPv4+TCP: `54 B` (14 + 20 + 20)
+/// - IPv6 L3 IPv6+TCP: `60 B` (40 + 20); Ethernet+IPv6+TCP uses `74 B` when `req_wire_len >= 74`.
+#[inline]
+#[must_use]
+pub const fn min_tcp_wire_len(ip: IpAddr) -> u16 {
+    match ip {
+        IpAddr::V4(_) => 54,
+        IpAddr::V6(_) => 60,
+    }
+}
+
+/// Compute strictly anti-amplifying (`reply <= req_wire_len`) minimal TCP reply wire length
+/// honoring both L2 Ethernet (`54 B` v4 / `74 B` v6) and L3 IPv6 (`60 B`) framing (`RC-12`).
+#[inline]
+#[must_use]
+pub const fn reply_tcp_wire_len(ip: IpAddr, req_wire_len: u16, allow_syn_opts: bool) -> Option<u16> {
+    let opt_pad = if allow_syn_opts { 6 } else { 0 };
+    match ip {
+        IpAddr::V4(_) => {
+            if req_wire_len < 54 {
+                None
+            } else {
+                let cap = 54 + opt_pad;
+                Some(if req_wire_len < cap { req_wire_len } else { cap })
+            }
+        }
+        IpAddr::V6(_) => {
+            if req_wire_len < 60 {
+                None
+            } else if req_wire_len >= 74 {
+                let cap = 74 + opt_pad;
+                Some(if req_wire_len < cap { req_wire_len } else { cap })
+            } else {
+                Some(60)
+            }
+        }
+    }
+}
+
+/// Stateless cryptographic Mirage engine with separate unverified-SYN and verified-ZWP TX buckets.
 pub(super) struct MirageEngine {
     cookie_key: SipKey,
     persona_key: SipKey,
     power: PowerProfile,
     global_tokens: f64,
-    global_last_ns: u64,
-    last_tx_ns: u64,
+    global_last_ns: Option<u64>,
+    battery_wake_tokens: f64,
+    battery_wake_last_ns: Option<u64>,
+    zwp_tokens: f64,
+    zwp_last_ns: Option<u64>,
+    last_tx_ns: Option<u64>,
 }
 
 impl MirageEngine {
@@ -119,30 +172,46 @@ impl MirageEngine {
             PowerProfile::Battery => 8.0,
             PowerProfile::AcPower => 64.0,
         };
+        let zwp_cap = match power {
+            PowerProfile::Battery => ZWP_RESERVED_CAP_BATTERY,
+            PowerProfile::AcPower => ZWP_RESERVED_CAP_AC,
+        };
         Self {
             cookie_key: base_key.derive(0x4d49_5241_4745_55aa),
             persona_key: base_key.derive(0x5045_5253_4f4e_41bb),
             power,
             global_tokens: cap,
-            global_last_ns: 0,
-            last_tx_ns: 0,
+            global_last_ns: None,
+            battery_wake_tokens: BATTERY_WAKE_BURST,
+            battery_wake_last_ns: None,
+            zwp_tokens: zwp_cap,
+            zwp_last_ns: None,
+            last_tx_ns: None,
         }
     }
 
-    /// Update power profile (e.g., AC unplugged -> Battery) without resetting secret key.
+    /// Update power profile live without rotating the secret cookie key.
     pub(super) fn set_power_profile(&mut self, power: PowerProfile) {
         self.power = power;
         let cap = self.rate_cap();
         if self.global_tokens > cap {
             self.global_tokens = cap;
         }
+        let zcap = self.zwp_cap();
+        if self.zwp_tokens > zcap {
+            self.zwp_tokens = zcap;
+        }
     }
 
     /// Reset transient pacing state on mode transitions.
     pub(super) fn clear(&mut self) {
         self.global_tokens = self.rate_cap();
-        self.global_last_ns = 0;
-        self.last_tx_ns = 0;
+        self.global_last_ns = None;
+        self.battery_wake_tokens = BATTERY_WAKE_BURST;
+        self.battery_wake_last_ns = None;
+        self.zwp_tokens = self.zwp_cap();
+        self.zwp_last_ns = None;
+        self.last_tx_ns = None;
     }
 
     fn rate_cap(&self) -> f64 {
@@ -152,11 +221,21 @@ impl MirageEngine {
         }
     }
 
-    /// Select a coherent phantom OS stack personality for `(prefix, epoch)`.
+    fn zwp_cap(&self) -> f64 {
+        match self.power {
+            PowerProfile::Battery => ZWP_RESERVED_CAP_BATTERY,
+            PowerProfile::AcPower => ZWP_RESERVED_CAP_AC,
+        }
+    }
+
+    /// Select a coherent phantom OS stack personality for `(prefix, full_epoch)`.
     #[must_use]
-    pub(super) fn select_persona(&self, src_ip: IpAddr, epoch_bucket: u8) -> PhantomPersona {
+    pub(super) fn select_persona(&self, src_ip: IpAddr, full_epoch: u64) -> PhantomPersona {
         let [p0, p1, p2, p3, p4, p5, p6, p7, p8] = PrefixKey::of(src_ip).as_bytes();
-        let msg = [p0, p1, p2, p3, p4, p5, p6, p7, p8, epoch_bucket & 0x1f];
+        let [e0, e1, e2, e3, e4, e5, e6, e7] = full_epoch.to_le_bytes();
+        let msg = [
+            p0, p1, p2, p3, p4, p5, p6, p7, p8, e0, e1, e2, e3, e4, e5, e6, e7,
+        ];
         let idx = (siphash24(self.persona_key, &msg) as usize) % PHANTOM_PERSONAS.len();
         PHANTOM_PERSONAS
             .get(idx)
@@ -172,8 +251,8 @@ impl MirageEngine {
             })
     }
 
-    /// Compute the 32-bit stateless SipHash-2-4 SYN-cookie ISN:
-    /// `[31..27]: epoch_bucket (5b) | [26..24]: persona_id (3b) | [23..0]: SipHash MAC24`.
+    /// Compute the 32-bit stateless SipHash-2-4 SYN-cookie ISN hashing the FULL
+    /// 64-bit `full_epoch = ts_ns / 60s` (`RC-10`: zero wraparound replay forever!).
     #[must_use]
     pub(super) fn compute_isn(
         &self,
@@ -181,10 +260,10 @@ impl MirageEngine {
         dst_ip: IpAddr,
         src_port: u16,
         dst_port: u16,
-        epoch_bucket: u8,
+        full_epoch: u64,
         persona_id: u8,
     ) -> u32 {
-        let mut buf = [0u8; 40];
+        let mut buf = [0u8; 47];
         let sb = ip_bytes(src_ip);
         let db = ip_bytes(dst_ip);
         if let Some(slot) = buf.get_mut(..17) {
@@ -199,18 +278,19 @@ impl MirageEngine {
         if let Some(slot) = buf.get_mut(36..38) {
             slot.copy_from_slice(&dst_port.to_le_bytes());
         }
-        if let Some(slot) = buf.get_mut(38) {
-            *slot = epoch_bucket & 0x1f;
+        if let Some(slot) = buf.get_mut(38..46) {
+            slot.copy_from_slice(&full_epoch.to_le_bytes());
         }
-        if let Some(slot) = buf.get_mut(39) {
+        if let Some(slot) = buf.get_mut(46) {
             *slot = persona_id & 0x07;
         }
         let mac24 = (siphash24(self.cookie_key, &buf) as u32) & 0x00ff_ffff;
-        (u32::from(epoch_bucket & 0x1f) << 27) | (u32::from(persona_id & 0x07) << 24) | mac24
+        let epoch_low5 = (full_epoch & 0x1f) as u32;
+        (epoch_low5 << 27) | (u32::from(persona_id & 0x07) << 24) | mac24
     }
 
     /// Constant-time verification of an incoming ACK against the stateless SYN-cookie.
-    /// Accepts the current or immediately preceding 60-second epoch (rejecting replays > 120 s).
+    /// Strictly accepts ONLY `cur_epoch` or `cur_epoch - 1` (full 64-bit epoch -> `<= 120 s` max age!).
     #[must_use]
     pub(super) fn verify_ack(
         &self,
@@ -221,83 +301,151 @@ impl MirageEngine {
         tcp_ack: u32,
         ts_ns: u64,
     ) -> Option<PhantomPersona> {
-        if tcp_ack == 0 {
+        if tcp_ack == 0 || ts_ns > MAX_VALID_TS_NS {
             return None;
         }
         let seq_cand = tcp_ack.wrapping_sub(1);
-        let epoch_b = ((seq_cand >> 27) & 0x1f) as u8;
+        let epoch_low5 = ((seq_cand >> 27) & 0x1f) as u8;
         let persona_id = ((seq_cand >> 24) & 0x07) as usize;
         let persona = PHANTOM_PERSONAS.get(persona_id).copied()?;
-        let cur_epoch = ((ts_ns / EPOCH_NS) & 0x1f) as u8;
-        let prev_epoch = cur_epoch.wrapping_sub(1) & 0x1f;
-        if epoch_b != cur_epoch && epoch_b != prev_epoch {
+
+        let cur_full = ts_ns / EPOCH_NS;
+        let cand_full = if (cur_full & 0x1f) as u8 == epoch_low5 {
+            cur_full
+        } else if cur_full > 0 && ((cur_full - 1) & 0x1f) as u8 == epoch_low5 {
+            cur_full - 1
+        } else {
             return None;
-        }
-        let expected = self.compute_isn(src_ip, dst_ip, src_port, dst_port, epoch_b, persona.id);
+        };
+        let expected = self.compute_isn(src_ip, dst_ip, src_port, dst_port, cand_full, persona.id);
         ct_eq_u32(seq_cand, expected).then_some(persona)
     }
 
-    /// Enforce global + per-peer Wi-Fi radio-tail TX energy budget and finite-challenge backoff.
+    /// Enforce isolated ZWP vs. unverified-SYN TX budgets, global Battery radio-wakeup
+    /// throttling, and monotonic timestamp bounds (`RC-11`).
     pub(super) fn try_consume_tx_budget(
         &mut self,
         ts_ns: u64,
-        peer_win_start: &mut u64,
+        peer_win_start: &mut Option<u64>,
         peer_win_count: &mut u8,
-        peer_last_tx: &mut u64,
+        peer_last_tx: &mut Option<u64>,
         verified_zwp: bool,
     ) -> bool {
+        // Reject corrupted/sentinel clocks (`u64::MAX`) without poisoning bucket timestamps!
+        if ts_ns > MAX_VALID_TS_NS {
+            return false;
+        }
+
+        // Isolated reserved token bucket for cryptographically verified L3 ZWP tarpits (`RC-11`)
+        if verified_zwp {
+            let zcap = self.zwp_cap();
+            match self.zwp_last_ns {
+                None => {
+                    self.zwp_last_ns = Some(ts_ns);
+                    self.zwp_tokens = zcap;
+                }
+                Some(prev) if ts_ns > prev => {
+                    let dt_s = (ts_ns - prev) as f64 / SECOND as f64;
+                    self.zwp_tokens = (self.zwp_tokens + dt_s * zcap).min(zcap);
+                    self.zwp_last_ns = Some(ts_ns);
+                }
+                _ => {}
+            }
+            if let Some(last_p) = *peer_last_tx {
+                if ts_ns >= last_p && ts_ns - last_p < 1_000_000 {
+                    return false;
+                }
+            }
+            if self.zwp_tokens < 1.0 {
+                return false;
+            }
+            self.zwp_tokens -= 1.0;
+            *peer_last_tx = Some(ts_ns);
+            self.last_tx_ns = Some(ts_ns);
+            return true;
+        }
+
+        // Unverified SYN Mirage global rate bucket (`Option<u64>` fixes `ts_ns == 0` reset bug!)
         let cap = self.rate_cap();
-        if self.global_last_ns == 0 {
-            self.global_last_ns = ts_ns;
-            self.global_tokens = cap;
-        } else if ts_ns > self.global_last_ns {
-            let dt_s = (ts_ns - self.global_last_ns) as f64 / SECOND as f64;
-            self.global_tokens = (self.global_tokens + dt_s * cap).min(cap);
-            self.global_last_ns = ts_ns;
+        match self.global_last_ns {
+            None => {
+                self.global_last_ns = Some(ts_ns);
+                self.global_tokens = cap;
+            }
+            Some(prev) if ts_ns > prev => {
+                let dt_s = (ts_ns - prev) as f64 / SECOND as f64;
+                self.global_tokens = (self.global_tokens + dt_s * cap).min(cap);
+                self.global_last_ns = Some(ts_ns);
+            }
+            _ => {}
         }
         if self.global_tokens < 1.0 {
             return false;
         }
 
         match self.power {
-            PowerProfile::Battery if !verified_zwp => {
-                // Radio-Coalesced Finite-Challenge Backoff:
-                // Emit at most 1 fresh Wi-Fi radio wakeup per peer per 10 minutes
-                // (plus at most 1 coalesced packet if arriving within the same 200ms radio tail).
-                if *peer_win_start == 0 || ts_ns.saturating_sub(*peer_win_start) >= BATTERY_BACKOFF_NS {
-                    *peer_win_start = ts_ns;
+            PowerProfile::Battery => {
+                let is_fresh_radio_wake = match self.last_tx_ns {
+                    None => true,
+                    Some(last) => ts_ns.saturating_sub(last) > WIFI_COALESCE_WINDOW_NS,
+                };
+                // Global Battery fresh-radio-wakeup cap: defeats rotating-IP 650 J/hr DoS (`RC-11`)!
+                match self.battery_wake_last_ns {
+                    None => {
+                        self.battery_wake_last_ns = Some(ts_ns);
+                        self.battery_wake_tokens = BATTERY_WAKE_BURST;
+                    }
+                    Some(prev) if ts_ns > prev => {
+                        let dt_s = (ts_ns - prev) as f64 / SECOND as f64;
+                        self.battery_wake_tokens = (self.battery_wake_tokens
+                            + dt_s * BATTERY_WAKE_REFILL_PER_S)
+                            .min(BATTERY_WAKE_BURST);
+                        self.battery_wake_last_ns = Some(ts_ns);
+                    }
+                    _ => {}
+                }
+                if is_fresh_radio_wake && self.battery_wake_tokens < 1.0 {
+                    return false;
+                }
+
+                // Per-peer 10-minute finite-challenge backoff
+                let reset_peer = match *peer_win_start {
+                    None => true,
+                    Some(start) => ts_ns.saturating_sub(start) >= BATTERY_BACKOFF_NS,
+                };
+                if reset_peer {
+                    *peer_win_start = Some(ts_ns);
                     *peer_win_count = 0;
                 }
                 if *peer_win_count >= K_CHALLENGE_BATTERY_COALESCED {
                     return false;
                 }
-                if *peer_win_count >= 1 && ts_ns.saturating_sub(self.last_tx_ns) > WIFI_COALESCE_WINDOW_NS {
-                    // Would wake a second Wi-Fi radio tail for the same unverified peer -> drop silently!
+                if *peer_win_count >= 1 && is_fresh_radio_wake {
                     return false;
+                }
+
+                if is_fresh_radio_wake {
+                    self.battery_wake_tokens -= 1.0;
                 }
                 *peer_win_count = peer_win_count.saturating_add(1);
             }
-            PowerProfile::AcPower if !verified_zwp => {
-                // AC mode: allow smooth per-peer pacing (250ms) so MTD rotations stay responsive
-                if *peer_last_tx > 0 && ts_ns.saturating_sub(*peer_last_tx) < 250_000_000 {
-                    return false;
-                }
-            }
-            _ => {
-                // Verified L3 ZWP micro-tarpit: allow bounded hold replies
-                if *peer_last_tx > 0 && ts_ns.saturating_sub(*peer_last_tx) < 20_000_000 {
-                    return false;
+            PowerProfile::AcPower => {
+                if let Some(last_p) = *peer_last_tx {
+                    if ts_ns >= last_p && ts_ns - last_p < 250_000_000 {
+                        return false;
+                    }
                 }
             }
         }
 
         self.global_tokens -= 1.0;
-        *peer_last_tx = ts_ns;
-        self.last_tx_ns = ts_ns;
+        *peer_last_tx = Some(ts_ns);
+        self.last_tx_ns = Some(ts_ns);
         true
     }
 
-    /// Build a strictly anti-amplifying (`wire_len <= req_wire_len`) stateless Mirage SYN-ACK.
+    /// Build a strictly anti-amplifying (`wire_len <= req_wire_len`) stateless Mirage SYN-ACK,
+    /// honoring IPv4 `>= 54 B` and IPv6 `>= 60 B` L3 / `>= 74 B` L2 framing (`RC-12`).
     #[must_use]
     pub(super) fn build_synack(
         &self,
@@ -308,16 +456,16 @@ impl MirageEngine {
         req_wire_len: u16,
         ts_ns: u64,
     ) -> Option<MirageReply> {
-        if req_wire_len < 54 {
+        if ts_ns > MAX_VALID_TS_NS {
             return None;
         }
-        let epoch_b = ((ts_ns / EPOCH_NS) & 0x1f) as u8;
-        let persona = self.select_persona(src_ip, epoch_b);
-        let isn = self.compute_isn(src_ip, dst_ip, src_port, dst_port, epoch_b, persona.id);
-        let wire_len = req_wire_len.min(60);
+        let wire_len = reply_tcp_wire_len(src_ip, req_wire_len, true)?;
+        let full_epoch = ts_ns / EPOCH_NS;
+        let persona = self.select_persona(src_ip, full_epoch);
+        let isn = self.compute_isn(src_ip, dst_ip, src_port, dst_port, full_epoch, persona.id);
         Some(MirageReply {
             isn,
-            window: 16, // Small window -> transitions to win=0 ZWP tarpit upon verified ACK
+            window: 16,
             wire_len,
             persona,
         })

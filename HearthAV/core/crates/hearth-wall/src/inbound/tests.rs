@@ -310,3 +310,179 @@ fn tier_c_service_guard_and_privacy_canary_and_benign_twins() {
         assert!(matches!(v.action, InboundAction::Pass | InboundAction::Observe));
     }
 }
+
+#[test]
+fn h9_regression_keyed_port_collision_maimon_and_24h_slow_apt() {
+    let mut s = make_sentinel(PowerProfile::Battery);
+    let base = 10_000 * SECOND;
+
+    // RC-01: Precomputed unkeyed-mod-64 colliding ports MUST be caught via SipHash keyed bitmap + exact ring
+    let coll_ip = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 111));
+    let mut coll_hits = 0usize;
+    for (i, &port) in [22u16, 111, 200, 255, 344, 433, 445, 1521].iter().enumerate() {
+        let v = s.inspect(&syn_pkt(base + (i as u64) * 50_000_000, coll_ip, host_v4(), 51_000 + i as u16, port));
+        if v.level >= Level::Throttle {
+            coll_hits += 1;
+        }
+    }
+    assert!(coll_hits >= 5, "Keyed port bitmap must defeat unkeyed collision attacks");
+
+    // RC-02: Maimon FIN|ACK vertical scan caught after 1-packet benign grace
+    let maimon_ip = IpAddr::V4(Ipv4Addr::new(198, 51, 100, 112));
+    let mut maimon_hits = 0usize;
+    for (i, &port) in [21u16, 22, 23, 80, 445, 2375, 3389, 5900].iter().enumerate() {
+        let mut p = syn_pkt(base + (10 + i as u64 * 2) * SECOND, maimon_ip, host_v4(), 52_000 + i as u16, port);
+        p.tcp_flags = FIN | ACK;
+        let v = s.inspect(&p);
+        if v.level >= Level::Throttle {
+            maimon_hits += 1;
+        }
+    }
+    assert!(maimon_hits >= 5, "Maimon FIN|ACK scan must be caught after benign grace");
+
+    // RC-08: 12h+1s paced ultra-slow APT scan caught via 24h TAU_SLOW_S + 7-day soft reset
+    let slow_ip = IpAddr::V4(Ipv4Addr::new(203, 0, 113, 118));
+    let mut slow_hits = 0usize;
+    for (i, &port) in [22u16, 445, 2375, 3389, 5432, 5900, 6379, 6443].iter().enumerate() {
+        let v = s.inspect(&syn_pkt(base + (i as u64) * (12 * 3_600 + 1) * SECOND, slow_ip, host_v4(), 53_000 + i as u16, port));
+        if v.level >= Level::Throttle {
+            slow_hits += 1;
+        }
+    }
+    assert!(slow_hits >= 4, "12h+1s paced APT scan must not reset e-TRW");
+}
+
+#[test]
+fn h9_regression_established_tier_c_urlenc_keepalive_and_benign_twins() {
+    let mut s = make_sentinel(PowerProfile::Battery);
+    s.set_open_ports([22, 80, 443, 2222, 8080, 8443], [51820]);
+    let base = 20_000 * SECOND;
+
+    // RC-03 & RC-04: established=true keep-alive >128B preamble + URL-encoded & matrix CVE paths
+    let att = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 114));
+    s.inspect(&syn_pkt(base, att, host_v4(), 54_001, 443));
+    let mut pre = syn_pkt(base + 10_000_000, att, host_v4(), 54_001, 443);
+    pre.tcp_flags = PSH | ACK;
+    pre.established = true;
+    pre.payload_preview = b"GET /index.html HTTP/1.1\r\nHost: a.example\r\nUser-Agent: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36\r\nConnection: keep-alive\r\n\r\n";
+    pre.payload_len = pre.payload_preview.len() as u32;
+    assert_eq!(s.inspect(&pre).action, InboundAction::Pass);
+
+    for (idx, payload) in [
+        b"GET /.env HTTP/1.1\r\nHost: a.example\r\n\r\n".as_slice(),
+        b"GET /%2eenv HTTP/1.1\r\nHost: a.example\r\n\r\n".as_slice(),
+        b"GET /%252e%252e/%252e%252e/etc/%70asswd HTTP/1.1\r\nHost: a.example\r\n\r\n".as_slice(),
+        b"GET /..;/etc/passwd HTTP/1.1\r\nHost: a.example\r\n\r\n".as_slice(),
+        b"POST /v1.45/containers/create HTTP/1.1\r\nHost: a.example\r\n\r\n".as_slice(),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let mut p = syn_pkt(base + (idx as u64 + 1) * SECOND, att, host_v4(), 54_001, 443);
+        p.tcp_flags = PSH | ACK;
+        p.established = true;
+        p.payload_preview = payload;
+        p.payload_len = payload.len() as u32;
+        assert_eq!(s.inspect(&p).rule, "wall.service_cve_probe", "CVE payload #{idx} missed");
+    }
+
+    // RC-05: Benign doc URLs with CVE substrings and single-write SSH-on-443 MUST never FP!
+    let benign = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 201));
+    for (idx, payload) in [
+        b"GET /articles/.env-best-practices HTTP/1.1\r\nHost: d.example\r\n\r\n".as_slice(),
+        b"GET /blog/wp-login.php-hardening HTTP/1.1\r\nHost: d.example\r\n\r\n".as_slice(),
+        b"GET /linux/etc/passwd-file-format HTTP/1.1\r\nHost: d.example\r\n\r\n".as_slice(),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let mut p = syn_pkt(base + (20 + idx as u64) * SECOND, benign, host_v4(), 60_000 + idx as u16, 443);
+        p.tcp_flags = PSH | ACK;
+        p.established = true;
+        p.payload_preview = payload;
+        p.payload_len = payload.len() as u32;
+        assert_eq!(s.inspect(&p).action, InboundAction::Pass, "Benign doc URL #{idx} FP");
+    }
+    let mut ssh443 = syn_pkt(base + 30 * SECOND, IpAddr::V4(Ipv4Addr::new(192, 0, 2, 204)), host_v4(), 60_100, 443);
+    ssh443.tcp_flags = PSH | ACK;
+    ssh443.established = true;
+    ssh443.payload_preview = b"SSH-2.0-OpenSSH_9.6p1\r\n";
+    ssh443.payload_len = ssh443.payload_preview.len() as u32;
+    assert_eq!(s.inspect(&ssh443).action, InboundAction::Pass, "Legit single-write SSH-on-443 must pass");
+}
+
+#[test]
+fn h9_regression_quarantine_epoch_replay_radio_cap_and_v6_anti_amp() {
+    let mut s = make_sentinel(PowerProfile::AcPower);
+    let base = 30_000 * SECOND;
+
+    // RC-06: Direct ::ffff: mapped IPv6 dropped even when ipv4_mapped_v6 flag is false
+    let mapped = IpAddr::V6("::ffff:192.0.2.50".parse::<Ipv6Addr>().unwrap());
+    let vm = s.inspect(&syn_pkt(base, mapped, host_v6(), 41_000, 443));
+    assert_eq!(vm.action, InboundAction::Drop);
+    assert_eq!(vm.rule, "wall.normalization_evasion_drop");
+
+    // RC-09 & RC-10: Verified quarantine actively drops subsequent open-port traffic + 32m replay fails
+    let att = IpAddr::V4(Ipv4Addr::new(203, 0, 113, 120));
+    let mut mr = None;
+    let mut trig = None;
+    for (i, &p) in [22u16, 445, 2375].iter().enumerate() {
+        let pkt = syn_pkt(base + (i as u64) * SECOND, att, host_v4(), 58_000 + i as u16, p);
+        let v = s.inspect(&pkt);
+        if v.action == InboundAction::MirageSynAck {
+            mr = v.mirage;
+            trig = Some(pkt);
+            break;
+        }
+    }
+    let rep = mr.expect("mirage reply");
+    let t = trig.expect("trig");
+
+    // 32-minute wraparound replay (+1920s) MUST fail
+    let mut replay32 = t;
+    replay32.ts_ns += 1_920 * SECOND;
+    replay32.tcp_flags = ACK;
+    replay32.tcp_ack = rep.isn.wrapping_add(1);
+    assert!(!s.inspect(&replay32).mirage_verified);
+
+    // Valid exploit enters enforced quarantine and drops subsequent open 443
+    let mut good = t;
+    good.ts_ns += 50_000_000;
+    good.tcp_flags = PSH | ACK;
+    good.tcp_ack = rep.isn.wrapping_add(1);
+    good.payload_preview = b"POST /v1.41/containers/create HTTP/1.1\r\n";
+    good.payload_len = good.payload_preview.len() as u32;
+    good.wire_len = 94;
+    assert!(s.inspect(&good).mirage_verified);
+    assert!(s.is_quarantined(att));
+    let after = s.inspect(&syn_pkt(base + 10 * SECOND, att, host_v4(), 58_200, 443));
+    assert_eq!(after.action, InboundAction::Drop);
+    assert_eq!(after.rule, "wall.quarantined_peer_drop");
+
+    // RC-11: Rotating-IP Battery fresh radio wakeups strictly capped + u64::MAX never deadlocks
+    let mut sb = make_sentinel(PowerProfile::Battery);
+    let mut wakes = 0usize;
+    let mut last_tx = 0u64;
+    for i in 0..120u64 {
+        let ip = IpAddr::V6(Ipv6Addr::new(0x2001, 0x0db8, 0x7000 + i as u16, 0, 0, 0, 0, 1));
+        for (j, &p) in [22u16, 445, 2375].iter().enumerate() {
+            let mut pkt = syn_pkt(base + i * 250_000_000 + (j as u64) * 1_000_000, ip, host_v6(), 42_000 + j as u16, p);
+            pkt.wire_len = 74;
+            if sb.inspect(&pkt).mirage.is_some() {
+                if last_tx == 0 || pkt.ts_ns.saturating_sub(last_tx) > 200_000_000 {
+                    wakes += 1;
+                }
+                last_tx = pkt.ts_ns;
+            }
+        }
+    }
+    assert!(wakes <= 6, "Global Battery radio wake cap violated: {wakes} wakes in 30s");
+
+    // RC-12: Truncated 54B IPv6 SYN MUST NOT emit a Mirage reply
+    let v6_trunc = IpAddr::V6("2001:db8:beef::1".parse::<Ipv6Addr>().unwrap());
+    for (i, &p) in [22u16, 445, 2375].iter().enumerate() {
+        let mut pkt = syn_pkt(base + (50 + i as u64) * SECOND, v6_trunc, host_v6(), 48_000 + i as u16, p);
+        pkt.wire_len = 54;
+        assert!(s.inspect(&pkt).mirage.is_none(), "54B IPv6 SYN must never trigger Mirage");
+    }
+}

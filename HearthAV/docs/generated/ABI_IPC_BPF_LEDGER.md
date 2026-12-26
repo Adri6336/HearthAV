@@ -118,7 +118,7 @@ Static inventory of eBPF declarations, C `_Static_assert` sites, named Rust sock
 | `cgroup_skb/egress` | `wall_egress` | [`HearthAV/core/bpf/wall_packets.bpf.c:329`](../../core/bpf/wall_packets.bpf.c#L329) |
 | `cgroup_skb/ingress` | `wall_ingress` | [`HearthAV/core/bpf/wall_packets.bpf.c:331`](../../core/bpf/wall_packets.bpf.c#L331) |
 | `sockops` | `wall_sockops` | [`HearthAV/core/bpf/wall_packets.bpf.c:334`](../../core/bpf/wall_packets.bpf.c#L334) |
-| `xdp` | `wall_xdp` | [`HearthAV/core/bpf/wall_xdp.bpf.c:278`](../../core/bpf/wall_xdp.bpf.c#L278) |
+| `xdp` | `wall_xdp` | [`HearthAV/core/bpf/wall_xdp.bpf.c:315`](../../core/bpf/wall_xdp.bpf.c#L315) |
 
 ## 2. eBPF Maps
 
@@ -192,8 +192,8 @@ Static inventory of eBPF declarations, C `_Static_assert` sites, named Rust sock
 | `protected_bpf_objs (CONFIG: struct protected_key, __u32, 512)` | [`HearthAV/core/bpf/self.bpf.c:11`](../../core/bpf/self.bpf.c#L11) |
 | `protected_disk (CONFIG: struct anchor, __u32, 256)` | [`HearthAV/core/bpf/self.bpf.c:12`](../../core/bpf/self.bpf.c#L12) |
 | `sweep_target (STATE: __u64)` | [`HearthAV/core/bpf/sock_kill.bpf.c:57`](../../core/bpf/sock_kill.bpf.c#L57) |
-| `hw_empty` | [`HearthAV/core/bpf/wall_xdp.bpf.c:18`](../../core/bpf/wall_xdp.bpf.c#L18) |
-| `hw_neighbors` | [`HearthAV/core/bpf/wall_xdp.bpf.c:24`](../../core/bpf/wall_xdp.bpf.c#L24) |
+| `hw_empty` | [`HearthAV/core/bpf/wall_xdp.bpf.c:21`](../../core/bpf/wall_xdp.bpf.c#L21) |
+| `hw_neighbors` | [`HearthAV/core/bpf/wall_xdp.bpf.c:27`](../../core/bpf/wall_xdp.bpf.c#L27) |
 
 ## 3. Compile-Time C ABI Contracts (`_Static_assert`)
 
@@ -221,7 +221,7 @@ Changes to these structs must remain binary-compatible across kernel eBPF (`core
 | `HearthWall sample ABI` | `sizeof(struct hw_header) == 128 && __builtin_offsetof(struct hw_header,remote) == 72 && __builtin_offsetof(struct hw_header,seq) == 112 && __builtin_offsetof(struct hw_header,captured) == 120` | [`HearthAV/core/bpf/include/wall.h:58`](../../core/bpf/include/wall.h#L58) |
 | `HearthWall flow ABI` | `sizeof(struct hw_peer) == 32 && sizeof(struct hw_flow) == 88 && __builtin_offsetof(struct hw_flow,owner_start) == 72` | [`HearthAV/core/bpf/include/wall.h:95`](../../core/bpf/include/wall.h#L95) |
 | `HearthWall task ABI` | `sizeof(struct hw_task_record) == 24` | [`HearthAV/core/bpf/sock_kill.bpf.c:27`](../../core/bpf/sock_kill.bpf.c#L27) |
-| `HearthWall neighbor ABI` | `sizeof(struct hw_neighbor) == 24 && sizeof(struct hw_link_addr) == 8` | [`HearthAV/core/bpf/wall_xdp.bpf.c:10`](../../core/bpf/wall_xdp.bpf.c#L10) |
+| `HearthWall neighbor ABI` | `sizeof(struct hw_neighbor) == 24 && sizeof(struct hw_link_addr) == 8` | [`HearthAV/core/bpf/wall_xdp.bpf.c:13`](../../core/bpf/wall_xdp.bpf.c#L13) |
 | `hs_atlas_header wire ABI must be 64 bytes` | `sizeof(struct hs_atlas_header) == 64U` | [`HearthAV/native/hearthshell/hs_atlas.h:139`](../../native/hearthshell/hs_atlas.h#L139) |
 | `hs_atlas_cmd_rec wire ABI must be 32 bytes` | `sizeof(struct hs_atlas_cmd_rec) == 32U` | [`HearthAV/native/hearthshell/hs_atlas.h:140`](../../native/hearthshell/hs_atlas.h#L140) |
 | `hs_atlas_flag_rec wire ABI must be 24 bytes` | `sizeof(struct hs_atlas_flag_rec) == 24U` | [`HearthAV/native/hearthshell/hs_atlas.h:141`](../../native/hearthshell/hs_atlas.h#L141) |

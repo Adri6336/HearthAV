@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
-//! Constant-time SipHash-2-4 PRF (Aumasson & Bernstein, INDOCRYPT 2012) and
-//! canonical IPv4 `/24` & IPv6 `/64` prefix utilities (Gasser et al., IMC 2018).
+//! Constant-time SipHash-2-4 PRF (Aumasson & Bernstein, INDOCRYPT 2012),
+//! keyed port projections (defeating unkeyed collision attacks), and canonical
+//! IPv4 (`/24`, `/20`) & IPv6 (`/64`, `/48`) prefix utilities (Gasser et al., IMC 2018).
 //! Zero `unsafe` code, zero unchecked indexing, zero heap allocations.
 
 use std::net::IpAddr;
@@ -89,7 +90,24 @@ pub fn ct_eq_u32(a: u32, b: u32) -> bool {
     (collapsed >> 31) == 0
 }
 
-/// Canonical fixed-width prefix representation: `/24` for IPv4, `/64` for IPv6.
+/// Returns `true` if `ip` is an IPv4-mapped IPv6 address (`::ffff:a.b.c.d`).
+#[inline]
+#[must_use]
+pub fn is_ipv4_mapped_v6(ip: IpAddr) -> bool {
+    matches!(ip, IpAddr::V6(v6) if v6.to_ipv4_mapped().is_some())
+}
+
+/// Canonicalize IPv4-mapped IPv6 addresses to IPv4 for defense-in-depth identity consistency.
+#[inline]
+#[must_use]
+pub fn canonical_ip(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(ip, IpAddr::V4),
+        IpAddr::V4(_) => ip,
+    }
+}
+
+/// Canonical fixed-width prefix representation: `/24` or `/20` for IPv4, `/64` or `/48` for IPv6.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct PrefixKey {
     pub family: u8,
@@ -97,10 +115,10 @@ pub struct PrefixKey {
 }
 
 impl PrefixKey {
-    /// Extract canonical `/24` (IPv4) or `/64` (IPv6) prefix key.
+    /// Extract canonical fine prefix: `/24` (IPv4) or `/64` (IPv6).
     #[must_use]
     pub fn of(ip: IpAddr) -> Self {
-        match ip {
+        match canonical_ip(ip) {
             IpAddr::V4(v4) => {
                 let [o0, o1, o2, _] = v4.octets();
                 Self {
@@ -109,18 +127,32 @@ impl PrefixKey {
                 }
             }
             IpAddr::V6(v6) => {
-                if let Some(v4) = v6.to_ipv4_mapped() {
-                    let [o0, o1, o2, _] = v4.octets();
-                    Self {
-                        family: 4,
-                        bytes: [o0, o1, o2, 0, 0, 0, 0, 0],
-                    }
-                } else {
-                    let [b0, b1, b2, b3, b4, b5, b6, b7, ..] = v6.octets();
-                    Self {
-                        family: 6,
-                        bytes: [b0, b1, b2, b3, b4, b5, b6, b7],
-                    }
+                let [b0, b1, b2, b3, b4, b5, b6, b7, ..] = v6.octets();
+                Self {
+                    family: 6,
+                    bytes: [b0, b1, b2, b3, b4, b5, b6, b7],
+                }
+            }
+        }
+    }
+
+    /// Extract coarse aggregate prefix: `/20` (IPv4) or `/48` (IPv6) to catch
+    /// coordinated sweeps split across adjacent `/24`s or IPv6 `/56`->`/64` subnets.
+    #[must_use]
+    pub fn coarse_of(ip: IpAddr) -> Self {
+        match canonical_ip(ip) {
+            IpAddr::V4(v4) => {
+                let [o0, o1, o2, _] = v4.octets();
+                Self {
+                    family: 14,
+                    bytes: [o0, o1, o2 & 0xf0, 0, 0, 0, 0, 0],
+                }
+            }
+            IpAddr::V6(v6) => {
+                let [b0, b1, b2, b3, b4, b5, ..] = v6.octets();
+                Self {
+                    family: 16,
+                    bytes: [b0, b1, b2, b3, b4, b5, 0, 0],
                 }
             }
         }
@@ -137,7 +169,7 @@ impl PrefixKey {
 /// Encode an IP address into a fixed 17-byte canonical wire buffer.
 #[must_use]
 pub fn ip_bytes(ip: IpAddr) -> [u8; 17] {
-    match ip {
+    match canonical_ip(ip) {
         IpAddr::V4(v4) => {
             let [o0, o1, o2, o3] = v4.octets();
             [4, o0, o1, o2, o3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
@@ -155,7 +187,7 @@ pub fn ip_bytes(ip: IpAddr) -> [u8; 17] {
 /// Returns `true` for RFC 1918 private, link-local, ULA, or multicast LAN peers.
 #[must_use]
 pub fn is_lan_private(ip: IpAddr) -> bool {
-    match ip {
+    match canonical_ip(ip) {
         IpAddr::V4(v4) => {
             v4.is_private() || v4.is_link_local() || v4.is_multicast() || v4.is_broadcast()
         }
@@ -166,19 +198,20 @@ pub fn is_lan_private(ip: IpAddr) -> bool {
     }
 }
 
-/// Fast 64-bit port-to-bit projection (0..63) for compact distinct-port bitmaps.
+/// Per-boot keyed 64-bit port-to-bit projection (0..63), preventing precomputed
+/// unkeyed hash-collision port-scan evasion (`RC-01`).
 #[inline]
 #[must_use]
-pub const fn port_bit(port: u16) -> u64 {
-    let idx = ((port as u32).wrapping_mul(40_503) >> 10) & 63;
-    1u64 << idx
+pub fn keyed_port_bit(port_key: SipKey, port: u16) -> u64 {
+    let h = siphash24(port_key, &port.to_le_bytes());
+    1u64 << (h & 63)
 }
 
-/// Compact 16-bit non-zero port fingerprint for the Pre-SLRU shadow sketch.
+/// Per-boot keyed 16-bit non-zero port fingerprint for the Pre-SLRU shadow sketch.
 #[inline]
 #[must_use]
-pub const fn port_fingerprint(port: u16) -> u16 {
-    let fp = ((port as u32).wrapping_mul(2_654_435_761) >> 16) as u16;
+pub fn keyed_port_fingerprint(port_key: SipKey, port: u16) -> u16 {
+    let fp = (siphash24(port_key, &port.to_le_bytes()) >> 16) as u16;
     if fp == 0 {
         1
     } else {
