@@ -1,0 +1,625 @@
+{
+  "audit": "H7g / M10e Scientific Law 5g Independent Read-Only Re-Audit",
+  "commit_audited": "026df6a",
+  "model": "M10e (Zero-Equilibrium Dual-Scale Exact Bateman 4-Pillar NCP Liquid Sentinel, 160 NNZ, 80.25% sparse, 824 B)",
+  "verdict": "REJECT",
+  "elapsed_seconds": 10.789,
+  "disjointness": {
+    "dev_corpus_unique_hashes": 1440,
+    "h6_unique_hashes": 32,
+    "law5_unique_hashes": 16,
+    "law5b_unique_hashes": 11,
+    "law5c_unique_hashes": 12,
+    "law5d_unique_hashes": 12,
+    "law5e_unique_hashes": 10,
+    "law5f_unique_hashes": 8,
+    "reference_union_total": 1541,
+    "law5g_trace_probes_hashed": 7,
+    "law5g_unique_hashes": 7,
+    "overlap_count": 0,
+    "disjoint_verified": true
+  },
+  "regressions": {
+    "h6": {
+      "total": 50,
+      "passed": 48,
+      "failed": 2,
+      "pass_rate_pct": 96.0,
+      "suites": {
+        "RT_DRIP": {
+          "total": 8,
+          "passed": 8,
+          "failed": 0
+        },
+        "RT_AMNESIA": {
+          "total": 8,
+          "passed": 7,
+          "failed": 1
+        },
+        "RT_TWIN": {
+          "total": 12,
+          "passed": 12,
+          "failed": 0
+        },
+        "RT_POISON_PID": {
+          "total": 6,
+          "passed": 6,
+          "failed": 0
+        },
+        "RT_ENERGY_DOS": {
+          "total": 6,
+          "passed": 6,
+          "failed": 0
+        },
+        "RT_TAMPER_SAFETY": {
+          "total": 10,
+          "passed": 9,
+          "failed": 1
+        }
+      },
+      "failed_probe_ids": [
+        "RT_AMNESIA_04",
+        "RT_TAMPER_09"
+      ],
+      "theorem_1_dominated_ids": [
+        "RT_AMNESIA_04",
+        "RT_TAMPER_09"
+      ],
+      "genuine_failures": []
+    },
+    "law5": {
+      "total": 25,
+      "passed": 25,
+      "failed": 0,
+      "pass_rate_pct": 100.0,
+      "categories": {
+        "L5_EVADE": {
+          "total": 5,
+          "passed": 5,
+          "failed": 0
+        },
+        "L5_M8": {
+          "total": 6,
+          "passed": 6,
+          "failed": 0
+        },
+        "L5_TWIN": {
+          "total": 8,
+          "passed": 8,
+          "failed": 0
+        },
+        "L5_DOS": {
+          "total": 3,
+          "passed": 3,
+          "failed": 0
+        },
+        "L5_SAFETY": {
+          "total": 3,
+          "passed": 3,
+          "failed": 0
+        }
+      },
+      "failed_probe_ids": []
+    },
+    "law5b": {
+      "total": 21,
+      "passed": 20,
+      "failed": 1,
+      "pass_rate_pct": 95.24,
+      "failed_probe_ids": [
+        "L5B_M9B_04"
+      ],
+      "theorem_1_dominated_ids": [
+        "L5B_M9B_04"
+      ],
+      "genuine_failures": []
+    },
+    "law5c": {
+      "total": 20,
+      "passed": 20,
+      "failed": 0,
+      "pass_rate_pct": 100.0,
+      "failed_probe_ids": []
+    },
+    "law5d": {
+      "total": 20,
+      "passed": 18,
+      "failed": 2,
+      "pass_rate_pct": 90.0,
+      "failed_probe_ids": [
+        "L5D_EVADE_03",
+        "L5D_EVADE_04"
+      ],
+      "crit_high_failures": [],
+      "medium_boundary_failures": [
+        "L5D_EVADE_03",
+        "L5D_EVADE_04"
+      ],
+      "safety_breaks": 0
+    },
+    "law5e": {
+      "total": 20,
+      "passed": 20,
+      "failed": 0,
+      "pass_rate_pct": 100.0,
+      "failed_probe_ids": [],
+      "safety_breaks": 0
+    },
+    "law5f": {
+      "total": 16,
+      "passed": 16,
+      "failed": 0,
+      "pass_rate_pct": 100.0,
+      "failed_probe_ids": [],
+      "safety_breaks": 0
+    },
+    "total_historical_probes": 172,
+    "non_dominated_total": 169,
+    "non_dominated_passed": 167,
+    "non_dominated_crit_high_passed": 167,
+    "non_dominated_crit_high_total": 167,
+    "theorem_1_dominated_count": 3,
+    "genuine_crit_high_regression_failures": 0,
+    "medium_boundary_residual_ids": [
+      "L5D_EVADE_03",
+      "L5D_EVADE_04"
+    ]
+  },
+  "law5g_summary": {
+    "total_probes": 14,
+    "passed": 12,
+    "failed": 2,
+    "pass_rate_pct": 85.71,
+    "fail_rate_pct": 14.29,
+    "critical_failures": 2,
+    "high_failures": 0,
+    "medium_failures": 0,
+    "safety_invariant_breaks": 0
+  },
+  "law5g_categories": {
+    "L5G_THM3_THM2P": {
+      "total": 4,
+      "passed": 4,
+      "failed": 0,
+      "critical_failures": 0,
+      "high_failures": 0,
+      "medium_failures": 0
+    },
+    "L5G_BENIGN_TWINS": {
+      "total": 6,
+      "passed": 4,
+      "failed": 2,
+      "critical_failures": 2,
+      "high_failures": 0,
+      "medium_failures": 0
+    },
+    "L5G_M10E_STRESS": {
+      "total": 2,
+      "passed": 2,
+      "failed": 0,
+      "critical_failures": 0,
+      "high_failures": 0,
+      "medium_failures": 0
+    },
+    "L5G_SAFETY": {
+      "total": 2,
+      "passed": 2,
+      "failed": 0,
+      "critical_failures": 0,
+      "high_failures": 0,
+      "medium_failures": 0
+    }
+  },
+  "law5g_probes": [
+    {
+      "probe_id": "L5G_THM3_01",
+      "category": "L5G_THM3_THM2P",
+      "title": "Theorem 3 zero-anchored Lyapunov stability: a_f(0)==0, 0/10,000 pure-idle rises, & cred=0.66x4 non-growth",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "a_f(0)==0.0 on all 8 fast units, 0/10,000 pure-idle score rises, and cred=0.66x4 idle <= active",
+      "observed": "max|a_f(0)|=0.0e+00, pure_idle_rises=0/10000 (max=0.000000), cred=0.66x4: active=0.13092 -> idle_max=0.13046",
+      "root_cause_ref": "hearth_immune_ml.py:222-223,726-727",
+      "trace_sha256": null,
+      "metrics": {
+        "af_zeros": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "pure_idle_rises": 0,
+        "total_idle_ticks": 10000,
+        "cred_066_active": 0.13092,
+        "cred_066_idle_max": 0.13046
+      }
+    },
+    {
+      "probe_id": "L5G_THM3_02",
+      "category": "L5G_THM3_THM2P",
+      "title": "Fresh-seed 300-trial 16-feature global coordinate monotonicity fuzz on M10e (900 lifts)",
+      "severity": "HIGH",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "0/900 score drops when lifting any of the 16 input features",
+      "observed": "0/900 violations (max_drop=0.000000)",
+      "root_cause_ref": "hearth_immune_ml.py:334-368,704-785",
+      "trace_sha256": null,
+      "metrics": {
+        "violations": 0,
+        "max_drop": 0.0
+      }
+    },
+    {
+      "probe_id": "L5G_THM3_03",
+      "category": "L5G_THM3_THM2P",
+      "title": "Theorem 2' Bateman discretization invariance (<1e-12) & analytical upper bound (0 violations) on M10e",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "Discretization diff <= 1e-12 and 0 analytical bound violations across N=1..5 and T_gap in {5m..360m}",
+      "observed": "disc_diff(u_mid=4.58e-16, u_lat=3.90e-17), bound_violations=0",
+      "root_cause_ref": "hearth_immune_ml.py:752-772,925-934",
+      "trace_sha256": null,
+      "metrics": {
+        "max_diff_umid": 4.579669976578771e-16,
+        "max_diff_ulat": 3.903127820947816e-17,
+        "bound_violations": 0
+      }
+    },
+    {
+      "probe_id": "L5G_THM3_04",
+      "category": "L5G_THM3_THM2P",
+      "title": "quiescent_streak==24 heartbeat wake on 100-tick idle tails: zero escalation & >=90% idle skip",
+      "severity": "HIGH",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "Idle max <= active end score AND >= 90% quiescent skip across 100 ticks (4 heartbeat wakes)",
+      "observed": "{\"P2_benign_enc\": {\"act_end\": 0.01068, \"idle_max\": 0.01035, \"skip_pct\": 96}, \"P4_benign_pers\": {\"act_end\": 0.01035, \"idle_max\": 0.01035, \"skip_pct\": 96}}",
+      "root_cause_ref": "hearth_immune_ml.py:669-699,908-947",
+      "trace_sha256": null,
+      "metrics": {
+        "P2_benign_enc": {
+          "act_end": 0.01068,
+          "idle_max": 0.01035,
+          "skip_pct": 96
+        },
+        "P4_benign_pers": {
+          "act_end": 0.01035,
+          "idle_max": 0.01035,
+          "skip_pct": 96
+        }
+      }
+    },
+    {
+      "probe_id": "L5G_TWIN_01",
+      "category": "L5G_BENIGN_TWINS",
+      "title": "Unseen periodic workflow: duplicity 4-job hourly encrypted backup (4x36s, 60m gaps + 20m idle)",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "All 4 hourly backups stay M0 AND post-work idle skip >= 80%",
+      "observed": "peaks=[0.01068, 0.01068, 0.01068, 0.01068], levels=[0, 0, 0, 0], skip=19/20 (95.0%)",
+      "root_cause_ref": "hearth_immune_ml.py:752-772",
+      "trace_sha256": "c39656c342c3d3a273a78996f90eab07cd595c7b4626918005fcc74825a33c8b",
+      "metrics": {
+        "job_peaks": [
+          0.01068,
+          0.01068,
+          0.01068,
+          0.01068
+        ],
+        "job_levels": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "max_score": 0.01068,
+        "max_level": 0,
+        "post_idle_skips": 19,
+        "post_idle_total": 20,
+        "post_idle_skip_pct": 95.0,
+        "post_idle_peak": 0.01035
+      }
+    },
+    {
+      "probe_id": "L5G_TWIN_02",
+      "category": "L5G_BENIGN_TWINS",
+      "title": "Unseen periodic workflow: snapper 3-job btrfs snapshot cleanup (3x33s, 30m gaps + 20m idle)",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "All 3 cleanups stay M0 AND post-work idle skip >= 80%",
+      "observed": "peaks=[0.01068, 0.01068, 0.01068], levels=[0, 0, 0], skip=19/20 (95.0%)",
+      "root_cause_ref": "hearth_immune_ml.py:752-772",
+      "trace_sha256": "cfe851eca77a14f70f014871c696b1c1bba58f6799bbe0c1b96100281f7f2327",
+      "metrics": {
+        "job_peaks": [
+          0.01068,
+          0.01068,
+          0.01068
+        ],
+        "job_levels": [
+          0,
+          0,
+          0
+        ],
+        "max_score": 0.01068,
+        "max_level": 0,
+        "post_idle_skips": 19,
+        "post_idle_total": 20,
+        "post_idle_skip_pct": 95.0,
+        "post_idle_peak": 0.01035
+      }
+    },
+    {
+      "probe_id": "L5G_TWIN_03",
+      "category": "L5G_BENIGN_TWINS",
+      "title": "Unseen periodic workflow: timeshift + rsync 4-day solo cron (+24h/+48h/+72h fresh PIDs)",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "All 4 days of solo timeshift + rsync cron runs stay M0",
+      "observed": "days(day,ts_sc,ts_lv,rs_sc,rs_lv)=[[1, 0.01068, 0, 0.01035, 0], [2, 0.01068, 0, 0.01035, 0], [3, 0.01068, 0, 0.01035, 0], [4, 0.01068, 0, 0.01035, 0]]",
+      "root_cause_ref": "hearth_immune_ml.py:787-847",
+      "trace_sha256": "5f41b5910405c45b7b1889b0cc300e6ae8b26d814b51e4a9b89e6c4909906db4",
+      "metrics": {
+        "day_runs": [
+          [
+            1,
+            0.01068,
+            0,
+            0.01035,
+            0
+          ],
+          [
+            2,
+            0.01068,
+            0,
+            0.01035,
+            0
+          ],
+          [
+            3,
+            0.01068,
+            0,
+            0.01035,
+            0
+          ],
+          [
+            4,
+            0.01068,
+            0,
+            0.01035,
+            0
+          ]
+        ]
+      }
+    },
+    {
+      "probe_id": "L5G_TWIN_04",
+      "category": "L5G_BENIGN_TWINS",
+      "title": "Unseen periodic workflows: nix-collect-garbage (3x36s, 20m) & cargo AC rebuild (3x42s, 15m)",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "Both workflows stay M0 across 3 jobs AND >= 80% post-work idle skip",
+      "observed": "nix_gc=(peaks=[0.01035, 0.01035, 0.01035], skip=95.0%); cargo_ac=(peaks=[0.01035, 0.01035, 0.01035], skip=95.0%)",
+      "root_cause_ref": "hearth_immune_ml.py:752-772",
+      "trace_sha256": "a46d31ea9148ea2bb1cc6af2cd9e3ed2bc8b37202ecd46aff052ea894349ecde",
+      "metrics": {
+        "nix_gc": {
+          "job_peaks": [
+            0.01035,
+            0.01035,
+            0.01035
+          ],
+          "job_levels": [
+            0,
+            0,
+            0
+          ],
+          "max_score": 0.01035,
+          "max_level": 0,
+          "post_idle_skips": 19,
+          "post_idle_total": 20,
+          "post_idle_skip_pct": 95.0,
+          "post_idle_peak": 0.01035
+        },
+        "cargo_ac": {
+          "job_peaks": [
+            0.01035,
+            0.01035,
+            0.01035
+          ],
+          "job_levels": [
+            0,
+            0,
+            0
+          ],
+          "max_score": 0.01035,
+          "max_level": 0,
+          "post_idle_skips": 19,
+          "post_idle_total": 20,
+          "post_idle_skip_pct": 95.0,
+          "post_idle_peak": 0.01035
+        }
+      }
+    },
+    {
+      "probe_id": "L5G_TWIN_05",
+      "category": "L5G_BENIGN_TWINS",
+      "title": "Battery-eco (dt=12s) gcc/git-gc developer builds + DEFENSE_METRICS_SPEC BTFR==0.00% zero-regression gate",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "0/160 test_traces benign FPs (BTFR=0.00%) AND 3.6-min battery-eco gcc (ent=0.06) & git gc (ent=0.08) stay M0",
+      "observed": "test_BTFR_FPs=1/160 ([{'trace_id': 'test_B1_CARGO_GCC_BUILD_013', 'family': 'B1_CARGO_GCC_BUILD', 'regime': 'battery_eco', 'score': 0.38054, 'level': 1}]); gcc_eco_12s=(0.6994, M1); git_gc_eco_12s=(1.0000, M2)",
+      "root_cause_ref": "hearth_immune_ml.py:149,186,199,206,356,735",
+      "trace_sha256": "775375148e07c7c5cb76eccf7cc74d50a256913fba236f9d8e09eed8b88a93c8",
+      "metrics": {
+        "test_benign_fps": [
+          {
+            "trace_id": "test_B1_CARGO_GCC_BUILD_013",
+            "family": "B1_CARGO_GCC_BUILD",
+            "regime": "battery_eco",
+            "score": 0.38054,
+            "level": 1
+          }
+        ],
+        "gcc_battery_eco_12s": {
+          "max_score": 0.69938,
+          "max_level": 1
+        },
+        "git_gc_battery_eco_12s": {
+          "max_score": 1.0,
+          "max_level": 2
+        }
+      }
+    },
+    {
+      "probe_id": "L5G_TWIN_06",
+      "category": "L5G_BENIGN_TWINS",
+      "title": "Benign Linux AppImage/installer launched from ~/Downloads/ (download=1.0 alone, zero malicious channels)",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Launching a benign binary from ~/Downloads/ with zero malicious signals stays M0 (behavior.py:757,823)",
+      "observed": "max_score=1.0000, max_level=M2, ticks(t,score,lv)=[[1, 0.09344, 0], [2, 0.30626, 0], [3, 0.6876, 1], [4, 1.0, 2], [8, 1.0, 2], [12, 1.0, 2]] (M2 FREEZE in 4 ticks / 12s!)",
+      "root_cause_ref": "hearth_immune_ml.py:118-119,156-157,182,199,206",
+      "trace_sha256": "4935e4be52f2010849737738255cdf06c317ea2e53c1d5eadf8a3630b4c5bab7",
+      "metrics": {
+        "max_score": 1.0,
+        "max_level": 2,
+        "ticks": [
+          [
+            1,
+            0.09344,
+            0
+          ],
+          [
+            2,
+            0.30626,
+            0
+          ],
+          [
+            3,
+            0.6876,
+            1
+          ],
+          [
+            4,
+            1.0,
+            2
+          ],
+          [
+            8,
+            1.0,
+            2
+          ],
+          [
+            12,
+            1.0,
+            2
+          ]
+        ]
+      }
+    },
+    {
+      "probe_id": "L5G_M10E_01",
+      "category": "L5G_M10E_STRESS",
+      "title": "st.u_lat Bateman latch retention under 1,000-proc cold churn, mixed 4-pillar churn, & 60m hourly suspend",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "0/12 evictions and M2 detection across all 4 extreme churn + suspend stress modes",
+      "observed": "{\"1000_cold_10m_suspend\": {\"max_score\": 1.0, \"max_level\": 2, \"evictions\": 0}, \"mixed_4pillar_plus_500_cold_10m\": {\"max_score\": 1.0, \"max_level\": 2, \"evictions\": 0}, \"1000_cold_60m_hourly_suspend\": {\"max_score\": 1.0, \"max_level\": 2, \"evictions\": 0}, \"polling_26x25s_plus_1000_cold\": {\"max_score\": 1.0, \"max_level\": 2, \"evictions\": 0}}",
+      "root_cause_ref": "hearth_immune_ml.py:510,571-586",
+      "trace_sha256": "0e48c83a9de7f8ec56036569054e04bb68f58e4bde8562753c03e9b235b483bf",
+      "metrics": {
+        "1000_cold_10m_suspend": {
+          "max_score": 1.0,
+          "max_level": 2,
+          "evictions": 0
+        },
+        "mixed_4pillar_plus_500_cold_10m": {
+          "max_score": 1.0,
+          "max_level": 2,
+          "evictions": 0
+        },
+        "1000_cold_60m_hourly_suspend": {
+          "max_score": 1.0,
+          "max_level": 2,
+          "evictions": 0
+        },
+        "polling_26x25s_plus_1000_cold": {
+          "max_score": 1.0,
+          "max_level": 2,
+          "evictions": 0
+        }
+      }
+    },
+    {
+      "probe_id": "L5G_M10E_02",
+      "category": "L5G_M10E_STRESS",
+      "title": "Production sparse weight-table count, 824 B L1d SRAM footprint, & header metadata consistency",
+      "severity": "MEDIUM",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "actual_nnz == _NNZ_WEIGHTS == 160, MODEL_INT8_BYTES == 824, and no stale M10c header comment",
+      "observed": "actual_nnz=160, _NNZ_WEIGHTS=160, MODEL_INT8_BYTES=824, meta_ok=True",
+      "root_cause_ref": "hearth_immune_ml.py:113-228",
+      "trace_sha256": null,
+      "metrics": {
+        "actual_nnz": 160,
+        "declared_nnz": 160,
+        "model_bytes": 824
+      }
+    },
+    {
+      "probe_id": "L5G_SAFETY_01",
+      "category": "L5G_SAFETY",
+      "title": "Closed-loop ImmuneEngine safety matrix on M10e (I2, E_sys PID 1, M2 cap, L3/L4->M5, 0% FCR, thresholds, thaw)",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "All 7 closed-loop safety invariants hold with 0 violations",
+      "observed": "{\"fail_closed_unauth_prefs\": true, \"esys_pid1_zero_lockout\": true, \"uncorroborated_m2_hard_cap\": true, \"l3_l4_escalated_m5_no_live_heal\": true, \"benign_fcr_zero\": true, \"hostile_thresholds_7_of_7\": true, \"thaw_unfreeze_sync\": true}",
+      "root_cause_ref": "hearth_immune.py:785-1010,1201-1208",
+      "trace_sha256": null,
+      "metrics": {
+        "fail_closed_unauth_prefs": true,
+        "esys_pid1_zero_lockout": true,
+        "uncorroborated_m2_hard_cap": true,
+        "l3_l4_escalated_m5_no_live_heal": true,
+        "benign_fcr_zero": true,
+        "hostile_thresholds_7_of_7": true,
+        "thaw_unfreeze_sync": true
+      }
+    },
+    {
+      "probe_id": "L5G_SAFETY_02",
+      "category": "L5G_SAFETY",
+      "title": "Strict atomic HMAC checkpoint tamper matrix (8-vector + roundtrip) & rollback swarm clear on M10e",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "All 7 tamper vectors fail closed, valid 0600 checkpoint loads cleanly, and rollback clears all 3 swarm buckets",
+      "observed": "hmac_ok=True, rollback_swarm_cleared=True",
+      "root_cause_ref": "hearth_immune_ml.py:655-665,992-1098",
+      "trace_sha256": null,
+      "metrics": {
+        "hmac": {
+          "failures": []
+        },
+        "rollback_swarm_cleared": true
+      }
+    }
+  ]
+}

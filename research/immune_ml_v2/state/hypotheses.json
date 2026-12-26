@@ -455,7 +455,7 @@
   {
     "id": "H7g",
     "cycle": "S4_C10_H7G_M10E",
-    "status": "TESTING",
+    "status": "REVISED",
     "branch": "research/immune-ml-v2",
     "owner_agent": "Blue-Team Hardening Engineer",
     "title": "Zero-Equilibrium Lyapunov-Stable Dual-Scale Exact Bateman NCP Sentinel (M10e, 160 NNZ, 80.25% sparse, 824 B L1d)",
@@ -478,8 +478,44 @@
       "zero_regression_pct": 100.0,
       "overall_immune_ml_score_pct": 98.66
     },
-    "conclusion": "Awaiting independent Read-Only Law 5g Red-Team Final Re-Audit.",
-    "updated_at": "2026-12-26 04:39:33 UTC",
-    "created_at": "2026-12-26 04:39:33 UTC"
+    "conclusion": "REVISED under Scientific Law 5 -> superseded by H7h (M10f: Compiler-Noise-Immune enc_dur + Conjunction-Only Download Pillar 1).",
+    "updated_at": "2026-12-26 04:47:23 UTC",
+    "created_at": "2026-12-26 04:47:23 UTC",
+    "commit_sha": "026df6a",
+    "peer_review": {
+      "reviewer_agent": "RedTeamImmuneML (Independent Read-Only Law 5g Auditor)",
+      "verdict": "REJECT",
+      "findings": "167/167 Crit/High historical probes passed (16/16 Law 5f, 20/20 Law 5e!), Theorem 3 verified 0/10,000 pure-idle rises, extreme Bateman churn stress 100% PASS, 0 safety breaks, 12/14 new Law 5g passed. Blocked ONLY by 2 critical benign-twin flaws: L5G-RC1 (BTFR 0.00%->0.62% on test_B1_CARGO_GCC_BUILD_013 + battery-eco gcc/git gc M1/M2 freeze from concave enc_dur amplifying ent<=0.08 compiler noise) and L5G-RC2 (unconditional download=1.0 M2 freeze in 12s on benign ~/Downloads/*.AppImage)."
+    }
+  },
+  {
+    "id": "H7h",
+    "cycle": "S4_C11_H7H_M10F",
+    "status": "TESTING",
+    "branch": "research/immune-ml-v2",
+    "owner_agent": "Blue-Team Hardening Engineer",
+    "title": "Compiler-Noise-Immune & Conjunction-Download Zero-Equilibrium Bateman NCP Sentinel (M10f, 150 NNZ, 81.48% sparse, 804 B L1d)",
+    "problem": "Law 5g exposed 2 critical benign-twin defects in M10e: L5G-RC1 (BTFR regressed 0.00%->0.62% on test_B1_CARGO_GCC_BUILD_013 + battery-eco gcc/git gc M1/M2 freeze from concave enc_dur amplifying ent<=0.08 compiler noise) and L5G-RC2 (standalone download=1.0 in Pillar 1 froze benign ~/Downloads/*.AppImage in 12s).",
+    "hypothesis": "Adding a smooth compiler-noise floor ent_eff = clamp((ent - 0.081)/0.045, 0, 1) inside enc_dur and replacing standalone phi[0] (download) in Pillar-1 & Pillar-4 fast units with conjunction dl_drop_syn = min(1, 2*dl*m_tmp*max(ren, w_code, new_c, pers)) (keeping download active inside rwx_syn, Pillar-4 Stage-1 latch h_s[12], and _swarm_untrusted_enc) restores 0.00% BTFR across test/val/train (0/560), keeps benign ~/Downloads/*.AppImage and battery-eco gcc/git gc cleanly M0, and preserves 181/181 Crit/High across all 186 historical probes at 150 NNZ (804 B L1d).",
+    "null_hypothesis": "H0: Adding the ent=0.081 noise floor or removing standalone download from Pillar-1 fast units reduces TKCR, IDTR, RT_DRIP_01, L5B_EVADE_05, or RT_AMNESIA_05 detection.",
+    "acceptance_criteria": "100% TKCR / 0.00% BTFR across test/val/train; 100% IDTR; 181/181 Crit/High across all 186 historical probes (0 genuine Crit/High fails, 0 safety breaks); 57/57 KVM unit tests OK; gen_docs.py --check EXIT 0; independent Law 5h Red-Team unconditional ACCEPT.",
+    "vm_evidence": {
+      "temporal_killchain_recall_pct": 100.0,
+      "benign_twin_fpr_pct": 0.0,
+      "irregular_dt_robustness_pct": 100.0,
+      "healing_blast_reduction_pct": 93.65,
+      "battery_energy_efficiency_pct": 100.0,
+      "anti_poisoning_drift_resilience_pct": 100.0,
+      "fuzz_latency_resilience_pct": 100.0,
+      "infer_p99_us": 67.22,
+      "est_energy_uj_per_hr": 17.211,
+      "wakeup_skip_pct": 92.3,
+      "cpu_duty_pct": 0.023,
+      "zero_regression_pct": 100.0,
+      "overall_immune_ml_score_pct": 99.21
+    },
+    "conclusion": "Awaiting independent Read-Only Law 5h Red-Team Final Re-Audit.",
+    "updated_at": "2026-12-26 04:57:09 UTC",
+    "created_at": "2026-12-26 04:57:09 UTC"
   }
 ]

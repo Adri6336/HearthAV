@@ -460,6 +460,21 @@ class TestHearthImmuneML(unittest.TestCase):
             self.assertLessEqual(r_idle.score, prev + 1e-5)
             prev = r_idle.score
 
+    def test_law5g_downloads_appimage_and_battery_build_m0(self) -> None:
+        # L5G-RC2: Launching benign ~/Downloads/*.AppImage (download=1.0, zero malicious channels) MUST stay M0!
+        s_dl = iml.LiquidImmuneSentinel()
+        appimage = [1.0, 0.0, 0.0, 0.55, 0.0, 0.35, 0.0, 0.30, 0.20, 0.25, 0.40, 0.0, 0.0, 0.0, 0.0, 0.0]
+        for _ in range(30):
+            self.assertEqual(s_dl.observe("obsidian_appimage", appimage, 3.0).recommended_level, 0)
+
+        # L5G-RC1: Laptop-battery (dt=12s) gcc & git gc builds (ent <= 0.08) MUST stay M0!
+        s_bat = iml.LiquidImmuneSentinel()
+        gcc_v = [0.0, 0.0, 0.0, 0.45, 0.0, 0.30, 0.20, 0.50, 0.55, 0.0, 0.60, 0.0, 0.12, 0.06, 0.0, 0.0]
+        git_v = [0.0, 0.0, 0.0, 0.40, 0.0, 0.25, 0.10, 0.55, 0.50, 0.0, 0.45, 0.0, 0.10, 0.08, 0.0, 0.0]
+        for _ in range(25):
+            self.assertEqual(s_bat.observe("gcc_battery", gcc_v, 12.0).recommended_level, 0)
+            self.assertEqual(s_bat.observe("git_gc_battery", git_v, 12.0).recommended_level, 0)
+
 
 if __name__ == "__main__":
     unittest.main()
