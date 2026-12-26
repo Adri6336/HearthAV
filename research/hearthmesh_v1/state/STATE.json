@@ -2,15 +2,15 @@
   "program": "HearthMesh v1 (Session 7) \u2014 Cross-Subsystem Cohesion, Causal Orthogonal e-Fusion & VoI Active Sensing against AI APTs",
   "branch": "research/hearthmesh-v1",
   "started_at": "2026-12-26 17:34:54 UTC",
-  "updated_at": "2026-12-26 20:01:18 UTC",
-  "status": "RUNNING",
-  "current_phase": "Phase 11 \u00b7 Blue-Team H13 Fifth-Order Root-Cause Remediation (RC-34..RC-36)",
+  "updated_at": "2026-12-26 20:22:00 UTC",
+  "status": "COMPLETE",
+  "current_phase": "COMPLETE \u00b7 HearthMesh v1 (H13\u2605) Graduated & Verified \u2014 UNCONDITIONAL Law 5e ACCEPT (100 Disjoint Probes, 36 RCs Closed)",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust/eBPF Lab (hearthav-lab:phase3)",
     "kernel": "Linux 6.8 KVM + Offline Rust 1.95.0 (hearthav-lab:phase3)",
-    "runs_completed": 10,
-    "last_run_at": "2026-12-26 19:43:54 UTC"
+    "runs_completed": 11,
+    "last_run_at": "2026-12-26 20:04:16 UTC"
   },
   "kpis": {
     "baseline": {
@@ -39,13 +39,13 @@
       "battery_energy_efficiency_pct": 100.0,
       "fuzz_latency_resilience_pct": 100.0,
       "event_p50_us": 0.02,
-      "event_p99_us": 0.961,
+      "event_p99_us": 0.89,
       "privacy_safety_and_reversibility_pct": 100.0,
       "zero_regression_pct": 100.0,
       "overall_mesh_score_pct": 100.0,
-      "energy_j_hr": 0.07341,
-      "cpu_energy_j_hr": 0.02269,
-      "energy_reduction_vs_m1": 1315.8,
+      "energy_j_hr": 0.07346,
+      "cpu_energy_j_hr": 0.02274,
+      "energy_reduction_vs_m1": 1314.9,
       "quiescent_skip_pct": 98.5,
       "idle_wakeups_hr": 0,
       "fixed_memory_kib": 502.5,
@@ -75,7 +75,7 @@
     {
       "name": "Rust Core & Python Mesh Engineer",
       "branch": "research/hearthmesh-v1",
-      "status": "ACTIVE",
+      "status": "DONE",
       "focus": "Zero-unsafe Rust hearth-fusion::mesh + hearthd wiring, flat Python hearth_mesh_rules/hearth_mesh + monitor/immune/shell bridge"
     },
     {
@@ -89,6 +89,12 @@
       "branch": "research/hearthmesh-v1",
       "status": "PENDING",
       "focus": "Root-cause remediation of Red-Team findings & Law 5 unseen generalization sign-off"
+    },
+    {
+      "name": "Publication & Reproducibility",
+      "branch": "",
+      "status": "DONE",
+      "focus": ""
     }
   ],
   "git": {
@@ -97,9 +103,9 @@
     "research_branches": [
       {
         "name": "research/hearthmesh-v1",
-        "sha": "ae318fe",
+        "sha": "7ff2b2f",
         "when": "18 minutes ago",
-        "subject": "HearthMesh v1 (H12): fourth-order Law 5c remediation (RC-28..RC-33)"
+        "subject": "HearthMesh v1 (H13): fifth-order Law 5d remediation (RC-34..RC-36)"
       },
       {
         "name": "research/hearthwall-v2",
@@ -122,13 +128,14 @@
       {
         "name": "research/scanner-v5",
         "sha": "a5186bf",
-        "when": "20 hours ago",
+        "when": "21 hours ago",
         "subject": "docs(readme): bump Desktop to 4.1.0~rc2~dev6.4.5, document Custom Scanner v5 & refresh live GTK 3 screenshots"
       }
     ],
-    "commits_ahead_of_main": 5,
+    "commits_ahead_of_main": 6,
     "recent_commits": [
-      "ae318fe (HEAD -> research/hearthmesh-v1) HearthMesh v1 (H12): fourth-order Law 5c remediation (RC-28..RC-33)",
+      "7ff2b2f (HEAD -> research/hearthmesh-v1) HearthMesh v1 (H13): fifth-order Law 5d remediation (RC-34..RC-36)",
+      "ae318fe HearthMesh v1 (H12): fourth-order Law 5c remediation (RC-28..RC-33)",
       "ce32210 HearthMesh v1 (H11): third-order Law 5b remediation (RC-22..RC-27)",
       "6aca988 HearthMesh v1 (H10): unified exact-f64 cause-sourced OP-eFuse & Law 5 remediation (RC-13..RC-21)",
       "36cfb0e HearthMesh v1 (H9): remediate all 12 Law 4 Red-Team root causes (RC-01..RC-12)",

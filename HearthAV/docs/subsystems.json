@@ -555,6 +555,19 @@
   ],
   "research_programs": [
     {
+      "dir": "research/hearthmesh_v1",
+      "name": "HearthMesh v1 Cross-Subsystem Causal Cohesion, OP-eFuse & VoI Battery-Optimal APT Defense R&D (Session 7)",
+      "status": "graduated",
+      "report": "research/papers/2026-12-26_HEARTHMESH_V1_COHESIVE_APT_DEFENSE_PAPER.md",
+      "target_subsystems": [
+        "unified_core_bpf",
+        "monitoring_response",
+        "hearth_immune",
+        "audit_policy_integrity"
+      ],
+      "notes": "Extended scientific R&D (H1-H13*): M6 HearthMesh v1 uniting all 8 HearthAV defense planes via 4-key CTEG, unified exact-f64 cause-sourced OP-eFuse, dormant-until-cued VoI-Cue (25ms Race-to-Idle, 0 idle wakes/hr, unified <=21/min Battery pool + crisis floor), and CRC-Mesh R0-R5 (dedicated 64-slot E_sys exec provenance + anti-laundering exact-PID revocation): 67.80% -> 100.00% composite, CPDR 21.43% -> 100.00%, BTFR 0.00%, CUEE 0% -> 100% (23.0x faster TTD), energy 1.670 -> 0.07346 J/hr (22.7x below M0 silos, 1,314.9x below M1 eager EDR), p50=0.020us / p99=0.890us, 502.5 KiB (<=512 KiB L2 cap), and 6-round Law 5e UNCONDITIONAL ACCEPT (100 disjoint probes, 100/100 Rust<->Python EQ parity, RC-01..36 closed). Graduated into HearthAV/core/crates/hearth-fusion/src/mesh/{mod,efuse,voi,tests}.rs, hearthd/src/service.rs, and HearthAV/src/monitoring/{hearth_mesh_rules,hearth_mesh,monitor,behavior}.py + core_alerts.py."
+    },
+    {
       "dir": "research/memory_inspector_v1",
       "name": "HearthMem v1 Live Process Memory Inspection & Battery Physics R&D (Session 5)",
       "status": "graduated",

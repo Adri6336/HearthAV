@@ -492,7 +492,7 @@
   {
     "id": "H13",
     "title": "Fifth-Order Root-Cause Remediation of Law 5d Findings (RC-34..RC-36) & Final Convergence",
-    "status": "TESTING",
+    "status": "ACCEPTED",
     "statement": "Guarding entity role mutations in register_exec_role() and unregister_exec_role() strictly on ent.last_pid == pid && ent.last_start_ns == start_ns so shared-lineage children can never launder E_sys/Pkg immunity onto an unverified parent (RC-34), enforcing bare-PID (start_ns == 0) UNVERIFIED_PID_TTL_NS (3s) inside resolve_entity_key() regardless of is_synthetic (evicting stale (pid,0) from both pid_index_latch and pid_index_cold, RC-35), and defining MeshEngine::is_scoring_primary_card(rule) in hearth-fusion/service.rs so advisory zero-evidence cards (fusion.suspicion, fw.shadow) never suppress live Tier-Zero fusion.major alerts (RC-36) will pass 12/12 Law 5d + 28/28 Law 4 + 18/18 Law 5 probes with 100% Rust<->Python EQ parity, <=512 KiB RAM, 100.00% M6 score, and achieve UNCONDITIONAL ACCEPT in Round 6 Law 5e Final Sign-Off.",
     "null_hypothesis": "H0: H13 remediation either fails any of the 90 prior Red-Team probes (Law 4/5/5b/5c/5d), breaks Rust<->Python parity, exceeds 512 KiB Rust L2 SRAM or 2,000 LOC monitor.py budgets, regresses M6 recall/BTFR/energy, or fails brand-new SHA-256-disjoint Law 5e unseen probes.",
     "metrics_targeted": [
@@ -505,7 +505,41 @@
       "PRVS",
       "ZREG"
     ],
-    "updated_at": "2026-12-26 20:01:18 UTC",
-    "created_at": "2026-12-26 20:01:18 UTC"
+    "updated_at": "2026-12-26 20:22:00 UTC",
+    "created_at": "2026-12-26 20:22:00 UTC",
+    "commit_sha": "7ff2b2f",
+    "vm_evidence": {
+      "cross_plane_apt_recall_pct": 100.0,
+      "benign_workflow_fpr_pct": 0.0,
+      "mutual_cueing_efficacy_pct": 100.0,
+      "adversarial_cohesion_resilience_pct": 100.0,
+      "battery_energy_efficiency_pct": 100.0,
+      "fuzz_latency_resilience_pct": 100.0,
+      "event_p50_us": 0.02,
+      "event_p99_us": 0.89,
+      "privacy_safety_and_reversibility_pct": 100.0,
+      "zero_regression_pct": 100.0,
+      "overall_mesh_score_pct": 100.0,
+      "energy_j_hr": 0.07346,
+      "cpu_energy_j_hr": 0.02274,
+      "energy_reduction_vs_m1": 1314.9,
+      "quiescent_skip_pct": 98.5,
+      "idle_wakeups_hr": 0,
+      "fixed_memory_kib": 502.5,
+      "mean_ttd_ms": 2064.86,
+      "ttd_speedup_vs_m0": 23.01
+    },
+    "conclusion": "ACCEPTED (UNCONDITIONAL Law 5e Final Sign-Off on 7ff2b2f): All 36 root causes (RC-01..RC-36) closed on live production code across 6 independent read-only Red-Team rounds (100 SHA-256-disjoint unseen probes: 28 Law 4 + 18 Law 5 + 16 Law 5b + 16 Law 5c + 12 Law 5d + 10 Law 5e, 0 overlap vs 116 prior digests, 100/100 Rust<->Python EQ parity, 0 open defects). M6 production composite = 100.00% (CPDR=100%, BTFR=0.00%, CUEE=100%, AERS=100%, BEEP=100%, FRLA=100%, PRVS=100%, ZREG=100%), 1-hr laptop energy = 0.07346 J/hr (1314.9x below M1, 22.7x below M0 silos, 0 idle wakes/hr), p50=0.020us, p99=0.890us, TTD=2064.9ms (23.0x faster than M0), fixed Rust RAM=502.5 KiB (514,560 B <= 512 KiB L2 cap), 94/94 offline Rust tests, 0 Clippy/rustdoc warnings, 29/29 Python/doc/bundle tests, gen_docs --check EXIT 0.",
+    "redteam_round6_final": {
+      "verdict": "ACCEPT",
+      "law5e_passed": 10,
+      "law5e_total": 10,
+      "law5e_parity": "10/10 EQ",
+      "cumulative_disjoint_probes": 100,
+      "cumulative_parity": "100/100 EQ (Rounds 1-6 verified on 7ff2b2f)",
+      "sha256_overlap": 0,
+      "total_root_causes_closed": 36,
+      "open_root_causes": 0
+    }
   }
 ]
