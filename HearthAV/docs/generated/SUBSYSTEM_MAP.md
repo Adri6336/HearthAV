@@ -91,6 +91,7 @@ flowchart LR
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`alloy.py`](../../src/desktop_ui/alloy.py) | 635 | 8 | 1 | — | 2 | Shared chrome for GTK 3 and the unprivileged installer. |
 | [`desktop.py`](../../src/desktop_ui/desktop.py) | 1387 | 0 | 17 | `subproc` | 14 | GTK desktop console. Heavy reads and scanning stay out of the GTK event loop. |
+| [`desktop_choices.py`](../../src/desktop_ui/desktop_choices.py) | 61 | 1 | 0 | — | 1 | Small local presentation choices, separate from the protection policy and its ledger. |
 | [`desktop_network.py`](../../src/desktop_ui/desktop_network.py) | 636 | 1 | 2 | `subproc` | 0 | Network firewall, VPN, HearthWall, and per-app permission controls for desktop. |
 | [`desktop_review.py`](../../src/desktop_ui/desktop_review.py) | 991 | 1 | 8 | — | 0 | Activity table, investigation review, decision, quarantine, and restore views for desktop. |
 | [`desktop_settings.py`](../../src/desktop_ui/desktop_settings.py) | 491 | 1 | 10 | — | 0 | Protection settings, Bash inspector controls, and audio preferences for desktop. |
@@ -109,7 +110,7 @@ flowchart LR
 | [`setup_rollback.py`](../../src/setup/setup_rollback.py) | 137 | 2 | 1 | `subproc` | 1 | Compensating actions for the source and desktop installers. Run as the desktop user. |
 | [`setup_ui.py`](../../src/setup/setup_ui.py) | 547 | 1 | 3 | — | 4 | Desktop setup. GTK stays on the main thread, including during downloads. |
 | [`steam.py`](../../src/desktop_ui/steam.py) | 182 | 2 | 0 | `subproc` | 4 | SteamOS desktop launcher. Only the separate updater runs with networking. |
-| [`voices.py`](../../src/desktop_ui/voices.py) | 264 | 11 | 0 | `subproc` | 4 | Desktop and setup audio. No audio dependencies in the scanner. |
+| [`voices.py`](../../src/desktop_ui/voices.py) | 275 | 11 | 1 | `subproc` | 5 | Desktop and setup audio. No audio dependencies in the scanner. |
 
 ## 3. Static Scanning Engines (HearthProbe, ClamAV & ML) (`scanning_engines`)
 
@@ -277,7 +278,7 @@ flowchart LR
 | [`decisions.py`](../../src/audit_policy/decisions.py) | 310 | 5 | 3 | — | 6 | One local, reversible decision per exact finding. No caller-supplied exclusion patterns. |
 | [`events.py`](../../src/audit_policy/events.py) | 884 | 18 | 9 | `subproc` | 46 | Local user-only event history. Keep content and command lines out of the log. |
 | [`generation.py`](../../src/audit_policy/generation.py) | 281 | 3 | 1 | `subproc` | 3 | Offline Ed25519 release bundles. No package scripts, downloads or live installation. |
-| [`guard.py`](../../src/audit_policy/guard.py) | 1971 | 29 | 0 | `subproc` | 47 | Independent integrity checker. No imports from the monitored application. |
+| [`guard.py`](../../src/audit_policy/guard.py) | 1972 | 29 | 0 | `subproc` | 47 | Independent integrity checker. No imports from the monitored application. |
 | [`investigation.py`](../../src/audit_policy/investigation.py) | 335 | 2 | 4 | — | 5 | Local-only case enrichment, service coverage snapshot and private text export. |
 | [`ledger.py`](../../src/audit_policy/ledger.py) | 275 | 10 | 1 | — | 15 | Transactional activity records. A hash chain makes accidental edits detectable. |
 | [`preferences.py`](../../src/audit_policy/preferences.py) | 232 | 9 | 6 | — | 24 | Preferences save, setup activation and CLI coordination over preferences_store. |
@@ -414,6 +415,7 @@ Standard desktop package, portable tree (relative paths), single-file setup bund
 | [`src/audit_policy/self_identity.py`](../../src/audit_policy/self_identity.py) | /usr/lib/hearthav/self_identity.py | self_identity.py | self_identity.py | /usr/lib/hearthav-offline/runtime/self_identity.py | /usr/lib/hearthav-rescue/self_identity.py | — |
 | [`src/desktop_ui/alloy.py`](../../src/desktop_ui/alloy.py) | /usr/lib/hearthav/alloy.py | alloy.py | alloy.py | — | /usr/lib/hearthav-rescue/alloy.py | — |
 | [`src/desktop_ui/desktop.py`](../../src/desktop_ui/desktop.py) | /usr/lib/hearthav/desktop.py | desktop.py | desktop.py | — | — | — |
+| [`src/desktop_ui/desktop_choices.py`](../../src/desktop_ui/desktop_choices.py) | /usr/lib/hearthav/desktop_choices.py | desktop_choices.py | desktop_choices.py | — | /usr/lib/hearthav-rescue/desktop_choices.py | — |
 | [`src/desktop_ui/desktop_network.py`](../../src/desktop_ui/desktop_network.py) | /usr/lib/hearthav/desktop_network.py | desktop_network.py | desktop_network.py | — | — | — |
 | [`src/desktop_ui/desktop_review.py`](../../src/desktop_ui/desktop_review.py) | /usr/lib/hearthav/desktop_review.py | desktop_review.py | desktop_review.py | — | — | — |
 | [`src/desktop_ui/desktop_settings.py`](../../src/desktop_ui/desktop_settings.py) | /usr/lib/hearthav/desktop_settings.py | desktop_settings.py | desktop_settings.py | — | — | — |

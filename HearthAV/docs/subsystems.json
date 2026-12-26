@@ -181,6 +181,7 @@
       "py_modules": [
         "alloy",
         "desktop",
+        "desktop_choices",
         "desktop_network",
         "desktop_review",
         "desktop_settings",

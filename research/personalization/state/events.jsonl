@@ -3,3 +3,6 @@
 {"ts": "2026-12-26T20:50:36+00:00", "kind": "phase", "id": "", "status": null, "message": "Implementing and measuring the desktop sound banks and theme gallery."}
 {"ts": "2026-12-26T20:53:43+00:00", "kind": "cycle", "id": "C1", "status": null, "message": "All 147 previews and legacy digest checked in KVM. All 12 audio tests passed, including mono pulse timing and priority."}
 {"ts": "2026-12-26T20:53:43+00:00", "kind": "phase", "id": "", "status": null, "message": "Checking independent sound settings and safe fallbacks."}
+{"ts": "2026-12-26T20:54:29+00:00", "kind": "verdict", "id": "H2", "status": "ACCEPTED", "message": "C1 passed the file, level, duration, preview and mono pulse gates. A second build was byte-identical. Listener recognition remains untested."}
+{"ts": "2026-12-26T20:56:57+00:00", "kind": "cycle", "id": "C2", "status": null, "message": "The 20 KVM audio and storage tests passed, including 756 mock-player combinations and a mute during decode."}
+{"ts": "2026-12-26T20:56:57+00:00", "kind": "phase", "id": "", "status": null, "message": "Designing six styles and a separate desktop Appearance page."}

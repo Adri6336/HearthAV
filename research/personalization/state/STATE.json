@@ -6,14 +6,14 @@
     "Desktop investigator"
   ],
   "vm_lab": {
-    "runs_completed": 2,
+    "runs_completed": 3,
     "kernel": "6.8.0-163-generic"
   },
-  "current_phase": "Checking independent sound settings and safe fallbacks.",
+  "current_phase": "Designing six styles and a separate desktop Appearance page.",
   "branch": "codex/hearth-personalization-research",
-  "updated_at": "2026-12-26T20:53:43+00:00",
+  "updated_at": "2026-12-26T20:56:57+00:00",
   "git": {
-    "head_at_measurement": "d078878",
+    "head_at_measurement": "c6c4292",
     "base": "023b56d6023aeaad4e0ea4ffa012eed2fdca7713"
   },
   "kpis": {

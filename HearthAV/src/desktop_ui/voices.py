@@ -5,14 +5,14 @@ import io
 import math
 import os
 from pathlib import Path
-import stat
 import struct
 import subprocess
-import tempfile
 import threading
 import time
 import wave
 import zipfile
+
+import desktop_choices
 
 _HERE = Path(__file__).resolve().parent
 HERE = _HERE.parents[1] if _HERE.parent.name == "src" and (_HERE.parents[1] / "hearthav").is_file() else _HERE
@@ -31,6 +31,8 @@ BANKS = {
     "disc": "Silver Disc  ·  Hi-fi", "off": "Silent",
 }
 LEVELS = {"all": "All alerts & status", "critical": "Critical alerts only", "silent": "Silent"}
+EVENT_BANKS = {"default": "Use main bank", **BANKS}
+VOLUMES = {str(n): f"{n}%" for n in (25, 50, 75, 100)}
 CRITICAL_CUES = frozenset({"match", "intrusion", "protection-lost", "install-ready"})
 CUES = {
     "activate": "Protection activated", "deactivate": "Protection deactivated",
@@ -57,74 +59,60 @@ def family(cue):
 
 
 def selected():
-    try:
-        fd = os.open(CHOICE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        with os.fdopen(fd, "rb") as src:
-            st = os.fstat(fd)
-            if st.st_uid == os.getuid() and stat.S_ISREG(st.st_mode) and st.st_size <= 16:
-                name = src.read(17).decode("ascii").strip()
-                if name in BANKS:
-                    return name
-    except FileNotFoundError:
-        return "light"
-    except (OSError, ValueError):
-        pass
-    return "off"
+    return desktop_choices.read(CHOICE, BANKS, missing="light", invalid="off")
+
+
+def _silence():
+    with _lock:
+        if _playing:
+            _playing[1].terminate()
 
 
 def choose(name):
-    if name not in BANKS:
-        raise ValueError("Unknown sound bank")
-    directory = CHOICE.parent
-    directory.mkdir(parents=True, mode=0o700, exist_ok=True)
-    st = directory.lstat()
-    if st.st_uid != os.getuid() or not stat.S_ISDIR(st.st_mode) or st.st_mode & 0o022:
-        raise ValueError("Check permissions on the HearthAV sound folder.")
-    with tempfile.TemporaryDirectory(dir=directory) as tmp:
-        f = Path(tmp)/"choice"
-        f.write_text(name, encoding="ascii")
-        f.chmod(0o600)
-        f.replace(CHOICE)
+    desktop_choices.write(CHOICE, name, BANKS)
     if name == "off":
-        with _lock:
-            if _playing:
-                _playing[1].terminate()
+        _silence()
 
 
 def selected_level():
-    """Return the calm sound-level preference: 'all', 'critical', or 'silent'."""
-    try:
-        fd = os.open(LEVEL_CHOICE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        with os.fdopen(fd, "rb") as src:
-            st = os.fstat(fd)
-            if st.st_uid == os.getuid() and stat.S_ISREG(st.st_mode) and st.st_size <= 16:
-                level = src.read(17).decode("ascii").strip()
-                if level in LEVELS:
-                    return level
-    except FileNotFoundError:
-        return "all"
-    except (OSError, ValueError):
-        pass
-    return "silent"
+    return desktop_choices.read(LEVEL_CHOICE, LEVELS, missing="all", invalid="silent")
 
 
 def choose_level(level):
-    if level not in LEVELS:
-        raise ValueError("Unknown sound level")
-    directory = LEVEL_CHOICE.parent
-    directory.mkdir(parents=True, mode=0o700, exist_ok=True)
-    st = directory.lstat()
-    if st.st_uid != os.getuid() or not stat.S_ISDIR(st.st_mode) or st.st_mode & 0o022:
-        raise ValueError("Check permissions on the HearthAV sound folder.")
-    with tempfile.TemporaryDirectory(dir=directory) as tmp:
-        f = Path(tmp)/"level"
-        f.write_text(level, encoding="ascii")
-        f.chmod(0o600)
-        f.replace(LEVEL_CHOICE)
+    desktop_choices.write(LEVEL_CHOICE, level, LEVELS)
     if level == "silent":
-        with _lock:
-            if _playing:
-                _playing[1].terminate()
+        _silence()
+
+
+def selected_volume():
+    return desktop_choices.read(CHOICE.with_name("sound-volume"), VOLUMES, missing="100", invalid="25")
+
+
+def choose_volume(percent):
+    desktop_choices.write(CHOICE.with_name("sound-volume"), percent, VOLUMES)
+
+
+def _cue_path(cue):
+    if not isinstance(cue, str) or cue not in CUES:
+        raise ValueError("Unknown sound event")
+    return CHOICE.with_name("sound-cue-" + cue)
+
+
+def selected_event(cue):
+    """A per-event instrument or mute can override the main bank, never the alert level."""
+    return desktop_choices.read(_cue_path(cue), EVENT_BANKS, missing="default", invalid="off")
+
+
+def choose_event(cue, name):
+    desktop_choices.write(_cue_path(cue), name, EVENT_BANKS)
+
+
+def event_bank(cue):
+    bank = selected()
+    if bank == "off" or cue == "install-ready":
+        return bank
+    override = selected_event(cue)
+    return bank if override == "default" else override
 
 
 def cue_allowed(cue, *, preview=False):
@@ -148,10 +136,31 @@ def audio(bank, cue):
         return archive.read(item)
 
 
-def waveform(bank, cue):
+def _attenuate(data, percent):
+    """Scale the bounded, bundled stereo PCM on the audio thread. Never boost the peak."""
+    if percent == "100":
+        return data
+    if percent not in VOLUMES:
+        raise ValueError("Unknown volume")
+    gain = int(percent)
+    with wave.open(io.BytesIO(data)) as src:
+        if src.getparams()[:3] != (2, 2, 22050) or not 240 <= src.getnframes() <= 75000:
+            raise ValueError("Unexpected sound format")
+        raw = src.readframes(src.getnframes())
+        if len(raw) != src.getnframes() * 4:
+            raise ValueError("Truncated sound")
+    samples = [round(sample * gain / 100) for sample, in struct.iter_unpack("<h", raw)]
+    result = io.BytesIO()
+    with wave.open(result, "wb") as out:
+        out.setparams((2, 2, 22050, len(samples) // 2, "NONE", ""))
+        out.writeframes(struct.pack(f"<{len(samples)}h", *samples))
+    return result.getvalue()
+
+
+def waveform(bank, cue, *, volume="100"):
     """Return the kit's 240 mono peak windows, duration and stereo peak for a desktop cue."""
     try:
-        with wave.open(io.BytesIO(audio(bank, cue))) as stream:
+        with wave.open(io.BytesIO(_attenuate(audio(bank, cue), volume))) as stream:
             if stream.getparams()[:3] != (2, 2, 22050):
                 return None
             count = stream.getnframes()
@@ -193,7 +202,7 @@ def _emit(cue, preview, callback):
     global _playing
     ok = False
     try:
-        bank = selected()
+        bank = event_bank(cue)
         if bank == "off" or not cue_allowed(cue, preview=bool(preview)):
             return
         install = cue == "install-ready"
@@ -203,7 +212,7 @@ def _emit(cue, preview, callback):
             if len(data) != ORBIT_BYTES or hashlib.sha256(data).hexdigest() != ORBIT_SHA256:
                 return
         else:
-            data = audio(bank, cue)
+            data = _attenuate(audio(bank, cue), selected_volume())
         level = 1 + ALERTS.index(cue) if cue in ALERTS else 0
         env = {k: os.environ[k] for k in ("HOME", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
                if k in os.environ}
@@ -213,7 +222,9 @@ def _emit(cue, preview, callback):
             if not os.access(cmd[0], os.X_OK):
                 continue
             with _lock:
-                if preview and preview.cancelled:
+                # The user may have muted or changed banks during decode or device retry.
+                if (preview and preview.cancelled) or bank != event_bank(cue) or not cue_allowed(
+                        cue, preview=bool(preview)):
                     return
                 if _playing and _playing[1].poll() is None:
                     # A preview never interrupts a live alert or suppresses the next one.
@@ -243,7 +254,7 @@ def _emit(cue, preview, callback):
                 with _lock:
                     if _playing and _playing[1] is proc:
                         _playing = None
-    except (OSError, ValueError, KeyError, subprocess.SubprocessError, zipfile.BadZipFile):
+    except (OSError, EOFError, ValueError, KeyError, wave.Error, subprocess.SubprocessError, zipfile.BadZipFile):
         pass  # Never hide a visual notification or block a scan on audio.
     finally:
         if callback:

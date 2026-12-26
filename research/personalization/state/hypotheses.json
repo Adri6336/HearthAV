@@ -19,11 +19,13 @@
     "hypothesis": "Five hand-coded timbres can cover all events while preserving the original cue libraries.",
     "null_hypothesis": "A missing, indistinguishable by bytes, out-of-range or changed legacy clip invalidates the delivery.",
     "acceptance_criteria": "147 distinct WAVs, all 105 additions inside the signal bounds in the metrics spec, 147 previews and identical legacy digest.",
-    "status": "TESTING",
+    "status": "ACCEPTED",
     "branch": "codex/hearth-personalization-research",
     "cycle": "C0",
     "owner_agent": "Desktop investigator",
-    "peer_review": "Pending"
+    "peer_review": "Pending",
+    "conclusion": "C1 passed the file, level, duration, preview and mono pulse gates. A second build was byte-identical. Listener recognition remains untested.",
+    "commit_sha": "c6c4292"
   },
   {
     "id": "H3",

@@ -1,11 +1,12 @@
 # Session 8 · Desktop appearance and sound
 
-Checking independent sound settings and safe fallbacks.
+Designing six styles and a separate desktop Appearance page.
 
 | KVM cycle | Themes | Banks | Events | Unique WAVs | Invalid |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | C0 | 1 | 2 | 21 | 42 | 0 |
 | C1 | 1 | 7 | 21 | 147 | 0 |
+| C2 | 1 | 7 | 21 | 147 | 0 |
 
 ## H1 · Reversible desktop styles · TESTING
 
@@ -17,7 +18,7 @@ H0 — At least one style cannot be restored, masks a warning or changes a prote
 
 Pending.
 
-## H2 · Original event cues · TESTING
+## H2 · Original event cues · ACCEPTED
 
 Five hand-coded timbres can cover all events while preserving the original cue libraries.
 
@@ -25,7 +26,7 @@ H0 — A missing, indistinguishable by bytes, out-of-range or changed legacy cli
 
 147 distinct WAVs, all 105 additions inside the signal bounds in the metrics spec, 147 previews and identical legacy digest.
 
-Pending.
+C1 passed the file, level, duration, preview and mono pulse gates. A second build was byte-identical. Listener recognition remains untested.
 
 ## H3 · Independent appearance and sound · TESTING
 
@@ -54,3 +55,6 @@ Pending.
 - 2026-12-26T20:50:36+00:00 · phase  — Implementing and measuring the desktop sound banks and theme gallery.
 - 2026-12-26T20:53:43+00:00 · cycle C1 — All 147 previews and legacy digest checked in KVM. All 12 audio tests passed, including mono pulse timing and priority.
 - 2026-12-26T20:53:43+00:00 · phase  — Checking independent sound settings and safe fallbacks.
+- 2026-12-26T20:54:29+00:00 · verdict H2 — C1 passed the file, level, duration, preview and mono pulse gates. A second build was byte-identical. Listener recognition remains untested.
+- 2026-12-26T20:56:57+00:00 · cycle C2 — The 20 KVM audio and storage tests passed, including 756 mock-player combinations and a mute during decode.
+- 2026-12-26T20:56:57+00:00 · phase  — Designing six styles and a separate desktop Appearance page.
