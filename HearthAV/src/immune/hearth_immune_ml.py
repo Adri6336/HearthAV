@@ -2,22 +2,22 @@
 """Battery-efficient 4-pillar sparse globally-monotone liquid sentinel for HearthImmune.
 
 Zero-dependency Python 3.10+ stdlib implementation uniting:
-  1. Dual-Scale Exact Bateman 4-Pillar Sparse Monotone NCP Liquid Sentinel
-     (M10d, 160 non-zero UINT8 weights, 80.25% sparse, 824 B L1d SRAM):
+  1. Zero-Equilibrium Dual-Scale Exact Bateman 4-Pillar Sparse Monotone NCP
+     Liquid Sentinel (M10e, 160 non-zero UINT8 weights, 80.25% sparse, 824 B):
      - Structured C. elegans NCP pillar sparsity (Lechner et al., Nature
        Machine Intelligence 2020) isolates 4 behavioral circuits (Origin/
        Fileless, Encryption/Destruction, Credential/Exfil, Persistence/LOTL)
        with 4 orthogonal Pillar-2 timescale sub-circuits so unrelated benign
        signals never cross-talk or sum across pillars.
-     - Closed-Form Dual-Scale Bateman Liquid ODE dynamics (Hasani et al.,
+     - Zero-Anchored Lyapunov-Stable Fast Units (`a_f(0) == 0` identically) +
+       Dual-Scale Exact Closed-Form Bateman Liquid ODE dynamics (Hasani et al.,
        AAAI 2021 & Nature Machine Intelligence 2022; Feng et al.,
        arXiv:2410.01201, 2024; Gu & Dao, COLM 2024): 8 Fast-Reflex + 5 dt-
        Integrated Slow-Drip + 7 Event-Counted Stage-1 Latch units + Dual-Scale
-       Exact Closed-Form Bateman Integrators (Theorem 2': tau_9 = 108.5 s,
-       tau_mid = 201.7 s, tau_u = 41,492 s; discretization-invariant, 100%
-       monotone, bounding 1..5-job periodic benign daemons to M0 across all
-       idle gaps while catching continuous, stride-5, and 10-25 cycle hourly/
-       suspend trickle ransomware).
+       Exact Bateman Integrators (Theorem 2': discretization-invariant, 100%
+       monotone, strictly non-growing on pure idle, bounding 1..5-job periodic
+       benign daemons to M0 across all idle gaps while catching continuous,
+       stride-4/6, and 10-25 cycle hourly/suspend trickle ransomware).
      - Strict Global Feature Monotonicity (You et al., NeurIPS 2017): zero
        anti-monotonic denominators, zero negative weights, zero narrow step
        cliffs — non-decreasing across ALL 16 telemetry channels.
@@ -110,100 +110,100 @@ _CALM_DELTA_W: tuple[float, ...] = (
     0.45, 0.55, 0.35, 1.0, 1.0, 1.0, 1.0, 1.0,
 )
 
-# Embedded 78.1%-sparse strictly non-negative UINT8 weights from Session 4 H7e
-# (M10c impulse-bounded active-gated 4-pillar NCP liquid sentinel; 858 B L1d).
+# Embedded 80.25%-sparse strictly non-negative UINT8 weights from Session 4 H7g
+# (M10e zero-equilibrium dual-scale Bateman 4-pillar NCP liquid sentinel; 824 B L1d).
 _NNZ_WEIGHTS: int = 160
-_SC_FH: float = 0.0156303
+_SC_FH: float = 0.0140912
 _Q_FH_SP: tuple[tuple[tuple[int, int], ...], ...] = (
-    ((0, 32), (1, 111), (2, 75), (3, 92), (4, 238)),
-    ((0, 14), (1, 135), (2, 51), (3, 187), (4, 225)),
-    ((7, 255),),
-    ((7, 246), (8, 39)),
-    ((6, 122),),
-    ((6, 60),),
-    ((0, 57), (1, 46), (2, 34), (5, 61), (6, 72), (11, 30), (12, 73), (13, 98)),
-    ((0, 47), (1, 71), (2, 57), (5, 20), (6, 31), (11, 91), (12, 34), (13, 39)),
+    ((0, 15), (1, 97), (2, 60), (3, 102), (4, 214)),
+    ((0, 3), (1, 132), (2, 65), (3, 111), (4, 255)),
+    ((7, 170),),
+    ((7, 105), (8, 35)),
+    ((6, 72),),
+    ((6, 108),),
+    ((0, 12), (1, 104), (2, 44), (5, 34), (6, 61), (11, 51), (12, 34), (13, 39)),
+    ((0, 11), (1, 88), (2, 59), (5, 27), (6, 38), (11, 27), (12, 44), (13, 61)),
 )
 _B_FH: tuple[float, ...] = (
-    -1.93410, -2.01204, -1.57423, -2.07684, -2.10470, -2.27897, -2.78046, -2.64698,
+    -0.94728, 0.31898, -0.39231, -1.30230, -1.78250, -1.96180, -2.52146, -2.52105,
 )
-_SC_FZ: float = 0.0198183
+_SC_FZ: float = 0.0109377
 _Q_FZ_SP: tuple[tuple[tuple[int, int], ...], ...] = (
-    ((0, 77), (1, 80), (2, 57), (3, 79), (4, 103)),
-    ((0, 23), (1, 51), (2, 29), (3, 66), (4, 105)),
-    ((7, 255),),
-    ((7, 250), (8, 16)),
-    ((6, 111),),
-    ((6, 127),),
-    ((0, 55), (1, 38), (2, 52), (5, 13), (6, 6), (11, 12), (12, 9), (13, 27)),
-    ((0, 14), (1, 33), (2, 30), (5, 15), (6, 15), (11, 9), (12, 15), (13, 14)),
+    ((0, 25), (1, 120), (2, 48), (3, 108), (4, 177)),
+    ((0, 55), (1, 120), (2, 47), (3, 125), (4, 255)),
+    ((7, 113),),
+    ((7, 131), (8, 171)),
+    ((6, 213),),
+    ((6, 165),),
+    ((0, 9), (1, 114), (2, 39), (5, 24), (6, 13), (11, 27), (12, 24), (13, 28)),
+    ((0, 18), (1, 134), (2, 49), (5, 25), (6, 22), (11, 25), (12, 39), (13, 19)),
 )
 _B_FZ: tuple[float, ...] = (
-    2.26135, 2.13725, -1.13024, -2.41339, 2.41162, 1.84640, -0.78555, -0.62913,
+    2.44047, 2.82282, 1.94439, 1.89888, 2.26342, 2.14130, -0.56838, -0.59985,
 )
 _TAU_F: tuple[float, ...] = (
-    1.10056, 1.21585, 3.60532, 4.11419, 1.09087, 1.25119, 4.07404, 4.11415,
+    1.08234, 1.04830, 1.54688, 1.70465, 1.13269, 1.21409, 4.01818, 4.09723,
 )
-_SC_S: float = 0.0189654
+_SC_S: float = 0.0192923
 _Q_S_SP: tuple[tuple[tuple[int, int], ...], ...] = (
-    ((7, 114), (9, 49), (10, 15)),
+    ((7, 145), (9, 47), (10, 19)),
     (),
     (),
-    ((14, 121),),
-    ((14, 23),),
-    ((11, 6), (12, 11), (13, 14)),
-    ((11, 4), (12, 10), (13, 19)),
-    ((0, 6), (1, 60), (2, 101), (3, 49), (4, 68)),
-    ((0, 5), (1, 64), (2, 40), (3, 78), (4, 110)),
-    ((7, 255), (8, 35), (9, 9)),
+    ((14, 87),),
+    ((14, 63),),
+    ((11, 7), (12, 7), (13, 15)),
+    ((11, 7), (12, 18), (13, 10)),
+    ((0, 8), (1, 60), (2, 52), (3, 47), (4, 50)),
+    ((0, 7), (1, 68), (2, 59), (3, 41), (4, 89)),
+    ((7, 255), (8, 44), (9, 9)),
     ((15, 13),),
     ((15, 10),),
-    ((0, 88), (1, 42), (2, 30), (5, 41)),
-    ((11, 21), (12, 14), (13, 24)),
+    ((0, 81), (1, 49), (2, 68), (5, 30)),
+    ((11, 36), (12, 23), (13, 45)),
 )
 _C_S: tuple[float, ...] = (
-    0.00522, 0.00400, 0.00400, 0.00134, 0.00169, 0.00369, 0.00384,
-    0.00690, 0.01576, 0.07185, 0.02935, 0.02892, 0.03557, 0.01880,
+    0.00857, 0.00400, 0.00400, 0.00133, 0.00149, 0.00315, 0.00233,
+    0.00891, 0.00749, 0.06007, 0.03207, 0.03122, 0.02912, 0.01528,
 )
 _ALPHA_S: tuple[float, ...] = (
-    5.02273, 4.65434, 4.65434, 5.48253, 4.16473, 2.66220, 2.38418,
-    5.34608, 4.40940, 2.55963, 3.13995, 3.97253, 4.27609, 4.10348,
+    5.08828, 4.65434, 4.65434, 5.29298, 5.14364, 2.55263, 3.09453,
+    4.94178, 5.31280, 2.23572, 3.17109, 3.83758, 4.47970, 4.51295,
 )
 _BETA_S: tuple[float, ...] = (
-    0.04713, 0.06694, 0.06694, 0.04123, 0.03546, 0.04498, 0.04589,
-    0.26137, 0.33516, 0.97557, 0.20754, 0.23060, 0.36312, 0.21628,
+    0.04238, 0.06694, 0.06694, 0.06339, 0.04377, 0.04677, 0.04662,
+    0.24829, 0.30374, 0.98235, 0.21213, 0.22725, 0.34673, 0.24365,
 )
 _TAU_S: tuple[float, ...] = (
-    205.33, 201.67, 41492.18, 6571.95, 6287.16, 1132.61, 1153.77,
-    7643.97, 7729.59, 108.47, 8710.83, 8760.80, 8628.62, 6083.01,
+    205.64, 195.95, 43287.59, 6366.47, 6343.16, 1251.00, 1258.51,
+    7307.55, 7650.68, 108.89, 8732.83, 8777.92, 8605.08, 7127.41,
 )
-_SC_R1: float = 0.0182511
+_SC_R1: float = 0.0269406
 _Q_R1_SP: tuple[tuple[tuple[int, int], ...], ...] = (
-    ((0, 182), (1, 89), (15, 102), (16, 102)),
-    ((0, 175), (1, 121), (15, 68), (16, 83)),
-    ((0, 117), (1, 158), (15, 59), (16, 41)),
-    ((2, 255), (3, 80)),
-    ((8, 156),),
-    ((9, 144),),
-    ((10, 240),),
-    ((4, 102), (5, 121), (11, 24), (12, 25), (18, 105), (19, 118)),
-    ((4, 136), (5, 107), (11, 106), (12, 69), (18, 104), (19, 94)),
-    ((4, 119), (5, 119), (11, 94), (12, 59), (18, 79), (19, 98)),
-    ((4, 131), (5, 148), (11, 159), (12, 60), (18, 48), (19, 83)),
-    ((6, 62), (7, 70), (13, 52), (14, 55), (20, 112), (21, 85)),
-    ((6, 35), (7, 70), (13, 127), (14, 92), (20, 114), (21, 72)),
-    ((6, 46), (7, 86), (13, 51), (14, 72), (20, 95), (21, 38)),
-    ((6, 63), (7, 34), (13, 71), (14, 68), (20, 113), (21, 56)),
+    ((0, 156), (1, 255), (15, 46), (16, 108)),
+    ((0, 40), (1, 96), (15, 46), (16, 37)),
+    ((0, 73), (1, 132), (15, 41), (16, 27)),
+    ((2, 188), (3, 124)),
+    ((8, 124),),
+    ((9, 114),),
+    ((10, 167),),
+    ((4, 134), (5, 116), (11, 11), (12, 9), (18, 71), (19, 147)),
+    ((4, 48), (5, 58), (11, 142), (12, 88), (18, 24), (19, 36)),
+    ((4, 28), (5, 39), (11, 138), (12, 76), (18, 39), (19, 29)),
+    ((4, 109), (5, 152), (11, 19), (12, 36), (18, 98), (19, 52)),
+    ((6, 71), (7, 34), (13, 55), (14, 35), (20, 73), (21, 36)),
+    ((6, 71), (7, 29), (13, 61), (14, 55), (20, 73), (21, 36)),
+    ((6, 72), (7, 51), (13, 58), (14, 102), (20, 83), (21, 35)),
+    ((6, 43), (7, 50), (13, 31), (14, 49), (20, 71), (21, 32)),
 )
 _B_R1: tuple[float, ...] = (
-    -0.67042, -0.74234, -0.68824, -0.71364, -0.56643, -0.75230, -1.33781, -1.28666,
-    -1.25324, -1.20214, -1.31910, -1.77285, -1.74874, -1.43944, -1.70364,
+    -0.01463, -1.24008, -1.18382, -0.39466, -0.69723, -1.01555, -1.39492, -1.39713,
+    -1.13479, -1.13877, -1.42458, -1.44118, -1.43149, -1.53900, -1.37186,
 )
 _W_R2: tuple[float, ...] = (
-    1.71335, 1.90769, 1.34478, 5.50731, 5.87826, 4.10976, 6.25960, 2.52157,
-    2.48973, 2.56823, 3.02302, 1.75968, 1.80795, 2.02968, 1.97794,
+    2.09786, 1.52513, 1.45383, 5.21337, 6.42031, 4.90184, 6.50150, 3.38175,
+    2.63136, 2.27127, 3.19456, 1.96415, 1.93790, 1.96255, 1.97488,
 )
-_B_R2: float = -5.30999
+_B_R2: float = -4.55995
 
 # Pre-dequantized sparse synapse tables for ultra-fast CPython inner loops (<1 KiB canonical)
 _WFH_SP: tuple[tuple[tuple[int, float], ...], ...] = tuple(
@@ -218,6 +218,9 @@ _WS_SP: tuple[tuple[tuple[int, float], ...], ...] = tuple(
 _WR1_SP: tuple[tuple[tuple[int, float], ...], ...] = tuple(
     tuple((i, q * _SC_R1) for i, q in row) for row in _Q_R1_SP
 )
+# Zero-equilibrium fast-unit baseline offsets (guarantees a_f(0) == 0.0 identically on idle ticks!)
+_SIG_BF: tuple[float, ...] = tuple(1.0 / (1.0 + math.exp(-b)) for b in _B_FH)
+_INV_1M_SIG_BF: tuple[float, ...] = tuple(1.0 / (1.0 - s + 1e-6) for s in _SIG_BF)
 
 MODEL_INT8_BYTES: int = (
     (_NNZ_WEIGHTS * 2) + (H_FAST * 12) + (H_SLOW * 16) + (R_DIM * 8) + 64
@@ -505,7 +508,7 @@ class LiquidImmuneSentinel:
 
     @staticmethod
     def _is_dormant_latch(st: _LineageState) -> bool:
-        return st.slow_norm >= 0.03 or st.peak_score >= 0.12
+        return st.slow_norm >= 0.03 or st.u_lat >= 0.0012 or st.peak_score >= 0.12
 
     def _remove_hot_locked(self, key: str, st: _LineageState | None) -> None:
         self._hot_keys.pop(key, None)
@@ -565,10 +568,12 @@ class LiquidImmuneSentinel:
             # Per-pillar latch diversity: never let a multi-family flood on one pillar evict another pillar's Stage-1 latch!
             pillar_buckets: dict[int, list[str]] = {0: [], 1: [], 2: [], 3: []}
             for k in self._latch_keys:
-                h = self._lineages[k].h
+                lin = self._lineages[k]
+                h = lin.h
+                u_eff = min(1.0, 26.0 * lin.u_lat)
                 p_scores = (
                     max(h[H_FAST + 7], h[H_FAST + 8]),
-                    max(h[H_FAST + 0], h[H_FAST + 1], h[H_FAST + 2], h[H_FAST + 9]),
+                    max(h[H_FAST + 0], h[H_FAST + 1], h[H_FAST + 2], h[H_FAST + 9], u_eff),
                     max(h[H_FAST + 3], h[H_FAST + 4], h[H_FAST + 10], h[H_FAST + 11]),
                     max(h[H_FAST + 5], h[H_FAST + 6], h[H_FAST + 12], h[H_FAST + 13]),
                 )
@@ -578,7 +583,10 @@ class LiquidImmuneSentinel:
             cand_keys = pillar_buckets[biggest_p] if len(pillar_buckets[biggest_p]) > 1 else list(self._latch_keys)
             victim = min(
                 cand_keys,
-                key=lambda k: (self._lineages[k].slow_norm, self._lineages[k].peak_score),
+                key=lambda k: (
+                    max(self._lineages[k].slow_norm, min(1.0, 26.0 * self._lineages[k].u_lat)),
+                    self._lineages[k].peak_score,
+                ),
             )
             st_v = self._lineages.pop(victim, None)
             self._remove_latch_locked(victim, st_v)
@@ -715,7 +723,8 @@ class LiquidImmuneSentinel:
                     za += w * v
             rate = _softplus(za) / _TAU_F[i]
             z = 1.0 - math.exp(-min(25.0, dt_w * rate))
-            h_next[i] = (1.0 - z) * h_prev[i] + z * _sigmoid(ha)
+            af = max(0.0, (_sigmoid(ha) - _SIG_BF[i]) * _INV_1M_SIG_BF[i])
+            h_next[i] = (1.0 - z) * h_prev[i] + z * af
 
         # 2. Slow-Memory units: dt-integrated + event latches + Dual-Scale Exact Bateman (k=1 u_mid, k=2 u_long)
         h9_prev = h_prev[H_FAST + 9]
@@ -1120,7 +1129,7 @@ class LiquidImmuneSentinel:
 class LiquidImmuneAdapter:
     """Thin benchmark/verification adapter wrapping production LiquidImmuneSentinel."""
 
-    name = "M10D_H7F_BATEMAN_NCP_LIQUID"
+    name = "M10E_H7G_ZERO_EQ_BATEMAN_NCP_LIQUID"
 
     def __init__(self) -> None:
         self.sentinel = LiquidImmuneSentinel()

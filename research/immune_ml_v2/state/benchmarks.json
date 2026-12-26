@@ -617,6 +617,27 @@
         "overall_immune_ml_score_pct": 98.31
       },
       "recorded_at": "2026-12-26 04:16:50 UTC"
+    },
+    {
+      "cycle_id": "S4_C10_H7G_M10E",
+      "model": "M10E_H7G_ZERO_EQ_BATEMAN_NCP_LIQUID",
+      "vm_kernel": "Linux 6.8.0-163-generic",
+      "summary": {
+        "temporal_killchain_recall_pct": 100.0,
+        "benign_twin_fpr_pct": 0.62,
+        "irregular_dt_robustness_pct": 96.25,
+        "healing_blast_reduction_pct": 93.65,
+        "battery_energy_efficiency_pct": 100.0,
+        "anti_poisoning_drift_resilience_pct": 100.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "infer_p99_us": 81.15,
+        "est_energy_uj_per_hr": 17.597,
+        "wakeup_skip_pct": 91.79,
+        "cpu_duty_pct": 0.0255,
+        "zero_regression_pct": 100.0,
+        "overall_immune_ml_score_pct": 98.66
+      },
+      "recorded_at": "2026-12-26 04:39:33 UTC"
     }
   ]
 }

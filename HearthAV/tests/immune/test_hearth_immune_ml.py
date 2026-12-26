@@ -435,6 +435,31 @@ class TestHearthImmuneML(unittest.TestCase):
         v_innocent = [0.0, 0.0, 0.0, 0.22, 0.0, 0.0, 0.0, 0.35, 0.40, 0.0, 0.14, 0.0, 0.25, 0.36, 0.0, 0.0]
         self.assertEqual(s_wep.observe("systemd-journald", v_innocent, 3.0).recommended_level, 0)
 
+    def test_law5f_bateman_latch_retention_and_zero_equilibrium_idle_decay(self) -> None:
+        # L5F-RC1: Dormant Bateman u_lat MUST stay in _latch_keys across 10m suspend + 600-process churn!
+        s_ch = iml.LiquidImmuneSentinel()
+        idle = [0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.0, 0.02, 0.0, 0.0, 0.10, 0.0, 0.0, 0.0, 0.0, 0.0]
+        pulse = [0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.0, 0.24, 0.30, 0.0, 0.14, 0.0, 0.24, 0.44, 0.0, 0.0]
+        peak_lvl = 0
+        for rnd in range(12):
+            r = s_ch.observe("trickle_survivor", pulse, 3.0)
+            peak_lvl = max(peak_lvl, r.recommended_level)
+            s_ch.observe("trickle_survivor", idle, 600.0)
+            for d in range(600):
+                s_ch.observe(f"ephemeral_{rnd}_{d}", idle, 3.0)
+        self.assertEqual(peak_lvl, 2)
+
+        # L5F-RC2: Zero-equilibrium fast units guarantee strict pure-idle non-growth (never M0 -> M1 while idle!)
+        s_id = iml.LiquidImmuneSentinel()
+        cred = [0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.12, 0.0, 0.0, 0.0, 0.0, 0.66]
+        for _ in range(4):
+            r_act = s_id.observe("idle_test", cred, 3.0)
+        prev = r_act.score
+        for _ in range(30):
+            r_idle = s_id.observe("idle_test", idle, 3.0)
+            self.assertLessEqual(r_idle.score, prev + 1e-5)
+            prev = r_idle.score
+
 
 if __name__ == "__main__":
     unittest.main()

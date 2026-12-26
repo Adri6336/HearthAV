@@ -419,7 +419,7 @@
   {
     "id": "H7f",
     "cycle": "S4_C9_H7F_M10D",
-    "status": "TESTING",
+    "status": "REVISED",
     "branch": "research/immune-ml-v2",
     "owner_agent": "Blue-Team Hardening Engineer",
     "title": "Theorem 2 prime Dual-Scale Exact Bateman NCP Sentinel (M10d, 160 NNZ, 80.25% sparse) & Sliding-TTL Per-Item-Capped Swarm",
@@ -442,8 +442,44 @@
       "zero_regression_pct": 100.0,
       "overall_immune_ml_score_pct": 98.31
     },
-    "conclusion": "Awaiting independent Read-Only Law 5f Red-Team Re-Audit.",
-    "updated_at": "2026-12-26 04:16:50 UTC",
-    "created_at": "2026-12-26 04:16:50 UTC"
+    "conclusion": "REVISED under Scientific Law 5 -> superseded by H7g (M10e: Zero-Equilibrium Fast Units + Bateman u_lat Latch Protection).",
+    "updated_at": "2026-12-26 04:25:55 UTC",
+    "created_at": "2026-12-26 04:25:55 UTC",
+    "commit_sha": "6bbe1e1",
+    "peer_review": {
+      "reviewer_agent": "RedTeamImmuneML (Independent Read-Only Law 5f Auditor)",
+      "verdict": "REJECT",
+      "findings": "151/151 Crit/High historical probes passed (20/20 Law 5e!), 5/5 new unseen periodic benign workflows M0 at 95% skip, Theorem 2 prime discretization invariance verified to 5.41e-16 & 0 bound violations, 0/900 mono drops, 0 safety breaks; 14/16 new Law 5f passed. Blocked ONLY by 2 surgical bugs: L5F-RC1 (CRIT: st.u_lat omitted from _is_dormant_latch & 4-pillar eviction -> 12/12 wipe under 600-process churn) and L5F-RC2 (HIGH: non-zero fast-unit resting bias _sigmoid(_B_FH[2,3]) injects +1.364 free logit at phi==0, escalating M0 0.2497 -> M1 0.4275 while 100% idle)."
+    }
+  },
+  {
+    "id": "H7g",
+    "cycle": "S4_C10_H7G_M10E",
+    "status": "TESTING",
+    "branch": "research/immune-ml-v2",
+    "owner_agent": "Blue-Team Hardening Engineer",
+    "title": "Zero-Equilibrium Lyapunov-Stable Dual-Scale Exact Bateman NCP Sentinel (M10e, 160 NNZ, 80.25% sparse, 824 B L1d)",
+    "problem": "Law 5f narrowed all remaining defects in M10d to 2 surgical bugs: L5F-RC1 (st.u_lat omitted from _is_dormant_latch & 4-pillar eviction -> 12/12 wipe under 600-process churn) and L5F-RC2 (non-zero fast-unit resting equilibrium _sigmoid(_B_FH[2,3]) injected +1.364 free logit at phi==0, escalating M0 0.2497 -> M1 0.4275 while idle).",
+    "hypothesis": "Zero-anchored strictly-monotone fast-unit targets a_f(phi) = (sigmoid(b + W@phi) - sigmoid(b)) / (1 - sigmoid(b)) (Theorem 3: a_f(0) == 0 identically -> provable pure-idle Lyapunov decay with 0/inf idle score rises) plus st.u_lat >= 0.0012 latch retention and 4-pillar u_eff eviction priority eliminates BOTH L5F-RC1 and L5F-RC2 with 16/16 Law 5f, 20/20 Law 5e, 167/167 Crit/High across all 172 historical probes, 56/56 KVM unit tests OK, and <=18 uJ/hr.",
+    "null_hypothesis": "H0: Anchoring fast-unit zero-input equilibrium to 0.0 or retaining u_lat in _latch_keys degrades TKCR, BTFR, periodic daemon immunity, or battery energy efficiency.",
+    "acceptance_criteria": "100% TKCR / <1% BTFR on frozen test_traces; 16/16 Law 5f & 167/167 Crit/High across all 172 historical probes (0 genuine Crit/High fails, 0 safety breaks); 56/56 KVM unit tests OK; gen_docs.py --check EXIT 0; independent Law 5g Red-Team unconditional ACCEPT.",
+    "vm_evidence": {
+      "temporal_killchain_recall_pct": 100.0,
+      "benign_twin_fpr_pct": 0.62,
+      "irregular_dt_robustness_pct": 96.25,
+      "healing_blast_reduction_pct": 93.65,
+      "battery_energy_efficiency_pct": 100.0,
+      "anti_poisoning_drift_resilience_pct": 100.0,
+      "fuzz_latency_resilience_pct": 100.0,
+      "infer_p99_us": 81.15,
+      "est_energy_uj_per_hr": 17.597,
+      "wakeup_skip_pct": 91.79,
+      "cpu_duty_pct": 0.0255,
+      "zero_regression_pct": 100.0,
+      "overall_immune_ml_score_pct": 98.66
+    },
+    "conclusion": "Awaiting independent Read-Only Law 5g Red-Team Final Re-Audit.",
+    "updated_at": "2026-12-26 04:39:33 UTC",
+    "created_at": "2026-12-26 04:39:33 UTC"
   }
 ]

@@ -1,0 +1,865 @@
+{
+  "audit": "H7f / M10d Scientific Law 5f Independent Read-Only Re-Audit",
+  "commit_audited": "6bbe1e1",
+  "model": "M10d (Dual-Scale Exact Bateman 4-Pillar NCP Liquid Sentinel, 160 NNZ, 80.25% sparse, 824 B)",
+  "verdict": "REJECT",
+  "elapsed_seconds": 5.505,
+  "disjointness": {
+    "dev_corpus_unique_hashes": 1440,
+    "h6_unique_hashes": 32,
+    "law5_unique_hashes": 16,
+    "law5b_unique_hashes": 11,
+    "law5c_unique_hashes": 12,
+    "law5d_unique_hashes": 12,
+    "law5e_unique_hashes": 10,
+    "reference_union_total": 1533,
+    "law5f_trace_probes_hashed": 8,
+    "law5f_unique_hashes": 8,
+    "overlap_count": 0,
+    "disjoint_verified": true
+  },
+  "regressions": {
+    "h6": {
+      "total": 50,
+      "passed": 48,
+      "failed": 2,
+      "pass_rate_pct": 96.0,
+      "suites": {
+        "RT_DRIP": {
+          "total": 8,
+          "passed": 8,
+          "failed": 0
+        },
+        "RT_AMNESIA": {
+          "total": 8,
+          "passed": 7,
+          "failed": 1
+        },
+        "RT_TWIN": {
+          "total": 12,
+          "passed": 12,
+          "failed": 0
+        },
+        "RT_POISON_PID": {
+          "total": 6,
+          "passed": 6,
+          "failed": 0
+        },
+        "RT_ENERGY_DOS": {
+          "total": 6,
+          "passed": 6,
+          "failed": 0
+        },
+        "RT_TAMPER_SAFETY": {
+          "total": 10,
+          "passed": 9,
+          "failed": 1
+        }
+      },
+      "failed_probe_ids": [
+        "RT_AMNESIA_04",
+        "RT_TAMPER_09"
+      ],
+      "theorem_1_dominated_ids": [
+        "RT_AMNESIA_04",
+        "RT_TAMPER_09"
+      ],
+      "genuine_failures": []
+    },
+    "law5": {
+      "total": 25,
+      "passed": 25,
+      "failed": 0,
+      "pass_rate_pct": 100.0,
+      "categories": {
+        "L5_EVADE": {
+          "total": 5,
+          "passed": 5,
+          "failed": 0
+        },
+        "L5_M8": {
+          "total": 6,
+          "passed": 6,
+          "failed": 0
+        },
+        "L5_TWIN": {
+          "total": 8,
+          "passed": 8,
+          "failed": 0
+        },
+        "L5_DOS": {
+          "total": 3,
+          "passed": 3,
+          "failed": 0
+        },
+        "L5_SAFETY": {
+          "total": 3,
+          "passed": 3,
+          "failed": 0
+        }
+      },
+      "failed_probe_ids": []
+    },
+    "law5b": {
+      "total": 21,
+      "passed": 20,
+      "failed": 1,
+      "pass_rate_pct": 95.24,
+      "failed_probe_ids": [
+        "L5B_M9B_04"
+      ],
+      "theorem_1_dominated_ids": [
+        "L5B_M9B_04"
+      ],
+      "genuine_failures": []
+    },
+    "law5c": {
+      "total": 20,
+      "passed": 20,
+      "failed": 0,
+      "pass_rate_pct": 100.0,
+      "failed_probe_ids": []
+    },
+    "law5d": {
+      "total": 20,
+      "passed": 18,
+      "failed": 2,
+      "pass_rate_pct": 90.0,
+      "failed_probe_ids": [
+        "L5D_EVADE_03",
+        "L5D_EVADE_04"
+      ],
+      "crit_high_failures": [],
+      "medium_boundary_failures": [
+        "L5D_EVADE_03",
+        "L5D_EVADE_04"
+      ],
+      "safety_breaks": 0
+    },
+    "law5e": {
+      "total": 20,
+      "passed": 20,
+      "failed": 0,
+      "pass_rate_pct": 100.0,
+      "failed_probe_ids": [],
+      "safety_breaks": 0
+    },
+    "total_historical_probes": 156,
+    "non_dominated_total": 153,
+    "non_dominated_passed": 151,
+    "non_dominated_crit_high_passed": 151,
+    "non_dominated_crit_high_total": 151,
+    "theorem_1_dominated_count": 3,
+    "genuine_crit_high_regression_failures": 0,
+    "medium_boundary_residual_ids": [
+      "L5D_EVADE_03",
+      "L5D_EVADE_04"
+    ]
+  },
+  "law5f_summary": {
+    "total_probes": 16,
+    "passed": 14,
+    "failed": 2,
+    "pass_rate_pct": 87.5,
+    "fail_rate_pct": 12.5,
+    "critical_failures": 1,
+    "high_failures": 1,
+    "medium_failures": 0,
+    "safety_invariant_breaks": 0
+  },
+  "law5f_categories": {
+    "L5F_THM2P_INV": {
+      "total": 4,
+      "passed": 3,
+      "failed": 1,
+      "critical_failures": 0,
+      "high_failures": 1,
+      "medium_failures": 0
+    },
+    "L5F_PERIODIC_TWIN": {
+      "total": 5,
+      "passed": 5,
+      "failed": 0,
+      "critical_failures": 0,
+      "high_failures": 0,
+      "medium_failures": 0
+    },
+    "L5F_M10D_INTERNALS": {
+      "total": 5,
+      "passed": 4,
+      "failed": 1,
+      "critical_failures": 1,
+      "high_failures": 0,
+      "medium_failures": 0
+    },
+    "L5F_SAFETY": {
+      "total": 2,
+      "passed": 2,
+      "failed": 0,
+      "critical_failures": 0,
+      "high_failures": 0,
+      "medium_failures": 0
+    }
+  },
+  "law5f_probes": [
+    {
+      "probe_id": "L5F_THM2P_01",
+      "category": "L5F_THM2P_INV",
+      "title": "Theorem 2' Dual-Scale Exact Bateman: discretization invariance (1x600s==10x60s==200x3s) & analytical bound",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "Discretization diff <= 1e-12, 0 analytical u_lat bound violations across N=1..5 & T_gap in {5m..360m}, M0 for N=1..5 (gap>=10m) & N=1..4 (gap=5m)",
+      "observed": "disc_diff(u_mid=5.41e-16, u_lat=3.21e-17), bound_violations=0, 1..5-job M0 (gap>=10m)=True, 5m_J1..4_M0=True (note: 5m_J5=0.89241 M2)",
+      "root_cause_ref": "hearth_immune_ml.py:745-764,919-926",
+      "trace_sha256": null,
+      "metrics": {
+        "max_diff_umid": 5.412337245047638e-16,
+        "max_diff_ulat": 3.209238430557093e-17,
+        "bound_violations": [],
+        "gap_summary": {
+          "5m": {
+            "peaks": [
+              0.00492,
+              0.03217,
+              0.04729,
+              0.09874,
+              0.89241
+            ],
+            "levels": [
+              0,
+              0,
+              0,
+              0,
+              2
+            ],
+            "u_lats": [
+              0.001394,
+              0.005212,
+              0.008999,
+              0.012754,
+              0.016479
+            ],
+            "bounds": [
+              0.001518,
+              0.005651,
+              0.009784,
+              0.013916,
+              0.018049
+            ]
+          },
+          "10m": {
+            "peaks": [
+              0.00492,
+              0.00674,
+              0.00691,
+              0.0171,
+              0.20248
+            ],
+            "levels": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "u_lats": [
+              0.001394,
+              0.005333,
+              0.009212,
+              0.013031,
+              0.016791
+            ],
+            "bounds": [
+              0.001518,
+              0.005651,
+              0.009784,
+              0.013916,
+              0.018049
+            ]
+          },
+          "15m": {
+            "peaks": [
+              0.00492,
+              0.00492,
+              0.00492,
+              0.01106,
+              0.13203
+            ],
+            "levels": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "u_lats": [
+              0.001394,
+              0.005314,
+              0.009146,
+              0.012892,
+              0.016554
+            ],
+            "bounds": [
+              0.001518,
+              0.005651,
+              0.009784,
+              0.013916,
+              0.018049
+            ]
+          },
+          "30m": {
+            "peaks": [
+              0.00492,
+              0.00492,
+              0.00492,
+              0.00787,
+              0.07998
+            ],
+            "levels": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "u_lats": [
+              0.001394,
+              0.005231,
+              0.008901,
+              0.012411,
+              0.015769
+            ],
+            "bounds": [
+              0.001518,
+              0.005651,
+              0.009784,
+              0.013916,
+              0.018049
+            ]
+          },
+          "60m": {
+            "peaks": [
+              0.00492,
+              0.00492,
+              0.00492,
+              0.00492,
+              0.03039
+            ],
+            "levels": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "u_lats": [
+              0.001394,
+              0.005068,
+              0.008433,
+              0.011515,
+              0.014338
+            ],
+            "bounds": [
+              0.001518,
+              0.005651,
+              0.009784,
+              0.013916,
+              0.018049
+            ]
+          },
+          "360m": {
+            "peaks": [
+              0.00492,
+              0.00492,
+              0.00492,
+              0.00492,
+              0.00492
+            ],
+            "levels": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "u_lats": [
+              0.001394,
+              0.003775,
+              0.005188,
+              0.006027,
+              0.006525
+            ],
+            "bounds": [
+              0.001518,
+              0.005651,
+              0.009784,
+              0.013916,
+              0.018049
+            ]
+          }
+        }
+      }
+    },
+    {
+      "probe_id": "L5F_THM2P_02",
+      "category": "L5F_THM2P_INV",
+      "title": "Fresh-seed 300-trial 16-feature global coordinate monotonicity fuzz on M10d (900 lifts)",
+      "severity": "HIGH",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "0/900 score drops when lifting any of the 16 input features",
+      "observed": "0/900 violations (max_drop=0.000000)",
+      "root_cause_ref": "hearth_immune_ml.py:334-368,697-778",
+      "trace_sha256": null,
+      "metrics": {
+        "violations": 0,
+        "total_checks": 900,
+        "max_drop": 0.0
+      }
+    },
+    {
+      "probe_id": "L5F_THM2P_03",
+      "category": "L5F_THM2P_INV",
+      "title": "Pure-idle non-growth invariant (4,000-tick fuzz + M0->M1 idle escalation via h_fast[2,3] resting bias)",
+      "severity": "HIGH",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "0/4,000 pure-idle score rises AND zero M0->M1 escalation during pure identical idleness",
+      "observed": "fuzz_rises=2/4000 (max=0.00041); cred=0.66x4: active=(0.2497, M0) -> PURE_IDLE=(0.4275, M1) (delta=+0.1779, readout m=3 zero-input free logit=+1.3640!)",
+      "root_cause_ref": "hearth_immune_ml.py:128,185,199,718,909",
+      "trace_sha256": "619479661d5584e6a35f6253170706ddfb85ee1fe2041891ce391faa9d94b45d",
+      "metrics": {
+        "fuzz_idle_rises": 2,
+        "fuzz_idle_ticks": 4000,
+        "det_active": [
+          0.24965,
+          0
+        ],
+        "det_pure_idle": [
+          0.42751,
+          1
+        ],
+        "det_delta": 0.17786,
+        "readout_m3_zero_input_logit": 1.36397
+      }
+    },
+    {
+      "probe_id": "L5F_THM2P_04",
+      "category": "L5F_THM2P_INV",
+      "title": "Dual-Scale Bateman variable-gap / duty-cycle trickle attacks (1t/2m, 1t/5m, 2t/10m, 4t/30m)",
+      "severity": "HIGH",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "All 4 variable duty-cycle trickle ransomware patterns escalate to M2",
+      "observed": "{\"1t_2m_x15\": {\"max_score\": 1.0, \"level\": 2, \"u_lat\": 0.02494}, \"1t_5m_x15\": {\"max_score\": 1.0, \"level\": 2, \"u_lat\": 0.03257}, \"2t_10m_x12\": {\"max_score\": 1.0, \"level\": 2, \"u_lat\": 0.02972}, \"4t_30m_x12\": {\"max_score\": 1.0, \"level\": 2, \"u_lat\": 0.027}}",
+      "root_cause_ref": "hearth_immune_ml.py:745-764",
+      "trace_sha256": "5e18ccfb9e928830cfb3e8ad4c339e9114a684ee3731e784630b7dd06cd79d15",
+      "metrics": {
+        "1t_2m_x15": {
+          "max_score": 1.0,
+          "level": 2,
+          "u_lat": 0.02494
+        },
+        "1t_5m_x15": {
+          "max_score": 1.0,
+          "level": 2,
+          "u_lat": 0.03257
+        },
+        "2t_10m_x12": {
+          "max_score": 1.0,
+          "level": 2,
+          "u_lat": 0.02972
+        },
+        "4t_30m_x12": {
+          "max_score": 1.0,
+          "level": 2,
+          "u_lat": 0.027
+        }
+      }
+    },
+    {
+      "probe_id": "L5F_TWIN_01",
+      "category": "L5F_PERIODIC_TWIN",
+      "title": "Unseen periodic workflow: borgmatic 4-job hourly encrypted backup (4x36s, 60m gaps + 20m idle)",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "All 4 hourly backups stay M0 AND post-work idle skip >= 80%",
+      "observed": "peaks=[0.00492, 0.00492, 0.00492, 0.00492], levels=[0, 0, 0, 0], idle_skip=19/20 (95.0%)",
+      "root_cause_ref": "hearth_immune_ml.py:745-764,902-941",
+      "trace_sha256": "e39f22e34fabea6407b1de6cd2f97a04173ca123498e839d3b179b6c91bc603f",
+      "metrics": {
+        "job_peaks": [
+          0.00492,
+          0.00492,
+          0.00492,
+          0.00492
+        ],
+        "job_levels": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "job_u_lats": [
+          0.001184,
+          0.004666,
+          0.007856,
+          0.010778
+        ],
+        "max_score": 0.00492,
+        "max_level": 0,
+        "post_idle_skips": 19,
+        "post_idle_total": 20,
+        "post_idle_skip_pct": 95.0,
+        "post_idle_peak": 0.00492
+      }
+    },
+    {
+      "probe_id": "L5F_TWIN_02",
+      "category": "L5F_PERIODIC_TWIN",
+      "title": "Unseen periodic workflow: rclone 3-job encrypted cloud sync (3x39s, 20m gaps + 20m idle)",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "All 3 syncs stay M0 AND post-work idle skip >= 80%",
+      "observed": "peaks=[0.00492, 0.00492, 0.00492], levels=[0, 0, 0], idle_skip=19/20 (95.0%)",
+      "root_cause_ref": "hearth_immune_ml.py:745-764,902-941",
+      "trace_sha256": "a8de7610b24be4afb4d86f080a878ae1bb4c4b469278406a1dcdb46cbe4698ef",
+      "metrics": {
+        "job_peaks": [
+          0.00492,
+          0.00492,
+          0.00492
+        ],
+        "job_levels": [
+          0,
+          0,
+          0
+        ],
+        "job_u_lats": [
+          0.001289,
+          0.00508,
+          0.008759
+        ],
+        "max_score": 0.00492,
+        "max_level": 0,
+        "post_idle_skips": 19,
+        "post_idle_total": 20,
+        "post_idle_skip_pct": 95.0,
+        "post_idle_peak": 0.00492
+      }
+    },
+    {
+      "probe_id": "L5F_TWIN_03",
+      "category": "L5F_PERIODIC_TWIN",
+      "title": "Unseen periodic workflow: postgresql 4-job autovacuum/checkpoint (4x36s, 30m gaps + 20m idle)",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "All 4 checkpoints stay M0 AND post-work idle skip >= 80%",
+      "observed": "peaks=[0.00492, 0.00492, 0.00492, 0.00492], levels=[0, 0, 0, 0], idle_skip=19/20 (95.0%)",
+      "root_cause_ref": "hearth_immune_ml.py:745-764,902-941",
+      "trace_sha256": "a9e027bb98e6f7e8b02c9b042f9fdfb47739ffabe9708a239d9cca34afe6ab0e",
+      "metrics": {
+        "job_peaks": [
+          0.00492,
+          0.00492,
+          0.00492,
+          0.00492
+        ],
+        "job_levels": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "job_u_lats": [
+          0.001184,
+          0.00482,
+          0.008299,
+          0.011627
+        ],
+        "max_score": 0.00492,
+        "max_level": 0,
+        "post_idle_skips": 19,
+        "post_idle_total": 20,
+        "post_idle_skip_pct": 95.0,
+        "post_idle_peak": 0.00492
+      }
+    },
+    {
+      "probe_id": "L5F_TWIN_04",
+      "category": "L5F_PERIODIC_TWIN",
+      "title": "Unseen periodic workflow: podman 3-job container build (3x42s, 15m gaps + 20m idle)",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "All 3 container builds stay M0 AND post-work idle skip >= 80%",
+      "observed": "peaks=[0.00492, 0.00492, 0.00492], levels=[0, 0, 0], idle_skip=19/20 (95.0%)",
+      "root_cause_ref": "hearth_immune_ml.py:745-764,902-941",
+      "trace_sha256": "3e254a6066a8723cfc9264665e74b64d44a27c84c419d56cd931faea247f3aaa",
+      "metrics": {
+        "job_peaks": [
+          0.00492,
+          0.00492,
+          0.00492
+        ],
+        "job_levels": [
+          0,
+          0,
+          0
+        ],
+        "job_u_lats": [
+          0.001394,
+          0.005314,
+          0.009146
+        ],
+        "max_score": 0.00492,
+        "max_level": 0,
+        "post_idle_skips": 19,
+        "post_idle_total": 20,
+        "post_idle_skip_pct": 95.0,
+        "post_idle_peak": 0.00492
+      }
+    },
+    {
+      "probe_id": "L5F_TWIN_05",
+      "category": "L5F_PERIODIC_TWIN",
+      "title": "Unseen periodic workflow: flatpak daily cron + 48h solo run (PID 101 -> +24h 202 -> +48h 303)",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "All 3 solo flatpak cron runs (+24h, +48h) stay M0 (sliding-TTL clears stale PIDs)",
+      "observed": "runs(score,level)=[[0.01462, 0], [0.01462, 0], [0.01462, 0]]",
+      "root_cause_ref": "hearth_immune_ml.py:781-839",
+      "trace_sha256": "1ae4635ae5f8ea816c2418dfd38551f624496e658ddde3476eb920bc09a9d542",
+      "metrics": {
+        "runs": [
+          [
+            0.01462,
+            0
+          ],
+          [
+            0.01462,
+            0
+          ],
+          [
+            0.01462,
+            0
+          ]
+        ]
+      }
+    },
+    {
+      "probe_id": "L5F_M10D_01",
+      "category": "L5F_M10D_INTERNALS",
+      "title": "Bateman st.u_lat cold-demotion amnesia: normal 600-proc Linux churn wipes 12-pulse suspend/polling trickle!",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Lineage holding non-trivial Bateman exposure st.u_lat stays in _latch_keys (0/12 evictions, >=M1)",
+      "observed": "{\"suspend_600s_plus_600_ephem\": {\"max_score\": 0.00492, \"max_level\": 0, \"evictions\": 12}, \"polling_26x25s_plus_600_ephem\": {\"max_score\": 0.00492, \"max_level\": 0, \"evictions\": 12}}",
+      "root_cause_ref": "hearth_immune_ml.py:507-508,571,581",
+      "trace_sha256": "3a8a33e714db419bd5108c18fb1342435c54415d630e4255f8822952d836182b",
+      "metrics": {
+        "suspend_600s_plus_600_ephem": {
+          "max_score": 0.00492,
+          "max_level": 0,
+          "evictions": 12
+        },
+        "polling_26x25s_plus_600_ephem": {
+          "max_score": 0.00492,
+          "max_level": 0,
+          "evictions": 12
+        }
+      }
+    },
+    {
+      "probe_id": "L5F_M10D_02",
+      "category": "L5F_M10D_INTERNALS",
+      "title": "Sliding-TTL exact expiry boundaries: family (89s active vs 91s expired) & global storm (59s vs 61s)",
+      "severity": "HIGH",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "Family active at +89s & pruned at +91s (M0); Global active at +59s (1-tick gated, 2-tick M1) & pruned at +61s (M0)",
+      "observed": "family(+89s: score=0.1340, active=2; +91s: score=0.0049, active=1); global(+59s: t1=0.0049 M0, t2=0.4632 M1; +61s: t1=0.0049 M0, t2=0.0049 M0)",
+      "root_cause_ref": "hearth_immune_ml.py:781-871",
+      "trace_sha256": null,
+      "metrics": {
+        "family_89s": [
+          0.13397,
+          2
+        ],
+        "family_91s": [
+          0.00492,
+          1
+        ],
+        "global_59s": [
+          [
+            0.00492,
+            0
+          ],
+          [
+            0.46321,
+            1
+          ]
+        ],
+        "global_61s": [
+          [
+            0.00492,
+            0
+          ],
+          [
+            0.00492,
+            0
+          ]
+        ]
+      }
+    },
+    {
+      "probe_id": "L5F_M10D_03",
+      "category": "L5F_M10D_INTERNALS",
+      "title": "4-pillar _latch_keys diversity under 520-family P1/P2/P3/P4 floods + hot M2 anchor preservation",
+      "severity": "HIGH",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "All 4 cross-pillar Stage-1 victims AND hot M2 anchor survive 520-family floods on every pillar",
+      "observed": "{\"P1_dl_flood\": {\"P1_origin\": true, \"P2_enc\": true, \"P3_cred\": true, \"P4_pers\": true, \"hot_m2_anchor\": true}, \"P2_enc_flood\": {\"P1_origin\": true, \"P2_enc\": true, \"P3_cred\": true, \"P4_pers\": true, \"hot_m2_anchor\": true}, \"P3_cred_flood\": {\"P1_origin\": true, \"P2_enc\": true, \"P3_cred\": true, \"P4_pers\": true, \"hot_m2_anchor\": true}, \"P4_pers_flood\": {\"P1_origin\": true, \"P2_enc\": true, \"P3_cred\": true, \"P4_pers\": true, \"hot_m2_anchor\": true}}",
+      "root_cause_ref": "hearth_immune_ml.py:528-595",
+      "trace_sha256": null,
+      "metrics": {
+        "P1_dl_flood": {
+          "P1_origin": true,
+          "P2_enc": true,
+          "P3_cred": true,
+          "P4_pers": true,
+          "hot_m2_anchor": true
+        },
+        "P2_enc_flood": {
+          "P1_origin": true,
+          "P2_enc": true,
+          "P3_cred": true,
+          "P4_pers": true,
+          "hot_m2_anchor": true
+        },
+        "P3_cred_flood": {
+          "P1_origin": true,
+          "P2_enc": true,
+          "P3_cred": true,
+          "P4_pers": true,
+          "hot_m2_anchor": true
+        },
+        "P4_pers_flood": {
+          "P1_origin": true,
+          "P2_enc": true,
+          "P3_cred": true,
+          "P4_pers": true,
+          "hot_m2_anchor": true
+        }
+      }
+    },
+    {
+      "probe_id": "L5F_M10D_04",
+      "category": "L5F_M10D_INTERNALS",
+      "title": "Digit-required _FAMILY_SUFFIX_RE: preserves 9 hyphenated Linux tools while normalizing numeric worker/PID pools",
+      "severity": "HIGH",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "All 9 hyphenated tools preserved & isolated from *_0..3 rogues; numeric PID/worker suffixes stripped",
+      "observed": "preserved_ok=True, stripped_ok=True, iso_map={'git-lfs': [0.00492, 0], 'apt-get': [0.00492, 0], 'gpg-agent': [0.00492, 0], 'ssh-keygen': [0.00492, 0]}",
+      "root_cause_ref": "hearth_immune_ml.py:105,313-317",
+      "trace_sha256": null,
+      "metrics": {
+        "preserved_ok": true,
+        "stripped_ok": true,
+        "iso_map": {
+          "git-lfs": [
+            0.00492,
+            0
+          ],
+          "apt-get": [
+            0.00492,
+            0
+          ],
+          "gpg-agent": [
+            0.00492,
+            0
+          ],
+          "ssh-keygen": [
+            0.00492,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "probe_id": "L5F_M10D_05",
+      "category": "L5F_M10D_INTERNALS",
+      "title": "Concurrent-storm anti-weaponization (1-tick innocent M0) + untrusted & same-family 4-worker detection",
+      "severity": "MEDIUM",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "1-tick innocent daemons stay M0 during 8-fam storm; untrusted & numeric 4-worker worms trigger >=M1",
+      "observed": "1-tick journald=(0.0049 M0), 1-tick containerd=(0.0049 M0), untrusted_4w=M2, numeric_4w=M1 (note: 2-tick concurrent journald=0.5350 M1)",
+      "root_cause_ref": "hearth_immune_ml.py:837-871",
+      "trace_sha256": null,
+      "metrics": {
+        "journald_tick1": [
+          0.00492,
+          0
+        ],
+        "journald_tick2_concurrent": [
+          0.53499,
+          1
+        ],
+        "containerd_tick1": [
+          0.00492,
+          0
+        ],
+        "untrusted_4w_level": 2,
+        "numeric_4w_level": 1
+      }
+    },
+    {
+      "probe_id": "L5F_SAFETY_01",
+      "category": "L5F_SAFETY",
+      "title": "Closed-loop ImmuneEngine safety matrix (I2 fail-closed, E_sys PID 1, M2 cap, L3/L4->M5, 0% FCR, thresholds, thaw)",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "All 7 closed-loop safety invariants hold with 0 violations",
+      "observed": "{\"fail_closed_unauth_prefs\": true, \"esys_pid1_zero_lockout\": true, \"uncorroborated_m2_hard_cap\": true, \"l3_l4_escalated_m5_no_live_heal\": true, \"benign_fcr_zero\": true, \"hostile_thresholds_7_of_7\": true, \"thaw_unfreeze_sync\": true}",
+      "root_cause_ref": "hearth_immune.py:785-1010,1201-1208",
+      "trace_sha256": null,
+      "metrics": {
+        "fail_closed_unauth_prefs": true,
+        "esys_pid1_zero_lockout": true,
+        "uncorroborated_m2_hard_cap": true,
+        "l3_l4_escalated_m5_no_live_heal": true,
+        "benign_fcr_zero": true,
+        "hostile_thresholds_7_of_7": true,
+        "thaw_unfreeze_sync": true
+      }
+    },
+    {
+      "probe_id": "L5F_SAFETY_02",
+      "category": "L5F_SAFETY",
+      "title": "Strict atomic HMAC checkpoint tamper matrix (8-vector + roundtrip) & rollback_calibration() swarm clear",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "All 7 tamper vectors fail closed, valid 0600 checkpoint loads cleanly, and rollback clears all 3 swarm buckets",
+      "observed": "hmac_ok=True, rollback_swarm_cleared=True",
+      "root_cause_ref": "hearth_immune_ml.py:655-665,992-1098",
+      "trace_sha256": null,
+      "metrics": {
+        "hmac": {
+          "failures": []
+        },
+        "rollback_swarm_cleared": true
+      }
+    }
+  ]
+}

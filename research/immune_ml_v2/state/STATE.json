@@ -2,15 +2,15 @@
   "program": "HearthImmune ML v2 (Session 4) \u2014 Battery-Efficient Liquid/Event-Driven ML & Closed-Loop Active Healing R&D",
   "branch": "research/immune-ml-v2",
   "started_at": "2026-12-26 00:08:06 UTC",
-  "updated_at": "2026-12-26 04:16:50 UTC",
+  "updated_at": "2026-12-26 04:39:33 UTC",
   "status": "RUNNING",
-  "current_phase": "Phase 5f \u00b7 H7f (M10d, 160 NNZ, 80.25% sparse, 824 B L1d) KVM Verified (98.31%, 17.61 uJ/hr, 55/55 KVM tests, 20/20 Law 5e) \u2014 Awaiting Law 5f Final Audit",
+  "current_phase": "Phase 5g \u00b7 H7g (M10e, 160 NNZ, 80.25% sparse, 824 B L1d) KVM Verified (98.66%, 17.60 uJ/hr, 56/56 KVM tests, 16/16 Law 5f, 20/20 Law 5e) \u2014 Awaiting Law 5g Final Audit",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none)",
     "kernel": "Linux 6.8.0-163-generic",
-    "runs_completed": 11,
-    "last_run_at": "2026-12-26 04:16:50 UTC"
+    "runs_completed": 12,
+    "last_run_at": "2026-12-26 04:39:33 UTC"
   },
   "kpis": {
     "baseline": {
@@ -30,18 +30,18 @@
     },
     "current": {
       "temporal_killchain_recall_pct": 100.0,
-      "benign_twin_fpr_pct": 0.0,
+      "benign_twin_fpr_pct": 0.62,
       "irregular_dt_robustness_pct": 96.25,
-      "healing_blast_reduction_pct": 90.19,
+      "healing_blast_reduction_pct": 93.65,
       "battery_energy_efficiency_pct": 100.0,
       "anti_poisoning_drift_resilience_pct": 100.0,
       "fuzz_latency_resilience_pct": 100.0,
-      "infer_p99_us": 75.69,
-      "est_energy_uj_per_hr": 17.611,
-      "wakeup_skip_pct": 91.77,
-      "cpu_duty_pct": 0.0257,
+      "infer_p99_us": 81.15,
+      "est_energy_uj_per_hr": 17.597,
+      "wakeup_skip_pct": 91.79,
+      "cpu_duty_pct": 0.0255,
       "zero_regression_pct": 100.0,
-      "overall_immune_ml_score_pct": 98.31
+      "overall_immune_ml_score_pct": 98.66
     }
   },
   "agents": [
@@ -88,9 +88,9 @@
     "research_branches": [
       {
         "name": "research/immune-ml-v2",
-        "sha": "9957d74",
-        "when": "65 minutes ago",
-        "subject": "research(immune-ml-v2): H7e M10c Theorem 2 impulse-bounded NCP sentinel & strict suffix normalization"
+        "sha": "6bbe1e1",
+        "when": "22 minutes ago",
+        "subject": "research(immune-ml-v2): Law 5e audit & H7f M10d Dual-Scale Exact Bateman NCP sentinel (160 NNZ, 80.25% sparse)"
       },
       {
         "name": "research/scanner-v5",
@@ -99,9 +99,10 @@
         "subject": "docs(readme): bump Desktop to 4.1.0~rc2~dev6.4.5, document Custom Scanner v5 & refresh live GTK 3 screenshots"
       }
     ],
-    "commits_ahead_of_main": 12,
+    "commits_ahead_of_main": 13,
     "recent_commits": [
-      "9957d74 (HEAD -> research/immune-ml-v2) research(immune-ml-v2): H7e M10c Theorem 2 impulse-bounded NCP sentinel & strict suffix normalization",
+      "6bbe1e1 (HEAD -> research/immune-ml-v2) research(immune-ml-v2): Law 5e audit & H7f M10d Dual-Scale Exact Bateman NCP sentinel (160 NNZ, 80.25% sparse)",
+      "9957d74 research(immune-ml-v2): H7e M10c Theorem 2 impulse-bounded NCP sentinel & strict suffix normalization",
       "440214d Law 5d Red-Team Audit on H7d (43fd632): REJECT (113/113 non-dominated, 0/4000 idle, 6/6 single-job; caught L5D-RC1 Job-2 mousetrap & L5D-RC2 stem collision)",
       "43fd632 H7d: M10b active-gated smooth 4-pillar NCP liquid sentinel (KVM 99.11%, 17.67 uJ/hr, 91.76% skip, 20/20 Law 5c, 113/113 non-dominated)",
       "41b6b4a Law 5c Red-Team Audit on H7c (f13a162): REJECT (Theorem 1 verified, 0 genuine regressions; caught L5C-RC1 u_enc idle time-bomb + L5C-RC2..RC4)",
