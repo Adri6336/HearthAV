@@ -2276,16 +2276,16 @@
       "mod_total": 148,
       "pub_cls_doc": 79,
       "pub_cls_total": 186,
-      "pub_fn_doc": 618,
-      "pub_fn_total": 1836
+      "pub_fn_doc": 619,
+      "pub_fn_total": 1837
     },
     "python_modules": 148,
     "python_tests": 130,
     "rust_docstrings": {
-      "pub_doc": 908,
-      "pub_total": 1846,
+      "pub_doc": 911,
+      "pub_total": 1849,
       "rs_files": 198,
-      "rs_loc": 125069,
+      "rs_loc": 125397,
       "rs_mod_doc": 178
     },
     "rust_members": 24,
@@ -3943,12 +3943,12 @@
       "imports": [
         "hearth_mesh_rules"
       ],
-      "loc": 1528,
+      "loc": 1628,
       "long_functions": [],
       "name": "hearth_mesh",
       "path": "HearthAV/src/monitoring/hearth_mesh.py",
       "public_classes": 1,
-      "public_functions": 28,
+      "public_functions": 29,
       "rel": "src/monitoring/hearth_mesh.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -17578,15 +17578,15 @@
           "path": "HearthAV/core/crates/hearth-fusion/src/lib.rs"
         },
         {
-          "loc": 831,
+          "loc": 834,
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/efuse.rs"
         },
         {
-          "loc": 1430,
+          "loc": 1548,
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/mod.rs"
         },
         {
-          "loc": 866,
+          "loc": 1047,
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/tests.rs"
         },
         {
@@ -17639,7 +17639,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 11182,
+      "loc": 11484,
       "name": "hearth-fusion",
       "path": "HearthAV/core/crates/hearth-fusion",
       "summary": "Local, advisory-only evaluation of a single boot's normalized events."
@@ -18365,7 +18365,7 @@
           "path": "HearthAV/core/bins/hearthd/src/readiness.rs"
         },
         {
-          "loc": 1878,
+          "loc": 1904,
           "path": "HearthAV/core/bins/hearthd/src/service.rs"
         },
         {
@@ -18394,7 +18394,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 10073,
+      "loc": 10099,
       "name": "hearthd",
       "path": "HearthAV/core/bins/hearthd",
       "summary": "Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI."

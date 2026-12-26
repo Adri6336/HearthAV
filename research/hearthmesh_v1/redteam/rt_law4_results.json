@@ -1529,9 +1529,9 @@
         "final_rule_id": "mesh.r1_silent_cue",
         "final_log_e": 1.7047,
         "final_active_planes": [
-          "kernel"
+          "static"
         ],
-        "final_tactic_count": 1,
+        "final_tactic_count": 2,
         "cues_emitted": 2,
         "coalesced_wake_bursts": 2,
         "cues_clamped": 0,
@@ -1546,9 +1546,9 @@
             "response_level": 1,
             "log_e_total": 1.7047,
             "active_planes": [
-              "kernel"
+              "static"
             ],
-            "tactic_count": 1,
+            "tactic_count": 2,
             "rule_id": "mesh.r1_silent_cue",
             "cues": [
               "cue.mem_inspect"
@@ -1566,9 +1566,9 @@
         "final_rule_id": "mesh.r1_silent_cue",
         "final_log_e": 1.7047,
         "final_active_planes": [
-          "kernel"
+          "static"
         ],
-        "final_tactic_count": 1,
+        "final_tactic_count": 2,
         "cues_emitted": 2,
         "coalesced_wake_bursts": 2,
         "cues_clamped": 0,
@@ -1584,9 +1584,9 @@
             "response_level": 1,
             "log_e_total": 1.7047,
             "active_planes": [
-              "kernel"
+              "static"
             ],
-            "tactic_count": 1,
+            "tactic_count": 2,
             "rule_id": "mesh.r1_silent_cue",
             "cues": [
               "cue.mem_inspect"
@@ -1848,30 +1848,29 @@
         "final_log_e": 3.4592,
         "final_active_planes": [
           "deception",
-          "kernel"
+          "static"
         ],
         "final_tactic_count": 2,
         "cues_emitted": 2,
-        "coalesced_wake_bursts": 2,
+        "coalesced_wake_bursts": 1,
         "cues_clamped": 0,
         "learning_frozen": false,
         "cold_entities": 0,
         "latch_entities": 2,
         "emitted_cue_counts": {
-          "cue.mem_inspect": 2
+          "cue.immune_pre_shadow": 1,
+          "cue.mem_inspect": 1
         },
         "tagged": {
           "mem_neutralized": {
             "response_level": 1,
             "log_e_total": 1.5041,
             "active_planes": [
-              "kernel"
+              "memory"
             ],
-            "tactic_count": 1,
+            "tactic_count": 2,
             "rule_id": "mesh.r1_silent_cue",
-            "cues": [
-              "cue.mem_inspect"
-            ],
+            "cues": [],
             "learning_frozen": false,
             "skipped_fastpath": false
           },
@@ -1880,11 +1879,13 @@
             "log_e_total": 3.4592,
             "active_planes": [
               "deception",
-              "kernel"
+              "static"
             ],
             "tactic_count": 2,
             "rule_id": "mesh.r2_defensive_prep",
-            "cues": [],
+            "cues": [
+              "cue.immune_pre_shadow"
+            ],
             "learning_frozen": false,
             "skipped_fastpath": false
           }
@@ -1899,31 +1900,30 @@
         "final_log_e": 3.4592,
         "final_active_planes": [
           "deception",
-          "kernel"
+          "static"
         ],
         "final_tactic_count": 2,
         "cues_emitted": 2,
-        "coalesced_wake_bursts": 2,
+        "coalesced_wake_bursts": 1,
         "cues_clamped": 0,
         "learning_frozen": false,
         "cold_entities": 0,
         "latch_entities": 2,
         "fixed_memory_bytes": 514560,
         "emitted_cue_counts": {
-          "cue.mem_inspect": 2
+          "cue.immune_pre_shadow": 1,
+          "cue.mem_inspect": 1
         },
         "tagged": {
           "mem_neutralized": {
             "response_level": 1,
             "log_e_total": 1.5041,
             "active_planes": [
-              "kernel"
+              "memory"
             ],
-            "tactic_count": 1,
+            "tactic_count": 2,
             "rule_id": "mesh.r1_silent_cue",
-            "cues": [
-              "cue.mem_inspect"
-            ],
+            "cues": [],
             "learning_frozen": false,
             "skipped_fastpath": false
           },
@@ -1932,11 +1932,13 @@
             "log_e_total": 3.4592,
             "active_planes": [
               "deception",
-              "kernel"
+              "static"
             ],
             "tactic_count": 2,
             "rule_id": "mesh.r2_defensive_prep",
-            "cues": [],
+            "cues": [
+              "cue.immune_pre_shadow"
+            ],
             "learning_frozen": false,
             "skipped_fastpath": false
           }

@@ -607,7 +607,12 @@ impl EntityState {
 
         if let Some(idx) = found_idx {
             let old_plane = self.cause_ring.get(idx).map(|s| s.plane).unwrap_or(0);
-            if old_plane == plane as u8 {
+            // Keep on the same plane — and never downgrade a specialized physical plane
+            // (Memory/Static/Network/Deception/Integrity/Immune/Intent) into generic Kernel
+            // (e.g. derived `fusion.major` cards sharing the same frame cause_key, RC-31).
+            if old_plane == plane as u8
+                || (old_plane != Plane::Kernel as u8 && matches!(plane, Plane::Kernel))
+            {
                 if let Some(slot) = self.cause_ring.get_mut(idx) {
                     slot.peak_e = e_clamped;
                     slot.last_ts_ns = ts_ns;
@@ -654,11 +659,9 @@ impl EntityState {
                             slot.tactics_mask = eff_tmask;
                             slot.seq = next_seq;
                         }
-                    } else if let Some(slot) = self.cause_ring.get_mut(idx) {
-                        // Fail closed: weaker move removes old-plane contribution without
-                        // evicting stronger live evidence on the destination plane!
-                        *slot = CauseSlot::default();
                     }
+                    // Rejected cross-plane move fails closed as a pure no-op: keep existing
+                    // cause intact on `old_plane` to preserve evidence monotonicity (RC-30).
                 } else if let Some(slot) = self.cause_ring.get_mut(idx) {
                     slot.plane = plane as u8;
                     slot.peak_e = e_clamped;

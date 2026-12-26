@@ -110,7 +110,9 @@ MAX_LATCH_ENTITIES = 256
 MAX_PID_INDEX_COLD = 512
 MAX_PID_INDEX_LATCH = 256
 MAX_PIDS_PER_LATCHED_LINEAGE = 16
-MAX_EXEC_PROVENANCE = 256
+MAX_ESYS_EXEC_PROVENANCE = 64
+MAX_NON_ESYS_EXEC_PROVENANCE = 192
+MAX_EXEC_PROVENANCE = MAX_ESYS_EXEC_PROVENANCE + MAX_NON_ESYS_EXEC_PROVENANCE
 INODE_BRIDGE_TTL_NS = 86_400_000_000_000
 CLIPBOARD_BRIDGE_TTL_NS = 120_000_000_000
 PEER_BRIDGE_TTL_NS = 300_000_000_000
@@ -409,6 +411,7 @@ class HearthMeshEngine:
         self._clipboard_bridge = _PriorityBridgeTable(48, 16, 3.5, CLIPBOARD_BRIDGE_TTL_NS)
         self._pid_index_cold: OrderedDict[tuple[int, int], tuple[int, bool]] = OrderedDict()
         self._pid_index_latch: dict[tuple[int, int], tuple[int, int]] = {}
+        self._esys_exec_roles: OrderedDict[tuple[int, int], str] = OrderedDict()
         self._exec_roles: OrderedDict[tuple[int, int], str] = OrderedDict()
         self._pid_latch_seq: int = 0
         self._corroborated_pids: OrderedDict[tuple[int, int], int] = OrderedDict()
@@ -480,19 +483,86 @@ class HearthMeshEngine:
             self._loss_started_ns = 0
 
     def register_exec_role(self, pid: int, start_ns: int, verified_path: str) -> None:
-        """Cache verified executing-binary role for `(pid, start_ns)` across non-Exec events."""
+        """Cache verified executing-binary role for `(pid, start_ns)` and sync active entities (`RC-28`, `RC-29`)."""
         if pid <= 0:
             return
         role = classify_verified_benign_role(verified_path)
         pk = (pid, start_ns)
         with self._lock:
             if not role:
+                self._esys_exec_roles.pop(pk, None)
                 self._exec_roles.pop(pk, None)
+            elif role in ESYS_PROTECTED_ROLES:
+                self._exec_roles.pop(pk, None)
+                self._esys_exec_roles[pk] = role
+                self._esys_exec_roles.move_to_end(pk)
+                while len(self._esys_exec_roles) > MAX_ESYS_EXEC_PROVENANCE:
+                    self._esys_exec_roles.popitem(last=False)
             else:
+                self._esys_exec_roles.pop(pk, None)
                 self._exec_roles[pk] = role
                 self._exec_roles.move_to_end(pk)
-                while len(self._exec_roles) > MAX_EXEC_PROVENANCE:
+                while len(self._exec_roles) > MAX_NON_ESYS_EXEC_PROVENANCE:
                     self._exec_roles.popitem(last=False)
+
+            new_esys = (pid == 1) or (role in ESYS_PROTECTED_ROLES)
+            new_benign = "" if role in ESYS_PROTECTED_ROLES else role
+            if new_esys:
+                self._corroborated_pids.pop(pk, None)
+            latch_entry = self._pid_index_latch.get(pk)
+            cold_entry = self._pid_index_cold.get(pk)
+            mapped_key = (
+                latch_entry[0]
+                if latch_entry is not None
+                else (cold_entry[0] if cold_entry is not None else None)
+            )
+            updated = False
+            if mapped_key is not None:
+                ent = self._latch.get(mapped_key) or self._cold.get(mapped_key)
+                if ent is not None:
+                    ent.esys_protected = new_esys
+                    ent.benign_role = new_benign
+                    updated = True
+            if not updated:
+                sk = self._synthetic_pid_key(pid, start_ns)
+                ent = self._latch.get(sk) or self._cold.get(sk)
+                if ent is not None:
+                    ent.esys_protected = new_esys
+                    ent.benign_role = new_benign
+                    updated = True
+            if not updated:
+                for ent in self._latch.values():
+                    if ent.last_pid == pid and ent.last_start_ns == start_ns:
+                        ent.esys_protected = new_esys
+                        ent.benign_role = new_benign
+                for ent in self._cold.values():
+                    if ent.last_pid == pid and ent.last_start_ns == start_ns:
+                        ent.esys_protected = new_esys
+                        ent.benign_role = new_benign
+
+    def unregister_exec_role(self, pid: int, start_ns: int) -> None:
+        """Release verified executing-binary provenance on process exit (`RC-29`)."""
+        if pid <= 0:
+            return
+        pk = (pid, start_ns)
+        with self._lock:
+            self._esys_exec_roles.pop(pk, None)
+            self._exec_roles.pop(pk, None)
+
+    def _lookup_exec_role(self, pid: int, start_ns: int) -> str:
+        """Look up cached verified executing-binary role, refreshing LRU recency on hit (`RC-28`, `RC-29`)."""
+        if pid <= 0:
+            return ""
+        pk = (pid, start_ns)
+        role = self._esys_exec_roles.get(pk)
+        if role is not None:
+            self._esys_exec_roles.move_to_end(pk)
+            return role
+        role = self._exec_roles.get(pk)
+        if role is not None:
+            self._exec_roles.move_to_end(pk)
+            return role
+        return ""
 
     def is_pid_corroborated(self, pid: int, start_ns: int = 0, now_ns: int | None = None) -> bool:
         """Return True if `(pid, start_ns)` recently achieved >= R3 multi-plane corroboration."""
@@ -668,14 +738,23 @@ class HearthMeshEngine:
                     if old_ent is not None:
                         if old_ent.is_synthetic:
                             self._pid_index_latch.pop(pk, None)
-                            target = self._take_or_create(obs.lineage_id, raw_ts, False)
-                            merge_ts = self._merge_entity_into(old_ent, target, raw_ts)
-                            le, ap, _ = self._compute_fusion(target, merge_ts)
-                            target.active_planes_cached = len(ap)
-                            target.peak_log_e_q = max(target.peak_log_e_q, int(min(max(le, 0.0), 60.0) * 1000.0))
-                            r1_thresh = mode_thresholds(self._mode)[0]
-                            promote = target.latched or old_ent.latched or le >= r1_thresh or target.hard_integrity or target.hard_canary
-                            self._store_entity(target, promote)
+                            # Enforce UNVERIFIED_PID_TTL_NS (3 s) on bare PIDs (`start_ns == 0`)
+                            # before merging into a newly arriving lineage (`RC-32`).
+                            bare_expired = (
+                                obs.start_ns == 0
+                                and old_ent.last_start_ns == 0
+                                and old_ent.last_seen_ns > 0
+                                and max(0, raw_ts - old_ent.last_seen_ns) > UNVERIFIED_PID_TTL_NS
+                            )
+                            if not bare_expired:
+                                target = self._take_or_create(obs.lineage_id, raw_ts, False)
+                                merge_ts = self._merge_entity_into(old_ent, target, raw_ts)
+                                le, ap, _ = self._compute_fusion(target, merge_ts)
+                                target.active_planes_cached = len(ap)
+                                target.peak_log_e_q = max(target.peak_log_e_q, int(min(max(le, 0.0), 60.0) * 1000.0))
+                                r1_thresh = mode_thresholds(self._mode)[0]
+                                promote = target.latched or old_ent.latched or le >= r1_thresh or target.hard_integrity or target.hard_canary
+                                self._store_entity(target, promote)
                         else:
                             self._store_entity(old_ent, False)
                 self._pid_index_cold[pk] = (obs.lineage_id, False)
@@ -809,7 +888,9 @@ class HearthMeshEngine:
 
         if found_idx is not None:
             slot = ent.cause_slots[found_idx]
-            if slot.plane == plane:
+            # Keep on the same plane — and never downgrade a specialized physical plane
+            # into generic Kernel (e.g. derived `fusion.major` sharing the same frame cause_key, RC-31).
+            if slot.plane == plane or (slot.plane != PLANE_KERNEL and plane == PLANE_KERNEL):
                 slot.peak_e = e_clamped
                 slot.last_ts_ns = mono_ts
                 slot.seq = next_seq
@@ -843,8 +924,8 @@ class HearthMeshEngine:
                         slot.last_ts_ns = mono_ts
                         slot.tactics = eff_tactics
                         slot.seq = next_seq
-                    else:
-                        ent.cause_slots[found_idx] = _CauseSlot(0, 0.0, 0, 0, "")
+                    # Rejected cross-plane move fails closed as a pure no-op: keep existing
+                    # cause intact on `old_plane` to preserve evidence monotonicity (`RC-30`).
                 else:
                     slot.plane = plane
                     slot.peak_e = e_clamped
@@ -1246,18 +1327,37 @@ class HearthMeshEngine:
             ):
                 self._pid_index_latch.pop((obs.pid, 0), None)
                 ent = _EntityState(entity_key=ekey, last_seen_ns=raw_ts, is_synthetic=True)
+            inline_role = (
+                obs.benign_role
+                if (obs.benign_role in ROLE_DISCOUNT or obs.benign_role in ESYS_PROTECTED_ROLES)
+                else ""
+            )
+            effective_obs_role = inline_role or (
+                self._lookup_exec_role(obs.pid, obs.start_ns) if obs.pid > 0 else ""
+            )
+            same_proc = (
+                obs.pid == 0
+                or ent.last_pid == 0
+                or (obs.pid == ent.last_pid and obs.start_ns == ent.last_start_ns)
+            )
             ent.last_seen_ns = ent_ts
             if obs.pid > 0:
                 ent.last_pid = obs.pid
                 ent.last_start_ns = obs.start_ns
 
-            if obs.pid == 1 or obs.benign_role in ESYS_PROTECTED_ROLES:
+            if obs.pid == 1 or effective_obs_role in ESYS_PROTECTED_ROLES:
                 ent.esys_protected = True
-            elif obs.benign_role in ROLE_DISCOUNT and not ent.benign_role:
-                ent.benign_role = obs.benign_role
+                if effective_obs_role in ESYS_PROTECTED_ROLES:
+                    ent.benign_role = ""
+            elif not same_proc:
+                # Different non-E_sys PID within a shared lineage never inherits parent E_sys/benign immunity.
+                ent.esys_protected = False
+                ent.benign_role = effective_obs_role if effective_obs_role in ROLE_DISCOUNT else ""
+            elif effective_obs_role in ROLE_DISCOUNT and not ent.benign_role:
+                ent.benign_role = effective_obs_role
 
-            obs_has_role = obs.benign_role in ROLE_DISCOUNT or obs.benign_role in ESYS_PROTECTED_ROLES
-            role = obs.benign_role if obs_has_role else ent.benign_role
+            obs_has_role = effective_obs_role in ROLE_DISCOUNT or effective_obs_role in ESYS_PROTECTED_ROLES
+            role = effective_obs_role if obs_has_role else ent.benign_role
             _, pre_active, _ = self._compute_fusion(ent, ent_ts)
             pre_planes = len(pre_active)
             is_new_plane = obs.plane not in pre_active

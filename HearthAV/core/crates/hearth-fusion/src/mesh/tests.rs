@@ -864,3 +864,184 @@ fn h11_law5b_rc22_to_rc27_regressions() {
         assert!(v_ff.response_level <= 2);
     }
 }
+
+#[test]
+fn h12_law5c_rc28_to_rc32_regressions() {
+    let t0 = 90_000 * SECOND;
+
+    // RC-28: sticky ent.esys_protected revoked on unverified execve
+    let mut e28 = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    e28.register_exec_role(4200, 42000, "/usr/bin/gnome-shell");
+    let v1 = e28.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Memory,
+        tactic: Tactic::DefenseEvasion,
+        e_value: 5.2,
+        pid: 4200,
+        start_ns: 42000,
+        lineage_id: 420000,
+        cause_key: 920001,
+        ..Default::default()
+    });
+    assert!(v1.response_level <= 2);
+    // Unverified execve clears exec_roles AND revokes sticky entity esys_protected
+    e28.register_exec_role(4200, 42000, "");
+    let v2 = e28.ingest(&MeshObservation {
+        ts_ns: t0 + 200 * MS,
+        plane: Plane::Network,
+        tactic: Tactic::ExfilC2,
+        e_value: 5.4,
+        pid: 4200,
+        start_ns: 42000,
+        lineage_id: 420000,
+        cause_key: 920002,
+        ..Default::default()
+    });
+    assert!(v2.response_level >= 3);
+    assert_ne!(v2.rule_id, "mesh.esys_advisory_only");
+
+    // RC-29: 260 verified /usr/bin/gcc execs NEVER evict pinned /usr/bin/gnome-shell from esys_exec_roles
+    let mut e29 = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    e29.register_exec_role(4301, 43001, "/usr/bin/gnome-shell");
+    for i in 0..260u32 {
+        e29.register_exec_role(14300 + i, 50000 + u64::from(i), "/usr/bin/gcc");
+        e29.unregister_exec_role(14300 + i, 50000 + u64::from(i));
+    }
+    // Even without unregister, 260 concurrent gcc execs stay isolated in non-Esys tier
+    for i in 0..260u32 {
+        e29.register_exec_role(24300 + i, 60000 + u64::from(i), "/usr/bin/gcc");
+    }
+    e29.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Memory,
+        tactic: Tactic::DefenseEvasion,
+        e_value: 5.2,
+        pid: 4301,
+        start_ns: 43001,
+        lineage_id: 430001,
+        cause_key: 930001,
+        ..Default::default()
+    });
+    let v29 = e29.ingest(&MeshObservation {
+        ts_ns: t0 + 50 * MS,
+        plane: Plane::Network,
+        tactic: Tactic::ExfilC2,
+        e_value: 5.4,
+        pid: 4301,
+        start_ns: 43001,
+        lineage_id: 430001,
+        cause_key: 930002,
+        ..Default::default()
+    });
+    assert_eq!(v29.response_level, 2);
+    assert_eq!(v29.rule_id, "mesh.esys_advisory_only");
+
+    // RC-30: Rejected cross-plane move preserves old_plane (zero R3->R1 downgrade)
+    let mut e30 = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    for j in 0..6u64 {
+        e30.ingest(&MeshObservation {
+            ts_ns: t0 + j * 10 * MS,
+            plane: Plane::Network,
+            tactic: Tactic::ExfilC2,
+            e_value: 6.0,
+            pid: 4501,
+            start_ns: 4501,
+            lineage_id: 450001,
+            cause_key: 950001 + j,
+            ..Default::default()
+        });
+    }
+    let pre30 = e30.ingest(&MeshObservation {
+        ts_ns: t0 + 100 * MS,
+        plane: Plane::Memory,
+        tactic: Tactic::DefenseEvasion,
+        e_value: 4.9,
+        pid: 4501,
+        start_ns: 4501,
+        lineage_id: 450001,
+        cause_key: 950099,
+        ..Default::default()
+    });
+    assert!(pre30.response_level >= 3);
+    let post30 = e30.ingest(&MeshObservation {
+        ts_ns: t0 + 150 * MS,
+        plane: Plane::Network,
+        tactic: Tactic::ExfilC2,
+        e_value: 5.0,
+        pid: 4501,
+        start_ns: 4501,
+        lineage_id: 450001,
+        cause_key: 950099,
+        ..Default::default()
+    });
+    assert!(post30.response_level >= 3);
+    assert_ne!(post30.active_planes_mask & Plane::Memory.bit(), 0);
+
+    // RC-31: Generic Kernel (e.g. fusion.major) never overwrites primary Memory plane
+    let mut e31 = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    e31.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Memory,
+        tactic: Tactic::DefenseEvasion,
+        e_value: 5.2,
+        pid: 4601,
+        start_ns: 4601,
+        lineage_id: 460001,
+        cause_key: 960001,
+        ..Default::default()
+    });
+    e31.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Kernel,
+        tactic: Tactic::Execution,
+        e_value: 6.2,
+        pid: 4601,
+        start_ns: 4601,
+        lineage_id: 460001,
+        cause_key: 960001,
+        ..Default::default()
+    });
+    let v31 = e31.ingest(&MeshObservation {
+        ts_ns: t0 + SECOND,
+        plane: Plane::Kernel,
+        tactic: Tactic::Persistence,
+        e_value: 4.8,
+        pid: 4601,
+        start_ns: 4601,
+        lineage_id: 460001,
+        cause_key: 960002,
+        ..Default::default()
+    });
+    assert!(v31.response_level >= 3);
+    assert_ne!(v31.active_planes_mask & Plane::Memory.bit(), 0);
+
+    // RC-32: Bare-PID 3s TTL enforced before lineage_id > 0 merge
+    let mut e32 = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    e32.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Memory,
+        tactic: Tactic::DefenseEvasion,
+        e_value: 6.0,
+        pid: 70801,
+        start_ns: 0,
+        lineage_id: 0,
+        cause_key: 980001,
+        ..Default::default()
+    });
+    let v32 = e32.ingest(&MeshObservation {
+        ts_ns: t0 + 3600 * SECOND,
+        plane: Plane::Static,
+        tactic: Tactic::Execution,
+        e_value: 5.4,
+        pid: 70801,
+        start_ns: 0,
+        lineage_id: 708001,
+        cause_key: 980002,
+        ..Default::default()
+    });
+    assert!(v32.response_level < 3);
+    assert_eq!(v32.active_planes_mask & Plane::Memory.bit(), 0);
+
+    // Memory ceiling strictly <= 512 KiB
+    assert!(MeshEngine::fixed_memory_bytes() <= 524_288);
+}

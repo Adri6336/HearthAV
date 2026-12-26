@@ -29,8 +29,12 @@ use std::collections::{BTreeMap, VecDeque};
 pub const MAX_COLD_ENTITIES: usize = 176;
 /// Hard capacity of the priority-protected latch entity tier (immune to dummy floods).
 pub const MAX_LATCH_ENTITIES: usize = 256;
-/// Hard capacity of the verified `Kind::Exec` provenance cache `(pid, start_ns) -> BenignRole`.
-pub const MAX_EXEC_PROVENANCE: usize = 256;
+/// Dedicated pinned capacity for verified `E_sys` executing-binary provenance (immune to build churn).
+pub const MAX_ESYS_EXEC_PROVENANCE: usize = 64;
+/// Capacity for non-`E_sys` verified `Kind::Exec` provenance cache `(pid, start_ns) -> BenignRole`.
+pub const MAX_NON_ESYS_EXEC_PROVENANCE: usize = 192;
+/// Combined capacity of the verified `Kind::Exec` provenance caches (`64 E_sys + 192 benign`).
+pub const MAX_EXEC_PROVENANCE: usize = MAX_ESYS_EXEC_PROVENANCE + MAX_NON_ESYS_EXEC_PROVENANCE;
 /// Hard capacity of the `(dev, ino)` staged-artifact causal bridge (`384 cold + 128 hot`).
 pub const MAX_INODE_BRIDGES: usize = 512;
 /// Hard capacity of the remote-peer / Mirage causal bridge (`192 cold + 64 hot`).
@@ -283,6 +287,14 @@ impl<K: Ord + Copy, V> BoundedTable<K, V> {
         self.map.get(key).map(|(_, v)| v)
     }
 
+    fn get_mut(&mut self, key: &K) -> Option<&mut V> {
+        self.map.get_mut(key).map(|(_, v)| v)
+    }
+
+    fn values_mut(&mut self) -> impl Iterator<Item = &mut V> {
+        self.map.values_mut().map(|(_, v)| v)
+    }
+
     fn touch_get(&mut self, key: &K) -> Option<&V> {
         if self.map.contains_key(key) {
             self.seq = self.seq.saturating_add(1);
@@ -423,6 +435,7 @@ pub struct MeshEngine {
     clipboard_bridge: PriorityBridgeTable,
     pid_index_cold: BoundedTable<(u32, u64), (u64, bool)>,
     pid_index_latch: BTreeMap<(u32, u64), (u64, u64)>,
+    esys_exec_roles: BoundedTable<(u32, u64), BenignRole>,
     exec_roles: BoundedTable<(u32, u64), BenignRole>,
     pid_latch_seq: u64,
     last_global_ts: u64,
@@ -452,7 +465,8 @@ impl MeshEngine {
             clipboard_bridge: PriorityBridgeTable::new(48, 16, 3.5, CLIPBOARD_BRIDGE_TTL_NS),
             pid_index_cold: BoundedTable::new(MAX_PID_INDEX_COLD),
             pid_index_latch: BTreeMap::new(),
-            exec_roles: BoundedTable::new(MAX_EXEC_PROVENANCE),
+            esys_exec_roles: BoundedTable::new(MAX_ESYS_EXEC_PROVENANCE),
+            exec_roles: BoundedTable::new(MAX_NON_ESYS_EXEC_PROVENANCE),
             pid_latch_seq: 0,
             last_global_ts: 0,
             learning_frozen: false,
@@ -478,19 +492,104 @@ impl MeshEngine {
             + 4096
     }
 
-    /// Register verified executing-binary provenance from a `Kind::Exec && Reason::None`
-    /// kernel event so subsequent non-`Exec` cards retain verified `E_sys`/`BenignRole`
-    /// classification even when the `Exec` frame emitted zero cards.
+    /// Register verified executing-binary provenance from a `Kind::Exec | Kind::Execveat`
+    /// (`Reason::None`) kernel event so subsequent non-`Exec` cards retain verified
+    /// `E_sys`/`BenignRole` classification — and immediately revoke sticky entity roles when
+    /// a process executes an unverified or different image (`RC-28`, `RC-29`).
     pub fn register_exec_role(&mut self, pid: u32, start_ns: u64, verified_path: &str) {
         if pid == 0 {
             return;
         }
         let role = BenignRole::from_verified_path(verified_path);
-        if matches!(role, BenignRole::None) {
-            self.exec_roles.remove(&(pid, start_ns));
-        } else {
-            self.exec_roles.insert((pid, start_ns), role);
+        let pk = (pid, start_ns);
+        match role {
+            BenignRole::None => {
+                self.esys_exec_roles.remove(&pk);
+                self.exec_roles.remove(&pk);
+            }
+            BenignRole::Esys => {
+                self.exec_roles.remove(&pk);
+                self.esys_exec_roles.insert(pk, BenignRole::Esys);
+            }
+            other => {
+                self.esys_exec_roles.remove(&pk);
+                self.exec_roles.insert(pk, other);
+            }
         }
+        let new_esys = pid == 1 || role.is_esys();
+        let new_benign = if role.is_esys() {
+            BenignRole::None
+        } else {
+            role
+        };
+        let mapped_key = self
+            .pid_index_latch
+            .get(&pk)
+            .map(|&(ek, _)| ek)
+            .or_else(|| self.pid_index_cold.get(&pk).map(|&(ek, _)| ek));
+        let mut updated = false;
+        if let Some(ek) = mapped_key {
+            if let Some(ent) = self.latch.get_mut(&ek) {
+                ent.esys_protected = new_esys;
+                ent.benign_role = new_benign;
+                updated = true;
+            } else if let Some(ent) = self.cold.get_mut(&ek) {
+                ent.esys_protected = new_esys;
+                ent.benign_role = new_benign;
+                updated = true;
+            }
+        }
+        if !updated {
+            let sk = Self::synthetic_pid_key(pid, start_ns);
+            if let Some(ent) = self.latch.get_mut(&sk) {
+                ent.esys_protected = new_esys;
+                ent.benign_role = new_benign;
+                updated = true;
+            } else if let Some(ent) = self.cold.get_mut(&sk) {
+                ent.esys_protected = new_esys;
+                ent.benign_role = new_benign;
+                updated = true;
+            }
+        }
+        if !updated {
+            for ent in self.latch.values_mut() {
+                if ent.last_pid == pid && ent.last_start_ns == start_ns {
+                    ent.esys_protected = new_esys;
+                    ent.benign_role = new_benign;
+                }
+            }
+            for ent in self.cold.values_mut() {
+                if ent.last_pid == pid && ent.last_start_ns == start_ns {
+                    ent.esys_protected = new_esys;
+                    ent.benign_role = new_benign;
+                }
+            }
+        }
+    }
+
+    /// Release verified executing-binary provenance when a process exits (`Kind::Exit`, `RC-29`).
+    pub fn unregister_exec_role(&mut self, pid: u32, start_ns: u64) {
+        if pid == 0 {
+            return;
+        }
+        let pk = (pid, start_ns);
+        self.esys_exec_roles.remove(&pk);
+        self.exec_roles.remove(&pk);
+    }
+
+    /// Look up cached verified executing-binary role, refreshing LRU recency on hit (`RC-29`).
+    fn lookup_exec_role(&mut self, pid: u32, start_ns: u64) -> BenignRole {
+        if pid == 0 {
+            return BenignRole::None;
+        }
+        let pk = (pid, start_ns);
+        if let Some(&role) = self.esys_exec_roles.touch_get(&pk) {
+            return role;
+        }
+        self.exec_roles
+            .touch_get(&pk)
+            .copied()
+            .unwrap_or(BenignRole::None)
     }
 
     /// Current operating mode.
@@ -707,21 +806,30 @@ impl MeshEngine {
                         if let Some(synth_ent) = old_ent {
                             if synth_ent.is_synthetic {
                                 self.pid_index_latch.remove(&pk);
-                                let mut target =
-                                    self.take_or_create_entity(obs.lineage_id, raw_ts, false);
-                                let merge_ts =
-                                    Self::merge_entity_into(&synth_ent, &mut target, raw_ts);
-                                let (le, am, _) = target.compute_fusion(merge_ts);
-                                target.active_planes_cached = am.count_ones() as u8;
-                                target.peak_log_e_q = target
-                                    .peak_log_e_q
-                                    .max((le.clamp(0.0, 60.0) * 1000.0) as u16);
-                                let promote = target.latched
-                                    || synth_ent.latched
-                                    || le >= self.mode.thresholds().0
-                                    || target.hard_integrity
-                                    || target.hard_canary;
-                                self.store_entity(target, promote);
+                                // Enforce UNVERIFIED_PID_TTL_NS (3 s) on bare PIDs (`start_ns == 0`)
+                                // before merging into a newly arriving lineage (`RC-32`).
+                                let bare_expired = obs.start_ns == 0
+                                    && synth_ent.last_start_ns == 0
+                                    && synth_ent.last_seen_ns > 0
+                                    && raw_ts.saturating_sub(synth_ent.last_seen_ns)
+                                        > UNVERIFIED_PID_TTL_NS;
+                                if !bare_expired {
+                                    let mut target =
+                                        self.take_or_create_entity(obs.lineage_id, raw_ts, false);
+                                    let merge_ts =
+                                        Self::merge_entity_into(&synth_ent, &mut target, raw_ts);
+                                    let (le, am, _) = target.compute_fusion(merge_ts);
+                                    target.active_planes_cached = am.count_ones() as u8;
+                                    target.peak_log_e_q = target
+                                        .peak_log_e_q
+                                        .max((le.clamp(0.0, 60.0) * 1000.0) as u16);
+                                    let promote = target.latched
+                                        || synth_ent.latched
+                                        || le >= self.mode.thresholds().0
+                                        || target.hard_integrity
+                                        || target.hard_canary;
+                                    self.store_entity(target, promote);
+                                }
                             } else {
                                 self.store_entity(synth_ent, false);
                             }
@@ -1251,23 +1359,40 @@ impl MeshEngine {
             ent = EntityState::new(ekey, raw_ts);
             ent.is_synthetic = true;
         }
+        let effective_obs_role = if !matches!(obs.benign_role, BenignRole::None) {
+            obs.benign_role
+        } else if obs.pid > 0 {
+            self.lookup_exec_role(obs.pid, obs.start_ns)
+        } else {
+            BenignRole::None
+        };
+        let same_proc = obs.pid == 0
+            || ent.last_pid == 0
+            || (obs.pid == ent.last_pid && obs.start_ns == ent.last_start_ns);
         ent.last_seen_ns = ent_ts;
         if obs.pid > 0 {
             ent.last_pid = obs.pid;
             ent.last_start_ns = obs.start_ns;
         }
 
-        if obs.pid == 1 || obs.benign_role.is_esys() {
+        if obs.pid == 1 || effective_obs_role.is_esys() {
             ent.esys_protected = true;
-        } else if !matches!(obs.benign_role, BenignRole::None)
+            if effective_obs_role.is_esys() {
+                ent.benign_role = BenignRole::None;
+            }
+        } else if !same_proc {
+            // Different non-E_sys PID within a shared lineage never inherits parent E_sys/benign immunity.
+            ent.esys_protected = false;
+            ent.benign_role = effective_obs_role;
+        } else if !matches!(effective_obs_role, BenignRole::None)
             && matches!(ent.benign_role, BenignRole::None)
         {
-            ent.benign_role = obs.benign_role;
+            ent.benign_role = effective_obs_role;
         }
 
-        let obs_has_role = !matches!(obs.benign_role, BenignRole::None);
+        let obs_has_role = !matches!(effective_obs_role, BenignRole::None);
         let role = if obs_has_role {
-            obs.benign_role
+            effective_obs_role
         } else {
             ent.benign_role
         };
@@ -1384,14 +1509,7 @@ impl MeshEngine {
                 | "protect.rogue_bpf"
                 | "fusion.yara"
         );
-        let cached_exec_role = if card.pid > 0 {
-            self.exec_roles
-                .get(&(card.pid, card.start))
-                .copied()
-                .unwrap_or(BenignRole::None)
-        } else {
-            BenignRole::None
-        };
+        let cached_exec_role = self.lookup_exec_role(card.pid, card.start);
         let role = if target_file_denial {
             // Never confer a role from a target-file denial path; only allow verified Kind::Exec provenance.
             cached_exec_role

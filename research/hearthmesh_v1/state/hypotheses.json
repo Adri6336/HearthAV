@@ -387,7 +387,7 @@
   {
     "id": "H11",
     "title": "Third-Order Root-Cause Remediation of Law 5b Findings (RC-22..RC-27) & Final Hardening",
-    "status": "TESTING",
+    "status": "REVISED",
     "statement": "Clearing expired CauseSlots prior to canonical MAX_SLOTS_PER_PLANE=6 insertion and gating cross-plane moves on e_clamped > dest_victim_eff (RC-22), caching Kind::Exec verified provenance in bounded exec_roles via register_exec_role() in hearthd/MeshEngine (RC-23), structurally tagging full-64-bit SplitMix64 synthetic PID keys with pid_index_latch pruning on bare-PID reset (RC-24), requiring is_new_plane on third_plane_compromise (RC-25), gating Pipeline/Profile/HearthImmune recovery strictly on !mesh.learning_frozen (RC-26), and enforcing monotonic merge_ts = max(raw_ts, src.last_seen_ns, dst.last_seen_ns) in merge_entity_into (RC-27) will pass 28/28 Law 4 + 18/18 Law 5 + 16/16 Law 5b probes (62/62 PASS, 62/62 EQ parity), preserve 100.00% M6 score and <=512 KiB RAM, and achieve UNCONDITIONAL ACCEPT in an independent Law 5c unseen generalization audit.",
     "null_hypothesis": "H0: H11 remediation either fails any of the 62 prior Red-Team probes, breaks Rust<->Python parity, exceeds 512 KiB Rust L2 SRAM or 2,000 LOC monitor.py budgets, regresses M6 recall/BTFR/energy, or fails brand-new SHA-256-disjoint Law 5c unseen probes.",
     "metrics_targeted": [
@@ -400,7 +400,60 @@
       "PRVS",
       "ZREG"
     ],
-    "updated_at": "2026-12-26 19:12:23 UTC",
-    "created_at": "2026-12-26 19:12:23 UTC"
+    "updated_at": "2026-12-26 19:37:23 UTC",
+    "created_at": "2026-12-26 19:37:23 UTC",
+    "commit_sha": "ce32210",
+    "vm_evidence": {
+      "cross_plane_apt_recall_pct": 100.0,
+      "benign_workflow_fpr_pct": 0.0,
+      "mutual_cueing_efficacy_pct": 100.0,
+      "adversarial_cohesion_resilience_pct": 100.0,
+      "battery_energy_efficiency_pct": 100.0,
+      "fuzz_latency_resilience_pct": 100.0,
+      "event_p50_us": 0.02,
+      "event_p99_us": 0.922,
+      "privacy_safety_and_reversibility_pct": 100.0,
+      "zero_regression_pct": 100.0,
+      "overall_mesh_score_pct": 100.0,
+      "energy_j_hr": 0.07392,
+      "cpu_energy_j_hr": 0.0232,
+      "energy_reduction_vs_m1": 1306.7,
+      "quiescent_skip_pct": 98.5,
+      "idle_wakeups_hr": 0,
+      "fixed_memory_kib": 502.5,
+      "mean_ttd_ms": 2064.86,
+      "ttd_speedup_vs_m0": 23.01
+    },
+    "conclusion": "REVISED following Law 5c Independent Read-Only Red-Team Unseen Generalization Audit (Round 4, Verdict: REJECT). H11 closed all 27 prior root causes (RC-01..RC-27 verified live across Law 4 28/28, Law 5 18/18, and live RC-22..27) and achieved 100% Rust<->Python engine parity (78/78 EQ across Rounds 1-4; 502.5 KiB RAM). However, 16 brand-new SHA-256-disjoint Law 5c probes (0 overlap across 88 prior digests) uncovered 6 fourth-order root causes (RC-28..RC-33: 1 CRITICAL, 3 HIGH, 2 MEDIUM; 10/16 PASS, 6/16 FAIL): RC-28 sticky ent.esys_protected/benign_role surviving unverified execve + service.rs missing Kind::Execveat + Python write-only _exec_roles; RC-29 flat 256-entry exec_roles LRU without Esys priority tier or Kind::Exit pruning causing gnome-shell R3 lockout; RC-30 rejected cross-plane move else-branch deleting live cause from old plane (R3->R1 / Strict R4->R2); RC-31 derived fusion.major card overwriting primary Memory/Static/Network plane into Plane::Kernel (MemfdExec+Persistence R3->R1); RC-32 resolve_entity_key bypassing bare-PID UNVERIFIED_PID_TTL_NS (3s) on lineage_id>0 merge; RC-33 root-UID (uid=0) protect.rogue_bpf early continue in service.rs causing hearthd/monitor R5 split-brain. Escalating to H12 fourth-order root-cause remediation.",
+    "redteam_round4": {
+      "verdict": "REJECT",
+      "law4_confirmed": "28/28 PASS (28/28 EQ)",
+      "law5_confirmed": "18/18 PASS (18/18 EQ)",
+      "law5b_rc22_27_live": "6/6 closed on live H11 code",
+      "law5c_passed": 10,
+      "law5c_total": 16,
+      "parity": "78/78 EQ (0 divergences)",
+      "sha256_overlap": 0,
+      "root_causes": 6
+    }
+  },
+  {
+    "id": "H12",
+    "title": "Fourth-Order Root-Cause Remediation of Law 5c Findings (RC-28..RC-33) & Final Hardening",
+    "status": "TESTING",
+    "statement": "Binding exec provenance cleanly across Kind::Exec|Kind::Execveat and Kind::Exit with dedicated pinned esys_exec_roles(64) + exec_roles(192) (touch_get, 0 B extra RAM), active entity esys_protected/benign_role revocation on unverified exec transitions, and identical Rust/Python ingest lookup_exec_role() (RC-28, RC-29), making rejected cross-plane moves a pure no-op preserving old_plane monotonicity (RC-30), preserving specialized primary planes against generic Plane::Kernel/fusion.major downgrade (RC-31), enforcing bare-PID UNVERIFIED_PID_TTL_NS (3s) inside resolve_entity_key before lineage merge (RC-32), and freezing hearthd MeshEngine & Pipeline on root-UID (uid=0) protect.rogue_bpf before continue (RC-33) will pass 28/28 Law 4 + 18/18 Law 5 + 16/16 Law 5c probes with 100% Rust<->Python EQ parity, <=512 KiB RAM, 100.00% M6 score, and achieve UNCONDITIONAL ACCEPT in an independent Law 5d audit.",
+    "null_hypothesis": "H0: H12 remediation either fails any Law 4 (28), Law 5 (18), or Law 5c (16) probe, breaks Rust<->Python parity, exceeds 512 KiB Rust L2 SRAM or 2,000 LOC monitor.py budgets, regresses M6 recall/BTFR/energy, or fails brand-new SHA-256-disjoint Law 5d probes.",
+    "metrics_targeted": [
+      "CPDR",
+      "BTFR",
+      "CUEE",
+      "AERS",
+      "BEEP",
+      "FRLA",
+      "PRVS",
+      "ZREG"
+    ],
+    "updated_at": "2026-12-26 19:37:23 UTC",
+    "created_at": "2026-12-26 19:37:23 UTC"
   }
 ]

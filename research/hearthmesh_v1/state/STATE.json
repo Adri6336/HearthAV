@@ -2,15 +2,15 @@
   "program": "HearthMesh v1 (Session 7) \u2014 Cross-Subsystem Cohesion, Causal Orthogonal e-Fusion & VoI Active Sensing against AI APTs",
   "branch": "research/hearthmesh-v1",
   "started_at": "2026-12-26 17:34:54 UTC",
-  "updated_at": "2026-12-26 19:12:23 UTC",
+  "updated_at": "2026-12-26 19:37:23 UTC",
   "status": "RUNNING",
-  "current_phase": "Phase 9 \u00b7 Blue-Team H11 Third-Order Root-Cause Remediation (RC-22..RC-27)",
+  "current_phase": "Phase 10 \u00b7 Blue-Team H12 Fourth-Order Root-Cause Remediation (RC-28..RC-33)",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust/eBPF Lab (hearthav-lab:phase3)",
     "kernel": "Linux 6.8 KVM + Offline Rust 1.95.0 (hearthav-lab:phase3)",
-    "runs_completed": 8,
-    "last_run_at": "2026-12-26 18:54:16 UTC"
+    "runs_completed": 9,
+    "last_run_at": "2026-12-26 19:18:51 UTC"
   },
   "kpis": {
     "baseline": {
@@ -38,17 +38,17 @@
       "adversarial_cohesion_resilience_pct": 100.0,
       "battery_energy_efficiency_pct": 100.0,
       "fuzz_latency_resilience_pct": 100.0,
-      "event_p50_us": 0.021,
-      "event_p99_us": 0.939,
+      "event_p50_us": 0.02,
+      "event_p99_us": 0.922,
       "privacy_safety_and_reversibility_pct": 100.0,
       "zero_regression_pct": 100.0,
       "overall_mesh_score_pct": 100.0,
-      "energy_j_hr": 0.07413,
-      "cpu_energy_j_hr": 0.02341,
-      "energy_reduction_vs_m1": 1303.0,
+      "energy_j_hr": 0.07392,
+      "cpu_energy_j_hr": 0.0232,
+      "energy_reduction_vs_m1": 1306.7,
       "quiescent_skip_pct": 98.5,
       "idle_wakeups_hr": 0,
-      "fixed_memory_kib": 498.5,
+      "fixed_memory_kib": 502.5,
       "mean_ttd_ms": 2064.86,
       "ttd_speedup_vs_m0": 23.01
     }
@@ -97,9 +97,9 @@
     "research_branches": [
       {
         "name": "research/hearthmesh-v1",
-        "sha": "6aca988",
+        "sha": "ce32210",
         "when": "19 minutes ago",
-        "subject": "HearthMesh v1 (H10): unified exact-f64 cause-sourced OP-eFuse & Law 5 remediation (RC-13..RC-21)"
+        "subject": "HearthMesh v1 (H11): third-order Law 5b remediation (RC-22..RC-27)"
       },
       {
         "name": "research/hearthwall-v2",
@@ -126,9 +126,10 @@
         "subject": "docs(readme): bump Desktop to 4.1.0~rc2~dev6.4.5, document Custom Scanner v5 & refresh live GTK 3 screenshots"
       }
     ],
-    "commits_ahead_of_main": 3,
+    "commits_ahead_of_main": 4,
     "recent_commits": [
-      "6aca988 (HEAD -> research/hearthmesh-v1) HearthMesh v1 (H10): unified exact-f64 cause-sourced OP-eFuse & Law 5 remediation (RC-13..RC-21)",
+      "ce32210 (HEAD -> research/hearthmesh-v1) HearthMesh v1 (H11): third-order Law 5b remediation (RC-22..RC-27)",
+      "6aca988 HearthMesh v1 (H10): unified exact-f64 cause-sourced OP-eFuse & Law 5 remediation (RC-13..RC-21)",
       "36cfb0e HearthMesh v1 (H9): remediate all 12 Law 4 Red-Team root causes (RC-01..RC-12)",
       "1464604 feat(hearthmesh-v1): graduate H8 zero-unsafe Rust hearth-fusion::mesh, hearthd wire & Python cohesion (100% pre-RT, 0.068 J/hr, 0.243us p99)"
     ]

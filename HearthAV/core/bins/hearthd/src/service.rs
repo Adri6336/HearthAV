@@ -1494,13 +1494,27 @@ pub(super) fn run() -> Result<()> {
             if let Ok(Some(event)) = hearth_abi::Event::program_load(&frame) {
                 if !host.clients.contains_key(&event.uid) {
                     // Host-level requests stay outside every user's model.
-                    // Keep attribution in the private ledger only.
+                    // Keep attribution in the private ledger only, and freeze
+                    // host-side HearthMesh + Pipeline synchronously with desktop R5 (`RC-33`).
                     dirty |= host.record_ledger(
                         "protect.rogue_bpf",
                         json!({
                             "uid":event.uid, "pid":event.pid, "start":event.start, "ts":event.ts
                         }),
                     );
+                    host.mark_degraded();
+                    let _ = mesh.ingest(&hearth_fusion::mesh::MeshObservation {
+                        ts_ns: if event.ts > 0 { event.ts } else { now() },
+                        plane: hearth_fusion::mesh::Plane::Integrity,
+                        tactic: hearth_fusion::mesh::Tactic::PrivEsc,
+                        e_value: 15.0,
+                        pid: event.pid,
+                        start_ns: event.start,
+                        hard_invariant: true,
+                        telemetry_loss: true,
+                        ..Default::default()
+                    });
+                    pipeline.suspend_learning();
                     if last_host_audit.is_none_or(|t| t.elapsed() >= Duration::from_secs(60)) {
                         for client in host.clients.values_mut() {
                             client.push("protect.rogue_bpf", 0);
@@ -1554,39 +1568,51 @@ pub(super) fn run() -> Result<()> {
                 }
                 continue;
             };
-            let verified_pkg_path = hearth_abi::Event::decode(&frame)
-                .ok()
-                .filter(|ev| {
-                    ev.kind == hearth_abi::Kind::Exec && ev.reason == hearth_abi::Reason::None
-                })
-                .and_then(|ev| {
-                    let path = pipeline.package_path(ev.ts, ev.dev, ev.ino).map(str::to_owned);
+            let verified_pkg_path = hearth_abi::Event::decode(&frame).ok().and_then(|ev| {
+                if ev.reason != hearth_abi::Reason::None {
+                    return None;
+                }
+                if ev.kind == hearth_abi::Kind::Exec || ev.kind == hearth_abi::Kind::Execveat {
+                    let path = if ev.ino > 0 {
+                        pipeline.package_path(ev.ts, ev.dev, ev.ino).map(str::to_owned)
+                    } else {
+                        None
+                    };
                     mesh.register_exec_role(ev.pid, ev.start, path.as_deref().unwrap_or(""));
                     path
-                });
+                } else if ev.kind == hearth_abi::Kind::Exit {
+                    mesh.unregister_exec_role(ev.pid, ev.start);
+                    None
+                } else {
+                    None
+                }
+            });
+            let has_primary_card = cards.iter().any(|c| c.rule != "fusion.major");
             for c in cards {
                 if c.rule == "sensor.telemetry_loss" {
                     host.mark_degraded();
                 }
-                let mesh_verdict =
-                    mesh.ingest_fusion_card_with_path(&c, verified_pkg_path.as_deref());
-                if mesh_verdict.learning_frozen {
-                    pipeline.suspend_learning();
-                }
-                if mesh_verdict.response_level >= 3 && host.clients.contains_key(&c.uid) {
-                    dirty |= host.record_ledger_limited(
-                        &mut ledger_limiter,
-                        c.uid,
-                        mesh_verdict.rule_id,
-                        json!({
-                            "uid": c.uid,
-                            "pid": c.pid,
-                            "lineage": c.lineage,
-                            "level": mesh_verdict.response_level,
-                            "planes_mask": mesh_verdict.active_planes_mask,
-                            "tactics": mesh_verdict.tactic_count
-                        }),
-                    );
+                if !(has_primary_card && c.rule == "fusion.major") {
+                    let mesh_verdict =
+                        mesh.ingest_fusion_card_with_path(&c, verified_pkg_path.as_deref());
+                    if mesh_verdict.learning_frozen {
+                        pipeline.suspend_learning();
+                    }
+                    if mesh_verdict.response_level >= 3 && host.clients.contains_key(&c.uid) {
+                        dirty |= host.record_ledger_limited(
+                            &mut ledger_limiter,
+                            c.uid,
+                            mesh_verdict.rule_id,
+                            json!({
+                                "uid": c.uid,
+                                "pid": c.pid,
+                                "lineage": c.lineage,
+                                "level": mesh_verdict.response_level,
+                                "planes_mask": mesh_verdict.active_planes_mask,
+                                "tactics": mesh_verdict.tactic_count
+                            }),
+                        );
+                    }
                 }
                 let app_rule = host
                     .plane

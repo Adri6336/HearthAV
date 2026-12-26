@@ -790,24 +790,22 @@
       "parity_diffs": [],
       "failure_details": [],
       "python_outcome": {
-        "max_level": 2,
-        "final_level": 2,
-        "final_rule_id": "mesh.r2_defensive_prep",
-        "final_log_e": 3.5716,
+        "max_level": 3,
+        "final_level": 3,
+        "final_rule_id": "mesh.r3_corroborated_stasis",
+        "final_log_e": 3.7916,
         "final_active_planes": [
-          "kernel",
+          "memory",
           "static"
         ],
-        "final_tactic_count": 2,
-        "cues_emitted": 1,
-        "coalesced_wake_bursts": 1,
+        "final_tactic_count": 3,
+        "cues_emitted": 0,
+        "coalesced_wake_bursts": 0,
         "cues_clamped": 0,
         "learning_frozen": false,
         "cold_entities": 0,
         "latch_entities": 2,
-        "emitted_cue_counts": {
-          "cue.mem_inspect": 1
-        },
+        "emitted_cue_counts": {},
         "tagged": {
           "merged_phantom_tactic": {
             "response_level": 2,
@@ -823,17 +821,15 @@
             "skipped_fastpath": false
           },
           "merged_dropped_cause": {
-            "response_level": 2,
-            "log_e_total": 3.5716,
+            "response_level": 3,
+            "log_e_total": 3.7916,
             "active_planes": [
-              "kernel",
+              "memory",
               "static"
             ],
-            "tactic_count": 2,
-            "rule_id": "mesh.r2_defensive_prep",
-            "cues": [
-              "cue.mem_inspect"
-            ],
+            "tactic_count": 3,
+            "rule_id": "mesh.r3_corroborated_stasis",
+            "cues": [],
             "learning_frozen": false,
             "skipped_fastpath": false
           }
@@ -842,38 +838,34 @@
       },
       "rust_outcome": {
         "probe_id": "L5_08_MERGE_ENTITY_PHANTOM_TACTIC_AND_DROPPED_CAUSES",
-        "max_level": 2,
-        "final_level": 2,
-        "final_rule_id": "mesh.r2_defensive_prep",
-        "final_log_e": 3.5716,
+        "max_level": 3,
+        "final_level": 3,
+        "final_rule_id": "mesh.r3_corroborated_stasis",
+        "final_log_e": 3.7916,
         "final_active_planes": [
-          "kernel",
+          "memory",
           "static"
         ],
-        "final_tactic_count": 2,
-        "cues_emitted": 1,
-        "coalesced_wake_bursts": 1,
+        "final_tactic_count": 3,
+        "cues_emitted": 0,
+        "coalesced_wake_bursts": 0,
         "cues_clamped": 0,
         "learning_frozen": false,
         "cold_entities": 0,
         "latch_entities": 2,
         "fixed_memory_bytes": 514560,
-        "emitted_cue_counts": {
-          "cue.mem_inspect": 1
-        },
+        "emitted_cue_counts": {},
         "tagged": {
           "merged_dropped_cause": {
-            "response_level": 2,
-            "log_e_total": 3.5716,
+            "response_level": 3,
+            "log_e_total": 3.7916,
             "active_planes": [
-              "kernel",
+              "memory",
               "static"
             ],
-            "tactic_count": 2,
-            "rule_id": "mesh.r2_defensive_prep",
-            "cues": [
-              "cue.mem_inspect"
-            ],
+            "tactic_count": 3,
+            "rule_id": "mesh.r3_corroborated_stasis",
+            "cues": [],
             "learning_frozen": false,
             "skipped_fastpath": false
           },
@@ -977,7 +969,7 @@
             "/usr/lib/firefox/firefox": "browser",
             "": ""
           },
-          "service_rs_package_path_line": 1563,
+          "service_rs_package_path_line": 1577,
           "service_rs_has_kind_exec_guard": true,
           "dispatch_target_spoof_final_level": 4,
           "dispatch_target_spoof_final_rule": "mesh.r4_corroborated_heal",

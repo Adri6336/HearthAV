@@ -240,6 +240,95 @@ class TestHearthMeshProduction(unittest.TestCase):
             ))
             self.assertLessEqual(v_ff.response_level, 2)
 
+    def test_h12_law5c_rc28_to_rc32_regressions(self) -> None:
+        t0 = 90_000 * SEC
+
+        # RC-28: Python _exec_roles active read + unverified execve revokes sticky esys_protected
+        e28 = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        e28.register_exec_role(4200, 42000, "/usr/bin/gnome-shell")
+        e28.ingest(rules.MeshObservation(
+            ts_ns=t0, plane=rules.PLANE_MEMORY, tactic=rules.TAC_DEFENSE_EVASION,
+            e_value=5.2, pid=4200, start_ns=42000, lineage_id=420000, cause_key=920001,
+        ))
+        v_esys = e28.ingest(rules.MeshObservation(
+            ts_ns=t0 + 50 * MS, plane=rules.PLANE_NETWORK, tactic=rules.TAC_EXFIL_C2,
+            e_value=5.4, pid=4200, start_ns=42000, lineage_id=420000, cause_key=920002,
+        ))
+        self.assertEqual(v_esys.response_level, 2)
+        self.assertEqual(v_esys.rule_id, "mesh.esys_advisory_only")
+        e28.register_exec_role(4200, 42000, "")
+        v_imp = e28.ingest(rules.MeshObservation(
+            ts_ns=t0 + 200 * MS, plane=rules.PLANE_STATIC, tactic=rules.TAC_EXECUTION,
+            e_value=5.4, pid=4200, start_ns=42000, lineage_id=420000, cause_key=920003,
+        ))
+        self.assertGreaterEqual(v_imp.response_level, 3)
+        self.assertNotEqual(v_imp.rule_id, "mesh.esys_advisory_only")
+
+        # RC-29: Dedicated Esys exec_roles tier survives 260 /usr/bin/gcc build execs
+        e29 = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        e29.register_exec_role(4301, 43001, "/usr/bin/gnome-shell")
+        for i in range(260):
+            e29.register_exec_role(14300 + i, 50000 + i, "/usr/bin/gcc")
+        e29.ingest(rules.MeshObservation(
+            ts_ns=t0, plane=rules.PLANE_MEMORY, tactic=rules.TAC_DEFENSE_EVASION,
+            e_value=5.2, pid=4301, start_ns=43001, lineage_id=430001, cause_key=930001,
+        ))
+        v29 = e29.ingest(rules.MeshObservation(
+            ts_ns=t0 + 50 * MS, plane=rules.PLANE_NETWORK, tactic=rules.TAC_EXFIL_C2,
+            e_value=5.4, pid=4301, start_ns=43001, lineage_id=430001, cause_key=930002,
+        ))
+        self.assertEqual(v29.response_level, 2)
+        self.assertEqual(v29.rule_id, "mesh.esys_advisory_only")
+
+        # RC-30: Rejected cross-plane move preserves old_plane (no R3->R1 downgrade)
+        e30 = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        for j in range(6):
+            e30.ingest(rules.MeshObservation(
+                ts_ns=t0 + j * 10 * MS, plane=rules.PLANE_NETWORK, tactic=rules.TAC_EXFIL_C2,
+                e_value=6.0, pid=4501, start_ns=4501, lineage_id=450001, cause_key=950001 + j,
+            ))
+        pre30 = e30.ingest(rules.MeshObservation(
+            ts_ns=t0 + 100 * MS, plane=rules.PLANE_MEMORY, tactic=rules.TAC_DEFENSE_EVASION,
+            e_value=4.9, pid=4501, start_ns=4501, lineage_id=450001, cause_key=950099,
+        ))
+        self.assertGreaterEqual(pre30.response_level, 3)
+        post30 = e30.ingest(rules.MeshObservation(
+            ts_ns=t0 + 150 * MS, plane=rules.PLANE_NETWORK, tactic=rules.TAC_EXFIL_C2,
+            e_value=5.0, pid=4501, start_ns=4501, lineage_id=450001, cause_key=950099,
+        ))
+        self.assertGreaterEqual(post30.response_level, 3)
+        self.assertIn(rules.PLANE_MEMORY, post30.active_planes)
+
+        # RC-31: Generic Kernel summary never overwrites primary Memory plane
+        e31 = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        e31.ingest(rules.MeshObservation(
+            ts_ns=t0, plane=rules.PLANE_MEMORY, tactic=rules.TAC_DEFENSE_EVASION,
+            e_value=5.2, pid=4601, start_ns=4601, lineage_id=460001, cause_key=960001,
+        ))
+        e31.ingest(rules.MeshObservation(
+            ts_ns=t0, plane=rules.PLANE_KERNEL, tactic=rules.TAC_EXECUTION,
+            e_value=6.2, pid=4601, start_ns=4601, lineage_id=460001, cause_key=960001,
+        ))
+        v31 = e31.ingest(rules.MeshObservation(
+            ts_ns=t0 + SEC, plane=rules.PLANE_KERNEL, tactic=rules.TAC_PERSISTENCE,
+            e_value=4.8, pid=4601, start_ns=4601, lineage_id=460001, cause_key=960002,
+        ))
+        self.assertGreaterEqual(v31.response_level, 3)
+        self.assertIn(rules.PLANE_MEMORY, v31.active_planes)
+
+        # RC-32: Bare-PID 3s TTL enforced before lineage_id > 0 merge
+        e32 = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        e32.ingest(rules.MeshObservation(
+            ts_ns=t0, plane=rules.PLANE_MEMORY, tactic=rules.TAC_DEFENSE_EVASION,
+            e_value=6.0, pid=70801, start_ns=0, lineage_id=0, cause_key=980001,
+        ))
+        v32 = e32.ingest(rules.MeshObservation(
+            ts_ns=t0 + 3600 * SEC, plane=rules.PLANE_STATIC, tactic=rules.TAC_EXECUTION,
+            e_value=5.4, pid=70801, start_ns=0, lineage_id=708001, cause_key=980002,
+        ))
+        self.assertLess(v32.response_level, 3)
+        self.assertNotIn(rules.PLANE_MEMORY, v32.active_planes)
+
 
 if __name__ == "__main__":
     unittest.main()
