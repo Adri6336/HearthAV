@@ -24,8 +24,8 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **169** (144,393 LOC) / **151** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (153,272 LOC across 221 `.rs` files) |
+| Root Python Modules (non-test / test) | **169** (144,405 LOC) / **151** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (153,399 LOC across 221 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **116** `SEC(...)` hooks / **38** ABI static asserts |
 | Python `ctypes` FFI Bridges | **15** modules |
@@ -163,7 +163,7 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | **1,962** | `bash_inspector` | — |
 | [`scanner.py`](../../src/scanning/scanner.py) | **1,920** | `scanning_engines` | — |
 | [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | **1,902** | `scanning_engines` | — |
-| [`hearth_mesh.py`](../../src/monitoring/hearth_mesh.py) | **1,884** | `monitoring_response` | — |
+| [`hearth_mesh.py`](../../src/monitoring/hearth_mesh.py) | **1,889** | `monitoring_response` | — |
 | [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | **1,861** | `bash_inspector` | — |
 | [`hearth_immune_persist.py`](../../src/immune/hearth_immune_persist.py) | **1,821** | `hearth_immune` | [`heal`](../../src/immune/hearth_immune_persist.py#L1449-L1762) (314) |
 

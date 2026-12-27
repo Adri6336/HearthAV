@@ -13,9 +13,15 @@
 //! Implemented in pure zero-dependency `#![forbid(unsafe_code)]` Rust using
 //! FIPS 180-4 SHA-256 and RFC 2104 HMAC-SHA256 with constant-time MAC check.
 
-use super::cluster::{ClusterContrib, SessionCluster, CLUSTER_CONTRIB_SLOTS};
+use super::cluster::{
+    ClusterContrib, SessionCluster, CLUSTER_CONTRIB_SLOTS, MAX_CLUSTERS,
+    MAX_CLUSTER_CONTRIB_PER_PID,
+};
 use super::efuse::{CauseSlot, EntityState, Plane, Tactic, CAUSE_RING_SLOTS, MAX_PLANE_E, PLANE_COUNT};
 use super::{BridgeEntry, MeshEngine};
+
+/// Maximum tolerated forward clock skew (`60 s`) for `saved_boottime_ns` (`RC2-06`).
+pub const CHECKPOINT_MAX_FUTURE_SKEW_NS: u64 = 60_000_000_000;
 
 /// 8-byte envelope header magic.
 pub const CHECKPOINT_MAGIC: [u8; 8] = *b"HMESHV2\0";
@@ -252,9 +258,13 @@ pub(super) fn export_checkpoint(
     }
     let mut payload = Vec::with_capacity(4096);
 
-    // 1. Entities (latched + hard invariant first, highest peak_log_e_q first).
-    let mut entities: Vec<&EntityState> = engine.latch.values().collect();
-    entities.sort_by_key(|b| std::cmp::Reverse(b.latch_priority()));
+    // 1. Entities (latched + cold, sorted with latched/hard invariants & highest peak_log_e_q first, matching Python).
+    let mut entities: Vec<&EntityState> = engine
+        .latch
+        .values()
+        .chain(engine.cold.map.values().map(|(_, v)| v))
+        .collect();
+    entities.sort_by_key(|b| std::cmp::Reverse((b.latched, b.latch_priority())));
     let mut ent_bytes = Vec::new();
     let mut ent_count = 0u16;
     for ent in entities {
@@ -290,10 +300,17 @@ pub(super) fn export_checkpoint(
         ent_bytes.push(flags);
         ent_bytes.push(slots.len() as u8);
         for s in slots {
+            // Pack `primary_tactic` (0..10 encoded as 1..10, 0 = unset) in bits 12..16 (`RC2-03`).
+            let pt_bits = if s.primary_tactic < 10 {
+                (u16::from(s.primary_tactic) + 1) << 12
+            } else {
+                0
+            };
+            let tactics_wire = (s.tactics_mask & 0x03FF) | pt_bits;
             ent_bytes.extend_from_slice(&s.cause_key.to_le_bytes());
             ent_bytes.extend_from_slice(&s.peak_e.min(MAX_PLANE_E).to_le_bytes());
             ent_bytes.extend_from_slice(&s.last_ts_ns.to_le_bytes());
-            ent_bytes.extend_from_slice(&s.tactics_mask.to_le_bytes());
+            ent_bytes.extend_from_slice(&tactics_wire.to_le_bytes());
             ent_bytes.push(s.plane);
         }
         ent_count = ent_count.saturating_add(1);
@@ -418,6 +435,9 @@ pub(super) fn import_checkpoint(
     }
     let _boot_offset_ns = r.u64()?;
     let saved_bt = r.u64()?;
+    if saved_bt > now_boottime_ns.saturating_add(CHECKPOINT_MAX_FUTURE_SKEW_NS) {
+        return Err("checkpoint timestamp in future");
+    }
     let payload_len = r.u32()? as usize;
     if payload_len != body_len - CHECKPOINT_HEADER_LEN || payload_len > MAX_PAYLOAD_LEN {
         return Err("checkpoint payload length mismatch");
@@ -447,7 +467,17 @@ pub(super) fn import_checkpoint(
             let ck = r.u64()?;
             let peak_e = r.f64_pos(false)?;
             let ts_raw = r.u64()?;
-            let tactics_mask = r.u16()?;
+            let tactics_wire = r.u16()?;
+            let raw_pt = (tactics_wire >> 12) & 0x0F;
+            if (tactics_wire & 0x0C00) != 0 || raw_pt > 10 {
+                return Err("checkpoint invalid tactic");
+            }
+            let tactics_mask = tactics_wire & 0x03FF;
+            let primary_tactic = if raw_pt == 0 {
+                0xFF
+            } else {
+                (raw_pt - 1) as u8
+            };
             let plane_u8 = r.u8()?;
             if Plane::from_u8(plane_u8).is_none() {
                 return Err("checkpoint invalid plane");
@@ -463,7 +493,7 @@ pub(super) fn import_checkpoint(
                     tactics_mask,
                     seq: (sidx + 1) as u16,
                     plane: plane_u8,
-                    primary_tactic: 0xFF,
+                    primary_tactic,
                 };
             }
         }
@@ -500,7 +530,10 @@ pub(super) fn import_checkpoint(
     }
 
     let cl_count = r.u16()? as usize;
-    let mut parsed_clusters: Vec<SessionCluster> = Vec::with_capacity(cl_count.min(128));
+    if cl_count > MAX_CLUSTERS {
+        return Err("checkpoint cluster count out of bounds");
+    }
+    let mut parsed_clusters: Vec<SessionCluster> = Vec::with_capacity(cl_count.min(MAX_CLUSTERS));
     for _ in 0..cl_count {
         let session_key = r.u64()?;
         if session_key == 0 {
@@ -528,8 +561,11 @@ pub(super) fn import_checkpoint(
             let _ = tactic_from_u8(tactic_u8)?;
             let log_e = r.f64_pos(true)?;
             let ts_raw = r.u64()?;
-            if pid == 0 {
-                return Err("checkpoint zero cluster pid");
+            if pid <= 1 {
+                return Err("checkpoint invalid cluster pid");
+            }
+            if !log_e.is_finite() || !(0.0..=MAX_CLUSTER_CONTRIB_PER_PID).contains(&log_e) {
+                return Err("checkpoint invalid cluster log_e");
             }
             if let Some(dst) = cluster.contribs.get_mut(cidx) {
                 *dst = ClusterContrib {
@@ -563,8 +599,9 @@ pub(super) fn import_checkpoint(
     for (ino, entry) in parsed_inos {
         engine.inode_bridge.insert(ino, entry, now_boottime_ns);
     }
+    let mode_r3 = engine.mode.thresholds().2;
     for cluster in parsed_clusters {
-        engine.clusters.store(cluster, now_boottime_ns);
+        engine.clusters.store_with_thresh(cluster, now_boottime_ns, mode_r3);
     }
     Ok(())
 }
