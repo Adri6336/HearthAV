@@ -120,6 +120,10 @@ pub const LABELS: &[(&str, u32)] = &[
     ("tasks.json", 53),            // TASKS_JSON
     ("sitecustomize.py", 54),      // PYTHON_HOOK
     ("usercustomize.py", 54),      // PYTHON_HOOK
+    ("environment.d", 55),         // ENV_DIR
+    ("bin", 56),                   // LOCAL_BIN (.local/bin)
+    (".codex", 57),                // AGENT_DIR
+    (".gemini", 57),               // AGENT_DIR
 ];
 // lsm/config.c fallback names for unresolved paths.
 pub const NAMES: &[(&str, u32)] = &[
@@ -177,5 +181,6 @@ pub const NAMES: &[(&str, u32)] = &[
     ("uv.toml", 8),                // STARTUP
     ("sitecustomize.py", 8),       // STARTUP
     ("usercustomize.py", 8),       // STARTUP
+    ("environment.d", 8),          // STARTUP
     ("credentials.toml", 7),       // DEVELOPER
 ];

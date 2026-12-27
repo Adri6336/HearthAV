@@ -36,7 +36,7 @@ enum label {
     INTERPRETER_NAME, MIMEAPPS, APPLICATIONS, USER_GENERATORS, FISH_DIR,
     NMH_DIR, LIBREWOLF, CONTAINERS_DIR, GNOME_SHELL, EXTENSIONS_DIR,
     DCONF_DIR, CARGO_DIR, CARGO_CRED, TOOL_CONFIG, PIP_DIR, PIP_CONFIG,
-    UV_DIR, UV_CONFIG, TASKS_JSON, PYTHON_HOOK
+    UV_DIR, UV_CONFIG, TASKS_JSON, PYTHON_HOOK, ENV_DIR, LOCAL_BIN, AGENT_DIR
 };
 
 // Internal marker. Never publish this category. Ordinary browser state and
@@ -75,6 +75,8 @@ static inline __u32 home_class_ex(__u32 top, __u32 second, __u32 third,
         return depth == 2 && leaf == TOOL_CONFIG ? PERSISTENCE : OTHER;
     case PIP_DIR: return depth == 2 && leaf == PIP_CONFIG ? PERSISTENCE : OTHER;
     case CLAUDE_DIR: return depth == 2 && leaf == CLAUDE_SETTINGS ? SENSITIVE_PERSISTENCE : OTHER;
+    case AGENT_DIR: return SENSITIVE_PERSISTENCE;
+    case LOCAL_DIR: return second == LOCAL_BIN ? SENSITIVE_PERSISTENCE : OTHER;
     case STARTUP:
     case MCP: return depth == 1 ? PERSISTENCE : OTHER;
     case EDITOR: return leaf == MCP ? PERSISTENCE : OTHER;
@@ -93,11 +95,11 @@ static inline __u32 home_class_ex(__u32 top, __u32 second, __u32 third,
         }
         if (second == CLOUD_DIR) return CREDENTIAL;
         if (second == AUTOSTART || second == SYSTEMD || second == DCONF_DIR ||
-            (depth == 2 && second == MIMEAPPS))
+            second == ENV_DIR || (depth == 2 && second == MIMEAPPS))
             return SENSITIVE_PERSISTENCE;
         if (second == CONTAINERS_DIR && third == SYSTEMD) return SENSITIVE_PERSISTENCE;
         if ((second == FISH && (leaf == FISH_INIT || third == FISH_DIR)) ||
-            (second == CONFIGURED_TOOL && (leaf == MCP || leaf == TASKS_JSON)) ||
+            (second == CONFIGURED_TOOL && (leaf == MCP || leaf == TASKS_JSON || leaf == CLAUDE_SETTINGS)) ||
             (second == PIP_DIR && leaf == PIP_CONFIG) ||
             (second == UV_DIR && leaf == UV_CONFIG) ||
             (second == SOURCE && depth == 3 && leaf == TOOL_CONFIG))

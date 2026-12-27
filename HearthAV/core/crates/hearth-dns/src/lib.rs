@@ -109,12 +109,49 @@ pub fn agent_default_domains() -> &'static [&'static str] {
     ]
 }
 
+/// Multi-label public suffixes and shared multi-tenant hosting suffixes that
+/// must never be wildcarded (`*.<suffix>`), preventing overly broad DNS grants.
+const BLOCKED_WILDCARD_PUBLIC_SUFFIXES: &[&str] = &[
+    "co.uk",
+    "org.uk",
+    "ac.uk",
+    "gov.uk",
+    "com.au",
+    "net.au",
+    "org.au",
+    "co.jp",
+    "ne.jp",
+    "or.jp",
+    "com.br",
+    "com.cn",
+    "co.in",
+    "co.nz",
+    "co.za",
+    "github.io",
+    "gitlab.io",
+    "pages.dev",
+    "vercel.app",
+    "netlify.app",
+    "workers.dev",
+    "appspot.com",
+    "herokuapp.com",
+    "cloudfront.net",
+    "amazonaws.com",
+    "azurewebsites.net",
+    "storage.googleapis.com",
+];
+
+fn is_blocked_public_suffix_wildcard(apex: &str) -> bool {
+    BLOCKED_WILDCARD_PUBLIC_SUFFIXES.contains(&apex)
+}
+
 /// Validate either an exact hostname (`api.example.org`) or a wildcard suffix
 /// pattern (`*.crates.io`) while rejecting internal TLDs, DoH/DoT resolvers,
-/// IP literals, single-label wildcards, and malformed labels.
+/// IP literals, single-label wildcards, broad multi-label public-suffix
+/// wildcards (`*.co.uk`, `*.github.io`, etc.), and malformed labels.
 pub fn valid_domain_rule(entry: &str) -> bool {
     if let Some(apex) = entry.strip_prefix("*.") {
-        valid(apex)
+        valid(apex) && !is_blocked_public_suffix_wildcard(apex)
     } else {
         valid(entry)
     }
@@ -930,6 +967,9 @@ mod suffix_tests {
             "*.pythonhosted.org",
             "*.anthropic.com",
             "*.openai.com",
+            "*.googleapis.com",
+            "*.example.co.uk",
+            "myorg.github.io",
         ] {
             assert!(valid_domain_rule(ok), "expected valid rule: {ok}");
         }
@@ -947,6 +987,33 @@ mod suffix_tests {
             "foo.*.crates.io",
             "*.1.2.3.4",
             "*.CRATES.IO",
+            "*.co.uk",
+            "*.org.uk",
+            "*.ac.uk",
+            "*.gov.uk",
+            "*.com.au",
+            "*.net.au",
+            "*.org.au",
+            "*.co.jp",
+            "*.ne.jp",
+            "*.or.jp",
+            "*.com.br",
+            "*.com.cn",
+            "*.co.in",
+            "*.co.nz",
+            "*.co.za",
+            "*.github.io",
+            "*.gitlab.io",
+            "*.pages.dev",
+            "*.vercel.app",
+            "*.netlify.app",
+            "*.workers.dev",
+            "*.appspot.com",
+            "*.herokuapp.com",
+            "*.cloudfront.net",
+            "*.amazonaws.com",
+            "*.azurewebsites.net",
+            "*.storage.googleapis.com",
         ] {
             assert!(!valid_domain_rule(bad_rule), "expected rejected rule: {bad_rule}");
         }

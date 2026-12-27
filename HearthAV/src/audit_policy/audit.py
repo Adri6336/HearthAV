@@ -499,8 +499,11 @@ def history_errors():
 
 def _verify_write_authority(tool, arguments, writer, *, require_physical_touch, authority_verifier):
     """Enforce out-of-band physical-touch or local-console Polkit approval for write decisions."""
-    if not require_physical_touch and authority_verifier is None:
+    gate = authority_gate.AuthorityGate(STATE)
+    enrolled = gate.has_enrolled_file()
+    if not enrolled and not require_physical_touch and authority_verifier is None:
         return None
+    domain = "cli" if writer == "cli" else "mcp"
     mark = tool == "hearthav_mark_safe"
     digest = authority_gate.target_digest(
         writer, tool, arguments["id"], arguments["review_token"], mark
@@ -511,7 +514,7 @@ def _verify_write_authority(tool, arguments, writer, *, require_physical_touch, 
         except TypeError:
             res = authority_verifier(tool, dict(arguments))
     else:
-        res = authority_gate.AuthorityGate(STATE).authorize("mcp", tool, digest)
+        res = gate.authorize(domain, tool, digest)
     if isinstance(res, authority_gate.GateResult):
         ok, method, reason = res.ok, res.method, res.reason
     elif isinstance(res, bool):
@@ -547,7 +550,8 @@ def invoke(tool, arguments, details=False, *, writer=None, require_physical_touc
             if writer not in ("mcp", "cli"):
                 raise AuditError("read_only", "Decision tools must be enabled by the host.")
             mark = tool == "hearthav_mark_safe"
-            if require_physical_touch or authority_verifier is not None:
+            enrolled = authority_gate.AuthorityGate(STATE).has_enrolled_file()
+            if enrolled or require_physical_touch or authority_verifier is not None:
                 # Fail closed on ineligible or stale-token writes BEFORE prompting the user (anti-prompt-bombing).
                 with history() as db:
                     rule = "rule_id" if ledger.has_rule_ids(db) else "NULL"
@@ -711,11 +715,16 @@ def cli(argv, *, export_report=None):
                 invalid("Use --allow-decisions with config or schema only.")
             if details and action in ("triage", "investigate"):
                 invalid("Investigation views are always redacted.")
+            cli_touch = action in ("mark-safe", "undo-safe") and (
+                authority_gate.AuthorityGate(STATE).has_enrolled_file()
+                or any(os.environ.get(k) for k in ("SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"))
+            )
             out = invoke({"activity": "hearthav_activity", "security": "hearthav_security",
                           "triage": "hearthav_triage", "investigate": "hearthav_investigate",
                           "summary": "hearthav_summary", "list": "hearthav_list_events",
                           "get": "hearthav_get_event", "mark-safe": "hearthav_mark_safe",
-                          "undo-safe": "hearthav_undo_safe"}[action], params, details, writer="cli")
+                          "undo-safe": "hearthav_undo_safe"}[action], params, details,
+                         writer="cli", require_physical_touch=cli_touch)
         print(json.dumps(out, ensure_ascii=True, indent=2))
         return 0
     except AuditError as exc:

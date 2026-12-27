@@ -804,13 +804,21 @@ def request_live_reset_breaker(
         reply = json.loads(raw.decode("ascii"))
     except (UnicodeDecodeError, ValueError, json.JSONDecodeError):
         return None
-    if (
-        isinstance(reply, dict)
-        and reply.get("ok") is True
-        and reply.get("cmd") == "reset_breaker"
-        and type(reply.get("reset")) is bool
-    ):
-        return reply
+    if isinstance(reply, dict):
+        if (
+            reply.get("ok") is True
+            and reply.get("cmd") == "reset_breaker"
+            and type(reply.get("reset")) is bool
+        ):
+            return reply
+        if reply.get("ok") is False:
+            return {
+                "ok": False,
+                "cmd": "reset_breaker",
+                "reset": False,
+                "error": str(reply.get("error", "unauthorized")),
+                "handled_by": "live_monitor",
+            }
     return None
 
 
@@ -1000,7 +1008,10 @@ class ImmuneControlServer:
                         _send_unauthorized(conn)
                         continue
                     if verify_undo_auth is not None:
-                        undo_ok = bool(verify_undo_auth(auth_tok, inc_id))
+                        try:
+                            undo_ok = bool(verify_undo_auth(auth_tok, inc_id, touch_proof))
+                        except TypeError:
+                            undo_ok = bool(verify_undo_auth(auth_tok, inc_id))
                     elif sign_key is not None:
                         undo_ok = verify_thaw_token(
                             sign_key,
@@ -1009,7 +1020,7 @@ class ImmuneControlServer:
                             True,
                             consume=True,
                             consumed_nonces=consumed_nonces,
-                            allowed_actions=("undo", "thaw"),
+                            allowed_actions=("undo",),
                             ignore_false_positive=True,
                         )
                     else:
@@ -1046,7 +1057,10 @@ class ImmuneControlServer:
                     _send_unauthorized(conn)
                     continue
                 if verify_auth is not None:
-                    auth_ok = bool(verify_auth(auth_tok, inc_id, fp))
+                    try:
+                        auth_ok = bool(verify_auth(auth_tok, inc_id, fp, touch_proof))
+                    except TypeError:
+                        auth_ok = bool(verify_auth(auth_tok, inc_id, fp))
                 elif sign_key is not None:
                     auth_ok = verify_thaw_token(
                         sign_key,
@@ -1069,6 +1083,11 @@ class ImmuneControlServer:
                     )
                 else:
                     thawed, ml_frozen = handle_thaw(inc_id, fp)
+                if not thawed and not verify_immune_authority(
+                    self.state_dir, "thaw", inc_id, touch_proof=touch_proof, consume=False
+                ):
+                    _send_unauthorized(conn)
+                    continue
                 reply = {
                     "ok": True,
                     "incident_id": inc_id,

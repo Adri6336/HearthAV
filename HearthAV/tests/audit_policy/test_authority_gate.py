@@ -219,6 +219,63 @@ class AuthorityGateCryptoAndStateTests(unittest.TestCase):
         self.assertEqual(res_corrupt.reason, "authority_config_corrupt")
         self.assertEqual(pk_called, [])
 
+    def test_state_unlink_fails_closed_and_root_anchor_pins_key(self):
+        digest = ag.target_digest("mcp", "hearthav_mark_safe", 99)
+        ch = self.gate.create_challenge("mcp", "hearthav_mark_safe", digest)
+        pub_line, sig_pem = make_sk_keypair_and_sig(self.seed, ch, counter=5)
+        self.gate.enroll_fido2(pub_line, verify_required=True)
+
+        # First proof consumes counter 5 and stores pubkey_sha256 in state.
+        r1 = self.gate.authorize("mcp", "hearthav_mark_safe", digest, proof={"challenge": ch.text, "signature": sig_pem})
+        self.assertTrue(r1.ok)
+        st_doc = json.loads(self.gate.state_path.read_text(encoding="ascii"))
+        self.assertEqual(st_doc["last_counter"], 5)
+        self.assertIn("pubkey_sha256", st_doc)
+
+        # Unlinking authority-state.json MUST fail closed (never reset counter to 0!).
+        self.gate.state_path.unlink()
+        r_unlink = self.gate.authorize("mcp", "hearthav_mark_safe", digest, proof={"challenge": ch.text, "signature": sig_pem})
+        self.assertFalse(r_unlink.ok)
+        self.assertEqual(r_unlink.reason, "authority_state_missing")
+
+        # State with mismatched pubkey_sha256 MUST fail closed!
+        st_doc["pubkey_sha256"] = "0" * 64
+        st_doc["last_counter"] = 0
+        self.gate.state_path.write_text(json.dumps(st_doc), encoding="ascii")
+        os.chmod(self.gate.state_path, 0o600)
+        ch2 = self.gate.create_challenge("mcp", "hearthav_mark_safe", digest)
+        _, sig2 = make_sk_keypair_and_sig(self.seed, ch2, counter=6)
+        r_mismatch = self.gate.authorize("mcp", "hearthav_mark_safe", digest, proof={"challenge": ch2.text, "signature": sig2})
+        self.assertFalse(r_mismatch.ok)
+        self.assertEqual(r_mismatch.reason, "authority_state_key_mismatch")
+
+        # Root-owned /etc/hearthd/authority.pub pins enrolled key and rejects same-UID override!
+        anchor = Path(self._tmp.name) / "authority.pub"
+        anchor.write_text(pub_line + "\n", encoding="ascii")
+        os.chmod(anchor, 0o644)
+        real_fstat = os.fstat
+
+        def fake_root_fstat(fd):
+            st = real_fstat(fd)
+            return SimpleNamespace(
+                st_mode=st.st_mode, st_nlink=st.st_nlink, st_uid=0, st_size=st.st_size
+            )
+
+        anchored_gate = ag.AuthorityGate(
+            self.state,
+            boot_id_provider=lambda: self.boot_id,
+            clock_ns_provider=lambda: self.now_ns,
+            system_anchor_path=anchor,
+        )
+        other_pub, _ = make_sk_keypair_and_sig(b"\x99" * 32, ch2, counter=1)
+        with patch.object(os, "fstat", side_effect=fake_root_fstat):
+            self.assertTrue(anchored_gate.has_system_anchor())
+            loaded = anchored_gate.load_enrolled_key()
+            self.assertIsNotNone(loaded)
+            self.assertEqual(loaded.openssh_line, ag.parse_sk_pubkey(pub_line).openssh_line)
+            with self.assertRaises(PermissionError):
+                anchored_gate.enroll_fido2(other_pub)
+
     def test_polkit_fallback_policy_xml_and_3tuple_console_checks(self):
         policy_path = ROOT / "system" / "org.hearthav.authority.policy"
         self.assertTrue(policy_path.is_file())
@@ -364,6 +421,28 @@ class McpIndirectPromptInjectionTests(unittest.TestCase):
         self.assertTrue(replies3[1]["result"]["structuredContent"]["decision"]["marked_safe"])
         self.assertEqual(len(approved_digests), 1)
 
+    def test_cli_mark_safe_and_undo_safe_enforce_enrolled_fido2(self):
+        # Enrolling FIDO2 in STATE MUST force audit.cli mark-safe / undo-safe to fail closed!
+        seed = b"\x52" * 32
+        gate = ag.AuthorityGate(self.state)
+        pub_line, _ = make_sk_keypair_and_sig(seed, b"x", counter=1)
+        gate.enroll_fido2(pub_line, verify_required=True)
+
+        token = audit.invoke("hearthav_get_event", {"id": 1})["decision"]["review_token"]
+        buf = io.StringIO()
+        with patch("sys.stdout", buf):
+            rc = audit.cli(["mark-safe", "1", "--review-token", token])
+        self.assertEqual(rc, 2)
+        err = json.loads(buf.getvalue())
+        self.assertEqual(err["error"]["code"], "authorization_required")
+        self.assertFalse(audit.invoke("hearthav_get_event", {"id": 1})["decision"]["marked_safe"])
+
+        buf_undo = io.StringIO()
+        with patch("sys.stdout", buf_undo):
+            rc_u = audit.cli(["undo-safe", "1", "--review-token", token])
+        self.assertEqual(rc_u, 2)
+        self.assertEqual(json.loads(buf_undo.getvalue())["error"]["code"], "authorization_required")
+
 
 @unittest.skipUnless(hi.available(), "HearthImmune native library unavailable")
 class ImmuneAuthorityAndBreakerResetTests(unittest.TestCase):
@@ -446,26 +525,61 @@ class ImmuneAuthorityAndBreakerResetTests(unittest.TestCase):
         self.assertFalse(self.eng.circuit_breaker.is_open)
 
     def test_live_ipc_reset_breaker_roundtrip(self):
+        import threading
+        import time
+
         self.eng.circuit_breaker.record_false_positive_undo("lin-a")
         self.eng.circuit_breaker.record_false_positive_undo("lin-b")
         self.assertTrue(self.eng.circuit_breaker.is_open)
         self.assertTrue(self.eng.start_control_server())
 
-        tok = hi_ipc.mint_thaw_token(self.key, "circuit-breaker", False, action="reset_breaker")
-        import threading
+        # 1. Without FIDO2 or local Polkit approval, live IPC reset_breaker MUST fail closed (RC-06)!
+        tok_no_touch = hi_ipc.mint_thaw_token(self.key, "circuit-breaker", False, action="reset_breaker")
+        denied_replies: list[dict | None] = []
+        with patch.dict(os.environ, {}, clear=True):
+            t0 = threading.Thread(
+                target=lambda: denied_replies.append(
+                    hi_ipc.request_live_reset_breaker(self.state, reason="ipc_no_touch", auth_token=tok_no_touch)
+                )
+            )
+            t0.start()
+            deadline = time.monotonic() + 1.0
+            while time.monotonic() < deadline and t0.is_alive():
+                self.eng.poll_control()
+                time.sleep(0.01)
+            t0.join(timeout=2.0)
+        self.assertEqual(len(denied_replies), 1)
+        self.assertIsNotNone(denied_replies[0])
+        self.assertFalse(denied_replies[0]["reset"])
+        self.assertTrue(self.eng.circuit_breaker.is_open)
 
+        # 2. With enrolled FIDO2 + valid touch_proof + HMAC token, live IPC reset_breaker succeeds!
+        auth_dir = self.state.parent
+        seed = b"\x88" * 32
+        gate = ag.AuthorityGate(auth_dir)
+        digest = ag.target_digest("immune", "reset_breaker", "circuit-breaker")
+        ch = gate.create_challenge("immune", "reset_breaker", digest)
+        pub_line, sig_pem = make_sk_keypair_and_sig(seed, ch, counter=4)
+        gate.enroll_fido2(pub_line, verify_required=True)
+
+        tok = hi_ipc.mint_thaw_token(self.key, "circuit-breaker", False, action="reset_breaker")
         replies = []
         t = threading.Thread(
             target=lambda: replies.append(
-                hi_ipc.request_live_reset_breaker(self.state, reason="ipc_reset", auth_token=tok)
+                hi_ipc.request_live_reset_breaker(
+                    self.state,
+                    reason="ipc_reset",
+                    auth_token=tok,
+                    touch_proof={"challenge": ch.text, "signature": sig_pem},
+                )
             )
         )
         t.start()
-        deadline = __import__("time").monotonic() + 2.0
+        deadline = time.monotonic() + 2.0
         handled = []
-        while __import__("time").monotonic() < deadline and not handled:
+        while time.monotonic() < deadline and not handled:
             handled = self.eng.poll_control()
-            __import__("time").sleep(0.01)
+            time.sleep(0.01)
         t.join(timeout=2.0)
 
         self.assertEqual(len(handled), 1)
@@ -474,6 +588,20 @@ class ImmuneAuthorityAndBreakerResetTests(unittest.TestCase):
         self.assertIsNotNone(replies[0])
         self.assertTrue(replies[0]["reset"])
         self.assertFalse(self.eng.circuit_breaker.is_open)
+
+        # 3. Cross-action replay: action="thaw" token MUST be rejected by undo_incident (RC-06)!
+        thaw_tok = hi_ipc.mint_thaw_token(self.key, "inc-cross", False, action="thaw")
+        undo_ch = gate.create_challenge("immune", "undo", ag.target_digest("immune", "undo", "inc-cross"))
+        _, undo_sig = make_sk_keypair_and_sig(seed, undo_ch, counter=5)
+        rcpt = self.eng.undo_incident(
+            "inc-cross",
+            actor="user",
+            auth_token=thaw_tok,
+            require_auth=True,
+            touch_proof={"challenge": undo_ch.text, "signature": undo_sig},
+        )
+        self.assertEqual(rcpt.failed.get("auth"), "invalid_auth_token")
+        self.assertEqual(rcpt.restored_count, 0)
 
 
 if __name__ == "__main__":

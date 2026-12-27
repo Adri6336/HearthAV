@@ -18,8 +18,11 @@ use std::{
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 pub const RECORD: &str = "/run/hearthav-core-transition";
 pub const AUTHORITY_KEY: &str = "/etc/hearthd/authority.sk.pub";
-pub const AUTHORITY_STATE: &str = "/run/hearthav-authority-state";
+/// Persistent root-owned monotonic counter and consumed-nonce state (survives reboot).
+pub const AUTHORITY_STATE: &str = "/var/lib/hearthd/authority-state";
 pub const AUTHORITY_PREFIX: &str = "hearth-authority-v1";
+pub const UNLOCK_AUTHORITY_HEADER: &str = "hearth-authority-unlock-v1";
+pub const UNLOCK_POLKIT_HEADER: &str = "hearth-polkit-unlock-v1";
 pub const SSHSIG_NAMESPACE: &str = "hearthav-authority-v1";
 pub const SK_ED25519_TYPE: &str = "sk-ssh-ed25519@openssh.com";
 pub const FIDO_FLAG_UP: u8 = 0x01;
@@ -27,8 +30,9 @@ pub const FIDO_FLAG_UV: u8 = 0x04;
 pub const MAX_AUTHORITY_TTL_NS: u64 = 120 * 1_000_000_000;
 const KEY: &str = "/etc/hearthd/upgrade.pub";
 const MAX_STATE_NONCES: usize = 256;
+const MAX_UNLOCK_RECORD_BYTES: u64 = 8192;
 
-fn trusted(path: &str, limit: u64) -> Result<Vec<u8>> {
+fn check_trusted_parents(path: &str) -> Result<()> {
     let mut dir = Path::new(path).parent();
     while let Some(p) = dir {
         let meta = p.symlink_metadata()?;
@@ -37,6 +41,11 @@ fn trusted(path: &str, limit: u64) -> Result<Vec<u8>> {
         }
         dir = p.parent();
     }
+    Ok(())
+}
+
+fn trusted(path: &str, limit: u64) -> Result<Vec<u8>> {
+    check_trusted_parents(path)?;
     let file = fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
@@ -56,6 +65,30 @@ fn trusted(path: &str, limit: u64) -> Result<Vec<u8>> {
         return Err("unstable upgrade metadata".into());
     }
     Ok(data)
+}
+
+fn trusted_record(path: &str, limit: u64) -> Result<(Vec<u8>, u32)> {
+    check_trusted_parents(path)?;
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    let meta = file.metadata()?;
+    let mode = meta.mode() & 0o7777;
+    if !meta.is_file()
+        || meta.nlink() != 1
+        || meta.uid() != 0
+        || !matches!(mode, 0o600 | 0o640 | 0o644)
+        || meta.len() > limit
+    {
+        return Err("unsafe transition record metadata".into());
+    }
+    let mut data = Vec::new();
+    file.take(limit + 1).read_to_end(&mut data)?;
+    if data.len() as u64 != meta.len() {
+        return Err("unstable transition record".into());
+    }
+    Ok((data, mode))
 }
 
 fn current() -> Result<String> {
@@ -143,12 +176,15 @@ fn verify(raw: &str, key: &str, current: &str, boot: &str, now: u64) -> Result<T
         .and_then(|text| text.split_once('\n'))
         .ok_or("expected signed upgrade request")?;
     let fields = body.split(' ').collect::<Vec<_>>();
-    let ["hearth-upgrade-v1", machine, before, after, start, end] = fields.as_slice() else {
-        return Err("invalid signed approval".into());
+    let (machine, before, after, start, end) = match fields.as_slice() {
+        ["hearth-upgrade-v1", machine, before, after, start, end] => {
+            (*machine, *before, *after, *start, *end)
+        }
+        _ => return Err("invalid signed approval".into()),
     };
-    if *machine != boot
-        || *before != current
-        || (!is_digest(after) && *after != "absent")
+    if machine != boot
+        || before != current
+        || (!is_digest(after) && after != "absent")
         || after == before
         || sig.len() != 128
         || sig.bytes().any(|b| b.is_ascii_uppercase())
@@ -183,6 +219,189 @@ fn verify(raw: &str, key: &str, current: &str, boot: &str, now: u64) -> Result<T
     })
 }
 
+/// Canonical SHA-256 target digest bound inside FIDO2 unlock challenges.
+pub fn unlock_target_digest(reason: Reason) -> String {
+    format!(
+        "{:x}",
+        Sha256::digest(format!("hearth-unlock-v1|{}", reason.as_str()).as_bytes())
+    )
+}
+
+/// Format a self-contained signed `hearth-authority-unlock-v1` transition record
+/// embedding the original `hearth-authority-v1` challenge and `SSHSIG` armor so
+/// `hearthd` can cryptographically re-verify it inside `published()`.
+pub fn format_fido2_unlock_record(
+    boot: &str,
+    reason: Reason,
+    counter: u32,
+    start: u64,
+    end: u64,
+    challenge: &str,
+    sshsig_armored: &str,
+) -> Result<String> {
+    if !valid_token(boot, 64) || end.saturating_sub(start) > 120 {
+        return Err("invalid FIDO2 unlock transition window".into());
+    }
+    let ch = challenge.trim();
+    let sig = sshsig_armored.trim();
+    if ch.contains('\n') || ch.is_empty() || sig.is_empty() {
+        return Err("invalid FIDO2 unlock payload".into());
+    }
+    Ok(format!(
+        "{UNLOCK_AUTHORITY_HEADER} {boot} {} {counter} {start} {end}\n{ch}\n{sig}\n",
+        reason.as_str()
+    ))
+}
+
+/// Format a root-brokered `hearth-polkit-unlock-v1` transition record (valid
+/// only on hosts with no enrolled FIDO2 authority key).
+pub fn format_polkit_unlock_record(
+    boot: &str,
+    reason: Reason,
+    start: u64,
+    end: u64,
+) -> Result<String> {
+    if !valid_token(boot, 64) || end.saturating_sub(start) > 120 {
+        return Err("invalid Polkit unlock transition window".into());
+    }
+    Ok(format!(
+        "{UNLOCK_POLKIT_HEADER} {boot} {} {start} {end}\n",
+        reason.as_str()
+    ))
+}
+
+/// Pure, testable verifier for all supported `/run/hearthav-core-transition` record
+/// formats (`hearth-upgrade-v1`, signed `hearth-authority-unlock-v1`, and
+/// root-verified `hearth-polkit-unlock-v1`).
+#[allow(clippy::too_many_arguments)]
+pub fn verify_published_str(
+    raw: &str,
+    upgrade_key: Option<&str>,
+    current_digest: Option<&str>,
+    enrolled_sk: Option<&SkPublicKey>,
+    state_path: &Path,
+    boot: &str,
+    now_secs: u64,
+    now_boot_ns: u64,
+    commit_fido2: bool,
+    polkit_root_verified: bool,
+) -> Result<Transition> {
+    if raw.len() as u64 > MAX_UNLOCK_RECORD_BYTES {
+        return Err("oversized transition record".into());
+    }
+    if raw.starts_with("hearth-upgrade-v1 ") {
+        if raw.len() > 512 {
+            return Err("oversized upgrade approval".into());
+        }
+        let key = upgrade_key.ok_or("missing upgrade verifying key")?;
+        let current = current_digest.ok_or("missing current manifest digest")?;
+        return verify(raw, key, current, boot, now_secs);
+    }
+    if raw.starts_with("hearth-authority-unlock-v1 ") {
+        let sk = enrolled_sk.ok_or("no enrolled FIDO2 authority key")?;
+        let trimmed = raw
+            .strip_suffix('\n')
+            .ok_or("malformed FIDO2 unlock record")?;
+        let (header, rest) = trimmed
+            .split_once('\n')
+            .ok_or("missing challenge in FIDO2 unlock record")?;
+        let (challenge, sshsig) = rest
+            .split_once('\n')
+            .ok_or("missing SSHSIG in FIDO2 unlock record")?;
+        let fields = header.split(' ').collect::<Vec<_>>();
+        let (machine, reason_raw, ctr_raw, start_raw, end_raw) = match fields.as_slice() {
+            [UNLOCK_AUTHORITY_HEADER, m, r, c, s, e] => (*m, *r, *c, *s, *e),
+            _ => return Err("invalid FIDO2 unlock header".into()),
+        };
+        if machine != boot {
+            return Err("FIDO2 unlock boot_id mismatch".into());
+        }
+        let reason = Reason::parse(reason_raw)?;
+        let hdr_counter = ctr_raw.parse::<u32>()?;
+        let start = start_raw.parse::<u64>()?;
+        let end = end_raw.parse::<u64>()?;
+        if start > now_secs
+            || end.saturating_sub(now_secs) < 2
+            || end.saturating_sub(start) > 120
+            || format!(
+                "{UNLOCK_AUTHORITY_HEADER} {boot} {} {hdr_counter} {start} {end}",
+                reason.as_str()
+            ) != header
+        {
+            return Err("FIDO2 unlock window expired or malformed".into());
+        }
+        let expected_target = unlock_target_digest(reason);
+        let verified = verify_and_commit_fido2_assertion(
+            state_path,
+            challenge.trim(),
+            sshsig.trim(),
+            sk,
+            boot,
+            "unlock",
+            reason,
+            &expected_target,
+            now_boot_ns,
+            commit_fido2,
+        )?;
+        if verified.counter != hdr_counter
+            || verified.challenge.exp_boot_ns / 1_000_000_000 != end
+        {
+            return Err("FIDO2 unlock header does not match signed assertion".into());
+        }
+        return Ok(Transition {
+            before: format!("authority-fido2:{}", reason.as_str()),
+            after: format!("unlock:{}:counter:{}", reason.as_str(), verified.counter),
+            start,
+            end,
+        });
+    }
+    if raw.starts_with("hearth-polkit-unlock-v1 ") {
+        if enrolled_sk.is_some() {
+            return Err("Polkit unlock rejected while FIDO2 authority key is enrolled".into());
+        }
+        if !polkit_root_verified {
+            return Err("Polkit unlock requires root-owned transition record".into());
+        }
+        if raw.len() > 512 {
+            return Err("oversized Polkit unlock record".into());
+        }
+        let body = raw
+            .strip_suffix('\n')
+            .ok_or("malformed Polkit unlock record")?;
+        if body.contains('\n') {
+            return Err("unexpected extra lines in Polkit unlock record".into());
+        }
+        let fields = body.split(' ').collect::<Vec<_>>();
+        let (machine, reason_raw, start_raw, end_raw) = match fields.as_slice() {
+            [UNLOCK_POLKIT_HEADER, m, r, s, e] => (*m, *r, *s, *e),
+            _ => return Err("invalid Polkit unlock header".into()),
+        };
+        if machine != boot {
+            return Err("Polkit unlock boot_id mismatch".into());
+        }
+        let reason = Reason::parse(reason_raw)?;
+        let start = start_raw.parse::<u64>()?;
+        let end = end_raw.parse::<u64>()?;
+        if start > now_secs
+            || end.saturating_sub(now_secs) < 2
+            || end.saturating_sub(start) > 120
+            || format!(
+                "{UNLOCK_POLKIT_HEADER} {boot} {} {start} {end}",
+                reason.as_str()
+            ) != body
+        {
+            return Err("Polkit unlock window expired or malformed".into());
+        }
+        return Ok(Transition {
+            before: format!("authority-polkit:{}", reason.as_str()),
+            after: format!("unlock:{}", reason.as_str()),
+            start,
+            end,
+        });
+    }
+    Err("invalid signed approval".into())
+}
+
 pub fn check(raw: &str) -> Result<Transition> {
     let key = String::from_utf8(trusted(KEY, 65)?)?;
     verify(
@@ -195,7 +414,61 @@ pub fn check(raw: &str) -> Result<Transition> {
 }
 
 pub fn published() -> Result<Transition> {
-    check(std::str::from_utf8(&trusted(RECORD, 512)?)?)
+    let (bytes, mode) = trusted_record(RECORD, MAX_UNLOCK_RECORD_BYTES)?;
+    let raw = std::str::from_utf8(&bytes)?;
+    let bid = boot_id()?;
+    let now_ns = boottime_ns()?;
+    let now_secs = now_ns / 1_000_000_000;
+    let res = if raw.starts_with("hearth-upgrade-v1 ") {
+        if bytes.len() > 512 {
+            Err("oversized upgrade approval".into())
+        } else {
+            check(raw)
+        }
+    } else if raw.starts_with("hearth-authority-unlock-v1 ") {
+        let sk = load_enrolled_sk_key(AUTHORITY_KEY)?
+            .ok_or("no enrolled FIDO2 authority key")?;
+        verify_published_str(
+            raw,
+            None,
+            None,
+            Some(&sk),
+            Path::new(AUTHORITY_STATE),
+            &bid,
+            now_secs,
+            now_ns,
+            true,
+            false,
+        )
+    } else if raw.starts_with("hearth-polkit-unlock-v1 ") {
+        let key_present = !matches!(
+            Path::new(AUTHORITY_KEY).symlink_metadata(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound
+        );
+        if key_present {
+            Err("Polkit unlock rejected while FIDO2 authority key is enrolled".into())
+        } else {
+            let root_mode_ok = matches!(mode, 0o600 | 0o640 | 0o644);
+            verify_published_str(
+                raw,
+                None,
+                None,
+                None,
+                Path::new(AUTHORITY_STATE),
+                &bid,
+                now_secs,
+                now_ns,
+                false,
+                root_mode_ok,
+            )
+        }
+    } else {
+        Err("invalid signed approval".into())
+    };
+    if res.is_err() {
+        let _ = fs::remove_file(RECORD);
+    }
+    res
 }
 
 // ---------------------------------------------------------------------------
@@ -637,6 +910,81 @@ pub fn load_enrolled_sk_key(path: &str) -> Result<Option<SkPublicKey>> {
     Ok(Some(parse_sk_pubkey(&raw, true)?))
 }
 
+fn lock_path_for(state_path: &Path) -> std::path::PathBuf {
+    let mut os = state_path.as_os_str().to_os_string();
+    os.push(".lock");
+    std::path::PathBuf::from(os)
+}
+
+/// Acquire an exclusive advisory `flock` (`File::lock`, zero unsafe) guarding
+/// `load_counter_state -> verify_fido2_assertion -> commit_counter_state`.
+pub fn lock_counter_state(state_path: &Path) -> Result<fs::File> {
+    if let Some(parent) = state_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            let _ = fs::create_dir_all(parent);
+        }
+    }
+    let lock_path = lock_path_for(state_path);
+    let lock_file = fs::OpenOptions::new()
+        .create(true)
+        .read(true)
+        .write(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .mode(0o600)
+        .open(&lock_path)?;
+    let meta = lock_file.metadata()?;
+    if !meta.is_file() || meta.nlink() != 1 {
+        return Err("unsafe authority counter lock file".into());
+    }
+    lock_file.set_permissions(fs::Permissions::from_mode(0o600))?;
+    // Exclusive advisory flock(LOCK_EX) via Rust std File::lock() (zero unsafe).
+    lock_file.lock()?;
+    Ok(lock_file)
+}
+
+/// Atomically serialize `load_counter_state -> verify_fido2_assertion -> commit_counter_state`
+/// under an exclusive `flock`, preventing concurrent FIDO2 replay TOCTOU races.
+#[allow(clippy::too_many_arguments)]
+pub fn verify_and_commit_fido2_assertion(
+    state_path: &Path,
+    challenge_raw: &str,
+    sshsig_armored: &str,
+    enrolled: &SkPublicKey,
+    expected_boot_id: &str,
+    expected_domain: &str,
+    expected_reason: Reason,
+    expected_target_digest: &str,
+    now_boot_ns: u64,
+    commit: bool,
+) -> Result<VerifiedAssertion> {
+    let lock = lock_counter_state(state_path)?;
+    let mut state = load_counter_state(state_path, expected_boot_id, now_boot_ns)?;
+    let verified = verify_fido2_assertion(
+        challenge_raw,
+        sshsig_armored,
+        enrolled,
+        expected_boot_id,
+        expected_domain,
+        expected_reason,
+        expected_target_digest,
+        now_boot_ns,
+        state.last_counter,
+        |nonce| state.consumed_nonces.iter().any(|(n, _)| n == nonce),
+    )?;
+    if commit {
+        commit_counter_state(
+            state_path,
+            &mut state,
+            verified.counter,
+            &verified.challenge.nonce,
+            verified.challenge.exp_boot_ns,
+            now_boot_ns,
+        )?;
+    }
+    let _ = lock.unlock();
+    Ok(verified)
+}
+
 /// Load monotonic counter and consumed nonce state from disk (returning default if absent).
 pub fn load_counter_state(path: &Path, current_boot_id: &str, now_boot_ns: u64) -> Result<CounterState> {
     let raw = match fs::OpenOptions::new()
@@ -719,16 +1067,40 @@ pub fn commit_counter_state(
         body.push_str(&exp.to_string());
         body.push('\n');
     }
-    let tmp = path.with_extension(format!("tmp.{}", std::process::id()));
-    let mut file = fs::OpenOptions::new()
+    let mut tmp = path.with_extension(format!("tmp.{}.{}", std::process::id(), new_counter));
+    let mut file = match fs::OpenOptions::new()
         .create_new(true)
         .write(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
         .mode(0o600)
-        .open(&tmp)?;
+        .open(&tmp)
+    {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            tmp = path.with_extension(format!(
+                "tmp.{}.{}.{}",
+                std::process::id(),
+                new_counter,
+                now_boot_ns
+            ));
+            fs::OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
+                .mode(0o600)
+                .open(&tmp)?
+        }
+        Err(e) => return Err(e.into()),
+    };
     file.write_all(body.as_bytes())?;
     file.set_permissions(fs::Permissions::from_mode(0o600))?;
     file.sync_all()?;
     fs::rename(&tmp, path)?;
+    if let Some(parent) = path.parent() {
+        if let Ok(dir) = fs::File::open(parent) {
+            let _ = dir.sync_all();
+        }
+    }
     Ok(())
 }
 
@@ -977,6 +1349,185 @@ mod tests {
         assert_eq!(parse_proc_uptime("12345.67 99999.00\n")?, (12345, 670_000_000));
         assert!(seconds()? > 0);
         assert!(boottime_ns()? > 0);
+        Ok(())
+    }
+
+    #[test]
+    fn published_accepts_signed_fido2_unlock_polkit_unlock_and_serializes_flock() -> Result<()> {
+        let sk = SigningKey::from_bytes(&[0x55; 32]);
+        let bid = "boot-rc07-uuid";
+        let now_secs = 500u64;
+        let now_ns = now_secs * 1_000_000_000;
+        let end_secs = now_secs + 60;
+        let exp_ns = end_secs * 1_000_000_000;
+        let digest = unlock_target_digest(Reason::Maintenance);
+        let challenge = format_authority_challenge(
+            bid,
+            "unlock",
+            "maintenance",
+            &digest,
+            "nonce_rc07_unique_0001",
+            exp_ns,
+        )?;
+        let (pub_line, sig) = make_sk_sshsig(
+            &sk,
+            "ssh:hearthav",
+            SSHSIG_NAMESPACE,
+            &challenge,
+            FIDO_FLAG_UP | FIDO_FLAG_UV,
+            7,
+        )?;
+        let enrolled = parse_sk_pubkey(&pub_line, true)?;
+        let record = format_fido2_unlock_record(
+            bid,
+            Reason::Maintenance,
+            7,
+            now_secs,
+            end_secs,
+            &challenge,
+            &sig,
+        )?;
+
+        let state_path = std::env::temp_dir().join(format!(
+            "hearth-trust-rc07-state-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_file(&state_path);
+        let _ = fs::remove_file(lock_path_for(&state_path));
+
+        // 1. Valid signed FIDO2 unlock record accepted by hearth-trust & advances counter to 7.
+        let tr = verify_published_str(
+            &record,
+            None,
+            None,
+            Some(&enrolled),
+            &state_path,
+            bid,
+            now_secs,
+            now_ns,
+            true,
+            false,
+        )?;
+        assert_eq!(tr.start, now_secs);
+        assert_eq!(tr.end, end_secs);
+        assert!(tr.after.contains("counter:7"));
+
+        // 2. Replaying the exact same signed record fails closed (counter <= 7 & nonce consumed)!
+        assert!(verify_published_str(
+            &record,
+            None,
+            None,
+            Some(&enrolled),
+            &state_path,
+            bid,
+            now_secs,
+            now_ns,
+            true,
+            false,
+        )
+        .is_err());
+
+        // 3. Concurrent flock serialization race test: 4 threads racing on counter=8 -> exactly 1 wins!
+        let ch2 = format_authority_challenge(
+            bid,
+            "unlock",
+            "maintenance",
+            &digest,
+            "nonce_rc07_unique_0002",
+            exp_ns,
+        )?;
+        let (_, sig2) = make_sk_sshsig(
+            &sk,
+            "ssh:hearthav",
+            SSHSIG_NAMESPACE,
+            &ch2,
+            FIDO_FLAG_UP | FIDO_FLAG_UV,
+            8,
+        )?;
+        let rec2 = format_fido2_unlock_record(
+            bid,
+            Reason::Maintenance,
+            8,
+            now_secs,
+            end_secs,
+            &ch2,
+            &sig2,
+        )?;
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(4));
+        let mut handles = Vec::new();
+        for _ in 0..4 {
+            let b = barrier.clone();
+            let rec_c = rec2.clone();
+            let en_c = enrolled.clone();
+            let st_c = state_path.clone();
+            handles.push(std::thread::spawn(move || {
+                b.wait();
+                verify_published_str(
+                    &rec_c,
+                    None,
+                    None,
+                    Some(&en_c),
+                    &st_c,
+                    bid,
+                    now_secs,
+                    now_ns,
+                    true,
+                    false,
+                )
+                .is_ok()
+            }));
+        }
+        let wins = handles
+            .into_iter()
+            .filter_map(|h| h.join().ok())
+            .filter(|&ok| ok)
+            .count();
+        assert_eq!(wins, 1, "flock must allow exactly 1 concurrent FIDO2 commit");
+
+        // 4. Polkit unlock accepted ONLY when unenrolled + root-verified, NEVER when FIDO2 is enrolled!
+        let pk_rec = format_polkit_unlock_record(bid, Reason::Policy, now_secs, end_secs)?;
+        assert!(verify_published_str(
+            &pk_rec,
+            None,
+            None,
+            Some(&enrolled),
+            &state_path,
+            bid,
+            now_secs,
+            now_ns,
+            false,
+            true,
+        )
+        .is_err());
+        assert!(verify_published_str(
+            &pk_rec,
+            None,
+            None,
+            None,
+            &state_path,
+            bid,
+            now_secs,
+            now_ns,
+            false,
+            false,
+        )
+        .is_err());
+        let pk_tr = verify_published_str(
+            &pk_rec,
+            None,
+            None,
+            None,
+            &state_path,
+            bid,
+            now_secs,
+            now_ns,
+            false,
+            true,
+        )?;
+        assert_eq!(pk_tr.after, "unlock:policy");
+
+        let _ = fs::remove_file(&state_path);
+        let _ = fs::remove_file(lock_path_for(&state_path));
         Ok(())
     }
 }
