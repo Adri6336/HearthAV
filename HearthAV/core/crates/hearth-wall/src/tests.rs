@@ -965,3 +965,44 @@ fn rc08_and_rc09_multi_lineage_fork_storm_and_covert_protocols() {
         assert!(wc.pop().is_some(), "covert family={fam} must emit decision");
     }
 }
+
+#[test]
+fn ss10_2d_solo_agentic_cli_stays_observe_and_storage_stays_within_budget() {
+    let mut wall = Engine::new(Mode::Strict);
+    let exec = event(Kind::Exec, Class::Other);
+    wall.exec_provenance(&exec, "/usr/bin/node");
+    wall.event(&exec);
+
+    let mut s = sample();
+    s.remote = Ipv4Addr::new(198, 51, 100, 123).into();
+    s.port = 443;
+    s.tcp_flags = 0x18;
+    s.ts = 10 * SECOND;
+    let mut tx_seq = 500u32;
+    let mut rx_seq = 900u32;
+    for turn in 0..6u32 {
+        s.ts += 1_200_000_000;
+        s.ingress = false;
+        s.seq = tx_seq;
+        s.payload_len = 1400 + turn * 850;
+        wall.sample(&s);
+        tx_seq = tx_seq.wrapping_add(s.payload_len);
+
+        s.ts += 1_800_000_000;
+        s.ingress = true;
+        s.seq = rx_seq;
+        s.payload_len = 1100 + turn * 300;
+        wall.sample(&s);
+        rx_seq = rx_seq.wrapping_add(s.payload_len);
+    }
+    assert!(wall.stats().agentic_turns > 0);
+    let mut saw_rule = false;
+    while let Some(d) = wall.pop() {
+        assert_eq!(d.level, Level::Observe);
+        assert!(d.target.is_none());
+        if d.rule == "wall.agentic_turn_taking" {
+            saw_rule = true;
+        }
+    }
+    assert!(saw_rule);
+}

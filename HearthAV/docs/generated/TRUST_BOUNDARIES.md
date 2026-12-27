@@ -69,6 +69,9 @@ The `+` prefix requests full privileges for that command (root for the system ma
 
 | Action ID | Exec Path | `allow_any` | `allow_inactive` | `allow_active` | `allow_gui` | Description |
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| `org.hearthav.authority.decision` | `—` | `no` | `no` | `auth_self` | `—` | Authorize a HearthAV audit safe-decision change |
+| `org.hearthav.authority.immune` | `—` | `no` | `no` | `auth_self` | `—` | Authorize a HearthImmune containment or circuit-breaker action |
+| `org.hearthav.authority.unlock` | `—` | `no` | `no` | `auth_admin` | `—` | Authorize a HearthAV unified core unlock window |
 | `org.hearthav.control` | `/usr/bin/hearth-ctl` | `no` | `no` | `auth_admin` | `false` | Manage HearthAV firewall and kernel protection settings |
 
 ## 4. AppArmor Confinement Profiles

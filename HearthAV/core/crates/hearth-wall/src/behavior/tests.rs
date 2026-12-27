@@ -283,3 +283,377 @@ fn burst_hint_requires_samples_on_one_socket_and_a_confirmed_image() {
         assert_eq!(d.level, Level::Observe);
     }
 }
+
+#[test]
+fn agentic_turn_taking_detects_persistent_tls_sse_with_seq_deltas_and_retransmits() {
+    let mut wall = Engine::new(Mode::Strict);
+    let exec = event(Kind::Exec, Class::Interpreter);
+    wall.exec_provenance(&exec, "/usr/bin/python3");
+    wall.event(&exec);
+
+    let mut s = peer();
+    s.remote = Ipv4Addr::new(198, 51, 100, 44).into();
+    s.port = 443;
+    s.cookie = 7001;
+    let mut tx_seq: u32 = 10_000;
+    let mut rx_seq: u32 = 50_000;
+
+    // Initial TLS 1.3 handshake burst (0x16) on new cookie must be ignored.
+    s.ts = 10 * SECOND;
+    s.ingress = false;
+    s.seq = tx_seq;
+    s.payload_len = 517;
+    s.payload = vec![0x16, 0x03, 0x01, 0x02, 0x00];
+    wall.sample(&s);
+    tx_seq = tx_seq.wrapping_add(517);
+
+    s.ts += 40_000_000;
+    s.ingress = true;
+    s.seq = rx_seq;
+    s.payload_len = 2400;
+    s.payload = vec![0x16, 0x03, 0x03, 0x09, 0x5b];
+    wall.sample(&s);
+    rx_seq = rx_seq.wrapping_add(2400);
+    s.payload.clear();
+
+    // 6 ReAct turns with growing context, simulated 100 ms rate-limiter seq gaps,
+    // streamed SSE RX (> 300 ms duration), and TCP retransmissions.
+    let think_ms = [1200u64, 3400, 900, 5100, 2200, 1750];
+    let exec_ms = [850u64, 4200, 600, 1900, 3100, 1400];
+    for turn in 0..6usize {
+        let tx_total = 1200u32 + (turn as u32) * 900;
+        // First TX packet
+        s.ts += exec_ms[turn] * 1_000_000;
+        s.ingress = false;
+        s.seq = tx_seq;
+        s.payload_len = 500;
+        wall.sample(&s);
+        // Simulate BPF 100 ms rate-limiter skipping intermediate segments: jump seq!
+        let skipped = tx_total - 1000;
+        tx_seq = tx_seq.wrapping_add(500 + skipped);
+        s.ts += 110_000_000;
+        s.seq = tx_seq;
+        s.payload_len = 500;
+        wall.sample(&s);
+        // Inject a TCP retransmission (must be ignored without corrupting phase or bytes).
+        let mut retx = s.clone();
+        retx.ts += 15_000_000;
+        retx.seq = tx_seq.wrapping_sub(500);
+        wall.sample(&retx);
+        tx_seq = tx_seq.wrapping_add(500);
+
+        // Inference TTFT pause
+        s.ts += think_ms[turn] * 1_000_000;
+
+        // Streamed SSE RX across 4 chunks (~450 ms total)
+        s.ingress = true;
+        for chunk in 0..4u32 {
+            if chunk > 0 {
+                s.ts += 150_000_000;
+            }
+            let len = 320 + (turn as u32) * 80 + chunk * 40;
+            s.seq = rx_seq;
+            s.payload_len = len;
+            wall.sample(&s);
+            rx_seq = rx_seq.wrapping_add(len);
+        }
+    }
+
+    assert!(wall.stats().agentic_turns > 0);
+    let mut saw_turn_taking = false;
+    while let Some(d) = wall.pop() {
+        if d.rule == "wall.agentic_turn_taking" {
+            saw_turn_taking = true;
+            // Strictly advisory when solo — never sever/throttle benign AI CLIs!
+            assert_eq!(d.level, Level::Observe);
+            assert!(d.target.is_none());
+        }
+    }
+    assert!(saw_turn_taking, "expected wall.agentic_turn_taking decision");
+}
+
+#[test]
+fn agentic_turn_taking_detects_ephemeral_per_turn_sockets_and_jittered_latencies() {
+    let mut wall = Engine::new(Mode::Strict);
+    let exec = event(Kind::Exec, Class::Other);
+    wall.exec_provenance(&exec, "/usr/bin/curl");
+    wall.event(&exec);
+
+    let mut s = peer();
+    s.remote = Ipv4Addr::new(203, 0, 113, 21).into();
+    s.port = 443;
+    s.ts = 20 * SECOND;
+
+    // Highly jittered think & exec latencies (CV >> 0.42 so beacon::Timing stays silent)
+    // AND a fresh TCP socket cookie per ReAct turn (ephemeral curl/requests/httpx!).
+    let think_ms = [400u64, 18_500, 950, 31_000, 1_100, 12_400];
+    let exec_ms = [300u64, 24_000, 650, 9_500, 41_000, 800];
+    for turn in 0..6usize {
+        s.cookie = 9000 + turn as u64;
+        s.local_port = 41000 + turn as u16;
+        // Skip handshake on each new ephemeral socket
+        s.ts += exec_ms[turn] * 1_000_000;
+        s.ingress = false;
+        s.seq = 1;
+        s.payload_len = 300;
+        s.payload = vec![0x16, 0x03, 0x01];
+        wall.sample(&s);
+        s.ts += 25_000_000;
+        s.ingress = true;
+        s.seq = 1;
+        s.payload_len = 1600;
+        s.payload = vec![0x16, 0x03, 0x03];
+        wall.sample(&s);
+        s.payload.clear();
+
+        // Application prompt TX (growing each turn)
+        s.ts += 20_000_000;
+        s.ingress = false;
+        s.seq = 301;
+        s.payload_len = 900 + (turn as u32) * 750;
+        wall.sample(&s);
+
+        // Jittered inference TTFT
+        s.ts += think_ms[turn] * 1_000_000;
+
+        // Application response RX
+        s.ingress = true;
+        s.seq = 1601;
+        s.payload_len = 1100 + (turn as u32) * 260;
+        wall.sample(&s);
+    }
+
+    assert_eq!(wall.stats().beacons, 0, "high jitter defeats periodic beacon detector");
+    assert!(wall.stats().agentic_turns > 0, "ephemeral per-turn sockets must be detected");
+    let d = wall.pop().unwrap();
+    assert_eq!(d.rule, "wall.agentic_turn_taking");
+    assert_eq!(d.level, Level::Observe);
+    assert!(d.target.is_none());
+}
+
+#[test]
+fn agentic_turn_taking_private_lan_llm_monitors_interpreters_and_excludes_admin_ports() {
+    for (port, expected) in [(11434u16, true), (22u16, false), (5432u16, false)] {
+        let mut wall = Engine::new(Mode::Strict);
+        let exec = event(Kind::Exec, Class::Interpreter);
+        wall.exec_provenance(&exec, "/usr/bin/python3");
+        wall.event(&exec);
+
+        let mut s = peer();
+        s.remote = Ipv4Addr::new(192, 168, 1, 50).into();
+        s.port = port;
+        s.taint_flags = INTERPRETER;
+        s.ts = 10 * SECOND;
+        let mut tx_seq = 100u32;
+        let mut rx_seq = 200u32;
+        for turn in 0..6u32 {
+            s.ts += 1_000_000_000;
+            s.ingress = false;
+            s.seq = tx_seq;
+            s.payload_len = 1000 + turn * 600;
+            wall.sample(&s);
+            tx_seq = tx_seq.wrapping_add(s.payload_len);
+
+            s.ts += 1_500_000_000;
+            s.ingress = true;
+            s.seq = rx_seq;
+            s.payload_len = 900 + turn * 250;
+            wall.sample(&s);
+            rx_seq = rx_seq.wrapping_add(s.payload_len);
+        }
+        assert_eq!(wall.stats().agentic_turns > 0, expected, "port={port}");
+    }
+}
+
+#[test]
+fn agentic_turn_taking_zero_fp_across_all_seven_benign_classes_and_keepalives() {
+    // 1. Interactive HTTP/2 Browser (both verified Browser role AND unverified multiplexed HTTP/2)
+    for verified_browser in [true, false] {
+        let mut wall = Engine::new(Mode::Strict);
+        let exec = event(Kind::Exec, Class::Other);
+        if verified_browser {
+            wall.exec_provenance(&exec, "/usr/lib/firefox/firefox");
+        }
+        wall.event(&exec);
+        let mut s = peer();
+        s.remote = Ipv4Addr::new(198, 51, 100, 1).into();
+        s.ts = 10 * SECOND;
+        for i in 0..40u32 {
+            s.ts += if verified_browser { 1_500_000_000 } else { 40_000_000 };
+            s.ingress = i % 2 == 1;
+            s.payload_len = 1200 + i * 200;
+            wall.sample(&s);
+        }
+        assert_eq!(wall.stats().agentic_turns, 0, "browser verified={verified_browser}");
+    }
+
+    // 2. Interactive SSH typing (port 22 AND non-22 keystroke echo)
+    for port in [22u16, 2222u16] {
+        let mut wall = Engine::new(Mode::Strict);
+        let exec = event(Kind::Exec, Class::Other);
+        if port == 22 {
+            wall.exec_provenance(&exec, "/usr/bin/ssh");
+        }
+        wall.event(&exec);
+        let mut s = peer();
+        s.remote = Ipv4Addr::new(198, 51, 100, 2).into();
+        s.port = port;
+        s.ts = 10 * SECOND;
+        for i in 0..30u32 {
+            s.ts += 350_000_000;
+            s.ingress = false;
+            s.payload_len = 52 + (i % 4) * 16;
+            wall.sample(&s);
+            s.ts += 25_000_000;
+            s.ingress = true;
+            s.payload_len = 64 + (i % 5) * 20;
+            wall.sample(&s);
+        }
+        assert_eq!(wall.stats().agentic_turns, 0, "ssh port={port}");
+    }
+
+    // 3. git push / git pull (Developer role AND unverified bulk pack transfer)
+    for push in [true, false] {
+        let mut wall = Engine::new(Mode::Strict);
+        let exec = event(Kind::Exec, Class::Other);
+        wall.exec_provenance(&exec, "/usr/bin/git");
+        wall.event(&exec);
+        let mut s = peer();
+        s.remote = Ipv4Addr::new(198, 51, 100, 3).into();
+        s.ts = 10 * SECOND;
+        for i in 0..30u32 {
+            s.ts += 100_000_000;
+            s.ingress = !push;
+            s.payload_len = 64 * 1024 + (i % 3) * 1024;
+            wall.sample(&s);
+        }
+        assert_eq!(wall.stats().agentic_turns, 0, "git push={push}");
+    }
+
+    // 4. apt / cargo bulk downloads
+    for bin in ["/usr/bin/apt", "/usr/bin/cargo"] {
+        let mut wall = Engine::new(Mode::Strict);
+        let exec = event(Kind::Exec, Class::Other);
+        wall.exec_provenance(&exec, bin);
+        wall.event(&exec);
+        let mut s = peer();
+        s.remote = Ipv4Addr::new(198, 51, 100, 4).into();
+        s.ts = 10 * SECOND;
+        for _ in 0..10u32 {
+            s.ts += 2_000_000_000;
+            s.ingress = false;
+            s.payload_len = 480;
+            wall.sample(&s);
+            s.ts += 300_000_000;
+            s.ingress = true;
+            for _ in 0..12 {
+                s.ts += 50_000_000;
+                s.payload_len = 65536;
+                wall.sample(&s);
+            }
+        }
+        assert_eq!(wall.stats().agentic_turns, 0, "bulk downloader {bin}");
+    }
+
+    // 5. HLS / DASH video & audio streaming (even under Role::Package media player!)
+    {
+        let mut wall = Engine::new(Mode::Strict);
+        let exec = event(Kind::Exec, Class::Other);
+        wall.exec_provenance(&exec, "/usr/bin/mpv");
+        wall.event(&exec);
+        let mut s = peer();
+        s.remote = Ipv4Addr::new(198, 51, 100, 5).into();
+        s.ts = 10 * SECOND;
+        for seg in 0..10u32 {
+            s.ts += 4_000_000_000;
+            s.ingress = false;
+            s.payload_len = 420; // Fixed-size HTTP GET for .ts/.m4s segment
+            wall.sample(&s);
+            s.ts += 400_000_000;
+            s.ingress = true;
+            for chunk in 0..8u32 {
+                s.ts += 40_000_000;
+                s.payload_len = 40_000 + ((seg + chunk) % 4) * 5_000; // >320 KiB -> ratio < 0.002
+                wall.sample(&s);
+            }
+        }
+        assert_eq!(wall.stats().agentic_turns, 0, "HLS/DASH streaming");
+    }
+
+    // 6. WebSocket chat (asynchronous bursts + short messages under Role::Package)
+    {
+        let mut wall = Engine::new(Mode::Strict);
+        let exec = event(Kind::Exec, Class::Other);
+        wall.exec_provenance(&exec, "/usr/bin/python3");
+        wall.event(&exec);
+        let mut s = peer();
+        s.remote = Ipv4Addr::new(198, 51, 100, 6).into();
+        s.ts = 10 * SECOND;
+        for i in 0..20u32 {
+            // Multiple async RX messages arriving without TX, and short chat lines
+            s.ts += 900_000_000;
+            s.ingress = true;
+            s.payload_len = 140 + (i % 5) * 30;
+            wall.sample(&s);
+            if i % 3 == 0 {
+                s.ts += 80_000_000;
+                s.ingress = false;
+                s.payload_len = 120 + (i % 4) * 25;
+                wall.sample(&s);
+            }
+        }
+        assert_eq!(wall.stats().agentic_turns, 0, "WebSocket chat");
+    }
+
+    // 7. VoIP / WebRTC (UDP AND TCP TURN full-duplex 20 ms frames)
+    for proto in [17u8, 6u8] {
+        let mut wall = Engine::new(Mode::Strict);
+        let exec = event(Kind::Exec, Class::Other);
+        wall.exec_provenance(&exec, "/usr/bin/python3");
+        wall.event(&exec);
+        let mut s = peer();
+        s.remote = Ipv4Addr::new(198, 51, 100, 7).into();
+        s.protocol = proto;
+        s.tcp_flags = if proto == 6 { 0x18 } else { 0 };
+        s.ts = 10 * SECOND;
+        for i in 0..80u32 {
+            s.ts += 20_000_000;
+            s.ingress = i % 2 == 1;
+            s.payload_len = 480 + (i % 3) * 80;
+            wall.sample(&s);
+        }
+        assert_eq!(wall.stats().agentic_turns, 0, "VoIP/WebRTC proto={proto}");
+    }
+
+    // 8. Fixed-size keepalive heartbeat (even with 1 s pause and balanced 512 B echo!)
+    {
+        let mut wall = Engine::new(Mode::Strict);
+        let exec = event(Kind::Exec, Class::Other);
+        wall.exec_provenance(&exec, "/usr/bin/python3");
+        wall.event(&exec);
+        let mut s = peer();
+        s.remote = Ipv4Addr::new(198, 51, 100, 8).into();
+        s.ts = 10 * SECOND;
+        for _ in 0..10u32 {
+            s.ts += 5_000_000_000;
+            s.ingress = false;
+            s.payload_len = 512;
+            wall.sample(&s);
+            s.ts += 1_000_000_000;
+            s.ingress = true;
+            s.payload_len = 512;
+            wall.sample(&s);
+        }
+        assert_eq!(wall.stats().agentic_turns, 0, "fixed-size keepalive heartbeat");
+    }
+}
+
+#[test]
+fn agentic_turn_taking_storage_fits_within_80_kib_budget() {
+    let tt = turn_taking::TurnTaking::default();
+    let bytes = tt.bytes();
+    assert!(
+        bytes <= 80 * 1024,
+        "TurnTaking table exceeded 80 KiB cap: {bytes} bytes"
+    );
+}

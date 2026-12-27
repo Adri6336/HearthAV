@@ -12,6 +12,7 @@ Extracted statically from [`HearthAV/hearthav`](../../hearthav), [`HearthAV/core
 | :--- | :--- |
 | `hearthav alerts` | show local alert history (limits hidden by default) |
 | `hearthav audit` | query JSON history or manage safe decisions |
+| `hearthav authority` | inspect hardware FIDO2 authority gates or migrate SSH keys to ed25519-sk |
 | `hearthav decoy` | inspect or manage local intrusion traps |
 | `hearthav gui` | open the desktop app |
 | `hearthav immune` | inspect HearthImmune status, verify integrity, capture baselines, thaw or undo heals |

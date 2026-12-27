@@ -14,6 +14,7 @@ import stat
 import struct
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Any, Callable, Sequence
@@ -44,10 +45,48 @@ MAX_THAW_TTL_SECONDS = 3600
 MAX_THAW_TTL_NS = MAX_THAW_TTL_SECONDS * 1_000_000_000
 _BOOT_ID_PATH = Path("/proc/sys/kernel/random/boot_id")
 _CONTROL_PYTHON_ENTRYPOINTS = frozenset({"hearthav", "desktop.py", "hearth_immune.py", "monitor.py"})
-_IMMUNE_SCRIPT_SUBCOMMANDS = frozenset({"status", "verify", "baseline", "thaw", "undo"})
+_IMMUNE_SCRIPT_SUBCOMMANDS = frozenset({"status", "verify", "baseline", "thaw", "undo", "reset-breaker"})
 _IMMUNE_SCRIPT_FLAGS = frozenset({"--state-dir", "--home-root", "--sys-root", "--false-positive", "-h", "--help"})
-_VALID_TOKEN_ACTIONS = frozenset({"thaw", "undo"})
+_VALID_TOKEN_ACTIONS = frozenset({"thaw", "undo", "reset_breaker"})
 _SHELL_NAMES = frozenset({"sh", "bash", "dash", "zsh", "ksh", "fish", "ash"})
+
+
+def verify_immune_authority(
+    state_dir: Path,
+    action: str,
+    target_id: str,
+    *,
+    touch_proof: dict[str, Any] | None = None,
+    require_physical_touch: bool = False,
+    authority_state_dir: Path | None = None,
+    pkcheck_runner: Callable[..., Any] | None = None,
+    env: Any = None,
+    consume: bool = True,
+) -> bool:
+    """Layer optional FIDO2 / local-console Polkit verification atop HMAC immune tokens.
+
+    Preserves 100% backwards compatibility when no FIDO2 key is enrolled and
+    `require_physical_touch=False` (Session 9 KSIR), while strictly enforcing
+    FIDO2 physical touch whenever `authority.json` is enrolled (no downgrade!)
+    or whenever `require_physical_touch=True` / `touch_proof` is supplied.
+    """
+    import authority_gate
+
+    auth_dir = Path(authority_state_dir) if authority_state_dir is not None else Path(state_dir).parent
+    gate = authority_gate.AuthorityGate(auth_dir, pkcheck_runner=pkcheck_runner, env=env)
+    enrolled_present = gate.has_enrolled_file()
+    if not enrolled_present and not require_physical_touch and touch_proof is None:
+        return True
+    digest = authority_gate.target_digest("immune", action, str(target_id))
+    result = gate.authorize(
+        "immune",
+        action,
+        digest,
+        proof=touch_proof if isinstance(touch_proof, dict) else None,
+        allow_polkit_fallback=not enrolled_present,
+        consume=consume,
+    )
+    return bool(result.ok)
 
 
 def read_boot_id() -> str:
@@ -683,6 +722,7 @@ def request_live_thaw(
     *,
     timeout: float = 2.5,
     auth_token: dict[str, Any] | None = None,
+    touch_proof: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Ask a running session monitor to reverse M1/M2 containment via authenticated IPC."""
     if not INCIDENT_ID_RE.fullmatch(incident_id):
@@ -697,6 +737,8 @@ def request_live_thaw(
     }
     if auth_token is not None:
         body["auth_token"] = auth_token
+    if touch_proof is not None:
+        body["touch_proof"] = touch_proof
     payload = canonical_json(body).encode("ascii")
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET | socket.SOCK_CLOEXEC) as cli_sock:
@@ -718,6 +760,55 @@ def request_live_thaw(
         and reply.get("incident_id") == incident_id
         and type(reply.get("thawed")) is bool
         and type(reply.get("ml_frozen")) is bool
+    ):
+        return reply
+    return None
+
+
+def request_live_reset_breaker(
+    state_dir: Path,
+    *,
+    reason: str = "manual_reset",
+    timeout: float = 2.5,
+    auth_token: dict[str, Any] | None = None,
+    touch_proof: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    """Ask a running session monitor to reset an open AutonomyCircuitBreaker via authenticated IPC."""
+    clean_reason = str(reason or "manual_reset").strip()[:128]
+    if not clean_reason or not clean_reason.isascii():
+        return None
+    sock_path = Path(state_dir) / CONTROL_SOCK_NAME
+    if len(os.fsencode(sock_path)) > 104 or socket_identity(sock_path) is None:
+        return None
+    body: dict[str, Any] = {
+        "cmd": "reset_breaker",
+        "incident_id": "circuit-breaker",
+        "reason": clean_reason,
+    }
+    if auth_token is not None:
+        body["auth_token"] = auth_token
+    if touch_proof is not None:
+        body["touch_proof"] = touch_proof
+    payload = canonical_json(body).encode("ascii")
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET | socket.SOCK_CLOEXEC) as cli_sock:
+            cli_sock.settimeout(timeout)
+            cli_sock.connect(str(sock_path))
+            if peer_uid(cli_sock) != os.getuid():
+                return None
+            cli_sock.sendall(payload)
+            raw = cli_sock.recv(MAX_CONTROL_BYTES)
+    except OSError:
+        return None
+    try:
+        reply = json.loads(raw.decode("ascii"))
+    except (UnicodeDecodeError, ValueError, json.JSONDecodeError):
+        return None
+    if (
+        isinstance(reply, dict)
+        and reply.get("ok") is True
+        and reply.get("cmd") == "reset_breaker"
+        and type(reply.get("reset")) is bool
     ):
         return reply
     return None
@@ -803,9 +894,11 @@ class ImmuneControlServer:
         handle_thaw: Callable[..., tuple[bool, bool]],
         *,
         handle_undo: Callable[..., Any] | None = None,
+        handle_reset_breaker: Callable[..., bool] | None = None,
         max_clients: int = 8,
         verify_auth: Callable[[Any, str, bool], bool] | None = None,
         verify_undo_auth: Callable[[Any, str], bool] | None = None,
+        verify_reset_auth: Callable[[Any, Any], bool] | None = None,
         sign_key: bytes | None = None,
         consumed_nonces: OrderedDict[str, int] | set[str] | dict[str, int] | None = None,
         require_verified_peer: bool = True,
@@ -813,7 +906,7 @@ class ImmuneControlServer:
         require_auth: bool = False,
         pass_auth_token: bool = False,
     ) -> list[dict[str, Any]]:
-        """Accept pending thaw/undo requests, enforcing peer verification & HMAC auth before dispatch."""
+        """Accept pending thaw/undo/reset_breaker requests, enforcing peer & auth checks."""
         srv = self._sock
         if srv is None:
             return []
@@ -844,14 +937,64 @@ class ImmuneControlServer:
                 except (OSError, UnicodeDecodeError, ValueError, json.JSONDecodeError):
                     continue
                 cmd = req.get("cmd") if isinstance(req, dict) else None
-                if cmd not in ("thaw", "undo"):
+                if cmd not in ("thaw", "undo", "reset_breaker"):
                     _send_unauthorized(conn)
                     continue
-                inc_id = req.get("incident_id")
+                inc_id = req.get("incident_id", "circuit-breaker" if cmd == "reset_breaker" else None)
                 if not isinstance(inc_id, str) or not INCIDENT_ID_RE.fullmatch(inc_id):
                     _send_unauthorized(conn)
                     continue
                 auth_tok = req.get("auth_token")
+                touch_proof = req.get("touch_proof")
+                if touch_proof is not None and not isinstance(touch_proof, dict):
+                    _send_unauthorized(conn)
+                    continue
+                if cmd == "reset_breaker":
+                    if handle_reset_breaker is None:
+                        _send_unauthorized(conn)
+                        continue
+                    reason = req.get("reason", "manual_reset")
+                    if not isinstance(reason, str) or not (1 <= len(reason) <= 128) or not reason.isascii():
+                        _send_unauthorized(conn)
+                        continue
+                    if verify_reset_auth is not None:
+                        reset_ok = bool(verify_reset_auth(auth_tok, touch_proof))
+                    elif sign_key is not None:
+                        reset_ok = verify_thaw_token(
+                            sign_key,
+                            auth_tok,
+                            "circuit-breaker",
+                            False,
+                            consume=True,
+                            consumed_nonces=consumed_nonces,
+                            allowed_actions=("reset_breaker",),
+                            ignore_false_positive=True,
+                        )
+                    else:
+                        reset_ok = not require_auth
+                    if not reset_ok:
+                        _send_unauthorized(conn)
+                        continue
+                    did_reset = bool(
+                        handle_reset_breaker(reason, auth_tok, touch_proof)
+                        if pass_auth_token
+                        else handle_reset_breaker(reason)
+                    )
+                    if not did_reset:
+                        _send_unauthorized(conn)
+                        continue
+                    reply = {
+                        "ok": True,
+                        "cmd": "reset_breaker",
+                        "reset": True,
+                        "handled_by": "live_monitor",
+                    }
+                    try:
+                        conn.sendall(canonical_json(reply).encode("ascii"))
+                    except OSError:
+                        pass
+                    handled.append(reply)
+                    continue
                 if cmd == "undo":
                     if handle_undo is None:
                         _send_unauthorized(conn)
@@ -874,7 +1017,17 @@ class ImmuneControlServer:
                     if not undo_ok:
                         _send_unauthorized(conn)
                         continue
-                    rcpt = handle_undo(inc_id, auth_tok) if pass_auth_token else handle_undo(inc_id)
+                    if pass_auth_token:
+                        rcpt = (
+                            handle_undo(inc_id, auth_tok, touch_proof)
+                            if touch_proof is not None
+                            else handle_undo(inc_id, auth_tok)
+                        )
+                    else:
+                        rcpt = handle_undo(inc_id)
+                    if getattr(rcpt, "failed", {}).get("auth"):
+                        _send_unauthorized(conn)
+                        continue
                     reply = {
                         "ok": True,
                         "cmd": "undo",
@@ -908,11 +1061,14 @@ class ImmuneControlServer:
                 if not auth_ok:
                     _send_unauthorized(conn)
                     continue
-                thawed, ml_frozen = (
-                    handle_thaw(inc_id, fp, auth_tok)
-                    if pass_auth_token
-                    else handle_thaw(inc_id, fp)
-                )
+                if pass_auth_token:
+                    thawed, ml_frozen = (
+                        handle_thaw(inc_id, fp, auth_tok, touch_proof)
+                        if touch_proof is not None
+                        else handle_thaw(inc_id, fp, auth_tok)
+                    )
+                else:
+                    thawed, ml_frozen = handle_thaw(inc_id, fp)
                 reply = {
                     "ok": True,
                     "incident_id": inc_id,
@@ -927,3 +1083,96 @@ class ImmuneControlServer:
                     pass
                 handled.append(reply)
         return handled
+
+
+class AutonomyCircuitBreaker:
+    """2-strike anti-weaponization circuit breaker (600s sliding window, W2-6 defense)."""
+
+    def __init__(
+        self,
+        window_seconds: int = 600,
+        max_fp_strikes: int = 2,
+        max_unrelated_m3: int = 3,
+        ledger: Any = None,
+    ) -> None:
+        self.window_seconds = max(1, int(window_seconds))
+        self.max_fp_strikes = max(1, int(max_fp_strikes))
+        self.max_unrelated_m3 = max(1, int(max_unrelated_m3))
+        self._ledger = ledger
+        self._lock = threading.RLock()
+        self._open = False
+        self._m3_events: list[tuple[float, str]] = []
+        self._fp_events: list[tuple[float, str]] = []
+        if self._ledger is not None:
+            persisted_open, m3_ev, fp_ev = self._ledger.load_breaker_state()
+            self._open = persisted_open
+            self._m3_events = m3_ev
+            self._fp_events = fp_ev
+            self._prune(time.time())
+
+    def _persist(self) -> None:
+        if self._ledger is not None:
+            self._ledger.save_breaker_state(self._open, self._m3_events, self._fp_events)
+
+    def _prune(self, now: float) -> None:
+        cutoff = now - float(self.window_seconds)
+        self._m3_events = [(ts, k) for ts, k in self._m3_events if ts >= cutoff]
+        self._fp_events = [(ts, k) for ts, k in self._fp_events if ts >= cutoff]
+
+    @property
+    def is_open(self) -> bool:
+        with self._lock:
+            return self._open
+
+    def record_m3_execution(
+        self,
+        lineage_id: str,
+        binary_sha256: str | None = None,
+        canary_tripped: bool = False,
+    ) -> bool:
+        """Records an autonomous M3 execution; returns True if breaker is now OPEN."""
+        now = time.time()
+        with self._lock:
+            self._prune(now)
+            if self._open:
+                return True
+            if canary_tripped:
+                return False
+            family_key = f"sha:{binary_sha256}" if binary_sha256 else f"lin:{lineage_id}"
+            self._m3_events.append((now, family_key))
+            distinct_families = {k for _ts, k in self._m3_events}
+            if len(distinct_families) >= self.max_unrelated_m3:
+                self._open = True
+            self._persist()
+            return self._open
+
+    def record_false_positive_undo(self, lineage_id: str) -> bool:
+        """Records a false-positive thaw/undo strike; returns True if breaker is now OPEN."""
+        now = time.time()
+        with self._lock:
+            self._prune(now)
+            self._fp_events.append((now, str(lineage_id)))
+            distinct_fp = {k for _ts, k in self._fp_events}
+            if len(distinct_fp) >= self.max_fp_strikes:
+                self._open = True
+            self._persist()
+            return self._open
+
+    def reset(self, actor: str = "user") -> None:
+        _ = actor
+        with self._lock:
+            self._open = False
+            self._m3_events.clear()
+            self._fp_events.clear()
+            self._persist()
+
+    def reload_from_ledger(self) -> None:
+        """Synchronize circuit-breaker state written by another same-UID process."""
+        if self._ledger is None:
+            return
+        with self._lock:
+            persisted_open, m3_ev, fp_ev = self._ledger.load_breaker_state()
+            self._open = persisted_open
+            self._m3_events = m3_ev
+            self._fp_events = fp_ev
+            self._prune(time.time())

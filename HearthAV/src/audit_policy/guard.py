@@ -49,10 +49,10 @@ USER_UID_MAX = 65533
 CORE_UID = re.compile(r"(?:[1-9]\d{3}|[1-5]\d{4}|6[0-4]\d{3}|65[0-4]\d{2}|655[0-2]\d|6553[0-3])", re.ASCII)
 SOURCES = {f"{LIB}/{name}": name for name in (
     "guard.py", "notify.py", "hearthav", "decisions.py", "audit_records.py", "audit.py",
-    "audit_mcp.py", "alert_rules.py", "events.py", "behavior.py", "hearth_mesh_rules.py", "hearth_mesh.py", "mem_inspector_rules.py", "mem_inspector.py", "monitor.py", "scanner.py",
+    "audit_mcp.py", "authority_gate.py", "ssh_sk_migrate.py", "alert_rules.py", "events.py", "behavior.py", "hearth_mesh_rules.py", "hearth_mesh.py", "mem_inspector_rules.py", "mem_inspector.py", "monitor.py", "scanner.py",
     "scan_files.py", "scan_preflight.py", "vault.py", "self_identity.py",
     "inspection.py", "investigation.py", "browser.py", "preservation.py",
-    "desktop_appearance.py", "desktop_choices.py", "desktop_themes.py",
+    "desktop_appearance.py", "desktop_authority.py", "desktop_choices.py", "desktop_themes.py",
     "desktop_status.py", "desktop_widgets.py", "desktop_review.py", "desktop_network.py", "desktop_settings.py", "desktop.py", "alloy.py", "voices.py", "offline_ui.py", "offline_report.py", "ledger.py", "adaptive.py", "preferences_store.py", "preferences.py", "response.py", "resume.py", "mountpolicy.py",
     "script_guest.py", "core_alerts.py", "correlation.py", "firewall_adaptive.py", "intake_policy.py", "intake.py", "web_reputation.py",
     "managed.py", "generation.py", "deception_evidence.py", "deception_decoys.py", "deception_attribution.py", "deception.py", "trap_alerts.py", "hearthprobe.py",

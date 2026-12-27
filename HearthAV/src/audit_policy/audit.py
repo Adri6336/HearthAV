@@ -11,6 +11,7 @@ import stat
 import time
 
 from scanner import HOME, STATE, current_definitions, downloads_target, safe, stamp, xdg_dirs
+import authority_gate
 import mountpolicy
 import preservation
 import decisions
@@ -495,7 +496,36 @@ def history_errors():
         raise AuditError("history_unavailable", "Cannot read a consistent HearthAV history. Retry or check it locally.") from None
 
 
-def invoke(tool, arguments, details=False, *, writer=None):
+def _verify_write_authority(tool, arguments, writer, *, require_physical_touch, authority_verifier):
+    """Enforce out-of-band physical-touch or local-console Polkit approval for write decisions."""
+    if not require_physical_touch and authority_verifier is None:
+        return None
+    mark = tool == "hearthav_mark_safe"
+    digest = authority_gate.target_digest(
+        writer, tool, arguments["id"], arguments["review_token"], mark
+    )
+    if authority_verifier is not None:
+        try:
+            res = authority_verifier(tool, dict(arguments), digest)
+        except TypeError:
+            res = authority_verifier(tool, dict(arguments))
+    else:
+        res = authority_gate.AuthorityGate(STATE).authorize("mcp", tool, digest)
+    if isinstance(res, authority_gate.GateResult):
+        ok, method, reason = res.ok, res.method, res.reason
+    elif isinstance(res, bool):
+        ok, method, reason = res, ("verified" if res else "denied"), ("authorized" if res else "denied")
+    else:
+        ok, method, reason = False, "denied", "invalid_verifier_result"
+    if not ok:
+        raise AuditError(
+            "authorization_required",
+            f"Out-of-band physical touch or local confirmation is required for {tool} ({reason}).",
+        )
+    return method
+
+
+def invoke(tool, arguments, details=False, *, writer=None, require_physical_touch=False, authority_verifier=None):
     check_args(tool, arguments)
     if tool == "hearthav_security":
         installed = Path(__file__).resolve().parent == Path("/usr/lib/hearthav")
@@ -515,6 +545,13 @@ def invoke(tool, arguments, details=False, *, writer=None):
         if tool in WRITES:
             if writer not in ("mcp", "cli"):
                 raise AuditError("read_only", "Decision tools must be enabled by the host.")
+            authority_method = _verify_write_authority(
+                tool,
+                arguments,
+                writer,
+                require_physical_touch=bool(require_physical_touch),
+                authority_verifier=authority_verifier,
+            )
             import events
             private(STATE, True)
             history_current = events.history_checker(STATE)
@@ -522,7 +559,8 @@ def invoke(tool, arguments, details=False, *, writer=None):
                 try:
                     state = decisions.change(db, arguments["id"], arguments["review_token"],
                                              tool == "hearthav_mark_safe", writer,
-                                             history_current=history_current)
+                                             history_current=history_current,
+                                             authority=authority_method)
                 except ValueError as exc:
                     raise AuditError("decision_rejected", str(exc)) from None
             return {"api_version": VERSION, "id": arguments["id"], "decision": state}
