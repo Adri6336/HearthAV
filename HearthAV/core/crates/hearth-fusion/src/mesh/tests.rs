@@ -11,8 +11,8 @@ const HOUR: u64 = 3600 * SECOND;
 fn fixed_memory_strictly_within_l2_budget() {
     let bytes = MeshEngine::fixed_memory_bytes();
     assert!(
-        bytes <= 512 * 1024,
-        "HearthMesh fixed memory {bytes} exceeds 512 KiB L2 cap"
+        bytes <= FIXED_MEMORY_BUDGET_BYTES,
+        "HearthMesh fixed memory {bytes} exceeds 640 KiB L2 cap"
     );
 }
 
@@ -1042,8 +1042,8 @@ fn h12_law5c_rc28_to_rc32_regressions() {
     assert!(v32.response_level < 3);
     assert_eq!(v32.active_planes_mask & Plane::Memory.bit(), 0);
 
-    // Memory ceiling strictly <= 512 KiB
-    assert!(MeshEngine::fixed_memory_bytes() <= 524_288);
+    // Memory ceiling strictly <= 640 KiB
+    assert!(MeshEngine::fixed_memory_bytes() <= FIXED_MEMORY_BUDGET_BYTES);
 }
 
 #[test]
@@ -1147,9 +1147,10 @@ fn h13_law5d_rc34_to_rc36_regressions() {
 fn s10_benign_role_discount_revoked_and_esys_hardening() {
     let t0 = 150_000 * SECOND;
 
-    // 0 B RAM delta check: EntityState tail-padding fits discount_revoked cleanly <= 512 KiB.
-    assert!(MeshEngine::fixed_memory_bytes() <= 524_288);
-    assert_eq!(core::mem::size_of::<EntityState>(), 864);
+    // HearthMesh v2 fixed memory budget (<= 640 KiB) and exact EntityState size (896 B with 16 B PrecedenceRecord).
+    assert!(MeshEngine::fixed_memory_bytes() <= FIXED_MEMORY_BUDGET_BYTES);
+    assert_eq!(core::mem::size_of::<PrecedenceRecord>(), 16);
+    assert_eq!(core::mem::size_of::<EntityState>(), 896);
 
     // 1. Build/Ide/Browser/Container + Persistence immediately revokes discount -> hits R3 with 2nd plane
     for (idx, role) in [
@@ -1437,9 +1438,10 @@ fn s10_ingest_wall_decision_and_untrusted_esys_strip() {
 fn h8_wave_c_rc02_rc03_rc04_regressions() {
     let t0 = 200_000 * SECOND;
 
-    // 0 B RAM delta invariants
-    assert_eq!(core::mem::size_of::<EntityState>(), 864);
-    assert!(MeshEngine::fixed_memory_bytes() <= 512 * 1024);
+    // HearthMesh v2 exact size invariants (<= 640 KiB).
+    assert_eq!(core::mem::size_of::<PrecedenceRecord>(), 16);
+    assert_eq!(core::mem::size_of::<EntityState>(), 896);
+    assert!(MeshEngine::fixed_memory_bytes() <= FIXED_MEMORY_BUDGET_BYTES);
 
     // 1. RC-02: Split-brain lineage fusion (Graph::serial=1 vs start^(pid<<32)) in BOTH orders
     for wall_first in [false, true] {

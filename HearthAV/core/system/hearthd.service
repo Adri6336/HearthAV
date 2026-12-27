@@ -27,7 +27,7 @@ RuntimeDirectory=hearthd
 RuntimeDirectoryMode=0711
 StateDirectory=hearthd
 StateDirectoryMode=0700
-WatchdogSec=15s
+WatchdogSec=30s
 NotifyAccess=main
 # Protect the kernel security daemon from being chosen first by the OOM killer.
 OOMScoreAdjust=-900

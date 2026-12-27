@@ -604,6 +604,15 @@ def inspect_full(
             else ()
         )
         report["mitre_techniques"] = merged_mitre
+    if int(fused_rating.get("tier_num", 0)) >= 2:
+        try:
+            import importlib
+            bridge = importlib.import_module("hearth_mesh_bridge")
+            emit_fn = getattr(bridge, "emit_hearthshell_intent", None)
+            if callable(emit_fn):
+                emit_fn(report)
+        except Exception:
+            pass
     return report
 
 

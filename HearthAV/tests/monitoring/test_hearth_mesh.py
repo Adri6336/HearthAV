@@ -646,13 +646,16 @@ class TestHearthMeshProduction(unittest.TestCase):
         self.assertEqual(rules.CUE_TOKEN_COST[rules.CUE_PROBE_SCAN], 1.00)
         self.assertEqual(rules.CUE_TOKEN_COST[rules.CUE_WALL_WATCH_IOC], 0.35)
 
-        # VoI gating: AC admits grey-zone static uncertainty that Battery suppresses
+        # EVSI-Cue v2 closes Gap 12: high-u grey-zone files fire on Battery AND AC,
+        # while low-u benign files are skipped even on AC power.
         voi_batt = rules.compute_deep_probe_voi(1.2, 0.8, 0.8, power="battery", strict_mode=False)
         voi_batt_strict = rules.compute_deep_probe_voi(1.2, 0.8, 0.8, power="battery", strict_mode=True)
         voi_ac = rules.compute_deep_probe_voi(1.2, 0.8, 0.8, power="ac", strict_mode=False)
-        self.assertLessEqual(voi_batt, 0.0)
-        self.assertGreater(voi_batt_strict, 0.0)
-        self.assertGreater(voi_ac, 0.0)
+        voi_ac_low_u = rules.compute_deep_probe_voi(0.18, 0.05, 0.05, power="ac", strict_mode=False)
+        self.assertGreater(voi_batt, 0.0)
+        self.assertGreater(voi_batt_strict, voi_batt)
+        self.assertGreater(voi_ac, voi_batt)
+        self.assertLess(voi_ac_low_u, 0.0)
 
         # Non-finite values fail closed
         self.assertLess(rules.compute_deep_probe_voi(float("nan"), float("inf"), 1.0, power="ac"), 0.0)

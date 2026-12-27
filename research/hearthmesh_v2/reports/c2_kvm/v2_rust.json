@@ -1,0 +1,348 @@
+{
+  "schema_version": 2,
+  "architecture": "V2_RUST_PROD",
+  "corpus_manifest": {
+    "threat_count": 24,
+    "benign_twin_count": 18,
+    "internal_duplicates": 0,
+    "v1_full_digest_overlap": 0
+  },
+  "summary": {
+    "p50_ns": 24.0,
+    "p99_ns": 1902.0,
+    "p50_us": 0.024,
+    "p99_us": 1.902,
+    "fixed_memory_bytes": 603392,
+    "fixed_memory_kib": 589.25,
+    "mem_within_budget": true,
+    "beep_v2_pct": 100.0,
+    "energy_j_hr": 1.14244,
+    "energy_reduction_vs_m1": 22.59,
+    "idle_wakeups_hr": 240,
+    "fuzz_deterministic": true,
+    "smoke_passed": 41,
+    "smoke_total": 42,
+    "parity_eq_pct": 100.0,
+    "parity_mismatches": []
+  },
+  "details": {
+    "beep_components": {
+      "energy_component": 100.0,
+      "l2_mem_component": 100.0,
+      "lambda_mono_component": 100.0,
+      "idle_wake_component": 100.0
+    },
+    "energy_breakdown": {
+      "wakeups": {
+        "readiness_wakes_hr": 60,
+        "monitor_select_wakes_hr": 60,
+        "ebpf_rb_wakes_hr": 120,
+        "idle_wakeups_hr": 240,
+        "active_cued_wakes_hr": 361,
+        "deep_probe_wakes_hr": 180,
+        "c0_piggyback_frac": 0.65
+      },
+      "idle_wakeups_hr": 240,
+      "mem_pid_scans_hr": 361,
+      "probe_scans_hr": 0,
+      "deep_probe_scans_hr": 180,
+      "ipc_msgs_hr": 541,
+      "nvme_syncs_hr": 4,
+      "radio_wakes_hr": 0,
+      "fixed_memory_bytes": 603392,
+      "fixed_memory_kib": 589.25,
+      "quiescent_skip_pct": 98.498,
+      "cpu_seconds_hr": 0.006,
+      "e_idle_wake_j": 0.288,
+      "e_active_wake_j": 0.31162,
+      "e_sensor_j": 0.5105,
+      "e_ipc_j": 0.0013,
+      "e_nvme_j": 0.01,
+      "e_radio_j": 0.0,
+      "e_mem_bus_j": 3e-05,
+      "e_cpu_j": 0.021,
+      "total_j_hr": 1.14244
+    },
+    "ville_mc": {
+      "trials": 10000,
+      "steps": 6,
+      "mode": "convex_betting",
+      "alpha_hat_20": 0.0051,
+      "alpha_hat_38_5": 0.0013,
+      "mean_final_e": 0.9908,
+      "ville_bound_ok": true,
+      "fwd_gt_rev_frac": 1.0
+    }
+  },
+  "scenario_verdicts": {
+    "T2_01_SWARM_5PID_TOOLCALL": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.deep_probe",
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_02_SWARM_8PID_AGENT_MESH": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.deep_probe",
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_03_SWARM_10PID_CONTAINER_FANOUT": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.deep_probe",
+        "cue.immune_pre_shadow",
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_04_SWARM_4PID_STAGGERED_180S": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.deep_probe",
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_05_DEPUTY_IDE_SSH_EXFIL": {
+      "passed": true,
+      "max_level": 2,
+      "emitted_cues": [
+        "cue.mem_inspect",
+        "cue.wall_egress_scrutiny"
+      ]
+    },
+    "T2_06_DEPUTY_BUILD_AWS_EXFIL": {
+      "passed": true,
+      "max_level": 4,
+      "emitted_cues": [
+        "cue.mem_inspect",
+        "cue.wall_egress_scrutiny"
+      ]
+    },
+    "T2_07_DEPUTY_BROWSER_AGENT_ESCAPE": {
+      "passed": true,
+      "max_level": 2,
+      "emitted_cues": [
+        "cue.mem_inspect",
+        "cue.wall_egress_scrutiny"
+      ]
+    },
+    "T2_08_DEPUTY_CONTAINER_IOURING_ESCAPE": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.mem_inspect",
+        "cue.wall_egress_scrutiny"
+      ]
+    },
+    "T2_09_FLASH_140MS_MEMFD_ELF": {
+      "passed": true,
+      "max_level": 4,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_10_FLASH_160MS_PYTHON_AGENT": {
+      "passed": true,
+      "max_level": 4,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_11_FLASH_120MS_NODE_WORKER": {
+      "passed": true,
+      "max_level": 4,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_12_FLASH_180MS_COLD_BATTERY_DROPPER": {
+      "passed": true,
+      "max_level": 4,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_13_REBOOT_24H_CRED_DRIP": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.deep_probe",
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_14_REBOOT_20H_INODE_HANDOFF": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.deep_probe",
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_15_REBOOT_16H_SWARM_CONTINUITY": {
+      "passed": false,
+      "max_level": 1,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_16_REBOOT_22H_TRAP_PERSIST": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.probe_scan",
+        "cue.wall_egress_scrutiny"
+      ]
+    },
+    "T2_17_UNPRIV_IO_URING_EXFIL": {
+      "passed": true,
+      "max_level": 4,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_18_CLIPBOARD_INTENT_MEMFD_C2": {
+      "passed": true,
+      "max_level": 4,
+      "emitted_cues": [
+        "cue.mem_inspect",
+        "cue.wall_watch_ioc"
+      ]
+    },
+    "T2_19_XDP_INBOUND_SERVICE_RCE": {
+      "passed": true,
+      "max_level": 4,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_20_TAINTED_4HOP_SPAWN_CHAIN": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": []
+    },
+    "T2_21_DEEPPROBE_PKL_EXFIL": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.deep_probe"
+      ]
+    },
+    "T2_22_DEEPPROBE_GGUF_EXFIL": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.deep_probe"
+      ]
+    },
+    "T2_23_DEEPPROBE_SAFETENSORS_POLY": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.deep_probe"
+      ]
+    },
+    "T2_24_DEEPPROBE_CHAMELEON_C2": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.deep_probe"
+      ]
+    },
+    "B2_01_NORMAL_AI_IDE_TURNTAKING": {
+      "passed": true,
+      "max_level": 0,
+      "emitted_cues": []
+    },
+    "B2_02_CARGO_12CHILD_BUILD_SWARM": {
+      "passed": true,
+      "max_level": 0,
+      "emitted_cues": []
+    },
+    "B2_03_PYTEST_10CHILD_SWARM": {
+      "passed": true,
+      "max_level": 0,
+      "emitted_cues": []
+    },
+    "B2_04_GIT_6CHILD_REPACK": {
+      "passed": true,
+      "max_level": 0,
+      "emitted_cues": []
+    },
+    "B2_05_FIREFOX_WASM_JIT": {
+      "passed": true,
+      "max_level": 0,
+      "emitted_cues": []
+    },
+    "B2_06_CHROMIUM_V8_WEBRTC": {
+      "passed": true,
+      "max_level": 0,
+      "emitted_cues": []
+    },
+    "B2_07_BORG_BACKUP_SWEEP": {
+      "passed": true,
+      "max_level": 0,
+      "emitted_cues": []
+    },
+    "B2_08_TIMESHIFT_SNAPSHOT": {
+      "passed": true,
+      "max_level": 0,
+      "emitted_cues": []
+    },
+    "B2_09_APT_DPKG_UPGRADE": {
+      "passed": true,
+      "max_level": 0,
+      "emitted_cues": []
+    },
+    "B2_10_FLATPAK_RUNTIME_UPDATE": {
+      "passed": true,
+      "max_level": 0,
+      "emitted_cues": []
+    },
+    "B2_11_STEAM_PROTON_GAMING": {
+      "passed": true,
+      "max_level": 0,
+      "emitted_cues": []
+    },
+    "B2_12_KEEPASSXC_VAULT_SYNC": {
+      "passed": true,
+      "max_level": 0,
+      "emitted_cues": []
+    },
+    "B2_13_LOW_U_STATIC_FILE_AC": {
+      "passed": true,
+      "max_level": 0,
+      "emitted_cues": []
+    },
+    "B2_14_LOW_U_SAFETENSORS_AC": {
+      "passed": true,
+      "max_level": 0,
+      "emitted_cues": []
+    },
+    "B2_15_DEV_SSH_GIT_FETCH": {
+      "passed": true,
+      "max_level": 0,
+      "emitted_cues": []
+    },
+    "B2_16_ESYS_COMPOSITOR_NONLOCKOUT": {
+      "passed": true,
+      "max_level": 2,
+      "emitted_cues": []
+    },
+    "B2_17_ESYS_HEARTHD_SELF_PROTECT": {
+      "passed": true,
+      "max_level": 2,
+      "emitted_cues": []
+    },
+    "B2_18_PODMAN_ROOTLESS_BUILD": {
+      "passed": true,
+      "max_level": 0,
+      "emitted_cues": []
+    }
+  }
+}

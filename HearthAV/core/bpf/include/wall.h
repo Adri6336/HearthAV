@@ -180,6 +180,7 @@ MAP(hw_identity,SK_STORAGE,int,struct hw_identity,0,BPF_F_NO_PREALLOC);
 CONFIG(hw_rules,__u64,struct hw_rule,HW_RULES);
 TRACK(hw_flows,struct hw_peer,struct hw_flow,HW_FLOWS);
 RING(hw_samples,4);
+MAP(hw_wake_state,PERCPU_ARRAY,__u32,struct wake_state,1,BPF_F_RDONLY);
 MAP(hw_scratch,PERCPU_ARRAY,__u32,struct hw_record,1,BPF_F_WRONLY);
 
 static __always_inline __u32 hw_revision(void) {

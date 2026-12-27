@@ -10,7 +10,7 @@
 //! monotonic wakeup-metered pool (`<= 21 wakes/min` combined normal + emergency
 //! on Battery) with a protected emergency reserve floor.
 
-use super::efuse::{EntityState, Plane};
+use super::efuse::{EntityState, MeshMode, Plane, Tactic};
 
 /// `25 ms` Race-to-Idle burst coalescing window (`ns`).
 pub const COALESCE_WINDOW_NS: u64 = 25_000_000;
@@ -40,6 +40,232 @@ pub const EMERGENCY_BUCKET_CAP_AC: f64 = 16.0;
 pub const EMERGENCY_REFILL_AC: f64 = 0.50;
 /// Size of the issued-cue sequence ring preventing forged `cue_seq` suppression.
 pub const ISSUED_CUE_RING_SIZE: usize = 64;
+
+/// Dynamic power, battery state-of-charge, thermal, and C0-piggyback telemetry
+/// controlling the smooth `EVSI-Cue v2` shadow price `lambda_eff` (`DESIGN_CONTRACT.md` §5.1).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PowerTelemetry {
+    /// True when mains/AC power is online.
+    pub on_ac: bool,
+    /// Battery state-of-charge fraction in `[0.0, 1.0]` (`1.0` when AC/unknown; `0.80` default on Battery).
+    pub soc_frac: f64,
+    /// CPU package temperature in Celsius (default `45.0`).
+    pub cpu_temp_c: f64,
+    /// NVMe/SSD temperature in Celsius (default `38.0`).
+    pub nvme_temp_c: f64,
+    /// True when dispatching inside an already-awake C0 burst (discounts wakeup price by `0.20x`).
+    pub c0_piggyback: bool,
+}
+
+impl Default for PowerTelemetry {
+    fn default() -> Self {
+        Self::for_power(MeshPower::Battery)
+    }
+}
+
+impl PowerTelemetry {
+    /// Default telemetry snapshot for `power` matching `DESIGN_CONTRACT.md` §5.1.
+    pub const fn for_power(power: MeshPower) -> Self {
+        match power {
+            MeshPower::Battery => Self {
+                on_ac: false,
+                soc_frac: 0.80,
+                cpu_temp_c: 45.0,
+                nvme_temp_c: 38.0,
+                c0_piggyback: false,
+            },
+            MeshPower::AcPower => Self {
+                on_ac: true,
+                soc_frac: 1.0,
+                cpu_temp_c: 45.0,
+                nvme_temp_c: 38.0,
+                c0_piggyback: false,
+            },
+        }
+    }
+
+    /// Sanitize all floating-point fields against `NaN`/`Inf`/out-of-range inputs.
+    pub fn sanitized(self) -> Self {
+        let soc_default = if self.on_ac { 1.0 } else { 0.80 };
+        let soc_frac = if self.soc_frac.is_finite() {
+            self.soc_frac.clamp(0.0, 1.0)
+        } else {
+            soc_default
+        };
+        // Reject implausible sensor wraparound temperatures to safe defaults (`RC-11`).
+        let cpu_temp_c = if self.cpu_temp_c.is_finite() && (-20.0..=120.0).contains(&self.cpu_temp_c)
+        {
+            self.cpu_temp_c
+        } else {
+            45.0
+        };
+        let nvme_temp_c =
+            if self.nvme_temp_c.is_finite() && (-20.0..=110.0).contains(&self.nvme_temp_c) {
+                self.nvme_temp_c
+            } else {
+                38.0
+            };
+        Self {
+            on_ac: self.on_ac,
+            soc_frac,
+            cpu_temp_c,
+            nvme_temp_c,
+            c0_piggyback: self.c0_piggyback,
+        }
+    }
+}
+
+/// Smooth continuous shadow price `lambda_eff(telemetry, strict_mode)` (`DESIGN_CONTRACT.md` §5.1).
+pub fn lambda_eff(telemetry: PowerTelemetry, strict_mode: bool) -> f64 {
+    let tel = telemetry.sanitized();
+    let mut lam_base = if tel.on_ac {
+        if strict_mode {
+            0.14
+        } else {
+            0.18
+        }
+    } else {
+        let base = if strict_mode { 0.28 } else { 0.35 };
+        base + 0.65 * (1.0 - tel.soc_frac).powi(2)
+    };
+    let cpu_over = ((tel.cpu_temp_c - if tel.on_ac { 85.0 } else { 75.0 }) / 10.0).max(0.0);
+    let nvme_over = ((tel.nvme_temp_c - if tel.on_ac { 68.0 } else { 60.0 }) / 10.0).max(0.0);
+    lam_base += (0.30 * cpu_over + 0.30 * nvme_over).min(0.60);
+    lam_base * if tel.c0_piggyback { 0.20 } else { 1.00 }
+}
+
+/// Target orthogonal plane whose observation a cue aims to elicit.
+pub const fn cue_target_plane(kind: CueKind) -> Option<Plane> {
+    match kind {
+        CueKind::MemInspect => Some(Plane::Memory),
+        CueKind::ProbeScan | CueKind::DeepProbe => Some(Plane::Static),
+        CueKind::WallEgressScrutiny | CueKind::WallEgressHold | CueKind::WallWatchIoc => {
+            Some(Plane::Network)
+        }
+        CueKind::ImmunePreShadow => Some(Plane::Immune),
+        CueKind::DeceptionArmLure => Some(Plane::Deception),
+        CueKind::FreezeLearners => None,
+    }
+}
+
+/// Sensor-tactic mutual-information gain multiplier (`DESIGN_CONTRACT.md` §5.2, `RC-12`).
+pub const fn cue_mi_factor(kind: CueKind, tactic: Tactic, plane: Plane) -> f64 {
+    match kind {
+        CueKind::DeepProbe => match plane {
+            Plane::Static => 1.55,
+            _ => 1.35,
+        },
+        CueKind::MemInspect => match plane {
+            Plane::Network | Plane::Kernel | Plane::Static | Plane::Deception => 1.35,
+            _ => 1.10,
+        },
+        CueKind::WallEgressScrutiny => match tactic {
+            Tactic::Credential | Tactic::ExfilC2 => 1.30,
+            _ => 1.10,
+        },
+        CueKind::ImmunePreShadow
+            if matches!(tactic, Tactic::Impact | Tactic::DefenseEvasion)
+                || matches!(plane, Plane::Deception) =>
+        {
+            1.45
+        }
+        CueKind::ProbeScan => 1.20,
+        _ => 1.10,
+    }
+}
+
+/// Decision-boundary Expected Value of Sample Information (`DESIGN_CONTRACT.md` §5.2, `RC-12`).
+#[allow(clippy::too_many_arguments)]
+pub fn compute_evsi(
+    kind: CueKind,
+    log_e: f64,
+    active_mask: u8,
+    e_value: f64,
+    epistemic_u: f64,
+    delta_u_exp: f64,
+    dissonance: f64,
+    tactic: Tactic,
+    plane: Plane,
+    telemetry: PowerTelemetry,
+    strict_mode: bool,
+) -> f64 {
+    if !log_e.is_finite() {
+        return -1.0;
+    }
+    let l_star = if strict_mode {
+        MeshMode::Strict.thresholds().2
+    } else {
+        MeshMode::Adaptive.thresholds().2
+    };
+    let le = log_e.clamp(-60.0, 60.0);
+    let p = 1.0 / (1.0 + (-(le - l_star)).exp());
+    let ev = if e_value.is_finite() && e_value >= 0.0 {
+        e_value
+    } else {
+        1.0
+    };
+    let u_eff = if epistemic_u.is_finite() && epistemic_u >= 0.0 {
+        epistemic_u.clamp(0.0, 1.0)
+    } else if (1.5..5.0).contains(&ev) {
+        0.65
+    } else {
+        0.25
+    };
+    let du_eff = if delta_u_exp.is_finite() && delta_u_exp >= 0.0 {
+        delta_u_exp.clamp(0.0, 1.0)
+    } else {
+        (u_eff * 0.85).clamp(0.05, 1.0)
+    };
+    let diss = if dissonance.is_finite() {
+        dissonance.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let u_gap = 4.0 * p * (1.0 - p) + 1.40 * u_eff + 0.80 * diss;
+    let target_active = cue_target_plane(kind)
+        .is_some_and(|tp| (active_mask & tp.bit()) != 0);
+    let deep_escalation = matches!(kind, CueKind::DeepProbe)
+        && matches!(plane, Plane::Static)
+        && ev < 5.0;
+    let novelty = if !target_active || deep_escalation || diss > 0.35 {
+        1.0
+    } else {
+        0.15
+    };
+    let mi = cue_mi_factor(kind, tactic, plane);
+    let lam = lambda_eff(telemetry, strict_mode);
+    (u_gap * du_eff * novelty * mi) - lam * kind.energy_cost()
+}
+
+/// Epistemic context passed from `MeshEngine` to `VoiGovernor::try_emit_evsi`.
+#[derive(Clone, Copy, Debug)]
+pub struct EvsiContext {
+    /// Active orthogonal plane bitmask on the entity.
+    pub active_mask: u8,
+    /// Sanitized observation e-value (`>= 0`).
+    pub e_value: f64,
+    /// Optional explicit Subjective-Logic vacuity (`-1.0` = unset).
+    pub epistemic_u: f64,
+    /// Optional explicit expected vacuity reduction (`-1.0` = unset).
+    pub delta_u_exp: f64,
+    /// Inter-sensor dissonance in `[0.0, 1.0]`.
+    pub dissonance: f64,
+    /// Observation tactic.
+    pub tactic: Tactic,
+}
+
+impl Default for EvsiContext {
+    fn default() -> Self {
+        Self {
+            active_mask: 0,
+            e_value: 1.0,
+            epistemic_u: -1.0,
+            delta_u_exp: -1.0,
+            dissonance: 0.0,
+            tactic: Tactic::Execution,
+        }
+    }
+}
 
 /// Power posture controlling the VoI energy price `lambda(power)` and token buckets.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -147,6 +373,7 @@ pub struct CueCommand {
 #[derive(Clone, Debug)]
 pub struct VoiGovernor {
     power: MeshPower,
+    telemetry: PowerTelemetry,
     tokens: f64,
     emergency_tokens: f64,
     last_refill_ns: u64,
@@ -178,6 +405,7 @@ impl VoiGovernor {
         };
         Self {
             power,
+            telemetry: PowerTelemetry::for_power(power),
             tokens: cap,
             emergency_tokens: ecap,
             last_refill_ns: 0,
@@ -198,6 +426,10 @@ impl VoiGovernor {
     /// Update active power posture without losing existing burst accounting.
     pub fn set_power(&mut self, power: MeshPower) {
         self.power = power;
+        self.telemetry.on_ac = matches!(power, MeshPower::AcPower);
+        if self.telemetry.on_ac {
+            self.telemetry.soc_frac = 1.0;
+        }
         let (cap, ecap) = match power {
             MeshPower::Battery => (BATTERY_BUCKET_CAP, EMERGENCY_BUCKET_CAP_BATTERY),
             MeshPower::AcPower => (AC_BUCKET_CAP, EMERGENCY_BUCKET_CAP_AC),
@@ -208,6 +440,28 @@ impl VoiGovernor {
         if self.emergency_tokens > ecap {
             self.emergency_tokens = ecap;
         }
+    }
+
+    /// Update continuous power/thermal/C0-piggyback telemetry and sync `MeshPower`.
+    pub fn set_power_telemetry(&mut self, tel: PowerTelemetry) {
+        let clean = tel.sanitized();
+        let new_power = if clean.on_ac {
+            MeshPower::AcPower
+        } else {
+            MeshPower::Battery
+        };
+        self.set_power(new_power);
+        self.telemetry = clean;
+    }
+
+    /// Return current power/thermal/C0-piggyback telemetry snapshot.
+    pub const fn power_telemetry(&self) -> PowerTelemetry {
+        self.telemetry
+    }
+
+    /// Current effective shadow price `lambda_eff`.
+    pub fn current_lambda(&self, strict_mode: bool) -> f64 {
+        lambda_eff(self.telemetry, strict_mode)
     }
 
     /// Current power posture.
@@ -358,12 +612,11 @@ impl VoiGovernor {
             self.emergency_tokens -= ecost;
             self.tokens -= ecost;
         } else {
-            let lambda = match (self.power, strict_mode) {
-                (MeshPower::Battery, false) => 0.55,
-                (MeshPower::Battery, true) => 0.40,
-                (MeshPower::AcPower, false) => 0.25,
-                (MeshPower::AcPower, true) => 0.18,
-            };
+            let mut tel = self.telemetry;
+            if coalesced {
+                tel.c0_piggyback = true;
+            }
+            let lambda = lambda_eff(tel, strict_mode);
             let expected_gain = log_e.max(0.0) * 1.15;
             if expected_gain - lambda * kind.energy_cost() <= 0.0 {
                 self.cues_clamped = self.cues_clamped.saturating_add(1);
@@ -395,6 +648,153 @@ impl VoiGovernor {
             self.last_wake_burst_ns = self.last_wake_burst_ns.max(ts_ns);
         }
 
+        let seq = self.next_cue_seq;
+        self.next_cue_seq = self.next_cue_seq.saturating_add(1);
+        self.record_cue_seq(seq);
+        self.cues_emitted = self.cues_emitted.saturating_add(1);
+        match kind {
+            CueKind::MemInspect => self.mem_cues_emitted = self.mem_cues_emitted.saturating_add(1),
+            CueKind::ProbeScan => {
+                self.probe_cues_emitted = self.probe_cues_emitted.saturating_add(1)
+            }
+            CueKind::DeepProbe => {
+                self.deep_cues_emitted = self.deep_cues_emitted.saturating_add(1)
+            }
+            _ => {}
+        }
+
+        Some(CueCommand {
+            kind,
+            target_pid,
+            target_lineage,
+            target_artifact,
+            target_peer,
+            ts_ns,
+            origin_plane,
+            cue_seq: seq,
+            coalesced,
+        })
+    }
+
+    /// Attempt to admit a candidate cue using `EVSI-Cue v2` (`DESIGN_CONTRACT.md` §5.2).
+    #[allow(clippy::too_many_arguments)]
+    pub fn try_emit_evsi(
+        &mut self,
+        kind: CueKind,
+        log_e: f64,
+        evsi: &EvsiContext,
+        ent: &mut EntityState,
+        ts_ns: u64,
+        origin_plane: Plane,
+        target_pid: u32,
+        target_lineage: u64,
+        target_artifact: u64,
+        target_peer: u64,
+        critical: bool,
+        strict_mode: bool,
+    ) -> Option<CueCommand> {
+        self.try_emit_evsi_opt(
+            kind, log_e, evsi, ent, ts_ns, origin_plane, target_pid, target_lineage,
+            target_artifact, target_peer, critical, false, strict_mode,
+        )
+    }
+
+    /// Attempt to admit a candidate cue using `EVSI-Cue v2` with explicit `bypass_evsi` parity (`RC-05`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn try_emit_evsi_opt(
+        &mut self,
+        kind: CueKind,
+        log_e: f64,
+        evsi: &EvsiContext,
+        ent: &mut EntityState,
+        ts_ns: u64,
+        origin_plane: Plane,
+        target_pid: u32,
+        target_lineage: u64,
+        target_artifact: u64,
+        target_peer: u64,
+        critical: bool,
+        bypass_evsi: bool,
+        strict_mode: bool,
+    ) -> Option<CueCommand> {
+        if matches!(kind, CueKind::FreezeLearners) {
+            return self.try_emit_global_freeze(
+                ts_ns,
+                origin_plane,
+                target_pid,
+                target_lineage,
+                target_artifact,
+                target_peer,
+            );
+        }
+
+        let last_c = ent.last_cue_ts.get(kind.idx()).copied().unwrap_or(0);
+        if last_c > 0 && (ts_ns <= last_c || ts_ns.saturating_sub(last_c) < ENTITY_CUE_COOLDOWN_NS)
+        {
+            self.cues_clamped = self.cues_clamped.saturating_add(1);
+            return None;
+        }
+
+        self.refill(ts_ns);
+        let coalesced = self.last_wake_burst_ns > 0
+            && (ts_ns <= self.last_wake_burst_ns
+                || ts_ns.saturating_sub(self.last_wake_burst_ns) <= COALESCE_WINDOW_NS);
+
+        if critical {
+            let ecost = if coalesced { 0.5 } else { 1.0 };
+            if self.emergency_tokens < ecost || self.tokens < ecost {
+                self.cues_clamped = self.cues_clamped.saturating_add(1);
+                return None;
+            }
+            self.emergency_tokens -= ecost;
+            self.tokens -= ecost;
+        } else {
+            if !bypass_evsi {
+                let mut tel = self.telemetry;
+                if coalesced {
+                    tel.c0_piggyback = true;
+                }
+                let voi = compute_evsi(
+                    kind,
+                    log_e,
+                    evsi.active_mask,
+                    evsi.e_value,
+                    evsi.epistemic_u,
+                    evsi.delta_u_exp,
+                    evsi.dissonance,
+                    evsi.tactic,
+                    origin_plane,
+                    tel,
+                    strict_mode,
+                );
+                if !voi.is_finite() || voi <= 0.0 {
+                    self.cues_clamped = self.cues_clamped.saturating_add(1);
+                    return None;
+                }
+            }
+            let tcost = if coalesced {
+                kind.token_cost()
+            } else {
+                kind.token_cost().max(1.0)
+            };
+            let floor = match self.power {
+                MeshPower::Battery => EMERGENCY_RESERVE_FLOOR_BATTERY,
+                MeshPower::AcPower => EMERGENCY_RESERVE_FLOOR_AC,
+            };
+            if self.tokens < tcost + floor {
+                self.cues_clamped = self.cues_clamped.saturating_add(1);
+                return None;
+            }
+            self.tokens -= tcost;
+        }
+
+        if let Some(slot) = ent.last_cue_ts.get_mut(kind.idx()) {
+            *slot = (*slot).max(ts_ns);
+        }
+        if !coalesced {
+            self.coalesced_wake_bursts = self.coalesced_wake_bursts.saturating_add(1);
+            self.last_wake_burst_ns = self.last_wake_burst_ns.max(ts_ns);
+        }
         let seq = self.next_cue_seq;
         self.next_cue_seq = self.next_cue_seq.saturating_add(1);
         self.record_cue_seq(seq);
@@ -456,12 +856,7 @@ impl VoiGovernor {
         }
 
         self.refill(ts_ns);
-        let lambda = match (self.power, strict_mode) {
-            (MeshPower::Battery, false) => 0.55,
-            (MeshPower::Battery, true) => 0.40,
-            (MeshPower::AcPower, false) => 0.25,
-            (MeshPower::AcPower, true) => 0.18,
-        };
+        let lambda = lambda_eff(self.telemetry, strict_mode);
         let le_pos = if log_e.is_finite() {
             log_e.max(0.0)
         } else {

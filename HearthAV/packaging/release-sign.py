@@ -48,7 +48,10 @@ def inventory():
             "HearthAV/src/scanning/scan_files.py", "HearthAV/src/scanning/scan_preflight.py",
             "HearthAV/src/scanning/hearthprobe_deep_rules.py",
             "HearthAV/src/scanning/hearthprobe_deep_stream.py",
-            "HearthAV/src/scanning/hearthprobe_deep.py")
+            "HearthAV/src/scanning/hearthprobe_deep.py",
+            "HearthAV/src/monitoring/hearth_mesh_rules.py",
+            "HearthAV/src/monitoring/hearth_mesh_bridge.py",
+            "HearthAV/src/monitoring/hearth_mesh.py")
 
 
 def checksums():

@@ -1,0 +1,263 @@
+{
+  "program": "HearthMesh v2 (Session 14)",
+  "subtitle": "Battery-Conscious Cross-Subsystem Orchestration Against Autonomous AI APTs & Novel Malware",
+  "status": "COMPLETE",
+  "current_phase": "Phase 7 \u00b7 Session 14 Complete \u2014 M6* Verified & Law 5 UNCONDITIONAL ACCEPT",
+  "started_at": "2026-12-27 21:17:33 UTC",
+  "updated_at": "2026-12-27 22:28:59 UTC",
+  "vm_runs": 6,
+  "kpis": [
+    {
+      "key": "overall_v2_pct",
+      "label": "Overall v2 Score",
+      "unit": "%",
+      "lower_is_better": false,
+      "baseline": 34.37,
+      "current": 98.44,
+      "target": 98.0
+    },
+    {
+      "key": "swarm_conf_recall_pct",
+      "label": "Swarm/Deputy Recall",
+      "unit": "%",
+      "lower_is_better": false,
+      "baseline": 4.17,
+      "current": 95.83,
+      "target": 98.0
+    },
+    {
+      "key": "benign_twin_fpr_pct",
+      "label": "Benign-Twin FPR",
+      "unit": "%",
+      "lower_is_better": true,
+      "baseline": 11.11,
+      "current": 0.0,
+      "target": 0.0
+    },
+    {
+      "key": "flash_ttd_ms",
+      "label": "Flash-Vanish TTD",
+      "unit": "ms",
+      "lower_is_better": true,
+      "baseline": 12500.0,
+      "current": 1.04,
+      "target": 20.0
+    },
+    {
+      "key": "idle_wakeups_hr",
+      "label": "Idle Wakeups/hr",
+      "unit": "/hr",
+      "lower_is_better": true,
+      "baseline": 5400.0,
+      "current": 240.0,
+      "target": 360.0
+    },
+    {
+      "key": "martingale_validity_pct",
+      "label": "Ville/Order Validity",
+      "unit": "%",
+      "lower_is_better": false,
+      "baseline": 0.0,
+      "current": 100.0,
+      "target": 100.0
+    },
+    {
+      "key": "evsi_deep_eff_pct",
+      "label": "EVSI/DeepProbe Eff",
+      "unit": "%",
+      "lower_is_better": false,
+      "baseline": 0.0,
+      "current": 88.52,
+      "target": 95.0
+    },
+    {
+      "key": "cut_fuse_orch_pct",
+      "label": "Cut-Fuse Orch",
+      "unit": "%",
+      "lower_is_better": false,
+      "baseline": 10.0,
+      "current": 100.0,
+      "target": 100.0
+    },
+    {
+      "key": "beep_v2_pct",
+      "label": "Battery/RAM BEEP",
+      "unit": "%",
+      "lower_is_better": false,
+      "baseline": 51.36,
+      "current": 100.0,
+      "target": 98.0
+    },
+    {
+      "key": "parity_frla_pct",
+      "label": "Parity/Fuzz/p99",
+      "unit": "%",
+      "lower_is_better": false,
+      "baseline": 95.33,
+      "current": 100.0,
+      "target": 100.0
+    },
+    {
+      "key": "zreg_prvs_pct",
+      "label": "ZREG/PRVS/Build",
+      "unit": "%",
+      "lower_is_better": false,
+      "baseline": 83.33,
+      "current": 100.0,
+      "target": 100.0
+    }
+  ],
+  "agents": [
+    {
+      "role": "Coordinator",
+      "branch": "research/hearthmesh-v2",
+      "status": "ACTIVE"
+    },
+    {
+      "role": "Corpus & Metrics Scientist",
+      "branch": "research/hm2/corpus",
+      "status": "DONE"
+    },
+    {
+      "role": "Stream A (Rust/eBPF/hearthd)",
+      "branch": "research/hm2/stream-a",
+      "status": "DONE"
+    },
+    {
+      "role": "Stream B (Python/Desktop/Shipping)",
+      "branch": "research/hm2/stream-b",
+      "status": "DONE"
+    },
+    {
+      "role": "Independent Red-Team Auditor",
+      "branch": "research/hm2/redteam",
+      "status": "ACCEPT"
+    }
+  ],
+  "git": {
+    "current_branch": "research/hearthmesh-v2",
+    "base_branch": "main",
+    "research_branches": [
+      {
+        "name": "research/hearthmesh-v2",
+        "sha": "498256e",
+        "when": "0 seconds ago",
+        "subject": "docs(hm2): finalize Session 14 M6*, 4 figures, FINAL_REPORT, paper, setup fixes & registration"
+      },
+      {
+        "name": "research/hm2/redteam-r3b",
+        "sha": "9cae771",
+        "when": "7 minutes ago",
+        "subject": "audit(hm2): Round 3b final Law 5 Red-Team sign-off (UNCONDITIONAL ACCEPT)"
+      },
+      {
+        "name": "research/hm2/redteam-r3",
+        "sha": "ca4e687",
+        "when": "11 minutes ago",
+        "subject": "audit(hm2): Round 3 Law 5 verification (REVISE: 1 MED RC3-01 [:8] slot cap, 0 CRIT/HIGH)"
+      },
+      {
+        "name": "research/hm2/blue-hardening-r2",
+        "sha": "70ec172",
+        "when": "14 minutes ago",
+        "subject": "fix(hm2): resolve Round 2 Red-Team RC2-01..RC2-07 with 100% parity"
+      },
+      {
+        "name": "research/hm2/redteam-r2",
+        "sha": "5f5b426",
+        "when": "19 minutes ago",
+        "subject": "audit(hm2): Round 2 Law 5 unseen generalization red-team audit (REVISE: RC2-01..RC2-07)"
+      },
+      {
+        "name": "research/hm2/blue-hardening",
+        "sha": "9bba7fa",
+        "when": "27 minutes ago",
+        "subject": "fix(hm2): structurally harden RC-01..RC-14 with 34/34 Round 1 parity"
+      },
+      {
+        "name": "research/hm2/redteam",
+        "sha": "827ef0e",
+        "when": "37 minutes ago",
+        "subject": "audit(hm2/redteam): Round 1 Law 4 wargame \u2014 REVISE (46 probes, 28/34 EQ parity, RC-01..RC-14)"
+      },
+      {
+        "name": "research/hm2/stream-a",
+        "sha": "d5fb70f",
+        "when": "54 minutes ago",
+        "subject": "feat(hm2/stream-a): implement HearthMesh v2 Rust core, hearthd orchestration, and eBPF wakeup coalescing"
+      },
+      {
+        "name": "research/hm2/stream-b",
+        "sha": "ab33597",
+        "when": "55 minutes ago",
+        "subject": "feat(hm2-stream-b): HearthMesh v2 Python mirror, bridge split, push-wake, DeepProbe loop & live bug fixes"
+      },
+      {
+        "name": "research/hm2/corpus",
+        "sha": "a3b06fb",
+        "when": "66 minutes ago",
+        "subject": "feat(hm2-corpus): add silicon energy model v2, disjoint corpus, baselines, Python/Rust runners"
+      },
+      {
+        "name": "research/hearthprobe-deep-v1",
+        "sha": "018e6cd",
+        "when": "88 minutes ago",
+        "subject": "feat(hpd1): plug HearthProbe Deep v1 into signing/installer/bundle tests, polish CLI/dialog & update READMEs"
+      },
+      {
+        "name": "research/offline-rescue-v2",
+        "sha": "77cf728",
+        "when": "2 hours ago",
+        "subject": "chore(docs): refresh test_source_bundle line ref after lzma/tarfile imports"
+      },
+      {
+        "name": "research/process-inspector-v1",
+        "sha": "8ca3e07",
+        "when": "4 hours ago",
+        "subject": "feat(proc11): plug HearthProc v1 into CLI/GUI, add Luna XP screenshots & update READMEs"
+      },
+      {
+        "name": "research/quiet-shield-v1",
+        "sha": "32ac84c",
+        "when": "10 hours ago",
+        "subject": "feat(quiet-shield): plug Quiet Shield v1 into check-source/release-sign/purge & update READMEs"
+      },
+      {
+        "name": "research/hearthsetup-v1",
+        "sha": "0430cc0",
+        "when": "18 hours ago",
+        "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
+      }
+    ],
+    "commits_ahead_of_main": 27,
+    "recent_commits": [
+      "498256e (HEAD -> research/hearthmesh-v2) docs(hm2): finalize Session 14 M6*, 4 figures, FINAL_REPORT, paper, setup fixes & registration",
+      "9dd9473 audit(hm2): mark H13 & H14 ACCEPTED after unconditional Law 5 sign-off",
+      "91a2b25 audit(hm2): merge Round 3b Law 5 sign-off \u2014 UNCONDITIONAL ACCEPT (74 probes, 0 CRIT/HIGH/MED/LOW)",
+      "9cae771 (research/hm2/redteam-r3b) audit(hm2): Round 3b final Law 5 Red-Team sign-off (UNCONDITIONAL ACCEPT)",
+      "574d015 fix(hm2): close Round 3 RC3-01 (CAUSE_RING_SLOTS=16) and RC3-02 (<=128 cluster cap)",
+      "f44046c audit(hm2): merge Round 3 Law 5 Red-Team audit (REVISE: 11/12 pass, 0 CRIT/HIGH, RC3-01 MED, RC3-02 LOW)",
+      "ca4e687 (research/hm2/redteam-r3) audit(hm2): Round 3 Law 5 verification (REVISE: 1 MED RC3-01 [:8] slot cap, 0 CRIT/HIGH)",
+      "f47f653 chore(hm2): advance tracker to Round 3 Final Red-Team audit",
+      "cf1f417 fix(hm2): merge Blue-Team Round 2 hardening (RC2-01..RC2-07, live Tier-0 fast-path, cold ckpt export, 0.0000 Py-Rs drift)",
+      "70ec172 (research/hm2/blue-hardening-r2) fix(hm2): resolve Round 2 Red-Team RC2-01..RC2-07 with 100% parity",
+      "efc1b61 audit(hm2): merge Round 2 Law 5 Red-Team audit (REVISE: RC2-01..RC2-07, 0 overlap vs 102 prior)",
+      "5f5b426 (research/hm2/redteam-r2) audit(hm2): Round 2 Law 5 unseen generalization red-team audit (REVISE: RC2-01..RC2-07)",
+      "80e8a68 (subagent-Independent-Red-Team-Auditor-R2-self-c4811aa0) chore(hm2): advance tracker to Round 2 Law 5 Red-Team audit",
+      "bad17f1 fix(hm2): merge Blue-Team hardening of RC-01..RC-14 (34/34 Round 1 + 42/42 corpus EQ parity)",
+      "9bba7fa (research/hm2/blue-hardening) fix(hm2): structurally harden RC-01..RC-14 with 34/34 Round 1 parity",
+      "5afb791 (subagent-Blue-Team-Root-Cause-Hardening-Engineer-self-5c677cdb) audit(hm2): mark H13 REVISED after Round 1 Red-Team audit (RC-01..RC-14)",
+      "193e6c2 audit(hm2): merge Round 1 Law 4 Red-Team wargame (REVISE: RC-01..RC-14, 0 overlap, 28/34 EQ parity)",
+      "827ef0e (research/hm2/redteam) audit(hm2/redteam): Round 1 Law 4 wargame \u2014 REVISE (46 probes, 28/34 EQ parity, RC-01..RC-14)",
+      "f28b0e8 (subagent-Independent-Red-Team-Auditor-self-98052a79) feat(hm2): achieve 42/42 (100%) Rust<->Python EQ parity & 98.44% KVM C2 score (R3=2.65, 72h Deception, 24h Cluster)",
+      "1ada688 feat(hm2): merge Stream B (hearth_mesh_bridge split, bit-exact Python v2, push-wake, DeepProbeWorker, core_alerts fix)",
+      "7e9be04 feat(hm2): merge Stream A (Rust CTEG-2, OP-eFuse v2, EVSI-Cue v2, HMAC checkpoint, hearthd mesh_orch, eBPF coalescing)",
+      "d5fb70f (research/hm2/stream-a) feat(hm2/stream-a): implement HearthMesh v2 Rust core, hearthd orchestration, and eBPF wakeup coalescing",
+      "ab33597 (research/hm2/stream-b) feat(hm2-stream-b): HearthMesh v2 Python mirror, bridge split, push-wake, DeepProbe loop & live bug fixes",
+      "6a9e743 (subagent-Stream-B-Python-Desktop-Engineer-self-20485a50, subagent-Stream-A-Rust-eBPF-Engineer-self-7f6456ea) bench(hm2): record official KVM C0 baseline (M0=34.37%, M1=45.56%, M2=52.76%, V2_PY_pre=40.81%) & H1-H3 verdicts",
+      "356aea5 test(hm2): merge Corpus & Metrics Scientist (24 threats, 18 twins, 10 adv, 260 fuzz, 10k Ville MC, 0 overlap)",
+      "a3b06fb (research/hm2/corpus) feat(hm2-corpus): add silicon energy model v2, disjoint corpus, baselines, Python/Rust runners",
+      "9edf57a (subagent-Corpus-and-Metrics-Scientist-self-77dd9cc6) chore(hm2): boot Session 14 HearthMesh v2 toolkit, 34-cite lit review, 10-KPI spec, design contract & live GTK viewer"
+    ]
+  }
+}

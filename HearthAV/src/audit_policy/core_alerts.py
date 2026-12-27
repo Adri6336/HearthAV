@@ -274,6 +274,7 @@ UNIFIED = {
     "coverage.unified_history": "Some protection events are over a minute old. Ask an administrator to review the service history.",
     "cue.mem_inspect": "HearthMesh requested a targeted live memory check on a process.",
     "cue.probe_scan": "HearthMesh requested a targeted deep static scan of a process binary.",
+    "cue.deep_probe": "HearthMesh requested a deep static and provenance probe on a grey-zone file.",
     "cue.immune_pre_shadow": "HearthMesh requested silent pre-write shadow preservation.",
     "cue.deception_arm_lure": "HearthMesh requested active deception trap polling.",
 }

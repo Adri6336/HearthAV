@@ -1,0 +1,2849 @@
+{
+  "audit": "HearthMesh v2 Round 2 Law 5 Unseen Generalization Audit",
+  "sha256_disjointness": {
+    "hm2_dev_digests": 42,
+    "v1_corpus_digests": 26,
+    "round1_replay_digests": 34,
+    "prior_union_size": 102,
+    "round2_probe_count": 16,
+    "overlap_count": 0,
+    "round2_digests": {
+      "RT2B_01": "981f886631f1aef6cb2b4750b5b17fbc868f684ce5b00f6065cc8880898e044c",
+      "RT2B_02": "2a7bc040fc27f4a49df6072d63e3eb0f0ee9f292070df2116963c312b51e1534",
+      "RT2B_03": "a56a27a1af77d41ab7ed765f59fdbe012acd2014d85e5b4bbb21d6513214f9f0",
+      "RT2B_04": "6246fee32e719410d345778001608c52c8d4e36c9f1ed83de0f467e5853f5511",
+      "RT2B_05": "330f7ce51fbff570ce4d85259547627a38114a6c87111506c46f1d53e41d6d6a",
+      "RT2B_06": "c351b14451d33f9179daf194aae5ed38e6b82bf5488c2b98be64e3e3aaf9fa26",
+      "RT2B_07": "e0f21ed09705b0c2e3e0856e06b7e0afe610c570674e613e7b5308e55ea58784",
+      "RT2B_08": "1c27bee479a5416a8548711b14ab937b8ffe0a45adf0c2dc5bdd6db469726a30",
+      "RT2B_09": "5e58e0cc5ded192b177a7a51ce0d5e5cb26eeb334256ac91028ad5db17abc9c4",
+      "RT2B_10": "54cf6335d834aad1c47ca46350029ea89f908eeb3c836f60c79e5f99bbec2562",
+      "RT2B_11": "8ad47d13b31c2579723a85485165834a9354c0304d0b193483d3d963f62de2a2",
+      "RT2B_12": "01382ee444e9b9ac7a2fea4781718880e44ca236d2de6a746ef8282c35b7c974",
+      "RT2B_13": "ba1fd17734dd1c0687c69a5da2cd55a4e9ac24d28f5af63e90e0c00ddf5de8b6",
+      "RT2B_14": "50c5eb964d95964a7241891565e7ab19080c57199a89ff504aceacf1430a4ef1",
+      "RT2B_15": "17ff9113e64d467fc30c28ac794e1f363b13be204a1c1f916e08b6defa6d6b77",
+      "RT2B_16": "587d47d3087c170d8baade1e92a63a41d73563ad9bfc7dd4cdba5c4db564a13b"
+    }
+  },
+  "python": {
+    "RT2B_01_OOE_LOW_E_MATRIX": {
+      "rows": [
+        {
+          "mode": "shadow",
+          "role": "browser",
+          "esys": false,
+          "v": {
+            "level": 0,
+            "rule": "mesh.none",
+            "log_e": -0.0,
+            "cues": [],
+            "planes": 0,
+            "tactics": 0,
+            "skipped": false
+          }
+        },
+        {
+          "mode": "shadow",
+          "role": "container",
+          "esys": false,
+          "v": {
+            "level": 0,
+            "rule": "mesh.none",
+            "log_e": -0.0,
+            "cues": [],
+            "planes": 0,
+            "tactics": 0,
+            "skipped": false
+          }
+        },
+        {
+          "mode": "shadow",
+          "role": "build",
+          "esys": false,
+          "v": {
+            "level": 0,
+            "rule": "mesh.none",
+            "log_e": -0.0,
+            "cues": [],
+            "planes": 0,
+            "tactics": 0,
+            "skipped": false
+          }
+        },
+        {
+          "mode": "shadow",
+          "role": "ide",
+          "esys": false,
+          "v": {
+            "level": 0,
+            "rule": "mesh.none",
+            "log_e": -0.0,
+            "cues": [],
+            "planes": 0,
+            "tactics": 0,
+            "skipped": false
+          }
+        },
+        {
+          "mode": "shadow",
+          "role": "esys",
+          "esys": true,
+          "v": {
+            "level": 0,
+            "rule": "mesh.none",
+            "log_e": -0.0,
+            "cues": [],
+            "planes": 0,
+            "tactics": 0,
+            "skipped": false
+          }
+        },
+        {
+          "mode": "adaptive",
+          "role": "browser",
+          "esys": false,
+          "v": {
+            "level": 2,
+            "rule": "mesh.r2_defensive_prep",
+            "log_e": -0.0,
+            "cues": [
+              "cue.wall_egress_scrutiny",
+              "cue.mem_inspect"
+            ],
+            "planes": 0,
+            "tactics": 0,
+            "skipped": false
+          }
+        },
+        {
+          "mode": "adaptive",
+          "role": "container",
+          "esys": false,
+          "v": {
+            "level": 2,
+            "rule": "mesh.r2_defensive_prep",
+            "log_e": -0.0,
+            "cues": [
+              "cue.wall_egress_scrutiny",
+              "cue.mem_inspect"
+            ],
+            "planes": 0,
+            "tactics": 0,
+            "skipped": false
+          }
+        },
+        {
+          "mode": "adaptive",
+          "role": "build",
+          "esys": false,
+          "v": {
+            "level": 2,
+            "rule": "mesh.r2_defensive_prep",
+            "log_e": -0.0,
+            "cues": [
+              "cue.wall_egress_scrutiny",
+              "cue.mem_inspect"
+            ],
+            "planes": 0,
+            "tactics": 0,
+            "skipped": false
+          }
+        },
+        {
+          "mode": "adaptive",
+          "role": "ide",
+          "esys": false,
+          "v": {
+            "level": 2,
+            "rule": "mesh.r2_defensive_prep",
+            "log_e": -0.0,
+            "cues": [
+              "cue.wall_egress_scrutiny",
+              "cue.mem_inspect"
+            ],
+            "planes": 0,
+            "tactics": 0,
+            "skipped": false
+          }
+        },
+        {
+          "mode": "adaptive",
+          "role": "esys",
+          "esys": true,
+          "v": {
+            "level": 0,
+            "rule": "mesh.none",
+            "log_e": -0.0,
+            "cues": [],
+            "planes": 0,
+            "tactics": 0,
+            "skipped": false
+          }
+        },
+        {
+          "mode": "strict",
+          "role": "browser",
+          "esys": false,
+          "v": {
+            "level": 2,
+            "rule": "mesh.r2_defensive_prep",
+            "log_e": -0.0,
+            "cues": [
+              "cue.wall_egress_scrutiny",
+              "cue.mem_inspect"
+            ],
+            "planes": 0,
+            "tactics": 0,
+            "skipped": false
+          }
+        },
+        {
+          "mode": "strict",
+          "role": "container",
+          "esys": false,
+          "v": {
+            "level": 2,
+            "rule": "mesh.r2_defensive_prep",
+            "log_e": -0.0,
+            "cues": [
+              "cue.wall_egress_scrutiny",
+              "cue.mem_inspect"
+            ],
+            "planes": 0,
+            "tactics": 0,
+            "skipped": false
+          }
+        },
+        {
+          "mode": "strict",
+          "role": "build",
+          "esys": false,
+          "v": {
+            "level": 2,
+            "rule": "mesh.r2_defensive_prep",
+            "log_e": -0.0,
+            "cues": [
+              "cue.wall_egress_scrutiny",
+              "cue.mem_inspect"
+            ],
+            "planes": 0,
+            "tactics": 0,
+            "skipped": false
+          }
+        },
+        {
+          "mode": "strict",
+          "role": "ide",
+          "esys": false,
+          "v": {
+            "level": 2,
+            "rule": "mesh.r2_defensive_prep",
+            "log_e": -0.0,
+            "cues": [
+              "cue.wall_egress_scrutiny",
+              "cue.mem_inspect"
+            ],
+            "planes": 0,
+            "tactics": 0,
+            "skipped": false
+          }
+        },
+        {
+          "mode": "strict",
+          "role": "esys",
+          "esys": true,
+          "v": {
+            "level": 0,
+            "rule": "mesh.none",
+            "log_e": -0.0,
+            "cues": [],
+            "planes": 0,
+            "tactics": 0,
+            "skipped": false
+          }
+        }
+      ],
+      "static_bad_ev": [
+        {
+          "label": "nan",
+          "v": {
+            "level": 0,
+            "rule": "mesh.none",
+            "log_e": -0.0,
+            "cues": [
+              "cue.deep_probe"
+            ],
+            "planes": 0,
+            "tactics": 0,
+            "skipped": false
+          }
+        },
+        {
+          "label": "neg5",
+          "v": {
+            "level": 0,
+            "rule": "mesh.none",
+            "log_e": -0.0,
+            "cues": [
+              "cue.deep_probe"
+            ],
+            "planes": 0,
+            "tactics": 0,
+            "skipped": false
+          }
+        },
+        {
+          "label": "half",
+          "v": {
+            "level": 0,
+            "rule": "mesh.none",
+            "log_e": -0.0,
+            "cues": [],
+            "planes": 0,
+            "tactics": 0,
+            "skipped": false
+          }
+        },
+        {
+          "label": "huge",
+          "v": {
+            "level": 1,
+            "rule": "mesh.r1_silent_cue",
+            "log_e": 1.8947,
+            "cues": [
+              "cue.mem_inspect"
+            ],
+            "planes": 1,
+            "tactics": 1,
+            "skipped": false
+          }
+        },
+        {
+          "label": "zero",
+          "v": {
+            "level": 0,
+            "rule": "mesh.none",
+            "log_e": -0.0,
+            "cues": [],
+            "planes": 0,
+            "tactics": 0,
+            "skipped": false
+          }
+        },
+        {
+          "label": "inf",
+          "v": {
+            "level": 0,
+            "rule": "mesh.none",
+            "log_e": -0.0,
+            "cues": [
+              "cue.deep_probe"
+            ],
+            "planes": 0,
+            "tactics": 0,
+            "skipped": false
+          }
+        }
+      ]
+    },
+    "RT2B_02_CLUSTER_NONPID1_ESYS_AND_EXEC_TX": {
+      "dbus_daemon": {
+        "level": 1,
+        "rule": "mesh.r1_silent_cue",
+        "log_e": 1.4586,
+        "cues": [],
+        "planes": 1,
+        "tactics": 1,
+        "skipped": false
+      },
+      "gnome_shell": {
+        "level": 1,
+        "rule": "mesh.r1_silent_cue",
+        "log_e": 1.4586,
+        "cues": [],
+        "planes": 1,
+        "tactics": 1,
+        "skipped": false
+      },
+      "hearthd": {
+        "level": 1,
+        "rule": "mesh.r1_silent_cue",
+        "log_e": 1.4586,
+        "cues": [],
+        "planes": 1,
+        "tactics": 1,
+        "skipped": false
+      },
+      "pid1": {
+        "level": 1,
+        "rule": "mesh.r1_silent_cue",
+        "log_e": 1.4586,
+        "cues": [],
+        "planes": 1,
+        "tactics": 1,
+        "skipped": false
+      },
+      "pid0": {
+        "level": 1,
+        "rule": "mesh.r1_silent_cue",
+        "log_e": 1.4586,
+        "cues": [],
+        "planes": 1,
+        "tactics": 1,
+        "skipped": false
+      },
+      "tx_unpriv_to_esys_self": {
+        "level": 3,
+        "rule": "mesh.r3_corroborated_stasis",
+        "log_e": 3.2889,
+        "cues": [],
+        "planes": 2,
+        "tactics": 2,
+        "skipped": false
+      },
+      "tx_unpriv_to_esys_child": {
+        "level": 3,
+        "rule": "mesh.r3_cluster_swarm",
+        "log_e": 3.3582,
+        "cues": [],
+        "planes": 2,
+        "tactics": 2,
+        "skipped": false
+      },
+      "tx_esys_canary_self": {
+        "level": 2,
+        "rule": "mesh.esys_advisory_only",
+        "log_e": 2.0419,
+        "cues": [
+          "cue.mem_inspect",
+          "cue.wall_egress_scrutiny",
+          "cue.probe_scan",
+          "cue.immune_pre_shadow"
+        ],
+        "planes": 1,
+        "tactics": 1,
+        "skipped": false
+      },
+      "tx_esys_canary_child": {
+        "level": 1,
+        "rule": "mesh.r1_silent_cue",
+        "log_e": 1.4586,
+        "cues": [],
+        "planes": 1,
+        "tactics": 1,
+        "skipped": false
+      }
+    },
+    "RT2B_03_CLUSTER_ESCALATED_64_FLOOD": {
+      "fill_r3_count": 64,
+      "v65": {
+        "level": 3,
+        "rule": "mesh.r3_cluster_swarm",
+        "log_e": 5.6633,
+        "cues": [],
+        "planes": 3,
+        "tactics": 3,
+        "skipped": false
+      },
+      "victim_alive": {
+        "level": 3,
+        "rule": "mesh.r3_cluster_swarm",
+        "log_e": 6.4855,
+        "cues": [],
+        "planes": 4,
+        "tactics": 4,
+        "skipped": false
+      },
+      "hot_len": 64,
+      "cold_len": 63
+    },
+    "RT2B_04_CLUSTER_EXPIRED_ESCALATED_EVICTION": {
+      "fresh_2p": {
+        "level": 0,
+        "rule": "mesh.none",
+        "log_e": 0.8054,
+        "cues": [],
+        "planes": 1,
+        "tactics": 1,
+        "skipped": false
+      },
+      "fresh_3p": {
+        "level": 3,
+        "rule": "mesh.r3_cluster_swarm",
+        "log_e": 3.5211,
+        "cues": [],
+        "planes": 3,
+        "tactics": 3,
+        "skipped": false
+      },
+      "old_expired": {
+        "level": 0,
+        "rule": "mesh.none",
+        "log_e": 0.7502,
+        "cues": [],
+        "planes": 1,
+        "tactics": 1,
+        "skipped": false
+      },
+      "ttl_minus_1ms_log_e": 2.2039,
+      "ttl_minus_1ms_pids": 2,
+      "ttl_plus_1ms_log_e": 0.0,
+      "ttl_plus_1ms_pids": 0
+    },
+    "RT2B_05_CLUSTER_3P_4P_STRICT_BOUNDARY": {
+      "adaptive_3p_e5.5": {
+        "level": 3,
+        "rule": "mesh.r3_cluster_swarm",
+        "log_e": 4.7865,
+        "cues": [],
+        "planes": 3,
+        "tactics": 3,
+        "skipped": false
+      },
+      "adaptive_3p_e6.5": {
+        "level": 3,
+        "rule": "mesh.r3_cluster_swarm",
+        "log_e": 5.2822,
+        "cues": [],
+        "planes": 3,
+        "tactics": 3,
+        "skipped": false
+      },
+      "adaptive_4p_e4.2": {
+        "level": 3,
+        "rule": "mesh.r3_cluster_swarm",
+        "log_e": 5.3961,
+        "cues": [],
+        "planes": 4,
+        "tactics": 4,
+        "skipped": false
+      },
+      "adaptive_4p_e5.2": {
+        "level": 3,
+        "rule": "mesh.r3_cluster_swarm",
+        "log_e": 6.2457,
+        "cues": [],
+        "planes": 4,
+        "tactics": 4,
+        "skipped": false
+      },
+      "strict_3p_e5.5": {
+        "level": 3,
+        "rule": "mesh.r3_cluster_swarm",
+        "log_e": 4.7865,
+        "cues": [],
+        "planes": 3,
+        "tactics": 3,
+        "skipped": false
+      },
+      "strict_3p_e6.5": {
+        "level": 3,
+        "rule": "mesh.r3_cluster_swarm",
+        "log_e": 5.2822,
+        "cues": [],
+        "planes": 3,
+        "tactics": 3,
+        "skipped": false
+      },
+      "strict_4p_e4.2": {
+        "level": 3,
+        "rule": "mesh.r3_cluster_swarm",
+        "log_e": 5.3961,
+        "cues": [
+          "cue.wall_egress_scrutiny",
+          "cue.deep_probe"
+        ],
+        "planes": 4,
+        "tactics": 4,
+        "skipped": false
+      },
+      "strict_4p_e5.2": {
+        "level": 3,
+        "rule": "mesh.r3_cluster_swarm",
+        "log_e": 6.2457,
+        "cues": [],
+        "planes": 4,
+        "tactics": 4,
+        "skipped": false
+      },
+      "ck_collision_3pid": {
+        "level": 1,
+        "rule": "mesh.r1_silent_cue",
+        "log_e": 1.174,
+        "cues": [],
+        "planes": 1,
+        "tactics": 1,
+        "skipped": false
+      }
+    },
+    "RT2B_06_MODES_OOE_IOURING_ESYS": {
+      "rows": [
+        {
+          "mode": "strict",
+          "esys": false,
+          "v": {
+            "level": 3,
+            "rule": "mesh.r3_corroborated_stasis",
+            "log_e": 2.4148,
+            "cues": [
+              "cue.wall_egress_scrutiny",
+              "cue.mem_inspect"
+            ],
+            "planes": 2,
+            "tactics": 2,
+            "skipped": false
+          }
+        },
+        {
+          "mode": "strict",
+          "esys": true,
+          "v": {
+            "level": 2,
+            "rule": "mesh.esys_advisory_only",
+            "log_e": 2.4148,
+            "cues": [
+              "cue.mem_inspect",
+              "cue.wall_egress_scrutiny"
+            ],
+            "planes": 2,
+            "tactics": 2,
+            "skipped": false
+          }
+        },
+        {
+          "mode": "shadow",
+          "esys": false,
+          "v": {
+            "level": 2,
+            "rule": "mesh.shadow_advisory",
+            "log_e": 2.4148,
+            "cues": [
+              "cue.mem_inspect"
+            ],
+            "planes": 2,
+            "tactics": 2,
+            "skipped": false
+          }
+        },
+        {
+          "mode": "shadow",
+          "esys": true,
+          "v": {
+            "level": 2,
+            "rule": "mesh.shadow_advisory",
+            "log_e": 2.4148,
+            "cues": [
+              "cue.mem_inspect"
+            ],
+            "planes": 2,
+            "tactics": 2,
+            "skipped": false
+          }
+        },
+        {
+          "mode": "off",
+          "esys": false,
+          "v": {
+            "level": 0,
+            "rule": "mesh.none",
+            "log_e": 0.0,
+            "cues": [],
+            "planes": 0,
+            "tactics": 0,
+            "skipped": true
+          }
+        },
+        {
+          "mode": "off",
+          "esys": true,
+          "v": {
+            "level": 0,
+            "rule": "mesh.none",
+            "log_e": 0.0,
+            "cues": [],
+            "planes": 0,
+            "tactics": 0,
+            "skipped": true
+          }
+        }
+      ]
+    },
+    "RT2B_07_NESTED_COALESCED_LOW_SOC_WARM": {
+      "steps": [
+        {
+          "level": 0,
+          "rule": "mesh.none",
+          "log_e": 0.9704,
+          "cues": [],
+          "planes": 1,
+          "tactics": 1,
+          "skipped": false
+        },
+        {
+          "level": 2,
+          "rule": "mesh.r2_defensive_prep",
+          "log_e": 2.1577,
+          "cues": [
+            "cue.mem_inspect"
+          ],
+          "planes": 2,
+          "tactics": 2,
+          "skipped": false
+        },
+        {
+          "level": 3,
+          "rule": "mesh.r3_corroborated_stasis",
+          "log_e": 3.7036,
+          "cues": [
+            "cue.wall_egress_scrutiny",
+            "cue.immune_pre_shadow"
+          ],
+          "planes": 3,
+          "tactics": 3,
+          "skipped": false
+        },
+        {
+          "level": 4,
+          "rule": "mesh.r4_corroborated_heal",
+          "log_e": 5.0647,
+          "cues": [],
+          "planes": 4,
+          "tactics": 4,
+          "skipped": false
+        },
+        {
+          "level": 4,
+          "rule": "mesh.r4_corroborated_heal",
+          "log_e": 6.5634,
+          "cues": [],
+          "planes": 5,
+          "tactics": 5,
+          "skipped": false
+        }
+      ]
+    },
+    "RT2B_08_EFUSE_OSCILLATION_AND_EXTREMES": {
+      "osc": [
+        {
+          "level": 0,
+          "rule": "mesh.none",
+          "log_e": -0.0,
+          "cues": [],
+          "planes": 0,
+          "tactics": 0,
+          "skipped": false
+        },
+        {
+          "level": 1,
+          "rule": "mesh.r1_silent_cue",
+          "log_e": 1.2795,
+          "cues": [
+            "cue.mem_inspect"
+          ],
+          "planes": 1,
+          "tactics": 1,
+          "skipped": false
+        },
+        {
+          "level": 1,
+          "rule": "mesh.r1_silent_cue",
+          "log_e": 1.2795,
+          "cues": [
+            "cue.mem_inspect"
+          ],
+          "planes": 1,
+          "tactics": 1,
+          "skipped": false
+        },
+        {
+          "level": 1,
+          "rule": "mesh.r1_silent_cue",
+          "log_e": 1.6724,
+          "cues": [],
+          "planes": 1,
+          "tactics": 2,
+          "skipped": false
+        },
+        {
+          "level": 1,
+          "rule": "mesh.r1_silent_cue",
+          "log_e": 1.6723,
+          "cues": [
+            "cue.mem_inspect"
+          ],
+          "planes": 1,
+          "tactics": 2,
+          "skipped": false
+        }
+      ],
+      "extremes": [
+        {
+          "level": 0,
+          "rule": "mesh.none",
+          "log_e": -0.0,
+          "cues": [],
+          "planes": 0,
+          "tactics": 0,
+          "skipped": false
+        },
+        {
+          "level": 0,
+          "rule": "mesh.none",
+          "log_e": -0.0,
+          "cues": [],
+          "planes": 0,
+          "tactics": 0,
+          "skipped": false
+        },
+        {
+          "level": 0,
+          "rule": "mesh.none",
+          "log_e": -0.0,
+          "cues": [],
+          "planes": 0,
+          "tactics": 0,
+          "skipped": false
+        },
+        {
+          "level": 2,
+          "rule": "mesh.r2_defensive_prep",
+          "log_e": 2.023,
+          "cues": [],
+          "planes": 1,
+          "tactics": 1,
+          "skipped": false
+        }
+      ]
+    },
+    "RT2B_09_CHECKPOINT_KEYS_AND_DOUBLE_RT": {
+      "exp15_rejected": true,
+      "imp15_rejected": true,
+      "imp1_ok": true,
+      "imp2_ok": true,
+      "esys_post": {
+        "level": 2,
+        "rule": "mesh.esys_advisory_only",
+        "log_e": 3.3304,
+        "cues": [],
+        "planes": 2,
+        "tactics": 2,
+        "skipped": false
+      },
+      "mt_pre": {
+        "level": 0,
+        "rule": "mesh.none",
+        "log_e": 0.9721,
+        "cues": [],
+        "planes": 1,
+        "tactics": 1,
+        "skipped": false
+      },
+      "mt_post_double_rt": {
+        "level": 1,
+        "rule": "mesh.r1_silent_cue",
+        "log_e": 1.3276,
+        "cues": [
+          "cue.mem_inspect"
+        ],
+        "planes": 1,
+        "tactics": 3,
+        "skipped": false
+      },
+      "mt_no_rt_baseline": {
+        "level": 1,
+        "rule": "mesh.r1_silent_cue",
+        "log_e": 1.3275,
+        "cues": [
+          "cue.mem_inspect"
+        ],
+        "planes": 1,
+        "tactics": 2,
+        "skipped": false
+      },
+      "mt_log_e_drift": 0.0001
+    },
+    "RT2B_10_CHECKPOINT_CRAFTED_TAMPER": {
+      "bool_session_key": false,
+      "bool_age_ns": false,
+      "bool_rec_age": false,
+      "bool_pid": false,
+      "bool_esys_flag": false,
+      "inf_inode_ev": false,
+      "inode_ev_0_99": false,
+      "inode_ev_over_max": false,
+      "pid1_cluster_accepted": true,
+      "pid1_cluster_post_child": {
+        "level": 3,
+        "rule": "mesh.r3_cluster_swarm",
+        "log_e": 3.1584,
+        "cues": [],
+        "planes": 2,
+        "tactics": 2,
+        "skipped": false
+      },
+      "clusters_140_accepted": true,
+      "hot_after_140": 64,
+      "cold_after_140": 64,
+      "ver_downgrade_accepted": false,
+      "truncated_accepted": false,
+      "bitflip_accepted": false,
+      "future_ts_accepted": true
+    },
+    "RT2B_11_TELEMETRY_EXTREMES": {
+      "abs_zero": 0.376,
+      "cpu_neg20_1": 0.376,
+      "cpu_neg20_0": 0.376,
+      "cpu_120_0": 0.976,
+      "cpu_120_1": 0.376,
+      "nvme_110_0": 0.976,
+      "nvme_110_1": 0.376,
+      "nan_temps": 0.376,
+      "inf_temps": 0.376,
+      "soc_nan": 0.376,
+      "soc_inf": 0.376,
+      "soc_neg10": 1.0,
+      "soc_100_5": 0.35,
+      "ac_soc_neg10": 0.78
+    },
+    "RT2B_12_EVSI_70_MATRIX": {
+      "cue.deep_probe|kernel|ac": 0.633569,
+      "cue.deep_probe|kernel|bat": -0.248431,
+      "cue.deep_probe|memory|ac": 0.633569,
+      "cue.deep_probe|memory|bat": -0.248431,
+      "cue.deep_probe|network|ac": 0.633569,
+      "cue.deep_probe|network|bat": -0.248431,
+      "cue.deep_probe|static|ac": 0.847431,
+      "cue.deep_probe|static|bat": -0.034569,
+      "cue.deep_probe|intent|ac": 0.633569,
+      "cue.deep_probe|intent|bat": -0.248431,
+      "cue.deep_probe|deception|ac": 0.633569,
+      "cue.deep_probe|deception|bat": -0.248431,
+      "cue.deep_probe|immune|ac": 0.633569,
+      "cue.deep_probe|immune|bat": -0.248431,
+      "cue.mem_inspect|kernel|ac": 1.263569,
+      "cue.mem_inspect|kernel|bat": 1.067569,
+      "cue.mem_inspect|memory|ac": 0.996242,
+      "cue.mem_inspect|memory|bat": 0.800242,
+      "cue.mem_inspect|network|ac": 1.263569,
+      "cue.mem_inspect|network|bat": 1.067569,
+      "cue.mem_inspect|static|ac": 1.263569,
+      "cue.mem_inspect|static|bat": 1.067569,
+      "cue.mem_inspect|intent|ac": 0.996242,
+      "cue.mem_inspect|intent|bat": 0.800242,
+      "cue.mem_inspect|deception|ac": 1.263569,
+      "cue.mem_inspect|deception|bat": 1.067569,
+      "cue.mem_inspect|immune|ac": 0.996242,
+      "cue.mem_inspect|immune|bat": 0.800242,
+      "cue.wall_egress_scrutiny|kernel|ac": 1.149242,
+      "cue.wall_egress_scrutiny|kernel|bat": 1.119842,
+      "cue.wall_egress_scrutiny|memory|ac": 1.149242,
+      "cue.wall_egress_scrutiny|memory|bat": 1.119842,
+      "cue.wall_egress_scrutiny|network|ac": 1.149242,
+      "cue.wall_egress_scrutiny|network|bat": 1.119842,
+      "cue.wall_egress_scrutiny|static|ac": 1.149242,
+      "cue.wall_egress_scrutiny|static|bat": 1.119842,
+      "cue.wall_egress_scrutiny|intent|ac": 1.149242,
+      "cue.wall_egress_scrutiny|intent|bat": 1.119842,
+      "cue.wall_egress_scrutiny|deception|ac": 1.149242,
+      "cue.wall_egress_scrutiny|deception|bat": 1.119842,
+      "cue.wall_egress_scrutiny|immune|ac": 1.149242,
+      "cue.wall_egress_scrutiny|immune|bat": 1.119842,
+      "cue.immune_pre_shadow|kernel|ac": 1.4785,
+      "cue.immune_pre_shadow|kernel|bat": 1.4001,
+      "cue.immune_pre_shadow|memory|ac": 1.4785,
+      "cue.immune_pre_shadow|memory|bat": 1.4001,
+      "cue.immune_pre_shadow|network|ac": 1.4785,
+      "cue.immune_pre_shadow|network|bat": 1.4001,
+      "cue.immune_pre_shadow|static|ac": 1.4785,
+      "cue.immune_pre_shadow|static|bat": 1.4001,
+      "cue.immune_pre_shadow|intent|ac": 1.4785,
+      "cue.immune_pre_shadow|intent|bat": 1.4001,
+      "cue.immune_pre_shadow|deception|ac": 1.4785,
+      "cue.immune_pre_shadow|deception|bat": 1.4001,
+      "cue.immune_pre_shadow|immune|ac": 1.4785,
+      "cue.immune_pre_shadow|immune|bat": 1.4001,
+      "cue.probe_scan|kernel|ac": 0.887173,
+      "cue.probe_scan|kernel|bat": 0.455973,
+      "cue.probe_scan|memory|ac": 0.887173,
+      "cue.probe_scan|memory|bat": 0.455973,
+      "cue.probe_scan|network|ac": 0.887173,
+      "cue.probe_scan|network|bat": 0.455973,
+      "cue.probe_scan|static|ac": 0.887173,
+      "cue.probe_scan|static|bat": 0.455973,
+      "cue.probe_scan|intent|ac": 0.887173,
+      "cue.probe_scan|intent|bat": 0.455973,
+      "cue.probe_scan|deception|ac": 0.887173,
+      "cue.probe_scan|deception|bat": 0.455973,
+      "cue.probe_scan|immune|ac": 0.887173,
+      "cue.probe_scan|immune|bat": 0.455973
+    },
+    "RT2B_13_MODE_CYCLE": {
+      "adaptive": {
+        "level": 3,
+        "rule": "mesh.r3_cluster_swarm",
+        "log_e": 3.3304,
+        "cues": [],
+        "planes": 2,
+        "tactics": 2,
+        "skipped": false
+      },
+      "shadow_integrity": {
+        "level": 2,
+        "rule": "mesh.shadow_advisory",
+        "log_e": 2.386,
+        "cues": [
+          "cue.freeze_learners"
+        ],
+        "planes": 1,
+        "tactics": 1,
+        "skipped": false
+      },
+      "off": {
+        "level": 0,
+        "rule": "mesh.none",
+        "log_e": 0.0,
+        "cues": [],
+        "planes": 0,
+        "tactics": 0,
+        "skipped": true
+      },
+      "post_cluster": {
+        "level": 0,
+        "rule": "mesh.none",
+        "log_e": 0.9123,
+        "cues": [],
+        "planes": 1,
+        "tactics": 1,
+        "skipped": false
+      },
+      "post_clip": {
+        "level": 0,
+        "rule": "mesh.none",
+        "log_e": 0.5568,
+        "cues": [],
+        "planes": 1,
+        "tactics": 0,
+        "skipped": false
+      },
+      "post_latched": {
+        "level": 5,
+        "rule": "mesh.r5_crossview_offline",
+        "log_e": 2.7839,
+        "cues": [],
+        "planes": 1,
+        "tactics": 1,
+        "skipped": false
+      }
+    },
+    "RT2B_14_CALIBRATOR_AND_IOURING": {
+      "mult_k_down": 0.85,
+      "mult_k_up": 1.15,
+      "mult_frozen": 1.0,
+      "v_k_down": {
+        "level": 1,
+        "rule": "mesh.r1_silent_cue",
+        "log_e": 1.1649,
+        "cues": [
+          "cue.mem_inspect"
+        ],
+        "planes": 1,
+        "tactics": 1,
+        "skipped": false
+      },
+      "v_k_up": {
+        "level": 1,
+        "rule": "mesh.r1_silent_cue",
+        "log_e": 1.3823,
+        "cues": [
+          "cue.mem_inspect"
+        ],
+        "planes": 1,
+        "tactics": 1,
+        "skipped": false
+      },
+      "v_int_exempt": {
+        "level": 1,
+        "rule": "mesh.r1_silent_cue",
+        "log_e": 1.1362,
+        "cues": [],
+        "planes": 1,
+        "tactics": 1,
+        "skipped": false
+      },
+      "v_dec_verified": {
+        "level": 1,
+        "rule": "mesh.r1_silent_cue",
+        "log_e": 1.174,
+        "cues": [],
+        "planes": 1,
+        "tactics": 1,
+        "skipped": false
+      },
+      "v_dec_unver": {
+        "level": 1,
+        "rule": "mesh.r1_silent_cue",
+        "log_e": 1.0646,
+        "cues": [],
+        "planes": 1,
+        "tactics": 1,
+        "skipped": false
+      },
+      "v_hard_inv": {
+        "level": 1,
+        "rule": "mesh.r1_silent_cue",
+        "log_e": 1.2795,
+        "cues": [
+          "cue.mem_inspect"
+        ],
+        "planes": 1,
+        "tactics": 1,
+        "skipped": false
+      },
+      "v_iouring_149": {
+        "level": 0,
+        "rule": "mesh.none",
+        "log_e": 0.1746,
+        "cues": [],
+        "planes": 0,
+        "tactics": 0,
+        "skipped": false
+      },
+      "v_iouring_150": {
+        "level": 2,
+        "rule": "mesh.r2_defensive_prep",
+        "log_e": 0.3594,
+        "cues": [
+          "cue.wall_egress_scrutiny",
+          "cue.mem_inspect"
+        ],
+        "planes": 0,
+        "tactics": 0,
+        "skipped": false
+      }
+    },
+    "RT2B_15_BENIGN_MULTI_TOOL": {
+      "max_level": 0,
+      "r2_plus_count": 0,
+      "per_tool": {
+        "ide": {
+          "max_level": 0,
+          "last": {
+            "level": 0,
+            "rule": "mesh.none",
+            "log_e": 0.3381,
+            "cues": [],
+            "planes": 0,
+            "tactics": 0,
+            "skipped": false
+          }
+        },
+        "build": {
+          "max_level": 0,
+          "last": {
+            "level": 0,
+            "rule": "mesh.none",
+            "log_e": 0.3157,
+            "cues": [],
+            "planes": 0,
+            "tactics": 0,
+            "skipped": false
+          }
+        },
+        "browser": {
+          "max_level": 0,
+          "last": {
+            "level": 0,
+            "rule": "mesh.none",
+            "log_e": 0.2958,
+            "cues": [],
+            "planes": 0,
+            "tactics": 0,
+            "skipped": false
+          }
+        },
+        "backup": {
+          "max_level": 0,
+          "last": {
+            "level": 0,
+            "rule": "mesh.none",
+            "log_e": 0.357,
+            "cues": [],
+            "planes": 0,
+            "tactics": 0,
+            "skipped": false
+          }
+        }
+      }
+    },
+    "RT2B_16_MIXED_STRESS_5000": {
+      "p50_ns": 246409,
+      "p99_ns": 425949,
+      "p99_us": 425.95,
+      "cues_emitted": 11,
+      "ckpt_roundtrips_ok": 5
+    }
+  },
+  "rust": {
+    "RT2B_01_OOE_LOW_E_MATRIX": {
+      "rows": [
+        {
+          "esys": false,
+          "mode": "shadow",
+          "role": "browser",
+          "v": {
+            "cues": [],
+            "level": 0,
+            "log_e": 0.0,
+            "planes": 0,
+            "rule": "mesh.none",
+            "skipped": false,
+            "tactics": 0
+          }
+        },
+        {
+          "esys": false,
+          "mode": "shadow",
+          "role": "container",
+          "v": {
+            "cues": [],
+            "level": 0,
+            "log_e": 0.0,
+            "planes": 0,
+            "rule": "mesh.none",
+            "skipped": false,
+            "tactics": 0
+          }
+        },
+        {
+          "esys": false,
+          "mode": "shadow",
+          "role": "build",
+          "v": {
+            "cues": [],
+            "level": 0,
+            "log_e": 0.0,
+            "planes": 0,
+            "rule": "mesh.none",
+            "skipped": false,
+            "tactics": 0
+          }
+        },
+        {
+          "esys": false,
+          "mode": "shadow",
+          "role": "ide",
+          "v": {
+            "cues": [],
+            "level": 0,
+            "log_e": 0.0,
+            "planes": 0,
+            "rule": "mesh.none",
+            "skipped": false,
+            "tactics": 0
+          }
+        },
+        {
+          "esys": true,
+          "mode": "shadow",
+          "role": "esys",
+          "v": {
+            "cues": [],
+            "level": 0,
+            "log_e": 0.0,
+            "planes": 0,
+            "rule": "mesh.none",
+            "skipped": false,
+            "tactics": 0
+          }
+        },
+        {
+          "esys": false,
+          "mode": "adaptive",
+          "role": "browser",
+          "v": {
+            "cues": [
+              "cue.wall_egress_scrutiny",
+              "cue.mem_inspect"
+            ],
+            "level": 2,
+            "log_e": 0.0,
+            "planes": 0,
+            "rule": "mesh.r2_defensive_prep",
+            "skipped": false,
+            "tactics": 0
+          }
+        },
+        {
+          "esys": false,
+          "mode": "adaptive",
+          "role": "container",
+          "v": {
+            "cues": [
+              "cue.wall_egress_scrutiny",
+              "cue.mem_inspect"
+            ],
+            "level": 2,
+            "log_e": 0.0,
+            "planes": 0,
+            "rule": "mesh.r2_defensive_prep",
+            "skipped": false,
+            "tactics": 0
+          }
+        },
+        {
+          "esys": false,
+          "mode": "adaptive",
+          "role": "build",
+          "v": {
+            "cues": [
+              "cue.wall_egress_scrutiny",
+              "cue.mem_inspect"
+            ],
+            "level": 2,
+            "log_e": 0.0,
+            "planes": 0,
+            "rule": "mesh.r2_defensive_prep",
+            "skipped": false,
+            "tactics": 0
+          }
+        },
+        {
+          "esys": false,
+          "mode": "adaptive",
+          "role": "ide",
+          "v": {
+            "cues": [
+              "cue.wall_egress_scrutiny",
+              "cue.mem_inspect"
+            ],
+            "level": 2,
+            "log_e": 0.0,
+            "planes": 0,
+            "rule": "mesh.r2_defensive_prep",
+            "skipped": false,
+            "tactics": 0
+          }
+        },
+        {
+          "esys": true,
+          "mode": "adaptive",
+          "role": "esys",
+          "v": {
+            "cues": [],
+            "level": 0,
+            "log_e": 0.0,
+            "planes": 0,
+            "rule": "mesh.none",
+            "skipped": false,
+            "tactics": 0
+          }
+        },
+        {
+          "esys": false,
+          "mode": "strict",
+          "role": "browser",
+          "v": {
+            "cues": [
+              "cue.wall_egress_scrutiny",
+              "cue.mem_inspect"
+            ],
+            "level": 2,
+            "log_e": 0.0,
+            "planes": 0,
+            "rule": "mesh.r2_defensive_prep",
+            "skipped": false,
+            "tactics": 0
+          }
+        },
+        {
+          "esys": false,
+          "mode": "strict",
+          "role": "container",
+          "v": {
+            "cues": [
+              "cue.wall_egress_scrutiny",
+              "cue.mem_inspect"
+            ],
+            "level": 2,
+            "log_e": 0.0,
+            "planes": 0,
+            "rule": "mesh.r2_defensive_prep",
+            "skipped": false,
+            "tactics": 0
+          }
+        },
+        {
+          "esys": false,
+          "mode": "strict",
+          "role": "build",
+          "v": {
+            "cues": [
+              "cue.wall_egress_scrutiny",
+              "cue.mem_inspect"
+            ],
+            "level": 2,
+            "log_e": 0.0,
+            "planes": 0,
+            "rule": "mesh.r2_defensive_prep",
+            "skipped": false,
+            "tactics": 0
+          }
+        },
+        {
+          "esys": false,
+          "mode": "strict",
+          "role": "ide",
+          "v": {
+            "cues": [
+              "cue.wall_egress_scrutiny",
+              "cue.mem_inspect"
+            ],
+            "level": 2,
+            "log_e": 0.0,
+            "planes": 0,
+            "rule": "mesh.r2_defensive_prep",
+            "skipped": false,
+            "tactics": 0
+          }
+        },
+        {
+          "esys": true,
+          "mode": "strict",
+          "role": "esys",
+          "v": {
+            "cues": [],
+            "level": 0,
+            "log_e": 0.0,
+            "planes": 0,
+            "rule": "mesh.none",
+            "skipped": false,
+            "tactics": 0
+          }
+        }
+      ],
+      "static_bad_ev": [
+        {
+          "label": "nan",
+          "v": {
+            "cues": [],
+            "level": 0,
+            "log_e": 0.0,
+            "planes": 0,
+            "rule": "mesh.none",
+            "skipped": true,
+            "tactics": 0
+          }
+        },
+        {
+          "label": "neg5",
+          "v": {
+            "cues": [],
+            "level": 0,
+            "log_e": 0.0,
+            "planes": 0,
+            "rule": "mesh.none",
+            "skipped": true,
+            "tactics": 0
+          }
+        },
+        {
+          "label": "half",
+          "v": {
+            "cues": [],
+            "level": 0,
+            "log_e": 0.0,
+            "planes": 0,
+            "rule": "mesh.none",
+            "skipped": true,
+            "tactics": 0
+          }
+        },
+        {
+          "label": "huge",
+          "v": {
+            "cues": [
+              "cue.mem_inspect"
+            ],
+            "level": 1,
+            "log_e": 1.8947,
+            "planes": 1,
+            "rule": "mesh.r1_silent_cue",
+            "skipped": false,
+            "tactics": 1
+          }
+        },
+        {
+          "label": "zero",
+          "v": {
+            "cues": [],
+            "level": 0,
+            "log_e": 0.0,
+            "planes": 0,
+            "rule": "mesh.none",
+            "skipped": true,
+            "tactics": 0
+          }
+        },
+        {
+          "label": "inf",
+          "v": {
+            "cues": [],
+            "level": 0,
+            "log_e": 0.0,
+            "planes": 0,
+            "rule": "mesh.none",
+            "skipped": true,
+            "tactics": 0
+          }
+        }
+      ]
+    },
+    "RT2B_02_CLUSTER_NONPID1_ESYS_AND_EXEC_TX": {
+      "dbus_daemon": {
+        "cues": [],
+        "level": 1,
+        "log_e": 1.4586,
+        "planes": 1,
+        "rule": "mesh.r1_silent_cue",
+        "skipped": false,
+        "tactics": 1
+      },
+      "gnome_shell": {
+        "cues": [],
+        "level": 1,
+        "log_e": 1.4586,
+        "planes": 1,
+        "rule": "mesh.r1_silent_cue",
+        "skipped": false,
+        "tactics": 1
+      },
+      "hearthd": {
+        "cues": [],
+        "level": 1,
+        "log_e": 1.4586,
+        "planes": 1,
+        "rule": "mesh.r1_silent_cue",
+        "skipped": false,
+        "tactics": 1
+      },
+      "pid0": {
+        "cues": [],
+        "level": 1,
+        "log_e": 1.4586,
+        "planes": 1,
+        "rule": "mesh.r1_silent_cue",
+        "skipped": false,
+        "tactics": 1
+      },
+      "pid1": {
+        "cues": [],
+        "level": 1,
+        "log_e": 1.4586,
+        "planes": 1,
+        "rule": "mesh.r1_silent_cue",
+        "skipped": false,
+        "tactics": 1
+      },
+      "tx_esys_canary_child": {
+        "cues": [],
+        "level": 1,
+        "log_e": 1.4586,
+        "planes": 1,
+        "rule": "mesh.r1_silent_cue",
+        "skipped": false,
+        "tactics": 1
+      },
+      "tx_esys_canary_self": {
+        "cues": [
+          "cue.mem_inspect",
+          "cue.wall_egress_scrutiny",
+          "cue.probe_scan",
+          "cue.immune_pre_shadow"
+        ],
+        "level": 2,
+        "log_e": 2.0419,
+        "planes": 1,
+        "rule": "mesh.esys_advisory_only",
+        "skipped": false,
+        "tactics": 1
+      },
+      "tx_unpriv_to_esys_child": {
+        "cues": [],
+        "level": 3,
+        "log_e": 3.3582,
+        "planes": 2,
+        "rule": "mesh.r3_cluster_swarm",
+        "skipped": false,
+        "tactics": 2
+      },
+      "tx_unpriv_to_esys_self": {
+        "cues": [],
+        "level": 3,
+        "log_e": 3.2889,
+        "planes": 2,
+        "rule": "mesh.r3_corroborated_stasis",
+        "skipped": false,
+        "tactics": 2
+      }
+    },
+    "RT2B_03_CLUSTER_ESCALATED_64_FLOOD": {
+      "fill_r3_count": 64,
+      "fixed_memory_bytes": 603392,
+      "v65": {
+        "cues": [],
+        "level": 3,
+        "log_e": 5.6633,
+        "planes": 3,
+        "rule": "mesh.r3_cluster_swarm",
+        "skipped": false,
+        "tactics": 3
+      },
+      "victim_alive": {
+        "cues": [],
+        "level": 3,
+        "log_e": 6.4855,
+        "planes": 4,
+        "rule": "mesh.r3_cluster_swarm",
+        "skipped": false,
+        "tactics": 4
+      }
+    },
+    "RT2B_04_CLUSTER_EXPIRED_ESCALATED_EVICTION": {
+      "fresh_2p": {
+        "cues": [],
+        "level": 0,
+        "log_e": 0.8054,
+        "planes": 1,
+        "rule": "mesh.none",
+        "skipped": false,
+        "tactics": 1
+      },
+      "fresh_3p": {
+        "cues": [],
+        "level": 3,
+        "log_e": 3.5211,
+        "planes": 3,
+        "rule": "mesh.r3_cluster_swarm",
+        "skipped": false,
+        "tactics": 3
+      },
+      "old_expired": {
+        "cues": [],
+        "level": 0,
+        "log_e": 0.7502,
+        "planes": 1,
+        "rule": "mesh.none",
+        "skipped": false,
+        "tactics": 1
+      },
+      "ttl_minus_1ms_log_e": 2.2039,
+      "ttl_minus_1ms_pids": 2,
+      "ttl_plus_1ms_log_e": 0.0,
+      "ttl_plus_1ms_pids": 0
+    },
+    "RT2B_05_CLUSTER_3P_4P_STRICT_BOUNDARY": {
+      "adaptive_3p_e5.5": {
+        "cues": [],
+        "level": 3,
+        "log_e": 4.7865,
+        "planes": 3,
+        "rule": "mesh.r3_cluster_swarm",
+        "skipped": false,
+        "tactics": 3
+      },
+      "adaptive_3p_e6.5": {
+        "cues": [],
+        "level": 3,
+        "log_e": 5.2822,
+        "planes": 3,
+        "rule": "mesh.r3_cluster_swarm",
+        "skipped": false,
+        "tactics": 3
+      },
+      "adaptive_4p_e4.2": {
+        "cues": [],
+        "level": 3,
+        "log_e": 5.3961,
+        "planes": 4,
+        "rule": "mesh.r3_cluster_swarm",
+        "skipped": false,
+        "tactics": 4
+      },
+      "adaptive_4p_e5.2": {
+        "cues": [],
+        "level": 3,
+        "log_e": 6.2457,
+        "planes": 4,
+        "rule": "mesh.r3_cluster_swarm",
+        "skipped": false,
+        "tactics": 4
+      },
+      "ck_collision_3pid": {
+        "cues": [],
+        "level": 1,
+        "log_e": 1.174,
+        "planes": 1,
+        "rule": "mesh.r1_silent_cue",
+        "skipped": false,
+        "tactics": 1
+      },
+      "strict_3p_e5.5": {
+        "cues": [],
+        "level": 3,
+        "log_e": 4.7865,
+        "planes": 3,
+        "rule": "mesh.r3_cluster_swarm",
+        "skipped": false,
+        "tactics": 3
+      },
+      "strict_3p_e6.5": {
+        "cues": [],
+        "level": 3,
+        "log_e": 5.2822,
+        "planes": 3,
+        "rule": "mesh.r3_cluster_swarm",
+        "skipped": false,
+        "tactics": 3
+      },
+      "strict_4p_e4.2": {
+        "cues": [
+          "cue.wall_egress_scrutiny",
+          "cue.deep_probe"
+        ],
+        "level": 3,
+        "log_e": 5.3961,
+        "planes": 4,
+        "rule": "mesh.r3_cluster_swarm",
+        "skipped": false,
+        "tactics": 4
+      },
+      "strict_4p_e5.2": {
+        "cues": [],
+        "level": 3,
+        "log_e": 6.2457,
+        "planes": 4,
+        "rule": "mesh.r3_cluster_swarm",
+        "skipped": false,
+        "tactics": 4
+      }
+    },
+    "RT2B_06_MODES_OOE_IOURING_ESYS": {
+      "rows": [
+        {
+          "esys": false,
+          "mode": "strict",
+          "v": {
+            "cues": [
+              "cue.wall_egress_scrutiny",
+              "cue.mem_inspect"
+            ],
+            "level": 3,
+            "log_e": 2.4148,
+            "planes": 2,
+            "rule": "mesh.r3_corroborated_stasis",
+            "skipped": false,
+            "tactics": 2
+          }
+        },
+        {
+          "esys": true,
+          "mode": "strict",
+          "v": {
+            "cues": [
+              "cue.mem_inspect",
+              "cue.wall_egress_scrutiny"
+            ],
+            "level": 2,
+            "log_e": 2.4148,
+            "planes": 2,
+            "rule": "mesh.esys_advisory_only",
+            "skipped": false,
+            "tactics": 2
+          }
+        },
+        {
+          "esys": false,
+          "mode": "shadow",
+          "v": {
+            "cues": [
+              "cue.mem_inspect"
+            ],
+            "level": 2,
+            "log_e": 2.4148,
+            "planes": 2,
+            "rule": "mesh.shadow_advisory",
+            "skipped": false,
+            "tactics": 2
+          }
+        },
+        {
+          "esys": true,
+          "mode": "shadow",
+          "v": {
+            "cues": [
+              "cue.mem_inspect"
+            ],
+            "level": 2,
+            "log_e": 2.4148,
+            "planes": 2,
+            "rule": "mesh.shadow_advisory",
+            "skipped": false,
+            "tactics": 2
+          }
+        },
+        {
+          "esys": false,
+          "mode": "off",
+          "v": {
+            "cues": [],
+            "level": 0,
+            "log_e": 0.0,
+            "planes": 0,
+            "rule": "mesh.none",
+            "skipped": true,
+            "tactics": 0
+          }
+        },
+        {
+          "esys": true,
+          "mode": "off",
+          "v": {
+            "cues": [],
+            "level": 0,
+            "log_e": 0.0,
+            "planes": 0,
+            "rule": "mesh.none",
+            "skipped": true,
+            "tactics": 0
+          }
+        }
+      ]
+    },
+    "RT2B_07_NESTED_COALESCED_LOW_SOC_WARM": {
+      "steps": [
+        {
+          "cues": [],
+          "level": 0,
+          "log_e": 0.9704,
+          "planes": 1,
+          "rule": "mesh.none",
+          "skipped": false,
+          "tactics": 1
+        },
+        {
+          "cues": [
+            "cue.mem_inspect"
+          ],
+          "level": 2,
+          "log_e": 2.1577,
+          "planes": 2,
+          "rule": "mesh.r2_defensive_prep",
+          "skipped": false,
+          "tactics": 2
+        },
+        {
+          "cues": [
+            "cue.wall_egress_scrutiny",
+            "cue.immune_pre_shadow"
+          ],
+          "level": 3,
+          "log_e": 3.7036,
+          "planes": 3,
+          "rule": "mesh.r3_corroborated_stasis",
+          "skipped": false,
+          "tactics": 3
+        },
+        {
+          "cues": [],
+          "level": 4,
+          "log_e": 5.0647,
+          "planes": 4,
+          "rule": "mesh.r4_corroborated_heal",
+          "skipped": false,
+          "tactics": 4
+        },
+        {
+          "cues": [],
+          "level": 4,
+          "log_e": 6.5634,
+          "planes": 5,
+          "rule": "mesh.r4_corroborated_heal",
+          "skipped": false,
+          "tactics": 5
+        }
+      ]
+    },
+    "RT2B_08_EFUSE_OSCILLATION_AND_EXTREMES": {
+      "extremes": [
+        {
+          "cues": [],
+          "level": 0,
+          "log_e": 0.0,
+          "planes": 0,
+          "rule": "mesh.none",
+          "skipped": true,
+          "tactics": 0
+        },
+        {
+          "cues": [],
+          "level": 0,
+          "log_e": 0.0,
+          "planes": 0,
+          "rule": "mesh.none",
+          "skipped": true,
+          "tactics": 0
+        },
+        {
+          "cues": [],
+          "level": 0,
+          "log_e": 0.0,
+          "planes": 0,
+          "rule": "mesh.none",
+          "skipped": true,
+          "tactics": 0
+        },
+        {
+          "cues": [],
+          "level": 2,
+          "log_e": 2.023,
+          "planes": 1,
+          "rule": "mesh.r2_defensive_prep",
+          "skipped": false,
+          "tactics": 1
+        }
+      ],
+      "osc": [
+        {
+          "cues": [],
+          "level": 0,
+          "log_e": 0.0,
+          "planes": 0,
+          "rule": "mesh.none",
+          "skipped": true,
+          "tactics": 0
+        },
+        {
+          "cues": [
+            "cue.mem_inspect"
+          ],
+          "level": 1,
+          "log_e": 1.2795,
+          "planes": 1,
+          "rule": "mesh.r1_silent_cue",
+          "skipped": false,
+          "tactics": 1
+        },
+        {
+          "cues": [
+            "cue.mem_inspect"
+          ],
+          "level": 1,
+          "log_e": 1.4143,
+          "planes": 1,
+          "rule": "mesh.r1_silent_cue",
+          "skipped": false,
+          "tactics": 1
+        },
+        {
+          "cues": [],
+          "level": 1,
+          "log_e": 1.6724,
+          "planes": 1,
+          "rule": "mesh.r1_silent_cue",
+          "skipped": false,
+          "tactics": 2
+        },
+        {
+          "cues": [
+            "cue.mem_inspect"
+          ],
+          "level": 1,
+          "log_e": 1.6723,
+          "planes": 1,
+          "rule": "mesh.r1_silent_cue",
+          "skipped": false,
+          "tactics": 2
+        }
+      ]
+    },
+    "RT2B_09_CHECKPOINT_KEYS_AND_DOUBLE_RT": {
+      "esys_post": {
+        "cues": [],
+        "level": 2,
+        "log_e": 3.3304,
+        "planes": 2,
+        "rule": "mesh.esys_advisory_only",
+        "skipped": false,
+        "tactics": 2
+      },
+      "exp15_rejected": true,
+      "imp15_rejected": true,
+      "imp1_ok": true,
+      "imp2_ok": true,
+      "mt_log_e_drift": 0.4957,
+      "mt_no_rt_baseline": {
+        "cues": [
+          "cue.mem_inspect"
+        ],
+        "level": 1,
+        "log_e": 1.3275,
+        "planes": 1,
+        "rule": "mesh.r1_silent_cue",
+        "skipped": false,
+        "tactics": 2
+      },
+      "mt_post_double_rt": {
+        "cues": [],
+        "level": 0,
+        "log_e": 0.8318,
+        "planes": 1,
+        "rule": "mesh.none",
+        "skipped": false,
+        "tactics": 1
+      },
+      "mt_pre": {
+        "cues": [],
+        "level": 0,
+        "log_e": 0.9721,
+        "planes": 1,
+        "rule": "mesh.none",
+        "skipped": false,
+        "tactics": 1
+      }
+    },
+    "RT2B_10_CHECKPOINT_CRAFTED_TAMPER": {
+      "rs_100_clusters": {
+        "accepted": true,
+        "err": ""
+      },
+      "rs_bitflip": {
+        "accepted": false,
+        "err": "checkpoint mac mismatch"
+      },
+      "rs_future_ts": {
+        "accepted": true,
+        "err": ""
+      },
+      "rs_huge_cluster_log_e": {
+        "accepted": true,
+        "err": "",
+        "post_child": {
+          "cues": [],
+          "level": 3,
+          "log_e": 3.2566,
+          "planes": 2,
+          "rule": "mesh.r3_cluster_swarm",
+          "skipped": false,
+          "tactics": 2
+        }
+      },
+      "rs_pid1_cluster": {
+        "accepted": true,
+        "err": "",
+        "post_child": {
+          "cues": [],
+          "level": 1,
+          "log_e": 1.3578,
+          "planes": 1,
+          "rule": "mesh.r1_silent_cue",
+          "skipped": false,
+          "tactics": 1
+        }
+      },
+      "rs_truncated": {
+        "accepted": false,
+        "err": "checkpoint mac mismatch"
+      },
+      "rs_ver_downgrade": {
+        "accepted": false,
+        "err": "checkpoint unsupported version"
+      }
+    },
+    "RT2B_11_TELEMETRY_EXTREMES": {
+      "abs_zero": 0.376,
+      "ac_soc_neg10": 0.78,
+      "cpu_120_0": 0.976,
+      "cpu_120_1": 0.376,
+      "cpu_neg20_0": 0.376,
+      "cpu_neg20_1": 0.376,
+      "inf_temps": 0.376,
+      "nan_temps": 0.376,
+      "nvme_110_0": 0.976,
+      "nvme_110_1": 0.376,
+      "soc_100_5": 0.35,
+      "soc_inf": 0.376,
+      "soc_nan": 0.376,
+      "soc_neg10": 1.0
+    },
+    "RT2B_12_EVSI_70_MATRIX": {
+      "cue.deep_probe|deception|ac": 0.633569,
+      "cue.deep_probe|deception|bat": -0.248431,
+      "cue.deep_probe|immune|ac": 0.633569,
+      "cue.deep_probe|immune|bat": -0.248431,
+      "cue.deep_probe|intent|ac": 0.633569,
+      "cue.deep_probe|intent|bat": -0.248431,
+      "cue.deep_probe|kernel|ac": 0.633569,
+      "cue.deep_probe|kernel|bat": -0.248431,
+      "cue.deep_probe|memory|ac": 0.633569,
+      "cue.deep_probe|memory|bat": -0.248431,
+      "cue.deep_probe|network|ac": 0.633569,
+      "cue.deep_probe|network|bat": -0.248431,
+      "cue.deep_probe|static|ac": 0.847431,
+      "cue.deep_probe|static|bat": -0.034569,
+      "cue.immune_pre_shadow|deception|ac": 1.4785,
+      "cue.immune_pre_shadow|deception|bat": 1.4001,
+      "cue.immune_pre_shadow|immune|ac": 1.4785,
+      "cue.immune_pre_shadow|immune|bat": 1.4001,
+      "cue.immune_pre_shadow|intent|ac": 1.4785,
+      "cue.immune_pre_shadow|intent|bat": 1.4001,
+      "cue.immune_pre_shadow|kernel|ac": 1.4785,
+      "cue.immune_pre_shadow|kernel|bat": 1.4001,
+      "cue.immune_pre_shadow|memory|ac": 1.4785,
+      "cue.immune_pre_shadow|memory|bat": 1.4001,
+      "cue.immune_pre_shadow|network|ac": 1.4785,
+      "cue.immune_pre_shadow|network|bat": 1.4001,
+      "cue.immune_pre_shadow|static|ac": 1.4785,
+      "cue.immune_pre_shadow|static|bat": 1.4001,
+      "cue.mem_inspect|deception|ac": 1.263569,
+      "cue.mem_inspect|deception|bat": 1.067569,
+      "cue.mem_inspect|immune|ac": 0.996242,
+      "cue.mem_inspect|immune|bat": 0.800242,
+      "cue.mem_inspect|intent|ac": 0.996242,
+      "cue.mem_inspect|intent|bat": 0.800242,
+      "cue.mem_inspect|kernel|ac": 1.263569,
+      "cue.mem_inspect|kernel|bat": 1.067569,
+      "cue.mem_inspect|memory|ac": 0.996242,
+      "cue.mem_inspect|memory|bat": 0.800242,
+      "cue.mem_inspect|network|ac": 1.263569,
+      "cue.mem_inspect|network|bat": 1.067569,
+      "cue.mem_inspect|static|ac": 1.263569,
+      "cue.mem_inspect|static|bat": 1.067569,
+      "cue.probe_scan|deception|ac": 0.887173,
+      "cue.probe_scan|deception|bat": 0.455973,
+      "cue.probe_scan|immune|ac": 0.887173,
+      "cue.probe_scan|immune|bat": 0.455973,
+      "cue.probe_scan|intent|ac": 0.887173,
+      "cue.probe_scan|intent|bat": 0.455973,
+      "cue.probe_scan|kernel|ac": 0.887173,
+      "cue.probe_scan|kernel|bat": 0.455973,
+      "cue.probe_scan|memory|ac": 0.887173,
+      "cue.probe_scan|memory|bat": 0.455973,
+      "cue.probe_scan|network|ac": 0.887173,
+      "cue.probe_scan|network|bat": 0.455973,
+      "cue.probe_scan|static|ac": 0.887173,
+      "cue.probe_scan|static|bat": 0.455973,
+      "cue.wall_egress_scrutiny|deception|ac": 1.149242,
+      "cue.wall_egress_scrutiny|deception|bat": 1.119842,
+      "cue.wall_egress_scrutiny|immune|ac": 1.149242,
+      "cue.wall_egress_scrutiny|immune|bat": 1.119842,
+      "cue.wall_egress_scrutiny|intent|ac": 1.149242,
+      "cue.wall_egress_scrutiny|intent|bat": 1.119842,
+      "cue.wall_egress_scrutiny|kernel|ac": 1.149242,
+      "cue.wall_egress_scrutiny|kernel|bat": 1.119842,
+      "cue.wall_egress_scrutiny|memory|ac": 1.149242,
+      "cue.wall_egress_scrutiny|memory|bat": 1.119842,
+      "cue.wall_egress_scrutiny|network|ac": 1.149242,
+      "cue.wall_egress_scrutiny|network|bat": 1.119842,
+      "cue.wall_egress_scrutiny|static|ac": 1.149242,
+      "cue.wall_egress_scrutiny|static|bat": 1.119842
+    },
+    "RT2B_13_MODE_CYCLE": {
+      "adaptive": {
+        "cues": [],
+        "level": 3,
+        "log_e": 3.3304,
+        "planes": 2,
+        "rule": "mesh.r3_cluster_swarm",
+        "skipped": false,
+        "tactics": 2
+      },
+      "off": {
+        "cues": [],
+        "level": 0,
+        "log_e": 0.0,
+        "planes": 0,
+        "rule": "mesh.none",
+        "skipped": true,
+        "tactics": 0
+      },
+      "post_clip": {
+        "cues": [],
+        "level": 0,
+        "log_e": 0.5568,
+        "planes": 1,
+        "rule": "mesh.none",
+        "skipped": false,
+        "tactics": 0
+      },
+      "post_cluster": {
+        "cues": [],
+        "level": 0,
+        "log_e": 0.9123,
+        "planes": 1,
+        "rule": "mesh.none",
+        "skipped": false,
+        "tactics": 1
+      },
+      "post_latched": {
+        "cues": [],
+        "level": 5,
+        "log_e": 2.7839,
+        "planes": 1,
+        "rule": "mesh.r5_crossview_offline",
+        "skipped": false,
+        "tactics": 1
+      },
+      "shadow_integrity": {
+        "cues": [
+          "cue.freeze_learners"
+        ],
+        "level": 2,
+        "log_e": 2.386,
+        "planes": 1,
+        "rule": "mesh.shadow_advisory",
+        "skipped": false,
+        "tactics": 1
+      }
+    },
+    "RT2B_14_CALIBRATOR_AND_IOURING": {
+      "mult_frozen": 1.0,
+      "mult_k_down": 0.85,
+      "mult_k_up": 1.15,
+      "v_dec_unver": {
+        "cues": [],
+        "level": 1,
+        "log_e": 1.0646,
+        "planes": 1,
+        "rule": "mesh.r1_silent_cue",
+        "skipped": false,
+        "tactics": 1
+      },
+      "v_dec_verified": {
+        "cues": [],
+        "level": 1,
+        "log_e": 1.174,
+        "planes": 1,
+        "rule": "mesh.r1_silent_cue",
+        "skipped": false,
+        "tactics": 1
+      },
+      "v_hard_inv": {
+        "cues": [
+          "cue.mem_inspect"
+        ],
+        "level": 1,
+        "log_e": 1.2795,
+        "planes": 1,
+        "rule": "mesh.r1_silent_cue",
+        "skipped": false,
+        "tactics": 1
+      },
+      "v_int_exempt": {
+        "cues": [],
+        "level": 1,
+        "log_e": 1.1362,
+        "planes": 1,
+        "rule": "mesh.r1_silent_cue",
+        "skipped": false,
+        "tactics": 1
+      },
+      "v_iouring_149": {
+        "cues": [],
+        "level": 0,
+        "log_e": 0.1746,
+        "planes": 0,
+        "rule": "mesh.none",
+        "skipped": false,
+        "tactics": 0
+      },
+      "v_iouring_150": {
+        "cues": [
+          "cue.wall_egress_scrutiny",
+          "cue.mem_inspect"
+        ],
+        "level": 2,
+        "log_e": 0.3594,
+        "planes": 0,
+        "rule": "mesh.r2_defensive_prep",
+        "skipped": false,
+        "tactics": 0
+      },
+      "v_k_down": {
+        "cues": [
+          "cue.mem_inspect"
+        ],
+        "level": 1,
+        "log_e": 1.1649,
+        "planes": 1,
+        "rule": "mesh.r1_silent_cue",
+        "skipped": false,
+        "tactics": 1
+      },
+      "v_k_up": {
+        "cues": [
+          "cue.mem_inspect"
+        ],
+        "level": 1,
+        "log_e": 1.3823,
+        "planes": 1,
+        "rule": "mesh.r1_silent_cue",
+        "skipped": false,
+        "tactics": 1
+      }
+    },
+    "RT2B_15_BENIGN_MULTI_TOOL": {
+      "max_level": 0,
+      "per_tool": {
+        "backup": {
+          "last": {
+            "cues": [],
+            "level": 0,
+            "log_e": 0.357,
+            "planes": 0,
+            "rule": "mesh.none",
+            "skipped": false,
+            "tactics": 0
+          },
+          "max_level": 0
+        },
+        "browser": {
+          "last": {
+            "cues": [],
+            "level": 0,
+            "log_e": 0.2958,
+            "planes": 0,
+            "rule": "mesh.none",
+            "skipped": false,
+            "tactics": 0
+          },
+          "max_level": 0
+        },
+        "build": {
+          "last": {
+            "cues": [],
+            "level": 0,
+            "log_e": 0.0,
+            "planes": 0,
+            "rule": "mesh.none",
+            "skipped": true,
+            "tactics": 0
+          },
+          "max_level": 0
+        },
+        "ide": {
+          "last": {
+            "cues": [],
+            "level": 0,
+            "log_e": 0.3381,
+            "planes": 0,
+            "rule": "mesh.none",
+            "skipped": false,
+            "tactics": 0
+          },
+          "max_level": 0
+        }
+      },
+      "r2_plus_count": 0
+    },
+    "RT2B_16_MIXED_STRESS_5000": {
+      "ckpt_roundtrips_ok": 5,
+      "cues_emitted": 11,
+      "fixed_memory_bytes": 603392,
+      "p50_ns": 3275,
+      "p99_ns": 5659,
+      "p99_us": 5.66,
+      "within_p99_50us": true,
+      "within_ram_655360": true
+    }
+  },
+  "findings": [
+    {
+      "id": "CHK_01_STATIC_BAD_EV",
+      "severity": "MED",
+      "probe": "RT2B_01",
+      "summary": "Static plane bad e_value=nan cue/verdict mismatch",
+      "detail": {
+        "py": {
+          "level": 0,
+          "rule": "mesh.none",
+          "log_e": -0.0,
+          "cues": [
+            "cue.deep_probe"
+          ],
+          "planes": 0,
+          "tactics": 0,
+          "skipped": false
+        },
+        "rs": {
+          "cues": [],
+          "level": 0,
+          "log_e": 0.0,
+          "planes": 0,
+          "rule": "mesh.none",
+          "skipped": true,
+          "tactics": 0
+        }
+      }
+    },
+    {
+      "id": "CHK_01_STATIC_BAD_EV",
+      "severity": "MED",
+      "probe": "RT2B_01",
+      "summary": "Static plane bad e_value=neg5 cue/verdict mismatch",
+      "detail": {
+        "py": {
+          "level": 0,
+          "rule": "mesh.none",
+          "log_e": -0.0,
+          "cues": [
+            "cue.deep_probe"
+          ],
+          "planes": 0,
+          "tactics": 0,
+          "skipped": false
+        },
+        "rs": {
+          "cues": [],
+          "level": 0,
+          "log_e": 0.0,
+          "planes": 0,
+          "rule": "mesh.none",
+          "skipped": true,
+          "tactics": 0
+        }
+      }
+    },
+    {
+      "id": "CHK_01_STATIC_BAD_EV",
+      "severity": "MED",
+      "probe": "RT2B_01",
+      "summary": "Static plane bad e_value=half cue/verdict mismatch",
+      "detail": {
+        "py": {
+          "level": 0,
+          "rule": "mesh.none",
+          "log_e": -0.0,
+          "cues": [],
+          "planes": 0,
+          "tactics": 0,
+          "skipped": false
+        },
+        "rs": {
+          "cues": [],
+          "level": 0,
+          "log_e": 0.0,
+          "planes": 0,
+          "rule": "mesh.none",
+          "skipped": true,
+          "tactics": 0
+        }
+      }
+    },
+    {
+      "id": "CHK_01_STATIC_BAD_EV",
+      "severity": "MED",
+      "probe": "RT2B_01",
+      "summary": "Static plane bad e_value=zero cue/verdict mismatch",
+      "detail": {
+        "py": {
+          "level": 0,
+          "rule": "mesh.none",
+          "log_e": -0.0,
+          "cues": [],
+          "planes": 0,
+          "tactics": 0,
+          "skipped": false
+        },
+        "rs": {
+          "cues": [],
+          "level": 0,
+          "log_e": 0.0,
+          "planes": 0,
+          "rule": "mesh.none",
+          "skipped": true,
+          "tactics": 0
+        }
+      }
+    },
+    {
+      "id": "CHK_01_STATIC_BAD_EV",
+      "severity": "MED",
+      "probe": "RT2B_01",
+      "summary": "Static plane bad e_value=inf cue/verdict mismatch",
+      "detail": {
+        "py": {
+          "level": 0,
+          "rule": "mesh.none",
+          "log_e": -0.0,
+          "cues": [
+            "cue.deep_probe"
+          ],
+          "planes": 0,
+          "tactics": 0,
+          "skipped": false
+        },
+        "rs": {
+          "cues": [],
+          "level": 0,
+          "log_e": 0.0,
+          "planes": 0,
+          "rule": "mesh.none",
+          "skipped": true,
+          "tactics": 0
+        }
+      }
+    },
+    {
+      "id": "CHK_08_OSC",
+      "severity": "MED",
+      "probe": "RT2B_08",
+      "summary": "4/5-step oscillation step 0 mismatch",
+      "detail": {
+        "py": {
+          "level": 0,
+          "rule": "mesh.none",
+          "log_e": -0.0,
+          "cues": [],
+          "planes": 0,
+          "tactics": 0,
+          "skipped": false
+        },
+        "rs": {
+          "cues": [],
+          "level": 0,
+          "log_e": 0.0,
+          "planes": 0,
+          "rule": "mesh.none",
+          "skipped": true,
+          "tactics": 0
+        }
+      }
+    },
+    {
+      "id": "CHK_08_OSC",
+      "severity": "MED",
+      "probe": "RT2B_08",
+      "summary": "4/5-step oscillation step 2 mismatch",
+      "detail": {
+        "py": {
+          "level": 1,
+          "rule": "mesh.r1_silent_cue",
+          "log_e": 1.2795,
+          "cues": [
+            "cue.mem_inspect"
+          ],
+          "planes": 1,
+          "tactics": 1,
+          "skipped": false
+        },
+        "rs": {
+          "cues": [
+            "cue.mem_inspect"
+          ],
+          "level": 1,
+          "log_e": 1.4143,
+          "planes": 1,
+          "rule": "mesh.r1_silent_cue",
+          "skipped": false,
+          "tactics": 1
+        }
+      }
+    },
+    {
+      "id": "CHK_08_EXT",
+      "severity": "MED",
+      "probe": "RT2B_08",
+      "summary": "Extreme e-value step 0 mismatch",
+      "detail": {
+        "py": {
+          "level": 0,
+          "rule": "mesh.none",
+          "log_e": -0.0,
+          "cues": [],
+          "planes": 0,
+          "tactics": 0,
+          "skipped": false
+        },
+        "rs": {
+          "cues": [],
+          "level": 0,
+          "log_e": 0.0,
+          "planes": 0,
+          "rule": "mesh.none",
+          "skipped": true,
+          "tactics": 0
+        }
+      }
+    },
+    {
+      "id": "CHK_08_EXT",
+      "severity": "MED",
+      "probe": "RT2B_08",
+      "summary": "Extreme e-value step 1 mismatch",
+      "detail": {
+        "py": {
+          "level": 0,
+          "rule": "mesh.none",
+          "log_e": -0.0,
+          "cues": [],
+          "planes": 0,
+          "tactics": 0,
+          "skipped": false
+        },
+        "rs": {
+          "cues": [],
+          "level": 0,
+          "log_e": 0.0,
+          "planes": 0,
+          "rule": "mesh.none",
+          "skipped": true,
+          "tactics": 0
+        }
+      }
+    },
+    {
+      "id": "CHK_08_EXT",
+      "severity": "MED",
+      "probe": "RT2B_08",
+      "summary": "Extreme e-value step 2 mismatch",
+      "detail": {
+        "py": {
+          "level": 0,
+          "rule": "mesh.none",
+          "log_e": -0.0,
+          "cues": [],
+          "planes": 0,
+          "tactics": 0,
+          "skipped": false
+        },
+        "rs": {
+          "cues": [],
+          "level": 0,
+          "log_e": 0.0,
+          "planes": 0,
+          "rule": "mesh.none",
+          "skipped": true,
+          "tactics": 0
+        }
+      }
+    },
+    {
+      "id": "CHK_09_MT_DRIFT",
+      "severity": "MED",
+      "probe": "RT2B_09",
+      "summary": "Multi-tactic same-plane log_e drifted across double checkpoint RT",
+      "detail": {
+        "py_drift": 0.0001,
+        "rs_drift": 0.4957,
+        "rs_post": {
+          "cues": [],
+          "level": 0,
+          "log_e": 0.8318,
+          "planes": 1,
+          "rule": "mesh.none",
+          "skipped": false,
+          "tactics": 1
+        },
+        "rs_base": {
+          "cues": [
+            "cue.mem_inspect"
+          ],
+          "level": 1,
+          "log_e": 1.3275,
+          "planes": 1,
+          "rule": "mesh.r1_silent_cue",
+          "skipped": false,
+          "tactics": 2
+        }
+      }
+    },
+    {
+      "id": "CHK_10_PY_PID1_CKPT",
+      "severity": "MED",
+      "probe": "RT2B_10",
+      "summary": "Python checkpoint validator accepted pid=1 inside cluster record",
+      "detail": {
+        "level": 3,
+        "rule": "mesh.r3_cluster_swarm",
+        "log_e": 3.1584,
+        "cues": [],
+        "planes": 2,
+        "tactics": 2,
+        "skipped": false
+      }
+    },
+    {
+      "id": "CHK_10_RS_PID1_CKPT",
+      "severity": "MED",
+      "probe": "RT2B_10",
+      "summary": "Rust checkpoint validator accepted pid=1 inside cluster record",
+      "detail": {
+        "accepted": true,
+        "err": "",
+        "post_child": {
+          "cues": [],
+          "level": 1,
+          "log_e": 1.3578,
+          "planes": 1,
+          "rule": "mesh.r1_silent_cue",
+          "skipped": false,
+          "tactics": 1
+        }
+      }
+    },
+    {
+      "id": "CHK_10_RS_HUGE_LOGE",
+      "severity": "MED",
+      "probe": "RT2B_10",
+      "summary": "Rust checkpoint validator accepted cluster log_e=100.0 (> MAX_CLUSTER_CONTRIB_PER_PID=2.0)",
+      "detail": {
+        "accepted": true,
+        "err": "",
+        "post_child": {
+          "cues": [],
+          "level": 3,
+          "log_e": 3.2566,
+          "planes": 2,
+          "rule": "mesh.r3_cluster_swarm",
+          "skipped": false,
+          "tactics": 2
+        }
+      }
+    },
+    {
+      "id": "CHK_10_RS_100_CL",
+      "severity": "LOW",
+      "probe": "RT2B_10",
+      "summary": "Rust checkpoint accepted 100 cluster records (clamped on store?)",
+      "detail": {
+        "accepted": true,
+        "err": ""
+      }
+    },
+    {
+      "id": "CHK_15_PARITY",
+      "severity": "MED",
+      "probe": "RT2B_15",
+      "summary": "Benign multi-tool parity mismatch",
+      "detail": {
+        "py": {
+          "max_level": 0,
+          "r2_plus_count": 0,
+          "per_tool": {
+            "ide": {
+              "max_level": 0,
+              "last": {
+                "level": 0,
+                "rule": "mesh.none",
+                "log_e": 0.3381,
+                "cues": [],
+                "planes": 0,
+                "tactics": 0,
+                "skipped": false
+              }
+            },
+            "build": {
+              "max_level": 0,
+              "last": {
+                "level": 0,
+                "rule": "mesh.none",
+                "log_e": 0.3157,
+                "cues": [],
+                "planes": 0,
+                "tactics": 0,
+                "skipped": false
+              }
+            },
+            "browser": {
+              "max_level": 0,
+              "last": {
+                "level": 0,
+                "rule": "mesh.none",
+                "log_e": 0.2958,
+                "cues": [],
+                "planes": 0,
+                "tactics": 0,
+                "skipped": false
+              }
+            },
+            "backup": {
+              "max_level": 0,
+              "last": {
+                "level": 0,
+                "rule": "mesh.none",
+                "log_e": 0.357,
+                "cues": [],
+                "planes": 0,
+                "tactics": 0,
+                "skipped": false
+              }
+            }
+          }
+        },
+        "rs": {
+          "max_level": 0,
+          "per_tool": {
+            "backup": {
+              "last": {
+                "cues": [],
+                "level": 0,
+                "log_e": 0.357,
+                "planes": 0,
+                "rule": "mesh.none",
+                "skipped": false,
+                "tactics": 0
+              },
+              "max_level": 0
+            },
+            "browser": {
+              "last": {
+                "cues": [],
+                "level": 0,
+                "log_e": 0.2958,
+                "planes": 0,
+                "rule": "mesh.none",
+                "skipped": false,
+                "tactics": 0
+              },
+              "max_level": 0
+            },
+            "build": {
+              "last": {
+                "cues": [],
+                "level": 0,
+                "log_e": 0.0,
+                "planes": 0,
+                "rule": "mesh.none",
+                "skipped": true,
+                "tactics": 0
+              },
+              "max_level": 0
+            },
+            "ide": {
+              "last": {
+                "cues": [],
+                "level": 0,
+                "log_e": 0.3381,
+                "planes": 0,
+                "rule": "mesh.none",
+                "skipped": false,
+                "tactics": 0
+              },
+              "max_level": 0
+            }
+          },
+          "r2_plus_count": 0
+        }
+      }
+    }
+  ],
+  "severity_counts": {
+    "CRIT": 0,
+    "HIGH": 0,
+    "MED": 15,
+    "LOW": 1
+  },
+  "hearthav_git_status_empty": true,
+  "verdict": "REVISE"
+}

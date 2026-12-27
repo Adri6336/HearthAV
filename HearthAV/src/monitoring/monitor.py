@@ -1053,6 +1053,13 @@ class Monitor:
         self.deception_enabled = self.watch_profile if deception_enabled is None else deception_enabled
         self.immune = None
         self.mesh = hearth_mesh.HearthMeshEngine(mode="adaptive")
+        self.mesh_wake = hearth_mesh.MeshPushWake()
+        self.deep_probe_worker = hearth_mesh.DeepProbeWorker(on_result=lambda pid, tgt, key, v: hearth_mesh.handle_deep_probe_result(self, pid, tgt, key, v))
+        self.submit_deep_probe = self.deep_probe_worker.submit
+        self.on_deep_probe_result = lambda pid, tgt, v: hearth_mesh.handle_deep_probe_result(self, pid, tgt, (0, 0), v)
+        self._mesh_ckpt_path = events.STATE / "hearth_mesh_v2.ckpt"
+        self._mesh_ckpt_key = hashlib.sha256(f"hmesh-v2:{os.getuid()}".encode("ascii")).digest()
+        self._mesh_ckpt_saved_s = 0.0
         self.immune_readonly_home = False
         self._immune_readonly_reported = False
         self._immune_ml_levels = {}
@@ -1406,7 +1413,8 @@ class Monitor:
         self.burst.threshold = p["burst_count"]
         self.startup.developer = p["developer_watch"] and self.startup.roots == bh.STARTUP
         if self.deception is not None: self.deception.set_sensitivity(p["sensitivity"])
-        self.wall_cue_sink = getattr(self, "wall_cue_sink", None) or hearth_mesh.configure_monitor_mesh(self.mesh, p, verifier=bool(self.verifier), economy=bool(self.power["economy"]))
+        default_sink = hearth_mesh.configure_monitor_mesh(self.mesh, p, verifier=bool(self.verifier), economy=bool(self.power["economy"]))
+        if getattr(self, "wall_cue_sink", None) is None: self.wall_cue_sink = default_sink
         self._sync_immune()
         if self.watch_profile:
             if guard.LSM:
@@ -1731,20 +1739,11 @@ class Monitor:
         return True
 
     def idle_wait_seconds(self, now, *, walking, next_deadlines):
-        if walking:
-            return self.power["idle"]
-        rapid_active = bool(
-            self.processes
-            and self.settings["watch_processes"]
-            and self.settings["deep_review"]
-            and not self.power["economy"]
-        )
-        if rapid_active:
-            return 0.4
+        if walking: return self.power["idle"]
+        if bool(self.processes and self.settings["watch_processes"] and self.settings["deep_review"] and not self.power["economy"]): return 0.4
+        cap = 30.0 if (self.power["economy"] and getattr(self, "mesh_wake", None) is not None and self.mesh_wake.fileno() is not None) else 2.0
         upcoming = [t for t in next_deadlines if t and t > now]
-        if not upcoming:
-            return 2.0
-        return max(0.05, min(2.0, min(upcoming) - now))
+        return cap if not upcoming else max(0.05, min(cap, min(upcoming) - now))
 
     def run(self, *, install_stop_handlers=False):
         recorded = initialized = False
@@ -1762,6 +1761,7 @@ class Monitor:
             except (ValueError, OSError, RecursionError, TypeError):
                 self.log.emit("error", "Baseline", "Invalid local baseline. Review or reset it.")
                 self.profile_error = True
+            hearth_mesh.load_monitor_checkpoint(self.mesh, self._mesh_ckpt_path, self._mesh_ckpt_key)
             self.refresh_preferences(time.monotonic())
             self.profile.pause(True)
             for start in (self.reviews.start, self.worker.start, self.quick.start):
@@ -1886,6 +1886,10 @@ class Monitor:
                 if periodic and boot:
                     self.kernel_alerts.poll(self.emit)
                     self.kernel_denials.poll(self.emit)
+                if self.mesh_wake is not None and self.mesh_wake.fileno() is not None:
+                    for cued_pid in self.mesh_wake.drain():
+                        if self.processes is not None and hasattr(self.processes, "inspect_cued_now"):
+                            self.processes.inspect_cued_now(cued_pid)
                 self.refresh_shield(time.monotonic(), periodic)
                 self.refresh_learning(info, periodic=periodic)
                 reviewed = self.reviews.take(time.monotonic())
@@ -1906,23 +1910,14 @@ class Monitor:
                         sweep_at = min(sweep_at, now+30)
                     heartbeat(self.integrity, info, self.managed_identity,
                               self.scanner_state(info) if self.managed_identity else None)
-                    publish_at = now + 2
+                    publish_at = now + (30.0 if (self.power["economy"] and self.mesh_wake.fileno() is not None) else 2)
                 extra_fds = list(self.deception.select_fds()) if self.deception is not None else []
+                if self.mesh_wake is not None and self.mesh_wake.fileno() is not None: extra_fds.append(self.mesh_wake.fileno())
                 if self.immune is not None and hasattr(self.immune, "control_fd"):
                     ctl_fd = self.immune.control_fd()
-                    if ctl_fd is not None:
-                        extra_fds.append(ctl_fd)
-                deadlines = (
-                    publish_at,
-                    startup_at,
-                    sweep_at,
-                    profile_at,
-                    self.settings_verify_at,
-                    self.process_at if self.settings["watch_processes"] else 0,
-                )
-                wait_for = self.idle_wait_seconds(
-                    time.monotonic(), walking=bool(walking), next_deadlines=deadlines
-                )
+                    if ctl_fd is not None: extra_fds.append(ctl_fd)
+                deadlines = (publish_at, startup_at, sweep_at, profile_at, self.settings_verify_at, self.process_at if self.settings["watch_processes"] else 0)
+                wait_for = self.idle_wait_seconds(time.monotonic(), walking=bool(walking), next_deadlines=deadlines)
                 self.reviews.wait(self.watches.fd, wait_for, self.shield_wake, extra_fds)
         except BaseException as primary:
             try:
@@ -1944,6 +1939,9 @@ class Monitor:
                 cleanup.callback(self._record_stop)
             if initialized:
                 cleanup.callback(self.checkpoint_model)
+                cleanup.callback(lambda: hearth_mesh.maybe_save_checkpoint(self.mesh, self._mesh_ckpt_path, self._mesh_ckpt_key, force=True))
+            cleanup.callback(self.deep_probe_worker.close)
+            cleanup.callback(self.mesh_wake.close)
             if self.worker.ident is not None:
                 cleanup.callback(self.worker.join, timeout=3)
             if self.quick.ident is not None:
