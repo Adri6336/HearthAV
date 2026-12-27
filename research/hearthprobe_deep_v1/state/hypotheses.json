@@ -160,13 +160,13 @@
       "title": "Independent Read-Only Red-Team Wargame (Law 4) verifies M5 resistance across SHA-256-disjoint attacks",
       "owner_agent": "RedTeamAuditor",
       "branch": "research/hpd1/redteam",
-      "status": "PROPOSED",
+      "status": "REVISED",
       "problem": "Confirmation bias hides parser differentials, boundary evasions, Pickle VM gaps, forged provenance, and ReDoS bombs.",
       "hypothesis": "M5 passes 100% of independent SHA-256-disjoint adversarial probes and benign twins with 0 defects.",
       "null_hypothesis": "Red-Team exposes real bypasses, FPs, or performance regressions requiring structural root-cause hardening.",
       "acceptance_criteria": "verdict == ACCEPT AND rt_adv_pass == 100% AND rt_twin_fp == 0.00%",
-      "vm_evidence": "",
-      "conclusion": ""
+      "vm_evidence": "Round 1 KVM (6dfb562): 80/100 adv, 16/19 twins (3 FPs), 0/239 SHA-256 overlap, 5.01 ms ReDoS, 12 defects RC-01..RC-12",
+      "conclusion": "REVISE: C6 (HearthMesh) and C7 (UI/ReDoS) 100% PASS; exposed genuine bugs RC-01..RC-12 sent to Blue-Team root-cause hardening."
     },
     {
       "id": "H13",
@@ -174,13 +174,13 @@
       "title": "Root-cause Blue-Team hardening closes all Round 1 defects structurally without twin FPs",
       "owner_agent": "BlueHardening",
       "branch": "research/hpd1/blue-hardening",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "Red-Team findings must be resolved at root cause (never special-cased) without breaking prior KPIs.",
       "hypothesis": "Fixing every RC-* structurally passes 100% of Round 1 probes, 0% twin FP, and all 10 KPI gates.",
       "null_hypothesis": "Any RC-* remains open, introduces a regression, or raises benign-twin FPR above 0%.",
       "acceptance_criteria": "rc_open == 0 AND zreg_parity == 100.0% AND rt_twin_fp == 0.00%",
-      "vm_evidence": "",
-      "conclusion": ""
+      "vm_evidence": "Blue-Team (6b1b615): RC-01..RC-12 fixed structurally, 100/100 R1 adv, 19/19 twins (0.00% FP), 56/56 deep + 15/15 mesh tests PASS, M5=99.52%, ReDoS=7.10 ms, gen_docs exit 0",
+      "conclusion": "Accepted pending Law 5 Round 2 unseen generalization audit in KVM VM."
     },
     {
       "id": "H14",
@@ -188,13 +188,13 @@
       "title": "Law 5 unseen generalization audit achieves UNCONDITIONAL ACCEPT with 0 SHA-256 overlap",
       "owner_agent": "RedTeamAuditor",
       "branch": "research/hpd1/redteam",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "Fixes that only patch Round 1 checklists fail unseen variants of the same root-cause classes.",
       "hypothesis": "M6* passes both Round 1 AND brand-new unseen generalization probes + benign twins with 0 new defects and 0 SHA-256 overlap.",
       "null_hypothesis": "Unseen generalization probes reveal residual structural flaws requiring another hardening cycle.",
       "acceptance_criteria": "verdict == UNCONDITIONAL ACCEPT AND overlap == 0 AND all_10_kpis == PASS",
-      "vm_evidence": "",
-      "conclusion": ""
+      "vm_evidence": "Round 2 KVM (1276bb2): 100/100 R1 + 16/16 R2 unseen adv, 24/24 twins (0.00% FP), 0 overlap, 5.18 ms ReDoS, 0 new defects",
+      "conclusion": "UNCONDITIONAL ACCEPT across 140 SHA-256-disjoint probes; M6* KVM=98.52%, Host=99.52%."
     }
   ]
 }
