@@ -10,6 +10,7 @@
     <a href="#install-hearthav"><b>Install HearthAV</b></a> ·
     <a href="#what-hearthav-does">What It Does</a> ·
     <a href="#day-to-day-use">Day-to-Day Use</a> ·
+    <a href="#personalize-hearthav">Personalization</a> ·
     <a href="#limits">Limits</a> ·
     <a href="end-user%20HearthAV%20whitepaper.pdf">Plain-English Whitepaper (PDF)</a> ·
     <a href="#for-administrators-and-developers">For Developers</a>
@@ -19,8 +20,8 @@
 <br>
 
 <p align="center">
-  <img src="HearthAV/docs/images/HearthAV-preview.png" alt="HearthAV Overview window showing active background protection, six status tiles, Quick scan, Scan a file, and a footer confirming scans stay on your computer" width="860"><br>
-  <sub>HearthAV Overview with active background protection, Bash Inspector, Unified network defense, and Debian Live Rescue ready.</sub>
+  <img src="HearthAV/docs/images/HearthAV-preview.png" alt="HearthAV Overview window in the Luna XP theme showing active background protection, Rolling hills artwork, six status tiles, Quick scan, Scan a file, and a footer confirming scans stay on your computer" width="860"><br>
+  <sub>HearthAV Overview in the <a href="#personalize-hearthav">Luna XP theme</a> with active background protection, Bash Inspector, Unified network defense, and Debian Live Rescue ready.</sub>
 </p>
 
 <br>
@@ -71,8 +72,8 @@ When you copy a terminal command on a supported 64-bit Intel/AMD Linux desktop, 
 * **Opt-in TLS certificate & remote chain inspection:** When a copied command pulls scripts from the internet (`curl | sh`, `irm | iex`, multi-hop installers), you can click **Inspect remote chain & cert…** to grade the server's X.509 certificate (**A–F**), check for HTTPS downgrades, cross-organization redirects, and User-Agent cloaking, expand and inspect remote stages inside the sandbox, and generate a hash-pinned safe download command. Risky commands put **Discard command** front and center and ask you to confirm before putting dangerous text back on your clipboard.
 
 <p align="center">
-  <img src="HearthAV/docs/images/HearthAV-Bash.png" alt="HearthAV Bash Inspector drawer flagging a critical multi-threat command with TLS Certificate Grade F, Blast radius and safer alternative, 5-axis A-F rating, numbered plain-English steps, an opt-in Inspect remote chain and cert button, and a green Discard command button" width="420"><br>
-  <sub>Bash Inspector breaking down a copied download-and-persist command locally—showing TLS certificate grade, blast radius, safer alternative, risk-prioritized steps, and opt-in remote chain inspection before anything can run.</sub>
+  <img src="HearthAV/docs/images/HearthAV-Bash.png" alt="HearthAV Bash Inspector drawer in the Luna XP theme flagging a critical multi-threat command with TLS Certificate Grade F, Blast radius and safer alternative, 5-axis A-F rating, numbered plain-English steps, an opt-in Inspect remote chain and cert button, and a green Discard command button" width="420"><br>
+  <sub>Bash Inspector showing a critical warning in Luna XP. <a href="#compare-bash-inspector-themes">Compare all seven themes</a>.</sub>
 </p>
 
 <details>
@@ -168,10 +169,12 @@ HearthAV installs from this repository using `install-hearthav.sh`. Keep your co
 
 | Linux distribution | Support |
 | :--- | :--- |
-| **Pop!_OS**, **Ubuntu** (24.04, 26.04, or 22.04 with HWE kernel 6.8+), **Debian 13**, **Linux Mint**, **elementary OS**, **Zorin OS**, **KDE neon** | Full desktop app, background checks, Bash Inspector (`x86_64`), Unified protection, and Debian Live Rescue on `x86_64` UEFI `systemd-boot` machines. |
-| **Fedora Workstation**, **RHEL / Rocky / AlmaLinux 9+** *(with EPEL ClamAV packages)* | Full desktop app, background checks, and Unified protection. With SELinux enforcing, Linux keeps firewall management and HearthWall runs in observe mode. |
+| **Pop!_OS**, **Ubuntu** (24.04, 26.04, or 22.04 with HWE kernel 6.8+), **Debian 13**, **Linux Mint**, **elementary OS**, **Zorin OS**, **KDE neon** | Full desktop app, background checks, Bash Inspector (`x86_64`), Unified protection (`guarded` eBPF LSM self-defense), and Debian Live Rescue on `x86_64` UEFI `systemd-boot` machines. |
+| **Fedora Workstation**, **RHEL / Rocky / AlmaLinux 9 & 10** *(with EPEL ClamAV packages on EL)* | Full desktop app, background checks, and Unified protection (`dnf` + GRUB2/BLS). With SELinux enforcing, Linux keeps firewall management and HearthWall runs in observe mode. |
+| **Arch Linux**, **EndeavourOS**, **CachyOS**, **Manjaro** | Full desktop app, background checks, and Unified protection (`pacman` + `systemd-boot` / Arch BLS `/boot/loader/entries/*.conf` / `sdboot-manage` / GRUB2). |
+| **openSUSE Tumbleweed / Slowroll / Leap** | Full desktop app, background checks, and Unified protection (`zypper` + GRUB2/BLS). |
 | **Steam Deck (SteamOS)** | Switch to **Desktop Mode** first. Installs an offline scanner for your home folder inside a separate container and leaves the SteamOS system image untouched. Background monitoring and Unified protection are unavailable on SteamOS. |
-| **Older kernels & other distros** | Stock **Debian 12** (Linux 6.1) and **Ubuntu 22.04** (Linux 5.15) lack a required Linux sandbox feature (`Landlock ABI 3+`); updating your kernel resolves this. Read-only OSTree/atomic editions (such as Fedora Silverblue or Kinoite), RHEL older than 9, and non-APT/DNF distros (such as Arch, Alpine, or openSUSE) are not supported by `install-hearthav.sh`. |
+| **Immutable / atomic Linux & older kernels** | Read-only OSTree/atomic editions (**Fedora Silverblue / Kinoite / Bazzite**) and **NixOS** are detected cleanly without mutating system files and directed to HearthAV Portable mode ([`PORTABLE.md`](HearthAV/docs/guides/PORTABLE.md)). Stock **Debian 12** (Linux 6.1) and **Ubuntu 22.04** (Linux 5.15) lack `Landlock ABI 3+`; updating your kernel resolves this. Privilege elevation automatically routes through `sudo`, `run0` (systemd 256+), `doas`, or `pkexec`. |
 
 ### Step-by-step installation
 
@@ -225,7 +228,15 @@ HearthAV installs from this repository using `install-hearthav.sh`. Keep your co
 * Terminal helpers: `--ascii` for plain text borders, `NO_COLOR=1 ./install-hearthav.sh` for monochrome, `--verbose` for raw build output. In a short window, type `>` or `<` and press **Enter** to change pages.
 * **Automatic Rescue ISO:** On supported `x86_64` APT desktops with UEFI and `systemd-boot`, installing Rescue saves **`~/HearthAV-Rescue/HearthAV-Rescue-amd64.iso`** and its SHA-256 checksum without touching USB drives.
 * **APT sources:** `--check` shows which system archive file setup uses (checking `/etc/apt/sources.list.d/system.sources` first on Pop!_OS). Setup skips third-party repository files and leaves system APT settings alone.
-* **Safe rollback:** If setup fails or you cancel, wait for cleanup to finish. Setup restores the previous app, shortcuts, core, monitor settings, and Rescue ISO, and writes full logs to `~/.local/state/hearthav-desktop/install.log`. Shared Linux packages, threat definitions, build caches, and security history may stay behind, and a power loss or forced kill can interrupt cleanup.
+* **Safe rollback & crash safety (`HearthSetup v1`):** Every seal, generation receipt, unit, and bootloader edit uses crash-safe atomic commits (`fsync(file) → replace → fsync(parent_dir)`) with `O_NOFOLLOW` descriptor checks and an outer `flock` mutex. If setup fails or you cancel, wait for cleanup to finish—setup restores the previous app, shortcuts, core, monitor settings, and Rescue ISO, and writes sanitized logs to `~/.local/state/hearthav-desktop/install.log`.
+* **Progressive self-protection (`P0 → P5`) & battery optimization (`HearthSetup v1`):** Self-protection automatically strengthens as capabilities install—starting with shell bootstrap quarantine (`bash -p` re-exec, stripped `PATH`/env, ancestor `.cargo/config` isolation), moving through root-owned seals and receipts (`P1–P2`), enabling **`guarded` eBPF LSM** on supported desktops (`18` kernel LSM hooks, `512`-slot frozen `protected_disk` + `O_PATH`-verified sibling process protection at `P3`), feeding tamper alerts into **`HearthMesh` `Plane::Integrity`** (`P4`), and pairing with **HearthAV Rescue** (`P5`). A root-sealed incremental Cargo cache and USB-C PD/battery concurrency governor cut minor-update energy **`742×`** (`8,117 J → 10.9 J`), adaptive terminal rendering (`TrueColor → 256 → 16 → Mono`, `LC_ALL=C` auto-ASCII, full C1/DCS/Bidi sanitization) runs at **`0` idle wakeups/hr** via `SIGWINCH`, and steady-state kernel self-protection uses **`0.019 J/hr`** (`0` idle wakes/hr).
+
+</details>
+
+<details>
+<summary><b>HearthSetup v1 benchmarks, 9-round Red-Team audit (204 disjoint probes) &amp; research paper</b></summary>
+
+* Benchmarked across `8` architectures (`M0`–`M6`) inside an air-gapped Linux 6.8 KVM VM and offline Rust 1.95 / Clang 18 lab (`334` dev probes), `HearthSetup v1` raised the 8-metric installer & lifecycle composite from `52.72%` (`M0`) to **`100.00%`** (`STPR 12.5% → 100.0%`, `BTFR 50.0% → 0.00%`, update energy `8,117.1 → 10.9 J` [`742.3×`↓], steady self-protection `14.63 → 0.01936 J/hr` [`755.8×`↓ vs `M0`, `27,024×`↓ vs naive 10 s disk sweeps `M1`], idle TUI wakes `24,000 → 0/hr`, `op_p99 = 0.897 ms`) and earned an **unconditional `ACCEPT`** across **nine independent read-only adversarial audits** (**`204`** SHA-256-disjoint unseen KVM probes, **`538`** total unique items with `0` overlap, all **`62`** discovered root causes `RC-01`–`RC-62` closed). See the [HearthSetup v1 Research Paper](research/papers/2026-12-26_HEARTHSETUP_V1_FORTRESS_INSTALLER_PAPER.md) and [HearthAV Research Hub](research/README.md).
 
 </details>
 
@@ -249,12 +260,55 @@ Keep any flagged file closed while you check **Activity**. Clicking **Quarantine
 
 To get a second opinion from a friend or an AI assistant, select a finding in **Activity** or **Investigate** and click **Export…** to save a single owner-only `.txt` detection report. HearthAV never uploads that file; check it for private folder names before sharing. If you run a local AI client, HearthAV also offers an optional read-only MCP server (`hearthav mcp`) that strips filenames, folder paths, and raw messages by default.
 
-To change or mute notification chimes, open **Protection → Notification sounds**. You can pick a sound bank (**First Light**, **Polished Alloy**, or **Silent**) and choose whether to hear **All alerts & status**, **Critical alerts only**, or **Silent**.
-
 <p align="center">
-  <img src="HearthAV/docs/images/HearthAV-Activity.png" alt="HearthAV Activity window showing HearthProbe v5 credential theft and ransomware encryption findings, a ClamAV signature match, a specific possible archive bomb limit, HearthProbe analysis source attribution, plain-English guidance, and Investigate, Export, Quarantine, Mark safe, Dismiss, and Restore buttons" width="840"><br>
-  <sub>Reviewing HearthProbe and ClamAV findings in Activity—showing specific threat categories, clear incomplete-scan reasons, plain-English guidance, and one-click Quarantine, Restore, and local report export.</sub>
+  <img src="HearthAV/docs/images/HearthAV-Activity.png" alt="HearthAV Activity window in the Luna XP theme showing HearthProbe v5 credential theft and ransomware encryption findings, a ClamAV signature match, a specific possible archive bomb limit, HearthProbe analysis source attribution, plain-English guidance, and Investigate, Export, Quarantine, Mark safe, Dismiss, and Restore buttons" width="840"><br>
+  <sub>Reviewing HearthProbe and ClamAV findings in Activity (Luna XP)—showing specific threat categories, clear incomplete-scan reasons, plain-English guidance, and one-click Quarantine, Restore, and local report export.</sub>
 </p>
+
+---
+
+## Personalize HearthAV
+
+Open **Tools → Appearance** to choose a theme, artwork and sounds. HearthAV saves each choice immediately for your account. Switching themes leaves your sound and protection settings alone.
+
+### Compare Bash Inspector themes
+
+All seven panels show the same simulated review of a command that copies two photos into an album. When you change themes, Bash Inspector uses the new colors on your next review. An open review keeps its colors until you close it.
+
+[![Bash Inspector showing the same photo-copy steps in Hearth Classic, Frutiger Aero, Neon, Desktop 98, Tangerine, Midnight Hi-Fi and Luna XP](HearthAV/docs/images/HearthAV-Inspector-Themes.png)](HearthAV/docs/images/HearthAV-Inspector-Themes.png)
+
+[View the full-size comparison](HearthAV/docs/images/HearthAV-Inspector-Themes.png) · [Get the interactive gallery (ZIP, 7.1 MB)](research/personalization/reports/HearthAV-Bash-Inspector.zip)
+
+Unzip the gallery and open **HearthAV-Bash-Inspector.html** in your browser. Choose **Compare two** to put any pair side by side. Try all six sample verdicts or select a panel to zoom in. The gallery works offline without reading your clipboard or running commands.
+
+### Choose your look and sounds
+
+HearthAV starts with **Hearth Classic**. Pick any combination you like, or try one of these pairings. Select an artwork title to see the full picture.
+
+| Theme | Artwork | Sound bank |
+| --- | --- | --- |
+| Hearth Classic | [Cast enamel](HearthAV/system/scene-classic.jpg) | First Light |
+| Frutiger Aero | [Morning dew](HearthAV/system/scene-aero.jpg) | Dew Drop |
+| Neon | [Liquid chrome](HearthAV/system/scene-y2k.jpg) | Pixel Flash |
+| Desktop 98 | [Home key](HearthAV/system/scene-desk98.jpg) | Dial Tone |
+| Tangerine | [MiniDisc](HearthAV/system/scene-tangerine.jpg) | Jelly Keys |
+| Midnight Hi-Fi | [Receiver](HearthAV/system/scene-hifi.jpg) | Silver Disc |
+| Luna XP | [Rolling hills](HearthAV/system/scene-xp.jpg) | Daybreak |
+
+**Artwork** can follow your theme or stay fixed on a favorite picture. **Use as background** is off by default. Turn it on to extend the picture behind the panels. HearthAV remembers your choice across themes. Choose **Original shield** to hide the picture entirely.
+
+In **Sound effects**, preview any of 21 events, choose from eight sound banks and adjust the volume. You can give individual events their own sounds, choose **Critical alerts only** or set the main bank to **Silent**.
+
+For a Windows XP feel, select **Luna XP**, set **Artwork** to **Match theme** and press **Use Daybreak**. [Listen to four Daybreak chimes](research/personalization/reports/daybreak.wav) or [compare five versions of the scan completion sound](research/personalization/reports/scan-finished.wav).
+
+<details>
+<summary>See the theme picker with Luna XP selected</summary>
+
+![The seven theme tiles, matching artwork, unchecked Use as background option and Daybreak sound bank](HearthAV/docs/images/HearthAV-Appearance.png)
+
+</details>
+
+[Read the full appearance and sound guide](HearthAV/docs/guides/APPEARANCE.md)
 
 ---
 
@@ -270,6 +324,7 @@ No antivirus catches everything. HearthAV handles file and system threats well, 
 | **Ransomware or folder thieves** | Decoy tripwires, bulk-change alerts, and opt-in `HearthImmune` (battery-efficient liquid behavioral sentinel plus shadow-copy and persistence recovery) flag and contain unauthorized prowling early. | Keep an **unplugged USB backup** of irreplaceable photos and documents. No antivirus replaces offline backups. |
 | **Direct network scans & LAN/server probes** *(compromised Wi-Fi/LAN neighbors, slow APT recon, or exposed-service probes)* | `HearthWall v2` (Unified protection) catches multi-hour slow scans, distributed `/24` & `/64` sweeps, stealth flag probes, ARP/NDP spoofing, and public-service CVE/Slowloris attacks in `493 KiB` fixed RAM with battery-safe cryptographic Mirage deception (`0.22 J/hr`). | Starts in observe-only `Shadow` mode until you enable `Autonomous`/`Strict`; inspects opening headers and TLS metadata (`JA4`) without TLS decryption, and leaves firewall management to Linux on SELinux-enforcing Fedora. |
 | **Multi-stage AI-era APT chains** *(flash-and-vanish implants, 18–48 h slow-drip staging, cross-process handoffs, or mimicry padding)* | `HearthMesh v1` correlates weak signals across all eight HearthAV planes using dependence-safe `OP-eFuse` and dormant-until-cued `VoI` sensor wakeups (`0.073 J/hr`, `0` idle wakes/hr, `502.5 KiB` fixed RAM, `23×` faster detection) without disrupting normal developer or desktop workflows. | Synthetic evaluation does not guarantee immunity against unknown ring-0 kernel zero-days or firmware rootkits; kernel integrity divergence escalates to offline **Rescue**. |
+| **Installer & self-defense tampering** *(userland `PATH`/env hijacks, silent `--purge -y` disarm, cache swaps, or desktop runtime trojanization)* | `HearthSetup v1` escalates protection monotonically (`P0 → P5`) with `bash -p` quarantine, root-owned seals, `boot_id`-bound single-use HMAC maintenance leases, `18`-hook `guarded` eBPF LSM (`512` inode anchors + sibling PIDs), and interactive human-presence purge checks while still allowing clean zero-orphan owner removal. | If an attacker already holds root or arbitrary ring-0 kernel code execution *before* HearthAV is installed, live-OS hardening cannot establish a clean root of trust; use offline **Rescue**. |
 | **Phishing sites & social scams** | Unified mode can block known bad network lists, but software cannot tell when a brand-new fake login page tricks you. | Use a **password manager** (such as Bitwarden or KeePassXC) and **two-factor authentication (2FA)**. |
 | **Typing your admin password for a fake installer, or hardware tampering** | Once you hand over your password, Linux obeys you. HearthAV can still flag odd system changes or scan offline via **Rescue**. | Never enter your password for an unfamiliar download or copied command. Hardware and firmware chip attacks are outside ordinary software. |
 
@@ -279,9 +334,9 @@ For current test coverage and residual security boundaries, see the <a href="exp
 
 ## Updates and uninstalling
 
-**FreshClam** updates virus definitions in the background automatically (on SteamOS, open HearthAV while online to refresh them). To update HearthAV itself, close the app, pull the latest code (`git pull` inside the `HearthAV` folder, or download a fresh copy), and run `./install-hearthav.sh` again. Your saved settings carry over.
+**FreshClam** updates virus definitions in the background automatically (on SteamOS, open HearthAV while online to refresh them). To update HearthAV itself, close the app, pull the latest code (`git pull` inside the `HearthAV` folder, or download a fresh copy), and run `./install-hearthav.sh` again. Your saved settings carry over, a root-sealed incremental build cache skips unchanged Rust recompilation on minor updates, and a `boot_id`-bound single-use maintenance lease seamlessly transitions armed `P3` self-protection locks during authorized updates.
 
-To uninstall without losing your history or quarantined files, run `./install-hearthav.sh --uninstall` (or press **U** inside the installer menu). Your records stay in `~/.local/state/hearthav-desktop`. To remove everything, including scan history, quarantine, caches, and HearthAV's BPF LSM boot setting, run `./install-hearthav.sh --purge` (or press **P** in the menu).
+To uninstall without losing your history or quarantined files, run `./install-hearthav.sh --uninstall` (or press **U** inside the installer menu). Your records stay in `~/.local/state/hearthav-desktop`. To remove everything—including scan history, quarantine, caches, seals, ESP Rescue artifacts, and surgical byte-exact reversion of HearthAV's BPF LSM boot setting (`GRUB2`, `kernelstub`, or `systemd-boot`/Arch BLS)—run `./install-hearthav.sh --purge` (or press **P** in the menu). When self-protection is armed, destructive removal asks for a short interactive confirmation code so background malware cannot silently disarm HearthAV.
 
 <details>
 <summary><b>Common questions &amp; troubleshooting</b></summary>
@@ -324,4 +379,4 @@ HearthAV is written in Python (`HearthAV/src/`), zero-unsafe Rust (`HearthAV/cor
 | [ABI_IPC_BPF_LEDGER.md](HearthAV/docs/generated/ABI_IPC_BPF_LEDGER.md) | eBPF hooks, C `_Static_assert` contracts, IPC sockets, and FFI bridges |
 | [SUBSYSTEM_MAP.md](HearthAV/docs/generated/SUBSYSTEM_MAP.md) | Full module, crate, binary, and systemd unit inventory |
 | [CLI_AND_POLICY_SURFACE.md](HearthAV/docs/generated/CLI_AND_POLICY_SURFACE.md) | Live `hearthav` / `hearth-ctl` commands and preference schema |
-| [HearthAV Research Hub](research/README.md) | KVM VM adversarial benchmarks, Red-Team audits, and technical papers ([v3](research/papers/2026-12-25_HEARTHSHELL_V3_BASH_INSPECTOR_RESEARCH_PAPER.md), [v4](research/papers/2026-12-25_HEARTHSHELL_V4_MOVED_GOALPOST_DEFENSE_PAPER.md), [v5](research/papers/2026-12-25_HEARTHAV_CUSTOM_SCANNER_V5_RESEARCH_PAPER.md), [Immune ML v2](research/papers/2026-12-25_HEARTHIMMUNE_ML_V2_LIQUID_BATTERY_PAPER.md), [HearthMem v1](research/papers/2026-12-25_HEARTHAV_MEMORY_INSPECTOR_V1_RESEARCH_PAPER.md), [HearthWall v2](research/papers/2026-12-26_HEARTHWALL_V2_ADAPTIVE_DECEPTIVE_FIREWALL_PAPER.md), [HearthMesh v1](research/papers/2026-12-26_HEARTHMESH_V1_COHESIVE_APT_DEFENSE_PAPER.md)) |
+| [HearthAV Research Hub](research/README.md) | KVM VM adversarial benchmarks, Red-Team audits, and technical papers ([v3](research/papers/2026-12-25_HEARTHSHELL_V3_BASH_INSPECTOR_RESEARCH_PAPER.md), [v4](research/papers/2026-12-25_HEARTHSHELL_V4_MOVED_GOALPOST_DEFENSE_PAPER.md), [v5](research/papers/2026-12-25_HEARTHAV_CUSTOM_SCANNER_V5_RESEARCH_PAPER.md), [Immune ML v2](research/papers/2026-12-25_HEARTHIMMUNE_ML_V2_LIQUID_BATTERY_PAPER.md), [HearthMem v1](research/papers/2026-12-25_HEARTHAV_MEMORY_INSPECTOR_V1_RESEARCH_PAPER.md), [HearthWall v2](research/papers/2026-12-26_HEARTHWALL_V2_ADAPTIVE_DECEPTIVE_FIREWALL_PAPER.md), [HearthMesh v1](research/papers/2026-12-26_HEARTHMESH_V1_COHESIVE_APT_DEFENSE_PAPER.md), [Personalization](research/papers/2026-12-26_HEARTHAV_DESKTOP_PERSONALIZATION.md), [HearthSetup v1](research/papers/2026-12-26_HEARTHSETUP_V1_FORTRESS_INSTALLER_PAPER.md)) |

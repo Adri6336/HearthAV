@@ -13,7 +13,10 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _paths  # noqa: F401
+import desktop_themes
+import guard
 import portable
+import voices
 
 
 class PortableReport(unittest.TestCase):
@@ -93,6 +96,20 @@ class SourceBundle(unittest.TestCase):
         self.assertNotIn(b"unexpected", damaged.stdout)
         self.assertNotIn(b"Traceback", damaged.stderr)
 
+    def test_personalization_ships_in_all_desktop_layouts(self):
+        files = {"desktop_appearance.py", "desktop_choices.py", "desktop_themes.py",
+                 "voices.py", "system/voices.zip"}
+        files.update(f"system/scene-{key}.jpg" for key in desktop_themes.THEMES)
+        files.update("system/" + voices.archive_for(key).name for key in voices.BANKS if key != "off")
+        with zipfile.ZipFile(self.bundle) as bundle:
+            for name in files:
+                self.assertEqual(guard.SOURCES[f"{guard.LIB}/{Path(name).name}"], name)
+                self.assertLessEqual((self.source / name).stat().st_size, guard.MAX, name)
+                self.assertIn(name, portable.sources())
+                self.assertEqual((self.source / name).read_bytes(), portable.source_path(name).read_bytes())
+                self.assertEqual(bundle.read(name), (self.source / name).read_bytes())
+            self.assertFalse(any("theme_design" in name or name.endswith(".blend") for name in bundle.namelist()))
+
     def test_orbit_is_a_checked_installer_only_input(self):
         name = "system/orbit.wav"
         self.assertNotIn(name, portable.sources())
@@ -106,3 +123,9 @@ class SourceBundle(unittest.TestCase):
         self.assertNotIn(name, portable.sources())
         with zipfile.ZipFile(self.bundle) as bundle:
             self.assertEqual(bundle.read(name), _paths.source_path(name).read_bytes())
+
+    def test_hearthsetup_v1_helpers_are_bundled_without_portable_shipping(self):
+        with zipfile.ZipFile(self.bundle) as bundle:
+            for name in ("setup_platform.py", "setup_selfprotect.py", "installer_tui_term.py"):
+                self.assertNotIn(name, portable.sources())
+                self.assertEqual(bundle.read(name), _paths.source_path(name).read_bytes())

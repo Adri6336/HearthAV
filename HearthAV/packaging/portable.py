@@ -246,6 +246,10 @@ def sources():
     return {name for path, name in guard.SOURCES.items()
             if path.startswith(guard.LIB + "/") and (name.endswith(".py") or name == "hearthav")} | {
         "system/hearthav.svg", "system/voices.zip", "system/alloy.svg", "build.sh", "engine.c", "portable.py", "LICENSE", "AUDIT.md", "PORTABLE.md",
+        "system/scene-classic.jpg", "system/scene-aero.jpg", "system/scene-y2k.jpg",
+        "system/scene-desk98.jpg", "system/scene-tangerine.jpg", "system/scene-hifi.jpg", "system/scene-xp.jpg",
+        "system/voices-dew.zip", "system/voices-flash.zip", "system/voices-dial.zip",
+        "system/voices-jelly.zip", "system/voices-disc.zip", "system/voices-daybreak.zip",
         "build-hearthshell.sh", "hs_lex_core.c", "hs_lex_core.h", "system/bash-extension.js",
         "hs_confinement.c", "hs_confinement.h", "hs_atlas.c", "hs_atlas.h", "hs_atlas.bin",
         "hs_sandbox_launcher.c",

@@ -1,0 +1,1393 @@
+{
+  "cycles": [
+    {
+      "failing_cases": [],
+      "legacy_digest": "30587e770b25463302990459ec585482f2ce5a1317aa8fb1cb89ccdc558f9c79",
+      "python": "3.12.3",
+      "signals": {
+        "alloy": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -30.3,
+            -23.21
+          ],
+          "ms": [
+            396.0,
+            2535.3
+          ],
+          "peak_dbfs": [
+            -18.75,
+            -14.65
+          ]
+        },
+        "light": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -31.22,
+            -23.91
+          ],
+          "ms": [
+            522.7,
+            2977.2
+          ],
+          "peak_dbfs": [
+            -18.84,
+            -14.6
+          ]
+        }
+      },
+      "summary": {
+        "banks": 2,
+        "combinations": 2,
+        "cues": 21,
+        "invalid": 0,
+        "themes": 1,
+        "unique_wavs": 42
+      },
+      "themes": [
+        "classic"
+      ],
+      "vm_kernel": "6.8.0-163-generic",
+      "recorded_at": "2026-12-26T20:49:24+00:00",
+      "cycle_id": "C0",
+      "description": "Measured the original interface and both shipping sound banks at 023b56d."
+    },
+    {
+      "failing_cases": [],
+      "legacy_digest": "30587e770b25463302990459ec585482f2ce5a1317aa8fb1cb89ccdc558f9c79",
+      "python": "3.12.3",
+      "signals": {
+        "alloy": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -30.3,
+            -23.21
+          ],
+          "ms": [
+            396.0,
+            2535.3
+          ],
+          "peak_dbfs": [
+            -18.75,
+            -14.65
+          ]
+        },
+        "dew": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -30.3,
+            -23.56
+          ],
+          "ms": [
+            341.0,
+            1215.0
+          ],
+          "peak_dbfs": [
+            -18.71,
+            -12.12
+          ]
+        },
+        "dial": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.21,
+            -23.07
+          ],
+          "ms": [
+            263.0,
+            1137.0
+          ],
+          "peak_dbfs": [
+            -18.67,
+            -10.98
+          ]
+        },
+        "disc": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.75,
+            -23.72
+          ],
+          "ms": [
+            296.0,
+            1170.0
+          ],
+          "peak_dbfs": [
+            -15.27,
+            -8.0
+          ]
+        },
+        "flash": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.96,
+            -23.42
+          ],
+          "ms": [
+            298.0,
+            1172.0
+          ],
+          "peak_dbfs": [
+            -15.48,
+            -8.23
+          ]
+        },
+        "jelly": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.9,
+            -23.27
+          ],
+          "ms": [
+            309.0,
+            1183.0
+          ],
+          "peak_dbfs": [
+            -16.36,
+            -8.98
+          ]
+        },
+        "light": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -31.22,
+            -23.91
+          ],
+          "ms": [
+            522.7,
+            2977.2
+          ],
+          "peak_dbfs": [
+            -18.84,
+            -14.6
+          ]
+        }
+      },
+      "summary": {
+        "banks": 7,
+        "combinations": 7,
+        "cues": 21,
+        "invalid": 0,
+        "themes": 1,
+        "unique_wavs": 147
+      },
+      "themes": [
+        "classic"
+      ],
+      "vm_kernel": "6.8.0-163-generic",
+      "recorded_at": "2026-12-26T20:53:43+00:00",
+      "cycle_id": "C1",
+      "description": "All 147 previews and legacy digest checked in KVM. All 12 audio tests passed, including mono pulse timing and priority."
+    },
+    {
+      "failing_cases": [],
+      "legacy_digest": "30587e770b25463302990459ec585482f2ce5a1317aa8fb1cb89ccdc558f9c79",
+      "python": "3.12.3",
+      "signals": {
+        "alloy": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -30.3,
+            -23.21
+          ],
+          "ms": [
+            396.0,
+            2535.3
+          ],
+          "peak_dbfs": [
+            -18.75,
+            -14.65
+          ]
+        },
+        "dew": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -30.3,
+            -23.56
+          ],
+          "ms": [
+            341.0,
+            1215.0
+          ],
+          "peak_dbfs": [
+            -18.71,
+            -12.12
+          ]
+        },
+        "dial": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.21,
+            -23.07
+          ],
+          "ms": [
+            263.0,
+            1137.0
+          ],
+          "peak_dbfs": [
+            -18.67,
+            -10.98
+          ]
+        },
+        "disc": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.75,
+            -23.72
+          ],
+          "ms": [
+            296.0,
+            1170.0
+          ],
+          "peak_dbfs": [
+            -15.27,
+            -8.0
+          ]
+        },
+        "flash": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.96,
+            -23.42
+          ],
+          "ms": [
+            298.0,
+            1172.0
+          ],
+          "peak_dbfs": [
+            -15.48,
+            -8.23
+          ]
+        },
+        "jelly": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.9,
+            -23.27
+          ],
+          "ms": [
+            309.0,
+            1183.0
+          ],
+          "peak_dbfs": [
+            -16.36,
+            -8.98
+          ]
+        },
+        "light": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -31.22,
+            -23.91
+          ],
+          "ms": [
+            522.7,
+            2977.2
+          ],
+          "peak_dbfs": [
+            -18.84,
+            -14.6
+          ]
+        }
+      },
+      "summary": {
+        "banks": 7,
+        "combinations": 7,
+        "cues": 21,
+        "invalid": 0,
+        "themes": 1,
+        "unique_wavs": 147
+      },
+      "themes": [
+        "classic"
+      ],
+      "vm_kernel": "6.8.0-163-generic",
+      "recorded_at": "2026-12-26T20:56:57+00:00",
+      "cycle_id": "C2",
+      "description": "The 20 KVM audio and storage tests passed, including 756 mock-player combinations and a mute during decode."
+    },
+    {
+      "failing_cases": [],
+      "legacy_digest": "30587e770b25463302990459ec585482f2ce5a1317aa8fb1cb89ccdc558f9c79",
+      "python": "3.12.3",
+      "signals": {
+        "alloy": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -30.3,
+            -23.21
+          ],
+          "ms": [
+            396.0,
+            2535.3
+          ],
+          "peak_dbfs": [
+            -18.75,
+            -14.65
+          ]
+        },
+        "dew": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -30.3,
+            -23.56
+          ],
+          "ms": [
+            341.0,
+            1215.0
+          ],
+          "peak_dbfs": [
+            -18.71,
+            -12.12
+          ]
+        },
+        "dial": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.21,
+            -23.07
+          ],
+          "ms": [
+            263.0,
+            1137.0
+          ],
+          "peak_dbfs": [
+            -18.67,
+            -10.98
+          ]
+        },
+        "disc": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.75,
+            -23.72
+          ],
+          "ms": [
+            296.0,
+            1170.0
+          ],
+          "peak_dbfs": [
+            -15.27,
+            -8.0
+          ]
+        },
+        "flash": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.96,
+            -23.42
+          ],
+          "ms": [
+            298.0,
+            1172.0
+          ],
+          "peak_dbfs": [
+            -15.48,
+            -8.23
+          ]
+        },
+        "jelly": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.9,
+            -23.27
+          ],
+          "ms": [
+            309.0,
+            1183.0
+          ],
+          "peak_dbfs": [
+            -16.36,
+            -8.98
+          ]
+        },
+        "light": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -31.22,
+            -23.91
+          ],
+          "ms": [
+            522.7,
+            2977.2
+          ],
+          "peak_dbfs": [
+            -18.84,
+            -14.6
+          ]
+        }
+      },
+      "summary": {
+        "banks": 7,
+        "combinations": 42,
+        "cues": 21,
+        "invalid": 0,
+        "themes": 6,
+        "unique_wavs": 147
+      },
+      "themes": [
+        "classic",
+        "aero",
+        "y2k",
+        "desk98",
+        "tangerine",
+        "hifi"
+      ],
+      "vm_kernel": "6.8.0-163-generic",
+      "recorded_at": "2026-12-26T21:33:13+00:00",
+      "cycle_id": "C3",
+      "description": "The offline guest passed 25 tests. The catalog carries 6 looks, 7 audible banks, 21 events and 42 independent pairings. The guest checked the initial stills only for envelope and uniqueness."
+    },
+    {
+      "desktop_files": {
+        "scene-aero.jpg": {
+          "bytes": 284097,
+          "sha256": "98c7498b169c20f12776b598fe725f40270496a055064a7ae80f77455c7a9e65"
+        },
+        "scene-classic.jpg": {
+          "bytes": 363236,
+          "sha256": "6e5e67105c1afce3ef8e0c144065e211f96a05f4e864546517ffb36c78ba8c18"
+        },
+        "scene-desk98.jpg": {
+          "bytes": 315117,
+          "sha256": "4e065e0acdb789ea48d6489de689dd45a2987d6ecba1606d8a2613646d7e9c15"
+        },
+        "scene-hifi.jpg": {
+          "bytes": 343831,
+          "sha256": "44dba4094efb6161ca305f7d232212f96b47195bbf66126f706f994f11fc290a"
+        },
+        "scene-tangerine.jpg": {
+          "bytes": 289598,
+          "sha256": "3c4a17b6bb341657a8fad95113ba4037ad78e2550644ab3ba324e15a14379269"
+        },
+        "scene-y2k.jpg": {
+          "bytes": 306093,
+          "sha256": "5c7a5fe57dca1de7e6e9d1abab930d1521a2a97f035e937d453c9b618730f8a3"
+        },
+        "voices-dew.zip": {
+          "bytes": 979690,
+          "sha256": "edb6718ef21cc38f8bd61a78cc06e1ab83d8936637a18b464a59bd8fe5025095"
+        },
+        "voices-dial.zip": {
+          "bytes": 826733,
+          "sha256": "50c3c21b71cc00be29f8c4459f2d7b03454756cabc4b788b926972ee4b4782f8"
+        },
+        "voices-disc.zip": {
+          "bytes": 898940,
+          "sha256": "6819f3426b0a3ab64029e0685fffdfc6564839dbe1ff8911c1a4b6c725eff767"
+        },
+        "voices-flash.zip": {
+          "bytes": 888714,
+          "sha256": "a57494793713a62e0fff67264a127918cb8e7b99aa9893582556267cc1416415"
+        },
+        "voices-jelly.zip": {
+          "bytes": 909271,
+          "sha256": "fc7390608ce38d2ed6ef515b385ab7da8ecdeda8aaf866f23145210ce75d1be3"
+        },
+        "voices.zip": {
+          "bytes": 2859463,
+          "sha256": "09f248c2cc697531fd39c306172ca9ed5910be34dc3b2531666c133ee83d370f"
+        }
+      },
+      "failing_cases": [],
+      "legacy_digest": "30587e770b25463302990459ec585482f2ce5a1317aa8fb1cb89ccdc558f9c79",
+      "python": "3.12.3",
+      "signals": {
+        "alloy": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -30.3,
+            -23.21
+          ],
+          "ms": [
+            396.0,
+            2535.3
+          ],
+          "peak_dbfs": [
+            -18.75,
+            -14.65
+          ]
+        },
+        "dew": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -30.3,
+            -23.56
+          ],
+          "ms": [
+            341.0,
+            1215.0
+          ],
+          "peak_dbfs": [
+            -18.71,
+            -12.12
+          ]
+        },
+        "dial": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.21,
+            -23.07
+          ],
+          "ms": [
+            263.0,
+            1137.0
+          ],
+          "peak_dbfs": [
+            -18.67,
+            -10.98
+          ]
+        },
+        "disc": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.75,
+            -23.72
+          ],
+          "ms": [
+            296.0,
+            1170.0
+          ],
+          "peak_dbfs": [
+            -15.27,
+            -8.0
+          ]
+        },
+        "flash": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.96,
+            -23.42
+          ],
+          "ms": [
+            298.0,
+            1172.0
+          ],
+          "peak_dbfs": [
+            -15.48,
+            -8.23
+          ]
+        },
+        "jelly": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.9,
+            -23.27
+          ],
+          "ms": [
+            309.0,
+            1183.0
+          ],
+          "peak_dbfs": [
+            -16.36,
+            -8.98
+          ]
+        },
+        "light": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -31.22,
+            -23.91
+          ],
+          "ms": [
+            522.7,
+            2977.2
+          ],
+          "peak_dbfs": [
+            -18.84,
+            -14.6
+          ]
+        }
+      },
+      "summary": {
+        "banks": 7,
+        "combinations": 42,
+        "cues": 21,
+        "invalid": 0,
+        "themes": 6,
+        "unique_wavs": 147
+      },
+      "themes": [
+        "classic",
+        "aero",
+        "y2k",
+        "desk98",
+        "tangerine",
+        "hifi"
+      ],
+      "vm_kernel": "6.8.0-163-generic",
+      "recorded_at": "2026-12-26T22:21:48+00:00",
+      "cycle_id": "C4",
+      "description": "All 25 guest tests passed with the final six stills and split archives. Host and guest agreed on all media digests and signal measurements."
+    },
+    {
+      "desktop_files": {
+        "scene-aero.jpg": {
+          "bytes": 284097,
+          "sha256": "98c7498b169c20f12776b598fe725f40270496a055064a7ae80f77455c7a9e65"
+        },
+        "scene-classic.jpg": {
+          "bytes": 363236,
+          "sha256": "6e5e67105c1afce3ef8e0c144065e211f96a05f4e864546517ffb36c78ba8c18"
+        },
+        "scene-desk98.jpg": {
+          "bytes": 315117,
+          "sha256": "4e065e0acdb789ea48d6489de689dd45a2987d6ecba1606d8a2613646d7e9c15"
+        },
+        "scene-hifi.jpg": {
+          "bytes": 343831,
+          "sha256": "44dba4094efb6161ca305f7d232212f96b47195bbf66126f706f994f11fc290a"
+        },
+        "scene-tangerine.jpg": {
+          "bytes": 289598,
+          "sha256": "3c4a17b6bb341657a8fad95113ba4037ad78e2550644ab3ba324e15a14379269"
+        },
+        "scene-y2k.jpg": {
+          "bytes": 306093,
+          "sha256": "5c7a5fe57dca1de7e6e9d1abab930d1521a2a97f035e937d453c9b618730f8a3"
+        },
+        "voices-dew.zip": {
+          "bytes": 979690,
+          "sha256": "edb6718ef21cc38f8bd61a78cc06e1ab83d8936637a18b464a59bd8fe5025095"
+        },
+        "voices-dial.zip": {
+          "bytes": 826733,
+          "sha256": "50c3c21b71cc00be29f8c4459f2d7b03454756cabc4b788b926972ee4b4782f8"
+        },
+        "voices-disc.zip": {
+          "bytes": 898940,
+          "sha256": "6819f3426b0a3ab64029e0685fffdfc6564839dbe1ff8911c1a4b6c725eff767"
+        },
+        "voices-flash.zip": {
+          "bytes": 888714,
+          "sha256": "a57494793713a62e0fff67264a127918cb8e7b99aa9893582556267cc1416415"
+        },
+        "voices-jelly.zip": {
+          "bytes": 909271,
+          "sha256": "fc7390608ce38d2ed6ef515b385ab7da8ecdeda8aaf866f23145210ce75d1be3"
+        },
+        "voices.zip": {
+          "bytes": 2859463,
+          "sha256": "09f248c2cc697531fd39c306172ca9ed5910be34dc3b2531666c133ee83d370f"
+        }
+      },
+      "failing_cases": [],
+      "legacy_digest": "30587e770b25463302990459ec585482f2ce5a1317aa8fb1cb89ccdc558f9c79",
+      "python": "3.12.3",
+      "signals": {
+        "alloy": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -30.3,
+            -23.21
+          ],
+          "ms": [
+            396.0,
+            2535.3
+          ],
+          "peak_dbfs": [
+            -18.75,
+            -14.65
+          ]
+        },
+        "dew": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -30.3,
+            -23.56
+          ],
+          "ms": [
+            341.0,
+            1215.0
+          ],
+          "peak_dbfs": [
+            -18.71,
+            -12.12
+          ]
+        },
+        "dial": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.21,
+            -23.07
+          ],
+          "ms": [
+            263.0,
+            1137.0
+          ],
+          "peak_dbfs": [
+            -18.67,
+            -10.98
+          ]
+        },
+        "disc": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.75,
+            -23.72
+          ],
+          "ms": [
+            296.0,
+            1170.0
+          ],
+          "peak_dbfs": [
+            -15.27,
+            -8.0
+          ]
+        },
+        "flash": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.96,
+            -23.42
+          ],
+          "ms": [
+            298.0,
+            1172.0
+          ],
+          "peak_dbfs": [
+            -15.48,
+            -8.23
+          ]
+        },
+        "jelly": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.9,
+            -23.27
+          ],
+          "ms": [
+            309.0,
+            1183.0
+          ],
+          "peak_dbfs": [
+            -16.36,
+            -8.98
+          ]
+        },
+        "light": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -31.22,
+            -23.91
+          ],
+          "ms": [
+            522.7,
+            2977.2
+          ],
+          "peak_dbfs": [
+            -18.84,
+            -14.6
+          ]
+        }
+      },
+      "summary": {
+        "banks": 7,
+        "combinations": 42,
+        "cues": 21,
+        "invalid": 0,
+        "themes": 6,
+        "unique_wavs": 147
+      },
+      "themes": [
+        "classic",
+        "aero",
+        "y2k",
+        "desk98",
+        "tangerine",
+        "hifi"
+      ],
+      "vm_kernel": "6.8.0-163-generic",
+      "recorded_at": "2026-12-26T22:28:59+00:00",
+      "cycle_id": "C5",
+      "description": "All 26 guest tests passed, including a malformed sound pack at full volume. Media digests and all signal ranges matched C4."
+    },
+    {
+      "desktop_files": {
+        "scene-aero.jpg": {
+          "bytes": 284097,
+          "sha256": "98c7498b169c20f12776b598fe725f40270496a055064a7ae80f77455c7a9e65"
+        },
+        "scene-classic.jpg": {
+          "bytes": 363236,
+          "sha256": "6e5e67105c1afce3ef8e0c144065e211f96a05f4e864546517ffb36c78ba8c18"
+        },
+        "scene-desk98.jpg": {
+          "bytes": 315117,
+          "sha256": "4e065e0acdb789ea48d6489de689dd45a2987d6ecba1606d8a2613646d7e9c15"
+        },
+        "scene-hifi.jpg": {
+          "bytes": 343831,
+          "sha256": "44dba4094efb6161ca305f7d232212f96b47195bbf66126f706f994f11fc290a"
+        },
+        "scene-tangerine.jpg": {
+          "bytes": 289598,
+          "sha256": "3c4a17b6bb341657a8fad95113ba4037ad78e2550644ab3ba324e15a14379269"
+        },
+        "scene-xp.jpg": {
+          "bytes": 408519,
+          "sha256": "9abdf07a293138f0d10f0e97bacb86cd9b6b26130cf0dab136bd395f29200821"
+        },
+        "scene-y2k.jpg": {
+          "bytes": 306093,
+          "sha256": "5c7a5fe57dca1de7e6e9d1abab930d1521a2a97f035e937d453c9b618730f8a3"
+        },
+        "voices-daybreak.zip": {
+          "bytes": 1163883,
+          "sha256": "cb8168df20fdfc77cf789d437cca1398e253826a93cddc6c5807c38efdcbacf9"
+        },
+        "voices-dew.zip": {
+          "bytes": 979690,
+          "sha256": "edb6718ef21cc38f8bd61a78cc06e1ab83d8936637a18b464a59bd8fe5025095"
+        },
+        "voices-dial.zip": {
+          "bytes": 826733,
+          "sha256": "50c3c21b71cc00be29f8c4459f2d7b03454756cabc4b788b926972ee4b4782f8"
+        },
+        "voices-disc.zip": {
+          "bytes": 898940,
+          "sha256": "6819f3426b0a3ab64029e0685fffdfc6564839dbe1ff8911c1a4b6c725eff767"
+        },
+        "voices-flash.zip": {
+          "bytes": 888714,
+          "sha256": "a57494793713a62e0fff67264a127918cb8e7b99aa9893582556267cc1416415"
+        },
+        "voices-jelly.zip": {
+          "bytes": 909271,
+          "sha256": "fc7390608ce38d2ed6ef515b385ab7da8ecdeda8aaf866f23145210ce75d1be3"
+        },
+        "voices.zip": {
+          "bytes": 2859463,
+          "sha256": "09f248c2cc697531fd39c306172ca9ed5910be34dc3b2531666c133ee83d370f"
+        }
+      },
+      "failing_cases": [],
+      "legacy_digest": "30587e770b25463302990459ec585482f2ce5a1317aa8fb1cb89ccdc558f9c79",
+      "python": "3.12.3",
+      "signals": {
+        "alloy": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -30.3,
+            -23.21
+          ],
+          "ms": [
+            396.0,
+            2535.3
+          ],
+          "peak_dbfs": [
+            -18.75,
+            -14.65
+          ]
+        },
+        "daybreak": {
+          "critical_mono_loss_db": [
+            0.0037,
+            0.005
+          ],
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -30.42,
+            -23.45
+          ],
+          "ms": [
+            409.0,
+            1483.0
+          ],
+          "other_mono_loss_db": [
+            0.1735,
+            0.7718
+          ],
+          "peak_dbfs": [
+            -18.04,
+            -11.56
+          ]
+        },
+        "dew": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -30.3,
+            -23.56
+          ],
+          "ms": [
+            341.0,
+            1215.0
+          ],
+          "peak_dbfs": [
+            -18.71,
+            -12.12
+          ]
+        },
+        "dial": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.21,
+            -23.07
+          ],
+          "ms": [
+            263.0,
+            1137.0
+          ],
+          "peak_dbfs": [
+            -18.67,
+            -10.98
+          ]
+        },
+        "disc": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.75,
+            -23.72
+          ],
+          "ms": [
+            296.0,
+            1170.0
+          ],
+          "peak_dbfs": [
+            -15.27,
+            -8.0
+          ]
+        },
+        "flash": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.96,
+            -23.42
+          ],
+          "ms": [
+            298.0,
+            1172.0
+          ],
+          "peak_dbfs": [
+            -15.48,
+            -8.23
+          ]
+        },
+        "jelly": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.9,
+            -23.27
+          ],
+          "ms": [
+            309.0,
+            1183.0
+          ],
+          "peak_dbfs": [
+            -16.36,
+            -8.98
+          ]
+        },
+        "light": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -31.22,
+            -23.91
+          ],
+          "ms": [
+            522.7,
+            2977.2
+          ],
+          "peak_dbfs": [
+            -18.84,
+            -14.6
+          ]
+        }
+      },
+      "summary": {
+        "banks": 8,
+        "combinations": 56,
+        "cues": 21,
+        "invalid": 0,
+        "themes": 7,
+        "unique_wavs": 168
+      },
+      "themes": [
+        "classic",
+        "aero",
+        "y2k",
+        "desk98",
+        "tangerine",
+        "hifi",
+        "xp"
+      ],
+      "vm_kernel": "6.8.0-163-generic",
+      "recorded_at": "2026-12-26T23:19:56+00:00",
+      "cycle_id": "C6",
+      "description": "Neon and Luna XP. The offline guest passed 28 tests. All 12 C5 media files retained their hashes, with one new landscape and 21 Daybreak cues. Guest and host signal measurements agreed."
+    },
+    {
+      "desktop_files": {
+        "scene-aero.jpg": {
+          "bytes": 284097,
+          "sha256": "98c7498b169c20f12776b598fe725f40270496a055064a7ae80f77455c7a9e65"
+        },
+        "scene-classic.jpg": {
+          "bytes": 363236,
+          "sha256": "6e5e67105c1afce3ef8e0c144065e211f96a05f4e864546517ffb36c78ba8c18"
+        },
+        "scene-desk98.jpg": {
+          "bytes": 315117,
+          "sha256": "4e065e0acdb789ea48d6489de689dd45a2987d6ecba1606d8a2613646d7e9c15"
+        },
+        "scene-hifi.jpg": {
+          "bytes": 343831,
+          "sha256": "44dba4094efb6161ca305f7d232212f96b47195bbf66126f706f994f11fc290a"
+        },
+        "scene-tangerine.jpg": {
+          "bytes": 289598,
+          "sha256": "3c4a17b6bb341657a8fad95113ba4037ad78e2550644ab3ba324e15a14379269"
+        },
+        "scene-xp.jpg": {
+          "bytes": 408519,
+          "sha256": "9abdf07a293138f0d10f0e97bacb86cd9b6b26130cf0dab136bd395f29200821"
+        },
+        "scene-y2k.jpg": {
+          "bytes": 306093,
+          "sha256": "5c7a5fe57dca1de7e6e9d1abab930d1521a2a97f035e937d453c9b618730f8a3"
+        },
+        "voices-daybreak.zip": {
+          "bytes": 1163883,
+          "sha256": "cb8168df20fdfc77cf789d437cca1398e253826a93cddc6c5807c38efdcbacf9"
+        },
+        "voices-dew.zip": {
+          "bytes": 979690,
+          "sha256": "edb6718ef21cc38f8bd61a78cc06e1ab83d8936637a18b464a59bd8fe5025095"
+        },
+        "voices-dial.zip": {
+          "bytes": 826733,
+          "sha256": "50c3c21b71cc00be29f8c4459f2d7b03454756cabc4b788b926972ee4b4782f8"
+        },
+        "voices-disc.zip": {
+          "bytes": 898940,
+          "sha256": "6819f3426b0a3ab64029e0685fffdfc6564839dbe1ff8911c1a4b6c725eff767"
+        },
+        "voices-flash.zip": {
+          "bytes": 888714,
+          "sha256": "a57494793713a62e0fff67264a127918cb8e7b99aa9893582556267cc1416415"
+        },
+        "voices-jelly.zip": {
+          "bytes": 909271,
+          "sha256": "fc7390608ce38d2ed6ef515b385ab7da8ecdeda8aaf866f23145210ce75d1be3"
+        },
+        "voices.zip": {
+          "bytes": 2859463,
+          "sha256": "09f248c2cc697531fd39c306172ca9ed5910be34dc3b2531666c133ee83d370f"
+        }
+      },
+      "failing_cases": [],
+      "legacy_digest": "30587e770b25463302990459ec585482f2ce5a1317aa8fb1cb89ccdc558f9c79",
+      "python": "3.12.3",
+      "signals": {
+        "alloy": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -30.3,
+            -23.21
+          ],
+          "ms": [
+            396.0,
+            2535.3
+          ],
+          "peak_dbfs": [
+            -18.75,
+            -14.65
+          ]
+        },
+        "daybreak": {
+          "critical_mono_loss_db": [
+            0.0037,
+            0.005
+          ],
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -30.42,
+            -23.45
+          ],
+          "ms": [
+            409.0,
+            1483.0
+          ],
+          "other_mono_loss_db": [
+            0.1735,
+            0.7718
+          ],
+          "peak_dbfs": [
+            -18.04,
+            -11.56
+          ]
+        },
+        "dew": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -30.3,
+            -23.56
+          ],
+          "ms": [
+            341.0,
+            1215.0
+          ],
+          "peak_dbfs": [
+            -18.71,
+            -12.12
+          ]
+        },
+        "dial": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.21,
+            -23.07
+          ],
+          "ms": [
+            263.0,
+            1137.0
+          ],
+          "peak_dbfs": [
+            -18.67,
+            -10.98
+          ]
+        },
+        "disc": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.75,
+            -23.72
+          ],
+          "ms": [
+            296.0,
+            1170.0
+          ],
+          "peak_dbfs": [
+            -15.27,
+            -8.0
+          ]
+        },
+        "flash": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.96,
+            -23.42
+          ],
+          "ms": [
+            298.0,
+            1172.0
+          ],
+          "peak_dbfs": [
+            -15.48,
+            -8.23
+          ]
+        },
+        "jelly": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.9,
+            -23.27
+          ],
+          "ms": [
+            309.0,
+            1183.0
+          ],
+          "peak_dbfs": [
+            -16.36,
+            -8.98
+          ]
+        },
+        "light": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -31.22,
+            -23.91
+          ],
+          "ms": [
+            522.7,
+            2977.2
+          ],
+          "peak_dbfs": [
+            -18.84,
+            -14.6
+          ]
+        }
+      },
+      "summary": {
+        "banks": 8,
+        "combinations": 56,
+        "cues": 21,
+        "invalid": 0,
+        "themes": 7,
+        "unique_wavs": 168
+      },
+      "themes": [
+        "classic",
+        "aero",
+        "y2k",
+        "desk98",
+        "tangerine",
+        "hifi",
+        "xp"
+      ],
+      "vm_kernel": "6.8.0-163-generic",
+      "recorded_at": "2026-12-26T23:54:17+00:00",
+      "cycle_id": "C7",
+      "description": "The isolated guest passed 29 media and preference tests. The full C7 media and signal record matched C6 byte for byte. Inspector presentation is tested separately on the host."
+    }
+  ]
+}

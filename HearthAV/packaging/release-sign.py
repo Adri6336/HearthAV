@@ -31,6 +31,8 @@ def inventory():
             "HearthAV-Offline-amd64.deb", "HearthAV-offline-tools-x86_64.iso",
             "HearthAV/install.sh", "HearthAV/packaging/installer.py", "HearthAV/packaging/package.py",
             "HearthAV/packaging/release-sign.py", "HearthAV/src/setup/setup_desktop.py", "HearthAV/src/setup/setup_apt.py", "HearthAV/src/setup/setup_rollback.py",
+            "HearthAV/src/setup/setup_bootloader.py", "HearthAV/src/setup/setup_deb.py", "HearthAV/src/setup/setup_plan.py",
+            "HearthAV/src/setup/setup_platform.py", "HearthAV/src/setup/setup_selfprotect.py", "HearthAV/src/desktop_ui/installer_tui_term.py",
             "HearthAV/src/setup/gate_eligibility.py", "HearthAV/src/setup/setup_core.py",
             "HearthAV/src/audit_policy/guard.py", "HearthAV/hearthav", "HearthAV/prebuilt/hearth-engine",
             "HearthAV/prebuilt/hearth-shield", "HearthAV/prebuilt/hs_sandbox_launcher",

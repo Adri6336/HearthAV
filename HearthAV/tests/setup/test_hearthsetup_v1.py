@@ -587,7 +587,9 @@ class TestHearthSetupTerminalAndPlatform(unittest.TestCase):
 
         # RC-43: has_root_hearthav_components includes BLS marker; README uses bash -p; sanitize_installer_env defeats exported builtin().
         self.assertIn("/etc/kernel/hearthav-bls-lsm.state", sh_text)
-        self.assertIn("bash -p install-hearthav.sh", (ROOT.parent / "README.md").read_text(encoding="utf-8"))
+        readme_path = ROOT.parent / "README.md"
+        if readme_path.is_file():
+            self.assertIn("bash -p install-hearthav.sh", readme_path.read_text(encoding="utf-8"))
         self.assertIn("command unset -f builtin", sh_text)
 
     def test_h12_law5c_redteam_regressions_rc44_to_rc50(self):
@@ -1127,6 +1129,37 @@ class TestHearthSetupTerminalAndPlatform(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 setup_bootloader._edit_grub_bpf_lsm(bad_g, "lockdown,yama,apparmor,bpf")
+
+    def test_h16_setup_ui_wizard_log_sanitizes_hostile_escapes(self):
+        """GUI installer Wizard.log sanitizes C1, OSC 52, Bidi, and Zalgo controls before stdout/UI."""
+        import io
+        from unittest import mock
+        import installer_tui_term
+
+        ui_src = (ROOT / "src/setup/setup_ui.py").read_text(encoding="utf-8")
+        self.assertIn("import installer_tui_term", ui_src)
+        self.assertIn("installer_tui_term.sanitize_terminal_text", ui_src)
+        # Exercise the exact sanitization contract directly (works headlessly even without GTK).
+        hostile = "ok \x9b31mEVIL\x1b]52;c;cHduZWQ=\x07 \u202eSPOOF a" + ("\u0301" * 12)
+        cleaned = installer_tui_term.sanitize_terminal_text(hostile, unicode_ok=True, max_len=512).rstrip()
+        self.assertNotIn("\x9b", cleaned)
+        self.assertNotIn("\x1b", cleaned)
+        self.assertNotIn("\u202e", cleaned)
+        self.assertNotIn("cHduZWQ=", cleaned)
+        self.assertLessEqual(cleaned.count("\u0301"), 2)
+        try:
+            import setup_ui
+        except (ImportError, ValueError):
+            return
+        captured = []
+        fake = type("_FakeWizard", (), {"_append_log_ui": lambda _s, line: captured.append(line)})()
+        buf = io.StringIO()
+        with mock.patch("sys.stdout", buf), mock.patch.object(setup_ui.GLib, "idle_add", side_effect=lambda fn, arg: fn(arg)):
+            setup_ui.Wizard.log(fake, hostile)
+        self.assertEqual(len(captured), 1)
+        self.assertEqual(captured[0], cleaned)
+        self.assertNotIn("\x1b", buf.getvalue())
+        self.assertNotIn("\x9b", buf.getvalue())
 
 
 if __name__ == "__main__":

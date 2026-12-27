@@ -169,6 +169,11 @@
       "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
       "target": "research/hearthsetup_v1",
       "reason": "Reusable KVM VM lab packs Session 8 HearthSetup v1 progressive self-protection, crash-safe lifecycle, terminal/OS & battery corpus & benchmarks into ephemeral read-only guest workspaces."
+    },
+    {
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/personalization",
+      "reason": "Session 8 measures theme coverage, cue integrity and preference isolation in the offline test guest."
     }
   ],
   "subsystems": [
@@ -181,10 +186,13 @@
       "py_modules": [
         "alloy",
         "desktop",
+        "desktop_appearance",
+        "desktop_choices",
         "desktop_network",
         "desktop_review",
         "desktop_settings",
         "desktop_status",
+        "desktop_themes",
         "desktop_widgets",
         "gate_eligibility",
         "installer_tui",
@@ -207,7 +215,8 @@
       "rust_crates": [],
       "rust_bins": [],
       "subdirs": [
-        "system/sound_design"
+        "system/sound_design",
+        "system/theme_design"
       ],
       "c_files": [],
       "systemd_units": [
@@ -562,6 +571,28 @@
     }
   ],
   "research_programs": [
+    {
+      "dir": "research/hearthsetup_v1",
+      "name": "HearthSetup v1 Progressive Self-Protecting, Crash-Safe, Cross-Distro & Battery-Optimal Installer/Lifecycle R&D (Session 8)",
+      "status": "graduated",
+      "report": "research/papers/2026-12-26_HEARTHSETUP_V1_FORTRESS_INSTALLER_PAPER.md",
+      "target_subsystems": [
+        "desktop_ux",
+        "unified_core_bpf",
+        "build_release_qa"
+      ],
+      "notes": "Extended scientific R&D (H1-H16*): M6 HearthSetup v1 across 5 pillars (progressive monotonic P0-P5 ratchet with 3-axis (wall, gate, kernel) anti-downgrade, boot_id-bound HMAC maintenance leases & flock expiry-only nonce store, 18-hook self.bpf.c + iter/task sock_kill.bpf.c + 512-slot protected_disk & HearthMesh Plane::Integrity coupling; Pillai fsync(file+dir) & dual-gate zero-orphan receipt purge; capability-tiered TrueColor->Mono TUI with full C1/DCS/Bidi/Zalgo sanitizer & 0 Hz SIGWINCH; universal apt/dnf/pacman/zypper/SteamOS/atomic & GRUB2/kernelstub/Arch BLS + run0/doas/sudo/pkexec matrix; root-sealed incremental Cargo cache & USB-C PD battery concurrency governor): 52.72% -> 100.00% composite, STPR 12.5% -> 100.0%, BTFR 50.0% -> 0.00%, update energy 8,117.1 -> 10.9 J (742.3x), steady self-protection 14.63 -> 0.01936 J/hr (755.8x vs M0, 27,024.1x vs M1), idle TUI wakes 24,000 -> 0/hr, op_p99=0.897 ms, and 9-round Law 5h UNCONDITIONAL ACCEPT (204 disjoint probes, 538 unique items, RC-01..62 closed). Graduated into setup_selfprotect.py, setup_platform.py, installer_tui_term.py, installer_tui.py, setup_ui.py, setup_bootloader.py, setup_core.py, setup_desktop.py, setup_plan.py, build-core.py, build-setup.py, self.bpf.c, sock_kill.bpf.c, anchors.rs, live.rs, service.rs, and install-hearthav.sh."
+    },
+    {
+      "dir": "research/personalization",
+      "name": "Desktop appearance, event sounds and warning legibility (Session 8)",
+      "status": "candidate",
+      "report": "research/papers/2026-12-26_HEARTHAV_DESKTOP_PERSONALIZATION.md",
+      "target_subsystems": [
+        "desktop_ux"
+      ],
+      "notes": "Seven GTK themes and 168 desktop cues, including Neon and Luna XP with Daybreak. KVM checked media and local choices. GTK checks covered 56 audible pairings, seven silent choices, 770 console label backgrounds and all 42 inspector theme and verdict combinations. Window pictures are opt-in. Independent review and participant outcomes remain open."
+    },
     {
       "dir": "research/hearthmesh_v1",
       "name": "HearthMesh v1 Cross-Subsystem Causal Cohesion, OP-eFuse & VoI Battery-Optimal APT Defense R&D (Session 7)",

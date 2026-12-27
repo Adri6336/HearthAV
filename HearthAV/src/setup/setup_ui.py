@@ -9,6 +9,7 @@ from gi.repository import Gdk, GLib, Gtk, Pango
 
 import alloy
 import guard
+import installer_tui_term
 import voices
 
 CSS = alloy.STYLE
@@ -154,7 +155,9 @@ class Wizard:
 
     def log(self, text):
         for line in str(text).splitlines():
-            clean = line.rstrip()
+            clean = installer_tui_term.sanitize_terminal_text(
+                line, unicode_ok=True, max_len=512
+            ).rstrip()
             if not clean:
                 continue
             print(clean, flush=True)

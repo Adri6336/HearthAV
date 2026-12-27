@@ -19,10 +19,14 @@ def main():
     parser.add_argument("--session", action="store_true", help="also run offline AppArmor and CPython tests")
     parser.add_argument("--system-gate", action="store_true", help="also build and test both system gate packages offline")
     parser.add_argument("--core", action="store_true", help="also test the LSM policy offline and the project sandbox locally")
+    parser.add_argument("--gtk", action="store_true", help="exercise desktop layouts on a private Xvfb display")
     args = parser.parse_args()
     if os.getuid() == 0 or os.geteuid() != os.getuid():
         parser.error("Run as an ordinary user.")
     headers = [str(args.headers.resolve(strict=True))] if args.headers else []
+    display = shutil.which("xvfb-run") if args.gtk else None
+    if args.gtk and not display:
+        parser.error("--gtk requires xvfb-run, Xvfb and xauth")
     with tempfile.TemporaryDirectory(prefix="hearthav-check-") as folder:
         work = Path(folder)/"HearthAV"
         home = Path(folder)/"home"
@@ -47,8 +51,19 @@ def main():
                 shutil.copy(src_guide, work / "docs" / "guides" / guide)
         shutil.copytree(ROOT/"system", work/"system")
         shutil.copytree(ROOT/"core/system", work/"core/system")
+        # The desktop alert catalogue, IPC, and installer audits read Rust and BPF sources.
+        # Include the workspace source trees, without build output or toolchains.
+        for kind in ("bins", "crates"):
+            for source in (ROOT / "core" / kind).glob("*/src/**/*.rs"):
+                destination = work / source.relative_to(ROOT)
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source, destination)
+        for source in (ROOT / "core" / "bpf").glob("*.c"):
+            destination = work / source.relative_to(ROOT)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, destination)
         # The installer, rescue, and UX lifecycle suites inspect top-level wrapper scripts.
-        for top_script in ("install-hearthav.sh", "build-release.sh"):
+        for top_script in ("install-hearthav.sh", "build-release.sh", "README.md"):
             src_script = ROOT.parent / top_script
             if src_script.is_file():
                 shutil.copy2(src_script, work.parent / top_script)
@@ -83,7 +98,18 @@ def main():
         run("./packaging/build-shield.sh")
         run(sys.executable, "-IB", "packaging/package.py")
         run("./hearthav", "self-test")
-        run(sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests", "-p", "test*.py")
+        tests = [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests", "-p", "test*.py"]
+        if display:
+            # Only tests receive a display. Do not forward a user's desktop,
+            # session bus, authentication file or audio configuration.
+            gui_env = dict(env, HEARTHAV_GTK_TESTS="1", GDK_BACKEND="x11", NO_AT_BRIDGE="1",
+                           GTK_THEME="Adwaita", PATH=env["PATH"] + ":" + str(Path(display).resolve().parent))
+            # No GPU is required. GLX can probe host video drivers in a device-less sandbox.
+            subprocess.run([display, "-a", "-e", "/dev/stderr", "-s",
+                            "-screen 0 1600x1000x24 -nolisten tcp -extension GLX", *tests],
+                           cwd=work, env=gui_env, check=True)
+        else:
+            run(*tests)
         if args.core:
             run("cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
                 "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=2", "confinement/lsm/test_gate.c", "-o", "test-lsm")

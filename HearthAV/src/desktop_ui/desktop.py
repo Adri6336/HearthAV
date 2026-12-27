@@ -122,11 +122,7 @@ class Window(
             self.set_icon_from_file(str(ICON))
         except GLib.Error:
             pass
-        sheet = Gtk.CssProvider()
-        sheet.load_from_data(CSS)
-        Gtk.StyleContext.add_provider_for_screen(
-            self.get_screen(), sheet, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
-        )
+        from desktop_appearance import Appearance
         self.log = events.Log()
         self.records = self.visible_records = self.job = self.watcher = None
         self.exporting = False
@@ -144,7 +140,8 @@ class Window(
         self.connect("key-press-event", self.shortcut)
         self.watch_ready = False
         self.offline_busy = False
-        chrome = box(True, 0)
+        chrome = box(True, 0, "console")
+        self.appearance = Appearance(chrome)
         self.overlay = Gtk.Overlay()
         self.overlay.add(chrome)
         self.add(self.overlay)
@@ -155,7 +152,7 @@ class Window(
         self.data_control = False
         edition = label("LINUX   /   " + guard.RELEASE, role="edition")
         put(chrome, alloy.header("Security center", edition), alloy.rail())
-        root = box(gap=12, pad=18)
+        root = box(gap=12, role="workspace")
         # Keep every action reachable on small displays and at high text scaling.
         viewport = Gtk.ScrolledWindow()
         viewport.add(root)
@@ -167,6 +164,8 @@ class Window(
         put(navigation, outer)
         put(side, alloy.caption("NAVIGATION"))
         self.stack = Gtk.Stack()
+        # A wide activity table must not push controls on other pages off the screen.
+        self.stack.set_homogeneous(False)
         self.workspace = box(gap=0)
         self.workspace.pack_start(self.stack, True, True, 0)
         root.pack_start(self.workspace, True, True, 0)
@@ -180,6 +179,7 @@ class Window(
             ("Investigate", "system-search-symbolic"),
             ("Network", "network-wired-symbolic"),
             ("Advanced", "preferences-system-symbolic"),
+            ("Appearance", "applications-graphics-symbolic"),
             ("Quick guide", "help-browser-symbolic"),
         ):
             if name == "Investigate":
@@ -219,6 +219,7 @@ class Window(
                     "Offline scan": "Run a pre-boot or Debian Live Rescue scan outside your OS.",
                     "Network": "Inspect and control HearthWall firewall and network policy.",
                     "Advanced": "Power mode, scan schedule, and technical coverage details.",
+                    "Appearance": "Choose a theme, customize sounds and preview event cues.",
                     "Quick guide": "How HearthAV works and scanner self-test.",
                 }.get(name, name))
             nav.connect("clicked", lambda _, n=name: self.show_page(n))
@@ -250,6 +251,7 @@ class Window(
         for key, control in self.options.items():
             control.connect("changed" if key in preferences.CHOICES else "notify::active", self.settings_changed)
         self.settings_changed()
+        self.stack.add_named(self.appearance.view, "Appearance")
         self.guide()
         self.offline = offline_ui.Offline(self, HOME_ONLY)
         self.stack.add_named(scroll(self.offline.view), "Offline scan")
@@ -332,11 +334,12 @@ class Window(
         bezel = box(gap=0, role="bezel")
         screen = box(gap=10, role="screen")
         bezel.pack_start(screen, True, True, 0)
-        emblem = alloy.shield(124)
-        emblem.set_margin_start(6)
+        emblem = alloy.portrait(124)
         put(screen, emblem)
         readout = box(True, 9)
         readout.set_valign(Gtk.Align.CENTER)
+        readout.set_margin_top(9)
+        readout.set_margin_bottom(9)
         readout.set_margin_end(14)
         screen.pack_start(readout, True, True, 0)
         self.sub = label(wrap=True)
@@ -598,6 +601,10 @@ class Window(
             ("Is the scanner working?", "A test checks the scanner using harmless examples. It won’t scan your folders. "
              "No scan can rule out every threat. Keep your system updated and back up important files.",
              "Test scanner", lambda *_: self.start("self-test")),
+            ("Can I change the look or mute a sound?", "Open Appearance to choose a theme or picture. "
+             "In Sound effects, pick an event and choose Silent for just that event. "
+             "Your choices save immediately. Visual warnings stay on.",
+             "Open Appearance", lambda *_: self.show_page("Appearance")),
         ):
             panel, body = card(True, 7)
             control = button(action, handler)
@@ -1182,7 +1189,6 @@ class Window(
         if self.closed:
             return False
         self.scan_progress_box.show()
-        self.footer_progress.show()
         if detail:
             self.scan_progress_label.set_text(detail)
         if percent is None:
@@ -1195,6 +1201,9 @@ class Window(
                 alloy.activity(bar, False)
                 bar.set_fraction(clamped / 100.0)
                 bar.set_text(f"{clamped}%")
+        # Stopping the pulse hides no-show-all widgets. Keep progress in the
+        # footer when the user leaves Overview to change appearance mid-scan.
+        self.footer_progress.show()
         return False
 
     def read(self, job):
@@ -1349,7 +1358,7 @@ class Window(
             self.result.set_text("Wait for settings to finish saving before closing.")
             return True
         if self.dirty and not self.confirm(
-                "Discard unsaved settings?", "Closing will discard your changes. Sound preferences are already saved.",
+                "Discard unsaved settings?", "Closing discards protection changes. Your theme and sounds are saved.",
                 "Discard changes", tone="caution"):
             return True
         if self.job or self.watcher:

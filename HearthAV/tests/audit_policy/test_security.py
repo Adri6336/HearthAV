@@ -61,6 +61,16 @@ class Packaging(Fixture):
             with self.assertRaises(ValueError):
                 package.validate(invalid)
 
+    def test_package_budget_is_separate_from_file_budget(self):
+        self.assertEqual(guard.MAX, 4 * 1024**2)
+        self.assertEqual(package.MAX_PACKAGE_BYTES, 12 * 1024**2)
+        self.swap(package, "PACKAGE", self.root / "oversize.deb")
+        with package.PACKAGE.open("wb") as out:
+            out.truncate(package.MAX_PACKAGE_BYTES + 1)
+        with patch.object(guard, "sha", side_effect=AssertionError("read oversized file")), \
+                self.assertRaisesRegex(ValueError, "size"):
+            installer.trusted_package("a" * 64)
+
     def test_no_scripts_or_path_escape(self):
         for key in ("postinst", "../control", "/control", "control"):
             blob = io.BytesIO()

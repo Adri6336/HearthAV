@@ -1742,7 +1742,7 @@
           },
           {
             "file": "src/desktop_ui/desktop.py",
-            "line": 793,
+            "line": 800,
             "symbol": "desktop.Window.apply_status"
           }
         ],
@@ -1936,7 +1936,7 @@
           },
           {
             "file": "tests/setup/test_source_bundle.py",
-            "line": 104,
+            "line": 121,
             "symbol": "test_source_bundle.SourceBundle.test_gate_eligibility_helper_is_bundled_without_portable_shipping"
           }
         ]
@@ -2346,15 +2346,15 @@
     "abi_static_asserts": 36,
     "bpf_hooks": 116,
     "python_docstrings": {
-      "mod_doc": 151,
-      "mod_total": 151,
-      "pub_cls_doc": 85,
-      "pub_cls_total": 192,
-      "pub_fn_doc": 665,
-      "pub_fn_total": 1884
+      "mod_doc": 154,
+      "mod_total": 154,
+      "pub_cls_doc": 88,
+      "pub_cls_total": 196,
+      "pub_fn_doc": 677,
+      "pub_fn_total": 1914
     },
-    "python_modules": 151,
-    "python_tests": 131,
+    "python_modules": 154,
+    "python_tests": 135,
     "rust_docstrings": {
       "pub_doc": 916,
       "pub_total": 1854,
@@ -2368,7 +2368,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 470,
+    "root_import_pairs": 478,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -2474,8 +2474,8 @@
       "imported_by": [
         "bash_drawer",
         "desktop",
+        "desktop_appearance",
         "desktop_review",
-        "desktop_settings",
         "desktop_widgets",
         "notify",
         "offline_ui",
@@ -2484,12 +2484,12 @@
       "imports": [
         "voices"
       ],
-      "loc": 635,
+      "loc": 645,
       "long_functions": [],
       "name": "alloy",
       "path": "HearthAV/src/desktop_ui/alloy.py",
       "public_classes": 1,
-      "public_functions": 28,
+      "public_functions": 29,
       "rel": "src/desktop_ui/alloy.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -2633,20 +2633,23 @@
         "bash_inspector"
       ],
       "imports": [
-        "alloy"
+        "alloy",
+        "desktop_choices",
+        "desktop_themes"
       ],
-      "loc": 742,
+      "loc": 759,
       "long_functions": [],
       "name": "bash_drawer",
       "path": "HearthAV/src/hearthshell/bash_drawer.py",
       "public_classes": 1,
-      "public_functions": 28,
+      "public_functions": 29,
       "rel": "src/hearthshell/bash_drawer.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Command review in a screen-edge window or a Wayland overlay.",
       "tests": [
         "core/tests/desktop.py",
+        "tests/desktop_ui/inspector_review.py",
         "tests/hearthshell/test_bash_drawer.py",
         "tests/hearthshell/test_bash_wayland.py",
         "tests/hearthshell/test_hearthshell_actionable_efi.py",
@@ -2950,7 +2953,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 111,
+      "loc": 137,
       "long_functions": [],
       "name": "check-source",
       "path": "HearthAV/packaging/check-source.py",
@@ -3257,6 +3260,7 @@
         "audit",
         "bash_inspector",
         "core_alerts",
+        "desktop_appearance",
         "desktop_network",
         "desktop_review",
         "desktop_settings",
@@ -3271,7 +3275,7 @@
         "voices",
         "web_reputation"
       ],
-      "loc": 1387,
+      "loc": 1396,
       "long_functions": [],
       "name": "desktop",
       "path": "HearthAV/src/desktop_ui/desktop.py",
@@ -3286,6 +3290,7 @@
         "tests/audit_policy/test_investigation.py",
         "tests/audit_policy/test_v2_ux_guard.py",
         "tests/audit_policy/test_verifier_status.py",
+        "tests/desktop_ui/appearance_review.py",
         "tests/desktop_ui/test_desktop_status.py",
         "tests/desktop_ui/test_lifecycle_review.py",
         "tests/desktop_ui/test_localization.py",
@@ -3299,6 +3304,62 @@
       ],
       "uses_ctypes": false,
       "uses_subprocess": true
+    },
+    "desktop_appearance": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "desktop"
+      ],
+      "imports": [
+        "alloy",
+        "desktop_choices",
+        "desktop_themes",
+        "desktop_widgets",
+        "voices"
+      ],
+      "loc": 430,
+      "long_functions": [],
+      "name": "desktop_appearance",
+      "path": "HearthAV/src/desktop_ui/desktop_appearance.py",
+      "public_classes": 2,
+      "public_functions": 19,
+      "rel": "src/desktop_ui/desktop_appearance.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Per-user desktop appearance and sound controls, independent of protection drafts.",
+      "tests": [
+        "tests/desktop_ui/appearance_review.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "desktop_choices": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "bash_drawer",
+        "desktop_appearance",
+        "voices"
+      ],
+      "imports": [],
+      "loc": 68,
+      "long_functions": [],
+      "name": "desktop_choices",
+      "path": "HearthAV/src/desktop_ui/desktop_choices.py",
+      "public_classes": 0,
+      "public_functions": 3,
+      "rel": "src/desktop_ui/desktop_choices.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Small local presentation choices, separate from the protection policy and its ledger.",
+      "tests": [
+        "tests/desktop_ui/inspector_review.py",
+        "tests/desktop_ui/test_desktop_choices.py",
+        "tests/desktop_ui/test_desktop_themes.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
     },
     "desktop_network": {
       "ffi_mode": "none",
@@ -3361,7 +3422,6 @@
         "desktop"
       ],
       "imports": [
-        "alloy",
         "bash_gnome",
         "bash_inspector",
         "bash_wayland",
@@ -3369,19 +3429,18 @@
         "events",
         "hearth_immune",
         "preferences",
-        "scanner",
-        "voices"
+        "scanner"
       ],
-      "loc": 491,
+      "loc": 400,
       "long_functions": [],
       "name": "desktop_settings",
       "path": "HearthAV/src/desktop_ui/desktop_settings.py",
       "public_classes": 1,
-      "public_functions": 23,
+      "public_functions": 19,
       "rel": "src/desktop_ui/desktop_settings.py",
       "runtime_paths": [],
       "so_targets": [],
-      "summary": "Protection settings, Bash inspector controls, and audio preferences for desktop.",
+      "summary": "Protection settings and Bash inspector controls for the desktop.",
       "tests": [],
       "uses_ctypes": false,
       "uses_subprocess": false
@@ -3413,11 +3472,39 @@
       "uses_ctypes": false,
       "uses_subprocess": false
     },
+    "desktop_themes": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "bash_drawer",
+        "desktop_appearance"
+      ],
+      "imports": [],
+      "loc": 427,
+      "long_functions": [],
+      "name": "desktop_themes",
+      "path": "HearthAV/src/desktop_ui/desktop_themes.py",
+      "public_classes": 2,
+      "public_functions": 4,
+      "rel": "src/desktop_ui/desktop_themes.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Closed desktop theme catalogue and GTK 3 rules. No file access, policy or GTK imports.",
+      "tests": [
+        "tests/desktop_ui/appearance_review.py",
+        "tests/desktop_ui/inspector_review.py",
+        "tests/desktop_ui/test_desktop_themes.py",
+        "tests/setup/test_source_bundle.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
     "desktop_widgets": {
       "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "desktop",
+        "desktop_appearance",
         "desktop_network",
         "desktop_review",
         "desktop_settings"
@@ -3690,7 +3777,7 @@
         "web_reputation"
       ],
       "imports": [],
-      "loc": 1971,
+      "loc": 1976,
       "long_functions": [],
       "name": "guard",
       "path": "HearthAV/src/audit_policy/guard.py",
@@ -3772,6 +3859,7 @@
         "tests/setup/test_audit_distro_safety.py",
         "tests/setup/test_defense_setup.py",
         "tests/setup/test_install_lifecycle.py",
+        "tests/setup/test_source_bundle.py",
         "tests/setup/test_v2_installer_lifecycle.py",
         "tests/unified_core/test_core_guard.py",
         "tests/unified_core/test_managed.py",
@@ -5899,7 +5987,8 @@
       "has_typed_ffi": false,
       "imported_by": [
         "installer_tui",
-        "setup_plan"
+        "setup_plan",
+        "setup_ui"
       ],
       "imports": [],
       "loc": 341,
@@ -6422,7 +6511,7 @@
       "imports": [
         "guard"
       ],
-      "loc": 373,
+      "loc": 376,
       "long_functions": [],
       "name": "package",
       "path": "HearthAV/packaging/package.py",
@@ -6458,7 +6547,7 @@
         "guard",
         "scanner"
       ],
-      "loc": 336,
+      "loc": 340,
       "long_functions": [],
       "name": "portable",
       "path": "HearthAV/packaging/portable.py",
@@ -6650,7 +6739,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 103,
+      "loc": 105,
       "long_functions": [],
       "name": "release-sign",
       "path": "HearthAV/packaging/release-sign.py",
@@ -7297,9 +7386,10 @@
       "imports": [
         "alloy",
         "guard",
+        "installer_tui_term",
         "voices"
       ],
-      "loc": 547,
+      "loc": 550,
       "long_functions": [],
       "name": "setup_ui",
       "path": "HearthAV/src/setup/setup_ui.py",
@@ -7312,6 +7402,7 @@
       "tests": [
         "core/tests/desktop.py",
         "tests/setup/test_guided_recovery.py",
+        "tests/setup/test_hearthsetup_v1.py",
         "tests/setup/test_preflight.py",
         "tests/vm/check-defense-ui.py"
       ],
@@ -7424,8 +7515,8 @@
       "imported_by": [
         "alloy",
         "desktop",
+        "desktop_appearance",
         "desktop_review",
-        "desktop_settings",
         "events",
         "installer",
         "notify",
@@ -7434,21 +7525,27 @@
         "setup_plan",
         "setup_ui"
       ],
-      "imports": [],
-      "loc": 259,
+      "imports": [
+        "desktop_choices"
+      ],
+      "loc": 295,
       "long_functions": [],
       "name": "voices",
       "path": "HearthAV/src/desktop_ui/voices.py",
       "public_classes": 1,
-      "public_functions": 10,
+      "public_functions": 16,
       "rel": "src/desktop_ui/voices.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Desktop and setup audio. No audio dependencies in the scanner.",
       "tests": [
         "tests/desktop_ui/test_alloy.py",
+        "tests/desktop_ui/test_desktop_choices.py",
+        "tests/desktop_ui/test_desktop_themes.py",
         "tests/desktop_ui/test_lifecycle_review.py",
-        "tests/desktop_ui/test_notice_delivery.py"
+        "tests/desktop_ui/test_notice_delivery.py",
+        "tests/desktop_ui/test_sound_design.py",
+        "tests/setup/test_source_bundle.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": true
@@ -7598,6 +7695,17 @@
       "portable": "desktop.py",
       "setup": "desktop.py"
     },
+    "src/desktop_ui/desktop_appearance.py": {
+      "desktop": "/usr/lib/hearthav/desktop_appearance.py",
+      "portable": "desktop_appearance.py",
+      "setup": "desktop_appearance.py"
+    },
+    "src/desktop_ui/desktop_choices.py": {
+      "desktop": "/usr/lib/hearthav/desktop_choices.py",
+      "portable": "desktop_choices.py",
+      "rescue": "/usr/lib/hearthav-rescue/desktop_choices.py",
+      "setup": "desktop_choices.py"
+    },
     "src/desktop_ui/desktop_network.py": {
       "desktop": "/usr/lib/hearthav/desktop_network.py",
       "portable": "desktop_network.py",
@@ -7617,6 +7725,11 @@
       "desktop": "/usr/lib/hearthav/desktop_status.py",
       "portable": "desktop_status.py",
       "setup": "desktop_status.py"
+    },
+    "src/desktop_ui/desktop_themes.py": {
+      "desktop": "/usr/lib/hearthav/desktop_themes.py",
+      "portable": "desktop_themes.py",
+      "setup": "desktop_themes.py"
     },
     "src/desktop_ui/desktop_widgets.py": {
       "desktop": "/usr/lib/hearthav/desktop_widgets.py",
@@ -9499,10 +9612,51 @@
         },
         {
           "kind": "deferred",
-          "line": 660,
+          "line": 125,
+          "target": "src/desktop_ui/desktop_appearance.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 667,
           "target": "src/monitoring/web_reputation.py"
         }
       ],
+      "role": "runtime"
+    },
+    "src/desktop_ui/desktop_appearance.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 10,
+          "target": "src/desktop_ui/alloy.py"
+        },
+        {
+          "kind": "module",
+          "line": 11,
+          "target": "src/desktop_ui/desktop_choices.py"
+        },
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "src/desktop_ui/desktop_themes.py"
+        },
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "src/desktop_ui/desktop_widgets.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "src/desktop_ui/voices.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/desktop_ui/desktop_choices.py": {
+      "owner": "desktop_ux",
+      "references": [],
       "role": "runtime"
     },
     "src/desktop_ui/desktop_network.py": {
@@ -9573,71 +9727,61 @@
         {
           "kind": "module",
           "line": 11,
-          "target": "src/desktop_ui/alloy.py"
-        },
-        {
-          "kind": "module",
-          "line": 12,
           "target": "src/hearthshell/bash_inspector.py"
         },
         {
           "kind": "module",
-          "line": 13,
+          "line": 12,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "module",
-          "line": 14,
+          "line": 13,
           "target": "src/immune/hearth_immune.py"
         },
         {
           "kind": "module",
-          "line": 15,
+          "line": 14,
           "target": "src/audit_policy/preferences.py"
         },
         {
           "kind": "module",
-          "line": 16,
-          "target": "src/desktop_ui/voices.py"
-        },
-        {
-          "kind": "module",
-          "line": 17,
+          "line": 15,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "module",
-          "line": 18,
+          "line": 16,
           "target": "src/desktop_ui/desktop_widgets.py"
         },
         {
           "kind": "deferred",
-          "line": 232,
+          "line": 139,
           "target": "src/hearthshell/bash_wayland.py"
         },
         {
           "kind": "deferred",
-          "line": 242,
+          "line": 149,
           "target": "src/hearthshell/bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 271,
+          "line": 180,
           "target": "src/hearthshell/bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 284,
+          "line": 193,
           "target": "src/hearthshell/bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 294,
+          "line": 203,
           "target": "src/hearthshell/bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 326,
+          "line": 235,
           "target": "src/hearthshell/bash_wayland.py"
         }
       ],
@@ -9662,6 +9806,11 @@
           "target": "src/scanning/scanner.py"
         }
       ],
+      "role": "runtime"
+    },
+    "src/desktop_ui/desktop_themes.py": {
+      "owner": "desktop_ux",
+      "references": [],
       "role": "runtime"
     },
     "src/desktop_ui/desktop_widgets.py": {
@@ -9785,7 +9934,13 @@
     },
     "src/desktop_ui/voices.py": {
       "owner": "desktop_ux",
-      "references": [],
+      "references": [
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "src/desktop_ui/desktop_choices.py"
+        }
+      ],
       "role": "runtime"
     },
     "src/hearthshell/bash_drawer.py": {
@@ -9795,6 +9950,16 @@
           "kind": "module",
           "line": 9,
           "target": "src/desktop_ui/alloy.py"
+        },
+        {
+          "kind": "module",
+          "line": 10,
+          "target": "src/desktop_ui/desktop_choices.py"
+        },
+        {
+          "kind": "module",
+          "line": 11,
+          "target": "src/desktop_ui/desktop_themes.py"
         }
       ],
       "role": "runtime"
@@ -12336,6 +12501,11 @@
         {
           "kind": "module",
           "line": 12,
+          "target": "src/desktop_ui/installer_tui_term.py"
+        },
+        {
+          "kind": "module",
+          "line": 13,
           "target": "src/desktop_ui/voices.py"
         }
       ],
@@ -12399,6 +12569,17 @@
       ],
       "role": "runtime"
     },
+    "system/sound_design/earcons.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 5,
+          "target": "system/sound_design/synthesize.py"
+        }
+      ],
+      "role": "build"
+    },
     "system/sound_design/orbit.py": {
       "owner": "desktop_ux",
       "references": [
@@ -12416,11 +12597,16 @@
         {
           "kind": "module",
           "line": 8,
-          "target": "system/sound_design/score.py"
+          "target": "system/sound_design/earcons.py"
         },
         {
           "kind": "module",
           "line": 9,
+          "target": "system/sound_design/score.py"
+        },
+        {
+          "kind": "module",
+          "line": 10,
           "target": "system/sound_design/synthesize.py"
         }
       ],
@@ -12441,6 +12627,129 @@
         }
       ],
       "role": "build"
+    },
+    "system/theme_design/aero.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 8,
+          "target": "system/theme_design/studio.py"
+        }
+      ],
+      "role": "other"
+    },
+    "system/theme_design/classic.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 6,
+          "target": "system/theme_design/studio.py"
+        }
+      ],
+      "role": "other"
+    },
+    "system/theme_design/desk98.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 5,
+          "target": "system/theme_design/studio.py"
+        }
+      ],
+      "role": "other"
+    },
+    "system/theme_design/hifi.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 5,
+          "target": "system/theme_design/studio.py"
+        }
+      ],
+      "role": "other"
+    },
+    "system/theme_design/render.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "deferred",
+          "line": 129,
+          "target": "system/theme_design/aero.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 132,
+          "target": "system/theme_design/y2k.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 135,
+          "target": "system/theme_design/desk98.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 138,
+          "target": "system/theme_design/classic.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 141,
+          "target": "system/theme_design/tangerine.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 144,
+          "target": "system/theme_design/hifi.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 147,
+          "target": "system/theme_design/xp.py"
+        }
+      ],
+      "role": "other"
+    },
+    "system/theme_design/studio.py": {
+      "owner": "desktop_ux",
+      "references": [],
+      "role": "other"
+    },
+    "system/theme_design/tangerine.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 7,
+          "target": "system/theme_design/studio.py"
+        }
+      ],
+      "role": "other"
+    },
+    "system/theme_design/xp.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 8,
+          "target": "system/theme_design/studio.py"
+        }
+      ],
+      "role": "other"
+    },
+    "system/theme_design/y2k.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 7,
+          "target": "system/theme_design/studio.py"
+        }
+      ],
+      "role": "other"
     },
     "tests/__init__.py": {
       "owner": null,
@@ -12900,7 +13209,7 @@
         },
         {
           "kind": "deferred",
-          "line": 172,
+          "line": 182,
           "target": "src/scanning/scanner.py"
         }
       ],
@@ -13223,6 +13532,63 @@
       "references": [],
       "role": "test"
     },
+    "tests/desktop_ui/appearance_review.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "src/desktop_ui/desktop.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "src/desktop_ui/desktop_appearance.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "src/desktop_ui/desktop_themes.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "src/desktop_ui/desktop.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 162,
+          "target": "tests/desktop_ui/test_desktop_themes.py"
+        }
+      ],
+      "role": "test"
+    },
+    "tests/desktop_ui/inspector_review.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 11,
+          "target": "tests/desktop_ui/appearance_review.py"
+        },
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "src/hearthshell/bash_drawer.py"
+        },
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "src/desktop_ui/desktop_choices.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "src/desktop_ui/desktop_themes.py"
+        }
+      ],
+      "role": "test"
+    },
     "tests/desktop_ui/test_alloy.py": {
       "owner": null,
       "references": [
@@ -13259,6 +13625,27 @@
       ],
       "role": "test"
     },
+    "tests/desktop_ui/test_desktop_appearance.py": {
+      "owner": null,
+      "references": [],
+      "role": "test"
+    },
+    "tests/desktop_ui/test_desktop_choices.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "src/desktop_ui/desktop_choices.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "src/desktop_ui/voices.py"
+        }
+      ],
+      "role": "test"
+    },
     "tests/desktop_ui/test_desktop_status.py": {
       "owner": null,
       "references": [
@@ -13271,6 +13658,27 @@
           "kind": "runpy",
           "line": 182,
           "target": "src/desktop_ui/desktop.py"
+        }
+      ],
+      "role": "test"
+    },
+    "tests/desktop_ui/test_desktop_themes.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "src/desktop_ui/desktop_choices.py"
+        },
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "src/desktop_ui/desktop_themes.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "src/desktop_ui/voices.py"
         }
       ],
       "role": "test"
@@ -13497,6 +13905,17 @@
           "kind": "module",
           "line": 19,
           "target": "src/desktop_ui/notify.py"
+        }
+      ],
+      "role": "test"
+    },
+    "tests/desktop_ui/test_sound_design.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "src/desktop_ui/voices.py"
         }
       ],
       "role": "test"
@@ -16331,68 +16750,78 @@
         },
         {
           "kind": "deferred",
-          "line": 601,
+          "line": 603,
           "target": "src/setup/setup_bootloader.py"
         },
         {
           "kind": "deferred",
-          "line": 602,
+          "line": 604,
           "target": "src/setup/setup_core.py"
         },
         {
           "kind": "deferred",
-          "line": 774,
+          "line": 776,
           "target": "src/setup/setup_bootloader.py"
         },
         {
           "kind": "deferred",
-          "line": 775,
-          "target": "src/setup/setup_core.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 890,
-          "target": "src/setup/setup_bootloader.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 891,
+          "line": 777,
           "target": "src/setup/setup_core.py"
         },
         {
           "kind": "deferred",
           "line": 892,
-          "target": "src/setup/setup_plan.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 984,
           "target": "src/setup/setup_bootloader.py"
         },
         {
           "kind": "deferred",
-          "line": 985,
+          "line": 893,
           "target": "src/setup/setup_core.py"
         },
         {
           "kind": "deferred",
-          "line": 1049,
+          "line": 894,
+          "target": "src/setup/setup_plan.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 986,
           "target": "src/setup/setup_bootloader.py"
         },
         {
           "kind": "deferred",
-          "line": 1050,
+          "line": 987,
           "target": "src/setup/setup_core.py"
         },
         {
           "kind": "deferred",
           "line": 1051,
-          "target": "src/setup/setup_desktop.py"
+          "target": "src/setup/setup_bootloader.py"
         },
         {
           "kind": "deferred",
           "line": 1052,
+          "target": "src/setup/setup_core.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1053,
+          "target": "src/setup/setup_desktop.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1054,
           "target": "src/setup/setup_plan.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1137,
+          "target": "src/desktop_ui/installer_tui_term.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1151,
+          "target": "src/setup/setup_ui.py"
         }
       ],
       "role": "test"
@@ -16711,11 +17140,26 @@
         {
           "kind": "module",
           "line": 16,
+          "target": "src/desktop_ui/desktop_themes.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "src/audit_policy/guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
           "target": "packaging/portable.py"
         },
         {
+          "kind": "module",
+          "line": 19,
+          "target": "src/desktop_ui/voices.py"
+        },
+        {
           "kind": "subprocess",
-          "line": 65,
+          "line": 68,
           "target": "packaging/build-setup.py"
         }
       ],
@@ -17571,6 +18015,12 @@
       "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
       "status": "allowlisted",
       "target": "research/memory_inspector_v1"
+    },
+    {
+      "reason": "Session 8 measures theme coverage, cue integrity and preference isolation in the offline test guest.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "status": "allowlisted",
+      "target": "research/personalization"
     },
     {
       "reason": "Reusable KVM VM lab packs Session 3 Custom Scanner v5 adversarial corpus & benchmarks into ephemeral read-only guest workspaces.",
@@ -18806,10 +19256,13 @@
       "py_modules": [
         "alloy",
         "desktop",
+        "desktop_appearance",
+        "desktop_choices",
         "desktop_network",
         "desktop_review",
         "desktop_settings",
         "desktop_status",
+        "desktop_themes",
         "desktop_widgets",
         "gate_eligibility",
         "installer_tui",
@@ -18832,7 +19285,8 @@
       "rust_bins": [],
       "rust_crates": [],
       "subdirs": [
-        "system/sound_design"
+        "system/sound_design",
+        "system/theme_design"
       ],
       "systemd_units": [
         "system/hearthav-notify.service"

@@ -1,0 +1,21 @@
+X11 · GTK 3.24.33 · Xvfb
+standalone theme refresh, fallback and pagination OK
+classic, 6 verdicts and confirmations OK, 82 labels, minimum 5.524
+aero, 6 verdicts and confirmations OK, 82 labels, minimum 5.966
+y2k, 6 verdicts and confirmations OK, 82 labels, minimum 7.138
+desk98, 6 verdicts and confirmations OK, 82 labels, minimum 7.542
+tangerine, 6 verdicts and confirmations OK, 82 labels, minimum 6.593
+hifi, 6 verdicts and confirmations OK, 82 labels, minimum 6.073
+xp, 6 verdicts and confirmations OK, 82 labels, minimum 5.943
+compact and large text OK
+
+GdkWaylandDisplay wayland-hearthav GTK 3.24.33
+standalone theme refresh, fallback and pagination OK
+classic, 6 verdicts and confirmations OK, 82 labels, minimum 5.524
+aero, 6 verdicts and confirmations OK, 82 labels, minimum 5.978
+y2k, 6 verdicts and confirmations OK, 82 labels, minimum 7.138
+desk98, 6 verdicts and confirmations OK, 82 labels, minimum 7.542
+tangerine, 6 verdicts and confirmations OK, 82 labels, minimum 6.593
+hifi, 6 verdicts and confirmations OK, 82 labels, minimum 6.073
+xp, 6 verdicts and confirmations OK, 82 labels, minimum 6.186
+compact and large text OK
