@@ -571,7 +571,7 @@
       "target_subsystems": [
         "desktop_ux"
       ],
-      "notes": "Seven GTK themes and 168 desktop cues, including Neon and Luna XP with Daybreak. KVM checked media and local choices. GTK checks covered 56 audible pairings, seven silent choices and 770 label backgrounds. Independent review and participant outcomes remain open."
+      "notes": "Seven GTK themes and 168 desktop cues, including Neon and Luna XP with Daybreak. KVM checked media and local choices. GTK checks covered 56 audible pairings, seven silent choices, 770 console label backgrounds and all 42 inspector theme and verdict combinations. Window pictures are opt-in. Independent review and participant outcomes remain open."
     },
     {
       "dir": "research/hearthmesh_v1",

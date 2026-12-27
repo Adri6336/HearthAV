@@ -2,10 +2,17 @@
 """Small local presentation choices, separate from the protection policy and its ledger."""
 from contextlib import contextmanager
 import os
+from pathlib import Path
 import secrets
 import stat
 
 _LIMIT = 16
+THEME_PATH = Path.home() / ".config/hearthav/theme"
+
+
+def selected_theme(catalogue):
+    """The desktop and the standalone inspector share one validated theme identifier."""
+    return read(THEME_PATH, catalogue, missing="classic", invalid="classic")
 
 
 @contextmanager

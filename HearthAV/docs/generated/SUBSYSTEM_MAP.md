@@ -91,13 +91,13 @@ flowchart LR
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`alloy.py`](../../src/desktop_ui/alloy.py) | 645 | 8 | 1 | — | 2 | Shared chrome for GTK 3 and the unprivileged installer. |
 | [`desktop.py`](../../src/desktop_ui/desktop.py) | 1396 | 0 | 18 | `subproc` | 15 | GTK desktop console. Heavy reads and scanning stay out of the GTK event loop. |
-| [`desktop_appearance.py`](../../src/desktop_ui/desktop_appearance.py) | 432 | 1 | 5 | — | 1 | Per-user desktop appearance and sound controls, independent of protection drafts. |
-| [`desktop_choices.py`](../../src/desktop_ui/desktop_choices.py) | 61 | 2 | 0 | — | 2 | Small local presentation choices, separate from the protection policy and its ledger. |
+| [`desktop_appearance.py`](../../src/desktop_ui/desktop_appearance.py) | 430 | 1 | 5 | — | 1 | Per-user desktop appearance and sound controls, independent of protection drafts. |
+| [`desktop_choices.py`](../../src/desktop_ui/desktop_choices.py) | 68 | 3 | 0 | — | 3 | Small local presentation choices, separate from the protection policy and its ledger. |
 | [`desktop_network.py`](../../src/desktop_ui/desktop_network.py) | 636 | 1 | 2 | `subproc` | 0 | Network firewall, VPN, HearthWall, and per-app permission controls for desktop. |
 | [`desktop_review.py`](../../src/desktop_ui/desktop_review.py) | 991 | 1 | 8 | — | 0 | Activity table, investigation review, decision, quarantine, and restore views for desktop. |
 | [`desktop_settings.py`](../../src/desktop_ui/desktop_settings.py) | 400 | 1 | 8 | — | 0 | Protection settings and Bash inspector controls for the desktop. |
 | [`desktop_status.py`](../../src/desktop_ui/desktop_status.py) | 338 | 1 | 3 | — | 1 | GTK-free dashboard status selection from sanitized monitor, service and guard snapshots. |
-| [`desktop_themes.py`](../../src/desktop_ui/desktop_themes.py) | 387 | 1 | 0 | — | 3 | Closed desktop theme catalogue and GTK 3 rules. No file access, policy or GTK imports. |
+| [`desktop_themes.py`](../../src/desktop_ui/desktop_themes.py) | 427 | 2 | 0 | — | 4 | Closed desktop theme catalogue and GTK 3 rules. No file access, policy or GTK imports. |
 | [`desktop_widgets.py`](../../src/desktop_ui/desktop_widgets.py) | 462 | 5 | 7 | — | 1 | GTK widget constructors, formatting helpers, and display metadata for HearthAV desktop. |
 | [`gate_eligibility.py`](../../src/setup/gate_eligibility.py) | 98 | 1 | 1 | — | 1 | Import-safe ordinary-user HearthGate ~/Downloads directory eligibility checks. |
 | [`installer_tui.py`](../../src/desktop_ui/installer_tui.py) | 1371 | 0 | 0 | `subproc` | 3 | HearthAV source installer. A terminal counterpart to the GTK setup wizard. |
@@ -197,7 +197,7 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`bash_drawer.py`](../../src/hearthshell/bash_drawer.py) | 742 | 1 | 1 | — | 6 | Command review in a screen-edge window or a Wayland overlay. |
+| [`bash_drawer.py`](../../src/hearthshell/bash_drawer.py) | 759 | 1 | 3 | — | 7 | Command review in a screen-edge window or a Wayland overlay. |
 | [`bash_gnome.py`](../../src/hearthshell/bash_gnome.py) | 355 | 3 | 2 | `subproc` | 4 | Per-user GNOME Shell bridge for sessions without data control. |
 | [`bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | 1630 | 4 | 16 | `FFI` | 17 | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
 | [`bash_wayland.py`](../../src/hearthshell/bash_wayland.py) | 363 | 2 | 1 | — | 1 | Background clipboard access on a dedicated Wayland connection. |

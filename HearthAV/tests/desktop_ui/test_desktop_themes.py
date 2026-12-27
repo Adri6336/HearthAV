@@ -10,7 +10,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _paths  # noqa: F401
 import desktop_choices
-from desktop_themes import ARTWORK, BACKDROPS, THEMES, scene_key, stylesheet
+from desktop_themes import ARTWORK, BACKDROPS, THEMES, inspector_stylesheet, scene_key, stylesheet
 import voices
 
 
@@ -127,6 +127,17 @@ class ThemeTests(unittest.TestCase):
                     self.assertRegex(selector.strip(), r"^#hearth \.(?:skin-[a-z0-9]+|console)\b")
         for key in THEMES:
             self.assertIn(f"#hearth .skin-{key} .theme-tile", sheet)
+
+    def test_inspector_rules_are_local_to_the_drawer_and_never_load_photos(self):
+        sheet = inspector_stylesheet().decode("ascii")
+        for token in ("url(", "@import", "wallpaper", "theme-tile"):
+            self.assertNotIn(token, sheet)
+        for block in sheet.split("}"):
+            for selector in block.partition("{")[0].split(","):
+                if selector.strip():
+                    self.assertRegex(selector.strip(), r"^#hearth \.skin-[a-z0-9]+\.drawer\b")
+        for key in THEMES.keys() - {"classic"}:
+            self.assertIn(f"#hearth .skin-{key}.drawer .status.danger", sheet)
 
     def test_contrast_targets_for_text_focus_and_severity(self):
         for key, theme in THEMES.items():

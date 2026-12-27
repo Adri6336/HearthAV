@@ -32,17 +32,30 @@ choices stay as you set them. To hear the welcome chime on demand, open
 the app does not trigger a new startup sound.
 
 **Artwork** can follow the theme or stay fixed when the colors change. Use the
-expand button to see the full picture. **Use as background** also places it behind
-the panels inside HearthAV. It leaves the wallpaper on your Linux desktop alone.
-Classic and Desktop 98 initially keep a plain or patterned background. The other
-looks start with a picture. Once you set the checkbox, your choice carries across
-themes. Select **Original shield** to remove the picture entirely.
+expand button to see the full picture. **Use as background** is off by default
+in all seven themes. The picture still appears in the status panel. Turn the
+option on to also show it behind the panels inside HearthAV. Your saved choice
+carries across themes and restarts. Select **Original shield** to hide the
+picture everywhere. Your Linux wallpaper and background protection stay the same.
 
 **Hearth Classic** is the default look. For the previous appearance choose Hearth
 Classic and Original shield. To return to each theme’s rendered artwork,
 select **Match theme**. If you also want the suggested sound, press the named
 button next to **Edit sounds…**. You can keep Polished Alloy with any look.
 No sound plays just because you changed a setting.
+
+## Bash inspector
+
+The next command review opens in the theme you selected. A review already
+on screen keeps its colors until you dismiss it. The inspector uses the
+theme’s controls and colors and leaves pictures out of the command area.
+You can change themes without turning on clipboard inspection.
+
+[![All seven Bash inspector themes showing the same example](../images/HearthAV-Inspector-Themes.png)](../images/HearthAV-Inspector-Themes.png)
+
+These are simulated reviews. The highlighted **[LF]** marks a line break in the
+sample text. See [Bash inspector controls and limits](PROTECTION.md#bash-inspector)
+for how to review an actual command.
 
 ## Pick the sounds
 

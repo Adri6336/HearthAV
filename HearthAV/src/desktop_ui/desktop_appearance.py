@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Per-user desktop appearance and sound controls, independent of protection drafts."""
 from math import ceil
-from pathlib import Path
 
 import gi
 gi.require_version("Gtk", "3.0")
@@ -14,13 +13,13 @@ from desktop_themes import ARTWORK, BACKDROPS, THEMES, scene_key, stylesheet
 from desktop_widgets import box, button, label, put, scroll, set_class, style
 import voices
 
-THEME_PATH = Path.home() / ".config/hearthav/theme"
+THEME_PATH = desktop_choices.THEME_PATH
 ART_PATH = THEME_PATH.with_name("artwork")
 BACKDROP_PATH = THEME_PATH.with_name("backdrop")
 
 
 def selected():
-    return desktop_choices.read(THEME_PATH, THEMES, missing="classic", invalid="classic")
+    return desktop_choices.selected_theme(THEMES)
 
 
 def _picture(key):
@@ -330,8 +329,7 @@ class Appearance:
 
     def sync_art(self):
         art = desktop_choices.read(ART_PATH, ARTWORK, missing="match", invalid="shield")
-        default = "off" if self.key in ("classic", "desk98") else "on"
-        backdrop = desktop_choices.read(BACKDROP_PATH, BACKDROPS, missing=default, invalid="off")
+        backdrop = desktop_choices.read(BACKDROP_PATH, BACKDROPS, missing="off", invalid="off")
         scene = scene_key(self.key, art)
         if self.scene and self.scene != scene:
             set_class(self.chrome, "art-" + self.scene, False)

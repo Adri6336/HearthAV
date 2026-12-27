@@ -256,7 +256,7 @@ To get a second opinion from a friend or an AI assistant, select a finding in **
 
 ### Personalize HearthAV
 
-Open **Appearance** under **Tools**. Choose Hearth Classic, Frutiger Aero, Neon, Desktop 98, Tangerine, Midnight Hi-Fi or Luna XP. You can keep your favorite artwork across themes, use it as the window background or return to the original shield.
+Open **Appearance** under **Tools**. Choose Hearth Classic, Frutiger Aero, Neon, Desktop 98, Tangerine, Midnight Hi-Fi or Luna XP. The window picture starts off in every theme. Turn on **Use as background** to place your artwork behind the panels. A saved choice carries over when you switch themes. [See all seven Bash inspector panels](HearthAV/docs/images/HearthAV-Inspector-Themes.png).
 
 **Sound effects** offers eight sound banks and silence. Preview any of 21 events, lower the volume, set individual sounds or keep only critical alerts audible. Switching themes leaves sound choices and protection settings alone. For a Windows XP feel, choose **Luna XP** and then **Use Daybreak**. [Listen to four Daybreak chimes](research/personalization/reports/daybreak.wav) or see the [appearance guide](HearthAV/docs/guides/APPEARANCE.md).
 

@@ -7,6 +7,8 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, GLib, Pango
 
 import alloy
+import desktop_choices
+from desktop_themes import THEMES, inspector_stylesheet
 
 OPEN_MS, CLOSE_MS = 225, 150
 
@@ -52,7 +54,7 @@ STYLE = b"""
 #hearth .drawer .blast .blast-title {font-weight:bold; font-size:9.5pt;}
 #hearth .drawer .step {border-bottom:1px solid #e9e1dd; padding:10px 13px; background:#fffaf4;}
 #hearth .drawer .note {border-radius:0 0 8px 0; border-bottom:0;}
-#hearth .drawer .index {color:#756670; font:9pt "Liberation Mono", Monospace;}
+#hearth .drawer .index {color:#665962; font:9pt "Liberation Mono", Monospace;}
 #hearth .drawer .exact {padding:10px 12px; border-bottom:1px solid #dfd9d6; background:#f4efeb;}
 #hearth .drawer .exact .mono {padding:8px; color:#fffaf4; background:#302b38;}
 #hearth .drawer scrollbar.vertical slider {min-width:9px; min-height:30px; background:#756b7c;}
@@ -103,14 +105,20 @@ def label(text="", role=None):
     return alloy.style(w, role) if role else w
 
 
+def literal_wrap(text):
+    """Keep ordinary names together without repeated word-wrap retries on long tokens."""
+    if any(len(token) > 48 for token in text.split()):
+        return Pango.WrapMode.CHAR
+    return Pango.WrapMode.WORD_CHAR
+
+
 def step_label(text):
-    """Keep paths literal and avoid repeated word-wrap retries on long tokens."""
+    """Keep paths literal under wrapping."""
     widget = label(text)
     attrs = Pango.AttrList()
     attrs.insert(Pango.attr_insert_hyphens_new(False))
     widget.set_attributes(attrs)
-    if any(len(token) > 48 for token in text.split()):
-        widget.set_line_wrap_mode(Pango.WrapMode.CHAR)
+    widget.set_line_wrap_mode(literal_wrap(text))
     return widget
 
 
@@ -159,7 +167,8 @@ class Drawer:
         self.tier = None
         self.anchored = False
         self.css = Gtk.CssProvider()
-        self.css.load_from_data(STYLE if overlay else alloy.STYLE + STYLE)
+        base = b"" if overlay else alloy.STYLE
+        self.css.load_from_data(base + STYLE + inspector_stylesheet())
         Gtk.StyleContext.add_provider_for_screen(self.frame.get_screen(), self.css,
                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         if overlay or wayland:
@@ -248,7 +257,6 @@ class Drawer:
         self.raw_hint = label(role="muted")
         preview.add(self.raw_hint)
         self.raw = label(role="mono")
-        self.raw.set_line_wrap_mode(Pango.WrapMode.CHAR)
         self.pager = Gtk.Box(spacing=8)
         self.page_info = label(role="muted")
         self.previous = Gtk.Button(label="Previous")
@@ -332,6 +340,7 @@ class Drawer:
             tokens = ", ".join(f"{text[left:right]} at {i}" for i, (left, right) in zip(positions, spans))
             self.raw.get_accessible().set_description("Encoded characters and positions. " + tokens)
         self.raw.set_text(text)
+        self.raw.set_line_wrap_mode(literal_wrap(text))
         self.raw.set_attributes(attrs)
         pages = (len(self.original) + PAGE_CHARS - 1) // PAGE_CHARS
         self.pager.set_visible(pages > 1)
@@ -537,6 +546,14 @@ class Drawer:
         self.present_review()
 
     def present_review(self):
+        # A separate watcher may outlive the settings window. Recheck on each
+        # opening, leaving the current verdict stable while the user reads it.
+        selected = "skin-" + desktop_choices.selected_theme(THEMES)
+        context = self.frame.get_style_context()
+        if not context.has_class(selected):
+            for key in THEMES:
+                context.remove_class("skin-" + key)
+            context.add_class(selected)
         self.report.set_visible(bool(self.original))
         self.view.get_vadjustment().set_value(0)
         self.discard.show()

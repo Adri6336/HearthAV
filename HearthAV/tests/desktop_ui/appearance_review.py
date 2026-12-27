@@ -244,6 +244,8 @@ def verify_theme(window, key, measure):
     assert tile.get_active() and sum(t.get_active() for t in app.tiles.values()) == 1
     assert app.key == desktop_appearance.selected() == key
     assert app.scene == key
+    assert not app.backdrop.get_active() and not app.chrome.get_style_context().has_class("wallpaper")
+    assert not desktop_appearance.BACKDROP_PATH.exists()
     assert app.chrome.get_style_context().has_class("skin-" + key)
     assert tile.get_accessible().get_name() == THEMES[key].name
     sample, _caption = tile.get_child().get_children()
@@ -336,8 +338,14 @@ def verify_art(window):
     app.artwork.set_active_id("aero")
     app.tiles["hifi"].set_active(True)
     assert app.key == "hifi" and app.scene == "aero"
+    assert not app.backdrop.get_active() and not desktop_appearance.BACKDROP_PATH.exists()
     app.backdrop.set_active(True)
     assert app.chrome.get_style_context().has_class("wallpaper")
+    for key in THEMES:
+        app.tiles[key].set_active(True)
+        assert app.backdrop.get_active() and app.chrome.get_style_context().has_class("wallpaper")
+        assert app.scene == "aero"
+    app.tiles["hifi"].set_active(True)
     app.enlarge.clicked()
     settle(.05)
     preview, = [item for item in Gtk.Window.list_toplevels()
@@ -349,6 +357,7 @@ def verify_art(window):
     assert not app.chrome.get_style_context().has_class("wallpaper")
     app.artwork.set_active_id("match")
     assert app.scene == "hifi"
+    assert app.backdrop.get_active() and app.chrome.get_style_context().has_class("wallpaper")
     with tempfile.TemporaryDirectory() as folder, patch.object(desktop_appearance.alloy, "ASSETS", Path(folder)):
         link = Path(folder, "scene-classic.jpg")
         link.symlink_to(Path(__file__).resolve().parents[2] / "system/scene-classic.jpg")
@@ -498,6 +507,8 @@ def verify(options):
         window.destroy()
         window = open_window(options)
         assert window.appearance.key == key and window.appearance.tiles[key].get_active()
+        assert not window.appearance.backdrop.get_active()
+        assert not window.appearance.chrome.get_style_context().has_class("wallpaper")
         assert window.dirty == 0
         print(key, "switch, focus, draft, 4 status states, reopen OK", flush=True)
     window.options["bash_inspector"].set_active(not window.options["bash_inspector"].get_active())
@@ -529,6 +540,15 @@ def verify(options):
     assert app.tiles["y2k"].get_accessible().get_name() == "Neon"
     assert app.artwork.get_active_id() == "y2k" and app.photo_rules
     assert voices.selected() == "daybreak" and voices.selected_level() == "silent"
+    app.backdrop.set_active(True)
+    window.destroy()
+    window = open_window(options)
+    assert window.appearance.backdrop.get_active()
+    assert window.appearance.chrome.get_style_context().has_class("wallpaper")
+    desktop_appearance.BACKDROP_PATH.write_bytes(b"unknown")
+    window.appearance.sync_art()
+    assert not window.appearance.backdrop.get_active()
+    assert not window.appearance.chrome.get_style_context().has_class("wallpaper")
     window.destroy()
     desktop_appearance.THEME_PATH.write_text("../untrusted")
     assert desktop_appearance.selected() == "classic"

@@ -157,9 +157,9 @@ def scene_key(theme, artwork):
     return theme if artwork == "match" else artwork
 
 
-def _rules(key, groups):
-    """Constrain all selectors to the window's content, excluding dialogs and overlays."""
-    scope = "#hearth .skin-" + key
+def _rules(key, groups, *, drawer=False):
+    """Keep inspector rules inside its frame, even when it shares the desktop screen."""
+    scope = "#hearth .skin-" + key + (".drawer" if drawer else "")
     for selectors, css in groups:
         yield ",\n".join((scope + " " + selector.strip()).rstrip() for selector in selectors.split(","))
         yield " {" + css + "}\n"
@@ -354,6 +354,46 @@ def _gallery(theme):
     yield ".hero.critical .portrait", "opacity:.52;"
     yield ".screen .portrait", f"border-radius:{max(0, r-1)}px 0 0 {max(0, r-1)}px;"
     yield ".appearance .art-view", "padding-left:8px;padding-right:8px;"
+
+
+def _inspector(theme):
+    """Keep verdicts and step markers legible against each theme's own surfaces."""
+    c = theme.colors
+    r = max(0, theme.radius - 1)
+    yield "", f"border-color:{c.edge};"
+    yield ".status", f"border-radius:{r}px {r}px 0 0;border-left-color:{c.focus};"
+    yield ".status.info", f"background:{c.hover};"
+    yield ".status.info .heading, .status.info image, spinner", f"color:{c.focus};"
+    yield ".cert, .blast, .note, .exact", f"color:{c.muted};background:{c.paper};border-color:{c.edge};"
+    yield ".note", f"border-radius:0 0 {r}px {r}px;"
+    yield ".step", f"background:{c.paper};border-bottom-color:alpha({c.edge},.55);"
+    yield ".step .index", f"color:{c.muted};"
+    yield ".exact .mono", f"background:{c.display};color:{c.light};border-radius:{r}px;"
+    yield ".exact arrow, .exact > title", f"color:{c.ink};"
+    yield "viewport, scrolledwindow", "background:transparent;"
+    yield "scrollbar.vertical slider", f"background:{c.edge};"
+    yield "scrollbar.vertical slider:hover", f"background:{c.focus};"
+    yield "button.quiet", "background:none;border-color:transparent;box-shadow:none;"
+    yield "button.quiet:hover", f"background:{c.hover};"
+    yield "button.quiet label, button.quiet:disabled label", f"color:{c.muted};"
+    for role, (ink, paper) in zip(("safe", "caution", "danger"), c.states):
+        yield (f".status.{role}, .cert.{role}, .blast.{role}, .step.{role}"), (
+            f"background:{paper};border-left-color:{ink};")
+        yield f".status.{role} .heading, .status.{role} image", f"color:{ink};"
+    warn, caution = c.states[1]
+    yield ".note.caution", f"background:{caution};color:{warn};"
+
+
+def inspector_stylesheet():
+    """The separate clipboard UI uses the console palette without loading artwork."""
+    chunks = []
+    for key, theme in THEMES.items():
+        if key == "classic":
+            continue
+        for rules in (_surfaces(key, theme), _controls(theme), _semantics(theme),
+                      _luna() if key == "xp" else (), _inspector(theme)):
+            chunks.extend(_rules(key, rules, drawer=True))
+    return "".join(chunks).encode()
 
 
 def stylesheet():

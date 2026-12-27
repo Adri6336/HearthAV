@@ -2276,8 +2276,8 @@
       "mod_total": 151,
       "pub_cls_doc": 82,
       "pub_cls_total": 190,
-      "pub_fn_doc": 630,
-      "pub_fn_total": 1866
+      "pub_fn_doc": 633,
+      "pub_fn_total": 1869
     },
     "python_modules": 151,
     "python_tests": 134,
@@ -2294,7 +2294,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 470,
+    "root_import_pairs": 472,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -2559,20 +2559,23 @@
         "bash_inspector"
       ],
       "imports": [
-        "alloy"
+        "alloy",
+        "desktop_choices",
+        "desktop_themes"
       ],
-      "loc": 742,
+      "loc": 759,
       "long_functions": [],
       "name": "bash_drawer",
       "path": "HearthAV/src/hearthshell/bash_drawer.py",
       "public_classes": 1,
-      "public_functions": 28,
+      "public_functions": 29,
       "rel": "src/hearthshell/bash_drawer.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Command review in a screen-edge window or a Wayland overlay.",
       "tests": [
         "core/tests/desktop.py",
+        "tests/desktop_ui/inspector_review.py",
         "tests/hearthshell/test_bash_drawer.py",
         "tests/hearthshell/test_bash_wayland.py",
         "tests/hearthshell/test_hearthshell_actionable_efi.py",
@@ -3241,7 +3244,7 @@
         "desktop_widgets",
         "voices"
       ],
-      "loc": 432,
+      "loc": 430,
       "long_functions": [],
       "name": "desktop_appearance",
       "path": "HearthAV/src/desktop_ui/desktop_appearance.py",
@@ -3261,21 +3264,23 @@
       "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
+        "bash_drawer",
         "desktop_appearance",
         "voices"
       ],
       "imports": [],
-      "loc": 61,
+      "loc": 68,
       "long_functions": [],
       "name": "desktop_choices",
       "path": "HearthAV/src/desktop_ui/desktop_choices.py",
       "public_classes": 0,
-      "public_functions": 2,
+      "public_functions": 3,
       "rel": "src/desktop_ui/desktop_choices.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Small local presentation choices, separate from the protection policy and its ledger.",
       "tests": [
+        "tests/desktop_ui/inspector_review.py",
         "tests/desktop_ui/test_desktop_choices.py",
         "tests/desktop_ui/test_desktop_themes.py"
       ],
@@ -3397,21 +3402,23 @@
       "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
+        "bash_drawer",
         "desktop_appearance"
       ],
       "imports": [],
-      "loc": 387,
+      "loc": 427,
       "long_functions": [],
       "name": "desktop_themes",
       "path": "HearthAV/src/desktop_ui/desktop_themes.py",
       "public_classes": 2,
-      "public_functions": 3,
+      "public_functions": 4,
       "rel": "src/desktop_ui/desktop_themes.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Closed desktop theme catalogue and GTK 3 rules. No file access, policy or GTK imports.",
       "tests": [
         "tests/desktop_ui/appearance_review.py",
+        "tests/desktop_ui/inspector_review.py",
         "tests/desktop_ui/test_desktop_themes.py",
         "tests/setup/test_source_bundle.py"
       ],
@@ -9446,27 +9453,27 @@
       "references": [
         {
           "kind": "module",
-          "line": 11,
+          "line": 10,
           "target": "src/desktop_ui/alloy.py"
         },
         {
           "kind": "module",
-          "line": 12,
+          "line": 11,
           "target": "src/desktop_ui/desktop_choices.py"
         },
         {
           "kind": "module",
-          "line": 13,
+          "line": 12,
           "target": "src/desktop_ui/desktop_themes.py"
         },
         {
           "kind": "module",
-          "line": 14,
+          "line": 13,
           "target": "src/desktop_ui/desktop_widgets.py"
         },
         {
           "kind": "module",
-          "line": 15,
+          "line": 14,
           "target": "src/desktop_ui/voices.py"
         }
       ],
@@ -9752,6 +9759,16 @@
           "kind": "module",
           "line": 9,
           "target": "src/desktop_ui/alloy.py"
+        },
+        {
+          "kind": "module",
+          "line": 10,
+          "target": "src/desktop_ui/desktop_choices.py"
+        },
+        {
+          "kind": "module",
+          "line": 11,
+          "target": "src/desktop_ui/desktop_themes.py"
         }
       ],
       "role": "runtime"
@@ -13325,6 +13342,32 @@
       ],
       "role": "test"
     },
+    "tests/desktop_ui/inspector_review.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 11,
+          "target": "tests/desktop_ui/appearance_review.py"
+        },
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "src/hearthshell/bash_drawer.py"
+        },
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "src/desktop_ui/desktop_choices.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "src/desktop_ui/desktop_themes.py"
+        }
+      ],
+      "role": "test"
+    },
     "tests/desktop_ui/test_alloy.py": {
       "owner": null,
       "references": [
@@ -13363,13 +13406,7 @@
     },
     "tests/desktop_ui/test_desktop_appearance.py": {
       "owner": null,
-      "references": [
-        {
-          "kind": "subprocess",
-          "line": 20,
-          "target": "tests/desktop_ui/appearance_review.py"
-        }
-      ],
+      "references": [],
       "role": "test"
     },
     "tests/desktop_ui/test_desktop_choices.py": {
