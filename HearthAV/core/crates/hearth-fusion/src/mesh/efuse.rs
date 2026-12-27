@@ -978,6 +978,12 @@ impl EntityState {
         }
         let e_clamped = e_eff.min(MAX_PLANE_E);
         let eff_tmask = if e_clamped >= 1.75 { tactics_mask } else { 0 };
+        // Match Python `hearth_mesh.py:1035` exactly: drop primary_tactic below 1.75 (`RC2-04`).
+        let eff_primary = if e_clamped >= 1.75 && primary_tactic < 10 {
+            primary_tactic
+        } else {
+            0xFF
+        };
 
         if cause_key == 0 {
             if let Some(pe) = self.planes.get_mut(plane.idx()) {
@@ -1032,8 +1038,8 @@ impl EntityState {
                     slot.last_ts_ns = ts_ns;
                     slot.seq = next_seq;
                     slot.tactics_mask |= eff_tmask;
-                    if primary_tactic < 10 {
-                        slot.primary_tactic = primary_tactic;
+                    if eff_primary < 10 {
+                        slot.primary_tactic = eff_primary;
                     }
                 }
             } else {
@@ -1075,7 +1081,7 @@ impl EntityState {
                             slot.last_ts_ns = ts_ns;
                             slot.tactics_mask = eff_tmask;
                             slot.seq = next_seq;
-                            slot.primary_tactic = primary_tactic;
+                            slot.primary_tactic = eff_primary;
                         }
                     }
                     // Rejected cross-plane move fails closed as a pure no-op: keep existing
@@ -1086,7 +1092,7 @@ impl EntityState {
                     slot.last_ts_ns = ts_ns;
                     slot.tactics_mask = eff_tmask;
                     slot.seq = next_seq;
-                    slot.primary_tactic = primary_tactic;
+                    slot.primary_tactic = eff_primary;
                 }
             }
             return;
@@ -1131,7 +1137,7 @@ impl EntityState {
             tactics_mask: eff_tmask,
             seq: next_seq,
             plane: plane as u8,
-            primary_tactic,
+            primary_tactic: eff_primary,
         };
 
         if plane_live >= MAX_SLOTS_PER_PLANE {

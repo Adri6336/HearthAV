@@ -384,6 +384,8 @@ class _SessionCluster:
         tactics: set[str] = set()
         pids: set[int] = set()
         for rec in self.records:
+            if rec.pid <= 1:
+                continue
             eff_le = self._eff_log_e(rec, now_ns)
             if eff_le > 0.05:
                 plane_log[rec.plane] = max(plane_log.get(rec.plane, 0.0), eff_le)
@@ -1484,8 +1486,8 @@ class HearthMeshEngine:
                 add(CUE_WALL_EGRESS_HOLD, critical=True)
             if obs.artifact_ino > 0:
                 add(CUE_PROBE_SCAN)
-        e_san = sanitize_e_value(obs.e_value)
-        if obs.plane == PLANE_STATIC and ((1.0 <= e_san < 5.0) or obs.artifact_ino > 0):
+        e_valid_static = math.isfinite(obs.e_value) and 1.0 <= obs.e_value < 5.0
+        if obs.plane == PLANE_STATIC and (e_valid_static or obs.artifact_ino > 0):
             add(CUE_DEEP_PROBE)
         return tuple(cues)
 
@@ -1595,7 +1597,7 @@ class HearthMeshEngine:
             if (
                 e_raw <= 1.25
                 and not obs.hard_invariant
-                and not obs.edge_kind
+                and obs.edge_kind in ("", "none")
                 and not obs.telemetry_loss
                 and not obs.out_of_envelope
             ):
@@ -1802,10 +1804,10 @@ class HearthMeshEngine:
 
     def import_checkpoint(self, blob: bytes, key: bytes, *, now_boottime_ns: int | None = None) -> bool:
         """Verify and import HMAC-SHA256 checkpoint fail-closed (no partial mutation on error)."""
-        data = verify_and_decode_checkpoint(blob, key)
+        now_ns = mesh_boottime_ns() if now_boottime_ns is None else max(1, int(now_boottime_ns))
+        data = verify_and_decode_checkpoint(blob, key, now_boottime_ns=now_ns)
         if data is None:
             return False
-        now_ns = mesh_boottime_ns() if now_boottime_ns is None else max(1, int(now_boottime_ns))
         with self._lock:
             self._last_global_ts = max(self._last_global_ts, now_ns)
             for row in data.get("entities", ()):
@@ -1820,7 +1822,10 @@ class HearthMeshEngine:
                     discount_revoked=bool(dr), esys_protected=bool(esys_p),
                 )
                 for s_idx, (ck, pe_v, s_age, pl, tac) in enumerate(slots_raw):
-                    ent.cause_slots.append(_CauseSlot(ck, float(pe_v), max(1, now_ns - s_age), s_idx + 1, pl, {tac}, tac))
+                    fpe = float(pe_v)
+                    tset = {tac} if fpe >= 2.2 else set()
+                    ptac = tac if fpe >= 1.75 else ""
+                    ent.cause_slots.append(_CauseSlot(ck, fpe, max(1, now_ns - s_age), s_idx + 1, pl, tset, ptac))
                 le_v, ap, _ = self._compute_fusion(ent, now_ns)
                 ent.active_planes_cached = len(ap)
                 ent.peak_log_e_q = int(min(max(le_v, 0.0), 60.0) * 1000.0)

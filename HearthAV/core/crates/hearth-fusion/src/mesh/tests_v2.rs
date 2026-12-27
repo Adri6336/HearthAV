@@ -586,3 +586,87 @@ fn v2_round1_blue_hardening_rc01_through_rc14() {
     });
     assert!(v14.response_level < 2);
 }
+
+#[test]
+fn v2_round2_blue_hardening_rc2_01_through_rc2_07() {
+    let t0 = 7_000 * SECOND;
+    let key = b"0123456789abcdef";
+
+    // RC2-01 & RC2-02 & RC2-06: Craft signed binary checkpoints and verify fail-closed rejection.
+    let build_ckpt = |saved_bt: u64, cl_count: u16, pid: u32, log_e: f64| -> Vec<u8> {
+        let mut payload = Vec::new();
+        payload.extend_from_slice(&0u16.to_le_bytes()); // entities
+        payload.extend_from_slice(&0u16.to_le_bytes()); // inodes
+        payload.extend_from_slice(&cl_count.to_le_bytes());
+        for i in 0..cl_count {
+            let sk = 0xAA00u64 + u64::from(i);
+            payload.extend_from_slice(&sk.to_le_bytes());
+            payload.extend_from_slice(&t0.to_le_bytes());
+            payload.push(1); // latched
+            payload.push(1); // 1 contrib
+            payload.extend_from_slice(&(900_000u64 + u64::from(i)).to_le_bytes());
+            payload.extend_from_slice(&pid.to_le_bytes());
+            payload.push(Plane::Kernel as u8);
+            payload.push(Tactic::Credential as u8);
+            payload.extend_from_slice(&log_e.to_le_bytes());
+            payload.extend_from_slice(&t0.to_le_bytes());
+        }
+        let mut buf = Vec::new();
+        buf.extend_from_slice(&CHECKPOINT_MAGIC);
+        buf.extend_from_slice(&CHECKPOINT_VERSION.to_le_bytes());
+        buf.extend_from_slice(&0u64.to_le_bytes());
+        buf.extend_from_slice(&saved_bt.to_le_bytes());
+        buf.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        buf.extend_from_slice(&payload);
+        let mac = checkpoint::hmac_sha256(key, &buf);
+        buf.extend_from_slice(&mac);
+        buf
+    };
+    let mut e_chk = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    assert!(e_chk.import_checkpoint(&build_ckpt(t0, 1, 1, 1.9), key, t0 + 5 * SECOND).is_err());
+    assert!(e_chk.import_checkpoint(&build_ckpt(t0, 1, 7001, 100.0), key, t0 + 5 * SECOND).is_err());
+    assert!(e_chk
+        .import_checkpoint(&build_ckpt(t0 + 10_000 * SECOND, 1, 7001, 1.5), key, t0 + 5 * SECOND)
+        .is_err());
+    assert!(e_chk.import_checkpoint(&build_ckpt(t0, 129, 7001, 1.5), key, t0 + 5 * SECOND).is_err());
+
+    // RC2-03: Double checkpoint round-trip preserves CauseSlot.primary_tactic & exact log_e/tactics!
+    let mut src = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    let _ = src.ingest(&MeshObservation {
+        ts_ns: t0, plane: Plane::Kernel, tactic: Tactic::InitialAccess, e_value: 2.0,
+        pid: 7002, start_ns: 7002, lineage_id: 7002, cause_key: 700201, ..Default::default()
+    });
+    let _ = src.ingest(&MeshObservation {
+        ts_ns: t0 + 10 * SECOND, plane: Plane::Kernel, tactic: Tactic::Execution, e_value: 2.5,
+        pid: 7002, start_ns: 7002, lineage_id: 7002, cause_key: 700202, ..Default::default()
+    });
+    let b1 = src.export_checkpoint(key, 0, t0 + 15 * SECOND).expect("export1");
+    let mut mid = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    mid.import_checkpoint(&b1, key, t0 + 20 * SECOND).expect("import1");
+    let b2 = mid.export_checkpoint(key, 0, t0 + 25 * SECOND).expect("export2");
+    let mut dst = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    dst.import_checkpoint(&b2, key, t0 + 30 * SECOND).expect("import2");
+    let post = dst.ingest(&MeshObservation {
+        ts_ns: t0 + 31 * SECOND, plane: Plane::Kernel, tactic: Tactic::Credential, e_value: 2.5,
+        pid: 7002, start_ns: 7002, lineage_id: 7002, cause_key: 700203, ..Default::default()
+    });
+    assert_eq!(post.response_level, 1);
+    assert_eq!(post.tactic_count, 2);
+    assert!(post.log_e_total >= 1.32 && post.log_e_total <= 1.34);
+
+    // RC2-04: e_eff < 1.75 drops primary_tactic (no boost on DefenseEvasion at e=1.5).
+    let mut e04 = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    let _ = e04.ingest(&MeshObservation {
+        ts_ns: t0, plane: Plane::Kernel, tactic: Tactic::Recon, e_value: 1.0,
+        pid: 7004, start_ns: 7004, lineage_id: 7004, cause_key: 700401, ..Default::default()
+    });
+    let _ = e04.ingest(&MeshObservation {
+        ts_ns: t0 + 10 * SECOND, plane: Plane::Kernel, tactic: Tactic::Execution, e_value: 4.0,
+        pid: 7004, start_ns: 7004, lineage_id: 7004, cause_key: 700402, ..Default::default()
+    });
+    let v04 = e04.ingest(&MeshObservation {
+        ts_ns: t0 + 20 * SECOND, plane: Plane::Kernel, tactic: Tactic::DefenseEvasion, e_value: 1.5,
+        pid: 7004, start_ns: 7004, lineage_id: 7004, cause_key: 700403, ..Default::default()
+    });
+    assert!((v04.log_e_total - 1.2795).abs() < 1e-3, "expected ~1.2795, got {}", v04.log_e_total);
+}

@@ -178,6 +178,60 @@ class TestHearthMeshV2Core(unittest.TestCase):
             benign_role="container", taint_flags=rules.TAINT_IO_URING, cause_key=614101,
         ))
         self.assertLess(v14.response_level, 2)
+
+    def test_round2_blue_hardening_regressions(self) -> None:
+        import json
+        t0 = 7000 * SEC
+        key16 = b"0123456789abcdef"
+
+        # RC2-01: Reject pid=1 inside checkpoint cluster record & filter in summary()
+        pid1_blob = bridge.encode_checkpoint_envelope(
+            json.dumps({"clusters": [[0xAA13, 100, True, [[911013, 1, "kernel", "credential", 1.9, 100]]]]}).encode("utf-8"),
+            key16, now_boottime_ns=t0,
+        )
+        self.assertIsNone(bridge.verify_and_decode_checkpoint(pid1_blob, key16, now_boottime_ns=t0 + 5 * SEC))
+        cl = hearth_mesh._SessionCluster(session_key=0xAA13, last_seen_ns=t0, latched=True)
+        cl.records.append(hearth_mesh._ClusterRecord(911013, 1, rules.PLANE_KERNEL, rules.TAC_CREDENTIAL, 1.9, t0))
+        self.assertEqual(cl.summary(t0)[3], 0)
+
+        # RC2-06: Reject future saved_boottime_ns > now + 60s
+        fut_blob = bridge.encode_checkpoint_envelope(
+            b'{"clusters":[]}', key16, now_boottime_ns=t0 + 10_000 * SEC
+        )
+        self.assertIsNone(bridge.verify_and_decode_checkpoint(fut_blob, key16, now_boottime_ns=t0 + 5 * SEC))
+
+        # RC2-03: Double checkpoint RT preserves exact tactic_count=2 (no inflation to 3)
+        src = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        src.ingest(rules.MeshObservation(
+            ts_ns=t0, plane=rules.PLANE_KERNEL, tactic=rules.TAC_INITIAL_ACCESS,
+            e_value=2.0, pid=7002, start_ns=7002, lineage_id=7002, cause_key=700201,
+        ))
+        src.ingest(rules.MeshObservation(
+            ts_ns=t0 + 10 * SEC, plane=rules.PLANE_KERNEL, tactic=rules.TAC_EXECUTION,
+            e_value=2.5, pid=7002, start_ns=7002, lineage_id=7002, cause_key=700202,
+        ))
+        b1 = src.export_checkpoint(key16, now_boottime_ns=t0 + 15 * SEC)
+        mid = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        self.assertTrue(mid.import_checkpoint(b1, key16, now_boottime_ns=t0 + 20 * SEC))
+        b2 = mid.export_checkpoint(key16, now_boottime_ns=t0 + 25 * SEC)
+        dst = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        self.assertTrue(dst.import_checkpoint(b2, key16, now_boottime_ns=t0 + 30 * SEC))
+        post = dst.ingest(rules.MeshObservation(
+            ts_ns=t0 + 31 * SEC, plane=rules.PLANE_KERNEL, tactic=rules.TAC_CREDENTIAL,
+            e_value=2.5, pid=7002, start_ns=7002, lineage_id=7002, cause_key=700203,
+        ))
+        self.assertEqual(post.response_level, 1)
+        self.assertEqual(post.tactic_count, 2)
+
+        # RC2-05 & RC2-07: Malformed static e_value & quiet edge_kind="none" hit Tier-0 fast-path
+        eng_fp = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        for bad_e in (float("nan"), -5.0, float("inf"), 1.0, 1.25):
+            v = eng_fp.ingest(rules.MeshObservation(
+                ts_ns=t0, plane=rules.PLANE_STATIC, tactic=rules.TAC_EXECUTION,
+                e_value=bad_e, pid=7005, start_ns=7005, lineage_id=7005, cause_key=700501,
+            ))
+            self.assertTrue(v.skipped_fastpath)
+            self.assertEqual(v.cues, ())
         # All-null planes yield exactly 0.0 log-e
         self.assertAlmostEqual(rules.convex_mixture_log_e({}), 0.0, places=12)
         # Single-plane max cap stays strictly below R3_V2 (2.65)

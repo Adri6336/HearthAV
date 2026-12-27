@@ -1034,15 +1034,22 @@ def encode_checkpoint_envelope(
     return header + payload_bytes + mac
 
 
-def verify_and_decode_checkpoint(blob: bytes, key: bytes) -> dict[str, Any] | None:
+def verify_and_decode_checkpoint(
+    blob: bytes,
+    key: bytes,
+    *,
+    now_boottime_ns: int | None = None,
+) -> dict[str, Any] | None:
     """Verify HMAC-SHA256, envelope bounds, JSON finiteness, and schema fail-closed."""
     if not isinstance(blob, (bytes, bytearray)) or not isinstance(key, (bytes, bytearray)) or len(key) < 16:
         return None
     raw = bytes(blob)
     if len(raw) < _CHECKPOINT_HEADER_SIZE + _CHECKPOINT_HMAC_SIZE or len(raw) > CHECKPOINT_MAX_BYTES:
         return None
-    magic, ver, _boot_off, _saved_bt, plen = struct.unpack(_CHECKPOINT_HEADER_FMT, raw[:_CHECKPOINT_HEADER_SIZE])
+    magic, ver, _boot_off, saved_bt, plen = struct.unpack(_CHECKPOINT_HEADER_FMT, raw[:_CHECKPOINT_HEADER_SIZE])
     if magic != CHECKPOINT_MAGIC or ver != CHECKPOINT_VERSION:
+        return None
+    if now_boottime_ns is not None and saved_bt > max(1, int(now_boottime_ns)) + 60_000_000_000:
         return None
     if len(raw) != _CHECKPOINT_HEADER_SIZE + plen + _CHECKPOINT_HMAC_SIZE:
         return None
@@ -1120,7 +1127,7 @@ def verify_and_decode_checkpoint(blob: bytes, key: bytes) -> dict[str, Any] | No
             ck, pid, pl, tac, le_v, r_age = rr
             if (
                 not isinstance(ck, int) or isinstance(ck, bool) or ck < 0
-                or not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0
+                or not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1
                 or not isinstance(r_age, int) or isinstance(r_age, bool) or r_age < 0
                 or pl not in ORTHOGONAL_PLANES or tac not in VALID_TACTICS
                 or not isinstance(le_v, (int, float)) or isinstance(le_v, bool) or not math.isfinite(le_v)
