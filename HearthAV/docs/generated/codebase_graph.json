@@ -19448,6 +19448,12 @@
       "target": "research/immune_ml_v2"
     },
     {
+      "reason": "Reusable KVM VM lab packs Session 15 LunaTUI v1 (Dynamic Windowed Luna XP Terminal Installer, DA1-sentinel probing, cell-diff Mode 2026 compositor, Bliss rendering, 0 Hz SIGWINCH reflow, ?1002h battery mouse physics & Trojan Source hygiene) corpus & benchmarks into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "status": "allowlisted",
+      "target": "research/luna_tui_installer_v1"
+    },
+    {
       "reason": "Reusable KVM VM lab packs Session 5 HearthMem live process memory inspection corpus & benchmarks into ephemeral read-only guest workspaces.",
       "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
       "status": "allowlisted",

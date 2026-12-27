@@ -1,0 +1,88 @@
+{
+  "program": "LunaTUI v1 (Session 15)",
+  "status": "RUNNING",
+  "current_phase": "Step 1 \u00b7 Scientific Toolkit Initialized (Pre-Baseline)",
+  "vm_runs": 0,
+  "updated_at": "2026-12-27 22:44:49 UTC",
+  "kpis": [
+    {
+      "key": "composite_pct",
+      "label": "Composite",
+      "unit": "%",
+      "baseline": null,
+      "current": null,
+      "target": 98.0
+    },
+    {
+      "key": "probe_pct",
+      "label": "PROBE (H1)",
+      "unit": "%",
+      "baseline": null,
+      "current": null,
+      "target": 100.0
+    },
+    {
+      "key": "diff_pct",
+      "label": "DIFF (H2)",
+      "unit": "%",
+      "baseline": null,
+      "current": null,
+      "target": 100.0
+    },
+    {
+      "key": "aesth_pct",
+      "label": "AESTH (H3)",
+      "unit": "%",
+      "baseline": null,
+      "current": null,
+      "target": 100.0
+    },
+    {
+      "key": "reflow_pct",
+      "label": "REFLOW (H4)",
+      "unit": "%",
+      "baseline": null,
+      "current": null,
+      "target": 100.0
+    },
+    {
+      "key": "power_pct",
+      "label": "POWER (H5)",
+      "unit": "%",
+      "baseline": null,
+      "current": null,
+      "target": 100.0
+    },
+    {
+      "key": "interact_pct",
+      "label": "INTERACT (H5)",
+      "unit": "%",
+      "baseline": null,
+      "current": null,
+      "target": 100.0
+    },
+    {
+      "key": "compat_pct",
+      "label": "COMPAT (H6)",
+      "unit": "%",
+      "baseline": null,
+      "current": null,
+      "target": 100.0
+    },
+    {
+      "key": "sec_zreg_pct",
+      "label": "SEC_ZREG (H6)",
+      "unit": "%",
+      "baseline": null,
+      "current": null,
+      "target": 100.0
+    }
+  ],
+  "agents": [],
+  "git": {
+    "current_branch": "research/luna-tui-installer-v1",
+    "base_branch": "main",
+    "commits_ahead_of_main": 0,
+    "recent_commits": []
+  }
+}
