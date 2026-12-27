@@ -32,7 +32,7 @@ struct CliArgs {
 fn print_usage() {
     let _ = writeln!(
         std::io::stderr(),
-        "Usage: hearthboot-guardian --disk IMAGE [--tpm-ctx FILE | --tpm-device PATH [--tpm-latch]] \
+        "Usage: hearthboot-guardian --disk IMAGE [--tpm-ctx FILE | --tpm-device PATH [--tpm-policy FILE] [--tpm-latch]] \
          [--live-snap FILE] [--prev-baseline FILE] [--live-verify-key-hex HEX] \
          [--expected-release VER] [--require-live-snap] [--efivars-dir PATH] \
          [--apt-anchor-dir PATH --apt-keyring FILE] [--hearth-recovery-service FILE] \
@@ -45,6 +45,7 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
     let mut disk_path: Option<PathBuf> = None;
     let mut tpm_ctx_path: Option<PathBuf> = None;
     let mut tpm_device_path: Option<PathBuf> = None;
+    let mut tpm_policy_path: Option<PathBuf> = None;
     let mut tpm_latch_pcr11 = false;
     let mut live_snap_path: Option<PathBuf> = None;
     let mut prev_baseline_path: Option<PathBuf> = None;
@@ -93,6 +94,9 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
             }
             "--tpm-device" => {
                 tpm_device_path = Some(PathBuf::from(next_val(&mut i, "--tpm-device")?));
+            }
+            "--tpm-policy" => {
+                tpm_policy_path = Some(PathBuf::from(next_val(&mut i, "--tpm-policy")?));
             }
             "--tpm-latch" => {
                 tpm_latch_pcr11 = true;
@@ -161,6 +165,7 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
             disk_path,
             tpm_ctx_path,
             tpm_device_path,
+            tpm_policy_path,
             tpm_latch_pcr11,
             live_snap_path,
             prev_baseline_path,

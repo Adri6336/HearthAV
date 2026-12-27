@@ -492,6 +492,76 @@ class TestCrossViewSnap(unittest.TestCase):
         self.assertTrue(v_luks["valid"], v_luks)
         self.assertEqual(v_luks["findings"], [])
 
+    def test_tpm2_lsk_and_crossview_compatible_without_secure_boot_uefi_off_and_legacy_bios(
+        self,
+    ) -> None:
+        from test_tpm2_lsk import MockTpm2WireTransport
+
+        tpm_secret = b"tpm2-nosb-hardware-lsk-32-bytes!"
+
+        # 1. UEFI host with Secure Boot DISABLED (SecureBoot=0, no PK/db enrolled)
+        self._write(
+            f"sys/firmware/efi/efivars/SecureBoot-{snap.EFI_GLOBAL_GUID}",
+            b"\x06\x00\x00\x00\x00",
+        )
+        mock_uefi = MockTpm2WireTransport(tpm_secret)
+        doc_uefi_off = snap.collect_live_snapshot(
+            self.root,
+            quiesced=True,
+            tpm_transport=mock_uefi,
+            require_tpm=True,
+        )
+        self.assertTrue(doc_uefi_off["tpm_backed"])
+        self.assertEqual(doc_uefi_off["live_claims"]["efi_secure_boot"], 0)
+        self.assertNotIn("efi_pk_sha256", doc_uefi_off["live_claims"])
+        self.assertNotIn("efi_db_sha256", doc_uefi_off["live_claims"])
+        v_uefi = snap.verify_live_snapshot(doc_uefi_off, verify_key=tpm_secret)
+        self.assertTrue(v_uefi["valid"], v_uefi)
+        self.assertEqual(v_uefi["findings"], [])
+
+        v_off_uefi = hb_cv.extract_offline_view_from_directory(str(self.root), tier_a_only=True)
+        rep_uefi = hb_cv.triangulate_crossview(
+            doc_uefi_off,
+            v_off_uefi,
+            offline_firmware_state={"efi_secure_boot": 0},
+        )
+        self.assertEqual(rep_uefi["verdict"], "CLEAN", rep_uefi)
+        self.assertEqual(rep_uefi["exit_code"], 0)
+        self.assertEqual(rep_uefi["finding_count"], 0)
+
+        # 2. Legacy BIOS / CSM host (NO /sys/firmware/efi at all) with discrete/fTPM 2.0
+        efi_dir = self.root / "sys/firmware/efi"
+        for p in sorted(efi_dir.rglob("*"), reverse=True):
+            if p.is_file() or p.is_symlink():
+                p.unlink()
+            elif p.is_dir():
+                p.rmdir()
+        efi_dir.rmdir()
+
+        mock_bios = MockTpm2WireTransport(tpm_secret)
+        doc_bios = snap.collect_live_snapshot(
+            self.root,
+            quiesced=True,
+            tpm_transport=mock_bios,
+            require_tpm=True,
+        )
+        self.assertTrue(doc_bios["tpm_backed"])
+        self.assertNotIn("efi_secure_boot", doc_bios["live_claims"])
+        self.assertEqual(doc_bios["live_claims"]["luks_active_keyslots"], [])
+        v_bios = snap.verify_live_snapshot(doc_bios, verify_key=tpm_secret)
+        self.assertTrue(v_bios["valid"], v_bios)
+        self.assertEqual(v_bios["findings"], [])
+
+        v_off_bios = hb_cv.extract_offline_view_from_directory(str(self.root), tier_a_only=True)
+        rep_bios = hb_cv.triangulate_crossview(
+            doc_bios,
+            v_off_bios,
+            offline_firmware_state={},
+        )
+        self.assertEqual(rep_bios["verdict"], "CLEAN", rep_bios)
+        self.assertEqual(rep_bios["exit_code"], 0)
+        self.assertEqual(rep_bios["finding_count"], 0)
+
 
 class TestGuardOfflineScanRecommendation(unittest.TestCase):
     def setUp(self) -> None:

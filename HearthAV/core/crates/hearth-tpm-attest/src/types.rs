@@ -50,7 +50,7 @@ pub const SAS_WORDLIST: [&str; 64] = [
     "timber", "topaz", "trident", "tundra", "umbra", "velvet", "willow", "zephyr",
 ];
 
-/// UEFI Secure Boot provisioning profile.
+/// Firmware / measured-boot provisioning profile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SecureBootProfile {
     /// Profile A: Custom PK / KEK / db direct UKI verification (PCRs {0, 2, 4, 7, 8, 9, 11}).
@@ -59,35 +59,62 @@ pub enum SecureBootProfile {
     /// Profile B: Distro Shim + MokList verification (adds PCR 14).
     #[serde(rename = "B")]
     ProfileB,
+    /// Profile C: Measured Boot without UEFI Secure Boot (works on UEFI with Secure Boot OFF
+    /// and Legacy BIOS + TPM 2.0; binds PCRs {0, 2, 4, 8, 9, 11} without requiring PCR 7/14
+    /// or firmware Authenticode enforcement).
+    #[serde(
+        rename = "C",
+        alias = "measured_no_secure_boot",
+        alias = "no_secure_boot"
+    )]
+    MeasuredNoSecureBoot,
 }
 
 impl SecureBootProfile {
-    /// Parse profile string loosely (`"A"`, `"A_custom_pk"`, `"B"`, `"B_shim_mok"`).
+    /// Parse profile string loosely (`"A"`, `"B"`, `"C"`, `"no_secure_boot"`, `"bios"`).
     #[must_use]
     pub fn from_str_loose(raw: &str) -> Self {
         let up = raw.trim().to_ascii_uppercase();
-        if up.starts_with('B') || up.contains("SHIM") || up.contains("MOK") {
+        if up == "C"
+            || up.starts_with("C_")
+            || up.contains("NO_SECURE_BOOT")
+            || up.contains("NO_SB")
+            || up.contains("MEASURED")
+            || up.contains("BIOS")
+            || up.contains("LEGACY")
+            || up.contains("UNSIGNED")
+        {
+            Self::MeasuredNoSecureBoot
+        } else if up.starts_with('B') || up.contains("SHIM") || up.contains("MOK") {
             Self::ProfileB
         } else {
             Self::ProfileA
         }
     }
 
-    /// Canonical short label (`"A"` or `"B"`).
+    /// Canonical short label (`"A"`, `"B"`, or `"C"`).
     #[must_use]
     pub const fn short_name(self) -> &'static str {
         match self {
             Self::ProfileA => "A",
             Self::ProfileB => "B",
+            Self::MeasuredNoSecureBoot => "C",
         }
     }
 
-    /// Enrolled platform PCR indices for this Secure Boot profile.
+    /// Whether firmware UEFI Secure Boot enforcement is required for this profile.
+    #[must_use]
+    pub const fn requires_secure_boot(self) -> bool {
+        matches!(self, Self::ProfileA | Self::ProfileB)
+    }
+
+    /// Enrolled platform PCR indices for this boot profile.
     #[must_use]
     pub fn platform_pcr_indices(self) -> Vec<u8> {
         match self {
             Self::ProfileA => vec![0, 2, 7, 8, 9],
             Self::ProfileB => vec![0, 2, 7, 8, 9, 14],
+            Self::MeasuredNoSecureBoot => vec![0, 2, 8, 9],
         }
     }
 }

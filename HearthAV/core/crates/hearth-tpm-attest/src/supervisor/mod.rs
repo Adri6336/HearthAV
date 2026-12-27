@@ -261,7 +261,7 @@ impl UefiFirmware {
             dbx_digests: BTreeSet::new(),
             mok_pubkeys,
             shim_digest: sha256_bytes(shim_image),
-            secure_boot_enabled: true,
+            secure_boot_enabled: profile.requires_secure_boot(),
             non_clearing_bootnext_quirk,
             boot_order: vec!["0001".to_owned(), "0002".to_owned()],
             boot_entries,
@@ -330,12 +330,18 @@ impl UefiFirmware {
     }
 
     fn verify_uki_secure_boot(&self, uki: &GuardianUki) -> Result<(), SecureBootError> {
-        if !self.secure_boot_enabled {
-            return Err(SecureBootError::Disabled);
-        }
         let auth_dig = uki.authenticode_digest();
         if self.dbx_digests.contains(&auth_dig) {
             return Err(SecureBootError::RevokedInDbx);
+        }
+        if !self.profile.requires_secure_boot() {
+            // Profile C (MeasuredNoSecureBoot): UEFI Secure Boot is intentionally absent/off
+            // (UEFI-SB-off or Legacy BIOS); cryptographic integrity is anchored by TPM 2.0
+            // measured PCRs {0, 2, 4, 8, 9, 11}, PolicyNV anti-rollback, and PolicyAuthorize.
+            return Ok(());
+        }
+        if !self.secure_boot_enabled {
+            return Err(SecureBootError::Disabled);
         }
         match self.profile {
             SecureBootProfile::ProfileA => {
@@ -352,6 +358,7 @@ impl UefiFirmware {
                     ));
                 }
             }
+            SecureBootProfile::MeasuredNoSecureBoot => return Ok(()),
         }
         if !ed25519_verify(&uki.signer_pub_bytes, &auth_dig, &uki.authenticode_sig) {
             return Err(SecureBootError::InvalidAuthenticodeSignature);
@@ -857,6 +864,7 @@ impl HearthBootSupervisor {
         let check_pcrs: Vec<u8> = match enrollment.profile {
             SecureBootProfile::ProfileA => vec![0, 2, 7],
             SecureBootProfile::ProfileB => vec![0, 2, 7, 14],
+            SecureBootProfile::MeasuredNoSecureBoot => vec![0, 2],
         };
         let current = tpm.pcr_read(&check_pcrs)?;
         let mut drifted = Vec::new();

@@ -19,7 +19,7 @@ pub mod stage3;
 pub mod stage4;
 pub mod stage5;
 
-use crate::stage0::execute_stage0_with_device;
+use crate::stage0::execute_stage0_with_policy;
 use crate::stage1::execute_stage1;
 use crate::stage2::execute_stage2;
 use crate::stage3::execute_stage3;
@@ -42,6 +42,7 @@ pub struct GuardianConfig {
     pub disk_path: PathBuf,
     pub tpm_ctx_path: Option<PathBuf>,
     pub tpm_device_path: Option<PathBuf>,
+    pub tpm_policy_path: Option<PathBuf>,
     pub tpm_latch_pcr11: bool,
     pub live_snap_path: Option<PathBuf>,
     pub prev_baseline_path: Option<PathBuf>,
@@ -64,6 +65,7 @@ impl GuardianConfig {
             disk_path,
             tpm_ctx_path: None,
             tpm_device_path: None,
+            tpm_policy_path: None,
             tpm_latch_pcr11: false,
             live_snap_path: None,
             prev_baseline_path: None,
@@ -219,9 +221,10 @@ pub fn run_guardian_scan(cfg: &GuardianConfig) -> GuardianScanOutput {
     // STAGE 0: Pre-OS TPM 2.0 Attestation & Irreversible Phase-0 PCR 11 Latch
     //          (EXECUTED STRICTLY BEFORE READING ANY TARGET DISK BYTE!)
     // =========================================================================
-    let stage0_summary = execute_stage0_with_device(
+    let stage0_summary = execute_stage0_with_policy(
         cfg.tpm_ctx_path.as_deref(),
         cfg.tpm_device_path.as_deref(),
+        cfg.tpm_policy_path.as_deref(),
         cfg.tpm_latch_pcr11,
         &mut queue,
     );
@@ -648,6 +651,180 @@ mod tests {
             .collect();
         // All 5 fields drifted: efi_secure_boot, efi_pk_sha256, efi_db_sha256, efi_boot_order, luks_active_keyslots
         assert_eq!(fw_findings.len(), 5, "expected 5 CV_FIRMWARE_BOOT_DRIFT findings: {fw_findings:?}");
+        Ok(())
+    }
+
+    #[test]
+    fn test_offline_firmware_state_clean_without_secure_boot_uefi_off_and_legacy_bios(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        use hearth_crossview::{sign_live_snapshot, PkgView, SNAPSHOT_SCHEMA};
+        use hearth_rawfs::types::{RawFsReport, ScanStats, Verdict as RawVerdict};
+        use serde_json::json;
+
+        let base = std::env::temp_dir().join(format!(
+            "hearth_guardian_no_sb_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        let efidir_sb_off = base.join("efivars_sb_off");
+        std::fs::create_dir_all(&efidir_sb_off)?;
+        // UEFI host with Secure Boot disabled and NO PK/db enrolled
+        std::fs::write(
+            efidir_sb_off.join(format!("SecureBoot-{EFI_GLOBAL_GUID}")),
+            [0x06, 0x00, 0x00, 0x00, 0x00],
+        )?;
+
+        let rawfs_no_luks = RawFsReport {
+            schema_version: "1.0.0".to_string(),
+            engine: "hearth-rawfs".to_string(),
+            native_accel: true,
+            target_path: "disk.img".to_string(),
+            image_size_bytes: 65536,
+            image_type: "gpt_disk".to_string(),
+            verdict: RawVerdict::Clean,
+            exit_code: 0,
+            gaps_present: false,
+            incomplete: false,
+            elapsed_seconds: 0.001,
+            indicators: Vec::new(),
+            findings: Vec::new(),
+            gaps: Vec::new(),
+            partitions: Vec::new(),
+            luks_volumes: Vec::new(),
+            stats: ScanStats::default(),
+            carved_payloads: Vec::new(),
+        };
+
+        let key = b"0123456789abcdef0123456789abcdef";
+        let v_off = OfflineView::default();
+        let v_pkg = PkgView::new();
+
+        // Case 1: UEFI with Secure Boot OFF (efi_secure_boot = 0 on both live & offline) -> CLEAN!
+        let fw_sb_off = collect_offline_firmware_state(Some(&efidir_sb_off), &rawfs_no_luks, None);
+        assert_eq!(fw_sb_off.get("efi_secure_boot"), Some(&Value::from(0)));
+        assert!(!fw_sb_off.contains_key("efi_pk_sha256"));
+        assert!(!fw_sb_off.contains_key("efi_db_sha256"));
+
+        let live_sb_off = sign_live_snapshot(
+            &json!({
+                "schema": SNAPSHOT_SCHEMA,
+                "snap_seq": 1,
+                "prev_snap_sha256": "0".repeat(64),
+                "utc_epoch_ns": 1_700_007_200_000_000_000u64,
+                "quiesced": true,
+                "live_claims": {
+                    "efi_secure_boot": 0,
+                    "luks_active_keyslots": []
+                },
+                "tier_a_inventory": []
+            }),
+            key,
+            "HMAC-SHA256-LSK",
+            "0x81000042",
+        )?;
+        let snap_sb_off = base.join("live_sb_off.json");
+        std::fs::write(&snap_sb_off, serde_json::to_vec(&live_sb_off)?)?;
+        let mut q1 = default_guardian_queue();
+        let s3_sb_off = execute_stage3(
+            Some(&v_off),
+            &v_pkg,
+            None,
+            Some(&snap_sb_off),
+            None,
+            Some(key),
+            true,
+            Some(&fw_sb_off),
+            None,
+            None,
+            &mut q1,
+        );
+        assert_eq!(s3_sb_off.verdict.as_deref(), Some("CLEAN"));
+        assert_eq!(s3_sb_off.finding_count, 0);
+        assert_eq!(s3_sb_off.gap_count, 0);
+
+        // Case 2: Rootkit on UEFI-SB-off lies in V_live claiming SecureBoot=1 -> STILL CRITICAL!
+        let live_spoof = sign_live_snapshot(
+            &json!({
+                "schema": SNAPSHOT_SCHEMA,
+                "snap_seq": 2,
+                "prev_snap_sha256": "0".repeat(64),
+                "utc_epoch_ns": 1_700_007_300_000_000_000u64,
+                "quiesced": true,
+                "live_claims": {
+                    "efi_secure_boot": 1,
+                    "luks_active_keyslots": []
+                },
+                "tier_a_inventory": []
+            }),
+            key,
+            "HMAC-SHA256-LSK",
+            "0x81000042",
+        )?;
+        let snap_spoof = base.join("live_spoof.json");
+        std::fs::write(&snap_spoof, serde_json::to_vec(&live_spoof)?)?;
+        let mut q2 = default_guardian_queue();
+        let s3_spoof = execute_stage3(
+            Some(&v_off),
+            &v_pkg,
+            None,
+            Some(&snap_spoof),
+            None,
+            Some(key),
+            true,
+            Some(&fw_sb_off),
+            None,
+            None,
+            &mut q2,
+        );
+        assert_eq!(s3_spoof.verdict.as_deref(), Some("CRITICAL_COMPROMISE"));
+        assert!(q2
+            .all_findings(false)
+            .iter()
+            .any(|f| f.code == "CV_FIRMWARE_BOOT_DRIFT"));
+
+        // Case 3: Legacy BIOS / CSM (no /sys/firmware/efi at all, empty efivars dir) -> CLEAN!
+        let empty_efidir = base.join("no_efi");
+        std::fs::create_dir_all(&empty_efidir)?;
+        let fw_bios = collect_offline_firmware_state(Some(&empty_efidir), &rawfs_no_luks, None);
+        assert!(fw_bios.is_empty());
+
+        let live_bios = sign_live_snapshot(
+            &json!({
+                "schema": SNAPSHOT_SCHEMA,
+                "snap_seq": 1,
+                "prev_snap_sha256": "0".repeat(64),
+                "utc_epoch_ns": 1_700_007_400_000_000_000u64,
+                "quiesced": true,
+                "live_claims": {
+                    "uid0_accounts": ["root"],
+                    "luks_active_keyslots": []
+                },
+                "tier_a_inventory": []
+            }),
+            key,
+            "HMAC-SHA256-LSK",
+            "0x81000042",
+        )?;
+        let snap_bios = base.join("live_bios.json");
+        std::fs::write(&snap_bios, serde_json::to_vec(&live_bios)?)?;
+        let mut q3 = default_guardian_queue();
+        let s3_bios = execute_stage3(
+            Some(&v_off),
+            &v_pkg,
+            None,
+            Some(&snap_bios),
+            None,
+            Some(key),
+            true,
+            None,
+            None,
+            None,
+            &mut q3,
+        );
+        let _ = std::fs::remove_dir_all(&base);
+        assert_eq!(s3_bios.verdict.as_deref(), Some("CLEAN"));
+        assert_eq!(s3_bios.finding_count, 0);
+        assert_eq!(s3_bios.gap_count, 0);
         Ok(())
     }
 }

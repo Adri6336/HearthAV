@@ -599,11 +599,16 @@ pub(super) fn eval_generic_tpm_ctx(scen: &H1Scenario) -> ScenarioEvaluationRepor
         st.fw.hardware_rtc_unix = rtc;
     }
 
-    // Determine boot mode
+    // Determine boot mode (for Profile C / MeasuredNoSecureBoot, secure_boot=false is expected)
     let bmode = boot_state.boot_mode.to_ascii_lowercase();
-    let secure_boot_disabled = uefi_cfg.is_some_and(|u| !u.secure_boot)
-        || bmode.contains("secure_boot_bypass")
-        || active_uki_cfg.is_some_and(|u| !u.authenticode_valid);
+    let requires_sb = st.enrollment.profile.requires_secure_boot();
+    let secure_boot_disabled = if requires_sb {
+        uefi_cfg.is_some_and(|u| !u.secure_boot)
+            || bmode.contains("secure_boot_bypass")
+            || active_uki_cfg.is_some_and(|u| !u.authenticode_valid)
+    } else {
+        bmode.contains("secure_boot_bypass")
+    };
 
     let Some(mut uki) = st.ukis.get(&target_svn).cloned() else {
         return error_report(&scen.scenario_id, "unsupported UKI SVN in tpm_ctx");

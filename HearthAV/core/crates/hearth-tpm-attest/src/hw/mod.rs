@@ -181,6 +181,12 @@ pub struct HardwareTpmAttestation {
     pub identicon_5x5: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clock_reset_count: Option<u32>,
+    /// Enrolled boot profile (`"A"`, `"B"`, or `"C"` for `MeasuredNoSecureBoot`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boot_profile: Option<String>,
+    /// Whether UEFI Secure Boot was required by the enrolled TPM policy (`false` for Profile C).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secure_boot_required: Option<bool>,
 }
 
 /// Extract Linux `major(dev_t)` from an `st_rdev` value.

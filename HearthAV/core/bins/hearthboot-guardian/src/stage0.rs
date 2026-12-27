@@ -5,8 +5,8 @@
 
 use hearth_crossview::{PrioritizedFindingQueue, SeverityTier};
 use hearth_tpm_attest::{
-    evaluate_h1_json, probe_hardware_tpm, HardwareTpmAttestation, Phase0Status,
-    ScenarioEvaluationReport,
+    attest_hardware_tpm, evaluate_h1_json, probe_hardware_tpm, HardwareEnrollmentPolicy,
+    HardwareTpmAttestation, Phase0Status, ScenarioEvaluationReport,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -113,11 +113,16 @@ pub fn summarize_hardware_probe(
     }
 
     if att.baseline_verified && att.status == Some(Phase0Status::AttestedAndLatched) {
+        let profile_label = match (&att.boot_profile, att.secure_boot_required) {
+            (Some(bp), Some(false)) => format!("hardware:{}:profile_{bp}_measured_no_sb", att.device_path),
+            (Some(bp), _) => format!("hardware:{}:profile_{bp}", att.device_path),
+            _ => format!("hardware:{}", att.device_path),
+        };
         return Stage0Summary {
             status: "ATTESTED_AND_LATCHED".to_string(),
             scenario_id: None,
             verdict: Some("CLEAN".to_string()),
-            profile: Some(format!("hardware:{}", att.device_path)),
+            profile: Some(profile_label),
             uki_svn: None,
             nv_min_ver: att.nv_min_ver,
             scan_epoch: att.nv_scan_epoch,
@@ -162,9 +167,44 @@ pub fn execute_stage0_with_device(
     tpm_latch_pcr11: bool,
     queue: &mut PrioritizedFindingQueue,
 ) -> Stage0Summary {
+    execute_stage0_with_policy(tpm_ctx_path, tpm_device_path, None, tpm_latch_pcr11, queue)
+}
+
+/// Execute Stage 0 TPM 2.0 attestation with an optional enrolled [`HardwareEnrollmentPolicy`]
+/// (`--tpm-policy FILE`, supporting Secure Boot Profiles A/B AND Profile C `MeasuredNoSecureBoot`
+/// on UEFI-without-Secure-Boot and Legacy BIOS + TPM 2.0 systems).
+pub fn execute_stage0_with_policy(
+    tpm_ctx_path: Option<&Path>,
+    tpm_device_path: Option<&Path>,
+    tpm_policy_path: Option<&Path>,
+    tpm_latch_pcr11: bool,
+    queue: &mut PrioritizedFindingQueue,
+) -> Stage0Summary {
     if tpm_ctx_path.is_none() {
         if let Some(dev_path) = tpm_device_path {
-            return match probe_hardware_tpm(dev_path, tpm_latch_pcr11) {
+            let hw_res = if let Some(pol_path) = tpm_policy_path {
+                match std::fs::read_to_string(pol_path) {
+                    Ok(raw) => match serde_json::from_str::<HardwareEnrollmentPolicy>(&raw) {
+                        Ok(mut pol) => {
+                            if tpm_latch_pcr11 {
+                                pol.latch_pcr11 = true;
+                            }
+                            attest_hardware_tpm(dev_path, &pol)
+                        }
+                        Err(e) => Err(hearth_tpm_attest::TpmError::HardwareProtocol(format!(
+                            "invalid --tpm-policy JSON '{}': {e}",
+                            pol_path.display()
+                        ))),
+                    },
+                    Err(e) => Err(hearth_tpm_attest::TpmError::HardwareIo(format!(
+                        "failed to read --tpm-policy '{}': {e}",
+                        pol_path.display()
+                    ))),
+                }
+            } else {
+                probe_hardware_tpm(dev_path, tpm_latch_pcr11)
+            };
+            return match hw_res {
                 Ok(att) => summarize_hardware_probe(att, queue),
                 Err(err) => {
                     let mut ev = Map::new();
@@ -427,6 +467,8 @@ mod tests {
             sas_words: None,
             identicon_5x5: None,
             clock_reset_count: None,
+            boot_profile: None,
+            secure_boot_required: None,
         };
         let mut queue = PrioritizedFindingQueue::default();
         let summary = summarize_hardware_probe(att, &mut queue);
@@ -463,6 +505,85 @@ mod tests {
         assert_eq!(summary.verdict.as_deref(), Some("HIGH_RISK"));
         assert!(!summary.luks_prompt_allowed);
         assert!(!summary.proof_seed_zeroized);
+        assert!(queue
+            .all_findings(false)
+            .iter()
+            .any(|f| f.code == "TPM_HW_ACCESS_ERROR"));
+    }
+
+    #[test]
+    fn test_stage0_profile_c_hardware_attestation_summary_labels_measured_no_sb() {
+        let mut pcrs = BTreeMap::new();
+        for idx in [0u8, 2, 4, 8, 9, 11] {
+            pcrs.insert(idx, "aa".repeat(32));
+        }
+        let att = HardwareTpmAttestation {
+            device_path: "/dev/tpmrm0".to_string(),
+            pcr_sha256_hex: pcrs,
+            pcr11_before_latch_hex: "00".repeat(32),
+            pcr11_after_latch_hex: "bb".repeat(32),
+            phase0_latched: true,
+            nv_min_ver: Some(2),
+            nv_scan_epoch: Some(43),
+            nv_min_ver_error: None,
+            nv_scan_epoch_error: None,
+            hw_nonce_hex: "a5".repeat(32),
+            baseline_verified: true,
+            status: Some(Phase0Status::AttestedAndLatched),
+            quote_verified: Some(true),
+            ak_pub_sha256: Some("cc".repeat(32)),
+            pcr_digest_hex: Some("dd".repeat(32)),
+            policy_digest_hex: Some("ee".repeat(32)),
+            proof_seed_zeroized: Some(true),
+            luks_prompt_allowed: Some(true),
+            epoch_hotp: Some("123456".to_string()),
+            personal_canary: Some("cedar-quartz-beacon".to_string()),
+            sas_words: Some(["oak".into(), "pine".into(), "flint".into()]),
+            identicon_5x5: None,
+            clock_reset_count: Some(7),
+            boot_profile: Some("C".to_string()),
+            secure_boot_required: Some(false),
+        };
+        let mut queue = PrioritizedFindingQueue::default();
+        let summary = summarize_hardware_probe(att, &mut queue);
+
+        assert_eq!(summary.status, "ATTESTED_AND_LATCHED");
+        assert_eq!(summary.verdict.as_deref(), Some("CLEAN"));
+        assert_eq!(
+            summary.profile.as_deref(),
+            Some("hardware:/dev/tpmrm0:profile_C_measured_no_sb")
+        );
+        assert!(summary.phase0_latched);
+        assert!(summary.proof_seed_zeroized);
+        assert!(summary.luks_prompt_allowed);
+        assert!(summary.indicators.is_empty());
+        assert!(queue.all_gaps().is_empty());
+    }
+
+    #[test]
+    fn test_stage0_execute_with_invalid_tpm_policy_fails_closed() {
+        let tmp_dev = std::env::temp_dir().join(format!(
+            "hearth_stage0_pol_dev_{}",
+            std::process::id()
+        ));
+        let tmp_pol = std::env::temp_dir().join(format!(
+            "hearth_stage0_bad_pol_{}.json",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&tmp_dev);
+        let _ = std::fs::remove_file(&tmp_pol);
+        std::fs::write(&tmp_dev, b"fake").unwrap();
+        std::fs::write(&tmp_pol, b"{ invalid json").unwrap();
+
+        let mut queue = PrioritizedFindingQueue::default();
+        let summary =
+            execute_stage0_with_policy(None, Some(&tmp_dev), Some(&tmp_pol), true, &mut queue);
+        let _ = std::fs::remove_file(&tmp_dev);
+        let _ = std::fs::remove_file(&tmp_pol);
+
+        assert_eq!(summary.status, "ERROR_HARDWARE_TPM");
+        assert_eq!(summary.verdict.as_deref(), Some("HIGH_RISK"));
+        assert!(!summary.luks_prompt_allowed);
         assert!(queue
             .all_findings(false)
             .iter()

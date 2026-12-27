@@ -17,9 +17,9 @@ use crate::tpm2::{
     phase0_latch_digest, render_identicon_5x5, sha256_bytes, unseal_personal_canary,
 };
 use crate::types::{
-    Digest32, Phase0Status, PolicyNvOp, SealedCanaryBlob, TpmError, GUARDIAN_AK_HANDLE,
-    NV_MIN_VER_INDEX, NV_SCAN_EPOCH_INDEX, PROOF_SEED_HANDLE, SRK_HANDLE, TPM2_GENERATED_VALUE,
-    TPM2_ST_ATTEST_QUOTE,
+    Digest32, Phase0Status, PolicyNvOp, SealedCanaryBlob, SecureBootProfile, TpmError,
+    GUARDIAN_AK_HANDLE, NV_MIN_VER_INDEX, NV_SCAN_EPOCH_INDEX, PROOF_SEED_HANDLE, SRK_HANDLE,
+    TPM2_GENERATED_VALUE, TPM2_ST_ATTEST_QUOTE,
 };
 use aws_lc_rs::signature::{
     self, EcdsaCurve, EcdsaSignatureFormat, EcdsaVerificationAlgorithm, UnparsedPublicKey,
@@ -61,6 +61,27 @@ pub struct HardwareEnrollmentPolicy {
     /// Whether to execute the irreversible `PCR 11` hardware latch (always `true` in production).
     #[serde(default = "default_true")]
     pub latch_pcr11: bool,
+    /// Optional explicit boot profile (`ProfileA`, `ProfileB`, or `MeasuredNoSecureBoot` `"C"`
+    /// for OSes without UEFI Secure Boot, including Legacy BIOS and UEFI-with-SB-off).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boot_profile: Option<SecureBootProfile>,
+}
+
+impl HardwareEnrollmentPolicy {
+    /// Resolve the effective boot profile (explicit `boot_profile` or inferred from enrolled PCRs).
+    #[must_use]
+    pub fn effective_profile(&self) -> SecureBootProfile {
+        if let Some(p) = self.boot_profile {
+            return p;
+        }
+        if self.platform_pcr_indices.contains(&14) {
+            SecureBootProfile::ProfileB
+        } else if self.platform_pcr_indices.contains(&7) {
+            SecureBootProfile::ProfileA
+        } else {
+            SecureBootProfile::MeasuredNoSecureBoot
+        }
+    }
 }
 
 const fn default_true() -> bool {
@@ -181,6 +202,8 @@ pub fn probe_hardware_tpm_with_client<T: Read + Write>(
         sas_words: None,
         identicon_5x5: None,
         clock_reset_count: None,
+        boot_profile: None,
+        secure_boot_required: None,
     })
 }
 
@@ -394,6 +417,28 @@ pub fn attest_hardware_tpm_with_client<T: Read + Write>(
     let nv_epoch_pub = client.nv_read_public(NV_SCAN_EPOCH_INDEX)?;
 
     // 3. Read pre-latch PCRs and check platform + UKI PCRs
+    if policy.platform_pcr_indices.is_empty() {
+        return Err(TpmError::HardwareProtocol(
+            "HardwareEnrollmentPolicy must bind at least one platform PCR".to_string(),
+        ));
+    }
+    if let Some(explicit_profile) = policy.boot_profile {
+        if explicit_profile.requires_secure_boot() && !policy.platform_pcr_indices.contains(&7) {
+            return Err(TpmError::HardwareProtocol(format!(
+                "Profile {} HardwareEnrollmentPolicy requires PCR 7 in platform_pcr_indices",
+                explicit_profile.short_name()
+            )));
+        }
+        if explicit_profile == SecureBootProfile::ProfileB
+            && !policy.platform_pcr_indices.contains(&14)
+        {
+            return Err(TpmError::HardwareProtocol(
+                "Profile B HardwareEnrollmentPolicy requires PCR 14 in platform_pcr_indices"
+                    .to_string(),
+            ));
+        }
+    }
+    let eff_profile = policy.effective_profile();
     let mut all_pcr_set: BTreeSet<u8> = policy.platform_pcr_indices.iter().copied().collect();
     all_pcr_set.insert(4);
     all_pcr_set.insert(11);
@@ -561,6 +606,8 @@ pub fn attest_hardware_tpm_with_client<T: Read + Write>(
         sas_words: Some(sas_words),
         identicon_5x5: Some(identicon_5x5),
         clock_reset_count: Some(verified_attest.clock_info.reset_count),
+        boot_profile: Some(eff_profile.short_name().to_string()),
+        secure_boot_required: Some(eff_profile.requires_secure_boot()),
     })
 }
 

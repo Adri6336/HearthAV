@@ -386,6 +386,17 @@ impl MockWireTpm {
 
     /// Provision `PROOF_SEED_HANDLE` policy and return a matching [`HardwareEnrollmentPolicy`].
     fn provision_enrollment(&mut self, uki_svn: u64) -> (HardwareEnrollmentPolicy, Vec<u8>) {
+        self.provision_enrollment_for_pcrs(uki_svn, None, vec![0u8, 2, 7, 8, 9])
+    }
+
+    /// Provision `PROOF_SEED_HANDLE` policy for an explicit profile & platform PCR set
+    /// (supporting Secure Boot Profiles A/B AND Profile C `MeasuredNoSecureBoot` without PCR 7/14).
+    fn provision_enrollment_for_pcrs(
+        &mut self,
+        uki_svn: u64,
+        boot_profile: Option<crate::types::SecureBootProfile>,
+        platform_pcr_indices: Vec<u8>,
+    ) -> (HardwareEnrollmentPolicy, Vec<u8>) {
         // Generate PolicyAuthorize authority keypair (ECDSA P-256)
         let alg = EcdsaSigningAlgorithm::get(
             EcdsaCurve::P256,
@@ -434,7 +445,6 @@ impl MockWireTpm {
             s: raw_sig.as_ref().get(32..64).unwrap().to_vec(),
         };
 
-        let platform_pcr_indices = vec![0u8, 2, 7, 8, 9];
         let mut enrolled_platform_pcrs = BTreeMap::new();
         for &idx in &platform_pcr_indices {
             enrolled_platform_pcrs.insert(idx, *self.pcrs.get(usize::from(idx)).unwrap());
@@ -465,6 +475,7 @@ impl MockWireTpm {
             expected_guardian_policy: guardian_policy,
             sealed_canary: Some(sealed_canary),
             latch_pcr11: true,
+            boot_profile,
         };
         (policy, self.proof_seed.clone())
     }
@@ -1403,5 +1414,120 @@ fn test_hw_attestation_rejects_plaintext_unseal_tampered_pcr_bad_ticket_replay_a
         assert!(matches!(err, Err(TpmError::PolicyNvDenied { .. })));
         assert!(client.transport().sessions.is_empty());
         assert!(!client.transport().wire_contains_secret(&secret_seed));
+    }
+}
+
+#[test]
+fn test_hw_tpm_measured_no_secure_boot_bios_and_uefi_off_and_anti_downgrade() {
+    use crate::types::SecureBootProfile;
+
+    // 1. Legacy BIOS / CSM + discrete/fTPM 2.0 (PCR 7 == ZERO, PCR 14 == ZERO)
+    //    AND UEFI with Secure Boot OFF (PCR 7 == SB_OFF_HASH, PCR 14 == ZERO)
+    for (label, pcr7_val) in [
+        ("legacy_bios_zero_pcr7", [0u8; 32]),
+        ("uefi_secure_boot_off", sha256_bytes(b"uefi-secure-boot-disabled-no-pk")),
+    ] {
+        let mut mock = MockWireTpm::new();
+        mock.pcrs[7] = pcr7_val;
+        mock.pcrs[14] = [0u8; 32];
+        let (policy, secret_seed) = mock.provision_enrollment_for_pcrs(
+            2,
+            Some(SecureBootProfile::MeasuredNoSecureBoot),
+            SecureBootProfile::MeasuredNoSecureBoot.platform_pcr_indices(),
+        );
+        assert_eq!(policy.platform_pcr_indices, vec![0, 2, 8, 9]);
+        assert!(!policy.platform_pcr_indices.contains(&7));
+        assert!(!policy.platform_pcr_indices.contains(&14));
+
+        let mut client = HardwareTpmClient::new(mock);
+        let att = attest_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", &policy)
+            .unwrap_or_else(|e| panic!("Profile C attestation failed for {label}: {e}"));
+        assert!(att.baseline_verified);
+        assert_eq!(att.status, Some(Phase0Status::AttestedAndLatched));
+        assert_eq!(att.boot_profile.as_deref(), Some("C"));
+        assert_eq!(att.secure_boot_required, Some(false));
+        assert_eq!(att.quote_verified, Some(true));
+        assert_eq!(att.proof_seed_zeroized, Some(true));
+        assert_eq!(att.luks_prompt_allowed, Some(true));
+        assert!(att.phase0_latched);
+        assert_eq!(att.nv_scan_epoch, Some(43));
+        assert_eq!(att.personal_canary.as_deref(), Some("cedar-quartz-beacon"));
+
+        let k_hotp = hkdf_sha256_domain(&secret_seed, POLICY_REF_DEFAULT, b"epoch-hotp", 32).unwrap();
+        let expected_hotp = compute_rfc4226_hotp(k_hotp.as_slice(), 43, 6);
+        assert_eq!(att.epoch_hotp.as_deref(), Some(expected_hotp.as_str()));
+
+        let mock_inner = client.into_inner();
+        assert!(!mock_inner.wire_contains_secret(&secret_seed));
+        assert!(mock_inner.sessions.is_empty());
+        assert!(mock_inner.transient_objects.is_empty());
+    }
+
+    // 2. Tampering BIOS/firmware PCR 0 OR bootloader/cmdline PCR 8 under Profile C STILL fails closed!
+    for tamper_pcr in [0usize, 8] {
+        let mut mock = MockWireTpm::new();
+        mock.pcrs[7] = [0u8; 32];
+        mock.pcrs[14] = [0u8; 32];
+        let (policy, secret_seed) = mock.provision_enrollment_for_pcrs(
+            2,
+            Some(SecureBootProfile::MeasuredNoSecureBoot),
+            vec![0, 2, 8, 9],
+        );
+        if let Some(slot) = mock.pcrs.get_mut(tamper_pcr) {
+            *slot = sha256_bytes(b"EVIL-BOOTKIT-OR-GRUB-TAMPER");
+        }
+        let mut client = HardwareTpmClient::new(mock);
+        let err = attest_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", &policy);
+        assert!(matches!(err, Err(TpmError::PolicyMismatch(_))));
+        assert!(!client.transport().wire_contains_secret(&secret_seed));
+    }
+
+    // 3. Hardware Silicon Anti-Downgrade:
+    //    Host enrolled under Profile A (PCR 7 bound in TPM PROOF_SEED_HANDLE.authPolicy).
+    //    Attacker disables Secure Boot (mutating PCR 7) AND rewrites on-disk policy JSON to Profile C
+    //    (omitting PCR 7 and even recomputing expected_guardian_policy) -> TPM silicon MUST reject!
+    {
+        let mut mock = MockWireTpm::new();
+        let (profile_a_policy, secret_seed) = mock.provision_enrollment_for_pcrs(
+            2,
+            Some(SecureBootProfile::ProfileA),
+            vec![0, 2, 7, 8, 9],
+        );
+        // Attacker turns off Secure Boot (changes PCR 7)
+        mock.pcrs[7] = sha256_bytes(b"ATTACKER-DISABLED-SECURE-BOOT");
+
+        // Attacker constructs a forged Profile C policy omitting PCR 7 with recomputed digest
+        let mut forged = profile_a_policy;
+        forged.boot_profile = Some(SecureBootProfile::MeasuredNoSecureBoot);
+        forged.platform_pcr_indices = vec![0, 2, 8, 9];
+        forged.enrolled_platform_pcrs.remove(&7);
+        let auth_name = compute_tpm_name(TPM_ALG_SHA256, &forged.policy_authority_pub_area).unwrap();
+        let plat_comp = compute_pcr_composite(&forged.enrolled_platform_pcrs, &forged.platform_pcr_indices).unwrap();
+        let d_auth = tcg_policy_authorize(&auth_name, &forged.policy_ref);
+        forged.expected_guardian_policy = tcg_policy_pcr(&d_auth, &forged.platform_pcr_indices, &plat_comp);
+
+        let mut client = HardwareTpmClient::new(mock);
+        let err = attest_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", &forged);
+        assert!(
+            matches!(err, Err(TpmError::PolicyMismatch(_))),
+            "expected silicon PolicyMismatch on ProfileA -> ProfileC downgrade, got {err:?}"
+        );
+        assert!(client.transport().sessions.is_empty());
+        assert!(!client.transport().wire_contains_secret(&secret_seed));
+    }
+
+    // 4. Explicit ProfileA/ProfileB policy consistency guard rejects missing PCR 7/14 upfront
+    {
+        let mut mock = MockWireTpm::new();
+        let (mut policy, _) = mock.provision_enrollment_for_pcrs(
+            2,
+            Some(SecureBootProfile::MeasuredNoSecureBoot),
+            vec![0, 2, 8, 9],
+        );
+        policy.boot_profile = Some(SecureBootProfile::ProfileA);
+        let mut client = HardwareTpmClient::new(mock);
+        let err = attest_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", &policy);
+        assert!(matches!(err, Err(TpmError::HardwareProtocol(_))));
+        assert!(client.transport().sessions.is_empty());
     }
 }

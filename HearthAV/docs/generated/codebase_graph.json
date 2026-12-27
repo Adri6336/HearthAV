@@ -2395,10 +2395,10 @@
     "python_modules": 158,
     "python_tests": 140,
     "rust_docstrings": {
-      "pub_doc": 1122,
-      "pub_total": 2136,
+      "pub_doc": 1125,
+      "pub_total": 2139,
       "rs_files": 210,
-      "rs_loc": 146970,
+      "rs_loc": 147618,
       "rs_mod_doc": 190
     },
     "rust_members": 24,
@@ -16136,6 +16136,11 @@
           "kind": "module",
           "line": 30,
           "target": "src/audit_policy/guard.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 498,
+          "target": "tests/offline_rescue/test_tpm2_lsk.py"
         }
       ],
       "role": "test"
@@ -19443,7 +19448,7 @@
           "path": "HearthAV/core/crates/hearth-tpm-attest/examples/tpm_attest_cli.rs"
         },
         {
-          "loc": 629,
+          "loc": 676,
           "path": "HearthAV/core/crates/hearth-tpm-attest/src/hw/attest.rs"
         },
         {
@@ -19451,7 +19456,7 @@
           "path": "HearthAV/core/crates/hearth-tpm-attest/src/hw/commands.rs"
         },
         {
-          "loc": 621,
+          "loc": 627,
           "path": "HearthAV/core/crates/hearth-tpm-attest/src/hw/mod.rs"
         },
         {
@@ -19459,23 +19464,23 @@
           "path": "HearthAV/core/crates/hearth-tpm-attest/src/hw/session.rs"
         },
         {
-          "loc": 1407,
+          "loc": 1533,
           "path": "HearthAV/core/crates/hearth-tpm-attest/src/hw/tests.rs"
         },
         {
-          "loc": 571,
+          "loc": 690,
           "path": "HearthAV/core/crates/hearth-tpm-attest/src/lib.rs"
         },
         {
-          "loc": 1448,
+          "loc": 1456,
           "path": "HearthAV/core/crates/hearth-tpm-attest/src/supervisor/mod.rs"
         },
         {
-          "loc": 1211,
+          "loc": 1218,
           "path": "HearthAV/core/crates/hearth-tpm-attest/src/supervisor/scenarios.rs"
         },
         {
-          "loc": 893,
+          "loc": 898,
           "path": "HearthAV/core/crates/hearth-tpm-attest/src/supervisor/scenarios_extra.rs"
         },
         {
@@ -19483,7 +19488,7 @@
           "path": "HearthAV/core/crates/hearth-tpm-attest/src/tpm2.rs"
         },
         {
-          "loc": 815,
+          "loc": 842,
           "path": "HearthAV/core/crates/hearth-tpm-attest/src/types.rs"
         },
         {
@@ -19492,7 +19497,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 11212,
+      "loc": 11557,
       "name": "hearth-tpm-attest",
       "path": "HearthAV/core/crates/hearth-tpm-attest",
       "summary": "HearthBoot Pillar A (`H1`): Zero-Unsafe Measured-Boot TPM 2.0 Policy Engine,"
@@ -19640,15 +19645,15 @@
       ],
       "files": [
         {
-          "loc": 653,
+          "loc": 830,
           "path": "HearthAV/core/bins/hearthboot-guardian/src/lib.rs"
         },
         {
-          "loc": 239,
+          "loc": 244,
           "path": "HearthAV/core/bins/hearthboot-guardian/src/main.rs"
         },
         {
-          "loc": 471,
+          "loc": 592,
           "path": "HearthAV/core/bins/hearthboot-guardian/src/stage0.rs"
         },
         {
@@ -19673,7 +19678,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 5080,
+      "loc": 5383,
       "name": "hearthboot-guardian",
       "path": "HearthAV/core/bins/hearthboot-guardian",
       "summary": "CLI entrypoint for `hearthboot-guardian`."
