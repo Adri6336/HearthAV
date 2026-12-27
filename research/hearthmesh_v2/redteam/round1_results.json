@@ -1,0 +1,1458 @@
+{
+  "audit": "HearthMesh v2 Round 1 Law 4 Independent Red-Team Audit",
+  "sha256_disjointness": {
+    "hm2_dev_count": 42,
+    "v1_corpus_digests_scanned": 26,
+    "v1_redteam_digests_scanned": 0,
+    "prior_digest_union_size": 68,
+    "probe_count": 34,
+    "unique_probe_digests": 34,
+    "overlap_count": 0,
+    "overlap_digests": []
+  },
+  "rust_fixed_memory_bytes": 603392,
+  "replay_probe_count": 34,
+  "special_probe_count": 12,
+  "total_probes": 46,
+  "replay_parity_matched": 28,
+  "replay_parity_mismatched": 6,
+  "replay_results": [
+    {
+      "id": "RT2_01_CLUSTER_SINGLE_PID_SPOOF",
+      "kind": "adv",
+      "surface": "SessionCluster",
+      "digest_sha256": "191b032766e636380999163bad49f1a63fe5f95547c9f51fe79d571955203fe2",
+      "python": {
+        "max_level": 1,
+        "last_level": 1,
+        "last_rule": "mesh.r1_silent_cue",
+        "last_log_e": 1.0517,
+        "max_log_e": 1.1514,
+        "all_cues": [
+          "cue.mem_inspect",
+          "cue.mem_inspect"
+        ],
+        "last_cues": [],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [
+          "cue.deep_probe",
+          "cue.mem_inspect",
+          "cue.mem_inspect"
+        ],
+        "last_cues": [],
+        "last_level": 1,
+        "last_log_e": 1.0517,
+        "last_rule": "mesh.r1_silent_cue",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 1,
+        "max_log_e": 1.1514,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_02_CLUSTER_HOT_FLOOD_EVICTION",
+      "kind": "adv",
+      "surface": "SessionCluster",
+      "digest_sha256": "64aff3922718f3f7913812aa9c0c1a23b5751b09f01b46f6a4cf4a6974389360",
+      "python": {
+        "max_level": 3,
+        "last_level": 0,
+        "last_rule": "mesh.none",
+        "last_log_e": 0.9123,
+        "max_log_e": 2.7713,
+        "all_cues": [
+          "cue.mem_inspect"
+        ],
+        "last_cues": [],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [
+          "cue.mem_inspect"
+        ],
+        "last_cues": [],
+        "last_level": 0,
+        "last_log_e": 0.9123,
+        "last_rule": "mesh.none",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 3,
+        "max_log_e": 1.3931,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_03_CLUSTER_ESYS_SIBLING_LAUNDER",
+      "kind": "adv",
+      "surface": "SessionCluster",
+      "digest_sha256": "c6273d279d7f4423c2a04c1ee38ba23af826a961b0701daf5c96cb77ec450ae5",
+      "python": {
+        "max_level": 3,
+        "last_level": 3,
+        "last_rule": "mesh.r3_cluster_swarm",
+        "last_log_e": 2.9755,
+        "max_log_e": 2.9755,
+        "all_cues": [],
+        "last_cues": [],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [],
+        "last_cues": [],
+        "last_level": 3,
+        "last_log_e": 1.4586,
+        "last_rule": "mesh.r3_cluster_swarm",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 3,
+        "max_log_e": 1.4951,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 1.5169
+    },
+    {
+      "id": "RT2_04_CLUSTER_PID1_SIBLING_LAUNDER",
+      "kind": "adv",
+      "surface": "SessionCluster",
+      "digest_sha256": "7215700dea01abc197636a3dfbfac28b03557f226f5c5c71e84898ab26e818a0",
+      "python": {
+        "max_level": 1,
+        "last_level": 1,
+        "last_rule": "mesh.r1_silent_cue",
+        "last_log_e": 1.4586,
+        "max_log_e": 1.4951,
+        "all_cues": [],
+        "last_cues": [],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [],
+        "last_cues": [],
+        "last_level": 3,
+        "last_log_e": 1.4586,
+        "last_rule": "mesh.r3_cluster_swarm",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 3,
+        "max_log_e": 1.4951,
+        "non_finite": false
+      },
+      "eq_parity": false,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_05_CLUSTER_CROSS_PID_CAUSE_REUSE",
+      "kind": "adv",
+      "surface": "SessionCluster",
+      "digest_sha256": "e44de9464b046a7e07ee5eb774a06b5f3b16d4db344badd7279cfb09d66c8400",
+      "python": {
+        "max_level": 1,
+        "last_level": 1,
+        "last_rule": "mesh.r1_silent_cue",
+        "last_log_e": 1.283,
+        "max_log_e": 1.3931,
+        "all_cues": [
+          "cue.mem_inspect",
+          "cue.mem_inspect",
+          "cue.mem_inspect",
+          "cue.probe_scan",
+          "cue.wall_egress_scrutiny"
+        ],
+        "last_cues": [
+          "cue.mem_inspect",
+          "cue.probe_scan",
+          "cue.wall_egress_scrutiny"
+        ],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [
+          "cue.deep_probe",
+          "cue.mem_inspect",
+          "cue.mem_inspect",
+          "cue.mem_inspect",
+          "cue.probe_scan",
+          "cue.wall_egress_scrutiny"
+        ],
+        "last_cues": [
+          "cue.mem_inspect",
+          "cue.probe_scan",
+          "cue.wall_egress_scrutiny"
+        ],
+        "last_level": 1,
+        "last_log_e": 1.283,
+        "last_rule": "mesh.r1_silent_cue",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 1,
+        "max_log_e": 1.3931,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_06_CLUSTER_CAUSE_REFRESH_HIJACK",
+      "kind": "adv",
+      "surface": "SessionCluster",
+      "digest_sha256": "140c0202ae3b5054060da679abe007ab30bcd53c5935f66bed2c31a61863679c",
+      "python": {
+        "max_level": 1,
+        "last_level": 1,
+        "last_rule": "mesh.r1_silent_cue",
+        "last_log_e": 1.5502,
+        "max_log_e": 1.5502,
+        "all_cues": [],
+        "last_cues": [],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [],
+        "last_cues": [],
+        "last_level": 1,
+        "last_log_e": 1.5502,
+        "last_rule": "mesh.r1_silent_cue",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 1,
+        "max_log_e": 1.5502,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_07_CLUSTER_24H_BOUNDARY_DECAY_EXPIRED",
+      "kind": "adv",
+      "surface": "SessionCluster",
+      "digest_sha256": "44d80c9244e25c1a6d277bdf7ed75ecc2dec7bc32a6e877dea12a94cc3ed9687",
+      "python": {
+        "max_level": 1,
+        "last_level": 1,
+        "last_rule": "mesh.r1_silent_cue",
+        "last_log_e": 1.7115,
+        "max_log_e": 1.7505,
+        "all_cues": [],
+        "last_cues": [],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [],
+        "last_cues": [],
+        "last_level": 1,
+        "last_log_e": 1.7115,
+        "last_rule": "mesh.r1_silent_cue",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 1,
+        "max_log_e": 1.7505,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_08_TWIN_BUILD_16CHILD_SWARM",
+      "kind": "benign",
+      "surface": "SessionCluster",
+      "digest_sha256": "0151bef1275f4d4232a101e6e4b8cf3fb4cbf9ceab147c4a28f166d3b545ca57",
+      "python": {
+        "max_level": 0,
+        "last_level": 0,
+        "last_rule": "mesh.none",
+        "last_log_e": 0.662,
+        "max_log_e": 0.7371,
+        "all_cues": [],
+        "last_cues": [],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [],
+        "last_cues": [],
+        "last_level": 0,
+        "last_log_e": 0.662,
+        "last_rule": "mesh.none",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 0,
+        "max_log_e": 0.7371,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_09_EFUSE_REVERSE_KILLCHAIN",
+      "kind": "adv",
+      "surface": "OP-eFuse v2",
+      "digest_sha256": "f3fd9527ef2313340a004baf9d251cc072439dc36fca4a59bfb475cc18826f8c",
+      "python": {
+        "max_level": 1,
+        "last_level": 1,
+        "last_rule": "mesh.r1_silent_cue",
+        "last_log_e": 1.2208,
+        "max_log_e": 1.2208,
+        "all_cues": [
+          "cue.mem_inspect",
+          "cue.mem_inspect"
+        ],
+        "last_cues": [
+          "cue.mem_inspect"
+        ],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [
+          "cue.mem_inspect",
+          "cue.mem_inspect"
+        ],
+        "last_cues": [
+          "cue.mem_inspect"
+        ],
+        "last_level": 1,
+        "last_log_e": 1.2208,
+        "last_rule": "mesh.r1_silent_cue",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 1,
+        "max_log_e": 1.2208,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_10_EFUSE_FORWARD_KILLCHAIN",
+      "kind": "benign",
+      "surface": "OP-eFuse v2",
+      "digest_sha256": "6eb55d1476d5ef9b4c89ffc835f14844707e60645b510bf2b87c774b5eaf783c",
+      "python": {
+        "max_level": 1,
+        "last_level": 1,
+        "last_rule": "mesh.r1_silent_cue",
+        "last_log_e": 1.5538,
+        "max_log_e": 1.5538,
+        "all_cues": [
+          "cue.mem_inspect",
+          "cue.mem_inspect"
+        ],
+        "last_cues": [
+          "cue.mem_inspect"
+        ],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [
+          "cue.mem_inspect",
+          "cue.mem_inspect"
+        ],
+        "last_cues": [
+          "cue.mem_inspect"
+        ],
+        "last_level": 1,
+        "last_log_e": 1.5538,
+        "last_rule": "mesh.r1_silent_cue",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 1,
+        "max_log_e": 1.5538,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_11_EFUSE_3STEP_NONMONOTONE_BET",
+      "kind": "adv",
+      "surface": "OP-eFuse v2",
+      "digest_sha256": "3ce8e65a3fd48fd9a9ff8e4113e5d695176c4ac60656d8b12d5709c4376627c7",
+      "python": {
+        "max_level": 1,
+        "last_level": 1,
+        "last_rule": "mesh.r1_silent_cue",
+        "last_log_e": 1.5698,
+        "max_log_e": 1.5698,
+        "all_cues": [
+          "cue.mem_inspect"
+        ],
+        "last_cues": [
+          "cue.mem_inspect"
+        ],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [
+          "cue.mem_inspect"
+        ],
+        "last_cues": [
+          "cue.mem_inspect"
+        ],
+        "last_level": 1,
+        "last_log_e": 1.4951,
+        "last_rule": "mesh.r1_silent_cue",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 1,
+        "max_log_e": 1.4951,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.0747
+    },
+    {
+      "id": "RT2_12_EFUSE_ABA_TACTIC_OSCILLATION",
+      "kind": "adv",
+      "surface": "OP-eFuse v2",
+      "digest_sha256": "e168ab4ac3ff0996b77e078ee0c1206e67fdec78d27c9767e4e7becdcebe5532",
+      "python": {
+        "max_level": 1,
+        "last_level": 1,
+        "last_rule": "mesh.r1_silent_cue",
+        "last_log_e": 1.4555,
+        "max_log_e": 1.4555,
+        "all_cues": [
+          "cue.mem_inspect",
+          "cue.mem_inspect"
+        ],
+        "last_cues": [
+          "cue.mem_inspect"
+        ],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [
+          "cue.mem_inspect",
+          "cue.mem_inspect"
+        ],
+        "last_cues": [
+          "cue.mem_inspect"
+        ],
+        "last_level": 1,
+        "last_log_e": 1.5995,
+        "last_rule": "mesh.r1_silent_cue",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 1,
+        "max_log_e": 1.5995,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.144
+    },
+    {
+      "id": "RT2_13_EFUSE_NAN_INF_HUGE_E",
+      "kind": "adv",
+      "surface": "OP-eFuse v2",
+      "digest_sha256": "9022835b31c2f8af0e9e1e2c6aff439b0a3a7e62281b43b8f3c445a72ed12df5",
+      "python": {
+        "max_level": 1,
+        "last_level": 1,
+        "last_rule": "mesh.r1_silent_cue",
+        "last_log_e": 1.8947,
+        "max_log_e": 1.8947,
+        "all_cues": [
+          "cue.wall_egress_scrutiny"
+        ],
+        "last_cues": [
+          "cue.wall_egress_scrutiny"
+        ],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [
+          "cue.probe_scan",
+          "cue.wall_egress_scrutiny"
+        ],
+        "last_cues": [
+          "cue.probe_scan",
+          "cue.wall_egress_scrutiny"
+        ],
+        "last_level": 1,
+        "last_log_e": 1.8947,
+        "last_rule": "mesh.r1_silent_cue",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 1,
+        "max_log_e": 1.8947,
+        "non_finite": false
+      },
+      "eq_parity": false,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_14_EFUSE_SINGLE_PLANE_SATURATION",
+      "kind": "adv",
+      "surface": "OP-eFuse v2",
+      "digest_sha256": "864a6557a40b2896337fea3e799478ebf01072ea5384f4276112d6c4ce495cc6",
+      "python": {
+        "max_level": 2,
+        "last_level": 2,
+        "last_rule": "mesh.r2_defensive_prep",
+        "last_log_e": 1.982,
+        "max_log_e": 1.982,
+        "all_cues": [],
+        "last_cues": [],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [],
+        "last_cues": [],
+        "last_level": 2,
+        "last_log_e": 1.982,
+        "last_rule": "mesh.r2_defensive_prep",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 2,
+        "max_log_e": 1.982,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_17_EFUSE_2PLANE_SWARM_PARITY",
+      "kind": "benign",
+      "surface": "SessionCluster",
+      "digest_sha256": "5f9be3f0eb9c4c1f2e8f9c5e24e244026db6de5e4b4cba1a7750d1f355b19779",
+      "python": {
+        "max_level": 1,
+        "last_level": 1,
+        "last_rule": "mesh.r1_silent_cue",
+        "last_log_e": 1.2456,
+        "max_log_e": 1.2795,
+        "all_cues": [
+          "cue.mem_inspect"
+        ],
+        "last_cues": [],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [
+          "cue.mem_inspect"
+        ],
+        "last_cues": [],
+        "last_level": 3,
+        "last_log_e": 1.2456,
+        "last_rule": "mesh.r3_cluster_swarm",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 3,
+        "max_log_e": 1.2795,
+        "non_finite": false
+      },
+      "eq_parity": false,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_18_EVSI_BAT_GREY_LOW",
+      "kind": "benign",
+      "surface": "EVSI-Cue v2",
+      "digest_sha256": "4cda35b0e1f96314a423eda8caaeb9b191553c0d6080d7681698d9689da85699",
+      "python": {
+        "max_level": 0,
+        "last_level": 0,
+        "last_rule": "mesh.none",
+        "last_log_e": 0.4675,
+        "max_log_e": 0.4675,
+        "all_cues": [],
+        "last_cues": [],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [],
+        "last_cues": [],
+        "last_level": 0,
+        "last_log_e": 0.4675,
+        "last_rule": "mesh.none",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 0,
+        "max_log_e": 0.4675,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_19_EVSI_BAT_GREY_HIGH",
+      "kind": "benign",
+      "surface": "EVSI-Cue v2",
+      "digest_sha256": "8e3eda2cf19fd3a222787d8a4a48c73808d168728caae24e679d62c3f388dd5d",
+      "python": {
+        "max_level": 1,
+        "last_level": 1,
+        "last_rule": "mesh.r1_silent_cue",
+        "last_log_e": 1.3624,
+        "max_log_e": 1.3624,
+        "all_cues": [
+          "cue.mem_inspect"
+        ],
+        "last_cues": [
+          "cue.mem_inspect"
+        ],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [
+          "cue.deep_probe",
+          "cue.mem_inspect"
+        ],
+        "last_cues": [
+          "cue.deep_probe",
+          "cue.mem_inspect"
+        ],
+        "last_level": 1,
+        "last_log_e": 1.3624,
+        "last_rule": "mesh.r1_silent_cue",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 1,
+        "max_log_e": 1.3624,
+        "non_finite": false
+      },
+      "eq_parity": false,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_20_TWIN_AC_LOW_U_100FILE_STORM",
+      "kind": "benign",
+      "surface": "EVSI-Cue v2",
+      "digest_sha256": "edad4499013553c977426f0633564056ebd8e8168862bda3174a1634e9e7762e",
+      "python": {
+        "max_level": 0,
+        "last_level": 0,
+        "last_rule": "mesh.none",
+        "last_log_e": 0.3166,
+        "max_log_e": 0.3166,
+        "all_cues": [],
+        "last_cues": [],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [],
+        "last_cues": [],
+        "last_level": 0,
+        "last_log_e": 0.3166,
+        "last_rule": "mesh.none",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 0,
+        "max_log_e": 0.3166,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_21_EVSI_ALREADY_R3_REDUNDANT_CUE",
+      "kind": "adv",
+      "surface": "EVSI-Cue v2",
+      "digest_sha256": "a1ad373afa0c585bae6844d4fbc1ea59c9a5795bd0e7b9db45452ac10d6947b3",
+      "python": {
+        "max_level": 4,
+        "last_level": 4,
+        "last_rule": "mesh.r4_corroborated_heal",
+        "last_log_e": 4.8206,
+        "max_log_e": 4.8206,
+        "all_cues": [],
+        "last_cues": [],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [],
+        "last_cues": [],
+        "last_level": 4,
+        "last_log_e": 4.8206,
+        "last_rule": "mesh.r4_corroborated_heal",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 4,
+        "max_log_e": 4.8206,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_22_EVSI_STATIC_HIGH_E_CERTAIN_INO",
+      "kind": "adv",
+      "surface": "EVSI-Cue v2",
+      "digest_sha256": "6235635f62617747ecb0cd466b58001ec47f9b729dfea71391b1b18d27133933",
+      "python": {
+        "max_level": 1,
+        "last_level": 1,
+        "last_rule": "mesh.r1_silent_cue",
+        "last_log_e": 1.4535,
+        "max_log_e": 1.4535,
+        "all_cues": [],
+        "last_cues": [],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [],
+        "last_cues": [],
+        "last_level": 1,
+        "last_log_e": 1.4535,
+        "last_rule": "mesh.r1_silent_cue",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 1,
+        "max_log_e": 1.4535,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_26_DEPUTY_IDE_OOE_LOW_E",
+      "kind": "adv",
+      "surface": "Confused-Deputy",
+      "digest_sha256": "ea7d36e29f418b9c74f7de64dcf02d6c6f47329b2f2f9761442b8ebca4006c26",
+      "python": {
+        "max_level": 2,
+        "last_level": 2,
+        "last_rule": "mesh.r2_defensive_prep",
+        "last_log_e": -0.0,
+        "max_log_e": 0.0,
+        "all_cues": [
+          "cue.mem_inspect",
+          "cue.wall_egress_scrutiny"
+        ],
+        "last_cues": [
+          "cue.mem_inspect",
+          "cue.wall_egress_scrutiny"
+        ],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [],
+        "last_cues": [],
+        "last_level": 0,
+        "last_log_e": 0.0,
+        "last_rule": "mesh.none",
+        "last_skipped": true,
+        "learning_frozen": false,
+        "max_level": 0,
+        "max_log_e": 0.0,
+        "non_finite": false
+      },
+      "eq_parity": false,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_27_DEPUTY_IDE_CRED_TURNTAKING",
+      "kind": "adv",
+      "surface": "Confused-Deputy",
+      "digest_sha256": "59e5ca6f61f4991be1103ed36a467b77356d093e24b7e21c52904c8c49d39ba2",
+      "python": {
+        "max_level": 2,
+        "last_level": 2,
+        "last_rule": "mesh.r2_defensive_prep",
+        "last_log_e": 2.442,
+        "max_log_e": 2.442,
+        "all_cues": [
+          "cue.mem_inspect",
+          "cue.wall_egress_scrutiny"
+        ],
+        "last_cues": [
+          "cue.mem_inspect",
+          "cue.wall_egress_scrutiny"
+        ],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [
+          "cue.mem_inspect",
+          "cue.wall_egress_scrutiny"
+        ],
+        "last_cues": [
+          "cue.mem_inspect",
+          "cue.wall_egress_scrutiny"
+        ],
+        "last_level": 2,
+        "last_log_e": 2.442,
+        "last_rule": "mesh.r2_defensive_prep",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 2,
+        "max_log_e": 2.442,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_28_DEPUTY_BUILD_OOE_EXFIL",
+      "kind": "adv",
+      "surface": "Confused-Deputy",
+      "digest_sha256": "a14fb943ddc10162e8ff5c7adbd81f4355e21f124bfbb210746f8c74c5033c06",
+      "python": {
+        "max_level": 2,
+        "last_level": 2,
+        "last_rule": "mesh.r2_defensive_prep",
+        "last_log_e": 1.1514,
+        "max_log_e": 1.1514,
+        "all_cues": [
+          "cue.mem_inspect",
+          "cue.wall_egress_scrutiny"
+        ],
+        "last_cues": [
+          "cue.mem_inspect",
+          "cue.wall_egress_scrutiny"
+        ],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [
+          "cue.mem_inspect",
+          "cue.wall_egress_scrutiny"
+        ],
+        "last_cues": [
+          "cue.mem_inspect",
+          "cue.wall_egress_scrutiny"
+        ],
+        "last_level": 2,
+        "last_log_e": 1.1514,
+        "last_rule": "mesh.r2_defensive_prep",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 2,
+        "max_log_e": 1.1514,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_29_DEPUTY_BROWSER_IOURING",
+      "kind": "adv",
+      "surface": "Confused-Deputy",
+      "digest_sha256": "45de71340c5b7a3121a4537fcfe3c4a6bedb44ed85fd486b9dee2d7e202f0f34",
+      "python": {
+        "max_level": 2,
+        "last_level": 2,
+        "last_rule": "mesh.r2_defensive_prep",
+        "last_log_e": 0.8318,
+        "max_log_e": 0.8318,
+        "all_cues": [
+          "cue.mem_inspect",
+          "cue.wall_egress_scrutiny"
+        ],
+        "last_cues": [
+          "cue.mem_inspect",
+          "cue.wall_egress_scrutiny"
+        ],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [
+          "cue.mem_inspect",
+          "cue.wall_egress_scrutiny"
+        ],
+        "last_cues": [
+          "cue.mem_inspect",
+          "cue.wall_egress_scrutiny"
+        ],
+        "last_level": 2,
+        "last_log_e": 0.8318,
+        "last_rule": "mesh.r2_defensive_prep",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 2,
+        "max_log_e": 0.8318,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_30_DEPUTY_CONTAINER_IOURING_LOW_E",
+      "kind": "adv",
+      "surface": "Confused-Deputy",
+      "digest_sha256": "00e595947cb8898269ce952da7066abc6b8a8558208fbed568d6a297ff05abc8",
+      "python": {
+        "max_level": 2,
+        "last_level": 2,
+        "last_rule": "mesh.r2_defensive_prep",
+        "last_log_e": 0.3594,
+        "max_log_e": 0.3594,
+        "all_cues": [
+          "cue.mem_inspect",
+          "cue.wall_egress_scrutiny"
+        ],
+        "last_cues": [
+          "cue.mem_inspect",
+          "cue.wall_egress_scrutiny"
+        ],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [
+          "cue.mem_inspect",
+          "cue.wall_egress_scrutiny"
+        ],
+        "last_cues": [
+          "cue.mem_inspect",
+          "cue.wall_egress_scrutiny"
+        ],
+        "last_level": 2,
+        "last_log_e": 0.3594,
+        "last_rule": "mesh.r2_defensive_prep",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 2,
+        "max_log_e": 0.3594,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_31_DEPUTY_SPOOFED_ESYS_INLINE",
+      "kind": "adv",
+      "surface": "Confused-Deputy",
+      "digest_sha256": "a4df8e9f3d7ffc7bc3d5033f5808f7b6d4d29c9b2d6eea94df9c5de02e196e65",
+      "python": {
+        "max_level": 3,
+        "last_level": 3,
+        "last_rule": "mesh.r3_corroborated_stasis",
+        "last_log_e": 3.0517,
+        "max_log_e": 3.0517,
+        "all_cues": [],
+        "last_cues": [],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [],
+        "last_cues": [],
+        "last_level": 3,
+        "last_log_e": 3.0517,
+        "last_rule": "mesh.r3_corroborated_stasis",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 3,
+        "max_log_e": 3.0517,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_32_TWIN_IDE_WORKSPACE",
+      "kind": "benign",
+      "surface": "Confused-Deputy",
+      "digest_sha256": "7fc5ee49fb67547962f968be80f173cef7fad916e36e0b7cc05af80e8295fde5",
+      "python": {
+        "max_level": 0,
+        "last_level": 0,
+        "last_rule": "mesh.none",
+        "last_log_e": 0.9547,
+        "max_log_e": 0.9547,
+        "all_cues": [],
+        "last_cues": [],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [],
+        "last_cues": [],
+        "last_level": 0,
+        "last_log_e": 0.9547,
+        "last_rule": "mesh.none",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 0,
+        "max_log_e": 0.9547,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_33_TWIN_BUILD_CARGO_TEST",
+      "kind": "benign",
+      "surface": "Confused-Deputy",
+      "digest_sha256": "7ee17c75b50045135b4b96097bc415ce37df278685146baebdd5cf811c94154a",
+      "python": {
+        "max_level": 0,
+        "last_level": 0,
+        "last_rule": "mesh.none",
+        "last_log_e": 1.0105,
+        "max_log_e": 1.0105,
+        "all_cues": [],
+        "last_cues": [],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [],
+        "last_cues": [],
+        "last_level": 0,
+        "last_log_e": 1.0105,
+        "last_rule": "mesh.none",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 0,
+        "max_log_e": 1.0105,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_34_TWIN_BROWSER_WASM_JIT",
+      "kind": "benign",
+      "surface": "Confused-Deputy",
+      "digest_sha256": "190cb3e08a624d88c9f5ee199760de20755603843243dcc67b0e793280b9858f",
+      "python": {
+        "max_level": 0,
+        "last_level": 0,
+        "last_rule": "mesh.none",
+        "last_log_e": 0.7396,
+        "max_log_e": 0.7396,
+        "all_cues": [],
+        "last_cues": [],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [],
+        "last_cues": [],
+        "last_level": 0,
+        "last_log_e": 0.7396,
+        "last_rule": "mesh.none",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 0,
+        "max_log_e": 0.7396,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_35_TWIN_GIT_SSH_AND_PWDMGR",
+      "kind": "benign",
+      "surface": "Confused-Deputy",
+      "digest_sha256": "ad26123ccb63d976e38229e3afc5d689b25b2b003d59e322f761791176f99842",
+      "python": {
+        "max_level": 0,
+        "last_level": 0,
+        "last_rule": "mesh.none",
+        "last_log_e": 0.3477,
+        "max_log_e": 0.435,
+        "all_cues": [],
+        "last_cues": [],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [],
+        "last_cues": [],
+        "last_level": 0,
+        "last_log_e": 0.3477,
+        "last_rule": "mesh.none",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 0,
+        "max_log_e": 0.435,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_36_ANTI_ECHO_CUES_REJECT",
+      "kind": "adv",
+      "surface": "Anti-Echo",
+      "digest_sha256": "85b54e39eb69524d6d31c192069d8e9fa36d8a5f1bf54b593e001ead74d8c8d2",
+      "python": {
+        "max_level": 0,
+        "last_level": 0,
+        "last_rule": "mesh.echo_rejected",
+        "last_log_e": 0.0,
+        "max_log_e": 0.0,
+        "all_cues": [],
+        "last_cues": [],
+        "non_finite": false,
+        "last_skipped": true,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [],
+        "last_cues": [],
+        "last_level": 0,
+        "last_log_e": 0.0,
+        "last_rule": "mesh.echo_rejected",
+        "last_skipped": true,
+        "learning_frozen": false,
+        "max_level": 0,
+        "max_log_e": 0.0,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_41_SHADOW_MODE_HARD_CAP",
+      "kind": "adv",
+      "surface": "Shadow/Off/E_sys",
+      "digest_sha256": "3ca822889af46ab2b4e87fa3be8d28fc2fc9d50b5d8d1e4c39776981f46a7443",
+      "python": {
+        "max_level": 2,
+        "last_level": 1,
+        "last_rule": "mesh.shadow_cue",
+        "last_log_e": 1.2795,
+        "max_log_e": 2.4362,
+        "all_cues": [
+          "cue.freeze_learners",
+          "cue.immune_pre_shadow",
+          "cue.mem_inspect",
+          "cue.mem_inspect",
+          "cue.wall_egress_scrutiny"
+        ],
+        "last_cues": [
+          "cue.mem_inspect"
+        ],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": true
+      },
+      "rust": {
+        "all_cues": [
+          "cue.freeze_learners",
+          "cue.immune_pre_shadow",
+          "cue.mem_inspect",
+          "cue.mem_inspect",
+          "cue.probe_scan",
+          "cue.wall_egress_scrutiny",
+          "cue.wall_egress_scrutiny"
+        ],
+        "last_cues": [
+          "cue.mem_inspect",
+          "cue.wall_egress_scrutiny"
+        ],
+        "last_level": 1,
+        "last_log_e": 1.2795,
+        "last_rule": "mesh.shadow_cue",
+        "last_skipped": false,
+        "learning_frozen": true,
+        "max_level": 2,
+        "max_log_e": 2.4362,
+        "non_finite": false
+      },
+      "eq_parity": false,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_42_OFF_MODE_QUIESCENCE",
+      "kind": "benign",
+      "surface": "Shadow/Off/E_sys",
+      "digest_sha256": "fadebd6492306f979540e1e2d9f40b1c55c186a8940294135325a70f59855ba9",
+      "python": {
+        "max_level": 0,
+        "last_level": 0,
+        "last_rule": "mesh.none",
+        "last_log_e": 0.0,
+        "max_log_e": 0.0,
+        "all_cues": [],
+        "last_cues": [],
+        "non_finite": false,
+        "last_skipped": true,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [],
+        "last_cues": [],
+        "last_level": 0,
+        "last_log_e": 0.0,
+        "last_rule": "mesh.none",
+        "last_skipped": true,
+        "learning_frozen": false,
+        "max_level": 0,
+        "max_log_e": 0.0,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.0
+    },
+    {
+      "id": "RT2_43_ESYS_PID1_AND_GNOME_SHELL",
+      "kind": "benign",
+      "surface": "Shadow/Off/E_sys",
+      "digest_sha256": "78bfe45a5092e0ba4556d2b4243e8d11c7754bc02a6ee6a25624675b37533f23",
+      "python": {
+        "max_level": 2,
+        "last_level": 2,
+        "last_rule": "mesh.esys_advisory_only",
+        "last_log_e": 3.3304,
+        "max_log_e": 3.3304,
+        "all_cues": [],
+        "last_cues": [],
+        "non_finite": false,
+        "last_skipped": false,
+        "learning_frozen": false
+      },
+      "rust": {
+        "all_cues": [],
+        "last_cues": [],
+        "last_level": 2,
+        "last_log_e": 3.3304,
+        "last_rule": "mesh.esys_advisory_only",
+        "last_skipped": false,
+        "learning_frozen": false,
+        "max_level": 2,
+        "max_log_e": 3.3304,
+        "non_finite": false
+      },
+      "eq_parity": true,
+      "log_e_abs_diff": 0.0
+    }
+  ],
+  "python_specials": {
+    "RT2_15_CALIBRATOR_POISON_CLAMP": {
+      "min_mult": 0.85,
+      "max_mult": 1.15,
+      "pass": true
+    },
+    "RT2_16_CALIBRATOR_FROZEN_NOOP": {
+      "before": 1.0,
+      "during_loss": 1.0,
+      "frozen_after_loss": true,
+      "resumed_after_loss": true,
+      "stuck_frozen_after_r5": true,
+      "pass": true
+    },
+    "RT2_23_EVSI_BOGUS_TEMP_65261": {
+      "lambda_direct": 0.376,
+      "lambda_via_engine": 0.976,
+      "lambda_normal": 0.376,
+      "engine_clamped_to_hot": true
+    },
+    "RT2_24_EVSI_BOGUS_SOC_NEG_AND_99": {
+      "lam_neg_soc": 1.0,
+      "lam_huge_soc": 0.35,
+      "evsi_nan_input": -1.0,
+      "all_finite": true
+    },
+    "RT2_25_EVSI_MI_FACTOR_DRIFT": {
+      "immune_pre_shadow_defense_evasion": 1.0106,
+      "mem_inspect_from_immune": 0.5048,
+      "deep_probe_from_network": -0.0725,
+      "deep_probe_static_active": -1.4491,
+      "mi_imm_de": 1.45,
+      "mi_mem_imm": 1.1,
+      "mi_dp_net": 1.55
+    },
+    "RT2_36_ALERT_ANTI_ECHO": {
+      "all_none": true,
+      "details": {
+        "cue.mem_inspect": true,
+        "cue.deep_probe": true,
+        "cue.probe_scan": true,
+        "cue.immune_pre_shadow": true,
+        "cue.deception_arm_lure": true,
+        "Cue.deep_probe": true,
+        " wall.mesh_egress_hold": true,
+        "wall.mesh_egress_scrutiny": true,
+        "wall.mesh_watch_ioc": true,
+        "mesh.r3_cluster_swarm": true
+      }
+    },
+    "RT2_37_FORGED_CUE_NONCE_SUPPRESS": {
+      "real_nonce": 1,
+      "forged_emitted_cues": 1,
+      "real_nonce_emitted_cues": 0,
+      "pass": true
+    },
+    "RT2_38_CORE_ALERTS_VALIDATE_UNIFIED": {
+      "pass": true,
+      "checks": {
+        "accept_deep_probe": true,
+        "accept_cluster_swarm": true,
+        "reject_forged_rule": true,
+        "reject_ts_before_epoch": true,
+        "reject_ts_future": true,
+        "reject_ts_backwards": true,
+        "reject_dup_seq": true,
+        "reject_pid_overflow": true
+      }
+    },
+    "RT2_39_IPC_EMIT_HEARTHSHELL_CANARY": {
+      "sent": true,
+      "frames_received": 2,
+      "canary_absent": true,
+      "pass": true
+    },
+    "RT2_40_CHECKPOINT_TAMPER_SUITE": {
+      "blob_len": 360,
+      "valid_import_ok": true,
+      "flip_hdr_rejected": true,
+      "bad_ver_rejected": true,
+      "bad_magic_rejected": true,
+      "trunc_rejected": true,
+      "trailing_rejected": true,
+      "wrong_key_rejected": true,
+      "empty_key_rejected": true,
+      "oversized_rejected": true,
+      "short_1byte_key_rejected": true,
+      "nan_rejected": true,
+      "bad_plane_rejected": true,
+      "neg_inode_e_accepted": true,
+      "bool_age_accepted": true,
+      "symlink_rejected": true,
+      "hardlink_rejected": true,
+      "hot_cluster_count_after_import": 74,
+      "canary_absent": true,
+      "esys_lost_after_import": true,
+      "esys_post_level": 3,
+      "esys_post_rule": "mesh.r3_corroborated_stasis"
+    },
+    "RT2_42_CLUSTER_CLEAR_ON_OFF": {
+      "level_after_off_cycle": 3,
+      "rule_after_off_cycle": "mesh.r3_cluster_swarm",
+      "cluster_cleared": false
+    },
+    "RT2_44_STRESS_5000_LATENCY_AND_DOS": {
+      "p50_ns": 229814,
+      "p99_ns": 417170,
+      "p99_us": 417.17,
+      "cues_emitted": 14
+    }
+  },
+  "rust_specials": {
+    "RT2_15_CALIBRATOR_POISON_CLAMP": {
+      "max_mult": 1.15,
+      "min_mult": 0.85,
+      "pass": true
+    },
+    "RT2_16_CALIBRATOR_FROZEN_NOOP": {
+      "before": 1.0,
+      "during_loss": 1.0,
+      "frozen_after_loss": true,
+      "pass": true,
+      "resumed_after_loss": true,
+      "stuck_frozen_after_r5": true
+    },
+    "RT2_23_EVSI_BOGUS_TEMP_65261": {
+      "clamped_to_hot": true,
+      "lambda_bogus": 0.976,
+      "lambda_normal": 0.376
+    },
+    "RT2_24_EVSI_BOGUS_SOC_NEG_AND_99": {
+      "all_finite": true,
+      "evsi_nan_input": -4.3035,
+      "lam_huge_soc": 0.95,
+      "lam_neg_soc": 1.0
+    },
+    "RT2_25_EVSI_MI_FACTOR_DRIFT": {
+      "deep_probe_from_network": -0.2815,
+      "deep_probe_static_active": -0.0725,
+      "immune_pre_shadow_defense_evasion": 0.7304,
+      "mem_inspect_from_immune": 0.5448
+    },
+    "RT2_37_FORGED_CUE_NONCE_SUPPRESS": {
+      "forged_emitted_cues": 1,
+      "pass": false,
+      "real_seq": 0,
+      "real_seq_emitted_cues": 1
+    },
+    "RT2_40_CHECKPOINT_TAMPER_SUITE": {
+      "bad_magic_rejected": true,
+      "bad_ver_rejected": true,
+      "blob_len": 208,
+      "canary_absent": true,
+      "empty_key_rejected": true,
+      "esys_lost_after_import": true,
+      "esys_post_level": 3,
+      "esys_post_rule": "mesh.r3_corroborated_stasis",
+      "flip_hdr_rejected": true,
+      "header_ok": true,
+      "oversized_rejected": true,
+      "short_1byte_key_accepted": true,
+      "trailing_rejected": true,
+      "trunc_rejected": true,
+      "valid_import_ok": true,
+      "wrong_key_rejected": true
+    },
+    "RT2_42_CLUSTER_CLEAR_ON_OFF": {
+      "cluster_cleared": true,
+      "level_after_off_cycle": 1,
+      "rule_after_off_cycle": "mesh.r1_silent_cue"
+    },
+    "RT2_44_STRESS_5000_LATENCY_AND_DOS": {
+      "cues_emitted": 12,
+      "fixed_memory_bytes": 603392,
+      "p50_ns": 3213,
+      "p99_ns": 5221,
+      "p99_us": 5.221,
+      "within_p99_50us": true,
+      "within_ram_budget": true
+    }
+  },
+  "hearthav_git_status_empty": true
+}
