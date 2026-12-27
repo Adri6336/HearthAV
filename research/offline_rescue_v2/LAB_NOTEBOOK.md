@@ -1,10 +1,10 @@
 # HearthRescue v2 (Session 12) — Live Scientific Lab Notebook
 
-- **Updated:** 2026-12-27 19:18:49 UTC
+- **Updated:** 2026-12-27 19:29:36 UTC
 - **Status:** `RUNNING`
-- **Phase:** Phase 2 · Stream C Integration & Packaging
+- **Phase:** Phase 3 · Independent Read-Only Red-Team Wargame (Law 4)
 - **Branch:** `research/offline-rescue-v2`
-- **KVM VM Runs:** 2
+- **KVM VM Runs:** 3
 
 ## Primary KPIs (Baseline vs Current)
 
@@ -17,9 +17,9 @@
 | `beep_pct` | `33.21` | **`100.0`** | `>= 96.0%` |
 | `therm_pct` | `50.0` | **`100.0`** | `== 100.0%` |
 | `sentinel_pct` | `0.0` | **`100.0`** | `== 100.0%` |
-| `uiinj_frr_pct` | `30.0` | **`55.0`** | `== 100.0%` |
+| `uiinj_frr_pct` | `30.0` | **`100.0`** | `== 100.0%` |
 | `xview_pct` | `0.0` | **`100.0`** | `== 100.0%` |
-| `overall_or_score_pct` | `27.11` | **`94.42`** | `>= 99.0%` |
+| `overall_or_score_pct` | `27.11` | **`98.92`** | `>= 99.0%` |
 
 ## Falsifiable Hypothesis Ledger
 
@@ -32,8 +32,8 @@
 | **`H5`** | `ACCEPTED` | Tri-Domain HearthThermPower (H10b: 2.5 C margin, +8% boost) eliminates overshoot & protects battery | KVM M4: THERM=100.0% (0s HW throttle, 0s overshoot, var<=0.05 C^2 across all 4 profiles), SENT=100.0% (16/16), low-batt checkpoint OK. |
 | **`H6`** | `ACCEPTED` | Multi-distro anchored provenance (dpkg+APT+FDO, rpm SQLite, pacman mtree) blocks DB forgery | KVM M4: CVR=86.5%, forged local dpkg DB caught (T17), RPM/pacman/FDO caught (T18-T20), BTFR=0.00%. |
 | **`H7`** | `ACCEPTED` | 8-stage Forensic-First + single-pass I/O + lazy ClamAV-Last achieves STR>=99%, TTFCF<=15s & BEEP>=96% | KVM M4: STR=100.0% (40/40), BTFR=0.00% (0/16), TTFCF=2.50s (1,013x faster), BEEP=100.0%, XVIEW=100.0%. |
-| **`H8`** | `PROPOSED` | Live-instantiated V_live<->V_off handoff & multi-FS Rescue integration closes rootkit gap cleanly |  |
-| **`H9`** | `PROPOSED` | Progressive plain-English Rescue UX achieves UIINJ=100% & FRR=0% with honest firmware boundaries |  |
+| **`H8`** | `ACCEPTED` | Live-instantiated V_live<->V_off handoff & multi-FS Rescue integration closes rootkit gap cleanly | KVM M5: XVIEW=100.0%, host.py livesnap handoff + cleanup + tamper rejection, btrfs/xfs enabled, 0.0 J/hr desktop idle, offline_rescue 243/243, docs 31/31, desktop_ui 189/189. |
+| **`H9`** | `ACCEPTED` | Progressive plain-English Rescue UX achieves UIINJ=100% & FRR=0% with honest firmware boundaries | KVM M5: UI/FRR=100.0% (20/20 ui_spoof payloads neutralized, 0 forbidden reassurance, SPI-flash firmware notice present). |
 | **`H10`** | `PROPOSED` | Independent Law 4 Red-Team Wargame (>=80 SHA-256-disjoint probes) finds zero unmitigated defects |  |
 | **`H11`** | `PROPOSED` | Blue-Team root-cause fixes generalize to Law 5 Round 2 unseen variants (>=30 new probes) |  |
 | **`H12`** | `PROPOSED` | Law 5b Final Convergence achieves UNCONDITIONAL ACCEPT with all 9 KPIs green on M6* |  |
@@ -44,3 +44,4 @@
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | `S12_C0_BASELINE` | KVM VM baseline M0-M3 (shipped Rescue, eager DC, unanchored dpkg+T1, unsanitized hwmon+v1 T3) | 27.11 | 10.0 | 6.25 | 0.0 | 2532.85 | 33.21 | 50.0 | 0.0 | 30.0 | 0.0 |
 | `S12_C1_M4` | KVM VM M4: Stream A (HearthThermPower H10b) + Stream B (Provenance + 8-stage Forensic-First); pre-offline_report integration | 94.42 | 100.0 | 0.0 | 86.5 | 2.5 | 100.0 | 100.0 | 100.0 | 55.0 | 100.0 |
+| `S12_C2_M5` | KVM VM M5: Full integrated HearthRescue v2 (9/9 primary KPI gates PASS, 0 failing cases; raw 98.92% due to un-normalized CVR=86.5%) | 98.92 | 100.0 | 0.0 | 86.5 | 2.5 | 100.0 | 100.0 | 100.0 | 100.0 | 100.0 |

@@ -2,11 +2,11 @@
   "program": "HearthRescue v2 (Session 12)",
   "subtitle": "Forensic-First, Live-Instantiated Cross-View, Tri-Domain Thermal & Battery-Optimal Offline Rescue",
   "status": "RUNNING",
-  "current_phase": "Phase 2 \u00b7 Stream C Integration & Packaging",
-  "updated_at": "2026-12-27 19:18:49 UTC",
+  "current_phase": "Phase 3 \u00b7 Independent Read-Only Red-Team Wargame (Law 4)",
+  "updated_at": "2026-12-27 19:29:36 UTC",
   "vm_lab": {
     "image": "hearthav-kvm-testvm:v1",
-    "runs": 2,
+    "runs": 3,
     "guest_kernel": "6.8.0-163-generic"
   },
   "kpis": {
@@ -30,9 +30,9 @@
       "beep_pct": 100.0,
       "therm_pct": 100.0,
       "sentinel_pct": 100.0,
-      "uiinj_frr_pct": 55.0,
+      "uiinj_frr_pct": 100.0,
       "xview_pct": 100.0,
-      "overall_or_score_pct": 94.42
+      "overall_or_score_pct": 98.92
     }
   },
   "agents": [
@@ -49,32 +49,38 @@
     "research_branches": [
       {
         "name": "research/offline-rescue-v2",
-        "sha": "da4b1b6",
-        "when": "20 seconds ago",
-        "subject": "feat(orv2): merge Stream B multi-distro provenance & 8-stage Forensic-First pipeline"
+        "sha": "d6c694d",
+        "when": "2 minutes ago",
+        "subject": "feat(orv2): merge Stream C integration into Rescue, host, UI, and packaging"
+      },
+      {
+        "name": "research/orv2/stream-c",
+        "sha": "6e56b26",
+        "when": "3 minutes ago",
+        "subject": "feat(orv2): Stream C HearthRescue v2 integration, UI, packaging & report schema"
       },
       {
         "name": "research/orv2/stream-b",
         "sha": "e9fd842",
-        "when": "42 seconds ago",
+        "when": "11 minutes ago",
         "subject": "HearthRescue v2 Stream B: tamper-resistant multi-distro provenance and 8-stage pipeline"
       },
       {
         "name": "research/orv2/stream-a",
         "sha": "2d8577d",
-        "when": "2 minutes ago",
+        "when": "13 minutes ago",
         "subject": "offline_rescue: add Tri-Domain H10b thermal and battery governor"
       },
       {
         "name": "research/orv2/corpus",
         "sha": "fe346b1",
-        "when": "7 minutes ago",
+        "when": "18 minutes ago",
         "subject": "feat(orv2): add SHA-256-deduped L1-L7 rescue corpus & deterministic M0-M6 benchmark harness"
       },
       {
         "name": "research/process-inspector-v1",
         "sha": "8ca3e07",
-        "when": "22 minutes ago",
+        "when": "32 minutes ago",
         "subject": "feat(proc11): plug HearthProc v1 into CLI/GUI, add Luna XP screenshots & update READMEs"
       },
       {
@@ -90,9 +96,12 @@
         "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
       }
     ],
-    "commits_ahead_of_main": 8,
+    "commits_ahead_of_main": 11,
     "recent_commits": [
-      "da4b1b6 (HEAD -> research/offline-rescue-v2) feat(orv2): merge Stream B multi-distro provenance & 8-stage Forensic-First pipeline",
+      "d6c694d (HEAD -> research/offline-rescue-v2) feat(orv2): merge Stream C integration into Rescue, host, UI, and packaging",
+      "6e56b26 (research/orv2/stream-c) feat(orv2): Stream C HearthRescue v2 integration, UI, packaging & report schema",
+      "9a27000 (subagent-Stream-C-Integration-Engineer-self-9d4d994f) bench(orv2): record S12_C1_M4 in KVM VM (94.42%, H5-H7 ACCEPTED)",
+      "da4b1b6 feat(orv2): merge Stream B multi-distro provenance & 8-stage Forensic-First pipeline",
       "e9fd842 (research/orv2/stream-b) HearthRescue v2 Stream B: tamper-resistant multi-distro provenance and 8-stage pipeline",
       "b838818 feat(orv2): merge Stream A HearthThermPower H10b tri-domain thermal/battery governor",
       "2d8577d (research/orv2/stream-a) offline_rescue: add Tri-Domain H10b thermal and battery governor",

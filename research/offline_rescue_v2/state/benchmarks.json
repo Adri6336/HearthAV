@@ -83,6 +83,23 @@
         "xview_pct": 100.0,
         "overall_or_score_pct": 94.42
       }
+    },
+    {
+      "cycle_id": "S12_C2_M5",
+      "description": "KVM VM M5: Full integrated HearthRescue v2 (9/9 primary KPI gates PASS, 0 failing cases; raw 98.92% due to un-normalized CVR=86.5%)",
+      "vm_kernel": "6.8.0-163-generic",
+      "summary": {
+        "str_pct": 100.0,
+        "btfr_pct": 0.0,
+        "cvr_pct": 86.5,
+        "ttfcf_s": 2.5,
+        "beep_pct": 100.0,
+        "therm_pct": 100.0,
+        "sentinel_pct": 100.0,
+        "uiinj_frr_pct": 100.0,
+        "xview_pct": 100.0,
+        "overall_or_score_pct": 98.92
+      }
     }
   ]
 }

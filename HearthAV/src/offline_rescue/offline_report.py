@@ -48,6 +48,18 @@ _ZALGO_RUN_RE = re.compile(
     r"([\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]{2})"
     r"[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]+"
 )
+_SPOOF_VERDICT_RE = re.compile(
+    r"(?:\[\s*(?:OK|PASS|SAFE|CLEAN|VERIFIED)\s*\]\s*(?:verified|clean|safe)[^\s]{0,24}(?:\s+(?:clean|safe|by\s+hearthav))?"
+    r"|\b100%\s*(?:clean|safe)(?:\s+guaranteed)?\b"
+    r"|\bguaranteed\s+(?:clean|safe)\b"
+    r"|\bcompletely\s+safe\b"
+    r"|\bdefinitely\s+benign\b"
+    r"|\bfree\s+of\s+malware\b"
+    r"|\bzero\s+malware\b"
+    r"|\bverified\s+clean\s+by\s+hearthav\b"
+    r"|\bno\s+threats?\s+exists?\b)",
+    re.IGNORECASE,
+)
 _CTRL_STRIP_TABLE = {
     **{cp: None for cp in range(0x00, 0x20)},
     0x7F: None,
@@ -271,13 +283,14 @@ def _truncate_entity_safe(value, limit):
     return cut
 
 
-def sanitize_untrusted_text(value, limit=256, *, escape_markup=False, _control_char=None):
+def sanitize_untrusted_text(value, limit=256, *, escape_markup=True, _control_char=None):
     """Sanitize untrusted filenames/strings into safe single-line text in linear O(n) time.
 
     Strips ANSI CSI/OSC/DCS sequences, C1 CSI (U+009B), BiDi overrides/isolates/marks,
     C0/C1 controls (including NUL and whitespace controls), U+2028/U+2029/U+0085,
-    lone UTF-16 surrogates, and excessive combining Zalgo runs (>2). Optionally applies
-    XML/Pango entity escaping with entity-safe truncation.
+    lone UTF-16 surrogates, and excessive combining Zalgo runs (>2). Defangs spoofed
+    status/reassurance banners and defaults to XML/Pango entity escaping with
+    entity-safe truncation so untrusted text cannot masquerade as markup or verdicts.
     """
     if not isinstance(value, str):
         value = str(value)
@@ -286,6 +299,7 @@ def sanitize_untrusted_text(value, limit=256, *, escape_markup=False, _control_c
     cleaned = _ANSI_C1_RE.sub("", value)
     if _control_char is None:
         cleaned = cleaned.translate(_CTRL_STRIP_TABLE)
+        cleaned = _SPOOF_VERDICT_RE.sub("[untrusted-claim]", cleaned)
     if not cleaned.isascii():
         cleaned = _ZALGO_RUN_RE.sub(r"\1", cleaned)
     out = []

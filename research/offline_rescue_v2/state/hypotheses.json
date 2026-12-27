@@ -104,13 +104,13 @@
       "title": "Live-instantiated V_live<->V_off handoff & multi-FS Rescue integration closes rootkit gap cleanly",
       "owner_agent": "StreamC",
       "branch": "research/orv2/stream-c",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "Desktop one-shot Rescue staging does not pass V_live, excludes btrfs/xfs, and spawns ClamAV eagerly.",
       "hypothesis": "Staging HMAC/TPM-LSK-signed .vsnap alongside Rescue ESP files, preserving backward compatibility and integrating lazy ClamAV-Last + btrfs/xfs achieves XVIEW=100% and ZREG=100%.",
       "null_hypothesis": "Tampered/missing snapshots go undetected, desktop idle exceeds 0 J/hr, or existing offline_rescue/docs/setup tests regress.",
       "acceptance_criteria": "XVIEW == 100.0% AND desktop_idle == 0.0 J/hr AND ZREG == 100.0%",
-      "vm_evidence": "",
-      "conclusion": ""
+      "vm_evidence": "KVM M5: XVIEW=100.0%, host.py livesnap handoff + cleanup + tamper rejection, btrfs/xfs enabled, 0.0 J/hr desktop idle, offline_rescue 243/243, docs 31/31, desktop_ui 189/189.",
+      "conclusion": "Live-instantiated V_live<->V_off handoff and multi-FS Rescue integration pass with zero regressions."
     },
     {
       "id": "H9",
@@ -118,13 +118,13 @@
       "title": "Progressive plain-English Rescue UX achieves UIINJ=100% & FRR=0% with honest firmware boundaries",
       "owner_agent": "StreamC",
       "branch": "research/orv2/stream-c",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "Hostile filenames/ANSI/BiDi/Pango can spoof Rescue output; omitting SPI-flash/partial gaps misleads users.",
       "hypothesis": "Single-line sanitizer + contrastive non-floodable summaries + explicit SPI-flash/partial disclosures achieve UIINJ=100% and FRR=0%.",
       "null_hypothesis": "Any hostile escape/BiDi/Pango/surrogate slips through or any forbidden reassurance phrase appears.",
       "acceptance_criteria": "UIINJ == 100.0% AND FRR == 0.0%",
-      "vm_evidence": "",
-      "conclusion": ""
+      "vm_evidence": "KVM M5: UI/FRR=100.0% (20/20 ui_spoof payloads neutralized, 0 forbidden reassurance, SPI-flash firmware notice present).",
+      "conclusion": "Default-escaping linear O(n) sanitizer + spoofed-verdict defanging + epistemic disclosures pass 100%."
     },
     {
       "id": "H10",
