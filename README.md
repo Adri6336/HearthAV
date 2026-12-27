@@ -20,8 +20,8 @@
 <br>
 
 <p align="center">
-  <img src="HearthAV/docs/images/HearthAV-preview.png" alt="HearthAV Overview window showing active background protection, six status tiles, Quick scan, Scan a file, and a footer confirming scans stay on your computer" width="860"><br>
-  <sub>HearthAV Overview with active background protection, Bash Inspector, Unified network defense, and Debian Live Rescue ready.</sub>
+  <img src="HearthAV/docs/images/HearthAV-preview.png" alt="HearthAV Overview window in the Luna XP theme showing active background protection, Rolling hills artwork, six status tiles, Quick scan, Scan a file, and a footer confirming scans stay on your computer" width="860"><br>
+  <sub>HearthAV Overview in the <a href="#personalize-hearthav">Luna XP theme</a> with active background protection, Bash Inspector, Unified network defense, and Debian Live Rescue ready.</sub>
 </p>
 
 <br>
@@ -72,8 +72,8 @@ When you copy a terminal command on a supported 64-bit Intel/AMD Linux desktop, 
 * **Opt-in TLS certificate & remote chain inspection:** When a copied command pulls scripts from the internet (`curl | sh`, `irm | iex`, multi-hop installers), you can click **Inspect remote chain & cert…** to grade the server's X.509 certificate (**A–F**), check for HTTPS downgrades, cross-organization redirects, and User-Agent cloaking, expand and inspect remote stages inside the sandbox, and generate a hash-pinned safe download command. Risky commands put **Discard command** front and center and ask you to confirm before putting dangerous text back on your clipboard.
 
 <p align="center">
-  <img src="HearthAV/docs/images/HearthAV-Bash.png" alt="HearthAV Bash Inspector drawer flagging a critical multi-threat command with TLS Certificate Grade F, Blast radius and safer alternative, 5-axis A-F rating, numbered plain-English steps, an opt-in Inspect remote chain and cert button, and a green Discard command button" width="420"><br>
-  <sub>Bash Inspector showing a critical warning in Hearth Classic. <a href="#compare-bash-inspector-themes">Compare all seven themes</a>.</sub>
+  <img src="HearthAV/docs/images/HearthAV-Bash.png" alt="HearthAV Bash Inspector drawer in the Luna XP theme flagging a critical multi-threat command with TLS Certificate Grade F, Blast radius and safer alternative, 5-axis A-F rating, numbered plain-English steps, an opt-in Inspect remote chain and cert button, and a green Discard command button" width="420"><br>
+  <sub>Bash Inspector showing a critical warning in Luna XP. <a href="#compare-bash-inspector-themes">Compare all seven themes</a>.</sub>
 </p>
 
 <details>
@@ -251,8 +251,8 @@ Keep any flagged file closed while you check **Activity**. Clicking **Quarantine
 To get a second opinion from a friend or an AI assistant, select a finding in **Activity** or **Investigate** and click **Export…** to save a single owner-only `.txt` detection report. HearthAV never uploads that file; check it for private folder names before sharing. If you run a local AI client, HearthAV also offers an optional read-only MCP server (`hearthav mcp`) that strips filenames, folder paths, and raw messages by default.
 
 <p align="center">
-  <img src="HearthAV/docs/images/HearthAV-Activity.png" alt="HearthAV Activity window showing HearthProbe v5 credential theft and ransomware encryption findings, a ClamAV signature match, a specific possible archive bomb limit, HearthProbe analysis source attribution, plain-English guidance, and Investigate, Export, Quarantine, Mark safe, Dismiss, and Restore buttons" width="840"><br>
-  <sub>Reviewing HearthProbe and ClamAV findings in Activity—showing specific threat categories, clear incomplete-scan reasons, plain-English guidance, and one-click Quarantine, Restore, and local report export.</sub>
+  <img src="HearthAV/docs/images/HearthAV-Activity.png" alt="HearthAV Activity window in the Luna XP theme showing HearthProbe v5 credential theft and ransomware encryption findings, a ClamAV signature match, a specific possible archive bomb limit, HearthProbe analysis source attribution, plain-English guidance, and Investigate, Export, Quarantine, Mark safe, Dismiss, and Restore buttons" width="840"><br>
+  <sub>Reviewing HearthProbe and ClamAV findings in Activity (Luna XP)—showing specific threat categories, clear incomplete-scan reasons, plain-English guidance, and one-click Quarantine, Restore, and local report export.</sub>
 </p>
 
 ---
