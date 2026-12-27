@@ -92,16 +92,19 @@ impl PowerTelemetry {
         } else {
             soc_default
         };
-        let cpu_temp_c = if self.cpu_temp_c.is_finite() {
-            self.cpu_temp_c.clamp(0.0, 125.0)
+        // Reject implausible sensor wraparound temperatures to safe defaults (`RC-11`).
+        let cpu_temp_c = if self.cpu_temp_c.is_finite() && (-20.0..=120.0).contains(&self.cpu_temp_c)
+        {
+            self.cpu_temp_c
         } else {
             45.0
         };
-        let nvme_temp_c = if self.nvme_temp_c.is_finite() {
-            self.nvme_temp_c.clamp(0.0, 100.0)
-        } else {
-            38.0
-        };
+        let nvme_temp_c =
+            if self.nvme_temp_c.is_finite() && (-20.0..=110.0).contains(&self.nvme_temp_c) {
+                self.nvme_temp_c
+            } else {
+                38.0
+            };
         Self {
             on_ac: self.on_ac,
             soc_frac,
@@ -145,7 +148,7 @@ pub const fn cue_target_plane(kind: CueKind) -> Option<Plane> {
     }
 }
 
-/// Sensor-tactic mutual-information gain multiplier (`DESIGN_CONTRACT.md` §5.2).
+/// Sensor-tactic mutual-information gain multiplier (`DESIGN_CONTRACT.md` §5.2, `RC-12`).
 pub const fn cue_mi_factor(kind: CueKind, tactic: Tactic, plane: Plane) -> f64 {
     match kind {
         CueKind::DeepProbe => match plane {
@@ -154,14 +157,15 @@ pub const fn cue_mi_factor(kind: CueKind, tactic: Tactic, plane: Plane) -> f64 {
         },
         CueKind::MemInspect => match plane {
             Plane::Network | Plane::Kernel | Plane::Static | Plane::Deception => 1.35,
-            _ => 1.15,
+            _ => 1.10,
         },
         CueKind::WallEgressScrutiny => match tactic {
             Tactic::Credential | Tactic::ExfilC2 => 1.30,
             _ => 1.10,
         },
         CueKind::ImmunePreShadow
-            if matches!(tactic, Tactic::Impact) || matches!(plane, Plane::Deception) =>
+            if matches!(tactic, Tactic::Impact | Tactic::DefenseEvasion)
+                || matches!(plane, Plane::Deception) =>
         {
             1.45
         }
@@ -170,7 +174,7 @@ pub const fn cue_mi_factor(kind: CueKind, tactic: Tactic, plane: Plane) -> f64 {
     }
 }
 
-/// Decision-boundary Expected Value of Sample Information (`DESIGN_CONTRACT.md` §5.2).
+/// Decision-boundary Expected Value of Sample Information (`DESIGN_CONTRACT.md` §5.2, `RC-12`).
 #[allow(clippy::too_many_arguments)]
 pub fn compute_evsi(
     kind: CueKind,
@@ -185,12 +189,15 @@ pub fn compute_evsi(
     telemetry: PowerTelemetry,
     strict_mode: bool,
 ) -> f64 {
+    if !log_e.is_finite() {
+        return -1.0;
+    }
     let l_star = if strict_mode {
         MeshMode::Strict.thresholds().2
     } else {
         MeshMode::Adaptive.thresholds().2
     };
-    let le = if log_e.is_finite() { log_e } else { 0.0 };
+    let le = log_e.clamp(-60.0, 60.0);
     let p = 1.0 / (1.0 + (-(le - l_star)).exp());
     let ev = if e_value.is_finite() && e_value >= 0.0 {
         e_value
@@ -686,6 +693,30 @@ impl VoiGovernor {
         critical: bool,
         strict_mode: bool,
     ) -> Option<CueCommand> {
+        self.try_emit_evsi_opt(
+            kind, log_e, evsi, ent, ts_ns, origin_plane, target_pid, target_lineage,
+            target_artifact, target_peer, critical, false, strict_mode,
+        )
+    }
+
+    /// Attempt to admit a candidate cue using `EVSI-Cue v2` with explicit `bypass_evsi` parity (`RC-05`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn try_emit_evsi_opt(
+        &mut self,
+        kind: CueKind,
+        log_e: f64,
+        evsi: &EvsiContext,
+        ent: &mut EntityState,
+        ts_ns: u64,
+        origin_plane: Plane,
+        target_pid: u32,
+        target_lineage: u64,
+        target_artifact: u64,
+        target_peer: u64,
+        critical: bool,
+        bypass_evsi: bool,
+        strict_mode: bool,
+    ) -> Option<CueCommand> {
         if matches!(kind, CueKind::FreezeLearners) {
             return self.try_emit_global_freeze(
                 ts_ns,
@@ -718,26 +749,28 @@ impl VoiGovernor {
             self.emergency_tokens -= ecost;
             self.tokens -= ecost;
         } else {
-            let mut tel = self.telemetry;
-            if coalesced {
-                tel.c0_piggyback = true;
-            }
-            let voi = compute_evsi(
-                kind,
-                log_e,
-                evsi.active_mask,
-                evsi.e_value,
-                evsi.epistemic_u,
-                evsi.delta_u_exp,
-                evsi.dissonance,
-                evsi.tactic,
-                origin_plane,
-                tel,
-                strict_mode,
-            );
-            if !voi.is_finite() || voi <= 0.0 {
-                self.cues_clamped = self.cues_clamped.saturating_add(1);
-                return None;
+            if !bypass_evsi {
+                let mut tel = self.telemetry;
+                if coalesced {
+                    tel.c0_piggyback = true;
+                }
+                let voi = compute_evsi(
+                    kind,
+                    log_e,
+                    evsi.active_mask,
+                    evsi.e_value,
+                    evsi.epistemic_u,
+                    evsi.delta_u_exp,
+                    evsi.dissonance,
+                    evsi.tactic,
+                    origin_plane,
+                    tel,
+                    strict_mode,
+                );
+                if !voi.is_finite() || voi <= 0.0 {
+                    self.cues_clamped = self.cues_clamped.saturating_add(1);
+                    return None;
+                }
             }
             let tcost = if coalesced {
                 kind.token_cost()

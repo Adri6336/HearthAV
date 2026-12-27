@@ -52,6 +52,132 @@ class TestHearthMeshV2Core(unittest.TestCase):
         )
         self.assertEqual(rules.mode_thresholds("adaptive"), (1.05, 1.95, 2.65, 3.95))
         self.assertEqual(rules.mode_thresholds("strict"), (0.90, 1.70, 2.30, 3.45))
+
+    def test_round1_blue_hardening_regressions(self) -> None:
+        t0 = 6000 * SEC
+
+        # RC-02: E_sys sibling cannot launder into SessionCluster
+        e02 = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        e02.register_exec_role(1050, 1050, "/usr/bin/gnome-shell")
+        e02.ingest(rules.MeshObservation(
+            ts_ns=t0, plane=rules.PLANE_KERNEL, tactic=rules.TAC_CREDENTIAL,
+            e_value=5.0, pid=1050, start_ns=1050, lineage_id=1050,
+            cause_key=600201, session_key=0xE002,
+        ))
+        v02 = e02.ingest(rules.MeshObservation(
+            ts_ns=t0 + SEC, plane=rules.PLANE_NETWORK, tactic=rules.TAC_EXFIL_C2,
+            e_value=5.0, pid=6002, start_ns=6002, lineage_id=6002,
+            cause_key=600202, session_key=0xE002,
+        ))
+        self.assertLess(v02.response_level, 3)
+
+        # RC-03: Escalated cluster survives 70 weak dummy sessions
+        e03 = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        e03.ingest(rules.MeshObservation(
+            ts_ns=t0, plane=rules.PLANE_KERNEL, tactic=rules.TAC_CREDENTIAL,
+            e_value=4.5, pid=6031, start_ns=6031, lineage_id=6031,
+            cause_key=603101, session_key=0xA102,
+        ))
+        e03.ingest(rules.MeshObservation(
+            ts_ns=t0 + SEC, plane=rules.PLANE_NETWORK, tactic=rules.TAC_EXFIL_C2,
+            e_value=4.5, pid=6032, start_ns=6032, lineage_id=6032,
+            cause_key=603201, session_key=0xA102,
+        ))
+        for d in range(70):
+            sk = 0xF000 + d
+            e03.ingest(rules.MeshObservation(
+                ts_ns=t0 + 2 * SEC + d * 100 * MS, plane=rules.PLANE_KERNEL,
+                tactic=rules.TAC_CREDENTIAL, e_value=2.5,
+                pid=12000 + d * 2, start_ns=12000 + d * 2, lineage_id=12000 + d * 2,
+                cause_key=820000 + d * 2, session_key=sk,
+            ))
+            e03.ingest(rules.MeshObservation(
+                ts_ns=t0 + 2 * SEC + d * 100 * MS + 50 * MS, plane=rules.PLANE_STATIC,
+                tactic=rules.TAC_PERSISTENCE, e_value=2.5,
+                pid=12001 + d * 2, start_ns=12001 + d * 2, lineage_id=12001 + d * 2,
+                cause_key=820001 + d * 2, session_key=sk,
+            ))
+        v03 = e03.ingest(rules.MeshObservation(
+            ts_ns=t0 + 20 * SEC, plane=rules.PLANE_STATIC, tactic=rules.TAC_PERSISTENCE,
+            e_value=3.0, pid=6033, start_ns=6033, lineage_id=6033,
+            cause_key=603301, session_key=0xA102,
+        ))
+        self.assertEqual(v03.response_level, 3)
+        self.assertEqual(v03.rule_id, "mesh.r3_cluster_swarm")
+
+        # RC-09 & RC-10: esys_protected persists across checkpoint, bad inode e & bool age rejected, hot cap <= 64
+        e09 = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        e09.register_exec_role(1050, 1050, "/usr/bin/gnome-shell")
+        e09.ingest(rules.MeshObservation(
+            ts_ns=t0, plane=rules.PLANE_KERNEL, tactic=rules.TAC_CREDENTIAL,
+            e_value=4.5, pid=1050, start_ns=1050, lineage_id=1050, cause_key=60901,
+        ))
+        blob = e09.export_checkpoint(HMAC_KEY, now_boottime_ns=t0 + 2 * SEC)
+        imp = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        self.assertTrue(imp.import_checkpoint(blob, HMAC_KEY, now_boottime_ns=t0 + 5 * SEC))
+        post = imp.ingest(rules.MeshObservation(
+            ts_ns=t0 + 6 * SEC, plane=rules.PLANE_NETWORK, tactic=rules.TAC_EXFIL_C2,
+            e_value=5.5, pid=1050, start_ns=1050, lineage_id=1050, cause_key=60902,
+        ))
+        self.assertLessEqual(post.response_level, 2)
+        self.assertEqual(post.rule_id, "mesh.esys_advisory_only")
+
+        bad_ino = bridge.encode_checkpoint_envelope(
+            b'{"inodes":[[10,0,1,2,-999.0,"static","execution"]]}', HMAC_KEY, now_boottime_ns=t0
+        )
+        bool_age = bridge.encode_checkpoint_envelope(
+            b'{"entities":[[1,true,false,false,false,[]]]}', HMAC_KEY, now_boottime_ns=t0
+        )
+        self.assertIsNone(bridge.verify_and_decode_checkpoint(bad_ino, HMAC_KEY))
+        self.assertIsNone(bridge.verify_and_decode_checkpoint(bool_age, HMAC_KEY))
+
+        import json
+        cl_blob = bridge.encode_checkpoint_envelope(
+            json.dumps({"clusters": [[1000 + i, 0, False, []] for i in range(10)]}).encode("utf-8"),
+            HMAC_KEY, now_boottime_ns=t0,
+        )
+        e10 = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        for i in range(64):
+            e10._clusters_hot[2000 + i] = hearth_mesh._SessionCluster(session_key=2000 + i, last_seen_ns=t0, latched=True)
+        self.assertTrue(e10.import_checkpoint(cl_blob, HMAC_KEY, now_boottime_ns=t0))
+        self.assertLessEqual(len(e10._clusters_hot), rules.MAX_CLUSTER_HOT)
+
+        # RC-11: Out-of-range temperatures fall back to safe defaults inside engine
+        e11 = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        e11.set_power_telemetry(rules.PowerTelemetry(on_ac=False, soc_frac=0.80, cpu_temp_c=65261.85, nvme_temp_c=250.0))
+        self.assertAlmostEqual(
+            rules.shadow_price_lambda(e11.power_telemetry(), power="battery"),
+            rules.shadow_price_lambda(rules.PowerTelemetry(on_ac=False, soc_frac=0.80), power="battery"),
+            places=6,
+        )
+
+        # RC-12: MI factors and deep_escalation novelty match Rust
+        self.assertAlmostEqual(rules.cue_mi_factor(rules.CUE_DEEP_PROBE, rules.TAC_EXECUTION, rules.PLANE_NETWORK), 1.35)
+        self.assertAlmostEqual(rules.cue_mi_factor(rules.CUE_PROBE_SCAN, rules.TAC_EXECUTION, rules.PLANE_STATIC), 1.20)
+        e_dp_nov = rules.compute_evsi_cue(
+            rules.CUE_DEEP_PROBE, 1.1, 3.0, epistemic_u=0.75, delta_u_exp=0.80,
+            plane=rules.PLANE_STATIC, active_planes=(rules.PLANE_STATIC,),
+        )
+        self.assertGreater(e_dp_nov, 0.0)
+
+        # RC-13: set_mode("off") clears SessionCluster state
+        e13 = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        e13.ingest(rules.MeshObservation(
+            ts_ns=t0, plane=rules.PLANE_KERNEL, tactic=rules.TAC_CREDENTIAL,
+            e_value=4.5, pid=9421, start_ns=9421, lineage_id=9421, session_key=0x4242, cause_key=4201,
+        ))
+        self.assertEqual(e13.cluster_count, 1)
+        e13.set_mode("off")
+        self.assertEqual(e13.cluster_count, 0)
+
+        # RC-14: TAINT_IO_URING at e < 1.5 without out_of_envelope stays < R2
+        e14 = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        v14 = e14.ingest(rules.MeshObservation(
+            ts_ns=t0, plane=rules.PLANE_KERNEL, tactic=rules.TAC_EXECUTION,
+            e_value=1.3, pid=6141, start_ns=6141, lineage_id=6141,
+            benign_role="container", taint_flags=rules.TAINT_IO_URING, cause_key=614101,
+        ))
+        self.assertLess(v14.response_level, 2)
         # All-null planes yield exactly 0.0 log-e
         self.assertAlmostEqual(rules.convex_mixture_log_e({}), 0.0, places=12)
         # Single-plane max cap stays strictly below R3_V2 (2.65)

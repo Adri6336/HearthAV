@@ -16,7 +16,7 @@ Both Stream A (`HearthAV/core/` in `#![forbid(unsafe_code)]` Rust) and Stream B 
 | `HOP_ATTENUATION` | `0.78` | Default cross-entity causal hop attenuation |
 | `HOP_ATTENUATION_TAINTED` | `0.90` | Used when `taint_flags & TAINT_HIGH_RISK != 0` (`MEMFD \| DOWNLOAD \| AGENT`) |
 | `TAINT_MEMFD` / `TAINT_DOWNLOAD` / `TAINT_AGENT` / `TAINT_IO_URING` | `1 << 0` / `1 << 1` / `1 << 2` / `1 << 3` | Bitmask matching `hearth-abi` taint semantics |
-| `CHECKPOINT_MAX_BYTES` | `32_768` (`32 KiB`) | Zero-PII HMAC-SHA256 authenticated checkpoint cap |
+| `CHECKPOINT_MAX_BYTES` | `32_768` (`32 KiB`) | Zero-PII HMAC-SHA256 authenticated checkpoint cap (`CHECKPOINT_MIN_KEY_LEN = 16`) |
 | `CHECKPOINT_VERSION` | `2` | Rejects mismatched/older versions fail-closed |
 | `CHECKPOINT_MAGIC` | `b"HMESHV2\0"` | 8-byte header magic |
 
@@ -47,11 +47,11 @@ All existing v1 fields remain unchanged. Append 6 optional fields defaulting to 
   - Up to `16` recent `(cause_key, pid, plane, tactic, log_e, ts_ns)` contribution records (bounded fixed array — zero unbounded `Vec`!),
   - Tracked `last_suspect_pid: u32`, `last_suspect_start_ns: u64`, `last_suspect_lineage: u64`.
 - **Anti-Noise & Anti-Build-Storm Rules:**
-  1. Only **high-salience tactics** (`Credential`, `Persistence`, `DefenseEvasion`, `ExfilC2`, `Impact`) with `e_eff >= 2.2` project into `SessionCluster` (normal `cargo`/`pytest`/`git` children emitting `Execution`/`Recon` are ignored completely!).
-  2. `cause_key > 0` is deduplicated across the entire cluster (same file/alert observed by 3 children counts once).
+  1. Only **high-salience tactics** (`Credential`, `Persistence`, `DefenseEvasion`, `ExfilC2`, `Impact`) from non-`E_sys` processes with `pid > 1` and `e_eff >= 2.2` project into `SessionCluster` (normal `cargo`/`pytest`/`git` children emitting `Execution`/`Recon` are ignored completely; `pid <= 1` and `esys_protected` processes never launder alerts into siblings!).
+  2. `cause_key > 0` is deduplicated across the entire cluster (same file/alert observed by 3 children counts once; equal-value replays never refresh TTL).
   3. Per-PID contribution into a cluster is strictly capped at `MAX_CLUSTER_CONTRIB_PER_PID = 2.0` log-e (`e <= exp(2.0)`), so a single noisy child cannot manufacture a fake multi-plane swarm!
-  4. **Cluster escalation rule:** Only fires when `cluster_planes >= 2` **AND** `cluster_distinct_salient_tactics >= 2` **AND** `cluster_distinct_pids >= 2` **AND** `cluster_log_e >= mode_r3` (in `Adaptive`/`Strict`) — elevating the **current active non-`E_sys` suspect child PID** (never the session root/compositor!).
-  5. If the current observation is `esys_protected`, `cluster` never escalates it above `R2` (`mesh.esys_advisory_only`).
+  4. **Cluster scoring & escalation rule:** `cluster_log_e` uses the exact same Ville-valid `convex_mixture_log_e` over max per-plane log-e. Hot-tier promotion requires `cluster_planes >= 2 && cluster_distinct_salient_tactics >= 2 && cluster_distinct_pids >= 2`; hot-tier eviction ranks victims by `(!expired, is_escalated, cluster_log_e, last_seen_ns, session_key)` ascending so escalated swarms survive dummy floods. Escalation to `R3` (`mesh.r3_cluster_swarm`) additionally requires `cluster_log_e >= mode_r3` (in `Adaptive`/`Strict`) — elevating the **current active non-`E_sys` suspect child PID** (never the session root/compositor!).
+  5. If the current observation is `esys_protected`, `cluster` never escalates it above `R2` (`mesh.esys_advisory_only`). All cluster state clears on `set_mode("off")`.
 
 ---
 
@@ -126,8 +126,8 @@ Let $\tilde{E}_p(t) = \min(E_p(t), \exp(\text{PER\_PLANE\_LOG\_CAP}))$ for non-e
 ### 5.1 Smooth Shadow Price `lambda_eff`
 - `PowerTelemetry`:
   - `on_ac: bool` (`true`/`false`), `soc_frac: f64` in `[0.0, 1.0]` (`1.0` default when AC or unknown),
-  - `cpu_temp_c: f64` (default `45.0`), `nvme_temp_c: f64` (default `38.0`),
-  - `c0_piggyback: bool` (`false` default).
+  - `cpu_temp_c: f64` (valid physical range `[-20.0, 120.0]`, fallback default `45.0`), `nvme_temp_c: f64` (valid physical range `[-20.0, 110.0]`, fallback default `38.0`),
+  - `c0_piggyback: bool` (`false` default; auto-enabled on coalesced `25 ms` burst follow-on cues in both Rust and Python).
 - Base shadow price:
   - On AC: `lam_base = 0.14 if strict else 0.18`
   - On Battery: `lam_base = (0.28 if strict else 0.35) + 0.65 * (1.0 - soc_frac)^2`
@@ -150,8 +150,10 @@ For candidate cue `c`, entity fused `log_e`, active plane mask `active_mask`, an
   - If `obs.delta_u_exp >= 0.0` (explicit): `du_eff = clamp(obs.delta_u_exp, 0.0, 1.0)`.
   - Else: `du_eff = clamp(u_eff * 0.85, 0.05, 1.0)`.
 - **Uncertainty gap:** `u_gap = 4.0 * p * (1.0 - p) + 1.40 * u_eff + 0.80 * clamp(dissonance, 0.0, 1.0)`.
-- **Orthogonal novelty:** `novelty = 1.0` if target plane of `c` is NOT active in `active_mask` OR `dissonance > 0.35`, else `0.15`.
-- **Sensor-tactic MI factor `mi(c, tactic, plane)`:** `1.0..1.6` (e.g. `DeepProbe` on `Static` grey-zone/ML = `1.55`, `MemInspect` on `Network/Inbound/Kernel/Static` = `1.35`, `WallEgressScrutiny` on `Credential/ExfilC2` = `1.30`, `ImmunePreShadow` on `Impact/Deception` = `1.45`, default `1.10`).
+- **Orthogonal novelty:** `novelty = 1.0` if target plane of `c` is NOT active in `active_mask` OR `deep_escalation` (`c == DeepProbe && plane == Static && ev < 5.0`) OR `dissonance > 0.35`, else `0.15`.
+- **Sensor-tactic MI factor `mi(c, tactic, plane)`:** `DeepProbe` (`1.55` on `Static`, `1.35` else), `MemInspect` (`1.35` on `Network/Kernel/Static/Deception`, `1.10` else), `WallEgressScrutiny` (`1.30` on `Credential/ExfilC2`, `1.10` else), `ImmunePreShadow` (`1.45` on `Impact/DefenseEvasion/Deception`, `1.10` else), `ProbeScan` (`1.20`), default `1.10`.
+- **Non-finite `log_e` sentinel:** Both Rust and Python return `-1.0` on `NaN`/`Inf` `log_e`.
+- **Cue gain:** Both Rust and Python pass `gain = max(log_e, ln(max(e_raw, 1.0)))` into `compute_evsi`.
 - **EVSI decision rule:**
   - For `CueKind::DeepProbe`:
     - `voi = (u_gap * du_eff * novelty * 1.55) - lam_eff * 4.50`
@@ -169,8 +171,8 @@ For candidate cue `c`, entity fused `log_e`, active plane mask `active_mask`, an
 ## 6. Confused-Deputy Capability-Envelope Revocation
 
 When `role in {Ide, Build, Browser, Container}`:
-- If `obs.out_of_envelope == true` **OR** unprivileged `taint_flags & TAINT_IO_URING != 0` **OR** (`obs.plane == Kernel` & `tactic == Credential` & `e_raw >= 3.0` with active `ExfilC2`/`wall.agentic_turn_taking` on entity):
-  - Immediately set `ent.discount_revoked = true`, call `restore_discounted_evidence(role, ent_ts)`, and force at least `R2` (`mesh.r2_defensive_prep`) with `CueKind::WallEgressScrutiny` + `CueKind::MemInspect`!
+- If `obs.out_of_envelope == true` **OR** (`taint_flags & TAINT_IO_URING != 0 && e_raw >= 1.5`) **OR** (`obs.plane == Kernel` & `tactic == Credential` & `e_raw >= 3.0` with active `ExfilC2`/`wall.agentic_turn_taking` on entity):
+  - Immediately set `ent.discount_revoked = true`, call `restore_discounted_evidence(role, ent_ts)`, and in `Adaptive`/`Strict` for non-`E_sys` processes force at least `R2` (`mesh.r2_defensive_prep`) with `CueKind::WallEgressScrutiny` + `CueKind::MemInspect` (`bypass_evsi=true`, still bounded by cooldown/token budget/reserve floor). Never emits confused-deputy cues in `Shadow` mode or on `E_sys`!
 - Normal `Ide`/`Build`/`Browser` staying inside their project workspace (`out_of_envelope == false`, no `Credential` read + agentic egress) retains full benign contextual discounting (`0.00%` FP!).
 
 ---
@@ -179,7 +181,8 @@ When `role in {Ide, Build, Browser, Container}`:
 
 Canonical deterministic binary (or canonical JSON sorted-key) envelope:
 - Header: `HMESHV2\0` (8 B) | `version: u32 LE = 2` | `boot_offset_ns: u64 LE` | `saved_boottime_ns: u64 LE` | `payload_len: u32 LE` | `payload_bytes` | `hmac_sha256: [u8; 32]`.
-- Payload contains ONLY keyed `entity_key`, `last_seen_ns`, `hard_canary`, `hard_integrity`, `discount_revoked`, latched `CauseSlot`s (`cause_key`, `peak_e`, `last_ts_ns`, `tactics_mask`, `plane`), hot `inode_bridge` tokens, and `SessionCluster` summary slots. **ZERO raw paths, IPs, hostnames, usernames, or command lines.**
+- Payload contains ONLY keyed `entity_key`, `last_seen_ns`, `hard_canary`, `hard_integrity`, `discount_revoked`, `esys_protected`, latched `CauseSlot`s (`cause_key`, `peak_e`, `last_ts_ns`, `tactics_mask`, `plane`), hot `inode_bridge` tokens (`1.0 <= ev <= MAX_PLANE_E`), and `SessionCluster` summary slots (restored with `MAX_CLUSTER_HOT = 64` capacity enforcement). **ZERO raw paths, IPs, hostnames, usernames, or command lines.**
+- Both Rust and Python require HMAC keys with length `>= 16` bytes (`CHECKPOINT_MIN_KEY_LEN = 16`).
 - Total serialized bytes MUST be `<= 32_768`.
-- Reject fail-closed on: invalid magic, version != 2, length mismatch / truncation / oversize, invalid `f64` (`NaN`/`Inf`), invalid plane/tactic enum, or constant-time HMAC-SHA256 mismatch!
+- Reject fail-closed on: invalid magic, version != 2, key `< 16` bytes, length mismatch / truncation / oversize, `bool` where `int` is required, invalid `f64` (`NaN`/`Inf`/out-of-range), invalid plane/tactic enum, or constant-time HMAC-SHA256 mismatch!
 - Python file write uses `tempfile.mkstemp` + `os.fsync` + `os.chmod(0o600)` + `os.replace`, and read enforces `O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC`, `S_ISREG`, `st_nlink == 1`, `st_uid == os.getuid()`, `size <= 32_768`.

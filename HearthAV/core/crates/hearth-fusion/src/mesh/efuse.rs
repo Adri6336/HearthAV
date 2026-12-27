@@ -183,6 +183,22 @@ impl Tactic {
         1u16 << (self as u16)
     }
 
+    /// Canonical wire/string name matching Python `hearth_mesh_rules.py`.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Recon => "recon",
+            Self::InitialAccess => "initial_access",
+            Self::Execution => "execution",
+            Self::Persistence => "persistence",
+            Self::PrivEsc => "priv_esc",
+            Self::DefenseEvasion => "defense_evasion",
+            Self::Credential => "credential",
+            Self::Lateral => "lateral",
+            Self::ExfilC2 => "exfil_c2",
+            Self::Impact => "impact",
+        }
+    }
+
     /// Convert raw `u8` index back to `Tactic`.
     pub const fn from_u8(v: u8) -> Option<Self> {
         match v {
@@ -505,7 +521,7 @@ impl MeshMode {
 }
 
 /// Exact `f64` cause-deduplication and evidence slot (`32 B`, full nanosecond accuracy).
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct CauseSlot {
     /// Non-zero root cause identifier (`0` means slot is empty).
     pub cause_key: u64,
@@ -519,6 +535,22 @@ pub struct CauseSlot {
     pub seq: u16,
     /// Plane index (`0..PLANE_COUNT`) currently owning this cause.
     pub plane: u8,
+    /// Primary observation tactic index (`0..10`, or `0xFF` if unset); packed in free padding (`0 B` growth).
+    pub primary_tactic: u8,
+}
+
+impl Default for CauseSlot {
+    fn default() -> Self {
+        Self {
+            cause_key: 0,
+            peak_e: 0.0,
+            last_ts_ns: 0,
+            tactics_mask: 0,
+            seq: 0,
+            plane: 0,
+            primary_tactic: 0xFF,
+        }
+    }
 }
 
 impl CauseSlot {
@@ -671,6 +703,41 @@ pub struct EntityState {
     pub discount_revoked: bool,
 }
 
+/// Exact Ville-valid convex subset mixture in log-space (`DESIGN_CONTRACT.md` §4.2).
+/// Shared between `EntityState` and `SessionCluster` for 100% Rust↔Python parity (`RC-04`).
+pub fn convex_mixture_log_e_from_log_p(log_p: &[f64; PLANE_COUNT]) -> f64 {
+    let lp_at = |p: Plane| log_p.get(p.idx()).copied().unwrap_or(0.0).max(0.0);
+    let lp_max = log_p.iter().copied().fold(0.0_f64, f64::max);
+    let log_avg = lp_max
+        + log_p
+            .iter()
+            .map(|&v| (v.max(0.0) - lp_max).exp())
+            .sum::<f64>()
+            .ln()
+        - (PLANE_COUNT as f64).ln();
+    let log_prod: f64 = log_p.iter().map(|&v| v.max(0.0)).sum();
+
+    let terms = [
+        W_NULL.ln(),
+        W_AVG.ln() + log_avg,
+        W_PAIR.ln() + lp_at(Plane::Network) + lp_at(Plane::Kernel),
+        W_PAIR.ln() + lp_at(Plane::Memory) + lp_at(Plane::Network),
+        W_PAIR.ln() + lp_at(Plane::Intent) + lp_at(Plane::Kernel),
+        W_PAIR.ln() + lp_at(Plane::Static) + lp_at(Plane::Network),
+        W_PAIR.ln() + lp_at(Plane::Deception) + lp_at(Plane::Kernel),
+        W_PAIR.ln() + lp_at(Plane::Kernel) + lp_at(Plane::Immune),
+        W_PROD.ln() + log_prod,
+    ];
+    let max_term = terms.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let log_e_mix = max_term
+        + terms
+            .iter()
+            .map(|&t| (t - max_term).exp())
+            .sum::<f64>()
+            .ln();
+    log_e_mix.max(0.0)
+}
+
 impl EntityState {
     /// Create a fresh neutral entity state.
     pub fn new(entity_key: u64, ts_ns: u64) -> Self {
@@ -730,9 +797,10 @@ impl EntityState {
                 }
             }
         }
-        // Gather live keyed CauseSlots on `plane` (bounded <= CAUSE_RING_SLOTS = 16).
-        let mut items: [(u64, u16, f64, u16); CAUSE_RING_SLOTS] = [(0, 0, 0.0, 0); CAUSE_RING_SLOTS];
-        let mut count = 0usize;
+        // Group live keyed CauseSlots on `plane` by primary tactic (same-tactic bursts merge via max).
+        // Matches Python `hearth_mesh.py:240-279` bit-for-bit with zero heap allocation (`RC-07`).
+        let mut by_tactic: [(bool, f64, u64); 10] = [(false, 1.0, 0); 10];
+        let mut tac_count = 0usize;
         for slot in &self.cause_ring {
             if slot.cause_key != 0 && slot.plane == plane as u8 {
                 let ev = slot.effective_e(now_ns);
@@ -741,78 +809,105 @@ impl EntityState {
                     if ev > 1.15 {
                         tmask |= slot.tactics_mask;
                     }
-                    if let Some(dst) = items.get_mut(count) {
-                        *dst = (slot.last_ts_ns, slot.seq, ev.min(MAX_PLANE_E), slot.tactics_mask);
-                        count += 1;
+                    let ev_c = ev.min(MAX_PLANE_E);
+                    let mut primary_idx = if slot.primary_tactic < 10 {
+                        usize::from(slot.primary_tactic)
+                    } else {
+                        10usize
+                    };
+                    if primary_idx == 10 && slot.tactics_mask != 0 {
+                        // Pick first tactic alphabetically matching Python `sorted(slot.tactics)` tie-break.
+                        for idx in 0usize..10 {
+                            if (slot.tactics_mask & (1u16 << idx)) != 0 {
+                                if primary_idx == 10 {
+                                    primary_idx = idx;
+                                } else if let (Some(cand), Some(cur)) =
+                                    (Tactic::from_u8(idx as u8), Tactic::from_u8(primary_idx as u8))
+                                {
+                                    if cand.as_str() < cur.as_str() {
+                                        primary_idx = idx;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if let Some(entry) = by_tactic.get_mut(primary_idx) {
+                        if !entry.0 {
+                            *entry = (true, ev_c, slot.last_ts_ns);
+                            tac_count += 1;
+                        } else {
+                            entry.1 = entry.1.max(ev_c);
+                            entry.2 = entry.2.min(slot.last_ts_ns);
+                        }
                     }
                 }
             }
         }
-        if count >= 2 {
-            // Stable insertion sort by `(last_ts_ns, seq)` (n <= 16, zero heap allocation).
-            for i in 1..count {
-                let cur = match items.get(i).copied() {
+        if tac_count == 1 {
+            for entry in &by_tactic {
+                if entry.0 {
+                    best_e = best_e.max(entry.1);
+                }
+            }
+        } else if tac_count >= 2 {
+            let mut ordered: [(u64, u8, f64); 10] = [(0, 0, 1.0); 10];
+            let mut n = 0usize;
+            for (idx, entry) in by_tactic.iter().enumerate() {
+                if entry.0 {
+                    if let Some(dst) = ordered.get_mut(n) {
+                        *dst = (entry.2, idx as u8, entry.1);
+                        n += 1;
+                    }
+                }
+            }
+            // Stable insertion sort by `(min_ts_ns, tactic_str)` matching Python exactly.
+            for i in 1..n {
+                let cur = match ordered.get(i).copied() {
                     Some(v) => v,
                     None => continue,
                 };
+                let cur_name = Tactic::from_u8(cur.1).map(Tactic::as_str).unwrap_or("");
                 let mut j = i;
                 while j > 0 {
-                    let prev = match items.get(j - 1).copied() {
+                    let prev = match ordered.get(j - 1).copied() {
                         Some(v) => v,
                         None => break,
                     };
-                    if (prev.0, prev.1) <= (cur.0, cur.1) {
+                    let prev_name = Tactic::from_u8(prev.1).map(Tactic::as_str).unwrap_or("");
+                    if (prev.0, prev_name) <= (cur.0, cur_name) {
                         break;
                     }
-                    if let Some(dst) = items.get_mut(j) {
+                    if let Some(dst) = ordered.get_mut(j) {
                         *dst = prev;
                     }
                     j -= 1;
                 }
-                if let Some(dst) = items.get_mut(j) {
+                if let Some(dst) = ordered.get_mut(j) {
                     *dst = cur;
                 }
             }
-            let uncapped = matches!(plane, Plane::Integrity)
-                || (matches!(plane, Plane::Deception) && self.hard_canary);
-            let cap = if uncapped {
-                MAX_PLANE_E
-            } else {
-                PER_PLANE_LOG_CAP.exp()
-            };
             // Directional shrinkage betting e-detector across distinct sequential tactics.
-            // Same tactic within the same plane uses Vovk-Wang `max` (safe under burst dependence).
-            let mut m_e = best_e.min(cap);
-            let mut init = false;
-            let mut prev_tmask = 0u16;
-            let mut prev_ts = 0u64;
-            for item in items.iter().take(count) {
-                let (ts, _seq, ev, smask) = *item;
-                if smask == 0 {
-                    continue;
-                }
-                if !init {
-                    m_e = ev.min(cap);
-                    prev_tmask = smask;
-                    prev_ts = ts;
-                    init = true;
-                    continue;
-                }
-                if smask != prev_tmask && ts > prev_ts {
-                    let beta_dir = if has_forward_tactic_transition(prev_tmask, smask) {
-                        BETA_FWD
-                    } else {
-                        BETA_REV
+            // Enforces `TAU_SLOW_SECS` gap bound, no A->B->A double-betting, and monotonicity `max(step, ev)`.
+            let mut m_val = ordered.first().map(|v| v.2).unwrap_or(1.0);
+            let mut prev_ts = ordered.first().map(|v| v.0).unwrap_or(0);
+            let mut prev_tac = ordered.first().map(|v| v.1).unwrap_or(0xFF);
+            for item in ordered.iter().take(n).skip(1) {
+                let (ts_ns, tac_u8, ev) = *item;
+                let dt_s = ts_ns.saturating_sub(prev_ts) as f64 * 1e-9;
+                if tac_u8 != prev_tac && ts_ns > prev_ts && dt_s <= TAU_SLOW_SECS {
+                    let beta_dir = match (Tactic::from_u8(prev_tac), Tactic::from_u8(tac_u8)) {
+                        (Some(pt), Some(nt)) if is_forward_tactic_pair(pt, nt) => BETA_FWD,
+                        _ => BETA_REV,
                     };
-                    let inc = 1.0 + beta_dir * (ev.min(MAX_PLANE_E) - 1.0);
-                    m_e = (m_e * inc).max(1.0).min(cap);
-                    prev_tmask = smask;
-                    prev_ts = ts;
+                    let step = (m_val * (1.0 + beta_dir * (ev.min(MAX_PLANE_E) - 1.0))).max(1.0);
+                    m_val = step.max(ev);
                 } else {
-                    m_e = m_e.max(ev.min(cap));
+                    m_val = m_val.max(ev);
                 }
+                prev_ts = prev_ts.max(ts_ns);
+                prev_tac = tac_u8;
             }
-            best_e = best_e.max(m_e);
+            best_e = best_e.max(m_val);
         }
         (best_e, tmask)
     }
@@ -847,7 +942,7 @@ impl EntityState {
         } else {
             0
         };
-        self.merge_plane_with_tmask(plane, e_eff, ts_ns, cause_key, tmask);
+        self.merge_plane_with_tmask_and_primary(plane, e_eff, ts_ns, cause_key, tmask, tactic as u8);
     }
 
     /// Merge one sanitized observation onto `plane` with an explicit tactic bitmask.
@@ -864,6 +959,19 @@ impl EntityState {
         ts_ns: u64,
         cause_key: u64,
         tactics_mask: u16,
+    ) {
+        self.merge_plane_with_tmask_and_primary(plane, e_eff, ts_ns, cause_key, tactics_mask, 0xFF);
+    }
+
+    /// Merge one sanitized observation onto `plane` with both tactic bitmask and primary tactic index.
+    pub fn merge_plane_with_tmask_and_primary(
+        &mut self,
+        plane: Plane,
+        e_eff: f64,
+        ts_ns: u64,
+        cause_key: u64,
+        tactics_mask: u16,
+        primary_tactic: u8,
     ) {
         if !e_eff.is_finite() || e_eff <= 1.0 {
             return;
@@ -924,6 +1032,9 @@ impl EntityState {
                     slot.last_ts_ns = ts_ns;
                     slot.seq = next_seq;
                     slot.tactics_mask |= eff_tmask;
+                    if primary_tactic < 10 {
+                        slot.primary_tactic = primary_tactic;
+                    }
                 }
             } else {
                 // Cross-plane upgrade: check destination plane quota BEFORE evicting anything!
@@ -964,6 +1075,7 @@ impl EntityState {
                             slot.last_ts_ns = ts_ns;
                             slot.tactics_mask = eff_tmask;
                             slot.seq = next_seq;
+                            slot.primary_tactic = primary_tactic;
                         }
                     }
                     // Rejected cross-plane move fails closed as a pure no-op: keep existing
@@ -974,6 +1086,7 @@ impl EntityState {
                     slot.last_ts_ns = ts_ns;
                     slot.tactics_mask = eff_tmask;
                     slot.seq = next_seq;
+                    slot.primary_tactic = primary_tactic;
                 }
             }
             return;
@@ -1018,6 +1131,7 @@ impl EntityState {
             tactics_mask: eff_tmask,
             seq: next_seq,
             plane: plane as u8,
+            primary_tactic,
         };
 
         if plane_live >= MAX_SLOTS_PER_PLANE {
@@ -1145,43 +1259,10 @@ impl EntityState {
             }
         }
 
-        // Exact convex subset mixture in log-space (overflow-safe log-sum-exp):
-        //   E_mix = W_NULL * 1
-        //         + W_AVG  * (1/8) * sum_p E_tilde_p
-        //         + W_PAIR * sum_{k=1..6} E_tilde_{a_k} * E_tilde_{b_k}
-        //         + W_PROD * prod_p E_tilde_p
-        let lp_at = |p: Plane| log_p.get(p.idx()).copied().unwrap_or(0.0);
-        let lp_max = log_p.iter().copied().fold(0.0_f64, f64::max);
-        let log_avg = lp_max
-            + log_p
-                .iter()
-                .map(|&v| (v - lp_max).exp())
-                .sum::<f64>()
-                .ln()
-            - (PLANE_COUNT as f64).ln();
-        let log_prod: f64 = log_p.iter().sum();
-
-        let terms = [
-            W_NULL.ln(),
-            W_AVG.ln() + log_avg,
-            W_PAIR.ln() + lp_at(Plane::Network) + lp_at(Plane::Kernel),
-            W_PAIR.ln() + lp_at(Plane::Memory) + lp_at(Plane::Network),
-            W_PAIR.ln() + lp_at(Plane::Intent) + lp_at(Plane::Kernel),
-            W_PAIR.ln() + lp_at(Plane::Static) + lp_at(Plane::Network),
-            W_PAIR.ln() + lp_at(Plane::Deception) + lp_at(Plane::Kernel),
-            W_PAIR.ln() + lp_at(Plane::Kernel) + lp_at(Plane::Immune),
-            W_PROD.ln() + log_prod,
-        ];
-        let max_term = terms.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-        let log_e_mix = max_term
-            + terms
-                .iter()
-                .map(|&t| (t - max_term).exp())
-                .sum::<f64>()
-                .ln();
+        let log_e_mix = convex_mixture_log_e_from_log_p(&log_p);
         let n_tactics = live_tactics.count_ones();
         (
-            log_e_mix.max(0.0),
+            log_e_mix,
             active_mask,
             n_tactics as u8,
             u32::from(live_tactics),
