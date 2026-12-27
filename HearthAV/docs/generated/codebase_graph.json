@@ -5620,7 +5620,7 @@
         "hearthshell_deobf_env",
         "hearthshell_translate_rules"
       ],
-      "loc": 1620,
+      "loc": 1623,
       "long_functions": [],
       "name": "hearthshell_python_ast",
       "path": "HearthAV/src/hearthshell/hearthshell_python_ast.py",
@@ -6900,7 +6900,7 @@
         "hearthshell_actionable",
         "hearthshell_lex"
       ],
-      "loc": 953,
+      "loc": 975,
       "long_functions": [],
       "name": "proc_inspect_rules",
       "path": "HearthAV/src/monitoring/proc_inspect_rules.py",

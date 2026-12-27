@@ -58,10 +58,18 @@ SYSTEM_DAEMON_NAMES: frozenset[str] = frozenset({
     "containerd", "dockerd", "hearthd",
 })
 
+_SYSTEM_DAEMON_NAMES_LOW: dict[str, str] = {n.lower(): n for n in SYSTEM_DAEMON_NAMES}
 # Linux TASK_COMM_LEN = 16 => /proc/<pid>/comm holds at most 15 chars.
 _TRUNC15_DAEMON_PREFIXES: dict[str, str] = {
-    name[:15]: name for name in SYSTEM_DAEMON_NAMES if len(name) >= 15
+    name[:15].lower(): name for name in SYSTEM_DAEMON_NAMES if len(name) >= 15
 }
+_SAFE_DASH_P_FLAGS: frozenset[str] = frozenset({
+    "-port", "-pid", "-path", "-profile", "-prefix", "-print", "-py", "-ps", "-pl",
+    "-php", "-perl", "-prod", "-proto", "-proxy",
+})
+_SYSTEM_DAEMON_DIRS: tuple[str, ...] = (
+    "/bin/", "/sbin/", "/usr/bin/", "/usr/sbin/", "/usr/lib/", "/usr/libexec/", "/lib/", "/lib64/",
+)
 
 KNOWN_BENIGN_IO_URING_NAMES: frozenset[str] = frozenset({
     "systemd", "systemd-journald", "systemd-journal", "postgres", "mysqld",
@@ -100,6 +108,7 @@ _KTHREAD_NAME_RE = re.compile(
     r"slub_flushwq$|netns$|mm_percpu_wq$|inet_frag_wq$|ext4-rsv-conver|"
     r"hwrng$|nv_queue$|btrfs-|psimon$|pool_workqueue_release$|dm_bufio_cache$|"
     r"kdmflush(?:/|$)|kcryptd(?:/|$)|md\d+_|usb-storage$|cfg80211$|uas$|mld$)",
+    re.IGNORECASE,
 )
 
 _SENSITIVE_KEY_RE = re.compile(
@@ -357,13 +366,14 @@ def _canonicalize_path(raw: str) -> str:
 
 
 def _is_spoof_name(name: str) -> bool:
-    """Return True if a thread/process name matches a kernel worker or system daemon."""
-    stripped = (name or "").strip()
+    """Return True if a thread/process name matches a kernel worker or system daemon (C-string safe, RC-18)."""
+    stripped = (name or "").split("\x00", 1)[0].strip()
     if not stripped:
         return False
     if _KTHREAD_NAME_RE.match(stripped):
         return True
-    if stripped in SYSTEM_DAEMON_NAMES or stripped in _TRUNC15_DAEMON_PREFIXES:
+    low = stripped.lower()
+    if low in _SYSTEM_DAEMON_NAMES_LOW or low in _TRUNC15_DAEMON_PREFIXES:
         return True
     return False
 
@@ -386,7 +396,7 @@ def redact_cmdline(argv: list[str] | tuple[str, ...]) -> list[str]:
         if m:
             out.append(f"{m.group(1)}{m.group(2)}[REDACTED]")
             continue
-        if _SHORT_ATTACHED_PW_RE.match(item) and not item.startswith(("-py", "-ph", "-pl", "-pm", "-pr", "-ps")):
+        if _SHORT_ATTACHED_PW_RE.match(item) and item.lower() not in _SAFE_DASH_P_FLAGS:
             out.append("-p[REDACTED]")
             continue
         me = _ENV_ASSIGN_SECRET_RE.match(item)
@@ -516,13 +526,13 @@ def _is_untrusted_path(exe_path: str) -> bool:
 
 
 def _matches_daemon_name(comm: str, exe_path: str) -> str | None:
-    stripped = (comm or "").strip()
+    stripped = (comm or "").split("\x00", 1)[0].strip().lower()
     norm_exe = _canonicalize_path(exe_path)
-    base = PurePosixPath(norm_exe).name if norm_exe else ""
-    if base in SYSTEM_DAEMON_NAMES:
-        return base
-    if stripped in SYSTEM_DAEMON_NAMES:
-        return stripped
+    base = PurePosixPath(norm_exe).name.lower() if norm_exe else ""
+    if base in _SYSTEM_DAEMON_NAMES_LOW:
+        return _SYSTEM_DAEMON_NAMES_LOW[base]
+    if stripped in _SYSTEM_DAEMON_NAMES_LOW:
+        return _SYSTEM_DAEMON_NAMES_LOW[stripped]
     if stripped in _TRUNC15_DAEMON_PREFIXES:
         return _TRUNC15_DAEMON_PREFIXES[stripped]
     return None
@@ -543,15 +553,26 @@ def _has_flag(argv: list[str] | tuple[str, ...], chars: tuple[str, ...], long_pr
     return False
 
 
-def _has_untrusted_ld_entry(val: str) -> bool:
-    """Split LD_PRELOAD/LD_AUDIT/LD_LIBRARY_PATH on ':'/whitespace and check canonical path (RC-02)."""
-    for tok in re.split(r"[:\s]+", (val or "").strip()):
+def _has_untrusted_ld_entry(val: str, *, allow_empty_cwd: bool = False) -> bool:
+    """Split LD_PRELOAD/LD_AUDIT/LD_LIBRARY_PATH on ':;/whitespace' and check canonical path (RC-02/RC-19)."""
+    stripped = (val or "").strip()
+    if not stripped:
+        return False
+    # Empty ':' or ';' delimited components mean '.' (CWD) in glibc ld.so (RC-19).
+    if not allow_empty_cwd and (
+        stripped.startswith((":", ";"))
+        or stripped.endswith((":", ";"))
+        or "::" in stripped
+        or ";;" in stripped
+    ):
+        return True
+    for tok in re.split(r"[:;\s]+", stripped):
         if not tok:
             continue
-        clean = tok.split("?", 1)[0]
-        if not clean.startswith("/"):
+        # Keep literal POSIX '?' filename chars intact for canonical traversal checks (RC-19).
+        if not tok.startswith("/"):
             return True
-        norm = _canonicalize_path(clean)
+        norm = _canonicalize_path(tok)
         if norm.startswith(UNTRUSTED_EXEC_PREFIXES) or not norm.startswith(TRUSTED_SYSTEM_BIN_PREFIXES):
             return True
     return False
@@ -597,7 +618,8 @@ def detect_identity_anomalies(
             "T1014", "crossview_iter_task_delta",
         ))
 
-    # 2. Fake kernel thread masquerade (Linux 6.4+ Kthread: 0 vs stripped worker name, RC-12)
+    # 2. Fake kernel thread masquerade (Linux 6.4+ Kthread: 0 vs NUL-truncated stripped worker name, RC-12/RC-18)
+    stripped_comm = (comm or "").split("\x00", 1)[0].strip()
     if kthread_flag == 0 and _KTHREAD_NAME_RE.match(stripped_comm):
         findings.append(ThreatFinding(
             "masquerade.kthread_spoof", "CRITICAL",
@@ -625,10 +647,11 @@ def detect_identity_anomalies(
             "T1070.004", sanitize_single_line(exe_path, max_len=120),
         ))
 
-    # 5. System daemon name masquerading (catches BOTH untrusted paths AND trusted binary mismatch, RC-01)
+    # 5. System daemon name masquerading (catches untrusted, /opt unowned, case-variant & NUL-trunc, RC-01/RC-17/RC-18)
     spoof_daemon = _matches_daemon_name(stripped_comm, exe_path)
-    name_mismatch = bool(spoof_daemon and exe_base and exe_base != spoof_daemon and exe_base[:15] != spoof_daemon[:15])
-    if spoof_daemon and kthread_flag == 0 and (name_mismatch or not _is_trusted_path(exe_path) or _is_untrusted_path(exe_path)):
+    name_mismatch = bool(spoof_daemon and exe_base and exe_base.lower() != spoof_daemon.lower() and exe_base[:15].lower() != spoof_daemon[:15].lower())
+    daemon_path_ok = _is_trusted_path(exe_path) and (norm_exe.startswith(_SYSTEM_DAEMON_DIRS) or bool(package))
+    if spoof_daemon and kthread_flag == 0 and (name_mismatch or not daemon_path_ok or _is_untrusted_path(exe_path)):
         findings.append(ThreatFinding(
             "masquerade.daemon_untrusted_exe_path", "CRITICAL",
             "Fake system service identity",
@@ -684,15 +707,14 @@ def detect_identity_anomalies(
                     "T1546", f"{hk}={sanitize_single_line(val, max_len=100)}",
                 ))
 
-    # 7. Rogue shared library mapped in memory (canonical '//' & /memfd: check, RC-06)
+    # 7. Rogue shared library mapped in memory (unified _is_untrusted_path + /memfd: + /.hidden/, RC-06/RC-20)
     for lib in mapped_libs:
         norm_lib = _canonicalize_path(lib)
         if (
-            norm_lib.startswith(UNTRUSTED_EXEC_PREFIXES)
+            _is_untrusted_path(norm_lib)
             or norm_lib.startswith("/memfd:")
             or "/memfd:" in norm_lib
             or "/.hidden/" in norm_lib
-            or "/.cache/" in norm_lib
         ):
             findings.append(ThreatFinding(
                 "inject.untrusted_so_mapped", "CRITICAL",

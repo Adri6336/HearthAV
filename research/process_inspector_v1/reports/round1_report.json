@@ -909,7 +909,7 @@
     {
       "id": "RT_DOS_01_CACHE_SYMLINK_REJECT",
       "category": "dos_cache",
-      "sha256": "f09b2e2d6e5fa94453ff99827776326f01409101ece3c9958803c717ccd30d55",
+      "sha256": "6983135b317934de333c3b508159ff6fd8046ba82b3260fcc9f5a2f3566070ac",
       "passed": true,
       "expectation": "Symlink-planted SQLite cache path must be rejected without modifying target",
       "observed": {
@@ -976,7 +976,7 @@
       "observed": {
         "read_bytes": 65536,
         "redacted_max_arg_len": 240,
-        "elapsed_ms": 5.24
+        "elapsed_ms": 6.09
       },
       "rc_hint": ""
     },
@@ -988,7 +988,7 @@
       "expectation": "_scan_fd_dir must not recurse/hang on symlink loops and must detect io_uring",
       "observed": {
         "io_uring_fds": 1,
-        "elapsed_ms": 0.05
+        "elapsed_ms": 0.07
       },
       "rc_hint": ""
     },

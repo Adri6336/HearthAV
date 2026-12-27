@@ -1192,6 +1192,9 @@ def _is_benign_prctl_set_name(combined: str) -> bool:
         if not (isinstance(extra, _ast.Constant) and extra.value == 0):
             return False
     raw_name = name_arg.value.decode("utf-8", errors="ignore") if isinstance(name_arg.value, bytes) else name_arg.value
+    # Reject embedded NUL bytes: Linux prctl(PR_SET_NAME) stops at '\x00' (RC-18).
+    if "\x00" in raw_name:
+        return False
     target = raw_name.strip().lower()
     if not target or len(target) > 15:
         return False

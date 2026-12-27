@@ -211,6 +211,32 @@ class TestHearthProcVocabAndEngine(unittest.TestCase):
         s_trunc = pir.sanitize_single_line("INFO'><test", escape_pango_xml=True, max_len=16)
         self.assertFalse(s_trunc.endswith("&l…"))
 
+    def test_round2_rc17_to_rc21_regressions(self) -> None:
+        # RC-17: unowned /opt daemon + case-variant daemon & kthread
+        f17a = pir.detect_identity_anomalies(comm="polkitd", exe_path="/opt/custom/polkitd", kthread_flag=0)
+        self.assertTrue(any(f.code == "masquerade.daemon_untrusted_exe_path" for f in f17a))
+        f17b = pir.detect_identity_anomalies(comm="POLKITD", exe_path="/usr/bin/python3", kthread_flag=0, package="python3")
+        self.assertTrue(any(f.code == "masquerade.daemon_untrusted_exe_path" for f in f17b))
+        f17c = pir.detect_identity_anomalies(comm="KWORKER/0:0", exe_path="/usr/bin/python3", kthread_flag=0, package="python3")
+        self.assertTrue(any(f.code == "masquerade.kthread_spoof" for f in f17c))
+        # RC-18: embedded NUL byte C-string truncation
+        f18 = pir.detect_identity_anomalies(comm="dbus-daemon\x00x", exe_path="/usr/bin/python3", kthread_flag=0, package="python3")
+        self.assertTrue(any(f.code == "masquerade.daemon_untrusted_exe_path" for f in f18))
+        r18 = hs_py.analyze_python_code("import ctypes; ctypes.CDLL(None).prctl(15, b'dbus-daemon\\x00x', 0, 0, 0)", source_binary="python3")
+        self.assertTrue(any(e.get("is_threat") for e in r18.get("effects", [])))
+        # RC-19: empty ':' CWD in LD_LIBRARY_PATH, ';' delimiter, and literal '?' traversal
+        f19a = pir.detect_identity_anomalies(comm="ls", exe_path="/usr/bin/ls", env_hooks={"LD_LIBRARY_PATH": ":/usr/lib/x86_64-linux-gnu"})
+        self.assertTrue(any(f.code == "inject.untrusted_ld_library_path" for f in f19a))
+        f19b = pir.detect_identity_anomalies(comm="ls", exe_path="/usr/bin/ls", env_hooks={"LD_PRELOAD": "/usr/lib/a?/../../tmp/r2_qm.so"})
+        self.assertTrue(any(f.code == "inject.untrusted_ld_preload" for f in f19b))
+        f19c = pir.detect_identity_anomalies(comm="ls", exe_path="/usr/bin/ls", env_hooks={"LD_LIBRARY_PATH": "/usr/lib;/tmp/evil"})
+        self.assertTrue(any(f.code == "inject.untrusted_ld_library_path" for f in f19c))
+        # RC-20: mapped_libs covers /.local/tmp/
+        f20 = pir.detect_identity_anomalies(comm="app", exe_path="/usr/bin/ls", mapped_libs=["/home/u/.local/tmp/r2.so"])
+        self.assertTrue(any(f.code == "inject.untrusted_so_mapped" for f in f20))
+        # RC-21: -psecretR2_33 redacted
+        self.assertNotIn("secretR2_33", " ".join(pir.redact_cmdline(["mysql", "-psecretR2_33"])))
+
 
 if __name__ == "__main__":
     unittest.main()
