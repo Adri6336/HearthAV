@@ -731,6 +731,11 @@ def is_hearthav_process(pid_or_proc: int | Path, *, uid: int | None = None) -> b
     my_uid = os.getuid() if uid is None else uid
 
     if is_real_proc and pid > 0:
+        try:
+            if os.readlink(proc_dir / "ns/user") != os.readlink("/proc/self/ns/user"):
+                return False
+        except OSError:
+            return False
         starttime = proc_starttime(pid)
         if starttime is None:
             return False

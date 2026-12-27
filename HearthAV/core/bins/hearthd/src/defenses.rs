@@ -304,10 +304,18 @@ const DESKTOP_NATIVE_LIBS: [&str; 4] = [
     "libhs_atlas.so",
 ];
 
+fn linux_makedev(major: u32, minor: u32) -> u64 {
+    ((u64::from(major) & 0xffff_f000) << 32)
+        | ((u64::from(major) & 0x0000_0fff) << 8)
+        | ((u64::from(minor) & 0xffff_ff00) << 12)
+        | (u64::from(minor) & 0x0000_00ff)
+}
+
 fn is_allowed_desktop_native_lib(
     path: &str,
     desktop_dir: &str,
     uid: u32,
+    map_dev: u64,
     map_inode: u64,
     check_fs: bool,
 ) -> bool {
@@ -332,10 +340,12 @@ fn is_allowed_desktop_native_lib(
             && m.uid() == uid
             && (m.mode() & 0o022) == 0
             && m.nlink() == 1
+            && m.ino() == map_inode
+            && m.dev() == map_dev
     })
 }
 
-fn split_maps_fields(line: &str) -> Option<(&str, u64, Option<&str>)> {
+fn split_maps_fields(line: &str) -> Option<(&str, u64, u64, Option<&str>)> {
     let rest = line.trim_start();
     let end0 = rest.find(char::is_whitespace)?;
     let rest = rest.get(end0..)?.trim_start();
@@ -345,6 +355,11 @@ fn split_maps_fields(line: &str) -> Option<(&str, u64, Option<&str>)> {
     let end2 = rest.find(char::is_whitespace)?;
     let rest = rest.get(end2..)?.trim_start();
     let end3 = rest.find(char::is_whitespace)?;
+    let dev_str = rest.get(..end3)?;
+    let (maj_hex, min_hex) = dev_str.split_once(':')?;
+    let major = u32::from_str_radix(maj_hex, 16).ok()?;
+    let minor = u32::from_str_radix(min_hex, 16).ok()?;
+    let map_dev = linux_makedev(major, minor);
     let rest = rest.get(end3..)?.trim_start();
     let (inode_str, path_rest) = match rest.find(char::is_whitespace) {
         Some(end4) => (rest.get(..end4)?, rest.get(end4..)?.trim_start()),
@@ -357,7 +372,17 @@ fn split_maps_fields(line: &str) -> Option<(&str, u64, Option<&str>)> {
     };
     let inode = inode_str.parse::<u64>().ok()?;
     let path = (!path_rest.is_empty()).then_some(path_rest);
-    Some((perms, inode, path))
+    Some((perms, map_dev, inode, path))
+}
+
+fn same_user_namespace(pid: u32) -> bool {
+    let (Ok(peer_ns), Ok(self_ns)) = (
+        fs::read_link(format!("/proc/{pid}/ns/user")),
+        fs::read_link("/proc/self/ns/user"),
+    ) else {
+        return false;
+    };
+    peer_ns == self_ns
 }
 
 fn maps_has_untrusted_exec_for(
@@ -368,7 +393,7 @@ fn maps_has_untrusted_exec_for(
         return true;
     };
     for line in text.lines() {
-        let Some((perms, map_inode, maybe_path)) = split_maps_fields(line) else {
+        let Some((perms, map_dev, map_inode, maybe_path)) = split_maps_fields(line) else {
             continue;
         };
         if perms.as_bytes().get(2) != Some(&b'x') {
@@ -400,7 +425,7 @@ fn maps_has_untrusted_exec_for(
             continue;
         }
         if let Some((dir, uid, check_fs)) = desktop_dir {
-            if is_allowed_desktop_native_lib(path, dir, uid, map_inode, check_fs) {
+            if is_allowed_desktop_native_lib(path, dir, uid, map_dev, map_inode, check_fs) {
                 continue;
             }
         }
@@ -435,6 +460,12 @@ pub(super) fn is_verified_alerts_peer(pid: u32, uid: u32) -> bool {
         return true;
     }
     if pid <= 1 {
+        return false;
+    }
+    // Reject peers executing inside an unprivileged child user namespace
+    // (defeats CLONE_NEWUSER|CLONE_NEWNS bind-mount spoofing of /usr/lib/* and
+    // desktop native libraries; RC-26).
+    if !same_user_namespace(pid) {
         return false;
     }
     let Ok(exe_link) = fs::read_link(format!("/proc/{pid}/exe")) else {
@@ -786,5 +817,7 @@ mod tests {
             maps_space,
             Some((desktop_dir, 1000, false))
         ));
+        assert_eq!(linux_makedev(0xfc, 0x01), 64513);
+        assert!(same_user_namespace(std::process::id()));
     }
 }

@@ -256,7 +256,7 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`hearth_immune.py`](../../src/immune/hearth_immune.py) | 1998 | 4 | 10 | — | 7 | HearthImmune Unified ImmuneEngine Orchestrator, AuditLedger, and AutonomyCircuitBreaker. |
-| [`hearth_immune_ipc.py`](../../src/immune/hearth_immune_ipc.py) | 927 | 1 | 2 | — | 1 | HearthImmune authenticated SO_PEERCRED control IPC and atomic thaw generation sync. |
+| [`hearth_immune_ipc.py`](../../src/immune/hearth_immune_ipc.py) | 929 | 1 | 2 | — | 1 | HearthImmune authenticated SO_PEERCRED control IPC and atomic thaw generation sync. |
 | [`hearth_immune_ml.py`](../../src/immune/hearth_immune_ml.py) | 1214 | 1 | 0 | — | 1 | Battery-efficient 4-pillar sparse globally-monotone liquid sentinel for HearthImmune. |
 | [`hearth_immune_persist.py`](../../src/immune/hearth_immune_persist.py) | 1808 | 2 | 1 | — | 2 | HearthImmune 16-Vector Canonical Linux Persistence Surface Manager & Surgical Reverter. |
 | [`hearth_immune_reflex.py`](../../src/immune/hearth_immune_reflex.py) | 857 | 2 | 1 | — | 1 | HearthImmune Innate Homeostatic Reflex Engine (EsysGuard + M1/M2/M3). |
@@ -288,7 +288,7 @@ flowchart LR
 | [`ledger.py`](../../src/audit_policy/ledger.py) | 275 | 10 | 1 | — | 15 | Transactional activity records. A hash chain makes accidental edits detectable. |
 | [`preferences.py`](../../src/audit_policy/preferences.py) | 232 | 9 | 6 | — | 25 | Preferences save, setup activation and CLI coordination over preferences_store. |
 | [`preferences_store.py`](../../src/audit_policy/preferences_store.py) | 344 | 4 | 4 | — | 4 | Typed preferences schema, validation and verified read-only access. |
-| [`self_identity.py`](../../src/audit_policy/self_identity.py) | 1412 | 9 | 0 | — | 7 | Anchored self-identity, decoy inode verification, and scan-lease helpers. |
+| [`self_identity.py`](../../src/audit_policy/self_identity.py) | 1417 | 9 | 0 | — | 7 | Anchored self-identity, decoy inode verification, and scan-lease helpers. |
 
 ## 8. Unified Rust & eBPF Defense Core (`unified_core_bpf`)
 
@@ -313,7 +313,7 @@ flowchart LR
 | [`hearth-ctl`](../../core/bins/hearth-ctl) | `bin` | 1231 | `hearth-contain`, `hearth-feed`, `hearth-ipc`, `hearth-netlink`, `hearth-policy`, `hearth-trust` | Administrator and session client for `hearthd` over `SO_PEERCRED`-verified Unix SEQPACKET sockets. |
 | [`hearth-feedd`](../../core/bins/hearth-feedd) | `bin` | 173 | `hearth-feed`, `hearth-ipc`, `hearth-policy` | Fetch one administrator-selected, signed CIDR snapshot. No implicit trust roots |
 | [`hearth-recovery`](../../core/bins/hearth-recovery) | `bin` | 330 | `hearth-netlink` | Early-boot firewall recovery helper (`CAP_NET_ADMIN`, `#![forbid(unsafe_code)]`). |
-| [`hearthd`](../../core/bins/hearthd) | `bin` | 11526 | `hearth-abi`, `hearth-bpf`, `hearth-contain`, `hearth-dns`, `hearth-feed`, `hearth-fusion`, `hearth-ipc`, `hearth-ledger`, `hearth-netlink`, `hearth-policy`, `hearth-trust`, `hearth-wall` | Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI. |
+| [`hearthd`](../../core/bins/hearthd) | `bin` | 11559 | `hearth-abi`, `hearth-bpf`, `hearth-contain`, `hearth-dns`, `hearth-feed`, `hearth-fusion`, `hearth-ipc`, `hearth-ledger`, `hearth-netlink`, `hearth-policy`, `hearth-trust`, `hearth-wall` | Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI. |
 | [`hearth-abi`](../../core/crates/hearth-abi) | `crate` | 933 | — | Decode already normalized ring records or dev3 replay frames. All fields are |
 | [`hearth-bpf`](../../core/crates/hearth-bpf) | `crate` | 7523 | `hearth-abi`, `hearth-policy`, `hearth-wall` | The live feature embeds one CO-RE object. Nothing loads on import. |
 | [`hearth-contain`](../../core/crates/hearth-contain) | `crate` | 665 | `hearth-ipc` | A dedicated empty delegation must be provisioned before attaching a zone. |

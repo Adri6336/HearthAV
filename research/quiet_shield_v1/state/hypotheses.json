@@ -351,7 +351,7 @@
     "title": "Final Edge-Case Closure (RC-23 & RC-24) & Law 5 R5 Unconditional ACCEPT",
     "owner_agent": "Blue-Team Hardening Engineer",
     "branch": "research/quiet-shield-v1",
-    "status": "ACTIVE",
+    "status": "REVISED",
     "problem": "Law 5 R4 (18 brand-new unseen probes, 0/318 SHA-256 overlap) closed 20/22 prior RCs and caught 2 final edge-case defects (RC-23, RC-24): RC-24 [HIGH] maps whitespace truncation & RC-23 [MED] send_wall_cue_ipc ECONNRESET/timeout fail-open.",
     "hypothesis": "Parsing the full unsplit pathname + inode column in defenses.rs with exact inode + nlink==1 verification (RC-24) and failing closed on ECONNRESET/OSError/timeout in hearth_mesh.send_wall_cue_ipc() (RC-23) closes all 24/24 RCs (RC-01..RC-24) and earns unconditional ACCEPT on Law 5 R5.",
     "null_hypothesis": "Closing RC-23 & RC-24 introduces any regression or fails an unseen Law 5 R5 probe.",
@@ -368,8 +368,35 @@
         "RC-24"
       ]
     },
-    "conclusion": "ACTIVE: Applying RC-23 & RC-24 fixes and verifying 18/18 Law 5 R4 probes.",
-    "updated_at": "2026-12-27 08:37:04 UTC",
-    "created_at": "2026-12-27 08:37:04 UTC"
+    "conclusion": "REVISED after Law 5 R5 Audit (verdict=REVISE, 0/336 SHA-256 overlap): 22/24 prior root causes CLOSED (RC-22 & RC-23 fully closed against live Rust request_verified ECONNRESET, 14/14 parser/FS checks passed, 5/5 unseen benign twins passed, zero regressions across 1B-1E), while live unprivileged CLONE_NEWUSER|CLONE_NEWNS bind-mount exploits uncovered RC-25 (omitted m.ino()==map_inode && m.dev()==map_dev) and RC-26 (missing /proc/{pid}/ns/user equality check in defenses.rs). Superseded by H11.",
+    "updated_at": "2026-12-27 09:03:25 UTC",
+    "created_at": "2026-12-27 09:03:25 UTC"
+  },
+  {
+    "id": "H11",
+    "cycle": "S9-C9",
+    "title": "Close User-Namespace DSO Bind-Mount Spoofing (RC-25 & RC-26) for Unconditional ACCEPT",
+    "owner_agent": "Blue-Team Hardening Engineer",
+    "branch": "research/quiet-shield-v1",
+    "status": "ACTIVE",
+    "problem": "Law 5 R5 (16 unseen probes, 0/336 overlap) closed 22/24 prior RCs and proved 2 live CLONE_NEWUSER|CLONE_NEWNS bind-mount attacks (RC-25, RC-26) against defenses.rs.",
+    "hypothesis": "Parsing column 4 hex major:minor dev + inode in split_maps_fields(), enforcing exact m.ino()==map_inode && m.dev()==map_dev && m.nlink()==1 in is_allowed_desktop_native_lib(), and enforcing /proc/{pid}/ns/user == /proc/self/ns/user across defenses.rs and hearth_immune_ipc.py closes all 26/26 RCs (RC-01..RC-26) with 0% benign desktop impact and earns unconditional ACCEPT on Law 5 R6.",
+    "null_hypothesis": "Exact (dev, ino) or /proc/{pid}/ns/user verification breaks live dlopen benign twins, fails Clippy/Rustdoc, or fails Law 5 R6.",
+    "acceptance_criteria": "26/26 prior RCs CLOSED; Law 5 R6 unseen generalization audit returns unconditional ACCEPT with 0 broken probes and 0/352+ SHA-256 overlap; M6 KVM == 100.00% (BTFR=0.00%); 486+ Rust/Clang-18 PASS; gen_docs --check EXIT 0.",
+    "mechanism": "Pure safe linux_makedev + exact (dev, ino, nlink==1) + same_user_namespace(pid) in defenses.rs & hearth_immune_ipc.py.",
+    "vm_evidence": {
+      "law5_r5_verdict": "REVISE",
+      "prior_rcs_closed": "22/24",
+      "probes_defended": 14,
+      "probes_broken": 2,
+      "sha256_overlap_vs_336": 0,
+      "new_root_causes": [
+        "RC-25",
+        "RC-26"
+      ]
+    },
+    "conclusion": "ACTIVE: Applying RC-25 & RC-26 fixes and verifying 16/16 Law 5 R5 probes.",
+    "updated_at": "2026-12-27 09:03:25 UTC",
+    "created_at": "2026-12-27 09:03:25 UTC"
   }
 ]

@@ -591,6 +591,8 @@ def is_verified_control_peer(
             pst = proc_dir.lstat()
             if pst.st_uid not in (0, uid):
                 return False
+            if os.readlink(proc_dir / "ns/user") != os.readlink("/proc/self/ns/user"):
+                return False
             exe = os.readlink(proc_dir / "exe")
             raw_cmd = (proc_dir / "cmdline").read_bytes()
         except OSError:
