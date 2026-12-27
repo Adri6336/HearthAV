@@ -1220,7 +1220,7 @@ def _is_monotonic_protection_upgrade(
     lsm_path=Path("/sys/kernel/security/lsm"),
     kernel_cfg=CONFIG / "kernel",
 ):
-    """True only when install strictly upgrades wall/gate/BPF-LSM on uid's existing install (never downgrades)."""
+    """True only when (wall, gate, kernel) is non-decreasing on every axis and strictly higher on >= 1 axis (RC-59)."""
     if len(cli_args) < 2:
         return False
     new_wall, new_gate = cli_args[0], cli_args[1]
@@ -1228,15 +1228,6 @@ def _is_monotonic_protection_upgrade(
         return False
     try:
         old_wall, old_gate = defense_modes(uid)
-    except (OSError, ValueError):
-        return False
-    w_rank = {m: i for i, m in enumerate(WALL_MODES)}
-    g_rank = {m: i for i, m in enumerate(GATE_MODES)}
-    if w_rank[new_wall] < w_rank[old_wall] or g_rank[new_gate] < g_rank[old_gate]:
-        return False
-    if w_rank[new_wall] > w_rank[old_wall] or g_rank[new_gate] > g_rank[old_gate]:
-        return True
-    try:
         live_lsms = lsm_path.read_text(encoding="ascii").strip().split(",")
         kfd = os.open(kernel_cfg, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
         try:
@@ -1251,13 +1242,19 @@ def _is_monotonic_protection_upgrade(
             old_kernel = os.read(kfd, 65).decode("ascii", errors="strict").strip()
         finally:
             os.close(kfd)
-        # Only genuine pre-BPF modes ("cgroup" or "firewall") transitioning onto live BPF LSM
-        # ("guarded") qualify as a monotonic kernel upgrade; already-active "guarded"/"lsm" does NOT (RC-55).
-        if "bpf" in live_lsms and old_kernel in ("cgroup", "firewall"):
-            return True
-    except (OSError, UnicodeError):
-        pass
-    return False
+    except (OSError, ValueError, UnicodeError):
+        return False
+    k_rank = {"firewall": 0, "cgroup": 1, "lsm": 2, "guarded": 2}
+    if old_kernel not in k_rank:
+        return False
+    new_kernel = "guarded" if "bpf" in live_lsms else "cgroup"
+    w_rank = {m: i for i, m in enumerate(WALL_MODES)}
+    g_rank = {m: i for i, m in enumerate(GATE_MODES)}
+    old_vec = (w_rank[old_wall], g_rank[old_gate], k_rank[old_kernel])
+    new_vec = (w_rank[new_wall], g_rank[new_gate], k_rank[new_kernel])
+    if any(n < o for n, o in zip(new_vec, old_vec)):
+        return False
+    return any(n > o for n, o in zip(new_vec, old_vec))
 
 
 def _is_interactive_pkexec_parent(uid, pkexec_uid_raw, *, ppid=None):

@@ -10,6 +10,9 @@ import setup_core as core
 
 _GRUB_KEY_RE = re.compile(r"^([ \t]*)(GRUB_CMDLINE_LINUX(?:_DEFAULT)?)=(.*)$")
 _LSM_LIST_RE = re.compile(r"^[a-z0-9_]+(,[a-z0-9_]+)*$")
+_LSM_ITEM_RE = re.compile(r"^[a-z0-9_]+$")
+_UNSUPPORTED_PARAM_EXP_RE = re.compile(r"\$\{[^}]*(?:\}|$)")
+_SAFE_BRACE_VAR_RE = re.compile(r"^\$\{[A-Za-z_][A-Za-z0-9_]*(?::?[-=])?\}$")
 
 
 def _tokenize_cmdline(raw):
@@ -36,20 +39,21 @@ def _tokenize_cmdline(raw):
 
 
 def _parse_lsm_token(tok):
-    """Parse unquoted lsm=..., value-quoted lsm=\"...\", or token-quoted \"lsm=...\" per lib/cmdline.c::next_arg()."""
+    """Parse unquoted lsm=..., value-quoted lsm=\"...\", or token-quoted \"lsm=...\" with strict item validation."""
     if tok.startswith('lsm="') and tok.endswith('"') and len(tok) >= 6:
-        inner = tok[5:-1]
-        if '"' in inner or "'" in inner:
-            return None
-        return "val_quote", [x for x in inner.split(",") if x]
-    if tok.startswith('"lsm=') and tok.endswith('"') and len(tok) >= 6:
-        inner = tok[5:-1]
-        if '"' in inner or "'" in inner:
-            return None
-        return "full_quote", [x for x in inner.split(",") if x]
-    if tok.startswith("lsm=") and '"' not in tok and "'" not in tok:
-        return "plain", [x for x in tok[4:].split(",") if x]
-    return None
+        style, inner = "val_quote", tok[5:-1]
+    elif tok.startswith('"lsm=') and tok.endswith('"') and len(tok) >= 6:
+        style, inner = "full_quote", tok[5:-1]
+    elif tok.startswith("lsm=") and '"' not in tok and "'" not in tok:
+        style, inner = "plain", tok[4:]
+    else:
+        return None
+    if '"' in inner or "'" in inner:
+        return None
+    items = [x for x in inner.split(",") if x]
+    if any(not _LSM_ITEM_RE.fullmatch(x) for x in items):
+        return None
+    return style, items
 
 
 def _is_lsm_token(tok):
@@ -214,26 +218,36 @@ def _append_grub_token(quote, val, tok):
     return val + " " + encoded
 
 
+def _has_unescaped_prefix(val, pos):
+    bs = 0
+    while pos - 1 - bs >= 0 and val[pos - 1 - bs] == "\\":
+        bs += 1
+    return bs % 2 == 0
+
+
+def _validate_grub_param_expansions(quote, val, key):
+    """Fail closed on non-empty conditional/alternate POSIX ${var:...} expansions in double-quoted GRUB values (RC-58)."""
+    if quote != '"':
+        return
+    for m in _UNSUPPORTED_PARAM_EXP_RE.finditer(val):
+        if not _has_unescaped_prefix(val, m.start()):
+            continue
+        if not _SAFE_BRACE_VAR_RE.fullmatch(m.group(0)):
+            raise ValueError(f"Unsupported POSIX parameter expansion in {key}")
+
+
 def _grub_var_ref_matches(quote, val, var_name):
-    """Return unescaped POSIX expansion matches for $var, ${var}, ${var:-...}, ${var-...}, ${var:+...}, ${var:=...}."""
+    """Return unescaped empty-payload pass-through expansion matches ($var, ${var}, ${var:-}, ${var-}, ${var:=}, ${var=})."""
     if quote != '"':
         return []
     pattern = re.compile(
-        rf"\$(?:\{{{re.escape(var_name)}(?::?[-+=?][^}}]*)?\}}|{re.escape(var_name)}(?![A-Za-z0-9_]))"
+        rf"\$(?:\{{{re.escape(var_name)}(?::?[-=])?\}}|{re.escape(var_name)}(?![A-Za-z0-9_]))"
     )
-    matches = []
-    for m in pattern.finditer(val):
-        pos = m.start()
-        bs = 0
-        while pos - 1 - bs >= 0 and val[pos - 1 - bs] == "\\":
-            bs += 1
-        if bs % 2 == 0:
-            matches.append(m)
-    return matches
+    return [m for m in pattern.finditer(val) if _has_unescaped_prefix(val, m.start())]
 
 
 def _references_grub_var(quote, val, var_name):
-    """True if double-quoted GRUB value contains an unescaped POSIX expansion of var_name."""
+    """True if double-quoted GRUB value contains an unescaped pass-through expansion of var_name."""
     return bool(_grub_var_ref_matches(quote, val, var_name))
 
 
@@ -247,6 +261,7 @@ def _grub_effective_assigns(lines):
         if parsed is None:
             continue
         key, quote, val = parsed[1], parsed[2], parsed[3]
+        _validate_grub_param_expansions(quote, val, key)
         if key in chains and _references_grub_var(quote, val, key):
             chains[key].append((idx, parsed))
         else:
@@ -255,27 +270,29 @@ def _grub_effective_assigns(lines):
 
 
 def _expand_grub_chain_lsm(key, chain):
-    """Return lsm= token hits [(key, idx, parsed, tok, s, e)] in exact positional /bin/sh expansion order (RC-57)."""
+    """Return lsm= token hits [(key, idx, parsed, tok, s, e)] in exact positional /bin/sh expansion order (RC-57, RC-58)."""
     expanded = []
     for idx, parsed in chain:
         quote, val = parsed[2], parsed[3]
         spans = _tokenize_grub_spans(quote, val)
         refs = _grub_var_ref_matches(quote, val, key)
-        if not expanded or not refs:
+        if not refs:
             expanded = [(key, idx, parsed, tok, s, e) for tok, s, e in spans if _is_lsm_token(tok)]
             continue
         next_expanded = []
         ref_i = 0
         for tok, s, e in spans:
-            while ref_i < len(refs) and refs[ref_i].start() < s:
+            while ref_i < len(refs) and refs[ref_i].end() <= s:
                 next_expanded.extend(expanded)
                 ref_i += 1
-            # Skip any token overlapping a self-reference expansion (its inner refs are expanded below).
             overlapped = False
             while ref_i < len(refs) and refs[ref_i].start() < e:
-                next_expanded.extend(expanded)
-                ref_i += 1
                 overlapped = True
+                if refs[ref_i].end() <= e:
+                    next_expanded.extend(expanded)
+                    ref_i += 1
+                else:
+                    break
             if not overlapped and _is_lsm_token(tok):
                 next_expanded.append((key, idx, parsed, tok, s, e))
         while ref_i < len(refs):

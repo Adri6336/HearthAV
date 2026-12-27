@@ -102,8 +102,8 @@ flowchart LR
 | [`notify.py`](../../src/desktop_ui/notify.py) | 924 | 4 | 4 | `FFI` `subproc` | 28 | Desktop relay. Independent of scanner modules and its decision API. |
 | [`offline_ui.py`](../../src/desktop_ui/offline_ui.py) | 911 | 2 | 3 | `subproc` | 4 | Unprivileged offline Rescue controls and report viewer. All scans run outside GTK. |
 | [`setup_apt.py`](../../src/setup/setup_apt.py) | 145 | 2 | 0 | `subproc` | 1 | Select a distribution-only APT command for the source and bundled installers. |
-| [`setup_bootloader.py`](../../src/setup/setup_bootloader.py) | 645 | 1 | 1 | — | 1 | GRUB, kernel-cmdline BPF LSM configuration, HearthWall mode checks, and user autostart cleanup. |
-| [`setup_core.py`](../../src/setup/setup_core.py) | 1341 | 4 | 0 | `subproc` | 7 | One isolated administrator transaction for the desktop edition of the unified core. |
+| [`setup_bootloader.py`](../../src/setup/setup_bootloader.py) | 662 | 1 | 1 | — | 1 | GRUB, kernel-cmdline BPF LSM configuration, HearthWall mode checks, and user autostart cleanup. |
+| [`setup_core.py`](../../src/setup/setup_core.py) | 1338 | 4 | 0 | `subproc` | 7 | One isolated administrator transaction for the desktop edition of the unified core. |
 | [`setup_deb.py`](../../src/setup/setup_deb.py) | 550 | 1 | 2 | `subproc` | 0 | Strict bounded .deb archive verification and offline/Rescue package staging helpers. |
 | [`setup_desktop.py`](../../src/setup/setup_desktop.py) | 1998 | 1 | 20 | `subproc` | 16 | Install, update or remove HearthAV for your desktop account. |
 | [`setup_plan.py`](../../src/setup/setup_plan.py) | 769 | 2 | 12 | `subproc` | 1 | Installer option models, distro/package planning, progress Guide, and completion summaries. |

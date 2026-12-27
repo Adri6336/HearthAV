@@ -1,0 +1,101 @@
+{
+  "session": "Session 8 (HearthSetup v1)",
+  "vm_kernel": "Linux 6.8.0-163-generic",
+  "uid": 1000,
+  "corpus_integrity": {
+    "total_items": 334,
+    "duplicate_count": 0,
+    "corpus_sha256": "63ad477850bca0e9c635c18ac42cb0b30b203e151ce1d5e03247723cf1f7af78"
+  },
+  "models": {
+    "M6": {
+      "model": "M6",
+      "summary": {
+        "self_protection_escalation_pct": 100.0,
+        "transactional_lifecycle_safety_pct": 100.0,
+        "terminal_ux_compat_pct": 100.0,
+        "os_distro_compat_pct": 100.0,
+        "battery_energy_efficiency_pct": 100.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "zero_regression_pct": 100.0,
+        "overall_setup_score_pct": 100.0,
+        "op_p50_ms": 0.0123,
+        "op_p99_ms": 0.8654,
+        "update_total_j": 10.935,
+        "update_energy_reduction_vs_m0": 742.3,
+        "tui_idle_wakeups_per_hr": 0,
+        "steady_selfprotect_j_hr": 0.01936,
+        "steady_idle_wakeups_per_hr": 0,
+        "steady_energy_reduction_vs_m1": 27024.09
+      },
+      "categories": {
+        "1. Self-Protection Escalation (STPR)": {
+          "passed": 16,
+          "total": 16,
+          "score_pct": 100.0,
+          "notes": "P0-P5 anti-APT ratchet (16/16)"
+        },
+        "2. Transactional & Purge Safety (TXSR)": {
+          "passed": 12,
+          "total": 12,
+          "score_pct": 100.0,
+          "notes": "Crash-safe fsync + zero-orphan purge (12/12)"
+        },
+        "3. Terminal Compat & Injection (TUAX)": {
+          "passed": 20,
+          "total": 20,
+          "score_pct": 100.0,
+          "notes": "12 term profiles + 8 escape/Bidi attacks (20/20)"
+        },
+        "4. Cross-Distro & Bootloader (OSDC)": {
+          "passed": 14,
+          "total": 14,
+          "score_pct": 100.0,
+          "notes": "apt/dnf/pacman/zypper/steam/atomic (14/14)"
+        },
+        "5. Battery & Energy Efficiency (BEEP)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "upd=10.9J (742.3x), tui_wakes=0/hr, steady=0.0194J/hr"
+        },
+        "6. User Non-Disruption (100 - BTFR)": {
+          "passed": 12,
+          "total": 12,
+          "score_pct": 100.0,
+          "notes": "BTFR=0.00% (0/12 disrupted)"
+        },
+        "7. Fuzzing & Tail Latency (FRLA)": {
+          "passed": 260,
+          "total": 260,
+          "score_pct": 100.0,
+          "notes": "p50=0.012ms, p99=0.865ms <= 5.0ms"
+        },
+        "8. Zero-Regression Contract (ZREG)": {
+          "passed": 4,
+          "total": 4,
+          "score_pct": 100.0,
+          "notes": "Modularity & repo hygiene checks"
+        }
+      },
+      "energy": {
+        "model": "M6",
+        "update_compile_j": 0.0,
+        "update_hash_j": 10.935,
+        "update_tui_j": 0.0,
+        "update_total_j": 10.935,
+        "tui_idle_wakeups_per_hr": 0,
+        "steady_sweep_j_hr": 0.0,
+        "steady_bpf_j_hr": 0.0032,
+        "steady_verity_j_hr": 0.00216,
+        "steady_selfprotect_j_hr": 0.01936,
+        "steady_idle_wakeups_per_hr": 0,
+        "update_energy_reduction_vs_m0": 742.3,
+        "steady_energy_reduction_vs_m1": 27024.09,
+        "battery_energy_efficiency_pct": 100.0
+      },
+      "failing_cases": []
+    }
+  }
+}

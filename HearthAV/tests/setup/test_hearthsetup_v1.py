@@ -978,6 +978,68 @@ class TestHearthSetupTerminalAndPlatform(unittest.TestCase):
         self.assertEqual(st_fa, "UPDATED")
         self.assertIn('GRUB_CMDLINE_LINUX="quiet lsm=lockdown,yama,selinux,bpf"\n', upd_fa)
 
+    def test_h15_law5f_redteam_regressions_rc58_to_rc59(self):
+        """Permanent regression coverage for Round 7 Law 5f audit findings RC-58..RC-59."""
+        from unittest import mock
+        import setup_bootloader
+        import setup_core
+
+        # RC-58: strict LSM item validation rejects 'selinux}', non-empty POSIX ${var:...} expansions fail closed.
+        self.assertIsNone(setup_bootloader._parse_lsm_token("lsm=lockdown,yama,selinux}"))
+        self.assertFalse(setup_bootloader._is_lsm_token("lsm=lockdown,yama,selinux}"))
+        for bad_grub in (
+            'GRUB_CMDLINE_LINUX="root=UUID=1234-5678"\nGRUB_CMDLINE_LINUX="${GRUB_CMDLINE_LINUX:-quiet lsm=lockdown,yama,selinux}"\n',
+            'GRUB_CMDLINE_LINUX="quiet lsm=lockdown,yama,selinux"\nGRUB_CMDLINE_LINUX="${GRUB_CMDLINE_LINUX:-quiet lsm=lockdown,yama,bpf splash}"\n',
+            'GRUB_CMDLINE_LINUX="quiet lsm=lockdown,yama,selinux"\nGRUB_CMDLINE_LINUX="${GRUB_CMDLINE_LINUX:+quiet splash}"\n',
+            'GRUB_CMDLINE_LINUX="${GRUB_CMDLINE_LINUX:-lsm=lockdown,yama,selinux}"\n',
+        ):
+            with self.assertRaises(ValueError):
+                setup_bootloader._edit_grub_bpf_lsm(bad_grub, "lockdown,yama,apparmor,bpf")
+        # Empty-payload pass-throughs and escaped/single-quoted literals remain supported.
+        for ok_grub in (
+            'GRUB_CMDLINE_LINUX="quiet lsm=lockdown,yama,selinux"\nGRUB_CMDLINE_LINUX="${GRUB_CMDLINE_LINUX:-} splash"\n',
+            'GRUB_CMDLINE_LINUX="quiet \\${GRUB_CMDLINE_LINUX:-foo}"\n',
+            "GRUB_CMDLINE_LINUX='quiet ${GRUB_CMDLINE_LINUX:-foo}'\n",
+        ):
+            st, upd, state, _ = setup_bootloader._edit_grub_bpf_lsm(ok_grub, "lockdown,yama,apparmor,bpf")
+            self.assertEqual(st, "UPDATED")
+            rev_ok, rev, _ = setup_bootloader._revert_grub_bpf_lsm(upd, state)
+            self.assertTrue(rev_ok)
+            self.assertEqual(rev, ok_grub)
+
+        # RC-59: 3-axis (wall, gate, kernel) partial-order monotonicity blocks guarded->cgroup downgrade
+        # even when gate increases (off->enforce) while bpf is absent from live /sys/kernel/security/lsm.
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            lsm_no_bpf = tdir / "lsm_no_bpf"
+            lsm_no_bpf.write_text("lockdown,yama,apparmor\n", encoding="ascii")
+            lsm_bpf = tdir / "lsm_bpf"
+            lsm_bpf.write_text("lockdown,yama,apparmor,bpf\n", encoding="ascii")
+            kcfg = tdir / "kernel"
+            kcfg.write_text("guarded\n", encoding="ascii")
+            kcfg.chmod(0o644)
+            with mock.patch.object(setup_core, "defense_modes", return_value=("off", "off")):
+                # Without bpf live, new_kernel="cgroup" < old_kernel="guarded" -> MUST reject!
+                self.assertFalse(
+                    setup_core._is_monotonic_protection_upgrade(
+                        os.getuid(), ["off", "enforce"], lsm_path=lsm_no_bpf, kernel_cfg=kcfg
+                    )
+                )
+                # With bpf live, new_kernel="guarded" == old_kernel="guarded" and gate increases -> allowed!
+                self.assertTrue(
+                    setup_core._is_monotonic_protection_upgrade(
+                        os.getuid(), ["off", "enforce"], lsm_path=lsm_bpf, kernel_cfg=kcfg
+                    )
+                )
+            # World-writable kernel_cfg must fail closed even when wall/gate would increase.
+            kcfg.chmod(0o666)
+            with mock.patch.object(setup_core, "defense_modes", return_value=("off", "off")):
+                self.assertFalse(
+                    setup_core._is_monotonic_protection_upgrade(
+                        os.getuid(), ["autonomous", "enforce"], lsm_path=lsm_bpf, kernel_cfg=kcfg
+                    )
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
