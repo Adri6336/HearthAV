@@ -13,6 +13,8 @@ mod delivery;
 mod gate;
 #[path = "managed.rs"]
 mod managed;
+#[path = "mesh_orch.rs"]
+mod mesh_orch;
 #[path = "readiness.rs"]
 mod readiness;
 #[path = "wall.rs"]
@@ -573,9 +575,13 @@ struct Desktop {
     shadow_count: u64,
     latest: Option<Value>,
     rows: VecDeque<(u64, String, u32, u64)>,
+    urgent_push: bool,
 }
 impl Desktop {
     fn push(&mut self, rule: &str, pid: u32) {
+        if rule.starts_with("cue.") || rule.starts_with("mesh.r3_") || rule.starts_with("mesh.r4_") {
+            self.urgent_push = true;
+        }
         if defenses::separate(rule) {
             self.notices.push(rule, pid, now());
             return;
@@ -620,6 +626,7 @@ struct Host {
     apps_warned: bool,
     coverage: &'static str,
     protected_siblings: BTreeMap<u32, u64>,
+    mesh_quarantines: mesh_orch::MeshQuarantines,
 }
 impl Host {
     fn register_sibling_pid(&mut self, pid: u32, start_boottime: u64) {
@@ -901,6 +908,18 @@ impl Host {
         if raw.starts_with("wall-") {
             return self.wall_admin(raw);
         }
+        if let Some(arg) = raw.strip_prefix("mesh-release ") {
+            let lin = arg.trim().parse::<u64>()?;
+            if lin == 0 || !self.mesh_quarantines.contains(lin) {
+                return Err("unknown mesh quarantine lineage".into());
+            }
+            if let Some(plane) = self.plane.as_mut() {
+                plane.quarantine_lineage(lin, false)?;
+            }
+            self.mesh_quarantines.release(lin);
+            self.record_ledger("mesh.quarantine_released", json!({"lineage": lin}));
+            return Ok("released".into());
+        }
         if let Some(id) = raw.strip_prefix("gate-reverse ") {
             let result = self.gate.reverse(id)?;
             self.record_ledger("gate.reversal_queued", json!({"id":id}));
@@ -1172,8 +1191,14 @@ impl Host {
             now_ns,
         )
     }
-    fn serve_desktops(&mut self, ready: &readiness::Ready) -> Result<()> {
+    fn serve_desktops(
+        &mut self,
+        ready: &readiness::Ready,
+        mesh: &mut hearth_fusion::mesh::MeshEngine,
+        pipeline: &mut Pipeline,
+    ) -> Result<()> {
         let policy = self.firewall.as_ref().and_then(Firewall::current);
+        let mut mesh_replies: Vec<(u32, hearth_fusion::mesh::MeshObservation)> = Vec::new();
         for ((&uid, d), (apps, legacy, extended, defenses, wall_cues)) in
             self.clients.iter_mut().zip(ready.clients())
         {
@@ -1189,8 +1214,15 @@ impl Host {
                     d.wall_cues
                         .request_verified(|| Some(uid), defenses::is_verified_alerts_peer)?
                 {
-                    let ok = ipc::receive(&peer, false)
-                        .is_ok_and(|(packet, _)| self.wall.apply_mesh_cue(uid, &packet, now()));
+                    let bt_now = mesh_orch::mesh_boottime_ns();
+                    let ok = ipc::receive(&peer, false).is_ok_and(|(packet, _)| {
+                        if let Some(obs) = mesh_orch::parse_mesh_obs(&packet, bt_now) {
+                            mesh_replies.push((uid, obs));
+                            true
+                        } else {
+                            self.wall.apply_mesh_cue(uid, &packet, now())
+                        }
+                    });
                     let _ = ipc::send(&peer, if ok { b"ok" } else { b"rejected" }, None);
                 }
             }
@@ -1238,6 +1270,7 @@ impl Host {
                         .push(Value::Bool(self.file_policies.contains(&uid)));
                 }
                 let sent = if version == 3 {
+                    d.urgent_push = false;
                     d.notices.serve(
                         peer,
                         self.gen,
@@ -1250,6 +1283,15 @@ impl Host {
                 };
                 d.reports.snapshot(sent, d.serial);
             }
+        }
+        for (uid, obs) in mesh_replies {
+            let verdict = mesh.ingest_untrusted_observation(&obs);
+            let lin = obs.lineage_id;
+            self.dispatch_mesh_cues(pipeline, Some(uid), lin, &verdict, obs.ts_ns);
+            mesh_orch::apply_mesh_cut_the_fuse(
+                mesh.mode(), self.degraded, Some(uid), obs.pid, lin, &verdict, obs.ts_ns,
+                &mut self.wall, self.plane.as_mut(), &mut self.mesh_quarantines,
+            );
         }
         Ok(())
     }
@@ -1313,6 +1355,7 @@ pub(super) fn run() -> Result<()> {
                 shadow_count: 0,
                 latest: None,
                 rows: VecDeque::new(),
+                urgent_push: false,
             },
         );
     }
@@ -1481,6 +1524,7 @@ pub(super) fn run() -> Result<()> {
         staged: None,
         shadow_until: None,
         protected_siblings: BTreeMap::new(),
+        mesh_quarantines: mesh_orch::MeshQuarantines::default(),
     };
     host.sync_plane()?;
     host.sync_protected_siblings();
@@ -1529,6 +1573,7 @@ pub(super) fn run() -> Result<()> {
         mesh_mode,
         hearth_fusion::mesh::MeshPower::Battery,
     );
+    mesh_orch::sync_mesh_power(&mut mesh);
     let _ = pipeline.load_packages(Path::new("/etc/hearthd/package.index"));
     let mut analysis = analysis::Analysis::load(&mut pipeline, &ids, state, &mut host)?;
     let mut checkpoint = Instant::now();
@@ -1572,7 +1617,7 @@ pub(super) fn run() -> Result<()> {
         None
     };
     let heartbeat = |watch: &mut Instant| {
-        if watch.elapsed() >= Duration::from_secs(2) {
+        if watch.elapsed() >= Duration::from_secs(10) {
             if let Some(sock) = &notify {
                 let _ = sock.send(b"WATCHDOG=1");
             }
@@ -1598,7 +1643,7 @@ pub(super) fn run() -> Result<()> {
         let (gate_dirty, gate_reviews) = host.drain_gate(&mut ledger_limiter);
         dirty |= gate_dirty;
         dirty |= host.wall_reviews(gate_reviews, &mut ledger_limiter);
-        host.serve_desktops(&ready)?;
+        host.serve_desktops(&ready, &mut mesh, &mut pipeline)?;
         let unavailable = host.zones.values().any(Zone::paused);
         if zone_warning && !unavailable {
             if let Some(sock) = &notify {
@@ -1621,7 +1666,18 @@ pub(super) fn run() -> Result<()> {
             Ok(updated) => dirty |= updated,
             Err(_) => host.degrade_ledger(),
         }
-        if checkpoint.elapsed() >= Duration::from_secs(2) {
+        if checkpoint.elapsed() >= Duration::from_secs(10) {
+            mesh_orch::sync_mesh_power(&mut mesh);
+            let next_mode = if safe {
+                hearth_fusion::mesh::MeshMode::Shadow
+            } else if host.policy().is_some_and(|p| p.profile() == Profile::Strict) {
+                hearth_fusion::mesh::MeshMode::Strict
+            } else {
+                hearth_fusion::mesh::MeshMode::Adaptive
+            };
+            if mesh.mode() != next_mode {
+                mesh.set_mode(next_mode);
+            }
             host.maybe_recover_degraded(&mut pipeline, &mut mesh)?;
             host.checkpoint_wall()?;
             // Use the existing checkpoint instead of polling between events.
@@ -1642,7 +1698,7 @@ pub(super) fn run() -> Result<()> {
                     json!({"uid":uid, "suppressed":suppressed}),
                 );
             });
-            if dirty || idle.elapsed() >= Duration::from_secs(10) {
+            if dirty || idle.elapsed() >= Duration::from_secs(30) {
                 if host.ledger.publish(runtime).is_err() {
                     host.degrade_ledger();
                 } else {
@@ -1717,8 +1773,8 @@ pub(super) fn run() -> Result<()> {
         }
         let background = analysis
             .until_poll()
-            .min(Duration::from_secs(2).saturating_sub(watch.elapsed()))
-            .min(Duration::from_secs(2).saturating_sub(checkpoint.elapsed()));
+            .min(Duration::from_secs(10).saturating_sub(watch.elapsed()))
+            .min(Duration::from_secs(10).saturating_sub(checkpoint.elapsed()));
         let background = if let Some(wait) = host.apps.until_refresh() {
             background.min(wait)
         } else {
@@ -1735,7 +1791,7 @@ pub(super) fn run() -> Result<()> {
                 || host
                     .clients
                     .values()
-                    .any(|d| d.v3.pending() || d.wall_cues.pending())
+                    .any(|d| d.urgent_push || d.v3.pending() || d.wall_cues.pending())
                 || control.pending()
                 || feed.pending(),
         );
@@ -1759,7 +1815,7 @@ pub(super) fn run() -> Result<()> {
             if index != 0 && index % 32 == 0 {
                 host.tick()?;
                 ready.poll(&host, &control, &feed, Duration::ZERO)?;
-                host.serve_desktops(&ready)?;
+                host.serve_desktops(&ready, &mut mesh, &mut pipeline)?;
                 // A burst can include synchronous ledger writes. Do not
                 // postpone root requests or health checks for a whole batch.
                 heartbeat(&mut watch);
@@ -1887,6 +1943,36 @@ pub(super) fn run() -> Result<()> {
                     None
                 }
             });
+            let frame_ctx = mesh_orch::extract_frame_context(&frame);
+            if let Some(fctx) = frame_ctx.filter(|fc| fc.is_unpriv_io_uring) {
+                let self_lin = fctx.start ^ (u64::from(fctx.pid) << 32);
+                let edge_kind = if fctx.parent_lineage > 0 && fctx.parent_lineage != self_lin {
+                    hearth_fusion::mesh::EdgeKind::Spawn
+                } else {
+                    hearth_fusion::mesh::EdgeKind::None
+                };
+                let u_verdict = mesh.ingest(&hearth_fusion::mesh::MeshObservation {
+                    ts_ns: if fctx.ts > 0 { fctx.ts } else { mesh_orch::mesh_boottime_ns() },
+                    plane: hearth_fusion::mesh::Plane::Kernel,
+                    tactic: hearth_fusion::mesh::Tactic::DefenseEvasion,
+                    e_value: 3.8,
+                    pid: fctx.pid,
+                    start_ns: fctx.start,
+                    lineage_id: self_lin,
+                    artifact_ino: fctx.artifact_ino,
+                    cause_key: (fctx.ts / 1_000_000) ^ u64::from(fctx.pid),
+                    edge_kind,
+                    target_lineage: fctx.parent_lineage,
+                    session_key: fctx.session_key,
+                    taint_flags: fctx.taint_flags,
+                    ..Default::default()
+                });
+                host.dispatch_mesh_cues(&mut pipeline, Some(fctx.uid), self_lin, &u_verdict, fctx.ts);
+                mesh_orch::apply_mesh_cut_the_fuse(
+                    mesh.mode(), host.degraded, Some(fctx.uid), fctx.pid, self_lin,
+                    &u_verdict, fctx.ts, &mut host.wall, host.plane.as_mut(), &mut host.mesh_quarantines,
+                );
+            }
             let has_primary_card = cards
                 .iter()
                 .any(|c| hearth_fusion::mesh::MeshEngine::is_scoring_primary_card(c.rule));
@@ -1895,10 +1981,6 @@ pub(super) fn run() -> Result<()> {
                     host.mark_degraded();
                 }
                 if c.rule == "protect.self_defense" {
-                    // Single-ingestion invariant: ingest_fusion_card_with_path maps
-                    // protect.self_defense directly onto Plane::Integrity (hard_inv=true)
-                    // with exact c.lineage and cause_key. Suspend baseline learning and
-                    // rate-limit the tamper ledger entry to prevent SQLite write DoS.
                     pipeline.suspend_learning();
                     dirty |= host.record_ledger_limited(
                         &mut ledger_limiter,
@@ -1908,8 +1990,16 @@ pub(super) fn run() -> Result<()> {
                     );
                 }
                 if !(has_primary_card && c.rule == "fusion.major") {
-                    let mut mesh_verdict =
-                        mesh.ingest_fusion_card_with_path(&c, verified_pkg_path.as_deref());
+                    let fctx = frame_ctx.unwrap_or_default();
+                    let mut mesh_verdict = mesh.ingest_fusion_card_with_context(
+                        &c,
+                        verified_pkg_path.as_deref(),
+                        fctx.artifact_ino,
+                        fctx.parent_lineage,
+                        fctx.session_key,
+                        fctx.taint_flags,
+                        false,
+                    );
                     let cue_lineage = host.wall.remap_fusion_cues_for_wall(
                         c.uid,
                         c.pid,
@@ -1917,13 +2007,17 @@ pub(super) fn run() -> Result<()> {
                         c.lineage,
                         &mut mesh_verdict,
                     );
-                    let cue_ts = if c.ts > 0 { c.ts } else { now() };
+                    let cue_ts = if c.ts > 0 { c.ts } else { mesh_orch::mesh_boottime_ns() };
                     host.dispatch_mesh_cues(
                         &mut pipeline,
                         Some(c.uid),
                         cue_lineage,
                         &mesh_verdict,
                         cue_ts,
+                    );
+                    mesh_orch::apply_mesh_cut_the_fuse(
+                        mesh.mode(), host.degraded, Some(c.uid), c.pid, cue_lineage,
+                        &mesh_verdict, cue_ts, &mut host.wall, host.plane.as_mut(), &mut host.mesh_quarantines,
                     );
                     if (mesh_verdict.response_level >= 3
                         || mesh_verdict.rule_id == "mesh.esys_advisory_only")
@@ -2010,7 +2104,7 @@ pub(super) fn run() -> Result<()> {
             }
         }
         dirty |= host.run_wall(samples, &mut ledger_limiter, &mut mesh, &mut pipeline)?;
-        dirty |= host.run_wall_xdp(xdp_samples, &mut ledger_limiter)?;
+        dirty |= host.run_wall_xdp(xdp_samples, &mut ledger_limiter, &mut mesh)?;
         host.signal_gate_health();
     }
 }

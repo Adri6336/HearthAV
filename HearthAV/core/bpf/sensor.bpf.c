@@ -103,7 +103,7 @@ static __noinline void emit_saturation(__u32 uid, __u64 now, int is_uid_bucket) 
         sat.dev = 0;
         sat.pid = 0;
         sat.start = 0;
-        bpf_ringbuf_output(&rb_priority, &sat, sizeof(sat), 0);
+        bpf_ringbuf_output(&rb_priority, &sat, sizeof(sat), BPF_RB_FORCE_WAKEUP);
         return;
     }
     struct task_struct *task = bpf_get_current_task_btf();
@@ -114,7 +114,7 @@ static __noinline void emit_saturation(__u32 uid, __u64 now, int is_uid_bucket) 
     struct process_key key = {sat.start, sat.pid, 0};
     struct proc_lineage *p = bpf_map_lookup_elem(&proc_lineage_map, &key);
     sat.ino = (p && p->uid == uid && p->root) ? p->root : (sat.start ^ ((__u64)sat.pid << 32));
-    bpf_ringbuf_output(&rb_priority, &sat, sizeof(sat), 0);
+    bpf_ringbuf_output(&rb_priority, &sat, sizeof(sat), BPF_RB_FORCE_WAKEUP);
 }
 
 static __always_inline int rate_bucket_allow(void *map, const void *key, __u64 now,
@@ -220,9 +220,36 @@ static __noinline int emit(struct frame *e) {
     // Route denials and privileged/root audit events (uid < 1000) to rb_priority
     // so unprivileged rb_telemetry floods can never cause HOST_AUDIT_DROPS (RV-B-11).
     int priority = (e->reason && e->reason != SHADOW) || e->uid < 1000;
-    long rc = priority ?
-        bpf_ringbuf_output(&rb_priority,e,sizeof(*e),0) :
-        bpf_ringbuf_output(&rb_telemetry,e,sizeof(*e),0);
+    long rc;
+    if (priority) {
+        rc = bpf_ringbuf_output(&rb_priority, e, sizeof(*e), BPF_RB_FORCE_WAKEUP);
+    } else {
+        __u64 rb_flags = BPF_RB_FORCE_WAKEUP;
+        __u32 zero = 0;
+        const __u32 *bat = bpf_map_lookup_elem(&rb_battery_mode, &zero);
+        int routine = !e->taint_flags
+            && e->category != CREDENTIAL
+            && e->category != PERSISTENCE
+            && e->category != SENSITIVE_PERSISTENCE
+            && e->category != MEMFD_EXEC
+            && e->kind != IO_URING
+            && e->kind != PTRACE
+            && e->kind != VM_WRITEV
+            && e->kind != USERNS
+            && e->kind != MODULE;
+        if (bat && *bat && routine) {
+            struct wake_state *ws = bpf_map_lookup_elem(&rb_wake_state, &zero);
+            __u64 avail = bpf_ringbuf_query(&rb_telemetry, BPF_RB_AVAIL_DATA);
+            if (ws && avail < RB_WAKE_WATERMARK_BYTES &&
+                e->ts >= ws->last_wake_ns &&
+                e->ts - ws->last_wake_ns < RB_WAKE_INTERVAL_NS) {
+                rb_flags = BPF_RB_NO_WAKEUP;
+            } else if (ws) {
+                ws->last_wake_ns = e->ts;
+            }
+        }
+        rc = bpf_ringbuf_output(&rb_telemetry, e, sizeof(*e), rb_flags);
+    }
     if (rc && count) {
         __sync_fetch_and_add(count,1);
         // Publish only after the individual count so a racing read either

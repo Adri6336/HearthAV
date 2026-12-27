@@ -30,6 +30,13 @@ static __always_inline struct delivery_stats *delivery_counts(void) {
 }
 RING(rb_telemetry,8);
 RING(rb_priority,2);
+/* Battery-aware ringbuf wakeup coalescing state (`16 KiB` / `25 ms`). */
+#define RB_WAKE_WATERMARK_BYTES 16384U
+#define RB_WAKE_INTERVAL_NS 25000000ULL
+struct wake_state { __u64 last_wake_ns; };
+_Static_assert(sizeof(struct wake_state) == 8, "wake_state ABI");
+MAP(rb_wake_state,PERCPU_ARRAY,__u32,struct wake_state,1,BPF_F_RDONLY);
+STATE(rb_battery_mode,__u32);
 TRACK(origins,struct origin_key,struct hint,16384);
 TRACK(inputs,struct process_key,__u64,8192);
 TRACK(proc_lineage_map,struct process_key,struct proc_lineage,65536);

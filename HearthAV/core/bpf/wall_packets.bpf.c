@@ -162,7 +162,22 @@ static __noinline void hw_publish(struct __sk_buff *skb, struct hw_header *h,
     }
     h->captured = size;
     record->h = *h;
-    if (bpf_ringbuf_output(&hw_samples,record,sizeof(*h)+size,0)) HW_COUNT(dropped);
+    __u64 rb_flags = BPF_RB_FORCE_WAKEUP;
+    __u32 zero = 0;
+    const __u32 *bat = bpf_map_lookup_elem(&rb_battery_mode, &zero);
+    int tainted = (h->taint_flags & (MEMFD_ORIGIN | AGENT_LINEAGE | DOWNLOAD_ORIGIN)) != 0;
+    if (bat && *bat && !tainted) {
+        struct wake_state *ws = bpf_map_lookup_elem(&hw_wake_state, &zero);
+        __u64 avail = bpf_ringbuf_query(&hw_samples, BPF_RB_AVAIL_DATA);
+        if (ws && avail < RB_WAKE_WATERMARK_BYTES &&
+            h->ts >= ws->last_wake_ns &&
+            h->ts - ws->last_wake_ns < RB_WAKE_INTERVAL_NS) {
+            rb_flags = BPF_RB_NO_WAKEUP;
+        } else if (ws) {
+            ws->last_wake_ns = h->ts;
+        }
+    }
+    if (bpf_ringbuf_output(&hw_samples,record,sizeof(*h)+size,rb_flags)) HW_COUNT(dropped);
     else HW_COUNT(sampled);
 }
 

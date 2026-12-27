@@ -22,26 +22,49 @@ pub const PER_PLANE_LOG_CAP: f64 = 2.15;
 /// Maximum stored e-value per plane to bound arithmetic range.
 pub const MAX_PLANE_E: f64 = 50.0;
 
-/// Silent surgical sensor-cue grey-zone threshold (`R1`, Adaptive).
-pub const R1_LOG_THRESH: f64 = 1.35;
-/// Silent defensive preparation + advisory threshold (`R2`, Adaptive).
-pub const R2_LOG_THRESH: f64 = 2.45;
-/// Multi-plane corroborated reversible stasis threshold (`R3`, Adaptive).
-pub const R3_LOG_THRESH: f64 = 3.65;
-/// Multi-plane corroborated active healing threshold (`R4`, Adaptive).
-pub const R4_LOG_THRESH: f64 = 5.40;
+/// Silent surgical sensor-cue grey-zone threshold (`R1`, Adaptive, v2 convex mixture).
+pub const R1_LOG_THRESH: f64 = 1.05;
+/// Silent defensive preparation + advisory threshold (`R2`, Adaptive, v2 convex mixture).
+pub const R2_LOG_THRESH: f64 = 1.95;
+/// Multi-plane corroborated reversible stasis threshold (`R3`, Adaptive, v2 convex mixture).
+pub const R3_LOG_THRESH: f64 = 2.65;
+/// Multi-plane corroborated active healing threshold (`R4`, Adaptive, v2 convex mixture).
+pub const R4_LOG_THRESH: f64 = 3.95;
 
 /// Tighter thresholds for `MeshMode::Strict` posture (identical non-lockout invariants).
-pub const R1_LOG_THRESH_STRICT: f64 = 1.15;
+pub const R1_LOG_THRESH_STRICT: f64 = 0.90;
 /// Strict `R2` threshold.
-pub const R2_LOG_THRESH_STRICT: f64 = 2.10;
+pub const R2_LOG_THRESH_STRICT: f64 = 1.70;
 /// Strict `R3` threshold (still requires `>= 2` orthogonal planes or verified canary).
-pub const R3_LOG_THRESH_STRICT: f64 = 3.15;
+pub const R3_LOG_THRESH_STRICT: f64 = 2.30;
 /// Strict `R4` threshold (still requires `>= 2` orthogonal planes).
-pub const R4_LOG_THRESH_STRICT: f64 = 4.80;
+pub const R4_LOG_THRESH_STRICT: f64 = 3.45;
 
 /// Bounded causal hop attenuation factor across inode/clipboard/peer edges.
 pub const HOP_ATTENUATION: f64 = 0.78;
+/// Higher causal hop attenuation for tainted `Spawn` lineages (`MEMFD | DOWNLOAD | AGENT`).
+pub const HOP_ATTENUATION_TAINTED: f64 = 0.90;
+
+/// Forward causal kill-chain betting weight (`DESIGN_CONTRACT.md` §4.1).
+pub const BETA_FWD: f64 = 0.30;
+/// Reverse/unordered distinct-tactic betting weight (`DESIGN_CONTRACT.md` §4.1).
+pub const BETA_REV: f64 = 0.08;
+
+/// Convex mixture weights summing to `1.00` exact (`DESIGN_CONTRACT.md` §4.2).
+pub const W_NULL: f64 = 0.02;
+/// Arithmetic-mean mixture weight.
+pub const W_AVG: f64 = 0.04;
+/// Per-pair coherent kill-chain subset weight (6 pairs, total `0.24`).
+pub const W_PAIR: f64 = 0.04;
+/// Full orthogonal product mixture weight.
+pub const W_PROD: f64 = 0.70;
+
+/// Anchor-bounded per-rule calibrator bucket count.
+pub const CALIBRATOR_SLOTS: usize = 32;
+/// Minimum allowed per-rule multiplier (`-15%` anchor bound).
+pub const CALIBRATOR_MIN_MULT: f64 = 0.85;
+/// Maximum allowed per-rule multiplier (`+15%` anchor bound).
+pub const CALIBRATOR_MAX_MULT: f64 = 1.15;
 
 /// Number of canonical HearthAV orthogonal observation planes.
 pub const PLANE_COUNT: usize = 8;
@@ -155,6 +178,185 @@ impl Tactic {
     /// Bitmask bit for this tactic.
     pub const fn bit(self) -> u16 {
         1u16 << (self as u16)
+    }
+
+    /// Convert raw `u8` index back to `Tactic`.
+    pub const fn from_u8(v: u8) -> Option<Self> {
+        match v {
+            0 => Some(Self::Recon),
+            1 => Some(Self::InitialAccess),
+            2 => Some(Self::Execution),
+            3 => Some(Self::Persistence),
+            4 => Some(Self::PrivEsc),
+            5 => Some(Self::DefenseEvasion),
+            6 => Some(Self::Credential),
+            7 => Some(Self::Lateral),
+            8 => Some(Self::ExfilC2),
+            9 => Some(Self::Impact),
+            _ => None,
+        }
+    }
+}
+
+/// Forward causal kill-chain transition predicate (`DESIGN_CONTRACT.md` §4.1).
+pub const fn is_forward_tactic_pair(prev: Tactic, next: Tactic) -> bool {
+    matches!(
+        (prev, next),
+        (
+            Tactic::Recon,
+            Tactic::Credential | Tactic::InitialAccess | Tactic::Lateral | Tactic::ExfilC2
+        ) | (
+            Tactic::InitialAccess,
+            Tactic::Execution | Tactic::DefenseEvasion | Tactic::Credential | Tactic::Persistence
+        ) | (
+            Tactic::Execution,
+            Tactic::DefenseEvasion
+                | Tactic::Credential
+                | Tactic::Persistence
+                | Tactic::PrivEsc
+                | Tactic::Impact
+        ) | (
+            Tactic::PrivEsc,
+            Tactic::DefenseEvasion | Tactic::Credential | Tactic::Persistence | Tactic::Impact
+        ) | (
+            Tactic::DefenseEvasion,
+            Tactic::Persistence | Tactic::Credential | Tactic::ExfilC2 | Tactic::Impact
+        ) | (
+            Tactic::Credential,
+            Tactic::ExfilC2 | Tactic::Lateral | Tactic::Persistence
+        ) | (
+            Tactic::Persistence,
+            Tactic::ExfilC2 | Tactic::Impact | Tactic::Lateral
+        )
+    )
+}
+
+/// Returns `true` iff any tactic bit in `prev_mask` precedes any tactic bit in `next_mask`.
+pub fn has_forward_tactic_transition(prev_mask: u16, next_mask: u16) -> bool {
+    if prev_mask == 0 || next_mask == 0 || prev_mask == next_mask {
+        return false;
+    }
+    for p in 0u8..10 {
+        if (prev_mask & (1u16 << u16::from(p))) == 0 {
+            continue;
+        }
+        let Some(tp) = Tactic::from_u8(p) else {
+            continue;
+        };
+        for n in 0u8..10 {
+            if n == p || (next_mask & (1u16 << u16::from(n))) == 0 {
+                continue;
+            }
+            let Some(tn) = Tactic::from_u8(n) else {
+                continue;
+            };
+            if is_forward_tactic_pair(tp, tn) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Compact `16`-byte per-entity causal precedence tracker (`DESIGN_CONTRACT.md` §4.1).
+#[derive(Clone, Copy, Debug)]
+pub struct PrecedenceRecord {
+    /// Per-plane last observed tactic (`0xFF` = none observed yet).
+    pub last_plane_tactic: [u8; PLANE_COUNT],
+    /// Bitmask of all high-salience tactics observed on this entity.
+    pub seen_tactics_mask: u16,
+    /// Last tactic transition timestamp (seconds since boot/epoch).
+    pub last_tac_ts_s: u32,
+    /// Count of forward causal kill-chain transitions observed (saturating).
+    pub fwd_pairs: u8,
+    /// Count of reverse/unordered distinct-tactic transitions observed (saturating).
+    pub rev_pairs: u8,
+}
+
+impl Default for PrecedenceRecord {
+    fn default() -> Self {
+        Self {
+            last_plane_tactic: [0xFF; PLANE_COUNT],
+            seen_tactics_mask: 0,
+            last_tac_ts_s: 0,
+            fwd_pairs: 0,
+            rev_pairs: 0,
+        }
+    }
+}
+
+impl PrecedenceRecord {
+    /// Record a significant tactic observation on `plane` at `ts_ns`.
+    pub fn record(&mut self, plane: Plane, tactic: Tactic, ts_ns: u64) {
+        let ts_s = (ts_ns / 1_000_000_000).min(u64::from(u32::MAX)) as u32;
+        if let Some(prev_raw) = self.last_plane_tactic.get_mut(plane.idx()) {
+            if let Some(prev) = Tactic::from_u8(*prev_raw) {
+                if prev != tactic && ts_s >= self.last_tac_ts_s {
+                    if is_forward_tactic_pair(prev, tactic) {
+                        self.fwd_pairs = self.fwd_pairs.saturating_add(1);
+                    } else {
+                        self.rev_pairs = self.rev_pairs.saturating_add(1);
+                    }
+                }
+            }
+            *prev_raw = tactic as u8;
+        }
+        self.seen_tactics_mask |= tactic.bit();
+        self.last_tac_ts_s = self.last_tac_ts_s.max(ts_s);
+    }
+}
+
+/// Anchor-bounded per-rule calibrator (`32` slots, strictly clamped to `[0.85, 1.15]`,
+/// immediately frozen whenever `learning_frozen == true`; `DESIGN_CONTRACT.md` §4.3).
+#[derive(Clone, Copy, Debug)]
+pub struct RuleCalibrator {
+    multipliers: [f64; CALIBRATOR_SLOTS],
+}
+
+impl Default for RuleCalibrator {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl RuleCalibrator {
+    /// Initialize all `32` rule buckets to the anchored neutral prior `1.0`.
+    pub const fn new() -> Self {
+        Self {
+            multipliers: [1.0; CALIBRATOR_SLOTS],
+        }
+    }
+
+    /// Return the current bounded multiplier for `rule_slot` (clamped `[0.85, 1.15]`).
+    pub fn multiplier(&self, rule_slot: u8) -> f64 {
+        let idx = usize::from(rule_slot) % CALIBRATOR_SLOTS;
+        self.multipliers
+            .get(idx)
+            .copied()
+            .unwrap_or(1.0)
+            .clamp(CALIBRATOR_MIN_MULT, CALIBRATOR_MAX_MULT)
+    }
+
+    /// Apply confirmed benign feedback (`* 0.99`, floored at `0.85`). No-op if frozen.
+    pub fn record_benign_feedback(&mut self, rule_slot: u8, learning_frozen: bool) {
+        if learning_frozen {
+            return;
+        }
+        let idx = usize::from(rule_slot) % CALIBRATOR_SLOTS;
+        if let Some(m) = self.multipliers.get_mut(idx) {
+            *m = (*m * 0.99).clamp(CALIBRATOR_MIN_MULT, CALIBRATOR_MAX_MULT);
+        }
+    }
+
+    /// Apply confirmed true-positive feedback (`* 1.01`, capped at `1.15`). No-op if frozen.
+    pub fn record_confirmed_tp(&mut self, rule_slot: u8, learning_frozen: bool) {
+        if learning_frozen {
+            return;
+        }
+        let idx = usize::from(rule_slot) % CALIBRATOR_SLOTS;
+        if let Some(m) = self.multipliers.get_mut(idx) {
+            *m = (*m * 1.01).clamp(CALIBRATOR_MIN_MULT, CALIBRATOR_MAX_MULT);
+        }
     }
 }
 
@@ -425,6 +627,8 @@ pub struct EntityState {
     pub cause_ring: [CauseSlot; CAUSE_RING_SLOTS],
     /// Last cue emission timestamp per entity-scoped `CueKind` (`0..9`).
     pub last_cue_ts: [u64; 9],
+    /// Compact `16`-byte causal kill-chain precedence tracker (`OP-eFuse v2`).
+    pub precedence: PrecedenceRecord,
     /// Most recent PID bound to this entity (`0` if none).
     pub last_pid: u32,
     /// Quantized peak fused `log_e * 1000` for NODLINK latch priority protection.
@@ -459,6 +663,7 @@ impl EntityState {
             planes: [PlaneEvidence::default(); PLANE_COUNT],
             cause_ring: [CauseSlot::default(); CAUSE_RING_SLOTS],
             last_cue_ts: [0; 9],
+            precedence: PrecedenceRecord::default(),
             last_pid: 0,
             peak_log_e_q: 0,
             cause_seq: 0,
@@ -487,7 +692,9 @@ impl EntityState {
     }
 
     /// Pure non-mutating `(effective_e, live_tactics_mask)` for `plane` at `now_ns`,
-    /// combining unkeyed `planes[plane]` and all live `CauseSlot`s assigned to `plane`.
+    /// combining unkeyed `planes[plane]` and all live `CauseSlot`s assigned to `plane`
+    /// with directional shrinkage betting across sequential distinct tactics
+    /// (`DESIGN_CONTRACT.md` §4.1).
     pub fn plane_effective_e(&self, plane: Plane, now_ns: u64) -> (f64, u16) {
         let mut best_e = 1.0_f64;
         let mut tmask = 0u16;
@@ -500,6 +707,9 @@ impl EntityState {
                 }
             }
         }
+        // Gather live keyed CauseSlots on `plane` (bounded <= CAUSE_RING_SLOTS = 16).
+        let mut items: [(u64, u16, f64, u16); CAUSE_RING_SLOTS] = [(0, 0, 0.0, 0); CAUSE_RING_SLOTS];
+        let mut count = 0usize;
         for slot in &self.cause_ring {
             if slot.cause_key != 0 && slot.plane == plane as u8 {
                 let ev = slot.effective_e(now_ns);
@@ -508,8 +718,78 @@ impl EntityState {
                     if ev > 1.15 {
                         tmask |= slot.tactics_mask;
                     }
+                    if let Some(dst) = items.get_mut(count) {
+                        *dst = (slot.last_ts_ns, slot.seq, ev.min(MAX_PLANE_E), slot.tactics_mask);
+                        count += 1;
+                    }
                 }
             }
+        }
+        if count >= 2 {
+            // Stable insertion sort by `(last_ts_ns, seq)` (n <= 16, zero heap allocation).
+            for i in 1..count {
+                let cur = match items.get(i).copied() {
+                    Some(v) => v,
+                    None => continue,
+                };
+                let mut j = i;
+                while j > 0 {
+                    let prev = match items.get(j - 1).copied() {
+                        Some(v) => v,
+                        None => break,
+                    };
+                    if (prev.0, prev.1) <= (cur.0, cur.1) {
+                        break;
+                    }
+                    if let Some(dst) = items.get_mut(j) {
+                        *dst = prev;
+                    }
+                    j -= 1;
+                }
+                if let Some(dst) = items.get_mut(j) {
+                    *dst = cur;
+                }
+            }
+            let uncapped = matches!(plane, Plane::Integrity)
+                || (matches!(plane, Plane::Deception) && self.hard_canary);
+            let cap = if uncapped {
+                MAX_PLANE_E
+            } else {
+                PER_PLANE_LOG_CAP.exp()
+            };
+            // Directional shrinkage betting e-detector across distinct sequential tactics.
+            // Same tactic within the same plane uses Vovk-Wang `max` (safe under burst dependence).
+            let mut m_e = best_e.min(cap);
+            let mut init = false;
+            let mut prev_tmask = 0u16;
+            let mut prev_ts = 0u64;
+            for item in items.iter().take(count) {
+                let (ts, _seq, ev, smask) = *item;
+                if smask == 0 {
+                    continue;
+                }
+                if !init {
+                    m_e = ev.min(cap);
+                    prev_tmask = smask;
+                    prev_ts = ts;
+                    init = true;
+                    continue;
+                }
+                if smask != prev_tmask && ts > prev_ts {
+                    let beta_dir = if has_forward_tactic_transition(prev_tmask, smask) {
+                        BETA_FWD
+                    } else {
+                        BETA_REV
+                    };
+                    let inc = 1.0 + beta_dir * (ev.min(MAX_PLANE_E) - 1.0);
+                    m_e = (m_e * inc).max(1.0).min(cap);
+                    prev_tmask = smask;
+                    prev_ts = ts;
+                } else {
+                    m_e = m_e.max(ev.min(cap));
+                }
+            }
+            best_e = best_e.max(m_e);
         }
         (best_e, tmask)
     }
@@ -814,15 +1094,13 @@ impl EntityState {
         }
     }
 
-    /// Compute orthogonal-plane log e-process sum, active plane mask, live
-    /// decaying tactic count, and live tactic bitmask (`u32`, pure `&self`, exact `f64`).
+    /// Compute orthogonal-plane convex subset mixture log e-process via log-sum-exp,
+    /// active plane mask, live decaying tactic count, and live tactic bitmask (`u32`,
+    /// pure `&self`, exact `f64`, strictly Ville-valid under H0; `DESIGN_CONTRACT.md` §4.2).
     pub fn compute_fusion_with_tactics(&self, ts_ns: u64) -> (f64, u8, u8, u32) {
-        let mut log_sum = 0.0_f64;
+        let mut log_p = [0.0_f64; PLANE_COUNT];
         let mut active_mask = 0u8;
-        let mut active_planes = 0u32;
         let mut live_tactics = 0u16;
-        let mut net_c2_strong = false;
-        let mut host_compromise_strong = false;
 
         for plane in Plane::ALL {
             let (ev_val, ptmask) = self.plane_effective_e(plane, ts_ns);
@@ -830,40 +1108,61 @@ impl EntityState {
                 continue;
             }
             live_tactics |= ptmask;
-            if matches!(plane, Plane::Network)
-                && ev_val >= 3.8
-                && (ptmask & Tactic::ExfilC2.bit()) != 0
-            {
-                net_c2_strong = true;
-            }
-            if matches!(plane, Plane::Kernel | Plane::Memory | Plane::Deception) && ev_val >= 3.8 {
-                host_compromise_strong = true;
-            }
             let mut lp = ev_val.ln();
             let uncapped = matches!(plane, Plane::Integrity)
                 || (matches!(plane, Plane::Deception) && self.hard_canary);
             if !uncapped {
                 lp = lp.min(PER_PLANE_LOG_CAP);
             }
-            log_sum += lp;
+            if let Some(dst) = log_p.get_mut(plane.idx()) {
+                *dst = lp;
+            }
             if lp >= 0.45 {
                 active_mask |= plane.bit();
-                active_planes += 1;
             }
         }
 
+        // Exact convex subset mixture in log-space (overflow-safe log-sum-exp):
+        //   E_mix = W_NULL * 1
+        //         + W_AVG  * (1/8) * sum_p E_tilde_p
+        //         + W_PAIR * sum_{k=1..6} E_tilde_{a_k} * E_tilde_{b_k}
+        //         + W_PROD * prod_p E_tilde_p
+        let lp_at = |p: Plane| log_p.get(p.idx()).copied().unwrap_or(0.0);
+        let lp_max = log_p.iter().copied().fold(0.0_f64, f64::max);
+        let log_avg = lp_max
+            + log_p
+                .iter()
+                .map(|&v| (v - lp_max).exp())
+                .sum::<f64>()
+                .ln()
+            - (PLANE_COUNT as f64).ln();
+        let log_prod: f64 = log_p.iter().sum();
+
+        let terms = [
+            W_NULL.ln(),
+            W_AVG.ln() + log_avg,
+            W_PAIR.ln() + lp_at(Plane::Network) + lp_at(Plane::Kernel),
+            W_PAIR.ln() + lp_at(Plane::Memory) + lp_at(Plane::Network),
+            W_PAIR.ln() + lp_at(Plane::Intent) + lp_at(Plane::Kernel),
+            W_PAIR.ln() + lp_at(Plane::Static) + lp_at(Plane::Network),
+            W_PAIR.ln() + lp_at(Plane::Deception) + lp_at(Plane::Kernel),
+            W_PAIR.ln() + lp_at(Plane::Kernel) + lp_at(Plane::Immune),
+            W_PROD.ln() + log_prod,
+        ];
+        let max_term = terms.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let log_e_mix = max_term
+            + terms
+                .iter()
+                .map(|&t| (t - max_term).exp())
+                .sum::<f64>()
+                .ln();
         let n_tactics = live_tactics.count_ones();
-        if active_planes >= 2 && n_tactics >= 2 {
-            let plane_bonus = 0.30 * f64::from(active_planes.saturating_sub(1).min(3));
-            let tactic_bonus = 0.22 * f64::from(n_tactics.saturating_sub(1).min(3));
-            let c2_host_bonus = if net_c2_strong && host_compromise_strong {
-                0.15
-            } else {
-                0.0
-            };
-            log_sum += plane_bonus + tactic_bonus + c2_host_bonus;
-        }
-        (log_sum, active_mask, n_tactics as u8, u32::from(live_tactics))
+        (
+            log_e_mix.max(0.0),
+            active_mask,
+            n_tactics as u8,
+            u32::from(live_tactics),
+        )
     }
 
     /// Compute orthogonal-plane log e-process sum, active plane mask, and live
