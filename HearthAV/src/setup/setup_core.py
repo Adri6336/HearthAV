@@ -1238,8 +1238,22 @@ def _is_monotonic_protection_upgrade(
         return True
     try:
         live_lsms = lsm_path.read_text(encoding="ascii").strip().split(",")
-        old_kernel = kernel_cfg.read_text(encoding="ascii").strip() if kernel_cfg.is_file() else ""
-        if "bpf" in live_lsms and old_kernel != "bpf":
+        kfd = os.open(kernel_cfg, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        try:
+            kst = os.fstat(kfd)
+            if (
+                not stat.S_ISREG(kst.st_mode)
+                or kst.st_uid not in (0, os.geteuid())
+                or (kst.st_mode & 0o022) != 0
+                or not (0 < kst.st_size <= 64)
+            ):
+                return False
+            old_kernel = os.read(kfd, 65).decode("ascii", errors="strict").strip()
+        finally:
+            os.close(kfd)
+        # Only genuine pre-BPF modes ("cgroup" or "firewall") transitioning onto live BPF LSM
+        # ("guarded") qualify as a monotonic kernel upgrade; already-active "guarded"/"lsm" does NOT (RC-55).
+        if "bpf" in live_lsms and old_kernel in ("cgroup", "firewall"):
             return True
     except (OSError, UnicodeError):
         pass
@@ -1308,7 +1322,7 @@ if __name__ == "__main__":
             if not _validate_maintenance_lease_privileged(Path(lease_path_str), action, uid):
                 sys.exit("Invalid, expired, or replayed maintenance lease.")
         elif requires_lease:
-            monotonic_ok = action == "install" and _is_monotonic_protection_upgrade(uid, cli_args)
+            monotonic_ok = action == "install" and start_now and not transactional and _is_monotonic_protection_upgrade(uid, cli_args)
             if not (monotonic_ok or pkexec_verified):
                 sys.exit("Maintenance lease required while root installer seal is armed.")
         if transactional:

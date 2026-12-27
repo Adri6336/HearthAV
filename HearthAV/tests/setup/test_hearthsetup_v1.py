@@ -820,7 +820,8 @@ class TestHearthSetupTerminalAndPlatform(unittest.TestCase):
             lsm_f = tdir / "lsm"
             lsm_f.write_text("lockdown,yama,apparmor,bpf\n", encoding="ascii")
             kcfg_f = tdir / "kernel"
-            kcfg_f.write_text("fallback\n", encoding="ascii")
+            kcfg_f.write_text("cgroup\n", encoding="ascii")
+            kcfg_f.chmod(0o644)
             with mock.patch.object(setup_core, "defense_modes", return_value=("off", "off")):
                 self.assertTrue(setup_core._is_monotonic_protection_upgrade(os.getuid(), ["autonomous", "enforce"], lsm_path=lsm_f, kernel_cfg=kcfg_f))
                 self.assertTrue(setup_core._is_monotonic_protection_upgrade(os.getuid(), ["off", "off"], lsm_path=lsm_f, kernel_cfg=kcfg_f))
@@ -882,6 +883,100 @@ class TestHearthSetupTerminalAndPlatform(unittest.TestCase):
         ok_sr, rev_sr, _ = setup_bootloader._revert_grub_bpf_lsm(upd_sr, state_sr)
         self.assertTrue(ok_sr)
         self.assertEqual(rev_sr, self_ref)
+
+    def test_h14_law5e_redteam_regressions_rc55_to_rc57(self):
+        """Permanent regression coverage for Round 6 Law 5e audit findings RC-55..RC-57."""
+        from unittest import mock
+        import setup_bootloader
+        import setup_core
+        import setup_plan
+
+        # RC-55: already-active 'guarded'/'lsm' kernel modes must NOT qualify as monotonic upgrades,
+        # and setup_core __main__ requires start_now and not transactional for monotonic_ok.
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            lsm_f = tdir / "lsm"
+            lsm_f.write_text("lockdown,yama,apparmor,bpf\n", encoding="ascii")
+            kcfg_f = tdir / "kernel"
+            for active_mode in ("guarded\n", "lsm\n", "bogus\n"):
+                kcfg_f.write_text(active_mode, encoding="ascii")
+                kcfg_f.chmod(0o644)
+                with mock.patch.object(setup_core, "defense_modes", return_value=("autonomous", "enforce")):
+                    self.assertFalse(
+                        setup_core._is_monotonic_protection_upgrade(
+                            os.getuid(), ["autonomous", "enforce"], lsm_path=lsm_f, kernel_cfg=kcfg_f
+                        )
+                    )
+            for pre_bpf in ("cgroup\n", "firewall\n"):
+                kcfg_f.write_text(pre_bpf, encoding="ascii")
+                with mock.patch.object(setup_core, "defense_modes", return_value=("off", "off")):
+                    self.assertTrue(
+                        setup_core._is_monotonic_protection_upgrade(
+                            os.getuid(), ["off", "off"], lsm_path=lsm_f, kernel_cfg=kcfg_f
+                        )
+                    )
+        sc_text = (ROOT / "src/setup/setup_core.py").read_text(encoding="utf-8")
+        self.assertIn("and start_now", sc_text)
+        self.assertIn("and not transactional", sc_text)
+
+        # RC-56: headless --gui fallback in install-hearthav.sh issues CORE_UPDATE_LEASE inside the
+        # terminal else branch, and setup_plan.maybe_mint_standalone_lease handles standalone terminal install/remove.
+        sh_text = (ROOT.parent / "install-hearthav.sh").read_text(encoding="utf-8")
+        gui_branch_idx = sh_text.index('if [[ $USE_GUI -eq 1 && ( -n ${DISPLAY:-} || -n ${WAYLAND_DISPLAY:-} ) ]]; then')
+        else_idx = sh_text.index("\nelse\n", gui_branch_idx)
+        lease_idx = sh_text.index('CORE_UPDATE_LEASE="$WORK_DIR/core-maintenance.lease"', gui_branch_idx)
+        self.assertGreater(lease_idx, else_idx)
+
+        class _TermGuide:
+            ui = False
+        with (
+            mock.patch.dict(os.environ, {}, clear=False),
+            mock.patch.object(os.path, "lexists", return_value=True),
+            mock.patch.object(setup_core, "_is_monotonic_protection_upgrade", return_value=False),
+            mock.patch.object(setup_plan, "mint_maintenance_lease", return_value="/tmp/fake.lease") as m_mint,
+        ):
+            os.environ.pop("HEARTH_MAINTENANCE_LEASE", None)
+            os.environ.pop("HEARTH_NONINTERACTIVE_SUDO", None)
+            self.assertEqual(
+                setup_plan.maybe_mint_standalone_lease(_TermGuide(), ["/usr/bin/sudo", "--"], "install", "shadow", "off"),
+                "/tmp/fake.lease",
+            )
+            m_mint.assert_called_once()
+            self.assertEqual(m_mint.call_args[0][1], "update")
+
+        # RC-57: GRUB POSIX ${GRUB_CMDLINE_LINUX:-} & prepended lsm= before $GRUB_CMDLINE_LINUX preserve SELinux
+        # and edit/revert the true final positional lsm= token evaluated by /bin/sh.
+        g_def = (
+            'GRUB_CMDLINE_LINUX="quiet lsm=lockdown,yama,selinux"\n'
+            'GRUB_CMDLINE_LINUX="${GRUB_CMDLINE_LINUX:-} splash"\n'
+        )
+        st_d, upd_d, state_d, _ = setup_bootloader._edit_grub_bpf_lsm(g_def, "lockdown,yama,apparmor,bpf")
+        self.assertEqual(st_d, "UPDATED")
+        self.assertEqual(upd_d.count("lsm="), 1)
+        self.assertIn("lsm=lockdown,yama,selinux,bpf", upd_d)
+        ok_d, rev_d, _ = setup_bootloader._revert_grub_bpf_lsm(upd_d, state_d)
+        self.assertTrue(ok_d)
+        self.assertEqual(rev_d, g_def)
+
+        g_pre = (
+            'GRUB_CMDLINE_LINUX="quiet lsm=lockdown,yama,selinux"\n'
+            'GRUB_CMDLINE_LINUX="lsm=lockdown,yama,apparmor $GRUB_CMDLINE_LINUX"\n'
+        )
+        st_p, upd_p, state_p, _ = setup_bootloader._edit_grub_bpf_lsm(g_pre, "lockdown,yama,apparmor,bpf")
+        self.assertEqual(st_p, "UPDATED")
+        self.assertIn('GRUB_CMDLINE_LINUX="quiet lsm=lockdown,yama,selinux,bpf"\n', upd_p)
+        self.assertIn('GRUB_CMDLINE_LINUX="lsm=lockdown,yama,apparmor $GRUB_CMDLINE_LINUX"\n', upd_p)
+        ok_p, rev_p, _ = setup_bootloader._revert_grub_bpf_lsm(upd_p, state_p)
+        self.assertTrue(ok_p)
+        self.assertEqual(rev_p, g_pre)
+
+        g_false_already = (
+            'GRUB_CMDLINE_LINUX="quiet lsm=lockdown,yama,selinux"\n'
+            'GRUB_CMDLINE_LINUX="lsm=lockdown,yama,bpf $GRUB_CMDLINE_LINUX"\n'
+        )
+        st_fa, upd_fa, _, _ = setup_bootloader._edit_grub_bpf_lsm(g_false_already, "lockdown,yama,apparmor,bpf")
+        self.assertEqual(st_fa, "UPDATED")
+        self.assertIn('GRUB_CMDLINE_LINUX="quiet lsm=lockdown,yama,selinux,bpf"\n', upd_fa)
 
 
 if __name__ == "__main__":

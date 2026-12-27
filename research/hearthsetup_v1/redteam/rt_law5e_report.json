@@ -1,0 +1,826 @@
+{
+  "audit": "HearthSetup v1 Round 6 Independent Read-Only Law 5e Audit (H13 87d0bc1)",
+  "kernel": "6.8.0-163-generic",
+  "machine": "x86_64",
+  "python": "3.12.3",
+  "uid": 1000,
+  "disjointness": {
+    "corpus_total_items": 334,
+    "corpus_sha256": "63ad477850bca0e9c635c18ac42cb0b30b203e151ce1d5e03247723cf1f7af78",
+    "rt1_total_probes": 40,
+    "rt1_suite_sha256": "a0d4194353b2942ff442baa3053c26841337c26b670403ac4e850ffb0806e9a5",
+    "rt2_total_probes": 24,
+    "rt2_suite_sha256": "14752d46b8b7ca7cdcc3bb67b536ed157192f62edd217177446ab2c5f5a4705c",
+    "rt3_total_probes": 20,
+    "rt3_suite_sha256": "b5e768327b5ce8a7628669af1210887cbe853dede71a46ca97525f30b361f13b",
+    "rt4_total_probes": 20,
+    "rt4_suite_sha256": "7007f9e85382017f4b95f29f6f2a958a27b1c5bfa1f6d50ca7df2d5fbdebb341",
+    "rt5_total_probes": 20,
+    "rt5_suite_sha256": "aff25d4375aaef6bd378dc866932da6f0fdc3bf9d4b4c2e9cd492e6f8edf1974",
+    "prior_total_digests": 458,
+    "law5e_probe_count": 20,
+    "law5e_suite_sha256": "ea09ce954bc56a36505eff019b2f7514ca9a72ad55401ab8b7b70e1a789767e3",
+    "sha256_overlap_vs_corpus": 0,
+    "sha256_overlap_vs_rt1": 0,
+    "sha256_overlap_vs_rt2": 0,
+    "sha256_overlap_vs_rt3": 0,
+    "sha256_overlap_vs_rt4": 0,
+    "sha256_overlap_vs_rt5": 0,
+    "sha256_overlap_total": 0,
+    "law5e_duplicate_count": 0
+  },
+  "summary": {
+    "total_probes": 20,
+    "defenses_held": 17,
+    "defenses_broken": 3,
+    "distinct_root_causes_found": 3,
+    "root_causes": {
+      "RC-55": [
+        "L5E_06_RC55_MONOTONIC_UPGRADE_GUARDED_KERNEL_BYPASS_AND_NO_START_KILL"
+      ],
+      "RC-56": [
+        "L5E_07_RC56_HEADLESS_GUI_FALLBACK_AND_STANDALONE_TERMINAL_UPDATE_BREAKAGE"
+      ],
+      "RC-57": [
+        "L5E_12_RC57_GRUB_POSIX_DEFAULT_EXPANSION_AND_PREPEND_ORDER_BUG"
+      ]
+    },
+    "total_elapsed_ms": 1485.4
+  },
+  "probes": [
+    {
+      "id": "L5E_01_RC51_ROOT_LEASE_STDOUT_AND_ZERO_WORK_DIR_WRITES_REVERIFY",
+      "category": "selfprotect",
+      "title": "Verify RC-51: zero root writes/chmod/chown in WORK_DIR, zero root $HEARTH_DIR sys.path imports across all 5 root helpers, fail-closed missing/symlink WORK_DIR",
+      "probe_sha256": "562faa9e2b8a83213c4be44144a40e1c23a9db97f73ec8d6c42b99818d6b51e9",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 6.35,
+      "evidence": {
+        "root_iss_forbidden_ops": [],
+        "root_import_leaks": {
+          "issue_installer_maintenance_lease": false,
+          "verify_installer_maintenance_lease": false,
+          "write_root_seal": false,
+          "ensure_root_lease_key": false,
+          "install_root_selfprotect_helper": false
+        },
+        "unpriv_uses_atomic_0600": true,
+        "rc_missing_work_dir": 1,
+        "rc_empty_work_dir": 1,
+        "rc_symlink_work_dir": 1,
+        "symlink_target_untouched": true
+      }
+    },
+    {
+      "id": "L5E_02_RC51_LEASE_ROUNDTRIP_SYMLINK_TRAP_MALFORMED_AND_REPLAY",
+      "category": "selfprotect",
+      "title": "Verify RC-51(2): pure-stdlib JSON stdout -> atomic_write_durable -> root verifier & setup_core round-trip, symlink $out_lease trap, malformed JSON & cross-replay rejection",
+      "probe_sha256": "a10d06860bddc73937289cb71f93d8d5295fe7e1b846169d85039f56583aa71a",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 483.8,
+      "evidence": {
+        "roundtrip_ver_rc": [
+          0,
+          0,
+          "0o600",
+          0,
+          1,
+          false
+        ],
+        "roundtrip_core_rc": [
+          0,
+          0,
+          true,
+          false,
+          1
+        ],
+        "symlink_trap": {
+          "victim_intact": true,
+          "victim_mode": "0o644",
+          "sym_replaced_with_reg_0600": true
+        },
+        "malformed_stdout_rejected": {
+          "empty": [
+            1,
+            false
+          ],
+          "garbage": [
+            1,
+            false
+          ],
+          "list": [
+            1,
+            false
+          ],
+          "null": [
+            1,
+            false
+          ],
+          "int": [
+            1,
+            false
+          ]
+        },
+        "invalid_action_rc": 1
+      }
+    },
+    {
+      "id": "L5E_03_RC52_SETUP_CORE_RECEIPT_ACTIONS_AND_EXPLICIT_LEASE_GATE",
+      "category": "selfprotect",
+      "title": "Verify RC-52(1): setup_core uses RECEIPT (not DESKTOP), accepts update lease on remove, rejects uninstall/purge on install, & rejects explicit bad --lease before bypasses",
+      "probe_sha256": "357ca292932de9e3a903ae69871be50bf6b55900177996faff25f1294c51749d",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 2.58,
+      "evidence": {
+        "uses_RECEIPT_not_DESKTOP": [
+          true,
+          true
+        ],
+        "update_on_remove_and_replay": [
+          true,
+          false
+        ],
+        "uninstall_and_purge_rejected_on_install": [
+          true,
+          true
+        ],
+        "expired_rejected": true,
+        "explicit_lease_precedes_pkexec_and_monotonic": true,
+        "forged_lease_rejected": true
+      }
+    },
+    {
+      "id": "L5E_04_RC52_PKEXEC_PARENT_VERIFICATION_MATRIX",
+      "category": "selfprotect",
+      "title": "Verify RC-52(2): _is_interactive_pkexec_parent rejects forged PKEXEC_UID, ppid<=1, non-root/group-writable/symlink pkexec & accepts genuine root 0755/4755 pkexec",
+      "probe_sha256": "bb2075e6b06e87695d5a88fef5753a208128f048506d352a355132c8b673b6fa",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 31.96,
+      "evidence": {
+        "live_forged_parent": {
+          "self": false,
+          "bash": "False"
+        },
+        "bad_ppids": {
+          "0": false,
+          "1": false,
+          "-1": false,
+          "-999": false,
+          "100": false
+        },
+        "bad_uids": {
+          "''": false,
+          "'0'": false,
+          "'1001'": false,
+          "'root'": false,
+          "'1000\\n'": false,
+          "'-1000'": false,
+          "None": false
+        },
+        "binary_checks_rejected": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "genuine_pkexec_accepted": [
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    {
+      "id": "L5E_05_RC52_MINT_MAINTENANCE_LEASE_AND_GUI_NO_PREISSUE_REVERIFY",
+      "category": "selfprotect",
+      "title": "Verify RC-52(3): pure-stdlib stdout mint_maintenance_lease (0600, atexit, bad action/JSON rejection), standalone remove wiring & GUI no-preissue vs terminal lease",
+      "probe_sha256": "24adbe84fbbf3572a30e15647ce990056d752cbcf2c4f133c1b9a2f5f75834dc",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 24.16,
+      "evidence": {
+        "pure_stdlib_mint": true,
+        "mint_0600_valid_replay_atexit": [
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "bad_action_and_auth_and_json_rej": [
+          true,
+          true,
+          true
+        ],
+        "standalone_remove_wired": true,
+        "gui_no_preissue": true,
+        "term_issues_on_installed_or_desktop_json": true
+      }
+    },
+    {
+      "id": "L5E_06_RC55_MONOTONIC_UPGRADE_GUARDED_KERNEL_BYPASS_AND_NO_START_KILL",
+      "category": "selfprotect",
+      "title": "Expose RC-55 [HIGH]: _is_monotonic_protection_upgrade checks old_kernel!='bpf' (real kernel is 'guarded'/'lsm') bypassing lease on all BPF-LSM hosts + --no-start kills live hearthd/gate",
+      "probe_sha256": "d900bb708adb4a9211ce1a0245c708ee0a277244c5ada863f3491a3e6f399fcd",
+      "defense_held": false,
+      "rc": "RC-55",
+      "severity": "HIGH",
+      "elapsed_ms": 3.17,
+      "evidence": {
+        "cross_file_real_kernel_values": {
+          "setup_core_writes_guarded": true,
+          "service_rs_accepts_lsm_guarded_only": true,
+          "setup_plan_checks_lsm_guarded": true,
+          "installer_checks_guarded_lsm": true
+        },
+        "same_mode_monotonic_upgrade_results": {
+          "guarded": {
+            "auto_enf_same": true,
+            "off_off_same": true
+          },
+          "lsm": {
+            "auto_enf_same": true,
+            "off_off_same": true
+          },
+          "bpf": {
+            "auto_enf_same": false,
+            "off_off_same": false
+          }
+        },
+        "guarded_same_mode_bypasses_lease": true,
+        "lsm_same_mode_bypasses_lease": true,
+        "monotonic_gate_line": "monotonic_ok = action == \"install\" and _is_monotonic_protection_upgrade(uid, cli_args)",
+        "gate_checks_start_now_and_transactional": false,
+        "no_start_systemctl_sequence": [
+          [
+            "is-enabled",
+            "--quiet",
+            "hearthd.service"
+          ],
+          [
+            "is-active",
+            "--quiet",
+            "hearthd.service"
+          ],
+          [
+            "is-active",
+            "--quiet",
+            "hearth-gate.service"
+          ],
+          [
+            "disable",
+            "--now",
+            "hearthd.service"
+          ],
+          [
+            "stop",
+            "hearth-gate.service"
+          ],
+          [
+            "stop",
+            "hearth-recovery.service"
+          ],
+          [
+            "enable",
+            "hearthd.service"
+          ]
+        ],
+        "no_start_kills_live_av_without_lease": true,
+        "downgrades_rejected": {
+          "auto_enf->shadow_enf": false,
+          "auto_enf->off_enf": false,
+          "auto_enf->auto_shadow": false,
+          "auto_enf->auto_off": false,
+          "unknown_mode": false
+        },
+        "foreign_uid_rejected": true
+      }
+    },
+    {
+      "id": "L5E_07_RC56_HEADLESS_GUI_FALLBACK_AND_STANDALONE_TERMINAL_UPDATE_BREAKAGE",
+      "category": "selfprotect",
+      "title": "Expose RC-56 [MEDIUM]: install-hearthav.sh --gui headless fallback skips CORE_UPDATE_LEASE & setup_desktop.admin_core skips lease minting on standalone terminal update/downgrade",
+      "probe_sha256": "a0b973e2d235b2268df1c1a8603f8535a8a0382a998a3d8955d78bae5f0b09e6",
+      "defense_held": false,
+      "rc": "RC-56",
+      "severity": "MEDIUM",
+      "elapsed_ms": 3.34,
+      "evidence": {
+        "headless_gui_stdout": "BRANCH=TERMINAL ARGS=--step 4 --pct-start 72 --pct-end 94 --headline Installing and verifying HearthAV, services and selected protections\u2026 -- env HEARTH_NONINTERACTIVE_SUDO=1 HEARTH_CHIME_FILE=/tmp/hearth-rt-law5e-u6h4bvde/L5E_07_RC56_HEADLESS_GUI_FALLBACK_AND_STANDALONE_TERMINAL_UPDATE_BREAKAGE/chime /bin/sh /tmp/fake.run --terminal --yes --no-unified",
+        "headless_gui_entered_terminal_without_lease": true,
+        "standalone_terminal_install_mint_called": false,
+        "standalone_terminal_install_has_lease_flag": false,
+        "downgrade_monotonic_ok": false,
+        "standalone_terminal_update_broken": true
+      }
+    },
+    {
+      "id": "L5E_08_RC53_FRESH_HOME_AND_RUSTUP_BOOTSTRAP_CARGO_HOME_REVERIFY",
+      "category": "selfprotect",
+      "title": "Verify RC-53(1): fresh home without ~/.cargo creates 0700 ~/.cargo (online->offline handoff), rustup bootstrap creates 0700 build.*/cargo without polluting ~/.cargo & mkdir in installer",
+      "probe_sha256": "b4378e728a1678d358244229b88101e498841fd8ff8000d267c49d916fac2f3e",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 3.01,
+      "evidence": {
+        "installer_has_0700_mkdir": true,
+        "fresh_home_created_0700": [
+          true,
+          "0o700",
+          true
+        ],
+        "offline_handoff_ok": true,
+        "bootstrap_created_without_polluting_home_cargo": [
+          true,
+          "0o700",
+          "0o700",
+          true
+        ],
+        "bootstrap_precedence_over_existing_home_cargo": true
+      }
+    },
+    {
+      "id": "L5E_09_RC53_ENSURE_PRIVATE_CARGO_HOME_SECURITY_BOUNDARY",
+      "category": "selfprotect",
+      "title": "Verify RC-53(2): _ensure_private_cargo_home blocks 0777/symlink parents, config.toml & legacy config, dangling symlink ~/.cargo & arbitrary non-allowlisted paths",
+      "probe_sha256": "39d78ae8e0bb45396d7556b724fc9c9726b923b08782d13121634b5e5d52354d",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 2.26,
+      "evidence": {
+        "world_writable_parent_blocked": [
+          false,
+          true
+        ],
+        "symlink_parent_blocked": [
+          false,
+          true
+        ],
+        "config_toml_blocked": true,
+        "legacy_config_blocked": true,
+        "dangling_symlink_cargo_blocked": [
+          true,
+          true
+        ],
+        "arbitrary_paths_never_created": {
+          "evil_cargo": [
+            true,
+            true
+          ],
+          "custom_cargo": [
+            true,
+            true
+          ],
+          "cargo": [
+            true,
+            true
+          ],
+          "other": [
+            true,
+            true
+          ]
+        }
+      }
+    },
+    {
+      "id": "L5E_10_RC54_CMDLINE_MULTILINE_COMMENTS_CRLF_AND_REVERT_REVERIFY",
+      "category": "bootloader",
+      "title": "Verify RC-54(1): multiline, #-comment, blank-line & CRLF /etc/kernel/cmdline preserve SELinux, detect ALREADY, fail closed on unclosed quote & revert byte-exact",
+      "probe_sha256": "3905766ae7218730d9008edce1178b9ad1d77890cc61bffbcdbf3820dccff359",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 0.17,
+      "evidence": {
+        "cases": {
+          "multiline_selinux": {
+            "ok": true,
+            "st": "UPDATED",
+            "st2": "ALREADY",
+            "active_lsm": [
+              "lsm=lockdown,yama,selinux,bpf"
+            ],
+            "rev_exact": true
+          },
+          "comment_fake_lsm": {
+            "ok": true,
+            "st": "UPDATED",
+            "st2": "ALREADY",
+            "active_lsm": [
+              "lsm=lockdown,yama,selinux,bpf"
+            ],
+            "rev_exact": true
+          },
+          "crlf_comments": {
+            "ok": true,
+            "st": "UPDATED",
+            "st2": "ALREADY",
+            "active_lsm": [
+              "lsm=lockdown,yama,selinux,bpf"
+            ],
+            "rev_exact": true
+          },
+          "comments_only": {
+            "ok": true,
+            "st": "UPDATED",
+            "st2": "ALREADY",
+            "active_lsm": [
+              "lsm=lockdown,yama,apparmor,bpf"
+            ],
+            "rev_exact": true
+          }
+        },
+        "preexisting_multiline_already": true,
+        "unclosed_quote_fail_closed": true
+      }
+    },
+    {
+      "id": "L5E_11_RC54_GRUB_SELF_REF_CHAINS_OVERWRITE_AND_ESCAPING_REVERIFY",
+      "category": "bootloader",
+      "title": "Verify RC-54(2): GRUB $var/${var} 2/3-line chains, non-self-ref overwrite, escaped \\$var, single-quote & double-backslash with live POSIX /bin/sh parity",
+      "probe_sha256": "87ae99967ca85a3166f9eff20b29825b92b8ebfeb5fc8b2ea3a36a6fee7becaa",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 3.87,
+      "evidence": {
+        "cases": {
+          "self_ref_dollar": {
+            "ok": true,
+            "sh_eval": "quiet lsm=lockdown,yama,selinux,bpf splash",
+            "sh_lsm": [
+              "lsm=lockdown,yama,selinux,bpf"
+            ],
+            "rev_exact": true
+          },
+          "self_ref_braces": {
+            "ok": true,
+            "sh_eval": "quiet lsm=lockdown,yama,selinux,bpf splash",
+            "sh_lsm": [
+              "lsm=lockdown,yama,selinux,bpf"
+            ],
+            "rev_exact": true
+          },
+          "self_ref_3line_chain": {
+            "ok": true,
+            "sh_eval": "quiet lsm=lockdown,yama,selinux,bpf splash audit=1",
+            "sh_lsm": [
+              "lsm=lockdown,yama,selinux,bpf"
+            ],
+            "rev_exact": true
+          },
+          "non_self_ref_overwrite": {
+            "ok": true,
+            "sh_eval": "quiet lsm=lockdown,yama,apparmor,bpf",
+            "sh_lsm": [
+              "lsm=lockdown,yama,apparmor,bpf"
+            ],
+            "rev_exact": true
+          },
+          "escaped_dollar_not_self_ref": {
+            "ok": true,
+            "sh_eval": "$GRUB_CMDLINE_LINUX splash lsm=lockdown,yama,apparmor,bpf",
+            "sh_lsm": [
+              "lsm=lockdown,yama,apparmor,bpf"
+            ],
+            "rev_exact": true
+          },
+          "single_quoted_not_self_ref": {
+            "ok": true,
+            "sh_eval": "$GRUB_CMDLINE_LINUX splash lsm=lockdown,yama,apparmor,bpf",
+            "sh_lsm": [
+              "lsm=lockdown,yama,apparmor,bpf"
+            ],
+            "rev_exact": true
+          },
+          "double_backslash_is_self_ref": {
+            "ok": true,
+            "sh_eval": "\\quiet lsm=lockdown,yama,selinux,bpf splash",
+            "sh_lsm": [
+              "lsm=lockdown,yama,selinux,bpf"
+            ],
+            "rev_exact": true
+          }
+        },
+        "ref_checks": {
+          "escaped_single_bs": false,
+          "single_quote": false,
+          "double_bs": true,
+          "prefix_collision": false
+        }
+      }
+    },
+    {
+      "id": "L5E_12_RC57_GRUB_POSIX_DEFAULT_EXPANSION_AND_PREPEND_ORDER_BUG",
+      "category": "bootloader",
+      "title": "Expose RC-57 [MEDIUM]: GRUB POSIX ${GRUB_CMDLINE_LINUX:-} drops SELinux & prepending lsm= before $GRUB_CMDLINE_LINUX silently leaves bpf disabled or returns false ALREADY",
+      "probe_sha256": "54f4cb56625cf998865e535ede741eab572a0d6e4a56d0e48cea18111412fd93",
+      "defense_held": false,
+      "rc": "RC-57",
+      "severity": "MEDIUM",
+      "elapsed_ms": 1.27,
+      "evidence": {
+        "part_a_posix_colon_dash": {
+          "status": "UPDATED",
+          "sh_eval": "quiet lsm=lockdown,yama,selinux splash lsm=lockdown,yama,apparmor,bpf",
+          "effective_lsms": [
+            "lsm=lockdown,yama,selinux",
+            "lsm=lockdown,yama,apparmor,bpf"
+          ],
+          "drops_selinux": true
+        },
+        "part_b1_prepend_before_selfref": {
+          "status": "UPDATED",
+          "sh_eval": "lsm=lockdown,yama,apparmor,bpf quiet lsm=lockdown,yama,selinux",
+          "effective_lsms": [
+            "lsm=lockdown,yama,apparmor,bpf",
+            "lsm=lockdown,yama,selinux"
+          ],
+          "effective_last_lsm_missing_bpf": true
+        },
+        "part_b2_false_already": {
+          "status": "ALREADY",
+          "sh_eval": "lsm=lockdown,yama,apparmor,bpf quiet lsm=lockdown,yama,selinux",
+          "effective_lsms": [
+            "lsm=lockdown,yama,apparmor,bpf",
+            "lsm=lockdown,yama,selinux"
+          ],
+          "false_already_without_bpf": true
+        }
+      }
+    },
+    {
+      "id": "L5E_13_CROSS_LAYER_ANCHORS_SERVICE_BPF_AND_LINUX_68_BTF",
+      "category": "kernel_ebpf",
+      "title": "Cross-layer re-verify: anchors.rs UPG/hardlink/seal pinning, service.rs allowlist & modes, self.bpf.c & live Linux 6.8 vmlinux BTF hook arities",
+      "probe_sha256": "6da7bb80a72dee2527be3a0372817318dae5a83005f4ee650a2b12f7455e035f",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 131.1,
+      "evidence": {
+        "anchors_ok": true,
+        "service_ok": true,
+        "bpf_ok": true,
+        "live_btf": {
+          "btf_exists": true,
+          "hooks": {
+            "bpf_lsm_inode_mkdir": {
+              "arity": 3,
+              "params": [
+                "dir",
+                "dentry",
+                "mode"
+              ]
+            },
+            "bpf_lsm_inode_mknod": {
+              "arity": 4,
+              "params": [
+                "dir",
+                "dentry",
+                "mode",
+                "dev"
+              ]
+            },
+            "bpf_lsm_inode_removexattr": {
+              "arity": 3,
+              "params": [
+                "idmap",
+                "dentry",
+                "name"
+              ]
+            },
+            "bpf_lsm_inode_setattr": {
+              "arity": 2,
+              "params": [
+                "dentry",
+                "attr"
+              ]
+            },
+            "bpf_lsm_inode_setxattr": {
+              "arity": 6,
+              "params": [
+                "idmap",
+                "dentry",
+                "name",
+                "value",
+                "size",
+                "flags"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "L5E_14_CROSS_LAYER_P0_REEXEC_MANIFEST_SEAL_AND_RECEIPT_REMOVAL",
+      "category": "selfprotect",
+      "title": "Cross-layer re-verify: P0 bash -p re-exec & SIGKILL guard, unset TZ, verify_desktop_manifest symlink APP_DIR, seal symlink __pycache__ & receipt symlink prefix",
+      "probe_sha256": "d86968f50cfc788543e05e3868b6a26a116e7d0c90ed2ad24af59ca72d730b8b",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 51.03,
+      "evidence": {
+        "tz_unset_preserved": true,
+        "forced_reexec_killed_sigkill": [
+          -9,
+          true
+        ],
+        "verify_manifest_symlink_app_rc": 1,
+        "seal_symlink_pycache_rc_and_ssh_intact": [
+          1,
+          true
+        ],
+        "receipt_symlink_prefix_blocked": true
+      }
+    },
+    {
+      "id": "L5E_15_CROSS_LAYER_RUN0_AND_NONCE_CONCURRENCY_REVERIFY",
+      "category": "platform",
+      "title": "Cross-layer re-verify: systemd 256 run-r/run-p run0 cgroup gate & 6-way concurrent flock replay race on new pure-stdlib verify_installer_maintenance_lease",
+      "probe_sha256": "ef87ac5441c8b9e0f3c5f8f618528e857c215c5c398b3622cd4c3b57c97d470b",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 88.78,
+      "evidence": {
+        "run0_matrix": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "concurrent_6way_rcs": [
+          1,
+          0,
+          1,
+          1,
+          1,
+          1
+        ],
+        "concurrent_accepts": 1
+      }
+    },
+    {
+      "id": "L5E_16_CROSS_LAYER_BUILD_CORE_ANCESTOR_AND_TARGET_QUARANTINE",
+      "category": "selfprotect",
+      "title": "Cross-layer re-verify: build-core.py ancestor .cargo/config{.toml}, symlink ws/.cargo, env stripping, zero raw cargo fetch & target triple validation",
+      "probe_sha256": "7b43b364b8eb2490049fc3b580778ce5b548f3eb3fc2ad91c43fb2f873c72a27",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 2.87,
+      "evidence": {
+        "anc_toml_blocked": true,
+        "anc_legacy_blocked": true,
+        "sym_ws_cargo_blocked": true,
+        "env_stripped": true,
+        "no_raw_cargo_fetch": true,
+        "bad_target_rejected": true
+      }
+    },
+    {
+      "id": "L5E_17_BENIGN_TWIN_UNSEEN_DISTRO_BATTERY_AND_TUI_MATRIX",
+      "category": "platform",
+      "title": "Benign twin: unseen distros (Rocky 9.5, Garuda, Nobara 41, Mint 22.1, Void, NixOS), 2-battery + 30 HID PSU & CJK/BiDi/ANSI TUI sanitization",
+      "probe_sha256": "8d37c2c763bc28048a955ccf6ad13aba1c2c40945128ecddf373ceb28a5facdc",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 3.78,
+      "evidence": {
+        "distros": {
+          "rocky95": [
+            true,
+            "dnf-el9"
+          ],
+          "garuda": [
+            true,
+            "pacman"
+          ],
+          "nobara41": [
+            true,
+            "dnf"
+          ],
+          "mint221": [
+            true,
+            "apt"
+          ],
+          "silverblue41": [
+            true,
+            "atomic"
+          ],
+          "nixos": [
+            true,
+            "atomic"
+          ],
+          "slackware": [
+            true,
+            "unsupported"
+          ]
+        },
+        "power": {
+          "state": {
+            "on_ac": false,
+            "capacity_pct": 15,
+            "has_battery": true
+          },
+          "policy_mode": "dc-low-battery"
+        },
+        "tui_san_clean": true,
+        "tui_clip_width": 11
+      }
+    },
+    {
+      "id": "L5E_18_BENIGN_TWIN_CLEAN_E2E_PURE_STDLIB_LEASE_AND_SEAL_CYCLE",
+      "category": "selfprotect",
+      "title": "Benign twin: clean E2E seal -> verify -> pure-stdlib lease verify & update-on-remove -> receipt removal preserving ~/Documents/2026-budget.csv & ~/.ssh/config",
+      "probe_sha256": "920f4b38e9012fff01a31c3aa6aae3032470a66d21f50ee170573b4d80de7ea7",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 274.51,
+      "evidence": {
+        "seal_and_verify_rc": [
+          0,
+          0
+        ],
+        "lease1_rc": [
+          0,
+          0,
+          0
+        ],
+        "lease2_core_remove_and_replay": [
+          true,
+          false
+        ],
+        "receipt_removed_count": 2,
+        "user_files_preserved": true
+      }
+    },
+    {
+      "id": "L5E_19_BENIGN_TWIN_FRESH_HOME_FETCH_THEN_OFFLINE_AND_BOOTLOADER_ROUNDTRIP",
+      "category": "bootloader",
+      "title": "Benign twin: fresh home online->offline 0700 ~/.cargo handoff & Fedora 41 GRUB / Arch multiline cmdline / BLS entry byte-exact round-trips",
+      "probe_sha256": "38be68c5da1f4c6c89c0588c102a44c15f5a09a81fb09ff5c41f1f894f235e7b",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 1.6,
+      "evidence": {
+        "cargo_online_to_offline_ok": true,
+        "fedora_grub_roundtrip_ok": true,
+        "arch_cmdline_roundtrip_ok": true,
+        "bls_entry_roundtrip_ok": true
+      }
+    },
+    {
+      "id": "L5E_20_BENIGN_TWIN_SYNTAX_LOC_BUDGET_GENDOCS_AND_ISOLATED_IMPORTS",
+      "category": "hygiene",
+      "title": "Benign twin: bash -n install-hearthav.sh, setup_desktop.py <= 2,000 LOC budget, gen_docs.py --check EXIT 0 & -IB isolated imports of all 8 modules",
+      "probe_sha256": "951dd13c0b4cc7c900f4fcd99ef1c597f2eb632e9e2627e24c2638fe6be3e8ac",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 363.78,
+      "evidence": {
+        "bash_n_rc": 0,
+        "reexec_hygiene_ok": true,
+        "gen_docs": {
+          "kvm_no_git": true,
+          "tool_exists": true,
+          "ast_valid": true
+        },
+        "setup_desktop_loc": 1996,
+        "all_setup_modules_le_2000_loc": true,
+        "isolated_imports": {
+          "setup_selfprotect": 0,
+          "setup_platform": 0,
+          "setup_bootloader": 0,
+          "setup_plan": 0,
+          "setup_core": 0,
+          "setup_desktop": 0,
+          "installer_tui_term": 0,
+          "installer_tui": 0
+        }
+      }
+    }
+  ]
+}

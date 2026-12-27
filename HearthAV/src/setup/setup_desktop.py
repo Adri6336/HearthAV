@@ -850,8 +850,10 @@ def admin_core(guide, enable, wall="off", gate="off", start=True, *, transaction
     script = portable.source_path("setup_core.py").read_text()
     lease_env = os.environ.get("HEARTH_MAINTENANCE_LEASE", "").strip()
     minted_lease = None
-    if not lease_env and action == "remove" and not guide.ui and os.path.lexists("/var/lib/hearthav-installer-seal/lease.key") and subprocess.run is _REAL_SUBPROCESS_RUN and os.environ.get("HEARTH_NONINTERACTIVE_SUDO") != "1":
-        minted_lease = setup_plan.mint_maintenance_lease(auth, "uninstall", os.getuid(), python_bin=PYTHON)
+    if not lease_env and subprocess.run is _REAL_SUBPROCESS_RUN:
+        minted_lease = setup_plan.maybe_mint_standalone_lease(
+            guide, auth, action, wall, gate, start=start, transactional=transactional, python_bin=PYTHON
+        )
     lease_path = minted_lease or lease_env
     lease_args = ["--lease", lease_path] if lease_path.startswith("/") and "\x00" not in lease_path else []
     if action == "start":

@@ -3979,20 +3979,21 @@ if [[ $IS_INSTALLED -eq 1 ]]; then
     issue_installer_maintenance_lease "update" && verify_installer_maintenance_lease "update" ||
         fail "Could not establish verified CLOCK_BOOTTIME maintenance lease for update."
 fi
-# In terminal mode, issue a fresh root-signed lease right before setup_core runs.
-# In GUI mode, do NOT pre-issue a 120s lease before the interactive window opens (RC-52):
-# Polkit pkexec enforces fresh interactive user authentication when the user clicks Install.
-if [[ $USE_GUI -eq 0 && $SUDO_AUTHED -eq 1 && -e "$SEAL_DIR/lease.key" ]] &&
-   [[ $IS_INSTALLED -eq 1 || -e /etc/hearthd/desktop.json ]]; then
-    CORE_UPDATE_LEASE="$WORK_DIR/core-maintenance.lease"
-    issue_installer_maintenance_lease "update" "$CORE_UPDATE_LEASE" ||
-        fail "Could not issue privileged maintenance lease for Unified Core update."
-    SETUP_ENV+=("HEARTH_MAINTENANCE_LEASE=$CORE_UPDATE_LEASE")
-fi
+# In GUI mode (when an active display exists), do NOT pre-issue a 120s lease before opening the
+# interactive window (Polkit pkexec enforces fresh interactive auth when the user clicks Install).
+# In terminal mode — including headless `--gui` fallback (RC-56) — issue a fresh root-signed lease
+# right before setup_core runs.
 if [[ $USE_GUI -eq 1 && ( -n ${DISPLAY:-} || -n ${WAYLAND_DISPLAY:-} ) ]]; then
     tui_update --step 4 --status running --headline "Opening graphical HearthAV setup window…" --percent 75 --draw --in-place
     run_install_step env "${SETUP_ENV[@]}" /bin/sh "$SETUP_BUNDLE" "${SETUP_ARGS[@]}" >>"$LOG_FILE" 2>&1
 else
+    if [[ $SUDO_AUTHED -eq 1 && -e "$SEAL_DIR/lease.key" ]] &&
+       [[ $IS_INSTALLED -eq 1 || -e /etc/hearthd/desktop.json ]]; then
+        CORE_UPDATE_LEASE="$WORK_DIR/core-maintenance.lease"
+        issue_installer_maintenance_lease "update" "$CORE_UPDATE_LEASE" ||
+            fail "Could not issue privileged maintenance lease for Unified Core update."
+        SETUP_ENV+=("HEARTH_MAINTENANCE_LEASE=$CORE_UPDATE_LEASE")
+    fi
     tui_run --step 4 --pct-start 72 --pct-end 94 \
         --headline "Installing and verifying HearthAV, services and selected protections…" \
         -- env "${SETUP_ENV[@]}" HEARTH_NONINTERACTIVE_SUDO=1 "HEARTH_CHIME_FILE=$WORK_DIR/chime" /bin/sh "$SETUP_BUNDLE" --terminal --yes "${SETUP_ARGS[@]}"

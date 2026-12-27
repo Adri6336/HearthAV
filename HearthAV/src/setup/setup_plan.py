@@ -450,6 +450,35 @@ def mint_maintenance_lease(auth, action, uid, *, python_bin="/usr/bin/python3"):
     return path
 
 
+def maybe_mint_standalone_lease(
+    guide,
+    auth,
+    action,
+    wall,
+    gate,
+    *,
+    start=True,
+    transactional=False,
+    python_bin="/usr/bin/python3",
+):
+    """Mint a standalone terminal maintenance lease when root seal is armed and no lease is pre-supplied (RC-56)."""
+    if (
+        os.environ.get("HEARTH_MAINTENANCE_LEASE", "").strip()
+        or getattr(guide, "ui", False)
+        or os.environ.get("HEARTH_NONINTERACTIVE_SUDO") == "1"
+        or not os.path.lexists("/var/lib/hearthav-installer-seal/lease.key")
+    ):
+        return None
+    uid = os.getuid()
+    if action == "remove":
+        return mint_maintenance_lease(auth, "uninstall", uid, python_bin=python_bin)
+    if action == "install" and os.path.lexists(core.RECEIPT):
+        if start and not transactional and core._is_monotonic_protection_upgrade(uid, [wall, gate]):
+            return None
+        return mint_maintenance_lease(auth, "update", uid, python_bin=python_bin)
+    return None
+
+
 @contextmanager
 def native_transaction(guide, commands):
     # The source wrapper starts some of these services before it builds the

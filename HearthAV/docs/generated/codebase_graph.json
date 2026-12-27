@@ -2350,8 +2350,8 @@
       "mod_total": 151,
       "pub_cls_doc": 85,
       "pub_cls_total": 192,
-      "pub_fn_doc": 664,
-      "pub_fn_total": 1883
+      "pub_fn_doc": 665,
+      "pub_fn_total": 1884
     },
     "python_modules": 151,
     "python_tests": 131,
@@ -7030,7 +7030,7 @@
       "imports": [
         "setup_core"
       ],
-      "loc": 611,
+      "loc": 645,
       "long_functions": [],
       "name": "setup_bootloader",
       "path": "HearthAV/src/setup/setup_bootloader.py",
@@ -7056,7 +7056,7 @@
         "setup_plan"
       ],
       "imports": [],
-      "loc": 1327,
+      "loc": 1341,
       "long_functions": [],
       "name": "setup_core",
       "path": "HearthAV/src/setup/setup_core.py",
@@ -7137,7 +7137,7 @@
         "steam",
         "voices"
       ],
-      "loc": 1996,
+      "loc": 1998,
       "long_functions": [],
       "name": "setup_desktop",
       "path": "HearthAV/src/setup/setup_desktop.py",
@@ -7148,7 +7148,6 @@
         "/run/hearthd",
         "/run/ostree-booted",
         "/run/systemd/system",
-        "/var/lib/hearthav-installer-seal/lease.key",
         "/var/lib/hearthav-offline/pending.json"
       ],
       "so_targets": [],
@@ -7195,12 +7194,12 @@
         "steam",
         "voices"
       ],
-      "loc": 740,
+      "loc": 769,
       "long_functions": [],
       "name": "setup_plan",
       "path": "HearthAV/src/setup/setup_plan.py",
       "public_classes": 4,
-      "public_functions": 26,
+      "public_functions": 27,
       "rel": "src/setup/setup_plan.py",
       "runtime_paths": [
         "/var/lib/clamav",
@@ -12187,37 +12186,37 @@
         },
         {
           "kind": "deferred",
-          "line": 981,
+          "line": 983,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1121,
+          "line": 1123,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "deferred",
-          "line": 1224,
+          "line": 1226,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "deferred",
-          "line": 1530,
+          "line": 1532,
           "target": "src/hearthshell/bash_inspector.py"
         },
         {
           "kind": "deferred",
-          "line": 1582,
+          "line": 1584,
           "target": "src/hearthshell/bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 1587,
+          "line": 1589,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "conditional",
-          "line": 1984,
+          "line": 1986,
           "target": "src/setup/setup_ui.py"
         }
       ],
@@ -12278,22 +12277,22 @@
         },
         {
           "kind": "deferred",
-          "line": 492,
+          "line": 521,
           "target": "src/audit_policy/preferences.py"
         },
         {
           "kind": "deferred",
-          "line": 616,
+          "line": 645,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 637,
+          "line": 666,
           "target": "src/audit_policy/core_alerts.py"
         },
         {
           "kind": "deferred",
-          "line": 726,
+          "line": 755,
           "target": "src/audit_policy/core_alerts.py"
         }
       ],
@@ -16348,6 +16347,21 @@
           "kind": "deferred",
           "line": 775,
           "target": "src/setup/setup_core.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 890,
+          "target": "src/setup/setup_bootloader.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 891,
+          "target": "src/setup/setup_core.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 892,
+          "target": "src/setup/setup_plan.py"
         }
       ],
       "role": "test"

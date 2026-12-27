@@ -214,19 +214,27 @@ def _append_grub_token(quote, val, tok):
     return val + " " + encoded
 
 
-def _references_grub_var(quote, val, var_name):
-    """True if double-quoted GRUB value contains an unescaped $var_name or ${var_name} expansion."""
+def _grub_var_ref_matches(quote, val, var_name):
+    """Return unescaped POSIX expansion matches for $var, ${var}, ${var:-...}, ${var-...}, ${var:+...}, ${var:=...}."""
     if quote != '"':
-        return False
-    pattern = re.compile(rf"\$(?:\{{{re.escape(var_name)}\}}|{re.escape(var_name)}(?![A-Za-z0-9_]))")
+        return []
+    pattern = re.compile(
+        rf"\$(?:\{{{re.escape(var_name)}(?::?[-+=?][^}}]*)?\}}|{re.escape(var_name)}(?![A-Za-z0-9_]))"
+    )
+    matches = []
     for m in pattern.finditer(val):
         pos = m.start()
         bs = 0
         while pos - 1 - bs >= 0 and val[pos - 1 - bs] == "\\":
             bs += 1
         if bs % 2 == 0:
-            return True
-    return False
+            matches.append(m)
+    return matches
+
+
+def _references_grub_var(quote, val, var_name):
+    """True if double-quoted GRUB value contains an unescaped POSIX expansion of var_name."""
+    return bool(_grub_var_ref_matches(quote, val, var_name))
 
 
 def _grub_effective_assigns(lines):
@@ -246,21 +254,48 @@ def _grub_effective_assigns(lines):
     return chains
 
 
+def _expand_grub_chain_lsm(key, chain):
+    """Return lsm= token hits [(key, idx, parsed, tok, s, e)] in exact positional /bin/sh expansion order (RC-57)."""
+    expanded = []
+    for idx, parsed in chain:
+        quote, val = parsed[2], parsed[3]
+        spans = _tokenize_grub_spans(quote, val)
+        refs = _grub_var_ref_matches(quote, val, key)
+        if not expanded or not refs:
+            expanded = [(key, idx, parsed, tok, s, e) for tok, s, e in spans if _is_lsm_token(tok)]
+            continue
+        next_expanded = []
+        ref_i = 0
+        for tok, s, e in spans:
+            while ref_i < len(refs) and refs[ref_i].start() < s:
+                next_expanded.extend(expanded)
+                ref_i += 1
+            # Skip any token overlapping a self-reference expansion (its inner refs are expanded below).
+            overlapped = False
+            while ref_i < len(refs) and refs[ref_i].start() < e:
+                next_expanded.extend(expanded)
+                ref_i += 1
+                overlapped = True
+            if not overlapped and _is_lsm_token(tok):
+                next_expanded.append((key, idx, parsed, tok, s, e))
+        while ref_i < len(refs):
+            next_expanded.extend(expanded)
+            ref_i += 1
+        expanded = next_expanded
+    return expanded
+
+
 def _edit_grub_bpf_lsm(text, target_lsm):
-    """Add bpf to /etc/default/grub cleanly, honoring self-referencing chains, quoting, and byte preservation."""
+    """Add bpf to /etc/default/grub cleanly, honoring self-referencing positional chains, quoting, and byte preservation."""
     if not _LSM_LIST_RE.fullmatch(target_lsm) or "bpf" not in target_lsm.split(","):
         raise ValueError("Invalid LSM list")
     lines = text.splitlines(keepends=True)
     chains = _grub_effective_assigns(lines)
 
-    # Effective kernel order: GRUB_CMDLINE_LINUX chain followed by GRUB_CMDLINE_LINUX_DEFAULT chain.
+    # Effective kernel order: GRUB_CMDLINE_LINUX expanded chain followed by GRUB_CMDLINE_LINUX_DEFAULT expanded chain.
     combined_lsm = []
     for k in ("GRUB_CMDLINE_LINUX", "GRUB_CMDLINE_LINUX_DEFAULT"):
-        for idx, parsed in chains.get(k, ()):
-            spans = _tokenize_grub_spans(parsed[2], parsed[3])
-            for tok, s, e in spans:
-                if _is_lsm_token(tok):
-                    combined_lsm.append((k, idx, parsed, tok, s, e))
+        combined_lsm.extend(_expand_grub_chain_lsm(k, chains.get(k, ())))
 
     if combined_lsm and "bpf" in _lsm_items(combined_lsm[-1][3]):
         return "ALREADY", text, {"action": "preexisting"}, combined_lsm[-1][3]
@@ -337,24 +372,23 @@ def _revert_grub_bpf_lsm(text, state):
     elif action == "appended_bpf":
         prev_tok = state.get("previous_token", "")
         new_tok = state.get("new_token", "")
-        for idx, (indent, key, quote, val, suffix, eol) in reversed(chain):
-            spans = _tokenize_grub_spans(quote, val)
-            lsm_hits = [(tok, s, e) for tok, s, e in spans if _is_lsm_token(tok) and "bpf" in _lsm_items(tok)]
-            if lsm_hits:
-                old_tok, s, e = lsm_hits[-1]
-                if old_tok == new_tok and _is_lsm_token(prev_tok):
-                    new_val = val[:s] + _encode_grub_token(quote, prev_tok) + val[e:]
-                    grubby_info = ("replace", prev_tok)
+        expanded = _expand_grub_chain_lsm(target_key, chain)
+        for _k, idx, (indent, key, quote, val, suffix, eol), old_tok, s, e in reversed(expanded):
+            if "bpf" not in _lsm_items(old_tok):
+                continue
+            if old_tok == new_tok and _is_lsm_token(prev_tok):
+                new_val = val[:s] + _encode_grub_token(quote, prev_tok) + val[e:]
+                grubby_info = ("replace", prev_tok)
+            else:
+                restored = _remove_bpf_from_lsm_token(old_tok)
+                if restored:
+                    new_val = val[:s] + _encode_grub_token(quote, restored) + val[e:]
+                    grubby_info = ("replace", restored)
                 else:
-                    restored = _remove_bpf_from_lsm_token(old_tok)
-                    if restored:
-                        new_val = val[:s] + _encode_grub_token(quote, restored) + val[e:]
-                        grubby_info = ("replace", restored)
-                    else:
-                        new_val = _remove_span(val, s, e)
-                        grubby_info = ("remove", old_tok)
-                lines[idx] = f"{indent}{key}={quote}{new_val}{quote}{suffix}{eol or chr(10)}"
-                return True, "".join(lines), grubby_info
+                    new_val = _remove_span(val, s, e)
+                    grubby_info = ("remove", old_tok)
+            lines[idx] = f"{indent}{key}={quote}{new_val}{quote}{suffix}{eol or chr(10)}"
+            return True, "".join(lines), grubby_info
     return False, text, None
 
 
