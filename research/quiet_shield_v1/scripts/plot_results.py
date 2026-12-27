@@ -48,9 +48,18 @@ def build_pareto_and_ablation(models: dict[str, dict]) -> Path:
         ("M2 10Hz Poll\n(H3 REJ · 18.4 J/hr)", "M2", "#ea580c", "X"),
         ("M3 Global FC\n(H4 REJ · 22% FPR)", "M3", "#9333ea", "X"),
         ("M4 1A+1B\n(H5)", "M4", "#0284c7", "s"),
-        ("M5 1A-1E\n(H6)", "M5", "#0d9488", "D"),
-        ("M6 Quiet Shield v1\n(Hardened ★)", "M6", "#15803d", "*"),
+        ("M5 1A–1E (H6 pre-audit)", "M5", "#0d9488", "D"),
+        ("M6 Quiet Shield v1 ★\n(H12 · Law 5 R7 ACCEPT)", "M6", "#15803d", "*"),
     ]
+    offsets = {
+        "M0": (1.28, -8.5),
+        "M1": (1.28, 3.5),
+        "M2": (0.28, 6.0),
+        "M3": (1.28, -7.0),
+        "M4": (1.28, 2.5),
+        "M5": (1.65, -13.5),
+        "M6": (1.45, 3.5),
+    }
     for label, key, color, marker in specs:
         if key not in models:
             continue
@@ -58,22 +67,21 @@ def build_pareto_and_ablation(models: dict[str, dict]) -> Path:
         x = max(0.01, float(d["energy"]["steady_incremental_j_hr"]))
         y = float(d["summary"]["overall_qs_score_pct"])
         fpr = float(d["summary"]["benign_workflow_fpr_pct"])
-        sz = 260 if key == "M6" else (140 if marker == "X" else 120)
-        ax1.scatter(x, y, c=color, marker=marker, s=sz, zorder=5, edgecolors="#0f172a", linewidths=0.8)
-        dx = 1.18 if x < 1.0 else 0.72
-        dy = -7.5 if key in ("M0", "M3") else (4.0 if key == "M6" else 3.2)
+        sz = 280 if key == "M6" else (140 if marker == "X" else 120)
+        ax1.scatter(x, y, c=color, marker=marker, s=sz, zorder=6 if key == "M6" else 5, edgecolors="#0f172a", linewidths=0.8)
+        dx, dy = offsets.get(key, (1.2, 3.0))
         ax1.annotate(
             f"{label}\n({y:.1f}%, FPR={fpr:.1f}%)",
             xy=(x, y),
-            xytext=(x * dx, min(106.0, max(6.0, y + dy))),
+            xytext=(x * dx, min(111.0, max(4.0, y + dy))),
             fontsize=8.2,
             fontweight="bold" if key == "M6" else "normal",
             color=color,
-            arrowprops={"arrowstyle": "-", "color": color, "lw": 0.7, "alpha": 0.65},
+            arrowprops={"arrowstyle": "-", "color": color, "lw": 0.8, "alpha": 0.7},
         )
     ax1.set_xscale("log")
-    ax1.set_xlim(0.008, 40.0)
-    ax1.set_ylim(0, 112)
+    ax1.set_xlim(0.008, 45.0)
+    ax1.set_ylim(0, 118)
     ax1.axvline(0.50, color="#0f766e", linestyle="--", linewidth=1.0, alpha=0.7, label="Battery Budget (0.50 J/hr)")
     ax1.axhline(99.0, color="#15803d", linestyle=":", linewidth=1.0, alpha=0.7, label="Session 9 Gate (99.0%)")
     ax1.set_xlabel("Steady Incremental Laptop Energy (J/hr, log scale — lower is better)", fontsize=10, fontweight="bold")
