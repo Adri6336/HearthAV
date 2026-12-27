@@ -2,10 +2,10 @@
   "program": "HearthMesh v2 (Session 14)",
   "subtitle": "Battery-Conscious Cross-Subsystem Orchestration Against Autonomous AI APTs & Novel Malware",
   "status": "RUNNING",
-  "current_phase": "Phase 2 \u00b7 Parallel Engineering Streams A (Rust/eBPF/hearthd) & B (Python/Desktop/Shipping)",
+  "current_phase": "Phase 3 \u00b7 Independent Read-Only Red-Team Law 4 Wargame",
   "started_at": "2026-12-27 21:17:33 UTC",
-  "updated_at": "2026-12-27 21:23:31 UTC",
-  "vm_runs": 4,
+  "updated_at": "2026-12-27 21:45:40 UTC",
+  "vm_runs": 5,
   "kpis": [
     {
       "key": "overall_v2_pct",
@@ -13,7 +13,7 @@
       "unit": "%",
       "lower_is_better": false,
       "baseline": 34.37,
-      "current": 34.37,
+      "current": 98.44,
       "target": 98.0
     },
     {
@@ -22,7 +22,7 @@
       "unit": "%",
       "lower_is_better": false,
       "baseline": 4.17,
-      "current": 4.17,
+      "current": 95.83,
       "target": 98.0
     },
     {
@@ -31,7 +31,7 @@
       "unit": "%",
       "lower_is_better": true,
       "baseline": 11.11,
-      "current": 11.11,
+      "current": 0.0,
       "target": 0.0
     },
     {
@@ -40,7 +40,7 @@
       "unit": "ms",
       "lower_is_better": true,
       "baseline": 12500.0,
-      "current": 12500.0,
+      "current": 1.03,
       "target": 20.0
     },
     {
@@ -49,7 +49,7 @@
       "unit": "/hr",
       "lower_is_better": true,
       "baseline": 5400.0,
-      "current": 5400.0,
+      "current": 240.0,
       "target": 360.0
     },
     {
@@ -58,7 +58,7 @@
       "unit": "%",
       "lower_is_better": false,
       "baseline": 0.0,
-      "current": 0.0,
+      "current": 100.0,
       "target": 100.0
     },
     {
@@ -67,7 +67,7 @@
       "unit": "%",
       "lower_is_better": false,
       "baseline": 0.0,
-      "current": 0.0,
+      "current": 88.52,
       "target": 95.0
     },
     {
@@ -76,7 +76,7 @@
       "unit": "%",
       "lower_is_better": false,
       "baseline": 10.0,
-      "current": 10.0,
+      "current": 100.0,
       "target": 100.0
     },
     {
@@ -85,7 +85,7 @@
       "unit": "%",
       "lower_is_better": false,
       "baseline": 51.36,
-      "current": 51.36,
+      "current": 100.0,
       "target": 98.0
     },
     {
@@ -94,7 +94,7 @@
       "unit": "%",
       "lower_is_better": false,
       "baseline": 95.33,
-      "current": 95.33,
+      "current": 100.0,
       "target": 100.0
     },
     {
@@ -103,7 +103,7 @@
       "unit": "%",
       "lower_is_better": false,
       "baseline": 83.33,
-      "current": 83.33,
+      "current": 100.0,
       "target": 100.0
     }
   ],
@@ -121,17 +121,17 @@
     {
       "role": "Stream A (Rust/eBPF/hearthd)",
       "branch": "research/hm2/stream-a",
-      "status": "ACTIVE"
+      "status": "DONE"
     },
     {
       "role": "Stream B (Python/Desktop/Shipping)",
       "branch": "research/hm2/stream-b",
-      "status": "ACTIVE"
+      "status": "DONE"
     },
     {
       "role": "Independent Red-Team Auditor",
       "branch": "research/hm2/redteam",
-      "status": "QUEUED"
+      "status": "ACTIVE"
     }
   ],
   "git": {
@@ -140,32 +140,44 @@
     "research_branches": [
       {
         "name": "research/hearthmesh-v2",
-        "sha": "356aea5",
-        "when": "30 seconds ago",
-        "subject": "test(hm2): merge Corpus & Metrics Scientist (24 threats, 18 twins, 10 adv, 260 fuzz, 10k Ville MC, 0 overlap)"
+        "sha": "1ada688",
+        "when": "11 minutes ago",
+        "subject": "feat(hm2): merge Stream B (hearth_mesh_bridge split, bit-exact Python v2, push-wake, DeepProbeWorker, core_alerts fix)"
+      },
+      {
+        "name": "research/hm2/stream-a",
+        "sha": "d5fb70f",
+        "when": "11 minutes ago",
+        "subject": "feat(hm2/stream-a): implement HearthMesh v2 Rust core, hearthd orchestration, and eBPF wakeup coalescing"
+      },
+      {
+        "name": "research/hm2/stream-b",
+        "sha": "ab33597",
+        "when": "11 minutes ago",
+        "subject": "feat(hm2-stream-b): HearthMesh v2 Python mirror, bridge split, push-wake, DeepProbe loop & live bug fixes"
       },
       {
         "name": "research/hm2/corpus",
         "sha": "a3b06fb",
-        "when": "48 seconds ago",
+        "when": "23 minutes ago",
         "subject": "feat(hm2-corpus): add silicon energy model v2, disjoint corpus, baselines, Python/Rust runners"
       },
       {
         "name": "research/hearthprobe-deep-v1",
         "sha": "018e6cd",
-        "when": "23 minutes ago",
+        "when": "45 minutes ago",
         "subject": "feat(hpd1): plug HearthProbe Deep v1 into signing/installer/bundle tests, polish CLI/dialog & update READMEs"
       },
       {
         "name": "research/offline-rescue-v2",
         "sha": "77cf728",
-        "when": "79 minutes ago",
+        "when": "2 hours ago",
         "subject": "chore(docs): refresh test_source_bundle line ref after lzma/tarfile imports"
       },
       {
         "name": "research/process-inspector-v1",
         "sha": "8ca3e07",
-        "when": "2 hours ago",
+        "when": "3 hours ago",
         "subject": "feat(proc11): plug HearthProc v1 into CLI/GUI, add Luna XP screenshots & update READMEs"
       },
       {
@@ -181,9 +193,14 @@
         "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
       }
     ],
-    "commits_ahead_of_main": 3,
+    "commits_ahead_of_main": 8,
     "recent_commits": [
-      "356aea5 (HEAD -> research/hearthmesh-v2) test(hm2): merge Corpus & Metrics Scientist (24 threats, 18 twins, 10 adv, 260 fuzz, 10k Ville MC, 0 overlap)",
+      "1ada688 (HEAD -> research/hearthmesh-v2) feat(hm2): merge Stream B (hearth_mesh_bridge split, bit-exact Python v2, push-wake, DeepProbeWorker, core_alerts fix)",
+      "7e9be04 feat(hm2): merge Stream A (Rust CTEG-2, OP-eFuse v2, EVSI-Cue v2, HMAC checkpoint, hearthd mesh_orch, eBPF coalescing)",
+      "d5fb70f (research/hm2/stream-a) feat(hm2/stream-a): implement HearthMesh v2 Rust core, hearthd orchestration, and eBPF wakeup coalescing",
+      "ab33597 (research/hm2/stream-b) feat(hm2-stream-b): HearthMesh v2 Python mirror, bridge split, push-wake, DeepProbe loop & live bug fixes",
+      "6a9e743 (subagent-Stream-B-Python-Desktop-Engineer-self-20485a50, subagent-Stream-A-Rust-eBPF-Engineer-self-7f6456ea) bench(hm2): record official KVM C0 baseline (M0=34.37%, M1=45.56%, M2=52.76%, V2_PY_pre=40.81%) & H1-H3 verdicts",
+      "356aea5 test(hm2): merge Corpus & Metrics Scientist (24 threats, 18 twins, 10 adv, 260 fuzz, 10k Ville MC, 0 overlap)",
       "a3b06fb (research/hm2/corpus) feat(hm2-corpus): add silicon energy model v2, disjoint corpus, baselines, Python/Rust runners",
       "9edf57a (subagent-Corpus-and-Metrics-Scientist-self-77dd9cc6) chore(hm2): boot Session 14 HearthMesh v2 toolkit, 34-cite lit review, 10-KPI spec, design contract & live GTK viewer"
     ]

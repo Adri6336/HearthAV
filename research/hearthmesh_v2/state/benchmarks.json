@@ -111,6 +111,34 @@
         "fuzz_ok": true,
         "fuzz_count": 260
       }
+    },
+    {
+      "cycle_id": "S14_C2_V2_INTEGRATED",
+      "env": "KVM Linux 6.8.0-163-generic + hearthav-lab:phase3 Rust 1.95.0",
+      "description": "Integrated HearthMesh v2 (Streams A+B, 42/42 exact Rust<->Python EQ parity, R3=2.65/2.30, 72h Deception horizon, 24h cluster decay)",
+      "summary": {
+        "overall_v2_pct": 98.44,
+        "swarm_conf_recall_pct": 95.83,
+        "benign_twin_fpr_pct": 0.0,
+        "flash_ttd_ms": 1.03,
+        "idle_wakeups_hr": 240,
+        "martingale_validity_pct": 100.0,
+        "evsi_deep_eff_pct": 88.52,
+        "cut_fuse_orch_pct": 100.0,
+        "beep_v2_pct": 100.0,
+        "parity_frla_pct": 100.0,
+        "zreg_prvs_pct": 100.0,
+        "energy_j_hr": 0.73218,
+        "energy_ref_m1_j_hr": 25.80561,
+        "energy_reduction_vs_m1": 35.25,
+        "fixed_memory_bytes": 598016,
+        "fixed_memory_kib": 584.0,
+        "native_p99_us": 1.902,
+        "adversarial_passed": 10,
+        "adversarial_total": 10,
+        "fuzz_ok": true,
+        "fuzz_count": 260
+      }
     }
   ]
 }

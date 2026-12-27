@@ -496,6 +496,22 @@ class TestHearthMeshV2BridgeAndDesktop(unittest.TestCase):
         for line in bs_src.splitlines()[:80]:
             self.assertNotIn("hearth_mesh", line)
 
+    def test_mesh_rule_catalog_rust_python_parity_and_core_alerts(self) -> None:
+        import re
+        import time
+        mod_rs = (Path(__file__).resolve().parents[2] / "core/crates/hearth-fusion/src/mesh/mod.rs").read_text(encoding="utf-8")
+        m = re.search(r"pub const MESH_RULE_CATALOG:.*?=\s*&\[(.*?)\];", mod_rs, re.S)
+        self.assertIsNotNone(m)
+        rust_rules = set(re.findall(r'"(mesh\.[a-z0-9_]+)"', m.group(1)))
+        self.assertEqual(rust_rules, set(rules.MESH_RULE_CATALOG.keys()))
+        self.assertIn("mesh.r3_cluster_swarm", rust_rules)
+        now = time.monotonic_ns()
+        pkt = [now, "lsm", "balanced", False, False, True, [
+            [1, "cue.deep_probe", 4242, now],
+            [2, "mesh.r3_cluster_swarm", 4243, now],
+        ]]
+        core_alerts.validate_unified(pkt, now)
+
 
 if __name__ == "__main__":
     unittest.main()

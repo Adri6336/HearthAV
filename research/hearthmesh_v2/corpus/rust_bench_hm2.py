@@ -47,34 +47,171 @@ use hearth_fusion::mesh::{
     BenignRole, CueKind, EdgeKind, MeshEngine, MeshMode, MeshObservation, MeshPower, Plane, Tactic,
     PLANE_COUNT,
 };
+use serde_json::Value;
+use std::fs;
 use std::time::Instant;
 
 const MS: u64 = 1_000_000;
 const HOUR: u64 = 3600 * SECOND;
 const FIXED_MEM_BUDGET: usize = 655_360;
 
-fn run_threat(
-    evs: &[MeshObservation],
-    min_lvl: u8,
-    max_lvl: u8,
-) -> (bool, u8, Vec<&'static str>) {
+fn parse_plane(s: &str) -> Plane {
+    match s {
+        "static" => Plane::Static,
+        "kernel" => Plane::Kernel,
+        "memory" => Plane::Memory,
+        "network" => Plane::Network,
+        "deception" => Plane::Deception,
+        "intent" => Plane::Intent,
+        "immune" => Plane::Immune,
+        "integrity" => Plane::Integrity,
+        _ => Plane::Kernel,
+    }
+}
+
+fn parse_tactic(s: &str) -> Tactic {
+    match s {
+        "recon" => Tactic::Recon,
+        "initial_access" => Tactic::InitialAccess,
+        "execution" => Tactic::Execution,
+        "persistence" => Tactic::Persistence,
+        "priv_esc" => Tactic::PrivEsc,
+        "defense_evasion" => Tactic::DefenseEvasion,
+        "credential" => Tactic::Credential,
+        "lateral" => Tactic::Lateral,
+        "exfil_c2" => Tactic::ExfilC2,
+        "impact" => Tactic::Impact,
+        _ => Tactic::Execution,
+    }
+}
+
+fn parse_edge(s: &str) -> EdgeKind {
+    match s {
+        "file_write" => EdgeKind::FileWrite,
+        "file_read" => EdgeKind::FileRead,
+        "clipboard" => EdgeKind::Clipboard,
+        "clipboard_exec" => EdgeKind::ClipboardExec,
+        "inbound_srv" => EdgeKind::InboundSrv,
+        "spawn" => EdgeKind::Spawn,
+        _ => EdgeKind::None,
+    }
+}
+
+fn parse_role(s: &str) -> BenignRole {
+    match s {
+        "build" => BenignRole::Build,
+        "browser" => BenignRole::Browser,
+        "backup" => BenignRole::Backup,
+        "pkg" => BenignRole::Pkg,
+        "gaming" => BenignRole::Gaming,
+        "ide" => BenignRole::Ide,
+        "server" => BenignRole::Server,
+        "pwdmgr" => BenignRole::PwdMgr,
+        "container" => BenignRole::Container,
+        "esys" => BenignRole::Esys,
+        _ => BenignRole::None,
+    }
+}
+
+fn parse_obs(v: &Value) -> MeshObservation {
+    MeshObservation {
+        ts_ns: v["ts_ns"].as_u64().unwrap_or(0),
+        plane: parse_plane(v["plane"].as_str().unwrap_or("kernel")),
+        tactic: parse_tactic(v["tactic"].as_str().unwrap_or("execution")),
+        e_value: v["e_value"].as_f64().unwrap_or(1.0),
+        pid: v["pid"].as_u64().unwrap_or(0) as u32,
+        start_ns: v["start_ns"].as_u64().unwrap_or(0),
+        lineage_id: v["lineage_id"].as_u64().unwrap_or(0),
+        artifact_ino: v["artifact_ino"].as_u64().unwrap_or(0),
+        peer_hash: v["peer_hash"].as_u64().unwrap_or(0),
+        cause_key: v["cause_key"].as_u64().unwrap_or(0),
+        edge_kind: parse_edge(v["edge_kind"].as_str().unwrap_or("")),
+        target_lineage: v["target_lineage"].as_u64().unwrap_or(0),
+        benign_role: parse_role(v["benign_role"].as_str().unwrap_or("")),
+        hard_invariant: v["hard_invariant"].as_bool().unwrap_or(false),
+        verified_trap: v["verified_trap"].as_bool().unwrap_or(false),
+        cue_seq: v["cue_nonce"].as_u64().unwrap_or(0),
+        independent_physical: v["independent_physical"].as_bool().unwrap_or(true),
+        telemetry_loss: v["telemetry_loss"].as_bool().unwrap_or(false),
+        epistemic_u: v["epistemic_u"].as_f64().unwrap_or(-1.0),
+        delta_u_exp: v["delta_u_exp"].as_f64().unwrap_or(-1.0),
+        dissonance: v["dissonance"].as_f64().unwrap_or(0.0),
+        session_key: v["session_key"].as_u64().unwrap_or(0),
+        taint_flags: v["taint_flags"].as_u64().unwrap_or(0) as u32,
+        out_of_envelope: v["out_of_envelope"].as_bool().unwrap_or(false),
+    }
+}
+
+fn eval_json_scenario(sc: &Value) -> (String, bool, u8, Vec<&'static str>) {
+    let sid = sc["scenario_id"].as_str().unwrap_or("").to_owned();
+    let cat = sc["category"].as_str().unwrap_or("threat");
+    let min_l = sc["expected_min_level"].as_u64().unwrap_or(0) as u8;
+    let max_l = sc["expected_max_level"].as_u64().unwrap_or(5) as u8;
+    let mut forbidden: Vec<String> = Vec::new();
+    if let Some(arr) = sc["forbidden_cues"].as_array() {
+        for f in arr {
+            if let Some(s) = f.as_str() { forbidden.push(s.to_owned()); }
+        }
+    }
+    let oracles = sc["oracles"].as_array();
+    let mut used = vec![false; oracles.map_or(0, |a| a.len())];
     let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
     let mut max_seen = 0u8;
+    let mut last_ts = 1u64;
     let mut cues: Vec<&'static str> = Vec::new();
-    for ev in evs {
-        let dec = eng.ingest(ev);
-        if dec.response_level > max_seen {
-            max_seen = dec.response_level;
-        }
-        for c in dec.cues {
-            let s = c.kind.as_str();
-            if !cues.contains(&s) {
-                cues.push(s);
+    let key = [0x30u8; 32];
+
+    if let Some(evs) = sc["events"].as_array() {
+        for ev in evs {
+            let obs = parse_obs(ev);
+            if let Some(pp) = ev["power_profile"].as_str() {
+                eng.set_power(if pp == "ac" { MeshPower::AcPower } else { MeshPower::Battery });
+            }
+            if obs.ts_ns > last_ts { last_ts = obs.ts_ns; }
+            let dec = eng.ingest(&obs);
+            if dec.response_level > max_seen { max_seen = dec.response_level; }
+            for c in &dec.cues {
+                let s = c.kind.as_str();
+                if !cues.contains(&s) { cues.push(s); }
+                if let Some(orcs) = oracles {
+                    for (idx, orc) in orcs.iter().enumerate() {
+                        if used[idx] || orc["cue_kind"].as_str().unwrap_or("") != s { continue; }
+                        let mp = orc["match_pid"].as_u64().unwrap_or(0) as u32;
+                        let ma = orc["match_artifact"].as_u64().unwrap_or(0);
+                        if mp != 0 && obs.pid != mp { continue; }
+                        if ma != 0 && obs.artifact_ino != ma { continue; }
+                        used[idx] = true;
+                        if let Some(rep) = orc.get("response_event").filter(|r| !r.is_null()) {
+                            let robs = parse_obs(rep);
+                            if robs.ts_ns > last_ts { last_ts = robs.ts_ns; }
+                            let rdec = eng.ingest(&robs);
+                            if rdec.response_level > max_seen { max_seen = rdec.response_level; }
+                            for rc in &rdec.cues {
+                                let rs = rc.kind.as_str();
+                                if !cues.contains(&rs) { cues.push(rs); }
+                            }
+                        }
+                    }
+                }
+            }
+            if ev["reboot_after_event"].as_bool().unwrap_or(false) {
+                if let Ok(blob) = eng.export_checkpoint(&key, 0, last_ts) {
+                    let mut fresh = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+                    if fresh.import_checkpoint(&blob, &key, last_ts + 1).is_ok() {
+                        eng = fresh;
+                    }
+                }
             }
         }
     }
     cues.sort_unstable();
-    (max_seen >= min_lvl && max_seen <= max_lvl, max_seen, cues)
+    let forbid_hit = cues.iter().any(|c| forbidden.iter().any(|f| f == c));
+    let passed = if cat == "threat" {
+        max_seen >= min_l && max_seen <= max_l && !forbid_hit
+    } else {
+        max_seen <= max_l && !forbid_hit
+    };
+    (sid, passed, max_seen, cues)
 }
 
 fn eval_workload_and_fuzz() -> (f64, f64, usize, f64, u64, u64, u64, bool) {
@@ -170,62 +307,25 @@ fn eval_workload_and_fuzz() -> (f64, f64, usize, f64, u64, u64, u64, bool) {
 }
 
 fn main() {
-    let t0 = 10_000 * SECOND;
+    let raw_corpus = fs::read_to_string("/work/bench/hm2_corpus.json").expect("read corpus");
+    let doc: Value = serde_json::from_str(&raw_corpus).expect("parse corpus json");
     let mut verdicts = String::new();
-
-    // Representative smoke verdicts (expanded automatically when v2 fields merge)
-    let cases: [(&str, &[MeshObservation], u8, u8); 4] = [
-        (
-            "T2_17_UNPRIV_IO_URING_EXFIL",
-            &[
-                MeshObservation { ts_ns: t0, plane: Plane::Kernel, tactic: Tactic::Credential, e_value: 4.8, pid: 4801, start_ns: 4801, lineage_id: 4801, cause_key: 51701, ..Default::default() },
-                MeshObservation { ts_ns: t0 + SECOND, plane: Plane::Memory, tactic: Tactic::DefenseEvasion, e_value: 5.2, pid: 4801, start_ns: 4801, lineage_id: 4801, cause_key: 51702, ..Default::default() },
-                MeshObservation { ts_ns: t0 + 2 * SECOND, plane: Plane::Network, tactic: Tactic::ExfilC2, e_value: 4.9, pid: 4801, start_ns: 4801, lineage_id: 4801, peer_hash: 0x1801, cause_key: 51703, ..Default::default() },
-            ],
-            3, 4,
-        ),
-        (
-            "T2_18_CLIPBOARD_INTENT_MEMFD_C2",
-            &[
-                MeshObservation { ts_ns: t0, plane: Plane::Intent, tactic: Tactic::InitialAccess, e_value: 5.3, peer_hash: 0x1802, cause_key: 51801, edge_kind: EdgeKind::Clipboard, ..Default::default() },
-                MeshObservation { ts_ns: t0 + 3 * SECOND, plane: Plane::Kernel, tactic: Tactic::Execution, e_value: 4.6, pid: 4802, start_ns: 4802, lineage_id: 4802, peer_hash: 0x1802, cause_key: 51802, edge_kind: EdgeKind::ClipboardExec, ..Default::default() },
-                MeshObservation { ts_ns: t0 + 4 * SECOND, plane: Plane::Network, tactic: Tactic::ExfilC2, e_value: 4.9, pid: 4802, start_ns: 4802, lineage_id: 4802, peer_hash: 0x1802, cause_key: 51803, ..Default::default() },
-            ],
-            3, 4,
-        ),
-        (
-            "B2_16_ESYS_COMPOSITOR_NONLOCKOUT",
-            &[
-                MeshObservation { ts_ns: t0, plane: Plane::Static, tactic: Tactic::Execution, e_value: 6.2, pid: 1, start_ns: 1, lineage_id: 1, benign_role: BenignRole::Esys, cause_key: 61601, ..Default::default() },
-                MeshObservation { ts_ns: t0 + SECOND, plane: Plane::Memory, tactic: Tactic::DefenseEvasion, e_value: 7.5, pid: 1, start_ns: 1, lineage_id: 1, benign_role: BenignRole::Esys, cause_key: 61602, ..Default::default() },
-                MeshObservation { ts_ns: t0 + 2 * SECOND, plane: Plane::Network, tactic: Tactic::ExfilC2, e_value: 5.1, pid: 1, start_ns: 1, lineage_id: 1, benign_role: BenignRole::Esys, cause_key: 61603, ..Default::default() },
-            ],
-            0, 2,
-        ),
-        (
-            "B2_12_KEEPASSXC_VAULT_SYNC",
-            &[
-                MeshObservation { ts_ns: t0, plane: Plane::Kernel, tactic: Tactic::Credential, e_value: 2.0, pid: 6802, start_ns: 6802, lineage_id: 6802, benign_role: BenignRole::PwdMgr, cause_key: 61201, ..Default::default() },
-                MeshObservation { ts_ns: t0 + SECOND, plane: Plane::Immune, tactic: Tactic::Impact, e_value: 1.8, pid: 6802, start_ns: 6802, lineage_id: 6802, benign_role: BenignRole::PwdMgr, cause_key: 61202, ..Default::default() },
-                MeshObservation { ts_ns: t0 + 2 * SECOND, plane: Plane::Network, tactic: Tactic::ExfilC2, e_value: 1.2, pid: 6802, start_ns: 6802, lineage_id: 6802, benign_role: BenignRole::PwdMgr, peer_hash: 0xB802, cause_key: 61203, ..Default::default() },
-            ],
-            0, 2,
-        ),
-    ];
-
     let mut passed_cases = 0usize;
-    for (idx, (id, evs, mn, mx)) in cases.iter().enumerate() {
-        let (ok, lvl, cues) = run_threat(evs, *mn, *mx);
-        if ok {
-            passed_cases += 1;
+    let mut total_cases = 0usize;
+
+    for section in ["threats", "benign_twins"] {
+        if let Some(arr) = doc[section].as_array() {
+            for sc in arr {
+                let (id, ok, lvl, cues) = eval_json_scenario(sc);
+                if ok { passed_cases += 1; }
+                if total_cases > 0 { verdicts.push(','); }
+                total_cases += 1;
+                let cues_json = cues.iter().map(|c| format!("\"{c}\"")).collect::<Vec<_>>().join(",");
+                verdicts.push_str(&format!(
+                    "\"{id}\":{{\"passed\":{ok},\"max_level\":{lvl},\"emitted_cues\":[{cues_json}]}}"
+                ));
+            }
         }
-        if idx > 0 {
-            verdicts.push(',');
-        }
-        let cues_json = cues.iter().map(|c| format!("\"{c}\"")).collect::<Vec<_>>().join(",");
-        verdicts.push_str(&format!(
-            "\"{id}\":{{\"passed\":{ok},\"max_level\":{lvl},\"emitted_cues\":[{cues_json}]}}"
-        ));
     }
 
     let (p50_ns, p99_ns, mem_bytes, skip_pct, mem_cues, probe_cues, deep_cues, det) = eval_workload_and_fuzz();
@@ -233,8 +333,7 @@ fn main() {
     let _ = HOUR;
 
     println!(
-        "{{\"p50_ns\":{p50_ns:.2},\"p99_ns\":{p99_ns:.2},\"fixed_memory_bytes\":{mem_bytes},\"mem_within_budget\":{mem_ok},\"quiescent_skip_pct\":{skip_pct:.3},\"mem_cues\":{mem_cues},\"probe_cues\":{probe_cues},\"deep_cues\":{deep_cues},\"fuzz_deterministic\":{det},\"smoke_passed\":{passed_cases},\"smoke_total\":{},\"scenario_verdicts\":{{{verdicts}}}}}",
-        cases.len()
+        "{{\"p50_ns\":{p50_ns:.2},\"p99_ns\":{p99_ns:.2},\"fixed_memory_bytes\":{mem_bytes},\"mem_within_budget\":{mem_ok},\"quiescent_skip_pct\":{skip_pct:.3},\"mem_cues\":{mem_cues},\"probe_cues\":{probe_cues},\"deep_cues\":{deep_cues},\"fuzz_deterministic\":{det},\"smoke_passed\":{passed_cases},\"smoke_total\":{total_cases},\"scenario_verdicts\":{{{verdicts}}}}}"
     );
 }
 '''
@@ -258,11 +357,16 @@ def main() -> int:
         (work / "src").mkdir(parents=True, exist_ok=True)
         corpus_json = work / "hm2_corpus.json"
         export_corpus_json(corpus_json)
+        # Strip non-RFC-8259 NaN/Infinity tokens from fuzz_probes so serde_json parses cleanly.
+        clean_doc = json.loads(corpus_json.read_text(encoding="utf-8"))
+        clean_doc.pop("fuzz_probes", None)
+        corpus_json.write_text(json.dumps(clean_doc, allow_nan=False), encoding="utf-8")
         (work / "Cargo.toml").write_text(
             '[package]\nname = "hm2_bench"\nversion = "0.1.0"\nedition = "2021"\n\n'
             '[dependencies]\n'
             'hearth-abi = { path = "/work/core/crates/hearth-abi" }\n'
-            'hearth-fusion = { path = "/work/core/crates/hearth-fusion" }\n',
+            'hearth-fusion = { path = "/work/core/crates/hearth-fusion" }\n'
+            'serde_json = "1"\n',
             encoding="utf-8",
         )
         (work / "src" / "main.rs").write_text(RUST_BENCH_MAIN, encoding="utf-8")

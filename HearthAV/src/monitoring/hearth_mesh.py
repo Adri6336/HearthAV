@@ -55,7 +55,8 @@ from hearth_mesh_rules import (
     PLANE_INTEGRITY, PLANE_INTENT, PLANE_KERNEL, PLANE_MEMORY, PLANE_NETWORK,
     PLANE_STATIC, ROLE_DISCOUNT, TAC_CREDENTIAL, TAC_DEFENSE_EVASION,
     TAC_EXECUTION, TAC_EXFIL_C2, TAC_IMPACT, TAC_INITIAL_ACCESS, TAC_LATERAL,
-    TAC_PERSISTENCE, TAC_PRIV_ESC, TAC_RECON, TAINT_IO_URING, TAU_FAST_SECS,
+    TAC_PERSISTENCE, TAC_PRIV_ESC, TAC_RECON, TAINT_IO_URING,
+    TAU_DECEPTION_SLOW_SECS, TAU_FAST_SECS,
     TAU_SLOW_SECS, TELEMETRY_LOSS_RECOVERY_NS, UNVERIFIED_PID_TTL_NS,
     VALID_EDGE_KINDS, VALID_MESH_MODES, VALID_POWER_PROFILES, VALID_TACTICS,
     CueCommand, MeshObservation, MeshVerdict, PowerTelemetry, can_grant_esys,
@@ -99,7 +100,9 @@ def _read_proc_exe(pid: int) -> str:
     return read_verified_proc_exe(pid)
 
 
-def _dual_scale_decay(peak_e: float, last_ts_ns: int, now_ns: int) -> float:
+def _dual_scale_decay(
+    peak_e: float, last_ts_ns: int, now_ns: int, *, tau_slow: float = TAU_SLOW_SECS
+) -> float:
     if peak_e <= 1.0:
         return 1.0
     if last_ts_ns <= 0 or now_ns <= last_ts_ns:
@@ -107,7 +110,7 @@ def _dual_scale_decay(peak_e: float, last_ts_ns: int, now_ns: int) -> float:
     dt_s = (now_ns - last_ts_ns) * 1e-9
     val = max(
         1.0 + (peak_e - 1.0) * math.exp(-dt_s / TAU_FAST_SECS),
-        1.0 + (peak_e - 1.0) * math.exp(-dt_s / TAU_SLOW_SECS),
+        1.0 + (peak_e - 1.0) * math.exp(-dt_s / tau_slow),
         1.0,
     )
     return 1.0 if val <= 1.05 else val
@@ -151,7 +154,8 @@ class _CauseSlot:
     def effective_e(self, now_ns: int) -> float:
         if self.cause_key <= 0 or self.peak_e <= 1.0:
             return 1.0
-        return _dual_scale_decay(self.peak_e, self.last_ts_ns, now_ns)
+        tau = TAU_DECEPTION_SLOW_SECS if self.plane == PLANE_DECEPTION else TAU_SLOW_SECS
+        return _dual_scale_decay(self.peak_e, self.last_ts_ns, now_ns, tau_slow=tau)
 
 
 @dataclass
@@ -163,20 +167,20 @@ class _PlaneEvidence:
     last_ts_ns: int = 0
     tactics: set[str] = field(default_factory=set)
 
-    def decay_to(self, now_ns: int) -> None:
+    def decay_to(self, now_ns: int, *, tau_slow: float = TAU_SLOW_SECS) -> None:
         if self.last_ts_ns <= 0 or now_ns <= self.last_ts_ns:
             return
         dt_s = (now_ns - self.last_ts_ns) * 1e-9
         if dt_s > 0.0:
             self.fast_e = 1.0 + (self.fast_e - 1.0) * math.exp(-dt_s / TAU_FAST_SECS)
-            self.slow_e = 1.0 + (self.slow_e - 1.0) * math.exp(-dt_s / TAU_SLOW_SECS)
+            self.slow_e = 1.0 + (self.slow_e - 1.0) * math.exp(-dt_s / tau_slow)
             self.last_ts_ns = now_ns
             if self.fast_e <= 1.05 and self.slow_e <= 1.05:
                 self.fast_e = self.slow_e = 1.0
                 self.last_ts_ns = 0
                 self.tactics.clear()
 
-    def effective_e(self, now_ns: int) -> float:
+    def effective_e(self, now_ns: int, *, tau_slow: float = TAU_SLOW_SECS) -> float:
         if self.last_ts_ns <= 0:
             return 1.0
         if now_ns <= self.last_ts_ns:
@@ -185,7 +189,7 @@ class _PlaneEvidence:
         dt_s = (now_ns - self.last_ts_ns) * 1e-9
         val = max(
             1.0 + (self.fast_e - 1.0) * math.exp(-dt_s / TAU_FAST_SECS),
-            1.0 + (self.slow_e - 1.0) * math.exp(-dt_s / TAU_SLOW_SECS),
+            1.0 + (self.slow_e - 1.0) * math.exp(-dt_s / tau_slow),
             1.0,
         )
         return 1.0 if val <= 1.05 else val
@@ -226,7 +230,8 @@ class _EntityState:
         tactics: set[str] = set()
         pe = self.planes.get(plane)
         if pe is not None:
-            ev = pe.effective_e(now_ns)
+            tau = TAU_DECEPTION_SLOW_SECS if plane == PLANE_DECEPTION else TAU_SLOW_SECS
+            ev = pe.effective_e(now_ns, tau_slow=tau)
             if ev > 1.05:
                 unkeyed_e = max(unkeyed_e, ev)
                 if ev > 1.15:
@@ -307,10 +312,22 @@ class _SessionCluster:
     last_suspect_start_ns: int = 0
     last_suspect_lineage: int = 0
 
+    @staticmethod
+    def _eff_log_e(rec: _ClusterRecord, now_ns: int) -> float:
+        if rec.ts_ns <= 0:
+            return 0.0
+        dt_ns = max(0, now_ns - rec.ts_ns)
+        if dt_ns > CLUSTER_TTL_NS:
+            return 0.0
+        dt_s = dt_ns * 1e-9
+        ev = math.exp(min(rec.log_e, MAX_CLUSTER_CONTRIB_PER_PID))
+        decayed = 1.0 + max(0.0, ev - 1.0) * math.exp(-dt_s / TAU_SLOW_SECS)
+        return math.log(decayed) if decayed > 1.0 else 0.0
+
     def prune(self, now_ns: int) -> None:
         self.records = [
             rec for rec in self.records
-            if rec.ts_ns > 0 and max(0, now_ns - rec.ts_ns) <= CLUSTER_TTL_NS
+            if self._eff_log_e(rec, now_ns) > 0.05
         ]
 
     def record(
@@ -367,9 +384,11 @@ class _SessionCluster:
         tactics: set[str] = set()
         pids: set[int] = set()
         for rec in self.records:
-            plane_log[rec.plane] = max(plane_log.get(rec.plane, 0.0), rec.log_e)
-            tactics.add(rec.tactic)
-            pids.add(rec.pid)
+            eff_le = self._eff_log_e(rec, now_ns)
+            if eff_le > 0.05:
+                plane_log[rec.plane] = max(plane_log.get(rec.plane, 0.0), eff_le)
+                tactics.add(rec.tactic)
+                pids.add(rec.pid)
         # Sum bounded per-plane contributions within the cluster (capped per plane).
         plane_e = {p: math.exp(min(lp, PER_PLANE_LOG_CAP)) for p, lp in plane_log.items()}
         log_e = convex_mixture_log_e(plane_e) if plane_e else 0.0
@@ -773,7 +792,8 @@ class HearthMeshEngine:
         for ck, s_ts in src.last_cue_ts.items():
             dst.last_cue_ts[ck] = max(dst.last_cue_ts.get(ck, 0), s_ts)
         for p_name, pe in src.planes.items():
-            ev_val = pe.effective_e(merge_ts)
+            tau = TAU_DECEPTION_SLOW_SECS if p_name == PLANE_DECEPTION else TAU_SLOW_SECS
+            ev_val = pe.effective_e(merge_ts, tau_slow=tau)
             if ev_val > 1.05:
                 self._merge_plane_tactics(dst, p_name, ev_val, merge_ts, 0, set(pe.tactics))
         for slot in src.cause_slots:
@@ -1615,10 +1635,8 @@ class HearthMeshEngine:
                 log_e = max(log_e, c_log_e)
                 active_planes = tuple(sorted(set(active_planes) | set(c_plane_names)))
                 n_tactics = max(n_tactics, c_tacs)
-                if c_log_e >= r4_t and lvl < 4:
-                    lvl, rule_id = 4, "mesh.r4_corroborated_heal"
-                elif lvl < 3:
-                    lvl, rule_id = 3, "mesh.r3_corroborated_stasis"
+                if lvl < 3:
+                    lvl, rule_id = 3, "mesh.r3_cluster_swarm"
 
             if (
                 confused_deputy
@@ -1689,7 +1707,8 @@ class HearthMeshEngine:
             if v.plane in ORTHOGONAL_PLANES and v.tactic in VALID_TACTICS
         ]
         clusters: list[list[Any]] = []
-        for cl in list(self._clusters_hot.values())[:32]:
+        ordered_clusters = list(self._clusters_hot.values()) + list(self._clusters_cold.values())
+        for cl in ordered_clusters[:32]:
             recs = [
                 [int(r.cause_key), int(r.pid), r.plane, r.tactic, round(r.log_e, 4), _adj(r.ts_ns)]
                 for r in cl.records[:MAX_CLUSTER_RECORDS]

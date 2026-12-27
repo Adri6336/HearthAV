@@ -17,6 +17,9 @@
 pub const TAU_FAST_SECS: f64 = 120.0;
 /// Slow continuous-time decay horizon (`24 h`) for low-and-slow trickle APTs.
 pub const TAU_SLOW_SECS: f64 = 86_400.0;
+/// Extended slow decay horizon (`72 h`) for organic deception honeyfiles/traps
+/// (Pawlick, Colbert & Zhu, ACM CSUR 2019 — zero-touch benign baseline; strictly Ville-valid).
+pub const TAU_DECEPTION_SLOW_SECS: f64 = 259_200.0;
 /// Maximum log e-value contributed by any single non-integrity/non-canary plane.
 pub const PER_PLANE_LOG_CAP: f64 = 2.15;
 /// Maximum stored e-value per plane to bound arithmetic range.
@@ -528,8 +531,13 @@ impl CauseSlot {
             return self.peak_e.max(1.0);
         }
         let dt_s = (now_ns.saturating_sub(self.last_ts_ns)) as f64 * 1e-9;
+        let tau_slow = if self.plane == Plane::Deception as u8 {
+            TAU_DECEPTION_SLOW_SECS
+        } else {
+            TAU_SLOW_SECS
+        };
         let af = (-dt_s / TAU_FAST_SECS).exp();
-        let asl = (-dt_s / TAU_SLOW_SECS).exp();
+        let asl = (-dt_s / tau_slow).exp();
         let f = 1.0 + (self.peak_e - 1.0) * af;
         let s = 1.0 + (self.peak_e - 1.0) * asl;
         let val = f.max(s).max(1.0);
@@ -566,15 +574,15 @@ impl Default for PlaneEvidence {
 }
 
 impl PlaneEvidence {
-    /// Analytically decay accumulators toward neutral `1.0` and advance `last_ts_ns`.
-    pub fn decay_to(&mut self, now_ns: u64) {
+    /// Analytically decay accumulators toward neutral `1.0` with an explicit slow horizon.
+    pub fn decay_to_with_tau(&mut self, now_ns: u64, tau_slow_secs: f64) {
         if self.last_ts_ns == 0 || now_ns <= self.last_ts_ns {
             return;
         }
         let dt_s = (now_ns.saturating_sub(self.last_ts_ns)) as f64 * 1e-9;
         if dt_s > 0.0 {
             let af = (-dt_s / TAU_FAST_SECS).exp();
-            let asl = (-dt_s / TAU_SLOW_SECS).exp();
+            let asl = (-dt_s / tau_slow_secs).exp();
             self.fast_e = 1.0 + (self.fast_e - 1.0) * af;
             self.slow_e = 1.0 + (self.slow_e - 1.0) * asl;
             self.last_ts_ns = now_ns;
@@ -584,8 +592,13 @@ impl PlaneEvidence {
         }
     }
 
-    /// Pure non-mutating analytical projection of current decayed unkeyed e-value (`>= 1.0`).
-    pub fn effective_e(&self, now_ns: u64) -> f64 {
+    /// Analytically decay accumulators toward neutral `1.0` and advance `last_ts_ns`.
+    pub fn decay_to(&mut self, now_ns: u64) {
+        self.decay_to_with_tau(now_ns, TAU_SLOW_SECS);
+    }
+
+    /// Pure non-mutating analytical projection with an explicit slow horizon (`>= 1.0`).
+    pub fn effective_e_with_tau(&self, now_ns: u64, tau_slow_secs: f64) -> f64 {
         if self.last_ts_ns == 0 {
             return 1.0;
         }
@@ -595,7 +608,7 @@ impl PlaneEvidence {
         }
         let dt_s = (now_ns.saturating_sub(self.last_ts_ns)) as f64 * 1e-9;
         let af = (-dt_s / TAU_FAST_SECS).exp();
-        let asl = (-dt_s / TAU_SLOW_SECS).exp();
+        let asl = (-dt_s / tau_slow_secs).exp();
         let f = 1.0 + (self.fast_e - 1.0) * af;
         let s = 1.0 + (self.slow_e - 1.0) * asl;
         let val = f.max(s).max(1.0);
@@ -604,6 +617,11 @@ impl PlaneEvidence {
         } else {
             val
         }
+    }
+
+    /// Pure non-mutating analytical projection of current decayed unkeyed e-value (`>= 1.0`).
+    pub fn effective_e(&self, now_ns: u64) -> f64 {
+        self.effective_e_with_tau(now_ns, TAU_SLOW_SECS)
     }
 
     /// Reset unkeyed plane slot to completely neutral state.
@@ -699,7 +717,12 @@ impl EntityState {
         let mut best_e = 1.0_f64;
         let mut tmask = 0u16;
         if let Some(pe) = self.planes.get(plane.idx()) {
-            let ev = pe.effective_e(now_ns);
+            let tau = if matches!(plane, Plane::Deception) {
+                TAU_DECEPTION_SLOW_SECS
+            } else {
+                TAU_SLOW_SECS
+            };
+            let ev = pe.effective_e_with_tau(now_ns, tau);
             if ev > 1.05 {
                 best_e = best_e.max(ev);
                 if ev > 1.15 {

@@ -2,3 +2,4 @@
 {"ts": "2026-12-27 21:17:33 UTC", "kind": "HYPOTHESES", "actor": "Coordinator", "message": "Registered 14 falsifiable hypotheses (H1-H14)", "details": {}}
 {"ts": "2026-12-27 21:19:12 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 1 \u00b7 Building SHA-256-disjoint Session 14 Corpus & Baselines (M0-M2)", "details": {}}
 {"ts": "2026-12-27 21:23:31 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 2 \u00b7 Parallel Engineering Streams A (Rust/eBPF/hearthd) & B (Python/Desktop/Shipping)", "details": {}}
+{"ts": "2026-12-27 21:45:40 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 3 \u00b7 Independent Read-Only Red-Team Law 4 Wargame", "details": {}}

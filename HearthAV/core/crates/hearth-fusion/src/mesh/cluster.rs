@@ -18,7 +18,7 @@
 //!    `cluster_distinct_salient_tactics >= 2`, `cluster_distinct_pids >= 2`, and
 //!    `cluster_log_e >= mode_r3` (in `Adaptive`/`Strict`).
 
-use super::efuse::{Plane, Tactic, PLANE_COUNT, TAU_FAST_SECS, TAU_SLOW_SECS};
+use super::efuse::{Plane, Tactic, PLANE_COUNT, TAU_SLOW_SECS};
 use std::collections::BTreeMap;
 
 /// Hot priority-protected `SessionCluster` tier capacity.
@@ -31,8 +31,8 @@ pub const MAX_CLUSTERS: usize = MAX_CLUSTER_HOT + MAX_CLUSTER_COLD;
 pub const CLUSTER_CONTRIB_SLOTS: usize = 16;
 /// Maximum cumulative log-e contributed by any single PID into a cluster.
 pub const MAX_CLUSTER_CONTRIB_PER_PID: f64 = 2.0;
-/// Active rolling horizon (`300 s`) for multi-PID swarm correlation.
-pub const CLUSTER_TTL_NS: u64 = 300_000_000_000;
+/// Active rolling horizon (`24 h`) for multi-PID slow-drip swarm correlation.
+pub const CLUSTER_TTL_NS: u64 = 86_400_000_000_000;
 /// Minimum effective e-value required to project into a `SessionCluster`.
 pub const CLUSTER_MIN_E_EFF: f64 = 2.2;
 
@@ -80,10 +80,10 @@ impl ClusterContrib {
         if dt_s > (CLUSTER_TTL_NS as f64 * 1e-9) {
             return 0.0;
         }
-        let af = (-dt_s / TAU_FAST_SECS).exp();
-        let asl = (-dt_s / TAU_SLOW_SECS).exp();
-        let val = self.log_e * af.max(asl);
-        if val <= 0.02 {
+        let ev = self.log_e.min(MAX_CLUSTER_CONTRIB_PER_PID).exp();
+        let decayed = 1.0 + (ev - 1.0).max(0.0) * (-dt_s / TAU_SLOW_SECS).exp();
+        let val = if decayed > 1.0 { decayed.ln() } else { 0.0 };
+        if val <= 0.05 {
             0.0
         } else {
             val.min(MAX_CLUSTER_CONTRIB_PER_PID)

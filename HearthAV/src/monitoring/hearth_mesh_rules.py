@@ -98,6 +98,10 @@ MESH_RULE_CATALOG: dict[str, dict[str, str]] = {
         "level": "R3",
         "summary": "HearthMesh corroborated a multi-plane threat across independent defenses and recommended reversible containment.",
     },
+    "mesh.r3_cluster_swarm": {
+        "level": "R3",
+        "summary": "HearthMesh corroborated a multi-process session swarm across independent defenses and tactics.",
+    },
     "mesh.r4_corroborated_heal": {
         "level": "R4",
         "summary": "HearthMesh verified a high-confidence cross-plane intrusion eligible for reversible active healing.",
@@ -184,7 +188,7 @@ MAX_CLUSTER_HOT: int = 64
 MAX_CLUSTER_COLD: int = 64
 MAX_CLUSTER_RECORDS: int = 16
 MAX_CLUSTER_CONTRIB_PER_PID: float = 2.0
-CLUSTER_TTL_NS: int = 300_000_000_000
+CLUSTER_TTL_NS: int = 86_400_000_000_000
 CLUSTER_HIGH_SALIENCE_TACTICS: frozenset[str] = frozenset({
     TAC_CREDENTIAL,
     TAC_PERSISTENCE,
@@ -249,6 +253,7 @@ CUE_TARGET_PLANE: dict[str, str] = {
 }
 TAU_FAST_SECS: float = 120.0
 TAU_SLOW_SECS: float = 86_400.0
+TAU_DECEPTION_SLOW_SECS: float = 259_200.0
 PER_PLANE_LOG_CAP: float = 2.15
 MAX_PLANE_E: float = 50.0
 CAUSE_RING_SLOTS: int = 16

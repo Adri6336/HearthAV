@@ -217,7 +217,10 @@ pub fn compute_evsi(
     let u_gap = 4.0 * p * (1.0 - p) + 1.40 * u_eff + 0.80 * diss;
     let target_active = cue_target_plane(kind)
         .is_some_and(|tp| (active_mask & tp.bit()) != 0);
-    let novelty = if !target_active || diss > 0.35 {
+    let deep_escalation = matches!(kind, CueKind::DeepProbe)
+        && matches!(plane, Plane::Static)
+        && ev < 5.0;
+    let novelty = if !target_active || deep_escalation || diss > 0.35 {
         1.0
     } else {
         0.15
