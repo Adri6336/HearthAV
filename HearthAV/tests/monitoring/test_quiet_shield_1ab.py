@@ -231,7 +231,7 @@ class Workstream1APredicateAndSummaryTests(unittest.TestCase):
             records = self_identity.managed_decoy_records((self.state,))
             self.assertTrue(bool(records))
             st_first = Path(first["path"]).lstat()
-            with patch.object(self_identity, "_passwd_home", return_value=self.home):
+            with patch.object(self_identity, "_user_home_dir", return_value=self.home):
                 self.assertTrue(
                     self_identity.is_managed_decoy_stat(st_first, records, path=Path(first["path"]))
                 )
@@ -315,7 +315,7 @@ class Workstream1APredicateAndSummaryTests(unittest.TestCase):
                     mgr2.close()
 
     def test_self_identity_regex_matches_6_to_16_hex_decoys(self):
-        with patch.object(self_identity, "_passwd_home", return_value=self.home):
+        with patch.object(self_identity, "_user_home_dir", return_value=self.home):
             self.assertTrue(self_identity.is_managed_decoy_path(self.home / ".ssh/id_ed25519_a1b2c3"))
             self.assertTrue(
                 self_identity.is_managed_decoy_path(self.home / ".ssh/id_ed25519_0123456789abcdef")

@@ -960,10 +960,14 @@ impl Write for MockWireTpm {
                             plain_params
                         } else {
                             let derived = kdfa_sha256(&sk, "CFB", &new_nonce_tpm, nonce_caller, 256);
-                            let mut aes_k = [0u8; 16];
-                            let mut iv = [0u8; 16];
-                            aes_k.copy_from_slice(derived.get(0..16).unwrap());
-                            iv.copy_from_slice(derived.get(16..32).unwrap());
+                            let aes_k: [u8; 16] = derived
+                                .get(0..16)
+                                .and_then(|s| s.try_into().ok())
+                                .unwrap();
+                            let iv: [u8; 16] = derived
+                                .get(16..32)
+                                .and_then(|s| s.try_into().ok())
+                                .unwrap();
                             let ct = aes_128_cfb128_encrypt(&aes_k, &iv, &self.proof_seed).unwrap();
                             let mut ep = Vec::new();
                             push_tpm2b(&mut ep, &ct).unwrap();

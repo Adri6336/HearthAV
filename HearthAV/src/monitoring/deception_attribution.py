@@ -220,7 +220,7 @@ def _is_genuine_flatpak_app_root(mount_root: str) -> tuple[bool, bool]:
         if len(rel.split("/")) >= 3:
             return True, True
         return False, False
-    home = self_identity._passwd_home()
+    home = self_identity._user_home_dir()
     if home is not None:
         user_prefixes = [f"{home}/.local/share/flatpak/app/"]
         if home.name:

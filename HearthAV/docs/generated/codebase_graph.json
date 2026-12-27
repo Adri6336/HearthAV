@@ -2427,7 +2427,7 @@
       "pub_doc": 1280,
       "pub_total": 2298,
       "rs_files": 221,
-      "rs_loc": 155243,
+      "rs_loc": 155273,
       "rs_mod_doc": 201
     },
     "rust_members": 24,
@@ -7222,7 +7222,7 @@
         "hearthshell_actionable",
         "hearthshell_lex"
       ],
-      "loc": 975,
+      "loc": 985,
       "long_functions": [],
       "name": "proc_inspect_rules",
       "path": "HearthAV/src/monitoring/proc_inspect_rules.py",
@@ -7732,7 +7732,7 @@
         "ssh_sk_migrate"
       ],
       "imports": [],
-      "loc": 1458,
+      "loc": 1459,
       "long_functions": [],
       "name": "self_identity",
       "path": "HearthAV/src/audit_policy/self_identity.py",
@@ -21126,7 +21126,7 @@
           "path": "HearthAV/core/crates/hearth-tpm-attest/src/hw/session.rs"
         },
         {
-          "loc": 1565,
+          "loc": 1569,
           "path": "HearthAV/core/crates/hearth-tpm-attest/src/hw/tests.rs"
         },
         {
@@ -21159,7 +21159,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 11777,
+      "loc": 11781,
       "name": "hearth-tpm-attest",
       "path": "HearthAV/core/crates/hearth-tpm-attest",
       "summary": "HearthBoot Pillar A (`H1`): Zero-Unsafe Measured-Boot TPM 2.0 Policy Engine,"
@@ -21172,12 +21172,12 @@
       "deps": [],
       "files": [
         {
-          "loc": 1674,
+          "loc": 1700,
           "path": "HearthAV/core/crates/hearth-trust/src/lib.rs"
         }
       ],
       "kind": "crate",
-      "loc": 1674,
+      "loc": 1700,
       "name": "hearth-trust",
       "path": "HearthAV/core/crates/hearth-trust",
       "summary": "Boot-bound, domain-separated upgrade and FIDO2 physical-touch authority verification."

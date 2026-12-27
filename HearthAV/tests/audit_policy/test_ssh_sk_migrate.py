@@ -79,7 +79,7 @@ class SshSkMigrationDecoySafetyTests(unittest.TestCase):
             opened_paths.append(str(path))
             return real_open(path, *args, **kwargs)
 
-        with patch.object(self_identity, "_passwd_home", return_value=self.home), \
+        with patch.object(self_identity, "_user_home_dir", return_value=self.home), \
                 patch.object(os, "open", side_effect=spy_os_open), \
                 patch.object(builtins, "open", side_effect=spy_open):
             inv = mig.scan_ssh_keys(self.ssh_dir, state_dirs=(self.state,))
@@ -94,7 +94,7 @@ class SshSkMigrationDecoySafetyTests(unittest.TestCase):
 
         # Archiving a decoy name explicitly MUST fail closed without opening it!
         decoy_name = ssh_decoys[0].name
-        with patch.object(self_identity, "_passwd_home", return_value=self.home):
+        with patch.object(self_identity, "_user_home_dir", return_value=self.home):
             with self.assertRaises(ValueError):
                 mig.archive_legacy_keys(self.ssh_dir, [decoy_name], state_dirs=(self.state,), confirm=True)
 
@@ -120,7 +120,7 @@ class SshSkMigrationDecoySafetyTests(unittest.TestCase):
 
         opened: list[str] = []
         real_os_open = os.open
-        with patch.object(self_identity, "_passwd_home", return_value=self.home), \
+        with patch.object(self_identity, "_user_home_dir", return_value=self.home), \
                 patch.object(os, "open", side_effect=lambda p, *a, **k: (opened.append(str(p)), real_os_open(p, *a, **k))[1]):
             inv = mig.scan_ssh_keys(self.ssh_dir, state_dirs=(self.state,))
 

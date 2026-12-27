@@ -212,7 +212,7 @@ class TestAuditPolicyRegressions(unittest.TestCase):
         srv.close()  # Leaves stale socket file on disk with no listener!
 
         records = self_identity.managed_decoy_records((sdir,))
-        with patch.object(self_identity, "_passwd_home", return_value=home):
+        with patch.object(self_identity, "_user_home_dir", return_value=home):
             self.assertTrue(self_identity.is_managed_decoy_stat(st, records, path=decoy))
 
     def test_l2_copy_fsync_preserving_mode_handles_short_reads_and_writes(self) -> None:

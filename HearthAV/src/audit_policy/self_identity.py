@@ -15,7 +15,7 @@ import hmac
 import json
 import os
 from pathlib import Path
-import pwd
+import pwd as _userdb
 import re
 import socket
 import stat
@@ -214,13 +214,14 @@ def _clear_caches() -> None:
     _system_root_uids.cache_clear()
 
 
-def _passwd_home(uid: int | None = None) -> Path | None:
-    """Resolve the user's real home directory from passwd (ignoring tampered HOME env)."""
+def _user_home_dir(uid: int | None = None) -> Path | None:
+    """Resolve the user's real home directory from the system user database (ignoring tampered HOME env)."""
     target_uid = os.getuid() if uid is None else uid
     try:
-        pw_dir = getattr(pwd.getpwuid(target_uid), "pw_dir", "")
-        if isinstance(pw_dir, str) and pw_dir.startswith("/"):
-            return Path(pw_dir)
+        entry = _userdb.getpwuid(target_uid)
+        home_dir = entry[5] if len(entry) > 5 else ""
+        if isinstance(home_dir, str) and home_dir.startswith("/"):
+            return Path(home_dir)
     except KeyError:
         pass
     try:
@@ -370,7 +371,7 @@ def _is_verified_hearth_dir(directory: Path, uid: int) -> bool:
 
     # 3. User-installed desktop directory (~/.local/share/hearthav-desktop) from passwd home only,
     #    requiring intact .desktop-install stamp + core files + no active system install.
-    home = _passwd_home(uid)
+    home = _user_home_dir(uid)
     if home is not None:
         desktop_dir = home / ".local" / "share" / "hearthav-desktop"
         try:
@@ -964,7 +965,7 @@ def is_managed_decoy_path(path: Path) -> bool:
     if not path.is_absolute():
         # Relative top-level filename from preservation.Inventory walking ~/Documents.
         return len(parts) == 1 and bool(_DOC_DECOY_RE.fullmatch(name))
-    home = _passwd_home()
+    home = _user_home_dir()
     if home is None:
         return False
     # 1. SSH credential decoy: <passwd_home>/.ssh/id_ed25519_<12 hex>
@@ -1291,7 +1292,7 @@ def hearthav_skip_roots() -> tuple[Path, ...]:
             if stat.S_ISDIR(st.st_mode) and st.st_uid in sys_uids and not (st.st_mode & 0o022):
                 roots.append(sroot)
     # Verified user-installed desktop application directory (from passwd home only).
-    home = _passwd_home(uid)
+    home = _user_home_dir(uid)
     if home is not None:
         app_dir = home / ".local" / "share" / "hearthav-desktop"
         if _is_verified_desktop_dir(app_dir, uid):

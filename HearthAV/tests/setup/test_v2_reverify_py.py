@@ -628,7 +628,7 @@ class TestRVA07DeceptionFlatpakBwrapAndWrapper(unittest.TestCase):
             user_proc = root / "proc" / "6002"
             (user_proc / "root").mkdir(parents=True)
             (user_proc / "root" / ".flatpak-info").write_text("[Application]\nname=fake\n", encoding="utf-8")
-            home = self_identity._passwd_home() or Path.home()
+            home = self_identity._user_home_dir() or Path.home()
             (user_proc / "mountinfo").write_text(
                 f"100 99 8:1 {home}/.local/share/flatpak/app/org.test/x86_64/stable/files /app ro,nosuid - ext4 /dev/sda1 ro\n",
                 encoding="utf-8",
@@ -908,7 +908,7 @@ class TestRVA13DebNormalizationZstCapAndDecoyHomeAnchor(unittest.TestCase):
 
     def test_is_managed_decoy_path_anchors_absolute_paths_to_passwd_home(self):
         fake_home = Path("/home/alice")
-        with patch.object(self_identity, "_passwd_home", return_value=fake_home):
+        with patch.object(self_identity, "_user_home_dir", return_value=fake_home):
             # Arbitrary /tmp paths matching only suffix segments MUST return False!
             self.assertFalse(self_identity.is_managed_decoy_path(Path("/tmp/anywhere/Documents/archive_2025_abcd.pdf")))
             self.assertFalse(self_identity.is_managed_decoy_path(Path("/tmp/anywhere/.ssh/id_ed25519_0123456789ab")))

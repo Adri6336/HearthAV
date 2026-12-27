@@ -165,10 +165,20 @@ _LINE_CTRL_MAP: dict[str, str] = {
     "\u2029": "[PS]",
     "\u0085": "[NEL]",
 }
-_STRIP_INVISIBLES_RE = re.compile(
-    "[\x00-\x08\x0e-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]"
+_INVISIBLE_DELETE_TABLE: dict[int, None] = dict.fromkeys(
+    (
+        *range(0x00, 0x09),
+        *range(0x0E, 0x20),
+        0x7F,
+        *range(0x80, 0xA0),
+        *range(0x200B, 0x2010),
+        *range(0x202A, 0x202F),
+        *range(0x2060, 0x206A),
+        0xFEFF,
+    ),
+    None,
 )
-_ANSI_ESC_RE = re.compile(r"\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\)|\[[0-9;?]*[ -/]*[@-~]|[@-Z\\-_])")
+_ANSI_ESC_RE = re.compile(r"\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\)|\[[0-9;?]*[ -/]*[@-~]|[@-Z\\\]^_])")
 _CSI_C1_RE = re.compile(r"\x9b[0-9;?]*[ -/]*[@-~]")
 
 _JARGON_GLOSSES: tuple[tuple[re.Pattern[str], str], ...] = (
@@ -309,7 +319,7 @@ def sanitize_single_line(raw: str | bytes, *, escape_pango_xml: bool = True, max
     for seq, token in _LINE_CTRL_MAP.items():
         if seq in text:
             text = text.replace(seq, token)
-    text = _STRIP_INVISIBLES_RE.sub("", text)
+    text = text.translate(_INVISIBLE_DELETE_TABLE)
     # Delegate remaining control & Pango XML escaping to C11 helper.
     try:
         rendered, _trunc = hs_lex.escape_display(text, escape_pango_xml=escape_pango_xml)
@@ -327,7 +337,7 @@ def sanitize_single_line(raw: str | bytes, *, escape_pango_xml: bool = True, max
     for seq, token in _LINE_CTRL_MAP.items():
         if seq in rendered:
             rendered = rendered.replace(seq, token)
-    rendered = _STRIP_INVISIBLES_RE.sub("", rendered)
+    rendered = rendered.translate(_INVISIBLE_DELETE_TABLE)
     if len(rendered) > max_len:
         cut = rendered[: max_len - 1]
         # Avoid slicing an XML entity such as &lt; or &#39; mid-token (RC-15).

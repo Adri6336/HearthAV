@@ -50,7 +50,7 @@ _MAX_KEY_FILE_BYTES = 65536
 
 
 def _default_ssh_dir() -> Path:
-    home = self_identity._passwd_home()
+    home = self_identity._user_home_dir()
     return (home if home is not None else Path.home()) / ".ssh"
 
 

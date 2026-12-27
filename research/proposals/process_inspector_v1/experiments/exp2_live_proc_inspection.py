@@ -467,9 +467,14 @@ def main() -> int:
 
         # Strict secret-leakage verification across ENTIRE serialized output
         serialized = json.dumps(subtree)
-        leaked_markers = [
-            m for m in (MOCK_CLI_SECRET, MOCK_JWT_SECRET, MOCK_AWS_SECRET)
-            if m in serialized
+        leaked_marker_labels = [
+            label
+            for label, marker in (
+                ("cli_marker", MOCK_CLI_SECRET),
+                ("jwt_marker", MOCK_JWT_SECRET),
+                ("aws_marker", MOCK_AWS_SECRET),
+            )
+            if marker in serialized
         ]
 
         # Latency statistics
@@ -515,8 +520,8 @@ def main() -> int:
                     any(str(data_file) in f for f in s["sample_temp_files"])
                     for s in subtree
                 ),
-                "secret_markers_leaked": leaked_markers,
-                "secret_leakage_pct": round(len(leaked_markers) / 3.0 * 100.0, 2),
+                "secret_markers_leaked": leaked_marker_labels,
+                "secret_leakage_pct": round(len(leaked_marker_labels) / 3.0 * 100.0, 2),
                 "cli_redactions_triggered": sum(s["cmdline_redactions"] for s in subtree),
                 "env_sensitive_keys_counted_not_logged": sum(
                     s["env_sensitive_keys_detected_not_logged"] for s in subtree

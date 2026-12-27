@@ -568,7 +568,7 @@ class SelfIdentityAndUXContracts(unittest.TestCase):
             manifest.chmod(0o600)
 
             with patch.object(self_identity, "state_directories", return_value=(state_dir,)), \
-                    patch.object(self_identity, "_passwd_home", return_value=root):
+                    patch.object(self_identity, "_user_home_dir", return_value=root):
                 errors = []
                 yielded = [p for p, _ in scanner.walk(target_dir, lambda p, m: errors.append((p, m)))]
                 self.assertEqual(yielded, [normal])

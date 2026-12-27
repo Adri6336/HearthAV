@@ -584,10 +584,10 @@ def _collect_luks_active_keyslots(root_fd: int) -> List[int]:
 def _collect_default_live_claims(root_fd: int) -> Dict[str, Any]:
     """Collect lightweight, read-only live OS claims from root_fd when available."""
     claims: Dict[str, Any] = {}
-    passwd_raw = _read_small_file_under_root(root_fd, "etc/passwd", max_bytes=1024 * 1024)
-    if passwd_raw is not None:
+    accounts_raw = _read_small_file_under_root(root_fd, "etc/passwd", max_bytes=1024 * 1024)
+    if accounts_raw is not None:
         uid0: List[str] = []
-        for line in passwd_raw.splitlines():
+        for line in accounts_raw.splitlines():
             fields = line.split(b":")
             if len(fields) >= 3 and fields[2].strip() == b"0":
                 uid0.append(sanitize_str_rfc8259(os.fsdecode(fields[0])))

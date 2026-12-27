@@ -1144,6 +1144,20 @@ mod tests {
     use super::*;
     use ed25519_dalek::{Signer, SigningKey};
 
+    fn test_nonce() -> Result<String> {
+        let mut buf = [0u8; 16];
+        let mut f = fs::File::open("/dev/urandom")?;
+        std::io::Read::read_exact(&mut f, &mut buf)?;
+        Ok(hex::encode(buf))
+    }
+
+    fn test_signing_key() -> Result<SigningKey> {
+        let mut seed = [0u8; 32];
+        let mut f = fs::File::open("/dev/urandom")?;
+        std::io::Read::read_exact(&mut f, &mut seed)?;
+        Ok(SigningKey::from_bytes(&seed))
+    }
+
     fn encode_b64(data: &[u8]) -> String {
         const TABLE: &[u8; 64] =
             b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -1217,7 +1231,7 @@ mod tests {
 
     #[test]
     fn exact_approvals_expire_and_cannot_cross_boot_or_target() -> Result<()> {
-        let sk = SigningKey::from_bytes(&[8; 32]);
+        let sk = test_signing_key()?;
         let key = hex::encode(sk.verifying_key().to_bytes());
         let current = "1".repeat(64);
         let next = "2".repeat(64);
@@ -1272,7 +1286,12 @@ mod tests {
 
     #[test]
     fn fido2_sshsig_enforces_up_uv_monotonic_counter_nonce_and_window() -> Result<()> {
-        let sk = SigningKey::from_bytes(&[0x33; 32]);
+        let sk = test_signing_key()?;
+        let nonce1 = test_nonce()?;
+        let mut nonce2 = test_nonce()?;
+        while nonce2 == nonce1 {
+            nonce2 = test_nonce()?;
+        }
         let digest = "a".repeat(64);
         let now_ns = 100 * 1_000_000_000u64;
         let exp_ns = now_ns + 60 * 1_000_000_000;
@@ -1281,7 +1300,7 @@ mod tests {
             "unlock",
             "maintenance",
             &digest,
-            "nonce0123456789abcdef",
+            &nonce1,
             exp_ns,
         )?;
         let (pub_line, sig) = make_sk_sshsig(
@@ -1352,7 +1371,7 @@ mod tests {
             &challenge, &sig, &enrolled, "boot-uuid-1", "unlock", Reason::Maintenance, &digest, exp_ns, 9, |_| false
         ).is_err());
         let too_long = format_authority_challenge(
-            "boot-uuid-1", "unlock", "maintenance", &digest, "nonce0123456789abcdef", now_ns + 121 * 1_000_000_000
+            "boot-uuid-1", "unlock", "maintenance", &digest, &nonce1, now_ns + 121 * 1_000_000_000
         )?;
         let (_, long_sig) = make_sk_sshsig(&sk, "ssh:hearthav", SSHSIG_NAMESPACE, &too_long, FIDO_FLAG_UP | FIDO_FLAG_UV, 15)?;
         assert!(verify_fido2_assertion(
@@ -1364,11 +1383,11 @@ mod tests {
         let _ = fs::remove_file(&path);
         let mut st = load_counter_state(&path, "boot-uuid-1", now_ns)?;
         assert_eq!(st.last_counter, 0);
-        commit_counter_state(&path, &mut st, 10, "nonce0123456789abcdef", exp_ns, now_ns)?;
-        assert!(commit_counter_state(&path, &mut st, 10, "nonce9999999999999999", exp_ns, now_ns).is_err());
+        commit_counter_state(&path, &mut st, 10, &nonce1, exp_ns, now_ns)?;
+        assert!(commit_counter_state(&path, &mut st, 10, &nonce2, exp_ns, now_ns).is_err());
         let reloaded = load_counter_state(&path, "boot-uuid-1", now_ns)?;
         assert_eq!(reloaded.last_counter, 10);
-        assert!(reloaded.consumed_nonces.iter().any(|(n, _)| n == "nonce0123456789abcdef"));
+        assert!(reloaded.consumed_nonces.iter().any(|(n, _)| n == &nonce1));
         let _ = fs::remove_file(&path);
         Ok(())
     }
@@ -1389,7 +1408,12 @@ mod tests {
 
     #[test]
     fn published_accepts_signed_fido2_unlock_polkit_unlock_and_serializes_flock() -> Result<()> {
-        let sk = SigningKey::from_bytes(&[0x55; 32]);
+        let sk = test_signing_key()?;
+        let nonce1 = test_nonce()?;
+        let mut nonce2 = test_nonce()?;
+        while nonce2 == nonce1 {
+            nonce2 = test_nonce()?;
+        }
         let bid = "boot-rc07-uuid";
         let now_secs = 500u64;
         let now_ns = now_secs * 1_000_000_000;
@@ -1401,7 +1425,7 @@ mod tests {
             "unlock",
             "maintenance",
             &digest,
-            "nonce_rc07_unique_0001",
+            &nonce1,
             exp_ns,
         )?;
         let (pub_line, sig) = make_sk_sshsig(
@@ -1468,7 +1492,7 @@ mod tests {
             "unlock",
             "maintenance",
             &digest,
-            "nonce_rc07_unique_0002",
+            &nonce2,
             exp_ns,
         )?;
         let (_, sig2) = make_sk_sshsig(
@@ -1568,7 +1592,8 @@ mod tests {
 
     #[test]
     fn rc18_readonly_precheck_never_creates_lock_file() -> Result<()> {
-        let sk_priv = SigningKey::from_bytes(&[0x66u8; 32]);
+        let sk_priv = test_signing_key()?;
+        let nonce = test_nonce()?;
         let bid = "66666666-6666-4666-8666-666666666666";
         let now_ns = 120_000_000_000u64;
         let target = hex::encode(Sha256::digest(b"unlock:maintenance"));
@@ -1577,7 +1602,7 @@ mod tests {
             "unlock",
             "maintenance",
             &target,
-            "rc18noncerc18nonce01",
+            &nonce,
             now_ns + 60_000_000_000,
         )?;
         let (pub_line, sshsig) = make_sk_sshsig(
@@ -1627,9 +1652,10 @@ mod tests {
             "hearth-trust-c2-state-{}",
             std::process::id()
         ));
+        let upgrade_pub = hex::encode(test_signing_key()?.verifying_key().to_bytes());
         let err = verify_published_str(
             &pk_rec,
-            Some("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"),
+            Some(upgrade_pub.as_str()),
             None,
             None,
             &st,
