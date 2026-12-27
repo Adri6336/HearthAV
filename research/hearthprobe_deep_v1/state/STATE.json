@@ -2,16 +2,40 @@
   "program": "HearthProbe Deep v1 (Session 13)",
   "subtitle": "Size-Invariant Streaming, Info-Theory, AI/ML Supply-Chain, Subjective Logic & VoI Deep File Probe",
   "status": "RUNNING",
-  "current_phase": "Phase 0 \u00b7 Toolkit Bootup & Falsifiable Hypotheses",
-  "updated_at": "2026-12-27 20:18:30 UTC",
+  "current_phase": "Phase 2 \u00b7 Parallel Streams A, B & C Implementation",
+  "updated_at": "2026-12-27 20:24:09 UTC",
   "vm_lab": {
     "image": "hearthav-kvm-testvm:v1",
-    "runs": 0,
+    "runs": 3,
     "guest_kernel": "6.8.0-163-generic"
   },
   "kpis": {
-    "baseline": {},
-    "current": {}
+    "baseline": {
+      "der_pct": 25.0,
+      "xor_btfr_pct": 0.0,
+      "nat_acc_pct": 50.0,
+      "loc_err_kib": 524288.0,
+      "mono_viol": 0,
+      "frr_pct": 100.0,
+      "diss_auc": 0.5,
+      "voi_beep_pct": 8.33,
+      "rq_uiinj_pct": 50.0,
+      "zreg_parity_pct": 75.0,
+      "overall_hpd_score_pct": 46.33
+    },
+    "current": {
+      "der_pct": 25.0,
+      "xor_btfr_pct": 0.0,
+      "nat_acc_pct": 50.0,
+      "loc_err_kib": 524288.0,
+      "mono_viol": 0,
+      "frr_pct": 100.0,
+      "diss_auc": 0.5,
+      "voi_beep_pct": 8.33,
+      "rq_uiinj_pct": 50.0,
+      "zreg_parity_pct": 75.0,
+      "overall_hpd_score_pct": 46.33
+    }
   },
   "agents": [
     {
@@ -27,20 +51,26 @@
     "research_branches": [
       {
         "name": "research/hearthprobe-deep-v1",
-        "sha": "50884c0",
-        "when": "14 minutes ago",
-        "subject": "Merge HearthRescue v2: Forensic-First, Live Cross-View, Tri-Domain Thermal/Battery & ClamAV-Last Offline Rescue"
+        "sha": "4487df8",
+        "when": "67 seconds ago",
+        "subject": "feat(hpd1): merge SHA-256-deduplicated 202-item corpus and M0-M6 benchmark runner"
+      },
+      {
+        "name": "research/hpd1/corpus",
+        "sha": "9aed7e3",
+        "when": "83 seconds ago",
+        "subject": "feat(hpd1): add canonical deep corpus, contract, and M0-M6 benchmark harness"
       },
       {
         "name": "research/offline-rescue-v2",
         "sha": "77cf728",
-        "when": "14 minutes ago",
+        "when": "19 minutes ago",
         "subject": "chore(docs): refresh test_source_bundle line ref after lzma/tarfile imports"
       },
       {
         "name": "research/process-inspector-v1",
         "sha": "8ca3e07",
-        "when": "81 minutes ago",
+        "when": "87 minutes ago",
         "subject": "feat(proc11): plug HearthProc v1 into CLI/GUI, add Luna XP screenshots & update READMEs"
       },
       {
@@ -56,7 +86,11 @@
         "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
       }
     ],
-    "commits_ahead_of_main": 0,
-    "recent_commits": []
+    "commits_ahead_of_main": 3,
+    "recent_commits": [
+      "4487df8 (HEAD -> research/hearthprobe-deep-v1) feat(hpd1): merge SHA-256-deduplicated 202-item corpus and M0-M6 benchmark runner",
+      "9aed7e3 (research/hpd1/corpus) feat(hpd1): add canonical deep corpus, contract, and M0-M6 benchmark harness",
+      "fbc02be (subagent-Corpus-and-Metrics-Scientist-self-8fad6de2) chore(hpd1): boot up Session 13 HearthProbe Deep v1 scientific toolkit & H1-H14"
+    ]
   }
 }

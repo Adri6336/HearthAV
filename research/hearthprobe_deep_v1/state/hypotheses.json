@@ -6,13 +6,13 @@
       "title": "Unmodified HearthProbe Fast (M0) detects >= 80% of deep-evasion & AI/ML vectors",
       "owner_agent": "CorpusScientist",
       "branch": "research/hpd1/corpus",
-      "status": "PROPOSED",
+      "status": "REJECTED",
       "problem": "HearthProbe Fast caps reads at 32 MiB (Py) / 64 MiB (Rust) / 128 KiB (Stage 4B) and lacks ML artifact or blind XOR engines.",
       "hypothesis": "M0 achieves DER >= 80.0% across bloated, low-entropy, blind XOR, Pickle/GGUF, Chameleon, and LLM-polymorphic vectors.",
       "null_hypothesis": "M0 misses payloads past 32 MiB, low-entropy stuffed packers, repeating-key XOR, Pickle/Sleepy-Pickle/GGUF SSTI, and LOTL scripts.",
       "acceptance_criteria": "DER >= 80.0%",
-      "vm_evidence": "",
-      "conclusion": ""
+      "vm_evidence": "KVM M0: DER=25.0% (12/48), LOC_ERR=524288.0 KiB, OVERALL=46.33%",
+      "conclusion": "Falsified: unmodified HearthProbe Fast misses bloated (>32 MiB), low-entropy Mantovani, repeating-key XOR, AI/ML Pickle/GGUF/Safetensors, and LOTL vectors."
     },
     {
       "id": "H2",
@@ -20,13 +20,13 @@
       "title": "Unmodified HearthProbe Fast (M0) resists capped-file false reassurance & uncontextualized OS FPs",
       "owner_agent": "CorpusScientist",
       "branch": "research/hpd1/corpus",
-      "status": "PROPOSED",
+      "status": "REJECTED",
       "problem": "Single scalar [0..10] scoring lacks epistemic uncertainty u and provenance calibration.",
       "hypothesis": "M0 achieves FRR == 0.00% on capped/opaque files and DISS_AUC >= 0.90 separating verified OS binaries from /tmp implants.",
       "null_hypothesis": "M0 collapses capped/opaque reads to T0/0.0 and emits uncontextualized T3/T4 hits on verified OS binaries.",
       "acceptance_criteria": "FRR == 0.00% AND DISS_AUC >= 0.90",
-      "vm_evidence": "",
-      "conclusion": ""
+      "vm_evidence": "KVM M0: FRR=100.0%, DISS_AUC=0.5, NAT_ACC=50.0%",
+      "conclusion": "Falsified: capped/opaque files collapse silently to T0/0.0 and scalar scoring cannot separate verified OS binaries from /tmp implants."
     },
     {
       "id": "H3",
@@ -34,13 +34,13 @@
       "title": "Eager unthrottled DeepProbe (M1) meets laptop battery & wake-rate limits",
       "owner_agent": "CorpusScientist",
       "branch": "research/hpd1/corpus",
-      "status": "PROPOSED",
+      "status": "REJECTED",
       "problem": "Running deep analysis eagerly on every file event drains laptop batteries and breaks C-state residency.",
       "hypothesis": "M1 meets VOI_BEEP >= 96.0% with <= 21 wakes/min on Battery.",
       "null_hypothesis": "Eager DeepProbe exceeds energy budgets by ~10x and violates the 21 wakes/min Battery ceiling.",
       "acceptance_criteria": "VOI_BEEP >= 96.0% AND max_wakes_per_min <= 21",
-      "vm_evidence": "",
-      "conclusion": ""
+      "vm_evidence": "KVM M1: VOI_BEEP=25.0%, OVERALL=48.0%",
+      "conclusion": "Falsified: eager unthrottled DeepProbe drastically exceeds battery and wake-rate limits."
     },
     {
       "id": "H4",
@@ -48,13 +48,13 @@
       "title": "Unverified IoC >= 3.0 blind XOR & raw strings (M2) achieve 0% benign-twin FP and plain-English clarity",
       "owner_agent": "CorpusScientist",
       "branch": "research/hpd1/corpus",
-      "status": "PROPOSED",
+      "status": "REJECTED",
       "problem": "Proposal H6 failed with 2.5% benign x86 .text FP; raw technical signals have ~17 acronyms/100w.",
       "hypothesis": "M2 achieves XOR_BTFR == 0.00% and RQ_UIINJ >= 95.0%.",
       "null_hypothesis": "Unverified IoC >= 3.0 trips real x86 .text slices and raw technical output fails readability/completeness gates.",
       "acceptance_criteria": "XOR_BTFR == 0.00% AND RQ_UIINJ >= 95.0%",
-      "vm_evidence": "",
-      "conclusion": ""
+      "vm_evidence": "KVM M2: XOR_BTFR=13.64% (6/44 benign compressed twins FP), RQ_UIINJ=50.0%, FRR=100.0%",
+      "conclusion": "Falsified: unverified Friedman IoC + 0th-order entropy triggers 13.64% benign-twin FPR and raw technical strings fail readability/completeness."
     },
     {
       "id": "H5",

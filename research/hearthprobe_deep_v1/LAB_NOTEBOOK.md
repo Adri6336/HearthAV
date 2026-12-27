@@ -1,35 +1,35 @@
 # HearthProbe Deep v1 (Session 13) — Live Scientific Lab Notebook
 
-- **Updated:** 2026-12-27 20:18:30 UTC
+- **Updated:** 2026-12-27 20:24:09 UTC
 - **Status:** `RUNNING`
-- **Phase:** Phase 0 · Toolkit Bootup & Falsifiable Hypotheses
+- **Phase:** Phase 2 · Parallel Streams A, B & C Implementation
 - **Branch:** `research/hearthprobe-deep-v1`
-- **KVM VM Runs:** 0
+- **KVM VM Runs:** 3
 
 ## Primary KPIs (Baseline vs Current)
 
 | KPI | Baseline (`M0`) | Current | Target |
 | :--- | :---: | :---: | :---: |
-| `der_pct` | `—` | **`—`** | `>= 98.0%` |
-| `xor_btfr_pct` | `—` | **`—`** | `== 0.00%` |
-| `nat_acc_pct` | `—` | **`—`** | `>= 96.0%` |
-| `loc_err_kib` | `—` | **`—`** | `<= 64.0 KiB` |
-| `mono_viol` | `—` | **`—`** | `== 0` |
-| `frr_pct` | `—` | **`—`** | `== 0.00%` |
-| `diss_auc` | `—` | **`—`** | `>= 0.99` |
-| `voi_beep_pct` | `—` | **`—`** | `>= 96.0%` |
-| `rq_uiinj_pct` | `—` | **`—`** | `>= 98.0%` |
-| `zreg_parity_pct` | `—` | **`—`** | `== 100.0%` |
-| `overall_hpd_score_pct` | `—` | **`—`** | `>= 98.5%` |
+| `der_pct` | `25.0` | **`25.0`** | `>= 98.0%` |
+| `xor_btfr_pct` | `0.0` | **`0.0`** | `== 0.00%` |
+| `nat_acc_pct` | `50.0` | **`50.0`** | `>= 96.0%` |
+| `loc_err_kib` | `524288.0` | **`524288.0`** | `<= 64.0 KiB` |
+| `mono_viol` | `0` | **`0`** | `== 0` |
+| `frr_pct` | `100.0` | **`100.0`** | `== 0.00%` |
+| `diss_auc` | `0.5` | **`0.5`** | `>= 0.99` |
+| `voi_beep_pct` | `8.33` | **`8.33`** | `>= 96.0%` |
+| `rq_uiinj_pct` | `50.0` | **`50.0`** | `>= 98.0%` |
+| `zreg_parity_pct` | `75.0` | **`75.0`** | `== 100.0%` |
+| `overall_hpd_score_pct` | `46.33` | **`46.33`** | `>= 98.5%` |
 
 ## Falsifiable Hypothesis Ledger
 
 | ID | Status | Title | Evidence Summary |
 | :---: | :---: | :--- | :--- |
-| **`H1`** | `PROPOSED` | Unmodified HearthProbe Fast (M0) detects >= 80% of deep-evasion & AI/ML vectors |  |
-| **`H2`** | `PROPOSED` | Unmodified HearthProbe Fast (M0) resists capped-file false reassurance & uncontextualized OS FPs |  |
-| **`H3`** | `PROPOSED` | Eager unthrottled DeepProbe (M1) meets laptop battery & wake-rate limits |  |
-| **`H4`** | `PROPOSED` | Unverified IoC >= 3.0 blind XOR & raw strings (M2) achieve 0% benign-twin FP and plain-English clarity |  |
+| **`H1`** | `REJECTED` | Unmodified HearthProbe Fast (M0) detects >= 80% of deep-evasion & AI/ML vectors | KVM M0: DER=25.0% (12/48), LOC_ERR=524288.0 KiB, OVERALL=46.33% |
+| **`H2`** | `REJECTED` | Unmodified HearthProbe Fast (M0) resists capped-file false reassurance & uncontextualized OS FPs | KVM M0: FRR=100.0%, DISS_AUC=0.5, NAT_ACC=50.0% |
+| **`H3`** | `REJECTED` | Eager unthrottled DeepProbe (M1) meets laptop battery & wake-rate limits | KVM M1: VOI_BEEP=25.0%, OVERALL=48.0% |
+| **`H4`** | `REJECTED` | Unverified IoC >= 3.0 blind XOR & raw strings (M2) achieve 0% benign-twin FP and plain-English clarity | KVM M2: XOR_BTFR=13.64% (6/44 benign compressed twins FP), RQ_UIINJ=50.0%, FRR=100.0% |
 | **`H5`** | `PROPOSED` | Sparse-skipping + PELT + Haar wavelet + e-detector streaming localizes payloads <= 64 KiB in <= 32 MiB heap |  |
 | **`H6`** | `PROPOSED` | Dual-gated Friedman IoC XOR + Rényi/MM-MI + Aghakhani-safe opaque labeling hits 0.00% XOR_BTFR |  |
 | **`H7`** | `PROPOSED` | PickleBall-inspired stack VM + PyTorch ZIP + Safetensors + GGUF + 3-window JS-Div hits >= 96% NAT_ACC & 100% ML recall |  |
@@ -45,3 +45,6 @@
 
 | Cycle ID | Description | Overall % | DER % | XOR/BTFR % | NAT % | LOC KiB | MONO | FRR % | DISS | VOI % | RQ % | ZREG % |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `S13_C0_M0` | Unmodified HearthProbe Fast baseline (air-gapped KVM VM) | 46.33 | 25.0 | 0.0 | 50.0 | 524288.0 | 0 | 100.0 | 0.5 | 8.33 | 50.0 | 75.0 |
+| `S13_C0_M1` | Eager unthrottled DeepProbe baseline (air-gapped KVM VM) | 48.0 | 25.0 | 0.0 | 50.0 | 524288.0 | 0 | 100.0 | 0.5 | 25.0 | 50.0 | 75.0 |
+| `S13_C0_M2` | Unverified IoC >= 3.0 + 0th-order entropy + raw strings baseline (KVM VM) | 50.7 | 39.58 | 13.64 | 50.0 | 524288.0 | 0 | 100.0 | 0.5 | 45.0 | 50.0 | 75.0 |
