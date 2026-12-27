@@ -306,16 +306,17 @@ def _hash_exe(exe_fd_or_path: str) -> tuple[str, int]:
 
 
 def _analyze_inline_python(argv: list[str]) -> list[ThreatFinding]:
-    """Inspect inline python -c payloads via HearthShell Python AST (refines H5 prctl FP)."""
-    if "-c" not in argv:
+    """Inspect inline python -c/-ec/-uc payloads via HearthShell Python AST (RC-11)."""
+    code = ""
+    for i, arg in enumerate(argv[:24]):
+        if arg == "--":
+            break
+        if (arg == "-c" or (arg.startswith("-") and not arg.startswith("--") and "c" in arg[1:])) and i + 1 < len(argv):
+            code = argv[i + 1]
+            break
+    if not code or len(code) > 32768:
         return []
     try:
-        idx = argv.index("-c")
-        if idx + 1 >= len(argv):
-            return []
-        code = argv[idx + 1]
-        if not code or len(code) > 32768:
-            return []
         res = hs_py.analyze_python_code(code, source_binary="python3")
     except Exception:
         return []

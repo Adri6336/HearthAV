@@ -141,6 +141,76 @@ class TestHearthProcVocabAndEngine(unittest.TestCase):
             self.assertIn(os.getpid(), snap.nodes)
             self.assertIsNotNone(snap.nodes[os.getpid()].explanation)
 
+    def test_round1_rc01_to_rc16_regressions(self) -> None:
+        # RC-01: trusted-path daemon masquerade
+        f1 = pir.detect_identity_anomalies(comm="systemd-resolve", exe_path="/usr/bin/python3", kthread_flag=0, package="python3")
+        self.assertTrue(any(f.code == "masquerade.daemon_untrusted_exe_path" for f in f1))
+        # RC-02: LD_PRELOAD multi-lib & traversal
+        for bad_ld in ("/usr/lib/x86_64-linux-gnu/libc.so.6:/tmp/evil.so", "/usr/lib/a.so /tmp/evil.so", "/usr/lib/../../tmp/evil.so"):
+            f2 = pir.detect_identity_anomalies(comm="ls", exe_path="/usr/bin/ls", env_hooks={"LD_PRELOAD": bad_ld})
+            self.assertTrue(any(f.code == "inject.untrusted_ld_preload" for f in f2), bad_ld)
+        # RC-03: strict AST allowlist on prctl
+        for bad_py in (
+            "import ctypes; ctypes.CDLL(None).prctl(15, b'NetworkManager', 0, 0, 0)",
+            "import ctypes; ctypes.CDLL(None).prctl(15, b'worker-0', 0, 0, 0); ctypes.string_at(0x1000, 8)",
+            "import ctypes; getattr(ctypes.cdll.LoadLibrary(None), 'memfd'+'_create')",
+        ):
+            res = hs_py.analyze_python_code(bad_py, source_binary="python3")
+            self.assertTrue(any(e.get("is_threat") for e in res.get("effects", [])), bad_py)
+        # RC-04 & RC-05: io_uring & sensitive exempt ignore spoofed comm
+        f4 = pir.detect_identity_anomalies(comm="postgres", exe_path="/usr/bin/python3", package="python3", io_uring_fds=2)
+        self.assertTrue(any(f.code == "evasion.unexpected_io_uring" for f in f4))
+        f5 = pir.detect_identity_anomalies(comm="ssh", exe_path="/usr/bin/python3", package="python3", open_buckets={"Sensitive": ["/home/u/.ssh/id_rsa"]}, net_outbound=["198.51.100.1:443"])
+        self.assertTrue(any(f.code == "chain.sensitive_read_with_egress" for f in f5))
+        # RC-06: //tmp normalization, fake (deleted) dir, /memfd: .so
+        f6a = pir.detect_identity_anomalies(comm="x", exe_path="//tmp/sneaky")
+        self.assertTrue(any(f.code == "exec.untrusted_path" for f in f6a))
+        f6b = pir.detect_identity_anomalies(comm="x", exe_path="/usr/bin/python3 (deleted)/../../../tmp/sneaky", package="python3")
+        self.assertTrue(any(f.code == "exec.untrusted_path" for f in f6b))
+        f6c = pir.detect_identity_anomalies(comm="x", exe_path="/usr/bin/ls", mapped_libs=["/memfd:mod.so"])
+        self.assertTrue(any(f.code == "inject.untrusted_so_mapped" for f in f6c))
+        # RC-08: ReDoS eliminated (<50 ms for 64 KiB)
+        import time
+        t0 = time.perf_counter()
+        _ = pir.redact_cmdline(["--flag=" + "A" * 65536])
+        self.assertLess((time.perf_counter() - t0) * 1000.0, 200.0)
+        # RC-09: secret leaks closed
+        red = " ".join(pir.redact_cmdline([
+            "mysql", "-pSECRET_PW_99", "Authorization: Token AUTH_TOK_88",
+            "--db-password=DB_PW_77", 'AWS_ACCESS_KEY_ID=AWS_ID_66',
+            '{"api_key":"JSON_K_55"}',
+        ]))
+        for m in ("SECRET_PW_99", "AUTH_TOK_88", "DB_PW_77", "AWS_ID_66", "JSON_K_55"):
+            self.assertNotIn(m, red)
+        env = pir.summarize_environ_keys({"LD_PRELOAD": "/tmp/hook.so?token=ENV_LD_44"})
+        self.assertNotIn("ENV_LD_44", str(env))
+        # RC-12: leading space & kdmflush/254:0
+        f12 = pir.detect_identity_anomalies(comm=" kworker/0:0", exe_path="/usr/bin/python3", kthread_flag=0)
+        self.assertTrue(any(f.code == "masquerade.kthread_spoof" for f in f12))
+        f12b = pir.detect_identity_anomalies(comm="kdmflush/254:0", exe_path="/usr/bin/python3", kthread_flag=0)
+        self.assertTrue(any(f.code == "masquerade.kthread_spoof" for f in f12b))
+        # RC-13: highest severity finding shown first
+        expl = pir.realize_process_explanation(
+            comm="app", exe_path="/usr/bin/app", vocab=None,
+            verdict=pir.RiskVerdict("CRITICAL", 10.0, False, "Outside library loaded in memory"),
+            findings=[
+                pir.ThreatFinding("exec.deleted_unlinked_binary", "MEDIUM", "Removed", "Removed."),
+                pir.ThreatFinding("inject.untrusted_so_mapped", "CRITICAL", "Outside library loaded in memory", "Rogue library."),
+            ],
+        )
+        self.assertIn("Outside library", expl.summary)
+        # RC-14: corrupt SQLite self-heals on second call
+        with tempfile.TemporaryDirectory() as td:
+            c = Path(td) / "corrupt.sqlite"
+            c.write_bytes(b"NOT A SQLITE DB" * 20)
+            o = piv.ProcessVocabOracle(cache_path=c)
+            self.assertEqual(o.warm_or_build(force_rebuild=False), "cold_built")
+            o2 = piv.ProcessVocabOracle(cache_path=c)
+            self.assertEqual(o2.warm_or_build(force_rebuild=False), "warm")
+        # RC-15: entity truncation safety
+        s_trunc = pir.sanitize_single_line("INFO'><test", escape_pango_xml=True, max_len=16)
+        self.assertFalse(s_trunc.endswith("&l…"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -270,7 +270,7 @@ def _parse_service_and_desktop_index() -> dict[str, tuple[str, str]]:
 
 
 def _parse_manpage_index() -> dict[str, str]:
-    """Extract concise NAME summaries from local man1/man8 pages."""
+    """Extract concise NAME summaries from local man1/man8 pages with bounded gzip streaming (RC-10)."""
     out: dict[str, str] = {}
     count = 0
     for mdir in ("/usr/share/man/man1", "/usr/share/man/man8"):
@@ -284,15 +284,27 @@ def _parse_manpage_index() -> dict[str, str]:
             if not name or name in out:
                 continue
             try:
-                if f.suffix == ".gz":
-                    raw = f.read_bytes()
-                    if len(raw) > 256 * 1024:
-                        continue
-                    data = gzip.decompress(raw)[:8192]
-                else:
-                    data = f.read_bytes()[:8192]
+                fd = os.open(str(f), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+            except OSError:
+                continue
+            try:
+                st = os.fstat(fd)
+                if not stat.S_ISREG(st.st_mode) or st.st_size > 256 * 1024:
+                    continue
+                with os.fdopen(fd, "rb", closefd=False) as fh:
+                    if f.suffix == ".gz":
+                        # Stream-read at most 8 KiB so gzip bombs cannot amplify RAM (RC-10).
+                        with gzip.GzipFile(fileobj=fh, mode="rb") as gzf:
+                            data = gzf.read(8192)
+                    else:
+                        data = fh.read(8192)
             except Exception:
                 continue
+            finally:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
             summary = ""
             try:
                 parsed = hs_atlas.parse_manpage_bytes(data, name) if hasattr(hs_atlas, "parse_manpage_bytes") else None
@@ -463,41 +475,57 @@ class ProcessVocabOracle:
             }
             return True
         except sqlite3.Error:
+            # Self-heal corrupt SQLite caches by unlinking before rebuild (RC-14).
+            try:
+                if not self.cache_path.is_symlink():
+                    self.cache_path.unlink(missing_ok=True)
+            except OSError:
+                pass
             return False
         finally:
             conn.close()
 
     def _save_cache(self, fp: str) -> None:
-        conn = _open_cache_nofollow(self.cache_path)
-        if conn is None:
+        """Atomically write cache via 0600 temp file + os.replace() (eliminates TOCTOU/journal symlink, RC-14)."""
+        if self.cache_path.is_symlink():
             return
+        tmp_path = self.cache_path.parent / f".tmp-{os.getpid()}-{id(self)}.sqlite"
         try:
-            with conn:
-                conn.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)")
-                conn.execute("CREATE TABLE IF NOT EXISTS svc_index (key TEXT PRIMARY KEY, pkg TEXT, desc TEXT)")
-                conn.execute("CREATE TABLE IF NOT EXISTS man_index (key TEXT PRIMARY KEY, desc TEXT)")
-                conn.execute("CREATE TABLE IF NOT EXISTS pkg_index (path TEXT PRIMARY KEY, pkg TEXT, desc TEXT)")
-                conn.execute("DELETE FROM meta")
-                conn.execute("DELETE FROM svc_index")
-                conn.execute("DELETE FROM man_index")
-                conn.execute("DELETE FROM pkg_index")
-                conn.execute("INSERT INTO meta (key, value) VALUES ('fingerprint', ?)", (fp,))
-                conn.executemany(
-                    "INSERT OR REPLACE INTO svc_index (key, pkg, desc) VALUES (?, ?, ?)",
-                    [(k, v[0], v[1]) for k, v in self._svc_index.items()],
-                )
-                conn.executemany(
-                    "INSERT OR REPLACE INTO man_index (key, desc) VALUES (?, ?)",
-                    list(self._man_index.items()),
-                )
-                conn.executemany(
-                    "INSERT OR REPLACE INTO pkg_index (path, pkg, desc) VALUES (?, ?, ?)",
-                    [(k, v[0], v[1]) for k, v in self._pkg_by_path.items()],
-                )
+            self.cache_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            tmp_path.unlink(missing_ok=True)
+            fd = os.open(str(tmp_path), os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+            os.close(fd)
+            conn = sqlite3.connect(str(tmp_path), timeout=2.0)
+            try:
+                conn.execute("PRAGMA journal_mode=MEMORY;")
+                with conn:
+                    conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+                    conn.execute("CREATE TABLE svc_index (key TEXT PRIMARY KEY, pkg TEXT, desc TEXT)")
+                    conn.execute("CREATE TABLE man_index (key TEXT PRIMARY KEY, desc TEXT)")
+                    conn.execute("CREATE TABLE pkg_index (path TEXT PRIMARY KEY, pkg TEXT, desc TEXT)")
+                    conn.execute("INSERT INTO meta (key, value) VALUES ('fingerprint', ?)", (fp,))
+                    conn.executemany(
+                        "INSERT OR REPLACE INTO svc_index (key, pkg, desc) VALUES (?, ?, ?)",
+                        [(k, v[0], v[1]) for k, v in self._svc_index.items()],
+                    )
+                    conn.executemany(
+                        "INSERT OR REPLACE INTO man_index (key, desc) VALUES (?, ?)",
+                        list(self._man_index.items()),
+                    )
+                    conn.executemany(
+                        "INSERT OR REPLACE INTO pkg_index (path, pkg, desc) VALUES (?, ?, ?)",
+                        [(k, v[0], v[1]) for k, v in self._pkg_by_path.items()],
+                    )
+            finally:
+                conn.close()
+            os.chmod(str(tmp_path), 0o600)
+            if not self.cache_path.is_symlink():
+                os.replace(str(tmp_path), str(self.cache_path))
         except (sqlite3.Error, OSError):
-            pass
-        finally:
-            conn.close()
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
 
     def lookup_package(self, exe_path: str) -> str | None:
         if not exe_path:

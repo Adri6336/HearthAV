@@ -209,7 +209,7 @@ class ProcessesPageMixin:
                 node.pid,
                 sanitize_single_line(node.comm, escape_pango_xml=False, max_len=48),
                 self._risk_markup(node.verdict.level),
-                expl.epistemic_tier if expl else "E4",
+                sanitize_single_line(expl.epistemic_tier if expl else "E4", escape_pango_xml=False, max_len=4),
                 sanitize_single_line(node.state, escape_pango_xml=False, max_len=4),
                 sanitize_single_line(expl.summary if expl else "Pending.", escape_pango_xml=False, max_len=180),
             ])
@@ -232,7 +232,7 @@ class ProcessesPageMixin:
         if it is not None:
             expl = node.explanation
             self._proc_store.set_value(it, 2, self._risk_markup(node.verdict.level))
-            self._proc_store.set_value(it, 3, expl.epistemic_tier if expl else "E4")
+            self._proc_store.set_value(it, 3, sanitize_single_line(expl.epistemic_tier if expl else "E4", escape_pango_xml=False, max_len=4))
             self._proc_store.set_value(it, 5, sanitize_single_line(expl.summary if expl else "", escape_pango_xml=False, max_len=180))
         self._proc_progress.set_fraction(min(1.0, 0.25 + 0.75 * frac))
         return False
@@ -265,7 +265,7 @@ class ProcessesPageMixin:
         posture = node.security_posture
         z1_lines = [
             f"What: {sanitize_single_line(expl.summary, escape_pango_xml=False, max_len=240)}",
-            f"Where: {sanitize_single_line(expl.what_where, escape_pango_xml=False, max_len=200)}  Working folder: {sp.cwd or 'not available'}",
+            f"Where: {sanitize_single_line(expl.what_where, escape_pango_xml=False, max_len=200)}  Working folder: {sanitize_single_line(sp.cwd or 'not available', escape_pango_xml=False, max_len=140)}",
             f"Network: listen={len(sp.net_listen)}, outbound={len(sp.net_outbound)}, pipe_peers={sp.pipe_peers[:6]}, io_uring_fds={sp.io_uring_fds}",
             f"Posture: Kthread={node.kthread_flag}, NoNewPrivs={posture.get('nnp', 0)}, Seccomp={posture.get('seccomp', 0)}, TracerPid={posture.get('tracer_pid', 0)}",
         ]
@@ -273,14 +273,19 @@ class ProcessesPageMixin:
             z1_lines.append(f"Why flagged: {sanitize_single_line(expl.why_flagged, escape_pango_xml=False, max_len=260)}")
         self._proc_detail_z1.set_text("\n".join(z1_lines))
 
-        codes = ", ".join(f"{f.code} ({f.mitre})" if f.mitre else f.code for f in node.findings) or "none"
-        pkg = node.vocab.package if node.vocab else ""
+        codes = ", ".join(
+            sanitize_single_line(f"{f.code} ({f.mitre})" if f.mitre else f.code, escape_pango_xml=False, max_len=64)
+            for f in node.findings
+        ) or "none"
+        pkg = sanitize_single_line(node.vocab.package if node.vocab else "", escape_pango_xml=False, max_len=64)
+        mem_mode_s = sanitize_single_line(node.mem_mode, escape_pango_xml=False, max_len=32)
+        tier_s = sanitize_single_line(expl.epistemic_tier, escape_pango_xml=False, max_len=8)
         z2_lines = [
             f"Executable: {sanitize_single_line(node.exe_path or 'unavailable', escape_pango_xml=False, max_len=180)}",
-            f"SHA-256: {node.exe_sha256 or 'not hashed'}",
-            f"Package: {pkg or 'none matched'}  |  Memory mode: {node.mem_mode}  |  Tier: {expl.epistemic_tier}",
+            f"SHA-256: {sanitize_single_line(node.exe_sha256 or 'not hashed', escape_pango_xml=False, max_len=80)}",
+            f"Package: {sanitize_single_line(pkg or 'none matched', escape_pango_xml=False, max_len=64)}  |  Memory mode: {mem_mode_s}  |  Tier: {tier_s}",
             f"Redacted args: {' '.join(node.argv_redacted[:12]) or '(none)'}",
-            f"Findings: {codes}",
+            f"Findings: {sanitize_single_line(codes, escape_pango_xml=False, max_len=180)}",
             f"Cross-view daemon: {'present' if self._proc_snap.hearthd_present else 'absent (procfs view only)'}",
             sanitize_single_line(expl.not_checked, escape_pango_xml=False, max_len=240),
         ]

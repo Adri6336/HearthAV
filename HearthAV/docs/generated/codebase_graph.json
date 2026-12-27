@@ -3502,7 +3502,7 @@
         "proc_inspect",
         "proc_inspect_rules"
       ],
-      "loc": 287,
+      "loc": 292,
       "long_functions": [],
       "name": "desktop_processes",
       "path": "HearthAV/src/desktop_ui/desktop_processes.py",
@@ -5620,7 +5620,7 @@
         "hearthshell_deobf_env",
         "hearthshell_translate_rules"
       ],
-      "loc": 1562,
+      "loc": 1620,
       "long_functions": [],
       "name": "hearthshell_python_ast",
       "path": "HearthAV/src/hearthshell/hearthshell_python_ast.py",
@@ -6870,7 +6870,7 @@
         "proc_inspect_rules",
         "proc_inspect_vocab"
       ],
-      "loc": 686,
+      "loc": 687,
       "long_functions": [],
       "name": "proc_inspect",
       "path": "HearthAV/src/monitoring/proc_inspect.py",
@@ -6900,7 +6900,7 @@
         "hearthshell_actionable",
         "hearthshell_lex"
       ],
-      "loc": 814,
+      "loc": 953,
       "long_functions": [],
       "name": "proc_inspect_rules",
       "path": "HearthAV/src/monitoring/proc_inspect_rules.py",
@@ -6930,7 +6930,7 @@
         "hearthshell_binary_explain",
         "proc_inspect_rules"
       ],
-      "loc": 591,
+      "loc": 619,
       "long_functions": [],
       "name": "proc_inspect_vocab",
       "path": "HearthAV/src/monitoring/proc_inspect_vocab.py",
