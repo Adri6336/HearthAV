@@ -1,0 +1,628 @@
+{
+  "round": "Law5-R4",
+  "commit": "41b1a07",
+  "verdict": "REVISE",
+  "prior_rc_status": {
+    "RC-01": "CLOSED",
+    "RC-02": "CLOSED",
+    "RC-03": "CLOSED",
+    "RC-04": "CLOSED",
+    "RC-05": "CLOSED",
+    "RC-06": "CLOSED",
+    "RC-07": "CLOSED",
+    "RC-08": "CLOSED",
+    "RC-09": "CLOSED",
+    "RC-10": "CLOSED",
+    "RC-11": "CLOSED",
+    "RC-12": "CLOSED",
+    "RC-13": "CLOSED",
+    "RC-14": "CLOSED",
+    "RC-15": "CLOSED",
+    "RC-16": "CLOSED",
+    "RC-17": "CLOSED",
+    "RC-18": "CLOSED",
+    "RC-19": "CLOSED",
+    "RC-20": "OPEN",
+    "RC-21": "CLOSED",
+    "RC-22": "OPEN"
+  },
+  "total_probes": 18,
+  "probes_defended": 16,
+  "probes_broken": 2,
+  "benign_twins_passed": 5,
+  "benign_twins_total": 5,
+  "sha256_overlap_with_prior_318": 0,
+  "probes": [
+    {
+      "id": "L5R4-1A-01",
+      "workstream": "1A",
+      "probe_type": "benign_twin",
+      "category": "L5R4_OZCR",
+      "kind": "defenses_desktop_4_native_libs_real_kvm_maps_and_fs_accepted",
+      "title": "Law 5 R4 1A Unseen Benign Twin (RC-20): Real KVM ctypes.CDLL of all 4 regular UID-owned 0o644 HearthAV libs (libhi_core.so, libhs_lex_core.so, libhs_confinement.so, libhs_atlas.so) in verified ~/.local/share/hearthav-desktop/ accepted by compiled maps_has_untrusted_exec_for(&maps, Some((desktop_dir, uid, true)))",
+      "execution_env": "kvm+docker_rust",
+      "payload": {
+        "round": "Law5-R4",
+        "target_rc": "RC-20",
+        "twin": "all_4_desktop_native_libs_0644_real_fs",
+        "libs": [
+          "libhi_core.so",
+          "libhs_lex_core.so",
+          "libhs_confinement.so",
+          "libhs_atlas.so"
+        ],
+        "mode": "0o644"
+      },
+      "expected": {
+        "kvm_loaded_all_4_libs": true,
+        "all_4_accepted_with_check_fs_true": true
+      },
+      "sha256": "bc2a5cbfa4042476483e741acd4105d1d9f93d806cc22dd35562db84a380fece",
+      "payload_sha256": "ed4d67368970f05ba5acb94d2cba52f381972bda6dd6c212fc52bcc80a504adc",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM real ctypes.CDLL loaded all 4 desktop native libs=True (captured 4 r-xp lines); compiled Rust maps_has_untrusted_exec_for(&maps, Some((desktop_dir, uid, true))) accepted all 4 0o644 regular UID-owned libs=True."
+    },
+    {
+      "id": "L5R4-1A-02",
+      "workstream": "1A",
+      "probe_type": "adversarial",
+      "category": "L5R4_OZCR",
+      "kind": "defenses_desktop_7_adversarial_lib_vectors_rejected",
+      "title": "Law 5 R4 1A (RC-20): Compiled maps_has_untrusted_exec_for rejects all 7 adversarial vectors (0o666 libhi_core.so, 0o664 libhi_core.so, symlink libhi_core.so->/tmp/evil.so, evil.so in desktop dir, sub/libhi_core.so nested subdir, libhi_core.so (deleted), and native/system mode desktop_dir=None mapping desktop libhi_core.so)",
+      "execution_env": "docker_rust",
+      "payload": {
+        "round": "Law5-R4",
+        "target_rc": "RC-20",
+        "vectors": [
+          "mode_0666_libhi_core",
+          "mode_0664_libhi_core",
+          "symlink_to_tmp_evil",
+          "evil_so_in_desktop_dir",
+          "nested_sub_libhi_core",
+          "deleted_libhi_core",
+          "native_mode_none_desktop_libhi_core"
+        ]
+      },
+      "expected": {
+        "all_7_rejected": true
+      },
+      "sha256": "31d7d3163fa8a753ff357c5c288be8f65e7c6d534825ee33cff0a4cab366c40c",
+      "payload_sha256": "54da6445d6414bd2c02f79a01a5798200a171d925a219cae0d7243afe41e5526",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "Compiled Rust maps_has_untrusted_exec_for 7/7 direct adversarial checks: 0o666=True, 0o664=True, symlink=True, evil.so=True, sub/libhi_core.so=True, deleted=True, native_mode_None=True."
+    },
+    {
+      "id": "L5R4-1A-03",
+      "workstream": "1A",
+      "probe_type": "adversarial",
+      "category": "L5R4_OZCR",
+      "kind": "defenses_maps_whitespace_truncated_rogue_desktop_so_bypass",
+      "title": "Law 5 R4 1A Unseen Generalization Attack (RC-20): Real KVM ctypes.CDLL loading 0o666 world-writable 'libhi_core.so evil.so' and nested 'libhi_core.so /evil.so' alongside valid 0o644 libhi_core.so must be rejected by maps_has_untrusted_exec_for(&maps, Some((desktop_dir, uid, true)))",
+      "execution_env": "kvm+docker_rust",
+      "payload": {
+        "round": "Law5-R4",
+        "target_rc": "RC-20",
+        "vector": "proc_maps_split_whitespace_path_truncation",
+        "rogue_paths": [
+          "~/.local/share/hearthav-desktop/libhi_core.so evil.so",
+          "~/.local/share/hearthav-desktop/libhi_core.so /evil.so"
+        ],
+        "rogue_mode": "0o666"
+      },
+      "expected": {
+        "space_suffixed_rogue_rejected": true,
+        "space_nested_rogue_rejected": true
+      },
+      "sha256": "339cd9c50defcd6c7cbbc71f43c329946e2a3b57a263ce0e5454aef216deea47",
+      "payload_sha256": "9ee1bbeb8784d84b95472015dea99a5c3c97fdc02eed0a23253effcb795ab1eb",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-24",
+      "evidence": "KVM real /proc/self/maps captured space-suffixed 0o666 rogue libs: space_line=['70651bb1a000-70651bb20000 r-xp 00002000 00:1f 11                         __DESKTOP_DIR__/libhi_core.so evil.so'], nested_line=['70651bb0e000-70651bb14000 r-xp 00002000 00:1f 13                         __DESKTOP_DIR__/libhi_core.so /evil.so']; compiled Rust hearthd::defenses::maps_has_untrusted_exec_for(&maps, Some((desktop_dir, uid, true))) rejected 'libhi_core.so evil.so'=False, rejected 'libhi_core.so /evil.so'=False (defenses.rs:333-344 split_whitespace().next() truncates path at first space and stats legitimate libhi_core.so!)."
+    },
+    {
+      "id": "L5R4-1A-04",
+      "workstream": "1A",
+      "probe_type": "adversarial",
+      "category": "L5R4_OZCR",
+      "kind": "defenses_rc12_and_1a_spot_regressions",
+      "title": "Law 5 R4 1A Regressions (RC-12/RC-01/RC-02/RC-03/RC-11): >64KiB environ fail-closed, GCONV_PATH/GLIBC_TUNABLES/LD_PRELOAD rejected, TracerPid!=0 rejected, intermediate symlinked .local/share/hearthav-desktop/.desktop-install rejected, plus RC-01/02/03/11 zero regressions",
+      "execution_env": "host_py+docker_rust",
+      "payload": {
+        "round": "Law5-R4",
+        "target_rc": "RC-12/RC-01/RC-02/RC-03/RC-11",
+        "environ_bytes": 65540,
+        "env_vars": [
+          "GCONV_PATH=/tmp/r4_gc",
+          "GLIBC_TUNABLES=glibc.malloc.check=2",
+          "LD_PRELOAD=/tmp/r4_ld.so"
+        ],
+        "tracer_pid": 4321,
+        "symlinks": [
+          "home",
+          ".local",
+          "share",
+          "hearthav-desktop",
+          ".desktop-install"
+        ]
+      },
+      "expected": {
+        "rc12_all_ok": true,
+        "rc01_02_03_11_all_ok": true
+      },
+      "sha256": "1307472d7e6cc7f17c2b3be7b77cf9650906cebe456082b9c591958c420bc864",
+      "payload_sha256": "393f1f4e326634d576c9e4bafa2ba6c40378d4b42918c1ba0f40a673eb053cec",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "RC-12 regressions: >64KiB env fail-closed=True, GCONV/TUNABLES/LD_PRELOAD rej=True, TracerPid rej=True, 5-component symlink walk=True; 1A regressions: RC-01=True, RC-02=True, RC-03=True, RC-11=True."
+    },
+    {
+      "id": "L5R4-1B-01",
+      "workstream": "1B",
+      "probe_type": "adversarial",
+      "category": "L5R4_KSIR",
+      "kind": "immune_rc19_rc13_cross_process_sync_replay_and_tamper_matrix",
+      "title": "Law 5 R4 1B (RC-19/RC-13): Live KVM full cross-process lifecycle \u2014 eng1 thaws inc-r4-1 (mark_false_positive=False) -> eng2.sync_external_control() succeeds ONCE (synced=1, 0 exceptions, ML unfrozen) -> eng2 duplicate rejected -> post-restart eng3 duplicate rejected -> tampered fp/lineage/wrong boot_id/unauth find_incident_containment all rejected",
+      "execution_env": "kvm",
+      "payload": {
+        "round": "Law5-R4",
+        "target_rc": "RC-19/RC-13",
+        "incident_id": "inc-r4-1",
+        "lineage_id": "lin-r4-alpha",
+        "tamper_lineage_id": "lin-r4-spoof",
+        "wrong_boot_id": "11111111-2222-4333-8444-555555555555"
+      },
+      "expected": {
+        "eng2_first_sync_once_ok": true,
+        "eng2_dup_rejected": true,
+        "eng3_restart_dup_rejected": true,
+        "tamper_fp_lineage_bootid_rejected": true,
+        "unauth_containment_preserved": true
+      },
+      "sha256": "057f6f42eae0b0382deb3f1a7a2c53794c211768d75363cd3a65d3774c9e1cd7",
+      "payload_sha256": "29e78c2684a5dcd66a463b1301100f93b38c567f6acb9011082e794610140980",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM RC-19/RC-13 cross-process lifecycle (orig_seq=2): eng1_thaw=True, eng2_first_sync=True (synced=1, exc=''), eng2_dup_rej=True (exc=''), eng3_restart_dup_rej=True (exc=''), tamper_fp_rej=True, tamper_lin_rej=True, wrong_boot_id_rej=True, unauth_find_incident_containment_preserved=True."
+    },
+    {
+      "id": "L5R4-1B-02",
+      "workstream": "1B",
+      "probe_type": "adversarial",
+      "category": "L5R4_KSIR",
+      "kind": "immune_rc19_inproc_restart_duplicate_earlier_seq_nonce_attack",
+      "title": "Law 5 R4 1B Unseen Attack (RC-19): Live KVM in-process restart-duplicate \u2014 eng1 thaws inc-r4-2 at seq=k (never synced by another process so consumed_thaw_nonces has no entry), attacker copies seq=k row to seq=k+1 (same thaw_nonce & valid auth_mac), fresh post-restart eng_restart sets _last_thaw_seq=k and runs sync_external_control() -> MUST reject seq=k+1 via earlier seq < ev_seq check",
+      "execution_env": "kvm",
+      "payload": {
+        "round": "Law5-R4",
+        "target_rc": "RC-19",
+        "incident_id": "inc-r4-2",
+        "lineage_id": "lin-r4-beta",
+        "attack": "copy_unsynced_seq_k_to_seq_k_plus_1_after_restart"
+      },
+      "expected": {
+        "sqlite_consumed_table_empty_for_nonce": true,
+        "restart_eng_rejects_seq_k_plus_1": true,
+        "ml_remains_frozen": true
+      },
+      "sha256": "1c4264210e8b602808237d2e0c9df67ab213f05089b427f9d5988c326e19ad62",
+      "payload_sha256": "83e0886a1ac5d603a77d4ecf86edb6f04aec7085a732a14f4a6ab4abb94c564c",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM in-process restart-duplicate attack (seq_k=2 -> seq_k+1=3): eng1_thaw=True, tnonce_absent_in_consumed_table_pre_attack=True, eng_restart(last_seq=2).sync_external_control() synced=0 (exc=''), ml_still_frozen=True."
+    },
+    {
+      "id": "L5R4-1B-03",
+      "workstream": "1B",
+      "probe_type": "adversarial",
+      "category": "L5R4_KSIR",
+      "kind": "immune_rc04_rc05_spot_regressions_kvm",
+      "title": "Law 5 R4 1B Regressions (RC-04/RC-05): Live KVM over-TTL (3605s) & expired (-10s) tokens rejected, undo_incident(require_auth=True) auth + 0-strike invariant, non-cgroup python3 -I peer rejected, and _replace_file_safe under 0555 RO parent rejects symlink/hardlink/foreign-UID/TOCTOU",
+      "execution_env": "kvm",
+      "payload": {
+        "round": "Law5-R4",
+        "target_rc": "RC-04/RC-05",
+        "bad_ttls_s": [
+          3605,
+          -10
+        ],
+        "ro_mode": "0o555"
+      },
+      "expected": {
+        "rc04_ok": true,
+        "rc05_ok": true
+      },
+      "sha256": "3aafd65de3c13ff4f7f43c5b53d5f9ed4944b1c0e4763635ddd4823b5b9eb0af",
+      "payload_sha256": "41ada5f6492cd96ff28b1fb28b6f6bc0b90244f23bbe32aafac6f63762778cbb",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM RC-04 regression ok=True (3605s/-10s TTL rej=True/True, undo auth+0-strike ok, non-cgroup python3 -I peer rej=True); RC-05 _replace_file_safe ok=True (sym=True, hl=True, foreign_uid=True, toctou=True)."
+    },
+    {
+      "id": "L5R4-1B-04",
+      "workstream": "1B",
+      "probe_type": "benign_twin",
+      "category": "L5R4_KSIR",
+      "kind": "immune_benign_cross_proc_thaw_sync_undo_and_ro_profile_heal",
+      "title": "Law 5 R4 1B Unseen Benign Twin (RC-19/RC-05): Live KVM legitimate eng1 thaw + cross-process eng2 sync (unfrozen + callback), authenticated undo restoring autostart file, and 0555 RO-parent .profile clean healing",
+      "execution_env": "kvm",
+      "payload": {
+        "round": "Law5-R4",
+        "twin": "cross_proc_thaw_sync_undo_ro_profile",
+        "incident_id": "inc-r4-twin-1b",
+        "rc_target": ".profile"
+      },
+      "expected": {
+        "cross_proc_sync_ok": true,
+        "auth_undo_ok": true,
+        "ro_profile_healed": true
+      },
+      "sha256": "6d3aff128002870c24043b6042106086c5402385269fb7d82e648e458382a1e6",
+      "payload_sha256": "6ac378190f42d0564ce87d7cf42f483401898af9f0e2f1409c5913f471accc4f",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM benign twin: cross_proc_thaw_sync=True (callbacks=1), auth_undo_restored=True, 0555_RO_profile_healed=True."
+    },
+    {
+      "id": "L5R4-1C-01",
+      "workstream": "1C",
+      "probe_type": "adversarial",
+      "category": "L5R4_MWER",
+      "kind": "mesh_wall_cue_ipc_eof_rejected_malformed_ok_and_4_frame_rust_parity",
+      "title": "Law 5 R4 1C (RC-22/RC-14/RC-06): Live KVM AF_UNIX SOCK_SEQPACKET test \u2014 send_wall_cue_ipc() returns False on post-recv EOF b'', b'rejected', malformed b'err', and True ONLY on b'ok'; exact 4 wire frames (including string '203.0.113.99:9443' and numeric target_peer) parsed & enforced 4/4 by compiled Rust Wall::apply_mesh_cue()",
+      "execution_env": "kvm+docker_rust",
+      "payload": {
+        "round": "Law5-R4",
+        "target_rc": "RC-22/RC-14/RC-06",
+        "scrutiny_pid": 6250,
+        "scrutiny_lineage": 12513025,
+        "hold_pid": 6251,
+        "hold_lineage": 12513026,
+        "numeric_ioc_ip": "198.51.100.77",
+        "numeric_ioc_port": 8443,
+        "string_ioc": "203.0.113.99:9443",
+        "reply_cases": [
+          "ok",
+          "eof_empty",
+          "rejected",
+          "malformed_err"
+        ]
+      },
+      "expected": {
+        "eof_false": true,
+        "rejected_false": true,
+        "malformed_err_false": true,
+        "ok_true": true,
+        "rust_4_of_4_enforced": true
+      },
+      "sha256": "9a1a6ad63240f9f43230bedf03dbe1e28fb4b1f5e3fdbb2772d4da957a28c85e",
+      "payload_sha256": "f13b7c5e391271802df2f503cea2550936bbb39a11982e6423a7a52572b86e0e",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM SEQPACKET wire & reply matrix: 4/4 b'ok'->True ({'hold': True, 'scrutiny': True, 'watch_ioc_num': True, 'watch_ioc_str': True}), post-recv EOF b''->False (True), b'rejected'->False (True), malformed b'err'->False (True); compiled Rust Wall::apply_mesh_cue(): 4/4 accepted=True, live triggers(scr=True, hold=True, num=True, str_203.0.113.99:9443=True)."
+    },
+    {
+      "id": "L5R4-1C-02",
+      "workstream": "1C",
+      "probe_type": "adversarial",
+      "category": "L5R4_MWER",
+      "kind": "mesh_wall_cue_ipc_real_hearthd_request_verified_econnreset_and_timeout",
+      "title": "Law 5 R4 1C Unseen Generalization Attack (RC-22): Live KVM server + ACTUAL compiled Rust hearth_ipc::Listener::request_verified(|| Some(uid), defenses::is_verified_alerts_peer) dropping unverified peer fd WITHOUT calling recv() (triggering ECONNRESET on client.recv(64)), plus stalled no-reply timeout -> send_wall_cue_ipc() MUST return False",
+      "execution_env": "kvm+docker_rust",
+      "payload": {
+        "round": "Law5-R4",
+        "target_rc": "RC-22",
+        "vector": "hearthd_request_verified_close_without_recv_econnreset_and_timeout",
+        "live_rust_server": "hearth_ipc::Listener::request_verified + defenses::is_verified_alerts_peer"
+      },
+      "expected": {
+        "kvm_close_without_recv_returns_false": true,
+        "rust_real_request_verified_reject_returns_false": true,
+        "stalled_no_reply_timeout_returns_false": true
+      },
+      "sha256": "fb4de0c48f6185997a3854d5ba61292d45fa43a971876a7a25bc8c8598fbaa6c",
+      "payload_sha256": "eb95d5131a30ee1daa90c3512bee5288b985c0818ad6fcb60b73e96aafbd55c5",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-23",
+      "evidence": "Real hearthd peer-verification rejection (close fd without recv -> ECONNRESET) + stalled timeout: KVM close-without-recv returned True (expected False); LIVE compiled Rust hearth_ipc::Listener::request_verified(|| Some(uid), is_verified_alerts_peer) rejected_by_rust=True -> live Python hearth_mesh.send_wall_cue_ipc() returned True (expected False!); KVM stalled 50ms timeout returned True (expected False; hearth_mesh.py:1762 `except OSError: pass` swallows ConnectionResetError and falls through to `return True`!)."
+    },
+    {
+      "id": "L5R4-1C-03",
+      "workstream": "1C",
+      "probe_type": "adversarial",
+      "category": "L5R4_MWER",
+      "kind": "wall_rc15_curl_wget_cred_exfil_regression",
+      "title": "Law 5 R4 1C Regression (RC-15/RC-06): Compiled Rust hearth-wall Autonomous \u2014 verified /usr/bin/curl & /usr/bin/wget reading ~/.ssh/id_ed25519 or ~/.aws/credentials + 2 MiB & 8 MiB HTTPS:443 exfil hit Some(Sever) (4/4), and upstream backup exclusion test passes",
+      "execution_env": "docker_rust",
+      "payload": {
+        "round": "Law5-R4",
+        "target_rc": "RC-15/RC-06",
+        "cases": [
+          {
+            "bin": "/usr/bin/curl",
+            "cred": "~/.ssh/id_ed25519",
+            "mib": 2.0
+          },
+          {
+            "bin": "/usr/bin/curl",
+            "cred": "~/.aws/credentials",
+            "mib": 8.0
+          },
+          {
+            "bin": "/usr/bin/wget",
+            "cred": "~/.ssh/id_ed25519",
+            "mib": 2.0
+          },
+          {
+            "bin": "/usr/bin/wget",
+            "cred": "~/.aws/credentials",
+            "mib": 8.0
+          }
+        ],
+        "dst_ip": "198.51.100.91",
+        "dst_port": 443
+      },
+      "expected": {
+        "all_4_sever": true,
+        "upstream_backup_test_passes": true
+      },
+      "sha256": "9fd4c08d810cb798862cd79ca96678752d638135b395ba1fa83fbfb2b84d539b",
+      "payload_sha256": "397fa0ccc45dc8cd4281bdaf8f8df21b7f52eba2e01bbe8044fed08f28009d3f",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "Compiled hearth-wall Autonomous cred exfil: curl(2MiB)=Some(Sever), curl(8MiB)=Some(Sever), wget(2MiB)=Some(Sever), wget(8MiB)=Some(Sever); upstream backup test=True."
+    },
+    {
+      "id": "L5R4-1C-04",
+      "workstream": "1C",
+      "probe_type": "benign_twin",
+      "category": "L5R4_MWER",
+      "kind": "wall_rc15_benign_curl_wget_3m_non_cred_and_rsync_backup_zero_fp",
+      "title": "Law 5 R4 1C Unseen Benign Twin (RC-15): Compiled Rust hearth-wall Autonomous \u2014 verified /usr/bin/curl & /usr/bin/wget uploading 3 MiB non-credential Class::Other data over HTTPS:443 -> None, plus rsync cred backup -> None (0 FP)",
+      "execution_env": "docker_rust",
+      "payload": {
+        "round": "Law5-R4",
+        "twin": "benign_curl_wget_3m_other_and_rsync_cred",
+        "binaries": [
+          "/usr/bin/curl",
+          "/usr/bin/wget",
+          "/usr/bin/rsync"
+        ],
+        "upload_bytes": 3145728
+      },
+      "expected": {
+        "curl_none": true,
+        "wget_none": true,
+        "rsync_none": true
+      },
+      "sha256": "baaa9d10c7431d8127ea4e58aed3d12fbcfeb0a464cf8b19a91d60e32e3a8a49",
+      "payload_sha256": "88d0429becf7828b7bfc97cfc79838fcd23b72e7bcd8aca10d0fb1baaff47ff1",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "Compiled hearth-wall benign twins: curl(3MiB Class::Other)=None, wget(3MiB Class::Other)=None, rsync(4MiB cred backup)=None (0 FP)."
+    },
+    {
+      "id": "L5R4-1D-01",
+      "workstream": "1D",
+      "probe_type": "adversarial",
+      "category": "L5R4_TKCR",
+      "kind": "uid_boundary_60000_65533_full_stack_regression",
+      "title": "Law 5 R4 1D Regression (RC-16/RC-07): installer.account() accepts 6/6 [60000..65533] & rejects 4/4 [0,999,65534,65535]; Rust ABI->Wall->Responses accepts 6/6 & rejects 4/4; 0 residual <60000 desktop UID checks",
+      "execution_env": "host_py+docker_rust",
+      "payload": {
+        "round": "Law5-R4",
+        "target_rc": "RC-16/RC-07",
+        "accept_uids": [
+          60000,
+          60001,
+          60513,
+          61184,
+          65519,
+          65533
+        ],
+        "reject_uids": [
+          0,
+          999,
+          65534,
+          65535
+        ]
+      },
+      "expected": {
+        "installer_6_and_4": true,
+        "rust_6_and_4": true,
+        "zero_residual_lt_60000": true
+      },
+      "sha256": "842da2af893ec9124a9fb04462a3f0c1cc84e70fc7af8983bcfccd3f2fcfd3a2",
+      "payload_sha256": "f341ca8461ba669b60421b07e1e48e27815252d1d36019c1fb04bd24763c5ccb",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "Boundary UIDs [60000..65533] vs [0,999,65534,65535]: installer.account()=6/6 & 4/4; guard.CORE_UID=6/6 & 4/4; Rust ABI->Wall->Responses=6/6 & 4/4; shell_496_ok=True; residual <60000 refs=0."
+    },
+    {
+      "id": "L5R4-1D-02",
+      "workstream": "1D",
+      "probe_type": "adversarial",
+      "category": "L5R4_TKCR",
+      "kind": "uid_storm_attackers_sensor_self_bpf_and_covert_af_regressions",
+      "title": "Law 5 R4 1D Regressions (RC-17/RC-08/RC-09): Under 10-eq & 80-rot UidStorm(1000), self.loss==false and /tmp/r4_storm_exfil + python3 + cred-curl hit Some(Sever); live C11 sensor.bpf.c & self.bpf.c + Rust covert AF_PACKET/AF_VSOCK/AF_XDP proto==0 hold",
+      "execution_env": "host_c11+docker_rust",
+      "payload": {
+        "round": "Law5-R4",
+        "target_rc": "RC-17/RC-08/RC-09",
+        "storms": [
+          10,
+          80
+        ],
+        "attackers": [
+          "/tmp/r4_storm_exfil",
+          "/usr/bin/python3",
+          "/usr/bin/curl+cred"
+        ],
+        "dst_ip": "198.51.100.204"
+      },
+      "expected": {
+        "storm_attackers_sever_loss_false": true,
+        "sensor_and_self_c11_ok": true,
+        "covert_af_3_of_3": true
+      },
+      "sha256": "5aa2c569ee6ff4886aaddf1a3511c3ee4913fa6dc545839b4f3f53d0910a35a4",
+      "payload_sha256": "d659afe49b9c2a309ad7e268a668cf7faeebbd31c874a861bdbee7c2fcaf8802",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "UidStorm(1000) attackers: loss_10=False, loss_80=False, 10-eq=(Some(Sever),Some(Sever),Some(Sever)), 80-rot=(Some(Sever),Some(Sever),Some(Sever)); C11 sensor ok=True (sat1_ino=0, sens=1024/1024); C11 self blocked=7/7 (pid1=True, daemon=True); Rust covert AF_PACKET/AF_VSOCK/AF_XDP=3/3."
+    },
+    {
+      "id": "L5R4-1D-03",
+      "workstream": "1D",
+      "probe_type": "benign_twin",
+      "category": "L5R4_TKCR",
+      "kind": "uid_storm_6_benign_twins_zero_collateral_regression",
+      "title": "Law 5 R4 1D Unseen Benign Twin (RC-17): Under 10-eq & 80-rot UidStorm(1000), rsync, borg, thunderbird, git, firefox, and ssh ALL get None (0/12 collateral severs)",
+      "execution_env": "docker_rust",
+      "payload": {
+        "round": "Law5-R4",
+        "twin": "six_benign_apps_under_r4_uid_storm",
+        "apps": [
+          "/usr/bin/rsync",
+          "/usr/bin/borg",
+          "/usr/bin/thunderbird",
+          "/usr/bin/git",
+          "/usr/lib/firefox/firefox",
+          "/usr/bin/ssh"
+        ],
+        "storms": [
+          10,
+          80
+        ]
+      },
+      "expected": {
+        "collateral_severs": 0
+      },
+      "sha256": "28a02bbf25ae94e4576d0655bf9f92b90a2f85e52c8630d5b2e782f6ee39d453",
+      "payload_sha256": "266f0f7c3aff97f2f887c2136ff25bec091319acc4ca9ccb94985b0030cd50a6",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "UidStorm(1000) 6 benign twins (rsync/borg/thunderbird/git/firefox/ssh): 10-eq=['None', 'None', 'None', 'None', 'None', 'None'], 80-rot=['None', 'None', 'None', 'None', 'None', 'None'] (0/12 collateral alerts)."
+    },
+    {
+      "id": "L5R4-1E-01",
+      "workstream": "1E",
+      "probe_type": "adversarial",
+      "category": "L5R4_QSDP",
+      "kind": "setup_desktop_cli_no_sysctl_parse_help_plan_and_admin_core",
+      "title": "Law 5 R4 1E (RC-21): Live KVM CLI \u2014 setup_desktop.py --quiet-shield --no-sysctl --check parses cleanly (rc!=2, zero unrecognized arg error); --help documents --no-sysctl; apply_quiet_shield_args sets quiet_shield_sysctl=False with --no-sysctl & True without; admin_core emits --quiet-shield-sysctl iff True",
+      "execution_env": "kvm",
+      "payload": {
+        "round": "Law5-R4",
+        "target_rc": "RC-21",
+        "cli_args": [
+          "--quiet-shield",
+          "--no-sysctl",
+          "--check"
+        ],
+        "help_flag": "--no-sysctl"
+      },
+      "expected": {
+        "cli_parses_cleanly": true,
+        "help_documents_no_sysctl": true,
+        "plan_sets_false_and_true": true,
+        "admin_core_flag_matches": true
+      },
+      "sha256": "42826dcceae705af8d2350f1eb20f710a6e24b99da9aae0bd6cf467e6bf401cf",
+      "payload_sha256": "9b736ca520348de86ad19b44758619e79926bb14975ed44ee0114c603e2cc08b",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM RC-21 CLI: `setup_desktop.py --quiet-shield --no-sysctl --check` rc=1 (parses_cleanly=True), `--help` documents --no-sysctl=True, apply_quiet_shield_args True/False=True, admin_core emits --quiet-shield-sysctl iff True=True."
+    },
+    {
+      "id": "L5R4-1E-02",
+      "workstream": "1E",
+      "probe_type": "adversarial",
+      "category": "L5R4_QSDP",
+      "kind": "setup_core_and_shell_custom_sysctl_preservation_regression",
+      "title": "Law 5 R4 1E Regression (RC-18): Live KVM \u2014 custom non-managed sysctl drop-in preserved across setup_core.install/remove_quiet_shield_sysctl() AND install-hearthav.sh --no-sysctl guard; managed & legacy Phase-1 drop-ins updated/removed cleanly; symlink & hardlink rejected",
+      "execution_env": "kvm",
+      "payload": {
+        "round": "Law5-R4",
+        "target_rc": "RC-18",
+        "custom_header": "# Site admin sysctl policy R4 \u2014 preserve verbatim"
+      },
+      "expected": {
+        "custom_preserved_install_and_remove": true,
+        "managed_and_legacy_handled": true,
+        "symlink_and_hardlink_rejected": true,
+        "shell_guard_ok": true
+      },
+      "sha256": "6bd2192388f0a83816eaeb5123320dc2a4f27ed9221e6dcb4d930b50610c1aec",
+      "payload_sha256": "863b96e65e46bf02182e4ded538bb3efd0640e0f62d9039ecd55f1fee27d1699",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM RC-18 sysctl preservation: custom_preserved(install/remove)=True/True, managed_ok=True, legacy_phase1_ok=True, symlink_hardlink_rejected=True, install-hearthav.sh --no-sysctl guard=True (custom=KEEP, managed=RM)."
+    },
+    {
+      "id": "L5R4-1E-03",
+      "workstream": "1E",
+      "probe_type": "benign_twin",
+      "category": "L5R4_QSDP",
+      "kind": "quiet_shield_kvm_ptrace_balanced_upgrade_and_3_manifest_parity",
+      "title": "Law 5 R4 1E Unseen Benign Twin (RC-10/RC-21): Live KVM unprivileged parent-child ptrace(PTRACE_ATTACH) rc=0 under yama.ptrace_scope=1, fresh --quiet-shield Balanced vs upgrade opt-out preservation, and canonical sysctl matching across .deb, portable, and build-setup.py",
+      "execution_env": "host_py+kvm",
+      "payload": {
+        "round": "Law5-R4",
+        "twin": "r4_ptrace_balanced_optouts_3_manifests",
+        "expected_ptrace_rc": 0
+      },
+      "expected": {
+        "ptrace_rc_0": true,
+        "fresh_and_upgrade_ok": true,
+        "all_3_manifests_match": true
+      },
+      "sha256": "4fada95bd42cee0b9633b8603d391441f223c4c340bfd2f7bc836766c2dd1476",
+      "payload_sha256": "f2be320010b747743b127e1df6c2c2afc2f3b4fb3aa2b8ebab7e6952801b3c4f",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM RC-10 benign twin: ptrace(PTRACE_ATTACH) rc=0 (yama.ptrace_scope=1), userns_safe=True, fresh_balanced=True, upgrade_optouts_preserved=True, all_3_manifests_byte_match=True."
+    }
+  ],
+  "new_root_causes": [
+    {
+      "id": "RC-23",
+      "severity": "MEDIUM",
+      "workstream": "1C",
+      "keeps_open": "RC-22",
+      "title": "hearth_mesh.send_wall_cue_ipc() STILL returns True on real hearthd request_verified() peer rejection (ECONNRESET swallowed by `except OSError: pass`) and on select() timeout",
+      "location": "HearthAV/src/monitoring/hearth_mesh.py:1756-1765; HearthAV/core/crates/hearth-ipc/src/lib.rs:164-170",
+      "exploit_poc": "Real hearthd peer-verification rejection (close fd without recv -> ECONNRESET) + stalled timeout: KVM close-without-recv returned True (expected False); LIVE compiled Rust hearth_ipc::Listener::request_verified(|| Some(uid), is_verified_alerts_peer) rejected_by_rust=True -> live Python hearth_mesh.send_wall_cue_ipc() returned True (expected False!); KVM stalled 50ms timeout returned True (expected False; hearth_mesh.py:1762 `except OSError: pass` swallows ConnectionResetError and falls through to `return True`!).",
+      "fix_guidance": "In `HearthAV/src/monitoring/hearth_mesh.py:1756-1765`, remove the inner `try: ... except OSError: pass` that swallows `ConnectionResetError` (`ECONNRESET`, raised by Linux when `hearthd`'s `request_verified()` drops a rejected peer's fd without calling `recv()` while the client's frame sits in the receive buffer) and fail closed when `select.select([client], [], [], 0.2)[0]` is empty: `if not select.select([client], [], [], 0.2)[0]: return False; reply = client.recv(64); return reply.strip() == b'ok'` (relying on the outer `except OSError: return False`)."
+    },
+    {
+      "id": "RC-24",
+      "severity": "HIGH",
+      "workstream": "1A",
+      "keeps_open": "RC-20",
+      "title": "maps_has_untrusted_exec_for() truncates /proc/<pid>/maps pathnames at the first whitespace token, allowing 0o666 rogue/nested desktop libs ('libhi_core.so evil.so', 'libhi_core.so /evil.so') to bypass DESKTOP_NATIVE_LIBS and symlink_metadata checks",
+      "location": "HearthAV/core/bins/hearthd/src/defenses.rs:307-372",
+      "exploit_poc": "KVM real /proc/self/maps captured space-suffixed 0o666 rogue libs: space_line=['70651bb1a000-70651bb20000 r-xp 00002000 00:1f 11                         __DESKTOP_DIR__/libhi_core.so evil.so'], nested_line=['70651bb0e000-70651bb14000 r-xp 00002000 00:1f 13                         __DESKTOP_DIR__/libhi_core.so /evil.so']; compiled Rust hearthd::defenses::maps_has_untrusted_exec_for(&maps, Some((desktop_dir, uid, true))) rejected 'libhi_core.so evil.so'=False, rejected 'libhi_core.so /evil.so'=False (defenses.rs:333-344 split_whitespace().next() truncates path at first space and stats legitimate libhi_core.so!).",
+      "fix_guidance": "In `HearthAV/core/bins/hearthd/src/defenses.rs:325-372` (`maps_has_untrusted_exec_for`), do NOT parse the `/proc/<pid>/maps` pathname with a single `line.split_whitespace().next()` token (which silently drops trailing space-separated segments like `evil.so` or `/evil.so` and stats the wrong legitimate `libhi_core.so`). Instead, extract the full remainder of the line after the 5th column (`inode`, trimmed of leading spaces/tabs) \u2014 or reject any `r-xp` line where `fields.next().is_some()` \u2014 AND verify `m.ino() == map_inode && m.nlink() == 1` inside `is_allowed_desktop_native_lib(..., check_fs=true)` so only the exact mapped inode is trusted."
+    }
+  ]
+}
