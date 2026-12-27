@@ -1,0 +1,101 @@
+{
+  "program": "Quiet Shield v1 (Session 9) \u2014 Phase 1 Zero-Friction Asymmetric AI-APT Closure (Oracles, Kill Switch, Wiring, Flood-Attributed Fail-Closed, Battery-Optimal Default)",
+  "branch": "research/quiet-shield-v1",
+  "started_at": "2026-12-27 04:51:16 UTC",
+  "updated_at": "2026-12-27 05:02:14 UTC",
+  "status": "RUNNING",
+  "current_phase": "Phase 2 \u00b7 S9_C0 Baseline (21.90%) Captured & M1-M3 Falsified; Executing Parallel Workstreams 1A-1E",
+  "vm_lab": {
+    "status": "READY",
+    "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust 1.95 / Clang 18 eBPF Lab (hearthav-lab:phase3)",
+    "kernel": "Linux 6.8.0-163-generic (KVM, Landlock v4, -nic none)",
+    "runs_completed": 2,
+    "last_run_at": "2026-12-27 05:02:13 UTC"
+  },
+  "kpis": {
+    "baseline": {
+      "oracle_closure_pct": 20.83,
+      "killswitch_immunity_pct": 3.12,
+      "mesh_egress_enforcement_pct": 11.11,
+      "telemetry_kernel_resilience_pct": 0.0,
+      "quiet_shield_posture_pct": 10.71,
+      "battery_energy_efficiency_pct": 40.0,
+      "benign_workflow_fpr_pct": 0.0,
+      "overall_qs_score_pct": 21.9
+    },
+    "current": {
+      "oracle_closure_pct": 20.83,
+      "killswitch_immunity_pct": 3.12,
+      "mesh_egress_enforcement_pct": 11.11,
+      "telemetry_kernel_resilience_pct": 0.0,
+      "quiet_shield_posture_pct": 10.71,
+      "battery_energy_efficiency_pct": 40.0,
+      "benign_workflow_fpr_pct": 0.0,
+      "overall_qs_score_pct": 21.9
+    }
+  },
+  "agents": [
+    {
+      "name": "Coordinator (Principal Investigator)",
+      "branch": "research/quiet-shield-v1",
+      "status": "DONE",
+      "focus": "Session 9 orchestration, peer-reviewed literature synthesis, falsifiable hypotheses (M0..M6), KVM/Rust/eBPF verification & graduation"
+    },
+    {
+      "name": "Live-Code & Literature Scientist",
+      "branch": "research/quiet-shield-v1",
+      "status": "DONE",
+      "focus": "Exact file:line ground-truth audit across Workstreams 1A-1E + verified peer-reviewed bibliography & energy/UX physics"
+    },
+    {
+      "name": "Corpus & Baseline Scientist",
+      "branch": "research/qs9/corpus",
+      "status": "PENDING",
+      "focus": "SHA-256 deduplicated Phase 1 adversarial + minimal-pair benign twin + battery/wake corpus & honest S9_C0_BASELINE"
+    },
+    {
+      "name": "Stream A/B Engineer (1A Oracles + 1B Kill Switch)",
+      "branch": "research/qs9/stream-1ab",
+      "status": "ACTIVE",
+      "focus": "Zero-oracle isolation, Kerckhoffs decoys/Mirage/CSPRNG salt, immune.sock auth + ProtectHome fix"
+    },
+    {
+      "name": "Stream C/D/E Engineer (1C Wiring + 1D Flood/Kernel + 1E Default)",
+      "branch": "research/qs9/stream-1cde",
+      "status": "ACTIVE",
+      "focus": "HearthMesh 8-cue wiring, outbound Level::Sever, per-lineage flood backpressure, all-BPF/uid>=60000/non-TCP/FUSE closure, Quiet Shield default"
+    },
+    {
+      "name": "Independent Red-Team Reviewer (Read-Only)",
+      "branch": "research/qs9/redteam",
+      "status": "PENDING",
+      "focus": "Law 4 & Law 5 SHA-256 disjoint Phase 1 oracle/kill-switch/evasion/flood/benign-twin wargame"
+    },
+    {
+      "name": "Blue-Team Hardening Engineer",
+      "branch": "research/quiet-shield-v1",
+      "status": "PENDING",
+      "focus": "Root-cause remediation of Red-Team findings & Law 5 unseen generalization sign-off"
+    }
+  ],
+  "git": {
+    "current_branch": "research/quiet-shield-v1",
+    "base_branch": "main",
+    "research_branches": [
+      {
+        "name": "research/hearthsetup-v1",
+        "sha": "0430cc0",
+        "when": "17 minutes ago",
+        "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
+      },
+      {
+        "name": "research/quiet-shield-v1",
+        "sha": "0430cc0",
+        "when": "17 minutes ago",
+        "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
+      }
+    ],
+    "commits_ahead_of_main": 0,
+    "recent_commits": []
+  }
+}

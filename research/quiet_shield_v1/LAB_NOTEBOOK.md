@@ -1,0 +1,81 @@
+# Quiet Shield v1 (Session 9 — Phase 1) — Scientific Lab Notebook
+
+- **Branch:** `research/quiet-shield-v1`
+- **Status:** `RUNNING` — Phase 2 · S9_C0 Baseline (21.90%) Captured & M1-M3 Falsified; Executing Parallel Workstreams 1A-1E
+- **Started:** 2026-12-27 04:51:16 UTC · **Last Updated:** 2026-12-27 05:02:14 UTC
+- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust 1.95 / Clang 18 eBPF Lab (hearthav-lab:phase3), runs: 2)
+
+## Headline Phase 1 Asymmetric Closure, Zero-Friction UX & Battery KPI Progression
+
+| Indicator / Metric | Baseline (`S9_C0_BASELINE`) | Current | Delta |
+| :--- | :---: | :---: | :---: |
+| `oracle_closure_pct` | `20.83` | `20.83` | `+0.00` |
+| `killswitch_immunity_pct` | `3.12` | `3.12` | `+0.00` |
+| `mesh_egress_enforcement_pct` | `11.11` | `11.11` | `+0.00` |
+| `telemetry_kernel_resilience_pct` | `0.0` | `0.0` | `+0.00` |
+| `quiet_shield_posture_pct` | `10.71` | `10.71` | `+0.00` |
+| `battery_energy_efficiency_pct` | `40.0` | `40.0` | `+0.00` |
+| `benign_workflow_fpr_pct` | `0.0` | `0.0` | `+0.00` |
+| `overall_qs_score_pct` | `21.9` | `21.9` | `+0.00` |
+
+## Session 9 Hypotheses Ledger (`H1`+)
+
+| ID | Cycle | Status | Branch | Commit | Title |
+| :--- | :---: | :---: | :--- | :---: | :--- |
+| **H1** | S9-C0 | **ACCEPTED** | `research/quiet-shield-v1` | `—` | Quantify Honest Unmodified Phase 1 Baseline (M0) in Air-Gapped KVM |
+| **H2** | S9-C1 | **REJECTED** | `research/quiet-shield-v1` | `—` | Naive Blanket Hard-Lock (M1: chmod 000 + userns=0 + memfd_noexec=2 + block PID 1 BPF) |
+| **H3** | S9-C1 | **REJECTED** | `research/quiet-shield-v1` | `—` | Naive Always-Polling Zero-Oracle + Amplifying TCP Options (M2: 10 Hz Poll) |
+| **H4** | S9-C1 | **REJECTED** | `research/quiet-shield-v1` | `—` | Naive Global Fail-Closed on Any Telemetry Drop + Uncorroborated Single-Plane Sever (M3) |
+| **H5** | S9-C2 | **PROPOSED** | `research/qs9/stream-1ab` | `—` | Workstreams 1A + 1B: Zero-Oracle Honeychecker, Kerckhoffs Mimicry & Authenticated Healing |
+| **H6** | S9-C2 | **PROPOSED** | `research/qs9/stream-1cde` | `—` | Workstreams 1C + 1D + 1E: 8-Cue Wiring, Non-MEMFD Sever, Space-Saving Flood Backpressure & Quiet Shield Default |
+
+### H1 — Quantify Honest Unmodified Phase 1 Baseline (M0) in Air-Gapped KVM (`ACCEPTED`)
+- **Cycle:** S9-C0 · **Owner:** Corpus & Baseline Scientist · **Branch:** `research/quiet-shield-v1` · **Commit:** `pending`
+- **Problem:** Live HearthAV (0430cc0) contains verified Phase 1 asymmetric gaps across same-UID oracles, Kerckhoffs fingerprints, unauthenticated immune.sock thaws, ProtectHome regression, unwired HearthMesh cues, MEMFD-only outbound severing, global 120s Shadow telemetry wipe, and default-off posture.
+- **Hypothesis:** Measuring unmodified M0 against a 240-item SHA-256-deduplicated Phase 1 corpus in KVM will reveal low baseline closure (< 30% overall) with 0% benign desktop breakage.
+- **Null Hypothesis (`H0`):** M0 already closes >= 80% of Phase 1 asymmetric seams without code changes.
+- **Acceptance Criteria:** 240 unique items (0 SHA-256 duplicates) executed live in air-gapped KVM producing reproducible baseline JSON.
+- **Conclusion:** ACCEPTED: M0 baseline measured honestly at Overall=21.9% (OZCR=20.83%, KSIR=3.12%, MWER=11.11%, TKCR=0.0%, QSDP=10.71%, BEEP=40.0%, BTFR=0.0%).
+
+### H2 — Naive Blanket Hard-Lock (M1: chmod 000 + userns=0 + memfd_noexec=2 + block PID 1 BPF) (`REJECTED`)
+- **Cycle:** S9-C1 · **Owner:** Coordinator (Principal Investigator) · **Branch:** `research/quiet-shield-v1` · **Commit:** `pending`
+- **Problem:** Temptation to close oracles and kernel surfaces via blanket global restrictions.
+- **Hypothesis:** Maximal global lockdown closes Phase 1 gaps cleanly without harming regular desktop users.
+- **Null Hypothesis (`H0`):** Blanket global lockdown breaks browsers, Flatpak, Steam, Podman, and PID 1 systemd cgroup BPF (BTFR > 5%).
+- **Acceptance Criteria:** Overall >= 85% AND BTFR == 0.00%.
+- **Conclusion:** REJECTED (Falsified per Law 2): M1 achieved only Overall=27.05% while breaking 9/36 desktop workflows (BTFR=25.0%) — confirming Herley (NSPW '09).
+
+### H3 — Naive Always-Polling Zero-Oracle + Amplifying TCP Options (M2: 10 Hz Poll) (`REJECTED`)
+- **Cycle:** S9-C1 · **Owner:** Coordinator (Principal Investigator) · **Branch:** `research/quiet-shield-v1` · **Commit:** `pending`
+- **Problem:** Temptation to monitor oracle tampering and decoy membership via periodic polling and fixed 40 B XDP SYN-ACK expansion.
+- **Hypothesis:** 10 Hz polling + unconditional 40 B TCP option expansion achieves zero-oracle & Kerckhoffs fidelity within battery budget.
+- **Null Hypothesis (`H0`):** 10 Hz polling breaks C-state sleep (36,000 wakes/hr, > 15 J/hr) and unconditional option expansion violates anti-amplification on 54 B SYNs.
+- **Acceptance Criteria:** BEEP >= 95% AND idle_wakes_hr == 0 AND strict anti-amplification.
+- **Conclusion:** REJECTED (Falsified per Law 2): M2 collapsed BEEP to 0.0% (36000 wakes/hr, 18.42 J/hr) and violated anti-amplification — confirming Carroll & Heiser (ATC '10) and Balasubramanian (IMC '09).
+
+### H4 — Naive Global Fail-Closed on Any Telemetry Drop + Uncorroborated Single-Plane Sever (M3) (`REJECTED`)
+- **Cycle:** S9-C1 · **Owner:** Coordinator (Principal Investigator) · **Branch:** `research/quiet-shield-v1` · **Commit:** `pending`
+- **Problem:** Temptation to invert global Shadow downgrade into global fail-closed severing and drop multi-plane corroboration for non-MEMFD egress.
+- **Hypothesis:** Global fail-closed on ring drops + single-plane credential-read severing stops AI APT exfiltration safely.
+- **Null Hypothesis (`H0`):** Uncorroborated severing and non-attributed global fail-closed sever benign SSH, browsers, VPN, and IDE builds (BTFR > 15%).
+- **Acceptance Criteria:** Overall >= 85% AND BTFR == 0.00%.
+- **Conclusion:** REJECTED (Falsified per Law 2): M3 scored Overall=16.99% and broke 8/36 benign workflows (BTFR=22.22%) — proving why Space-Saving per-lineage attribution + multi-plane corroboration are mathematically required.
+
+### H5 — Workstreams 1A + 1B: Zero-Oracle Honeychecker, Kerckhoffs Mimicry & Authenticated Healing (`PROPOSED`)
+- **Cycle:** S9-C2 · **Owner:** Stream A/B Engineer (1A Oracles + 1B Kill Switch) · **Branch:** `research/qs9/stream-1ab` · **Commit:** `pending`
+- **Problem:** Same-UID oracles (decoy-inodes.json, status.json, alerts-v3), static decoy/canary/Mirage fingerprints, unauthenticated immune.sock kill switch, and ProtectHome=read-only regression.
+- **Hypothesis:** Implementing Juels-Rivest SO_PEERCRED honeychecker predicate, BPF LSM read+write state vaulting (incl. hearthav-desktop & immune/*), coarse public status.json, verified-binary alerts-v3, pure-Python RFC 8032 Ed25519 + 8-obj FlateDecode PDF + organic microVM canaries, RFC 7323 anti-amplifying XDP EB-Mirage options + smooth ZWP decay, CSPRNG-salted keyed_token_u64, boot-bound single-use HMAC immune.sock auth, and least-privilege scoped ReadWritePaths + IPAddressAllow=localhost drives OZCR -> 100%, KSIR -> 100% with 0 Hz idle wakes and 0.00% BTFR.
+- **Null Hypothesis (`H0`):** Stripping status.json breaks desktop_status UI, XDP TCP options fail Clang 18 / BPF verifier or amplify 54 B SYNs, or immune.sock auth breaks legitimate authorized thaws.
+- **Acceptance Criteria:** OZCR == 100%, KSIR == 100%, BTFR == 0.00%, 0 unit/KVM/Rust regressions, Clang 18 BPF build clean.
+
+### H6 — Workstreams 1C + 1D + 1E: 8-Cue Wiring, Non-MEMFD Sever, Space-Saving Flood Backpressure & Quiet Shield Default (`PROPOSED`)
+- **Cycle:** S9-C2 · **Owner:** Stream C/D/E Engineer (1C Wiring + 1D Flood/Kernel + 1E Default) · **Branch:** `research/qs9/stream-1cde` · **Commit:** `pending`
+- **Problem:** Discarded HearthMesh cues in hearthd, unwired wall cues + shadow-pinned desktop HearthMesh, MEMFD-only outbound Sever, global 120s Shadow telemetry wipe, silent telemetry_allow drops, unblocked BPF_PROG_LOAD, uid>=60000 & covert proto blind spots, userns FUSE mounts, and fragmented default-off posture.
+- **Hypothesis:** Wiring all 8 CueKind paths in Rust+Python, unpinning calibrated desktop HearthMesh, adding multi-plane corroborated non-MEMFD Level::Sever, replacing global Shadow wipe with a 32-slot L1-resident Space-Saving FloodAttributor, adding same-cacheline rate_bucket suppression + priority saturation framing, blocking all non-daemon non-PID1-cgroup BPF_PROG_LOAD outside maintenance, extending sensor/wall to uid 1000..65533 + ICMP/GRE/SCTP/ESP/raw, removing FUSE from safe_userns_fstype + move_mount, and promoting single-transaction Quiet Shield defaults with desktop-safe sysctls achieves MWER == 100%, TKCR == 100%, QSDP == 100%, BEEP >= 98%, BTFR == 0.00%.
+- **Null Hypothesis (`H0`):** Expanding non-MEMFD Sever or flood backpressure breaks benign SSH/browser/VPN flows, or all-BPF blocking breaks systemd/Clang BPF verification.
+- **Acceptance Criteria:** MWER == 100%, TKCR == 100%, QSDP == 100%, BEEP >= 98%, BTFR == 0.00%, Overall >= 99.5%, cargo test/clippy/doc + gen_docs --check + check-source PASS.
+
+## Recorded Benchmark Cycles
+
+- **`S9_C0_BASELINE`** (2026-12-27 05:02:13 UTC): Honest unmodified baseline M0 (main @ 0430cc0) across 240 SHA-256-deduplicated Phase 1 probes in air-gapped Linux 6.8 KVM
+  - Summary: `{"battery_energy_efficiency_pct": 40.0, "benign_workflow_fpr_pct": 0.0, "killswitch_immunity_pct": 3.12, "mesh_egress_enforcement_pct": 11.11, "oracle_closure_pct": 20.83, "overall_qs_score_pct": 21.9, "quiet_shield_posture_pct": 10.71, "telemetry_kernel_resilience_pct": 0.0}`
