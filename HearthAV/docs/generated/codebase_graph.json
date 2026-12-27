@@ -5,91 +5,91 @@
         "family": "lsm",
         "file": "HearthAV/confinement/lsm/gate.bpf.c",
         "function": "hearth_open",
-        "line": 824,
+        "line": 866,
         "section": "lsm/file_open"
       },
       {
         "family": "lsm",
         "file": "HearthAV/confinement/lsm/gate.bpf.c",
         "function": "hearth_exec",
-        "line": 831,
+        "line": 873,
         "section": "lsm/bprm_check_security"
       },
       {
         "family": "lsm",
         "file": "HearthAV/confinement/lsm/gate.bpf.c",
         "function": "hearth_mmap",
-        "line": 838,
+        "line": 880,
         "section": "lsm/mmap_file"
       },
       {
         "family": "lsm",
         "file": "HearthAV/confinement/lsm/gate.bpf.c",
         "function": "hearth_mprotect",
-        "line": 846,
+        "line": 888,
         "section": "lsm/file_mprotect"
       },
       {
         "family": "lsm",
         "file": "HearthAV/confinement/lsm/gate.bpf.c",
         "function": "hearth_ptrace",
-        "line": 854,
+        "line": 896,
         "section": "lsm/ptrace_access_check"
       },
       {
         "family": "lsm",
         "file": "HearthAV/confinement/lsm/gate.bpf.c",
         "function": "hearth_truncate",
-        "line": 914,
+        "line": 956,
         "section": "lsm/path_truncate"
       },
       {
         "family": "?lsm",
         "file": "HearthAV/confinement/lsm/gate.bpf.c",
         "function": "hearth_file_truncate",
-        "line": 936,
+        "line": 978,
         "section": "?lsm/file_truncate"
       },
       {
         "family": "lsm",
         "file": "HearthAV/confinement/lsm/gate.bpf.c",
         "function": "hearth_unlink",
-        "line": 943,
+        "line": 985,
         "section": "lsm/path_unlink"
       },
       {
         "family": "lsm",
         "file": "HearthAV/confinement/lsm/gate.bpf.c",
         "function": "hearth_rmdir",
-        "line": 950,
+        "line": 992,
         "section": "lsm/path_rmdir"
       },
       {
         "family": "lsm",
         "file": "HearthAV/confinement/lsm/gate.bpf.c",
         "function": "hearth_rename",
-        "line": 957,
+        "line": 999,
         "section": "lsm/path_rename"
       },
       {
         "family": "lsm",
         "file": "HearthAV/confinement/lsm/gate.bpf.c",
         "function": "hearth_link",
-        "line": 967,
+        "line": 1009,
         "section": "lsm/path_link"
       },
       {
         "family": "lsm",
         "file": "HearthAV/confinement/lsm/gate.bpf.c",
         "function": "hearth_sb_mount",
-        "line": 980,
+        "line": 1022,
         "section": "lsm/sb_mount"
       },
       {
         "family": "?lsm",
         "file": "HearthAV/confinement/lsm/gate.bpf.c",
         "function": "hearth_move_mount",
-        "line": 1007,
+        "line": 1049,
         "section": "?lsm/move_mount"
       },
       {
@@ -208,91 +208,91 @@
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_open",
-        "line": 862,
+        "line": 891,
         "section": "lsm/file_open"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_exec",
-        "line": 871,
+        "line": 900,
         "section": "lsm/bprm_check_security"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_mmap",
-        "line": 879,
+        "line": 908,
         "section": "lsm/mmap_file"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_mprotect",
-        "line": 887,
+        "line": 916,
         "section": "lsm/file_mprotect"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_ptrace",
-        "line": 895,
+        "line": 924,
         "section": "lsm/ptrace_access_check"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_truncate",
-        "line": 987,
+        "line": 1016,
         "section": "lsm/path_truncate"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_file_truncate",
-        "line": 1012,
+        "line": 1041,
         "section": "lsm/file_truncate"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_unlink",
-        "line": 1019,
+        "line": 1048,
         "section": "lsm/path_unlink"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_rmdir",
-        "line": 1026,
+        "line": 1055,
         "section": "lsm/path_rmdir"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_rename",
-        "line": 1033,
+        "line": 1062,
         "section": "lsm/path_rename"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_link",
-        "line": 1044,
+        "line": 1073,
         "section": "lsm/path_link"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_sb_mount",
-        "line": 1058,
+        "line": 1087,
         "section": "lsm/sb_mount"
       },
       {
         "family": "?lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_move_mount",
-        "line": 1091,
+        "line": 1120,
         "section": "?lsm/move_mount"
       },
       {
@@ -411,21 +411,21 @@
         "family": "lsm",
         "file": "HearthAV/core/bpf/net_lsm.bpf.c",
         "function": "check_connect",
-        "line": 269,
+        "line": 279,
         "section": "lsm/socket_connect"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/net_lsm.bpf.c",
         "function": "check_send",
-        "line": 278,
+        "line": 288,
         "section": "lsm/socket_sendmsg"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/net_lsm.bpf.c",
         "function": "check_bind",
-        "line": 296,
+        "line": 306,
         "section": "lsm/socket_bind"
       },
       {
@@ -439,259 +439,259 @@
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_open",
-        "line": 118,
+        "line": 147,
         "section": "lsm/file_open"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_unlink",
-        "line": 125,
+        "line": 154,
         "section": "lsm/path_unlink"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_rename",
-        "line": 130,
+        "line": 159,
         "section": "lsm/path_rename"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_truncate",
-        "line": 137,
+        "line": 166,
         "section": "lsm/path_truncate"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_file_truncate",
-        "line": 142,
+        "line": 171,
         "section": "lsm/file_truncate"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_rmdir",
-        "line": 147,
+        "line": 176,
         "section": "lsm/path_rmdir"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_link",
-        "line": 152,
+        "line": 181,
         "section": "lsm/path_link"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_create",
-        "line": 158,
+        "line": 187,
         "section": "lsm/inode_create"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_symlink",
-        "line": 164,
+        "line": 193,
         "section": "lsm/inode_symlink"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_mkdir3",
-        "line": 170,
+        "line": 199,
         "section": "lsm/inode_mkdir"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_mknod4",
-        "line": 176,
+        "line": 205,
         "section": "lsm/inode_mknod"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_setattr3",
-        "line": 182,
+        "line": 211,
         "section": "lsm/inode_setattr"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_setattr2",
-        "line": 188,
+        "line": 217,
         "section": "lsm/inode_setattr"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_setxattr6",
-        "line": 194,
+        "line": 223,
         "section": "lsm/inode_setxattr"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_setxattr5",
-        "line": 199,
+        "line": 228,
         "section": "lsm/inode_setxattr"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_removexattr3",
-        "line": 204,
+        "line": 233,
         "section": "lsm/inode_removexattr"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_removexattr2",
-        "line": 209,
+        "line": 238,
         "section": "lsm/inode_removexattr"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_bpf4",
-        "line": 215,
+        "line": 244,
         "section": "lsm/bpf"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_bpf3",
-        "line": 220,
+        "line": 249,
         "section": "lsm/bpf"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_signal",
-        "line": 226,
+        "line": 255,
         "section": "lsm/task_kill"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_trace",
-        "line": 233,
+        "line": 262,
         "section": "lsm/ptrace_access_check"
       },
       {
         "family": "tp_btf",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_fork",
-        "line": 568,
+        "line": 586,
         "section": "tp_btf/sched_process_fork"
       },
       {
         "family": "tp_btf",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_exec",
-        "line": 585,
+        "line": 603,
         "section": "tp_btf/sched_process_exec"
       },
       {
         "family": "tp_btf",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_exit_group",
-        "line": 618,
+        "line": 636,
         "section": "tp_btf/sched_process_exit"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_open",
-        "line": 633,
+        "line": 651,
         "section": "fentry/security_file_open"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_path_unlink",
-        "line": 713,
+        "line": 731,
         "section": "fentry/security_path_unlink"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_path_rename",
-        "line": 720,
+        "line": 738,
         "section": "fentry/security_path_rename"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_path_truncate",
-        "line": 728,
+        "line": 746,
         "section": "fentry/security_path_truncate"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_file_truncate",
-        "line": 735,
+        "line": 753,
         "section": "fentry/security_file_truncate"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_inode_unlink",
-        "line": 744,
+        "line": 762,
         "section": "fentry/security_inode_unlink"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_inode_rename",
-        "line": 751,
+        "line": 769,
         "section": "fentry/security_inode_rename"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_setattr",
-        "line": 765,
+        "line": 783,
         "section": "fentry/security_inode_setattr"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_old_setattr",
-        "line": 771,
+        "line": 789,
         "section": "fentry/security_inode_setattr"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_connect",
-        "line": 881,
+        "line": 925,
         "section": "fentry/security_socket_connect"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_sendmsg",
-        "line": 887,
+        "line": 931,
         "section": "fentry/security_socket_sendmsg"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_clone",
-        "line": 895,
+        "line": 939,
         "section": "fentry/kernel_clone"
       },
       {
         "family": "tp_btf",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_syscall",
-        "line": 931,
+        "line": 975,
         "section": "tp_btf/sys_enter"
       },
       {
@@ -810,7 +810,7 @@
         "family": "xdp",
         "file": "HearthAV/core/bpf/wall_xdp.bpf.c",
         "function": "wall_xdp",
-        "line": 932,
+        "line": 949,
         "section": "xdp"
       }
     ],
@@ -1298,27 +1298,32 @@
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1281,
+          "line": 1306,
           "name": "alerts-v2"
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1282,
+          "line": 1307,
           "name": "alerts-v3"
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1284,
+          "line": 1308,
+          "name": "wall-cues"
+        },
+        {
+          "file": "HearthAV/core/bins/hearthd/src/service.rs",
+          "line": 1310,
           "name": "apps"
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1483,
+          "line": 1509,
           "name": "control"
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1492,
+          "line": 1518,
           "name": "feed"
         },
         {
@@ -1334,7 +1339,8 @@
         "apps",
         "control",
         "feed",
-        "gate"
+        "gate",
+        "wall-cues"
       ]
     },
     "static_asserts": [
@@ -1342,7 +1348,7 @@
         "assertion": "sizeof(paths)/sizeof(*paths) == INTERPRETERS",
         "file": "HearthAV/confinement/lsm/config.c",
         "label": "reader count",
-        "line": 51
+        "line": 56
       },
       {
         "assertion": "sizeof(struct btrfs_layout) == 16",
@@ -1402,31 +1408,31 @@
         "assertion": "__builtin_offsetof(struct frame, generation) == sizeof(struct event)",
         "file": "HearthAV/core/bpf/include/hearth_abi.h",
         "label": "v1 prefix",
-        "line": 21
+        "line": 24
       },
       {
         "assertion": "sizeof(struct frame) == 128",
         "file": "HearthAV/core/bpf/include/hearth_abi.h",
         "label": "v2 wire size",
-        "line": 22
+        "line": 25
       },
       {
         "assertion": "sizeof(struct settings)==120",
         "file": "HearthAV/core/bpf/include/hearth_abi.h",
         "label": "enrollment ABI",
-        "line": 46
+        "line": 49
       },
       {
         "assertion": "sizeof(struct proc_lineage)==72",
         "file": "HearthAV/core/bpf/include/hearth_abi.h",
         "label": "lineage ABI",
-        "line": 47
+        "line": 50
       },
       {
         "assertion": "sizeof(struct dns_key)==24",
         "file": "HearthAV/core/bpf/include/hearth_abi.h",
         "label": "DNS key ABI",
-        "line": 48
+        "line": 51
       },
       {
         "assertion": "sizeof(struct rate_bucket) == 24",
@@ -2054,7 +2060,7 @@
           },
           {
             "file": "src/immune/hearth_immune.py",
-            "line": 947,
+            "line": 955,
             "symbol": "hearth_immune.ImmuneEngine.authorize_preferences"
           }
         ],
@@ -2356,16 +2362,16 @@
       "mod_total": 154,
       "pub_cls_doc": 89,
       "pub_cls_total": 197,
-      "pub_fn_doc": 693,
-      "pub_fn_total": 1936
+      "pub_fn_doc": 699,
+      "pub_fn_total": 1942
     },
     "python_modules": 154,
     "python_tests": 137,
     "rust_docstrings": {
-      "pub_doc": 937,
-      "pub_total": 1887,
+      "pub_doc": 949,
+      "pub_total": 1902,
       "rs_files": 199,
-      "rs_loc": 127739,
+      "rs_loc": 128853,
       "rs_mod_doc": 179
     },
     "rust_members": 24,
@@ -3787,7 +3793,7 @@
         "web_reputation"
       ],
       "imports": [],
-      "loc": 1976,
+      "loc": 1979,
       "long_functions": [],
       "name": "guard",
       "path": "HearthAV/src/audit_policy/guard.py",
@@ -3901,11 +3907,11 @@
         "preferences_store",
         "scanner"
       ],
-      "loc": 1944,
+      "loc": 1996,
       "long_functions": [
         {
-          "end_line": 1465,
-          "line": 1119,
+          "end_line": 1473,
+          "line": 1127,
           "loc": 347,
           "name": "handle_signal"
         }
@@ -3942,12 +3948,12 @@
         "hi_bindings",
         "self_identity"
       ],
-      "loc": 577,
+      "loc": 850,
       "long_functions": [],
       "name": "hearth_immune_ipc",
       "path": "HearthAV/src/immune/hearth_immune_ipc.py",
       "public_classes": 1,
-      "public_functions": 14,
+      "public_functions": 19,
       "rel": "src/immune/hearth_immune_ipc.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -3991,11 +3997,11 @@
       "imports": [
         "hi_bindings"
       ],
-      "loc": 1719,
+      "loc": 1808,
       "long_functions": [
         {
-          "end_line": 1659,
-          "line": 1346,
+          "end_line": 1749,
+          "line": 1436,
           "loc": 314,
           "name": "heal"
         }
@@ -4120,12 +4126,12 @@
       "imports": [
         "hearth_mesh_rules"
       ],
-      "loc": 1831,
+      "loc": 1975,
       "long_functions": [],
       "name": "hearth_mesh",
       "path": "HearthAV/src/monitoring/hearth_mesh.py",
       "public_classes": 1,
-      "public_functions": 32,
+      "public_functions": 33,
       "rel": "src/monitoring/hearth_mesh.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -4979,7 +4985,7 @@
       "imports": [
         "hearthshell_lex"
       ],
-      "loc": 520,
+      "loc": 562,
       "long_functions": [],
       "name": "hearthshell_detonate",
       "path": "HearthAV/src/hearthshell/hearthshell_detonate.py",
@@ -6566,7 +6572,7 @@
         "guard",
         "scanner"
       ],
-      "loc": 340,
+      "loc": 341,
       "long_functions": [],
       "name": "portable",
       "path": "HearthAV/packaging/portable.py",
@@ -7170,7 +7176,7 @@
         "setup_plan"
       ],
       "imports": [],
-      "loc": 1460,
+      "loc": 1463,
       "long_functions": [],
       "name": "setup_core",
       "path": "HearthAV/src/setup/setup_core.py",
@@ -7252,7 +7258,7 @@
         "steam",
         "voices"
       ],
-      "loc": 1995,
+      "loc": 1996,
       "long_functions": [],
       "name": "setup_desktop",
       "path": "HearthAV/src/setup/setup_desktop.py",
@@ -7312,7 +7318,7 @@
         "steam",
         "voices"
       ],
-      "loc": 839,
+      "loc": 855,
       "long_functions": [],
       "name": "setup_plan",
       "path": "HearthAV/src/setup/setup_plan.py",
@@ -10401,7 +10407,7 @@
       "references": [
         {
           "kind": "module",
-          "line": 25,
+          "line": 26,
           "target": "src/hearthshell/hearthshell_lex.py"
         }
       ],
@@ -11113,97 +11119,97 @@
       "references": [
         {
           "kind": "conditional",
-          "line": 21,
+          "line": 22,
           "target": "src/immune/hi_bindings.py"
         },
         {
           "kind": "conditional",
-          "line": 47,
+          "line": 48,
           "target": "src/immune/hearth_immune_ipc.py"
-        },
-        {
-          "kind": "conditional",
-          "line": 55,
-          "target": "src/immune/hearth_immune_ml.py"
-        },
-        {
-          "kind": "conditional",
-          "line": 56,
-          "target": "src/immune/hearth_immune_persist.py"
-        },
-        {
-          "kind": "conditional",
-          "line": 57,
-          "target": "src/immune/hearth_immune_reflex.py"
-        },
-        {
-          "kind": "conditional",
-          "line": 58,
-          "target": "src/immune/hearth_immune_shadow.py"
-        },
-        {
-          "kind": "conditional",
-          "line": 59,
-          "target": "src/immune/hearth_immune_verify.py"
         },
         {
           "kind": "conditional",
           "line": 61,
-          "target": "src/immune/hi_bindings.py"
-        },
-        {
-          "kind": "conditional",
-          "line": 87,
-          "target": "src/immune/hearth_immune_ipc.py"
-        },
-        {
-          "kind": "conditional",
-          "line": 95,
           "target": "src/immune/hearth_immune_ml.py"
         },
         {
           "kind": "conditional",
-          "line": 96,
+          "line": 62,
           "target": "src/immune/hearth_immune_persist.py"
         },
         {
           "kind": "conditional",
-          "line": 97,
+          "line": 63,
           "target": "src/immune/hearth_immune_reflex.py"
         },
         {
           "kind": "conditional",
-          "line": 98,
+          "line": 64,
           "target": "src/immune/hearth_immune_shadow.py"
         },
         {
           "kind": "conditional",
-          "line": 99,
+          "line": 65,
+          "target": "src/immune/hearth_immune_verify.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 67,
+          "target": "src/immune/hi_bindings.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 93,
+          "target": "src/immune/hearth_immune_ipc.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 106,
+          "target": "src/immune/hearth_immune_ml.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 107,
+          "target": "src/immune/hearth_immune_persist.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 108,
+          "target": "src/immune/hearth_immune_reflex.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 109,
+          "target": "src/immune/hearth_immune_shadow.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 110,
           "target": "src/immune/hearth_immune_verify.py"
         },
         {
           "kind": "deferred",
-          "line": 952,
+          "line": 960,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 954,
+          "line": 962,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 1709,
+          "line": 1761,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1764,
+          "line": 1816,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 1806,
+          "line": 1858,
           "target": "src/audit_policy/preferences_store.py"
         }
       ],
@@ -11214,22 +11220,27 @@
       "references": [
         {
           "kind": "conditional",
-          "line": 20,
+          "line": 22,
           "target": "src/immune/hi_bindings.py"
         },
         {
           "kind": "conditional",
-          "line": 28,
+          "line": 30,
           "target": "src/immune/hi_bindings.py"
         },
         {
           "kind": "deferred",
-          "line": 249,
+          "line": 453,
           "target": "src/audit_policy/self_identity.py"
         },
         {
           "kind": "deferred",
-          "line": 272,
+          "line": 469,
+          "target": "src/audit_policy/self_identity.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 494,
           "target": "src/audit_policy/self_identity.py"
         }
       ],
@@ -11245,12 +11256,12 @@
       "references": [
         {
           "kind": "conditional",
-          "line": 19,
+          "line": 20,
           "target": "src/immune/hi_bindings.py"
         },
         {
           "kind": "conditional",
-          "line": 40,
+          "line": 41,
           "target": "src/immune/hi_bindings.py"
         }
       ],
@@ -11551,7 +11562,7 @@
       "references": [
         {
           "kind": "module",
-          "line": 38,
+          "line": 42,
           "target": "src/monitoring/hearth_mesh_rules.py"
         }
       ],
@@ -12391,42 +12402,42 @@
         },
         {
           "kind": "deferred",
-          "line": 598,
+          "line": 599,
           "target": "src/hearthshell/bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 984,
+          "line": 985,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1124,
+          "line": 1125,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "deferred",
-          "line": 1227,
+          "line": 1228,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "deferred",
-          "line": 1533,
+          "line": 1534,
           "target": "src/hearthshell/bash_inspector.py"
         },
         {
           "kind": "deferred",
-          "line": 1585,
+          "line": 1586,
           "target": "src/hearthshell/bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 1590,
+          "line": 1591,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "conditional",
-          "line": 1983,
+          "line": 1984,
           "target": "src/setup/setup_ui.py"
         }
       ],
@@ -12497,17 +12508,17 @@
         },
         {
           "kind": "deferred",
-          "line": 715,
+          "line": 731,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 736,
+          "line": 752,
           "target": "src/audit_policy/core_alerts.py"
         },
         {
           "kind": "deferred",
-          "line": 825,
+          "line": 841,
           "target": "src/audit_policy/core_alerts.py"
         }
       ],
@@ -18200,7 +18211,7 @@
       "deps": [],
       "files": [
         {
-          "loc": 438,
+          "loc": 451,
           "path": "HearthAV/core/crates/hearth-abi/src/lib.rs"
         },
         {
@@ -18209,7 +18220,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 920,
+      "loc": 933,
       "name": "hearth-abi",
       "path": "HearthAV/core/crates/hearth-abi",
       "summary": "Decode already normalized ring records or dev3 replay frames. All fields are"
@@ -18249,7 +18260,7 @@
           "path": "HearthAV/core/crates/hearth-bpf/src/apps.rs"
         },
         {
-          "loc": 137,
+          "loc": 139,
           "path": "HearthAV/core/crates/hearth-bpf/src/labels.rs"
         },
         {
@@ -18269,7 +18280,7 @@
           "path": "HearthAV/core/crates/hearth-bpf/src/live/wall.rs"
         },
         {
-          "loc": 180,
+          "loc": 181,
           "path": "HearthAV/core/crates/hearth-bpf/src/live/wall_actor.rs"
         },
         {
@@ -18286,7 +18297,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 7520,
+      "loc": 7523,
       "name": "hearth-bpf",
       "path": "HearthAV/core/crates/hearth-bpf",
       "summary": "The live feature embeds one CO-RE object. Nothing loads on import."
@@ -18301,7 +18312,7 @@
       ],
       "files": [
         {
-          "loc": 388,
+          "loc": 389,
           "path": "HearthAV/core/crates/hearth-contain/src/job.rs"
         },
         {
@@ -18310,7 +18321,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 664,
+      "loc": 665,
       "name": "hearth-contain",
       "path": "HearthAV/core/crates/hearth-contain",
       "summary": "A dedicated empty delegation must be provisioned before attaching a zone."
@@ -19134,7 +19145,7 @@
           "path": "HearthAV/core/crates/hearth-wall/src/behavior/tests.rs"
         },
         {
-          "loc": 248,
+          "loc": 443,
           "path": "HearthAV/core/crates/hearth-wall/src/flood.rs"
         },
         {
@@ -19142,7 +19153,7 @@
           "path": "HearthAV/core/crates/hearth-wall/src/history.rs"
         },
         {
-          "loc": 367,
+          "loc": 369,
           "path": "HearthAV/core/crates/hearth-wall/src/identity.rs"
         },
         {
@@ -19166,15 +19177,15 @@
           "path": "HearthAV/core/crates/hearth-wall/src/inbound/sketch.rs"
         },
         {
-          "loc": 903,
+          "loc": 920,
           "path": "HearthAV/core/crates/hearth-wall/src/inbound/tests.rs"
         },
         {
-          "loc": 583,
+          "loc": 784,
           "path": "HearthAV/core/crates/hearth-wall/src/lib.rs"
         },
         {
-          "loc": 423,
+          "loc": 436,
           "path": "HearthAV/core/crates/hearth-wall/src/policy.rs"
         },
         {
@@ -19210,12 +19221,12 @@
           "path": "HearthAV/core/crates/hearth-wall/src/slots.rs"
         },
         {
-          "loc": 798,
+          "loc": 967,
           "path": "HearthAV/core/crates/hearth-wall/src/tests.rs"
         }
       ],
       "kind": "crate",
-      "loc": 10094,
+      "loc": 10691,
       "name": "hearth-wall",
       "path": "HearthAV/core/crates/hearth-wall",
       "summary": "In-memory HearthWall analysis of normalized kernel events. No socket or"
@@ -19288,7 +19299,7 @@
       ],
       "files": [
         {
-          "loc": 397,
+          "loc": 398,
           "path": "HearthAV/core/bins/hearthd/src/analysis.rs"
         },
         {
@@ -19296,7 +19307,7 @@
           "path": "HearthAV/core/bins/hearthd/src/applications.rs"
         },
         {
-          "loc": 392,
+          "loc": 583,
           "path": "HearthAV/core/bins/hearthd/src/defenses.rs"
         },
         {
@@ -19328,11 +19339,11 @@
           "path": "HearthAV/core/bins/hearthd/src/managed.rs"
         },
         {
-          "loc": 198,
+          "loc": 213,
           "path": "HearthAV/core/bins/hearthd/src/readiness.rs"
         },
         {
-          "loc": 2302,
+          "loc": 2356,
           "path": "HearthAV/core/bins/hearthd/src/service.rs"
         },
         {
@@ -19340,15 +19351,15 @@
           "path": "HearthAV/core/bins/hearthd/src/wall/correlation.rs"
         },
         {
-          "loc": 195,
+          "loc": 269,
           "path": "HearthAV/core/bins/hearthd/src/wall/responses.rs"
         },
         {
-          "loc": 713,
+          "loc": 746,
           "path": "HearthAV/core/bins/hearthd/src/wall/tests.rs"
         },
         {
-          "loc": 1238,
+          "loc": 1370,
           "path": "HearthAV/core/bins/hearthd/src/wall.rs"
         },
         {
@@ -19361,7 +19372,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 10819,
+      "loc": 11319,
       "name": "hearthd",
       "path": "HearthAV/core/bins/hearthd",
       "summary": "Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI."

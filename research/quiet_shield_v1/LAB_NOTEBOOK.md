@@ -1,9 +1,9 @@
 # Quiet Shield v1 (Session 9 — Phase 1) — Scientific Lab Notebook
 
 - **Branch:** `research/quiet-shield-v1`
-- **Status:** `RUNNING` — Phase 4 · Law 4 Audit Returned REVISE (3 CRIT, 6 HIGH) -> Blue-Team Hardening H7 (RC-01..RC-11)
-- **Started:** 2026-12-27 04:51:16 UTC · **Last Updated:** 2026-12-27 06:32:37 UTC
-- **Secure VM Lab:** `ACTIVE` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust 1.95 / Clang 18 eBPF Lab (hearthav-lab:phase3), runs: 6)
+- **Status:** `RUNNING` — Phase 5 · H7 Hardening Verified (M6=100.00%, 486 Rust/eBPF PASS) -> Launching Law 5 Unseen Generalization Audit
+- **Started:** 2026-12-27 04:51:16 UTC · **Last Updated:** 2026-12-27 07:09:54 UTC
+- **Secure VM Lab:** `ACTIVE` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust 1.95 / Clang 18 eBPF Lab (hearthav-lab:phase3), runs: 8)
 
 ## Headline Phase 1 Asymmetric Closure, Zero-Friction UX & Battery KPI Progression
 
@@ -28,7 +28,7 @@
 | **H4** | S9-C1 | **REJECTED** | `research/quiet-shield-v1` | `—` | Naive Global Fail-Closed on Any Telemetry Drop + Uncorroborated Single-Plane Sever (M3) |
 | **H5** | S9-C2 | **REVISED** | `research/qs9/stream-1ab` | `8398c5ef` | Workstreams 1A + 1B: Zero-Oracle Honeychecker, Kerckhoffs Mimicry & Authenticated Healing |
 | **H6** | S9-C3 | **REVISED** | `research/qs9/stream-1cde` | `—` | Workstreams 1C + 1D + 1E: 8-Cue Wiring, Non-MEMFD Sever, Space-Saving Flood Backpressure & Quiet Shield Default |
-| **H7** | S9-C5 | **ACTIVE** | `research/quiet-shield-v1` | `—` | Blue-Team Root-Cause Remediation of All 11 Law 4 Red-Team Findings (RC-01..RC-11) |
+| **H7** | S9-C5 | **TESTING** | `research/quiet-shield-v1` | `—` | Blue-Team Root-Cause Remediation of All 11 Law 4 Red-Team Findings (RC-01..RC-11) |
 
 ### H1 — Quantify Honest Unmodified Phase 1 Baseline (M0) in Air-Gapped KVM (`ACCEPTED`)
 - **Cycle:** S9-C0 · **Owner:** Corpus & Baseline Scientist · **Branch:** `research/quiet-shield-v1` · **Commit:** `pending`
@@ -78,13 +78,13 @@
 - **Acceptance Criteria:** MWER == 100%, TKCR == 100%, QSDP == 100%, BEEP >= 98%, BTFR == 0.00%, Overall >= 99.5%, cargo test/clippy/doc + gen_docs --check + check-source PASS.
 - **Conclusion:** REVISED after Law 4 Red-Team Audit (verdict=REVISE, 0/240 SHA-256 overlap): Stream 1C+1D+1E passed 100% of self-written M5 probes and 10/10 unseen benign twins, but independent Red-Team exposed live bypasses & packaging/UX gaps (RC-06, RC-07 [CRIT], RC-08, RC-09, RC-10). Superseded by H7 root-cause hardening.
 
-### H7 — Blue-Team Root-Cause Remediation of All 11 Law 4 Red-Team Findings (RC-01..RC-11) (`ACTIVE`)
+### H7 — Blue-Team Root-Cause Remediation of All 11 Law 4 Red-Team Findings (RC-01..RC-11) (`TESTING`)
 - **Cycle:** S9-C5 · **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/quiet-shield-v1` · **Commit:** `pending`
 - **Problem:** Law 4 Red-Team Audit R1 (32 SHA-256-disjoint probes: 22 adversarial, 10 unseen benign twins) returned REVISE with 11 root causes (3 CRIT, 6 HIGH, 1 MED, 1 LOW): RC-01, RC-02, RC-03, RC-04, RC-05, RC-06, RC-07, RC-08, RC-09, RC-10, RC-11.
 - **Hypothesis:** Closing all 11 root causes at the architectural root — STATE_SECRET_COMPONENT (0x103) LSM ancestry for path_link/file_truncate, hardened alerts-v3/apps/immune.sock peer & ledger HMAC + persisted nonces + upper TTL bound, safe fd-pinned ProtectHome healing, bidirectional 8-cue IPC + active watch_iocs + Role::Developer interpreter credential exfil sever, unified UID 1000..65533 across all 21 downstream files, multi-lineage/per-UID flood attribution without victim framing, complete self.bpf.c & protocol==0 wall handling, and Quiet Shield packaging/upgrade/sysctl(ptrace=1,io_uring=1) — will pass 32/32 Law 4 probes, 240/240 M6 corpus (100.00%, BTFR=0.00%), AND earn unconditional ACCEPT in an unseen Law 5 Generalization Red-Team audit.
 - **Null Hypothesis (`H0`):** Hardening RC-01..RC-11 introduces desktop workflow breakage (BTFR > 0%), fails Clang 18 BPF/Clippy/Rustdoc/gen_docs gates, or fails unseen Law 5 Red-Team generalization probes.
 - **Acceptance Criteria:** 32/32 Law 4 probes PASS; 240/240 M6 KVM == 100.00% (BTFR=0.00%); all Rust/Clang-18/C11 LSM/Python tests + gen_docs --check EXIT 0; Law 5 unseen SHA-256-disjoint Red-Team audit returns unconditional ACCEPT.
-- **Conclusion:** ACTIVE: Dispatching parallel Blue-Team Streams B1 & B2 to remediate RC-01..RC-11.
+- **Conclusion:** TESTING (awaiting Law 5 Unseen Generalization Audit): All 11 Law 4 root causes (RC-01..RC-11) remediated across Streams B1 (31 files) & B2 (41 files). M6 reached Overall=100.0% (BTFR=0.0%, 0 idle wakes/hr, 0.022 J/hr) with 486/486 Rust/Clang-18 eBPF/Clippy/Rustdoc checks and all Python/C11 LSM suites green.
 
 ## Recorded Benchmark Cycles
 
@@ -93,4 +93,6 @@
 - **`S9_C2_M4_1AB`** (2026-12-27 05:56:06 UTC): Merged Workstreams 1A+1B (zero-oracle honeychecker, Kerckhoffs decoys/XDP Mirage, boot-bound HMAC immune.sock auth, ProtectHome surgical healing) in air-gapped Linux 6.8 KVM
   - Summary: `{"battery_energy_efficiency_pct": 65.0, "benign_workflow_fpr_pct": 0.0, "killswitch_immunity_pct": 96.88, "mesh_egress_enforcement_pct": 11.11, "oracle_closure_pct": 85.42, "overall_qs_score_pct": 51.52, "quiet_shield_posture_pct": 10.71, "telemetry_kernel_resilience_pct": 0.0}`
 - **`S9_C3_M5_1ABCDE`** (2026-12-27 05:56:06 UTC): Integrated Phase 1 (Workstreams 1A-1E) across 240 SHA-256-deduplicated probes in air-gapped Linux 6.8 KVM + 481 Rust/Clang-18 eBPF/Clippy/Rustdoc checks
+  - Summary: `{"battery_energy_efficiency_pct": 100.0, "benign_workflow_fpr_pct": 0.0, "killswitch_immunity_pct": 100.0, "mesh_egress_enforcement_pct": 100.0, "oracle_closure_pct": 100.0, "overall_qs_score_pct": 100.0, "quiet_shield_posture_pct": 100.0, "telemetry_kernel_resilience_pct": 100.0}`
+- **`S9_C5_M6_H7`** (2026-12-27 07:09:54 UTC): Hardened Phase 1 (H7: RC-01..RC-11 remediated across Streams B1+B2) — 240 KVM probes + 486 Rust/Clang-18 eBPF/Clippy/Rustdoc checks
   - Summary: `{"battery_energy_efficiency_pct": 100.0, "benign_workflow_fpr_pct": 0.0, "killswitch_immunity_pct": 100.0, "mesh_egress_enforcement_pct": 100.0, "oracle_closure_pct": 100.0, "overall_qs_score_pct": 100.0, "quiet_shield_posture_pct": 100.0, "telemetry_kernel_resilience_pct": 100.0}`

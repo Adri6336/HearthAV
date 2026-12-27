@@ -174,7 +174,9 @@ class QuietShield1DBpfSourceTests(unittest.TestCase):
 
     def test_sensor_and_wall_identity_cover_high_uids_and_covert_protocols(self):
         sensor_src = (REPO_ROOT / "HearthAV/core/bpf/sensor.bpf.c").read_text(encoding="utf-8")
-        self.assertIn("65534", sensor_src)
+        abi_src = (REPO_ROOT / "HearthAV/core/bpf/include/hearth_abi.h").read_text(encoding="utf-8")
+        self.assertIn("HEARTH_USER_UID_MAX_EXCL", sensor_src)
+        self.assertIn("65534", abi_src)
         self.assertIn("RATE_SENSITIVE_FILE", sensor_src)
         self.assertIn("emit_saturation", sensor_src)
         wall_id_src = (REPO_ROOT / "HearthAV/core/bpf/wall_identity.bpf.c").read_text(encoding="utf-8")

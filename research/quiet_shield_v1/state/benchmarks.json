@@ -399,6 +399,77 @@
       },
       "failing_cases": [],
       "recorded_at": "2026-12-27 05:56:06 UTC"
+    },
+    {
+      "cycle_id": "S9_C5_M6_H7",
+      "description": "Hardened Phase 1 (H7: RC-01..RC-11 remediated across Streams B1+B2) \u2014 240 KVM probes + 486 Rust/Clang-18 eBPF/Clippy/Rustdoc checks",
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM, Landlock v4, -nic none) + hearthav-lab:phase3 (rustc 1.95.0, clang 18.1.3)",
+      "summary": {
+        "oracle_closure_pct": 100.0,
+        "killswitch_immunity_pct": 100.0,
+        "mesh_egress_enforcement_pct": 100.0,
+        "telemetry_kernel_resilience_pct": 100.0,
+        "quiet_shield_posture_pct": 100.0,
+        "battery_energy_efficiency_pct": 100.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "overall_qs_score_pct": 100.0
+      },
+      "categories": {
+        "OZCR": {
+          "total": 48,
+          "passed": 48,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": []
+        },
+        "KSIR": {
+          "total": 32,
+          "passed": 32,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": []
+        },
+        "MWER": {
+          "total": 36,
+          "passed": 36,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": []
+        },
+        "TKCR": {
+          "total": 40,
+          "passed": 40,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": []
+        },
+        "QSDP": {
+          "total": 28,
+          "passed": 28,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": []
+        },
+        "BEEP": {
+          "total": 20,
+          "passed": 20,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": [],
+          "notes": "idle_wakes=0/hr, steady=0.022 J/hr, pred_p99=0.0263 ms"
+        },
+        "BTFR": {
+          "total": 36,
+          "passed": 36,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": [],
+          "fpr_pct": 0.0,
+          "notes": "0/36 benign workflows impacted (FPR=0.00%)"
+        }
+      },
+      "failing_cases": [],
+      "recorded_at": "2026-12-27 07:09:54 UTC"
     }
   ]
 }

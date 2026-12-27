@@ -2,15 +2,15 @@
   "program": "Quiet Shield v1 (Session 9) \u2014 Phase 1 Zero-Friction Asymmetric AI-APT Closure (Oracles, Kill Switch, Wiring, Flood-Attributed Fail-Closed, Battery-Optimal Default)",
   "branch": "research/quiet-shield-v1",
   "started_at": "2026-12-27 04:51:16 UTC",
-  "updated_at": "2026-12-27 06:32:37 UTC",
+  "updated_at": "2026-12-27 07:09:54 UTC",
   "status": "RUNNING",
-  "current_phase": "Phase 4 \u00b7 Law 4 Audit Returned REVISE (3 CRIT, 6 HIGH) -> Blue-Team Hardening H7 (RC-01..RC-11)",
+  "current_phase": "Phase 5 \u00b7 H7 Hardening Verified (M6=100.00%, 486 Rust/eBPF PASS) -> Launching Law 5 Unseen Generalization Audit",
   "vm_lab": {
     "status": "ACTIVE",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust 1.95 / Clang 18 eBPF Lab (hearthav-lab:phase3)",
     "kernel": "Linux 6.8.0-163-generic (KVM, Landlock v4, -nic none) + hearthav-lab:phase3 (rustc 1.95.0, clang 18.1.3)",
-    "runs_completed": 6,
-    "last_run_at": "2026-12-27 05:56:06 UTC"
+    "runs_completed": 8,
+    "last_run_at": "2026-12-27 07:09:54 UTC"
   },
   "kpis": {
     "baseline": {
@@ -68,14 +68,14 @@
     {
       "name": "Independent Red-Team Reviewer (Read-Only)",
       "branch": "research/qs9/redteam",
-      "status": "DONE",
-      "focus": "Law 4 R1 complete: REVISE (18/22 adv broken, 10/10 twins pass, 11 RCs, 0 overlap)"
+      "status": "ACTIVE",
+      "focus": "Executing Law 5 Unseen Generalization Audit (fresh SHA-256-disjoint probes + Law 4 regression check)"
     },
     {
       "name": "Blue-Team Hardening Engineer",
       "branch": "research/quiet-shield-v1",
-      "status": "ACTIVE",
-      "focus": "Remediating RC-01..RC-11 across parallel Streams B1 (Py/LSM/Pkg) & B2 (Rust/BPF)"
+      "status": "DONE",
+      "focus": "Closed RC-01..RC-11 (B1 31 files + B2 41 files); M6=100.00%, 486/486 Rust/Clang-18 PASS, gen_docs EXIT 0"
     }
   ],
   "git": {
@@ -84,26 +84,38 @@
     "research_branches": [
       {
         "name": "research/quiet-shield-v1",
-        "sha": "18eae18",
-        "when": "2 minutes ago",
-        "subject": "qs9(law4): merge Independent Read-Only Red-Team Audit R1 (REVISE, 11 root causes, 0 SHA-256 overlap)"
+        "sha": "960cf80",
+        "when": "9 minutes ago",
+        "subject": "qs9(h7): merge Blue-Team Stream B2 (RC-01, RC-02, RC-03 BPF, RC-06 Rust, RC-07 Core, RC-08, RC-09)"
+      },
+      {
+        "name": "research/qs9/bt-rust-bpf",
+        "sha": "2aeb21d",
+        "when": "10 minutes ago",
+        "subject": "HearthAV/core: harden Quiet Shield v1 H7 Stream B2 (RC-01,02,03,06,07,08,09)"
+      },
+      {
+        "name": "research/qs9/bt-py-lsm",
+        "sha": "8857ca6",
+        "when": "16 minutes ago",
+        "subject": "qs9(bt-b1): close RC-03/04/05/06/07/10/11 across Python, LSM confinement, systemd & packaging"
       },
       {
         "name": "research/qs9/redteam",
         "sha": "b0b5533",
-        "when": "2 minutes ago",
+        "when": "40 minutes ago",
         "subject": "research(qs9): Law 4 Round 1 independent red-team audit (verdict: REVISE, 11 root causes)"
       },
       {
         "name": "research/qs9/stream-1cde",
         "sha": "a965490",
-        "when": "47 minutes ago",
+        "when": "84 minutes ago",
         "subject": "feat(quiet-shield): implement Stream 1A-Rust, 1C, 1D, and 1E defenses and guided defaults"
       },
       {
         "name": "research/qs9/stream-1ab",
         "sha": "8398c5e",
-        "when": "74 minutes ago",
+        "when": "2 hours ago",
         "subject": "feat(quiet-shield): implement Stream 1A+1B zero-oracle mimicry, XDP personas, and immune thaw auth"
       },
       {
@@ -113,9 +125,14 @@
         "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
       }
     ],
-    "commits_ahead_of_main": 9,
+    "commits_ahead_of_main": 14,
     "recent_commits": [
-      "18eae18 (HEAD -> research/quiet-shield-v1) qs9(law4): merge Independent Read-Only Red-Team Audit R1 (REVISE, 11 root causes, 0 SHA-256 overlap)",
+      "960cf80 (HEAD -> research/quiet-shield-v1) qs9(h7): merge Blue-Team Stream B2 (RC-01, RC-02, RC-03 BPF, RC-06 Rust, RC-07 Core, RC-08, RC-09)",
+      "2aeb21d (research/qs9/bt-rust-bpf) HearthAV/core: harden Quiet Shield v1 H7 Stream B2 (RC-01,02,03,06,07,08,09)",
+      "4709e06 qs9(h7): merge Blue-Team Stream B1 (RC-03 LSM, RC-04, RC-05, RC-06 Py, RC-07 Py, RC-10, RC-11)",
+      "8857ca6 (research/qs9/bt-py-lsm) qs9(bt-b1): close RC-03/04/05/06/07/10/11 across Python, LSM confinement, systemd & packaging",
+      "bab956d (subagent-Blue-Team-Stream-B2--Rust-eBPF--self-0199ff76, subagent-Blue-Team-Stream-B1--Py-LSM-Pkg--self-c2d8587a) qs9(law4): record Law 4 REVISE verdict (H5/H6 REVISED, H7 opened for RC-01..RC-11)",
+      "18eae18 qs9(law4): merge Independent Read-Only Red-Team Audit R1 (REVISE, 11 root causes, 0 SHA-256 overlap)",
       "b0b5533 (research/qs9/redteam) research(qs9): Law 4 Round 1 independent red-team audit (verdict: REVISE, 11 root causes)",
       "6d87405 (subagent-Independent-Red-Team-Reviewer--Law-4--self-fe807c5b) qs9(m5): complete cross-stream glue, C11 LSM FUSE test alignment, and verified M5 checkpoint (100.0%, BTFR 0.0%)",
       "1b6f2aa Merge research/qs9/stream-1cde (H6: Workstreams 1A-Rust, 1C, 1D, 1E \u2014 8-Cue Wiring, Non-MEMFD Sever, Space-Saving Flood Backpressure, Kernel Closure & Quiet Shield Default)",

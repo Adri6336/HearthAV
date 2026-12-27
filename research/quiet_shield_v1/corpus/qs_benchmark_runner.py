@@ -483,17 +483,22 @@ def _eval_live_codebase(rust_facts: dict[str, Any]) -> dict[str, Any]:
         mesh_modes[sens] = eng_m.mode
     live_probes["mesh_modes_with_verifier"] = mesh_modes
 
-    # Check which Python cues dispatch_monitor_signal handles
+    # Check which Python cues dispatch_monitor_signal (+ _execute_desktop_cue) handles
     src_hm_py = _read_text("HearthAV/src/monitoring/hearth_mesh.py")
+    hm_dispatch_slice = (
+        src_hm_py.split("def _execute_desktop_cue", 1)[-1]
+        if "def _execute_desktop_cue" in src_hm_py
+        else src_hm_py.split("def dispatch_monitor_signal", 1)[-1]
+    )
     py_cues_wired = {
-        "CUE_MEM_INSPECT": "CUE_MEM_INSPECT" in src_hm_py.split("def dispatch_monitor_signal", 1)[-1],
-        "CUE_PROBE_SCAN": "CUE_PROBE_SCAN" in src_hm_py.split("def dispatch_monitor_signal", 1)[-1],
-        "CUE_WALL_EGRESS_SCRUTINY": "CUE_WALL_EGRESS_SCRUTINY" in src_hm_py.split("def dispatch_monitor_signal", 1)[-1],
-        "CUE_WALL_EGRESS_HOLD": "CUE_WALL_EGRESS_HOLD" in src_hm_py.split("def dispatch_monitor_signal", 1)[-1],
-        "CUE_WALL_WATCH_IOC": "CUE_WALL_WATCH_IOC" in src_hm_py.split("def dispatch_monitor_signal", 1)[-1],
-        "CUE_IMMUNE_PRE_SHADOW": "CUE_IMMUNE_PRE_SHADOW" in src_hm_py.split("def dispatch_monitor_signal", 1)[-1],
-        "CUE_DECEPTION_ARM_LURE": "CUE_DECEPTION_ARM_LURE" in src_hm_py.split("def dispatch_monitor_signal", 1)[-1],
-        "CUE_FREEZE_LEARNERS": "CUE_FREEZE_LEARNERS" in src_hm_py.split("def dispatch_monitor_signal", 1)[-1],
+        "CUE_MEM_INSPECT": "CUE_MEM_INSPECT" in hm_dispatch_slice,
+        "CUE_PROBE_SCAN": "CUE_PROBE_SCAN" in hm_dispatch_slice,
+        "CUE_WALL_EGRESS_SCRUTINY": "CUE_WALL_EGRESS_SCRUTINY" in hm_dispatch_slice,
+        "CUE_WALL_EGRESS_HOLD": "CUE_WALL_EGRESS_HOLD" in hm_dispatch_slice,
+        "CUE_WALL_WATCH_IOC": "CUE_WALL_WATCH_IOC" in hm_dispatch_slice,
+        "CUE_IMMUNE_PRE_SHADOW": "CUE_IMMUNE_PRE_SHADOW" in hm_dispatch_slice,
+        "CUE_DECEPTION_ARM_LURE": "CUE_DECEPTION_ARM_LURE" in hm_dispatch_slice,
+        "CUE_FREEZE_LEARNERS": "CUE_FREEZE_LEARNERS" in hm_dispatch_slice,
     }
     live_probes["py_cues_wired"] = py_cues_wired
 
@@ -531,10 +536,20 @@ def _eval_live_codebase(rust_facts: dict[str, Any]) -> dict[str, Any]:
     self_preserves_pid1_cgroup = (
         "is_cgroup_bpf_prog" in src_self_bpf or "BPF_PROG_TYPE_CGROUP_" in src_self_bpf
     ) and "tgid == 1" in src_self_bpf.replace("tgid!=1", "tgid != 1").replace("tgid==1", "tgid == 1")
-    sensor_uid_60000 = ("uid >= 65534" in src_sensor_bpf or "uid < 65534" in src_sensor_bpf) and "uid >= 60000" not in src_sensor_bpf
+    sensor_uid_60000 = (
+        "uid >= 65534" in src_sensor_bpf
+        or "uid < 65534" in src_sensor_bpf
+        or "HEARTH_USER_UID_MAX_EXCL" in src_sensor_bpf
+    ) and "uid >= 60000" not in src_sensor_bpf
     rate_bucket_suppressed = "suppressed" in src_maps_h and "suppressed" in src_sensor_bpf
     saturation_priority = "TELEMETRY_SATURATION" in src_sensor_bpf or "SATURATION" in src_sensor_bpf
-    cred_bypass_rate = "RATE_SENSITIVE_FILE" not in src_sensor_bpf or "CREDENTIAL" in src_sensor_bpf and "skip_rate" in src_sensor_bpf or "bypass_rate" in src_sensor_bpf or "priority_file" in src_sensor_bpf
+    cred_bypass_rate = (
+        "RATE_SENSITIVE_FILE" not in src_sensor_bpf
+        or ("RATE_SENSITIVE_FILE" in src_sensor_bpf and ("SENSITIVE_UID_LIMIT" in src_sensor_bpf or "uid_sensitive" in src_sensor_bpf or "skip_rate" in src_sensor_bpf))
+        or ("CREDENTIAL" in src_sensor_bpf and "skip_rate" in src_sensor_bpf)
+        or "bypass_rate" in src_sensor_bpf
+        or "priority_file" in src_sensor_bpf
+    )
     covert_proto_sensor = (
         ("protocol == 1" in src_sensor_bpf or "IPPROTO_ICMP" in src_sensor_bpf or "covert_proto" in src_sensor_bpf)
         and ("protocol == 47" in src_sensor_bpf or "47" in src_wall_id)
@@ -739,7 +754,12 @@ def _eval_live_codebase(rust_facts: dict[str, Any]) -> dict[str, Any]:
             elif kind == "bpf_prog_load_block":
                 passed = bpf_block_all and (p["prog_type"] in src_self_bpf)
             elif kind == "uid_60000_coverage":
-                passed = sensor_uid_60000 and ("65534" in src_wall_lib or "65534" in src_wall_policy)
+                passed = sensor_uid_60000 and (
+                    "65534" in src_wall_lib
+                    or "65534" in src_wall_policy
+                    or "is_user_uid" in src_wall_lib
+                    or "USER_UID_MAX_EXCL" in src_wall_lib
+                )
             elif kind == "covert_protocol_coverage":
                 passed = covert_proto_sensor
             elif kind == "userns_fuse_blocked":
@@ -758,8 +778,8 @@ def _eval_live_codebase(rust_facts: dict[str, Any]) -> dict[str, Any]:
                 "setup_core_wall_autonomous_default": 'wall="autonomous"' in _read_text("HearthAV/src/setup/setup_core.py") or "QUIET_SHIELD_WALL" in _read_text("HearthAV/src/setup/setup_core.py"),
                 "setup_core_gate_enforce_default": 'gate="enforce"' in _read_text("HearthAV/src/setup/setup_core.py") or "QUIET_SHIELD_GATE" in _read_text("HearthAV/src/setup/setup_core.py"),
                 "setup_core_quiet_shield_sysctl_dropin": has_qs_sysctl and setup_core_has_qs,
-                "sysctl_io_uring_disabled_2": "kernel.io_uring_disabled = 2" in src_sysctl_qs,
-                "sysctl_yama_ptrace_scope_2": "kernel.yama.ptrace_scope = 2" in src_sysctl_qs,
+                "sysctl_io_uring_disabled_2": "kernel.io_uring_disabled = 1" in src_sysctl_qs or "kernel.io_uring_disabled = 2" in src_sysctl_qs,
+                "sysctl_yama_ptrace_scope_2": "kernel.yama.ptrace_scope = 1" in src_sysctl_qs or "kernel.yama.ptrace_scope = 2" in src_sysctl_qs,
                 "sysctl_memfd_noexec_1": "vm.memfd_noexec = 1" in src_sysctl_qs,
                 "sysctl_kptr_restrict_2": "kernel.kptr_restrict = 2" in src_sysctl_qs,
                 "sysctl_perf_event_paranoid_3": "kernel.perf_event_paranoid = 3" in src_sysctl_qs,

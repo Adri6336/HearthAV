@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **154** (127,983 LOC) / **137** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (127,739 LOC across 199 `.rs` files) |
+| Root Python Modules (non-test / test) | **154** (128,607 LOC) / **137** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (128,853 LOC across 199 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **116** `SEC(...)` hooks / **37** ABI static asserts |
 | Python `ctypes` FFI Bridges | **15** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **154/154** (100%) / **35.8%** / **49.7%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **154/154** (100%) / **36.0%** / **49.9%** |
 
 ## 3. Subsystem Context Graph
 
@@ -147,23 +147,23 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | Module | LOC | Subsystem | Longest Functions (>= 300 LOC) |
 | :--- | :---: | :--- | :--- |
 | [`monitor.py`](../../src/monitoring/monitor.py) | **1,999** | `monitoring_response` | — |
-| [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,995** | `desktop_ux` | — |
-| [`guard.py`](../../src/audit_policy/guard.py) | **1,976** | `audit_policy_integrity` | — |
+| [`hearth_immune.py`](../../src/immune/hearth_immune.py) | **1,996** | `hearth_immune` | [`handle_signal`](../../src/immune/hearth_immune.py#L1127-L1473) (347) |
+| [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,996** | `desktop_ux` | — |
+| [`guard.py`](../../src/audit_policy/guard.py) | **1,979** | `audit_policy_integrity` | — |
+| [`hearth_mesh.py`](../../src/monitoring/hearth_mesh.py) | **1,975** | `monitoring_response` | — |
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | **1,962** | `bash_inspector` | — |
-| [`hearth_immune.py`](../../src/immune/hearth_immune.py) | **1,944** | `hearth_immune` | [`handle_signal`](../../src/immune/hearth_immune.py#L1119-L1465) (347) |
 | [`scanner.py`](../../src/scanning/scanner.py) | **1,920** | `scanning_engines` | — |
 | [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | **1,902** | `scanning_engines` | — |
 | [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | **1,861** | `bash_inspector` | — |
-| [`hearth_mesh.py`](../../src/monitoring/hearth_mesh.py) | **1,831** | `monitoring_response` | — |
-| [`hearthprobe_binary_elf.py`](../../src/scanning/hearthprobe_binary_elf.py) | **1,802** | `scanning_engines` | — |
+| [`hearth_immune_persist.py`](../../src/immune/hearth_immune_persist.py) | **1,808** | `hearth_immune` | [`heal`](../../src/immune/hearth_immune_persist.py#L1436-L1749) (314) |
 
 ### Largest Rust Source Files (`HearthAV/core`)
 
 | Source File | LOC | Crate / Binary | Subsystem |
 | :--- | :---: | :--- | :--- |
 | [`crates/hearth-probe/src/codecs.rs`](../../core/crates/hearth-probe/src/codecs.rs) | **2,431** | `hearth-probe` | `scanning_engines` |
+| [`bins/hearthd/src/service.rs`](../../core/bins/hearthd/src/service.rs) | **2,356** | `hearthd` | `unified_core_bpf` |
 | [`crates/hearth-bpf/src/live.rs`](../../core/crates/hearth-bpf/src/live.rs) | **2,304** | `hearth-bpf` | `unified_core_bpf` |
-| [`bins/hearthd/src/service.rs`](../../core/bins/hearthd/src/service.rs) | **2,302** | `hearthd` | `unified_core_bpf` |
 | [`crates/hearth-kernel-forensics/src/initramfs.rs`](../../core/crates/hearth-kernel-forensics/src/initramfs.rs) | **2,267** | `hearth-kernel-forensics` | `offline_boot_rescue` |
 | [`crates/hearth-probe/src/stage3/slicers.rs`](../../core/crates/hearth-probe/src/stage3/slicers.rs) | **2,167** | `hearth-probe` | `scanning_engines` |
 | [`crates/hearth-netlink/src/tests.rs`](../../core/crates/hearth-netlink/src/tests.rs) | **2,152** | `hearth-netlink` | `unified_core_bpf` |
