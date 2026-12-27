@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import OrderedDict
 import copy
 import hashlib
 import json
@@ -46,8 +47,10 @@ try:
     from .hearth_immune_ipc import (
         ImmuneControlServer,
         bump_thaw_gen as _bump_thaw_gen,
+        mint_thaw_token as _mint_thaw_token,
         read_thaw_gen_stamp as _read_thaw_gen_stamp,
         request_live_thaw as _request_live_thaw,
+        verify_thaw_token as _verify_thaw_token,
     )
     from .hearth_immune_ml import LiquidImmuneSentinel, TelemetryAssessment
     from .hearth_immune_persist import PersistenceHealer
@@ -84,8 +87,10 @@ except ImportError:
     from hearth_immune_ipc import (
         ImmuneControlServer,
         bump_thaw_gen as _bump_thaw_gen,
+        mint_thaw_token as _mint_thaw_token,
         read_thaw_gen_stamp as _read_thaw_gen_stamp,
         request_live_thaw as _request_live_thaw,
+        verify_thaw_token as _verify_thaw_token,
     )
     from hearth_immune_ml import LiquidImmuneSentinel, TelemetryAssessment
     from hearth_immune_persist import PersistenceHealer
@@ -770,6 +775,7 @@ class ImmuneEngine:
         self._thaw_gen_stamp = _read_thaw_gen_stamp(self.state_dir)
         self._last_thaw_seq = self.ledger.latest_thaw_seq()
         self._externally_thawed_ids: set[str] = set()
+        self._consumed_thaw_nonces: OrderedDict[str, int] = OrderedDict()
         self._on_thaw_callback: Callable[[str, str, bool], None] | None = None
         self._control = ImmuneControlServer(self.state_dir)
 
@@ -852,14 +858,28 @@ class ImmuneEngine:
         self._control.stop()
 
     def poll_control(self) -> list[dict[str, Any]]:
-        """Process live IPC thaw requests and any shared-ledger thaw updates."""
+        """Process authenticated live IPC thaw requests and shared-ledger thaw updates."""
         handled = list(self.sync_external_control())
+        key = self._sign_key
+        if key is None:
+            try:
+                key = _load_or_create_immune_key(self.state_dir, create=False)
+                if key is not None:
+                    self._sign_key = key
+            except (OSError, ValueError):
+                key = None
         handled.extend(
             self._control.poll(
-                lambda inc_id, fp: (
-                    self.thaw_incident(inc_id, mark_false_positive=fp),
+                lambda inc_id, fp, tok=None: (
+                    self.thaw_incident(inc_id, mark_false_positive=fp, auth_token=tok, require_auth=True),
                     bool(self.ml_sentinel.telemetry_summary().get("frozen", False)),
-                )
+                ),
+                verify_auth=lambda tok, inc_id, fp: _verify_thaw_token(
+                    key, tok, inc_id, fp, consume=False, consumed_nonces=self._consumed_thaw_nonces
+                ),
+                require_auth=True,
+                require_verified_peer=True,
+                pass_auth_token=True,
             )
         )
         return handled
@@ -1447,7 +1467,31 @@ class ImmuneEngine:
     # ------------------------------------------------------------------
     # Reversibility: Thaw & 1-Click Undo
     # ------------------------------------------------------------------
-    def thaw_incident(self, incident_id: str, mark_false_positive: bool = False) -> bool:
+    def thaw_incident(
+        self,
+        incident_id: str,
+        mark_false_positive: bool = False,
+        *,
+        auth_token: dict[str, Any] | None = None,
+        require_auth: bool = False,
+    ) -> bool:
+        if require_auth or auth_token is not None:
+            if not _verify_thaw_token(
+                self._sign_key,
+                auth_token,
+                incident_id,
+                bool(mark_false_positive),
+                consume=True,
+                consumed_nonces=self._consumed_thaw_nonces,
+            ):
+                self.ledger.add(
+                    "immune_unauthorized_thaw",
+                    "immune",
+                    incident_id=str(incident_id)[:128],
+                    event="immune.unauthorized_thaw",
+                    reason="invalid_auth_token",
+                )
+                return False
         local_unthrottled = self.reflex.unthrottle_m1(incident_id)
         local_thawed = self.reflex.thaw_m2(incident_id)
         recorded = None
@@ -1455,6 +1499,15 @@ class ImmuneEngine:
             recorded = self.ledger.find_incident_containment(incident_id)
             if recorded is not None and incident_id not in self._incident_lineage:
                 self._incident_lineage[incident_id] = recorded["lineage_id"]
+        if not (local_unthrottled or local_thawed or recorded is not None):
+            self.ledger.add(
+                "immune_unauthorized_thaw",
+                "immune",
+                incident_id=str(incident_id)[:128],
+                event="immune.unauthorized_thaw",
+                reason="unknown_incident",
+            )
+            return False
         lin = self._incident_lineage.get(
             incident_id, recorded["lineage_id"] if recorded is not None else incident_id
         )
@@ -1525,7 +1578,7 @@ class ImmuneEngine:
             else:
                 failed[proof.proof_id] = f"undo_failed_for_{proof.target_path}"
 
-        if actor == "user":
+        if actor == "user" and proofs:
             lin = self._incident_lineage.get(incident_id, incident_id)
             if self.circuit_breaker.record_false_positive_undo(lin):
                 self.ledger.add(
@@ -1807,7 +1860,16 @@ def cli(argv: list[str]) -> int:
 
     ensure_private_dir(sdir)
     if args.subcommand == "thaw":
-        live_reply = _request_live_thaw(sdir, args.incident_id, bool(args.false_positive))
+        tok = None
+        try:
+            k = _load_or_create_immune_key(sdir, create=False)
+            if k is not None:
+                tok = _mint_thaw_token(k, args.incident_id, bool(args.false_positive))
+        except (OSError, ValueError):
+            tok = None
+        live_reply = _request_live_thaw(
+            sdir, args.incident_id, bool(args.false_positive), auth_token=tok
+        )
         if live_reply is not None:
             out = {
                 "incident_id": live_reply["incident_id"],

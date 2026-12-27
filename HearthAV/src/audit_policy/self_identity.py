@@ -8,6 +8,7 @@ HearthAV runtime modules so every subsystem can share one security contract.
 """
 from collections import OrderedDict
 from contextlib import contextmanager, suppress
+import fcntl
 import functools
 import hashlib
 import hmac
@@ -16,7 +17,9 @@ import os
 from pathlib import Path
 import pwd
 import re
+import socket
 import stat
+import struct
 import threading
 import time
 
@@ -133,10 +136,11 @@ _HEARTHAV_SYSTEMD_UNIT_RE = re.compile(
 )
 
 # Deterministic managed decoy path patterns (must match deception.provision()).
-_SSH_DECOY_RE = re.compile(r"^id_ed25519_[0-9a-f]{12}$")
-_SYNC_PROFILE_DIR_RE = re.compile(r"^\.sync-profile-[0-9a-f]{12}$")
+_SSH_DECOY_RE = re.compile(r"^id_ed25519_[0-9a-f]{6,16}$")
+_SYNC_PROFILE_DIR_RE = re.compile(r"^\.sync-profile-[0-9a-f]{6,16}$")
 _DOC_DECOY_RE = re.compile(r"^(?:archive|notes)[-_ ]\d{4}[-_ ][0-9a-f]{4}\.pdf$")
 _MAX_DECOY_BYTES = 65536
+_DECOY_PREDICATE_SOCK = "decoy-pred.sock"
 
 # Exact HearthAV private state files safe to skip during broad home scans.
 _STATE_ARTIFACT_NAMES = frozenset({
@@ -149,6 +153,7 @@ _STATE_ARTIFACT_NAMES = frozenset({
     "deception.ack",
     "decoy-inodes.json",
     "decoy-inodes.key",
+    "decoy-pred.sock",
     "status.json",
     "relay.json",
     "responder.json",
@@ -952,11 +957,112 @@ def is_hearthav_state_artifact(path: Path, state_dirs: tuple[Path, ...] | None =
     return False
 
 
+class _DecoyRecordView(dict):
+    """Dict of verified static decoy records plus optional live predicate socket dirs."""
+
+    def __init__(
+        self,
+        records: dict[tuple[int, int], int | None],
+        predicate_dirs: tuple[Path, ...] = (),
+    ) -> None:
+        super().__init__(records)
+        self.predicate_dirs: tuple[Path, ...] = tuple(predicate_dirs)
+
+    def __bool__(self) -> bool:
+        return bool(len(self)) or bool(self.predicate_dirs)
+
+
+def _predicate_sock_ready(sdir: Path) -> bool:
+    sock_path = sdir / _DECOY_PREDICATE_SOCK
+    if len(os.fsencode(sock_path)) > 104:
+        return False
+    try:
+        st = sock_path.lstat()
+    except OSError:
+        return False
+    return (
+        stat.S_ISSOCK(st.st_mode)
+        and st.st_uid == os.getuid()
+        and st.st_nlink == 1
+        and not (st.st_mode & 0o077)
+    )
+
+
+def _monitor_lock_held(sdir: Path) -> bool:
+    lock_path = sdir / "monitor.lock"
+    try:
+        fd = os.open(lock_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_nlink != 1:
+            return True
+        try:
+            fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        with suppress(OSError):
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        return False
+    finally:
+        os.close(fd)
+
+
+def _query_decoy_predicate_sock(
+    sdir: Path, dev: int, ino: int, ctime_ns: int | None = None, *, timeout: float = 0.25
+) -> bool | None:
+    if not _predicate_sock_ready(sdir):
+        return None
+    sock_path = sdir / _DECOY_PREDICATE_SOCK
+    entry = [int(dev), int(ino), int(ctime_ns)] if ctime_ns is not None else [int(dev), int(ino)]
+    payload = json.dumps(
+        {"cmd": "check", "entries": [entry]},
+        ensure_ascii=True,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("ascii")
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET | socket.SOCK_CLOEXEC) as cli:
+            cli.settimeout(timeout)
+            cli.connect(str(sock_path))
+            raw_cred = cli.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+            _pid, peer_uid, _gid = struct.unpack("3i", raw_cred)
+            if peer_uid != os.getuid():
+                return None
+            cli.sendall(payload)
+            raw = cli.recv(4096)
+    except (OSError, struct.error):
+        return None
+    try:
+        reply = json.loads(raw.decode("ascii"))
+    except (UnicodeDecodeError, ValueError, json.JSONDecodeError):
+        return None
+    if (
+        isinstance(reply, dict)
+        and reply.get("ok") is True
+        and isinstance(reply.get("matches"), list)
+        and len(reply["matches"]) == 1
+        and type(reply["matches"][0]) is bool
+    ):
+        return bool(reply["matches"][0])
+    return None
+
+
 def _decoy_state_stamp(dirs: tuple[Path, ...]) -> tuple:
-    """Build a fast lstat stamp tuple covering decoy index/manifest files for instant cache invalidation."""
+    """Build a fast lstat stamp tuple covering decoy index/manifest/predicate files."""
     parts = []
     for sdir in dirs:
-        for fname in ("decoy-inodes.key", "decoy-inodes.json", "monitor.lock", "deception.key", "deception.json"):
+        for fname in (
+            _DECOY_PREDICATE_SOCK,
+            "decoy-inodes.key",
+            "decoy-inodes.json",
+            "monitor.lock",
+            "deception.key",
+            "deception.json",
+        ):
             p = sdir / fname
             try:
                 st = p.lstat()
@@ -966,15 +1072,46 @@ def _decoy_state_stamp(dirs: tuple[Path, ...]) -> tuple:
     return tuple(parts)
 
 
-def managed_decoy_records(state_dirs: tuple[Path, ...] | None = None) -> dict[tuple[int, int], int | None]:
-    """Return {(dev, ino): ctime_ns_or_None} for all HMAC-verified managed decoys & zombies.
+def _load_manifest_records(sdir: Path, records: dict[tuple[int, int], int | None]) -> None:
+    key_path = sdir / "deception.key"
+    manifest_path = sdir / "deception.json"
+    if not key_path.exists() or not manifest_path.exists():
+        return
+    try:
+        with suppress_self_read(key_path), suppress_self_read(manifest_path):
+            key = _read_private_file(key_path, 128)
+            if len(key) != 32:
+                return
+            raw = _read_private_file(manifest_path, _MAX_STATE_BYTES)
+        env = json.loads(raw.decode("ascii"))
+        if not isinstance(env, dict) or env.get("v") != 1 or not isinstance(env.get("data"), dict):
+            return
+        body = json.dumps(env["data"], ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
+        expected = hmac.new(key, body, hashlib.sha256).hexdigest()
+        mac = env.get("mac")
+        if not isinstance(mac, str) or not mac.isascii() or not hmac.compare_digest(mac, expected):
+            return
+        data = env["data"]
+        for group in ("decoys", "zombies"):
+            for item in data.get(group, ()):
+                if not isinstance(item, dict):
+                    continue
+                dev = item.get("dev")
+                ino = item.get("ino")
+                ctime_ns = item.get("ctime_ns")
+                if type(dev) is int and type(ino) is int:
+                    records[(dev, ino)] = ctime_ns if type(ctime_ns) is int else None
+    except (OSError, ValueError, UnicodeDecodeError, RecursionError):
+        return
 
-    Prefers the unwatched, pathless decoy-inodes.json index so cross-process scans never
-    open the inotify-watched deception.json / deception.key tripwires.
-    Uses a short 2s TTL cache keyed by lstat stamps so unchanged state avoids redundant
-    HMAC/JSON reads while any file modification invalidates the cache immediately.
-    Fail-closed: any missing key, bad permissions, symlink, or invalid HMAC
-    yields an empty dict for that state dir so tampered files are ALWAYS scanned.
+
+def managed_decoy_records(state_dirs: tuple[Path, ...] | None = None) -> dict[tuple[int, int], int | None]:
+    """Return verified managed decoy records or a live predicate-backed view.
+
+    When `decoy-pred.sock` is live, avoids opening any watched state files (`decoy-inodes.json`,
+    `deception.json`, or keys) and delegates membership checks to the bounded predicate socket.
+    Preserves backward compatibility with legacy v1 index fixtures and offline v2 verification.
+    Fail-closed on any invalid HMAC, bad permissions, or symlink.
     """
     global _DECOY_RECORDS_CACHE
     dirs = state_dirs if state_dirs is not None else state_directories()
@@ -983,10 +1120,17 @@ def managed_decoy_records(state_dirs: tuple[Path, ...] | None = None) -> dict[tu
     with _DECOY_CACHE_LOCK:
         cached = _DECOY_RECORDS_CACHE
         if cached is not None and cached[0] == stamp_key and cached[1] > now:
-            return dict(cached[2])
+            stored = cached[2]
+            pdirs = getattr(stored, "predicate_dirs", ())
+            return _DecoyRecordView(dict(stored), pdirs) if pdirs else dict(stored)
 
     records: dict[tuple[int, int], int | None] = {}
+    predicate_dirs: list[Path] = []
     for sdir in dirs:
+        if _predicate_sock_ready(sdir):
+            predicate_dirs.append(sdir)
+            continue
+
         idx_key_path = sdir / "decoy-inodes.key"
         idx_path = sdir / "decoy-inodes.json"
         if idx_path.exists() or idx_key_path.exists():
@@ -999,62 +1143,57 @@ def managed_decoy_records(state_dirs: tuple[Path, ...] | None = None) -> dict[tu
                         continue
                     raw = _read_private_file(idx_path, _MAX_STATE_BYTES)
                 env = json.loads(raw.decode("ascii"))
-                if not isinstance(env, dict) or env.get("v") != 1 or not isinstance(env.get("data"), dict):
+                if not isinstance(env, dict):
                     continue
-                body = json.dumps(env["data"], ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
-                expected = hmac.new(key, body, hashlib.sha256).hexdigest()
+                ver = env.get("v")
                 mac = env.get("mac")
-                if not isinstance(mac, str) or not mac.isascii() or not hmac.compare_digest(mac, expected):
+                if not isinstance(mac, str) or not mac.isascii():
                     continue
-                entries = env["data"].get("entries", ())
-                if not isinstance(entries, list) or len(entries) > 64:
-                    continue
-                for row in entries:
-                    if isinstance(row, list) and len(row) == 3:
-                        dev, ino, ctime_ns = row
-                        if type(dev) is int and type(ino) is int:
-                            records[(dev, ino)] = ctime_ns if type(ctime_ns) is int else None
+                if ver == 1 and isinstance(env.get("data"), dict):
+                    body = json.dumps(env["data"], ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
+                    expected = hmac.new(key, body, hashlib.sha256).hexdigest()
+                    if not hmac.compare_digest(mac, expected):
+                        continue
+                    entries = env["data"].get("entries", ())
+                    if not isinstance(entries, list) or len(entries) > 64:
+                        continue
+                    for row in entries:
+                        if isinstance(row, list) and len(row) == 3:
+                            dev, ino, ctime_ns = row
+                            if type(dev) is int and type(ino) is int:
+                                records[(dev, ino)] = ctime_ns if type(ctime_ns) is int else None
+                elif ver == 2 and env.get("mode") == "predicate":
+                    count = env.get("count")
+                    salt = env.get("salt")
+                    if type(count) is not int or count < 0 or count > 64 or not isinstance(salt, str) or not salt.isascii():
+                        continue
+                    claims = {"count": count, "mode": "predicate", "salt": salt, "v": 2}
+                    body = json.dumps(claims, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
+                    expected = hmac.new(key, body, hashlib.sha256).hexdigest()
+                    if not hmac.compare_digest(mac, expected):
+                        continue
+                    # Only inspect offline manifest when no live monitor holds monitor.lock.
+                    if not _monitor_lock_held(sdir):
+                        _load_manifest_records(sdir, records)
             except (OSError, ValueError, UnicodeDecodeError, RecursionError):
                 continue
             continue
 
-        # Fallback for legacy state dirs or test fixtures created before decoy-inodes.json,
-        # strictly only when no active monitor holds monitor.lock on deception.json.
-        if (sdir / "monitor.lock").exists():
+        # Legacy fallback when no decoy-inodes.json exists and no live monitor holds monitor.lock.
+        if _monitor_lock_held(sdir):
             continue
-        key_path = sdir / "deception.key"
-        manifest_path = sdir / "deception.json"
-        if not key_path.exists() or not manifest_path.exists():
-            continue
-        try:
-            with suppress_self_read(key_path), suppress_self_read(manifest_path):
-                key = _read_private_file(key_path, 128)
-                if len(key) != 32:
-                    continue
-                raw = _read_private_file(manifest_path, _MAX_STATE_BYTES)
-            env = json.loads(raw.decode("ascii"))
-            if not isinstance(env, dict) or env.get("v") != 1 or not isinstance(env.get("data"), dict):
-                continue
-            body = json.dumps(env["data"], ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
-            expected = hmac.new(key, body, hashlib.sha256).hexdigest()
-            mac = env.get("mac")
-            if not isinstance(mac, str) or not mac.isascii() or not hmac.compare_digest(mac, expected):
-                continue
-            data = env["data"]
-            for group in ("decoys", "zombies"):
-                for item in data.get(group, ()):
-                    if not isinstance(item, dict):
-                        continue
-                    dev = item.get("dev")
-                    ino = item.get("ino")
-                    ctime_ns = item.get("ctime_ns")
-                    if type(dev) is int and type(ino) is int:
-                        records[(dev, ino)] = ctime_ns if type(ctime_ns) is int else None
-        except (OSError, ValueError, UnicodeDecodeError, RecursionError):
-            continue
+        _load_manifest_records(sdir, records)
+
+    result: dict[tuple[int, int], int | None] = (
+        _DecoyRecordView(records, tuple(predicate_dirs)) if predicate_dirs else records
+    )
     with _DECOY_CACHE_LOCK:
-        _DECOY_RECORDS_CACHE = (stamp_key, now + _DECOY_CACHE_TTL, dict(records))
-    return records
+        _DECOY_RECORDS_CACHE = (
+            stamp_key,
+            now + _DECOY_CACHE_TTL,
+            _DecoyRecordView(dict(records), tuple(predicate_dirs)) if predicate_dirs else dict(records),
+        )
+    return result
 
 
 def is_managed_decoy_stat(
@@ -1063,7 +1202,7 @@ def is_managed_decoy_stat(
     *,
     path: Path | None = None,
 ) -> bool:
-    """Return True iff stat (and optional path) matches an untouched HMAC-verified managed decoy."""
+    """Return True iff stat (and optional path) matches an untouched verified managed decoy."""
     if not records:
         return False
     if (not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid()
@@ -1072,12 +1211,17 @@ def is_managed_decoy_stat(
     if path is not None and not is_managed_decoy_path(path):
         return False
     key = (st.st_dev, st.st_ino)
-    if key not in records:
-        return False
-    expected_ctime = records[key]
-    if expected_ctime is not None and st.st_ctime_ns != expected_ctime:
-        return False
-    return True
+    if key in records:
+        expected_ctime = records[key]
+        if expected_ctime is not None and st.st_ctime_ns != expected_ctime:
+            return False
+        return True
+    predicate_dirs = getattr(records, "predicate_dirs", ())
+    for sdir in predicate_dirs:
+        hit = _query_decoy_predicate_sock(sdir, st.st_dev, st.st_ino, st.st_ctime_ns)
+        if hit is True:
+            return True
+    return False
 
 
 def hearthav_skip_roots() -> tuple[Path, ...]:

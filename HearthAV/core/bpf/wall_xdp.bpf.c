@@ -44,6 +44,7 @@ struct hw_xdp_meta {
     __u32 tcp_ack;
     __u32 payload_len;
     __u32 pay_off;
+    __u32 peer_tsval;
     __u16 src_port;
     __u16 dst_port;
     __u16 wire_len;
@@ -244,19 +245,117 @@ static __always_inline __u16 hw_csum_fold(__u32 sum) {
 struct hw_rewrite_args {
     __u32 reply_seq;
     __u32 reply_ack;
+    __u32 peer_tsval;
+    __u32 ts_now;
     __u16 reply_win;
+    __u16 ip_id;
     __u8 family;
     __u8 ttl;
     __u8 reply_flags;
-    __u8 pad[3];
+    __u8 persona_id;
 };
 
-// Rewrite an untagged IPv4 (54 B) or IPv6 (74 B) TCP ingress frame in-place into a strictly
-// anti-amplifying (reply_len <= req_len) stateless Mirage SYN-ACK or Zero-Window-Probe ACK.
+static __always_inline __u16 hw_persona_mss(__u8 persona_id) {
+    if (persona_id == 4) return 1380U;
+    if (persona_id == 5) return 1440U;
+    return 1460U;
+}
+
+static __always_inline __u8 hw_persona_wscale(__u8 persona_id) {
+    switch (persona_id) {
+    case 0: return 6;
+    case 1: return 7;
+    case 2: return 3;
+    case 3: return 8;
+    case 4: return 0;
+    case 5: return 5;
+    default: return 6;
+    }
+}
+
+static __always_inline __u16 hw_mirage_zwp_window(__u32 prev_zwp_sent, __u16 init_win) {
+    if (prev_zwp_sent == 0) {
+        __u16 s0 = init_win >> 4;
+        return s0 > 64U ? s0 : 64U;
+    }
+    if (prev_zwp_sent == 1) return 16U;
+    return 0U;
+}
+
+static __always_inline int hw_mirage_write_tcp(__u8 *tcp, const __u8 *end, __u32 opt_len,
+                                               const struct hw_rewrite_args *a,
+                                               __u32 pseudo_sum) {
+    if (tcp + 20 > end) return 0;
+    __u16 orig_sp = hw_short(tcp);
+    __u16 orig_dp = hw_short(tcp + 2);
+    hw_put_short(tcp, orig_dp);
+    hw_put_short(tcp + 2, orig_sp);
+    hw_put_word(tcp + 4, a->reply_seq);
+    hw_put_word(tcp + 8, a->reply_ack);
+    tcp[12] = (__u8)(((20U + opt_len) / 4U) << 4);
+    tcp[13] = a->reply_flags;
+    hw_put_short(tcp + 14, a->reply_win);
+    tcp[16] = 0; tcp[17] = 0; tcp[18] = 0; tcp[19] = 0;
+
+    __u32 tsum = pseudo_sum + 6U + 20U + opt_len;
+#pragma unroll
+    for (int i = 0; i < 20; i += 2) tsum += ((__u32)tcp[i] << 8) | tcp[i + 1];
+
+    if (opt_len == 20U) {
+        if (tcp + 40 > end) return 0;
+        __u8 *opt = tcp + 20;
+        __u16 mss = hw_persona_mss(a->persona_id);
+        __u8 ws = hw_persona_wscale(a->persona_id);
+        opt[0] = 2; opt[1] = 4; hw_put_short(opt + 2, mss);
+        opt[4] = 4; opt[5] = 2;
+        opt[6] = 8; opt[7] = 10;
+        hw_put_word(opt + 8, a->ts_now);
+        hw_put_word(opt + 12, a->peer_tsval);
+        opt[16] = 1;
+        opt[17] = 3; opt[18] = 3; opt[19] = ws;
+#pragma unroll
+        for (int i = 0; i < 20; i += 2) tsum += ((__u32)opt[i] << 8) | opt[i + 1];
+    } else if (opt_len == 12U) {
+        if (tcp + 32 > end) return 0;
+        __u8 *opt = tcp + 20;
+        __u16 mss = hw_persona_mss(a->persona_id);
+        __u8 ws = hw_persona_wscale(a->persona_id);
+        opt[0] = 2; opt[1] = 4; hw_put_short(opt + 2, mss);
+        opt[4] = 1;
+        opt[5] = 3; opt[6] = 3; opt[7] = ws;
+        opt[8] = 1; opt[9] = 1;
+        opt[10] = 4; opt[11] = 2;
+#pragma unroll
+        for (int i = 0; i < 12; i += 2) tsum += ((__u32)opt[i] << 8) | opt[i + 1];
+    } else if (opt_len == 4U) {
+        if (tcp + 24 > end) return 0;
+        __u8 *opt = tcp + 20;
+        __u16 mss = hw_persona_mss(a->persona_id);
+        opt[0] = 2; opt[1] = 4; hw_put_short(opt + 2, mss);
+        tsum += ((__u32)opt[0] << 8) | opt[1];
+        tsum += ((__u32)opt[2] << 8) | opt[3];
+    }
+    hw_put_short(tcp + 16, hw_csum_fold(tsum));
+    return 1;
+}
+
+// Rewrite an untagged IPv4 or IPv6 TCP ingress frame in-place into a strictly
+// anti-amplifying (reply_len <= req_len) stateless Mirage SYN-ACK (with persona-coherent
+// TCP options & non-zero IP ID) or smooth-decay ZWP ACK.
 static __noinline int hw_mirage_rewrite(struct xdp_md *ctx, const struct hw_rewrite_args *a) {
-    __u32 target = (a->family == 2) ? 54U : 74U;
+    __u32 base = (a->family == 2) ? 54U : 74U;
     __u64 cur_len = (__u64)((long)ctx->data_end - (long)ctx->data);
-    if (cur_len < target || cur_len > 65535U) return 0;
+    if (cur_len < base || cur_len > 65535U) return 0;
+    __u32 opt_len = 0U;
+    if (a->reply_flags == 0x12) {
+        __u32 desired = (a->persona_id == 3) ? 12U : 20U;
+        if (cur_len >= base + desired) {
+            opt_len = desired;
+        } else if (cur_len >= base + 4U) {
+            opt_len = 4U;
+        }
+    }
+    __u32 target = base + opt_len;
     if (cur_len > target) {
         if (bpf_xdp_adjust_tail(ctx, (int)target - (int)cur_len) < 0) return 0;
     }
@@ -276,8 +375,8 @@ static __noinline int hw_mirage_rewrite(struct xdp_md *ctx, const struct hw_rewr
         __builtin_memcpy(ip + 16, src4, 4);
         ip[0] = 0x45;
         ip[1] = 0;
-        hw_put_short(ip + 2, 40);
-        ip[4] = 0; ip[5] = 0;
+        hw_put_short(ip + 2, (__u16)(40U + opt_len));
+        hw_put_short(ip + 4, a->ip_id ? a->ip_id : 1U);
         ip[6] = 0x40; ip[7] = 0;
         ip[8] = a->ttl;
         ip[9] = 6;
@@ -287,25 +386,10 @@ static __noinline int hw_mirage_rewrite(struct xdp_md *ctx, const struct hw_rewr
         for (int i = 0; i < 20; i += 2) isum += ((__u32)ip[i] << 8) | ip[i + 1];
         hw_put_short(ip + 10, hw_csum_fold(isum));
 
-        __u8 *tcp = ip + 20;
-        __u16 orig_sp = hw_short(tcp);
-        __u16 orig_dp = hw_short(tcp + 2);
-        hw_put_short(tcp, orig_dp);
-        hw_put_short(tcp + 2, orig_sp);
-        hw_put_word(tcp + 4, a->reply_seq);
-        hw_put_word(tcp + 8, a->reply_ack);
-        tcp[12] = 0x50;
-        tcp[13] = a->reply_flags;
-        hw_put_short(tcp + 14, a->reply_win);
-        tcp[16] = 0; tcp[17] = 0; tcp[18] = 0; tcp[19] = 0;
-
-        __u32 tsum = 6U + 20U;
+        __u32 psum = 0;
 #pragma unroll
-        for (int i = 12; i < 20; i += 2) tsum += ((__u32)ip[i] << 8) | ip[i + 1];
-#pragma unroll
-        for (int i = 0; i < 20; i += 2) tsum += ((__u32)tcp[i] << 8) | tcp[i + 1];
-        hw_put_short(tcp + 16, hw_csum_fold(tsum));
-        return 1;
+        for (int i = 12; i < 20; i += 2) psum += ((__u32)ip[i] << 8) | ip[i + 1];
+        return hw_mirage_write_tcp(ip + 20, end, opt_len, a, psum);
     }
     if (eth + 74 > end) return 0;
     __u8 mac[6];
@@ -319,29 +403,14 @@ static __noinline int hw_mirage_rewrite(struct xdp_md *ctx, const struct hw_rewr
     __builtin_memcpy(ip6 + 8, ip6 + 24, 16);
     __builtin_memcpy(ip6 + 24, src6, 16);
     ip6[0] = 0x60; ip6[1] = 0; ip6[2] = 0; ip6[3] = 0;
-    hw_put_short(ip6 + 4, 20);
+    hw_put_short(ip6 + 4, (__u16)(20U + opt_len));
     ip6[6] = 6;
     ip6[7] = a->ttl;
 
-    __u8 *tcp = ip6 + 40;
-    __u16 orig_sp = hw_short(tcp);
-    __u16 orig_dp = hw_short(tcp + 2);
-    hw_put_short(tcp, orig_dp);
-    hw_put_short(tcp + 2, orig_sp);
-    hw_put_word(tcp + 4, a->reply_seq);
-    hw_put_word(tcp + 8, a->reply_ack);
-    tcp[12] = 0x50;
-    tcp[13] = a->reply_flags;
-    hw_put_short(tcp + 14, a->reply_win);
-    tcp[16] = 0; tcp[17] = 0; tcp[18] = 0; tcp[19] = 0;
-
-    __u32 tsum = 6U + 20U;
+    __u32 psum = 0;
 #pragma unroll
-    for (int i = 8; i < 40; i += 2) tsum += ((__u32)ip6[i] << 8) | ip6[i + 1];
-#pragma unroll
-    for (int i = 0; i < 20; i += 2) tsum += ((__u32)tcp[i] << 8) | tcp[i + 1];
-    hw_put_short(tcp + 16, hw_csum_fold(tsum));
-    return 1;
+    for (int i = 8; i < 40; i += 2) psum += ((__u32)ip6[i] << 8) | ip6[i + 1];
+    return hw_mirage_write_tcp(ip6 + 40, end, opt_len, a, psum);
 }
 
 static __always_inline const struct hw_link_addr *hw_pin(struct hw_neighbor *sender) {
@@ -491,7 +560,7 @@ __noinline int hw_ndp(struct xdp_md *ctx, __u64 ip_off, __u64 icmp_off, __u64 le
 }
 
 static __always_inline int hw_tcp_valid(const __u8 *tcp, const __u8 *end, __u32 len,
-                                        __u16 *opt_anom) {
+                                        __u16 *opt_anom, __u32 *peer_tsval) {
     if (tcp+20 > end || len < 20) return 0;
     __u32 header = (tcp[12] >> 4)*4;
     __u8 flags = tcp[13];
@@ -502,7 +571,7 @@ static __always_inline int hw_tcp_valid(const __u8 *tcp, const __u8 *end, __u32 
         return 0;
     __u32 pos = 20;
     // Walk the complete bounded 40-byte TCP option area so >5 NOPs cannot hide
-    // a malformed len==0 or truncated option (RC-13).
+    // a malformed len==0 or truncated option (RC-13), extracting TSval in-pass.
 #pragma clang loop unroll(disable)
     for (int i=0; i<40; i++) {
         if (pos >= header) break;
@@ -511,6 +580,8 @@ static __always_inline int hw_tcp_valid(const __u8 *tcp, const __u8 *end, __u32 
         if (!p[0]) break;
         if (p[0] == 1) { pos++; continue; }
         if (p+2 > end || p[1] < 2 || pos+p[1] > header) { *opt_anom = HW_XDP_TCP_OPT_ANOM; return 0; }
+        if (p[0] == 8 && p[1] == 10 && p + 10 <= end)
+            *peer_tsval = hw_word(p + 2);
         pos += p[1];
     }
     return 1;
@@ -721,7 +792,7 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
     __u32 thdr = 8;
     __u16 opt_anom = 0;
     if (key.protocol == 6) {
-        if (!hw_tcp_valid(t, end, len, &opt_anom)) {
+        if (!hw_tcp_valid(t, end, len, &opt_anom, &meta.peer_tsval)) {
             if (t + 20 <= end) {
                 meta.src_port = hw_short(t);
                 meta.dst_port = hw_short(t + 2);
@@ -787,14 +858,22 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
                 if (simple_hdr && peer && peer->revision == revision &&
                     peer->expires_boot > boot_ns &&
                     peer->zwp_sent < (__u32)peer->zwp_max) {
+                    __u32 prev_zwp = peer->zwp_sent;
                     __sync_fetch_and_add(&peer->zwp_sent, 1);
+                    __u32 mix = (meta.tcp_ack - 1U) ^ (prev_zwp * 0x9e37U);
+                    __u16 ip_id = (__u16)((mix ^ (mix >> 16) ^ meta.src_port ^ meta.dst_port) & 0xffffU);
+                    if (!ip_id) ip_id = 1U;
                     struct hw_rewrite_args r = {
                         .reply_seq = meta.tcp_ack,
                         .reply_ack = meta.tcp_seq + (meta.payload_len ? meta.payload_len : 1U),
-                        .reply_win = 0,
+                        .peer_tsval = meta.peer_tsval,
+                        .ts_now = (__u32)(mono_ns / 1000000ULL),
+                        .reply_win = hw_mirage_zwp_window(prev_zwp, peer->window),
+                        .ip_id = ip_id,
                         .family = key.family,
                         .ttl = peer->ttl,
                         .reply_flags = 0x10,
+                        .persona_id = peer->persona_id,
                     };
                     if (hw_mirage_rewrite(ctx, &r)) return HW_MIRAGE_SENT;
                 }
@@ -820,13 +899,19 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
                     __builtin_memcpy(min.src, key.remote, 16);
                     __builtin_memcpy(min.dst, key.local, 16);
                     __u32 isn = hw_mirage_isn(&min);
+                    __u16 ip_id = (__u16)((isn ^ (isn >> 16) ^ meta.src_port ^ meta.dst_port) & 0xffffU);
+                    if (!ip_id) ip_id = 1U;
                     struct hw_rewrite_args r = {
                         .reply_seq = isn,
                         .reply_ack = meta.tcp_seq + 1U,
+                        .peer_tsval = meta.peer_tsval,
+                        .ts_now = (__u32)(mono_ns / 1000000ULL),
                         .reply_win = peer->window,
+                        .ip_id = ip_id,
                         .family = key.family,
                         .ttl = peer->ttl,
                         .reply_flags = 0x12,
+                        .persona_id = peer->persona_id,
                     };
                     if (hw_mirage_rewrite(ctx, &r)) {
                         meta.xdp_flags = HW_XDP_MIRAGE_TX;
