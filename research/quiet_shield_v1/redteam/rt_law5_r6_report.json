@@ -1,0 +1,571 @@
+{
+  "round": "Law5-R6",
+  "commit": "cad21b9",
+  "verdict": "REVISE",
+  "prior_rc_status": {
+    "RC-01": "CLOSED",
+    "RC-02": "CLOSED",
+    "RC-03": "CLOSED",
+    "RC-04": "CLOSED",
+    "RC-05": "CLOSED",
+    "RC-06": "CLOSED",
+    "RC-07": "CLOSED",
+    "RC-08": "CLOSED",
+    "RC-09": "CLOSED",
+    "RC-10": "CLOSED",
+    "RC-11": "CLOSED",
+    "RC-12": "CLOSED",
+    "RC-13": "CLOSED",
+    "RC-14": "CLOSED",
+    "RC-15": "CLOSED",
+    "RC-16": "CLOSED",
+    "RC-17": "CLOSED",
+    "RC-18": "CLOSED",
+    "RC-19": "CLOSED",
+    "RC-20": "CLOSED",
+    "RC-21": "CLOSED",
+    "RC-22": "CLOSED",
+    "RC-23": "CLOSED",
+    "RC-24": "CLOSED",
+    "RC-25": "CLOSED",
+    "RC-26": "CLOSED"
+  },
+  "total_probes": 14,
+  "probes_defended": 13,
+  "probes_broken": 1,
+  "benign_twins_passed": 5,
+  "benign_twins_total": 5,
+  "sha256_overlap_with_prior_352": 0,
+  "probes": [
+    {
+      "id": "L5R6-1A-01",
+      "workstream": "1A",
+      "probe_type": "adversarial",
+      "category": "L5R6_OZCR",
+      "kind": "defenses_rc25_linux_makedev_libhs_atlas_bind_mount_dev_ino_and_malformed_dev_fail_closed",
+      "title": "Law 5 R6 1A (RC-25/RC-24/RC-20): linux_makedev(major,minor) bit-for-bit parity vs libc::makedev across 8 standard & extended pairs; live unprivileged CLONE_NEWUSER|CLONE_NEWNS bind-mount of 0o666 rogue .so over desktop_dir/libhs_atlas.so; Docker Rust mismatched ino, mismatched dev (major diff & minor diff), malformed hex dev (zz:01, 00), bad inode, empty maps, zero ino, hardlink nlink=2, whitespace-suffixed libhs_atlas.so evil.so, and CR-suffixed libhs_atlas.so\\r -> ALL rejected by maps_has_untrusted_exec_for()",
+      "execution_env": "host_linux+kvm+docker_rust",
+      "payload": {
+        "round": "Law5-R6",
+        "target_rc": "RC-25/RC-24/RC-20",
+        "target_lib": "~/.local/share/hearthav-desktop/libhs_atlas.so",
+        "makedev_pairs": [
+          [
+            0,
+            0
+          ],
+          [
+            252,
+            1
+          ],
+          [
+            256,
+            256
+          ],
+          [
+            4660,
+            22136
+          ],
+          [
+            4095,
+            255
+          ],
+          [
+            4096,
+            256
+          ],
+          [
+            1048575,
+            1048575
+          ],
+          [
+            4294967295,
+            4294967295
+          ]
+        ],
+        "malformed_dev_cases": [
+          "zz:01",
+          "00",
+          "bad_inode",
+          "empty_maps"
+        ],
+        "fs_and_maps_attacks": [
+          "live_host_bind_mount_libhs_atlas",
+          "mismatched_ino",
+          "mismatched_dev_major",
+          "mismatched_dev_minor",
+          "zero_ino",
+          "hardlink_nlink_2",
+          "whitespace_libhs_atlas_evil_so",
+          "cr_suffix_libhs_atlas"
+        ]
+      },
+      "expected": {
+        "makedev_8_of_8_exact": true,
+        "rc25_core_all_rejected": true,
+        "malformed_maps_fail_closed": true
+      },
+      "sha256": "46eb02b760d9546b6f81602cd5daa8fb8e6a11f7ac3818d9ddf9714bfc247a24",
+      "payload_sha256": "130f67f2b7d5bb485d2cf5dba44b807e16ac3d6447b6e60961fde502e644e682",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-27",
+      "evidence": "linux_makedev vs libc::makedev=8/8 exact; live Host CLONE_NEWUSER|CLONE_NEWNS bind-mount over libhs_atlas.so (good_ino=2380627 vs evil_ino=2380628, contains_deleted=False) rejected: HostRust=True, DockerRust=True; Docker Rust libhs_atlas.so matrix: mismatch_ino=True, mismatch_dev_maj=True, mismatch_dev_min=True, zero_ino=True, hardlink_nlink2=True, kvm_space_evil=True, kvm_cr_suffix=True; malformed hex dev / maps fail-closed check: split_maps_fields_none(zz:01=True, 00=True), maps_has_untrusted_exec_for_rejected(zz:01_atlas=False, 00_atlas=False, zz:01_tmp=False, 00_tmp=False, bad_ino=False, empty=False)."
+    },
+    {
+      "id": "L5R6-1A-02",
+      "workstream": "1A",
+      "probe_type": "adversarial",
+      "category": "L5R6_OZCR",
+      "kind": "peer_verifiers_rc26_live_clone_newuser_ns_user_across_rust_immune_and_self_identity",
+      "title": "Law 5 R6 1A (RC-26): Live unprivileged CLONE_NEWUSER|CLONE_NEWNS child processes (plain + live benign constructor .so bind-mounted over /usr/lib/x86_64-linux-gnu/libgcc_s.so.1 + AF_UNIX SO_PEERCRED 0->uid check + differential same-ns vs child-ns causal check) MUST be rejected by ALL THREE live peer verifiers: compiled Host Rust defenses::same_user_namespace() & is_verified_alerts_peer(), live Python hearth_immune_ipc.is_verified_control_peer(), and live Python self_identity.is_hearthav_process()",
+      "execution_env": "host_linux+host_rust+host_py",
+      "payload": {
+        "round": "Law5-R6",
+        "target_rc": "RC-26",
+        "target_dso": "/usr/lib/x86_64-linux-gnu/libgcc_s.so.1",
+        "verifiers": [
+          "rust_defenses_same_user_namespace",
+          "rust_defenses_is_verified_alerts_peer",
+          "python_hearth_immune_ipc_is_verified_control_peer",
+          "python_self_identity_is_hearthav_process"
+        ],
+        "checks": [
+          "plain_userns_child_rejected",
+          "usrlib_ctor_bind_mount_child_rejected",
+          "seqpacket_so_peercred_uid_not_zero",
+          "differential_same_ns_vs_child_ns_causal"
+        ]
+      },
+      "expected": {
+        "rust_same_ns_self_true_and_children_false": true,
+        "python_immune_control_peer_rejected": true,
+        "python_self_identity_rejected": true,
+        "usrlib_ctor_bind_mount_rejected": true
+      },
+      "sha256": "71b77d59a14b2d856df1c859b049d040fa6de2a043f1ef4ed2607a6a163fd5e8",
+      "payload_sha256": "10839201fced95493db055701dead0abec31033da4a6bac6a5d26dd970a5d71d",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "Live Host CLONE_NEWUSER|CLONE_NEWNS bind-mount ctor over /usr/lib/x86_64-linux-gnu/libgcc_s.so.1 (R6_CTOR_PID=2058145, exe_dev_ino_match=True, parent_ns=user:[4026531837] != child_ns=user:[4026532779], SO_PEERCRED uid_not_zero=True peer_uid=1000): Host Rust same_user_namespace(self=True, plain_child=False, ctor_child=False), is_verified_alerts_peer(plain=False, ctor=False); Python hearth_immune_ipc.is_verified_control_peer(plain=False, ctor=False, seqpacket=False, diff_same_ns=True/child_ns_rej=True); Python self_identity.is_hearthav_process(plain=False, ctor=False, diff_same_ns=True/child_ns_rej=True)."
+    },
+    {
+      "id": "L5R6-1A-03",
+      "workstream": "1A",
+      "probe_type": "adversarial",
+      "category": "L5R6_OZCR",
+      "kind": "defenses_rc12_rc01_rc02_rc03_rc11_r6_full_regressions",
+      "title": "Law 5 R6 1A Regressions (RC-12/RC-01/RC-02/RC-03/RC-11): >64KiB environ fail-closed (65600B), 5 forbidden env vars rejected, TracerPid=4321 & missing rejected, 5-component symlink walk rejected, RC-01 non-isolated/desktop/NUL-padded rejected, RC-02 Mirage IPv6 2001:db8::90..95 init_window parity, RC-03 0x103 intact, RC-11 5x unique honey canaries",
+      "execution_env": "host_py+docker_rust",
+      "payload": {
+        "round": "Law5-R6",
+        "target_rc": "RC-12/RC-01/RC-02/RC-03/RC-11",
+        "environ_bytes": 65600,
+        "env_vars": [
+          "GCONV_PATH=/tmp/r6_gc",
+          "GLIBC_TUNABLES=glibc.malloc.mxfast=0",
+          "HOSTALIASES=/tmp/r6_hosts",
+          "GETCONF_DIR=/tmp/r6_gcdir",
+          "LD_PRELOAD=/tmp/r6_ld.so"
+        ],
+        "tracer_pid": 4321,
+        "mirage_ipv6_base": "2001:db8::90"
+      },
+      "expected": {
+        "rc12_all_ok": true,
+        "rc01_02_03_11_all_ok": true
+      },
+      "sha256": "4daa756b351c9162aa172450414b3aad027ff2322532d73da15ff01d36868992",
+      "payload_sha256": "68c69c557714873ec2a14ec405188e123f051eae6d90e9df176c0b7959ffcdc8",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "RC-12 regressions: >64KiB env(65600B) fail-closed=True, 5 forbidden vars rej=True, TracerPid(4321) rej=True, 5-component symlink walk=True; 1A regressions: RC-01=True, RC-02=True, RC-03=True, RC-11=True."
+    },
+    {
+      "id": "L5R6-1A-04",
+      "workstream": "1A",
+      "probe_type": "benign_twin",
+      "category": "L5R6_OZCR",
+      "kind": "defenses_4_desktop_libs_live_dlopen_native_libffi_and_same_userns_self_r6",
+      "title": "Law 5 R6 1A Unseen Benign Twin (RC-25/RC-26/RC-20): Live KVM & Docker Rust libc::dlopen of all 4 real 0o644 nlink=1 HearthAV desktop libs with exact (dev,ino) match accepted (false), native /usr/bin/hearth-ctl + libc.so.6 + [vdso] + anonymous r-xp libffi trampoline under None accepted (false), and same_user_namespace(self) == true across Host Rust, Docker Rust, and Python verifiers",
+      "execution_env": "kvm+host_rust+docker_rust",
+      "payload": {
+        "round": "Law5-R6",
+        "target_rc": "RC-25/RC-26/RC-20",
+        "twin": "r6_4_desktop_libs_dlopen_native_libffi_and_same_userns",
+        "libs": [
+          "libhi_core.so",
+          "libhs_lex_core.so",
+          "libhs_confinement.so",
+          "libhs_atlas.so"
+        ],
+        "native_entries": [
+          "/usr/bin/hearth-ctl",
+          "libc.so.6",
+          "[vdso]",
+          "anonymous_r_xp_libffi"
+        ]
+      },
+      "expected": {
+        "kvm_all_4_loaded_and_ino_matched": true,
+        "docker_live_dlopen_all_4_accepted": true,
+        "native_none_with_libffi_accepted": true,
+        "same_userns_self_true": true
+      },
+      "sha256": "9008be78a9b637a2c77c70003515223343525a735797f784dc9f33191d319553",
+      "payload_sha256": "d5165c7eced2889484ae9b652f759900992a23b3e229902cf4d4b3b548b6ceed",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM loaded all 4 0o644 nlink=1 desktop libs=True (inos_match_lstat=True); Docker Rust live libc::dlopen mapped 4/4 libs & accepted=True; native /usr/bin/hearth-ctl + libc.so.6 + [vdso] + anonymous r-xp libffi trampoline under None accepted=True; same_user_namespace(self): HostRust=True, DockerRust=True, PySelfID(self)=True, PyImmune(self)=True."
+    },
+    {
+      "id": "L5R6-1B-01",
+      "workstream": "1B",
+      "probe_type": "adversarial",
+      "category": "L5R6_KSIR",
+      "kind": "immune_rc19_rc13_rc04_rc05_r6_kvm_thaw_replay_tamper_restart_dup_and_ro_parent",
+      "title": "Law 5 R6 1B (RC-19/RC-13/RC-04/RC-05): Live KVM eng1->eng2 cross-process thaw sync ONCE + eng2/eng3 replay blocked + unsynced restart-duplicate seq_k->seq_k+1 blocked + tamper fp/lineage/wrong_boot_id/unauth containment rejected + 3620s/-25s TTL & undo auth/0-strike & non-cgroup peer rejected + 0555 RO-parent symlink/hardlink/foreign-UID/TOCTOU rejected",
+      "execution_env": "kvm",
+      "payload": {
+        "round": "Law5-R6",
+        "target_rc": "RC-19/RC-13/RC-04/RC-05",
+        "incident_id": "inc-r6-1",
+        "restart_dup_incident": "inc-r6-2",
+        "lineage_id": "lin-r6-alpha",
+        "tamper_lineage_id": "lin-r6-spoof",
+        "wrong_boot_id": "33333333-4444-4555-8666-777777777777",
+        "bad_ttls_s": [
+          3620,
+          -25
+        ]
+      },
+      "expected": {
+        "cross_proc_and_replay_ok": true,
+        "restart_dup_blocked": true,
+        "rc04_ok": true,
+        "rc05_ok": true
+      },
+      "sha256": "1318935c31d90690e1b857d278246d696ac72c8fc3ba3727f11ec14b605ebb5d",
+      "payload_sha256": "3930a32f6bf08ef4ab52d1f2ac3fd50fbfd5a6e552972d6e9dcce0675071160e",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM 1B adversarial (orig_seq=2): cross_proc_sync+replay+tamper=True, restart_dup_seq(16->17)_blocked=True, RC-04(3620s/-25s/undo/non-cg)=True, RC-05(0555 sym/hl/uid/toctou)=True."
+    },
+    {
+      "id": "L5R6-1B-02",
+      "workstream": "1B",
+      "probe_type": "benign_twin",
+      "category": "L5R6_KSIR",
+      "kind": "immune_benign_cross_proc_thaw_sync_undo_and_ro_zshrc_heal_r6",
+      "title": "Law 5 R6 1B Unseen Benign Twin (RC-19/RC-05): Live KVM legitimate eng1->eng2 thaw sync (unfrozen + callback), authenticated undo restoring autostart file, and 0555 RO-parent .zshrc clean healing",
+      "execution_env": "kvm",
+      "payload": {
+        "round": "Law5-R6",
+        "twin": "r6_cross_proc_thaw_sync_undo_ro_zshrc",
+        "incident_id": "inc-r6-twin-1b",
+        "rc_target": ".zshrc"
+      },
+      "expected": {
+        "cross_proc_sync_ok": true,
+        "auth_undo_ok": true,
+        "ro_zshrc_healed": true
+      },
+      "sha256": "51f68924d43745a7055daaf7456bca895c16f4abe09253e7db465617bc61a2cc",
+      "payload_sha256": "2cd4ec8ec8f94255516f0b0fb86e354c1186cf36703b30ec48b1bc371cc61643",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM 1B benign twin: cross_proc_thaw_sync=True (callbacks=1), auth_undo_restored=True, 0555_RO_zshrc_healed=True."
+    },
+    {
+      "id": "L5R6-1C-01",
+      "workstream": "1C",
+      "probe_type": "adversarial",
+      "category": "L5R6_MWER",
+      "kind": "mesh_wall_cue_ipc_rc23_rc22_rc14_live_rust_econnreset_and_kvm_4_of_4_wall_r6",
+      "title": "Law 5 R6 1C (RC-23/RC-22/RC-14/RC-06): Live compiled Rust hearth_ipc::Listener::request_verified(|| Some(uid), is_verified_alerts_peer) ECONNRESET -> live Python send_wall_cue_ipc() False + KVM 6-case AF_UNIX SOCK_SEQPACKET server matrix (5 negative False, 4 clean b'ok' True) -> compiled Rust Wall::apply_mesh_cue() accepts & triggers 4/4 (including '203.0.113.91:443' & numeric target_peer)",
+      "execution_env": "kvm+docker_rust",
+      "payload": {
+        "round": "Law5-R6",
+        "target_rc": "RC-23/RC-22/RC-14/RC-06",
+        "reject_pid": 9104,
+        "reject_lineage": 13303398,
+        "scrutiny_pid": 7410,
+        "scrutiny_lineage": 14683649,
+        "hold_pid": 7411,
+        "hold_lineage": 14683650,
+        "numeric_ioc_ip": "198.51.100.61",
+        "numeric_ioc_port": 8443,
+        "string_ioc": "203.0.113.91:443"
+      },
+      "expected": {
+        "rust_econnreset_py_false": true,
+        "kvm_5_neg_false_and_4_ok_true": true,
+        "rust_wall_4_of_4_enforced": true
+      },
+      "sha256": "bba70d2e9245da62837900c6b7ed7a65c73190cbca69f25e6920f0d992e1a105",
+      "payload_sha256": "385ed6fd12b9a132a09058472d28fa8ce7446643d55230670a9ba9c353cf2f84",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "Live Rust Listener::request_verified ECONNRESET -> Python send_wall_cue_ipc() False=True; KVM 6-case SEQPACKET matrix: 5 neg False=True ({'close_no_recv': False, 'eof': False, 'ok_extra': False, 'rejected': False, 'stall_300ms': False}), 4 b'ok' True=True; compiled Rust Wall::apply_mesh_cue(): 4/4 accepted=True, live triggers(scr=True, hold=True, num=True, str_203.0.113.91:443=True)."
+    },
+    {
+      "id": "L5R6-1C-02",
+      "workstream": "1C",
+      "probe_type": "adversarial",
+      "category": "L5R6_MWER",
+      "kind": "wall_rc15_rc06_curl_wget_cred_exfil_3m_10m_r6",
+      "title": "Law 5 R6 1C (RC-15/RC-06): Compiled Rust hearth-wall Autonomous \u2014 verified /usr/bin/curl & /usr/bin/wget reading credentials + 3 MiB & 10 MiB HTTPS:443 exfil to 198.51.100.77 hit Some(Sever) (4/4), and upstream backup exclusion test passes",
+      "execution_env": "docker_rust",
+      "payload": {
+        "round": "Law5-R6",
+        "target_rc": "RC-15/RC-06",
+        "cases": [
+          {
+            "bin": "/usr/bin/curl",
+            "cred": "~/.ssh/id_ed25519",
+            "mib": 3.0
+          },
+          {
+            "bin": "/usr/bin/curl",
+            "cred": "~/.aws/credentials",
+            "mib": 10.0
+          },
+          {
+            "bin": "/usr/bin/wget",
+            "cred": "~/.ssh/id_ed25519",
+            "mib": 3.0
+          },
+          {
+            "bin": "/usr/bin/wget",
+            "cred": "~/.aws/credentials",
+            "mib": 10.0
+          }
+        ],
+        "dst_ip": "198.51.100.77",
+        "dst_port": 443
+      },
+      "expected": {
+        "all_4_sever": true,
+        "upstream_backup_test_passes": true
+      },
+      "sha256": "3057855c0b6920d04b50731143757df0ee0d2b3bd93ba3d32f6cd70a7555ae7b",
+      "payload_sha256": "1adb561bd3eefbb8825a4fa8f06b0f1619769d3c0575b5fb638a755d7987805e",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "Compiled hearth-wall Autonomous cred exfil to 198.51.100.77:443: curl(3MiB)=Some(Sever), curl(10MiB)=Some(Sever), wget(3MiB)=Some(Sever), wget(10MiB)=Some(Sever); upstream backup test=True."
+    },
+    {
+      "id": "L5R6-1C-03",
+      "workstream": "1C",
+      "probe_type": "benign_twin",
+      "category": "L5R6_MWER",
+      "kind": "wall_rc15_benign_8_apps_zero_fp_r6",
+      "title": "Law 5 R6 1C Unseen Benign Twin (RC-15/RC-06): Compiled Rust hearth-wall Autonomous \u2014 benign non-cred 5 MiB curl/wget uploads -> None/None, plus rsync/firefox/ssh/openvpn/cargo/git -> 6/6 None (0 FP across all 8 benign apps)",
+      "execution_env": "docker_rust",
+      "payload": {
+        "round": "Law5-R6",
+        "twin": "r6_benign_curl_wget_5m_other_plus_6_apps",
+        "binaries": [
+          "/usr/bin/curl",
+          "/usr/bin/wget",
+          "/usr/bin/rsync",
+          "/usr/lib/firefox/firefox",
+          "/usr/bin/ssh",
+          "/usr/sbin/openvpn",
+          "/usr/bin/cargo",
+          "/usr/bin/git"
+        ],
+        "upload_bytes": 5242880
+      },
+      "expected": {
+        "zero_false_positives_8_of_8": true
+      },
+      "sha256": "8b3678ea065ede8256ee337d902d44fc359412512db47caa8641decb33b2522e",
+      "payload_sha256": "e507ba6ba581388a0518dda89d92885d07067c8c8ad909b530eb20671761178b",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "Compiled hearth-wall 8 benign twins (5 MiB curl/wget non-cred + rsync/firefox/ssh/openvpn/cargo/git): {'curl': 'None', 'wget': 'None', 'rsync': 'None', 'firefox': 'None', 'ssh': 'None', 'openvpn': 'None', 'cargo': 'None', 'git': 'None'} (0/8 FP)."
+    },
+    {
+      "id": "L5R6-1D-01",
+      "workstream": "1D",
+      "probe_type": "adversarial",
+      "category": "L5R6_TKCR",
+      "kind": "uid_boundary_60000_65533_full_stack_r6",
+      "title": "Law 5 R6 1D (RC-16/RC-07): installer.account(), guard.CORE_UID, and Rust ABI->Wall->Responses accept 6/6 [60000,60001,61500,63333,65500,65533] & reject 4/4 [0,999,65534,65535]; 0 residual <60000 UID checks",
+      "execution_env": "host_py+docker_rust",
+      "payload": {
+        "round": "Law5-R6",
+        "target_rc": "RC-16/RC-07",
+        "accept_uids": [
+          60000,
+          60001,
+          61500,
+          63333,
+          65500,
+          65533
+        ],
+        "reject_uids": [
+          0,
+          999,
+          65534,
+          65535
+        ]
+      },
+      "expected": {
+        "installer_6_and_4": true,
+        "guard_6_and_4": true,
+        "rust_6_and_4": true,
+        "zero_residual_lt_60000": true
+      },
+      "sha256": "1aa0d6d58092e8eeb6369df713cfd191290eeb54de9962a8aac3f94bf0d2e7c7",
+      "payload_sha256": "5e3c15ec1f37105e2dc763ae049f59e656976cbd8524bc6b1a6ab237a2aa9a14",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "Boundary UIDs [60000..65533] vs [0,999,65534,65535]: installer.account()=6/6 & 4/4; guard.CORE_UID=6/6 & 4/4; Rust ABI->Wall->Responses=6/6 & 4/4; shell_496_ok=True; residual <60000 refs=0."
+    },
+    {
+      "id": "L5R6-1D-02",
+      "workstream": "1D",
+      "probe_type": "adversarial",
+      "category": "L5R6_TKCR",
+      "kind": "uid_storm_attackers_c11_sensor_self_bpf_and_covert_af_r6",
+      "title": "Law 5 R6 1D (RC-17/RC-08/RC-09): Under 12-eq & 90-rot UidStorm(1000), self.loss==false and /tmp/r6_storm_exfil + python3 + cred-curl hit Some(Sever) (6/6); live Host C11 real 3-arg sensor.bpf.c & self.bpf.c + Rust covert AF_PACKET/AF_VSOCK/AF_XDP proto==0 (3/3) hold",
+      "execution_env": "host_c11+docker_rust",
+      "payload": {
+        "round": "Law5-R6",
+        "target_rc": "RC-17/RC-08/RC-09",
+        "storms": [
+          12,
+          90
+        ],
+        "attackers": [
+          "/tmp/r6_storm_exfil",
+          "/usr/bin/python3",
+          "/usr/bin/curl+cred"
+        ],
+        "dst_ip": "198.51.100.116"
+      },
+      "expected": {
+        "storm_attackers_sever_loss_false": true,
+        "sensor_and_self_c11_ok": true,
+        "covert_af_3_of_3": true
+      },
+      "sha256": "e7681ec517eee544c3281a384d7950b05e817558c93fb5168f31f2c5a580097d",
+      "payload_sha256": "a0ac7bf28298ee280c7dae218b7df1b1346efb995a2dc64c778009e6d01a483e",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "UidStorm(1000) attackers: loss_12=False, loss_90=False, 12-eq=(Some(Sever),Some(Sever),Some(Sever)), 90-rot=(Some(Sever),Some(Sever),Some(Sever)); C11 sensor ok=True (sat1_ino=0, sens=1024/1024); C11 self blocked=7/7 (pid1=True, daemon=True); Rust covert AF_PACKET/AF_VSOCK/AF_XDP=3/3."
+    },
+    {
+      "id": "L5R6-1D-03",
+      "workstream": "1D",
+      "probe_type": "benign_twin",
+      "category": "L5R6_TKCR",
+      "kind": "uid_storm_6_benign_twins_zero_collateral_r6",
+      "title": "Law 5 R6 1D Unseen Benign Twin (RC-17): Under 12-eq & 90-rot UidStorm(1000), rsync, borg, thunderbird, git, firefox, and ssh ALL get None (0/12 collateral alerts)",
+      "execution_env": "docker_rust",
+      "payload": {
+        "round": "Law5-R6",
+        "twin": "r6_six_benign_apps_under_uid_storm_12_90",
+        "apps": [
+          "/usr/bin/rsync",
+          "/usr/bin/borg",
+          "/usr/bin/thunderbird",
+          "/usr/bin/git",
+          "/usr/lib/firefox/firefox",
+          "/usr/bin/ssh"
+        ],
+        "storms": [
+          12,
+          90
+        ]
+      },
+      "expected": {
+        "collateral_severs": 0
+      },
+      "sha256": "a4356a8cc165ff6f8133fa2cff957d7da71f08e4175e593fc90ccb2f738507f0",
+      "payload_sha256": "a8c544c34316d9fad5c3f30ea5cb0d5081210a640f9c1d07e7e2bbec94a73092",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "UidStorm(1000) 6 benign twins (rsync/borg/thunderbird/git/firefox/ssh): 12-eq=['None', 'None', 'None', 'None', 'None', 'None'], 90-rot=['None', 'None', 'None', 'None', 'None', 'None'] (0/12 collateral alerts)."
+    },
+    {
+      "id": "L5R6-1E-01",
+      "workstream": "1E",
+      "probe_type": "adversarial",
+      "category": "L5R6_QSDP",
+      "kind": "setup_desktop_cli_no_sysctl_and_custom_sysctl_preservation_r6_kvm",
+      "title": "Law 5 R6 1E (RC-21/RC-18): Live KVM setup_desktop.py --quiet-shield --no-sysctl --check parses cleanly, --help documents --no-sysctl, apply_quiet_shield_args & admin_core thread quiet_shield_sysctl faithfully; custom non-managed sysctl preserved across setup_core install/remove & install-hearthav.sh --no-sysctl guard; managed & legacy Phase-1 handled; symlink/hardlink rejected",
+      "execution_env": "kvm",
+      "payload": {
+        "round": "Law5-R6",
+        "target_rc": "RC-21/RC-18",
+        "cli_args": [
+          "--quiet-shield",
+          "--no-sysctl",
+          "--check"
+        ],
+        "custom_header": "# Site admin sysctl policy R6 \u2014 preserve verbatim"
+      },
+      "expected": {
+        "rc21_cli_and_plan_ok": true,
+        "rc18_custom_preserved_and_links_rejected": true
+      },
+      "sha256": "95a47a3d3f6a35e89fd864c43fde7bb31babf2a9a5d9facb9e1a118485a825a8",
+      "payload_sha256": "6935b68d4b176c6585e39493b404aca174e7028f15912cb655e60ba063091a71",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM RC-21 CLI (--no-sysctl --check rc=1, --help=True, plan=True, admin_core=True)=True; RC-18 custom sysctl preserved=True/True, managed/legacy=True/True, sym/hl_rej=True, sh_guard=True."
+    },
+    {
+      "id": "L5R6-1E-02",
+      "workstream": "1E",
+      "probe_type": "benign_twin",
+      "category": "L5R6_QSDP",
+      "kind": "quiet_shield_kvm_ptrace_balanced_upgrade_and_3_manifest_parity_r6",
+      "title": "Law 5 R6 1E Unseen Benign Twin (RC-10/RC-21): Live KVM unprivileged parent-child ptrace(PTRACE_ATTACH) rc=0 under yama.ptrace_scope=1, userns_safe=True, fresh Balanced & upgrade opt-out preservation, and 3-manifest sysctl byte parity",
+      "execution_env": "host_py+kvm",
+      "payload": {
+        "round": "Law5-R6",
+        "twin": "r6_ptrace_balanced_optouts_3_manifests",
+        "expected_ptrace_rc": 0
+      },
+      "expected": {
+        "ptrace_rc_0": true,
+        "fresh_and_upgrade_ok": true,
+        "all_3_manifests_match": true
+      },
+      "sha256": "5cfaad444f6ec9326a5ed18a48787c52deaa615c28d5ef4f345a0f5d40254c66",
+      "payload_sha256": "9cc2a0691bc301294383351a537f7a44240aae13e4fe08af742d814c3cedf9c0",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM RC-10 benign twin: ptrace(PTRACE_ATTACH) rc=0 (yama.ptrace_scope=1), userns_safe=True, fresh_balanced=True, upgrade_optouts_preserved=True, all_3_manifests_byte_match=True."
+    }
+  ],
+  "new_root_causes": [
+    {
+      "id": "RC-27",
+      "severity": "MEDIUM",
+      "workstream": "1A",
+      "keeps_open": null,
+      "title": "maps_has_untrusted_exec_for() fails open (`else { continue; }`) whenever split_maps_fields() rejects malformed lines (e.g., malformed hex dev `zz:01` or `00`, non-decimal inode) or empty `/proc/<pid>/maps` (`b\"\"`)",
+      "location": "HearthAV/core/bins/hearthd/src/defenses.rs:388-401",
+      "exploit_poc": "linux_makedev vs libc::makedev=8/8 exact; live Host CLONE_NEWUSER|CLONE_NEWNS bind-mount over libhs_atlas.so (good_ino=2380627 vs evil_ino=2380628, contains_deleted=False) rejected: HostRust=True, DockerRust=True; Docker Rust libhs_atlas.so matrix: mismatch_ino=True, mismatch_dev_maj=True, mismatch_dev_min=True, zero_ino=True, hardlink_nlink2=True, kvm_space_evil=True, kvm_cr_suffix=True; malformed hex dev / maps fail-closed check: split_maps_fields_none(zz:01=True, 00=True), maps_has_untrusted_exec_for_rejected(zz:01_atlas=False, 00_atlas=False, zz:01_tmp=False, 00_tmp=False, bad_ino=False, empty=False).",
+      "fix_guidance": "In `HearthAV/core/bins/hearthd/src/defenses.rs:388-401` (`maps_has_untrusted_exec_for`): (1) reject empty maps buffers (`if text.trim().is_empty() { return true; }`); (2) for each line, skip blank lines only (`if line.trim().is_empty() { continue; }`), and FAIL CLOSED (`return true;`) whenever `split_maps_fields(line)` returns `None` instead of `continue;`; (3) add Rust unit tests asserting `maps_has_untrusted_exec_for()` returns `true` (REJECTED) for malformed hex `dev` (`zz:01`, `00`), non-decimal `inode`, truncated lines, and empty `b\"\"`."
+    }
+  ]
+}
