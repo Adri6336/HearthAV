@@ -8,11 +8,19 @@ static __always_inline int daemon_task(struct task_struct *t) {
     return cfg && matches_daemon(cfg->daemon, cfg->start, t->tgid, t->group_leader->start_boottime);
 }
 
+static __always_inline int is_cgroup_bpf_prog(__u32 prog_type) {
+    return prog_type == BPF_PROG_TYPE_CGROUP_SKB ||
+           prog_type == BPF_PROG_TYPE_CGROUP_SOCK ||
+           prog_type == BPF_PROG_TYPE_CGROUP_DEVICE ||
+           prog_type == BPF_PROG_TYPE_CGROUP_SOCK_ADDR ||
+           prog_type == BPF_PROG_TYPE_CGROUP_SYSCTL ||
+           prog_type == BPF_PROG_TYPE_CGROUP_SOCKOPT;
+}
+
 static __always_inline const struct settings *monitored_cfg(void) {
     __u32 uid = bpf_get_current_uid_gid();
-    // Match wire::enroll. This gates desktop telemetry only, never policy
-    // checks or the independent host-wide program load audit.
-    if (uid < 1000 || uid >= 60000) return 0;
+    // Cover regular accounts, systemd-homed (60001..60513) and DynamicUser (61184..65519).
+    if (uid < 1000 || uid >= 65534) return 0;
     return bpf_map_lookup_elem(&enrolled_uids, &uid);
 }
 
@@ -78,37 +86,63 @@ __noinline int bump_cred_epoch(__u64 start, __u32 pid, __u32 uid) {
     return 0;
 }
 
-static __always_inline int rate_bucket_allow(void *map, const void *key, __u64 now, __u32 limit) {
+// Emit one bounded TELEMETRY_SATURATION control frame onto rb_priority on the
+// first rate-limit suppression in a 1-second window so userspace FloodAttributor
+// latches the exact flooding (uid, lineage) without starving rb_telemetry (QS-1D).
+static __noinline void emit_saturation(__u32 uid, __u64 now) {
+    struct task_struct *task = bpf_get_current_task_btf();
+    struct frame sat = {};
+    process(&sat, LOSS, task, task->real_parent);
+    if (now) sat.ts = now;
+    sat.uid = uid;
+    sat.reason = TELEMETRY_SATURATION;
+    struct process_key key = {sat.start, sat.pid, 0};
+    struct proc_lineage *p = bpf_map_lookup_elem(&proc_lineage_map, &key);
+    sat.ino = (p && p->uid == uid && p->root) ? p->root : (sat.start ^ ((__u64)sat.pid << 32));
+    bpf_ringbuf_output(&rb_priority, &sat, sizeof(sat), 0);
+}
+
+static __always_inline int rate_bucket_allow(void *map, const void *key, __u64 now,
+                                             __u32 limit, __u32 uid) {
     struct rate_bucket *b = bpf_map_lookup_elem(map, key);
     if (b) {
         if (now >= b->win_ts && now - b->win_ts < 1000000000ULL) {
-            if (b->count >= limit) return 0;
+            if (b->count >= limit) {
+                __sync_fetch_and_add(&b->suppressed, 1);
+                if (!b->notified) {
+                    b->notified = 1;
+                    emit_saturation(uid, now);
+                }
+                return 0;
+            }
             __sync_fetch_and_add(&b->count, 1);
             return 1;
         }
         b->win_ts = now;
         b->count = 1;
+        b->suppressed = 0;
+        b->notified = 0;
         return 1;
     }
-    struct rate_bucket init = {.win_ts = now, .count = 1};
+    struct rate_bucket init = {.win_ts = now, .count = 1, .suppressed = 0, .notified = 0};
     bpf_map_update_elem(map, key, &init, BPF_ANY);
     return 1;
 }
 
 // Per-task AND per-UID 1-second burst caps for unprivileged rb_telemetry floods
-// (V2-042 / RV-B-11) so neither one task nor a fork-storm under one UID can starve
-// the shared telemetry ring buffer. Global BPF subprogram so the verifier checks
-// it once rather than re-verifying it at every call site.
+// (V2-042 / RV-B-11 / QS-1D). Sensitive file opens (RATE_SENSITIVE_FILE) use an
+// independent un-starvable budget that bypasses RATE_FILE and cross-task UID caps.
 __noinline int telemetry_allow(__u32 bucket, __u32 task_limit) {
     __u32 uid = (__u32)bpf_get_current_uid_gid();
     if (uid < 1000) return 1;
     struct task_struct *task = bpf_get_current_task_btf();
     __u64 now = bpf_ktime_get_ns();
     struct rate_key tkey = {task->group_leader->start_boottime, (__u32)task->tgid, bucket};
-    if (!rate_bucket_allow(&telemetry_rate, &tkey, now, task_limit)) return 0;
+    if (!rate_bucket_allow(&telemetry_rate, &tkey, now, task_limit, uid)) return 0;
+    if (bucket == RATE_SENSITIVE_FILE) return 1;
     __u32 uid_limit = task_limit <= 32 ? 128 : 256;
     struct uid_rate_key ukey = {uid, bucket};
-    return rate_bucket_allow(&uid_telemetry_rate, &ukey, now, uid_limit);
+    return rate_bucket_allow(&uid_telemetry_rate, &ukey, now, uid_limit, uid);
 }
 
 // The process cache is advisory. A dedicated cgroup binding is authoritative
@@ -158,7 +192,7 @@ static __noinline int emit(struct frame *e) {
     }
     // A system UID can never name one of the reserved counters. Host-level
     // program-load and privileged-UID audits account losses to HOST_AUDIT_DROPS.
-    __u64 *count = e->uid >= 1000 && e->uid < 60000 ?
+    __u64 *count = e->uid >= 1000 && e->uid < 65534 ?
         bpf_map_lookup_elem(&drops, &e->uid) : 0;
     if (!count && ((e->kind == MODULE && e->reason == BPF_ACTIVITY) || e->uid < 1000)) {
         __u32 key = HOST_AUDIT_DROPS;
@@ -629,7 +663,11 @@ int BPF_PROG(on_open, struct file *file) {
     if (read) {
         if (e.category == CREDENTIAL) {
             bump_cred_epoch(e.start, e.pid, e.uid);
-            if (telemetry_allow(RATE_SENSITIVE_FILE, 32)) emit(&e);
+        }
+        int bypass_rate = (e.category == CREDENTIAL || e.category == PERSISTENCE ||
+                           e.category == SENSITIVE_PERSISTENCE);
+        if (bypass_rate) {
+            if (telemetry_allow(RATE_SENSITIVE_FILE, 64)) emit(&e);
         } else if (telemetry_allow(RATE_FILE, 64)) {
             emit(&e);
         }
@@ -641,7 +679,7 @@ int BPF_PROG(on_open, struct file *file) {
         e.kind = WRITE;
         __u32 bucket = (e.category == PERSISTENCE || e.category == SENSITIVE_PERSISTENCE ||
                         e.category == CREDENTIAL) ? RATE_SENSITIVE_FILE : RATE_FILE;
-        __u32 limit = bucket == RATE_SENSITIVE_FILE ? 32 : 64;
+        __u32 limit = 64;
         if (telemetry_allow(bucket, limit)) emit(&e);
     }
     return 0;
@@ -736,11 +774,21 @@ int BPF_PROG(on_old_setattr, struct dentry *d, struct iattr *attr) {
     return resized(d, attr);
 }
 
+static __always_inline int is_covert_protocol(__u16 stype, __u16 sk_proto) {
+    if (stype == 3) return 1; // SOCK_RAW
+    return sk_proto == 1 || sk_proto == 58 || sk_proto == 47 || sk_proto == 132 ||
+           sk_proto == 50 || sk_proto == 4 || sk_proto == 41;
+}
+
 // Only inspect the kernel's address copy. For connected sendmsg() without
 // msg_name use the socket peer, including connections inherited across exec.
 static __always_inline int network(struct socket *sock, void *name, int len, __u32 kind) {
     struct sock *sk = sock->sk;
-    if (!sk || (sock->type != 1 && sock->type != 2)) return 0;
+    if (!sk) return 0;
+    __u16 stype = (__u16)(sock->type & 15);
+    __u16 sk_proto = sk->sk_protocol;
+    int covert = is_covert_protocol(stype, sk_proto);
+    if (!covert && stype != 1 && stype != 2) return 0;
     __u16 family = sk->__sk_common.skc_family;
     if (family != 2 && family != 10) return 0;
     __be16 port = 0;
@@ -765,8 +813,17 @@ static __always_inline int network(struct socket *sock, void *name, int len, __u
             return 0;
     }
     __u16 host_port = bpf_ntohs(port);
-    int category = socket_class(family == 10, a, host_port, sock->type == 1);
-    if (!category) return 0;
+    int category = OTHER;
+    __u8 wire_proto = 0;
+    if (covert) {
+        if (!(family == 10 ? external_ipv6(a) : external_ipv4(a))) return 0;
+        category = UDP;
+        wire_proto = 0;
+    } else {
+        category = socket_class(family == 10, a, host_port, stype == 1);
+        if (!category) return 0;
+        wire_proto = stype == 1 ? 6 : 17;
+    }
     // Emit immediately on CONNECT, on first/new-peer SENDMSG, and on the first
     // SENDMSG after a credential read (cred_epoch) or task switch (tgid).
     // Throttle repeated same-peer SENDMSG to >= 1s and cap distinct-peer loops
@@ -815,7 +872,7 @@ static __always_inline int network(struct socket *sock, void *name, int len, __u
     e.category = category;
     e.family = family;
     e.port = host_port;
-    e.protocol = sock->type == 1 ? 6 : 17;
+    e.protocol = wire_proto;
     __builtin_memcpy(e.ip, a, sizeof(a));
     emit(&e);
     return 0;
@@ -854,15 +911,6 @@ static __always_inline int mem_event_kind(int is_mprotect, unsigned long prot, u
 }
 
 #if defined(__TARGET_ARCH_x86) || defined(__TARGET_ARCH_arm64)
-static __always_inline int is_cgroup_bpf_prog(__u32 prog_type) {
-    return prog_type == BPF_PROG_TYPE_CGROUP_SKB ||
-           prog_type == BPF_PROG_TYPE_CGROUP_SOCK ||
-           prog_type == BPF_PROG_TYPE_CGROUP_DEVICE ||
-           prog_type == BPF_PROG_TYPE_CGROUP_SOCK_ADDR ||
-           prog_type == BPF_PROG_TYPE_CGROUP_SYSCTL ||
-           prog_type == BPF_PROG_TYPE_CGROUP_SOCKOPT;
-}
-
 // PID 1 (systemd) routinely loads BPF_PROG_TYPE_CGROUP_* programs for unit
 // sandboxing (IPAddressDeny=, RestrictAddressFamilies=, DevicePolicy=, etc.).
 // Exclude only those cgroup sandbox loads while continuing to audit kernel

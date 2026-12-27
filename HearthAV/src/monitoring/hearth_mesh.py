@@ -23,11 +23,12 @@ Rust core (`hearth-fusion::mesh`):
 
 from __future__ import annotations
 
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from dataclasses import dataclass, field
 import hashlib
 import math
 import os
+from pathlib import Path
 import re
 import stat
 import threading
@@ -130,10 +131,30 @@ _ORDERED_PLANES: tuple[str, ...] = (
 )
 
 
-def keyed_token_u64(namespace: str, raw_value: str) -> int:
-    """Derive a non-reversible 62-bit token without retaining raw paths/IPs/PII."""
+def _derive_boot_salt() -> bytes:
+    """Derive a per-boot 256-bit CSPRNG salt from kernel boot_id + os.urandom(32)."""
+    boot_id = b""
+    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open("/proc/sys/kernel/random/boot_id", flags)
+        try:
+            boot_id = os.read(fd, 64)
+        finally:
+            os.close(fd)
+    except OSError:
+        boot_id = b""
+    return hashlib.sha256(boot_id + os.urandom(32)).digest()
+
+
+_BOOT_SALT: bytes = _derive_boot_salt()
+
+
+def keyed_token_u64(namespace: str, raw_value: str, *, salt: bytes | None = None) -> int:
+    """Derive a per-boot keyed 62-bit token without retaining raw paths/IPs/PII."""
+    key = salt[:32] if salt is not None else _BOOT_SALT
     digest = hashlib.blake2b(
         f"{namespace}:{raw_value}".encode("utf-8", errors="ignore"),
+        key=key,
         digest_size=8,
     ).digest()
     val = int.from_bytes(digest, "little") & ((1 << 62) - 1)
@@ -1625,10 +1646,51 @@ def configure_monitor_mesh(
     """Sync live HearthMesh mode and battery/AC power profile with monitor preferences."""
     if mesh is None:
         return
-    sens = str(settings.get("sensitivity", "") if isinstance(settings, dict) else "").lower()
-    mode = "shadow" if verifier else ("strict" if sens == "high" else "adaptive")
+    _ = verifier
+    if settings is None or (isinstance(settings, dict) and str(settings.get("mesh_mode", "")).lower() == "shadow"):
+        mode = "shadow"
+    else:
+        sens = str(settings.get("sensitivity", "") if isinstance(settings, dict) else "").lower()
+        mode = "strict" if sens in ("sensitive", "high") else "adaptive"
     mesh.set_mode(mode)
     mesh.set_power("battery" if economy else detect_mesh_power_profile())
+
+
+def _path_is_writable_mount(path: Path, *, statvfs_fn: Any = os.statvfs) -> bool:
+    """True when path (or nearest existing ancestor) is on a writable non-ST_RDONLY mount."""
+    probe = path
+    while not probe.exists() and probe.parent != probe:
+        probe = probe.parent
+    try:
+        st = statvfs_fn(str(probe))
+    except OSError:
+        return False
+    if bool(st.f_flag & getattr(os, "ST_RDONLY", 1)):
+        return False
+    return os.access(str(probe), os.W_OK)
+
+
+def scoped_heal_writable(
+    home_root: Path,
+    state_dir: Path | None = None,
+    *,
+    statvfs_fn: Any = os.statvfs,
+) -> bool:
+    """True when immune state and >=1 scoped heal target are writable even if home_root is ST_RDONLY."""
+    state_candidates = [p for p in (
+        state_dir,
+        home_root / ".local/state/hearthav",
+        home_root / ".local/state/hearthav-desktop",
+    ) if p is not None]
+    if not any(_path_is_writable_mount(p, statvfs_fn=statvfs_fn) for p in state_candidates):
+        return False
+    heal_targets = (
+        home_root / ".config/autostart",
+        home_root / ".config/systemd/user",
+        home_root / "Documents",
+        home_root / ".bashrc",
+    )
+    return any(_path_is_writable_mount(p, statvfs_fn=statvfs_fn) for p in heal_targets)
 
 
 def strip_volatile_status(status_key: dict[str, Any]) -> dict[str, Any]:
@@ -1707,6 +1769,35 @@ def dispatch_monitor_signal(
                     decep.poll(time.monotonic())
                 except (OSError, ValueError, RuntimeError):
                     pass
+        elif cue.cue_kind in (CUE_WALL_EGRESS_SCRUTINY, CUE_WALL_EGRESS_HOLD, CUE_WALL_WATCH_IOC):
+            wall_cues = getattr(monitor, "_wall_cues", None)
+            if wall_cues is None:
+                wall_cues = deque(maxlen=128)
+                try:
+                    monitor._wall_cues = wall_cues
+                except (AttributeError, TypeError):
+                    pass
+            if hasattr(wall_cues, "append"):
+                wall_cues.append(cue)
+            sink = getattr(monitor, "wall_cue_sink", None)
+            if callable(sink):
+                try:
+                    sink(cue)
+                except (OSError, ValueError, RuntimeError):
+                    pass
+            else:
+                log = getattr(monitor, "log", None)
+                if log is not None and hasattr(log, "emit"):
+                    lvl = "review" if cue.cue_kind == CUE_WALL_EGRESS_HOLD else "change"
+                    msg = (
+                        f"HearthMesh issued {cue.cue_kind} (PID {cue.target_pid})"
+                        if cue.target_pid > 0
+                        else f"HearthMesh issued {cue.cue_kind}"
+                    )
+                    try:
+                        log.emit(lvl, "HearthWall", msg, rule_id=cue.cue_kind)
+                    except (OSError, ValueError, RuntimeError):
+                        pass
     return verdict
 
 
@@ -1732,6 +1823,7 @@ __all__ = [
     "observation_from_alert",
     "sync_learning_state",
     "configure_monitor_mesh",
+    "scoped_heal_writable",
     "strip_volatile_status",
     "dispatch_monitor_signal",
     "status_snapshot",

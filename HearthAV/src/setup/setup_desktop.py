@@ -543,8 +543,8 @@ def protection_plan(options, args):
             return False
         return previous if saved else options.watch
 
-    enhanced = choice("enhanced", all(current[key] == v for key, v in preferences.ENHANCED.items()))
-    immune_heal = can_immune and choice("immune_heal", current["immune_heal"])
+    enhanced = choice("enhanced", False if getattr(args, "quiet_shield", False) else all(current[key] == v for key, v in preferences.ENHANCED.items()))
+    immune_heal = can_immune and choice("immune_heal", True if getattr(args, "quiet_shield", False) else current["immune_heal"])
     return Protection(current, root, enhanced, can_inspect and choice("inspector", current["bash_inspector"]),
                       bool(root and choice("auto_quarantine", current["auto_quarantine"])),
                       bool(root and choice("pause_process", current["pause_process"])),
@@ -1730,6 +1730,7 @@ def main(guide, args):
             if mode != "off" and not options.unified:
                 raise ValueError("HearthWall and HearthGate need the unified core. Choose --unified.")
             setattr(options, key, mode)
+    setup_plan.apply_quiet_shield_args(options, args, available=available, wall_options_fn=wall_options, gate_eligible_fn=gate_dir_eligible)
     if getattr(args, "autostart", False):
         options.watch = kind != "steam"
     if getattr(args, "no_autostart", False):
@@ -1963,12 +1964,7 @@ if __name__ == "__main__":
                         help="install or update the Debian Live Rescue offline recovery image")
     parser.add_argument("--desktop-shortcut", action=argparse.BooleanOptionalAction,
                         help="add or remove a ~/Desktop/HearthAV.desktop shortcut when supported")
-    for name, help_text in (("enhanced", "higher sensitivity and more frequent checks"),
-                            ("inspector", "review copied shell commands locally"),
-                            ("auto-quarantine", "quarantine twice-confirmed downloads"),
-                            ("pause-process", "briefly pause matching programs after two scans"),
-                            ("immune-heal", "enable HearthImmune live behavioral containment, shadow recovery and 'hearthav immune' CLI")):
-        parser.add_argument("--" + name, action=argparse.BooleanOptionalAction, help=help_text)
+    setup_plan.add_protection_args(parser)
     parser.add_argument("--terminal", action="store_true", help="use text prompts instead of windows")
     parser.add_argument("-y", "--yes", action="store_true",
                         help="accept the installation plan without prompting (only with --terminal)")

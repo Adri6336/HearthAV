@@ -1052,7 +1052,7 @@ class Monitor:
         self.deception = None
         self.deception_enabled = self.watch_profile if deception_enabled is None else deception_enabled
         self.immune = None
-        self.mesh = hearth_mesh.HearthMeshEngine(mode="shadow" if self.verifier else "adaptive")
+        self.mesh = hearth_mesh.HearthMeshEngine(mode="adaptive")
         self.immune_readonly_home = False
         self._immune_readonly_reported = False
         self._immune_ml_levels = {}
@@ -1123,7 +1123,7 @@ class Monitor:
 
     def trap_status(self):
         if self.deception is not None:
-            return self.deception.summary()
+            return self.deception.public_summary() if hasattr(self.deception, "public_summary") else self.deception.summary()
         return {"active": False, "coverage_incomplete": True} if self.deception_enabled else {}
 
     def refresh_learning(self, info, *, periodic=True):
@@ -1235,7 +1235,7 @@ class Monitor:
             self.immune_readonly_home = self._immune_readonly_reported = False
             return
         home_root = HOME
-        readonly_home = _home_is_readonly(home_root)
+        readonly_home = _home_is_readonly(home_root) and not hearth_mesh.scoped_heal_writable(home_root, events.STATE, statvfs_fn=os.statvfs)
         self.immune_readonly_home = readonly_home
         immune_mode = "freeze_only" if readonly_home else "graduated"
         if readonly_home and not getattr(self, "_immune_readonly_reported", False):

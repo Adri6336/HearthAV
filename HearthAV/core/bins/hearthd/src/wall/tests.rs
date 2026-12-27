@@ -54,8 +54,8 @@ fn wire_evidence_to_response_respects_rollout_and_loss() -> Result<()> {
             Mode::Strict,
             WallMode::Strict,
             DOWNLOAD,
-            Level::Throttle,
-            30,
+            Level::Sever,
+            120,
         ),
         (Mode::Strict, WallMode::Strict, MEMFD, Level::Freeze, 120),
     ] {
@@ -66,7 +66,10 @@ fn wire_evidence_to_response_respects_rollout_and_loss() -> Result<()> {
         let plan = |d: &Decision| registry.plan(d, rollout, packet.ts, Duration::ZERO);
         for lost in [false, true] {
             if lost {
+                // Quiet Shield 1C: telemetry_lost() pauses uncorroborated enforcement
+                // without wiping engine state or downgrading engine.mode() to Shadow.
                 engine.telemetry_lost();
+                assert_eq!(engine.mode(), mode);
             }
             engine.event(&exec);
             engine.event(&opened);
@@ -339,6 +342,44 @@ fn rv_b_11_self_induced_uid_degrade_never_suppresses_tainted_actors() {
     assert!(!wall.uid_enforcement_suppressed_at(&mk(AGENT, 0), t0));
     assert!(!wall.uid_enforcement_suppressed_at(&mk(DOWNLOAD, 0), t0));
     assert!(!wall.uid_enforcement_suppressed_at(&mk(0, 5), t0));
+    let mut mesh_hold = mk(0, 0);
+    mesh_hold.rule = "wall.mesh_egress_hold";
+    assert!(!wall.uid_enforcement_suppressed_at(&mesh_hold, t0));
+    let mut flood_bp = mk(0, 0);
+    flood_bp.rule = "wall.flood_backpressure";
+    assert!(!wall.uid_enforcement_suppressed_at(&flood_bp, t0));
+}
+
+#[test]
+fn qs_1c_lost_at_never_wipes_engine_or_downgrades_inbound_xdp_mirage() {
+    let mut wall = Wall {
+        requested: WallMode::Autonomous,
+        effective: WallMode::Autonomous,
+        loaded: true,
+        engine: Some(Engine::new(Mode::Autonomous)),
+        inbound: Some(InboundSentinel::new(
+            InboundMode::Adaptive,
+            PowerProfile::AcPower,
+            boot_sip_key(42),
+        )),
+        ..Default::default()
+    };
+    wall.record_saturation(1000, 0xAAAA, 5 * SECOND);
+    wall.apply_mesh_watch_ioc(0x1234_5678, 5 * SECOND);
+    wall.lost_at(Instant::now());
+    assert_eq!(wall.engine.as_ref().map(Engine::mode), Some(Mode::Autonomous));
+    assert_eq!(
+        wall.inbound.as_ref().map(InboundSentinel::mode),
+        Some(InboundMode::Adaptive)
+    );
+    assert!(wall
+        .engine
+        .as_ref()
+        .is_some_and(|e| e.flood_throttled(1000, 0xAAAA, 6 * SECOND)));
+    assert!(wall
+        .engine
+        .as_ref()
+        .is_some_and(|e| e.has_watch_ioc(0x1234_5678, 6 * SECOND)));
 }
 
 #[test]
