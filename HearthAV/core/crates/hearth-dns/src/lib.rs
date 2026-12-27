@@ -77,6 +77,63 @@ fn valid(name: &str) -> bool {
         .iter()
         .any(|suffix| name == *suffix || name.ends_with(&format!(".{suffix}")))
 }
+
+/// Built-in domain allowlist preset for interactive developer (`dev`) zones.
+pub fn dev_default_domains() -> &'static [&'static str] {
+    &[
+        "crates.io",
+        "*.crates.io",
+        "static.rust-lang.org",
+        "github.com",
+        "*.github.com",
+        "*.githubusercontent.com",
+        "npmjs.org",
+        "*.npmjs.org",
+        "pypi.org",
+        "*.pypi.org",
+        "*.pythonhosted.org",
+        "api.anthropic.com",
+        "*.anthropic.com",
+        "api.openai.com",
+        "*.openai.com",
+    ]
+}
+
+/// Built-in domain allowlist preset for strictly confined autonomous (`agent`) zones.
+pub fn agent_default_domains() -> &'static [&'static str] {
+    &[
+        "api.anthropic.com",
+        "*.anthropic.com",
+        "api.openai.com",
+        "*.openai.com",
+    ]
+}
+
+/// Validate either an exact hostname (`api.example.org`) or a wildcard suffix
+/// pattern (`*.crates.io`) while rejecting internal TLDs, DoH/DoT resolvers,
+/// IP literals, single-label wildcards, and malformed labels.
+pub fn valid_domain_rule(entry: &str) -> bool {
+    if let Some(apex) = entry.strip_prefix("*.") {
+        valid(apex)
+    } else {
+        valid(entry)
+    }
+}
+
+/// Check whether a concrete DNS name matches an exact or `*.<apex>` allowlist
+/// rule. A wildcard matches one or more valid DNS labels strictly beneath its
+/// apex and always re-validates the concrete name against `valid()`.
+pub fn domain_matches_rule(name: &str, rule: &str) -> bool {
+    if !valid(name) || !valid_domain_rule(rule) {
+        return false;
+    }
+    if let Some(apex) = rule.strip_prefix("*.") {
+        name.strip_suffix(apex)
+            .is_some_and(|prefix| prefix.ends_with('.') && prefix.len() >= 2)
+    } else {
+        name == rule
+    }
+}
 const PUBLIC_DNS: &[&str] = &[
     // Cloudflare (standard, security, family, DNS64)
     "1.1.1.1",
@@ -352,6 +409,63 @@ fn checked_records(kind: u8, records: &[u8]) -> Result<Vec<(IpAddr, u32)>> {
     Ok(result)
 }
 
+fn encode_question_suffix(name: &str, kind: u16) -> Vec<u8> {
+    let mut out = Vec::with_capacity(name.len() + 6);
+    for label in name.split('.') {
+        out.push(label.len() as u8);
+        out.extend_from_slice(label.as_bytes());
+    }
+    out.extend_from_slice(&[0, 0, kind as u8, 0, 1]);
+    out
+}
+
+#[derive(Clone)]
+struct AllowList {
+    exact: BTreeSet<Vec<u8>>,
+    suffixes: Vec<String>,
+}
+
+impl AllowList {
+    fn build(names: &[&str]) -> Result<Self> {
+        let mut exact_names = Vec::new();
+        let mut suffixes = Vec::new();
+        for &entry in names {
+            if !valid_domain_rule(entry) {
+                return Err(bad());
+            }
+            if let Some(apex) = entry.strip_prefix("*.") {
+                if !suffixes.iter().any(|existing: &String| existing == apex) {
+                    suffixes.push(apex.to_owned());
+                }
+            } else {
+                exact_names.push(entry);
+            }
+        }
+        Ok(Self {
+            exact: templates(&exact_names),
+            suffixes,
+        })
+    }
+
+    fn approve(&self, packet: &[u8]) -> Result<Vec<u8>> {
+        if let Ok(exact) = approved(packet, &self.exact) {
+            return Ok(exact.to_vec());
+        }
+        if self.suffixes.is_empty() {
+            return Err(bad());
+        }
+        let (name, kind) = question(packet)?;
+        if self.suffixes.iter().any(|apex| {
+            name.strip_suffix(apex.as_str())
+                .is_some_and(|prefix| prefix.ends_with('.') && prefix.len() >= 2)
+        }) {
+            Ok(encode_question_suffix(&name, kind))
+        } else {
+            Err(bad())
+        }
+    }
+}
+
 fn templates(names: &[&str]) -> BTreeSet<Vec<u8>> {
     let mut allow = BTreeSet::new();
     for name in names {
@@ -549,10 +663,14 @@ pub struct Stub {
 impl Stub {
     /// The clock must yield Linux CLOCK_BOOTTIME, matching the kernel grant map.
     pub fn open(zone: u32, names: &[&str], clock: BootClock, worker: Resolver) -> Result<Self> {
-        if zone == 0 || names.is_empty() || names.len() > 64 || !names.iter().all(|n| valid(n)) {
+        if zone == 0
+            || names.is_empty()
+            || names.len() > 64
+            || !names.iter().all(|n| valid_domain_rule(n))
+        {
             return Err(bad());
         }
-        let allow = templates(names);
+        let allow = AllowList::build(names)?;
         // Reserve the same ephemeral port across active address families before
         // registering a zone. Never redirect a job to an unowned listener.
         let ((udp, tcp), v6) = bind_sockets(
@@ -726,7 +844,7 @@ fn try_udp_nonblocking(udp: &UdpSocket, buf: &mut [u8]) -> Option<(usize, Dest)>
 fn listen(
     udp: UdpSocket,
     tcp: TcpListener,
-    allow: BTreeSet<Vec<u8>>,
+    allow: AllowList,
     tx: SyncSender<Response>,
     wake: UnixDatagram,
     active: Weak<()>,
@@ -767,7 +885,9 @@ fn listen(
         }
         let Some(packet) = buf.get(..n) else { continue };
         let packet = packet.to_vec();
-        let answers = approved(&packet, &allow).and_then(|suffix| resolve(suffix, clock, &worker));
+        let answers = allow
+            .approve(&packet)
+            .and_then(|suffix| resolve(&suffix, clock, &worker));
         if tx
             .send(Response {
                 packet,
@@ -784,3 +904,96 @@ fn listen(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod suffix_tests {
+    use super::*;
+
+    fn query_packet(name: &str, kind: u16) -> Vec<u8> {
+        let mut pkt = vec![0xab, 0xcd, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0];
+        for label in name.split('.') {
+            pkt.push(label.len() as u8);
+            pkt.extend_from_slice(label.as_bytes());
+        }
+        pkt.extend_from_slice(&[0, 0, kind as u8, 0, 1]);
+        pkt
+    }
+
+    #[test]
+    fn wildcard_suffix_rules_validate_and_match_subdomains_only() -> Result<()> {
+        for ok in [
+            "*.crates.io",
+            "*.github.com",
+            "*.githubusercontent.com",
+            "*.npmjs.org",
+            "*.pypi.org",
+            "*.pythonhosted.org",
+            "*.anthropic.com",
+            "*.openai.com",
+        ] {
+            assert!(valid_domain_rule(ok), "expected valid rule: {ok}");
+        }
+        for bad_rule in [
+            "*",
+            "*.",
+            "*.com",
+            "*.local",
+            "*.localhost",
+            "*.internal",
+            "*.onion",
+            "*.dns.google",
+            "*.cloudflare-dns.com",
+            "*.*.crates.io",
+            "foo.*.crates.io",
+            "*.1.2.3.4",
+            "*.CRATES.IO",
+        ] {
+            assert!(!valid_domain_rule(bad_rule), "expected rejected rule: {bad_rule}");
+        }
+
+        assert!(domain_matches_rule("index.crates.io", "*.crates.io"));
+        assert!(domain_matches_rule("static.a.crates.io", "*.crates.io"));
+        assert!(!domain_matches_rule("crates.io", "*.crates.io"));
+        assert!(!domain_matches_rule("evilcrates.io", "*.crates.io"));
+        assert!(!domain_matches_rule("crates.io.evil.com", "*.crates.io"));
+        assert!(domain_matches_rule("crates.io", "crates.io"));
+        assert!(!domain_matches_rule("dns.google.com", "*.google.com"));
+
+        let allow = AllowList::build(&["crates.io", "*.crates.io", "*.github.com", "*.google.com"])?;
+        let q1 = query_packet("INDEX.Crates.IO", 1);
+        assert_eq!(allow.approve(&q1)?, encode_question_suffix("index.crates.io", 1));
+        let q2 = query_packet("api.v2.github.com", 28);
+        assert_eq!(allow.approve(&q2)?, encode_question_suffix("api.v2.github.com", 28));
+        // Bare apex only matches when explicitly listed (crates.io yes, github.com no).
+        assert!(allow.approve(&query_packet("crates.io", 1)).is_ok());
+        assert!(allow.approve(&query_packet("github.com", 1)).is_err());
+        // Suffix boundary & DoH blocklist remain strictly enforced.
+        assert!(allow.approve(&query_packet("evilcrates.io", 1)).is_err());
+        assert!(allow.approve(&query_packet("dns.google.com", 1)).is_err());
+        assert!(allow.approve(&query_packet("sub.dns.google.com", 1)).is_err());
+        assert!(allow.approve(&query_packet("api.localhost", 1)).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn preset_allowlists_are_valid_and_within_stub_capacity() -> Result<()> {
+        let dev = dev_default_domains();
+        let agent = agent_default_domains();
+        assert!(!dev.is_empty() && dev.len() <= 64);
+        assert!(!agent.is_empty() && agent.len() < dev.len());
+        assert!(dev.iter().all(|d| valid_domain_rule(d)));
+        assert!(agent.iter().all(|d| valid_domain_rule(d)));
+        let dev_list = AllowList::build(dev)?;
+        assert!(dev_list.approve(&query_packet("index.crates.io", 1)).is_ok());
+        assert!(dev_list.approve(&query_packet("objects.githubusercontent.com", 1)).is_ok());
+        assert!(dev_list.approve(&query_packet("registry.npmjs.org", 1)).is_ok());
+        assert!(dev_list.approve(&query_packet("files.pythonhosted.org", 28)).is_ok());
+        assert!(dev_list.approve(&query_packet("api.anthropic.com", 1)).is_ok());
+        assert!(dev_list.approve(&query_packet("evil.example.com", 1)).is_err());
+        let agent_list = AllowList::build(agent)?;
+        assert!(agent_list.approve(&query_packet("api.anthropic.com", 1)).is_ok());
+        assert!(agent_list.approve(&query_packet("api.openai.com", 1)).is_ok());
+        assert!(agent_list.approve(&query_packet("index.crates.io", 1)).is_err());
+        Ok(())
+    }
+}

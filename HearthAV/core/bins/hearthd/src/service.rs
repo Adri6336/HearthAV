@@ -1917,7 +1917,10 @@ pub(super) fn run() -> Result<()> {
                         &mesh_verdict,
                         cue_ts,
                     );
-                    if mesh_verdict.response_level >= 3 && host.clients.contains_key(&c.uid) {
+                    if (mesh_verdict.response_level >= 3
+                        || mesh_verdict.rule_id == "mesh.esys_advisory_only")
+                        && host.clients.contains_key(&c.uid)
+                    {
                         dirty |= host.record_ledger_limited(
                             &mut ledger_limiter,
                             c.uid,

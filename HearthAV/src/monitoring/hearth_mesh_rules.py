@@ -463,3 +463,138 @@ def detect_mesh_power_profile(power_supply_root: Path | None = None) -> str:
     if any_charging and not any_discharging:
         return "ac"
     return "battery"
+
+
+REVOCABLE_PERSIST_ROLES: frozenset[str] = frozenset({"build", "ide", "browser", "container"})
+REVOCABLE_CRED_ROLES: frozenset[str] = REVOCABLE_PERSIST_ROLES | frozenset({"pkg"})
+
+
+def sanitize_raw_benign_role(raw_role: Any, pid: int) -> str:
+    """Fail-closed role filter for untrusted ingest_raw() dicts (strips inline E_sys unless pid == 1)."""
+    if not isinstance(raw_role, str) or not raw_role:
+        return ""
+    if raw_role in ESYS_PROTECTED_ROLES:
+        return raw_role if pid == 1 else ""
+    return raw_role if raw_role in ROLE_DISCOUNT else ""
+
+
+def read_verified_proc_exe(pid: int) -> str:
+    """Read /proc/<pid>/exe and verify it resolves to a root-owned, non-writable regular file."""
+    if pid <= 1:
+        return ""
+    exe_link = f"/proc/{pid}/exe"
+    try:
+        target = os.readlink(exe_link)
+        if not target or "\x00" in target or target.endswith(" (deleted)"):
+            return ""
+        st = os.stat(exe_link)
+    except OSError:
+        return ""
+    if not stat.S_ISREG(st.st_mode) or st.st_uid != 0 or (st.st_mode & 0o022) != 0:
+        return ""
+    return target
+
+
+def should_revoke_benign_discount(
+    role: str,
+    plane: str,
+    tactic: str,
+    e_raw: float,
+    pre_tactics: set[str],
+    pre_planes: int,
+    is_new_plane: bool,
+    prior_kernel_cred: bool,
+) -> bool:
+    """Return True when a compromised BenignRole must immediately lose contextual discounting."""
+    if e_raw < 3.5 or role not in REVOCABLE_CRED_ROLES:
+        return False
+    if role in REVOCABLE_PERSIST_ROLES and tactic == TAC_PERSISTENCE:
+        return True
+    has_prior_cred = TAC_CREDENTIAL in pre_tactics
+    has_prior_exfil = TAC_EXFIL_C2 in pre_tactics
+    if (has_prior_cred and tactic == TAC_EXFIL_C2) or (has_prior_exfil and tactic == TAC_CREDENTIAL):
+        return True
+    if plane == PLANE_KERNEL and tactic == TAC_CREDENTIAL and e_raw >= 5.0 and pre_planes >= 1 and is_new_plane:
+        return True
+    return prior_kernel_cred and is_new_plane
+
+
+def restore_discounted_entity_evidence(ent: Any, role: str, now_ns: int) -> None:
+    """Undo prior BenignRole contextual discounting on live non-exempt slots upon revocation."""
+    d = ROLE_DISCOUNT.get(role, 1.0)
+    if d >= 1.0 or d <= 0.0:
+        return
+    is_jit = role in JIT_BENIGN_ROLES
+
+    def _skip(plane: str, ev: float) -> bool:
+        if plane == PLANE_INTEGRITY:
+            return True
+        if plane == PLANE_DECEPTION and (ent.hard_canary or ev >= 7.0):
+            return True
+        if plane == PLANE_MEMORY:
+            if not is_jit and ev >= 3.5:
+                return True
+            if is_jit and ev >= 1.0 + 6.0 * d:
+                return True
+        return False
+
+    for p_name, pe in ent.planes.items():
+        pe.decay_to(now_ns)
+        if pe.last_ts_ns > 0:
+            ev = max(pe.fast_e, pe.slow_e)
+            if ev > 1.05 and not _skip(p_name, ev):
+                pe.fast_e = min(1.0 + max(0.0, pe.fast_e - 1.0) / d, MAX_PLANE_E)
+                pe.slow_e = min(1.0 + max(0.0, pe.slow_e - 1.0) / d, MAX_PLANE_E)
+    for slot in ent.cause_slots:
+        if slot.cause_key > 0:
+            ev = slot.effective_e(now_ns)
+            if ev > 1.05 and not _skip(slot.plane, ev):
+                slot.peak_e = min(1.0 + (ev - 1.0) / d, MAX_PLANE_E)
+                slot.last_ts_ns = now_ns
+
+
+def _path_is_writable_mount(path: Path, *, statvfs_fn: Any = os.statvfs) -> bool:
+    """True when path (or nearest existing ancestor) is on a writable non-ST_RDONLY mount."""
+    probe = path
+    while not probe.exists() and probe.parent != probe:
+        probe = probe.parent
+    try:
+        lst = probe.lstat()
+    except OSError:
+        return False
+    if stat.S_ISLNK(lst.st_mode):
+        return False
+    if stat.S_ISREG(lst.st_mode) and lst.st_nlink != 1:
+        return False
+    try:
+        st = statvfs_fn(str(probe))
+    except OSError:
+        return False
+    if bool(st.f_flag & getattr(os, "ST_RDONLY", 1)):
+        return False
+    return os.access(str(probe), os.W_OK)
+
+
+def scoped_heal_writable(
+    home_root: Path,
+    state_dir: Path | None = None,
+    *,
+    statvfs_fn: Any = os.statvfs,
+) -> bool:
+    """True when immune state and >=1 scoped heal target are genuinely healable even if home_root is ST_RDONLY."""
+    state_candidates = [p for p in (
+        state_dir,
+        home_root / ".local/state/hearthav",
+        home_root / ".local/state/hearthav-desktop",
+    ) if p is not None]
+    if not any(_path_is_writable_mount(p, statvfs_fn=statvfs_fn) for p in state_candidates):
+        return False
+    heal_targets = (
+        home_root / ".config/autostart",
+        home_root / ".config/systemd/user",
+        home_root / ".config/fish",
+        home_root / ".ssh",
+        home_root / "Documents",
+        home_root / ".bashrc",
+    )
+    return any(_path_is_writable_mount(p, statvfs_fn=statvfs_fn) for p in heal_targets)

@@ -533,12 +533,14 @@ impl MeshEngine {
                 if ent.last_pid == pid && ent.last_start_ns == start_ns {
                     ent.esys_protected = new_esys;
                     ent.benign_role = new_benign;
+                    ent.discount_revoked = false;
                 }
                 updated = true;
             } else if let Some(ent) = self.cold.get_mut(&ek) {
                 if ent.last_pid == pid && ent.last_start_ns == start_ns {
                     ent.esys_protected = new_esys;
                     ent.benign_role = new_benign;
+                    ent.discount_revoked = false;
                 }
                 updated = true;
             }
@@ -549,12 +551,14 @@ impl MeshEngine {
                 if ent.last_pid == pid && ent.last_start_ns == start_ns {
                     ent.esys_protected = new_esys;
                     ent.benign_role = new_benign;
+                    ent.discount_revoked = false;
                 }
                 updated = true;
             } else if let Some(ent) = self.cold.get_mut(&sk) {
                 if ent.last_pid == pid && ent.last_start_ns == start_ns {
                     ent.esys_protected = new_esys;
                     ent.benign_role = new_benign;
+                    ent.discount_revoked = false;
                 }
                 updated = true;
             }
@@ -564,12 +568,14 @@ impl MeshEngine {
                 if ent.last_pid == pid && ent.last_start_ns == start_ns {
                     ent.esys_protected = new_esys;
                     ent.benign_role = new_benign;
+                    ent.discount_revoked = false;
                 }
             }
             for ent in self.cold.values_mut() {
                 if ent.last_pid == pid && ent.last_start_ns == start_ns {
                     ent.esys_protected = new_esys;
                     ent.benign_role = new_benign;
+                    ent.discount_revoked = false;
                 }
             }
         }
@@ -596,11 +602,13 @@ impl MeshEngine {
                 if ent.last_pid == pid && ent.last_start_ns == start_ns {
                     ent.esys_protected = false;
                     ent.benign_role = BenignRole::None;
+                    ent.discount_revoked = false;
                 }
             } else if let Some(ent) = self.cold.get_mut(&ek) {
                 if ent.last_pid == pid && ent.last_start_ns == start_ns {
                     ent.esys_protected = false;
                     ent.benign_role = BenignRole::None;
+                    ent.discount_revoked = false;
                 }
             }
         }
@@ -693,7 +701,13 @@ impl MeshEngine {
         // Strictly monotonic merge clock: never resurrect expired synthetic evidence on backward ts!
         let merge_ts = raw_ts.max(src.last_seen_ns).max(dst.last_seen_ns).max(1);
         dst.last_seen_ns = merge_ts;
-        dst.esys_protected |= src.esys_protected;
+        if src.last_pid > 0
+            && src.last_pid == dst.last_pid
+            && src.last_start_ns == dst.last_start_ns
+        {
+            dst.esys_protected |= src.esys_protected;
+        }
+        dst.discount_revoked |= src.discount_revoked;
         dst.hard_integrity |= src.hard_integrity;
         dst.hard_canary |= src.hard_canary;
         if matches!(dst.benign_role, BenignRole::None)
@@ -1465,11 +1479,13 @@ impl MeshEngine {
             ent.esys_protected = true;
             if effective_obs_role.is_esys() {
                 ent.benign_role = BenignRole::None;
+                ent.discount_revoked = false;
             }
         } else if !same_proc {
             // Different non-E_sys PID within a shared lineage never inherits parent E_sys/benign immunity.
             ent.esys_protected = false;
             ent.benign_role = effective_obs_role;
+            ent.discount_revoked = false;
         } else if !matches!(effective_obs_role, BenignRole::None)
             && matches!(ent.benign_role, BenignRole::None)
         {
@@ -1482,9 +1498,38 @@ impl MeshEngine {
         } else {
             ent.benign_role
         };
-        let (_, pre_active_mask, _) = ent.compute_fusion(ent_ts);
+        let (_, pre_active_mask, _, pre_tactics_mask) = ent.compute_fusion_with_tactics(ent_ts);
         let pre_planes = pre_active_mask.count_ones();
         let is_new_plane = (pre_active_mask & obs.plane.bit()) == 0;
+        let has_prior_cred = (pre_tactics_mask & u32::from(Tactic::Credential.bit())) != 0;
+        let has_prior_exfil = (pre_tactics_mask & u32::from(Tactic::ExfilC2.bit())) != 0;
+        let (kern_e, kern_tmask) = ent.plane_effective_e(Plane::Kernel, ent_ts);
+        let prior_kernel_cred = kern_e >= 2.25 && (kern_tmask & Tactic::Credential.bit()) != 0;
+        let persist_revoke = matches!(
+            role,
+            BenignRole::Build | BenignRole::Ide | BenignRole::Browser | BenignRole::Container
+        ) && matches!(obs.tactic, Tactic::Persistence)
+            && e_raw >= 3.5;
+        let cred_exfil_revoke = matches!(
+            role,
+            BenignRole::Build
+                | BenignRole::Ide
+                | BenignRole::Browser
+                | BenignRole::Container
+                | BenignRole::Pkg
+        ) && e_raw >= 3.5
+            && ((has_prior_cred && matches!(obs.tactic, Tactic::ExfilC2))
+                || (has_prior_exfil && matches!(obs.tactic, Tactic::Credential))
+                || (matches!(obs.plane, Plane::Kernel)
+                    && matches!(obs.tactic, Tactic::Credential)
+                    && e_raw >= 5.0
+                    && pre_planes >= 1
+                    && is_new_plane)
+                || (prior_kernel_cred && is_new_plane));
+        if !ent.discount_revoked && (persist_revoke || cred_exfil_revoke) {
+            ent.discount_revoked = true;
+            ent.restore_discounted_evidence(role, ent_ts);
+        }
         let mem_bypass = matches!(obs.plane, Plane::Memory)
             && (e_raw >= 7.0 || (e_raw >= 3.5 && !role.is_jit_role()));
         let third_plane_compromise = is_new_plane && pre_planes >= 2 && e_raw >= 3.5;
@@ -1492,6 +1537,7 @@ impl MeshEngine {
             || matches!(obs.plane, Plane::Integrity)
             || (matches!(obs.plane, Plane::Deception) && obs.verified_trap)
             || matches!(role, BenignRole::None | BenignRole::Esys)
+            || ent.discount_revoked
             || mem_bypass
             || third_plane_compromise;
         let allow_role_discount = !exempt_from_discount && (obs_has_role || pre_planes < 2);
@@ -1510,7 +1556,15 @@ impl MeshEngine {
         }
 
         self.apply_causal_bridges(obs, &mut ent, e_eff, raw_ts, ent_ts);
-        ent.merge_plane_evidence(obs.plane, e_eff, ent_ts, obs.cause_key, obs.tactic);
+        let obs_tmask = if e_eff.is_finite()
+            && (e_eff.min(efuse::MAX_PLANE_E) >= 2.2
+                || (e_raw >= 3.5 && matches!(obs.tactic, Tactic::Credential | Tactic::ExfilC2)))
+        {
+            obs.tactic.bit()
+        } else {
+            0
+        };
+        ent.merge_plane_with_tmask(obs.plane, e_eff, ent_ts, obs.cause_key, obs_tmask);
 
         let (log_e, active_mask, tactic_count) = ent.compute_fusion(ent_ts);
         ent.active_planes_cached = active_mask.count_ones() as u8;

@@ -11,6 +11,13 @@ mod outgoing;
 #[cfg(feature = "live")]
 pub use live::*;
 
+/// Zone BPF flag permitting Landlock-pinned `AF_UNIX` sockets (e.g. Wayland/LSP) in `dev` zones.
+pub const ZONE_FLAG_ALLOW_UNIX: u32 = 1;
+/// Zone BPF flag permitting loopback (`127.0.0.1` / `::1`) TCP/UDP binds in `dev` zones.
+pub const ZONE_FLAG_ALLOW_LOOPBACK_BIND: u32 = 2;
+/// Mask of all recognized `zone_flags` bits.
+pub const ZONE_FLAGS_MASK: u32 = ZONE_FLAG_ALLOW_UNIX | ZONE_FLAG_ALLOW_LOOPBACK_BIND;
+
 pub fn safemode(cmdline: &str) -> bool {
     cmdline
         .split_ascii_whitespace()

@@ -133,6 +133,37 @@ static __noinline void network_event(struct dns_key *k,__u16 host,int type,__u32
 
 #include "include/udp_reporting.h"
 
+static __noinline int zone_loopback_bind_allowed(struct socket *s, struct sock *sk,
+                                                 void *name, int len, __u32 zone) {
+    if (!(zone_policy_flags(zone) & ZONE_FLAG_ALLOW_LOOPBACK_BIND)) return 0;
+    if (!((s->type == 1 && sk->sk_protocol == 6) ||
+          (s->type == 2 && sk->sk_protocol == 17))) return 0;
+    if (!name || len < 4) return 0;
+    struct { __u16 family; __be16 port; } bh = {};
+    if (bpf_probe_read_kernel(&bh, 4, name)) return 0;
+    struct dns_key bk = {.family = bh.family};
+    if (bk.family == 2) {
+        if (len < 16 || bpf_probe_read_kernel(bk.ip, 4, name + 4)) return 0;
+    } else if (bk.family == 10) {
+        if (len < 24 || bpf_probe_read_kernel(bk.ip, 16, name + 8)) return 0;
+    } else {
+        return 0;
+    }
+    normalize(&bk);
+    __u16 host = bpf_ntohs(bh.port);
+    if (host == 53 || host == 853) return 0;
+    if (host) {
+        __u32 pk = host;
+        if (bpf_map_lookup_elem(&stub_owners, &pk)) return 0;
+    }
+    if (bk.family == 2) {
+        return bk.ip[0] == 127 && bk.ip[1] == 0 && bk.ip[2] == 0 && bk.ip[3] == 1;
+    }
+    __be32 v6[4];
+    __builtin_memcpy(v6, bk.ip, 16);
+    return !v6[0] && !v6[1] && !v6[2] && v6[3] == bpf_htonl(1);
+}
+
 static __always_inline int check_socket(struct socket *s, void *name, int len, __u32 kind, int size) {
     struct sock *sk = s->sk;
     if (!sk) return 0;
@@ -147,7 +178,9 @@ static __always_inline int check_socket(struct socket *s, void *name, int len, _
     int blocked = isolated();
     if (k.family != 2 && k.family != 10) {
         if (blocked) return refuse(kind, ISOLATION);
-        if (k.zone && (k.family != 1 || kind == OPEN)) return refuse(kind, ZONE_DENY);
+        if (k.zone && (k.family != 1 ||
+            (kind == OPEN && !(zone_policy_flags(k.zone) & ZONE_FLAG_ALLOW_UNIX))))
+            return refuse(kind, ZONE_DENY);
         if (is_covert_family((__u16)k.family) && (kind == CONNECT || kind == SENDMSG) &&
             monitored() && telemetry_allow(kind == CONNECT ? RATE_CONNECT : RATE_SEND, 64)) {
             struct frame e = {};
@@ -161,7 +194,11 @@ static __always_inline int check_socket(struct socket *s, void *name, int len, _
         return 0;
     }
     if (kind == OPEN) {
-        if (blocked || k.zone) return refuse(OPEN, blocked ? ISOLATION : ZONE_DENY);
+        if (blocked) return refuse(OPEN, ISOLATION);
+        if (k.zone) {
+            if (zone_loopback_bind_allowed(s, sk, name, len, k.zone)) return 0;
+            return refuse(OPEN, ZONE_DENY);
+        }
         return 0;
     }
     __be16 port = 0;

@@ -2,6 +2,7 @@
 //! A dedicated empty delegation must be provisioned before attaching a zone.
 //! Never derive a freeze target from a PID, event label, or a peer-supplied path.
 pub mod job;
+pub mod zone_run;
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, Write},

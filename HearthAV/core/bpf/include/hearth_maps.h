@@ -107,5 +107,8 @@ struct outgoing_trie {
 SLOTS(outgoing_slots,outgoing_trie) = {.values={&outgoing_initial}};
 CONFIG(stub_owners,__u32,__u32,256);
 CONFIG(zone_stubs,__u32,__u32,256);
+#define ZONE_FLAG_ALLOW_UNIX 1U
+#define ZONE_FLAG_ALLOW_LOOPBACK_BIND 2U
+CONFIG(zone_flags,__u32,__u32,256);
 struct resolver { __u32 zone, family; __be32 original[4]; };
 MAP(dns_origins,SK_STORAGE,int,struct resolver,0,BPF_F_NO_PREALLOC);

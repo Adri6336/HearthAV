@@ -411,21 +411,21 @@
         "family": "lsm",
         "file": "HearthAV/core/bpf/net_lsm.bpf.c",
         "function": "check_connect",
-        "line": 279,
+        "line": 316,
         "section": "lsm/socket_connect"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/net_lsm.bpf.c",
         "function": "check_send",
-        "line": 288,
+        "line": 325,
         "section": "lsm/socket_sendmsg"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/net_lsm.bpf.c",
         "function": "check_bind",
-        "line": 306,
+        "line": 343,
         "section": "lsm/socket_bind"
       },
       {
@@ -586,112 +586,112 @@
         "family": "tp_btf",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_fork",
-        "line": 586,
+        "line": 589,
         "section": "tp_btf/sched_process_fork"
       },
       {
         "family": "tp_btf",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_exec",
-        "line": 603,
+        "line": 606,
         "section": "tp_btf/sched_process_exec"
       },
       {
         "family": "tp_btf",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_exit_group",
-        "line": 636,
+        "line": 639,
         "section": "tp_btf/sched_process_exit"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_open",
-        "line": 651,
+        "line": 654,
         "section": "fentry/security_file_open"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_path_unlink",
-        "line": 731,
+        "line": 734,
         "section": "fentry/security_path_unlink"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_path_rename",
-        "line": 738,
+        "line": 741,
         "section": "fentry/security_path_rename"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_path_truncate",
-        "line": 746,
+        "line": 749,
         "section": "fentry/security_path_truncate"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_file_truncate",
-        "line": 753,
+        "line": 756,
         "section": "fentry/security_file_truncate"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_inode_unlink",
-        "line": 762,
+        "line": 765,
         "section": "fentry/security_inode_unlink"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_inode_rename",
-        "line": 769,
+        "line": 772,
         "section": "fentry/security_inode_rename"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_setattr",
-        "line": 783,
+        "line": 786,
         "section": "fentry/security_inode_setattr"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_old_setattr",
-        "line": 789,
+        "line": 792,
         "section": "fentry/security_inode_setattr"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_connect",
-        "line": 925,
+        "line": 928,
         "section": "fentry/security_socket_connect"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_sendmsg",
-        "line": 931,
+        "line": 934,
         "section": "fentry/security_socket_sendmsg"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_clone",
-        "line": 939,
+        "line": 942,
         "section": "fentry/kernel_clone"
       },
       {
         "family": "tp_btf",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_syscall",
-        "line": 975,
+        "line": 978,
         "section": "tp_btf/sys_enter"
       },
       {
@@ -1077,7 +1077,12 @@
       },
       {
         "file": "HearthAV/core/bpf/include/hearth_maps.h",
-        "line": 111,
+        "line": 112,
+        "name": "zone_flags (CONFIG: __u32, __u32, 256)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 114,
         "name": "dns_origins (MAP: SK_STORAGE, int, struct resolver, 0, BPF_F_NO_PREALLOC)"
       },
       {
@@ -1348,7 +1353,7 @@
         "assertion": "sizeof(paths)/sizeof(*paths) == INTERPRETERS",
         "file": "HearthAV/confinement/lsm/config.c",
         "label": "reader count",
-        "line": 56
+        "line": 62
       },
       {
         "assertion": "sizeof(struct btrfs_layout) == 16",
@@ -1378,7 +1383,7 @@
         "assertion": "sizeof(labels)/sizeof(*labels) <= 128",
         "file": "HearthAV/confinement/sensor/sensor.c",
         "label": "component map capacity",
-        "line": 152
+        "line": 164
       },
       {
         "assertion": "sizeof(struct policy)==1072 && __builtin_offsetof(struct policy,grants)==784 && __builtin_offsetof(struct policy,restorer)==1040 && __builtin_offsetof(struct policy,home_ino)==1056",
@@ -2210,6 +2215,10 @@
       {
         "pattern": "[\"run\",\"--zone\",\"offline\",project,\"--\",command,rest @ ..]",
         "privilege": "see handler"
+      },
+      {
+        "pattern": "[\"run\",\"--zone\",kind @ (\"dev\"\\|\"agent\"),rest @ ..]",
+        "privilege": "see handler"
       }
     ],
     "hearthav_cli": [
@@ -2362,17 +2371,17 @@
       "mod_total": 154,
       "pub_cls_doc": 89,
       "pub_cls_total": 197,
-      "pub_fn_doc": 699,
-      "pub_fn_total": 1942
+      "pub_fn_doc": 703,
+      "pub_fn_total": 1946
     },
     "python_modules": 154,
     "python_tests": 137,
     "rust_docstrings": {
-      "pub_doc": 951,
-      "pub_total": 1904,
-      "rs_files": 199,
-      "rs_loc": 129142,
-      "rs_mod_doc": 179
+      "pub_doc": 977,
+      "pub_total": 1929,
+      "rs_files": 200,
+      "rs_loc": 131173,
+      "rs_mod_doc": 180
     },
     "rust_members": 24,
     "subsystems": 10,
@@ -3997,11 +4006,11 @@
       "imports": [
         "hi_bindings"
       ],
-      "loc": 1808,
+      "loc": 1820,
       "long_functions": [
         {
-          "end_line": 1749,
-          "line": 1436,
+          "end_line": 1761,
+          "line": 1448,
           "loc": 314,
           "name": "heal"
         }
@@ -4083,11 +4092,11 @@
         "hearth_immune_reflex",
         "hi_bindings"
       ],
-      "loc": 754,
+      "loc": 764,
       "long_functions": [
         {
-          "end_line": 754,
-          "line": 312,
+          "end_line": 764,
+          "line": 322,
           "loc": 443,
           "name": "verify"
         }
@@ -4126,12 +4135,12 @@
       "imports": [
         "hearth_mesh_rules"
       ],
-      "loc": 1993,
+      "loc": 1970,
       "long_functions": [],
       "name": "hearth_mesh",
       "path": "HearthAV/src/monitoring/hearth_mesh.py",
       "public_classes": 1,
-      "public_functions": 33,
+      "public_functions": 32,
       "rel": "src/monitoring/hearth_mesh.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -4151,12 +4160,12 @@
         "hearth_mesh"
       ],
       "imports": [],
-      "loc": 465,
+      "loc": 600,
       "long_functions": [],
       "name": "hearth_mesh_rules",
       "path": "HearthAV/src/monitoring/hearth_mesh_rules.py",
       "public_classes": 3,
-      "public_functions": 7,
+      "public_functions": 12,
       "rel": "src/monitoring/hearth_mesh_rules.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -18272,11 +18281,11 @@
           "path": "HearthAV/core/crates/hearth-bpf/src/apps.rs"
         },
         {
-          "loc": 139,
+          "loc": 181,
           "path": "HearthAV/core/crates/hearth-bpf/src/labels.rs"
         },
         {
-          "loc": 204,
+          "loc": 211,
           "path": "HearthAV/core/crates/hearth-bpf/src/lib.rs"
         },
         {
@@ -18300,7 +18309,7 @@
           "path": "HearthAV/core/crates/hearth-bpf/src/live/wall_interfaces.rs"
         },
         {
-          "loc": 2304,
+          "loc": 2320,
           "path": "HearthAV/core/crates/hearth-bpf/src/live.rs"
         },
         {
@@ -18309,7 +18318,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 7523,
+      "loc": 7588,
       "name": "hearth-bpf",
       "path": "HearthAV/core/crates/hearth-bpf",
       "summary": "The live feature embeds one CO-RE object. Nothing loads on import."
@@ -18328,12 +18337,16 @@
           "path": "HearthAV/core/crates/hearth-contain/src/job.rs"
         },
         {
-          "loc": 276,
+          "loc": 277,
           "path": "HearthAV/core/crates/hearth-contain/src/lib.rs"
+        },
+        {
+          "loc": 1358,
+          "path": "HearthAV/core/crates/hearth-contain/src/zone_run.rs"
         }
       ],
       "kind": "crate",
-      "loc": 665,
+      "loc": 2024,
       "name": "hearth-contain",
       "path": "HearthAV/core/crates/hearth-contain",
       "summary": "A dedicated empty delegation must be provisioned before attaching a zone."
@@ -18414,7 +18427,7 @@
           "path": "HearthAV/core/bins/hearth-ctl/src/delivery.rs"
         },
         {
-          "loc": 410,
+          "loc": 416,
           "path": "HearthAV/core/bins/hearth-ctl/src/main.rs"
         },
         {
@@ -18423,7 +18436,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 1231,
+      "loc": 1237,
       "name": "hearth-ctl",
       "path": "HearthAV/core/bins/hearth-ctl",
       "summary": "Administrator and session client for `hearthd` over `SO_PEERCRED`-verified Unix SEQPACKET sockets."
@@ -18437,7 +18450,7 @@
       ],
       "files": [
         {
-          "loc": 786,
+          "loc": 999,
           "path": "HearthAV/core/crates/hearth-dns/src/lib.rs"
         },
         {
@@ -18450,7 +18463,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 1715,
+      "loc": 1928,
       "name": "hearth-dns",
       "path": "HearthAV/core/crates/hearth-dns",
       "summary": "One loopback socket pair per admin-created scope. Only reconstruct an exact,"
@@ -18560,19 +18573,19 @@
           "path": "HearthAV/core/crates/hearth-fusion/src/journal.rs"
         },
         {
-          "loc": 646,
+          "loc": 655,
           "path": "HearthAV/core/crates/hearth-fusion/src/lib.rs"
         },
         {
-          "loc": 834,
+          "loc": 896,
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/efuse.rs"
         },
         {
-          "loc": 1663,
+          "loc": 1717,
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/mod.rs"
         },
         {
-          "loc": 1144,
+          "loc": 1323,
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/tests.rs"
         },
         {
@@ -18625,7 +18638,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 11696,
+      "loc": 12000,
       "name": "hearth-fusion",
       "path": "HearthAV/core/crates/hearth-fusion",
       "summary": "Local, advisory-only evaluation of a single boot's normalized events."
@@ -19355,7 +19368,7 @@
           "path": "HearthAV/core/bins/hearthd/src/readiness.rs"
         },
         {
-          "loc": 2356,
+          "loc": 2359,
           "path": "HearthAV/core/bins/hearthd/src/service.rs"
         },
         {
@@ -19379,12 +19392,12 @@
           "path": "HearthAV/core/bins/hearthd/src/wall_replay.rs"
         },
         {
-          "loc": 575,
+          "loc": 656,
           "path": "HearthAV/core/bins/hearthd/src/zones.rs"
         }
       ],
       "kind": "bin",
-      "loc": 11579,
+      "loc": 11663,
       "name": "hearthd",
       "path": "HearthAV/core/bins/hearthd",
       "summary": "Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI."
