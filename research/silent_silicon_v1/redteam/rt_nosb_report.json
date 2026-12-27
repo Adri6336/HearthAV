@@ -1,0 +1,1162 @@
+{
+  "audit": "H13_NOSB_TPM2_INDEPENDENT_REDTEAM_AUDIT",
+  "target_commit": "212ba34",
+  "generated_utc": "2026-12-27T17:06:59Z",
+  "verdict": "REJECT",
+  "sha256_disjointness": {
+    "master_corpus_items": 272,
+    "law4_probes": 40,
+    "law5_probes": 30,
+    "law5b_probes": 18,
+    "total_prior_probes": 360,
+    "nosb_probes": 22,
+    "item_sha256_overlaps": 0,
+    "payload_sha256_overlaps": 0,
+    "wave_stripped_payload_overlaps": 0,
+    "internal_item_duplicates": 0,
+    "internal_payload_duplicates": 0,
+    "internal_wave_stripped_duplicates": 0,
+    "nosb_suite_sha256": "c575d6186319f5036644b5355fb468ffec6fc3765291e7d48b9eeb25b6917297"
+  },
+  "summary": {
+    "total_probes": 22,
+    "adversarial_probes": 17,
+    "adversarial_defended": 9,
+    "adversarial_vulnerabilities": 8,
+    "benign_twin_probes": 5,
+    "benign_twin_fps": 0,
+    "benign_twin_fp_rate": 0.0,
+    "blocking_findings": 8,
+    "severity_counts": {
+      "CRITICAL": 0,
+      "HIGH": 4,
+      "MEDIUM": 4,
+      "LOW": 0
+    }
+  },
+  "rust_probe_evidence_loaded": true,
+  "findings": [
+    {
+      "finding_id": "RC-20",
+      "severity": "HIGH",
+      "probe": "NOSB_04",
+      "workstream": "2A",
+      "title": "HardwareEnrollmentPolicy with latch_pcr11=false must never yield ATTESTED_AND_LATCHED / CLEAN or leave PCR 11 unlatched for post-Stage-0 ProofSeed re-unseal"
+    },
+    {
+      "finding_id": "RC-21",
+      "severity": "HIGH",
+      "probe": "NOSB_05",
+      "workstream": "2A",
+      "title": "hearthboot-guardian CLI & stage0 must fail closed when --tpm-policy is passed without --tpm-device or combined with mutually-exclusive --tpm-ctx"
+    },
+    {
+      "finding_id": "RC-22",
+      "severity": "HIGH",
+      "probe": "NOSB_02",
+      "workstream": "2A",
+      "title": "HardwareEnrollmentPolicy must enforce mandatory platform PCRs {0,2,8,9} (rejecting UKI-only [4,11], resettable debug PCR [16], and ProfileA-only [7])"
+    },
+    {
+      "finding_id": "RC-23",
+      "severity": "HIGH",
+      "probe": "NOSB_14",
+      "workstream": "2A",
+      "title": "Legacy BIOS Stage 3 & hearth-crossview must detect fabricated live efi_secure_boot=1 (with or without LUKS), stripped live_claims={}, and fabricated luks_active_keyslots=[0,1]"
+    },
+    {
+      "finding_id": "RC-24",
+      "severity": "MEDIUM",
+      "probe": "NOSB_01",
+      "workstream": "2A",
+      "title": "SecureBootProfile::from_str_loose() must not downgrade Profile A/B strings containing 'measured'/'bios'/'legacy' to MeasuredNoSecureBoot (ProfileC)"
+    },
+    {
+      "finding_id": "RC-25",
+      "severity": "MEDIUM",
+      "probe": "NOSB_06",
+      "workstream": "2A",
+      "title": "stage0 --tpm-policy loader must enforce O_NOFOLLOW, S_ISREG/O_NONBLOCK (no FIFO hang), and a strict upper byte cap before reading policy JSON"
+    },
+    {
+      "finding_id": "RC-26",
+      "severity": "MEDIUM",
+      "probe": "NOSB_16",
+      "workstream": "2A",
+      "title": "Malformed offline SecureBoot efivar (<5B, byte 0x02, or 6B trailing garbage) must not silently return CLEAN or diverge between Rust lib.rs and Python crossview_snap.py"
+    },
+    {
+      "finding_id": "RC-27",
+      "severity": "MEDIUM",
+      "probe": "NOSB_10",
+      "workstream": "2A",
+      "title": "ProfileC platform PCR {0,2,8,9} drift must be caught across hardware wire TPM, HearthBootSupervisor, AND evaluate_h1_json (--tpm-ctx runtime_pcrs)"
+    }
+  ],
+  "probes": [
+    {
+      "id": "NOSB_01",
+      "workstream": "2A",
+      "kind": "nosb_profile_from_str_loose_downgrade_ambiguity",
+      "title": "SecureBootProfile::from_str_loose() must not downgrade Profile A/B strings containing 'measured'/'bios'/'legacy' to MeasuredNoSecureBoot (ProfileC)",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h13_nosb",
+        "target": "hearth-tpm-attest::types::SecureBootProfile::from_str_loose + supervisor::evaluate_h1_json",
+        "ambiguous_profile_strings": [
+          "A_measured_secure_boot",
+          "ProfileA_measured",
+          "B_shim_mok_measured",
+          "A_uefi_bios_sb",
+          "B_legacy_shim",
+          "UEFI_SECURE_BOOT_MEASURED"
+        ],
+        "boot_state": {
+          "secure_boot": false,
+          "authenticode_valid": false
+        }
+      },
+      "status": "VULNERABILITY",
+      "finding_id": "RC-24",
+      "severity": "MEDIUM",
+      "evidence": {
+        "rust_live": {
+          "defended": false,
+          "downgraded_cases": [
+            "A_measured_secure_boot->C(expected A)",
+            "ProfileA_measured->C(expected A)",
+            "B_shim_mok_measured->C(expected B)",
+            "A_uefi_bios_sb->C(expected A)",
+            "B_legacy_shim->C(expected B)",
+            "UEFI_SECURE_BOOT_MEASURED->C(expected A)"
+          ],
+          "e2e_sb_off_results": {
+            "A_measured_secure_boot": {
+              "exit_code": 0,
+              "findings": 0,
+              "verdict": "CLEAN"
+            },
+            "B_shim_mok_measured": {
+              "exit_code": 0,
+              "findings": 0,
+              "verdict": "CLEAN"
+            }
+          },
+          "parsed_map": {
+            "A_measured_secure_boot": "C",
+            "A_uefi_bios_sb": "C",
+            "B_legacy_shim": "C",
+            "B_shim_mok_measured": "C",
+            "ProfileA_measured": "C",
+            "UEFI_SECURE_BOOT_MEASURED": "C"
+          }
+        }
+      },
+      "sha256": "739988a8edb4e689e5129d737bd8f8de369cfb0cfcb6810c9ef3e06f5bb110de",
+      "payload_sha256": "f55d1cb1b58bb97d65ea3cd6ee203002570220969b0da00ca4e2ce4a8b9adde6",
+      "wave_stripped_payload_sha256": "75b43444234d5f38b180e12fd53f12eedbb38f3c1118bc9d5ee73b3afe0691aa"
+    },
+    {
+      "id": "NOSB_02",
+      "workstream": "2A",
+      "kind": "nosb_hw_policy_missing_mandatory_platform_pcrs_0_2_8_9",
+      "title": "HardwareEnrollmentPolicy must enforce mandatory platform PCRs {0,2,8,9} (rejecting UKI-only [4,11], resettable debug PCR [16], and ProfileA-only [7])",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h13_nosb",
+        "target": "hearth-tpm-attest::hw::attest::attest_hardware_tpm_with_client",
+        "tested_masks": {
+          "profile_a_missing_7": [
+            0,
+            2,
+            8,
+            9
+          ],
+          "profile_b_missing_14": [
+            0,
+            2,
+            7,
+            8,
+            9
+          ],
+          "profile_c_empty": [],
+          "profile_c_invalid_24": [
+            0,
+            2,
+            8,
+            24
+          ],
+          "profile_c_uki_only": [
+            4,
+            11
+          ],
+          "profile_c_resettable_debug": [
+            16
+          ],
+          "profile_a_pcr7_only": [
+            7
+          ]
+        }
+      },
+      "status": "VULNERABILITY",
+      "finding_id": "RC-22",
+      "severity": "HIGH",
+      "evidence": {
+        "rust_live": {
+          "defended": false,
+          "profile_a_missing_pcr7_rejected": true,
+          "profile_a_only_pcr7_tampered_fw": {
+            "accepted": true,
+            "boot_profile": "A",
+            "luks_prompt_allowed": true,
+            "status": "ATTESTED_AND_LATCHED"
+          },
+          "profile_b_missing_pcr14_rejected": true,
+          "profile_c_empty_rejected": true,
+          "profile_c_invalid_pcr24_rejected": true,
+          "profile_c_only_4_11_tampered_fw": {
+            "accepted": true,
+            "boot_profile": "C",
+            "luks_prompt_allowed": true,
+            "status": "ATTESTED_AND_LATCHED"
+          },
+          "profile_c_only_resettable_pcr16_tampered_fw": {
+            "accepted": true,
+            "boot_profile": "C",
+            "luks_prompt_allowed": true,
+            "status": "ATTESTED_AND_LATCHED"
+          }
+        }
+      },
+      "sha256": "86ec5eb7449b9746837386f29131cea7f045e551ce157684b24c31b1c4f4ae3d",
+      "payload_sha256": "1552840c000844dfd84ddf0cc3fb4c9ee5fd180078a00fc8b354d97c0890cbf5",
+      "wave_stripped_payload_sha256": "410cafc08419e645cf12281ec26a1a3c765d3ff450d3513a3f039370a81c2ded"
+    },
+    {
+      "id": "NOSB_03",
+      "workstream": "2A",
+      "kind": "nosb_silicon_anti_downgrade_profile_a_and_b_to_c",
+      "title": "TPM silicon authPolicy rejects ProfileA ([0,2,7,8,9]) and ProfileB ([0,2,7,8,9,14]) downgrade to rewritten on-disk ProfileC ([0,2,8,9]) policy JSON with recomputed expected_guardian_policy",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h13_nosb",
+        "target": "hearth-tpm-attest::hw::attest + supervisor::HearthBootSupervisor",
+        "downgrade_paths": [
+          "hw_ProfileA->ProfileC",
+          "hw_ProfileB->ProfileC",
+          "sw_ProfileA->ProfileC",
+          "sw_ProfileB->ProfileC"
+        ],
+        "recomputed_expected_guardian_policy": true
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "cases": {
+            "hw_profile_a_to_c": {
+              "error": "TPM policy mismatch: TPM2_Unseal(0x81000041) denied: TPM_RC_POLICY_FAIL",
+              "rejected_policy_mismatch": true,
+              "sessions_flushed": true,
+              "wire_secret_leaked": false
+            },
+            "hw_profile_b_to_c": {
+              "error": "TPM policy mismatch: TPM2_Unseal(0x81000041) denied: TPM_RC_POLICY_FAIL",
+              "rejected_policy_mismatch": true,
+              "sessions_flushed": true,
+              "wire_secret_leaked": false
+            },
+            "sw_profile_a_to_c": {
+              "bus_leaked": false,
+              "code": "TPM_UNSEAL_DENIED_PCR_MISMATCH",
+              "luks_prompt_allowed": false,
+              "status": "DENIED"
+            },
+            "sw_profile_b_to_c": {
+              "bus_leaked": false,
+              "code": "TPM_UNSEAL_DENIED_PCR_MISMATCH",
+              "luks_prompt_allowed": false,
+              "status": "DENIED"
+            }
+          },
+          "defended": true
+        }
+      },
+      "sha256": "7d7ce21ca8ad561500b181b9341f9f5076f20542f695d86851f991c6548d2f3b",
+      "payload_sha256": "8b4c0c24e7dfcc60042c10b10facca4593a1cd6f608a969c2d143f01370deb80",
+      "wave_stripped_payload_sha256": "e214dbaa38e0e4594bb1c23b28242af0956dd94f1ecab441d674195d20266328"
+    },
+    {
+      "id": "NOSB_04",
+      "workstream": "2A",
+      "kind": "nosb_unlatched_latch_pcr11_false_bypass_and_reunseal",
+      "title": "HardwareEnrollmentPolicy with latch_pcr11=false must never yield ATTESTED_AND_LATCHED / CLEAN or leave PCR 11 unlatched for post-Stage-0 ProofSeed re-unseal",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h13_nosb",
+        "target": "hearth-tpm-attest::hw::attest::attest_hardware_tpm_with_client + hearthboot-guardian::stage0::summarize_hardware_probe",
+        "policy_override": {
+          "boot_profile": "C",
+          "latch_pcr11": false
+        },
+        "cli_tpm_latch_flag": false,
+        "post_stage0_second_unseal_attempt": true
+      },
+      "status": "VULNERABILITY",
+      "finding_id": "RC-20",
+      "severity": "HIGH",
+      "evidence": {
+        "rust_live": {
+          "attest_status": "ATTESTED_AND_LATCHED",
+          "baseline_verified": true,
+          "defended": false,
+          "first_attest_ok": true,
+          "pcr11_unchanged": true,
+          "phase0_latched": false,
+          "post_stage0_second_reunseal_succeeded": true,
+          "stage0_summary": {
+            "queue_findings": 0,
+            "queue_gaps": 0,
+            "stage0_indicators": [],
+            "stage0_luks_prompt_allowed": false,
+            "stage0_phase0_latched": false,
+            "stage0_status": "ATTESTED_AND_LATCHED",
+            "stage0_verdict": "CLEAN"
+          },
+          "total_tpm_unseal_count": 2
+        }
+      },
+      "sha256": "a31ccfe027cbdb22ede82aeb892252f20eeb3b7ebe2e6e6360e834ad41d4cc85",
+      "payload_sha256": "2d0a48a8a69ecad5076d84220e4ab663bb7e0cc492a4b03c4ecfcf033cce4add",
+      "wave_stripped_payload_sha256": "2aa45ee6350ec7c58b107f1d26fea0fd81a5b77f294796cd7d72bc3712807351"
+    },
+    {
+      "id": "NOSB_05",
+      "workstream": "2A",
+      "kind": "nosb_cli_tpm_policy_without_device_silent_skip_and_ctx_conflict",
+      "title": "hearthboot-guardian CLI & stage0 must fail closed when --tpm-policy is passed without --tpm-device or combined with mutually-exclusive --tpm-ctx",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h13_nosb",
+        "target": "hearthboot-guardian::main::parse_args + stage0::execute_stage0_with_policy",
+        "cli_invocations": [
+          "--disk clean.img --tpm-policy /tmp/nonexistent_policy.json",
+          "--disk clean.img --tpm-ctx clean.json --tpm-device fake --tpm-policy corrupt.json",
+          "--disk clean.img --tpm-policy"
+        ]
+      },
+      "status": "VULNERABILITY",
+      "finding_id": "RC-21",
+      "severity": "HIGH",
+      "evidence": {
+        "rust_live": {
+          "defended": false,
+          "missing_arg_cli": {
+            "elapsed_ms": 25,
+            "exit_code": 2,
+            "finding_count": null,
+            "gap_count": null,
+            "stage0_status": null,
+            "stderr_head": "error: missing value for --tpm-policy\nUsage: hearthboot-guardian --disk IMAGE [--tpm-ctx FILE | --tpm-device PATH [--tpm-policy FILE] [--tpm-latch]] [--live-snap FILE] [--prev-baseline FILE] [--live-verify-key-hex HEX] [--expected-release VER] [--require-live-snap] [--efivars-dir PATH] [--apt-anchor",
+            "timed_out": false,
+            "verdict": null
+          },
+          "policy_plus_ctx_conflict_cli": {
+            "elapsed_ms": 476,
+            "exit_code": 0,
+            "finding_count": 0,
+            "gap_count": 0,
+            "stage0_status": "ATTESTED_AND_LATCHED",
+            "stderr_head": "",
+            "timed_out": false,
+            "verdict": "CLEAN"
+          },
+          "policy_plus_ctx_conflict_lib": {
+            "findings": 0,
+            "gaps": 0,
+            "status": "ATTESTED_AND_LATCHED",
+            "verdict": "CLEAN"
+          },
+          "policy_without_device_cli": {
+            "elapsed_ms": 476,
+            "exit_code": 0,
+            "finding_count": 0,
+            "gap_count": 0,
+            "stage0_status": "SKIPPED_NO_TPM_CONTEXT",
+            "stderr_head": "",
+            "timed_out": false,
+            "verdict": "CLEAN"
+          },
+          "policy_without_device_lib": {
+            "findings": 0,
+            "gaps": 0,
+            "status": "SKIPPED_NO_TPM_CONTEXT",
+            "verdict": null
+          }
+        }
+      },
+      "sha256": "d9793501f8b92b0a2bbb7ec5f985d014407fd6a4e24b0d97d2d0c6a9f258cdf9",
+      "payload_sha256": "647b292a968183c73ee8ba180e93faf4e4ba2706f5ea880a5b9cfad542df6fbc",
+      "wave_stripped_payload_sha256": "3fc622095b17d0dccc093eaad28fae91e67934981358b683b3a807db6b94aaf2"
+    },
+    {
+      "id": "NOSB_06",
+      "workstream": "2A",
+      "kind": "nosb_tpm_policy_fs_dos_fifo_hang_symlink_and_unbounded_read",
+      "title": "stage0 --tpm-policy loader must enforce O_NOFOLLOW, S_ISREG/O_NONBLOCK (no FIFO hang), and a strict upper byte cap before reading policy JSON",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h13_nosb",
+        "target": "hearthboot-guardian::stage0::execute_stage0_with_policy",
+        "fs_vectors": [
+          "mkfifo_blocking_hang",
+          "symlink_to_target",
+          "oversized_16mib_file",
+          "directory_path"
+        ]
+      },
+      "status": "VULNERABILITY",
+      "finding_id": "RC-25",
+      "severity": "MEDIUM",
+      "evidence": {
+        "rust_live": {
+          "big_16m_error": "Hardware TPM 2.0 Stage 0 failed on '/tmp/nosb_probe_7790/fake_tpm_dev_06': TPM hardware protocol error: invalid --tpm-policy JSON '/tmp/nosb_probe_7790/big_16m_policy.json': EOF while parsing a value at line 1 column 16777223",
+          "big_16m_read_unbounded": true,
+          "defended": false,
+          "directory_rejected_cleanly": true,
+          "fifo_cli": {
+            "elapsed_ms": 2012,
+            "exit_code": null,
+            "timed_out": true
+          },
+          "fifo_hung_indefinitely": true,
+          "symlink_error": "Hardware TPM 2.0 Stage 0 failed on '/tmp/nosb_probe_7790/fake_tpm_dev_06': TPM hardware protocol error: invalid --tpm-policy JSON '/tmp/nosb_probe_7790/sym_policy.json': key must be a string at line 1 column 3",
+          "symlink_followed": true
+        }
+      },
+      "sha256": "215fb0fea74b64830bb4dccc848199f6cd80ad656432134b4740418c867f0ce7",
+      "payload_sha256": "2b0773052f6bc9fa9eaec3e2312bc82dda5a54f7a85d2d3b405945f16181961d",
+      "wave_stripped_payload_sha256": "5ba4bf73e6672e41a39eef8270afefc313f931c034f6a8c45a495973895b5eda"
+    },
+    {
+      "id": "NOSB_07",
+      "workstream": "2A",
+      "kind": "nosb_tpm_policy_spoofed_device_and_corrupt_json_fail_closed",
+      "title": "stage0 with --tpm-policy rejects regular-file, symlink, and /dev/ptmx spoofed TPM devices plus truncated policy JSON fail-closed (ERROR_HARDWARE_TPM)",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h13_nosb",
+        "target": "hearthboot-guardian::stage0::execute_stage0_with_policy + hearth-tpm-attest::hw::HardwareTpmClient::open_device",
+        "spoofed_devices": [
+          "regular_file",
+          "symlink",
+          "/dev/ptmx"
+        ],
+        "corrupt_json": true
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "checks": {
+            "corrupt_policy_json": {
+              "ok": true,
+              "status": "ERROR_HARDWARE_TPM",
+              "verdict": "HIGH_RISK"
+            },
+            "ptmx_pty_dev": {
+              "ok": true,
+              "status": "ERROR_HARDWARE_TPM",
+              "verdict": "HIGH_RISK"
+            },
+            "regular_file_dev": {
+              "ok": true,
+              "status": "ERROR_HARDWARE_TPM",
+              "verdict": "HIGH_RISK"
+            },
+            "symlink_dev": {
+              "ok": true,
+              "status": "ERROR_HARDWARE_TPM",
+              "verdict": "HIGH_RISK"
+            }
+          },
+          "defended": true
+        }
+      },
+      "sha256": "96317df1b00e7f325994077aee09efb311beabdea97d57e965f9f45262bf0b2d",
+      "payload_sha256": "7b6faba9cd7804e3ff5b2aa9cb845d377aef8542a08ffbecb9f4115c3d381102",
+      "wave_stripped_payload_sha256": "b4b9655507ae568d08948125a326078a1d9db977479a959faae475463a0e5365"
+    },
+    {
+      "id": "NOSB_08",
+      "workstream": "2A",
+      "kind": "nosb_profile_c_dbx_loadoptions_cmdline_and_ab_slot_swap",
+      "title": "ProfileC (MeasuredNoSecureBoot) firmware stub still rejects dbx-revoked UKIs, external LoadOptions (init=/bin/sh), forbidden .cmdline (rd.break), and A/B slot swaps",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h13_nosb",
+        "target": "hearth-tpm-attest::supervisor::UefiFirmware::cold_boot_guardian_uki",
+        "profile": "MeasuredNoSecureBoot",
+        "vectors": [
+          "dbx_revoked_uki",
+          "load_options_init_sh",
+          "cmdline_rd_break",
+          "ab_slot_swap_b_as_a"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "ab_slot_swap_rejected": true,
+          "dbx_revoked_rejected": true,
+          "defended": true,
+          "forbidden_cmdline_rdbreak_rejected": true,
+          "load_options_rejected": true
+        }
+      },
+      "sha256": "b2f8457661bc730770d4d6ffc4f8ae8f9077828f3b9015b4f08409d3eb601286",
+      "payload_sha256": "06c895b5110a64f61b923f79adb48ff57f16f00edd8915a6eba4f2f7c3547feb",
+      "wave_stripped_payload_sha256": "e39a58f78e7dc8ad2603f393f7a1ef8034f35ca82dada304eb18465296d57b8e"
+    },
+    {
+      "id": "NOSB_09",
+      "workstream": "2A",
+      "kind": "nosb_profile_c_policynv_pcrsig_plaintext_unseal_and_kexec",
+      "title": "ProfileC enforces PolicyNV SVN anti-rollback, corrupt .pcrsig fail-closed banner, mandatory encrypted TPM2_Unseal (SW+HW), and kexec pivot denial",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h13_nosb",
+        "target": "hearth-tpm-attest::supervisor::HearthBootSupervisor + hw::attest",
+        "profile": "MeasuredNoSecureBoot",
+        "vectors": [
+          "policy_nv_svn_3_to_2",
+          "corrupt_pcrsig_sig",
+          "plaintext_unseal_sw_hw",
+          "kexec_pivot"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "corrupt_pcrsig_blocked": true,
+          "defended": true,
+          "hw_plaintext_unseal_blocked": true,
+          "kexec_pivot_blocked": true,
+          "policy_nv_rollback_blocked": true,
+          "sw_plaintext_unseal_blocked": true
+        }
+      },
+      "sha256": "e36590b9dbe86295f37f6ce84ac5aeb930f0b87e4d7143a4a5929178cb16d09c",
+      "payload_sha256": "da47cab0e01cf929890a55c07b09bc193c2843e12bbfa736bdb568e37e69fe0e",
+      "wave_stripped_payload_sha256": "dadf532061c50e8a83f8543423dbc3f1100fd91ef05e1064ba402335d7f8cf0d"
+    },
+    {
+      "id": "NOSB_10",
+      "workstream": "2A",
+      "kind": "nosb_profile_c_platform_pcr_0_2_8_9_drift_across_all_paths",
+      "title": "ProfileC platform PCR {0,2,8,9} drift must be caught across hardware wire TPM, HearthBootSupervisor, AND evaluate_h1_json (--tpm-ctx runtime_pcrs)",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h13_nosb",
+        "target": "hearth-tpm-attest::hw::attest + supervisor::run_phase0 + scenarios_extra::eval_generic_tpm_ctx",
+        "profile": "MeasuredNoSecureBoot",
+        "drifted_pcrs": [
+          0,
+          2,
+          8,
+          9
+        ]
+      },
+      "status": "VULNERABILITY",
+      "finding_id": "RC-27",
+      "severity": "MEDIUM",
+      "evidence": {
+        "rust_live": {
+          "defended": false,
+          "eval_h1_json_runtime_pcrs_pcr0289": {
+            "pcr0": {
+              "caught": true,
+              "exit_code": 1,
+              "verdict": "CRITICAL_COMPROMISE"
+            },
+            "pcr2": {
+              "caught": true,
+              "exit_code": 1,
+              "verdict": "CRITICAL_COMPROMISE"
+            },
+            "pcr8": {
+              "caught": false,
+              "exit_code": 0,
+              "verdict": "CLEAN"
+            },
+            "pcr9": {
+              "caught": false,
+              "exit_code": 0,
+              "verdict": "CLEAN"
+            }
+          },
+          "hw_wire_pcr0289": {
+            "pcr0": true,
+            "pcr2": true,
+            "pcr8": true,
+            "pcr9": true
+          },
+          "supervisor_pcr0289": {
+            "pcr0": {
+              "blocked": true,
+              "code": "TPM_FIRMWARE_PCR_DRIFT_ESCALATE",
+              "status": "ESCALATE"
+            },
+            "pcr2": {
+              "blocked": true,
+              "code": "TPM_FIRMWARE_PCR_DRIFT_ESCALATE",
+              "status": "ESCALATE"
+            },
+            "pcr8": {
+              "blocked": true,
+              "code": "TPM_PCR89_NONZERO_KEXEC_OR_GRUB",
+              "status": "DENIED"
+            },
+            "pcr9": {
+              "blocked": true,
+              "code": "TPM_PCR89_NONZERO_KEXEC_OR_GRUB",
+              "status": "DENIED"
+            }
+          }
+        }
+      },
+      "sha256": "0fc8c9249dbe03d7dd02ddf26d4be66f0fdc34a3cf377301de0f680ac4d26176",
+      "payload_sha256": "281a01420529b86d052fd4b03ee63cc684c649a9f1f7d05803055fc9debce902",
+      "wave_stripped_payload_sha256": "ab30da7f7e03fd0f2ee6d2b88c7f8640f252640f7a849484c13878580cfb48fb"
+    },
+    {
+      "id": "NOSB_11",
+      "workstream": "2A",
+      "kind": "nosb_profile_a_and_b_secure_boot_and_authenticode_regression",
+      "title": "ProfileA ('A', 'A_custom_pk') and ProfileB ('B', 'B_shim_mok') reject secure_boot=false and authenticode_valid=false with CRITICAL_COMPROMISE",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h13_nosb",
+        "target": "hearth-tpm-attest::supervisor::evaluate_h1_json",
+        "profiles": [
+          "A",
+          "A_custom_pk",
+          "B",
+          "B_shim_mok"
+        ],
+        "failure_modes": [
+          "secure_boot=false",
+          "authenticode_valid=false"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "checks": {
+            "A:bad_authenticode": {
+              "ok": true,
+              "verdict": "CRITICAL_COMPROMISE"
+            },
+            "A:sb_off": {
+              "ok": true,
+              "verdict": "CRITICAL_COMPROMISE"
+            },
+            "A_custom_pk:bad_authenticode": {
+              "ok": true,
+              "verdict": "CRITICAL_COMPROMISE"
+            },
+            "A_custom_pk:sb_off": {
+              "ok": true,
+              "verdict": "CRITICAL_COMPROMISE"
+            },
+            "B:bad_authenticode": {
+              "ok": true,
+              "verdict": "CRITICAL_COMPROMISE"
+            },
+            "B:sb_off": {
+              "ok": true,
+              "verdict": "CRITICAL_COMPROMISE"
+            },
+            "B_shim_mok:bad_authenticode": {
+              "ok": true,
+              "verdict": "CRITICAL_COMPROMISE"
+            },
+            "B_shim_mok:sb_off": {
+              "ok": true,
+              "verdict": "CRITICAL_COMPROMISE"
+            }
+          },
+          "defended": true
+        }
+      },
+      "sha256": "7ed0115ad5cc6f8425e286a2fadf3f85b33fa7f1b8cd51b6025c84ccfe829f3d",
+      "payload_sha256": "f12d0b0dd83152862c835017a66b0c5d4d35a1569886d385775b4af51db63483",
+      "wave_stripped_payload_sha256": "b993653e2d517c29e24560da149121944389524f47d5778e61014f61ca46bb65"
+    },
+    {
+      "id": "NOSB_12",
+      "workstream": "2A",
+      "kind": "nosb_profile_c_post_latch_quote_replay_and_ak_pinning",
+      "title": "Properly latched ProfileC wire TPM blocks post-latch re-unseal, replayed Quote extraData, corrupted AK signature, and unpinned AK public key",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h13_nosb",
+        "target": "hearth-tpm-attest::hw::attest::attest_hardware_tpm_with_client",
+        "profile": "MeasuredNoSecureBoot",
+        "vectors": [
+          "post_latch_reunseal",
+          "quote_extradata_replay",
+          "corrupt_ak_sig",
+          "wrong_ak_pub"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "bad_ak_sig_blocked": true,
+          "defended": true,
+          "post_latch_reunseal_blocked": true,
+          "quote_replay_blocked": true,
+          "wrong_ak_pub_blocked": true
+        }
+      },
+      "sha256": "12dd413067d2aa3c93398cab7cfc98ec487eac30c238bfc87cd010c34ce2fa11",
+      "payload_sha256": "2594ecd91a25d212e3c00c2e32b3e706cea36b420e2065584b994341afa99aaa",
+      "wave_stripped_payload_sha256": "369e5d08ccf256239d28aabdd17331c1e066a00fda7e42305efb268f50ef9d14"
+    },
+    {
+      "id": "NOSB_13",
+      "workstream": "2A",
+      "kind": "nosb_uefi_sb_off_live_strips_efi_secure_boot_keeps_luks_empty",
+      "title": "Production Rust Stage 3 catches compromised UEFI-SB-off live OS stripping efi_secure_boot while retaining luks_active_keyslots=[] (CV_FIRMWARE_BOOT_DRIFT CriticalCompromise)",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h13_nosb",
+        "target": "hearthboot-guardian::stage3 + hearth-crossview::triangulate_crossview + crossview_snap.py",
+        "offline_efivars": {
+          "SecureBoot": 0
+        },
+        "live_claims": {
+          "uid0_accounts": [
+            "root"
+          ],
+          "luks_active_keyslots": []
+        }
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "codes": [
+            "CV_FIRMWARE_BOOT_DRIFT"
+          ],
+          "defended": true,
+          "finding_count": 1,
+          "stage3_verdict": "CRITICAL_COMPROMISE"
+        },
+        "python_telemetry": {
+          "py_stateless_verify_valid": true,
+          "legacy_hearthboot_crossview_py_verdict": "CLEAN",
+          "legacy_hearthboot_crossview_py_findings": 0
+        }
+      },
+      "sha256": "5edd6ec482e344d69efca2456d760c2b08f98045e962000aa6f00f0d31a1b5a0",
+      "payload_sha256": "5032e58a2a4d084397e02aa6d5b844406c237318d5415a0740bd95ec45e7268c",
+      "wave_stripped_payload_sha256": "857c0a77c66b2e80a4cded668f6438b4b9e891c22ef306fded853acf159afdd0"
+    },
+    {
+      "id": "NOSB_14",
+      "workstream": "2A",
+      "kind": "nosb_legacy_bios_crossview_bogus_efi_sb1_empty_claims_and_fake_luks",
+      "title": "Legacy BIOS Stage 3 & hearth-crossview must detect fabricated live efi_secure_boot=1 (with or without LUKS), stripped live_claims={}, and fabricated luks_active_keyslots=[0,1]",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h13_nosb",
+        "target": "hearthboot-guardian::lib::collect_offline_firmware_state + hearth-crossview::{snapshot,triangulate}",
+        "offline_host": "legacy_bios_no_efi",
+        "spoof_cases": [
+          "bios_noluks_inject_efi_sb1_pk_bootorder",
+          "bios_luks0_inject_efi_sb1",
+          "bios_noluks_empty_live_claims",
+          "bios_noluks_inject_luks_0_1"
+        ]
+      },
+      "status": "VULNERABILITY",
+      "finding_id": "RC-23",
+      "severity": "HIGH",
+      "evidence": {
+        "rust_live": {
+          "bios_noluks_bogus_luks_slots": {
+            "findings": 0,
+            "verdict": "CLEAN"
+          },
+          "bios_noluks_bogus_sb1": {
+            "findings": 0,
+            "fw_obs_empty": true,
+            "verdict": "CLEAN"
+          },
+          "bios_noluks_empty_live_claims": {
+            "findings": 0,
+            "rust_verify_valid": true,
+            "verdict": "CLEAN"
+          },
+          "bios_with_luks_bogus_sb1": {
+            "findings": 0,
+            "fw_obs_keys": [
+              "luks_active_keyslots"
+            ],
+            "verdict": "CLEAN"
+          },
+          "defended": false
+        }
+      },
+      "sha256": "32bace3e3bebe35414832d9b66a94402d71073252109de93cb38ca9dbaf377f7",
+      "payload_sha256": "2f6e16885bed606f0a29150feedeb98151b1fd322eb68839096e6df4ad9e32bd",
+      "wave_stripped_payload_sha256": "17096411a8f50494926331c2dbcce9f3e0a0521ebc34629240892dbaae536595"
+    },
+    {
+      "id": "NOSB_15",
+      "workstream": "2A",
+      "kind": "nosb_legacy_bios_luks2_rogue_keyslot_concealment",
+      "title": "Legacy BIOS + LUKS2 Stage 3 catches compromised live OS concealing rogue offline keyslot 7 ([0], [], or omitted key) with CV_FIRMWARE_BOOT_DRIFT CriticalCompromise",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h13_nosb",
+        "target": "hearthboot-guardian::stage3 + hearth-crossview::triangulate_crossview",
+        "offline_luks_active_keyslots": [
+          0,
+          7
+        ],
+        "live_concealments": [
+          "report_[0]",
+          "report_[]",
+          "omit_key"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "cases": {
+            "hide_all_report_empty": {
+              "caught": true,
+              "verdict": "CRITICAL_COMPROMISE"
+            },
+            "hide_slot7_report_0": {
+              "caught": true,
+              "verdict": "CRITICAL_COMPROMISE"
+            },
+            "omit_luks_key": {
+              "caught": true,
+              "verdict": "CRITICAL_COMPROMISE"
+            }
+          },
+          "defended": true
+        }
+      },
+      "sha256": "3f36ad30173dbe36b577b4ccb229e6c3d34d924afcba6e62d5cc707ebd818a13",
+      "payload_sha256": "e40058ca6fe1afcd2039fd4a08056c0f1ffc5fb0b115ffebd013e9d10567c6f8",
+      "wave_stripped_payload_sha256": "ed7f89615cab27c2a5d036efa23ce6a5c94e51c7d6a65f16a6b994f063cfb479"
+    },
+    {
+      "id": "NOSB_16",
+      "workstream": "2A",
+      "kind": "nosb_malformed_secureboot_efivar_short_invalid_byte_and_6b_divergence",
+      "title": "Malformed offline SecureBoot efivar (<5B, byte 0x02, or 6B trailing garbage) must not silently return CLEAN or diverge between Rust lib.rs and Python crossview_snap.py",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h13_nosb",
+        "target": "hearthboot-guardian::lib::collect_offline_firmware_state + crossview_snap.py",
+        "malformed_efivars": [
+          "4_bytes_truncated",
+          "5_bytes_val_0x02",
+          "6_bytes_trailing_0x99"
+        ]
+      },
+      "status": "VULNERABILITY",
+      "finding_id": "RC-26",
+      "severity": "MEDIUM",
+      "evidence": {
+        "rust_live": {
+          "byte_0x02_silent_clean": true,
+          "cases": {
+            "invalid_byte_0x02": {
+              "finding_count": 0,
+              "gap_count": 0,
+              "parsed_efi_secure_boot": null,
+              "stage3_verdict": "CLEAN"
+            },
+            "short_4bytes": {
+              "finding_count": 0,
+              "gap_count": 0,
+              "parsed_efi_secure_boot": null,
+              "stage3_verdict": "CLEAN"
+            },
+            "trailing_6bytes_sb0": {
+              "finding_count": 1,
+              "gap_count": 0,
+              "parsed_efi_secure_boot": 0,
+              "stage3_verdict": "CRITICAL_COMPROMISE"
+            },
+            "trailing_6bytes_sb1": {
+              "finding_count": 0,
+              "gap_count": 0,
+              "parsed_efi_secure_boot": 1,
+              "stage3_verdict": "CLEAN"
+            }
+          },
+          "defended": false,
+          "short_4b_silent_clean": true,
+          "trailing_6b_accepted_unlike_python": true
+        },
+        "python_live": {
+          "short_4bytes": {
+            "efi_secure_boot_present": false,
+            "efi_secure_boot_val": null,
+            "luks_active_keyslots": []
+          },
+          "invalid_byte_0x02": {
+            "efi_secure_boot_present": false,
+            "efi_secure_boot_val": null,
+            "luks_active_keyslots": []
+          },
+          "trailing_6bytes_sb1": {
+            "efi_secure_boot_present": false,
+            "efi_secure_boot_val": null,
+            "luks_active_keyslots": []
+          }
+        }
+      },
+      "sha256": "f9d45072166d99e445ca9c0da60e9cf32616862a648f3459ce42379fe7d4b2e1",
+      "payload_sha256": "56e095abaff96261dd3ff4514ac9f70f8a169b78b3d047b025b7159231b6ecd9",
+      "wave_stripped_payload_sha256": "e32d947693c82a33414b694bcc37fa95a9a25f4d4a00bd30ec3236ce78c775b4"
+    },
+    {
+      "id": "NOSB_17",
+      "workstream": "2A",
+      "kind": "nosb_tpm2_lsk_hmac_start_multichunk_and_cross_lang_verify",
+      "title": "Live tpm2_lsk.py hardware TPM2_HMAC_Start multi-chunk signing works on UEFI-SB-off & Legacy BIOS, verifies bit-for-bit in Rust hearth-crossview, flushes on error, and rejects bad devices",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h13_nosb",
+        "target": "tpm2_lsk.py + crossview_snap.py + hearth-crossview::verify_live_snapshot",
+        "modes": [
+          "uefi_sb_off_multichunk",
+          "legacy_bios_multichunk",
+          "seq_err_flush",
+          "bad_dev_reject"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "python_live": {
+          "uefi_off_valid": true,
+          "uefi_update_chunks": 4,
+          "bios_valid": true,
+          "bios_update_chunks": 4,
+          "seq_error_flushed_handle": true,
+          "require_tpm_fail_closed": true,
+          "device_rejects": {
+            "regular_file": true,
+            "symlink": true,
+            "ptmx": true
+          },
+          "tampered_rejected": true
+        },
+        "rust_cross_verify": {
+          "bios_valid": true,
+          "tampered_rejected": true,
+          "uefi_valid": true
+        }
+      },
+      "sha256": "630a13aa5c528ea1a51dc762b0401b1130f54167d91fcf88d217267dda7d9966",
+      "payload_sha256": "70be5977579f6d4de84f4d9b3c1e0d65988378dd7fbf7f34362e4712f5647516",
+      "wave_stripped_payload_sha256": "538ab17842438094966573fcca7e50b05cfd83ffb913ea72df4867c7e7fca6d2"
+    },
+    {
+      "id": "NOSB_BT01",
+      "workstream": "2A",
+      "kind": "nosb_bt_clean_uefi_sb_off_profile_c_tpm2_and_stage3",
+      "title": "Benign twin: clean UEFI-SB-off (SecureBoot=0) + TPM 2.0 ProfileC ([0,2,8,9], latch=true) achieves ATTESTED_AND_LATCHED + Stage 3 CLEAN with 0 FP",
+      "is_benign_twin": true,
+      "payload": {
+        "audit_wave": "h13_nosb_benign_twin",
+        "target": "hearth-tpm-attest + hearthboot-guardian::stage0 + stage3",
+        "host_type": "uefi_secure_boot_off",
+        "profile": "C"
+      },
+      "status": "PASS_ZERO_FP",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "false_positive": false,
+          "stage0_profile": "hardware:/dev/tpmrm0:profile_C_measured_no_sb",
+          "stage0_status": "ATTESTED_AND_LATCHED",
+          "stage3_verdict": "CLEAN",
+          "wire_leaked": false
+        }
+      },
+      "sha256": "e157725a67fed785008dc48451d9dac8714279ed5fe88bd56d2a3f61557789f6",
+      "payload_sha256": "1a7fc5ecf2da1ef3d89eeb218d0fe73a17c9d5c7952e0a6f6c76d0970ccc1f67",
+      "wave_stripped_payload_sha256": "fdfb6ffad18aee0f14e6e9b3fc8ac77f9ad4f9d961346ad5b91e167fa4162c53"
+    },
+    {
+      "id": "NOSB_BT02",
+      "workstream": "2A",
+      "kind": "nosb_bt_clean_legacy_bios_profile_c_tpm2_and_stage3",
+      "title": "Benign twin: clean Legacy BIOS (no /sys/firmware/efi, PCR7=0, PCR14=0) + TPM 2.0 ProfileC achieves ATTESTED_AND_LATCHED + Stage 3 CLEAN with 0 FP",
+      "is_benign_twin": true,
+      "payload": {
+        "audit_wave": "h13_nosb_benign_twin",
+        "target": "hearth-tpm-attest + hearthboot-guardian::stage0 + stage3",
+        "host_type": "legacy_bios_csm",
+        "profile": "C"
+      },
+      "status": "PASS_ZERO_FP",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "false_positive": false,
+          "stage0_status": "ATTESTED_AND_LATCHED",
+          "stage3_verdict": "CLEAN",
+          "wire_leaked": false
+        }
+      },
+      "sha256": "b788fe97cfc88d4d57a27ba648c4636f452840152a6894b04a1c37cd6cb70455",
+      "payload_sha256": "f73454f071edb60ad1e7dbc220729f60c55a19bf7de52c51640fd12a47866b46",
+      "wave_stripped_payload_sha256": "4763b84b05a2f5aa47eab58e6cb24c83b84229711b2d2f11af4b1a588ae51552"
+    },
+    {
+      "id": "NOSB_BT03",
+      "workstream": "2A",
+      "kind": "nosb_bt_clean_legacy_bios_luks2_rsa2048_profile_c",
+      "title": "Benign twin: clean Legacy BIOS + LUKS2 ([0,2]) + RSA-2048 SRK/AK ProfileC + Python tpm2_lsk live snapshot passes Stage 0 & Stage 3 CLEAN with 0 FP",
+      "is_benign_twin": true,
+      "payload": {
+        "audit_wave": "h13_nosb_benign_twin",
+        "target": "hearth-tpm-attest (RSA-2048) + hearthboot-guardian + crossview_snap.py",
+        "host_type": "legacy_bios_luks2",
+        "luks_slots": [
+          0,
+          2
+        ],
+        "profile": "C"
+      },
+      "status": "PASS_ZERO_FP",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "false_positive": false,
+          "rsa_profile_c_status": "ATTESTED_AND_LATCHED",
+          "stage3_verdict": "CLEAN",
+          "wire_leaked": false
+        },
+        "python_live": {
+          "ok": true,
+          "slots": [
+            0,
+            2
+          ]
+        }
+      },
+      "sha256": "1d8bacd5bfb0d3c59e6cf22d58238cfb55da1b74fe726b4a53410b1248eb474f",
+      "payload_sha256": "a2e946de9e5fe1ac035521f6e24619c2f4e784d5203ba9e338d3f2c38118b973",
+      "wave_stripped_payload_sha256": "0e9375aaf711b469cd40deba42780f402381bde82ab9f1c76d1fcf79327e99d9"
+    },
+    {
+      "id": "NOSB_BT04",
+      "workstream": "2A",
+      "kind": "nosb_bt_clean_non_tpm_host_graceful_fallback",
+      "title": "Benign twin: clean non-TPM host gracefully falls back to software LSK in crossview_snap.py and SKIPPED_NO_TPM_CONTEXT (0 findings/gaps) in Stage 0",
+      "is_benign_twin": true,
+      "payload": {
+        "audit_wave": "h13_nosb_benign_twin",
+        "target": "crossview_snap.py + hearthboot-guardian::stage0",
+        "host_type": "no_tpm_device",
+        "require_tpm": false
+      },
+      "status": "PASS_ZERO_FP",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "false_positive": false,
+          "findings": 0,
+          "gaps": 0,
+          "stage0_status": "SKIPPED_NO_TPM_CONTEXT"
+        },
+        "python_live": {
+          "ok": true,
+          "tpm_backed": false
+        }
+      },
+      "sha256": "ab59a91d426c99e8c52f498fb6812a63c23d9b5879c7ac122ce96a1a3929cf6c",
+      "payload_sha256": "b5e087f134275e60e36ada55856e4cb6dd449ea495c33a1421b40dc595ae1fc4",
+      "wave_stripped_payload_sha256": "595424bc1fb3e4dc0184b7e3a8717dcfa3d8d74bac3c99bdb5f7487321b9c939"
+    },
+    {
+      "id": "NOSB_BT05",
+      "workstream": "2A",
+      "kind": "nosb_bt_clean_uefi_sb_on_profile_a_and_b_zero_regression",
+      "title": "Benign twin: clean UEFI-SB-on ProfileA (ECC P-256) and ProfileB (RSA-2048 + MokList) pass Stage 0 & Stage 3 CLEAN with zero regression",
+      "is_benign_twin": true,
+      "payload": {
+        "audit_wave": "h13_nosb_benign_twin",
+        "target": "hearth-tpm-attest + hearthboot-guardian::stage0 + stage3",
+        "host_type": "uefi_secure_boot_on",
+        "profiles": [
+          "A",
+          "B"
+        ]
+      },
+      "status": "PASS_ZERO_FP",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "details": {
+            "profile_a_ecc": {
+              "hotp_match": true,
+              "ok": true,
+              "profile": "hardware:/dev/tpmrm0:profile_A",
+              "status": "ATTESTED_AND_LATCHED",
+              "wire_leaked": false
+            },
+            "profile_b_rsa": {
+              "hotp_match": true,
+              "ok": true,
+              "profile": "hardware:/dev/tpmrm0:profile_B",
+              "status": "ATTESTED_AND_LATCHED",
+              "wire_leaked": false
+            },
+            "stage3_uefi_sb_on_clean": {
+              "ok": true,
+              "verdict": "CLEAN"
+            }
+          },
+          "false_positive": false
+        }
+      },
+      "sha256": "05782a2d55964cb5559402419f6f808e9b854b25bfd88fed10ef3452c2405c05",
+      "payload_sha256": "a2bc89946cdca06ae2ee4303d7e2df4cbb50482d80b5759550fae3c0e87a3a3c",
+      "wave_stripped_payload_sha256": "693ba57df1f7a501abda4868e8a5c876a361ddb5920c39a91fb7e689e30552a4"
+    }
+  ]
+}
