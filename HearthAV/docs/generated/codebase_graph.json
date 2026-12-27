@@ -3518,7 +3518,7 @@
         "proc_inspect",
         "proc_inspect_rules"
       ],
-      "loc": 690,
+      "loc": 694,
       "long_functions": [],
       "name": "desktop_processes",
       "path": "HearthAV/src/desktop_ui/desktop_processes.py",
@@ -7095,7 +7095,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 110,
+      "loc": 113,
       "long_functions": [],
       "name": "release-sign",
       "path": "HearthAV/packaging/release-sign.py",
@@ -9504,77 +9504,77 @@
         },
         {
           "kind": "deferred",
-          "line": 810,
+          "line": 814,
           "target": "src/scanning/hearthprobe_deep.py"
         },
         {
           "kind": "deferred",
-          "line": 894,
+          "line": 898,
           "target": "src/monitoring/intake.py"
         },
         {
           "kind": "deferred",
-          "line": 897,
+          "line": 901,
           "target": "src/monitoring/preservation.py"
         },
         {
           "kind": "deferred",
-          "line": 900,
+          "line": 904,
           "target": "src/audit_policy/audit.py"
         },
         {
           "kind": "deferred",
-          "line": 903,
+          "line": 907,
           "target": "src/audit_policy/investigation.py"
         },
         {
           "kind": "deferred",
-          "line": 907,
+          "line": 911,
           "target": "src/audit_policy/ssh_sk_migrate.py"
         },
         {
           "kind": "deferred",
-          "line": 910,
+          "line": 914,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "deferred",
-          "line": 913,
+          "line": 917,
           "target": "src/immune/hearth_immune.py"
         },
         {
           "kind": "deferred",
-          "line": 916,
+          "line": 920,
           "target": "src/hearthshell/bash_inspector.py"
         },
         {
           "kind": "deferred",
-          "line": 919,
+          "line": 923,
           "target": "src/monitoring/proc_inspect.py"
         },
         {
           "kind": "deferred",
-          "line": 972,
+          "line": 976,
           "target": "src/audit_policy/audit_mcp.py"
         },
         {
           "kind": "deferred",
-          "line": 977,
+          "line": 981,
           "target": "src/audit_policy/preferences.py"
         },
         {
           "kind": "deferred",
-          "line": 1011,
+          "line": 1015,
           "target": "src/monitoring/monitor.py"
         },
         {
           "kind": "deferred",
-          "line": 1015,
+          "line": 1019,
           "target": "src/desktop_ui/desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 1041,
+          "line": 1045,
           "target": "src/monitoring/vault.py"
         }
       ],
@@ -18432,6 +18432,16 @@
           "kind": "loader",
           "line": 201,
           "target": "packaging/build-offline.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 215,
+          "target": "src/offline_rescue/recovery.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 218,
+          "target": "packaging/release-sign.py"
         }
       ],
       "role": "test"

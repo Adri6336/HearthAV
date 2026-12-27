@@ -744,11 +744,15 @@ def _normalize_deep_probe_verdict(target_path, verdict, *, power, budget_ms):
     b = _deep_probe_get(verdict, "b", _deep_probe_get(opinion, "b", 0.0))
     d = _deep_probe_get(verdict, "d", _deep_probe_get(opinion, "d", 0.0))
     u = _deep_probe_get(verdict, "u", _deep_probe_get(opinion, "u", 1.0))
-    diss = _deep_probe_get(verdict, "dissonance", 0.0)
+    diss = _deep_probe_get(verdict, "dissonance", _deep_probe_get(opinion, "dissonance", 0.0))
     cov = _deep_probe_get(verdict, "coverage_ratio", _deep_probe_get(verdict, "coverage", 0.0))
     e_deep = _deep_probe_get(verdict, "e_deep", 1.0)
     microvm = bool(_deep_probe_get(verdict, "microvm_recommended", False))
-    summary = s.safe(str(_deep_probe_get(verdict, "summary", "") or "No suspicious structure found."))
+    summary = s.safe(str(
+        _deep_probe_get(verdict, "summary", "")
+        or _deep_probe_get(verdict, "plain_english", "")
+        or "Scan finished; review uncertainty and coverage before trusting this file."
+    ))
     raw_q = _deep_probe_get(verdict, "six_questions", _deep_probe_get(verdict, "questions", ()))
     questions = []
     if isinstance(raw_q, dict):

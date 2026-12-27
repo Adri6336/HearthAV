@@ -106,7 +106,7 @@ def _show_deep_probe_dialog(parent: Any, target: Path, verdict: Any, error: str 
     except (TypeError, ValueError):
         b_f, d_f, u_f = 0.0, 0.0, 1.0
     try:
-        diss_f = float(_dp_field(verdict, "dissonance", 0.0))
+        diss_f = float(_dp_field(verdict, "dissonance", _dp_field(opinion, "dissonance", 0.0)))
     except (TypeError, ValueError):
         diss_f = 0.0
     try:
@@ -115,14 +115,18 @@ def _show_deep_probe_dialog(parent: Any, target: Path, verdict: Any, error: str 
     except (TypeError, ValueError):
         cov_pct = 0.0
     try:
-        ed_f = min(2.15, max(1.0, float(_dp_field(verdict, "e_deep", 1.0))))
+        ed_f = min(8.59, max(1.0, float(_dp_field(verdict, "e_deep", 1.0))))
     except (TypeError, ValueError):
         ed_f = 1.0
     microvm_rec = bool(_dp_field(verdict, "microvm_recommended", False))
     summary_txt = sanitize_single_line(
-        str(_dp_field(verdict, "summary", "") or "No suspicious structure detected."),
+        str(
+            _dp_field(verdict, "summary", "")
+            or _dp_field(verdict, "plain_english", "")
+            or "Scan finished; review doubt and coverage before trusting this file."
+        ),
         escape_pango_xml=False,
-        max_len=240,
+        max_len=400,
     )
 
     # Zoom-0: concise headline + risk / Subjective Logic / coverage / dissonance strip

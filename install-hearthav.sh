@@ -1883,7 +1883,7 @@ arch, os_id, os_ver = sys.argv[2], sys.argv[3], sys.argv[4]
 h = hashlib.sha256()
 h.update(f"env:{arch}:{os_id}:{os_ver}:{sys.version_info[0]}.{sys.version_info[1]}\0".encode())
 PRUNE = {"target", "__pycache__", ".git", "node_modules"}
-for script_name in ("packaging/build-offline.py", "packaging/build-setup.py", "packaging/build-core.py", "src/setup/gate_eligibility.py", "src/setup/setup_apt.py", "src/setup/setup_rollback.py", "src/setup/setup_platform.py", "src/setup/setup_selfprotect.py", "src/offline_rescue/rescue_iso.py", "src/offline_rescue/crossview_snap.py", "src/offline_rescue/tpm2_lsk.py", "src/offline_rescue/rescue_power_therm.py", "src/offline_rescue/rescue_provenance.py", "src/offline_rescue/rescue_pipeline.py"):
+for script_name in ("packaging/build-offline.py", "packaging/build-setup.py", "packaging/build-core.py", "src/setup/gate_eligibility.py", "src/setup/setup_apt.py", "src/setup/setup_rollback.py", "src/setup/setup_platform.py", "src/setup/setup_selfprotect.py", "src/offline_rescue/rescue_iso.py", "src/offline_rescue/crossview_snap.py", "src/offline_rescue/tpm2_lsk.py", "src/offline_rescue/rescue_power_therm.py", "src/offline_rescue/rescue_provenance.py", "src/offline_rescue/rescue_pipeline.py", "src/scanning/hearthprobe_deep_rules.py", "src/scanning/hearthprobe_deep_stream.py", "src/scanning/hearthprobe_deep.py"):
     p = root / script_name
     if p.is_file() and not p.is_symlink():
         h.update(script_name.encode() + b"\0" + p.read_bytes() + b"\0")
