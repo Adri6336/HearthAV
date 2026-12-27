@@ -1004,19 +1004,31 @@ def _serve(action, uid, *args):
         output.write(b"C")
 
 
-_RUN0_SYSTEM_SLICE_RE = re.compile(r"^0::/system\.slice/run-p[0-9]+-i[0-9]+\.service$", re.MULTILINE)
+_RUN0_SYSTEM_SLICE_RE = re.compile(
+    r"^0::/system\.slice/run-(?:p[1-9][0-9]*-i[0-9]+|r[0-9a-f]{32})\.service$",
+    re.MULTILINE,
+)
 _LEASE_KEY_PATH = Path("/var/lib/hearthav-installer-seal/lease.key")
 _LEASE_NONCE_STORE = Path("/run/hearthav-lease-nonces")
+_MAX_LEASE_TTL_NS = 120 * 1_000_000_000
+_MAX_ACTIVE_NONCES = 4096
 
 
-def _validate_maintenance_lease_privileged(lease_path, action, uid, *, key_path=_LEASE_KEY_PATH, nonce_store=_LEASE_NONCE_STORE):
-    """Verify a root-keyed CLOCK_BOOTTIME maintenance.lease with single-use nonce consumption."""
+def _validate_maintenance_lease_privileged(
+    lease_path, action, uid, *, key_path=_LEASE_KEY_PATH, nonce_store=_LEASE_NONCE_STORE
+):
+    """Verify a root-keyed CLOCK_BOOTTIME maintenance lease ('mac' schema) under flock with expiry-only pruning."""
     open_ro = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
     try:
         kfd = os.open(key_path, open_ro)
         try:
             kst = os.fstat(kfd)
-            if not stat.S_ISREG(kst.st_mode) or kst.st_uid != 0 or (kst.st_mode & 0o077) != 0 or not (16 <= kst.st_size <= 4096):
+            if (
+                not stat.S_ISREG(kst.st_mode)
+                or kst.st_uid != 0
+                or (kst.st_mode & 0o077) != 0
+                or not (16 <= kst.st_size <= 4096)
+            ):
                 return False
             key = os.read(kfd, kst.st_size + 1)
         finally:
@@ -1024,7 +1036,12 @@ def _validate_maintenance_lease_privileged(lease_path, action, uid, *, key_path=
         lfd = os.open(lease_path, open_ro)
         try:
             lst = os.fstat(lfd)
-            if not stat.S_ISREG(lst.st_mode) or lst.st_uid not in (0, uid) or (lst.st_mode & 0o077) != 0 or not (0 < lst.st_size <= 8192):
+            if (
+                not stat.S_ISREG(lst.st_mode)
+                or lst.st_uid not in (0, uid)
+                or (lst.st_mode & 0o077) != 0
+                or not (0 < lst.st_size <= 8192)
+            ):
                 return False
             raw = os.read(lfd, lst.st_size + 1)
         finally:
@@ -1035,60 +1052,102 @@ def _validate_maintenance_lease_privileged(lease_path, action, uid, *, key_path=
     if not isinstance(lease, dict):
         return False
     expected_actions = {"remove": ("uninstall", "purge"), "install": ("update",)}.get(action, (action,))
-    if lease.get("action") not in expected_actions or type(lease.get("uid")) is not int or lease.get("uid") != uid:
+    l_uid = lease.get("uid")
+    l_action = lease.get("action")
+    if l_action not in expected_actions or type(l_uid) is not int or l_uid != uid:
         return False
     issued = lease.get("issued_boot_ns")
     expires = lease.get("expires_boot_ns")
     nonce = lease.get("nonce")
-    sig = lease.get("hmac_sha256")
+    sig = lease.get("mac")
     if (
-        type(issued) is not int or type(expires) is not int
-        or not isinstance(nonce, str) or not re.fullmatch(r"[0-9a-f]{32}", nonce)
-        or not isinstance(sig, str) or not re.fullmatch(r"[0-9a-f]{64}", sig)
-        or expires <= issued or expires - issued > 120 * 1_000_000_000
+        type(issued) is not int
+        or type(expires) is not int
+        or not isinstance(nonce, str)
+        or not re.fullmatch(r"[0-9a-f]{32}", nonce)
+        or not isinstance(sig, str)
+        or not re.fullmatch(r"[0-9a-f]{64}", sig)
+        or issued < 0
+        or expires <= issued
+        or expires - issued > _MAX_LEASE_TTL_NS
     ):
         return False
     now_ns = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
-    if now_ns < issued or now_ns > expires:
+    if now_ns < issued or now_ns >= expires:
         return False
-    body = {k: v for k, v in lease.items() if k != "hmac_sha256"}
-    payload = json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    expected_sig = hmac.new(key, payload, hashlib.sha256).hexdigest()
+    canonical = json.dumps(
+        {
+            "uid": l_uid,
+            "action": l_action,
+            "issued_boot_ns": issued,
+            "expires_boot_ns": expires,
+            "nonce": nonce,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("ascii")
+    expected_sig = hmac.new(key, canonical, hashlib.sha256).hexdigest()
     if not hmac.compare_digest(sig.encode("ascii"), expected_sig.encode("ascii")):
         return False
-    consumed = set()
+    store = Path(nonce_store)
+    lock_path = store.with_name(store.name + ".lock")
     try:
-        nfd = os.open(nonce_store, open_ro)
-        try:
-            nst = os.fstat(nfd)
-            if not stat.S_ISREG(nst.st_mode) or nst.st_uid != 0 or (nst.st_mode & 0o077) != 0 or nst.st_size > 65536:
-                return False
-            for ln in os.read(nfd, nst.st_size + 1).decode("ascii", errors="strict").splitlines():
-                if ln.strip():
-                    consumed.add(ln.strip())
-        finally:
-            os.close(nfd)
-    except FileNotFoundError:
-        pass
-    except (OSError, UnicodeError):
-        return False
-    if nonce in consumed:
-        return False
-    consumed.add(nonce)
-    keep = sorted(consumed)[-512:]
-    fd_tmp, tmp_name = tempfile.mkstemp(dir=str(nonce_store.parent), prefix=".hearthav-nonces.")
-    try:
-        with os.fdopen(fd_tmp, "wb") as fh:
-            fh.write(("\n".join(keep) + "\n").encode("ascii"))
-            fh.flush()
-            os.fchmod(fh.fileno(), 0o600)
-            os.fsync(fh.fileno())
-        os.replace(tmp_name, nonce_store)
+        lock_fd = os.open(lock_path, os.O_CREAT | os.O_NOFOLLOW | os.O_RDWR | os.O_CLOEXEC, 0o600)
     except OSError:
-        with suppress(OSError):
-            os.unlink(tmp_name)
         return False
-    return True
+    try:
+        lkst = os.fstat(lock_fd)
+        if not stat.S_ISREG(lkst.st_mode) or lkst.st_uid != 0 or (lkst.st_mode & 0o077) != 0:
+            return False
+        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        active = {}
+        try:
+            nfd = os.open(store, open_ro)
+            try:
+                nst = os.fstat(nfd)
+                if not stat.S_ISREG(nst.st_mode) or nst.st_uid != 0 or (nst.st_mode & 0o077) != 0 or nst.st_size > 512 * 1024:
+                    return False
+                for ln in os.read(nfd, nst.st_size + 1).decode("ascii", errors="strict").splitlines():
+                    tok = ln.strip()
+                    if not tok:
+                        continue
+                    parts = tok.split()
+                    if len(parts) == 2 and parts[0].isascii() and parts[0].isdigit() and re.fullmatch(r"[0-9a-f]{32}", parts[1]):
+                        exp_ns = int(parts[0])
+                        if exp_ns > now_ns:
+                            active[parts[1]] = max(active.get(parts[1], 0), exp_ns)
+                    elif len(parts) == 1 and re.fullmatch(r"[0-9a-f]{32}", parts[0]):
+                        active[parts[0]] = max(active.get(parts[0], 0), now_ns + _MAX_LEASE_TTL_NS)
+            finally:
+                os.close(nfd)
+        except FileNotFoundError:
+            pass
+        except (OSError, UnicodeError):
+            return False
+        if nonce in active or len(active) >= _MAX_ACTIVE_NONCES:
+            return False
+        active[nonce] = expires
+        ordered = sorted(active.items(), key=lambda kv: (kv[1], kv[0]))
+        payload = "".join(f"{exp} {nc}\n" for nc, exp in ordered).encode("ascii")
+        fd_tmp, tmp_name = tempfile.mkstemp(dir=str(store.parent), prefix=".hearthav-nonces.")
+        try:
+            with os.fdopen(fd_tmp, "wb") as fh:
+                fh.write(payload)
+                fh.flush()
+                os.fchmod(fh.fileno(), 0o600)
+                os.fsync(fh.fileno())
+            os.replace(tmp_name, store)
+        except OSError:
+            with suppress(OSError):
+                os.unlink(tmp_name)
+            return False
+        return True
+    except OSError:
+        return False
+    finally:
+        with suppress(OSError):
+            fcntl.flock(lock_fd, fcntl.LOCK_UN)
+        os.close(lock_fd)
 
 
 def _invoking_uid(env=None):
@@ -1143,6 +1202,7 @@ def _invoking_uid(env=None):
             and re.fullmatch(r"[0-9a-f]{32}", inv_id)
             and exec_pid.isascii()
             and exec_pid.isdigit()
+            and int(exec_pid) > 0
         ):
             try:
                 cg = Path("/proc/self/cgroup").read_text(encoding="utf-8", errors="ignore")
@@ -1162,17 +1222,45 @@ if __name__ == "__main__":
     lease_env = os.environ.get("HEARTH_MAINTENANCE_LEASE", "").strip()
     os.environ.clear()
     os.environ.update(PATH="/usr/sbin:/usr/bin:/sbin:/bin", LANG="C")
+    raw_extra = list(sys.argv[3:])
+    lease_arg = ""
+    cli_args = []
+    start_now = True
+    transactional = False
+    idx = 0
+    while idx < len(raw_extra):
+        tok = raw_extra[idx]
+        if tok == "--no-start":
+            start_now = False
+        elif tok == "--transaction":
+            transactional = True
+        elif tok == "--lease":
+            if idx + 1 >= len(raw_extra):
+                sys.exit("Missing path after --lease.")
+            lease_arg = raw_extra[idx + 1].strip()
+            idx += 1
+        elif tok.startswith("--lease="):
+            lease_arg = tok.split("=", 1)[1].strip()
+        else:
+            cli_args.append(tok)
+        idx += 1
+    lease_path_str = lease_arg or lease_env
     try:
         lock = os.open("/run/hearthav-desktop.lock", os.O_CREAT | os.O_NOFOLLOW | os.O_RDWR, 0o600)
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if lease_env and not _validate_maintenance_lease_privileged(Path(lease_env), sys.argv[1], uid):
-            sys.exit("Invalid, expired, or replayed maintenance lease.")
-        cli_args = [a for a in sys.argv[3:] if a not in ("--no-start", "--transaction")]
-        start_now = "--no-start" not in sys.argv[3:]
-        if "--transaction" in sys.argv[3:]:
-            _serve(sys.argv[1], uid, *cli_args)
+        action = sys.argv[1]
+        requires_lease = os.path.lexists(_LEASE_KEY_PATH) and (
+            action == "remove" or (action == "install" and os.path.lexists(DESKTOP))
+        )
+        if lease_path_str:
+            if not _validate_maintenance_lease_privileged(Path(lease_path_str), action, uid):
+                sys.exit("Invalid, expired, or replayed maintenance lease.")
+        elif requires_lease:
+            sys.exit("Maintenance lease required while root installer seal is armed.")
+        if transactional:
+            _serve(action, uid, *cli_args)
         else:
-            change(sys.argv[1], uid, *cli_args, start=start_now)
+            change(action, uid, *cli_args, start=start_now)
     except _Conflict:
         sys.exit(CONFLICT_EXIT)
     except _RollbackError:

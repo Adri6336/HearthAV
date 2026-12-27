@@ -786,6 +786,90 @@ def validate_maintenance_lease(
         return False
 
 
+_MAX_ACTIVE_NONCES = 4096
+
+
+def consume_maintenance_lease_locked(
+    lease: dict[str, Any],
+    *,
+    uid: int,
+    action: str,
+    secret_key: bytes,
+    nonce_store_path: Path,
+    now_boot_ns: int | None = None,
+    expected_store_uid: int | None = None,
+) -> bool:
+    """Validate and single-use consume a lease under an exclusive flock with expiry-only pruning."""
+    now_ns = time.clock_gettime_ns(time.CLOCK_BOOTTIME) if now_boot_ns is None else now_boot_ns
+    owner_uid = os.getuid() if expected_store_uid is None else expected_store_uid
+    store = Path(nonce_store_path)
+    lock_path = store.with_name(store.name + ".lock")
+    lock_flags = os.O_CREAT | os.O_NOFOLLOW | os.O_RDWR | os.O_CLOEXEC
+    try:
+        lock_fd = os.open(lock_path, lock_flags, 0o600)
+    except OSError:
+        return False
+    try:
+        lst = os.fstat(lock_fd)
+        if not stat.S_ISREG(lst.st_mode) or lst.st_uid != owner_uid or (lst.st_mode & 0o077) != 0:
+            return False
+        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        active: dict[str, int] = {}
+        try:
+            nfd = os.open(store, _OPEN_RO)
+            try:
+                nraw = _read_regular_fd_bounded(
+                    nfd, expected_uid=owner_uid, allow_group_read=False, min_bytes=0, max_bytes=512 * 1024
+                )
+            finally:
+                os.close(nfd)
+            if nraw is None:
+                return False
+            for ln in nraw.decode("ascii", errors="strict").splitlines():
+                tok = ln.strip()
+                if not tok:
+                    continue
+                parts = tok.split()
+                if len(parts) == 2 and parts[0].isascii() and parts[0].isdigit() and _NONCE_RE.fullmatch(parts[1]):
+                    exp_ns = int(parts[0])
+                    if exp_ns > now_ns:
+                        active[parts[1]] = max(active.get(parts[1], 0), exp_ns)
+                elif len(parts) == 1 and _NONCE_RE.fullmatch(parts[0]):
+                    # Legacy bare nonce without expiry: retain conservatively so it is never evicted early.
+                    active[parts[0]] = max(active.get(parts[0], 0), now_ns + _MAX_LEASE_TTL_NS)
+        except FileNotFoundError:
+            pass
+        except (OSError, UnicodeError):
+            return False
+
+        if len(active) >= _MAX_ACTIVE_NONCES:
+            # Fail closed when active unexpired window is saturated; NEVER evict unexpired nonces.
+            return False
+        consumed = set(active.keys())
+        if not validate_maintenance_lease(
+            lease,
+            uid=uid,
+            action=action,
+            now_boot_ns=now_ns,
+            secret_key=secret_key,
+            consumed_nonces=consumed,
+        ):
+            return False
+        active[lease["nonce"]] = int(lease["expires_boot_ns"])
+        ordered = sorted(active.items(), key=lambda kv: (kv[1], kv[0]))
+        payload = "".join(f"{exp} {nc}\n" for nc, exp in ordered).encode("ascii")
+        atomic_write_durable(store, payload, mode=0o600)
+        return True
+    except OSError:
+        return False
+    finally:
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_UN)
+        except OSError:
+            pass
+        os.close(lock_fd)
+
+
 def _validate_abs_path_list(raw: Any) -> bool:
     if not isinstance(raw, list):
         return False
@@ -890,19 +974,43 @@ def _purge_dir_fd_recursive(dir_fd: int, depth: int = 0) -> None:
             os.unlink(name, dir_fd=dir_fd)
 
 
-def _path_within_allowed_prefixes(raw_path: str, allowed_prefixes: tuple[Path, ...] | list[Path] | None) -> bool:
-    """Defense-in-depth prefix gate restricting receipt removal to HearthAV-owned subtrees."""
-    if not allowed_prefixes:
-        return True
-    p = Path(raw_path)
-    if not p.is_absolute() or ".." in p.parts:
-        return False
-    for pref in allowed_prefixes:
+def _prefix_contains_symlink(pref: Path) -> bool:
+    """True if any existing component of pref (from / down to pref) is a symlink."""
+    cur = Path("/")
+    for part in pref.parts[1:]:
+        cur = cur / part
         try:
-            pref_res = pref.resolve()
+            st = os.lstat(cur)
+        except FileNotFoundError:
+            return False
         except OSError:
-            pref_res = pref
-        if p == pref or p == pref_res or p.is_relative_to(pref) or p.is_relative_to(pref_res):
+            return True
+        if stat.S_ISLNK(st.st_mode):
+            return True
+    return False
+
+
+def _path_within_allowed_prefixes(raw_path: str, allowed_prefixes: tuple[Path, ...] | list[Path] | None) -> bool:
+    """Defense-in-depth lexical + no-symlink prefix gate restricting receipt removal to HearthAV subtrees."""
+    if allowed_prefixes is None:
+        return True
+    if len(allowed_prefixes) == 0:
+        return False
+    if not isinstance(raw_path, str) or not raw_path.startswith("/") or "\x00" in raw_path:
+        return False
+    p_raw = Path(raw_path)
+    if ".." in p_raw.parts:
+        return False
+    p = Path(os.path.normpath(raw_path))
+    for pref in allowed_prefixes:
+        pref_str = str(pref)
+        if not pref_str.startswith("/") or "\x00" in pref_str or ".." in Path(pref_str).parts:
+            continue
+        pref_lex = Path(os.path.normpath(pref_str))
+        # Never resolve symlinks on allowed prefixes (RC-46): reject any symlinked prefix!
+        if _prefix_contains_symlink(pref_lex):
+            continue
+        if p == pref_lex or p.is_relative_to(pref_lex):
             return True
     return False
 
@@ -1369,37 +1477,25 @@ def _main(argv: list[str] | None = None) -> int:
             lease = json.loads(raw.decode("utf-8"))
         except (OSError, ValueError):
             return 1
-        consumed: set[str] | None = None
-        if args.nonce_store is not None:
-            consumed = set()
-            try:
-                nfd = os.open(args.nonce_store, _OPEN_RO)
-                try:
-                    nraw = _read_regular_fd_bounded(nfd, expected_uid=os.getuid(), allow_group_read=False, min_bytes=0, max_bytes=65536)
-                finally:
-                    os.close(nfd)
-                if nraw is None:
-                    return 1
-                for ln in nraw.decode("ascii", errors="strict").splitlines():
-                    tok = ln.strip()
-                    if tok:
-                        consumed.add(tok)
-            except FileNotFoundError:
-                pass
-            except (OSError, UnicodeError):
-                return 1
         now_ns = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
-        ok = validate_maintenance_lease(
-            lease,
-            uid=os.getuid(),
-            action=args.action,
-            now_boot_ns=now_ns,
-            secret_key=key,
-            consumed_nonces=consumed,
-        )
-        if ok and args.nonce_store is not None and consumed is not None:
-            keep = sorted(consumed)[-512:]
-            atomic_write_durable(args.nonce_store, ("\n".join(keep) + "\n").encode("ascii"), mode=0o600)
+        if args.nonce_store is not None:
+            ok = consume_maintenance_lease_locked(
+                lease,
+                uid=os.getuid(),
+                action=args.action,
+                secret_key=key,
+                nonce_store_path=args.nonce_store,
+                now_boot_ns=now_ns,
+                expected_store_uid=os.getuid(),
+            )
+        else:
+            ok = validate_maintenance_lease(
+                lease,
+                uid=os.getuid(),
+                action=args.action,
+                now_boot_ns=now_ns,
+                secret_key=key,
+            )
         return 0 if ok else 1
     if args.cmd == "authorize-destructive":
         exp_sha = ""

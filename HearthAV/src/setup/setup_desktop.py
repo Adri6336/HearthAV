@@ -848,15 +848,17 @@ def admin_core(guide, enable, wall="off", gate="off", start=True, *, transaction
         _guide_log(guide, f"Running privileged unified core transaction: action={action} wall={wall} gate={gate} start={start}")
     auth = _authorization(guide)
     script = portable.source_path("setup_core.py").read_text()
+    lease_env = os.environ.get("HEARTH_MAINTENANCE_LEASE", "").strip()
+    lease_args = ["--lease", lease_env] if lease_env.startswith("/") and "\x00" not in lease_env else []
     if action == "start":
         args = auth + [PYTHON, "-IBS", "-c", script, "start", str(os.getuid())]
         source_path = Path("/dev/null")
     elif action == "install":
         extra = [] if start or transactional else ["--no-start"]
-        args = auth + [PYTHON, "-IBS", "-c", script, "install", str(os.getuid()), wall, gate, *extra]
+        args = auth + [PYTHON, "-IBS", "-c", script, "install", str(os.getuid()), wall, gate, *extra, *lease_args]
         source_path = PAYLOAD
     else:
-        args = auth + [PYTHON, "-IBS", "-c", script, "remove", str(os.getuid()), wall, gate]
+        args = auth + [PYTHON, "-IBS", "-c", script, "remove", str(os.getuid()), wall, gate, *lease_args]
         source_path = Path("/dev/null")
     if transactional:
         return core.begin_transaction(args, source_path)

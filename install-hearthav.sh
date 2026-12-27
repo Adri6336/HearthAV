@@ -3,31 +3,22 @@
 # HearthAV One-Command Source Installer, Updater & Uninstaller
 #
 # Build HearthAV from this checkout with a responsive terminal menu.
-set -euo pipefail
-umask 022
-PATH="/usr/sbin:/usr/bin:/sbin:/bin"
-export PATH
-
-# If invoked via explicit `bash install-hearthav.sh` (bypassing #!/bin/bash -p), re-exec
-# via absolute /usr/bin/env -i + /bin/bash -p (unshadowable even if builtin() is exported).
-if [[ ! -o privileged && -z ${_HEARTH_REEXEC_P:-} && -x /bin/bash && -x /usr/bin/env && -f ${BASH_SOURCE[0]:-} ]]; then
-    _h_src=${BASH_SOURCE[0]}
-    /usr/bin/env -i \
-        "HOME=${HOME:-}" "USER=${USER:-}" "LOGNAME=${LOGNAME:-}" \
-        "TERM=${TERM:-}" "COLORTERM=${COLORTERM:-}" "NO_COLOR=${NO_COLOR:-}" \
-        "LANG=${LANG:-}" "LC_ALL=${LC_ALL:-}" "LC_CTYPE=${LC_CTYPE:-}" "TZ=${TZ:-}" \
-        "DISPLAY=${DISPLAY:-}" "WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-}" \
-        "XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-}" "XDG_CONFIG_HOME=${XDG_CONFIG_HOME:-}" \
-        "XDG_DATA_HOME=${XDG_DATA_HOME:-}" "XDG_STATE_HOME=${XDG_STATE_HOME:-}" \
-        "XDG_CACHE_HOME=${XDG_CACHE_HOME:-}" "XDG_SESSION_TYPE=${XDG_SESSION_TYPE:-}" \
-        "XDG_CURRENT_DESKTOP=${XDG_CURRENT_DESKTOP:-}" \
-        "DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-}" \
-        "HEARTH_OWNER_AUTH_TOKEN=${HEARTH_OWNER_AUTH_TOKEN:-}" \
-        "PATH=/usr/sbin:/usr/bin:/sbin:/bin" \
-        "_HEARTH_REEXEC_P=1" \
-        /bin/bash -p -- "$_h_src" "$@"
-    exit $?
+# Re-exec via /usr/bin/env -i /bin/bash -p BEFORE any builtin (umask/set/export); fail closed if ! -o privileged (RC-48).
+if [[ ! -o privileged ]]; then
+    if [[ -z ${_HEARTH_REEXEC_P:-} && -x /bin/bash && -x /usr/bin/env && -f ${BASH_SOURCE[0]:-} ]]; then
+        _h_src=${BASH_SOURCE[0]}
+        _h_env=("PATH=/usr/sbin:/usr/bin:/sbin:/bin" "_HEARTH_REEXEC_P=1")
+        for _h_k in HOME USER LOGNAME TERM COLORTERM NO_COLOR LANG LC_ALL LC_CTYPE TZ DISPLAY WAYLAND_DISPLAY \
+                    XDG_RUNTIME_DIR XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_SESSION_TYPE \
+                    XDG_CURRENT_DESKTOP DBUS_SESSION_BUS_ADDRESS HEARTH_OWNER_AUTH_TOKEN; do
+            [[ -n ${!_h_k+x} ]] && _h_env+=("${_h_k}=${!_h_k}")
+        done
+        /usr/bin/env -i "${_h_env[@]}" /bin/bash -p -- "$_h_src" "$@"
+        _h_rc=$?; exit "$_h_rc"; /bin/kill -KILL "$$" 2>/dev/null || /usr/bin/kill -KILL "$$" 2>/dev/null
+    fi
+    exit 1; /bin/kill -KILL "$$" 2>/dev/null || /usr/bin/kill -KILL "$$" 2>/dev/null
 fi
+set -euo pipefail; umask 022; PATH="/usr/sbin:/usr/bin:/sbin:/bin"; export PATH
 
 # P0 Bootstrap Quarantine: #!/bin/bash -p ignores BASH_ENV/ENV/SHELLOPTS/BASH_FUNC_*
 # before line 1; command/builtin unset defensively strip any inherited hijack vectors.
@@ -1142,6 +1133,53 @@ except Exception:
 PYEOF
 }
 
+ensure_root_lease_key() {
+    [[ $SUDO_AUTHED -eq 1 ]] || return 1
+    run_as_root "$PY_BIN" -IBS - "$SEAL_DIR" <<'PYEOF'
+import os, pathlib, secrets, stat, sys, tempfile
+
+seal_dir = pathlib.Path(sys.argv[1])
+if os.geteuid() != 0:
+    raise SystemExit(1)
+parent_st = os.lstat(seal_dir.parent)
+if not stat.S_ISDIR(parent_st.st_mode) or parent_st.st_uid != 0 or (parent_st.st_mode & 0o022) != 0:
+    raise SystemExit(1)
+try:
+    os.mkdir(seal_dir, 0o755)
+except FileExistsError:
+    pass
+dst_st = os.lstat(seal_dir)
+if not stat.S_ISDIR(dst_st.st_mode) or dst_st.st_uid != 0 or (dst_st.st_mode & 0o022) != 0:
+    raise SystemExit(1)
+key_path = seal_dir / "lease.key"
+if os.path.lexists(key_path):
+    kst = os.lstat(key_path)
+    if stat.S_ISREG(kst.st_mode) and not stat.S_ISLNK(kst.st_mode) and kst.st_uid == 0 and (kst.st_mode & 0o077) == 0 and 16 <= kst.st_size <= 4096:
+        raise SystemExit(0)
+    raise SystemExit(1)
+fd_tmp, tmp_path = tempfile.mkstemp(dir=str(seal_dir), prefix=".lease.key.tmp.")
+try:
+    with os.fdopen(fd_tmp, "wb") as f:
+        f.write(secrets.token_bytes(32))
+        f.flush()
+        os.fsync(f.fileno())
+    os.chmod(tmp_path, 0o600)
+    os.chown(tmp_path, 0, 0)
+    os.replace(tmp_path, key_path)
+    dfd = os.open(seal_dir, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | os.O_CLOEXEC)
+    try:
+        os.fsync(dfd)
+    finally:
+        os.close(dfd)
+except Exception:
+    try:
+        os.unlink(tmp_path)
+    except OSError:
+        pass
+    raise
+PYEOF
+}
+
 # P1/P3 Generation Integrity & Lifecycle Helpers (runtime manifest, generation receipt,
 # and short-lived CLOCK_BOOTTIME maintenance leases).
 seal_desktop_generation() {
@@ -1157,25 +1195,73 @@ sys.path.insert(0, sys.argv[1] + "/src/setup")
 import setup_selfprotect as sp
 app = pathlib.Path(sys.argv[2]).resolve()
 uid = os.getuid()
-# Clean any user-owned __pycache__ before sealing so runtime dir is strictly bytecode-free
-# and immediately passes verify_runtime_manifest() (RC-37).
-for cache_dir in (app / "__pycache__", app / "system" / "__pycache__"):
-    if not os.path.lexists(cache_dir):
-        continue
+dir_flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_DIRECTORY", 0) | os.O_CLOEXEC
+
+def _purge_pycache_fd(pc_fd, depth=0):
+    if depth > 8:
+        raise OSError("Nested __pycache__ depth limit exceeded")
+    for entry in sorted(os.listdir(pc_fd)):
+        st = os.lstat(entry, dir_fd=pc_fd)
+        if stat.S_ISLNK(st.st_mode):
+            os.unlink(entry, dir_fd=pc_fd)
+        elif stat.S_ISDIR(st.st_mode):
+            if st.st_uid != uid:
+                raise PermissionError("Foreign-owned subdir inside __pycache__")
+            sub = os.open(entry, dir_flags, dir_fd=pc_fd)
+            try:
+                _purge_pycache_fd(sub, depth + 1)
+            finally:
+                os.close(sub)
+            os.rmdir(entry, dir_fd=pc_fd)
+        elif stat.S_ISREG(st.st_mode):
+            if st.st_uid != uid:
+                raise PermissionError("Foreign-owned file inside __pycache__")
+            # Unlink even when st_nlink > 1: unlinkat strictly detaches our directory entry
+            # without touching any external hardlink target, eliminating Tier 4 hardlink .pyc aliases (RC-47).
+            os.unlink(entry, dir_fd=pc_fd)
+        else:
+            raise PermissionError("Unexpected special file inside __pycache__")
+
+def _clean_all_pycache(dir_fd, depth=0):
+    if depth > 16:
+        return
+    for entry in sorted(os.listdir(dir_fd)):
+        st = os.lstat(entry, dir_fd=dir_fd)
+        if entry == "__pycache__":
+            if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode) or st.st_uid != uid:
+                raise SystemExit(1)
+            pc_fd = os.open(entry, dir_flags, dir_fd=dir_fd)
+            try:
+                _purge_pycache_fd(pc_fd)
+            finally:
+                os.close(pc_fd)
+            os.rmdir(entry, dir_fd=dir_fd)
+        elif stat.S_ISDIR(st.st_mode) and not stat.S_ISLNK(st.st_mode) and st.st_uid == uid:
+            sub = os.open(entry, dir_flags, dir_fd=dir_fd)
+            try:
+                _clean_all_pycache(sub, depth + 1)
+            finally:
+                os.close(sub)
+
+# Recursively remove ALL user-owned __pycache__ trees under APP_DIR via dir_fd O_NOFOLLOW
+# so the sealed runtime tree is strictly bytecode-free at every depth (RC-37, RC-47).
+try:
+    root_fd = os.open(app, dir_flags)
     try:
-        cst = cache_dir.lstat()
-        if stat.S_ISDIR(cst.st_mode) and not stat.S_ISLNK(cst.st_mode) and cst.st_uid == uid:
-            for item in list(cache_dir.iterdir()):
-                ist = item.lstat()
-                if stat.S_ISREG(ist.st_mode) and not stat.S_ISLNK(ist.st_mode) and ist.st_uid == uid and ist.st_nlink == 1 and item.name.endswith(".pyc"):
-                    item.unlink()
-            cache_dir.rmdir()
-    except OSError:
-        pass
+        _clean_all_pycache(root_fd)
+    finally:
+        os.close(root_fd)
+except (OSError, PermissionError):
+    raise SystemExit(1)
+
 files = []
 for dp, dns, fns in os.walk(app, topdown=True, followlinks=False):
     dns[:] = sorted(dns)
+    if "__pycache__" in dns:
+        raise SystemExit(1)
     for fn in sorted(fns):
+        if fn.endswith((".pyc", ".pyo")):
+            raise SystemExit(1)
         fp = pathlib.Path(dp) / fn
         if not fp.is_symlink() and fp.is_file():
             files.append(fp)
@@ -1209,6 +1295,7 @@ print(rcpt["receipt_sha256"])
 PYEOF
     ) || return 1
     if [[ $SUDO_AUTHED -eq 1 ]]; then
+        ensure_root_lease_key || true
         write_root_seal "desktop_manifest" "$manifest_out" "$m_sha" || true
         write_root_seal "generation_receipt" "$receipt_out" "$r_sha" || true
     fi
@@ -1216,7 +1303,25 @@ PYEOF
 
 verify_desktop_manifest() {
     local manifest_in="$CACHE_DIR/desktop-manifest.json"
-    [[ -d $APP_DIR && ! -L $APP_DIR ]] || return 0
+    # Symlinked APP_DIR is NEVER trusted (RC-48): fail closed immediately.
+    if [[ -L $APP_DIR ]]; then
+        return 1
+    fi
+    if [[ ! -d $APP_DIR ]]; then
+        if [[ -e $SEAL_FILE || -L $SEAL_FILE ]]; then
+            "$PY_BIN" -IB - "$HEARTH_DIR" "$SEAL_FILE" <<'PYEOF'
+import pathlib, sys
+sys.path.insert(0, sys.argv[1] + "/src/setup")
+import setup_selfprotect as sp
+entries = sp._read_seal_entries(pathlib.Path(sys.argv[2]), expect_root=True)
+if entries is None or "desktop_manifest" in entries:
+    raise SystemExit(1)
+raise SystemExit(0)
+PYEOF
+            return $?
+        fi
+        return 0
+    fi
     if [[ ! -e $SEAL_FILE && ! -L $SEAL_FILE && ! -e $manifest_in && ! -L $manifest_in ]]; then
         return 0
     fi
@@ -1255,8 +1360,47 @@ PYEOF
 
 issue_installer_maintenance_lease() {
     local action=$1
+    local out_lease=${2:-"$WORK_DIR/maintenance.lease"}
     [[ -n $WORK_DIR && -d $WORK_DIR ]] || return 0
-    "$PY_BIN" -IB - "$HEARTH_DIR" "$action" "$WORK_DIR/lease.key" "$WORK_DIR/maintenance.lease" <<'PYEOF'
+    if [[ ${SUDO_AUTHED:-0} -eq 1 ]] && ensure_root_lease_key 2>/dev/null; then
+        run_as_root "$PY_BIN" -IBS - "$HEARTH_DIR" "$action" "$(id -u)" "$(id -g)" "$SEAL_DIR/lease.key" "$out_lease" <<'PYEOF'
+import json, os, pathlib, sys, tempfile, time
+sys.path.insert(0, sys.argv[1] + "/src/setup")
+import setup_selfprotect as sp
+action = sys.argv[2]
+target_uid = int(sys.argv[3])
+target_gid = int(sys.argv[4])
+key_path = pathlib.Path(sys.argv[5])
+lease_path = pathlib.Path(sys.argv[6])
+kfd = os.open(key_path, sp._OPEN_RO)
+try:
+    key = sp._read_regular_fd_bounded(kfd, expected_uid=0, allow_group_read=False, min_bytes=16, max_bytes=4096)
+finally:
+    os.close(kfd)
+if key is None:
+    raise SystemExit(1)
+now_ns = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+lease = sp.issue_maintenance_lease(uid=target_uid, action=action, now_boot_ns=now_ns, ttl_s=120, secret_key=key)
+payload = (json.dumps(lease, sort_keys=True) + "\n").encode("utf-8")
+fd_tmp, tmp_path = tempfile.mkstemp(dir=str(lease_path.parent), prefix=".maintenance.lease.tmp.")
+try:
+    with os.fdopen(fd_tmp, "wb") as f:
+        f.write(payload)
+        f.flush()
+        os.fsync(f.fileno())
+    os.chmod(tmp_path, 0o600)
+    os.chown(tmp_path, target_uid, target_gid)
+    os.replace(tmp_path, lease_path)
+except Exception:
+    try:
+        os.unlink(tmp_path)
+    except OSError:
+        pass
+    raise
+PYEOF
+        return $?
+    fi
+    "$PY_BIN" -IB - "$HEARTH_DIR" "$action" "$WORK_DIR/lease.key" "$out_lease" <<'PYEOF'
 import json, os, pathlib, secrets, sys, time
 sys.path.insert(0, sys.argv[1] + "/src/setup")
 import setup_selfprotect as sp
@@ -1273,9 +1417,49 @@ PYEOF
 
 verify_installer_maintenance_lease() {
     local action=$1
-    [[ -n $WORK_DIR && -f "$WORK_DIR/lease.key" && -f "$WORK_DIR/maintenance.lease" ]] || return 1
-    "$PY_BIN" -IB - "$HEARTH_DIR" "$action" "$WORK_DIR/lease.key" "$WORK_DIR/maintenance.lease" "$WORK_DIR/consumed-nonces.txt" <<'PYEOF'
-import json, os, pathlib, sys, time
+    local lease_file=${2:-"$WORK_DIR/maintenance.lease"}
+    [[ -n $WORK_DIR && -f "$lease_file" ]] || return 1
+    if [[ ${SUDO_AUTHED:-0} -eq 1 && -e "$SEAL_DIR/lease.key" ]]; then
+        run_as_root "$PY_BIN" -IBS - "$HEARTH_DIR" "$action" "$(id -u)" "$SEAL_DIR/lease.key" "$lease_file" "/run/hearthav-lease-nonces" <<'PYEOF'
+import json, os, pathlib, sys
+sys.path.insert(0, sys.argv[1] + "/src/setup")
+import setup_selfprotect as sp
+action = sys.argv[2]
+target_uid = int(sys.argv[3])
+key_path = pathlib.Path(sys.argv[4])
+lease_path = pathlib.Path(sys.argv[5])
+nonce_path = pathlib.Path(sys.argv[6])
+try:
+    kfd = os.open(key_path, sp._OPEN_RO)
+    try:
+        key = sp._read_regular_fd_bounded(kfd, expected_uid=0, allow_group_read=False, min_bytes=16, max_bytes=4096)
+    finally:
+        os.close(kfd)
+    lfd = os.open(lease_path, sp._OPEN_RO)
+    try:
+        raw = sp._read_regular_fd_bounded(lfd, expected_uid=target_uid, allow_group_read=False, max_bytes=8192)
+    finally:
+        os.close(lfd)
+    if key is None or raw is None:
+        raise SystemExit(1)
+    lease = json.loads(raw.decode("utf-8"))
+except (OSError, ValueError):
+    raise SystemExit(1)
+ok = sp.consume_maintenance_lease_locked(
+    lease,
+    uid=target_uid,
+    action=action,
+    secret_key=key,
+    nonce_store_path=nonce_path,
+    expected_store_uid=0,
+)
+raise SystemExit(0 if ok else 1)
+PYEOF
+        return $?
+    fi
+    [[ -f "$WORK_DIR/lease.key" ]] || return 1
+    "$PY_BIN" -IB - "$HEARTH_DIR" "$action" "$WORK_DIR/lease.key" "$lease_file" "$WORK_DIR/consumed-nonces.txt" <<'PYEOF'
+import json, os, pathlib, sys
 sys.path.insert(0, sys.argv[1] + "/src/setup")
 import setup_selfprotect as sp
 action = sys.argv[2]
@@ -1298,27 +1482,14 @@ try:
     lease = json.loads(raw.decode("utf-8"))
 except (OSError, ValueError):
     raise SystemExit(1)
-consumed = set()
-try:
-    nfd = os.open(nonce_path, sp._OPEN_RO)
-    try:
-        nraw = sp._read_regular_fd_bounded(nfd, expected_uid=os.getuid(), allow_group_read=False, min_bytes=0, max_bytes=65536)
-    finally:
-        os.close(nfd)
-    if nraw is None:
-        raise SystemExit(1)
-    for ln in nraw.decode("ascii", errors="strict").splitlines():
-        if ln.strip():
-            consumed.add(ln.strip())
-except FileNotFoundError:
-    pass
-except (OSError, UnicodeError):
-    raise SystemExit(1)
-now_ns = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
-ok = sp.validate_maintenance_lease(lease, uid=os.getuid(), action=action, now_boot_ns=now_ns, secret_key=key, consumed_nonces=consumed)
-if ok:
-    keep = sorted(consumed)[-512:]
-    sp.atomic_write_durable(nonce_path, ("\n".join(keep) + "\n").encode("ascii"), mode=0o600)
+ok = sp.consume_maintenance_lease_locked(
+    lease,
+    uid=os.getuid(),
+    action=action,
+    secret_key=key,
+    nonce_store_path=nonce_path,
+    expected_store_uid=os.getuid(),
+)
 raise SystemExit(0 if ok else 1)
 PYEOF
 }
@@ -2687,6 +2858,12 @@ run_uninstall() {
 
     # Step 2: Remove Unified Core system services, nftables table, /etc/hearthd & archive /var/lib/hearthd
     if [[ $need_sudo -eq 1 ]]; then
+        local core_lease=""
+        if [[ -e "$SEAL_DIR/lease.key" ]]; then
+            core_lease="$WORK_DIR/core-maintenance.lease"
+            issue_installer_maintenance_lease "$mode" "$core_lease" ||
+                fail "Could not issue privileged maintenance lease for Unified Core removal."
+        fi
         tui_run --step 1 --pct-start 25 --pct-end 55 --allow-warn \
             --headline "Removing Unified Core services, firewall table & core binaries…" \
             -- "${PRIV_PREFIX[@]}" /bin/bash -c '
@@ -2695,6 +2872,7 @@ run_uninstall() {
                 user_uid="$2"
                 purge_mode="$3"
                 py_bin="$4"
+                core_lease="$5"
                 core_removed=0
                 if [ -f /etc/hearthd/desktop.json ]; then
                     owner_uid=$("$py_bin" -IBS -c "import json, sys; d = json.load(open(sys.argv[1])); print(d.get(\"desktop_uid\", \"\"))" /etc/hearthd/desktop.json 2>/dev/null || true)
@@ -2702,7 +2880,11 @@ run_uninstall() {
                         echo "Warning: /etc/hearthd/desktop.json was owned by UID $owner_uid (current UID $user_uid); continuing uninstall."
                     fi
                     if [ -f "$hearth_dir/src/setup/setup_core.py" ]; then
-                        if "$py_bin" -IBS "$hearth_dir/src/setup/setup_core.py" remove "$user_uid"; then
+                        lease_args=()
+                        if [ -n "$core_lease" ]; then
+                            lease_args=(--lease "$core_lease")
+                        fi
+                        if "$py_bin" -IBS "$hearth_dir/src/setup/setup_core.py" remove "$user_uid" "${lease_args[@]}"; then
                             core_removed=1
                         fi
                     fi
@@ -2777,7 +2959,7 @@ run_uninstall() {
                 fi
                 systemctl daemon-reload 2>/dev/null || true
                 echo "Removed Unified Core files and system units."
-            ' _ "$HEARTH_DIR" "$(id -u)" "$purge" "$PY_BIN"
+            ' _ "$HEARTH_DIR" "$(id -u)" "$purge" "$PY_BIN" "$core_lease"
 
         # Step 3: Clean staged ESP Rescue artifacts FIRST, stop .deb units, then purge packages
         tui_run --step 2 --pct-start 55 --pct-end 75 --allow-warn \
@@ -2928,7 +3110,9 @@ RCPTEOF
             rm -f "/var/lib/hearthav-installer-seal/uid-$1.sha256"
             rem_seals=(/var/lib/hearthav-installer-seal/uid-*.sha256)
             if [ "${#rem_seals[@]}" -eq 0 ]; then
-                rm -f /var/lib/hearthav-installer-seal/setup_selfprotect.py /var/lib/hearthav-installer-seal/lease.key
+                rm -f /var/lib/hearthav-installer-seal/setup_selfprotect.py \
+                      /var/lib/hearthav-installer-seal/lease.key \
+                      /run/hearthav-lease-nonces /run/hearthav-lease-nonces.lock
             fi
             rmdir /var/lib/hearthav-installer-seal 2>/dev/null || true' _ "$(id -u)" 2>/dev/null || true
     fi
@@ -2965,7 +3149,9 @@ RCPTEOF
                         rm -f \"/var/lib/hearthav-installer-seal/uid-\$1.sha256\"
                         rem_seals=(/var/lib/hearthav-installer-seal/uid-*.sha256)
                         if [ \"\${#rem_seals[@]}\" -eq 0 ]; then
-                            rm -f /var/lib/hearthav-installer-seal/setup_selfprotect.py
+                            rm -f /var/lib/hearthav-installer-seal/setup_selfprotect.py \
+                                  /var/lib/hearthav-installer-seal/lease.key \
+                                  /run/hearthav-lease-nonces /run/hearthav-lease-nonces.lock
                         fi
                         rmdir /var/lib/hearthav-installer-seal 2>/dev/null || true" _ "$user_uid" 2>/dev/null || true
                 fi
@@ -3588,7 +3774,7 @@ else
         tui_run --step 2 --pct-start 29 --pct-end 52 \
             --headline "Compiling Unified eBPF/Rust Defense Core (battery-paced, -j$BAT_JOBS)…" \
             -- env TMPDIR="$BUILD_TMP" CARGO_BUILD_JOBS="$BAT_JOBS" HEARTH_CARGO_CACHE="$INC_CARGO_CACHE" \
-               /usr/bin/nice -n "$BAT_NICE" /bin/bash -c 'cd "$1/core" && cargo fetch --locked --target "$3" && "$4" -IB "$1/packaging/build-core.py" --unified "$2"' _ "$HEARTH_DIR" "$CORE_STAGE" "$RUST_TARGET" "$PY_BIN"
+               /usr/bin/nice -n "$BAT_NICE" /bin/bash -c '"$4" -IB "$1/packaging/build-core.py" --fetch-only --target "$3" && "$4" -IB "$1/packaging/build-core.py" --unified "$2"' _ "$HEARTH_DIR" "$CORE_STAGE" "$RUST_TARGET" "$PY_BIN"
         CORE_BUILT=1
         tui_update --step 2 --status ok --detail "hearthd + hearth-ctl + scan worker" --percent 52 --draw --in-place
     else
@@ -3696,11 +3882,17 @@ else
 fi
 
 PACKAGES_ATTEMPTED=1
+SETUP_ENV=(HEARTH_VERBOSE=1 HEARTH_SOURCE_INSTALL=1 "HEARTH_RESULT=$WORK_DIR/installed")
 if [[ $IS_INSTALLED -eq 1 ]]; then
     issue_installer_maintenance_lease "update" && verify_installer_maintenance_lease "update" ||
         fail "Could not establish verified CLOCK_BOOTTIME maintenance lease for update."
+    if [[ $SUDO_AUTHED -eq 1 && -e "$SEAL_DIR/lease.key" ]]; then
+        CORE_UPDATE_LEASE="$WORK_DIR/core-maintenance.lease"
+        issue_installer_maintenance_lease "update" "$CORE_UPDATE_LEASE" ||
+            fail "Could not issue privileged maintenance lease for Unified Core update."
+        SETUP_ENV+=("HEARTH_MAINTENANCE_LEASE=$CORE_UPDATE_LEASE")
+    fi
 fi
-SETUP_ENV=(HEARTH_VERBOSE=1 HEARTH_SOURCE_INSTALL=1 "HEARTH_RESULT=$WORK_DIR/installed")
 if [[ $USE_GUI -eq 1 && ( -n ${DISPLAY:-} || -n ${WAYLAND_DISPLAY:-} ) ]]; then
     tui_update --step 4 --status running --headline "Opening graphical HearthAV setup window…" --percent 75 --draw --in-place
     run_install_step env "${SETUP_ENV[@]}" /bin/sh "$SETUP_BUNDLE" "${SETUP_ARGS[@]}" >>"$LOG_FILE" 2>&1

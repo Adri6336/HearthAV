@@ -13,7 +13,7 @@ _LSM_LIST_RE = re.compile(r"^[a-z0-9_]+(,[a-z0-9_]+)*$")
 
 
 def _tokenize_cmdline(raw):
-    """Split a kernel cmdline into tokens matching Linux lib/cmdline.c::next_arg() (no backslash quote escape)."""
+    """Split a kernel cmdline into tokens matching Linux lib/cmdline.c::next_arg() (fail closed on unclosed quote)."""
     tokens = []
     cur = []
     in_quote = False
@@ -28,24 +28,70 @@ def _tokenize_cmdline(raw):
                 cur = []
             continue
         cur.append(ch)
+    if in_quote:
+        raise ValueError("Unclosed double quote in kernel cmdline")
     if cur:
         tokens.append("".join(cur))
     return tokens
 
 
+def _parse_lsm_token(tok):
+    """Parse unquoted lsm=..., value-quoted lsm=\"...\", or token-quoted \"lsm=...\" per lib/cmdline.c::next_arg()."""
+    if tok.startswith('lsm="') and tok.endswith('"') and len(tok) >= 6:
+        inner = tok[5:-1]
+        if '"' in inner or "'" in inner:
+            return None
+        return "val_quote", [x for x in inner.split(",") if x]
+    if tok.startswith('"lsm=') and tok.endswith('"') and len(tok) >= 6:
+        inner = tok[5:-1]
+        if '"' in inner or "'" in inner:
+            return None
+        return "full_quote", [x for x in inner.split(",") if x]
+    if tok.startswith("lsm=") and '"' not in tok and "'" not in tok:
+        return "plain", [x for x in tok[4:].split(",") if x]
+    return None
+
+
 def _is_lsm_token(tok):
-    """True only for an unquoted top-level lsm=... kernel argument."""
-    return tok.startswith("lsm=") and '"' not in tok and "'" not in tok
+    """True for a top-level lsm= kernel argument (plain or kernel-quoted)."""
+    return _parse_lsm_token(tok) is not None
+
+
+def _lsm_items(tok):
+    parsed = _parse_lsm_token(tok)
+    return parsed[1] if parsed is not None else []
+
+
+def _format_lsm_token(style, items):
+    joined = ",".join(items)
+    if style == "val_quote":
+        return f'lsm="{joined}"'
+    if style == "full_quote":
+        return f'"lsm={joined}"'
+    return f"lsm={joined}"
 
 
 def _append_bpf_to_lsm_token(old_tok, target_lsm):
-    """Append bpf cleanly to an existing lsm= token without double commas."""
-    items = [x for x in old_tok[4:].split(",") if x]
-    if not items:
+    """Append bpf cleanly to an existing lsm= token without double commas, preserving quote style."""
+    parsed = _parse_lsm_token(old_tok)
+    if parsed is None:
         return f"lsm={target_lsm}"
+    style, items = parsed
+    if not items:
+        return _format_lsm_token(style, [x for x in target_lsm.split(",") if x])
     if "bpf" not in items:
         items.append("bpf")
-    return "lsm=" + ",".join(items)
+    return _format_lsm_token(style, items)
+
+
+def _remove_bpf_from_lsm_token(old_tok):
+    """Remove bpf from an lsm= token preserving quote style, or return None if empty."""
+    parsed = _parse_lsm_token(old_tok)
+    if parsed is None:
+        return None
+    style, items = parsed
+    rem = [x for x in items if x != "bpf"]
+    return _format_lsm_token(style, rem) if rem else None
 
 
 def _parse_grub_assignment(line):
@@ -91,44 +137,85 @@ def _parse_grub_assignment(line):
     return indent, key, '"', val, suffix, eol
 
 
-def _unescape_grub_dquote(val):
-    """Decode POSIX shell double-quote quote/backslash escapes while preserving GRUB $vars (e.g. $tuned_params)."""
-    out = []
-    i = 0
-    n = len(val)
-    while i < n:
-        ch = val[i]
-        if ch == "\\" and i + 1 < n and val[i + 1] in ('"', "\\"):
-            out.append(val[i + 1])
-            i += 2
-            continue
-        out.append(ch)
-        i += 1
-    return "".join(out)
-
-
 def _escape_grub_dquote(val):
-    """Re-encode double quotes and backslashes for POSIX double quotes without corrupting GRUB $tuned_params."""
+    """Encode an individual lsm= token safely for POSIX double quotes."""
     out = []
     for ch in val:
-        if ch in ("\\", '"'):
+        if ch in ("\\", '"', "$", "`"):
             out.append("\\" + ch)
         else:
             out.append(ch)
     return "".join(out)
 
 
-def _grub_tokens(quote, val):
-    return _tokenize_cmdline(_unescape_grub_dquote(val) if quote == '"' else val)
+def _tokenize_grub_spans(quote, val):
+    """Return [(decoded_kernel_token, raw_start, raw_end)] preserving raw GRUB spans byte-for-byte."""
+    spans = []
+    cur = []
+    tok_start = None
+    in_kquote = False
+    i = 0
+    n = len(val)
+    while i < n:
+        ch = val[i]
+        if quote == '"' and ch == "\\" and i + 1 < n and val[i + 1] in ('"', "\\", "$", "`"):
+            dec = val[i + 1]
+            if tok_start is None:
+                tok_start = i
+            if dec == '"':
+                in_kquote = not in_kquote
+            cur.append(dec)
+            i += 2
+            continue
+        if ch == '"':
+            if tok_start is None:
+                tok_start = i
+            in_kquote = not in_kquote
+            cur.append(ch)
+            i += 1
+            continue
+        if not in_kquote and ch in (" ", "\t"):
+            if tok_start is not None:
+                spans.append(("".join(cur), tok_start, i))
+                cur = []
+                tok_start = None
+            i += 1
+            continue
+        if tok_start is None:
+            tok_start = i
+        cur.append(ch)
+        i += 1
+    if in_kquote:
+        raise ValueError("Unclosed double quote in kernel cmdline")
+    if tok_start is not None:
+        spans.append(("".join(cur), tok_start, n))
+    return spans
 
 
-def _format_grub_val(quote, tokens):
-    joined = " ".join(tokens)
-    return _escape_grub_dquote(joined) if quote == '"' else joined
+def _encode_grub_token(quote, tok):
+    return _escape_grub_dquote(tok) if quote == '"' else tok
+
+
+def _remove_span(val, start, end):
+    """Surgically remove one token span [start:end] plus one adjacent space, preserving all other bytes."""
+    if start > 0 and val[start - 1] in (" ", "\t"):
+        return val[: start - 1] + val[end:]
+    if end < len(val) and val[end] in (" ", "\t"):
+        return val[:start] + val[end + 1 :]
+    return val[:start] + val[end:]
+
+
+def _append_grub_token(quote, val, tok):
+    encoded = _encode_grub_token(quote, tok)
+    if not val:
+        return encoded
+    if val[-1] in (" ", "\t"):
+        return val + encoded
+    return val + " " + encoded
 
 
 def _edit_grub_bpf_lsm(text, target_lsm):
-    """Add bpf to /etc/default/grub cleanly, honoring last-assignment & both cmdline keys."""
+    """Add bpf to /etc/default/grub cleanly, honoring last-assignment, quoting, and exact raw-byte preservation."""
     if not _LSM_LIST_RE.fullmatch(target_lsm) or "bpf" not in target_lsm.split(","):
         raise ValueError("Invalid LSM list")
     lines = text.splitlines(keepends=True)
@@ -145,33 +232,34 @@ def _edit_grub_bpf_lsm(text, target_lsm):
     for k in ("GRUB_CMDLINE_LINUX", "GRUB_CMDLINE_LINUX_DEFAULT"):
         if k in last_assign:
             _, parsed = last_assign[k]
-            tokens = _grub_tokens(parsed[2], parsed[3])
-            for ti, tok in enumerate(tokens):
+            spans = _tokenize_grub_spans(parsed[2], parsed[3])
+            for ti, (tok, _s, _e) in enumerate(spans):
                 if _is_lsm_token(tok):
                     combined_lsm.append((k, ti, tok))
 
-    if combined_lsm and "bpf" in [x for x in combined_lsm[-1][2][4:].split(",") if x]:
+    if combined_lsm and "bpf" in _lsm_items(combined_lsm[-1][2]):
         return "ALREADY", text, {"action": "preexisting"}, combined_lsm[-1][2]
 
     if combined_lsm:
         edit_key = combined_lsm[-1][0]
         idx, (indent, key, quote, val, suffix, eol) = last_assign[edit_key]
-        tokens = _grub_tokens(quote, val)
-        ti = [i for i, t in enumerate(tokens) if _is_lsm_token(t)][-1]
-        old_tok = tokens[ti]
+        spans = _tokenize_grub_spans(quote, val)
+        lsm_spans = [(tok, s, e) for tok, s, e in spans if _is_lsm_token(tok)]
+        old_tok, s, e = lsm_spans[-1]
         new_tok = _append_bpf_to_lsm_token(old_tok, target_lsm)
-        tokens[ti] = new_tok
-        lines[idx] = f"{indent}{key}={quote}{_format_grub_val(quote, tokens)}{quote}{suffix}{eol or chr(10)}"
+        new_val = val[:s] + _encode_grub_token(quote, new_tok) + val[e:]
+        lines[idx] = f"{indent}{key}={quote}{new_val}{quote}{suffix}{eol or chr(10)}"
         state = {"action": "appended_bpf", "key": key, "previous_token": old_tok, "new_token": new_tok}
         return "UPDATED", "".join(lines), state, new_tok
 
     for preferred in ("GRUB_CMDLINE_LINUX_DEFAULT", "GRUB_CMDLINE_LINUX"):
         if preferred in last_assign:
             idx, (indent, key, quote, val, suffix, eol) = last_assign[preferred]
-            tokens = _grub_tokens(quote, val)
+            # Validate quotes fail-closed before appending.
+            _tokenize_grub_spans(quote, val)
             added_tok = f"lsm={target_lsm}"
-            tokens.append(added_tok)
-            lines[idx] = f"{indent}{key}={quote}{_format_grub_val(quote, tokens)}{quote}{suffix}{eol or chr(10)}"
+            new_val = _append_grub_token(quote, val, added_tok)
+            lines[idx] = f"{indent}{key}={quote}{new_val}{quote}{suffix}{eol or chr(10)}"
             state = {"action": "added_token", "key": key, "added_token": added_tok}
             return "UPDATED", "".join(lines), state, added_tok
 
@@ -184,7 +272,7 @@ def _edit_grub_bpf_lsm(text, target_lsm):
 
 
 def _revert_grub_bpf_lsm(text, state):
-    """Surgically revert ONLY HearthAV's BPF LSM edit in /etc/default/grub."""
+    """Surgically revert ONLY HearthAV's BPF LSM edit in /etc/default/grub, preserving untouched bytes."""
     if not isinstance(state, dict) or state.get("action") in (None, "preexisting"):
         return False, text, None
     action = state.get("action")
@@ -203,54 +291,54 @@ def _revert_grub_bpf_lsm(text, state):
     if last_idx is None:
         return False, text, None
     indent, key, quote, val, suffix, eol = last_parsed
-    tokens = _grub_tokens(quote, val)
+    spans = _tokenize_grub_spans(quote, val)
     changed = False
     grubby_info = None
+    new_val = val
 
     if action in ("added_token", "added_line"):
         added = state.get("added_token", "")
-        if added and added in tokens:
-            rev_i = len(tokens) - 1 - tokens[::-1].index(added)
-            tokens.pop(rev_i)
+        exact_hits = [(tok, s, e) for tok, s, e in spans if added and tok == added]
+        if exact_hits:
+            _tok, s, e = exact_hits[-1]
+            new_val = _remove_span(val, s, e)
             changed = True
             grubby_info = ("remove", added)
         else:
-            lsm_idxs = [i for i, t in enumerate(tokens) if _is_lsm_token(t) and "bpf" in t[4:].split(",")]
-            if lsm_idxs:
-                ti = lsm_idxs[-1]
-                items = [x for x in tokens[ti][4:].split(",") if x and x != "bpf"]
-                if items:
-                    new_tok = "lsm=" + ",".join(items)
-                    tokens[ti] = new_tok
-                    grubby_info = ("replace", new_tok)
+            lsm_hits = [(tok, s, e) for tok, s, e in spans if _is_lsm_token(tok) and "bpf" in _lsm_items(tok)]
+            if lsm_hits:
+                old_tok, s, e = lsm_hits[-1]
+                restored = _remove_bpf_from_lsm_token(old_tok)
+                if restored:
+                    new_val = val[:s] + _encode_grub_token(quote, restored) + val[e:]
+                    grubby_info = ("replace", restored)
                 else:
-                    old_tok = tokens.pop(ti)
+                    new_val = _remove_span(val, s, e)
                     grubby_info = ("remove", old_tok)
                 changed = True
         if changed:
-            if action == "added_line" and not tokens and not suffix.strip():
+            if action == "added_line" and not new_val.strip() and not suffix.strip():
                 lines.pop(last_idx)
             else:
-                lines[last_idx] = f"{indent}{key}={quote}{_format_grub_val(quote, tokens)}{quote}{suffix}{eol or chr(10)}"
+                lines[last_idx] = f"{indent}{key}={quote}{new_val}{quote}{suffix}{eol or chr(10)}"
     elif action == "appended_bpf":
         prev_tok = state.get("previous_token", "")
         new_tok = state.get("new_token", "")
-        lsm_idxs = [i for i, t in enumerate(tokens) if _is_lsm_token(t) and "bpf" in t[4:].split(",")]
-        if lsm_idxs:
-            ti = lsm_idxs[-1]
-            if tokens[ti] == new_tok and prev_tok.startswith("lsm="):
-                tokens[ti] = prev_tok
+        lsm_hits = [(tok, s, e) for tok, s, e in spans if _is_lsm_token(tok) and "bpf" in _lsm_items(tok)]
+        if lsm_hits:
+            old_tok, s, e = lsm_hits[-1]
+            if old_tok == new_tok and _is_lsm_token(prev_tok):
+                new_val = val[:s] + _encode_grub_token(quote, prev_tok) + val[e:]
                 grubby_info = ("replace", prev_tok)
             else:
-                items = [x for x in tokens[ti][4:].split(",") if x and x != "bpf"]
-                if items:
-                    restored = "lsm=" + ",".join(items)
-                    tokens[ti] = restored
+                restored = _remove_bpf_from_lsm_token(old_tok)
+                if restored:
+                    new_val = val[:s] + _encode_grub_token(quote, restored) + val[e:]
                     grubby_info = ("replace", restored)
                 else:
-                    old_tok = tokens.pop(ti)
+                    new_val = _remove_span(val, s, e)
                     grubby_info = ("remove", old_tok)
-            lines[last_idx] = f"{indent}{key}={quote}{_format_grub_val(quote, tokens)}{quote}{suffix}{eol or chr(10)}"
+            lines[last_idx] = f"{indent}{key}={quote}{new_val}{quote}{suffix}{eol or chr(10)}"
             changed = True
     return changed, "".join(lines), grubby_info
 
@@ -261,7 +349,7 @@ def _edit_cmdline_bpf_lsm(text, target_lsm):
         raise ValueError("Invalid LSM list")
     tokens = _tokenize_cmdline(text.strip())
     lsm_idxs = [i for i, t in enumerate(tokens) if _is_lsm_token(t)]
-    if lsm_idxs and "bpf" in [x for x in tokens[lsm_idxs[-1]][4:].split(",") if x]:
+    if lsm_idxs and "bpf" in _lsm_items(tokens[lsm_idxs[-1]]):
         return "ALREADY", text, {"action": "preexisting"}, tokens[lsm_idxs[-1]]
     if lsm_idxs:
         ti = lsm_idxs[-1]
@@ -290,27 +378,27 @@ def _revert_cmdline_bpf_lsm(text, state):
             tokens.pop(rev_i)
             changed = True
         else:
-            lsm_idxs = [i for i, t in enumerate(tokens) if _is_lsm_token(t) and "bpf" in t[4:].split(",")]
+            lsm_idxs = [i for i, t in enumerate(tokens) if _is_lsm_token(t) and "bpf" in _lsm_items(t)]
             if lsm_idxs:
                 ti = lsm_idxs[-1]
-                items = [x for x in tokens[ti][4:].split(",") if x and x != "bpf"]
-                if items:
-                    tokens[ti] = "lsm=" + ",".join(items)
+                restored = _remove_bpf_from_lsm_token(tokens[ti])
+                if restored:
+                    tokens[ti] = restored
                 else:
                     tokens.pop(ti)
                 changed = True
     elif action == "appended_bpf":
         prev_tok = state.get("previous_token", "")
         new_tok = state.get("new_token", "")
-        lsm_idxs = [i for i, t in enumerate(tokens) if _is_lsm_token(t) and "bpf" in t[4:].split(",")]
+        lsm_idxs = [i for i, t in enumerate(tokens) if _is_lsm_token(t) and "bpf" in _lsm_items(t)]
         if lsm_idxs:
             ti = lsm_idxs[-1]
-            if tokens[ti] == new_tok and prev_tok.startswith("lsm="):
+            if tokens[ti] == new_tok and _is_lsm_token(prev_tok):
                 tokens[ti] = prev_tok
             else:
-                items = [x for x in tokens[ti][4:].split(",") if x and x != "bpf"]
-                if items:
-                    tokens[ti] = "lsm=" + ",".join(items)
+                restored = _remove_bpf_from_lsm_token(tokens[ti])
+                if restored:
+                    tokens[ti] = restored
                 else:
                     tokens.pop(ti)
             changed = True
@@ -336,7 +424,7 @@ def _edit_bls_entry_bpf_lsm(text, target_lsm):
         for ti, tok in enumerate(tokens):
             if _is_lsm_token(tok):
                 lsm_hits.append((idx, ti, tok))
-    if lsm_hits and "bpf" in [x for x in lsm_hits[-1][2][4:].split(",") if x]:
+    if lsm_hits and "bpf" in _lsm_items(lsm_hits[-1][2]):
         return "ALREADY", text, {"action": "preexisting"}, lsm_hits[-1][2]
     if lsm_hits:
         idx, ti, old_tok = lsm_hits[-1]
@@ -388,12 +476,12 @@ def _revert_bls_entry_bpf_lsm(text, state):
                 tokens.pop(rev_i)
                 lines[idx] = "options " + " ".join(tokens) + (eol or "\n")
                 return True, "".join(lines)
-            lsm_idxs = [i for i, t in enumerate(tokens) if _is_lsm_token(t) and "bpf" in t[4:].split(",")]
+            lsm_idxs = [i for i, t in enumerate(tokens) if _is_lsm_token(t) and "bpf" in _lsm_items(t)]
             if lsm_idxs:
                 ti = lsm_idxs[-1]
-                items = [x for x in tokens[ti][4:].split(",") if x and x != "bpf"]
-                if items:
-                    tokens[ti] = "lsm=" + ",".join(items)
+                restored = _remove_bpf_from_lsm_token(tokens[ti])
+                if restored:
+                    tokens[ti] = restored
                 else:
                     tokens.pop(ti)
                 lines[idx] = "options " + " ".join(tokens) + (eol or "\n")
@@ -401,15 +489,15 @@ def _revert_bls_entry_bpf_lsm(text, state):
         elif action == "appended_bpf":
             prev_tok = state.get("previous_token", "")
             new_tok = state.get("new_token", "")
-            lsm_idxs = [i for i, t in enumerate(tokens) if _is_lsm_token(t) and "bpf" in t[4:].split(",")]
+            lsm_idxs = [i for i, t in enumerate(tokens) if _is_lsm_token(t) and "bpf" in _lsm_items(t)]
             if lsm_idxs:
                 ti = lsm_idxs[-1]
-                if tokens[ti] == new_tok and prev_tok.startswith("lsm="):
+                if tokens[ti] == new_tok and _is_lsm_token(prev_tok):
                     tokens[ti] = prev_tok
                 else:
-                    items = [x for x in tokens[ti][4:].split(",") if x and x != "bpf"]
-                    if items:
-                        tokens[ti] = "lsm=" + ",".join(items)
+                    restored = _remove_bpf_from_lsm_token(tokens[ti])
+                    if restored:
+                        tokens[ti] = restored
                     else:
                         tokens.pop(ti)
                 lines[idx] = "options " + " ".join(tokens) + (eol or "\n")

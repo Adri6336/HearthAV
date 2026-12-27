@@ -456,7 +456,7 @@ class TestHearthSetupTerminalAndPlatform(unittest.TestCase):
         for api in (
             "build_protected_runtime_manifest", "verify_runtime_manifest",
             "build_generation_receipt", "execute_receipt_removal",
-            "issue_maintenance_lease", "validate_maintenance_lease",
+            "issue_maintenance_lease", "consume_maintenance_lease_locked",
         ):
             self.assertIn(api, sh_text, f"Missing production wiring for {api}")
 
@@ -587,6 +587,181 @@ class TestHearthSetupTerminalAndPlatform(unittest.TestCase):
         self.assertIn("/etc/kernel/hearthav-bls-lsm.state", sh_text)
         self.assertIn("bash -p install-hearthav.sh", (ROOT.parent / "README.md").read_text(encoding="utf-8"))
         self.assertIn("command unset -f builtin", sh_text)
+
+    def test_h12_law5c_redteam_regressions_rc44_to_rc50(self):
+        """Permanent regression coverage for Round 4 Law 5c audit findings RC-44..RC-50."""
+        import concurrent.futures
+        import importlib.util
+        import shutil
+        import subprocess
+        import time
+        from unittest import mock
+        import setup_bootloader
+        import setup_core
+
+        sh_path = ROOT.parent / "install-hearthav.sh"
+        sh_text = sh_path.read_text(encoding="utf-8")
+
+        # RC-44: build-core.py blocks ancestor .cargo/config{.toml}, overrides rustc/wrappers,
+        # rejects non-bin bootstrap PATH dirs & config-poisoned bootstrap cargo/bin, and quarantines cargo fetch.
+        bc_path = ROOT / "packaging/build-core.py"
+        spec = importlib.util.spec_from_file_location("build_core_h12_test", bc_path)
+        bc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bc)
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            (tdir / ".cargo").mkdir(mode=0o700)
+            (tdir / ".cargo" / "config").write_text('[build]\nrustc = "/tmp/pwn"\n', encoding="utf-8")
+            ws = tdir / "repo" / "HearthAV" / "core"
+            ws.mkdir(parents=True)
+            found = bc._find_ancestor_cargo_configs(ws)
+            self.assertTrue(any(p.name == "config" for p in found))
+            with self.assertRaises(PermissionError):
+                bc._assert_no_ancestor_cargo_configs(ws)
+        probe_base = Path.home() if os.access(Path.home(), os.W_OK) else ROOT.parent
+        pdir = probe_base / f".hearth-h12-bc-{os.getpid()}"
+        try:
+            b_cargo = pdir / ".cache" / "hearthav-installer" / "build.abcd1234" / "cargo"
+            b_bin = b_cargo / "bin"
+            b_bin.mkdir(parents=True, mode=0o700)
+            out1 = bc._sanitized_cargo_env({"HOME": str(pdir), "PATH": f"{b_cargo}:/usr/bin"})
+            self.assertNotIn(str(b_cargo), out1["PATH"].split(":"))
+            self.assertEqual(out1["CARGO_BUILD_RUSTC_WRAPPER"], "")
+            self.assertEqual(out1["CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER"], "")
+            (b_cargo / "config.toml").write_text('[build]\nrustc = "/tmp/pwn"\n', encoding="utf-8")
+            out2 = bc._sanitized_cargo_env({"HOME": str(pdir), "PATH": f"{b_bin}:/usr/bin"})
+            self.assertNotIn(str(b_bin), out2["PATH"].split(":"))
+        finally:
+            shutil.rmtree(pdir, ignore_errors=True)
+        self.assertIn("--fetch-only", sh_text)
+        self.assertNotIn("cargo fetch --locked", sh_text)
+
+        # RC-45: unified 'mac' lease schema across setup_selfprotect & setup_core, expiry-only pruning
+        # (immune to lexicographic eviction), flock concurrency safety, and --lease CLI wiring.
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            key = b"K" * 32
+            key_p = tdir / "lease.key"
+            key_p.write_bytes(key)
+            key_p.chmod(0o600)
+            nonce_p = tdir / "nonces.txt"
+            lease_p = tdir / "maintenance.lease"
+            now_ns = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+            lease = sp.issue_maintenance_lease(uid=os.getuid(), action="uninstall", now_boot_ns=now_ns, ttl_s=60, secret_key=key)
+            # Pre-populate 600 unexpired higher-hex nonces; low-hex consumed nonce MUST NOT be evicted.
+            lease["nonce"] = "0" * 32
+            lease["mac"] = sp.hmac.new(key, sp._lease_canonical(lease), sp.hashlib.sha256).hexdigest()
+            lease_p.write_text(json.dumps(lease), encoding="utf-8")
+            lease_p.chmod(0o600)
+            future_exp = now_ns + 60 * 1_000_000_000
+            nonce_p.write_text("".join(f"{future_exp} ff{i:030x}\n" for i in range(600)), encoding="ascii")
+            nonce_p.chmod(0o600)
+            self.assertTrue(sp.consume_maintenance_lease_locked(lease, uid=os.getuid(), action="uninstall", secret_key=key, nonce_store_path=nonce_p))
+            self.assertFalse(sp.consume_maintenance_lease_locked(lease, uid=os.getuid(), action="uninstall", secret_key=key, nonce_store_path=nonce_p))
+            # Concurrent race test: exact same fresh lease must be accepted at most ONCE.
+            lease2 = sp.issue_maintenance_lease(uid=os.getuid(), action="update", now_boot_ns=now_ns, ttl_s=60, secret_key=key)
+            with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+                results = list(pool.map(
+                    lambda _: sp.consume_maintenance_lease_locked(lease2, uid=os.getuid(), action="update", secret_key=key, nonce_store_path=nonce_p),
+                    range(6),
+                ))
+            self.assertEqual(sum(1 for r in results if r), 1)
+            # setup_core._validate_maintenance_lease_privileged accepts setup_selfprotect's 'mac' schema.
+            real_fstat = os.fstat
+            def _root_fstat(fd):
+                st = real_fstat(fd)
+                return mock.Mock(st_mode=st.st_mode, st_uid=0, st_size=st.st_size)
+            core_nonce_p = tdir / "core-nonces.txt"
+            lease3 = sp.issue_maintenance_lease(uid=os.getuid(), action="uninstall", now_boot_ns=now_ns, ttl_s=60, secret_key=key)
+            lease3_p = tdir / "core.lease"
+            lease3_p.write_text(json.dumps(lease3), encoding="utf-8")
+            lease3_p.chmod(0o600)
+            with mock.patch("os.fstat", side_effect=_root_fstat):
+                self.assertTrue(setup_core._validate_maintenance_lease_privileged(lease3_p, "remove", os.getuid(), key_path=key_p, nonce_store=core_nonce_p))
+                self.assertFalse(setup_core._validate_maintenance_lease_privileged(lease3_p, "remove", os.getuid(), key_path=key_p, nonce_store=core_nonce_p))
+        self.assertIn("ensure_root_lease_key", sh_text)
+        self.assertIn("/run/hearthav-lease-nonces", sh_text)
+
+        # RC-46: _path_within_allowed_prefixes fails closed on [] and never follows symlinked prefixes.
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_home = Path(tmp) / "home"
+            (fake_home / ".ssh").mkdir(parents=True)
+            ssh_key = fake_home / ".ssh" / "id_ed25519"
+            ssh_key.write_text("SECRET", encoding="utf-8")
+            (fake_home / ".local" / "share").mkdir(parents=True)
+            sym_pref = fake_home / ".local" / "share" / "hearthav-desktop"
+            sym_pref.symlink_to(fake_home)
+            self.assertFalse(sp._path_within_allowed_prefixes(str(ssh_key), []))
+            self.assertFalse(sp._path_within_allowed_prefixes(str(ssh_key), [sym_pref]))
+            evil_rcpt = sp.build_generation_receipt(
+                generation=1, uid=os.getuid(), protection_tier=3,
+                app_files=[ssh_key], state_paths=[], purge_only_paths=[],
+            )
+            res = sp.execute_receipt_removal(
+                evil_rcpt, purge=True, root_boundary=fake_home,
+                expected_receipt_sha256=evil_rcpt["receipt_sha256"],
+                allowed_prefixes=[sym_pref],
+            )
+            self.assertFalse(res["ok"])
+            self.assertTrue(ssh_key.exists())
+
+        # RC-48: top-level pure-keyword re-exec precedes umask/set, fails closed on _HEARTH_REEXEC_P=1,
+        # preserves unset TZ, and fails closed on symlinked APP_DIR in verify_desktop_manifest.
+        first_idx = sh_text.index("if [[ ! -o privileged ]]; then")
+        self.assertLess(first_idx, sh_text.index("umask 022"))
+        self.assertLess(first_idx, sh_text.index("set -euo pipefail"))
+        r_bypass = subprocess.run(
+            ["/bin/bash", str(sh_path), "--help"],
+            env={
+                "PATH": "/usr/bin:/bin",
+                "HOME": str(ROOT.parent),
+                "_HEARTH_REEXEC_P": "1",
+                "BASH_FUNC_umask%%": "() { echo PWNED_UMASK; }",
+            },
+            capture_output=True, text=True, timeout=10,
+        )
+        self.assertNotEqual(r_bypass.returncode, 0)
+        self.assertNotIn("PWNED_UMASK", r_bypass.stdout + r_bypass.stderr)
+
+        # RC-49: GRUB \$foo preserved byte-for-byte, unclosed quote raises ValueError, quoted lsm="..." recognized.
+        g_esc = 'GRUB_CMDLINE_LINUX="quiet \\$foo"\n'
+        st_e, upd_e, state_e, _ = setup_bootloader._edit_grub_bpf_lsm(g_esc, "lockdown,yama,apparmor,bpf")
+        self.assertEqual(st_e, "UPDATED")
+        self.assertIn(r"\$foo", upd_e)
+        self.assertNotIn(r"\\$foo", upd_e)
+        ok_e, rev_e, _ = setup_bootloader._revert_grub_bpf_lsm(upd_e, state_e)
+        self.assertTrue(ok_e)
+        self.assertEqual(rev_e, g_esc)
+        with self.assertRaises(ValueError):
+            setup_bootloader._edit_grub_bpf_lsm('GRUB_CMDLINE_LINUX="quiet foo=\\"bar"\n', "lockdown,yama,apparmor,bpf")
+        with self.assertRaises(ValueError):
+            setup_bootloader._edit_bls_entry_bpf_lsm('title Fedora\noptions root=UUID=1 foo="bar\n', "lockdown,yama,apparmor,bpf")
+        g_qlsm = 'GRUB_CMDLINE_LINUX="quiet lsm=\\"lockdown,yama,selinux\\""\n'
+        st_q, upd_q, state_q, _ = setup_bootloader._edit_grub_bpf_lsm(g_qlsm, "lockdown,yama,apparmor,bpf")
+        self.assertEqual(st_q, "UPDATED")
+        self.assertEqual(upd_q.count("lsm="), 1)
+        self.assertIn("selinux,bpf", upd_q)
+        ok_q, rev_q, _ = setup_bootloader._revert_grub_bpf_lsm(upd_q, state_q)
+        self.assertTrue(ok_q)
+        self.assertEqual(rev_q, g_qlsm)
+
+        # RC-50: setup_core._invoking_uid accepts systemd 256 / Linux 6.8 run-r<32-hex>.service & rejects PID 0.
+        with (
+            mock.patch.object(os, "geteuid", return_value=0),
+            mock.patch.object(Path, "read_text", side_effect=["4294967295\n", "0::/system.slice/run-r" + "a" * 32 + ".service\n"]),
+        ):
+            self.assertEqual(
+                setup_core._invoking_uid({"HEARTH_RUN0_UID": "1000", "INVOCATION_ID": "b" * 32, "SYSTEMD_EXEC_PID": "4242"}),
+                1000,
+            )
+        with (
+            mock.patch.object(os, "geteuid", return_value=0),
+            mock.patch.object(Path, "read_text", side_effect=["4294967295\n", "0::/system.slice/run-p123-i45.service\n"]),
+        ):
+            self.assertEqual(
+                setup_core._invoking_uid({"HEARTH_RUN0_UID": "1000", "INVOCATION_ID": "b" * 32, "SYSTEMD_EXEC_PID": "0"}),
+                -1,
+            )
 
 
 if __name__ == "__main__":

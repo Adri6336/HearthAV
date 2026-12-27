@@ -2350,8 +2350,8 @@
       "mod_total": 151,
       "pub_cls_doc": 85,
       "pub_cls_total": 192,
-      "pub_fn_doc": 661,
-      "pub_fn_total": 1880
+      "pub_fn_doc": 663,
+      "pub_fn_total": 1882
     },
     "python_modules": 151,
     "python_tests": 131,
@@ -2359,7 +2359,7 @@
       "pub_doc": 916,
       "pub_total": 1854,
       "rs_files": 198,
-      "rs_loc": 126261,
+      "rs_loc": 126363,
       "rs_mod_doc": 178
     },
     "rust_members": 24,
@@ -2853,12 +2853,12 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 413,
+      "loc": 575,
       "long_functions": [],
       "name": "build-core",
       "path": "HearthAV/packaging/build-core.py",
       "public_classes": 0,
-      "public_functions": 4,
+      "public_functions": 5,
       "rel": "packaging/build-core.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -7030,7 +7030,7 @@
       "imports": [
         "setup_core"
       ],
-      "loc": 469,
+      "loc": 557,
       "long_functions": [],
       "name": "setup_bootloader",
       "path": "HearthAV/src/setup/setup_bootloader.py",
@@ -7056,7 +7056,7 @@
         "setup_plan"
       ],
       "imports": [],
-      "loc": 1185,
+      "loc": 1273,
       "long_functions": [],
       "name": "setup_core",
       "path": "HearthAV/src/setup/setup_core.py",
@@ -7137,7 +7137,7 @@
         "steam",
         "voices"
       ],
-      "loc": 1985,
+      "loc": 1987,
       "long_functions": [],
       "name": "setup_desktop",
       "path": "HearthAV/src/setup/setup_desktop.py",
@@ -7270,12 +7270,12 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 1426,
+      "loc": 1522,
       "long_functions": [],
       "name": "setup_selfprotect",
       "path": "HearthAV/src/setup/setup_selfprotect.py",
       "public_classes": 3,
-      "public_functions": 25,
+      "public_functions": 26,
       "rel": "src/setup/setup_selfprotect.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -12185,37 +12185,37 @@
         },
         {
           "kind": "deferred",
-          "line": 970,
+          "line": 972,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1110,
+          "line": 1112,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "deferred",
-          "line": 1213,
+          "line": 1215,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "deferred",
-          "line": 1519,
+          "line": 1521,
           "target": "src/hearthshell/bash_inspector.py"
         },
         {
           "kind": "deferred",
-          "line": 1571,
+          "line": 1573,
           "target": "src/hearthshell/bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 1576,
+          "line": 1578,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "conditional",
-          "line": 1973,
+          "line": 1975,
           "target": "src/setup/setup_ui.py"
         }
       ],
@@ -16326,6 +16326,16 @@
           "kind": "subprocess",
           "line": 515,
           "target": "src/setup/setup_selfprotect.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 599,
+          "target": "src/setup/setup_bootloader.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 600,
+          "target": "src/setup/setup_core.py"
         }
       ],
       "role": "test"
@@ -17582,7 +17592,7 @@
           "path": "HearthAV/core/crates/hearth-bpf/examples/wall-probe.rs"
         },
         {
-          "loc": 818,
+          "loc": 920,
           "path": "HearthAV/core/crates/hearth-bpf/src/anchors.rs"
         },
         {
@@ -17627,7 +17637,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 7418,
+      "loc": 7520,
       "name": "hearth-bpf",
       "path": "HearthAV/core/crates/hearth-bpf",
       "summary": "The live feature embeds one CO-RE object. Nothing loads on import."

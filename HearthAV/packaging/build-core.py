@@ -49,19 +49,32 @@ def _effective_user_home(raw_env):
     return pw_home
 
 
-def _is_installer_bootstrap_rust_path(p, eff_home):
-    """True only for install-hearthav.sh's private ~/.cache/hearthav-installer/build.*/cargo|rustup subtrees."""
+def _is_installer_bootstrap_rust_home(p, eff_home):
+    """True only for install-hearthav.sh's private ~/.cache/hearthav-installer/build.*/cargo|rustup homes."""
+    cache_root = eff_home / ".cache" / "hearthav-installer"
+    if not p.is_relative_to(cache_root):
+        return False
+    rel = p.relative_to(cache_root).parts
+    return len(rel) == 2 and bool(_SAFE_BUILD_DIR_RE.fullmatch(rel[0])) and rel[1] in ("cargo", "rustup")
+
+
+def _is_installer_bootstrap_rust_bin(p, eff_home):
+    """True only for install-hearthav.sh's private bootstrap .../bin toolchain directories (never bare cargo/)."""
     cache_root = eff_home / ".cache" / "hearthav-installer"
     if not p.is_relative_to(cache_root):
         return False
     rel = p.relative_to(cache_root).parts
     if not rel or not _SAFE_BUILD_DIR_RE.fullmatch(rel[0]):
         return False
-    if len(rel) == 2 and rel[1] in ("cargo", "rustup"):
-        return True
     if len(rel) == 3 and rel[1:] == ("cargo", "bin"):
-        return True
-    if len(rel) == 5 and rel[1] == "rustup" and rel[2] == "toolchains" and _SAFE_TOOLCHAIN_RE.fullmatch(rel[3]) and rel[4] == "bin":
+        return not _has_cargo_config(p.parent)
+    if (
+        len(rel) == 5
+        and rel[1] == "rustup"
+        and rel[2] == "toolchains"
+        and _SAFE_TOOLCHAIN_RE.fullmatch(rel[3])
+        and rel[4] == "bin"
+    ):
         return True
     return False
 
@@ -70,8 +83,130 @@ def _has_cargo_config(cargo_dir):
     return any(os.path.lexists(cargo_dir / cfg) for cfg in ("config.toml", "config"))
 
 
+def _find_ancestor_cargo_configs(workspace):
+    """Return any .cargo/config.toml or .cargo/config in strict ancestor directories above workspace."""
+    found = []
+    ws = Path(workspace).resolve()
+    if os.path.islink(ws / ".cargo") or os.path.lexists(ws / ".cargo" / "config"):
+        found.append(ws / ".cargo")
+    for anc in ws.parents:
+        cdir = anc / ".cargo"
+        for name in ("config.toml", "config"):
+            cand = cdir / name
+            if os.path.lexists(cand):
+                found.append(cand)
+    return found
+
+
+def _assert_no_ancestor_cargo_configs(workspace):
+    """Fail closed if any ancestor directory above workspace contains a Cargo config that Cargo would auto-load."""
+    found = _find_ancestor_cargo_configs(workspace)
+    if found:
+        raise PermissionError(
+            f"Refused Cargo execution: untrusted ancestor Cargo config detected at {found[0]}. "
+            "Move or remove external .cargo/config{.toml} above the HearthAV workspace."
+        )
+
+
+def _uid_is_host_root(st_uid):
+    """True for uid 0, or kernel overflowuid (65534) ONLY inside a userns where 0 and 65534 are unmapped."""
+    if st_uid == 0:
+        return True
+    if st_uid != 65534:
+        return False
+    try:
+        uid_map = Path("/proc/self/uid_map").read_text(encoding="ascii")
+    except OSError:
+        return False
+    for line in uid_map.splitlines():
+        parts = line.split()
+        if len(parts) != 3:
+            continue
+        try:
+            ns_start, _host_start, length = int(parts[0]), int(parts[1]), int(parts[2])
+        except ValueError:
+            continue
+        if ns_start <= 0 < ns_start + length or ns_start <= 65534 < ns_start + length:
+            return False
+    return True
+
+
+def _read_root_table(path):
+    """Read a root-owned system table (/etc/passwd, /etc/group) safely with O_NOFOLLOW + size cap."""
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+    try:
+        fd = os.open(path, flags)
+    except OSError:
+        return None
+    try:
+        st = os.fstat(fd)
+        if not _stat.S_ISREG(st.st_mode) or not _uid_is_host_root(st.st_uid) or (st.st_mode & 0o022) != 0 or st.st_size > 4 * 1024 * 1024:
+            return None
+        chunks = []
+        total = 0
+        while total <= 4 * 1024 * 1024:
+            buf = os.read(fd, 65536)
+            if not buf:
+                break
+            chunks.append(buf)
+            total += len(buf)
+        if total > 4 * 1024 * 1024:
+            return None
+        return b"".join(chunks).decode("utf-8", errors="ignore")
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+
+
+def _is_private_upg_gid(uid, gid, *, passwd_text=None, group_text=None):
+    """True only when gid >= 1000 is a verified single-user User Private Group (matching anchors.rs)."""
+    if gid < 1000:
+        return False
+    pw = _read_root_table("/etc/passwd") if passwd_text is None else passwd_text
+    gr = _read_root_table("/etc/group") if group_text is None else group_text
+    if not pw or not gr:
+        return False
+    username = None
+    for row in pw.splitlines():
+        parts = row.split(":")
+        if len(parts) < 4:
+            continue
+        try:
+            r_uid = int(parts[2])
+            r_gid = int(parts[3])
+        except ValueError:
+            continue
+        if r_uid == uid:
+            if username is not None or not parts[0]:
+                return False
+            username = parts[0]
+        elif r_gid == gid:
+            return False
+    if not username:
+        return False
+    matched = False
+    for row in gr.splitlines():
+        parts = row.split(":")
+        if len(parts) < 3:
+            continue
+        try:
+            r_gid = int(parts[2])
+        except ValueError:
+            continue
+        if r_gid != gid:
+            continue
+        matched = True
+        if parts[0] != username:
+            return False
+        members = parts[3] if len(parts) > 3 else ""
+        if any(m and m != username for m in members.split(",")):
+            return False
+    return matched
+
+
 def _trusted_cargo_home(raw_val, key, eff_home):
-    """Allow only root-owned /opt/rust* or clean default/installer cargo/rustup dirs without hostile config.toml."""
+    """Allow only root-owned /opt/rust* or clean default/installer cargo/rustup dirs without hostile config."""
     if not isinstance(raw_val, str) or not raw_val.startswith("/") or "\x00" in raw_val:
         return None
     p = Path(raw_val)
@@ -87,7 +222,7 @@ def _trusted_cargo_home(raw_val, key, eff_home):
         return None
     expected_default = eff_home / (".cargo" if key == "CARGO_HOME" else ".rustup")
     is_default = (p == expected_default)
-    is_installer_work = _is_installer_bootstrap_rust_path(p, eff_home) and p.name == ("cargo" if key == "CARGO_HOME" else "rustup")
+    is_installer_work = _is_installer_bootstrap_rust_home(p, eff_home) and p.name == ("cargo" if key == "CARGO_HOME" else "rustup")
     if not (is_default or is_installer_work):
         return None
     if _verified_safe_dir_ancestors(p, allow_root_owner=False, allow_upg_group=True) is None:
@@ -97,7 +232,7 @@ def _trusted_cargo_home(raw_val, key, eff_home):
     return raw_val
 
 
-def _sanitized_cargo_env(raw_env):
+def _sanitized_cargo_env(raw_env, *, offline=True):
     """Build an allowlisted environment for cargo and native C/deb builds (strips RUSTC_WRAPPER, CC, proxies, etc.)."""
     out = {}
     uid = os.getuid()
@@ -163,7 +298,7 @@ def _sanitized_cargo_env(raw_env):
                     pass
         elif (
             (p == default_cargo_bin and default_cargo_clean)
-            or _is_installer_bootstrap_rust_path(p, eff_home)
+            or _is_installer_bootstrap_rust_bin(p, eff_home)
         ):
             if _verified_safe_dir_ancestors(p, allow_root_owner=False, allow_upg_group=True) is not None:
                 try:
@@ -179,14 +314,19 @@ def _sanitized_cargo_env(raw_env):
     for req in _TRUSTED_PATH_DIRS:
         if req not in kept:
             kept.append(req)
-    # Keep system dirs first, except prepend verified private installer bootstrap toolchain
-    # (which is only created when system rustc is absent or < 1.85).
+    # Keep system dirs first, except prepend verified private installer bootstrap toolchain bin dirs
+    # (which are only created when system rustc is absent or < 1.85).
     bootstrap_bins = [b for b in rust_bins if b != "/opt/rust/bin" and Path(b) != default_cargo_bin]
     other_rust_bins = [b for b in rust_bins if b not in bootstrap_bins]
     out["PATH"] = ":".join([*bootstrap_bins, *kept, *other_rust_bins])
     out["SOURCE_DATE_EPOCH"] = "1700000000"
-    out["CARGO_NET_OFFLINE"] = "true"
+    if offline:
+        out["CARGO_NET_OFFLINE"] = "true"
+    out["CARGO_NET_GIT_FETCH_WITH_CLI"] = "false"
     out["CARGO_BUILD_RUSTC_WRAPPER"] = ""
+    out["CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER"] = ""
+    trusted_rustc = shutil.which("rustc", path=out["PATH"])
+    out["CARGO_BUILD_RUSTC"] = trusted_rustc or "rustc"
     return out
 
 
@@ -196,14 +336,15 @@ def _verified_safe_dir_ancestors(path, *, allow_root_owner=False, allow_upg_grou
         return None
     uid = os.getuid()
     gid = os.getgid()
+    upg_ok = allow_upg_group and _is_private_upg_gid(uid, gid)
 
     def _mode_safe(st):
         if (st.st_mode & 0o002) != 0:
             return False
         if (st.st_mode & 0o020) == 0:
             return True
-        # Allow Ubuntu/Fedora UPG (umask 0002 -> 0775) on user-owned directories when requested.
-        return allow_upg_group and st.st_uid == uid and st.st_gid == gid
+        # Allow Ubuntu/Fedora UPG (umask 0002 -> 0775) ONLY when gid is a verified single-user private group.
+        return upg_ok and st.st_uid == uid and st.st_gid == gid
 
     cur = Path("/")
     for part in path.parts[1:]:
@@ -276,8 +417,22 @@ def _copy_regular_nofollow(src, dst):
             os.close(fd)
 
 
+def fetch_workspace(target_triple=None):
+    """Run cargo fetch --locked under full ancestor-config and env quarantine."""
+    workspace = ROOT / "core"
+    _assert_no_ancestor_cargo_configs(workspace)
+    env = _sanitized_cargo_env(os.environ, offline=False)
+    cmd = ["cargo", "fetch", "--locked"]
+    if target_triple:
+        if not _SAFE_TOOLCHAIN_RE.fullmatch(target_triple):
+            raise ValueError(f"Invalid Rust target triple: {target_triple}")
+        cmd.extend(["--target", target_triple])
+    subprocess.run(cmd, cwd=workspace, env=env, check=True)
+
+
 def unified_stage(dest, lib, units, commands, *, cargo_cache=None):
     workspace = ROOT/"core"
+    _assert_no_ancestor_cargo_configs(workspace)
     env = _sanitized_cargo_env(os.environ)
     # Pin the scanner to fixed entry points, separate from the general
     # interpreter that the managed policy denies access to intake folders.
@@ -385,14 +540,21 @@ Description: Novel defense core for HearthAV
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path, help="a new staging directory")
+    parser.add_argument("output", nargs="?", type=Path, help="a new staging directory")
     parser.add_argument("--tools", type=Path, help="unpacked compiler tree")
     parser.add_argument("--libbpf", type=Path, help="directory with libbpf.a and include/bpf")
     parser.add_argument("--unified", action="store_true", help="stage the unified Rust build of the novel defense core")
     parser.add_argument("--deb", action="store_true", help="also build a script-free development .deb")
+    parser.add_argument("--fetch-only", action="store_true", help="run quarantined cargo fetch --locked and exit")
+    parser.add_argument("--target", help="optional Rust target triple for --fetch-only")
     args = parser.parse_args()
     if not os.getuid() or os.getuid() != os.geteuid() or sys.version_info < (3, 10):
         parser.error("Use an unprivileged build account with Python 3.10 or newer")
+    if args.fetch_only:
+        fetch_workspace(args.target)
+        return
+    if args.output is None:
+        parser.error("the following arguments are required: output")
     out = args.output.absolute()
     if os.path.lexists(out):
         parser.error("Choose a new output directory")
