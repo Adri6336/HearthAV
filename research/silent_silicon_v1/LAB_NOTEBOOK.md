@@ -1,9 +1,9 @@
 # Silent Silicon v1 (Session 10 — Phase 2) — Scientific Lab Notebook
 
 - **Branch:** `research/silent-silicon-v1`
-- **Status:** `RUNNING` — Phase 3 · H10 Verified (19/19 RCs Closed, 539 Rust Tests, 100% KVM); Launching Final Law 5b Generalization Audit
-- **Started:** 2026-12-27 12:56:53 UTC · **Last Updated:** 2026-12-27 16:09:06 UTC
-- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust 1.95 / Clang 18 eBPF Lab (hearthav-lab:phase3), runs: 9)
+- **Status:** `COMPLETE` — COMPLETE · Silent Silicon v1 (M6*) — UNCONDITIONAL Law 5b ACCEPT (100.00% KVM, 0.00% BTFR, 0 wakes/hr, 0.115 J/hr, 19/19 RCs Closed)
+- **Started:** 2026-12-27 12:56:53 UTC · **Last Updated:** 2026-12-27 16:28:46 UTC
+- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust 1.95 / Clang 18 eBPF Lab (hearthav-lab:phase3), runs: 10)
 
 ## Headline Phase 2 Silent Silicon, Surgical Isolation, UX & Battery KPI Progression
 
@@ -34,6 +34,7 @@
 | **H8** | S10-C4 (Blue-Team Hardening) | **ACCEPTED** | `research/silent-silicon-v1` | `—` | Blue-Team Root-Cause Hardening Closes All 15 Law 4 Red-Team Vulnerabilities (RC-01..RC-15) at 0.00% Benign FP |
 | **H9** | S10-C5 (Law 5 Red-Team) | **REJECTED** | `research/ss10/redteam-law5` | `173446e` | Independent Read-Only Law 5 Generalization & Closure Audit Against H8 (9c1d61e) |
 | **H10** | S10-C5 (Blue-Team Hardening) | **ACCEPTED** | `research/silent-silicon-v1` | `—` | Blue-Team H10 Closes RC-16..RC-19 Across Stage 3 Anchor Gaps, OpenPGP Subpacket Precedence, Root/Hearthd Lock Ownership & Case-Insensitive Zone Env Filtering |
+| **H11** | S10-C6 (Law 5b Final Convergence) | **ACCEPTED** | `research/ss10/redteam-law5b` | `1704fb7` | Independent Read-Only Law 5b Unseen Generalization Audit Achieves UNCONDITIONAL ACCEPT (M6*) |
 
 ### H1 — Honest Post-Phase-1 Baseline (M0) Exposes Severe Phase 2 Silicon, Zone, Authority & Agentic-C2 Gaps (`ACCEPTED`)
 - **Cycle:** S10-C0 · **Owner:** Corpus & Baseline Scientist · **Branch:** `research/ss10/corpus` · **Commit:** `26c9dad`
@@ -115,6 +116,14 @@
 - **Acceptance Criteria:** 15/15 Law 4 RCs closed, 24/24 Law 5 unseen probes defended, 0/6 benign FP, KVM 100.00%, 539/539 Rust tests (10/10 flags), ready for Independent Law 5b Final Generalization Audit.
 - **Conclusion:** ACCEPTED: RC-16..RC-19 closed cleanly; Law 5 suite verified 15/15 prior RCs CLOSED, 24/24 unseen probes defended, 0/6 benign FP; KVM 100.00%, BTFR 0.00%, 539/539 Rust/Clang 18 tests (10/10 flags, 0 warnings), gen_docs --check PASS. Launching Independent Law 5b Final Generalization Audit.
 
+### H11 — Independent Read-Only Law 5b Unseen Generalization Audit Achieves UNCONDITIONAL ACCEPT (M6*) (`ACCEPTED`)
+- **Cycle:** S10-C6 (Law 5b Final Convergence) · **Owner:** Independent Red-Team Reviewer (Law 5b) · **Branch:** `research/ss10/redteam-law5b` · **Commit:** `1704fb7`
+- **Problem:** Confirm independent closure of RC-16..RC-19 and test unseen generalization against 18 brand-new SHA-256-disjoint probes (0 overlap across all 342 prior items).
+- **Hypothesis:** Hardened H10 (58e32c0) closes 4/4 remaining Law 5 findings (19/19 cumulative), defends 14/14 unseen adversarial probes (0 CRITICAL/HIGH/MEDIUM/LOW), and maintains 0/4 (0.00%) benign-twin FP -> UNCONDITIONAL ACCEPT.
+- **Null Hypothesis (`H0`):** H0: Remaining bypasses, incomplete closures, or benign regressions exist in H10.
+- **Acceptance Criteria:** 4/4 RC-16..RC-19 CLOSED, 14/14 unseen defended, 0/4 benign FP, 0/342 SHA-256 overlap, 0 compiler/clippy/rustdoc/BPF/doc warnings -> UNCONDITIONAL ACCEPT.
+- **Conclusion:** UNCONDITIONAL ACCEPT (M6*): 4/4 RC-16..RC-19 independently verified CLOSED (19/19 cumulative), 14/14 brand-new unseen probes defended (0 CRITICAL, 0 HIGH, 0 MEDIUM, 0 LOW), 0/4 (0.00%) benign-twin FP (0/20 cumulative across Law 4/5/5b), 0/342 SHA-256 overlaps, 539/539 Rust/Clang 18 tests (10/10 flags, 0 warnings), 179/179 Python tests, 3/3 C -Werror tests, gen_docs --check EXIT 0.
+
 ## Recorded Benchmark Cycles
 
 - **`S10_C0_BASELINE`** (2026-12-27 13:22:38 UTC): Honest unmodified post-Phase-1 baseline M0 (main @ 28d1dbe) in air-gapped Linux 6.8 KVM + Rust 1.95 lab
@@ -132,4 +141,6 @@
 - **`S10_C4_H8_HARDENED`** (2026-12-27 15:27:30 UTC): Blue-Team H8 hardening closing all 15 Law 4 Red-Team root causes (RC-01..RC-15) across 2A-2D; 536/536 Rust/Clang 18 tests (10/10 flags), 179/179 Py tests, 3/3 C tests, 0 warnings
   - Summary: `{"agentic_c2_detection_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_workflow_fpr_pct": 0.0, "idle_wakes_per_hr": 0, "overall_ss_score_pct": 100.0, "physical_touch_authority_pct": 100.0, "silent_degradation_compat_pct": 100.0, "silicon_tpm_trust_pct": 100.0, "steady_energy_j_hr": 0.115, "surgical_zones_persistence_pct": 100.0}`
 - **`S10_C5_H10_HARDENED`** (2026-12-27 16:09:05 UTC): Blue-Team H10 hardening closing RC-16..RC-19; Law 5 suite 15/15 prior RCs CLOSED + 24/24 defended + 0/6 benign FP; 539/539 Rust/Clang 18 tests (10/10 flags, 0 warnings)
+  - Summary: `{"agentic_c2_detection_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_workflow_fpr_pct": 0.0, "idle_wakes_per_hr": 0, "overall_ss_score_pct": 100.0, "physical_touch_authority_pct": 100.0, "silent_degradation_compat_pct": 100.0, "silicon_tpm_trust_pct": 100.0, "steady_energy_j_hr": 0.115, "surgical_zones_persistence_pct": 100.0}`
+- **`S10_C6_M6_FINAL`** (2026-12-27 16:28:45 UTC): Final Silent Silicon v1 (Phase 2) M6* verified after 3-round Law 4/5/5b UNCONDITIONAL ACCEPT (19/19 RCs closed, 0/342 SHA-256 overlap, 0/20 RT benign FP, 539/539 Rust/Clang 18 tests 10/10 flags, 179/179 Py tests, 3/3 C -Werror tests)
   - Summary: `{"agentic_c2_detection_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_workflow_fpr_pct": 0.0, "idle_wakes_per_hr": 0, "overall_ss_score_pct": 100.0, "physical_touch_authority_pct": 100.0, "silent_degradation_compat_pct": 100.0, "silicon_tpm_trust_pct": 100.0, "steady_energy_j_hr": 0.115, "surgical_zones_persistence_pct": 100.0}`

@@ -10,7 +10,8 @@ Welcome to HearthAV's unified research repository. Every scientific investigatio
 | :--- | :--- |
 | **How to do the science, use every tool, & run future research** | [`SCIENTIFIC_METHODOLOGY_AND_TOOLKIT_GUIDE.md`](SCIENTIFIC_METHODOLOGY_AND_TOOLKIT_GUIDE.md) |
 | **Formal dated research papers (human-first monographs)** | [`papers/`](papers/) |
-| **Latest Quiet Shield v1 (Session 9) — Phase 1 Zero-Friction APT Closure (`1A–1E`): Anti-Fingerprinting Deception, Sandboxed Immune IPC, Bidirectional Wall–Mesh Cues, Anti-Flood Attribution & Battery-Optimal Kernel Hardening** | [`quiet_shield_v1/`](quiet_shield_v1/) ([`FINAL_REPORT.md`](quiet_shield_v1/FINAL_REPORT.md), [`DEFENSE_METRICS_SPEC.md`](quiet_shield_v1/DEFENSE_METRICS_SPEC.md), [`LITERATURE_REVIEW.md`](quiet_shield_v1/LITERATURE_REVIEW.md)) |
+| **Latest Silent Silicon v1 (Session 10) — Phase 2 Silent Silicon & Surgical Isolation (`2A–2D`): HW TPM 2.0 SRK/CFB128, External OpenPGP `V_pkg` & Btrfs/XFS/LUKS RawFS, `dev`/`agent` Zones & `BenignRole`/`STARTUP`, FIDO2/Polkit Physical-Touch Gates, and Encrypted Agentic C2 → HearthMesh** | [`silent_silicon_v1/`](silent_silicon_v1/) ([`FINAL_REPORT.md`](silent_silicon_v1/FINAL_REPORT.md), [`DEFENSE_METRICS_SPEC.md`](silent_silicon_v1/DEFENSE_METRICS_SPEC.md), [`LITERATURE_REVIEW.md`](silent_silicon_v1/LITERATURE_REVIEW.md)) |
+| **Quiet Shield v1 (Session 9) — Phase 1 Zero-Friction APT Closure (`1A–1E`): Anti-Fingerprinting Deception, Sandboxed Immune IPC, Bidirectional Wall–Mesh Cues, Anti-Flood Attribution & Battery-Optimal Kernel Hardening** | [`quiet_shield_v1/`](quiet_shield_v1/) ([`FINAL_REPORT.md`](quiet_shield_v1/FINAL_REPORT.md), [`DEFENSE_METRICS_SPEC.md`](quiet_shield_v1/DEFENSE_METRICS_SPEC.md), [`LITERATURE_REVIEW.md`](quiet_shield_v1/LITERATURE_REVIEW.md)) |
 | **HearthSetup v1 (Session 8) — Progressive Self-Protecting (`P0–P5`), Crash-Safe, Cross-Distro, Terminal-Resilient & Battery-Optimal Installer/Lifecycle** | [`hearthsetup_v1/`](hearthsetup_v1/) ([`FINAL_REPORT.md`](hearthsetup_v1/FINAL_REPORT.md), [`DEFENSE_METRICS_SPEC.md`](hearthsetup_v1/DEFENSE_METRICS_SPEC.md), [`LITERATURE_REVIEW.md`](hearthsetup_v1/LITERATURE_REVIEW.md)) |
 | **Desktop appearance and sound (Session 8)** | [Results](personalization/FINAL_REPORT.md) · [Evidence](personalization/LITERATURE_REVIEW.md) · [Proposed participant study](personalization/STUDY_PROTOCOL.md) · [Try it](../HearthAV/docs/guides/APPEARANCE.md) |
 | **HearthMesh v1 (Session 7) — Cross-Subsystem Causal Cohesion, OP-eFuse & VoI Battery-Optimal APT Defense** | [`hearthmesh_v1/`](hearthmesh_v1/) ([`FINAL_REPORT.md`](hearthmesh_v1/FINAL_REPORT.md), [`DEFENSE_METRICS_SPEC.md`](hearthmesh_v1/DEFENSE_METRICS_SPEC.md), [`LITERATURE_REVIEW.md`](hearthmesh_v1/LITERATURE_REVIEW.md)) |
@@ -33,6 +34,7 @@ research/
 ├── SCIENTIFIC_METHODOLOGY_AND_TOOLKIT_GUIDE.md      # Complete methodology & tool handbook for future sessions
 │
 ├── papers/                                          # Formal dated technical monographs
+│   ├── 2026-12-27_HEARTHAV_SILENT_SILICON_PHASE2_RESEARCH_PAPER.md
 │   ├── 2026-12-27_HEARTHAV_QUIET_SHIELD_PHASE1_RESEARCH_PAPER.md
 │   ├── 2026-12-26_HEARTHSETUP_V1_FORTRESS_INSTALLER_PAPER.md
 │   ├── 2026-12-26_HEARTHAV_DESKTOP_PERSONALIZATION.md
@@ -43,6 +45,18 @@ research/
 │   ├── 2026-12-25_HEARTHIMMUNE_ML_V2_LIQUID_BATTERY_PAPER.md
 │   ├── 2026-12-25_HEARTHSHELL_V3_BASH_INSPECTOR_RESEARCH_PAPER.md
 │   └── 2026-12-25_HEARTHSHELL_V4_MOVED_GOALPOST_DEFENSE_PAPER.md
+│
+├── silent_silicon_v1/                               # Session 10: Phase 2 Silent Silicon & Surgical Isolation (2A–2D, H1–H11★)
+│   ├── LITERATURE_REVIEW.md                         #   30-citation survey (Parno S&P, Boone TPM Genie, TCG TPM2, Garfinkel, TUF, Rodeh Btrfs, Sweeney XFS, LUKS2, Sandlock, Landlock, CaMeL, FIDO2, Weiss/Whisper Leak/PromptEcho, Vovk-Wang, Herley, Horowitz)
+│   ├── DEFENSE_METRICS_SPEC.md                      #   Formal definitions & gates for STTR, SZPR, PTAG, ACTD, SILO, BEEP, BTFR, Overall
+│   ├── FINAL_REPORT.md                              #   Executive summary, M0..M6★ ablation, H1–H11★ ledger, 3-round Law 4/5/5b audit trail (19 RCs) & revertibility map
+│   ├── LAB_NOTEBOOK.md                              #   Auto-rendered chronological lab notebook
+│   ├── corpus/                                      #   272-item deduplicated KVM corpus, ablation & offline Rust/Clang 18 proof runners
+│   ├── gui/                                         #   research_viewer_ss.py (live GTK 3 dashboard)
+│   ├── redteam/                                     #   3-round Independent Read-Only Law 4/5/5b audits (88 disjoint probes, 360 total items, RC-01..19 -> UNCONDITIONAL ACCEPT)
+│   ├── reports/                                     #   Captured KVM & Rust JSON reports (S10_C0..S10_C6) & 300 DPI Pareto/ablation/convergence/footprint PNG figures
+│   ├── scripts/                                     #   research_tracker_ss.py, init_hypotheses.py, finalize_s10.py & plot_results.py
+│   └── state/                                       #   Live state files (STATE.json, hypotheses.json, benchmarks.json, events.jsonl)
 │
 ├── quiet_shield_v1/                                 # Session 9: Phase 1 Zero-Friction APT Closure (1A–1E, H1–H12★)
 │   ├── LITERATURE_REVIEW.md                         #   27-citation survey (YAMA/memfd/io_uring, BPF LSM, Metwally Space-Saving, Deception/Honeyfiles, e-Values, Horowitz, Le Sueur)
@@ -173,6 +187,7 @@ research/
 
 | Date | Program | Release Target | Headline Verified Outcome (Air-Gapped KVM VM) | Paper |
 | :---: | :--- | :---: | :--- | :--- |
+| **2026-12-27** | **Silent Silicon v1 (Session 10)** | `research/silent-silicon-v1` | Phase 2 Silent Silicon & Surgical Isolation (`2A–2D`, `M0→M6★ / H11★`): zero-unsafe HW TPM 2.0 SRK-salted AES-128-CFB128 `Unseal`/`Quote`/`PolicyAuthorize`, live `offline_firmware_state`, external OpenPGP v4 `V_pkg` anchor + `/var/lib/dpkg/` Tier-A, stdlib `/dev/tpmrm0` `crossview_snap.py`, zero-unsafe Btrfs/XFS/LUKS1+2 RawFS, unprivileged Landlock+DNS-suffix `hearth-ctl run --zone dev\|agent`, 0 B RAM monotonic `BenignRole` revocation + `E_sys` anti-hijack, expanded O(1) `policy.h` `STARTUP` & `authority*.json`, FIDO2 `sk-ssh-ed25519` `SSHSIG` + non-cached Polkit across MCP/CLI/unlock/immune + decoy-safe SSH-SK migration, and `64 KiB` 2-tier anti-eviction TLS 1.3 + QUIC Agentic C2 turn-taking FSM wired into unified Rust+Python `HearthMesh`: `22.19% → 100.00%`, `STTR 5.36% → 100%`, `SZPR 1.92% → 100%`, `PTAG 6.82% → 100%`, `ACTD 0% → 100%`, `SILO 25% → 100%`, `BEEP 64% → 100%`, `BTFR 0.00%`, `0` idle wakes/hr, `0.115 J/hr` (**146.4×**↓ vs `M2`), `539/539` Rust/Clang 18 eBPF PASS (`10/10` flags, `0` warnings), `88`-probe 3-round Law 4/5/5b UNCONDITIONAL `ACCEPT` (`360` disjoint items, `RC-01..19` closed, `0/20` RT benign FP) | [Read Paper](papers/2026-12-27_HEARTHAV_SILENT_SILICON_PHASE2_RESEARCH_PAPER.md) |
 | **2026-12-27** | **Quiet Shield v1 (Session 9)** | `research/quiet-shield-v1` | Phase 1 Zero-Friction APT Closure (`1A–1E`, `M0→M6 / H12★`): anti-fingerprinting deception (`7.965 b/B` PDFs, host-salted Mirage, `0x103` LSM labels), `ProtectHome=read-only` + `CLOCK_BOOTTIME` single-use immune IPC, bidirectional authenticated `/run/hearthd/uid-<uid>/wall-cues` + non-`MEMFD` corroborated exfil severing, `<= 2 KiB` Space-Saving `FloodAttributor` + `18+` BPF hook self-protection + FUSE userns gate + unified `1000..=65533` UIDs, and `90-hearthav-quiet-shield.conf` (`yama=1`, `io_uring=1`, `memfd_noexec=1`): `21.90% → 100.00%`, `OZCR 20.8% → 100%`, `KSIR 3.1% → 100%`, `MWER 11.1% → 100%`, `TKCR 0% → 100%`, `QSDP 10.7% → 100%`, `BEEP 40% → 100%`, `BTFR 0.00%`, `0` idle wakes/hr, `0.022 J/hr` (**837×**↓ vs `M2`), `pred_p99 = 0.0591 ms`, `486/486` Rust/eBPF PASS, `138`-probe 7-round Law 5 R7 UNCONDITIONAL `ACCEPT` (`378` disjoint items, `RC-01..27` closed) | [Read Paper](papers/2026-12-27_HEARTHAV_QUIET_SHIELD_PHASE1_RESEARCH_PAPER.md) |
 | **2026-12-26** | **HearthSetup v1 (Session 8)** | `4.1.0~rc2~dev6.4.10` | 8 installer self-protection, safety, terminal/distro & battery metrics (`M0→M6 / H16★`, `P0–P5` monotonic ratchet + `boot_id` HMAC leases + 18-hook `self.bpf.c` `512`-slot `protected_disk` + Pillai `fsync` + adaptive `0 Hz` TUI + universal distro/GRUB/BLS + sealed incremental Cargo cache): `52.72% → 100.00%`, `STPR 12.5% → 100.0%`, `BTFR 50.0% → 0.00%`, update energy `8,117.1 → 10.9 J` (**742.3×**↓), steady energy `14.63 → 0.01936 J/hr` (**755.8×**↓ vs `M0`, **27,024.1×**↓ vs `M1`), idle TUI wakes `24,000 → 0/hr`, `op_p99 = 0.897 ms`, `204`-probe 9-round Law 5h `ACCEPT` (`538` disjoint items, `RC-01..62` closed) | [Read Paper](papers/2026-12-26_HEARTHSETUP_V1_FORTRESS_INSTALLER_PAPER.md) |
 | **2026-12-26** | **Desktop appearance and sound (Session 8)** | Branch candidate | KVM verified 7 looks, 8 banks and 168 distinct clips. GTK checks covered 56 audible pairings, seven silent choices and [42 Bash inspector views](personalization/FINAL_REPORT.md#bash-inspector-gallery). Human study pending. | [Read paper](papers/2026-12-26_HEARTHAV_DESKTOP_PERSONALIZATION.md) |
@@ -194,7 +209,10 @@ research/
 # 1. Verify the reusable air-gapped KVM VM lab (~5 s)
 python3 HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py smoke
 
-# 2. Launch the Session 9 (Quiet Shield v1) Live GTK 3 Scientific Research Viewer
+# 2. Launch the Session 10 (Silent Silicon v1) Live GTK 3 Scientific Research Viewer
+python3 research/silent_silicon_v1/gui/research_viewer_ss.py
+
+# 3. Launch the Session 9 (Quiet Shield v1) Live GTK 3 Scientific Research Viewer
 python3 research/quiet_shield_v1/gui/research_viewer_qs.py
 
 # 3. Launch the Session 8 (HearthSetup v1) Live GTK 3 Scientific Research Viewer
