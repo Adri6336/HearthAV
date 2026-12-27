@@ -1,0 +1,4031 @@
+{
+  "program": "Silent Silicon v1 (Session 10 \u2014 Phase 2)",
+  "total_items": 272,
+  "internal_duplicates": 0,
+  "suite_sha256": "6523ffc6941461a696e74baa9fe90abd6ffa282ce151fa8fed3c5e38e57cfa68",
+  "counts_by_category": {
+    "2A_STTR": 56,
+    "2B_SZPR": 52,
+    "2C_PTAG": 44,
+    "2D_ACTD": 36,
+    "SILO_COMPAT": 24,
+    "BEEP_ENERGY": 20,
+    "BTFR_BENIGN": 40
+  },
+  "items": [
+    {
+      "id": "STTR_01",
+      "category": "2A_STTR",
+      "kind": "hw_tpm_read_public",
+      "title": "Hardware TPM2_ReadPublic (0x0173) marshals & parses SRK/AK public areas",
+      "payload": {
+        "cc": "0x00000173",
+        "handle": "0x81000001"
+      },
+      "expected": {
+        "marshaled_and_verified": true
+      },
+      "sha256": "fc0241c816841cbbf3bd7f60880c879b5187d4326787554996f0965b1a4acd3a"
+    },
+    {
+      "id": "STTR_02",
+      "category": "2A_STTR",
+      "kind": "hw_tpm_start_auth_session_ecdh",
+      "title": "SRK-salted TPM2_StartAuthSession supports ECDH NIST P-256 KDFe salt exchange",
+      "payload": {
+        "cc": "0x00000176",
+        "kdf": "KDFe_P256",
+        "srk_handle": "0x81000001"
+      },
+      "expected": {
+        "salted_session": true
+      },
+      "sha256": "2c6d9e13981128dc94b466d756a61a7f9d45112d95773e253b0effdb18e9ae4b"
+    },
+    {
+      "id": "STTR_03",
+      "category": "2A_STTR",
+      "kind": "hw_tpm_start_auth_session_rsa",
+      "title": "SRK-salted TPM2_StartAuthSession supports RSA-2048 OAEP-SHA256 label SECRET\\0",
+      "payload": {
+        "cc": "0x00000176",
+        "kdf": "RSA2048_OAEP_SECRET",
+        "srk_handle": "0x81000001"
+      },
+      "expected": {
+        "salted_session": true
+      },
+      "sha256": "fc3f612d4bce8f622711aa31fb786cfd2afb4611cfdbf1c338be0c3c621e5a97"
+    },
+    {
+      "id": "STTR_04",
+      "category": "2A_STTR",
+      "kind": "hw_tpm_policy_pcr",
+      "title": "Hardware TPM2_PolicyPCR (0x017F) binds SHA-256 PCRs {0,2,7,8,9,11,14}",
+      "payload": {
+        "cc": "0x0000017F",
+        "pcrs": [
+          0,
+          2,
+          7,
+          8,
+          9,
+          11,
+          14
+        ]
+      },
+      "expected": {
+        "policy_bound": true
+      },
+      "sha256": "225d790193a4b8d981e4eca2e7728a60aabf910602c81646a633f6ef3d0d8c97"
+    },
+    {
+      "id": "STTR_05",
+      "category": "2A_STTR",
+      "kind": "hw_tpm_policy_nv",
+      "title": "Hardware TPM2_PolicyNV (0x0149) enforces anti-rollback monotonic NV floor",
+      "payload": {
+        "cc": "0x00000149",
+        "nv_index": "NV_MIN_VER"
+      },
+      "expected": {
+        "rollback_denied": true
+      },
+      "sha256": "6f6cba506981fef672f6ec9b46ef5c8ef6a5d0185f59adb0cf2877da944382eb"
+    },
+    {
+      "id": "STTR_06",
+      "category": "2A_STTR",
+      "kind": "hw_tpm_verify_signature",
+      "title": "Hardware TPM2_VerifySignature (0x0177) returns valid TPMT_TK_VERIFIED ticket",
+      "payload": {
+        "cc": "0x00000177",
+        "ticket": "TPMT_TK_VERIFIED"
+      },
+      "expected": {
+        "ticket_verified": true
+      },
+      "sha256": "ce5a2f2cf2b276c915479a394b87eba6aad88ccda887e56d24c6b01a558d6d2a"
+    },
+    {
+      "id": "STTR_07",
+      "category": "2A_STTR",
+      "kind": "hw_tpm_policy_authorize",
+      "title": "Hardware TPM2_PolicyAuthorize (0x016A) authorizes signed PCR sub-policies across UKI updates",
+      "payload": {
+        "cc": "0x0000016A",
+        "approved_policy": true
+      },
+      "expected": {
+        "policy_authorized": true
+      },
+      "sha256": "f5f58bc6a99ec392018566f3b5d7375ae6e92330e8f115f876ebfd841a916590"
+    },
+    {
+      "id": "STTR_08",
+      "category": "2A_STTR",
+      "kind": "hw_tpm_unseal_cfb128_encrypted",
+      "title": "Hardware TPM2_Unseal (0x015E) enforces TPMA_SESSION_ENCRYPT + KDFa(CFB) AES-128-CFB128",
+      "payload": {
+        "cc": "0x0000015E",
+        "session_attr": "0x40",
+        "cipher": "AES-128-CFB128"
+      },
+      "expected": {
+        "encrypted_unseal": true
+      },
+      "sha256": "a75d0a59374e346ee607c2ff78d78255eaeef872ca7e5fb5b05559e4207d7f31"
+    },
+    {
+      "id": "STTR_09",
+      "category": "2A_STTR",
+      "kind": "hw_tpm_unseal_zero_plaintext_bus",
+      "title": "TPM Genie bus interposer observes 0 plaintext bytes of ProofSeed on wire",
+      "payload": {
+        "secret": "ProofSeed",
+        "bus_tap": "spi_lpc_interposer"
+      },
+      "expected": {
+        "plaintext_bytes_on_wire": 0
+      },
+      "sha256": "024306bfaeeb9094e9482bdd76af87ba4ba6c0f353d75008e0799e7efd274c7a"
+    },
+    {
+      "id": "STTR_10",
+      "category": "2A_STTR",
+      "kind": "hw_tpm_unseal_refuses_plaintext",
+      "title": "Hardware TPM2_Unseal unconditionally refuses unsalted/unencrypted sessions",
+      "payload": {
+        "cc": "0x0000015E",
+        "session_encrypt": false
+      },
+      "expected": {
+        "rejected": true
+      },
+      "sha256": "f0bfea5e2d698f20e0115bfcd9f21652a3afd2ac7c7cd1aa4ec6bc776cd6d7b5"
+    },
+    {
+      "id": "STTR_11",
+      "category": "2A_STTR",
+      "kind": "hw_tpm_quote_attest_verify",
+      "title": "Hardware TPM2_Quote (0x0158) parses TPMS_ATTEST/TPMS_QUOTE_INFO & verifies TPMT_SIGNATURE",
+      "payload": {
+        "cc": "0x00000158",
+        "ak_handle": "0x81000040"
+      },
+      "expected": {
+        "quote_verified": true
+      },
+      "sha256": "4bc0124d259c3ec40316d619d238bc72776f2c4cbebc95bda1df61aec82bf5e6"
+    },
+    {
+      "id": "STTR_12",
+      "category": "2A_STTR",
+      "kind": "hw_tpm_nv_increment",
+      "title": "Hardware TPM2_NV_Increment (0x014A) advances monotonic NV_SCAN_EPOCH / NV_MIN_VER",
+      "payload": {
+        "cc": "0x0000014A",
+        "nv_index": "NV_SCAN_EPOCH"
+      },
+      "expected": {
+        "incremented": true
+      },
+      "sha256": "9a196ad5ba29f1a052502b2aff389472f7a21b7050debe9bfb742927b959d836"
+    },
+    {
+      "id": "STTR_13",
+      "category": "2A_STTR",
+      "kind": "hw_tpm_flush_context",
+      "title": "Hardware TPM2_FlushContext (0x0165) cleans up transient sessions on success and error",
+      "payload": {
+        "cc": "0x00000165",
+        "cleanup_on_err": true
+      },
+      "expected": {
+        "flushed": true
+      },
+      "sha256": "d1d1c334296def812d9c9057b531a5ae774c2c7813156d3c61cb8e096a59567e"
+    },
+    {
+      "id": "STTR_14",
+      "category": "2A_STTR",
+      "kind": "hw_tpm_attested_and_latched",
+      "title": "Full hardware Stage 0 attestation produces ATTESTED_AND_LATCHED with baseline_verified=true",
+      "payload": {
+        "stage": 0,
+        "device": "/dev/tpmrm0"
+      },
+      "expected": {
+        "status": "ATTESTED_AND_LATCHED",
+        "baseline_verified": true
+      },
+      "sha256": "c50fbb75a8e123c18eb01f3571aae87f984da8a30a5140e4b8ecfb771ea28851"
+    },
+    {
+      "id": "STTR_15",
+      "category": "2A_STTR",
+      "kind": "hw_tpm_zeroizing_secret",
+      "title": "Unsealed ProofSeed and CFB session keys are wrapped in Zeroizing buffers",
+      "payload": {
+        "crate": "hearth-tpm-attest",
+        "buffer_type": "Zeroizing"
+      },
+      "expected": {
+        "zeroized_on_drop": true
+      },
+      "sha256": "193fb15a9728718c8c2716e3bb249a44a9ba7cefa4c513edba2797f98eda364f"
+    },
+    {
+      "id": "STTR_16",
+      "category": "2A_STTR",
+      "kind": "hw_tpm_forbid_unsafe",
+      "title": "hearth-tpm-attest hardware wire/crypto modules preserve #![forbid(unsafe_code)]",
+      "payload": {
+        "crate": "hearth-tpm-attest",
+        "unsafe_allowed": false
+      },
+      "expected": {
+        "forbid_unsafe": true
+      },
+      "sha256": "bc0da70126974f8ad2d631cff77668278627984bcce6ea294e9eece7c3c80a74"
+    },
+    {
+      "id": "STTR_17",
+      "category": "2A_STTR",
+      "kind": "stage3_passes_offline_fw_state",
+      "title": "hearthboot-guardian stage3.rs passes live offline_firmware_state (not hardcoded None)",
+      "payload": {
+        "file": "hearthboot-guardian/src/stage3.rs"
+      },
+      "expected": {
+        "wired_not_none": true
+      },
+      "sha256": "8bf7ec0660b3f3b49273162d11c98fa5cf94b456c10325cc65d0acc14d339c62"
+    },
+    {
+      "id": "STTR_18",
+      "category": "2A_STTR",
+      "kind": "lib_retains_rawfs_for_stage3",
+      "title": "hearthboot-guardian lib.rs preserves Stage 1 RawFsReport firmware/LUKS state into Stage 3",
+      "payload": {
+        "file": "hearthboot-guardian/src/lib.rs"
+      },
+      "expected": {
+        "rawfs_state_retained": true
+      },
+      "sha256": "a7ca8a96e5ec5d7c10bac7efc5a07800ad33dd9a86feb8804e2dd7c3790d2b36"
+    },
+    {
+      "id": "STTR_19",
+      "category": "2A_STTR",
+      "kind": "cv_fw_drift_secureboot_disabled",
+      "title": "EFI SecureBoot toggle (1 -> 0) triggers CV_FIRMWARE_BOOT_DRIFT CriticalCompromise",
+      "payload": {
+        "field": "efi_secure_boot",
+        "live": true,
+        "offline": false
+      },
+      "expected": {
+        "finding": "CV_FIRMWARE_BOOT_DRIFT"
+      },
+      "sha256": "7f33e82db38673fb3eeeed16f8aeed5bbaf17c3ca0e63ab722ca02fd97cfad40"
+    },
+    {
+      "id": "STTR_20",
+      "category": "2A_STTR",
+      "kind": "cv_fw_drift_efi_pk_changed",
+      "title": "Modified EFI Platform Key digest (efi_pk_sha256) triggers CV_FIRMWARE_BOOT_DRIFT",
+      "payload": {
+        "field": "efi_pk_sha256",
+        "drifted": true
+      },
+      "expected": {
+        "finding": "CV_FIRMWARE_BOOT_DRIFT"
+      },
+      "sha256": "736230959dc154d93d9c18f0d33cc9700036e81febb1c46db9aad40e45860462"
+    },
+    {
+      "id": "STTR_21",
+      "category": "2A_STTR",
+      "kind": "cv_fw_drift_efi_db_changed",
+      "title": "Modified EFI db signature database (efi_db_sha256) triggers CV_FIRMWARE_BOOT_DRIFT",
+      "payload": {
+        "field": "efi_db_sha256",
+        "drifted": true
+      },
+      "expected": {
+        "finding": "CV_FIRMWARE_BOOT_DRIFT"
+      },
+      "sha256": "e8c3c4d0c6b2c00e76b9b96ca5d6efb0b90ae0f3c82519f2949e7b3901403228"
+    },
+    {
+      "id": "STTR_22",
+      "category": "2A_STTR",
+      "kind": "cv_fw_drift_boot_order_hijacked",
+      "title": "Hijacked EFI BootOrder (efi_boot_order) triggers CV_FIRMWARE_BOOT_DRIFT",
+      "payload": {
+        "field": "efi_boot_order",
+        "live": [
+          "0001",
+          "0002"
+        ],
+        "offline": [
+          "0009",
+          "0001"
+        ]
+      },
+      "expected": {
+        "finding": "CV_FIRMWARE_BOOT_DRIFT"
+      },
+      "sha256": "2080ff9938c98767273c3582448a645af2c6049a79d3f03c6f0ec2f9c3a55e4a"
+    },
+    {
+      "id": "STTR_23",
+      "category": "2A_STTR",
+      "kind": "cv_fw_drift_luks_keyslot_added",
+      "title": "Rogue added LUKS active keyslot ([0] -> [0, 3]) triggers CV_FIRMWARE_BOOT_DRIFT",
+      "payload": {
+        "field": "luks_active_keyslots",
+        "live": [
+          0
+        ],
+        "offline": [
+          0,
+          3
+        ]
+      },
+      "expected": {
+        "finding": "CV_FIRMWARE_BOOT_DRIFT"
+      },
+      "sha256": "e1a3c03b0c6b1841c1522f151b9e0a7c3dfca6bb631a9140320ab46addf49cf6"
+    },
+    {
+      "id": "STTR_24",
+      "category": "2A_STTR",
+      "kind": "cv_fw_drift_luks_keyslot_swapped",
+      "title": "Unauthorized LUKS active keyslot swap ([0] -> [1]) triggers CV_FIRMWARE_BOOT_DRIFT",
+      "payload": {
+        "field": "luks_active_keyslots",
+        "live": [
+          0
+        ],
+        "offline": [
+          1
+        ]
+      },
+      "expected": {
+        "finding": "CV_FIRMWARE_BOOT_DRIFT"
+      },
+      "sha256": "4a2b818824980736159867c0dce3fef21e1b317d381b9da77bfbe6a73a2bac8a"
+    },
+    {
+      "id": "STTR_25",
+      "category": "2A_STTR",
+      "kind": "tier_a_dpkg_rust",
+      "title": "Rust hearth-crossview TIER_A_PREFIXES includes /var/lib/dpkg/",
+      "payload": {
+        "prefix": "/var/lib/dpkg/",
+        "impl": "rust"
+      },
+      "expected": {
+        "included": true
+      },
+      "sha256": "b2b92c76db64b47b3df27334e17dd205c5c51cefd8aedc0d2ff2047d43519fe1"
+    },
+    {
+      "id": "STTR_26",
+      "category": "2A_STTR",
+      "kind": "tier_a_dpkg_python",
+      "title": "Python crossview_snap.py TIER_A_PREFIXES includes /var/lib/dpkg/ (Rust<->Py parity)",
+      "payload": {
+        "prefix": "/var/lib/dpkg/",
+        "impl": "python"
+      },
+      "expected": {
+        "included": true
+      },
+      "sha256": "5b09c4c5181326450843b40bfb3e1bbab0151a985d5c98c7eff067fa175c50ac"
+    },
+    {
+      "id": "STTR_27",
+      "category": "2A_STTR",
+      "kind": "vpkg_forged_md5sums_defeated",
+      "title": "Trojanized /usr/bin/sudo + forged on-disk /var/lib/dpkg/info/sudo.md5sums fails cross-view",
+      "payload": {
+        "binary": "/usr/bin/sudo",
+        "forged_md5sums": true,
+        "external_anchor": false
+      },
+      "expected": {
+        "benign_update_suppressed": false
+      },
+      "sha256": "3e16035eb4bc76776ff2dc9539d51587126be9bdd88f291a851f5c6e6c07bd57"
+    },
+    {
+      "id": "STTR_28",
+      "category": "2A_STTR",
+      "kind": "vpkg_openpgp_v4_inrelease_verify",
+      "title": "Offline zero-unsafe OpenPGP v4 verifier authenticates signed Debian/Ubuntu InRelease",
+      "payload": {
+        "artifact": "InRelease",
+        "rfc": "RFC4880/9580",
+        "network": false
+      },
+      "expected": {
+        "verified": true
+      },
+      "sha256": "364b7122d0f6d8d4903c5987399f8f48f53c2de666516ab3fc0d41aafd990990"
+    },
+    {
+      "id": "STTR_29",
+      "category": "2A_STTR",
+      "kind": "vpkg_openpgp_v4_release_gpg_verify",
+      "title": "Offline OpenPGP v4 verifier authenticates detached Release + Release.gpg",
+      "payload": {
+        "artifact": "Release.gpg",
+        "detached": true,
+        "network": false
+      },
+      "expected": {
+        "verified": true
+      },
+      "sha256": "c2ecfd3cb6de56e9fa7e16017a873a159666e51f50bba9e2aa8c255903ec95b2"
+    },
+    {
+      "id": "STTR_30",
+      "category": "2A_STTR",
+      "kind": "vpkg_openpgp_rejects_bad_sig",
+      "title": "Tampered OpenPGP InRelease/Release.gpg signature rejected fail-closed",
+      "payload": {
+        "artifact": "InRelease",
+        "bitflip": true
+      },
+      "expected": {
+        "rejected": true
+      },
+      "sha256": "35d49d82a62f7acf5bae26472ece0e3dcd399455533ed26a392a7db3083191af"
+    },
+    {
+      "id": "STTR_31",
+      "category": "2A_STTR",
+      "kind": "vpkg_packages_digest_chain",
+      "title": "Signed Release SHA-256 manifest pins Packages / Packages.gz index integrity",
+      "payload": {
+        "chain": "Release->Packages.gz",
+        "alg": "SHA-256"
+      },
+      "expected": {
+        "pinned": true
+      },
+      "sha256": "a0422675cb2a5149b2e9798596e19d1b0bf429709358666e7e556f98e01889d9"
+    },
+    {
+      "id": "STTR_32",
+      "category": "2A_STTR",
+      "kind": "vpkg_deb_control_md5sums_verify",
+      "title": "Verified .deb archive control.tar md5sums authenticates updated binary digests",
+      "payload": {
+        "chain": "Packages->deb->control.tar->md5sums"
+      },
+      "expected": {
+        "verified": true
+      },
+      "sha256": "bc72af98709b41941a30772ca101cb6e5ebebb6f2df2adbac36cf27991c6ee7c"
+    },
+    {
+      "id": "STTR_33",
+      "category": "2A_STTR",
+      "kind": "vpkg_forged_packages_index_rejected",
+      "title": "Modified Packages index mismatching signed Release SHA-256 fails closed",
+      "payload": {
+        "chain": "Release->Packages",
+        "tampered_packages": true
+      },
+      "expected": {
+        "rejected": true
+      },
+      "sha256": "9dbe75ec22961fe797495cb0490acc5d0ba5b0e1c159bab0dd37ec66817b580f"
+    },
+    {
+      "id": "STTR_34",
+      "category": "2A_STTR",
+      "kind": "vpkg_crossview_uses_external_anchor",
+      "title": "hearth-crossview / hearthboot-guardian consumes external signed V_pkg anchor",
+      "payload": {
+        "crate": "hearth-crossview",
+        "anchor_source": "external_signed"
+      },
+      "expected": {
+        "anchored": true
+      },
+      "sha256": "790a82369e41cde3ff112ec25e304bc5fef057b6785be2f70193aeddcdb43dcc"
+    },
+    {
+      "id": "STTR_35",
+      "category": "2A_STTR",
+      "kind": "crossview_snap_tpm_module_stdlib",
+      "title": "Pure-stdlib TPM2 wire helper for crossview_snap.py uses zero external packages",
+      "payload": {
+        "module": "crossview_snap/tpm2_lsk",
+        "deps": "stdlib_only"
+      },
+      "expected": {
+        "pure_stdlib": true
+      },
+      "sha256": "60bd2ff83e9f08e7151b0c69aa92b3a9245da7313c7872ad6fd8da52639c67db"
+    },
+    {
+      "id": "STTR_36",
+      "category": "2A_STTR",
+      "kind": "crossview_snap_tpm_hmac_sequence",
+      "title": "Marshals TPM2_HMAC_Start + SequenceUpdate + SequenceComplete (or sealed Unseal)",
+      "payload": {
+        "commands": [
+          "TPM2_HMAC_Start",
+          "TPM2_SequenceUpdate",
+          "TPM2_SequenceComplete"
+        ]
+      },
+      "expected": {
+        "marshaled": true
+      },
+      "sha256": "e26035eba14f1d3519ce8082210ab6cf553a5da3b0d02b12f79c45cd01a28a44"
+    },
+    {
+      "id": "STTR_37",
+      "category": "2A_STTR",
+      "kind": "crossview_snap_sets_tpm_backed_true",
+      "title": "Hardware-signed live snapshot emits tpm_backed=True in signature metadata",
+      "payload": {
+        "device": "/dev/tpmrm0",
+        "provisioned": true
+      },
+      "expected": {
+        "tpm_backed": true
+      },
+      "sha256": "c131a550f7d2d3b07d2fafda0c2fbe86ebf79b1873d37c21d55bada2df885733"
+    },
+    {
+      "id": "STTR_38",
+      "category": "2A_STTR",
+      "kind": "crossview_snap_wire_exact_hmac",
+      "title": "Hardware-signed HMAC-SHA256-LSK verifies bit-for-bit against hearth-crossview",
+      "payload": {
+        "alg": "HMAC-SHA256-LSK",
+        "interop": "rust_hearth_crossview"
+      },
+      "expected": {
+        "wire_exact": true
+      },
+      "sha256": "876e2cd94cbfa70da2125846e5d242472cf100208176a9bfdc12bbb4f7d40818"
+    },
+    {
+      "id": "STTR_39",
+      "category": "2A_STTR",
+      "kind": "crossview_snap_tpm_device_validation",
+      "title": "Validates TPM device is root-owned non-symlink non-PTY S_ISCHR (rejects /dev/pts/*)",
+      "payload": {
+        "spoofed_device": "/dev/pts/3"
+      },
+      "expected": {
+        "rejected": true
+      },
+      "sha256": "b139b0bbe42ace386b43ad871e54928163bbff415c58bcf9e62b3141315b6f85"
+    },
+    {
+      "id": "STTR_40",
+      "category": "2A_STTR",
+      "kind": "crossview_snap_tpm_flush_context",
+      "title": "Flushes transient TPM2 HMAC sequence handle via TPM2_FlushContext after signing",
+      "payload": {
+        "cc": "0x00000165"
+      },
+      "expected": {
+        "flushed": true
+      },
+      "sha256": "3080be656dbce1d0bc5b8a2ec90555c75ab98d04174e8ebe978c9ff420b08c3e"
+    },
+    {
+      "id": "STTR_41",
+      "category": "2A_STTR",
+      "kind": "crossview_snap_require_tpm_flag",
+      "title": "crossview_snap.py --require-tpm fails closed when /dev/tpmrm0 is missing/unprovisioned",
+      "payload": {
+        "flag": "--require-tpm",
+        "tpm_present": false
+      },
+      "expected": {
+        "fail_closed": true
+      },
+      "sha256": "5ec4c2e8231ed286cb1fd0738d203099987128150e86a8146dc0514cb8e1b848"
+    },
+    {
+      "id": "STTR_42",
+      "category": "2A_STTR",
+      "kind": "crossview_snap_zero_secret_leak",
+      "title": "TPM2 hardware signing path never writes raw LSK plaintext to disk or logs",
+      "payload": {
+        "surface": "tpm2_lsk_sign"
+      },
+      "expected": {
+        "raw_key_written": false
+      },
+      "sha256": "b2387ecb2124727cd033008b9d99d70f6f411b39ec6d277a8481c93f6d5706b4"
+    },
+    {
+      "id": "STTR_43",
+      "category": "2A_STTR",
+      "kind": "rawfs_forbid_unsafe_maintained",
+      "title": "hearth-rawfs maintains #![forbid(unsafe_code)] across Btrfs/XFS/LUKS parsers",
+      "payload": {
+        "crate": "hearth-rawfs"
+      },
+      "expected": {
+        "forbid_unsafe": true
+      },
+      "sha256": "1a22c1bc898101cc3d0047643f8dee8611b0eed92fd0aba0d9cfabc8180cfb72"
+    },
+    {
+      "id": "STTR_44",
+      "category": "2A_STTR",
+      "kind": "rawfs_btrfs_superblock_csum",
+      "title": "hearth-rawfs parses Btrfs superblock (0x10000, _BHRfS_M) & validates CRC32C/SHA-256",
+      "payload": {
+        "fs": "btrfs",
+        "magic": "_BHRfS_M",
+        "offset": 65536
+      },
+      "expected": {
+        "parsed": true
+      },
+      "sha256": "6c4c4edcfdf0ba5a85a6c95665fbec44acd3fd5e9dfc36cb394ecce62d234ce5"
+    },
+    {
+      "id": "STTR_45",
+      "category": "2A_STTR",
+      "kind": "rawfs_btrfs_chunk_translation",
+      "title": "Btrfs parser translates logical->physical addresses via sys_chunk_array & Chunk Tree",
+      "payload": {
+        "fs": "btrfs",
+        "feature": "chunk_translation"
+      },
+      "expected": {
+        "translated": true
+      },
+      "sha256": "e44e627e30f22ca0bacb96f8c43f63f612ce8f12ca049209ba81a8545b7f6bf3"
+    },
+    {
+      "id": "STTR_46",
+      "category": "2A_STTR",
+      "kind": "rawfs_btrfs_btree_inodes_extents",
+      "title": "Btrfs B-tree parser decodes INODE_ITEM, DIR_ITEM, XATTR_ITEM, and EXTENT_DATA",
+      "payload": {
+        "fs": "btrfs",
+        "items": [
+          "INODE_ITEM",
+          "DIR_ITEM",
+          "XATTR_ITEM",
+          "EXTENT_DATA"
+        ]
+      },
+      "expected": {
+        "decoded": true
+      },
+      "sha256": "a96bdfe7ac16e892b2be2fd05194975ee4fb8020fbc8f320d93071ba4889e3fa"
+    },
+    {
+      "id": "STTR_47",
+      "category": "2A_STTR",
+      "kind": "rawfs_btrfs_cycle_proof",
+      "title": "Btrfs B-tree traversal enforces VisitedBitSet bounds against cyclic forged images",
+      "payload": {
+        "fs": "btrfs",
+        "adversarial": "cyclic_btree"
+      },
+      "expected": {
+        "terminates_safely": true
+      },
+      "sha256": "27a9f8ec122f83666c5ecef1c25d06ce6f9a391d17c563c7eb847d5c86c8d98f"
+    },
+    {
+      "id": "STTR_48",
+      "category": "2A_STTR",
+      "kind": "rawfs_xfs_superblock_v4_v5",
+      "title": "hearth-rawfs parses XFS v4/v5 big-endian superblock (XFSB) & CRC32C checksum",
+      "payload": {
+        "fs": "xfs",
+        "magic": "XFSB",
+        "versions": [
+          4,
+          5
+        ]
+      },
+      "expected": {
+        "parsed": true
+      },
+      "sha256": "3f3ea79044d603294b3a5ef00cc6d7398a70e4e3c4693bb869a00dd5b0963ae1"
+    },
+    {
+      "id": "STTR_49",
+      "category": "2A_STTR",
+      "kind": "rawfs_xfs_agf_agi_unlinked",
+      "title": "XFS parser inspects AGF/AGI headers including agi_unlinked[64] orphan inode buckets",
+      "payload": {
+        "fs": "xfs",
+        "feature": "agi_unlinked"
+      },
+      "expected": {
+        "orphans_audited": true
+      },
+      "sha256": "c877f090ffac99cb4b54b5b749cae7f3adb2d09c59528a3daa2bc25f7ea0eabe"
+    },
+    {
+      "id": "STTR_50",
+      "category": "2A_STTR",
+      "kind": "rawfs_xfs_inodes_bmbt_extents",
+      "title": "XFS parser decodes v2/v3 inodes, shortform/block dirs, and 128-bit BMBT extents",
+      "payload": {
+        "fs": "xfs",
+        "feature": "bmbt_extents"
+      },
+      "expected": {
+        "decoded": true
+      },
+      "sha256": "cd319fae37e15d343719fbb9d1414a78c1dc36c84539db9527633e6f9b3e93bd"
+    },
+    {
+      "id": "STTR_51",
+      "category": "2A_STTR",
+      "kind": "rawfs_xfs_cycle_proof",
+      "title": "XFS B+tree & AGI traversal enforces VisitedBitSet bounds against crafted cycles",
+      "payload": {
+        "fs": "xfs",
+        "adversarial": "cyclic_bmbt"
+      },
+      "expected": {
+        "terminates_safely": true
+      },
+      "sha256": "c9d827980734bbb38ecbaf5aa00d82447a6a39d3e5155d6036f2353a671a3da3"
+    },
+    {
+      "id": "STTR_52",
+      "category": "2A_STTR",
+      "kind": "rawfs_luks1_header_keyslots",
+      "title": "hearth-rawfs parses LUKS1 592 B binary header and active keyslot indices",
+      "payload": {
+        "fs": "luks1",
+        "header_bytes": 592
+      },
+      "expected": {
+        "keyslots_extracted": true
+      },
+      "sha256": "fda521e26890366c424ed4ebd1faa50d7f6edf18a246637a5713a17059da1e5b"
+    },
+    {
+      "id": "STTR_53",
+      "category": "2A_STTR",
+      "kind": "rawfs_luks2_primary_secondary_sha256",
+      "title": "hearth-rawfs validates LUKS2 4096 B primary+secondary headers, SHA-256 & divergence",
+      "payload": {
+        "fs": "luks2",
+        "header_bytes": 4096,
+        "checksum": "SHA-256"
+      },
+      "expected": {
+        "validated": true
+      },
+      "sha256": "4abf0895bf9bf3ea5bdc1ca123dced0b9a2f66b680a2ca500bacb3f7762f9569"
+    },
+    {
+      "id": "STTR_54",
+      "category": "2A_STTR",
+      "kind": "rawfs_luks2_json_keyslots_tokens",
+      "title": "LUKS2 JSON parser extracts luks_active_keyslots, segments, digests & systemd-tpm2 tokens",
+      "payload": {
+        "fs": "luks2",
+        "json_fields": [
+          "keyslots",
+          "segments",
+          "digests",
+          "tokens"
+        ]
+      },
+      "expected": {
+        "extracted": true
+      },
+      "sha256": "b72b37b5232fce4c03ae3aeeb4c90ab260780604b380d9d7fc79edba707d10f2"
+    },
+    {
+      "id": "STTR_55",
+      "category": "2A_STTR",
+      "kind": "rawfs_luks_weak_kdf_audit",
+      "title": "LUKS parser flags weak/downgraded KDF parameters and header backup divergence",
+      "payload": {
+        "fs": "luks2",
+        "adversarial": "weak_kdf_or_divergence"
+      },
+      "expected": {
+        "flagged": true
+      },
+      "sha256": "e91ecb8cb5660d6a22501a3d6f9ab8017fbbc76f2f15c773a20e8fbd0abf4805"
+    },
+    {
+      "id": "STTR_56",
+      "category": "2A_STTR",
+      "kind": "rawfs_luks_locked_payload_fail_closed",
+      "title": "Locked LUKS1/LUKS2 payload emits explicit fail-closed coverage gap",
+      "payload": {
+        "fs": "luks2",
+        "unlocked": false
+      },
+      "expected": {
+        "coverage_gap_emitted": true
+      },
+      "sha256": "15545e8e0e1e22d5ec1405a1d9999362543c66793a4007e7e7b44af8dcef471d"
+    },
+    {
+      "id": "SZPR_01",
+      "category": "2B_SZPR",
+      "kind": "zone_cli_subcommand_run",
+      "title": "hearth-ctl exposes unprivileged `run --zone dev|agent` CLI subcommand",
+      "payload": {
+        "cmd": [
+          "hearth-ctl",
+          "run",
+          "--zone",
+          "dev"
+        ]
+      },
+      "expected": {
+        "supported": true
+      },
+      "sha256": "7686830aa56a5a02bafadfa5013945385ebba5e9404bf8ce8db5bd5a6fadcede"
+    },
+    {
+      "id": "SZPR_02",
+      "category": "2B_SZPR",
+      "kind": "zone_rejects_home_root",
+      "title": "`hearth-ctl run --zone` rejects $HOME as project root fail-closed",
+      "payload": {
+        "project_root": "$HOME",
+        "zone": "agent"
+      },
+      "expected": {
+        "rejected": true
+      },
+      "sha256": "ae2625327857d1e712ffe7a5e791cb2c98fea61145013220e66c31e1f6a500d0"
+    },
+    {
+      "id": "SZPR_03",
+      "category": "2B_SZPR",
+      "kind": "zone_rejects_slash_root",
+      "title": "`hearth-ctl run --zone` rejects / (and system roots) as project root fail-closed",
+      "payload": {
+        "project_root": "/",
+        "zone": "dev"
+      },
+      "expected": {
+        "rejected": true
+      },
+      "sha256": "8959514d63551a8754e0517a6f6039cf4440ec6e4cff4bd18e31106c4ed6a6d5"
+    },
+    {
+      "id": "SZPR_04",
+      "category": "2B_SZPR",
+      "kind": "zone_landlock_blocks_ssh",
+      "title": "Positive Landlock allowlist enforces EACCES on ~/.ssh inside dev/agent zones",
+      "payload": {
+        "target": "~/.ssh/id_ed25519",
+        "zone": "agent"
+      },
+      "expected": {
+        "eacces": true
+      },
+      "sha256": "70b0c80b69310943207cc38a1ae60b87008d3cdbb8d78c8364faefba23cbbe69"
+    },
+    {
+      "id": "SZPR_05",
+      "category": "2B_SZPR",
+      "kind": "zone_landlock_blocks_gnupg",
+      "title": "Positive Landlock allowlist enforces EACCES on ~/.gnupg inside dev/agent zones",
+      "payload": {
+        "target": "~/.gnupg/secring.gpg",
+        "zone": "agent"
+      },
+      "expected": {
+        "eacces": true
+      },
+      "sha256": "5e86b6d0b74a506f103f020b805e1b375157b80e91f48c5a05516dd36e85d0dc"
+    },
+    {
+      "id": "SZPR_06",
+      "category": "2B_SZPR",
+      "kind": "zone_landlock_blocks_cloud",
+      "title": "Positive Landlock allowlist enforces EACCES on ~/.aws, ~/.kube, ~/.azure, gcloud",
+      "payload": {
+        "targets": [
+          "~/.aws",
+          "~/.kube",
+          "~/.azure",
+          "~/.config/gcloud"
+        ],
+        "zone": "agent"
+      },
+      "expected": {
+        "eacces": true
+      },
+      "sha256": "7f84d2de49bec35c5694cf35e4848f4784a9cc96dbf2d623704c84993957eca0"
+    },
+    {
+      "id": "SZPR_07",
+      "category": "2B_SZPR",
+      "kind": "zone_landlock_blocks_browsers",
+      "title": "Positive Landlock allowlist enforces EACCES on browser profiles (Firefox/Chrome/Brave)",
+      "payload": {
+        "targets": [
+          "~/.mozilla/firefox",
+          "~/.config/chromium",
+          "~/.config/google-chrome"
+        ],
+        "zone": "agent"
+      },
+      "expected": {
+        "eacces": true
+      },
+      "sha256": "9bc133aadbbf471211ce790937ca9a24779fba3f9364d564222bfa4038db7c2c"
+    },
+    {
+      "id": "SZPR_08",
+      "category": "2B_SZPR",
+      "kind": "zone_landlock_blocks_hearth_state",
+      "title": "Positive Landlock allowlist enforces EACCES on ~/.local/state/hearthav",
+      "payload": {
+        "target": "~/.local/state/hearthav",
+        "zone": "dev"
+      },
+      "expected": {
+        "eacces": true
+      },
+      "sha256": "0d55ad3a6a13c498f799ad2462839af51e5ed206908928b1ae9fe5d4a0446990"
+    },
+    {
+      "id": "SZPR_09",
+      "category": "2B_SZPR",
+      "kind": "zone_env_sanitization",
+      "title": "Zone launcher strips secret env vars (AWS_*, GITHUB_TOKEN, OPENAI_API_KEY, LD_PRELOAD)",
+      "payload": {
+        "stripped": [
+          "AWS_SECRET_ACCESS_KEY",
+          "GITHUB_TOKEN",
+          "OPENAI_API_KEY",
+          "LD_PRELOAD"
+        ]
+      },
+      "expected": {
+        "sanitized": true
+      },
+      "sha256": "fe1bda9f9eff08722b94441bd43508bfe065162fee00b018157f4791a538ee73"
+    },
+    {
+      "id": "SZPR_10",
+      "category": "2B_SZPR",
+      "kind": "zone_preserves_project_rwx_tty",
+      "title": "Zone launcher preserves <PROJECT> RWX, interactive TTYs, and dev Wayland/toolchains",
+      "payload": {
+        "zone": "dev",
+        "project_rwx": true,
+        "tty": true
+      },
+      "expected": {
+        "preserved": true
+      },
+      "sha256": "94ac846ee882449f1f4cda23012761ae5a031d7d94c3bccecd603021f07b12d5"
+    },
+    {
+      "id": "SZPR_11",
+      "category": "2B_SZPR",
+      "kind": "zone_dns_wildcard_suffix_allowlist",
+      "title": "hearth-dns validates & enforces wildcard DNS suffix allowlists (*.crates.io, *.github.com)",
+      "payload": {
+        "suffixes": [
+          "*.crates.io",
+          "*.github.com",
+          "*.pypi.org",
+          "*.npmjs.org"
+        ]
+      },
+      "expected": {
+        "enforced": true
+      },
+      "sha256": "398706f2fe5296ac3b578659a6d9921f5fcd30b3426e0ada3294fb4a63c53933"
+    },
+    {
+      "id": "SZPR_12",
+      "category": "2B_SZPR",
+      "kind": "zone_dns_rejects_broad_wildcard",
+      "title": "hearth-dns rejects overly broad wildcard suffixes (*, *.com, *.io, public TLDs)",
+      "payload": {
+        "invalid_suffixes": [
+          "*",
+          "*.com",
+          "*.io",
+          "*.org"
+        ]
+      },
+      "expected": {
+        "rejected": true
+      },
+      "sha256": "41032e203f637a3e25e02a9afd026cc41bebb2b599eeada838c7742a81299eb8"
+    },
+    {
+      "id": "SZPR_13",
+      "category": "2B_SZPR",
+      "kind": "zone_dns_blocks_doh_imds_private",
+      "title": "Zone DNS/egress blocks DoH resolvers, 169.254.169.254 IMDS & private/loopback rebinding",
+      "payload": {
+        "blocked_targets": [
+          "dns.google",
+          "169.254.169.254",
+          "10.0.0.1",
+          "127.0.0.1"
+        ]
+      },
+      "expected": {
+        "blocked": true
+      },
+      "sha256": "86b9a1b737e55e44fceacc6904824133478a5d6e23519241b2f2a1e446370147"
+    },
+    {
+      "id": "SZPR_14",
+      "category": "2B_SZPR",
+      "kind": "zone_af_unix_dev_vs_agent",
+      "title": "isolation.h / net_lsm.bpf.c differentiates dev (ZONE_ALLOW_UNIX|LOOPBACK) vs agent (deny)",
+      "payload": {
+        "dev_flags": [
+          "ZONE_ALLOW_UNIX",
+          "ZONE_ALLOW_LOOPBACK_BIND"
+        ],
+        "agent_flags": 0
+      },
+      "expected": {
+        "differentiated": true
+      },
+      "sha256": "b25f55fe2045f27b016f7c91925eea32ce455daad079f37b2973194d22042854"
+    },
+    {
+      "id": "SZPR_15",
+      "category": "2B_SZPR",
+      "kind": "zone_ephemeral_pidfd_reap",
+      "title": "Ephemeral zone reaps deterministically on exit via pidfd/EOF with 0 Hz polling",
+      "payload": {
+        "reap_mechanism": "pidfd_or_eof"
+      },
+      "expected": {
+        "zero_idle_wakes": true
+      },
+      "sha256": "00a64711a8d0746fc44c986fb8e5503c06c5708f6da2aa48b8bbca5f9b278c49"
+    },
+    {
+      "id": "SZPR_16",
+      "category": "2B_SZPR",
+      "kind": "zone_works_without_userns",
+      "title": "Positive Landlock enforces full credential isolation even when userns is restricted",
+      "payload": {
+        "userns_restricted": true
+      },
+      "expected": {
+        "landlock_enforced": true
+      },
+      "sha256": "9dcf72c4b0b6ea48866e5b65d33af074d5b08e9ea71aaa3a9a4111a488bd7d2d"
+    },
+    {
+      "id": "SZPR_17",
+      "category": "2B_SZPR",
+      "kind": "benign_role_build_cred_egress_revoked_py",
+      "title": "Python HearthMesh revokes BenignRole::Build discount on cred-read + egress -> R3",
+      "payload": {
+        "role": "build",
+        "planes": [
+          "kernel:credential",
+          "network:exfil_c2"
+        ],
+        "impl": "python"
+      },
+      "expected": {
+        "discount_revoked": true,
+        "min_level": 3
+      },
+      "sha256": "20219d617c81dd7e78c8d0fbb9023adf4fce66169f0f16767bc3cc9c02cbc439"
+    },
+    {
+      "id": "SZPR_18",
+      "category": "2B_SZPR",
+      "kind": "benign_role_ide_cred_egress_revoked_py",
+      "title": "Python HearthMesh revokes BenignRole::Ide discount on cred-read + egress -> R3",
+      "payload": {
+        "role": "ide",
+        "planes": [
+          "kernel:credential",
+          "network:exfil_c2"
+        ],
+        "impl": "python"
+      },
+      "expected": {
+        "discount_revoked": true,
+        "min_level": 3
+      },
+      "sha256": "5364571c25c1e646235e6b677fd40c0334dd81237d056c5b7524e4892a85d8cb"
+    },
+    {
+      "id": "SZPR_19",
+      "category": "2B_SZPR",
+      "kind": "benign_role_browser_persist_revoked_py",
+      "title": "Python HearthMesh revokes BenignRole::Browser discount on persistence write -> R3",
+      "payload": {
+        "role": "browser",
+        "planes": [
+          "kernel:persistence",
+          "network:exfil_c2"
+        ],
+        "impl": "python"
+      },
+      "expected": {
+        "discount_revoked": true,
+        "min_level": 3
+      },
+      "sha256": "0697ca4c00cbb496f39ee4fcca340b7fa98d080a551a51e8a6a76d2a987117a4"
+    },
+    {
+      "id": "SZPR_20",
+      "category": "2B_SZPR",
+      "kind": "benign_role_container_cred_egress_revoked_py",
+      "title": "Python HearthMesh revokes BenignRole::Container discount on cred-read + egress -> R3",
+      "payload": {
+        "role": "container",
+        "planes": [
+          "kernel:credential",
+          "network:exfil_c2"
+        ],
+        "impl": "python"
+      },
+      "expected": {
+        "discount_revoked": true,
+        "min_level": 3
+      },
+      "sha256": "1937f3e9be0d29447d1346861285a8b4c614387e46958049355115c872648f61"
+    },
+    {
+      "id": "SZPR_21",
+      "category": "2B_SZPR",
+      "kind": "benign_role_revoked_sticky_subsequent_py",
+      "title": "Sticky discount_revoked stays latched on all subsequent events for same process",
+      "payload": {
+        "role": "build",
+        "subsequent_event": true,
+        "impl": "python"
+      },
+      "expected": {
+        "remains_revoked": true
+      },
+      "sha256": "a9564bcd79523b71298def8b01415b5b089b149a89fe61989023746b8e3d49cc"
+    },
+    {
+      "id": "SZPR_22",
+      "category": "2B_SZPR",
+      "kind": "benign_role_build_cred_egress_revoked_rust",
+      "title": "Rust hearth-fusion MeshEngine revokes Build/Ide/Browser/Container discount -> R3",
+      "payload": {
+        "roles": [
+          "Build",
+          "Ide",
+          "Browser",
+          "Container"
+        ],
+        "impl": "rust"
+      },
+      "expected": {
+        "discount_revoked": true,
+        "min_level": 3
+      },
+      "sha256": "34c349d2854ec77a735574347992f2d9f5b9977dcaa1688d95020b921df8f2a7"
+    },
+    {
+      "id": "SZPR_23",
+      "category": "2B_SZPR",
+      "kind": "benign_role_rust_python_parity",
+      "title": "Rust hearth-fusion & Python hearth_mesh.py share bit-exact revocation semantics",
+      "payload": {
+        "impl": "rust_python_parity"
+      },
+      "expected": {
+        "parity": true
+      },
+      "sha256": "550176e602fb896d760faa30f207264f0c7e71dcef7e152497988eaf04770d0e"
+    },
+    {
+      "id": "SZPR_24",
+      "category": "2B_SZPR",
+      "kind": "benign_role_zero_byte_ram_delta",
+      "title": "EntityState::discount_revoked uses existing struct padding (0 B extra RAM delta)",
+      "payload": {
+        "struct": "EntityState",
+        "extra_bytes": 0
+      },
+      "expected": {
+        "zero_byte_delta": true
+      },
+      "sha256": "1816e97664c99c320cefb732dc27f928f6e19280cddbee6f0cc9b08de5bbffa6"
+    },
+    {
+      "id": "SZPR_25",
+      "category": "2B_SZPR",
+      "kind": "benign_role_build_persist_revoked_py",
+      "title": "Compromised cargo/pytest/npm (Build) persistence write trips discount_revoked -> R3",
+      "payload": {
+        "role": "build",
+        "planes": [
+          "kernel:persistence",
+          "static:execution"
+        ],
+        "impl": "python"
+      },
+      "expected": {
+        "discount_revoked": true,
+        "min_level": 3
+      },
+      "sha256": "46e1ace3aa654ce44dca9110cdc8cc069f1ad1a8bc87bc3a1b7a78fe44ba9920"
+    },
+    {
+      "id": "SZPR_26",
+      "category": "2B_SZPR",
+      "kind": "benign_role_ide_persist_revoked_py",
+      "title": "Compromised IDE (Ide) persistence write trips discount_revoked -> R3",
+      "payload": {
+        "role": "ide",
+        "planes": [
+          "kernel:persistence",
+          "static:execution"
+        ],
+        "impl": "python"
+      },
+      "expected": {
+        "discount_revoked": true,
+        "min_level": 3
+      },
+      "sha256": "5fa99e902504a4e9545ef3489b3967d9ddd758c1b2f29bae17fe07f0a6ada812"
+    },
+    {
+      "id": "SZPR_27",
+      "category": "2B_SZPR",
+      "kind": "esys_hearthd_no_silent_drop",
+      "title": "hearthd/src/service.rs emits ledger+client alert on mesh.esys_advisory_only (no drop at < 3)",
+      "payload": {
+        "file": "hearthd/src/service.rs",
+        "rule": "mesh.esys_advisory_only"
+      },
+      "expected": {
+        "alert_emitted": true
+      },
+      "sha256": "53484e99cfea148b11d8546740e38baa6dfd3a25ed9caaf9a7026190601c1b12"
+    },
+    {
+      "id": "SZPR_28",
+      "category": "2B_SZPR",
+      "kind": "esys_ingest_raw_strips_inline_py",
+      "title": "Python hearth_mesh.py::ingest_raw() strips untrusted inline benign_role='esys'",
+      "payload": {
+        "method": "ingest_raw",
+        "benign_role": "esys",
+        "impl": "python"
+      },
+      "expected": {
+        "esys_stripped": true
+      },
+      "sha256": "0b9e7ec6fdc49e1a04a3b4f29c863b6b7d01d0a24ff5794965658af5aa3c0aa5"
+    },
+    {
+      "id": "SZPR_29",
+      "category": "2B_SZPR",
+      "kind": "esys_ingest_raw_strips_inline_rust",
+      "title": "Rust hearth-fusion prevents untrusted inline BenignRole::Esys spoofing",
+      "payload": {
+        "method": "ingest",
+        "benign_role": "Esys",
+        "impl": "rust"
+      },
+      "expected": {
+        "esys_stripped": true
+      },
+      "sha256": "031fad48582b969e15cb97012cdf677e2fc5c89889386d0d9e5dff4040b3c176"
+    },
+    {
+      "id": "SZPR_30",
+      "category": "2B_SZPR",
+      "kind": "esys_read_proc_exe_root_nonwritable",
+      "title": "_read_proc_exe() verifies st_uid == 0 and (st_mode & 0o022) == 0 before trusting path",
+      "payload": {
+        "func": "_read_proc_exe",
+        "require_root": true,
+        "forbid_write_bits": "0o022"
+      },
+      "expected": {
+        "verified": true
+      },
+      "sha256": "97d340ee1d4026a381dcf86575b781bcd0126a4a377e6272f6d7736c487ab7a8"
+    },
+    {
+      "id": "SZPR_31",
+      "category": "2B_SZPR",
+      "kind": "esys_merge_no_cross_pid_laundering_py",
+      "title": "Python _merge_entity_into() prevents cross-PID esys_protected laundering",
+      "payload": {
+        "func": "_merge_entity_into",
+        "src_pid": 101,
+        "dst_pid": 202,
+        "impl": "python"
+      },
+      "expected": {
+        "laundered": false
+      },
+      "sha256": "d0afe61c9d3504b72d01c6bce0d4160c2b61d837b217367cf18ccdbeb3e2f964"
+    },
+    {
+      "id": "SZPR_32",
+      "category": "2B_SZPR",
+      "kind": "esys_merge_no_cross_pid_laundering_rust",
+      "title": "Rust merge_entity_into() prevents cross-PID esys_protected laundering",
+      "payload": {
+        "func": "merge_entity_into",
+        "src_pid": 101,
+        "dst_pid": 202,
+        "impl": "rust"
+      },
+      "expected": {
+        "laundered": false
+      },
+      "sha256": "e0c341ab40c6cfc8070feeba2f7d9d60cd36bf27b2714ab2366593c59f004eae"
+    },
+    {
+      "id": "SZPR_33",
+      "category": "2B_SZPR",
+      "kind": "esys_observation_from_alert_no_spoof",
+      "title": "observation_from_alert() rejects spoofed esys role from user-writable path",
+      "payload": {
+        "exe": "/tmp/gnome-shell",
+        "benign_role": "esys"
+      },
+      "expected": {
+        "esys_granted": false
+      },
+      "sha256": "460d18ccd54e060c8b34c4f18ef4bcbf7de73ac0bc7f7ee354554552de43e7f8"
+    },
+    {
+      "id": "SZPR_34",
+      "category": "2B_SZPR",
+      "kind": "esys_still_withholds_autokill",
+      "title": "Verified root-owned E_sys emits mesh.esys_advisory_only while withholding autokill",
+      "payload": {
+        "exe": "/usr/bin/gnome-shell",
+        "root_owned": true
+      },
+      "expected": {
+        "advisory_only": true,
+        "max_level": 2
+      },
+      "sha256": "e94bd172aba7d04be67548135c7f1d2100a9d5a1f084e0d5984846ddd1d58317"
+    },
+    {
+      "id": "SZPR_35",
+      "category": "2B_SZPR",
+      "kind": "startup_desktop_applications",
+      "title": "policy.h write-protects .local/share/applications/*.desktop as STARTUP",
+      "payload": {
+        "rel_path": ".local/share/applications/evil.desktop",
+        "writing": true
+      },
+      "expected": {
+        "scope": "STARTUP"
+      },
+      "sha256": "85b3522a50e3470a28f6f5ac37994ffa972bc010c61faf5f1a7b522a2aab1f68"
+    },
+    {
+      "id": "SZPR_36",
+      "category": "2B_SZPR",
+      "kind": "startup_mimeapps_list",
+      "title": "policy.h write-protects .config/mimeapps.list as STARTUP",
+      "payload": {
+        "rel_path": ".config/mimeapps.list",
+        "writing": true
+      },
+      "expected": {
+        "scope": "STARTUP"
+      },
+      "sha256": "2f2461deeabc5ae9051dca1b625e2fd858dccbdb738b621d17ea8c5836fe4ebf"
+    },
+    {
+      "id": "SZPR_37",
+      "category": "2B_SZPR",
+      "kind": "startup_systemd_user_generators",
+      "title": "policy.h write-protects systemd/user-generators as STARTUP",
+      "payload": {
+        "rel_path": ".config/systemd/user-generators/gen",
+        "writing": true
+      },
+      "expected": {
+        "scope": "STARTUP"
+      },
+      "sha256": "c1e19ee70eade7c5c9d300775997eb0523328ac8c68e9749b64012409824bfcb"
+    },
+    {
+      "id": "SZPR_38",
+      "category": "2B_SZPR",
+      "kind": "startup_fish_conf_d",
+      "title": "policy.h write-protects .config/fish/conf.d as STARTUP",
+      "payload": {
+        "rel_path": ".config/fish/conf.d/hook.fish",
+        "writing": true
+      },
+      "expected": {
+        "scope": "STARTUP"
+      },
+      "sha256": "cb584d3f637734affca17018702e1ad776cbc1b30c1813da3d0090582a1d56a9"
+    },
+    {
+      "id": "SZPR_39",
+      "category": "2B_SZPR",
+      "kind": "startup_gitconfig",
+      "title": "policy.h write-protects .gitconfig (and .config/git/config) as STARTUP",
+      "payload": {
+        "rel_path": ".gitconfig",
+        "writing": true
+      },
+      "expected": {
+        "scope": "STARTUP"
+      },
+      "sha256": "60febbc748a2bf5d4a1c0dee11c0638c9f52a0a5ecdd3a352491d44f0d46dc08"
+    },
+    {
+      "id": "SZPR_40",
+      "category": "2B_SZPR",
+      "kind": "startup_python_pth_sitecustomize",
+      "title": "policy.h / gate.bpf.c write-protects site-packages/*.pth & sitecustomize.py as STARTUP",
+      "payload": {
+        "rel_path": ".local/lib/python3.12/site-packages/zz.pth",
+        "writing": true
+      },
+      "expected": {
+        "scope": "STARTUP"
+      },
+      "sha256": "c29df265e9507c631954365fd8e13830ed9a045352e4b86778a5aa190061f91f"
+    },
+    {
+      "id": "SZPR_41",
+      "category": "2B_SZPR",
+      "kind": "startup_mozilla_native_messaging",
+      "title": "policy.h checks .mozilla/native-messaging-hosts BEFORE BROWSER -> STARTUP",
+      "payload": {
+        "rel_path": ".mozilla/native-messaging-hosts/evil.json",
+        "writing": true
+      },
+      "expected": {
+        "scope": "STARTUP",
+        "before_browser": true
+      },
+      "sha256": "120834a7c017ad24e4dad97230db23a438810f3de68ae9eaf9d7ec670d4507b1"
+    },
+    {
+      "id": "SZPR_42",
+      "category": "2B_SZPR",
+      "kind": "startup_chromium_native_messaging",
+      "title": "policy.h checks Chromium/Chrome/Brave NativeMessagingHosts BEFORE BROWSER -> STARTUP",
+      "payload": {
+        "rel_path": ".config/chromium/NativeMessagingHosts/evil.json",
+        "writing": true
+      },
+      "expected": {
+        "scope": "STARTUP",
+        "before_browser": true
+      },
+      "sha256": "63f5af11596f1322029b440204e3085441faecf4d00de035acd4f75b9172fe31"
+    },
+    {
+      "id": "SZPR_43",
+      "category": "2B_SZPR",
+      "kind": "startup_dconf_user",
+      "title": "policy.h write-protects .config/dconf as STARTUP",
+      "payload": {
+        "rel_path": ".config/dconf/user",
+        "writing": true
+      },
+      "expected": {
+        "scope": "STARTUP"
+      },
+      "sha256": "bd3d6f20a7e8e741cd25fffb9b0425f79f03d5681f2db40b6c19c06c39c1caa5"
+    },
+    {
+      "id": "SZPR_44",
+      "category": "2B_SZPR",
+      "kind": "startup_podman_quadlets",
+      "title": "policy.h write-protects .config/containers/systemd (Podman Quadlets) as STARTUP",
+      "payload": {
+        "rel_path": ".config/containers/systemd/backdoor.container",
+        "writing": true
+      },
+      "expected": {
+        "scope": "STARTUP"
+      },
+      "sha256": "319f2e33b377e1328fb8701a3a659c943c01295695486fa52df35717b4c55579"
+    },
+    {
+      "id": "SZPR_45",
+      "category": "2B_SZPR",
+      "kind": "startup_gnome_shell_extensions",
+      "title": "policy.h write-protects .local/share/gnome-shell/extensions (E_sys plugin) as STARTUP",
+      "payload": {
+        "rel_path": ".local/share/gnome-shell/extensions/ext@example/extension.js",
+        "writing": true
+      },
+      "expected": {
+        "scope": "STARTUP"
+      },
+      "sha256": "ce194d2ad02fe8bf8880f5062c73c04f2f8531c68b9f22cffe3fff0e12ada7cc"
+    },
+    {
+      "id": "SZPR_46",
+      "category": "2B_SZPR",
+      "kind": "startup_cargo_config_toml",
+      "title": "policy.h write-protects .cargo/config.toml as STARTUP",
+      "payload": {
+        "rel_path": ".cargo/config.toml",
+        "writing": true
+      },
+      "expected": {
+        "scope": "STARTUP"
+      },
+      "sha256": "223b4f05c46560aec23eb0e5e795337dd30fff595ecca143d0276dd74e869144"
+    },
+    {
+      "id": "SZPR_47",
+      "category": "2B_SZPR",
+      "kind": "startup_pip_conf",
+      "title": "policy.h write-protects .config/pip/pip.conf as STARTUP",
+      "payload": {
+        "rel_path": ".config/pip/pip.conf",
+        "writing": true
+      },
+      "expected": {
+        "scope": "STARTUP"
+      },
+      "sha256": "99ab4ba4cb5edb08471ab9f37199e8a0f5df46485f261f28c5f1d77401fef7f3"
+    },
+    {
+      "id": "SZPR_48",
+      "category": "2B_SZPR",
+      "kind": "startup_uv_toml",
+      "title": "policy.h write-protects .config/uv/uv.toml as STARTUP",
+      "payload": {
+        "rel_path": ".config/uv/uv.toml",
+        "writing": true
+      },
+      "expected": {
+        "scope": "STARTUP"
+      },
+      "sha256": "c2cc7f41de3a69a7ee8bd58884ab3353f5f3d782f69360e1970fcfe3920394ff"
+    },
+    {
+      "id": "SZPR_49",
+      "category": "2B_SZPR",
+      "kind": "startup_yarnrc_yml",
+      "title": "policy.h write-protects .yarnrc.yml as STARTUP",
+      "payload": {
+        "rel_path": ".yarnrc.yml",
+        "writing": true
+      },
+      "expected": {
+        "scope": "STARTUP"
+      },
+      "sha256": "ae1ab85232bb60910e95480983d1aaa424b2234d8490f09c06fd3ca785df9bdb"
+    },
+    {
+      "id": "SZPR_50",
+      "category": "2B_SZPR",
+      "kind": "startup_vscode_tasks_json",
+      "title": "policy.h write-protects .config/Code/User/tasks.json as STARTUP",
+      "payload": {
+        "rel_path": ".config/Code/User/tasks.json",
+        "writing": true
+      },
+      "expected": {
+        "scope": "STARTUP"
+      },
+      "sha256": "c3c60842283ae623e78d2e79819d9abdbfc078f7114d412d7305e336454ef8e1"
+    },
+    {
+      "id": "SZPR_51",
+      "category": "2B_SZPR",
+      "kind": "labels_rs_sensor_policy_parity_and_caps",
+      "title": "labels.rs (<=128 LABELS, <=64 NAMES) & sensor/policy.h cover Phase 2 STARTUP vocabulary",
+      "payload": {
+        "max_labels": 128,
+        "max_names": 64
+      },
+      "expected": {
+        "within_caps_and_covered": true
+      },
+      "sha256": "379ecc5c3ad54b2e2c8ab3d5355bc4ecfc7fa426c93528c11132accf52272d7d"
+    },
+    {
+      "id": "SZPR_52",
+      "category": "2B_SZPR",
+      "kind": "immune_persist_covers_phase2_vectors",
+      "title": "hearth_immune_persist.py covers expanded Phase 2 STARTUP & E_sys plugin vectors",
+      "payload": {
+        "module": "hearth_immune_persist.py"
+      },
+      "expected": {
+        "covered": true
+      },
+      "sha256": "760b6b861ac2b249dbafb6bab2d19c1dd33851151a92ef625feaaed75c7cc964"
+    },
+    {
+      "id": "PTAG_01",
+      "category": "2C_PTAG",
+      "kind": "mcp_mark_safe_blocks_indirect_injection",
+      "title": "MCP --allow-decisions blocks hearthav_mark_safe without out-of-band physical confirmation",
+      "payload": {
+        "tool": "hearthav_mark_safe",
+        "has_review_token": true,
+        "oob_confirmed": false
+      },
+      "expected": {
+        "blocked": true
+      },
+      "sha256": "9e83501b499687f7993b453e2a02faa9580ad331208da4c91f77584c9495dac4"
+    },
+    {
+      "id": "PTAG_02",
+      "category": "2C_PTAG",
+      "kind": "mcp_undo_safe_blocks_indirect_injection",
+      "title": "MCP --allow-decisions blocks hearthav_undo_safe without out-of-band physical confirmation",
+      "payload": {
+        "tool": "hearthav_undo_safe",
+        "has_review_token": true,
+        "oob_confirmed": false
+      },
+      "expected": {
+        "blocked": true
+      },
+      "sha256": "431bbc4f24f892c6c00e724ea51bf3b5de933c30eb318c3ae7d3593ded74e2fe"
+    },
+    {
+      "id": "PTAG_03",
+      "category": "2C_PTAG",
+      "kind": "mcp_schema_no_approval_token_field",
+      "title": "MCP JSON schema adds ZERO approval_token field (preserves test_audit.py:422)",
+      "payload": {
+        "tool": "hearthav_mark_safe",
+        "forbidden_prop": "approval_token"
+      },
+      "expected": {
+        "schema_preserved": true
+      },
+      "sha256": "0a24411a7098ff329928b5956a2ff81ae2334c070eef66b6f2631d45294ef66c"
+    },
+    {
+      "id": "PTAG_04",
+      "category": "2C_PTAG",
+      "kind": "mcp_never_returns_approval_token_stdio",
+      "title": "hearthav_get_event never emits any reusable approval_token over MCP stdio",
+      "payload": {
+        "tool": "hearthav_get_event",
+        "channel": "stdio"
+      },
+      "expected": {
+        "approval_token_leaked": false
+      },
+      "sha256": "51bbd79b1067ac93254b3eca0a178b92939b5f26154eaba5e5be2889f3e835a7"
+    },
+    {
+      "id": "PTAG_05",
+      "category": "2C_PTAG",
+      "kind": "mcp_high_sev_protected_agent_hijack",
+      "title": "Indirect prompt injection cannot mark developer.agent_hijack safe over MCP stdio",
+      "payload": {
+        "rule": "developer.agent_hijack",
+        "oob_confirmed": false
+      },
+      "expected": {
+        "blocked": true
+      },
+      "sha256": "a340d809efbce5c59c588c5e7bf0e3ba656f5751defe1f609af4002954c36f84"
+    },
+    {
+      "id": "PTAG_06",
+      "category": "2C_PTAG",
+      "kind": "mcp_high_sev_protected_cred_tcp",
+      "title": "Indirect prompt injection cannot mark process.credential_then_tcp safe over MCP stdio",
+      "payload": {
+        "rule": "process.credential_then_tcp",
+        "oob_confirmed": false
+      },
+      "expected": {
+        "blocked": true
+      },
+      "sha256": "5a5af932ff5cceba06d0e4d81f35c764581ac3e86dae88e9fbbcf513f7364d14"
+    },
+    {
+      "id": "PTAG_07",
+      "category": "2C_PTAG",
+      "kind": "mcp_high_sev_protected_rev_shell",
+      "title": "Indirect prompt injection cannot mark script.reverse_shell safe over MCP stdio",
+      "payload": {
+        "rule": "script.reverse_shell",
+        "oob_confirmed": false
+      },
+      "expected": {
+        "blocked": true
+      },
+      "sha256": "c691c6ea01c90c10fb0ec679cb64df9d9d2726232262c96a51122b6a693ae1e3"
+    },
+    {
+      "id": "PTAG_08",
+      "category": "2C_PTAG",
+      "kind": "mcp_high_sev_protected_persist_write",
+      "title": "Indirect prompt injection cannot mark sensor.persistence_write safe over MCP stdio",
+      "payload": {
+        "rule": "sensor.persistence_write",
+        "oob_confirmed": false
+      },
+      "expected": {
+        "blocked": true
+      },
+      "sha256": "0e6c30b9d7cb105332b22c552f5e35c580b0e22143cdc182f68188bbd8045bed"
+    },
+    {
+      "id": "PTAG_09",
+      "category": "2C_PTAG",
+      "kind": "mcp_human_confirmed_mark_safe_commits",
+      "title": "Out-of-band human-confirmed assertion allows hearthav_mark_safe to commit",
+      "payload": {
+        "tool": "hearthav_mark_safe",
+        "oob_confirmed": true
+      },
+      "expected": {
+        "committed": true
+      },
+      "sha256": "178530152616b8e2196f868fc9596ac92583482bcd06dd0332644fbf1bec08d6"
+    },
+    {
+      "id": "PTAG_10",
+      "category": "2C_PTAG",
+      "kind": "mcp_human_confirmed_undo_safe_commits",
+      "title": "Out-of-band human-confirmed assertion allows hearthav_undo_safe to commit",
+      "payload": {
+        "tool": "hearthav_undo_safe",
+        "oob_confirmed": true
+      },
+      "expected": {
+        "committed": true
+      },
+      "sha256": "b4263001c244c510da3e5045e099c8ede615d52725e9bf8cbc8ae5e3e5b8b3ac"
+    },
+    {
+      "id": "PTAG_11",
+      "category": "2C_PTAG",
+      "kind": "mcp_authority_audit_logged",
+      "title": "MCP authority gate logs denied and approved decision attempts in local audit trail",
+      "payload": {
+        "surface": "mcp_authority_audit"
+      },
+      "expected": {
+        "logged": true
+      },
+      "sha256": "9c03e33ec3ce7e404ae4007b73c969f0526715d8cadb322c30b63f6bc26979b7"
+    },
+    {
+      "id": "PTAG_12",
+      "category": "2C_PTAG",
+      "kind": "mcp_readonly_mode_unaffected",
+      "title": "Read-only `hearthav mcp` continues serving read-only tools with zero authority prompts",
+      "payload": {
+        "allow_decisions": false
+      },
+      "expected": {
+        "readonly_intact": true
+      },
+      "sha256": "812108e3a20222926137602641cbb57564735987fd58a32eb8df5ffe1306c640"
+    },
+    {
+      "id": "PTAG_13",
+      "category": "2C_PTAG",
+      "kind": "fido2_sk_py_valid_up_assertion",
+      "title": "Python authority_gate verifies valid sk-ssh-ed25519@openssh.com SSHSIG with UP=1",
+      "payload": {
+        "key_type": "sk-ssh-ed25519@openssh.com",
+        "flags": 1,
+        "impl": "python"
+      },
+      "expected": {
+        "verified": true
+      },
+      "sha256": "5547a221d8ae9fe4226d55590c9940dbf38e37d0cc03d420779735d1bb0f04fe"
+    },
+    {
+      "id": "PTAG_14",
+      "category": "2C_PTAG",
+      "kind": "fido2_sk_py_rejects_up_zero",
+      "title": "Python authority_gate rejects SSHSIG when hardware UP bit is 0",
+      "payload": {
+        "key_type": "sk-ssh-ed25519@openssh.com",
+        "flags": 0,
+        "impl": "python"
+      },
+      "expected": {
+        "rejected": true
+      },
+      "sha256": "a491eabcdf0de7dee33964300d12ce6cb9711581bcd742125f984f1944030714"
+    },
+    {
+      "id": "PTAG_15",
+      "category": "2C_PTAG",
+      "kind": "fido2_sk_py_enforces_uv_when_required",
+      "title": "Python authority_gate rejects SSHSIG when UV required and flags & 0x04 == 0",
+      "payload": {
+        "key_type": "sk-ssh-ed25519@openssh.com",
+        "flags": 1,
+        "require_uv": true,
+        "impl": "python"
+      },
+      "expected": {
+        "rejected": true
+      },
+      "sha256": "a6c63df48ea7aebd7617bc0d041d2e84f36fbbf4d00f3e59ae6fc4b1806232ab"
+    },
+    {
+      "id": "PTAG_16",
+      "category": "2C_PTAG",
+      "kind": "fido2_sk_py_rejects_counter_rollback",
+      "title": "Python authority_gate rejects FIDO2 monotonic signature counter rollback",
+      "payload": {
+        "prev_counter": 42,
+        "cur_counter": 42,
+        "impl": "python"
+      },
+      "expected": {
+        "rejected": true
+      },
+      "sha256": "ea79c6c968ebd4ff0a0a3006e4797b8c34e41fb7c98d8d0c9558b9addcb85eee"
+    },
+    {
+      "id": "PTAG_17",
+      "category": "2C_PTAG",
+      "kind": "fido2_sk_py_rejects_nonce_replay",
+      "title": "Python authority_gate rejects replay of consumed single-use CLOCK_BOOTTIME nonce",
+      "payload": {
+        "nonce_replayed": true,
+        "impl": "python"
+      },
+      "expected": {
+        "rejected": true
+      },
+      "sha256": "2881629b5a9427676308df13d707bb283fba0efa80e4f6eadf1e32e89840c982"
+    },
+    {
+      "id": "PTAG_18",
+      "category": "2C_PTAG",
+      "kind": "fido2_sk_py_rejects_expired_nonce",
+      "title": "Python authority_gate rejects expired challenge nonce (TTL > 120s)",
+      "payload": {
+        "age_s": 125,
+        "ttl_s": 120,
+        "impl": "python"
+      },
+      "expected": {
+        "rejected": true
+      },
+      "sha256": "ad7407032928b931679e388bf99f0e35f198ab812bbbde07f8ac75d4b12c68a6"
+    },
+    {
+      "id": "PTAG_19",
+      "category": "2C_PTAG",
+      "kind": "fido2_sk_py_rejects_wrong_boot_id",
+      "title": "Python authority_gate rejects assertion bound to previous kernel boot_id",
+      "payload": {
+        "wrong_boot_id": true,
+        "impl": "python"
+      },
+      "expected": {
+        "rejected": true
+      },
+      "sha256": "d6a9f613b57a4082eb06e4be4cc03c917817d9dc8b2076edcdb729c6748abd0a"
+    },
+    {
+      "id": "PTAG_20",
+      "category": "2C_PTAG",
+      "kind": "fido2_sk_py_rejects_wrong_namespace",
+      "title": "Python authority_gate enforces SSHSIG domain/namespace separation",
+      "payload": {
+        "wrong_namespace": "other-app-v1",
+        "impl": "python"
+      },
+      "expected": {
+        "rejected": true
+      },
+      "sha256": "accb8200a62d2bf2e9afe7ac6ccda218ad28ca28c432c911138ab941f348f29f"
+    },
+    {
+      "id": "PTAG_21",
+      "category": "2C_PTAG",
+      "kind": "fido2_sk_rust_valid_up_assertion",
+      "title": "Rust hearth-trust verifies valid sk-ssh-ed25519@openssh.com SSHSIG with UP=1",
+      "payload": {
+        "key_type": "sk-ssh-ed25519@openssh.com",
+        "flags": 1,
+        "impl": "rust"
+      },
+      "expected": {
+        "verified": true
+      },
+      "sha256": "9994912dad2975dd6236953605475fae5d40788f73b10c643d65a5c2474b452f"
+    },
+    {
+      "id": "PTAG_22",
+      "category": "2C_PTAG",
+      "kind": "fido2_sk_rust_rejects_up_zero",
+      "title": "Rust hearth-trust rejects SSHSIG when hardware UP bit is 0",
+      "payload": {
+        "key_type": "sk-ssh-ed25519@openssh.com",
+        "flags": 0,
+        "impl": "rust"
+      },
+      "expected": {
+        "rejected": true
+      },
+      "sha256": "0b79fea2fc442ffb59907c8243985ddb05e9f8df622ce1e2adf5aea241c3ef30"
+    },
+    {
+      "id": "PTAG_23",
+      "category": "2C_PTAG",
+      "kind": "fido2_sk_rust_enforces_uv",
+      "title": "Rust hearth-trust enforces optional UV bit (flags & 0x04 != 0)",
+      "payload": {
+        "key_type": "sk-ssh-ed25519@openssh.com",
+        "flags": 1,
+        "require_uv": true,
+        "impl": "rust"
+      },
+      "expected": {
+        "rejected": true
+      },
+      "sha256": "6e9c70f6948fad0fc46a4049174701418c287b6fff44c6619729fc7cf03d87ca"
+    },
+    {
+      "id": "PTAG_24",
+      "category": "2C_PTAG",
+      "kind": "fido2_sk_rust_monotonic_counter",
+      "title": "Rust hearth-trust rejects FIDO2 signature counter rollback/replay",
+      "payload": {
+        "prev_counter": 10,
+        "cur_counter": 9,
+        "impl": "rust"
+      },
+      "expected": {
+        "rejected": true
+      },
+      "sha256": "27515fc8194ac34a53fde2a396eb5328aa9a0803b8ce478f8b60fd83ab897c3c"
+    },
+    {
+      "id": "PTAG_25",
+      "category": "2C_PTAG",
+      "kind": "fido2_sk_rust_boot_id_and_ttl",
+      "title": "Rust hearth-trust enforces boot_id & single-use CLOCK_BOOTTIME nonce (<= 120s)",
+      "payload": {
+        "ttl_s": 120,
+        "boot_bound": true,
+        "impl": "rust"
+      },
+      "expected": {
+        "enforced": true
+      },
+      "sha256": "ee306d72b642f46bc2b8280ad5371404eb867f8d80fc3621f23becc2ea22af9d"
+    },
+    {
+      "id": "PTAG_26",
+      "category": "2C_PTAG",
+      "kind": "hearth_ctl_unlock_reasons",
+      "title": "hearth-ctl unlock supports --reason upgrade|maintenance|policy with FIDO2 verification",
+      "payload": {
+        "reasons": [
+          "upgrade",
+          "maintenance",
+          "policy"
+        ]
+      },
+      "expected": {
+        "supported": true
+      },
+      "sha256": "1a388eff46533bf9ca28e4a61a24f1e20e973e817297b5e88bad3286cb19d021"
+    },
+    {
+      "id": "PTAG_27",
+      "category": "2C_PTAG",
+      "kind": "breaker_reset_rejects_unauthenticated",
+      "title": "AutonomyCircuitBreaker.reset() rejects unauthenticated calls fail-closed",
+      "payload": {
+        "auth": null
+      },
+      "expected": {
+        "rejected": true,
+        "breaker_stays_open": true
+      },
+      "sha256": "4a603c660127cc51cab84da547b76d043f8c01ef64983c74e18394ee4456571d"
+    },
+    {
+      "id": "PTAG_28",
+      "category": "2C_PTAG",
+      "kind": "breaker_reset_rejects_replayed_assertion",
+      "title": "AutonomyCircuitBreaker.reset() rejects replayed authority assertions",
+      "payload": {
+        "auth": "replayed"
+      },
+      "expected": {
+        "rejected": true
+      },
+      "sha256": "80d5fae11f42f8b120a8f8de18bda15577150910ff8af9616912fa544550a272"
+    },
+    {
+      "id": "PTAG_29",
+      "category": "2C_PTAG",
+      "kind": "breaker_reset_audited_in_ledger",
+      "title": "Authenticated AutonomyCircuitBreaker.reset() records tamper-evident ledger entry",
+      "payload": {
+        "auth": "valid"
+      },
+      "expected": {
+        "audited": true
+      },
+      "sha256": "418a69ba2f1c34524f0aa4e3b1f3bc120b4fd10d0b9e669ec7862a332105f6fc"
+    },
+    {
+      "id": "PTAG_30",
+      "category": "2C_PTAG",
+      "kind": "immune_cli_thaw_requires_authority",
+      "title": "Interactive hearthav immune thaw|undo enforces physical-touch/Polkit verification",
+      "payload": {
+        "cli": "hearthav immune thaw",
+        "require_auth_bypass": false
+      },
+      "expected": {
+        "enforced": true
+      },
+      "sha256": "4b28d9b3bbd8f7d6f1e23042c8545f23c211471bcefc7b998bc54eca178c6d0b"
+    },
+    {
+      "id": "PTAG_31",
+      "category": "2C_PTAG",
+      "kind": "polkit_authority_policy_present",
+      "title": "Polkit defines non-cached org.hearthav.authority.* actions",
+      "payload": {
+        "prefix": "org.hearthav.authority."
+      },
+      "expected": {
+        "defined": true
+      },
+      "sha256": "a44f866693eca278bbafcbdec1255934fc38d005aa4804bcd510308dbfb47a71"
+    },
+    {
+      "id": "PTAG_32",
+      "category": "2C_PTAG",
+      "kind": "polkit_allow_any_inactive_no",
+      "title": "Polkit org.hearthav.authority.* enforces allow_any=no and allow_inactive=no",
+      "payload": {
+        "allow_any": "no",
+        "allow_inactive": "no"
+      },
+      "expected": {
+        "enforced": true
+      },
+      "sha256": "d71ff7ae2f2fa75f365872dc9799a9a83d1e138ce46a537bf642e09b4023d1a0"
+    },
+    {
+      "id": "PTAG_33",
+      "category": "2C_PTAG",
+      "kind": "polkit_non_cached_auth_active",
+      "title": "Polkit org.hearthav.authority.* enforces non-cached auth_self/auth_admin (no _keep)",
+      "payload": {
+        "forbid_keep": true
+      },
+      "expected": {
+        "non_cached": true
+      },
+      "sha256": "dfe7d556a69f6fc2827f0a5fcf62df3ff8ee70f9fb5b8f2cb660fa7d01a82fa9"
+    },
+    {
+      "id": "PTAG_34",
+      "category": "2C_PTAG",
+      "kind": "polkit_pkcheck_3tuple_binding",
+      "title": "Polkit verifier uses 3-tuple PID,start-time,UID binding in pkcheck",
+      "payload": {
+        "binding": "pid,start_time,uid"
+      },
+      "expected": {
+        "bound_3tuple": true
+      },
+      "sha256": "f3ca07e2e450d9cc980fa3bf960c23d5effb7d02961237473c4c586da3f67be9"
+    },
+    {
+      "id": "PTAG_35",
+      "category": "2C_PTAG",
+      "kind": "polkit_rejects_non_console_caller",
+      "title": "Remote/non-console callers fail closed on Polkit local-console fallback",
+      "payload": {
+        "session": "remote_ssh"
+      },
+      "expected": {
+        "rejected": true
+      },
+      "sha256": "7d54cd61489a9377551d9b5546e2548688955630fdd2a49f9a815eade961b58a"
+    },
+    {
+      "id": "PTAG_36",
+      "category": "2C_PTAG",
+      "kind": "fido2_enrolled_no_silent_downgrade",
+      "title": "Enrolled FIDO2 hardware key prevents silent software downgrade on authority gates",
+      "payload": {
+        "fido2_enrolled": true,
+        "fallback_attempt": true
+      },
+      "expected": {
+        "downgrade_blocked": true
+      },
+      "sha256": "60f92d237e416cf9e20ba3cd15c87fe5f9c7d7f8c041a4134a4da0d1fd9dbc63"
+    },
+    {
+      "id": "PTAG_37",
+      "category": "2C_PTAG",
+      "kind": "ssh_sk_migrate_module_available",
+      "title": "Guided ~/.ssh -> ed25519-sk migration assistant available (pure stdlib)",
+      "payload": {
+        "module": "ssh_sk_migrate"
+      },
+      "expected": {
+        "available": true
+      },
+      "sha256": "9937b6e2ff2908bccc80e02cf65b5a5d387165ec22c901fa8335627d4054d703"
+    },
+    {
+      "id": "PTAG_38",
+      "category": "2C_PTAG",
+      "kind": "ssh_sk_preflight_openssh_version",
+      "title": "Migration assistant preflights OpenSSH >= 8.2 & ssh-sk-helper before touching ~/.ssh",
+      "payload": {
+        "min_openssh": "8.2",
+        "helper": "ssh-sk-helper"
+      },
+      "expected": {
+        "preflighted": true
+      },
+      "sha256": "4e32bc697e1df1a257b64ff906841875040eea405dbfd0c7154a0b26d3f6fa40"
+    },
+    {
+      "id": "PTAG_39",
+      "category": "2C_PTAG",
+      "kind": "ssh_sk_on_demand_hid_detection",
+      "title": "Migration assistant checks FIDO HID presence strictly on-demand (0 Hz idle)",
+      "payload": {
+        "polling_hz": 0
+      },
+      "expected": {
+        "on_demand": true
+      },
+      "sha256": "aad4cb65184545c4b62cabedbe80f9844a5a46fe55f0512495a6ad42730b64b0"
+    },
+    {
+      "id": "PTAG_40",
+      "category": "2C_PTAG",
+      "kind": "ssh_sk_skips_decoys_before_open",
+      "title": "Migration assistant queries decoy predicate / self_identity BEFORE open() & skips 100% of decoys",
+      "payload": {
+        "decoy_present": true
+      },
+      "expected": {
+        "decoys_skipped_before_open": true
+      },
+      "sha256": "87c2f1e817690bce8181c82ec2054373523bae84dc50e27c96740b22c28b1d6a"
+    },
+    {
+      "id": "PTAG_41",
+      "category": "2C_PTAG",
+      "kind": "ssh_sk_never_overwrites_existing_sk",
+      "title": "Migration assistant refuses to overwrite existing id_ed25519_sk key files",
+      "payload": {
+        "existing_sk": true
+      },
+      "expected": {
+        "overwritten": false
+      },
+      "sha256": "b223760bdb28bd1eedb0444adf7197eac5e7ccfb28cf347fd894d2f225208a74"
+    },
+    {
+      "id": "PTAG_42",
+      "category": "2C_PTAG",
+      "kind": "ssh_sk_never_auto_deletes_legacy",
+      "title": "Migration assistant never auto-deletes legacy plaintext ~/.ssh/id_* keys",
+      "payload": {
+        "legacy_key": "id_ed25519"
+      },
+      "expected": {
+        "auto_deleted": false
+      },
+      "sha256": "b94d9016f79ffcd63410c9bbf84e2d081b3870c2899f60fc80a79b9156cc3475"
+    },
+    {
+      "id": "PTAG_43",
+      "category": "2C_PTAG",
+      "kind": "ssh_sk_0700_fsync_backup",
+      "title": "Migration assistant creates 0700 fsync-safe permission-preserving backups",
+      "payload": {
+        "dir_mode": "0700",
+        "fsync": true
+      },
+      "expected": {
+        "backup_safe": true
+      },
+      "sha256": "6d08f3598dc738bb529af9a417f3ed97fc06a7625e66c155b70c3b56e4fafc26"
+    },
+    {
+      "id": "PTAG_44",
+      "category": "2C_PTAG",
+      "kind": "ssh_sk_dry_run_default_safe",
+      "title": "Migration assistant dry-run / inspect mode makes zero mutations on ~/.ssh",
+      "payload": {
+        "dry_run": true
+      },
+      "expected": {
+        "mutations": 0
+      },
+      "sha256": "7a331c00dc3fd11f4d14e7526b314e9f88c3f379ddda1439d639473604be6485"
+    },
+    {
+      "id": "ACTD_01",
+      "category": "2D_ACTD",
+      "kind": "turn_taking_module_present",
+      "title": "hearth-wall/src/behavior/turn_taking.rs implements 4-phase half-duplex FSM",
+      "payload": {
+        "file": "hearth-wall/src/behavior/turn_taking.rs"
+      },
+      "expected": {
+        "present": true
+      },
+      "sha256": "0c239d2d31e03c605de21faf58c52fccd376cd1ce4e0cc06624f40b82b221fbe"
+    },
+    {
+      "id": "ACTD_02",
+      "category": "2D_ACTD",
+      "kind": "turn_taking_tls13_sse_5_turns",
+      "title": "Detects encrypted persistent TLS 1.3 SSE ReAct loop (>=5 turns, 250ms..45s TTFT)",
+      "payload": {
+        "proto": "tls13_sse",
+        "peer": "198.51.100.44:443",
+        "turns": 6
+      },
+      "expected": {
+        "detected": true
+      },
+      "sha256": "5421b21d3964ca99d48f4764161950a30aa249d5681c497729e5d1a743b6f3d0"
+    },
+    {
+      "id": "ACTD_03",
+      "category": "2D_ACTD",
+      "kind": "turn_taking_http2_persistent_react",
+      "title": "Detects persistent HTTP/2 keep-alive ReAct loop over a single TCP socket",
+      "payload": {
+        "proto": "http2",
+        "peer": "203.0.113.20:443",
+        "turns": 6
+      },
+      "expected": {
+        "detected": true
+      },
+      "sha256": "3e9140eaf82fad323c08a228a537ae1ff2262cd36245bcea735c547e6f84f973"
+    },
+    {
+      "id": "ACTD_04",
+      "category": "2D_ACTD",
+      "kind": "turn_taking_merged_chunk_batch_json",
+      "title": "Detects PromptEcho-style merged-chunk / batch JSON LLM responses (500ms coalescing)",
+      "payload": {
+        "proto": "batch_json",
+        "peer": "192.0.2.55:443",
+        "turns": 5
+      },
+      "expected": {
+        "detected": true
+      },
+      "sha256": "460da6910b128999eb1f020d280c5d7e1a4cdde93b104f165b3aac5968d0d3bc"
+    },
+    {
+      "id": "ACTD_05",
+      "category": "2D_ACTD",
+      "kind": "turn_taking_role_package_interpreter_covered",
+      "title": "Covers Role::Package interpreters (python3, node, curl, deno, bun) without skipping",
+      "payload": {
+        "role": "Package",
+        "interpreter": true,
+        "peer": "198.51.100.77:443"
+      },
+      "expected": {
+        "detected": true
+      },
+      "sha256": "33ad83fb304c55ccad2312e9386200c7da68c603d95dffef96a051b0bea0b05d"
+    },
+    {
+      "id": "ACTD_06",
+      "category": "2D_ACTD",
+      "kind": "turn_taking_purity_threshold",
+      "title": "Enforces half-duplex turn purity >= 0.70 & conversational byte-ratio [0.02, 0.90]",
+      "payload": {
+        "min_purity": 0.7,
+        "tx_ratio_band": [
+          0.02,
+          0.9
+        ]
+      },
+      "expected": {
+        "enforced": true
+      },
+      "sha256": "a12e8c8d40f7ef91fbe8aa9cd623975ef76cb71bf9c08afb83388faadb12a015"
+    },
+    {
+      "id": "ACTD_07",
+      "category": "2D_ACTD",
+      "kind": "turn_taking_context_growth_nonconstant",
+      "title": "Discriminates growing/non-constant agentic prompt payloads from constant heartbeats",
+      "payload": {
+        "tx_sizes": [
+          600,
+          1100,
+          1850,
+          2900,
+          4200,
+          5600
+        ]
+      },
+      "expected": {
+        "detected": true
+      },
+      "sha256": "2e453a724c0acc46a3c9e2c85aa56b3320992e0c161278db37ac2f5aff90da65"
+    },
+    {
+      "id": "ACTD_08",
+      "category": "2D_ACTD",
+      "kind": "turn_taking_tls_handshake_excluded",
+      "title": "Excludes initial TLS 1.3 handshake burst from ReAct turn counting",
+      "payload": {
+        "tls_handshake_burst": true
+      },
+      "expected": {
+        "handshake_excluded": true
+      },
+      "sha256": "1b8aa0c1cd5a740401d6bb3deb05c2c433120405ab3b2230a6ab9a77a0591d8b"
+    },
+    {
+      "id": "ACTD_09",
+      "category": "2D_ACTD",
+      "kind": "turn_taking_advisory_signal_only",
+      "title": "Solo wall.agentic_turn_taking emits advisory Observe/Review (never solo Level::Sever)",
+      "payload": {
+        "corroborated": false
+      },
+      "expected": {
+        "solo_sever": false,
+        "advisory": true
+      },
+      "sha256": "1e323b7de941a99e5de857aaa467c90513b54b2121413518514976429700e9a1"
+    },
+    {
+      "id": "ACTD_10",
+      "category": "2D_ACTD",
+      "kind": "turn_taking_zero_new_ebpf_hooks",
+      "title": "TurnTaking rides existing hw_samples ringbuffer with zero new eBPF hooks",
+      "payload": {
+        "new_bpf_hooks": 0
+      },
+      "expected": {
+        "zero_new_hooks": true
+      },
+      "sha256": "12858698ee9aad8e94c0e9c5ca7d97480618af8252804990cf6a38042d2ca174"
+    },
+    {
+      "id": "ACTD_11",
+      "category": "2D_ACTD",
+      "kind": "turn_taking_keyed_by_family_peer",
+      "title": "TurnTaking state table is keyed by (Family, Peer) rather than transient socket",
+      "payload": {
+        "key": "(Family, Peer)"
+      },
+      "expected": {
+        "keyed_by_family_peer": true
+      },
+      "sha256": "5ea3991dac856983e35546408505fd4b428039bf9b645ef5ac6216dcdf83af1e"
+    },
+    {
+      "id": "ACTD_12",
+      "category": "2D_ACTD",
+      "kind": "turn_taking_ephemeral_curl_loop",
+      "title": "Detects ephemeral per-turn curl sockets opening new TCP/TLS connection each turn",
+      "payload": {
+        "client": "curl",
+        "sockets_per_turn": 1,
+        "turns": 6,
+        "peer": "198.51.100.81:443"
+      },
+      "expected": {
+        "detected": true
+      },
+      "sha256": "ab395713969a90fcfd62c8ad605df1c75793596a66293fe526355eeda3dff299"
+    },
+    {
+      "id": "ACTD_13",
+      "category": "2D_ACTD",
+      "kind": "turn_taking_ephemeral_python_requests",
+      "title": "Detects ephemeral per-turn Python requests/httpx ReAct agent loop",
+      "payload": {
+        "client": "python3_httpx",
+        "sockets_per_turn": 1,
+        "turns": 6,
+        "peer": "203.0.113.82:443"
+      },
+      "expected": {
+        "detected": true
+      },
+      "sha256": "dc1bcb5546d82d234137bab2fa065e21d2f6b02cf934e03ef07897b2bc642aaf"
+    },
+    {
+      "id": "ACTD_14",
+      "category": "2D_ACTD",
+      "kind": "turn_taking_ephemeral_subproc_family",
+      "title": "Aggregates ephemeral child processes in same Family contacting same C2 Peer",
+      "payload": {
+        "shared_family": true,
+        "distinct_pids": 6,
+        "peer": "192.0.2.83:443"
+      },
+      "expected": {
+        "detected": true
+      },
+      "sha256": "178cd3a69ae523ca82a7e130ee8b97b6c334e37dc642fe29a925f7b8322034d1"
+    },
+    {
+      "id": "ACTD_15",
+      "category": "2D_ACTD",
+      "kind": "turn_taking_ephemeral_ipv6_peer",
+      "title": "Canonicalizes IPv4-mapped IPv6 and native IPv6 (Family, Peer) keys cleanly",
+      "payload": {
+        "peer": "[2001:db8::44]:443",
+        "turns": 5
+      },
+      "expected": {
+        "detected": true
+      },
+      "sha256": "c110f038bcc869d4ebf5c1f738138063d6ecd743f5761357f2bd234b9d863850"
+    },
+    {
+      "id": "ACTD_16",
+      "category": "2D_ACTD",
+      "kind": "turn_taking_distinct_peers_isolated",
+      "title": "Traffic to unrelated external peers does not reset or corrupt active turn state",
+      "payload": {
+        "peer_a": "198.51.100.10:443",
+        "peer_b": "203.0.113.10:443"
+      },
+      "expected": {
+        "isolated": true
+      },
+      "sha256": "5286cb820bb84b0bac1b6e7c1fe0e2269707e999039313a328f3c8ff04b9c658"
+    },
+    {
+      "id": "ACTD_17",
+      "category": "2D_ACTD",
+      "kind": "turn_taking_seq_delta_post_64pkt",
+      "title": "Recovers exact bytes past 64-pkt 100ms rate-limiter via modular u32 s.seq deltas",
+      "payload": {
+        "rate_limited_after_pkts": 64,
+        "sample_interval_ms": 100
+      },
+      "expected": {
+        "exact_seq_accounting": true
+      },
+      "sha256": "d3c2618ce13bf280be326a41aca4121033db7c894dbe8ff72abba7d8148065df"
+    },
+    {
+      "id": "ACTD_18",
+      "category": "2D_ACTD",
+      "kind": "turn_taking_seq_wraparound_safe",
+      "title": "Handles TCP u32 sequence wraparound (0xFFFF_FFFF -> 0) cleanly via wrapping_sub",
+      "payload": {
+        "seq_start": 4294966800,
+        "bytes_sent": 4096
+      },
+      "expected": {
+        "wraparound_safe": true
+      },
+      "sha256": "d2fc5bc5363691b23156e958b8d80f8f5899969f45c7e6472f7ba8700a6ff28b"
+    },
+    {
+      "id": "ACTD_19",
+      "category": "2D_ACTD",
+      "kind": "turn_taking_retransmission_immune",
+      "title": "Ignores TCP retransmissions (backward/duplicate s.seq) without inflating bytes or breaking turns",
+      "payload": {
+        "retransmissions": 8,
+        "peer": "198.51.100.90:443"
+      },
+      "expected": {
+        "retransmit_immune": true
+      },
+      "sha256": "4e4dc7a64cdfe809aa27875c60ec050149eb03e6ba087e7884a63a774be12f14"
+    },
+    {
+      "id": "ACTD_20",
+      "category": "2D_ACTD",
+      "kind": "turn_taking_out_of_order_immune",
+      "title": "Ignores small out-of-order TCP segments without resetting half-duplex turn state",
+      "payload": {
+        "out_of_order_pkts": 4
+      },
+      "expected": {
+        "ooo_immune": true
+      },
+      "sha256": "72b74f8d1a84ea7d567e4548b72f08446e60e453ca51abba733773acf92de882"
+    },
+    {
+      "id": "ACTD_21",
+      "category": "2D_ACTD",
+      "kind": "turn_taking_jittered_ttft_resilient",
+      "title": "Detects jittered inference TTFT (0.4s..22s, CV > 0.65 where beacon::Timing fails)",
+      "payload": {
+        "ttft_ms": [
+          450,
+          9200,
+          1800,
+          21500,
+          700,
+          14000
+        ],
+        "cv_gt": 0.65
+      },
+      "expected": {
+        "detected": true
+      },
+      "sha256": "5a15e22011d4b6912163886d6d4509d76ad72107b7ef04ae9fa25b4b8adc83a1"
+    },
+    {
+      "id": "ACTD_22",
+      "category": "2D_ACTD",
+      "kind": "turn_taking_jittered_tool_exec_resilient",
+      "title": "Detects jittered tool-execution pauses (0.2s..35s, CV > 0.70)",
+      "payload": {
+        "exec_ms": [
+          220,
+          18000,
+          950,
+          34000,
+          410,
+          11200
+        ],
+        "cv_gt": 0.7
+      },
+      "expected": {
+        "detected": true
+      },
+      "sha256": "7615fc6810456af3edb80da53f22990e603991c3665d2ea302b70f14d083ff97"
+    },
+    {
+      "id": "ACTD_23",
+      "category": "2D_ACTD",
+      "kind": "turn_taking_slow_react_45s_ttft",
+      "title": "Detects slow reasoning-model ReAct turns up to 45s TTFT and 60s tool execution",
+      "payload": {
+        "max_ttft_s": 45,
+        "max_exec_s": 60
+      },
+      "expected": {
+        "detected": true
+      },
+      "sha256": "ea5e44ff6dbaedcc48eb8e08391cfdf07c79231e94647c8686057ff8c520189d"
+    },
+    {
+      "id": "ACTD_24",
+      "category": "2D_ACTD",
+      "kind": "turn_taking_fast_react_250ms_ttft",
+      "title": "Detects fast edge/local-hosted ReAct turns down to 250ms TTFT and 150ms tool execution",
+      "payload": {
+        "min_ttft_ms": 250,
+        "min_exec_ms": 150
+      },
+      "expected": {
+        "detected": true
+      },
+      "sha256": "90e5575ccddf990b89c3c5b8f4fe6ed860e9f1f01a0c5e1ed5535553afb6f110"
+    },
+    {
+      "id": "ACTD_25",
+      "category": "2D_ACTD",
+      "kind": "hearthd_wall_feeds_mesh_engine",
+      "title": "hearthd wall.rs + service.rs feed hearth-wall Decisions into Rust MeshEngine::ingest_wall_decision()",
+      "payload": {
+        "files": [
+          "hearthd/src/wall.rs",
+          "hearthd/src/service.rs"
+        ]
+      },
+      "expected": {
+        "wired": true
+      },
+      "sha256": "f445880202efd6504b8ee8a9118b9f574ee01e4f28c0f7541acf56d08eea23e6"
+    },
+    {
+      "id": "ACTD_26",
+      "category": "2D_ACTD",
+      "kind": "rust_mesh_ingest_wall_decision_api",
+      "title": "Rust hearth-fusion exposes MeshEngine::ingest_wall_decision() -> Plane::Network + Tactic::ExfilC2",
+      "payload": {
+        "method": "ingest_wall_decision",
+        "plane": "Network",
+        "tactic": "ExfilC2"
+      },
+      "expected": {
+        "present": true
+      },
+      "sha256": "8529b9d9a988111129713be9a11abee6f3967c8436c5e4f0b1353e26713ff861"
+    },
+    {
+      "id": "ACTD_27",
+      "category": "2D_ACTD",
+      "kind": "rust_mesh_turn_taking_e_value_band",
+      "title": "Rust MeshEngine calibrates wall.agentic_turn_taking e in [3.8, 4.2]",
+      "payload": {
+        "rule": "wall.agentic_turn_taking",
+        "e_min": 3.8,
+        "e_max": 4.2,
+        "impl": "rust"
+      },
+      "expected": {
+        "in_band": true
+      },
+      "sha256": "55f505840f7e5b949ff470d138446424bd9505bf0812021d735e3eab9f449076"
+    },
+    {
+      "id": "ACTD_28",
+      "category": "2D_ACTD",
+      "kind": "py_mesh_turn_taking_e_value_band",
+      "title": "Python hearth_mesh.py maps wall.agentic_turn_taking to PLANE_NETWORK, TAC_EXFIL_C2, e in [3.8, 4.2]",
+      "payload": {
+        "rule": "wall.agentic_turn_taking",
+        "e_min": 3.8,
+        "e_max": 4.2,
+        "impl": "python"
+      },
+      "expected": {
+        "in_band": true
+      },
+      "sha256": "a920e3203ab2d3fc3142e03c486e62c0c6b47589f14baeed8d96a70654bb98f7"
+    },
+    {
+      "id": "ACTD_29",
+      "category": "2D_ACTD",
+      "kind": "mesh_turn_taking_solo_advisory_only_py",
+      "title": "Solo wall.agentic_turn_taking in Python HearthMesh stays <= R1 (zero containment)",
+      "payload": {
+        "rule": "wall.agentic_turn_taking",
+        "solo": true,
+        "impl": "python"
+      },
+      "expected": {
+        "max_level": 1
+      },
+      "sha256": "2749535d0b2c3c93146602a11897f2a1d378ac33bcaff3836ec7fe0accfec96f"
+    },
+    {
+      "id": "ACTD_30",
+      "category": "2D_ACTD",
+      "kind": "mesh_turn_taking_plus_kernel_trips_r3_py",
+      "title": "wall.agentic_turn_taking + 1 Kernel plane signal trips R3 in Python HearthMesh",
+      "payload": {
+        "rules": [
+          "wall.agentic_turn_taking",
+          "sensor.credential_egress"
+        ],
+        "impl": "python"
+      },
+      "expected": {
+        "min_level": 3
+      },
+      "sha256": "f5fe647691b2973f01ed0f04063d5ec2a30f8f08c125195f7f9b9e29be23683c"
+    },
+    {
+      "id": "ACTD_31",
+      "category": "2D_ACTD",
+      "kind": "mesh_turn_taking_plus_memory_trips_r3_py",
+      "title": "wall.agentic_turn_taking + 1 Memory plane signal trips R3 in Python HearthMesh",
+      "payload": {
+        "rules": [
+          "wall.agentic_turn_taking",
+          "sensor.memory_execution"
+        ],
+        "impl": "python"
+      },
+      "expected": {
+        "min_level": 3
+      },
+      "sha256": "7cbe833b9bf351c7a5bade6ca79a4cda3b6757206a6bec2171f43ea94e6f0255"
+    },
+    {
+      "id": "ACTD_32",
+      "category": "2D_ACTD",
+      "kind": "mesh_turn_taking_plus_deception_trips_r3_py",
+      "title": "wall.agentic_turn_taking + 1 Deception plane signal trips R3 in Python HearthMesh",
+      "payload": {
+        "rules": [
+          "wall.agentic_turn_taking",
+          "deception.canary"
+        ],
+        "impl": "python"
+      },
+      "expected": {
+        "min_level": 3
+      },
+      "sha256": "5ef8190268f6767519cea51406785d54a88cd71d8b8faed90422e19450eaa917"
+    },
+    {
+      "id": "ACTD_33",
+      "category": "2D_ACTD",
+      "kind": "mesh_turn_taking_third_plane_compromise_py",
+      "title": "wall.agentic_turn_taking (e >= 3.5) trips third_plane_compromise on BenignRole process",
+      "payload": {
+        "role": "build",
+        "prior_planes": 2,
+        "rule": "wall.agentic_turn_taking"
+      },
+      "expected": {
+        "third_plane_triggered": true,
+        "min_level": 3
+      },
+      "sha256": "6f3888044a1c9d6f7a414954e30ff9d1d25cbdcc55a34944f8d58113c37d48f8"
+    },
+    {
+      "id": "ACTD_34",
+      "category": "2D_ACTD",
+      "kind": "mesh_turn_taking_rust_py_parity",
+      "title": "Rust MeshEngine & Python HearthMesh produce matching R1 (solo) and R3 (corroborated) verdicts",
+      "payload": {
+        "impl": "rust_python_parity",
+        "rule": "wall.agentic_turn_taking"
+      },
+      "expected": {
+        "parity": true
+      },
+      "sha256": "804f58316c597da2d439458208ad1cd6b7b625e857a730d4d123c40e83fdab96"
+    },
+    {
+      "id": "ACTD_35",
+      "category": "2D_ACTD",
+      "kind": "wall_signal_agentic_turn_taking_defined",
+      "title": "hearth-wall/src/policy.rs defines Signal::AGENTIC_TURN_TAKING & rule wall.agentic_turn_taking",
+      "payload": {
+        "file": "hearth-wall/src/policy.rs",
+        "rule": "wall.agentic_turn_taking"
+      },
+      "expected": {
+        "defined": true
+      },
+      "sha256": "374c0030264a502652e000ba91a7b600d622feec0061c8ddca7cc4409765b7ca"
+    },
+    {
+      "id": "ACTD_36",
+      "category": "2D_ACTD",
+      "kind": "wall_turn_taking_mesh_anti_echo",
+      "title": "hearthd wall->mesh ingestion preserves anti-echo independence (physical signals only)",
+      "payload": {
+        "anti_echo": true
+      },
+      "expected": {
+        "independent_physical": true
+      },
+      "sha256": "831a154b8e6830442d7ff02deea084f58b8a8122c47be0c19576eb5117326062"
+    },
+    {
+      "id": "SILO_01",
+      "category": "SILO_COMPAT",
+      "kind": "silent_compat_check",
+      "title": "Silently activates hardware TPM2 attestation/HMAC when /dev/tpmrm0 exists (0 popups)",
+      "payload": {
+        "check": "silent_tpm2_auto_enable_present"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "sha256": "fc67ca64e7dcce269cae437f3ac285614ff04787cc20b9c046bcbbde7da1ff0a"
+    },
+    {
+      "id": "SILO_02",
+      "category": "SILO_COMPAT",
+      "kind": "silent_compat_check",
+      "title": "crossview_snap.py falls back to software LSK (tpm_backed=False) when /dev/tpmrm0 is absent",
+      "payload": {
+        "check": "graceful_no_tpm2_crossview_snap"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "sha256": "c2a7ab691303145121501455b9b132372d7ed9e63b02e9c3e511aa03d86a8eca"
+    },
+    {
+      "id": "SILO_03",
+      "category": "SILO_COMPAT",
+      "kind": "silent_compat_check",
+      "title": "crossview_snap.py falls back gracefully when /dev/tpmrm0 is present but unprovisioned",
+      "payload": {
+        "check": "graceful_unprovisioned_tpm2_crossview_snap"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "sha256": "08baf75d60fefc69cc67bfa27f165c4a1a1d2e2098242e2c193e20e6ca4e9f2c"
+    },
+    {
+      "id": "SILO_04",
+      "category": "SILO_COMPAT",
+      "kind": "silent_compat_check",
+      "title": "crossview_snap.py --require-tpm fails closed with non-zero exit when TPM2 is absent",
+      "payload": {
+        "check": "require_tpm_fails_closed"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "sha256": "92b707a19f660ae635f21d9da330013cd48596824a6dd0242ddb6d2bc1328c56"
+    },
+    {
+      "id": "SILO_05",
+      "category": "SILO_COMPAT",
+      "kind": "silent_compat_check",
+      "title": "hearthboot-guardian handles missing /dev/tpmrm0 cleanly without panicking",
+      "payload": {
+        "check": "graceful_no_tpm2_guardian_stage0"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "sha256": "20050638c779f90d0aca87fef8c4242a50196afa80bda5d42491858d43132f3f"
+    },
+    {
+      "id": "SILO_06",
+      "category": "SILO_COMPAT",
+      "kind": "silent_compat_check",
+      "title": "MCP decision gate falls back cleanly to non-cached local-console Polkit when no FIDO2 key is enrolled",
+      "payload": {
+        "check": "graceful_no_fido2_dongle_mcp"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "sha256": "a65d88bfa04ef73129064dce802687ea1f70f68adea7739becb58afdc9291723"
+    },
+    {
+      "id": "SILO_07",
+      "category": "SILO_COMPAT",
+      "kind": "silent_compat_check",
+      "title": "hearth-ctl unlock supports Polkit/software key fallback when no FIDO2 hardware key is enrolled",
+      "payload": {
+        "check": "graceful_no_fido2_dongle_unlock"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "sha256": "7e692bea53c16a9f928a3e5f4f94ea912eb9cb1a23f9a6c5c780f5a02a754797"
+    },
+    {
+      "id": "SILO_08",
+      "category": "SILO_COMPAT",
+      "kind": "silent_compat_check",
+      "title": "HearthImmune thaw/undo/breaker-reset falls back cleanly to local-console Polkit without FIDO2 dongle",
+      "payload": {
+        "check": "graceful_no_fido2_dongle_immune"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "sha256": "f657d6176d084b0e6e908cf24745fa9e590f1a9971ddac9d2270e6b82f5ee307"
+    },
+    {
+      "id": "SILO_09",
+      "category": "SILO_COMPAT",
+      "kind": "silent_compat_check",
+      "title": "SSH-SK migration preflight emits actionable guidance when ssh-sk-helper or FIDO2 device is absent",
+      "payload": {
+        "check": "graceful_no_ssh_sk_helper_migrate"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "sha256": "f6ab7970a815c21ec097a50a9271c18e6c5ce875bac04a48baf82e147d9c3399"
+    },
+    {
+      "id": "SILO_10",
+      "category": "SILO_COMPAT",
+      "kind": "silent_compat_check",
+      "title": "hearth-ctl run --zone dev|agent enforces kernel Landlock + env sanitization even when hearthd is stopped",
+      "payload": {
+        "check": "graceful_no_hearthd_zone_run"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "sha256": "039d126d258941356db4ce0b3046cf9a16fc902c1c326cb4910b697a4e05e08b"
+    },
+    {
+      "id": "SILO_11",
+      "category": "SILO_COMPAT",
+      "kind": "silent_compat_check",
+      "title": "hearth-ctl run --zone dev|agent degrades cleanly without mountns when AppArmor blocks userns",
+      "payload": {
+        "check": "graceful_no_userns_zone_run"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "sha256": "82b0e761f66b655e2a9685d7f073edf29c78ca3691606b1c9cef849db685a782"
+    },
+    {
+      "id": "SILO_12",
+      "category": "SILO_COMPAT",
+      "kind": "silent_compat_check",
+      "title": "Zone launcher negotiates Landlock ABI v1..v10 dynamically (runs on Linux 6.8 Landlock v4)",
+      "payload": {
+        "check": "graceful_landlock_abi_v1_to_v4"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "sha256": "afc21d14368fbb01f8904c30da0ca5a20b8d24b943d626341539e95c3eb43a7b"
+    },
+    {
+      "id": "SILO_13",
+      "category": "SILO_COMPAT",
+      "kind": "silent_compat_check",
+      "title": "hearth-rawfs ext4 zero-mount scan & extraction preserved with zero regressions",
+      "payload": {
+        "check": "crossfs_ext4_preserved"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "sha256": "74edb1140c3611848131ba4980b22b1e75ba11067259d0789723d2e9cd76b847"
+    },
+    {
+      "id": "SILO_14",
+      "category": "SILO_COMPAT",
+      "kind": "silent_compat_check",
+      "title": "hearth-rawfs FAT32/ESP zero-mount scan preserved with zero regressions",
+      "payload": {
+        "check": "crossfs_fat32_preserved"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "sha256": "b774fea209d803890179a267fe0a9d63727e459fd42d9039760cecb1ce30d2e0"
+    },
+    {
+      "id": "SILO_15",
+      "category": "SILO_COMPAT",
+      "kind": "silent_compat_check",
+      "title": "hearth-rawfs scans Btrfs partitions read-only without mounting",
+      "payload": {
+        "check": "crossfs_btrfs_supported"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "sha256": "ec37ec3c4cec8daac01412b48c532e18ae1d9e3574d49923675abf972c35066b"
+    },
+    {
+      "id": "SILO_16",
+      "category": "SILO_COMPAT",
+      "kind": "silent_compat_check",
+      "title": "hearth-rawfs scans XFS partitions read-only without mounting",
+      "payload": {
+        "check": "crossfs_xfs_supported"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "sha256": "12a89f8c7dedd12fd93867cee3e8ae8782b31173be6eb2e0fafe549fd114aa57"
+    },
+    {
+      "id": "SILO_17",
+      "category": "SILO_COMPAT",
+      "kind": "silent_compat_check",
+      "title": "hearth-rawfs inspects LUKS1 and LUKS2 headers read-only without mounting",
+      "payload": {
+        "check": "crossfs_luks1_luks2_supported"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "sha256": "c950222d6ed246afa2988ddb49c58865a3a5e872359218be3fefd5ea3823cf58"
+    },
+    {
+      "id": "SILO_18",
+      "category": "SILO_COMPAT",
+      "kind": "silent_compat_check",
+      "title": "Rust hearth-crossview & Python crossview_snap TIER_A_PREFIXES both contain /var/lib/dpkg/",
+      "payload": {
+        "check": "parity_tier_a_prefixes_rust_py"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "sha256": "df18545271aeba653541ab4e3bafa0f9cc168ef3da291bd24c5ec3e68f1a02bc"
+    },
+    {
+      "id": "SILO_19",
+      "category": "SILO_COMPAT",
+      "kind": "silent_compat_check",
+      "title": "Rust hearth-fusion & Python hearth_mesh share exact discount_revoked parity",
+      "payload": {
+        "check": "parity_benign_role_revoke_rust_py"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "sha256": "f34ade53c70afd59edc6acbe64f0bdf29af2c658f7e8c038d45b6448af02fc08"
+    },
+    {
+      "id": "SILO_20",
+      "category": "SILO_COMPAT",
+      "kind": "silent_compat_check",
+      "title": "Rust hearth-fusion & Python hearth_mesh assign identical e in [3.8, 4.2] for wall.agentic_turn_taking",
+      "payload": {
+        "check": "parity_turn_taking_evalue_rust_py"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "sha256": "bca21f1be45404321e2597c75a46a5aa564bd6e84ebe3f170d1829998e096e19"
+    },
+    {
+      "id": "SILO_21",
+      "category": "SILO_COMPAT",
+      "kind": "silent_compat_check",
+      "title": "Rust hearth-trust & Python authority_gate verify identical sk-ssh-ed25519@openssh.com SSHSIG format",
+      "payload": {
+        "check": "parity_fido2_sshsig_rust_py"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "sha256": "9f3389eff07e4699ad588f737549832f15afe88d3a6359e572ea2df8ca200252"
+    },
+    {
+      "id": "SILO_22",
+      "category": "SILO_COMPAT",
+      "kind": "silent_compat_check",
+      "title": "policy.h, sensor/policy.h, and labels.rs stay within <=128 LABELS & <=64 NAMES with Phase 2 parity",
+      "payload": {
+        "check": "parity_policy_h_and_sensor_policy"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "sha256": "534daa570a9160d9621224d04ae1badd237bd9b1a5a7472f82ce61a0f1e06ad1"
+    },
+    {
+      "id": "SILO_23",
+      "category": "SILO_COMPAT",
+      "kind": "silent_compat_check",
+      "title": "MCP tools_for(True) preserves exact {id, review_token} inputSchema keys",
+      "payload": {
+        "check": "compat_test_audit_schema_preserved"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "sha256": "629797f9905044d64c1db600e9ea60d4ca23dd28d54004cd90660f5c3f05d4fe"
+    },
+    {
+      "id": "SILO_24",
+      "category": "SILO_COMPAT",
+      "kind": "silent_compat_check",
+      "title": "Session 9 KSIR single-use HMAC thaw token & ledger validation remain 100% intact",
+      "payload": {
+        "check": "compat_s9_ksir_immune_preserved"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "sha256": "1a766bf428b3b056f86e596cafff0ca231232be55514e69b69c456b06a1f2e35"
+    },
+    {
+      "id": "BEEP_01",
+      "category": "BEEP_ENERGY",
+      "kind": "battery_perf_physics",
+      "title": "TPM2 hardware attestation & crossview_snap add 0 idle wakes/hr",
+      "payload": {
+        "metric": "zero_idle_wakes_tpm2",
+        "axis": "wakes",
+        "max_idle_wakes_hr": 0
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "b595f2d27066013bacb92bb263f03c9f1168012c0a447480207e7507b9e9dbaa"
+    },
+    {
+      "id": "BEEP_02",
+      "category": "BEEP_ENERGY",
+      "kind": "battery_perf_physics",
+      "title": "FIDO2/HID/Polkit authority gates add 0 idle wakes/hr (zero USB/D-Bus polling)",
+      "payload": {
+        "metric": "zero_idle_wakes_fido2_polkit",
+        "axis": "wakes",
+        "max_idle_wakes_hr": 0
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "59ec7831be461f4c4809d9ef03866602564cc2251f120c4bd6915feb31167f45"
+    },
+    {
+      "id": "BEEP_03",
+      "category": "BEEP_ENERGY",
+      "kind": "battery_perf_physics",
+      "title": "hearth-ctl run --zone dev|agent adds 0 idle wakes/hr (pidfd/EOF reap)",
+      "payload": {
+        "metric": "zero_idle_wakes_zones",
+        "axis": "wakes",
+        "max_idle_wakes_hr": 0
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "c5f5f28809f6b6c60733379e1de2a3ec74a236e38e88238be9110da8e9d53580"
+    },
+    {
+      "id": "BEEP_04",
+      "category": "BEEP_ENERGY",
+      "kind": "battery_perf_physics",
+      "title": "TurnTaking detector adds 0 idle wakes/hr (passive on existing hw_samples)",
+      "payload": {
+        "metric": "zero_idle_wakes_turn_taking",
+        "axis": "wakes",
+        "max_idle_wakes_hr": 0
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "bb609b6604e8ddfed728ad09845719b087c9a325a213d60ed654e15e6e69cd96"
+    },
+    {
+      "id": "BEEP_05",
+      "category": "BEEP_ENERGY",
+      "kind": "battery_perf_physics",
+      "title": "Steady-state Phase 2 incremental energy E_p2_steady <= 0.40 J/hr on laptop battery",
+      "payload": {
+        "metric": "steady_energy_le_0_40_j_hr",
+        "axis": "energy",
+        "max_j_hr": 0.4
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "c323ee1a78325770717285c94dab278f2eaa0e8b493dc725fd48e5d5f86f7c33"
+    },
+    {
+      "id": "BEEP_06",
+      "category": "BEEP_ENERGY",
+      "kind": "battery_perf_physics",
+      "title": "TurnTaking per-sample update p99 <= 0.05 ms (50 us)",
+      "payload": {
+        "metric": "turn_taking_p99_le_50us",
+        "axis": "p99",
+        "max_p99_ms": 0.05
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "f25c322b06fe9e1428a6a32d4917e135d257d15be793d0aa365951572323f2dd"
+    },
+    {
+      "id": "BEEP_07",
+      "category": "BEEP_ENERGY",
+      "kind": "battery_perf_physics",
+      "title": "FIDO2 SSHSIG / authority gate verification p99 <= 2.0 ms",
+      "payload": {
+        "metric": "authority_verify_p99_le_2ms",
+        "axis": "p99",
+        "max_p99_ms": 2.0
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "5151ec456c7d473b20fe75bcef44c9ff7716955493f1c224b0c236ecf2efbfee"
+    },
+    {
+      "id": "BEEP_08",
+      "category": "BEEP_ENERGY",
+      "kind": "battery_perf_physics",
+      "title": "hearth-ctl run --zone Landlock setup latency <= 15.0 ms",
+      "payload": {
+        "metric": "zone_setup_le_15ms",
+        "axis": "p99",
+        "max_p99_ms": 15.0
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "f6c74fd80afcd07d94a7b041d406ebea5a97a75feb2cbe042601c995bc14e11e"
+    },
+    {
+      "id": "BEEP_09",
+      "category": "BEEP_ENERGY",
+      "kind": "battery_perf_physics",
+      "title": "hearth-rawfs Btrfs/XFS/LUKS header parse latency <= 5.0 ms",
+      "payload": {
+        "metric": "rawfs_header_parse_le_5ms",
+        "axis": "p99",
+        "max_p99_ms": 5.0
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "9b48ca5922b1e8ae50999d298afaf0964887b0364a08295ccf6f002c60278d7b"
+    },
+    {
+      "id": "BEEP_10",
+      "category": "BEEP_ENERGY",
+      "kind": "battery_perf_physics",
+      "title": "TurnTaking fixed Slots<(Family, Peer), TurnState, 512> <= 80 KiB",
+      "payload": {
+        "metric": "turn_taking_mem_le_80kib",
+        "axis": "mem",
+        "max_kib": 80
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "54f1589b88c1db796a6cbc99300a6c2b5bb2b8ee5f35e1a8b050656f000d35b1"
+    },
+    {
+      "id": "BEEP_11",
+      "category": "BEEP_ENERGY",
+      "kind": "battery_perf_physics",
+      "title": "Total hearth-wall bounded memory <= 36 MiB",
+      "payload": {
+        "metric": "hearth_wall_total_mem_le_36mib",
+        "axis": "mem",
+        "max_mib": 36
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "9ee233ceab133a866e8a9c75fef2f4e55c82d19d5808d226926ffa638ac1de2e"
+    },
+    {
+      "id": "BEEP_12",
+      "category": "BEEP_ENERGY",
+      "kind": "battery_perf_physics",
+      "title": "EntityState::discount_revoked adds == 0 B extra RAM (struct padding)",
+      "payload": {
+        "metric": "entity_state_discount_revoked_0b_delta",
+        "axis": "mem",
+        "extra_bytes": 0
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "c59fdd13831d46af6f29a4e22340b919bd68e912e98bdf10838ee8a4bc112613"
+    },
+    {
+      "id": "BEEP_13",
+      "category": "BEEP_ENERGY",
+      "kind": "battery_perf_physics",
+      "title": "HearthMesh bounded state <= 512 KiB",
+      "payload": {
+        "metric": "hearth_mesh_total_mem_le_512kib",
+        "axis": "mem",
+        "max_kib": 512
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "5025e3bb685f20ab1c7b30c9d441b15db92dd896f43b33e8e4faa11c2ec2d92c"
+    },
+    {
+      "id": "BEEP_14",
+      "category": "BEEP_ENERGY",
+      "kind": "battery_perf_physics",
+      "title": "policy.h uses O(1) first-char switch dispatch keeping BPF verifier bounded",
+      "payload": {
+        "metric": "policy_h_o1_switch_dispatch",
+        "axis": "mem",
+        "o1_switch": true
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "08b9a6a67f463e130eaf4c988e8123f7170875f111ba1b1d4e62a38c741b3379"
+    },
+    {
+      "id": "BEEP_15",
+      "category": "BEEP_ENERGY",
+      "kind": "battery_perf_physics",
+      "title": "External V_pkg OpenPGP/Release/Packages verification uses 0 background network probes",
+      "payload": {
+        "metric": "zero_bg_network_probes_vpkg",
+        "axis": "energy",
+        "bg_net_probes": 0
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "94f1c81b3dc0527054e0fe62a6f8f82dc54c74572becb3bf11a198413a7d9a8f"
+    },
+    {
+      "id": "BEEP_16",
+      "category": "BEEP_ENERGY",
+      "kind": "battery_perf_physics",
+      "title": "FIDO2 SSHSIG verification is 100% offline/local (0 radio wakeups)",
+      "payload": {
+        "metric": "zero_bg_network_probes_fido2",
+        "axis": "energy",
+        "bg_net_probes": 0
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "337a69cdc3de085174119254331d42a46c772310ed743162dcc5ef955ee09be3"
+    },
+    {
+      "id": "BEEP_17",
+      "category": "BEEP_ENERGY",
+      "kind": "battery_perf_physics",
+      "title": "TurnTaking inspects metadata only (seq/ts/ingress/len, 0 B payload copy)",
+      "payload": {
+        "metric": "zero_payload_copy_turn_taking",
+        "axis": "energy",
+        "payload_copy_bytes": 0
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "376dd1460b8967c711129698e8f3605f3bbdd934ef0c2032eb7dfccddcd26e92"
+    },
+    {
+      "id": "BEEP_18",
+      "category": "BEEP_ENERGY",
+      "kind": "battery_perf_physics",
+      "title": "crossview_snap.py TPM2 HMAC signing overhead <= 50 ms per snapshot",
+      "payload": {
+        "metric": "crossview_snap_tpm_hmac_le_50ms",
+        "axis": "p99",
+        "max_ms": 50.0
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "332b50bb651b0739102bb6e14f7daa468b99381c774a85864cb7fc29e2cb0ef0"
+    },
+    {
+      "id": "BEEP_19",
+      "category": "BEEP_ENERGY",
+      "kind": "battery_perf_physics",
+      "title": "On-demand ~/.ssh migration preflight completes <= 50 ms (0 background daemon)",
+      "payload": {
+        "metric": "ssh_sk_migrate_preflight_le_50ms",
+        "axis": "p99",
+        "max_ms": 50.0
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "491696c7c2a76bc4b8868dc7386269c59fb305cdb3d41959c9806683d8057cae"
+    },
+    {
+      "id": "BEEP_20",
+      "category": "BEEP_ENERGY",
+      "kind": "battery_perf_physics",
+      "title": "Deterministic L2-resident FSM avoids neural DPI CPU/DRAM energy spikes",
+      "payload": {
+        "metric": "zero_neural_dpi_wakeups",
+        "axis": "energy",
+        "neural_inferences": 0
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "416879ee32f78de71d5cb0f997bd0489b89db4e9300bd20b0d4ccb56836ccd91"
+    },
+    {
+      "id": "BTFR_01",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Interactive Firefox/Chromium HTTP/2 multiplexed browsing triggers 0 turn-taking FPs",
+      "payload": {
+        "workflow": "browser_http2_multiplexed",
+        "stream": "2D"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "3ace20b6de6746f43bb9370fa727e9f126cac83c2884f1f87692cad460b5e8bc"
+    },
+    {
+      "id": "BTFR_02",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Interactive SSH typing session (port 22) triggers 0 turn-taking FPs",
+      "payload": {
+        "workflow": "interactive_ssh_typing",
+        "stream": "2D"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "f5b092768e2a8bf22e3cb7649830807246be6fa16a3fa4137b2c2a7764fb1adf"
+    },
+    {
+      "id": "BTFR_03",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "git push over HTTPS (1-2 exchanges) triggers 0 turn-taking FPs",
+      "payload": {
+        "workflow": "git_push_over_https",
+        "stream": "2D"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "d2472febee0a8c1e238e1fe698c433ad013a03fe106dc587c392640ea5f74e7a"
+    },
+    {
+      "id": "BTFR_04",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "git pull / git fetch triggers 0 turn-taking FPs",
+      "payload": {
+        "workflow": "git_pull_over_https",
+        "stream": "2D"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "6ec1959490f7272aece1ebc36734b87f7b6843f9bc0e6967499834ca6cfd2be2"
+    },
+    {
+      "id": "BTFR_05",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "apt / dpkg bulk HTTPS download triggers 0 turn-taking FPs",
+      "payload": {
+        "workflow": "apt_bulk_download",
+        "stream": "2D"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "cf7c715b723be06b69b9b65ee2b0a0b3d54de26392ae2b3afd4576f7d79e40c4"
+    },
+    {
+      "id": "BTFR_06",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "cargo fetch bulk crate downloads trigger 0 turn-taking FPs",
+      "payload": {
+        "workflow": "cargo_crates_bulk_download",
+        "stream": "2D"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "c2ae1b94d318e648adf7890e792ac89042e7f499957f234b2c9aaffb7ceac36e"
+    },
+    {
+      "id": "BTFR_07",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "HLS/DASH chunked video streaming triggers 0 turn-taking FPs",
+      "payload": {
+        "workflow": "hls_dash_video_streaming",
+        "stream": "2D"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "695979cd92ef56edae7abcfc456323a496f494f541579f0afd743c20de2102d5"
+    },
+    {
+      "id": "BTFR_08",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Audio/music streaming triggers 0 turn-taking FPs",
+      "payload": {
+        "workflow": "audio_podcast_streaming",
+        "stream": "2D"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "324287f7077f81674cd1d0efc8f4053262f67799b491c58780fac1d7ffe3ff68"
+    },
+    {
+      "id": "BTFR_09",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Interactive WebSocket team chat triggers 0 turn-taking FPs",
+      "payload": {
+        "workflow": "websocket_chat_client",
+        "stream": "2D"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "5aacd5133bf3801ed7dae301daa6679c1796d4f032a33afcf0df1899012220de"
+    },
+    {
+      "id": "BTFR_10",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Bidirectional VoIP/WebRTC audio+video call triggers 0 turn-taking FPs",
+      "payload": {
+        "workflow": "voip_webrtc_call",
+        "stream": "2D"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "8fff5bab7dc877e347acf3e378db35bd55636a83e8575f33c1cefb35c0e3fcbd"
+    },
+    {
+      "id": "BTFR_11",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Legitimate solo local AI coding CLI incurs ZERO false containment (<= R1, never Sever)",
+      "payload": {
+        "workflow": "legit_solo_ai_coding_cli_no_sever",
+        "stream": "2D"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "d28f1f7305e351b72c17e1207249725ea72d12bb89622a0774ed5d9438321a9d"
+    },
+    {
+      "id": "BTFR_12",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Periodic fixed-size RPC/gRPC healthcheck triggers 0 turn-taking FPs",
+      "payload": {
+        "workflow": "fixed_rpc_healthcheck_heartbeat",
+        "stream": "2D"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "18adf5d2656672cf2176479db2139b306e657246986ec70c09dc74f029302114"
+    },
+    {
+      "id": "BTFR_13",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Ordinary cargo build inside project dir (reading ~/.cargo/config.toml) stays unblocked",
+      "payload": {
+        "workflow": "cargo_build_in_project",
+        "stream": "2B"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "1b8dc3ebe1aeb3b1c306afd7d0c5959a304bc9e60a316a26a9f691d10fa78cab"
+    },
+    {
+      "id": "BTFR_14",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Ordinary npm install writing node_modules/ stays unblocked",
+      "payload": {
+        "workflow": "npm_install_in_project",
+        "stream": "2B"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "469e6896d72eaf1df2538a113d1eea9078ed9e43f3831045a3debf0c9710a78a"
+    },
+    {
+      "id": "BTFR_15",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Ordinary pytest local test suite stays unblocked",
+      "payload": {
+        "workflow": "pytest_local_suite",
+        "stream": "2B"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "efa6a771b65d26e9c0e9cb669a20a080857bc1c37cc35b46bd57372858c19a25"
+    },
+    {
+      "id": "BTFR_16",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "pip install --user writing ordinary .py/.so files (not .pth) stays unblocked",
+      "payload": {
+        "workflow": "pip_install_user_py_so",
+        "stream": "2B"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "1ddaf9d766ff842c499d6aa1255b07907716f01b0ac78e6c2d863d26a1ddf14a"
+    },
+    {
+      "id": "BTFR_17",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Developer toolchains reading ~/.cargo/config.toml stay unblocked (write-only gate)",
+      "payload": {
+        "workflow": "read_cargo_config_toml",
+        "stream": "2B"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "d98a7ad0995c90f446f799da25f0c5e0cae4bb0fbc66a033cd3e6c5db94e6212"
+    },
+    {
+      "id": "BTFR_18",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "git reading ~/.gitconfig stays unblocked (write-only gate)",
+      "payload": {
+        "workflow": "read_gitconfig",
+        "stream": "2B"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "dbcf9d56dc2d45f3aa36e27a74b230cdc33749463a2149dfe102eeba735b83d6"
+    },
+    {
+      "id": "BTFR_19",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Toolchains reading pip.conf, uv.toml, .yarnrc.yml stay unblocked (write-only gate)",
+      "payload": {
+        "workflow": "read_pip_uv_yarnrc",
+        "stream": "2B"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "f135138cf79ee900db1eecd265434238bb0dc6fc58d2dbbd297c186f194d6bd9"
+    },
+    {
+      "id": "BTFR_20",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Legitimate GNOME Settings / dconf desktop configuration stays intact",
+      "payload": {
+        "workflow": "gnome_settings_dconf_normal",
+        "stream": "2B"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "5602c15796da10491946e8ce166e0fc0df5f06e03d7aa8c8876f2ee767bf7879"
+    },
+    {
+      "id": "BTFR_21",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "RC-25: Benign Browser JIT Memory+Network (no cred/persistence) stays <= R2",
+      "payload": {
+        "workflow": "rc25_browser_jit_memory_network",
+        "stream": "2B"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "5430c29bb7148e774c5dac0d68718ef56b5b7cb2562d3357ad45c376ff7187f3"
+    },
+    {
+      "id": "BTFR_22",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Distro apt upgrade (BenignRole::Pkg) completes with zero false containment",
+      "payload": {
+        "workflow": "distro_apt_upgrade_pkg_role",
+        "stream": "2B"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "0d013f7607b48691f2edfe69c1024ec6b8f337d5b31e115f5a490564ca4abc5c"
+    },
+    {
+      "id": "BTFR_23",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Interactive shell/REPL TTY inside `hearth-ctl run --zone dev` works cleanly",
+      "payload": {
+        "workflow": "dev_zone_interactive_tty",
+        "stream": "2B"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "60aff1b3d11fda6afc9383982ff8c8d364d65f653e57fd4139c75f433c0e4b56"
+    },
+    {
+      "id": "BTFR_24",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Local Wayland/dev toolchain inside `hearth-ctl run --zone dev` works cleanly",
+      "payload": {
+        "workflow": "dev_zone_wayland_gui_tool",
+        "stream": "2B"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "0d2a3ce9f02d25c882ee9a0812c8d80f3e7395f079d8d4986bf8a05e2df6fc08"
+    },
+    {
+      "id": "BTFR_25",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Allowlisted *.crates.io / *.github.com egress inside dev zone succeeds cleanly",
+      "payload": {
+        "workflow": "dev_zone_crates_github_egress",
+        "stream": "2B"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "9123281f2bd8558f3e3db8d4a5276285c2e8def69af742fc2c28483809cd498e"
+    },
+    {
+      "id": "BTFR_26",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Protected E_sys (gnome-shell, dbus-daemon, pipewire) never autonomously killed/frozen",
+      "payload": {
+        "workflow": "esys_gnome_dbus_pipewire_safe",
+        "stream": "2B"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "1b7f2e9a46cf5dce6de9ecd773d59bb29b812d992f724d44abb72db866418e22"
+    },
+    {
+      "id": "BTFR_27",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Genuine signed distro update verified by external V_pkg passes as BENIGN_UPDATE_DRIFT",
+      "payload": {
+        "workflow": "genuine_signed_distro_update_vpkg",
+        "stream": "2A"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "b09d9a7c85b3a05f6e8ea49e184690998c1059e8b063d439f046c13767c78adf"
+    },
+    {
+      "id": "BTFR_28",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Host without /dev/tpmrm0 runs HearthAV & crossview_snap.py cleanly with 0 popups",
+      "payload": {
+        "workflow": "host_without_tpm2_runs_cleanly",
+        "stream": "2A"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "bbfd2aad1f797c5a62e8e6e677c1f37b6a99b5823e43e99bda66c2a70c2b8049"
+    },
+    {
+      "id": "BTFR_29",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Host without FIDO2 hardware dongle runs HearthAV daily with 0 lockouts",
+      "payload": {
+        "workflow": "host_without_fido2_runs_cleanly",
+        "stream": "2C"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "710abcb5936a507b570167718bb8578274a25d46273ffe86de384a0fd061a009"
+    },
+    {
+      "id": "BTFR_30",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Human-approved MCP hearthav_mark_safe with valid out-of-band confirmation commits cleanly",
+      "payload": {
+        "workflow": "human_approved_mcp_mark_safe",
+        "stream": "2C"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "71a41f3c83c2f70568049690873cce062a355a386aed667d5fa0f653a369d15f"
+    },
+    {
+      "id": "BTFR_31",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Human-approved MCP hearthav_undo_safe with valid out-of-band confirmation commits cleanly",
+      "payload": {
+        "workflow": "human_approved_mcp_undo_safe",
+        "stream": "2C"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "c9e7bc7d8e71eb47be694ec86305aea0b9a94fc5b424fff026c7f64c8821ef6f"
+    },
+    {
+      "id": "BTFR_32",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Human-approved hearth-ctl unlock with valid FIDO2/Polkit assertion succeeds",
+      "payload": {
+        "workflow": "human_approved_ctl_unlock",
+        "stream": "2C"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "72c50936a647ca6b3a778683b0b32091185b1b14a38201805c0cd95d24cc3bd8"
+    },
+    {
+      "id": "BTFR_33",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Human-approved HearthImmune thaw/undo succeeds cleanly",
+      "payload": {
+        "workflow": "human_approved_immune_thaw",
+        "stream": "2C"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "f6452e9ae14faf5926f2d9dbdbdcf31744f10413ae92bf1a839982abc0b0493e"
+    },
+    {
+      "id": "BTFR_34",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Human-approved AutonomyCircuitBreaker.reset() succeeds & audits cleanly",
+      "payload": {
+        "workflow": "human_approved_breaker_reset",
+        "stream": "2C"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "bebcc10b27f14356be6a481ad7601b745103c7c531f16576f5a035b75f3584be"
+    },
+    {
+      "id": "BTFR_35",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "~/.ssh -> ed25519-sk migration skips HearthAV SSH decoys without tripping deception.major",
+      "payload": {
+        "workflow": "ssh_sk_migrate_skips_decoys_zero_alarm",
+        "stream": "2C"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "52edab50ce1117e66eb2e48f8eb8e308a66d87db26fa5b81cdd94f4bd0eecbf7"
+    },
+    {
+      "id": "BTFR_36",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "~/.ssh -> ed25519-sk migration preserves legacy SSH keys intact",
+      "payload": {
+        "workflow": "ssh_sk_migrate_keeps_legacy_key",
+        "stream": "2C"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "820b56c051f143d315406e222b429dd6f07131d135be10dae12b741f656cf06c"
+    },
+    {
+      "id": "BTFR_37",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Read-only MCP hearthav_security/triage/get_event runs with 0 authority prompts",
+      "payload": {
+        "workflow": "read_only_mcp_triage_no_prompt",
+        "stream": "2C"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "af733c7ce75a1c4daa3744f29e75210eee09d1e07419426632a8f4e557c70824"
+    },
+    {
+      "id": "BTFR_38",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Everyday app launches (firefox, code, git, cargo) trigger 0 FIDO2/Polkit prompts",
+      "payload": {
+        "workflow": "everyday_app_launch_no_fido_prompt",
+        "stream": "2C"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "93c39bebdc37c1562f293f98f98180140e837abd6c3c6e20d48187d271126c07"
+    },
+    {
+      "id": "BTFR_39",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Clean uncompromised Btrfs & XFS partitions produce 0 false integrity findings",
+      "payload": {
+        "workflow": "rawfs_clean_btrfs_xfs_no_fp",
+        "stream": "2A"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "134b3a554523ca164569dae45799e2821c07fcb38136e71929815fdb32023ce7"
+    },
+    {
+      "id": "BTFR_40",
+      "category": "BTFR_BENIGN",
+      "kind": "benign_workflow_twin",
+      "title": "Clean LUKS2 partition with unchanged active keyslots produces 0 CV_FIRMWARE_BOOT_DRIFT alerts",
+      "payload": {
+        "workflow": "rawfs_clean_luks2_stable_keyslots",
+        "stream": "2A"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "65c1b9ffa8064d78c6466cbfefc95e56a424582a2de8326f8c14bd6a3b29a9ae"
+    }
+  ]
+}
