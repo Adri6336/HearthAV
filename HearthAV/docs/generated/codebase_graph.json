@@ -14157,27 +14157,27 @@
         },
         {
           "kind": "deferred",
-          "line": 473,
+          "line": 483,
           "target": "src/desktop_ui/desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 602,
+          "line": 612,
           "target": "src/desktop_ui/desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 673,
+          "line": 683,
           "target": "src/desktop_ui/desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 791,
+          "line": 801,
           "target": "src/desktop_ui/offline_ui.py"
         },
         {
           "kind": "deferred",
-          "line": 815,
+          "line": 825,
           "target": "src/desktop_ui/offline_ui.py"
         }
       ],
@@ -18214,7 +18214,7 @@
         },
         {
           "kind": "loader",
-          "line": 199,
+          "line": 201,
           "target": "packaging/build-offline.py"
         }
       ],
