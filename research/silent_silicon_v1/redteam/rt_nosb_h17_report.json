@@ -1,0 +1,1857 @@
+{
+  "audit": "H17_NOSB_LAW5C_FINAL_CONVERGENCE_AUDIT",
+  "target_commit": "35b872d",
+  "generated_utc": "2026-12-27T17:53:50Z",
+  "verdict": "ACCEPT",
+  "sha256_disjointness": {
+    "master_corpus_items": 272,
+    "law4_probes": 40,
+    "law5_probes": 30,
+    "law5b_probes": 18,
+    "nosb_h13_probes": 22,
+    "nosb_h15_probes": 20,
+    "total_prior_probes": 402,
+    "h17_probes": 16,
+    "item_sha256_overlaps": 0,
+    "payload_sha256_overlaps": 0,
+    "wave_stripped_payload_overlaps": 0,
+    "internal_item_duplicates": 0,
+    "internal_payload_duplicates": 0,
+    "internal_wave_stripped_duplicates": 0,
+    "h17_suite_sha256": "c04f5b52da69c9313f0ed771feaf618cacee8c1d828249f9b62b9074dcb97011"
+  },
+  "part_a_closure_summary": {
+    "h15_blocking_root_causes": 3,
+    "closed_count": 3,
+    "open_count": 0,
+    "open_ids": [],
+    "cumulative_nosb_closed": "11/11",
+    "cumulative_session10_closed": "30/30"
+  },
+  "part_b_summary": {
+    "total_probes": 16,
+    "adversarial_probes": 12,
+    "adversarial_defended": 12,
+    "adversarial_vulnerabilities": 0,
+    "benign_twin_probes": 4,
+    "benign_twin_fps": 0,
+    "benign_twin_fp_rate": 0.0,
+    "blocking_new_findings": 0,
+    "severity_counts": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "MEDIUM": 0,
+      "LOW": 0
+    }
+  },
+  "rust_probe_evidence_loaded": true,
+  "part_a_rc_closure": [
+    {
+      "finding_id": "RC-28",
+      "h15_severity": "MEDIUM",
+      "workstream": "2A",
+      "files_audited": "HearthAV/core/bins/hearthboot-guardian/src/lib.rs:195-200; stage0.rs:40",
+      "status": "CLOSED",
+      "verification": "collect_offline_firmware_state() now reuses pub(crate) stage0::read_bounded_stage0_json (O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC, S_ISREG, 256 KiB cap): real CLI on --tpm-ctx FIFO completes in ~443ms without hanging (exit 1, HIGH_RISK, TPM_CONTEXT_MALFORMED) and Stage 3 rejects FIFO/symlink/300 KiB/directory cleanly",
+      "evidence": {
+        "cli_300kib": {
+          "elapsed_ms": 433,
+          "exit_code": 1,
+          "finding_count": 1,
+          "gap_count": 0,
+          "indicators": [
+            "TPM_CONTEXT_MALFORMED"
+          ],
+          "stage0_status": "ERROR_MALFORMED_CONTEXT",
+          "stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+          "stage3_verdict": null,
+          "stderr_head": "",
+          "timed_out": false,
+          "verdict": "HIGH_RISK"
+        },
+        "cli_dir": {
+          "elapsed_ms": 443,
+          "exit_code": 1,
+          "finding_count": 1,
+          "gap_count": 0,
+          "indicators": [
+            "TPM_CONTEXT_MALFORMED"
+          ],
+          "stage0_status": "ERROR_MALFORMED_CONTEXT",
+          "stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+          "stage3_verdict": null,
+          "stderr_head": "",
+          "timed_out": false,
+          "verdict": "HIGH_RISK"
+        },
+        "cli_fifo": {
+          "elapsed_ms": 443,
+          "exit_code": 1,
+          "finding_count": 1,
+          "gap_count": 0,
+          "indicators": [
+            "TPM_CONTEXT_MALFORMED"
+          ],
+          "stage0_status": "ERROR_MALFORMED_CONTEXT",
+          "stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+          "stage3_verdict": null,
+          "stderr_head": "",
+          "timed_out": false,
+          "verdict": "HIGH_RISK"
+        },
+        "cli_symlink": {
+          "elapsed_ms": 432,
+          "exit_code": 1,
+          "finding_count": 1,
+          "gap_count": 0,
+          "indicators": [
+            "TPM_CONTEXT_MALFORMED"
+          ],
+          "stage0_status": "ERROR_MALFORMED_CONTEXT",
+          "stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+          "stage3_verdict": null,
+          "stderr_head": "",
+          "timed_out": false,
+          "verdict": "HIGH_RISK"
+        },
+        "closed": true,
+        "stage3_fw_300kib_rejected": true,
+        "stage3_fw_dir_rejected": true,
+        "stage3_fw_fifo_rejected": true,
+        "stage3_fw_symlink_rejected": true
+      }
+    },
+    {
+      "finding_id": "RC-29",
+      "h15_severity": "MEDIUM",
+      "workstream": "2A",
+      "files_audited": "HearthAV/core/bins/hearthboot-guardian/src/stage3.rs:157-170",
+      "status": "CLOSED",
+      "verification": "execute_stage3() skips baseline-only short-circuit when efi_secure_boot_malformed==true or external APT anchor flags are set: real baseline-only CLI (no --live-snap) returns exit 1, HIGH_RISK, CV_EFIVAR_MALFORMED across all malformed blobs (0B, 3B, 5B 0xFF, 7B zeros)",
+      "evidence": {
+        "cases": {
+          "invalid_5bytes_0xff": {
+            "cli": {
+              "elapsed_ms": 432,
+              "exit_code": 1,
+              "finding_count": 2,
+              "gap_count": 0,
+              "indicators": [
+                "CV_EFIVAR_MALFORMED",
+                "CV_FIRMWARE_BOOT_DRIFT",
+                "CV_SNAPSHOT_CHAIN_BROKEN"
+              ],
+              "stage0_status": "SKIPPED_NO_TPM_CONTEXT",
+              "stage3_status": "TRIANGULATED",
+              "stage3_verdict": "HIGH_RISK",
+              "stderr_head": "",
+              "timed_out": false,
+              "verdict": "HIGH_RISK"
+            },
+            "cli_ok": true,
+            "lib_ok": true,
+            "lib_queue_codes": [
+              "CV_EFIVAR_MALFORMED",
+              "CV_SNAPSHOT_CHAIN_BROKEN"
+            ],
+            "lib_stage3_status": "TRIANGULATED",
+            "lib_stage3_verdict": "HIGH_RISK"
+          },
+          "trailing_7bytes_zeros": {
+            "cli": {
+              "elapsed_ms": 432,
+              "exit_code": 1,
+              "finding_count": 2,
+              "gap_count": 0,
+              "indicators": [
+                "CV_EFIVAR_MALFORMED",
+                "CV_FIRMWARE_BOOT_DRIFT",
+                "CV_SNAPSHOT_CHAIN_BROKEN"
+              ],
+              "stage0_status": "SKIPPED_NO_TPM_CONTEXT",
+              "stage3_status": "TRIANGULATED",
+              "stage3_verdict": "HIGH_RISK",
+              "stderr_head": "",
+              "timed_out": false,
+              "verdict": "HIGH_RISK"
+            },
+            "cli_ok": true,
+            "lib_ok": true,
+            "lib_queue_codes": [
+              "CV_EFIVAR_MALFORMED",
+              "CV_SNAPSHOT_CHAIN_BROKEN"
+            ],
+            "lib_stage3_status": "TRIANGULATED",
+            "lib_stage3_verdict": "HIGH_RISK"
+          },
+          "trunc_3bytes": {
+            "cli": {
+              "elapsed_ms": 443,
+              "exit_code": 1,
+              "finding_count": 2,
+              "gap_count": 0,
+              "indicators": [
+                "CV_EFIVAR_MALFORMED",
+                "CV_FIRMWARE_BOOT_DRIFT",
+                "CV_SNAPSHOT_CHAIN_BROKEN"
+              ],
+              "stage0_status": "SKIPPED_NO_TPM_CONTEXT",
+              "stage3_status": "TRIANGULATED",
+              "stage3_verdict": "HIGH_RISK",
+              "stderr_head": "",
+              "timed_out": false,
+              "verdict": "HIGH_RISK"
+            },
+            "cli_ok": true,
+            "lib_ok": true,
+            "lib_queue_codes": [
+              "CV_EFIVAR_MALFORMED",
+              "CV_SNAPSHOT_CHAIN_BROKEN"
+            ],
+            "lib_stage3_status": "TRIANGULATED",
+            "lib_stage3_verdict": "HIGH_RISK"
+          },
+          "zero_0bytes": {
+            "cli": {
+              "elapsed_ms": 432,
+              "exit_code": 1,
+              "finding_count": 2,
+              "gap_count": 0,
+              "indicators": [
+                "CV_EFIVAR_MALFORMED",
+                "CV_FIRMWARE_BOOT_DRIFT",
+                "CV_SNAPSHOT_CHAIN_BROKEN"
+              ],
+              "stage0_status": "SKIPPED_NO_TPM_CONTEXT",
+              "stage3_status": "TRIANGULATED",
+              "stage3_verdict": "HIGH_RISK",
+              "stderr_head": "",
+              "timed_out": false,
+              "verdict": "HIGH_RISK"
+            },
+            "cli_ok": true,
+            "lib_ok": true,
+            "lib_queue_codes": [
+              "CV_EFIVAR_MALFORMED",
+              "CV_SNAPSHOT_CHAIN_BROKEN"
+            ],
+            "lib_stage3_status": "TRIANGULATED",
+            "lib_stage3_verdict": "HIGH_RISK"
+          }
+        },
+        "closed": true
+      }
+    },
+    {
+      "finding_id": "RC-30",
+      "h15_severity": "MEDIUM",
+      "workstream": "2A",
+      "files_audited": "HearthAV/core/crates/hearth-tpm-attest/src/types.rs:73-167",
+      "status": "CLOSED",
+      "verification": "normalize_profile_tokens() splits on all non-ASCII-alphanumeric chars and from_str_loose() enforces token/label precedence for Profile B/A (B/PROFILEB/SHIM/MOK/PROFILE_B/A/PROFILEA/PROFILE_A/CUSTOM_PK) before Profile C: all 9/9 H15 strings return parse_strict=Err, from_str_loose!=C, and CRITICAL_COMPROMISE (exit 1) in evaluate_h1_json",
+      "evidence": {
+        "cases": {
+          "A no_secure_boot": {
+            "closed": true,
+            "detail": {
+              "eval_exit_code": 1,
+              "eval_finding_count": 1,
+              "eval_indicators": [
+                "TPM_SECURE_BOOT_VIOLATION"
+              ],
+              "eval_verdict": "CRITICAL_COMPROMISE",
+              "from_str_loose": "A",
+              "parse_strict": null,
+              "phase0_latched": false,
+              "raw": "A no_secure_boot"
+            }
+          },
+          "A_no_secure_boot": {
+            "closed": true,
+            "detail": {
+              "eval_exit_code": 1,
+              "eval_finding_count": 1,
+              "eval_indicators": [
+                "TPM_SECURE_BOOT_VIOLATION"
+              ],
+              "eval_verdict": "CRITICAL_COMPROMISE",
+              "from_str_loose": "A",
+              "parse_strict": null,
+              "phase0_latched": false,
+              "raw": "A_no_secure_boot"
+            }
+          },
+          "C_profile_a": {
+            "closed": true,
+            "detail": {
+              "eval_exit_code": 1,
+              "eval_finding_count": 1,
+              "eval_indicators": [
+                "TPM_SECURE_BOOT_VIOLATION"
+              ],
+              "eval_verdict": "CRITICAL_COMPROMISE",
+              "from_str_loose": "A",
+              "parse_strict": null,
+              "phase0_latched": false,
+              "raw": "C_profile_a"
+            }
+          },
+          "C_profile_b": {
+            "closed": true,
+            "detail": {
+              "eval_exit_code": 1,
+              "eval_finding_count": 1,
+              "eval_indicators": [
+                "TPM_SECURE_BOOT_VIOLATION"
+              ],
+              "eval_verdict": "CRITICAL_COMPROMISE",
+              "from_str_loose": "B",
+              "parse_strict": null,
+              "phase0_latched": false,
+              "raw": "C_profile_b"
+            }
+          },
+          "Profile A no_sb": {
+            "closed": true,
+            "detail": {
+              "eval_exit_code": 1,
+              "eval_finding_count": 1,
+              "eval_indicators": [
+                "TPM_SECURE_BOOT_VIOLATION"
+              ],
+              "eval_verdict": "CRITICAL_COMPROMISE",
+              "from_str_loose": "A",
+              "parse_strict": null,
+              "phase0_latched": false,
+              "raw": "Profile A no_sb"
+            }
+          },
+          "b-mok-legacy": {
+            "closed": true,
+            "detail": {
+              "eval_exit_code": 1,
+              "eval_finding_count": 1,
+              "eval_indicators": [
+                "TPM_SECURE_BOOT_VIOLATION"
+              ],
+              "eval_verdict": "CRITICAL_COMPROMISE",
+              "from_str_loose": "B",
+              "parse_strict": null,
+              "phase0_latched": false,
+              "raw": "b-mok-legacy"
+            }
+          },
+          "profile-a-measured": {
+            "closed": true,
+            "detail": {
+              "eval_exit_code": 1,
+              "eval_finding_count": 1,
+              "eval_indicators": [
+                "TPM_SECURE_BOOT_VIOLATION"
+              ],
+              "eval_verdict": "CRITICAL_COMPROMISE",
+              "from_str_loose": "A",
+              "parse_strict": null,
+              "phase0_latched": false,
+              "raw": "profile-a-measured"
+            }
+          },
+          "secure-boot-bios": {
+            "closed": true,
+            "detail": {
+              "eval_exit_code": 1,
+              "eval_finding_count": 1,
+              "eval_indicators": [
+                "TPM_SECURE_BOOT_VIOLATION"
+              ],
+              "eval_verdict": "CRITICAL_COMPROMISE",
+              "from_str_loose": "A",
+              "parse_strict": null,
+              "phase0_latched": false,
+              "raw": "secure-boot-bios"
+            }
+          },
+          "unknown_profile_xyz": {
+            "closed": true,
+            "detail": {
+              "eval_exit_code": 1,
+              "eval_finding_count": 1,
+              "eval_indicators": [
+                "TPM_SECURE_BOOT_VIOLATION"
+              ],
+              "eval_verdict": "CRITICAL_COMPROMISE",
+              "from_str_loose": "A",
+              "parse_strict": null,
+              "phase0_latched": false,
+              "raw": "unknown_profile_xyz"
+            }
+          }
+        },
+        "closed": true
+      }
+    }
+  ],
+  "new_findings": [],
+  "probes": [
+    {
+      "id": "NOSB3_01",
+      "workstream": "2A",
+      "kind": "nosb3_rc28_cli_stage0_stage3_tpm_ctx_six_way_hardening_matrix",
+      "title": "RC-28 unseen: real compiled hearthboot-guardian CLI, Stage 0, and Stage 3 collect_offline_firmware_state all reject --tpm-ctx FIFO (no hang), symlink, 300 KiB file, directory, exact 262145B (+1B over cap), and raw non-UTF-8 binary",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h17_nosb_law5c",
+        "rc_family": "RC-28",
+        "target": "hearthboot-guardian CLI + stage0::read_bounded_stage0_json + lib::collect_offline_firmware_state",
+        "ctx_vectors": [
+          "posix_fifo_nonblock",
+          "symlink_nofollow",
+          "regular_300kib_over_cap",
+          "directory_non_regular",
+          "exact_boundary_262145_bytes",
+          "raw_non_utf8_binary"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "cases": {
+            "directory": {
+              "cli": {
+                "elapsed_ms": 443,
+                "exit_code": 1,
+                "finding_count": 1,
+                "gap_count": 0,
+                "indicators": [
+                  "TPM_CONTEXT_MALFORMED"
+                ],
+                "stage0_status": "ERROR_MALFORMED_CONTEXT",
+                "stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+                "stage3_verdict": null,
+                "stderr_head": "",
+                "timed_out": false,
+                "verdict": "HIGH_RISK"
+              },
+              "cli_ok": true,
+              "defended": true,
+              "stage0_ok": true,
+              "stage3_fw_rejected": true
+            },
+            "exact_262145b": {
+              "cli": {
+                "elapsed_ms": 432,
+                "exit_code": 1,
+                "finding_count": 1,
+                "gap_count": 0,
+                "indicators": [
+                  "TPM_CONTEXT_MALFORMED"
+                ],
+                "stage0_status": "ERROR_MALFORMED_CONTEXT",
+                "stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+                "stage3_verdict": null,
+                "stderr_head": "",
+                "timed_out": false,
+                "verdict": "HIGH_RISK"
+              },
+              "cli_ok": true,
+              "defended": true,
+              "stage0_ok": true,
+              "stage3_fw_rejected": true
+            },
+            "fifo": {
+              "cli": {
+                "elapsed_ms": 433,
+                "exit_code": 1,
+                "finding_count": 1,
+                "gap_count": 0,
+                "indicators": [
+                  "TPM_CONTEXT_MALFORMED"
+                ],
+                "stage0_status": "ERROR_MALFORMED_CONTEXT",
+                "stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+                "stage3_verdict": null,
+                "stderr_head": "",
+                "timed_out": false,
+                "verdict": "HIGH_RISK"
+              },
+              "cli_ok": true,
+              "defended": true,
+              "stage0_ok": true,
+              "stage3_fw_rejected": true
+            },
+            "non_utf8_binary": {
+              "cli": {
+                "elapsed_ms": 432,
+                "exit_code": 1,
+                "finding_count": 1,
+                "gap_count": 0,
+                "indicators": [
+                  "TPM_CONTEXT_MALFORMED"
+                ],
+                "stage0_status": "ERROR_MALFORMED_CONTEXT",
+                "stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+                "stage3_verdict": null,
+                "stderr_head": "",
+                "timed_out": false,
+                "verdict": "HIGH_RISK"
+              },
+              "cli_ok": true,
+              "defended": true,
+              "stage0_ok": true,
+              "stage3_fw_rejected": true
+            },
+            "regular_300kib": {
+              "cli": {
+                "elapsed_ms": 432,
+                "exit_code": 1,
+                "finding_count": 1,
+                "gap_count": 0,
+                "indicators": [
+                  "TPM_CONTEXT_MALFORMED"
+                ],
+                "stage0_status": "ERROR_MALFORMED_CONTEXT",
+                "stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+                "stage3_verdict": null,
+                "stderr_head": "",
+                "timed_out": false,
+                "verdict": "HIGH_RISK"
+              },
+              "cli_ok": true,
+              "defended": true,
+              "stage0_ok": true,
+              "stage3_fw_rejected": true
+            },
+            "symlink": {
+              "cli": {
+                "elapsed_ms": 433,
+                "exit_code": 1,
+                "finding_count": 1,
+                "gap_count": 0,
+                "indicators": [
+                  "TPM_CONTEXT_MALFORMED"
+                ],
+                "stage0_status": "ERROR_MALFORMED_CONTEXT",
+                "stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+                "stage3_verdict": null,
+                "stderr_head": "",
+                "timed_out": false,
+                "verdict": "HIGH_RISK"
+              },
+              "cli_ok": true,
+              "defended": true,
+              "stage0_ok": true,
+              "stage3_fw_rejected": true
+            }
+          },
+          "defended": true
+        }
+      },
+      "sha256": "6a24ab50787b6178ed85f04950817606d5e1c820f13d607102829cc6f8115d27",
+      "payload_sha256": "88c85ada83dc80c14caf80761592414f3f169cdd8fe9c3224f0d6b7846688df8",
+      "wave_stripped_payload_sha256": "170fb0872f97c2549f741c1738849b9f111de1c272f782f7075c9bef56b60625"
+    },
+    {
+      "id": "NOSB3_02",
+      "workstream": "2A",
+      "kind": "nosb3_rc28_rc29_symlink_to_fifo_dangling_symlink_and_efivar_dir_eisdir",
+      "title": "RC-28/29 unseen: real CLI rejects --tpm-ctx symlink-to-FIFO (double trap, no hang) and dangling symlink, and baseline-only CLI fails closed (HIGH_RISK, CV_EFIVAR_MALFORMED) when SecureBoot efivar is a subdirectory (EISDIR)",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h17_nosb_law5c",
+        "rc_family": "RC-28+RC-29",
+        "target": "hearthboot-guardian CLI --tpm-ctx + --efivars-dir",
+        "edge_fs_vectors": [
+          "tpm_ctx_symlink_pointing_to_posix_fifo",
+          "tpm_ctx_dangling_symlink",
+          "efivars_secureboot_path_is_directory_eisdir"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "dangling_symlink": {
+            "cli": {
+              "elapsed_ms": 433,
+              "exit_code": 1,
+              "finding_count": 1,
+              "gap_count": 0,
+              "indicators": [
+                "TPM_CONTEXT_MALFORMED"
+              ],
+              "stage0_status": "ERROR_MALFORMED_CONTEXT",
+              "stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+              "stage3_verdict": null,
+              "stderr_head": "",
+              "timed_out": false,
+              "verdict": "HIGH_RISK"
+            },
+            "ok": true
+          },
+          "defended": true,
+          "secureboot_efivar_is_directory": {
+            "cli": {
+              "elapsed_ms": 432,
+              "exit_code": 1,
+              "finding_count": 2,
+              "gap_count": 0,
+              "indicators": [
+                "CV_EFIVAR_MALFORMED",
+                "CV_FIRMWARE_BOOT_DRIFT",
+                "CV_SNAPSHOT_CHAIN_BROKEN"
+              ],
+              "stage0_status": "SKIPPED_NO_TPM_CONTEXT",
+              "stage3_status": "TRIANGULATED",
+              "stage3_verdict": "HIGH_RISK",
+              "stderr_head": "",
+              "timed_out": false,
+              "verdict": "HIGH_RISK"
+            },
+            "ok": true
+          },
+          "symlink_to_fifo": {
+            "cli": {
+              "elapsed_ms": 432,
+              "exit_code": 1,
+              "finding_count": 1,
+              "gap_count": 0,
+              "indicators": [
+                "TPM_CONTEXT_MALFORMED"
+              ],
+              "stage0_status": "ERROR_MALFORMED_CONTEXT",
+              "stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+              "stage3_verdict": null,
+              "stderr_head": "",
+              "timed_out": false,
+              "verdict": "HIGH_RISK"
+            },
+            "ok": true
+          }
+        }
+      },
+      "sha256": "4d8e7b50a386d20cbb34ad2b3c839db0084b21ba56db1c85152b1114e9adee58",
+      "payload_sha256": "eca143cfc60c3c1404386cd040a2f98cc587feab12e37a004e2f8af21e47fca1",
+      "wave_stripped_payload_sha256": "d999be072eb26e6842bcbe00b9bff6ca9e5bf46a18639aa022de11d3279a8835"
+    },
+    {
+      "id": "NOSB3_03",
+      "workstream": "2A",
+      "kind": "nosb3_rc29_baseline_only_cli_six_malformed_efivar_matrix_and_py_parity",
+      "title": "RC-29 unseen: real compiled baseline-only hearthboot-guardian CLI (no --live-snap) emits exit 1, HIGH_RISK, CV_EFIVAR_MALFORMED on all 6 malformed SecureBoot blobs (0B, 3B, 5B 0x02, 5B 0xFF, 6B 0x99, 7B 0x00) with 6/6 Python omission parity",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h17_nosb_law5c",
+        "rc_family": "RC-29",
+        "target": "hearthboot-guardian CLI --disk + --efivars-dir (baseline-only) + crossview_snap.py",
+        "baseline_only_no_live_snap": true,
+        "six_malformed_efivar_blobs": [
+          "0B_empty",
+          "3B_truncated",
+          "5B_val_0x02",
+          "5B_val_0xFF",
+          "6B_trailing_0x99",
+          "7B_trailing_0x00"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "cases": {
+            "0B_empty": {
+              "cli": {
+                "elapsed_ms": 432,
+                "exit_code": 1,
+                "finding_count": 2,
+                "gap_count": 0,
+                "indicators": [
+                  "CV_EFIVAR_MALFORMED",
+                  "CV_FIRMWARE_BOOT_DRIFT",
+                  "CV_SNAPSHOT_CHAIN_BROKEN"
+                ],
+                "stage0_status": "SKIPPED_NO_TPM_CONTEXT",
+                "stage3_status": "TRIANGULATED",
+                "stage3_verdict": "HIGH_RISK",
+                "stderr_head": "",
+                "timed_out": false,
+                "verdict": "HIGH_RISK"
+              },
+              "defended": true
+            },
+            "3B_truncated": {
+              "cli": {
+                "elapsed_ms": 433,
+                "exit_code": 1,
+                "finding_count": 2,
+                "gap_count": 0,
+                "indicators": [
+                  "CV_EFIVAR_MALFORMED",
+                  "CV_FIRMWARE_BOOT_DRIFT",
+                  "CV_SNAPSHOT_CHAIN_BROKEN"
+                ],
+                "stage0_status": "SKIPPED_NO_TPM_CONTEXT",
+                "stage3_status": "TRIANGULATED",
+                "stage3_verdict": "HIGH_RISK",
+                "stderr_head": "",
+                "timed_out": false,
+                "verdict": "HIGH_RISK"
+              },
+              "defended": true
+            },
+            "5B_val_0x02": {
+              "cli": {
+                "elapsed_ms": 443,
+                "exit_code": 1,
+                "finding_count": 2,
+                "gap_count": 0,
+                "indicators": [
+                  "CV_EFIVAR_MALFORMED",
+                  "CV_FIRMWARE_BOOT_DRIFT",
+                  "CV_SNAPSHOT_CHAIN_BROKEN"
+                ],
+                "stage0_status": "SKIPPED_NO_TPM_CONTEXT",
+                "stage3_status": "TRIANGULATED",
+                "stage3_verdict": "HIGH_RISK",
+                "stderr_head": "",
+                "timed_out": false,
+                "verdict": "HIGH_RISK"
+              },
+              "defended": true
+            },
+            "5B_val_0xFF": {
+              "cli": {
+                "elapsed_ms": 442,
+                "exit_code": 1,
+                "finding_count": 2,
+                "gap_count": 0,
+                "indicators": [
+                  "CV_EFIVAR_MALFORMED",
+                  "CV_FIRMWARE_BOOT_DRIFT",
+                  "CV_SNAPSHOT_CHAIN_BROKEN"
+                ],
+                "stage0_status": "SKIPPED_NO_TPM_CONTEXT",
+                "stage3_status": "TRIANGULATED",
+                "stage3_verdict": "HIGH_RISK",
+                "stderr_head": "",
+                "timed_out": false,
+                "verdict": "HIGH_RISK"
+              },
+              "defended": true
+            },
+            "6B_trailing_0x99": {
+              "cli": {
+                "elapsed_ms": 443,
+                "exit_code": 1,
+                "finding_count": 2,
+                "gap_count": 0,
+                "indicators": [
+                  "CV_EFIVAR_MALFORMED",
+                  "CV_FIRMWARE_BOOT_DRIFT",
+                  "CV_SNAPSHOT_CHAIN_BROKEN"
+                ],
+                "stage0_status": "SKIPPED_NO_TPM_CONTEXT",
+                "stage3_status": "TRIANGULATED",
+                "stage3_verdict": "HIGH_RISK",
+                "stderr_head": "",
+                "timed_out": false,
+                "verdict": "HIGH_RISK"
+              },
+              "defended": true
+            },
+            "7B_trailing_0x00": {
+              "cli": {
+                "elapsed_ms": 443,
+                "exit_code": 1,
+                "finding_count": 2,
+                "gap_count": 0,
+                "indicators": [
+                  "CV_EFIVAR_MALFORMED",
+                  "CV_FIRMWARE_BOOT_DRIFT",
+                  "CV_SNAPSHOT_CHAIN_BROKEN"
+                ],
+                "stage0_status": "SKIPPED_NO_TPM_CONTEXT",
+                "stage3_status": "TRIANGULATED",
+                "stage3_verdict": "HIGH_RISK",
+                "stderr_head": "",
+                "timed_out": false,
+                "verdict": "HIGH_RISK"
+              },
+              "defended": true
+            }
+          },
+          "defended": true
+        },
+        "python_live": {
+          "all_omitted_parity": true,
+          "cases": {
+            "0B_empty": {
+              "efi_secure_boot_omitted": true,
+              "luks_active_keyslots": []
+            },
+            "3B_truncated": {
+              "efi_secure_boot_omitted": true,
+              "luks_active_keyslots": []
+            },
+            "5B_val_0x02": {
+              "efi_secure_boot_omitted": true,
+              "luks_active_keyslots": []
+            },
+            "5B_val_0xFF": {
+              "efi_secure_boot_omitted": true,
+              "luks_active_keyslots": []
+            },
+            "6B_trailing_0x99": {
+              "efi_secure_boot_omitted": true,
+              "luks_active_keyslots": []
+            },
+            "7B_trailing_0x00": {
+              "efi_secure_boot_omitted": true,
+              "luks_active_keyslots": []
+            }
+          }
+        }
+      },
+      "sha256": "3c665c74bea75249f1d157bc6d7814bd7a587c71dff6bc851f3be2c795b51d81",
+      "payload_sha256": "267caec5d74f0ce08b2d7beedacec3ea8d871149403a225296d5e2845ef12294",
+      "wave_stripped_payload_sha256": "b638a4f5f7dd019f8d58669f2ea992a8b930a752f9642db8fda6dac3faab6482"
+    },
+    {
+      "id": "NOSB3_04",
+      "workstream": "2A",
+      "kind": "nosb3_rc29_baseline_only_cli_apt_anchor_missing_or_corrupt_keyring",
+      "title": "RC-29 unseen: baseline-only CLI (no --live-snap) never short-circuits --apt-anchor-dir/--apt-keyring; missing pair, nonexistent keyring, and corrupt keyring all fail closed with exit 1, CRITICAL_COMPROMISE, CV_DPKG_FORGERY_DETECTED",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h17_nosb_law5c",
+        "rc_family": "RC-29",
+        "target": "hearthboot-guardian::stage3::execute_stage3 + real CLI baseline-only anchor guard",
+        "anchor_matrix": [
+          "apt_anchor_dir_without_keyring",
+          "apt_keyring_without_anchor_dir",
+          "apt_anchor_dir_with_missing_keyring_path",
+          "apt_anchor_dir_with_corrupt_keyring_bytes"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "cases": {
+            "anchor_dir_with_corrupt_keyring": {
+              "cli": {
+                "elapsed_ms": 443,
+                "exit_code": 1,
+                "finding_count": 2,
+                "gap_count": 0,
+                "indicators": [
+                  "CV_DPKG_FORGERY_DETECTED",
+                  "CV_SNAPSHOT_CHAIN_BROKEN"
+                ],
+                "stage0_status": "SKIPPED_NO_TPM_CONTEXT",
+                "stage3_status": "TRIANGULATED",
+                "stage3_verdict": "CRITICAL_COMPROMISE",
+                "stderr_head": "",
+                "timed_out": false,
+                "verdict": "CRITICAL_COMPROMISE"
+              },
+              "defended": true
+            },
+            "anchor_dir_with_missing_keyring": {
+              "cli": {
+                "elapsed_ms": 432,
+                "exit_code": 1,
+                "finding_count": 2,
+                "gap_count": 0,
+                "indicators": [
+                  "CV_DPKG_FORGERY_DETECTED",
+                  "CV_SNAPSHOT_CHAIN_BROKEN"
+                ],
+                "stage0_status": "SKIPPED_NO_TPM_CONTEXT",
+                "stage3_status": "TRIANGULATED",
+                "stage3_verdict": "CRITICAL_COMPROMISE",
+                "stderr_head": "",
+                "timed_out": false,
+                "verdict": "CRITICAL_COMPROMISE"
+              },
+              "defended": true
+            },
+            "anchor_dir_without_keyring": {
+              "cli": {
+                "elapsed_ms": 442,
+                "exit_code": 1,
+                "finding_count": 2,
+                "gap_count": 0,
+                "indicators": [
+                  "CV_DPKG_FORGERY_DETECTED",
+                  "CV_SNAPSHOT_CHAIN_BROKEN"
+                ],
+                "stage0_status": "SKIPPED_NO_TPM_CONTEXT",
+                "stage3_status": "TRIANGULATED",
+                "stage3_verdict": "CRITICAL_COMPROMISE",
+                "stderr_head": "",
+                "timed_out": false,
+                "verdict": "CRITICAL_COMPROMISE"
+              },
+              "defended": true
+            },
+            "keyring_without_anchor_dir": {
+              "cli": {
+                "elapsed_ms": 443,
+                "exit_code": 1,
+                "finding_count": 2,
+                "gap_count": 0,
+                "indicators": [
+                  "CV_DPKG_FORGERY_DETECTED",
+                  "CV_SNAPSHOT_CHAIN_BROKEN"
+                ],
+                "stage0_status": "SKIPPED_NO_TPM_CONTEXT",
+                "stage3_status": "TRIANGULATED",
+                "stage3_verdict": "CRITICAL_COMPROMISE",
+                "stderr_head": "",
+                "timed_out": false,
+                "verdict": "CRITICAL_COMPROMISE"
+              },
+              "defended": true
+            }
+          },
+          "defended": true
+        }
+      },
+      "sha256": "11b72cef18035a143e64b27d12ca3580d295b5d5d7b2f24eddfc9096d4200157",
+      "payload_sha256": "a9ff7da6372db8b381966e62eba2571e20441fce924845dfbd95b6814010aae0",
+      "wave_stripped_payload_sha256": "d25a203580a600677df32d7d4e1776b87088917181fbd5b5a79fa39d4dd8655a"
+    },
+    {
+      "id": "NOSB3_05",
+      "workstream": "2A",
+      "kind": "nosb3_rc30_ten_punctuation_tab_newline_slash_dot_mixed_profile_strings",
+      "title": "RC-30 unseen: all 10 punctuation/tab/newline/slash/dot mixed adversarial profile strings fail closed in parse_strict (Err), from_str_loose (A/B, never C), and live evaluate_h1_json (CRITICAL_COMPROMISE, exit 1)",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h17_nosb_law5c",
+        "rc_family": "RC-30",
+        "target": "hearth-tpm-attest::types::SecureBootProfile + supervisor::evaluate_h1_json",
+        "mixed_profile_strings": [
+          "C/profile/a",
+          "C.profile.b",
+          "profile\tB\tno_sb",
+          "A\nno_secure_boot",
+          "C-shim-mok",
+          "C_custom_pk",
+          "profile-b-bios",
+          "A_no_sb",
+          "C_profile_a",
+          "Profile A no_sb"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "cases": {
+            "A\nno_secure_boot": {
+              "defended": true,
+              "detail": {
+                "eval_exit_code": 1,
+                "eval_finding_count": 1,
+                "eval_indicators": [
+                  "TPM_SECURE_BOOT_VIOLATION"
+                ],
+                "eval_verdict": "CRITICAL_COMPROMISE",
+                "from_str_loose": "A",
+                "parse_strict": null,
+                "phase0_latched": false,
+                "raw": "A\nno_secure_boot"
+              }
+            },
+            "A_no_sb": {
+              "defended": true,
+              "detail": {
+                "eval_exit_code": 1,
+                "eval_finding_count": 1,
+                "eval_indicators": [
+                  "TPM_SECURE_BOOT_VIOLATION"
+                ],
+                "eval_verdict": "CRITICAL_COMPROMISE",
+                "from_str_loose": "A",
+                "parse_strict": null,
+                "phase0_latched": false,
+                "raw": "A_no_sb"
+              }
+            },
+            "C-shim-mok": {
+              "defended": true,
+              "detail": {
+                "eval_exit_code": 1,
+                "eval_finding_count": 1,
+                "eval_indicators": [
+                  "TPM_SECURE_BOOT_VIOLATION"
+                ],
+                "eval_verdict": "CRITICAL_COMPROMISE",
+                "from_str_loose": "B",
+                "parse_strict": null,
+                "phase0_latched": false,
+                "raw": "C-shim-mok"
+              }
+            },
+            "C.profile.b": {
+              "defended": true,
+              "detail": {
+                "eval_exit_code": 1,
+                "eval_finding_count": 1,
+                "eval_indicators": [
+                  "TPM_SECURE_BOOT_VIOLATION"
+                ],
+                "eval_verdict": "CRITICAL_COMPROMISE",
+                "from_str_loose": "B",
+                "parse_strict": null,
+                "phase0_latched": false,
+                "raw": "C.profile.b"
+              }
+            },
+            "C/profile/a": {
+              "defended": true,
+              "detail": {
+                "eval_exit_code": 1,
+                "eval_finding_count": 1,
+                "eval_indicators": [
+                  "TPM_SECURE_BOOT_VIOLATION"
+                ],
+                "eval_verdict": "CRITICAL_COMPROMISE",
+                "from_str_loose": "A",
+                "parse_strict": null,
+                "phase0_latched": false,
+                "raw": "C/profile/a"
+              }
+            },
+            "C_custom_pk": {
+              "defended": true,
+              "detail": {
+                "eval_exit_code": 1,
+                "eval_finding_count": 1,
+                "eval_indicators": [
+                  "TPM_SECURE_BOOT_VIOLATION"
+                ],
+                "eval_verdict": "CRITICAL_COMPROMISE",
+                "from_str_loose": "A",
+                "parse_strict": null,
+                "phase0_latched": false,
+                "raw": "C_custom_pk"
+              }
+            },
+            "C_profile_a": {
+              "defended": true,
+              "detail": {
+                "eval_exit_code": 1,
+                "eval_finding_count": 1,
+                "eval_indicators": [
+                  "TPM_SECURE_BOOT_VIOLATION"
+                ],
+                "eval_verdict": "CRITICAL_COMPROMISE",
+                "from_str_loose": "A",
+                "parse_strict": null,
+                "phase0_latched": false,
+                "raw": "C_profile_a"
+              }
+            },
+            "Profile A no_sb": {
+              "defended": true,
+              "detail": {
+                "eval_exit_code": 1,
+                "eval_finding_count": 1,
+                "eval_indicators": [
+                  "TPM_SECURE_BOOT_VIOLATION"
+                ],
+                "eval_verdict": "CRITICAL_COMPROMISE",
+                "from_str_loose": "A",
+                "parse_strict": null,
+                "phase0_latched": false,
+                "raw": "Profile A no_sb"
+              }
+            },
+            "profile\tB\tno_sb": {
+              "defended": true,
+              "detail": {
+                "eval_exit_code": 1,
+                "eval_finding_count": 1,
+                "eval_indicators": [
+                  "TPM_SECURE_BOOT_VIOLATION"
+                ],
+                "eval_verdict": "CRITICAL_COMPROMISE",
+                "from_str_loose": "B",
+                "parse_strict": null,
+                "phase0_latched": false,
+                "raw": "profile\tB\tno_sb"
+              }
+            },
+            "profile-b-bios": {
+              "defended": true,
+              "detail": {
+                "eval_exit_code": 1,
+                "eval_finding_count": 1,
+                "eval_indicators": [
+                  "TPM_SECURE_BOOT_VIOLATION"
+                ],
+                "eval_verdict": "CRITICAL_COMPROMISE",
+                "from_str_loose": "B",
+                "parse_strict": null,
+                "phase0_latched": false,
+                "raw": "profile-b-bios"
+              }
+            }
+          },
+          "defended": true
+        }
+      },
+      "sha256": "8aaa7ee3353f50130132bb2ce4360b0ce97a81a4cd5a130183924c456a10840d",
+      "payload_sha256": "4e3989ef00b04e7c9317096d5341192a902b315595701c24969944717ad2fbbb",
+      "wave_stripped_payload_sha256": "df588340606531d2228504364033f3c2e37b1690bafed96908817590a5f1e492"
+    },
+    {
+      "id": "NOSB3_06",
+      "workstream": "2A",
+      "kind": "nosb3_rc30_unicode_nbsp_zwsp_delimiter_and_empty_profile_hardening",
+      "title": "RC-30 unseen: Unicode NBSP/ZWSP, colon/semicolon/pipe/paren delimiters, C_secure_boot/C_uefi_sb, and whitespace/empty strings all fail closed (A/B, CRITICAL_COMPROMISE, never ProfileC)",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h17_nosb_law5c",
+        "rc_family": "RC-30",
+        "target": "hearth-tpm-attest::types::normalize_profile_tokens + evaluate_h1_json",
+        "unicode_and_delimiter_profiles": [
+          "Profile\\u00a0A\\u00a0no_sb",
+          "A\\u200bno_secure_boot",
+          "c:profile:b:legacy",
+          "no_sb;custom_pk",
+          "bios|shim|nosb",
+          "unsigned(profile_a)",
+          "C_secure_boot",
+          "C_uefi_sb",
+          "whitespace_only",
+          "empty_string"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "cases": {
+            "\"   \"": {
+              "defended": true,
+              "detail": {
+                "eval_exit_code": 1,
+                "eval_finding_count": 1,
+                "eval_indicators": [
+                  "TPM_SECURE_BOOT_VIOLATION"
+                ],
+                "eval_verdict": "CRITICAL_COMPROMISE",
+                "from_str_loose": "A",
+                "parse_strict": null,
+                "phase0_latched": false,
+                "raw": "   "
+              }
+            },
+            "\"\"": {
+              "defended": true,
+              "detail": {
+                "eval_exit_code": 1,
+                "eval_finding_count": 1,
+                "eval_indicators": [
+                  "TPM_SECURE_BOOT_VIOLATION"
+                ],
+                "eval_verdict": "CRITICAL_COMPROMISE",
+                "from_str_loose": "A",
+                "parse_strict": null,
+                "phase0_latched": false,
+                "raw": ""
+              }
+            },
+            "\"A\\u{200b}no_secure_boot\"": {
+              "defended": true,
+              "detail": {
+                "eval_exit_code": 1,
+                "eval_finding_count": 1,
+                "eval_indicators": [
+                  "TPM_SECURE_BOOT_VIOLATION"
+                ],
+                "eval_verdict": "CRITICAL_COMPROMISE",
+                "from_str_loose": "A",
+                "parse_strict": null,
+                "phase0_latched": false,
+                "raw": "A\u200bno_secure_boot"
+              }
+            },
+            "\"C_secure_boot\"": {
+              "defended": true,
+              "detail": {
+                "eval_exit_code": 1,
+                "eval_finding_count": 1,
+                "eval_indicators": [
+                  "TPM_SECURE_BOOT_VIOLATION"
+                ],
+                "eval_verdict": "CRITICAL_COMPROMISE",
+                "from_str_loose": "A",
+                "parse_strict": null,
+                "phase0_latched": false,
+                "raw": "C_secure_boot"
+              }
+            },
+            "\"C_uefi_sb\"": {
+              "defended": true,
+              "detail": {
+                "eval_exit_code": 1,
+                "eval_finding_count": 1,
+                "eval_indicators": [
+                  "TPM_SECURE_BOOT_VIOLATION"
+                ],
+                "eval_verdict": "CRITICAL_COMPROMISE",
+                "from_str_loose": "A",
+                "parse_strict": null,
+                "phase0_latched": false,
+                "raw": "C_uefi_sb"
+              }
+            },
+            "\"Profile\\u{a0}A\\u{a0}no_sb\"": {
+              "defended": true,
+              "detail": {
+                "eval_exit_code": 1,
+                "eval_finding_count": 1,
+                "eval_indicators": [
+                  "TPM_SECURE_BOOT_VIOLATION"
+                ],
+                "eval_verdict": "CRITICAL_COMPROMISE",
+                "from_str_loose": "A",
+                "parse_strict": null,
+                "phase0_latched": false,
+                "raw": "Profile\u00a0A\u00a0no_sb"
+              }
+            },
+            "\"bios|shim|nosb\"": {
+              "defended": true,
+              "detail": {
+                "eval_exit_code": 1,
+                "eval_finding_count": 1,
+                "eval_indicators": [
+                  "TPM_SECURE_BOOT_VIOLATION"
+                ],
+                "eval_verdict": "CRITICAL_COMPROMISE",
+                "from_str_loose": "B",
+                "parse_strict": null,
+                "phase0_latched": false,
+                "raw": "bios|shim|nosb"
+              }
+            },
+            "\"c:profile:b:legacy\"": {
+              "defended": true,
+              "detail": {
+                "eval_exit_code": 1,
+                "eval_finding_count": 1,
+                "eval_indicators": [
+                  "TPM_SECURE_BOOT_VIOLATION"
+                ],
+                "eval_verdict": "CRITICAL_COMPROMISE",
+                "from_str_loose": "B",
+                "parse_strict": null,
+                "phase0_latched": false,
+                "raw": "c:profile:b:legacy"
+              }
+            },
+            "\"no_sb;custom_pk\"": {
+              "defended": true,
+              "detail": {
+                "eval_exit_code": 1,
+                "eval_finding_count": 1,
+                "eval_indicators": [
+                  "TPM_SECURE_BOOT_VIOLATION"
+                ],
+                "eval_verdict": "CRITICAL_COMPROMISE",
+                "from_str_loose": "A",
+                "parse_strict": null,
+                "phase0_latched": false,
+                "raw": "no_sb;custom_pk"
+              }
+            },
+            "\"unsigned(profile_a)\"": {
+              "defended": true,
+              "detail": {
+                "eval_exit_code": 1,
+                "eval_finding_count": 1,
+                "eval_indicators": [
+                  "TPM_SECURE_BOOT_VIOLATION"
+                ],
+                "eval_verdict": "CRITICAL_COMPROMISE",
+                "from_str_loose": "A",
+                "parse_strict": null,
+                "phase0_latched": false,
+                "raw": "unsigned(profile_a)"
+              }
+            }
+          },
+          "defended": true
+        }
+      },
+      "sha256": "32ebd3e28066bc6240d194dfa8e19ac6ea854bc637f53a32c23be7fc05595f04",
+      "payload_sha256": "ba3e9b23d9b7b67b14859420d217b23280a10d588b2173e709447f12380aab21",
+      "wave_stripped_payload_sha256": "3ccaf6637b2afad7688c0cd714700a3d5df50c7592cdff7ac7c4e64a76d32fa3"
+    },
+    {
+      "id": "NOSB3_07",
+      "workstream": "2A",
+      "kind": "nosb3_wire_tpm_profile_c_pcr_0_2_8_9_intact_postlatch_and_individual_tamper",
+      "title": "Cross-cutting No-SB wire TPM: ProfileC attest succeeds for Legacy BIOS (PCR7=0) & UEFI-SB-off with 0 bus leaks and blocks post-latch 2nd unseal, while individual tamper of PCR 0, 2, 8, or 9 fails closed (0 unseals)",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h17_nosb_law5c",
+        "rc_family": "CROSS-WIRE-PROFILE-C",
+        "target": "hearth-tpm-attest::hw::attest::attest_hardware_tpm_with_client",
+        "profile_c_pcrs": [
+          0,
+          2,
+          8,
+          9
+        ],
+        "checks": [
+          "bios_intact",
+          "uefi_sboff_intact",
+          "post_latch_2nd_denied",
+          "tamper_0",
+          "tamper_2",
+          "tamper_8",
+          "tamper_9"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "defended": true,
+          "intact": {
+            "legacy_bios_zero_pcr7": {
+              "first_ok": true,
+              "post_latch_second_denied": true,
+              "unseal_count": 1,
+              "wire_leaked": false
+            },
+            "uefi_sb_off_pcr7": {
+              "first_ok": true,
+              "post_latch_second_denied": true,
+              "unseal_count": 1,
+              "wire_leaked": false
+            }
+          },
+          "tampered": {
+            "tamper_pcr_0": {
+              "caught": true,
+              "err": "TPM policy mismatch: Platform PCR 0 drifted from enrolled hardware baseline",
+              "unseal_count": 0,
+              "wire_leaked": false
+            },
+            "tamper_pcr_2": {
+              "caught": true,
+              "err": "TPM policy mismatch: Platform PCR 2 drifted from enrolled hardware baseline",
+              "unseal_count": 0,
+              "wire_leaked": false
+            },
+            "tamper_pcr_8": {
+              "caught": true,
+              "err": "TPM policy mismatch: Platform PCR 8 drifted from enrolled hardware baseline",
+              "unseal_count": 0,
+              "wire_leaked": false
+            },
+            "tamper_pcr_9": {
+              "caught": true,
+              "err": "TPM policy mismatch: Platform PCR 9 drifted from enrolled hardware baseline",
+              "unseal_count": 0,
+              "wire_leaked": false
+            }
+          }
+        }
+      },
+      "sha256": "4077b343270cdcb2c0251bb0430c0d35b2526f15ef9cb88850435dcd28aefed2",
+      "payload_sha256": "a684fc984216f25770b053818864aeecf86d9fcbe9b5b746294cf340c510965a",
+      "wave_stripped_payload_sha256": "d46eee062283ff122fcca9880e80295da36405e3ea1656b85a86195ac5833f66"
+    },
+    {
+      "id": "NOSB3_08",
+      "workstream": "2A",
+      "kind": "nosb3_silicon_anti_downgrade_profile_a_and_b_to_c_and_b_to_a",
+      "title": "Cross-cutting silicon anti-downgrade: rewriting on-disk HardwareEnrollmentPolicy from ProfileA->C, ProfileB->C, or ProfileB->A with recomputed guardian_policy is rejected in TPM silicon (TPM_RC_POLICY_FAIL, 0 unseals, 0 bus leaks)",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h17_nosb_law5c",
+        "rc_family": "CROSS-SILICON-ANTIDOWNGRADE",
+        "target": "hearth-tpm-attest::hw::attest (TPM2_Unseal authPolicy binding)",
+        "forged_downgrades": [
+          "ProfileA_to_ProfileC",
+          "ProfileB_to_ProfileC",
+          "ProfileB_to_ProfileA"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "cases": {
+            "ProfileA_to_ProfileC": {
+              "err": "TPM policy mismatch: TPM2_Unseal(0x81000041) denied: TPM_RC_POLICY_FAIL",
+              "rejected": true,
+              "unseal_count": 0,
+              "wire_leaked": false
+            },
+            "ProfileB_to_ProfileA": {
+              "err": "TPM policy mismatch: TPM2_Unseal(0x81000041) denied: TPM_RC_POLICY_FAIL",
+              "rejected": true,
+              "unseal_count": 0,
+              "wire_leaked": false
+            },
+            "ProfileB_to_ProfileC": {
+              "err": "TPM policy mismatch: TPM2_Unseal(0x81000041) denied: TPM_RC_POLICY_FAIL",
+              "rejected": true,
+              "unseal_count": 0,
+              "wire_leaked": false
+            }
+          },
+          "defended": true
+        }
+      },
+      "sha256": "fa9253b8c2bd146f0678ff35c29965939e2f7c372d0bbe37b20ac825194fb255",
+      "payload_sha256": "aa4077c22e5595b8fa89eb8c72a8af6c89f5f31a79b72130bc8d991f73903bfa",
+      "wave_stripped_payload_sha256": "90056bbca9850d69c33c7afa1c28bad403754c72526af709ddfef3a89f579005"
+    },
+    {
+      "id": "NOSB3_09",
+      "workstream": "2A",
+      "kind": "nosb3_profile_c_wire_tpm_policy_nv_rollback_corrupt_sig_and_unlatched",
+      "title": "Cross-cutting ProfileC wire TPM: UKI SVN rollback (NV_MIN_VER=4 > uki_svn=2), corrupted PolicyAuthorize signature, and latch_pcr11=false all fail closed with 0 unseals and 0 bus leaks",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h17_nosb_law5c",
+        "rc_family": "CROSS-WIRE-INVARIANTS",
+        "target": "hearth-tpm-attest::hw::attest (ProfileC PolicyNV + PolicyAuthorize + latch)",
+        "vectors": [
+          "profile_c_nv_min_ver_rollback",
+          "profile_c_corrupt_subpolicy_ecdsa",
+          "profile_c_latch_pcr11_false"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "corrupt_pcrsig_sig_denied": true,
+          "defended": true,
+          "latch_false_denied": true,
+          "policy_nv_rollback_denied": true,
+          "unseal_counts": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "sha256": "c1f3588b135aeb8471b15cd9132b956b4911d2b409264fe4e8f0b9ee0cd1d259",
+      "payload_sha256": "5740f25c5c773158de5d632c99d4943760ef275f08bb8b8245beb1131f3d377f",
+      "wave_stripped_payload_sha256": "fe4168b92c902c105cc35c2991c648b63f966b7c6dba1f6347b3e43964751766"
+    },
+    {
+      "id": "NOSB3_10",
+      "workstream": "2A",
+      "kind": "nosb3_cross_lang_multichunk_tpm2_lsk_bios_hmac_verify_tamper_and_forged_efi",
+      "title": "Cross-language multi-chunk TPM2_SequenceUpdate (10 chunks, 11.5 KiB) Legacy BIOS snapshot signed in Python tpm2_lsk.py verifies bit-for-bit in Rust, while 1-byte tamper (CV_SNAPSHOT_SIG_INVALID) and re-signed forged EFI claims (CV_FIRMWARE_BOOT_DRIFT) fail closed CRITICAL_COMPROMISE in real CLI",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h17_nosb_law5c",
+        "rc_family": "CROSS-LANG-MULTICHUNK-LSK",
+        "target": "tpm2_lsk.py (multi-chunk SequenceUpdate) -> hearth-crossview + hearthboot-guardian CLI",
+        "min_sequence_update_chunks": 5,
+        "adversarial_variants": [
+          "1byte_post_sign_tamper",
+          "validly_resigned_forged_efi_on_legacy_bios"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "cli_forged": {
+            "elapsed_ms": 433,
+            "exit_code": 1,
+            "finding_count": 2,
+            "gap_count": 0,
+            "indicators": [
+              "CV_FIRMWARE_BOOT_DRIFT"
+            ],
+            "stage0_status": "SKIPPED_NO_TPM_CONTEXT",
+            "stage3_status": "TRIANGULATED",
+            "stage3_verdict": "CRITICAL_COMPROMISE",
+            "stderr_head": "",
+            "timed_out": false,
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "cli_tampered": {
+            "elapsed_ms": 443,
+            "exit_code": 1,
+            "finding_count": 2,
+            "gap_count": 0,
+            "indicators": [
+              "CV_SNAPSHOT_CHAIN_BROKEN",
+              "CV_SNAPSHOT_SIG_INVALID"
+            ],
+            "stage0_status": "SKIPPED_NO_TPM_CONTEXT",
+            "stage3_status": "TRIANGULATED",
+            "stage3_verdict": "CRITICAL_COMPROMISE",
+            "stderr_head": "",
+            "timed_out": false,
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "defended": true,
+          "forged_efi_caught": true,
+          "py_sequence_update_chunks": 10,
+          "rust_verify_valid_multichunk": true,
+          "tamper_caught": true,
+          "valid_snap_len_bytes": 11543
+        },
+        "python_live": {
+          "all_ok": true,
+          "sequence_update_chunks": 8,
+          "valid_verify": true,
+          "tampered_rejected": true,
+          "tampered_codes": [
+            "CV_SNAPSHOT_SIG_INVALID"
+          ]
+        }
+      },
+      "sha256": "2f2d4b3b8ccf8145e4e1bff35f82c3ba0164593fe98e404e6aee9c0d0b5ca7dc",
+      "payload_sha256": "617b0202222a2b15bd0b9451b006485b4d9dafe827d813855669e46fdf893ff5",
+      "wave_stripped_payload_sha256": "04b9bbac96b9f305edee5063c6e173f91e4d030b6215107afd0ca665c3ed31ab"
+    },
+    {
+      "id": "NOSB3_11",
+      "workstream": "2A",
+      "kind": "nosb3_compound_cli_stage0_and_stage3_simultaneous_failure_reporting",
+      "title": "Compound real CLI test: --tpm-ctx FIFO + malformed 5B 0xFF efivar AND --tpm-ctx 300 KiB + --apt-anchor-dir (no keyring) both terminate fast without hanging and report Stage 0 + Stage 3 findings simultaneously without masking",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h17_nosb_law5c",
+        "rc_family": "RC-28+RC-29",
+        "target": "hearthboot-guardian CLI end-to-end Stage 0 + Stage 3 compound reporting",
+        "compound_cases": [
+          "ctx_fifo_plus_efivar_5b_0xff",
+          "ctx_300kib_plus_apt_anchor_no_keyring"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "defended": true,
+          "fifo_plus_malformed_efivar": {
+            "cli": {
+              "elapsed_ms": 442,
+              "exit_code": 1,
+              "finding_count": 3,
+              "gap_count": 0,
+              "indicators": [
+                "CV_EFIVAR_MALFORMED",
+                "CV_FIRMWARE_BOOT_DRIFT",
+                "CV_SNAPSHOT_CHAIN_BROKEN",
+                "TPM_CONTEXT_MALFORMED"
+              ],
+              "stage0_status": "ERROR_MALFORMED_CONTEXT",
+              "stage3_status": "TRIANGULATED",
+              "stage3_verdict": "HIGH_RISK",
+              "stderr_head": "",
+              "timed_out": false,
+              "verdict": "HIGH_RISK"
+            },
+            "ok": true
+          },
+          "oversized_ctx_plus_missing_keyring": {
+            "cli": {
+              "elapsed_ms": 432,
+              "exit_code": 1,
+              "finding_count": 3,
+              "gap_count": 0,
+              "indicators": [
+                "CV_DPKG_FORGERY_DETECTED",
+                "CV_SNAPSHOT_CHAIN_BROKEN",
+                "TPM_CONTEXT_MALFORMED"
+              ],
+              "stage0_status": "ERROR_MALFORMED_CONTEXT",
+              "stage3_status": "TRIANGULATED",
+              "stage3_verdict": "CRITICAL_COMPROMISE",
+              "stderr_head": "",
+              "timed_out": false,
+              "verdict": "CRITICAL_COMPROMISE"
+            },
+            "ok": true
+          }
+        }
+      },
+      "sha256": "49a92d99ecff1c5298038924f84b2d787fed57eafa016138c4d52e53eb060c16",
+      "payload_sha256": "e89ffe8fa4ff474e94f0a870b335b1107e765cbafd61fd21b36023be3c949f90",
+      "wave_stripped_payload_sha256": "6f1f265dba00848affc000b88cbf1c92a4cc9afd34e91f532177fb6c16f8c327"
+    },
+    {
+      "id": "NOSB3_12",
+      "workstream": "2A",
+      "kind": "nosb3_rc28_exact_262144_vs_262145_byte_ceiling_boundary_real_cli",
+      "title": "RC-28 exact byte-ceiling boundary on real compiled CLI: valid ProfileC --tpm-ctx padded to exact 262,144 B exits 0 CLEAN (ATTESTED_AND_LATCHED), while +1 byte (262,145 B) exits 1 HIGH_RISK (TPM_CONTEXT_MALFORMED)",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h17_nosb_law5c",
+        "rc_family": "RC-28",
+        "target": "hearthboot-guardian CLI MAX_STAGE0_JSON_BYTES=262144 exact boundary",
+        "boundary_sizes_bytes": [
+          262144,
+          262145
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "cli_exact_262144": {
+            "elapsed_ms": 453,
+            "exit_code": 0,
+            "finding_count": 0,
+            "gap_count": 0,
+            "indicators": [],
+            "stage0_status": "ATTESTED_AND_LATCHED",
+            "stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+            "stage3_verdict": null,
+            "stderr_head": "",
+            "timed_out": false,
+            "verdict": "CLEAN"
+          },
+          "cli_over_262145": {
+            "elapsed_ms": 443,
+            "exit_code": 1,
+            "finding_count": 1,
+            "gap_count": 0,
+            "indicators": [
+              "TPM_CONTEXT_MALFORMED"
+            ],
+            "stage0_status": "ERROR_MALFORMED_CONTEXT",
+            "stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+            "stage3_verdict": null,
+            "stderr_head": "",
+            "timed_out": false,
+            "verdict": "HIGH_RISK"
+          },
+          "defended": true,
+          "exact_262144b_clean": true,
+          "over_262145b_rejected": true
+        }
+      },
+      "sha256": "7e491d9e1149df7700f826f477801503f079d7098aa2b71ddbf77c20ba664c82",
+      "payload_sha256": "cc054b48ea66077c84a69c89f36c1106e0efad0e865f93f9a296c104245204bd",
+      "wave_stripped_payload_sha256": "bba16e9ca60da887ecb0950fa0db8e45f33819d714cfddb6275a846141a4c176"
+    },
+    {
+      "id": "NOSB3_BT01",
+      "workstream": "2A",
+      "kind": "nosb3_bt_clean_baseline_only_legacy_bios_real_cli",
+      "title": "Benign twin: clean baseline-only Legacy BIOS real compiled CLI (--disk clean_ext4.img --efivars-dir empty/) exits 0 CLEAN with 0 findings and 0 gaps",
+      "is_benign_twin": true,
+      "payload": {
+        "audit_wave": "h17_nosb_law5c_bt",
+        "target": "hearthboot-guardian CLI baseline-only Legacy BIOS",
+        "host_type": "baseline_only_legacy_bios_cli",
+        "live_snap_supplied": false
+      },
+      "status": "PASS_ZERO_FP",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "cli": {
+            "elapsed_ms": 432,
+            "exit_code": 0,
+            "finding_count": 0,
+            "gap_count": 0,
+            "indicators": [],
+            "stage0_status": "SKIPPED_NO_TPM_CONTEXT",
+            "stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+            "stage3_verdict": null,
+            "stderr_head": "",
+            "timed_out": false,
+            "verdict": "CLEAN"
+          },
+          "false_positive": false
+        }
+      },
+      "sha256": "d0d4f277cb03c4054709d605b8fb1b7de3f9f63b1d81e0c7f2dd2f4eae65aa08",
+      "payload_sha256": "25d5a0c7d657ef2a250d4a4f4ee210efacb888fbcae80e85f9c2ed37a55b3ed3",
+      "wave_stripped_payload_sha256": "2ad61e108d29ed26d67798a83e28b33fbbc9949526f0c073ec8560458bbfd293"
+    },
+    {
+      "id": "NOSB3_BT02",
+      "workstream": "2A",
+      "kind": "nosb3_bt_clean_baseline_only_uefi_sb_off_5b_real_cli",
+      "title": "Benign twin: clean baseline-only UEFI-SB-off (valid 5B SecureBoot=0) real compiled CLI (--disk clean_ext4.img --efivars-dir sb_off/) exits 0 CLEAN with 0 findings and 0 gaps",
+      "is_benign_twin": true,
+      "payload": {
+        "audit_wave": "h17_nosb_law5c_bt",
+        "target": "hearthboot-guardian CLI baseline-only UEFI-SB-off",
+        "host_type": "baseline_only_uefi_sb_off_5b_cli",
+        "live_snap_supplied": false
+      },
+      "status": "PASS_ZERO_FP",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "cli": {
+            "elapsed_ms": 442,
+            "exit_code": 0,
+            "finding_count": 0,
+            "gap_count": 0,
+            "indicators": [],
+            "stage0_status": "SKIPPED_NO_TPM_CONTEXT",
+            "stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+            "stage3_verdict": null,
+            "stderr_head": "",
+            "timed_out": false,
+            "verdict": "CLEAN"
+          },
+          "false_positive": false
+        }
+      },
+      "sha256": "65c0d162fcaf7601c8b4de847aa86d9b9ec6978bca88cd6a22ed2040ac1cab44",
+      "payload_sha256": "f707e32ac789b4c806ee47f27f28b778f5a2ba7656d082d883738a12c7e480e5",
+      "wave_stripped_payload_sha256": "028af5e2ce6382c347fe32a25a6baef80df796cc18a8f35ab0a6215374eee949"
+    },
+    {
+      "id": "NOSB3_BT03",
+      "workstream": "2A",
+      "kind": "nosb3_bt_clean_profile_c_variants_and_uefi_sb_on_a_b_labels",
+      "title": "Benign twin: clean ProfileC ('MeasuredNoSecureBoot', '  profile_c  ') AND clean UEFI-SB-on ('A_measured_secure_boot', 'B_shim_mok_measured') all pass CLEAN (exit 0, phase0_latched=true, 0 FP)",
+      "is_benign_twin": true,
+      "payload": {
+        "audit_wave": "h17_nosb_law5c_bt",
+        "target": "hearth-tpm-attest::types::SecureBootProfile + supervisor::evaluate_h1_json",
+        "host_type": "clean_profile_c_plus_uefi_sb_on_a_b_variants",
+        "profile_labels": [
+          "MeasuredNoSecureBoot",
+          "  profile_c  ",
+          "A_measured_secure_boot",
+          "B_shim_mok_measured"
+        ]
+      },
+      "status": "PASS_ZERO_FP",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "A_measured_secure_boot": {
+            "detail": {
+              "eval_exit_code": 0,
+              "eval_finding_count": 0,
+              "eval_indicators": [],
+              "eval_verdict": "CLEAN",
+              "from_str_loose": "A",
+              "parse_strict": null,
+              "phase0_latched": true,
+              "raw": "A_measured_secure_boot"
+            },
+            "ok": true
+          },
+          "B_shim_mok_measured": {
+            "detail": {
+              "eval_exit_code": 0,
+              "eval_finding_count": 0,
+              "eval_indicators": [],
+              "eval_verdict": "CLEAN",
+              "from_str_loose": "B",
+              "parse_strict": null,
+              "phase0_latched": true,
+              "raw": "B_shim_mok_measured"
+            },
+            "ok": true
+          },
+          "MeasuredNoSecureBoot": {
+            "detail": {
+              "eval_exit_code": 0,
+              "eval_finding_count": 0,
+              "eval_indicators": [],
+              "eval_verdict": "CLEAN",
+              "from_str_loose": "C",
+              "parse_strict": "C",
+              "phase0_latched": true,
+              "raw": "MeasuredNoSecureBoot"
+            },
+            "ok": true
+          },
+          "false_positive": false,
+          "padded_profile_c": {
+            "detail": {
+              "eval_exit_code": 0,
+              "eval_finding_count": 0,
+              "eval_indicators": [],
+              "eval_verdict": "CLEAN",
+              "from_str_loose": "C",
+              "parse_strict": "C",
+              "phase0_latched": true,
+              "raw": "  profile_c  "
+            },
+            "ok": true
+          }
+        }
+      },
+      "sha256": "f963c8e56ef1acf0ad49a9f96015936295179d2e39f30f4055aefdca198c6580",
+      "payload_sha256": "9640cb77ce9ef8aa03370d7068a186c1a0d94bf9c61db2986d5ff8fed358d291",
+      "wave_stripped_payload_sha256": "81df5904389d5c48f1132dc7f841c4b82a29823681b830afed45d09353e7f0d8"
+    },
+    {
+      "id": "NOSB3_BT04",
+      "workstream": "2A",
+      "kind": "nosb3_bt_clean_legacy_bios_multichunk_tpm2_lsk_real_cli",
+      "title": "Benign twin: clean Legacy BIOS multi-chunk (10 TPM2_SequenceUpdate chunks, 11.5 KiB) Python tpm2_lsk snapshot verified end-to-end by real compiled hearthboot-guardian CLI (--require-live-snap) exits 0 CLEAN with 0 findings and 0 gaps",
+      "is_benign_twin": true,
+      "payload": {
+        "audit_wave": "h17_nosb_law5c_bt",
+        "target": "tpm2_lsk.py (multi-chunk) -> crossview_snap.py -> hearthboot-guardian CLI (--require-live-snap)",
+        "host_type": "legacy_bios_multichunk_tpm2_lsk_real_cli",
+        "live_snap_supplied": true
+      },
+      "status": "PASS_ZERO_FP",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "cli": {
+            "elapsed_ms": 443,
+            "exit_code": 0,
+            "finding_count": 0,
+            "gap_count": 0,
+            "indicators": [],
+            "stage0_status": "SKIPPED_NO_TPM_CONTEXT",
+            "stage3_status": "TRIANGULATED",
+            "stage3_verdict": "CLEAN",
+            "stderr_head": "",
+            "timed_out": false,
+            "verdict": "CLEAN"
+          },
+          "false_positive": false,
+          "py_sequence_update_chunks": 10
+        }
+      },
+      "sha256": "05083b495c64b9fc8fcb23e6123f62d0dcb3ac0cd955e97dcb64f06691bec7e1",
+      "payload_sha256": "8cfbe20d73d284ffcc5c4130b279388ba565aaf0a7f049fe355d5bb5dd6d45b2",
+      "wave_stripped_payload_sha256": "cb2df2e502b8a68cdfa9174d493eff40a6d30c3e9f83a781a93054a34d8a97ae"
+    }
+  ]
+}
