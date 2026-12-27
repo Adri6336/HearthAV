@@ -501,29 +501,57 @@
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
+        "function": "guard_setattr3",
+        "line": 138,
+        "section": "lsm/inode_setattr"
+      },
+      {
+        "family": "lsm",
+        "file": "HearthAV/core/bpf/self.bpf.c",
+        "function": "guard_setattr2",
+        "line": 144,
+        "section": "lsm/inode_setattr"
+      },
+      {
+        "family": "lsm",
+        "file": "HearthAV/core/bpf/self.bpf.c",
+        "function": "guard_setxattr6",
+        "line": 150,
+        "section": "lsm/inode_setxattr"
+      },
+      {
+        "family": "lsm",
+        "file": "HearthAV/core/bpf/self.bpf.c",
+        "function": "guard_setxattr5",
+        "line": 155,
+        "section": "lsm/inode_setxattr"
+      },
+      {
+        "family": "lsm",
+        "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_bpf4",
-        "line": 139,
+        "line": 161,
         "section": "lsm/bpf"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_bpf3",
-        "line": 144,
+        "line": 166,
         "section": "lsm/bpf"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_signal",
-        "line": 150,
+        "line": 172,
         "section": "lsm/task_kill"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_trace",
-        "line": 157,
+        "line": 179,
         "section": "lsm/ptrace_access_check"
       },
       {
@@ -1235,27 +1263,27 @@
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1041,
+          "line": 1136,
           "name": "alerts-v2"
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1042,
+          "line": 1137,
           "name": "alerts-v3"
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1044,
+          "line": 1139,
           "name": "apps"
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1241,
+          "line": 1338,
           "name": "control"
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1250,
+          "line": 1347,
           "name": "feed"
         },
         {
@@ -2275,14 +2303,14 @@
   },
   "metrics": {
     "abi_static_asserts": 35,
-    "bpf_hooks": 107,
+    "bpf_hooks": 111,
     "python_docstrings": {
       "mod_doc": 151,
       "mod_total": 151,
       "pub_cls_doc": 85,
       "pub_cls_total": 192,
-      "pub_fn_doc": 657,
-      "pub_fn_total": 1876
+      "pub_fn_doc": 661,
+      "pub_fn_total": 1880
     },
     "python_modules": 151,
     "python_tests": 131,
@@ -2290,7 +2318,7 @@
       "pub_doc": 915,
       "pub_total": 1853,
       "rs_files": 198,
-      "rs_loc": 125740,
+      "rs_loc": 126076,
       "rs_mod_doc": 178
     },
     "rust_members": 24,
@@ -2299,7 +2327,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 467,
+    "root_import_pairs": 469,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -2784,7 +2812,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 172,
+      "loc": 290,
       "long_functions": [],
       "name": "build-core",
       "path": "HearthAV/packaging/build-core.py",
@@ -5806,7 +5834,7 @@
         "installer_tui_term",
         "setup_platform"
       ],
-      "loc": 1482,
+      "loc": 1513,
       "long_functions": [],
       "name": "installer_tui",
       "path": "HearthAV/src/desktop_ui/installer_tui.py",
@@ -5832,7 +5860,7 @@
         "installer_tui"
       ],
       "imports": [],
-      "loc": 299,
+      "loc": 341,
       "long_functions": [],
       "name": "installer_tui_term",
       "path": "HearthAV/src/desktop_ui/installer_tui_term.py",
@@ -6960,7 +6988,7 @@
       "imports": [
         "setup_core"
       ],
-      "loc": 375,
+      "loc": 444,
       "long_functions": [],
       "name": "setup_bootloader",
       "path": "HearthAV/src/setup/setup_bootloader.py",
@@ -6986,7 +7014,7 @@
         "setup_plan"
       ],
       "imports": [],
-      "loc": 1029,
+      "loc": 1060,
       "long_functions": [],
       "name": "setup_core",
       "path": "HearthAV/src/setup/setup_core.py",
@@ -7058,12 +7086,13 @@
         "setup_core",
         "setup_deb",
         "setup_plan",
+        "setup_platform",
         "setup_rollback",
         "setup_ui",
         "steam",
         "voices"
       ],
-      "loc": 1997,
+      "loc": 1985,
       "long_functions": [],
       "name": "setup_desktop",
       "path": "HearthAV/src/setup/setup_desktop.py",
@@ -7114,11 +7143,12 @@
         "preferences",
         "setup_apt",
         "setup_core",
+        "setup_platform",
         "setup_rollback",
         "steam",
         "voices"
       ],
-      "loc": 645,
+      "loc": 701,
       "long_functions": [],
       "name": "setup_plan",
       "path": "HearthAV/src/setup/setup_plan.py",
@@ -7138,15 +7168,17 @@
       "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
-        "installer_tui"
+        "installer_tui",
+        "setup_desktop",
+        "setup_plan"
       ],
       "imports": [],
-      "loc": 418,
+      "loc": 533,
       "long_functions": [],
       "name": "setup_platform",
       "path": "HearthAV/src/setup/setup_platform.py",
       "public_classes": 1,
-      "public_functions": 6,
+      "public_functions": 7,
       "rel": "src/setup/setup_platform.py",
       "runtime_paths": [
         "/run/ostree-booted"
@@ -7157,7 +7189,7 @@
         "tests/setup/test_hearthsetup_v1.py"
       ],
       "uses_ctypes": false,
-      "uses_subprocess": false
+      "uses_subprocess": true
     },
     "setup_rollback": {
       "ffi_mode": "none",
@@ -7190,12 +7222,12 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 763,
+      "loc": 1197,
       "long_functions": [],
       "name": "setup_selfprotect",
       "path": "HearthAV/src/setup/setup_selfprotect.py",
       "public_classes": 3,
-      "public_functions": 22,
+      "public_functions": 25,
       "rel": "src/setup/setup_selfprotect.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -9625,12 +9657,12 @@
       "references": [
         {
           "kind": "module",
-          "line": 26,
+          "line": 27,
           "target": "src/desktop_ui/installer_tui_term.py"
         },
         {
           "kind": "deferred",
-          "line": 748,
+          "line": 771,
           "target": "src/setup/setup_platform.py"
         }
       ],
@@ -12081,53 +12113,58 @@
           "target": "src/setup/setup_plan.py"
         },
         {
+          "kind": "module",
+          "line": 98,
+          "target": "src/setup/setup_platform.py"
+        },
+        {
           "kind": "deferred",
-          "line": 533,
+          "line": 521,
           "target": "src/audit_policy/preferences.py"
         },
         {
           "kind": "deferred",
-          "line": 534,
+          "line": 522,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 609,
+          "line": 597,
           "target": "src/hearthshell/bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 982,
+          "line": 970,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1122,
+          "line": 1110,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "deferred",
-          "line": 1225,
+          "line": 1213,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "deferred",
-          "line": 1531,
+          "line": 1519,
           "target": "src/hearthshell/bash_inspector.py"
         },
         {
           "kind": "deferred",
-          "line": 1583,
+          "line": 1571,
           "target": "src/hearthshell/bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 1588,
+          "line": 1576,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "conditional",
-          "line": 1985,
+          "line": 1973,
           "target": "src/setup/setup_ui.py"
         }
       ],
@@ -12159,41 +12196,46 @@
         {
           "kind": "module",
           "line": 22,
-          "target": "src/setup/setup_rollback.py"
+          "target": "src/setup/setup_platform.py"
         },
         {
           "kind": "module",
           "line": 23,
-          "target": "src/desktop_ui/steam.py"
+          "target": "src/setup/setup_rollback.py"
         },
         {
           "kind": "module",
           "line": 24,
-          "target": "src/desktop_ui/voices.py"
+          "target": "src/desktop_ui/steam.py"
         },
         {
           "kind": "module",
           "line": 25,
+          "target": "src/desktop_ui/voices.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
           "target": "src/scanning/freshclam_status.py"
         },
         {
           "kind": "deferred",
-          "line": 397,
+          "line": 453,
           "target": "src/audit_policy/preferences.py"
         },
         {
           "kind": "deferred",
-          "line": 521,
+          "line": 577,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 542,
+          "line": 598,
           "target": "src/audit_policy/core_alerts.py"
         },
         {
           "kind": "deferred",
-          "line": 631,
+          "line": 687,
           "target": "src/audit_policy/core_alerts.py"
         }
       ],
@@ -17439,7 +17481,7 @@
           "path": "HearthAV/core/crates/hearth-bpf/examples/wall-probe.rs"
         },
         {
-          "loc": 473,
+          "loc": 688,
           "path": "HearthAV/core/crates/hearth-bpf/src/anchors.rs"
         },
         {
@@ -17475,7 +17517,7 @@
           "path": "HearthAV/core/crates/hearth-bpf/src/live/wall_interfaces.rs"
         },
         {
-          "loc": 2262,
+          "loc": 2268,
           "path": "HearthAV/core/crates/hearth-bpf/src/live.rs"
         },
         {
@@ -17484,7 +17526,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 7031,
+      "loc": 7252,
       "name": "hearth-bpf",
       "path": "HearthAV/core/crates/hearth-bpf",
       "summary": "The live feature embeds one CO-RE object. Nothing loads on import."
@@ -18482,7 +18524,7 @@
       ],
       "files": [
         {
-          "loc": 396,
+          "loc": 397,
           "path": "HearthAV/core/bins/hearthd/src/analysis.rs"
         },
         {
@@ -18526,7 +18568,7 @@
           "path": "HearthAV/core/bins/hearthd/src/readiness.rs"
         },
         {
-          "loc": 1923,
+          "loc": 2037,
           "path": "HearthAV/core/bins/hearthd/src/service.rs"
         },
         {
@@ -18555,7 +18597,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 10123,
+      "loc": 10238,
       "name": "hearthd",
       "path": "HearthAV/core/bins/hearthd",
       "summary": "Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI."

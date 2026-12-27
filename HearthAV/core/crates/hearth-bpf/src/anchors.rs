@@ -68,10 +68,152 @@ impl Anchor {
         Self::checked(child(&self.dir, name)?, owner)
     }
 
+    fn subdir_nonworld(&self, name: &str, owner: u32) -> Result<Self> {
+        let sub = self.subdir(name, owner)?;
+        let st = sub.dir.metadata()?;
+        if st.mode() & 0o002 != 0 {
+            return Err(bad("world-writable user anchor directory"));
+        }
+        Ok(sub)
+    }
+
+    fn user_subpath(&self, components: &[&str], owner: u32) -> Result<Self> {
+        let mut iter = components.iter();
+        let Some(&first) = iter.next() else {
+            return Err(bad("empty user subpath"));
+        };
+        let mut cur = self.subdir_nonworld(first, owner)?;
+        for &comp in iter {
+            cur = cur.subdir_nonworld(comp, owner)?;
+        }
+        Ok(cur)
+    }
+
     fn pin(self, slot: &mut [u8; 16], pins: &mut Vec<File>) {
         *slot = self.id;
         pins.push(self.dir);
     }
+}
+
+fn save_guarded_file(
+    ids: &mut Vec<[u8; 16]>,
+    pins: &mut Vec<File>,
+    file: File,
+    expected_uid: u32,
+    limit: usize,
+) -> Result<bool> {
+    let st = file.metadata()?;
+    if st.uid() != expected_uid || st.mode() & 0o022 != 0 || (!st.is_dir() && !st.is_file()) {
+        return Err(bad("untrusted protected deployment object"));
+    }
+    let ident = super::live::identity(st.dev(), st.ino())?;
+    if ids.contains(&ident) {
+        return Ok(false);
+    }
+    if ids.len() >= limit {
+        return Err(bad("too many protected deployment objects"));
+    }
+    ids.push(ident);
+    pins.push(file);
+    Ok(true)
+}
+
+fn pin_user_guarded_tree(
+    home: &Anchor,
+    uid: u32,
+    ids: &mut Vec<[u8; 16]>,
+    pins: &mut Vec<File>,
+    user_budget: usize,
+    global_limit: usize,
+) -> usize {
+    if user_budget == 0 {
+        return 0;
+    }
+    let mut used = 0usize;
+    let try_save = |ids: &mut Vec<[u8; 16]>,
+                    pins: &mut Vec<File>,
+                    used: &mut usize,
+                    file: File| {
+        if *used >= user_budget || ids.len() >= global_limit {
+            return;
+        }
+        if let Ok(true) = save_guarded_file(ids, pins, file, uid, global_limit) {
+            *used += 1;
+        }
+    };
+    // Priority 1: desktop runtime directory, user systemd service, and post-reboot activator.
+    let desktop_dir = home
+        .user_subpath(&[".local", "share", "hearthav-desktop"], uid)
+        .ok();
+    if let Some(ref desk) = desktop_dir {
+        if let Ok(dup) = desk.dir.try_clone() {
+            try_save(ids, pins, &mut used, dup);
+        }
+    }
+    for (parents, leaf) in [
+        (&[".config", "systemd", "user"][..], "hearthav-desktop.service"),
+        (&[".cache", "hearthav-installer"][..], "activate-bpf-lsm.sh"),
+    ] {
+        if used >= user_budget || ids.len() >= global_limit {
+            break;
+        }
+        if let Ok(dir) = home.user_subpath(parents, uid) {
+            if let Ok(f) = OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_PATH | libc::O_NOFOLLOW)
+                .open(format!("/proc/self/fd/{}/{leaf}", dir.dir.as_raw_fd()))
+            {
+                try_save(ids, pins, &mut used, f);
+            }
+        }
+    }
+    // Priority 2: bounded recursive walk of hearthav-desktop/ (including system/ assets) up to depth 3.
+    if let Some(desk) = desktop_dir {
+        let mut stack: Vec<(File, usize)> = vec![(desk.dir, 3)];
+        while let Some((dir_fd, depth)) = stack.pop() {
+            if used >= user_budget || ids.len() >= global_limit {
+                break;
+            }
+            let dir_proc = format!("/proc/self/fd/{}", dir_fd.as_raw_fd());
+            let Ok(entries) = std::fs::read_dir(&dir_proc) else {
+                continue;
+            };
+            let mut names: Vec<std::ffi::OsString> =
+                entries.flatten().map(|e| e.file_name()).collect();
+            names.sort();
+            for name in names {
+                if used >= user_budget || ids.len() >= global_limit {
+                    break;
+                }
+                let Some(name_str) = name.to_str() else {
+                    continue;
+                };
+                if matches!(name_str, "" | "." | "..") || name_str.contains('/') {
+                    continue;
+                }
+                let path_fd = format!("{dir_proc}/{name_str}");
+                let Ok(f) = OpenOptions::new()
+                    .read(true)
+                    .custom_flags(libc::O_PATH | libc::O_NOFOLLOW)
+                    .open(&path_fd)
+                else {
+                    continue;
+                };
+                let Ok(st) = f.metadata() else {
+                    continue;
+                };
+                if st.is_file() {
+                    try_save(ids, pins, &mut used, f);
+                } else if st.is_dir() && depth > 0 && st.uid() == uid && (st.mode() & 0o022) == 0 {
+                    if let Ok(dup) = f.try_clone() {
+                        try_save(ids, pins, &mut used, dup);
+                    }
+                    stack.push((f, depth - 1));
+                }
+            }
+        }
+    }
+    used
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -342,55 +484,32 @@ impl Anchors {
                 Err(e) => return Err(e),
             }
         }
-        // Best-effort pin of enrolled desktop runtime & user unit/activator paths
-        // (strict owner==uid, O_NOFOLLOW, no group/other write) so unprivileged
-        // userland AI APTs cannot trojanize ~/.local/share/hearthav-desktop.
+        // Best-effort pin of enrolled desktop runtime, user unit, and post-reboot
+        // activator paths using per-user home Anchor traversal (root-owned ancestors
+        // to home, then uid-owned O_NOFOLLOW relative subdirs) and fair per-user
+        // slot budgets inside the 512-slot `protected_disk` map.
+        let sys_used = ids.len();
+        let remaining = LIMIT.saturating_sub(sys_used);
+        let user_count = uids.len().max(1);
+        let per_user_cap = remaining / user_count;
         for &uid in uids {
-            let Some(home) = resolve_home_with(&self.passwd, uid, nss_home_for) else {
+            if ids.len() >= LIMIT || per_user_cap == 0 {
+                break;
+            }
+            let Some(home_path) = resolve_home_with(&self.passwd, uid, nss_home_for) else {
                 continue;
             };
-            let desktop_dir = format!("{home}/.local/share/hearthav-desktop");
-            if let Ok(anchor) = Anchor::open(&desktop_dir, uid) {
-                let dir_fd = anchor.dir;
-                let dir_proc = format!("/proc/self/fd/{}", dir_fd.as_raw_fd());
-                if let Ok(entries) = std::fs::read_dir(&dir_proc) {
-                    for entry in entries.flatten() {
-                        if ids.len() + 8 >= LIMIT {
-                            break;
-                        }
-                        if entry.file_type().is_ok_and(|ft| ft.is_file()) {
-                            if let Ok(f) = OpenOptions::new()
-                                .read(true)
-                                .custom_flags(libc::O_PATH | libc::O_NOFOLLOW)
-                                .open(entry.path())
-                            {
-                                let _ = save_guarded(&mut ids, &mut self.pins, f, uid, LIMIT);
-                            }
-                        }
-                    }
-                }
-                let _ = save_guarded(&mut ids, &mut self.pins, dir_fd, uid, LIMIT);
-            }
-            for rel in [
-                ".config/systemd/user/hearthav-desktop.service",
-                ".cache/hearthav-installer/activate-bpf-lsm.sh",
-            ] {
-                if ids.len() >= LIMIT {
-                    break;
-                }
-                let full = format!("{home}/{rel}");
-                if let Some((parent, leaf)) = full.rsplit_once('/') {
-                    if let Ok(dir) = Anchor::open(parent, uid) {
-                        if let Ok(f) = OpenOptions::new()
-                            .read(true)
-                            .custom_flags(libc::O_PATH | libc::O_NOFOLLOW)
-                            .open(format!("/proc/self/fd/{}/{leaf}", dir.dir.as_raw_fd()))
-                        {
-                            let _ = save_guarded(&mut ids, &mut self.pins, f, uid, LIMIT);
-                        }
-                    }
-                }
-            }
+            let Ok(home) = Anchor::open(&home_path, uid) else {
+                continue;
+            };
+            let _ = pin_user_guarded_tree(
+                &home,
+                uid,
+                &mut ids,
+                &mut self.pins,
+                per_user_cap,
+                LIMIT,
+            );
         }
         Ok(ids)
     }
@@ -469,5 +588,101 @@ mod tests {
             child(&parent, "real")?.metadata()?.ino()
         );
         fs::remove_dir_all(path)
+    }
+
+    #[test]
+    fn user_subpath_traversal_pins_uid_owned_tree_and_enforces_quota() -> Result<()> {
+        use std::{
+            fs,
+            os::unix::fs::{symlink, PermissionsExt},
+        };
+        let base = std::env::temp_dir().join(format!(
+            "hearth-anchors-user-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(base.join("u1/.local/share/hearthav-desktop/system"))?;
+        fs::create_dir_all(base.join("u1/.config/systemd/user"))?;
+        fs::create_dir_all(base.join("u1/.cache/hearthav-installer"))?;
+        fs::create_dir_all(base.join("u2/.local/share/hearthav-desktop"))?;
+        fs::create_dir_all(base.join("u2/.config/systemd/user"))?;
+        fs::write(base.join("u1/.local/share/hearthav-desktop/desktop.py"), b"# py")?;
+        fs::write(base.join("u1/.local/share/hearthav-desktop/system/orbit.wav"), b"RIFF")?;
+        fs::write(base.join("u1/.config/systemd/user/hearthav-desktop.service"), b"[Unit]")?;
+        fs::write(base.join("u1/.cache/hearthav-installer/activate-bpf-lsm.sh"), b"#!/bin/bash")?;
+        for i in 0..120 {
+            fs::write(
+                base.join(format!("u1/.local/share/hearthav-desktop/decoy_{i:03}.txt")),
+                b"x",
+            )?;
+        }
+        fs::write(base.join("u2/.local/share/hearthav-desktop/desktop.py"), b"# u2")?;
+        fs::write(base.join("u2/.config/systemd/user/hearthav-desktop.service"), b"[Unit]")?;
+        for dir in [
+            "u1",
+            "u1/.local",
+            "u1/.local/share",
+            "u1/.local/share/hearthav-desktop",
+            "u1/.local/share/hearthav-desktop/system",
+            "u1/.config",
+            "u1/.config/systemd",
+            "u1/.config/systemd/user",
+            "u1/.cache",
+            "u1/.cache/hearthav-installer",
+            "u2",
+            "u2/.local",
+            "u2/.local/share",
+            "u2/.local/share/hearthav-desktop",
+            "u2/.config",
+            "u2/.config/systemd",
+            "u2/.config/systemd/user",
+        ] {
+            fs::set_permissions(base.join(dir), fs::Permissions::from_mode(0o700))?;
+        }
+        for entry in [
+            "u1/.local/share/hearthav-desktop/desktop.py",
+            "u1/.local/share/hearthav-desktop/system/orbit.wav",
+            "u1/.config/systemd/user/hearthav-desktop.service",
+            "u1/.cache/hearthav-installer/activate-bpf-lsm.sh",
+            "u2/.local/share/hearthav-desktop/desktop.py",
+            "u2/.config/systemd/user/hearthav-desktop.service",
+        ] {
+            fs::set_permissions(base.join(entry), fs::Permissions::from_mode(0o600))?;
+        }
+        for i in 0..120 {
+            fs::set_permissions(
+                base.join(format!("u1/.local/share/hearthav-desktop/decoy_{i:03}.txt")),
+                fs::Permissions::from_mode(0o600),
+            )?;
+        }
+        fs::create_dir_all(base.join("u_sym"))?;
+        symlink(base.join("u1/.local"), base.join("u_sym/.local"))?;
+
+        let u1_file = OpenOptions::new().read(true).custom_flags(DIR).open(base.join("u1"))?;
+        let uid = u1_file.metadata()?.uid();
+        let u1_home = Anchor::checked(u1_file, uid)?;
+        let u2_home = Anchor::checked(
+            OpenOptions::new().read(true).custom_flags(DIR).open(base.join("u2"))?,
+            uid,
+        )?;
+        let u_sym_home = Anchor::checked(
+            OpenOptions::new().read(true).custom_flags(DIR).open(base.join("u_sym"))?,
+            uid,
+        )?;
+        assert!(u_sym_home.user_subpath(&[".local", "share"], uid).is_err());
+
+        let mut ids = Vec::new();
+        let mut pins = Vec::new();
+        let cap = 40;
+        let u1_used = pin_user_guarded_tree(&u1_home, uid, &mut ids, &mut pins, cap, 80);
+        let u2_used = pin_user_guarded_tree(&u2_home, uid, &mut ids, &mut pins, cap, 80);
+        assert_eq!(u1_used, cap);
+        assert!(u2_used >= 3, "u2 must not be starved by u1 decoys: got {u2_used}");
+        let svc_st = fs::metadata(base.join("u1/.config/systemd/user/hearthav-desktop.service"))?;
+        let act_st = fs::metadata(base.join("u1/.cache/hearthav-installer/activate-bpf-lsm.sh"))?;
+        assert!(ids.contains(&crate::live::identity(svc_st.dev(), svc_st.ino())?));
+        assert!(ids.contains(&crate::live::identity(act_st.dev(), act_st.ino())?));
+
+        fs::remove_dir_all(&base)
     }
 }

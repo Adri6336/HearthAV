@@ -798,6 +798,7 @@ def _start(files):
         with ExitStack() as cleanup:
             staged_idx = stage({pkg_path: pkg_index}, cleanup)
             os.replace(staged_idx[pkg_path], pkg_path)
+            _fsync_dir(pkg_path.parent)
             staged_idx[pkg_path] = None
             files[pkg_path] = pkg_index
         restorecon = shutil.which("restorecon", path=SYSTEM_PATH)
@@ -1000,10 +1001,40 @@ def _serve(action, uid, *args):
         output.write(b"C")
 
 
+def _invoking_uid(env=None):
+    """Resolve invoking non-root caller UID across pkexec, sudo, doas, and systemd run0."""
+    source = os.environ if env is None else env
+    for key in ("PKEXEC_UID", "SUDO_UID"):
+        raw = source.get(key)
+        if raw is not None and str(raw).isdigit():
+            val = int(str(raw))
+            if val > 0:
+                return val
+    # OpenDoas sets DOAS_USER (never DOAS_UID); resolve strictly via local passwd database.
+    doas_user = source.get("DOAS_USER")
+    if isinstance(doas_user, str) and doas_user and doas_user != "root":
+        try:
+            acc = pwd.getpwnam(doas_user)
+            if acc.pw_uid > 0:
+                return acc.pw_uid
+        except KeyError:
+            return -1
+    # systemd run0 may propagate caller UID via HEARTH_RUN0_UID only when verified against /proc/self/loginuid.
+    try:
+        loginuid_raw = Path("/proc/self/loginuid").read_text(encoding="ascii").strip()
+        if loginuid_raw.isdigit():
+            loginuid = int(loginuid_raw)
+            if 0 < loginuid < 4294967295 and source.get("SYSTEMD_EXEC_PID"):
+                return loginuid
+    except OSError:
+        pass
+    return -1
+
+
 if __name__ == "__main__":
     os.chdir("/")
     os.umask(0o022)
-    uid = int(os.environ.get("PKEXEC_UID", os.environ.get("SUDO_UID", "-1")))
+    uid = _invoking_uid()
     if os.getuid() or uid != int(sys.argv[2]):
         sys.exit("Start HearthAV setup from the account to protect.")
     os.environ.clear()

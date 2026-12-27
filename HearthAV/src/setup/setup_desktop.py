@@ -95,23 +95,9 @@ def native_plan(kind, unified=False):
         kind, unified, missing_fn=missing, wait_update_plan_fn=_wait_update_plan,
     )
 
-PACKAGES = {
-    "apt": ("gcc", "libc6-dev", "linux-libc-dev", "libclamav-dev", "libssl-dev",
-            "clamav-freshclam", "python3-gi", "gir1.2-gtk-3.0", "gir1.2-gtklayershell-0.1",
-            "librsvg2-common", "libnotify-bin"),
-    "dnf": ("gcc", "glibc-devel", "kernel-headers", "clamav-devel",
-            "clamav-freshclam", "python3-gobject", "gtk3", "gtk-layer-shell", "librsvg2", "libnotify"),
-}
-# EL10's EPEL packages provide ClamAV but not the optional Wayland
-# positioning library. The Bash drawer also supports a plain GTK window.
-PACKAGES["dnf-el9"] = PACKAGES["dnf"]
-PACKAGES["dnf-el10"] = tuple(name for name in PACKAGES["dnf"] if name != "gtk-layer-shell")
-UNIFIED_PACKAGES = {
-    "apt": ("nftables",),
-    "dnf": ("nftables", "elfutils-libelf"),
-    "dnf-el9": ("nftables", "elfutils-libelf"),
-    "dnf-el10": ("nftables", "elfutils-libelf"),
-}
+import setup_platform
+PACKAGES = dict(setup_platform.DESKTOP_PACKAGES)
+UNIFIED_PACKAGES = dict(setup_platform.DESKTOP_UNIFIED_PACKAGES)
 
 
 def _harden_umask():
@@ -193,7 +179,7 @@ def preflight():
         if not executable(steam.PODMAN):
             raise ValueError("SteamOS needs Podman. Update SteamOS, restart and switch to Desktop Mode.")
     else:
-        manager = "/usr/bin/apt-get" if kind == "apt" else "/usr/bin/dnf"
+        manager = setup_platform.PACKAGE_MANAGER_BIN.get(kind, "/usr/bin/dnf")
         if not executable(manager) or not Path("/run/systemd/system").is_dir():
             raise ValueError(f"Setup needs a systemd desktop and a working software manager at {manager}.")
         if Path("/etc/cron.d/clamav-freshclam").exists():
@@ -354,6 +340,8 @@ def run(args, problem, *, timeout=1200, cwd="/", guide=None, env=None):
 def missing(kind, unified=False):
     """Query the package database once, retaining native and architecture-independent records."""
     names = PACKAGES[kind] + (UNIFIED_PACKAGES[kind] if unified else ())
+    if kind == "pacman":
+        return setup_platform.query_missing_pacman(names, path_env=PATH)
     problem = "Couldn’t read the installed software list. Check the Linux package manager before trying again."
     if kind == "apt":
         query = ["/usr/bin/dpkg-query", "-W", r"-f=${Package}\t${Architecture}\t${db:Status-Status}\n"]
@@ -371,7 +359,7 @@ def missing(kind, unified=False):
         raise ValueError(problem) from exc
     observed, present, absent = set(), set(), set()
     for line in result.stdout.splitlines():
-        if kind.startswith("dnf") and line.startswith("package ") and line.endswith(" is not installed"):
+        if (kind.startswith("dnf") or kind == "zypper") and line.startswith("package ") and line.endswith(" is not installed"):
             absent.add(line.removeprefix("package ").removesuffix(" is not installed"))
             continue
         fields = line.split("\t")

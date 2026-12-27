@@ -343,6 +343,7 @@ mod tests {
             coverage: "test",
             staged: None,
             shadow_until: None,
+            protected_siblings: BTreeMap::new(),
         };
         // A dash causes deterministic Ledger::add rejection without filling a disk.
         report(&mut host, 1000, "test.write-failed");

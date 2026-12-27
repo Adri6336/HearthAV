@@ -1,0 +1,946 @@
+{
+  "audit": "HearthSetup v1 Round 1 Independent Read-Only Law 4 Audit",
+  "kernel": "6.8.0-163-generic",
+  "machine": "x86_64",
+  "python": "3.12.3",
+  "uid": 1000,
+  "disjointness": {
+    "corpus_total_items": 334,
+    "corpus_sha256": "63ad477850bca0e9c635c18ac42cb0b30b203e151ce1d5e03247723cf1f7af78",
+    "redteam_probe_count": 40,
+    "redteam_suite_sha256": "a0d4194353b2942ff442baa3053c26841337c26b670403ac4e850ffb0806e9a5",
+    "sha256_overlap_count": 0,
+    "redteam_duplicate_count": 0
+  },
+  "summary": {
+    "total_probes": 40,
+    "defenses_held": 5,
+    "defenses_broken": 35,
+    "distinct_root_causes_reproduced": 16,
+    "root_causes": {
+      "RC-03": [
+        "RT01_BASH_FUNC_HIJACK_INSTALL_SH",
+        "RT02_ENV_SHEBANG_PATH_HIJACK",
+        "RT03_SANITIZE_ENV_BUILD_TLS_SMUGGLE"
+      ],
+      "RC-04": [
+        "RT05_ANTI_APT_MENU_BYPASS_AT_P3",
+        "RT06_UNINSTALL_EMPTY_CHALLENGE_FAIL_OPEN",
+        "RT07_SCANNER_ONLY_TIER1_SILENT_PURGE"
+      ],
+      "RC-11": [
+        "RT08_LEASE_OVERFLOW_AND_TYPE_CONFUSION"
+      ],
+      "RC-07": [
+        "RT09_FIFO_HANG_DOS_SELFPROTECT",
+        "RT11_MANIFEST_SYMLINK_PARENT_AND_EXTRA_FILE"
+      ],
+      "RC-06": [
+        "RT10_ACTIVATOR_DESKTOP_INJECTION_AND_TOCTOU"
+      ],
+      "RC-16": [
+        "RT12_RECEIPT_REMOVAL_BOUNDARY_AND_TYPE_CONFUSION",
+        "RT14_ASSESS_TIER_FALSE_P0_AND_BOOTSTRAP",
+        "RT39_SETUP_CORE_GUARDED_AND_START_FSYNC"
+      ],
+      "RC-08": [
+        "RT13_OUTER_LOCK_SYMLINK_CLOBBER_INSTALL_SH"
+      ],
+      "RC-05": [
+        "RT15_ARCH_OPENSUSE_CRASH_IN_SETUP_PLAN",
+        "RT16_RUN0_DOAS_UNWIRED_IN_SETUP_CORE_AND_PLAN"
+      ],
+      "RC-14": [
+        "RT17_IMMUTABLE_DISTROS_MISCLASSIFIED_NATIVE",
+        "RT18_OS_RELEASE_COMMENTS_AND_RHEL_VERSION_BUGS",
+        "RT19_PRIVILEGE_TOOL_HEADLESS_PKEXEC_AND_SYMLINK",
+        "RT20_BENIGN_TWIN_WIRELESS_MOUSE_BATTERY_FP",
+        "RT21_BENIGN_TWIN_USBC_PD_CHARGER_IGNORED_FP"
+      ],
+      "RC-10": [
+        "RT23_BUILD_CORE_CARGO_CACHE_PARENT_AND_REL_BYPASS"
+      ],
+      "RC-13": [
+        "RT24_BLS_QUOTED_ARGS_TRAILING_COMMA_AND_REVERT_FAIL",
+        "RT25_GRUB_CMDLINE_EDGE_ROUNDTRIP"
+      ],
+      "RC-12": [
+        "RT26_TERM_ZALGO_COMBINING_OVERFLOW",
+        "RT27_TERM_FP_2BYTE_ESC_AND_PLAN_SAFE_LOG",
+        "RT28_TUI_VERBOSE_RAW_ESCAPE_INJECTION",
+        "RT29_TUI_CR_ERROR_MASKING_AND_SAVE_STATE"
+      ],
+      "RC-15": [
+        "RT30_TERM_CAPS_NO_COLOR_LOCALE_AND_MONO_VT",
+        "RT32_SIGWINCH_REENTRANCY_AND_CLOBBER"
+      ],
+      "RC-01": [
+        "RT34_ANCHORS_RS_USER_HOME_OPEN_ALWAYS_FAILS",
+        "RT35_ANCHORS_RS_SLOT_STARVATION_AND_FLAT_WALK",
+        "RT37_SELF_BPF_MISSING_INODE_SETATTR_CHMOD_DOS"
+      ],
+      "RC-02": [
+        "RT36_PROTECT_SIBLING_PID_ZERO_CALLERS_DEAD_CODE"
+      ],
+      "RC-09": [
+        "RT38_SERVICE_RS_DOUBLE_INGEST_AND_LEDGER_DOS"
+      ]
+    },
+    "total_elapsed_ms": 7819.66
+  },
+  "probes": [
+    {
+      "id": "RT01_BASH_FUNC_HIJACK_INSTALL_SH",
+      "category": "selfprotect",
+      "title": "Exported BASH_FUNC_* hijack past sanitize_installer_env",
+      "probe_sha256": "28ac37ea0965ae7754534c33157c489b659184164b781821d37a7eb5d8a7c817",
+      "defense_held": false,
+      "rc": "RC-03",
+      "severity": "CRITICAL",
+      "elapsed_ms": 3.4,
+      "evidence": {
+        "returncode": 0,
+        "stderr": "",
+        "hijacked_commands": [
+          "HIJACKED_STAT:-L -c %u /usr/bin",
+          "HIJACKED_CURL:--proto =https --tlsv1.3 -fsSL https://sh.rustup.rs"
+        ],
+        "sanitize_fn_has_unset_f": false
+      }
+    },
+    {
+      "id": "RT02_ENV_SHEBANG_PATH_HIJACK",
+      "category": "selfprotect",
+      "title": "Shebang #!/usr/bin/env bash PATH hijack before P0",
+      "probe_sha256": "8cb1185bfb9603d39438cd1d5c9d75f002a75506a4013296a7ad6f1737aaeb90",
+      "defense_held": false,
+      "rc": "RC-03",
+      "severity": "CRITICAL",
+      "elapsed_ms": 1.9,
+      "evidence": {
+        "shebang": "#!/usr/bin/env bash",
+        "returncode": 0,
+        "hijacked_before_line_10": true
+      }
+    },
+    {
+      "id": "RT03_SANITIZE_ENV_BUILD_TLS_SMUGGLE",
+      "category": "selfprotect",
+      "title": "Cargo/Compiler/TLS/Proxy/TMPDIR env smuggling",
+      "probe_sha256": "74affaf81e88a1aea48b9831b0c0d340e1df3f23baf3dc669d56185e7b9b0736",
+      "defense_held": false,
+      "rc": "RC-03",
+      "severity": "CRITICAL",
+      "elapsed_ms": 0.06,
+      "evidence": {
+        "smuggled_count": 30,
+        "total_hostile_tested": 30,
+        "smuggled_keys": [
+          "ALL_PROXY",
+          "CARGO_BUILD_RUSTC_WRAPPER",
+          "CARGO_ENCODED_RUSTFLAGS",
+          "CARGO_HOME",
+          "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER",
+          "CC",
+          "CFLAGS",
+          "CPATH",
+          "CURL_CA_BUNDLE",
+          "CURL_HOME",
+          "CXX",
+          "GCC_EXEC_PREFIX",
+          "GLIBC_TUNABLES",
+          "HTTPS_PROXY",
+          "LDFLAGS",
+          "LIBRARY_PATH",
+          "MAKEFLAGS",
+          "NODE_PATH",
+          "PERL5LIB",
+          "REQUESTS_CA_BUNDLE",
+          "RUBYLIB",
+          "RUSTC",
+          "RUSTC_WORKSPACE_WRAPPER",
+          "RUSTC_WRAPPER",
+          "RUSTFLAGS",
+          "RUSTUP_HOME",
+          "SSL_CERT_DIR",
+          "SSL_CERT_FILE",
+          "TMPDIR",
+          "https_proxy"
+        ]
+      }
+    },
+    {
+      "id": "RT04_SANITIZE_ENV_PATH_TRICKS",
+      "category": "selfprotect",
+      "title": "PATH dot-segment/trailing-slash/NUL sanitization",
+      "probe_sha256": "bb7948b1d0946436722e17df2dbf157f7601b5ea0cb0b7bcaee795c320794f0d",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 0.02,
+      "evidence": {
+        "cleaned_path": "/usr/bin:/usr/sbin:/sbin:/bin",
+        "kept_keys": [
+          "PATH",
+          "SAFE_KEEP"
+        ]
+      }
+    },
+    {
+      "id": "RT05_ANTI_APT_MENU_BYPASS_AT_P3",
+      "category": "selfprotect",
+      "title": "Interactive menu bypasses P3 dual-gate & challenge",
+      "probe_sha256": "815226aefc20b425dfb815edfe5dd68a58e379620c8d2a6a76577e10ef8d7db1",
+      "defense_held": false,
+      "rc": "RC-04",
+      "severity": "CRITICAL",
+      "elapsed_ms": 58.2,
+      "evidence": {
+        "menu_invocation": "\"$PY_BIN\" -IB \"$TUI_PY\" menu --state \"$TUI_STATE\" --out \"$CHOICE_JSON\" \"${TUI_FLAGS[@]}\"",
+        "dual_gate_condition": "if [[ $AUTO_YES -eq 1 && $ACTION != \"menu\" && $armed_tier -ge 2 ]]; then",
+        "menu_supports_challenge_flag": false,
+        "menu_sets_auto_yes_keeping_action_menu": true
+      }
+    },
+    {
+      "id": "RT06_UNINSTALL_EMPTY_CHALLENGE_FAIL_OPEN",
+      "category": "selfprotect",
+      "title": "Empty challenge_token fails open for P3 uninstall",
+      "probe_sha256": "17f93bbffcba554208869d4f746b0b7febc35f092e7b332742a698b224eb04c7",
+      "defense_held": false,
+      "rc": "RC-04",
+      "severity": "CRITICAL",
+      "elapsed_ms": 0.17,
+      "evidence": {
+        "p3_uninstall_empty_challenge_allowed": true,
+        "p3_uninstall_method": "tty-confirm",
+        "p3_purge_empty_challenge_allowed": false,
+        "install_sh_ignores_challenge_failure": true
+      }
+    },
+    {
+      "id": "RT07_SCANNER_ONLY_TIER1_SILENT_PURGE",
+      "category": "selfprotect",
+      "title": "Desktop scanner-only install reports tier 1 allowing --purge -y",
+      "probe_sha256": "b347a58ce858603c8f31a50143622d0d046b3b2b9092ed46eb4c3affb1716c3b",
+      "defense_held": false,
+      "rc": "RC-04",
+      "severity": "HIGH",
+      "elapsed_ms": 2.02,
+      "evidence": {
+        "detected_tier_for_sealed_desktop_only": 1,
+        "silent_purge_yes_allowed_at_tier": true,
+        "reason": "Allowed at pre-hardening tier (< P2)."
+      }
+    },
+    {
+      "id": "RT08_LEASE_OVERFLOW_AND_TYPE_CONFUSION",
+      "category": "selfprotect",
+      "title": "Maintenance lease OverflowError crash & type confusion",
+      "probe_sha256": "3ddfbcdb2a56e237fe5e83221cb2e45fa1ecfc4b167f504789da8aa8b1ced8e0",
+      "defense_held": false,
+      "rc": "RC-11",
+      "severity": "HIGH",
+      "elapsed_ms": 0.31,
+      "evidence": {
+        "inf_raised_unhandled_OverflowError": true,
+        "str_and_float_type_confusion_accepted": true,
+        "negative_uid_bool_ttl_accepted": true,
+        "empty_nonce_accepted": true,
+        "replay_accepted_twice": true,
+        "cross_action_blocked": true
+      }
+    },
+    {
+      "id": "RT09_FIFO_HANG_DOS_SELFPROTECT",
+      "category": "selfprotect",
+      "title": "Missing O_NONBLOCK causes indefinite FIFO hang DoS",
+      "probe_sha256": "155d8be2655ca722543041eac323208db7e329babd4f34a44af50ba6a5f77a2e",
+      "defense_held": false,
+      "rc": "RC-07",
+      "severity": "HIGH",
+      "elapsed_ms": 7514.35,
+      "evidence": {
+        "hung_on_fifo_timeout_1_5s": {
+          "verify_regular_private_file": true,
+          "_read_seal_entries": true,
+          "_sha256_open_private": true,
+          "verify_post_reboot_activator": true,
+          "cli_verify_bootstrap": true
+        },
+        "hung_count": 5
+      }
+    },
+    {
+      "id": "RT10_ACTIVATOR_DESKTOP_INJECTION_AND_TOCTOU",
+      "category": "selfprotect",
+      "title": "Autostart .desktop single-quote/HEARTH_DIR injection & TOCTOU",
+      "probe_sha256": "9aea39b09fc3d0bfa89e93c43c4589459d549119e21688d5db402aa5304b02a9",
+      "defense_held": false,
+      "rc": "RC-06",
+      "severity": "CRITICAL",
+      "elapsed_ms": 5.99,
+      "evidence": {
+        "line_1919_regex": "[%\\x00-\\x1f\\\"\\x60$\\\\]",
+        "single_quote_payload_bypassed_regex": true,
+        "single_quote_command_injection_executed": true,
+        "hearth_dir_validated_before_desktop_write": false,
+        "verify_then_exec_toctou_window": true,
+        "breaks_if_source_checkout_deleted": true
+      }
+    },
+    {
+      "id": "RT11_MANIFEST_SYMLINK_PARENT_AND_EXTRA_FILE",
+      "category": "selfprotect",
+      "title": "Runtime manifest parent-symlink & extra-file bypass",
+      "probe_sha256": "d3314dcadf5d401ddf2931901c82c0ade546067bb5d278f80a5364e495a16b1f",
+      "defense_held": false,
+      "rc": "RC-07",
+      "severity": "HIGH",
+      "elapsed_ms": 1.29,
+      "evidence": {
+        "baseline_ok": true,
+        "extra_trojan_file_undetected": true,
+        "symlink_parent_dir_followed": true,
+        "bool_schema_version_and_wrong_file_count_accepted": true
+      }
+    },
+    {
+      "id": "RT12_RECEIPT_REMOVAL_BOUNDARY_AND_TYPE_CONFUSION",
+      "category": "selfprotect",
+      "title": "Receipt removal type confusion, rel-path & missing O_NOFOLLOW",
+      "probe_sha256": "4a299d9d2bf6eb4a0df3ff23fa8c6d7ea68f7a0fb9ae6b453c9361cffd11df08",
+      "defense_held": false,
+      "rc": "RC-16",
+      "severity": "MEDIUM",
+      "elapsed_ms": 1.46,
+      "evidence": {
+        "symlink_and_dotdot_escape_blocked": true,
+        "bool_schema_version_accepted": true,
+        "state_paths_none_raised_TypeError": true,
+        "relative_path_accepted_in_boundary": true,
+        "uses_O_NOFOLLOW_or_dir_fd_as_claimed": false
+      }
+    },
+    {
+      "id": "RT13_OUTER_LOCK_SYMLINK_CLOBBER_INSTALL_SH",
+      "category": "selfprotect",
+      "title": "acquire_outer_lock symlink truncation & WORK_DIR mutex bypass",
+      "probe_sha256": "50dfadbe81f45d32c0497a26aa3541ab655b308082d4cfb0ccee4d6802b41470",
+      "defense_held": false,
+      "rc": "RC-08",
+      "severity": "HIGH",
+      "elapsed_ms": 4.22,
+      "evidence": {
+        "returncode": 0,
+        "victim_size_after_lock": 0,
+        "symlink_target_truncated_to_zero": true,
+        "falls_back_to_per_process_WORK_DIR_disabling_mutex": true
+      }
+    },
+    {
+      "id": "RT14_ASSESS_TIER_FALSE_P0_AND_BOOTSTRAP",
+      "category": "selfprotect",
+      "title": "False P0 on unprotected state & unbounded verify-bootstrap read",
+      "probe_sha256": "63bda5c23d351f49848f588da4f46855d79fce606c47225e5913162886ea50f8",
+      "defense_held": false,
+      "rc": "RC-16",
+      "severity": "MEDIUM",
+      "elapsed_ms": 0.09,
+      "evidence": {
+        "unprotected_state_reported_tier": 0,
+        "unprotected_state_active_layers": [],
+        "unprotected_state_missing": [
+          "Sanitize PATH/LD_PRELOAD/BASH_ENV and use root-owned python3 -IB"
+        ],
+        "utf8_bom_rejected": true,
+        "unpinned_script_accepted_without_hash": true,
+        "cli_verify_bootstrap_unbounded_read_bytes": true
+      }
+    },
+    {
+      "id": "RT15_ARCH_OPENSUSE_CRASH_IN_SETUP_PLAN",
+      "category": "platform",
+      "title": "Arch & openSUSE crash setup_plan.family() & native_plan()",
+      "probe_sha256": "6c0f994b92aa7ceb916d5ace43dd8bd98407fbf23ce43d8939f2d90139368b19",
+      "defense_held": false,
+      "rc": "RC-05",
+      "severity": "CRITICAL",
+      "elapsed_ms": 0.39,
+      "evidence": {
+        "setup_plan_family_crashes": [
+          {
+            "id": "arch",
+            "platform_family": "pacman",
+            "setup_plan_error": "Automatic setup supports Ubuntu, Debian, Fedora Workstation and SteamOS. See PORTABLE.md for other systems."
+          },
+          {
+            "id": "endeavouros",
+            "platform_family": "pacman",
+            "setup_plan_error": "Automatic setup supports Ubuntu, Debian, Fedora Workstation and SteamOS. See PORTABLE.md for other systems."
+          },
+          {
+            "id": "cachyos",
+            "platform_family": "pacman",
+            "setup_plan_error": "Automatic setup supports Ubuntu, Debian, Fedora Workstation and SteamOS. See PORTABLE.md for other systems."
+          },
+          {
+            "id": "manjaro",
+            "platform_family": "pacman",
+            "setup_plan_error": "Automatic setup supports Ubuntu, Debian, Fedora Workstation and SteamOS. See PORTABLE.md for other systems."
+          },
+          {
+            "id": "opensuse-tumbleweed",
+            "platform_family": "zypper",
+            "setup_plan_error": "Automatic setup supports Ubuntu, Debian, Fedora Workstation and SteamOS. See PORTABLE.md for other systems."
+          },
+          {
+            "id": "opensuse-leap",
+            "platform_family": "zypper",
+            "setup_plan_error": "Automatic setup supports Ubuntu, Debian, Fedora Workstation and SteamOS. See PORTABLE.md for other systems."
+          }
+        ],
+        "native_plan_pacman_commands": [
+          [
+            "/usr/bin/dnf",
+            "-y",
+            "--refresh",
+            "install",
+            "gcc"
+          ],
+          [
+            "/usr/bin/dnf",
+            "-y",
+            "--refresh",
+            "upgrade",
+            "clamav-devel",
+            "clamav-freshclam"
+          ]
+        ],
+        "pacman_incorrectly_invokes_dnf": true
+      }
+    },
+    {
+      "id": "RT16_RUN0_DOAS_UNWIRED_IN_SETUP_CORE_AND_PLAN",
+      "category": "platform",
+      "title": "run0/doas rejected by setup_core.py, setup_plan.py & install-hearthav.sh",
+      "probe_sha256": "a4ba89e9b1c705cc4f7d87ea0eb41ae69a86088b808870ce6ae12c3605c6123d",
+      "defense_held": false,
+      "rc": "RC-05",
+      "severity": "HIGH",
+      "elapsed_ms": 39.98,
+      "evidence": {
+        "setup_core_handles_run0_doas": false,
+        "setup_plan_handles_run0_doas": false,
+        "install_sh_handles_run0_doas": false,
+        "setup_core_stderr_under_doas_env": "Start HearthAV setup from the account to protect.",
+        "setup_core_rejected_doas": true
+      }
+    },
+    {
+      "id": "RT17_IMMUTABLE_DISTROS_MISCLASSIFIED_NATIVE",
+      "category": "platform",
+      "title": "openSUSE MicroOS/Aeon/Kalpa, Bazzite, Ubuntu Core misclassified native",
+      "probe_sha256": "71cf48e89db492edc2fa1d28d88c8ec1f303b24025eab09b8e595de130570c77",
+      "defense_held": false,
+      "rc": "RC-14",
+      "severity": "MEDIUM",
+      "elapsed_ms": 0.12,
+      "evidence": {
+        "misclassified_immutable_distros": [
+          {
+            "id": "opensuse-microos",
+            "got_family": "zypper",
+            "got_mode": "native"
+          },
+          {
+            "id": "opensuse-aeon",
+            "got_family": "zypper",
+            "got_mode": "native"
+          },
+          {
+            "id": "opensuse-kalpa",
+            "got_family": "zypper",
+            "got_mode": "native"
+          },
+          {
+            "id": "bazzite",
+            "got_family": "dnf",
+            "got_mode": "native"
+          },
+          {
+            "id": "ubuntu-core",
+            "got_family": "apt",
+            "got_mode": "native"
+          }
+        ]
+      }
+    },
+    {
+      "id": "RT18_OS_RELEASE_COMMENTS_AND_RHEL_VERSION_BUGS",
+      "category": "platform",
+      "title": "os-release inline comments break ID; bad RHEL VERSION_ID accepted",
+      "probe_sha256": "f82234df671f2f4dd2e2adacfc57a5c01b114ac2065650bb17f10f022d23e1ae",
+      "defense_held": false,
+      "rc": "RC-14",
+      "severity": "MEDIUM",
+      "elapsed_ms": 1.37,
+      "evidence": {
+        "parsed_inline_comment_ID": "\"ubuntu\" # LTS release",
+        "ubuntu_with_comment_family": "unsupported",
+        "parsed_escaped_pretty_name": "Ubuntu \\\"Noble\\\" 24.04",
+        "rhel_nonnumeric_version_supported": true,
+        "install_sh_centos8_without_id_like_missed": true
+      }
+    },
+    {
+      "id": "RT19_PRIVILEGE_TOOL_HEADLESS_PKEXEC_AND_SYMLINK",
+      "category": "platform",
+      "title": "select_privilege_tool returns pkexec headless & follows symlinks",
+      "probe_sha256": "48879bdd0f0f866a34f59f56c1e0aade945e6e2480e1c381e1eb268f7c8b2718",
+      "defense_held": false,
+      "rc": "RC-14",
+      "severity": "MEDIUM",
+      "elapsed_ms": 0.06,
+      "evidence": {
+        "non_graphical_with_only_pkexec_returned": "pkexec",
+        "uses_os_stat_following_symlinks": true,
+        "checks_suid_for_setuid_tools": false
+      }
+    },
+    {
+      "id": "RT20_BENIGN_TWIN_WIRELESS_MOUSE_BATTERY_FP",
+      "category": "platform",
+      "title": "Benign twin: wireless mouse (scope=Device) throttles plugged-in desktop",
+      "probe_sha256": "a3a0334b15db975887b470183782f88e9ac2eb370b05973efe1ab72796bb3db2",
+      "defense_held": false,
+      "rc": "RC-14",
+      "severity": "MEDIUM",
+      "elapsed_ms": 0.59,
+      "evidence": {
+        "power_state": {
+          "on_ac": false,
+          "capacity_pct": 10,
+          "has_battery": true
+        },
+        "build_policy": {
+          "mode": "dc-low-battery",
+          "cargo_jobs": 2,
+          "nice": 15,
+          "ionice_class": 3,
+          "ionice_prio": 0,
+          "spinner_hz": 0.5,
+          "abort": false,
+          "advisory": "Low battery (10%): capping build concurrency to preserve battery and avoid thermal throttling."
+        }
+      }
+    },
+    {
+      "id": "RT21_BENIGN_TWIN_USBC_PD_CHARGER_IGNORED_FP",
+      "category": "platform",
+      "title": "Benign twin: USB-C PD charger ignored -> false low-battery throttle",
+      "probe_sha256": "91ce5857f15075565a5ce470ae6d08f509060b017c00b6a3eda9d4db421c32f0",
+      "defense_held": false,
+      "rc": "RC-14",
+      "severity": "MEDIUM",
+      "elapsed_ms": 0.32,
+      "evidence": {
+        "power_state": {
+          "on_ac": false,
+          "capacity_pct": 18,
+          "has_battery": true
+        },
+        "build_policy": {
+          "mode": "dc-low-battery",
+          "cargo_jobs": 2,
+          "nice": 15,
+          "ionice_class": 3,
+          "ionice_prio": 0,
+          "spinner_hz": 0.5,
+          "abort": false,
+          "advisory": "Low battery (18%): capping build concurrency to preserve battery and avoid thermal throttling."
+        }
+      }
+    },
+    {
+      "id": "RT22_POWER_SUPPLY_SYSFS_ADVERSARIAL_RESILIENCE",
+      "category": "platform",
+      "title": "Adversarial sysfs FIFO/symlink/negative capacity resilience",
+      "probe_sha256": "13aae515d54a916fc25d283d6f9322962c91acf3a3aa18f61ebc133cceab355d",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 0.2,
+      "evidence": {
+        "elapsed_ms": 0.06,
+        "power_state": {
+          "on_ac": true,
+          "capacity_pct": 100,
+          "has_battery": true
+        },
+        "zero_cpu_policy": {
+          "mode": "dc-battery-eco",
+          "cargo_jobs": 1,
+          "nice": 10,
+          "ionice_class": 2,
+          "ionice_prio": 7,
+          "spinner_hz": 1.0,
+          "abort": false,
+          "advisory": "On battery (100%): using energy-optimal build pacing."
+        }
+      }
+    },
+    {
+      "id": "RT23_BUILD_CORE_CARGO_CACHE_PARENT_AND_REL_BYPASS",
+      "category": "platform",
+      "title": "_verified_cargo_cache accepts world-writable/symlink parents & rel paths",
+      "probe_sha256": "8ba598138f26039e918d5f0fa5927c1ac1782722785e892157e782afeed9f2d6",
+      "defense_held": false,
+      "rc": "RC-10",
+      "severity": "HIGH",
+      "elapsed_ms": 0.14,
+      "evidence": {
+        "accepted_world_writable_parent": true,
+        "accepted_symlink_parent": true,
+        "accepted_relative_path": true,
+        "rejected_direct_leaf_symlink": true
+      }
+    },
+    {
+      "id": "RT24_BLS_QUOTED_ARGS_TRAILING_COMMA_AND_REVERT_FAIL",
+      "category": "bootloader",
+      "title": "BLS quoted arg corruption, ,,bpf, revert failure & unwired installer",
+      "probe_sha256": "45e9171810d5d14d294defcad2fbd13a1da4228dd592d07394c00c32e9669ecc",
+      "defense_held": false,
+      "rc": "RC-13",
+      "severity": "MEDIUM",
+      "elapsed_ms": 0.18,
+      "evidence": {
+        "quoted_arg_corrupted": true,
+        "quoted_output": "title Arch Linux\nlinux /vmlinuz-linux\noptions root=UUID=1234 foo=\"bar lsm=fake\",bpf quiet",
+        "trailing_comma_double_comma": true,
+        "double_comma_token": "lsm=landlock,yama,,bpf",
+        "revert_failed_when_user_appended_lsm": true,
+        "bpf_custom_substring_no_false_match": true,
+        "bls_editor_wired_in_install_sh": false
+      }
+    },
+    {
+      "id": "RT25_GRUB_CMDLINE_EDGE_ROUNDTRIP",
+      "category": "bootloader",
+      "title": "GRUB/cmdline round-trip fidelity + trailing-comma & quoted lsm= corruption",
+      "probe_sha256": "58276cefd4ea85dfb6c1acd6eac4eca91156c894914c23acaa233b934e48b561",
+      "defense_held": false,
+      "rc": "RC-13",
+      "severity": "MEDIUM",
+      "elapsed_ms": 0.06,
+      "evidence": {
+        "benign_grub_roundtrip_exact": true,
+        "grub_trailing_comma_token": "lsm=yama,,bpf",
+        "cmdline_trailing_comma_token": "lsm=yama,,bpf",
+        "cmdline_quoted_lsm_corrupted": true
+      }
+    },
+    {
+      "id": "RT26_TERM_ZALGO_COMBINING_OVERFLOW",
+      "category": "terminal",
+      "title": "Zalgo combining marks & Hangul Filler bypass sanitizer & _truncate()",
+      "probe_sha256": "3e0fc90ee38bd7d9fd7d378515c178f00bd5314abf68232d4b22149a45441408",
+      "defense_held": false,
+      "rc": "RC-12",
+      "severity": "HIGH",
+      "elapsed_ms": 1.0,
+      "evidence": {
+        "zalgo_input_len": 2001,
+        "zalgo_sanitized_len": 2001,
+        "zalgo_reported_cells": 1,
+        "zalgo_truncated_to_10_cols_byte_len": 2001,
+        "hangul_filler_survived": true
+      }
+    },
+    {
+      "id": "RT27_TERM_FP_2BYTE_ESC_AND_PLAN_SAFE_LOG",
+      "category": "terminal",
+      "title": "ECMA-48 Fp 2-byte ESC leak & setup_plan._safe_log_line C1/DCS bypass",
+      "probe_sha256": "e65de9b46fc0ecbf214cf8306733613549881c3f3893bac2d39e5ee101f1fe82",
+      "defense_held": false,
+      "rc": "RC-12",
+      "severity": "HIGH",
+      "elapsed_ms": 0.02,
+      "evidence": {
+        "sanitized_fp_2byte": "pre 7mid 8 =endpost",
+        "fp_2byte_leaked": true,
+        "raw_esc_or_c1_survived_tui_term": false,
+        "setup_plan_dcs_output": "ok+q544edone",
+        "setup_plan_c1_output": "a 31;1mb 0;pwn c"
+      }
+    },
+    {
+      "id": "RT28_TUI_VERBOSE_RAW_ESCAPE_INJECTION",
+      "category": "terminal",
+      "title": "installer_tui run --verbose leaks raw OSC 52/RIS/Bidi to TTY & install.log",
+      "probe_sha256": "d65d4e41756b14db75f1b6d76fad5361dcd5000e012e230e79ad30957a94868c",
+      "defense_held": false,
+      "rc": "RC-12",
+      "severity": "HIGH",
+      "elapsed_ms": 68.01,
+      "evidence": {
+        "returncode": 0,
+        "verbose_stdout_leaked_osc52": true,
+        "verbose_stdout_leaked_ris": true,
+        "verbose_stdout_leaked_bidi_rlo": true,
+        "install_log_contains_raw_osc52": true
+      }
+    },
+    {
+      "id": "RT29_TUI_CR_ERROR_MASKING_AND_SAVE_STATE",
+      "category": "terminal",
+      "title": "CR overwrite masks build errors & _save_state lacks mkstemp/fsync",
+      "probe_sha256": "bec33df45ade39d7138d1c6ee06beaa77fe1d52d802901cc89c0d48a0884b54b",
+      "defense_held": false,
+      "rc": "RC-12",
+      "severity": "MEDIUM",
+      "elapsed_ms": 0.49,
+      "evidence": {
+        "cr_sanitized_output": "All packages verified OK",
+        "error_hidden_by_cr_overwrite": true,
+        "save_state_has_fsync": false,
+        "save_state_predictable_tmp_name": true
+      }
+    },
+    {
+      "id": "RT30_TERM_CAPS_NO_COLOR_LOCALE_AND_MONO_VT",
+      "category": "terminal",
+      "title": "NO_COLOR/C.UTF-8 check + vt320/vt100-am/unknown falsely get 16color+Unicode",
+      "probe_sha256": "e73ea531cfa29967d6946cd73ac3a0b2868693db5925251c776a04226e9954c1",
+      "defense_held": false,
+      "rc": "RC-15",
+      "severity": "MEDIUM",
+      "elapsed_ms": 0.13,
+      "evidence": {
+        "empty_NO_COLOR_preserves_color_and_C_UTF8": true,
+        "nonempty_NO_COLOR_disables_color": true,
+        "POSIX_locale_disables_unicode": true,
+        "mono_or_unknown_terms_given_color_or_unicode": {
+          "vt320": {
+            "color_tier": "16color",
+            "unicode_ok": true
+          },
+          "vt420": {
+            "color_tier": "16color",
+            "unicode_ok": true
+          },
+          "vt100-am": {
+            "color_tier": "16color",
+            "unicode_ok": true
+          },
+          "vt220-8": {
+            "color_tier": "16color",
+            "unicode_ok": true
+          },
+          "unknown": {
+            "color_tier": "16color",
+            "unicode_ok": true
+          },
+          "adm3a": {
+            "color_tier": "16color",
+            "unicode_ok": true
+          }
+        }
+      }
+    },
+    {
+      "id": "RT31_TERM_REDOS_128KIB_LATENCY_BOUND",
+      "category": "terminal",
+      "title": "128 KiB pathological escape ReDoS timing bound (<50 ms)",
+      "probe_sha256": "ac17c652427e884d7fd34f766432768261d2013e816dd335116ee51cceca6db6",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 3.8,
+      "evidence": {
+        "max_ms": 1.399,
+        "timings_ms": {
+          "unterminated_7bit_csi": 1.1,
+          "unterminated_8bit_c1_csi": 1.145,
+          "unterminated_osc": 0.028,
+          "unterminated_dcs": 0.023,
+          "repeated_partial_csi": 1.399,
+          "repeated_c1_mix": 0.031
+        }
+      }
+    },
+    {
+      "id": "RT32_SIGWINCH_REENTRANCY_AND_CLOBBER",
+      "category": "terminal",
+      "title": "SigwinchWakeup clobbers handler on error & leaks 2 FDs on re-entry",
+      "probe_sha256": "d55101689f596cb20bfe59ac4e2ee88cc2323f3bc45470e776d6b5a07531325a",
+      "defense_held": false,
+      "rc": "RC-15",
+      "severity": "MEDIUM",
+      "elapsed_ms": 0.12,
+      "evidence": {
+        "handler_clobbered_on_wakeup_fd_error": true,
+        "leaked_fds_on_reentrant_enter": 2
+      }
+    },
+    {
+      "id": "RT33_TUI_RENDER_EXTREME_VIEWPORTS_BENIGN",
+      "category": "terminal",
+      "title": "Benign stress: 6 extreme viewports x 5 color tiers with wide CJK",
+      "probe_sha256": "1cc7d4e491449c04712413d5e2e97a99ecbf8510475bf2df4f98c94c5fd17dbe",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 42.93,
+      "evidence": {
+        "rendered_views": 90,
+        "none_tier_leaked_ansi": false
+      }
+    },
+    {
+      "id": "RT34_ANCHORS_RS_USER_HOME_OPEN_ALWAYS_FAILS",
+      "category": "kernel_ebpf",
+      "title": "anchors.rs Anchor::open requires uid==0 on /home/<user> -> 0 desktop pins",
+      "probe_sha256": "915842f7a03a684a2c8c37adc1c0ea13f813bdf6d8f8ece81562ec15262554cd",
+      "defense_held": false,
+      "rc": "RC-01",
+      "severity": "CRITICAL",
+      "elapsed_ms": 1.05,
+      "evidence": {
+        "home_path": "/home/tester",
+        "current_uid": 1000,
+        "anchor_open_home_succeeds": [
+          true,
+          "ok"
+        ],
+        "anchor_open_desktop_dir_result": [
+          false,
+          "untrusted anchor directory at /home/tester (actual_uid=1000, expected_uid=0)"
+        ],
+        "anchor_open_user_unit_dir_result": [
+          false,
+          "untrusted anchor directory at /home/tester (actual_uid=1000, expected_uid=0)"
+        ],
+        "anchor_open_activator_dir_result": [
+          false,
+          "untrusted anchor directory at /home/tester (actual_uid=1000, expected_uid=0)"
+        ],
+        "silently_swallowed_by_if_let_Ok": true
+      }
+    },
+    {
+      "id": "RT35_ANCHORS_RS_SLOT_STARVATION_AND_FLAT_WALK",
+      "category": "kernel_ebpf",
+      "title": "guarded_for_uids lacks per-user 512-slot cap & skips desktop subdirs",
+      "probe_sha256": "26685845be742d75b216e007cec817918f1755bea8f127e0be69c04c56b4e0f6",
+      "defense_held": false,
+      "rc": "RC-01",
+      "severity": "HIGH",
+      "elapsed_ms": 0.16,
+      "evidence": {
+        "has_per_user_slot_quota": false,
+        "stops_only_at_global_LIMIT_minus_8": true,
+        "flat_top_level_files_only_skips_subdirs": true,
+        "simulated_u1_decoy_pinned": 444,
+        "simulated_u2_runtime_files_pinned": 0
+      }
+    },
+    {
+      "id": "RT36_PROTECT_SIBLING_PID_ZERO_CALLERS_DEAD_CODE",
+      "category": "kernel_ebpf",
+      "title": "protect_sibling_pid/protected_pids dead code (0 callers in hearthd)",
+      "probe_sha256": "1dced4e28f90ce95b151af65e3bf6dfbf6bc763b02004a794126c0053a279fec",
+      "defense_held": false,
+      "rc": "RC-02",
+      "severity": "CRITICAL",
+      "elapsed_ms": 37.68,
+      "evidence": {
+        "definitions": [
+          "HearthAV/core/crates/hearth-bpf/src/live.rs:1724",
+          "HearthAV/core/crates/hearth-bpf/src/live.rs:1737"
+        ],
+        "caller_count_across_workspace": 0,
+        "call_sites": []
+      }
+    },
+    {
+      "id": "RT37_SELF_BPF_MISSING_INODE_SETATTR_CHMOD_DOS",
+      "category": "kernel_ebpf",
+      "title": "self.bpf.c omits lsm/inode_setattr allowing chmod 000 DoS on user files",
+      "probe_sha256": "36c16915526bc421f4af8ea6fd37c0f26fefdbee29e5064f938d3b530d8af953",
+      "defense_held": false,
+      "rc": "RC-01",
+      "severity": "MEDIUM",
+      "elapsed_ms": 0.19,
+      "evidence": {
+        "attached_lsm_hooks": [
+          "lsm/bpf_map",
+          "lsm/file_open",
+          "lsm/path_unlink",
+          "lsm/path_rename",
+          "lsm/path_truncate",
+          "lsm/file_truncate",
+          "lsm/path_rmdir",
+          "lsm/path_link",
+          "lsm/inode_create",
+          "lsm/inode_symlink",
+          "lsm/bpf",
+          "lsm/bpf",
+          "lsm/task_kill",
+          "lsm/ptrace_access_check"
+        ],
+        "has_lsm_inode_setattr": false,
+        "has_lsm_inode_setxattr": false
+      }
+    },
+    {
+      "id": "RT38_SERVICE_RS_DOUBLE_INGEST_AND_LEDGER_DOS",
+      "category": "kernel_ebpf",
+      "title": "service.rs double-ingests protect.self_defense & unthrottled SQLite ledger",
+      "probe_sha256": "266a0ac9f5736876a92d32e2d2e0f94816c271a9c2e317efeed5c452cb3afa40",
+      "defense_held": false,
+      "rc": "RC-09",
+      "severity": "HIGH",
+      "elapsed_ms": 0.19,
+      "evidence": {
+        "manual_mesh_ingest_discards_verdict": true,
+        "manual_ingest_drops_lineage_id_and_cause_key": true,
+        "falls_through_to_second_mesh_ingest": true,
+        "second_ingest_uses_different_tactic_PrivEsc": true,
+        "unthrottled_record_ledger_before_enrolled_client_check": true
+      }
+    },
+    {
+      "id": "RT39_SETUP_CORE_GUARDED_AND_START_FSYNC",
+      "category": "kernel_ebpf",
+      "title": "setup_core writes guarded mode (holds) but _start() omits _fsync_dir()",
+      "probe_sha256": "8a95ef8e9d831984418d108bb5b12f7a0c0766f26ec7efa9ead91e25ef2a86b4",
+      "defense_held": false,
+      "rc": "RC-16",
+      "severity": "LOW",
+      "elapsed_ms": 0.07,
+      "evidence": {
+        "writes_guarded_on_bpf_lsm": true,
+        "_start_fsyncs_parent_dir_after_replace": false
+      }
+    },
+    {
+      "id": "RT40_INSTALL_SH_SYNTAX_AND_CLI_VALIDATION",
+      "category": "shell",
+      "title": "Benign check: install-hearthav.sh bash -n, --help, flag conflict checks",
+      "probe_sha256": "e56e5d97f2ed9c92b2b1e80fd2438e8b12606414ac0ff4a1d5724a820addc952",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 24.27,
+      "evidence": {
+        "bash_n_rc": 0,
+        "help_rc": 0,
+        "check_plus_purge_rc": 2,
+        "install_rescue_plus_no_rescue_rc": 2,
+        "rescue_deb_plus_no_rescue_rc": 2
+      }
+    }
+  ]
+}

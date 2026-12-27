@@ -35,6 +35,34 @@ use std::{
 };
 use zones::Zone;
 
+fn is_trusted_sibling_binary(path: &str) -> bool {
+    matches!(
+        path,
+        "/usr/lib/hearthav-core/hearth-scan-worker"
+            | "/usr/lib/hearthav-core/hearth-feedd"
+            | "/usr/lib/hearthav-core/hearth-gate"
+            | "/usr/lib/hearthav-core/hearth-recovery"
+            | "/usr/lib/hearthav-core/hearth-desk"
+            | "/usr/lib/hearthav/hearth-engine"
+            | "/usr/lib/hearthav/hearth-shield"
+            | "/usr/lib/hearthav/hearthav"
+            | "/usr/bin/hearth-ctl"
+            | "/usr/bin/hearth-sandbox"
+    )
+}
+
+fn proc_start_boottime_ns(pid: u32) -> Option<u64> {
+    let raw = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let after = raw.rsplit_once(") ")?.1;
+    let ticks: u64 = after.split_whitespace().nth(19)?.parse().ok()?;
+    // SAFETY: sysconf(_SC_CLK_TCK) is thread-safe and reads a kernel constant.
+    let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
+    if hz <= 0 || ticks == 0 {
+        return None;
+    }
+    ticks.checked_mul(1_000_000_000)?.checked_div(hz as u64)
+}
+
 fn transition_deadline(start: u64, end: u64, t: u64) -> Result<u64> {
     if t < start || end.saturating_sub(t) < 2 || end.saturating_sub(start) > 120 {
         return Err("expired transition".into());
@@ -483,8 +511,75 @@ struct Host {
     retained: bool,
     apps_warned: bool,
     coverage: &'static str,
+    protected_siblings: BTreeMap<u32, u64>,
 }
 impl Host {
+    fn register_sibling_pid(&mut self, pid: u32, start_boottime: u64) {
+        if pid <= 1 || start_boottime == 0 || self.protected_siblings.len() >= 32 {
+            return;
+        }
+        if self.protected_siblings.get(&pid) == Some(&start_boottime) {
+            return;
+        }
+        if let Some(plane) = self.plane.as_ref() {
+            if plane.protect_sibling_pid(pid, start_boottime).is_ok() {
+                self.protected_siblings.insert(pid, start_boottime);
+            }
+        }
+    }
+
+    fn unregister_sibling_pid(&mut self, pid: u32, start_boottime: u64) {
+        let should_remove = self
+            .protected_siblings
+            .get(&pid)
+            .is_some_and(|&s| start_boottime == 0 || s == start_boottime);
+        if !should_remove {
+            return;
+        }
+        self.protected_siblings.remove(&pid);
+        if let Some(plane) = self.plane.as_ref() {
+            let _ = plane.unprotect_sibling_pid(pid);
+        }
+    }
+
+    fn sync_protected_siblings(&mut self) {
+        if self.coverage != "lsm" || self.plane.is_none() {
+            return;
+        }
+        let self_pid = std::process::id();
+        let Ok(entries) = fs::read_dir("/proc") else {
+            return;
+        };
+        for entry in entries.flatten() {
+            if self.protected_siblings.len() >= 32 {
+                break;
+            }
+            let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
+                continue;
+            };
+            if pid <= 1 || pid == self_pid {
+                continue;
+            }
+            let Ok(exe) = fs::read_link(format!("/proc/{pid}/exe")) else {
+                continue;
+            };
+            let Some(exe_str) = exe.to_str() else {
+                continue;
+            };
+            if !is_trusted_sibling_binary(exe_str) {
+                continue;
+            }
+            let Ok(st) = fs::metadata(&exe) else {
+                continue;
+            };
+            if st.uid() != 0 || (st.mode() & 0o022) != 0 {
+                continue;
+            }
+            if let Some(start_ns) = proc_start_boottime_ns(pid) {
+                self.register_sibling_pid(pid, start_ns);
+            }
+        }
+    }
     // Enter degraded mode and record the fault timestamp so health can recover
     // after DEGRADED_RECOVERY elapses with zero new drops or faults.
     pub(super) fn mark_degraded(&mut self) {
@@ -1213,8 +1308,10 @@ pub(super) fn run() -> Result<()> {
         coverage,
         staged: None,
         shadow_until: None,
+        protected_siblings: BTreeMap::new(),
     };
     host.sync_plane()?;
+    host.sync_protected_siblings();
     if host.managed.is_some() && !safe {
         host.firewall
             .as_ref()
@@ -1578,9 +1675,15 @@ pub(super) fn run() -> Result<()> {
                     } else {
                         None
                     };
+                    if let Some(ref p) = path {
+                        if is_trusted_sibling_binary(p) {
+                            host.register_sibling_pid(ev.pid, ev.start);
+                        }
+                    }
                     mesh.register_exec_role(ev.pid, ev.start, path.as_deref().unwrap_or(""));
                     path
                 } else if ev.kind == hearth_abi::Kind::Exit {
+                    host.unregister_sibling_pid(ev.pid, ev.start);
                     mesh.unregister_exec_role(ev.pid, ev.start);
                     None
                 } else {
@@ -1595,18 +1698,17 @@ pub(super) fn run() -> Result<()> {
                     host.mark_degraded();
                 }
                 if c.rule == "protect.self_defense" {
-                    let _ = mesh.ingest(&hearth_fusion::mesh::MeshObservation {
-                        ts_ns: if c.ts > 0 { c.ts } else { now() },
-                        plane: hearth_fusion::mesh::Plane::Integrity,
-                        tactic: hearth_fusion::mesh::Tactic::DefenseEvasion,
-                        e_value: 15.0,
-                        pid: c.pid,
-                        start_ns: c.start,
-                        hard_invariant: true,
-                        ..Default::default()
-                    });
+                    // Single-ingestion invariant: ingest_fusion_card_with_path maps
+                    // protect.self_defense directly onto Plane::Integrity (hard_inv=true)
+                    // with exact c.lineage and cause_key. Suspend baseline learning and
+                    // rate-limit the tamper ledger entry to prevent SQLite write DoS.
                     pipeline.suspend_learning();
-                    dirty |= host.record_ledger("protect.self_tamper", record(&c));
+                    dirty |= host.record_ledger_limited(
+                        &mut ledger_limiter,
+                        c.uid,
+                        "protect.self_tamper",
+                        record(&c),
+                    );
                 }
                 if !(has_primary_card && c.rule == "fusion.major") {
                     let mesh_verdict =
@@ -1920,4 +2022,16 @@ fn behavior_tracker_flags_ephemeral_exec_and_network_burst() {
         burst = net;
     }
     assert!(burst);
+}
+
+#[test]
+fn trusted_sibling_binary_allowlist_blocks_impostors() {
+    assert!(is_trusted_sibling_binary("/usr/lib/hearthav-core/hearth-scan-worker"));
+    assert!(is_trusted_sibling_binary("/usr/lib/hearthav-core/hearth-feedd"));
+    assert!(is_trusted_sibling_binary("/usr/lib/hearthav-core/hearth-gate"));
+    assert!(is_trusted_sibling_binary("/usr/bin/hearth-ctl"));
+    assert!(!is_trusted_sibling_binary("/tmp/hearth-gate"));
+    assert!(!is_trusted_sibling_binary("/home/user/hearth-scan-worker"));
+    assert!(!is_trusted_sibling_binary("/usr/lib/hearthav-core/../tmp/evil"));
+    assert!(!is_trusted_sibling_binary("/usr/bin/python3"));
 }

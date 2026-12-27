@@ -16,6 +16,7 @@ import signal
 import stat
 import subprocess
 import sys
+import tempfile
 import termios
 import time
 import unicodedata
@@ -521,9 +522,12 @@ def render_dashboard(state, *, color=True, width=100, height=None, spin_idx=0, u
 def _sanitize_activity_line(raw):
     """Strip ANSI codes, carriage-return partial loads, and noisy apt/docker spinners."""
     if "\r" in raw:
-        parts = [p for p in raw.split("\r") if p.strip()]
-        raw = parts[-1] if parts else ""
-    text = _clean(raw).strip()
+        parts = [_clean(p).strip() for p in raw.split("\r") if _clean(p).strip()]
+        # Never allow a trailing progress overwrite to mask an actionable error earlier on the line.
+        err_parts = [p for p in parts if re.match(r"^(?:sudo: |E: |error\b|fatal\b|Setup stopped\b|dpkg: error)", p, re.I)]
+        text = err_parts[-1] if err_parts else (parts[-1] if parts else "")
+    else:
+        text = _clean(raw).strip()
     if not text:
         return None
     # Filter noisy partial-load lines that flood terminals
@@ -579,10 +583,29 @@ def _load_state(path):
 
 
 def _save_state(path, state):
+    """Crash-consistent atomic state commit: mkstemp + fsync(file) + replace + fsync(dir)."""
     p = Path(path)
-    tmp = p.with_suffix(p.suffix + ".tmp")
-    tmp.write_text(json.dumps(state, indent=2), encoding="utf-8")
-    os.replace(tmp, p)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    raw = json.dumps(state, indent=2).encode("utf-8")
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{p.name}.", dir=str(p.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(raw)
+            stream.flush()
+            os.fchmod(stream.fileno(), 0o600)
+            os.fsync(stream.fileno())
+        os.replace(tmp_path, p)
+        dir_flags = os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC | getattr(os, "O_DIRECTORY", 0)
+        with suppress(OSError):
+            dfd = os.open(p.parent, dir_flags)
+            try:
+                os.fsync(dfd)
+            finally:
+                os.close(dfd)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
 
 
 def cmd_render(args):
@@ -809,11 +832,18 @@ def cmd_run(args):
 
             def _ingest_line(raw_line):
                 nonlocal lines_seen, first_error, last_error, setup_warning
-                log_file.write(raw_line + "\n")
+                safe_line = _clean(raw_line, unicode_ok)
+                log_file.write(safe_line + "\n")
                 log_file.flush()
                 if args.verbose:
-                    sys.stdout.write(raw_line + "\n")
+                    sys.stdout.write(safe_line + "\n")
                     sys.stdout.flush()
+                # Inspect all carriage-return segments so trailing progress never masks an error.
+                for seg in raw_line.split("\r"):
+                    seg_clean = _clean(seg, unicode_ok).strip()
+                    if seg_clean and re.match(r"^(?:sudo: |E: |error\b|fatal\b|Setup stopped\b|dpkg: error)", seg_clean, re.I):
+                        first_error = first_error or seg_clean
+                        last_error = seg_clean
                 clean = _sanitize_activity_line(raw_line)
                 if clean:
                     lines_seen += 1
@@ -1260,7 +1290,7 @@ def _confirm(state, action, args):
                            f"Type UNINSTALL {challenge} to confirm. Enter cancels.")
             else:
                 message = "Uninstall HearthAV (keeps history & quarantine)? [y/N]"
-            lines = [line for part in message.splitlines() for line in _wrap(part, window.inner)]
+            lines = [window.clean(line) for part in message.splitlines() for line in _wrap(part, window.inner)]
             if window.framed:
                 body = [window.text("Remove HearthAV?", "bright"), ""]
                 body.extend(window.text(line, "fail" if purge else "warn") for line in lines)
@@ -1407,6 +1437,7 @@ def main(argv=None):
     pm.add_argument("--render-only", action="store_true")
     pm.add_argument("--force-color", action="store_true")
     pm.add_argument("--ascii", action="store_true")
+    pm.add_argument("--challenge", default="")
     pm.set_defaults(verbose=False)
 
     prompt = sub.add_parser("confirm")

@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import subprocess
 import sys
 from typing import Any
 
@@ -17,6 +18,13 @@ _ATOMIC_VARIANTS = frozenset({
     "silverblue", "kinoite", "sericea", "onyx", "sway-atomic", "budgie-atomic",
     "coreos", "bazzite", "bluefin", "aurora", "iot", "microos", "kalpa", "aeon",
 })
+_IMMUTABLE_IDS = frozenset({
+    "nixos", "guix", "vanillaos",
+    "opensuse-microos", "opensuse-aeon", "opensuse-kalpa",
+    "bazzite", "bluefin", "aurora",
+    "ubuntu-core", "endless", "blendos",
+})
+_AC_POWER_TYPES = frozenset({"Mains", "USB", "USB_PD", "USB_C", "USB_PD_DRP", "USB_DCP", "USB_ACA"})
 
 PACKAGES_BY_FAMILY: dict[str, tuple[str, ...]] = {
     "apt": (
@@ -76,6 +84,41 @@ UNIFIED_PACKAGES_BY_FAMILY: dict[str, tuple[str, ...]] = {
     "atomic": (),
 }
 
+# Minimal runtime package sets used by HearthAV-Setup.run (setup_desktop.py).
+DESKTOP_PACKAGES: dict[str, tuple[str, ...]] = {
+    "apt": ("gcc", "libc6-dev", "linux-libc-dev", "libclamav-dev", "libssl-dev",
+            "clamav-freshclam", "python3-gi", "gir1.2-gtk-3.0", "gir1.2-gtklayershell-0.1",
+            "librsvg2-common", "libnotify-bin"),
+    "dnf": ("gcc", "glibc-devel", "kernel-headers", "clamav-devel",
+            "clamav-freshclam", "python3-gobject", "gtk3", "gtk-layer-shell", "librsvg2", "libnotify"),
+    "dnf-el9": ("gcc", "glibc-devel", "kernel-headers", "clamav-devel",
+                "clamav-freshclam", "python3-gobject", "gtk3", "gtk-layer-shell", "librsvg2", "libnotify"),
+    "dnf-el10": ("gcc", "glibc-devel", "kernel-headers", "clamav-devel",
+                 "clamav-freshclam", "python3-gobject", "gtk3", "librsvg2", "libnotify"),
+    "pacman": ("gcc", "glibc", "linux-api-headers", "clamav",
+               "python-gobject", "gtk3", "gtk-layer-shell", "librsvg", "libnotify"),
+    "zypper": ("gcc", "glibc-devel", "linux-glibc-devel", "clamav-devel",
+               "clamav", "python3-gobject", "gtk3", "libgtk-layer-shell0", "librsvg-2-2", "libnotify-tools"),
+}
+
+DESKTOP_UNIFIED_PACKAGES: dict[str, tuple[str, ...]] = {
+    "apt": ("nftables",),
+    "dnf": ("nftables", "elfutils-libelf"),
+    "dnf-el9": ("nftables", "elfutils-libelf"),
+    "dnf-el10": ("nftables", "elfutils-libelf"),
+    "pacman": ("nftables", "libelf"),
+    "zypper": ("nftables", "libelf-devel"),
+}
+
+PACKAGE_MANAGER_BIN: dict[str, str] = {
+    "apt": "/usr/bin/apt-get",
+    "dnf": "/usr/bin/dnf",
+    "dnf-el9": "/usr/bin/dnf",
+    "dnf-el10": "/usr/bin/dnf",
+    "pacman": "/usr/bin/pacman",
+    "zypper": "/usr/bin/zypper",
+}
+
 TRUSTED_PRIV_BINS: dict[str, tuple[str, ...]] = {
     "run0": ("/usr/bin/run0",),
     "sudo": ("/usr/bin/sudo",),
@@ -106,8 +149,33 @@ def _clean_token(raw: object) -> str:
     return text
 
 
+def _parse_os_release_value(raw_val: str) -> str:
+    """Parse one os-release(5) RHS value handling quotes, escapes, and unquoted # comments."""
+    s = raw_val.strip().rstrip("\r")
+    if not s:
+        return ""
+    if s[0] in ('"', "'"):
+        quote = s[0]
+        out: list[str] = []
+        i = 1
+        while i < len(s):
+            ch = s[i]
+            if quote == '"' and ch == "\\" and i + 1 < len(s):
+                out.append(s[i + 1])
+                i += 2
+                continue
+            if ch == quote:
+                return "".join(out)[:256]
+            out.append(ch)
+            i += 1
+        return "".join(out)[:256]
+    # Unquoted value: strip trailing inline comment starting at whitespace+# or bare #.
+    before_comment, _, _ = s.partition("#")
+    return before_comment.strip()[:256]
+
+
 def parse_os_release_text(raw: str) -> dict[str, str]:
-    """Parse /etc/os-release content safely with strict bounds."""
+    """Parse /etc/os-release content safely with quote- and comment-aware bounds."""
     out: dict[str, str] = {}
     for line in raw[:16384].splitlines():
         line = line.strip()
@@ -117,37 +185,82 @@ def parse_os_release_text(raw: str) -> dict[str, str]:
         k = k.strip()
         if not re.fullmatch(r"[A-Z0-9_]{1,32}", k):
             continue
-        v = v.strip().rstrip("\r")
-        if len(v) >= 2 and v[0] == v[-1] and v[0] in ('"', "'"):
-            v = v[1:-1]
-        out[k] = v[:256]
+        out[k] = _parse_os_release_value(v)
     return out
+
+
+def _is_trusted_priv_binary(cand: str, name: str) -> bool:
+    """Verify privilege binary with O_NOFOLLOW lstat, root parent/owner, no group/world write & SUID."""
+    p = Path(cand)
+    if not p.is_absolute():
+        return False
+    try:
+        pst = os.lstat(p.parent)
+        if not stat.S_ISDIR(pst.st_mode) or pst.st_uid != 0 or (pst.st_mode & 0o022) != 0:
+            return False
+        st = os.lstat(p)
+    except OSError:
+        return False
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+        return False
+    if st.st_uid != 0 or (st.st_mode & 0o022) != 0 or not os.access(p, os.X_OK):
+        return False
+    # sudo, doas, and pkexec require setuid-root bit; run0 uses systemd-run IPC via polkit.
+    if name in ("sudo", "doas", "pkexec") and not (st.st_mode & stat.S_ISUID):
+        return False
+    return True
 
 
 def select_privilege_tool(
     available_tools: list[str] | tuple[str, ...] | None = None,
     *,
     prefer_graphical: bool = False,
+    has_display: bool | None = None,
 ) -> str:
     """Select safest root-owned privilege elevation binary (supports run0, sudo, pkexec, doas)."""
+    if has_display is None:
+        has_display = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
     if available_tools is not None:
         avail = {str(t).strip().lower() for t in available_tools}
     else:
         avail = set()
         for name, paths in TRUSTED_PRIV_BINS.items():
             for cand in paths:
-                try:
-                    st = os.stat(cand)
-                except OSError:
-                    continue
-                if stat.S_ISREG(st.st_mode) and st.st_uid == 0 and (st.st_mode & 0o022) == 0 and os.access(cand, os.X_OK):
+                if _is_trusted_priv_binary(cand, name):
                     avail.add(name)
                     break
+    if not has_display and not prefer_graphical:
+        avail.discard("pkexec")
     order = ("pkexec", "run0", "sudo", "doas") if prefer_graphical else ("sudo", "run0", "doas", "pkexec")
     for cand in order:
         if cand in avail:
             return cand
     return "none"
+
+
+def query_missing_pacman(names: tuple[str, ...], *, path_env: str = "/usr/sbin:/usr/bin:/sbin:/bin") -> list[str]:
+    """Query installed Arch packages via /usr/bin/pacman -Q and return missing package names."""
+    if not names:
+        return []
+    problem = "Couldn't read the installed software list. Check pacman before trying again."
+    try:
+        result = subprocess.run(
+            ["/usr/bin/pacman", "-Q", *names],
+            env={"PATH": path_env, "LC_ALL": "C"},
+            cwd="/",
+            timeout=15,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+        )
+    except (OSError, subprocess.SubprocessError, UnicodeError) as exc:
+        raise ValueError(problem) from exc
+    present: set[str] = set()
+    for line in result.stdout.splitlines():
+        parts = line.split()
+        if parts and parts[0] in names:
+            present.add(parts[0])
+    return [name for name in names if name not in present]
 
 
 def detect_platform(
@@ -181,10 +294,10 @@ def detect_platform(
             guidance="SteamOS detected: using read-only-safe Podman offline scanner mode.",
         )
 
-    # 2. Immutable / Atomic / Declarative Linux (Silverblue, Kinoite, Bazzite, NixOS, MicroOS)
+    # 2. Immutable / Atomic / Declarative Linux (Silverblue, Kinoite, Bazzite, NixOS, MicroOS, Aeon, Kalpa, Ubuntu Core)
     if (
         ostree_booted
-        or os_id in ("nixos", "guix", "vanillaos")
+        or os_id in _IMMUTABLE_IDS
         or variant.endswith("-atomic")
         or variant in _ATOMIC_VARIANTS
     ):
@@ -196,7 +309,7 @@ def detect_platform(
             guidance=(
                 f"Immutable/declarative Linux ({pretty}) detected: leaving read-only system image untouched. "
                 "Use HearthAV Portable userland scanner + Landlock confinement (see HearthAV/docs/guides/PORTABLE.md) "
-                "or layer the script-free HearthAV package via rpm-ostree / Nix flake."
+                "or layer the script-free HearthAV package via rpm-ostree / transactional-update / Nix flake."
             ),
         )
 
@@ -208,21 +321,21 @@ def detect_platform(
         "arch": "pacman", "endeavouros": "pacman", "cachyos": "pacman",
         "manjaro": "pacman", "garuda": "pacman", "artix": "pacman",
         "opensuse-tumbleweed": "zypper", "opensuse-leap": "zypper",
-        "opensuse": "zypper", "sles": "zypper",
+        "opensuse-slowroll": "zypper", "opensuse": "zypper", "sles": "zypper",
     }
     fam = direct_map.get(os_id, "")
 
-    # 4. RHEL / Enterprise Linux family (EL9 / EL10)
+    # 4. RHEL / Enterprise Linux family (EL9 / EL10) — fail closed on missing/non-numeric VERSION_ID.
     if not fam and (os_id in ("rhel", "rocky", "almalinux", "centos", "ol") or ("rhel" in likes and "ubuntu" not in likes and "debian" not in likes)):
-        if major.isdigit() and int(major) < 9:
+        if not major.isdigit() or int(major) < 9:
             return PlatformProfile(
                 os_id=os_id, pretty_name=pretty, package_family="unsupported",
                 supported=False, graceful_mode="unsupported",
                 selinux_enforcing=selinux_enforcing, privilege_tool=priv,
                 packages_base=(), packages_unified=(),
-                guidance=f"Enterprise Linux {version_id} is below the minimum EL 9 baseline.",
+                guidance=f"Enterprise Linux {version_id or '(unknown version)'} does not meet the EL 9+ baseline.",
             )
-        fam = "dnf-el10" if major == "10" else ("dnf-el9" if major == "9" else "dnf")
+        fam = "dnf-el10" if int(major) >= 10 else "dnf-el9"
 
     # 5. Unambiguous ID_LIKE fallback (never guess when two incompatible families collide)
     if not fam:
@@ -283,23 +396,25 @@ def _read_sysfs_small(path: Path, limit: int = 64) -> str | None:
 
 
 def read_power_supply_state(sysfs_root: Path = Path("/sys/class/power_supply")) -> dict[str, Any]:
-    """Detect AC vs DC battery power and lowest charge percentage without blocking."""
+    """Detect AC (Mains + USB-C PD) vs System DC battery power without wireless peripheral FPs."""
     on_ac = True
     capacities: list[int] = []
     found_battery = False
     try:
         if not sysfs_root.is_dir():
             return {"on_ac": True, "capacity_pct": 100, "has_battery": False}
-        entries = sorted(sysfs_root.iterdir(), key=lambda p: p.name)[:16]
+        entries = sorted(sysfs_root.iterdir(), key=lambda p: p.name)[:32]
     except OSError:
         return {"on_ac": True, "capacity_pct": 100, "has_battery": False}
 
     mains_online: list[bool] = []
     for dev in entries:
-        # /sys/class/power_supply/* entries are standard kernel class symlinks to /sys/devices/...
-        # Read only regular leaf attribute files via O_NOFOLLOW.
+        # Ignore peripheral batteries (wireless mice, keyboards, headphones, styluses: scope == "Device").
+        scope = _read_sysfs_small(dev / "scope")
+        if scope and scope.lower() == "device":
+            continue
         ptype = _read_sysfs_small(dev / "type")
-        if ptype == "Mains":
+        if ptype in _AC_POWER_TYPES:
             val = _read_sysfs_small(dev / "online")
             if val in ("0", "1"):
                 mains_online.append(val == "1")

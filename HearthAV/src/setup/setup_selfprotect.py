@@ -21,18 +21,34 @@ from typing import Any, Iterator
 
 TRUSTED_SYSTEM_PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
 _TRUSTED_PATH_DIRS = frozenset({"/usr/sbin", "/usr/bin", "/sbin", "/bin"})
-_HOSTILE_ENV_KEYS = frozenset({
-    "LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT", "LD_DEBUG", "LD_ORIGIN_PATH",
-    "BASH_ENV", "ENV", "PROMPT_COMMAND", "CDPATH", "IFS", "SHELLOPTS", "BASHOPTS", "PS4",
-    "PYTHONSTARTUP", "PYTHONPATH", "PYTHONHOME", "PYTHONINSPECT", "PYTHONUSERBASE",
-    "SUDO_ASKPASS", "SSH_ASKPASS", "GCONV_PATH", "LOCPATH", "HOSTALIASES",
-    "RESOLV_HOST_CONF", "ZDOTDIR", "PERL5OPT", "RUBYOPT", "NODE_OPTIONS",
+# Strict allowlist for sanitized installer/build child environments (RC-03):
+# blocks BASH_FUNC_*, LD_*, PYTHON*, RUST*, CARGO_*, CC/CXX/CFLAGS/LDFLAGS,
+# CURL_*, SSL_*, *_PROXY, GLIBC_TUNABLES, PERL*/RUBY*/NODE*, TMPDIR, etc.
+_ALLOWED_ENV_KEYS = frozenset({
+    "HOME", "USER", "LOGNAME", "SHELL",
+    "TERM", "COLORTERM", "NO_COLOR", "FORCE_COLOR", "COLUMNS", "LINES",
+    "LANG", "LC_ALL", "LC_CTYPE", "LC_MESSAGES", "LC_COLLATE", "LC_TIME", "LC_NUMERIC", "TZ",
+    "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
+    "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE",
+    "DBUS_SESSION_BUS_ADDRESS", "SSH_CONNECTION", "SSH_TTY", "SSH_CLIENT",
+    "SOURCE_DATE_EPOCH", "HEARTH_OWNER_AUTH_TOKEN", "HEARTH_CARGO_CACHE",
+    "HEARTH_TRUSTED_RUSTUP_SHA256", "HEARTHAV_BUNDLE_DIR", "HEARTHAV_BUNDLE_ARCHIVE",
 })
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-_SEAL_KEY_RE = re.compile(r"^(?:setup_bundle|rescue_deb|activator_script|desktop_manifest|owner_auth_token)$")
+_NONCE_RE = re.compile(r"^[0-9a-f]{32}$")
+_CHALLENGE_RE = re.compile(r"^HEARTH-[A-Z0-9]{4,}$")
+_SEAL_KEY_RE = re.compile(
+    r"^(?:setup_bundle|rescue_deb|activator_script|desktop_manifest|generation_receipt|owner_auth_token)$"
+)
 _MAX_LEASE_TTL_NS = 120 * 1_000_000_000  # Mirrors hearth-bpf transition_until 120s hard cap.
+_OPEN_RO = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+_OPEN_DIR = (
+    os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+    | (os.O_DIRECTORY if hasattr(os, "O_DIRECTORY") else 0)
+)
 
 TIER_LABELS = {
+    -1: "Unprotected · Pre-P0 (Bootstrap Quarantine Not Yet Armed)",
     0: "P0 · Bootstrap Quarantine (Env/PATH/Verified Python)",
     1: "P1 · Root-Sealed Staging, Activator & Generation Receipts",
     2: "P2 · Systemd/Landlock Confinement & Dual-Gate Disarm Guard",
@@ -71,6 +87,10 @@ class LifecycleAuthDecision:
     reason: str
 
 
+def _is_strict_int(value: Any) -> bool:
+    return type(value) is int
+
+
 def assess_protection_tier(
     *,
     env_sanitized: bool = False,
@@ -80,14 +100,14 @@ def assess_protection_tier(
     mesh_integrity: bool = False,
     offline_rescue: bool = False,
 ) -> ProtectionAssessment:
-    """Compute highest contiguous verified self-protection tier P0..P5 (monotonic ladder)."""
+    """Compute highest contiguous verified self-protection tier (-1=Unprotected, P0..P5)."""
     checks = (
-        (0, "bootstrap_env_quarantine", env_sanitized, "Sanitize PATH/LD_PRELOAD/BASH_ENV and use root-owned python3 -IB"),
-        (1, "root_sealed_staging_and_receipt", root_sealed, "Root-seal staged bundle, activator script & generation receipt"),
-        (2, "confinement_and_dual_gate_auth", unit_confined, "Enable hardened systemd/Landlock confinement and dual-gate disarm guard"),
-        (3, "kernel_bpf_lsm_guarded", bpf_guarded, "Enable BPF LSM guarded mode (512-slot protected_disk + sibling signal/ptrace guard)"),
-        (4, "hearthmesh_integrity_and_immune", mesh_integrity, "Bridge SELF_DEFENSE tamper signals to HearthMesh Plane::Integrity + HearthImmune"),
-        (5, "boot_and_offline_rescue_root", offline_rescue, "Install verified Debian Live Offline Rescue & boot-time verification"),
+        (0, "bootstrap_env_quarantine", bool(env_sanitized), "Sanitize PATH/LD_PRELOAD/BASH_ENV and use root-owned python3 -IB"),
+        (1, "root_sealed_staging_and_receipt", bool(root_sealed), "Root-seal staged bundle, activator script & generation receipt"),
+        (2, "confinement_and_dual_gate_auth", bool(unit_confined), "Enable hardened systemd/Landlock confinement and dual-gate disarm guard"),
+        (3, "kernel_bpf_lsm_guarded", bool(bpf_guarded), "Enable BPF LSM guarded mode (512-slot protected_disk + sibling signal/ptrace guard)"),
+        (4, "hearthmesh_integrity_and_immune", bool(mesh_integrity), "Bridge SELF_DEFENSE tamper signals to HearthMesh Plane::Integrity + HearthImmune"),
+        (5, "boot_and_offline_rescue_root", bool(offline_rescue), "Install verified Debian Live Offline Rescue & boot-time verification"),
     )
     active: list[str] = []
     tier = -1
@@ -100,10 +120,7 @@ def assess_protection_tier(
             missing.append(hint)
             break
         else:
-            # Higher layer present without lower foundation: still report missing prerequisite.
             break
-    if tier < 0:
-        tier = 0
     return ProtectionAssessment(
         tier=tier,
         label=TIER_LABELS[tier],
@@ -119,8 +136,10 @@ def check_monotonic_ratchet(
     explicit_downgrade_auth: bool = False,
 ) -> RatchetDecision:
     """Block silent protection-tier downgrades unless explicitly owner-authorized."""
-    prev_i = max(0, min(5, int(prev_tier)))
-    next_i = max(0, min(5, int(next_tier)))
+    if not _is_strict_int(prev_tier) or not _is_strict_int(next_tier):
+        return RatchetDecision(False, -1, -1, "Invalid protection tier type.")
+    prev_i = max(-1, min(5, prev_tier))
+    next_i = max(-1, min(5, next_tier))
     if next_i >= prev_i:
         return RatchetDecision(True, prev_i, next_i, "monotonic-upgrade-or-equal")
     if explicit_downgrade_auth:
@@ -132,26 +151,31 @@ def check_monotonic_ratchet(
 
 
 def sanitize_environment(env: dict[str, Any]) -> dict[str, str]:
-    """Quarantine hostile shell/loader/Python/sudo env vars and strip untrusted PATH entries."""
+    """Allowlist-quarantine installer/build env vars and pin PATH strictly to root system dirs."""
     out: dict[str, str] = {}
     if not isinstance(env, dict):
         return {"PATH": TRUSTED_SYSTEM_PATH}
     for raw_k, raw_v in env.items():
         if not isinstance(raw_k, str) or not isinstance(raw_v, str):
             continue
+        if "\x00" in raw_k or "\x00" in raw_v:
+            continue
         k = raw_k.strip()
-        if not k or "\x00" in k or "\x00" in raw_v:
+        if k != raw_k or not k:
             continue
-        if k in _HOSTILE_ENV_KEYS or k.startswith(("BASH_FUNC_", "LD_", "PYTHON")):
+        if k == "CARGO_BUILD_JOBS":
+            if raw_v.isdigit() and 1 <= int(raw_v) <= 256:
+                out[k] = raw_v
             continue
-        if k == "PATH":
+        if k not in _ALLOWED_ENV_KEYS:
             continue
         out[k] = raw_v[:4096]
 
-    # Never keep user-writable PATH dirs ($HOME/.cargo/bin, /tmp, relative '.') in installer PATH.
-    raw_path = str(env.get("PATH", "")) if isinstance(env.get("PATH"), str) else ""
+    raw_path = env.get("PATH", "") if isinstance(env.get("PATH"), str) else ""
     kept: list[str] = []
     for seg in raw_path.split(":"):
+        if "\x00" in seg:
+            continue
         norm = seg.rstrip("/")
         if norm in _TRUSTED_PATH_DIRS and norm not in kept:
             kept.append(norm)
@@ -162,6 +186,53 @@ def sanitize_environment(env: dict[str, Any]) -> dict[str, str]:
     return out
 
 
+def _open_rel_dir_nofollow(root_fd: int, parts: tuple[str, ...]) -> int:
+    """Walk relative directory parts strictly with O_NOFOLLOW | O_DIRECTORY | O_NONBLOCK."""
+    cur_fd = os.dup(root_fd)
+    try:
+        for part in parts:
+            if not part or part in (".", "..") or "/" in part or "\x00" in part:
+                raise PermissionError(f"Invalid path component: {part!r}")
+            nxt = os.open(part, _OPEN_DIR, dir_fd=cur_fd)
+            os.close(cur_fd)
+            cur_fd = nxt
+        return cur_fd
+    except BaseException:
+        os.close(cur_fd)
+        raise
+
+
+def _read_regular_fd_bounded(
+    fd: int,
+    *,
+    expected_uid: int | None,
+    allow_group_read: bool,
+    min_bytes: int = 1,
+    max_bytes: int = 64 * 1024 * 1024,
+) -> bytes | None:
+    st = os.fstat(fd)
+    bad_mask = 0o022 if allow_group_read else 0o077
+    if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or (st.st_mode & bad_mask) != 0:
+        return None
+    if expected_uid is not None and st.st_uid != expected_uid:
+        return None
+    if not (min_bytes <= st.st_size <= max_bytes):
+        return None
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = os.read(fd, min(65536, max_bytes - total + 1))
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            return None
+        chunks.append(chunk)
+    if total < min_bytes:
+        return None
+    return b"".join(chunks)
+
+
 def verify_regular_private_file(
     path: Path,
     *,
@@ -169,10 +240,10 @@ def verify_regular_private_file(
     allow_group_read: bool = False,
     max_bytes: int = 64 * 1024 * 1024,
 ) -> bool:
-    """TOCTOU-safe descriptor verification: O_NOFOLLOW + fstat + regular + nlink==1 + strict mode."""
+    """TOCTOU- and FIFO-safe descriptor check: O_NOFOLLOW | O_NONBLOCK + fstat + regular + nlink==1."""
     uid = os.getuid() if expected_uid is None else expected_uid
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        fd = os.open(path, _OPEN_RO)
     except OSError:
         return False
     try:
@@ -193,7 +264,7 @@ def verify_regular_private_file(
 
 def fsync_directory(dir_path: Path) -> None:
     """Pillai et al. (USENIX OSDI 2014) durability barrier: fsync parent directory after rename."""
-    flags = os.O_RDONLY | os.O_CLOEXEC
+    flags = os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC
     if hasattr(os, "O_DIRECTORY"):
         flags |= os.O_DIRECTORY
     fd = os.open(dir_path, flags)
@@ -232,32 +303,33 @@ def atomic_write_durable(
 
 def _read_seal_entries(seal_path: Path, *, expect_root: bool = True) -> dict[str, str] | None:
     try:
-        pst = os.lstat(seal_path.parent)
+        dir_fd = os.open(seal_path.parent, _OPEN_DIR)
+    except OSError:
+        return None
+    fd = -1
+    try:
+        pst = os.fstat(dir_fd)
         if not stat.S_ISDIR(pst.st_mode) or (pst.st_mode & 0o022) != 0:
             return None
         if expect_root and pst.st_uid != 0:
             return None
-        fd = os.open(seal_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
-    except OSError:
-        return None
-    try:
-        st = os.fstat(fd)
-        if (
-            not stat.S_ISREG(st.st_mode)
-            or (expect_root and st.st_uid != 0)
-            or st.st_nlink != 1
-            or (st.st_mode & 0o022) != 0
-            or not (0 < st.st_size <= 8192)
-        ):
+        fd = os.open(seal_path.name, _OPEN_RO, dir_fd=dir_fd)
+        data = _read_regular_fd_bounded(
+            fd,
+            expected_uid=0 if expect_root else None,
+            allow_group_read=True,
+            min_bytes=1,
+            max_bytes=8192,
+        )
+        if data is None:
             return None
-        with os.fdopen(fd, "rb") as stream:
-            fd = -1
-            raw = stream.read(8193).decode("ascii", errors="strict")
+        raw = data.decode("ascii", errors="strict")
     except (OSError, UnicodeError):
         return None
     finally:
         if fd >= 0:
             os.close(fd)
+        os.close(dir_fd)
 
     entries: dict[str, str] = {}
     for line in raw.splitlines():
@@ -273,10 +345,17 @@ def _read_seal_entries(seal_path: Path, *, expect_root: bool = True) -> dict[str
     return entries
 
 
-def _sha256_open_private(path: Path, *, expected_uid: int | None = None, allow_group_read: bool = False) -> str | None:
+def _sha256_open_private(
+    path: Path,
+    *,
+    expected_uid: int | None = None,
+    allow_group_read: bool = False,
+    dir_fd: int | None = None,
+    max_bytes: int = 128 * 1024 * 1024,
+) -> str | None:
     uid = os.getuid() if expected_uid is None else expected_uid
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        fd = os.open(str(path), _OPEN_RO, dir_fd=dir_fd) if dir_fd is not None else os.open(path, _OPEN_RO)
     except OSError:
         return None
     try:
@@ -287,20 +366,63 @@ def _sha256_open_private(path: Path, *, expected_uid: int | None = None, allow_g
             or st.st_uid != uid
             or st.st_nlink != 1
             or (st.st_mode & bad_mask) != 0
-            or st.st_size <= 0
+            or not (0 < st.st_size <= max_bytes)
         ):
             return None
         h = hashlib.sha256()
-        with os.fdopen(fd, "rb") as stream:
-            fd = -1
-            while chunk := stream.read(1024 * 1024):
-                h.update(chunk)
-        return h.hexdigest()
+        total = 0
+        while True:
+            chunk = os.read(fd, 1024 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                return None
+            h.update(chunk)
+        return h.hexdigest() if total > 0 else None
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+
+
+def read_verified_post_reboot_activator(
+    script_path: Path,
+    seal_path: Path,
+    *,
+    expect_root: bool = True,
+) -> bytes | None:
+    """Atomically read & verify post-reboot activator bytes from a single O_NOFOLLOW|O_NONBLOCK FD."""
+    entries = _read_seal_entries(seal_path, expect_root=expect_root)
+    if not entries or "activator_script" not in entries:
+        return None
+    try:
+        dir_fd = os.open(script_path.parent, _OPEN_DIR)
+    except OSError:
+        return None
+    fd = -1
+    try:
+        pst = os.fstat(dir_fd)
+        if not stat.S_ISDIR(pst.st_mode) or pst.st_uid != os.getuid() or (pst.st_mode & 0o022) != 0:
+            return None
+        fd = os.open(script_path.name, _OPEN_RO, dir_fd=dir_fd)
+        data = _read_regular_fd_bounded(
+            fd,
+            expected_uid=os.getuid(),
+            allow_group_read=False,
+            min_bytes=4,
+            max_bytes=256 * 1024,
+        )
+        if data is None or b"\x00" in data or not data.startswith(b"#!"):
+            return None
+        actual = hashlib.sha256(data).hexdigest()
+        return data if hmac.compare_digest(actual, entries["activator_script"]) else None
     except OSError:
         return None
     finally:
         if fd >= 0:
             os.close(fd)
+        os.close(dir_fd)
 
 
 def verify_post_reboot_activator(
@@ -310,18 +432,38 @@ def verify_post_reboot_activator(
     expect_root: bool = True,
 ) -> bool:
     """Verify post-reboot activate-bpf-lsm.sh against its root-owned seal digest."""
-    entries = _read_seal_entries(seal_path, expect_root=expect_root)
-    if not entries or "activator_script" not in entries:
-        return False
-    actual = _sha256_open_private(script_path, expected_uid=os.getuid(), allow_group_read=False)
-    if actual is None:
-        return False
-    return hmac.compare_digest(actual, entries["activator_script"])
+    return read_verified_post_reboot_activator(script_path, seal_path, expect_root=expect_root) is not None
+
+
+def exec_verified_activator(
+    script_path: Path,
+    seal_path: Path,
+    *,
+    expect_root: bool = True,
+) -> int:
+    """Verify activator once in memory and exec /bin/bash via anonymous memfd (zero TOCTOU)."""
+    data = read_verified_post_reboot_activator(script_path, seal_path, expect_root=expect_root)
+    if data is None:
+        return 1
+    mfd = os.memfd_create("hearthav-activator", 0)
+    try:
+        view = memoryview(data)
+        written = 0
+        while written < len(data):
+            written += os.write(mfd, view[written:])
+        os.lseek(mfd, 0, os.SEEK_SET)
+        os.set_inheritable(mfd, True)
+        clean_env = sanitize_environment(dict(os.environ))
+        os.execve("/bin/bash", ["/bin/bash", f"/proc/self/fd/{mfd}"], clean_env)
+    except BaseException:
+        os.close(mfd)
+        raise
+    return 1
 
 
 def verify_user_unit_and_launcher(path: Path, *, expected_sha256: str) -> bool:
     """Verify a user systemd unit or CLI launcher file against an anchored SHA-256 digest."""
-    if not _SHA256_RE.fullmatch(expected_sha256 or ""):
+    if not isinstance(expected_sha256, str) or not _SHA256_RE.fullmatch(expected_sha256):
         return False
     actual = _sha256_open_private(path, expected_uid=os.getuid(), allow_group_read=True)
     return actual is not None and hmac.compare_digest(actual, expected_sha256)
@@ -347,23 +489,113 @@ def build_protected_runtime_manifest(app_dir: Path, files: list[Path]) -> dict[s
     }
 
 
-def verify_runtime_manifest(app_dir: Path, manifest: dict[str, Any]) -> bool:
-    """Verify every file in a desktop runtime manifest via O_NOFOLLOW without silent skips."""
-    if not isinstance(manifest, dict) or manifest.get("schema_version") != 1:
+def _collect_actual_tree_files(dir_fd: int, prefix: str, out: set[str], depth: int = 0) -> bool:
+    """Walk directory tree via dir_fd without following symlinks; reject unexpected links/specials."""
+    if depth > 8:
+        return False
+    try:
+        names = sorted(os.listdir(dir_fd))
+    except OSError:
+        return False
+    for name in names:
+        if name == "__pycache__":
+            continue
+        rel = f"{prefix}/{name}" if prefix else name
+        try:
+            st = os.lstat(name, dir_fd=dir_fd)
+        except OSError:
+            return False
+        if stat.S_ISLNK(st.st_mode):
+            return False
+        if stat.S_ISDIR(st.st_mode):
+            try:
+                sub_fd = os.open(name, _OPEN_DIR, dir_fd=dir_fd)
+            except OSError:
+                return False
+            try:
+                if not _collect_actual_tree_files(sub_fd, rel, out, depth + 1):
+                    return False
+            finally:
+                os.close(sub_fd)
+        elif stat.S_ISREG(st.st_mode):
+            out.add(rel)
+        else:
+            return False
+    return True
+
+
+def verify_runtime_manifest(
+    app_dir: Path,
+    manifest: dict[str, Any],
+    *,
+    expected_manifest_sha256: str | None = None,
+) -> bool:
+    """Verify desktop runtime manifest via component-wise O_NOFOLLOW openat + extra-file rejection."""
+    if not isinstance(manifest, dict):
+        return False
+    if not _is_strict_int(manifest.get("schema_version")) or manifest["schema_version"] != 1:
         return False
     files = manifest.get("files")
     if not isinstance(files, dict) or not files:
         return False
-    canonical = json.dumps(files, sort_keys=True, separators=(",", ":")).encode("ascii")
-    if not hmac.compare_digest(hashlib.sha256(canonical).hexdigest(), str(manifest.get("manifest_sha256", ""))):
+    if not _is_strict_int(manifest.get("file_count")) or manifest["file_count"] != len(files):
         return False
-    for rel, expected in files.items():
-        if not isinstance(rel, str) or rel.startswith("/") or ".." in Path(rel).parts or not _SHA256_RE.fullmatch(str(expected)):
+    claimed_sha = manifest.get("manifest_sha256", "")
+    if not isinstance(claimed_sha, str) or not _SHA256_RE.fullmatch(claimed_sha):
+        return False
+    if expected_manifest_sha256 is not None:
+        if not isinstance(expected_manifest_sha256, str) or not _SHA256_RE.fullmatch(expected_manifest_sha256):
             return False
-        actual = _sha256_open_private(app_dir / rel, expected_uid=os.getuid(), allow_group_read=True)
-        if actual is None or not hmac.compare_digest(actual, str(expected)):
+        if not hmac.compare_digest(expected_manifest_sha256, claimed_sha):
             return False
-    return True
+    canonical = json.dumps(files, sort_keys=True, separators=(",", ":")).encode("ascii")
+    if not hmac.compare_digest(hashlib.sha256(canonical).hexdigest(), claimed_sha):
+        return False
+
+    try:
+        root_fd = os.open(app_dir, _OPEN_DIR)
+    except OSError:
+        return False
+    try:
+        rst = os.fstat(root_fd)
+        if not stat.S_ISDIR(rst.st_mode) or rst.st_uid != os.getuid() or (rst.st_mode & 0o022) != 0:
+            return False
+        # Reject extra unmanifested files (e.g. dropped sitecustomize.py) or symlinks inside app_dir.
+        actual_files: set[str] = set()
+        if not _collect_actual_tree_files(root_fd, "", actual_files):
+            return False
+        if actual_files != set(files.keys()):
+            return False
+        for rel, expected in files.items():
+            if (
+                not isinstance(rel, str)
+                or not isinstance(expected, str)
+                or not rel
+                or rel.startswith("/")
+                or "\x00" in rel
+                or not _SHA256_RE.fullmatch(expected)
+            ):
+                return False
+            parts = tuple(rel.split("/"))
+            if any(p in ("", ".", "..") for p in parts):
+                return False
+            parent_fd = _open_rel_dir_nofollow(root_fd, parts[:-1])
+            try:
+                actual = _sha256_open_private(
+                    Path(parts[-1]),
+                    expected_uid=os.getuid(),
+                    allow_group_read=True,
+                    dir_fd=parent_fd,
+                )
+            finally:
+                os.close(parent_fd)
+            if actual is None or not hmac.compare_digest(actual, expected):
+                return False
+        return True
+    except (OSError, PermissionError):
+        return False
+    finally:
+        os.close(root_fd)
 
 
 def generate_ephemeral_challenge() -> str:
@@ -387,42 +619,63 @@ def authorize_destructive_lifecycle(
     """Dual-gate authorization separating legitimate owners from AI-APT silent disarm (--purge -y)."""
     if action not in ("uninstall", "purge"):
         return LifecycleAuthDecision(False, "invalid", f"Unsupported destructive action: {action}")
-    tier = max(0, min(5, int(armed_tier)))
+    if not _is_strict_int(armed_tier):
+        return LifecycleAuthDecision(False, "invalid", "Invalid armed protection tier.")
+    tier = max(-1, min(5, armed_tier))
 
     # Path 1: Out-of-band headless owner token (never stored plaintext on disk; verified via SHA-256).
-    raw_tok = str(env.get("HEARTH_OWNER_AUTH_TOKEN", "")) if isinstance(env, dict) else ""
-    if raw_tok:
-        if not (16 <= len(raw_tok) <= 256) or not _SHA256_RE.fullmatch(expected_token_sha256 or ""):
+    raw_tok = env.get("HEARTH_OWNER_AUTH_TOKEN", "") if isinstance(env, dict) else ""
+    if isinstance(raw_tok, str) and raw_tok:
+        if not (16 <= len(raw_tok) <= 256) or not isinstance(expected_token_sha256, str) or not _SHA256_RE.fullmatch(expected_token_sha256):
             return LifecycleAuthDecision(False, "token", "Invalid or unconfigured HEARTH_OWNER_AUTH_TOKEN.")
         actual = hashlib.sha256(raw_tok.encode("utf-8", errors="strict")).hexdigest()
         if hmac.compare_digest(actual, expected_token_sha256):
             return LifecycleAuthDecision(True, "owner-token", "Authorized via verified out-of-band owner token.")
         return LifecycleAuthDecision(False, "token", "HEARTH_OWNER_AUTH_TOKEN digest mismatch.")
 
-    # Path 2: Non-interactive -y is DENIED when self-protection >= P2 is armed (blocks AI-APT disarm!).
+    # Path 2: Non-interactive -y is DENIED for purge on ANY sealed/installed tier (>= P1)
+    # and for uninstall whenever >= P2 is armed (blocks AI-APT silent disarm!).
     if auto_yes or not interactive_tty:
-        if tier >= 2:
+        min_block_tier = 1 if action == "purge" else 2
+        if tier >= min_block_tier:
             return LifecycleAuthDecision(
                 False, "blocked-noninteractive",
                 f"Blocked non-interactive --{action} -y while P{tier} self-protection is armed. "
                 "Run interactively in a terminal or supply a verified HEARTH_OWNER_AUTH_TOKEN.",
             )
-        return LifecycleAuthDecision(True, "unarmed-cli", "Allowed at pre-hardening tier (< P2).")
+        return LifecycleAuthDecision(True, "unarmed-cli", f"Allowed at pre-hardening tier (P{tier}).")
 
-    # Path 3: Interactive TTY human-presence challenge.
-    resp = challenge_response.strip().upper()
+    # Path 3: Interactive TTY human-presence challenge (FAIL-CLOSED when challenge missing at armed tiers).
+    resp = challenge_response.strip().upper() if isinstance(challenge_response, str) else ""
+    tok = challenge_token.strip().upper() if isinstance(challenge_token, str) else ""
     if action == "purge":
-        expected = f"PURGE {challenge_token.strip().upper()}" if challenge_token else "PURGE"
-        if challenge_token and hmac.compare_digest(resp, expected):
-            return LifecycleAuthDecision(True, "tty-challenge", "Authorized via interactive human-presence purge challenge.")
-        if not challenge_token and tier < 2 and resp == "PURGE":
+        if tier >= 1:
+            if not _CHALLENGE_RE.fullmatch(tok):
+                return LifecycleAuthDecision(False, "tty-challenge", "Missing or invalid ephemeral purge challenge token.")
+            expected = f"PURGE {tok}"
+            if hmac.compare_digest(resp, expected):
+                return LifecycleAuthDecision(True, "tty-challenge", "Authorized via interactive human-presence purge challenge.")
+            return LifecycleAuthDecision(False, "tty-challenge", f"Purge confirmation mismatch (expected '{expected}').")
+        if tok:
+            expected = f"PURGE {tok}"
+            if _CHALLENGE_RE.fullmatch(tok) and hmac.compare_digest(resp, expected):
+                return LifecycleAuthDecision(True, "tty-challenge", "Authorized via interactive purge challenge.")
+            return LifecycleAuthDecision(False, "tty-challenge", f"Purge confirmation mismatch (expected '{expected}').")
+        if resp == "PURGE":
             return LifecycleAuthDecision(True, "tty-confirm", "Authorized via interactive PURGE confirmation.")
-        return LifecycleAuthDecision(False, "tty-challenge", f"Purge confirmation mismatch (expected '{expected}').")
+        return LifecycleAuthDecision(False, "tty-confirm", "Purge confirmation mismatch (expected 'PURGE').")
 
-    # Standard uninstall
-    if tier >= 2 and challenge_token:
-        expected = f"UNINSTALL {challenge_token.strip().upper()}"
+    # Standard uninstall: fail CLOSED at tier >= 2 unless a valid ephemeral challenge token is echoed.
+    if tier >= 2:
+        if not _CHALLENGE_RE.fullmatch(tok):
+            return LifecycleAuthDecision(False, "tty-challenge", "Missing or invalid ephemeral uninstall challenge token.")
+        expected = f"UNINSTALL {tok}"
         if hmac.compare_digest(resp, expected):
+            return LifecycleAuthDecision(True, "tty-challenge", "Authorized via interactive uninstall challenge.")
+        return LifecycleAuthDecision(False, "tty-challenge", f"Uninstall confirmation mismatch (expected '{expected}').")
+    if tok:
+        expected = f"UNINSTALL {tok}"
+        if _CHALLENGE_RE.fullmatch(tok) and hmac.compare_digest(resp, expected):
             return LifecycleAuthDecision(True, "tty-challenge", "Authorized via interactive uninstall challenge.")
         return LifecycleAuthDecision(False, "tty-challenge", f"Uninstall confirmation mismatch (expected '{expected}').")
     if resp in ("Y", "YES"):
@@ -432,11 +685,11 @@ def authorize_destructive_lifecycle(
 
 def _lease_canonical(lease: dict[str, Any]) -> bytes:
     fields = {
-        "uid": int(lease["uid"]),
-        "action": str(lease["action"]),
-        "issued_boot_ns": int(lease["issued_boot_ns"]),
-        "expires_boot_ns": int(lease["expires_boot_ns"]),
-        "nonce": str(lease["nonce"]),
+        "uid": lease["uid"],
+        "action": lease["action"],
+        "issued_boot_ns": lease["issued_boot_ns"],
+        "expires_boot_ns": lease["expires_boot_ns"],
+        "nonce": lease["nonce"],
     }
     return json.dumps(fields, sort_keys=True, separators=(",", ":")).encode("ascii")
 
@@ -449,19 +702,25 @@ def issue_maintenance_lease(
     ttl_s: int,
     secret_key: bytes,
 ) -> dict[str, Any]:
-    """Issue an HMAC-SHA256 signed CLOCK_BOOTTIME maintenance lease (<= 120s)."""
+    """Issue an HMAC-SHA256 signed CLOCK_BOOTTIME maintenance lease (<= 120s, strict types)."""
     if action not in ("update", "uninstall", "purge"):
         raise ValueError("Unsupported maintenance lease action")
-    if not (1 <= int(ttl_s) <= 120) or int(now_boot_ns) < 0 or len(secret_key) < 16:
-        raise ValueError("Invalid lease bounds or secret")
+    if not (_is_strict_int(uid) and 0 <= uid <= 65534):
+        raise ValueError("Invalid lease UID")
+    if not (_is_strict_int(ttl_s) and 1 <= ttl_s <= 120):
+        raise ValueError("Invalid lease TTL")
+    if not (_is_strict_int(now_boot_ns) and now_boot_ns >= 0):
+        raise ValueError("Invalid CLOCK_BOOTTIME value")
+    if not isinstance(secret_key, (bytes, bytearray)) or len(secret_key) < 16:
+        raise ValueError("Invalid lease secret key")
     lease: dict[str, Any] = {
-        "uid": int(uid),
+        "uid": uid,
         "action": action,
-        "issued_boot_ns": int(now_boot_ns),
-        "expires_boot_ns": int(now_boot_ns) + int(ttl_s) * 1_000_000_000,
+        "issued_boot_ns": now_boot_ns,
+        "expires_boot_ns": now_boot_ns + ttl_s * 1_000_000_000,
         "nonce": secrets.token_hex(16),
     }
-    lease["mac"] = hmac.new(secret_key, _lease_canonical(lease), hashlib.sha256).hexdigest()
+    lease["mac"] = hmac.new(bytes(secret_key), _lease_canonical(lease), hashlib.sha256).hexdigest()
     return lease
 
 
@@ -472,27 +731,56 @@ def validate_maintenance_lease(
     action: str,
     now_boot_ns: int,
     secret_key: bytes,
+    consumed_nonces: set[str] | None = None,
 ) -> bool:
-    """Validate CLOCK_BOOTTIME maintenance lease fail-closed against replay, skew, and overflow."""
+    """Validate CLOCK_BOOTTIME maintenance lease fail-closed against type confusion, overflow, skew, and replay."""
     try:
-        if not isinstance(lease, dict) or len(secret_key) < 16:
+        if not isinstance(lease, dict) or not isinstance(secret_key, (bytes, bytearray)) or len(secret_key) < 16:
             return False
-        if int(lease["uid"]) != int(uid) or str(lease["action"]) != action:
+        if not (_is_strict_int(uid) and 0 <= uid <= 65534):
             return False
-        issued = int(lease["issued_boot_ns"])
-        expires = int(lease["expires_boot_ns"])
-        now_i = int(now_boot_ns)
+        if not (_is_strict_int(now_boot_ns) and now_boot_ns >= 0):
+            return False
+        l_uid = lease["uid"]
+        l_action = lease["action"]
+        issued = lease["issued_boot_ns"]
+        expires = lease["expires_boot_ns"]
+        nonce = lease["nonce"]
+        mac = lease.get("mac", "")
+        if not (_is_strict_int(l_uid) and _is_strict_int(issued) and _is_strict_int(expires)):
+            return False
+        if l_uid != uid or not isinstance(l_action, str) or l_action != action:
+            return False
+        if not isinstance(nonce, str) or not _NONCE_RE.fullmatch(nonce):
+            return False
+        if consumed_nonces is not None and nonce in consumed_nonces:
+            return False
         if issued < 0 or expires <= issued or (expires - issued) > _MAX_LEASE_TTL_NS:
             return False
-        if now_i < issued or now_i >= expires:
+        if now_boot_ns < issued or now_boot_ns >= expires:
             return False
-        mac = str(lease.get("mac", ""))
-        if not _SHA256_RE.fullmatch(mac):
+        if not isinstance(mac, str) or not _SHA256_RE.fullmatch(mac):
             return False
-        expected = hmac.new(secret_key, _lease_canonical(lease), hashlib.sha256).hexdigest()
-        return hmac.compare_digest(mac, expected)
-    except (KeyError, TypeError, ValueError):
+        expected = hmac.new(bytes(secret_key), _lease_canonical(lease), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(mac, expected):
+            return False
+        if consumed_nonces is not None:
+            consumed_nonces.add(nonce)
+        return True
+    except (KeyError, TypeError, ValueError, OverflowError):
         return False
+
+
+def _validate_abs_path_list(raw: Any) -> bool:
+    if not isinstance(raw, list):
+        return False
+    for item in raw:
+        if not isinstance(item, str) or not item.startswith("/") or "\x00" in item:
+            return False
+        parts = Path(item).parts
+        if ".." in parts:
+            return False
+    return True
 
 
 def build_generation_receipt(
@@ -519,26 +807,65 @@ def build_generation_receipt(
     return body
 
 
-def verify_generation_receipt(receipt: dict[str, Any]) -> bool:
-    """Verify receipt structural integrity before executing rollback or purge."""
-    if not isinstance(receipt, dict) or receipt.get("schema_version") != 1:
+def verify_generation_receipt(
+    receipt: dict[str, Any],
+    *,
+    expected_receipt_sha256: str | None = None,
+) -> bool:
+    """Verify receipt structural integrity, strict types, and optional root-seal digest binding."""
+    if not isinstance(receipt, dict):
         return False
-    claimed = str(receipt.get("receipt_sha256", ""))
-    if not _SHA256_RE.fullmatch(claimed):
+    if not _is_strict_int(receipt.get("schema_version")) or receipt["schema_version"] != 1:
         return False
+    if not (_is_strict_int(receipt.get("generation")) and _is_strict_int(receipt.get("uid")) and _is_strict_int(receipt.get("protection_tier"))):
+        return False
+    for key in ("app_files", "state_paths", "purge_only_paths"):
+        if not _validate_abs_path_list(receipt.get(key)):
+            return False
+    claimed = receipt.get("receipt_sha256", "")
+    if not isinstance(claimed, str) or not _SHA256_RE.fullmatch(claimed):
+        return False
+    if expected_receipt_sha256 is not None:
+        if not isinstance(expected_receipt_sha256, str) or not _SHA256_RE.fullmatch(expected_receipt_sha256):
+            return False
+        if not hmac.compare_digest(expected_receipt_sha256, claimed):
+            return False
     body = {k: v for k, v in receipt.items() if k != "receipt_sha256"}
     canonical = json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hmac.compare_digest(hashlib.sha256(canonical).hexdigest(), claimed)
 
 
-def _safe_within_boundary(target: Path, boundary: Path) -> bool:
+def _relative_parts_within_boundary(raw_path: str, boundary: Path) -> tuple[str, ...] | None:
+    if not isinstance(raw_path, str) or not raw_path.startswith("/") or "\x00" in raw_path:
+        return None
+    p = Path(raw_path)
+    if ".." in p.parts:
+        return None
     try:
         b = boundary.resolve()
-        # Check parent resolution without following a hostile final symlink!
-        parent_res = target.parent.resolve()
-        return (parent_res == b or b in parent_res.parents) and target.name not in ("", ".", "..")
-    except OSError:
-        return False
+        rel = p.relative_to(b)
+    except ValueError:
+        return None
+    parts = rel.parts
+    if not parts or any(part in ("", ".", "..") for part in parts):
+        return None
+    return parts
+
+
+def _purge_dir_fd_recursive(dir_fd: int, depth: int = 0) -> None:
+    if depth > 16:
+        raise OSError("Directory purge depth limit exceeded")
+    for name in sorted(os.listdir(dir_fd)):
+        st = os.lstat(name, dir_fd=dir_fd)
+        if stat.S_ISDIR(st.st_mode) and not stat.S_ISLNK(st.st_mode):
+            sub_fd = os.open(name, _OPEN_DIR, dir_fd=dir_fd)
+            try:
+                _purge_dir_fd_recursive(sub_fd, depth + 1)
+            finally:
+                os.close(sub_fd)
+            os.rmdir(name, dir_fd=dir_fd)
+        else:
+            os.unlink(name, dir_fd=dir_fd)
 
 
 def execute_receipt_removal(
@@ -546,57 +873,82 @@ def execute_receipt_removal(
     *,
     purge: bool,
     root_boundary: Path,
+    expected_receipt_sha256: str | None = None,
 ) -> dict[str, Any]:
-    """Deterministically remove all receipt-tracked artifacts with O_NOFOLLOW boundary safety."""
-    if not verify_generation_receipt(receipt):
+    """Deterministically remove receipt-tracked artifacts via O_NOFOLLOW openat/unlinkat dir_fd safety."""
+    if not verify_generation_receipt(receipt, expected_receipt_sha256=expected_receipt_sha256):
         return {"ok": False, "removed": [], "errors": ["Invalid or tampered generation receipt"]}
 
-    targets: list[str] = list(receipt.get("app_files", []))
+    targets: list[str] = list(receipt["app_files"])
     if purge:
-        targets.extend(receipt.get("state_paths", []))
-        targets.extend(receipt.get("purge_only_paths", []))
+        targets.extend(receipt["state_paths"])
+        targets.extend(receipt["purge_only_paths"])
 
     removed: list[str] = []
     errors: list[str] = []
-    dirs: list[Path] = []
+    dirs: list[tuple[str, tuple[str, ...]]] = []
 
-    # Remove deepest paths first so directories empty cleanly and retries are idempotent.
-    for raw in sorted(set(targets), key=lambda s: (-len(Path(s).parts), s)):
-        p = Path(raw)
-        if not _safe_within_boundary(p, root_boundary):
-            errors.append(f"Refused out-of-boundary path: {raw}")
-            continue
-        if not os.path.lexists(p):
-            continue
-        try:
-            st = p.lstat()
-            if stat.S_ISDIR(st.st_mode) and not stat.S_ISLNK(st.st_mode):
-                dirs.append(p)
-            else:
-                p.unlink()
-                removed.append(str(p))
-        except OSError as exc:
-            errors.append(f"{raw}: {exc}")
+    try:
+        root_fd = os.open(root_boundary.resolve(), _OPEN_DIR)
+    except OSError as exc:
+        return {"ok": False, "removed": [], "errors": [f"Cannot open root boundary: {exc}"]}
 
-    for d in sorted(dirs, key=lambda x: -len(x.parts)):
-        if not os.path.lexists(d):
-            continue
-        try:
-            if purge:
-                for sub in sorted(d.rglob("*"), key=lambda x: -len(x.parts)):
-                    if not _safe_within_boundary(sub, root_boundary):
-                        continue
-                    sst = sub.lstat()
-                    if stat.S_ISDIR(sst.st_mode) and not stat.S_ISLNK(sst.st_mode):
-                        sub.rmdir()
-                    else:
-                        sub.unlink()
-            d.rmdir()
-            removed.append(str(d))
-        except OSError:
-            # Leave non-empty directories untouched on standard uninstall.
-            if purge:
-                errors.append(f"Directory not empty after purge: {d}")
+    try:
+        for raw in sorted(set(targets), key=lambda s: (-len(Path(s).parts), s)):
+            parts = _relative_parts_within_boundary(raw, root_boundary)
+            if parts is None:
+                errors.append(f"Refused out-of-boundary path: {raw}")
+                continue
+            try:
+                parent_fd = _open_rel_dir_nofollow(root_fd, parts[:-1])
+            except FileNotFoundError:
+                continue
+            except (OSError, PermissionError) as exc:
+                errors.append(f"Refused unsafe parent for {raw}: {exc}")
+                continue
+            try:
+                leaf = parts[-1]
+                try:
+                    st = os.lstat(leaf, dir_fd=parent_fd)
+                except FileNotFoundError:
+                    continue
+                if stat.S_ISDIR(st.st_mode) and not stat.S_ISLNK(st.st_mode):
+                    dirs.append((raw, parts))
+                else:
+                    os.unlink(leaf, dir_fd=parent_fd)
+                    removed.append(raw)
+            except OSError as exc:
+                errors.append(f"{raw}: {exc}")
+            finally:
+                os.close(parent_fd)
+
+        for raw, parts in sorted(dirs, key=lambda item: (-len(item[1]), item[0])):
+            try:
+                parent_fd = _open_rel_dir_nofollow(root_fd, parts[:-1])
+            except FileNotFoundError:
+                continue
+            except (OSError, PermissionError) as exc:
+                errors.append(f"Refused unsafe dir parent for {raw}: {exc}")
+                continue
+            try:
+                leaf = parts[-1]
+                if purge:
+                    sub_fd = os.open(leaf, _OPEN_DIR, dir_fd=parent_fd)
+                    try:
+                        _purge_dir_fd_recursive(sub_fd)
+                    finally:
+                        os.close(sub_fd)
+                os.rmdir(leaf, dir_fd=parent_fd)
+                removed.append(raw)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                if purge:
+                    errors.append(f"Directory not empty after purge: {raw}")
+            finally:
+                os.close(parent_fd)
+    finally:
+        os.close(root_fd)
 
     return {"ok": len(errors) == 0, "removed": removed, "errors": errors}
 
@@ -624,12 +976,27 @@ def plan_authorized_purge_sequence(
 
 @contextmanager
 def acquire_installer_lock(lock_path: Path) -> Iterator[int]:
-    """Acquire non-blocking exclusive flock on an O_NOFOLLOW private lockfile."""
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    """Acquire non-blocking exclusive flock on an O_NOFOLLOW | O_NONBLOCK private lockfile."""
+    lock_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    dir_fd = os.open(lock_path.parent, _OPEN_DIR)
+    fd = -1
     try:
+        pst = os.fstat(dir_fd)
+        if not stat.S_ISDIR(pst.st_mode) or pst.st_uid != os.getuid() or (pst.st_mode & 0o022) != 0:
+            raise PermissionError(f"Unsafe installer lock directory: {lock_path.parent}")
+        fd = os.open(
+            lock_path.name,
+            os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
+            0o600,
+            dir_fd=dir_fd,
+        )
         st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_nlink != 1:
+        if (
+            not stat.S_ISREG(st.st_mode)
+            or st.st_uid != os.getuid()
+            or st.st_nlink != 1
+            or (st.st_mode & 0o077) != 0
+        ):
             raise PermissionError(f"Unsafe installer lockfile: {lock_path}")
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -637,28 +1004,60 @@ def acquire_installer_lock(lock_path: Path) -> Iterator[int]:
             raise RuntimeError("Another HearthAV install, update, or uninstall is already running.") from exc
         yield fd
     finally:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_UN)
-        except OSError:
-            pass
-        os.close(fd)
+        if fd >= 0:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            except OSError:
+                pass
+            os.close(fd)
+        os.close(dir_fd)
 
 
 def verify_bootstrap_script(script_bytes: bytes, *, expected_sha256: str | None = None) -> bool:
     """Validate fetched toolchain bootstrap script before local execution (no NUL/empty/oversize)."""
+    if not isinstance(script_bytes, (bytes, bytearray)):
+        return False
     if not (64 <= len(script_bytes) <= 2 * 1024 * 1024):
         return False
     if b"\x00" in script_bytes or not script_bytes.startswith(b"#!"):
         return False
     if expected_sha256 is not None:
-        if not _SHA256_RE.fullmatch(expected_sha256):
+        if not isinstance(expected_sha256, str) or not _SHA256_RE.fullmatch(expected_sha256):
             return False
         return hmac.compare_digest(hashlib.sha256(script_bytes).hexdigest(), expected_sha256)
     return True
 
 
+def verify_bootstrap_file(
+    script_path: Path,
+    *,
+    expected_sha256: str | None = None,
+    max_bytes: int = 2 * 1024 * 1024,
+) -> bool:
+    """FIFO-safe, O_NOFOLLOW, size-bounded file verification for fetched bootstrap scripts."""
+    try:
+        fd = os.open(script_path, _OPEN_RO)
+    except OSError:
+        return False
+    try:
+        data = _read_regular_fd_bounded(
+            fd,
+            expected_uid=None,
+            allow_group_read=True,
+            min_bytes=64,
+            max_bytes=max_bytes,
+        )
+        if data is None:
+            return False
+        return verify_bootstrap_script(data, expected_sha256=expected_sha256)
+    except OSError:
+        return False
+    finally:
+        os.close(fd)
+
+
 def memoized_tree_digest(root: Path, subpaths: tuple[str, ...]) -> str:
-    """Compute a single-pass deterministic SHA-256 over selected source subtrees."""
+    """Compute a single-pass deterministic SHA-256 over selected source subtrees (O_NOFOLLOW|O_NONBLOCK)."""
     h = hashlib.sha256()
     prune = {"target", "__pycache__", ".git", "node_modules"}
     for rel_sub in sorted(subpaths):
@@ -666,7 +1065,16 @@ def memoized_tree_digest(root: Path, subpaths: tuple[str, ...]) -> str:
         if target.is_symlink():
             continue
         if target.is_file():
-            h.update(rel_sub.encode("utf-8") + b"\0" + target.read_bytes() + b"\0")
+            try:
+                fd = os.open(target, _OPEN_RO)
+            except OSError:
+                continue
+            try:
+                data = _read_regular_fd_bounded(fd, expected_uid=None, allow_group_read=True, min_bytes=0)
+                if data is not None:
+                    h.update(rel_sub.encode("utf-8") + b"\0" + data + b"\0")
+            finally:
+                os.close(fd)
             continue
         if not target.is_dir():
             continue
@@ -676,8 +1084,17 @@ def memoized_tree_digest(root: Path, subpaths: tuple[str, ...]) -> str:
                 p = Path(dirpath) / fname
                 if p.is_symlink() or not p.is_file():
                     continue
-                rel = p.relative_to(root).as_posix().encode("utf-8")
-                h.update(rel + b"\0" + p.read_bytes() + b"\0")
+                try:
+                    fd = os.open(p, _OPEN_RO)
+                except OSError:
+                    continue
+                try:
+                    data = _read_regular_fd_bounded(fd, expected_uid=None, allow_group_read=True, min_bytes=0)
+                    if data is not None:
+                        rel = p.relative_to(root).as_posix().encode("utf-8")
+                        h.update(rel + b"\0" + data + b"\0")
+                finally:
+                    os.close(fd)
     return h.hexdigest()
 
 
@@ -721,10 +1138,19 @@ def _main(argv: list[str] | None = None) -> int:
     p_va.add_argument("--script", type=Path, required=True)
     p_va.add_argument("--seal", type=Path, required=True)
 
+    p_ea = sub.add_parser("exec-verified-activator")
+    p_ea.add_argument("--script", type=Path, required=True)
+    p_ea.add_argument("--seal", type=Path, required=True)
+
     p_vb = sub.add_parser("verify-bootstrap")
     p_vb.add_argument("--script", type=Path, required=True)
+    p_vb.add_argument("--expected-sha256", default=None)
 
-    p_ch = sub.add_parser("challenge")
+    p_lk = sub.add_parser("open-lock")
+    p_lk.add_argument("--lock", type=Path, required=True)
+    p_lk.add_argument("--fd", type=int, default=9)
+
+    sub.add_parser("challenge")
     args = parser.parse_args(argv)
 
     if args.cmd == "challenge":
@@ -732,12 +1158,20 @@ def _main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "verify-activator":
         return 0 if verify_post_reboot_activator(args.script, args.seal, expect_root=True) else 1
+    if args.cmd == "exec-verified-activator":
+        return exec_verified_activator(args.script, args.seal, expect_root=True)
     if args.cmd == "verify-bootstrap":
+        return 0 if verify_bootstrap_file(args.script, expected_sha256=args.expected_sha256) else 1
+    if args.cmd == "open-lock":
+        # Safe helper used by install-hearthav.sh: creates/verifies lockfile via O_NOFOLLOW|O_NONBLOCK
+        # WITHOUT truncating symlink targets or hanging on FIFOs!
         try:
-            data = args.script.read_bytes()
-        except OSError:
-            return 1
-        return 0 if verify_bootstrap_script(data) else 1
+            with acquire_installer_lock(args.lock):
+                return 0
+        except RuntimeError:
+            return 10
+        except (OSError, PermissionError):
+            return 11
     if args.cmd == "authorize-destructive":
         exp_sha = ""
         if args.seal_file:

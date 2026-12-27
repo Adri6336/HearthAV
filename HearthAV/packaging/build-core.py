@@ -22,19 +22,137 @@ UNIFIED_VERSION = "0.2.0~dev6.4"
 UNIFIED_DEB = f"hearthav-core_{UNIFIED_VERSION}_{DEB_ARCH}.deb"
 
 
-def _verified_cargo_cache(raw_path):
-    """Verify an owner-only private incremental Cargo cache directory safely (O_NOFOLLOW)."""
-    if not raw_path:
+import stat as _stat
+
+
+_CARGO_BUILD_ENV_ALLOWLIST = frozenset({
+    "HOME", "USER", "LOGNAME", "TERM", "LANG", "LC_ALL", "LC_CTYPE", "TZ",
+    "SOURCE_DATE_EPOCH", "CARGO_BUILD_JOBS", "CARGO_NET_OFFLINE",
+    "CARGO_HOME", "RUSTUP_HOME", "CLANG",
+})
+_TRUSTED_PATH_DIRS = ("/usr/sbin", "/usr/bin", "/sbin", "/bin")
+
+
+def _sanitized_cargo_env(raw_env):
+    """Build an allowlisted environment for cargo build (strips RUSTC_WRAPPER, CC, proxies, etc.)."""
+    out = {}
+    uid = os.getuid()
+    for k, v in raw_env.items():
+        if not isinstance(k, str) or not isinstance(v, str) or "\x00" in k or "\x00" in v:
+            continue
+        if k in ("CARGO_HOME", "RUSTUP_HOME"):
+            # Only keep CARGO_HOME / RUSTUP_HOME if absolute and safe owner/ancestors.
+            if _verified_safe_dir_ancestors(Path(v), allow_root_owner=True) is not None:
+                out[k] = v
+            continue
+        if k == "CLANG":
+            if v in ("clang", "clang-18", "clang-17", "clang-16", "clang-15", "clang-14") or (
+                v.startswith("/usr/bin/clang") and ".." not in v
+            ):
+                out[k] = v
+            continue
+        if k in _CARGO_BUILD_ENV_ALLOWLIST:
+            out[k] = v[:4096]
+    raw_path = raw_env.get("PATH", "")
+    kept = []
+    for seg in raw_path.split(":"):
+        norm = seg.rstrip("/")
+        if norm in _TRUSTED_PATH_DIRS and norm not in kept:
+            kept.append(norm)
+    for req in _TRUSTED_PATH_DIRS:
+        if req not in kept:
+            kept.append(req)
+    # Also permit root-verified /opt/rust/bin or owner-verified private rustup dir ONLY if already in PATH and safe.
+    for seg in raw_path.split(":"):
+        norm = seg.rstrip("/")
+        if norm in kept or not norm.startswith("/"):
+            continue
+        if norm == "/opt/rust/bin" or (norm.endswith("/.cargo/bin") and _verified_safe_dir_ancestors(Path(norm), allow_root_owner=False) is not None):
+            try:
+                st = os.lstat(norm)
+                if _stat.S_ISDIR(st.st_mode) and st.st_uid in (0, uid) and (st.st_mode & 0o022) == 0:
+                    kept.append(norm)
+            except OSError:
+                pass
+    out["PATH"] = ":".join(kept)
+    out["SOURCE_DATE_EPOCH"] = "1700000000"
+    return out
+
+
+def _verified_safe_dir_ancestors(path, *, allow_root_owner=False):
+    """Verify absolute path and every ancestor has no symlinks, safe owner, and no group/world write."""
+    if not path.is_absolute() or ".." in path.parts or "\x00" in str(path):
         return None
-    p = Path(raw_path)
+    uid = os.getuid()
+    cur = Path("/")
+    for part in path.parts[1:]:
+        cur = cur / part
+        try:
+            st = os.lstat(cur)
+        except OSError:
+            return None
+        if _stat.S_ISLNK(st.st_mode) or not _stat.S_ISDIR(st.st_mode):
+            return None
+        if st.st_uid not in (0, uid) or (st.st_mode & 0o022) != 0:
+            return None
     try:
-        p.mkdir(mode=0o700, parents=True, exist_ok=True)
-        st = p.lstat()
+        leaf_st = os.lstat(path)
     except OSError:
         return None
-    if not os.path.isdir(p) or p.is_symlink() or st.st_uid != os.getuid() or (st.st_mode & 0o077) != 0:
+    allowed_uids = (0, uid) if allow_root_owner else (uid,)
+    if _stat.S_ISLNK(leaf_st.st_mode) or not _stat.S_ISDIR(leaf_st.st_mode):
         return None
-    return p
+    if leaf_st.st_uid not in allowed_uids or (leaf_st.st_mode & 0o022) != 0:
+        return None
+    return path
+
+
+def _verified_cargo_cache(raw_path):
+    """Verify an absolute owner-only private Cargo cache with ancestor O_NOFOLLOW & 0700 checks."""
+    if not raw_path or not isinstance(raw_path, (str, Path)):
+        return None
+    p = Path(raw_path)
+    if not p.is_absolute() or ".." in p.parts or "\x00" in str(p):
+        return None
+    # Verify existing ancestors BEFORE creating the leaf directory so we never create under 0777 or symlinks.
+    parent = p.parent
+    if not parent.exists():
+        return None
+    if _verified_safe_dir_ancestors(parent, allow_root_owner=True) is None:
+        return None
+    try:
+        if not os.path.lexists(p):
+            os.mkdir(p, 0o700)
+        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+        if hasattr(os, "O_DIRECTORY"):
+            flags |= os.O_DIRECTORY
+        fd = os.open(p, flags)
+    except OSError:
+        return None
+    try:
+        st = os.fstat(fd)
+        if not _stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or (st.st_mode & 0o077) != 0:
+            return None
+        return p
+    finally:
+        os.close(fd)
+
+
+def _copy_regular_nofollow(src, dst):
+    """Copy a built ELF binary strictly via O_NOFOLLOW|O_NONBLOCK + fstat S_ISREG check."""
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+    fd = os.open(src, flags)
+    try:
+        st = os.fstat(fd)
+        if not _stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_nlink != 1:
+            raise PermissionError(f"Refused non-regular or symlinked build artifact: {src}")
+        with os.fdopen(fd, "rb") as src_stream:
+            fd = -1
+            with open(dst, "wb") as dst_stream:
+                shutil.copyfileobj(src_stream, dst_stream)
+    finally:
+        if fd >= 0:
+            os.close(fd)
 
 
 def unified_stage(dest, lib, units, commands, *, cargo_cache=None):
@@ -42,7 +160,7 @@ def unified_stage(dest, lib, units, commands, *, cargo_cache=None):
     # Pin the scanner to fixed entry points, separate from the general
     # interpreter that the managed policy denies access to intake folders.
     subprocess.run([ROOT/"confinement/lsm/build-desk.sh", "--unified", lib/"hearth-desk"], check=True)
-    env = dict(os.environ, SOURCE_DATE_EPOCH="1700000000")
+    env = _sanitized_cargo_env(os.environ)
     cache_dir = _verified_cargo_cache(cargo_cache or os.environ.get("HEARTH_CARGO_CACHE"))
     tmp_ctx = None if cache_dir is not None else tempfile.TemporaryDirectory(prefix="hearth-cargo-")
     try:
@@ -57,7 +175,7 @@ def unified_stage(dest, lib, units, commands, *, cargo_cache=None):
         subprocess.run(["cargo", "build", "--workspace", "--release", "--locked",
                         "--offline", "--features", "hearthd/live"], cwd=workspace, env=env, check=True)
         for name in ("hearthd", "hearth-ctl", "hearth-recovery", "hearth-scan-worker", "hearth-feedd"):
-            shutil.copyfile(Path(target)/"release"/name, (commands if name == "hearth-ctl" else lib)/name)
+            _copy_regular_nofollow(Path(target)/"release"/name, (commands if name == "hearth-ctl" else lib)/name)
     finally:
         if tmp_ctx is not None:
             tmp_ctx.cleanup()

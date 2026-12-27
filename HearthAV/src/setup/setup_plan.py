@@ -19,6 +19,7 @@ import guard
 from guard import check_folder
 import setup_apt
 import setup_core as core
+import setup_platform
 import setup_rollback
 import steam
 import voices
@@ -26,7 +27,14 @@ from freshclam_status import SYSTEMCTL, UPDATER, TIMER, ONCE, read_units
 
 APP = Path.home() / ".local/share/hearthav-desktop"
 PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
-_ANSI_ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
+_ANSI_ESCAPE = re.compile(
+    r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[PX^_].*?(?:\x1b\\|\x07|$)|[0-~])"
+    r"|\x9b[0-?]*[ -/]*[@-~]"
+    r"|[\x90\x98\x9d\x9e\x9f].*?(?:\x9c|\x1b\\|\x07|$)"
+    r"|[\x80-\x9f]"
+    r"|[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u115f\u1160\u3164\uffa0]",
+    re.DOTALL,
+)
 
 
 def _safe_log_line(raw):
@@ -41,15 +49,30 @@ def family(info, atomic=False):
     if name == "steamos":
         return "steam"
     variant = info.get("VARIANT_ID", "").lower()
-    if atomic or variant.endswith("-atomic") or variant in {"silverblue", "kinoite", "sericea", "onyx", "coreos"}:
+    if (
+        atomic
+        or name in setup_platform._IMMUTABLE_IDS
+        or variant.endswith("-atomic")
+        or variant in setup_platform._ATOMIC_VARIANTS
+    ):
         raise ValueError("This read-only Linux edition needs a separate package. No system changes were made.")
     # ID_LIKE is a fallback. Do not guess which manager to authorize on a
     # derivative that advertises two incompatible package families.
-    managers = {"ubuntu": "apt", "debian": "apt", "pop": "apt", "linuxmint": "apt", "fedora": "dnf"}
+    managers = {
+        "ubuntu": "apt", "debian": "apt", "pop": "apt", "linuxmint": "apt",
+        "elementary": "apt", "zorin": "apt", "kali": "apt", "mx": "apt",
+        "fedora": "dnf",
+        "arch": "pacman", "endeavouros": "pacman", "cachyos": "pacman",
+        "manjaro": "pacman", "garuda": "pacman", "artix": "pacman",
+        "opensuse-tumbleweed": "zypper", "opensuse-leap": "zypper",
+        "opensuse-slowroll": "zypper", "opensuse": "zypper", "sles": "zypper",
+    }
     if name in managers:
         return managers[name]
     likes = info.get("ID_LIKE", "").lower().split()
     matches = {managers[key] for key in likes if key in managers}
+    if "suse" in likes:
+        matches.add("zypper")
     major = info.get("VERSION_ID", "").partition(".")[0]
     if not (matches - {"dnf"}) and (name == "rhel" or (matches == {"dnf"} and "rhel" in likes)):
         if major == "10":
@@ -58,7 +81,7 @@ def family(info, atomic=False):
             return "dnf-el9"
     if len(matches) == 1:
         return matches.pop()
-    raise ValueError("Automatic setup supports Ubuntu, Debian, Fedora Workstation and SteamOS. "
+    raise ValueError("Automatic setup supports Ubuntu, Debian, Fedora, Arch, openSUSE and SteamOS. "
                      "See PORTABLE.md for other systems.")
 
 
@@ -128,19 +151,28 @@ def executable(path):
         return False
 
 
+def _terminal_escalator():
+    for path in ("/usr/bin/sudo", "/usr/bin/run0", "/usr/bin/doas", "/usr/sbin/doas"):
+        if executable(path):
+            return path
+    return None
+
+
 def approval_route(*, preview, graphical):
-    """Check only the actual helpers. A file cannot establish administrator consent."""
-    terminal = executable("/usr/bin/sudo")
+    """Check only the actual helpers (sudo, run0, doas, pkexec). A file cannot establish consent."""
+    terminal_bin = _terminal_escalator()
+    terminal = terminal_bin is not None
     window = executable("/usr/bin/pkexec")
     if not terminal and not window:
-        raise ValueError("Administrator approval is needed. Check sudo or pkexec, or ask someone you trust for help.")
+        raise ValueError("Administrator approval is needed. Check run0, doas, sudo or pkexec, or ask someone you trust for help.")
     if not preview:
         if graphical and not window:
             raise ValueError("Graphical approval needs pkexec. Run setup in a terminal with --terminal.")
         if not graphical and not terminal:
-            raise ValueError("Terminal approval needs sudo. Open graphical setup or ask someone you trust for help.")
+            raise ValueError("Terminal approval needs sudo, run0, or doas. Open graphical setup or ask someone you trust for help.")
     if not window:
-        return "Administrator approval needs sudo. Run setup in a terminal with --terminal."
+        tool_name = Path(terminal_bin).name if terminal_bin else "sudo"
+        return f"Administrator approval needs {tool_name}. Run setup in a terminal with --terminal."
     if not terminal:
         return "Administrator approval needs pkexec. Use graphical setup."
     return "Setup will request administrator approval."
@@ -266,11 +298,29 @@ def native_plan(kind, unified=False, *, missing_fn, wait_update_plan_fn):
     these packages explicitly also upgrades an already complete installation.
     """
     packages = missing_fn(kind, unified)
-    engine = ("libclamav-dev" if kind == "apt" else "clamav-devel", "clamav-freshclam")
+    if kind == "apt":
+        engine = ("libclamav-dev", "clamav-freshclam")
+    elif kind == "pacman":
+        engine = ("clamav",)
+    elif kind == "zypper":
+        engine = ("clamav-devel", "clamav")
+    else:
+        engine = ("clamav-devel", "clamav-freshclam")
     present = [name for name in engine if name not in packages]
     if kind == "apt":
         apt = setup_apt.command()
         commands = [[*apt, "update"], [*apt, "-y", "--no-remove", "install", *packages, *present]]
+    elif kind == "pacman":
+        commands = []
+        to_install = [*packages, *present]
+        if to_install:
+            commands.append(["/usr/bin/pacman", "-Sy", "--needed", "--noconfirm", *to_install])
+    elif kind == "zypper":
+        commands = []
+        if packages:
+            commands.append(["/usr/bin/zypper", "--non-interactive", "install", *packages])
+        if present:
+            commands.append(["/usr/bin/zypper", "--non-interactive", "update", *present])
     else:
         commands = []
         if packages:
@@ -278,7 +328,8 @@ def native_plan(kind, unified=False, *, missing_fn, wait_update_plan_fn):
         # An empty DNF upgrade would update the entire distribution.
         if present:
             commands.append(["/usr/bin/dnf", "-y", "--refresh", "upgrade", *present])
-    commands.extend(wait_update_plan_fn(installing="clamav-freshclam" in packages))
+    installing_freshclam = any(p in packages for p in ("clamav-freshclam", "clamav"))
+    commands.extend(wait_update_plan_fn(installing=installing_freshclam))
     return packages, commands
 
 
@@ -350,6 +401,11 @@ def _authorization(guide):
     if guide.ui:
         return ["/usr/bin/pkexec"]
     # The live source installer has already prompted and owns the terminal.
+    tool = _terminal_escalator() or "/usr/bin/sudo"
+    if tool == "/usr/bin/run0":
+        return ["/usr/bin/run0", "--"]
+    if Path(tool).name == "doas":
+        return [tool, "--"]
     if os.environ.get("HEARTH_NONINTERACTIVE_SUDO") == "1":
         return ["/usr/bin/sudo", "-n", "--"]
     return ["/usr/bin/sudo", "--"]

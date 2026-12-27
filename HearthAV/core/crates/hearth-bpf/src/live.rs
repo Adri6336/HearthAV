@@ -117,6 +117,8 @@ fn prepare(
         return Err(bad("unsupported bpf hook"));
     }
     let lsm_file_trunc = arity("bpf_lsm_file_truncate") == 1;
+    let lsm_setattr_arity = arity("bpf_lsm_inode_setattr");
+    let lsm_setxattr_arity = arity("bpf_lsm_inode_setxattr");
     for mut map in open.maps_mut() {
         let name = map.name().to_str().unwrap_or("");
         if name.starts_with("hw_") && !wall.includes(name) {
@@ -130,6 +132,10 @@ fn prepare(
             "guard_bpf4" => lsm && bpf_arity == 4,
             "guard_bpf3" => lsm && bpf_arity == 3,
             "guard_file_truncate" => guard && lsm_file_trunc,
+            "guard_setattr3" => guard && lsm_setattr_arity == 3,
+            "guard_setattr2" => guard && lsm_setattr_arity == 2,
+            "guard_setxattr6" => guard && lsm_setxattr_arity == 6,
+            "guard_setxattr5" => guard && lsm_setxattr_arity == 5,
             "hearth_file_truncate" => lsm && lsm_file_trunc,
             "hearth_sb_mount" => lsm && arity("bpf_lsm_sb_mount") == 5,
             "hearth_move_mount" => lsm && arity("bpf_lsm_move_mount") == 2,
