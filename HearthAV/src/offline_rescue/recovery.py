@@ -31,6 +31,7 @@ RUNTIME = ("recovery.py", "scanner.py", "scan_files.py", "inspection.py", "mount
            "hearthprobe_acg_rules.py", "hearthprobe_acg.py",
            "hearthprobe_binary_defs.py", "hearthprobe_binary_cpu.py", "hearthprobe_binary_elf.py",
            "hearthprobe_binary_bytecode.py", "hearthprobe_binary.py", "hearthprobe_ml.py", "hearthprobe_explain.py",
+           "hearthprobe_deep.py", "hearthprobe_deep_rules.py", "hearthprobe_deep_stream.py",
            "rescue_power_therm.py", "rescue_provenance.py", "rescue_pipeline.py")
 SCRIPT = HERE / "recovery.py"
 ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C", "HOME": "/"}

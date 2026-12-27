@@ -69,6 +69,7 @@ CUE_WALL_WATCH_IOC = "cue.wall_watch_ioc"
 CUE_IMMUNE_PRE_SHADOW = "cue.immune_pre_shadow"
 CUE_DECEPTION_ARM_LURE = "cue.deception_arm_lure"
 CUE_FREEZE_LEARNERS = "cue.freeze_learners"
+CUE_DEEP_PROBE = "cue.deep_probe"
 
 MESH_CUE_CATALOG: tuple[str, ...] = (
     CUE_MEM_INSPECT,
@@ -79,6 +80,7 @@ MESH_CUE_CATALOG: tuple[str, ...] = (
     CUE_IMMUNE_PRE_SHADOW,
     CUE_DECEPTION_ARM_LURE,
     CUE_FREEZE_LEARNERS,
+    CUE_DEEP_PROBE,
 )
 
 # Canonical static rule catalog (100% parity with Rust MESH_RULE_CATALOG)
@@ -160,6 +162,19 @@ CUE_ENERGY_COST: dict[str, float] = {
     CUE_IMMUNE_PRE_SHADOW: 0.40,
     CUE_MEM_INSPECT: 1.00,
     CUE_PROBE_SCAN: 2.20,
+    CUE_DEEP_PROBE: 4.50,
+}
+
+CUE_TOKEN_COST: dict[str, float] = {
+    CUE_FREEZE_LEARNERS: 0.35,
+    CUE_WALL_WATCH_IOC: 0.35,
+    CUE_WALL_EGRESS_SCRUTINY: 0.35,
+    CUE_WALL_EGRESS_HOLD: 0.35,
+    CUE_DECEPTION_ARM_LURE: 0.35,
+    CUE_IMMUNE_PRE_SHADOW: 0.35,
+    CUE_MEM_INSPECT: 1.00,
+    CUE_PROBE_SCAN: 1.00,
+    CUE_DEEP_PROBE: 1.50,
 }
 
 # Constants shared 1:1 with Rust hearth-fusion::mesh
@@ -752,3 +767,112 @@ def sanitize_alert_role(benign_role: str, exe: str, pid: int, read_proc_exe_fn: 
     if not role and pid > 1:
         role = classify_verified_benign_role(read_proc_exe_fn(pid))
     return role
+
+
+def _mesh_voi_lambda(power: str, strict_mode: bool) -> float:
+    """Return VoI energy price lambda matching Rust `hearth-fusion::mesh::voi`."""
+    if power == "battery":
+        return 0.40 if strict_mode else 0.55
+    return 0.18 if strict_mode else 0.25
+
+
+def compute_deep_probe_voi(
+    log_e: float,
+    u_fast: float,
+    delta_u_exp: float,
+    power: str = "battery",
+    strict_mode: bool = False,
+    gamma: float = 1.60,
+) -> float:
+    """Compute net Value-of-Information for escalating a file to HearthProbe Deep v1.
+
+    Parity formula with Rust `VoiGovernor::try_emit_deep_cue`:
+        (max(0, log_e) + gamma * clamp(u_fast, 0, 1)) * clamp(delta_u_exp, 0, 1) - lambda * 4.50
+    """
+    le = float(log_e) if isinstance(log_e, (int, float)) and not isinstance(log_e, bool) and math.isfinite(log_e) else 0.0
+    uf = float(u_fast) if isinstance(u_fast, (int, float)) and not isinstance(u_fast, bool) and math.isfinite(u_fast) else 0.0
+    du = float(delta_u_exp) if isinstance(delta_u_exp, (int, float)) and not isinstance(delta_u_exp, bool) and math.isfinite(delta_u_exp) else 0.0
+    gm = float(gamma) if isinstance(gamma, (int, float)) and not isinstance(gamma, bool) and math.isfinite(gamma) else 1.60
+    le_pos = max(0.0, le)
+    uf_c = min(max(uf, 0.0), 1.0)
+    du_c = min(max(du, 0.0), 1.0)
+    gm_c = max(0.0, gm)
+    lam = _mesh_voi_lambda(power, bool(strict_mode))
+    return (le_pos + gm_c * uf_c) * du_c - lam * CUE_ENERGY_COST[CUE_DEEP_PROBE]
+
+
+def should_emit_deep_probe(
+    obs: Any,
+    log_e: float,
+    u_fast: float,
+    delta_u_exp: float,
+    power: str,
+    strict_mode: bool,
+) -> bool:
+    """Return True when a static/grey-zone observation justifies a DeepProbe VoI escalation."""
+    if obs is None or not getattr(obs, "independent_physical", True):
+        return False
+    plane = getattr(obs, "plane", "")
+    e_val = sanitize_e_value(getattr(obs, "e_value", 1.0))
+    artifact_ino = sanitize_u64(getattr(obs, "artifact_ino", 0))
+    is_grey_static = plane == PLANE_STATIC and 1.0 <= e_val < 5.0
+    is_uncertain_artifact = artifact_ino > 0 and isinstance(u_fast, (int, float)) and not isinstance(u_fast, bool) and math.isfinite(u_fast) and u_fast > 0.0
+    if not (is_grey_static or is_uncertain_artifact):
+        return False
+    return compute_deep_probe_voi(log_e, u_fast, delta_u_exp, power=power, strict_mode=strict_mode) > 0.0
+
+
+def execute_deep_probe_cue(monitor: Any, target_pid: int) -> None:
+    """Defensively execute a `cue.deep_probe` escalation for `target_pid` without blocking.
+
+    Pins `/proc/<pid>/exe`, skips `(deleted)`/missing/non-regular executables, and safely
+    no-ops when `hearthprobe_deep` is not installed yet.
+    """
+    if isinstance(target_pid, bool) or not isinstance(target_pid, int) or target_pid <= 1:
+        return
+    try:
+        import importlib
+        deep_mod = importlib.import_module("hearthprobe_deep")
+        deep_probe_file = getattr(deep_mod, "deep_probe_file", None)
+    except ImportError:
+        return
+    if not callable(deep_probe_file):
+        return
+    try:
+        proc_exe = os.readlink(f"/proc/{target_pid}/exe")
+    except OSError:
+        return
+    if not proc_exe or "\x00" in proc_exe or proc_exe.endswith(" (deleted)"):
+        return
+    try:
+        st = os.stat(proc_exe)
+    except OSError:
+        return
+    if not stat.S_ISREG(st.st_mode):
+        return
+    target = Path(proc_exe)
+    cb = getattr(monitor, "on_deep_probe_result", None)
+
+    def _run() -> None:
+        try:
+            verdict = deep_probe_file(target)
+        except (OSError, ValueError, RuntimeError, TypeError):
+            return
+        if callable(cb):
+            try:
+                cb(target_pid, target, verdict)
+            except (OSError, ValueError, RuntimeError, TypeError):
+                pass
+
+    submit_deep = getattr(monitor, "submit_deep_probe", None)
+    if callable(submit_deep):
+        try:
+            submit_deep(_run)
+        except (OSError, ValueError, RuntimeError, TypeError):
+            pass
+        return
+    import threading
+    try:
+        threading.Thread(target=_run, name="hearthprobe-deep-cue", daemon=True).start()
+    except (OSError, RuntimeError):
+        pass

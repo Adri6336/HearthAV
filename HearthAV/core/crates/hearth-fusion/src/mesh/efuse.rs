@@ -423,8 +423,8 @@ pub struct EntityState {
     pub planes: [PlaneEvidence; PLANE_COUNT],
     /// Unified exact `f64` keyed (`cause_key > 0`) evidence & dedup ledger (`16` slots).
     pub cause_ring: [CauseSlot; CAUSE_RING_SLOTS],
-    /// Last cue emission timestamp per entity-scoped `CueKind` (`0..7`).
-    pub last_cue_ts: [u64; 7],
+    /// Last cue emission timestamp per entity-scoped `CueKind` (`0..9`).
+    pub last_cue_ts: [u64; 9],
     /// Most recent PID bound to this entity (`0` if none).
     pub last_pid: u32,
     /// Quantized peak fused `log_e * 1000` for NODLINK latch priority protection.
@@ -458,7 +458,7 @@ impl EntityState {
             last_start_ns: 0,
             planes: [PlaneEvidence::default(); PLANE_COUNT],
             cause_ring: [CauseSlot::default(); CAUSE_RING_SLOTS],
-            last_cue_ts: [0; 7],
+            last_cue_ts: [0; 9],
             last_pid: 0,
             peak_log_e_q: 0,
             cause_seq: 0,

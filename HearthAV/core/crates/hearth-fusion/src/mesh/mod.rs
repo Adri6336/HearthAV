@@ -112,6 +112,7 @@ pub const MESH_CUE_CATALOG: &[&str] = &[
     "cue.immune_pre_shadow",
     "cue.deception_arm_lure",
     "cue.freeze_learners",
+    "cue.deep_probe",
 ];
 
 /// Causal handoff edge linking two observations across PID/file/network boundaries.
@@ -788,7 +789,7 @@ impl MeshEngine {
         {
             dst.benign_role = src.benign_role;
         }
-        for idx in 0..7 {
+        for idx in 0..9 {
             if let (Some(&s_ts), Some(d_ts)) = (src.last_cue_ts.get(idx), dst.last_cue_ts.get_mut(idx)) {
                 *d_ts = (*d_ts).max(s_ts);
             }
@@ -1450,6 +1451,26 @@ impl MeshEngine {
                 ) {
                     cues.push(c);
                 }
+            }
+        }
+        if matches!(obs.plane, Plane::Static)
+            && ((1.0..5.0).contains(&obs.e_value) || obs.artifact_ino > 0)
+        {
+            if let Some(c) = self.voi.try_emit_deep_cue(
+                gain_e,
+                0.8,
+                0.8,
+                1.60,
+                ent,
+                voi_ts,
+                obs.plane,
+                obs.pid,
+                lin,
+                obs.artifact_ino,
+                obs.peer_hash,
+                strict_mode,
+            ) {
+                cues.push(c);
             }
         }
         cues
