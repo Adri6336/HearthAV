@@ -162,12 +162,12 @@
       "owner_agent": "Independent Red-Team Auditor",
       "branch": "research/hm2/redteam",
       "title": "Independent Read-Only Red-Team Law 4 Wargame (36+ disjoint probes) uncovers any latent bypass/parity defect",
-      "status": "REVISED",
+      "status": "ACCEPTED",
       "problem": "Authors cannot validate their own security (Law 4).",
       "hypothesis": "Read-only auditor with 0 SHA-256 overlap across dev + Session 7 corpora stress-tests every v2 surface and delivers honest ACCEPT/REVISE/REJECT.",
       "null_hypothesis": "Audit finds unmitigated critical flaws or lacks SHA-256 disjointness proof.",
       "acceptance_criteria": "0 overlap, empty git status HearthAV/, explicit Law 4 verdict.",
-      "vm_evidence": "Round 1 Law 4 audit (REVISE): 46 probes (34 replay + 12 special), 0 SHA-256 overlap vs 68 prior, 28/34 (82.35%) EQ parity, 5 HIGH + 8 MED + 1 LOW (RC-01..RC-14), HearthAV/ untouched."
+      "vm_evidence": "Round 1 Law 4 audit (REVISE -> closed RC-01..RC-14): re-verified 34/34 EQ parity (max |dE|=0.0000), 12/12 special suites PASS, 0 SHA-256 overlap vs 68 prior, HearthAV/ empty."
     },
     {
       "id": "H14",
@@ -175,11 +175,12 @@
       "owner_agent": "Independent Red-Team Auditor",
       "branch": "research/hm2/redteam",
       "title": "Law 5 unseen generalization audit yields unconditional ACCEPT after Blue-Team root-cause hardening",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "Point fixes can mask deeper systemic classes (Law 5).",
       "hypothesis": "After remediating any Round 1 findings, 12+ brand-new unseen generalization probes pass 100% with 0% twin FPR and 100% Rust<->Python parity.",
       "null_hypothesis": "Any unseen generalization probe breaks security, safety, or parity invariants.",
-      "acceptance_criteria": "UNCONDITIONAL ACCEPT across Round 1 + Round 2+ disjoint probes."
+      "acceptance_criteria": "UNCONDITIONAL ACCEPT across Round 1 + Round 2+ disjoint probes.",
+      "vm_evidence": "Rounds 2-3b Law 5 audits (RC2-01..07 & RC3-01..02 closed) -> UNCONDITIONAL ACCEPT: 74 total RT probes, 0 overlap, 70/70 EVSI (0.000000), 12/12 R3 PASS (0 CRIT/HIGH/MED/LOW), 0% FPR, p99=3.34us, RAM=603,392 B."
     }
   ]
 }

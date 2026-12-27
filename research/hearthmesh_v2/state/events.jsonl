@@ -11,3 +11,5 @@
 {"ts": "2026-12-27 22:09:58 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 5 \u00b7 Blue-Team Round 2 Hardening (RC2-01..RC2-07)", "details": {}}
 {"ts": "2026-12-27 22:15:01 UTC", "kind": "BLUE", "actor": "Blue-Team-R2", "message": "Merged 70ec172: RC2-01..RC2-07 fixed, cold ckpt export, packed primary_tactic bits 12..16, Python Tier-0 fast-path fixed, 34/34 R1 + 70/70 EVSI + 42/42 corpus 100% parity", "details": {}}
 {"ts": "2026-12-27 22:15:01 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 6 \u00b7 Round 3 Final Unseen Generalization Audit (Law 5)", "details": {}}
+{"ts": "2026-12-27 22:22:38 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 7 \u00b7 Final M6* Verification Gates (KVM, Rust, eBPF, Docs)", "details": {}}
+{"ts": "2026-12-27 22:22:38 UTC", "kind": "ACCEPT", "actor": "Red-Team-R3b", "message": "UNCONDITIONAL ACCEPT across 74 total disjoint probes (R1 34/34+12/12, R2 70/70 EVSI, R3 12/12, 0 CRIT/HIGH/MED/LOW, p99=3.34us, RAM=603,392 B)", "details": {}}

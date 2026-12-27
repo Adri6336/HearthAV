@@ -2,9 +2,9 @@
   "program": "HearthMesh v2 (Session 14)",
   "subtitle": "Battery-Conscious Cross-Subsystem Orchestration Against Autonomous AI APTs & Novel Malware",
   "status": "RUNNING",
-  "current_phase": "Phase 6 \u00b7 Round 3 Final Unseen Generalization Audit (Law 5)",
+  "current_phase": "Phase 7 \u00b7 Final M6* Verification Gates (KVM, Rust, eBPF, Docs)",
   "started_at": "2026-12-27 21:17:33 UTC",
-  "updated_at": "2026-12-27 22:15:01 UTC",
+  "updated_at": "2026-12-27 22:22:38 UTC",
   "vm_runs": 5,
   "kpis": [
     {
@@ -131,7 +131,7 @@
     {
       "role": "Independent Red-Team Auditor",
       "branch": "research/hm2/redteam",
-      "status": "ACTIVE_R2"
+      "status": "ACCEPT"
     }
   ],
   "git": {
@@ -140,56 +140,68 @@
     "research_branches": [
       {
         "name": "research/hearthmesh-v2",
-        "sha": "cf1f417",
+        "sha": "91a2b25",
         "when": "0 seconds ago",
-        "subject": "fix(hm2): merge Blue-Team Round 2 hardening (RC2-01..RC2-07, live Tier-0 fast-path, cold ckpt export, 0.0000 Py-Rs drift)"
+        "subject": "audit(hm2): merge Round 3b Law 5 sign-off \u2014 UNCONDITIONAL ACCEPT (74 probes, 0 CRIT/HIGH/MED/LOW)"
+      },
+      {
+        "name": "research/hm2/redteam-r3b",
+        "sha": "9cae771",
+        "when": "19 seconds ago",
+        "subject": "audit(hm2): Round 3b final Law 5 Red-Team sign-off (UNCONDITIONAL ACCEPT)"
+      },
+      {
+        "name": "research/hm2/redteam-r3",
+        "sha": "ca4e687",
+        "when": "4 minutes ago",
+        "subject": "audit(hm2): Round 3 Law 5 verification (REVISE: 1 MED RC3-01 [:8] slot cap, 0 CRIT/HIGH)"
       },
       {
         "name": "research/hm2/blue-hardening-r2",
         "sha": "70ec172",
-        "when": "21 seconds ago",
+        "when": "8 minutes ago",
         "subject": "fix(hm2): resolve Round 2 Red-Team RC2-01..RC2-07 with 100% parity"
       },
       {
         "name": "research/hm2/redteam-r2",
         "sha": "5f5b426",
-        "when": "5 minutes ago",
+        "when": "13 minutes ago",
         "subject": "audit(hm2): Round 2 Law 5 unseen generalization red-team audit (REVISE: RC2-01..RC2-07)"
       },
       {
         "name": "research/hm2/blue-hardening",
         "sha": "9bba7fa",
-        "when": "13 minutes ago",
+        "when": "21 minutes ago",
         "subject": "fix(hm2): structurally harden RC-01..RC-14 with 34/34 Round 1 parity"
       },
       {
         "name": "research/hm2/redteam",
         "sha": "827ef0e",
-        "when": "23 minutes ago",
+        "when": "31 minutes ago",
         "subject": "audit(hm2/redteam): Round 1 Law 4 wargame \u2014 REVISE (46 probes, 28/34 EQ parity, RC-01..RC-14)"
       },
       {
         "name": "research/hm2/stream-a",
         "sha": "d5fb70f",
-        "when": "40 minutes ago",
+        "when": "48 minutes ago",
         "subject": "feat(hm2/stream-a): implement HearthMesh v2 Rust core, hearthd orchestration, and eBPF wakeup coalescing"
       },
       {
         "name": "research/hm2/stream-b",
         "sha": "ab33597",
-        "when": "41 minutes ago",
+        "when": "48 minutes ago",
         "subject": "feat(hm2-stream-b): HearthMesh v2 Python mirror, bridge split, push-wake, DeepProbe loop & live bug fixes"
       },
       {
         "name": "research/hm2/corpus",
         "sha": "a3b06fb",
-        "when": "52 minutes ago",
+        "when": "60 minutes ago",
         "subject": "feat(hm2-corpus): add silicon energy model v2, disjoint corpus, baselines, Python/Rust runners"
       },
       {
         "name": "research/hearthprobe-deep-v1",
         "sha": "018e6cd",
-        "when": "74 minutes ago",
+        "when": "82 minutes ago",
         "subject": "feat(hpd1): plug HearthProbe Deep v1 into signing/installer/bundle tests, polish CLI/dialog & update READMEs"
       },
       {
@@ -207,7 +219,7 @@
       {
         "name": "research/quiet-shield-v1",
         "sha": "32ac84c",
-        "when": "9 hours ago",
+        "when": "10 hours ago",
         "subject": "feat(quiet-shield): plug Quiet Shield v1 into check-source/release-sign/purge & update READMEs"
       },
       {
@@ -217,9 +229,15 @@
         "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
       }
     ],
-    "commits_ahead_of_main": 19,
+    "commits_ahead_of_main": 25,
     "recent_commits": [
-      "cf1f417 (HEAD -> research/hearthmesh-v2) fix(hm2): merge Blue-Team Round 2 hardening (RC2-01..RC2-07, live Tier-0 fast-path, cold ckpt export, 0.0000 Py-Rs drift)",
+      "91a2b25 (HEAD -> research/hearthmesh-v2) audit(hm2): merge Round 3b Law 5 sign-off \u2014 UNCONDITIONAL ACCEPT (74 probes, 0 CRIT/HIGH/MED/LOW)",
+      "9cae771 (research/hm2/redteam-r3b) audit(hm2): Round 3b final Law 5 Red-Team sign-off (UNCONDITIONAL ACCEPT)",
+      "574d015 fix(hm2): close Round 3 RC3-01 (CAUSE_RING_SLOTS=16) and RC3-02 (<=128 cluster cap)",
+      "f44046c audit(hm2): merge Round 3 Law 5 Red-Team audit (REVISE: 11/12 pass, 0 CRIT/HIGH, RC3-01 MED, RC3-02 LOW)",
+      "ca4e687 (research/hm2/redteam-r3) audit(hm2): Round 3 Law 5 verification (REVISE: 1 MED RC3-01 [:8] slot cap, 0 CRIT/HIGH)",
+      "f47f653 chore(hm2): advance tracker to Round 3 Final Red-Team audit",
+      "cf1f417 fix(hm2): merge Blue-Team Round 2 hardening (RC2-01..RC2-07, live Tier-0 fast-path, cold ckpt export, 0.0000 Py-Rs drift)",
       "70ec172 (research/hm2/blue-hardening-r2) fix(hm2): resolve Round 2 Red-Team RC2-01..RC2-07 with 100% parity",
       "efc1b61 audit(hm2): merge Round 2 Law 5 Red-Team audit (REVISE: RC2-01..RC2-07, 0 overlap vs 102 prior)",
       "5f5b426 (research/hm2/redteam-r2) audit(hm2): Round 2 Law 5 unseen generalization red-team audit (REVISE: RC2-01..RC2-07)",
