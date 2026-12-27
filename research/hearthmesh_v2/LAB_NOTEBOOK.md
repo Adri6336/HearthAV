@@ -1,8 +1,8 @@
 # HearthMesh v2 (Session 14) — Scientific Lab Notebook
 
-- **Updated:** 2026-12-27 21:52:38 UTC
+- **Updated:** 2026-12-27 22:02:30 UTC
 - **Status:** `RUNNING`
-- **Phase:** Phase 3 · Blue-Team Root-Cause Hardening (RC-01..RC-14)
+- **Phase:** Phase 4 · Round 2 Law 5 Unseen Generalization Red-Team Audit
 - **Branch:** `research/hearthmesh-v2` (`main` untouched)
 - **VM Lab Runs:** `5`
 
