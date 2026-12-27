@@ -2418,8 +2418,8 @@
       "mod_total": 173,
       "pub_cls_doc": 132,
       "pub_cls_total": 247,
-      "pub_fn_doc": 910,
-      "pub_fn_total": 2200
+      "pub_fn_doc": 912,
+      "pub_fn_total": 2202
     },
     "python_modules": 173,
     "python_tests": 152,
@@ -2436,7 +2436,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 524,
+    "root_import_pairs": 525,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -3483,15 +3483,16 @@
       "imported_by": [
         "bash_drawer",
         "desktop_appearance",
+        "setup_plan",
         "voices"
       ],
       "imports": [],
-      "loc": 68,
+      "loc": 79,
       "long_functions": [],
       "name": "desktop_choices",
       "path": "HearthAV/src/desktop_ui/desktop_choices.py",
       "public_classes": 0,
-      "public_functions": 3,
+      "public_functions": 4,
       "rel": "src/desktop_ui/desktop_choices.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -7256,7 +7257,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 116,
+      "loc": 122,
       "long_functions": [],
       "name": "release-sign",
       "path": "HearthAV/packaging/release-sign.py",
@@ -7831,7 +7832,7 @@
         "steam",
         "voices"
       ],
-      "loc": 1996,
+      "loc": 1997,
       "long_functions": [],
       "name": "setup_desktop",
       "path": "HearthAV/src/setup/setup_desktop.py",
@@ -7878,6 +7879,7 @@
       ],
       "imports": [
         "core_alerts",
+        "desktop_choices",
         "events",
         "freshclam_status",
         "guard",
@@ -7891,12 +7893,12 @@
         "steam",
         "voices"
       ],
-      "loc": 863,
+      "loc": 878,
       "long_functions": [],
       "name": "setup_plan",
       "path": "HearthAV/src/setup/setup_plan.py",
       "public_classes": 4,
-      "public_functions": 31,
+      "public_functions": 32,
       "rel": "src/setup/setup_plan.py",
       "runtime_paths": [
         "/var/lib/clamav",
@@ -7905,6 +7907,7 @@
       "so_targets": [],
       "summary": "Installer option models, distro/package planning, progress Guide, and completion summaries.",
       "tests": [
+        "tests/desktop_ui/test_desktop_choices.py",
         "tests/setup/test_hearthsetup_v1.py",
         "tests/setup/test_quiet_shield_1cde.py"
       ],
@@ -13508,7 +13511,7 @@
         },
         {
           "kind": "conditional",
-          "line": 1984,
+          "line": 1985,
           "target": "src/setup/setup_ui.py"
         }
       ],
@@ -13520,7 +13523,7 @@
         {
           "kind": "module",
           "line": 18,
-          "target": "src/audit_policy/guard.py"
+          "target": "src/desktop_ui/desktop_choices.py"
         },
         {
           "kind": "module",
@@ -13530,66 +13533,71 @@
         {
           "kind": "module",
           "line": 20,
-          "target": "src/desktop_ui/installer_tui_term.py"
+          "target": "src/audit_policy/guard.py"
         },
         {
           "kind": "module",
           "line": 21,
-          "target": "src/setup/setup_apt.py"
+          "target": "src/desktop_ui/installer_tui_term.py"
         },
         {
           "kind": "module",
           "line": 22,
-          "target": "src/setup/setup_core.py"
+          "target": "src/setup/setup_apt.py"
         },
         {
           "kind": "module",
           "line": 23,
-          "target": "src/setup/setup_platform.py"
+          "target": "src/setup/setup_core.py"
         },
         {
           "kind": "module",
           "line": 24,
-          "target": "src/setup/setup_rollback.py"
+          "target": "src/setup/setup_platform.py"
         },
         {
           "kind": "module",
           "line": 25,
-          "target": "src/desktop_ui/steam.py"
+          "target": "src/setup/setup_rollback.py"
         },
         {
           "kind": "module",
           "line": 26,
-          "target": "src/desktop_ui/voices.py"
+          "target": "src/desktop_ui/steam.py"
         },
         {
           "kind": "module",
           "line": 27,
+          "target": "src/desktop_ui/voices.py"
+        },
+        {
+          "kind": "module",
+          "line": 28,
           "target": "src/scanning/freshclam_status.py"
         },
         {
           "kind": "deferred",
-          "line": 524,
+          "line": 525,
           "target": "src/audit_policy/preferences.py"
         },
         {
           "kind": "deferred",
-          "line": 525,
+          "line": 526,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 739,
+          "line": 754,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 760,
+          "line": 775,
           "target": "src/audit_policy/core_alerts.py"
         },
         {
           "kind": "deferred",
-          "line": 849,
+          "line": 864,
           "target": "src/audit_policy/core_alerts.py"
         }
       ],
@@ -14850,6 +14858,11 @@
           "kind": "module",
           "line": 17,
           "target": "src/desktop_ui/voices.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 190,
+          "target": "src/setup/setup_plan.py"
         }
       ],
       "role": "test"
@@ -18768,6 +18781,11 @@
         {
           "kind": "runpy",
           "line": 234,
+          "target": "packaging/release-sign.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 251,
           "target": "packaging/release-sign.py"
         }
       ],

@@ -648,7 +648,7 @@
     {
       "dir": "research/luna_tui_installer_v1",
       "name": "LunaTUI v1 Dynamic Windowed Luna XP Terminal Installer (Session 15)",
-      "status": "graduated-branch",
+      "status": "graduated",
       "report": "research/papers/2026-12-27_HEARTHAV_LUNATUI_V1_DYNAMIC_WINDOWED_INSTALLER_PAPER.md",
       "target_subsystems": [
         "desktop_ux"

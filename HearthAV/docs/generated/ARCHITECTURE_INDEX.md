@@ -24,7 +24,7 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **173** (147,394 LOC) / **152** test suites |
+| Root Python Modules (non-test / test) | **173** (147,427 LOC) / **152** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (153,399 LOC across 221 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **116** `SEC(...)` hooks / **38** ABI static asserts |
@@ -158,7 +158,7 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | Module | LOC | Subsystem | Longest Functions (>= 300 LOC) |
 | :--- | :---: | :--- | :--- |
 | [`monitor.py`](../../src/monitoring/monitor.py) | **1,997** | `monitoring_response` | — |
-| [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,996** | `desktop_ux` | — |
+| [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,997** | `desktop_ux` | — |
 | [`hearth_immune.py`](../../src/immune/hearth_immune.py) | **1,983** | `hearth_immune` | [`handle_signal`](../../src/immune/hearth_immune.py#L1014-L1360) (347) |
 | [`guard.py`](../../src/audit_policy/guard.py) | **1,980** | `audit_policy_integrity` | — |
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | **1,962** | `bash_inspector` | — |

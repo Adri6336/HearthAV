@@ -15,6 +15,7 @@ import subprocess
 import sys
 import textwrap
 
+import desktop_choices
 import guard
 from guard import check_folder
 import installer_tui_term
@@ -606,6 +607,20 @@ def add_protection_args(parser):
         action="store_true",
         help="skip installing the /etc/sysctl.d/90-hearthav-quiet-shield.conf drop-in",
     )
+    parser.add_argument(
+        "--desktop-theme",
+        choices=("xp", "classic"),
+        default=None,
+        help="default desktop theme on fresh install (xp or classic; upgrades keep saved theme)",
+    )
+
+
+def seed_default_desktop_theme(args=None):
+    """Seed ~/.config/hearthav/theme to Luna XP on fresh installs without overwriting saved themes."""
+    theme = getattr(args, "desktop_theme", None) or desktop_choices.DEFAULT_INSTALLED_THEME
+    with suppress(OSError, ValueError):
+        return desktop_choices.seed_installed_theme(theme)
+    return False
 
 
 def apply_quiet_shield_args(

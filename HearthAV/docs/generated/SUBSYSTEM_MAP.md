@@ -93,7 +93,7 @@ flowchart LR
 | [`desktop.py`](../../src/desktop_ui/desktop.py) | 1406 | 0 | 19 | `subproc` | 15 | GTK desktop console. Heavy reads and scanning stay out of the GTK event loop. |
 | [`desktop_appearance.py`](../../src/desktop_ui/desktop_appearance.py) | 430 | 1 | 5 | — | 1 | Per-user desktop appearance and sound controls, independent of protection drafts. |
 | [`desktop_authority.py`](../../src/desktop_ui/desktop_authority.py) | 79 | 1 | 4 | — | 0 | Thin GTK 3 Hardware Authority & SSH-SK Readiness card for the Advanced settings page. |
-| [`desktop_choices.py`](../../src/desktop_ui/desktop_choices.py) | 68 | 3 | 0 | — | 3 | Small local presentation choices, separate from the protection policy and its ledger. |
+| [`desktop_choices.py`](../../src/desktop_ui/desktop_choices.py) | 79 | 4 | 0 | — | 3 | Small local presentation choices, separate from the protection policy and its ledger. |
 | [`desktop_network.py`](../../src/desktop_ui/desktop_network.py) | 636 | 1 | 2 | `subproc` | 0 | Network firewall, VPN, HearthWall, and per-app permission controls for desktop. |
 | [`desktop_processes.py`](../../src/desktop_ui/desktop_processes.py) | 694 | 2 | 4 | — | 0 | GTK 3 progressive-disclosure Processes inspection page (HearthProc v1). |
 | [`desktop_review.py`](../../src/desktop_ui/desktop_review.py) | 1009 | 1 | 9 | — | 0 | Activity table, investigation review, decision, quarantine, and restore views for desktop. |
@@ -114,8 +114,8 @@ flowchart LR
 | [`setup_bootloader.py`](../../src/setup/setup_bootloader.py) | 664 | 1 | 1 | — | 1 | GRUB, kernel-cmdline BPF LSM configuration, HearthWall mode checks, and user autostart cleanup. |
 | [`setup_core.py`](../../src/setup/setup_core.py) | 1559 | 4 | 0 | `subproc` | 8 | One isolated administrator transaction for the desktop edition of the unified core. |
 | [`setup_deb.py`](../../src/setup/setup_deb.py) | 550 | 1 | 2 | `subproc` | 0 | Strict bounded .deb archive verification and offline/Rescue package staging helpers. |
-| [`setup_desktop.py`](../../src/setup/setup_desktop.py) | 1996 | 1 | 20 | `subproc` | 18 | Install, update or remove HearthAV for your desktop account. |
-| [`setup_plan.py`](../../src/setup/setup_plan.py) | 863 | 2 | 13 | `subproc` | 2 | Installer option models, distro/package planning, progress Guide, and completion summaries. |
+| [`setup_desktop.py`](../../src/setup/setup_desktop.py) | 1997 | 1 | 20 | `subproc` | 18 | Install, update or remove HearthAV for your desktop account. |
+| [`setup_plan.py`](../../src/setup/setup_plan.py) | 878 | 2 | 14 | `subproc` | 3 | Installer option models, distro/package planning, progress Guide, and completion summaries. |
 | [`setup_platform.py`](../../src/setup/setup_platform.py) | 555 | 3 | 0 | `subproc` | 1 | Universal Linux distro/bootloader/privilege matrix and battery-aware build governor. |
 | [`setup_rollback.py`](../../src/setup/setup_rollback.py) | 137 | 2 | 1 | `subproc` | 1 | Compensating actions for the source and desktop installers. Run as the desktop user. |
 | [`setup_selfprotect.py`](../../src/setup/setup_selfprotect.py) | 1553 | 0 | 0 | — | 1 | Progressive P0-P5 self-protection ratchet, anti-APT disarm auth, crash-safe fsync commits & zero-orphan receipts. |
@@ -407,7 +407,7 @@ flowchart LR
 | [`installer.py`](../../packaging/installer.py) | 624 | 0 | 6 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |
 | [`package.py`](../../packaging/package.py) | 376 | 1 | 1 | `subproc` | 6 | Build an unprivileged, script-free Debian package for one audited inventory. |
 | [`portable.py`](../../packaging/portable.py) | 342 | 4 | 2 | `FFI` `subproc` | 9 | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
-| [`release-sign.py`](../../packaging/release-sign.py) | 116 | 0 | 0 | `subproc` | 2 | Sign or verify this release's SHA256SUMS using OpenSSL 3 and an independent public-key pin. |
+| [`release-sign.py`](../../packaging/release-sign.py) | 122 | 0 | 0 | `subproc` | 2 | Sign or verify this release's SHA256SUMS using OpenSSL 3 and an independent public-key pin. |
 
 ## Python payloads and service entrypoints
 

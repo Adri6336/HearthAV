@@ -1879,6 +1879,7 @@ def main(guide, args):
         install(guide, kind, plans, before, options, offline_info=off_info)
     else:
         install(guide, kind, plans, before, options)
+    setup_plan.seed_default_desktop_theme(args)
     _source_result(options)
     try:
         return _report_completion(guide, options, installed, steam_os)

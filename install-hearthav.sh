@@ -246,7 +246,10 @@ if [[ $EUID -eq 0 ]]; then
 fi
 
 if [[ ! -f "$HEARTH_DIR/src/setup/setup_desktop.py" || ! -f "$HEARTH_DIR/src/setup/setup_apt.py" || ! -f "$HEARTH_DIR/src/setup/setup_rollback.py" ||
-      ! -f "$HEARTH_DIR/src/setup/gate_eligibility.py" || ! -f "$HEARTH_DIR/packaging/build-setup.py" || ! -f "$HEARTH_DIR/src/offline_rescue/rescue_iso.py" || ! -f "$TUI_PY" ]]; then
+      ! -f "$HEARTH_DIR/src/setup/gate_eligibility.py" || ! -f "$HEARTH_DIR/packaging/build-setup.py" || ! -f "$HEARTH_DIR/src/offline_rescue/rescue_iso.py" ||
+      ! -f "$HEARTH_DIR/src/desktop_ui/installer_tui_term.py" || ! -f "$HEARTH_DIR/src/desktop_ui/installer_tui_luna.py" ||
+      ! -f "$HEARTH_DIR/src/desktop_ui/installer_tui_compositor.py" || ! -f "$HEARTH_DIR/src/desktop_ui/installer_tui_wm.py" ||
+      ! -f "$HEARTH_DIR/src/desktop_ui/installer_tui_session.py" || ! -f "$TUI_PY" ]]; then
     fail "Could not find HearthAV source files under $HEARTH_DIR. Run this script from the cloned HearthAV repository."
 fi
 
@@ -1956,7 +1959,7 @@ arch, os_id, os_ver = sys.argv[2], sys.argv[3], sys.argv[4]
 h = hashlib.sha256()
 h.update(f"env:{arch}:{os_id}:{os_ver}:{sys.version_info[0]}.{sys.version_info[1]}\0".encode())
 PRUNE = {"target", "__pycache__", ".git", "node_modules"}
-for script_name in ("packaging/build-offline.py", "packaging/build-setup.py", "packaging/build-core.py", "src/setup/gate_eligibility.py", "src/setup/setup_apt.py", "src/setup/setup_rollback.py", "src/setup/setup_platform.py", "src/setup/setup_selfprotect.py", "src/offline_rescue/rescue_iso.py", "src/offline_rescue/crossview_snap.py", "src/offline_rescue/tpm2_lsk.py", "src/offline_rescue/rescue_power_therm.py", "src/offline_rescue/rescue_provenance.py", "src/offline_rescue/rescue_pipeline.py", "src/scanning/hearthprobe_deep_rules.py", "src/scanning/hearthprobe_deep_stream.py", "src/scanning/hearthprobe_deep.py", "src/monitoring/hearth_mesh_rules.py", "src/monitoring/hearth_mesh_bridge.py", "src/monitoring/hearth_mesh.py"):
+for script_name in ("packaging/build-offline.py", "packaging/build-setup.py", "packaging/build-core.py", "src/setup/gate_eligibility.py", "src/setup/setup_apt.py", "src/setup/setup_rollback.py", "src/setup/setup_platform.py", "src/setup/setup_selfprotect.py", "src/offline_rescue/rescue_iso.py", "src/offline_rescue/crossview_snap.py", "src/offline_rescue/tpm2_lsk.py", "src/offline_rescue/rescue_power_therm.py", "src/offline_rescue/rescue_provenance.py", "src/offline_rescue/rescue_pipeline.py", "src/scanning/hearthprobe_deep_rules.py", "src/scanning/hearthprobe_deep_stream.py", "src/scanning/hearthprobe_deep.py", "src/monitoring/hearth_mesh_rules.py", "src/monitoring/hearth_mesh_bridge.py", "src/monitoring/hearth_mesh.py", "src/desktop_ui/installer_tui_term.py", "src/desktop_ui/installer_tui_luna.py", "src/desktop_ui/installer_tui_compositor.py", "src/desktop_ui/installer_tui_wm.py", "src/desktop_ui/installer_tui_session.py", "src/desktop_ui/installer_tui.py"):
     p = root / script_name
     if p.is_file() and not p.is_symlink():
         h.update(script_name.encode() + b"\0" + p.read_bytes() + b"\0")
@@ -4064,6 +4067,7 @@ SETUP_ARGS=()
 [[ $OPT_IMMUNE -eq 1 ]]     && SETUP_ARGS+=(--immune-heal)      || SETUP_ARGS+=(--no-immune-heal)
 [[ $OPT_DESKTOP -eq 1 ]]    && SETUP_ARGS+=(--desktop-shortcut) || SETUP_ARGS+=(--no-desktop-shortcut)
 [[ $OPT_WATCH -eq 1 ]]      && SETUP_ARGS+=(--autostart)        || SETUP_ARGS+=(--no-autostart)
+SETUP_ARGS+=(--desktop-theme "$TUI_THEME")
 
 EFFECTIVE_GATE="off"
 GATE_SKIPPED_WARNING=""

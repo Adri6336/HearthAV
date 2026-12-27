@@ -265,7 +265,7 @@ HearthAV installs from this repository using `install-hearthav.sh`. Keep your co
 
     *(No `git` installed? Click the green **Code → Download ZIP** button at the top of this page, unzip the folder, right-click inside it, choose **Open in Terminal**, and run `bash -p install-hearthav.sh`.)*
 
-3. **Review your options:** An interactive menu opens with calm Quiet Shield defaults selected (**Enhanced monitoring** starts off to save battery, while **HearthImmune**, **HearthWall**, **HearthGate**, and desktop-safe kernel hardening start on; upgrades preserve any prior opt-outs). Type a number to toggle any item. For alerts only (no automatic file moves or pauses), turn off **Quarantine confirmed downloads** and **Pause matching apps**. Press **Enter** on a blank line to install, or type **Q** and press **Enter** to quit.
+3. **Review your options:** An interactive **Luna XP windowed terminal installer (`LunaTUI v1`)** opens with calm Quiet Shield defaults selected (**Enhanced monitoring** starts off to save battery, while **HearthImmune**, **HearthWall**, **HearthGate**, and desktop-safe kernel hardening start on; upgrades preserve any prior opt-outs). Navigate with the **keyboard focus ring** (`Tab`/`Shift+Tab`, arrow keys, `Space` to toggle, `Enter` to install, `Q`/`Esc` to quit) or **battery-safe mouse controls** (click checkboxes/buttons, drag titlebar to move, drag `◢` to resize, `[□]` maximize/restore, scroll wheel — `0` idle/hover wakeups on battery), or type option numbers directly. For alerts only (no automatic file moves or pauses), turn off **Quarantine confirmed downloads** and **Pause matching apps**. Fresh installs start HearthAV in the **Luna XP** desktop theme (pass `--theme classic` to start in Hearth Classic; upgrades keep your saved theme).
 4. **Enter your password when Linux asks and wait for the self-test:** Downloading the first threat database and building the scanner can take several minutes. Once the built-in harmless test scan passes, the [Orbit welcome chime](HearthAV/system/orbit.wav) plays once (unless muted) and **HearthAV** appears in your Applications menu.
 
 <p align="center">
@@ -303,11 +303,18 @@ HearthAV installs from this repository using `install-hearthav.sh`. Keep your co
 * Install or rebuild Rescue later: `./install-hearthav.sh --install-rescue`
 * Uninstall while keeping scan history and quarantine: `./install-hearthav.sh --uninstall`
 * Full uninstall (removes history, quarantine, caches, and reverts HearthAV's BPF LSM boot setting): `./install-hearthav.sh --purge`
-* Terminal helpers: `--ascii` for plain text borders, `NO_COLOR=1 ./install-hearthav.sh` for monochrome, `--verbose` for raw build output. In a short window, type `>` or `<` and press **Enter** to change pages.
+* Terminal helpers: `--theme xp|classic` (default `xp` Luna XP windowed installer & default fresh-install desktop skin; `--theme classic` switches both), `--auto-size-terminal` (opt-in allowlisted `CSI 8 t` outer resize), `--ascii` for plain text borders, `NO_COLOR=1 ./install-hearthav.sh` for monochrome, `--verbose` for raw build output. Gracefully adapts across `T4 → T0` terminal tiers (Kitty/Sixel raster, TrueColor half-blocks + procedural Bliss hills, Bayer-dithered 256c, pure 7-bit ASCII on `TERM=linux`, and plain text). In a short window, type `>` or `<` and press **Enter** to change pages.
 * **Automatic Rescue ISO:** On supported `x86_64` APT desktops with UEFI and `systemd-boot`, installing Rescue saves **`~/HearthAV-Rescue/HearthAV-Rescue-amd64.iso`** and its SHA-256 checksum without touching USB drives.
 * **APT sources:** `--check` shows which system archive file setup uses (checking `/etc/apt/sources.list.d/system.sources` first on Pop!_OS). Setup skips third-party repository files and leaves system APT settings alone.
 * **Safe rollback & crash safety (`HearthSetup v1`):** Every seal, generation receipt, unit, and bootloader edit uses crash-safe atomic commits (`fsync(file) → replace → fsync(parent_dir)`) with `O_NOFOLLOW` descriptor checks and an outer `flock` mutex. If setup fails or you cancel, wait for cleanup to finish—setup restores the previous app, shortcuts, core, monitor settings, and Rescue ISO, and writes sanitized logs to `~/.local/state/hearthav-desktop/install.log`.
 * **Progressive self-protection (`P0 → P5`) & battery optimization (`HearthSetup v1`):** Self-protection automatically strengthens as capabilities install—starting with shell bootstrap quarantine (`bash -p` re-exec, stripped `PATH`/env, ancestor `.cargo/config` isolation), moving through root-owned seals and receipts (`P1–P2`), enabling **`guarded` eBPF LSM** on supported desktops (`18` kernel LSM hooks, `512`-slot frozen `protected_disk` + `O_PATH`-verified sibling process protection at `P3`), feeding tamper alerts into **`HearthMesh` `Plane::Integrity`** (`P4`), and pairing with **HearthAV Rescue** (`P5`). A root-sealed incremental Cargo cache and USB-C PD/battery concurrency governor cut minor-update energy **`742×`** (`8,117 J → 10.9 J`), adaptive terminal rendering (`TrueColor → 256 → 16 → Mono`, `LC_ALL=C` auto-ASCII, full C1/DCS/Bidi sanitization) runs at **`0` idle wakeups/hr** via `SIGWINCH`, and steady-state kernel self-protection uses **`0.019 J/hr`** (`0` idle wakes/hr).
+
+</details>
+
+<details>
+<summary><b>LunaTUI v1 benchmarks, 2-round Red-Team audit (72 disjoint probes) &amp; research paper</b></summary>
+
+* Benchmarked inside an air-gapped Linux 6.8 KVM VM (`89`-item canonical corpus), **`LunaTUI v1`** raised the 8-metric terminal UX/security composite from `15.90%` (`C0`) to **`100.00%`** (`M6_FINAL`: env-quarantine-proof `DA1`-sentinel probing `p99 = 1.086 ms` with `0` leaked bytes, `19.31×` differential byte reduction with `DEC ?2026h..l` and `1` atomic `os.write()`/frame, cold LUT Bliss meadow `0.782 ms` median at `120×36`, `≥ 5.86:1` min WCAG contrast with zero green on danger/warning recovery, live `cmd_run()` `SIGWINCH` reflow `1,500 → 5.406 ms p99` [`277.5×`↓], `0` idle wakes/hr, `0` DC hover wakes/1,000 sweeps via `?1002h`, and hardened `0600` `SO_PEERCRED` `installer_tui_session.py`). Two SHA-256-disjoint independent Red-Team rounds (`48` R1 + `24` unseen R2 probes, `161` unique items, `0` overlap) surfaced and closed **`RC-01`–`RC-12`** and **`RC2-01`–`RC2-06`**. See the [LunaTUI v1 Research Paper](research/papers/2026-12-27_HEARTHAV_LUNATUI_V1_DYNAMIC_WINDOWED_INSTALLER_PAPER.md) and [HearthAV Research Hub](research/README.md).
 
 </details>
 
@@ -361,7 +368,7 @@ Unzip the gallery and open **HearthAV-Bash-Inspector.html** in your browser. Cho
 
 ### Choose your look and sounds
 
-HearthAV starts with **Hearth Classic**. Pick any combination you like, or try one of these pairings. Select an artwork title to see the full picture.
+Fresh installs start with **Luna XP** (and matching **Rolling hills** artwork); upgrades preserve your saved theme. Pick any combination you like, or try one of these pairings. Select an artwork title to see the full picture.
 
 | Theme | Artwork | Sound bank |
 | --- | --- | --- |
