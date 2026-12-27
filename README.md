@@ -10,6 +10,7 @@
     <a href="#install-hearthav"><b>Install HearthAV</b></a> ·
     <a href="#what-hearthav-does">What It Does</a> ·
     <a href="#day-to-day-use">Day-to-Day Use</a> ·
+    <a href="#personalize-hearthav">Personalization</a> ·
     <a href="#limits">Limits</a> ·
     <a href="end-user%20HearthAV%20whitepaper.pdf">Plain-English Whitepaper (PDF)</a> ·
     <a href="#for-administrators-and-developers">For Developers</a>
@@ -72,7 +73,7 @@ When you copy a terminal command on a supported 64-bit Intel/AMD Linux desktop, 
 
 <p align="center">
   <img src="HearthAV/docs/images/HearthAV-Bash.png" alt="HearthAV Bash Inspector drawer flagging a critical multi-threat command with TLS Certificate Grade F, Blast radius and safer alternative, 5-axis A-F rating, numbered plain-English steps, an opt-in Inspect remote chain and cert button, and a green Discard command button" width="420"><br>
-  <sub>Bash Inspector breaking down a copied download-and-persist command locally—showing TLS certificate grade, blast radius, safer alternative, risk-prioritized steps, and opt-in remote chain inspection before anything can run.</sub>
+  <sub>Bash Inspector showing a critical warning in Hearth Classic. <a href="#compare-bash-inspector-themes">Compare all seven themes</a>.</sub>
 </p>
 
 <details>
@@ -249,12 +250,55 @@ Keep any flagged file closed while you check **Activity**. Clicking **Quarantine
 
 To get a second opinion from a friend or an AI assistant, select a finding in **Activity** or **Investigate** and click **Export…** to save a single owner-only `.txt` detection report. HearthAV never uploads that file; check it for private folder names before sharing. If you run a local AI client, HearthAV also offers an optional read-only MCP server (`hearthav mcp`) that strips filenames, folder paths, and raw messages by default.
 
-To change or mute notification chimes, open **Protection → Notification sounds**. You can pick a sound bank (**First Light**, **Polished Alloy**, or **Silent**) and choose whether to hear **All alerts & status**, **Critical alerts only**, or **Silent**.
-
 <p align="center">
   <img src="HearthAV/docs/images/HearthAV-Activity.png" alt="HearthAV Activity window showing HearthProbe v5 credential theft and ransomware encryption findings, a ClamAV signature match, a specific possible archive bomb limit, HearthProbe analysis source attribution, plain-English guidance, and Investigate, Export, Quarantine, Mark safe, Dismiss, and Restore buttons" width="840"><br>
   <sub>Reviewing HearthProbe and ClamAV findings in Activity—showing specific threat categories, clear incomplete-scan reasons, plain-English guidance, and one-click Quarantine, Restore, and local report export.</sub>
 </p>
+
+---
+
+## Personalize HearthAV
+
+Open **Tools → Appearance** to choose a theme, artwork and sounds. HearthAV saves each choice immediately for your account. Switching themes leaves your sound and protection settings alone.
+
+### Compare Bash Inspector themes
+
+All seven panels show the same simulated review of a command that copies two photos into an album. When you change themes, Bash Inspector uses the new colors on your next review. An open review keeps its colors until you close it.
+
+[![Bash Inspector showing the same photo-copy steps in Hearth Classic, Frutiger Aero, Neon, Desktop 98, Tangerine, Midnight Hi-Fi and Luna XP](HearthAV/docs/images/HearthAV-Inspector-Themes.png)](HearthAV/docs/images/HearthAV-Inspector-Themes.png)
+
+[View the full-size comparison](HearthAV/docs/images/HearthAV-Inspector-Themes.png) · [Get the interactive gallery (ZIP, 7.1 MB)](research/personalization/reports/HearthAV-Bash-Inspector.zip)
+
+Unzip the gallery and open **HearthAV-Bash-Inspector.html** in your browser. Choose **Compare two** to put any pair side by side. Try all six sample verdicts or select a panel to zoom in. The gallery works offline without reading your clipboard or running commands.
+
+### Choose your look and sounds
+
+HearthAV starts with **Hearth Classic**. Pick any combination you like, or try one of these pairings. Select an artwork title to see the full picture.
+
+| Theme | Artwork | Sound bank |
+| --- | --- | --- |
+| Hearth Classic | [Cast enamel](HearthAV/system/scene-classic.jpg) | First Light |
+| Frutiger Aero | [Morning dew](HearthAV/system/scene-aero.jpg) | Dew Drop |
+| Neon | [Liquid chrome](HearthAV/system/scene-y2k.jpg) | Pixel Flash |
+| Desktop 98 | [Home key](HearthAV/system/scene-desk98.jpg) | Dial Tone |
+| Tangerine | [MiniDisc](HearthAV/system/scene-tangerine.jpg) | Jelly Keys |
+| Midnight Hi-Fi | [Receiver](HearthAV/system/scene-hifi.jpg) | Silver Disc |
+| Luna XP | [Rolling hills](HearthAV/system/scene-xp.jpg) | Daybreak |
+
+**Artwork** can follow your theme or stay fixed on a favorite picture. **Use as background** is off by default. Turn it on to extend the picture behind the panels. HearthAV remembers your choice across themes. Choose **Original shield** to hide the picture entirely.
+
+In **Sound effects**, preview any of 21 events, choose from eight sound banks and adjust the volume. You can give individual events their own sounds, choose **Critical alerts only** or set the main bank to **Silent**.
+
+For a Windows XP feel, select **Luna XP**, set **Artwork** to **Match theme** and press **Use Daybreak**. [Listen to four Daybreak chimes](research/personalization/reports/daybreak.wav) or [compare five versions of the scan completion sound](research/personalization/reports/scan-finished.wav).
+
+<details>
+<summary>See the theme picker with Luna XP selected</summary>
+
+![The seven theme tiles, matching artwork, unchecked Use as background option and Daybreak sound bank](HearthAV/docs/images/HearthAV-Appearance.png)
+
+</details>
+
+[Read the full appearance and sound guide](HearthAV/docs/guides/APPEARANCE.md)
 
 ---
 

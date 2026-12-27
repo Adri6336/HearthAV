@@ -81,7 +81,7 @@ def admin(program, *args, data=None, discard=False):
 def trusted_package(expected):
     require(isinstance(expected, str) and re.fullmatch("[0-9a-f]{64}", expected),
             "Supply --sha256 with a trusted package SHA-256 from the release.")
-    blob = guard.read_file(package.PACKAGE, 4*1024**2)
+    blob = guard.read_file(package.PACKAGE, package.MAX_PACKAGE_BYTES)
     require(guard.sha(blob) == expected, "Checksum mismatch. No installation attempted.")
     package.validate(blob)
     return blob

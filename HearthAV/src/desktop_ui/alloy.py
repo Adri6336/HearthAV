@@ -496,14 +496,23 @@ def shield(size):
     return _svg_image(svg_pixbuf(body, size, round(size*152/180), "180 152"), "security-high")
 
 
+def portrait(size):
+    """A desktop scene can replace this emblem. Other surfaces keep the original shield."""
+    frame = style(Gtk.Box(), "portrait")
+    edge = style(Gtk.Box(), "fade")
+    frame.pack_start(edge, True, True, 0)
+    edge.add(shield(size))
+    return frame
+
+
 class Scope:
     """An on-demand waveform display shared by the desktop and Rescue."""
 
-    def __init__(self):
+    def __init__(self, *, artwork=False):
         self.view = style(Gtk.Box(), "bezel")
         screen = style(Gtk.Box(spacing=12), "screen")
         self.view.pack_start(screen, True, True, 0)
-        screen.add(shield(128))
+        screen.add(portrait(128) if artwork else shield(128))
         readout = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, border_width=10)
         screen.pack_start(readout, True, True, 0)
 
@@ -532,12 +541,15 @@ class Scope:
         self.request = None
         self.stop()
 
-    def load(self, bank, cue):
+    def load(self, bank, cue, volume="100"):
         """Decode only on selection. Ignore results for choices that were replaced."""
         self.stop()
-        if self.signal and self.selection == (bank, cue):
+        self.status.get_style_context().remove_class("rose" if bank != "light" else "glow")
+        style(self.status, "rose" if bank == "light" else "glow")
+        ink = self.status.get_style_context().get_color(self.status.get_state_flags()).to_string()
+        if self.signal and self.selection == (bank, cue, volume, ink):
             return
-        self.selection = (bank, cue)
+        self.selection = (bank, cue, volume, ink)
         self.request = request = object()
         self.signal = None
         self.size = None
@@ -545,8 +557,6 @@ class Scope:
         self.clock.set_text("")
         self.peak.set_text("")
         self.bank_name.set_text(voices.BANKS[bank].partition("·")[0].strip().upper())
-        self.status.get_style_context().remove_class("rose" if bank != "light" else "glow")
-        style(self.status, "rose" if bank == "light" else "glow")
         if bank == "off":
             self.status.set_text("■  MUTED")
             return
@@ -563,12 +573,12 @@ class Scope:
             self.status.set_text("■  PLAYING" if self.handle else "■  READY")
             path = "".join(f"M{2*i} {60-h}h1.55v{2*h}h-1.55Z" for i, h in enumerate(bars))
             pixbufs = tuple(svg_pixbuf(f'<path d="{path}" fill="{color}"/>', 480, 120)
-                            for color in ("#ffacaa" if bank == "light" else "#ff9154", "#fff6d9"))
+                            for color in (ink, "#fff6d9"))
             self.signal = pixbufs if all(p is not None for p in pixbufs) else None
             self.resize(self.plot, self.plot.get_allocation())
 
         def read():
-            GLib.idle_add(ready, voices.waveform(bank, cue))
+            GLib.idle_add(ready, voices.waveform(bank, cue, volume=volume))
 
         threading.Thread(target=read, daemon=True).start()
 

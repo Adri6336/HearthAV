@@ -156,6 +156,9 @@ def format_depends(dependencies, *, bytecode=False, version_info=None):
 CLAMAV_MIN = clamav_floor()
 CLAMAV_PKG = clamav_runtime_package(allow_subprocess=False)
 PACKAGE = (ROOT / "prebuilt" if (ROOT / "prebuilt").is_dir() else ROOT) / f"hearthav_{guard.RELEASE}_{ARCH}.deb"
+# Total compressed .deb including the desktop sound banks and stills. Each
+# installed file retains the independent (smaller) guard.MAX limit.
+MAX_PACKAGE_BYTES = 12 * 1024**2
 DEPENDENCIES = {"python3":"3.10", "python3-gi":"", "gir1.2-gtk-3.0":"", "librsvg2-common":"", "systemd":"249",
                 CLAMAV_PKG:CLAMAV_MIN, "clamav":CLAMAV_MIN, "clamav-freshclam":CLAMAV_MIN, "libnotify-bin":""}
 if guard.LSM:
@@ -360,7 +363,7 @@ def build(destination=PACKAGE):
         subprocess.run(["/usr/bin/dpkg-deb", "--root-owner-group", "-Zxz", "-z6",
                         "--build", root, out], check=True,
                        env={"PATH":"/usr/bin:/bin", "LC_ALL":"C", "SOURCE_DATE_EPOCH":EPOCH})
-        blob = out.read_bytes()
+        blob = guard.read_file(out, MAX_PACKAGE_BYTES)
         validate(blob)
         with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as temp_file:
             temp_file.write(blob)

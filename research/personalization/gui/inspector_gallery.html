@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="{{icon}}">
+<title>HearthAV · Bash inspector gallery</title>
+<style>
+* { box-sizing:border-box }
+:root { font:16px/1.4 Inter, "Segoe UI", system-ui, sans-serif; color:#192335; background:#eef1f5; --edge:#cbd2dd; --quiet:#4b5a70; --paper:#fff }
+body,h1,p { margin:0 }
+header,main { width:min(1824px,93%); margin:auto }
+header,.switches,.heading,.strip,.toolbar,.dialog-row,.selector,.name,.foot { display:flex; align-items:center }
+header,.strip,.heading,.dialog-row,.foot { justify-content:space-between; gap:1rem }
+header { padding:1.55rem 0 1.3rem; border-bottom:1px solid var(--edge); flex-wrap:wrap }
+h1 { display:flex; align-items:center; gap:.75rem; font-size:clamp(1.28rem, 2.25vw, 2.1rem); line-height:1.2; font-weight:720; letter-spacing:-.04em }
+h1 img { width:1.36em } h1 span { color:#9aa6b5; font-weight:400 }
+h1 strong { font-weight:520 }
+button,select,a { font:inherit; color:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent }
+button,select { background:var(--paper); border:1px solid var(--edge); border-radius:.55rem }
+button:focus-visible,a:focus-visible,select:focus-visible { outline:3px solid #00519c; outline-offset:4px }
+button,select,.save { min-height:2.55rem; padding:.6rem .92rem; font-size:.92rem; font-weight:610 }
+button:hover,select:hover,.save:hover { background:#f8fafc; border-color:#818c9b }
+button[aria-pressed=true] { background:#1a2639; color:var(--paper); border-color:#1a2639 }
+button svg,.save svg { width:1.25em; height:1.25em; stroke:currentColor; stroke-width:1.8; fill:none; stroke-linecap:round; stroke-linejoin:round }
+.switches { gap:.42rem }
+.switches button,.toolbar button,.save { display:inline-flex; align-items:center; justify-content:center; gap:.52rem }
+.strip { flex-wrap:wrap; padding:1.18rem 0 .95rem }
+.toolbar { flex-wrap:wrap; gap:.45rem; margin:0; padding:0 }
+.toolbar button { font-size:.88rem; padding:.45rem .82rem; min-height:2.35rem }
+.toolbar button:before { content:""; width:.58rem; height:.58rem; border-radius:50%; background:var(--mark); box-shadow:0 0 0 1px #18203415 }
+.toolbar button[aria-pressed=true]:before { background:var(--light) }
+.strip p,.foot,p#notice { color:var(--quiet); font-size:.9rem }
+#notice { padding-bottom:.65rem }
+#grid { --count:4; --gutter:clamp(18px, 2vw, 36px); display:flex; flex-wrap:wrap; justify-content:center; align-items:flex-start; gap:1.8rem var(--gutter); padding:.8rem 0 2.6rem }
+#grid article { flex:0 0 calc((100% - (var(--count) - 1) * var(--gutter)) / var(--count)); min-width:0 }
+#grid.pair { --count:2; max-width:970px; margin:auto }
+.heading { padding:0 .1rem .75rem; min-height:2.5rem; font-size:clamp(.95rem,1.25vw,1.15rem) }
+.name { gap:.6rem; font-weight:650; letter-spacing:-.02em }
+.dot { flex:none; width:.83rem; height:.83rem; background:var(--color); border-radius:50%; box-shadow:inset 0 0 0 1px #0002 }
+.zoom-sign { font-size:1.15rem; color:#506380 }
+.open { width:100%; display:block; border:0; padding:0; text-align:left; background:none; border-radius:2px; cursor:zoom-in; font-size:1rem }
+.open:hover { background:transparent }
+.open:hover .name { color:#0b5193 }
+.open img { width:100%; height:auto; display:block; box-shadow:0 2px 6px #0b1e3418,0 9px 22px #1b293a1a }
+.open:hover img { box-shadow:0 2px 6px #0b1e3424,0 9px 22px #1b293a30 }
+.selector { gap:.7rem; margin-bottom:1rem }
+.selector select { width:100%; font-size:1rem }
+.foot { border-top:1px solid var(--edge); padding:1rem 0 1.5rem; flex-wrap:wrap }
+dialog { background:var(--paper); padding:.88rem 1.1rem 1.05rem; margin:auto; border:0; color:inherit; width:min(96vw, max(29rem, 51vh)); max-height:97dvh; max-width:96vw; border-radius:.9rem; box-shadow:0 26px 90px #04112260 }
+dialog::backdrop { background:rgba(10,19,32,.75) }
+dialog[open] { display:flex; flex-direction:column; gap:.74rem }
+.dialog-row { flex:none; gap:.47rem; flex-wrap:wrap }
+.dialog-row .name { font-size:1.1rem }
+.dialog-row button,.save { text-decoration:none; padding:.5rem; min-width:2.5rem; min-height:2.5rem; background:white; border:1px solid var(--edge); border-radius:.5rem }
+.dialog-row select { min-width:0; max-width:100%; padding:.4rem .48rem }
+.arrows { display:flex; gap:.4rem }
+#image-view { cursor:zoom-in; overflow:auto; background:#e2e6ed; text-align:center; min-height:0; border-radius:3px; padding:0; border:none; display:block; min-width:0 }
+#image-view img { margin:auto; display:block; height:auto; width:auto; max-width:100%; max-height:calc(96dvh - 10.5rem) }
+dialog.full { width:min(96vw, 900px) }
+dialog.full #image-view { cursor:zoom-out }
+dialog.full #image-view img { width:836px; max-height:none; max-width:none }
+body:has(dialog[open]) { overflow:hidden }
+small { display:block; font-size:.79rem; color:var(--quiet) }
+@media(max-width:1150px) { #grid { --count:3 } }
+@media(max-width:860px) { #grid { --count:2 } header { gap:1rem } .strip p {display:none} }
+@media(max-width:620px) {
+  #grid,#grid.pair { --count:1; width:min(100%,440px); margin:auto }
+  header { padding:1rem 0 } h1 { gap:.48rem }
+  .switches { width:100% } .switches button { flex:1; padding:.52rem .25rem }
+  .toolbar { display:grid; grid-template-columns:1fr 1fr; width:100% }
+  .toolbar button { font-size:.86rem; padding:.45rem .1rem }
+  .strip { padding:.85rem 0 }
+  dialog { padding:.7rem; width:96vw }
+  .dialog-row select { font-size:.82rem; padding:.2rem }
+}
+@media(max-width:370px) { .dialog-row select { flex-basis:100% } h1 { font-size:1.15rem } }
+</style>
+</head>
+<body>
+<header>
+  <h1><img src="{{icon}}" alt="">HearthAV <span>/</span> <strong>Bash inspector</strong></h1>
+  <div class="switches" role="group" aria-label="Gallery layout">
+    <button id="all" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>All themes</button>
+    <button id="compare" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="16"/><rect x="14" y="4" width="7" height="16"/></svg>Compare two</button>
+  </div>
+</header>
+<main>
+  <div class="strip"><div class="toolbar" id="modes" role="group" aria-label="Example verdict"></div><p>Select a panel to enlarge it.</p></div>
+  <p id="notice">These are screenshots of simulated reviews. The gallery can’t read your clipboard or run commands.</p>
+  <noscript>This offline gallery needs JavaScript. The PNG collection contains the same 42 screenshots.</noscript>
+  <div id="grid" aria-label="Inspector themes"></div>
+  <div class="foot"><span>HearthAV &nbsp;·&nbsp; Tools → Appearance → Themes</span><span>7 themes &nbsp;·&nbsp; 6 verdicts &nbsp;·&nbsp; GTK 3</span></div>
+</main>
+<dialog id="viewer" aria-labelledby="title">
+  <div class="dialog-row">
+    <span id="title" class="name" aria-live="polite"></span>
+    <button id="close" aria-label="Close preview" title="Close preview (Escape)"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19L19 5"/></svg></button>
+  </div>
+  <button id="image-view" aria-label="Show full resolution" aria-pressed="false"><img id="detail" alt="" width="836" height="1360"></button>
+  <div class="dialog-row">
+    <div class="arrows">
+      <button id="prev" title="Previous theme" aria-label="Previous theme"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button id="next" title="Next theme" aria-label="Next theme"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+    <select id="state" aria-label="Example verdict"></select>
+    <a id="save" class="save" aria-label="Save this PNG" title="Save this PNG"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></a>
+  </div>
+  <small>Simulated review · Select the image to zoom. Use ← and → to change themes.</small>
+</dialog>
+<script id="captures" type="application/json">{{model}}</script>
+<script>
+"use strict";
+const get = id => document.getElementById(id);
+const {themes, modes} = JSON.parse(get("captures").textContent);
+get("captures").remove();
+const grid = get("grid"), viewer = get("viewer");
+const colors = {
+  read:["#25733f","#87e7b0"], review:["#135bb0","#93caff"], caution:["#b36209","#ffcd66"],
+  danger:["#b73823","#ffb692"], critical:["#951d39","#ff93a6"], incomplete:["#725394","#d3bcff"]
+};
+const descriptions = {
+  read:"Shows the current folder and the sizes of the files in Pictures.",
+  review:"Shows the three lines for creating an album, copying two photos and listing them. The two highlighted LF tokens are line breaks.",
+  caution:"Warns that copying a photo may replace the current album cover.",
+  danger:"Warns that a fictional script could resize original photos.",
+  critical:"Warns that a fictional script could erase photos and backups. The recommended action is to discard the command.",
+  incomplete:"The sample program could not be inspected."
+};
+let mode = "review", pair = false, selected = [1,6], current = 0;
+let lastOpener;
+function node(tag, cls, text) {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text) el.textContent = text;
+  return el;
+}
+function dot(i) {
+  const el = node("span","dot");
+  el.setAttribute("aria-hidden","true");
+  el.style.setProperty("--color", themes[i].accent);
+  return el;
+}
+function populate(img, i) {
+  const theme = themes[i];
+  img.src = theme.images[mode];
+  img.alt = theme.name + ". " + modes[mode] + ". " + descriptions[mode];
+}
+function refresh() {
+  for (const b of get("modes").children) b.setAttribute("aria-pressed", b.dataset.mode === mode);
+  for (const panel of grid.children) {
+    const i = Number(panel.dataset.index);
+    populate(panel.querySelector("img"), i);
+    panel.querySelector(".open").setAttribute("aria-label", "Enlarge " + themes[i].name + ", " + modes[mode]);
+  }
+  get("state").value = mode;
+  if (viewer.open) show(current);
+}
+function fill(panel, i, column) {
+  panel.replaceChildren();
+  panel.dataset.index = i;
+  const button = node("button","open");
+  const img = node("img");
+  img.width = 836; img.height = 1360;
+  if (pair) {
+    const row = node("div","selector");
+    const choice = node("select");
+    choice.setAttribute("aria-label",column === 0 ? "First theme" : "Second theme");
+    themes.forEach((t,n) => choice.add(new Option(t.name, n)));
+    choice.value = i;
+    choice.onchange = () => {
+      const value = Number(choice.value);
+      if (selected[1 - column] === value) selected[1 - column] = i;
+      selected[column] = value;
+      layout(true);
+      grid.children[column].querySelector("select").focus();
+    };
+    row.append(dot(i), choice);
+    panel.append(row);
+  } else {
+    const title = node("span","heading"), name = node("span","name");
+    name.append(dot(i), themes[i].name);
+    title.append(name, node("span", "zoom-sign", "↗"));
+    button.append(title);
+  }
+  button.append(img);
+  button.onclick = () => {
+    lastOpener = button;
+    show(i);
+    viewer.showModal();
+  };
+  panel.append(button);
+}
+function layout(compare) {
+  pair = compare;
+  get("all").setAttribute("aria-pressed", !pair);
+  get("compare").setAttribute("aria-pressed", pair);
+  grid.classList.toggle("pair", pair);
+  grid.replaceChildren();
+  (pair ? selected : themes.map((_,i) => i)).forEach((i, col) => {
+    const panel = node("article");
+    fill(panel, i, col);
+    grid.append(panel);
+  });
+  refresh();
+}
+function zoom(full) {
+  viewer.classList.toggle("full",full);
+  const area = get("image-view");
+  area.setAttribute("aria-pressed",full);
+  area.setAttribute("aria-label",full ? "Fit to window" : "Show full resolution");
+  area.scrollLeft = 0;
+  area.scrollTop = 0;
+}
+function show(i) {
+  current = (i + themes.length) % themes.length;
+  const title = themes[current].name;
+  get("title").replaceChildren(dot(current),title);
+  populate(get("detail"), current);
+  get("save").href = themes[current].images[mode];
+  get("save").download = title + " - " + modes[mode] + ".png";
+  zoom(false);
+}
+for (const key of ["read","review","caution","danger","critical","incomplete"]) {
+  const button = node("button", "", modes[key]);
+  button.dataset.mode = key;
+  button.style.setProperty("--mark",colors[key][0]);
+  button.style.setProperty("--light",colors[key][1]);
+  button.onclick = () => { mode = key; refresh(); };
+  get("modes").append(button);
+  get("state").add(new Option(modes[key],key));
+}
+get("state").onchange = event => { mode = event.target.value; refresh(); };
+get("all").onclick = () => layout(false);
+get("compare").onclick = () => layout(true);
+get("prev").onclick = () => show(current - 1);
+get("next").onclick = () => show(current + 1);
+get("close").onclick = () => viewer.close();
+get("image-view").onclick = () => zoom(!viewer.classList.contains("full"));
+viewer.onclose = () => lastOpener?.focus();
+viewer.onclick = e => {
+  const r = viewer.getBoundingClientRect();
+  if (e.target === viewer && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) viewer.close();
+};
+viewer.onkeydown = e => {
+  if (e.target.tagName === "SELECT" || viewer.classList.contains("full")) return;
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+    e.preventDefault();
+    show(current + (e.key === "ArrowLeft" ? -1 : 1));
+  }
+};
+layout(false);
+</script>
+</body>
+</html>

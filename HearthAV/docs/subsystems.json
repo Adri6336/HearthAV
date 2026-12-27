@@ -164,6 +164,11 @@
       "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
       "target": "research/hearthmesh_v1",
       "reason": "Reusable KVM VM lab packs Session 7 HearthMesh v1 cross-subsystem cohesion, causal e-fusion & VoI cueing corpus & benchmarks into ephemeral read-only guest workspaces."
+    },
+    {
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/personalization",
+      "reason": "Session 8 measures theme coverage, cue integrity and preference isolation in the offline test guest."
     }
   ],
   "subsystems": [
@@ -176,10 +181,13 @@
       "py_modules": [
         "alloy",
         "desktop",
+        "desktop_appearance",
+        "desktop_choices",
         "desktop_network",
         "desktop_review",
         "desktop_settings",
         "desktop_status",
+        "desktop_themes",
         "desktop_widgets",
         "gate_eligibility",
         "installer_tui",
@@ -199,7 +207,8 @@
       "rust_crates": [],
       "rust_bins": [],
       "subdirs": [
-        "system/sound_design"
+        "system/sound_design",
+        "system/theme_design"
       ],
       "c_files": [],
       "systemd_units": [
@@ -554,6 +563,16 @@
     }
   ],
   "research_programs": [
+    {
+      "dir": "research/personalization",
+      "name": "Desktop appearance, event sounds and warning legibility (Session 8)",
+      "status": "candidate",
+      "report": "research/papers/2026-12-26_HEARTHAV_DESKTOP_PERSONALIZATION.md",
+      "target_subsystems": [
+        "desktop_ux"
+      ],
+      "notes": "Seven GTK themes and 168 desktop cues, including Neon and Luna XP with Daybreak. KVM checked media and local choices. GTK checks covered 56 audible pairings, seven silent choices, 770 console label backgrounds and all 42 inspector theme and verdict combinations. Window pictures are opt-in. Independent review and participant outcomes remain open."
+    },
     {
       "dir": "research/hearthmesh_v1",
       "name": "HearthMesh v1 Cross-Subsystem Causal Cohesion, OP-eFuse & VoI Battery-Optimal APT Defense R&D (Session 7)",

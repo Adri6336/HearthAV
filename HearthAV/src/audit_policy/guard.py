@@ -50,6 +50,7 @@ SOURCES = {f"{LIB}/{name}": name for name in (
     "audit_mcp.py", "alert_rules.py", "events.py", "behavior.py", "hearth_mesh_rules.py", "hearth_mesh.py", "mem_inspector_rules.py", "mem_inspector.py", "monitor.py", "scanner.py",
     "scan_files.py", "scan_preflight.py", "vault.py", "self_identity.py",
     "inspection.py", "investigation.py", "browser.py", "preservation.py",
+    "desktop_appearance.py", "desktop_choices.py", "desktop_themes.py",
     "desktop_status.py", "desktop_widgets.py", "desktop_review.py", "desktop_network.py", "desktop_settings.py", "desktop.py", "alloy.py", "voices.py", "offline_ui.py", "offline_report.py", "ledger.py", "adaptive.py", "preferences_store.py", "preferences.py", "response.py", "resume.py", "mountpolicy.py",
     "script_guest.py", "core_alerts.py", "correlation.py", "firewall_adaptive.py", "intake_policy.py", "intake.py", "web_reputation.py",
     "managed.py", "generation.py", "deception_evidence.py", "deception_decoys.py", "deception_attribution.py", "deception.py", "trap_alerts.py", "hearthprobe.py",
@@ -61,7 +62,11 @@ SOURCES = {f"{LIB}/{name}": name for name in (
 SOURCES[LIB+"/hearth-engine"] = "prebuilt/hearth-engine"
 SOURCES[LIB+"/hearth-shield"] = "prebuilt/hearth-shield"
 SOURCES[LIB+"/alloy.svg"] = "system/alloy.svg"
+for scene in ("classic", "aero", "y2k", "desk98", "tangerine", "hifi", "xp"):
+    SOURCES[f"{LIB}/scene-{scene}.jpg"] = f"system/scene-{scene}.jpg"
 SOURCES[LIB+"/voices.zip"] = "system/voices.zip"
+for voice in ("dew", "flash", "dial", "jelly", "disc", "daybreak"):
+    SOURCES[f"{LIB}/voices-{voice}.zip"] = f"system/voices-{voice}.zip"
 SOURCES[LIB+"/bash-extension.js"] = "system/bash-extension.js"
 FIREFOX = "usr/share/hearthav/firefox"
 for asset in ("manifest.json", "background.js", "blocked.html", "hearth-web", "hearthav.web.json"):

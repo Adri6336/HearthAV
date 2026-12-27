@@ -1,0 +1,101 @@
+--size 800 600
+classic, 16 rendered labels, minimum contrast 5.979
+classic, 4 offline labels, minimum contrast 5.695
+classic switch, focus, draft, 4 status states, reopen OK
+aero, 16 rendered labels, minimum contrast 6.711
+aero, 4 offline labels, minimum contrast 6.556
+aero switch, focus, draft, 4 status states, reopen OK
+y2k, 16 rendered labels, minimum contrast 7.138
+y2k, 4 offline labels, minimum contrast 7.505
+y2k switch, focus, draft, 4 status states, reopen OK
+desk98, 16 rendered labels, minimum contrast 7.542
+desk98, 4 offline labels, minimum contrast 7.723
+desk98 switch, focus, draft, 4 status states, reopen OK
+tangerine, 16 rendered labels, minimum contrast 7.234
+tangerine, 4 offline labels, minimum contrast 6.593
+tangerine switch, focus, draft, 4 status states, reopen OK
+hifi, 16 rendered labels, minimum contrast 7.138
+hifi, 4 offline labels, minimum contrast 6.073
+hifi switch, focus, draft, 4 status states, reopen OK
+art, audio, persistence, failure recovery OK
+--size 980 680
+classic, 16 rendered labels, minimum contrast 5.979
+classic, 4 offline labels, minimum contrast 5.695
+classic switch, focus, draft, 4 status states, reopen OK
+aero, 16 rendered labels, minimum contrast 6.711
+aero, 4 offline labels, minimum contrast 6.556
+aero switch, focus, draft, 4 status states, reopen OK
+y2k, 16 rendered labels, minimum contrast 7.138
+y2k, 4 offline labels, minimum contrast 7.505
+y2k switch, focus, draft, 4 status states, reopen OK
+desk98, 16 rendered labels, minimum contrast 7.542
+desk98, 4 offline labels, minimum contrast 7.723
+desk98 switch, focus, draft, 4 status states, reopen OK
+tangerine, 16 rendered labels, minimum contrast 7.234
+tangerine, 4 offline labels, minimum contrast 6.593
+tangerine switch, focus, draft, 4 status states, reopen OK
+hifi, 16 rendered labels, minimum contrast 7.138
+hifi, 4 offline labels, minimum contrast 6.073
+hifi switch, focus, draft, 4 status states, reopen OK
+42 theme and bank pairs plus all six silent cases OK
+art, audio, persistence, failure recovery OK
+--scale 1.25
+classic, 16 rendered labels, minimum contrast 5.053
+classic, 4 offline labels, minimum contrast 5.695
+classic switch, focus, draft, 4 status states, reopen OK
+aero, 16 rendered labels, minimum contrast 6.711
+aero, 4 offline labels, minimum contrast 6.556
+aero switch, focus, draft, 4 status states, reopen OK
+y2k, 16 rendered labels, minimum contrast 7.138
+y2k, 4 offline labels, minimum contrast 7.505
+y2k switch, focus, draft, 4 status states, reopen OK
+desk98, 16 rendered labels, minimum contrast 7.542
+desk98, 4 offline labels, minimum contrast 7.723
+desk98 switch, focus, draft, 4 status states, reopen OK
+tangerine, 16 rendered labels, minimum contrast 7.234
+tangerine, 4 offline labels, minimum contrast 6.593
+tangerine switch, focus, draft, 4 status states, reopen OK
+hifi, 16 rendered labels, minimum contrast 7.138
+hifi, 4 offline labels, minimum contrast 6.073
+hifi switch, focus, draft, 4 status states, reopen OK
+art, audio, persistence, failure recovery OK
+--scale 1.5 --size 1280 800
+classic, 16 rendered labels, minimum contrast 5.134
+classic, 4 offline labels, minimum contrast 5.695
+classic switch, focus, draft, 4 status states, reopen OK
+aero, 16 rendered labels, minimum contrast 6.711
+aero, 4 offline labels, minimum contrast 6.556
+aero switch, focus, draft, 4 status states, reopen OK
+y2k, 16 rendered labels, minimum contrast 7.138
+y2k, 4 offline labels, minimum contrast 7.505
+y2k switch, focus, draft, 4 status states, reopen OK
+desk98, 16 rendered labels, minimum contrast 7.542
+desk98, 4 offline labels, minimum contrast 7.723
+desk98 switch, focus, draft, 4 status states, reopen OK
+tangerine, 16 rendered labels, minimum contrast 7.234
+tangerine, 4 offline labels, minimum contrast 6.593
+tangerine switch, focus, draft, 4 status states, reopen OK
+hifi, 16 rendered labels, minimum contrast 7.138
+hifi, 4 offline labels, minimum contrast 6.073
+hifi switch, focus, draft, 4 status states, reopen OK
+art, audio, persistence, failure recovery OK
+--size 1440 900
+classic, 16 rendered labels, minimum contrast 5.164
+classic, 4 offline labels, minimum contrast 5.695
+classic switch, focus, draft, 4 status states, reopen OK
+aero, 16 rendered labels, minimum contrast 6.711
+aero, 4 offline labels, minimum contrast 6.556
+aero switch, focus, draft, 4 status states, reopen OK
+y2k, 16 rendered labels, minimum contrast 7.138
+y2k, 4 offline labels, minimum contrast 7.505
+y2k switch, focus, draft, 4 status states, reopen OK
+desk98, 16 rendered labels, minimum contrast 7.542
+desk98, 4 offline labels, minimum contrast 7.723
+desk98 switch, focus, draft, 4 status states, reopen OK
+tangerine, 16 rendered labels, minimum contrast 7.234
+tangerine, 4 offline labels, minimum contrast 6.593
+tangerine switch, focus, draft, 4 status states, reopen OK
+hifi, 16 rendered labels, minimum contrast 7.138
+hifi, 4 offline labels, minimum contrast 6.073
+hifi switch, focus, draft, 4 status states, reopen OK
+art, audio, persistence, failure recovery OK

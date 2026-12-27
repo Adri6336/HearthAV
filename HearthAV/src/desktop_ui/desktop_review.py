@@ -200,7 +200,7 @@ class ReviewAndActivityMixin:
         self.isolate.get_accessible().set_description(self.isolate.get_tooltip_text())
         self.allow.set_sensitive(False)
         self.isolate.set_sensitive(False)
-        buttons = box()
+        buttons = box(gap=4, role="activity-actions")
         self.inspect = button("Investigate", self.open_case)
         self.inspect.set_tooltip_text("View the timeline for this finding. Ctrl+I")
         self.inspect.set_sensitive(False)

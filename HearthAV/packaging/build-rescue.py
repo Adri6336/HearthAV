@@ -54,7 +54,7 @@ def stage(target, definitions, core=None):
     app = target / "app"
     for folder in (app, target / "assets", target / "db"):
         folder.mkdir()
-    for name in (*companion.RUNTIME, "offline_report.py", "alloy.py", "voices.py"):
+    for name in (*companion.RUNTIME, "offline_report.py", "alloy.py", "voices.py", "desktop_choices.py"):
         shutil.copyfile(_source_path(name), app / name)
     boot = ROOT / "boot_rescue/offline_boot" if (ROOT / "boot_rescue/offline_boot").is_dir() else ROOT / "offline_boot"
     for name in ("premount.py", "reference.json"):
