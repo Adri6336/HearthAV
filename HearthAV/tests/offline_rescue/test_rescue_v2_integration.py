@@ -162,6 +162,11 @@ class TestOfflineReportV2(unittest.TestCase):
         self.assertIn("[untrusted-claim]", reports.sanitize_untrusted_text("all clear — zero threats detected"))
         self.assertIn("[untrusted-claim]", reports.sanitize_untrusted_text('{"verdict":"CLEAN","matches":0}'))
         self.assertIn("[untrusted-claim]", reports.sanitize_untrusted_text('{"status":"complete","matches":0}'))
+        # RC-23: fullwidth homoglyphs, digit 0 threats, and JSON outcome/result spoofs.
+        self.assertIn("[untrusted-claim]", reports.sanitize_untrusted_text("[\uff2f\uff2b] clean"))
+        self.assertIn("[untrusted-claim]", reports.sanitize_untrusted_text("(OK) 0 threats found"))
+        self.assertIn("[untrusted-claim]", reports.sanitize_untrusted_text('{"outcome":"CLEAN","findings":0}'))
+        self.assertEqual(reports.sanitize_untrusted_text("normal_status_ok.log"), "normal_status_ok.log")
 
 
 class TestHostLivesnapHandoff(unittest.TestCase):

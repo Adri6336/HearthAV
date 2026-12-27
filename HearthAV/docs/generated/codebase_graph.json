@@ -2393,8 +2393,8 @@
       "mod_total": 165,
       "pub_cls_doc": 116,
       "pub_cls_total": 231,
-      "pub_fn_doc": 812,
-      "pub_fn_total": 2068
+      "pub_fn_doc": 813,
+      "pub_fn_total": 2069
     },
     "python_modules": 165,
     "python_tests": 146,
@@ -6615,12 +6615,12 @@
         "rescue_pipeline"
       ],
       "imports": [],
-      "loc": 376,
+      "loc": 386,
       "long_functions": [],
       "name": "offline_report",
       "path": "HearthAV/src/offline_rescue/offline_report.py",
       "public_classes": 1,
-      "public_functions": 8,
+      "public_functions": 9,
       "rel": "src/offline_rescue/offline_report.py",
       "runtime_paths": [
         "/var/lib/hearthav-offline"
@@ -7057,7 +7057,7 @@
         "offline_report",
         "rescue_provenance"
       ],
-      "loc": 1207,
+      "loc": 1255,
       "long_functions": [],
       "name": "rescue_pipeline",
       "path": "HearthAV/src/offline_rescue/rescue_pipeline.py",
