@@ -73,10 +73,56 @@ _SKIP_PROBE_PREFIXES = ("vt52", "vt100", "vt102", "vt220")
 _SEXTANT_EMULATORS = frozenset({"ghostty", "kitty", "wezterm", "foot", "alacritty"})
 _RESIZE_EMULATORS = frozenset({"konsole", "alacritty", "wezterm", "kitty", "ghostty"})
 _EMULATOR_PATTERNS = (
+    ("tmux", "tmux"), ("screen", "screen"),
     ("ghostty", "ghostty"), ("kitty", "kitty"), ("wezterm", "wezterm"), ("foot", "foot"),
     ("alacritty", "alacritty"), ("konsole", "konsole"), ("ptyxis", "vte"), ("gnome", "vte"),
-    ("vte", "vte"), ("cosmic", "cosmic"), ("tmux", "tmux"), ("screen", "screen"), ("xterm", "xterm"),
+    ("vte", "vte"), ("cosmic", "cosmic"), ("xterm", "xterm"),
 )
+
+
+def _strip_non_csi_strings_bytes(raw: bytes) -> bytes:
+    """Linear-time ECMA-48 stripper removing DCS/OSC/SOS/PM/APC payloads (even with embedded ESC)."""
+    out = bytearray()
+    i, n = 0, len(raw)
+    mode = 0  # 0=normal, 1=OSC (BEL/ST), 2=DCS/SOS/PM/APC (ST only)
+    while i < n:
+        b = raw[i]
+        if mode == 0:
+            if b == 0x1B and i + 1 < n:
+                nxt = raw[i + 1]
+                if nxt == 0x5D:  # ]
+                    mode = 1
+                    i += 2
+                    continue
+                if nxt in (0x50, 0x58, 0x5E, 0x5F):  # P, X, ^, _
+                    mode = 2
+                    i += 2
+                    continue
+            elif b == 0x9D:
+                mode = 1
+                i += 1
+                continue
+            elif b in (0x90, 0x98, 0x9E, 0x9F):
+                mode = 2
+                i += 1
+                continue
+            out.append(b)
+            i += 1
+        else:
+            if b == 0x9C or (mode == 1 and b == 0x07):
+                mode = 0
+                i += 1
+            elif b == 0x1B and i + 1 < n and raw[i + 1] == 0x5C:
+                mode = 0
+                i += 2
+            else:
+                i += 1
+    return bytes(out)
+
+
+def _strip_non_csi_strings(text: str) -> str:
+    """Strip DCS/OSC/SOS/PM/APC string payloads from latin-1 decoded probe text."""
+    return _strip_non_csi_strings_bytes(text.encode("latin-1", errors="ignore")).decode("latin-1", errors="ignore")
 _CAP_BOOL_FIELDS = (
     "sync_output", "in_tmux", "in_screen", "sgr_mouse", "focus_events",
     "osc94_progress", "sextants_ok", "kitty_graphics", "sixel_graphics", "can_resize_window",
@@ -369,14 +415,6 @@ def parse_probe_response(raw: bytes, base: TerminalCaps) -> TerminalCaps:
         return replace(upd, render_tier=resolve_render_tier(upd))
 
     text = raw[:_MAX_PROBE_BYTES].decode("latin-1", errors="ignore")
-    sync_output, sgr_mouse, focus_events = base.sync_output, base.sgr_mouse, base.focus_events
-    for m in _DECRQM_RE.finditer(text):
-        mode, status = int(m.group(1)), int(m.group(2))
-        if status in (1, 2):
-            sync_output = sync_output or mode == 2026
-            sgr_mouse = sgr_mouse or mode == 1006
-            focus_events = focus_events or mode == 1004
-
     emulator, emulator_version = base.emulator, base.emulator_version
     m_xt = _XTVERSION_RE.search(text)
     if m_xt:
@@ -386,6 +424,17 @@ def parse_probe_response(raw: bytes, base: TerminalCaps) -> TerminalCaps:
             emulator = emu or emulator
             emulator_version = ver or emulator_version
 
+    kitty_graphics = base.kitty_graphics or bool(_KITTY_OK_RE.search(text))
+    # Strip DCS/OSC/APC/PM/SOS payloads before scanning for CSI replies (DA1, DECRQM, XTWINOPS).
+    csi_text = _strip_non_csi_strings(text)
+    sync_output, sgr_mouse, focus_events = base.sync_output, base.sgr_mouse, base.focus_events
+    for m in _DECRQM_RE.finditer(csi_text):
+        mode, status = int(m.group(1)), int(m.group(2))
+        if status in (1, 2):
+            sync_output = sync_output or mode == 2026
+            sgr_mouse = sgr_mouse or mode == 1006
+            focus_events = focus_events or mode == 1004
+
     in_tmux = in_tmux or emulator == "tmux"
     in_screen = in_screen or emulator == "screen"
     ver_tuple = _parse_ver_tuple(emulator_version)
@@ -393,17 +442,16 @@ def parse_probe_response(raw: bytes, base: TerminalCaps) -> TerminalCaps:
         sync_output = True
 
     cell_h_px, cell_w_px = base.cell_h_px, base.cell_w_px
-    m_px = _CELL_PX_RE.search(text)
+    m_px = _CELL_PX_RE.search(csi_text)
     if m_px and 4 <= int(m_px.group(1)) <= 256 and 2 <= int(m_px.group(2)) <= 128:
         cell_h_px, cell_w_px = int(m_px.group(1)), int(m_px.group(2))
 
     max_rows, max_cols = base.max_rows, base.max_cols
-    m_max = _MAX_CELLS_RE.search(text)
+    m_max = _MAX_CELLS_RE.search(csi_text)
     if m_max and 1 <= int(m_max.group(1)) <= 2000 and 1 <= int(m_max.group(2)) <= 2000:
         max_rows, max_cols = int(m_max.group(1)), int(m_max.group(2))
 
-    kitty_graphics = base.kitty_graphics or bool(_KITTY_OK_RE.search(text))
-    m_da = _DA1_RE.search(text)
+    m_da = _DA1_RE.search(csi_text)
     sixel_graphics = base.sixel_graphics or (
         bool(m_da) and base.term not in ("dumb", "linux") and "4" in m_da.group(1).split(";")
     )
@@ -439,10 +487,16 @@ def _close_quietly(fd: int) -> None:
 
 
 def _load_caps_cache(cache_path: Path, base: TerminalCaps) -> TerminalCaps | None:
-    """Safely load private 0600 regular-file tui-caps.json cache (no symlinks/hardlinks)."""
+    """Safely load private 0600 regular-file tui-caps.json cache (no symlinks/hardlinks/symlinked parent)."""
+    dir_fd = -1
     fd = -1
     try:
-        fd = os.open(cache_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        dir_fd = os.open(cache_path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        st_dir = os.fstat(dir_fd)
+        if (not stat.S_ISDIR(st_dir.st_mode) or st_dir.st_uid != os.getuid()
+                or (st_dir.st_mode & 0o022) != 0):
+            return None
+        fd = os.open(cache_path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
         st = os.fstat(fd)
         if (not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_nlink != 1
                 or (st.st_mode & 0o077) != 0 or st.st_size > _CACHE_MAX_BYTES):
@@ -458,8 +512,19 @@ def _load_caps_cache(cache_path: Path, base: TerminalCaps) -> TerminalCaps | Non
         if (emu and not _XTVERSION_SAFE_RE.fullmatch(emu)) or (ver and not _XTVERSION_SAFE_RE.fullmatch(ver)):
             return None
         kwargs: dict[str, object] = {k: bool(vals.get(k, False)) for k in _CAP_BOOL_FIELDS}
-        kwargs["in_tmux"] = bool(kwargs["in_tmux"]) or base.in_tmux
-        kwargs["in_screen"] = bool(kwargs["in_screen"]) or base.in_screen
+        in_tmux_eff = bool(kwargs["in_tmux"]) or base.in_tmux or base.term.startswith("tmux") or emu == "tmux"
+        in_screen_eff = bool(kwargs["in_screen"]) or base.in_screen or base.term.startswith("screen") or emu == "screen"
+        kwargs["in_tmux"] = in_tmux_eff
+        kwargs["in_screen"] = in_screen_eff
+        kwargs["can_resize_window"] = (
+            bool(kwargs["can_resize_window"])
+            and base.interactive
+            and not in_tmux_eff
+            and not in_screen_eff
+            and base.term not in ("dumb", "linux", "")
+            and not base.term.startswith(("tmux", "screen", "vt"))
+            and emu in _RESIZE_EMULATORS
+        )
         kwargs.update(
             emulator=emu, emulator_version=ver,
             cell_w_px=max(2, min(128, int(vals.get("cell_w_px", base.cell_w_px)))),
@@ -473,6 +538,7 @@ def _load_caps_cache(cache_path: Path, base: TerminalCaps) -> TerminalCaps | Non
         return None
     finally:
         _close_quietly(fd)
+        _close_quietly(dir_fd)
 
 
 def _save_caps_cache(cache_path: Path, base: TerminalCaps, caps: TerminalCaps) -> None:
@@ -563,7 +629,7 @@ def probe_terminal_caps(
             if not chunk:
                 break
             buf.extend(chunk)
-            if _DA1_BYTES_RE.search(buf):
+            if _DA1_BYTES_RE.search(_strip_non_csi_strings_bytes(bytes(buf))):
                 break
     except (OSError, termios.error):
         return replace(seed, can_resize_window=False, render_tier=resolve_render_tier(seed))

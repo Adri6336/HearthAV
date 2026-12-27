@@ -255,6 +255,7 @@
         "installer_tui",
         "installer_tui_compositor",
         "installer_tui_luna",
+        "installer_tui_session",
         "installer_tui_term",
         "installer_tui_wm",
         "notify",

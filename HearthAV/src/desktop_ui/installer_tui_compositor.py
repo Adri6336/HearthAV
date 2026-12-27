@@ -416,6 +416,8 @@ def _paint_body(grid: CellGrid, x: int, y: int, w: int, h: int, view: dict[str, 
 def _paint_modal(grid: CellGrid, modal: dict[str, Any], *, tier: str, unicode_ok: bool, hits: list[HitRegion]) -> None:
     if tier in ("T2", "T3", "T4"):
         grid.blend_bg_rect(0, 0, grid.cols, grid.rows, _SCRIM_RGB, 0.35)
+    # Full-viewport hit-blocking scrim prevents clicking underlying controls behind an open modal.
+    hits.append(HitRegion(0, 0, max(0, grid.cols - 1), max(0, grid.rows - 1), "modal_scrim", "modal_scrim"))
     cols, rows, is_t0 = grid.cols, grid.rows, (tier == "T0")
     mw = min(cols - 2 if cols >= 6 else cols, max(20, min(64, cols - 8)))
     lines, has_ch = list(modal.get("lines") or []), bool(modal.get("challenge_prompt"))
@@ -439,9 +441,12 @@ def _paint_modal(grid: CellGrid, modal: dict[str, Any], *, tier: str, unicode_ok
     by = my + mh - 1
     if by > my and mw >= 16:
         btns = modal.get("buttons") or ("Confirm", "Cancel")
-        ok_lbl, ca_lbl = f" {btns[0]} ", f" {btns[1] if len(btns) > 1 else 'Cancel'} "
+        if mw < 22:
+            ok_lbl, ca_lbl = " OK ", " No "
+        else:
+            ok_lbl, ca_lbl = f" {btns[0]} ", f" {btns[1] if len(btns) > 1 else 'Cancel'} "
         opal, spal = button_palette("danger" if danger else "primary_cta"), button_palette("secondary")
-        cx = mx + max(2, (mw - (len(ok_lbl) + len(ca_lbl) + 2)) // 2)
+        cx = mx + max(1 if mw < 22 else 2, (mw - (len(ok_lbl) + len(ca_lbl) + 2)) // 2)
         grid.put_text(cx, by, ok_lbl, _DEFAULT_COLOR if is_t0 else opal["fg"], _DEFAULT_COLOR if is_t0 else opal["bg"], ATTR_BOLD, unicode_ok=unicode_ok)
         hits.append(HitRegion(cx, by, cx + len(ok_lbl) - 1, by, "modal_ok", "modal_ok"))
         cx2 = cx + len(ok_lbl) + 2

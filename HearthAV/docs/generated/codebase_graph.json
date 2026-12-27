@@ -2414,14 +2414,14 @@
     "abi_static_asserts": 38,
     "bpf_hooks": 116,
     "python_docstrings": {
-      "mod_doc": 172,
-      "mod_total": 172,
+      "mod_doc": 173,
+      "mod_total": 173,
       "pub_cls_doc": 132,
       "pub_cls_total": 247,
-      "pub_fn_doc": 908,
-      "pub_fn_total": 2198
+      "pub_fn_doc": 910,
+      "pub_fn_total": 2200
     },
-    "python_modules": 172,
+    "python_modules": 173,
     "python_tests": 152,
     "rust_docstrings": {
       "pub_doc": 1268,
@@ -2436,7 +2436,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 522,
+    "root_import_pairs": 524,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -6266,11 +6266,12 @@
       "imported_by": [],
       "imports": [
         "installer_tui_compositor",
+        "installer_tui_session",
         "installer_tui_term",
         "installer_tui_wm",
         "setup_platform"
       ],
-      "loc": 1957,
+      "loc": 1810,
       "long_functions": [],
       "name": "installer_tui",
       "path": "HearthAV/src/desktop_ui/installer_tui.py",
@@ -6300,7 +6301,7 @@
         "installer_tui_luna",
         "installer_tui_term"
       ],
-      "loc": 744,
+      "loc": 749,
       "long_functions": [],
       "name": "installer_tui_compositor",
       "path": "HearthAV/src/desktop_ui/installer_tui_compositor.py",
@@ -6323,7 +6324,7 @@
         "installer_tui_compositor"
       ],
       "imports": [],
-      "loc": 492,
+      "loc": 503,
       "long_functions": [],
       "name": "installer_tui_luna",
       "path": "HearthAV/src/desktop_ui/installer_tui_luna.py",
@@ -6339,18 +6340,44 @@
       "uses_ctypes": false,
       "uses_subprocess": false
     },
+    "installer_tui_session": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "installer_tui"
+      ],
+      "imports": [
+        "installer_tui_term"
+      ],
+      "loc": 343,
+      "long_functions": [],
+      "name": "installer_tui_session",
+      "path": "HearthAV/src/desktop_ui/installer_tui_session.py",
+      "public_classes": 0,
+      "public_functions": 2,
+      "rel": "src/desktop_ui/installer_tui_session.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Persistent unprivileged SO_PEERCRED Unix socket session server for LunaTUI.",
+      "tests": [
+        "tests/desktop_ui/test_luna_tui.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
     "installer_tui_term": {
       "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "installer_tui",
         "installer_tui_compositor",
+        "installer_tui_session",
         "installer_tui_wm",
         "setup_plan",
         "setup_ui"
       ],
       "imports": [],
-      "loc": 717,
+      "loc": 783,
       "long_functions": [],
       "name": "installer_tui_term",
       "path": "HearthAV/src/desktop_ui/installer_tui_term.py",
@@ -6376,7 +6403,7 @@
       "imports": [
         "installer_tui_term"
       ],
-      "loc": 567,
+      "loc": 628,
       "long_functions": [],
       "name": "installer_tui_wm",
       "path": "HearthAV/src/desktop_ui/installer_tui_wm.py",
@@ -10702,22 +10729,27 @@
       "references": [
         {
           "kind": "module",
-          "line": 29,
+          "line": 27,
           "target": "src/desktop_ui/installer_tui_compositor.py"
         },
         {
           "kind": "module",
-          "line": 30,
+          "line": 28,
+          "target": "src/desktop_ui/installer_tui_session.py"
+        },
+        {
+          "kind": "module",
+          "line": 29,
           "target": "src/desktop_ui/installer_tui_term.py"
         },
         {
           "kind": "module",
-          "line": 31,
+          "line": 30,
           "target": "src/desktop_ui/installer_tui_wm.py"
         },
         {
           "kind": "deferred",
-          "line": 658,
+          "line": 659,
           "target": "src/setup/setup_platform.py"
         }
       ],
@@ -10742,6 +10774,17 @@
     "src/desktop_ui/installer_tui_luna.py": {
       "owner": "desktop_ux",
       "references": [],
+      "role": "other"
+    },
+    "src/desktop_ui/installer_tui_session.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "src/desktop_ui/installer_tui_term.py"
+        }
+      ],
       "role": "other"
     },
     "src/desktop_ui/installer_tui_term.py": {
@@ -15033,11 +15076,16 @@
         {
           "kind": "module",
           "line": 30,
-          "target": "src/desktop_ui/installer_tui_term.py"
+          "target": "src/desktop_ui/installer_tui_session.py"
         },
         {
           "kind": "module",
           "line": 31,
+          "target": "src/desktop_ui/installer_tui_term.py"
+        },
+        {
+          "kind": "module",
+          "line": 32,
           "target": "src/desktop_ui/installer_tui_wm.py"
         }
       ],
@@ -20988,6 +21036,7 @@
         "installer_tui",
         "installer_tui_compositor",
         "installer_tui_luna",
+        "installer_tui_session",
         "installer_tui_term",
         "installer_tui_wm",
         "notify",

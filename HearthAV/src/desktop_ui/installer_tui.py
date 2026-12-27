@@ -13,9 +13,7 @@ import select
 import selectors
 import shutil
 import signal
-import socket
 import stat
-import struct
 import subprocess
 import sys
 import tempfile
@@ -27,10 +25,13 @@ _TUI_DIR = str(Path(__file__).resolve().parent)
 if _TUI_DIR not in sys.path:
     sys.path.insert(0, _TUI_DIR)
 import installer_tui_compositor as _comp  # noqa: E402
+import installer_tui_session as _session  # noqa: E402
 import installer_tui_term as _term  # noqa: E402
 import installer_tui_wm as _wm  # noqa: E402
 
-MAX_SESSION_MSG = 65536
+MAX_SESSION_MSG = _session.MAX_SESSION_MSG
+_verify_peer_cred = _session._verify_peer_cred
+_validate_session_sock_path = _session._validate_session_sock_path
 _SIGWINCH_COALESCE_S = 0.016
 
 # Match alloy.STYLE without importing GTK before the dependencies are installed.
@@ -751,25 +752,27 @@ def _trigger_install_chime():
 
 
 def _apply_state_update(state, args):
-    if getattr(args, "percent", None) is not None:
-        state["percent"] = args.percent
-    if getattr(args, "headline", None) is not None:
-        state["headline"] = args.headline
-    step_i = getattr(args, "step", None)
-    if step_i is not None and 0 <= step_i < len(state.get("steps", [])):
-        step = state["steps"][step_i]
+    """Validate and apply partial state updates safely before persisting."""
+    req = {k: getattr(args, k, None) for k in (
+        "percent", "headline", "step", "status", "detail", "elapsed", "activity", "callout_json",
+    )}
+    ns = _session.validate_update_fields(req, state, check_step_bounds=False)
+    if ns.percent is not None:
+        state["percent"] = ns.percent
+    if ns.headline is not None:
+        state["headline"] = ns.headline
+    if ns.step is not None and 0 <= ns.step < len(state.get("steps") or []):
+        step = state["steps"][ns.step]
         for k in ("status", "detail", "elapsed"):
-            v = getattr(args, k, None)
+            v = getattr(ns, k, None)
             if v is not None:
                 step[k] = v
-    act_line = getattr(args, "activity", None)
-    if act_line is not None:
-        clean = _sanitize_activity_line(act_line)
+    if ns.activity is not None:
+        clean = _sanitize_activity_line(ns.activity)
         if clean:
             state["activity"] = (list(state.get("activity") or []) + [clean])[-4:]
-    cjson = getattr(args, "callout_json", None)
-    if cjson is not None:
-        state["callout"] = json.loads(cjson) if cjson else None
+    if ns.callout_json is not None:
+        state["callout"] = json.loads(ns.callout_json) if ns.callout_json else None
     return state
 
 
@@ -1390,6 +1393,9 @@ def _luna_confirm_modal(state, action, caps, *, challenge="", fd_in=None, fd_out
     with _term.SigwinchWakeup() if winch is None else suppress() as own_winch:
         active_w = winch if winch is not None else own_winch
         watch = [rfd, active_w.fd] if (active_w is not None and active_w.fd >= 0) else [rfd]
+        is_fg_tty = False
+        with suppress(OSError):
+            is_fg_tty = os.tcgetpgrp(rfd) == os.getpgrp()
         while True:
             cols, rows = _full_term_size()
             rect, _bp = wm.resolve_rect("menu", cols, rows)
@@ -1399,8 +1405,10 @@ def _luna_confirm_modal(state, action, caps, *, challenge="", fd_in=None, fd_out
                                                     modal=modal, focused=wm.focused, on_ac=on_ac, fd_out=wfd)
                 wm.hit_regions = hits
                 dirty = False
+            # True 0 Hz idle on foreground controlling PTY; only wait 0.25s to flush a lone ESC in flight.
+            wait_timeout = (0.25 if dec._in_esc else None) if (active_w is not None and active_w.fd >= 0 and is_fg_tty) else (0.25 if (expected or dec._in_esc) else None)
             try:
-                ready, _, _ = select.select(watch, [], [], 0.25 if expected else None)
+                ready, _, _ = select.select(watch, [], [], wait_timeout)
             except InterruptedError:
                 if active_w is not None:
                     active_w.drain()
@@ -1714,176 +1722,21 @@ def cmd_menu(args):
     return 0
 
 
-def _verify_peer_cred(conn):
-    """Verify Unix socket peer UID matches our own non-root UID before parsing bytes."""
-    try:
-        cred = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
-        _pid, peer_uid, _gid = struct.unpack("3i", cred)
-        return peer_uid == os.getuid() and peer_uid != 0
-    except (OSError, struct.error, AttributeError):
-        return False
-
-
-def _validate_session_sock_path(sock_path):
-    """Reject symlinked parent directories, symlink targets, and foreign non-socket files."""
-    p = Path(sock_path)
-    parent = p.parent
-    st_dir = os.lstat(parent)
-    if stat.S_ISLNK(st_dir.st_mode) or not stat.S_ISDIR(st_dir.st_mode) or st_dir.st_uid != os.getuid():
-        raise PermissionError(f"Unsafe session socket directory: {parent}")
-    if os.path.lexists(p):
-        st = os.lstat(p)
-        if stat.S_ISLNK(st.st_mode) or not stat.S_ISSOCK(st.st_mode) or st.st_uid != os.getuid():
-            raise PermissionError(f"Refusing unsafe existing socket path: {p}")
-        p.unlink()
-    return p
-
-
 def _handle_session_request(req, ctx):
-    """Dispatch one validated JSON command against persistent session state."""
-    cmd = str(req.get("cmd") or "").strip().lower()
-    caps, lc = ctx["caps"], ctx.get("lifecycle")
-    if cmd == "caps":
-        return {"ok": True, "result": {
-            "color_tier": caps.color_tier, "render_tier": caps.render_tier or _term.resolve_render_tier(caps),
-            "unicode_ok": caps.unicode_ok, "interactive": caps.interactive,
-            "emulator": caps.emulator, "emulator_version": caps.emulator_version,
-            "sync_output": caps.sync_output, "osc94_progress": caps.osc94_progress,
-            "sgr_mouse": caps.sgr_mouse, "can_resize_window": caps.can_resize_window,
-        }}, False
-    if cmd == "update":
-        state = _apply_state_update(_load_state(ctx["state_path"]), argparse.Namespace(**{
-            k: req.get(k) for k in ("percent", "headline", "step", "status", "detail", "elapsed", "activity", "callout_json")
-        }))
-        _save_state(ctx["state_path"], state)
-        ctx["state"] = state
-        if lc is not None and not ctx["suspended"]:
-            ctx["front"], _ = _paint_and_write_luna({**state, "mode": state.get("mode", "install")}, caps,
-                                                    front=ctx["front"], on_ac=ctx["on_ac"])
-        return {"ok": True, "result": {"percent": state.get("percent", 0)}}, False
-    if cmd == "suspend_tty":
-        if lc is not None and not ctx["suspended"]:
-            lc.suspend(str(req.get("banner") or "Approve administrator access if prompted."))
-            ctx["suspended"] = True
-        return {"ok": True, "result": {"suspended": True}}, False
-    if cmd == "resume_tty":
-        if lc is not None and ctx["suspended"]:
-            lc.resume()
-            ctx["suspended"] = False
-            ctx["front"] = None
-            state = ctx.get("state") or _load_state(ctx["state_path"])
-            ctx["front"], _ = _paint_and_write_luna({**state, "mode": state.get("mode", "install")}, caps,
-                                                    front=None, on_ac=ctx["on_ac"])
-        return {"ok": True, "result": {"resumed": True}}, False
-    if cmd == "menu":
-        state = _load_state(ctx["state_path"])
-        return {"ok": True, "result": {"action": "install", "options": {
-            o["id"]: bool(o.get("enabled") and o.get("available", True)) for o in state.get("options") or []
-        }}}, False
-    if cmd == "run_step":
-        return {"ok": True, "result": {"accepted": True, "step": req.get("step")}}, False
-    if cmd == "confirm":
-        return {"ok": False, "error": "interactive confirm required on tty"}, False
-    if cmd == "finish":
-        if lc is not None:
-            receipt = req.get("receipt") or []
-            lc.__exit__(None, None, None)
-            ctx["lifecycle"] = None
-            if receipt:
-                lc.print_receipt([str(x) for x in receipt[:8]])
-        return {"ok": True, "result": {"finished": True}}, True
-    if cmd == "shutdown":
-        return {"ok": True, "result": {"shutdown": True}}, True
-    return {"ok": False, "error": f"unknown command: {cmd[:32]}"}, False
+    """Delegate session request dispatch to installer_tui_session."""
+    return _session._handle_session_request(
+        req, ctx, load_state=_load_state, save_state=_save_state,
+        apply_update=_apply_state_update, paint_fn=_paint_and_write_luna,
+    )
 
 
 def cmd_session(args):
-    """Run persistent unprivileged SO_PEERCRED Unix socket UI session server."""
-    if os.geteuid() == 0:
-        raise PermissionError("installer_tui session refuses to run as root")
-    sock_path = _validate_session_sock_path(args.sock)
-    caps = _probe_caps_once(args, args.state)
-    on_ac, _ = _read_power_policy()
-    state = _load_state(args.state) if Path(args.state).is_file() else {}
-    stop_flag = [False]
-    prev_sigs = {}
-
-    def _stop(_sig, _frm):
-        stop_flag[0] = True
-
-    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    lc = None
-    try:
-        for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
-            with suppress(OSError, ValueError):
-                prev_sigs[sig] = signal.signal(sig, _stop)
-        srv.bind(str(sock_path))
-        os.chmod(sock_path, 0o600)
-        srv.listen(4)
-        srv.settimeout(0.25)
-        if _use_luna_xp(args, caps) and getattr(args, "alt_screen", False):
-            lc = _comp.TerminalLifecycle(fd_in=sys.stdin.fileno(), fd_out=sys.stdout.fileno(),
-                                         title="HearthAV Setup", on_ac=on_ac)
-            lc.__enter__()
-        ctx = {"caps": caps, "state_path": args.state, "state": state, "lifecycle": lc,
-               "suspended": False, "front": None, "on_ac": on_ac}
-        while not stop_flag[0]:
-            try:
-                conn, _ = srv.accept()
-            except socket.timeout:
-                continue
-            except OSError:
-                break
-            with conn:
-                if not _verify_peer_cred(conn):
-                    continue
-                conn.settimeout(2.0)
-                buf = bytearray()
-                too_large = False
-                while len(buf) <= MAX_SESSION_MSG:
-                    try:
-                        chunk = conn.recv(min(4096, MAX_SESSION_MSG + 1 - len(buf)))
-                    except OSError:
-                        break
-                    if not chunk:
-                        break
-                    nl = chunk.find(b"\n")
-                    if nl >= 0:
-                        buf.extend(chunk[:nl])
-                        break
-                    buf.extend(chunk)
-                if len(buf) > MAX_SESSION_MSG:
-                    too_large = True
-                if too_large:
-                    with suppress(OSError):
-                        conn.sendall(b'{"ok":false,"error":"message too large"}\n')
-                    continue
-                try:
-                    req = json.loads(buf.decode("utf-8"))
-                    if not isinstance(req, dict):
-                        raise ValueError("not object")
-                except (UnicodeDecodeError, ValueError):
-                    with suppress(OSError):
-                        conn.sendall(b'{"ok":false,"error":"invalid request"}\n')
-                    continue
-                reply, should_stop = _handle_session_request(req, ctx)
-                lc = ctx.get("lifecycle")
-                with suppress(OSError):
-                    conn.sendall((json.dumps(reply, separators=(",", ":")) + "\n").encode("utf-8"))
-                if should_stop:
-                    stop_flag[0] = True
-    finally:
-        if lc is not None:
-            with suppress(Exception):
-                lc.__exit__(None, None, None)
-        with suppress(OSError):
-            srv.close()
-        with suppress(OSError):
-            if os.path.lexists(sock_path) and stat.S_ISSOCK(os.lstat(sock_path).st_mode):
-                sock_path.unlink()
-        for sig, prev in prev_sigs.items():
-            signal.signal(sig, prev)
-    return 0
+    """Run persistent unprivileged SO_PEERCRED Unix socket session server (<= 65536 B, installer_tui_session)."""
+    return _session.run_session(
+        args, probe_caps=_probe_caps_once, read_power_policy=_read_power_policy,
+        load_state=_load_state, save_state=_save_state, apply_update=_apply_state_update,
+        use_luna_xp=_use_luna_xp, paint_fn=_paint_and_write_luna, lifecycle_cls=_comp.TerminalLifecycle,
+    )
 
 
 def main(argv=None):

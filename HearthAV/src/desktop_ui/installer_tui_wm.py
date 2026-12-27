@@ -8,9 +8,12 @@ import re
 import time
 from typing import Any, Callable, Sequence
 
-from installer_tui_term import read_cell_pixels
+from installer_tui_term import _RESIZE_EMULATORS, read_cell_pixels
 
 _MAX_ESC_BUF = 64
+_MAX_STR_BUF = 4096
+_DEFAULT_SAFE_MAX_COLS = 240
+_DEFAULT_SAFE_MAX_ROWS = 80
 _SGR_MOUSE_RE = re.compile(rb"^\[<(\d+);(\d+);(\d+)([Mm])$")
 _CSI_TILDE_MAP = {
     b"1": "Home", b"2": "Insert", b"3": "Delete", b"4": "End",
@@ -30,7 +33,6 @@ _PAGE_PREFS: dict[str, tuple[int, int]] = {
     "modal": (64, 14),
     "confirm": (68, 16),
 }
-_DISALLOWED_RESIZE_EMULATORS = frozenset({"", "vte", "tmux", "screen", "linux", "dumb"})
 _MIN_WIN_W = 24
 _MIN_WIN_H = 8
 
@@ -316,6 +318,9 @@ class InputDecoder:
         self._utf8 = bytearray()
         self._in_esc = False
         self._discard_esc = False
+        self._str_mode = ""  # "" | "osc" | "dcs"
+        self._str_esc = False
+        self._str_len = 0
 
     def _utf8_expected_len(self, lead: int) -> int:
         if lead < 0x80:
@@ -335,8 +340,10 @@ class InputDecoder:
         m_sgr = _SGR_MOUSE_RE.match(body)
         if m_sgr:
             cb, cx, cy, term = int(m_sgr.group(1)), int(m_sgr.group(2)), int(m_sgr.group(3)), m_sgr.group(4)
+            if cx < 1 or cy < 1:
+                return None
             return InputEvent(
-                kind="mouse", button=cb, x=max(0, cx - 1), y=max(0, cy - 1),
+                kind="mouse", button=cb, x=cx - 1, y=cy - 1,
                 pressed=(term == b"M"), motion=bool(cb & 32),
             )
         if body == b"[I":
@@ -354,45 +361,95 @@ class InputDecoder:
             return InputEvent(kind="key", value=_CSI_FINAL_MAP[final])
         return None
 
-    def _feed_esc_byte(self, b: int) -> tuple[bool, InputEvent | None]:
-        """Feed one byte while inside an escape sequence; returns `(done, event)`."""
+    def _feed_str_byte(self, b: int) -> None:
+        """Consume OSC/DCS/SOS/PM/APC payload byte until BEL/ST/CAN/SUB (O(1) memory)."""
+        if self._str_esc:
+            self._str_esc = False
+            if b == 0x5C:  # ST: ESC \
+                self._str_mode = ""
+                self._str_len = 0
+                return
+            if b == 0x1B:
+                self._str_esc = True
+                return
+            return
+        if b == 0x07 and self._str_mode == "osc":
+            self._str_mode = ""
+            self._str_len = 0
+            return
+        if b in (0x9C, 0x18, 0x1A):  # 8-bit ST, CAN, SUB
+            self._str_mode = ""
+            self._str_len = 0
+            return
+        if b == 0x1B:
+            self._str_esc = True
+            return
+        if self._str_len < _MAX_STR_BUF:
+            self._str_len += 1
+
+    def _feed_esc_byte(self, b: int) -> tuple[bool, InputEvent | None, bool]:
+        """Feed one byte inside ESC sequence; returns `(done, event, reprocess_b)`."""
         if self._discard_esc:
             if 0x40 <= b <= 0x7E or b < 0x20:
                 self._discard_esc = False
-                return True, None
-            return False, None
+                return True, None, False
+            return False, None, False
+        if not self._esc:
+            if b == 0x1B:
+                # Double-ESC: emit first Esc, stay in ESC state for following sequence.
+                return False, InputEvent(kind="key", value="Esc"), False
+            if b == ord("]"):
+                self._str_mode = "osc"
+                self._str_esc = False
+                self._str_len = 0
+                return True, None, False
+            if b in (ord("P"), ord("X"), ord("^"), ord("_")):
+                self._str_mode = "dcs"
+                self._str_esc = False
+                self._str_len = 0
+                return True, None, False
+            if b in (ord("["), ord("O")):
+                self._esc.append(b)
+                return False, None, False
+            return True, InputEvent(kind="key", value="Esc"), True
         self._esc.append(b)
         if len(self._esc) > _MAX_ESC_BUF:
             self._esc.clear()
             if 0x40 <= b <= 0x7E or b < 0x20:
-                return True, None
+                return True, None, False
             self._discard_esc = True
-            return False, None
+            return False, None, False
         buf = bytes(self._esc)
-        if len(buf) == 1:
-            if buf in (b"[", b"O"):
-                return False, None
-            # Standalone ESC followed immediately by a regular key or another ESC.
-            self._esc.clear()
-            return True, InputEvent(kind="key", value="Esc")
         if buf.startswith(b"O") and len(buf) == 2:
             ev = self._decode_csi(buf)
             self._esc.clear()
-            return True, ev
+            return True, ev, False
         if buf.startswith(b"["):
             if 0x40 <= b <= 0x7E:
                 ev = self._decode_csi(buf)
                 self._esc.clear()
-                return True, ev
-            return False, None
+                return True, ev, False
+            return False, None, False
         self._esc.clear()
-        return True, None
+        return True, None, False
 
     def _feed_single_byte(self, b: int, out: list[InputEvent]) -> None:
         if b == 0x1B:
             self._utf8.clear()
             self._in_esc = True
             self._esc.clear()
+            return
+        if b == 0x9D:
+            self._utf8.clear()
+            self._str_mode = "osc"
+            self._str_esc = False
+            self._str_len = 0
+            return
+        if b in (0x90, 0x98, 0x9E, 0x9F):
+            self._utf8.clear()
+            self._str_mode = "dcs"
+            self._str_esc = False
+            self._str_len = 0
             return
         if b < 0x80:
             self._utf8.clear()
@@ -436,13 +493,15 @@ class InputDecoder:
         """Consume raw PTY byte chunk and return all completed InputEvent objects."""
         out: list[InputEvent] = []
         for b in data:
+            if self._str_mode:
+                self._feed_str_byte(b)
+                continue
             if self._in_esc:
-                reprocess_b = len(self._esc) == 1 and self._esc[0] not in (ord("["), ord("O"))
-                done, ev = self._feed_esc_byte(b)
+                done, ev, reprocess_b = self._feed_esc_byte(b)
+                if ev is not None:
+                    out.append(ev)
                 if done:
                     self._in_esc = False
-                    if ev is not None:
-                        out.append(ev)
                     if reprocess_b:
                         self._feed_single_byte(b, out)
                 continue
@@ -458,6 +517,9 @@ class InputDecoder:
             self._esc.clear()
             self._in_esc = False
             self._discard_esc = False
+        self._str_mode = ""
+        self._str_esc = False
+        self._str_len = 0
         self._utf8.clear()
         return out
 
@@ -482,23 +544,22 @@ class OuterWindowSizer:
             return False
         if getattr(self._caps, "in_tmux", False) or getattr(self._caps, "in_screen", False):
             return False
-        if getattr(self._caps, "term", "") in ("linux", "dumb", ""):
+        term_name = getattr(self._caps, "term", "")
+        if term_name in ("linux", "dumb", "") or term_name.startswith(("tmux", "screen", "vt")):
             return False
-        if getattr(self._caps, "emulator", "") in _DISALLOWED_RESIZE_EMULATORS:
+        if getattr(self._caps, "emulator", "") not in _RESIZE_EMULATORS:
             return False
         if any(self._env.get(k) for k in ("SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "TMUX", "STY")):
             return False
         return True
 
     def clamp_target(self, target_cols: int, target_rows: int, max_cols: int = 0, max_rows: int = 0) -> tuple[int, int]:
-        """Clamp requested `(cols, rows)` to <= 85% of `CSI 19 t` maximum screen cells."""
+        """Clamp requested `(cols, rows)` to <= 85% of `CSI 19 t` maximum screen cells (or safe ceiling)."""
         mc = max_cols if max_cols > 0 else int(getattr(self._caps, "max_cols", 0) or 0)
         mr = max_rows if max_rows > 0 else int(getattr(self._caps, "max_rows", 0) or 0)
         tc, tr = max(1, int(target_cols)), max(1, int(target_rows))
-        if mc > 0:
-            tc = min(tc, max(1, int(mc * 0.85)))
-        if mr > 0:
-            tr = min(tr, max(1, int(mr * 0.85)))
+        tc = min(tc, max(1, int(mc * 0.85)) if mc > 0 else _DEFAULT_SAFE_MAX_COLS)
+        tr = min(tr, max(1, int(mr * 0.85)) if mr > 0 else _DEFAULT_SAFE_MAX_ROWS)
         return (tc, tr)
 
     def _default_write(self, seq: bytes) -> None:
