@@ -1,0 +1,181 @@
+{
+  "experiment": "exp3_advanced_info_theory_and_cryptanalysis",
+  "elapsed_s": 11.298,
+  "samples_per_class": 20,
+  "block_len_bytes": 16384,
+  "class_feature_means": {
+    "C1_X86_CODE": {
+      "h0": 7.9946,
+      "h1": 6.0353,
+      "h2": 4.6024,
+      "h_inf": 2.8853,
+      "renyi_spread": 3.1501,
+      "chi2": 159791.6109,
+      "mi_lag1": 2.7198,
+      "comp_ratio": 0.5264,
+      "ncd_rand": 1.0353,
+      "h_even": 6.0306,
+      "h_odd": 5.9958,
+      "h_nz": 6.3249,
+      "ioc_ratio": 1.7757
+    },
+    "C2_TEXT_SCRIPTS": {
+      "h0": 6.3749,
+      "h1": 4.5723,
+      "h2": 3.5078,
+      "h_inf": 2.0193,
+      "renyi_spread": 2.553,
+      "chi2": 365306.6875,
+      "mi_lag1": 1.5065,
+      "comp_ratio": 0.2853,
+      "ncd_rand": 1.0592,
+      "h_even": 4.5687,
+      "h_odd": 4.5686,
+      "h_nz": 4.5723,
+      "ioc_ratio": 1.6176
+    },
+    "C3_ZLIB_COMPRESSED": {
+      "h0": 8.0,
+      "h1": 7.9849,
+      "h2": 7.9702,
+      "h_inf": 7.4878,
+      "renyi_spread": 0.4971,
+      "chi2": 342.0359,
+      "mi_lag1": 2.2482,
+      "comp_ratio": 0.994,
+      "ncd_rand": 0.9996,
+      "h_even": 7.9733,
+      "h_odd": 7.9733,
+      "h_nz": 7.9793,
+      "ioc_ratio": 1.505
+    },
+    "C4_LZMA_COMPRESSED": {
+      "h0": 8.0,
+      "h1": 7.9884,
+      "h2": 7.977,
+      "h_inf": 7.5607,
+      "renyi_spread": 0.4277,
+      "chi2": 263.3516,
+      "mi_lag1": 2.2141,
+      "comp_ratio": 1.0007,
+      "ncd_rand": 0.9996,
+      "h_even": 7.9775,
+      "h_odd": 7.9775,
+      "h_nz": 7.9827,
+      "ioc_ratio": 1.4313
+    },
+    "C5_CSPRNG_ENCRYPTED": {
+      "h0": 8.0,
+      "h1": 7.9887,
+      "h2": 7.9777,
+      "h_inf": 7.5328,
+      "renyi_spread": 0.4559,
+      "chi2": 255.2516,
+      "mi_lag1": 2.2145,
+      "comp_ratio": 1.0007,
+      "ncd_rand": 0.9996,
+      "h_even": 7.9778,
+      "h_odd": 7.9772,
+      "h_nz": 7.9831,
+      "ioc_ratio": 1.464
+    },
+    "C6_LOW_ENTROPY_STUFFED": {
+      "h0": 6.0,
+      "h1": 4.4859,
+      "h2": 2.9916,
+      "h_inf": 2.4617,
+      "renyi_spread": 2.0242,
+      "chi2": 644727.1844,
+      "mi_lag1": 0.4905,
+      "comp_ratio": 0.6188,
+      "ncd_rand": 1.0742,
+      "h_even": 5.988,
+      "h_odd": 1.9992,
+      "h_nz": 5.9855,
+      "ioc_ratio": 1.0573
+    },
+    "C7_BASE64_CIPHER": {
+      "h0": 6.0,
+      "h1": 5.9971,
+      "h2": 5.9943,
+      "h_inf": 5.7934,
+      "renyi_spread": 0.2037,
+      "chi2": 49413.5344,
+      "mi_lag1": 0.186,
+      "comp_ratio": 0.7571,
+      "ncd_rand": 1.0164,
+      "h_even": 5.9944,
+      "h_odd": 5.9942,
+      "h_nz": 5.9971,
+      "ioc_ratio": 1.2005
+    },
+    "C8_REPEATING_XOR": {
+      "h0": 7.9236,
+      "h1": 7.3017,
+      "h2": 6.8251,
+      "h_inf": 5.3812,
+      "renyi_spread": 1.9205,
+      "chi2": 24536.1063,
+      "mi_lag1": 3.3718,
+      "comp_ratio": 0.645,
+      "ncd_rand": 1.0196,
+      "h_even": 7.2906,
+      "h_odd": 7.2907,
+      "h_nz": 7.2981,
+      "ioc_ratio": 30.023
+    }
+  },
+  "m0_hits_out_of_20": {
+    "C1_X86_CODE": 0,
+    "C2_TEXT_SCRIPTS": 0,
+    "C3_ZLIB_COMPRESSED": 19,
+    "C4_LZMA_COMPRESSED": 20,
+    "C5_CSPRNG_ENCRYPTED": 20,
+    "C6_LOW_ENTROPY_STUFFED": 0,
+    "C7_BASE64_CIPHER": 0,
+    "C8_REPEATING_XOR": 0
+  },
+  "m1_hits_out_of_20": {
+    "C1_X86_CODE": 1,
+    "C2_TEXT_SCRIPTS": 0,
+    "C3_ZLIB_COMPRESSED": 19,
+    "C4_LZMA_COMPRESSED": 20,
+    "C5_CSPRNG_ENCRYPTED": 20,
+    "C6_LOW_ENTROPY_STUFFED": 20,
+    "C7_BASE64_CIPHER": 20,
+    "C8_REPEATING_XOR": 20
+  },
+  "comparison": {
+    "m0_evasion_recall_c6_c7_c8_pct": 0.0,
+    "m1_evasion_recall_c6_c7_c8_pct": 100.0,
+    "m0_benign_fpr_c1_c2_pct": 0.0,
+    "m1_benign_fpr_c1_c2_pct": 2.5,
+    "xor_key_len_exact_or_harmonic_pct": 100.0,
+    "xor_blind_plaintext_recovery_pct": 100.0
+  },
+  "compressed_vs_encrypted_auc": {
+    "comp_ratio_auc": 0.6875,
+    "neg_chi2_auc": 0.7913,
+    "neg_mi_lag1_auc": 0.7575,
+    "note": "Illustrates Shannon asymptotic indistinguishability of optimal LZMA vs AES-CTR/ChaCha20."
+  },
+  "hypotheses": {
+    "H5": {
+      "statement": "Current 0th-order M0 (H1>7.65 & chi2<400) detects >= 80% of low-entropy packed & repeating-XOR blocks.",
+      "gate": "m0_evasion_recall_pct >= 80.0",
+      "measured": 0.0,
+      "verdict": "REJECTED"
+    },
+    "H6": {
+      "statement": "Multi-metric M1 achieves >= 95% recall on C6/C7/C8, <= 2% benign FPR, and >= 90% blind XOR key-len recovery.",
+      "gate": "recall>=95.0 AND fpr<=2.0 AND xor_len>=90.0",
+      "measured": {
+        "evasion_recall_pct": 100.0,
+        "benign_fpr_pct": 2.5,
+        "xor_key_len_pct": 100.0,
+        "xor_plaintext_pct": 100.0
+      },
+      "verdict": "REJECTED"
+    }
+  }
+}

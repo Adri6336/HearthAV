@@ -1,0 +1,342 @@
+{
+  "experiment": "exp2_large_file_streaming_and_pelt",
+  "elapsed_s": 3.57,
+  "mincore_eviction": {
+    "supported": true,
+    "total_pages": 4096,
+    "pages_before": 4096,
+    "pages_after": 0,
+    "evicted_pct": 100.0
+  },
+  "cases": [
+    {
+      "id": "S_1MIB_HIDDEN_SCRIPT",
+      "is_threat": true,
+      "true_offset": 524288,
+      "localization_error_bytes": 0,
+      "hearthprobe_current_detected": null,
+      "file_size_mib": 1.0,
+      "block_size": 8192,
+      "n_blocks": 128,
+      "bytes_streamed": 1048576,
+      "stream_ms": 16.05,
+      "throughput_mib_s": 62.32,
+      "pelt_ms": 1.532,
+      "pelt_cost_evals": 255,
+      "naive_dp_evals": 8256,
+      "pelt_pruning_factor": 32.38,
+      "total_ms": 27.75,
+      "peak_py_heap_mib": 0.276,
+      "changepoints_count": 0,
+      "pelt_only_anomalies": 0,
+      "anchor_block_hits": 2,
+      "anomalous_segments": [
+        {
+          "start_byte": 524288,
+          "end_byte": 540672,
+          "trigger": "stream_anchor",
+          "dist": 0.0,
+          "detected": true,
+          "tier": "T4",
+          "score": 9.0,
+          "top_signal": "ACG_NETWORK_SHELL"
+        }
+      ],
+      "threat_detected": true,
+      "localized_offsets": [
+        524288
+      ]
+    },
+    {
+      "id": "S_40MIB_BLOATED_PAYLOAD",
+      "is_threat": true,
+      "true_offset": 37748736,
+      "localization_error_bytes": 0,
+      "hearthprobe_current_detected": false,
+      "file_size_mib": 40.0,
+      "block_size": 16384,
+      "n_blocks": 2560,
+      "bytes_streamed": 41943040,
+      "stream_ms": 327.31,
+      "throughput_mib_s": 122.21,
+      "pelt_ms": 37.25,
+      "pelt_cost_evals": 5119,
+      "naive_dp_evals": 3278080,
+      "pelt_pruning_factor": 640.38,
+      "total_ms": 374.87,
+      "peak_py_heap_mib": 1.16,
+      "changepoints_count": 0,
+      "pelt_only_anomalies": 0,
+      "anchor_block_hits": 2,
+      "anomalous_segments": [
+        {
+          "start_byte": 37748736,
+          "end_byte": 37781504,
+          "trigger": "stream_anchor",
+          "dist": 0.0,
+          "detected": true,
+          "tier": "T4",
+          "score": 9.0,
+          "top_signal": "ACG_NETWORK_SHELL"
+        }
+      ],
+      "threat_detected": true,
+      "localized_offsets": [
+        37748736
+      ]
+    },
+    {
+      "id": "S_128MIB_BURIED_CIPHER_ELF",
+      "is_threat": true,
+      "true_offset": 95682560,
+      "localization_error_bytes": 0,
+      "hearthprobe_current_detected": false,
+      "file_size_mib": 128.0,
+      "block_size": 32768,
+      "n_blocks": 4096,
+      "bytes_streamed": 134217728,
+      "stream_ms": 254.27,
+      "throughput_mib_s": 503.39,
+      "pelt_ms": 58.982,
+      "pelt_cost_evals": 8191,
+      "naive_dp_evals": 8390656,
+      "pelt_pruning_factor": 1024.38,
+      "total_ms": 360.14,
+      "peak_py_heap_mib": 3.283,
+      "changepoints_count": 2,
+      "pelt_only_anomalies": 1,
+      "anchor_block_hits": 1,
+      "anomalous_segments": [
+        {
+          "start_byte": 95682560,
+          "end_byte": 95748096,
+          "trigger": "pelt_stat_shift+stream_anchor",
+          "dist": 1.814,
+          "detected": true,
+          "tier": "T4",
+          "score": 10.0,
+          "top_signal": "elf.wiped_packer_morphology"
+        }
+      ],
+      "threat_detected": true,
+      "localized_offsets": [
+        95682560
+      ]
+    },
+    {
+      "id": "S_512MIB_ISO_STASH",
+      "is_threat": true,
+      "true_offset": 356515840,
+      "localization_error_bytes": 0,
+      "hearthprobe_current_detected": false,
+      "file_size_mib": 512.0,
+      "block_size": 65536,
+      "n_blocks": 8192,
+      "bytes_streamed": 536870912,
+      "stream_ms": 927.2,
+      "throughput_mib_s": 552.2,
+      "pelt_ms": 129.496,
+      "pelt_cost_evals": 16383,
+      "naive_dp_evals": 33558528,
+      "pelt_pruning_factor": 2048.38,
+      "total_ms": 1107.68,
+      "peak_py_heap_mib": 6.478,
+      "changepoints_count": 2,
+      "pelt_only_anomalies": 1,
+      "anchor_block_hits": 1,
+      "anomalous_segments": [
+        {
+          "start_byte": 356515840,
+          "end_byte": 356646912,
+          "trigger": "pelt_stat_shift+stream_anchor",
+          "dist": 1.8125,
+          "detected": true,
+          "tier": "T4",
+          "score": 10.0,
+          "top_signal": "elf.wiped_packer_morphology"
+        }
+      ],
+      "threat_detected": true,
+      "localized_offsets": [
+        356515840
+      ]
+    },
+    {
+      "id": "B_40MIB_UNIFORM_COMPRESS",
+      "is_threat": false,
+      "true_offset": null,
+      "localization_error_bytes": null,
+      "hearthprobe_current_detected": null,
+      "file_size_mib": 40.0,
+      "block_size": 16384,
+      "n_blocks": 2560,
+      "bytes_streamed": 41943040,
+      "stream_ms": 660.8,
+      "throughput_mib_s": 60.53,
+      "pelt_ms": 36.319,
+      "pelt_cost_evals": 5119,
+      "naive_dp_evals": 3278080,
+      "pelt_pruning_factor": 640.38,
+      "total_ms": 708.24,
+      "peak_py_heap_mib": 1.066,
+      "changepoints_count": 0,
+      "pelt_only_anomalies": 0,
+      "anchor_block_hits": 0,
+      "anomalous_segments": [],
+      "threat_detected": false,
+      "localized_offsets": []
+    },
+    {
+      "id": "B_64MIB_ZERO_SPARSE",
+      "is_threat": false,
+      "true_offset": null,
+      "localization_error_bytes": null,
+      "hearthprobe_current_detected": null,
+      "file_size_mib": 64.0,
+      "block_size": 32768,
+      "n_blocks": 2048,
+      "bytes_streamed": 67108864,
+      "stream_ms": 132.12,
+      "throughput_mib_s": 484.41,
+      "pelt_ms": 28.567,
+      "pelt_cost_evals": 4095,
+      "naive_dp_evals": 2098176,
+      "pelt_pruning_factor": 512.38,
+      "total_ms": 172.39,
+      "peak_py_heap_mib": 1.307,
+      "changepoints_count": 0,
+      "pelt_only_anomalies": 0,
+      "anchor_block_hits": 0,
+      "anomalous_segments": [],
+      "threat_detected": false,
+      "localized_offsets": []
+    },
+    {
+      "id": "B_32MIB_BENIGN_TEXT",
+      "is_threat": false,
+      "true_offset": null,
+      "localization_error_bytes": null,
+      "hearthprobe_current_detected": null,
+      "file_size_mib": 32.0,
+      "block_size": 16384,
+      "n_blocks": 2048,
+      "bytes_streamed": 33554432,
+      "stream_ms": 259.29,
+      "throughput_mib_s": 123.42,
+      "pelt_ms": 28.253,
+      "pelt_cost_evals": 4095,
+      "naive_dp_evals": 2098176,
+      "pelt_pruning_factor": 512.38,
+      "total_ms": 311.86,
+      "peak_py_heap_mib": 1.731,
+      "changepoints_count": 0,
+      "pelt_only_anomalies": 0,
+      "anchor_block_hits": 0,
+      "anomalous_segments": [],
+      "threat_detected": false,
+      "localized_offsets": []
+    }
+  ],
+  "summary": {
+    "hp_over_32m_detected": "0/3",
+    "stream_threat_detected": "4/4",
+    "benign_twin_fp": "0/3",
+    "max_localization_error_bytes": 0,
+    "max_peak_py_heap_mib": 6.478,
+    "median_throughput_mib_s": 123.42
+  },
+  "hypergeometric_sampling_bounds": [
+    {
+      "file_gib": 4,
+      "budget_ms": 250,
+      "assumed_rate_mib_s": 123.4,
+      "blocks_sampled": 482,
+      "coverage_pct": 0.75,
+      "p_hit_by_payload_mib": {
+        "1MiB": 0.1072,
+        "16MiB": 0.8495,
+        "64MiB": 0.9995
+      }
+    },
+    {
+      "file_gib": 4,
+      "budget_ms": 1000,
+      "assumed_rate_mib_s": 123.4,
+      "blocks_sampled": 1928,
+      "coverage_pct": 3.01,
+      "p_hit_by_payload_mib": {
+        "1MiB": 0.368,
+        "16MiB": 0.9995,
+        "64MiB": 1.0
+      }
+    },
+    {
+      "file_gib": 16,
+      "budget_ms": 250,
+      "assumed_rate_mib_s": 123.4,
+      "blocks_sampled": 482,
+      "coverage_pct": 0.19,
+      "p_hit_by_payload_mib": {
+        "1MiB": 0.0279,
+        "16MiB": 0.3759,
+        "64MiB": 0.8487
+      }
+    },
+    {
+      "file_gib": 16,
+      "budget_ms": 1000,
+      "assumed_rate_mib_s": 123.4,
+      "blocks_sampled": 1928,
+      "coverage_pct": 0.75,
+      "p_hit_by_payload_mib": {
+        "1MiB": 0.1072,
+        "16MiB": 0.8491,
+        "64MiB": 0.9995
+      }
+    },
+    {
+      "file_gib": 64,
+      "budget_ms": 250,
+      "assumed_rate_mib_s": 123.4,
+      "blocks_sampled": 482,
+      "coverage_pct": 0.05,
+      "p_hit_by_payload_mib": {
+        "1MiB": 0.007,
+        "16MiB": 0.1111,
+        "64MiB": 0.3756
+      }
+    },
+    {
+      "file_gib": 64,
+      "budget_ms": 1000,
+      "assumed_rate_mib_s": 123.4,
+      "blocks_sampled": 1928,
+      "coverage_pct": 0.19,
+      "p_hit_by_payload_mib": {
+        "1MiB": 0.0279,
+        "16MiB": 0.3757,
+        "64MiB": 0.8482
+      }
+    }
+  ],
+  "hypotheses": {
+    "H3": {
+      "statement": "Unmodified hearthprobe.scan_file detects hidden payloads past 32 MiB (40/128/512 MiB).",
+      "gate": "hp_over_32m_hits == 3/3",
+      "measured": "0/3",
+      "verdict": "REJECTED"
+    },
+    "H4": {
+      "statement": "Streaming PELT + targeted carve hits 100% (4/4), err <= 64 KiB, heap < 16 MiB, mincore >= 90%, 0% twin FP.",
+      "gate": "4/4 AND err<=65536 AND heap<16MiB AND evict>=90% AND fp==0",
+      "measured": {
+        "detected": "4/4",
+        "max_loc_err": 0,
+        "max_heap_mib": 6.478,
+        "mincore_evicted_pct": 100.0,
+        "benign_fp": 0
+      },
+      "verdict": "ACCEPTED"
+    }
+  }
+}

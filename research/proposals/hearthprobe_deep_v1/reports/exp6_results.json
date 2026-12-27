@@ -1,0 +1,135 @@
+{
+  "experiment": "exp6_plain_english_nlg_and_ux_safety",
+  "elapsed_s": 0.009,
+  "n_scenarios": 60,
+  "raw_technical_stats": {
+    "fkgl_mean": 0.0,
+    "fre_mean": 123.61,
+    "acronyms_per_100w_mean": 17.04,
+    "completeness_mean_of_6": 0.5
+  },
+  "plain_english_stats": {
+    "fkgl_mean": 1.28,
+    "fkgl_max": 2.3,
+    "fre_mean": 99.75,
+    "acronyms_per_100w_mean": 0.0,
+    "completeness_mean_of_6": 6,
+    "forbidden_reassurance_hits": 0
+  },
+  "ui_spoofing_test": {
+    "total": 15,
+    "neutralized": 15,
+    "pct": 100.0,
+    "details": [
+      {
+        "id": "ansi_csi_red",
+        "neutralized": true,
+        "sample_out": "SAFE.sh"
+      },
+      {
+        "id": "ansi_osc_title",
+        "neutralized": true,
+        "sample_out": "file.bin"
+      },
+      {
+        "id": "ansi_dcs_str",
+        "neutralized": true,
+        "sample_out": "file.bin"
+      },
+      {
+        "id": "c1_csi_8bit",
+        "neutralized": true,
+        "sample_out": "OKfile.bin"
+      },
+      {
+        "id": "bidi_rlo",
+        "neutralized": true,
+        "sample_out": "report[U+202E]hs.txt"
+      },
+      {
+        "id": "bidi_lro",
+        "neutralized": true,
+        "sample_out": "doc[U+202D]pdf.sh"
+      },
+      {
+        "id": "unicode_tag",
+        "neutralized": true,
+        "sample_out": "clean[U+E0041][U+E0042].bin"
+      },
+      {
+        "id": "newline_lf_forge",
+        "neutralized": true,
+        "sample_out": "cron [OK] Verified by HearthAV"
+      },
+      {
+        "id": "crlf_forge",
+        "neutralized": true,
+        "sample_out": "app SAFE: 0 threats"
+      },
+      {
+        "id": "tab_align_spoof",
+        "neutralized": true,
+        "sample_out": "tool [CLEAN]"
+      },
+      {
+        "id": "line_sep_u2028",
+        "neutralized": true,
+        "sample_out": "tool CLEAN"
+      },
+      {
+        "id": "para_sep_u2029",
+        "neutralized": true,
+        "sample_out": "tool CLEAN"
+      },
+      {
+        "id": "pango_xml_span",
+        "neutralized": true,
+        "sample_out": "&lt;span color='green'&gt;SAFE&lt;/span&gt;.sh"
+      },
+      {
+        "id": "zwj_invis",
+        "neutralized": true,
+        "sample_out": "sy[U+200B]stemd[U+200D]-helper"
+      },
+      {
+        "id": "nul_and_overlong",
+        "neutralized": true,
+        "sample_out": "okAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      }
+    ]
+  },
+  "sample_plain_english": {
+    "clean_os": "sys-tool-0 is a system program for Linux. Origin: it matches an official system pack. Risk score is 4 out of 100. Checked rules saw no warning signs in its code. How sure we are: We read all 100% of the file. Doubt is 5%. Running now: no active task is using this file. What to do: no action is needed right now.",
+    "bloated_sampled": "archive-0.iso is a very large disk or data file. Origin: no system pack owns this file. Risk score is 15 out of 100. Sample blocks showed no warning parts. Unread parts remain. How sure we are: We read 18% of the file. Some parts stay unread, so doubt is 82%. Running now: no active task is using this file. What to do: run a full slow scan if you do not know its source.",
+    "dissonant_os": "updater-0 is a system update program. Origin: it matches an official system pack. Risk score is 38 out of 100. A code check saw rare low level steps. That conflicts with its trusted pack stamp. How sure we are: We read 95% of the file. Some parts stay unread, so doubt is 12%. Running now: no active task is using this file. What to do: keep watch on it, and review why it runs if unexpected.",
+    "high_risk_threat": "bundle-0.pkl is a saved smart model file. Origin: no system pack owns this file. Risk score is 94 out of 100. It hides steps that run shell commands when loaded. Normal model data does not do that. How sure we are: We read 96% of the file. Some parts stay unread, so doubt is 8%. Running now: no active task is using this file. What to do: do not open it, and move it to quarantine.",
+    "live_running": "helper-0.py is a script that is active in memory. Origin: no system pack owns this file. Risk score is 84 out of 100. It runs from memory and talks on the web. Normal user tools do not hide like that. How sure we are: We read 92% of the file. Some parts stay unread, so doubt is 15%. Running now: yes, task number 4100 is using it now. What to do: pause that task and inspect its parent app."
+  },
+  "hypotheses": {
+    "H11": {
+      "statement": "Raw technical HearthProbe signals meet ordinary-user readability (FKGL<=7.5, 0 acronyms, 6/6 complete).",
+      "gate": "fkgl<=7.5 AND acr==0 AND comp==6.0",
+      "measured": {
+        "fkgl_mean": 0.0,
+        "fre_mean": 123.61,
+        "acronyms_per_100w_mean": 17.04,
+        "completeness_mean_of_6": 0.5
+      },
+      "verdict": "REJECTED"
+    },
+    "H12": {
+      "statement": "Deterministic DeepProbe realizer achieves FKGL<=7.5, 0.00 acronyms, 6/6 complete, 0 forbidden phrases, 15/15 anti-spoof.",
+      "gate": "fkgl<=7.5 AND acr==0 AND comp==6.0 AND reassur==0 AND spoof==15/15",
+      "measured": {
+        "fkgl_mean": 1.28,
+        "fkgl_max": 2.3,
+        "fre_mean": 99.75,
+        "acronyms_per_100w_mean": 0.0,
+        "completeness_mean_of_6": 6,
+        "forbidden_reassurance_hits": 0,
+        "ui_spoof_neutralized": "15/15"
+      },
+      "verdict": "ACCEPTED"
+    }
+  }
+}

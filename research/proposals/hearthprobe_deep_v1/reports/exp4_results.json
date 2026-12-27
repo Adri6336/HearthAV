@@ -1,0 +1,188 @@
+{
+  "experiment": "exp4_file_nature_provenance_and_proc_fusion",
+  "elapsed_s": 2.132,
+  "file_nature_benchmark": {
+    "n_test_files": 120,
+    "families": [
+      "archive_comp",
+      "config_text",
+      "elf_bin",
+      "media_font",
+      "script",
+      "shared_lib"
+    ],
+    "naive_intact_pct": 100.0,
+    "deep_intact_pct": 100.0,
+    "naive_chameleon_pct": 16.67,
+    "deep_chameleon_exact_pct": 90.83,
+    "deep_chameleon_macro_pct": 97.5,
+    "per_family_chameleon": {
+      "elf_bin": {
+        "total": 20,
+        "naive_ok": 0,
+        "deep_exact_ok": 19,
+        "deep_macro_ok": 20
+      },
+      "shared_lib": {
+        "total": 20,
+        "naive_ok": 0,
+        "deep_exact_ok": 13,
+        "deep_macro_ok": 20
+      },
+      "script": {
+        "total": 20,
+        "naive_ok": 0,
+        "deep_exact_ok": 19,
+        "deep_macro_ok": 19
+      },
+      "archive_comp": {
+        "total": 20,
+        "naive_ok": 0,
+        "deep_exact_ok": 20,
+        "deep_macro_ok": 20
+      },
+      "media_font": {
+        "total": 20,
+        "naive_ok": 20,
+        "deep_exact_ok": 20,
+        "deep_macro_ok": 20
+      },
+      "config_text": {
+        "total": 20,
+        "naive_ok": 0,
+        "deep_exact_ok": 18,
+        "deep_macro_ok": 18
+      }
+    }
+  },
+  "provenance_benchmark_60": {
+    "n_binaries": 60,
+    "dpkg_md5_entries": 675366,
+    "dpkg_verified_count": 60,
+    "raw_t3_t4_count": 4,
+    "contextualized_dissonant_count": 4,
+    "uncontextualized_t3_t4_fp_count": 0,
+    "flagged_items": [
+      {
+        "path": "/usr/bin/pop-system-updater",
+        "tier": "T4",
+        "score": 9.0,
+        "dpkg_pkg": "pop-system-updater",
+        "dpkg_verified": true,
+        "dpkg_status": "verified"
+      },
+      {
+        "path": "/usr/bin/gnome-shell-perf-tool",
+        "tier": "T3",
+        "score": 8.0,
+        "dpkg_pkg": "gnome-shell",
+        "dpkg_verified": true,
+        "dpkg_status": "verified"
+      },
+      {
+        "path": "/usr/bin/exiftool",
+        "tier": "T3",
+        "score": 8.3,
+        "dpkg_pkg": "libimage-exiftool-perl",
+        "dpkg_verified": true,
+        "dpkg_status": "verified"
+      },
+      {
+        "path": "/usr/bin/ssh-add",
+        "tier": "T3",
+        "score": 8.0,
+        "dpkg_pkg": "openssh-client",
+        "dpkg_verified": true,
+        "dpkg_status": "verified"
+      }
+    ]
+  },
+  "ml_and_ast_benchmark": {
+    "cases": [
+      {
+        "id": "T1_PICKLE_GLOBAL_RCE",
+        "is_threat": true,
+        "detected": true
+      },
+      {
+        "id": "T2_PICKLE_STACK_GLOBAL_EVAL",
+        "is_threat": true,
+        "detected": true
+      },
+      {
+        "id": "T3_GGUF_JINJA_SSTI",
+        "is_threat": true,
+        "detected": true
+      },
+      {
+        "id": "T4_PYTHON_LOTL_AST",
+        "is_threat": true,
+        "detected": true
+      },
+      {
+        "id": "T5_DPKG_MD5_MISMATCH",
+        "is_threat": true,
+        "detected": true
+      },
+      {
+        "id": "B1_BENIGN_PICKLE_DICT",
+        "is_threat": false,
+        "detected": false
+      },
+      {
+        "id": "B2_BENIGN_SAFETENSORS",
+        "is_threat": false,
+        "detected": false
+      },
+      {
+        "id": "B3_BENIGN_GGUF_TEMPLATE",
+        "is_threat": false,
+        "detected": false
+      },
+      {
+        "id": "B4_BENIGN_PYTHON",
+        "is_threat": false,
+        "detected": false
+      },
+      {
+        "id": "B5_VERIFIED_DPKG_OK",
+        "is_threat": false,
+        "detected": false
+      }
+    ],
+    "threat_recall_pct": 100.0,
+    "benign_fpr_pct": 0.0,
+    "tp": 5,
+    "fp": 0
+  },
+  "live_proc_linkage": {
+    "pid": 35,
+    "script_inode": 2098023,
+    "exe_matched": true,
+    "script_cmdline_matched": true,
+    "pidfd_pinned": true,
+    "linked_ok": true
+  },
+  "hypotheses": {
+    "H7": {
+      "statement": "Naive extension + header magic achieves >= 85% accuracy under Chameleon/header-stripped attacks.",
+      "gate": "naive_chameleon_pct >= 85.0",
+      "measured": 16.67,
+      "verdict": "REJECTED"
+    },
+    "H8": {
+      "statement": "Grammar + JS-Div + dpkg provenance + ML/AST parsers + HearthProc linkage meet all gates.",
+      "gate": "intact>=90 AND cham_macro>=90 AND ml_recall=100 AND ml_fpr=0 AND unctx_fp=0 AND pid_link=True",
+      "measured": {
+        "deep_intact_pct": 100.0,
+        "deep_chameleon_exact_pct": 90.83,
+        "deep_chameleon_macro_pct": 97.5,
+        "ml_ast_recall_pct": 100.0,
+        "ml_ast_fpr_pct": 0.0,
+        "uncontextualized_t3_t4_fp": 0,
+        "live_proc_linked": true
+      },
+      "verdict": "ACCEPTED"
+    }
+  }
+}

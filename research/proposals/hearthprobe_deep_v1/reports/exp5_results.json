@@ -1,0 +1,101 @@
+{
+  "experiment": "exp5_subjective_logic_fusion_and_mesh_voi",
+  "elapsed_s": 0.2,
+  "monotonicity_and_uncertainty": {
+    "total_trials": 50,
+    "f0_monotonicity_violations": 0,
+    "f1_monotonicity_violations": 0,
+    "f0_false_reassurance_on_capped": 10,
+    "f1_false_reassurance_on_capped": 0,
+    "dissonance_test": {
+      "verified_os_binary": {
+        "b": 0.3934,
+        "d": 0.4165,
+        "u": 0.1901,
+        "dissonance": 0.9715,
+        "e": 8.5849
+      },
+      "unverified_tmp_implant": {
+        "b": 0.7306,
+        "d": 0.0,
+        "u": 0.2694,
+        "dissonance": 0.0,
+        "e": 8.5849
+      },
+      "separated": true
+    },
+    "opaque_encrypted_vacuity_u": 1.0
+  },
+  "voi_simulation_battery": {
+    "power_profile": "battery",
+    "total_events": 5132,
+    "v0_eager": {
+      "escalated": 5132,
+      "energy_j_hr": 25.66,
+      "threat_hits": 12
+    },
+    "v1_fast_only": {
+      "escalated": 0,
+      "energy_j_hr": 2.566,
+      "threat_hits": 2
+    },
+    "v2_voi_deep": {
+      "escalated": 12,
+      "energy_j_hr": 2.62,
+      "threat_hits": 12,
+      "threat_recall_pct": 100.0,
+      "routine_clamp_pct": 100.0,
+      "storm_clamp_pct": 100.0,
+      "max_wakes_per_min": 1,
+      "energy_reduction_vs_v0_x": 9.79
+    }
+  },
+  "voi_simulation_ac": {
+    "power_profile": "ac",
+    "total_events": 5132,
+    "v0_eager": {
+      "escalated": 5132,
+      "energy_j_hr": 25.66,
+      "threat_hits": 12
+    },
+    "v1_fast_only": {
+      "escalated": 0,
+      "energy_j_hr": 2.566,
+      "threat_hits": 2
+    },
+    "v2_voi_deep": {
+      "escalated": 15,
+      "energy_j_hr": 2.6335,
+      "threat_hits": 12,
+      "threat_recall_pct": 100.0,
+      "routine_clamp_pct": 100.0,
+      "storm_clamp_pct": 97.5,
+      "max_wakes_per_min": 2,
+      "energy_reduction_vs_v0_x": 9.74
+    }
+  },
+  "hypotheses": {
+    "H9": {
+      "statement": "Current F0 fusion resists capped-file false reassurance (0/10) and preserves monotonicity (0 drops).",
+      "gate": "f0_false_reassurance == 0 AND f0_mono_violations == 0",
+      "measured": {
+        "f0_false_reassurance": 10,
+        "f0_mono_violations": 0
+      },
+      "verdict": "REJECTED"
+    },
+    "H10": {
+      "statement": "Subjective Logic F1 + VoI V2 achieve 0 mono violations, 0 false reassurance, dissonance sep, 12/12 recall, >=5x energy cut vs eager, <=21 wakes/min.",
+      "gate": "f1_mono=0 AND f1_fr=0 AND diss_sep AND recall=12/12 AND e_red>=5x AND wakes<=21/min",
+      "measured": {
+        "f1_mono_violations": 0,
+        "f1_false_reassurance": 0,
+        "dissonance_separated": true,
+        "battery_threat_hits": 12,
+        "battery_energy_reduction_x": 9.79,
+        "battery_max_wakes_per_min": 1
+      },
+      "verdict": "ACCEPTED"
+    }
+  }
+}

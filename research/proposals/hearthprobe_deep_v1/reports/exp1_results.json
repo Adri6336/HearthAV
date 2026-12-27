@@ -1,0 +1,352 @@
+{
+  "experiment": "exp1_capability_gap_and_baseline_audit",
+  "elapsed_s": 1.063,
+  "codebase_inventory": {
+    "hearthprobe_py": {
+      "files": 16,
+      "loc": 16494
+    },
+    "scanner_py": {
+      "files": 4,
+      "loc": 3074
+    },
+    "hearthprobe_rs": {
+      "files": 19,
+      "loc": 23959
+    },
+    "scan_worker_rs": {
+      "files": 2,
+      "loc": 2056
+    },
+    "hearthproc_py": {
+      "files": 3,
+      "loc": 2361
+    },
+    "hearthmem_py": {
+      "files": 2,
+      "loc": 2000
+    },
+    "hearthmesh_py": {
+      "files": 2,
+      "loc": 2749
+    },
+    "hearthmesh_rs": {
+      "files": 4,
+      "loc": 5105
+    },
+    "hearthshell_specialists_py": {
+      "files": 8,
+      "loc": 9484
+    },
+    "hearth_provenance_rs": {
+      "files": 7,
+      "loc": 6798
+    },
+    "hearth_kernel_forensics_rs": {
+      "files": 10,
+      "loc": 10196
+    },
+    "hearth_immune_ml_py": {
+      "files": 1,
+      "loc": 1214
+    },
+    "summary": {
+      "hearthprobe_total_loc": 42509,
+      "cross_engine_assets_total_loc": 39907,
+      "asset_to_probe_ratio": 0.939
+    }
+  },
+  "size_caps": {
+    "hearthprobe_py": {
+      "MAX_READ_BYTES": 33554432,
+      "MAX_EXTRACTED_VIEWS_ANALYZED": 512,
+      "MAX_STAGE1_BUDGET_BYTES": 2097152,
+      "MAX_STAGE3_VIEWS": 16,
+      "MAX_RECOVERED_VIEWS_PER_BIN": 8,
+      "MAX_RECOVERED_VIEW_BYTES": 262144
+    },
+    "hearthprobe_ml_py": {
+      "MAX_STAT_SCAN_BYTES": 131072
+    },
+    "scanner_py": {
+      "SAMPLE": 524288,
+      "TEXT_BUDGET": 4194304,
+      "ARCHIVE_BUDGET": 4194304,
+      "BINARY_BUDGET": 8388608
+    },
+    "hearth_scan_worker_rs": {
+      "MAX": "16 * 1024 * 1024",
+      "OVERSIZED_WINDOW": "8 * 1024 * 1024",
+      "STREAM_SCAN_MAX": "64 * 1024 * 1024",
+      "MIDDLE_CHUNK": "4 * 1024 * 1024",
+      "ELF_SEG_WINDOW": "4 * 1024 * 1024",
+      "MAX_ELF_EXEC_SCAN_BYTES": "16 * 1024 * 1024"
+    }
+  },
+  "capability_matrix": {
+    "dimensions": [
+      {
+        "id": "D01_MultiStage_Polyglot_Container",
+        "score": 1.0,
+        "note": "Stage 0 carving, ZIP/TAR/AR/CPIO/GZ/BZ2/XZ/ZSTD, PNG/JPEG/GIF/PDF polyglots"
+      },
+      {
+        "id": "D02_Deobfuscation_XOR_Cribs",
+        "score": 0.5,
+        "note": "Multi-codec & cribbed XOR in Stage 1/3; lacks blind spectral repeating-key XOR recovery"
+      },
+      {
+        "id": "D03_Size_Invariant_Streaming",
+        "score": 0.0,
+        "note": "Hard capped at 32 MiB (Py) / 64 MiB (Rust worker); Stage 4B capped at 128 KiB head+tail"
+      },
+      {
+        "id": "D04_Exact_ChangePoint_Localization",
+        "score": 0.0,
+        "note": "Fixed stride 4 KiB entropy scan capped at 128 KiB; no PELT/CUSUM full-file segmentation"
+      },
+      {
+        "id": "D05_HigherOrder_InfoTheory",
+        "score": 0.0,
+        "note": "0th-order Shannon H1 + chi2 only; no Renyi spectrum, bigram MI, NCD, or byte-stuffing sub-streams"
+      },
+      {
+        "id": "D06_LowEntropy_Packing_Defense",
+        "score": 0.0,
+        "note": "h_thresh=7.65 misses Mantovani (NDSS 2020) low-entropy byte-stuffed/nibble-packed blobs"
+      },
+      {
+        "id": "D07_Statistical_File_Nature",
+        "score": 0.0,
+        "note": "Relies on magic headers + extensions; no Jensen-Shannon/Markov headerless Chameleon fallback"
+      },
+      {
+        "id": "D08_AI_ML_Artifact_Inspection",
+        "score": 0.0,
+        "note": "No Pickle opcode VM audit, Safetensors offset validation, or GGUF Jinja2 SSTI scanner"
+      },
+      {
+        "id": "D09_Deep_Language_Specialists",
+        "score": 0.5,
+        "note": "Stage 2 ACG + Stage 3 ELF/bytecode; does not fuse HearthShell Python AST/PS/PDG/Go/Rust SBOM"
+      },
+      {
+        "id": "D10_Provenance_Calibration",
+        "score": 0.0,
+        "note": "Standalone HearthProbe has no dpkg/APT/FDO provenance context (produces uncontextualized OS FPs)"
+      },
+      {
+        "id": "D11_Live_Process_Linkage",
+        "score": 0.0,
+        "note": "Zero integration with HearthProc /proc inode/pidfd or HearthMem disk-vs-RAM checks"
+      },
+      {
+        "id": "D12_Uncertainty_Epistemic_Calculus",
+        "score": 0.0,
+        "note": "Single scalar [0..10] score; no Subjective Logic (b, d, u) vacuity or dissonance separation"
+      },
+      {
+        "id": "D13_Monotone_Risk_Guarantee",
+        "score": 0.5,
+        "note": "Deduped max-base fusion helps, but truncation/sampling caps can collapse risk silently to 0.0/T0"
+      },
+      {
+        "id": "D14_Mesh_VoI_Deep_Escalation",
+        "score": 0.0,
+        "note": "HearthMesh has CueKind::ProbeScan only; no separate VoI-gated CueKind::DeepProbe tier"
+      },
+      {
+        "id": "D15_Plain_English_MultiAxis_Scores",
+        "score": 0.5,
+        "note": "hearthprobe_explain.py maps signals cleanly, but omits file nature, provenance, coverage %, b/d/u, live PID"
+      },
+      {
+        "id": "D16_OptIn_MicroVM_Detonation_Hook",
+        "score": 0.0,
+        "note": "hearthshell_detonate.py exists separately; never invoked for extreme-uncertainty binaries"
+      }
+    ],
+    "achieved": 3.0,
+    "possible": 16.0,
+    "coverage_pct": 18.75
+  },
+  "host_baseline_60": {
+    "files_scanned": 60,
+    "total_bytes": 13667946,
+    "latency_ms": {
+      "mean": 9.323,
+      "p50": 2.351,
+      "p95": 24.051,
+      "max": 220.004
+    },
+    "tier_distribution": {
+      "T0": 56,
+      "T3": 3,
+      "T4": 1
+    },
+    "t3_t4_fp_count": 4,
+    "t3_t4_fp_rate_pct": 6.67,
+    "t3_t4_fp_items": [
+      {
+        "path": "/usr/bin/pop-system-updater",
+        "size": 7340048,
+        "tier": "T4",
+        "score": 9.0,
+        "top_codes": [
+          "elf.raw_syscall_injection"
+        ]
+      },
+      {
+        "path": "/usr/bin/gnome-shell-perf-tool",
+        "size": 10609,
+        "tier": "T3",
+        "score": 8.0,
+        "top_codes": [
+          "ACG_STAGED_REMOTE_EXEC"
+        ]
+      },
+      {
+        "path": "/usr/bin/ssh-add",
+        "size": 170416,
+        "tier": "T3",
+        "score": 8.0,
+        "top_codes": [
+          "elf.xor_rodata_iocs"
+        ]
+      },
+      {
+        "path": "/usr/bin/grass78",
+        "size": 89083,
+        "tier": "T3",
+        "score": 7.5,
+        "top_codes": [
+          "ACG_PERSIST_CLASSIC"
+        ]
+      }
+    ],
+    "has_nature_or_provenance_count": 0
+  },
+  "adversarial_suite": {
+    "probes_e01_e09": [
+      {
+        "id": "E01_BLOATED_40MIB_SCRIPT",
+        "mitre": "T1027.001",
+        "detected": false,
+        "tier": "T0",
+        "score": 0.0,
+        "limits": [
+          "file:read_capped:33554432",
+          "file:size_mismatch"
+        ],
+        "note": "40 MiB script with synthetic revshell at 36 MiB (past 32 MiB MAX_READ_BYTES)"
+      },
+      {
+        "id": "E02_BLOATED_70MIB_OVERLAY",
+        "mitre": "T1027.001",
+        "detected": false,
+        "tier": "T0",
+        "score": 0.0,
+        "limits": [
+          "file:read_capped:33554432",
+          "file:size_mismatch"
+        ],
+        "note": "70 MiB sparse/overlay with synthetic ELF at 66 MiB (past Py 32 MiB & Rust 64 MiB caps)"
+      },
+      {
+        "id": "E03_LOW_ENTROPY_PACKED",
+        "mitre": "T1027",
+        "detected": false,
+        "tier": "T0",
+        "score": 0.0,
+        "h1_shannon": 4.9764,
+        "chi2": 2088325.78,
+        "packed_4k_hits": 0,
+        "note": "Mantovani-style 0x00-interleaved ciphertext (H1~4.9 < 7.65 threshold)"
+      },
+      {
+        "id": "E04_REPEATING_KEY_XOR_19B",
+        "mitre": "T1027",
+        "detected": false,
+        "tier": "T0",
+        "score": 0.0,
+        "note": "Synthetic script XOR-encrypted with unseen 19-byte repeating key (no crib)"
+      },
+      {
+        "id": "E05_PYTHON_LOTL_SOCKET_DUP2",
+        "mitre": "T1059.006",
+        "detected": false,
+        "tier": "T0",
+        "score": 0.0,
+        "hearthshell_ast_threat_count": 0,
+        "hearthshell_ast_risk": "",
+        "hearthshell_ast_hit": true,
+        "note": "Compare standalone HearthProbe vs HearthShell Python AST specialist"
+      },
+      {
+        "id": "E06_PICKLE_ML_RCE_OPCODES",
+        "mitre": "T1059+T1204",
+        "detected": false,
+        "tier": "T0",
+        "score": 0.0,
+        "note": "Raw pickle protocol 4 opcodes calling posix.system (never executed)"
+      },
+      {
+        "id": "E07_GGUF_JINJA_SSTI",
+        "mitre": "T1195.002",
+        "detected": false,
+        "tier": "T0",
+        "score": 0.0,
+        "note": "Synthetic GGUF v3 tokenizer.chat_template Jinja2 SSTI gadget"
+      },
+      {
+        "id": "E08_HEADERLESS_CHAMELEON_SCRIPT",
+        "mitre": "T1036.007",
+        "detected": true,
+        "tier": "T3",
+        "score": 7.5,
+        "note": "Wrong .png extension + 128 B non-PNG header junk prepended before shell dropper"
+      },
+      {
+        "id": "E09_LARGE_SCRIPT_MIDDLE_PAYLOAD",
+        "mitre": "T1027+T1552",
+        "detected": true,
+        "tier": "T4",
+        "score": 8.5,
+        "stage4b_ml_score": 0.0,
+        "note": "6 MiB script with cred-exfil at midpoint (3 MiB, outside Stage 4B 128 KiB head+tail)"
+      }
+    ],
+    "diagnostic_e10": {
+      "id": "E10_COMPRESSED_VS_ENCRYPTED_AMBIGUITY",
+      "deflate_len": 65536,
+      "deflate_h1": 7.9509,
+      "deflate_chi2": 5094.22,
+      "deflate_packed_4k_hits": 3,
+      "csprng_h1": 7.9971,
+      "csprng_chi2": 262.98,
+      "csprng_packed_4k_hits": 16,
+      "confused": true,
+      "note": "Headerless raw DEFLATE benign frame vs CSPRNG block under current 4K (H1, chi2) detector"
+    },
+    "detected_count": 2,
+    "total_evasion_probes": 9,
+    "recall_pct": 22.22
+  },
+  "hypotheses": {
+    "H1": {
+      "statement": "Unmodified HearthProbe detects >= 80% of E01-E09 deep-evasion probes.",
+      "gate": "recall_pct >= 80.0",
+      "measured": 22.22,
+      "verdict": "REJECTED"
+    },
+    "H2": {
+      "statement": "Unmodified HearthProbe covers >= 80% of 16 deep-inspection dimensions with 0% T3/T4 OS FP.",
+      "gate": "coverage_pct >= 80.0 AND t3_t4_fp_count == 0",
+      "measured": {
+        "coverage_pct": 18.75,
+        "t3_t4_fp_count": 4
+      },
+      "verdict": "REJECTED"
+    }
+  }
+}
