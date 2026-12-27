@@ -1132,6 +1132,37 @@ def _extract_py_iocs(texts: list[str]) -> dict[str, Any]:
     }
 
 
+def _is_benign_prctl_set_name(combined: str) -> bool:
+    """Return True when CDLL is used solely to set a non-spoofing thread name via prctl(PR_SET_NAME)."""
+    dangerous = (
+        "memfd_create", "execveat", "PROT_EXEC", "mmap", "marshal.loads",
+        "pickle.loads", "dlopen", "mprotect", "ptrace", "process_vm_",
+        "socket", "subprocess", "os.system", "os.exec", "urllib", "requests",
+        "http.client", "CFUNCTYPE", "memmove",
+    )
+    if any(tok in combined for tok in dangerous):
+        return False
+    m = re.search(
+        r"CDLL\s*\(\s*None\s*\)\s*\.prctl\s*\(\s*(?:15|PR_SET_NAME)\s*,\s*b?['\"]([^'\"]{1,32})['\"]",
+        combined,
+    )
+    if not m:
+        return False
+    # Ensure it only calls prctl once and does not masquerade as kernel thread or system daemon.
+    if combined.count("CDLL") != 1:
+        return False
+    target_name = m.group(1).strip().lower()
+    if re.match(r"^(?:kworker|ksoftirqd|migration|irq/|jbd2/|rcu_|kswapd|kthreadd|iou-wrk)", target_name):
+        return False
+    if target_name in (
+        "systemd", "systemd-journal", "systemd-journald", "systemd-network",
+        "systemd-networkd", "systemd-udevd", "systemd-logind", "systemd-resolved",
+        "sshd", "cron", "crond", "dbus-daemon", "polkitd", "cupsd", "hearthd",
+    ):
+        return False
+    return True
+
+
 def _detect_py_fs_and_tls(
     analyzers: list[_LayerAnalyzer],
     iocs: dict[str, Any],
@@ -1320,16 +1351,17 @@ def _synthesize_python_effects(
         })
 
     if has_mem and any(k in combined for k in ("memfd_create", "execveat", "CDLL", "PROT_EXEC", "marshal.loads", "pickle.loads")):
-        mem_tgts = [t for t in ("ctypes", "memfd_create", "execveat", "marshal", "pickle") if t in combined]
-        effects.append({
-            "effect_type": EFFECT_ENV_HOOK_OR_MEMORY_LOADER,
-            "severity": "CRITICAL",
-            "is_threat": True,
-            "command": f"{source_binary} (memory loader)",
-            "summary": f"Uses inline `{_safe(source_binary)}` to load or execute native code directly in memory ({', '.join(mem_tgts[:3])}).",
-            "targets": mem_tgts or [source_binary],
-            "evidence": "py_ast_memory_loader",
-        })
+        if not _is_benign_prctl_set_name(combined):
+            mem_tgts = [t for t in ("ctypes", "memfd_create", "execveat", "marshal", "pickle") if t in combined]
+            effects.append({
+                "effect_type": EFFECT_ENV_HOOK_OR_MEMORY_LOADER,
+                "severity": "CRITICAL",
+                "is_threat": True,
+                "command": f"{source_binary} (memory loader)",
+                "summary": f"Uses inline `{_safe(source_binary)}` to load or execute native code directly in memory ({', '.join(mem_tgts[:3])}).",
+                "targets": mem_tgts or [source_binary],
+                "evidence": "py_ast_memory_loader",
+            })
 
     if has_net_fetch and (has_exec or has_shell or any(a.download_files for a in analyzers)):
         sub_markers = [t for t in ("urlopen", "urlretrieve", "subprocess", "exec", "eval", "os", "system") if t in combined]

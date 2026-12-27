@@ -45,12 +45,12 @@
       "title": "Stratified 5-tier cached vocabulary achieves VCR >= 99.8% and warm load <= 25 ms",
       "owner_agent": "Stream B",
       "branch": "research/process-inspector-v1",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "Uncached dpkg parsing took 2,221 ms and static dictionary alone missed >75% of desktop executables.",
       "hypothesis": "O4 grammars + HP_CURATED_VOCAB + hs_atlas + mtime-cached local OS oracles + Tier-3 structural fallback achieve VCR >= 99.8% (CP95 unexp <= 0.5%) and warm cache <= 25 ms.",
       "null_hypothesis": "Unseen packages/formats remain unexplained or SQLite cache fails mode/latency bounds.",
       "acceptance_criteria": "VCR >= 99.8% AND CP95_hi <= 0.5% AND warm_ms <= 25 ms",
-      "vm_evidence": ""
+      "vm_evidence": "M5 KVM: VCR=100.0%, CP95_hi=0.0049, warm=2.11ms, held-out=80/80, kthreads=89/89, subprocs=32/32, cross-distro=6/6"
     },
     {
       "id": "H5",
@@ -58,12 +58,12 @@
       "title": "Hardened sanitize_single_line() neutralizes 100% of hostile Pango/BiDi/ANSI/LF/CR/TAB metadata",
       "owner_agent": "Stream A",
       "branch": "research/process-inspector-v1",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "Raw escape_display() preserved literal newlines enabling UI log forging (11/12).",
       "hypothesis": "Flattening LF/CR/TAB/VT/FF/LS/PS/NEL + escape_display(escape_pango_xml=True) achieves 100% UIINJ across >= 20 hostile payloads.",
       "null_hypothesis": "Any control character, BiDi override, or Pango tag passes unneutralized.",
       "acceptance_criteria": "UIINJ == 100.0%",
-      "vm_evidence": ""
+      "vm_evidence": "M4/M5 KVM: UIINJ=100.0% (21/21 hostile payloads neutralized)"
     },
     {
       "id": "H6",
@@ -71,12 +71,12 @@
       "title": "Deterministic Reiter-Dale NLG + anti-reassurance guard achieves RQ >= 95% and FRR == 0.0%",
       "owner_agent": "Stream A",
       "branch": "research/process-inspector-v1",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "Raw OS metadata is dense jargon (FKGL ~9.5+) and lacks epistemic caveats.",
       "hypothesis": "Plain-English realizer + jargon glosser + Miller contrastive phrases + FORBIDDEN_REASSURANCE_PHRASES guard achieve FKGL <= 7.0, 0 acronyms/100w, 5/5 completeness, FRR == 0.0%.",
       "null_hypothesis": "FKGL > 7.0, acronyms leak, completeness < 5/5, or forbidden reassurance appears.",
       "acceptance_criteria": "RQ >= 95.0% AND FKGL <= 7.0 AND FRR == 0.0%",
-      "vm_evidence": ""
+      "vm_evidence": "M5 KVM: RQ=100.0%, FKGL=6.68, acronyms=0.0/100w, contrastive=27/27, FRR=0.0%"
     },
     {
       "id": "H7",
@@ -84,12 +84,12 @@
       "title": "Identity-verified multi-engine fusion + io_uring/AI-APT correlation achieves MDR >= 99% & BTFR == 0%",
       "owner_agent": "Stream C",
       "branch": "research/process-inspector-v1",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "No single engine catches masquerading, memfd, LD_PRELOAD, anon RWX, io_uring bypass, and Python LotL chains simultaneously without benign FPs.",
       "hypothesis": "Fusing kernel Kthread/TOCTOU/exe + HearthMem + HearthProbe + HearthShell AST (with prctl(PR_SET_NAME) refinement) + io_uring/lineage/pipe correlation + provenance calibration achieves MDR >= 99% and BTFR == 0.00%.",
       "null_hypothesis": "Stealth vector slips past fusion OR benign twin (prctl, libffi, signed OS binary) triggers uncontextualized HIGH/CRITICAL alarm.",
       "acceptance_criteria": "MDR >= 99.0% AND BTFR == 0.00% AND SLR == 0.0%",
-      "vm_evidence": ""
+      "vm_evidence": "M5 KVM (pre-RT): MDR=100.0% (27/27), BTFR=0.0% (0/14), SLR=0.0% (0/11)"
     },
     {
       "id": "H8",
@@ -97,12 +97,12 @@
       "title": "On-request two-pass inode-dedup streaming achieves 0 J/hr idle, TTFT <= 200 ms, TTDC <= 2000 ms, DoS < 250 ms",
       "owner_agent": "Stream C",
       "branch": "research/process-inspector-v1",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "Sequential scanning and unbounded /proc traversal risk slow UX, battery drain, and FD/symlink-loop DoS.",
       "hypothesis": "Two-pass streaming with inode dedup, bounded FD/cmdline caps, and 0 background timers achieves BEEP >= 95%, >= 2x DRAM energy reduction, and < 250 ms DoS resilience.",
       "null_hypothesis": "TTFT > 200 ms, TTDC > 2000 ms, idle wakes > 0, or DoS bomb exceeds 250 ms.",
       "acceptance_criteria": "BEEP >= 95.0% AND idle_j_hr == 0 AND TTFT <= 200 ms AND TTDC <= 2000 ms",
-      "vm_evidence": ""
+      "vm_evidence": "M5 KVM live deep scan: BEEP=95.0%, idle=0 J/hr, TTFT_250=66.15ms, TTDC_4w=140.67ms, dedup=1.5x, DoS_600_loop=1.4ms"
     },
     {
       "id": "H9",

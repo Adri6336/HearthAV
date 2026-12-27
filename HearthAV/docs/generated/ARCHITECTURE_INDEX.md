@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **158** (132,152 LOC) / **140** test suites |
+| Root Python Modules (non-test / test) | **162** (134,570 LOC) / **142** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (148,422 LOC across 210 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **116** `SEC(...)` hooks / **37** ABI static asserts |
 | Python `ctypes` FFI Bridges | **15** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **158/158** (100%) / **37.5%** / **52.7%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **162/162** (100%) / **37.9%** / **52.7%** |
 
 ## 3. Subsystem Context Graph
 
@@ -64,7 +64,7 @@ flowchart LR
     desktop_ux -->|6 py imports| bash_inspector
     desktop_ux -->|1 py imports| build_release_qa
     desktop_ux -->|2 py imports| hearth_immune
-    desktop_ux -->|4 py imports| monitoring_response
+    desktop_ux -->|6 py imports| monitoring_response
     desktop_ux -->|2 py imports| offline_boot_rescue
     desktop_ux -->|9 py imports| scanning_engines
     hearth_immune -->|4 py imports| audit_policy_integrity
@@ -72,9 +72,10 @@ flowchart LR
     legacy_kernel_confinement -->|1 py imports| monitoring_response
     legacy_kernel_confinement -->|1 py imports| scanning_engines
     monitoring_response -->|32 py imports| audit_policy_integrity
+    monitoring_response -->|5 py imports| bash_inspector
     monitoring_response -->|2 py imports| desktop_ux
     monitoring_response -->|2 py imports| hearth_immune
-    monitoring_response -->|18 py imports| scanning_engines
+    monitoring_response -->|19 py imports| scanning_engines
     offline_boot_rescue -->|1 py imports| build_release_qa
     offline_boot_rescue -->|2 py imports| scanning_engines
     scanning_engines -->|3 py imports| audit_policy_integrity
@@ -94,7 +95,7 @@ Modifying signatures, invariants, or file formats in these hubs ripples across t
 | Python | [`guard.py`](../../src/audit_policy/guard.py) | **29** | `audit_policy_integrity` | Independent integrity checker. No imports from the monitored application. |
 | Python | [`scanner.py`](../../src/scanning/scanner.py) | **28** | `scanning_engines` | File access, native scanner lifecycle, and local review rules. |
 | Python | [`events.py`](../../src/audit_policy/events.py) | **19** | `audit_policy_integrity` | Local user-only event history. Keep content and command lines out of the log. |
-| Python | [`hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | **15** | `bash_inspector` | C11 visual-spoofing checks and display escaping for the confined worker. |
+| Python | [`hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | **16** | `bash_inspector` | C11 visual-spoofing checks and display escaping for the confined worker. |
 | Python | [`hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | **11** | `bash_inspector` | Bounded POSIX and Bash parser, including terminal display and hidden text checks. |
 | Python | [`voices.py`](../../src/desktop_ui/voices.py) | **11** | `desktop_ux` | Desktop and setup audio. No audio dependencies in the scanner. |
 | Python | [`ledger.py`](../../src/audit_policy/ledger.py) | **10** | `audit_policy_integrity` | Transactional activity records. A hash chain makes accidental edits detectable. |
@@ -142,7 +143,7 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
   - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,999` LOC)
   - Python functions/methods: `< 300` LOC (**6** grandfathered legacy caps; strictly non-growing ratchet)
   - Rust workspace `.rs` files: `<= 2,500` LOC (**0** over budget; largest: `2,442` LOC)
-  - Python module docstrings: **100% required** (`158/158`)
+  - Python module docstrings: **100% required** (`162/162`)
 
 ### Largest Python Modules & Grandfathered Functions (>= 300 LOC)
 

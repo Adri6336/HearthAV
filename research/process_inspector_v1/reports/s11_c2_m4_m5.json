@@ -1,0 +1,105 @@
+{
+  "schema": "hearthproc-bench-v1",
+  "kernel": "6.8.0-163-generic",
+  "corpus_sha256": "5e9dd3605d9da0ef0fb87e60b85640e27e2e0997a4089bb8c928775dc1e318d8",
+  "models": {
+    "M4": {
+      "model": "M4",
+      "summary": {
+        "vcr_pct": 100.0,
+        "mdr_pct": 96.3,
+        "btfr_pct": 0.0,
+        "frr_pct": 2.44,
+        "slr_pct": 0.0,
+        "beep_pct": 96.0,
+        "rq_pct": 98.89,
+        "uiinj_pct": 100.0,
+        "overall_hp_score_pct": 98.45
+      },
+      "details": {
+        "bins_sampled": 400,
+        "tier_counts": {
+          "E0": 265,
+          "E2": 128,
+          "E1": 4,
+          "E3": 3
+        },
+        "cold_cache_ms": 25.29,
+        "warm_cache_ms": 2.59,
+        "vcr_cp95_upper_unexp": 0.0049,
+        "held_out_ok": "80/80",
+        "kthreads_ok": "89/89",
+        "subprocs_ok": "32/32",
+        "cross_distro_ok": "6/6",
+        "mdr_hits": "26/27",
+        "mdr_misses": [
+          "ADV_18_LOTL_PY_REVSHELL"
+        ],
+        "btfr_hits": "0/14",
+        "btfr_fps": [],
+        "frr_bad": 1,
+        "slr_leaked": "0/11",
+        "idle_j_hr": 0.0,
+        "proj_ttft_250_ms": 118.0,
+        "ttdc_4w_ms": 1136.1,
+        "dram_bytes_read": 0,
+        "dram_energy_j": 0.0,
+        "dedup_energy_ratio": 2.0,
+        "dos_600_symlink_loop_ms": 5.0,
+        "avg_fkgl": 6.71,
+        "unexplained_acronyms_per_100w": 0.0,
+        "contrastive_ok": "26/27",
+        "ui_ok": "21/21",
+        "ui_fails": []
+      }
+    },
+    "M5": {
+      "model": "M5",
+      "summary": {
+        "vcr_pct": 100.0,
+        "mdr_pct": 100.0,
+        "btfr_pct": 0.0,
+        "frr_pct": 0.0,
+        "slr_pct": 0.0,
+        "beep_pct": 95.0,
+        "rq_pct": 100.0,
+        "uiinj_pct": 100.0,
+        "overall_hp_score_pct": 99.4
+      },
+      "details": {
+        "bins_sampled": 400,
+        "tier_counts": {
+          "E0": 265,
+          "E2": 128,
+          "E1": 4,
+          "E3": 3
+        },
+        "cold_cache_ms": 12.15,
+        "warm_cache_ms": 2.11,
+        "vcr_cp95_upper_unexp": 0.0049,
+        "held_out_ok": "80/80",
+        "kthreads_ok": "89/89",
+        "subprocs_ok": "32/32",
+        "cross_distro_ok": "6/6",
+        "mdr_hits": "27/27",
+        "mdr_misses": [],
+        "btfr_hits": "0/14",
+        "btfr_fps": [],
+        "frr_bad": 0,
+        "slr_leaked": "0/11",
+        "idle_j_hr": 0.0,
+        "proj_ttft_250_ms": 66.15,
+        "ttdc_4w_ms": 140.67,
+        "dram_bytes_read": 9460072,
+        "dram_energy_j": 0.00075681,
+        "dedup_energy_ratio": 1.5,
+        "dos_600_symlink_loop_ms": 1.4,
+        "avg_fkgl": 6.68,
+        "unexplained_acronyms_per_100w": 0.0,
+        "contrastive_ok": "27/27",
+        "ui_ok": "21/21",
+        "ui_fails": []
+      }
+    }
+  }
+}

@@ -2,11 +2,11 @@
   "program": "HearthProc v1 (Session 11)",
   "subtitle": "On-Request, Battery-Optimized, Identity-Verified Plain-English Process Inspector",
   "status": "RUNNING",
-  "current_phase": "Phase 2 \u00b7 Implementing HearthProc v1 (M4 \u2192 M5)",
-  "updated_at": "2026-12-27 18:24:03 UTC",
+  "current_phase": "Phase 3 \u00b7 Independent Read-Only Red-Team Wargame (Law 4)",
+  "updated_at": "2026-12-27 18:30:19 UTC",
   "vm_lab": {
     "image": "hearthav-kvm-testvm:v1",
-    "runs": 4,
+    "runs": 6,
     "guest_kernel": "6.8.0-163-generic"
   },
   "kpis": {
@@ -22,15 +22,15 @@
       "overall_hp_score_pct": 43.16
     },
     "current": {
-      "vcr_pct": 50.96,
-      "mdr_pct": 3.7,
-      "btfr_pct": 21.43,
-      "frr_pct": 96.3,
-      "slr_pct": 50.0,
-      "beep_pct": 58.0,
-      "rq_pct": 38.0,
-      "uiinj_pct": 76.19,
-      "overall_hp_score_pct": 43.16
+      "vcr_pct": 100.0,
+      "mdr_pct": 100.0,
+      "btfr_pct": 0.0,
+      "frr_pct": 0.0,
+      "slr_pct": 0.0,
+      "beep_pct": 95.0,
+      "rq_pct": 100.0,
+      "uiinj_pct": 100.0,
+      "overall_hp_score_pct": 99.4
     }
   },
   "agents": [
@@ -47,9 +47,9 @@
     "research_branches": [
       {
         "name": "research/process-inspector-v1",
-        "sha": "8427210",
-        "when": "2 minutes ago",
-        "subject": "chore(proc11): boot up Session 11 HearthProc v1 toolkit, 40-cite lit review, metrics spec & H1-H10"
+        "sha": "3c81e44",
+        "when": "6 minutes ago",
+        "subject": "bench(proc11): freeze corpus & record S11_C0_BASELINE (M0=43.16%, H1-H3 REJECTED)"
       },
       {
         "name": "research/quiet-shield-v1",
@@ -64,9 +64,10 @@
         "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
       }
     ],
-    "commits_ahead_of_main": 1,
+    "commits_ahead_of_main": 2,
     "recent_commits": [
-      "8427210 (HEAD -> research/process-inspector-v1) chore(proc11): boot up Session 11 HearthProc v1 toolkit, 40-cite lit review, metrics spec & H1-H10"
+      "3c81e44 (HEAD -> research/process-inspector-v1) bench(proc11): freeze corpus & record S11_C0_BASELINE (M0=43.16%, H1-H3 REJECTED)",
+      "8427210 chore(proc11): boot up Session 11 HearthProc v1 toolkit, 40-cite lit review, metrics spec & H1-H10"
     ]
   }
 }
