@@ -1,10 +1,10 @@
 # HearthProc v1 (Session 11) — Live Scientific Lab Notebook
 
-- **Updated:** 2026-12-27 18:30:19 UTC
-- **Status:** `RUNNING`
-- **Phase:** Phase 3 · Independent Read-Only Red-Team Wargame (Law 4)
+- **Updated:** 2026-12-27 18:43:45 UTC
+- **Status:** `COMPLETE`
+- **Phase:** COMPLETE · M6* Unconditional Law 5b ACCEPT (140/140 probes, 21/21 RCs closed)
 - **Branch:** `research/process-inspector-v1`
-- **KVM VM Runs:** 6
+- **KVM VM Runs:** 7
 
 ## Primary KPIs (Baseline vs Current)
 
@@ -32,8 +32,8 @@
 | **`H6`** | `ACCEPTED` | Deterministic Reiter-Dale NLG + anti-reassurance guard achieves RQ >= 95% and FRR == 0.0% | M5 KVM: RQ=100.0%, FKGL=6.68, acronyms=0.0/100w, contrastive=27/27, FRR=0.0% |
 | **`H7`** | `ACCEPTED` | Identity-verified multi-engine fusion + io_uring/AI-APT correlation achieves MDR >= 99% & BTFR == 0% | M5 KVM (pre-RT): MDR=100.0% (27/27), BTFR=0.0% (0/14), SLR=0.0% (0/11) |
 | **`H8`** | `ACCEPTED` | On-request two-pass inode-dedup streaming achieves 0 J/hr idle, TTFT <= 200 ms, TTDC <= 2000 ms, DoS < 250 ms | M5 KVM live deep scan: BEEP=95.0%, idle=0 J/hr, TTFT_250=66.15ms, TTDC_4w=140.67ms, dedup=1.5x, DoS_600_loop=1.4ms |
-| **`H9`** | `PROPOSED` | Independent Law 4 Red-Team Wargame finds zero bypasses, DoS, cache poisoning, or leaks |  |
-| **`H10`** | `PROPOSED` | Hardened M6* passes Law 5 generalization audit (12+ brand-new unseen probes) & zero regressions |  |
+| **`H9`** | `REVISED` | Independent Law 4 Red-Team Wargame finds zero bypasses, DoS, cache poisoning, or leaks | Round 1 (85 probes, 0 overlap) exposed 16 real RCs (RC-01..RC-16, 39/85 pass -> REVISE); all fixed at root cause (85/85 pass). |
+| **`H10`** | `ACCEPTED` | Hardened M6* passes Law 5 generalization audit (12+ brand-new unseen probes) & zero regressions | Round 2 exposed 5 residual RCs (RC-17..RC-21, 31/39 -> REVISE); fixed at root cause; Round 3 Law 5b UNCONDITIONAL ACCEPT (85/85 + 39/39 + 16/16 = 140/140 probes, 14/14 benign twins |
 
 ## Benchmark Cycles
 
@@ -45,3 +45,4 @@
 | `S11_C0_M3` | Naive uncontextualized static/CDLL/io_uring alarm engine | 60.52 | 50.96 | 62.96 | 42.86 | 37.04 | 50.0 | 72.0 | 52.0 | 76.19 |
 | `S11_C1_M4` | Stream A+B prototype (rules, sanitizer, redactor, NLG, 5-tier cached vocab) | 98.45 | 100.0 | 96.3 | 0.0 | 2.44 | 0.0 | 96.0 | 98.89 | 100.0 |
 | `S11_C2_M5` | Full integrated HearthProc v1 (live stream_deep_scan, AST prctl refinement, GTK 3 UI) | 99.4 | 100.0 | 100.0 | 0.0 | 0.0 | 0.0 | 95.0 | 100.0 | 100.0 |
+| `S11_C4_M6_FINAL` | Hardened HearthProc v1 M6* (RC-01..RC-21 closed, 140/140 Red-Team UNCONDITIONAL ACCEPT) | 99.4 | 100.0 | 100.0 | 0.0 | 0.0 | 0.0 | 95.0 | 100.0 | 100.0 |

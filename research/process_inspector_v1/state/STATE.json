@@ -1,12 +1,12 @@
 {
   "program": "HearthProc v1 (Session 11)",
   "subtitle": "On-Request, Battery-Optimized, Identity-Verified Plain-English Process Inspector",
-  "status": "RUNNING",
-  "current_phase": "Phase 3 \u00b7 Independent Read-Only Red-Team Wargame (Law 4)",
-  "updated_at": "2026-12-27 18:30:19 UTC",
+  "status": "COMPLETE",
+  "current_phase": "COMPLETE \u00b7 M6* Unconditional Law 5b ACCEPT (140/140 probes, 21/21 RCs closed)",
+  "updated_at": "2026-12-27 18:43:45 UTC",
   "vm_lab": {
     "image": "hearthav-kvm-testvm:v1",
-    "runs": 6,
+    "runs": 7,
     "guest_kernel": "6.8.0-163-generic"
   },
   "kpis": {
@@ -47,9 +47,15 @@
     "research_branches": [
       {
         "name": "research/process-inspector-v1",
-        "sha": "3c81e44",
-        "when": "6 minutes ago",
-        "subject": "bench(proc11): freeze corpus & record S11_C0_BASELINE (M0=43.16%, H1-H3 REJECTED)"
+        "sha": "e0f79d9",
+        "when": "17 seconds ago",
+        "subject": "audit(proc11): merge Round 3 Law 5b UNCONDITIONAL ACCEPT (140/140 probes, 21/21 RCs closed)"
+      },
+      {
+        "name": "research/proc/redteam",
+        "sha": "ae56c2f",
+        "when": "32 seconds ago",
+        "subject": "audit(proc11): Law 5b Round 3 final convergence audit (140/140, UNCONDITIONAL ACCEPT)"
       },
       {
         "name": "research/quiet-shield-v1",
@@ -64,9 +70,20 @@
         "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
       }
     ],
-    "commits_ahead_of_main": 2,
+    "commits_ahead_of_main": 13,
     "recent_commits": [
-      "3c81e44 (HEAD -> research/process-inspector-v1) bench(proc11): freeze corpus & record S11_C0_BASELINE (M0=43.16%, H1-H3 REJECTED)",
+      "e0f79d9 (HEAD -> research/process-inspector-v1) audit(proc11): merge Round 3 Law 5b UNCONDITIONAL ACCEPT (140/140 probes, 21/21 RCs closed)",
+      "ae56c2f (research/proc/redteam) audit(proc11): Law 5b Round 3 final convergence audit (140/140, UNCONDITIONAL ACCEPT)",
+      "61274b4 Merge branch 'research/process-inspector-v1' into research/proc/redteam",
+      "3967396 fix(proc11): close RC-17..RC-21 at root cause (85/85 R1, 39/39 R2, M6=99.40%)",
+      "5152a6d audit(proc11): merge Round 2 Law 5 Red-Team generalization audit (39 unseen probes, RC-17..RC-21, REVISE)",
+      "790945e audit(proc11): Law 5 Round 2 generalization re-audit (31/39, RC-17..RC-21, REVISE)",
+      "9dbfcfc Merge branch 'research/process-inspector-v1' into research/proc/redteam",
+      "ee0fee0 fix(proc11): close all RC-01..RC-16 at root cause (85/85 Round 1 wargame, M6=99.40%)",
+      "6ba859d audit(proc11): merge Round 1 Law 4 Red-Team wargame (85 probes, 0 overlap, RC-01..RC-16, REVISE)",
+      "7b81a42 audit(proc11): Law 4 Round 1 read-only red-team wargame & report (REVISE, 16 RCs)",
+      "f658df2 (subagent-Red-Team-Auditor--HearthProc-v1--self-d2a22c68) feat(proc11): implement HearthProc v1 (M4=98.45%, M5=99.40% live KVM, H4-H8 ACCEPTED)",
+      "3c81e44 bench(proc11): freeze corpus & record S11_C0_BASELINE (M0=43.16%, H1-H3 REJECTED)",
       "8427210 chore(proc11): boot up Session 11 HearthProc v1 toolkit, 40-cite lit review, metrics spec & H1-H10"
     ]
   }

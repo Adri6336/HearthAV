@@ -110,12 +110,12 @@
       "title": "Independent Law 4 Red-Team Wargame finds zero bypasses, DoS, cache poisoning, or leaks",
       "owner_agent": "Red-Team Auditor",
       "branch": "research/proc/redteam",
-      "status": "PROPOSED",
+      "status": "REVISED",
       "problem": "Blue-Team cannot objectively certify its own security (Law 4).",
       "hypothesis": "M5 withstands 40+ SHA-256-disjoint adversarial KVM probes (TOCTOU, cache symlinks, metadata injection, io_uring, provenance abuse, benign twins).",
       "null_hypothesis": "Red-Team discovers bypasses, crashes, FPs, or metadata/cache vulnerabilities requiring root-cause remediation (RC-01..N).",
       "acceptance_criteria": "0 CRIT/HIGH findings AND unconditional ACCEPT",
-      "vm_evidence": ""
+      "vm_evidence": "Round 1 (85 probes, 0 overlap) exposed 16 real RCs (RC-01..RC-16, 39/85 pass -> REVISE); all fixed at root cause (85/85 pass)."
     },
     {
       "id": "H10",
@@ -123,12 +123,12 @@
       "title": "Hardened M6* passes Law 5 generalization audit (12+ brand-new unseen probes) & zero regressions",
       "owner_agent": "Coordinator + Red-Team",
       "branch": "research/process-inspector-v1",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "Targeted fixes can overfit original wargame cases unless re-tested on unseen variants (Law 5).",
       "hypothesis": "M6* closes all RC-01..N at root cause, defeats 12+ brand-new generalization probes, and passes all HearthAV unit/docs/KVM gates.",
       "null_hypothesis": "Any generalization variant bypasses M6* or any HearthAV regression occurs.",
       "acceptance_criteria": "Unconditional Law 5 ACCEPT AND ZREG == 100%",
-      "vm_evidence": ""
+      "vm_evidence": "Round 2 exposed 5 residual RCs (RC-17..RC-21, 31/39 -> REVISE); fixed at root cause; Round 3 Law 5b UNCONDITIONAL ACCEPT (85/85 + 39/39 + 16/16 = 140/140 probes, 14/14 benign twins, 0 overlap, 21/21 RCs closed)."
     }
   ]
 }
