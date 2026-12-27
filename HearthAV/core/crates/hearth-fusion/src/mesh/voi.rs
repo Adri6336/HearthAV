@@ -71,6 +71,8 @@ pub enum CueKind {
     DeceptionArmLure = 6,
     /// Freeze online baseline adaptation across all learners on loss/compromise.
     FreezeLearners = 7,
+    /// Escalate a grey-zone or uncertain file to `HearthProbe Deep v1` streaming analysis.
+    DeepProbe = 8,
 }
 
 impl CueKind {
@@ -85,10 +87,11 @@ impl CueKind {
             Self::ImmunePreShadow => "cue.immune_pre_shadow",
             Self::DeceptionArmLure => "cue.deception_arm_lure",
             Self::FreezeLearners => "cue.freeze_learners",
+            Self::DeepProbe => "cue.deep_probe",
         }
     }
 
-    /// Array index in `0..8`.
+    /// Array index in `0..9`.
     pub const fn idx(self) -> usize {
         self as usize
     }
@@ -103,6 +106,7 @@ impl CueKind {
             Self::ImmunePreShadow => 0.40,
             Self::MemInspect => 1.00,
             Self::ProbeScan => 2.20,
+            Self::DeepProbe => 4.50,
         }
     }
 
@@ -110,6 +114,7 @@ impl CueKind {
     pub const fn token_cost(self) -> f64 {
         match self {
             Self::MemInspect | Self::ProbeScan => 1.0,
+            Self::DeepProbe => 1.50,
             _ => 0.35,
         }
     }
@@ -156,6 +161,8 @@ pub struct VoiGovernor {
     pub mem_cues_emitted: u64,
     /// Total `ProbeScan` cues admitted.
     pub probe_cues_emitted: u64,
+    /// Total `DeepProbe` cues admitted.
+    pub deep_cues_emitted: u64,
     /// Total distinct CPU wake bursts (post-coalescing).
     pub coalesced_wake_bursts: u64,
     /// Total candidate cues suppressed by VoI price, cooldown, or DoS bucket.
@@ -182,6 +189,7 @@ impl VoiGovernor {
             cues_emitted: 0,
             mem_cues_emitted: 0,
             probe_cues_emitted: 0,
+            deep_cues_emitted: 0,
             coalesced_wake_bursts: 0,
             cues_clamped: 0,
         }
@@ -396,8 +404,121 @@ impl VoiGovernor {
             CueKind::ProbeScan => {
                 self.probe_cues_emitted = self.probe_cues_emitted.saturating_add(1)
             }
+            CueKind::DeepProbe => {
+                self.deep_cues_emitted = self.deep_cues_emitted.saturating_add(1)
+            }
             _ => {}
         }
+
+        Some(CueCommand {
+            kind,
+            target_pid,
+            target_lineage,
+            target_artifact,
+            target_peer,
+            ts_ns,
+            origin_plane,
+            cue_seq: seq,
+            coalesced,
+        })
+    }
+
+    /// Attempt to admit a `CueKind::DeepProbe` escalation using the exact Subjective-Logic
+    /// Value-of-Information gate (100% parity with Python `compute_deep_probe_voi`):
+    ///
+    /// `(max(0, log_e) + gamma * clamp(u_fast, 0, 1)) * clamp(delta_u_exp, 0, 1) - lambda * 4.50 > 0`
+    ///
+    /// Enforces per-entity cooldown (`10 s`), `25 ms` Race-to-Idle coalescing, the unified
+    /// `<= 21 wakes/min` Battery ceiling, emergency reserve floor, and `issued_cue_seqs`
+    /// anti-echo provenance recording.
+    #[allow(clippy::too_many_arguments)]
+    pub fn try_emit_deep_cue(
+        &mut self,
+        log_e: f64,
+        u_fast: f64,
+        delta_u_exp: f64,
+        gamma: f64,
+        ent: &mut EntityState,
+        ts_ns: u64,
+        origin_plane: Plane,
+        target_pid: u32,
+        target_lineage: u64,
+        target_artifact: u64,
+        target_peer: u64,
+        strict_mode: bool,
+    ) -> Option<CueCommand> {
+        let kind = CueKind::DeepProbe;
+        let last_c = ent.last_cue_ts.get(kind.idx()).copied().unwrap_or(0);
+        if last_c > 0 && (ts_ns <= last_c || ts_ns.saturating_sub(last_c) < ENTITY_CUE_COOLDOWN_NS)
+        {
+            self.cues_clamped = self.cues_clamped.saturating_add(1);
+            return None;
+        }
+
+        self.refill(ts_ns);
+        let lambda = match (self.power, strict_mode) {
+            (MeshPower::Battery, false) => 0.55,
+            (MeshPower::Battery, true) => 0.40,
+            (MeshPower::AcPower, false) => 0.25,
+            (MeshPower::AcPower, true) => 0.18,
+        };
+        let le_pos = if log_e.is_finite() {
+            log_e.max(0.0)
+        } else {
+            0.0
+        };
+        let uf_c = if u_fast.is_finite() {
+            u_fast.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let du_c = if delta_u_exp.is_finite() {
+            delta_u_exp.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let gm_c = if gamma.is_finite() {
+            gamma.max(0.0)
+        } else {
+            1.60
+        };
+        let voi = (le_pos + gm_c * uf_c) * du_c - lambda * kind.energy_cost();
+        if !voi.is_finite() || voi <= 0.0 {
+            self.cues_clamped = self.cues_clamped.saturating_add(1);
+            return None;
+        }
+
+        let coalesced = self.last_wake_burst_ns > 0
+            && (ts_ns <= self.last_wake_burst_ns
+                || ts_ns.saturating_sub(self.last_wake_burst_ns) <= COALESCE_WINDOW_NS);
+        let tcost = if coalesced {
+            kind.token_cost()
+        } else {
+            kind.token_cost().max(1.0)
+        };
+        let floor = match self.power {
+            MeshPower::Battery => EMERGENCY_RESERVE_FLOOR_BATTERY,
+            MeshPower::AcPower => EMERGENCY_RESERVE_FLOOR_AC,
+        };
+        if self.tokens < tcost + floor {
+            self.cues_clamped = self.cues_clamped.saturating_add(1);
+            return None;
+        }
+        self.tokens -= tcost;
+
+        if let Some(slot) = ent.last_cue_ts.get_mut(kind.idx()) {
+            *slot = (*slot).max(ts_ns);
+        }
+        if !coalesced {
+            self.coalesced_wake_bursts = self.coalesced_wake_bursts.saturating_add(1);
+            self.last_wake_burst_ns = self.last_wake_burst_ns.max(ts_ns);
+        }
+
+        let seq = self.next_cue_seq;
+        self.next_cue_seq = self.next_cue_seq.saturating_add(1);
+        self.record_cue_seq(seq);
+        self.cues_emitted = self.cues_emitted.saturating_add(1);
+        self.deep_cues_emitted = self.deep_cues_emitted.saturating_add(1);
 
         Some(CueCommand {
             kind,

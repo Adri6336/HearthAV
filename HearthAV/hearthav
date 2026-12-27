@@ -726,6 +726,156 @@ def scan_paths(paths, log, counts, *, summary=True, quick=False):
     return _manual_exit_code(counts)
 
 
+def _deep_probe_get(verdict, key, default=None):
+    """Read a field safely from either a dict or dataclass/object DeepProbe verdict."""
+    if isinstance(verdict, dict):
+        return verdict.get(key, default)
+    return getattr(verdict, key, default)
+
+
+def _normalize_deep_probe_verdict(target_path, verdict, *, power, budget_ms):
+    """Convert a HearthProbe Deep verdict into a JSON-safe, sanitized summary dict."""
+    risk = _deep_probe_get(verdict, "risk_score_100", 0.0)
+    try:
+        risk_f = max(0.0, min(100.0, float(risk)))
+    except (TypeError, ValueError):
+        risk_f = 0.0
+    opinion = _deep_probe_get(verdict, "opinion", None)
+    b = _deep_probe_get(verdict, "b", _deep_probe_get(opinion, "b", 0.0))
+    d = _deep_probe_get(verdict, "d", _deep_probe_get(opinion, "d", 0.0))
+    u = _deep_probe_get(verdict, "u", _deep_probe_get(opinion, "u", 1.0))
+    diss = _deep_probe_get(verdict, "dissonance", 0.0)
+    cov = _deep_probe_get(verdict, "coverage_ratio", _deep_probe_get(verdict, "coverage", 0.0))
+    e_deep = _deep_probe_get(verdict, "e_deep", 1.0)
+    microvm = bool(_deep_probe_get(verdict, "microvm_recommended", False))
+    summary = s.safe(str(_deep_probe_get(verdict, "summary", "") or "No suspicious structure found."))
+    raw_q = _deep_probe_get(verdict, "six_questions", _deep_probe_get(verdict, "questions", ()))
+    questions = []
+    if isinstance(raw_q, dict):
+        for k, v in list(raw_q.items())[:8]:
+            questions.append({"question": s.safe(str(k))[:80], "answer": s.safe(str(v))[:400]})
+    elif isinstance(raw_q, (list, tuple)):
+        for item in list(raw_q)[:8]:
+            if isinstance(item, dict):
+                q = s.safe(str(item.get("question", "")))[:80]
+                a = s.safe(str(item.get("answer", "")))[:400]
+                questions.append({"question": q, "answer": a})
+            elif isinstance(item, (list, tuple)) and len(item) >= 2:
+                questions.append({"question": s.safe(str(item[0]))[:80], "answer": s.safe(str(item[1]))[:400]})
+            else:
+                questions.append({"question": "", "answer": s.safe(str(item))[:400]})
+    raw_findings = _deep_probe_get(verdict, "findings", ()) or ()
+    findings = []
+    for f in list(raw_findings)[:64]:
+        if isinstance(f, dict):
+            findings.append(s.safe(str(f.get("code") or f.get("detail") or f))[:200])
+        else:
+            findings.append(s.safe(str(f))[:200])
+    try:
+        cov_pct = round(max(0.0, min(100.0, float(cov) * (100.0 if float(cov) <= 1.0 else 1.0))), 1)
+    except (TypeError, ValueError):
+        cov_pct = 0.0
+    try:
+        b_f, d_f, u_f = float(b), float(d), float(u)
+    except (TypeError, ValueError):
+        b_f, d_f, u_f = 0.0, 0.0, 1.0
+    try:
+        diss_f = float(diss)
+    except (TypeError, ValueError):
+        diss_f = 0.0
+    try:
+        ed_f = min(2.15, max(1.0, float(e_deep)))
+    except (TypeError, ValueError):
+        ed_f = 1.0
+    return {
+        "path": s.safe(str(target_path)),
+        "power": power,
+        "budget_ms": budget_ms,
+        "risk_score_100": round(risk_f, 2),
+        "belief": round(b_f, 3),
+        "disbelief": round(d_f, 3),
+        "uncertainty": round(u_f, 3),
+        "dissonance": round(diss_f, 3),
+        "coverage_pct": cov_pct,
+        "e_deep": round(ed_f, 3),
+        "microvm_recommended": microvm,
+        "summary": summary,
+        "questions": questions,
+        "findings": findings,
+    }
+
+
+def _invoke_deep_probe_file(target_path, *, budget_ms=None, power="auto"):
+    """Invoke hearthprobe_deep.deep_probe_file defensively with matching kwargs."""
+    import hearthprobe_deep
+    fn = hearthprobe_deep.deep_probe_file
+    params = inspect.signature(fn).parameters
+    kwargs = {}
+    if budget_ms is not None and "budget_ms" in params:
+        kwargs["budget_ms"] = budget_ms
+    if "power" in params:
+        kwargs["power"] = power
+    elif "power_profile" in params:
+        kwargs["power_profile"] = power
+    return fn(target_path, **kwargs)
+
+
+def run_deep_probe(argv):
+    """Handle `hearthav deep-probe <path> [--json] [--budget-ms N] [--power auto|battery|ac]`."""
+    parser = argparse.ArgumentParser(
+        prog="hearthav deep-probe",
+        description="Run a bounded, read-only HearthProbe Deep v1 investigation on a single file.",
+    )
+    parser.add_argument("path", help="path to a local regular file to inspect")
+    parser.add_argument("--json", action="store_true", help="output machine-readable JSON")
+    parser.add_argument("--budget-ms", type=int, default=None, help="soft wall-clock budget in milliseconds (1-5000)")
+    parser.add_argument("--power", choices=("auto", "battery", "ac"), default="auto",
+                        help="power profile controlling streaming chunk budgets")
+    args = parser.parse_args(argv)
+    if args.budget_ms is not None and not (1 <= args.budget_ms <= 5000):
+        print("HearthAV · --budget-ms must be between 1 and 5000.", file=sys.stderr)
+        return 2
+    target = Path(args.path).expanduser()
+    try:
+        st = target.stat()
+    except OSError as exc:
+        print(f"HearthAV · Cannot read target file: {s.safe(exc)}", file=sys.stderr)
+        return 2
+    if not stat.S_ISREG(st.st_mode) or not os.access(target, os.R_OK):
+        print(f"HearthAV · Target is not a readable regular file: {s.safe(target)}", file=sys.stderr)
+        return 2
+    try:
+        verdict = _invoke_deep_probe_file(target, budget_ms=args.budget_ms, power=args.power)
+    except ImportError:
+        print("HearthAV · HearthProbe Deep v1 module is not installed in this build.", file=sys.stderr)
+        return 2
+    except (OSError, ValueError, RuntimeError, TypeError) as exc:
+        print(f"HearthAV · Deep probe failed: {s.safe(exc)}", file=sys.stderr)
+        return 2
+    payload = _normalize_deep_probe_verdict(target, verdict, power=args.power, budget_ms=args.budget_ms)
+    if args.json:
+        print(json.dumps(payload, indent=2, sort_keys=True, default=str))
+        return 0
+    print(f"HearthProbe Deep v1 · {payload['path']}")
+    print(f"Summary · {payload['summary']}")
+    print(
+        f"Risk {payload['risk_score_100']:.1f}/100 · "
+        f"Belief/Disbelief/Uncertainty ({payload['belief']:.2f}, {payload['disbelief']:.2f}, {payload['uncertainty']:.2f}) · "
+        f"Coverage {payload['coverage_pct']:.1f}% · Dissonance {payload['dissonance']:.2f} · "
+        f"e_deep {payload['e_deep']:.2f}"
+    )
+    for item in payload["questions"]:
+        q, a = item["question"], item["answer"]
+        print(f"  {q}: {a}" if q else f"  {a}")
+    if payload["findings"]:
+        print("Findings:")
+        for line in payload["findings"][:12]:
+            print(f"  - {line}")
+    if payload["microvm_recommended"]:
+        print("Hint · Opt-in MicroVM detonation recommended (never run automatically).")
+    return 0
+
+
 def _scan_summary(counts):
     for line in _format_scan_summary(counts):
         print(line)
@@ -768,6 +918,8 @@ def main():
     if sys.argv[1:2] == ["processes"]:
         import proc_inspect
         return proc_inspect.cli(sys.argv[2:])
+    if sys.argv[1:2] == ["deep-probe"]:
+        return run_deep_probe(sys.argv[2:])
     parser = argparse.ArgumentParser(description="HearthAV · local Linux desktop scanner")
     parser.add_argument("--version", action="version", version=f"HearthAV {guard.RELEASE}")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -792,6 +944,7 @@ def main():
     commands.add_parser("immune", help="inspect HearthImmune status, verify integrity, capture baselines, thaw or undo heals")
     commands.add_parser("inspect-cmd", help="explain a shell command in plain English, check download providers, and inspect binaries safely")
     commands.add_parser("processes", help="inspect running processes on request with plain-English explanations and threat checks")
+    commands.add_parser("deep-probe", help="run a bounded read-only HearthProbe Deep v1 investigation on a single file")
     mcp = commands.add_parser("mcp", help="serve local audit tools over MCP stdio")
     mcp.add_argument("--allow-decisions", action="store_true", help="allow exact mark-safe and undo-safe tools")
     mcp.add_argument("--include-details", action="store_true",

@@ -204,11 +204,16 @@ class ReviewAndActivityMixin:
         self.inspect = button("Investigate", self.open_case)
         self.inspect.set_tooltip_text("View the timeline for this finding. Ctrl+I")
         self.inspect.set_sensitive(False)
+        self.deep_probe_btn = button("Deep Probe File", self.deep_probe_selected)
+        self.deep_probe_btn.set_tooltip_text(
+            "Run a bounded read-only HearthProbe Deep v1 inspection on this file (0.0 J/hr idle)."
+        )
+        self.deep_probe_btn.set_sensitive(False)
         self.activity_export = button("Export…", self.save_report)
         self.activity_export.set_tooltip_text(
             "Choose a folder and save one report for this finding. It may contain private paths and file hashes.")
         self.activity_export.set_sensitive(False)
-        put(buttons, self.inspect, self.activity_export, self.isolate, self.allow, self.dismiss_btn)
+        put(buttons, self.inspect, self.deep_probe_btn, self.activity_export, self.isolate, self.allow, self.dismiss_btn)
         buttons.pack_end(button("Restore…", self.restore), False, False, 0)
         self.more = Gtk.Expander(label="Technical details")
         self.technical = label(wrap=True, role="muted")
@@ -238,6 +243,17 @@ class ReviewAndActivityMixin:
         row = self.selected()
         if row:
             self.show_page("Investigate", row[5])
+
+    def deep_probe_selected(self, *_):
+        row = self.selected()
+        if not row or not os.path.isabs(row[2]):
+            return
+        from desktop_processes import launch_deep_probe_dialog
+        launch_deep_probe_dialog(
+            self,
+            row[2],
+            status_cb=lambda msg: self.result.set_text(safe(msg)),
+        )
 
     def review_page(self):
         self.review = self.review_coverage = self.review_id = None
@@ -606,6 +622,8 @@ class ReviewAndActivityMixin:
             self.dismiss_btn.set_sensitive(False)
         row = self.selected()
         self.inspect.set_sensitive(bool(row))
+        if hasattr(self, "deep_probe_btn"):
+            self.deep_probe_btn.set_sensitive(bool(row) and os.path.isabs(row[2]))
         self.activity_export.set_sensitive(bool(row) and not self.exporting)
         self.more.set_expanded(False)
         self.more.set_visible(bool(row))

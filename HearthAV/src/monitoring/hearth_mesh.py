@@ -47,8 +47,8 @@ from hearth_mesh_rules import (
     BRIDGE_SKEW_TOLERANCE_NS,
     CAUSE_RING_SLOTS,
     COALESCE_WINDOW_NS,
-    CUE_DECEPTION_ARM_LURE,
-    CUE_ENERGY_COST,
+    CUE_DECEPTION_ARM_LURE, CUE_DEEP_PROBE,
+    CUE_ENERGY_COST, CUE_TOKEN_COST,
     CUE_FREEZE_LEARNERS,
     CUE_IMMUNE_PRE_SHADOW,
     CUE_MEM_INSPECT,
@@ -117,6 +117,7 @@ from hearth_mesh_rules import (
     sanitize_raw_benign_role,
     sanitize_u64,
     scoped_heal_writable,
+    compute_deep_probe_voi, execute_deep_probe_cue, should_emit_deep_probe,
     should_revoke_benign_discount,
     wall_alert_evidence,
 )
@@ -1286,10 +1287,11 @@ class HearthMeshEngine:
             else:
                 lam = 0.18 if strict_mode else 0.25
             cost = CUE_ENERGY_COST.get(cue_kind, 1.0)
-            if max(0.0, log_e) * 1.15 - lam * cost <= 0.0:
+            voi_ok = compute_deep_probe_voi(log_e, 0.8, 0.8, self._power, strict_mode) > 0.0 if cue_kind == CUE_DEEP_PROBE else (max(0.0, log_e) * 1.15 - lam * cost > 0.0)
+            if not voi_ok:
                 self._cues_clamped += 1
                 return None
-            base_tcost = 1.0 if cue_kind in (CUE_MEM_INSPECT, CUE_PROBE_SCAN) else 0.35
+            base_tcost = CUE_TOKEN_COST.get(cue_kind, 0.35)
             tcost = base_tcost if coalesced else max(base_tcost, 1.0)
             floor = EMERGENCY_RESERVE_FLOOR_BATTERY if self._power == "battery" else EMERGENCY_RESERVE_FLOOR_AC
             if self._tokens < tcost + floor:
@@ -1360,6 +1362,8 @@ class HearthMeshEngine:
                 add(CUE_WALL_EGRESS_HOLD, critical=True)
             if obs.artifact_ino > 0:
                 add(CUE_PROBE_SCAN)
+        if obs.plane == PLANE_STATIC and should_emit_deep_probe(obs, gain, 0.8, 0.8, self._power, strict_mode):
+            add(CUE_DEEP_PROBE)
         return tuple(cues)
 
     def ingest(self, obs: MeshObservation) -> MeshVerdict:
@@ -1712,10 +1716,7 @@ def sync_learning_state(mesh: HearthMeshEngine | None, paused: bool) -> bool:
 
 _WALL_CUE_MAX_BYTES = 512
 _DESKTOP_CUES = frozenset({
-    CUE_MEM_INSPECT,
-    CUE_PROBE_SCAN,
-    CUE_IMMUNE_PRE_SHADOW,
-    CUE_DECEPTION_ARM_LURE,
+    CUE_MEM_INSPECT, CUE_PROBE_SCAN, CUE_IMMUNE_PRE_SHADOW, CUE_DECEPTION_ARM_LURE, CUE_DEEP_PROBE,
 })
 
 
@@ -1881,6 +1882,8 @@ def _execute_desktop_cue(monitor: Any, cue_kind: str, target_pid: int) -> None:
                 decep.poll(time.monotonic())
             except (OSError, ValueError, RuntimeError):
                 pass
+    elif cue_kind == CUE_DEEP_PROBE and target_pid > 1:
+        execute_deep_probe_cue(monitor, target_pid)
 
 
 def dispatch_monitor_signal(

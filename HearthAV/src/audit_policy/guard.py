@@ -60,7 +60,7 @@ SOURCES = {f"{LIB}/{name}": name for name in (
     "hearthprobe_deobf_codecs.py", "hearthprobe_deobfuscate.py",
     "hearthprobe_acg_rules.py", "hearthprobe_acg.py",
     "hearthprobe_binary_defs.py", "hearthprobe_binary_cpu.py", "hearthprobe_binary_elf.py", "hearthprobe_binary_bytecode.py", "hearthprobe_binary.py",
-    "hearthprobe_ml.py", "hearthprobe_explain.py", "tpm2_lsk.py", "rescue_power_therm.py")}
+    "hearthprobe_ml.py", "hearthprobe_explain.py", "hearthprobe_deep.py", "hearthprobe_deep_rules.py", "hearthprobe_deep_stream.py", "tpm2_lsk.py", "rescue_power_therm.py")}
 SOURCES[LIB+"/hearth-engine"] = "prebuilt/hearth-engine"
 SOURCES[LIB+"/hearth-shield"] = "prebuilt/hearth-shield"
 SOURCES[LIB+"/alloy.svg"] = "system/alloy.svg"
