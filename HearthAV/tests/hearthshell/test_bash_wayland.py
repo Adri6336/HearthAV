@@ -286,8 +286,13 @@ class ExtensionUpgrade(unittest.TestCase):
 
     def legacy(self, preview=True, version=3):
         self.target.mkdir(parents=True, mode=0o700)
+        home = self.target.parents[4]
+        for parent in (home, *self.target.parents[:4], self.target):
+            parent.chmod(0o700)
         self.js.write_text(f"const PREVIEW = {json.dumps(preview)};\n// old script\n")
         self.meta.write_text(json.dumps(dict(uuid=bash_gnome.UUID, version=version, name="HearthAV Bash inspector")))
+        self.js.chmod(0o600)
+        self.meta.chmod(0o600)
 
     def test_update_in_place_and_repeat_without_changing_enablement(self):
         self.legacy()

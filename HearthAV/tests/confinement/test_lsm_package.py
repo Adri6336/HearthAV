@@ -173,13 +173,14 @@ class Packages(Temporary):
         policy, build = self.build_inputs(True)
         build.stage(self.stage)
         self.assertTrue(policy.BYTECODE)
+        built = build.files()[0]
         for dest, source in policy.BYTECODE.items():
             cache = self.stage/dest
             data = cache.read_bytes()
             self.assertEqual(data[:4], importlib.util.MAGIC_NUMBER)
             self.assertEqual(data[4:8], (3).to_bytes(4, "little"))
             self.assertEqual(data[8:16], importlib.util.source_hash((self.stage/source).read_bytes()))
-            self.assertEqual(build.files()[0][dest], data)
+            self.assertEqual(built[dest], data)
         cache.write_bytes(data[:-1])
         self.assertFalse(self.verified(policy))
         cache.write_bytes(data)

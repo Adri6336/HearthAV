@@ -2104,12 +2104,12 @@
         "tests": [
           {
             "file": "tests/hearthshell/test_bash_wayland.py",
-            "line": 483,
+            "line": 488,
             "symbol": "test_bash_wayland.Gnome.test_console_reuses_log_for_opt_out_check"
           },
           {
             "file": "tests/hearthshell/test_bash_wayland.py",
-            "line": 495,
+            "line": 500,
             "symbol": "test_bash_wayland.Gnome.test_unavailable_consent_monitor_or_thread_stops_listener"
           },
           {
@@ -2427,7 +2427,7 @@
       "pub_doc": 1280,
       "pub_total": 2298,
       "rs_files": 221,
-      "rs_loc": 155168,
+      "rs_loc": 155243,
       "rs_mod_doc": 201
     },
     "rust_members": 24,
@@ -15279,12 +15279,12 @@
         },
         {
           "kind": "deferred",
-          "line": 484,
+          "line": 489,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 540,
+          "line": 545,
           "target": "src/desktop_ui/desktop.py"
         }
       ],
@@ -20599,7 +20599,7 @@
           "path": "HearthAV/core/crates/hearth-probe/src/codecs.rs"
         },
         {
-          "loc": 354,
+          "loc": 428,
           "path": "HearthAV/core/crates/hearth-probe/src/deep/infotheory.rs"
         },
         {
@@ -20623,7 +20623,7 @@
           "path": "HearthAV/core/crates/hearth-probe/src/deep/subjective.rs"
         },
         {
-          "loc": 121,
+          "loc": 122,
           "path": "HearthAV/core/crates/hearth-probe/src/deep/tests.rs"
         },
         {
@@ -20700,7 +20700,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 26238,
+      "loc": 26313,
       "name": "hearth-probe",
       "path": "HearthAV/core/crates/hearth-probe",
       "summary": "`hearth-probe` \u2014 HearthAV's zero-unsafe, zero-filesystem-I/O multi-stage"

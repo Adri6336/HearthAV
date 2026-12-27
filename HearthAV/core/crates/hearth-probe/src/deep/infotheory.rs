@@ -230,10 +230,58 @@ fn has_recovered_magic(buf: &[u8]) -> bool {
         || buf.get(..4) == Some(b"%PDF")
 }
 
+/// Score a candidate plaintext byte using coarse English / source-code frequency weights.
+fn xor_byte_weight(b: u8) -> f64 {
+    match b {
+        b' ' => 12.0,
+        b'e' | b'E' => 10.0,
+        b't' | b'T' | b'a' | b'A' | b'o' | b'O' | b'i' | b'I' | b'n' | b'N' | b's' | b'S' => 7.0,
+        b'r' | b'R' | b'h' | b'H' | b'l' | b'L' | b'd' | b'D' | b'u' | b'U' | b'c' | b'C' => 4.5,
+        b'a'..=b'z' | b'A'..=b'Z' => 2.5,
+        b'0'..=b'9' => 1.5,
+        b'\n' | b'\r' | b'\t' | b'.' | b',' | b':' | b';' | b'-' | b'_' | b'/' | b'=' | b'(' | b')' => 1.0,
+        0x20..=0x7E => 0.25,
+        0x00 => -20.0,
+        _ => -10.0,
+    }
+}
+
+fn recover_xor_key_for_len(view: &[u8], key_len: usize) -> Vec<u8> {
+    let mut key = vec![0u8; key_len];
+    for (col, kslot) in key.iter_mut().enumerate() {
+        let mut counts = [0u32; 256];
+        let mut pos = col;
+        while pos < view.len() {
+            let b = view.get(pos).copied().unwrap_or(0);
+            if let Some(slot) = counts.get_mut(b as usize) {
+                *slot = slot.saturating_add(1);
+            }
+            pos = pos.saturating_add(key_len);
+        }
+        let mut best_k = 0u8;
+        let mut best_score = f64::NEG_INFINITY;
+        for cand in 0..=255u8 {
+            let mut score = 0.0_f64;
+            for (bv, &cnt) in counts.iter().enumerate() {
+                if cnt > 0 {
+                    score += (cnt as f64) * xor_byte_weight((bv as u8) ^ cand);
+                }
+            }
+            if score > best_score {
+                best_score = score;
+                best_k = cand;
+            }
+        }
+        *kslot = best_k;
+    }
+    key
+}
+
 /// Dual-gated Friedman Index-of-Coincidence repeating-key XOR detector (`key_len` in `2..=64`).
 ///
 /// Requires both an elevated Friedman IoC peak AND either `>= 0.92` ASCII printability
-/// or a known magic header after single-byte modal-key recovery per column.
+/// (materially exceeding raw input printability) or a known magic header after per-column
+/// English/code frequency key recovery.
 #[must_use]
 pub fn friedman_ioc_xor_probe(data: &[u8]) -> Option<XorProbeResult> {
     let take = data.len().min(32_768);
@@ -241,6 +289,20 @@ pub fn friedman_ioc_xor_probe(data: &[u8]) -> Option<XorProbeResult> {
         return None;
     }
     let view = data.get(..take).unwrap_or(&[]);
+    let check_len = take.min(2048);
+    let raw_printable = view
+        .get(..check_len)
+        .unwrap_or(&[])
+        .iter()
+        .filter(|&&b| is_printable_ascii(b))
+        .count();
+    let raw_printability = (raw_printable as f64) / (check_len as f64);
+    // Already-readable ASCII text is not repeating-key XOR ciphertext.
+    if raw_printability >= 0.90 {
+        return None;
+    }
+
+    let mut iocs: Vec<(usize, f64)> = Vec::new();
     let mut best_len = 0usize;
     let mut best_ioc = 0.0_f64;
 
@@ -276,6 +338,7 @@ pub fn friedman_ioc_xor_probe(data: &[u8]) -> Option<XorProbeResult> {
             }
         }
         let mean_ioc = ioc_sum / (key_len as f64);
+        iocs.push((key_len, mean_ioc));
         if mean_ioc > best_ioc {
             best_ioc = mean_ioc;
             best_len = key_len;
@@ -287,51 +350,62 @@ pub fn friedman_ioc_xor_probe(data: &[u8]) -> Option<XorProbeResult> {
         return None;
     }
 
-    // Recover modal key byte assuming most common plaintext byte is ASCII space (0x20).
-    let mut key = vec![0u8; best_len];
-    for (col, kslot) in key.iter_mut().enumerate() {
-        let mut counts = [0u32; 256];
-        let mut pos = col;
-        while pos < take {
-            let b = view.get(pos).copied().unwrap_or(0);
-            if let Some(slot) = counts.get_mut(b as usize) {
-                *slot = slot.saturating_add(1);
-            }
-            pos = pos.saturating_add(best_len);
-        }
-        let mut mode_byte = 0u8;
-        let mut mode_cnt = 0u32;
-        for (bv, &cnt) in counts.iter().enumerate() {
-            if cnt > mode_cnt {
-                mode_cnt = cnt;
-                mode_byte = bv as u8;
-            }
-        }
-        *kslot = mode_byte ^ b' ';
-    }
+    // Build candidate key lengths strictly from periods meeting the IoC gate,
+    // ordered ascending so the smallest fundamental key period wins over harmonics.
+    let mut candidates: Vec<usize> = iocs
+        .iter()
+        .filter(|(_, ioc)| *ioc >= 0.045)
+        .map(|(kl, _)| *kl)
+        .collect();
+    candidates.sort_unstable();
+    candidates.dedup();
 
-    let check_len = take.min(2048);
-    let mut decoded: Vec<u8> = Vec::with_capacity(check_len);
-    let mut printable = 0usize;
-    for idx in 0..check_len {
-        let b = view.get(idx).copied().unwrap_or(0);
-        let kb = key.get(idx % best_len).copied().unwrap_or(0);
-        let out = b ^ kb;
-        if is_printable_ascii(out) {
-            printable = printable.saturating_add(1);
+    let mut best_rejected: Option<XorProbeResult> = None;
+    for kl in candidates.into_iter().take(24) {
+        if kl < 2 || take < kl.saturating_mul(3) {
+            continue;
         }
-        decoded.push(out);
+        let key = recover_xor_key_for_len(view, kl);
+        if key.iter().all(|&k| k == 0) {
+            continue;
+        }
+        let mut decoded: Vec<u8> = Vec::with_capacity(check_len);
+        let mut printable = 0usize;
+        for idx in 0..check_len {
+            let b = view.get(idx).copied().unwrap_or(0);
+            let kb = key.get(idx % kl).copied().unwrap_or(0);
+            let out = b ^ kb;
+            if is_printable_ascii(out) {
+                printable = printable.saturating_add(1);
+            }
+            decoded.push(out);
+        }
+        let printability = (printable as f64) / (check_len as f64);
+        let magic_hit = has_recovered_magic(&decoded);
+        let accepted =
+            (printability >= 0.92 && (printability - raw_printability) >= 0.20) || magic_hit;
+        let mean_ioc = iocs
+            .iter()
+            .find(|(k, _)| *k == kl)
+            .map_or(best_ioc, |(_, v)| *v);
+        let res = XorProbeResult {
+            key_len: kl,
+            mean_ioc,
+            printability,
+            magic_hit,
+            accepted,
+        };
+        if accepted {
+            return Some(res);
+        }
+        if best_rejected
+            .as_ref()
+            .is_none_or(|prev| res.printability > prev.printability)
+        {
+            best_rejected = Some(res);
+        }
     }
-    let printability = (printable as f64) / (check_len as f64);
-    let magic_hit = has_recovered_magic(&decoded);
-    let accepted = printability >= 0.92 || magic_hit;
-    Some(XorProbeResult {
-        key_len: best_len,
-        mean_ioc: best_ioc,
-        printability,
-        magic_hit,
-        accepted,
-    })
+    best_rejected
 }
 
 /// Run the full bounded information-theoretic suite on `data`.

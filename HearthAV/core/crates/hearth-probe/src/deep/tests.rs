@@ -118,4 +118,5 @@ fn end_to_end_deep_bytes_analysis_stays_bounded_and_clean_on_text() {
     assert!(!verdict.opaque_region);
     assert!(verdict.e_deep <= subjective::E_DEEP_CAP);
     assert!(verdict.coverage_ratio > 0.99);
+    assert!(infotheory::friedman_ioc_xor_probe(&doc).is_none());
 }
