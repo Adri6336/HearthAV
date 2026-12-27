@@ -38,8 +38,9 @@ option on to also show it behind the panels inside HearthAV. Your saved choice
 carries across themes and restarts. Select **Original shield** to hide the
 picture everywhere. Your Linux wallpaper and background protection stay the same.
 
-**Hearth Classic** is the default look. For the previous appearance choose Hearth
-Classic and Original shield. To return to each theme’s rendered artwork,
+Fresh installs start with **Luna XP** and **Rolling hills** artwork (upgrades preserve your
+saved choice, and unconfigured/invalid fallback stays **Hearth Classic**). For the previous
+appearance choose Hearth Classic and Original shield. To return to each theme’s rendered artwork,
 select **Match theme**. If you also want the suggested sound, press the named
 button next to **Edit sounds…**. You can keep Polished Alloy with any look.
 No sound plays just because you changed a setting.

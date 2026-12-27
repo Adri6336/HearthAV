@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **169** (145,779 LOC) / **158** test suites |
+| Root Python Modules (non-test / test) | **173** (148,795 LOC) / **159** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (155,243 LOC across 221 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **116** `SEC(...)` hooks / **38** ABI static asserts |
 | Python `ctypes` FFI Bridges | **15** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **169/169** (100%) / **40.6%** / **55.7%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **173/173** (100%) / **41.7%** / **55.7%** |
 
 ## 3. Subsystem Context Graph
 
@@ -128,6 +128,7 @@ Production code in `HearthAV/` must remain self-contained. Any reference to top-
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/hearthshell_v4` | `allowlisted` | Reusable KVM VM lab packs Session 2 HearthShell v4 moved-goalpost defense corpus into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/hearthwall_v2` | `allowlisted` | Reusable KVM VM lab packs Session 6 HearthWall v2 adaptive deceptive stateful firewall corpus & benchmarks into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/immune_ml_v2` | `allowlisted` | Reusable KVM VM lab packs Session 4 HearthImmune ML & battery-efficient healing corpus & benchmarks into ephemeral read-only guest workspaces. |
+| `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/luna_tui_installer_v1` | `allowlisted` | Reusable KVM VM lab packs Session 15 LunaTUI v1 (Dynamic Windowed Luna XP Terminal Installer, DA1-sentinel probing, cell-diff Mode 2026 compositor, Bliss rendering, 0 Hz SIGWINCH reflow, ?1002h battery mouse physics & Trojan Source hygiene) corpus & benchmarks into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/memory_inspector_v1` | `allowlisted` | Reusable KVM VM lab packs Session 5 HearthMem live process memory inspection corpus & benchmarks into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/offline_rescue_v2` | `allowlisted` | Reusable KVM VM lab packs Session 12 HearthRescue v2 (Offline Forensic-First, Cross-View, Tri-Domain Thermal & Battery-Optimized Rescue) corpus & benchmarks into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/personalization` | `allowlisted` | Session 8 measures theme coverage, cue integrity and preference isolation in the offline test guest. |
@@ -147,16 +148,16 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 - **Privilege-tier alignment:** Any systemd unit holding Linux capabilities (`PRIVILEGED_CAPS`) must belong to a `privileged-kernel` subsystem.
 - **Shipment closure:** Every shipped Python module's imports are statically verified across `desktop`, `portable`, `setup`, `offline`, and `rescue` editions.
 - **Modularity & size ratchets (`size_budgets` in [`subsystems.json`](../subsystems.json)):**
-  - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,996` LOC)
+  - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,997` LOC)
   - Python functions/methods: `< 300` LOC (**6** grandfathered legacy caps; strictly non-growing ratchet)
   - Rust workspace `.rs` files: `<= 2,500` LOC (**0** over budget; largest: `2,468` LOC)
-  - Python module docstrings: **100% required** (`169/169`)
+  - Python module docstrings: **100% required** (`173/173`)
 
 ### Largest Python Modules & Grandfathered Functions (>= 300 LOC)
 
 | Module | LOC | Subsystem | Longest Functions (>= 300 LOC) |
 | :--- | :---: | :--- | :--- |
-| [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,996** | `desktop_ux` | — |
+| [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,997** | `desktop_ux` | — |
 | [`monitor.py`](../../src/monitoring/monitor.py) | **1,990** | `monitoring_response` | — |
 | [`guard.py`](../../src/audit_policy/guard.py) | **1,980** | `audit_policy_integrity` | — |
 | [`hearth_immune.py`](../../src/immune/hearth_immune.py) | **1,966** | `hearth_immune` | [`handle_signal`](../../src/immune/hearth_immune.py#L999-L1345) (347) |

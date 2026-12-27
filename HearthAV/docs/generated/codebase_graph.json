@@ -2414,15 +2414,15 @@
     "abi_static_asserts": 38,
     "bpf_hooks": 116,
     "python_docstrings": {
-      "mod_doc": 169,
-      "mod_total": 169,
-      "pub_cls_doc": 122,
-      "pub_cls_total": 237,
-      "pub_fn_doc": 875,
-      "pub_fn_total": 2156
+      "mod_doc": 173,
+      "mod_total": 173,
+      "pub_cls_doc": 132,
+      "pub_cls_total": 247,
+      "pub_fn_doc": 924,
+      "pub_fn_total": 2215
     },
-    "python_modules": 169,
-    "python_tests": 158,
+    "python_modules": 173,
+    "python_tests": 159,
     "rust_docstrings": {
       "pub_doc": 1280,
       "pub_total": 2298,
@@ -2436,7 +2436,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 519,
+    "root_import_pairs": 527,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -3492,15 +3492,16 @@
       "imported_by": [
         "bash_drawer",
         "desktop_appearance",
+        "setup_plan",
         "voices"
       ],
       "imports": [],
-      "loc": 68,
+      "loc": 79,
       "long_functions": [],
       "name": "desktop_choices",
       "path": "HearthAV/src/desktop_ui/desktop_choices.py",
       "public_classes": 0,
-      "public_functions": 3,
+      "public_functions": 4,
       "rel": "src/desktop_ui/desktop_choices.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -3675,6 +3676,7 @@
         "tests/desktop_ui/appearance_review.py",
         "tests/desktop_ui/inspector_review.py",
         "tests/desktop_ui/test_desktop_themes.py",
+        "tests/desktop_ui/test_luna_tui.py",
         "tests/setup/test_source_bundle.py"
       ],
       "uses_ctypes": false,
@@ -6316,21 +6318,25 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [
+        "installer_tui_compositor",
+        "installer_tui_session",
         "installer_tui_term",
+        "installer_tui_wm",
         "setup_platform"
       ],
-      "loc": 1532,
+      "loc": 1810,
       "long_functions": [],
       "name": "installer_tui",
       "path": "HearthAV/src/desktop_ui/installer_tui.py",
       "public_classes": 0,
-      "public_functions": 18,
+      "public_functions": 19,
       "rel": "src/desktop_ui/installer_tui.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "HearthAV source installer. A terminal counterpart to the GTK setup wizard.",
       "tests": [
         "tests/desktop_ui/test_installer_tui.py",
+        "tests/desktop_ui/test_luna_tui.py",
         "tests/setup/test_hearthsetup_v1.py",
         "tests/setup/test_popos_ux_fixes.py",
         "tests/setup/test_v2_installer_lifecycle.py"
@@ -6338,27 +6344,130 @@
       "uses_ctypes": false,
       "uses_subprocess": true
     },
+    "installer_tui_compositor": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "installer_tui"
+      ],
+      "imports": [
+        "installer_tui_luna",
+        "installer_tui_term"
+      ],
+      "loc": 754,
+      "long_functions": [],
+      "name": "installer_tui_compositor",
+      "path": "HearthAV/src/desktop_ui/installer_tui_compositor.py",
+      "public_classes": 3,
+      "public_functions": 16,
+      "rel": "src/desktop_ui/installer_tui_compositor.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Layer-2 CellGrid compositor, 6-layer Luna XP painter, RLE diff renderer & LIFO TTY lifecycle.",
+      "tests": [
+        "tests/desktop_ui/test_luna_tui.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "installer_tui_luna": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "installer_tui_compositor"
+      ],
+      "imports": [],
+      "loc": 505,
+      "long_functions": [],
+      "name": "installer_tui_luna",
+      "path": "HearthAV/src/desktop_ui/installer_tui_luna.py",
+      "public_classes": 0,
+      "public_functions": 13,
+      "rel": "src/desktop_ui/installer_tui_luna.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Pure Layer-1 Luna XP palette, WCAG contrast guard, cached Bliss meadow & media encoders.",
+      "tests": [
+        "tests/desktop_ui/test_luna_tui.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "installer_tui_session": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "installer_tui"
+      ],
+      "imports": [
+        "installer_tui_term"
+      ],
+      "loc": 352,
+      "long_functions": [],
+      "name": "installer_tui_session",
+      "path": "HearthAV/src/desktop_ui/installer_tui_session.py",
+      "public_classes": 0,
+      "public_functions": 2,
+      "rel": "src/desktop_ui/installer_tui_session.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Persistent unprivileged SO_PEERCRED Unix socket session server for LunaTUI.",
+      "tests": [
+        "tests/desktop_ui/test_luna_tui.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
     "installer_tui_term": {
       "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "installer_tui",
+        "installer_tui_compositor",
+        "installer_tui_session",
+        "installer_tui_wm",
         "setup_plan",
         "setup_ui"
       ],
       "imports": [],
-      "loc": 341,
+      "loc": 805,
       "long_functions": [],
       "name": "installer_tui_term",
       "path": "HearthAV/src/desktop_ui/installer_tui_term.py",
       "public_classes": 2,
-      "public_functions": 8,
+      "public_functions": 15,
       "rel": "src/desktop_ui/installer_tui_term.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Terminal capability negotiation, perceptual palette degradation, ECMA-48/Bidi sanitization & zero-poll SIGWINCH.",
       "tests": [
+        "tests/desktop_ui/test_luna_tui.py",
         "tests/setup/test_hearthsetup_v1.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "installer_tui_wm": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "installer_tui"
+      ],
+      "imports": [
+        "installer_tui_term"
+      ],
+      "loc": 630,
+      "long_functions": [],
+      "name": "installer_tui_wm",
+      "path": "HearthAV/src/desktop_ui/installer_tui_wm.py",
+      "public_classes": 7,
+      "public_functions": 18,
+      "rel": "src/desktop_ui/installer_tui_wm.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Layer-2 responsive window manager, hit-testing, FocusRing, SGR 1006 input decoder & XTWINOPS sizer.",
+      "tests": [
+        "tests/desktop_ui/test_luna_tui.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": false
@@ -7209,7 +7318,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 116,
+      "loc": 122,
       "long_functions": [],
       "name": "release-sign",
       "path": "HearthAV/packaging/release-sign.py",
@@ -7791,7 +7900,7 @@
         "steam",
         "voices"
       ],
-      "loc": 1996,
+      "loc": 1997,
       "long_functions": [],
       "name": "setup_desktop",
       "path": "HearthAV/src/setup/setup_desktop.py",
@@ -7838,6 +7947,7 @@
       ],
       "imports": [
         "core_alerts",
+        "desktop_choices",
         "events",
         "freshclam_status",
         "guard",
@@ -7851,12 +7961,12 @@
         "steam",
         "voices"
       ],
-      "loc": 863,
+      "loc": 878,
       "long_functions": [],
       "name": "setup_plan",
       "path": "HearthAV/src/setup/setup_plan.py",
       "public_classes": 4,
-      "public_functions": 31,
+      "public_functions": 32,
       "rel": "src/setup/setup_plan.py",
       "runtime_paths": [
         "/var/lib/clamav",
@@ -7865,6 +7975,7 @@
       "so_targets": [],
       "summary": "Installer option models, distro/package planning, progress Guide, and completion summaries.",
       "tests": [
+        "tests/desktop_ui/test_desktop_choices.py",
         "tests/setup/test_hearthsetup_v1.py",
         "tests/setup/test_quiet_shield_1cde.py"
       ],
@@ -10692,12 +10803,59 @@
         {
           "kind": "module",
           "line": 27,
+          "target": "src/desktop_ui/installer_tui_compositor.py"
+        },
+        {
+          "kind": "module",
+          "line": 28,
+          "target": "src/desktop_ui/installer_tui_session.py"
+        },
+        {
+          "kind": "module",
+          "line": 29,
           "target": "src/desktop_ui/installer_tui_term.py"
         },
         {
+          "kind": "module",
+          "line": 30,
+          "target": "src/desktop_ui/installer_tui_wm.py"
+        },
+        {
           "kind": "deferred",
-          "line": 790,
+          "line": 659,
           "target": "src/setup/setup_platform.py"
+        }
+      ],
+      "role": "other"
+    },
+    "src/desktop_ui/installer_tui_compositor.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 10,
+          "target": "src/desktop_ui/installer_tui_luna.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "src/desktop_ui/installer_tui_term.py"
+        }
+      ],
+      "role": "other"
+    },
+    "src/desktop_ui/installer_tui_luna.py": {
+      "owner": "desktop_ux",
+      "references": [],
+      "role": "other"
+    },
+    "src/desktop_ui/installer_tui_session.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "src/desktop_ui/installer_tui_term.py"
         }
       ],
       "role": "other"
@@ -10706,6 +10864,17 @@
       "owner": "desktop_ux",
       "references": [],
       "role": "runtime"
+    },
+    "src/desktop_ui/installer_tui_wm.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 11,
+          "target": "src/desktop_ui/installer_tui_term.py"
+        }
+      ],
+      "role": "other"
     },
     "src/desktop_ui/notify.py": {
       "owner": "desktop_ux",
@@ -13427,7 +13596,7 @@
         },
         {
           "kind": "conditional",
-          "line": 1984,
+          "line": 1985,
           "target": "src/setup/setup_ui.py"
         }
       ],
@@ -13439,7 +13608,7 @@
         {
           "kind": "module",
           "line": 18,
-          "target": "src/audit_policy/guard.py"
+          "target": "src/desktop_ui/desktop_choices.py"
         },
         {
           "kind": "module",
@@ -13449,66 +13618,71 @@
         {
           "kind": "module",
           "line": 20,
-          "target": "src/desktop_ui/installer_tui_term.py"
+          "target": "src/audit_policy/guard.py"
         },
         {
           "kind": "module",
           "line": 21,
-          "target": "src/setup/setup_apt.py"
+          "target": "src/desktop_ui/installer_tui_term.py"
         },
         {
           "kind": "module",
           "line": 22,
-          "target": "src/setup/setup_core.py"
+          "target": "src/setup/setup_apt.py"
         },
         {
           "kind": "module",
           "line": 23,
-          "target": "src/setup/setup_platform.py"
+          "target": "src/setup/setup_core.py"
         },
         {
           "kind": "module",
           "line": 24,
-          "target": "src/setup/setup_rollback.py"
+          "target": "src/setup/setup_platform.py"
         },
         {
           "kind": "module",
           "line": 25,
-          "target": "src/desktop_ui/steam.py"
+          "target": "src/setup/setup_rollback.py"
         },
         {
           "kind": "module",
           "line": 26,
-          "target": "src/desktop_ui/voices.py"
+          "target": "src/desktop_ui/steam.py"
         },
         {
           "kind": "module",
           "line": 27,
+          "target": "src/desktop_ui/voices.py"
+        },
+        {
+          "kind": "module",
+          "line": 28,
           "target": "src/scanning/freshclam_status.py"
         },
         {
           "kind": "deferred",
-          "line": 524,
+          "line": 525,
           "target": "src/audit_policy/preferences.py"
         },
         {
           "kind": "deferred",
-          "line": 525,
+          "line": 526,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 739,
+          "line": 754,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 760,
+          "line": 775,
           "target": "src/audit_policy/core_alerts.py"
         },
         {
           "kind": "deferred",
-          "line": 849,
+          "line": 864,
           "target": "src/audit_policy/core_alerts.py"
         }
       ],
@@ -14800,6 +14974,11 @@
           "kind": "module",
           "line": 17,
           "target": "src/desktop_ui/voices.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 190,
+          "target": "src/setup/setup_plan.py"
         }
       ],
       "role": "test"
@@ -15001,6 +15180,47 @@
           "kind": "runpy",
           "line": 267,
           "target": "hearthav"
+        }
+      ],
+      "role": "test"
+    },
+    "tests/desktop_ui/test_luna_tui.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "src/desktop_ui/desktop_themes.py"
+        },
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "src/desktop_ui/installer_tui.py"
+        },
+        {
+          "kind": "module",
+          "line": 28,
+          "target": "src/desktop_ui/installer_tui_compositor.py"
+        },
+        {
+          "kind": "module",
+          "line": 29,
+          "target": "src/desktop_ui/installer_tui_luna.py"
+        },
+        {
+          "kind": "module",
+          "line": 30,
+          "target": "src/desktop_ui/installer_tui_session.py"
+        },
+        {
+          "kind": "module",
+          "line": 31,
+          "target": "src/desktop_ui/installer_tui_term.py"
+        },
+        {
+          "kind": "module",
+          "line": 32,
+          "target": "src/desktop_ui/installer_tui_wm.py"
         }
       ],
       "role": "test"
@@ -19003,6 +19223,11 @@
           "kind": "runpy",
           "line": 234,
           "target": "packaging/release-sign.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 251,
+          "target": "packaging/release-sign.py"
         }
       ],
       "role": "test"
@@ -19887,6 +20112,12 @@
       "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
       "status": "allowlisted",
       "target": "research/immune_ml_v2"
+    },
+    {
+      "reason": "Reusable KVM VM lab packs Session 15 LunaTUI v1 (Dynamic Windowed Luna XP Terminal Installer, DA1-sentinel probing, cell-diff Mode 2026 compositor, Bliss rendering, 0 Hz SIGWINCH reflow, ?1002h battery mouse physics & Trojan Source hygiene) corpus & benchmarks into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "status": "allowlisted",
+      "target": "research/luna_tui_installer_v1"
     },
     {
       "reason": "Reusable KVM VM lab packs Session 5 HearthMem live process memory inspection corpus & benchmarks into ephemeral read-only guest workspaces.",
@@ -21217,7 +21448,7 @@
   },
   "schema_version": 1,
   "size_budgets": {
-    "largest_py_module_loc": 1996,
+    "largest_py_module_loc": 1997,
     "largest_rust_file_loc": 2468,
     "legacy_py_function_caps": {
       "hearth_immune.py:handle_signal": 347,
@@ -21262,7 +21493,11 @@
         "desktop_widgets",
         "gate_eligibility",
         "installer_tui",
+        "installer_tui_compositor",
+        "installer_tui_luna",
+        "installer_tui_session",
         "installer_tui_term",
+        "installer_tui_wm",
         "notify",
         "offline_ui",
         "setup_apt",

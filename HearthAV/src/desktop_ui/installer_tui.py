@@ -24,7 +24,15 @@ import unicodedata
 _TUI_DIR = str(Path(__file__).resolve().parent)
 if _TUI_DIR not in sys.path:
     sys.path.insert(0, _TUI_DIR)
+import installer_tui_compositor as _comp  # noqa: E402
+import installer_tui_session as _session  # noqa: E402
 import installer_tui_term as _term  # noqa: E402
+import installer_tui_wm as _wm  # noqa: E402
+
+MAX_SESSION_MSG = _session.MAX_SESSION_MSG
+_verify_peer_cred = _session._verify_peer_cred
+_validate_session_sock_path = _session._validate_session_sock_path
+_SIGWINCH_COALESCE_S = 0.016
 
 # Match alloy.STYLE without importing GTK before the dependencies are installed.
 RESET = "\x1b[0m"
@@ -627,41 +635,95 @@ def _save_state(path, state):
         raise
 
 
+def _probe_caps_once(args, state_path=None):
+    """Detect and optionally DA1-probe TTY caps with private 0600 tui-caps.json caching."""
+    caps = _resolve_caps(force_color=getattr(args, "force_color", False), force_ascii=getattr(args, "ascii", False))
+    if caps.interactive and caps.color_tier not in ("none", "mono") and not getattr(args, "ascii", False):
+        p = Path(state_path).parent if state_path else None
+        cache = (p / "tui-caps.json") if (p and p.is_dir() and not p.is_symlink()) else None
+        caps = _term.probe_terminal_caps(caps, cache_path=cache)
+    return caps
+
+
+def _use_luna_xp(args, caps):
+    return (getattr(args, "theme", "xp") == "xp" and caps.color_tier != "none"
+            and not getattr(args, "ascii", False) and _interactive())
+
+
+def _read_power_policy():
+    """Return `(on_ac, draw_interval_s)` safely without hard dependency on setup_platform."""
+    with suppress(Exception):
+        sd = str(Path(__file__).resolve().parents[1] / "setup")
+        if os.path.isdir(sd) and sd not in sys.path:
+            sys.path.append(sd)
+        import setup_platform
+        pwr = setup_platform.read_power_supply_state()
+        if not pwr.get("on_ac", True):
+            return False, (0.85 if pwr.get("capacity_pct", 100) >= 25 else 1.5)
+    return True, 0.25
+
+
+def _full_term_size():
+    if _interactive():
+        with suppress(OSError):
+            c, r = os.get_terminal_size(sys.stdout.fileno())
+            return max(1, c or 102), max(1, r or 36)
+    sz = shutil.get_terminal_size(fallback=(102, 36))
+    return max(1, sz.columns), max(1, sz.lines)
+
+
+def _paint_and_write_luna(view, caps, *, front=None, rect=None, modal=None, focused=True,
+                          on_ac=True, spin_idx=0, fd_out=None):
+    cols, rows = _full_term_size()
+    grid = _comp.CellGrid(cols, rows)
+    hits = _comp.paint_luna_frame(grid, view, caps=caps, focused=focused, on_ac=on_ac,
+                                  spin_idx=spin_idx, rect=rect, modal=modal)
+    payload = _comp.diff_frames(front, grid, tier=caps.render_tier or caps.color_tier,
+                                sync_output=bool(getattr(caps, "sync_output", False)))
+    _comp.write_frame(sys.stdout.fileno() if fd_out is None else fd_out, payload)
+    return grid, hits
+
+
+def _coalesce_winch(winch):
+    """Drain SIGWINCH burst for 16 ms so rapid resizes reflow in a single crisp frame."""
+    winch.drain()
+    deadline = time.monotonic() + _SIGWINCH_COALESCE_S
+    while winch.fd >= 0 and (rem := deadline - time.monotonic()) > 0:
+        try:
+            r, _, _ = select.select([winch.fd], [], [], rem)
+        except InterruptedError:
+            winch.drain()
+            continue
+        if not r:
+            break
+        winch.drain()
+
+
 def cmd_render(args):
-    state = _load_state(args.state)
-    cols, rows = _term_size()
-    width = _viewport_width(args.width, cols)
-    caps = _resolve_caps(force_color=args.force_color, force_ascii=args.ascii)
-    lines = render_dashboard(
-        state,
-        color=caps.color_tier != "none",
-        color_tier=caps.color_tier,
-        width=width,
-        height=rows,
-        spin_idx=args.spin,
-        unicode_blocks=caps.unicode_ok,
-        banner=not args.no_banner,
-        show_activity=not args.no_activity,
-    )
+    state, (cols, rows) = _load_state(args.state), _term_size()
+    caps = _probe_caps_once(args, args.state)
     if args.clear and _interactive():
         sys.stdout.write("\x1b[2J\x1b[H")
+    if _use_luna_xp(args, caps) and args.in_place and not args.no_banner:
+        on_ac, _ = _read_power_policy()
+        sys.stdout.flush()
+        _paint_and_write_luna({**state, "mode": state.get("mode", "install"),
+                               "activity": [] if args.no_activity else (state.get("activity") or [])},
+                              caps, on_ac=on_ac, spin_idx=args.spin)
+        return 0
+    lines = render_dashboard(state, color=caps.color_tier != "none", color_tier=caps.color_tier,
+                             width=_viewport_width(args.width, cols), height=rows, spin_idx=args.spin,
+                             unicode_blocks=caps.unicode_ok, banner=not args.no_banner,
+                             show_activity=not args.no_activity)
     _draw_screen(lines, in_place=bool(args.in_place and _interactive()))
     return 0
 
 
 def cmd_banner(args):
-    state = _load_state(args.state)
-    cols, rows = _term_size()
-    width = _viewport_width(args.width, cols)
-    caps = _resolve_caps(force_color=args.force_color, force_ascii=args.ascii)
-    lines = render_banner_lines(
-        state,
-        color=caps.color_tier != "none",
-        color_tier=caps.color_tier,
-        width=width,
-        height=rows,
-        unicode_blocks=caps.unicode_ok,
-    )
+    state, (cols, rows) = _load_state(args.state), _term_size()
+    caps = _probe_caps_once(args, args.state)
+    lines = render_banner_lines(state, color=caps.color_tier != "none", color_tier=caps.color_tier,
+                                width=_viewport_width(args.width, cols), height=rows, unicode_blocks=caps.unicode_ok)
     if args.clear and _interactive():
         sys.stdout.write("\x1b[2J\x1b[H")
     sys.stdout.write("\n".join(lines) + "\n")
@@ -689,46 +751,56 @@ def _trigger_install_chime():
         )
 
 
-def cmd_update(args):
-    state = _load_state(args.state)
-    if args.percent is not None:
-        state["percent"] = args.percent
-    if args.headline is not None:
-        state["headline"] = args.headline
-    if args.step is not None and 0 <= args.step < len(state.get("steps", [])):
-        step = state["steps"][args.step]
-        if args.status is not None:
-            step["status"] = args.status
-        if args.detail is not None:
-            step["detail"] = args.detail
-        if args.elapsed is not None:
-            step["elapsed"] = args.elapsed
-    if args.activity is not None:
-        clean = _sanitize_activity_line(args.activity)
+def _apply_state_update(state, args):
+    """Validate and apply partial state updates safely before persisting."""
+    req = {k: getattr(args, k, None) for k in (
+        "percent", "headline", "step", "status", "detail", "elapsed", "activity", "callout_json",
+    )}
+    ns = _session.validate_update_fields(req, state, check_step_bounds=False)
+    if ns.percent is not None:
+        state["percent"] = ns.percent
+    if ns.headline is not None:
+        state["headline"] = ns.headline
+    if ns.step is not None and 0 <= ns.step < len(state.get("steps") or []):
+        step = state["steps"][ns.step]
+        for k in ("status", "detail", "elapsed"):
+            v = getattr(ns, k, None)
+            if v is not None:
+                step[k] = v
+    if ns.activity is not None:
+        clean = _sanitize_activity_line(ns.activity)
         if clean:
-            act = list(state.get("activity") or [])
-            act.append(clean)
-            state["activity"] = act[-4:]
-    if args.callout_json is not None:
-        state["callout"] = json.loads(args.callout_json) if args.callout_json else None
+            state["activity"] = (list(state.get("activity") or []) + [clean])[-4:]
+    if ns.callout_json is not None:
+        state["callout"] = json.loads(ns.callout_json) if ns.callout_json else None
+    return state
+
+
+def cmd_update(args):
+    state = _apply_state_update(_load_state(args.state), args)
     _save_state(args.state, state)
     if args.draw and (args.verbose or not _interactive()) and not state.get("callout"):
         message = args.activity or args.headline or args.detail
         if message:
             print(_clean(message, not args.ascii), flush=True)
     elif args.draw:
-        cols, rows = _term_size()
-        caps = _resolve_caps(force_color=args.force_color, force_ascii=args.ascii)
-        lines = render_dashboard(
-            state,
-            color=caps.color_tier != "none",
-            color_tier=caps.color_tier,
-            width=_viewport_width(args.width, cols),
-            height=rows,
-            unicode_blocks=caps.unicode_ok,
-            show_activity=not args.no_activity,
-        )
-        _draw_screen(lines, in_place=bool(args.in_place and _interactive() and not args.verbose))
+        caps = _probe_caps_once(args, args.state)
+        if _use_luna_xp(args, caps) and args.in_place and not args.verbose and not state.get("callout"):
+            on_ac, _ = _read_power_policy()
+            view = {**state, "mode": state.get("mode", "install"), "activity": [] if args.no_activity else (state.get("activity") or [])}
+            _paint_and_write_luna(view, caps, on_ac=on_ac)
+        else:
+            cols, rows = _term_size()
+            lines = render_dashboard(
+                state,
+                color=caps.color_tier != "none",
+                color_tier=caps.color_tier,
+                width=_viewport_width(args.width, cols),
+                height=rows,
+                unicode_blocks=caps.unicode_ok,
+                show_activity=not args.no_activity,
+            )
+            _draw_screen(lines, in_place=bool(args.in_place and _interactive() and not args.verbose))
     if args.draw and getattr(args, "play_chime", False):
         _trigger_install_chime()
     return 0
@@ -748,13 +820,84 @@ def _open_log(path):
         raise
 
 
-def cmd_run(args):
-    """Run a shell/executable command cleanly inside the responsive dashboard."""
-    state = _load_state(args.state)
-    step_idx = args.step
-    steps = state.get("steps") or []
-    step_started = time.monotonic()
+def _reap_child_proc(proc, stopping):
+    """Terminate and drain a running child process group safely during teardown."""
+    if proc is None or proc.poll() is not None:
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    except OSError:
+        proc.terminate()
+    try:
+        proc.communicate(timeout=180 if stopping is None else 2)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        except OSError:
+            proc.kill()
+        with suppress(subprocess.TimeoutExpired):
+            proc.wait(timeout=5.0)
 
+
+def _draw_run_frame(state, caps, use_luna, *, front, on_ac, spin_idx):
+    if use_luna:
+        view = {**state, "mode": state.get("mode", "install")}
+        grid, _hits = _paint_and_write_luna(view, caps, front=front, on_ac=on_ac, spin_idx=spin_idx)
+        return grid
+    cols, rows = _term_size()
+    frame = render_dashboard(state, color=caps.color_tier != "none", color_tier=caps.color_tier,
+                             width=cols, height=rows, spin_idx=spin_idx, unicode_blocks=caps.unicode_ok)
+    _draw_screen(frame, in_place=True)
+    return None
+
+
+def _finish_run_output(state, steps, step_idx, returncode, dur, args, log_path,
+                       first_error, last_error, recent_raw, setup_warning,
+                       interactive, caps, use_luna, front, on_ac, spin_idx):
+    if 0 <= step_idx < len(steps):
+        steps[step_idx]["elapsed"] = dur
+        if returncode == 0:
+            if setup_warning:
+                state["setup_warning"] = setup_warning
+            steps[step_idx]["status"] = "warn" if setup_warning else "ok"
+            state["percent"] = max(state.get("percent", 0), args.pct_end)
+        elif getattr(args, "allow_warn", False):
+            steps[step_idx]["status"] = "warn"
+            state["percent"] = max(state.get("percent", 0), args.pct_end)
+        else:
+            steps[step_idx]["status"] = "fail"
+            details = [first_error, last_error, recent_raw[-1]] if first_error else recent_raw
+            state["callout"] = {
+                "title": f"Step {step_idx + 1} stopped (exit {returncode})",
+                "tone": "fail",
+                "lines": [*dict.fromkeys(details), f"Full log: {log_path}"],
+            }
+    _save_state(args.state, state)
+    if interactive:
+        if use_luna and state.get("callout"):
+            _draw_run_frame(state, caps, False, front=None, on_ac=on_ac, spin_idx=spin_idx)
+        else:
+            _draw_run_frame(state, caps, use_luna, front=front, on_ac=on_ac, spin_idx=spin_idx)
+    elif not args.verbose:
+        badge = ("WARN" if setup_warning else "OK") if returncode == 0 else ("WARN" if getattr(args, "allow_warn", False) else "FAIL")
+        title = steps[step_idx]["title"] if 0 <= step_idx < len(steps) else "Step"
+        sys.stdout.write(f"[{badge:^6}] {_clean(title, caps.unicode_ok)} ({dur})\n")
+        if badge == "FAIL" and state.get("callout"):
+            for line in state["callout"]["lines"]:
+                sys.stdout.write(_clean(line, caps.unicode_ok) + "\n")
+        if setup_warning:
+            sys.stdout.write("WARNING: " + _clean(setup_warning, caps.unicode_ok) + "\n")
+        sys.stdout.flush()
+
+
+def cmd_run(args):
+    """Run a shell/executable command cleanly inside the responsive dashboard with 0-lag SIGWINCH reflow."""
+    state = _load_state(args.state)
+    step_idx, steps, step_started = args.step, state.get("steps") or [], time.monotonic()
     if 0 <= step_idx < len(steps):
         steps[step_idx]["status"] = "running"
         if args.detail:
@@ -778,75 +921,53 @@ def cmd_run(args):
         print(_clean(f"Cannot open private installer log {log_path}: {exc}", not args.ascii), file=sys.stderr)
         return 1
     interactive = _interactive() and not args.verbose
-    caps = _resolve_caps(force_color=args.force_color, force_ascii=args.ascii)
-    color = caps.color_tier != "none"
-    color_tier = caps.color_tier
+    caps = _probe_caps_once(args, args.state)
+    use_luna = interactive and _use_luna_xp(args, caps)
     unicode_ok = caps.unicode_ok
-    draw_interval = 0.25
-    with suppress(Exception):
-        _setup_dir = str(Path(__file__).resolve().parents[1] / "setup")
-        if os.path.isdir(_setup_dir) and _setup_dir not in sys.path:
-            sys.path.append(_setup_dir)
-        import setup_platform
-        pwr = setup_platform.read_power_supply_state()
-        if not pwr.get("on_ac", True):
-            draw_interval = 0.85 if pwr.get("capacity_pct", 100) >= 25 else 1.5
-
-    cmd = list(args.command)
-    if cmd and cmd[0] == "--":
-        cmd = cmd[1:]
+    on_ac, draw_interval = _read_power_policy()
+    cmd = list(args.command[1:] if args.command and args.command[0] == "--" else args.command)
     if not cmd:
         log.close()
         return 2
-
     if interactive:
-        sys.stdout.write("\x1b[?25l")  # hide cursor during live redraw
+        sys.stdout.write("\x1b[?25l")
         sys.stdout.flush()
 
-    tail = collections.deque(state.get("activity") or [], maxlen=4)
-    recent_raw = collections.deque(maxlen=4)
-    first_error = ""
-    last_error = ""
-    setup_warning = ""
-    lines_seen = 0
-    spin_idx = 0
-    last_draw = 0.0
-    returncode = 1
-    proc = None
-    sel = None
+    tail, recent_raw = collections.deque(state.get("activity") or [], maxlen=4), collections.deque(maxlen=4)
+    first_error = last_error = setup_warning = ""
+    lines_seen = spin_idx = cancelled = 0
+    last_draw, last_osc_pct, returncode, front = 0.0, -1, 1, None
+    proc = sel = stopping = None
     previous_signals = {}
-    stopping = None
-    cancelled = 0
 
     def _cancel(signum, _frame):
         nonlocal cancelled
         cancelled = cancelled or 128 + signum
 
+    def _emit_osc_progress(pct_val, st=1):
+        nonlocal last_osc_pct
+        if interactive and getattr(caps, "osc94_progress", False):
+            clamped = max(0, min(100, int(pct_val)))
+            if st != 1 or clamped != last_osc_pct:
+                sys.stdout.write(_term.osc_progress_seq(st, clamped))
+                sys.stdout.flush()
+                last_osc_pct = clamped
+
     try:
-        with log as log_file:
+        with log as log_file, _term.SigwinchWakeup() as winch:
             for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
                 previous_signals[sig] = signal.signal(sig, _cancel)
             log_file.write(f"\n=== [{time.strftime('%H:%M:%S')}] Step {step_idx + 1}: {' '.join(cmd)} ===\n")
             log_file.flush()
-
-            # sudo -v ran on the launcher's controlling terminal. Keep that
-            # session for sudo -n, but give cancellation its own process group.
-            # Python 3.10 lacks process_group; this CLI is single-threaded.
-            group = ({"process_group": 0} if sys.version_info >= (3, 11)
-                     else {"preexec_fn": os.setpgrp})
-            proc = subprocess.Popen(
-                cmd,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                bufsize=0,
-                **group,
-            )
+            group = {"process_group": 0} if sys.version_info >= (3, 11) else {"preexec_fn": os.setpgrp}
+            proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, bufsize=0, **group)
             fd = proc.stdout.fileno()
-            flags = fcntl.fcntl(fd, fcntl.F_GETFL)
-            fcntl.fcntl(fd, fcntl.F_SETFL, flags | os.O_NONBLOCK)
+            fcntl.fcntl(fd, fcntl.F_SETFL, fcntl.fcntl(fd, fcntl.F_GETFL) | os.O_NONBLOCK)
             sel = selectors.DefaultSelector()
-            sel.register(fd, selectors.EVENT_READ)
+            sel.register(fd, selectors.EVENT_READ, "child")
+            if winch.fd >= 0:
+                sel.register(winch.fd, selectors.EVENT_READ, "winch")
             buf = bytearray()
 
             def _ingest_line(raw_line):
@@ -857,69 +978,64 @@ def cmd_run(args):
                 if args.verbose:
                     sys.stdout.write(safe_line + "\n")
                     sys.stdout.flush()
-                # Inspect all carriage-return segments so trailing progress never masks an error.
+                err_re = r"^(?:sudo: |E: |error\b|fatal\b|Setup stopped\b|dpkg: error)"
                 for seg in raw_line.split("\r"):
-                    seg_clean = _clean(seg, unicode_ok).strip()
-                    if seg_clean and re.match(r"^(?:sudo: |E: |error\b|fatal\b|Setup stopped\b|dpkg: error)", seg_clean, re.I):
-                        first_error = first_error or seg_clean
-                        last_error = seg_clean
+                    sc = _clean(seg, unicode_ok).strip()
+                    if sc and re.match(err_re, sc, re.I):
+                        first_error, last_error = first_error or sc, sc
                 clean = _sanitize_activity_line(raw_line)
-                if clean:
-                    lines_seen += 1
-                    # The actionable APT/compiler error often precedes dozens of hash
-                    # details or build messages. Preserve it separately from the tail.
-                    if re.match(r"^(?:sudo: |E: |error\b|fatal\b|Setup stopped\b|dpkg: error)", clean, re.I):
-                        first_error = first_error or clean
-                        last_error = clean
-                    if recent_raw and recent_raw[-1] == "WARNING":
-                        # setup_desktop.completion prints one line of protection caveats.
-                        setup_warning = clean
-                    recent_raw.append(clean)
-                    if not tail or tail[-1] != clean:
-                        tail.append(clean)
-                    # Check if output carries an explicit percentage like "[ 68%]"
-                    m = re.match(r"^\[\s*(\d{1,3})%\]\s*(.*)$", clean)
-                    if m:
-                        sub_pct = max(0, min(100, int(m.group(1))))
-                        span = max(0, args.pct_end - args.pct_start)
-                        state["percent"] = max(state["percent"], args.pct_start + int(span * sub_pct / 100.0))
-                        if m.group(2):
-                            state["headline"] = m.group(2)
+                if not clean:
+                    return
+                lines_seen += 1
+                if re.match(err_re, clean, re.I):
+                    first_error, last_error = first_error or clean, clean
+                if recent_raw and recent_raw[-1] == "WARNING":
+                    setup_warning = clean
+                recent_raw.append(clean)
+                if not tail or tail[-1] != clean:
+                    tail.append(clean)
+                m = re.match(r"^\[\s*(\d{1,3})%\]\s*(.*)$", clean)
+                if m:
+                    sub_pct = max(0, min(100, int(m.group(1))))
+                    state["percent"] = max(state["percent"], args.pct_start + int(max(0, args.pct_end - args.pct_start) * sub_pct / 100.0))
+                    if m.group(2):
+                        state["headline"] = m.group(2)
 
             eof = False
             while not eof or proc.poll() is None:
                 if cancelled and stopping is None:
-                    # Keep draining the log during rollback. A second signal or a
-                    # full output pipe must not interrupt restoration of an upgrade.
                     state["headline"] = "Cancelling setup and restoring changes…"
                     stopping = time.monotonic()
-                    try:
+                    with suppress(ProcessLookupError):
                         os.killpg(proc.pid, signal.SIGTERM)
-                    except ProcessLookupError:
-                        pass
                 elif stopping is not None and time.monotonic() - stopping > 180:
                     _ingest_line("Automatic rollback timed out. Check the installation log.")
                     break
-                if not eof:
-                    events = sel.select(timeout=draw_interval)
-                    for _key, _mask in events:
+                resized = False
+                if not eof or winch.fd >= 0:
+                    sel_wait = min(draw_interval, 0.2) if eof else draw_interval
+                    try:
+                        events = sel.select(timeout=sel_wait)
+                    except InterruptedError:
+                        winch.drain()
+                        events = []
+                    for key, _mask in events:
+                        if key.data == "winch":
+                            _coalesce_winch(winch)
+                            resized = True
+                            continue
                         try:
                             chunk = os.read(fd, 4096)
                         except BlockingIOError:
                             continue
                         if not chunk:
                             eof = True
-                            try:
+                            with suppress(KeyError, ValueError):
                                 sel.unregister(fd)
-                            except (KeyError, ValueError):
-                                pass
-                            break
+                            continue
                         for b in chunk:
-                            if b == 10:  # \n
-                                _ingest_line(buf.decode("utf-8", "replace"))
-                                buf.clear()
-                            elif b == 13:  # \r (keep latest overwrite only)
-                                if buf:
+                            if b in (10, 13):
+                                if b == 10 or buf:
                                     _ingest_line(buf.decode("utf-8", "replace"))
                                     buf.clear()
                             else:
@@ -927,105 +1043,47 @@ def cmd_run(args):
                                 if len(buf) >= 2048:
                                     _ingest_line(buf.decode("utf-8", "replace"))
                                     buf.clear()
+                    if eof and not resized:
+                        with suppress(subprocess.TimeoutExpired):
+                            proc.wait(timeout=0.05)
                 else:
-                    try:
+                    with suppress(subprocess.TimeoutExpired):
                         proc.wait(timeout=draw_interval)
-                    except subprocess.TimeoutExpired:
-                        pass
                 now = time.monotonic()
-                if interactive and now - last_draw >= draw_interval:
-                    spin_idx += 1
-                    # Smooth asymptotic creep between pct_start and pct_end-1 while running
+                if interactive and (resized or now - last_draw >= draw_interval):
+                    if not resized:
+                        spin_idx += 1
                     if args.pct_end > args.pct_start:
                         span = args.pct_end - args.pct_start
                         creep = int(span * (1.0 - 1.0 / (1.0 + (now - step_started) / 25.0 + lines_seen / 40.0)))
                         state["percent"] = max(state["percent"], min(args.pct_end - 1, args.pct_start + creep))
                     state["activity"] = list(tail)
-                    cols, rows = _term_size()
-                    frame = render_dashboard(state, color=color, color_tier=color_tier, width=cols, height=rows, spin_idx=spin_idx, unicode_blocks=unicode_ok)
-                    _draw_screen(frame, in_place=True)
+                    front = _draw_run_frame(state, caps, use_luna, front=None if resized else front, on_ac=on_ac, spin_idx=spin_idx)
+                    _emit_osc_progress(state["percent"], 1)
                     last_draw = now
             if buf:
                 _ingest_line(buf.decode("utf-8", "replace"))
             returncode = cancelled or proc.wait()
     finally:
-        if proc is not None and proc.poll() is None:
-            try:
-                os.killpg(proc.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-            except OSError:
-                proc.terminate()
-            try:
-                # The terminal or log may have failed before the loop could
-                # request cancellation. Drain child output while it rolls back.
-                proc.communicate(timeout=180 if stopping is None else 2)
-            except subprocess.TimeoutExpired:
-                try:
-                    os.killpg(proc.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                except OSError:
-                    proc.kill()
-                try:
-                    proc.wait(timeout=5.0)
-                except subprocess.TimeoutExpired:
-                    pass
+        _reap_child_proc(proc, stopping)
         if sel is not None:
-            try:
+            with suppress(Exception):
                 sel.close()
-            except Exception:
-                pass
         if proc is not None and proc.stdout is not None:
-            try:
+            with suppress(OSError):
                 proc.stdout.close()
-            except OSError:
-                pass
         for sig, handler in previous_signals.items():
             signal.signal(sig, handler)
         if interactive:
-            sys.stdout.write("\x1b[?25h")  # restore cursor
+            if getattr(caps, "osc94_progress", False):
+                sys.stdout.write(_term.osc_progress_seq(0, 0))
+            sys.stdout.write("\x1b[?25h")
             sys.stdout.flush()
 
-    dur = _fmt_elapsed(time.monotonic() - step_started)
     state["activity"] = list(tail)
-    if 0 <= step_idx < len(steps):
-        steps[step_idx]["elapsed"] = dur
-        if returncode == 0:
-            if setup_warning:
-                state["setup_warning"] = setup_warning
-            steps[step_idx]["status"] = "warn" if setup_warning else "ok"
-            state["percent"] = max(state.get("percent", 0), args.pct_end)
-        elif args.allow_warn:
-            steps[step_idx]["status"] = "warn"
-            state["percent"] = max(state.get("percent", 0), args.pct_end)
-        else:
-            steps[step_idx]["status"] = "fail"
-            details = [first_error, last_error, recent_raw[-1]] if first_error else recent_raw
-            state["callout"] = {
-                "title": f"Step {step_idx + 1} stopped (exit {returncode})",
-                "tone": "fail",
-                "lines": [*dict.fromkeys(details), f"Full log: {log_path}"],
-            }
-    _save_state(args.state, state)
-
-    if interactive:
-        cols, rows = _term_size()
-        frame = render_dashboard(state, color=color, color_tier=color_tier, width=cols, height=rows, spin_idx=spin_idx, unicode_blocks=unicode_ok)
-        _draw_screen(frame, in_place=True)
-    elif not args.verbose:
-        badge = "WARN" if setup_warning else "OK"
-        if returncode:
-            badge = "WARN" if args.allow_warn else "FAIL"
-        title = steps[step_idx]["title"] if 0 <= step_idx < len(steps) else "Step"
-        sys.stdout.write(f"[{badge:^6}] {_clean(title, unicode_ok)} ({dur})\n")
-        if badge == "FAIL" and state.get("callout"):
-            for line in state["callout"]["lines"]:
-                sys.stdout.write(_clean(line, unicode_ok) + "\n")
-        if setup_warning:
-            sys.stdout.write("WARNING: " + _clean(setup_warning, unicode_ok) + "\n")
-        sys.stdout.flush()
-
+    _finish_run_output(state, steps, step_idx, returncode, _fmt_elapsed(time.monotonic() - step_started),
+                       args, log_path, first_error, last_error, recent_raw, setup_warning,
+                       interactive, caps, use_luna, front, on_ac, spin_idx)
     return returncode
 
 
@@ -1275,14 +1333,255 @@ def _prompt_line(prompt, redraw):
             tty_in.close()
 
 
+def _toggle_option_by_id(options, oid):
+    """Toggle option by id, auto-enabling prerequisites and enforcing deps. Returns notice string."""
+    by_id = {opt["id"]: opt for opt in options}
+    opt = by_id.get(oid)
+    if opt is None:
+        return ""
+    if not opt.get("available", True):
+        return f"Unavailable: {opt['label']}"
+    if opt.get("mandatory"):
+        opt["enabled"] = True
+        return f"Required: {opt['label']}"
+    new_val = not bool(opt.get("enabled"))
+    opt["enabled"] = new_val
+    if new_val:
+        if oid in ("bpf_lsm", "gate") and "unified" in by_id and by_id["unified"].get("available", True):
+            by_id["unified"]["enabled"] = True
+        if oid in ("enhanced", "quarantine", "pause", "immune") and "watch" in by_id and by_id["watch"].get("available", True):
+            by_id["watch"]["enabled"] = True
+        if oid == "rescue" and "offline" in by_id and by_id["offline"].get("available", True):
+            by_id["offline"]["enabled"] = True
+    _enforce_option_deps(options)
+    return f"{opt['label']}: {'ON' if new_val else 'OFF'}"
+
+
+def _build_confirm_modal(action, challenge, typed=""):
+    purge = action == "purge"
+    if action == "open":
+        return {"title": "Open HearthAV", "tone": "info", "lines": ["Installation finished. Open HearthAV now?"],
+                "buttons": ("Open", "Later")}
+    if purge:
+        expected = f"PURGE {challenge}" if challenge else "PURGE"
+        return {"title": "Confirm Full Uninstall (Purge)", "tone": "purge",
+                "lines": ["Delete HearthAV and ALL history, quarantine & records?"],
+                "challenge_prompt": f"Type {expected} to confirm (Enter cancels):",
+                "typed": typed, "buttons": ("Purge", "Cancel")}
+    if challenge:
+        expected = f"UNINSTALL {challenge}"
+        return {"title": "Confirm Uninstall", "tone": "uninstall",
+                "lines": ["Uninstall HearthAV (keeps history & quarantine)?"],
+                "challenge_prompt": f"Type {expected} to confirm (Enter cancels):",
+                "typed": typed, "buttons": ("Uninstall", "Cancel")}
+    return {"title": "Confirm Uninstall", "tone": "uninstall",
+            "lines": ["Uninstall HearthAV (keeps history & quarantine)?"],
+            "buttons": ("Uninstall", "Cancel")}
+
+
+def _luna_confirm_modal(state, action, caps, *, challenge="", fd_in=None, fd_out=None,
+                        wm=None, dec=None, on_ac=True, base_view=None, winch=None):
+    """Render stacked modal Luna XP confirmation dialog enforcing typed P1+ challenge."""
+    ch = str(challenge or "").strip().upper()
+    expected = (f"PURGE {ch}" if ch else "PURGE") if action == "purge" else (f"UNINSTALL {ch}" if ch else "")
+    rfd = sys.stdin.fileno() if fd_in is None else fd_in
+    wfd = sys.stdout.fileno() if fd_out is None else fd_out
+    wm = wm or _wm.WindowManager()
+    dec = dec or _wm.InputDecoder()
+    typed, front, dirty = "", None, True
+    view = base_view or {**state, "mode": "menu"}
+    with _term.SigwinchWakeup() if winch is None else suppress() as own_winch:
+        active_w = winch if winch is not None else own_winch
+        watch = [rfd, active_w.fd] if (active_w is not None and active_w.fd >= 0) else [rfd]
+        is_fg_tty = False
+        with suppress(OSError):
+            is_fg_tty = os.tcgetpgrp(rfd) == os.getpgrp()
+        while True:
+            cols, rows = _full_term_size()
+            rect, _bp = wm.resolve_rect("menu", cols, rows)
+            if dirty:
+                modal = _build_confirm_modal(action, ch, typed)
+                front, hits = _paint_and_write_luna(view, caps, front=front, rect=(rect.x, rect.y, rect.w, rect.h),
+                                                    modal=modal, focused=wm.focused, on_ac=on_ac, fd_out=wfd)
+                wm.hit_regions = hits
+                dirty = False
+            # True 0 Hz idle on foreground controlling PTY; only wait 0.25s to flush a lone ESC in flight.
+            wait_timeout = (0.25 if dec._in_esc else None) if (active_w is not None and active_w.fd >= 0 and is_fg_tty) else (0.25 if (expected or dec._in_esc) else None)
+            try:
+                ready, _, _ = select.select(watch, [], [], wait_timeout)
+            except InterruptedError:
+                if active_w is not None:
+                    active_w.drain()
+                continue
+            if active_w is not None and active_w.fd >= 0 and active_w.fd in ready:
+                _coalesce_winch(active_w)
+                front, dirty = None, True
+            if rfd not in ready:
+                for ev in dec.flush():
+                    if ev.kind == "key" and ev.value == "Esc":
+                        return False
+                continue
+            chunk = os.read(rfd, 128)
+            if not chunk:
+                return False
+            for ev in dec.feed(chunk):
+                if ev.kind == "focus":
+                    wm.focused, dirty = (ev.value == "in"), True
+                elif ev.kind == "mouse":
+                    act = wm.handle_mouse(ev, cols=cols, rows=rows)
+                    if act and act[0] == "modal_cancel":
+                        return False
+                    if act and act[0] == "modal_ok":
+                        if not expected or typed.strip().upper() == expected:
+                            return True
+                        dirty = True
+                elif ev.kind == "key":
+                    v = ev.value
+                    if v in ("Esc", "Ctrl+C", "Ctrl+D"):
+                        return False
+                    if v == "Enter":
+                        if expected:
+                            return typed.strip().upper() == expected
+                        return action == "open"
+                    if v == "Backspace":
+                        typed, dirty = typed[:-1], True
+                    elif v == "Ctrl+U":
+                        typed, dirty = "", True
+                    elif v == "Space" and expected and len(typed) < 64:
+                        typed, dirty = typed + " ", True
+                    elif len(v) == 1 and 32 <= ord(v) < 127:
+                        if not expected and v.lower() == "y":
+                            return True
+                        if not expected and v.lower() == "n":
+                            return False
+                        if expected and len(typed) < 64:
+                            typed, dirty = typed + v, True
+
+
+def _menu_key_action(v, ring, options):
+    """Map one decoded key to `(action, ...)` or None (updating `ring` in place)."""
+    if v in ("Tab", "Down"):
+        ring.next()
+        return ("redraw",)
+    if v in ("Shift+Tab", "Up"):
+        ring.prev()
+        return ("redraw",)
+    if v in ("Home", "End"):
+        getattr(ring, v.lower())()
+        return ("redraw",)
+    if v == "Space" and ring.current and not ring.current.startswith("btn_"):
+        return ("toggle", ring.current)
+    if v == "Enter":
+        return {"btn_max_all": ("max_all",), "btn_uninstall": ("uninstall",), "btn_purge": ("purge",)}.get(ring.current, ("install",))
+    low = v.lower()
+    if low in ("a", "u", "p"):
+        return ({"a": "max_all", "u": "uninstall", "p": "purge"}[low],)
+    if low == "q" or v in ("Esc", "Ctrl+C", "Ctrl+D"):
+        return ("close",)
+    if len(v) == 1 and "1" <= v <= "9" and int(v) <= len(options):
+        return ("toggle", options[int(v) - 1]["id"])
+    return None
+
+
+def _luna_menu_loop(state, options, caps, args):
+    """Interactive Luna XP floating dialog menu inside LIFO TerminalLifecycle."""
+    on_ac, _ = _read_power_policy()
+    fd_in = sys.stdin.fileno() if sys.stdin.isatty() else os.open("/dev/tty", os.O_RDONLY)
+    fd_out, sizer = sys.stdout.fileno(), _wm.OuterWindowSizer(
+        enabled=bool(getattr(args, "auto_size_terminal", False)), caps=caps, fd_out=sys.stdout.fileno())
+    wm, dec = _wm.WindowManager(), _wm.InputDecoder()
+    ring = _wm.FocusRing([o["id"] for o in options] + ["btn_install", "btn_max_all", "btn_uninstall", "btn_purge"])
+    challenge = str(getattr(args, "challenge", "") or "").strip().upper()
+    notice, front, dirty = "", None, True
+    try:
+        with _comp.TerminalLifecycle(fd_in=fd_in, fd_out=fd_out, title="HearthAV Setup",
+                                     on_ac=on_ac, outer_sizer=sizer), _term.SigwinchWakeup() as winch:
+            if sizer.enabled:
+                sizer.apply(116, 34)
+            is_fg = False
+            with suppress(OSError):
+                is_fg = os.tcgetpgrp(fd_in) == os.getpgrp()
+            watch, wait_t = ([fd_in, winch.fd] if winch.fd >= 0 else [fd_in]), (None if (winch.fd >= 0 and is_fg) else 0.15)
+            while True:
+                cols, rows = _full_term_size()
+                rect, _bp = wm.resolve_rect("menu", cols, rows)
+                view = {"mode": "menu", "version": state.get("version", ""), "percent": 0, "options": options,
+                        "headline": notice or ("Update HearthAV protection" if state.get("installed") else "Choose your protection"),
+                        "steps": state.get("steps") or [], "specs": state.get("specs") or [],
+                        "activity": [notice] if notice else (state.get("activity") or []),
+                        "focused_id": ring.current or "", "scroll_offset": wm.scroll_offset}
+                if dirty:
+                    front, wm.hit_regions = _paint_and_write_luna(view, caps, front=front, rect=(rect.x, rect.y, rect.w, rect.h),
+                                                                  focused=wm.focused, on_ac=on_ac, fd_out=fd_out)
+                    dirty = False
+                try:
+                    ready, _, _ = select.select(watch, [], [], wait_t)
+                except InterruptedError:
+                    winch.drain(); continue
+                if winch.fd >= 0 and winch.fd in ready:
+                    _coalesce_winch(winch); front, dirty = None, True
+                if fd_in not in ready:
+                    continue
+                chunk = os.read(fd_in, 256)
+                if not chunk:
+                    return {"action": "quit"}
+                for ev in dec.feed(chunk):
+                    if ev.kind == "focus":
+                        wm.focused, dirty = (ev.value == "in"), True; continue
+                    act = (wm.handle_mouse(ev, cols=cols, rows=rows) if ev.kind == "mouse"
+                           else _menu_key_action(ev.value, ring, options) if ev.kind == "key" else None)
+                    if not act:
+                        continue
+                    kind = act[0]
+                    if kind == "redraw":
+                        dirty = True
+                    elif kind in ("move", "resize", "maximize", "scroll"):
+                        front, dirty = (None if kind != "scroll" else front), True
+                    elif kind == "close":
+                        return {"action": "quit"}
+                    elif kind == "toggle":
+                        notice, dirty = _toggle_option_by_id(options, act[1]), True
+                    elif kind == "max_all":
+                        for opt in options:
+                            if opt.get("available", True):
+                                opt["enabled"] = True
+                        _enforce_option_deps(options)
+                        notice, dirty = "All available maximum-protection options enabled.", True
+                    elif kind == "install":
+                        return {"action": "install", "options": {o["id"]: bool(o.get("enabled") and o.get("available", True)) for o in options}}
+                    elif kind in ("uninstall", "purge"):
+                        # Always enforce typed P1+ challenge on mouse click or keypress.
+                        if _luna_confirm_modal(state, kind, caps, challenge=challenge, fd_in=fd_in, fd_out=fd_out,
+                                               wm=wm, dec=dec, on_ac=on_ac, base_view=view, winch=winch):
+                            return {"action": kind}
+                        notice, front, dirty = f"{'Uninstall' if kind == 'uninstall' else 'Full uninstall (purge)'} cancelled.", None, True
+    finally:
+        if fd_in != sys.stdin.fileno():
+            with suppress(OSError):
+                os.close(fd_in)
+
+
 def _confirm(state, action, args):
     """Use the same prompts for menu choices and direct command-line actions."""
-    caps = _resolve_caps(force_color=args.force_color, force_ascii=args.ascii)
+    caps = _probe_caps_once(args, getattr(args, "state", None))
     color = caps.color_tier != "none"
     color_tier = caps.color_tier
     unicode_ok = caps.unicode_ok
     theme = _make_theme(color_tier)
     challenge = str(getattr(args, "challenge", "") or "").strip().upper()
+    if _use_luna_xp(args, caps) and not getattr(args, "verbose", False):
+        if action == "open" and getattr(args, "play_chime", False):
+            _trigger_install_chime()
+        on_ac, _ = _read_power_policy()
+        fd_in = sys.stdin.fileno() if sys.stdin.isatty() else os.open("/dev/tty", os.O_RDONLY)
+        try:
+            with _comp.TerminalLifecycle(fd_in=fd_in, fd_out=sys.stdout.fileno(), title="HearthAV Confirm", on_ac=on_ac):
+                return _luna_confirm_modal(state, action, caps, challenge=challenge, fd_in=fd_in,
+                                           fd_out=sys.stdout.fileno(), on_ac=on_ac)
+        finally:
+            if fd_in != sys.stdin.fileno():
+                with suppress(OSError):
+                    os.close(fd_in)
     allowed = False
     chime_played = False
 
@@ -1337,7 +1636,14 @@ def cmd_menu(args):
     state = _load_state(args.state)
     options = state.get("options") or []
     _enforce_option_deps(options)
-    caps = _resolve_caps(force_color=args.force_color, force_ascii=args.ascii)
+    caps = _probe_caps_once(args, args.state)
+    if not args.render_only and _use_luna_xp(args, caps):
+        result = _luna_menu_loop(state, options, caps, args)
+        if args.out:
+            Path(args.out).write_text(json.dumps(result, indent=2), encoding="utf-8")
+        else:
+            sys.stdout.write(json.dumps(result) + "\n")
+        return 0
     color = caps.color_tier != "none"
     color_tier = caps.color_tier
     unicode_ok = caps.unicode_ok
@@ -1359,7 +1665,6 @@ def cmd_menu(args):
         draw(*_term_size())
         return 0
 
-    by_id = {opt["id"]: opt for opt in options}
     while True:
         reply = _read_tty_line(_paint("> ", theme["ink"]["prompt"], color), draw)
         notice = ""
@@ -1392,35 +1697,19 @@ def cmd_menu(args):
                 break
             notice = "Uninstall cancelled." if action == "uninstall" else "Full uninstall (purge) cancelled."
             continue
-        # Parse one or more option numbers (e.g. "2" or "10 11" or "10,11")
         tokens = [t for t in re.split(r"[\s,]+", low) if t]
         if tokens and all(t.isdecimal() and len(t) <= 4 for t in tokens):
             toggled = []
             for t in tokens:
                 idx = int(t) - 1
                 if 0 <= idx < len(options):
-                    opt = options[idx]
-                    if not opt.get("available", True):
-                        notice = f"{idx + 1} unavailable: {opt['label']}"
-                        continue
-                    if opt.get("mandatory"):
-                        opt["enabled"] = True
-                        notice = f"{idx + 1} required: {opt['label']}"
-                        continue
-                    new_val = not bool(opt.get("enabled"))
-                    opt["enabled"] = new_val
-                    # Auto-enable prerequisite when user turns on a dependent option
-                    if new_val:
-                        if opt["id"] in ("bpf_lsm", "gate") and "unified" in by_id and by_id["unified"].get("available", True):
-                            by_id["unified"]["enabled"] = True
-                        if opt["id"] in ("enhanced", "quarantine", "pause", "immune") and "watch" in by_id and by_id["watch"].get("available", True):
-                            by_id["watch"]["enabled"] = True
-                        if opt["id"] == "rescue" and "offline" in by_id and by_id["offline"].get("available", True):
-                            by_id["offline"]["enabled"] = True
-                    toggled.append(f"{idx + 1}:{'ON' if new_val else 'OFF'}")
+                    msg = _toggle_option_by_id(options, options[idx]["id"])
+                    if msg.startswith(("Unavailable:", "Required:")):
+                        notice = f"{idx + 1} {msg.lower()}"
+                    else:
+                        toggled.append(f"{idx + 1}:{'ON' if options[idx].get('enabled') else 'OFF'}")
                 else:
                     notice = f"Enter a number between 1 and {len(options)}."
-            _enforce_option_deps(options)
             if toggled and not notice:
                 notice = "Updated: " + ", ".join(toggled)
             continue
@@ -1433,87 +1722,76 @@ def cmd_menu(args):
     return 0
 
 
+def _handle_session_request(req, ctx):
+    """Delegate session request dispatch to installer_tui_session."""
+    return _session._handle_session_request(
+        req, ctx, load_state=_load_state, save_state=_save_state,
+        apply_update=_apply_state_update, paint_fn=_paint_and_write_luna,
+    )
+
+
+def cmd_session(args):
+    """Run persistent unprivileged SO_PEERCRED Unix socket session server (<= 65536 B, installer_tui_session)."""
+    return _session.run_session(
+        args, probe_caps=_probe_caps_once, read_power_policy=_read_power_policy,
+        load_state=_load_state, save_state=_save_state, apply_update=_apply_state_update,
+        use_luna_xp=_use_luna_xp, paint_fn=_paint_and_write_luna, lifecycle_cls=_comp.TerminalLifecycle,
+    )
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--force-color", action="store_true")
+    common.add_argument("--ascii", action="store_true")
+    common.add_argument("--theme", choices=("xp", "classic"), default="xp")
+    common.add_argument("--auto-size-terminal", action="store_true")
 
     for name in ("render", "banner"):
-        p = sub.add_parser(name)
+        p = sub.add_parser(name, parents=[common])
         p.add_argument("--state", required=True)
         p.add_argument("--width", type=int, default=0)
         p.add_argument("--spin", type=int, default=0)
-        p.add_argument("--clear", action="store_true")
-        p.add_argument("--in-place", action="store_true")
-        p.add_argument("--no-banner", action="store_true")
-        p.add_argument("--no-activity", action="store_true")
-        p.add_argument("--force-color", action="store_true")
-        p.add_argument("--ascii", action="store_true")
+        for fl in ("--clear", "--in-place", "--no-banner", "--no-activity"):
+            p.add_argument(fl, action="store_true")
 
-    pm = sub.add_parser("menu")
-    pm.add_argument("--state", required=True)
-    pm.add_argument("--out", default="")
-    pm.add_argument("--width", type=int, default=0)
-    pm.add_argument("--render-only", action="store_true")
-    pm.add_argument("--force-color", action="store_true")
-    pm.add_argument("--ascii", action="store_true")
-    pm.add_argument("--challenge", default="")
-    pm.set_defaults(verbose=False)
+    pm = sub.add_parser("menu", parents=[common])
+    pm.add_argument("--state", required=True); pm.add_argument("--out", default="")
+    pm.add_argument("--width", type=int, default=0); pm.add_argument("--render-only", action="store_true")
+    pm.add_argument("--challenge", default=""); pm.set_defaults(verbose=False)
 
-    prompt = sub.add_parser("confirm")
-    prompt.add_argument("--state", required=True)
-    prompt.add_argument("action", choices=("open", "uninstall", "purge"))
-    prompt.add_argument("--ascii", action="store_true")
-    prompt.add_argument("--verbose", action="store_true")
-    prompt.add_argument("--play-chime", action="store_true")
-    prompt.add_argument("--challenge", default="")
-    prompt.set_defaults(width=0, force_color=False)
+    prompt = sub.add_parser("confirm", parents=[common])
+    prompt.add_argument("--state", required=True); prompt.add_argument("action", choices=("open", "uninstall", "purge"))
+    prompt.add_argument("--verbose", action="store_true"); prompt.add_argument("--play-chime", action="store_true")
+    prompt.add_argument("--challenge", default=""); prompt.set_defaults(width=0)
 
-    pu = sub.add_parser("update")
-    pu.add_argument("--state", required=True)
-    pu.add_argument("--step", type=int)
+    pu = sub.add_parser("update", parents=[common])
+    pu.add_argument("--state", required=True); pu.add_argument("--step", type=int)
     pu.add_argument("--status", choices=("pending", "running", "ok", "warn", "skip", "fail"))
-    pu.add_argument("--detail")
-    pu.add_argument("--elapsed")
-    pu.add_argument("--percent", type=int)
-    pu.add_argument("--headline")
-    pu.add_argument("--activity")
-    pu.add_argument("--callout-json")
-    pu.add_argument("--draw", action="store_true")
-    pu.add_argument("--play-chime", action="store_true")
-    pu.add_argument("--verbose", action="store_true")
-    pu.add_argument("--in-place", action="store_true")
-    pu.add_argument("--no-activity", action="store_true")
-    pu.add_argument("--width", type=int, default=0)
-    pu.add_argument("--force-color", action="store_true")
-    pu.add_argument("--ascii", action="store_true")
+    for fl in ("--detail", "--elapsed", "--headline", "--activity", "--callout-json"):
+        pu.add_argument(fl)
+    pu.add_argument("--percent", type=int); pu.add_argument("--width", type=int, default=0)
+    for fl in ("--draw", "--play-chime", "--verbose", "--in-place", "--no-activity"):
+        pu.add_argument(fl, action="store_true")
 
-    pr = sub.add_parser("run")
-    pr.add_argument("--state", required=True)
-    pr.add_argument("--step", type=int, required=True)
-    pr.add_argument("--pct-start", type=int, default=0)
-    pr.add_argument("--pct-end", type=int, default=100)
-    pr.add_argument("--headline", default="")
-    pr.add_argument("--detail", default="")
-    pr.add_argument("--allow-warn", action="store_true")
-    pr.add_argument("--verbose", action="store_true")
-    pr.add_argument("--force-color", action="store_true")
-    pr.add_argument("--ascii", action="store_true")
+    pr = sub.add_parser("run", parents=[common])
+    pr.add_argument("--state", required=True); pr.add_argument("--step", type=int, required=True)
+    pr.add_argument("--pct-start", type=int, default=0); pr.add_argument("--pct-end", type=int, default=100)
+    pr.add_argument("--headline", default=""); pr.add_argument("--detail", default="")
+    pr.add_argument("--allow-warn", action="store_true"); pr.add_argument("--verbose", action="store_true")
     pr.add_argument("command", nargs=argparse.REMAINDER)
 
+    ps = sub.add_parser("session", parents=[common])
+    ps.add_argument("--sock", required=True); ps.add_argument("--state", required=True)
+    ps.add_argument("--alt-screen", action="store_true")
+
     args = parser.parse_args(argv)
-    if args.cmd == "render":
-        return cmd_render(args)
-    if args.cmd == "banner":
-        return cmd_banner(args)
     if args.cmd == "confirm":
         return 0 if _confirm(_load_state(args.state), args.action, args) else 1
-    if args.cmd == "menu":
-        return cmd_menu(args)
-    if args.cmd == "update":
-        return cmd_update(args)
-    if args.cmd == "run":
-        return cmd_run(args)
-    return 2
+    fn = {"render": cmd_render, "banner": cmd_banner, "menu": cmd_menu,
+          "update": cmd_update, "run": cmd_run, "session": cmd_session}.get(args.cmd)
+    return fn(args) if fn else 2
 
 
 if __name__ == "__main__":

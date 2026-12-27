@@ -1,0 +1,143 @@
+{
+  "program": "LunaTUI v1 (Session 15)",
+  "status": "COMPLETE",
+  "current_phase": "COMPLETE \u00b7 M6_FINAL 100.0% KVM, RC-01..12 & RC2-01..06 Closed",
+  "vm_runs": 4,
+  "updated_at": "2026-12-27 23:24:05 UTC",
+  "kpis": [
+    {
+      "key": "composite_pct",
+      "label": "Composite",
+      "unit": "%",
+      "baseline": 15.9,
+      "current": 100.0,
+      "target": 98.0
+    },
+    {
+      "key": "probe_pct",
+      "label": "PROBE (H1)",
+      "unit": "%",
+      "baseline": 0.0,
+      "current": 100.0,
+      "target": 100.0
+    },
+    {
+      "key": "diff_pct",
+      "label": "DIFF (H2)",
+      "unit": "%",
+      "baseline": 0.0,
+      "current": 100.0,
+      "target": 100.0
+    },
+    {
+      "key": "aesth_pct",
+      "label": "AESTH (H3)",
+      "unit": "%",
+      "baseline": 0.0,
+      "current": 100.0,
+      "target": 100.0
+    },
+    {
+      "key": "reflow_pct",
+      "label": "REFLOW (H4)",
+      "unit": "%",
+      "baseline": 0.0,
+      "current": 100.0,
+      "target": 100.0
+    },
+    {
+      "key": "power_pct",
+      "label": "POWER (H5)",
+      "unit": "%",
+      "baseline": 33.33,
+      "current": 100.0,
+      "target": 100.0
+    },
+    {
+      "key": "interact_pct",
+      "label": "INTERACT (H5)",
+      "unit": "%",
+      "baseline": 33.33,
+      "current": 100.0,
+      "target": 100.0
+    },
+    {
+      "key": "compat_pct",
+      "label": "COMPAT (H6)",
+      "unit": "%",
+      "baseline": 15.38,
+      "current": 100.0,
+      "target": 100.0
+    },
+    {
+      "key": "sec_zreg_pct",
+      "label": "SEC_ZREG (H6)",
+      "unit": "%",
+      "baseline": 66.67,
+      "current": 100.0,
+      "target": 100.0
+    }
+  ],
+  "agents": [
+    {
+      "role": "Corpus & Metrics Scientist",
+      "branch": "research/lt1/corpus",
+      "status": "MERGED"
+    },
+    {
+      "role": "Stream A Leaf Engineer",
+      "branch": "research/lt1/stream-a",
+      "status": "MERGED"
+    },
+    {
+      "role": "Stream B Compositor/WM Engineer",
+      "branch": "research/lt1/stream-b",
+      "status": "MERGED"
+    },
+    {
+      "role": "Stream C Integration Engineer",
+      "branch": "research/lt1/stream-c",
+      "status": "MERGED"
+    },
+    {
+      "role": "Independent Red-Team Auditor R1",
+      "branch": "research/lt1/redteam",
+      "status": "MERGED (REVISE)"
+    },
+    {
+      "role": "Blue-Team Hardening Engineer",
+      "branch": "research/lt1/blue-hardening",
+      "status": "MERGED"
+    },
+    {
+      "role": "Independent Red-Team Auditor R2",
+      "branch": "research/lt1/redteam-r2",
+      "status": "MERGED (CLOSED)"
+    }
+  ],
+  "git": {
+    "current_branch": "research/luna-tui-installer-v1",
+    "base_branch": "main",
+    "commits_ahead_of_main": 18,
+    "recent_commits": [
+      "56a22d8 (HEAD -> research/luna-tui-installer-v1) audit(lunatui): merge Red-Team R2 (24 unseen gen probes, 18/24 PASS, RC2-01..06, REVISE)",
+      "ba66e8c (research/lt1/redteam-r2) audit(luna-tui): Round 2 independent red-team report (24 disjoint probes, 18 PASS / 6 FAIL, RC2-01..06, REVISE)",
+      "cb372ed (subagent-Independent-Red-Team-Auditor-R2-self-8f9bd60e) fix(lunatui): merge research/lt1/blue-hardening (H7 RC-01..12 & installer_tui_session.py)",
+      "a9d860d (research/lt1/blue-hardening) LunaTUI v1 (H7): extract installer_tui_session and remediate RC-01..RC-12",
+      "f415d2c (subagent-Blue-Team-Hardening-Engineer-self-f733dd0d) audit(lunatui): merge Red-Team R1 (48 disjoint probes, 33 PASS / 15 FAIL, RC-01..12, REVISE)",
+      "17a530b (research/lt1/redteam) audit(luna-tui): Round 1 independent red-team report (48 disjoint probes, REVISE)",
+      "b505aef (subagent-Independent-Red-Team-Auditor-R1-self-fa29002b) merge(lunatui): merge research/lt1/stream-c (coordinator, session, install-hearthav.sh & tests)",
+      "0a45232 (research/lt1/stream-c) feat(tui): integrate LunaTUI compositor, SIGWINCH cmd_run, SO_PEERCRED session & tests",
+      "94419c9 (subagent-Stream-C-Integration-Engineer-self-9446ad4e) fix(lunatui): T4 requires raster gfx (not sextants) & XTerm DECRQM sync=0 fixture",
+      "41ccb17 merge(lunatui): merge research/lt1/stream-b (H2 compositor & H4/H5 WM)",
+      "aa80c91 (research/lt1/stream-b) feat(tui): add H4/H5 responsive WM, FocusRing, SGR 1006 decoder & XTWINOPS sizer",
+      "dcad25c feat(tui): add H2 CellGrid compositor, Luna XP 6-layer painter & LIFO lifecycle",
+      "b2ed7dc (subagent-Stream-B-Compositor-WM-Engineer-self-06a78fe0) merge(lunatui): merge research/lt1/stream-a (H1 DA1 probing & H3 Luna/Bliss leaf)",
+      "5c662d0 (research/lt1/stream-a) feat(tui): add H3 pure Luna XP palette, Bliss meadow & media encoders",
+      "5b5291a merge(lunatui): merge research/lt1/corpus (89-item deterministic corpus & C0 benchmark)",
+      "610da54 (research/lt1/corpus) corpus(lt1): add deterministic LunaTUI v1 corpus and C0-safe benchmark harness",
+      "ca72598 feat(tui): add H1 bounded capability probing and render tier negotiation",
+      "4a382aa (subagent-Stream-A-Leaf-Engineer-self-da3ad4a5, subagent-Corpus-and-Metrics-Scientist-self-634e442a) research(lunatui): boot Session 15 scientific toolkit, H1-H6, literature review & live viewer"
+    ]
+  }
+}

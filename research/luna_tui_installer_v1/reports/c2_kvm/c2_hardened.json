@@ -1,0 +1,93 @@
+{
+  "env": {
+    "python_version": "3.12.3",
+    "platform": "Linux-6.8.0-163-generic-x86_64-with-glibc2.39",
+    "cwd": "/workspace",
+    "term": "dumb",
+    "has_probe": true,
+    "has_luna": true,
+    "has_compositor": true,
+    "has_wm": true,
+    "has_cmd_run_sigwinch": true,
+    "has_session": true
+  },
+  "vm_kernel": "6.8.0-163-generic",
+  "corpus_sha256": "534afc44fd5aae5aff3e0b58303249f3a8525a5e755b56cbbc033904593421a5",
+  "corpus_items": 89,
+  "summary": {
+    "composite_pct": 100.0,
+    "probe_pct": 100.0,
+    "diff_pct": 100.0,
+    "aesth_pct": 100.0,
+    "reflow_pct": 100.0,
+    "power_pct": 100.0,
+    "interact_pct": 100.0,
+    "compat_pct": 100.0,
+    "sec_zreg_pct": 100.0,
+    "probe_p99_ms": 0.427,
+    "diff_byte_ratio": 19.31,
+    "bliss_median_ms": 0.8,
+    "min_wcag_contrast": 5.86,
+    "reflow_p99_ms": 6.193,
+    "idle_wakes_hr": 0,
+    "dc_hover_wakes": 0
+  },
+  "categories": {
+    "probe": {
+      "passed": 26,
+      "total": 26,
+      "score_pct": 100.0,
+      "has_probe_api": true,
+      "probe_p99_ms": 0.427
+    },
+    "diff": {
+      "passed": 4,
+      "total": 4,
+      "score_pct": 100.0,
+      "has_compositor": true,
+      "diff_byte_ratio": 19.31,
+      "mode_2026_framing_pct": 100.0,
+      "writes_per_frame_ok": true
+    },
+    "aesth": {
+      "passed": 5,
+      "total": 5,
+      "score_pct": 100.0,
+      "has_luna": true,
+      "min_wcag_contrast": 5.86,
+      "bliss_median_ms": 0.8
+    },
+    "reflow": {
+      "passed": 26,
+      "total": 26,
+      "score_pct": 100.0,
+      "has_wm": true,
+      "has_cmd_run_sigwinch": true,
+      "active_breakpoints": 5,
+      "reflow_p99_ms": 6.193
+    },
+    "power": {
+      "passed": 3,
+      "total": 3,
+      "score_pct": 100.0,
+      "idle_wakes_hr": 0,
+      "dc_hover_wakes": 0
+    },
+    "interact": {
+      "passed": 3,
+      "total": 3,
+      "score_pct": 100.0
+    },
+    "compat": {
+      "passed": 13,
+      "total": 13,
+      "score_pct": 100.0
+    },
+    "sec_zreg": {
+      "passed": 9,
+      "total": 9,
+      "score_pct": 100.0
+    }
+  },
+  "failing_cases": []
+}

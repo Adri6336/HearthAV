@@ -146,6 +146,9 @@ Options:
                      rebuild everything fresh (passes --refresh to build-rescue.py).
   --verbose          Stream full raw build/package output instead of the compact box.
   --ascii            Use plain ASCII characters instead of Unicode block art.
+  --theme MODE       Terminal theme: xp (default Luna XP) or classic.
+  --auto-size-terminal
+                     Opt in to safe terminal resize (disabled inside tmux/screen/SSH/VTE).
   --no-launch        Do not offer to open HearthAV after installation finishes.
   -h, --help         Show this help message and exit.
 EOF
@@ -168,6 +171,8 @@ SKIP_CORE=0
 FORCE_REBUILD=0
 VERBOSE=0
 ASCII_ONLY=0
+TUI_THEME="xp"
+AUTO_SIZE_TERMINAL=0
 NO_LAUNCH=0
 
 while [[ $# -gt 0 ]]; do
@@ -201,6 +206,16 @@ while [[ $# -gt 0 ]]; do
         --rebuild)                FORCE_REBUILD=1 ;;
         --verbose)                VERBOSE=1 ;;
         --ascii)                  ASCII_ONLY=1 ;;
+        --theme)
+            [[ $# -ge 2 && ( $2 == xp || $2 == classic ) ]] || { warn "--theme must be xp or classic."; exit 2; }
+            TUI_THEME=$2
+            shift
+            ;;
+        --theme=*)
+            TUI_THEME=${1#*=}
+            [[ $TUI_THEME == xp || $TUI_THEME == classic ]] || { warn "--theme must be xp or classic."; exit 2; }
+            ;;
+        --auto-size-terminal)     AUTO_SIZE_TERMINAL=1 ;;
         --no-launch)              NO_LAUNCH=1 ;;
         -h|--help)                usage; exit 0 ;;
         *)
@@ -231,7 +246,10 @@ if [[ $EUID -eq 0 ]]; then
 fi
 
 if [[ ! -f "$HEARTH_DIR/src/setup/setup_desktop.py" || ! -f "$HEARTH_DIR/src/setup/setup_apt.py" || ! -f "$HEARTH_DIR/src/setup/setup_rollback.py" ||
-      ! -f "$HEARTH_DIR/src/setup/gate_eligibility.py" || ! -f "$HEARTH_DIR/packaging/build-setup.py" || ! -f "$HEARTH_DIR/src/offline_rescue/rescue_iso.py" || ! -f "$TUI_PY" ]]; then
+      ! -f "$HEARTH_DIR/src/setup/gate_eligibility.py" || ! -f "$HEARTH_DIR/packaging/build-setup.py" || ! -f "$HEARTH_DIR/src/offline_rescue/rescue_iso.py" ||
+      ! -f "$HEARTH_DIR/src/desktop_ui/installer_tui_term.py" || ! -f "$HEARTH_DIR/src/desktop_ui/installer_tui_luna.py" ||
+      ! -f "$HEARTH_DIR/src/desktop_ui/installer_tui_compositor.py" || ! -f "$HEARTH_DIR/src/desktop_ui/installer_tui_wm.py" ||
+      ! -f "$HEARTH_DIR/src/desktop_ui/installer_tui_session.py" || ! -f "$TUI_PY" ]]; then
     fail "Could not find HearthAV source files under $HEARTH_DIR. Run this script from the cloned HearthAV repository."
 fi
 
@@ -286,6 +304,7 @@ cleanup() {
         wait "$SUDO_KEEPALIVE_PID" 2>/dev/null
     fi
     revoke_priv_ticket
+    stop_tui_session 2>/dev/null || true
     if [[ -n $LOCK_COPROC_WFD ]]; then
         exec {LOCK_COPROC_WFD}>&- 2>/dev/null || true
         LOCK_COPROC_WFD=""
@@ -668,11 +687,66 @@ check_free_space_mib() {
 
 WORK_DIR=$(make_private_workdir)
 TUI_STATE="$WORK_DIR/tui-state.json"
+TUI_SOCK="$WORK_DIR/tui.sock"
+TUI_SESSION_PID=""
 
-TUI_FLAGS=()
+TUI_FLAGS=(--theme "$TUI_THEME")
 [[ $ASCII_ONLY -eq 1 ]] && TUI_FLAGS+=(--ascii)
+[[ $AUTO_SIZE_TERMINAL -eq 1 ]] && TUI_FLAGS+=(--auto-size-terminal)
 TUI_RUN_FLAGS=("${TUI_FLAGS[@]}")
 [[ $VERBOSE -eq 1 ]] && TUI_RUN_FLAGS+=(--verbose)
+
+tui_sock_call() {
+    local payload=$1
+    [[ -n $TUI_SESSION_PID && -S $TUI_SOCK && ! -L $TUI_SOCK ]] || return 1
+    kill -0 "$TUI_SESSION_PID" 2>/dev/null || return 1
+    "$PY_BIN" -IB -c '
+import json, socket, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.settimeout(2.0)
+try:
+    s.connect(sys.argv[1])
+    s.sendall(sys.argv[2].encode("utf-8") + b"\n")
+    buf = bytearray()
+    while len(buf) < 65536:
+        chunk = s.recv(min(4096, 65536 - len(buf)))
+        if not chunk:
+            break
+        nl = chunk.find(b"\n")
+        if nl >= 0:
+            buf.extend(chunk[:nl])
+            break
+        buf.extend(chunk)
+    obj = json.loads(buf.decode("utf-8"))
+    raise SystemExit(0 if isinstance(obj, dict) and obj.get("ok") is True else 1)
+except (OSError, UnicodeDecodeError, ValueError, RecursionError):
+    raise SystemExit(1)
+finally:
+    s.close()
+' "$TUI_SOCK" "$payload" >/dev/null 2>&1
+}
+
+start_tui_session() {
+    [[ -z $TUI_SESSION_PID && -t 0 && -t 1 && ${TERM:-} != dumb && $VERBOSE -eq 0 && $ASCII_ONLY -eq 0 && $TUI_THEME == "xp" ]] || return 0
+    [[ -f $TUI_STATE && ! -L $TUI_STATE ]] || return 0
+    "$PY_BIN" -IB "$TUI_PY" session --sock "$TUI_SOCK" --state "$TUI_STATE" "${TUI_FLAGS[@]}" </dev/null >/dev/null 2>&1 &
+    TUI_SESSION_PID=$!
+    local _i
+    for _i in 1 2 3 4 5 6 7 8 9 10; do
+        [[ -S $TUI_SOCK && ! -L $TUI_SOCK ]] && return 0
+        kill -0 "$TUI_SESSION_PID" 2>/dev/null || { TUI_SESSION_PID=""; return 1; }
+        sleep 0.05
+    done
+    return 0
+}
+
+stop_tui_session() {
+    [[ -n $TUI_SESSION_PID ]] || return 0
+    tui_sock_call '{"cmd":"shutdown"}' || true
+    kill -TERM "$TUI_SESSION_PID" 2>/dev/null || true
+    wait "$TUI_SESSION_PID" 2>/dev/null || true
+    TUI_SESSION_PID=""
+}
 
 tui_update() {
     "$PY_BIN" -IB "$TUI_PY" update --state "$TUI_STATE" "${TUI_RUN_FLAGS[@]}" "$@"
@@ -765,8 +839,9 @@ start_sudo_keepalive() {
         fail "Administrator permission requires '/usr/bin/sudo', '/usr/bin/run0', or 'doas', none of which are installed."
     fi
     printf '\n  %sApprove system packages and services if prompted.%s\n' "$C_BOLD" "$C_RESET"
+    tui_sock_call '{"cmd":"suspend_tty","banner":"Approve system packages and services if prompted."}' || true
     if [[ $PRIV_TOOL == "/usr/bin/sudo" ]]; then
-        /usr/bin/sudo -v || fail "Administrator permission is required."
+        /usr/bin/sudo -v || { tui_sock_call '{"cmd":"resume_tty"}' || true; fail "Administrator permission is required."; }
         SUDO_AUTHED=1
         (
             sp=""
@@ -781,12 +856,13 @@ start_sudo_keepalive() {
         ) </dev/null >/dev/null 2>&1 &
         SUDO_KEEPALIVE_PID=$!
     elif [[ $PRIV_TOOL == "/usr/bin/run0" ]]; then
-        "${PRIV_PREFIX[@]}" /usr/bin/true || fail "Administrator permission via run0 is required."
+        "${PRIV_PREFIX[@]}" /usr/bin/true || { tui_sock_call '{"cmd":"resume_tty"}' || true; fail "Administrator permission via run0 is required."; }
         SUDO_AUTHED=1
     else
-        "${PRIV_PREFIX[@]}" /usr/bin/true || fail "Administrator permission via doas is required."
+        "${PRIV_PREFIX[@]}" /usr/bin/true || { tui_sock_call '{"cmd":"resume_tty"}' || true; fail "Administrator permission via doas is required."; }
         SUDO_AUTHED=1
     fi
+    tui_sock_call '{"cmd":"resume_tty"}' || true
 }
 
 # ── Hardened cache & companion .deb verification helpers (V2-001) ────────────
@@ -1883,7 +1959,7 @@ arch, os_id, os_ver = sys.argv[2], sys.argv[3], sys.argv[4]
 h = hashlib.sha256()
 h.update(f"env:{arch}:{os_id}:{os_ver}:{sys.version_info[0]}.{sys.version_info[1]}\0".encode())
 PRUNE = {"target", "__pycache__", ".git", "node_modules"}
-for script_name in ("packaging/build-offline.py", "packaging/build-setup.py", "packaging/build-core.py", "src/setup/gate_eligibility.py", "src/setup/setup_apt.py", "src/setup/setup_rollback.py", "src/setup/setup_platform.py", "src/setup/setup_selfprotect.py", "src/offline_rescue/rescue_iso.py", "src/offline_rescue/crossview_snap.py", "src/offline_rescue/tpm2_lsk.py", "src/offline_rescue/rescue_power_therm.py", "src/offline_rescue/rescue_provenance.py", "src/offline_rescue/rescue_pipeline.py", "src/scanning/hearthprobe_deep_rules.py", "src/scanning/hearthprobe_deep_stream.py", "src/scanning/hearthprobe_deep.py", "src/monitoring/hearth_mesh_rules.py", "src/monitoring/hearth_mesh_bridge.py", "src/monitoring/hearth_mesh.py"):
+for script_name in ("packaging/build-offline.py", "packaging/build-setup.py", "packaging/build-core.py", "src/setup/gate_eligibility.py", "src/setup/setup_apt.py", "src/setup/setup_rollback.py", "src/setup/setup_platform.py", "src/setup/setup_selfprotect.py", "src/offline_rescue/rescue_iso.py", "src/offline_rescue/crossview_snap.py", "src/offline_rescue/tpm2_lsk.py", "src/offline_rescue/rescue_power_therm.py", "src/offline_rescue/rescue_provenance.py", "src/offline_rescue/rescue_pipeline.py", "src/scanning/hearthprobe_deep_rules.py", "src/scanning/hearthprobe_deep_stream.py", "src/scanning/hearthprobe_deep.py", "src/monitoring/hearth_mesh_rules.py", "src/monitoring/hearth_mesh_bridge.py", "src/monitoring/hearth_mesh.py", "src/desktop_ui/installer_tui_term.py", "src/desktop_ui/installer_tui_luna.py", "src/desktop_ui/installer_tui_compositor.py", "src/desktop_ui/installer_tui_wm.py", "src/desktop_ui/installer_tui_session.py", "src/desktop_ui/installer_tui.py"):
     p = root / script_name
     if p.is_file() and not p.is_symlink():
         h.update(script_name.encode() + b"\0" + p.read_bytes() + b"\0")
@@ -3775,6 +3851,7 @@ else
 fi
 
 # Switch into the live dashboard
+start_tui_session || true
 if [[ -t 1 && ${TERM:-} != dumb && $VERBOSE -eq 0 ]]; then
     printf '\033[2J\033[H'
 fi
@@ -3990,6 +4067,7 @@ SETUP_ARGS=()
 [[ $OPT_IMMUNE -eq 1 ]]     && SETUP_ARGS+=(--immune-heal)      || SETUP_ARGS+=(--no-immune-heal)
 [[ $OPT_DESKTOP -eq 1 ]]    && SETUP_ARGS+=(--desktop-shortcut) || SETUP_ARGS+=(--no-desktop-shortcut)
 [[ $OPT_WATCH -eq 1 ]]      && SETUP_ARGS+=(--autostart)        || SETUP_ARGS+=(--no-autostart)
+SETUP_ARGS+=(--desktop-theme "$TUI_THEME")
 
 EFFECTIVE_GATE="off"
 GATE_SKIPPED_WARNING=""

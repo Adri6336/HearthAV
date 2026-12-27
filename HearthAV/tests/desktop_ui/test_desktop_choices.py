@@ -184,3 +184,36 @@ class Choices(unittest.TestCase):
         _, _, peak = voices.waveform("flash", "match")
         _, _, half = voices.waveform("flash", "match", volume="50")
         self.assertAlmostEqual(peak - half, 6.02, places=2)
+
+    def test_seed_installed_theme_defaults_to_luna_xp_and_preserves_saved(self):
+        from types import SimpleNamespace
+        import setup_plan
+
+        theme_file = self.home / ".config/hearthav/theme"
+        # Fresh install seeds Luna XP ("xp") with 0600 permissions.
+        self.assertTrue(desktop_choices.seed_installed_theme(path=theme_file))
+        self.assertEqual(theme_file.read_text(encoding="ascii"), "xp")
+        self.assertEqual(stat.S_IMODE(theme_file.stat().st_mode), 0o600)
+        # Upgrade never overwrites an existing saved theme.
+        desktop_choices.write(theme_file, "classic", desktop_choices._VALID_THEMES)
+        self.assertFalse(desktop_choices.seed_installed_theme("xp", path=theme_file))
+        self.assertEqual(theme_file.read_text(encoding="ascii"), "classic")
+        # Symlink target is refused and never overwritten.
+        sym = self.home / ".config/hearthav/theme-sym"
+        target = self.home / "outside-theme"
+        target.write_text("aero", encoding="ascii")
+        sym.symlink_to(target)
+        self.assertFalse(desktop_choices.seed_installed_theme("xp", path=sym))
+        self.assertEqual(target.read_text(encoding="ascii"), "aero")
+        # Invalid theme identifier raises ValueError.
+        fresh = self.home / ".config/hearthav/theme-bad"
+        with self.assertRaises(ValueError):
+            desktop_choices.seed_installed_theme("../evil", path=fresh)
+        self.assertFalse(fresh.exists())
+        # setup_plan helper defaults to "xp" and honors explicit --desktop-theme classic.
+        with patch.object(desktop_choices, "THEME_PATH", self.home / "plan-theme"):
+            self.assertTrue(setup_plan.seed_default_desktop_theme(None))
+            self.assertEqual((self.home / "plan-theme").read_text(encoding="ascii"), "xp")
+        with patch.object(desktop_choices, "THEME_PATH", self.home / "plan-theme-classic"):
+            self.assertTrue(setup_plan.seed_default_desktop_theme(SimpleNamespace(desktop_theme="classic")))
+            self.assertEqual((self.home / "plan-theme-classic").read_text(encoding="ascii"), "classic")

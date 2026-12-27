@@ -8,11 +8,22 @@ import stat
 
 _LIMIT = 16
 THEME_PATH = Path.home() / ".config/hearthav/theme"
+DEFAULT_INSTALLED_THEME = "xp"
+_VALID_THEMES = ("classic", "aero", "y2k", "desk98", "tangerine", "hifi", "xp")
 
 
 def selected_theme(catalogue):
     """The desktop and the standalone inspector share one validated theme identifier."""
     return read(THEME_PATH, catalogue, missing="classic", invalid="classic")
+
+
+def seed_installed_theme(theme=DEFAULT_INSTALLED_THEME, *, path=None, catalogue=None):
+    """Seed the default desktop skin on fresh installs without overwriting saved choices or links."""
+    target = THEME_PATH if path is None else Path(path)
+    if os.path.lexists(target):
+        return False
+    write(target, theme, _VALID_THEMES if catalogue is None else catalogue)
+    return True
 
 
 @contextmanager

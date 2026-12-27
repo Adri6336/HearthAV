@@ -244,3 +244,22 @@ class SourceBundle(unittest.TestCase):
                 self.assertEqual(bundle.read(name), portable.source_path(name).read_bytes())
         hearthd_unit = (ROOT / "core/system/hearthd.service").read_text(encoding="utf-8")
         self.assertIn("WatchdogSec=30s", hearthd_unit)
+
+    def test_lunatui_v1_artifacts_ship_in_all_layouts(self):
+        import runpy
+
+        inventory = runpy.run_path(str(ROOT / "packaging/release-sign.py"))["inventory"]()
+        for name in (
+            "installer_tui_term.py",
+            "installer_tui_luna.py",
+            "installer_tui_compositor.py",
+            "installer_tui_wm.py",
+            "installer_tui_session.py",
+            "installer_tui.py",
+        ):
+            self.assertIn(f"HearthAV/src/desktop_ui/{name}", inventory)
+        with zipfile.ZipFile(self.bundle) as bundle:
+            self.assertEqual(
+                bundle.read("installer_tui_term.py"),
+                portable.source_path("installer_tui_term.py").read_bytes(),
+            )
