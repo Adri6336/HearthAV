@@ -59,7 +59,7 @@ from hearth_mesh_rules import (
     TAU_DECEPTION_SLOW_SECS, TAU_FAST_SECS,
     TAU_SLOW_SECS, TELEMETRY_LOSS_RECOVERY_NS, UNVERIFIED_PID_TTL_NS,
     VALID_EDGE_KINDS, VALID_MESH_MODES, VALID_POWER_PROFILES, VALID_TACTICS,
-    CueCommand, MeshObservation, MeshVerdict, PowerTelemetry, can_grant_esys,
+    CueCommand, MeshObservation, MeshVerdict, PowerTelemetry, _sanitize_temp, can_grant_esys,
     classify_verified_benign_role, compute_deep_probe_voi, compute_evsi_cue,
     convex_mixture_log_e, detect_mesh_power_profile, find_pid_entities,
     has_strong_prior_tactic, hop_attenuation_for_taint, is_forward_tactic_pair,
@@ -355,10 +355,10 @@ class _SessionCluster:
                         )
                     self.last_seen_ns = max(self.last_seen_ns, ts_ns)
                     return
-        # Enforce strict per-PID contribution cap (<= 2.0 log-e).
-        pid_sum = sum(r.log_e for r in self.records if r.pid == pid)
+        # Enforce strict per-PID contribution cap (<= 2.0 log-e) matching Rust (`RC-03`).
+        pid_sum = sum(self._eff_log_e(r, ts_ns) for r in self.records if r.pid == pid)
         room = MAX_CLUSTER_CONTRIB_PER_PID - pid_sum
-        if room <= 1e-6:
+        if room <= 0.02:
             return
         bounded_log_e = min(log_e, room)
         entry = _ClusterRecord(cause_key, pid, plane, tactic, bounded_log_e, ts_ns)
@@ -522,13 +522,11 @@ class HearthMeshEngine:
         with self._lock:
             on_ac = bool(telemetry.on_ac)
             soc = sanitize_unit(telemetry.soc_frac, 1.0 if on_ac else 0.80)
-            cpu_t = float(telemetry.cpu_temp_c) if math.isfinite(telemetry.cpu_temp_c) else 45.0
-            nvme_t = float(telemetry.nvme_temp_c) if math.isfinite(telemetry.nvme_temp_c) else 38.0
             self._telemetry = PowerTelemetry(
                 on_ac=on_ac,
                 soc_frac=soc,
-                cpu_temp_c=min(max(cpu_t, -20.0), 150.0),
-                nvme_temp_c=min(max(nvme_t, -20.0), 150.0),
+                cpu_temp_c=_sanitize_temp(telemetry.cpu_temp_c, 45.0, hi=120.0),
+                nvme_temp_c=_sanitize_temp(telemetry.nvme_temp_c, 38.0, hi=110.0),
                 c0_piggyback=bool(telemetry.c0_piggyback),
             )
             self._power = "ac" if on_ac else "battery"
@@ -541,6 +539,9 @@ class HearthMeshEngine:
             if mode in ("off", "shadow"):
                 self._clipboard_bridge.clear()
                 self._corroborated_pids.clear()
+                if mode == "off":
+                    self._clusters_hot.clear()
+                    self._clusters_cold.clear()
 
     def set_power(self, power: str) -> None:
         with self._lock:
@@ -1197,34 +1198,76 @@ class HearthMeshEngine:
         log_e, active, n_tactics, _ = self._compute_fusion_full(ent, mono_ts)
         return log_e, active, n_tactics
 
+    @staticmethod
+    def _cluster_rank(cl: _SessionCluster, now_ns: int, mode_r3: float) -> tuple[bool, bool, int, int, int]:
+        expired = max(0, now_ns - cl.last_seen_ns) > CLUSTER_TTL_NS
+        c_log_e, c_planes, c_tacs, c_pids, _ = cl.summary(now_ns)
+        is_esc = (not expired) and c_planes >= 2 and c_tacs >= 2 and c_pids >= 2 and c_log_e >= mode_r3
+        log_e_q = int(min(max(c_log_e, 0.0), 60.0) * 1_000_000.0)
+        # Lowest rank evicted first: expired, non-escalated, lowest log_e, oldest ts, lowest key (`RC-03`).
+        return (not expired, is_esc, log_e_q, cl.last_seen_ns, cl.session_key)
+
+    def _insert_cluster_cold(self, cl: _SessionCluster, now_ns: int) -> None:
+        sk = cl.session_key
+        if sk not in self._clusters_cold and len(self._clusters_cold) >= MAX_CLUSTER_COLD:
+            victim = min(
+                self._clusters_cold,
+                key=lambda k: (
+                    max(0, now_ns - self._clusters_cold[k].last_seen_ns) <= CLUSTER_TTL_NS,
+                    self._clusters_cold[k].last_seen_ns,
+                    k,
+                ),
+            )
+            self._clusters_cold.pop(victim, None)
+        self._clusters_cold[sk] = cl
+        self._clusters_cold.move_to_end(sk)
+
+    def _store_cluster(self, cl: _SessionCluster, now_ns: int, mode_r3: float) -> None:
+        sk = cl.session_key
+        if sk <= 0:
+            return
+        if cl.latched:
+            if sk not in self._clusters_hot and len(self._clusters_hot) >= MAX_CLUSTER_HOT:
+                cand_rank = self._cluster_rank(cl, now_ns, mode_r3)
+                victim = min(
+                    self._clusters_hot,
+                    key=lambda k: self._cluster_rank(self._clusters_hot[k], now_ns, mode_r3),
+                )
+                if cand_rank >= self._cluster_rank(self._clusters_hot[victim], now_ns, mode_r3):
+                    self._clusters_hot.pop(victim, None)
+                else:
+                    self._insert_cluster_cold(cl, now_ns)
+                    return
+            self._clusters_cold.pop(sk, None)
+            self._clusters_hot[sk] = cl
+        elif sk not in self._clusters_hot:
+            self._insert_cluster_cold(cl, now_ns)
+
     def _update_session_cluster(
         self, obs: MeshObservation, ent: _EntityState, e_eff: float, ent_ts: int
     ) -> tuple[float, int, int, int, tuple[str, ...]]:
         sk = sanitize_u64(obs.session_key)
-        if sk == 0 or obs.tactic not in CLUSTER_HIGH_SALIENCE_TACTICS or e_eff < 2.2 or obs.pid <= 1:
+        # Never project `pid <= 1` or `esys_protected` processes into SessionCluster (`RC-02`).
+        if (
+            sk == 0
+            or obs.tactic not in CLUSTER_HIGH_SALIENCE_TACTICS
+            or e_eff < 2.2
+            or obs.pid <= 1
+            or ent.esys_protected
+        ):
             return (0.0, 0, 0, 0, ())
-        cl = self._clusters_hot.get(sk) or self._clusters_cold.pop(sk, None)
-        if cl is None:
+        cl = self._clusters_hot.pop(sk, None) or self._clusters_cold.pop(sk, None)
+        if cl is None or (cl.last_seen_ns > 0 and ent_ts - cl.last_seen_ns > CLUSTER_TTL_NS):
             cl = _SessionCluster(session_key=sk, last_seen_ns=ent_ts)
         cl.record(
             obs.cause_key, obs.pid, obs.start_ns, obs.lineage_id or ent.entity_key,
             obs.plane, obs.tactic, e_eff, ent_ts,
         )
         c_log_e, c_planes, c_tacs, c_pids, c_plane_names = cl.summary(ent_ts)
-        if c_planes >= 2 and c_tacs >= 2:
-            cl.latched = True
-            self._clusters_cold.pop(sk, None)
-            if sk not in self._clusters_hot and len(self._clusters_hot) >= MAX_CLUSTER_HOT:
-                victim = min(self._clusters_hot, key=lambda k: (self._clusters_hot[k].last_seen_ns, k))
-                self._clusters_hot.pop(victim, None)
-            self._clusters_hot[sk] = cl
-        elif sk in self._clusters_hot:
-            self._clusters_hot[sk] = cl
-        else:
-            self._clusters_cold[sk] = cl
-            self._clusters_cold.move_to_end(sk)
-            while len(self._clusters_cold) > MAX_CLUSTER_COLD:
-                self._clusters_cold.popitem(last=False)
+        promote = c_planes >= 2 and c_tacs >= 2 and c_pids >= 2
+        cl.latched = cl.latched or promote
+        r3_t = mode_thresholds(self._mode)[2]
+        self._store_cluster(cl, ent_ts, r3_t)
         return (c_log_e, c_planes, c_tacs, c_pids, c_plane_names)
 
     def _select_response(self, ent: _EntityState, log_e: float, active_planes: tuple[str, ...]) -> tuple[int, str]:
@@ -1331,6 +1374,15 @@ class HearthMeshEngine:
             self._tokens -= ecost
         else:
             if not bypass_evsi:
+                tel = self._telemetry
+                if coalesced and not tel.c0_piggyback:
+                    tel = PowerTelemetry(
+                        on_ac=tel.on_ac,
+                        soc_frac=tel.soc_frac,
+                        cpu_temp_c=tel.cpu_temp_c,
+                        nvme_temp_c=tel.nvme_temp_c,
+                        c0_piggyback=True,
+                    )
                 evsi = compute_evsi_cue(
                     cue_kind,
                     log_e,
@@ -1343,7 +1395,7 @@ class HearthMeshEngine:
                     active_planes=active_planes,
                     power=self._power,
                     strict_mode=(self._mode == "strict"),
-                    telemetry=self._telemetry,
+                    telemetry=tel,
                 )
                 if evsi <= 0.0:
                     self._cues_clamped += 1
@@ -1386,7 +1438,7 @@ class HearthMeshEngine:
         if self._is_valid_issued_nonce(obs.cue_nonce) and lvl < 3 and not ent.hard_integrity and not ent.hard_canary:
             return ()
         cues: list[CueCommand] = []
-        gain = max(log_e, math.log(max(obs.e_value, 1.0)))
+        gain = max(log_e, math.log(max(sanitize_e_value(obs.e_value), 1.0)))
         r1_thresh = mode_thresholds(self._mode)[0]
         strict_mode = self._mode == "strict"
 
@@ -1432,11 +1484,9 @@ class HearthMeshEngine:
                 add(CUE_WALL_EGRESS_HOLD, critical=True)
             if obs.artifact_ino > 0:
                 add(CUE_PROBE_SCAN)
-        if obs.plane == PLANE_STATIC and should_emit_deep_probe(
-            obs, gain, -1.0, -1.0, self._power, strict_mode,
-            telemetry=self._telemetry, active_planes=(),
-        ):
-            add(CUE_DEEP_PROBE, novel_planes=())
+        e_san = sanitize_e_value(obs.e_value)
+        if obs.plane == PLANE_STATIC and ((1.0 <= e_san < 5.0) or obs.artifact_ino > 0):
+            add(CUE_DEEP_PROBE)
         return tuple(cues)
 
     def _resolve_roles_and_revocation(
@@ -1487,7 +1537,7 @@ class HearthMeshEngine:
         taint_flags = sanitize_u64(obs.taint_flags, maximum=0xFFFF_FFFF)
         confused_deputy = role in CONFUSED_DEPUTY_ROLES and (
             bool(obs.out_of_envelope)
-            or (taint_flags & TAINT_IO_URING) != 0
+            or ((taint_flags & TAINT_IO_URING) != 0 and e_raw >= 1.5)
             or (obs.plane == PLANE_KERNEL and obs.tactic == TAC_CREDENTIAL and e_raw >= 3.0 and TAC_EXFIL_C2 in pre_tactics)
         )
         if not ent.discount_revoked and (
@@ -1593,7 +1643,17 @@ class HearthMeshEngine:
                 or third_plane
             )
             allow_discount = (not exempt) and (obs_has_role or pre_lt2)
-            e_eff = (1.0 + max(0.0, e_raw - 1.0) * ROLE_DISCOUNT[role]) if allow_discount else e_raw
+            e_base = (1.0 + max(0.0, e_raw - 1.0) * ROLE_DISCOUNT[role]) if allow_discount else e_raw
+            cal_exempt = (
+                obs.hard_invariant
+                or obs.plane == PLANE_INTEGRITY
+                or (obs.plane == PLANE_DECEPTION and obs.verified_trap)
+            )
+            if (not cal_exempt) and e_base > 1.0 and obs.plane in _ORDERED_PLANES:
+                mult = self._calibrator.get(_ORDERED_PLANES.index(obs.plane), 1.0)
+                e_eff = 1.0 + (e_base - 1.0) * min(max(mult, CALIBRATOR_MIN), CALIBRATOR_MAX)
+            else:
+                e_eff = e_base
 
             if is_hard_integrity:
                 ent.hard_integrity = True
@@ -1698,7 +1758,7 @@ class HearthMeshEngine:
             ][:8]
             entities.append([
                 int(ent.entity_key), _adj(ent.last_seen_ns), bool(ent.hard_canary),
-                bool(ent.hard_integrity), bool(ent.discount_revoked), slots,
+                bool(ent.hard_integrity), bool(ent.discount_revoked), slots, bool(ent.esys_protected),
             ])
 
         inodes = [
@@ -1748,10 +1808,16 @@ class HearthMeshEngine:
         now_ns = mesh_boottime_ns() if now_boottime_ns is None else max(1, int(now_boottime_ns))
         with self._lock:
             self._last_global_ts = max(self._last_global_ts, now_ns)
-            for ek, age_ns, hc, hi, dr, slots_raw in data.get("entities", ()):
+            for row in data.get("entities", ()):
+                if len(row) == 6:
+                    ek, age_ns, hc, hi, dr, slots_raw = row
+                    esys_p = False
+                else:
+                    ek, age_ns, hc, hi, dr, slots_raw, esys_p = row
                 ent = _EntityState(
                     entity_key=ek, last_seen_ns=max(1, now_ns - age_ns),
-                    hard_canary=bool(hc), hard_integrity=bool(hi), discount_revoked=bool(dr),
+                    hard_canary=bool(hc), hard_integrity=bool(hi),
+                    discount_revoked=bool(dr), esys_protected=bool(esys_p),
                 )
                 for s_idx, (ck, pe_v, s_age, pl, tac) in enumerate(slots_raw):
                     ent.cause_slots.append(_CauseSlot(ck, float(pe_v), max(1, now_ns - s_age), s_idx + 1, pl, {tac}, tac))
@@ -1763,11 +1829,12 @@ class HearthMeshEngine:
                 self._store_entity(ent, bool(ent.hard_integrity or ent.hard_canary or len(ap) >= 2))
             for ino, age_ns, src_e, ck, ev, pl, tac in data.get("inodes", ()):
                 self._inode_bridge.insert(ino, _BridgeEntry(int(src_e), max(1, now_ns - age_ns), int(ck), float(ev), pl, tac), now_ns)
+            r3_t = mode_thresholds(self._mode)[2]
             for sk, age_ns, latched, recs_raw in data.get("clusters", ()):
                 cl = _SessionCluster(session_key=sk, last_seen_ns=max(1, now_ns - age_ns), latched=bool(latched))
                 for ck, pid, pl, tac, le_v, r_age in recs_raw:
                     cl.records.append(_ClusterRecord(int(ck), int(pid), pl, tac, float(le_v), max(1, now_ns - max(0, int(r_age)))))
-                self._clusters_hot[sk] = cl
+                self._store_cluster(cl, now_ns, r3_t)
             for slot, mult in data.get("calibrator", ()):
                 self._calibrator[slot] = float(mult)
         return True

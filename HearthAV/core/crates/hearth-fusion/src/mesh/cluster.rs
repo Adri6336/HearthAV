@@ -18,7 +18,10 @@
 //!    `cluster_distinct_salient_tactics >= 2`, `cluster_distinct_pids >= 2`, and
 //!    `cluster_log_e >= mode_r3` (in `Adaptive`/`Strict`).
 
-use super::efuse::{Plane, Tactic, PLANE_COUNT, TAU_SLOW_SECS};
+use super::efuse::{
+    convex_mixture_log_e_from_log_p, Plane, Tactic, PER_PLANE_LOG_CAP, PLANE_COUNT, R3_LOG_THRESH,
+    TAU_SLOW_SECS,
+};
 use std::collections::BTreeMap;
 
 /// Hot priority-protected `SessionCluster` tier capacity.
@@ -175,7 +178,7 @@ impl SessionCluster {
         if !is_cluster_high_salience(tactic)
             || !e_eff.is_finite()
             || e_eff < CLUSTER_MIN_E_EFF
-            || pid == 0
+            || pid <= 1
         {
             return false;
         }
@@ -186,10 +189,11 @@ impl SessionCluster {
         self.last_suspect_lineage = lineage_id;
 
         // Global cause_key dedup across the entire cluster (same alert across 3 children counts once).
+        // Require strictly stronger raw log_e to prevent equal-value TTL-refresh hijacks (`RC-02`/`RT2_06`).
         if cause_key > 0 {
             for slot in &mut self.contribs {
                 if slot.cause_key == cause_key && slot.effective_log_e(ts_ns) > 0.0 {
-                    if log_e_raw > slot.effective_log_e(ts_ns) {
+                    if log_e_raw > slot.log_e {
                         slot.log_e = log_e_raw;
                         slot.ts_ns = ts_ns;
                         slot.pid = pid;
@@ -273,18 +277,18 @@ impl SessionCluster {
         }
     }
 
-    /// Evaluate cluster summary at `now_ns` enforcing per-PID cap and dedup.
+    /// Evaluate cluster summary at `now_ns` enforcing per-PID cap, dedup, and Ville-valid convex mixture (`RC-04`).
     pub fn evaluate(&self, now_ns: u64) -> ClusterSummary {
         let mut planes_mask = 0u8;
         let mut tactics_mask = 0u16;
-        let mut plane_sum = [0.0_f64; PLANE_COUNT];
+        let mut plane_max_log_e = [0.0_f64; PLANE_COUNT];
         let mut pids_seen = [0u32; CLUSTER_CONTRIB_SLOTS];
         let mut pid_sums = [0.0_f64; CLUSTER_CONTRIB_SLOTS];
         let mut pid_count = 0usize;
 
         for slot in &self.contribs {
             let eff = slot.effective_log_e(now_ns);
-            if eff <= 0.0 || slot.pid == 0 {
+            if eff <= 0.05 || slot.pid <= 1 {
                 continue;
             }
             let Some(pl) = Plane::from_u8(slot.plane) else {
@@ -313,19 +317,23 @@ impl SessionCluster {
                 pid_count += 1;
             }
             let contrib = eff.min(pid_cap_rem);
-            if contrib <= 0.0 {
+            if contrib <= 0.05 {
                 continue;
             }
             planes_mask |= pl.bit();
             if slot.tactic < 10 {
                 tactics_mask |= 1u16 << u16::from(slot.tactic);
             }
-            if let Some(ps) = plane_sum.get_mut(pl.idx()) {
-                *ps = (*ps + contrib).min(MAX_CLUSTER_CONTRIB_PER_PID * 2.0);
+            if let Some(pm) = plane_max_log_e.get_mut(pl.idx()) {
+                *pm = (*pm).max(contrib.min(PER_PLANE_LOG_CAP));
             }
         }
 
-        let cluster_log_e: f64 = plane_sum.iter().sum();
+        let cluster_log_e = if planes_mask == 0 {
+            0.0
+        } else {
+            convex_mixture_log_e_from_log_p(&plane_max_log_e)
+        };
         ClusterSummary {
             planes_mask,
             plane_count: planes_mask.count_ones() as u8,
@@ -409,7 +417,7 @@ impl SessionClusterTable {
             || !is_cluster_high_salience(tactic)
             || !e_eff.is_finite()
             || e_eff < CLUSTER_MIN_E_EFF
-            || pid == 0
+            || pid <= 1
         {
             return None;
         }
@@ -427,57 +435,83 @@ impl SessionClusterTable {
             plane, tactic, e_eff, pid, start_ns, lineage_id, cause_key, ts_ns,
         );
         let summary = cluster.evaluate(ts_ns);
-        let promote = summary.plane_count >= 2 || summary.distinct_pids >= 2;
-        cluster.latched = cluster.latched || promote;
-        let escalated = if summary.plane_count >= 2
+        // Align hot-tier promotion identically with Python (`RC-03`): >=2 planes, >=2 tactics, >=2 PIDs.
+        let promote = summary.plane_count >= 2
             && summary.tactic_count >= 2
-            && summary.distinct_pids >= 2
-            && summary.cluster_log_e >= mode_r3
-        {
+            && summary.distinct_pids >= 2;
+        cluster.latched = cluster.latched || promote;
+        let escalated = if promote && summary.cluster_log_e >= mode_r3 {
             Some(summary)
         } else {
             None
         };
-        self.store(cluster, ts_ns);
+        self.store_with_thresh(cluster, ts_ns, mode_r3);
         escalated
     }
 
-    /// Insert or restore a `SessionCluster` respecting hot/cold capacity bounds.
+    fn cluster_rank(c: &SessionCluster, now_ns: u64, mode_r3: f64, key: u64) -> (bool, bool, u64, u64, u64) {
+        let expired = now_ns.saturating_sub(c.last_seen_ns) > CLUSTER_TTL_NS;
+        let s = c.evaluate(now_ns);
+        let is_escalated = !expired
+            && s.plane_count >= 2
+            && s.tactic_count >= 2
+            && s.distinct_pids >= 2
+            && s.cluster_log_e >= mode_r3;
+        let log_e_q = (s.cluster_log_e.clamp(0.0, 60.0) * 1_000_000.0) as u64;
+        // Lowest rank evicted first: expired first, non-escalated second, lowest log_e third, oldest ts fourth.
+        (!expired, is_escalated, log_e_q, c.last_seen_ns, key)
+    }
+
+    /// Insert or restore a `SessionCluster` respecting hot/cold capacity bounds and priority protection (`RC-03`).
     pub fn store(&mut self, cluster: SessionCluster, now_ns: u64) {
+        self.store_with_thresh(cluster, now_ns, R3_LOG_THRESH);
+    }
+
+    /// Insert or restore a `SessionCluster` using explicit `mode_r3` escalation protection threshold.
+    pub fn store_with_thresh(&mut self, cluster: SessionCluster, now_ns: u64, mode_r3: f64) {
         let key = cluster.session_key;
         if key == 0 {
             return;
         }
         if cluster.latched {
             if !self.hot.contains_key(&key) && self.hot.len() >= MAX_CLUSTER_HOT {
+                let cand_rank = Self::cluster_rank(&cluster, now_ns, mode_r3, key);
                 let victim = self
                     .hot
                     .iter()
-                    .min_by_key(|(&k, c)| {
-                        let expired = now_ns.saturating_sub(c.last_seen_ns) > CLUSTER_TTL_NS;
-                        (!expired, c.last_seen_ns, k)
-                    })
-                    .map(|(&k, _)| k);
-                if let Some(vk) = victim {
-                    self.hot.remove(&vk);
+                    .map(|(&k, c)| (Self::cluster_rank(c, now_ns, mode_r3, k), k))
+                    .min_by_key(|&(rank, _)| rank);
+                if let Some((v_rank, vk)) = victim {
+                    if cand_rank >= v_rank {
+                        self.hot.remove(&vk);
+                    } else {
+                        // Do not evict a higher-priority hot cluster; keep candidate in cold tier.
+                        self.insert_cold(key, cluster, now_ns);
+                        return;
+                    }
                 }
             }
             self.cold.remove(&key);
             self.hot.insert(key, cluster);
-        } else {
-            if !self.cold.contains_key(&key) && self.cold.len() >= MAX_CLUSTER_COLD {
-                let victim = self
-                    .cold
-                    .iter()
-                    .min_by_key(|(&k, c)| (c.last_seen_ns, k))
-                    .map(|(&k, _)| k);
-                if let Some(vk) = victim {
-                    self.cold.remove(&vk);
-                }
-            }
-            if !self.hot.contains_key(&key) {
-                self.cold.insert(key, cluster);
+        } else if !self.hot.contains_key(&key) {
+            self.insert_cold(key, cluster, now_ns);
+        }
+    }
+
+    fn insert_cold(&mut self, key: u64, cluster: SessionCluster, now_ns: u64) {
+        if !self.cold.contains_key(&key) && self.cold.len() >= MAX_CLUSTER_COLD {
+            let victim = self
+                .cold
+                .iter()
+                .min_by_key(|(&k, c)| {
+                    let expired = now_ns.saturating_sub(c.last_seen_ns) > CLUSTER_TTL_NS;
+                    (!expired, c.last_seen_ns, k)
+                })
+                .map(|(&k, _)| k);
+            if let Some(vk) = victim {
+                self.cold.remove(&vk);
             }
         }
+        self.cold.insert(key, cluster);
     }
 }

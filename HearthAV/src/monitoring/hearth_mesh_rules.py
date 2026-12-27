@@ -886,11 +886,11 @@ def sanitize_unit(value: Any, default: float = 0.0) -> float:
     return min(max(fv, 0.0), 1.0)
 
 
-def _sanitize_temp(value: Any, default: float) -> float:
+def _sanitize_temp(value: Any, default: float, *, hi: float = 120.0) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return default
     fv = float(value)
-    if not math.isfinite(fv) or fv < -20.0 or fv > 150.0:
+    if not math.isfinite(fv) or fv < -20.0 or fv > hi:
         return default
     return fv
 
@@ -1075,8 +1075,8 @@ def shadow_price_lambda(
     else:
         on_ac = bool(telemetry.on_ac)
         soc = sanitize_unit(telemetry.soc_frac, 1.0 if on_ac else 0.80)
-        cpu_t = _sanitize_temp(telemetry.cpu_temp_c, 45.0)
-        nvme_t = _sanitize_temp(telemetry.nvme_temp_c, 38.0)
+        cpu_t = _sanitize_temp(telemetry.cpu_temp_c, 45.0, hi=120.0)
+        nvme_t = _sanitize_temp(telemetry.nvme_temp_c, 38.0, hi=110.0)
         piggy = bool(telemetry.c0_piggyback)
     if on_ac:
         lam = 0.14 if strict_mode else 0.18
@@ -1091,13 +1091,15 @@ def shadow_price_lambda(
 def cue_mi_factor(cue_kind: str, tactic: str = "", plane: str = "") -> float:
     """Return sensor-tactic mutual information factor (1.0..1.6) matching DESIGN_CONTRACT §5.2."""
     if cue_kind == CUE_DEEP_PROBE:
-        return 1.55
+        return 1.55 if plane == PLANE_STATIC else 1.35
     if cue_kind == CUE_MEM_INSPECT:
         return 1.35 if plane in (PLANE_NETWORK, PLANE_KERNEL, PLANE_STATIC, PLANE_DECEPTION) else 1.10
     if cue_kind == CUE_WALL_EGRESS_SCRUTINY:
         return 1.30 if tactic in (TAC_CREDENTIAL, TAC_EXFIL_C2) else 1.10
     if cue_kind == CUE_IMMUNE_PRE_SHADOW:
         return 1.45 if (tactic in (TAC_IMPACT, TAC_DEFENSE_EVASION) or plane == PLANE_DECEPTION) else 1.10
+    if cue_kind == CUE_PROBE_SCAN:
+        return 1.20
     return 1.10
 
 
@@ -1134,7 +1136,12 @@ def compute_evsi_cue(
     diss = sanitize_unit(dissonance, 0.0)
     u_gap = 4.0 * p * (1.0 - p) + 1.40 * u_eff + 0.80 * diss
     target_plane = CUE_TARGET_PLANE.get(cue_kind, "")
-    novelty = 1.0 if ((not target_plane) or (target_plane not in active_planes) or diss > 0.35) else 0.15
+    deep_escalation = cue_kind == CUE_DEEP_PROBE and plane == PLANE_STATIC and ev < 5.0
+    novelty = (
+        1.0
+        if ((not target_plane) or (target_plane not in active_planes) or deep_escalation or diss > 0.35)
+        else 0.15
+    )
     mi = cue_mi_factor(cue_kind, tactic, plane)
     lam_eff = shadow_price_lambda(telemetry, power=power, strict_mode=strict_mode)
     cost = CUE_ENERGY_COST.get(cue_kind, 1.0)

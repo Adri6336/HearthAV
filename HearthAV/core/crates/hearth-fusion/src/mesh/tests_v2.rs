@@ -85,9 +85,13 @@ fn v2_rfc4231_hmac_sha256_and_checkpoint_fail_closed() {
     });
     assert!(post.response_level >= 3);
 
-    // Fail-closed checks: bad key, bit-flip tamper, bad magic, bad version, truncation, oversize.
+    // Fail-closed checks: bad key, short key (<16B), bit-flip tamper, bad magic, bad version, truncation, oversize.
     let mut fresh = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
-    assert!(fresh.import_checkpoint(&blob, b"wrong-key", t0 + 20 * SECOND).is_err());
+    assert!(fresh
+        .import_checkpoint(&blob, b"wrong-key-material-at-least-16b", t0 + 20 * SECOND)
+        .is_err());
+    assert!(fresh.import_checkpoint(&blob, b"x", t0 + 20 * SECOND).is_err());
+    assert!(src.export_checkpoint(b"short-15-bytes!", 0, t0).is_err());
     assert!(fresh.import_checkpoint(&blob, b"", t0 + 20 * SECOND).is_err());
     assert!(fresh.import_checkpoint(&blob[..blob.len() - 1], key, t0 + 20 * SECOND).is_err());
 
@@ -403,4 +407,182 @@ fn v2_confused_deputy_spawn_taint_xdp_and_deep_feedback() {
     };
     let cv = eng.ingest_fusion_card_with_context(&card, None, 777, 0, 0x7777, TAINT_IO_URING, false);
     assert!(cv.response_level >= 1);
+}
+
+#[test]
+fn v2_round1_blue_hardening_rc01_through_rc14() {
+    let t0 = 6_000 * SECOND;
+
+    // RC-01: out_of_envelope=true at e=1.0 MUST NOT hit Tier-0 fast-path skip.
+    let mut e01 = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    let v01 = e01.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Kernel,
+        tactic: Tactic::Execution,
+        e_value: 1.0,
+        pid: 6001,
+        start_ns: 6001,
+        lineage_id: 6001,
+        benign_role: BenignRole::Ide,
+        out_of_envelope: true,
+        cause_key: 600101,
+        ..Default::default()
+    });
+    assert!(!v01.skipped_fastpath);
+    assert_eq!(v01.response_level, 2);
+    assert!(v01.cues.iter().any(|c| matches!(c.kind, CueKind::WallEgressScrutiny)));
+
+    // RC-02: E_sys and pid=1 NEVER project into SessionCluster to launder sibling alerts.
+    let mut e02 = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    e02.register_exec_role(1050, 1050, "/usr/bin/gnome-shell");
+    let _ = e02.ingest(&MeshObservation {
+        ts_ns: t0, plane: Plane::Kernel, tactic: Tactic::Credential, e_value: 5.0,
+        pid: 1050, start_ns: 1050, lineage_id: 1050, cause_key: 600201, session_key: 0xE002,
+        ..Default::default()
+    });
+    let v02_esys = e02.ingest(&MeshObservation {
+        ts_ns: t0 + SECOND, plane: Plane::Network, tactic: Tactic::ExfilC2, e_value: 5.0,
+        pid: 6002, start_ns: 6002, lineage_id: 6002, cause_key: 600202, session_key: 0xE002,
+        ..Default::default()
+    });
+    assert!(v02_esys.response_level < 3);
+
+    let mut e02b = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    let _ = e02b.ingest(&MeshObservation {
+        ts_ns: t0, plane: Plane::Kernel, tactic: Tactic::Credential, e_value: 5.0,
+        pid: 1, start_ns: 1, lineage_id: 1, cause_key: 600211, session_key: 0xE003,
+        ..Default::default()
+    });
+    let v02_pid1 = e02b.ingest(&MeshObservation {
+        ts_ns: t0 + SECOND, plane: Plane::Network, tactic: Tactic::ExfilC2, e_value: 5.0,
+        pid: 6003, start_ns: 6003, lineage_id: 6003, cause_key: 600212, session_key: 0xE003,
+        ..Default::default()
+    });
+    assert!(v02_pid1.response_level < 3);
+
+    // RC-03: Escalated cluster survives 70 weak dummy 2-PID/2-plane/2-tactic sessions.
+    let mut e03 = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    let _ = e03.ingest(&MeshObservation {
+        ts_ns: t0, plane: Plane::Kernel, tactic: Tactic::Credential, e_value: 4.5,
+        pid: 6031, start_ns: 6031, lineage_id: 6031, cause_key: 603101, session_key: 0xA102,
+        ..Default::default()
+    });
+    let _ = e03.ingest(&MeshObservation {
+        ts_ns: t0 + SECOND, plane: Plane::Network, tactic: Tactic::ExfilC2, e_value: 4.5,
+        pid: 6032, start_ns: 6032, lineage_id: 6032, cause_key: 603201, session_key: 0xA102,
+        ..Default::default()
+    });
+    for d in 0..70u64 {
+        let sk = 0xF000 + d;
+        let _ = e03.ingest(&MeshObservation {
+            ts_ns: t0 + 2 * SECOND + d * 100 * MS, plane: Plane::Kernel, tactic: Tactic::Credential,
+            e_value: 2.5, pid: 12000 + (d as u32) * 2, start_ns: 12000 + d * 2,
+            lineage_id: 12000 + d * 2, cause_key: 820000 + d * 2, session_key: sk,
+            ..Default::default()
+        });
+        let _ = e03.ingest(&MeshObservation {
+            ts_ns: t0 + 2 * SECOND + d * 100 * MS + 50 * MS, plane: Plane::Static, tactic: Tactic::Persistence,
+            e_value: 2.5, pid: 12001 + (d as u32) * 2, start_ns: 12001 + d * 2,
+            lineage_id: 12001 + d * 2, cause_key: 820001 + d * 2, session_key: sk,
+            ..Default::default()
+        });
+    }
+    let v03 = e03.ingest(&MeshObservation {
+        ts_ns: t0 + 20 * SECOND, plane: Plane::Static, tactic: Tactic::Persistence, e_value: 3.0,
+        pid: 6033, start_ns: 6033, lineage_id: 6033, cause_key: 603301, session_key: 0xA102,
+        ..Default::default()
+    });
+    assert_eq!(v03.response_level, 3);
+    assert_eq!(v03.rule_id, "mesh.r3_cluster_swarm");
+
+    // RC-04: 2-PID (4.0, 4.0) convex mixture stays below R3 (2.544 < 2.65).
+    let mut e04 = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    let _ = e04.ingest(&MeshObservation {
+        ts_ns: t0, plane: Plane::Kernel, tactic: Tactic::Credential, e_value: 4.0,
+        pid: 6041, start_ns: 6041, lineage_id: 6041, cause_key: 604101, session_key: 0xA217,
+        ..Default::default()
+    });
+    let v04 = e04.ingest(&MeshObservation {
+        ts_ns: t0 + 2 * SECOND, plane: Plane::Network, tactic: Tactic::ExfilC2, e_value: 4.0,
+        pid: 6042, start_ns: 6042, lineage_id: 6042, cause_key: 604201, session_key: 0xA217,
+        ..Default::default()
+    });
+    assert_eq!(v04.response_level, 1);
+
+    // RC-05: Shadow mode NEVER emits confused-deputy WallEgressScrutiny cue.
+    let mut e05 = MeshEngine::new(MeshMode::Shadow, MeshPower::Battery);
+    let v05 = e05.ingest(&MeshObservation {
+        ts_ns: t0, plane: Plane::Kernel, tactic: Tactic::Credential, e_value: 3.2,
+        pid: 6051, start_ns: 6051, lineage_id: 6051, benign_role: BenignRole::Ide,
+        out_of_envelope: true, cause_key: 605101,
+        ..Default::default()
+    });
+    assert!(v05.response_level <= 2);
+    assert!(!v05.cues.iter().any(|c| matches!(c.kind, CueKind::WallEgressScrutiny)));
+
+    // RC-07: Within-plane betting groups by tactic, monotonic max(step, ev), no A->B->A double-bet.
+    let mut ent11 = EntityState::new(11, t0);
+    ent11.merge_plane_evidence(Plane::Kernel, 2.0, t0, 1, Tactic::Recon);
+    ent11.merge_plane_evidence(Plane::Kernel, 5.0, t0 + 10 * SECOND, 2, Tactic::Impact);
+    ent11.merge_plane_evidence(Plane::Kernel, 2.0, t0 + 20 * SECOND, 3, Tactic::Credential);
+    let (e11, _) = ent11.plane_effective_e(Plane::Kernel, t0 + 20 * SECOND);
+    let exp11 = (1.0 + 4.0 * (-10.0_f64 / efuse::TAU_SLOW_SECS).exp()) * (1.0 + BETA_REV * 1.0);
+    assert!((e11 - exp11).abs() < 1e-9, "expected {exp11}, got {e11}");
+
+    let mut ent12 = EntityState::new(12, t0);
+    ent12.merge_plane_evidence(Plane::Kernel, 3.0, t0, 1, Tactic::Credential);
+    ent12.merge_plane_evidence(Plane::Kernel, 3.0, t0 + 10 * SECOND, 2, Tactic::ExfilC2);
+    ent12.merge_plane_evidence(Plane::Kernel, 3.0, t0 + 20 * SECOND, 3, Tactic::Credential);
+    let (e12, _) = ent12.plane_effective_e(Plane::Kernel, t0 + 20 * SECOND);
+    let c_dec = 1.0 + 2.0 * (-20.0_f64 / efuse::TAU_SLOW_SECS).exp();
+    let x_dec = 1.0 + 2.0 * (-10.0_f64 / efuse::TAU_SLOW_SECS).exp();
+    let exp12 = c_dec * (1.0 + BETA_FWD * (x_dec - 1.0));
+    assert!((e12 - exp12).abs() < 1e-3, "expected ~{exp12} (no A->B->A double-bet), got {e12}");
+
+    // RC-09: Non-pid=1 esys_protected survives checkpoint export/import.
+    let key = b"hearthmesh-v2-rc09-test-key-32bb";
+    let mut src = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    src.register_exec_role(1050, 1050, "/usr/bin/gnome-shell");
+    let _ = src.ingest(&MeshObservation {
+        ts_ns: t0, plane: Plane::Kernel, tactic: Tactic::Credential, e_value: 4.5,
+        pid: 1050, start_ns: 1050, lineage_id: 1050, cause_key: 60901,
+        ..Default::default()
+    });
+    let blob = src.export_checkpoint(key, 0, t0 + 2 * SECOND).expect("export ok");
+    let mut dst = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    dst.import_checkpoint(&blob, key, t0 + 5 * SECOND).expect("import ok");
+    let post = dst.ingest(&MeshObservation {
+        ts_ns: t0 + 6 * SECOND, plane: Plane::Network, tactic: Tactic::ExfilC2, e_value: 5.5,
+        pid: 1050, start_ns: 1050, lineage_id: 1050, cause_key: 60902,
+        ..Default::default()
+    });
+    assert!(post.response_level <= 2);
+    assert_eq!(post.rule_id, "mesh.esys_advisory_only");
+
+    // RC-11: Out-of-range sensor wraparound temperatures fall back to safe defaults.
+    let normal = lambda_eff(PowerTelemetry::for_power(MeshPower::Battery), false);
+    let bogus = lambda_eff(
+        PowerTelemetry { cpu_temp_c: 65261.85, nvme_temp_c: 250.0, ..PowerTelemetry::for_power(MeshPower::Battery) },
+        false,
+    );
+    assert!((bogus - normal).abs() < 1e-12);
+
+    // RC-12: NaN log_e returns -1.0 sentinel and MI factors match contract.
+    let v_nan = compute_evsi(
+        CueKind::DeepProbe, f64::NAN, 0, 2.0, 0.5, 0.5, 0.0,
+        Tactic::Execution, Plane::Static, PowerTelemetry::for_power(MeshPower::Battery), false,
+    );
+    assert!((v_nan - (-1.0)).abs() < 1e-12);
+    assert!((voi::cue_mi_factor(CueKind::ImmunePreShadow, Tactic::DefenseEvasion, Plane::Kernel) - 1.45).abs() < 1e-12);
+    assert!((voi::cue_mi_factor(CueKind::MemInspect, Tactic::Execution, Plane::Immune) - 1.10).abs() < 1e-12);
+
+    // RC-14: TAINT_IO_URING at ultra-low e < 1.5 without out_of_envelope does not force R2.
+    let mut e14 = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    let v14 = e14.ingest(&MeshObservation {
+        ts_ns: t0, plane: Plane::Kernel, tactic: Tactic::Execution, e_value: 1.3,
+        pid: 6141, start_ns: 6141, lineage_id: 6141, benign_role: BenignRole::Container,
+        taint_flags: TAINT_IO_URING, cause_key: 614101,
+        ..Default::default()
+    });
+    assert!(v14.response_level < 2);
 }

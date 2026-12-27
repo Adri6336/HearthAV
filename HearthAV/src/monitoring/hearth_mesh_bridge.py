@@ -1061,10 +1061,19 @@ def verify_and_decode_checkpoint(blob: bytes, key: bytes) -> dict[str, Any] | No
     if not isinstance(data, dict):
         return None
     for row in data.get("entities", ()):
-        if not isinstance(row, list) or len(row) != 6:
+        if not isinstance(row, list) or len(row) not in (6, 7):
             return None
-        ek, age_ns, _hc, _hi, _dr, slots_raw = row
-        if not isinstance(ek, int) or isinstance(ek, bool) or ek <= 0 or not isinstance(age_ns, int) or age_ns < 0:
+        if len(row) == 6:
+            ek, age_ns, hc, hi, dr, slots_raw = row
+            esys_p = False
+        else:
+            ek, age_ns, hc, hi, dr, slots_raw, esys_p = row
+        if (
+            not isinstance(ek, int) or isinstance(ek, bool) or ek <= 0
+            or not isinstance(age_ns, int) or isinstance(age_ns, bool) or age_ns < 0
+            or not isinstance(hc, bool) or not isinstance(hi, bool) or not isinstance(dr, bool)
+            or not isinstance(esys_p, bool)
+        ):
             return None
         if not isinstance(slots_raw, list) or len(slots_raw) > CAUSE_RING_SLOTS:
             return None
@@ -1083,30 +1092,37 @@ def verify_and_decode_checkpoint(blob: bytes, key: bytes) -> dict[str, Any] | No
     for row in data.get("inodes", ()):
         if not isinstance(row, list) or len(row) != 7:
             return None
-        ino, age_ns, _src, _ck, ev, pl, tac = row
+        ino, age_ns, src_e, ck, ev, pl, tac = row
         if (
             not isinstance(ino, int) or isinstance(ino, bool) or ino <= 0
             or not isinstance(age_ns, int) or isinstance(age_ns, bool) or age_ns < 0
+            or not isinstance(src_e, int) or isinstance(src_e, bool) or src_e < 0
+            or not isinstance(ck, int) or isinstance(ck, bool) or ck < 0
             or not isinstance(ev, (int, float)) or isinstance(ev, bool) or not math.isfinite(ev)
+            or ev < 1.0 or ev > MAX_PLANE_E
             or pl not in ORTHOGONAL_PLANES or tac not in VALID_TACTICS
         ):
             return None
     for row in data.get("clusters", ()):
         if not isinstance(row, list) or len(row) != 4:
             return None
-        sk, age_ns, _latched, recs = row
+        sk, age_ns, latched, recs = row
         if (
             not isinstance(sk, int) or isinstance(sk, bool) or sk <= 0
             or not isinstance(age_ns, int) or isinstance(age_ns, bool) or age_ns < 0
+            or not isinstance(latched, bool)
             or not isinstance(recs, list) or len(recs) > MAX_CLUSTER_RECORDS
         ):
             return None
         for rr in recs:
             if not isinstance(rr, list) or len(rr) != 6:
                 return None
-            _ck, _pid, pl, tac, le_v, _r_age = rr
+            ck, pid, pl, tac, le_v, r_age = rr
             if (
-                pl not in ORTHOGONAL_PLANES or tac not in VALID_TACTICS
+                not isinstance(ck, int) or isinstance(ck, bool) or ck < 0
+                or not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0
+                or not isinstance(r_age, int) or isinstance(r_age, bool) or r_age < 0
+                or pl not in ORTHOGONAL_PLANES or tac not in VALID_TACTICS
                 or not isinstance(le_v, (int, float)) or isinstance(le_v, bool) or not math.isfinite(le_v)
                 or le_v < 0.0 or le_v > MAX_CLUSTER_CONTRIB_PER_PID
             ):

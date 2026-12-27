@@ -2424,10 +2424,10 @@
     "python_modules": 169,
     "python_tests": 151,
     "rust_docstrings": {
-      "pub_doc": 1261,
-      "pub_total": 2278,
+      "pub_doc": 1267,
+      "pub_total": 2284,
       "rs_files": 221,
-      "rs_loc": 152888,
+      "rs_loc": 153272,
       "rs_mod_doc": 201
     },
     "rust_members": 24,
@@ -4291,7 +4291,7 @@
         "hearth_mesh_bridge",
         "hearth_mesh_rules"
       ],
-      "loc": 1817,
+      "loc": 1884,
       "long_functions": [],
       "name": "hearth_mesh",
       "path": "HearthAV/src/monitoring/hearth_mesh.py",
@@ -4318,7 +4318,7 @@
       "imports": [
         "hearth_mesh_rules"
       ],
-      "loc": 1231,
+      "loc": 1247,
       "long_functions": [],
       "name": "hearth_mesh_bridge",
       "path": "HearthAV/src/monitoring/hearth_mesh_bridge.py",
@@ -4343,7 +4343,7 @@
         "hearth_mesh_bridge"
       ],
       "imports": [],
-      "loc": 1277,
+      "loc": 1284,
       "long_functions": [],
       "name": "hearth_mesh_rules",
       "path": "HearthAV/src/monitoring/hearth_mesh_rules.py",
@@ -19863,19 +19863,19 @@
           "path": "HearthAV/core/crates/hearth-fusion/src/lib.rs"
         },
         {
-          "loc": 560,
+          "loc": 570,
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/checkpoint.rs"
         },
         {
-          "loc": 483,
+          "loc": 517,
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/cluster.rs"
         },
         {
-          "loc": 1234,
+          "loc": 1315,
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/efuse.rs"
         },
         {
-          "loc": 2149,
+          "loc": 2193,
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/mod.rs"
         },
         {
@@ -19883,11 +19883,11 @@
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/tests.rs"
         },
         {
-          "loc": 406,
+          "loc": 588,
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/tests_v2.rs"
         },
         {
-          "loc": 897,
+          "loc": 930,
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/voi.rs"
         },
         {
@@ -19936,7 +19936,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 15179,
+      "loc": 15563,
       "name": "hearth-fusion",
       "path": "HearthAV/core/crates/hearth-fusion",
       "summary": "Local, advisory-only evaluation of a single boot's normalized events."

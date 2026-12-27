@@ -27,6 +27,8 @@ pub const CHECKPOINT_MAX_BYTES: usize = 32_768;
 pub const CHECKPOINT_HEADER_LEN: usize = 32;
 /// HMAC-SHA256 trailer length.
 pub const CHECKPOINT_MAC_LEN: usize = 32;
+/// Minimum required HMAC key length in bytes matching Python (`RC-08`).
+pub const CHECKPOINT_MIN_KEY_LEN: usize = 16;
 /// Maximum payload bytes inside `CHECKPOINT_MAX_BYTES`.
 const MAX_PAYLOAD_LEN: usize = CHECKPOINT_MAX_BYTES - CHECKPOINT_HEADER_LEN - CHECKPOINT_MAC_LEN;
 
@@ -245,8 +247,8 @@ pub(super) fn export_checkpoint(
     boot_offset_ns: u64,
     saved_boottime_ns: u64,
 ) -> Result<Vec<u8>, &'static str> {
-    if key.is_empty() {
-        return Err("empty checkpoint key");
+    if key.len() < CHECKPOINT_MIN_KEY_LEN {
+        return Err("checkpoint key must be >= 16 bytes");
     }
     let mut payload = Vec::with_capacity(4096);
 
@@ -265,7 +267,12 @@ pub(super) fn export_checkpoint(
             .filter(|s| s.cause_key != 0 && s.peak_e.is_finite() && s.peak_e > 1.05 && s.plane < PLANE_COUNT as u8)
             .collect();
         slots.truncate(CAUSE_RING_SLOTS);
-        if slots.is_empty() && !ent.hard_canary && !ent.hard_integrity && !ent.discount_revoked {
+        if slots.is_empty()
+            && !ent.hard_canary
+            && !ent.hard_integrity
+            && !ent.discount_revoked
+            && !ent.esys_protected
+        {
             continue;
         }
         let rec_len = 18 + slots.len() * 27;
@@ -276,7 +283,8 @@ pub(super) fn export_checkpoint(
         let flags = u8::from(ent.hard_canary)
             | (u8::from(ent.hard_integrity) << 1)
             | (u8::from(ent.discount_revoked) << 2)
-            | (u8::from(ent.latched) << 3);
+            | (u8::from(ent.latched) << 3)
+            | (u8::from(ent.esys_protected) << 4);
         ent_bytes.extend_from_slice(&ent.entity_key.to_le_bytes());
         ent_bytes.extend_from_slice(&ent.last_seen_ns.to_le_bytes());
         ent_bytes.push(flags);
@@ -384,8 +392,8 @@ pub(super) fn import_checkpoint(
     key: &[u8],
     now_boottime_ns: u64,
 ) -> Result<(), &'static str> {
-    if key.is_empty() {
-        return Err("empty checkpoint key");
+    if key.len() < CHECKPOINT_MIN_KEY_LEN {
+        return Err("checkpoint key must be >= 16 bytes");
     }
     if blob.len() < CHECKPOINT_HEADER_LEN + CHECKPOINT_MAC_LEN || blob.len() > CHECKPOINT_MAX_BYTES {
         return Err("checkpoint bad size");
@@ -434,6 +442,7 @@ pub(super) fn import_checkpoint(
         ent.hard_integrity = (flags & 2) != 0;
         ent.discount_revoked = (flags & 4) != 0;
         ent.latched = (flags & 8) != 0;
+        ent.esys_protected = (flags & 16) != 0;
         for sidx in 0..slot_count {
             let ck = r.u64()?;
             let peak_e = r.f64_pos(false)?;
@@ -454,6 +463,7 @@ pub(super) fn import_checkpoint(
                     tactics_mask,
                     seq: (sidx + 1) as u16,
                     plane: plane_u8,
+                    primary_tactic: 0xFF,
                 };
             }
         }

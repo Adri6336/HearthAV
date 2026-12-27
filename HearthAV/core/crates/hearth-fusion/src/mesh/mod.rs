@@ -1425,21 +1425,39 @@ impl MeshEngine {
             dissonance: obs.dissonance,
             tactic: obs.tactic,
         };
-        let mut emit = |gov: &mut VoiGovernor, kind: CueKind, ent: &mut EntityState, critical: bool| {
-            if let Some(c) = gov.try_emit_evsi(
-                kind, log_e, &evsi, ent, voi_ts, obs.plane, obs.pid, lin, obs.artifact_ino,
-                obs.peer_hash, critical, strict_mode,
+        let gain = log_e.max(
+            if obs.e_value.is_finite() && obs.e_value >= 0.0 {
+                obs.e_value.min(1000.0)
+            } else {
+                1.0
+            }
+            .max(1.0)
+            .ln(),
+        );
+        let mut emit = |gov: &mut VoiGovernor,
+                        kind: CueKind,
+                        ent: &mut EntityState,
+                        critical: bool,
+                        bypass_evsi: bool| {
+            if let Some(c) = gov.try_emit_evsi_opt(
+                kind, gain, &evsi, ent, voi_ts, obs.plane, obs.pid, lin, obs.artifact_ino,
+                obs.peer_hash, critical, bypass_evsi, strict_mode,
             ) {
                 cues.push(c);
             }
         };
 
-        if confused_deputy_revoked && obs.pid > 1 {
-            emit(&mut self.voi, CueKind::WallEgressScrutiny, ent, false);
-            emit(&mut self.voi, CueKind::MemInspect, ent, false);
+        if confused_deputy_revoked
+            && matches!(self.mode, MeshMode::Adaptive | MeshMode::Strict)
+            && !ent.esys_protected
+        {
+            emit(&mut self.voi, CueKind::WallEgressScrutiny, ent, false, true);
+            if obs.pid > 1 {
+                emit(&mut self.voi, CueKind::MemInspect, ent, false, true);
+            }
         }
         if matches!(obs.plane, Plane::Intent) && obs.e_value >= 3.5 && obs.peer_hash > 0 {
-            emit(&mut self.voi, CueKind::WallWatchIoc, ent, false);
+            emit(&mut self.voi, CueKind::WallWatchIoc, ent, false, false);
         }
         // Check LIVE analytical plane evidence (> 1.15) on the entity's own clock!
         let mem_already_present = ent.plane_effective_e(Plane::Memory, ent_ts).0 > 1.15;
@@ -1451,34 +1469,34 @@ impl MeshEngine {
                     && obs.e_value >= 3.8)
                 || (matches!(obs.plane, Plane::Deception) && obs.e_value >= 4.5));
         if should_cue_mem {
-            emit(&mut self.voi, CueKind::MemInspect, ent, false);
+            emit(&mut self.voi, CueKind::MemInspect, ent, false, false);
             if strict_mode && matches!(obs.plane, Plane::Static | Plane::Kernel) {
-                emit(&mut self.voi, CueKind::WallEgressScrutiny, ent, false);
+                emit(&mut self.voi, CueKind::WallEgressScrutiny, ent, false, false);
             }
         }
         if matches!(obs.plane, Plane::Deception) && obs.e_value >= 4.5 && obs.pid > 1 {
-            emit(&mut self.voi, CueKind::WallEgressScrutiny, ent, false);
-            emit(&mut self.voi, CueKind::ProbeScan, ent, false);
+            emit(&mut self.voi, CueKind::WallEgressScrutiny, ent, false, false);
+            emit(&mut self.voi, CueKind::ProbeScan, ent, false, false);
         }
         let has_static = ent.plane_effective_e(Plane::Static, ent_ts).0 > 1.15;
         let has_decep = ent.plane_effective_e(Plane::Deception, ent_ts).0 > 1.15;
         if (has_static && has_decep && log_e >= 2.0)
             || (level >= 2 && matches!(obs.tactic, Tactic::Impact))
         {
-            emit(&mut self.voi, CueKind::ImmunePreShadow, ent, false);
+            emit(&mut self.voi, CueKind::ImmunePreShadow, ent, false, false);
         }
         if matches!(obs.plane, Plane::Immune) && obs.e_value >= 5.0 {
             if obs.pid > 1 {
-                emit(&mut self.voi, CueKind::WallEgressHold, ent, true);
+                emit(&mut self.voi, CueKind::WallEgressHold, ent, true, false);
             }
             if obs.artifact_ino > 0 {
-                emit(&mut self.voi, CueKind::ProbeScan, ent, false);
+                emit(&mut self.voi, CueKind::ProbeScan, ent, false, false);
             }
         }
         if matches!(obs.plane, Plane::Static)
             && ((1.0..5.0).contains(&obs.e_value) || obs.artifact_ino > 0)
         {
-            emit(&mut self.voi, CueKind::DeepProbe, ent, false);
+            emit(&mut self.voi, CueKind::DeepProbe, ent, false, false);
         }
         cues
     }
@@ -1555,11 +1573,12 @@ impl MeshEngine {
             1.0
         };
 
-        // Tier-0 Quiescent Fast-Path Skip (Attentional Cascade)
+        // Tier-0 Quiescent Fast-Path Skip (Attentional Cascade; never skip out_of_envelope `RC-01`).
         if e_raw <= 1.25
             && !obs.hard_invariant
             && matches!(obs.edge_kind, EdgeKind::None)
             && !obs.telemetry_loss
+            && !obs.out_of_envelope
         {
             self.fastpath_skipped = self.fastpath_skipped.saturating_add(1);
             return MeshVerdict {
@@ -1697,7 +1716,7 @@ impl MeshEngine {
         );
         let confused_deputy_trigger = is_deputy_role
             && (obs.out_of_envelope
-                || (obs.taint_flags & TAINT_IO_URING) != 0
+                || ((obs.taint_flags & TAINT_IO_URING) != 0 && e_raw >= 1.5)
                 || (matches!(obs.plane, Plane::Kernel)
                     && matches!(obs.tactic, Tactic::Credential)
                     && e_raw >= 3.0
@@ -1722,10 +1741,20 @@ impl MeshEngine {
             || third_plane_compromise;
         let allow_role_discount = !exempt_from_discount && (obs_has_role || pre_planes < 2);
 
-        let e_eff = if allow_role_discount {
+        let e_base = if allow_role_discount {
             1.0 + (e_raw - 1.0).max(0.0) * role.discount()
         } else {
             e_raw
+        };
+        // Anchor-bounded calibrator (`[0.85, 1.15]`, default `1.0`; never scales hard invariants `RC-14`).
+        let cal_exempt = obs.hard_invariant
+            || matches!(obs.plane, Plane::Integrity)
+            || (matches!(obs.plane, Plane::Deception) && obs.verified_trap);
+        let e_eff = if !cal_exempt && e_base > 1.0 {
+            let mult = self.calibrator.multiplier(obs.plane as u8);
+            1.0 + (e_base - 1.0) * mult
+        } else {
+            e_base
         };
 
         if is_hard_integrity {
@@ -1746,30 +1775,23 @@ impl MeshEngine {
         } else {
             0
         };
-        ent.merge_plane_with_tmask(obs.plane, e_eff, ent_ts, obs.cause_key, obs_tmask);
+        ent.merge_plane_with_tmask_and_primary(
+            obs.plane,
+            e_eff,
+            ent_ts,
+            obs.cause_key,
+            obs_tmask,
+            obs.tactic as u8,
+        );
 
-        let (log_e, active_mask, tactic_count) = ent.compute_fusion(ent_ts);
-        ent.active_planes_cached = active_mask.count_ones() as u8;
-        ent.peak_log_e_q = ent
-            .peak_log_e_q
-            .max((log_e.clamp(0.0, 60.0) * 1000.0) as u16);
-
+        let (mut log_e, mut active_mask, mut tactic_count) = ent.compute_fusion(ent_ts);
         let (r1_thresh, _, r3_thresh, _) = self.mode.thresholds();
-        let promote = log_e >= r1_thresh
-            || ent.active_planes_cached >= 2
-            || ent.hard_integrity
-            || ent.hard_canary
-            || confused_deputy_trigger;
         let (mut level, mut rule_id) = ent.select_response(self.mode, log_e, active_mask);
-        if confused_deputy_trigger && !matches!(self.mode, MeshMode::Shadow) && !ent.esys_protected
-            && level < 2
-        {
-            level = 2;
-            rule_id = "mesh.r2_defensive_prep";
-        }
-        // CTEG-2 SessionCluster swarm projection (high-salience tactics only, e_eff >= 2.2).
-        if obs.session_key != 0 {
-            let escalated = self.clusters.record_and_evaluate(
+
+        // CTEG-2 SessionCluster swarm projection (high-salience tactics only, e_eff >= 2.2,
+        // never projecting `pid <= 1` or `esys_protected` processes `RC-02`).
+        if obs.session_key != 0 && obs.pid > 1 && !ent.esys_protected {
+            if let Some(summary) = self.clusters.record_and_evaluate(
                 obs.session_key,
                 obs.plane,
                 obs.tactic,
@@ -1780,17 +1802,39 @@ impl MeshEngine {
                 obs.cause_key,
                 ent_ts,
                 r3_thresh,
-            );
-            if escalated.is_some()
-                && matches!(self.mode, MeshMode::Adaptive | MeshMode::Strict)
-                && !ent.esys_protected
-                && !ent.hard_integrity
-                && level < 3
-            {
-                level = 3;
-                rule_id = "mesh.r3_cluster_swarm";
+            ) {
+                if matches!(self.mode, MeshMode::Adaptive | MeshMode::Strict)
+                    && !ent.hard_integrity
+                {
+                    // Unify MeshVerdict fields identically with Python (`RC-04`).
+                    log_e = log_e.max(summary.cluster_log_e);
+                    active_mask |= summary.planes_mask;
+                    tactic_count = tactic_count.max(summary.tactic_count);
+                    if level < 3 {
+                        level = 3;
+                        rule_id = "mesh.r3_cluster_swarm";
+                    }
+                }
             }
         }
+        if confused_deputy_trigger
+            && !matches!(self.mode, MeshMode::Shadow)
+            && !ent.esys_protected
+            && level < 2
+        {
+            level = 2;
+            rule_id = "mesh.r2_defensive_prep";
+        }
+        ent.active_planes_cached = active_mask.count_ones() as u8;
+        ent.peak_log_e_q = ent
+            .peak_log_e_q
+            .max((log_e.clamp(0.0, 60.0) * 1000.0) as u16);
+        let promote = log_e >= r1_thresh
+            || ent.active_planes_cached >= 2
+            || level >= 2
+            || ent.hard_integrity
+            || ent.hard_canary
+            || confused_deputy_trigger;
         let mut cues = self.emit_surgical_cues(
             obs,
             &mut ent,
