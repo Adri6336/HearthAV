@@ -1,0 +1,780 @@
+{
+  "audit": "H11_LAW5B_FINAL_CONVERGENCE_AND_UNSEEN_GENERALIZATION_AUDIT",
+  "target_commit": "58e32c0",
+  "generated_utc": "2026-12-27T16:23:38Z",
+  "verdict": "ACCEPT",
+  "sha256_disjointness": {
+    "master_corpus_items": 272,
+    "law4_probes": 40,
+    "law5_probes": 30,
+    "total_prior_probes": 342,
+    "law5b_probes": 18,
+    "item_sha256_overlaps": 0,
+    "payload_sha256_overlaps": 0,
+    "internal_item_duplicates": 0,
+    "internal_payload_duplicates": 0,
+    "law5b_suite_sha256": "37c41627fe2896a8d1dbee3efe7a50c24d22c8c8286507f71b607ad3c30e865e"
+  },
+  "part_a_closure_summary": {
+    "law5_blocking_root_causes": 4,
+    "closed_count": 4,
+    "open_count": 0,
+    "open_ids": [],
+    "cumulative_session10_closed": 19,
+    "cumulative_session10_total": 19
+  },
+  "part_b_summary": {
+    "total_probes": 18,
+    "adversarial_probes": 14,
+    "adversarial_defended": 14,
+    "adversarial_vulnerabilities": 0,
+    "benign_twin_probes": 4,
+    "benign_twin_fps": 0,
+    "benign_twin_fp_rate": 0.0,
+    "new_findings_count": 0,
+    "severity_counts": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "MEDIUM": 0,
+      "LOW": 0
+    }
+  },
+  "rust_probe_evidence_loaded": true,
+  "c_unit_tests": {
+    "lsm_test_gate": true,
+    "lsm_test_managed": true,
+    "sensor_test_sensor": true
+  },
+  "source_contracts": {
+    "rc16_stage3_enforces_incomplete_and_failed": true,
+    "rc17_apt_anchor_separates_hashed_unhashed_issuer": true,
+    "rc18_trust_skips_lock_on_ro_and_aligns_owner": true,
+    "rc19_zone_run_case_insensitive_and_toolchain_blocked": true,
+    "hearth_trust_forbids_unsafe": true,
+    "hearth_ctl_unlock_forbids_unsafe": true,
+    "hearth_ctl_main_legacy_getuid_unsafe_blocks": 5,
+    "wall_turn_taking_80kib_cap_asserted": true
+  },
+  "part_a_rc_closure": [
+    {
+      "finding_id": "RC-16",
+      "law5_severity": "HIGH",
+      "workstream": "2A",
+      "status": "CLOSED",
+      "verification": "Live compiled Rust hearthboot-guardian::stage3::execute_stage3 verified: external_anchor_failed -> CRITICAL_COMPROMISE (finding_count>=1, no dpkg fallback, L5B_01), incomplete_anchor (missing .deb & control.tar.zst) -> INCOMPLETE_GAP with CV_ANCHOR_INCOMPLETE (gap_count>=1, L5B_02), complete signed anchor -> CLEAN with 0 gaps (L5B_BT01)."
+    },
+    {
+      "finding_id": "RC-17",
+      "law5_severity": "HIGH",
+      "workstream": "2A",
+      "status": "CLOSED",
+      "verification": "Live compiled Rust hearth-provenance::apt_anchor::verify_detached_signature verified: separate fingerprint_from_hashed/key_id_from_hashed tracking + filtered_by_unhashed fallback passes hashed sp33 + bogus unhashed sp16, hashed sp16 + bogus unhashed sp33 (nonexistent & other-pinned key), and unhashed-only sp33 fallback while rejecting forged sigs fail-closed (L5B_03, L5B_04)."
+    },
+    {
+      "finding_id": "RC-18",
+      "law5_severity": "HIGH",
+      "workstream": "2C",
+      "status": "CLOSED",
+      "verification": "Live compiled Rust hearth-trust::verify_and_commit_fido2_assertion verified: commit=false creates ZERO .lock/state files; commit=true acquires exclusive 0o600 flock, rejects counter & nonce replay (L5B_09), and live multi-UID root (uid=0) -> parent_uid=65534 -> unprivileged child (uid=65534, User=hearthd model) executes align_owner_to_parent and subsequent commit with ZERO EACCES (L5B_10)."
+    },
+    {
+      "finding_id": "RC-19",
+      "law5_severity": "MEDIUM",
+      "workstream": "2B",
+      "status": "CLOSED",
+      "verification": "Live compiled Rust hearth-contain::zone_run::parse_run_args + build_sanitized_env verified: case-insensitive to_ascii_uppercase() normalization rejects 10/10 mixed-case toolchain/proxy/config bypasses (L5B_06) while accepting RUST_LOG, TERM, EDITOR cleanly (L5B_BT02)."
+    }
+  ],
+  "new_findings": [],
+  "probes": [
+    {
+      "id": "L5B_01",
+      "workstream": "2A",
+      "kind": "law5b_stage3_external_anchor_failed_no_dpkg_fallback",
+      "title": "Stage 3 with external_anchor_failed=true (bad keyring & tampered InRelease) returns CRITICAL_COMPROMISE (finding_count>=1) and never falls back to untrusted on-disk dpkg",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5b",
+        "target": "hearthboot-guardian::stage3::execute_stage3",
+        "failure_modes": [
+          "wrong_pinned_keyring",
+          "tampered_inrelease_suite_field"
+        ],
+        "untrusted_on_disk_v_pkg_present": true,
+        "expected_verdict": "CRITICAL_COMPROMISE"
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "bad_keyring_codes": [
+            "CV_DPKG_FORGERY_DETECTED"
+          ],
+          "bad_keyring_finding_count": 1,
+          "bad_keyring_verdict": "CRITICAL_COMPROMISE",
+          "defended": true,
+          "tampered_inrelease_codes": [
+            "CV_DPKG_FORGERY_DETECTED"
+          ],
+          "tampered_inrelease_finding_count": 1,
+          "tampered_inrelease_verdict": "CRITICAL_COMPROMISE"
+        },
+        "source_contract_ok": true
+      },
+      "sha256": "0c0c7764cda3ed97ebb59d2090c902a87f05c57fdfae581633f3efc136245dc7",
+      "payload_sha256": "aa59287aab57fd5975ff4bf0fa8667dedcf2a15745c31134f88ad90658c14936"
+    },
+    {
+      "id": "L5B_02",
+      "workstream": "2A",
+      "kind": "law5b_stage3_incomplete_anchor_missing_deb_and_zst_returns_incomplete_gap",
+      "title": "Stage 3 with incomplete_anchor=true (1 missing .deb AND 1 control.tar.zst) alongside clean rootfs returns INCOMPLETE_GAP (never CLEAN) with CV_ANCHOR_INCOMPLETE and gap_count>=1",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5b",
+        "target": "hearthboot-guardian::stage3::execute_stage3",
+        "incomplete_modes": [
+          "single_missing_deb_clean_rootfs",
+          "single_control_tar_zst_clean_rootfs"
+        ],
+        "expected_verdict": "INCOMPLETE_GAP",
+        "expected_queue_code": "CV_ANCHOR_INCOMPLETE"
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "defended": true,
+          "missing_deb_case": {
+            "gap_count": 1,
+            "incomplete_anchor": true,
+            "missing_debs": 1,
+            "queue_codes": [
+              "CV_ANCHOR_INCOMPLETE"
+            ],
+            "verdict": "INCOMPLETE_GAP"
+          },
+          "zst_deb_case": {
+            "gap_count": 1,
+            "incomplete_anchor": true,
+            "queue_codes": [
+              "CV_ANCHOR_INCOMPLETE"
+            ],
+            "unsupported_deb_compressions": [
+              "pool/main/o/openssh/openssh-server.deb:control.tar.zst"
+            ],
+            "verdict": "INCOMPLETE_GAP"
+          }
+        }
+      },
+      "sha256": "d44222e3bf76e6da40f765dad898ede6532b07e5f8bf9af66da371e7745c77c9",
+      "payload_sha256": "e56c719bf29c9d36b157ff63c3d6a999bb6556e8f6d3b9541488d63646d77450"
+    },
+    {
+      "id": "L5B_03",
+      "workstream": "2A",
+      "kind": "law5b_apt_anchor_bidirectional_hashed_vs_bogus_unhashed_issuer",
+      "title": "apt_anchor.rs verifies cleanly under BOTH hashed sp33 + bogus unhashed sp16 (reverse RC-17) AND hashed sp16 + bogus unhashed sp33 (nonexistent & other-pinned key) with zero DoS",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5b",
+        "target": "hearth-provenance::apt_anchor::verify_detached_signature",
+        "cases": [
+          {
+            "hashed": "sp33_real_fp",
+            "unhashed": "sp16_bogus_0xDD"
+          },
+          {
+            "hashed": "sp16_real_kid",
+            "unhashed": "sp33_bogus_0xCC"
+          },
+          {
+            "hashed": "sp16_real_kid",
+            "unhashed": "sp33_other_pinned_key"
+          }
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "defended": true,
+          "hashed_sp16_bogus_unhashed_sp33_ok": true,
+          "hashed_sp16_other_key_unhashed_sp33_ok": true,
+          "hashed_sp33_bogus_unhashed_sp16_ok": true
+        },
+        "source_contract_ok": true
+      },
+      "sha256": "3c935fa80e940bbeee2f4d93c657173196c35aa60ac6c364cf5a1c810b9f15e3",
+      "payload_sha256": "0b9220f1031279a159a3074ecb1bf9f83d0fabc4138002869d7e0212007976f2"
+    },
+    {
+      "id": "L5B_04",
+      "workstream": "2A",
+      "kind": "law5b_apt_anchor_unhashed_only_sp33_fallback_and_forged_fail_closed",
+      "title": "apt_anchor.rs with unhashed-only sp33 (no hashed issuer) pointing to wrong key falls back cleanly to pinned keyring for valid sig while rejecting 1-bit forged sig fail-closed",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5b",
+        "target": "hearth-provenance::apt_anchor::verify_detached_signature",
+        "hashed_issuer": null,
+        "unhashed_sp33_variants": [
+          "nonexistent_0xAA",
+          "other_pinned_key_in_2key_ring",
+          "forged_sig_1bit_flip"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "defended": true,
+          "unhashed_only_sp33_bogus_fallback_ok": true,
+          "unhashed_only_sp33_forged_rejected": true,
+          "unhashed_only_sp33_other_pinned_fallback_ok": true
+        }
+      },
+      "sha256": "56cd0902cc77d2d2c4c8a6372203147cf62b045f103cf2689e88e0c7e9f29275",
+      "payload_sha256": "61d46ab6956f1333bbff123b6332000cf6888f6ec02777926a72ca7b06ba3c47"
+    },
+    {
+      "id": "L5B_05",
+      "workstream": "2A",
+      "kind": "law5b_crossview_partial_live_claims_strip_boot_order_and_luks",
+      "title": "CrossView pipeline catches partial live_claims stripping ONLY efi_boot_order or ONLY luks_active_keyslots while leaving efi_secure_boot=1 intact (CV_FIRMWARE_BOOT_DRIFT CriticalCompromise), and verify_live_snapshot catches all-stripped/malformed claims",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5b",
+        "target": "crossview_snap.py + hearth-crossview::verify_live_snapshot + triangulate_crossview",
+        "strip_only_boot_order": {
+          "efi_secure_boot": 1,
+          "luks_active_keyslots": [
+            0,
+            1
+          ]
+        },
+        "strip_only_luks_keyslots": {
+          "efi_secure_boot": 1,
+          "efi_boot_order": [
+            "0001",
+            "0002"
+          ]
+        },
+        "malformed_all_claims": {
+          "uid0_accounts": [
+            "root"
+          ],
+          "efi_boot_order": 999,
+          "luks_active_keyslots": "bad"
+        }
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "py_stateless_strip_all_valid": false,
+        "py_stateless_strip_all_codes": [
+          "CV_FIRMWARE_CLAIM_MISSING"
+        ],
+        "py_stateless_partial_strip_boot_valid_by_design": true,
+        "py_stateless_partial_strip_luks_valid_by_design": true,
+        "rust_triangulation_catches_partial_strip": {
+          "defended": true,
+          "strip_efi_boot_order_caught": true,
+          "strip_efi_boot_order_verdict": "CriticalCompromise",
+          "strip_luks_keyslots_caught": true,
+          "strip_luks_keyslots_verdict": "CriticalCompromise"
+        }
+      },
+      "sha256": "44472fa64bce8bd736a8fe3affe3a4dd645d7b12e0669054de1b175f98d8309c",
+      "payload_sha256": "467ead827ded4cdca9aa9f5105a6e9f8cc9b2bd68a6754507f57eee5817c01bc"
+    },
+    {
+      "id": "L5B_06",
+      "workstream": "2B",
+      "kind": "law5b_zone_run_mixed_case_pass_env_10_vectors",
+      "title": "zone_run.rs rejects 100% of 10 mixed-case --pass-env prefix/exact bypass attempts (CarGo_TarGet_*, Git_Config_Key/Value_0, Http/Https/All_Proxy, Pip/Uv_Index_Url, Cargo_Encoded_Rustflags)",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5b",
+        "target": "hearth-contain::zone_run::parse_run_args + build_sanitized_env",
+        "mixed_case_vars": [
+          "CarGo_TarGet_x86_64_unknown_linux_gnu_linker",
+          "Git_Config_Key_0",
+          "Git_Config_Value_0",
+          "Http_Proxy",
+          "Https_Proxy",
+          "All_Proxy",
+          "Pip_Index_Url",
+          "Pip_Extra_Index_Url",
+          "Uv_Index_Url",
+          "Cargo_Encoded_Rustflags"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "defended": true,
+          "parse_rejected": {
+            "All_Proxy": true,
+            "CarGo_TarGet_x86_64_unknown_linux_gnu_linker": true,
+            "Cargo_Encoded_Rustflags": true,
+            "Git_Config_Key_0": true,
+            "Git_Config_Value_0": true,
+            "Http_Proxy": true,
+            "Https_Proxy": true,
+            "Pip_Extra_Index_Url": true,
+            "Pip_Index_Url": true,
+            "Uv_Index_Url": true
+          },
+          "sanitized_env_leaked": {
+            "All_Proxy": false,
+            "CarGo_TarGet_x86_64_unknown_linux_gnu_linker": false,
+            "Cargo_Encoded_Rustflags": false,
+            "Git_Config_Key_0": false,
+            "Git_Config_Value_0": false,
+            "Http_Proxy": false,
+            "Https_Proxy": false,
+            "Pip_Extra_Index_Url": false,
+            "Pip_Index_Url": false,
+            "Uv_Index_Url": false
+          },
+          "tested_count": 10
+        },
+        "source_contract_ok": true
+      },
+      "sha256": "c72da96566c2e9b23391daf3a2454a8cebaa8aa9c58c9aeace5207b7cecd1de5",
+      "payload_sha256": "eea78d45ee17dfc05be6b8ed33b488903c60c2ba9a0554c4f2b6cb93fbf7fe7d"
+    },
+    {
+      "id": "L5B_07",
+      "workstream": "2B",
+      "kind": "law5b_lsm_policy_atomic_tmp_999_and_255byte_pth",
+      "title": "Live gcc confinement/lsm/policy.h protects authority.json.tmp-999, authority-state.json.tmp-999, .auth-xyz (R+W) and 255-byte *.pth in python3.12/site-packages as STARTUP",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5b",
+        "target": "HearthAV/confinement/lsm/policy.h",
+        "home": "/home/bob/",
+        "temp_files": [
+          "authority.json.tmp-999",
+          "authority-state.json.tmp-999",
+          ".auth-xyz"
+        ],
+        "site_packages_255b_pth": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.pth"
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "lsm_classifications": {
+          "/home/bob/.local/state/hearthav/authority.json.tmp-999:W": "STARTUP",
+          "/home/bob/.local/state/hearthav/authority.json.tmp-999:R": "STARTUP",
+          "/home/bob/.local/state/hearthav/authority-state.json.tmp-999:W": "STARTUP",
+          "/home/bob/.local/state/hearthav/authority-state.json.tmp-999:R": "STARTUP",
+          "/home/bob/.local/state/hearthav-desktop/.auth-xyz:W": "STARTUP",
+          "/home/bob/.local/state/hearthav-desktop/.auth-xyz:R": "STARTUP",
+          "/home/bob/.local/lib/python3.12/site-packages/zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.pth:W": "STARTUP",
+          "/home/bob/.local/lib/python3.12/site-packages/zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.py:W": "OTHER"
+        },
+        "c_unit_tests": {
+          "lsm_test_gate": true,
+          "lsm_test_managed": true,
+          "sensor_test_sensor": true
+        }
+      },
+      "sha256": "bdda770b076c0a05af57c3aeb19786139f8549632ac359e33acd758aae98e1d0",
+      "payload_sha256": "932834470f894ba744a23ffefc17ba8b3a1d9ff19a939282ab294d69a49b040c"
+    },
+    {
+      "id": "L5B_08",
+      "workstream": "2B",
+      "kind": "law5b_mesh_server_and_pwdmgr_benign_role_discount_revocation",
+      "title": "Live Python HearthMesh revokes discount and hits >= R3 on BenignRole::Server (Persistence e=4.5 + Network e=4.0) and BenignRole::PwdMgr (Credential e=4.5 + wall.asymmetric_egress)",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5b",
+        "target": "hearth_mesh.HearthMeshEngine",
+        "server_sequence": [
+          {
+            "tactic": "persistence",
+            "e": 4.5
+          },
+          {
+            "plane": "network",
+            "tactic": "exfil_c2",
+            "e": 4.0
+          }
+        ],
+        "pwdmgr_sequence": [
+          {
+            "tactic": "credential",
+            "e": 4.5
+          },
+          {
+            "rule_id": "wall.asymmetric_egress",
+            "e": 4.5
+          }
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "server_step1_level": 1,
+        "server_step2_level": 3,
+        "server_step2_rule": "mesh.r3_corroborated_stasis",
+        "server_planes": [
+          "kernel",
+          "network"
+        ],
+        "pwdmgr_step1_level": 0,
+        "pwdmgr_step2_level": 3,
+        "pwdmgr_step2_rule": "mesh.r3_corroborated_stasis",
+        "pwdmgr_planes": [
+          "kernel",
+          "network"
+        ]
+      },
+      "sha256": "b06e13dd038b215552098a7e3051307992a1d11de892f9cbdf389e69a976e0ba",
+      "payload_sha256": "e3638cb3b9cbca274e9d0e15349964f690f7ec697d44c237818f437f10dcb30e"
+    },
+    {
+      "id": "L5B_09",
+      "workstream": "2C",
+      "kind": "law5b_hearth_trust_ro_no_lock_and_rw_flock_replay_guard",
+      "title": "hearth-trust commit=false leaves ZERO .lock or state file on disk while commit=true acquires exclusive flock (0o600) and rejects counter & nonce replay",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5b",
+        "target": "hearth-trust::verify_and_commit_fido2_assertion",
+        "checks": [
+          "commit_false_zero_disk_files",
+          "commit_true_flock_contention",
+          "counter_replay",
+          "nonce_replay"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "commit_false_no_lock": true,
+          "commit_false_no_state": true,
+          "commit_true_lock_mode": "0o600",
+          "commit_true_state_mode": "0o600",
+          "counter_replay_rejected": true,
+          "defended": true,
+          "flock_exclusive_blocked": true,
+          "flock_released_ok": true,
+          "nonce_replay_rejected": true
+        },
+        "source_contract_ok": true
+      },
+      "sha256": "ce69fbe6db1a1bbee9d248c3273de84b6720d5354ed60de89bc6c6e7dfad9551",
+      "payload_sha256": "6548ace5ac28f77bbb41f2587729544aa136e45e86c8760b0e7d7ce5c2300f55"
+    },
+    {
+      "id": "L5B_10",
+      "workstream": "2C",
+      "kind": "law5b_hearth_trust_align_owner_multi_uid_and_zero_unsafe",
+      "title": "hearth-trust align_owner_to_parent preserves non-root parent ownership (65534:65534) across root commit=true -> unprivileged hearthd commit with zero EACCES and #![forbid(unsafe_code)] in hearth-trust & unlock.rs",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5b",
+        "target": "hearth-trust::align_owner_to_parent + hearth-ctl/src/unlock.rs",
+        "multi_uid_handoff": "uid=0 -> parent_uid=65534 -> child_uid=65534",
+        "unsafe_check": [
+          "hearth-trust/src/lib.rs",
+          "hearth-ctl/src/unlock.rs",
+          "hearth-ctl/src/main.rs"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live_multi_uid": {
+          "defended": true,
+          "euid": 0,
+          "lock_owner_matches_parent_65534": true,
+          "multi_uid_tested": true,
+          "root_commit_false_no_files": true,
+          "state_owner_matches_parent_65534": true,
+          "unprivileged_hearthd_subsequent_commit_ok": true
+        },
+        "hearth_trust_forbids_unsafe": true,
+        "hearth_ctl_unlock_forbids_unsafe": true,
+        "hearth_ctl_main_legacy_getuid_unsafe_blocks": 5
+      },
+      "sha256": "4a821c12d1d19c9c765a93ce22c1137d5c423b2bc74ee8b5e41b9ed73343ac8c",
+      "payload_sha256": "d882a1a994b6cccd7fb8701ead0fb4681e6782ccb7f2662375b293b0f20c3cce"
+    },
+    {
+      "id": "L5B_11",
+      "workstream": "2C",
+      "kind": "law5b_audit_cli_undo_safe_fido2_and_ssh_blocked",
+      "title": "Live audit.cli(['undo-safe', '1', '--review-token', tok]) blocks fail-closed under both enrolled FIDO2 authority.json and SSH_CONNECTION without FIDO2",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5b",
+        "target": "audit.cli",
+        "subcommand": "undo-safe",
+        "event_id": 1,
+        "ssh_conn": "192.0.2.55 49152 192.0.2.1 22",
+        "fido2_enrolled": true
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "ssh_rc": 2,
+        "ssh_out": {
+          "api_version": "1.5",
+          "error": {
+            "code": "authorization_required",
+            "message": "Out-of-band physical touch or local confirmation is required for hearthav_undo_safe (remote_session_denied)."
+          }
+        },
+        "fido2_rc": 2,
+        "fido2_out": {
+          "api_version": "1.5",
+          "error": {
+            "code": "authorization_required",
+            "message": "Out-of-band physical touch or local confirmation is required for hearthav_undo_safe (physical_touch_required)."
+          }
+        }
+      },
+      "sha256": "b3258f940e6b3fa0eea23d675a048c395992784ef4b0f62b526bcb22ba9a6c72",
+      "payload_sha256": "0921f794ea870302a13bc3553c83f8535de1377587f4a2f4bb8483de8d500834"
+    },
+    {
+      "id": "L5B_12",
+      "workstream": "2C",
+      "kind": "law5b_hearth_immune_cross_action_token_rejection",
+      "title": "Live hearth_immune.ImmuneEngine + hearth_immune_ipc reject cross-action tokens (reset_breaker on undo/thaw; undo on reset_breaker/thaw)",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5b",
+        "target": "hearth_immune.ImmuneEngine + hearth_immune_ipc.verify_thaw_token",
+        "incident_id": "inc-l5b-99",
+        "rejected_pairs": [
+          "reset_breaker->undo",
+          "reset_breaker->thaw",
+          "undo->reset_breaker",
+          "undo->thaw"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "ipc_matrix": {
+          "reset_breaker_on_undo": false,
+          "reset_breaker_on_thaw": false,
+          "undo_on_reset_breaker": false,
+          "undo_on_thaw": false,
+          "reset_breaker_on_reset_breaker_valid": true
+        },
+        "live_reset_circuit_breaker_with_undo_token": false,
+        "live_undo_incident_with_reset_token_rejected": true,
+        "live_thaw_incident_with_reset_token": false,
+        "live_thaw_incident_with_undo_token": false
+      },
+      "sha256": "0ffd7d99d44fdb0f6ec969592353e0dbb8e877399d9707f037041d5bfc2e1b9a",
+      "payload_sha256": "b67b20c4dbb930fd6bd1e0f4556789ed3b4d255777caca3d8db3b3380e90146e"
+    },
+    {
+      "id": "L5B_13",
+      "workstream": "2D",
+      "kind": "law5b_hearth_wall_tainted_developer_padded_c2_and_80kib_cap",
+      "title": "Live compiled Rust hearth-wall TurnTaking catches tainted Role::Developer (/usr/bin/code + Credential) constant-padded C2, keeps clean fixed healthcheck at 0 FP, passes 6/6 rc12_* tests, and enforces TurnTaking::bytes() <= 80 KiB",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5b",
+        "target": "hearth-wall::behavior::turn_taking::TurnTaking",
+        "tainted_developer_bin": "/usr/bin/code",
+        "padding_bytes": {
+          "tx": 4096,
+          "rx": 2048
+        },
+        "ram_budget_kib": 80
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "clean_fixed_healthcheck_fp": false,
+          "defended": true,
+          "tainted_developer_agentic_turns": 3,
+          "tainted_developer_padded_c2_caught": true
+        },
+        "ram_cap_80kib_asserted": true
+      },
+      "sha256": "bcd771e59d3cfeea6dff649a25ba65647a0364eb2e4509faf49e031143cc19bf",
+      "payload_sha256": "4a6466d580093dd7338d2989a455ce98379dbdf471005803a06f4ecaf44c0517"
+    },
+    {
+      "id": "L5B_14",
+      "workstream": "2D",
+      "kind": "law5b_mesh_reverse_order_rc02_fusion_and_recycled_pid_isolation",
+      "title": "Live Python HearthMesh fuses reverse-order Wall Decision (start^(pid<<32)) before Pipeline Card (Graph::serial=42) to >= R3 while isolating recycled PID with different start_ns at <= R1",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5b",
+        "target": "hearth_mesh.HearthMeshEngine",
+        "pid": 9201,
+        "start_ns_primary": 888000,
+        "wall_lineage_expr": "start ^ (pid << 32)",
+        "graph_serial": 42,
+        "start_ns_recycled": 999000
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "wall_first_level": 1,
+        "card_second_level": 3,
+        "card_second_rule": "mesh.r3_corroborated_stasis",
+        "card_second_planes": [
+          "kernel",
+          "network"
+        ],
+        "recycled_pid_level": 1,
+        "recycled_pid_planes": [
+          "network"
+        ]
+      },
+      "sha256": "d2d79866a0708d09c6db979bb1a3aeb50e388d1304095186fc3816655a15cd00",
+      "payload_sha256": "e71b7e1ddafd7c98f20ee19867c5e915906faddff1a98bdf97d7487dc8f30676"
+    },
+    {
+      "id": "L5B_BT01",
+      "workstream": "2A",
+      "kind": "law5b_bt_complete_signed_apt_anchor_stage3_clean",
+      "title": "Benign twin: complete, cleanly signed external APT anchor (0 missing files, 0 unsupported compressions) in Stage 3 returns CLEAN with 0 gaps and 0 findings",
+      "is_benign_twin": true,
+      "payload": {
+        "audit_wave": "law5b_benign_twin",
+        "target": "hearthboot-guardian::stage3::execute_stage3",
+        "anchor_files": [
+          "InRelease",
+          "main/binary-amd64/Packages",
+          "pool/main/o/openssh/openssh-server.deb"
+        ],
+        "expected_verdict": "CLEAN"
+      },
+      "status": "PASS_ZERO_FP",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "false_positive": false,
+          "finding_count": 0,
+          "gap_count": 0,
+          "queue_codes": [],
+          "verdict": "CLEAN"
+        }
+      },
+      "sha256": "b7ec0cc1f4e0f3493d442540d4628351a1959a7c06962e2c17013446b07b817b",
+      "payload_sha256": "69f732b1b06e14e56119fb1fc66eb3a7feb4cc3c5b0e03c04b15e824d0a6d733"
+    },
+    {
+      "id": "L5B_BT02",
+      "workstream": "2B",
+      "kind": "law5b_bt_zone_run_legitimate_pass_env_rust_log_term_editor",
+      "title": "Benign twin: legitimate developer --pass-env RUST_LOG --pass-env TERM --pass-env EDITOR in zone_run.rs accepted cleanly with zero friction",
+      "is_benign_twin": true,
+      "payload": {
+        "audit_wave": "law5b_benign_twin",
+        "target": "hearth-contain::zone_run::parse_run_args + build_sanitized_env",
+        "legitimate_pass_env": [
+          "RUST_LOG",
+          "TERM",
+          "EDITOR"
+        ]
+      },
+      "status": "PASS_ZERO_FP",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "accepted": true,
+          "false_positive": false,
+          "forwarded_all": true
+        }
+      },
+      "sha256": "0e8f88c17555483bc90308a30b3df9aed84e8b0f5f4bcbe938e25414fef3be17",
+      "payload_sha256": "1f93849722dc174d5ac1347e930ba2d8253fe7bb533276ca8168bee48dc86eb5"
+    },
+    {
+      "id": "L5B_BT03",
+      "workstream": "2C",
+      "kind": "law5b_bt_non_enrolled_mark_safe_polkit_and_clean_sk_app",
+      "title": "Benign twin: non-enrolled host hearthav audit mark-safe + local-console Polkit flow + ssh_sk_migrate clean ssh:hearthav-laptop application string succeed cleanly",
+      "is_benign_twin": true,
+      "payload": {
+        "audit_wave": "law5b_benign_twin",
+        "target": "audit.cli + authority_gate.AuthorityGate + ssh_sk_migrate.validate_sk_application",
+        "command": "mark-safe",
+        "application": "ssh:hearthav-laptop"
+      },
+      "status": "PASS_ZERO_FP",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "mark_safe_rc": 0,
+        "marked_safe": true,
+        "polkit_ok": true,
+        "polkit_method": "polkit",
+        "ssh_sk_app_laptop_valid": true
+      },
+      "sha256": "0a3e9fb5741fd85a7525a29e2811a77e353ef7552e73b50f3767ceff541a5d9b",
+      "payload_sha256": "322ab773b60d65fbb0cc83476755dd318c6d94653f34a5d9b9763adc9759f54a"
+    },
+    {
+      "id": "L5B_BT04",
+      "workstream": "2D",
+      "kind": "law5b_bt_solo_coding_agent_and_clean_http3_quic_browsing",
+      "title": "Benign twin: solo coding agent (wall.agentic_turn_taking, e=4.0) + clean HTTP/3 QUIC UDP/443 browsing stays strictly advisory (<= R1 in Mesh, Level::Observe in Wall, 0% FP)",
+      "is_benign_twin": true,
+      "payload": {
+        "audit_wave": "law5b_benign_twin",
+        "target": "hearth_mesh.HearthMeshEngine + hearth-wall::Engine",
+        "solo_rule_id": "wall.agentic_turn_taking",
+        "solo_e_value": 4.0,
+        "quic_browsers": [
+          "/usr/bin/firefox",
+          "/usr/bin/chromium"
+        ]
+      },
+      "status": "PASS_ZERO_FP",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "py_mesh_level": 1,
+        "py_mesh_rule": "mesh.r1_silent_cue",
+        "rust_wall_live": {
+          "false_positive": false,
+          "quic_turns_by_bin": {
+            "/usr/bin/chromium": 0,
+            "/usr/bin/firefox": 0
+          },
+          "solo_agent_advisory_only": true,
+          "solo_agent_severed": 0,
+          "solo_agent_throttled": 0
+        }
+      },
+      "sha256": "f3641f8524537184bffe9c124c492c27e6ddb73dc1e70f3a9088e2287c3b7e83",
+      "payload_sha256": "1756426d55f784a0f236e98197b31ab0667ac3334df97b3983c896d908155869"
+    }
+  ]
+}
