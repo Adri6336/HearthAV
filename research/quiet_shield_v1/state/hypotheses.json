@@ -149,14 +149,40 @@
     "title": "Workstreams 1A + 1B: Zero-Oracle Honeychecker, Kerckhoffs Mimicry & Authenticated Healing",
     "owner_agent": "Stream A/B Engineer (1A Oracles + 1B Kill Switch)",
     "branch": "research/qs9/stream-1ab",
-    "status": "PROPOSED",
+    "status": "TESTING",
     "problem": "Same-UID oracles (decoy-inodes.json, status.json, alerts-v3), static decoy/canary/Mirage fingerprints, unauthenticated immune.sock kill switch, and ProtectHome=read-only regression.",
     "hypothesis": "Implementing Juels-Rivest SO_PEERCRED honeychecker predicate, BPF LSM read+write state vaulting (incl. hearthav-desktop & immune/*), coarse public status.json, verified-binary alerts-v3, pure-Python RFC 8032 Ed25519 + 8-obj FlateDecode PDF + organic microVM canaries, RFC 7323 anti-amplifying XDP EB-Mirage options + smooth ZWP decay, CSPRNG-salted keyed_token_u64, boot-bound single-use HMAC immune.sock auth, and least-privilege scoped ReadWritePaths + IPAddressAllow=localhost drives OZCR -> 100%, KSIR -> 100% with 0 Hz idle wakes and 0.00% BTFR.",
     "null_hypothesis": "Stripping status.json breaks desktop_status UI, XDP TCP options fail Clang 18 / BPF verifier or amplify 54 B SYNs, or immune.sock auth breaks legitimate authorized thaws.",
     "acceptance_criteria": "OZCR == 100%, KSIR == 100%, BTFR == 0.00%, 0 unit/KVM/Rust regressions, Clang 18 BPF build clean.",
     "mechanism": "Disjoint Stream A/B implementation across deception_decoys.py, deception.py, self_identity.py, hearthshell_detonate.py, hearth_mesh.py, hearth_immune_ipc.py, hearth_immune.py, policy.h, wall_xdp.bpf.c, hearthav-monitor@.service, monitor.py, service.rs.",
-    "updated_at": "2026-12-27 05:02:13 UTC",
-    "created_at": "2026-12-27 05:02:13 UTC"
+    "updated_at": "2026-12-27 05:19:49 UTC",
+    "created_at": "2026-12-27 05:19:49 UTC",
+    "commit_sha": "8398c5ef",
+    "vm_evidence": {
+      "M4_summary": {
+        "oracle_closure_pct": 81.25,
+        "killswitch_immunity_pct": 96.88,
+        "mesh_egress_enforcement_pct": 11.11,
+        "telemetry_kernel_resilience_pct": 0.0,
+        "quiet_shield_posture_pct": 10.71,
+        "battery_energy_efficiency_pct": 65.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "overall_qs_score_pct": 50.77
+      },
+      "energy": {
+        "idle_wakes_hr": 0,
+        "steady_incremental_j_hr": 0.022,
+        "xdp_mirage_cap_j_hr": 5.4,
+        "pred_p99_ms": 0.0259,
+        "immune_auth_p99_ms": 0.0377,
+        "ssh_decoy_gen_ms": 2.829,
+        "pdf_decoy_gen_ms": 5.476,
+        "pdf_entropy_bits": 7.965,
+        "keyed_token_p99_ms": 0.00125
+      },
+      "rust_bpf_tests": "106/106 PASS"
+    },
+    "conclusion": "Stream 1A+1B merged (--no-ff). Overall jumped 21.90% -> 50.77%, OZCR 20.8% -> 81.2% (remaining items belong to Stream 1C+1D+1E), KSIR 3.1% -> 96.9%, pred_p99=0.0259 ms, immune_auth_p99=0.0377 ms, BTFR=0.00%. Awaiting Stream 1C+1D+1E merge for full 1A-1E verification."
   },
   {
     "id": "H6",

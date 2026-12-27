@@ -2,15 +2,15 @@
   "program": "Quiet Shield v1 (Session 9) \u2014 Phase 1 Zero-Friction Asymmetric AI-APT Closure (Oracles, Kill Switch, Wiring, Flood-Attributed Fail-Closed, Battery-Optimal Default)",
   "branch": "research/quiet-shield-v1",
   "started_at": "2026-12-27 04:51:16 UTC",
-  "updated_at": "2026-12-27 05:02:14 UTC",
+  "updated_at": "2026-12-27 05:21:45 UTC",
   "status": "RUNNING",
   "current_phase": "Phase 2 \u00b7 S9_C0 Baseline (21.90%) Captured & M1-M3 Falsified; Executing Parallel Workstreams 1A-1E",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust 1.95 / Clang 18 eBPF Lab (hearthav-lab:phase3)",
-    "kernel": "Linux 6.8.0-163-generic (KVM, Landlock v4, -nic none)",
-    "runs_completed": 2,
-    "last_run_at": "2026-12-27 05:02:13 UTC"
+    "kernel": "Linux 6.8.0-163-generic (KVM) + Rust 1.95 / Clang 18 (106/106 PASS)",
+    "runs_completed": 4,
+    "last_run_at": "2026-12-27 05:21:45 UTC"
   },
   "kpis": {
     "baseline": {
@@ -24,14 +24,14 @@
       "overall_qs_score_pct": 21.9
     },
     "current": {
-      "oracle_closure_pct": 20.83,
-      "killswitch_immunity_pct": 3.12,
+      "oracle_closure_pct": 85.42,
+      "killswitch_immunity_pct": 96.88,
       "mesh_egress_enforcement_pct": 11.11,
       "telemetry_kernel_resilience_pct": 0.0,
       "quiet_shield_posture_pct": 10.71,
-      "battery_energy_efficiency_pct": 40.0,
+      "battery_energy_efficiency_pct": 65.0,
       "benign_workflow_fpr_pct": 0.0,
-      "overall_qs_score_pct": 21.9
+      "overall_qs_score_pct": 51.52
     }
   },
   "agents": [
@@ -56,7 +56,7 @@
     {
       "name": "Stream A/B Engineer (1A Oracles + 1B Kill Switch)",
       "branch": "research/qs9/stream-1ab",
-      "status": "ACTIVE",
+      "status": "MERGED",
       "focus": "Zero-oracle isolation, Kerckhoffs decoys/Mirage/CSPRNG salt, immune.sock auth + ProtectHome fix"
     },
     {
@@ -83,19 +83,35 @@
     "base_branch": "main",
     "research_branches": [
       {
-        "name": "research/hearthsetup-v1",
-        "sha": "0430cc0",
-        "when": "17 minutes ago",
-        "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
+        "name": "research/quiet-shield-v1",
+        "sha": "13fa8e9",
+        "when": "3 minutes ago",
+        "subject": "Merge research/qs9/stream-1ab (H5: Workstreams 1A+1B Zero-Oracle, Kerckhoffs Mimicry & Authenticated Healing)"
       },
       {
-        "name": "research/quiet-shield-v1",
+        "name": "research/qs9/stream-1ab",
+        "sha": "8398c5e",
+        "when": "3 minutes ago",
+        "subject": "feat(quiet-shield): implement Stream 1A+1B zero-oracle mimicry, XDP personas, and immune thaw auth"
+      },
+      {
+        "name": "research/qs9/stream-1cde",
+        "sha": "b9b96e3",
+        "when": "20 minutes ago",
+        "subject": "research(quiet-shield-v1): boot Session 9 toolkit, 26-citation lit review, 240-item corpus, S9_C0 baseline & M1-M3 falsification"
+      },
+      {
+        "name": "research/hearthsetup-v1",
         "sha": "0430cc0",
-        "when": "17 minutes ago",
+        "when": "37 minutes ago",
         "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
       }
     ],
-    "commits_ahead_of_main": 0,
-    "recent_commits": []
+    "commits_ahead_of_main": 3,
+    "recent_commits": [
+      "13fa8e9 (HEAD -> research/quiet-shield-v1) Merge research/qs9/stream-1ab (H5: Workstreams 1A+1B Zero-Oracle, Kerckhoffs Mimicry & Authenticated Healing)",
+      "8398c5e (research/qs9/stream-1ab) feat(quiet-shield): implement Stream 1A+1B zero-oracle mimicry, XDP personas, and immune thaw auth",
+      "b9b96e3 (subagent-Stream-1C-1D-1E-Production-Engineer-self-33cc029e, subagent-Stream-1A-1B-Production-Engineer-self-b32e5e58, research/qs9/stream-1cde) research(quiet-shield-v1): boot Session 9 toolkit, 26-citation lit review, 240-item corpus, S9_C0 baseline & M1-M3 falsification"
+    ]
   }
 }

@@ -357,7 +357,10 @@ class DeceptionManager:
                 self.manifest["tcp_port"] = self.tcp_port
                 return True
         except OSError as exc:
-            if self.boot_service and exc.errno in (errno.EPERM, errno.EACCES, errno.EAFNOSUPPORT):
+            if self.boot_service and (
+                isinstance(exc, PermissionError)
+                or exc.errno in (errno.EPERM, errno.EACCES, errno.EAFNOSUPPORT)
+            ):
                 self._tcp_unsupported = True
             if s is not None:
                 with suppress(OSError):

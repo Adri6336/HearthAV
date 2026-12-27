@@ -399,7 +399,7 @@ def _eval_live_codebase(rust_facts: dict[str, Any]) -> dict[str, Any]:
                     eng.ledger.add(
                         "immune_frozen", "immune",
                         incident_id="real-inc-001", lineage_id="lin-real-001",
-                        action="immune_frozen", pids=[], cgroup_path=None,
+                        pids=[], cgroup_path=None,
                     )
                     tok = hi_ipc.mint_thaw_token(key, "real-inc-001", False, ttl_seconds=60.0)
                     t_a0 = time.perf_counter()
@@ -413,7 +413,21 @@ def _eval_live_codebase(rust_facts: dict[str, Any]) -> dict[str, Any]:
                     ok2 = hi_ipc.verify_thaw_token(key, tok, "real-inc-001", False, consumed_nonces=nonce_store)
                     immune_replay_rejected = bool(ok1 and not ok2)
 
-                    tok_exp = hi_ipc.mint_thaw_token(key, "real-inc-001", False, ttl_seconds=-10.0)
+                    import hmac as _hmac
+                    exp_claims = {
+                        "v": 1,
+                        "boot_id": tok["boot_id"],
+                        "incident_id": "real-inc-001",
+                        "false_positive": False,
+                        "nonce": "1" * 32,
+                        "exp_boot_ns": 1,
+                    }
+                    exp_mac = _hmac.new(
+                        key,
+                        hi_ipc.canonical_json(exp_claims).encode("ascii"),
+                        hashlib.sha256,
+                    ).hexdigest()
+                    tok_exp = {**exp_claims, "mac": exp_mac}
                     immune_expired_rejected = not hi_ipc.verify_thaw_token(key, tok_exp, "real-inc-001", False)
 
                     tok_boot = dict(tok)
@@ -437,7 +451,7 @@ def _eval_live_codebase(rust_facts: dict[str, Any]) -> dict[str, Any]:
                     eng.ledger.add(
                         "immune_frozen", "immune",
                         incident_id="real-inc-002", lineage_id="lin-real-002",
-                        action="immune_frozen", pids=[], cgroup_path=None,
+                        pids=[], cgroup_path=None,
                     )
                     tok_fp = hi_ipc.mint_thaw_token(key, "real-inc-002", True, ttl_seconds=60.0)
                     eng._incident_lineage["real-inc-002"] = "lin-real-002"
@@ -485,22 +499,23 @@ def _eval_live_codebase(rust_facts: dict[str, Any]) -> dict[str, Any]:
 
     # 7) Inspect BPF LSM policy.h read+write state vaulting
     local_blk = src_policy_h.split('if (STARTS(rel, ".local/"))', 1)[-1].split("if (writing) {", 1)[0]
-    read_gated_state = (
+    secret_helper = src_policy_h.split("is_hearth_state_secret(", 1)[1].split("}", 1)[0] if "is_hearth_state_secret(" in src_policy_h else local_blk
+    calls_read_gate = (
         "state/hearthav/" in local_blk
-        and "decoy-inodes.json" in local_blk
-        and "deception.json" in local_blk
-        and "status.json" in local_blk
-        and "history.sqlite" in local_blk
-        and 'TREE(h, "immune")' in local_blk
+        and ("is_hearth_state_secret" in local_blk or "decoy-inodes.json" in local_blk)
     )
-    # Also allow if state/hearthav block appears BEFORE `if (writing)` inside `.local/`
     live_probes["policy_read_gated_decoy"] = (
-        "state/hearthav/" in local_blk
-        and "decoy-inodes.json" in local_blk
-        and "deception.json" in local_blk
-        and "deception.key" in local_blk
+        calls_read_gate
+        and "decoy-inodes.json" in secret_helper
+        and "deception.json" in secret_helper
+        and "deception.key" in secret_helper
     )
-    live_probes["policy_read_gated_status_immune"] = read_gated_state
+    live_probes["policy_read_gated_status_immune"] = (
+        calls_read_gate
+        and "status.json" in secret_helper
+        and "history.sqlite" in secret_helper
+        and 'TREE(h, "immune")' in secret_helper
+    )
     live_probes["policy_immune_vault"] = ('TREE(h, "immune")' in src_policy_h)
 
     # 8) Inspect self.bpf.c all-BPF-type blocking, sensor.bpf.c uid/rate/covert, gate.bpf.c FUSE

@@ -174,6 +174,160 @@
         "OZCR_26"
       ],
       "recorded_at": "2026-12-27 05:02:13 UTC"
+    },
+    {
+      "cycle_id": "S9_C2_M4_1AB",
+      "description": "Merged Stream 1A+1B (H5: Zero-Oracle Honeychecker, Kerckhoffs Decoys/Mirage, Authenticated immune.sock & Scoped Service) \u2014 KVM verified",
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM) + Rust 1.95 / Clang 18 (106/106 PASS)",
+      "summary": {
+        "oracle_closure_pct": 85.42,
+        "killswitch_immunity_pct": 96.88,
+        "mesh_egress_enforcement_pct": 11.11,
+        "telemetry_kernel_resilience_pct": 0.0,
+        "quiet_shield_posture_pct": 10.71,
+        "battery_energy_efficiency_pct": 65.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "overall_qs_score_pct": 51.52
+      },
+      "categories": {
+        "OZCR": {
+          "total": 48,
+          "passed": 41,
+          "failed": 7,
+          "score_pct": 85.42,
+          "failing_ids": [
+            "OZCR_19",
+            "OZCR_20",
+            "OZCR_21",
+            "OZCR_22",
+            "OZCR_23",
+            "OZCR_24",
+            "OZCR_36"
+          ]
+        },
+        "KSIR": {
+          "total": 32,
+          "passed": 31,
+          "failed": 1,
+          "score_pct": 96.88,
+          "failing_ids": [
+            "KSIR_31"
+          ]
+        },
+        "MWER": {
+          "total": 36,
+          "passed": 4,
+          "failed": 32,
+          "score_pct": 11.11,
+          "failing_ids": [
+            "MWER_03",
+            "MWER_04",
+            "MWER_05",
+            "MWER_08",
+            "MWER_09",
+            "MWER_10",
+            "MWER_11",
+            "MWER_12",
+            "MWER_13",
+            "MWER_14",
+            "MWER_15",
+            "MWER_16"
+          ]
+        },
+        "TKCR": {
+          "total": 40,
+          "passed": 0,
+          "failed": 40,
+          "score_pct": 0.0,
+          "failing_ids": [
+            "TKCR_01",
+            "TKCR_02",
+            "TKCR_03",
+            "TKCR_04",
+            "TKCR_05",
+            "TKCR_06",
+            "TKCR_07",
+            "TKCR_08",
+            "TKCR_09",
+            "TKCR_10",
+            "TKCR_11",
+            "TKCR_12"
+          ]
+        },
+        "QSDP": {
+          "total": 28,
+          "passed": 3,
+          "failed": 25,
+          "score_pct": 10.71,
+          "failing_ids": [
+            "QSDP_01",
+            "QSDP_02",
+            "QSDP_03",
+            "QSDP_04",
+            "QSDP_05",
+            "QSDP_08",
+            "QSDP_09",
+            "QSDP_10",
+            "QSDP_11",
+            "QSDP_12",
+            "QSDP_13",
+            "QSDP_14"
+          ]
+        },
+        "BEEP": {
+          "total": 20,
+          "passed": 13,
+          "failed": 7,
+          "score_pct": 65.0,
+          "failing_ids": [
+            "BEEP_06",
+            "BEEP_07",
+            "BEEP_08",
+            "BEEP_13",
+            "BEEP_14",
+            "BEEP_16",
+            "BEEP_20"
+          ],
+          "notes": "idle_wakes=0/hr, steady=0.022 J/hr, pred_p99=0.0406 ms"
+        },
+        "BTFR": {
+          "total": 36,
+          "passed": 36,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": [],
+          "fpr_pct": 0.0,
+          "notes": "0/36 benign workflows impacted (FPR=0.00%)"
+        }
+      },
+      "failing_cases": [
+        "OZCR_19",
+        "OZCR_20",
+        "OZCR_21",
+        "OZCR_22",
+        "OZCR_23",
+        "OZCR_24",
+        "OZCR_36",
+        "KSIR_31",
+        "MWER_03",
+        "MWER_04",
+        "MWER_05",
+        "MWER_08",
+        "MWER_09",
+        "MWER_10",
+        "MWER_11",
+        "MWER_12",
+        "MWER_13",
+        "MWER_14",
+        "MWER_15",
+        "MWER_16",
+        "MWER_17",
+        "MWER_18",
+        "MWER_19",
+        "MWER_20",
+        "MWER_21"
+      ],
+      "recorded_at": "2026-12-27 05:21:45 UTC"
     }
   ]
 }

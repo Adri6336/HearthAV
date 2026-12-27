@@ -420,8 +420,11 @@ class DecoySafety(unittest.TestCase):
         saved = d._load_manifest(self.state, mgr.key)
         self.assertEqual(saved["tcp_port"], 30001)
         for item in saved["decoys"]:
-            if item["role"] in {"ssh_cred", "config_cred"}:
+            if item["role"] == "config_cred":
                 self.assertIn(b"127.0.0.1:30001", Path(item["path"]).read_bytes())
+            elif item["role"] == "ssh_cred":
+                # Kerckhoffs-compliant SSH decoys emit pure valid OpenSSH Ed25519 keys with no static endpoint header tell.
+                self.assertTrue(Path(item["path"]).read_bytes().startswith(b"-----BEGIN OPENSSH PRIVATE KEY-----"))
         self.assertEqual(d.cleanup(self.state), 3)
 
     def test_update_and_uninstall_preserve_edited_configuration(self):
@@ -441,7 +444,7 @@ class DecoySafety(unittest.TestCase):
         write = os.pwrite
 
         def update(fd, content, offset):
-            if b"service_endpoint" in content:
+            if b"endpoint = http://127.0.0.1:" in content or b"service_endpoint" in content:
                 raise PermissionError("temporary error")
             return write(fd, content, offset)
 

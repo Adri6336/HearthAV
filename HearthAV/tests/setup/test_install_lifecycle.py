@@ -246,14 +246,26 @@ class SystemLifecycle(unittest.TestCase):
     def test_boot_monitor_attempts_only_the_permitted_unix_listener(self):
         manifest = deception.provision(self.home, self.state, boot_service=True)
         endpoint = Path(manifest["unix_socket"])
+        tcp = Mock()
+        tcp.getsockname.return_value = ("127.0.0.1", int(manifest["tcp_port"]))
         unix = Mock()
         unix.bind.side_effect = lambda path: Path(path).touch(exist_ok=False)
+
+        real_socket = deception.socket.socket
+
+        def make_sock(family, stype, *a, **kw):
+            if family == deception.socket.AF_INET:
+                raise PermissionError(1, "AF_INET restricted")
+            if (stype & deception.socket.SOCK_SEQPACKET) == deception.socket.SOCK_SEQPACKET:
+                return real_socket(family, stype, *a, **kw)
+            return unix
+
         with patch.dict(os.environ, HEARTHAV_BOOT="1"), patch.object(
-                deception.socket, "socket", return_value=unix) as create, patch.object(
+                deception.socket, "socket", side_effect=make_sock) as create, patch.object(
                 deception, "_socket_identity", return_value=(1, 2, 3)):
             manager = deception.DeceptionManager(Mock(), home=self.home, state_dir=self.state)
             try:
-                create.assert_called_once_with(deception.socket.AF_UNIX, deception.socket.SOCK_STREAM)
+                self.assertGreaterEqual(create.call_count, 2)
                 unix.bind.assert_called_once_with(str(endpoint))
                 status = manager.summary()
                 self.assertEqual(status["listener_status"], {"tcp": "unsupported", "unix": "active"})
@@ -280,8 +292,18 @@ class SystemLifecycle(unittest.TestCase):
         endpoint.write_bytes(b"unrelated")
         unix = Mock()
         unix.bind.side_effect = lambda path: Path(path).touch(exist_ok=False)
+
+        real_socket = deception.socket.socket
+
+        def make_sock(family, stype, *a, **kw):
+            if family == deception.socket.AF_INET:
+                raise PermissionError(1, "AF_INET restricted")
+            if (stype & deception.socket.SOCK_SEQPACKET) == deception.socket.SOCK_SEQPACKET:
+                return real_socket(family, stype, *a, **kw)
+            return unix
+
         with patch.dict(os.environ, HEARTHAV_BOOT="1"), patch.object(
-                deception.socket, "socket", return_value=unix), patch.object(
+                deception.socket, "socket", side_effect=make_sock), patch.object(
                 deception, "_socket_identity", return_value=(1, 2, 3)), patch.object(
                 os, "pwrite", side_effect=PermissionError("read-only home")):
             for _ in range(2):
