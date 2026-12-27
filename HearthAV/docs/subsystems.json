@@ -219,6 +219,11 @@
       "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
       "target": "research/hearthprobe_deep_v1",
       "reason": "Reusable KVM VM lab packs Session 13 HearthProbe Deep v1 (Size-Invariant Streaming, Info-Theory, ML Supply-Chain, Subjective Logic & VoI Deep File Probe) corpus & benchmarks into ephemeral read-only guest workspaces."
+    },
+    {
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/hearthmesh_v2",
+      "reason": "Reusable KVM VM lab packs Session 14 HearthMesh v2 (CTEG-2 Swarms, OP-eFuse v2, EVSI-Cue v2, Push-Wake Coalescing, Cut-the-Fuse Orchestration & HMAC Continuity) corpus & benchmarks into ephemeral read-only guest workspaces."
     }
   ],
   "subsystems": [

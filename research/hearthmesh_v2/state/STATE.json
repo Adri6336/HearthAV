@@ -1,0 +1,181 @@
+{
+  "program": "HearthMesh v2 (Session 14)",
+  "subtitle": "Battery-Conscious Cross-Subsystem Orchestration Against Autonomous AI APTs & Novel Malware",
+  "status": "RUNNING",
+  "current_phase": "Phase 0 \u00b7 Toolkit Bootup & Literature Review",
+  "started_at": "2026-12-27 21:17:33 UTC",
+  "updated_at": "2026-12-27 21:17:33 UTC",
+  "vm_runs": 0,
+  "kpis": [
+    {
+      "key": "overall_v2_pct",
+      "label": "Overall v2 Score",
+      "unit": "%",
+      "lower_is_better": false,
+      "baseline": null,
+      "current": null,
+      "target": 98.0
+    },
+    {
+      "key": "swarm_conf_recall_pct",
+      "label": "Swarm/Deputy Recall",
+      "unit": "%",
+      "lower_is_better": false,
+      "baseline": null,
+      "current": null,
+      "target": 98.0
+    },
+    {
+      "key": "benign_twin_fpr_pct",
+      "label": "Benign-Twin FPR",
+      "unit": "%",
+      "lower_is_better": true,
+      "baseline": null,
+      "current": null,
+      "target": 0.0
+    },
+    {
+      "key": "flash_ttd_ms",
+      "label": "Flash-Vanish TTD",
+      "unit": "ms",
+      "lower_is_better": true,
+      "baseline": null,
+      "current": null,
+      "target": 20.0
+    },
+    {
+      "key": "idle_wakeups_hr",
+      "label": "Idle Wakeups/hr",
+      "unit": "/hr",
+      "lower_is_better": true,
+      "baseline": null,
+      "current": null,
+      "target": 360.0
+    },
+    {
+      "key": "martingale_validity_pct",
+      "label": "Ville/Order Validity",
+      "unit": "%",
+      "lower_is_better": false,
+      "baseline": null,
+      "current": null,
+      "target": 100.0
+    },
+    {
+      "key": "evsi_deep_eff_pct",
+      "label": "EVSI/DeepProbe Eff",
+      "unit": "%",
+      "lower_is_better": false,
+      "baseline": null,
+      "current": null,
+      "target": 95.0
+    },
+    {
+      "key": "cut_fuse_orch_pct",
+      "label": "Cut-Fuse Orch",
+      "unit": "%",
+      "lower_is_better": false,
+      "baseline": null,
+      "current": null,
+      "target": 100.0
+    },
+    {
+      "key": "beep_v2_pct",
+      "label": "Battery/RAM BEEP",
+      "unit": "%",
+      "lower_is_better": false,
+      "baseline": null,
+      "current": null,
+      "target": 98.0
+    },
+    {
+      "key": "parity_frla_pct",
+      "label": "Parity/Fuzz/p99",
+      "unit": "%",
+      "lower_is_better": false,
+      "baseline": null,
+      "current": null,
+      "target": 100.0
+    },
+    {
+      "key": "zreg_prvs_pct",
+      "label": "ZREG/PRVS/Build",
+      "unit": "%",
+      "lower_is_better": false,
+      "baseline": null,
+      "current": null,
+      "target": 100.0
+    }
+  ],
+  "agents": [
+    {
+      "role": "Coordinator",
+      "branch": "research/hearthmesh-v2",
+      "status": "ACTIVE"
+    },
+    {
+      "role": "Corpus & Metrics Scientist",
+      "branch": "research/hm2/corpus",
+      "status": "QUEUED"
+    },
+    {
+      "role": "Stream A (Rust/eBPF/hearthd)",
+      "branch": "research/hm2/stream-a",
+      "status": "QUEUED"
+    },
+    {
+      "role": "Stream B (Python/Desktop/Shipping)",
+      "branch": "research/hm2/stream-b",
+      "status": "QUEUED"
+    },
+    {
+      "role": "Independent Red-Team Auditor",
+      "branch": "research/hm2/redteam",
+      "status": "QUEUED"
+    }
+  ],
+  "git": {
+    "current_branch": "research/hearthmesh-v2",
+    "base_branch": "main",
+    "research_branches": [
+      {
+        "name": "research/hearthmesh-v2",
+        "sha": "f077688",
+        "when": "11 minutes ago",
+        "subject": "research(proposals): update HearthMesh v2 proposal for HearthProbe Deep v1"
+      },
+      {
+        "name": "research/hearthprobe-deep-v1",
+        "sha": "018e6cd",
+        "when": "17 minutes ago",
+        "subject": "feat(hpd1): plug HearthProbe Deep v1 into signing/installer/bundle tests, polish CLI/dialog & update READMEs"
+      },
+      {
+        "name": "research/offline-rescue-v2",
+        "sha": "77cf728",
+        "when": "73 minutes ago",
+        "subject": "chore(docs): refresh test_source_bundle line ref after lzma/tarfile imports"
+      },
+      {
+        "name": "research/process-inspector-v1",
+        "sha": "8ca3e07",
+        "when": "2 hours ago",
+        "subject": "feat(proc11): plug HearthProc v1 into CLI/GUI, add Luna XP screenshots & update READMEs"
+      },
+      {
+        "name": "research/quiet-shield-v1",
+        "sha": "32ac84c",
+        "when": "9 hours ago",
+        "subject": "feat(quiet-shield): plug Quiet Shield v1 into check-source/release-sign/purge & update READMEs"
+      },
+      {
+        "name": "research/hearthsetup-v1",
+        "sha": "0430cc0",
+        "when": "17 hours ago",
+        "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
+      }
+    ],
+    "commits_ahead_of_main": 0,
+    "recent_commits": []
+  }
+}

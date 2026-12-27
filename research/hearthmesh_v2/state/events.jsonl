@@ -1,0 +1,2 @@
+{"ts": "2026-12-27 21:17:33 UTC", "kind": "INIT", "actor": "Coordinator", "message": "Booted Session 14 HearthMesh v2 scientific toolkit on research/hearthmesh-v2", "details": {}}
+{"ts": "2026-12-27 21:17:33 UTC", "kind": "HYPOTHESES", "actor": "Coordinator", "message": "Registered 14 falsifiable hypotheses (H1-H14)", "details": {}}
