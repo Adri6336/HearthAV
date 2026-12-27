@@ -86,3 +86,21 @@ power, where mono is (L + R) / 2. The engineering targets are under 1 dB
 for each effect and under 0.1 dB for each of the three critical cues.
 These checks were added during implementation and are separate from the
 original H5 criteria.
+
+## Amendment after C6 · H6
+
+Five themes previously enabled the window picture when the user had no
+saved choice. We recorded H6 after changing that default and adding the
+first regression checks, before implementing the inspector themes.
+
+Require an absent or invalid backdrop choice to leave the window picture
+off for all seven themes. Preserve an explicit choice on switch and reopen.
+Apply the saved theme to the next review in the overlay and the standalone
+window. Keep the active review stable. Use fixed examples for T0 through
+T4 and an incomplete check. Preserve visible control markers and require
+confirmation for the two highest tiers. Check compact layouts and enlarged
+text. Use the existing 4.5 to 1 contrast target on sampled labels. Never
+access a real clipboard or run the displayed commands in the fixture.
+
+Repeat the guest media measurements against C6. Check inspector presentation
+separately on X11 and Wayland. H4 still requires participants.

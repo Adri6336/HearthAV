@@ -6,14 +6,14 @@
     "Desktop investigator"
   ],
   "vm_lab": {
-    "runs_completed": 7,
+    "runs_completed": 8,
     "kernel": "6.8.0-163-generic"
   },
-  "current_phase": "Luna XP, Daybreak and Neon are ready for review on the research branch. Four source failures also occur before the change. The participant study remains open.",
+  "current_phase": "Window pictures are opt-in. The Bash inspector gallery covers 42 combinations. The full source suite retains four earlier failures. The participant study remains open.",
   "branch": "codex/hearth-personalization-research",
-  "updated_at": "2026-12-26T23:39:42+00:00",
+  "updated_at": "2026-12-27T00:06:12+00:00",
   "git": {
-    "head_at_measurement": "74a14bb",
+    "head_at_measurement": "fd0463a",
     "base": "023b56d6023aeaad4e0ea4ffa012eed2fdca7713"
   },
   "kpis": {

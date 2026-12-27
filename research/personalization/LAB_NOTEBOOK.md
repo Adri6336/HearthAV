@@ -1,6 +1,6 @@
 # Session 8 · Desktop appearance and sound
 
-Luna XP, Daybreak and Neon are ready for review on the research branch. Four source failures also occur before the change. The participant study remains open.
+Window pictures are opt-in. The Bash inspector gallery covers 42 combinations. The full source suite retains four earlier failures. The participant study remains open.
 
 | KVM cycle | Themes | Banks | Events | Unique WAVs | Invalid |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -11,6 +11,7 @@ Luna XP, Daybreak and Neon are ready for review on the research branch. Four sou
 | C4 | 6 | 7 | 21 | 147 | 0 |
 | C5 | 6 | 7 | 21 | 147 | 0 |
 | C6 | 7 | 8 | 21 | 168 | 0 |
+| C7 | 7 | 8 | 21 | 168 | 0 |
 
 ## H1 · Reversible desktop styles · REVISED
 
@@ -72,6 +73,16 @@ Preserve all 12 media files from C5 and reopen the prior chrome identifiers as N
 
 Engineering criteria met. All 12 earlier assets and saved chrome choices survive the rename. Seven looks, eight banks, 168 distinct clips and 56 audible pairings passed the checks. Five layouts agree on X11 and Wayland. Resemblance, comfort and comprehension still need human review.
 
+## H6 · Optional backgrounds and the Bash inspector · ACCEPTED
+
+The command review can follow the selected theme on its next opening while keeping verdicts, text and confirmation behavior intact.
+
+H0 — One default, saved choice, status, control or confirmation behaves inconsistently.
+
+Default the window picture off in all seven themes. Preserve explicit choices. Exercise all six verdict displays in each theme, the standalone and embedded panels, critical confirmation, safe text, small layouts, and the existing contrast target. Capture only synthetic input, without a clipboard or command execution.
+
+All seven themes default the window picture off and preserve explicit choices. All six supplied verdicts passed in every theme on X11 and Wayland, including confirmation of high-risk choices. Human outcomes remain open.
+
 ## Log
 
 - 2026-12-26T20:49:24+00:00 · init  — Verified the two-boot offline VM smoke suite. Registered appearance, sound and usability hypotheses.
@@ -124,3 +135,11 @@ Engineering criteria met. All 12 earlier assets and saved chrome choices survive
 - 2026-12-26T23:39:41+00:00 · event  — The Wayland script now separates compositor diagnostics from the readings. Its documented comparison passes unchanged. The isolated source suite passed 2,243 tests with nine skips. The preceding commit passed 2,241 with nine skips. Both failed the same four checks, including the 150 ms HearthShell limit. Both exceeded that limit in five additional trials.
 - 2026-12-26T23:39:42+00:00 · verdict H5 — Engineering criteria met. All 12 earlier assets and saved chrome choices survive the rename. Seven looks, eight banks, 168 distinct clips and 56 audible pairings passed the checks. Five layouts agree on X11 and Wayland. Resemblance, comfort and comprehension still need human review.
 - 2026-12-26T23:39:42+00:00 · finish  — Luna XP, Daybreak and Neon are ready for review on the research branch. Four source failures also occur before the change. The participant study remains open.
+- 2026-12-26T23:46:18+00:00 · phase  — H6 · Verifying optional backgrounds and bringing the seven themes to the separate Bash inspector.
+- 2026-12-26T23:46:19+00:00 · event  — The new default and initial regression assertions are in place. The command drawer installs its own copper stylesheet and lives outside the themed console. Use the same validated saved identifier at review time. Do not start a watcher or attach an actual clipboard during tests.
+- 2026-12-26T23:54:17+00:00 · cycle C7 — The isolated guest passed 29 media and preference tests. The full C7 media and signal record matched C6 byte for byte. Inspector presentation is tested separately on the host.
+- 2026-12-26T23:54:17+00:00 · event  — H6 review. Wrapped ordinary file names at word boundaries. Darkened the Classic step numbers from 4.501 to 5.524 minimum contrast. Tested each of six simulated verdicts across seven themes. Checked 574 embedded labels and 35 separate-window labels on each display protocol.
+- 2026-12-27T00:06:12+00:00 · event  — The gallery contains 42 distinct GTK captures. The PNG archive and the offline viewer matched the source frames byte for byte. The installed and portable layouts both loaded all seven inspectors and all 168 sounds.
+- 2026-12-27T00:06:12+00:00 · event  — All 186 desktop, 31 documentation and seven research tests passed. The full source run had 2,245 passes, nine skips and the same four failures as C6. The timing failure measured 300.9 ms against a 150 ms limit.
+- 2026-12-27T00:06:12+00:00 · verdict H6 — All seven themes default the window picture off and preserve explicit choices. All six supplied verdicts passed in every theme on X11 and Wayland, including confirmation of high-risk choices. Human outcomes remain open.
+- 2026-12-27T00:06:12+00:00 · finish  — Window pictures are opt-in. The Bash inspector gallery covers 42 combinations. The full source suite retains four earlier failures. The participant study remains open.

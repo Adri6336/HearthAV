@@ -14,7 +14,7 @@ LAYOUTS = ("--size 800 600", "--size 980 680", "--scale 1.25",
            "--scale 1.5 --size 1280 800", "--size 1440 900")
 
 
-def review():
+def review(inspector):
     # Weston gets a virtual keyboard from Xvfb. The clients see only Wayland.
     os.environ.pop("DISPLAY", None)
     os.environ.update(GDK_BACKEND="wayland", G_DEBUG="fatal-criticals", GTK_THEME="Adwaita",
@@ -28,6 +28,10 @@ def review():
         raise RuntimeError("GTK did not connect to the private Wayland display")
     version = (Gtk.get_major_version(), Gtk.get_minor_version(), Gtk.get_micro_version())
     print(display.__gtype__.name, display.get_name(), "GTK %d.%d.%d" % version, flush=True)
+    if inspector:
+        subprocess.run([sys.executable, "-IB", REVIEW.with_name("inspector_review.py"), "--contrast"],
+                       check=True, timeout=120)
+        return
     for name in ("xp", "neon"):
         subprocess.run([sys.executable, "-IB", LAB / "gui/preview.py", "--theme", name, "--check"],
                        check=True, timeout=45)
@@ -37,7 +41,7 @@ def review():
                        check=True, timeout=120)
 
 
-def nested():
+def nested(inspector):
     with tempfile.TemporaryDirectory(prefix="hearth-wayland-") as folder:
         os.environ.update(HOME=folder, XDG_RUNTIME_DIR=folder, XDG_CONFIG_HOME=folder + "/.config",
                           XDG_CACHE_HOME=folder + "/.cache", XDG_DATA_HOME=folder + "/.local/share",
@@ -55,7 +59,7 @@ def nested():
                             sys.stderr.write(compositor_log.read_text(errors="replace"))
                         raise RuntimeError("Weston exited during startup")
                     if (Path(folder) / "wayland-hearthav").is_socket():
-                        review()
+                        review(inspector)
                         return
                     time.sleep(.1)
                 raise TimeoutError("No Wayland socket after ten seconds")
@@ -64,12 +68,12 @@ def nested():
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--nested"]:
-        nested()
-    elif len(sys.argv) == 1:
+    if sys.argv[1:] in (["--nested"], ["--nested", "--inspector"]):
+        nested("--inspector" in sys.argv)
+    elif sys.argv[1:] in ([], ["--inspector"]):
         for key in ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY", "XAUTHORITY"):
             os.environ.pop(key, None)
         os.execvp("xvfb-run", ["xvfb-run", "-a", "-s", "-screen 0 1824x1120x24 -nolisten tcp -extension GLX",
-                               sys.executable, "-IB", __file__, "--nested"])
+                               sys.executable, "-IB", __file__, "--nested", *sys.argv[1:]])
     else:
         raise SystemExit(__doc__)

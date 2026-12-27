@@ -87,5 +87,20 @@
     "peer_review": "Pending",
     "conclusion": "Engineering criteria met. All 12 earlier assets and saved chrome choices survive the rename. Seven looks, eight banks, 168 distinct clips and 56 audible pairings passed the checks. Five layouts agree on X11 and Wayland. Resemblance, comfort and comprehension still need human review.",
     "commit_sha": "74a14bb"
+  },
+  {
+    "id": "H6",
+    "title": "Optional backgrounds and the Bash inspector",
+    "problem": "The picture was on by default in five themes. The separate command review panel always used Hearth Classic.",
+    "hypothesis": "The command review can follow the selected theme on its next opening while keeping verdicts, text and confirmation behavior intact.",
+    "null_hypothesis": "One default, saved choice, status, control or confirmation behaves inconsistently.",
+    "acceptance_criteria": "Default the window picture off in all seven themes. Preserve explicit choices. Exercise all six verdict displays in each theme, the standalone and embedded panels, critical confirmation, safe text, small layouts, and the existing contrast target. Capture only synthetic input, without a clipboard or command execution.",
+    "status": "ACCEPTED",
+    "branch": "codex/hearth-personalization-research",
+    "cycle": "C6",
+    "owner_agent": "Desktop investigator",
+    "peer_review": "Pending",
+    "conclusion": "All seven themes default the window picture off and preserve explicit choices. All six supplied verdicts passed in every theme on X11 and Wayland, including confirmation of high-risk choices. Human outcomes remain open.",
+    "commit_sha": "fd0463a"
   }
 ]

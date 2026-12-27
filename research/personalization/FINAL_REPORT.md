@@ -1,6 +1,6 @@
 # Session 8 results · Desktop appearance and sound
 
-**Branch candidate** · 26 December 2026 · `codex/hearth-personalization-research`
+**Branch candidate** · 26–27 December 2026 · `codex/hearth-personalization-research`
 from `023b56d`. [Design paper](../papers/2026-12-26_HEARTHAV_DESKTOP_PERSONALIZATION.md)
 · [Operating guide](../../HearthAV/docs/guides/APPEARANCE.md) ·
 [Evidence review](LITERATURE_REVIEW.md) · [Notebook](LAB_NOTEBOOK.md)
@@ -32,6 +32,81 @@ All overview images in this report use simulated test data. Compare
 [critical failure](reports/tangerine-critical.png).
 [Listen to five versions of Scan finished](reports/scan-finished.wav)
 in the order Dew Drop, Pixel Flash, Dial Tone, Jelly Keys and Silver Disc.
+
+## Bash inspector gallery
+
+**27 December 2026 · H6.** The **Use as background** checkbox starts clear for
+every theme. An explicit choice still travels with the user across themes and
+restarts. Artwork remains available in the status panel and preview. Earlier
+screenshots with a window picture illustrate the opt-in appearance.
+
+[![The same sample review in seven themes](../../HearthAV/docs/images/HearthAV-Inspector-Themes.png)](../../HearthAV/docs/images/HearthAV-Inspector-Themes.png)
+
+The Bash inspector uses the saved theme when the next review opens, including
+in the standalone window. An open review keeps its colors. The inspector
+leaves the picture out of the command area and preserves the warning colors,
+verdict text, line-break markers and confirmation steps. The [design review](../papers/2026-12-26_HEARTHAV_DESKTOP_PERSONALIZATION.md#moving-the-theme-into-command-review)
+describes the contrast adjustment.
+
+### What we checked in C7
+
+- On X11 and Wayland we supplied six fixed verdicts for each of seven themes.
+  We checked the same sample per verdict across themes, including the
+  incomplete review. The fixture never read a clipboard or ran the displayed
+  commands. These are tests of the presentation. Detection accuracy, user
+  appeal and comprehension need separate evidence.
+- On each display we sampled 574 text labels in the embedded inspector and
+  35 in the standalone window. The lowest measured contrast for the embedded
+  labels was 5.524 to 1 on both displays. See the [GTK record](reports/inspector-gtk.txt).
+  We also checked high-risk copy confirmation, a simulated clipboard clear
+  failure, certificate and impact warnings, long text pagination, a 540-pixel
+  window and 150% text.
+- The new default left the preference file absent. We checked a pinned picture,
+  explicit opt-in, a restart, returning from the shield and an invalid choice.
+  All 186 desktop tests passed. Both staged layouts loaded the seven themes,
+  standalone inspectors and all 168 sounds. The 29 guest tests passed. The
+  C7 and C6 media measurement files were byte-identical.
+- We compared the 42 full-resolution PNGs with the embedded images and ZIP
+  entries. All three sets matched byte for byte. In WebKitGTK we checked the
+  gallery, pair comparison, zoom and verdict selection at widths from 320 to
+  1,460 pixels.
+
+### C7 source comparison
+
+The candidate at `fd0463a` passed its native build, package checks and ClamAV
+self-test with daily definitions 28222. The full GTK source suite ran 2,258
+tests. Of these, 2,245 passed, nine were skipped and four failed. The same
+four tests and assertions failed in the [C6 run](#c6-source-comparison).
+The elapsed-time check took 300.9 ms against a 150 ms limit, compared with
+246.2 ms in C6. No test limit changed. The previous source run used
+`74a14bb`, which has the same runtime, packaging and tests as the C7 starting
+revision `f114577`.
+
+The five console layouts reproduced the C6 contrast report on Wayland. For
+the inspector, Aero and Luna XP gave slightly different measurements between
+display protocols. All sampled labels passed the 4.5 to 1 target. The seven
+research checks and the 31 documentation tests passed. The documentation
+tests ran in both the working directory and the isolated checkout.
+
+### Rebuild the gallery
+
+Run from the repository root with the [desktop test prerequisites](#reproduce-the-current-checks)
+and the PangoCairo and Rsvg GI bindings. The contact sheet uses Inter. The
+output folder holds the offline viewer, a comparison sheet and a ZIP sorted
+by theme.
+
+```sh
+out=$(mktemp -d)
+xvfb-run -a -s '-screen 0 1600x1000x24 -nolisten tcp' \
+  env GTK_THEME=Adwaita GDK_BACKEND=x11 NO_AT_BRIDGE=1 G_DEBUG=fatal-criticals \
+  python3 -IB HearthAV/tests/desktop_ui/inspector_review.py --contrast --capture "$out/frames"
+python3 -IB research/personalization/scripts/inspector_gallery.py "$out/frames" \
+  --html "$out/gallery.html" --sheet "$out/themes.png" --zip "$out/inspector.zip"
+python3 -IB research/personalization/scripts/review_wayland.py --inspector
+```
+
+The last command repeats the inspector checks with a private Weston display.
+The viewer and PNGs work offline without the test environment.
 
 ## H5 · Luna XP and Neon
 
@@ -349,4 +424,4 @@ tail -n +2 "$out/wayland.txt" | cmp - research/personalization/reports/luna-gtk.
 See the [audio build](../../HearthAV/system/sound_design/README.md) for
 regeneration, and [measurement criteria](DEFENSE_METRICS_SPEC.md) for definitions.
 The [tracker](scripts/track.py) updates state with a single writer. For a new
-experiment, retain prior cycles and register a new key. Never overwrite C0–C6.
+experiment, retain prior cycles and register a new key. Never overwrite C0–C7.

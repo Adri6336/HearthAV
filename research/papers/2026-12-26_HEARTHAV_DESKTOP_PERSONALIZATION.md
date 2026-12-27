@@ -1,6 +1,6 @@
 # Personalizing a Linux security console without obscuring its warnings
 
-**HearthAV desktop research · Session 8 · 26 December 2026**
+**HearthAV desktop research · Session 8 · 26–27 December 2026**
 
 *Engineering study and design review. The independent review and participant
 study remain open.* [Technical report](../personalization/FINAL_REPORT.md) ·
@@ -17,8 +17,11 @@ implementation in an isolated Linux guest and tested actual widgets on virtual
 X11 and Wayland displays. All 56 theme and sound pairings worked in the panel.
 An extended review found three cases where decoration obscured text.
 After revision, the lowest contrast across 770 sampled label backgrounds was
-5.05 to 1. Both display protocols produced the same reported values. The
-methods measure software behavior and signal properties. Whether
+5.05 to 1. Both display protocols produced the same reported console values.
+A separate [Bash inspector review](../personalization/FINAL_REPORT.md#bash-inspector-gallery)
+covered six simulated verdicts in each theme. The lowest sampled contrast for
+the embedded inspector was 5.52 to 1. The methods measure software behavior
+and signal properties. Whether
 the choices improve appeal, comprehension or long-term use remains unknown.
 
 ## Why offer a choice?
@@ -69,9 +72,11 @@ design keeps HearthAV's own identity, terminology and command locations.
 
 An individual can keep the object and change the rest of the interface.
 This matters because remembering a device fondly need not imply a preference
-for lower contrast, noisy backgrounds, animation or sounds. Each image can
-be confined to the status display or replaced by the old shield. No wallpaper
-is changed outside HearthAV. The app starts with Hearth Classic.
+for lower contrast, noisy backgrounds, animation or sounds. After stakeholder
+review we left the picture inside the status display on first use. Showing it
+behind the panels is now an explicit choice in all seven themes. Users can
+also restore the old shield. The app starts with Hearth Classic and leaves
+the Linux desktop wallpaper alone.
 
 ![Gallery of seven themes in the live GTK panel](../../HearthAV/docs/images/HearthAV-Appearance.png)
 
@@ -151,6 +156,23 @@ Several findings changed the implementation.
 6. Stopping the progress animation hid the footer percentage on other pages.
    Restoring the visible bar after the switch from indeterminate to measured
    progress kept the simulated scan percentage visible during theme changes.
+
+## Moving the theme into command review
+
+The Bash inspector can run separately from the settings window. It previously
+kept its Classic colors even after a theme switch. It now reads the validated
+theme identifier at the start of each review. We kept the colors stable for
+the duration of that review and excluded the background picture. We wanted
+the command text and the warning to stay in the same place while a reader
+decides what to do.
+
+We compared [all seven panels](../../HearthAV/docs/images/HearthAV-Inspector-Themes.png)
+using identical sample text, then exercised each of the six verdicts on X11
+and Wayland. A step number on a pale warning in the Classic theme only just
+met our target at 4.501 to 1. Darkening the step numbers raised the lowest
+sampled contrast to 5.524 to 1. These fixtures exercise the presentation of
+a supplied verdict. They cannot establish whether the inspector assigns the
+correct verdict or how a person would respond.
 
 ## The unresolved question
 
