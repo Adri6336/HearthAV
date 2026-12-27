@@ -392,9 +392,15 @@ fn maps_has_untrusted_exec_for(
     let Ok(text) = std::str::from_utf8(raw) else {
         return true;
     };
+    if text.trim().is_empty() {
+        return true;
+    }
     for line in text.lines() {
-        let Some((perms, map_dev, map_inode, maybe_path)) = split_maps_fields(line) else {
+        if line.trim().is_empty() {
             continue;
+        }
+        let Some((perms, map_dev, map_inode, maybe_path)) = split_maps_fields(line) else {
+            return true;
         };
         if perms.as_bytes().get(2) != Some(&b'x') {
             continue;
@@ -819,5 +825,19 @@ mod tests {
         ));
         assert_eq!(linux_makedev(0xfc, 0x01), 64513);
         assert!(same_user_namespace(std::process::id()));
+        // RC-27: fail closed on empty or malformed /proc/<pid>/maps lines.
+        assert!(maps_has_untrusted_exec_for(b"", None));
+        assert!(maps_has_untrusted_exec_for(
+            b"7f00-7f01 r-xp 00002000 zz:01 12345 /tmp/evil.so\n",
+            None
+        ));
+        assert!(maps_has_untrusted_exec_for(
+            b"7f00-7f01 r-xp 00002000 00 12345 /tmp/evil.so\n",
+            None
+        ));
+        assert!(maps_has_untrusted_exec_for(
+            b"7f00-7f01 r-xp 00002000 fc:01 badino /tmp/evil.so\n",
+            None
+        ));
     }
 }

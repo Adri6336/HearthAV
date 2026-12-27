@@ -2371,7 +2371,7 @@
       "pub_doc": 951,
       "pub_total": 1904,
       "rs_files": 199,
-      "rs_loc": 129122,
+      "rs_loc": 129142,
       "rs_mod_doc": 179
     },
     "rust_members": 24,
@@ -7093,7 +7093,7 @@
         "scanner"
       ],
       "imports": [],
-      "loc": 1417,
+      "loc": 1428,
       "long_functions": [],
       "name": "self_identity",
       "path": "HearthAV/src/audit_policy/self_identity.py",
@@ -19307,7 +19307,7 @@
           "path": "HearthAV/core/bins/hearthd/src/applications.rs"
         },
         {
-          "loc": 823,
+          "loc": 843,
           "path": "HearthAV/core/bins/hearthd/src/defenses.rs"
         },
         {
@@ -19372,7 +19372,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 11559,
+      "loc": 11579,
       "name": "hearthd",
       "path": "HearthAV/core/bins/hearthd",
       "summary": "Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI."

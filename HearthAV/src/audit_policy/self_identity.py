@@ -770,8 +770,19 @@ def is_hearthav_scan_process(pid_or_proc: int | Path, *, uid: int | None = None)
         if pid_or_proc == os.getpid() or pid_or_proc <= 0:
             return False
         proc_dir = Path(f"/proc/{pid_or_proc}")
+        try:
+            if os.readlink(proc_dir / "ns/user") != os.readlink("/proc/self/ns/user"):
+                return False
+        except OSError:
+            return False
     else:
         proc_dir = Path(pid_or_proc)
+        if proc_dir.parent == Path("/proc"):
+            try:
+                if os.readlink(proc_dir / "ns/user") != os.readlink("/proc/self/ns/user"):
+                    return False
+            except OSError:
+                return False
         try:
             if int(proc_dir.name) == os.getpid():
                 return False

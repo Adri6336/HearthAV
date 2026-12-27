@@ -1,8 +1,8 @@
 # Quiet Shield v1 (Session 9 — Phase 1) — Scientific Lab Notebook
 
 - **Branch:** `research/quiet-shield-v1`
-- **Status:** `RUNNING` — Phase 5 · Law 5 R5 Closed 22/24 RCs & Found Userns DSO Spoofing (RC-25, RC-26) -> Executing H11
-- **Started:** 2026-12-27 04:51:16 UTC · **Last Updated:** 2026-12-27 09:03:25 UTC
+- **Status:** `RUNNING` — Phase 5 · Law 5 R6 Closed 26/26 RCs & Caught 1 Final Fail-Open Edge Case (RC-27) -> Executing H12
+- **Started:** 2026-12-27 04:51:16 UTC · **Last Updated:** 2026-12-27 09:24:03 UTC
 - **Secure VM Lab:** `ACTIVE` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust 1.95 / Clang 18 eBPF Lab (hearthav-lab:phase3), runs: 8)
 
 ## Headline Phase 1 Asymmetric Closure, Zero-Friction UX & Battery KPI Progression
@@ -32,7 +32,8 @@
 | **H8** | S9-C6 | **REVISED** | `research/quiet-shield-v1` | `—` | Law 5 Generalization Hardening: Close RC-12..RC-18 & Re-Close RC-06 for Unconditional ACCEPT |
 | **H9** | S9-C7 | **REVISED** | `research/quiet-shield-v1` | `—` | Final Surgical Closure (RC-19..RC-22) & Law 5 R4 Unconditional ACCEPT |
 | **H10** | S9-C8 | **REVISED** | `research/quiet-shield-v1` | `—` | Final Edge-Case Closure (RC-23 & RC-24) & Law 5 R5 Unconditional ACCEPT |
-| **H11** | S9-C9 | **ACTIVE** | `research/quiet-shield-v1` | `—` | Close User-Namespace DSO Bind-Mount Spoofing (RC-25 & RC-26) for Unconditional ACCEPT |
+| **H11** | S9-C9 | **REVISED** | `research/quiet-shield-v1` | `—` | Close User-Namespace DSO Bind-Mount Spoofing (RC-25 & RC-26) for Unconditional ACCEPT |
+| **H12** | S9-C10 | **ACTIVE** | `research/quiet-shield-v1` | `—` | Fail-Closed /proc/pid/maps Line Parsing (RC-27) & Final Law 5 R7 Unconditional ACCEPT |
 
 ### H1 — Quantify Honest Unmodified Phase 1 Baseline (M0) in Air-Gapped KVM (`ACCEPTED`)
 - **Cycle:** S9-C0 · **Owner:** Corpus & Baseline Scientist · **Branch:** `research/quiet-shield-v1` · **Commit:** `pending`
@@ -114,13 +115,21 @@
 - **Acceptance Criteria:** 24/24 prior RCs CLOSED; Law 5 R5 unseen generalization audit returns unconditional ACCEPT with 0 broken probes and 0/336+ SHA-256 overlap; M6 KVM == 100.00% (BTFR=0.00%); 486+ Rust/Clang-18 PASS; gen_docs --check EXIT 0.
 - **Conclusion:** REVISED after Law 5 R5 Audit (verdict=REVISE, 0/336 SHA-256 overlap): 22/24 prior root causes CLOSED (RC-22 & RC-23 fully closed against live Rust request_verified ECONNRESET, 14/14 parser/FS checks passed, 5/5 unseen benign twins passed, zero regressions across 1B-1E), while live unprivileged CLONE_NEWUSER|CLONE_NEWNS bind-mount exploits uncovered RC-25 (omitted m.ino()==map_inode && m.dev()==map_dev) and RC-26 (missing /proc/{pid}/ns/user equality check in defenses.rs). Superseded by H11.
 
-### H11 — Close User-Namespace DSO Bind-Mount Spoofing (RC-25 & RC-26) for Unconditional ACCEPT (`ACTIVE`)
+### H11 — Close User-Namespace DSO Bind-Mount Spoofing (RC-25 & RC-26) for Unconditional ACCEPT (`REVISED`)
 - **Cycle:** S9-C9 · **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/quiet-shield-v1` · **Commit:** `pending`
 - **Problem:** Law 5 R5 (16 unseen probes, 0/336 overlap) closed 22/24 prior RCs and proved 2 live CLONE_NEWUSER|CLONE_NEWNS bind-mount attacks (RC-25, RC-26) against defenses.rs.
 - **Hypothesis:** Parsing column 4 hex major:minor dev + inode in split_maps_fields(), enforcing exact m.ino()==map_inode && m.dev()==map_dev && m.nlink()==1 in is_allowed_desktop_native_lib(), and enforcing /proc/{pid}/ns/user == /proc/self/ns/user across defenses.rs and hearth_immune_ipc.py closes all 26/26 RCs (RC-01..RC-26) with 0% benign desktop impact and earns unconditional ACCEPT on Law 5 R6.
 - **Null Hypothesis (`H0`):** Exact (dev, ino) or /proc/{pid}/ns/user verification breaks live dlopen benign twins, fails Clippy/Rustdoc, or fails Law 5 R6.
 - **Acceptance Criteria:** 26/26 prior RCs CLOSED; Law 5 R6 unseen generalization audit returns unconditional ACCEPT with 0 broken probes and 0/352+ SHA-256 overlap; M6 KVM == 100.00% (BTFR=0.00%); 486+ Rust/Clang-18 PASS; gen_docs --check EXIT 0.
-- **Conclusion:** ACTIVE: Applying RC-25 & RC-26 fixes and verifying 16/16 Law 5 R5 probes.
+- **Conclusion:** REVISED after Law 5 R6 Audit (verdict=REVISE, 0/352 SHA-256 overlap): ALL 26/26 prior root causes CLOSED (RC-01..RC-26 including live CLONE_NEWUSER|CLONE_NEWNS bind-mounts across Rust defenses.rs, Python hearth_immune_ipc, and self_identity; 8/8 linux_makedev bit parity; 5/5 unseen benign twins), while 1 final medium fail-open parser edge case (RC-27: maps_has_untrusted_exec_for skipping malformed dev/inode lines via else { continue; } and accepting b'') was caught. Superseded by H12.
+
+### H12 — Fail-Closed /proc/pid/maps Line Parsing (RC-27) & Final Law 5 R7 Unconditional ACCEPT (`ACTIVE`)
+- **Cycle:** S9-C10 · **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/quiet-shield-v1` · **Commit:** `pending`
+- **Problem:** Law 5 R6 (14 unseen probes, 0/352 overlap) closed 26/26 prior RCs and caught 1 final fail-open parser edge case (RC-27): malformed /proc/pid/maps lines or b'' returning false.
+- **Hypothesis:** Failing closed (return true) in maps_has_untrusted_exec_for() on empty maps or any unparseable split_maps_fields() line (plus ns/user parity in self_identity.is_hearthav_scan_process) closes all 27/27 RCs (RC-01..RC-27) with 0% benign desktop impact and achieves unconditional ACCEPT on Law 5 R7.
+- **Null Hypothesis (`H0`):** Failing closed on unparseable /proc/pid/maps lines breaks valid Linux maps or fails Law 5 R7.
+- **Acceptance Criteria:** 27/27 prior RCs CLOSED; Law 5 R7 unseen generalization audit returns unconditional ACCEPT with 0 broken probes and 0/366+ SHA-256 overlap; M6 KVM == 100.00% (BTFR=0.00%); 486+ Rust/Clang-18 PASS; gen_docs --check EXIT 0.
+- **Conclusion:** ACTIVE: Applying RC-27 fix and verifying 14/14 Law 5 R6 probes.
 
 ## Recorded Benchmark Cycles
 

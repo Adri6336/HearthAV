@@ -378,7 +378,7 @@
     "title": "Close User-Namespace DSO Bind-Mount Spoofing (RC-25 & RC-26) for Unconditional ACCEPT",
     "owner_agent": "Blue-Team Hardening Engineer",
     "branch": "research/quiet-shield-v1",
-    "status": "ACTIVE",
+    "status": "REVISED",
     "problem": "Law 5 R5 (16 unseen probes, 0/336 overlap) closed 22/24 prior RCs and proved 2 live CLONE_NEWUSER|CLONE_NEWNS bind-mount attacks (RC-25, RC-26) against defenses.rs.",
     "hypothesis": "Parsing column 4 hex major:minor dev + inode in split_maps_fields(), enforcing exact m.ino()==map_inode && m.dev()==map_dev && m.nlink()==1 in is_allowed_desktop_native_lib(), and enforcing /proc/{pid}/ns/user == /proc/self/ns/user across defenses.rs and hearth_immune_ipc.py closes all 26/26 RCs (RC-01..RC-26) with 0% benign desktop impact and earns unconditional ACCEPT on Law 5 R6.",
     "null_hypothesis": "Exact (dev, ino) or /proc/{pid}/ns/user verification breaks live dlopen benign twins, fails Clippy/Rustdoc, or fails Law 5 R6.",
@@ -395,8 +395,34 @@
         "RC-26"
       ]
     },
-    "conclusion": "ACTIVE: Applying RC-25 & RC-26 fixes and verifying 16/16 Law 5 R5 probes.",
-    "updated_at": "2026-12-27 09:03:25 UTC",
-    "created_at": "2026-12-27 09:03:25 UTC"
+    "conclusion": "REVISED after Law 5 R6 Audit (verdict=REVISE, 0/352 SHA-256 overlap): ALL 26/26 prior root causes CLOSED (RC-01..RC-26 including live CLONE_NEWUSER|CLONE_NEWNS bind-mounts across Rust defenses.rs, Python hearth_immune_ipc, and self_identity; 8/8 linux_makedev bit parity; 5/5 unseen benign twins), while 1 final medium fail-open parser edge case (RC-27: maps_has_untrusted_exec_for skipping malformed dev/inode lines via else { continue; } and accepting b'') was caught. Superseded by H12.",
+    "updated_at": "2026-12-27 09:24:03 UTC",
+    "created_at": "2026-12-27 09:24:03 UTC"
+  },
+  {
+    "id": "H12",
+    "cycle": "S9-C10",
+    "title": "Fail-Closed /proc/pid/maps Line Parsing (RC-27) & Final Law 5 R7 Unconditional ACCEPT",
+    "owner_agent": "Blue-Team Hardening Engineer",
+    "branch": "research/quiet-shield-v1",
+    "status": "ACTIVE",
+    "problem": "Law 5 R6 (14 unseen probes, 0/352 overlap) closed 26/26 prior RCs and caught 1 final fail-open parser edge case (RC-27): malformed /proc/pid/maps lines or b'' returning false.",
+    "hypothesis": "Failing closed (return true) in maps_has_untrusted_exec_for() on empty maps or any unparseable split_maps_fields() line (plus ns/user parity in self_identity.is_hearthav_scan_process) closes all 27/27 RCs (RC-01..RC-27) with 0% benign desktop impact and achieves unconditional ACCEPT on Law 5 R7.",
+    "null_hypothesis": "Failing closed on unparseable /proc/pid/maps lines breaks valid Linux maps or fails Law 5 R7.",
+    "acceptance_criteria": "27/27 prior RCs CLOSED; Law 5 R7 unseen generalization audit returns unconditional ACCEPT with 0 broken probes and 0/366+ SHA-256 overlap; M6 KVM == 100.00% (BTFR=0.00%); 486+ Rust/Clang-18 PASS; gen_docs --check EXIT 0.",
+    "mechanism": "5-line fail-closed fix in defenses.rs:maps_has_untrusted_exec_for() + ns/user symmetry in self_identity.py.",
+    "vm_evidence": {
+      "law5_r6_verdict": "REVISE",
+      "prior_rcs_closed": "26/26",
+      "probes_defended": 13,
+      "probes_broken": 1,
+      "sha256_overlap_vs_352": 0,
+      "new_root_causes": [
+        "RC-27"
+      ]
+    },
+    "conclusion": "ACTIVE: Applying RC-27 fix and verifying 14/14 Law 5 R6 probes.",
+    "updated_at": "2026-12-27 09:24:03 UTC",
+    "created_at": "2026-12-27 09:24:03 UTC"
   }
 ]

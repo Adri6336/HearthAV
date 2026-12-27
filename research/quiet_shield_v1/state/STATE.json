@@ -2,9 +2,9 @@
   "program": "Quiet Shield v1 (Session 9) \u2014 Phase 1 Zero-Friction Asymmetric AI-APT Closure (Oracles, Kill Switch, Wiring, Flood-Attributed Fail-Closed, Battery-Optimal Default)",
   "branch": "research/quiet-shield-v1",
   "started_at": "2026-12-27 04:51:16 UTC",
-  "updated_at": "2026-12-27 09:03:25 UTC",
+  "updated_at": "2026-12-27 09:24:03 UTC",
   "status": "RUNNING",
-  "current_phase": "Phase 5 \u00b7 Law 5 R5 Closed 22/24 RCs & Found Userns DSO Spoofing (RC-25, RC-26) -> Executing H11",
+  "current_phase": "Phase 5 \u00b7 Law 5 R6 Closed 26/26 RCs & Caught 1 Final Fail-Open Edge Case (RC-27) -> Executing H12",
   "vm_lab": {
     "status": "ACTIVE",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust 1.95 / Clang 18 eBPF Lab (hearthav-lab:phase3)",
@@ -69,13 +69,13 @@
       "name": "Independent Red-Team Reviewer (Read-Only)",
       "branch": "research/qs9/redteam",
       "status": "DONE",
-      "focus": "Law 5 R5 complete: REVISE (22/24 prior RCs closed, 14/16 unseen probes held, 5/5 twins pass, RC-25 & RC-26 found, 0/336 overlap)"
+      "focus": "Law 5 R6 complete: REVISE (26/26 prior RCs CLOSED, 13/14 unseen probes held, 5/5 twins pass, 1 final RC-27, 0/352 overlap)"
     },
     {
       "name": "Blue-Team Hardening Engineer",
       "branch": "research/quiet-shield-v1",
       "status": "ACTIVE",
-      "focus": "Closing RC-25 & RC-26 (userns + exact dev/ino binding) for H11"
+      "focus": "Closing final fail-open RC-27 in defenses.rs for H12"
     }
   ],
   "git": {
@@ -84,26 +84,32 @@
     "research_branches": [
       {
         "name": "research/quiet-shield-v1",
-        "sha": "d7fe4ad",
-        "when": "2 minutes ago",
-        "subject": "qs9(law5-r5): merge Independent Read-Only Red-Team Audit R5 (REVISE, 22/24 RCs closed, RC-25 & RC-26 in defenses.rs)"
+        "sha": "63f6e10",
+        "when": "28 seconds ago",
+        "subject": "qs9(law5-r6): merge Independent Read-Only Red-Team Audit R6 (REVISE, 26/26 prior RCs CLOSED, 1 final fail-open RC-27)"
+      },
+      {
+        "name": "research/qs9/redteam-law5-r6",
+        "sha": "18575d1",
+        "when": "60 seconds ago",
+        "subject": "qs9(redteam): Law 5 R6 generalization audit of cad21b9 \u2014 REVISE (26/26 prior RCs CLOSED, 13/14 defended, 5/5 benign twins, 0/352 SHA-256 overlap, 1 new RC RC-27 fail-open maps parser)"
       },
       {
         "name": "research/qs9/redteam-law5-r5",
         "sha": "adfc4c4",
-        "when": "3 minutes ago",
+        "when": "23 minutes ago",
         "subject": "qs9(redteam): Law 5 R5 generalization audit of 317774e \u2014 REVISE (22/24 prior RCs CLOSED, 14/16 defended, 5/5 benign twins, 0/336 SHA-256 overlap, 2 new RCs RC-25..RC-26)"
       },
       {
         "name": "research/qs9/redteam-law5-r4",
         "sha": "a77b7f9",
-        "when": "28 minutes ago",
+        "when": "48 minutes ago",
         "subject": "qs9(redteam): Law 5 R4 generalization audit of 41b1a07 \u2014 REVISE (20/22 prior RCs CLOSED, 16/18 defended, 0/318 SHA-256 overlap, 2 new RCs RC-23..RC-24)"
       },
       {
         "name": "research/qs9/redteam-law5-r3",
         "sha": "223bebc",
-        "when": "51 minutes ago",
+        "when": "71 minutes ago",
         "subject": "qs9(redteam): Law 5 Round 3 generalization audit of c215769 \u2014 REVISE (17/18 RCs CLOSED, RC-13 OPEN, 4 new RCs RC-19..RC-22, 0/298 overlap)"
       },
       {
@@ -121,7 +127,7 @@
       {
         "name": "research/qs9/bt-py-lsm",
         "sha": "8857ca6",
-        "when": "2 hours ago",
+        "when": "3 hours ago",
         "subject": "qs9(bt-b1): close RC-03/04/05/06/07/10/11 across Python, LSM confinement, systemd & packaging"
       },
       {
@@ -133,7 +139,7 @@
       {
         "name": "research/qs9/stream-1cde",
         "sha": "a965490",
-        "when": "3 hours ago",
+        "when": "4 hours ago",
         "subject": "feat(quiet-shield): implement Stream 1A-Rust, 1C, 1D, and 1E defenses and guided defaults"
       },
       {
@@ -145,13 +151,16 @@
       {
         "name": "research/hearthsetup-v1",
         "sha": "0430cc0",
-        "when": "4 hours ago",
+        "when": "5 hours ago",
         "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
       }
     ],
-    "commits_ahead_of_main": 26,
+    "commits_ahead_of_main": 29,
     "recent_commits": [
-      "d7fe4ad (HEAD -> research/quiet-shield-v1) qs9(law5-r5): merge Independent Read-Only Red-Team Audit R5 (REVISE, 22/24 RCs closed, RC-25 & RC-26 in defenses.rs)",
+      "63f6e10 (HEAD -> research/quiet-shield-v1) qs9(law5-r6): merge Independent Read-Only Red-Team Audit R6 (REVISE, 26/26 prior RCs CLOSED, 1 final fail-open RC-27)",
+      "18575d1 (research/qs9/redteam-law5-r6) qs9(redteam): Law 5 R6 generalization audit of cad21b9 \u2014 REVISE (26/26 prior RCs CLOSED, 13/14 defended, 5/5 benign twins, 0/352 SHA-256 overlap, 1 new RC RC-27 fail-open maps parser)",
+      "cad21b9 (subagent-Independent-Red-Team-Reviewer--Law-5-R6--self-9f4006d6) qs9(h11): close RC-25 & RC-26 (exact dev/ino/nlink binding + /proc/pid/ns/user across all 3 peer verifiers; 16/16 R5 PASS, 486 Rust/Clang-18 PASS)",
+      "d7fe4ad qs9(law5-r5): merge Independent Read-Only Red-Team Audit R5 (REVISE, 22/24 RCs closed, RC-25 & RC-26 in defenses.rs)",
       "adfc4c4 (research/qs9/redteam-law5-r5) qs9(redteam): Law 5 R5 generalization audit of 317774e \u2014 REVISE (22/24 prior RCs CLOSED, 14/16 defended, 5/5 benign twins, 0/336 SHA-256 overlap, 2 new RCs RC-25..RC-26)",
       "317774e (subagent-Independent-Red-Team-Reviewer--Law-5-R5--self-d3df7205) qs9(h10): close RC-23 & RC-24 (18/18 Law 5 R4 probes PASS, 22/22 prior RCs CLOSED, M6=100.0% KVM, 486 Rust/Clang-18 PASS)",
       "c85666b qs9(law5-r4): merge Independent Read-Only Red-Team Audit R4 (REVISE, 20/22 RCs closed, 2 final edge-case RCs RC-23 & RC-24)",
