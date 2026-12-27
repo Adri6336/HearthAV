@@ -37,6 +37,13 @@ const struct zone zones[] = {
     {{"sitecustomize.py"}, STARTUP}, {{"usercustomize.py"}, STARTUP},
     {{"environment.d"}, STARTUP},
     {{"credentials.toml"}, DEVELOPER},
+    {{".cargo"}, DEVELOPER}, {{"credentials"}, DEVELOPER},
+    {{"config.toml"}, STARTUP}, {{"Code"}, STARTUP},
+    {{"mcp.json"}, STARTUP}, {{"tasks.json"}, STARTUP}, {{"settings.json"}, STARTUP},
+    {{".cursor"}, STARTUP}, {{".mcp.json"}, STARTUP}, {{"applications"}, STARTUP},
+    {{"fish"}, STARTUP}, {{"conf.d"}, STARTUP}, {{"functions"}, STARTUP},
+    {{"site-packages"}, STARTUP},
+    {{"vivaldi"}, BROWSER}, {{"microsoft-edge"}, BROWSER}, {{".librewolf"}, BROWSER},
     {{"hearthav"}, STATE_SECRET_COMPONENT}, {{"hearthav-desktop"}, STATE_SECRET_COMPONENT},
     {{""}, OTHER}
 };

@@ -652,20 +652,45 @@ class TestCertifiedProvenanceAndPinning(unittest.TestCase):
         payload_bytes = json.dumps(stmt).encode("utf-8")
         payload_type = "application/vnd.in-toto+json"
 
-        # Generate a real ephemeral ECDSA P-256 cert + DSSE PAE signature via /usr/bin/openssl
+        # Generate a real ephemeral Fulcio-style CA + leaf ECDSA P-256 cert with SAN & OIDC issuer extensions
         with tempfile.TemporaryDirectory() as td:
             tdir = Path(td)
+            ca_key_f = tdir / "ca_key.pem"
+            ca_cert_f = tdir / "ca.pem"
             key_f = tdir / "key.pem"
+            csr_f = tdir / "leaf.csr"
+            ext_f = tdir / "ext.cnf"
             cert_f = tdir / "cert.pem"
             pae_f = tdir / "pae.bin"
             sig_f = tdir / "sig.bin"
+            subprocess.run(
+                ["/usr/bin/openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(ca_key_f)],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            subprocess.run(
+                ["/usr/bin/openssl", "req", "-new", "-x509", "-key", str(ca_key_f), "-out", str(ca_cert_f),
+                 "-days", "1", "-subj", "/CN=test-fulcio-ca"],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
             subprocess.run(
                 ["/usr/bin/openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(key_f)],
                 check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             )
             subprocess.run(
-                ["/usr/bin/openssl", "req", "-new", "-x509", "-key", str(key_f), "-out", str(cert_f),
-                 "-days", "1", "-subj", "/CN=test-fulcio"],
+                ["/usr/bin/openssl", "req", "-new", "-key", str(key_f), "-out", str(csr_f),
+                 "-subj", "/CN=test-fulcio-leaf"],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            ext_f.write_text(
+                "basicConstraints=CA:FALSE\n"
+                "subjectAltName=URI:https://github.com/rust-lang/rustup/.github/workflows/release.yml\n"
+                "1.3.6.1.4.1.57264.1.8=ASN1:UTF8String:https://token.actions.githubusercontent.com\n",
+                encoding="utf-8",
+            )
+            subprocess.run(
+                ["/usr/bin/openssl", "x509", "-req", "-in", str(csr_f), "-CA", str(ca_cert_f),
+                 "-CAkey", str(ca_key_f), "-CAcreateserial", "-out", str(cert_f), "-days", "1",
+                 "-extfile", str(ext_f)],
                 check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             )
             pae = hs_prov._dsse_pae(payload_type, payload_bytes)
@@ -674,20 +699,17 @@ class TestCertifiedProvenanceAndPinning(unittest.TestCase):
                 ["/usr/bin/openssl", "dgst", "-sha256", "-sign", str(key_f), "-out", str(sig_f), str(pae_f)],
                 check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             )
+            ca_pem = ca_cert_f.read_bytes()
             cert_b64 = base64.b64encode(cert_f.read_bytes()).decode("ascii")
             sig_b64 = base64.b64encode(sig_f.read_bytes()).decode("ascii")
 
+        import time
+        now_s = int(time.time())
         bundle = {
             "mediaType": "application/vnd.dev.sigstore.bundle+json;version=0.2",
             "verificationMaterial": {
                 "certificate": {"rawBytes": cert_b64},
-                "certificateClaims": {
-                    "issuer": "https://token.actions.githubusercontent.com",
-                    "san": "https://github.com/rust-lang/rustup/.github/workflows/release.yml",
-                    "notBefore": 1700000000,
-                    "notAfter": 1700000600,
-                },
-                "tlogEntries": [{"integratedTime": "1700000300"}],
+                "tlogEntries": [{"integratedTime": str(now_s)}],
             },
             "dsseEnvelope": {
                 "payloadType": payload_type,
@@ -696,12 +718,23 @@ class TestCertifiedProvenanceAndPinning(unittest.TestCase):
             },
         }
 
+        # Must fail closed without a trusted CA bundle
+        untrusted = hs_prov.verify_sigstore_bundle(
+            digest,
+            bundle,
+            expected_issuer="https://token.actions.githubusercontent.com",
+            expected_san_prefix="https://github.com/rust-lang/rustup/",
+            require_crypto_sig=True,
+        )
+        self.assertFalse(untrusted["verified"])
+
         ok_res = hs_prov.verify_sigstore_bundle(
             digest,
             bundle,
             expected_issuer="https://token.actions.githubusercontent.com",
             expected_san_prefix="https://github.com/rust-lang/rustup/",
             require_crypto_sig=True,
+            trusted_ca_pem=ca_pem,
         )
         self.assertTrue(ok_res["verified"])
         self.assertTrue(ok_res["crypto_verified"])
@@ -709,15 +742,16 @@ class TestCertifiedProvenanceAndPinning(unittest.TestCase):
 
         # Fail closed on wrong repo, wrong digest, or Rekor timestamp outside cert window
         bad_repo = hs_prov.verify_sigstore_bundle(
-            digest, bundle, expected_san_prefix="https://github.com/other-org/tool/"
+            digest, bundle, expected_san_prefix="https://github.com/other-org/tool/",
+            trusted_ca_pem=ca_pem,
         )
         self.assertFalse(bad_repo["verified"])
 
-        bad_digest = hs_prov.verify_sigstore_bundle("0" * 64, bundle)
+        bad_digest = hs_prov.verify_sigstore_bundle("0" * 64, bundle, trusted_ca_pem=ca_pem)
         self.assertFalse(bad_digest["verified"])
 
         bundle["verificationMaterial"]["tlogEntries"] = [{"integratedTime": "1800000000"}]
-        bad_time = hs_prov.verify_sigstore_bundle(digest, bundle)
+        bad_time = hs_prov.verify_sigstore_bundle(digest, bundle, trusted_ca_pem=ca_pem)
         self.assertFalse(bad_time["verified"])
 
     def test_sha256sums_and_materialize_pinning(self):

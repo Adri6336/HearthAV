@@ -700,6 +700,55 @@ static void btrfs_and_userns_bypass(void) {
     cred.user_ns = &child_uns;
     assert(hearth_open(NULL, &bind_file, 0) == -EPERM);
     cred.user_ns = &init_uns;
+
+    // C3: Bind-mounted symlink/file under an overlong (>4096 B) mountpoint MUST fail closed
+    // via resolve_home_alias() before ancestry_cross_mount() jumps across mnt_mountpoint.
+    static char overlong_mp[4200];
+    memset(overlong_mp, 'b', sizeof(overlong_mp) - 1);
+    overlong_mp[0] = '/';
+    overlong_mp[sizeof(overlong_mp) - 1] = '\0';
+    struct dentry outer_root = {.d_name.name = (void *)"/"};
+    outer_root.d_parent = &outer_root;
+    struct mount outer_m = {.mnt = {.mnt_root = &outer_root}, .mnt_mountpoint = &outer_root};
+    outer_m.mnt_parent = &outer_m;
+    struct dentry deep_mp = {.d_parent = &outer_root, .d_name.name = (void *)"innocent"};
+    struct inode user_ssh_inode = {.i_ino = 701, .i_mode = 0100644, .i_uid.val = 1000, .i_nlink = 1, .i_sb = &ext_sb};
+    struct dentry user_ssh_key = {.d_parent = &ssh_dir, .d_name.name = (void *)"id_rsa", .d_inode = &user_ssh_inode};
+    struct mount bind_m = {
+        .mnt = {.mnt_root = &user_ssh_key},
+        .mnt_mountpoint = &deep_mp,
+        .mnt_parent = &outer_m,
+    };
+    struct fs_struct *saved_fs = current_task.fs;
+    struct fs_struct overlong_fs = {.root = {.mnt = &outer_m.mnt, .dentry = &outer_root}};
+    current_task.fs = &overlong_fs;
+    struct file overlong_ssh = {
+        .f_inode = &user_ssh_inode,
+        .f_path = {.mnt = &bind_m.mnt, .dentry = &user_ssh_key},
+        .f_mode = FMODE_READ,
+    };
+    path = overlong_mp;
+    assert(hearth_open(NULL, &overlong_ssh, 0) == -EPERM);
+    assert(hearth_file_truncate(NULL, &overlong_ssh, 0) == -EPERM);
+    // Also verify child userns catches root-owned single-file bind mount under overlong path.
+    struct mount root_bind_m = {
+        .mnt = {.mnt_root = &ssh_key},
+        .mnt_mountpoint = &deep_mp,
+        .mnt_parent = &outer_m,
+    };
+    struct file root_overlong_ssh = {
+        .f_inode = &bind_inode,
+        .f_path = {.mnt = &root_bind_m.mnt, .dentry = &ssh_key},
+        .f_mode = FMODE_READ,
+    };
+    cred.user_ns = &child_uns;
+    assert(hearth_open(NULL, &root_overlong_ssh, 0) == -EPERM);
+    assert(hearth_file_truncate(NULL, &root_overlong_ssh, 0) == -EPERM);
+    cred.user_ns = &init_uns;
+    bind_m.mnt.mnt_root = &ssh_dir;
+    struct path overlong_dir = {.mnt = &bind_m.mnt, .dentry = &ssh_dir};
+    assert(hearth_unlink(NULL, &overlong_dir, &user_ssh_key, 0) == -EPERM);
+    current_task.fs = saved_fs;
     current_task.cred = NULL;
     current_task.real_cred = NULL;
     current_task.nsproxy = NULL;

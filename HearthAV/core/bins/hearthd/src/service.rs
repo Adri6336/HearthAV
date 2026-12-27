@@ -1212,15 +1212,19 @@ impl Host {
             if wall_cues || d.wall_cues.pending() {
                 if let Some(peer) =
                     d.wall_cues
-                        .request_verified(|| Some(uid), defenses::is_verified_alerts_peer)?
+                        .request_verified(|| Some(uid), defenses::is_verified_wall_cues_peer)?
                 {
-                    let bt_now = mesh_orch::mesh_boottime_ns();
+                    let obs_ts = mesh_orch::mesh_obs_now_ns();
                     let ok = ipc::receive(&peer, false).is_ok_and(|(packet, _)| {
-                        if let Some(obs) = mesh_orch::parse_mesh_obs(&packet, bt_now) {
-                            mesh_replies.push((uid, obs));
-                            true
+                        if let Some(obs) = mesh_orch::parse_mesh_obs(&packet, obs_ts) {
+                            if mesh_orch::verify_obs_owner(&obs, uid, &self.wall) {
+                                mesh_replies.push((uid, obs));
+                                true
+                            } else {
+                                false
+                            }
                         } else {
-                            self.wall.apply_mesh_cue(uid, &packet, now())
+                            self.wall.apply_mesh_cue(uid, &packet, obs_ts)
                         }
                     });
                     let _ = ipc::send(&peer, if ok { b"ok" } else { b"rejected" }, None);
@@ -1285,6 +1289,9 @@ impl Host {
             }
         }
         for (uid, obs) in mesh_replies {
+            if !mesh_orch::verify_obs_owner(&obs, uid, &self.wall) {
+                continue;
+            }
             let verdict = mesh.ingest_untrusted_observation(&obs);
             let lin = obs.lineage_id;
             self.dispatch_mesh_cues(pipeline, Some(uid), lin, &verdict, obs.ts_ns);

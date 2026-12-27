@@ -46,7 +46,10 @@ def managed_entry():
         raise RuntimeError(str(exc)) from exc
     monitor = args == ["monitor"]
     route = args if monitor else ["cli", *args]
-    keep = ("HEARTHAV_BOOT", "NOTIFY_SOCKET") if monitor else ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY")
+    keep = ("HEARTHAV_BOOT", "NOTIFY_SOCKET") if monitor else (
+        "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY",
+        "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY",
+    )
     env = {key: os.environ[key] for key in keep if key in os.environ}
     os.execve(launcher, [launcher, *route], env)
 

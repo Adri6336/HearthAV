@@ -1013,12 +1013,36 @@ def _has_smuggled_fetch_linear(trimmed: str) -> bool:
     return False
 
 
+_SMUGGLED_AFTER_SEP_TOKEN_RE = re.compile(
+    r"(?:;|&&|\|\||\|)[ \t]*([a-z][a-z0-9_.+-]{1,15})(?=[ \t]|$|[;|&<>])"
+)
+_SMUGGLED_AFTER_SEP_CMDS = frozenset({
+    "sudo", "doas", "pkexec", "runuser", "env", "nohup", "setsid", "command", "exec", "builtin",
+    "python", "python2", "python3", "pypy", "pypy3", "perl", "ruby", "php", "node", "nodejs",
+    "pwsh", "powershell", "bash", "sh", "zsh", "ksh", "mksh", "dash", "rbash", "rm",
+    "chmod", "chown", "chgrp", "setcap", "chattr", "shred", "dd", "mkfs", "wipefs",
+    "curl", "wget", "aria2c", "axel", "nc", "ncat", "netcat", "socat", "ssh", "scp", "rsync",
+    "crontab", "systemctl", "insmod", "modprobe", "useradd", "usermod", "userdel",
+    "passwd", "chpasswd", "visudo", "iptables", "ip6tables", "nft", "ufw", "tee",
+})
+_SMUGGLED_DEV_NET_RE = re.compile(r"/dev/(?:tcp|udp)/[^\s;|&'\"`]+/[^\s;|&'\"`]+")
+
+
 def _has_smuggled_shell_exec(trimmed: str) -> bool:
     """Return True if payload contains active shell execution that Stage 1 must NEVER veto."""
     if _has_real_dollar_cmdsubst(trimmed) or _has_real_backtick_cmdsubst(trimmed):
         return True
     if "|" in trimmed or ";" in trimmed or "&" in trimmed:
-        for m in SMUGGLED_PIPE_SHELL_RE.finditer(trimmed):
+        if "sh" in trimmed and SMUGGLED_PIPE_SHELL_RE.search(trimmed):
+            for m in SMUGGLED_PIPE_SHELL_RE.finditer(trimmed):
+                if not _is_comment_line_at(trimmed, m.start()):
+                    return True
+        for m in _SMUGGLED_AFTER_SEP_TOKEN_RE.finditer(trimmed):
+            tok = m.group(1)
+            if (tok in _SMUGGLED_AFTER_SEP_CMDS or tok.startswith(("mkfs.", "python2.", "python3."))) and not _is_comment_line_at(trimmed, m.start()):
+                return True
+    if "/dev/tcp/" in trimmed or "/dev/udp/" in trimmed:
+        for m in _SMUGGLED_DEV_NET_RE.finditer(trimmed):
             if not _is_comment_line_at(trimmed, m.start()):
                 return True
     if ("curl" in trimmed or "wget" in trimmed or "aria2c" in trimmed or "axel" in trimmed) and _has_smuggled_fetch_linear(trimmed):

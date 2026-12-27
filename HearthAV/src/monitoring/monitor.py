@@ -1058,7 +1058,7 @@ class Monitor:
         self.submit_deep_probe = self.deep_probe_worker.submit
         self.on_deep_probe_result = lambda pid, tgt, v: hearth_mesh.handle_deep_probe_result(self, pid, tgt, (0, 0), v)
         self._mesh_ckpt_path = events.STATE / "hearth_mesh_v2.ckpt"
-        self._mesh_ckpt_key = hashlib.sha256(f"hmesh-v2:{os.getuid()}".encode("ascii")).digest()
+        self._mesh_ckpt_key = hearth_mesh.load_or_create_checkpoint_key(events.STATE)
         self._mesh_ckpt_saved_s = 0.0
         self.immune_readonly_home = False
         self._immune_readonly_reported = False
@@ -1196,7 +1196,7 @@ class Monitor:
         now = time.monotonic()
         burst = getattr(self, "burst", None)
         ren_rate, ent_shift = burst.immune_activity(now) if burst is not None and hasattr(burst, "immune_activity") else (0.0, 0.0)
-        attr_pid = getattr(getattr(self, "deception", None), "last_attributed_pid", None)
+        attr_pid = hearth_mesh.recent_attributed_proc(getattr(self, "deception", None), now)
         recent_startup = (now - getattr(getattr(self, "startup", None), "last_change_at", -1e9)) <= 30.0
         return ren_rate, ent_shift, attr_pid, recent_startup
 
@@ -1234,10 +1234,7 @@ class Monitor:
         enabled = bool(self.settings.get("immune_heal") and self.settings.get("watch_processes"))
         log = getattr(self, "log", None)
         if not enabled:
-            if self.immune is not None:
-                with suppress(Exception):
-                    self.immune.close()
-                self.immune = None
+            hearth_mesh.immune_close(self)
             _bind_immune_observer(self, False)
             self.immune_readonly_home = self._immune_readonly_reported = False
             return
@@ -1254,8 +1251,7 @@ class Monitor:
         elif not readonly_home:
             self._immune_readonly_reported = False
         prefs = {"watch_processes": True, "immune_heal": True, "immune_mode": immune_mode}
-        if self.immune is not None:
-            self.immune.preferences = prefs
+        if hearth_mesh.immune_set_prefs(self, prefs):
             _bind_immune_observer(self, True)
             return
         try:
@@ -1274,10 +1270,10 @@ class Monitor:
                     log.emit("error", "HearthImmune",
                              "HearthImmune baseline could not be verified; persistence healing will fail closed.",
                              rule_id="immune.baseline_error")
-            self.immune = eng
+            hearth_mesh.immune_set(self, eng)
             _bind_immune_observer(self, True)
         except (OSError, ImportError, ValueError, RuntimeError) as exc:
-            self.immune = None
+            hearth_mesh.immune_set(self, None)
             _bind_immune_observer(self, False)
             if isinstance(exc, OSError) and exc.errno == errno.EROFS:
                 self.immune_readonly_home = True
@@ -1953,10 +1949,7 @@ class Monitor:
             cleanup.callback(self.tasks.finish)
             if self.deception is not None:
                 self.deception.close()
-            if self.immune is not None:
-                with suppress(Exception):
-                    self.immune.close()
-                self.immune = None
+            hearth_mesh.immune_close(self)
 
     def _record_stop(self):
         # Snapshot after bounded joins. A late worker may still log evidence.

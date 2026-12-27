@@ -750,6 +750,7 @@ def stream_deep_scan(
     budget_ms: float | None = None,
     power: str = "auto",
     block_size: int = 65536,
+    fd: int | None = None,
 ) -> dict[str, Any]:
     """Stream arbitrary-size file with sparse skipping, PELT, Haar & e-detector."""
     p = Path(path)
@@ -763,9 +764,13 @@ def stream_deep_scan(
     t0 = time.perf_counter()
     limits: list[str] = []
     e_det = EDetector(threshold=20.0)
+    owns_fd = fd is None
 
     try:
-        fd = _open_regular_nofollow_stream(p)
+        if fd is None:
+            fd = _open_regular_nofollow_stream(p)
+        elif not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("not a regular file")
     except (OSError, ValueError) as exc:
         if tracemalloc_started:
             tracemalloc.stop()
@@ -828,7 +833,8 @@ def stream_deep_scan(
         # Evict trailing clean page-cache pages
         _fadvise_evict(fd, 0, file_size, do_fsync=False)
     finally:
-        os.close(fd)
+        if owns_fd:
+            os.close(fd)
 
     _, peak_bytes = tracemalloc.get_traced_memory()
     if tracemalloc_started:

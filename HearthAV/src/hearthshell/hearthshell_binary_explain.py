@@ -79,7 +79,9 @@ _CRED_PATH_BYTES_RE = re.compile(
 _PERSIST_PATH_BYTES_RE = re.compile(
     rb"(?:/etc/ld\.so\.preload|/etc/systemd/system|/etc/cron\.d/|/var/spool/cron|\.config/autostart|\.bashrc|\.profile|authorized_keys)"
 )
-_RUST_LEGACY_SYM_RE = re.compile(rb"_ZN(\d+[A-Za-z0-9_]+(?:\d+[A-Za-z0-9_]+){1,6})17h[0-9a-f]{16}E")
+_HEX_LOWER_BYTES = frozenset(b"0123456789abcdef")
+_IDENT_START_BYTES = frozenset(b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_")
+_IDENT_CONT_BYTES = frozenset(b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_")
 
 _GO_KEY_PACKAGES = (
     "net/http",
@@ -276,24 +278,84 @@ def _extract_rust_cargo_auditable(sec_bytes: bytes) -> dict[str, Any] | None:
         return None
 
 
+def _parse_rust_legacy_crate(sample: bytes, start: int) -> tuple[str | None, int]:
+    """Linear-time parser for one Rust legacy `_ZN<len><name>...17h<16hex>E` symbol."""
+    n = len(sample)
+    pos = start + 3  # skip "_ZN"
+    first_crate: str | None = None
+    segments = 0
+    while pos < n and segments < 16:
+        d_start = pos
+        while pos < n and 48 <= sample[pos] <= 57 and (pos - d_start) <= 6:
+            pos += 1
+        if pos == d_start or (pos - d_start) > 6:
+            return None, start + 3
+        seg_len = int(sample[d_start:pos])
+        if seg_len == 0 or seg_len > 256 or pos + seg_len > n:
+            return None, start + 3
+        seg = sample[pos : pos + seg_len]
+        pos += seg_len
+        if seg_len == 17 and seg[0:1] == b"h" and all(b in _HEX_LOWER_BYTES for b in seg[1:]):
+            if pos < n and sample[pos : pos + 1] == b"E" and segments >= 2:
+                return first_crate, pos + 1
+            return None, pos
+        if seg[0] not in _IDENT_START_BYTES or not all(b in _IDENT_CONT_BYTES for b in seg[1:]):
+            return None, pos
+        if segments == 0:
+            first_crate = seg.decode("ascii", errors="ignore")
+        segments += 1
+    return None, max(pos, start + 3)
+
+
 def _demangle_rust_crates(data: bytes) -> list[str]:
     crates: set[str] = set()
     sample = data[: min(len(data), 4 * 1024 * 1024)]
-    for m in _RUST_LEGACY_SYM_RE.finditer(sample):
-        body = m.group(1)
-        # First length-prefixed identifier is the crate name
-        mlen = re.match(rb"(\d+)([A-Za-z_][A-Za-z0-9_]*)", body)
-        if mlen:
-            clen = int(mlen.group(1))
-            name = mlen.group(2)[:clen].decode("ascii", errors="ignore")
-            if name and len(name) <= 40:
-                crates.add(name)
-        if len(crates) >= 64:
+    pos = 0
+    while len(crates) < 64:
+        idx = sample.find(b"_ZN", pos)
+        if idx < 0:
             break
+        name, nxt = _parse_rust_legacy_crate(sample, idx)
+        if name and len(name) <= 40:
+            crates.add(name)
+        pos = max(nxt, idx + 3)
     for crate in _RUST_KEY_CRATES:
         if crate.encode("ascii") in sample:
             crates.add(crate)
     return sorted(crates)
+
+
+def _elf_parse_sections(
+    data: bytes, bits: int, endian: str, e_shoff: int, e_shnum: int, e_shentsize: int, e_shstrndx: int
+) -> dict[str, tuple[int, int]]:
+    """Bounds-checked ELF32/ELF64 section header table parser."""
+    min_sh_sz = 40 if bits == 64 else 24
+    sections: dict[str, tuple[int, int]] = {}
+    if not (e_shoff and e_shnum and e_shentsize >= min_sh_sz and e_shstrndx < e_shnum):
+        return sections
+    shstr_hdr = e_shoff + e_shstrndx * e_shentsize
+    if shstr_hdr < 0 or shstr_hdr + min_sh_sz > len(data):
+        return sections
+    if bits == 64:
+        shstr_off, shstr_sz = struct.unpack_from(f"{endian}QQ", data, shstr_hdr + 24)
+    else:
+        shstr_off, shstr_sz = struct.unpack_from(f"{endian}II", data, shstr_hdr + 16)
+    if shstr_off > len(data):
+        return sections
+    shstr = data[shstr_off : min(len(data), shstr_off + min(shstr_sz, 262144))]
+    for idx in range(min(e_shnum, 512)):
+        soff = e_shoff + idx * e_shentsize
+        if soff < 0 or soff + min_sh_sz > len(data):
+            break
+        name_i = struct.unpack_from(f"{endian}I", data, soff)[0]
+        if bits == 64:
+            sec_off, sec_sz = struct.unpack_from(f"{endian}QQ", data, soff + 24)
+        else:
+            sec_off, sec_sz = struct.unpack_from(f"{endian}II", data, soff + 16)
+        sname = _cstr(shstr, name_i, 64)
+        if sname and sec_off + sec_sz <= len(data):
+            sections[sname] = (sec_off, sec_sz)
+    return sections
 
 
 def _inspect_elf_deep(data: bytes, filename: str, atlas: hs_atlas.HearthShellAtlas) -> dict[str, Any]:
@@ -324,28 +386,30 @@ def _inspect_elf_deep(data: bytes, filename: str, atlas: hs_atlas.HearthShellAtl
     build_id: str | None = None
     fdo_meta: dict[str, Any] | None = None
 
-    for idx in range(min(e_phnum, 256)):
-        poff = e_phoff + idx * e_phentsize
-        if poff + e_phentsize > len(data):
-            break
-        if bits == 64:
-            p_type, p_flags, p_offset, p_vaddr, _paddr, p_filesz, _memsz, _align = struct.unpack_from(f"{endian}IIQQQQQQ", data, poff)
-        else:
-            p_type, p_offset, p_vaddr, _paddr, p_filesz, _memsz, p_flags, _align = struct.unpack_from(f"{endian}IIIIIIII", data, poff)
-        if p_type == _PT_LOAD:
-            loads.append((p_vaddr, p_offset, p_filesz))
-        elif p_type == _PT_INTERP and p_offset + p_filesz <= len(data) and p_filesz <= 256:
-            interp = data[p_offset : p_offset + p_filesz].rstrip(b"\x00").decode("utf-8", errors="replace")
-        elif p_type == _PT_DYNAMIC:
-            dyn_off, dyn_sz = p_offset, p_filesz
-        elif p_type == _PT_GNU_RELRO:
-            has_relro = True
-        elif p_type == _PT_GNU_STACK and (p_flags & _PF_X):
-            nx_enabled = False
-        elif p_type == _PT_NOTE and p_offset + p_filesz <= len(data) and p_filesz <= 65536:
-            bid, fdo = _extract_elf_notes(data[p_offset : p_offset + p_filesz], endian)
-            build_id = build_id or bid
-            fdo_meta = fdo_meta or fdo
+    min_ph_sz = 56 if bits == 64 else 32
+    if e_phentsize >= min_ph_sz and e_phoff > 0:
+        for idx in range(min(e_phnum, 256)):
+            poff = e_phoff + idx * e_phentsize
+            if poff + min_ph_sz > len(data):
+                break
+            if bits == 64:
+                p_type, p_flags, p_offset, p_vaddr, _paddr, p_filesz, _memsz, _align = struct.unpack_from(f"{endian}IIQQQQQQ", data, poff)
+            else:
+                p_type, p_offset, p_vaddr, _paddr, p_filesz, _memsz, p_flags, _align = struct.unpack_from(f"{endian}IIIIIIII", data, poff)
+            if p_type == _PT_LOAD:
+                loads.append((p_vaddr, p_offset, p_filesz))
+            elif p_type == _PT_INTERP and p_offset + p_filesz <= len(data) and p_filesz <= 256:
+                interp = data[p_offset : p_offset + p_filesz].rstrip(b"\x00").decode("utf-8", errors="replace")
+            elif p_type == _PT_DYNAMIC:
+                dyn_off, dyn_sz = p_offset, p_filesz
+            elif p_type == _PT_GNU_RELRO:
+                has_relro = True
+            elif p_type == _PT_GNU_STACK and (p_flags & _PF_X):
+                nx_enabled = False
+            elif p_type == _PT_NOTE and p_offset + p_filesz <= len(data) and p_filesz <= 65536:
+                bid, fdo = _extract_elf_notes(data[p_offset : p_offset + p_filesz], endian)
+                build_id = build_id or bid
+                fdo_meta = fdo_meta or fdo
 
     # Parse dynamic section (DT_NEEDED, RUNPATH, AUDIT, BIND_NOW, dynstr)
     needed_offs: list[int] = []
@@ -388,27 +452,7 @@ def _inspect_elf_deep(data: bytes, filename: str, atlas: hs_atlas.HearthShellAtl
     dt_audit = [_cstr(dynstr, o) for o in audit_offs if _cstr(dynstr, o)][:8]
 
     # Parse section headers for .dep-v0 (cargo-auditable), .gopclntab, .note.package, .dynstr symbols
-    sections: dict[str, tuple[int, int]] = {}
-    if e_shoff and e_shnum and e_shentsize and e_shstrndx < e_shnum:
-        shstr_hdr = e_shoff + e_shstrndx * e_shentsize
-        if shstr_hdr + e_shentsize <= len(data):
-            if bits == 64:
-                shstr_off, shstr_sz = struct.unpack_from(f"{endian}QQ", data, shstr_hdr + 24)
-            else:
-                shstr_off, shstr_sz = struct.unpack_from(f"{endian}II", data, shstr_hdr + 16)
-            shstr = data[shstr_off : min(len(data), shstr_off + min(shstr_sz, 262144))]
-            for idx in range(min(e_shnum, 512)):
-                soff = e_shoff + idx * e_shentsize
-                if soff + e_shentsize > len(data):
-                    break
-                name_i = struct.unpack_from(f"{endian}I", data, soff)[0]
-                if bits == 64:
-                    sec_off, sec_sz = struct.unpack_from(f"{endian}QQ", data, soff + 24)
-                else:
-                    sec_off, sec_sz = struct.unpack_from(f"{endian}II", data, soff + 16)
-                sname = _cstr(shstr, name_i, 64)
-                if sname and sec_off + sec_sz <= len(data):
-                    sections[sname] = (sec_off, sec_sz)
+    sections = _elf_parse_sections(data, bits, endian, e_shoff, e_shnum, e_shentsize, e_shstrndx)
 
     if ".note.package" in sections and fdo_meta is None:
         po, ps = sections[".note.package"]
@@ -846,7 +890,7 @@ def _inspect_archive_or_package(data: bytes, filename: str, atlas: hs_atlas.Hear
                     total_read += len(blob)
                     if blob.startswith(b"\x7fELF") and len(extracted_binaries) < 4:
                         extracted_binaries.append({"member": info.filename, "report": _inspect_elf_deep(blob, Path(info.filename).name, atlas)})
-        except (zipfile.BadZipFile, OSError, zlib.error):
+        except (zipfile.BadZipFile, OSError, zlib.error, RuntimeError, NotImplementedError, EOFError, lzma.LZMAError):
             pass
     else:
         kind = "tar_archive"

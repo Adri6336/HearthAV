@@ -841,6 +841,48 @@ def _read_root_anchor_key(anchor_path: Path | None) -> SkPublicKey | None:
     raise ValueError("Empty root authority anchor")
 
 
+def parse_touch_proof_json(raw: str | None) -> dict[str, str] | None:
+    """Parse a CLI/JSON `--touch-proof` payload containing `challenge` and `signature`."""
+    if raw is None:
+        return None
+    if not isinstance(raw, str) or len(raw) > 16384:
+        raise ValueError("touch_proof payload invalid or too large")
+    obj = json.loads(raw)
+    if not isinstance(obj, dict):
+        raise ValueError("touch_proof must be a JSON object")
+    ch = obj.get("challenge")
+    sig = obj.get("signature")
+    if not isinstance(ch, str) or not ch or not isinstance(sig, str) or not sig:
+        raise ValueError("touch_proof requires non-empty 'challenge' and 'signature' strings")
+    return {"challenge": ch, "signature": sig}
+
+
+def interactive_prompt_signer(challenge: AuthorityChallenge) -> str | None:
+    """Prompt an interactive TTY operator for an armored SSHSIG assertion."""
+    import sys
+
+    if not (sys.stdin.isatty() and sys.stderr.isatty()):
+        return None
+    sys.stderr.write(
+        "FIDO2 physical-touch challenge (sign with namespace "
+        f"{SSHSIG_NAMESPACE}):\n{challenge.text}\n"
+        "Paste armored SSH SIGNATURE (ends with '-----END SSH SIGNATURE-----'):\n"
+    )
+    sys.stderr.flush()
+    lines: list[str] = []
+    total = 0
+    while total < 16384:
+        line = sys.stdin.readline()
+        if not line:
+            break
+        total += len(line)
+        lines.append(line)
+        if line.strip() == "-----END SSH SIGNATURE-----":
+            break
+    sig = "".join(lines).strip()
+    return sig or None
+
+
 class AuthorityGate:
     """Enforces physical-touch FIDO2 proofs with fail-closed local-console Polkit fallback."""
 
@@ -945,12 +987,31 @@ class AuthorityGate:
             }
             _write_private_json(self.config_path, cfg)
             bid = self._boot_id_provider()
+            now_ns = self._clock_ns_provider()
+            last_counter = initial_counter
+            consumed_nonces: dict[str, int] = {}
+            existing = _read_private_json(self.state_path)
+            if (
+                isinstance(existing, dict)
+                and existing.get("pubkey_sha256") == parsed.sha256_hex
+                and existing.get("boot_id") == bid
+            ):
+                ex_ctr = existing.get("last_counter")
+                if type(ex_ctr) is int and ex_ctr >= 0:
+                    last_counter = max(ex_ctr, initial_counter)
+                ex_nonces = existing.get("consumed_nonces")
+                if isinstance(ex_nonces, dict):
+                    consumed_nonces = {
+                        str(k): int(v)
+                        for k, v in ex_nonces.items()
+                        if isinstance(k, str) and type(v) is int and v > now_ns
+                    }
             state = {
                 "v": 1,
                 "boot_id": bid,
                 "pubkey_sha256": parsed.sha256_hex,
-                "last_counter": initial_counter,
-                "consumed_nonces": {},
+                "last_counter": last_counter,
+                "consumed_nonces": consumed_nonces,
             }
             _write_private_json(self.state_path, state)
         return cfg

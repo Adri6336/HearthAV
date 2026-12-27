@@ -23,7 +23,7 @@
     CLONE_PIDFD | CLONE_VFORK | CLONE_THREAD | CLONE_SYSVSEM | CLONE_SETTLS | \
     CLONE_PARENT_SETTID | CLONE_CHILD_SETTID | CLONE_CHILD_CLEARTID)
 
-static void restrict_calls(void) {
+static void restrict_calls(int landlock_abi) {
     struct sock_filter code[] = {
         LOAD(arch),
         BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, ARCH, 1, 0),
@@ -38,7 +38,10 @@ static void restrict_calls(void) {
         ALLOW(newfstatat), ALLOW(statx), ALLOW(fstatfs), ALLOW(statfs),
         ALLOW(openat), ALLOW(openat2), ALLOW(getdents64), ALLOW(readlinkat),
         ALLOW(faccessat), ALLOW(faccessat2), ALLOW(dup), ALLOW(dup3),
-        ALLOW(fsync), ALLOW(fdatasync), ALLOW(ftruncate), ALLOW(truncate),
+        ALLOW(fsync), ALLOW(fdatasync), ALLOW(ftruncate),
+        // Landlock only confines path-based truncate starting at ABI 3.
+        IF_EQ(SYS_truncate, 1),
+        RETURN(landlock_abi >= 3 ? SECCOMP_RET_ALLOW : (SECCOMP_RET_ERRNO | EPERM)),
         ALLOW(fchmod), // only on actual open descriptors, never O_PATH
         ALLOW(mkdirat), ALLOW(unlinkat), ALLOW(renameat2), ALLOW(linkat),
         ALLOW(symlinkat), ALLOW(flock), ALLOW(umask), ALLOW(chdir), ALLOW(fchdir),

@@ -243,6 +243,18 @@ def _select_anon_exec_pages(
     return _select_stratified_pages(res_pages, max_pages)
 
 
+def _select_exec_vma_pages(
+    pm_fd: int, start_va: int, end_va: int, counters: EnergyStats, *, max_pages: int = 256
+) -> list[int]:
+    """Shared page-selection helper for both RWX content digests and anon-exec scans."""
+    if pm_fd < 0 or end_va <= start_va or max_pages <= 0:
+        return []
+    total_pages = (end_va - start_va) // PAGE_SIZE
+    if total_pages <= 0:
+        return []
+    return _select_anon_exec_pages(pm_fd, start_va, total_pages, counters, max_pages=max_pages)
+
+
 def _vm_readv_pages(
     pid: int, page_addrs: list[int], counters: EnergyStats, *, max_pages: int = 256
 ) -> tuple[dict[int, bytes], int]:
@@ -431,7 +443,7 @@ class LiveMemoryInspector:
         self, fd_path: str, display_path: str, *, is_volatile_image: bool
     ) -> tuple[list[MemFinding], dict[str, Any]]:
         """Scan /proc/<pid>/exe or mapped .so once per verified binary identity via HearthProbe."""
-        flags = os.O_RDONLY | os.O_CLOEXEC | (0 if fd_path.startswith("/proc/") else os.O_NOFOLLOW)
+        flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | os.O_CLOEXEC | (0 if fd_path.startswith("/proc/") else os.O_NOFOLLOW)
         try:
             fd = os.open(fd_path, flags)
             self.counters.syscalls += 1
@@ -522,11 +534,13 @@ class LiveMemoryInspector:
             return None
         pages: list[int] = []
         for start, end in rwx_vmas[:4]:
-            pages.extend(_select_anon_exec_pages(pm_fd, start, (end - start) // PAGE_SIZE, self.counters, max_pages=8))
+            if len(pages) >= 8:
+                break
+            pages.extend(_select_exec_vma_pages(pm_fd, start, end, self.counters, max_pages=8 - len(pages)))
         if not pages:
             return b""
         pdata, err = _vm_readv_pages(pid, pages[:8], self.counters, max_pages=8)
-        if err != 0:
+        if err != 0 and not pdata:
             return None
         h = hashlib.blake2b(digest_size=16)
         for va in sorted(pdata):
@@ -818,18 +832,19 @@ class LiveMemoryInspector:
             if err == 0 and pages_data:
                 used_readv = True
                 ref_path = (base + "/exe") if is_main else v.path
-                flags = os.O_RDONLY | os.O_CLOEXEC | (0 if ref_path.startswith("/proc/") else os.O_NOFOLLOW)
+                flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | os.O_CLOEXEC | (0 if ref_path.startswith("/proc/") else os.O_NOFOLLOW)
                 try:
                     rfd = os.open(ref_path, flags)
                     self.counters.syscalls += 1
                     try:
-                        for pva, live_bytes in pages_data.items():
-                            foff = v.pgoff + (pva - v.start)
-                            disk_bytes = os.pread(rfd, len(live_bytes), foff)
-                            self.counters.syscalls += 1
-                            self.counters.dram_bytes_read += len(disk_bytes)
-                            if len(disk_bytes) == len(live_bytes):
-                                diff_bytes += sum(1 for a, b in zip(live_bytes, disk_bytes) if a != b)
+                        if stat.S_ISREG(os.fstat(rfd).st_mode):
+                            for pva, live_bytes in pages_data.items():
+                                foff = v.pgoff + (pva - v.start)
+                                disk_bytes = os.pread(rfd, len(live_bytes), foff)
+                                self.counters.syscalls += 1
+                                self.counters.dram_bytes_read += len(disk_bytes)
+                                if len(disk_bytes) == len(live_bytes):
+                                    diff_bytes += sum(1 for a, b in zip(live_bytes, disk_bytes) if a != b)
                     finally:
                         os.close(rfd)
                 except OSError:
@@ -935,8 +950,13 @@ class LiveMemoryInspector:
         used_readv = False
         for mfd_path in memfd_paths[:4]:
             try:
-                with open(mfd_path, "rb") as mfh:
-                    mraw = mfh.read(65536)
+                mfd = os.open(mfd_path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | os.O_CLOEXEC)
+                try:
+                    if not stat.S_ISREG(os.fstat(mfd).st_mode):
+                        continue
+                    mraw = os.read(mfd, 65536)
+                finally:
+                    os.close(mfd)
                 self.counters.syscalls += 2
                 self.counters.dram_bytes_read += len(mraw)
                 ai_f = analyze_interpreter_memory_privacy_safe(mraw)
@@ -996,27 +1016,31 @@ class LiveMemoryInspector:
         used_readv = False
         rwx_vmas: list[tuple[int, int]] = []
         rwx_hasher = hashlib.blake2b(digest_size=16)
+        rwx_digest_left = 8
         rwx_read_ok = False
         for v in vmas:
             if not (v.is_anonymous and v.is_exec) or proc_budget <= 0:
                 continue
             if v.is_write:
                 rwx_vmas.append((v.start, v.end))
-            total_pages = (v.end - v.start) // PAGE_SIZE
             budget_pages = max(1, proc_budget // PAGE_SIZE)
-            res_pages = _select_anon_exec_pages(
-                pm_fd, v.start, total_pages, self.counters, max_pages=min(256, budget_pages)
+            res_pages = _select_exec_vma_pages(
+                pm_fd, v.start, v.end, self.counters, max_pages=min(256, budget_pages)
             )
             if not res_pages:
                 continue
             has_anon_exec_res = True
             pdata, err = _vm_readv_pages(pid, res_pages, self.counters, max_pages=len(res_pages))
-            if err == 0 and pdata:
+            if pdata:
                 used_readv = True
-                if v.is_write:
-                    rwx_read_ok = True
-                    for va in sorted(pdata)[:8]:
-                        rwx_hasher.update(pdata[va])
+                if v.is_write and len(rwx_vmas) <= 4 and rwx_digest_left > 0:
+                    d_pages = _select_stratified_pages(res_pages, rwx_digest_left)
+                    d_hit = [va for va in d_pages if va in pdata]
+                    if d_hit:
+                        rwx_read_ok = True
+                        for va in d_hit:
+                            rwx_hasher.update(pdata[va])
+                        rwx_digest_left -= len(d_hit)
                 proc_budget -= sum(len(b) for b in pdata.values())
                 blob = compact_anon_exec_pages(pdata)
                 af = analyze_anon_exec_bytes(blob, file_exec_ranges, is_rwx=v.is_write)

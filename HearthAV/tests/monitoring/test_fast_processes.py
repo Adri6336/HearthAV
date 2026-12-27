@@ -31,7 +31,9 @@ class FastProcesses(unittest.TestCase):
         self.cursor = 100
         real_open = os.open
 
-        def candidate(path, flags):
+        def candidate(path, flags, mode=0o777):
+            if str(path).endswith("hearth_mesh_v2.key"):
+                return real_open(path, flags, mode)
             self.assertTrue(path.startswith("/proc/") and path[6:].isdecimal())
             self.assertTrue(flags & os.O_NOFOLLOW and flags & os.O_DIRECTORY)
             return real_open(self.proc / path[6:], flags)

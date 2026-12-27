@@ -164,7 +164,7 @@ pub fn analyze_deep_bytes(data: &[u8], hint_name: &str, budget: DeepProbeBudget)
         ml_findings.extend(pkl.findings);
     }
     if lower_hint.ends_with(".safetensors") || view.get(..8).is_some() {
-        let st = scan_safetensors_header(view, 8 * 1024 * 1024);
+        let st = scan_safetensors_header(view, 8 * 1024 * 1024, Some(data.len() as u64));
         if st.parsed_header || lower_hint.ends_with(".safetensors") {
             ml_findings.extend(st.findings);
         }

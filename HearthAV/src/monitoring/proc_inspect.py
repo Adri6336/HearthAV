@@ -280,29 +280,40 @@ def _pin_pidfd(pid: int) -> int | None:
         return None
 
 
-def _hash_exe(exe_fd_or_path: str) -> tuple[str, int]:
-    """Bounded SHA-256 read of executable path (returns hex_digest, bytes_read)."""
+def _read_exe_bytes_and_sha(exe_fd_or_path: str) -> tuple[bytes, str, int]:
+    """Bounded read + SHA-256 of executable path or `/proc/<pid>/exe` magic link."""
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
+    if not exe_fd_or_path.startswith("/proc/"):
+        flags |= os.O_NOFOLLOW
     try:
-        fd = os.open(exe_fd_or_path, os.O_RDONLY | getattr(os, "O_CLOEXEC", 0))
+        fd = os.open(exe_fd_or_path, flags)
     except OSError:
-        return "", 0
+        return b"", "", 0
     try:
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode) or st.st_size > MAX_HASH_BYTES:
-            return "", 0
+            return b"", "", 0
         h = hashlib.sha256()
+        chunks: list[bytes] = []
         total = 0
         while total < MAX_HASH_BYTES:
-            buf = os.read(fd, 65536)
+            buf = os.read(fd, min(65536, MAX_HASH_BYTES - total))
             if not buf:
                 break
+            chunks.append(buf)
             h.update(buf)
             total += len(buf)
-        return h.hexdigest(), total
+        return b"".join(chunks), h.hexdigest(), total
     except OSError:
-        return "", 0
+        return b"", "", 0
     finally:
         os.close(fd)
+
+
+def _hash_exe(exe_fd_or_path: str) -> tuple[str, int]:
+    """Bounded SHA-256 read of executable path (returns hex_digest, bytes_read)."""
+    _data, digest, total = _read_exe_bytes_and_sha(exe_fd_or_path)
+    return digest, total
 
 
 def _analyze_inline_python(argv: list[str]) -> list[ThreatFinding]:
@@ -375,6 +386,7 @@ class ProcessInspector:
     def __init__(self, oracle: ProcessVocabOracle | None = None) -> None:
         self.oracle = oracle or ProcessVocabOracle()
         self._mem = LiveMemoryInspector()
+        self._mem_lock = threading.Lock()
         self._scan_cache: dict[str, tuple[str, list[dict[str, str]], int]] = {}
         self._cache_lock = threading.Lock()
 
@@ -422,16 +434,8 @@ class ProcessInspector:
                 except OSError:
                     pass
 
-                # TOCTOU starttime re-check
-                stat_raw2 = _read_bounded(f"/proc/{pid}/stat", 2048).decode("utf-8", errors="replace")
-                if stat_raw2:
-                    _, _, _, starttime2 = _parse_stat(stat_raw2)
-                    if starttime2 != starttime:
-                        continue
-
                 cmd_raw = _read_bounded(f"/proc/{pid}/cmdline", MAX_CMDLINE_BYTES)
                 argv = [p.decode("utf-8", errors="replace") for p in cmd_raw.split(b"\x00") if p] if cmd_raw else []
-                raw_argv_map[pid] = argv
                 env_raw = _read_bounded(f"/proc/{pid}/environ", MAX_ENV_BYTES)
                 env_dict: dict[str, str] = {}
                 if env_raw:
@@ -454,13 +458,21 @@ class ProcessInspector:
                             net_outbound.append(ep)
                     elif sino in unix_inodes:
                         unix_cnt += 1
-                pid_pipes[pid] = pipe_inodes
-                for pino in pipe_inodes:
-                    pipe_owners.setdefault(pino, []).append(pid)
 
                 ns_map = _read_ns_map(pid)
                 ns_div = [k for k, v in ns_map.items() if k in pid1_ns and v != pid1_ns[k]]
                 mapped_libs = _read_mapped_libs(pid) if kflag == 0 else []
+                # TOCTOU starttime re-check at end of per-PID collection (reject empty stat).
+                stat_raw2 = _read_bounded(f"/proc/{pid}/stat", 2048).decode("utf-8", errors="replace")
+                if not stat_raw2:
+                    continue
+                _, _, _, starttime2 = _parse_stat(stat_raw2)
+                if starttime2 != starttime:
+                    continue
+                raw_argv_map[pid] = argv
+                pid_pipes[pid] = pipe_inodes
+                for pino in pipe_inodes:
+                    pipe_owners.setdefault(pino, []).append(pid)
                 vocab = self.oracle.lookup(exe_path=exe_path, comm=comm, argv=argv, kthread_flag=kflag)
                 node = ProcessNode(
                     pid=pid,
@@ -573,17 +585,27 @@ class ProcessInspector:
                 return cached[0], cached[1], 0
         # Open /proc/<pid>/exe directly to support (deleted) and /memfd:* binaries.
         scan_target = f"/proc/{pid}/exe" if ("(deleted)" in exe_path or exe_path.startswith("/memfd:")) else exe_path
-        sha, nbytes = _hash_exe(scan_target)
+        data, sha, nbytes = _read_exe_bytes_and_sha(scan_target)
         static_hits: list[dict[str, str]] = []
-        try:
-            res = hearthprobe.scan_file(scan_target)
-            if isinstance(res, dict):
-                tier = str(res.get("tier", "T0"))
-                if tier in ("T3", "T4"):
-                    codes = res.get("codes") or res.get("reasons") or ["heuristic_match"]
-                    static_hits.append({"tier": tier, "code": str(codes[0])})
-        except Exception:
-            pass
+        if data:
+            try:
+                res = hearthprobe.scan_bytes(exe_path or scan_target, data, raw_size=nbytes)
+                if isinstance(res, dict):
+                    tier = str(res.get("tier", "T0"))
+                    if tier in ("T3", "T4"):
+                        raw_sigs = res.get("signals")
+                        codes: list[str] = []
+                        if isinstance(raw_sigs, list):
+                            for sig in raw_sigs:
+                                if isinstance(sig, dict) and sig.get("code"):
+                                    codes.append(str(sig["code"]))
+                                elif isinstance(sig, (list, tuple)) and sig and sig[0]:
+                                    codes.append(str(sig[0]))
+                        if not codes:
+                            codes = [str(c) for c in (res.get("codes") or res.get("reasons") or []) if c]
+                        static_hits.append({"tier": tier, "code": codes[0] if codes else "heuristic_match"})
+            except Exception:
+                pass
         val = (sha, static_hits, nbytes)
         with self._cache_lock:
             if len(self._scan_cache) < 512:
@@ -615,15 +637,25 @@ class ProcessInspector:
         def _do_one(node: ProcessNode) -> tuple[ProcessNode, int]:
             if cancel_event is not None and cancel_event.is_set():
                 return node, 0
+            # Re-verify PID identity before deep scanning to prevent PID-reuse TOCTOU.
+            stat_now = _read_bounded(f"/proc/{node.pid}/stat", 2048).decode("utf-8", errors="replace")
+            if not stat_now:
+                node.mem_mode = "gone"
+                return node, 0
+            _, _, _, cur_start = _parse_stat(stat_now)
+            if cur_start != node.starttime_ticks:
+                node.mem_mode = "gone"
+                return node, 0
             sha, static_hits, nbytes = self._scan_unique_exe(node.pid, node.exe_path, node.exe_dev_ino)
             mem_findings: list[dict[str, Any]] = []
             mem_mode = "plane_b"
             try:
-                mrep = self._mem.inspect_pid(node.pid)
-                mem_mode = str(getattr(mrep, "mode", "plane_b"))
+                with self._mem_lock:
+                    mrep = self._mem.inspect_pid(node.pid)
+                mem_mode = str(getattr(mrep, "mem_read_mode", getattr(mrep, "mode", "plane_b")))
                 for mf in getattr(mrep, "findings", []) or []:
                     mem_findings.append({
-                        "code": getattr(mf, "code", "mem.anomaly"),
+                        "code": getattr(mf, "rule_id", None) or getattr(mf, "code", "mem.anomaly"),
                         "severity": getattr(mf, "severity", "HIGH"),
                     })
             except Exception:

@@ -517,28 +517,66 @@ def _inspect_recursive(
                 out_chunks: list[bytes] = []
                 produced = 0
                 if _stdlib_zstd is not None:
-                    decomp = _stdlib_zstd.ZstdDecompressor()
-                    pos_z = 0
-                    while pos_z < len(data) and not decomp.eof:
-                        part = decomp.decompress(
-                            data[pos_z : pos_z + STREAM_IN_CHUNK],
-                            max_length=min(STREAM_OUT_CHUNK, cap - produced),
-                        )
-                        pos_z = min(len(data), pos_z + STREAM_IN_CHUNK)
-                        if part:
-                            out_chunks.append(part)
-                            produced += len(part)
-                            state.total_extracted += len(part)
-                            if produced >= RATIO_MIN_OUTPUT_BYTES and (produced / max(1, pos_z)) > MAX_COMPRESSION_RATIO:
-                                state.add_limit(f"archive:bomb_ratio_exceeded:{int(MAX_COMPRESSION_RATIO)}")
+                    buf_z = memoryview(data)
+                    frames_left = MAX_CONSECUTIVE_STREAMS
+                    consumed_total = 0
+                    aborted_z = False
+                    while buf_z and not aborted_z:
+                        decomp = _stdlib_zstd.ZstdDecompressor()
+                        pos_z = 0
+                        while not decomp.eof:
+                            if produced >= cap:
+                                state.add_limit(f"archive:member_size_capped:{cap}")
+                                aborted_z = True
                                 break
-                        if produced >= cap and not decomp.eof:
-                            state.add_limit(f"archive:member_size_capped:{cap}")
+                            if not decomp.needs_input:
+                                in_chunk: bytes | memoryview = b""
+                            elif pos_z < len(buf_z):
+                                end_z = min(len(buf_z), pos_z + STREAM_IN_CHUNK)
+                                in_chunk = buf_z[pos_z:end_z].tobytes()
+                                pos_z = end_z
+                            else:
+                                state.add_limit("archive:truncated_stream:zstd")
+                                aborted_z = True
+                                break
+                            part = decomp.decompress(
+                                in_chunk,
+                                max_length=min(STREAM_OUT_CHUNK, cap - produced),
+                            )
+                            if part:
+                                out_chunks.append(part)
+                                produced += len(part)
+                                state.total_extracted += len(part)
+                                consumed_now = max(1, consumed_total + pos_z - len(decomp.unused_data))
+                                if produced >= RATIO_MIN_OUTPUT_BYTES and (produced / consumed_now) > MAX_COMPRESSION_RATIO:
+                                    state.add_limit(f"archive:bomb_ratio_exceeded:{int(MAX_COMPRESSION_RATIO)}")
+                                    aborted_z = True
+                                    break
+                            elif not in_chunk and not decomp.needs_input and not decomp.eof:
+                                state.add_limit("archive:truncated_stream:zstd")
+                                aborted_z = True
+                                break
+                        if aborted_z:
+                            break
+                        unused_len = len(decomp.unused_data)
+                        frame_end = pos_z - unused_len
+                        if frame_end <= 0:
+                            state.add_limit("archive:additional_stream_data:zstd")
+                            break
+                        consumed_total += frame_end
+                        buf_z = buf_z[frame_end:]
+                        if not buf_z:
+                            break
+                        frames_left -= 1
+                        if frames_left <= 0 or produced >= cap:
+                            state.add_limit("archive:additional_stream_data:zstd")
+                            if produced >= cap:
+                                state.add_limit(f"archive:member_size_capped:{cap}")
                             break
                 else:
                     dctx = _zstd_pkg.ZstdDecompressor()
                     bio = io.BytesIO(data)
-                    with dctx.stream_reader(bio, closefd=False) as reader:
+                    with dctx.stream_reader(bio, closefd=False, read_across_frames=True) as reader:
                         while produced < cap:
                             part = reader.read(min(STREAM_OUT_CHUNK, cap - produced + 1))
                             if not part:
@@ -561,6 +599,8 @@ def _inspect_recursive(
                             if produced >= RATIO_MIN_OUTPUT_BYTES and (produced / consumed_z) > MAX_COMPRESSION_RATIO:
                                 state.add_limit(f"archive:bomb_ratio_exceeded:{int(MAX_COMPRESSION_RATIO)}")
                                 break
+                        if produced >= cap and bio.tell() < len(data):
+                            state.add_limit("archive:additional_stream_data:zstd")
                 out = b"".join(out_chunks)
             except Exception:
                 state.add_limit("archive:decode_failed:zstd")

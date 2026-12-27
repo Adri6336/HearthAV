@@ -13,6 +13,34 @@ alerts, status output and redacted audit exports.
 """
 from collections import OrderedDict, deque
 from contextlib import ExitStack, contextmanager, suppress
+
+ATTRIBUTED_PID_TTL_S = 30.0
+
+
+def _read_proc_start_ticks(pid: int) -> int:
+    """Read kernel starttime (field 22 of /proc/<pid>/stat) safely via bounded O_NOFOLLOW."""
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1:
+        return 0
+    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(f"/proc/{pid}/stat", flags)
+    except OSError:
+        return 0
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return 0
+        raw = os.read(fd, 1024).decode("ascii", errors="ignore")
+    except OSError:
+        return 0
+    finally:
+        os.close(fd)
+    rparen = raw.rfind(")")
+    if rparen < 0:
+        return 0
+    fields = raw[rparen + 2:].split()
+    if len(fields) <= 19:
+        return 0
+    return int(fields[19]) if fields[19].isdigit() else 0
 import ctypes
 import errno
 import fcntl
@@ -190,6 +218,8 @@ class DeceptionManager:
         self.watch_gap = False
         self.event_overflows = 0
         self.attribution_timeouts = 0
+        self.last_attributed_pid: int | None = None
+        self._attributed_proc: tuple[int, int, float] | None = None
         self.cold_candidates: OrderedDict[str, tuple[int, int, float]] = OrderedDict()
         self.armed_cold: dict[str, dict] = {}
         self.disarmed_cold: OrderedDict[str, None] = OrderedDict()
@@ -564,8 +594,27 @@ class DeceptionManager:
                 self.armed_cold[path_str] = meta
         return len(self.armed_cold)
 
+    def recent_attributed_proc(self, now: float | None = None) -> tuple[int, int] | None:
+        """Return (pid, starttime_ticks) if attributed within ATTRIBUTED_PID_TTL_S, else None."""
+        rec = getattr(self, "_attributed_proc", None)
+        if not isinstance(rec, tuple) or len(rec) != 3:
+            return None
+        pid, start_ticks, ts = rec
+        cur = time.monotonic() if now is None else float(now)
+        if (
+            not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1
+            or cur < ts or (cur - ts) > ATTRIBUTED_PID_TTL_S
+        ):
+            self._attributed_proc = None
+            return None
+        return (pid, start_ticks)
+
     def _emit_signal(self, rule_id: str, reason: str, subject: str, decision: dict, pid: int | None = None) -> None:
         self.last_attributed_pid = pid
+        if isinstance(pid, int) and not isinstance(pid, bool) and pid > 1:
+            self._attributed_proc = (pid, _read_proc_start_ticks(pid), time.monotonic())
+        else:
+            self._attributed_proc = None
         suffix = f" (PID {pid})" if pid else ""
         self.emit("review", subject, reason + suffix, rule_id=rule_id)
         if decision.get("emit_major"):

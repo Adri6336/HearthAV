@@ -15,6 +15,7 @@ well under the 2,000 LOC ceiling while housing:
 from __future__ import annotations
 
 from collections import deque
+from contextlib import suppress
 import hashlib
 import hmac
 import importlib
@@ -349,6 +350,138 @@ def _observation_from_deep_probe(
     )
 
 
+_IMMUNE_LOCK_FALLBACK = threading.RLock()
+
+
+def get_monitor_immune_lock(monitor: Any) -> threading.RLock:
+    """Return a per-monitor RLock guarding concurrent `monitor.immune` access."""
+    lock = getattr(monitor, "_immune_lock", None)
+    if lock is not None:
+        return lock
+    with _IMMUNE_LOCK_FALLBACK:
+        lock = getattr(monitor, "_immune_lock", None)
+        if lock is None:
+            lock = threading.RLock()
+            try:
+                setattr(monitor, "_immune_lock", lock)
+            except (AttributeError, TypeError):
+                return _IMMUNE_LOCK_FALLBACK
+        return lock
+
+
+def immune_set(monitor: Any, eng: Any) -> None:
+    """Atomically install or clear `monitor.immune` under the per-monitor lock."""
+    with get_monitor_immune_lock(monitor):
+        monitor.immune = eng
+
+
+def immune_close(monitor: Any) -> None:
+    """Atomically detach and close `monitor.immune` under the per-monitor lock."""
+    with get_monitor_immune_lock(monitor):
+        eng = getattr(monitor, "immune", None)
+        if eng is not None:
+            with suppress(Exception):
+                eng.close()
+            monitor.immune = None
+
+
+def immune_set_prefs(monitor: Any, prefs: dict[str, Any]) -> bool:
+    """Update `monitor.immune.preferences` under lock; return True if active."""
+    with get_monitor_immune_lock(monitor):
+        eng = getattr(monitor, "immune", None)
+        if eng is None:
+            return False
+        eng.preferences = prefs
+        return True
+
+
+def recent_attributed_proc(deception_mgr: Any, now: float | None = None) -> tuple[int, int] | None:
+    """Return verified `(pid, starttime_ticks)` from DeceptionManager within its TTL."""
+    if deception_mgr is None:
+        return None
+    fn = getattr(deception_mgr, "recent_attributed_proc", None)
+    if callable(fn):
+        return fn(now)
+    return None
+
+
+def _read_checkpoint_key_file(key_path: Path) -> bytes | None:
+    """Read an existing 32-byte 0600 regular checkpoint key securely."""
+    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(str(key_path), flags)
+    except OSError:
+        return None
+    try:
+        st = os.fstat(fd)
+        if (
+            not stat.S_ISREG(st.st_mode)
+            or st.st_nlink != 1
+            or st.st_uid != os.getuid()
+            or (st.st_mode & 0o077) != 0
+            or st.st_size != 32
+        ):
+            return None
+        chunks: list[bytes] = []
+        total = 0
+        while total <= 32:
+            part = os.read(fd, 33 - total)
+            if not part:
+                break
+            chunks.append(part)
+            total += len(part)
+        data = b"".join(chunks)
+        return data if len(data) == 32 else None
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+
+
+def load_or_create_checkpoint_key(state_dir: Path | str) -> bytes:
+    """Load or atomically create a 32-byte CSPRNG checkpoint HMAC key (`0o600`).
+
+    Uses `O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC` with secure race fallback. On any
+    tampered/unreadable key file or read-only directory, returns a fresh
+    ephemeral 32-byte CSPRNG key so predictable UID-derived keys are never used.
+    """
+    target_dir = Path(state_dir)
+    key_path = target_dir / "hearth_mesh_v2.key"
+    try:
+        target_dir.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return os.urandom(32)
+    flags = (
+        os.O_WRONLY
+        | os.O_CREAT
+        | os.O_EXCL
+        | os.O_NOFOLLOW
+        | getattr(os, "O_CLOEXEC", 0)
+    )
+    try:
+        fd = os.open(str(key_path), flags, 0o600)
+    except FileExistsError:
+        existing = _read_checkpoint_key_file(key_path)
+        return existing if existing is not None else os.urandom(32)
+    except OSError:
+        return os.urandom(32)
+    key = os.urandom(32)
+    try:
+        os.fchmod(fd, 0o600)
+        view = memoryview(key)
+        written = 0
+        while written < len(key):
+            written += os.write(fd, view[written:])
+        os.fsync(fd)
+    except OSError:
+        with suppress(OSError):
+            os.unlink(str(key_path))
+        return os.urandom(32)
+    finally:
+        os.close(fd)
+    return key
+
+
 def handle_deep_probe_result(
     monitor: Any,
     target_pid: int,
@@ -444,6 +577,7 @@ def observation_from_alert(
         is_trap = rule_id in (
             "deception.major",
             "deception.cred_read",
+            "deception.credential_read",
             "deception.canary",
             "deception.canary_mutation",
             "deception.active_trap",
@@ -878,8 +1012,6 @@ def dispatch_mesh_immune_response(
     try:
         hearth_immune = importlib.import_module("hearth_immune")
         hi_bindings = importlib.import_module("hi_bindings")
-        if hasattr(monitor, "_refresh_immune_esys"):
-            monitor._refresh_immune_esys()
         lineage_id = f"mesh-pid-{pid}"
         score = 0.96 if verdict.response_level >= 4 else 0.88
         sig = hi_bindings.ThreatSignal(
@@ -892,9 +1024,15 @@ def dispatch_mesh_immune_response(
             detector_sources=(verdict.rule_id,),
             canary_tripped=bool(obs.plane == PLANE_DECEPTION and obs.verified_trap),
         )
-        rep = immune.handle_signal(sig)
-        if hasattr(monitor, "_emit_immune_receipt"):
-            monitor._emit_immune_receipt(rep, "HearthMesh", pid, hearth_immune)
+        with get_monitor_immune_lock(monitor):
+            immune = getattr(monitor, "immune", None)
+            if immune is None:
+                return False
+            if hasattr(monitor, "_refresh_immune_esys"):
+                monitor._refresh_immune_esys()
+            rep = immune.handle_signal(sig)
+            if hasattr(monitor, "_emit_immune_receipt"):
+                monitor._emit_immune_receipt(rep, "HearthMesh", pid, hearth_immune)
         return True
     except (ImportError, OSError, ValueError, RuntimeError, TypeError):
         return False
@@ -911,6 +1049,10 @@ def dispatch_monitor_signal(
 ) -> MeshVerdict | None:
     """Bridge live monitor.py alerts into HearthMeshEngine (zero-echo on incoming `cue.*`)."""
     mesh = getattr(monitor, "mesh", None)
+    if not rule_id and isinstance(context, dict):
+        raw_rule = context.get("rule_id")
+        if isinstance(raw_rule, str) and raw_rule:
+            rule_id = raw_rule
     if mesh is None or not rule_id or level not in ("review", "match", "error"):
         return None
     trusted_pid = 0
@@ -923,7 +1065,12 @@ def dispatch_monitor_signal(
         if isinstance(raw_exe, str) and raw_exe.startswith("/"):
             exe_str = raw_exe
     if trusted_pid <= 0 and rule_id.startswith("deception."):
-        attr_pid = getattr(getattr(monitor, "deception", None), "last_attributed_pid", None)
+        decep = getattr(monitor, "deception", None)
+        if hasattr(decep, "recent_attributed_proc"):
+            attr = recent_attributed_proc(decep)
+            attr_pid = attr[0] if isinstance(attr, tuple) else None
+        else:
+            attr_pid = getattr(decep, "last_attributed_pid", None)
         if isinstance(attr_pid, int) and not isinstance(attr_pid, bool) and attr_pid > 1:
             trusted_pid = attr_pid
 
@@ -1253,5 +1400,11 @@ __all__ = [
     "handle_deep_probe_result",
     "status_snapshot",
     "load_monitor_checkpoint",
+    "load_or_create_checkpoint_key",
     "maybe_save_checkpoint",
+    "get_monitor_immune_lock",
+    "immune_set",
+    "immune_close",
+    "immune_set_prefs",
+    "recent_attributed_proc",
 ]

@@ -335,10 +335,12 @@ class ShadowJournal:
             ):
                 self._clean_baselines.move_to_end(norm)
                 return True
-            extra_needed = max(0, file_size - (prev.size if prev is not None else 0))
+            prev_sz = prev.size if prev is not None else 0
+            extra_needed = max(0, file_size - prev_sz)
             if not self._make_room_protected(extra_needed):
                 return False
-            self._protected_bytes += file_size
+            reserved = extra_needed
+            self._protected_bytes += reserved
             self._clean_inflight.add(norm)
             copy_flags = HI_COPY_FSYNC | HI_COPY_REJECT_HARDLINK
             if self.backend == ShadowBackend.COW_REFLINK:
@@ -368,12 +370,13 @@ class ShadowJournal:
         with self._lock:
             self._clean_inflight.discard(norm)
             if not captured or shadow_file is None or sha_hex is None:
-                self._protected_bytes = max(0, self._protected_bytes - file_size)
+                self._protected_bytes = max(0, self._protected_bytes - reserved)
+                self._unlink_if_unreferenced(str(dst_path))
                 return False
-            delta = actual_size - file_size
-            self._protected_bytes = max(0, self._protected_bytes + delta)
-            self._protected_tier[entry_id] = actual_size
             old = self._clean_baselines.get(norm)
+            old_sz = self._protected_tier.pop(old.entry_id, old.size) if old is not None else 0
+            self._protected_bytes = max(0, self._protected_bytes - reserved - old_sz + actual_size)
+            self._protected_tier[entry_id] = actual_size
             self._clean_baselines[norm] = _CleanBaselineEntry(
                 entry_id=entry_id,
                 target_path=norm,
@@ -389,8 +392,6 @@ class ShadowJournal:
             )
             self._clean_baselines.move_to_end(norm)
             if old is not None:
-                old_sz = self._protected_tier.pop(old.entry_id, old.size)
-                self._protected_bytes = max(0, self._protected_bytes - old_sz)
                 self._unlink_if_unreferenced(old.shadow_path)
             return True
 
@@ -978,15 +979,18 @@ class ShadowJournal:
                 continue
             try:
                 sfd = self._core.open_nosymlink(entry.shadow_path, os.O_RDONLY | os.O_NONBLOCK)
+                sf = None
                 try:
-                    with os.fdopen(sfd, "rb") as sf:
-                        clean_bytes = sf.read(HI_MAX_FILE_BYTES + 1)
-                except OSError:
-                    try:
-                        os.close(sfd)
-                    except OSError:
-                        pass
-                    raise
+                    sf = os.fdopen(sfd, "rb")
+                    clean_bytes = sf.read(HI_MAX_FILE_BYTES + 1)
+                finally:
+                    if sf is not None:
+                        sf.close()
+                    else:
+                        try:
+                            os.close(sfd)
+                        except OSError:
+                            pass
             except (HIError, OSError) as exc:
                 failed[norm_path] = f"shadow_unreadable: {exc}"
                 continue

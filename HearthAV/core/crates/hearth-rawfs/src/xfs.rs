@@ -47,6 +47,9 @@ const XFS_DINODE_FMT_EXTENTS: u8 = 2;
 const XFS_DINODE_FMT_BTREE: u8 = 3;
 
 const XFS_SB_VERSION2_FTYPE: u32 = 0x0000_0200;
+const XFS_DIFLAG2_BIGTIME: u64 = 1 << 3;
+const XFS_BIGTIME_EPOCH_OFFSET: i64 = -(1i64 << 31);
+const XFS_DINODE_FLAGS2_OFF: usize = 0x78;
 
 const XFS_ATTR_LEAF_MAGIC: u16 = 0xFBEE;
 const XFS_ATTR3_LEAF_MAGIC: u16 = 0x3BEE;
@@ -139,7 +142,16 @@ fn unpack_bmbt_extent(buf: &[u8], off: usize) -> Option<XfsExtent> {
     })
 }
 
-fn decode_xfs_timestamp(buf: &[u8], off: usize) -> (i64, u32) {
+fn decode_xfs_timestamp(buf: &[u8], off: usize, bigtime: bool) -> (i64, u32) {
+    if bigtime {
+        let raw_ns = read_u64_be(buf, off).unwrap_or(0);
+        let sec_u64 = raw_ns / 1_000_000_000;
+        let nsec = u32::try_from(raw_ns % 1_000_000_000).unwrap_or(0);
+        let sec = i64::try_from(sec_u64)
+            .unwrap_or(i64::MAX)
+            .saturating_add(XFS_BIGTIME_EPOCH_OFFSET);
+        return (sec, nsec);
+    }
     let sec = i64::from(read_i32_be(buf, off).unwrap_or(0));
     let nsec = read_u32_be(buf, off.saturating_add(4)).unwrap_or(0) % 1_000_000_000;
     (sec, nsec)
@@ -284,20 +296,26 @@ impl<'a> XfsVolume<'a> {
         let mode = read_u16_be(&raw, 0x02)?;
         let version = read_u8(&raw, 0x04)?;
         let format = read_u8(&raw, 0x05)?;
-        let (atime_s, atime_ns) = decode_xfs_timestamp(&raw, 0x20);
-        let (mtime_s, mtime_ns) = decode_xfs_timestamp(&raw, 0x28);
-        let (ctime_s, ctime_ns) = decode_xfs_timestamp(&raw, 0x30);
+        let core_size = if version >= 3 { 176 } else { 96 };
+        if raw.len() < core_size {
+            return None;
+        }
+        let di_flags2 = if version >= 3 {
+            read_u64_be(&raw, XFS_DINODE_FLAGS2_OFF).unwrap_or(0)
+        } else {
+            0
+        };
+        let is_bigtime = version >= 3 && (di_flags2 & XFS_DIFLAG2_BIGTIME) != 0;
+        let (atime_s, atime_ns) = decode_xfs_timestamp(&raw, 0x20, is_bigtime);
+        let (mtime_s, mtime_ns) = decode_xfs_timestamp(&raw, 0x28, is_bigtime);
+        let (ctime_s, ctime_ns) = decode_xfs_timestamp(&raw, 0x30, is_bigtime);
         let size = read_u64_be(&raw, 0x38)?;
         let nextents = read_u32_be(&raw, 0x4C)?;
         let forkoff = usize::from(read_u8(&raw, 0x52)?).saturating_mul(8);
         let aformat = read_u8(&raw, 0x53)?;
 
-        let core_size = if version >= 3 { 176 } else { 96 };
-        if raw.len() < core_size {
-            return None;
-        }
         let (crtime_s, crtime_ns, has_crtime, crc_valid, ino_match) = if version >= 3 {
-            let (cs, cns) = decode_xfs_timestamp(&raw, 0x90);
+            let (cs, cns) = decode_xfs_timestamp(&raw, 0x90, is_bigtime);
             let stored_crc = read_u32_le(&raw, XFS_DINODE_CRC_OFF).unwrap_or(0);
             let comp_crc = crc32c_with_zeroed_field(&raw, XFS_DINODE_CRC_OFF, 4);
             let di_ino = read_u64_be(&raw, 0x98).unwrap_or(0);
@@ -1218,6 +1236,48 @@ mod tests {
         let bad_raw = build_v3_inode(16, 0o040755, XFS_DINODE_FMT_LOCAL, bad_sf.len() as u64, 0, &bad_sf);
         let bad_inode = XfsInode { raw: bad_raw, ..dir_inode };
         assert!(vol.parse_shortform_dir(&bad_inode).is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn test_xfs_v5_bigtime_timestamp_decoding() -> Result<(), Box<dyn std::error::Error>> {
+        let mut img = build_synthetic_xfs(false, false);
+        let blocksize = 4096usize;
+        let inodesize = 512usize;
+
+        // Build a v3 inode with XFS_DIFLAG2_BIGTIME set and post-2038 timestamps.
+        let encode_bigtime = |unix_sec: i64, nsec: u32| -> u64 {
+            let off_sec = (unix_sec - XFS_BIGTIME_EPOCH_OFFSET) as u64;
+            off_sec * 1_000_000_000 + u64::from(nsec)
+        };
+        let target_atime = (2_208_988_800i64, 123_456_789u32); // 2040-01-01T00:00:00.123456789Z
+        let target_mtime = (2_524_608_000i64, 987_654_321u32); // 2050-01-01T00:00:00.987654321Z
+        let target_ctime = (0i64, 42u32); // 1970-01-01T00:00:00.000000042Z
+        let target_crtime = (-86_400i64, 555u32); // 1969-12-31T00:00:00.000000555Z
+
+        let ext = pack_bmbt_extent(0, 5, 1);
+        let mut raw = build_v3_inode(17, 0o100644, XFS_DINODE_FMT_EXTENTS, 28, 1, &ext);
+        write_bytes(&mut raw, XFS_DINODE_FLAGS2_OFF, &XFS_DIFLAG2_BIGTIME.to_be_bytes());
+        write_bytes(&mut raw, 0x20, &encode_bigtime(target_atime.0, target_atime.1).to_be_bytes());
+        write_bytes(&mut raw, 0x28, &encode_bigtime(target_mtime.0, target_mtime.1).to_be_bytes());
+        write_bytes(&mut raw, 0x30, &encode_bigtime(target_ctime.0, target_ctime.1).to_be_bytes());
+        write_bytes(&mut raw, 0x90, &encode_bigtime(target_crtime.0, target_crtime.1).to_be_bytes());
+        let crc = crc32c_with_zeroed_field(&raw, XFS_DINODE_CRC_OFF, 4);
+        write_bytes(&mut raw, XFS_DINODE_CRC_OFF, &crc.to_le_bytes());
+
+        write_bytes(&mut img, 2 * blocksize + inodesize, &raw);
+        let p = std::env::temp_dir().join("hearth_rawfs_xfs_bigtime.img");
+        std::fs::write(&p, &img)?;
+        let reader = crate::reader::RawImageReader::open(&p)?;
+        let _ = std::fs::remove_file(&p);
+        let pslice = PartitionSlice::new(&reader, 0, reader.size(), "xfs_root");
+        let vol = XfsVolume::open(pslice, "xfs_root").ok_or("open xfs")?;
+        let ino = vol.read_inode(17).ok_or("read inode 17")?;
+        assert!(ino.crc_valid);
+        assert_eq!((ino.atime_s, ino.atime_ns), target_atime);
+        assert_eq!((ino.mtime_s, ino.mtime_ns), target_mtime);
+        assert_eq!((ino.ctime_s, ino.ctime_ns), target_ctime);
+        assert_eq!((ino.crtime_s, ino.crtime_ns), target_crtime);
         Ok(())
     }
 }

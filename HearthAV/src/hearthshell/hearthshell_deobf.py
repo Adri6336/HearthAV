@@ -465,10 +465,7 @@ class _SymbolicEvaluator(_ExpansionMixin, _BuiltinsAndWrappersMixin, _CommandHan
         argv_vals: list[AbsVal] = []
         for idx, w in enumerate(cmd.words):
             if pwsh_raw_after is not None and idx >= pwsh_raw_after:
-                raw_s = w.raw
-                if len(raw_s) >= 2 and raw_s[0] == raw_s[-1] and raw_s[0] in ("'", '"'):
-                    raw_s = raw_s[1:-1]
-                argv_vals.append(AbsVal.concrete(raw_s))
+                argv_vals.append(self._eval_pwsh_verbatim_word(w, cmd_env, layer_id, depth))
                 continue
             expanded = self._eval_word_multi(w, cmd_env, layer_id, depth, is_cmd_pos=(idx == 0 and not argv_vals))
             argv_vals.extend(expanded)
@@ -704,6 +701,33 @@ class _SymbolicEvaluator(_ExpansionMixin, _BuiltinsAndWrappersMixin, _CommandHan
     def _format_raw_cmd(self, cmd: hs_parser.SimpleCommand) -> str:
         parts = [w.raw for w in cmd.words]
         return " ".join(parts)
+
+    def _eval_pwsh_verbatim_word(
+        self, w: hs_parser.Word, cmd_env: AbsEnv, layer_id: int, depth: int
+    ) -> AbsVal:
+        """Preserve PS `$var`/backticks verbatim after `pwsh -c`, while evaluating Bash `$(...)`/backtick substs."""
+        if len(w.parts) == 1 and isinstance(w.parts[0], hs_parser.SingleQuotedPart):
+            return AbsVal.concrete(w.parts[0].text)
+        backtick_cls = getattr(hs_parser, "BacktickPart", None)
+        cmdsubst_types = (hs_parser.CmdSubstPart, backtick_cls) if backtick_cls else (hs_parser.CmdSubstPart,)
+
+        def _walk_substs(parts_list: list[Any]) -> None:
+            for sp in parts_list:
+                if isinstance(sp, cmdsubst_types):
+                    self._eval_part(sp, cmd_env, layer_id, depth, quoted=True)
+                elif isinstance(sp, (hs_parser.DoubleQuotedPart, hs_parser.LocaleQuotedPart)):
+                    _walk_substs(sp.parts)
+                elif isinstance(sp, hs_parser.ProcSubstPart) and getattr(sp, "body_ast", None) is not None:
+                    self._eval_part(sp, cmd_env, layer_id, depth, quoted=True)
+                elif isinstance(sp, hs_parser.ArithSubstPart):
+                    for emb in getattr(sp, "embedded_substs", ()):
+                        self._eval_part(emb, cmd_env, layer_id, depth, quoted=True)
+
+        _walk_substs(w.parts)
+        raw_s = w.raw
+        if len(raw_s) >= 2 and raw_s[0] == raw_s[-1] and raw_s[0] in ("'", '"'):
+            raw_s = raw_s[1:-1]
+        return AbsVal.concrete(raw_s)
 
     @staticmethod
     def _pwsh_verbatim_arg_start(words: list[hs_parser.Word]) -> int | None:

@@ -109,6 +109,33 @@ def is_powershell_command(binary: str) -> bool:
     return base in _PWSH_BINARIES
 
 
+def _strip_unquoted_comments(text: str) -> str:
+    """Strip unquoted `# ...` shell/PowerShell comments line-by-line (linear time)."""
+    out: list[str] = []
+    for line in text.splitlines():
+        in_sq = False
+        in_dq = False
+        esc = False
+        cut = len(line)
+        for i, ch in enumerate(line):
+            if esc:
+                esc = False
+                continue
+            if ch == "\\" and not in_sq:
+                esc = True
+                continue
+            if ch == "'" and not in_dq:
+                in_sq = not in_sq
+            elif ch == '"' and not in_sq:
+                in_dq = not in_dq
+            elif ch == "#" and not in_sq and not in_dq:
+                if i == 0 or line[i - 1] in " \t;|&()":
+                    cut = i
+                    break
+        out.append(line[:cut])
+    return "\n".join(out)
+
+
 def looks_like_standalone_powershell(text: str) -> bool:
     """Return True if `text` is a standalone PowerShell script or cmdlet pipeline."""
     if not text:
@@ -123,7 +150,10 @@ def looks_like_standalone_powershell(text: str) -> bool:
     # Avoid misclassifying pure Bash scripts with shebang `#!/bin/bash`
     if stripped.startswith("#!") and "pwsh" not in stripped.splitlines()[0].lower():
         return False
-    return bool(_STANDALONE_PS_RE.search(stripped))
+    uncommented = _strip_unquoted_comments(stripped).strip()
+    if not uncommented:
+        return False
+    return bool(_STANDALONE_PS_RE.search(uncommented))
 
 
 def _decode_b64_ps_command(b64_text: str) -> tuple[str | None, str]:

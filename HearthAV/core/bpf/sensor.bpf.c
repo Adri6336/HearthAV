@@ -867,6 +867,12 @@ static __always_inline int network(struct socket *sock, void *name, int len, __u
     if (family != 2 && family != 10) return 0;
     __be16 port = 0;
     __u8 a[16] = {};
+    // Ignore caller-supplied msg_name on established TCP sockets (skc_dport != 0);
+    // only unconnected TCP (e.g., MSG_FASTOPEN) honors msg_name.
+    if (kind == SENDMSG && stype == 1 && sk->__sk_common.skc_dport != 0) {
+        name = NULL;
+        len = 0;
+    }
     if (name) {
         struct { __u16 family; __be16 port; } header;
         if (len < (int)sizeof(header) || bpf_probe_read_kernel(&header, sizeof(header), name))

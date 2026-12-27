@@ -375,10 +375,18 @@ def analyze_command_tls_posture(
 
     for u in extracted:
         uc = hs_url_policy.classify_url_offline(u, blocked_host=False)
-        parsed = urllib.parse.urlsplit(u)
+        parsed = hs_url_policy.safe_urlsplit(u)
+        if parsed is None:
+            _add(
+                "untrusted_url_origin",
+                "HIGH",
+                "URL has malformed syntax or invalid host/IPv6 literal (P0).",
+                _safe(hs_url_policy.redact_url_for_display(u), 120),
+            )
+            continue
         scheme = (parsed.scheme or "").lower()
         host = (parsed.hostname or "").lower().rstrip(".")
-        port = parsed.port
+        port = hs_url_policy.safe_url_port(parsed)
         display_u = _safe(hs_url_policy.redact_url_for_display(u), 120)
         if scheme in ("http", "ftp", "tftp"):
             plaintext_transport = True
@@ -501,7 +509,9 @@ def validate_tls_target(
     _allow_loopback_test: bool = False,
 ) -> tuple[bool, str, list[str]]:
     """Enforce SSRF firewall before opening any TLS inspection socket."""
-    parsed = urllib.parse.urlsplit(str(url).strip())
+    parsed = hs_url_policy.safe_urlsplit(str(url).strip())
+    if parsed is None:
+        return False, "Refusing malformed URL.", []
     if parsed.scheme.lower() != "https":
         return False, "Refusing non-HTTPS URL (plaintext transport is rejected).", []
     if parsed.username is not None or parsed.password is not None:
@@ -510,7 +520,11 @@ def validate_tls_target(
     if not host or not host.isascii():
         return False, "Refusing empty or non-ASCII hostname.", []
 
-    port = parsed.port or 443
+    port = hs_url_policy.safe_url_port(parsed)
+    if port is None:
+        if ":" in parsed.netloc.rsplit("]", 1)[-1]:
+            return False, "Refusing URL with invalid or out-of-range port.", []
+        port = 443
 
     # Explicitly isolated loopback-only test exception (for air-gapped KVM PKI lab).
     # NEVER permits RFC1918, IMDS (169.254.169.254), CGNAT, or non-loopback raw IPs.
@@ -911,10 +925,16 @@ def inspect_url_tls(
 ) -> dict[str, Any]:
     """Inspect a URL's live TLS certificate with strict SSRF firewall and DER analysis."""
     raw_url = str(url).strip()
-    parsed_url = urllib.parse.urlsplit(raw_url)
+    parsed_url = hs_url_policy.safe_urlsplit(raw_url)
+    if parsed_url is None:
+        return _build_cert_report(
+            raw_url, "", 0, "",
+            status="invalid_url", verified=False, cert_tier="C0", cert_grade="F",
+            findings=["Malformed URL syntax rejected before opening any network socket."],
+        )
     scheme = (parsed_url.scheme or "").lower()
     host = (parsed_url.hostname or "").lower().rstrip(".")
-    port = parsed_url.port or (443 if scheme == "https" else 80)
+    port = hs_url_policy.safe_url_port(parsed_url) or (443 if scheme == "https" else 80)
 
     if scheme in ("http", "ftp", "tftp"):
         return _build_cert_report(

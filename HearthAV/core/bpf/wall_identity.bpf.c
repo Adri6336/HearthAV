@@ -116,6 +116,12 @@ static __always_inline int hw_socket(struct socket *sock, const void *name, int 
     }
     if (!((sock->type == 1 && sk->sk_protocol == 6) ||
           (sock->type == 2 && sk->sk_protocol == 17))) return 0;
+    // Ignore caller-supplied msg_name on established TCP sockets (skc_dport != 0);
+    // only unconnected TCP (e.g., MSG_FASTOPEN) honors msg_name.
+    if (!connect && (sock->type & 15) == 1 && sk->__sk_common.skc_dport != 0) {
+        name = NULL;
+        len = 0;
+    }
     struct hw_identity *id = bpf_sk_storage_get(&hw_identity,sk,0,0);
     __u32 uid = bpf_get_current_uid_gid();
     struct task_struct *task = bpf_get_current_task_btf();

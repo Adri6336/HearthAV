@@ -5,7 +5,7 @@
 use std::{
     collections::BTreeMap,
     env,
-    ffi::CString,
+    ffi::{CString, OsStr},
     fs::{self, DirBuilder, File, OpenOptions},
     io::{self, Error, ErrorKind, Read},
     net::IpAddr,
@@ -1050,16 +1050,7 @@ pub fn apply_landlock(plan: &LandlockPlan) -> io::Result<()> {
     Ok(())
 }
 
-fn resolve_user_home() -> io::Result<PathBuf> {
-    if let Some(h) = env::var_os("HOME").filter(|s| !s.is_empty()) {
-        let p = PathBuf::from(h);
-        if p.is_absolute() {
-            return Ok(fs::canonicalize(&p).unwrap_or(p));
-        }
-    }
-    // SAFETY: getuid takes no arguments.
-    let uid = unsafe { libc::getuid() };
-    let passwd = fs::read_to_string("/etc/passwd")?;
+fn passwd_home_for_uid(passwd: &str, uid: u32) -> Option<PathBuf> {
     for line in passwd.lines() {
         let mut fields = line.split(':');
         let _user = fields.next();
@@ -1072,11 +1063,35 @@ fn resolve_user_home() -> io::Result<PathBuf> {
         if let Some(dir) = fields.next() {
             if id == uid && dir.starts_with('/') {
                 let p = PathBuf::from(dir);
-                return Ok(fs::canonicalize(&p).unwrap_or(p));
+                return Some(fs::canonicalize(&p).unwrap_or(p));
             }
         }
     }
+    None
+}
+
+fn resolve_user_home_from(
+    passwd: Option<&str>,
+    uid: u32,
+    env_home: Option<&OsStr>,
+) -> io::Result<PathBuf> {
+    if let Some(dir) = passwd.and_then(|text| passwd_home_for_uid(text, uid)) {
+        return Ok(dir);
+    }
+    if let Some(h) = env_home.filter(|s| !s.is_empty()) {
+        let p = PathBuf::from(h);
+        if p.is_absolute() {
+            return Ok(fs::canonicalize(&p).unwrap_or(p));
+        }
+    }
     Err(Error::other("cannot resolve user home directory"))
+}
+
+fn resolve_user_home() -> io::Result<PathBuf> {
+    // SAFETY: getuid takes no arguments.
+    let uid = unsafe { libc::getuid() };
+    let passwd = fs::read_to_string("/etc/passwd").ok();
+    resolve_user_home_from(passwd.as_deref(), uid, env::var_os("HOME").as_deref())
 }
 
 fn create_ephemeral_root(uid: u32, xdg_runtime: Option<&Path>) -> io::Result<PathBuf> {
@@ -1108,13 +1123,16 @@ fn create_ephemeral_root(uid: u32, xdg_runtime: Option<&Path>) -> io::Result<Pat
     Err(Error::other("failed to create ephemeral zone directory"))
 }
 
-fn daemon_zone_active() -> bool {
-    fs::read_to_string("/proc/self/cgroup").is_ok_and(|cg| {
-        cg.lines().any(|line| {
-            line.contains("/hearth-agent.slice/hearth-agent-")
-                || line.contains("/hearth-agent.slice/hearth-online@")
-        })
+fn cgroup_has_daemon_zone(cg: &str) -> bool {
+    cg.lines().any(|line| {
+        let trimmed = line.trim();
+        trimmed.starts_with("0::/hearth.slice/hearth-agent.slice/hearth-agent-")
+            || trimmed.starts_with("0::/hearth.slice/hearth-agent.slice/hearth-online@")
     })
+}
+
+fn daemon_zone_active() -> bool {
+    fs::read_to_string("/proc/self/cgroup").is_ok_and(|cg| cgroup_has_daemon_zone(&cg))
 }
 
 /// Execute `spec` as an ordinary non-root user inside a Landlock-confined `dev`
@@ -1582,5 +1600,36 @@ mod tests {
         }
         assert!(!is_forbidden_pass_env("RUST_LOG"));
         assert!(!is_forbidden_pass_env("MY_APP_FEATURE_FLAG"));
+    }
+
+    #[test]
+    fn m_core1_daemon_zone_is_rooted_and_home_prefers_passwd() -> io::Result<()> {
+        // Real system-root daemon zones must match.
+        assert!(cgroup_has_daemon_zone(
+            "0::/hearth.slice/hearth-agent.slice/hearth-agent-dev1.scope\n"
+        ));
+        assert!(cgroup_has_daemon_zone(
+            "0::/hearth.slice/hearth-agent.slice/hearth-online@1000.service\n"
+        ));
+        // Spoofed user-slice or nested cgroups MUST be rejected.
+        assert!(!cgroup_has_daemon_zone(
+            "0::/user.slice/user-1000.slice/hearth-agent.slice/hearth-agent-x.scope\n"
+        ));
+        assert!(!cgroup_has_daemon_zone(
+            "0::/user.slice/user-1000.slice/hearth-agent.slice/hearth-online@1000.service\n"
+        ));
+        assert!(!cgroup_has_daemon_zone(
+            "0::/system.slice/hearth-agent.slice/hearth-agent-x.scope\n"
+        ));
+
+        // /etc/passwd MUST take precedence over a spoofed HOME=/tmp/fake.
+        let passwd = "alice:x:1000:1000:Alice:/home/alice:/bin/bash\n";
+        let resolved = resolve_user_home_from(Some(passwd), 1000, Some(OsStr::new("/tmp/fake")))?;
+        assert_eq!(resolved, PathBuf::from("/home/alice"));
+
+        // Fall back to $HOME only when UID is absent from /etc/passwd.
+        let fallback = resolve_user_home_from(Some(passwd), 2000, Some(OsStr::new("/tmp/fake")))?;
+        assert_eq!(fallback, PathBuf::from("/tmp/fake"));
+        Ok(())
     }
 }

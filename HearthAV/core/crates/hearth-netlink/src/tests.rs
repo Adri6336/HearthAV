@@ -2150,3 +2150,56 @@ fn rv_b_14_own_newgen_after_enobufs_never_masks_tamper() -> TestResult {
     assert_eq!(changes.last_clean_genid(), Some(102));
     Ok(())
 }
+
+#[test]
+fn m_core5_cidrless_outbound_allow_reply_never_bypasses_threat_feeds() -> TestResult {
+    let policy = Policy::parse(
+        r#"profile = "strict"
+c2 = ["203.0.113.0/24", "2001:db8:c2::/48"]
+[[rules]]
+direction = "out"
+action = "deny"
+protocol = "tcp"
+port = 4444
+cidr = "10.1.2.3"
+[[rules]]
+direction = "out"
+action = "allow"
+protocol = "tcp"
+port = 443"#,
+    )?;
+    let rules = preview(&policy);
+    let early = rules
+        .split_once("chain early_threat_drop")
+        .and_then(|(_, tail)| tail.split_once("chain host_input"))
+        .ok_or("missing early_threat_drop")?
+        .0;
+    let deny_reply = early
+        .find("ct direction reply ct state established ip saddr 10.1.2.3/32 tcp sport 4444 counter drop")
+        .ok_or("missing outbound deny reply before @protected")?;
+    let protected4 = early
+        .find("ip saddr @protected4 return")
+        .ok_or("missing @protected4")?;
+    let c2_4 = early
+        .find("ip saddr @c2_4 counter drop")
+        .ok_or("missing @c2_4")?;
+    let c2_6 = early
+        .find("ip6 saddr @c2_6 counter drop")
+        .ok_or("missing @c2_6")?;
+    let inbound4 = early
+        .find("ip saddr @inbound4 counter drop")
+        .ok_or("missing @inbound4")?;
+    let inbound6 = early
+        .find("ip6 saddr @inbound6 counter drop")
+        .ok_or("missing @inbound6")?;
+    let allow_reply = early
+        .find("ct direction reply ct state established tcp sport 443 return")
+        .ok_or("missing post-feed outbound allow reply")?;
+
+    assert!(deny_reply < protected4, "outbound deny reply must precede @protected4");
+    assert!(
+        c2_4 < allow_reply && c2_6 < allow_reply && inbound4 < allow_reply && inbound6 < allow_reply,
+        "CIDR-less outbound allow reply must evaluate AFTER @c2_*/@inbound* feeds"
+    );
+    Ok(())
+}

@@ -616,6 +616,15 @@ static __always_inline int hw_is_loopback(__u8 family, const __u8 *ip) {
     return !nz && ip[15] == 1;
 }
 
+static __always_inline int hw_quarantined(__u32 mode, __u32 revision,
+                                          __u8 family, const __u8 remote[16]) {
+    if (mode < HW_AUTONOMOUS || hw_is_loopback(family, remote)) return 0;
+    struct hw_addr qkey = {.family = family};
+    __builtin_memcpy(qkey.ip, remote, 16);
+    const struct hw_ban *ban = bpf_map_lookup_elem(&hw_quarantine, &qkey);
+    return ban && ban->revision == revision && ban->expires_boot > bpf_ktime_get_boot_ns();
+}
+
 static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
     const __u8 *eth = (void *)(long)ctx->data;
     const __u8 *end = (void *)(long)ctx->data_end;
@@ -672,8 +681,9 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
             hw_xdp_emit(ctx, &meta, 0);
             return HW_INVALID;
         }
-        // Non-first trailing fragments pass to kernel IP reassembly.
-        if (frag_off > 1) return HW_PASS;
+        // Non-first trailing fragments drop quarantined sources before kernel IP reassembly.
+        if (frag_off > 1)
+            return hw_quarantined(mode, revision, key.family, key.remote) ? HW_QUARANTINED : HW_PASS;
         if (frag & 0x2000) {
             is_frag_hdr = 1;
             is_more_frags = 1;
@@ -722,7 +732,8 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
                     hw_xdp_emit(ctx, &meta, 0);
                     return HW_INVALID;
                 }
-                if (foff > 8) return HW_PASS;
+                if (foff > 8)
+                    return hw_quarantined(mode, revision, key.family, key.remote) ? HW_QUARANTINED : HW_PASS;
                 // First fragment (foff == 0): advance and inspect inner headers.
                 // Distinguish atomic M==0 fragments (complete UDP!) from M==1 fragments (`RC-20`).
                 is_frag_hdr = 1;
@@ -792,13 +803,8 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
 
     // Enforce verified kernel XDP quarantine at line rate before transport processing
     // (0 userspace wakeups, automatically invalidated on rollout revision change).
-    if (mode >= HW_AUTONOMOUS && !hw_is_loopback(key.family, key.remote)) {
-        struct hw_addr qkey = {.family = key.family};
-        __builtin_memcpy(qkey.ip, key.remote, 16);
-        const struct hw_ban *ban = bpf_map_lookup_elem(&hw_quarantine, &qkey);
-        if (ban && ban->revision == revision && ban->expires_boot > bpf_ktime_get_boot_ns())
-            return HW_QUARANTINED;
-    }
+    if (hw_quarantined(mode, revision, key.family, key.remote))
+        return HW_QUARANTINED;
 
     if (key.protocol != 6 && key.protocol != 17) return HW_PASS;
     if (t+8 > end || len < 8) return HW_INVALID;

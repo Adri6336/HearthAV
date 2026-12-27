@@ -137,6 +137,57 @@ class Sandbox(unittest.TestCase):
         self.assertEqual(result.returncode, 0, [f.read_text() for f in self.project.glob(".hearth-*.log")])
         self.assertEqual((self.project / "vendor/sample.py").read_text(), "answer = 42\n")
 
+    def test_seccomp_truncate_gated_on_landlock_abi_3(self):
+        harness = Path(self.build.name) / "truncate_probe.c"
+        probe_bin = Path(self.build.name) / "truncate_probe"
+        harness.write_text(f"""
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/audit.h>
+#include <linux/filter.h>
+#include <linux/sched.h>
+#include <linux/seccomp.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/prctl.h>
+#include <sys/socket.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+static _Noreturn void fail(const char *m) {{ fprintf(stderr, "%s\\n", m); _exit(125); }}
+#include "{HERE / 'filter.h'}"
+int main(int argc, char **argv) {{
+    if (argc != 3) return 2;
+    int abi = atoi(argv[1]);
+    int fd = open(argv[2], O_RDWR | O_CREAT, 0600);
+    if (fd < 0) return 3;
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)) return 4;
+    restrict_calls(abi);
+    int tr = truncate(argv[2], 0);
+    int tr_err = errno;
+    int ft = ftruncate(fd, 0);
+    close(fd);
+    if (abi < 3) {{
+        if (tr != -1 || tr_err != EPERM) return 10;
+        if (ft != 0) return 11;
+    }} else {{
+        if (tr != 0) return 12;
+        if (ft != 0) return 13;
+    }}
+    return 0;
+}}
+""")
+        subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+                        str(harness), "-o", str(probe_bin)], check=True)
+        target = self.project / "sample"
+        target.write_bytes(b"hello")
+        for abi in (1, 2, 3, 4):
+            res = subprocess.run([str(probe_bin), str(abi), str(target)],
+                                 capture_output=True, timeout=5)
+            self.assertEqual(res.returncode, 0, (abi, res.returncode, res.stderr))
+
 
 if __name__ == "__main__":
     unittest.main()

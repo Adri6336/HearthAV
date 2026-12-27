@@ -496,9 +496,10 @@ fn body(out: &mut String, policy: &Policy, rate_exempt: &[IpAddr], retain: bool)
     if !shadow {
         out.push_str("    jump rate_guard\n");
     }
-    // Honor explicit outbound Deny/Allow reply rules before @protected exemptions
-    // so LAN/VPN outbound deny rules cannot be bypassed on reply packets.
-    user_rules(out, policy, Direction::In, true, true);
+    // Honor explicit outbound Deny and CIDR-scoped Allow reply rules before @protected
+    // exemptions so LAN/VPN outbound deny rules cannot be bypassed on reply packets;
+    // CIDR-less outbound allow replies evaluate AFTER @c2_*/@inbound* threat feeds.
+    user_rules_phase(out, policy, Direction::In, true, true, RulePhase::PreFeed);
     out.push_str("    ip saddr @protected4 return\n    ip6 saddr @protected6 return\n");
     // Only CIDR-scoped inbound allowances (prefix > 0) and unshadowed denies precede
     // @c2_*/@inbound*; CIDR-less inbound port allows evaluate AFTER threat feeds.
@@ -508,6 +509,7 @@ fn body(out: &mut String, policy: &Policy, rate_exempt: &[IpAddr], retain: bool)
             "    {ip} saddr @c2_{n} {blocked}\n    {ip} saddr @inbound{n} {blocked}\n"
         ));
     }
+    user_rules_phase(out, policy, Direction::In, true, true, RulePhase::PostFeed);
     user_rules_phase(out, policy, Direction::In, true, false, RulePhase::PostFeed);
     out.push_str(&format!(
         "  }}

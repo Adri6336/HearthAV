@@ -1093,9 +1093,10 @@ class Inspector:
 
     def expand_remote(self):
         if not self.pending or self.expanding:
-            return
+            return False
         self.expanding = True
         seq, text = self.serial, self.pending
+        self._expand_seq = seq
 
         def work():
             try:
@@ -1109,11 +1110,18 @@ class Inspector:
             threading.Thread(target=work, daemon=True).start()
         except (OSError, RuntimeError):
             self.expanded_completed(seq, None)
+        return True
 
     def expanded_completed(self, seq, chain_result):
-        self.expanding = False
+        if getattr(self, "_expand_seq", seq) in (None, seq):
+            self.expanding = False
+            self._expand_seq = None
         if self.serial != seq:
+            cancel_fn = getattr(self.drawer, "cancel_expanding_remote", None)
+            if callable(cancel_fn):
+                cancel_fn()
             return False
+        self.drawer._expanding_remote_active = False
         tier, steps, badges, tldr, rating, cert_summary = _format_chain_for_drawer(chain_result)
         self.drawer.result(
             tier,

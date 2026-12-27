@@ -5,6 +5,7 @@ use crate::types::{hex_encode, round4, RawFsError};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::fs::File;
+use std::io::{Seek, SeekFrom};
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -28,11 +29,21 @@ pub struct RawImageReader {
     bytes_read: AtomicU64,
 }
 
+fn resolve_reader_size<S: Seek>(meta_len: u64, seekable: &mut S) -> u64 {
+    if meta_len != 0 {
+        return meta_len;
+    }
+    let resolved = seekable.seek(SeekFrom::End(0)).unwrap_or(0);
+    let _ = seekable.seek(SeekFrom::Start(0));
+    resolved
+}
+
 impl RawImageReader {
     /// Open `path` strictly read-only (`O_RDONLY`).
     pub fn open(path: &Path) -> Result<Self, RawFsError> {
-        let file = File::open(path)?;
-        let size = file.metadata()?.len();
+        let mut file = File::open(path)?;
+        let meta_len = file.metadata()?.len();
+        let size = resolve_reader_size(meta_len, &mut file);
         Ok(Self {
             path: path.to_path_buf(),
             file,
@@ -689,4 +700,27 @@ pub fn contains_subslice(haystack: &[u8], needle: &[u8]) -> bool {
         start = pos.saturating_add(1);
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn test_resolve_reader_size_falls_back_to_seek_when_metadata_len_zero() {
+        let payload = vec![0xABu8; 4096];
+        let mut cursor = Cursor::new(payload);
+        // Simulate Linux block device where metadata().len() == 0.
+        let resolved = resolve_reader_size(0, &mut cursor);
+        assert_eq!(resolved, 4096);
+        assert_eq!(cursor.position(), 0, "cursor must be rewound to offset 0");
+
+        // Regular non-empty file retains metadata().len() directly.
+        let mut cursor2 = Cursor::new(vec![0u8; 1024]);
+        cursor2.set_position(123);
+        let direct = resolve_reader_size(512, &mut cursor2);
+        assert_eq!(direct, 512);
+        assert_eq!(cursor2.position(), 123);
+    }
 }

@@ -246,7 +246,7 @@ fn is_verified_native_exe(exe_path: &str) -> bool {
 }
 
 /// Pure peer-executable + argv verification for `alerts`, `alerts-v2`,
-/// `alerts-v3`, `apps`, and `wall-cues` Unix SEQPACKET peers (QS-1A-Rust / RC-01).
+/// `alerts-v3`, and `apps` Unix SEQPACKET peers (QS-1A-Rust / RC-01).
 /// Rejects arbitrary same-UID shells, `socat`, `/tmp/*`, user-writable desktop
 /// scripts without live marker/cgroup checks, non-isolated Python invocations
 /// (missing `-I`), NUL-padded `argv` rewrites, `memfd:*`, and inline `-c`/`-m`.
@@ -261,6 +261,20 @@ pub(super) fn is_verified_alerts_exe(exe_path: &str, cmdline: &[u8], uid: u32) -
         return true;
     }
     if !is_verified_python_launcher(exe_path) {
+        return false;
+    }
+    extract_python_entrypoint(cmdline).is_some_and(is_anchored_hearthav_entrypoint)
+}
+
+/// Stricter peer-executable + argv verification for `wall-cues` (H1).
+/// Unlike `alerts`/`apps`, native binaries such as `/usr/bin/hearth-ctl` and
+/// `/usr/lib/hearthav-core/*` are NOT accepted — only root or a verified
+/// HearthAV Python monitor/desktop process running with `-I`.
+pub(super) fn is_verified_wall_cues_exe(exe_path: &str, cmdline: &[u8], uid: u32) -> bool {
+    if uid == 0 {
+        return true;
+    }
+    if !is_valid_exe_path(exe_path) || !is_verified_python_launcher(exe_path) {
         return false;
     }
     extract_python_entrypoint(cmdline).is_some_and(is_anchored_hearthav_entrypoint)
@@ -455,12 +469,23 @@ fn verified_desktop_user_dir(script: &str, uid: u32) -> Option<String> {
 }
 
 /// Live `SO_PEERCRED` peer verifier for desktop sockets (`alerts`,
-/// `alerts-v2`, `alerts-v3`, `apps`, `wall-cues`). Confirms canonical
-/// `/proc/<pid>/exe` inode ownership, fail-closed `/proc/<pid>/environ` (no
-/// `PYTHON*`/`LD_*` and `<= 64 KiB`), `TracerPid == 0`, trusted executable
-/// `/proc/<pid>/maps`, strict `-I` NUL-gap-free `cmdline`, and HearthAV systemd
-/// cgroup membership for non-root Python peers.
+/// `alerts-v2`, `alerts-v3`, `apps`). Confirms canonical `/proc/<pid>/exe`
+/// inode ownership, fail-closed `/proc/<pid>/environ` (no `PYTHON*`/`LD_*`
+/// and `<= 64 KiB`), `TracerPid == 0`, trusted executable `/proc/<pid>/maps`,
+/// strict `-I` NUL-gap-free `cmdline`, and HearthAV systemd cgroup membership
+/// for non-root Python peers.
 pub(super) fn is_verified_alerts_peer(pid: u32, uid: u32) -> bool {
+    verify_peer_impl(pid, uid, true)
+}
+
+/// Stricter live `SO_PEERCRED` peer verifier for `wall-cues` (H1).
+/// Rejects `/usr/bin/hearth-ctl` and `/usr/lib/hearthav-core/*` native peers;
+/// accepts only root or verified HearthAV Python monitor processes.
+pub(super) fn is_verified_wall_cues_peer(pid: u32, uid: u32) -> bool {
+    verify_peer_impl(pid, uid, false)
+}
+
+fn verify_peer_impl(pid: u32, uid: u32, allow_native: bool) -> bool {
     use std::os::unix::fs::OpenOptionsExt;
     if uid == 0 {
         return true;
@@ -520,7 +545,8 @@ pub(super) fn is_verified_alerts_peer(pid: u32, uid: u32) -> bool {
         return false;
     }
     if is_verified_native_exe(exe_str) {
-        return !maps_has_untrusted_exec_for(&maps, None)
+        return allow_native
+            && !maps_has_untrusted_exec_for(&maps, None)
             && is_verified_alerts_exe(exe_str, &cmdline, uid);
     }
     if !is_verified_python_launcher(exe_str) {
@@ -535,7 +561,12 @@ pub(super) fn is_verified_alerts_peer(pid: u32, uid: u32) -> bool {
     if !is_hearthav_cgroup(cg_text) {
         return false;
     }
-    if is_verified_alerts_exe(exe_str, &cmdline, uid) {
+    let exe_ok = if allow_native {
+        is_verified_alerts_exe(exe_str, &cmdline, uid)
+    } else {
+        is_verified_wall_cues_exe(exe_str, &cmdline, uid)
+    };
+    if exe_ok {
         return !maps_has_untrusted_exec_for(&maps, None);
     }
     let Some(script) = extract_python_entrypoint(&cmdline) else {
@@ -556,6 +587,69 @@ pub(super) struct Notices {
     delivered: u64,
     missed: u64,
     rows: VecDeque<Row>,
+}
+
+const MAX_ALERTS_V3_BYTES: usize = 32768;
+
+fn encode_bounded_status(
+    status: &mut Value,
+    wall: &Value,
+    gate: &Value,
+    base_missed: u64,
+    notice_rows: &mut Vec<&Row>,
+) -> Result<(Vec<u8>, u64)> {
+    let mut dropped_notices = 0u64;
+    let build = |status: &mut Value, rows: &[&Row], missed: u64| -> Result<Vec<u8>> {
+        if let Some(arr) = status.as_array_mut() {
+            if let Some(last) = arr.last_mut() {
+                *last = json!({
+                    "wall": wall,
+                    "gate": gate,
+                    "notices": {"missed": missed, "rows": rows}
+                });
+            }
+        }
+        Ok(serde_json::to_vec(status)?)
+    };
+    let mut bytes = build(status, notice_rows, base_missed)?;
+    while bytes.len() > MAX_ALERTS_V3_BYTES && !notice_rows.is_empty() {
+        let excess = bytes.len() - MAX_ALERTS_V3_BYTES;
+        let drop_n = (excess / 64).clamp(1, notice_rows.len());
+        notice_rows.drain(..drop_n);
+        dropped_notices = dropped_notices.saturating_add(drop_n as u64);
+        bytes = build(
+            status,
+            notice_rows,
+            base_missed.saturating_add(dropped_notices),
+        )?;
+    }
+    while bytes.len() > MAX_ALERTS_V3_BYTES {
+        let drained = if let Some(rows) = status
+            .as_array_mut()
+            .and_then(|arr| arr.get_mut(6))
+            .and_then(Value::as_array_mut)
+        {
+            if rows.is_empty() {
+                false
+            } else {
+                let excess = bytes.len() - MAX_ALERTS_V3_BYTES;
+                let drop_n = (excess / 256).clamp(1, rows.len());
+                rows.drain(..drop_n);
+                true
+            }
+        } else {
+            false
+        };
+        if !drained {
+            break;
+        }
+        bytes = build(
+            status,
+            notice_rows,
+            base_missed.saturating_add(dropped_notices),
+        )?;
+    }
+    Ok((bytes, dropped_notices))
 }
 
 impl Notices {
@@ -623,11 +717,14 @@ impl Notices {
         status
             .as_array_mut()
             .ok_or("invalid defense status")?
-            .push(json!({"wall":wall, "gate":gate, "notices":self.summary(cursor)}));
-        let bytes = serde_json::to_vec(&status)?;
-        let sent = bytes.len() <= 32768 && ipc::send(&peer, &bytes, None).is_ok();
+            .push(json!({"wall": wall, "gate": gate, "notices": {"missed": self.missed, "rows": []}}));
+        let mut notice_rows: Vec<&Row> = self.rows.iter().filter(|r| r.0 > cursor).collect();
+        let (bytes, dropped_notices) =
+            encode_bounded_status(&mut status, &wall, &gate, self.missed, &mut notice_rows)?;
+        let sent = bytes.len() <= MAX_ALERTS_V3_BYTES && ipc::send(&peer, &bytes, None).is_ok();
         if sent {
             self.delivered = self.serial;
+            self.missed = self.missed.saturating_add(dropped_notices);
         }
         Ok(sent)
     }
@@ -839,5 +936,72 @@ mod tests {
             b"7f00-7f01 r-xp 00002000 fc:01 badino /tmp/evil.so\n",
             None
         ));
+    }
+
+    #[test]
+    fn h1_wall_cues_rejects_hearth_ctl_and_native_helpers() {
+        assert!(is_verified_wall_cues_exe("/bin/sh", b"sh\0", 0));
+        assert!(is_verified_wall_cues_exe(
+            "/usr/bin/python3",
+            b"/usr/bin/python3\0-I\0/usr/lib/hearthav/hearthav\0monitor\0",
+            1000
+        ));
+        assert!(is_verified_wall_cues_exe(
+            "/usr/bin/python3.12",
+            b"python3\0-I\0-u\0/usr/lib/hearthav/monitor.py\0",
+            1000
+        ));
+        // Native binaries allowed on alerts/apps MUST be rejected on wall-cues!
+        assert!(!is_verified_wall_cues_exe(
+            "/usr/bin/hearth-ctl",
+            b"hearth-ctl\0status\0",
+            1000
+        ));
+        assert!(!is_verified_wall_cues_exe(
+            "/usr/lib/hearthav-core/hearth-desk",
+            b"hearth-desk\0",
+            1000
+        ));
+        assert!(!is_verified_wall_cues_exe(
+            "/usr/bin/python3",
+            b"python3\0/usr/lib/hearthav/monitor.py\0",
+            1000
+        ));
+    }
+
+    #[test]
+    fn m_core3_serve_trims_oversized_rows_and_notices_within_32k() -> Result<()> {
+        let mut notices = Notices::default();
+        for _ in 0..LIMIT {
+            notices.push("wall.throttled", i32::MAX as u32, u64::MAX);
+        }
+        // Build 256 max-size d.rows matching service.rs status layout (index 6).
+        let big_rows: Vec<Value> = (0..256u64)
+            .map(|i| {
+                json!([
+                    i,
+                    "x".repeat(96),
+                    "y".repeat(32),
+                    "z".repeat(32),
+                    i,
+                    1234567890u64
+                ])
+            })
+            .collect();
+        let status = json!([1u64, "full", "strict", false, false, true, big_rows, 0u64, Value::Null, false, true]);
+        let (server, client) = ipc::gate::channel()?;
+        ipc::send(&client, &query(1, 0), None)?;
+        let served = notices.serve(server, 1, status, json!({}), json!({}))?;
+        assert!(served, "serve() must trim and deliver within 32768 bytes");
+        assert_eq!(notices.delivered, notices.serial);
+        let (received, _) = ipc::receive(&client, false)?;
+        assert!(
+            received.len() <= MAX_ALERTS_V3_BYTES,
+            "packet exceeded 32768 bytes: {}",
+            received.len()
+        );
+        let parsed: Value = serde_json::from_slice(&received)?;
+        assert!(parsed.is_array());
+        Ok(())
     }
 }

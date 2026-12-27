@@ -490,7 +490,7 @@ def lvm_auto(scope, path, dev, probe_fn=None):
         with contextlib.ExitStack() as trial:
             mapped, mapped_dev = new_mapping(trial, dev, offset=offset, length=length)
             try:
-                if probe_fn(mapped) == "ext4":
+                if probe_fn(mapped) in ("ext4", "btrfs", "xfs"):
                     scope.enter_context(trial.pop_all())
                     return mapped, mapped_dev
             except (OSError, ValueError, subprocess.SubprocessError):
@@ -529,14 +529,56 @@ def scan_folder(scope, parent):
     return scope.enter_context(_empty_on_exit(folder))
 
 
-def mount(scope, key, path, dev, folder):
+_FS_SUPER_MAGICS = {
+    "ext4": 0xEF53,
+    "btrfs": 0x9123683E,
+    "xfs": 0x58465342,
+    "vfat": 0x4D44,
+}
+
+
+class _StatFs(ctypes.Structure):
+    _fields_ = [("f_type", ctypes.c_long), ("_rest", ctypes.c_byte * 256)]
+
+
+def _fstatfs_magic(fd):
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.fstatfs.argtypes = (ctypes.c_int, ctypes.POINTER(_StatFs))
+    libc.fstatfs.restype = ctypes.c_int
+    buf = _StatFs()
+    if libc.fstatfs(fd, ctypes.byref(buf)) != 0:
+        return None
+    return buf.f_type & 0xFFFFFFFF
+
+
+def _verify_mount_root(st, fs, magic):
+    expected_magic = _FS_SUPER_MAGICS.get(fs)
+    if expected_magic is None or magic != expected_magic:
+        return False
+    if fs == "vfat":
+        return True
+    if fs == "ext4":
+        return st.st_ino == 2
+    if fs == "btrfs":
+        return st.st_ino == 256
+    if fs == "xfs":
+        return st.st_ino > 0
+    return False
+
+
+def mount(scope, key, path, dev, folder, *, fs_type=None):
     checkpoint()
     require(not any((sysblock(dev) / "holders").iterdir()), "A recovery service claimed the device")
     target = folder / key
     target.mkdir(mode=0o700)
     scope.enter_context(_empty_on_exit(target))
-    fs, options = ("vfat", "ro,nosuid,nodev,noexec") if key == "esp" else (
-        "ext4", "ro,noload,nosuid,nodev,noexec")
+    if key == "esp":
+        fs, options = "vfat", "ro,nosuid,nodev,noexec"
+    else:
+        fs = fs_type or "ext4"
+        require(fs in ("ext4", "btrfs", "xfs"), f"Unsupported recovery filesystem: {fs}")
+        ro_opt = "noload" if fs == "ext4" else "norecovery"
+        options = f"ro,{ro_opt},nosuid,nodev,noexec"
     try:
         run("mount", "--internal-only", "--no-mtab", "-t", fs, "-o", options, path, str(target))
     except BaseException:
@@ -548,7 +590,8 @@ def mount(scope, key, path, dev, folder):
     root = os.open(target, DIR)
     scope.callback(os.close, root)
     st = os.fstat(root)
-    require(st.st_dev == dev and (key == "esp" or st.st_ino == 2) and
+    magic = _fstatfs_magic(root)
+    require(st.st_dev == dev and _verify_mount_root(st, fs, magic) and
             os.fstatvfs(root).f_flag & REQUIRED == REQUIRED, "Unsafe recovery mount")
     return root
 

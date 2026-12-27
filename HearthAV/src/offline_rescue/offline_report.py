@@ -263,8 +263,19 @@ def decode(raw, expected=None):
         check(type(doc["workers"]) is int and 1 <= doc["workers"] <= 6)
     accounted = doc["submitted"] + doc["empty"]
     check(accounted <= doc["regular"] and doc.get("incomplete") is (partial or bool(doc["gaps"])))
+    is_quick_forensic = (
+        doc.get("status") == "complete"
+        and doc.get("scan_mode") == "quick_forensic"
+        and isinstance(doc.get("forensics"), dict)
+        and isinstance(doc["forensics"].get("stages_run"), list)
+        and len(doc["forensics"]["stages_run"]) > 0
+        and isinstance(doc.get("epistemic_boundary"), dict)
+    )
     if not doc["incomplete"]:
-        check(doc["submitted"] > 0 and accounted == doc["regular"])
+        if is_quick_forensic:
+            check(accounted == doc["regular"])
+        else:
+            check(doc["submitted"] > 0 and accounted == doc["regular"])
     scanner = doc.get("scanner")
     check(isinstance(scanner, dict) and isinstance(scanner.get("engine"), str)
           and re.fullmatch(r"[A-Za-z0-9.+_~-]{1,64}", scanner["engine"]))

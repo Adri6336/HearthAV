@@ -293,8 +293,8 @@ def _resolve_loopback_cert(
     _sni_override: str | None,
 ) -> tuple[dict[str, Any], str | None]:
     """Inspect URL TLS cert; in loopback test mode allow IP-SAN match when CN differs from default SNI."""
-    parsed = urllib.parse.urlsplit(url)
-    host = (parsed.hostname or "").lower().rstrip(".")
+    parsed = hs_url_policy.safe_urlsplit(url)
+    host = (parsed.hostname or "").lower().rstrip(".") if parsed is not None else ""
     cert = hs_cert.inspect_url_tls(
         url,
         timeout_s=timeout_s,
@@ -344,9 +344,11 @@ def _single_verified_https_get(
     if not ok_ssrf:
         return {"ok": False, "status": 0, "error": ssrf_err}
 
-    parsed = urllib.parse.urlsplit(url)
+    parsed = hs_url_policy.safe_urlsplit(url)
+    if parsed is None:
+        return {"ok": False, "status": 0, "error": "Malformed URL."}
     host = (parsed.hostname or "").lower().rstrip(".")
-    port = parsed.port or 443
+    port = hs_url_policy.safe_url_port(parsed) or 443
     req_path = parsed.path or "/"
     if parsed.query:
         req_path += "?" + parsed.query
@@ -421,8 +423,8 @@ def _fetch_browser_ua_probe(
     """Run the secondary browser-UA GET following verified HTTPS redirects for anti-cloaking."""
     current = start_url
     for hop_idx in range(MAX_REDIRECT_HOPS + 1):
-        parsed = urllib.parse.urlsplit(current)
-        if parsed.scheme.lower() != "https":
+        parsed = hs_url_policy.safe_urlsplit(current)
+        if parsed is None or parsed.scheme.lower() != "https":
             return {"ok": False, "error": "Downgraded during browser-UA probe."}
         hop_sni_in = _sni_override if hop_idx == 0 else None
         cert, eff_sni = _resolve_loopback_cert(
@@ -459,7 +461,7 @@ def _build_downgrade_cert(
     cur_scheme: str,
     hop_certs: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    parsed = urllib.parse.urlsplit(cur_url)
+    parsed = hs_url_policy.safe_urlsplit(cur_url)
     empty_dn = {"CN": "", "O": "", "OU": "", "C": "", "raw": ""}
     red_start = hs_url_policy.redact_url_for_display(start_url)
     red_prev = hs_url_policy.redact_url_for_display(prev_url)
@@ -467,8 +469,8 @@ def _build_downgrade_cert(
     dg_cert: dict[str, Any] = {
         "schema_version": "hearthshell.cert.v1",
         "url": _safe(red_start, 200),
-        "host": _safe(parsed.hostname or "", 120),
-        "port": parsed.port or 80,
+        "host": _safe(parsed.hostname or "", 120) if parsed is not None else "",
+        "port": hs_url_policy.safe_url_port(parsed) or 80,
         "scheme": cur_scheme,
         "verified": False,
         "status": "https_to_http_downgrade",
@@ -552,7 +554,8 @@ def _fetch_and_audit_hop_chain(
     decompression_bomb = False
 
     for hop_idx in range(MAX_REDIRECT_HOPS + 1):
-        cur_scheme = (urllib.parse.urlsplit(current).scheme or "").lower()
+        _cp = hs_url_policy.safe_urlsplit(current)
+        cur_scheme = (_cp.scheme or "").lower() if _cp is not None else ""
         if prev_scheme == "https" and cur_scheme in ("http", "ftp", "tftp"):
             downgrade_detected = True
             hop_certs.append(_build_downgrade_cert(start_url, prev_url, current, cur_scheme, hop_certs))
@@ -655,7 +658,8 @@ def _inspect_stage_payload(
     broker: Any | None,
 ) -> dict[str, Any]:
     """Statically inspect fetched script or binary bytes (strictly never executing them)."""
-    fname = Path(urllib.parse.urlsplit(final_url).path).name or "remote_payload"
+    _fp = hs_url_policy.safe_urlsplit(final_url)
+    fname = Path(_fp.path if _fp is not None else "").name or "remote_payload"
     if _is_binary_payload(raw_bytes):
         if broker is not None:
             brep = broker.inspect_binary(raw_bytes, filename=fname)

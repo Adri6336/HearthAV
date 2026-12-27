@@ -711,8 +711,12 @@ class _LayerAnalyzer:
             if isinstance(op, ast.Sub) and isinstance(lhs, int) and isinstance(rhs, int):
                 return lhs - rhs
             if isinstance(op, ast.Mult):
-                if isinstance(lhs, (str, bytes)) and isinstance(rhs, int) and len(lhs) * rhs > MAX_STRING_LEN:
-                    return _UNKNOWN
+                if isinstance(lhs, (str, bytes, list, tuple)) and isinstance(rhs, int):
+                    if rhs > 0 and len(lhs) * rhs > MAX_STRING_LEN:
+                        return _UNKNOWN
+                elif isinstance(rhs, (str, bytes, list, tuple)) and isinstance(lhs, int):
+                    if lhs > 0 and len(rhs) * lhs > MAX_STRING_LEN:
+                        return _UNKNOWN
                 return lhs * rhs
             if isinstance(op, ast.BitXor) and isinstance(lhs, int) and isinstance(rhs, int):
                 self.obf_tags.add("OBF_XOR_DECODE")
@@ -964,15 +968,30 @@ class _LayerAnalyzer:
                 return recv.join(args[0])[:MAX_STRING_LEN]
         if meth == "decode" and isinstance(recv, (bytes, bytearray)):
             enc = args[0] if args and isinstance(args[0], str) else "utf-8"
-            if enc.lower().replace("-", "_") in ("rot_13", "rot13"):
-                self.obf_tags.add("OBF_PYTHON_ROT13")
-                return codecs.decode(recv.decode("latin-1"), "rot_13")
-            return recv.decode(enc, errors="replace")
+            try:
+                if enc.lower().replace("-", "_") in ("rot_13", "rot13"):
+                    self.obf_tags.add("OBF_PYTHON_ROT13")
+                    return codecs.decode(recv.decode("latin-1"), "rot_13")
+                return recv.decode(enc, errors="replace")
+            except (LookupError, PermissionError, ValueError, TypeError):
+                return _UNKNOWN
         if meth == "encode" and isinstance(recv, str):
             enc = args[0] if args and isinstance(args[0], str) else "utf-8"
-            return recv.encode(enc, errors="replace")
+            try:
+                return recv.encode(enc, errors="replace")
+            except (LookupError, PermissionError, ValueError, TypeError):
+                return _UNKNOWN
         if meth == "replace" and isinstance(recv, str) and len(args) == 2:
-            return recv.replace(str(args[0]), str(args[1]))[:MAX_STRING_LEN]
+            old_s, new_s = str(args[0]), str(args[1])
+            if old_s == "":
+                est = len(recv) + (len(recv) + 1) * len(new_s)
+            elif len(new_s) > len(old_s):
+                est = len(recv) + recv.count(old_s) * (len(new_s) - len(old_s))
+            else:
+                est = len(recv)
+            if est > MAX_STRING_LEN:
+                return _UNKNOWN
+            return recv.replace(old_s, new_s)[:MAX_STRING_LEN]
         if meth == "strip" and isinstance(recv, (str, bytes)):
             return recv.strip(*args) if args else recv.strip()
         return _UNKNOWN

@@ -206,6 +206,6 @@ mod tests {
             );
         }
         assert!(crate::labels::LABELS.len() <= 128);
-        assert!(crate::labels::NAMES.len() <= 64);
+        assert!(crate::labels::NAMES.len() <= 128);
     }
 }

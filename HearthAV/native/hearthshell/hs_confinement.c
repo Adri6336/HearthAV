@@ -200,6 +200,42 @@ size_t hs_landlock_fill_ruleset_attr(int abi, struct hs_landlock_ruleset_attr *o
     return sizeof(struct hs_landlock_ruleset_attr);                           /* 48 bytes */
 }
 
+static long hs_landlock_create_with_v6_fallback(
+    int abi,
+    struct hs_landlock_ruleset_attr *attr,
+    size_t *attr_size_inout
+) {
+    long fd = syscall(
+        HS_NR_landlock_create_ruleset,
+        attr,
+        *attr_size_inout,
+        (uint32_t)0
+    );
+    if (fd >= 0) {
+        return fd;
+    }
+    /* Future kernels may assign different layouts for ABI v9/v10 (>24 bytes).
+     * Retry once with the released Linux ABI v6 ruleset layout (24 bytes). */
+    if ((errno == EINVAL || errno == E2BIG) && abi > 6 && *attr_size_inout > 24) {
+        struct hs_landlock_ruleset_attr v6_attr;
+        size_t v6_size = hs_landlock_fill_ruleset_attr(6, &v6_attr);
+        if (v6_size > 0) {
+            long retry_fd = syscall(
+                HS_NR_landlock_create_ruleset,
+                &v6_attr,
+                v6_size,
+                (uint32_t)0
+            );
+            if (retry_fd >= 0) {
+                *attr = v6_attr;
+                *attr_size_inout = v6_size;
+                return retry_fd;
+            }
+        }
+    }
+    return -1;
+}
+
 static int hs_landlock_add_path_rule(int ruleset_fd, const char *path, uint64_t allowed_dir_mask, uint64_t allowed_file_mask) {
     if (path == NULL || path[0] == '\0') {
         return 0;
@@ -267,12 +303,7 @@ int hs_apply_landlock_phase1(
         return -EINVAL;
     }
 
-    long ruleset_fd = syscall(
-        HS_NR_landlock_create_ruleset,
-        &attr,
-        attr_size,
-        (uint32_t)0
-    );
+    long ruleset_fd = hs_landlock_create_with_v6_fallback(abi, &attr, &attr_size);
     if (ruleset_fd < 0) {
         return -errno;
     }
@@ -339,19 +370,13 @@ int hs_apply_landlock_phase2(
     if (attr_size == 0) {
         return -EINVAL;
     }
-    if (out_attr != NULL) {
-        *out_attr = attr;
-    }
-
     /* Zero-path ruleset: ZERO FS open rights, ZERO TCP/UDP rights, ZERO IPC scopes */
-    long ruleset_fd = syscall(
-        HS_NR_landlock_create_ruleset,
-        &attr,
-        attr_size,
-        (uint32_t)0
-    );
+    long ruleset_fd = hs_landlock_create_with_v6_fallback(abi, &attr, &attr_size);
     if (ruleset_fd < 0) {
         return -errno;
+    }
+    if (out_attr != NULL) {
+        *out_attr = attr;
     }
 
     long restrict_rc = syscall(HS_NR_landlock_restrict_self, (int)ruleset_fd, (uint32_t)0);

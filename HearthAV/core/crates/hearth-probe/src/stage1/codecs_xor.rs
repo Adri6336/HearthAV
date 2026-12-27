@@ -657,7 +657,11 @@ pub(super) fn strip_verified_pem_cert_blocks<'a>(path: &Path, text: &'a str) -> 
         let body_start = after_prefix + rel_dashes + 5;
         if PEM_CERT_LABELS.contains(&label) {
             let end_marker = format!("-----END {label}-----");
-            if let Some(search_window) = text.get(body_start..body_start.saturating_add(65536).min(text.len())) {
+            let mut win_end = body_start.saturating_add(65536).min(text.len());
+            while win_end > body_start && !text.is_char_boundary(win_end) {
+                win_end -= 1;
+            }
+            if let Some(search_window) = text.get(body_start..win_end) {
                 if let Some(rel_end) = search_window.find(&end_marker) {
                     let body = search_window.get(..rel_end).unwrap_or("");
                     if let Some(raw) = decode_pem_b64_strict(body) {
@@ -714,7 +718,11 @@ pub(super) fn extract_unstripped_pem_payloads(text: &str) -> Vec<Vec<u8>> {
             continue;
         }
         let end_marker = format!("-----END {label}-----");
-        if let Some(win) = text.get(body_start..body_start.saturating_add(65536).min(text.len())) {
+        let mut win_end = body_start.saturating_add(65536).min(text.len());
+        while win_end > body_start && !text.is_char_boundary(win_end) {
+            win_end -= 1;
+        }
+        if let Some(win) = text.get(body_start..win_end) {
             if let Some(rel_end) = win.find(&end_marker) {
                 blocks += 1;
                 let body = win.get(..rel_end).unwrap_or("");
@@ -1865,4 +1873,43 @@ pub(super) fn cryptanalyze_raw_buffer(blob: &[u8]) -> Option<RawCryptHit> {
     }
 
     None
+}
+
+#[cfg(test)]
+mod mscan3_utf8_boundary_tests {
+    use super::*;
+
+    #[test]
+    fn mscan3_pem_scan_snaps_utf8_char_boundary() {
+        let b64 = "SGVsbG8sIHRoaXMgaXMgYSB0ZXN0IFBFTSBwYXlsb2FkIGJvZHkh";
+        let mut s = String::from("-----BEGIN FAKE-----\n");
+        s.push_str(b64);
+        s.push_str("\n-----END FAKE-----\n");
+        let body_start = "-----BEGIN FAKE-----".len();
+        // Pad so a 4-byte UTF-8 emoji straddles byte index `body_start + 65536`.
+        let target_pos = body_start + 65535;
+        while s.len() < target_pos {
+            s.push('a');
+        }
+        s.push('😀'); // bytes [target_pos .. target_pos + 4] straddle body_start + 65536!
+        s.push_str("tail");
+        assert!(!s.is_char_boundary(body_start + 65536));
+
+        let payloads = extract_unstripped_pem_payloads(&s);
+        assert!(
+            !payloads.is_empty(),
+            "extract_unstripped_pem_payloads must snap char boundary and decode PEM block"
+        );
+        // Also ensure strip_verified_pem_cert_blocks handles straddling UTF-8 cleanly.
+        let mut cert_s = String::from("-----BEGIN CERTIFICATE-----\n");
+        let cert_body_start = cert_s.len() - 1;
+        cert_s.push_str(b64);
+        cert_s.push_str("\n-----END CERTIFICATE-----\n");
+        while cert_s.len() < cert_body_start + 65535 {
+            cert_s.push('b');
+        }
+        cert_s.push('😀');
+        assert!(!cert_s.is_char_boundary(cert_body_start + 65536));
+        let _ = strip_verified_pem_cert_blocks(Path::new("cert.pem"), &cert_s);
+    }
 }

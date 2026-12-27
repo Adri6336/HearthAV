@@ -487,9 +487,17 @@ def _copy_fsync_preserving_mode(src: Path, dst: Path) -> int:
         st = os.fstat(fd_in)
         if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_uid != os.getuid() or st.st_size > _MAX_KEY_FILE_BYTES:
             raise ValueError(f"Refusing to archive unsafe file: {src.name}")
-        data = os.read(fd_in, _MAX_KEY_FILE_BYTES + 1)
-        if len(data) > _MAX_KEY_FILE_BYTES:
-            raise ValueError(f"Key file too large: {src.name}")
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            chunk = os.read(fd_in, min(65536, _MAX_KEY_FILE_BYTES + 1 - total))
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > _MAX_KEY_FILE_BYTES:
+                raise ValueError(f"Key file too large: {src.name}")
+            chunks.append(chunk)
+        data = b"".join(chunks)
         mode = stat.S_IMODE(st.st_mode)
     finally:
         os.close(fd_in)
@@ -498,7 +506,13 @@ def _copy_fsync_preserving_mode(src: Path, dst: Path) -> int:
     try:
         fd_out = os.open(dst, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
         try:
-            os.write(fd_out, data)
+            view = memoryview(data)
+            written = 0
+            while written < len(data):
+                n = os.write(fd_out, view[written:])
+                if n <= 0:
+                    raise OSError(f"Short write archiving {src.name}")
+                written += n
             os.fchmod(fd_out, mode)
             os.fsync(fd_out)
         finally:

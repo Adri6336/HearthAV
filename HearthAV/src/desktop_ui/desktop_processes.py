@@ -493,21 +493,49 @@ class ProcessesPageMixin:
         self._proc_status.set_text("Pass 1: Taking fast process snapshot…")
 
         def _worker() -> None:
-            inspector = proc_inspect.ProcessInspector()
-            snap = inspector.snapshot_tree()
-            GLib.idle_add(self._proc_apply_pass1, snap)
-            if cancel.is_set():
-                GLib.idle_add(self._proc_finish_scan, snap, True)
-                return
-            total = max(1, sum(1 for n in snap.nodes.values() if n.kthread_flag == 0))
-            done = [0]
+            snap: proc_inspect.SnapshotResult | None = None
+            error_msg: str | None = None
+            canceled_flag = False
+            summary_counts: tuple[int, int, int, int, float, float] | None = None
+            try:
+                inspector = proc_inspect.ProcessInspector()
+                snap = inspector.snapshot_tree()
+                GLib.idle_add(self._proc_apply_pass1, snap)
+                if cancel.is_set():
+                    canceled_flag = True
+                    return
+                total = max(1, sum(1 for n in snap.nodes.values() if n.kthread_flag == 0))
+                done = [0]
 
-            def _on_upd(node: ProcessNode) -> None:
-                done[0] += 1
-                GLib.idle_add(self._proc_update_row, node, done[0] / total)
+                def _on_upd(node: ProcessNode) -> None:
+                    done[0] += 1
+                    expl = node.explanation
+                    row_update = (
+                        int(node.pid),
+                        str(node.verdict.level),
+                        str(expl.epistemic_tier if expl else "E4"),
+                        str(expl.summary if expl else ""),
+                    )
+                    GLib.idle_add(self._proc_update_row, row_update, done[0] / total)
 
-            inspector.stream_deep_scan(snap, on_update=_on_upd, cancel_event=cancel)
-            GLib.idle_add(self._proc_finish_scan, snap, cancel.is_set())
+                inspector.stream_deep_scan(snap, on_update=_on_upd, cancel_event=cancel)
+                canceled_flag = cancel.is_set()
+            except Exception as exc:
+                error_msg = sanitize_single_line(str(exc) or exc.__class__.__name__, max_len=160)
+                canceled_flag = cancel.is_set()
+            finally:
+                if snap is not None:
+                    flagged = sum(1 for n in snap.nodes.values() if n.verdict.level in ("HIGH", "CRITICAL"))
+                    review = sum(1 for n in snap.nodes.values() if n.verdict.level == "MEDIUM")
+                    summary_counts = (
+                        len(snap.nodes),
+                        int(snap.unique_exec_count),
+                        flagged,
+                        review,
+                        float(snap.ttft_ms),
+                        float(snap.ttdc_ms),
+                    )
+                GLib.idle_add(self._proc_finish_scan, snap, canceled_flag, error_msg, summary_counts)
 
         threading.Thread(target=_worker, name="hearthproc-scan", daemon=True).start()
 
@@ -538,6 +566,8 @@ class ProcessesPageMixin:
         return True
 
     def _proc_apply_pass1(self, snap: proc_inspect.SnapshotResult) -> bool:
+        if getattr(self, "closed", False):
+            return False
         self._proc_snap = snap
         self._proc_rebuild_tree()
         self._proc_progress.set_fraction(0.25)
@@ -585,28 +615,59 @@ class ProcessesPageMixin:
         if self._proc_iters:
             self._proc_tv.expand_all()
 
-    def _proc_update_row(self, node: ProcessNode, frac: float) -> bool:
-        it = self._proc_iters.get(node.pid)
+    def _proc_update_row(self, row_update: tuple[int, str, str, str] | ProcessNode, frac: float) -> bool:
+        if getattr(self, "closed", False):
+            return False
+        if isinstance(row_update, tuple):
+            pid, level, tier, summary = row_update
+        else:
+            expl = row_update.explanation
+            pid = row_update.pid
+            level = row_update.verdict.level
+            tier = expl.epistemic_tier if expl else "E4"
+            summary = expl.summary if expl else ""
+        it = self._proc_iters.get(pid)
         if it is not None:
-            expl = node.explanation
-            self._proc_store.set_value(it, 1, sanitize_single_line(node.verdict.level, escape_pango_xml=False, max_len=16))
-            self._proc_store.set_value(it, 2, sanitize_single_line(expl.epistemic_tier if expl else "E4", escape_pango_xml=False, max_len=4))
-            self._proc_store.set_value(it, 4, sanitize_single_line(expl.summary if expl else "", escape_pango_xml=False, max_len=180))
+            self._proc_store.set_value(it, 1, sanitize_single_line(level, escape_pango_xml=False, max_len=16))
+            self._proc_store.set_value(it, 2, sanitize_single_line(tier, escape_pango_xml=False, max_len=4))
+            self._proc_store.set_value(it, 4, sanitize_single_line(summary, escape_pango_xml=False, max_len=180))
         self._proc_progress.set_fraction(min(1.0, 0.25 + 0.75 * frac))
         return False
 
-    def _proc_finish_scan(self, snap: proc_inspect.SnapshotResult, canceled: bool) -> bool:
+    def _proc_finish_scan(
+        self,
+        snap: proc_inspect.SnapshotResult | None,
+        canceled: bool,
+        error_msg: str | None = None,
+        summary_counts: tuple[int, int, int, int, float, float] | None = None,
+    ) -> bool:
+        if getattr(self, "closed", False):
+            self._proc_cancel = None
+            return False
         self._proc_btn_run.set_sensitive(True)
         self._proc_btn_cancel.set_sensitive(False)
         self._proc_btn_cancel.hide()
         self._proc_progress.hide()
         self._proc_cancel = None
-        flagged = sum(1 for n in snap.nodes.values() if n.verdict.level in ("HIGH", "CRITICAL"))
-        review = sum(1 for n in snap.nodes.values() if n.verdict.level == "MEDIUM")
+        if error_msg is not None:
+            self._proc_status.set_text(f"Scan failed · {sanitize_single_line(error_msg, max_len=160)}")
+            return False
+        if snap is None:
+            self._proc_status.set_text("Scan failed · No process snapshot available")
+            return False
+        if summary_counts is not None:
+            node_count, uniq_count, flagged, review, ttft_ms, ttdc_ms = summary_counts
+        else:
+            node_count = len(snap.nodes)
+            uniq_count = snap.unique_exec_count
+            flagged = sum(1 for n in snap.nodes.values() if n.verdict.level in ("HIGH", "CRITICAL"))
+            review = sum(1 for n in snap.nodes.values() if n.verdict.level == "MEDIUM")
+            ttft_ms = snap.ttft_ms
+            ttdc_ms = snap.ttdc_ms
         state_lbl = "Canceled" if canceled else "Complete"
         self._proc_status.set_text(
-            f"{state_lbl} · {len(snap.nodes)} processes ({snap.unique_exec_count} unique) · "
-            f"{flagged} urgent, {review} review · Tree {snap.ttft_ms:.0f} ms · Deep {snap.ttdc_ms:.0f} ms · 0.0 J/hr idle"
+            f"{state_lbl} · {node_count} processes ({uniq_count} unique) · "
+            f"{flagged} urgent, {review} review · Tree {ttft_ms:.0f} ms · Deep {ttdc_ms:.0f} ms · 0.0 J/hr idle"
         )
         return False
 

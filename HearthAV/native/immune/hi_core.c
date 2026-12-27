@@ -20,9 +20,14 @@
 #include <sys/ioctl.h>
 #include <sys/random.h>
 #include <sys/stat.h>
+#include <sys/statfs.h>
 #include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
+
+#ifndef CGROUP2_SUPER_MAGIC
+#define CGROUP2_SUPER_MAGIC 0x63677270UL
+#endif
 
 /* -------------------------------------------------------------------------
  * Syscall numbers & constants (read-only)
@@ -1029,8 +1034,12 @@ static void make_random_tmp_name(char out_name[64], uint32_t attempt) {
 }
 
 static int32_t check_replace_target(int dir_fd, const char *base,
-                                    uint32_t flags, const hi_file_id_t *expected_id) {
+                                    uint32_t flags, const hi_file_id_t *expected_id,
+                                    struct stat *out_st, bool *out_exists) {
     struct stat st;
+    if (out_exists != NULL) {
+        *out_exists = false;
+    }
     int rc = fstatat(dir_fd, base, &st, AT_SYMLINK_NOFOLLOW);
     if (rc != 0) {
         if (errno == ENOENT) {
@@ -1041,6 +1050,12 @@ static int32_t check_replace_target(int dir_fd, const char *base,
             return HI_OK;
         }
         return map_errno(errno);
+    }
+    if (out_st != NULL) {
+        *out_st = st;
+    }
+    if (out_exists != NULL) {
+        *out_exists = true;
     }
 
     if (S_ISLNK(st.st_mode)) {
@@ -1079,7 +1094,10 @@ int32_t hi_atomic_replace_file(int32_t root_fd, const char *target_path,
         return prc;
     }
 
-    int32_t crc = check_replace_target(dir_fd, base, flags, expected_id);
+    struct stat target_st;
+    bool target_exists = false;
+    memset(&target_st, 0, sizeof(target_st));
+    int32_t crc = check_replace_target(dir_fd, base, flags, expected_id, &target_st, &target_exists);
     if (crc != HI_OK) {
         close(dir_fd);
         return crc;
@@ -1120,6 +1138,11 @@ int32_t hi_atomic_replace_file(int32_t root_fd, const char *target_path,
     char sha_hex[HI_SHA256_HEX_LEN];
     sha256_final_hex(&ctx, sha_hex);
 
+    if (rc == HI_OK && geteuid() == 0 && target_exists && S_ISREG(target_st.st_mode)) {
+        if (fchown(tmp_fd, target_st.st_uid, target_st.st_gid) != 0) {
+            rc = map_errno(errno);
+        }
+    }
     if (rc == HI_OK && fchmod(tmp_fd, (mode_t)(mode & 0777u)) != 0) {
         rc = map_errno(errno);
     }
@@ -1132,7 +1155,17 @@ int32_t hi_atomic_replace_file(int32_t root_fd, const char *target_path,
 
     if (rc == HI_OK) {
         /* Re-validate target immediately before atomic renameat */
-        rc = check_replace_target(dir_fd, base, flags, expected_id);
+        struct stat recheck_st;
+        bool recheck_exists = false;
+        memset(&recheck_st, 0, sizeof(recheck_st));
+        rc = check_replace_target(dir_fd, base, flags, expected_id, &recheck_st, &recheck_exists);
+        if (rc == HI_OK && geteuid() == 0 && target_exists && S_ISREG(target_st.st_mode)) {
+            if (!recheck_exists || !S_ISREG(recheck_st.st_mode) ||
+                recheck_st.st_uid != target_st.st_uid ||
+                recheck_st.st_gid != target_st.st_gid) {
+                rc = HI_ERR_TOCTOU;
+            }
+        }
     }
 
     if (rc == HI_OK) {
@@ -1371,7 +1404,7 @@ static bool str_ends_with(const char *s, const char *suffix) {
     return memcmp(s + (slen - xlen), suffix, xlen) == 0;
 }
 
-int32_t hi_cgroup_is_protected(const char *cgroup_dir) {
+static int32_t normalize_cgroup_path(const char *cgroup_dir, char norm[HI_MAX_PATH]) {
     if (cgroup_dir == NULL || cgroup_dir[0] == '\0') {
         return HI_ERR_EINVAL;
     }
@@ -1381,7 +1414,6 @@ int32_t hi_cgroup_is_protected(const char *cgroup_dir) {
     }
 
     /* Collapse repeated slashes and reject '.' / '..' traversal components */
-    char norm[HI_MAX_PATH];
     size_t out = 0;
     size_t i = 0;
     while (i < raw_len) {
@@ -1410,6 +1442,15 @@ int32_t hi_cgroup_is_protected(const char *cgroup_dir) {
         out--;
     }
     norm[out] = '\0';
+    return HI_OK;
+}
+
+int32_t hi_cgroup_is_protected(const char *cgroup_dir) {
+    char norm[HI_MAX_PATH];
+    int32_t nrc = normalize_cgroup_path(cgroup_dir, norm);
+    if (nrc != HI_OK) {
+        return nrc;
+    }
 
     if (strcmp(norm, "/") == 0 || strcmp(norm, "/sys/fs/cgroup") == 0) {
         return 1;
@@ -1941,10 +1982,12 @@ static bool pid_in_array(const pid_t *arr, size_t count, pid_t pid) {
     return false;
 }
 
-static size_t scan_all_procs(const char *proc_root, hi_proc_stat_t *out, size_t max_entries) {
+#define HI_MAX_OPEN_PIDFDS 128u
+
+static ssize_t scan_all_procs(const char *proc_root, hi_proc_stat_t *out, size_t max_entries) {
     DIR *d = opendir(proc_root);
     if (d == NULL) {
-        return 0;
+        return -1;
     }
     size_t count = 0;
     struct dirent *ent = NULL;
@@ -1962,7 +2005,20 @@ static size_t scan_all_procs(const char *proc_root, hi_proc_stat_t *out, size_t 
         }
     }
     closedir(d);
-    return count;
+    return (ssize_t)count;
+}
+
+static int verified_kill_proc(const char *proot, pid_t pid, uint64_t starttime, int sig) {
+    hi_proc_stat_t ps_verify;
+    if (read_proc_stat(proot, pid, &ps_verify) != HI_OK) {
+        errno = ESRCH;
+        return -1;
+    }
+    if (ps_verify.starttime != starttime || hi_is_esys_pid(pid, proot) != 0) {
+        errno = EPERM;
+        return -1;
+    }
+    return kill(pid, sig);
 }
 
 static bool is_live_non_zombie(char state) {
@@ -1989,6 +2045,11 @@ int32_t hi_kill_group_antirespawn(const pid_t *seed_pids, size_t seed_count,
     memset(out_res, 0, sizeof(*out_res));
 
     const char *proot = (proc_root != NULL && proc_root[0] != '\0') ? proc_root : "/proc";
+    DIR *probe_dir = opendir(proot);
+    if (probe_dir == NULL) {
+        return HI_ERR_IO;
+    }
+    closedir(probe_dir);
     uint32_t rounds_cap = (max_rounds == 0) ? 64u : max_rounds;
     if (rounds_cap > 512u) {
         rounds_cap = 512u;
@@ -2059,12 +2120,19 @@ int32_t hi_kill_group_antirespawn(const pid_t *seed_pids, size_t seed_count,
     /* Phase 1: Iterative stop-all-until-quiescent loop */
     uint32_t quiescent_rounds = 0;
     uint32_t rounds_used = 0;
+    size_t open_pidfds = 0;
+    int32_t ret_rc = HI_OK;
 
     for (uint32_t r = 0; r < rounds_cap; ++r) {
         rounds_used = r + 1u;
         bool activity = false;
 
-        size_t snap_cnt = scan_all_procs(proot, snapshot, HI_MAX_PIDS);
+        ssize_t snap_rc = scan_all_procs(proot, snapshot, HI_MAX_PIDS);
+        if (snap_rc < 0) {
+            ret_rc = HI_ERR_IO;
+            goto cleanup;
+        }
+        size_t snap_cnt = (size_t)snap_rc;
 
         /* Fixed-point descendant + dedicated-pgrp expansion in memory */
         bool expanded = true;
@@ -2102,30 +2170,38 @@ int32_t hi_kill_group_antirespawn(const pid_t *seed_pids, size_t seed_count,
             }
         }
 
-        /* Pin pidfds and SIGSTOP every live non-stopped member */
+        /* Pin pidfds (capped) and SIGSTOP every live non-stopped member */
         for (size_t i = 0; i < tracked_cnt; ++i) {
             if (tracked[i].retired) {
                 continue;
             }
+            bool use_kill_fallback = false;
             if (tracked[i].pidfd < 0) {
-                long pfd = syscall(SYS_pidfd_open, tracked[i].pid, 0u);
-                if (pfd >= 0) {
-                    /* Re-verify starttime and E_sys AFTER pinning pidfd to defeat PID reuse */
-                    hi_proc_stat_t ps_verify;
-                    int32_t vrc = read_proc_stat(proot, tracked[i].pid, &ps_verify);
-                    if (vrc != HI_OK ||
-                        ps_verify.starttime != tracked[i].starttime ||
-                        hi_is_esys_pid(tracked[i].pid, proot) != 0) {
-                        close((int)pfd);
+                if (open_pidfds < HI_MAX_OPEN_PIDFDS) {
+                    long pfd = syscall(SYS_pidfd_open, tracked[i].pid, 0u);
+                    if (pfd >= 0) {
+                        /* Re-verify starttime and E_sys AFTER pinning pidfd to defeat PID reuse */
+                        hi_proc_stat_t ps_verify;
+                        int32_t vrc = read_proc_stat(proot, tracked[i].pid, &ps_verify);
+                        if (vrc != HI_OK ||
+                            ps_verify.starttime != tracked[i].starttime ||
+                            hi_is_esys_pid(tracked[i].pid, proot) != 0) {
+                            close((int)pfd);
+                            tracked[i].retired = true;
+                            continue;
+                        }
+                        tracked[i].pidfd = (int)pfd;
+                        open_pidfds++;
+                    } else if (errno == ESRCH) {
                         tracked[i].retired = true;
                         continue;
+                    } else if (errno == EMFILE || errno == ENFILE || errno == ENOSYS) {
+                        use_kill_fallback = true;
+                    } else {
+                        continue;
                     }
-                    tracked[i].pidfd = (int)pfd;
                 } else {
-                    if (errno == ESRCH) {
-                        tracked[i].retired = true;
-                    }
-                    continue;
+                    use_kill_fallback = true;
                 }
             }
 
@@ -2140,12 +2216,27 @@ int32_t hi_kill_group_antirespawn(const pid_t *seed_pids, size_t seed_count,
             }
 
             if (is_live_non_zombie(cur_state) && !is_stopped_state(cur_state)) {
-                if (syscall(SYS_pidfd_send_signal, tracked[i].pidfd, SIGSTOP, NULL, 0u) == 0) {
+                long src = -1;
+                if (tracked[i].pidfd >= 0) {
+                    src = syscall(SYS_pidfd_send_signal, tracked[i].pidfd, SIGSTOP, NULL, 0u);
+                } else if (use_kill_fallback) {
+                    src = verified_kill_proc(proot, tracked[i].pid, tracked[i].starttime, SIGSTOP);
+                }
+                if (src == 0) {
                     if (!tracked[i].stopped_sent) {
                         tracked[i].stopped_sent = true;
                         out_res->stopped_count++;
                     }
                     activity = true;
+                } else if (errno == ESRCH) {
+                    if (tracked[i].pidfd >= 0) {
+                        close(tracked[i].pidfd);
+                        tracked[i].pidfd = -1;
+                        if (open_pidfds > 0) {
+                            open_pidfds--;
+                        }
+                    }
+                    tracked[i].retired = true;
                 }
             } else if (is_stopped_state(cur_state) && !tracked[i].stopped_sent) {
                 tracked[i].stopped_sent = true;
@@ -2167,24 +2258,50 @@ int32_t hi_kill_group_antirespawn(const pid_t *seed_pids, size_t seed_count,
 
     out_res->rounds_used = rounds_used;
 
-    /* Phase 2: Batch SIGKILL all pinned pidfds unless HI_KILL_STOP_ONLY */
+    /* Phase 2: Batch SIGKILL all tracked members unless HI_KILL_STOP_ONLY */
     if ((flags & HI_KILL_STOP_ONLY) == 0) {
         for (size_t i = 0; i < tracked_cnt; ++i) {
-            if (!tracked[i].retired && tracked[i].pidfd >= 0) {
-                long krc = syscall(SYS_pidfd_send_signal, tracked[i].pidfd, SIGKILL, NULL, 0u);
-                if (krc == 0 || errno == ESRCH) {
-                    if (!tracked[i].killed_sent) {
-                        tracked[i].killed_sent = true;
-                        out_res->killed_count++;
-                    }
+            if (tracked[i].retired) {
+                continue;
+            }
+            long krc;
+            if (tracked[i].pidfd >= 0) {
+                krc = syscall(SYS_pidfd_send_signal, tracked[i].pidfd, SIGKILL, NULL, 0u);
+            } else {
+                krc = verified_kill_proc(proot, tracked[i].pid, tracked[i].starttime, SIGKILL);
+            }
+            if (krc == 0 || errno == ESRCH) {
+                if (!tracked[i].killed_sent) {
+                    tracked[i].killed_sent = true;
+                    out_res->killed_count++;
                 }
+            }
+            if (krc < 0 && errno == ESRCH && tracked[i].pidfd >= 0) {
+                close(tracked[i].pidfd);
+                tracked[i].pidfd = -1;
+                if (open_pidfds > 0) {
+                    open_pidfds--;
+                }
+                tracked[i].retired = true;
             }
         }
 
         /* Bounded wait for kernel teardown (up to 50 ms) */
         uint32_t survivors = 0;
         for (int wait_i = 0; wait_i < 50; ++wait_i) {
-            size_t snap_cnt = scan_all_procs(proot, snapshot, HI_MAX_PIDS);
+            ssize_t snap_rc = scan_all_procs(proot, snapshot, HI_MAX_PIDS);
+            if (snap_rc < 0) {
+                uint32_t unretired = 0;
+                for (size_t i = 0; i < tracked_cnt; ++i) {
+                    if (!tracked[i].retired) {
+                        unretired++;
+                    }
+                }
+                out_res->survivor_count = unretired;
+                ret_rc = HI_ERR_IO;
+                goto cleanup;
+            }
+            size_t snap_cnt = (size_t)snap_rc;
             survivors = 0;
             for (size_t i = 0; i < tracked_cnt; ++i) {
                 if (tracked[i].retired) {
@@ -2198,6 +2315,8 @@ int32_t hi_kill_group_antirespawn(const pid_t *seed_pids, size_t seed_count,
                         /* Re-issue SIGKILL on straggler */
                         if (tracked[i].pidfd >= 0) {
                             (void)syscall(SYS_pidfd_send_signal, tracked[i].pidfd, SIGKILL, NULL, 0u);
+                        } else {
+                            (void)verified_kill_proc(proot, tracked[i].pid, tracked[i].starttime, SIGKILL);
                         }
                         break;
                     }
@@ -2211,6 +2330,7 @@ int32_t hi_kill_group_antirespawn(const pid_t *seed_pids, size_t seed_count,
         out_res->survivor_count = survivors;
     }
 
+cleanup:
     for (size_t i = 0; i < tracked_cnt; ++i) {
         if (tracked[i].pidfd >= 0) {
             close(tracked[i].pidfd);
@@ -2221,7 +2341,7 @@ int32_t hi_kill_group_antirespawn(const pid_t *seed_pids, size_t seed_count,
     free(snapshot);
     free(esys_seen);
     free(seed_pgrps);
-    return HI_OK;
+    return ret_rc;
 }
 
 /* -------------------------------------------------------------------------
@@ -2232,7 +2352,16 @@ static int32_t cgroup_write_control(const char *cgroup_dir, const char *ctrl_fil
     if (cgroup_dir == NULL || ctrl_file == NULL || payload == NULL) {
         return HI_ERR_EINVAL;
     }
-    int32_t prot = hi_cgroup_is_protected(cgroup_dir);
+    char norm[HI_MAX_PATH];
+    int32_t nrc = normalize_cgroup_path(cgroup_dir, norm);
+    if (nrc != HI_OK) {
+        return nrc;
+    }
+    static const char CG_PREFIX[] = "/sys/fs/cgroup/";
+    if (strncmp(norm, CG_PREFIX, sizeof(CG_PREFIX) - 1u) != 0) {
+        return HI_ERR_BOUNDARY;
+    }
+    int32_t prot = hi_cgroup_is_protected(norm);
     if (prot < 0) {
         return prot;
     }
@@ -2240,9 +2369,15 @@ static int32_t cgroup_write_control(const char *cgroup_dir, const char *ctrl_fil
         return HI_ERR_ESYS_PROTECTED;
     }
 
-    int32_t dir_fd = hi_open_nosymlink(-1, cgroup_dir, O_RDONLY | O_DIRECTORY | O_NONBLOCK, 0);
+    int32_t dir_fd = hi_open_nosymlink(-1, norm, O_RDONLY | O_DIRECTORY | O_NONBLOCK, 0);
     if (dir_fd < 0) {
         return dir_fd;
+    }
+
+    struct statfs sfs;
+    if (fstatfs(dir_fd, &sfs) != 0 || (unsigned long)sfs.f_type != (unsigned long)CGROUP2_SUPER_MAGIC) {
+        close(dir_fd);
+        return HI_ERR_BOUNDARY;
     }
 
     int fd = openat(dir_fd, ctrl_file, O_WRONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);

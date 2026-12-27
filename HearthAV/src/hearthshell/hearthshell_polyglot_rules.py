@@ -617,7 +617,7 @@ def _safe_decode_char_codes(raw: str) -> str | None:
         return None
     buf = bytearray()
     for t in toks:
-        if not t.isdigit():
+        if not t.isdigit() or len(t) > 18:
             return None
         v = int(t)
         if not (0 <= v <= 255):

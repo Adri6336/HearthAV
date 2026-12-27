@@ -25,6 +25,7 @@ import re
 import shutil
 import stat
 from typing import Any, Callable
+import zlib
 
 import hearthshell_atlas as hs_atlas
 import hearthshell_binary_explain as hs_bin
@@ -379,8 +380,7 @@ def resolve_command_path(
         }
 
     parent_dir = str(target_path.parent)
-    real_parent = str(real_path.parent)
-    in_system_bin_dir = parent_dir in TRUSTED_SYSTEM_BIN_DIRS or real_parent in TRUSTED_SYSTEM_BIN_DIRS
+    in_system_bin_dir = parent_dir in TRUSTED_SYSTEM_BIN_DIRS
     try:
         parent_uid = target_path.parent.stat().st_uid
     except OSError:
@@ -480,7 +480,14 @@ def inspect_shell_aliases(
             first_word = target.strip().split()[0] if target.strip() else ""
             benign_self_wrap = (
                 first_word == alias_name
-                and not any(tok in target for tok in (";", "|", "&&", "||", "$(", "`", "curl", "wget", "nc", "bash", "sh"))
+                and not any(
+                    tok in target
+                    for tok in (
+                        ";", "|", "&&", "||", "&", ">", "<", "$(", "`",
+                        "curl", "wget", "nc", "bash", "sh",
+                        "-k", "--insecure", "ProxyCommand", "-S",
+                    )
+                )
             )
             suspicious = (alias_name in CORE_SYSTEM_COMMANDS) and not benign_self_wrap
             shadows.append({
@@ -532,7 +539,7 @@ def read_local_manpage_summary(
                             raw = gz.read(MAX_MANPAGE_RAW_BYTES + 1)
                         if len(raw) > MAX_MANPAGE_RAW_BYTES:
                             raw = raw[:MAX_MANPAGE_RAW_BYTES]
-                    except OSError:
+                    except (OSError, EOFError, zlib.error):
                         continue
                 parsed = hs_atlas.parse_manpage_bytes(name, raw)
                 if parsed is not None:

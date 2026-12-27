@@ -633,8 +633,21 @@ static int input_deny(int proc, int pid) {
     snprintf(link,sizeof(link),"%d/exe",pid);
     ssize_t n=readlinkat(proc,link,exe,sizeof(exe));
     if(n<=0 || n>=(ssize_t)sizeof(exe)) {
-        // Do not wedge the entire desktop if another identity is unreadable.
+        int err=errno;
+        // Fail closed on EACCES for live same-UID processes (e.g. PR_SET_DUMPABLE=0
+        // or child userns hiding /proc/<pid>/exe) while avoiding wedging other UIDs.
         gaps++;
+        if(n<0 && err==EACCES) {
+            char dir[32];
+            struct statx info;
+            snprintf(dir,sizeof(dir),"%d",pid);
+            if(!statx(proc,dir,AT_SYMLINK_NOFOLLOW|AT_NO_AUTOMOUNT,STATX_UID,&info)) {
+                if((info.stx_mask&STATX_UID) && info.stx_uid==owner) return 1;
+                return 0;
+            }
+            if(errno==ENOENT || errno==ESRCH) return 0;
+            return 1;
+        }
         return 0;
     }
     exe[n]=0;
@@ -647,8 +660,20 @@ static void input_filter(int proc, int base) {
         REQUIRE(read,0,barrier), ALLOW(read),
         REQUIRE(write,0,barrier), ALLOW(write),
         REQUIRE(readlinkat,0,proc), ALLOW(readlinkat),
-        REQUIRE(statx,0,base), REQUIRE(statx,2,AT_SYMLINK_NOFOLLOW|AT_NO_AUTOMOUNT),
-        REQUIRE(statx,3,STATX_MNT_ID), ALLOW(statx),
+        REQUIRE(statx,2,AT_SYMLINK_NOFOLLOW|AT_NO_AUTOMOUNT),
+        // Allow mount-ID probe on base and UID probe on proc (for EACCES fail-closed check).
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,SYS_statx,0,11),
+        BPF_STMT(BPF_LD|BPF_W|BPF_ABS,offsetof(struct seccomp_data,args)+0),
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,(uint32_t)base,0,3),
+        BPF_STMT(BPF_LD|BPF_W|BPF_ABS,offsetof(struct seccomp_data,args)+6*4),
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,(uint32_t)STATX_MNT_ID,0,1),
+        BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_ALLOW),
+        BPF_STMT(BPF_LD|BPF_W|BPF_ABS,offsetof(struct seccomp_data,args)+0),
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,(uint32_t)proc,0,3),
+        BPF_STMT(BPF_LD|BPF_W|BPF_ABS,offsetof(struct seccomp_data,args)+6*4),
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,(uint32_t)STATX_UID,0,1),
+        BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_ALLOW),
+        REFUSE,
         REQUIRE(sendto,0,notify_fd), REQUIRE(sendto,4,0), CHECK(sendto,9,0,1), ALLOW(sendto),
         PRESERVE(proc), PRESERVE(base), PRESERVE(barrier), PRESERVE(notify_fd), ALLOW(close),
 #ifdef SYS_poll
@@ -695,7 +720,7 @@ static int input_gate(gid_t group) {
             char message[192];
             int n=snprintf(message,sizeof(message),"READY=1\nWATCHDOG=1\nSTATUS=Interpreter gate denied=%llu unknown=%u overflow=%llu",denied,gaps,overflow);
             if(n<=0 || n>=(int)sizeof(message) ||
-               send(notify_fd,message,n,MSG_DONTWAIT|MSG_NOSIGNAL)!=n) _exit(1);
+               sendto(notify_fd,message,n,MSG_DONTWAIT|MSG_NOSIGNAL,NULL,0)!=n) _exit(1);
             next=now+1000;
         }
         int count=poll(&p,1,next-now);

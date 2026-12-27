@@ -204,6 +204,26 @@ fn parse_zone_spec<'a>(tokens: impl Iterator<Item = &'a str>) -> Result<(Vec<Str
     }
     Ok((names, flags))
 }
+fn restore_zone_flags_after_rotate<F>(zone: u32, flags: u32, mut set_flags: F) -> io::Result<()>
+where
+    F: FnMut(u32, u32) -> io::Result<()>,
+{
+    set_flags(zone, flags)
+}
+
+fn clear_former_if_retired<T, F>(former: &mut Vec<T>, mut is_retired: F) -> io::Result<()>
+where
+    F: FnMut(&T) -> io::Result<bool>,
+{
+    for old in former.iter() {
+        if !is_retired(old)? {
+            return Err(io::Error::other("previous scope still occupied"));
+        }
+    }
+    former.clear();
+    Ok(())
+}
+
 impl Zone {
     pub(super) fn enroll(
         text: &str,
@@ -434,7 +454,6 @@ impl Zone {
             self.scope = None;
         }
         self.rotate(p)?;
-        p.set_zone_flags(self.dns.zone, self.flags)?;
         p.bind_zone(scope.id, self.dns.zone)?;
         self.scope = Some(scope);
         Ok(())
@@ -454,6 +473,7 @@ impl Zone {
             self.registered = false;
         }
         p.zone_stub(dns.zone, dns.port()?)?;
+        restore_zone_flags_after_rotate(dns.zone, self.flags, |z, f| p.set_zone_flags(z, f))?;
         self.dns = dns;
         self.worker = worker;
         self.worker_failure.set(None);
@@ -541,11 +561,7 @@ impl Zone {
             return Err("scope changed, restart to verify the replacement".into());
         }
         if self.paused {
-            for old in &self.former {
-                if !old.retired()? {
-                    return Err("previous scope still occupied".into());
-                }
-            }
+            clear_former_if_retired(&mut self.former, Scope::retired)?;
             if !scope.state()?.ready() {
                 return Err("drain the job and thaw only the empty scope first".into());
             }
@@ -651,6 +667,33 @@ mod tests {
         exchange.join().map_err(|_| "resolver fixture failed")??;
         drop(worker);
         assert!(lookup(QUERY, client()?).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn m_core4_rotate_restores_flags_and_release_clears_retired_former() -> Result<()> {
+        let mut recorded = Vec::new();
+        let dev_flags =
+            hearth_bpf::ZONE_FLAG_ALLOW_UNIX | hearth_bpf::ZONE_FLAG_ALLOW_LOOPBACK_BIND;
+        restore_zone_flags_after_rotate(7, dev_flags, |z, f| {
+            recorded.push((z, f));
+            Ok(())
+        })?;
+        restore_zone_flags_after_rotate(8, 0, |z, f| {
+            recorded.push((z, f));
+            Ok(())
+        })?;
+        assert_eq!(recorded, vec![(7, dev_flags), (8, 0)]);
+
+        // If any former scope is still occupied, former MUST remain populated.
+        let mut occupied = vec![true, false];
+        assert!(clear_former_if_retired(&mut occupied, |&done| Ok(done)).is_err());
+        assert_eq!(occupied.len(), 2);
+
+        // Once all former scopes are confirmed retired, former MUST be cleared.
+        let mut retired = vec![true, true];
+        clear_former_if_retired(&mut retired, |&done| Ok(done))?;
+        assert!(retired.is_empty());
         Ok(())
     }
 }

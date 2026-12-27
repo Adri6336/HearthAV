@@ -22,6 +22,41 @@ pub(super) struct Group {
     pub fd: Option<OwnedFd>,
     pub mount_scoped: bool,
     pub roots: Vec<String>,
+    pub root_devs: Vec<u64>,
+}
+
+pub(super) fn is_foreign_mount_ns_pair(self_ns: &Path, peer_ns: &Path) -> bool {
+    self_ns != peer_ns
+}
+
+/// Pure scope check for mount/filesystem-scoped fanotify events (H3).
+/// Treats foreign mount-namespace executions whose backing filesystem `st_dev`
+/// matches a watched root as in-scope (fail-closed scan instead of `FAN_ALLOW`).
+pub(super) fn in_roots_with_mountns(
+    path: &Path,
+    roots: &[String],
+    file_dev: u64,
+    root_devs: &[u64],
+    foreign_mnt_ns: bool,
+) -> bool {
+    if path_under_roots(path, roots) {
+        return true;
+    }
+    foreign_mnt_ns && root_devs.contains(&file_dev)
+}
+
+fn foreign_mount_ns(tid: i32) -> bool {
+    if tid <= 1 {
+        return false;
+    }
+    let (Ok(self_ns), Ok(peer_ns)) = (
+        fs::read_link("/proc/self/ns/mnt"),
+        fs::read_link(format!("/proc/{tid}/ns/mnt")),
+    ) else {
+        // Fail closed when mount namespace links cannot be read.
+        return true;
+    };
+    is_foreign_mount_ns_pair(&self_ns, &peer_ns)
 }
 
 pub(super) fn path_under_roots(path: &Path, roots: &[String]) -> bool {
@@ -482,12 +517,19 @@ pub(super) fn prepare(config: &Config) -> Result<(Monitor, Vec<Group>, BTreeSet<
         }
 
         if let Some(fd) = group_fd {
+            let mut devs = BTreeSet::new();
+            for dir in &root_dirs {
+                if let Ok(m) = dir.metadata() {
+                    devs.insert(m.dev());
+                }
+            }
             groups.push(Group {
                 uid,
                 mode,
                 fd: Some(fd),
                 mount_scoped,
                 roots,
+                root_devs: devs.into_iter().collect(),
             });
         } else {
             monitor.drop_uid(uid);
@@ -740,9 +782,32 @@ pub(super) struct Request {
 }
 
 impl Request {
-    pub(super) fn in_roots(&self, roots: &[String]) -> io::Result<bool> {
-        let path = fs::read_link(format!("/proc/self/fd/{}", self.file.as_raw_fd()))?;
-        Ok(path_under_roots(&path, roots))
+    pub(super) fn in_roots(&self, roots: &[String], root_devs: &[u64]) -> io::Result<bool> {
+        match fs::read_link(format!("/proc/self/fd/{}", self.file.as_raw_fd())) {
+            Ok(path) => {
+                if path_under_roots(&path, roots) {
+                    return Ok(true);
+                }
+                let foreign = foreign_mount_ns(self.tid);
+                if !foreign {
+                    return Ok(false);
+                }
+                let file_dev = self.file.metadata()?.dev();
+                Ok(in_roots_with_mountns(
+                    &path, roots, file_dev, root_devs, foreign,
+                ))
+            }
+            Err(err) => {
+                if foreign_mount_ns(self.tid) {
+                    if let Ok(meta) = self.file.metadata() {
+                        if root_devs.contains(&meta.dev()) {
+                            return Ok(true);
+                        }
+                    }
+                }
+                Err(err)
+            }
+        }
     }
 
     pub(super) fn actor(&self, uid: u32) -> io::Result<Option<u32>> {
@@ -973,5 +1038,44 @@ mod v2_tests {
             &roots
         ));
         assert!(!path_under_roots(Path::new("/usr/bin/ls"), &roots));
+    }
+
+    #[test]
+    fn h3_foreign_mount_ns_on_watched_dev_is_in_scope() {
+        let roots = vec!["/home/alice/Downloads".to_owned()];
+        let watched_dev = 64513u64;
+        let other_dev = 64514u64;
+        assert!(!is_foreign_mount_ns_pair(
+            Path::new("mnt:[4026531840]"),
+            Path::new("mnt:[4026531840]")
+        ));
+        assert!(is_foreign_mount_ns_pair(
+            Path::new("mnt:[4026531840]"),
+            Path::new("mnt:[4026532999]")
+        ));
+        // Same mountns + outside root => fast-allow (false).
+        assert!(!in_roots_with_mountns(
+            Path::new("/home/alice/Downloads2/benign.bin"),
+            &roots,
+            watched_dev,
+            &[watched_dev],
+            false
+        ));
+        // Foreign mountns + path outside roots + watched st_dev => fail-closed scan (true)!
+        assert!(in_roots_with_mountns(
+            Path::new("/pivot/payload.bin"),
+            &roots,
+            watched_dev,
+            &[watched_dev],
+            true
+        ));
+        // Foreign mountns + unrelated filesystem st_dev => fast-allow (false).
+        assert!(!in_roots_with_mountns(
+            Path::new("/usr/bin/ls"),
+            &roots,
+            other_dev,
+            &[watched_dev],
+            true
+        ));
     }
 }

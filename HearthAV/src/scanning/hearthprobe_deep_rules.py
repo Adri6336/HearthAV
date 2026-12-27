@@ -53,7 +53,7 @@ PYTORCH_MAX_MEMBERS: int = 4_096
 PYTORCH_MAX_PKL_BYTES: int = 8 * 1024 * 1024
 GGUF_MAX_KV: int = 4_096
 GGUF_MAX_STR_BYTES: int = 1024 * 1024
-GGUF_MAX_ARRAY_LEN: int = 65_536
+GGUF_MAX_ARRAY_LEN: int = 524_288
 MAX_COMBINING_MARKS_PER_BASE: int = 2
 
 FORBIDDEN_REASSURANCE_PHRASES: tuple[str, ...] = (
@@ -985,9 +985,12 @@ def _check_pickle_qualname(qual: str, findings: set[str]) -> bool:
     return sleepy
 
 
-def _stack_push(stack: list[Any], val: Any) -> None:
+def _stack_push(stack: list[Any], val: Any, findings: set[str] | None = None) -> None:
     if len(stack) < PICKLE_MAX_STACK:
         stack.append(val)
+    elif findings is not None:
+        # Fail closed on adversarial stack flooding that could blind STACK_GLOBAL resolution.
+        findings.add("pickle.stack_limit_exceeded")
 
 
 def _stack_pop(stack: list[Any]) -> Any:
@@ -1030,40 +1033,40 @@ def audit_pickle_bytes(data: bytes) -> dict[str, Any]:
                 break
             name = op.name
             if name == "MARK":
-                _stack_push(stack, _MARK_SENTINEL)
+                _stack_push(stack, _MARK_SENTINEL, findings)
             elif name in ("SHORT_BINUNICODE", "BINUNICODE", "BINUNICODE8", "UNICODE", "STRING", "BINSTRING", "SHORT_BINSTRING"):
                 if isinstance(arg, str):
-                    _stack_push(stack, arg)
+                    _stack_push(stack, arg, findings)
                     if arg in _SLEEPY_PICKLE_TOKENS:
                         sleepy = True
                         findings.add(f"pickle.sleepy_token:{arg}")
                 else:
-                    _stack_push(stack, None)
+                    _stack_push(stack, None, findings)
             elif name in ("BINBYTES", "SHORT_BINBYTES", "BINBYTES8", "BYTEARRAY8"):
-                _stack_push(stack, arg if isinstance(arg, bytes) else None)
+                _stack_push(stack, arg if isinstance(arg, bytes) else None, findings)
             elif name in ("INT", "BININT", "BININT1", "BININT2", "LONG", "LONG1", "LONG4", "FLOAT", "BINFLOAT", "NEWTRUE", "NEWFALSE", "NONE"):
-                _stack_push(stack, arg)
+                _stack_push(stack, arg, findings)
             elif name in ("EMPTY_DICT", "EMPTY_LIST", "EMPTY_TUPLE", "EMPTY_SET", "FROZENSET"):
-                _stack_push(stack, {})
+                _stack_push(stack, {}, findings)
             elif name == "TUPLE1":
                 _stack_pop(stack)
-                _stack_push(stack, ())
+                _stack_push(stack, (), findings)
             elif name == "TUPLE2":
                 _stack_pop(stack); _stack_pop(stack)
-                _stack_push(stack, ())
+                _stack_push(stack, (), findings)
             elif name == "TUPLE3":
                 _stack_pop(stack); _stack_pop(stack); _stack_pop(stack)
-                _stack_push(stack, ())
+                _stack_push(stack, (), findings)
             elif name in ("TUPLE", "LIST", "DICT"):
                 _resolve_arg_to_mark()
-                _stack_push(stack, ())
+                _stack_push(stack, (), findings)
             elif name == "POP":
                 _stack_pop(stack)
             elif name == "POP_MARK":
                 _resolve_arg_to_mark()
             elif name == "DUP":
                 if stack:
-                    _stack_push(stack, stack[-1])
+                    _stack_push(stack, stack[-1], findings)
             elif name in ("PUT", "BINPUT", "LONG_BINPUT"):
                 if stack and isinstance(arg, int):
                     _memo_set(arg, stack[-1])
@@ -1071,13 +1074,13 @@ def audit_pickle_bytes(data: bytes) -> dict[str, Any]:
                 if stack:
                     _memo_set(len(memo), stack[-1])
             elif name in ("GET", "BINGET", "LONG_BINGET"):
-                _stack_push(stack, memo.get(arg) if isinstance(arg, int) else None)
+                _stack_push(stack, memo.get(arg) if isinstance(arg, int) else None, findings)
             elif name == "GLOBAL" and isinstance(arg, str):
                 qual = arg.replace(" ", ".")
                 globals_seen.append(qual)
                 if _check_pickle_qualname(qual, findings):
                     sleepy = True
-                _stack_push(stack, f"<global:{qual}>")
+                _stack_push(stack, f"<global:{qual}>", findings)
             elif name == "STACK_GLOBAL":
                 attr = _stack_pop(stack)
                 mod = _stack_pop(stack)
@@ -1088,7 +1091,7 @@ def audit_pickle_bytes(data: bytes) -> dict[str, Any]:
                 globals_seen.append(qual)
                 if _check_pickle_qualname(qual, findings):
                     sleepy = True
-                _stack_push(stack, f"<global:{qual}>")
+                _stack_push(stack, f"<global:{qual}>", findings)
             elif name == "INST" and isinstance(arg, str):
                 _resolve_arg_to_mark()
                 qual = arg.replace(" ", ".")
@@ -1096,15 +1099,15 @@ def audit_pickle_bytes(data: bytes) -> dict[str, Any]:
                 if _check_pickle_qualname(qual, findings):
                     sleepy = True
                 findings.add(f"pickle.inst_call:{qual[:80]}")
-                _stack_push(stack, f"<inst:{qual}>")
+                _stack_push(stack, f"<inst:{qual}>", findings)
             elif name in ("EXT1", "EXT2", "EXT4"):
                 findings.add(f"pickle.ext_ref:{name}:{arg}")
-                _stack_push(stack, f"<ext:{arg}>")
+                _stack_push(stack, f"<ext:{arg}>", findings)
             elif name == "OBJ":
                 _resolve_arg_to_mark()
                 if findings:
                     findings.add("pickle.call_sink:OBJ")
-                _stack_push(stack, "<obj>")
+                _stack_push(stack, "<obj>", findings)
             elif name in ("REDUCE", "NEWOBJ", "NEWOBJ_EX"):
                 if name == "NEWOBJ_EX":
                     _stack_pop(stack); _stack_pop(stack); _stack_pop(stack)
@@ -1112,7 +1115,7 @@ def audit_pickle_bytes(data: bytes) -> dict[str, Any]:
                     _stack_pop(stack); _stack_pop(stack)
                 if any(f.startswith(("pickle.dangerous_global:", "pickle.sleepy_gadget:")) for f in findings):
                     findings.add(f"pickle.call_sink:{name}")
-                _stack_push(stack, f"<res:{name}>")
+                _stack_push(stack, f"<res:{name}>", findings)
             elif name == "BUILD":
                 state = _stack_pop(stack)
                 if sleepy or any(f.startswith("pickle.dangerous_global:") for f in findings):
@@ -1221,7 +1224,7 @@ def audit_pytorch_zip(data: bytes) -> dict[str, Any]:
     return {"valid_zip": True, "threat": bool(uniq), "findings": uniq, "pkl_members": pkl_members}
 
 
-def audit_safetensors_bytes(data: bytes) -> dict[str, Any]:
+def audit_safetensors_bytes(data: bytes, *, total_file_size: int | None = None) -> dict[str, Any]:
     """Strict header, dtype, shape, bounds & overlap audit for .safetensors files."""
     if len(data) < 8:
         return {"valid": False, "threat": False, "findings": ["safetensors.truncated"], "tensor_count": 0}
@@ -1235,7 +1238,9 @@ def audit_safetensors_bytes(data: bytes) -> dict[str, Any]:
     if not isinstance(meta, dict):
         return {"valid": False, "threat": True, "findings": ["safetensors.non_object_header"], "tensor_count": 0}
 
-    body_len = len(data) - (8 + hdr_len)
+    effective_len = max(len(data), int(total_file_size)) if total_file_size is not None else len(data)
+    body_len = effective_len - (8 + hdr_len)
+    in_slice_body_len = len(data) - (8 + hdr_len)
     findings: list[str] = []
     spans: list[tuple[int, int, str]] = []
     tensor_count = 0
@@ -1277,7 +1282,7 @@ def audit_safetensors_bytes(data: bytes) -> dict[str, Any]:
         prev_name = name
 
     max_end = max(0, prev_end)
-    if body_len > max_end:
+    if in_slice_body_len > max_end:
         trailing = data[8 + hdr_len + max_end:]
         if len(trailing) > 16 or any(trailing):
             findings.append(f"safetensors.trailing_unreferenced_data:{len(trailing)}")
@@ -1353,14 +1358,24 @@ def _gguf_skip_value(data: bytes, pos: int, vtype: int, depth: int = 0) -> tuple
             return [], min(len(data), pos + alen * _GGUF_SCALAR_SIZES[elem_t])
         strs: list[str] = []
         bytes_acc = 0
-        for _ in range(min(alen, GGUF_MAX_STR_ARRAY_ELEMS)):
-            sub, pos = _gguf_skip_value(data, pos, elem_t, depth + 1)
-            for item in sub:
-                bytes_acc += len(item)
-                if bytes_acc <= GGUF_MAX_STR_ARRAY_BYTES:
-                    strs.append(item)
-            if pos >= len(data) or bytes_acc > GGUF_MAX_STR_ARRAY_BYTES:
+        for idx in range(alen):
+            if pos >= len(data):
                 break
+            if elem_t == 8 and (idx >= GGUF_MAX_STR_ARRAY_ELEMS or bytes_acc > GGUF_MAX_STR_ARRAY_BYTES):
+                if pos + 8 > len(data):
+                    return strs, len(data)
+                slen = struct.unpack_from("<Q", data, pos)[0]
+                pos += 8
+                if slen > GGUF_MAX_STR_BYTES or pos + slen > len(data):
+                    return strs, len(data)
+                pos += slen
+                continue
+            sub, pos = _gguf_skip_value(data, pos, elem_t, depth + 1)
+            if idx < GGUF_MAX_STR_ARRAY_ELEMS and bytes_acc <= GGUF_MAX_STR_ARRAY_BYTES:
+                for item in sub:
+                    bytes_acc += len(item)
+                    if bytes_acc <= GGUF_MAX_STR_ARRAY_BYTES:
+                        strs.append(item)
         return strs, pos
     return [], len(data)
 

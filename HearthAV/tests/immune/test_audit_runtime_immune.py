@@ -702,9 +702,9 @@ class TestAUD030VaultAndAUD039PerfAndAUD040And046Behavior(unittest.TestCase):
             svc = monitor.Monitor(Mock(), roots=[], bulk=[], startup=(), deception_enabled=False)
             svc.settings = preferences.DEFAULTS | {"energy": "economy"}
             svc.power = preferences.schedule(svc.settings, False)
-            # In economy mode when idle, wait up to 2.0s (not 0.4s)
+            # In economy mode when idle with mesh_wake, cap is 30.0s -> bounded by next deadline (5.0s)
             wait_eco = svc.idle_wait_seconds(100.0, walking=False, next_deadlines=(105.0, 120.0))
-            self.assertEqual(wait_eco, 2.0)
+            self.assertEqual(wait_eco, 5.0)
             # In non-economy mode with rapid polling active, stays at 0.4s
             svc.settings = preferences.DEFAULTS | {"energy": "performance"}
             svc.power = preferences.schedule(svc.settings, False)

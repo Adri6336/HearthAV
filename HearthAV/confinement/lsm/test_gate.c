@@ -923,7 +923,63 @@ static void btrfs_and_userns_mounts(void) {
     cred.user_ns = &child_uns;
     assert(hearth_open(NULL, &bind_file, 0) == -EACCES);
     cred.user_ns = &init_uns;
+
+    // C3: Bind-mounted symlink/file under an overlong (>4096 B) mountpoint MUST fail closed
+    // via resolve_home_alias() before ancestry_cross_mount() jumps past .ssh.
+    static char overlong_mp[4200];
+    memset(overlong_mp, 'a', sizeof(overlong_mp) - 1);
+    overlong_mp[0] = '/';
+    overlong_mp[sizeof(overlong_mp) - 1] = '\0';
+    struct dentry outer_root = {.d_name.name = (unsigned char *)"/"};
+    outer_root.d_parent = &outer_root;
+    struct mount outer_m = {.mnt = {.mnt_root = &outer_root}, .mnt_mountpoint = &outer_root};
+    outer_m.mnt_parent = &outer_m;
+    struct dentry deep_mp = {.d_parent = &outer_root, .d_name.name = (unsigned char *)"innocent"};
+    struct mount bind_m = {
+        .mnt = {.mnt_root = &ssh_key},
+        .mnt_mountpoint = &deep_mp,
+        .mnt_parent = &outer_m,
+    };
+    struct fs_struct *saved_fs = task.fs;
+    struct fs_struct overlong_fs = {.root = {.mnt = &outer_m.mnt, .dentry = &outer_root}};
+    task.fs = &overlong_fs;
+    struct file overlong_ssh = {
+        .f_mode = FMODE_READ,
+        .f_inode = &bind_inode,
+        .f_path = {.mnt = &bind_m.mnt, .dentry = &ssh_key},
+    };
+    d_path_override = overlong_mp;
+    assert(hearth_open(NULL, &overlong_ssh, 0) == -EACCES);
+    assert(hearth_file_truncate(NULL, &overlong_ssh, 0) == -EACCES);
+    struct path overlong_dir = {.mnt = &bind_m.mnt, .dentry = &ssh_dir};
+    bind_m.mnt.mnt_root = &ssh_dir;
+    assert(hearth_unlink(NULL, &overlong_dir, &ssh_key, 0) == -EACCES);
+    // Child userns with overlong path and same mount also resolves alias before ancestry.
+    bind_file.f_path = (struct path){.mnt = &outer_m.mnt, .dentry = &ssh_key};
+    cred.user_ns = &child_uns;
+    assert(hearth_open(NULL, &bind_file, 0) == -EACCES);
+    assert(hearth_file_truncate(NULL, &bind_file, 0) == -EACCES);
+    cred.user_ns = &init_uns;
+    task.fs = saved_fs;
     d_path_override = NULL;
+
+    // H5: Hardlink (LINK) against newly added protected component names MUST return DENY.
+    struct dentry cargo_d = {.d_parent = &alice_dir, .d_name.name = (unsigned char *)".cargo", .d_inode = &user_dir_inode};
+    struct dentry cargo_cred = {.d_parent = &cargo_d, .d_name.name = (unsigned char *)"credentials", .d_inode = &bind_inode};
+    struct dentry cursor_d = {.d_parent = &alice_dir, .d_name.name = (unsigned char *)".cursor", .d_inode = &user_dir_inode};
+    struct dentry cursor_mcp = {.d_parent = &cursor_d, .d_name.name = (unsigned char *)"mcp.json", .d_inode = &bind_inode};
+    struct dentry h5_local = {.d_parent = &alice_dir, .d_name.name = (unsigned char *)".local", .d_inode = &user_dir_inode};
+    struct dentry h5_share = {.d_parent = &h5_local, .d_name.name = (unsigned char *)"share", .d_inode = &user_dir_inode};
+    struct dentry h5_apps = {.d_parent = &h5_share, .d_name.name = (unsigned char *)"applications", .d_inode = &user_dir_inode};
+    struct dentry h5_desktop = {.d_parent = &h5_apps, .d_name.name = (unsigned char *)"x.desktop", .d_inode = &bind_inode};
+    struct path h5_outside = {.dentry = "/home/alice/work"};
+    struct dentry h5_dest = {.d_name.name = (unsigned char *)"stolen"};
+    assert(ancestry(&cargo_cred, LINK) == DEVELOPER);
+    assert(hearth_link(NULL, &cargo_cred, &h5_outside, &h5_dest, 0) == -EACCES);
+    assert(ancestry(&cursor_mcp, LINK) == STARTUP);
+    assert(hearth_link(NULL, &cursor_mcp, &h5_outside, &h5_dest, 0) == -EACCES);
+    assert(ancestry(&h5_desktop, LINK) == STARTUP);
+    assert(hearth_link(NULL, &h5_desktop, &h5_outside, &h5_dest, 0) == -EACCES);
 }
 
 int main(void) {

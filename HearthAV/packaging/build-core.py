@@ -472,7 +472,7 @@ def unified_stage(dest, lib, units, commands, *, cargo_cache=None):
             f"--remap-path-prefix={env.get('CARGO_HOME', Path.home()/'.cargo')}=/src/cargo"))
         subprocess.run(["cargo", "build", "--workspace", "--release", "--locked",
                         "--offline", "--features", "hearthd/live"], cwd=workspace, env=env, check=True)
-        for name in ("hearthd", "hearth-ctl", "hearth-recovery", "hearth-scan-worker", "hearth-feedd"):
+        for name in ("hearthd", "hearth-ctl", "hearth-recovery", "hearth-scan-worker", "hearth-feedd", "hearthboot-guardian"):
             _copy_regular_nofollow(Path(target)/"release"/name, (commands if name == "hearth-ctl" else lib)/name)
     finally:
         if tmp_ctx is not None:

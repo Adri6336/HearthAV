@@ -795,7 +795,7 @@ def _is_structured_container(data: bytes) -> bool:
     return _looks_like_safetensors(data)
 
 
-def _run_deep_rules_on_bytes(data: bytes, name: str) -> dict[str, Any]:
+def _run_deep_rules_on_bytes(data: bytes, name: str, *, total_file_size: int | None = None) -> dict[str, Any]:
     rules = _optional_import("hearthprobe_deep_rules")
     if rules is None:
         return {"mal_severity": 0.0, "is_opaque": False, "findings": []}
@@ -837,7 +837,12 @@ def _run_deep_rules_on_bytes(data: bytes, name: str) -> dict[str, Any]:
     ):
         if cond and hasattr(rules, fn_name):
             try:
-                mr = getattr(rules, fn_name)(data)
+                fn = getattr(rules, fn_name)
+                mr = (
+                    _call_with_supported_kwargs(fn, data, total_file_size=total_file_size)
+                    if fn_name == "audit_safetensors_bytes"
+                    else fn(data)
+                )
                 if isinstance(mr, dict) and bool(mr.get("threat")):
                     mal_sev = max(mal_sev, 8.6)
                     findings.extend(str(f) for f in (mr.get("findings") or [fn_name]))
@@ -1022,7 +1027,7 @@ def _inspect_window_bytes(buf: bytes, name: str, total_size: int, file_nature: s
             findings.extend(f"hearthprobe:{s['code']}" for s in hpr.get("signals", []) if s.get("code"))
         except Exception:
             limits.append("engine:hearthprobe_error")
-    rr = _run_deep_rules_on_bytes(buf, name, )
+    rr = _run_deep_rules_on_bytes(buf, name, total_file_size=total_size)
     if rr["findings"]:
         specialists.append("hearthprobe_deep_rules")
         findings.extend(rr["findings"])
@@ -1084,13 +1089,23 @@ def deep_probe_bytes(
     )
 
 
-def _stream_large_file(p: Path, fd: int, file_size: int, *, budget_ms: int | None, power: str, prov: dict[str, Any], live: dict[str, Any], source: str, t0: float) -> dict[str, Any]:
+def _stream_large_file(
+    p: Path, fd: int, file_size: int, *, budget_ms: int | None, power: str,
+    prov: dict[str, Any], live: dict[str, Any], source: str, t0: float,
+    stream_res: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     findings, specialists, limits = [], [], []
     mal_ev, is_opaque, cov, peak_mib, early_exit, offsets = 0.0, False, 0.0, 0.0, False, []
-    stream_mod = _optional_import("hearthprobe_deep_stream")
-    if stream_mod is not None and hasattr(stream_mod, "stream_deep_scan"):
+    sres = stream_res
+    if sres is None:
+        stream_mod = _optional_import("hearthprobe_deep_stream")
+        if stream_mod is not None and hasattr(stream_mod, "stream_deep_scan"):
+            try:
+                sres = _call_with_supported_kwargs(stream_mod.stream_deep_scan, p, budget_ms=budget_ms, power=power, block_size=65536, fd=fd)
+            except Exception:
+                limits.append("stream:error_fallback")
+    if sres is not None:
         try:
-            sres = _call_with_supported_kwargs(stream_mod.stream_deep_scan, p, budget_ms=budget_ms, power=power, block_size=65536)
             specialists.append("hearthprobe_deep_stream")
             if bool(sres.get("detected", sres.get("threat_detected", False))):
                 raw_sc = float(sres.get("score", 0.0))
@@ -1145,9 +1160,9 @@ def deep_probe_file(
                 stream_mod = _optional_import("hearthprobe_deep_stream")
                 if stream_mod is not None and hasattr(stream_mod, "stream_deep_scan"):
                     try:
-                        sres = _call_with_supported_kwargs(stream_mod.stream_deep_scan, p, budget_ms=budget_ms, power=power, block_size=65536)
+                        sres = _call_with_supported_kwargs(stream_mod.stream_deep_scan, p, budget_ms=budget_ms, power=power, block_size=65536, fd=fd)
                         if bool(sres.get("detected", sres.get("threat_detected", False))) and sres.get("localized_offsets"):
-                            return _stream_large_file(p, fd, file_size, budget_ms=budget_ms, power=power, prov=prov, live=live, source=source, t0=t0)
+                            return _stream_large_file(p, fd, file_size, budget_ms=budget_ms, power=power, prov=prov, live=live, source=source, t0=t0, stream_res=sres)
                     except Exception:
                         pass
             data = _read_fd_bounded(fd, file_size, 0)

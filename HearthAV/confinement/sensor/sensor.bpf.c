@@ -252,12 +252,13 @@ static __noinline __u32 mounted_folder(struct vfsmount *vfs) {
 }
 
 static __noinline int site_file(struct dentry *leaf) {
+    if (label(leaf->d_parent) != PYTHON_SITE) return 0;
+    if (label(leaf) == PYTHON_HOOK) return 1;
     __u32 n = leaf->d_name.len;
     char suffix[4];
     return n >= 4 && n <= 255 &&
            !bpf_probe_read_kernel(suffix, 4, leaf->d_name.name + n - 4) &&
-           suffix[0] == '.' && suffix[1] == 'p' && suffix[2] == 't' && suffix[3] == 'h' &&
-           label(leaf->d_parent) == PYTHON_SITE;
+           suffix[0] == '.' && suffix[1] == 'p' && suffix[2] == 't' && suffix[3] == 'h';
 }
 
 enum walk_hit {
@@ -370,13 +371,15 @@ static __noinline __u32 classify(struct dentry *leaf, struct vfsmount *mnt) {
         return mounted_folder(mnt);
     case WALK_HOME: {
         __u32 first = label_core(st.top), next = label_core(st.second);
-        if (first == LOCAL_DIR && next == SHARE_DIR && st.steps >= 4) {
-            __u32 local = local_class(label_core(st.third), label_core(st.fourth));
+        __u32 l3 = st.steps >= 2 ? label_core(st.third) : UNKNOWN;
+        __u32 l4 = st.steps >= 3 ? label_core(st.fourth) : UNKNOWN;
+        if (first == LOCAL_DIR && next == SHARE_DIR && st.steps >= 3) {
+            __u32 local = local_class(l3, l4);
             if (local) return local;
         }
         // Only the one- and two-component rules require exact depth.
         int depth = st.steps == 0 ? 1 : st.steps == 1 ? 2 : 3;
-        __u32 category = home_class(first, next, label(leaf), depth);
+        __u32 category = home_class_ex(first, next, l3, l4, label(leaf), depth);
         if (category) return category;
         return site_file(leaf) ? PERSISTENCE : OTHER;
     }
@@ -627,6 +630,12 @@ static __always_inline int network(struct socket *sock, void *name, int len, __u
     if (family != 2 && family != 10) return 0;
     __be16 port = 0;
     __u8 a[16] = {};
+    // Ignore caller-supplied msg_name on established TCP sockets (skc_dport != 0);
+    // only unconnected TCP (e.g., MSG_FASTOPEN) honors msg_name.
+    if (kind == SENDMSG && (sock->type & 15) == 1 && sk->__sk_common.skc_dport != 0) {
+        name = NULL;
+        len = 0;
+    }
     if (name) {
         struct { __u16 family; __be16 port; } header;
         if (len < (int)sizeof(header) || bpf_probe_read_kernel(&header, sizeof(header), name))

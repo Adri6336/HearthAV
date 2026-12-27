@@ -587,7 +587,8 @@ class _BashParser:
             if tok.kind == "IO_NUMBER":
                 t1 = self.lexer.peek(1)
                 if t1.kind == "OP" and t1.value in _REDIR_OPS:
-                    fd = int(self.lexer.next_token().value)
+                    fd_tok = self.lexer.next_token().value
+                    fd = _safe_bounded_int(fd_tok, default=0, max_digits=18, max_val=1024)
                     tok = self.lexer.peek()
                 else:
                     break
@@ -635,7 +636,8 @@ class _BashParser:
             if tok.kind == "IO_NUMBER":
                 t1 = self.lexer.peek(1)
                 if t1.kind == "OP" and t1.value in _REDIR_OPS:
-                    fd = int(self.lexer.next_token().value)
+                    fd_tok = self.lexer.next_token().value
+                    fd = _safe_bounded_int(fd_tok, default=0, max_digits=18, max_val=1024)
                     op = self.lexer.next_token().value
                     self._consume_redirection(fd, op, redirs, heredocs)
                     continue
@@ -1195,6 +1197,25 @@ _DOWNLOAD_OR_STAGE_CMDS = frozenset(
 )
 
 
+_MAX_VTERM_ROWS = 512
+_MAX_VTERM_COLS = 4096
+
+
+def _safe_bounded_int(raw: str, default: int = 0, max_digits: int = 18, max_val: int | None = None) -> int:
+    """Parse an untrusted decimal digit token without triggering int_max_str_digits DoS."""
+    if not raw or not raw.isdigit():
+        return default
+    if len(raw) > max_digits:
+        return max_val if max_val is not None else default
+    try:
+        val = int(raw)
+    except ValueError:
+        return max_val if max_val is not None else default
+    if max_val is not None and val > max_val:
+        return max_val
+    return val
+
+
 def _sgr_updates_conceal(params: str, cur_conceal: bool) -> bool:
     if not params:
         return False
@@ -1207,7 +1228,7 @@ def _sgr_updates_conceal(params: str, cur_conceal: bool) -> bool:
         raw_item = items[idx]
         idx += 1
         if ":" in raw_item:
-            sub = [int(x) if x.isdigit() else 0 for x in raw_item.split(":")]
+            sub = [_safe_bounded_int(x, default=0, max_digits=18, max_val=255) for x in raw_item.split(":")]
             v = sub[0]
             if v in (38, 48):
                 val: tuple[str, Any] | None = None
@@ -1223,7 +1244,7 @@ def _sgr_updates_conceal(params: str, cur_conceal: bool) -> bool:
                     else:
                         bg = val
             continue
-        v = int(raw_item) if raw_item.isdigit() else 0
+        v = _safe_bounded_int(raw_item, default=0, max_digits=18, max_val=255)
         if v == 0:
             conceal = False
             fg = None
@@ -1241,19 +1262,19 @@ def _sgr_updates_conceal(params: str, cur_conceal: bool) -> bool:
         elif 100 <= v <= 107:
             bg = ("bright", v - 100)
         elif v in (38, 48) and idx < len(items):
-            mode = int(items[idx]) if items[idx].isdigit() else 0
+            mode = _safe_bounded_int(items[idx], default=0, max_digits=18, max_val=255)
             idx += 1
             if mode == 5 and idx < len(items):
-                cval = ("256", int(items[idx]) if items[idx].isdigit() else 0)
+                cval = ("256", _safe_bounded_int(items[idx], default=0, max_digits=18, max_val=255))
                 idx += 1
                 if v == 38:
                     fg = cval
                 else:
                     bg = cval
             elif mode == 2 and idx + 2 < len(items):
-                r = int(items[idx]) if items[idx].isdigit() else 0
-                g = int(items[idx + 1]) if items[idx + 1].isdigit() else 0
-                b = int(items[idx + 2]) if items[idx + 2].isdigit() else 0
+                r = _safe_bounded_int(items[idx], default=0, max_digits=18, max_val=255)
+                g = _safe_bounded_int(items[idx + 1], default=0, max_digits=18, max_val=255)
+                b = _safe_bounded_int(items[idx + 2], default=0, max_digits=18, max_val=255)
                 idx += 3
                 cval = ("rgb", (r, g, b))
                 if v == 38:
@@ -1321,11 +1342,11 @@ def simulate_virtual_terminal(raw_bytes: bytes, c11_scan: dict[str, Any]) -> dic
             m = _CSI_RE.match(text, i)
             if m:
                 params, final = m.group(1), m.group(2)
-                num = int(params) if params.isdigit() else 1
+                num = _safe_bounded_int(params, default=1, max_digits=18, max_val=_MAX_VTERM_COLS)
                 if final == "m":
                     concealed = _sgr_updates_conceal(params, concealed)
                 elif final == "K":
-                    mode = int(params) if params.isdigit() else 0
+                    mode = _safe_bounded_int(params, default=0, max_digits=18, max_val=99)
                     if mode == 2:
                         lines[row] = []
                         col = 0
@@ -1339,15 +1360,15 @@ def simulate_virtual_terminal(raw_bytes: bytes, c11_scan: dict[str, Any]) -> dic
                     row = 0
                     col = 0
                 elif final == "G":
-                    col = max(0, num - 1)
+                    col = min(_MAX_VTERM_COLS, max(0, num - 1))
                 elif final == "D":
-                    col = max(0, col - num)
+                    col = max(0, col - min(num, _MAX_VTERM_COLS))
                 elif final == "C":
-                    col += num
+                    col = min(_MAX_VTERM_COLS, col + num)
                 elif final == "A":
-                    row = max(0, row - num)
+                    row = max(0, row - min(num, _MAX_VTERM_ROWS))
                 elif final == "B":
-                    row += num
+                    row = min(_MAX_VTERM_ROWS, row + min(num, _MAX_VTERM_ROWS))
                     while len(lines) <= row:
                         lines.append([])
                 i = m.end()
@@ -1379,7 +1400,7 @@ def simulate_virtual_terminal(raw_bytes: bytes, c11_scan: dict[str, Any]) -> dic
             i += 1
             continue
         if ch == "\n":
-            row += 1
+            row = min(_MAX_VTERM_ROWS, row + 1)
             while len(lines) <= row:
                 lines.append([])
             col = 0
@@ -1399,14 +1420,15 @@ def simulate_virtual_terminal(raw_bytes: bytes, c11_scan: dict[str, Any]) -> dic
             i += 1
             continue
         if not concealed:
-            buf = lines[row]
-            while len(buf) < col:
-                buf.append(" ")
-            if col < len(buf):
-                buf[col] = ch
-            else:
-                buf.append(ch)
-            col += 1
+            if col <= _MAX_VTERM_COLS:
+                buf = lines[row]
+                while len(buf) < col:
+                    buf.append(" ")
+                if col < len(buf):
+                    buf[col] = ch
+                else:
+                    buf.append(ch)
+                col = min(_MAX_VTERM_COLS + 1, col + 1)
         i += 1
 
     rendered = "\n".join("".join(ln).rstrip(" ") for ln in lines)

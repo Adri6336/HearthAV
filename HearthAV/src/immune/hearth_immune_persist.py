@@ -1204,6 +1204,15 @@ class PersistenceHealer:
             return saved_modes, False, None
 
         tmode = stat.S_IMODE(tst.st_mode)
+        if stat.S_ISDIR(tst.st_mode):
+            if tst.st_uid == os.getuid() and (tmode & 0o700) != 0o700:
+                try:
+                    self._core.chmod_nosymlink(target, (tmode | 0o700) & 0o777)
+                    saved_modes.append((target, tmode))
+                except HIError as exc:
+                    return saved_modes, False, f"dir_perm_trap: {exc}"
+            return saved_modes, False, None
+
         if stat.S_ISREG(tst.st_mode):
             # If mode is 0000, owner can chmod it safely without following symlinks
             if (tmode & 0o400) == 0:
@@ -1346,14 +1355,10 @@ class PersistenceHealer:
                         # High-sensitivity surfaces: unknown unattributed additions are stripped
                         removed_any = True
                     else:
-                        # Unattributed non-matching line on shell/git/ssh config:
-                        # if tainted_markers provided, keep non-matching benign edits;
-                        # otherwise strip to guarantee 100% persistence eradication
-                        if tainted_markers:
-                            out_lines.append(ln)
-                            kept_any = True
-                        else:
-                            removed_any = True
+                        # Unattributed non-baseline lines on shared config files are stripped
+                        # even when tainted_markers are provided, preventing attacker implants
+                        # from slipping through as unattributed edits.
+                        removed_any = True
                 if kept_any:
                     benign_preserved += 1
                 if removed_any or tag == "replace":
@@ -1443,6 +1448,119 @@ class PersistenceHealer:
         if ledger is not None:
             ledger.record_proof(proof, actor="immune")
 
+    def _is_in_persistence_surface(self, norm: str) -> PersistenceVector | None:
+        """Return the owning PersistenceVector iff `norm` lies inside a canonical persistence surface."""
+        with self._lock:
+            binfo = self._baseline_files.get(norm)
+            if binfo is not None:
+                return PersistenceVector(binfo["vector"])
+        p_name = Path(norm).name
+        for vec, targets in self._vector_roots().items():
+            if vec == PersistenceVector.IMMUTABLE_CLOAK:
+                continue
+            for t in targets:
+                ct = self._canonical_path(t)
+                if norm == ct:
+                    return vec
+                prefix = ct.rstrip("/") + "/"
+                if norm.startswith(prefix):
+                    try:
+                        if not stat.S_ISDIR(os.lstat(t).st_mode):
+                            continue
+                    except OSError:
+                        continue
+                    if vec == PersistenceVector.PYTHON_PTH and not (
+                        p_name.endswith(".pth") or p_name in ("sitecustomize.py", "usercustomize.py")
+                    ):
+                        continue
+                    return vec
+        return None
+
+    def _append_tainted_diffs(
+        self,
+        tainted_paths: Iterable[Path] | None,
+        diffs: list[dict[str, Any]],
+        diff_paths: set[str],
+    ) -> None:
+        """Include explicitly passed tainted paths only when inside a persistence surface."""
+        for tp in tainted_paths or ():
+            norm = self._canonical_path(Path(tp))
+            if norm in diff_paths or not Path(norm).exists():
+                continue
+            vec = self._is_in_persistence_surface(norm)
+            if vec is None:
+                continue
+            diffs.append(
+                {
+                    "path": norm,
+                    "vector": vec.value,
+                    "kind": "modified" if norm in self._baseline_files else "rogue_new",
+                }
+            )
+            diff_paths.add(norm)
+
+    def _queue_dir_trap_children(
+        self,
+        target: Path,
+        vec: PersistenceVector,
+        diffs: list[dict[str, Any]],
+        diff_paths: set[str],
+    ) -> None:
+        """Re-scan a newly unlocked persistence directory and enqueue rogue/modified children."""
+        norm_dir = self._canonical_path(target)
+        resolved_vec = vec
+        if resolved_vec == PersistenceVector.IMMUTABLE_CLOAK:
+            found_vec = self._is_in_persistence_surface(norm_dir)
+            if found_vec is None:
+                return
+            resolved_vec = found_vec
+        children: dict[str, PersistenceVector] = {}
+        self._walk_dir_safe(target, resolved_vec, children, recursive=True)
+        for child_path, child_vec in children.items():
+            if child_path in diff_paths or child_path == norm_dir:
+                continue
+            try:
+                cst = os.lstat(child_path)
+            except OSError:
+                continue
+            if stat.S_ISDIR(cst.st_mode):
+                continue
+            diffs.append(
+                {
+                    "path": child_path,
+                    "vector": child_vec.value,
+                    "kind": "modified" if child_path in self._baseline_files else "rogue_new",
+                }
+            )
+            diff_paths.add(child_path)
+
+    def _record_preserved_benign(
+        self,
+        fpath_str: str,
+        base_text: str,
+        healed_text: str,
+        pre_taint: str | None,
+        benign_lns: Sequence[str],
+    ) -> None:
+        """Record only explicitly attributed or pre-taint non-baseline lines (never unattributed lines)."""
+        if pre_taint is None and not benign_lns:
+            return
+        allowed = {ln.rstrip("\r\n") for ln in benign_lns}
+        if pre_taint is not None:
+            allowed.update(ln.rstrip("\r\n") for ln in pre_taint.splitlines())
+        base_set = set(base_text.splitlines())
+        preserved = [
+            ln for ln in healed_text.splitlines()
+            if ln not in base_set and ln.rstrip("\r\n") in allowed
+        ]
+        if not preserved:
+            return
+        with self._lock:
+            bucket = self._benign_added_lines.setdefault(fpath_str, [])
+            for ln in preserved:
+                if ln not in bucket:
+                    bucket.append(ln)
+
     # ------------------------------------------------------------------
     # Surgical Heal Execution
     # ------------------------------------------------------------------
@@ -1509,18 +1627,9 @@ class PersistenceHealer:
 
         diffs = self.scan_diffs()
 
-        # Also include any explicitly passed tainted_paths not already in diffs
+        # Also include explicitly passed tainted_paths inside persistence surfaces
         diff_paths = {d["path"] for d in diffs}
-        for tp in tainted_paths or ():
-            norm = self._canonical_path(Path(tp))
-            if norm not in diff_paths and Path(norm).exists():
-                diffs.append(
-                    {
-                        "path": norm,
-                        "vector": PersistenceVector.SHELL_PROFILE.value,
-                        "kind": "modified" if norm in self._baseline_files else "rogue_new",
-                    }
-                )
+        self._append_tainted_diffs(tainted_paths, diffs, diff_paths)
 
         for diff in diffs:
             fpath_str = diff["path"]
@@ -1616,8 +1725,13 @@ class PersistenceHealer:
                 failed_targets[fpath_str] = "HI_ERR_SYMLINK: baseline config replaced with symlink"
                 continue
 
+            # Re-scan unlocked directory traps so hidden rogue entries are eradicated
+            if stat.S_ISDIR(tst.st_mode):
+                self._queue_dir_trap_children(target, vec, diffs, diff_paths)
+                continue
+
             # Reject hardlink aliasing (W2-4)
-            if tst.st_nlink > 1:
+            if not stat.S_ISDIR(tst.st_mode) and tst.st_nlink > 1:
                 failed_targets[fpath_str] = "HI_ERR_TOCTOU: hardlinked persistence config rejected"
                 continue
 
@@ -1659,15 +1773,9 @@ class PersistenceHealer:
                 benign_preserved_total += b_pres
                 malicious_removed_total += m_rem
 
-                # Update benign_added_lines with lines preserved so post-heal scan_diffs sees clean!
+                # Persist only explicitly attributed or pre-taint lines for post-heal scan_diffs
                 if b_pres > 0:
-                    base_set = set(base_text.splitlines())
-                    preserved = [ln for ln in healed_text.splitlines() if ln not in base_set]
-                    with self._lock:
-                        bucket = self._benign_added_lines.setdefault(fpath_str, [])
-                        for ln in preserved:
-                            if ln not in bucket:
-                                bucket.append(ln)
+                    self._record_preserved_benign(fpath_str, base_text, healed_text, pre_taint, benign_lns)
             elif base_text is not None:
                 healed_bytes = base_text.encode("utf-8")
                 malicious_removed_total += 1

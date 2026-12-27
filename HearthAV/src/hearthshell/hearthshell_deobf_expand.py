@@ -359,7 +359,7 @@ class _ExpansionMixin:
         """RS-02: Check if an arithmetic string or variable value contains [$(...)] or [`...`]."""
         if _ARITH_EMBED_HINT_RE.search(expr_text):
             emb, _, _ = hs_parser._scan_arith_embedded_substs(
-                expr_text, 0, hs_parser._ParseContext()
+                expr_text, 0, hs_parser._ParseContext(sub_parser=hs_parser._parse_sub_script)
             )
             if emb:
                 self.obfuscation_tags.add("OBF_ARITH_SUBSCRIPT_EXEC")
@@ -620,8 +620,10 @@ class _ExpansionMixin:
                 if is_cmd_pos or any(not isinstance(sp, hs_parser.LiteralPart) for sp in p.parts):
                     self.obfuscation_tags.add("OBF_LOCALE_QUOTING")
 
-    def _expand_brace_items(self, items: list[str]) -> tuple[list[str], bool]:
+    def _expand_brace_items(self, items: list[str], _depth: int = 0) -> tuple[list[str], bool]:
         """Expand a single BraceExpansionPart's items (comma list or a..z / 1..10 sequence)."""
+        if _depth >= 16:
+            return [], True
         if len(items) == 1 and ".." in items[0]:
             parts = items[0].split("..")
             if len(parts) in (2, 3):
@@ -664,8 +666,10 @@ class _ExpansionMixin:
         exceeded = False
         for it in items:
             if "{" in it and "}" in it:
-                sub_w = hs_parser._decompose_word(it, 0, hs_parser._ParseContext())
-                sub_expanded, sub_exc = self._expand_word_braces(sub_w)
+                sub_w = hs_parser._decompose_word(
+                    it, 0, hs_parser._ParseContext(sub_parser=hs_parser._parse_sub_script)
+                )
+                sub_expanded, sub_exc = self._expand_word_braces(sub_w, _depth=_depth + 1)
                 if sub_exc:
                     exceeded = True
                 for sw in sub_expanded:
@@ -680,8 +684,11 @@ class _ExpansionMixin:
                 out.append(it)
         return out, exceeded
 
-    def _expand_word_braces(self, word: hs_parser.Word) -> tuple[list[hs_parser.Word], bool]:
+    def _expand_word_braces(self, word: hs_parser.Word, _depth: int = 0) -> tuple[list[hs_parser.Word], bool]:
         """Expand unquoted BraceExpansionPart(s) into multiple Words (capped at 64)."""
+        if _depth >= 16:
+            self._add_budget_flag("EXPANSION_BOMB_DETECTED")
+            return [word], True
         if not any(isinstance(p, hs_parser.BraceExpansionPart) for p in word.parts):
             return [word], False
 
@@ -691,7 +698,7 @@ class _ExpansionMixin:
 
         for part in word.parts:
             if isinstance(part, hs_parser.BraceExpansionPart):
-                alts, part_exc = self._expand_brace_items(part.items)
+                alts, part_exc = self._expand_brace_items(part.items, _depth=_depth + 1)
                 if part_exc:
                     exceeded = True
                 new_combos: list[str] = []
@@ -719,7 +726,7 @@ class _ExpansionMixin:
 
         if exceeded:
             self._add_budget_flag("EXPANSION_BOMB_DETECTED")
-        ctx = hs_parser._ParseContext()
+        ctx = hs_parser._ParseContext(sub_parser=hs_parser._parse_sub_script)
         return [hs_parser._decompose_word(c, 0, ctx) for c in combos], exceeded
 
     def _eval_word_single(
@@ -1348,7 +1355,7 @@ class _ExpansionMixin:
                 split_at = i
                 break
             i += 1
-        ctx = hs_parser._ParseContext()
+        ctx = hs_parser._ParseContext(sub_parser=hs_parser._parse_sub_script)
         if split_at == -1:
             p_parts = hs_parser._decompose_double_quoted_parts(raw_arg, 0, ctx)
             pat = AbsVal.concat([self._eval_part(p, env, layer_id, depth, True) for p in p_parts]).text

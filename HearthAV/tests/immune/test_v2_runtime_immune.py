@@ -320,11 +320,11 @@ class TestV2055DeceptionHardening(unittest.TestCase):
         real_stat = os.stat
 
         def stat_with_duplicity(p, *a, **kw):
-            if str(p) == "/usr/bin/duplicity":
+            if str(p) in ("/usr/bin/duplicity", sys.executable):
                 return fake_root_script_stat
             return real_stat(p, *a, **kw)
 
-        with patch.object(deception.os, "stat", side_effect=stat_with_duplicity):
+        with patch("deception_attribution.os.stat", side_effect=stat_with_duplicity):
             ok_env_hijack, _ = deception._verify_proc_exe_matches_comm(pdir, "duplicity", exe=sys.executable)
             self.assertFalse(ok_env_hijack)
 

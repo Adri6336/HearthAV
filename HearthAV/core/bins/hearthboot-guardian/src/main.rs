@@ -3,8 +3,8 @@
 //!
 //! Usage:
 //!   hearthboot-guardian --disk IMAGE [--tpm-ctx FILE] [--live-snap FILE]
-//!       [--prev-baseline FILE] [--live-verify-key-hex HEX] [--expected-release VER]
-//!       [--require-live-snap] [--hearth-recovery-service FILE]
+//!       [--prev-baseline FILE] [--live-verify-key-hex HEX | --live-verify-key-file FILE]
+//!       [--expected-release VER] [--require-live-snap] [--hearth-recovery-service FILE]
 //!       [--hearth-recovery-main-rs FILE] [--export-v-off FILE]
 //!       [--json-out FILE] [--compact]
 //!
@@ -18,9 +18,60 @@
 
 use hearthboot_guardian::stage5::render_canonical_rfc8259_json;
 use hearthboot_guardian::{run_guardian_scan, GuardianConfig};
-use std::io::Write;
-use std::path::PathBuf;
+use std::fs::OpenOptions;
+use std::io::{Read, Write};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+
+const MAX_VERIFY_KEY_FILE_BYTES: u64 = 4096;
+
+fn read_verify_key_file(path: &Path) -> Result<Vec<u8>, String> {
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    // Reject symlinks when opening secret key material.
+    opts.custom_flags(0x20000); // libc::O_NOFOLLOW on Linux
+    let file = opts
+        .open(path)
+        .map_err(|e| format!("failed to open --live-verify-key-file '{}': {e}", path.display()))?;
+    let meta = file
+        .metadata()
+        .map_err(|e| format!("failed to stat --live-verify-key-file '{}': {e}", path.display()))?;
+    if !meta.file_type().is_file() {
+        return Err(format!(
+            "--live-verify-key-file '{}' must be a regular file",
+            path.display()
+        ));
+    }
+    if meta.mode() & 0o077 != 0 {
+        return Err(format!(
+            "--live-verify-key-file '{}' must not be group/world accessible (got mode {:04o})",
+            path.display(),
+            meta.mode() & 0o777
+        ));
+    }
+    if meta.len() == 0 || meta.len() > MAX_VERIFY_KEY_FILE_BYTES {
+        return Err(format!(
+            "--live-verify-key-file '{}' size must be 1..={MAX_VERIFY_KEY_FILE_BYTES} bytes",
+            path.display()
+        ));
+    }
+    let mut raw = String::new();
+    file.take(MAX_VERIFY_KEY_FILE_BYTES + 1)
+        .read_to_string(&mut raw)
+        .map_err(|e| format!("failed to read --live-verify-key-file '{}': {e}", path.display()))?;
+    if (raw.len() as u64) > MAX_VERIFY_KEY_FILE_BYTES {
+        return Err(format!(
+            "--live-verify-key-file '{}' exceeds {MAX_VERIFY_KEY_FILE_BYTES} bytes",
+            path.display()
+        ));
+    }
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("--live-verify-key-file is empty".to_string());
+    }
+    hex::decode(trimmed).map_err(|e| format!("invalid hex in --live-verify-key-file: {e}"))
+}
 
 struct CliArgs {
     config: GuardianConfig,
@@ -33,7 +84,7 @@ fn print_usage() {
     let _ = writeln!(
         std::io::stderr(),
         "Usage: hearthboot-guardian --disk IMAGE [--tpm-ctx FILE | --tpm-device PATH [--tpm-policy FILE] [--tpm-latch]] \
-         [--live-snap FILE] [--prev-baseline FILE] [--live-verify-key-hex HEX] \
+         [--live-snap FILE] [--prev-baseline FILE] [--live-verify-key-hex HEX | --live-verify-key-file FILE] \
          [--expected-release VER] [--require-live-snap] [--efivars-dir PATH] \
          [--apt-anchor-dir PATH --apt-keyring FILE] [--hearth-recovery-service FILE] \
          [--hearth-recovery-main-rs FILE] [--export-v-off FILE] [--json-out FILE] [--compact]"
@@ -108,9 +159,26 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
                 prev_baseline_path = Some(PathBuf::from(next_val(&mut i, "--prev-baseline")?));
             }
             "--live-verify-key-hex" => {
+                if live_verify_key.is_some() {
+                    return Err(
+                        "--live-verify-key-hex and --live-verify-key-file are mutually exclusive"
+                            .to_string(),
+                    );
+                }
                 let raw_hex = next_val(&mut i, "--live-verify-key-hex")?;
                 let bytes = hex::decode(raw_hex.trim())
                     .map_err(|e| format!("invalid --live-verify-key-hex: {e}"))?;
+                live_verify_key = Some(bytes);
+            }
+            "--live-verify-key-file" => {
+                if live_verify_key.is_some() {
+                    return Err(
+                        "--live-verify-key-hex and --live-verify-key-file are mutually exclusive"
+                            .to_string(),
+                    );
+                }
+                let key_path = PathBuf::from(next_val(&mut i, "--live-verify-key-file")?);
+                let bytes = read_verify_key_file(&key_path)?;
                 live_verify_key = Some(bytes);
             }
             "--expected-release" => {
@@ -253,4 +321,44 @@ fn main() -> ExitCode {
 
     let code_u8 = u8::try_from(output.report.exit_code).unwrap_or(2);
     ExitCode::from(code_u8)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn test_read_verify_key_file_enforces_mode_bounds_and_hex() {
+        let base = std::env::temp_dir().join(format!("hearth_keyfile_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        assert!(std::fs::create_dir_all(&base).is_ok());
+
+        let key_bytes = [0x42u8; 32];
+        let hex_key = hex::encode(key_bytes);
+
+        let good = base.join("good.key");
+        assert!(std::fs::write(&good, format!("{hex_key}\n")).is_ok());
+        assert!(std::fs::set_permissions(&good, std::fs::Permissions::from_mode(0o600)).is_ok());
+        assert_eq!(read_verify_key_file(&good), Ok(key_bytes.to_vec()));
+
+        // Group/world-readable key file must be rejected.
+        let perm_bad = base.join("open.key");
+        assert!(std::fs::write(&perm_bad, &hex_key).is_ok());
+        assert!(std::fs::set_permissions(&perm_bad, std::fs::Permissions::from_mode(0o644)).is_ok());
+        assert!(read_verify_key_file(&perm_bad).is_err());
+
+        // Symlink must be rejected (O_NOFOLLOW).
+        let link = base.join("link.key");
+        assert!(std::os::unix::fs::symlink(&good, &link).is_ok());
+        assert!(read_verify_key_file(&link).is_err());
+
+        // Invalid hex must be rejected.
+        let bad_hex = base.join("badhex.key");
+        assert!(std::fs::write(&bad_hex, "not-valid-hex").is_ok());
+        assert!(std::fs::set_permissions(&bad_hex, std::fs::Permissions::from_mode(0o600)).is_ok());
+        assert!(read_verify_key_file(&bad_hex).is_err());
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

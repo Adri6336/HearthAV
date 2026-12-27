@@ -100,7 +100,7 @@ static void runtime(int set, const char *path, uint64_t access) {
     close(fd);
 }
 
-static void restrict_files(int dir) {
+static int restrict_files(int dir) {
     int abi = syscall(SYS_landlock_create_ruleset, NULL, 0, LANDLOCK_CREATE_RULESET_VERSION);
     if (abi < 1) fail("Landlock ABI 1 or newer required");
     // Stable UAPI prefixes, supporting ABI 1 (Linux 5.15 LTS), ABI 2 (Linux 6.1 LTS),
@@ -142,6 +142,7 @@ static void restrict_files(int dir) {
     close(set);
     if (open("/etc/passwd", O_RDONLY | O_CLOEXEC) != -1 || errno != EACCES)
         fail("filesystem restriction self-check failed");
+    return abi;
 }
 
 // No host terminal, pipes, sockets, pre-opened secrets or agent channels.
@@ -185,9 +186,9 @@ int main(int argc, char **argv) {
         setenv("PIP_DISABLE_PIP_VERSION_CHECK", "1", 1) || setenv("PIP_NO_INDEX", "1", 1) ||
         setenv("CARGO_NET_OFFLINE", "true", 1) || setenv("npm_config_offline", "true", 1) ||
         setenv("npm_config_audit", "false", 1)) fail("cannot sanitize environment");
-    restrict_files(dir);
+    int abi = restrict_files(dir);
     redirect(dir, argv[1]);
-    restrict_calls();
+    restrict_calls(abi);
     execv(argv[3], argv + 3);
     fail("cannot execute requested command");
 }

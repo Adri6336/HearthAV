@@ -23,6 +23,12 @@ const MAX_SYSFS_READ: u64 = 128;
 const MAX_MESH_OBS_BYTES: usize = 512;
 const MAX_TRACKED_QUARANTINES: usize = 128;
 
+/// `CLOCK_MONOTONIC` timestamp for incoming desktop `mesh-obs` frames (H2),
+/// matching kernel BPF event timestamps and `wall.expire(now())`.
+pub(super) fn mesh_obs_now_ns() -> u64 {
+    super::now()
+}
+
 /// Monotonic boot-inclusive clock (`CLOCK_BOOTTIME`) for HearthMesh v2 decay,
 /// CTEG bridges, and cross-suspend/reboot checkpoints.
 /// (`alerts-v3` freshness stays on `CLOCK_MONOTONIC` in `service::now()`.)
@@ -222,14 +228,20 @@ pub(super) struct MeshQuarantines {
 }
 
 impl MeshQuarantines {
-    pub(super) fn track(&mut self, lineage: u64) {
+    /// Track `lineage` in the bounded quarantine set, returning any evicted
+    /// lineage ID so the caller can release it from the kernel BPF map (M-Core2).
+    pub(super) fn track(&mut self, lineage: u64) -> Option<u64> {
         if lineage == 0 {
-            return;
+            return None;
         }
-        if !self.lineages.contains(&lineage) && self.lineages.len() >= MAX_TRACKED_QUARANTINES {
-            self.lineages.pop_first();
-        }
+        let evicted =
+            if !self.lineages.contains(&lineage) && self.lineages.len() >= MAX_TRACKED_QUARANTINES {
+                self.lineages.pop_first()
+            } else {
+                None
+            };
         self.lineages.insert(lineage);
+        evicted
     }
 
     pub(super) fn release(&mut self, lineage: u64) -> bool {
@@ -239,6 +251,76 @@ impl MeshQuarantines {
     pub(super) fn contains(&self, lineage: u64) -> bool {
         self.lineages.contains(&lineage)
     }
+}
+
+/// Check that `/proc/<pid>/status` reports real/effective/saved/fs UID all equal to `uid`.
+pub(super) fn status_belongs_to_uid(status: &[u8], uid: u32) -> bool {
+    let Ok(text) = std::str::from_utf8(status) else {
+        return false;
+    };
+    let expected = uid.to_string();
+    let Some(uid_line) = text.lines().find_map(|l| l.strip_prefix("Uid:")) else {
+        return false;
+    };
+    let mut count = 0usize;
+    for field in uid_line.split_ascii_whitespace() {
+        if field != expected {
+            return false;
+        }
+        count += 1;
+    }
+    count == 4
+}
+
+/// Verify via `/proc/<pid>/status` that `pid` is owned exclusively by `uid`.
+pub(super) fn pid_belongs_to_uid(pid: u32, uid: u32) -> bool {
+    if pid <= 1 || pid > i32::MAX as u32 {
+        return false;
+    }
+    let Ok(raw) = fs::read(format!("/proc/{pid}/status")) else {
+        return false;
+    };
+    status_belongs_to_uid(&raw, uid)
+}
+
+/// Pure ownership check for incoming `wall-cues` `mesh-obs` frames (H1).
+/// Rejects cross-UID PIDs and unverified or cross-UID `lineage_id` quarantine requests.
+pub(super) fn verify_obs_owner_with<FP, FL>(
+    obs: &MeshObservation,
+    connecting_uid: u32,
+    mut check_pid_uid: FP,
+    mut check_lineage: FL,
+) -> bool
+where
+    FP: FnMut(u32, u32) -> bool,
+    FL: FnMut(u32, u32, u64, u64) -> bool,
+{
+    if obs.pid == 0 && obs.lineage_id == 0 {
+        return true;
+    }
+    if obs.pid <= 1 || obs.pid > i32::MAX as u32 {
+        return false;
+    }
+    if !check_pid_uid(obs.pid, connecting_uid) {
+        return false;
+    }
+    if obs.lineage_id != 0 && !check_lineage(connecting_uid, obs.pid, obs.start_ns, obs.lineage_id)
+    {
+        return false;
+    }
+    true
+}
+
+/// Verify that an incoming `wall-cues` `mesh-obs` frame's `pid` and `lineage_id`
+/// belong to the connecting `uid` before ingesting or calling `apply_mesh_cut_the_fuse`.
+pub(super) fn verify_obs_owner(
+    obs: &MeshObservation,
+    connecting_uid: u32,
+    wall: &super::wall::Wall,
+) -> bool {
+    verify_obs_owner_with(obs, connecting_uid, pid_belongs_to_uid, |uid, pid, start, lin| {
+        wall.lineage_belongs_to_uid(uid, pid, start, lin)
+    })
 }
 
 /// Enforce reversible `R3+` Cut-the-Fuse containment:
@@ -272,7 +354,9 @@ pub(super) fn apply_mesh_cut_the_fuse(
     }
     if let Some(p) = plane {
         if p.quarantine_lineage(lineage, true).is_ok() {
-            quarantines.track(lineage);
+            if let Some(evicted) = quarantines.track(lineage) {
+                let _ = p.quarantine_lineage(evicted, false);
+            }
             return true;
         }
     }
@@ -401,14 +485,69 @@ mod tests {
     }
 
     #[test]
-    fn quarantine_tracker_bounds_and_releases() {
+    fn quarantine_tracker_bounds_evicts_and_releases() {
         let mut q = MeshQuarantines::default();
-        for i in 1..=200u64 {
-            q.track(i);
+        assert_eq!(q.track(0), None);
+        for i in 1..=MAX_TRACKED_QUARANTINES as u64 {
+            assert_eq!(q.track(i), None);
         }
+        assert_eq!(q.track(129), Some(1));
+        assert_eq!(q.track(130), Some(2));
+        // Re-tracking an already present lineage must not evict another entry.
+        assert_eq!(q.track(130), None);
         assert!(!q.contains(1));
-        assert!(q.contains(200));
-        assert!(q.release(200));
-        assert!(!q.contains(200));
+        assert!(!q.contains(2));
+        assert!(q.contains(3));
+        assert!(q.contains(130));
+        assert!(q.release(130));
+        assert!(!q.contains(130));
+    }
+
+    #[test]
+    fn h1_verify_obs_owner_rejects_cross_uid_pid_and_lineage() {
+        let own_status = b"Name:\tpython3\nUid:\t1000\t1000\t1000\t1000\n";
+        let other_status = b"Name:\tsshd\nUid:\t1001\t1001\t1001\t1001\n";
+        let setuid_status = b"Name:\tpasswd\nUid:\t1000\t0\t0\t0\n";
+        assert!(status_belongs_to_uid(own_status, 1000));
+        assert!(!status_belongs_to_uid(other_status, 1000));
+        assert!(!status_belongs_to_uid(setuid_status, 1000));
+
+        // Process-less observation allowed (cannot trigger quarantine because lineage == 0).
+        let no_proc = MeshObservation::default();
+        assert!(verify_obs_owner_with(&no_proc, 1000, |_, _| false, |_, _, _, _| false));
+
+        // Lineage without PID rejected.
+        let lin_only = MeshObservation {
+            lineage_id: 99,
+            ..MeshObservation::default()
+        };
+        assert!(!verify_obs_owner_with(&lin_only, 1000, |_, _| true, |_, _, _, _| true));
+
+        // Cross-UID PID rejected.
+        let cross_pid = MeshObservation {
+            pid: 500,
+            lineage_id: 77,
+            ..MeshObservation::default()
+        };
+        assert!(!verify_obs_owner_with(&cross_pid, 1000, |_, _| false, |_, _, _, _| true));
+
+        // Same-UID PID with cross-UID or untracked lineage rejected.
+        assert!(!verify_obs_owner_with(&cross_pid, 1000, |_, _| true, |_, _, _, _| false));
+
+        // Same-UID PID with matching tracked lineage accepted.
+        assert!(verify_obs_owner_with(&cross_pid, 1000, |_, _| true, |u, p, _, l| {
+            u == 1000 && p == 500 && l == 77
+        }));
+    }
+
+    #[test]
+    fn h2_mesh_obs_timestamp_uses_clock_monotonic() {
+        let before = super::now();
+        let obs_ts = mesh_obs_now_ns();
+        let after = super::now();
+        assert!(obs_ts >= before && obs_ts <= after);
+        let raw = br#"{"type_tag":"mesh-obs","plane":2,"tactic":5,"e_value":4.8,"pid":42}"#;
+        let obs = parse_mesh_obs(raw, obs_ts);
+        assert_eq!(obs.map(|o| o.ts_ns), Some(obs_ts));
     }
 }

@@ -288,7 +288,7 @@ struct {
 
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
-    __uint(max_entries, 64);
+    __uint(max_entries, 128);
     __uint(map_flags, BPF_F_RDONLY_PROG);
     __type(key, struct component);
     __type(value, __u32);
@@ -756,14 +756,39 @@ static __noinline int ancestry_cross_mount(struct dentry *d, struct vfsmount *cu
     return st.result;
 }
 
-static __always_inline int unresolved_path(const struct path *path, int op) {
+static __noinline int alias_unresolved_scope(const struct policy *rule, const struct path *path,
+                                              struct dentry *target_d, struct inode *inode,
+                                              int op, struct buffer *buf) {
+    if (!rule || !path || !target_d || !buf) return UNRESOLVED;
+    if (!inode) {
+#ifndef HEARTH_GATE_TEST
+        inode = BPF_CORE_READ((struct dentry *)path->dentry, d_inode);
+#else
+        if (path->dentry && path->mnt)
+            inode = ((struct dentry *)path->dentry)->d_inode;
+#endif
+    }
+    struct task_struct *task = bpf_get_current_task_btf();
+    if (!in_child_userns(task) && !is_subtree_bind(path, inode, rule->uid))
+        return OTHER;
+    int alias = resolve_home_alias(rule, target_d, buf);
+    if (alias == ALIAS_UNRESOLVED) return UNRESOLVED;
+    if (alias > 0)
+        return gate_classify_scratch(op == EXECUTE, op == WRITE_OPEN);
+    return OTHER;
+}
+
+static __always_inline int unresolved_path(const struct policy *rule, const struct path *path,
+                                          struct dentry *leaf, int op, struct buffer *buf) {
     struct task_struct *task = bpf_get_current_task_btf();
     if (!task->fs) return deny(UNRESOLVED);
-    int scope;
+    struct dentry *target_d = leaf ? leaf : (struct dentry *)path->dentry;
+    int scope = alias_unresolved_scope(rule, path, target_d, NULL, op, buf);
+    if (scope != OTHER) return deny(scope);
     if (task->fs->root.mnt == path->mnt) {
-        scope = ancestry(path->dentry, op);
+        scope = ancestry(target_d, op);
     } else {
-        scope = ancestry_cross_mount(path->dentry, path->mnt, op);
+        scope = ancestry_cross_mount(target_d, path->mnt, op);
     }
     return scope == OTHER ? 0 : deny(scope);
 }
@@ -840,7 +865,7 @@ static __always_inline int restrict_path(struct file *file, int exec, __u32 prob
     }
     if (n == -ENAMETOOLONG && (rule->core || exec == PROTECT)) {
         int op = exec ? EXECUTE : writing ? WRITE_OPEN : READ_OPEN;
-        return unresolved_path(&file->f_path, op);
+        return unresolved_path(rule, &file->f_path, NULL, op, buf);
     }
     if (n < 1) return (exec || rule->core || interpreter(rule, buf)) ? deny(UNRESOLVED) : 0;
     int alias_checked = 0;
@@ -917,7 +942,7 @@ static __always_inline int mutation(const struct path *path, struct dentry *leaf
     long n = bpf_d_path((struct path *)path, buf->bytes, PATH_BYTES);
     if (n == -ENAMETOOLONG) {
         if (link) return deny(UNRESOLVED);
-        return unresolved_path(path, WRITE_OPEN);
+        return unresolved_path(rule, path, leaf, WRITE_OPEN, buf);
     }
     if (n < 1 || n > PATH_BYTES) return deny(UNRESOLVED);
     if (leaf) {
@@ -967,6 +992,12 @@ static __noinline int file_truncate_blocked(struct file *file) {
     // Legacy bpf_d_path() is not allowlisted for lsm/file_truncate in Linux.
     struct task_struct *task = bpf_get_current_task_btf();
     if (!task->fs) return deny(UNRESOLVED) != 0;
+    struct buffer *buf = bpf_map_lookup_elem(&scratch, &key);
+    if (!buf) return deny(UNRESOLVED) != 0;
+    int alias_scope = alias_unresolved_scope(rule, &file->f_path, (struct dentry *)file->f_path.dentry,
+                                             file->f_inode, WRITE_OPEN, buf);
+    if (alias_scope == UNRESOLVED) return deny(UNRESOLVED) != 0;
+    if (alias_scope != OTHER) return enforce_scope(rule, alias_scope) != 0;
     int scope = (task->fs->root.mnt == file->f_path.mnt)
         ? ancestry(file->f_path.dentry, WRITE_OPEN)
         : ancestry_cross_mount(file->f_path.dentry, file->f_path.mnt, WRITE_OPEN);

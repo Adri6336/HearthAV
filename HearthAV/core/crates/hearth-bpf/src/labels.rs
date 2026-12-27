@@ -183,4 +183,59 @@ pub const NAMES: &[(&str, u32)] = &[
     ("usercustomize.py", 8),       // STARTUP
     ("environment.d", 8),          // STARTUP
     ("credentials.toml", 7),       // DEVELOPER
+    (".cargo", 7),                 // DEVELOPER
+    ("credentials", 7),            // DEVELOPER
+    ("config.toml", 8),            // STARTUP
+    ("Code", 8),                   // STARTUP
+    ("mcp.json", 8),               // STARTUP
+    ("tasks.json", 8),             // STARTUP
+    ("settings.json", 8),          // STARTUP
+    (".cursor", 8),                // STARTUP
+    (".mcp.json", 8),              // STARTUP
+    ("applications", 8),           // STARTUP
+    ("fish", 8),                   // STARTUP
+    ("conf.d", 8),                 // STARTUP
+    ("functions", 8),              // STARTUP
+    ("site-packages", 8),          // STARTUP
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::NAMES;
+
+    fn lookup(component: &str) -> Option<u32> {
+        NAMES
+            .iter()
+            .find(|&&(name, _)| name == component)
+            .map(|&(_, scope)| scope)
+    }
+
+    #[test]
+    fn names_include_protected_components_and_fit_map() {
+        assert!(NAMES.len() <= 128);
+        for name in [
+            ".cargo",
+            "credentials",
+            "config.toml",
+            "Code",
+            "mcp.json",
+            "tasks.json",
+            "settings.json",
+            ".cursor",
+            ".mcp.json",
+            "applications",
+            "fish",
+            "conf.d",
+            "functions",
+            "site-packages",
+        ] {
+            assert!(name.len() < 24, "component too long: {name}");
+            assert!(lookup(name).is_some(), "missing component: {name}");
+        }
+        assert_eq!(lookup(".cargo"), Some(7));
+        assert_eq!(lookup("credentials"), Some(7));
+        assert_eq!(lookup(".cursor"), Some(8));
+        assert_eq!(lookup("mcp.json"), Some(8));
+        assert_eq!(lookup("applications"), Some(8));
+    }
+}

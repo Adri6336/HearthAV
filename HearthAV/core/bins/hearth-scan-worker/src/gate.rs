@@ -103,7 +103,7 @@ pub(super) fn scan_yara_windowed(
             yara = true;
         }
     }
-    if data.len() >= 256 * 1024 {
+    if !yara && data.len() > YARA_SUBWINDOW {
         let step = YARA_SUBWINDOW.saturating_sub(YARA_SUBWINDOW_OVERLAP);
         let mut off = 0usize;
         while off < data.len() {
@@ -172,13 +172,9 @@ fn grade(
     scanner: &mut yara_x::Scanner,
     probe: &hearth_probe::ProbeEngine,
 ) -> io::Result<Evidence> {
-    let result = scanner.scan(data).map_err(io::Error::other)?;
-    let mut yara = false;
-    for hit in result.matching_rules() {
-        if hit.identifier() == "test_signature" {
-            return Ok(Evidence::TestSignature);
-        }
-        yara = true;
+    let (is_test_sig, yara) = scan_yara_windowed(data, scanner)?;
+    if is_test_sig {
+        return Ok(Evidence::TestSignature);
     }
     Ok(classify(&probe.scan_bytes_detailed("", data), digest, yara))
 }
@@ -446,5 +442,17 @@ mod tests {
         assert!(!cache.accepted.contains(&candidate(1).1));
         assert!(cache.accepted.contains(&candidate(2).1));
         Ok(())
+    }
+
+    #[test]
+    fn h13_pyc_cred_egress_bytecode_is_eligible_for_gate_denial() {
+        let sig = ProbeSignal {
+            stage: "stage3".into(),
+            code: "pyc.cred_egress_bytecode".into(),
+            severity: 8.5,
+            mitre: "T1552.001".into(),
+            detail: "synthetic test".into(),
+        };
+        assert!(eligible_for_gate_denial(&sig));
     }
 }

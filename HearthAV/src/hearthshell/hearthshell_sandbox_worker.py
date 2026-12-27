@@ -280,8 +280,9 @@ def _preload_hearthshell_modules() -> tuple[Any, Any, Any, Any, Any, Any, Any]:
     import hearthshell_translate_net as hs_translate_net  # noqa: F401
     import hearthshell_translate_rules as hs_translate_rules  # noqa: F401
     import hearthshell_translate_tools as hs_translate_tools  # noqa: F401
-    import hearthshell_url_policy as hs_url_policy  # noqa: F401
+    import hearthshell_url_policy as hs_url_policy
     import hearthshell_words as hs_words  # noqa: F401
+    hs_url_policy.preload_web_reputation_cache()
     return hs_atlas, hs_bin, hs_dsl, hs_lex, hs_probe, hs_translate, hs_cert
 
 

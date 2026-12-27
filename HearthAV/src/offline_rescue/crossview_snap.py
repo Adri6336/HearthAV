@@ -522,24 +522,50 @@ def _read_luks_device_keyslots(root_fd: int, dev_name: str) -> List[int]:
 def _collect_luks_active_keyslots(root_fd: int) -> List[int]:
     """
     Collect active LUKS1/LUKS2 keyslot indices strictly read-only from sysfs/dev
-    under `root_fd`. Returns a deterministic sorted list (empty `[]` on non-LUKS hosts).
+    under `root_fd`. Prefers real `sys/devices/virtual/block/<dm>` directories
+    (avoiding O_NOFOLLOW failures on `/sys/block/dm-*` symlinks) and falls back
+    to `sys/block/<dm>` for synthetic layouts.
     """
     slots: Set[int] = set()
-    sys_block_fd, err = _open_subpath_nofollow(root_fd, ("sys", "block"))
-    if sys_block_fd < 0 or err is not None:
+    search_bases: List[Tuple[str, ...]] = []
+    virt_fd, v_err = _open_subpath_nofollow(root_fd, ("sys", "devices", "virtual", "block"))
+    if virt_fd >= 0 and v_err is None:
+        search_bases.append(("sys", "devices", "virtual", "block"))
+        os.close(virt_fd)
+    blk_fd, b_err = _open_subpath_nofollow(root_fd, ("sys", "block"))
+    if blk_fd >= 0 and b_err is None:
+        search_bases.append(("sys", "block"))
+        os.close(blk_fd)
+    if not search_bases:
         return []
-    try:
-        try:
-            with os.scandir(sys_block_fd) as it:
-                dm_names = sorted(e.name for e in it if e.name.startswith("dm-") and _SAFE_DEV_NAME_RE.fullmatch(e.name))
-        except OSError:
-            return []
 
-        for dm_name in dm_names:
-            dm_uuid = _read_virtual_small_under_root(root_fd, f"sys/block/{dm_name}/dm/uuid", max_bytes=256)
-            if not dm_uuid or not (dm_uuid.startswith(b"CRYPT-LUKS1-") or dm_uuid.startswith(b"CRYPT-LUKS2-")):
+    seen_dm: Set[str] = set()
+    for base_parts in search_bases:
+        base_fd, err = _open_subpath_nofollow(root_fd, base_parts)
+        if base_fd < 0 or err is not None:
+            continue
+        try:
+            try:
+                with os.scandir(base_fd) as it:
+                    dm_names = sorted(
+                        e.name for e in it if e.name.startswith("dm-") and _SAFE_DEV_NAME_RE.fullmatch(e.name)
+                    )
+            except OSError:
                 continue
-            slaves_fd, s_err = _open_subpath_nofollow(root_fd, ("sys", "block", dm_name, "slaves"))
+        finally:
+            os.close(base_fd)
+
+        base_str = "/".join(base_parts)
+        for dm_name in dm_names:
+            if dm_name in seen_dm:
+                continue
+            dm_uuid = _read_virtual_small_under_root(root_fd, f"{base_str}/{dm_name}/dm/uuid", max_bytes=256)
+            if not dm_uuid:
+                continue
+            seen_dm.add(dm_name)
+            if not (dm_uuid.startswith(b"CRYPT-LUKS1-") or dm_uuid.startswith(b"CRYPT-LUKS2-")):
+                continue
+            slaves_fd, s_err = _open_subpath_nofollow(root_fd, (*base_parts, dm_name, "slaves"))
             if slaves_fd < 0 or s_err is not None:
                 continue
             try:
@@ -552,8 +578,6 @@ def _collect_luks_active_keyslots(root_fd: int) -> List[int]:
             for slave in slave_names:
                 for sid in _read_luks_device_keyslots(root_fd, slave):
                     slots.add(sid)
-    finally:
-        os.close(sys_block_fd)
     return sorted(slots)
 
 
@@ -1151,6 +1175,14 @@ def verify_live_snapshot(
                 {"alg": alg, "snap_seq": doc["snap_seq"], "snap_sha256": snap_sha256},
                 ["CV_SNAPSHOT_CHAIN_BROKEN"],
             )
+    elif alg.upper().startswith("HMAC"):
+        return _fail(
+            "CV_SNAPSHOT_SIG_UNVERIFIED",
+            "HIGH_RISK",
+            f"Live snapshot claims signature ({alg}) but no verification key was supplied",
+            {"alg": alg, "snap_seq": doc["snap_seq"], "snap_sha256": snap_sha256},
+            ["CV_SNAPSHOT_CHAIN_BROKEN"],
+        )
 
     # 4. Hash-chain, sequence, and timestamp monotonicity checks
     if prev_snapshot_meta is not None:
@@ -1472,10 +1504,9 @@ def collect_live_snapshot(
         "tier_a_inventory": inventory,
     }
 
-    # Auto-activate hardware TPM 2.0 LSK signing whenever /dev/tpmrm0 (or an injected
-    # transport) is available and provisioned; gracefully fall back to software LSK
-    # unless require_tpm=True (fail-closed).
-    if require_tpm or tpm_transport is not None or signing_key is not None:
+    # Honor explicit signing_key ahead of hardware TPM 2.0 LSK unless require_tpm=True
+    # (which explicitly demands hardware TPM signing and fails closed if unavailable).
+    if require_tpm or (signing_key is None and tpm_transport is not None):
         try:
             return sign_live_snapshot_tpm2(
                 doc,
@@ -1491,6 +1522,8 @@ def collect_live_snapshot(
     if signing_key is not None:
         doc["tpm_backed"] = False
         return sign_live_snapshot(doc, signing_key, alg=sig_alg, key_handle=key_handle)
+    doc["sig_alg"] = "NONE"
+    doc["tpm_backed"] = False
     return doc
 
 

@@ -129,14 +129,52 @@ def _levenshtein(a: str, b: str, max_dist: int = 2) -> int:
     return prev[-1]
 
 
-def check_web_reputation_blocklist(host: str) -> bool:
-    """Query HearthAV's offline Ed25519-signed `web_reputation` site list if available."""
+_CACHED_BLOCKLIST_ENTRIES: tuple[str, ...] | None = None
+
+
+def preload_web_reputation_cache() -> bool:
+    """Pre-import `web_reputation` and cache its verified blocklist snapshot before Phase-2 lockdown."""
+    global _CACHED_BLOCKLIST_ENTRIES
     try:
         import web_reputation
         rep = web_reputation.status(snapshot=True)
-        if rep.get("state") != "ready":
-            return False
-        entries = rep.get("entries") or ()
+        if rep.get("state") == "ready":
+            entries = tuple(rep.get("entries") or ())
+            _CACHED_BLOCKLIST_ENTRIES = entries
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def safe_urlsplit(url: str) -> urllib.parse.SplitResult | None:
+    """Parse a URL with `urllib.parse.urlsplit`, returning None on ValueError."""
+    try:
+        return urllib.parse.urlsplit(str(url or "").strip())
+    except ValueError:
+        return None
+
+
+def safe_url_port(parsed: urllib.parse.SplitResult | None) -> int | None:
+    """Extract `.port` safely from a SplitResult, returning None on invalid/out-of-range ports."""
+    if parsed is None:
+        return None
+    try:
+        return parsed.port
+    except ValueError:
+        return None
+
+
+def check_web_reputation_blocklist(host: str) -> bool:
+    """Query HearthAV's offline Ed25519-signed `web_reputation` site list if available."""
+    try:
+        entries = _CACHED_BLOCKLIST_ENTRIES
+        if entries is None:
+            import web_reputation
+            rep = web_reputation.status(snapshot=True)
+            if rep.get("state") != "ready":
+                return False
+            entries = rep.get("entries") or ()
         if not entries:
             return False
         digest = hashlib.sha256(host.lower().encode("ascii", errors="ignore")).hexdigest()
@@ -272,7 +310,20 @@ def classify_url_offline(url: str, *, blocked_host: bool | None = None) -> dict[
     """
     raw = str(url).strip()
     display_url = _safe(redact_url_for_display(raw), 200)
-    parsed = urllib.parse.urlsplit(raw)
+    parsed = safe_urlsplit(raw)
+    if parsed is None:
+        return {
+            "url": display_url,
+            "host": "",
+            "scheme": "",
+            "tier": "P0",
+            "certified_provider": False,
+            "provider_name": None,
+            "multi_tenant": False,
+            "has_sensitive_query": False,
+            "reason": "Malformed URL syntax.",
+            "warnings": ["Malformed URL syntax."],
+        }
     scheme = (parsed.scheme or "").lower()
     host = (parsed.hostname or "").lower().rstrip(".")
     path = parsed.path or "/"

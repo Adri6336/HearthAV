@@ -409,6 +409,25 @@ impl Wall {
         wall_lineage
     }
 
+    /// Verify that `lineage` is kernel-tracked under `(uid, pid)` (and matching
+    /// `start` when non-zero), rejecting cross-UID or unattributed lineage IDs (H1).
+    pub(super) fn lineage_belongs_to_uid(
+        &self,
+        uid: u32,
+        pid: u32,
+        start: u64,
+        lineage: u64,
+    ) -> bool {
+        if lineage == 0 {
+            return true;
+        }
+        self.proc_lineages
+            .iter()
+            .any(|(&(u, p, s), &lin)| {
+                u == uid && p == pid && (start == 0 || s == start) && lin == lineage
+            })
+    }
+
     fn track_event_lineage(&mut self, e: &Event) {
         if e.reason != hearth_abi::Reason::None || e.pid == 0 || e.start == 0 {
             return;
@@ -982,6 +1001,13 @@ pub(super) fn evidence(c: &Card, hints: Hints) -> Value {
     body
 }
 
+/// Effective applied level when a strict-freeze recheck fails *after*
+/// `wall_restrict` has already installed `WallAction::Deny` (L1).
+/// Never downgrade the reported level below `Level::Sever`.
+fn freeze_recheck_fallback_level(level: Level) -> Level {
+    level.min(Level::Sever)
+}
+
 impl Host {
     pub(super) fn sync_wall(&mut self) -> Result<()> {
         let state = Coverage {
@@ -1226,10 +1252,10 @@ impl Host {
                     // Recheck loss and age before escalating to a whole job.
                     if !self.wall.telemetry_ok(p) {
                         self.sync_wall()?;
-                        return Ok(Level::Observe);
+                        return Ok(freeze_recheck_fallback_level(d.level));
                     }
                     if self.wall.uid_enforcement_suppressed(d) {
-                        return Ok(Level::Observe);
+                        return Ok(freeze_recheck_fallback_level(d.level));
                     }
                     if !recent(d.ts, now()) {
                         return Ok(Level::Sever);
@@ -1939,5 +1965,39 @@ mod turn_taking_mesh_bridge_tests {
                 "reverse Mesh->Wall egress hold cue must match forked child via kernel lineage"
             );
         }
+    }
+
+    #[test]
+    fn l1_freeze_recheck_failure_reports_sever_not_observe() {
+        assert_eq!(freeze_recheck_fallback_level(Level::Freeze), Level::Sever);
+        assert_eq!(freeze_recheck_fallback_level(Level::Sever), Level::Sever);
+        assert_eq!(freeze_recheck_fallback_level(Level::Throttle), Level::Throttle);
+    }
+
+    #[test]
+    fn h1_lineage_belongs_to_uid_rejects_cross_uid_and_untracked() {
+        let mut wall = Wall::for_mesh_test();
+        let f_exec = encode_event_frame(FrameSpec {
+            ts: 100 * SECOND,
+            start: 50_000_000_000,
+            pstart: 0,
+            ino: 123,
+            pid: 4242,
+            ppid: 1,
+            kind: Kind::Exec,
+            class: Class::Other,
+            uid: 1000,
+            remote_v4: None,
+        });
+        let Ok(e) = Event::parse(&f_exec) else {
+            panic!("failed to parse synthetic exec frame");
+        };
+        wall.track_event_lineage(&e);
+        let lin = 50_000_000_000u64 ^ (4242u64 << 32);
+        assert!(wall.lineage_belongs_to_uid(1000, 4242, 50_000_000_000, lin));
+        assert!(wall.lineage_belongs_to_uid(1000, 4242, 0, lin));
+        assert!(!wall.lineage_belongs_to_uid(1001, 4242, 50_000_000_000, lin));
+        assert!(!wall.lineage_belongs_to_uid(1000, 9999, 0, lin));
+        assert!(!wall.lineage_belongs_to_uid(1000, 4242, 0, 0xDEAD_BEEF));
     }
 }

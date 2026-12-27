@@ -189,11 +189,12 @@ class RescueWalk(premount.OfflineWalk):
         return None
 
 
-def _verify_esp_livesnap(destination, livesnap_sha256, *, verify_key=None):
+def _verify_esp_livesnap(destination, livesnap_sha256, *, verify_key=None, offline_entries=None):
     """Verify an optional desktop-staged Tier-A cross-view snapshot from the ESP read-only."""
     if not destination or not livesnap_sha256:
         return {"available": False, "status": "unavailable", "valid": False, "detected": False,
-                "severity": "LOW", "reasons": ["no_livesnap_staged"], "livesnap_sha256": None}
+                "severity": "LOW", "reasons": ["no_livesnap_staged"], "livesnap_sha256": None,
+                "offline_entries_available": offline_entries is not None}
     request, part, _ = destination
     candidates = []
     for path in partitions():
@@ -204,7 +205,8 @@ def _verify_esp_livesnap(destination, livesnap_sha256, *, verify_key=None):
             continue
     if len(candidates) != 1:
         return {"available": False, "status": "esp_not_found", "valid": False, "detected": True,
-                "severity": "HIGH", "reasons": ["esp_partition_not_unique"], "livesnap_sha256": livesnap_sha256}
+                "severity": "HIGH", "reasons": ["esp_partition_not_unique"], "livesnap_sha256": livesnap_sha256,
+                "offline_entries_available": offline_entries is not None}
     path, = candidates
     try:
         dev = scan.source(path)[0]
@@ -219,18 +221,28 @@ def _verify_esp_livesnap(destination, livesnap_sha256, *, verify_key=None):
         eff_key = verify_key if verify_key is not None else _load_livesnap_verify_key()
         try:
             parsed_sig = json.loads(raw.decode("utf-8", "strict"))
-            claims_hmac = (
-                isinstance(parsed_sig, dict)
-                and (
-                    str(parsed_sig.get("sig_alg", "")).upper().startswith("HMAC")
-                    or (
-                        isinstance(parsed_sig.get("signature"), dict)
-                        and str(parsed_sig["signature"].get("alg", "")).upper().startswith("HMAC")
-                    )
-                )
-            )
         except Exception:
+            parsed_sig = None
+        if isinstance(parsed_sig, dict):
+            top_alg = str(parsed_sig.get("sig_alg", "")).upper()
+            sig_obj = parsed_sig.get("signature")
+            nested_alg = str(sig_obj.get("alg", "")).upper() if isinstance(sig_obj, dict) else ""
+            is_unsigned = top_alg == "NONE" or (not top_alg and not isinstance(sig_obj, dict))
+            claims_hmac = top_alg.startswith("HMAC") or nested_alg.startswith("HMAC")
+        else:
+            is_unsigned = False
             claims_hmac = False
+        if is_unsigned and not claims_hmac:
+            return {
+                "available": True,
+                "status": "unsigned",
+                "valid": False,
+                "detected": True,
+                "severity": "HIGH",
+                "reasons": ["livesnap_unsigned"],
+                "livesnap_sha256": livesnap_sha256,
+                "offline_entries_available": offline_entries is not None,
+            }
         if claims_hmac and eff_key is None:
             return {
                 "available": True,
@@ -240,8 +252,10 @@ def _verify_esp_livesnap(destination, livesnap_sha256, *, verify_key=None):
                 "severity": "HIGH",
                 "reasons": ["livesnap_missing_hmac_verify_key"],
                 "livesnap_sha256": livesnap_sha256,
+                "offline_entries_available": offline_entries is not None,
             }
-        res = pipeline.verify_crossview_snapshot(raw, livesnap_sha256, [], verify_key=eff_key)
+        entries_list = list(offline_entries) if offline_entries is not None else []
+        res = pipeline.verify_crossview_snapshot(raw, livesnap_sha256, entries_list, verify_key=eff_key)
         return {
             "available": True,
             "status": "verified" if res.get("valid") else "mismatch",
@@ -250,10 +264,12 @@ def _verify_esp_livesnap(destination, livesnap_sha256, *, verify_key=None):
             "severity": str(res.get("severity", "LOW")),
             "reasons": list(res.get("reasons", []))[:64],
             "livesnap_sha256": livesnap_sha256,
+            "offline_entries_available": offline_entries is not None,
         }
     except ERRORS:
         return {"available": False, "status": "unreadable", "valid": False, "detected": True,
-                "severity": "HIGH", "reasons": ["livesnap_read_failed"], "livesnap_sha256": livesnap_sha256}
+                "severity": "HIGH", "reasons": ["livesnap_read_failed"], "livesnap_sha256": livesnap_sha256,
+                "offline_entries_available": offline_entries is not None}
 
 
 class Session:
@@ -399,6 +415,16 @@ class Session:
             not_checked = []
             if not cv_status.get("available"):
                 not_checked.append("v_live_crossview_unavailable")
+            if not cv_status.get("offline_entries_available", False):
+                not_checked.append("offline_entries_unavailable")
+            not_checked.extend((
+                "stage0_tpm_efivars_not_executed",
+                "stage1_rawfs_esp_not_executed",
+                "stage2_rawfs_fs_not_executed",
+                "stage3_kernel_forensics_not_executed",
+                "stage5_persistence_graph_not_executed",
+                "stage6_dedup_not_executed",
+            ))
             self.sample_and_emit_telemetry(force=True)
             clam_meta = {
                 "workers": 0,
@@ -456,7 +482,9 @@ class Session:
                 self.stats.track_definitions(self.info, workers)
                 self.send("scanning", scanner=scanner_meta)
                 folder = scan.scan_folder(scope, "/run")
-                fd = scan.mount(scope, "root", mapped, dev, folder)
+                fd = (scan.mount(scope, "root", mapped, dev, folder)
+                      if fs_kind == "ext4"
+                      else scan.mount(scope, "root", mapped, dev, folder, fs_type=fs_kind))
                 self.stats.set_volume_budget(fd)
                 scope.enter_context(workers.pop_all())
                 self.stats.run(fd)

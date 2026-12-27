@@ -481,6 +481,21 @@ pub fn verify_live_snapshot(
                 &["CV_SNAPSHOT_CHAIN_BROKEN"],
             );
         }
+    } else if alg == "HMAC-SHA256"
+        || alg == "HMAC-SHA256-LSK"
+        || alg.to_ascii_uppercase().starts_with("HMAC")
+    {
+        let mut ev = Map::new();
+        ev.insert("alg".to_string(), Value::String(alg.to_string()));
+        ev.insert("snap_seq".to_string(), Value::from(snap_seq));
+        ev.insert("snap_sha256".to_string(), Value::String(snap_sha256));
+        return fail_result(
+            "CV_SNAPSHOT_SIG_UNVERIFIED",
+            SeverityTier::HighRisk,
+            format!("Live snapshot claims signature ({alg}) but no verification key was supplied"),
+            ev,
+            &["CV_SNAPSHOT_CHAIN_BROKEN"],
+        );
     }
 
     // 4. Monotonic sequence, hash-chain continuity, and timestamp monotonicity checks
@@ -660,4 +675,37 @@ fn has_valid_baseline_live_claim(claims: Option<&Value>) -> bool {
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_verify_live_snapshot_fails_closed_without_key_for_hmac() {
+        let key = b"0123456789abcdef0123456789abcdef";
+        let body = serde_json::json!({
+            "schema": SNAPSHOT_SCHEMA,
+            "snap_seq": 1,
+            "prev_snap_sha256": "0".repeat(64),
+            "utc_epoch_ns": 1_700_000_500_000_000_000u64,
+            "quiesced": true,
+            "live_claims": {"efi_secure_boot": 1},
+            "tier_a_inventory": []
+        });
+        let Ok(signed) = sign_live_snapshot(&body, key, "HMAC-SHA256-LSK", "0x81000042") else {
+            panic!("sign failed");
+        };
+        let Ok(raw) = serde_json::to_vec(&signed) else {
+            panic!("serialize failed");
+        };
+        let res = verify_live_snapshot(&raw, None, None);
+        assert!(!res.valid, "must fail closed when verify_key is None on HMAC snapshot");
+        assert!(res.snapshot.is_none());
+        assert!(
+            res.findings.iter().any(|f| f.code == "CV_SNAPSHOT_SIG_UNVERIFIED"),
+            "expected CV_SNAPSHOT_SIG_UNVERIFIED, got {:?}",
+            res.findings
+        );
+    }
 }

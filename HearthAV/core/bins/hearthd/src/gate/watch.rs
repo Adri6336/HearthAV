@@ -173,6 +173,7 @@ struct Watch {
     metrics: Snapshot,
     queue: VecDeque<Pending>,
     serial: u64,
+    publish_drops: u64,
 }
 
 impl Watch {
@@ -187,7 +188,7 @@ impl Watch {
         let group = self.groups.get(index).ok_or("invalid gate group")?;
         let uid = group.uid;
         if group.mount_scoped {
-            match request.in_roots(&group.roots) {
+            match request.in_roots(&group.roots, &group.root_devs) {
                 Ok(true) => {}
                 Ok(false) => {
                     request.answer(group, false)?;
@@ -383,7 +384,15 @@ impl Watch {
     fn publish(&mut self) -> Result<()> {
         self.metrics.recent = self.policy.recent(now());
         let data = serde_json::to_vec(&Message::Status(self.metrics.clone()))?;
-        ipc::send(&self.parent, &data, None)?;
+        if let Err(err) = ipc::send(&self.parent, &data, None) {
+            if err.kind() == io::ErrorKind::WouldBlock {
+                // Supervisor socket buffer is temporarily full; drop this status
+                // snapshot and track backpressure rather than aborting watch::run().
+                self.publish_drops = self.publish_drops.saturating_add(1);
+                return Ok(());
+            }
+            return Err(err.into());
+        }
         Ok(())
     }
 }
@@ -437,6 +446,7 @@ pub(super) fn run(parent: OwnedFd, cfg: Config, healthy: bool) -> Result<()> {
         },
         queue: VecDeque::new(),
         serial: 0,
+        publish_drops: 0,
     };
     for uid in startup_degraded {
         state.count(uid).overflows += 1;
@@ -605,6 +615,7 @@ mod tests {
             fd: Some(fd),
             mount_scoped: false,
             roots: Vec::new(),
+            root_devs: Vec::new(),
         };
         let state = Watch {
             parent,
@@ -617,6 +628,7 @@ mod tests {
             },
             queue: VecDeque::new(),
             serial: 0,
+            publish_drops: 0,
         };
         Ok((state, other, replies))
     }
@@ -733,6 +745,7 @@ mod tests {
                 fd: Some(fd),
                 mount_scoped: false,
                 roots: Vec::new(),
+                root_devs: Vec::new(),
             }],
             policy: policy::Policy::default(),
             lost_findings: BTreeSet::new(),
@@ -743,6 +756,7 @@ mod tests {
             },
             queue: VecDeque::new(),
             serial: 0,
+            publish_drops: 0,
         };
 
         let mk_pending = |seq: u64, f: fs::File, stamp: Stamp| Pending {
@@ -857,6 +871,7 @@ mod tests {
                 fd: Some(fd),
                 mount_scoped: true,
                 roots: vec![canonical_root],
+                root_devs: Vec::new(),
             }],
             policy: policy::Policy::default(),
             lost_findings: BTreeSet::new(),
@@ -867,6 +882,7 @@ mod tests {
             },
             queue: VecDeque::new(),
             serial: 0,
+            publish_drops: 0,
         };
 
         // Create deeply nested subdirectory AFTER Watch startup!
@@ -920,6 +936,24 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&base);
+        Ok(())
+    }
+
+    #[test]
+    fn h4_publish_handles_would_block_without_aborting() -> Result<()> {
+        let (mut state, _other, _replies) = fixture()?;
+        let mut saw_drop = false;
+        for _ in 0..4096 {
+            let before = state.publish_drops;
+            // MUST return Ok(()) even when the nonblocking SEQPACKET socketpair fills up.
+            state.publish()?;
+            if state.publish_drops > before {
+                saw_drop = true;
+                break;
+            }
+        }
+        assert!(saw_drop, "expected publish() to hit WouldBlock and record a drop");
+        assert!(state.publish_drops >= 1);
         Ok(())
     }
 }

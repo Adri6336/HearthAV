@@ -33,13 +33,14 @@ def encode(obj):
 
 class Server:
     def __init__(self, details=False, allow_decisions=False, *,
-                 require_physical_touch=True, authority_verifier=None):
+                 require_physical_touch=True, authority_verifier=None, prompt_signer=None):
         if details and allow_decisions:
             raise ValueError("Decision tools require redacted output")
         self.tools = tools_for(allow_decisions)
         self.writer = "mcp" if allow_decisions else None
         self.require_physical_touch = bool(require_physical_touch) if allow_decisions else False
         self.authority_verifier = authority_verifier if allow_decisions else None
+        self.prompt_signer = prompt_signer if allow_decisions else None
         self.instructions = INSTRUCTIONS
         if allow_decisions:
             gate_note = (" Out-of-band physical-touch or local confirmation is enforced on every change."
@@ -100,10 +101,30 @@ class Server:
             if not isinstance(name, str) or name not in self.tools:
                 return error(ident, -32602, "Unknown tool")
             try:
-                value = invoke(name, params.get("arguments", {}), self.details,
+                raw_args = params.get("arguments", {})
+                touch_proof = None
+                if (
+                    name in ("hearthav_mark_safe", "hearthav_undo_safe")
+                    and isinstance(raw_args, dict)
+                    and "touch_proof" in raw_args
+                ):
+                    tp = raw_args["touch_proof"]
+                    if (
+                        not isinstance(tp, dict)
+                        or not isinstance(tp.get("challenge"), str)
+                        or not tp.get("challenge")
+                        or not isinstance(tp.get("signature"), str)
+                        or not tp.get("signature")
+                    ):
+                        raise AuditError("invalid_argument", "touch_proof requires non-empty challenge and signature strings.")
+                    touch_proof = {"challenge": tp["challenge"], "signature": tp["signature"]}
+                    raw_args = {k: v for k, v in raw_args.items() if k != "touch_proof"}
+                value = invoke(name, raw_args, self.details,
                                writer=self.writer,
                                require_physical_touch=self.require_physical_touch,
-                               authority_verifier=self.authority_verifier)
+                               authority_verifier=self.authority_verifier,
+                               touch_proof=touch_proof,
+                               prompt_signer=self.prompt_signer)
                 failed = False
             except AuditError as exc:
                 value, failed = exc.result(), True
@@ -122,12 +143,13 @@ def reject_constant(_):
 
 
 def serve(details=False, stream=None, output=None, *, allow_decisions=False,
-          require_physical_touch=True, authority_verifier=None):
+          require_physical_touch=True, authority_verifier=None, prompt_signer=None):
     stream = sys.stdin.buffer if stream is None else stream
     output = sys.stdout if output is None else output
     server = Server(details, allow_decisions,
                     require_physical_touch=require_physical_touch,
-                    authority_verifier=authority_verifier)
+                    authority_verifier=authority_verifier,
+                    prompt_signer=prompt_signer)
     while True:
         line = stream.readline(MAX_LINE+1)
         if not line:

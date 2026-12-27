@@ -202,6 +202,12 @@ static __always_inline int check_socket(struct socket *s, void *name, int len, _
         return 0;
     }
     __be16 port = 0;
+    // Ignore caller-supplied msg_name on established TCP sockets (skc_dport != 0);
+    // only unconnected TCP (e.g., MSG_FASTOPEN) honors msg_name.
+    if (kind == SENDMSG && (s->type & 15) == 1 && sk->__sk_common.skc_dport != 0) {
+        name = NULL;
+        len = 0;
+    }
     if (name && len) {
         struct { __u16 family; __be16 port; } h = {};
         if (len < 4 || bpf_probe_read_kernel(&h,4,name)) goto invalid;

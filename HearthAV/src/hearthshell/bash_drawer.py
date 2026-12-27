@@ -498,6 +498,7 @@ class Drawer:
 
     def expanding_remote(self):
         self.busy = True
+        self._expanding_remote_active = True
         self.set_status(
             "Inspecting remote chain…",
             "Inspecting remote certificate & expanding command chain…",
@@ -509,6 +510,16 @@ class Drawer:
             expand_btn.set_sensitive(False)
             expand_btn.set_label("Inspecting remote chain…")
 
+    def cancel_expanding_remote(self):
+        if not getattr(self, "_expanding_remote_active", False):
+            return
+        self._expanding_remote_active = False
+        self.busy = False
+        expand_btn = getattr(self, "expand_btn", None)
+        if expand_btn is not None:
+            expand_btn.set_sensitive(True)
+            expand_btn.set_label("Inspect remote chain")
+
     def request_expand_remote(self, *_):
         if self.busy:
             return
@@ -516,11 +527,13 @@ class Drawer:
         if not callable(cb):
             return
         self.expanding_remote()
-        cb()
+        if cb() is False:
+            self.cancel_expanding_remote()
 
     def loading(self, text=""):
         self.original = text
         self.busy = True
+        self._expanding_remote_active = False
         self._hide_remote_controls()
         self.set_status("Inspecting command…", "Checking without running it. Escape dismisses without copying.",
                         "info", "dialog-information-symbolic")
@@ -532,6 +545,7 @@ class Drawer:
 
     def unavailable(self):
         self.busy = False
+        self._expanding_remote_active = False
         self._hide_remote_controls()
         self.set_status("No review available", "Copy up to 256 KiB of plain text and try again. "
                         "Private clipboard formats are skipped.", "caution", "dialog-information-symbolic")
@@ -608,6 +622,7 @@ class Drawer:
 
     def copy_failed(self):
         self.busy = False
+        self._expanding_remote_active = False
         self.actions(self.tier or "unknown")
         self.discard.show()
         self.copy.set_tooltip_text("Try to restore the original command again.")
@@ -643,6 +658,7 @@ class Drawer:
         safe_alternatives=None,
     ):
         self.busy = False
+        self._expanding_remote_active = False
         self.actions(tier)
         existing_note = str(self.note.get_text() or "")
         if "Escape dismisses without copying." in existing_note:

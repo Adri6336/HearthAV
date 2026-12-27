@@ -15,8 +15,8 @@
 use hearth_ipc::{self as ipc, ROOT};
 use hearth_trust::{
     boot_id, boottime_ns, check, format_fido2_unlock_record, format_polkit_unlock_record,
-    load_enrolled_sk_key, seconds, unlock_target_digest, verify_and_commit_fido2_assertion,
-    Reason, AUTHORITY_KEY, AUTHORITY_STATE, RECORD,
+    key_file_present, load_enrolled_sk_key, seconds, unlock_target_digest,
+    verify_and_commit_fido2_assertion, Reason, AUTHORITY_KEY, AUTHORITY_STATE, RECORD, UPGRADE_KEY,
 };
 use std::{
     fs,
@@ -164,6 +164,20 @@ fn publish_record(record_body: &str, reason: Reason) -> crate::Result<()> {
     Ok(())
 }
 
+fn ensure_polkit_fallback_allowed(authority_key: &Path, upgrade_key: &Path) -> crate::Result<()> {
+    if key_file_present(authority_key) {
+        return Err(
+            "FIDO2 hardware key is enrolled; Polkit unlock fallback is disabled".into(),
+        );
+    }
+    if key_file_present(upgrade_key) {
+        return Err(
+            "offline upgrade key is enrolled; Polkit unlock fallback is disabled".into(),
+        );
+    }
+    Ok(())
+}
+
 /// Execute `hearth-ctl unlock --reason upgrade|maintenance|policy [--signed -|<path>]`.
 pub(crate) fn run(reason_raw: &str, signed_source: Option<&str>) -> crate::Result<()> {
     if effective_uid()? != 0 {
@@ -234,6 +248,9 @@ pub(crate) fn run(reason_raw: &str, signed_source: Option<&str>) -> crate::Resul
         return Err("signed FIDO2 unlock requires an enrolled key at /etc/hearthd/authority.sk.pub".into());
     }
 
+    // Reject Polkit fallback whenever an offline upgrade key or FIDO2 authority key is enrolled.
+    ensure_polkit_fallback_allowed(Path::new(AUTHORITY_KEY), Path::new(UPGRADE_KEY))?;
+
     // Interactive local-console Polkit fallback (allow_any=no, allow_inactive=no, auth_admin).
     let caller_uid = std::env::var("SUDO_UID")
         .ok()
@@ -299,6 +316,30 @@ mod tests {
         assert_eq!(tr.start, start);
         assert_eq!(tr.end, end);
         assert_eq!(tr.after, "unlock:upgrade");
+        Ok(())
+    }
+
+    #[test]
+    fn polkit_fallback_blocked_when_upgrade_or_authority_key_exists() -> crate::Result<()> {
+        let base = std::env::temp_dir().join(format!(
+            "hearth-ctl-c2-keys-{}",
+            std::process::id()
+        ));
+        let auth = base.join("authority.sk.pub");
+        let upg = base.join("upgrade.pub");
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base)?;
+
+        assert!(ensure_polkit_fallback_allowed(&auth, &upg).is_ok());
+
+        fs::write(&upg, b"deadbeef\n")?;
+        assert!(ensure_polkit_fallback_allowed(&auth, &upg).is_err());
+
+        fs::remove_file(&upg)?;
+        fs::write(&auth, b"sk-ssh-ed25519@openssh.com AAAA\n")?;
+        assert!(ensure_polkit_fallback_allowed(&auth, &upg).is_err());
+
+        let _ = fs::remove_dir_all(&base);
         Ok(())
     }
 }

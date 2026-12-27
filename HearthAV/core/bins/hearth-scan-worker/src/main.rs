@@ -387,13 +387,8 @@ fn scan_non_gate_slice(
     scanner: &mut yara_x::Scanner,
     probe: &hearth_probe::ProbeEngine,
 ) -> io::Result<Evidence> {
-    if scanner
-        .scan(buf)
-        .map_err(io::Error::other)?
-        .matching_rules()
-        .next()
-        .is_some()
-    {
+    let (is_test_sig, yara) = gate::scan_yara_windowed(buf, scanner)?;
+    if is_test_sig || yara {
         return Ok(Evidence::Review);
     }
     let verdict = probe.scan_bytes("", buf);
@@ -836,6 +831,48 @@ fn extract_nonzero_runs(buf: &[u8], gap_threshold: usize, max_runs: usize) -> Ve
     runs
 }
 
+fn compact_nonzero_runs(buf: &[u8], gap_threshold: usize) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    let n = buf.len();
+    let mut need_sep = false;
+    while i < n {
+        let Some(rel) = buf.get(i..).and_then(|s| s.iter().position(|&b| b != 0)) else {
+            break;
+        };
+        let start = i + rel;
+        let mut pos = start;
+        let mut last_nz = start;
+        let mut zero_run = 0usize;
+        while pos < n {
+            if buf.get(pos) == Some(&0) {
+                zero_run += 1;
+                if zero_run >= gap_threshold {
+                    break;
+                }
+            } else {
+                zero_run = 0;
+                last_nz = pos;
+            }
+            pos += 1;
+        }
+        let end = last_nz.saturating_add(1);
+        if let Some(span) = buf.get(start..end) {
+            let add = span.len().saturating_add(usize::from(need_sep));
+            if out.try_reserve(add).is_err() {
+                return None;
+            }
+            if need_sep {
+                out.push(b'\n');
+            }
+            out.extend_from_slice(span);
+            need_sep = true;
+        }
+        i = pos;
+    }
+    Some(out)
+}
+
 fn scan_oversized_chunk(
     chunk: &[u8],
     sample_digest: [u8; 32],
@@ -851,7 +888,9 @@ fn scan_oversized_chunk(
         let head_sample = chunk.get(..chunk.len().min(2048)).unwrap_or(chunk);
         let head_nuls = head_sample.iter().filter(|&&b| b == 0).count();
         if head_nuls.saturating_mul(2) > head_sample.len() {
-            for (start, end) in extract_nonzero_runs(chunk, 4096, 8) {
+            const MAX_RUNS: usize = 8;
+            let runs = extract_nonzero_runs(chunk, 4096, MAX_RUNS);
+            for &(start, end) in &runs {
                 if let Some(sub) = chunk.get(start..end) {
                     let ev = if gate_mode {
                         gate::grade_oversized_window(sub, sample_digest, scanner, probe)?
@@ -861,6 +900,35 @@ fn scan_oversized_chunk(
                     merge_evidence(best, ev);
                     if is_terminal_evidence(*best, gate_mode) {
                         return Ok(());
+                    }
+                }
+            }
+            if runs.len() == MAX_RUNS {
+                let last_end = runs.last().map(|&(_, e)| e).unwrap_or(0);
+                if let Some(tail_rel) = chunk.get(last_end..).and_then(|s| s.iter().position(|&b| b != 0)) {
+                    let rem_start = last_end.saturating_add(tail_rel);
+                    if let Some(rem_slice) = chunk.get(rem_start..) {
+                        let ev = if gate_mode {
+                            gate::grade_oversized_window(rem_slice, sample_digest, scanner, probe)?
+                        } else {
+                            scan_non_gate_window(rem_slice, scanner, probe)?
+                        };
+                        merge_evidence(best, ev);
+                        if is_terminal_evidence(*best, gate_mode) {
+                            return Ok(());
+                        }
+                        if let Some(compacted) = compact_nonzero_runs(rem_slice, 4096) {
+                            if !compacted.is_empty() && compacted.len() < rem_slice.len() {
+                                let cev = if gate_mode {
+                                    gate::grade_oversized_window(&compacted, sample_digest, scanner, probe)?
+                                } else {
+                                    scan_non_gate_window(&compacted, scanner, probe)?
+                                };
+                                merge_evidence(best, cev);
+                            }
+                        } else {
+                            merge_evidence(best, Evidence::Incomplete);
+                        }
                     }
                 }
             }
@@ -1600,6 +1668,82 @@ end
             ),
             "17 MiB ELF with stealer strings at offset 14 MiB must be detected, got {:?}",
             out2
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn h12_nonzero_runs_saturation_past_36k_still_detects_payload() -> io::Result<()> {
+        let rules = yara_x::compile(RULES).unwrap();
+        let mut scanner = yara_x::Scanner::new(&rules);
+        let probe = hearth_probe::ProbeEngine::new();
+
+        let make_saturated = |payload: &[u8]| {
+            let mut chunk = vec![0u8; 4096];
+            for _ in 0..9 {
+                chunk.extend_from_slice(b"DECOY___");
+                chunk.resize(chunk.len() + 4096, 0u8);
+            }
+            chunk.extend_from_slice(payload);
+            chunk.resize(chunk.len() + 4096, 0u8);
+            chunk
+        };
+
+        let c_eicar = make_saturated(b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE!\n");
+        let mut best_eicar = Evidence::Clear;
+        scan_oversized_chunk(&c_eicar, [0u8; 32], &mut scanner, &probe, true, &mut best_eicar)?;
+        assert_eq!(
+            best_eicar,
+            Evidence::TestSignature,
+            "EICAR past 8 NUL-separated decoy runs (>36 KiB) must be detected"
+        );
+
+        let c_ssh = make_saturated(b"\nHost *\n    ProxyCommand /bin/sh -c \"/tmp/.ssh_helper && nc %h %p\"\n");
+        let mut best_ssh = Evidence::Clear;
+        scan_oversized_chunk(&c_ssh, [0u8; 32], &mut scanner, &probe, true, &mut best_ssh)?;
+        assert!(
+            matches!(best_ssh, Evidence::High { .. }),
+            "SSH ProxyCommand past 8 NUL-separated decoy runs (>36 KiB) must return High, got {:?}",
+            best_ssh
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn mscan5_windowed_yara_fires_for_300k_file_under_16mib() -> io::Result<()> {
+        use std::os::fd::FromRawFd;
+        let rules = yara_x::compile(RULES).unwrap();
+        let mut scanner = yara_x::Scanner::new(&rules);
+        let probe = hearth_probe::ProbeEngine::new();
+
+        // script_python_pth_supply_chain requires `filesize < 256KB`.
+        // In a 300 KiB file, raw full-slice scanner.scan() misses it, while
+        // scan_yara_windowed() with 240 KiB sub-windows catches it.
+        let mut data = vec![b'#'; 300 * 1024];
+        data[..2].copy_from_slice(b"#!");
+        let payload = b"\nimport base64;exec(base64.b64decode('AAAA'))\n";
+        data[100..100 + payload.len()].copy_from_slice(payload);
+        assert!(matched_names(&mut scanner, &data).is_empty(), "full-slice scan should miss 300 KiB file");
+
+        let raw = unsafe { libc::memfd_create(c"mscan5-300k".as_ptr(), libc::MFD_CLOEXEC) };
+        assert!(raw >= 0);
+        let f = unsafe { File::from_raw_fd(raw) };
+        f.write_all_at(&data, 0)?;
+
+        let r_non_gate = OwnedFd::from(File::open(format!("/proc/self/fd/{raw}"))?);
+        assert_eq!(
+            inspect(r_non_gate, &mut scanner, &probe, None)?,
+            InspectOutcome::Evidence(Evidence::Review),
+            "non-gate mode must detect 300 KiB file via scan_yara_windowed"
+        );
+
+        let mut cache = gate::Cache::default();
+        let r_gate = OwnedFd::from(File::open(format!("/proc/self/fd/{raw}"))?);
+        let out_gate = inspect(r_gate, &mut scanner, &probe, Some((&mut cache, 1)))?;
+        assert!(
+            matches!(out_gate, InspectOutcome::Evidence(Evidence::Review | Evidence::High { .. })),
+            "gate mode must detect 300 KiB file via scan_yara_windowed, got {:?}",
+            out_gate
         );
         Ok(())
     }

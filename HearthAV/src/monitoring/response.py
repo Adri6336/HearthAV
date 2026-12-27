@@ -673,6 +673,8 @@ def drain(log, engine, ids, current=None):
         for ident in ids:
             try:
                 handle(log, engine, ident, current=current)
+            except DefinitionsChanged:
+                raise
             except (ValueError, OSError, RuntimeError, sqlite3.Error, RecursionError):
                 failed = True
                 with log.db as db:

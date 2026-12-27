@@ -86,7 +86,7 @@ class ProcessTelemetry(unittest.TestCase):
 
     def setUp(self):
         self.reviews = []
-        self.p = b.Processes(lambda *args: self.reviews.append(args), [])
+        self.p = b.Processes(lambda *args, **_kw: self.reviews.append(args), [])
         self.p.baseline = adaptive.Baseline()
 
     def probe(self, counters=IO, maps=MAP, threads=b"1", hits=None):

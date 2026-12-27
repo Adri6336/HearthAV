@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Create, verify or recover a detached Documents snapshot into a fresh review directory."""
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import datetime
 import hashlib
 import json
@@ -210,11 +210,12 @@ class Inventory:
                         if output is None:
                             private(st, 0o700 if is_dir else 0o600)
                         if is_dir:
-                            self.record(key, type="directory")
                             if output is None:
+                                self.record(key, type="directory")
                                 self.walk(src, None, key + "/", depth+1)
                             else:
                                 with fresh_dir(output, entry.name) as child:
+                                    self.record(key, type="directory")
                                     self.walk(src, child, key + "/", depth+1)
                         else:
                             if st.st_size > MAX_FILE or self.total + st.st_size > MAX_TOTAL:
@@ -225,14 +226,19 @@ class Inventory:
                                 if free.f_bavail * free.f_frsize < st.st_size + self.metadata + 2*1024**2:
                                     self.gap(key, "Insufficient space")
                                     continue
-                            self.total += st.st_size
                             if output is None:
                                 digest = transfer(src, st.st_size)
                             else:
                                 with opened(entry.name, NEW, output) as dst:
-                                    private(os.fstat(dst), 0o600)
-                                    digest = transfer(src, st.st_size, dst)
-                                    os.fsync(dst)
+                                    try:
+                                        private(os.fstat(dst), 0o600)
+                                        digest = transfer(src, st.st_size, dst)
+                                        os.fsync(dst)
+                                    except (OSError, ValueError):
+                                        with suppress(OSError):
+                                            os.unlink(entry.name, dir_fd=output)
+                                        raise
+                            self.total += st.st_size
                             self.files += 1
                             self.record(key, type="file", bytes=st.st_size, sha256=digest)
                         if not unchanged(root, entry.name, src, st):

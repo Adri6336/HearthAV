@@ -274,7 +274,7 @@ impl XdpSample {
             payload,
         };
         if sample.ts == 0
-            || !matches!(sample.protocol, 0 | 1 | 6 | 17 | 58)
+            || !matches!(sample.protocol, 0 | 1 | 6 | 17 | 43 | 44 | 51 | 58 | 60)
             || sample.payload_len > (1 << 20)
             || ((sample.xdp_flags & XDP_MAPPED_V6) == 0
                 && (sample.remote.to_canonical() != sample.remote
@@ -478,5 +478,38 @@ mod tests {
         assert!(XdpSample::decode(&mapped).is_err());
         mapped[64..66].copy_from_slice(&XDP_MAPPED_V6.to_le_bytes());
         assert!(XdpSample::decode(&mapped).is_ok());
+    }
+
+    #[test]
+    fn decodes_ipv6_ext_header_protocols_and_rejects_unknown() {
+        let make = |protocol: u8, flags: u16| {
+            let mut raw = vec![0u8; XDP_RECORD];
+            raw[0..8].copy_from_slice(&123u64.to_le_bytes());
+            raw[8..24].copy_from_slice(
+                &std::net::Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 2).octets(),
+            );
+            raw[24..40].copy_from_slice(
+                &std::net::Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1).octets(),
+            );
+            raw[64..66].copy_from_slice(&flags.to_le_bytes());
+            raw[66..68].copy_from_slice(&1u16.to_le_bytes());
+            raw[68] = protocol;
+            raw[69] = 10;
+            raw[71] = 1;
+            raw
+        };
+
+        let rh0 = XdpSample::decode(&make(43, XDP_RH0)).unwrap();
+        assert_eq!((rh0.protocol, rh0.xdp_flags), (43, XDP_RH0));
+        let tiny = XdpSample::decode(&make(44, XDP_TINY_FRAG)).unwrap();
+        assert_eq!((tiny.protocol, tiny.xdp_flags), (44, XDP_TINY_FRAG));
+        let overflow = XdpSample::decode(&make(60, XDP_EXT_OVERFLOW)).unwrap();
+        assert_eq!((overflow.protocol, overflow.xdp_flags), (60, XDP_EXT_OVERFLOW));
+        assert!(XdpSample::decode(&make(0, XDP_EXT_OVERFLOW)).is_ok());
+        assert!(XdpSample::decode(&make(51, XDP_EXT_OVERFLOW)).is_ok());
+
+        for bad in [99u8, 255u8] {
+            assert!(XdpSample::decode(&make(bad, 0)).is_err(), "protocol {bad}");
+        }
     }
 }

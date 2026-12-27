@@ -350,17 +350,9 @@ def synthesize_structural_entry(exe_path: str) -> VocabEntry:
             source="T4_unreadable",
             category="unknown",
         )
+    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
     try:
-        st = os.stat(raw_path)
-        if st.st_size > _MAX_STRUCTURAL_BYTES:
-            return VocabEntry(
-                name=name,
-                summary="Large unindexed program file not listed in local package records.",
-                tier="E3",
-                source="T3_large_file",
-                category="binary",
-            )
-        data = Path(raw_path).read_bytes()
+        fd = os.open(raw_path, flags)
     except OSError:
         return VocabEntry(
             name=name,
@@ -369,6 +361,51 @@ def synthesize_structural_entry(exe_path: str) -> VocabEntry:
             source="T4_perm",
             category="unknown",
         )
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            return VocabEntry(
+                name=name,
+                summary="Could not read this program file because it is not a regular file.",
+                tier="E4",
+                source="T4_unreadable",
+                category="unknown",
+            )
+        if st.st_size > _MAX_STRUCTURAL_BYTES:
+            return VocabEntry(
+                name=name,
+                summary="Large unindexed program file not listed in local package records.",
+                tier="E3",
+                source="T3_large_file",
+                category="binary",
+            )
+        chunks: list[bytes] = []
+        total = 0
+        while total <= _MAX_STRUCTURAL_BYTES:
+            part = os.read(fd, min(65536, _MAX_STRUCTURAL_BYTES + 1 - total))
+            if not part:
+                break
+            chunks.append(part)
+            total += len(part)
+        if total > _MAX_STRUCTURAL_BYTES:
+            return VocabEntry(
+                name=name,
+                summary="Large unindexed program file not listed in local package records.",
+                tier="E3",
+                source="T3_large_file",
+                category="binary",
+            )
+        data = b"".join(chunks)
+    except OSError:
+        return VocabEntry(
+            name=name,
+            summary="Could not read this program file due to permission limits.",
+            tier="E4",
+            source="T4_perm",
+            category="unknown",
+        )
+    finally:
+        os.close(fd)
 
     if data.startswith(b"#!"):
         shebang = data.split(b"\n", 1)[0].decode("utf-8", errors="replace")[2:].strip()

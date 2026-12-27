@@ -201,7 +201,7 @@ impl Ledger {
             || action.len() > 64
             || !action
                 .bytes()
-                .all(|b| b.is_ascii_lowercase() || b"._".contains(&b))
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._".contains(&b))
         {
             return Err(Error::InvalidQuery);
         }
@@ -355,6 +355,23 @@ mod tests {
             .map_err(|_| io::Error::other("unexpected mac length"))?;
         assert!(verify_hmac_sha256(key, &raw, &mac));
         let _ = fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn mesh_actions_with_digits_commit_and_verify() -> Result<()> {
+        let mut ledger = Ledger::open(Path::new(":memory:"))?;
+        for action in [
+            "mesh.r3_corroborated_stasis",
+            "mesh.r3_cluster_swarm",
+            "mesh.r4_corroborated_heal",
+            "mesh.r5_crossview_offline",
+        ] {
+            ledger.add(action, serde_json::json!({"ok": true}))?;
+        }
+        ledger.verify()?;
+        let proof = ledger.proof()?;
+        assert_eq!(proof.len(), 40 + 4 * 32);
         Ok(())
     }
 }

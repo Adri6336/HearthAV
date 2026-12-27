@@ -83,7 +83,7 @@ fn ml_artifact_scanners_handle_benign_and_malformed_synthetic_inputs() {
     let mut st_buf = (hdr.len() as u64).to_le_bytes().to_vec();
     st_buf.extend_from_slice(hdr);
     st_buf.extend_from_slice(&[0u8; 16]);
-    let st_res = ml_artifacts::scan_safetensors_header(&st_buf, 1024);
+    let st_res = ml_artifacts::scan_safetensors_header(&st_buf, 1024, None);
     assert!(st_res.parsed_header);
     assert!(st_res.findings.iter().any(|f| f.code == "ml.safetensors.span_overlap"));
 

@@ -256,9 +256,16 @@ class HomeostaticReflex:
         cg = Path(cgroup_path)
         if not cg.is_dir() or cg.is_symlink():
             return None
-        if self.esys_guard.is_protected_cgroup(cg):
+        try:
+            cg_root = self.cgroup_root.resolve(strict=False)
+            cg_res = cg.resolve(strict=True)
+            if cg_res == cg_root or not cg_res.is_relative_to(cg_root):
+                return None
+        except OSError:
             return None
-        return cg
+        if self.esys_guard.is_protected_cgroup(cg_res):
+            return None
+        return cg_res
 
     def throttle_m1(
         self,

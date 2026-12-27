@@ -70,7 +70,7 @@ class Correlation(unittest.TestCase):
         self.assertFalse(self.p.pending)
         self.probe(50, secret=True)
         self.probe(51, socket=True)
-        self.emit.assert_called_once_with("review", PYTHON[2], b.CREDENTIAL_THEN_TCP + " (PID 23)")
+        self.emit.assert_called_once_with("review", PYTHON[2], b.CREDENTIAL_THEN_TCP + " (PID 23)", rule_id="process.credential_then_tcp")
         self.assertEqual(self.p.stats["credential_then_tcp"], 1)
         self.assertTrue(all(not call.args[3] for call in self.p.baseline.score.call_args_list))
         self.assertEqual(audit.classify("review", self.emit.call_args.args[2]),
@@ -79,7 +79,7 @@ class Correlation(unittest.TestCase):
     def test_mapping_can_disappear_before_tcp(self):
         self.probe(1, NATIVE, hits=True)
         self.probe(3, NATIVE, socket=True)
-        self.emit.assert_called_once_with("review", NATIVE[2], b.MAPPING_THEN_TCP + " (PID 23)")
+        self.emit.assert_called_once_with("review", NATIVE[2], b.MAPPING_THEN_TCP + " (PID 23)", rule_id="process.mapping_then_tcp")
         self.assertEqual(self.p.stats["mapping_then_tcp"], 1)
         self.assertEqual(audit.classify("review", self.emit.call_args.args[2])[1], "process.mapping_then_tcp")
 
@@ -87,14 +87,14 @@ class Correlation(unittest.TestCase):
         self.probe(1, secret=True)
         self.probe(2, secret=True, socket=True)
         self.probe(3, socket=True)
-        self.emit.assert_called_once_with("review", PYTHON[2], inspection.CREDENTIAL_TCP + " (PID 23)")
+        self.emit.assert_called_once_with("review", PYTHON[2], inspection.CREDENTIAL_TCP + " (PID 23)", rule_id="process.remote_credentials")
         self.assertFalse(self.p.pending)
 
     def test_cues_expire_independently_including_suspend(self):
         self.probe(10, secret=True)
         self.probe(38, hits=True)
         self.probe(41, socket=True)
-        self.emit.assert_called_once_with("review", PYTHON[2], b.MAPPING_THEN_TCP + " (PID 23)")
+        self.emit.assert_called_once_with("review", PYTHON[2], b.MAPPING_THEN_TCP + " (PID 23)", rule_id="process.mapping_then_tcp")
         self.emit.reset_mock()
         self.probe(50, secret=True)
         self.probe(80.001, socket=True)
@@ -133,7 +133,7 @@ class Correlation(unittest.TestCase):
         self.probe(1, fd_gap=True)
         self.probe(2, socket=True, secret=True, tcp_gap=True)
         self.p.baseline.score.assert_not_called()
-        self.emit.assert_called_once_with("review", PYTHON[2], inspection.CREDENTIAL_TCP + " (PID 23)")
+        self.emit.assert_called_once_with("review", PYTHON[2], inspection.CREDENTIAL_TCP + " (PID 23)", rule_id="process.remote_credentials")
 
     def test_pending_limit_and_disable(self):
         for n in range(b.CONTEXT_LIMIT + 1):
@@ -194,7 +194,7 @@ class Correlation(unittest.TestCase):
         self.assertEqual(self.p.stats["inspected"], 36)
         self.assertEqual(self.p.stats["followups"], 1)
         self.assertEqual(self.p.cursor, 35)
-        self.emit.assert_called_once_with("review", PYTHON[2], b.CREDENTIAL_THEN_TCP + " (PID 1)")
+        self.emit.assert_called_once_with("review", PYTHON[2], b.CREDENTIAL_THEN_TCP + " (PID 1)", rule_id="process.credential_then_tcp")
 
     def test_descriptor_budget_and_rotation(self):
         seen = set()
@@ -273,7 +273,7 @@ class Correlation(unittest.TestCase):
              patch.object(b.os, "stat", return_value=SimpleNamespace(st_uid=os.getuid())), \
              patch.object(b.time, "clock_gettime", return_value=10):
             self.p.dynamic(PYTHON, b"", set())
-        self.emit.assert_called_once_with("review", exe, inspection.PIPED_INTERPRETER + " (PID 23)")
+        self.emit.assert_called_once_with("review", exe, inspection.PIPED_INTERPRETER + " (PID 23)", rule_id="process.piped_interpreter")
         self.assertFalse(self.p.baseline.score.call_args.args[3])
 
 

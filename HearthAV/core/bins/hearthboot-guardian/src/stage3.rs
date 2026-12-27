@@ -420,3 +420,57 @@ pub fn execute_stage3(
         gap_count: cv_rep.gap_count.saturating_add(pre_triangulate_gaps),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hearth_crossview::{sign_live_snapshot, SNAPSHOT_SCHEMA};
+
+    #[test]
+    fn test_stage3_fails_closed_when_hmac_snapshot_has_no_verify_key() {
+        let key = b"0123456789abcdef0123456789abcdef";
+        let body = serde_json::json!({
+            "schema": SNAPSHOT_SCHEMA,
+            "snap_seq": 1,
+            "prev_snap_sha256": "0".repeat(64),
+            "utc_epoch_ns": 1_700_000_500_000_000_000u64,
+            "quiesced": true,
+            "live_claims": {"efi_secure_boot": 1},
+            "tier_a_inventory": []
+        });
+        let Ok(signed) = sign_live_snapshot(&body, key, "HMAC-SHA256-LSK", "0x81000042") else {
+            panic!("sign failed");
+        };
+        let Ok(raw) = serde_json::to_vec(&signed) else {
+            panic!("serialize failed");
+        };
+        let tmp = std::env::temp_dir().join(format!("hearth_stage3_h41_{}.json", std::process::id()));
+        assert!(std::fs::write(&tmp, &raw).is_ok());
+
+        let v_off = OfflineView::default();
+        let v_pkg = PkgView::new();
+        let mut queue = PrioritizedFindingQueue::default();
+        let summary = execute_stage3(
+            Some(&v_off),
+            &v_pkg,
+            None,
+            Some(&tmp),
+            None,
+            None,
+            true,
+            None,
+            None,
+            None,
+            &mut queue,
+        );
+        let _ = std::fs::remove_file(&tmp);
+
+        assert_eq!(summary.live_snapshot_valid, Some(false));
+        assert_eq!(summary.verdict.as_deref(), Some("HIGH_RISK"));
+        let all = queue.all_findings(false);
+        assert!(
+            all.iter().any(|f| f.code == "CV_SNAPSHOT_SIG_UNVERIFIED"),
+            "expected CV_SNAPSHOT_SIG_UNVERIFIED in queue, got {all:?}"
+        );
+    }
+}

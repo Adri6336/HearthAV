@@ -1086,7 +1086,8 @@ pub fn analyze_pe32_efi(ctx: &mut ScanContext, data: &[u8], file_path: &str) {
                                 sec_dir_off,
                                 sec_dir_size,
                             );
-                            if computed_digest != embedded_digest {
+                            let digest_matched = computed_digest == embedded_digest;
+                            if !digest_matched {
                                 let mut ev = Map::new();
                                 ev.insert("path".to_string(), Value::from(file_path));
                                 ev.insert("algorithm".to_string(), Value::from(alg.name()));
@@ -1102,6 +1103,41 @@ pub fn analyze_pe32_efi(ctx: &mut ScanContext, data: &[u8], file_path: &str) {
                                     None,
                                 );
                             }
+                            let mut chain_ev = Map::new();
+                            chain_ev.insert("path".to_string(), Value::from(file_path));
+                            chain_ev.insert("algorithm".to_string(), Value::from(alg.name()));
+                            chain_ev.insert("digest_matched".to_string(), Value::from(digest_matched));
+                            chain_ev.insert("crypto_verified".to_string(), Value::from(false));
+                            ctx.add_finding(
+                                "EFI_SIGNATURE_UNVERIFIED_CHAIN",
+                                Severity::Medium,
+                                "pe32",
+                                format!(
+                                    "Authenticode PKCS#7 certificate chain in {file_path} was not cryptographically verified against trusted UEFI db/PK ({} digest {})",
+                                    alg.name(),
+                                    if digest_matched { "matched" } else { "mismatched" }
+                                ),
+                                chain_ev,
+                                &["EFI_SIGNATURE_NOT_CRYPTO_VERIFIED"],
+                                None,
+                            );
+                        } else {
+                            let mut ev = Map::new();
+                            ev.insert("path".to_string(), Value::from(file_path));
+                            ev.insert("cert_len".to_string(), Value::from(cert_der.len() as u64));
+                            ev.insert("sha256".to_string(), Value::from(sha256_hex(cert_der)));
+                            ev.insert("crypto_verified".to_string(), Value::from(false));
+                            ctx.add_finding(
+                                "EFI_SIGNATURE_DIGEST_MISSING",
+                                Severity::High,
+                                "pe32",
+                                format!(
+                                    "Authenticode DER container in {file_path} lacks a valid SpcIndirectDataContent PE digest; signature cannot be verified"
+                                ),
+                                ev,
+                                &["EFI_SIGNATURE_UNVERIFIED_CHAIN"],
+                                None,
+                            );
                         }
                     }
                 }
@@ -1259,5 +1295,73 @@ pub fn analyze_pe32_efi(ctx: &mut ScanContext, data: &[u8], file_path: &str) {
                 tail,
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn put_u16(buf: &mut [u8], off: usize, v: u16) {
+        if let Some(s) = buf.get_mut(off..off.saturating_add(2)) {
+            s.copy_from_slice(&v.to_le_bytes());
+        }
+    }
+
+    fn put_u32(buf: &mut [u8], off: usize, v: u32) {
+        if let Some(s) = buf.get_mut(off..off.saturating_add(4)) {
+            s.copy_from_slice(&v.to_le_bytes());
+        }
+    }
+
+    #[test]
+    fn test_pe32_authenticode_der_stub_emits_digest_missing() {
+        // Minimal valid PE32+ EFI image with a valid ASN.1 DER stub: SEQUENCE { NULL } (30 02 05 00).
+        let cert_der = [0x30u8, 0x02, 0x05, 0x00];
+        let win_cert_len = 8u32 + cert_der.len() as u32;
+        let sec_dir_off = 0x200usize;
+        let mut pe = vec![0u8; sec_dir_off + 16];
+
+        // DOS header + e_lfanew = 0x80
+        if let Some(s) = pe.get_mut(0..2) {
+            s.copy_from_slice(b"MZ");
+        }
+        put_u32(&mut pe, 0x3C, 0x80);
+
+        // PE signature + COFF header (AMD64, 1 section, OptionalHeader size 0xF0)
+        if let Some(s) = pe.get_mut(0x80..0x84) {
+            s.copy_from_slice(b"PE\0\0");
+        }
+        put_u16(&mut pe, 0x84, 0x8664); // IMAGE_FILE_MACHINE_AMD64
+        put_u16(&mut pe, 0x86, 1); // NumberOfSections
+        put_u16(&mut pe, 0x94, 0xF0); // SizeOfOptionalHeader
+
+        // OptionalHeader PE32+ at 0x98
+        put_u16(&mut pe, 0x98, 0x020B); // PE32+ magic
+        put_u32(&mut pe, 0x98 + 16, 0x1000); // AddressOfEntryPoint
+        put_u32(&mut pe, 0x98 + 56, 0x2000); // SizeOfImage
+        put_u32(&mut pe, 0x98 + 60, 0x200); // SizeOfHeaders
+        put_u16(&mut pe, 0x98 + 68, 10); // IMAGE_SUBSYSTEM_EFI_APPLICATION
+        put_u32(&mut pe, 0x98 + 108, 16); // NumberOfRvaAndSizes
+        // DataDirectory[4] (SECURITY) at OptionalHeader + 112 + 4*8 = 0x98 + 144
+        put_u32(&mut pe, 0x98 + 144, sec_dir_off as u32);
+        put_u32(&mut pe, 0x98 + 148, 16); // aligned WIN_CERTIFICATE region size
+
+        // WIN_CERTIFICATE header at sec_dir_off
+        put_u32(&mut pe, sec_dir_off, win_cert_len);
+        put_u16(&mut pe, sec_dir_off + 4, 0x0200); // WIN_CERT_REVISION_2_0
+        put_u16(&mut pe, sec_dir_off + 6, 0x0002); // WIN_CERT_TYPE_PKCS_SIGNED_DATA
+        if let Some(s) = pe.get_mut(sec_dir_off + 8..sec_dir_off + 8 + cert_der.len()) {
+            s.copy_from_slice(&cert_der);
+        }
+
+        let mut ctx = ScanContext::new("stub_sig.efi", pe.len() as u64);
+        analyze_pe32_efi(&mut ctx, &pe, "/EFI/BOOT/STUB_SIG.EFI");
+
+        let codes: Vec<&str> = ctx.findings.iter().map(|f| f.code.as_str()).collect();
+        assert!(
+            codes.contains(&"EFI_SIGNATURE_DIGEST_MISSING"),
+            "expected EFI_SIGNATURE_DIGEST_MISSING for SEQUENCE {{ NULL }} stub, got {codes:?}"
+        );
     }
 }

@@ -29,6 +29,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import stat
 import time
 from typing import Any
@@ -53,6 +54,8 @@ from hearthshell_url_policy import (
     check_web_reputation_blocklist as _check_web_reputation_blocklist,
     classify_url_offline,
     redact_url_for_display,
+    safe_url_port,
+    safe_urlsplit,
     summarize_url_provenance,
 )
 
@@ -135,9 +138,11 @@ def _single_https_get(
         if not ok:
             return {"ok": False, "error": err, "redirect_chain": redirect_chain}
 
-        parsed = urllib.parse.urlsplit(current)
+        parsed = safe_urlsplit(current)
+        if parsed is None:
+            return {"ok": False, "error": "Malformed URL.", "redirect_chain": redirect_chain}
         host = (parsed.hostname or "").lower()
-        port = parsed.port or 443
+        port = safe_url_port(parsed) or 443
         req_path = parsed.path or "/"
         if parsed.query:
             req_path += "?" + parsed.query
@@ -325,22 +330,137 @@ def _dsse_pae(payload_type: str, payload: bytes) -> bytes:
     )
 
 
-def _openssl_verify_cert_sig(cert_pem: bytes, message: bytes, sig_bytes: bytes) -> tuple[bool, str]:
-    """Verify a signature against an X.509 certificate's public key using `/usr/bin/openssl`."""
+def _parse_openssl_cert_time(val: str) -> int | None:
+    """Parse an OpenSSL `notBefore`/`notAfter` UTC timestamp string into Unix epoch seconds."""
+    import calendar
+    s = " ".join(val.strip().split())
+    for fmt in ("%b %d %H:%M:%S %Y %Z", "%b %d %H:%M:%S %Y"):
+        try:
+            st = time.strptime(s, fmt)
+            return int(calendar.timegm(st))
+        except ValueError:
+            continue
+    return None
+
+
+def _extract_x509_claims(cert_pem: bytes, tdir: Path) -> dict[str, Any]:
+    """Extract issuer, SAN, and validity timestamps directly from a verified X.509 certificate."""
+    import subprocess
+    cert_f = tdir / "cert.pem"
+    res = subprocess.run(
+        ["/usr/bin/openssl", "x509", "-in", str(cert_f), "-noout", "-dates", "-text"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        env=_CLEAN_OPENSSL_ENV, cwd="/", timeout=5, check=True,
+    )
+    txt = res.stdout.decode("utf-8", errors="replace")
+    not_before: int | None = None
+    not_after: int | None = None
+    san = ""
+    issuer = ""
+    lines = txt.splitlines()
+    for idx, line in enumerate(lines):
+        ls = line.strip()
+        if ls.startswith("notBefore="):
+            not_before = _parse_openssl_cert_time(ls.split("=", 1)[1])
+        elif ls.startswith("notAfter="):
+            not_after = _parse_openssl_cert_time(ls.split("=", 1)[1])
+        elif "X509v3 Subject Alternative Name:" in ls and idx + 1 < len(lines):
+            san_line = lines[idx + 1].strip()
+            for part in san_line.split(","):
+                p = part.strip()
+                if p.startswith("URI:"):
+                    san = p[4:].strip()
+                    break
+                if not san and (p.startswith("email:") or p.startswith("DNS:")):
+                    san = p.split(":", 1)[1].strip()
+        elif (
+            ("1.3.6.1.4.1.57264.1.8:" in ls or "1.3.6.1.4.1.57264.1.1:" in ls)
+            and idx + 1 < len(lines)
+            and not issuer
+        ):
+            nxt = lines[idx + 1].strip()
+            # OpenSSL prints DER UTF8String/IA5String either directly or prefixed with `..` / `.`.
+            m_url = re.search(r"https?://[^\s,]+", nxt)
+            if m_url:
+                issuer = m_url.group(0).strip()
+            elif nxt:
+                issuer = nxt.lstrip(".").strip()
+    return {
+        "issuer": issuer,
+        "san": san,
+        "not_before": not_before,
+        "not_after": not_after,
+    }
+
+
+def _resolve_fulcio_ca_pem(
+    trusted_ca_pem: bytes | None,
+    ca_bundle_path: Path | None,
+) -> bytes | None:
+    """Resolve an explicit or pinned Fulcio root CA bundle; never trust self-signed certs."""
+    if trusted_ca_pem:
+        return bytes(trusted_ca_pem)
+    candidates: list[Path] = []
+    if ca_bundle_path is not None:
+        candidates.append(ca_bundle_path)
+    candidates.extend((
+        Path("/usr/share/hearthav/fulcio.pem"),
+        Path("/usr/share/hearthav/sigstore/fulcio_v1.crt.pem"),
+    ))
+    for p in candidates:
+        try:
+            if p.is_file():
+                data = p.read_bytes()
+                if b"-----BEGIN CERTIFICATE-----" in data:
+                    return data
+        except OSError:
+            continue
+    return None
+
+
+def _openssl_verify_cert_chain_and_sig(
+    cert_pem: bytes,
+    message: bytes,
+    sig_bytes: bytes,
+    *,
+    ca_pem: bytes,
+    chain_pems: list[bytes] | None = None,
+) -> tuple[bool, str, dict[str, Any]]:
+    """Verify leaf X.509 cert against trusted Fulcio CA, extract cert claims, and verify DSSE sig."""
     import subprocess
     import tempfile
     if not Path("/usr/bin/openssl").is_file():
-        return False, "OpenSSL verifier unavailable."
+        return False, "OpenSSL verifier unavailable.", {}
     try:
         with tempfile.TemporaryDirectory() as td:
             tdir = Path(td)
             cert_f = tdir / "cert.pem"
+            ca_f = tdir / "ca.pem"
             pub_f = tdir / "pub.pem"
             msg_f = tdir / "msg.bin"
             sig_f = tdir / "sig.bin"
             cert_f.write_bytes(cert_pem)
+            ca_f.write_bytes(ca_pem)
             msg_f.write_bytes(message)
             sig_f.write_bytes(sig_bytes)
+
+            verify_cmd = ["/usr/bin/openssl", "verify", "-CAfile", str(ca_f)]
+            if chain_pems:
+                untrusted_f = tdir / "chain.pem"
+                untrusted_f.write_bytes(b"\n".join(chain_pems) + b"\n")
+                verify_cmd.extend(["-untrusted", str(untrusted_f)])
+            verify_cmd.append(str(cert_f))
+
+            v_res = subprocess.run(
+                verify_cmd,
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                env=_CLEAN_OPENSSL_ENV, cwd="/", timeout=5, check=False,
+            )
+            if v_res.returncode != 0:
+                return False, "Fulcio X.509 certificate chain validation failed (untrusted or self-signed certificate).", {}
+
+            claims = _extract_x509_claims(cert_pem, tdir)
+
             pub_res = subprocess.run(
                 ["/usr/bin/openssl", "x509", "-in", str(cert_f), "-pubkey", "-noout"],
                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -352,9 +472,19 @@ def _openssl_verify_cert_sig(cert_pem: bytes, message: bytes, sig_bytes: bytes) 
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 env=_CLEAN_OPENSSL_ENV, cwd="/", timeout=5, check=True,
             )
-            return True, "verified"
+            return True, "verified", claims
     except (OSError, subprocess.SubprocessError):
-        return False, "Cryptographic signature verification against certificate public key failed."
+        return False, "Cryptographic signature verification against certificate public key failed.", {}
+
+
+def _der_or_pem_to_pem(raw: bytes) -> bytes:
+    if b"-----BEGIN CERTIFICATE-----" in raw:
+        return raw
+    return (
+        b"-----BEGIN CERTIFICATE-----\n"
+        + base64.encodebytes(raw)
+        + b"-----END CERTIFICATE-----\n"
+    )
 
 
 def verify_sigstore_bundle(
@@ -363,7 +493,9 @@ def verify_sigstore_bundle(
     *,
     expected_issuer: str | None = None,
     expected_san_prefix: str | None = None,
-    require_crypto_sig: bool = False,
+    require_crypto_sig: bool = True,
+    trusted_ca_pem: bytes | None = None,
+    ca_bundle_path: Path | None = None,
 ) -> dict[str, Any]:
     """Validate a Sigstore / GitHub Artifact Attestation / PEP 740 DSSE bundle (fail-closed)."""
     target_digest = artifact_sha256.strip().lower()
@@ -404,7 +536,7 @@ def verify_sigstore_bundle(
     if not digest_matched:
         return {"verified": False, "tier": "P1", "reason": "Attestation subject SHA-256 does NOT match downloaded artifact!"}
 
-    # 2. Extract Fulcio identity / OIDC issuer / Rekor log time
+    # 2. Extract Rekor log time & require Fulcio X.509 certificate chain verification
     vm = bundle.get("verificationMaterial") or {}
     tlog_entries = vm.get("tlogEntries") or []
     integrated_time: int | None = None
@@ -413,53 +545,47 @@ def verify_sigstore_bundle(
         if raw_t is not None and str(raw_t).isdigit():
             integrated_time = int(raw_t)
 
-    # Support either structured `certificateClaims` (for unit/offline attested envelopes)
-    # or raw PEM/DER X.509 certificate under `verificationMaterial.certificate.rawBytes`
-    claims = vm.get("certificateClaims") if isinstance(vm.get("certificateClaims"), dict) else {}
-    issuer = str(claims.get("issuer") or "")
-    san = str(claims.get("san") or "")
-    not_before = claims.get("notBefore")
-    not_after = claims.get("notAfter")
-
-    # Also check SLSA predicate builder/invocation metadata for repo identity
-    predicate = stmt.get("predicate") if isinstance(stmt.get("predicate"), dict) else {}
-    build_def = predicate.get("buildDefinition") if isinstance(predicate.get("buildDefinition"), dict) else {}
-    ext_params = build_def.get("externalParameters") if isinstance(build_def.get("externalParameters"), dict) else {}
-    wf_repo = str(
-        (ext_params.get("workflow") or {}).get("repository", "")
-        if isinstance(ext_params.get("workflow"), dict)
-        else ""
-    )
-    if not san and wf_repo:
-        san = wf_repo
-
-    # Verify cryptographic signature over DSSE PAE when cert rawBytes + signature are present
     cert_obj = vm.get("certificate") if isinstance(vm.get("certificate"), dict) else {}
     raw_cert_b64 = cert_obj.get("rawBytes")
     sigs = dsse.get("signatures") if isinstance(dsse.get("signatures"), list) else []
-    crypto_verified = False
-    if raw_cert_b64 and sigs and isinstance(sigs[0], dict) and sigs[0].get("sig"):
-        try:
-            cert_raw = base64.b64decode(str(raw_cert_b64), validate=True)
-            sig_raw = base64.b64decode(str(sigs[0]["sig"]), validate=True)
-            cert_pem = (
-                cert_raw
-                if b"-----BEGIN CERTIFICATE-----" in cert_raw
-                else (
-                    b"-----BEGIN CERTIFICATE-----\n"
-                    + base64.encodebytes(cert_raw)
-                    + b"-----END CERTIFICATE-----\n"
-                )
-            )
-            pae = _dsse_pae(payload_type, payload_bytes)
-            ok_sig, sig_err = _openssl_verify_cert_sig(cert_pem, pae, sig_raw)
-            if not ok_sig:
-                return {"verified": False, "tier": "P1", "reason": sig_err}
-            crypto_verified = True
-        except Exception:
-            return {"verified": False, "tier": "P1", "reason": "Invalid base64 certificate or DSSE signature."}
-    elif require_crypto_sig:
-        return {"verified": False, "tier": "P1", "reason": "Sigstore bundle missing verifiable certificate/signature bytes."}
+
+    ca_pem = _resolve_fulcio_ca_pem(trusted_ca_pem, ca_bundle_path)
+    if not (raw_cert_b64 and sigs and isinstance(sigs[0], dict) and sigs[0].get("sig")):
+        if require_crypto_sig:
+            return {"verified": False, "tier": "P1", "reason": "Sigstore bundle missing verifiable certificate/signature bytes."}
+        return {"verified": False, "tier": "P1", "reason": "Cannot assign P4/P5 without a verified Fulcio X.509 certificate and signature."}
+    if ca_pem is None:
+        return {"verified": False, "tier": "P1", "reason": "No pinned or provided Fulcio CA bundle available to validate X.509 certificate chain."}
+
+    chain_pems: list[bytes] = []
+    raw_chain = vm.get("x509CertificateChain") or vm.get("certificateChain") or {}
+    if isinstance(raw_chain, dict) and isinstance(raw_chain.get("certificates"), list):
+        for c_ent in raw_chain["certificates"]:
+            if isinstance(c_ent, dict) and c_ent.get("rawBytes"):
+                try:
+                    chain_pems.append(_der_or_pem_to_pem(base64.b64decode(str(c_ent["rawBytes"]), validate=True)))
+                except Exception:
+                    return {"verified": False, "tier": "P1", "reason": "Invalid base64 certificate in chain."}
+
+    try:
+        cert_raw = base64.b64decode(str(raw_cert_b64), validate=True)
+        sig_raw = base64.b64decode(str(sigs[0]["sig"]), validate=True)
+        cert_pem = _der_or_pem_to_pem(cert_raw)
+        pae = _dsse_pae(payload_type, payload_bytes)
+        ok_sig, sig_err, cert_claims = _openssl_verify_cert_chain_and_sig(
+            cert_pem, pae, sig_raw, ca_pem=ca_pem, chain_pems=chain_pems
+        )
+        if not ok_sig:
+            return {"verified": False, "tier": "P1", "reason": sig_err}
+    except Exception:
+        return {"verified": False, "tier": "P1", "reason": "Invalid base64 certificate or DSSE signature."}
+
+    # Extract issuer, SAN, and validity strictly from the VERIFIED X.509 certificate
+    # (NEVER trust unsigned JSON `verificationMaterial.certificateClaims`!)
+    issuer = str(cert_claims.get("issuer") or "")
+    san = str(cert_claims.get("san") or "")
+    not_before = cert_claims.get("not_before")
+    not_after = cert_claims.get("not_after")
 
     # 3. Enforce Rekor timestamp within Fulcio short-lived certificate window
     if integrated_time is not None and isinstance(not_before, int) and isinstance(not_after, int):
@@ -484,14 +610,15 @@ def verify_sigstore_bundle(
             "reason": f"Signer identity mismatch: got `{_safe(san, 100)}`, expected prefix `{_safe(expected_san_prefix, 100)}`.",
         }
     if not san:
-        return {"verified": False, "tier": "P1", "reason": "Sigstore attestation lacks verifiable signer identity (SAN/workflow)."}
+        return {"verified": False, "tier": "P1", "reason": "Verified X.509 certificate lacks verifiable SAN identity."}
 
     has_slsa = "slsa.dev/provenance" in str(stmt.get("predicateType", ""))
-    tier = "P5" if (has_slsa and crypto_verified) else "P4"
+    tier = "P5" if has_slsa else "P4"
     return {
         "verified": True,
         "tier": tier,
-        "crypto_verified": crypto_verified,
+        "crypto_verified": True,
+        "ca_chain_verified": True,
         "signer_identity": _safe(san, 140),
         "issuer": _safe(issuer, 120),
         "rekor_integrated_time": integrated_time,
@@ -605,9 +732,14 @@ def stage_verified_artifact(
 
 def build_pinned_command(staged_path: str, sha256: str, *, runner: str = "bash") -> str:
     """Generate a TOCTOU-immune hash-pinned command referencing the verified staged artifact."""
+    if "\n" in staged_path or "\r" in staged_path:
+        raise ValueError("Refusing staged path containing newline characters.")
+    if "\n" in sha256 or "\r" in sha256:
+        raise ValueError("Refusing SHA-256 digest containing newline characters.")
     safe_runner = runner if runner in ("sh", "bash", "python3") else "bash"
-    quoted = "'" + staged_path.replace("'", "'\"'\"'") + "'"
-    return f"sha256sum -c <<< '{sha256}  {staged_path}' && {safe_runner} {quoted}"
+    quoted = shlex.quote(staged_path)
+    quoted_sum = shlex.quote(f"{sha256}  {staged_path}")
+    return f"sha256sum -c <<< {quoted_sum} && {safe_runner} {quoted}"
 
 
 # ============================================================================
@@ -694,7 +826,8 @@ def inspect_remote_url(
         )
 
     # Inspect artifact content (binary/archive vs shell script)
-    fname = Path(urllib.parse.urlsplit(str(fetched.get("final_url", url))).path).name or "download.bin"
+    _fp = safe_urlsplit(str(fetched.get("final_url", url)))
+    fname = Path(_fp.path if _fp is not None else "").name or "download.bin"
     is_binary_or_archive = (
         raw_bytes.startswith((b"\x7fELF", b"PK\x03\x04", b"\x1f\x8b", b"BZh", b"\xfd7zXZ\x00", b"!<arch>\n"))
         or (len(raw_bytes) >= 265 and raw_bytes[257:262] == b"ustar")

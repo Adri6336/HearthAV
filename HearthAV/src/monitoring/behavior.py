@@ -869,9 +869,9 @@ class Processes:
     def _emit_process_review(self, base, exe, pid, reason, rule_id):
         ctx = _process_exe_context(base, exe, rule_id)
         if ctx:
-            self.emit("review", exe, reason + f" (PID {pid})", context=ctx)
+            self.emit("review", exe, reason + f" (PID {pid})", rule_id=rule_id, context=ctx)
         else:
-            self.emit("review", exe, reason + f" (PID {pid})")
+            self.emit("review", exe, reason + f" (PID {pid})", rule_id=rule_id)
 
     def __init__(self, emit, downloads):
         self.emit = emit
@@ -1285,7 +1285,21 @@ class Processes:
                 recent_startup = False
 
         pid_int = int(pid) if pid.isdigit() else -1
-        pid_attributed = attributed_pid is not None and pid_int == attributed_pid
+        if isinstance(attributed_pid, tuple) and len(attributed_pid) == 2:
+            ap_pid, ap_start = attributed_pid
+            raw_start = identity[1]
+            start_s = raw_start.decode("ascii", errors="ignore") if isinstance(raw_start, (bytes, bytearray)) else str(raw_start)
+            proc_start = int(start_s) if start_s.isdigit() else 0
+            pid_attributed = (
+                isinstance(ap_pid, int) and not isinstance(ap_pid, bool) and pid_int == ap_pid
+                and isinstance(ap_start, int) and not isinstance(ap_start, bool) and ap_start > 0
+                and proc_start == ap_start
+            )
+        else:
+            pid_attributed = (
+                isinstance(attributed_pid, int) and not isinstance(attributed_pid, bool)
+                and pid_int == attributed_pid
+            )
         ren_ch = rename_rate if (rename_rate > 0.0 and (pid_attributed or write_bytes > 0)) else 0.0
         ent_ch = entropy_shift if ren_ch > 0.0 else 0.0
         persist_ch = _proc_persist_write_touch(base) if write_bytes > 0 else 0.0

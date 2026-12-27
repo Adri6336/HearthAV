@@ -178,6 +178,20 @@ def _decode_printf_escapes(s: str) -> str:
     return "".join(out)
 
 
+def _safe_int_dec(raw: str, default: int | None = None, base: int = 10, max_digits: int = 18) -> int | None:
+    """Parse an untrusted integer token safely with bounded digit length."""
+    t = raw.strip()
+    if not t:
+        return default
+    digits = t[1:] if t[0] in ("+", "-") else t
+    if not digits or len(digits) > max_digits:
+        return default
+    try:
+        return int(t, base)
+    except ValueError:
+        return default
+
+
 def _emulate_printf(fmt: str, args: list[str]) -> str:
     """Emulate GNU printf format string application with width cap."""
     out: list[str] = []
@@ -199,7 +213,8 @@ def _emulate_printf(fmt: str, args: list[str]) -> str:
         if len(raw) >= 2 and raw[0] in ("'", '"'):
             return ord(raw[1])
         try:
-            return int(raw, 0)
+            v = _safe_int_dec(raw, default=0, base=0, max_digits=18)
+            return v if v is not None else 0
         except ValueError:
             return 0
 
@@ -214,8 +229,10 @@ def _emulate_printf(fmt: str, args: list[str]) -> str:
                 m = spec_re.match(fmt, i)
                 if m:
                     flags, w_str, p_str, conv = m.groups()
-                    width = min(int(w_str), MAX_PRINTF_WIDTH) if w_str else 0
-                    prec = min(int(p_str), MAX_PRINTF_WIDTH) if p_str else None
+                    w_val = _safe_int_dec(w_str, default=MAX_PRINTF_WIDTH) if w_str else 0
+                    p_val = _safe_int_dec(p_str, default=MAX_PRINTF_WIDTH) if p_str else None
+                    width = min(w_val if w_val is not None else MAX_PRINTF_WIDTH, MAX_PRINTF_WIDTH)
+                    prec = min(p_val if p_val is not None else MAX_PRINTF_WIDTH, MAX_PRINTF_WIDTH) if p_str else None
                     i = m.end()
                     if conv == "%":
                         out.append("%")
@@ -676,7 +693,7 @@ def _is_safe_sed_regex(py_pat: str) -> tuple[bool, int]:
                 return (False, 0)
             body = py_pat[i + 1 : end]
             parts = body.split(",")
-            if len(parts) > 2 or not parts[0].isdigit():
+            if len(parts) > 2 or not parts[0].isdigit() or len(parts[0]) > 18:
                 return (False, 0)
             lo = int(parts[0])
             if lo > _SED_MAX_BRACE_REPEAT:
@@ -689,7 +706,7 @@ def _is_safe_sed_regex(py_pat: str) -> tuple[bool, int]:
                     if not _add_choice(8):
                         return (False, 0)
                     brace_repeat_budget += lo
-                elif parts[1].isdigit():
+                elif parts[1].isdigit() and len(parts[1]) <= 18:
                     hi = int(parts[1])
                     if hi < lo or hi > _SED_MAX_BRACE_REPEAT:
                         return (False, 0)
@@ -947,7 +964,7 @@ def _emulate_awk(data: str, argv: list[str]) -> str | None:
     # Match printf("%c...", nums...) or printf "%c...", nums...
     m_pf = re.search(r'printf\s*(?:\(\s*)?"((?:%c)+)"\s*,\s*([0-9,\s]+)\)?', prog)
     if m_pf:
-        nums = [int(x.strip()) for x in m_pf.group(2).split(",") if x.strip().isdigit()]
+        nums = [int(x.strip()) for x in m_pf.group(2).split(",") if x.strip().isdigit() and len(x.strip()) <= 18]
         if nums:
             if len(nums) > MAX_STRING_LEN:
                 return None
@@ -955,7 +972,7 @@ def _emulate_awk(data: str, argv: list[str]) -> str | None:
     # Match repeated sprintf("%c", N) or printf("%c", N)
     chr_calls = re.findall(r'(?:s?printf)\s*\(\s*"%c"\s*,\s*(\d+)\s*\)', prog)
     if chr_calls:
-        if len(chr_calls) > MAX_STRING_LEN:
+        if len(chr_calls) > MAX_STRING_LEN or any(len(c) > 18 for c in chr_calls):
             return None
         return "".join(chr(int(c) & 0xFF) for c in chr_calls)
     # Match print "literal" inside BEGIN
@@ -979,8 +996,11 @@ def _emulate_awk(data: str, argv: list[str]) -> str | None:
                 buf: list[str] = []
                 for st in sub_tokens:
                     if st.startswith("$"):
-                        idx = int(st[1:])
-                        piece = ln if idx == 0 else (flds[idx - 1] if 1 <= idx <= len(flds) else "")
+                        idx = _safe_int_dec(st[1:], default=-1, max_digits=18)
+                        if idx is None or idx < 0:
+                            piece = ""
+                        else:
+                            piece = ln if idx == 0 else (flds[idx - 1] if 1 <= idx <= len(flds) else "")
                     elif st.startswith('"') and st.endswith('"'):
                         piece = _decode_printf_escapes(st[1:-1])
                     else:
@@ -1103,12 +1123,14 @@ def _emulate_cut(data: str, argv: list[str]) -> str | None:
         for part in spec.split(","):
             if "-" in part:
                 lo_s, hi_s = part.split("-", 1)
-                lo = int(lo_s) if lo_s.isdigit() else 1
-                hi = int(hi_s) if hi_s.isdigit() else max_n
+                lo_v = _safe_int_dec(lo_s, default=1, max_digits=18) if lo_s.isdigit() else 1
+                hi_v = _safe_int_dec(hi_s, default=max_n, max_digits=18) if hi_s.isdigit() else max_n
+                lo = lo_v if lo_v is not None else 1
+                hi = hi_v if hi_v is not None else max_n
                 idxs.extend(range(max(1, lo), min(max_n, hi) + 1))
             elif part.isdigit():
-                v = int(part)
-                if 1 <= v <= max_n:
+                v = _safe_int_dec(part, default=None, max_digits=18)
+                if v is not None and 1 <= v <= max_n:
                     idxs.append(v)
         return sorted(set(idxs))
 
@@ -1397,8 +1419,12 @@ class _SafePythonStaticEval:
             if isinstance(op, py_ast.Sub) and isinstance(l, int) and isinstance(r, int):
                 return l - r
             if isinstance(op, py_ast.Mult):
-                if isinstance(l, (str, bytes)) and isinstance(r, int) and len(l) * r > MAX_STRING_LEN:
-                    return _UNKNOWN
+                if isinstance(l, (str, bytes, list, tuple)) and isinstance(r, int):
+                    if r > 0 and len(l) * r > MAX_STRING_LEN:
+                        return _UNKNOWN
+                elif isinstance(r, (str, bytes, list, tuple)) and isinstance(l, int):
+                    if l > 0 and len(r) * l > MAX_STRING_LEN:
+                        return _UNKNOWN
                 return l * r
             if isinstance(op, py_ast.FloorDiv) and isinstance(l, int) and isinstance(r, int) and r != 0:
                 return l // r
@@ -1436,17 +1462,32 @@ class _SafePythonStaticEval:
                             return recv.join(args[0])
                     if meth == "decode" and isinstance(recv, (bytes, bytearray)):
                         enc = args[0] if args and isinstance(args[0], str) else "utf-8"
-                        if enc.lower().replace("-", "_") in ("rot_13", "rot13"):
-                            self.result.obf_tags.add("OBF_PYTHON_STATIC_DECODE")
-                            return codecs.decode(recv.decode("latin-1"), "rot_13")
-                        return recv.decode(enc, errors="replace")
+                        try:
+                            if enc.lower().replace("-", "_") in ("rot_13", "rot13"):
+                                self.result.obf_tags.add("OBF_PYTHON_STATIC_DECODE")
+                                return codecs.decode(recv.decode("latin-1"), "rot_13")
+                            return recv.decode(enc, errors="replace")
+                        except (LookupError, PermissionError, ValueError, TypeError):
+                            return _UNKNOWN
                     if meth == "encode" and isinstance(recv, str):
                         enc = args[0] if args and isinstance(args[0], str) else "utf-8"
-                        return recv.encode(enc, errors="replace")
+                        try:
+                            return recv.encode(enc, errors="replace")
+                        except (LookupError, PermissionError, ValueError, TypeError):
+                            return _UNKNOWN
                     if meth == "strip" and isinstance(recv, (str, bytes)):
                         return recv.strip(*args) if args else recv.strip()
                     if meth == "replace" and isinstance(recv, str) and len(args) == 2:
-                        return recv.replace(str(args[0]), str(args[1]))
+                        old_s, new_s = str(args[0]), str(args[1])
+                        if old_s == "":
+                            est = len(recv) + (len(recv) + 1) * len(new_s)
+                        elif len(new_s) > len(old_s):
+                            est = len(recv) + recv.count(old_s) * (len(new_s) - len(old_s))
+                        else:
+                            est = len(recv)
+                        if est > MAX_STRING_LEN:
+                            return _UNKNOWN
+                        return recv.replace(old_s, new_s)
 
         args = [self._eval_expr(a) for a in node.args]
 
@@ -1645,7 +1686,7 @@ def _emulate_other_interpreter(lang: str, code: str) -> _InterpResult:
                 pass
         m_cc = re.search(r'String\.fromCharCode\s*\(\s*([0-9,\s]+)\s*\)', code)
         if m_cc and decoded_str is None:
-            nums = [int(x.strip()) for x in m_cc.group(1).split(",") if x.strip().isdigit()]
+            nums = [int(x.strip()) for x in m_cc.group(1).split(",") if x.strip().isdigit() and len(x.strip()) <= 18]
             if nums:
                 decoded_str = "".join(chr(c & 0xFFFF) for c in nums)
                 res.obf_tags.add("OBF_NODE_STATIC_DECODE")

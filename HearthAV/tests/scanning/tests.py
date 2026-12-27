@@ -37,7 +37,7 @@ class Case(unittest.TestCase):
     def test_rules(self):
         self.assertTrue(s.rules(Path("fake.jpg"), b"\x7fELFsample", 0))
         self.assertTrue(s.rules(Path("fake.pdf.desktop"), b"", 0))
-        self.assertTrue(s.rules(Path("a.py"), b"b64decode\neval", 0))
+        self.assertTrue(s.rules(Path("a.py"), b"b64decode(x)\neval(y)", 0))
         self.assertTrue(s.rules(Path("b.py"), b".encrypt( os.walk( os.remove(", 0))
         self.assertTrue(s.rules(Path("c.py"), b"key4.db\nrequests.post", 0))
         self.assertFalse(s.rules(Path("photo.png"), b"image", 0))

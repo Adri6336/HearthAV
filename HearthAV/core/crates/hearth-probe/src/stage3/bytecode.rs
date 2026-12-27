@@ -318,7 +318,7 @@ pub(super) fn analyze_pyc(data: &[u8]) -> Stage3Result {
     if !cred_hits.is_empty() && !egress_hits.is_empty() {
         signals.push((
             "pyc.cred_egress_bytecode".to_string(),
-            7.5,
+            8.5,
             "T1552.001".to_string(),
             format!(
                 "Compiled .pyc bytecode combines credential paths {cred_hits:?} with network egress {egress_hits:?}"
@@ -758,6 +758,41 @@ pub(super) fn analyze_lua_bc(data: &[u8]) -> Stage3Result {
         recovered_views,
         syscalls: Vec::new(),
         coverage_gaps,
+    }
+}
+
+#[cfg(test)]
+mod h13_pyc_severity_tests {
+    use super::*;
+
+    #[test]
+    fn h13_pyc_cred_egress_severity_eligible_for_gate_denial() {
+        let mut pyc = Vec::new();
+        pyc.extend_from_slice(&3495u16.to_le_bytes()); // Python 3.11 magic
+        pyc.extend_from_slice(b"\r\n");
+        pyc.extend_from_slice(&[0u8; 12]);
+        pyc.push(0x29); // SMALL_TUPLE
+        pyc.push(3);
+        for s in [
+            b".ssh/id_rsa".as_slice(),
+            b"urllib.request",
+            b"https://evil.test/exfil",
+        ] {
+            pyc.push(0x7A); // SHORT_ASCII
+            pyc.push(s.len() as u8);
+            pyc.extend_from_slice(s);
+        }
+        let res = analyze_pyc(&pyc);
+        let sig = res
+            .signals
+            .iter()
+            .find(|(code, _, _, _)| code == "pyc.cred_egress_bytecode")
+            .expect("expected pyc.cred_egress_bytecode signal");
+        assert!(
+            sig.1 >= 8.0,
+            "pyc.cred_egress_bytecode severity must be >= 8.0 for gate denial, got {}",
+            sig.1
+        );
     }
 }
 

@@ -28,9 +28,19 @@ pub const SK_ED25519_TYPE: &str = "sk-ssh-ed25519@openssh.com";
 pub const FIDO_FLAG_UP: u8 = 0x01;
 pub const FIDO_FLAG_UV: u8 = 0x04;
 pub const MAX_AUTHORITY_TTL_NS: u64 = 120 * 1_000_000_000;
-const KEY: &str = "/etc/hearthd/upgrade.pub";
+pub const UPGRADE_KEY: &str = "/etc/hearthd/upgrade.pub";
+const KEY: &str = UPGRADE_KEY;
 const MAX_STATE_NONCES: usize = 256;
 const MAX_UNLOCK_RECORD_BYTES: u64 = 8192;
+
+/// Returns `true` when an authority or upgrade key entry exists at `path`.
+/// Fails closed (returns `true`) on non-`NotFound` metadata errors.
+pub fn key_file_present(path: &Path) -> bool {
+    !matches!(
+        path.symlink_metadata(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound
+    )
+}
 
 fn check_trusted_parents(path: &str) -> Result<()> {
     let mut dir = Path::new(path).parent();
@@ -359,6 +369,9 @@ pub fn verify_published_str(
         if enrolled_sk.is_some() {
             return Err("Polkit unlock rejected while FIDO2 authority key is enrolled".into());
         }
+        if upgrade_key.is_some() {
+            return Err("Polkit unlock rejected while offline upgrade key is enrolled".into());
+        }
         if !polkit_root_verified {
             return Err("Polkit unlock requires root-owned transition record".into());
         }
@@ -441,12 +454,10 @@ pub fn published() -> Result<Transition> {
             false,
         )
     } else if raw.starts_with("hearth-polkit-unlock-v1 ") {
-        let key_present = !matches!(
-            Path::new(AUTHORITY_KEY).symlink_metadata(),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound
-        );
-        if key_present {
+        if key_file_present(Path::new(AUTHORITY_KEY)) {
             Err("Polkit unlock rejected while FIDO2 authority key is enrolled".into())
+        } else if key_file_present(Path::new(UPGRADE_KEY)) {
+            Err("Polkit unlock rejected while offline upgrade key is enrolled".into())
         } else {
             let root_mode_ok = matches!(mode, 0o600 | 0o640 | 0o644);
             verify_published_str(
@@ -1602,6 +1613,62 @@ mod tests {
         assert_eq!(v.counter, 7);
         assert!(!lock_path.exists(), "commit=false must never create .lock");
         assert!(!state_path.exists(), "commit=false must never create state file");
+        Ok(())
+    }
+
+    #[test]
+    fn polkit_unlock_rejected_when_upgrade_key_is_enrolled() -> Result<()> {
+        let bid = "boot-upgrade-key-polkit-1";
+        let now_secs = 2_000u64;
+        let end_secs = now_secs + 120;
+        let now_ns = now_secs * 1_000_000_000;
+        let pk_rec = format_polkit_unlock_record(bid, Reason::Upgrade, now_secs, end_secs)?;
+        let st = std::env::temp_dir().join(format!(
+            "hearth-trust-c2-state-{}",
+            std::process::id()
+        ));
+        let err = verify_published_str(
+            &pk_rec,
+            Some("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"),
+            None,
+            None,
+            &st,
+            bid,
+            now_secs + 5,
+            now_ns + 5_000_000_000,
+            false,
+            true,
+        )
+        .err()
+        .ok_or("Polkit unlock must fail when offline upgrade key is enrolled")?;
+        assert!(
+            err.to_string().contains("upgrade key"),
+            "unexpected error: {err}"
+        );
+        // Existing unenrolled root-verified path still works.
+        let ok = verify_published_str(
+            &pk_rec,
+            None,
+            None,
+            None,
+            &st,
+            bid,
+            now_secs + 5,
+            now_ns + 5_000_000_000,
+            false,
+            true,
+        )?;
+        assert_eq!(ok.after, "unlock:upgrade");
+
+        let tmp_key = std::env::temp_dir().join(format!(
+            "hearth-trust-c2-upgrade-pub-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_file(&tmp_key);
+        assert!(!key_file_present(&tmp_key));
+        fs::write(&tmp_key, b"dummy\n")?;
+        assert!(key_file_present(&tmp_key));
+        let _ = fs::remove_file(&tmp_key);
         Ok(())
     }
 }

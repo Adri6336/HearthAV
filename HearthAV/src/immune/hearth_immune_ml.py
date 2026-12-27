@@ -1031,17 +1031,26 @@ class LiquidImmuneSentinel:
         raw = _canonical_bytes(envelope) + b"\n"
         dest = target_dir / CHECKPOINT_NAME
         fd, tmp = tempfile.mkstemp(prefix=".mltmp-", dir=str(target_dir))
+        fd_open = True
         try:
             os.fchmod(fd, 0o600)
-            os.write(fd, raw)
+            view = memoryview(raw)
+            written = 0
+            while written < len(raw):
+                n = os.write(fd, view[written:])
+                if n <= 0:
+                    raise OSError("short write saving immune ML checkpoint")
+                written += n
             os.fsync(fd)
             os.close(fd)
+            fd_open = False
             os.replace(tmp, dest)
         except Exception:
-            try:
-                os.close(fd)
-            except OSError:
-                pass
+            if fd_open:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
             Path(tmp).unlink(missing_ok=True)
             raise
         return dest

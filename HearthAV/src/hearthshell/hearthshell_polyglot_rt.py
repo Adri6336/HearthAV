@@ -1225,7 +1225,10 @@ def analyze_container_or_k8s(
 def _url_host_lower(url_or_host: str) -> str:
     s = url_or_host.strip().strip("'\"")
     if "://" in s:
-        h = urlparse(s).hostname or ""
+        try:
+            h = urlparse(s).hostname or ""
+        except ValueError:
+            return ""
         return h.lower()
     return s.split("/", 1)[0].split(":", 1)[0].lower()
 

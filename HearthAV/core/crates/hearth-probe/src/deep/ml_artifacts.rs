@@ -104,6 +104,11 @@ pub fn scan_pickle_opcodes(data: &[u8], max_steps: usize) -> PickleScanResult {
         match op {
             b'.' => break, // STOP
             0x80 => pos = pos.saturating_add(1), // PROTO + 1B version
+            0x95 => pos = pos.saturating_add(8), // FRAME + 8B LE frame length (do not skip body)
+            0x4B | 0x68 | 0x71 => pos = pos.saturating_add(1), // BININT1 / BINGET / BINPUT
+            0x4D => pos = pos.saturating_add(2), // BININT2
+            0x4A | 0x6A | 0x72 => pos = pos.saturating_add(4), // BININT / LONG_BINGET / LONG_BINPUT
+            0x47 => pos = pos.saturating_add(8), // BINFLOAT
             b'c' => {
                 // GLOBAL: two newline-terminated strings
                 saw_global = true;
@@ -136,25 +141,26 @@ pub fn scan_pickle_opcodes(data: &[u8], max_steps: usize) -> PickleScanResult {
             b'R' => saw_reduce = true,    // REDUCE
             0x92 => saw_newobj_ex = true, // NEWOBJ_EX
             b'b' => saw_build = true,     // BUILD
-            0x8C => {
-                // SHORT_BINUNICODE: 1-byte length
+            0x8C | b'U' | 0x43 | 0x8A => {
+                // SHORT_BINUNICODE / SHORT_BINSTRING / SHORT_BINBYTES / LONG1: 1-byte length
                 let l = usize::from(data.get(pos).copied().unwrap_or(0));
                 pos = pos.saturating_add(1 + l);
             }
-            0x58 => {
-                // BINUNICODE: 4-byte LE length
+            0x58 | 0x54 | 0x42 | 0x8B => {
+                // BINUNICODE / BINSTRING / BINBYTES / LONG4: 4-byte LE length
                 let l = read_le_u32(data, pos).unwrap_or(0) as usize;
                 pos = pos.saturating_add(4 + l.min(data.len()));
             }
-            b'U' => {
-                // SHORT_BINSTRING: 1-byte length
-                let l = usize::from(data.get(pos).copied().unwrap_or(0));
-                pos = pos.saturating_add(1 + l);
+            0x8D | 0x8E | 0x96 => {
+                // BINUNICODE8 / BINBYTES8 / BYTEARRAY8: 8-byte LE length
+                let l = read_le_u64(data, pos).unwrap_or(0).min(data.len() as u64) as usize;
+                pos = pos.saturating_add(8 + l);
             }
-            0x54 => {
-                // BINSTRING: 4-byte LE length
-                let l = read_le_u32(data, pos).unwrap_or(0) as usize;
-                pos = pos.saturating_add(4 + l.min(data.len()));
+            b'S' | b'V' | b'I' | b'F' | b'L' | b'g' | b'p' | b'P' => {
+                // Newline-terminated text opcodes (STRING/UNICODE/INT/FLOAT/LONG/GET/PUT/PERSID)
+                let rem = data.len().saturating_sub(pos);
+                let end = read_line_end(data, pos, rem).unwrap_or(data.len());
+                pos = end.saturating_add(1);
             }
             _ => {}
         }
@@ -199,9 +205,20 @@ fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
     view.windows(needle.len()).any(|w| w == needle)
 }
 
+const MAX_SAFETENSORS_FINDINGS: usize = 64;
+const MAX_SAFETENSORS_ENTRIES: usize = 16_384;
+
 /// Validate a Safetensors header's `uint64` length and `data_offsets` bounds/overlaps.
+///
+/// When inspecting a truncated prefix slice, pass `total_file_size = Some(true_size)`
+/// so tensor `data_offsets` are validated against the real file length rather than
+/// only the sampled buffer length.
 #[must_use]
-pub fn scan_safetensors_header(data: &[u8], max_header_bytes: u64) -> SafetensorsScanResult {
+pub fn scan_safetensors_header(
+    data: &[u8],
+    max_header_bytes: u64,
+    total_file_size: Option<u64>,
+) -> SafetensorsScanResult {
     let mut result = SafetensorsScanResult::default();
     let Some(header_len) = read_le_u64(data, 0) else {
         return result;
@@ -224,11 +241,16 @@ pub fn scan_safetensors_header(data: &[u8], max_header_bytes: u64) -> Safetensor
         return result;
     }
     result.parsed_header = true;
-    let payload_len = data.len().saturating_sub(header_end) as u64;
+    let effective_len = total_file_size
+        .unwrap_or(data.len() as u64)
+        .max(data.len() as u64);
+    let payload_len = effective_len.saturating_sub(header_end as u64);
 
     // Extract `"data_offsets":[start,end]` tuples strictly without regex or recursion.
     let marker = b"\"data_offsets\"";
     let mut spans: Vec<(u64, u64)> = Vec::new();
+    let mut oob_seen = 0usize;
+    let mut entries_seen = 0usize;
     let mut search = 0usize;
     while let Some(rel) = find_subslice(header_bytes.get(search..).unwrap_or(&[]), marker) {
         let mut cursor = search.saturating_add(rel).saturating_add(marker.len());
@@ -248,19 +270,27 @@ pub fn scan_safetensors_header(data: &[u8], max_header_bytes: u64) -> Safetensor
                 c2 = c2.saturating_add(1);
             }
             if let Some((e, _)) = parse_u64_ascii(header_bytes, c2) {
+                entries_seen = entries_seen.saturating_add(1);
                 if e < s || e > payload_len {
-                    result.findings.push(MlArtifactFinding {
-                        code: "ml.safetensors.span_oob",
-                        severity: 7.5,
-                        detail: "Safetensors tensor span is inverted or extends beyond file bounds.".to_string(),
-                    });
+                    oob_seen = oob_seen.saturating_add(1);
+                    if result.findings.len() < MAX_SAFETENSORS_FINDINGS {
+                        result.findings.push(MlArtifactFinding {
+                            code: "ml.safetensors.span_oob",
+                            severity: 7.5,
+                            detail: "Safetensors tensor span is inverted or extends beyond file bounds.".to_string(),
+                        });
+                    }
                 } else {
                     spans.push((s, e));
                 }
             }
         }
         search = cursor.saturating_add(1);
-        if search >= header_bytes.len() || spans.len() >= 16_384 {
+        if search >= header_bytes.len()
+            || spans.len() >= MAX_SAFETENSORS_ENTRIES
+            || entries_seen >= MAX_SAFETENSORS_ENTRIES
+            || oob_seen >= MAX_SAFETENSORS_FINDINGS
+        {
             break;
         }
     }
@@ -271,11 +301,13 @@ pub fn scan_safetensors_header(data: &[u8], max_header_bytes: u64) -> Safetensor
         let prev = spans.get(idx).copied().unwrap_or((0, 0));
         let cur = spans.get(idx.saturating_add(1)).copied().unwrap_or((0, 0));
         if cur.0 < prev.1 {
-            result.findings.push(MlArtifactFinding {
-                code: "ml.safetensors.span_overlap",
-                severity: 7.0,
-                detail: "Safetensors header declares overlapping tensor byte ranges.".to_string(),
-            });
+            if result.findings.len() < MAX_SAFETENSORS_FINDINGS {
+                result.findings.push(MlArtifactFinding {
+                    code: "ml.safetensors.span_overlap",
+                    severity: 7.0,
+                    detail: "Safetensors header declares overlapping tensor byte ranges.".to_string(),
+                });
+            }
             break;
         }
         idx = idx.saturating_add(1);
@@ -356,4 +388,92 @@ pub fn scan_gguf_header(data: &[u8]) -> GgufScanResult {
         });
     }
     result
+}
+
+#[cfg(test)]
+mod audit_regression_tests {
+    use super::*;
+
+    #[test]
+    fn h10_pickle_frame_and_operand_skipping_catches_stack_global_reduce() {
+        // PROTO 4, FRAME(len=0x2E which equals b'.'), several binary/text opcodes
+        // carrying 0x2E bytes, then SHORT_BINUNICODE "os", "system", STACK_GLOBAL,
+        // SHORT_BINUNICODE "id", TUPLE1, REDUCE, STOP.
+        let mut pkl = Vec::new();
+        pkl.extend_from_slice(&[0x80, 0x04]); // PROTO 4
+        pkl.push(0x95);
+        pkl.extend_from_slice(&0x2Eu64.to_le_bytes()); // FRAME len = 0x2E ('.')
+        pkl.extend_from_slice(&[0x4B, 0x2E]); // BININT1 '.'
+        pkl.extend_from_slice(&[0x4D, 0x2E, 0x2E]); // BININT2 '..'
+        pkl.extend_from_slice(&[0x4A, 0x2E, 0x00, 0x00, 0x00]); // BININT
+        pkl.extend_from_slice(&[0x47, 0x2E, 0x2E, 0x2E, 0x2E, 0x2E, 0x2E, 0x2E, 0x2E]); // BINFLOAT
+        pkl.extend_from_slice(&[0x43, 0x01, 0x2E]); // SHORT_BINBYTES b"."
+        pkl.extend_from_slice(&[0x42, 0x01, 0x00, 0x00, 0x00, 0x2E]); // BINBYTES b"."
+        pkl.extend_from_slice(&[0x8A, 0x01, 0x2E]); // LONG1
+        pkl.extend_from_slice(b"S'a.b'\n"); // STRING with '.'
+        pkl.extend_from_slice(b"p0\n"); // PUT 0
+        pkl.extend_from_slice(b"g0\n"); // GET 0
+        pkl.extend_from_slice(&[0x68, 0x2E]); // BINGET '.'
+        pkl.extend_from_slice(&[0x71, 0x2E]); // BINPUT '.'
+        pkl.extend_from_slice(&[0x6A, 0x2E, 0x00, 0x00, 0x00]); // LONG_BINGET
+        pkl.extend_from_slice(&[0x72, 0x2E, 0x00, 0x00, 0x00]); // LONG_BINPUT
+        pkl.extend_from_slice(&[0x8C, 0x02, b'o', b's']);
+        pkl.extend_from_slice(&[0x8C, 0x06, b's', b'y', b's', b't', b'e', b'm']);
+        pkl.push(0x93); // STACK_GLOBAL
+        pkl.extend_from_slice(&[0x8C, 0x02, b'i', b'd']);
+        pkl.push(0x85); // TUPLE1
+        pkl.push(b'R'); // REDUCE
+        pkl.push(b'.'); // STOP
+
+        let res = scan_pickle_opcodes(&pkl, 128);
+        assert!(
+            res.findings.iter().any(|f| f.code == "ml.pickle.callable_exec"),
+            "expected ml.pickle.callable_exec after FRAME(0x2E) & operands, got {:?}",
+            res.findings
+        );
+    }
+
+    #[test]
+    fn h14_safetensors_total_file_size_and_finding_cap() {
+        // 1. Valid >32 MiB tensor on a truncated slice with true size 40 MiB.
+        let hdr = br#"{"w":{"dtype":"F32","shape":[1],"data_offsets":[0,37748736]}}"#;
+        let mut st_buf = (hdr.len() as u64).to_le_bytes().to_vec();
+        st_buf.extend_from_slice(hdr);
+        st_buf.extend_from_slice(&[0u8; 64]);
+
+        let no_size = scan_safetensors_header(&st_buf, 1024, None);
+        assert!(no_size.findings.iter().any(|f| f.code == "ml.safetensors.span_oob"));
+
+        let with_size = scan_safetensors_header(&st_buf, 1024, Some(40 * 1024 * 1024));
+        assert!(
+            with_size.findings.is_empty(),
+            "expected no false OOB with true total_file_size, got {:?}",
+            with_size.findings
+        );
+
+        // 2. Adversarial 100k-OOB header must cap pushed findings <= 64.
+        let mut big_hdr = Vec::with_capacity(100_000 * 34);
+        big_hdr.push(b'{');
+        for i in 0..100_000usize {
+            if i > 0 {
+                big_hdr.push(b',');
+            }
+            big_hdr.extend_from_slice(format!("\"t{i}\":{{\"data_offsets\":[999999,1000000]}}").as_bytes());
+        }
+        big_hdr.push(b'}');
+        let mut adv = (big_hdr.len() as u64).to_le_bytes().to_vec();
+        adv.extend_from_slice(&big_hdr);
+        adv.extend_from_slice(&[0u8; 16]);
+        let adv_res = scan_safetensors_header(&adv, 16 * 1024 * 1024, None);
+        assert!(adv_res.parsed_header);
+        assert!(
+            adv_res.findings.iter().any(|f| f.code == "ml.safetensors.span_oob"),
+            "expected span_oob finding"
+        );
+        assert!(
+            adv_res.findings.len() <= 64,
+            "expected <= 64 findings on 100k-OOB header, got {}",
+            adv_res.findings.len()
+        );
+    }
 }

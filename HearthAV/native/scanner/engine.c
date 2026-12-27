@@ -315,7 +315,8 @@ static const char *scan_result(char *buf, size_t size, int pattern,
                                const char *alert, const struct review *review) {
     // Some 1.5 releases return CL_VIRUS alongside an explicit strong verdict.
     // The status alone can also indicate a scan limit. Never upgrade a verdict.
-    if (result == CL_VIRUS && verdict == CL_VERDICT_STRONG_INDICATOR)
+    if (result == CL_VIRUS &&
+        (verdict == CL_VERDICT_STRONG_INDICATOR || verdict == CL_VERDICT_POTENTIALLY_UNWANTED))
         result = CL_SUCCESS;
     if (pattern && (review->partial || review->layers != 1 || result != CL_SUCCESS))
         return "ERR Incomplete or layered pattern scan";

@@ -107,7 +107,9 @@ class AuditLedger:
         self._lock = threading.RLock()
         old_umask = os.umask(0o077)
         try:
-            self._conn = sqlite3.connect(str(self.db_path), timeout=5.0, check_same_thread=False)
+            self._conn = sqlite3.connect(
+                str(self.db_path), timeout=5.0, check_same_thread=False, isolation_level=None
+            )
             self._conn.execute("PRAGMA journal_mode=WAL")
             self._conn.execute("PRAGMA synchronous=FULL")
             had_meta_table = (
@@ -160,11 +162,17 @@ class AuditLedger:
                 ).fetchone()
                 init_seq = int(last[0]) if last else 0
                 init_head = str(last[1]) if last else _GENESIS_HASH
-                self._conn.execute(
-                    "INSERT OR IGNORE INTO ledger_meta(id, seq, head) VALUES (1, ?, ?)",
-                    (init_seq, init_head),
-                )
-            self._conn.commit()
+                self._conn.execute("BEGIN IMMEDIATE")
+                try:
+                    self._conn.execute(
+                        "INSERT OR IGNORE INTO ledger_meta(id, seq, head) VALUES (1, ?, ?)",
+                        (init_seq, init_head),
+                    )
+                    self._conn.execute("COMMIT")
+                except Exception:
+                    if self._conn.in_transaction:
+                        self._conn.execute("ROLLBACK")
+                    raise
         finally:
             os.umask(old_umask)
         self._restrict_db_permissions()
@@ -202,18 +210,16 @@ class AuditLedger:
         fp_events: list[tuple[float, str]],
     ) -> None:
         with self._lock:
-            self._conn.execute(
-                """
-                INSERT OR REPLACE INTO circuit_breaker_state(id, is_open, m3_events, fp_events)
-                VALUES (1, ?, ?, ?)
-                """,
-                (
-                    1 if is_open else 0,
-                    canonical_json([[float(ts), str(k)] for ts, k in m3_events]),
-                    canonical_json([[float(ts), str(k)] for ts, k in fp_events]),
-                ),
-            )
-            self._conn.commit()
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                self._conn.execute(
+                    "INSERT OR REPLACE INTO circuit_breaker_state(id, is_open, m3_events, fp_events) VALUES (1, ?, ?, ?)",
+                    (1 if is_open else 0, canonical_json([[float(ts), str(k)] for ts, k in m3_events]), canonical_json([[float(ts), str(k)] for ts, k in fp_events])),
+                )
+                self._conn.execute("COMMIT")
+            except Exception:
+                if self._conn.in_transaction: self._conn.execute("ROLLBACK")
+                raise
             self._restrict_db_permissions()
 
     @staticmethod
@@ -233,25 +239,21 @@ class AuditLedger:
         at = int(time.time())
 
         with self._lock:
-            row = self._conn.execute(
-                "SELECT seq, hash FROM ledger_entries ORDER BY seq DESC LIMIT 1"
-            ).fetchone()
-            prev_seq = int(row[0]) if row else 0
-            previous = str(row[1]) if row else _GENESIS_HASH
-            next_seq = prev_seq + 1
-            digest = self._entry_hash(next_seq, at, action, actor_clean, body, previous)
-            self._conn.execute(
-                """
-                INSERT INTO ledger_entries(seq, at, action, actor, body, previous, hash)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                """,
-                (next_seq, at, action, actor_clean, body, previous, digest),
-            )
-            self._conn.execute(
-                "UPDATE ledger_meta SET seq = ?, head = ? WHERE id = 1",
-                (next_seq, digest),
-            )
-            self._conn.commit()
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                row = self._conn.execute("SELECT seq, hash FROM ledger_entries ORDER BY seq DESC LIMIT 1").fetchone()
+                next_seq = (int(row[0]) if row else 0) + 1
+                previous = str(row[1]) if row else _GENESIS_HASH
+                digest = self._entry_hash(next_seq, at, action, actor_clean, body, previous)
+                self._conn.execute(
+                    "INSERT INTO ledger_entries(seq, at, action, actor, body, previous, hash) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (next_seq, at, action, actor_clean, body, previous, digest),
+                )
+                self._conn.execute("UPDATE ledger_meta SET seq = ?, head = ? WHERE id = 1", (next_seq, digest))
+                self._conn.execute("COMMIT")
+            except Exception:
+                if self._conn.in_transaction: self._conn.execute("ROLLBACK")
+                raise
             self._restrict_db_permissions()
             return digest
 
@@ -259,27 +261,16 @@ class AuditLedger:
         if not verify_proof_binding(proof):
             raise ValueError(f"RestoreProof binding mismatch for {proof.proof_id}")
         with self._lock:
-            self._conn.execute(
-                """
-                INSERT OR REPLACE INTO vault_proofs(
-                    proof_id, incident_id, created_at, operation, target_path,
-                    pre_heal_sha256, restored_sha256, undo_vault_path, mode, binding_sha256
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    proof.proof_id,
-                    proof.incident_id,
-                    int(proof.created_at),
-                    proof.operation,
-                    proof.target_path,
-                    proof.pre_heal_sha256,
-                    proof.restored_sha256,
-                    proof.undo_vault_path,
-                    int(proof.mode),
-                    proof.binding_sha256,
-                ),
-            )
-            self._conn.commit()
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                self._conn.execute(
+                    "INSERT OR REPLACE INTO vault_proofs(proof_id, incident_id, created_at, operation, target_path, pre_heal_sha256, restored_sha256, undo_vault_path, mode, binding_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (proof.proof_id, proof.incident_id, int(proof.created_at), proof.operation, proof.target_path, proof.pre_heal_sha256, proof.restored_sha256, proof.undo_vault_path, int(proof.mode), proof.binding_sha256),
+                )
+                self._conn.execute("COMMIT")
+            except Exception:
+                if self._conn.in_transaction: self._conn.execute("ROLLBACK")
+                raise
             self.add(
                 "immune_proof_prepared",
                 actor,
@@ -420,19 +411,13 @@ class AuditLedger:
 
     def verify_chain(self) -> dict[str, Any]:
         with self._lock:
-            rows = self._conn.execute(
-                "SELECT seq, at, action, actor, body, previous, hash FROM ledger_entries ORDER BY seq ASC"
-            ).fetchall()
-            meta_row = self._conn.execute(
-                "SELECT seq, head FROM ledger_meta WHERE id = 1"
-            ).fetchone()
-            proof_rows = self._conn.execute(
-                """
-                SELECT proof_id, incident_id, created_at, operation, target_path,
-                       pre_heal_sha256, restored_sha256, undo_vault_path, mode, binding_sha256
-                FROM vault_proofs
-                """
-            ).fetchall()
+            self._conn.execute("BEGIN")
+            try:
+                rows = self._conn.execute("SELECT seq, at, action, actor, body, previous, hash FROM ledger_entries ORDER BY seq ASC").fetchall()
+                meta_row = self._conn.execute("SELECT seq, head FROM ledger_meta WHERE id = 1").fetchone()
+                proof_rows = self._conn.execute("SELECT proof_id, incident_id, created_at, operation, target_path, pre_heal_sha256, restored_sha256, undo_vault_path, mode, binding_sha256 FROM vault_proofs").fetchall()
+            finally:
+                if self._conn.in_transaction: self._conn.execute("COMMIT")
 
         if meta_row is None:
             return {
@@ -1805,17 +1790,24 @@ def cli(argv: list[str]) -> int:
     sub.add_parser("baseline", help="capture or refresh clean 16-vector persistence baseline")
     thaw_p = sub.add_parser("thaw", help="resume a process held in M1/M2 containment and unfreeze calibration")
     thaw_p.add_argument("incident_id", help="incident ID to thaw")
-    thaw_p.add_argument(
-        "--false-positive",
-        action="store_true",
-        help="record this thaw as a false positive on the circuit breaker",
-    )
+    thaw_p.add_argument("--false-positive", action="store_true", help="record this thaw as a false positive on the circuit breaker")
+    thaw_p.add_argument("--touch-proof", default=None, help="JSON FIDO2 challenge/signature proof")
     undo_p = sub.add_parser("undo", help="revert a prior immune heal using SHA-256 RestoreProofs")
     undo_p.add_argument("incident_id", help="incident ID to undo")
+    undo_p.add_argument("--touch-proof", default=None, help="JSON FIDO2 challenge/signature proof")
     reset_p = sub.add_parser("reset-breaker", help="reset an open autonomy circuit breaker with authorization")
     reset_p.add_argument("--reason", default="manual_reset", help="audit reason for resetting the circuit breaker")
+    reset_p.add_argument("--touch-proof", default=None, help="JSON FIDO2 challenge/signature proof")
 
     args = parser.parse_args(argv)
+    tproof = None
+    if getattr(args, "touch_proof", None) is not None:
+        import authority_gate as _ag
+        try:
+            tproof = _ag.parse_touch_proof_json(args.touch_proof)
+        except (ValueError, json.JSONDecodeError):
+            print(json.dumps({"ok": False, "error": "invalid_touch_proof"}, sort_keys=True))
+            return 2
     hroot, sdir = _default_home_and_state(args.home_root, args.state_dir)
     sroot = Path(args.sys_root) if args.sys_root is not None else Path("/")
 
@@ -1889,7 +1881,7 @@ def cli(argv: list[str]) -> int:
         except (OSError, ValueError):
             tok = None
         live_reply = _request_live_thaw(
-            sdir, args.incident_id, bool(args.false_positive), auth_token=tok
+            sdir, args.incident_id, bool(args.false_positive), auth_token=tok, touch_proof=tproof
         )
         if live_reply is not None:
             out = {
@@ -1910,10 +1902,7 @@ def cli(argv: list[str]) -> int:
     )
     try:
         if args.subcommand == "thaw":
-            thawed = eng.thaw_incident(
-                args.incident_id,
-                mark_false_positive=bool(args.false_positive),
-            )
+            thawed = eng.thaw_incident(args.incident_id, mark_false_positive=bool(args.false_positive), touch_proof=tproof)
             out = {
                 "incident_id": args.incident_id,
                 "thawed": bool(thawed),
@@ -1935,22 +1924,14 @@ def cli(argv: list[str]) -> int:
                 "cgroup_empty": report.cgroup_empty,
                 "survivor_pids": list(report.survivor_pids),
                 "persistence_residuals": list(report.persistence_residuals),
-                "findings": [
-                    {
-                        "code": f.code,
-                        "severity": f.severity.name,
-                        "detail": f.detail,
-                        "artifact": f.artifact,
-                    }
-                    for f in report.findings
-                ],
+                "findings": [{"code": f.code, "severity": f.severity.name, "detail": f.detail, "artifact": f.artifact} for f in report.findings],
                 "elapsed_ms": round(report.elapsed_ms, 3),
             }
             print(json.dumps(out, sort_keys=True, indent=2))
             return 0 if report.verdict == VerifyVerdict.VERIFIED_CLEAN else 2
 
         if args.subcommand == "undo":
-            receipt = eng.undo_incident(args.incident_id, actor="user")
+            receipt = eng.undo_incident(args.incident_id, actor="user", touch_proof=tproof)
             out = {
                 "incident_id": receipt.incident_id,
                 "proof_ids": list(receipt.proof_ids),
@@ -1968,13 +1949,15 @@ def cli(argv: list[str]) -> int:
                     tok = _mint_thaw_token(k, "circuit-breaker", False, action="reset_breaker")
             except (OSError, ValueError):
                 tok = None
-            live = _request_live_reset_breaker(sdir, reason=args.reason, auth_token=tok)
-            if live is not None:
+            live = _request_live_reset_breaker(sdir, reason=args.reason, auth_token=tok, touch_proof=tproof)
+            if live is not None and (live.get("reset") or live.get("error") != "unauthorized"):
                 print(json.dumps(live, sort_keys=True, indent=2))
                 return 0 if live.get("reset") else 2
+            if live is not None and k is not None:
+                tok = _mint_thaw_token(k, "circuit-breaker", False, action="reset_breaker")
             ok = eng.reset_circuit_breaker(
                 actor="user", reason=args.reason, auth_token=tok,
-                require_auth=(tok is not None), require_physical_touch=True,
+                require_auth=(tok is not None), require_physical_touch=True, touch_proof=tproof,
             )
             print(json.dumps({"ok": ok, "reset": ok, "handled_by": "direct_fallback"}, sort_keys=True, indent=2))
             return 0 if ok else 2

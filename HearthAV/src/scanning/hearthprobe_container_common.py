@@ -460,7 +460,8 @@ def _is_valid_tar_header(buf: bytes) -> bool:
     hdr = buf[:512]
     if hdr == b"\x00" * 512:
         return False
-    # Fast path: POSIX/GNU ustar magic
+    # Fast path: POSIX/GNU ustar magic (checksum validated in inspect_tar_bytes
+    # so damaged TAR headers fail closed with archive:tar_header_checksum).
     magic = hdr[257:263]
     if magic in (b"ustar\x00", b"ustar "):
         return True

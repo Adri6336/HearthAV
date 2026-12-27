@@ -339,10 +339,17 @@ def _is_valid_font_header(data: bytes) -> bool:
     return False
 
 
+_PEM_CERT_LABELS: frozenset[str] = frozenset({
+    "CERTIFICATE", "TRUSTED CERTIFICATE",
+    "X509 CRL", "TRUSTED X509 CRL",
+    "PUBLIC KEY", "TRUSTED PUBLIC KEY",
+    "RSA PUBLIC KEY", "TRUSTED RSA PUBLIC KEY",
+    "EC PUBLIC KEY", "TRUSTED EC PUBLIC KEY",
+    "CERTIFICATE REQUEST", "TRUSTED CERTIFICATE REQUEST",
+})
+_PEM_LABEL_CHARS: frozenset[str] = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ")
 _RE_PEM_CERT_BLOCK = re.compile(
     r"-----BEGIN (?:TRUSTED )?(?:CERTIFICATE|X509 CRL|PUBLIC KEY|RSA PUBLIC KEY|EC PUBLIC KEY|CERTIFICATE REQUEST)-----"
-    r"\s*([A-Za-z0-9+/=\s]{32,65536}?)\s*"
-    r"-----END (?:TRUSTED )?(?:CERTIFICATE|X509 CRL|PUBLIC KEY|RSA PUBLIC KEY|EC PUBLIC KEY|CERTIFICATE REQUEST)-----"
 )
 _OPAQUE_BINARY_NEEDLES: tuple[bytes, ...] = (
     b"http://", b"https://", b"curl", b"wget", b"/bin/sh", b"/bin/bash",
@@ -436,15 +443,58 @@ def _strip_verified_pem_cert_blocks(text: str, *, allow_strip: bool = True) -> s
     if text.lstrip().startswith("#!") or _PEM_SCRIPT_CTX_RE.search(text[:8192]):
         return text
 
-    def _repl(m: re.Match[str]) -> str:
-        compact = "".join(m.group(1).split())
-        try:
-            raw = base64.b64decode(compact, validate=True)
-        except Exception:
-            return m.group(0)
-        return "\n" if _is_valid_der_sequence(raw) else m.group(0)
-
-    return _RE_PEM_CERT_BLOCK.sub(_repl, text)
+    out: list[str] = []
+    pos = 0
+    changed = False
+    while pos < len(text):
+        begin_pos = text.find("-----BEGIN ", pos)
+        if begin_pos == -1:
+            out.append(text[pos:])
+            break
+        label_start = begin_pos + 11
+        hdr_end = text.find("-----", label_start, label_start + 48)
+        if hdr_end == -1:
+            out.append(text[pos:])
+            break
+        body_start = hdr_end + 5
+        label = text[label_start:hdr_end]
+        if label not in _PEM_CERT_LABELS:
+            out.append(text[pos:body_start])
+            pos = body_start
+            continue
+        end_pos = text.find("-----END ", body_start, body_start + 65536 + 128)
+        if end_pos == -1:
+            if text.find("-----END ", body_start) == -1:
+                out.append(text[pos:])
+                break
+            out.append(text[pos:body_start])
+            pos = body_start
+            continue
+        end_label_start = end_pos + 9
+        end_hdr_end = text.find("-----", end_label_start, end_label_start + 48)
+        if end_hdr_end == -1:
+            out.append(text[pos:body_start])
+            pos = body_start
+            continue
+        end_label = text[end_label_start:end_hdr_end]
+        block_end = end_hdr_end + 5
+        body = text[body_start:end_pos].strip()
+        if end_label in _PEM_CERT_LABELS and 32 <= len(body) <= 65536:
+            compact = "".join(body.split())
+            if set(compact) <= _B64_CHARS:
+                try:
+                    raw = base64.b64decode(compact, validate=True)
+                except Exception:
+                    raw = b""
+                if raw and _is_valid_der_sequence(raw):
+                    out.append(text[pos:begin_pos])
+                    out.append("\n")
+                    pos = block_end
+                    changed = True
+                    continue
+        out.append(text[pos:block_end])
+        pos = block_end
+    return "".join(out) if changed else text
 
 
 def _is_opaque_binary_blob(data: bytes) -> bool:
@@ -890,16 +940,42 @@ def _extract_codec_candidates(text: str, *, allow_pem_strip: bool = True) -> lis
 
     # 0. Any unstripped PEM armor blocks (fake DER / embedded in scripts) joined across line wraps
     if "-----BEGIN " in scan_text and "-----END " in scan_text:
-        for m in itertools.islice(
-            re.finditer(
-                r"-----BEGIN [A-Z0-9 ]{3,40}-----\s*([A-Za-z0-9+/=\s]{24,65536}?)\s*-----END [A-Z0-9 ]{3,40}-----",
-                scan_text,
-            ),
-            8,
-        ):
-            compact = "".join(m.group(1).split())
-            if len(compact) >= 24 and set(compact) <= _B64_CHARS:
-                _push("b64", compact)
+        p_pos = 0
+        p_found = 0
+        while p_found < 8 and p_pos < len(scan_text):
+            b_idx = scan_text.find("-----BEGIN ", p_pos)
+            if b_idx == -1:
+                break
+            l_start = b_idx + 11
+            h_end = scan_text.find("-----", l_start, l_start + 41)
+            if h_end == -1:
+                break
+            body_start = h_end + 5
+            label = scan_text[l_start:h_end]
+            if not (3 <= len(label) <= 40 and set(label) <= _PEM_LABEL_CHARS):
+                p_pos = body_start
+                continue
+            e_idx = scan_text.find("-----END ", body_start, body_start + 65536 + 128)
+            if e_idx == -1:
+                if scan_text.find("-----END ", body_start) == -1:
+                    break
+                p_pos = body_start
+                continue
+            el_start = e_idx + 9
+            eh_end = scan_text.find("-----", el_start, el_start + 41)
+            if eh_end == -1:
+                p_pos = body_start
+                continue
+            end_label = scan_text[el_start:eh_end]
+            p_pos = eh_end + 5
+            if not (3 <= len(end_label) <= 40 and set(end_label) <= _PEM_LABEL_CHARS):
+                continue
+            body = scan_text[body_start:e_idx].strip()
+            if 24 <= len(body) <= 65536:
+                compact = "".join(body.split())
+                if len(compact) >= 24 and set(compact) <= _B64_CHARS:
+                    _push("b64", compact)
+                    p_found += 1
 
     # 1. Explicit hex calls (`bytes.fromhex(...)`, `hex2bin(...)`, `pack('H*', ...)`)
     if "fromhex" in scan_text or "hex2bin" in scan_text or "pack(" in scan_text:

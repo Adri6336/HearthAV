@@ -507,7 +507,7 @@ class Live(unittest.TestCase):
 
     def test_dynamic_identity_and_dedup(self):
         events = []
-        p = b.Processes(lambda *args: events.append(args), [])
+        p = b.Processes(lambda *args, **_kw: events.append(args), [])
 
         def reading(path, flags):
             return io.BytesIO(b"(fixture) " + b"0 " * 19 + b"77" if path.endswith("/stat") else b"")

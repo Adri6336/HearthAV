@@ -1057,7 +1057,21 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
         if hs_ps.looks_like_standalone_powershell(logical_text):
             ps_res = hs_ps.analyze_powershell(logical_text, source_binary="powershell")
             self._merge_ps_analysis(ps_res, lid=0)
-            self._ps_handled_standalone = True
+            import hearthshell_atlas as _hs_atlas
+            _atlas = _hs_atlas.get_atlas()
+            has_non_ps_bash = False
+            for _cmd in (self.pillar_b.get("recovered_commands") or []):
+                _b = str(_cmd.get("resolved_binary", "")).rsplit("/", 1)[-1].lower()
+                if not _b or hs_ps.is_powershell_command(_b):
+                    continue
+                _spec = _atlas.lookup_cmd(_b)
+                if _spec is not None and _spec.category != "powershell" and _b not in ("echo", "cat", "ls", "cp", "mv", "rm", "cd", "pwd", "clear", "ps", "kill", "sleep", "write", "type", "dir", "sort", "tee", "curl", "wget", "whoami", "hostname"):
+                    has_non_ps_bash = True
+                    break
+                if _b in ("sudo", "doas", "pkexec", "docker", "podman", "chroot", "tee", "dd", "mkfs", "chmod", "chown", "useradd", "usermod", "crontab", "systemctl", "iptables", "nft", "nc", "ncat", "socat", "ssh", "scp", "bash", "sh", "zsh", "python", "python3", "perl", "ruby", "node", "rm"):
+                    has_non_ps_bash = True
+                    break
+            self._ps_handled_standalone = not has_non_ps_bash
             return
 
         # 2. Raw verbatim `pwsh` / `powershell` invocations from Layer-0 logical text

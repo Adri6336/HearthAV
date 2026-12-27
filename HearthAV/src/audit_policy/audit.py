@@ -497,7 +497,16 @@ def history_errors():
         raise AuditError("history_unavailable", "Cannot read a consistent HearthAV history. Retry or check it locally.") from None
 
 
-def _verify_write_authority(tool, arguments, writer, *, require_physical_touch, authority_verifier):
+def _verify_write_authority(
+    tool,
+    arguments,
+    writer,
+    *,
+    require_physical_touch,
+    authority_verifier,
+    touch_proof=None,
+    prompt_signer=None,
+):
     """Enforce out-of-band physical-touch or local-console Polkit approval for write decisions."""
     gate = authority_gate.AuthorityGate(STATE)
     enrolled = gate.has_enrolled_file()
@@ -514,7 +523,9 @@ def _verify_write_authority(tool, arguments, writer, *, require_physical_touch, 
         except TypeError:
             res = authority_verifier(tool, dict(arguments))
     else:
-        res = gate.authorize(domain, tool, digest)
+        res = gate.authorize(
+            domain, tool, digest, proof=touch_proof, prompt_signer=prompt_signer
+        )
     if isinstance(res, authority_gate.GateResult):
         ok, method, reason = res.ok, res.method, res.reason
     elif isinstance(res, bool):
@@ -529,7 +540,17 @@ def _verify_write_authority(tool, arguments, writer, *, require_physical_touch, 
     return method
 
 
-def invoke(tool, arguments, details=False, *, writer=None, require_physical_touch=False, authority_verifier=None):
+def invoke(
+    tool,
+    arguments,
+    details=False,
+    *,
+    writer=None,
+    require_physical_touch=False,
+    authority_verifier=None,
+    touch_proof=None,
+    prompt_signer=None,
+):
     check_args(tool, arguments)
     if tool == "hearthav_security":
         installed = Path(__file__).resolve().parent == Path("/usr/lib/hearthav")
@@ -575,6 +596,8 @@ def invoke(tool, arguments, details=False, *, writer=None, require_physical_touc
                 writer,
                 require_physical_touch=bool(require_physical_touch),
                 authority_verifier=authority_verifier,
+                touch_proof=touch_proof,
+                prompt_signer=prompt_signer,
             )
             import events
             private(STATE, True)
@@ -684,6 +707,7 @@ def cli(argv, *, export_report=None):
                    help="export saves one private text report including paths, messages and available file hashes")
     p.add_argument("id", nargs="?", type=int, help="event ID for get, investigate or decisions, optional for export")
     p.add_argument("--review-token", help="decision.review_token from the get command")
+    p.add_argument("--touch-proof", help="JSON object with FIDO2 challenge and SSHSIG signature")
     p.add_argument("--safe-only", action="store_true", default=None, help="show approved detections only")
     p.add_argument("--allow-decisions", action="store_true", help="include decision tools in config or schema")
     p.add_argument("--level", dest="levels", action="append", choices=LEVELS, help="repeat to combine levels")
@@ -699,7 +723,16 @@ def cli(argv, *, export_report=None):
         action = args.pop("action")
         details = args.pop("include_details")
         enabled = args.pop("allow_decisions")
+        raw_touch_proof = args.pop("touch_proof")
         params = {k: v for k, v in args.items() if v is not None}
+        touch_proof = None
+        if raw_touch_proof is not None:
+            if action not in ("mark-safe", "undo-safe"):
+                invalid("Use --touch-proof with mark-safe or undo-safe only.")
+            try:
+                touch_proof = authority_gate.parse_touch_proof_json(raw_touch_proof)
+            except (ValueError, json.JSONDecodeError):
+                invalid("Invalid --touch-proof JSON payload.")
         if action == "export":
             if enabled or details or params.keys() - {"id"}:
                 invalid("Export accepts only an optional event ID. Local reports already include details.")
@@ -719,12 +752,22 @@ def cli(argv, *, export_report=None):
                 authority_gate.AuthorityGate(STATE).has_enrolled_file()
                 or any(os.environ.get(k) for k in ("SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"))
             )
+            prompt_signer = (
+                authority_gate.interactive_prompt_signer
+                if (
+                    action in ("mark-safe", "undo-safe")
+                    and touch_proof is None
+                    and authority_gate.AuthorityGate(STATE).has_enrolled_file()
+                )
+                else None
+            )
             out = invoke({"activity": "hearthav_activity", "security": "hearthav_security",
                           "triage": "hearthav_triage", "investigate": "hearthav_investigate",
                           "summary": "hearthav_summary", "list": "hearthav_list_events",
                           "get": "hearthav_get_event", "mark-safe": "hearthav_mark_safe",
                           "undo-safe": "hearthav_undo_safe"}[action], params, details,
-                         writer="cli", require_physical_touch=cli_touch)
+                         writer="cli", require_physical_touch=cli_touch,
+                         touch_proof=touch_proof, prompt_signer=prompt_signer)
         print(json.dumps(out, ensure_ascii=True, indent=2))
         return 0
     except AuditError as exc:

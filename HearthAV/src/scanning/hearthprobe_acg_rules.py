@@ -1540,7 +1540,7 @@ def _has_prose_sensitive_caps(caps_sets: dict[str, set[str]], meta: dict[str, ob
     has_egress = bool(caps_sets.get("EGRESS_SINK"))
     has_fetch = bool(caps_sets.get("REMOTE_FETCH"))
     has_exec = bool(caps_sets.get("DYNAMIC_EXEC"))
-    has_obf = bool(caps_sets.get("OBFUSCATION"))
+    has_obf = bool(caps_sets.get("DECODE_TRANSFORM"))
     return (
         (has_cred and (has_egress or (has_fetch and has_exec)))
         or (has_fetch and has_exec)
