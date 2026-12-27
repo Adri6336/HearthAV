@@ -322,7 +322,7 @@
     "title": "Final Surgical Closure (RC-19..RC-22) & Law 5 R4 Unconditional ACCEPT",
     "owner_agent": "Blue-Team Hardening Engineer",
     "branch": "research/quiet-shield-v1",
-    "status": "ACTIVE",
+    "status": "REVISED",
     "problem": "Law 5 R3 (20 brand-new unseen probes, 0/298 SHA-256 overlap) closed 17/18 prior RCs and caught 4 final surgical issues (RC-19, RC-20, RC-21, RC-22): 2 HIGH (RC-19, RC-20) and 2 MEDIUM (RC-21, RC-22).",
     "hypothesis": "Fixing _boottime_ns() + earlier-seq duplicate thaw_nonce check (RC-19), scoping desktop-dir native .so allowance in defenses.rs strictly to the 4 exact HearthAV libs under verified standalone desktop installs (RC-20), registering --no-sysctl in setup_plan.add_protection_args (RC-21), and failing closed on EOF b'' in send_wall_cue_ipc (RC-22) closes all 22/22 RCs (RC-01..RC-22) and earns unconditional ACCEPT on Law 5 R4.",
     "null_hypothesis": "Fixing RC-19..RC-22 introduces a regression, breaks LOC/Clippy/Rustdoc/gen_docs gates, or fails Law 5 R4.",
@@ -341,8 +341,35 @@
         "RC-22"
       ]
     },
-    "conclusion": "ACTIVE: Applying 4 surgical fixes (RC-19..RC-22).",
-    "updated_at": "2026-12-27 08:14:27 UTC",
-    "created_at": "2026-12-27 08:14:27 UTC"
+    "conclusion": "REVISED after Law 5 R4 Audit (verdict=REVISE, 0/318 SHA-256 overlap): 20/22 prior root causes verified CLOSED (including RC-13/RC-19 cross-process & restart replay and RC-18/RC-21 --no-sysctl), 5/5 unseen benign twins passed (including all 4 desktop native .so libs), while 2 razor-sharp kernel edge cases were caught live: RC-24 (/proc/pid/maps whitespace truncation allowing 'libhi_core.so evil.so') and RC-23 (send_wall_cue_ipc swallowing ECONNRESET/timeout as True). Superseded by H10.",
+    "updated_at": "2026-12-27 08:37:04 UTC",
+    "created_at": "2026-12-27 08:37:04 UTC"
+  },
+  {
+    "id": "H10",
+    "cycle": "S9-C8",
+    "title": "Final Edge-Case Closure (RC-23 & RC-24) & Law 5 R5 Unconditional ACCEPT",
+    "owner_agent": "Blue-Team Hardening Engineer",
+    "branch": "research/quiet-shield-v1",
+    "status": "ACTIVE",
+    "problem": "Law 5 R4 (18 brand-new unseen probes, 0/318 SHA-256 overlap) closed 20/22 prior RCs and caught 2 final edge-case defects (RC-23, RC-24): RC-24 [HIGH] maps whitespace truncation & RC-23 [MED] send_wall_cue_ipc ECONNRESET/timeout fail-open.",
+    "hypothesis": "Parsing the full unsplit pathname + inode column in defenses.rs with exact inode + nlink==1 verification (RC-24) and failing closed on ECONNRESET/OSError/timeout in hearth_mesh.send_wall_cue_ipc() (RC-23) closes all 24/24 RCs (RC-01..RC-24) and earns unconditional ACCEPT on Law 5 R5.",
+    "null_hypothesis": "Closing RC-23 & RC-24 introduces any regression or fails an unseen Law 5 R5 probe.",
+    "acceptance_criteria": "24/24 prior RCs CLOSED; Law 5 R5 unseen generalization audit returns unconditional ACCEPT with 0 broken probes and 0/336+ SHA-256 overlap; M6 KVM == 100.00% (BTFR=0.00%); 486+ Rust/Clang-18 PASS; gen_docs --check EXIT 0.",
+    "mechanism": "2-file surgical fix in defenses.rs (split_maps_fields + inode/nlink check) and hearth_mesh.py (fail-closed select/recv).",
+    "vm_evidence": {
+      "law5_r4_verdict": "REVISE",
+      "prior_rcs_closed": "20/22",
+      "probes_defended": 16,
+      "probes_broken": 2,
+      "sha256_overlap_vs_318": 0,
+      "new_root_causes": [
+        "RC-23",
+        "RC-24"
+      ]
+    },
+    "conclusion": "ACTIVE: Applying RC-23 & RC-24 fixes and verifying 18/18 Law 5 R4 probes.",
+    "updated_at": "2026-12-27 08:37:04 UTC",
+    "created_at": "2026-12-27 08:37:04 UTC"
   }
 ]

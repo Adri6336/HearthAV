@@ -2371,7 +2371,7 @@
       "pub_doc": 951,
       "pub_total": 1904,
       "rs_files": 199,
-      "rs_loc": 129046,
+      "rs_loc": 129089,
       "rs_mod_doc": 179
     },
     "rust_members": 24,
@@ -4126,7 +4126,7 @@
       "imports": [
         "hearth_mesh_rules"
       ],
-      "loc": 1997,
+      "loc": 1993,
       "long_functions": [],
       "name": "hearth_mesh",
       "path": "HearthAV/src/monitoring/hearth_mesh.py",
@@ -19307,7 +19307,7 @@
           "path": "HearthAV/core/bins/hearthd/src/applications.rs"
         },
         {
-          "loc": 747,
+          "loc": 790,
           "path": "HearthAV/core/bins/hearthd/src/defenses.rs"
         },
         {
@@ -19372,7 +19372,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 11483,
+      "loc": 11526,
       "name": "hearthd",
       "path": "HearthAV/core/bins/hearthd",
       "summary": "Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI."

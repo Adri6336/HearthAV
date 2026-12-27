@@ -1753,15 +1753,11 @@ def send_wall_cue_ipc(
             flags = getattr(socket, "MSG_DONTWAIT", 0) | getattr(socket, "MSG_NOSIGNAL", 0)
             if client.send(frame, flags) != len(frame):
                 return False
-            try:
-                import select
-                if select.select([client], [], [], 0.05)[0]:
-                    reply = client.recv(64)
-                    if reply.strip() != b"ok":
-                        return False
-            except OSError:
-                pass
-            return True
+            import select
+            if not select.select([client], [], [], 0.2)[0]:
+                return False
+            reply = client.recv(64)
+            return reply.strip() == b"ok"
     except OSError:
         return False
 

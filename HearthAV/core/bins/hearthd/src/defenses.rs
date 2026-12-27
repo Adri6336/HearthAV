@@ -304,7 +304,13 @@ const DESKTOP_NATIVE_LIBS: [&str; 4] = [
     "libhs_atlas.so",
 ];
 
-fn is_allowed_desktop_native_lib(path: &str, desktop_dir: &str, uid: u32, check_fs: bool) -> bool {
+fn is_allowed_desktop_native_lib(
+    path: &str,
+    desktop_dir: &str,
+    uid: u32,
+    map_inode: u64,
+    check_fs: bool,
+) -> bool {
     let Some(leaf) = path
         .strip_prefix(desktop_dir)
         .and_then(|s| s.strip_prefix('/'))
@@ -317,9 +323,41 @@ fn is_allowed_desktop_native_lib(path: &str, desktop_dir: &str, uid: u32, check_
     if !check_fs {
         return true;
     }
+    if map_inode == 0 {
+        return false;
+    }
     fs::symlink_metadata(path).is_ok_and(|m| {
-        !m.file_type().is_symlink() && m.is_file() && m.uid() == uid && (m.mode() & 0o022) == 0
+        !m.file_type().is_symlink()
+            && m.is_file()
+            && m.uid() == uid
+            && (m.mode() & 0o022) == 0
+            && m.nlink() == 1
     })
+}
+
+fn split_maps_fields(line: &str) -> Option<(&str, u64, Option<&str>)> {
+    let rest = line.trim_start();
+    let end0 = rest.find(char::is_whitespace)?;
+    let rest = rest.get(end0..)?.trim_start();
+    let end1 = rest.find(char::is_whitespace)?;
+    let perms = rest.get(..end1)?;
+    let rest = rest.get(end1..)?.trim_start();
+    let end2 = rest.find(char::is_whitespace)?;
+    let rest = rest.get(end2..)?.trim_start();
+    let end3 = rest.find(char::is_whitespace)?;
+    let rest = rest.get(end3..)?.trim_start();
+    let (inode_str, path_rest) = match rest.find(char::is_whitespace) {
+        Some(end4) => (rest.get(..end4)?, rest.get(end4..)?.trim_start()),
+        None => {
+            if rest.is_empty() {
+                return None;
+            }
+            (rest, "")
+        }
+    };
+    let inode = inode_str.parse::<u64>().ok()?;
+    let path = (!path_rest.is_empty()).then_some(path_rest);
+    Some((perms, inode, path))
 }
 
 fn maps_has_untrusted_exec_for(
@@ -330,24 +368,24 @@ fn maps_has_untrusted_exec_for(
         return true;
     };
     for line in text.lines() {
-        let mut fields = line.split_whitespace();
-        let _addr = fields.next();
-        let Some(perms) = fields.next() else {
+        let Some((perms, map_inode, maybe_path)) = split_maps_fields(line) else {
             continue;
         };
         if perms.as_bytes().get(2) != Some(&b'x') {
             continue;
         }
-        let _offset = fields.next();
-        let _dev = fields.next();
-        let _inode = fields.next();
-        let Some(path) = fields.next() else {
+        let Some(path) = maybe_path else {
             continue;
         };
-        if path.starts_with('[') {
+        if path.starts_with('[') && path.ends_with(']') && !path.contains(char::is_whitespace) {
             continue;
         }
-        if line.contains(" (deleted)") || path.starts_with("memfd:") || path.starts_with("/memfd:") {
+        if path.contains(" (deleted)")
+            || path.starts_with("memfd:")
+            || path.starts_with("/memfd:")
+            || path.contains("..")
+            || path.contains('\0')
+        {
             return true;
         }
         let trusted_prefix = path.starts_with("/usr/bin/")
@@ -362,7 +400,7 @@ fn maps_has_untrusted_exec_for(
             continue;
         }
         if let Some((dir, uid, check_fs)) = desktop_dir {
-            if is_allowed_desktop_native_lib(path, dir, uid, check_fs) {
+            if is_allowed_desktop_native_lib(path, dir, uid, map_inode, check_fs) {
                 continue;
             }
         }
@@ -741,6 +779,11 @@ mod tests {
         let maps_evil = b"7f00-7f01 r-xp 0 0:1 1 /home/alice/.local/share/hearthav-desktop/evil.so\n";
         assert!(maps_has_untrusted_exec_for(
             maps_evil,
+            Some((desktop_dir, 1000, false))
+        ));
+        let maps_space = b"7f00-7f01 r-xp 0 0:1 11 /home/alice/.local/share/hearthav-desktop/libhi_core.so evil.so\n";
+        assert!(maps_has_untrusted_exec_for(
+            maps_space,
             Some((desktop_dir, 1000, false))
         ));
     }

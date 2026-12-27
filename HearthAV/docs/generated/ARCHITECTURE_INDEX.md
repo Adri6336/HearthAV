@@ -24,8 +24,8 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **154** (128,738 LOC) / **137** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (129,046 LOC across 199 `.rs` files) |
+| Root Python Modules (non-test / test) | **154** (128,734 LOC) / **137** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (129,089 LOC across 199 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **116** `SEC(...)` hooks / **37** ABI static asserts |
 | Python `ctypes` FFI Bridges | **15** modules |
@@ -148,8 +148,8 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | :--- | :---: | :--- | :--- |
 | [`monitor.py`](../../src/monitoring/monitor.py) | **1,999** | `monitoring_response` | — |
 | [`hearth_immune.py`](../../src/immune/hearth_immune.py) | **1,998** | `hearth_immune` | [`handle_signal`](../../src/immune/hearth_immune.py#L1129-L1475) (347) |
-| [`hearth_mesh.py`](../../src/monitoring/hearth_mesh.py) | **1,997** | `monitoring_response` | — |
 | [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,996** | `desktop_ux` | — |
+| [`hearth_mesh.py`](../../src/monitoring/hearth_mesh.py) | **1,993** | `monitoring_response` | — |
 | [`guard.py`](../../src/audit_policy/guard.py) | **1,979** | `audit_policy_integrity` | — |
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | **1,962** | `bash_inspector` | — |
 | [`scanner.py`](../../src/scanning/scanner.py) | **1,920** | `scanning_engines` | — |
