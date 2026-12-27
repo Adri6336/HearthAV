@@ -15,6 +15,7 @@
 #![deny(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
 
 mod codecs;
+pub mod deep;
 mod stage0;
 mod stage1;
 mod stage2;

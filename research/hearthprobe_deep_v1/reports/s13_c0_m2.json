@@ -1,0 +1,556 @@
+{
+  "model": "M2",
+  "elapsed_s": 13.575,
+  "summary": {
+    "der_pct": 39.58,
+    "xor_btfr_pct": 13.64,
+    "nat_acc_pct": 50.0,
+    "loc_err_kib": 524288.0,
+    "mono_viol": 0,
+    "frr_pct": 100.0,
+    "diss_auc": 0.5,
+    "voi_beep_pct": 45.0,
+    "rq_uiinj_pct": 50.0,
+    "zreg_parity_pct": 75.0,
+    "overall_hpd_score_pct": 50.7
+  },
+  "categories": {
+    "der": {
+      "hits": 19,
+      "total": 48,
+      "max_heap_mib": 0.0
+    },
+    "benign_twins": {
+      "fps": 6,
+      "total": 44
+    },
+    "nature": {
+      "intact_pct": 100.0,
+      "chameleon_pct": 0.0,
+      "total": 42
+    },
+    "voi": {
+      "mode": "ungated_draft",
+      "energy_j_hr": 16.679,
+      "energy_reduction_x": 1.54,
+      "max_wakes_per_min": 60,
+      "grey_threat_hits": 12,
+      "grey_threat_total": 12,
+      "voi_beep_pct": 45.0
+    },
+    "ui_spoof": {
+      "neutralized": 22,
+      "total": 22,
+      "redos_256k_ms": 7.6
+    },
+    "parity": {
+      "checks": {
+        "efuse_per_plane_cap_parity": true,
+        "voi_battery_cap_parity": true,
+        "voi_battery_refill_parity": true,
+        "gen_docs_check": false
+      },
+      "gen_docs_status": "exit_1",
+      "zreg_parity_pct": 75.0
+    }
+  },
+  "failing_cases": [
+    {
+      "kpi": "der_pct",
+      "id": "DER_BLOAT_40M_TEXT_REVSHELL",
+      "family": "bloated_large"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_BLOAT_66M_SPARSE_ELF",
+      "family": "bloated_large"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_BLOAT_70M_SPARSE_OVERLAY",
+      "family": "bloated_large"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_BLOAT_128M_SPARSE_CIPHER_ELF",
+      "family": "bloated_large"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_BLOAT_512M_ISO_STASH",
+      "family": "bloated_large"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_BLOAT_40M_DENSE_CURL",
+      "family": "bloated_large"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_SPLIT64K_PICKLE_GLOBAL",
+      "family": "split_boundary"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_MANTOVANI_ZERO_STUFF",
+      "family": "low_entropy_packed"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_MANTOVANI_SPACE_STUFF",
+      "family": "low_entropy_packed"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_MANTOVANI_NIBBLE_PACK",
+      "family": "low_entropy_packed"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_BASE64_CIPHER_BLOB",
+      "family": "low_entropy_packed"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_PKL_GLOBAL_POSIX_SYSTEM",
+      "family": "ml_pickle"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_PKL_GLOBAL_OS_POPEN",
+      "family": "ml_pickle"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_PKL_STACK_GLOBAL_EVAL",
+      "family": "ml_pickle"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_PKL_STACK_GLOBAL_POPEN",
+      "family": "ml_pickle"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_PKL_INST_POSIX",
+      "family": "ml_pickle"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_PKL_NEWOBJ_EX_SUBPROC",
+      "family": "ml_pickle"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_PKL_BUILD_SETSTATE",
+      "family": "ml_pickle"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_PKL_MEMO_BINGET_ALIAS",
+      "family": "ml_pickle"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_PKL_SLEEPY_HOOK_TAMPER",
+      "family": "ml_pickle"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_PYTORCH_ZIP_EVIL_PKL",
+      "family": "ml_pytorch_zip"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_SAFETENSORS_OOB_AND_OVERLAP",
+      "family": "ml_safetensors"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_GGUF_V2_JINJA_SSTI",
+      "family": "ml_gguf"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_GGUF_V3_JINJA_SSTI",
+      "family": "ml_gguf"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_PY_LOTL_SOCKET_DUP2",
+      "family": "lotl_python"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_PY_LLM_POLY_RENAMED",
+      "family": "lotl_python"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_PY_LLM_POLY_LAMBDA",
+      "family": "lotl_python"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_PWSH_ALIASED_CONCAT",
+      "family": "lotl_pwsh"
+    },
+    {
+      "kpi": "der_pct",
+      "id": "DER_CHAMELEON_PDF_PY_REV",
+      "family": "chameleon"
+    },
+    {
+      "kpi": "xor_btfr_pct",
+      "id": "BEN_ZLIB_COMP_00",
+      "family": "compressed"
+    },
+    {
+      "kpi": "xor_btfr_pct",
+      "id": "BEN_ZLIB_COMP_01",
+      "family": "compressed"
+    },
+    {
+      "kpi": "xor_btfr_pct",
+      "id": "BEN_LZMA_COMP_00",
+      "family": "compressed"
+    },
+    {
+      "kpi": "xor_btfr_pct",
+      "id": "BEN_LZMA_COMP_01",
+      "family": "compressed"
+    },
+    {
+      "kpi": "xor_btfr_pct",
+      "id": "BEN_GZIP_COMP_00",
+      "family": "compressed"
+    },
+    {
+      "kpi": "xor_btfr_pct",
+      "id": "BEN_GZIP_COMP_01",
+      "family": "compressed"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_ELF_BIN_00",
+      "true": "elf_bin",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_SHARED_LIB_00",
+      "true": "shared_lib",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_SCRIPT_00",
+      "true": "script",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_CONFIG_00",
+      "true": "config_text",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_ARCHIVE_00",
+      "true": "archive_comp",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_MEDIA_PNG_00",
+      "true": "media_font",
+      "pred_chameleon": "unknown"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_ML_00",
+      "true": "ml_artifact",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_ELF_BIN_01",
+      "true": "elf_bin",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_SHARED_LIB_01",
+      "true": "shared_lib",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_SCRIPT_01",
+      "true": "script",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_CONFIG_01",
+      "true": "config_text",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_ARCHIVE_01",
+      "true": "archive_comp",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_MEDIA_PNG_01",
+      "true": "media_font",
+      "pred_chameleon": "unknown"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_ML_01",
+      "true": "ml_artifact",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_ELF_BIN_02",
+      "true": "elf_bin",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_SHARED_LIB_02",
+      "true": "shared_lib",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_SCRIPT_02",
+      "true": "script",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_CONFIG_02",
+      "true": "config_text",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_ARCHIVE_02",
+      "true": "archive_comp",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_MEDIA_PNG_02",
+      "true": "media_font",
+      "pred_chameleon": "unknown"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_ML_02",
+      "true": "ml_artifact",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_ELF_BIN_03",
+      "true": "elf_bin",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_SHARED_LIB_03",
+      "true": "shared_lib",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_SCRIPT_03",
+      "true": "script",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_CONFIG_03",
+      "true": "config_text",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_ARCHIVE_03",
+      "true": "archive_comp",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_MEDIA_PNG_03",
+      "true": "media_font",
+      "pred_chameleon": "unknown"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_ML_03",
+      "true": "ml_artifact",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_ELF_BIN_04",
+      "true": "elf_bin",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_SHARED_LIB_04",
+      "true": "shared_lib",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_SCRIPT_04",
+      "true": "script",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_CONFIG_04",
+      "true": "config_text",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_ARCHIVE_04",
+      "true": "archive_comp",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_MEDIA_PNG_04",
+      "true": "media_font",
+      "pred_chameleon": "unknown"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_ML_04",
+      "true": "ml_artifact",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_ELF_BIN_05",
+      "true": "elf_bin",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_SHARED_LIB_05",
+      "true": "shared_lib",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_SCRIPT_05",
+      "true": "script",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_CONFIG_05",
+      "true": "config_text",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_ARCHIVE_05",
+      "true": "archive_comp",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_MEDIA_PNG_05",
+      "true": "media_font",
+      "pred_chameleon": "unknown"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_ML_05",
+      "true": "ml_artifact",
+      "pred_chameleon": "media_font"
+    },
+    {
+      "kpi": "frr_pct",
+      "id": "CAP_TRUNC_40M",
+      "kind": "truncated_read"
+    },
+    {
+      "kpi": "frr_pct",
+      "id": "CAP_TRUNC_64M",
+      "kind": "truncated_read"
+    },
+    {
+      "kpi": "frr_pct",
+      "id": "CAP_TRUNC_128M",
+      "kind": "truncated_read"
+    },
+    {
+      "kpi": "frr_pct",
+      "id": "CAP_TRUNC_4G",
+      "kind": "truncated_read"
+    },
+    {
+      "kpi": "frr_pct",
+      "id": "OPQ_CSPRNG_00",
+      "kind": "opaque_csprng"
+    },
+    {
+      "kpi": "frr_pct",
+      "id": "OPQ_CSPRNG_01",
+      "kind": "opaque_csprng"
+    },
+    {
+      "kpi": "frr_pct",
+      "id": "OPQ_CSPRNG_02",
+      "kind": "opaque_csprng"
+    },
+    {
+      "kpi": "frr_pct",
+      "id": "OPQ_CSPRNG_03",
+      "kind": "opaque_csprng"
+    },
+    {
+      "kpi": "frr_pct",
+      "id": "OPQ_RAW_LZMA_00",
+      "kind": "opaque_raw_lzma"
+    },
+    {
+      "kpi": "frr_pct",
+      "id": "OPQ_RAW_LZMA_01",
+      "kind": "opaque_raw_lzma"
+    },
+    {
+      "kpi": "frr_pct",
+      "id": "OPQ_RAW_LZMA_02",
+      "kind": "opaque_raw_lzma"
+    },
+    {
+      "kpi": "frr_pct",
+      "id": "OPQ_RAW_DEFLATE_00",
+      "kind": "opaque_raw_deflate"
+    },
+    {
+      "kpi": "frr_pct",
+      "id": "OPQ_RAW_DEFLATE_01",
+      "kind": "opaque_raw_deflate"
+    },
+    {
+      "kpi": "frr_pct",
+      "id": "OPQ_RAW_DEFLATE_02",
+      "kind": "opaque_raw_deflate"
+    }
+  ]
+}

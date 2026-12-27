@@ -210,3 +210,20 @@ class SourceBundle(unittest.TestCase):
                     tampered = bytearray(raw)
                     tampered[-1] ^= 0xFF
                     build_setup._verify_offline_deb_contents(bytes(tampered))
+
+    def test_hearthprobe_deep_v1_artifacts_ship_in_all_layouts(self):
+        import recovery
+        import runpy
+
+        inventory = runpy.run_path(str(ROOT / "packaging/release-sign.py"))["inventory"]()
+        with zipfile.ZipFile(self.bundle) as bundle:
+            for name in (
+                "hearthprobe_deep_rules.py",
+                "hearthprobe_deep_stream.py",
+                "hearthprobe_deep.py",
+            ):
+                self.assertEqual(guard.SOURCES[f"{guard.LIB}/{name}"], name)
+                self.assertIn(name, portable.sources())
+                self.assertIn(name, recovery.RUNTIME)
+                self.assertIn(f"HearthAV/src/scanning/{name}", inventory)
+                self.assertEqual(bundle.read(name), portable.source_path(name).read_bytes())

@@ -637,6 +637,64 @@ class TestHearthMeshProduction(unittest.TestCase):
         self.assertLessEqual(v36.response_level, 2)
         self.assertEqual(v36.rule_id, "mesh.esys_advisory_only")
 
+    def test_deep_probe_voi_anti_echo_and_battery_gating(self) -> None:
+        # Catalog & cost parity constants
+        self.assertIn(rules.CUE_DEEP_PROBE, rules.MESH_CUE_CATALOG)
+        self.assertEqual(rules.CUE_ENERGY_COST[rules.CUE_DEEP_PROBE], 4.50)
+        self.assertEqual(rules.CUE_TOKEN_COST[rules.CUE_DEEP_PROBE], 1.50)
+        self.assertEqual(rules.CUE_TOKEN_COST[rules.CUE_MEM_INSPECT], 1.00)
+        self.assertEqual(rules.CUE_TOKEN_COST[rules.CUE_PROBE_SCAN], 1.00)
+        self.assertEqual(rules.CUE_TOKEN_COST[rules.CUE_WALL_WATCH_IOC], 0.35)
+
+        # VoI gating: AC admits grey-zone static uncertainty that Battery suppresses
+        voi_batt = rules.compute_deep_probe_voi(1.2, 0.8, 0.8, power="battery", strict_mode=False)
+        voi_batt_strict = rules.compute_deep_probe_voi(1.2, 0.8, 0.8, power="battery", strict_mode=True)
+        voi_ac = rules.compute_deep_probe_voi(1.2, 0.8, 0.8, power="ac", strict_mode=False)
+        self.assertLessEqual(voi_batt, 0.0)
+        self.assertGreater(voi_batt_strict, 0.0)
+        self.assertGreater(voi_ac, 0.0)
+
+        # Non-finite values fail closed
+        self.assertLess(rules.compute_deep_probe_voi(float("nan"), float("inf"), 1.0, power="ac"), 0.0)
+
+        # Anti-echo: non-physical observations never emit CUE_DEEP_PROBE
+        echo_obs = rules.MeshObservation(
+            ts_ns=100 * SEC, plane=rules.PLANE_STATIC, tactic=rules.TAC_EXECUTION,
+            e_value=2.5, pid=9001, start_ns=100, lineage_id=9001,
+            artifact_ino=77, independent_physical=False,
+        )
+        self.assertFalse(rules.should_emit_deep_probe(echo_obs, 3.0, 0.9, 0.9, "ac", False))
+
+        # Live engine emits CUE_DEEP_PROBE on AC for grey-zone static file, suppresses repeat via cooldown
+        eng_ac = hearth_mesh.HearthMeshEngine(mode="adaptive", power="ac")
+        obs = rules.MeshObservation(
+            ts_ns=200 * SEC, plane=rules.PLANE_STATIC, tactic=rules.TAC_EXECUTION,
+            e_value=3.2, pid=9002, start_ns=200, lineage_id=9002,
+            artifact_ino=88, cause_key=88001,
+        )
+        v1 = eng_ac.ingest(obs)
+        self.assertTrue(any(c.cue_kind == rules.CUE_DEEP_PROBE for c in v1.cues))
+        v2 = eng_ac.ingest(rules.MeshObservation(
+            ts_ns=201 * SEC, plane=rules.PLANE_STATIC, tactic=rules.TAC_EXECUTION,
+            e_value=3.2, pid=9002, start_ns=200, lineage_id=9002,
+            artifact_ino=88, cause_key=88002,
+        ))
+        self.assertFalse(any(c.cue_kind == rules.CUE_DEEP_PROBE for c in v2.cues))
+
+        # Battery mode suppresses borderline grey-zone static DeepProbe escalation
+        eng_bat = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        vb = eng_bat.ingest(rules.MeshObservation(
+            ts_ns=300 * SEC, plane=rules.PLANE_STATIC, tactic=rules.TAC_EXECUTION,
+            e_value=3.2, pid=9003, start_ns=300, lineage_id=9003,
+            artifact_ino=89, cause_key=89001,
+        ))
+        self.assertFalse(any(c.cue_kind == rules.CUE_DEEP_PROBE for c in vb.cues))
+
+        # Defensive execution helper safely no-ops for invalid PIDs / missing module
+        rules.execute_deep_probe_cue(SimpleNamespace(), 0)
+        rules.execute_deep_probe_cue(SimpleNamespace(), 1)
+        rules.execute_deep_probe_cue(SimpleNamespace(), 99999999)
+
 
 if __name__ == "__main__":
     unittest.main()

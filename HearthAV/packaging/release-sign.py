@@ -45,7 +45,10 @@ def inventory():
             "HearthAV/src/offline_rescue/tpm2_lsk.py", "HearthAV/src/offline_rescue/rescue_power_therm.py",
             "HearthAV/src/offline_rescue/rescue_provenance.py", "HearthAV/src/offline_rescue/rescue_pipeline.py",
             "HearthAV/src/scanning/scanner.py", "HearthAV/src/scanning/inspection.py",
-            "HearthAV/src/scanning/scan_files.py", "HearthAV/src/scanning/scan_preflight.py")
+            "HearthAV/src/scanning/scan_files.py", "HearthAV/src/scanning/scan_preflight.py",
+            "HearthAV/src/scanning/hearthprobe_deep_rules.py",
+            "HearthAV/src/scanning/hearthprobe_deep_stream.py",
+            "HearthAV/src/scanning/hearthprobe_deep.py")
 
 
 def checksums():

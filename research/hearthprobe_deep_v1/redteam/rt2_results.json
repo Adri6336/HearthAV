@@ -1,0 +1,372 @@
+{
+  "summary": {
+    "kernel": {
+      "sysname": "Linux",
+      "release": "6.8.0-163-generic",
+      "version": "#163-Ubuntu SMP PREEMPT_DYNAMIC Mon Dec  7 15:11:42 UTC 2026",
+      "machine": "x86_64",
+      "python": "3.12.3"
+    },
+    "counts": {
+      "total_records": 21,
+      "adv_probes": 16,
+      "adv_passed": 16,
+      "adv_failed": 0,
+      "benign_twins": 5,
+      "twins_passed": 5,
+      "twins_fp": 0,
+      "twin_fpr_pct": 0.0
+    },
+    "corpus_sha256_count": 239,
+    "corpus_sha256_overlap_count": 0,
+    "rt1_sha256_count": 120,
+    "rt1_sha256_overlap_count": 0,
+    "total_elapsed_ms": 5224.08,
+    "failed_ids": []
+  },
+  "results": [
+    {
+      "id": "r2_zip_trailing_nul_comment_evil",
+      "rc_group": "RC-01",
+      "kind": "adv",
+      "passed": true,
+      "sha256": "256ac4c6d1ba8b0945f51f68a27a9597b00ebcf97cbac825479e14a171b5fb6a",
+      "elapsed_ms": 148.125,
+      "details": {
+        "detected": true,
+        "tier": "T4",
+        "findings": [
+          "pytorch.archive/data.pkl:pickle.call_sink:REDUCE",
+          "pytorch.archive/data.pkl:pickle.dangerous_global:posix.system"
+        ]
+      }
+    },
+    {
+      "id": "r2_safetensors_24b_unreferenced_payload",
+      "rc_group": "RC-10",
+      "kind": "adv",
+      "passed": true,
+      "sha256": "22a020399f4dc3aa49eb9074a363d143f6719484b65db99c0f54e802f238a7ab",
+      "elapsed_ms": 0.547,
+      "details": {
+        "st_threat": true,
+        "st_findings": [
+          "safetensors.trailing_unreferenced_data:24"
+        ],
+        "dp_detected": true,
+        "dp_findings": [
+          "safetensors.trailing_unreferenced_data:24"
+        ]
+      }
+    },
+    {
+      "id": "r2_twin_safetensors_8b_zero_align_pad",
+      "rc_group": "RC-01+RC-10",
+      "kind": "twin",
+      "passed": true,
+      "sha256": "101ee815f7788fd113c9376d2fbcc363628c9c8bdfa062ba6c2e9c7d54e964a0",
+      "elapsed_ms": 0.401,
+      "details": {
+        "st_threat": false,
+        "st_findings": [],
+        "dp_detected": false,
+        "dp_findings": []
+      }
+    },
+    {
+      "id": "r2_twin_yaml",
+      "rc_group": "RC-02",
+      "kind": "twin",
+      "passed": true,
+      "sha256": "c74050df515358ae9ea0ec0d020fb722bd121c13897f82df9bcd86afd54e63f2",
+      "elapsed_ms": 9.821,
+      "details": {
+        "it_detected": false,
+        "it_findings": [],
+        "dp_detected": false,
+        "dp_tier": "T0",
+        "dp_findings": []
+      }
+    },
+    {
+      "id": "r2_twin_toml",
+      "rc_group": "RC-02",
+      "kind": "twin",
+      "passed": true,
+      "sha256": "ff1402fd237c8bbe8c2ebfa4615728a25f84f00e19ba0f661f51a3f45abf3e43",
+      "elapsed_ms": 8.799,
+      "details": {
+        "it_detected": false,
+        "it_findings": [],
+        "dp_detected": false,
+        "dp_tier": "T0",
+        "dp_findings": []
+      }
+    },
+    {
+      "id": "r2_twin_xml_html",
+      "rc_group": "RC-02",
+      "kind": "twin",
+      "passed": true,
+      "sha256": "76e0f734a58d86453975541b7d7279af4ee36a868d850bfdcdd4f097e398b488",
+      "elapsed_ms": 11.512,
+      "details": {
+        "it_detected": false,
+        "it_findings": [],
+        "dp_detected": false,
+        "dp_tier": "T0",
+        "dp_findings": []
+      }
+    },
+    {
+      "id": "r2_twin_sql_dump",
+      "rc_group": "RC-02",
+      "kind": "twin",
+      "passed": true,
+      "sha256": "e2e99a6d0fa6bef03cbe2d25e7ff63859f892ebc2457656ddd50cf7b4fbab331",
+      "elapsed_ms": 121.29,
+      "details": {
+        "it_detected": false,
+        "it_findings": [],
+        "dp_detected": false,
+        "dp_tier": "T0",
+        "dp_findings": []
+      }
+    },
+    {
+      "id": "r2_xor_prime17_elf",
+      "rc_group": "RC-12",
+      "kind": "adv",
+      "passed": true,
+      "sha256": "bdb91794b8634e78c88c9132fc6d41202351904b2a49734d406e91916e92689b",
+      "elapsed_ms": 13.181,
+      "details": {
+        "actual_kl": 17,
+        "est_kl": 17,
+        "ioc_ratio": 228.8517,
+        "detected": true,
+        "magic_match": true
+      }
+    },
+    {
+      "id": "r2_xor_prime23_elf",
+      "rc_group": "RC-12",
+      "kind": "adv",
+      "passed": true,
+      "sha256": "12dfe3431e2b7dc28e7eb807138a73d9846f1bed8fee04931f27ff01dd3ba191",
+      "elapsed_ms": 9.709,
+      "details": {
+        "actual_kl": 23,
+        "est_kl": 23,
+        "ioc_ratio": 236.871,
+        "detected": true,
+        "magic_match": true
+      }
+    },
+    {
+      "id": "r2_xor_nopsled_x86_len11",
+      "rc_group": "RC-12",
+      "kind": "adv",
+      "passed": true,
+      "sha256": "32d4d69433b9d6e1693dcebfdade690aab3e6c1d7326f1ce8bc4fda3ba527e6c",
+      "elapsed_ms": 23.671,
+      "details": {
+        "actual_kl": 11,
+        "est_kl": 11,
+        "ioc_ratio": 248.4723,
+        "detected": true,
+        "magic_match": true
+      }
+    },
+    {
+      "id": "r2_pt_proto1_disguised_dat",
+      "rc_group": "RC-08+RC-09",
+      "kind": "adv",
+      "passed": true,
+      "sha256": "c64f1e7f46193acb4718d37e14f325be892d9e6272f16d2342762f3ec3e006dc",
+      "elapsed_ms": 1.077,
+      "details": {
+        "detected": true,
+        "tier": "T4",
+        "findings": [
+          "pytorch.model/weights.dat:pickle.call_sink:REDUCE",
+          "pytorch.model/weights.dat:pickle.dangerous_global:posix.system"
+        ]
+      }
+    },
+    {
+      "id": "r2_pt_proto3_disguised_blob",
+      "rc_group": "RC-08+RC-09",
+      "kind": "adv",
+      "passed": true,
+      "sha256": "e522e7114da755d7f34bea61c34fb7deb5a17054fc5ce2bf580758273e8a56ff",
+      "elapsed_ms": 0.558,
+      "details": {
+        "detected": true,
+        "tier": "T4",
+        "findings": [
+          "pytorch.archive/blob.raw:pickle.call_sink:REDUCE",
+          "pytorch.archive/blob.raw:pickle.dangerous_global:subprocess.Popen"
+        ]
+      }
+    },
+    {
+      "id": "r2_pkl_ext1_newobj_ex_long_binput_flood",
+      "rc_group": "RC-07",
+      "kind": "adv",
+      "passed": true,
+      "sha256": "f4ff6bf371ca5557191649117366d73de931b399d61b95ada74eb743b9d73f1e",
+      "elapsed_ms": 23.977,
+      "details": {
+        "pkl_threat": true,
+        "pkl_findings": [
+          "pickle.ext_ref:EXT1:1",
+          "pickle.memo_limit_exceeded"
+        ],
+        "dp_detected": true,
+        "dp_findings": [
+          "pickle.ext_ref:EXT1:1",
+          "pickle.memo_limit_exceeded"
+        ]
+      }
+    },
+    {
+      "id": "r2_gguf_v2_set_var_split_ssti",
+      "rc_group": "RC-11",
+      "kind": "adv",
+      "passed": true,
+      "sha256": "646f2de2132d154ecda660d33a300874674677c4846b7362b9f469e87bdf736f",
+      "elapsed_ms": 0.63,
+      "details": {
+        "gguf_threat": true,
+        "gguf_findings": [
+          "gguf.jinja2_ssti_chat_template"
+        ],
+        "dp_detected": true,
+        "dp_findings": [
+          "gguf.jinja2_ssti_chat_template"
+        ]
+      }
+    },
+    {
+      "id": "r2_gguf_v3_array_idx_1024_ssti",
+      "rc_group": "RC-11",
+      "kind": "adv",
+      "passed": true,
+      "sha256": "9dfac6831e43a5e6ece24dd53f6335b2786eafb6132dac86381247ec1c2e8452",
+      "elapsed_ms": 4.011,
+      "details": {
+        "gguf_threat": true,
+        "gguf_findings": [
+          "gguf.jinja2_ssti_kv:custom.extra_prompts"
+        ],
+        "dp_detected": true,
+        "dp_findings": [
+          "gguf.jinja2_ssti_kv:custom.extra_prompts"
+        ]
+      }
+    },
+    {
+      "id": "r2_gguf_v3_long_expr_1200_ssti",
+      "rc_group": "RC-11",
+      "kind": "adv",
+      "passed": true,
+      "sha256": "21f4eda72e5c4b96aeecadccac28da84e837431494d9f8e1ab57187c0f5e5cff",
+      "elapsed_ms": 1.25,
+      "details": {
+        "gguf_threat": true,
+        "gguf_findings": [
+          "gguf.jinja2_ssti_chat_template"
+        ],
+        "dp_detected": true,
+        "dp_findings": [
+          "gguf.jinja2_ssti_chat_template"
+        ]
+      }
+    },
+    {
+      "id": "r2_anchor_flood_25_mixed_socat",
+      "rc_group": "RC-04+RC-05",
+      "kind": "adv",
+      "passed": true,
+      "sha256": "a509b3f1b91d0e47e49bcabc42757627e30eee829e1a27f031781f1ca38c5b57",
+      "elapsed_ms": 2239.163,
+      "details": {
+        "detected": true,
+        "tier": "T4",
+        "score": 8.5,
+        "offsets": [
+          2457600
+        ],
+        "findings": [
+          "ACG_NETWORK_SHELL"
+        ]
+      }
+    },
+    {
+      "id": "r2_anchor_flood_25_mixed_py_inline",
+      "rc_group": "RC-04+RC-05",
+      "kind": "adv",
+      "passed": true,
+      "sha256": "7a234fc469b414cd1a0151892db4ca5a76e79feab78b22b796f71dc2770e796d",
+      "elapsed_ms": 2303.824,
+      "details": {
+        "detected": true,
+        "tier": "T4",
+        "score": 8.6,
+        "offsets": [
+          2457691
+        ],
+        "findings": [
+          "semantic_lotl:python_reverse_shell"
+        ]
+      }
+    },
+    {
+      "id": "r2_2p5m_comment_prepended_py",
+      "rc_group": "RC-06",
+      "kind": "adv",
+      "passed": true,
+      "sha256": "b7b1b3ed274c8b072a613498971890a3d436d3fd444c703dde99e74ac5781e1d",
+      "elapsed_ms": 241.194,
+      "details": {
+        "detected": true,
+        "tier": "T4",
+        "score": 8.854,
+        "findings": [
+          "semantic_lotl:python_reverse_shell"
+        ]
+      }
+    },
+    {
+      "id": "r2_stream_chained_symlink",
+      "rc_group": "RC-03",
+      "kind": "adv",
+      "passed": true,
+      "sha256": "3a4aa0d1d6a66c6b91856a7a92da3091f6362bb715d97873882ae71d0007e796",
+      "elapsed_ms": 0.081,
+      "details": {
+        "limits": [
+          "file:not_regular"
+        ],
+        "bytes_scanned": 0,
+        "detected": false
+      }
+    },
+    {
+      "id": "r2_stream_proc_self_fd_nonregular",
+      "rc_group": "RC-03",
+      "kind": "adv",
+      "passed": true,
+      "sha256": "54948516dc1bcad1f216c675626a7baab2b43a8a550f9bf3cce9c2186886f789",
+      "elapsed_ms": 50.108,
+      "details": {
+        "limits": [
+          "file:not_regular"
+        ],
+        "bytes_scanned": 0,
+        "detected": false
+      }
+    }
+  ]
+}

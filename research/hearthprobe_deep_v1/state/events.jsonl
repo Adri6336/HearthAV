@@ -1,0 +1,9 @@
+{"ts": "2026-12-27 20:18:30 UTC", "kind": "INIT", "actor": "Coordinator", "message": "Initialized Session 13 HearthProbe Deep v1 research tracker", "details": {}}
+{"ts": "2026-12-27 20:18:30 UTC", "kind": "HYPOTHESES", "actor": "Coordinator", "message": "Pre-registered 14 falsifiable hypotheses (H1-H14)", "details": {}}
+{"ts": "2026-12-27 20:24:09 UTC", "kind": "BASELINE", "actor": "Coordinator", "message": "Recorded S13_C0_BASELINE (M0=46.33%, M1=48.00%, M2=50.70%); H1-H4 REJECTED", "details": {}}
+{"ts": "2026-12-27 20:24:09 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 2 \u00b7 Parallel Streams A, B & C Implementation", "details": {}}
+{"ts": "2026-12-27 20:37:13 UTC", "kind": "BENCHMARK_VM", "actor": "Coordinator", "message": "Recorded official KVM M3=95.36%, M4=97.02%, M5=98.52% (Host M5=99.52%)", "details": {}}
+{"ts": "2026-12-27 20:37:14 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 3 \u00b7 Independent Read-Only Red-Team Audits", "details": {}}
+{"ts": "2026-12-27 20:41:48 UTC", "kind": "REDTEAM_R1", "actor": "RedTeamAuditor", "message": "Round 1 REVISE: 80/100 adv, 16/19 twins, 0 overlap, RC-01..RC-12 discovered", "details": {}}
+{"ts": "2026-12-27 20:49:31 UTC", "kind": "BLUE_HARDENING", "actor": "BlueHardening", "message": "Closed RC-01..RC-12 structurally (6b1b615); 100/100 R1 adv, 19/19 twins, M5=99.52%", "details": {}}
+{"ts": "2026-12-27 20:53:22 UTC", "kind": "COMPLETE", "actor": "Coordinator", "message": "Session 13 COMPLETE: UNCONDITIONAL ACCEPT (116/116 adv, 24/24 twins, 12/12 RCs closed)", "details": {}}

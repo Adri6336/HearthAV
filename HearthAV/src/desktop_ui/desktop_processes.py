@@ -12,6 +12,10 @@ All displayed strings pass through sanitize_single_line() at the UI boundary.
 
 from __future__ import annotations
 
+import importlib
+import os
+from pathlib import Path
+import stat
 import threading
 from typing import Any
 
@@ -40,6 +44,217 @@ _RISK_PILL = {
     "LOW": ("•", "Notice", None, "#3b3545", "#ede9f3"),
     "INFO": ("•", "Routine", None, "#3b3545", "#ede9f3"),
 }
+
+
+def _dp_field(verdict: Any, key: str, default: Any = None) -> Any:
+    if isinstance(verdict, dict):
+        return verdict.get(key, default)
+    return getattr(verdict, key, default)
+
+
+def _dp_show_microvm_hint(parent: Any, target: Path) -> None:
+    hint = desktop_widgets.themed_dialog(
+        Gtk.MessageDialog(
+            transient_for=parent,
+            modal=True,
+            message_type=Gtk.MessageType.INFO,
+            buttons=Gtk.ButtonsType.CLOSE,
+            text="Opt-in MicroVM detonation hint",
+        )
+    )
+    safe_path = sanitize_single_line(str(target), escape_pango_xml=False, max_len=200)
+    hint.format_secondary_text(
+        "HearthAV never runs suspicious files automatically.\n\n"
+        f"If you want to observe {safe_path} safely, open it only inside an isolated, "
+        "disposable KVM MicroVM with networking disabled."
+    )
+    hint.run()
+    hint.destroy()
+
+
+def _show_deep_probe_dialog(parent: Any, target: Path, verdict: Any, error: str | None = None) -> bool:
+    """Display a sanitized Zoom-0/1/2 plain-English HearthProbe Deep v1 summary dialog."""
+    if getattr(parent, "closed", False):
+        return False
+    dialog = desktop_widgets.themed_dialog(
+        Gtk.Dialog(title="Deep Probe File", transient_for=parent, modal=True)
+    )
+    dialog.set_default_size(580, 420)
+    dialog.add_button("Close", Gtk.ResponseType.CLOSE)
+    content = dialog.get_content_area()
+    content.set_border_width(14)
+    content.set_spacing(10)
+
+    safe_name = sanitize_single_line(target.name or str(target), escape_pango_xml=False, max_len=120)
+    if error:
+        put(content, label(f"Deep Probe unavailable · {safe_name}", role="heading", wrap=True))
+        put(content, label(sanitize_single_line(error, escape_pango_xml=False, max_len=280), wrap=True, role="muted"))
+        dialog.show_all()
+        dialog.run()
+        dialog.destroy()
+        return False
+
+    try:
+        risk_f = max(0.0, min(100.0, float(_dp_field(verdict, "risk_score_100", 0.0))))
+    except (TypeError, ValueError):
+        risk_f = 0.0
+    opinion = _dp_field(verdict, "opinion", None)
+    try:
+        b_f = float(_dp_field(verdict, "b", _dp_field(opinion, "b", 0.0)))
+        d_f = float(_dp_field(verdict, "d", _dp_field(opinion, "d", 0.0)))
+        u_f = float(_dp_field(verdict, "u", _dp_field(opinion, "u", 1.0)))
+    except (TypeError, ValueError):
+        b_f, d_f, u_f = 0.0, 0.0, 1.0
+    try:
+        diss_f = float(_dp_field(verdict, "dissonance", _dp_field(opinion, "dissonance", 0.0)))
+    except (TypeError, ValueError):
+        diss_f = 0.0
+    try:
+        cov_raw = float(_dp_field(verdict, "coverage_ratio", _dp_field(verdict, "coverage", 0.0)))
+        cov_pct = max(0.0, min(100.0, cov_raw * (100.0 if cov_raw <= 1.0 else 1.0)))
+    except (TypeError, ValueError):
+        cov_pct = 0.0
+    try:
+        ed_f = min(8.59, max(1.0, float(_dp_field(verdict, "e_deep", 1.0))))
+    except (TypeError, ValueError):
+        ed_f = 1.0
+    microvm_rec = bool(_dp_field(verdict, "microvm_recommended", False))
+    summary_txt = sanitize_single_line(
+        str(
+            _dp_field(verdict, "summary", "")
+            or _dp_field(verdict, "plain_english", "")
+            or "Scan finished; review doubt and coverage before trusting this file."
+        ),
+        escape_pango_xml=False,
+        max_len=400,
+    )
+
+    # Zoom-0: concise headline + risk / Subjective Logic / coverage / dissonance strip
+    put(content, label(f"Deep Probe · {safe_name}", role="heading", wrap=True))
+    put(content, label(summary_txt, role="smallhead", wrap=True))
+    stats_line = (
+        f"Risk {risk_f:.1f}/100  ·  Certainty (b={b_f:.2f}, d={d_f:.2f}, u={u_f:.2f})  ·  "
+        f"Coverage {cov_pct:.1f}%  ·  Dissonance {diss_f:.2f}"
+    )
+    put(content, label(stats_line, role="muted", wrap=True))
+
+    # Zoom-1: 6-question plain-English report
+    z1_box = box(True, 4)
+    raw_q = _dp_field(verdict, "six_questions", _dp_field(verdict, "questions", ()))
+    q_lines: list[str] = []
+    if isinstance(raw_q, dict):
+        for k, v in list(raw_q.items())[:6]:
+            q_lines.append(
+                f"{sanitize_single_line(str(k), max_len=64)}: {sanitize_single_line(str(v), max_len=240)}"
+            )
+    elif isinstance(raw_q, (list, tuple)):
+        for item in list(raw_q)[:6]:
+            if isinstance(item, dict):
+                q = sanitize_single_line(str(item.get("question", "")), max_len=64)
+                a = sanitize_single_line(str(item.get("answer", "")), max_len=240)
+                q_lines.append(f"{q}: {a}" if q else a)
+            elif isinstance(item, (list, tuple)) and len(item) >= 2:
+                q_lines.append(
+                    f"{sanitize_single_line(str(item[0]), max_len=64)}: "
+                    f"{sanitize_single_line(str(item[1]), max_len=240)}"
+                )
+            else:
+                q_lines.append(sanitize_single_line(str(item), max_len=240))
+    if not q_lines:
+        q_lines.append(f"Coverage checked {cov_pct:.1f}% of the file locally with zero execution.")
+    for line in q_lines:
+        ql = label(line, wrap=True)
+        ql.set_selectable(True)
+        put(z1_box, ql)
+    content.pack_start(scroll(z1_box), True, True, 0)
+
+    # Zoom-2: technical details expander
+    exp = Gtk.Expander(label="Technical details & coverage")
+    raw_findings = _dp_field(verdict, "findings", ()) or ()
+    f_lines = [
+        sanitize_single_line(
+            str(f.get("code") or f.get("detail") or f) if isinstance(f, dict) else str(f),
+            max_len=160,
+        )
+        for f in list(raw_findings)[:20]
+    ]
+    z2_text = (
+        f"Path: {sanitize_single_line(str(target), max_len=200)}\n"
+        f"e_deep: {ed_f:.2f} (capped at 2.15)  ·  Dissonance: {diss_f:.2f}\n"
+        + ("Findings:\n  - " + "\n  - ".join(f_lines) if f_lines else "Findings: none")
+    )
+    z2_lbl = label(z2_text, wrap=True, role="muted")
+    z2_lbl.set_selectable(True)
+    z2_lbl.show()
+    exp.add(z2_lbl)
+    put(content, exp)
+
+    # Opt-in MicroVM hint button — visible ONLY when microvm_recommended is True
+    vm_btn = dialog.add_button("Detonate in MicroVM…", Gtk.ResponseType.APPLY)
+    vm_btn.set_no_show_all(True)
+    vm_btn.set_visible(microvm_rec)
+    vm_btn.set_sensitive(microvm_rec)
+    vm_btn.set_tooltip_text("Shows guidance for optional isolated MicroVM analysis. Never auto-runs.")
+
+    dialog.show_all()
+    if microvm_rec:
+        vm_btn.show()
+    else:
+        vm_btn.hide()
+    resp = dialog.run()
+    dialog.destroy()
+    if resp == Gtk.ResponseType.APPLY and microvm_rec:
+        _dp_show_microvm_hint(parent, target)
+    return False
+
+
+def launch_deep_probe_dialog(parent: Any, file_path: str, status_cb: Any = None) -> None:
+    """Run `hearthprobe_deep.deep_probe_file` on a background thread and show Zoom-0/1/2 dialog."""
+    if not file_path:
+        return
+    clean_path = str(file_path)
+    if clean_path.endswith(" (deleted)") or "\x00" in clean_path:
+        if callable(status_cb):
+            status_cb("Cannot deep-probe a deleted or invalid file path.")
+        return
+    target = Path(clean_path)
+    try:
+        st = target.stat()
+    except OSError:
+        if callable(status_cb):
+            status_cb("Target file is no longer readable.")
+        return
+    if not stat.S_ISREG(st.st_mode) or not os.access(target, os.R_OK):
+        if callable(status_cb):
+            status_cb("Target is not a readable regular file.")
+        return
+    if callable(status_cb):
+        status_cb(f"Running Deep Probe on {sanitize_single_line(target.name, max_len=64)}…")
+
+    def _worker() -> None:
+        try:
+            deep_mod = importlib.import_module("hearthprobe_deep")
+            fn = deep_mod.deep_probe_file
+            verdict = fn(target)
+        except ImportError:
+            GLib.idle_add(
+                _show_deep_probe_dialog,
+                parent,
+                target,
+                None,
+                "HearthProbe Deep v1 module is not installed in this build.",
+            )
+            return
+        except (OSError, ValueError, RuntimeError, TypeError) as exc:
+            GLib.idle_add(_show_deep_probe_dialog, parent, target, None, str(exc))
+            return
+        GLib.idle_add(_show_deep_probe_dialog, parent, target, verdict, None)
+
+    try:
+        threading.Thread(target=_worker, name="hearthprobe-deep-ui", daemon=True).start()
+    except (OSError, RuntimeError):
+        if callable(status_cb):
+            status_cb("Could not start background Deep Probe task.")
 
 
 class ProcessesPageMixin:
@@ -167,8 +382,12 @@ class ProcessesPageMixin:
         self._proc_source = label("HearthProc v1 · Ready", role="field", wrap=True)
         self._proc_copy_path = style(button("Copy path", self._proc_copy_exe_path), "link")
         self._proc_copy_path.set_no_show_all(True)
+        self._proc_deep_probe = style(button("Deep Probe File", self._proc_run_deep_probe), "link")
+        self._proc_deep_probe.set_tooltip_text("Run a bounded read-only HearthProbe Deep v1 inspection (0.0 J/hr idle).")
+        self._proc_deep_probe.set_no_show_all(True)
         put(header, self._proc_badge, self._proc_source)
         header.pack_end(self._proc_copy_path, False, False, 0)
+        header.pack_end(self._proc_deep_probe, False, False, 0)
         self._proc_detail_header = header
         self._proc_detail_header.set_no_show_all(True)
         self._proc_badge.show()
@@ -245,6 +464,15 @@ class ProcessesPageMixin:
         safe_path = sanitize_single_line(self._proc_selected_path, escape_pango_xml=False, max_len=240)
         Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(safe_path, -1)
         self._proc_status.set_text("Copied the escaped executable path to the clipboard.")
+
+    def _proc_run_deep_probe(self, *_args: Any) -> None:
+        if not self._proc_selected_path:
+            return
+        launch_deep_probe_dialog(
+            self,
+            self._proc_selected_path,
+            status_cb=lambda msg: self._proc_status.set_text(sanitize_single_line(msg, max_len=160)),
+        )
 
     def _proc_cancel_scan(self, *_args: Any) -> None:
         if self._proc_cancel is not None:
@@ -421,6 +649,7 @@ class ProcessesPageMixin:
 
         self._proc_selected_path = node.exe_path or ""
         self._proc_copy_path.set_visible(bool(self._proc_selected_path))
+        self._proc_deep_probe.set_visible(bool(self._proc_selected_path))
         exe_clean = sanitize_single_line(node.exe_path or "unavailable (kernel thread or exited)", escape_pango_xml=False, max_len=180)
         self._proc_exe_label.set_text(exe_clean)
         self._proc_exe_label.show()

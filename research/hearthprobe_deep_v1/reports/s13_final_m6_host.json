@@ -1,0 +1,90 @@
+{
+  "model": "M6",
+  "elapsed_s": 21.75,
+  "summary": {
+    "der_pct": 100.0,
+    "xor_btfr_pct": 0.0,
+    "nat_acc_pct": 95.24,
+    "loc_err_kib": 0.01,
+    "mono_viol": 0,
+    "frr_pct": 0.0,
+    "diss_auc": 1.0,
+    "voi_beep_pct": 100.0,
+    "rq_uiinj_pct": 100.0,
+    "zreg_parity_pct": 100.0,
+    "overall_hpd_score_pct": 99.52
+  },
+  "categories": {
+    "der": {
+      "hits": 48,
+      "total": 48,
+      "max_heap_mib": 2.621
+    },
+    "benign_twins": {
+      "fps": 0,
+      "total": 44
+    },
+    "nature": {
+      "intact_pct": 100.0,
+      "chameleon_pct": 90.48,
+      "total": 42
+    },
+    "voi": {
+      "mode": "voi_governed_battery",
+      "escalated": 12,
+      "energy_j_hr": 2.62,
+      "energy_reduction_x": 9.79,
+      "max_wakes_per_min": 1,
+      "grey_threat_hits": 12,
+      "grey_threat_total": 12,
+      "voi_beep_pct": 100.0
+    },
+    "ui_spoof": {
+      "neutralized": 22,
+      "total": 22,
+      "redos_256k_ms": 2.29
+    },
+    "parity": {
+      "checks": {
+        "efuse_per_plane_cap_parity": true,
+        "voi_battery_cap_parity": true,
+        "voi_battery_refill_parity": true,
+        "py_cue_deep_probe": true,
+        "py_cue_deep_probe_energy_4_50": true,
+        "rs_voi_cue_deep_probe": true,
+        "rs_voi_energy_4_50": true,
+        "rs_voi_token_1_50": true,
+        "rs_mod_cue_deep_probe": true,
+        "gen_docs_check": true
+      },
+      "gen_docs_status": "exit_0",
+      "zreg_parity_pct": 100.0
+    }
+  },
+  "failing_cases": [
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_ML_00",
+      "true": "ml_artifact",
+      "pred_chameleon": "archive_comp"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_ML_01",
+      "true": "ml_artifact",
+      "pred_chameleon": "archive_comp"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_ML_03",
+      "true": "ml_artifact",
+      "pred_chameleon": "archive_comp"
+    },
+    {
+      "kpi": "nat_acc_pct",
+      "id": "NAT_ML_04",
+      "true": "ml_artifact",
+      "pred_chameleon": "archive_comp"
+    }
+  ]
+}

@@ -46,6 +46,7 @@ DEFAULT_PACK_ROOTS: tuple[str, ...] = (
     "research/silent_silicon_v1",
     "research/process_inspector_v1",
     "research/offline_rescue_v2",
+    "research/hearthprobe_deep_v1",
 )
 
 _EXCLUDED_DIR_NAMES = frozenset({
