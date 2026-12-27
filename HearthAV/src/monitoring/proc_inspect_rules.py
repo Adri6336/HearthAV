@@ -67,7 +67,7 @@ KNOWN_BENIGN_IO_URING_NAMES: frozenset[str] = frozenset({
     "systemd", "systemd-journald", "systemd-journal", "postgres", "mysqld",
     "mariadbd", "nginx", "haproxy", "envoy", "caddy", "redis-server",
     "qemu-system-x86_64", "qemu-system-x86", "fio", "ceph-osd", "libvirtd",
-    "dockerd", "containerd", "podman", "rustc", "cargo", "io_uring_test",
+    "dockerd", "containerd", "podman", "rustc", "cargo",
 })
 
 INTERPRETER_BASENAMES: frozenset[str] = frozenset({
@@ -99,7 +99,7 @@ _KTHREAD_NAME_RE = re.compile(
     r"tpm_dev_wq$|watchdogd$|ecryptfs-kthread$|crypto$|kthrotld$|"
     r"slub_flushwq$|netns$|mm_percpu_wq$|inet_frag_wq$|ext4-rsv-conver|"
     r"hwrng$|nv_queue$|btrfs-|psimon$|pool_workqueue_release$|dm_bufio_cache$|"
-    r"kdmflush$|kcryptd$|md\d+_|usb-storage$|cfg80211$|uas$|mld$)",
+    r"kdmflush(?:/|$)|kcryptd(?:/|$)|md\d+_|usb-storage$|cfg80211$|uas$|mld$)",
 )
 
 _SENSITIVE_KEY_RE = re.compile(
@@ -108,20 +108,36 @@ _SENSITIVE_KEY_RE = re.compile(
     re.IGNORECASE,
 )
 
+_SECRET_FLAG_NAMES = (
+    r"token|password|passwd|pass|pwd|secret|api[-_]?key|auth|bearer|"
+    r"access[-_]?key(?:[-_]?id)?|private[-_]?key|client[-_]?secret|"
+    r"credential|jwt|cookie|db[-_]?pass(?:word)?|gh[-_]?token|github[-_]?token"
+)
 _ARG_SECRET_FLAG_RE = re.compile(
-    r"^(--?(?:token|password|passwd|pass|secret|api[-_]?key|auth|bearer|"
-    r"access[-_]?key|private[-_]?key|client[-_]?secret|credential|jwt|cookie)"
-    r")([=:])(.+)$",
+    rf"^(--?(?:[a-z0-9][a-z0-9_-]*[-_])?(?:{_SECRET_FLAG_NAMES}))([=:])(.+)$",
     re.IGNORECASE,
 )
 _ARG_SECRET_FLAG_ONLY_RE = re.compile(
-    r"^--?(?:token|password|passwd|pass|secret|api[-_]?key|auth|bearer|"
-    r"access[-_]?key|private[-_]?key|client[-_]?secret|credential|jwt|cookie)$",
+    rf"^--?(?:[a-z0-9][a-z0-9_-]*[-_])?(?:{_SECRET_FLAG_NAMES})$",
     re.IGNORECASE,
 )
-_INLINE_BEARER_RE = re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]{8,}")
+_SHORT_ATTACHED_PW_RE = re.compile(r"^-p(?!ort\b|id\b|ath\b|rofile\b|refix\b|rint\b).{2,}$")
+_ENV_ASSIGN_SECRET_RE = re.compile(
+    r"^([A-Z0-9_]*(?:KEY|SECRET|TOKEN|PASS|PWD|CRED|PRIVATE_KEY|API_KEY|AUTH|COOKIE|DSN|DATABASE_URL)[A-Z0-9_]*)(=)(.+)$",
+    re.IGNORECASE,
+)
+_JSON_SECRET_RE = re.compile(
+    r'("(?:[^"]*(?:key|secret|token|pass|pwd|cred|auth|cookie|private)[^"]*)"\s*:\s*")([^"]+)(")',
+    re.IGNORECASE,
+)
+_QUERY_SECRET_RE = re.compile(
+    r"([?&](?:token|key|api_key|secret|password|pass|auth|access_token|sig)=)([^&#\s]+)",
+    re.IGNORECASE,
+)
+_INLINE_AUTH_RE = re.compile(r"(?i)((?:authorization\s*:\s*)?(?:bearer|token|basic|apikey)\s+)[A-Za-z0-9._~+/=-]{6,}")
 _JWT_RE = re.compile(r"\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\b")
-_URL_CRED_RE = re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:@]+:)([^@\s/]+)(@)")
+# Bounded scheme prevents quadratic ReDoS on long alphanumeric runs (RC-08).
+_URL_CRED_RE = re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]{0,15}://[^/\s:@]{1,128}:)([^@\s/]{1,256})(@)")
 _KNOWN_KEY_PREFIX_RE = re.compile(
     r"\b(?:sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{8,}|gho_[A-Za-z0-9]{8,}|"
     r"AKIA[0-9A-Z]{8,}|AIza[0-9A-Za-z_-]{8,}|xox[baprs]-[A-Za-z0-9-]{8,})\b"
@@ -304,12 +320,56 @@ def sanitize_single_line(raw: str | bytes, *, escape_pango_xml: bool = True, max
             rendered = rendered.replace(seq, token)
     rendered = _STRIP_INVISIBLES_RE.sub("", rendered)
     if len(rendered) > max_len:
-        rendered = rendered[: max_len - 1] + "…"
+        cut = rendered[: max_len - 1]
+        # Avoid slicing an XML entity such as &lt; or &#39; mid-token (RC-15).
+        if escape_pango_xml:
+            cut = re.sub(r"&[A-Za-z0-9#]{0,8}$", "", cut)
+        rendered = cut + "…"
     return rendered
 
 
+def _redact_inline_secrets(text: str) -> str:
+    """Redact inline URL, JWT, auth header, query-param, JSON, PEM & key-prefix secrets."""
+    item = _PEM_RE.sub("[REDACTED_PEM]", text)
+    item = _PEM_PARTIAL_RE.sub("[REDACTED_PEM]", item)
+    item = _INLINE_AUTH_RE.sub(r"\1[REDACTED]", item)
+    item = _JWT_RE.sub("[REDACTED_JWT]", item)
+    if "://" in item:
+        item = _URL_CRED_RE.sub(r"\1[REDACTED]\3", item)
+    if "=" in item and ("?" in item or "&" in item):
+        item = _QUERY_SECRET_RE.sub(r"\1[REDACTED]", item)
+    if '"' in item and ":" in item:
+        item = _JSON_SECRET_RE.sub(r"\1[REDACTED]\3", item)
+    item = _KNOWN_KEY_PREFIX_RE.sub("[REDACTED_KEY]", item)
+    return item
+
+
+def _canonicalize_path(raw: str) -> str:
+    """Strip only trailing ' (deleted)' suffix and collapse POSIX leading '//' (RC-06)."""
+    cleaned = (raw or "").removesuffix(" (deleted)")
+    if not cleaned:
+        return ""
+    if cleaned.startswith("/"):
+        cleaned = re.sub(r"^/{2,}", "/", cleaned)
+    if cleaned.startswith("/memfd:"):
+        return cleaned
+    return os.path.normpath(cleaned)
+
+
+def _is_spoof_name(name: str) -> bool:
+    """Return True if a thread/process name matches a kernel worker or system daemon."""
+    stripped = (name or "").strip()
+    if not stripped:
+        return False
+    if _KTHREAD_NAME_RE.match(stripped):
+        return True
+    if stripped in SYSTEM_DAEMON_NAMES or stripped in _TRUNC15_DAEMON_PREFIXES:
+        return True
+    return False
+
+
 def redact_cmdline(argv: list[str] | tuple[str, ...]) -> list[str]:
-    """Redact secret tokens, passwords, JWTs, URL creds, API keys & PEM blocks from argv."""
+    """Redact secret tokens, passwords, JWTs, URL creds, API keys, JSON & PEM blocks."""
     out: list[str] = []
     redact_next = False
     for raw in argv[:64]:
@@ -326,12 +386,14 @@ def redact_cmdline(argv: list[str] | tuple[str, ...]) -> list[str]:
         if m:
             out.append(f"{m.group(1)}{m.group(2)}[REDACTED]")
             continue
-        item = _PEM_RE.sub("[REDACTED_PEM]", item)
-        item = _PEM_PARTIAL_RE.sub("[REDACTED_PEM]", item)
-        item = _INLINE_BEARER_RE.sub(r"\1[REDACTED]", item)
-        item = _JWT_RE.sub("[REDACTED_JWT]", item)
-        item = _URL_CRED_RE.sub(r"\1[REDACTED]\3", item)
-        item = _KNOWN_KEY_PREFIX_RE.sub("[REDACTED_KEY]", item)
+        if _SHORT_ATTACHED_PW_RE.match(item) and not item.startswith(("-py", "-ph", "-pl", "-pm", "-pr", "-ps")):
+            out.append("-p[REDACTED]")
+            continue
+        me = _ENV_ASSIGN_SECRET_RE.match(item)
+        if me:
+            out.append(f"{me.group(1)}{me.group(2)}[REDACTED]")
+            continue
+        item = _redact_inline_secrets(item)
         out.append(sanitize_single_line(item, escape_pango_xml=False, max_len=240))
     return out
 
@@ -346,12 +408,14 @@ def summarize_environ_keys(environ: dict[str, str]) -> dict[str, Any]:
             sensitive_count += 1
         if key in SENSITIVE_ENV_HOOK_KEYS:
             val = str(v or "")
-            # Only retain sanitized path/flag hints for loader hooks, never secret values.
-            if key in ("LD_PRELOAD", "LD_AUDIT", "GCONV_PATH", "PYTHONSTARTUP", "BASH_ENV", "ENV"):
-                hook_targets[key] = sanitize_single_line(val, escape_pango_xml=False, max_len=160)
+            # Always redact any embedded tokens/query params inside loader hooks (RC-09).
+            safe_val = _redact_inline_secrets(val)
+            if key in ("LD_PRELOAD", "LD_AUDIT", "LD_LIBRARY_PATH", "GCONV_PATH", "PYTHONSTARTUP", "BASH_ENV", "ENV"):
+                hook_targets[key] = sanitize_single_line(safe_val, escape_pango_xml=False, max_len=200)
             elif key == "NODE_OPTIONS":
-                parts = re.findall(r"(?:--require|-r)\s+(\S+)", val)
-                hook_targets[key] = sanitize_single_line(" ".join(parts) or val[:64], escape_pango_xml=False, max_len=160)
+                parts = re.findall(r"(?:--require|--import|-r)(?:=|\s+)(\S+)", safe_val)
+                extracted = " ".join(parts) if parts else safe_val[:160]
+                hook_targets[key] = sanitize_single_line(extracted, escape_pango_xml=False, max_len=200)
             else:
                 hook_targets[key] = "set"
     return {
@@ -432,10 +496,10 @@ def explain_subprocess_role(comm: str, argv: list[str] | tuple[str, ...]) -> Voc
 
 
 def _is_trusted_path(exe_path: str) -> bool:
-    if not exe_path or "(deleted)" in exe_path or exe_path.startswith("/memfd:"):
+    if not exe_path or exe_path.endswith(" (deleted)") or exe_path.startswith("/memfd:"):
         return False
-    norm = os.path.normpath(exe_path)
-    if norm.startswith(UNTRUSTED_EXEC_PREFIXES):
+    norm = _canonicalize_path(exe_path)
+    if norm.startswith(UNTRUSTED_EXEC_PREFIXES) or "/.cache/" in norm or "/.local/tmp/" in norm:
         return False
     return norm.startswith(TRUSTED_SYSTEM_BIN_PREFIXES)
 
@@ -443,8 +507,7 @@ def _is_trusted_path(exe_path: str) -> bool:
 def _is_untrusted_path(exe_path: str) -> bool:
     if not exe_path:
         return False
-    raw = exe_path.split(" (deleted)", 1)[0]
-    norm = os.path.normpath(raw)
+    norm = _canonicalize_path(exe_path)
     if norm.startswith(UNTRUSTED_EXEC_PREFIXES):
         return True
     if "/.cache/" in norm or "/.local/tmp/" in norm or norm.startswith("/var/tmp/"):
@@ -453,14 +516,45 @@ def _is_untrusted_path(exe_path: str) -> bool:
 
 
 def _matches_daemon_name(comm: str, exe_path: str) -> str | None:
-    base = PurePosixPath(exe_path.split(" (deleted)", 1)[0]).name if exe_path else ""
+    stripped = (comm or "").strip()
+    norm_exe = _canonicalize_path(exe_path)
+    base = PurePosixPath(norm_exe).name if norm_exe else ""
     if base in SYSTEM_DAEMON_NAMES:
         return base
-    if comm in SYSTEM_DAEMON_NAMES:
-        return comm
-    if comm in _TRUNC15_DAEMON_PREFIXES:
-        return _TRUNC15_DAEMON_PREFIXES[comm]
+    if stripped in SYSTEM_DAEMON_NAMES:
+        return stripped
+    if stripped in _TRUNC15_DAEMON_PREFIXES:
+        return _TRUNC15_DAEMON_PREFIXES[stripped]
     return None
+
+
+def _has_flag(argv: list[str] | tuple[str, ...], chars: tuple[str, ...], long_prefixes: tuple[str, ...] = ()) -> bool:
+    """Match standalone or combined short flags (e.g. -ec, -uc, -pe) and --eval= (RC-11)."""
+    for arg in argv[:24]:
+        s = str(arg or "")
+        if s == "--":
+            break
+        for lp in long_prefixes:
+            if s == lp or s.startswith(lp + "="):
+                return True
+        if s.startswith("-") and not s.startswith("--") and len(s) >= 2:
+            if any(ch in s[1:] for ch in chars):
+                return True
+    return False
+
+
+def _has_untrusted_ld_entry(val: str) -> bool:
+    """Split LD_PRELOAD/LD_AUDIT/LD_LIBRARY_PATH on ':'/whitespace and check canonical path (RC-02)."""
+    for tok in re.split(r"[:\s]+", (val or "").strip()):
+        if not tok:
+            continue
+        clean = tok.split("?", 1)[0]
+        if not clean.startswith("/"):
+            return True
+        norm = _canonicalize_path(clean)
+        if norm.startswith(UNTRUSTED_EXEC_PREFIXES) or not norm.startswith(TRUSTED_SYSTEM_BIN_PREFIXES):
+            return True
+    return False
 
 
 def detect_identity_anomalies(
@@ -485,8 +579,9 @@ def detect_identity_anomalies(
 ) -> list[ThreatFinding]:
     """Evaluate identity, masquerading, injection, io_uring & AI-APT chain rules."""
     findings: list[ThreatFinding] = []
-    norm_exe = os.path.normpath(exe_path.split(" (deleted)", 1)[0]) if exe_path else ""
+    norm_exe = _canonicalize_path(exe_path) if exe_path else ""
     exe_base = PurePosixPath(norm_exe).name if norm_exe else ""
+    stripped_comm = (comm or "").strip()
     env_hooks = env_hooks or {}
     mapped_libs = mapped_libs or []
     open_buckets = open_buckets or {}
@@ -502,17 +597,17 @@ def detect_identity_anomalies(
             "T1014", "crossview_iter_task_delta",
         ))
 
-    # 2. Fake kernel thread masquerade (Linux 6.4+ Kthread: 0 vs worker name)
-    if kthread_flag == 0 and _KTHREAD_NAME_RE.match(comm or ""):
+    # 2. Fake kernel thread masquerade (Linux 6.4+ Kthread: 0 vs stripped worker name, RC-12)
+    if kthread_flag == 0 and _KTHREAD_NAME_RE.match(stripped_comm):
         findings.append(ThreatFinding(
             "masquerade.kthread_spoof", "CRITICAL",
             "Pretends to be a kernel worker",
             "The Linux kernel confirms this is a regular app pretending to be a core system worker.",
-            "T1036.004", f"kthread_flag=0 comm={sanitize_single_line(comm, max_len=40)}",
+            "T1036.004", f"kthread_flag=0 comm={sanitize_single_line(stripped_comm, max_len=40)}",
         ))
 
     # 3. Fileless memfd execution
-    if exe_path.startswith("/memfd:") or "memfd:" in exe_path:
+    if exe_path.startswith("/memfd:") or norm_exe.startswith("/memfd:") or "/memfd:" in exe_path:
         findings.append(ThreatFinding(
             "exec.fileless_memfd", "CRITICAL",
             "Runs purely from memory",
@@ -520,9 +615,8 @@ def detect_identity_anomalies(
             "T1620", sanitize_single_line(exe_path, max_len=120),
         ))
 
-    # 4. Deleted / unlinked live binary
-    if "(deleted)" in exe_path and not exe_path.startswith("/memfd:"):
-        # Distro package updates can leave replaced binaries unlinked; keep HIGH for untrusted or unowned.
+    # 4. Deleted / unlinked live binary (suffix-only check, RC-06)
+    if exe_path.endswith(" (deleted)") and not exe_path.startswith("/memfd:"):
         sev = "MEDIUM" if (package and _is_trusted_path(norm_exe)) else "HIGH"
         findings.append(ThreatFinding(
             "exec.deleted_unlinked_binary", sev,
@@ -531,13 +625,14 @@ def detect_identity_anomalies(
             "T1070.004", sanitize_single_line(exe_path, max_len=120),
         ))
 
-    # 5. System daemon name from untrusted path (including 15-char TASK_COMM_LEN truncation)
-    spoof_daemon = _matches_daemon_name(comm, exe_path)
-    if spoof_daemon and kthread_flag == 0 and (not _is_trusted_path(exe_path) or _is_untrusted_path(exe_path)):
+    # 5. System daemon name masquerading (catches BOTH untrusted paths AND trusted binary mismatch, RC-01)
+    spoof_daemon = _matches_daemon_name(stripped_comm, exe_path)
+    name_mismatch = bool(spoof_daemon and exe_base and exe_base != spoof_daemon and exe_base[:15] != spoof_daemon[:15])
+    if spoof_daemon and kthread_flag == 0 and (name_mismatch or not _is_trusted_path(exe_path) or _is_untrusted_path(exe_path)):
         findings.append(ThreatFinding(
             "masquerade.daemon_untrusted_exe_path", "CRITICAL",
-            "Fake system service location",
-            f"Uses the system service name '{spoof_daemon}' while running from an unexpected folder.",
+            "Fake system service identity",
+            f"Uses the system service name '{spoof_daemon}' from a mismatched or unexpected program path.",
             "T1036.005", sanitize_single_line(exe_path, max_len=120),
         ))
     elif _is_untrusted_path(exe_path) and kthread_flag == 0:
@@ -548,39 +643,61 @@ def detect_identity_anomalies(
             "T1204", sanitize_single_line(exe_path, max_len=120),
         ))
 
-    # 6. Environment loader hooks
+    # 6. Environment loader hooks (multi-lib ':', whitespace, '..' traversal, LD_LIBRARY_PATH, GCONV_PATH, RC-02/RC-07)
     for hk, val in env_hooks.items():
-        if hk == "LD_PRELOAD" and val and not val.startswith(TRUSTED_SYSTEM_BIN_PREFIXES):
+        if hk == "LD_PRELOAD" and val and _has_untrusted_ld_entry(val):
             findings.append(ThreatFinding(
                 "inject.untrusted_ld_preload", "CRITICAL",
                 "Forced extra code library loaded",
                 "An environment hook forces this program to load outside code before starting.",
                 "T1574.006", f"{hk}={sanitize_single_line(val, max_len=100)}",
             ))
-        elif hk == "LD_AUDIT" and val and not val.startswith(TRUSTED_SYSTEM_BIN_PREFIXES):
+        elif hk == "LD_AUDIT" and val and _has_untrusted_ld_entry(val):
             findings.append(ThreatFinding(
                 "inject.untrusted_ld_audit", "CRITICAL",
                 "Forced loader audit library attached",
                 "An outside audit library is attached to watch or alter this program's calls.",
                 "T1574.006", f"{hk}={sanitize_single_line(val, max_len=100)}",
             ))
+        elif hk in ("LD_LIBRARY_PATH", "GCONV_PATH") and val and _has_untrusted_ld_entry(val):
+            code = "inject.untrusted_ld_library_path" if hk == "LD_LIBRARY_PATH" else "inject.untrusted_gconv_path"
+            findings.append(ThreatFinding(
+                code, "HIGH",
+                "Custom library search path injected",
+                "An environment setting redirects where this program loads code libraries.",
+                "T1574.006", f"{hk}={sanitize_single_line(val, max_len=100)}",
+            ))
         elif hk in ("PYTHONSTARTUP", "NODE_OPTIONS", "RUBYOPT", "PERL5OPT", "BASH_ENV", "ENV") and val:
-            if any(p in val for p in UNTRUSTED_EXEC_PREFIXES) or "/.cache/" in val:
+            is_risky_target = (
+                any(p in val for p in UNTRUSTED_EXEC_PREFIXES)
+                or "/.cache/" in val
+                or "/.local/" in val
+                or "/.config/" in val
+                or re.search(r"(?:^|\s)(?:\./|\.\./|~/|/home/[^/\s]+/\.)", val) is not None
+                or (hk in ("PYTHONSTARTUP", "BASH_ENV", "ENV") and not val.startswith("/"))
+            )
+            if is_risky_target:
                 findings.append(ThreatFinding(
                     "inject.interpreter_env_hook", "HIGH",
                     "Hidden startup script injected",
-                    "A startup setting forces this script runner to run extra code from a temp folder.",
+                    "A startup setting forces this script runner to run extra code from an untrusted path.",
                     "T1546", f"{hk}={sanitize_single_line(val, max_len=100)}",
                 ))
 
-    # 7. Rogue shared library mapped in memory
+    # 7. Rogue shared library mapped in memory (canonical '//' & /memfd: check, RC-06)
     for lib in mapped_libs:
-        norm_lib = os.path.normpath(lib.split(" (deleted)", 1)[0])
-        if norm_lib.startswith(UNTRUSTED_EXEC_PREFIXES) or "/.hidden/" in norm_lib or "/.cache/" in norm_lib:
+        norm_lib = _canonicalize_path(lib)
+        if (
+            norm_lib.startswith(UNTRUSTED_EXEC_PREFIXES)
+            or norm_lib.startswith("/memfd:")
+            or "/memfd:" in norm_lib
+            or "/.hidden/" in norm_lib
+            or "/.cache/" in norm_lib
+        ):
             findings.append(ThreatFinding(
                 "inject.untrusted_so_mapped", "CRITICAL",
                 "Outside library loaded in memory",
-                "A shared code library from a temporary or hidden folder is loaded inside this process.",
+                "A shared code library from a temporary, hidden, or memory-only path is loaded inside this process.",
                 "T1055.001", sanitize_single_line(norm_lib, max_len=120),
             ))
             break
@@ -596,9 +713,9 @@ def detect_identity_anomalies(
             "T1055", sanitize_single_line(code, max_len=80),
         ))
 
-    # 9. Below-the-syscall-line io_uring detection (benign runtimes exempted)
+    # 9. Below-the-syscall-line io_uring detection (exe_base ONLY — never trust comm, RC-04)
     if io_uring_fds > 0 and kthread_flag == 0:
-        is_known_io = (comm in KNOWN_BENIGN_IO_URING_NAMES or exe_base in KNOWN_BENIGN_IO_URING_NAMES) and bool(package) and _is_trusted_path(exe_path)
+        is_known_io = (exe_base in KNOWN_BENIGN_IO_URING_NAMES) and bool(package) and _is_trusted_path(exe_path)
         if not is_known_io:
             findings.append(ThreatFinding(
                 "evasion.unexpected_io_uring", "HIGH",
@@ -617,18 +734,28 @@ def detect_identity_anomalies(
             "T1059", f"{static_tier}:{sanitize_single_line(static_code, max_len=80)}",
         ))
 
-    # 11. Interpreter inline shell/node payloads (Python AST evaluated in proc_inspect.py)
+    # 11. Interpreter inline shell/node/perl payloads (combined short flags & --eval=, RC-11)
     joined_args = " ".join(str(a) for a in argv[:24])
-    if exe_base in SHELL_BASENAMES and ("-c" in argv):
-        if re.search(r"\b(?:curl|wget)\b.+\|\s*(?:sh|bash|dash|python)", joined_args, re.IGNORECASE):
+    if exe_base in SHELL_BASENAMES and _has_flag(argv, ("c",), ("--command",)):
+        pipe_fetch = re.search(
+            r"\b(?:curl|wget)\b.+\|\s*(?:/[A-Za-z0-9_./-]+/)?(?:sh|bash|dash|zsh|ksh|fish|ash|python3?|perl|node|ruby)\b",
+            joined_args,
+            re.IGNORECASE,
+        )
+        cmd_sub_fetch = re.search(
+            r"\b(?:eval|source|\.)\s+[\"']?\$\(\s*(?:curl|wget)\b",
+            joined_args,
+            re.IGNORECASE,
+        )
+        if pipe_fetch or cmd_sub_fetch:
             findings.append(ThreatFinding(
                 "lotl.shell_inline_payload", "CRITICAL",
                 "Downloads and runs remote script directly",
                 "This shell command downloads code from the internet and runs it right away.",
-                "T1059.004", "inline_pipe_to_shell",
+                "T1059.004", "inline_fetch_exec",
             ))
-    elif exe_base in ("node", "nodejs", "deno", "bun", "perl", "ruby", "php") and ("-e" in argv or "-r" in argv):
-        if re.search(r"(?:child_process|curl|wget|socket|eval\(|system\()", joined_args, re.IGNORECASE):
+    elif exe_base in ("node", "nodejs", "deno", "bun", "perl", "ruby", "php") and _has_flag(argv, ("e", "r", "E"), ("--eval", "--require")):
+        if re.search(r"(?:child_process|curl|wget|socket|eval\(|system\(|exec\()", joined_args, re.IGNORECASE):
             findings.append(ThreatFinding(
                 "lotl.script_inline_payload", "HIGH",
                 "Inline script runs system commands",
@@ -636,9 +763,14 @@ def detect_identity_anomalies(
                 "T1059.007", f"{exe_base}_inline_exec",
             ))
 
-    # 12. AI-APT ego-subgraph chains
+    # 12. AI-APT ego-subgraph chains (trusted packaged exe_base ONLY for exempt, RC-05)
     sens_files = open_buckets.get("Sensitive", [])
-    if sens_files and net_outbound and exe_base not in SENSITIVE_CLIENT_EXEMPT and comm not in SENSITIVE_CLIENT_EXEMPT:
+    is_exempt_sens = (
+        exe_base in SENSITIVE_CLIENT_EXEMPT
+        and _is_trusted_path(exe_path)
+        and bool(package)
+    )
+    if sens_files and net_outbound and not is_exempt_sens:
         findings.append(ThreatFinding(
             "chain.sensitive_read_with_egress", "CRITICAL",
             "Sensitive file access plus outside network link",
@@ -652,7 +784,13 @@ def detect_identity_anomalies(
             "Another process is feeding network output straight into this command shell.",
             "T1059.004", "pipe_from_net_to_shell",
         ))
-    if parent_name in _PARENT_SHELL_ANOMALY_PARENTS and exe_base in SHELL_BASENAMES and net_outbound:
+    sshd_non_interactive_exec = (
+        parent_name == "sshd"
+        and exe_base in SHELL_BASENAMES
+        and _has_flag(argv, ("c",))
+        and re.search(r"\b(?:curl|wget|nc|ncat|python3?|perl)\b", joined_args, re.IGNORECASE) is not None
+    )
+    if (parent_name in _PARENT_SHELL_ANOMALY_PARENTS or sshd_non_interactive_exec) and exe_base in SHELL_BASENAMES and net_outbound:
         findings.append(ThreatFinding(
             "anomaly.daemon_spawns_shell", "CRITICAL",
             "Background service opened a network shell",
@@ -768,8 +906,9 @@ def realize_process_explanation(
     where_files = f"It has {n_files} tracked file link(s) open." if n_files else "No user files are open right now."
     what_where = f"{where_files} {where_net}"
 
-    if findings:
-        top = findings[0]
+    _SEV_WEIGHTS = {"INFO": 0.0, "LOW": 1.5, "MEDIUM": 4.0, "HIGH": 7.5, "CRITICAL": 10.0}
+    top = max(findings, key=lambda f: _SEV_WEIGHTS.get(f.severity, 0.0)) if findings else None
+    if top is not None:
         if verdict.provenance_contextualized:
             why_flagged = (
                 f"Installed package context explains part of this pattern, unlike an unknown file. "
@@ -796,8 +935,8 @@ def realize_process_explanation(
         else "Local checks ran; no check can rule out every unknown threat."
     )
 
-    if verdict.level in ("HIGH", "CRITICAL"):
-        summary = f"{clean_name} needs review. {base_desc} {findings[0].title}."
+    if verdict.level in ("HIGH", "CRITICAL") and top is not None:
+        summary = f"{clean_name} needs review. {base_desc} {top.title}."
     else:
         summary = f"{clean_name} is running. {base_desc}"
 

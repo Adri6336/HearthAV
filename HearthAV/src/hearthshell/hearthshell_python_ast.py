@@ -941,7 +941,7 @@ class _LayerAnalyzer:
             or "body" in kwargs
         ):
             self.has_network_send = True
-        if cname in ("ctypes.CDLL", "CDLL", "marshal.loads", "pickle.loads") or meth in ("memfd_create", "execveat", "syscall"):
+        if cname in ("ctypes.CDLL", "CDLL", "ctypes.cdll.LoadLibrary", "LoadLibrary", "ctypes.string_at", "string_at", "marshal.loads", "pickle.loads") or meth in ("memfd_create", "execveat", "syscall", "LoadLibrary", "string_at"):
             self.has_mem_loader = True
         if cname in ("ssl._create_unverified_context", "_create_unverified_context"):
             self.tls_bypass_markers.append("ssl._create_unverified_context")
@@ -1133,32 +1133,90 @@ def _extract_py_iocs(texts: list[str]) -> dict[str, Any]:
 
 
 def _is_benign_prctl_set_name(combined: str) -> bool:
-    """Return True when CDLL is used solely to set a non-spoofing thread name via prctl(PR_SET_NAME)."""
-    dangerous = (
-        "memfd_create", "execveat", "PROT_EXEC", "mmap", "marshal.loads",
-        "pickle.loads", "dlopen", "mprotect", "ptrace", "process_vm_",
-        "socket", "subprocess", "os.system", "os.exec", "urllib", "requests",
-        "http.client", "CFUNCTYPE", "memmove",
-    )
-    if any(tok in combined for tok in dangerous):
+    """Strict AST allowlist: permit ONLY `import ctypes; ctypes.CDLL(None).prctl(15, <safe_lit>, 0, 0, 0)` (RC-03)."""
+    import ast as _ast
+
+    try:
+        tree = _ast.parse(combined)
+    except SyntaxError:
         return False
-    m = re.search(
-        r"CDLL\s*\(\s*None\s*\)\s*\.prctl\s*\(\s*(?:15|PR_SET_NAME)\s*,\s*b?['\"]([^'\"]{1,32})['\"]",
-        combined,
-    )
-    if not m:
+    stmts = [
+        s for s in tree.body
+        if not (isinstance(s, _ast.Expr) and isinstance(s.value, _ast.Constant) and isinstance(s.value.value, str))
+    ]
+    if len(stmts) != 2:
         return False
-    # Ensure it only calls prctl once and does not masquerade as kernel thread or system daemon.
-    if combined.count("CDLL") != 1:
-        return False
-    target_name = m.group(1).strip().lower()
-    if re.match(r"^(?:kworker|ksoftirqd|migration|irq/|jbd2/|rcu_|kswapd|kthreadd|iou-wrk)", target_name):
-        return False
-    if target_name in (
-        "systemd", "systemd-journal", "systemd-journald", "systemd-network",
-        "systemd-networkd", "systemd-udevd", "systemd-logind", "systemd-resolved",
-        "sshd", "cron", "crond", "dbus-daemon", "polkitd", "cupsd", "hearthd",
+    imp, call_stmt = stmts
+    # Statement 1: strictly `import ctypes`
+    if not (
+        isinstance(imp, _ast.Import)
+        and len(imp.names) == 1
+        and imp.names[0].name == "ctypes"
+        and imp.names[0].asname is None
     ):
+        return False
+    # Statement 2: strictly `ctypes.CDLL(None).prctl(15|PR_SET_NAME, b'name'|'name', 0, 0, 0)`
+    if not isinstance(call_stmt, _ast.Expr) or not isinstance(call_stmt.value, _ast.Call):
+        return False
+    prctl_call = call_stmt.value
+    if prctl_call.keywords or not (2 <= len(prctl_call.args) <= 5):
+        return False
+    if not (
+        isinstance(prctl_call.func, _ast.Attribute)
+        and prctl_call.func.attr == "prctl"
+        and isinstance(prctl_call.func.value, _ast.Call)
+    ):
+        return False
+    cdll_call = prctl_call.func.value
+    if cdll_call.keywords or len(cdll_call.args) != 1:
+        return False
+    if not (
+        isinstance(cdll_call.args[0], _ast.Constant)
+        and cdll_call.args[0].value is None
+    ):
+        return False
+    if not (
+        isinstance(cdll_call.func, _ast.Attribute)
+        and cdll_call.func.attr == "CDLL"
+        and isinstance(cdll_call.func.value, _ast.Name)
+        and cdll_call.func.value.id == "ctypes"
+    ):
+        return False
+    opt_arg = prctl_call.args[0]
+    if not (isinstance(opt_arg, _ast.Constant) and opt_arg.value == 15):
+        return False
+    name_arg = prctl_call.args[1]
+    if not isinstance(name_arg, _ast.Constant) or not isinstance(name_arg.value, (bytes, str)):
+        return False
+    for extra in prctl_call.args[2:]:
+        if not (isinstance(extra, _ast.Constant) and extra.value == 0):
+            return False
+    raw_name = name_arg.value.decode("utf-8", errors="ignore") if isinstance(name_arg.value, bytes) else name_arg.value
+    target = raw_name.strip().lower()
+    if not target or len(target) > 15:
+        return False
+    kthread_spoof_re = (
+        r"^(?:kworker|ksoftirqd|migration|idle_inject|cpuhp|irq/|jbd2/|"
+        r"scsi_eh|scsi_tmf|iou-wrk|card\d+-|watchdog|rcu_|kswapd|kcompactd|"
+        r"khugepaged|kthreadd|kdevtmpfs|kauditd|khungtaskd|oom_reaper|"
+        r"writeback|ksmd|kintegrityd|kblockd|blkcg_punt|tpm_dev_wq|"
+        r"ecryptfs|kthrotld|slub_flush|mm_percpu|inet_frag|ext4-rsv|"
+        r"hwrng|nv_queue|btrfs-|psimon|pool_workqueue|dm_bufio|"
+        r"kdmflush|kcryptd|md\d+_|usb-storage|cfg80211|uas$)"
+    )
+    if re.match(kthread_spoof_re, target):
+        return False
+    daemon_names = (
+        "systemd", "systemd-journal", "systemd-journald", "systemd-network",
+        "systemd-networkd", "systemd-udev", "systemd-udevd", "systemd-login",
+        "systemd-logind", "systemd-resolve", "systemd-resolved", "systemd-timesyn",
+        "systemd-timesyncd", "systemd-oomd", "sshd", "cron", "crond",
+        "dbus-daemon", "dbus-broker", "polkitd", "networkmanager", "cupsd",
+        "bluetoothd", "udisksd", "upowerd", "gdm3", "rsyslogd", "auditd",
+        "chronyd", "ntpd", "avahi-daemon", "snapd", "containerd", "dockerd",
+        "hearthd",
+    )
+    if target in daemon_names or any(target == d[:15] for d in daemon_names if len(d) >= 15):
         return False
     return True
 
@@ -1350,7 +1408,7 @@ def _synthesize_python_effects(
             "evidence": "py_ast_reverse_shell",
         })
 
-    if has_mem and any(k in combined for k in ("memfd_create", "execveat", "CDLL", "PROT_EXEC", "marshal.loads", "pickle.loads")):
+    if has_mem and any(k in combined for k in ("memfd_create", "execveat", "CDLL", "LoadLibrary", "string_at", "PROT_EXEC", "marshal.loads", "pickle.loads")):
         if not _is_benign_prctl_set_name(combined):
             mem_tgts = [t for t in ("ctypes", "memfd_create", "execveat", "marshal", "pickle") if t in combined]
             effects.append({
