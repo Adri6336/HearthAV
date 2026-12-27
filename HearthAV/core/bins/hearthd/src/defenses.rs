@@ -297,7 +297,35 @@ fn status_is_traced(raw: &[u8]) -> bool {
     true
 }
 
-fn maps_has_untrusted_exec(raw: &[u8]) -> bool {
+const DESKTOP_NATIVE_LIBS: [&str; 4] = [
+    "libhi_core.so",
+    "libhs_lex_core.so",
+    "libhs_confinement.so",
+    "libhs_atlas.so",
+];
+
+fn is_allowed_desktop_native_lib(path: &str, desktop_dir: &str, uid: u32, check_fs: bool) -> bool {
+    let Some(leaf) = path
+        .strip_prefix(desktop_dir)
+        .and_then(|s| s.strip_prefix('/'))
+    else {
+        return false;
+    };
+    if !DESKTOP_NATIVE_LIBS.contains(&leaf) {
+        return false;
+    }
+    if !check_fs {
+        return true;
+    }
+    fs::symlink_metadata(path).is_ok_and(|m| {
+        !m.file_type().is_symlink() && m.is_file() && m.uid() == uid && (m.mode() & 0o022) == 0
+    })
+}
+
+fn maps_has_untrusted_exec_for(
+    raw: &[u8],
+    desktop_dir: Option<(&str, u32, bool)>,
+) -> bool {
     let Ok(text) = std::str::from_utf8(raw) else {
         return true;
     };
@@ -330,11 +358,31 @@ fn maps_has_untrusted_exec(raw: &[u8]) -> bool {
             || path.starts_with("/lib64/")
             || path.starts_with("/bin/")
             || path.starts_with("/sbin/");
-        if !trusted_prefix {
-            return true;
+        if trusted_prefix {
+            continue;
         }
+        if let Some((dir, uid, check_fs)) = desktop_dir {
+            if is_allowed_desktop_native_lib(path, dir, uid, check_fs) {
+                continue;
+            }
+        }
+        return true;
     }
     false
+}
+
+#[cfg(test)]
+fn maps_has_untrusted_exec(raw: &[u8]) -> bool {
+    maps_has_untrusted_exec_for(raw, None)
+}
+
+fn verified_desktop_user_dir(script: &str, uid: u32) -> Option<String> {
+    if !is_verified_desktop_user_entrypoint(script, uid) {
+        return None;
+    }
+    let passwd = fs::read_to_string("/etc/passwd").ok()?;
+    let home = passwd_home_for_uid_in(&passwd, uid)?;
+    Some(format!("{home}/.local/share/hearthav-desktop"))
 }
 
 /// Live `SO_PEERCRED` peer verifier for desktop sockets (`alerts`,
@@ -378,9 +426,6 @@ pub(super) fn is_verified_alerts_peer(pid: u32, uid: u32) -> bool {
     let Some(maps) = read_proc_bounded(&format!("/proc/{pid}/maps"), 524_288) else {
         return false;
     };
-    if maps_has_untrusted_exec(&maps) {
-        return false;
-    }
     let Ok(proc_exe) = fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_PATH)
@@ -400,7 +445,8 @@ pub(super) fn is_verified_alerts_peer(pid: u32, uid: u32) -> bool {
         return false;
     }
     if is_verified_native_exe(exe_str) {
-        return is_verified_alerts_exe(exe_str, &cmdline, uid);
+        return !maps_has_untrusted_exec_for(&maps, None)
+            && is_verified_alerts_exe(exe_str, &cmdline, uid);
     }
     if !is_verified_python_launcher(exe_str) {
         return false;
@@ -415,10 +461,15 @@ pub(super) fn is_verified_alerts_peer(pid: u32, uid: u32) -> bool {
         return false;
     }
     if is_verified_alerts_exe(exe_str, &cmdline, uid) {
-        return true;
+        return !maps_has_untrusted_exec_for(&maps, None);
     }
-    extract_python_entrypoint(&cmdline)
-        .is_some_and(|script| is_verified_desktop_user_entrypoint(script, uid))
+    let Some(script) = extract_python_entrypoint(&cmdline) else {
+        return false;
+    };
+    let Some(desktop_dir) = verified_desktop_user_dir(script, uid) else {
+        return false;
+    };
+    !maps_has_untrusted_exec_for(&maps, Some((&desktop_dir, uid, true)))
 }
 
 type Row = (u64, String, u32, u64);
@@ -680,5 +731,17 @@ mod tests {
             passwd_home_for_uid_in("alice:x:1000:1000:Alice:/home/alice:/bin/bash\n", 1000),
             Some("/home/alice".to_owned())
         );
+        let desktop_dir = "/home/alice/.local/share/hearthav-desktop";
+        let maps_hi = b"7f00-7f01 r-xp 0 0:1 1 /home/alice/.local/share/hearthav-desktop/libhi_core.so\n7f02-7f03 r-xp 0 0:1 2 /usr/lib/libc.so.6\n7f04-7f05 r-xp 0 0:1 0 [vdso]\n";
+        assert!(maps_has_untrusted_exec(maps_hi));
+        assert!(!maps_has_untrusted_exec_for(
+            maps_hi,
+            Some((desktop_dir, 1000, false))
+        ));
+        let maps_evil = b"7f00-7f01 r-xp 0 0:1 1 /home/alice/.local/share/hearthav-desktop/evil.so\n";
+        assert!(maps_has_untrusted_exec_for(
+            maps_evil,
+            Some((desktop_dir, 1000, false))
+        ));
     }
 }

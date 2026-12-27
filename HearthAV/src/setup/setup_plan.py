@@ -601,6 +601,11 @@ def add_protection_args(parser):
         ("immune-heal", "enable HearthImmune live behavioral containment, shadow recovery and 'hearthav immune' CLI"),
     ):
         parser.add_argument("--" + name, action=argparse.BooleanOptionalAction, help=help_text)
+    parser.add_argument(
+        "--no-sysctl",
+        action="store_true",
+        help="skip installing the /etc/sysctl.d/90-hearthav-quiet-shield.conf drop-in",
+    )
 
 
 def apply_quiet_shield_args(

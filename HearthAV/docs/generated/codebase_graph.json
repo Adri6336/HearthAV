@@ -2371,7 +2371,7 @@
       "pub_doc": 951,
       "pub_total": 1904,
       "rs_files": 199,
-      "rs_loc": 128983,
+      "rs_loc": 129046,
       "rs_mod_doc": 179
     },
     "rust_members": 24,
@@ -3907,7 +3907,7 @@
         "preferences_store",
         "scanner"
       ],
-      "loc": 1999,
+      "loc": 1998,
       "long_functions": [
         {
           "end_line": 1475,
@@ -3948,7 +3948,7 @@
         "hi_bindings",
         "self_identity"
       ],
-      "loc": 895,
+      "loc": 927,
       "long_functions": [],
       "name": "hearth_immune_ipc",
       "path": "HearthAV/src/immune/hearth_immune_ipc.py",
@@ -7318,7 +7318,7 @@
         "steam",
         "voices"
       ],
-      "loc": 858,
+      "loc": 863,
       "long_functions": [],
       "name": "setup_plan",
       "path": "HearthAV/src/setup/setup_plan.py",
@@ -11199,17 +11199,17 @@
         },
         {
           "kind": "deferred",
-          "line": 1764,
+          "line": 1763,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1819,
+          "line": 1818,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 1861,
+          "line": 1860,
           "target": "src/audit_policy/preferences_store.py"
         }
       ],
@@ -11230,17 +11230,17 @@
         },
         {
           "kind": "deferred",
-          "line": 498,
+          "line": 530,
           "target": "src/audit_policy/self_identity.py"
         },
         {
           "kind": "deferred",
-          "line": 514,
+          "line": 546,
           "target": "src/audit_policy/self_identity.py"
         },
         {
           "kind": "deferred",
-          "line": 539,
+          "line": 571,
           "target": "src/audit_policy/self_identity.py"
         }
       ],
@@ -12508,17 +12508,17 @@
         },
         {
           "kind": "deferred",
-          "line": 734,
+          "line": 739,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 755,
+          "line": 760,
           "target": "src/audit_policy/core_alerts.py"
         },
         {
           "kind": "deferred",
-          "line": 844,
+          "line": 849,
           "target": "src/audit_policy/core_alerts.py"
         }
       ],
@@ -19307,7 +19307,7 @@
           "path": "HearthAV/core/bins/hearthd/src/applications.rs"
         },
         {
-          "loc": 684,
+          "loc": 747,
           "path": "HearthAV/core/bins/hearthd/src/defenses.rs"
         },
         {
@@ -19372,7 +19372,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 11420,
+      "loc": 11483,
       "name": "hearthd",
       "path": "HearthAV/core/bins/hearthd",
       "summary": "Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI."

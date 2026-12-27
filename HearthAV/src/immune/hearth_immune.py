@@ -1536,9 +1536,8 @@ class ImmuneEngine:
                 thaw_fields["boot_id"] = bid
                 thaw_fields["thaw_nonce"] = tnonce
                 thaw_fields["auth_mac"] = _compute_thaw_ledger_mac(
-                    self._sign_key, bid, incident_id, tnonce, mark_false_positive=bool(mark_false_positive), lineage_id=lin
+                    self._sign_key, bid, incident_id, tnonce, mark_false_positive=bool(mark_false_positive), lineage_id=lin, nonce_cache=self._consumed_thaw_nonces
                 )
-                self._consumed_thaw_nonces[tnonce] = time.monotonic_ns() + 86_400 * 1_000_000_000
         self.ledger.add("immune_thawed", "user", **thaw_fields)
         if tripped:
             self.ledger.add(

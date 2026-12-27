@@ -137,6 +137,7 @@ def compute_thaw_ledger_mac(
     *,
     mark_false_positive: bool = False,
     lineage_id: str = "",
+    nonce_cache: dict[str, int] | None = None,
 ) -> str:
     """Compute boot-bound HMAC-SHA256 authenticating all fields of an `immune_thawed` ledger entry."""
     if not isinstance(thaw_key, (bytes, bytearray)) or len(thaw_key) < 16:
@@ -152,7 +153,12 @@ def compute_thaw_ledger_mac(
     if len(lin) > 128 or not lin.isascii() or "|" in lin or "\n" in lin or "\x00" in lin:
         raise ValueError("Invalid thaw ledger lineage_id")
     msg = f"immune_thawed|{bid}|{incident_id}|{nonce}|{int(mark_false_positive)}|{lin}".encode("ascii")
-    return hmac.new(bytes(thaw_key), msg, hashlib.sha256).hexdigest()
+    mac = hmac.new(bytes(thaw_key), msg, hashlib.sha256).hexdigest()
+    if nonce_cache is not None:
+        if len(nonce_cache) >= 1024:
+            nonce_cache.clear()
+        nonce_cache[nonce] = _boottime_ns() + 86_400 * 1_000_000_000
+    return mac
 
 
 def verify_thaw_ledger_mac(
@@ -214,7 +220,33 @@ def verify_thaw_ledger_mac(
     if mem_nonces is not None and nonce in mem_nonces:
         return False
     if consume_conn is not None:
-        now_ns = monotonic_boottime_ns()
+        ev_seq = event.get("seq")
+        if isinstance(ev_seq, int) and not isinstance(ev_seq, bool) and ev_seq > 0:
+            def _has_earlier_dup() -> bool:
+                rows = consume_conn.execute(
+                    "SELECT body FROM ledger_entries WHERE action = 'immune_thawed' AND seq < ?",
+                    (ev_seq,),
+                ).fetchall()
+                for (raw_body,) in rows:
+                    try:
+                        prev = json.loads(raw_body)
+                    except (TypeError, ValueError, json.JSONDecodeError):
+                        continue
+                    if isinstance(prev, dict) and prev.get("thaw_nonce") == nonce:
+                        return True
+                return False
+
+            try:
+                if consume_lock is not None:
+                    with consume_lock:
+                        dup = _has_earlier_dup()
+                else:
+                    dup = _has_earlier_dup()
+            except sqlite3.Error:
+                return False
+            if dup:
+                return False
+        now_ns = _boottime_ns()
         exp_ns = now_ns + 86_400 * 1_000_000_000
         if not check_and_consume_nonce_sqlite(
             consume_conn, nonce, exp_ns, expected_bid, now_ns, consume=True, lock=consume_lock

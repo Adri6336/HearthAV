@@ -290,7 +290,7 @@
     "title": "Law 5 Generalization Hardening: Close RC-12..RC-18 & Re-Close RC-06 for Unconditional ACCEPT",
     "owner_agent": "Blue-Team Hardening Engineer",
     "branch": "research/quiet-shield-v1",
-    "status": "ACTIVE",
+    "status": "REVISED",
     "problem": "Law 5 R2 (26 brand-new probes, 0/272 SHA-256 overlap) closed 10/11 Law 4 RCs but found 7 generalization root causes (RC-12, RC-13, RC-14, RC-15, RC-16, RC-17, RC-18): 1 CRIT (RC-14), 4 HIGH (RC-12, RC-13, RC-15, RC-17), 2 MED (RC-16, RC-18).",
     "hypothesis": "Fixing all 7 generalization findings \u2014 fail-closed >64KiB environ + non-symlink parent walk (RC-12), binding mark_false_positive/lineage_id in ledger HMAC + single-use nonce consumption + verified active_containment (RC-13), exact Python<->Rust wall-cue JSON schema parity + b'ok' reply check (RC-14), lowering non-exempt credential-read Transfer sensitivity to 1.0 + elevated_risk for curl/wget credential exfil (RC-15), scoping UidStorm backpressure strictly to risky/unverified/interpreter/credential actors so rsync/thunderbird suffer 0% collateral sever (RC-17), expanding packaging/installer.py:53 to 1000..65533 (RC-16), and preserving custom non-managed sysctl drop-ins + threading quiet_shield_sysctl (RC-18) \u2014 achieves 100.00% M6 KVM (BTFR=0.00%), 0 regressions, and unconditional ACCEPT on Law 5 R3.",
     "null_hypothesis": "Remediating RC-12..RC-18 breaks existing tests, introduces false positives on benign desktop workflows, or fails Law 5 R3.",
@@ -312,8 +312,37 @@
         "RC-18"
       ]
     },
-    "conclusion": "ACTIVE: Applying surgical fixes for RC-12..RC-18 across Rust and Python.",
-    "updated_at": "2026-12-27 07:35:38 UTC",
-    "created_at": "2026-12-27 07:35:38 UTC"
+    "conclusion": "REVISED after Law 5 R3 Audit (verdict=REVISE, 0/298 SHA-256 overlap): 17/18 prior root causes verified CLOSED (including RC-06, RC-12, RC-14, RC-15, RC-16, RC-17, RC-18), while 4 final surgical bugs were caught live (RC-19: NameError monotonic_boottime_ns in verify_thaw_ledger_mac + earlier-seq duplicate nonce check; RC-20: maps_has_untrusted_exec rejecting standalone desktop libhi_core.so; RC-21: missing --no-sysctl CLI arg; RC-22: send_wall_cue_ipc EOF b'' returning True). Superseded by H9.",
+    "updated_at": "2026-12-27 08:14:27 UTC",
+    "created_at": "2026-12-27 08:14:27 UTC"
+  },
+  {
+    "id": "H9",
+    "cycle": "S9-C7",
+    "title": "Final Surgical Closure (RC-19..RC-22) & Law 5 R4 Unconditional ACCEPT",
+    "owner_agent": "Blue-Team Hardening Engineer",
+    "branch": "research/quiet-shield-v1",
+    "status": "ACTIVE",
+    "problem": "Law 5 R3 (20 brand-new unseen probes, 0/298 SHA-256 overlap) closed 17/18 prior RCs and caught 4 final surgical issues (RC-19, RC-20, RC-21, RC-22): 2 HIGH (RC-19, RC-20) and 2 MEDIUM (RC-21, RC-22).",
+    "hypothesis": "Fixing _boottime_ns() + earlier-seq duplicate thaw_nonce check (RC-19), scoping desktop-dir native .so allowance in defenses.rs strictly to the 4 exact HearthAV libs under verified standalone desktop installs (RC-20), registering --no-sysctl in setup_plan.add_protection_args (RC-21), and failing closed on EOF b'' in send_wall_cue_ipc (RC-22) closes all 22/22 RCs (RC-01..RC-22) and earns unconditional ACCEPT on Law 5 R4.",
+    "null_hypothesis": "Fixing RC-19..RC-22 introduces a regression, breaks LOC/Clippy/Rustdoc/gen_docs gates, or fails Law 5 R4.",
+    "acceptance_criteria": "22/22 prior RCs CLOSED; Law 5 R4 unseen generalization audit returns unconditional ACCEPT with 0 broken probes and 0/318+ SHA-256 overlap; M6 KVM == 100.00% (BTFR=0.00%); 486+ Rust/Clang-18 PASS; gen_docs --check EXIT 0.",
+    "mechanism": "Surgical 4-file fix across hearth_immune_ipc.py/hearth_immune.py, defenses.rs, setup_plan.py, and hearth_mesh.py.",
+    "vm_evidence": {
+      "law5_r3_verdict": "REVISE",
+      "prior_rcs_closed": "17/18",
+      "probes_defended": 16,
+      "probes_broken": 4,
+      "sha256_overlap_vs_298": 0,
+      "new_root_causes": [
+        "RC-19",
+        "RC-20",
+        "RC-21",
+        "RC-22"
+      ]
+    },
+    "conclusion": "ACTIVE: Applying 4 surgical fixes (RC-19..RC-22).",
+    "updated_at": "2026-12-27 08:14:27 UTC",
+    "created_at": "2026-12-27 08:14:27 UTC"
   }
 ]

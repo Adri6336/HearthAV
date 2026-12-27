@@ -1757,7 +1757,7 @@ def send_wall_cue_ipc(
                 import select
                 if select.select([client], [], [], 0.05)[0]:
                     reply = client.recv(64)
-                    if reply and reply.strip() != b"ok":
+                    if reply.strip() != b"ok":
                         return False
             except OSError:
                 pass
