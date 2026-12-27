@@ -380,7 +380,7 @@ def resolve_command_path(
 
     parent_dir = str(target_path.parent)
     real_parent = str(real_path.parent)
-    in_trusted_sysdir = parent_dir in TRUSTED_SYSTEM_BIN_DIRS or real_parent in TRUSTED_SYSTEM_BIN_DIRS
+    in_system_bin_dir = parent_dir in TRUSTED_SYSTEM_BIN_DIRS or real_parent in TRUSTED_SYSTEM_BIN_DIRS
     try:
         parent_uid = target_path.parent.stat().st_uid
     except OSError:
@@ -389,7 +389,7 @@ def resolve_command_path(
     # overflowuid (e.g. 65534), matching /usr/bin's uid and != our unprivileged uid.
     my_uid = os.getuid()
     is_system_owned = (stat_res.st_uid == 0) or (
-        in_trusted_sysdir and stat_res.st_uid == parent_uid and (my_uid == 0 or stat_res.st_uid != my_uid)
+        in_system_bin_dir and stat_res.st_uid == parent_uid and (my_uid == 0 or stat_res.st_uid != my_uid)
     )
     is_world_writable = bool(stat_res.st_mode & stat.S_IWOTH)
     is_setuid = bool(stat_res.st_mode & stat.S_ISUID)
@@ -399,7 +399,7 @@ def resolve_command_path(
 
     hijacked = False
     if not is_explicit_path and name in CORE_SYSTEM_COMMANDS:
-        if not in_trusted_sysdir:
+        if not in_system_bin_dir:
             hijacked = True
             warnings.append(
                 f"PATH hijack detected: core command `{_safe(name, 40)}` resolves to `{_safe(str(target_path), 140)}` "
@@ -427,7 +427,7 @@ def resolve_command_path(
         provenance = "LOCAL_HIJACKED"
     elif dpkg_info.get("owned") and dpkg_info.get("md5_verified") is not False:
         provenance = "LOCAL_VERIFIED"
-    elif in_trusted_sysdir and is_system_owned and not is_world_writable and not dpkg_info.get("supported"):
+    elif in_system_bin_dir and is_system_owned and not is_world_writable and not dpkg_info.get("supported"):
         provenance = "LOCAL_VERIFIED"
     else:
         provenance = "LOCAL_UNOWNED"
@@ -443,7 +443,7 @@ def resolve_command_path(
         "owner_uid": int(stat_res.st_uid),
         "is_setuid": is_setuid,
         "is_world_writable": is_world_writable,
-        "in_trusted_sysdir": in_trusted_sysdir,
+        "in_trusted_sysdir": in_system_bin_dir,
         "dpkg_package": dpkg_info.get("package"),
         "dpkg_md5_verified": dpkg_info.get("md5_verified"),
         "provenance": provenance,
