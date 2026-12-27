@@ -70,14 +70,26 @@ pub enum SecureBootProfile {
     MeasuredNoSecureBoot,
 }
 
+fn normalize_profile_tokens(raw: &str) -> (String, Vec<String>) {
+    let tokens: Vec<String> = raw
+        .trim()
+        .to_ascii_uppercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|t| !t.is_empty())
+        .map(str::to_string)
+        .collect();
+    let joined = tokens.join("_");
+    (joined, tokens)
+}
+
 impl SecureBootProfile {
-    /// Strict canonical profile parser that fails closed on ambiguous or unknown labels.
+    /// Strict canonical profile parser that fails closed on ambiguous, contradictory, or unknown labels.
     ///
-    /// Prevents mixed strings such as `"A_measured_secure_boot"` or `"B_shim_mok_measured"`
-    /// from ever being silently downgraded to `MeasuredNoSecureBoot`.
+    /// Prevents mixed strings such as `"A_measured_secure_boot"`, `"B_shim_mok_measured"`,
+    /// `"C_profile_a"`, or `"Profile A no_sb"` from ever being silently downgraded to `ProfileC`.
     pub fn parse_strict(raw: &str) -> Result<Self, TpmError> {
-        let up = raw.trim().to_ascii_uppercase().replace('-', "_");
-        match up.as_str() {
+        let (joined, _) = normalize_profile_tokens(raw);
+        match joined.as_str() {
             "A" | "PROFILE_A" | "PROFILEA" | "A_CUSTOM_PK" | "CUSTOM_PK" => Ok(Self::ProfileA),
             "B" | "PROFILE_B" | "PROFILEB" | "B_SHIM_MOK" | "SHIM_MOK" | "SHIM" | "MOK" => {
                 Ok(Self::ProfileB)
@@ -89,6 +101,7 @@ impl SecureBootProfile {
             | "C_MEASURED_NO_SECURE_BOOT"
             | "MEASURED_NO_SECURE_BOOT"
             | "MEASURED_NO_SB"
+            | "MEASUREDNOSECUREBOOT"
             | "NO_SECURE_BOOT"
             | "NO_SB"
             | "NOSB"
@@ -107,43 +120,46 @@ impl SecureBootProfile {
 
     /// Fail-safe profile string parser (`"A"`, `"B"`, `"C"`, `"no_secure_boot"`, `"legacy_bios"`).
     ///
-    /// Explicit Secure Boot indicators (`A_*`, `B_*`, `PROFILE_A`, `PROFILE_B`, `SHIM`, `MOK`,
-    /// or non-negated `SECURE_BOOT`) ALWAYS take precedence over Profile C tokens so descriptive
-    /// labels like `"A_measured_secure_boot"` or `"B_shim_mok_measured"` never downgrade.
+    /// Normalizes all whitespace and punctuation into uppercase tokens; ANY token or label
+    /// referencing Profile A/B (`A`, `B`, `PROFILE_A`, `PROFILE_B`, `SHIM`, `MOK`, `CUSTOM_PK`)
+    /// ALWAYS takes precedence over Profile C tokens so mixed/contradictory strings like
+    /// `"C_profile_a"`, `"Profile A no_sb"`, or `"B_shim_mok_measured"` never downgrade.
     /// Unknown/ambiguous inputs fail safe to [`Self::ProfileA`] (requiring Secure Boot).
     #[must_use]
     pub fn from_str_loose(raw: &str) -> Self {
         if let Ok(exact) = Self::parse_strict(raw) {
             return exact;
         }
-        let up = raw.trim().to_ascii_uppercase().replace('-', "_");
-        let explicit_a = up.starts_with("A_")
-            || up.starts_with("PROFILE_A")
-            || up.starts_with("PROFILEA")
-            || up.contains("CUSTOM_PK");
-        let explicit_b = up.starts_with("B_")
-            || up.starts_with("PROFILE_B")
-            || up.starts_with("PROFILEB")
-            || up.contains("SHIM")
-            || up.contains("MOK");
+        let (joined, tokens) = normalize_profile_tokens(raw);
+        let has_tok = |needle: &str| tokens.iter().any(|t| t == needle);
+
+        let explicit_b = has_tok("B")
+            || has_tok("PROFILEB")
+            || has_tok("SHIM")
+            || has_tok("MOK")
+            || joined.contains("PROFILE_B");
+        let explicit_a = has_tok("A")
+            || has_tok("PROFILEA")
+            || joined.contains("PROFILE_A")
+            || joined.contains("CUSTOM_PK");
         if explicit_b {
             return Self::ProfileB;
         }
         if explicit_a {
             return Self::ProfileA;
         }
-        let negated_sb = up.contains("NO_SECURE_BOOT")
-            || up.contains("NO_SB")
-            || up.contains("NOSB")
-            || up.contains("SECURE_BOOT_OFF")
-            || up.contains("DISABLED_SECURE_BOOT");
+        let negated_sb = joined.contains("NO_SECURE_BOOT")
+            || joined.contains("NO_SB")
+            || has_tok("NOSB")
+            || joined.contains("SECURE_BOOT_OFF")
+            || joined.contains("DISABLED_SECURE_BOOT");
         if negated_sb {
             return Self::MeasuredNoSecureBoot;
         }
-        if up.contains("SECURE_BOOT") || up.contains("UEFI_SB") {
+        if joined.contains("SECURE_BOOT") || joined.contains("UEFI_SB") {
             return Self::ProfileA;
         }
-        if up.starts_with("C_") || up.starts_with("PROFILE_C") || up.starts_with("PROFILEC") {
+        if has_tok("C") || has_tok("PROFILEC") || joined.contains("PROFILE_C") {
             return Self::MeasuredNoSecureBoot;
         }
         // Fail safe to strict UEFI Secure Boot on any remaining unrecognized/ambiguous string.

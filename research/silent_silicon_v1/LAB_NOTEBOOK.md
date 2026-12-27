@@ -1,9 +1,9 @@
 # Silent Silicon v1 (Session 10 — Phase 2) — Scientific Lab Notebook
 
 - **Branch:** `research/silent-silicon-v1`
-- **Status:** `RUNNING` — Cycle S10-C7 · Blue-Team H14 Green (545/545 Rust, 100% KVM) -> Independent Law 5b Re-Audit H15 Active
-- **Started:** 2026-12-27 12:56:53 UTC · **Last Updated:** 2026-12-27 17:19:23 UTC
-- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust 1.95 / Clang 18 eBPF Lab (hearthav-lab:phase3), runs: 12)
+- **Status:** `RUNNING` — Cycle S10-C7 · Blue-Team H16 Green -> Final Independent Confirmation Audit H17 Active
+- **Started:** 2026-12-27 12:56:53 UTC · **Last Updated:** 2026-12-27 17:40:56 UTC
+- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust 1.95 / Clang 18 eBPF Lab (hearthav-lab:phase3), runs: 13)
 
 ## Headline Phase 2 Silent Silicon, Surgical Isolation, UX & Battery KPI Progression
 
@@ -38,7 +38,9 @@
 | **H12** | S10-C7 (No-Secure-Boot TPM 2.0) | **TESTING** | `research/silent-silicon-v1` | `212ba34` | ProfileC (MeasuredNoSecureBoot) & --tpm-policy Stage 0 Enable First-Class TPM 2.0 Attestation Without Secure Boot |
 | **H13** | S10-C7 (Law 4/5 No-SB Red-Team Confirmation) | **REJECTED** | `research/ss10/redteam-nosb` | `ac9c69f` | Independent Read-Only Red-Team Audit of No-Secure-Boot TPM 2.0 (ProfileC, --tpm-policy, Legacy BIOS & UEFI-SB-off) |
 | **H14** | S10-C7 (Blue-Team No-SB Hardening) | **ACCEPTED** | `research/silent-silicon-v1` | `—` | Blue-Team H14 Closes All 8 H13 Root Causes (RC-20..RC-27) Across ProfileC, --tpm-policy, Stage 0/3 & Legacy BIOS Cross-View |
-| **H15** | S10-C7 (Law 5b No-SB Final Confirmation) | **TESTING** | `research/ss10/redteam-nosb-law5b` | `—` | Independent Read-Only Law 5b Re-Audit Confirms RC-20..RC-27 Closure & Unseen No-SB Generalization |
+| **H15** | S10-C7 (Law 5b No-SB Confirmation) | **REJECTED** | `research/ss10/redteam-nosb-law5b` | `96d3ebd` | Independent Read-Only Law 5b Re-Audit Confirms RC-20..RC-27 Closure & Unseen No-SB Generalization |
+| **H16** | S10-C7 (Blue-Team No-SB Final Hardening) | **ACCEPTED** | `research/silent-silicon-v1` | `—` | Blue-Team H16 Closes RC-28..RC-30 (Stage 3 Bounded --tpm-ctx, Baseline-Only Malformed Efivar & Tokenized Profile Precedence) |
+| **H17** | S10-C7 (Final No-SB Law 5c Confirmation) | **TESTING** | `research/ss10/redteam-nosb-h17` | `—` | Independent Read-Only Final Confirmation Audit Verifies RC-28..RC-30 Closure & Unseen No-SB Convergence |
 
 ### H1 — Honest Post-Phase-1 Baseline (M0) Exposes Severe Phase 2 Silicon, Zone, Authority & Agentic-C2 Gaps (`ACCEPTED`)
 - **Cycle:** S10-C0 · **Owner:** Corpus & Baseline Scientist · **Branch:** `research/ss10/corpus` · **Commit:** `26c9dad`
@@ -152,13 +154,29 @@
 - **Acceptance Criteria:** 17/17 H13 adversarial probes defended, 0/5 H13 benign FP, 100% offline Rust/BPF/Python/doc gates, 100.00% KVM / 0.00% BTFR, ready for Independent Law 5b Re-Audit H15.
 - **Conclusion:** ACCEPTED: All 8 H13 root causes (RC-20..RC-27) fixed cleanly at their architectural roots; 545/545 offline Rust/Clang 18 tests (10/10 flags, 0 warnings), 20/20 offline-rescue Py tests, gen_docs --check EXIT 0, KVM 100.00% / 0.00% BTFR / 0 wakes/hr / 0.115 J/hr. Launching Independent Law 5b Re-Audit H15.
 
-### H15 — Independent Read-Only Law 5b Re-Audit Confirms RC-20..RC-27 Closure & Unseen No-SB Generalization (`TESTING`)
-- **Cycle:** S10-C7 (Law 5b No-SB Final Confirmation) · **Owner:** Independent Red-Team Reviewer (No-SB Law 5b) · **Branch:** `research/ss10/redteam-nosb-law5b` · **Commit:** `pending`
+### H15 — Independent Read-Only Law 5b Re-Audit Confirms RC-20..RC-27 Closure & Unseen No-SB Generalization (`REJECTED`)
+- **Cycle:** S10-C7 (Law 5b No-SB Confirmation) · **Owner:** Independent Red-Team Reviewer (No-SB Law 5b) · **Branch:** `research/ss10/redteam-nosb-law5b` · **Commit:** `96d3ebd`
 - **Problem:** Independently verify closure of all 8 H13 root causes (RC-20..RC-27) against compiled H14 Rust/CLI/Python code AND challenge H14 with >=12 brand-new SHA-256-disjoint unseen generalization probes (0 overlap vs all 382 prior probes) + >=4 benign twins.
 - **Hypothesis:** Hardened H14 independently closes 8/8 RC-20..RC-27 (27/27 cumulative Session 10 RCs), defends 100% of new unseen generalization probes (0 CRITICAL/HIGH/MEDIUM), and maintains 0% benign-twin FP -> UNCONDITIONAL ACCEPT.
 - **Null Hypothesis (`H0`):** H0: Second-order bypasses, incomplete RC-20..RC-27 closures, or benign-twin FPs remain in H14.
 - **Acceptance Criteria:** 8/8 RC-20..RC-27 CLOSED, 100% unseen defended, 0 benign FP, 0/382 SHA-256 overlap, strict read-only over HearthAV/ -> UNCONDITIONAL ACCEPT.
-- **Conclusion:** TESTING: Independent Read-Only Law 5b Re-Audit launched on research/ss10/redteam-nosb-law5b.
+- **Conclusion:** REJECTED (converging rapidly — Law 5 paid off again!): 8/8 RC-20..RC-27 independently verified CLOSED (0 CRIT, 0 HIGH, 0/5 benign FP, 0/382 SHA-256 overlap); uncovered 3 surgical second-order MEDIUM findings (RC-28 Stage 3 --tpm-ctx bare fs::read; RC-29 baseline-only Stage 3 short-circuit skipping CV_EFIVAR_MALFORMED; RC-30 mixed whitespace/token from_str_loose downgrade). Blue-Team H16 opened.
+
+### H16 — Blue-Team H16 Closes RC-28..RC-30 (Stage 3 Bounded --tpm-ctx, Baseline-Only Malformed Efivar & Tokenized Profile Precedence) (`ACCEPTED`)
+- **Cycle:** S10-C7 (Blue-Team No-SB Final Hardening) · **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/silent-silicon-v1` · **Commit:** `pending`
+- **Problem:** H15 Law 5b audit confirmed 8/8 RC-20..RC-27 closed and uncovered 3 second-order MEDIUM findings (RC-28..RC-30).
+- **Hypothesis:** Fixing RC-28..RC-30 cleanly closes all 3 findings (30/30 cumulative Session 10 RCs) with 0/5 benign FP, 545/545 Rust/BPF tests, 100.00% KVM, and 0 warnings.
+- **Null Hypothesis (`H0`):** H0: Fixing RC-28..RC-30 introduces regressions or leaves a third-order bypass open.
+- **Acceptance Criteria:** 3/3 RC-28..RC-30 closed, 545/545 Rust/BPF 10/10 flags 0 warnings, 100.00% KVM / 0.00% BTFR, gen_docs --check EXIT 0, ready for Final Independent Confirmation Audit H17.
+- **Conclusion:** ACCEPTED: RC-28..RC-30 closed cleanly; 545/545 offline Rust/Clang 18 tests (10/10 flags, 0 warnings), 20/20 offline-rescue Py tests, gen_docs --check EXIT 0, KVM 100.00% / 0.00% BTFR / 0 wakes/hr / 0.115 J/hr. Launching Final Independent Read-Only Confirmation Audit H17.
+
+### H17 — Independent Read-Only Final Confirmation Audit Verifies RC-28..RC-30 Closure & Unseen No-SB Convergence (`TESTING`)
+- **Cycle:** S10-C7 (Final No-SB Law 5c Confirmation) · **Owner:** Independent Red-Team Reviewer (No-SB H17) · **Branch:** `research/ss10/redteam-nosb-h17` · **Commit:** `pending`
+- **Problem:** Independently verify closure of RC-28..RC-30 (completing 11/11 No-SB RCs and 30/30 cumulative Session 10 RCs) and test brand-new SHA-256-disjoint unseen probes (0 overlap across all 402 prior Session 10 probes) + benign twins.
+- **Hypothesis:** Hardened H16 independently closes 3/3 RC-28..RC-30 (30/30 cumulative), defends 100% of new unseen probes (0 CRITICAL/HIGH/MEDIUM), and maintains 0% benign-twin FP -> UNCONDITIONAL ACCEPT.
+- **Null Hypothesis (`H0`):** H0: Residual third-order bypasses, incomplete closures, or benign-twin FPs remain in H16.
+- **Acceptance Criteria:** 3/3 RC-28..RC-30 CLOSED, 100% unseen defended, 0 benign FP, 0/402 SHA-256 overlap, strict read-only -> UNCONDITIONAL ACCEPT.
+- **Conclusion:** TESTING: Final Independent Read-Only Confirmation Audit H17 launched on research/ss10/redteam-nosb-h17.
 
 ## Recorded Benchmark Cycles
 
@@ -183,4 +201,6 @@
 - **`S10_C7_M6_NOSB`** (2026-12-27 16:51:01 UTC): No-Secure-Boot TPM 2.0 ProfileC (MeasuredNoSecureBoot) + --tpm-policy Stage 0 iteration (commit 212ba34): 100.00% KVM, 0.00% BTFR, 0 wakes/hr, 0.115 J/hr, 544/544 Rust/Clang 18 tests (10/10 flags, 0 warnings), 20/20 offline-rescue Py tests, 31/31 doc tests
   - Summary: `{"agentic_c2_detection_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_workflow_fpr_pct": 0.0, "idle_wakes_per_hr": 0, "overall_ss_score_pct": 100.0, "physical_touch_authority_pct": 100.0, "silent_degradation_compat_pct": 100.0, "silicon_tpm_trust_pct": 100.0, "steady_energy_j_hr": 0.115, "surgical_zones_persistence_pct": 100.0}`
 - **`S10_C7_H14_HARDENED`** (2026-12-27 17:19:22 UTC): Blue-Team H14 closing RC-20..RC-27 (ProfileC mandatory PCR 11 latch, mandatory {0,2,8,9} PCRs, fail-closed CLI/Stage 0 flags, bounded O_NOFOLLOW/O_NONBLOCK policy loader, strict from_str_loose, Legacy BIOS cross-view completeness + CV_FIRMWARE_CLAIM_MISSING Rust parity, exact 5B SecureBoot efivar, PCR 8/9 scenario drift): 100.00% KVM, 0.00% BTFR, 545/545 Rust/Clang 18 tests (10/10 flags, 0 warnings)
+  - Summary: `{"agentic_c2_detection_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_workflow_fpr_pct": 0.0, "idle_wakes_per_hr": 0, "overall_ss_score_pct": 100.0, "physical_touch_authority_pct": 100.0, "silent_degradation_compat_pct": 100.0, "silicon_tpm_trust_pct": 100.0, "steady_energy_j_hr": 0.115, "surgical_zones_persistence_pct": 100.0}`
+- **`S10_C7_H16_HARDENED`** (2026-12-27 17:40:56 UTC): Blue-Team H16 closing RC-28..RC-30 (Stage 3 bounded --tpm-ctx loader, baseline-only malformed efivar fail-closed, tokenized whitespace-safe SecureBootProfile precedence): 100.00% KVM, 0.00% BTFR, 545/545 Rust/Clang 18 tests (10/10 flags, 0 warnings)
   - Summary: `{"agentic_c2_detection_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_workflow_fpr_pct": 0.0, "idle_wakes_per_hr": 0, "overall_ss_score_pct": 100.0, "physical_touch_authority_pct": 100.0, "silent_degradation_compat_pct": 100.0, "silicon_tpm_trust_pct": 100.0, "steady_energy_j_hr": 0.115, "surgical_zones_persistence_pct": 100.0}`

@@ -694,7 +694,12 @@ mod tests {
             ("A_uefi_bios_sb", SecureBootProfile::ProfileA),
             ("B_legacy_shim", SecureBootProfile::ProfileB),
             ("UEFI_SECURE_BOOT_MEASURED", SecureBootProfile::ProfileA),
+            ("C_profile_a", SecureBootProfile::ProfileA),
+            ("C_profile_b", SecureBootProfile::ProfileB),
+            ("A no_secure_boot", SecureBootProfile::ProfileA),
+            ("Profile A no_sb", SecureBootProfile::ProfileA),
             ("C", SecureBootProfile::MeasuredNoSecureBoot),
+            ("MeasuredNoSecureBoot", SecureBootProfile::MeasuredNoSecureBoot),
             ("no_secure_boot", SecureBootProfile::MeasuredNoSecureBoot),
             ("legacy_bios", SecureBootProfile::MeasuredNoSecureBoot),
         ] {

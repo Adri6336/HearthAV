@@ -849,6 +849,38 @@
       "rust_tests_passed": 545,
       "vm_kernel": "Linux 6.8.0-163-generic (KVM)",
       "recorded_at": "2026-12-27 17:19:22 UTC"
+    },
+    {
+      "cycle_id": "S10_C7_H16_HARDENED",
+      "model": "M6*+NoSB(H16)",
+      "description": "Blue-Team H16 closing RC-28..RC-30 (Stage 3 bounded --tpm-ctx loader, baseline-only malformed efivar fail-closed, tokenized whitespace-safe SecureBootProfile precedence): 100.00% KVM, 0.00% BTFR, 545/545 Rust/Clang 18 tests (10/10 flags, 0 warnings)",
+      "summary": {
+        "silicon_tpm_trust_pct": 100.0,
+        "surgical_zones_persistence_pct": 100.0,
+        "physical_touch_authority_pct": 100.0,
+        "agentic_c2_detection_pct": 100.0,
+        "silent_degradation_compat_pct": 100.0,
+        "battery_energy_efficiency_pct": 100.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "overall_ss_score_pct": 100.0,
+        "idle_wakes_per_hr": 0,
+        "steady_energy_j_hr": 0.115
+      },
+      "energy": {
+        "idle_wakes_per_hr": 0,
+        "steady_energy_j_hr": 0.115,
+        "turn_taking_p99_ms": 0.014,
+        "authority_verify_p99_ms": 0.356,
+        "zone_setup_ms": 5.4,
+        "rawfs_header_parse_ms": 1.8,
+        "turn_taking_mem_kib": 64.0,
+        "entity_state_delta_bytes": 0,
+        "hearth_mesh_mem_kib": 448.0,
+        "hearth_wall_mem_mib": 28.4
+      },
+      "rust_tests_passed": 545,
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM)",
+      "recorded_at": "2026-12-27 17:40:56 UTC"
     }
   ]
 }

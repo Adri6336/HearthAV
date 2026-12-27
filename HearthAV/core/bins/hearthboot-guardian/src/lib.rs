@@ -192,10 +192,11 @@ pub fn collect_offline_firmware_state(
         Value::Array(slots.into_iter().map(Value::from).collect()),
     );
 
-    // 3. Optional --tpm-ctx scenario UEFI claims (fills keys not already observed from efivars)
+    // 3. Optional --tpm-ctx scenario UEFI claims (uses the same bounded O_NOFOLLOW|O_NONBLOCK|S_ISREG
+    //    loader as Stage 0 so FIFOs, symlinks, and >256 KiB files can never hang or OOM Stage 3).
     if let Some(tp) = tpm_ctx_path {
-        if let Ok(raw) = std::fs::read(tp) {
-            if let Ok(doc) = serde_json::from_slice::<Value>(&raw) {
+        if let Ok(raw) = crate::stage0::read_bounded_stage0_json(tp, "--tpm-ctx") {
+            if let Ok(doc) = serde_json::from_str::<Value>(&raw) {
                 if let Some(uefi) = doc
                     .get("boot_state")
                     .and_then(|b| b.get("uefi"))
@@ -954,7 +955,57 @@ mod tests {
                     .any(|f| f.code == "CV_EFIVAR_MALFORMED"),
                 "tag={tag}"
             );
+            // RC-29: baseline-only Stage 3 (no live snapshot!) MUST STILL fail closed on malformed efivar!
+            let mut qb_base = default_guardian_queue();
+            let s3_bad_base = execute_stage3(
+                Some(&v_off),
+                &v_pkg,
+                None,
+                None,
+                None,
+                None,
+                false,
+                Some(&fw_bad),
+                None,
+                None,
+                &mut qb_base,
+            );
+            assert_eq!(s3_bad_base.verdict.as_deref(), Some("HIGH_RISK"), "baseline tag={tag}");
+            assert!(
+                qb_base
+                    .all_findings(false)
+                    .iter()
+                    .any(|f| f.code == "CV_EFIVAR_MALFORMED"),
+                "baseline tag={tag}"
+            );
         }
+
+        // RC-28: collect_offline_firmware_state MUST reject symlinked or >256 KiB --tpm-ctx files
+        let ctx_target = base.join("real_ctx.json");
+        std::fs::write(&ctx_target, br#"{"boot_state":{"uefi":{"secure_boot":true}}}"#)?;
+        let ctx_sym = base.join("sym_ctx.json");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&ctx_target, &ctx_sym)?;
+        #[cfg(unix)]
+        {
+            let fw_sym = collect_offline_firmware_state(Some(&empty_efidir), &rawfs_no_luks, Some(&ctx_sym));
+            assert_eq!(fw_sym.get("efi_secure_boot"), None);
+            assert_eq!(
+                fw_sym.get("firmware_mode"),
+                Some(&Value::String("legacy_bios".to_string()))
+            );
+        }
+        let ctx_big = base.join("big_ctx.json");
+        let mut big_bytes = br#"{"boot_state":{"uefi":{"secure_boot":true}},"pad":""#.to_vec();
+        big_bytes.extend(std::iter::repeat_n(b'x', 300 * 1024));
+        big_bytes.extend_from_slice(br#""}"#);
+        std::fs::write(&ctx_big, &big_bytes)?;
+        let fw_big = collect_offline_firmware_state(Some(&empty_efidir), &rawfs_no_luks, Some(&ctx_big));
+        assert_eq!(fw_big.get("efi_secure_boot"), None);
+        assert_eq!(
+            fw_big.get("firmware_mode"),
+            Some(&Value::String("legacy_bios".to_string()))
+        );
 
         let _ = std::fs::remove_dir_all(&base);
         Ok(())

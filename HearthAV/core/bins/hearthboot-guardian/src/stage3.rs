@@ -154,8 +154,20 @@ pub fn execute_stage3(
             ("none", None)
         };
 
-    // Baseline-only short-circuit when neither V_live nor V_prev is present
-    if raw_live_bytes.is_none() && v_prev_val.is_none() && !require_live_snapshot {
+    let has_malformed_efivar = offline_firmware_state
+        .and_then(|fw| fw.get("efi_secure_boot_malformed"))
+        .and_then(Value::as_bool)
+        == Some(true);
+    let has_external_anchor = apt_anchor_dir.is_some() || apt_keyring_path.is_some();
+
+    // Baseline-only short-circuit ONLY when no V_live, no V_prev, no malformed offline efivar,
+    // and no external APT provenance anchor was supplied.
+    if raw_live_bytes.is_none()
+        && v_prev_val.is_none()
+        && !require_live_snapshot
+        && !has_malformed_efivar
+        && !has_external_anchor
+    {
         return Stage3Summary {
             status: "BASELINE_ONLY_NO_LIVE_SNAPSHOT".to_string(),
             verdict: None,

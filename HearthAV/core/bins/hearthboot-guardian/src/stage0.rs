@@ -37,7 +37,7 @@ const STAGE0_O_CLOEXEC: i32 = 0o2_000_000;
 /// Read a Stage 0 JSON input (`--tpm-policy` or `--tpm-ctx`) safely:
 /// refuses symlinks (`O_NOFOLLOW`), never blocks on POSIX FIFOs (`O_NONBLOCK` + `S_ISREG`),
 /// and enforces a strict upper byte ceiling (`256 KiB`) to prevent pre-OS memory exhaustion.
-fn read_bounded_stage0_json(path: &Path, label: &str) -> Result<String, String> {
+pub(crate) fn read_bounded_stage0_json(path: &Path, label: &str) -> Result<String, String> {
     let mut opts = OpenOptions::new();
     opts.read(true);
     #[cfg(unix)]
