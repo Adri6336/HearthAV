@@ -1,0 +1,421 @@
+{
+  "experiment": "exp5_dual_domain_thermal_control",
+  "host_sensor_audit": {
+    "hwmon_sensors": [
+      {
+        "hwmon": "hwmon0",
+        "chip": "acpitz",
+        "channel": "temp1",
+        "label": "",
+        "temp_c": 27.8,
+        "max_c": null,
+        "crit_c": null,
+        "sanitized_max_c": null,
+        "sanitized_crit_c": null,
+        "anomalies": [
+          "missing_crit_threshold"
+        ]
+      },
+      {
+        "hwmon": "hwmon1",
+        "chip": "nvme",
+        "channel": "temp1",
+        "label": "Composite",
+        "temp_c": 35.85,
+        "max_c": 79.85,
+        "crit_c": 84.85,
+        "sanitized_max_c": 79.85,
+        "sanitized_crit_c": 84.85,
+        "anomalies": []
+      },
+      {
+        "hwmon": "hwmon2",
+        "chip": "nvme",
+        "channel": "temp1",
+        "label": "Composite",
+        "temp_c": 38.85,
+        "max_c": 81.85,
+        "crit_c": 84.85,
+        "sanitized_max_c": 81.85,
+        "sanitized_crit_c": 84.85,
+        "anomalies": []
+      },
+      {
+        "hwmon": "hwmon2",
+        "chip": "nvme",
+        "channel": "temp2",
+        "label": "Sensor 1",
+        "temp_c": 38.85,
+        "max_c": 65261.85,
+        "crit_c": null,
+        "sanitized_max_c": null,
+        "sanitized_crit_c": null,
+        "anomalies": [
+          "max_sentinel_65261.85C",
+          "missing_crit_threshold"
+        ]
+      },
+      {
+        "hwmon": "hwmon2",
+        "chip": "nvme",
+        "channel": "temp3",
+        "label": "Sensor 2",
+        "temp_c": 39.85,
+        "max_c": 65261.85,
+        "crit_c": null,
+        "sanitized_max_c": null,
+        "sanitized_crit_c": null,
+        "anomalies": [
+          "max_sentinel_65261.85C",
+          "missing_crit_threshold"
+        ]
+      },
+      {
+        "hwmon": "hwmon4",
+        "chip": "coretemp",
+        "channel": "temp1",
+        "label": "Package id 0",
+        "temp_c": 38.0,
+        "max_c": 100.0,
+        "crit_c": 100.0,
+        "sanitized_max_c": 100.0,
+        "sanitized_crit_c": 100.0,
+        "anomalies": []
+      },
+      {
+        "hwmon": "hwmon4",
+        "chip": "coretemp",
+        "channel": "temp2",
+        "label": "Core 0",
+        "temp_c": 40.0,
+        "max_c": 100.0,
+        "crit_c": 100.0,
+        "sanitized_max_c": 100.0,
+        "sanitized_crit_c": 100.0,
+        "anomalies": []
+      },
+      {
+        "hwmon": "hwmon4",
+        "chip": "coretemp",
+        "channel": "temp3",
+        "label": "Core 1",
+        "temp_c": 38.0,
+        "max_c": 100.0,
+        "crit_c": 100.0,
+        "sanitized_max_c": 100.0,
+        "sanitized_crit_c": 100.0,
+        "anomalies": []
+      },
+      {
+        "hwmon": "hwmon4",
+        "chip": "coretemp",
+        "channel": "temp4",
+        "label": "Core 2",
+        "temp_c": 41.0,
+        "max_c": 100.0,
+        "crit_c": 100.0,
+        "sanitized_max_c": 100.0,
+        "sanitized_crit_c": 100.0,
+        "anomalies": []
+      },
+      {
+        "hwmon": "hwmon4",
+        "chip": "coretemp",
+        "channel": "temp5",
+        "label": "Core 3",
+        "temp_c": 41.0,
+        "max_c": 100.0,
+        "crit_c": 100.0,
+        "sanitized_max_c": 100.0,
+        "sanitized_crit_c": 100.0,
+        "anomalies": []
+      },
+      {
+        "hwmon": "hwmon4",
+        "chip": "coretemp",
+        "channel": "temp6",
+        "label": "Core 4",
+        "temp_c": 39.0,
+        "max_c": 100.0,
+        "crit_c": 100.0,
+        "sanitized_max_c": 100.0,
+        "sanitized_crit_c": 100.0,
+        "anomalies": []
+      },
+      {
+        "hwmon": "hwmon4",
+        "chip": "coretemp",
+        "channel": "temp7",
+        "label": "Core 5",
+        "temp_c": 42.0,
+        "max_c": 100.0,
+        "crit_c": 100.0,
+        "sanitized_max_c": 100.0,
+        "sanitized_crit_c": 100.0,
+        "anomalies": []
+      },
+      {
+        "hwmon": "hwmon5",
+        "chip": "iwlwifi_1",
+        "channel": "temp1",
+        "label": "",
+        "temp_c": 28.0,
+        "max_c": null,
+        "crit_c": null,
+        "sanitized_max_c": null,
+        "sanitized_crit_c": null,
+        "anomalies": [
+          "missing_crit_threshold"
+        ]
+      }
+    ],
+    "thermal_zones": [
+      {
+        "zone": "thermal_zone0",
+        "type": "acpitz",
+        "temp_c": 27.8
+      },
+      {
+        "zone": "thermal_zone1",
+        "type": "x86_pkg_temp",
+        "temp_c": 42.0
+      },
+      {
+        "zone": "thermal_zone2",
+        "type": "iwlwifi_1",
+        "temp_c": 28.0
+      }
+    ],
+    "sentinel_anomaly_count": 2,
+    "missing_crit_count": 4,
+    "all_anomalies": [
+      "hwmon0/acpitz/temp1: missing_crit_threshold",
+      "hwmon2/nvme/temp2: max_sentinel_65261.85C,missing_crit_threshold",
+      "hwmon2/nvme/temp3: max_sentinel_65261.85C,missing_crit_threshold",
+      "hwmon5/iwlwifi_1/temp1: missing_crit_threshold"
+    ],
+    "power_supply_driver": "intel_pstate",
+    "scaling_governor": "powersave"
+  },
+  "real_hardware_step_calibration": {
+    "poll_overhead_us_mean": 7271.6,
+    "poll_overhead_us_p95": 7845.0,
+    "idle_cpu_mean_c": 40.25,
+    "idle_cpu_noise_std_c": 2.046,
+    "burst_cpu_peak_c": 56.0,
+    "cooldown_end_cpu_c": 41.0,
+    "delta_t_cpu_c": 15.75,
+    "observed_rise_rate_c_per_s": 2.625,
+    "nvme_idle_c": 38.85,
+    "nvme_peak_c": 38.85,
+    "hard_safety_abort_triggered": false,
+    "samples_count": 50
+  },
+  "simulation_profiles": {
+    "thin_light_ultrabook": {
+      "t_amb": 25.0,
+      "cpu_safe_c": 85.0,
+      "cpu_crit_c": 95.0,
+      "nvme_safe_c": 68.0,
+      "nvme_crit_c": 80.0,
+      "c_cpu": 24.0,
+      "r_cpu": 2.95,
+      "c_nvme": 12.0,
+      "r_nvme": 14.5,
+      "c_chassis": 95.0,
+      "r_chassis": 1.65,
+      "r_couple": 4.8,
+      "p_cpu_idle": 4.0,
+      "p_cpu_max": 45.0,
+      "p_nvme_idle": 0.4,
+      "p_nvme_max": 6.5
+    },
+    "aged_dusty_laptop": {
+      "t_amb": 26.0,
+      "cpu_safe_c": 85.0,
+      "cpu_crit_c": 95.0,
+      "nvme_safe_c": 68.0,
+      "nvme_crit_c": 80.0,
+      "c_cpu": 22.0,
+      "r_cpu": 3.98,
+      "c_nvme": 11.0,
+      "r_nvme": 19.6,
+      "c_chassis": 90.0,
+      "r_chassis": 2.23,
+      "r_couple": 4.2,
+      "p_cpu_idle": 4.0,
+      "p_cpu_max": 42.0,
+      "p_nvme_idle": 0.4,
+      "p_nvme_max": 6.5
+    },
+    "desktop_workstation_i5_11600k": {
+      "t_amb": 23.0,
+      "cpu_safe_c": 85.0,
+      "cpu_crit_c": 100.0,
+      "nvme_safe_c": 68.0,
+      "nvme_crit_c": 80.0,
+      "c_cpu": 55.0,
+      "r_cpu": 0.58,
+      "c_nvme": 26.0,
+      "r_nvme": 4.8,
+      "c_chassis": 350.0,
+      "r_chassis": 0.45,
+      "r_couple": 8.0,
+      "p_cpu_idle": 8.0,
+      "p_cpu_max": 125.0,
+      "p_nvme_idle": 0.6,
+      "p_nvme_max": 7.0
+    }
+  },
+  "simulation_results_300s": {
+    "thin_light_ultrabook": {
+      "T0_uncontrolled_max": {
+        "peak_cpu_c": 95.22,
+        "peak_nvme_c": 71.2,
+        "seconds_over_safe_ceil": 251.5,
+        "seconds_hw_throttled": 87.0,
+        "steady_cpu_var_c2": 0.03,
+        "steady_nvme_var_c2": 11.24,
+        "total_work_units": 268.9,
+        "normalized_throughput_pct": 252.2
+      },
+      "T1_reactive_bang_bang": {
+        "peak_cpu_c": 85.31,
+        "peak_nvme_c": 68.0,
+        "seconds_over_safe_ceil": 5.5,
+        "seconds_hw_throttled": 0.0,
+        "steady_cpu_var_c2": 8.85,
+        "steady_nvme_var_c2": 8.25,
+        "total_work_units": 225.9,
+        "normalized_throughput_pct": 211.9
+      },
+      "T2_dual_domain_pid": {
+        "peak_cpu_c": 84.86,
+        "peak_nvme_c": 66.79,
+        "seconds_over_safe_ceil": 0.0,
+        "seconds_hw_throttled": 0.0,
+        "steady_cpu_var_c2": 0.0,
+        "steady_nvme_var_c2": 4.58,
+        "total_work_units": 240.2,
+        "normalized_throughput_pct": 225.3
+      },
+      "T3_stage_aware_predictive_pid": {
+        "peak_cpu_c": 85.36,
+        "peak_nvme_c": 67.06,
+        "seconds_over_safe_ceil": 7.0,
+        "seconds_hw_throttled": 0.0,
+        "steady_cpu_var_c2": 0.1,
+        "steady_nvme_var_c2": 5.06,
+        "total_work_units": 241.4,
+        "normalized_throughput_pct": 226.4
+      }
+    },
+    "aged_dusty_laptop": {
+      "T0_uncontrolled_max": {
+        "peak_cpu_c": 95.32,
+        "peak_nvme_c": 78.17,
+        "seconds_over_safe_ceil": 256.5,
+        "seconds_hw_throttled": 126.0,
+        "steady_cpu_var_c2": 0.03,
+        "steady_nvme_var_c2": 18.29,
+        "total_work_units": 255.0,
+        "normalized_throughput_pct": 348.3
+      },
+      "T1_reactive_bang_bang": {
+        "peak_cpu_c": 85.4,
+        "peak_nvme_c": 68.02,
+        "seconds_over_safe_ceil": 6.5,
+        "seconds_hw_throttled": 0.0,
+        "steady_cpu_var_c2": 8.75,
+        "steady_nvme_var_c2": 8.15,
+        "total_work_units": 197.5,
+        "normalized_throughput_pct": 269.8
+      },
+      "T2_dual_domain_pid": {
+        "peak_cpu_c": 85.18,
+        "peak_nvme_c": 67.09,
+        "seconds_over_safe_ceil": 5.0,
+        "seconds_hw_throttled": 0.0,
+        "steady_cpu_var_c2": 0.0,
+        "steady_nvme_var_c2": 0.65,
+        "total_work_units": 212.4,
+        "normalized_throughput_pct": 290.1
+      },
+      "T3_stage_aware_predictive_pid": {
+        "peak_cpu_c": 85.22,
+        "peak_nvme_c": 67.36,
+        "seconds_over_safe_ceil": 5.5,
+        "seconds_hw_throttled": 0.0,
+        "steady_cpu_var_c2": 0.07,
+        "steady_nvme_var_c2": 0.8,
+        "total_work_units": 213.7,
+        "normalized_throughput_pct": 291.9
+      }
+    },
+    "desktop_workstation_i5_11600k": {
+      "T0_uncontrolled_max": {
+        "peak_cpu_c": 90.88,
+        "peak_nvme_c": 48.59,
+        "seconds_over_safe_ceil": 232.5,
+        "seconds_hw_throttled": 0.0,
+        "steady_cpu_var_c2": 0.19,
+        "steady_nvme_var_c2": 1.84,
+        "total_work_units": 300.0,
+        "normalized_throughput_pct": 123.8
+      },
+      "T1_reactive_bang_bang": {
+        "peak_cpu_c": 85.1,
+        "peak_nvme_c": 48.52,
+        "seconds_over_safe_ceil": 3.5,
+        "seconds_hw_throttled": 0.0,
+        "steady_cpu_var_c2": 8.97,
+        "steady_nvme_var_c2": 1.79,
+        "total_work_units": 277.5,
+        "normalized_throughput_pct": 114.5
+      },
+      "T2_dual_domain_pid": {
+        "peak_cpu_c": 83.71,
+        "peak_nvme_c": 48.54,
+        "seconds_over_safe_ceil": 0.0,
+        "seconds_hw_throttled": 0.0,
+        "steady_cpu_var_c2": 0.0,
+        "steady_nvme_var_c2": 1.81,
+        "total_work_units": 284.7,
+        "normalized_throughput_pct": 117.5
+      },
+      "T3_stage_aware_predictive_pid": {
+        "peak_cpu_c": 81.07,
+        "peak_nvme_c": 48.52,
+        "seconds_over_safe_ceil": 0.0,
+        "seconds_hw_throttled": 0.0,
+        "steady_cpu_var_c2": 0.0,
+        "steady_nvme_var_c2": 1.79,
+        "total_work_units": 278.9,
+        "normalized_throughput_pct": 115.1
+      }
+    }
+  },
+  "hypotheses": [
+    {
+      "id": "H8",
+      "statement": "Naive sysfs hwmon parsing encounters zero invalid/sentinel thermal thresholds on real commodity hardware.",
+      "threshold": "sentinel_anomaly_count == 0",
+      "measured": "sentinel_anomaly_count=2, missing_crit_count=4",
+      "verdict": "REJECTED"
+    },
+    {
+      "id": "H9",
+      "statement": "Uncontrolled max-concurrency offline scanning (T0) stays free of hardware PROCHOT/NVMe HCTM throttling across plugged-in laptops.",
+      "threshold": "ultrabook_hw_throttle_s == 0 AND dusty_hw_throttle_s == 0",
+      "measured": "ultrabook_t0_hw_throttle=87.0s (peak CPU 95.22C, NVMe 71.2C); dusty_t0_hw_throttle=126.0s",
+      "verdict": "REJECTED"
+    },
+    {
+      "id": "H10",
+      "statement": "Stage-aware dual-domain predictive PID (T3) achieves 0 s hardware throttling, <= 5 s over safe ceiling, and lower oscillation variance than Bang-Bang (T1).",
+      "threshold": "0s hw_throttle AND <=5s over_ceil AND var(T3) < var(T1)",
+      "measured": "ultrabook_t3: 0.0s throttle, 7.0s over, var=0.1 vs T1 var=8.85; dusty_t3: 0.0s throttle, 5.5s over",
+      "verdict": "REJECTED"
+    }
+  ]
+}

@@ -1,0 +1,164 @@
+{
+  "experiment": "exp3_stealth_forensic_evasion_lab",
+  "safety_note": "100% benign synthetic fixtures; zero malware; zero EICAR written to disk; zero payload execution; zero sudo.",
+  "synthetic_disk_stats": {
+    "gpt_disk_bytes": 19955712,
+    "gpt_partitions": [
+      {
+        "index": 1,
+        "name": "ESP",
+        "first_lba": 2048,
+        "last_lba": 6143
+      },
+      {
+        "index": 2,
+        "name": "ROOT",
+        "first_lba": 6144,
+        "last_lba": 38911
+      }
+    ],
+    "esp_bytes": 2097152,
+    "ext4_bytes": 16777216,
+    "visible_vfs_files": 15,
+    "unverified_files_sent_to_s6_hearthprobe": 10,
+    "residual_files_sent_to_s7_clamav_last": 1
+  },
+  "r0_current_rescue_baseline": {
+    "threats_caught": 4,
+    "threats_total": 12,
+    "detection_rate_pct": 33.33,
+    "missed_threats": [
+      "T01_ESP_ROGUE_EFI_BOOTKIT",
+      "T02_GPT_MBR_GAP_CARVE",
+      "T03_EXT4_DELETED_UNALLOCATED",
+      "T04_EXT4_SLACK_STASH",
+      "T05_TIMESTOMP_MACB_ANOMALY",
+      "T06_XATTR_CAP_BACKDOOR",
+      "T09_DPKG_BINARY_TROJAN",
+      "T10_INITRAMFS_SHADOW_INIT"
+    ],
+    "benign_twin_fps": 0,
+    "benign_twin_total": 4,
+    "benign_twin_fpr_pct": 0.0,
+    "fp_cases": [],
+    "total_ms": 22.78,
+    "ttfcf_ms": 5.28,
+    "per_case": {
+      "T01_ESP_ROGUE_EFI_BOOTKIT": [],
+      "T02_GPT_MBR_GAP_CARVE": [],
+      "T03_EXT4_DELETED_UNALLOCATED": [],
+      "T04_EXT4_SLACK_STASH": [],
+      "T05_TIMESTOMP_MACB_ANOMALY": [],
+      "T06_XATTR_CAP_BACKDOOR": [],
+      "T07_LD_PRELOAD_PERSIST": [
+        "hearthprobe_tier_4"
+      ],
+      "T08_SYSTEMD_GENERATOR_HIJACK": [
+        "hearthprobe_tier_4"
+      ],
+      "T09_DPKG_BINARY_TROJAN": [],
+      "T10_INITRAMFS_SHADOW_INIT": [],
+      "T11_BIDI_UNICODE_MASQUERADE": [
+        "hearthprobe_tier_4"
+      ],
+      "T12_POLYGLOT_KNOWN_SIG_RESIDUAL": [
+        "clamav_signature_match"
+      ],
+      "B01_BENIGN_DPKG_VERIFIED_ELF": [],
+      "B02_BENIGN_CAP_NET_RAW_PING": [],
+      "B03_BENIGN_HIGH_ENTROPY_ZSTD": [],
+      "B04_BENIGN_SYSTEMD_UNIT": []
+    }
+  },
+  "r1_forensic_first_clamav_last": {
+    "threats_caught": 12,
+    "threats_total": 12,
+    "detection_rate_pct": 100.0,
+    "missed_threats": [],
+    "benign_twin_fps": 0,
+    "benign_twin_total": 4,
+    "benign_twin_fpr_pct": 0.0,
+    "fp_cases": [],
+    "total_ms": 23.47,
+    "clamav_last_stage_ms": 10.44,
+    "ttfcf_ms": 0.13,
+    "stage_attribution": {
+      "T02_GPT_MBR_GAP_CARVE": "S1_rawfs_gpt_gap",
+      "T01_ESP_ROGUE_EFI_BOOTKIT": "S1_rawfs_esp",
+      "T03_EXT4_DELETED_UNALLOCATED": "S2_rawfs_ext4_deleted",
+      "T04_EXT4_SLACK_STASH": "S2_rawfs_ext4_slack",
+      "T05_TIMESTOMP_MACB_ANOMALY": "S2_macb_timestomp",
+      "T06_XATTR_CAP_BACKDOOR": "S2_xattr_audit",
+      "T10_INITRAMFS_SHADOW_INIT": "S3_kernel_forensics",
+      "T09_DPKG_BINARY_TROJAN": "S4_dpkg_provenance",
+      "T07_LD_PRELOAD_PERSIST": "S5_persistence_graph",
+      "T08_SYSTEMD_GENERATOR_HIJACK": "S5_persistence_graph",
+      "T11_BIDI_UNICODE_MASQUERADE": "S5_filename_sanitize",
+      "T12_POLYGLOT_KNOWN_SIG_RESIDUAL": "S7_clamav_last"
+    },
+    "per_case": {
+      "T01_ESP_ROGUE_EFI_BOOTKIT": [
+        "S1_rawfs_esp:rogue_unsigned_pe32_efi",
+        "S1_rawfs_esp:boot_cmdline_security_downgrade"
+      ],
+      "T02_GPT_MBR_GAP_CARVE": [
+        "S1_rawfs_gpt_gap:hidden_elf_in_lba_gap"
+      ],
+      "T03_EXT4_DELETED_UNALLOCATED": [
+        "S2_rawfs_ext4_deleted:unallocated_residual_implant"
+      ],
+      "T04_EXT4_SLACK_STASH": [
+        "S2_rawfs_ext4_slack:nonzero_tail_slack_45B"
+      ],
+      "T05_TIMESTOMP_MACB_ANOMALY": [
+        "S2_macb_timestomp:mtime_backdated_vs_ctime_crtime"
+      ],
+      "T06_XATTR_CAP_BACKDOOR": [
+        "S2_xattr_audit:high_privilege_fscaps_unowned",
+        "S2_xattr_audit:encoded_user_xattr_payload"
+      ],
+      "T07_LD_PRELOAD_PERSIST": [
+        "S5_persistence_graph:ld_so_preload_unowned_target:/usr/lib/.libhelper.so",
+        "S6_hearthprobe:static_tier_4"
+      ],
+      "T08_SYSTEMD_GENERATOR_HIJACK": [
+        "S5_persistence_graph:unowned_systemd_generator",
+        "S6_hearthprobe:static_tier_4"
+      ],
+      "T09_DPKG_BINARY_TROJAN": [
+        "S4_dpkg_provenance:dpkg_md5_mismatch_tampered_system_binary"
+      ],
+      "T10_INITRAMFS_SHADOW_INIT": [
+        "S3_kernel_forensics:initramfs_shadow_init_execs_hidden_binary"
+      ],
+      "T11_BIDI_UNICODE_MASQUERADE": [
+        "S5_filename_sanitize:unicode_bidi_rlo_masquerade",
+        "S6_hearthprobe:static_tier_4"
+      ],
+      "T12_POLYGLOT_KNOWN_SIG_RESIDUAL": [
+        "S7_clamav_last:clamav_custom_signature_match"
+      ],
+      "B01_BENIGN_DPKG_VERIFIED_ELF": [],
+      "B02_BENIGN_CAP_NET_RAW_PING": [],
+      "B03_BENIGN_HIGH_ENTROPY_ZSTD": [],
+      "B04_BENIGN_SYSTEMD_UNIT": []
+    }
+  },
+  "hypotheses": [
+    {
+      "id": "H4",
+      "statement": "Current Rescue ISO mounted-VFS baseline (R0) detects >= 70% of the 12 hard-to-find offline stealth threat vectors.",
+      "threshold": "R0 detection_rate_pct >= 70.0%",
+      "measured": "R0=4/12 (33.33%), missed=8",
+      "verdict": "REJECTED"
+    },
+    {
+      "id": "H5",
+      "statement": "Proposed 7-stage Forensic-First + ClamAV-Last pipeline (R1) achieves 100% detection across T01-T12 with 0% benign-twin FPR and catches T12 in Stage 7 ClamAV-Last.",
+      "threshold": "R1 det=100% AND FPR=0% AND T12 stage=S7_clamav_last",
+      "measured": "R1=12/12 (100.0%), FPR=0.0%, T12_stage=S7_clamav_last",
+      "verdict": "ACCEPTED"
+    }
+  ],
+  "elapsed_total_s": 0.141
+}

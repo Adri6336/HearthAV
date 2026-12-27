@@ -1,0 +1,305 @@
+{
+  "experiment": "exp1_rescue_capability_gap_audit",
+  "repo_root": "/home/self/Repo/Security/HearthAV",
+  "codebase_inventory": {
+    "current_rescue_iso_stack": {
+      "rescue_dir": {
+        "files": 10,
+        "total_loc": 1723,
+        "code_loc": 1521
+      },
+      "premount_py": {
+        "files": 1,
+        "total_loc": 586,
+        "code_loc": 524
+      },
+      "offline_rescue_runtime_py": {
+        "files": 3,
+        "total_loc": 1533,
+        "code_loc": 1325
+      },
+      "clamav_c_worker": {
+        "files": 1,
+        "total_loc": 540,
+        "code_loc": 410
+      }
+    },
+    "current_rescue_iso_total_loc": 4382,
+    "existing_unintegrated_rust_stack": {
+      "hearthboot-guardian": {
+        "files": 8,
+        "total_loc": 5836,
+        "code_loc": 5250
+      },
+      "hearth-rawfs": {
+        "files": 14,
+        "total_loc": 13770,
+        "code_loc": 12448
+      },
+      "hearth-crossview": {
+        "files": 9,
+        "total_loc": 8340,
+        "code_loc": 7443
+      },
+      "hearth-kernel-forensics": {
+        "files": 10,
+        "total_loc": 10196,
+        "code_loc": 9315
+      },
+      "hearth-provenance": {
+        "files": 7,
+        "total_loc": 6798,
+        "code_loc": 5894
+      },
+      "hearth-tpm-attest": {
+        "files": 12,
+        "total_loc": 11661,
+        "code_loc": 9901
+      },
+      "hearth-probe": {
+        "files": 19,
+        "total_loc": 23959,
+        "code_loc": 21822
+      },
+      "hearth-scan-worker": {
+        "files": 2,
+        "total_loc": 2056,
+        "code_loc": 1823
+      }
+    },
+    "existing_unintegrated_rust_total_files": 81,
+    "existing_unintegrated_rust_total_loc": 82616,
+    "other_offline_helpers": {
+      "crossview_snap.py": {
+        "files": 1,
+        "total_loc": 1581,
+        "code_loc": 1385
+      },
+      "tpm2_lsk.py": {
+        "files": 1,
+        "total_loc": 389,
+        "code_loc": 328
+      },
+      "offline.py": {
+        "files": 1,
+        "total_loc": 480,
+        "code_loc": 429
+      },
+      "offline-reader.c": {
+        "files": 1,
+        "total_loc": 213,
+        "code_loc": 170
+      }
+    },
+    "unintegrated_to_rescue_loc_ratio": 18.85
+  },
+  "integration_flags": {
+    "hearthboot_guardian_in_rescue_iso": false,
+    "rust_hearth_probe_in_rescue_iso": false,
+    "eager_clamav_spawn_before_mount": true,
+    "clamav_called_per_file_in_worker": true,
+    "ext4_only_in_rescue_controller": true,
+    "ro_noload_in_recovery": true
+  },
+  "kernel_driver_audit": {
+    "stripped_prefixes": [
+      "kernel/",
+      "/",
+      "drivers/net",
+      "drivers/infiniband",
+      "drivers/media",
+      "drivers/isdn",
+      "drivers/atm",
+      "drivers/comedi",
+      "drivers/target",
+      "drivers/bluetooth",
+      "drivers/iio",
+      "drivers/accel",
+      "drivers/usb/gadget",
+      "drivers/usb/serial",
+      "drivers/staging/media",
+      "drivers/staging/rtl8723bs",
+      "drivers/staging/rtl8192e",
+      "drivers/staging/vt6656",
+      "drivers/vhost",
+      "drivers/vfio",
+      "drivers/hwtracing",
+      "net",
+      "fs/nfs",
+      "fs/nfsd",
+      "fs/smb",
+      "fs/ceph",
+      "fs/ocfs2",
+      "fs/gfs2",
+      "fs/xfs",
+      "fs/btrfs",
+      "fs/bcachefs",
+      "fs/f2fs",
+      "fs/ntfs3"
+    ],
+    "retention_audit": {
+      "drivers/thermal": "RETAINED",
+      "drivers/hwmon": "RETAINED",
+      "drivers/powercap": "RETAINED",
+      "drivers/acpi": "RETAINED",
+      "drivers/nvme": "RETAINED",
+      "fs/ext4": "RETAINED",
+      "fs/btrfs": "STRIPPED",
+      "fs/xfs": "STRIPPED",
+      "fs/ntfs3": "STRIPPED",
+      "fs/f2fs": "STRIPPED",
+      "fs/bcachefs": "STRIPPED",
+      "drivers/hwtracing": "STRIPPED",
+      "drivers/net": "STRIPPED"
+    },
+    "has_thermald_package": false,
+    "has_lm_sensors_or_smartmontools": false,
+    "has_nvme_cli": false,
+    "has_clamav_lts_14_note": true
+  },
+  "capability_matrix": [
+    {
+      "id": "D01",
+      "name": "TPM 2.0 Measured Boot & PCR11 Latch",
+      "rescue_iso_status": "MISSING",
+      "rescue_score": 0.0,
+      "existing_in_repo": "hearth-tpm-attest (Rust, HW TPM + SW policy + UKI verifier) & tpm2_lsk.py",
+      "evidence": "hearthboot-guardian in rescue=False; tpm2_lsk in controller=False"
+    },
+    {
+      "id": "D02",
+      "name": "UEFI NVRAM / efivars Drift Audit",
+      "rescue_iso_status": "MISSING",
+      "rescue_score": 0.0,
+      "existing_in_repo": "hearthboot-guardian::collect_offline_firmware_state + crossview_snap.py",
+      "evidence": "efivars in controller/premount=False"
+    },
+    {
+      "id": "D03",
+      "name": "ESP FAT32 & PE32+ Bootkit Inspection",
+      "rescue_iso_status": "MISSING",
+      "rescue_score": 0.0,
+      "existing_in_repo": "hearth-rawfs (fat32.rs, pe32.rs, bootcfg.rs)",
+      "evidence": "controller.py line 197 requires probe(mapped) == 'ext4'; ESP not scanned in Rescue"
+    },
+    {
+      "id": "D04",
+      "name": "GPT/MBR Inter-Partition Gap Carving",
+      "rescue_iso_status": "MISSING",
+      "rescue_score": 0.0,
+      "existing_in_repo": "hearth-rawfs (gpt.rs) + hearthboot-guardian Stage 1 SEAM-01 carving",
+      "evidence": "rawfs/gpt carving in rescue=False"
+    },
+    {
+      "id": "D05",
+      "name": "LUKS2 Header & Active Keyslot Audit",
+      "rescue_iso_status": "PARTIAL",
+      "rescue_score": 0.25,
+      "existing_in_repo": "hearth-rawfs (luks.rs parses headers, keyslots, TPM2 tokens) + Rescue unlocks via cryptsetup",
+      "evidence": "Rescue unlocks LUKS for mounting, but never audits active/rogue keyslots or header anomalies"
+    },
+    {
+      "id": "D06",
+      "name": "Multi-Filesystem Support (Btrfs, XFS, NTFS)",
+      "rescue_iso_status": "MISSING",
+      "rescue_score": 0.0,
+      "existing_in_repo": "hearth-rawfs (btrfs.rs, xfs.rs); NTFS/ZFS absent everywhere",
+      "evidence": "base.sh strips fs/btrfs=STRIPPED, fs/xfs=STRIPPED, fs/ntfs3=STRIPPED"
+    },
+    {
+      "id": "D07",
+      "name": "JBD2 Journal & Dirty-Filesystem Forensics",
+      "rescue_iso_status": "MISSING",
+      "rescue_score": 0.0,
+      "existing_in_repo": "hearth-rawfs (ext4/forensics.rs parses JBD2 journal descriptors)",
+      "evidence": "recovery.py mounts ext4 with ro,noload (silently skips unplayed journal transactions)"
+    },
+    {
+      "id": "D08",
+      "name": "Ext4 Slack, Unallocated, Xattr & MACB Timestomp",
+      "rescue_iso_status": "MISSING",
+      "rescue_score": 0.0,
+      "existing_in_repo": "hearth-rawfs (ext4/forensics.rs xattrs/slack/dirent, macb.rs); partial xattr in recovery.py",
+      "evidence": "Mounted VFS walk cannot see unallocated blocks, file tail slack past i_size, or deleted inodes"
+    },
+    {
+      "id": "D09",
+      "name": "Initramfs, LKM (.ko*) & eBPF Forensics",
+      "rescue_iso_status": "MISSING",
+      "rescue_score": 0.0,
+      "existing_in_repo": "hearth-kernel-forensics (initramfs.rs, lkm.rs, ebpf.rs, codecs/*)",
+      "evidence": "kernel-forensics in rescue=False"
+    },
+    {
+      "id": "D10",
+      "name": "Live-vs-Offline Cross-View Triangulation",
+      "rescue_iso_status": "MISSING",
+      "rescue_score": 0.0,
+      "existing_in_repo": "hearth-crossview (triangulate.rs, snapshot.rs) + crossview_snap.py",
+      "evidence": "crossview in rescue=False"
+    },
+    {
+      "id": "D11",
+      "name": "Cryptographic Package Provenance Fast-Path (dpkg/APT)",
+      "rescue_iso_status": "PARTIAL",
+      "rescue_score": 0.25,
+      "existing_in_repo": "hearth-provenance (dpkg/oracle.rs, apt_anchor.rs, elf.rs FDO notes)",
+      "evidence": "Rescue compares post-scan review hits to static Pop!_OS reference.json, NOT live dpkg md5sums/OpenPGP pre-filter"
+    },
+    {
+      "id": "D12",
+      "name": "Persistence Graph & Kill-Chain Correlation",
+      "rescue_iso_status": "MISSING",
+      "rescue_score": 0.0,
+      "existing_in_repo": "hearth-crossview (persistence/*) + hearthboot-guardian stage4.rs (7 kill chains)",
+      "evidence": "persistence graph in rescue=False"
+    },
+    {
+      "id": "D13",
+      "name": "High-Speed Rust Multi-Stage Probe (vs Python)",
+      "rescue_iso_status": "PARTIAL",
+      "rescue_score": 0.5,
+      "existing_in_repo": "hearth-probe (24k+ LOC zero-unsafe Rust) + hearth-scan-worker",
+      "evidence": "Rescue ships Python hearthprobe*.py; Rust hearth-scan-worker integrated=False"
+    },
+    {
+      "id": "D14",
+      "name": "ClamAV-Last Deferred Sweep Architecture",
+      "rescue_iso_status": "MISSING",
+      "rescue_score": 0.0,
+      "existing_in_repo": "Not yet implemented in either Rescue or hearthboot-guardian",
+      "evidence": "recovery.py lines 621-627 spawn N eager ClamAV workers BEFORE mounting and call engine.scan(fd) on every <=256 MiB file"
+    },
+    {
+      "id": "D15",
+      "name": "Dual-Domain Thermal Management (CPU + NVMe)",
+      "rescue_iso_status": "MISSING",
+      "rescue_score": 0.0,
+      "existing_in_repo": "setup_platform.py handles AC/DC battery build pacing only; no hwmon/NVMe thermal PID",
+      "evidence": "hwmon/thermal_zone in rescue=False; thermald=False"
+    },
+    {
+      "id": "D16",
+      "name": "Privileged Isolation, Read-Only Mount & Encrypted Return",
+      "rescue_iso_status": "IMPLEMENTED",
+      "rescue_score": 1.0,
+      "existing_in_repo": "controller.py + recovery.py + engine.c (Landlock/seccomp/W^X) + OpenSSL CMS return",
+      "evidence": "Strong isolation foundation: ro,noload,nosuid,nodev,noexec, isolated UID 65534 workers, LVM autoactivation disabled, CMS AES-256-GCM return"
+    }
+  ],
+  "summary": {
+    "dimensions_total": 16,
+    "implemented": 1,
+    "partial": 3,
+    "missing": 12,
+    "weighted_score": 2.0,
+    "coverage_pct": 12.5
+  },
+  "hypothesis_eval": {
+    "id": "H1",
+    "statement": "Current HearthAV-Rescue-amd64.iso integrates hearthboot-guardian and covers >= 80% of the 16 offline deep-forensic & operational dimensions.",
+    "threshold": "guardian_integrated == True AND coverage_pct >= 80.0%",
+    "measured": "guardian_integrated=False, coverage_pct=12.5% (2.0/16)",
+    "verdict": "REJECTED"
+  }
+}
