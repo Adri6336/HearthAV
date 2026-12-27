@@ -64,6 +64,57 @@ fn parse_u64_json(v: &Value) -> Option<u64> {
     v.as_str()?.trim().parse::<u64>().ok()
 }
 
+#[derive(Debug, Default)]
+struct Luks2JsonSummary {
+    keyslots: Vec<u32>,
+    tokens: Vec<String>,
+    has_tpm2_token: bool,
+    root: Map<String, Value>,
+}
+
+fn extract_luks2_keyslots(json_area: &[u8]) -> Option<Luks2JsonSummary> {
+    let json_end = json_area.iter().position(|&b| b == 0).unwrap_or(json_area.len());
+    let json_slice = json_area.get(..json_end).unwrap_or_default();
+    let Value::Object(root) = serde_json::from_slice::<Value>(json_slice).ok()? else {
+        return None;
+    };
+
+    let mut keyslots = Vec::new();
+    if let Some(ks_map) = root.get("keyslots").and_then(Value::as_object) {
+        for slot_key in ks_map.keys() {
+            if let Ok(slot_id) = slot_key.parse::<u32>() {
+                keyslots.push(slot_id);
+            }
+        }
+    }
+    keyslots.sort_unstable();
+    keyslots.dedup();
+
+    let mut tokens = Vec::new();
+    let mut has_tpm2_token = false;
+    if let Some(tok_map) = root.get("tokens").and_then(Value::as_object) {
+        for (tid, tval) in tok_map {
+            let ttype = tval
+                .get("type")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown");
+            if ttype.to_ascii_lowercase().contains("tpm2") {
+                has_tpm2_token = true;
+            }
+            tokens.push(format!("{}:{}", sanitize_str(tid), sanitize_str(ttype)));
+        }
+        tokens.sort();
+        tokens.dedup();
+    }
+
+    Some(Luks2JsonSummary {
+        keyslots,
+        tokens,
+        has_tpm2_token,
+        root,
+    })
+}
+
 /// Inspect a LUKS1 or LUKS2 partition slice, record forensic findings & [`LuksMetadata`],
 /// and ALWAYS emit the fail-closed `FS_UNSUPPORTED_PARTITION` coverage gap for locked payload.
 pub fn scan_luks_partition(
@@ -403,39 +454,196 @@ fn parse_luks2(
         };
     }
 
-    // Verify primary SHA-256 header checksum
-    if csum_alg.eq_ignore_ascii_case("sha256") {
-        let computed = sha256_luks2_header(&full_primary);
-        if computed.as_slice() != stored_csum {
+    // Verify primary header checksum (fail-closed for any csum_alg other than explicitly verified "sha256")
+    let csum_alg_norm = csum_alg.to_ascii_lowercase();
+    let csum_alg_supported = csum_alg_norm == "sha256";
+    match csum_alg_norm.as_str() {
+        "sha256" => {
+            let computed = sha256_luks2_header(&full_primary);
+            if computed.as_slice() != stored_csum {
+                header_valid = false;
+                let mut ev = Map::new();
+                ev.insert("partition".to_string(), Value::String(label.to_string()));
+                ev.insert("stored_sha256".to_string(), Value::String(hex_encode(stored_csum)));
+                ev.insert("computed_sha256".to_string(), Value::String(hex_encode(&computed)));
+                ctx.add_finding(
+                    "LUKS2_HEADER_CHECKSUM_MISMATCH",
+                    Severity::Critical,
+                    "luks",
+                    format!("LUKS2 primary header SHA-256 checksum mismatch on {label}"),
+                    ev,
+                    &["LUKS_HEADER_CORRUPT"],
+                    Some(&format!("luks2:pri_csum:{label}")),
+                );
+            }
+        }
+        _ => {
             header_valid = false;
             let mut ev = Map::new();
             ev.insert("partition".to_string(), Value::String(label.to_string()));
-            ev.insert("stored_sha256".to_string(), Value::String(hex_encode(stored_csum)));
-            ev.insert("computed_sha256".to_string(), Value::String(hex_encode(&computed)));
+            ev.insert("csum_alg".to_string(), Value::String(csum_alg.clone()));
             ctx.add_finding(
-                "LUKS2_HEADER_CHECKSUM_MISMATCH",
-                Severity::Critical,
+                "CV_LUKS_UNSUPPORTED_CSUM",
+                Severity::High,
                 "luks",
-                format!("LUKS2 primary header SHA-256 checksum mismatch on {label}"),
+                format!(
+                    "LUKS2 primary header uses unsupported checksum algorithm '{csum_alg}' on {label} (fail-closed)"
+                ),
                 ev,
-                &["LUKS_HEADER_CORRUPT"],
-                Some(&format!("luks2:pri_csum:{label}")),
+                &["LUKS2_UNSUPPORTED_CSUM_ALG", "LUKS_HEADER_CORRUPT"],
+                Some(&format!("luks2:unsup_csum:{label}")),
             );
         }
     }
 
-    // Verify secondary header at offset `hdr_size` if present within partition bounds
+    // Parse primary LUKS2 JSON metadata area [4096..hdr_size]
+    let json_area = full_primary.get(LUKS2_BIN_HEADER_SIZE..).unwrap_or_default();
+    let pri_summary = extract_luks2_keyslots(json_area);
+
+    let mut active_keyslots = Vec::new();
+    let mut total_keyslots = 0usize;
+    let mut cipher: Option<String> = None;
+    let mut has_tpm2_token = false;
+    let mut tokens = Vec::new();
+
+    if let Some(ref summary) = pri_summary {
+        let root = &summary.root;
+        // Keyslots
+        if let Some(ks_map) = root.get("keyslots").and_then(Value::as_object) {
+            total_keyslots = ks_map.len();
+            let mut area_ranges: Vec<(u32, u64, u64)> = Vec::new();
+            for (slot_key, slot_val) in ks_map {
+                let Some(slot_id) = slot_key.parse::<u32>().ok() else {
+                    continue;
+                };
+                active_keyslots.push(slot_id);
+                if let Some(sobj) = slot_val.as_object() {
+                    if let Some(kdf) = sobj.get("kdf").and_then(Value::as_object) {
+                        let ktype = kdf.get("type").and_then(Value::as_str).unwrap_or("");
+                        let weak = match ktype {
+                            "pbkdf2" => kdf
+                                .get("iterations")
+                                .and_then(parse_u64_json)
+                                .is_some_and(|it| it < 10_000),
+                            "argon2i" | "argon2id" => {
+                                let mem = kdf.get("memory").and_then(parse_u64_json).unwrap_or(0);
+                                let t = kdf.get("time").and_then(parse_u64_json).unwrap_or(0);
+                                mem < 16_384 || t < 1
+                            }
+                            _ => false,
+                        };
+                        if weak {
+                            let mut ev = Map::new();
+                            ev.insert("partition".to_string(), Value::String(label.to_string()));
+                            ev.insert("keyslot".to_string(), Value::from(slot_id));
+                            ev.insert("kdf_type".to_string(), Value::String(ktype.to_string()));
+                            ctx.add_finding(
+                                "LUKS_WEAK_CRYPTO_PARAMS",
+                                Severity::Medium,
+                                "luks",
+                                format!("LUKS2 keyslot {slot_id} on {label} uses weak KDF parameters ({ktype})"),
+                                ev,
+                                &[],
+                                Some(&format!("luks2:weak_kdf:{label}:{slot_id}")),
+                            );
+                        }
+                    }
+                    if let Some(area) = sobj.get("area").and_then(Value::as_object) {
+                        if let (Some(off), Some(sz)) = (
+                            area.get("offset").and_then(parse_u64_json),
+                            area.get("size").and_then(parse_u64_json),
+                        ) {
+                            let end = off.saturating_add(sz);
+                            if off < hdr_size.saturating_mul(2) {
+                                header_valid = false;
+                                let mut ev = Map::new();
+                                ev.insert("partition".to_string(), Value::String(label.to_string()));
+                                ev.insert("keyslot".to_string(), Value::from(slot_id));
+                                ev.insert("area_offset".to_string(), Value::from(off));
+                                ev.insert("min_offset".to_string(), Value::from(hdr_size.saturating_mul(2)));
+                                ctx.add_finding(
+                                    "LUKS_KEYSLOT_OVERLAP",
+                                    Severity::High,
+                                    "luks",
+                                    format!("LUKS2 keyslot {slot_id} area overlaps metadata headers on {label}"),
+                                    ev,
+                                    &[],
+                                    Some(&format!("luks2:hdr_overlap:{label}:{slot_id}")),
+                                );
+                            }
+                            area_ranges.push((slot_id, off, end));
+                        }
+                    }
+                }
+            }
+            area_ranges.sort_by_key(|&(_, s, _)| s);
+            for pair in area_ranges.windows(2) {
+                if let (Some(&(sa, _, a_e)), Some(&(sb, b_s, _))) = (pair.first(), pair.get(1)) {
+                    if a_e > b_s {
+                        header_valid = false;
+                        let mut ev = Map::new();
+                        ev.insert("partition".to_string(), Value::String(label.to_string()));
+                        ev.insert("slot_a".to_string(), Value::from(sa));
+                        ev.insert("slot_b".to_string(), Value::from(sb));
+                        ctx.add_finding(
+                            "LUKS_KEYSLOT_OVERLAP",
+                            Severity::Critical,
+                            "luks",
+                            format!("LUKS2 keyslots {sa} and {sb} have overlapping areas on {label}"),
+                            ev,
+                            &[],
+                            Some(&format!("luks2:slot_overlap:{label}:{sa}:{sb}")),
+                        );
+                    }
+                }
+            }
+        }
+
+        // Segments
+        if let Some(segs) = root.get("segments").and_then(Value::as_object) {
+            for seg_val in segs.values() {
+                if let Some(enc) = seg_val.get("encryption").and_then(Value::as_str) {
+                    cipher = Some(sanitize_str(enc));
+                    break;
+                }
+            }
+        }
+
+        // Tokens (detect systemd-tpm2 / clevis / fido2)
+        has_tpm2_token = summary.has_tpm2_token;
+        tokens = summary.tokens.clone();
+    } else {
+        header_valid = false;
+        let mut ev = Map::new();
+        ev.insert("partition".to_string(), Value::String(label.to_string()));
+        ctx.add_finding(
+            "LUKS_HEADER_CORRUPT",
+            Severity::High,
+            "luks",
+            format!("LUKS2 JSON metadata area is malformed on {label}"),
+            ev,
+            &[],
+            Some(&format!("luks2:bad_json:{label}")),
+        );
+    }
+
+    active_keyslots.sort_unstable();
+    active_keyslots.dedup();
+
+    // Verify secondary header binary fields AND parse/compare secondary header JSON [4096..hdr_size]
     if pslice.size() >= hdr_size.saturating_mul(2) {
         let sec_raw = pslice.pread(hdr_size, hdr_usize);
         if sec_raw.len() == hdr_usize {
             let sec_magic_ok = sec_raw.get(0..6) == Some(LUKS_MAGIC_SECONDARY.as_slice());
             let sec_ver = read_u16_be(&sec_raw, 6).unwrap_or(0);
             let sec_seqid = read_u64_be(&sec_raw, 0x10).unwrap_or(0);
+            let sec_csum_alg = read_cstr_ascii(sec_raw.get(0x48..0x68).unwrap_or_default());
             let sec_uuid = read_cstr_ascii(sec_raw.get(0xA8..0xD0).unwrap_or_default());
             let sec_off = read_u64_be(&sec_raw, 0x100).unwrap_or(0);
             let sec_stored = sec_raw.get(LUKS2_CSUM_OFFSET..LUKS2_CSUM_OFFSET + 32).unwrap_or_default();
-            let sec_csum_ok = !csum_alg.eq_ignore_ascii_case("sha256")
-                || sha256_luks2_header(&sec_raw).as_slice() == sec_stored;
+            let sec_csum_alg_ok = csum_alg_supported && sec_csum_alg.eq_ignore_ascii_case("sha256");
+            let sec_csum_ok =
+                sec_csum_alg_ok && sha256_luks2_header(&sec_raw).as_slice() == sec_stored;
 
             if !sec_magic_ok
                 || sec_ver != 2
@@ -449,6 +657,7 @@ fn parse_luks2(
                 ev.insert("partition".to_string(), Value::String(label.to_string()));
                 ev.insert("sec_magic_ok".to_string(), Value::Bool(sec_magic_ok));
                 ev.insert("sec_csum_ok".to_string(), Value::Bool(sec_csum_ok));
+                ev.insert("sec_csum_alg".to_string(), Value::String(sec_csum_alg));
                 ev.insert("primary_seqid".to_string(), Value::from(seqid));
                 ev.insert("secondary_seqid".to_string(), Value::from(sec_seqid));
                 ev.insert("primary_uuid".to_string(), Value::String(uuid.clone()));
@@ -463,155 +672,93 @@ fn parse_luks2(
                     Some(&format!("luks2:sec_mismatch:{label}")),
                 );
             }
-        }
-    }
 
-    // Parse LUKS2 JSON metadata area [4096..hdr_size]
-    let json_area = full_primary.get(LUKS2_BIN_HEADER_SIZE..).unwrap_or_default();
-    let json_end = json_area.iter().position(|&b| b == 0).unwrap_or(json_area.len());
-    let json_slice = json_area.get(..json_end).unwrap_or_default();
-
-    let mut active_keyslots = Vec::new();
-    let mut total_keyslots = 0usize;
-    let mut cipher: Option<String> = None;
-    let mut has_tpm2_token = false;
-    let mut tokens = Vec::new();
-
-    match serde_json::from_slice::<Value>(json_slice) {
-        Ok(Value::Object(root)) => {
-            // Keyslots
-            if let Some(ks_map) = root.get("keyslots").and_then(Value::as_object) {
-                total_keyslots = ks_map.len();
-                let mut area_ranges: Vec<(u32, u64, u64)> = Vec::new();
-                for (slot_key, slot_val) in ks_map {
-                    let Some(slot_id) = slot_key.parse::<u32>().ok() else {
-                        continue;
-                    };
-                    active_keyslots.push(slot_id);
-                    if let Some(sobj) = slot_val.as_object() {
-                        if let Some(kdf) = sobj.get("kdf").and_then(Value::as_object) {
-                            let ktype = kdf.get("type").and_then(Value::as_str).unwrap_or("");
-                            let weak = match ktype {
-                                "pbkdf2" => kdf
-                                    .get("iterations")
-                                    .and_then(parse_u64_json)
-                                    .is_some_and(|it| it < 10_000),
-                                "argon2i" | "argon2id" => {
-                                    let mem = kdf.get("memory").and_then(parse_u64_json).unwrap_or(0);
-                                    let t = kdf.get("time").and_then(parse_u64_json).unwrap_or(0);
-                                    mem < 16_384 || t < 1
-                                }
-                                _ => false,
-                            };
-                            if weak {
-                                let mut ev = Map::new();
-                                ev.insert("partition".to_string(), Value::String(label.to_string()));
-                                ev.insert("keyslot".to_string(), Value::from(slot_id));
-                                ev.insert("kdf_type".to_string(), Value::String(ktype.to_string()));
-                                ctx.add_finding(
-                                    "LUKS_WEAK_CRYPTO_PARAMS",
-                                    Severity::Medium,
-                                    "luks",
-                                    format!("LUKS2 keyslot {slot_id} on {label} uses weak KDF parameters ({ktype})"),
-                                    ev,
-                                    &[],
-                                    Some(&format!("luks2:weak_kdf:{label}:{slot_id}")),
-                                );
-                            }
-                        }
-                        if let Some(area) = sobj.get("area").and_then(Value::as_object) {
-                            if let (Some(off), Some(sz)) = (
-                                area.get("offset").and_then(parse_u64_json),
-                                area.get("size").and_then(parse_u64_json),
-                            ) {
-                                let end = off.saturating_add(sz);
-                                if off < hdr_size.saturating_mul(2) {
-                                    header_valid = false;
-                                    let mut ev = Map::new();
-                                    ev.insert("partition".to_string(), Value::String(label.to_string()));
-                                    ev.insert("keyslot".to_string(), Value::from(slot_id));
-                                    ev.insert("area_offset".to_string(), Value::from(off));
-                                    ev.insert("min_offset".to_string(), Value::from(hdr_size.saturating_mul(2)));
-                                    ctx.add_finding(
-                                        "LUKS_KEYSLOT_OVERLAP",
-                                        Severity::High,
-                                        "luks",
-                                        format!("LUKS2 keyslot {slot_id} area overlaps metadata headers on {label}"),
-                                        ev,
-                                        &[],
-                                        Some(&format!("luks2:hdr_overlap:{label}:{slot_id}")),
-                                    );
-                                }
-                                area_ranges.push((slot_id, off, end));
-                            }
-                        }
+            let sec_json_area = sec_raw.get(LUKS2_BIN_HEADER_SIZE..).unwrap_or_default();
+            let sec_summary = extract_luks2_keyslots(sec_json_area);
+            let (header_divergence, sec_keyslots, hidden_secondary_keyslots, sec_tokens, sec_json_valid) =
+                match (&pri_summary, &sec_summary) {
+                    (Some(pri), Some(sec)) => {
+                        let hidden: Vec<u32> = sec
+                            .keyslots
+                            .iter()
+                            .copied()
+                            .filter(|s| !pri.keyslots.contains(s))
+                            .collect();
+                        let diverged = pri.keyslots != sec.keyslots
+                            || pri.tokens != sec.tokens
+                            || pri.root.get("digests") != sec.root.get("digests")
+                            || pri.root.get("segments") != sec.root.get("segments")
+                            || pri.root != sec.root;
+                        (diverged, sec.keyslots.clone(), hidden, sec.tokens.clone(), true)
                     }
+                    (None, Some(sec)) => (true, sec.keyslots.clone(), sec.keyslots.clone(), sec.tokens.clone(), true),
+                    (Some(_), None) => (true, Vec::new(), Vec::new(), Vec::new(), false),
+                    (None, None) => (true, Vec::new(), Vec::new(), Vec::new(), false),
+                };
+
+            if let Some(sec) = sec_summary {
+                if sec.has_tpm2_token {
+                    has_tpm2_token = true;
                 }
-                area_ranges.sort_by_key(|&(_, s, _)| s);
-                for pair in area_ranges.windows(2) {
-                    if let (Some(&(sa, _, a_e)), Some(&(sb, b_s, _))) = (pair.first(), pair.get(1)) {
-                        if a_e > b_s {
-                            header_valid = false;
-                            let mut ev = Map::new();
-                            ev.insert("partition".to_string(), Value::String(label.to_string()));
-                            ev.insert("slot_a".to_string(), Value::from(sa));
-                            ev.insert("slot_b".to_string(), Value::from(sb));
-                            ctx.add_finding(
-                                "LUKS_KEYSLOT_OVERLAP",
-                                Severity::Critical,
-                                "luks",
-                                format!("LUKS2 keyslots {sa} and {sb} have overlapping areas on {label}"),
-                                ev,
-                                &[],
-                                Some(&format!("luks2:slot_overlap:{label}:{sa}:{sb}")),
-                            );
-                        }
+                for tok in sec.tokens {
+                    if !tokens.contains(&tok) {
+                        tokens.push(tok);
                     }
-                }
-            }
-
-            // Segments
-            if let Some(segs) = root.get("segments").and_then(Value::as_object) {
-                for seg_val in segs.values() {
-                    if let Some(enc) = seg_val.get("encryption").and_then(Value::as_str) {
-                        cipher = Some(sanitize_str(enc));
-                        break;
-                    }
-                }
-            }
-
-            // Tokens (detect systemd-tpm2 / clevis / fido2)
-            if let Some(tok_map) = root.get("tokens").and_then(Value::as_object) {
-                for (tid, tval) in tok_map {
-                    let ttype = tval
-                        .get("type")
-                        .and_then(Value::as_str)
-                        .unwrap_or("unknown");
-                    if ttype.to_ascii_lowercase().contains("tpm2") {
-                        has_tpm2_token = true;
-                    }
-                    tokens.push(format!("{}:{}", sanitize_str(tid), sanitize_str(ttype)));
                 }
                 tokens.sort();
+                tokens.dedup();
             }
-        }
-        _ => {
-            header_valid = false;
-            let mut ev = Map::new();
-            ev.insert("partition".to_string(), Value::String(label.to_string()));
-            ctx.add_finding(
-                "LUKS_HEADER_CORRUPT",
-                Severity::High,
-                "luks",
-                format!("LUKS2 JSON metadata area is malformed on {label}"),
-                ev,
-                &[],
-                Some(&format!("luks2:bad_json:{label}")),
-            );
+
+            if !hidden_secondary_keyslots.is_empty() {
+                for &slot_id in &hidden_secondary_keyslots {
+                    active_keyslots.push(slot_id);
+                }
+                active_keyslots.sort_unstable();
+                active_keyslots.dedup();
+                total_keyslots = total_keyslots.max(active_keyslots.len());
+            }
+
+            if header_divergence {
+                header_valid = false;
+                let pri_ks = pri_summary
+                    .as_ref()
+                    .map(|p| p.keyslots.clone())
+                    .unwrap_or_default();
+                let mut ev = Map::new();
+                ev.insert("partition".to_string(), Value::String(label.to_string()));
+                ev.insert("header_divergence".to_string(), Value::Bool(true));
+                ev.insert("secondary_json_valid".to_string(), Value::Bool(sec_json_valid));
+                ev.insert(
+                    "primary_keyslots".to_string(),
+                    Value::Array(pri_ks.iter().map(|&k| Value::from(k)).collect()),
+                );
+                ev.insert(
+                    "secondary_keyslots".to_string(),
+                    Value::Array(sec_keyslots.iter().map(|&k| Value::from(k)).collect()),
+                );
+                ev.insert(
+                    "hidden_secondary_keyslots".to_string(),
+                    Value::Array(hidden_secondary_keyslots.iter().map(|&k| Value::from(k)).collect()),
+                );
+                ev.insert(
+                    "secondary_tokens".to_string(),
+                    Value::Array(sec_tokens.into_iter().map(Value::String).collect()),
+                );
+                ctx.add_finding(
+                    "CV_LUKS_HEADER_DIVERGENCE",
+                    Severity::Critical,
+                    "luks",
+                    format!(
+                        "LUKS2 primary and secondary JSON metadata diverge on {label} (hidden secondary keyslots: {hidden_secondary_keyslots:?})"
+                    ),
+                    ev,
+                    &["LUKS2_SECONDARY_HEADER_MISMATCH", "LUKS_HEADER_DIVERGENCE"],
+                    Some(&format!("luks2:hdr_divergence:{label}")),
+                );
+            }
         }
     }
 
-    active_keyslots.sort_unstable();
     LuksMetadata {
         partition: label.to_string(),
         version: 2,
@@ -747,6 +894,79 @@ mod tests {
         assert_eq!(meta.active_keyslots, vec![0, 3]);
         assert!(rep.indicators.contains(&"LUKS_WEAK_CRYPTO_PARAMS".to_string()));
         assert!(rep.indicators.contains(&"FS_UNSUPPORTED_PARTITION".to_string()));
+        Ok(())
+    }
+
+    #[test]
+    fn test_luks2_unsupported_csum_alg_fails_closed() -> Result<(), Box<dyn std::error::Error>> {
+        for alg in [b"none\0\0".as_slice(), b"sha512".as_slice()] {
+            let mut img = build_synthetic_luks2(false, false);
+            // Overwrite csum_alg at offset 0x48 in primary and secondary headers
+            write_bytes(&mut img, 0x48, &[0u8; 32]);
+            write_bytes(&mut img, 0x48, alg);
+            write_bytes(&mut img, 16384 + 0x48, &[0u8; 32]);
+            write_bytes(&mut img, 16384 + 0x48, alg);
+
+            let p = std::env::temp_dir().join("hearth_rawfs_luks2_unsup_csum.img");
+            std::fs::write(&p, &img)?;
+            let rep = scan_image(&p)?;
+            let _ = std::fs::remove_file(&p);
+
+            let meta = rep.luks_volumes.first().ok_or("missing luks2 meta")?;
+            assert!(
+                !meta.header_valid,
+                "unsupported LUKS2 csum_alg must fail closed with header_valid=false"
+            );
+            assert!(rep.indicators.contains(&"CV_LUKS_UNSUPPORTED_CSUM".to_string()));
+            assert_eq!(rep.verdict, Verdict::Findings);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn test_luks2_rogue_secondary_json_keyslot_detected() -> Result<(), Box<dyn std::error::Error>> {
+        let hdr_size = 16384usize;
+        let mut img = build_synthetic_luks2(false, false);
+        // Replace secondary header JSON with a validly checksummed JSON carrying rogue keyslot 7
+        let sec_json = r#"{"keyslots":{"0":{"type":"luks2","key_size":64,"area":{"type":"raw","offset":"32768","size":"65536","encryption":"aes-xts-plain64","key_size":64},"kdf":{"type":"argon2id","time":4,"memory":65536,"cpus":2}},"2":{"type":"luks2","key_size":64,"area":{"type":"raw","offset":"131072","size":"65536","encryption":"aes-xts-plain64","key_size":64},"kdf":{"type":"argon2id","time":4,"memory":65536,"cpus":2}},"7":{"type":"luks2","key_size":64,"area":{"type":"raw","offset":"262144","size":"65536","encryption":"aes-xts-plain64","key_size":64},"kdf":{"type":"argon2id","time":4,"memory":65536,"cpus":2}}},"tokens":{"0":{"type":"systemd-tpm2","keyslots":["2"]}},"segments":{"0":{"type":"crypt","offset":"2097152","size":"dynamic","encryption":"aes-xts-plain64","sector_size":512}},"digests":{"0":{"type":"pbkdf2","keyslots":["0","2","7"],"segments":["0"]}}}"#;
+
+        let mut sec = vec![0u8; hdr_size];
+        write_bytes(&mut sec, 0, LUKS_MAGIC_SECONDARY);
+        write_bytes(&mut sec, 6, &2u16.to_be_bytes());
+        write_bytes(&mut sec, 8, &(hdr_size as u64).to_be_bytes());
+        write_bytes(&mut sec, 0x10, &1u64.to_be_bytes());
+        write_bytes(&mut sec, 0x18, b"hearth_root");
+        write_bytes(&mut sec, 0x48, b"sha256");
+        write_bytes(&mut sec, 0xA8, b"11111111-2222-3333-4444-555555555555");
+        write_bytes(&mut sec, 0x100, &(hdr_size as u64).to_be_bytes());
+        write_bytes(&mut sec, 4096, sec_json.as_bytes());
+        let sec_csum = sha256_luks2_header(&sec);
+        write_bytes(&mut sec, LUKS2_CSUM_OFFSET, &sec_csum);
+        write_bytes(&mut img, hdr_size, &sec);
+
+        let p = std::env::temp_dir().join("hearth_rawfs_luks2_sec_rogue_slot.img");
+        std::fs::write(&p, &img)?;
+        let rep = scan_image(&p)?;
+        let _ = std::fs::remove_file(&p);
+
+        let meta = rep.luks_volumes.first().ok_or("missing luks2 meta")?;
+        assert!(!meta.header_valid);
+        assert_eq!(meta.active_keyslots, vec![0, 2, 7]);
+        assert!(rep.indicators.contains(&"CV_LUKS_HEADER_DIVERGENCE".to_string()));
+        assert_eq!(rep.verdict, Verdict::Findings);
+        let div_finding = rep
+            .findings
+            .iter()
+            .find(|f| f.code == "CV_LUKS_HEADER_DIVERGENCE")
+            .ok_or("missing CV_LUKS_HEADER_DIVERGENCE finding")?;
+        assert_eq!(
+            div_finding.evidence.get("header_divergence"),
+            Some(&Value::Bool(true))
+        );
+        assert_eq!(
+            div_finding.evidence.get("hidden_secondary_keyslots"),
+            Some(&Value::Array(vec![Value::from(7)]))
+        );
         Ok(())
     }
 }

@@ -440,6 +440,58 @@ class TestCrossViewSnap(unittest.TestCase):
         hb_res = hb_cv.verify_live_snapshot(out_file.read_bytes(), verify_key=self.key)
         self.assertTrue(hb_res["valid"], hb_res)
 
+    def test_empty_or_stripped_live_claims_flagged_and_luks_keyslots_collected(self) -> None:
+        # 1. Default collection on non-LUKS root emits deterministic luks_active_keyslots=[]
+        doc_default = snap.collect_live_snapshot(self.root, signing_key=self.key, quiesced=True)
+        self.assertIn("luks_active_keyslots", doc_default["live_claims"])
+        self.assertEqual(doc_default["live_claims"]["luks_active_keyslots"], [])
+        v_default = snap.verify_live_snapshot(doc_default, verify_key=self.key)
+        self.assertTrue(v_default["valid"], v_default)
+        self.assertEqual(v_default["findings"], [])
+
+        # 2. Empty live_claims={} or stripped live_claims without any firmware/LUKS baseline MUST fail
+        doc_empty = snap.collect_live_snapshot(self.root, signing_key=self.key, live_claims={})
+        v_empty = snap.verify_live_snapshot(doc_empty, verify_key=self.key)
+        self.assertFalse(v_empty["valid"])
+        self.assertIn("CV_FIRMWARE_CLAIM_MISSING", [f["code"] for f in v_empty["findings"]])
+
+        doc_stripped = snap.collect_live_snapshot(
+            self.root,
+            signing_key=self.key,
+            live_claims={"uid0_accounts": ["root"]},
+        )
+        v_stripped = snap.verify_live_snapshot(doc_stripped, verify_key=self.key)
+        self.assertFalse(v_stripped["valid"])
+        self.assertIn("CV_FIRMWARE_CLAIM_MISSING", [f["code"] for f in v_stripped["findings"]])
+
+        # 3. Clean explicit baseline claims (matching RT32 benign twin) pass with 0 FP
+        doc_clean_explicit = snap.collect_live_snapshot(
+            self.root,
+            signing_key=self.key,
+            live_claims={"uid0_accounts": ["root"], "efi_secure_boot": 1},
+        )
+        v_clean_explicit = snap.verify_live_snapshot(doc_clean_explicit, verify_key=self.key)
+        self.assertTrue(v_clean_explicit["valid"], v_clean_explicit)
+        self.assertEqual(v_clean_explicit["findings"], [])
+
+        # 4. Read-only LUKS2 active keyslot discovery via sys/block/dm-*/{dm/uuid,slaves/*} + dev/<slave>
+        hdr_size = 16384
+        luks2 = bytearray(hdr_size)
+        luks2[0:6] = b"LUKS\xba\xbe"
+        luks2[6:8] = (2).to_bytes(2, "big")
+        luks2[8:16] = hdr_size.to_bytes(8, "big")
+        luks2_json = b'{"keyslots":{"0":{"type":"luks2"},"2":{"type":"luks2"}},"tokens":{},"segments":{}}'
+        luks2[4096 : 4096 + len(luks2_json)] = luks2_json
+        self._write("sys/block/dm-0/dm/uuid", b"CRYPT-LUKS2-11111111222233334444555555555555-root\n")
+        self._write("sys/block/dm-0/slaves/vda2", b"")
+        self._write("dev/vda2", bytes(luks2))
+
+        doc_luks = snap.collect_live_snapshot(self.root, signing_key=self.key, quiesced=True)
+        self.assertEqual(doc_luks["live_claims"]["luks_active_keyslots"], [0, 2])
+        v_luks = snap.verify_live_snapshot(doc_luks, verify_key=self.key)
+        self.assertTrue(v_luks["valid"], v_luks)
+        self.assertEqual(v_luks["findings"], [])
+
 
 class TestGuardOfflineScanRecommendation(unittest.TestCase):
     def setUp(self) -> None:

@@ -1522,9 +1522,12 @@ pub fn triangulate_crossview(
         }
     }
 
-    // 3. Live firmware / boot / LUKS claims vs offline hardware observations
+    // 3. Live firmware / boot / LUKS claims vs offline hardware observations.
+    // Fail-closed: whenever offline Guardian observed a firmware/boot/LUKS measurement and
+    // V_live is present, an empty live_claims map or omitted claim key MUST emit
+    // CV_FIRMWARE_BOOT_DRIFT rather than silently suppressing drift detection.
     if let Some(fw_obs) = offline_firmware_state {
-        if !live_meta.live_claims.is_empty() {
+        if v_live.is_some() {
             const KEYS: [&str; 5] = [
                 "efi_secure_boot",
                 "efi_pk_sha256",
@@ -1533,10 +1536,12 @@ pub fn triangulate_crossview(
                 "luks_active_keyslots",
             ];
             for key in KEYS {
-                if let (Some(live_val), Some(obs_val)) =
-                    (live_meta.live_claims.get(key), fw_obs.get(key))
-                {
-                    if live_val != obs_val {
+                let Some(obs_val) = fw_obs.get(key) else {
+                    continue;
+                };
+                match live_meta.live_claims.get(key) {
+                    Some(live_val) if live_val == obs_val => {}
+                    Some(live_val) => {
                         let mut ev = Map::new();
                         ev.insert("field".to_string(), Value::String(key.to_string()));
                         ev.insert("live_claim".to_string(), live_val.clone());
@@ -1551,6 +1556,31 @@ pub fn triangulate_crossview(
                             ),
                             ev,
                             &[],
+                        );
+                    }
+                    None => {
+                        let mut ev = Map::new();
+                        ev.insert("field".to_string(), Value::String(key.to_string()));
+                        ev.insert("live_claim".to_string(), Value::Null);
+                        ev.insert("offline_observed".to_string(), obs_val.clone());
+                        ev.insert(
+                            "reason".to_string(),
+                            Value::String(if live_meta.live_claims.is_empty() {
+                                "empty_live_claims".to_string()
+                            } else {
+                                "missing_live_claim".to_string()
+                            }),
+                        );
+                        push_finding(
+                            &mut findings,
+                            "CV_FIRMWARE_BOOT_DRIFT",
+                            SeverityTier::CriticalCompromise,
+                            &format!("firmware://{key}"),
+                            format!(
+                                "Live OS snapshot omitted required '{key}' claim observed offline by Guardian"
+                            ),
+                            ev,
+                            &["CV_FIRMWARE_CLAIM_MISSING"],
                         );
                     }
                 }
@@ -1612,5 +1642,90 @@ pub fn triangulate_crossview(
         findings,
         gaps,
         benign_churn,
+    }
+}
+
+#[cfg(test)]
+mod rc13_tests {
+    use super::*;
+    use crate::types::SNAPSHOT_SCHEMA;
+    use serde_json::json;
+
+    #[test]
+    fn test_empty_or_omitted_live_claims_cannot_suppress_firmware_luks_drift() {
+        let v_off = OfflineView::default();
+        let mut fw_obs = Map::new();
+        fw_obs.insert("efi_secure_boot".to_string(), Value::from(0));
+        fw_obs.insert("luks_active_keyslots".to_string(), json!([0, 7]));
+
+        // 1. Empty live_claims={} MUST emit CV_FIRMWARE_BOOT_DRIFT for every offline-observed key
+        let v_live_empty = json!({
+            "schema": SNAPSHOT_SCHEMA,
+            "quiesced": true,
+            "utc_epoch_ns": 1_700_007_200_000_000_000u64,
+            "live_claims": {},
+            "tier_a_inventory": []
+        });
+        let rep_empty = triangulate_crossview(
+            Some(&v_live_empty),
+            &v_off,
+            None,
+            None,
+            Some(&fw_obs),
+            true,
+        );
+        assert_eq!(rep_empty.verdict, Verdict::CriticalCompromise);
+        assert!(rep_empty
+            .indicators
+            .contains(&"CV_FIRMWARE_BOOT_DRIFT".to_string()));
+        assert!(rep_empty
+            .indicators
+            .contains(&"CV_FIRMWARE_CLAIM_MISSING".to_string()));
+        assert_eq!(rep_empty.finding_count, 2);
+
+        // 2. Partial live_claims omitting luks_active_keyslots still catches missing LUKS claim
+        let v_live_partial = json!({
+            "schema": SNAPSHOT_SCHEMA,
+            "quiesced": true,
+            "utc_epoch_ns": 1_700_007_200_000_000_000u64,
+            "live_claims": { "efi_secure_boot": 0 },
+            "tier_a_inventory": []
+        });
+        let rep_partial = triangulate_crossview(
+            Some(&v_live_partial),
+            &v_off,
+            None,
+            None,
+            Some(&fw_obs),
+            true,
+        );
+        assert_eq!(rep_partial.verdict, Verdict::CriticalCompromise);
+        assert_eq!(rep_partial.finding_count, 1);
+        assert!(rep_partial
+            .findings
+            .iter()
+            .any(|f| f.code == "CV_FIRMWARE_BOOT_DRIFT" && f.path == "firmware://luks_active_keyslots"));
+
+        // 3. Matching live_claims produces Clean (0 FP)
+        let v_live_clean = json!({
+            "schema": SNAPSHOT_SCHEMA,
+            "quiesced": true,
+            "utc_epoch_ns": 1_700_007_200_000_000_000u64,
+            "live_claims": {
+                "efi_secure_boot": 0,
+                "luks_active_keyslots": [0, 7]
+            },
+            "tier_a_inventory": []
+        });
+        let rep_clean = triangulate_crossview(
+            Some(&v_live_clean),
+            &v_off,
+            None,
+            None,
+            Some(&fw_obs),
+            true,
+        );
+        assert_eq!(rep_clean.verdict, Verdict::Clean);
+        assert_eq!(rep_clean.finding_count, 0);
     }
 }
