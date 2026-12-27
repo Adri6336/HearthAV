@@ -2,3 +2,5 @@
 {"ts": "2026-12-27 20:18:30 UTC", "kind": "HYPOTHESES", "actor": "Coordinator", "message": "Pre-registered 14 falsifiable hypotheses (H1-H14)", "details": {}}
 {"ts": "2026-12-27 20:24:09 UTC", "kind": "BASELINE", "actor": "Coordinator", "message": "Recorded S13_C0_BASELINE (M0=46.33%, M1=48.00%, M2=50.70%); H1-H4 REJECTED", "details": {}}
 {"ts": "2026-12-27 20:24:09 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 2 \u00b7 Parallel Streams A, B & C Implementation", "details": {}}
+{"ts": "2026-12-27 20:37:13 UTC", "kind": "BENCHMARK_VM", "actor": "Coordinator", "message": "Recorded official KVM M3=95.36%, M4=97.02%, M5=98.52% (Host M5=99.52%)", "details": {}}
+{"ts": "2026-12-27 20:37:14 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 3 \u00b7 Independent Read-Only Red-Team Audits", "details": {}}
