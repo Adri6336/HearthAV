@@ -392,7 +392,9 @@ class AuditLedger:
             out.append(p)
         return out
 
-    def find_incident_containment(self, incident_id: str) -> dict[str, Any] | None:
+    def find_incident_containment(
+        self, incident_id: str, *, sign_key: bytes | None = None
+    ) -> dict[str, Any] | None:
         """Return latest active M1/M2 containment metadata for an incident from a verified ledger."""
         if not self.verify_chain().get("ok", False):
             return None
@@ -421,7 +423,7 @@ class AuditLedger:
                     "backend": str(body.get("backend") or ""),
                     "cgroup_path": body.get("cgroup_path") if isinstance(body.get("cgroup_path"), str) else None,
                 }
-            elif action in ("immune_evicted", "immune_thawed"):
+            elif action == "immune_evicted" or (action == "immune_thawed" and (sign_key is None or _verify_thaw_ledger_mac(sign_key, body))):
                 active = None
         return active
 
@@ -808,7 +810,7 @@ class ImmuneEngine:
             verified_events: list[dict[str, Any]] = []
             for ev in events:
                 inc_id = ev["incident_id"]
-                if not _verify_thaw_ledger_mac(key, ev):
+                if not _verify_thaw_ledger_mac(key, ev, consume_conn=self.ledger._conn, consume_lock=self.ledger._lock, mem_nonces=self._consumed_thaw_nonces):
                     self.ledger.add(
                         "immune_unauthorized_thaw",
                         "immune",
@@ -1506,7 +1508,7 @@ class ImmuneEngine:
         local_thawed = self.reflex.thaw_m2(incident_id)
         recorded = None
         if not (local_thawed or local_unthrottled):
-            recorded = self.ledger.find_incident_containment(incident_id)
+            recorded = self.ledger.find_incident_containment(incident_id, sign_key=self._sign_key)
             if recorded is not None and incident_id not in self._incident_lineage:
                 self._incident_lineage[incident_id] = recorded["lineage_id"]
         if not (local_unthrottled or local_thawed or recorded is not None):
@@ -1534,8 +1536,9 @@ class ImmuneEngine:
                 thaw_fields["boot_id"] = bid
                 thaw_fields["thaw_nonce"] = tnonce
                 thaw_fields["auth_mac"] = _compute_thaw_ledger_mac(
-                    self._sign_key, bid, incident_id, tnonce
+                    self._sign_key, bid, incident_id, tnonce, mark_false_positive=bool(mark_false_positive), lineage_id=lin
                 )
+                self._consumed_thaw_nonces[tnonce] = time.monotonic_ns() + 86_400 * 1_000_000_000
         self.ledger.add("immune_thawed", "user", **thaw_fields)
         if tripped:
             self.ledger.add(

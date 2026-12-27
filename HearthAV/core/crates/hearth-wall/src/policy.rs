@@ -259,7 +259,10 @@ impl Evidence {
             | WALL_RAW_SOCKET
             | WALL_PRIVILEGE;
         let all_risk = hard_risk | INTERPRETER | WALL_ANON_EXEC;
-        let elevated_risk = (taints & all_risk) != 0 || actor.mesh_egress_scrutiny || actor.watch_ioc;
+        let elevated_risk = (taints & all_risk) != 0
+            || actor.mesh_egress_scrutiny
+            || actor.watch_ioc
+            || (sensitive && actor.credential && actor.effective_role() == Role::Package);
         let watch_or_covert = matches!(
             self.endpoint,
             Some(Signal::WATCH_IOC | Signal::COVERT_PROTOCOL)

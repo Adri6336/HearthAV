@@ -18,13 +18,13 @@ mod slots;
 
 use flood::{FloodAttributor, LossAttribution};
 use hearth_abi::{
-    is_user_uid, Event, Kind, WallSample, WallTarget, SECOND, WALL_CAPTURE, WALL_RAW_SOCKET,
-    WALL_TAINT_MASK,
+    is_user_uid, Event, Kind, WallSample, WallTarget, INTERPRETER, SECOND, WALL_CAPTURE,
+    WALL_RAW_SOCKET, WALL_TAINT_MASK,
 };
 use identity::{Actor, Identity, Subject};
 use policy::Evidence;
 use queue::Queue;
-use scope::Scope;
+use scope::{Role, Scope};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Mode {
@@ -617,7 +617,16 @@ impl Engine {
             a.family.lineage,
             e.ts,
         );
-        a.flood_backpressure = self.flood.is_throttled(a.task.uid, a.family.lineage, e.ts);
+        let lineage_flood = self
+            .flood
+            .is_lineage_throttled(a.task.uid, a.family.lineage, e.ts);
+        let uid_storm = !lineage_flood && self.flood.is_uid_throttled(a.task.uid, e.ts);
+        let storm_suspect = a.risky()
+            || ((a.flags & INTERPRETER) != 0)
+            || a.credential
+            || a.persisted
+            || a.effective_role() == Role::Unknown;
+        a.flood_backpressure = lineage_flood || (uid_storm && storm_suspect);
         let covert_proto = e.protocol == 0;
         let covert_af = matches!(e.family, 17 | 40 | 44) && covert_proto;
         if covert_proto {
@@ -712,7 +721,16 @@ impl Engine {
             a.family.lineage,
             s.ts,
         );
-        a.flood_backpressure = self.flood.is_throttled(a.task.uid, a.family.lineage, s.ts);
+        let lineage_flood = self
+            .flood
+            .is_lineage_throttled(a.task.uid, a.family.lineage, s.ts);
+        let uid_storm = !lineage_flood && self.flood.is_uid_throttled(a.task.uid, s.ts);
+        let storm_suspect = a.risky()
+            || ((a.flags | s.taint_flags) & INTERPRETER) != 0
+            || a.credential
+            || a.persisted
+            || a.effective_role() == Role::Unknown;
+        a.flood_backpressure = lineage_flood || (uid_storm && storm_suspect);
         let ip_key = watch_ioc_ip_key(s.remote);
         let ep_key = watch_ioc_key(s.remote, s.port);
         if self.watch_iocs.iter().any(|entry| {

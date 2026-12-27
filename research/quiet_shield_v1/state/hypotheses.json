@@ -245,7 +245,7 @@
     "title": "Blue-Team Root-Cause Remediation of All 11 Law 4 Red-Team Findings (RC-01..RC-11)",
     "owner_agent": "Blue-Team Hardening Engineer",
     "branch": "research/quiet-shield-v1",
-    "status": "TESTING",
+    "status": "REVISED",
     "problem": "Law 4 Red-Team Audit R1 (32 SHA-256-disjoint probes: 22 adversarial, 10 unseen benign twins) returned REVISE with 11 root causes (3 CRIT, 6 HIGH, 1 MED, 1 LOW): RC-01, RC-02, RC-03, RC-04, RC-05, RC-06, RC-07, RC-08, RC-09, RC-10, RC-11.",
     "hypothesis": "Closing all 11 root causes at the architectural root \u2014 STATE_SECRET_COMPONENT (0x103) LSM ancestry for path_link/file_truncate, hardened alerts-v3/apps/immune.sock peer & ledger HMAC + persisted nonces + upper TTL bound, safe fd-pinned ProtectHome healing, bidirectional 8-cue IPC + active watch_iocs + Role::Developer interpreter credential exfil sever, unified UID 1000..65533 across all 21 downstream files, multi-lineage/per-UID flood attribution without victim framing, complete self.bpf.c & protocol==0 wall handling, and Quiet Shield packaging/upgrade/sysctl(ptrace=1,io_uring=1) \u2014 will pass 32/32 Law 4 probes, 240/240 M6 corpus (100.00%, BTFR=0.00%), AND earn unconditional ACCEPT in an unseen Law 5 Generalization Red-Team audit.",
     "null_hypothesis": "Hardening RC-01..RC-11 introduces desktop workflow breakage (BTFR > 0%), fails Clang 18 BPF/Clippy/Rustdoc/gen_docs gates, or fails unseen Law 5 Red-Team generalization probes.",
@@ -280,8 +280,40 @@
       },
       "unit_suites": "docs 31/31, immune 66/66, monitoring 565/565, setup 341/341, unified_core 121/121, confinement 38/38, desktop_ui 186/186, C11 LSM PASS, gen_docs --check EXIT 0"
     },
-    "conclusion": "TESTING (awaiting Law 5 Unseen Generalization Audit): All 11 Law 4 root causes (RC-01..RC-11) remediated across Streams B1 (31 files) & B2 (41 files). M6 reached Overall=100.0% (BTFR=0.0%, 0 idle wakes/hr, 0.022 J/hr) with 486/486 Rust/Clang-18 eBPF/Clippy/Rustdoc checks and all Python/C11 LSM suites green.",
-    "updated_at": "2026-12-27 07:09:54 UTC",
-    "created_at": "2026-12-27 07:09:54 UTC"
+    "conclusion": "REVISED after Law 5 Unseen Generalization Audit R2 (verdict=REVISE, 0/272 SHA-256 overlap): 10/11 Law 4 root causes verified CLOSED (RC-01..05, RC-07..11), while unseen generalization probes exposed 7 subtle cross-language/edge-case root causes (RC-12..RC-18, keeping RC-06 OPEN: Python<->Rust wall-cue JSON schema mismatch, >64 KiB environ truncation, ledger MAC replay, curl/wget cred exfil ceiling, UidStorm collateral sever of rsync/thunderbird, installer.py <60000, and setup_core custom sysctl preservation). Superseded by H8.",
+    "updated_at": "2026-12-27 07:35:37 UTC",
+    "created_at": "2026-12-27 07:35:37 UTC"
+  },
+  {
+    "id": "H8",
+    "cycle": "S9-C6",
+    "title": "Law 5 Generalization Hardening: Close RC-12..RC-18 & Re-Close RC-06 for Unconditional ACCEPT",
+    "owner_agent": "Blue-Team Hardening Engineer",
+    "branch": "research/quiet-shield-v1",
+    "status": "ACTIVE",
+    "problem": "Law 5 R2 (26 brand-new probes, 0/272 SHA-256 overlap) closed 10/11 Law 4 RCs but found 7 generalization root causes (RC-12, RC-13, RC-14, RC-15, RC-16, RC-17, RC-18): 1 CRIT (RC-14), 4 HIGH (RC-12, RC-13, RC-15, RC-17), 2 MED (RC-16, RC-18).",
+    "hypothesis": "Fixing all 7 generalization findings \u2014 fail-closed >64KiB environ + non-symlink parent walk (RC-12), binding mark_false_positive/lineage_id in ledger HMAC + single-use nonce consumption + verified active_containment (RC-13), exact Python<->Rust wall-cue JSON schema parity + b'ok' reply check (RC-14), lowering non-exempt credential-read Transfer sensitivity to 1.0 + elevated_risk for curl/wget credential exfil (RC-15), scoping UidStorm backpressure strictly to risky/unverified/interpreter/credential actors so rsync/thunderbird suffer 0% collateral sever (RC-17), expanding packaging/installer.py:53 to 1000..65533 (RC-16), and preserving custom non-managed sysctl drop-ins + threading quiet_shield_sysctl (RC-18) \u2014 achieves 100.00% M6 KVM (BTFR=0.00%), 0 regressions, and unconditional ACCEPT on Law 5 R3.",
+    "null_hypothesis": "Remediating RC-12..RC-18 breaks existing tests, introduces false positives on benign desktop workflows, or fails Law 5 R3.",
+    "acceptance_criteria": "All 18 prior RCs (RC-01..RC-18) CLOSED; Law 5 R3 unseen generalization Red-Team audit returns unconditional ACCEPT with 0 broken probes and 0/298+ SHA-256 overlap; M6 KVM == 100.00% (BTFR=0.00%); all Rust/Clang-18/C11/Python/gen_docs green.",
+    "mechanism": "Surgical cross-language fixes across defenses.rs, wall.rs, hearth-wall/{flood,lib,policy,behavior/mod}.rs, hearth_mesh.py, hearth_immune{_ipc,}.py, packaging/installer.py, setup_core.py, and install-hearthav.sh.",
+    "vm_evidence": {
+      "law5_r2_verdict": "REVISE",
+      "prior_rcs_closed": "10/11",
+      "probes_defended": 19,
+      "probes_broken": 7,
+      "sha256_overlap_vs_272": 0,
+      "new_root_causes": [
+        "RC-12",
+        "RC-13",
+        "RC-14",
+        "RC-15",
+        "RC-16",
+        "RC-17",
+        "RC-18"
+      ]
+    },
+    "conclusion": "ACTIVE: Applying surgical fixes for RC-12..RC-18 across Rust and Python.",
+    "updated_at": "2026-12-27 07:35:38 UTC",
+    "created_at": "2026-12-27 07:35:38 UTC"
   }
 ]

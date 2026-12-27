@@ -92,7 +92,13 @@ fn env_has_forbidden_vars(raw: &[u8]) -> bool {
         let Some(key) = entry.get(..eq) else {
             return true;
         };
-        if key.starts_with(b"PYTHON") || key.starts_with(b"LD_") {
+        if key.starts_with(b"PYTHON")
+            || key.starts_with(b"LD_")
+            || matches!(
+                key,
+                b"GCONV_PATH" | b"GLIBC_TUNABLES" | b"HOSTALIASES" | b"GETCONF_DIR"
+            )
+        {
             return true;
         }
     }
@@ -173,16 +179,7 @@ fn passwd_home_for_uid_in(passwd: &str, uid: u32) -> Option<String> {
     None
 }
 
-fn is_verified_desktop_user_entrypoint(script: &str, uid: u32) -> bool {
-    if Path::new("/usr/lib/hearthav/hearthav").exists() {
-        return false;
-    }
-    let Ok(passwd) = fs::read_to_string("/etc/passwd") else {
-        return false;
-    };
-    let Some(home) = passwd_home_for_uid_in(&passwd, uid) else {
-        return false;
-    };
+fn is_verified_desktop_user_entrypoint_under(home: &str, script: &str, uid: u32) -> bool {
     let base = format!("{home}/.local/share/hearthav-desktop");
     let Some(leaf) = script
         .strip_prefix(&base)
@@ -193,8 +190,40 @@ fn is_verified_desktop_user_entrypoint(script: &str, uid: u32) -> bool {
     if !matches!(leaf, "hearthav" | "monitor.py" | "desktop.py") {
         return false;
     }
-    let marker = Path::new(&base).join(".desktop-install");
-    fs::symlink_metadata(&marker).is_ok_and(|m| m.is_file() && m.uid() == uid)
+    // Verify every intermediate directory component under `home` is a real
+    // non-symlink directory owned by `uid` (RC-12).
+    let mut cur = std::path::PathBuf::from(home);
+    let Ok(home_meta) = fs::symlink_metadata(&cur) else {
+        return false;
+    };
+    if home_meta.file_type().is_symlink() || !home_meta.is_dir() || home_meta.uid() != uid {
+        return false;
+    }
+    for comp in [".local", "share", "hearthav-desktop"] {
+        cur.push(comp);
+        let Ok(meta) = fs::symlink_metadata(&cur) else {
+            return false;
+        };
+        if meta.file_type().is_symlink() || !meta.is_dir() || meta.uid() != uid {
+            return false;
+        }
+    }
+    let marker = cur.join(".desktop-install");
+    fs::symlink_metadata(&marker)
+        .is_ok_and(|m| !m.file_type().is_symlink() && m.is_file() && m.uid() == uid)
+}
+
+fn is_verified_desktop_user_entrypoint(script: &str, uid: u32) -> bool {
+    if Path::new("/usr/lib/hearthav/hearthav").exists() {
+        return false;
+    }
+    let Ok(passwd) = fs::read_to_string("/etc/passwd") else {
+        return false;
+    };
+    let Some(home) = passwd_home_for_uid_in(&passwd, uid) else {
+        return false;
+    };
+    is_verified_desktop_user_entrypoint_under(&home, script, uid)
 }
 
 fn is_valid_exe_path(exe_path: &str) -> bool {
@@ -245,14 +274,74 @@ fn read_proc_bounded(path: &str, limit: u64) -> Option<Vec<u8>> {
         .open(path)
         .ok()?;
     let mut buf = Vec::new();
-    file.take(limit).read_to_end(&mut buf).ok()?;
+    // Read one byte beyond `limit` and fail closed on oversized procfs buffers
+    // so an attacker cannot pad >64 KiB env vars before LD_PRELOAD/PYTHON* (RC-12).
+    file.take(limit.saturating_add(1))
+        .read_to_end(&mut buf)
+        .ok()?;
+    if (buf.len() as u64) > limit {
+        return None;
+    }
     Some(buf)
+}
+
+fn status_is_traced(raw: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(raw) else {
+        return true;
+    };
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("TracerPid:") {
+            return rest.trim() != "0";
+        }
+    }
+    true
+}
+
+fn maps_has_untrusted_exec(raw: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(raw) else {
+        return true;
+    };
+    for line in text.lines() {
+        let mut fields = line.split_whitespace();
+        let _addr = fields.next();
+        let Some(perms) = fields.next() else {
+            continue;
+        };
+        if perms.as_bytes().get(2) != Some(&b'x') {
+            continue;
+        }
+        let _offset = fields.next();
+        let _dev = fields.next();
+        let _inode = fields.next();
+        let Some(path) = fields.next() else {
+            continue;
+        };
+        if path.starts_with('[') {
+            continue;
+        }
+        if line.contains(" (deleted)") || path.starts_with("memfd:") || path.starts_with("/memfd:") {
+            return true;
+        }
+        let trusted_prefix = path.starts_with("/usr/bin/")
+            || path.starts_with("/usr/sbin/")
+            || path.starts_with("/usr/lib/")
+            || path.starts_with("/usr/lib64/")
+            || path.starts_with("/lib/")
+            || path.starts_with("/lib64/")
+            || path.starts_with("/bin/")
+            || path.starts_with("/sbin/");
+        if !trusted_prefix {
+            return true;
+        }
+    }
+    false
 }
 
 /// Live `SO_PEERCRED` peer verifier for desktop sockets (`alerts`,
 /// `alerts-v2`, `alerts-v3`, `apps`, `wall-cues`). Confirms canonical
-/// `/proc/<pid>/exe` inode ownership, clean `/proc/<pid>/environ` (no
-/// `PYTHON*`/`LD_*`), strict `-I` NUL-gap-free `cmdline`, and HearthAV systemd
+/// `/proc/<pid>/exe` inode ownership, fail-closed `/proc/<pid>/environ` (no
+/// `PYTHON*`/`LD_*` and `<= 64 KiB`), `TracerPid == 0`, trusted executable
+/// `/proc/<pid>/maps`, strict `-I` NUL-gap-free `cmdline`, and HearthAV systemd
 /// cgroup membership for non-root Python peers.
 pub(super) fn is_verified_alerts_peer(pid: u32, uid: u32) -> bool {
     use std::os::unix::fs::OpenOptionsExt;
@@ -278,6 +367,18 @@ pub(super) fn is_verified_alerts_peer(pid: u32, uid: u32) -> bool {
         return false;
     };
     if env_has_forbidden_vars(&environ) {
+        return false;
+    }
+    let Some(status) = read_proc_bounded(&format!("/proc/{pid}/status"), 16384) else {
+        return false;
+    };
+    if status_is_traced(&status) {
+        return false;
+    }
+    let Some(maps) = read_proc_bounded(&format!("/proc/{pid}/maps"), 524_288) else {
+        return false;
+    };
+    if maps_has_untrusted_exec(&maps) {
         return false;
     }
     let Ok(proc_exe) = fs::OpenOptions::new()

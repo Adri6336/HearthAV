@@ -559,8 +559,22 @@ def quiet_shield_sysctl_bytes():
     return _QUIET_SHIELD_SYSCTL_DEFAULT
 
 
+_MANAGED_SYSCTL_HEADERS = (
+    b"# Managed by HearthAV Quiet Shield",
+    b"# HearthAV Quiet Shield (Phase 1)",
+)
+
+
+def _is_managed_quiet_shield_sysctl(raw):
+    """True only when an existing sysctl drop-in carries HearthAV's Quiet Shield managed header."""
+    if not isinstance(raw, (bytes, bytearray)):
+        return False
+    first_lines = raw.splitlines()[:3]
+    return any(line.startswith(_MANAGED_SYSCTL_HEADERS) for line in first_lines)
+
+
 def install_quiet_shield_sysctl(*, target=None, apply=True):
-    """Atomically install desktop-safe Quiet Shield sysctl drop-in (no-op unprivileged on system path)."""
+    """Atomically install desktop-safe Quiet Shield sysctl drop-in without overwriting unmanaged custom files."""
     dest = QUIET_SHIELD_SYSCTL if target is None else Path(target)
     is_default = dest == Path("/etc/sysctl.d/90-hearthav-quiet-shield.conf")
     if is_default and os.geteuid() != 0:
@@ -579,6 +593,9 @@ def install_quiet_shield_sysctl(*, target=None, apply=True):
         if not stat.S_ISREG(dinfo.st_mode) or dinfo.st_nlink != 1:
             raise ValueError("Unsafe existing Quiet Shield sysctl file")
         previous = dest.read_bytes()
+        if not _is_managed_quiet_shield_sysctl(previous):
+            # Preserve administrator-customized non-managed drop-ins (RC-18).
+            return previous
     data = quiet_shield_sysctl_bytes()
     fd, tmp_name = tempfile.mkstemp(dir=str(parent), prefix=".90-hearthav-quiet-shield.")
     try:
@@ -601,7 +618,7 @@ def install_quiet_shield_sysctl(*, target=None, apply=True):
 
 
 def remove_quiet_shield_sysctl(*, target=None):
-    """Safely remove the Quiet Shield sysctl drop-in if present as a regular file."""
+    """Safely remove the Quiet Shield sysctl drop-in only if present as a HearthAV-managed regular file."""
     dest = QUIET_SHIELD_SYSCTL if target is None else Path(target)
     if dest == Path("/etc/sysctl.d/90-hearthav-quiet-shield.conf") and os.geteuid() != 0:
         return False
@@ -609,6 +626,8 @@ def remove_quiet_shield_sysctl(*, target=None):
         return False
     dinfo = dest.lstat()
     if not stat.S_ISREG(dinfo.st_mode) or dinfo.st_nlink != 1:
+        return False
+    if not _is_managed_quiet_shield_sysctl(dest.read_bytes()):
         return False
     dest.unlink()
     _fsync_dir(dest.parent)
@@ -901,7 +920,7 @@ def _start(files):
     activate(True, True)
 
 
-def change(action, uid, wall="off", gate="off", *, start=True, control=None):
+def change(action, uid, wall="off", gate="off", *, start=True, control=None, quiet_shield_sysctl=False):
     if action not in ("install", "remove", "start") or not desktop_account(uid):
         raise ValueError("Unsupported desktop account")
     if control is not None and action == "start":
@@ -989,7 +1008,7 @@ def change(action, uid, wall="off", gate="off", *, start=True, control=None):
             def apply_staged(target_files, *, enabled=True, active=None, gate_active=None):
                 nonlocal activating
                 publish_ready(target_files, enabled=enabled, active=(start if active is None else active),
-                              gate_active=gate_active)
+                              gate_active=gate_active, quiet_shield_sysctl=quiet_shield_sysctl)
                 if control is None or target_files is not replacement:
                     return
                 # A missing initial index leaves any existing one in place.
@@ -1081,7 +1100,7 @@ def switch(files, previous, apply, *, before_remove=None, undo_fresh=None):
         raise
 
 
-def _serve(action, uid, *args):
+def _serve(action, uid, *args, quiet_shield_sysctl=False):
     # Only protocol replies use stdout. Child utilities retain their normal
     # diagnostics without sharing the control pipe.
     with os.fdopen(os.dup(1), "wb", buffering=0) as output:
@@ -1090,7 +1109,7 @@ def _serve(action, uid, *args):
         for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
             signal.signal(sig, control.cancel)
         try:
-            change(action, uid, *args, control=control)
+            change(action, uid, *args, control=control, quiet_shield_sysctl=quiet_shield_sysctl)
         except _Aborted:
             return  # EOF or signal before commit. switch() has rolled back.
         output.write(b"C")
@@ -1415,6 +1434,7 @@ if __name__ == "__main__":
     cli_args = []
     start_now = True
     transactional = False
+    want_qs_sysctl = False
     idx = 0
     while idx < len(raw_extra):
         tok = raw_extra[idx]
@@ -1422,6 +1442,8 @@ if __name__ == "__main__":
             start_now = False
         elif tok == "--transaction":
             transactional = True
+        elif tok == "--quiet-shield-sysctl":
+            want_qs_sysctl = True
         elif tok == "--lease":
             if idx + 1 >= len(raw_extra):
                 sys.exit("Missing path after --lease.")
@@ -1448,9 +1470,9 @@ if __name__ == "__main__":
             if not (monotonic_ok or pkexec_verified):
                 sys.exit("Maintenance lease required while root installer seal is armed.")
         if transactional:
-            _serve(action, uid, *cli_args)
+            _serve(action, uid, *cli_args, quiet_shield_sysctl=want_qs_sysctl)
         else:
-            change(action, uid, *cli_args, start=start_now)
+            change(action, uid, *cli_args, start=start_now, quiet_shield_sysctl=want_qs_sysctl)
     except _Conflict:
         sys.exit(CONFLICT_EXIT)
     except _RollbackError:

@@ -356,19 +356,25 @@ impl FloodAttributor {
         }
     }
 
-    /// Return `true` while `(uid, lineage)` or its UID fork-storm latch has active backpressure.
-    pub(crate) fn is_throttled(&self, uid: u32, lineage: u64, now_ns: u64) -> bool {
-        if lineage != 0
+    /// Return `true` only while `(uid, lineage)` itself has a lineage-attributed backpressure latch.
+    pub(crate) fn is_lineage_throttled(&self, uid: u32, lineage: u64, now_ns: u64) -> bool {
+        lineage != 0
             && self
                 .backpressure
                 .iter()
                 .any(|e| e.lineage == lineage && e.uid == uid && now_ns <= e.until_ns)
-        {
-            return true;
-        }
+    }
+
+    /// Return `true` while `uid` has an active rotating-fork-storm UID latch.
+    pub(crate) fn is_uid_throttled(&self, uid: u32, now_ns: u64) -> bool {
         self.uid_backpressure
             .iter()
             .any(|e| e.until_ns != 0 && e.uid == uid && now_ns <= e.until_ns)
+    }
+
+    /// Return `true` while `(uid, lineage)` or its UID fork-storm latch has active backpressure.
+    pub(crate) fn is_throttled(&self, uid: u32, lineage: u64, now_ns: u64) -> bool {
+        self.is_lineage_throttled(uid, lineage, now_ns) || self.is_uid_throttled(uid, now_ns)
     }
 
     /// Evict expired sliding-window slots and expired backpressure entries.

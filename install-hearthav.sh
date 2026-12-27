@@ -493,7 +493,7 @@ elif [[ ! -e /sys/kernel/btf/vmlinux ]]; then
 elif [[ ! -e /sys/fs/cgroup/cgroup.controllers ]]; then
     UNIFIED_REASON="cgroup v2 not mounted"
 elif ! "$PY_BIN" -IB -c 'import os, sys; sys.path.insert(0, sys.argv[1] + "/src/setup"); sys.path.insert(0, sys.argv[1]); import setup_core; raise SystemExit(0 if setup_core.desktop_account(os.getuid()) else 1)' "$HEARTH_DIR" >/dev/null 2>&1; then
-    UNIFIED_REASON="requires a regular /home/<user> account (UID 1000-59999)"
+    UNIFIED_REASON="requires a regular /home/<user> account (UID 1000-65533)"
 else
     CAN_UNIFIED=1
 fi
@@ -4092,7 +4092,8 @@ if [[ $CORE_BUILT -eq 1 && $WANT_SYSCTL -eq 1 && -f "$HEARTH_DIR/system/90-heart
         ' _ "$HEARTH_DIR/system/90-hearthav-quiet-shield.conf" >>"$LOG_FILE" 2>&1 ||
             post_install_warning "Could not install Quiet Shield sysctl drop-in (/etc/sysctl.d/90-hearthav-quiet-shield.conf)."
     fi
-elif [[ $CORE_BUILT -eq 1 && $WANT_SYSCTL -eq 0 && -f /etc/sysctl.d/90-hearthav-quiet-shield.conf && ! -L /etc/sysctl.d/90-hearthav-quiet-shield.conf ]]; then
+elif [[ $CORE_BUILT -eq 1 && $WANT_SYSCTL -eq 0 && -f /etc/sysctl.d/90-hearthav-quiet-shield.conf && ! -L /etc/sysctl.d/90-hearthav-quiet-shield.conf ]] &&
+    grep -qE '^# (Managed by HearthAV Quiet Shield|HearthAV Quiet Shield \(Phase 1\))' /etc/sysctl.d/90-hearthav-quiet-shield.conf 2>/dev/null; then
     run_priv rm -f -- /etc/sysctl.d/90-hearthav-quiet-shield.conf >>"$LOG_FILE" 2>&1 || true
 fi
 clear_post_reboot_helper || post_install_warning "Could not remove the earlier activation helper."

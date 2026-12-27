@@ -835,7 +835,7 @@ def install_offline_companions(guide, work, options, info):
     _guide_log(guide, f"Verified {image} (SHA-256 {expected_sha})")
     options.notes.append(f"HearthAV Rescue installed. Verified USB image saved to {image}.")
 
-def admin_core(guide, enable, wall="off", gate="off", start=True, *, transactional=False):
+def admin_core(guide, enable, wall="off", gate="off", start=True, *, transactional=False, quiet_shield_sysctl=False):
     if enable == "start":
         action = "start"
         guide.step("Starting the Unified protection core…", 95)
@@ -862,7 +862,7 @@ def admin_core(guide, enable, wall="off", gate="off", start=True, *, transaction
         args = auth + [PYTHON, "-IBS", "-c", script, "start", str(os.getuid())]
         source_path = Path("/dev/null")
     elif action == "install":
-        extra = [] if start or transactional else ["--no-start"]
+        extra = ([] if start or transactional else ["--no-start"]) + (["--quiet-shield-sysctl"] if quiet_shield_sysctl else [])
         args = auth + [PYTHON, "-IBS", "-c", script, "install", str(os.getuid()), wall, gate, *extra, *lease_args]
         source_path = PAYLOAD
     else:
@@ -1245,7 +1245,7 @@ def publish(guide, work, app, steam_os, before, after, *, offline_info=None,
         _check_cancelled(guide)
         two_phase_core = _supports_two_phase_core(admin_core)
         if admin_core is _REAL_ADMIN_CORE and (after.unified or before.unified):
-            core_tx = admin_core(guide, after.unified, after.wall, after.gate, False, transactional=True)
+            core_tx = admin_core(guide, after.unified, after.wall, after.gate, False, transactional=True, quiet_shield_sysctl=bool(getattr(after, "quiet_shield_sysctl", False)))
         elif after.unified:
             if two_phase_core:
                 admin_core(guide, True, after.wall, after.gate, False)

@@ -1711,7 +1711,18 @@ def send_wall_cue_ipc(
         return False
 
     lineage_val = getattr(cue, "lineage_token", getattr(cue, "target_lineage", 0))
-    ioc_val = getattr(cue, "target_ioc", getattr(cue, "target_peer", 0))
+    raw_ioc = getattr(cue, "target_ioc", None)
+    raw_peer = getattr(cue, "target_peer", 0)
+    ioc_str = ""
+    peer_hash = 0
+    if isinstance(raw_ioc, str) and raw_ioc.strip():
+        ioc_str = raw_ioc.strip()[:256]
+    elif isinstance(raw_ioc, int) and not isinstance(raw_ioc, bool) and raw_ioc > 0:
+        peer_hash = int(raw_ioc)
+    if peer_hash == 0 and isinstance(raw_peer, int) and not isinstance(raw_peer, bool) and raw_peer > 0:
+        peer_hash = int(raw_peer)
+    elif not ioc_str and isinstance(raw_peer, str) and raw_peer.strip():
+        ioc_str = raw_peer.strip()[:256]
     ttl_val = getattr(cue, "ttl_seconds", 120 if cue.cue_kind == CUE_WALL_WATCH_IOC else 60)
     try:
         frame = json.dumps(
@@ -1719,8 +1730,9 @@ def send_wall_cue_ipc(
                 "kind": str(cue.cue_kind)[:48],
                 "pid": max(0, int(getattr(cue, "target_pid", 0) or 0)),
                 "lineage": max(0, int(lineage_val or 0)),
-                "ioc": max(0, int(ioc_val or 0)),
-                "ttl_s": max(1, min(300, int(ttl_val or 60))),
+                "ioc": ioc_str,
+                "peer_hash": peer_hash,
+                "ttl_s": max(1, min(600, int(ttl_val or 60))),
             },
             separators=(",", ":"),
         ).encode("ascii")
@@ -1739,7 +1751,17 @@ def send_wall_cue_ipc(
                 if peer_uid_val != expected_owner:
                     return False
             flags = getattr(socket, "MSG_DONTWAIT", 0) | getattr(socket, "MSG_NOSIGNAL", 0)
-            return client.send(frame, flags) == len(frame)
+            if client.send(frame, flags) != len(frame):
+                return False
+            try:
+                import select
+                if select.select([client], [], [], 0.05)[0]:
+                    reply = client.recv(64)
+                    if reply and reply.strip() != b"ok":
+                        return False
+            except OSError:
+                pass
+            return True
     except OSError:
         return False
 

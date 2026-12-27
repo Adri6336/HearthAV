@@ -635,6 +635,8 @@ def apply_quiet_shield_args(
         if getattr(args, "gate", None) is None and not (existing and options.gate == "off"):
             if gate_eligible_fn is None or gate_eligible_fn():
                 options.gate = core.QUIET_SHIELD_GATE
+        if not getattr(args, "no_sysctl", False):
+            options.quiet_shield_sysctl = True
     return options
 
 
@@ -649,6 +651,7 @@ class Options:
     protection: Protection | None = field(default=None, compare=False, repr=False)
     offline: bool = field(default=False, compare=False, repr=False)
     rescue: bool = field(default=False, compare=False, repr=False)
+    quiet_shield_sysctl: bool = field(default=False, compare=False, repr=False)
     notes: list = field(default_factory=list, compare=False, repr=False)
     warnings: list = field(default_factory=list, compare=False, repr=False)
 

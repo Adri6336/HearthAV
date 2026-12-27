@@ -134,8 +134,11 @@ def compute_thaw_ledger_mac(
     boot_id: str,
     incident_id: str,
     nonce: str,
+    *,
+    mark_false_positive: bool = False,
+    lineage_id: str = "",
 ) -> str:
-    """Compute boot-bound HMAC-SHA256 authenticating an `immune_thawed` ledger entry."""
+    """Compute boot-bound HMAC-SHA256 authenticating all fields of an `immune_thawed` ledger entry."""
     if not isinstance(thaw_key, (bytes, bytearray)) or len(thaw_key) < 16:
         raise ValueError("Invalid thaw HMAC key")
     bid = str(boot_id).strip().lower()
@@ -143,7 +146,12 @@ def compute_thaw_ledger_mac(
         raise ValueError("Invalid thaw ledger MAC inputs")
     if not isinstance(nonce, str) or not (16 <= len(nonce) <= 128) or not nonce.isascii():
         raise ValueError("Invalid thaw ledger nonce")
-    msg = f"immune_thawed|{bid}|{incident_id}|{nonce}".encode("ascii")
+    if not isinstance(mark_false_positive, bool):
+        raise ValueError("Invalid mark_false_positive flag")
+    lin = str(lineage_id or "").strip()
+    if len(lin) > 128 or not lin.isascii() or "|" in lin or "\n" in lin or "\x00" in lin:
+        raise ValueError("Invalid thaw ledger lineage_id")
+    msg = f"immune_thawed|{bid}|{incident_id}|{nonce}|{int(mark_false_positive)}|{lin}".encode("ascii")
     return hmac.new(bytes(thaw_key), msg, hashlib.sha256).hexdigest()
 
 
@@ -152,8 +160,11 @@ def verify_thaw_ledger_mac(
     event: dict[str, Any],
     *,
     boot_id: str | None = None,
+    consume_conn: sqlite3.Connection | None = None,
+    consume_lock: Any = None,
+    mem_nonces: dict[str, int] | None = None,
 ) -> bool:
-    """Strictly verify a boot-bound HMAC tag on an external `immune_thawed` ledger entry."""
+    """Strictly verify a boot-bound HMAC tag (and optional single-use nonce) on an `immune_thawed` ledger entry."""
     if not isinstance(thaw_key, (bytes, bytearray)) or len(thaw_key) < 16:
         return False
     if not isinstance(event, dict):
@@ -165,6 +176,8 @@ def verify_thaw_ledger_mac(
     inc_id = event.get("incident_id")
     nonce = event.get("thaw_nonce")
     mac = event.get("auth_mac")
+    fp = event.get("mark_false_positive", False)
+    lin = event.get("lineage_id", "")
     if (
         not isinstance(ev_bid, str)
         or not hmac.compare_digest(ev_bid.strip().lower(), expected_bid)
@@ -176,10 +189,42 @@ def verify_thaw_ledger_mac(
         or not isinstance(mac, str)
         or len(mac) != 64
         or not mac.isascii()
+        or not isinstance(fp, bool)
+        or not isinstance(lin, str)
+        or len(lin) > 128
+        or not lin.isascii()
+        or "|" in lin
+        or "\n" in lin
+        or "\x00" in lin
     ):
         return False
-    expected_mac = compute_thaw_ledger_mac(bytes(thaw_key), ev_bid.strip().lower(), inc_id, nonce)
-    return hmac.compare_digest(mac, expected_mac)
+    try:
+        expected_mac = compute_thaw_ledger_mac(
+            bytes(thaw_key),
+            ev_bid.strip().lower(),
+            inc_id,
+            nonce,
+            mark_false_positive=fp,
+            lineage_id=lin,
+        )
+    except ValueError:
+        return False
+    if not hmac.compare_digest(mac, expected_mac):
+        return False
+    if mem_nonces is not None and nonce in mem_nonces:
+        return False
+    if consume_conn is not None:
+        now_ns = monotonic_boottime_ns()
+        exp_ns = now_ns + 86_400 * 1_000_000_000
+        if not check_and_consume_nonce_sqlite(
+            consume_conn, nonce, exp_ns, expected_bid, now_ns, consume=True, lock=consume_lock
+        ):
+            return False
+        if mem_nonces is not None:
+            if len(mem_nonces) >= 1024:
+                mem_nonces.clear()
+            mem_nonces[nonce] = exp_ns
+    return True
 
 
 def ensure_consumed_nonces_table(conn: sqlite3.Connection) -> None:

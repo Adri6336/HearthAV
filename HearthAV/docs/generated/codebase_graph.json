@@ -2060,7 +2060,7 @@
           },
           {
             "file": "src/immune/hearth_immune.py",
-            "line": 955,
+            "line": 957,
             "symbol": "hearth_immune.ImmuneEngine.authorize_preferences"
           }
         ],
@@ -2368,10 +2368,10 @@
     "python_modules": 154,
     "python_tests": 137,
     "rust_docstrings": {
-      "pub_doc": 949,
-      "pub_total": 1902,
+      "pub_doc": 951,
+      "pub_total": 1904,
       "rs_files": 199,
-      "rs_loc": 128853,
+      "rs_loc": 128983,
       "rs_mod_doc": 179
     },
     "rust_members": 24,
@@ -3907,11 +3907,11 @@
         "preferences_store",
         "scanner"
       ],
-      "loc": 1996,
+      "loc": 1999,
       "long_functions": [
         {
-          "end_line": 1473,
-          "line": 1127,
+          "end_line": 1475,
+          "line": 1129,
           "loc": 347,
           "name": "handle_signal"
         }
@@ -3948,7 +3948,7 @@
         "hi_bindings",
         "self_identity"
       ],
-      "loc": 850,
+      "loc": 895,
       "long_functions": [],
       "name": "hearth_immune_ipc",
       "path": "HearthAV/src/immune/hearth_immune_ipc.py",
@@ -4126,7 +4126,7 @@
       "imports": [
         "hearth_mesh_rules"
       ],
-      "loc": 1975,
+      "loc": 1997,
       "long_functions": [],
       "name": "hearth_mesh",
       "path": "HearthAV/src/monitoring/hearth_mesh.py",
@@ -7176,7 +7176,7 @@
         "setup_plan"
       ],
       "imports": [],
-      "loc": 1463,
+      "loc": 1485,
       "long_functions": [],
       "name": "setup_core",
       "path": "HearthAV/src/setup/setup_core.py",
@@ -7318,7 +7318,7 @@
         "steam",
         "voices"
       ],
-      "loc": 855,
+      "loc": 858,
       "long_functions": [],
       "name": "setup_plan",
       "path": "HearthAV/src/setup/setup_plan.py",
@@ -11189,27 +11189,27 @@
         },
         {
           "kind": "deferred",
-          "line": 960,
-          "target": "src/audit_policy/preferences_store.py"
-        },
-        {
-          "kind": "deferred",
           "line": 962,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 1761,
+          "line": 964,
+          "target": "src/audit_policy/preferences_store.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1764,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1816,
+          "line": 1819,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 1858,
+          "line": 1861,
           "target": "src/audit_policy/preferences_store.py"
         }
       ],
@@ -11230,17 +11230,17 @@
         },
         {
           "kind": "deferred",
-          "line": 453,
+          "line": 498,
           "target": "src/audit_policy/self_identity.py"
         },
         {
           "kind": "deferred",
-          "line": 469,
+          "line": 514,
           "target": "src/audit_policy/self_identity.py"
         },
         {
           "kind": "deferred",
-          "line": 494,
+          "line": 539,
           "target": "src/audit_policy/self_identity.py"
         }
       ],
@@ -12508,17 +12508,17 @@
         },
         {
           "kind": "deferred",
-          "line": 731,
+          "line": 734,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 752,
+          "line": 755,
           "target": "src/audit_policy/core_alerts.py"
         },
         {
           "kind": "deferred",
-          "line": 841,
+          "line": 844,
           "target": "src/audit_policy/core_alerts.py"
         }
       ],
@@ -19137,7 +19137,7 @@
           "path": "HearthAV/core/crates/hearth-wall/src/behavior/beacon.rs"
         },
         {
-          "loc": 310,
+          "loc": 312,
           "path": "HearthAV/core/crates/hearth-wall/src/behavior/mod.rs"
         },
         {
@@ -19145,7 +19145,7 @@
           "path": "HearthAV/core/crates/hearth-wall/src/behavior/tests.rs"
         },
         {
-          "loc": 443,
+          "loc": 449,
           "path": "HearthAV/core/crates/hearth-wall/src/flood.rs"
         },
         {
@@ -19181,11 +19181,11 @@
           "path": "HearthAV/core/crates/hearth-wall/src/inbound/tests.rs"
         },
         {
-          "loc": 784,
+          "loc": 802,
           "path": "HearthAV/core/crates/hearth-wall/src/lib.rs"
         },
         {
-          "loc": 436,
+          "loc": 439,
           "path": "HearthAV/core/crates/hearth-wall/src/policy.rs"
         },
         {
@@ -19226,7 +19226,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 10691,
+      "loc": 10720,
       "name": "hearth-wall",
       "path": "HearthAV/core/crates/hearth-wall",
       "summary": "In-memory HearthWall analysis of normalized kernel events. No socket or"
@@ -19307,7 +19307,7 @@
           "path": "HearthAV/core/bins/hearthd/src/applications.rs"
         },
         {
-          "loc": 583,
+          "loc": 684,
           "path": "HearthAV/core/bins/hearthd/src/defenses.rs"
         },
         {
@@ -19372,7 +19372,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 11319,
+      "loc": 11420,
       "name": "hearthd",
       "path": "HearthAV/core/bins/hearthd",
       "summary": "Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI."

@@ -178,7 +178,9 @@ impl Transfer {
                 | Role::Cloud
                 | Role::Management
         ) || (a.effective_role() == Role::Developer && !interp && !a.credential);
-        let sensitivity = if (a.risky() || interp || a.watch_ioc) && (a.credential || a.persisted) {
+        let sensitivity = if (a.risky() || interp || a.watch_ioc || (!exempt && a.credential))
+            && (a.credential || a.persisted)
+        {
             1.0
         } else if a.risky() || a.watch_ioc {
             4.0

@@ -1,8 +1,8 @@
 # Quiet Shield v1 (Session 9 — Phase 1) — Scientific Lab Notebook
 
 - **Branch:** `research/quiet-shield-v1`
-- **Status:** `RUNNING` — Phase 5 · H7 Hardening Verified (M6=100.00%, 486 Rust/eBPF PASS) -> Launching Law 5 Unseen Generalization Audit
-- **Started:** 2026-12-27 04:51:16 UTC · **Last Updated:** 2026-12-27 07:09:54 UTC
+- **Status:** `RUNNING` — Phase 5 · Law 5 R2 Closed 10/11 RCs & Found 7 Edge-Case RCs (RC-12..RC-18) -> Executing H8 Hardening
+- **Started:** 2026-12-27 04:51:16 UTC · **Last Updated:** 2026-12-27 07:35:38 UTC
 - **Secure VM Lab:** `ACTIVE` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust 1.95 / Clang 18 eBPF Lab (hearthav-lab:phase3), runs: 8)
 
 ## Headline Phase 1 Asymmetric Closure, Zero-Friction UX & Battery KPI Progression
@@ -28,7 +28,8 @@
 | **H4** | S9-C1 | **REJECTED** | `research/quiet-shield-v1` | `—` | Naive Global Fail-Closed on Any Telemetry Drop + Uncorroborated Single-Plane Sever (M3) |
 | **H5** | S9-C2 | **REVISED** | `research/qs9/stream-1ab` | `8398c5ef` | Workstreams 1A + 1B: Zero-Oracle Honeychecker, Kerckhoffs Mimicry & Authenticated Healing |
 | **H6** | S9-C3 | **REVISED** | `research/qs9/stream-1cde` | `—` | Workstreams 1C + 1D + 1E: 8-Cue Wiring, Non-MEMFD Sever, Space-Saving Flood Backpressure & Quiet Shield Default |
-| **H7** | S9-C5 | **TESTING** | `research/quiet-shield-v1` | `—` | Blue-Team Root-Cause Remediation of All 11 Law 4 Red-Team Findings (RC-01..RC-11) |
+| **H7** | S9-C5 | **REVISED** | `research/quiet-shield-v1` | `—` | Blue-Team Root-Cause Remediation of All 11 Law 4 Red-Team Findings (RC-01..RC-11) |
+| **H8** | S9-C6 | **ACTIVE** | `research/quiet-shield-v1` | `—` | Law 5 Generalization Hardening: Close RC-12..RC-18 & Re-Close RC-06 for Unconditional ACCEPT |
 
 ### H1 — Quantify Honest Unmodified Phase 1 Baseline (M0) in Air-Gapped KVM (`ACCEPTED`)
 - **Cycle:** S9-C0 · **Owner:** Corpus & Baseline Scientist · **Branch:** `research/quiet-shield-v1` · **Commit:** `pending`
@@ -78,13 +79,21 @@
 - **Acceptance Criteria:** MWER == 100%, TKCR == 100%, QSDP == 100%, BEEP >= 98%, BTFR == 0.00%, Overall >= 99.5%, cargo test/clippy/doc + gen_docs --check + check-source PASS.
 - **Conclusion:** REVISED after Law 4 Red-Team Audit (verdict=REVISE, 0/240 SHA-256 overlap): Stream 1C+1D+1E passed 100% of self-written M5 probes and 10/10 unseen benign twins, but independent Red-Team exposed live bypasses & packaging/UX gaps (RC-06, RC-07 [CRIT], RC-08, RC-09, RC-10). Superseded by H7 root-cause hardening.
 
-### H7 — Blue-Team Root-Cause Remediation of All 11 Law 4 Red-Team Findings (RC-01..RC-11) (`TESTING`)
+### H7 — Blue-Team Root-Cause Remediation of All 11 Law 4 Red-Team Findings (RC-01..RC-11) (`REVISED`)
 - **Cycle:** S9-C5 · **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/quiet-shield-v1` · **Commit:** `pending`
 - **Problem:** Law 4 Red-Team Audit R1 (32 SHA-256-disjoint probes: 22 adversarial, 10 unseen benign twins) returned REVISE with 11 root causes (3 CRIT, 6 HIGH, 1 MED, 1 LOW): RC-01, RC-02, RC-03, RC-04, RC-05, RC-06, RC-07, RC-08, RC-09, RC-10, RC-11.
 - **Hypothesis:** Closing all 11 root causes at the architectural root — STATE_SECRET_COMPONENT (0x103) LSM ancestry for path_link/file_truncate, hardened alerts-v3/apps/immune.sock peer & ledger HMAC + persisted nonces + upper TTL bound, safe fd-pinned ProtectHome healing, bidirectional 8-cue IPC + active watch_iocs + Role::Developer interpreter credential exfil sever, unified UID 1000..65533 across all 21 downstream files, multi-lineage/per-UID flood attribution without victim framing, complete self.bpf.c & protocol==0 wall handling, and Quiet Shield packaging/upgrade/sysctl(ptrace=1,io_uring=1) — will pass 32/32 Law 4 probes, 240/240 M6 corpus (100.00%, BTFR=0.00%), AND earn unconditional ACCEPT in an unseen Law 5 Generalization Red-Team audit.
 - **Null Hypothesis (`H0`):** Hardening RC-01..RC-11 introduces desktop workflow breakage (BTFR > 0%), fails Clang 18 BPF/Clippy/Rustdoc/gen_docs gates, or fails unseen Law 5 Red-Team generalization probes.
 - **Acceptance Criteria:** 32/32 Law 4 probes PASS; 240/240 M6 KVM == 100.00% (BTFR=0.00%); all Rust/Clang-18/C11 LSM/Python tests + gen_docs --check EXIT 0; Law 5 unseen SHA-256-disjoint Red-Team audit returns unconditional ACCEPT.
-- **Conclusion:** TESTING (awaiting Law 5 Unseen Generalization Audit): All 11 Law 4 root causes (RC-01..RC-11) remediated across Streams B1 (31 files) & B2 (41 files). M6 reached Overall=100.0% (BTFR=0.0%, 0 idle wakes/hr, 0.022 J/hr) with 486/486 Rust/Clang-18 eBPF/Clippy/Rustdoc checks and all Python/C11 LSM suites green.
+- **Conclusion:** REVISED after Law 5 Unseen Generalization Audit R2 (verdict=REVISE, 0/272 SHA-256 overlap): 10/11 Law 4 root causes verified CLOSED (RC-01..05, RC-07..11), while unseen generalization probes exposed 7 subtle cross-language/edge-case root causes (RC-12..RC-18, keeping RC-06 OPEN: Python<->Rust wall-cue JSON schema mismatch, >64 KiB environ truncation, ledger MAC replay, curl/wget cred exfil ceiling, UidStorm collateral sever of rsync/thunderbird, installer.py <60000, and setup_core custom sysctl preservation). Superseded by H8.
+
+### H8 — Law 5 Generalization Hardening: Close RC-12..RC-18 & Re-Close RC-06 for Unconditional ACCEPT (`ACTIVE`)
+- **Cycle:** S9-C6 · **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/quiet-shield-v1` · **Commit:** `pending`
+- **Problem:** Law 5 R2 (26 brand-new probes, 0/272 SHA-256 overlap) closed 10/11 Law 4 RCs but found 7 generalization root causes (RC-12, RC-13, RC-14, RC-15, RC-16, RC-17, RC-18): 1 CRIT (RC-14), 4 HIGH (RC-12, RC-13, RC-15, RC-17), 2 MED (RC-16, RC-18).
+- **Hypothesis:** Fixing all 7 generalization findings — fail-closed >64KiB environ + non-symlink parent walk (RC-12), binding mark_false_positive/lineage_id in ledger HMAC + single-use nonce consumption + verified active_containment (RC-13), exact Python<->Rust wall-cue JSON schema parity + b'ok' reply check (RC-14), lowering non-exempt credential-read Transfer sensitivity to 1.0 + elevated_risk for curl/wget credential exfil (RC-15), scoping UidStorm backpressure strictly to risky/unverified/interpreter/credential actors so rsync/thunderbird suffer 0% collateral sever (RC-17), expanding packaging/installer.py:53 to 1000..65533 (RC-16), and preserving custom non-managed sysctl drop-ins + threading quiet_shield_sysctl (RC-18) — achieves 100.00% M6 KVM (BTFR=0.00%), 0 regressions, and unconditional ACCEPT on Law 5 R3.
+- **Null Hypothesis (`H0`):** Remediating RC-12..RC-18 breaks existing tests, introduces false positives on benign desktop workflows, or fails Law 5 R3.
+- **Acceptance Criteria:** All 18 prior RCs (RC-01..RC-18) CLOSED; Law 5 R3 unseen generalization Red-Team audit returns unconditional ACCEPT with 0 broken probes and 0/298+ SHA-256 overlap; M6 KVM == 100.00% (BTFR=0.00%); all Rust/Clang-18/C11/Python/gen_docs green.
+- **Conclusion:** ACTIVE: Applying surgical fixes for RC-12..RC-18 across Rust and Python.
 
 ## Recorded Benchmark Cycles
 
