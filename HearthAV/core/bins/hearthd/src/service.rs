@@ -1907,13 +1907,20 @@ pub(super) fn run() -> Result<()> {
                     );
                 }
                 if !(has_primary_card && c.rule == "fusion.major") {
-                    let mesh_verdict =
+                    let mut mesh_verdict =
                         mesh.ingest_fusion_card_with_path(&c, verified_pkg_path.as_deref());
+                    let cue_lineage = host.wall.remap_fusion_cues_for_wall(
+                        c.uid,
+                        c.pid,
+                        c.start,
+                        c.lineage,
+                        &mut mesh_verdict,
+                    );
                     let cue_ts = if c.ts > 0 { c.ts } else { now() };
                     host.dispatch_mesh_cues(
                         &mut pipeline,
                         Some(c.uid),
-                        c.lineage,
+                        cue_lineage,
                         &mesh_verdict,
                         cue_ts,
                     );

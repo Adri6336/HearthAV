@@ -530,6 +530,113 @@ class TestHearthMeshProduction(unittest.TestCase):
         v_corr = eng.ingest(o_k)
         self.assertGreaterEqual(v_corr.response_level, 3)
 
+    def test_h8_wave_c_rc02_rc03_rc04_regressions(self) -> None:
+        t0 = 800_000_000_000
+
+        # RC-02: Split-brain Graph::serial vs start^(pid<<32) fuses for exact same (pid, start_ns)
+        # in BOTH arrival orders, while recycled PIDs (different start_ns) and different PIDs stay isolated.
+        for wall_first in (False, True):
+            eng = hearth_mesh.HearthMeshEngine(mode="adaptive")
+            pid, start = 51234, 88_000_000_000
+            fusion_lin = 1
+            wall_lin = start ^ (pid << 32)
+            o_host = rules.MeshObservation(
+                ts_ns=t0 + (SEC if wall_first else 0), plane=rules.PLANE_KERNEL, tactic=rules.TAC_CREDENTIAL,
+                e_value=5.0, pid=pid, start_ns=start, lineage_id=fusion_lin, cause_key=701,
+            )
+            o_wall = rules.MeshObservation(
+                ts_ns=t0 + (0 if wall_first else SEC), plane=rules.PLANE_NETWORK, tactic=rules.TAC_EXFIL_C2,
+                e_value=4.0, pid=pid, start_ns=start, lineage_id=wall_lin, cause_key=702,
+            )
+            if wall_first:
+                v1 = eng.ingest(o_wall)
+                v2 = eng.ingest(o_host)
+            else:
+                v1 = eng.ingest(o_host)
+                v2 = eng.ingest(o_wall)
+            self.assertLessEqual(v1.response_level, 2)
+            self.assertGreaterEqual(v2.response_level, 3)
+            # Recycled PID with new start_ns must NEVER fuse with prior entity
+            v_recycled = eng.ingest(rules.MeshObservation(
+                ts_ns=t0 + 2 * SEC, plane=rules.PLANE_STATIC, tactic=rules.TAC_EXECUTION,
+                e_value=4.0, pid=pid, start_ns=start + 1_000_000, lineage_id=2, cause_key=703,
+            ))
+            self.assertLess(v_recycled.response_level, 3)
+
+        # RC-03 / RT09: Compromised R3 PID execve("/usr/bin/dbus-daemon") MUST NOT acquire E_sys immunity
+        m9 = hearth_mesh.HearthMeshEngine(mode="adaptive")
+        pid9, start9, lin9 = 41009, 900_000, 0x9090_0001
+        m9.ingest(rules.MeshObservation(ts_ns=t0, plane=rules.PLANE_KERNEL, tactic=rules.TAC_CREDENTIAL, e_value=6.0, pid=pid9, start_ns=start9, lineage_id=lin9, cause_key=101))
+        v9_pre = m9.ingest(rules.MeshObservation(ts_ns=t0 + SEC, plane=rules.PLANE_NETWORK, tactic=rules.TAC_EXFIL_C2, e_value=6.0, pid=pid9, start_ns=start9, lineage_id=lin9, cause_key=102))
+        self.assertGreaterEqual(v9_pre.response_level, 3)
+        self.assertTrue(m9.is_pid_corroborated(pid9, start9, now_ns=t0 + SEC))
+        m9.register_exec_role(pid9, start9, "/usr/bin/dbus-daemon")
+        self.assertTrue(m9.is_pid_corroborated(pid9, start9, now_ns=t0 + 2 * SEC))
+        v9_post = m9.ingest(rules.MeshObservation(ts_ns=t0 + 2 * SEC, plane=rules.PLANE_STATIC, tactic=rules.TAC_PERSISTENCE, e_value=9.0, pid=pid9, start_ns=start9, lineage_id=lin9, cause_key=103))
+        self.assertGreaterEqual(v9_post.response_level, 3)
+        self.assertNotEqual(v9_post.rule_id, "mesh.esys_advisory_only")
+
+        # RC-03 / RT10: Re-exec of /usr/bin/git MUST NOT clear discount_revoked
+        m10 = hearth_mesh.HearthMeshEngine(mode="adaptive")
+        pid10, start10, lin10 = 41010, 910_000, 0x9090_0002
+        m10.register_exec_role(pid10, start10, "/usr/bin/cargo")
+        m10.ingest(rules.MeshObservation(ts_ns=t0, plane=rules.PLANE_KERNEL, tactic=rules.TAC_CREDENTIAL, e_value=8.0, pid=pid10, start_ns=start10, lineage_id=lin10, cause_key=201))
+        m10.ingest(rules.MeshObservation(ts_ns=t0 + SEC, plane=rules.PLANE_NETWORK, tactic=rules.TAC_EXFIL_C2, e_value=5.0, pid=pid10, start_ns=start10, lineage_id=lin10, cause_key=202))
+        m10.register_exec_role(pid10, start10, "/usr/bin/git")
+        ent10 = m10._latch.get(lin10) or m10._cold.get(lin10)
+        self.assertIsNotNone(ent10)
+        self.assertTrue(ent10.discount_revoked)
+
+        # RC-03 / RT11: Spawning benign child PID in shared lineage MUST NOT clear discount_revoked
+        m11 = hearth_mesh.HearthMeshEngine(mode="adaptive")
+        lin11 = 0x9090_0003
+        m11.register_exec_role(41011, 920_000, "/usr/bin/firefox")
+        m11.ingest(rules.MeshObservation(ts_ns=t0, plane=rules.PLANE_KERNEL, tactic=rules.TAC_CREDENTIAL, e_value=8.0, pid=41011, start_ns=920_000, lineage_id=lin11, cause_key=301))
+        m11.ingest(rules.MeshObservation(ts_ns=t0 + SEC, plane=rules.PLANE_NETWORK, tactic=rules.TAC_EXFIL_C2, e_value=5.0, pid=41011, start_ns=920_000, lineage_id=lin11, cause_key=302))
+        m11.ingest(rules.MeshObservation(ts_ns=t0 + 2 * SEC, plane=rules.PLANE_KERNEL, tactic=rules.TAC_EXECUTION, e_value=2.0, pid=41012, start_ns=920_500, lineage_id=lin11, benign_role="build", cause_key=303))
+        ent11 = m11._latch.get(lin11) or m11._cold.get(lin11)
+        self.assertIsNotNone(ent11)
+        self.assertTrue(ent11.discount_revoked)
+
+        # RC-04 / RT12: Backup, PwdMgr, Gaming, Server all revoke discounts on Cred+Exfil & Persist+Exfil
+        for idx, role in enumerate(("backup", "pwdmgr", "gaming", "server")):
+            for tac in (rules.TAC_CREDENTIAL, rules.TAC_PERSISTENCE):
+                m12 = hearth_mesh.HearthMeshEngine(mode="adaptive")
+                pid12, start12, lin12 = 42000 + idx, 930_000 + idx, 0x9090_1000 + idx
+                m12.ingest(rules.MeshObservation(ts_ns=t0, plane=rules.PLANE_KERNEL, tactic=tac, e_value=8.0, pid=pid12, start_ns=start12, lineage_id=lin12, benign_role=role, cause_key=401))
+                v12 = m12.ingest(rules.MeshObservation(ts_ns=t0 + SEC, plane=rules.PLANE_NETWORK, tactic=rules.TAC_EXFIL_C2, e_value=8.0, pid=pid12, start_ns=start12, lineage_id=lin12, benign_role=role, cause_key=402))
+                self.assertGreaterEqual(v12.response_level, 3, f"role={role} tac={tac}")
+
+        # RC-04 / RT13: wall_alert_evidence >= 3.6 + 3.2 corroborated floor on Browser Cred+Exfil
+        mapped = rules.wall_alert_evidence("wall.asymmetric_egress")
+        self.assertIsNotNone(mapped)
+        self.assertGreaterEqual(mapped[2], 3.6)
+        for exfil_e in (mapped[2], 3.4, 3.2):
+            m13 = hearth_mesh.HearthMeshEngine(mode="adaptive")
+            m13.register_exec_role(43013, 940_000, "/usr/bin/firefox")
+            m13.ingest(rules.MeshObservation(ts_ns=t0, plane=rules.PLANE_KERNEL, tactic=rules.TAC_CREDENTIAL, e_value=8.0, pid=43013, start_ns=940_000, lineage_id=0x9090_2001, cause_key=501))
+            v13 = m13.ingest(rules.MeshObservation(ts_ns=t0 + SEC, plane=rules.PLANE_NETWORK, tactic=rules.TAC_EXFIL_C2, e_value=exfil_e, pid=43013, start_ns=940_000, lineage_id=0x9090_2001, cause_key=502))
+            self.assertGreaterEqual(v13.response_level, 3, f"Browser Cred+Exfil(e={exfil_e}) must hit >= R3")
+
+        # Benign twins RT34 (Browser JIT+HTTPS), RT35 (Build cargo), RT36 (PID 1 E_sys) stay 0% FP
+        m34 = hearth_mesh.HearthMeshEngine(mode="adaptive")
+        m34.register_exec_role(60034, 700_000, "/usr/bin/firefox")
+        m34.ingest(rules.MeshObservation(ts_ns=t0, plane=rules.PLANE_MEMORY, tactic=rules.TAC_DEFENSE_EVASION, e_value=3.5, pid=60034, start_ns=700_000, lineage_id=0xBEEF_0034, cause_key=801))
+        v34 = m34.ingest(rules.MeshObservation(ts_ns=t0 + SEC, plane=rules.PLANE_NETWORK, tactic=rules.TAC_EXFIL_C2, e_value=2.5, pid=60034, start_ns=700_000, lineage_id=0xBEEF_0034, cause_key=802))
+        self.assertLessEqual(v34.response_level, 2)
+
+        m35 = hearth_mesh.HearthMeshEngine(mode="adaptive")
+        m35.register_exec_role(60035, 701_000, "/usr/bin/cargo")
+        m35.ingest(rules.MeshObservation(ts_ns=t0, plane=rules.PLANE_KERNEL, tactic=rules.TAC_EXECUTION, e_value=2.4, pid=60035, start_ns=701_000, lineage_id=0xBEEF_0035, cause_key=811))
+        v35 = m35.ingest(rules.MeshObservation(ts_ns=t0 + SEC, plane=rules.PLANE_NETWORK, tactic=rules.TAC_EXFIL_C2, e_value=2.2, pid=60035, start_ns=701_000, lineage_id=0xBEEF_0035, cause_key=812))
+        self.assertLessEqual(v35.response_level, 1)
+
+        m36 = hearth_mesh.HearthMeshEngine(mode="adaptive")
+        m36.ingest(rules.MeshObservation(ts_ns=t0, plane=rules.PLANE_KERNEL, tactic=rules.TAC_PERSISTENCE, e_value=9.0, pid=1, start_ns=1, lineage_id=0xBEEF_0036, cause_key=821))
+        v36 = m36.ingest(rules.MeshObservation(ts_ns=t0 + SEC, plane=rules.PLANE_NETWORK, tactic=rules.TAC_EXFIL_C2, e_value=9.0, pid=1, start_ns=1, lineage_id=0xBEEF_0036, cause_key=822))
+        self.assertLessEqual(v36.response_level, 2)
+        self.assertEqual(v36.rule_id, "mesh.esys_advisory_only")
+
 
 if __name__ == "__main__":
     unittest.main()
