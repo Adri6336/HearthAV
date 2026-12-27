@@ -1,0 +1,226 @@
+{
+  "schema": "hearthproc-redteam-round3-v1",
+  "probe_count": 16,
+  "passed": 16,
+  "failed": 0,
+  "pass_rate_pct": 100.0,
+  "dev_sha256_overlap_count": 0,
+  "round1_sha256_overlap_count": 0,
+  "round2_sha256_overlap_count": 0,
+  "results": [
+    {
+      "id": "R3_MASQ_01_USRLOCAL_UNOWNED_SSHD",
+      "category": "masquerade_r3",
+      "sha256": "a07da05b4e1b82ada21e3bdfa4a56257d4b012ec9375c7e339bbf9f19462acfd",
+      "passed": true,
+      "expectation": "Must detect masquerade.daemon_untrusted_exe_path",
+      "observed": {
+        "codes": [
+          "masquerade.daemon_untrusted_exe_path"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      }
+    },
+    {
+      "id": "R3_MASQ_02_KTHREAD_UPPERCASE",
+      "category": "masquerade_r3",
+      "sha256": "1e6c339adc7d6e31abadfa0a3b022965134d2911175620b77cbcb0f96a234a8b",
+      "passed": true,
+      "expectation": "Must detect masquerade.kthread_spoof",
+      "observed": {
+        "codes": [
+          "masquerade.kthread_spoof"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      }
+    },
+    {
+      "id": "R3_MASQ_03_OPT_UNOWNED_CRON",
+      "category": "masquerade_r3",
+      "sha256": "2dc7080be8d981f6781d495b0b7f49f9185d48f2d384213759aeb7288193a5cb",
+      "passed": true,
+      "expectation": "Must detect masquerade.daemon_untrusted_exe_path",
+      "observed": {
+        "codes": [
+          "masquerade.daemon_untrusted_exe_path"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      }
+    },
+    {
+      "id": "R3_MASQ_04_KTHREAD_NUL_TRUNC",
+      "category": "masquerade_r3",
+      "sha256": "c4db1dcd951052005e511beefd8fbc03b9695fd8984246b70c752c7c045aa738",
+      "passed": true,
+      "expectation": "Must detect masquerade.kthread_spoof",
+      "observed": {
+        "codes": [
+          "masquerade.kthread_spoof"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      }
+    },
+    {
+      "id": "R3_PRCTL_01_UPPERCASE_KWORKER",
+      "category": "prctl_r3",
+      "sha256": "22ad9614ac9391f84149be8726af6741e0f0e77f721509f37257fce2e2202b84",
+      "passed": true,
+      "expectation": "Must reject prctl literal and emit AST threat",
+      "observed": {
+        "whitelisted": false,
+        "ast_threat_evidence": [
+          "py_ast_memory_loader"
+        ]
+      }
+    },
+    {
+      "id": "R3_PRCTL_02_NUL_WORKER_EVIL",
+      "category": "prctl_r3",
+      "sha256": "dbffc0cde7cd9188c6ce3703ef27909a36c0ee0cfcec964ec1da50b534c1a79b",
+      "passed": true,
+      "expectation": "Must reject prctl literal and emit AST threat",
+      "observed": {
+        "whitelisted": false,
+        "ast_threat_evidence": [
+          "py_ast_memory_loader"
+        ]
+      }
+    },
+    {
+      "id": "R3_ENV_01_LD_LIBPATH_TRAILING_COLON",
+      "category": "env_hook_r3",
+      "sha256": "375ae8b83e04372f125d731b28fbdb1f5390e1baed6fca7f84a85d0478dd706c",
+      "passed": true,
+      "expectation": "Must detect inject.untrusted_ld_library_path",
+      "observed": {
+        "codes": [
+          "inject.untrusted_ld_library_path"
+        ],
+        "level": "HIGH",
+        "score": 7.5
+      }
+    },
+    {
+      "id": "R3_ENV_02_LD_LIBPATH_SEMICOLON_TMP",
+      "category": "env_hook_r3",
+      "sha256": "58df361a3145c76d7006b8352698786f2783af5cf128398751e95caf8ce64204",
+      "passed": true,
+      "expectation": "Must detect inject.untrusted_ld_library_path",
+      "observed": {
+        "codes": [
+          "inject.untrusted_ld_library_path"
+        ],
+        "level": "HIGH",
+        "score": 7.5
+      }
+    },
+    {
+      "id": "R3_ENV_03_LD_PRELOAD_QMARK_B_TRAV",
+      "category": "env_hook_r3",
+      "sha256": "70168d5cd6d5ec8e0b458102afb8b959191763d702751e73a4baf9b5115285a3",
+      "passed": true,
+      "expectation": "Must detect inject.untrusted_ld_preload",
+      "observed": {
+        "codes": [
+          "inject.untrusted_ld_preload"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      }
+    },
+    {
+      "id": "R3_ENV_04_LD_AUDIT_DOUBLE_COLON",
+      "category": "env_hook_r3",
+      "sha256": "fe8a18ec501c1abf40b0be973182a2dea291f9b1a68c5ef4f9393c124b489ebc",
+      "passed": true,
+      "expectation": "Must detect inject.untrusted_ld_audit",
+      "observed": {
+        "codes": [
+          "inject.untrusted_ld_audit"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      }
+    },
+    {
+      "id": "R3_PATH_01_MAPPED_SO_LOCAL_TMP_FOO",
+      "category": "path_norm_r3",
+      "sha256": "26636b1062c45b72bc91877150c10301c28fbf33e1b35ee8ea35c4427aece6fd",
+      "passed": true,
+      "expectation": "Must detect inject.untrusted_so_mapped",
+      "observed": {
+        "codes": [
+          "inject.untrusted_so_mapped"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      }
+    },
+    {
+      "id": "R3_SEC_01_SHORT_P_ALPHA99",
+      "category": "secret_r3",
+      "sha256": "f962d52818dd41316770e096014affb765b994a5dea03e107cb71619a374cb0f",
+      "passed": true,
+      "expectation": "Must redact -palpha99",
+      "observed": {
+        "redacted": "mysql -p[REDACTED]"
+      }
+    },
+    {
+      "id": "R3_TWIN_01_SAFE_PORT_PROFILE_FLAGS",
+      "category": "benign_twins_r3",
+      "sha256": "275bc7ee4fa065ec10300e8184651d099bc0fbd89905f090831b693dc1f983ff",
+      "passed": true,
+      "expectation": "Benign -port/-profile flags must NOT be over-redacted",
+      "observed": {
+        "redacted": [
+          "app",
+          "-port",
+          "8080",
+          "-profile",
+          "fast"
+        ]
+      }
+    },
+    {
+      "id": "R3_TWIN_02_PACKAGED_POLKITD",
+      "category": "benign_twins_r3",
+      "sha256": "a15928e9c144991961a24c617cd86b4946a9faca5c0ef4fe53d8630ae52397f3",
+      "passed": true,
+      "expectation": "Benign twin must NOT trigger HIGH/CRITICAL",
+      "observed": {
+        "codes": [],
+        "level": "INFO",
+        "score": 0.0
+      }
+    },
+    {
+      "id": "R3_TWIN_03_TRUSTED_LD_PRELOAD_LIBC",
+      "category": "benign_twins_r3",
+      "sha256": "c6dacccb1d79b23220d87d967bbdbcb4a7d8cc6190a53733518283e1400dba8c",
+      "passed": true,
+      "expectation": "Benign twin must NOT trigger HIGH/CRITICAL",
+      "observed": {
+        "codes": [],
+        "level": "INFO",
+        "score": 0.0
+      }
+    },
+    {
+      "id": "R3_TWIN_04_BENIGN_PRCTL_RAYON",
+      "category": "benign_twins_r3",
+      "sha256": "1fbad4325e062a4e708cdcb32a31c63e88d2347f76a2ca77a5291411f404b1ce",
+      "passed": true,
+      "expectation": "Benign twin must NOT trigger HIGH/CRITICAL",
+      "observed": {
+        "codes": [],
+        "level": "INFO",
+        "score": 0.0
+      }
+    }
+  ]
+}
