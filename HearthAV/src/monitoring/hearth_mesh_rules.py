@@ -598,3 +598,42 @@ def scoped_heal_writable(
         home_root / ".bashrc",
     )
     return any(_path_is_writable_mount(p, statvfs_fn=statvfs_fn) for p in heal_targets)
+
+
+def wall_alert_evidence(rule_id: str) -> tuple[str, str, float, str] | None:
+    """Map a wall.*/fw.* alert rule to (plane, tactic, e_value, edge_kind) with anti-echo parity."""
+    if rule_id in ("wall.mesh_egress_hold", "wall.mesh_egress_scrutiny", "wall.mesh_watch_ioc"):
+        return None
+    if rule_id == "wall.agentic_turn_taking":
+        return (PLANE_NETWORK, TAC_EXFIL_C2, 4.0, "")
+    inbound = rule_id.startswith("wall.inbound.")
+    ev = (
+        5.4
+        if rule_id == "fw.feed"
+        else (5.2 if ("blocked" in rule_id or "isolated" in rule_id or inbound) else 3.4)
+    )
+    return (
+        PLANE_NETWORK,
+        TAC_INITIAL_ACCESS if inbound else TAC_EXFIL_C2,
+        ev,
+        "inbound_srv" if inbound else "",
+    )
+
+
+def sanitize_alert_role(benign_role: str, exe: str, pid: int, read_proc_exe_fn: Any) -> str:
+    """Resolve an alert's benign/E_sys role while rejecting spoofed inline E_sys assertions."""
+    if benign_role in ESYS_PROTECTED_ROLES:
+        if pid == 1:
+            return "esys"
+        verified_exe = classify_verified_benign_role(exe) if exe else ""
+        if verified_exe == "esys":
+            return "esys"
+        if not exe and pid > 1 and classify_verified_benign_role(read_proc_exe_fn(pid)) == "esys":
+            return "esys"
+        return ""
+    role = benign_role if benign_role in ROLE_DISCOUNT else ""
+    if not role and exe:
+        role = classify_verified_benign_role(exe)
+    if not role and pid > 1:
+        role = classify_verified_benign_role(read_proc_exe_fn(pid))
+    return role

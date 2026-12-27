@@ -1796,12 +1796,12 @@
           },
           {
             "file": "src/audit_policy/audit.py",
-            "line": 387,
+            "line": 388,
             "symbol": "audit.query"
           },
           {
             "file": "src/audit_policy/audit.py",
-            "line": 528,
+            "line": 529,
             "symbol": "audit.invoke"
           }
         ],
@@ -2219,8 +2219,12 @@
         "privilege": "see handler"
       },
       {
-        "pattern": "[\"unlock\",\"--reason\",\"upgrade\",\"--signed\",\"-\"]",
-        "privilege": "root (`admin` IPC)"
+        "pattern": "[\"unlock\",\"--reason\",reason]",
+        "privilege": "see handler"
+      },
+      {
+        "pattern": "[\"unlock\",\"--reason\",reason,\"--signed\",src]",
+        "privilege": "see handler"
       },
       {
         "pattern": "[\"run\",\"--zone\",\"offline\",project,\"--\",command,rest @ ..]",
@@ -2385,16 +2389,16 @@
       "mod_total": 158,
       "pub_cls_doc": 98,
       "pub_cls_total": 206,
-      "pub_fn_doc": 743,
-      "pub_fn_total": 1997
+      "pub_fn_doc": 745,
+      "pub_fn_total": 1999
     },
     "python_modules": 158,
     "python_tests": 140,
     "rust_docstrings": {
-      "pub_doc": 1104,
-      "pub_total": 2120,
+      "pub_doc": 1106,
+      "pub_total": 2122,
       "rs_files": 210,
-      "rs_loc": 142403,
+      "rs_loc": 142646,
       "rs_mod_doc": 190
     },
     "rust_members": 24,
@@ -2561,7 +2565,7 @@
         "preservation",
         "scanner"
       ],
-      "loc": 703,
+      "loc": 723,
       "long_functions": [],
       "name": "audit",
       "path": "HearthAV/src/audit_policy/audit.py",
@@ -2674,7 +2678,7 @@
         "ssh_sk_migrate"
       ],
       "imports": [],
-      "loc": 1132,
+      "loc": 1133,
       "long_functions": [],
       "name": "authority_gate",
       "path": "HearthAV/src/audit_policy/authority_gate.py",
@@ -4039,7 +4043,7 @@
         "hi_bindings",
         "self_identity"
       ],
-      "loc": 1178,
+      "loc": 1183,
       "long_functions": [],
       "name": "hearth_immune_ipc",
       "path": "HearthAV/src/immune/hearth_immune_ipc.py",
@@ -4218,7 +4222,7 @@
       "imports": [
         "hearth_mesh_rules"
       ],
-      "loc": 1970,
+      "loc": 1983,
       "long_functions": [],
       "name": "hearth_mesh",
       "path": "HearthAV/src/monitoring/hearth_mesh.py",
@@ -4243,12 +4247,12 @@
         "hearth_mesh"
       ],
       "imports": [],
-      "loc": 600,
+      "loc": 639,
       "long_functions": [],
       "name": "hearth_mesh_rules",
       "path": "HearthAV/src/monitoring/hearth_mesh_rules.py",
       "public_classes": 3,
-      "public_functions": 12,
+      "public_functions": 14,
       "rel": "src/monitoring/hearth_mesh_rules.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -7550,7 +7554,7 @@
         "authority_gate",
         "self_identity"
       ],
-      "loc": 653,
+      "loc": 667,
       "long_functions": [],
       "name": "ssh_sk_migrate",
       "path": "HearthAV/src/audit_policy/ssh_sk_migrate.py",
@@ -9352,48 +9356,43 @@
       "references": [
         {
           "kind": "module",
-          "line": 13,
+          "line": 14,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "module",
-          "line": 14,
+          "line": 15,
           "target": "src/audit_policy/authority_gate.py"
         },
         {
           "kind": "module",
-          "line": 15,
+          "line": 16,
           "target": "src/monitoring/mountpolicy.py"
         },
         {
           "kind": "module",
-          "line": 16,
+          "line": 17,
           "target": "src/monitoring/preservation.py"
         },
         {
           "kind": "module",
-          "line": 17,
+          "line": 18,
           "target": "src/audit_policy/decisions.py"
         },
         {
           "kind": "module",
-          "line": 18,
+          "line": 19,
           "target": "src/audit_policy/ledger.py"
         },
         {
           "kind": "module",
-          "line": 19,
+          "line": 20,
           "target": "src/audit_policy/guard.py"
         },
         {
           "kind": "module",
-          "line": 20,
-          "target": "src/audit_policy/alert_rules.py"
-        },
-        {
-          "kind": "module",
           "line": 21,
-          "target": "src/audit_policy/audit_records.py"
+          "target": "src/audit_policy/alert_rules.py"
         },
         {
           "kind": "module",
@@ -9402,27 +9401,32 @@
         },
         {
           "kind": "module",
-          "line": 44,
+          "line": 23,
+          "target": "src/audit_policy/audit_records.py"
+        },
+        {
+          "kind": "module",
+          "line": 45,
           "target": "src/audit_policy/core_alerts.py"
         },
         {
           "kind": "deferred",
-          "line": 48,
+          "line": 49,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 80,
+          "line": 81,
           "target": "src/desktop_ui/notify.py"
         },
         {
           "kind": "deferred",
-          "line": 81,
+          "line": 82,
           "target": "src/audit_policy/preferences.py"
         },
         {
           "kind": "deferred",
-          "line": 555,
+          "line": 575,
           "target": "src/audit_policy/events.py"
         }
       ],
@@ -13224,7 +13228,7 @@
         },
         {
           "kind": "subprocess",
-          "line": 485,
+          "line": 487,
           "target": "hearthav"
         }
       ],
@@ -18755,7 +18759,7 @@
           "path": "HearthAV/core/bins/hearth-ctl/src/delivery.rs"
         },
         {
-          "loc": 416,
+          "loc": 388,
           "path": "HearthAV/core/bins/hearth-ctl/src/main.rs"
         },
         {
@@ -18768,7 +18772,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 1526,
+      "loc": 1498,
       "name": "hearth-ctl",
       "path": "HearthAV/core/bins/hearth-ctl",
       "summary": "Administrator and session client for `hearthd` over `SO_PEERCRED`-verified Unix SEQPACKET sockets."
@@ -18909,15 +18913,15 @@
           "path": "HearthAV/core/crates/hearth-fusion/src/lib.rs"
         },
         {
-          "loc": 896,
+          "loc": 912,
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/efuse.rs"
         },
         {
-          "loc": 1717,
+          "loc": 1817,
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/mod.rs"
         },
         {
-          "loc": 1323,
+          "loc": 1434,
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/tests.rs"
         },
         {
@@ -18970,7 +18974,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 12000,
+      "loc": 12227,
       "name": "hearth-fusion",
       "path": "HearthAV/core/crates/hearth-fusion",
       "summary": "Local, advisory-only evaluation of a single boot's normalized events."
@@ -19752,7 +19756,7 @@
           "path": "HearthAV/core/bins/hearthd/src/wall/tests.rs"
         },
         {
-          "loc": 1518,
+          "loc": 1562,
           "path": "HearthAV/core/bins/hearthd/src/wall.rs"
         },
         {
@@ -19765,7 +19769,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 11811,
+      "loc": 11855,
       "name": "hearthd",
       "path": "HearthAV/core/bins/hearthd",
       "summary": "Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI."

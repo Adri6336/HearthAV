@@ -62,7 +62,8 @@ Extracted statically from [`HearthAV/hearthav`](../../hearthav), [`HearthAV/core
 | `["terminate",peer]` | root (`admin` IPC) |
 | `["end-preview"]` | root (`admin` IPC) |
 | `["transition-request","--next",next]` | see handler |
-| `["unlock","--reason","upgrade","--signed","-"]` | root (`admin` IPC) |
+| `["unlock","--reason",reason]` | see handler |
+| `["unlock","--reason",reason,"--signed",src]` | see handler |
 | `["run","--zone","offline",project,"--",command,rest @ ..]` | see handler |
 | `["run","--zone",kind @ ("dev"\|"agent"),rest @ ..]` | see handler |
 

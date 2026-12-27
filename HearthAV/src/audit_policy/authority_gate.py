@@ -626,6 +626,7 @@ def detect_fido2_devices(sysfs_hidraw: Path = Path("/sys/class/hidraw")) -> list
 # Local-Console Polkit Fallback (Non-Cached, 3-Tuple PID+StartTicks+UID)
 # ---------------------------------------------------------------------------
 def _proc_start_ticks(pid: int) -> int | None:
+    """Read Linux `/proc/<pid>/stat` field 22 (`starttime`) for PID-reuse-safe 3-tuple binding."""
     if type(pid) is not int or pid <= 0:
         return None
     try:

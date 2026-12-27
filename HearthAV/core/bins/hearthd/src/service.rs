@@ -2001,7 +2001,7 @@ pub(super) fn run() -> Result<()> {
                 }
             }
         }
-        dirty |= host.run_wall(samples, &mut ledger_limiter)?;
+        dirty |= host.run_wall(samples, &mut ledger_limiter, &mut mesh, &mut pipeline)?;
         dirty |= host.run_wall_xdp(xdp_samples, &mut ledger_limiter)?;
         host.signal_gate_health();
     }

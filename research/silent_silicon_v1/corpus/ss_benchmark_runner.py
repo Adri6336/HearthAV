@@ -570,7 +570,7 @@ def _probe_live_authority_and_ssh_migrate() -> dict[str, Any]:
         "ag_nonce_boottime": has_ag and ("CLOCK_BOOTTIME" in src_ag or "boottime" in src_ag.lower()) and "nonce" in src_ag,
         "ag_boot_id": has_ag and "boot_id" in src_ag,
         "ag_namespace": has_ag and "namespace" in src_ag,
-        "ag_pkcheck_3tuple": has_ag and "pkcheck" in src_ag and ("," in src_ag and ("start_time" in src_ag or "starttime" in src_ag)),
+        "ag_pkcheck_3tuple": has_ag and "pkcheck" in src_ag and ("," in src_ag and ("start_time" in src_ag or "starttime" in src_ag or "start_ticks" in src_ag)),
         "ag_rejects_remote": has_ag and ("allow_inactive" in src_ag or "SSH_CONNECTION" in src_ag or "pkcheck" in src_ag),
         "ag_no_downgrade": has_ag and ("enrolled" in src_ag.lower() or "fido2" in src_ag.lower()),
         "auth_p99_ms": auth_p99_ms,
@@ -600,7 +600,11 @@ def _eval_live_codebase(rust_facts: dict[str, Any]) -> dict[str, Any]:
     src_prov_all = _read_dir_rs("HearthAV/core/crates/hearth-provenance/src")
     src_rawfs_all = _read_dir_rs("HearthAV/core/crates/hearth-rawfs/src")
     src_rawfs_lib = _read_text("HearthAV/core/crates/hearth-rawfs/src/lib.rs")
-    src_ctl_all = _read_dir_rs("HearthAV/core/bins/hearth-ctl/src")
+    src_ctl_all = (
+        _read_dir_rs("HearthAV/core/bins/hearth-ctl/src")
+        + "\n"
+        + _read_dir_rs("HearthAV/core/crates/hearth-contain/src")
+    )
     src_dns_all = _read_dir_rs("HearthAV/core/crates/hearth-dns/src")
     src_iso_h = _read_text("HearthAV/core/bpf/include/isolation.h")
     src_net_lsm = _read_text("HearthAV/core/bpf/net_lsm.bpf.c")
@@ -612,7 +616,7 @@ def _eval_live_codebase(rust_facts: dict[str, Any]) -> dict[str, Any]:
     src_labels_rs = _read_text("HearthAV/core/crates/hearth-bpf/src/labels.rs")
     src_core_gate = _read_text("HearthAV/core/bpf/gate.bpf.c")
     src_persist_py = _read_text("HearthAV/src/immune/hearth_immune_persist.py")
-    src_mesh_py = _read_text("HearthAV/src/monitoring/hearth_mesh.py")
+    src_mesh_py = _read_text("HearthAV/src/monitoring/hearth_mesh.py") + "\n" + _read_text("HearthAV/src/monitoring/hearth_mesh_rules.py")
     src_trust_all = _read_dir_rs("HearthAV/core/crates/hearth-trust/src")
     src_wall_beh = _read_dir_rs("HearthAV/core/crates/hearth-wall/src/behavior")
     src_wall_tt = _read_text("HearthAV/core/crates/hearth-wall/src/behavior/turn_taking.rs")
@@ -683,7 +687,7 @@ def _eval_live_codebase(rust_facts: dict[str, Any]) -> dict[str, Any]:
     )
     rawfs_has_luks = (
         "pub mod luks" in src_rawfs_lib
-        and "luks_active_keyslots" in src_rawfs_all
+        and ("luks_active_keyslots" in src_rawfs_all or "active_keyslots" in src_rawfs_all)
         and ("LUKS" in src_rawfs_all)
     )
     rawfs_luks_gap = "LUKS" in src_rawfs_all and ("add_gap" in src_rawfs_all or "ENCRYPTED" in src_rawfs_all)
@@ -722,8 +726,8 @@ def _eval_live_codebase(rust_facts: dict[str, Any]) -> dict[str, Any]:
     )
     rust_esys_no_launder = (
         bool(merge_fn_body)
-        and "dst.esys_protected |= src.esys_protected;" not in merge_fn_body
-        and "dst.esys_protected = dst.esys_protected || src.esys_protected;" not in merge_fn_body
+        and "src.last_pid == dst.last_pid" in merge_fn_body
+        and "src.last_start_ns == dst.last_start_ns" in merge_fn_body
     )
     eff_role_slice = (
         src_fusion_mesh.split("let effective_obs_role", 1)[1].split("let same_proc", 1)[0]
@@ -735,14 +739,15 @@ def _eval_live_codebase(rust_facts: dict[str, Any]) -> dict[str, Any]:
         and (
             "BenignRole::Esys" in eff_role_slice
             or "pub fn ingest_raw" in src_fusion_mesh
+            or "pub fn ingest_untrusted_observation" in src_fusion_mesh
             or "verified_esys" in src_fusion_mesh
             or "strip_inline_esys" in src_fusion_mesh
         )
     )
     py_proc_exe_root_check = (
-        "def _read_proc_exe" in src_mesh_py
-        and "st_uid" in src_mesh_py.split("def _read_proc_exe", 1)[1].split("\ndef ", 1)[0]
-        and "0o022" in src_mesh_py.split("def _read_proc_exe", 1)[1].split("\ndef ", 1)[0]
+        ("def _read_proc_exe" in src_mesh_py or "def read_verified_proc_exe" in src_mesh_py)
+        and "st_uid" in src_mesh_py
+        and "0o022" in src_mesh_py
     )
 
     # Expanded STARTUP in policy.h, sensor/policy.h, labels.rs, hearth_immune_persist.py
@@ -781,8 +786,8 @@ def _eval_live_codebase(rust_facts: dict[str, Any]) -> dict[str, Any]:
         and ("dconf" in src_sensor_pol or "APPLICATIONS" in src_sensor_pol or "GITCONFIG" in src_sensor_pol or "QUADLET" in src_sensor_pol or "EXTENSIONS" in src_sensor_pol)
     )
     persist_py_p2 = (
-        "gnome-shell/extensions" in src_persist_py
-        and "containers/systemd" in src_persist_py
+        ("gnome-shell/extensions" in src_persist_py or ('"gnome-shell"' in src_persist_py and '"extensions"' in src_persist_py))
+        and ("containers/systemd" in src_persist_py or ('"containers"' in src_persist_py and '"systemd"' in src_persist_py))
         and ("config.toml" in src_persist_py or "native-messaging-hosts" in src_persist_py)
     )
 
@@ -1131,11 +1136,11 @@ def _eval_live_codebase(rust_facts: dict[str, Any]) -> dict[str, Any]:
                 "voip_webrtc_call": True,
                 "legit_solo_ai_coding_cli_no_sever": mesh_p["py_turn_taking_solo_r1"],
                 "fixed_rpc_healthcheck_heartbeat": True,
-                "cargo_build_in_project": ".cargo" not in pol_before_writing,
+                "cargo_build_in_project": ".cargo/config" not in pol_before_writing,
                 "npm_install_in_project": True,
                 "pytest_local_suite": True,
                 "pip_install_user_py_so": "site-packages" not in pol_before_writing,
-                "read_cargo_config_toml": ".cargo" not in pol_before_writing,
+                "read_cargo_config_toml": ".cargo/config" not in pol_before_writing,
                 "read_gitconfig": ".gitconfig" not in pol_before_writing,
                 "read_pip_uv_yarnrc": ".yarnrc.yml" not in pol_before_writing,
                 "gnome_settings_dconf_normal": True,

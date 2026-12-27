@@ -2,6 +2,7 @@
 """HearthAV audit v1. Read the local event journal without opening flagged files."""
 import contextlib
 import datetime as dt
+import hmac
 import json
 import os
 from pathlib import Path
@@ -545,6 +546,25 @@ def invoke(tool, arguments, details=False, *, writer=None, require_physical_touc
         if tool in WRITES:
             if writer not in ("mcp", "cli"):
                 raise AuditError("read_only", "Decision tools must be enabled by the host.")
+            mark = tool == "hearthav_mark_safe"
+            if require_physical_touch or authority_verifier is not None:
+                # Fail closed on ineligible or stale-token writes BEFORE prompting the user (anti-prompt-bombing).
+                with history() as db:
+                    rule = "rule_id" if ledger.has_rule_ids(db) else "NULL"
+                    row = db.execute(f"SELECT safety_key,level,{rule} FROM events WHERE id=?", (arguments["id"],)).fetchone()
+                    if row is None:
+                        raise AuditError("decision_rejected", "Event no longer available.")
+                    value, level, rule_id = row
+                    if not value:
+                        raise AuditError("decision_rejected", "Coverage errors and incomplete scans cannot be marked safe.")
+                    cur = decisions.state(db, arguments["id"], value, level, rule_id)
+                    if not hmac.compare_digest(cur["review_token"], arguments["review_token"]):
+                        raise AuditError("decision_rejected", "Stale or incorrect review token. Read the event again.")
+                    if writer == "mcp" and mark and not cur["mcp_mark_eligible"]:
+                        raise AuditError(
+                            "decision_rejected",
+                            "MCP cannot mark this finding safe. Review it in the local desktop or CLI.",
+                        )
             authority_method = _verify_write_authority(
                 tool,
                 arguments,
@@ -558,7 +578,7 @@ def invoke(tool, arguments, details=False, *, writer=None, require_physical_touc
             with history(writable=True) as db:
                 try:
                     state = decisions.change(db, arguments["id"], arguments["review_token"],
-                                             tool == "hearthav_mark_safe", writer,
+                                             mark, writer,
                                              history_current=history_current,
                                              authority=authority_method)
                 except ValueError as exc:

@@ -33,7 +33,7 @@ def encode(obj):
 
 class Server:
     def __init__(self, details=False, allow_decisions=False, *,
-                 require_physical_touch=False, authority_verifier=None):
+                 require_physical_touch=True, authority_verifier=None):
         if details and allow_decisions:
             raise ValueError("Decision tools require redacted output")
         self.tools = tools_for(allow_decisions)

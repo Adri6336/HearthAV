@@ -439,7 +439,7 @@ class Audit(unittest.TestCase):
         with patch.dict(core_alerts.UNIFIED, wording), patch.object(core_alerts.time, "monotonic_ns", return_value=100), \
                 patch.object(core_alerts, "unified_snapshot", return_value=status):
             core_alerts.Unified().poll(self.log.emit)
-        writer = m.Server(allow_decisions=True)
+        writer = m.Server(allow_decisions=True, authority_verifier=lambda *_a: True)
         writer.handle(packet("initialize", {"protocolVersion": "2025-11-25"}))
         for ident, rule in enumerate(rules, 6):
             with self.subTest(rule=rule):

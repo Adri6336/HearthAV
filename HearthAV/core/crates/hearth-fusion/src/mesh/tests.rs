@@ -1144,7 +1144,7 @@ fn h13_law5d_rc34_to_rc36_regressions() {
 }
 
 #[test]
-fn s10_benign_role_discount_revocation_and_esys_hardening() {
+fn s10_benign_role_discount_revoked_and_esys_hardening() {
     let t0 = 150_000 * SECOND;
 
     // 0 B RAM delta check: EntityState tail-padding fits discount_revoked cleanly <= 512 KiB.
@@ -1320,4 +1320,115 @@ fn s10_benign_role_discount_revocation_and_esys_hardening() {
     MeshEngine::merge_entity_into(&src, &mut dst_match, t0);
     assert!(dst_match.esys_protected);
     assert!(dst_match.discount_revoked);
+}
+
+#[test]
+fn s10_ingest_wall_decision_and_untrusted_esys_strip() {
+    const NS_SEC: u64 = 1_000_000_000;
+    let t0 = 600 * NS_SEC;
+    let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::AcPower);
+
+    // 1. Anti-echo: mesh-originated wall cues never loop back into Mesh.
+    assert!(eng
+        .ingest_wall_decision("wall.mesh_egress_hold", 5001, 10, 5001, t0, None, None)
+        .is_none());
+    assert!(eng
+        .ingest_wall_decision("wall.mesh_egress_scrutiny", 5001, 10, 5001, t0, None, None)
+        .is_none());
+
+    // 2. Solo wall.agentic_turn_taking stays advisory (<= R1) so benign AI CLIs never sever.
+    let Some(v_solo) = eng.ingest_wall_decision(
+        "wall.agentic_turn_taking",
+        5002,
+        20,
+        5002,
+        t0,
+        Some(4.0),
+        None,
+    ) else {
+        panic!("turn-taking decision should ingest");
+    };
+    assert!(v_solo.response_level <= 1, "solo turn-taking must stay <= R1");
+
+    // 3. Corroborated with an orthogonal Kernel credential event -> R3!
+    let v_corr = eng.ingest(&MeshObservation {
+        ts_ns: t0 + NS_SEC,
+        plane: Plane::Kernel,
+        tactic: Tactic::Credential,
+        e_value: 5.0,
+        pid: 5002,
+        start_ns: 20,
+        lineage_id: 5002,
+        cause_key: 0x5002_0001,
+        independent_physical: true,
+        ..Default::default()
+    });
+    assert!(v_corr.response_level >= 3, "turn-taking + Kernel cred must reach >= R3");
+
+    // 4. Third-plane compromise on BenignRole::Build with wall.agentic_turn_taking (e >= 3.5).
+    let mut eng3 = MeshEngine::new(MeshMode::Adaptive, MeshPower::AcPower);
+    eng3.register_exec_role(5003, 30, "/usr/bin/cargo");
+    eng3.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Static,
+        tactic: Tactic::Execution,
+        e_value: 4.0,
+        pid: 5003,
+        start_ns: 30,
+        lineage_id: 5003,
+        cause_key: 0x5003_0001,
+        ..Default::default()
+    });
+    eng3.ingest(&MeshObservation {
+        ts_ns: t0 + NS_SEC,
+        plane: Plane::Memory,
+        tactic: Tactic::DefenseEvasion,
+        e_value: 4.2,
+        pid: 5003,
+        start_ns: 30,
+        lineage_id: 5003,
+        cause_key: 0x5003_0002,
+        ..Default::default()
+    });
+    let Some(v_3p) = eng3.ingest_wall_decision(
+        "wall.agentic_turn_taking",
+        5003,
+        30,
+        5003,
+        t0 + 2 * NS_SEC,
+        Some(4.0),
+        None,
+    ) else {
+        panic!("turn-taking 3rd plane");
+    };
+    assert!(v_3p.response_level >= 3, "3rd-plane turn-taking must trip R3 on Build role");
+
+    // 5. Untrusted inline BenignRole::Esys is stripped for non-PID-1 unverified actors.
+    let mut eng_u = MeshEngine::new(MeshMode::Adaptive, MeshPower::AcPower);
+    eng_u.ingest_untrusted_observation(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Kernel,
+        tactic: Tactic::Credential,
+        e_value: 5.5,
+        pid: 5004,
+        start_ns: 40,
+        lineage_id: 5004,
+        benign_role: BenignRole::Esys,
+        cause_key: 0x5004_0001,
+        ..Default::default()
+    });
+    let v_u = eng_u.ingest_untrusted_observation(&MeshObservation {
+        ts_ns: t0 + NS_SEC,
+        plane: Plane::Network,
+        tactic: Tactic::ExfilC2,
+        e_value: 5.5,
+        pid: 5004,
+        start_ns: 40,
+        lineage_id: 5004,
+        benign_role: BenignRole::Esys,
+        cause_key: 0x5004_0002,
+        ..Default::default()
+    });
+    assert_ne!(v_u.rule_id, "mesh.esys_advisory_only");
+    assert!(v_u.response_level >= 3);
 }

@@ -1158,9 +1158,14 @@ class AutonomyCircuitBreaker:
             self._persist()
             return self._open
 
-    def reset(self, actor: str = "user") -> None:
+    def reset(self, actor: str = "user", *, authorized: bool = False) -> None:
         _ = actor
         with self._lock:
+            if (self._open or self._m3_events or self._fp_events) and not authorized:
+                raise PermissionError(
+                    "AutonomyCircuitBreaker.reset requires verified human authorization "
+                    "via ImmuneEngine.reset_circuit_breaker()"
+                )
             self._open = False
             self._m3_events.clear()
             self._fp_events.clear()

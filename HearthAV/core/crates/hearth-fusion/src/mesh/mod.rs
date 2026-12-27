@@ -1526,13 +1526,15 @@ impl MeshEngine {
                     && pre_planes >= 1
                     && is_new_plane)
                 || (prior_kernel_cred && is_new_plane));
-        if !ent.discount_revoked && (persist_revoke || cred_exfil_revoke) {
+        let third_plane_compromise = is_new_plane && pre_planes >= 2 && e_raw >= 3.5;
+        let third_plane_revoke =
+            third_plane_compromise && !matches!(role, BenignRole::None | BenignRole::Esys);
+        if !ent.discount_revoked && (persist_revoke || cred_exfil_revoke || third_plane_revoke) {
             ent.discount_revoked = true;
             ent.restore_discounted_evidence(role, ent_ts);
         }
         let mem_bypass = matches!(obs.plane, Plane::Memory)
             && (e_raw >= 7.0 || (e_raw >= 3.5 && !role.is_jit_role()));
-        let third_plane_compromise = is_new_plane && pre_planes >= 2 && e_raw >= 3.5;
         let exempt_from_discount = obs.hard_invariant
             || matches!(obs.plane, Plane::Integrity)
             || (matches!(obs.plane, Plane::Deception) && obs.verified_trap)
@@ -1558,6 +1560,7 @@ impl MeshEngine {
         self.apply_causal_bridges(obs, &mut ent, e_eff, raw_ts, ent_ts);
         let obs_tmask = if e_eff.is_finite()
             && (e_eff.min(efuse::MAX_PLANE_E) >= 2.2
+                || (allow_role_discount && e_raw >= 3.0)
                 || (e_raw >= 3.5 && matches!(obs.tactic, Tactic::Credential | Tactic::ExfilC2)))
         {
             obs.tactic.bit()
@@ -1713,5 +1716,102 @@ impl MeshEngine {
     /// and ingest it cleanly.
     pub fn ingest_fusion_card(&mut self, card: &crate::Card) -> MeshVerdict {
         self.ingest_fusion_card_with_path(card, None)
+    }
+
+    /// Ingest an untrusted observation, stripping inline `BenignRole::Esys` unless `pid == 1`
+    /// or corroborated by kernel-verified `Kind::Exec` provenance (`register_exec_role`).
+    pub fn ingest_untrusted_observation(&mut self, obs: &MeshObservation) -> MeshVerdict {
+        let mut sanitized = *obs;
+        if sanitized.benign_role.is_esys() && sanitized.pid != 1 {
+            let verified = self.lookup_exec_role(sanitized.pid, sanitized.start_ns);
+            sanitized.benign_role = if verified.is_esys() {
+                BenignRole::Esys
+            } else {
+                BenignRole::None
+            };
+        }
+        self.ingest(&sanitized)
+    }
+
+    /// Feed a `hearth-wall` `Decision` directly into `HearthMesh` (`Plane::Network`).
+    ///
+    /// Returns `None` for Mesh-originated egress cues (`wall.mesh_egress_*`) to enforce
+    /// strict anti-echo isolation. `wall.agentic_turn_taking` maps to calibrated
+    /// `e in [3.8, 4.2]` (`Plane::Network`, `Tactic::ExfilC2`) so solo benign AI CLIs
+    /// stay strictly advisory (`<= R1`) while corroborated multi-plane or third-plane
+    /// `BenignRole` compromises escalate cleanly to `>= R3`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn ingest_wall_decision(
+        &mut self,
+        rule: &str,
+        pid: u32,
+        start_ns: u64,
+        lineage_id: u64,
+        ts_ns: u64,
+        e_override: Option<f64>,
+        verified_path: Option<&str>,
+    ) -> Option<MeshVerdict> {
+        if rule.is_empty()
+            || rule == "wall.mesh_egress_hold"
+            || rule == "wall.mesh_egress_scrutiny"
+            || rule == "wall.mesh_watch_ioc"
+        {
+            return None;
+        }
+        let (tactic, e_val, edge_kind) = if rule == "wall.agentic_turn_taking" {
+            let ev = e_override
+                .filter(|v| v.is_finite())
+                .unwrap_or(4.0)
+                .clamp(3.8, 4.2);
+            (Tactic::ExfilC2, ev, EdgeKind::None)
+        } else if rule.starts_with("wall.inbound.") {
+            (Tactic::InitialAccess, 5.2, EdgeKind::InboundSrv)
+        } else if rule == "wall.blocked" || rule == "wall.isolated" {
+            (Tactic::ExfilC2, 5.2, EdgeKind::None)
+        } else if matches!(
+            rule,
+            "wall.asymmetric_egress"
+                | "wall.sustained_egress"
+                | "wall.dns_tunnel"
+                | "wall.interactive_cadence"
+                | "wall.periodic_egress"
+        ) {
+            let ev = e_override
+                .filter(|v| v.is_finite())
+                .unwrap_or(3.8)
+                .clamp(3.2, 5.2);
+            (Tactic::ExfilC2, ev, EdgeKind::None)
+        } else {
+            let ev = e_override
+                .filter(|v| v.is_finite())
+                .unwrap_or(3.4)
+                .clamp(2.0, 5.2);
+            (Tactic::ExfilC2, ev, EdgeKind::None)
+        };
+        let cached_role = self.lookup_exec_role(pid, start_ns);
+        let role = if !matches!(cached_role, BenignRole::None) {
+            cached_role
+        } else {
+            verified_path
+                .map(BenignRole::from_verified_path)
+                .unwrap_or(BenignRole::None)
+        };
+        let obs = MeshObservation {
+            ts_ns,
+            plane: Plane::Network,
+            tactic,
+            e_value: e_val,
+            pid,
+            start_ns,
+            lineage_id,
+            cause_key: (ts_ns / 1_000_000_000)
+                ^ lineage_id.rotate_left(13)
+                ^ u64::from(pid).rotate_left(3),
+            benign_role: role,
+            edge_kind,
+            independent_physical: true,
+            ..MeshObservation::default()
+        };
+        Some(self.ingest(&obs))
     }
 }

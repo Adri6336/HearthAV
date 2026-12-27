@@ -493,6 +493,43 @@ class TestHearthMeshProduction(unittest.TestCase):
         self.assertTrue(dst_same.esys_protected)
         self.assertTrue(dst_same.discount_revoked)
 
+    def test_s10_wall_turn_taking_parity_and_esys_spoof_rejection(self):
+        t0 = 700_000_000_000
+        # 1. Spoofed benign_role='esys' with untrusted /tmp/gnome-shell exe MUST be stripped.
+        spoof = hearth_mesh.observation_from_alert(
+            "sensor.credential_egress",
+            "spoof test",
+            pid=4501,
+            start_ns=12350,
+            lineage_id=4501,
+            exe="/tmp/gnome-shell",
+            benign_role="esys",
+            ts_ns=t0,
+        )
+        self.assertIsNotNone(spoof)
+        self.assertNotEqual(spoof.benign_role, "esys")
+
+        # 2. Anti-echo on wall.mesh_egress_* cues.
+        self.assertIsNone(hearth_mesh.observation_from_alert("wall.mesh_egress_hold", "cue", pid=5001, ts_ns=t0))
+
+        # 3. wall.agentic_turn_taking maps to Network/ExfilC2 e=4.0, solo <= R1, corroborated >= R3.
+        o_tt = hearth_mesh.observation_from_alert(
+            "wall.agentic_turn_taking", "turn-taking", pid=5002, start_ns=20, lineage_id=5002, ts_ns=t0
+        )
+        self.assertIsNotNone(o_tt)
+        self.assertEqual(o_tt.plane, hearth_mesh.PLANE_NETWORK)
+        self.assertEqual(o_tt.tactic, hearth_mesh.TAC_EXFIL_C2)
+        self.assertGreaterEqual(o_tt.e_value, 3.8)
+        self.assertLessEqual(o_tt.e_value, 4.2)
+        eng = hearth_mesh.HearthMeshEngine(mode="adaptive")
+        v_solo = eng.ingest(o_tt)
+        self.assertLessEqual(v_solo.response_level, 1)
+        o_k = hearth_mesh.observation_from_alert(
+            "sensor.credential_egress", "cred", pid=5002, start_ns=20, lineage_id=5002, ts_ns=t0 + 1_000_000_000
+        )
+        v_corr = eng.ingest(o_k)
+        self.assertGreaterEqual(v_corr.response_level, 3)
+
 
 if __name__ == "__main__":
     unittest.main()

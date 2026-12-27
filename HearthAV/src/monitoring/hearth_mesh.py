@@ -108,11 +108,13 @@ from hearth_mesh_rules import (
     read_verified_proc_exe,
     redact_mesh_summary,
     restore_discounted_entity_evidence,
+    sanitize_alert_role,
     sanitize_e_value,
     sanitize_raw_benign_role,
     sanitize_u64,
     scoped_heal_writable,
     should_revoke_benign_discount,
+    wall_alert_evidence,
 )
 
 MAX_COLD_ENTITIES = 176
@@ -1136,11 +1138,17 @@ class HearthMeshEngine:
         log_sum = 0.0
         active: list[str] = []
         live_tactics: set[str] = set()
+        net_c2_strong = False
+        host_compromise_strong = False
         for p_name in _ORDERED_PLANES:
             ev_val, ptactics = ent.plane_effective_e(p_name, mono_ts)
             if ev_val <= 1.15:
                 continue
             live_tactics.update(ptactics)
+            if p_name == PLANE_NETWORK and ev_val >= 3.8 and TAC_EXFIL_C2 in ptactics:
+                net_c2_strong = True
+            if p_name in (PLANE_KERNEL, PLANE_MEMORY, PLANE_DECEPTION) and ev_val >= 3.8:
+                host_compromise_strong = True
             lp = math.log(ev_val)
             if not (p_name == PLANE_INTEGRITY or (p_name == PLANE_DECEPTION and ent.hard_canary)):
                 lp = min(lp, PER_PLANE_LOG_CAP)
@@ -1150,7 +1158,7 @@ class HearthMeshEngine:
         n_planes = len(active)
         n_tactics = len(live_tactics)
         if n_planes >= 2 and n_tactics >= 2:
-            log_sum += 0.30 * min(n_planes - 1, 3) + 0.22 * min(n_tactics - 1, 3)
+            log_sum += 0.30 * min(n_planes - 1, 3) + 0.22 * min(n_tactics - 1, 3) + (0.15 if (net_c2_strong and host_compromise_strong) else 0.0)
         return log_sum, tuple(sorted(active)), n_tactics, live_tactics
 
     def _compute_fusion(self, ent: _EntityState, mono_ts: int) -> tuple[float, tuple[str, ...], int]:
@@ -1460,15 +1468,18 @@ class HearthMeshEngine:
             is_new_plane = obs.plane not in pre_active
             kern_e, kern_tacs = ent.plane_effective_e(PLANE_KERNEL, ent_ts)
             prior_kcred = kern_e >= 2.25 and TAC_CREDENTIAL in kern_tacs
-            if not ent.discount_revoked and should_revoke_benign_discount(
-                role, obs.plane, obs.tactic, e_raw, pre_tactics, pre_planes, is_new_plane, prior_kcred
+            third_plane_compromise = is_new_plane and pre_planes >= 2 and e_raw >= 3.5
+            if not ent.discount_revoked and (
+                should_revoke_benign_discount(
+                    role, obs.plane, obs.tactic, e_raw, pre_tactics, pre_planes, is_new_plane, prior_kcred
+                )
+                or (third_plane_compromise and role in ROLE_DISCOUNT)
             ):
                 ent.discount_revoked = True
                 restore_discounted_entity_evidence(ent, role, ent_ts)
             mem_bypass = obs.plane == PLANE_MEMORY and (
                 e_raw >= 7.0 or (e_raw >= 3.5 and role not in JIT_BENIGN_ROLES)
             )
-            third_plane_compromise = is_new_plane and pre_planes >= 2 and e_raw >= 3.5
             exempt = (
                 obs.hard_invariant
                 or obs.plane == PLANE_INTEGRITY
@@ -1490,7 +1501,11 @@ class HearthMeshEngine:
             obs_tacs = (
                 {obs.tactic}
                 if math.isfinite(e_eff)
-                and (min(e_eff, MAX_PLANE_E) >= 2.2 or (e_raw >= 3.5 and obs.tactic in (TAC_CREDENTIAL, TAC_EXFIL_C2)))
+                and (
+                    min(e_eff, MAX_PLANE_E) >= 2.2
+                    or (allow_role_discount and e_raw >= 3.0)
+                    or (e_raw >= 3.5 and obs.tactic in (TAC_CREDENTIAL, TAC_EXFIL_C2))
+                )
                 else set()
             )
             self._merge_plane_tactics(ent, obs.plane, e_eff, ent_ts, obs.cause_key, obs_tacs)
@@ -1557,11 +1572,7 @@ def observation_from_alert(
     )
     role = ""
     if not target_file_denial:
-        role = benign_role if (benign_role in ROLE_DISCOUNT or benign_role in ESYS_PROTECTED_ROLES) else ""
-        if not role and exe:
-            role = classify_verified_benign_role(exe)
-        if not role and pid > 1:
-            role = classify_verified_benign_role(_read_proc_exe(pid))
+        role = sanitize_alert_role(benign_role, exe, pid, _read_proc_exe)
 
     now = ts_ns if ts_ns is not None else time.monotonic_ns()
     if rule_id in ("coverage.telemetry_loss", "coverage.audit_loss", "coverage.cross_view"):
@@ -1584,7 +1595,7 @@ def observation_from_alert(
             hard_invariant=True, cause_key=keyed_token_u64("rule", f"{rule_id}:{pid}:{now // 1_000_000_000}"),
         )
     if rule_id.startswith("deception."):
-        is_trap = rule_id in ("deception.major", "deception.cred_read", "deception.canary_mutation", "deception.active_trap")
+        is_trap = rule_id in ("deception.major", "deception.cred_read", "deception.canary", "deception.canary_mutation", "deception.active_trap")
         return MeshObservation(
             ts_ns=now, plane=PLANE_DECEPTION, tactic=TAC_CREDENTIAL if "cred" in rule_id else TAC_IMPACT,
             e_value=8.5 if is_trap else 4.2, pid=pid, start_ns=start_ns, lineage_id=lineage_id, benign_role=role,
@@ -1593,12 +1604,14 @@ def observation_from_alert(
             cause_key=keyed_token_u64("decep", f"{rule_id}:{pid}:{now // 1_000_000_000}"),
         )
     if rule_id.startswith(("wall.", "fw.")):
-        inbound = rule_id.startswith("wall.inbound.")
-        ev = 5.4 if rule_id == "fw.feed" else (5.2 if ("blocked" in rule_id or "isolated" in rule_id or inbound) else 3.4)
+        mapped = wall_alert_evidence(rule_id)
+        if mapped is None:
+            return None
+        w_plane, w_tactic, ev, w_edge = mapped
         return MeshObservation(
-            ts_ns=now, plane=PLANE_NETWORK, tactic=TAC_INITIAL_ACCESS if inbound else TAC_EXFIL_C2,
+            ts_ns=now, plane=w_plane, tactic=w_tactic,
             e_value=ev, pid=pid, start_ns=start_ns, lineage_id=lineage_id, benign_role=role,
-            edge_kind="inbound_srv" if inbound else "",
+            edge_kind=w_edge,
             cause_key=keyed_token_u64("wall", f"{rule_id}:{pid}:{now // 1_000_000_000}"),
         )
     if rule_id in ("protect.denied", "protect.quarantine"):

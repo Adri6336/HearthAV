@@ -1572,7 +1572,7 @@ class ImmuneEngine:
         pkcheck_runner: Callable[..., Any] | None = None,
         env: Any = None,
     ) -> bool:
-        """Authenticated, audited reset of an open AutonomyCircuitBreaker."""
+        """Authenticated, audited reset of an open AutonomyCircuitBreaker via authority_gate."""
         clean_reason = str(reason or "manual_reset").strip()[:128]
         if not clean_reason or not clean_reason.isascii():
             return False
@@ -1597,7 +1597,7 @@ class ImmuneEngine:
                 event="immune.unauthorized_reset", reason="physical_touch_required",
             )
             return False
-        self.circuit_breaker.reset(actor=actor)
+        self.circuit_breaker.reset(actor=actor, authorized=True)
         self.ledger.add(
             "circuit_breaker_reset", actor, reason=clean_reason,
             boot_id=_read_boot_id(), reset_nonce=secrets.token_hex(12),

@@ -488,10 +488,11 @@ def archive_legacy_keys(
     state_dirs: tuple[Path, ...] | None = None,
     confirm: bool = False,
     move: bool = False,
+    dry_run: bool = False,
     now_ts: int | None = None,
 ) -> dict[str, Any]:
     """Explicitly archive confirmed legacy keys into a 0700 fsync-safe backup dir (never touches decoys)."""
-    if not confirm:
+    if not confirm and not dry_run:
         raise ValueError("Legacy key archival requires explicit confirmation (confirm=True)")
     if not key_names:
         raise ValueError("Specify at least one legacy key name to archive")
@@ -529,6 +530,17 @@ def archive_legacy_keys(
     while os.path.lexists(backup_dir):
         suffix += 1
         backup_dir = root / f"legacy-backup-{ts}-{suffix}"
+    if dry_run:
+        return {
+            "ok": True,
+            "dry_run": True,
+            "backup_dir": str(backup_dir),
+            "moved": False,
+            "archived": [
+                {"name": src.name, "pub_archived": pub is not None}
+                for src, pub in validated
+            ],
+        }
     old_umask = os.umask(0o077)
     try:
         os.mkdir(backup_dir, 0o700)
@@ -589,6 +601,7 @@ def cli(argv: list[str]) -> int:
     mig_p.add_argument("--archive", nargs="+", default=None, help="explicit legacy key names to archive to 0700 backup dir")
     mig_p.add_argument("--confirm", action="store_true", help="confirm archival of legacy keys")
     mig_p.add_argument("--move", action="store_true", help="move archived keys out of ~/.ssh after fsync-verified copy")
+    mig_p.add_argument("--dry-run", action="store_true", help="preview legacy key archival without modifying ~/.ssh")
     mig_p.add_argument("--json", action="store_true", help="output machine-readable JSON")
 
     args = parser.parse_args(argv)
@@ -638,6 +651,7 @@ def cli(argv: list[str]) -> int:
                 args.archive,
                 confirm=bool(args.confirm),
                 move=bool(args.move),
+                dry_run=bool(args.dry_run),
             )
         if args.json:
             print(json.dumps(report, sort_keys=True, indent=2))

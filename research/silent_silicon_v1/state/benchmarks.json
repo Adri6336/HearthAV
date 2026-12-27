@@ -625,6 +625,70 @@
         }
       },
       "recorded_at": "2026-12-27 13:22:38 UTC"
+    },
+    {
+      "cycle_id": "S10_C2_M4_2AB",
+      "model": "M4",
+      "description": "Air-gapped KVM + Rust 1.95/Clang 18 ablation of Workstreams 2A+2B prior to 2C+2D merge (caught real SZPR_33 esys alert-role spoofing bug, fixed in M5)",
+      "summary": {
+        "silicon_tpm_trust_pct": 89.29,
+        "surgical_zones_persistence_pct": 59.62,
+        "physical_touch_authority_pct": 6.82,
+        "agentic_c2_detection_pct": 0.0,
+        "silent_degradation_compat_pct": 54.17,
+        "battery_energy_efficiency_pct": 73.33,
+        "benign_workflow_fpr_pct": 5.0,
+        "overall_ss_score_pct": 52.31,
+        "idle_wakes_per_hr": 0,
+        "steady_energy_j_hr": 0.04
+      },
+      "energy": {
+        "idle_wakes_per_hr": 0,
+        "steady_energy_j_hr": 0.04,
+        "turn_taking_p99_ms": null,
+        "authority_verify_p99_ms": null,
+        "zone_setup_ms": null,
+        "rawfs_header_parse_ms": null,
+        "turn_taking_mem_kib": 0.0,
+        "entity_state_delta_bytes": 0,
+        "hearth_mesh_mem_kib": 448.0,
+        "hearth_wall_mem_mib": 28.3
+      },
+      "rust_tests_passed": 505,
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM)",
+      "recorded_at": "2026-12-27 14:15:08 UTC"
+    },
+    {
+      "cycle_id": "S10_C3_M5_2ABCD",
+      "model": "M5",
+      "description": "Full integrated Phase 2 (2A+2B+2C+2D) in air-gapped KVM + offline Rust 1.95/Clang 18 (516/516 Rust tests, 10/10 Phase 2 flags, 0 warnings)",
+      "summary": {
+        "silicon_tpm_trust_pct": 100.0,
+        "surgical_zones_persistence_pct": 100.0,
+        "physical_touch_authority_pct": 100.0,
+        "agentic_c2_detection_pct": 100.0,
+        "silent_degradation_compat_pct": 100.0,
+        "battery_energy_efficiency_pct": 100.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "overall_ss_score_pct": 100.0,
+        "idle_wakes_per_hr": 0,
+        "steady_energy_j_hr": 0.115
+      },
+      "energy": {
+        "idle_wakes_per_hr": 0,
+        "steady_energy_j_hr": 0.115,
+        "turn_taking_p99_ms": 0.014,
+        "authority_verify_p99_ms": 0.361,
+        "zone_setup_ms": 5.4,
+        "rawfs_header_parse_ms": 1.8,
+        "turn_taking_mem_kib": 64.0,
+        "entity_state_delta_bytes": 0,
+        "hearth_mesh_mem_kib": 448.0,
+        "hearth_wall_mem_mib": 28.4
+      },
+      "rust_tests_passed": 516,
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM)",
+      "recorded_at": "2026-12-27 14:15:08 UTC"
     }
   ]
 }

@@ -5,14 +5,14 @@
 //! per-account alert streams, and isolated `hearth-online@` job binding.
 mod defenses;
 mod delivery;
+mod unlock;
 mod vpn;
 use hearth_ipc::{self as ipc, ROOT};
 use hearth_policy::Policy;
-use hearth_trust::{is_digest, RECORD};
+use hearth_trust::is_digest;
 use std::{
     fs,
     io::{self, Read, Write},
-    os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::Path,
 };
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -225,35 +225,6 @@ fn apps() -> Result<()> {
     println!("{}", serde_json::to_string(&entries)?);
     Ok(())
 }
-fn unlock() -> Result<()> {
-    if unsafe { libc::geteuid() } != 0 {
-        return Err("administrator authorization required".into());
-    }
-    let mut record = String::new();
-    io::stdin().take(513).read_to_string(&mut record)?;
-    if record.len() > 512 {
-        return Err("oversized approval".into());
-    }
-    hearth_trust::check(&record)?;
-    ipc::check_dir(Path::new("/run"), 0)?;
-    let tmp = format!("{RECORD}.{}", std::process::id());
-    let mut file = fs::OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .mode(0o600)
-        .open(&tmp)?;
-    file.write_all(record.as_bytes())?;
-    file.set_permissions(fs::Permissions::from_mode(0o644))?;
-    file.sync_all()?;
-    fs::rename(tmp, RECORD)?;
-    if Path::new("/run/hearthd/control").try_exists()? {
-        if let Err(error) = admin("transition") {
-            return Err(format!("Signed record published, but the daemon did not confirm the window. Check protection before continuing. {error}").into());
-        }
-    }
-    println!("Signed transition recorded for the remaining approval window.");
-    Ok(())
-}
 fn main() -> Result<()> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     let args = args.iter().map(String::as_str).collect::<Vec<_>>();
@@ -313,7 +284,8 @@ fn main() -> Result<()> {
         ["terminate",peer]=>admin(&format!("terminate {}",peer.parse::<std::net::IpAddr>()?)),
         ["end-preview"]=>admin("end-preview"),
         ["transition-request","--next",next]=>{print!("{}",hearth_trust::request(next)?);Ok(())}
-        ["unlock","--reason","upgrade","--signed","-"]=>unlock(),
+        ["unlock","--reason",reason]=>unlock::run(reason, None),
+        ["unlock","--reason",reason,"--signed",src]=>unlock::run(reason, Some(src)),
         ["run","--zone","offline",project,"--",command,rest @ ..]=>{
             use std::os::unix::process::CommandExt;
             if unsafe{libc::geteuid()}==0{return Err("start jobs as an ordinary user".into())}
@@ -325,7 +297,7 @@ fn main() -> Result<()> {
             hearth_contain::zone_run::exec_zone(&spec)?;
             Ok(())
         }
-        _=>Err("use status [--require-enforcement], firewall-handle, wall-status [AFTER_COOKIE], wall-crossview, wall-neighbors, wall-rollout off|shadow|autonomous, wall-unsever COOKIE, gate-status, gate-reverse ID, managed-ready SHA256 UID [UID ...], managed-trial UID [UID ...], delivery, zone-ready ZONE INODE, release ZONE, prepare-feed SOURCE CONSENT EXPIRY, diff FILE, apply FILE --confirm 30s, profile NAME --confirm 30s, confirm ID, rollback ID, end-preview, use-feed --confirm 30s, settings, edit REVISION --confirm 30s, apps, app ACTION TOKEN, transition-request --next SHA256|absent, unlock --reason upgrade --signed - or run --zone offline|dev|agent PROJECT [OPTIONS] -- PROGRAM [ARGS]".into())
+        _=>Err("use status [--require-enforcement], firewall-handle, wall-status [AFTER_COOKIE], wall-crossview, wall-neighbors, wall-rollout off|shadow|autonomous, wall-unsever COOKIE, gate-status, gate-reverse ID, managed-ready SHA256 UID [UID ...], managed-trial UID [UID ...], delivery, zone-ready ZONE INODE, release ZONE, prepare-feed SOURCE CONSENT EXPIRY, diff FILE, apply FILE --confirm 30s, profile NAME --confirm 30s, confirm ID, rollback ID, end-preview, use-feed --confirm 30s, settings, edit REVISION --confirm 30s, apps, app ACTION TOKEN, transition-request --next SHA256|absent, unlock --reason upgrade|maintenance|policy [--signed -|PATH] or run --zone offline|dev|agent PROJECT [OPTIONS] -- PROGRAM [ARGS]".into())
     }
 }
 

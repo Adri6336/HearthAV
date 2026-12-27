@@ -821,6 +821,8 @@ impl EntityState {
         let mut active_mask = 0u8;
         let mut active_planes = 0u32;
         let mut live_tactics = 0u16;
+        let mut net_c2_strong = false;
+        let mut host_compromise_strong = false;
 
         for plane in Plane::ALL {
             let (ev_val, ptmask) = self.plane_effective_e(plane, ts_ns);
@@ -828,6 +830,15 @@ impl EntityState {
                 continue;
             }
             live_tactics |= ptmask;
+            if matches!(plane, Plane::Network)
+                && ev_val >= 3.8
+                && (ptmask & Tactic::ExfilC2.bit()) != 0
+            {
+                net_c2_strong = true;
+            }
+            if matches!(plane, Plane::Kernel | Plane::Memory | Plane::Deception) && ev_val >= 3.8 {
+                host_compromise_strong = true;
+            }
             let mut lp = ev_val.ln();
             let uncapped = matches!(plane, Plane::Integrity)
                 || (matches!(plane, Plane::Deception) && self.hard_canary);
@@ -845,7 +856,12 @@ impl EntityState {
         if active_planes >= 2 && n_tactics >= 2 {
             let plane_bonus = 0.30 * f64::from(active_planes.saturating_sub(1).min(3));
             let tactic_bonus = 0.22 * f64::from(n_tactics.saturating_sub(1).min(3));
-            log_sum += plane_bonus + tactic_bonus;
+            let c2_host_bonus = if net_c2_strong && host_compromise_strong {
+                0.15
+            } else {
+                0.0
+            };
+            log_sum += plane_bonus + tactic_bonus + c2_host_bonus;
         }
         (log_sum, active_mask, n_tactics as u8, u32::from(live_tactics))
     }

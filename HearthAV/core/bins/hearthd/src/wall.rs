@@ -1158,7 +1158,13 @@ impl Host {
         Ok(d.level.min(Level::Sever))
     }
 
-    fn publish_wall(&mut self, d: Decision, limiter: &mut LedgerLimiter) -> Result<bool> {
+    fn publish_wall(
+        &mut self,
+        d: Decision,
+        limiter: &mut LedgerLimiter,
+        mesh: &mut hearth_fusion::mesh::MeshEngine,
+        pipeline: &mut hearth_fusion::Pipeline,
+    ) -> Result<bool> {
         if !self.clients.contains_key(&d.uid) {
             return Ok(false);
         }
@@ -1189,6 +1195,42 @@ impl Host {
         } else {
             self.record_ledger_limited(limiter, d.uid, rule, record)
         };
+        if let Some((_, _, e_val)) = Wall::mesh_signal_for_decision(&d) {
+            if let Some(mesh_verdict) = mesh.ingest_wall_decision(
+                d.rule,
+                d.pid,
+                d.start,
+                d.lineage,
+                d.ts,
+                Some(e_val),
+                None,
+            ) {
+                let cue_ts = if d.ts > 0 { d.ts } else { now() };
+                self.dispatch_mesh_cues(pipeline, Some(d.uid), d.lineage, &mesh_verdict, cue_ts);
+                if (mesh_verdict.response_level >= 3
+                    || mesh_verdict.rule_id == "mesh.esys_advisory_only")
+                    && self.clients.contains_key(&d.uid)
+                {
+                    dirty |= self.record_ledger_limited(
+                        limiter,
+                        d.uid,
+                        mesh_verdict.rule_id,
+                        json!({
+                            "uid": d.uid,
+                            "pid": d.pid,
+                            "lineage": d.lineage,
+                            "wall_rule": d.rule,
+                            "level": mesh_verdict.response_level,
+                            "planes_mask": mesh_verdict.active_planes_mask,
+                            "tactics": mesh_verdict.tactic_count
+                        }),
+                    );
+                    if let Some(client) = self.clients.get_mut(&d.uid) {
+                        client.push(mesh_verdict.rule_id, d.pid);
+                    }
+                }
+            }
+        }
         if self.wall.correlation.warning(d.uid, d.pid, d.start, d.ts) {
             dirty |= self.gate_warning(d.uid, d.pid, limiter);
         }
@@ -1199,6 +1241,8 @@ impl Host {
         &mut self,
         samples: Vec<WallSample>,
         limiter: &mut LedgerLimiter,
+        mesh: &mut hearth_fusion::mesh::MeshEngine,
+        pipeline: &mut hearth_fusion::Pipeline,
     ) -> Result<bool> {
         if self.wall.engine.is_none() {
             return Ok(false);
@@ -1224,10 +1268,10 @@ impl Host {
         }
         let mut dirty = false;
         while let Some(d) = self.wall.engine.as_mut().and_then(Engine::pop) {
-            dirty |= self.publish_wall(d, limiter)?;
+            dirty |= self.publish_wall(d, limiter, mesh, pipeline)?;
         }
         for d in inbound_decisions {
-            dirty |= self.publish_wall(d, limiter)?;
+            dirty |= self.publish_wall(d, limiter, mesh, pipeline)?;
         }
         Ok(dirty)
     }

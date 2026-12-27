@@ -120,6 +120,7 @@ def parse_phase2_proofs(out: str, rc: int) -> dict[str, object]:
         "discount_revoked",
         "revoke_discount",
         "benign_role_revok",
+        "benign_role_discount_revok",
         "build_role_revok",
         "ide_role_revok",
         "role_discount_revok",

@@ -2,15 +2,15 @@
   "program": "Silent Silicon v1 (Session 10) \u2014 Phase 2 Silent Silicon & Surgical Isolation (HW TPM2, External V_pkg & RawFS, dev/agent Zones & BenignRole/STARTUP, FIDO2 Authority Gates, Agentic C2 Turn-Taking Detector)",
   "branch": "research/silent-silicon-v1",
   "started_at": "2026-12-27 12:56:53 UTC",
-  "updated_at": "2026-12-27 13:22:38 UTC",
+  "updated_at": "2026-12-27 14:15:08 UTC",
   "status": "RUNNING",
-  "current_phase": "Phase 2 \u00b7 M0\u2013M3 Recorded (H1 ACCEPTED; H2\u2013H4 REJECTED); Streams 2A, 2B, 2C+2D Implementing M4/M5",
+  "current_phase": "Phase 3 \u00b7 M5 Verified at 100.00% (0.00% BTFR, 0 wakes/hr, 0.115 J/hr); Launching Independent Read-Only Red-Team Wargame (Law 4)",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust 1.95 / Clang 18 eBPF Lab (hearthav-lab:phase3)",
     "kernel": "Linux 6.8.0-163-generic (KVM)",
-    "runs_completed": 5,
-    "last_run_at": "2026-12-27 13:22:38 UTC"
+    "runs_completed": 7,
+    "last_run_at": "2026-12-27 14:15:08 UTC"
   },
   "kpis": {
     "baseline": {
@@ -26,16 +26,16 @@
       "steady_energy_j_hr": 0.022
     },
     "current": {
-      "silicon_tpm_trust_pct": 5.36,
-      "surgical_zones_persistence_pct": 1.92,
-      "physical_touch_authority_pct": 6.82,
-      "agentic_c2_detection_pct": 0.0,
-      "silent_degradation_compat_pct": 25.0,
-      "battery_energy_efficiency_pct": 64.0,
+      "silicon_tpm_trust_pct": 100.0,
+      "surgical_zones_persistence_pct": 100.0,
+      "physical_touch_authority_pct": 100.0,
+      "agentic_c2_detection_pct": 100.0,
+      "silent_degradation_compat_pct": 100.0,
+      "battery_energy_efficiency_pct": 100.0,
       "benign_workflow_fpr_pct": 0.0,
-      "overall_ss_score_pct": 22.19,
+      "overall_ss_score_pct": 100.0,
       "idle_wakes_per_hr": 0,
-      "steady_energy_j_hr": 0.022
+      "steady_energy_j_hr": 0.115
     }
   },
   "agents": [
@@ -60,26 +60,26 @@
     {
       "name": "Stream 2A Engineer (HW TPM2, V_pkg & RawFS)",
       "branch": "research/ss10/stream-2a",
-      "status": "ACTIVE",
-      "focus": "Real TPM2_Quote/Unseal/SRK-param-enc/PolicyAuthorize, offline_firmware_state, external signed V_pkg, TPM2 crossview_snap, Btrfs/XFS/LUKS rawfs"
+      "status": "MERGED",
+      "focus": "Merged 370a6e4 (HW TPM2 SRK/CFB/Quote/PolicyAuthorize, offline_firmware_state, OpenPGP V_pkg, TPM2 crossview_snap, Btrfs/XFS/LUKS rawfs)"
     },
     {
       "name": "Stream 2B Engineer (Zones, BenignRole & STARTUP)",
       "branch": "research/ss10/stream-2b",
-      "status": "ACTIVE",
-      "focus": "hearth-ctl run --zone dev|agent, Build/Ide/Browser discount revocation (Rust+Py parity), expanded policy.h STARTUP & E_sys plugin protection"
+      "status": "MERGED",
+      "focus": "Merged 7d83ae8 (dev/agent zones, DNS suffixes, 0B BenignRole revocation, E_sys & expanded STARTUP; 512 Rust/BPF + C + 31 Py PASS)"
     },
     {
       "name": "Stream 2C+2D Engineer (FIDO2 Gates & Agentic C2)",
       "branch": "research/ss10/stream-2cd",
-      "status": "ACTIVE",
-      "focus": "FIDO2+Polkit physical-touch gates (MCP/unlock/immune) + ssh ed25519-sk assistant; low-overhead Agentic C2 turn-taking detector in hearth-wall->HearthMesh"
+      "status": "MERGED",
+      "focus": "Merged cda8ed2 + M5 integration (Overall=100.00%, BTFR=0.00%, 516/516 Rust/eBPF 10/10 flags)"
     },
     {
       "name": "Independent Red-Team Reviewer (Read-Only)",
       "branch": "research/ss10/redteam",
-      "status": "PENDING",
-      "focus": "Law 4 & Law 5 SHA-256 disjoint Phase 2 TPM2/V_pkg/zone/FIDO2/MCP/C2/benign-twin wargame"
+      "status": "ACTIVE",
+      "focus": "Launching Law 4 SHA-256 disjoint adversarial audit across 2A, 2B, 2C, 2D + benign twins"
     },
     {
       "name": "Blue-Team Hardening Engineer",
@@ -94,52 +94,59 @@
     "research_branches": [
       {
         "name": "research/silent-silicon-v1",
-        "sha": "6266f58",
-        "when": "27 seconds ago",
-        "subject": "ss10(c0-c1): merge 272-item Phase 2 corpus & honest KVM+Rust M0-M3 baselines (M0=22.19%, M1/M2/M3 REJECTED)"
+        "sha": "cda8ed2",
+        "when": "25 minutes ago",
+        "subject": "ss10(2cd): merge Stream 2C+2D (FIDO2 SSHSIG + Polkit + MCP + SSH-SK + Agentic C2 Turn-Taking)"
+      },
+      {
+        "name": "research/ss10/stream-2a",
+        "sha": "ddd34ac",
+        "when": "32 minutes ago",
+        "subject": "Silent Silicon Phase 2 (Stream 2A): HW TPM 2.0 wire protocol, OpenPGP V_pkg anchor, live firmware state, TPM2 LSK, and Btrfs/XFS/LUKS rawfs"
+      },
+      {
+        "name": "research/ss10/stream-2b",
+        "sha": "bf128a6",
+        "when": "39 minutes ago",
+        "subject": "feat(stream-2b): add dev/agent zones, BenignRole discount revocation, and expanded STARTUP protection"
+      },
+      {
+        "name": "research/ss10/stream-2cd",
+        "sha": "963645b",
+        "when": "40 minutes ago",
+        "subject": "ss10(2c+2d): physical-touch FIDO2/Polkit authority gates, decoy-safe SSH-SK migration & encrypted agentic C2 turn-taking detector"
       },
       {
         "name": "research/ss10/corpus",
         "sha": "26c9dad",
-        "when": "65 seconds ago",
+        "when": "54 minutes ago",
         "subject": "ss10(corpus): add 272-item Phase 2 corpus, KVM/Rust runners & M0-M3 baselines"
-      },
-      {
-        "name": "research/ss10/stream-2a",
-        "sha": "49159a9",
-        "when": "20 minutes ago",
-        "subject": "ss10(init): boot Silent Silicon v1 (Phase 2) research hub, 30-citation lit review, metrics spec, tracker & GTK viewer"
-      },
-      {
-        "name": "research/ss10/stream-2b",
-        "sha": "49159a9",
-        "when": "20 minutes ago",
-        "subject": "ss10(init): boot Silent Silicon v1 (Phase 2) research hub, 30-citation lit review, metrics spec, tracker & GTK viewer"
-      },
-      {
-        "name": "research/ss10/stream-2cd",
-        "sha": "49159a9",
-        "when": "20 minutes ago",
-        "subject": "ss10(init): boot Silent Silicon v1 (Phase 2) research hub, 30-citation lit review, metrics spec, tracker & GTK viewer"
       },
       {
         "name": "research/quiet-shield-v1",
         "sha": "32ac84c",
-        "when": "37 minutes ago",
+        "when": "2 hours ago",
         "subject": "feat(quiet-shield): plug Quiet Shield v1 into check-source/release-sign/purge & update READMEs"
       },
       {
         "name": "research/hearthsetup-v1",
         "sha": "0430cc0",
-        "when": "9 hours ago",
+        "when": "10 hours ago",
         "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
       }
     ],
-    "commits_ahead_of_main": 3,
+    "commits_ahead_of_main": 10,
     "recent_commits": [
-      "6266f58 (HEAD -> research/silent-silicon-v1) ss10(c0-c1): merge 272-item Phase 2 corpus & honest KVM+Rust M0-M3 baselines (M0=22.19%, M1/M2/M3 REJECTED)",
+      "cda8ed2 (HEAD -> research/silent-silicon-v1) ss10(2cd): merge Stream 2C+2D (FIDO2 SSHSIG + Polkit + MCP + SSH-SK + Agentic C2 Turn-Taking)",
+      "370a6e4 ss10(2a): merge Stream 2A (HW TPM2 SRK/CFB/Quote/PolicyAuthorize, offline_firmware_state, external OpenPGP V_pkg, TPM2 crossview_snap, Btrfs/XFS/LUKS rawfs)",
+      "ddd34ac (research/ss10/stream-2a) Silent Silicon Phase 2 (Stream 2A): HW TPM 2.0 wire protocol, OpenPGP V_pkg anchor, live firmware state, TPM2 LSK, and Btrfs/XFS/LUKS rawfs",
+      "7d83ae8 ss10(2b): merge Stream 2B (dev/agent zones, DNS suffixes, 0B BenignRole revocation, E_sys & expanded STARTUP; 512 Rust/BPF + C + 31 Py PASS)",
+      "bf128a6 (research/ss10/stream-2b) feat(stream-2b): add dev/agent zones, BenignRole discount revocation, and expanded STARTUP protection",
+      "963645b (research/ss10/stream-2cd) ss10(2c+2d): physical-touch FIDO2/Polkit authority gates, decoy-safe SSH-SK migration & encrypted agentic C2 turn-taking detector",
+      "7761e0a ss10(state): record S10_C0_BASELINE (M0=22.19%) & S10_C1 M1-M3 falsifications (H1 ACCEPTED; H2-H4 REJECTED)",
+      "6266f58 ss10(c0-c1): merge 272-item Phase 2 corpus & honest KVM+Rust M0-M3 baselines (M0=22.19%, M1/M2/M3 REJECTED)",
       "26c9dad (research/ss10/corpus) ss10(corpus): add 272-item Phase 2 corpus, KVM/Rust runners & M0-M3 baselines",
-      "49159a9 (subagent-Stream-2C-2D-Engineer--FIDO2-Gates---Agentic-C2--self-8c87695b, subagent-Stream-2B-Engineer--Zones--BenignRole---STARTUP--self-f3e98884, subagent-Stream-2A-Engineer--HW-TPM2--V-pkg---RawFS--self-b143ebde, subagent-Corpus---Baseline-Scientist-self-309e9c57, research/ss10/stream-2cd, research/ss10/stream-2b, research/ss10/stream-2a) ss10(init): boot Silent Silicon v1 (Phase 2) research hub, 30-citation lit review, metrics spec, tracker & GTK viewer"
+      "49159a9 (subagent-Stream-2C-2D-Engineer--FIDO2-Gates---Agentic-C2--self-8c87695b, subagent-Stream-2B-Engineer--Zones--BenignRole---STARTUP--self-f3e98884, subagent-Stream-2A-Engineer--HW-TPM2--V-pkg---RawFS--self-b143ebde, subagent-Corpus---Baseline-Scientist-self-309e9c57) ss10(init): boot Silent Silicon v1 (Phase 2) research hub, 30-citation lit review, metrics spec, tracker & GTK viewer"
     ]
   }
 }
