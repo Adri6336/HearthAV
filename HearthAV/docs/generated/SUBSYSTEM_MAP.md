@@ -180,7 +180,7 @@ flowchart LR
 | [`deception_decoys.py`](../../src/monitoring/deception_decoys.py) | 1086 | 1 | 4 | — | 2 | Organic decoy file provisioning, HMAC manifest/inode-index storage, and cleanup. |
 | [`deception_evidence.py`](../../src/monitoring/deception_evidence.py) | 449 | 2 | 1 | — | 0 | Pure statistical and heuristic evidence scoring engine for intrusion traps. |
 | [`hearth_mesh.py`](../../src/monitoring/hearth_mesh.py) | 1889 | 1 | 2 | — | 3 | HearthMesh v2 — Battery-Optimized Cross-Subsystem Cohesion Engine (Layer 2). |
-| [`hearth_mesh_bridge.py`](../../src/monitoring/hearth_mesh_bridge.py) | 1254 | 1 | 1 | — | 1 | HearthMesh v2 desktop bridge, authenticated IPC, push-wake lane & bounded DeepProbe worker. |
+| [`hearth_mesh_bridge.py`](../../src/monitoring/hearth_mesh_bridge.py) | 1257 | 1 | 1 | — | 1 | HearthMesh v2 desktop bridge, authenticated IPC, push-wake lane & bounded DeepProbe worker. |
 | [`hearth_mesh_rules.py`](../../src/monitoring/hearth_mesh_rules.py) | 1284 | 3 | 0 | — | 4 | Pure Layer-1 rules, catalogs, config validator, and privacy redactor for HearthMesh v2. |
 | [`intake.py`](../../src/monitoring/intake.py) | 91 | 0 | 6 | — | 1 | Explicit file staging. Never execute, extract, or grant kernel permissions. |
 | [`intake_policy.py`](../../src/monitoring/intake_policy.py) | 159 | 2 | 3 | — | 1 | Managed intake origin vocabulary, held-file classification and release assessment. |

@@ -692,6 +692,79 @@ class TestHearthMeshV2BridgeAndDesktop(unittest.TestCase):
         ]]
         core_alerts.validate_unified(pkt, now)
 
+    def test_round3_checkpoint_cause_slots_and_cluster_cap_regressions(self) -> None:
+        key = b"round3-regression-key-32-bytes!!"
+        t0 = 10_000_000_000
+        # RC3-01: 10-tactic hot entity survives double checkpoint RT without [:8] truncation.
+        eng = hearth_mesh.HearthMeshEngine(mode="adaptive", power="ac")
+        tactics_k = [
+            rules.TAC_RECON,
+            rules.TAC_INITIAL_ACCESS,
+            rules.TAC_EXECUTION,
+            rules.TAC_PERSISTENCE,
+            rules.TAC_PRIV_ESC,
+        ]
+        tactics_n = [
+            rules.TAC_DEFENSE_EVASION,
+            rules.TAC_CREDENTIAL,
+            rules.TAC_LATERAL,
+            rules.TAC_EXFIL_C2,
+            rules.TAC_IMPACT,
+        ]
+        for idx, tac in enumerate(tactics_k):
+            eng.ingest(rules.MeshObservation(
+                ts_ns=t0 + idx * 1_000_000_000,
+                pid=9001,
+                start_ns=9001,
+                lineage_id=9001,
+                plane=rules.PLANE_KERNEL,
+                tactic=tac,
+                e_value=2.6,
+                cause_key=70_000 + idx,
+            ))
+        for idx, tac in enumerate(tactics_n):
+            eng.ingest(rules.MeshObservation(
+                ts_ns=t0 + (idx + 5) * 1_000_000_000,
+                pid=9001,
+                start_ns=9001,
+                lineage_id=9001,
+                plane=rules.PLANE_NETWORK,
+                tactic=tac,
+                e_value=2.6,
+                cause_key=70_100 + idx,
+            ))
+        now = t0 + 12_000_000_000
+        blob1 = eng.export_checkpoint(key, now_boottime_ns=now)
+        eng2 = hearth_mesh.HearthMeshEngine(mode="adaptive", power="ac")
+        self.assertTrue(eng2.import_checkpoint(blob1, key, now_boottime_ns=now + 1_000_000_000))
+        blob2 = eng2.export_checkpoint(key, now_boottime_ns=now + 2_000_000_000)
+        eng3 = hearth_mesh.HearthMeshEngine(mode="adaptive", power="ac")
+        self.assertTrue(eng3.import_checkpoint(blob2, key, now_boottime_ns=now + 3_000_000_000))
+        v = eng3.ingest(rules.MeshObservation(
+            ts_ns=now + 4_000_000_000,
+            pid=9001,
+            start_ns=9001,
+            lineage_id=9001,
+            plane=rules.PLANE_KERNEL,
+            tactic=rules.TAC_RECON,
+            e_value=1.5,
+            cause_key=70_999,
+        ))
+        self.assertEqual(v.tactic_count, 10)
+        self.assertEqual(v.response_level, 3)
+
+        # RC3-02: 128 valid cluster rows pass verify_and_decode_checkpoint; 129 fail closed.
+        import json
+
+        def _payload(n: int) -> bytes:
+            rows = [[idx + 1, 100, False, [[80_000 + idx, 100 + idx, rules.PLANE_KERNEL, rules.TAC_CREDENTIAL, 1.5, 10]]] for idx in range(n)]
+            return json.dumps({"entities": [], "inodes": [], "clusters": rows, "calibrator": []}, separators=(",", ":")).encode("utf-8")
+
+        b128 = bridge.encode_checkpoint_envelope(_payload(128), key, now_boottime_ns=now)
+        b129 = bridge.encode_checkpoint_envelope(_payload(129), key, now_boottime_ns=now)
+        self.assertIsNotNone(bridge.verify_and_decode_checkpoint(b128, key, now_boottime_ns=now))
+        self.assertIsNone(bridge.verify_and_decode_checkpoint(b129, key, now_boottime_ns=now))
+
 
 if __name__ == "__main__":
     unittest.main()

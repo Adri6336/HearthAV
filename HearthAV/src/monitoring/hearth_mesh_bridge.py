@@ -39,7 +39,7 @@ from hearth_mesh_rules import (
     CUE_DECEPTION_ARM_LURE, CUE_DEEP_PROBE, CUE_FREEZE_LEARNERS,
     CUE_IMMUNE_PRE_SHADOW, CUE_MEM_INSPECT, CUE_PROBE_SCAN,
     CUE_WALL_EGRESS_HOLD, CUE_WALL_EGRESS_SCRUTINY, CUE_WALL_WATCH_IOC,
-    MAX_CLUSTER_CONTRIB_PER_PID, MAX_CLUSTER_RECORDS, MAX_PLANE_E,
+    MAX_CLUSTER_COLD, MAX_CLUSTER_CONTRIB_PER_PID, MAX_CLUSTER_HOT, MAX_CLUSTER_RECORDS, MAX_PLANE_E,
     ORTHOGONAL_PLANES, PLANE_DECEPTION, PLANE_IMMUNE, PLANE_INTEGRITY,
     PLANE_INTENT, PLANE_KERNEL, PLANE_MEMORY, PLANE_STATIC,
     TAC_CREDENTIAL, TAC_DEFENSE_EVASION, TAC_EXECUTION, TAC_IMPACT,
@@ -1110,7 +1110,10 @@ def verify_and_decode_checkpoint(
             or pl not in ORTHOGONAL_PLANES or tac not in VALID_TACTICS
         ):
             return None
-    for row in data.get("clusters", ()):
+    clusters_raw = data.get("clusters", [])
+    if not isinstance(clusters_raw, list) or len(clusters_raw) > MAX_CLUSTER_HOT + MAX_CLUSTER_COLD:
+        return None
+    for row in clusters_raw:
         if not isinstance(row, list) or len(row) != 4:
             return None
         sk, age_ns, latched, recs = row

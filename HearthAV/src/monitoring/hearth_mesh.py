@@ -1757,7 +1757,7 @@ class HearthMeshEngine:
                 [int(s.cause_key), round(s.peak_e, 4), _adj(s.last_ts_ns), s.plane, s.primary_tactic or TAC_EXECUTION]
                 for s in ent.cause_slots
                 if s.cause_key > 0 and s.plane in ORTHOGONAL_PLANES and s.effective_e(now_ns) > 1.05
-            ][:8]
+            ][:CAUSE_RING_SLOTS]
             entities.append([
                 int(ent.entity_key), _adj(ent.last_seen_ns), bool(ent.hard_canary),
                 bool(ent.hard_integrity), bool(ent.discount_revoked), slots, bool(ent.esys_protected),

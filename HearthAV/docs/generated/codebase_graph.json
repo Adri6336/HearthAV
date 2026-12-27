@@ -4318,7 +4318,7 @@
       "imports": [
         "hearth_mesh_rules"
       ],
-      "loc": 1254,
+      "loc": 1257,
       "long_functions": [],
       "name": "hearth_mesh_bridge",
       "path": "HearthAV/src/monitoring/hearth_mesh_bridge.py",
