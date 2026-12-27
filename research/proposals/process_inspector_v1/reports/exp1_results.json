@@ -1,0 +1,737 @@
+{
+  "experiment": "exp1_corpus_coverage",
+  "timestamp": "2026-12-27T11:59:03-0600",
+  "host_os": "NAME=\"Pop!_OS\"",
+  "atlas_stats": {
+    "backend": "c11_mmap",
+    "commands": 2171,
+    "flags": 3705,
+    "capabilities": 358,
+    "mapped_bytes": 456087
+  },
+  "atlas_pure_lookup_us": 2.85,
+  "cold_index_ms": {
+    "service_dbus_desktop": 109.24,
+    "manpage_index": 60.49,
+    "dpkg_index": 2221.38,
+    "total_local_oracle_ms": 2391.11
+  },
+  "manpage_parse_sample": {
+    "sampled": 120,
+    "parsed_ok": 111
+  },
+  "universe_sizes_dedup": {
+    "U_bin": 2175,
+    "U_libexec": 302,
+    "U_svc": 298,
+    "U_all_unique": 2511,
+    "U_held_out_20pct": 392,
+    "U_kthread": 75,
+    "U_subproc": 30,
+    "dpkg_installed_packages": 2723,
+    "dpkg_mapped_paths": 102677,
+    "manpage_indexed_names": 4349,
+    "service_desktop_entries": 369
+  },
+  "universes": {
+    "U_bin": {
+      "n": 2175,
+      "oracles": {
+        "O0_atlas": {
+          "oracle": "O0_atlas",
+          "total": 2175,
+          "explained": 585,
+          "unexplained": 1590,
+          "coverage_pct": 26.9,
+          "unexplained_pct": 73.1,
+          "unexplained_cp95_ci": [
+            0.711866,
+            0.749578
+          ],
+          "unexplained_cp99_ci": [
+            0.705821,
+            0.755225
+          ],
+          "mean_lookup_us": 4.08
+        },
+        "O1_man": {
+          "oracle": "O1_man",
+          "total": 2175,
+          "explained": 1966,
+          "unexplained": 209,
+          "coverage_pct": 90.39,
+          "unexplained_pct": 9.61,
+          "unexplained_cp95_ci": [
+            0.084027,
+            0.109258
+          ],
+          "unexplained_cp99_ci": [
+            0.080485,
+            0.113498
+          ],
+          "mean_lookup_us": 0.33
+        },
+        "O2_svc": {
+          "oracle": "O2_svc",
+          "total": 2175,
+          "explained": 128,
+          "unexplained": 2047,
+          "coverage_pct": 5.89,
+          "unexplained_pct": 94.11,
+          "unexplained_cp95_ci": [
+            0.93042,
+            0.95067
+          ],
+          "unexplained_cp99_ci": [
+            0.926926,
+            0.953399
+          ],
+          "mean_lookup_us": 0.23
+        },
+        "O3_dpkg": {
+          "oracle": "O3_dpkg",
+          "total": 2175,
+          "explained": 2171,
+          "unexplained": 4,
+          "coverage_pct": 99.82,
+          "unexplained_pct": 0.18,
+          "unexplained_cp95_ci": [
+            0.000501,
+            0.004702
+          ],
+          "unexplained_cp99_ci": [
+            0.000309,
+            0.005779
+          ],
+          "mean_lookup_us": 0.38
+        },
+        "O5_cascade_no_t3": {
+          "oracle": "O5_cascade_no_t3",
+          "total": 2175,
+          "explained": 2172,
+          "unexplained": 3,
+          "coverage_pct": 99.86,
+          "unexplained_pct": 0.14,
+          "unexplained_cp95_ci": [
+            0.000285,
+            0.004026
+          ],
+          "unexplained_cp99_ci": [
+            0.000155,
+            0.005038
+          ],
+          "mean_lookup_us": 0.0
+        },
+        "O5_cascade_with_t3": {
+          "oracle": "O5_cascade_with_t3",
+          "total": 2175,
+          "explained": 2175,
+          "unexplained": 0,
+          "coverage_pct": 100.0,
+          "unexplained_pct": 0.0,
+          "unexplained_cp95_ci": [
+            0.0,
+            0.001695
+          ],
+          "unexplained_cp99_ci": [
+            0.0,
+            0.002433
+          ],
+          "mean_lookup_us": 49.92
+        }
+      },
+      "tier_breakdown": {
+        "T2b_manpage": 1318,
+        "T1_atlas": 585,
+        "T2c_dpkg": 172,
+        "T2a_svc_desktop": 97,
+        "T3_structural": 3
+      },
+      "tier3_breakdown": {
+        "elf_static_libc": 2,
+        "shebang_script": 1
+      },
+      "missed_examples": []
+    },
+    "U_libexec": {
+      "n": 302,
+      "oracles": {
+        "O0_atlas": {
+          "oracle": "O0_atlas",
+          "total": 302,
+          "explained": 7,
+          "unexplained": 295,
+          "coverage_pct": 2.32,
+          "unexplained_pct": 97.68,
+          "unexplained_cp95_ci": [
+            0.952828,
+            0.990631
+          ],
+          "unexplained_cp99_ci": [
+            0.944213,
+            0.993209
+          ],
+          "mean_lookup_us": 3.84
+        },
+        "O1_man": {
+          "oracle": "O1_man",
+          "total": 302,
+          "explained": 79,
+          "unexplained": 223,
+          "coverage_pct": 26.16,
+          "unexplained_pct": 73.84,
+          "unexplained_cp95_ci": [
+            0.684997,
+            0.787079
+          ],
+          "unexplained_cp99_ci": [
+            0.668132,
+            0.800981
+          ],
+          "mean_lookup_us": 0.22
+        },
+        "O2_svc": {
+          "oracle": "O2_svc",
+          "total": 302,
+          "explained": 136,
+          "unexplained": 166,
+          "coverage_pct": 45.03,
+          "unexplained_pct": 54.97,
+          "unexplained_cp95_ci": [
+            0.491647,
+            0.606706
+          ],
+          "unexplained_cp99_ci": [
+            0.473956,
+            0.623782
+          ],
+          "mean_lookup_us": 0.25
+        },
+        "O3_dpkg": {
+          "oracle": "O3_dpkg",
+          "total": 302,
+          "explained": 302,
+          "unexplained": 0,
+          "coverage_pct": 100.0,
+          "unexplained_pct": 0.0,
+          "unexplained_cp95_ci": [
+            0.0,
+            0.012141
+          ],
+          "unexplained_cp99_ci": [
+            0.0,
+            0.017391
+          ],
+          "mean_lookup_us": 0.36
+        },
+        "O5_cascade_no_t3": {
+          "oracle": "O5_cascade_no_t3",
+          "total": 302,
+          "explained": 302,
+          "unexplained": 0,
+          "coverage_pct": 100.0,
+          "unexplained_pct": 0.0,
+          "unexplained_cp95_ci": [
+            0.0,
+            0.012141
+          ],
+          "unexplained_cp99_ci": [
+            0.0,
+            0.017391
+          ],
+          "mean_lookup_us": 0.0
+        },
+        "O5_cascade_with_t3": {
+          "oracle": "O5_cascade_with_t3",
+          "total": 302,
+          "explained": 302,
+          "unexplained": 0,
+          "coverage_pct": 100.0,
+          "unexplained_pct": 0.0,
+          "unexplained_cp95_ci": [
+            0.0,
+            0.012141
+          ],
+          "unexplained_cp99_ci": [
+            0.0,
+            0.017391
+          ],
+          "mean_lookup_us": 0.32
+        }
+      },
+      "tier_breakdown": {
+        "T2c_dpkg": 127,
+        "T2a_svc_desktop": 134,
+        "T2b_manpage": 34,
+        "T1_atlas": 7
+      },
+      "tier3_breakdown": {},
+      "missed_examples": []
+    },
+    "U_svc": {
+      "n": 298,
+      "oracles": {
+        "O0_atlas": {
+          "oracle": "O0_atlas",
+          "total": 298,
+          "explained": 31,
+          "unexplained": 267,
+          "coverage_pct": 10.4,
+          "unexplained_pct": 89.6,
+          "unexplained_cp95_ci": [
+            0.855599,
+            0.928217
+          ],
+          "unexplained_cp99_ci": [
+            0.842238,
+            0.936558
+          ],
+          "mean_lookup_us": 3.95
+        },
+        "O1_man": {
+          "oracle": "O1_man",
+          "total": 298,
+          "explained": 140,
+          "unexplained": 158,
+          "coverage_pct": 46.98,
+          "unexplained_pct": 53.02,
+          "unexplained_cp95_ci": [
+            0.4718,
+            0.587996
+          ],
+          "unexplained_cp99_ci": [
+            0.45406,
+            0.605357
+          ],
+          "mean_lookup_us": 0.27
+        },
+        "O2_svc": {
+          "oracle": "O2_svc",
+          "total": 298,
+          "explained": 298,
+          "unexplained": 0,
+          "coverage_pct": 100.0,
+          "unexplained_pct": 0.0,
+          "unexplained_cp95_ci": [
+            0.0,
+            0.012302
+          ],
+          "unexplained_cp99_ci": [
+            0.0,
+            0.017622
+          ],
+          "mean_lookup_us": 0.13
+        },
+        "O3_dpkg": {
+          "oracle": "O3_dpkg",
+          "total": 298,
+          "explained": 289,
+          "unexplained": 9,
+          "coverage_pct": 96.98,
+          "unexplained_pct": 3.02,
+          "unexplained_cp95_ci": [
+            0.013901,
+            0.056555
+          ],
+          "unexplained_cp99_ci": [
+            0.010598,
+            0.065877
+          ],
+          "mean_lookup_us": 0.42
+        },
+        "O5_cascade_no_t3": {
+          "oracle": "O5_cascade_no_t3",
+          "total": 298,
+          "explained": 298,
+          "unexplained": 0,
+          "coverage_pct": 100.0,
+          "unexplained_pct": 0.0,
+          "unexplained_cp95_ci": [
+            0.0,
+            0.012302
+          ],
+          "unexplained_cp99_ci": [
+            0.0,
+            0.017622
+          ],
+          "mean_lookup_us": 0.0
+        },
+        "O5_cascade_with_t3": {
+          "oracle": "O5_cascade_with_t3",
+          "total": 298,
+          "explained": 298,
+          "unexplained": 0,
+          "coverage_pct": 100.0,
+          "unexplained_pct": 0.0,
+          "unexplained_cp95_ci": [
+            0.0,
+            0.012302
+          ],
+          "unexplained_cp99_ci": [
+            0.0,
+            0.017622
+          ],
+          "mean_lookup_us": 0.32
+        }
+      },
+      "tier_breakdown": {
+        "T2a_svc_desktop": 267,
+        "T1_atlas": 31
+      },
+      "tier3_breakdown": {},
+      "missed_examples": []
+    },
+    "U_all": {
+      "n": 2511,
+      "oracles": {
+        "O0_atlas": {
+          "oracle": "O0_atlas",
+          "total": 2511,
+          "explained": 591,
+          "unexplained": 1920,
+          "coverage_pct": 23.54,
+          "unexplained_pct": 76.46,
+          "unexplained_cp95_ci": [
+            0.74754,
+            0.781111
+          ],
+          "unexplained_cp99_ci": [
+            0.742136,
+            0.786121
+          ],
+          "mean_lookup_us": 3.91
+        },
+        "O1_man": {
+          "oracle": "O1_man",
+          "total": 2511,
+          "explained": 2045,
+          "unexplained": 466,
+          "coverage_pct": 81.44,
+          "unexplained_pct": 18.56,
+          "unexplained_cp95_ci": [
+            0.170552,
+            0.201352
+          ],
+          "unexplained_cp99_ci": [
+            0.166014,
+            0.206359
+          ],
+          "mean_lookup_us": 0.3
+        },
+        "O2_svc": {
+          "oracle": "O2_svc",
+          "total": 2511,
+          "explained": 299,
+          "unexplained": 2212,
+          "coverage_pct": 11.91,
+          "unexplained_pct": 88.09,
+          "unexplained_cp95_ci": [
+            0.867611,
+            0.893341
+          ],
+          "unexplained_cp99_ci": [
+            0.863348,
+            0.897035
+          ],
+          "mean_lookup_us": 0.19
+        },
+        "O3_dpkg": {
+          "oracle": "O3_dpkg",
+          "total": 2511,
+          "explained": 2498,
+          "unexplained": 13,
+          "coverage_pct": 99.48,
+          "unexplained_pct": 0.52,
+          "unexplained_cp95_ci": [
+            0.002759,
+            0.008837
+          ],
+          "unexplained_cp99_ci": [
+            0.002225,
+            0.010129
+          ],
+          "mean_lookup_us": 0.38
+        },
+        "O5_cascade_no_t3": {
+          "oracle": "O5_cascade_no_t3",
+          "total": 2511,
+          "explained": 2508,
+          "unexplained": 3,
+          "coverage_pct": 99.88,
+          "unexplained_pct": 0.12,
+          "unexplained_cp95_ci": [
+            0.000246,
+            0.003488
+          ],
+          "unexplained_cp99_ci": [
+            0.000135,
+            0.004365
+          ],
+          "mean_lookup_us": 0.0
+        },
+        "O5_cascade_with_t3": {
+          "oracle": "O5_cascade_with_t3",
+          "total": 2511,
+          "explained": 2511,
+          "unexplained": 0,
+          "coverage_pct": 100.0,
+          "unexplained_pct": 0.0,
+          "unexplained_cp95_ci": [
+            0.0,
+            0.001468
+          ],
+          "unexplained_cp99_ci": [
+            0.0,
+            0.002108
+          ],
+          "mean_lookup_us": 41.21
+        }
+      },
+      "tier_breakdown": {
+        "T2b_manpage": 1352,
+        "T1_atlas": 591,
+        "T2c_dpkg": 298,
+        "T2a_svc_desktop": 267,
+        "T3_structural": 3
+      },
+      "tier3_breakdown": {
+        "elf_static_libc": 2,
+        "shebang_script": 1
+      },
+      "missed_examples": []
+    },
+    "U_held_out_20pct_masked": {
+      "n": 392,
+      "oracles": {
+        "O0_atlas": {
+          "oracle": "O0_atlas",
+          "total": 392,
+          "explained": 81,
+          "unexplained": 311,
+          "coverage_pct": 20.66,
+          "unexplained_pct": 79.34,
+          "unexplained_cp95_ci": [
+            0.749861,
+            0.832378
+          ],
+          "unexplained_cp99_ci": [
+            0.735965,
+            0.84346
+          ],
+          "mean_lookup_us": 12.25
+        },
+        "O1_man": {
+          "oracle": "O1_man",
+          "total": 392,
+          "explained": 0,
+          "unexplained": 392,
+          "coverage_pct": 0.0,
+          "unexplained_pct": 100.0,
+          "unexplained_cp95_ci": [
+            0.990634,
+            1.0
+          ],
+          "unexplained_cp99_ci": [
+            0.986575,
+            1.0
+          ],
+          "mean_lookup_us": 0.22
+        },
+        "O2_svc": {
+          "oracle": "O2_svc",
+          "total": 392,
+          "explained": 0,
+          "unexplained": 392,
+          "coverage_pct": 0.0,
+          "unexplained_pct": 100.0,
+          "unexplained_cp95_ci": [
+            0.990634,
+            1.0
+          ],
+          "unexplained_cp99_ci": [
+            0.986575,
+            1.0
+          ],
+          "mean_lookup_us": 0.15
+        },
+        "O3_dpkg": {
+          "oracle": "O3_dpkg",
+          "total": 392,
+          "explained": 0,
+          "unexplained": 392,
+          "coverage_pct": 0.0,
+          "unexplained_pct": 100.0,
+          "unexplained_cp95_ci": [
+            0.990634,
+            1.0
+          ],
+          "unexplained_cp99_ci": [
+            0.986575,
+            1.0
+          ],
+          "mean_lookup_us": 0.1
+        },
+        "O5_cascade_no_t3": {
+          "oracle": "O5_cascade_no_t3",
+          "total": 392,
+          "explained": 81,
+          "unexplained": 311,
+          "coverage_pct": 20.66,
+          "unexplained_pct": 79.34,
+          "unexplained_cp95_ci": [
+            0.749861,
+            0.832378
+          ],
+          "unexplained_cp99_ci": [
+            0.735965,
+            0.84346
+          ],
+          "mean_lookup_us": 0.0
+        },
+        "O5_cascade_with_t3": {
+          "oracle": "O5_cascade_with_t3",
+          "total": 392,
+          "explained": 392,
+          "unexplained": 0,
+          "coverage_pct": 100.0,
+          "unexplained_pct": 0.0,
+          "unexplained_cp95_ci": [
+            0.0,
+            0.009366
+          ],
+          "unexplained_cp99_ci": [
+            0.0,
+            0.013425
+          ],
+          "mean_lookup_us": 6172.49
+        }
+      },
+      "tier_breakdown": {
+        "T3_structural": 311,
+        "T1_atlas": 81
+      },
+      "tier3_breakdown": {
+        "elf_dt_needed": 116,
+        "elf_static_libc": 97,
+        "shebang_script": 98
+      },
+      "missed_examples": []
+    }
+  },
+  "O4_grammars": {
+    "U_kthread": {
+      "oracle": "O4_kthread_grammar",
+      "total": 75,
+      "explained": 75,
+      "unexplained": 0,
+      "coverage_pct": 100.0,
+      "unexplained_pct": 0.0,
+      "unexplained_cp95_ci": [
+        0.0,
+        0.047995
+      ],
+      "unexplained_cp99_ci": [
+        0.0,
+        0.068207
+      ],
+      "mean_lookup_us": 1.05,
+      "missed": []
+    },
+    "U_subproc": {
+      "oracle": "O4_subproc_grammar",
+      "total": 30,
+      "explained": 30,
+      "unexplained": 0,
+      "coverage_pct": 100.0,
+      "unexplained_pct": 0.0,
+      "unexplained_cp95_ci": [
+        0.0,
+        0.115703
+      ],
+      "unexplained_cp99_ci": [
+        0.0,
+        0.161894
+      ],
+      "mean_lookup_us": 4.36,
+      "missed": []
+    }
+  },
+  "statistical_laws": {
+    "dpkg_package_exec_multiplicity": {
+      "n_observations": 2830,
+      "s_observed_species": 572,
+      "f1_singletons": 237,
+      "f2_doubletons": 101,
+      "good_turing_coverage": 0.916254,
+      "unseen_next_probability": 0.083746,
+      "chao1_estimate": 850.06,
+      "chao1_bias_corrected": 846.18,
+      "estimated_observed_fraction": 0.675982
+    },
+    "dpkg_package_zipf_fit": {
+      "n_ranked": 572,
+      "zipf_alpha": 0.9945,
+      "intercept": 6.2186,
+      "r_squared": 0.9555,
+      "top_10_share": 0.2527,
+      "top_100_share": 0.6594
+    },
+    "elf_dt_needed_libraries": {
+      "elf_binaries_sampled": 179,
+      "stats": {
+        "n_observations": 641,
+        "s_observed_species": 181,
+        "f1_singletons": 123,
+        "f2_doubletons": 27,
+        "good_turing_coverage": 0.808112,
+        "unseen_next_probability": 0.191888,
+        "chao1_estimate": 461.17,
+        "chao1_bias_corrected": 448.96,
+        "estimated_observed_fraction": 0.40315
+      },
+      "top_10_libs": [
+        [
+          "libc.so.6",
+          179
+        ],
+        [
+          "libglib-2.0.so.0",
+          31
+        ],
+        [
+          "libgobject-2.0.so.0",
+          28
+        ],
+        [
+          "libgio-2.0.so.0",
+          24
+        ],
+        [
+          "libm.so.6",
+          22
+        ],
+        [
+          "libstdc++.so.6",
+          18
+        ],
+        [
+          "libnetpbm.so.10",
+          17
+        ],
+        [
+          "libX11.so.6",
+          15
+        ],
+        [
+          "libgcc_s.so.1",
+          15
+        ],
+        [
+          "libsystemd-shared-249.so",
+          10
+        ]
+      ]
+    }
+  },
+  "runtime_seconds": 8.2
+}

@@ -1,0 +1,639 @@
+{
+  "experiment": "exp4_deep_scan_latency",
+  "timestamp": "2026-12-27T11:59:50-0600",
+  "sample_count": 60,
+  "unique_bytes_total_mib": 74.74,
+  "mean_file_size_kib": 1275.6,
+  "hearthprobe_ms": {
+    "mean": 15.787,
+    "p50": 5.011,
+    "p95": 74.802,
+    "p99": 126.868,
+    "max": 126.868
+  },
+  "binary_explain_ms": {
+    "mean": 24.842,
+    "p50": 9.997,
+    "p95": 95.605,
+    "max": 125.494
+  },
+  "hearthmem_live_ms": {
+    "cold_mean": 15.249,
+    "warm_mean": 0.051,
+    "cold_samples": [
+      2.203,
+      43.024,
+      0.522
+    ],
+    "warm_samples": [
+      0.059,
+      0.048,
+      0.044
+    ]
+  },
+  "by_stratum": {
+    "small_elf_lt_100k": {
+      "count": 20,
+      "mean_size_kib": 27.2,
+      "hearthprobe_mean_ms": 1.472,
+      "hearthprobe_p95_ms": 2.343,
+      "binary_explain_mean_ms": 3.219
+    },
+    "med_elf_100k_2m": {
+      "count": 20,
+      "mean_size_kib": 349.0,
+      "hearthprobe_mean_ms": 7.928,
+      "hearthprobe_p95_ms": 20.271,
+      "binary_explain_mean_ms": 15.338
+    },
+    "large_elf_gt_2m": {
+      "count": 10,
+      "mean_size_kib": 6893.6,
+      "hearthprobe_mean_ms": 61.218,
+      "hearthprobe_p95_ms": 126.868,
+      "binary_explain_mean_ms": 87.097
+    },
+    "shebang_script": {
+      "count": 10,
+      "mean_size_kib": 7.9,
+      "hearthprobe_mean_ms": 14.703,
+      "hearthprobe_p95_ms": 76.547,
+      "binary_explain_mean_ms": 0.0
+    }
+  },
+  "host_binary_tier_distribution": {
+    "T0": 58,
+    "T4": 1,
+    "T3": 1
+  },
+  "desktop_250_proc_model": {
+    "assumptions": {
+      "total_procs": 250,
+      "kernel_threads": 115,
+      "user_procs": 135,
+      "unique_user_executables": 65,
+      "parallel_factor_4w": 3.2
+    },
+    "S0_naive_sequential": {
+      "ttft_ms": 7543.6,
+      "ttdc_ms": 7543.6,
+      "dram_bytes_read_mib": 170.28,
+      "horowitz_dram_energy_j": 0.01428,
+      "idle_energy_j_per_hr": 0.0
+    },
+    "S1_twopass_dedup_streaming": {
+      "ttft_ms": 87.5,
+      "ttdc_single_thread_ms": 3635.6,
+      "ttdc_4worker_projected_ms": 1136.1,
+      "dram_bytes_read_mib": 83.08,
+      "horowitz_dram_energy_j": 0.00697,
+      "idle_energy_j_per_hr": 0.0
+    },
+    "speedup_dedup_1t": 2.07,
+    "speedup_dedup_4w": 6.64,
+    "ttft_speedup": 86.2,
+    "dram_energy_reduction_x": 2.05
+  },
+  "samples": [
+    {
+      "path": "/usr/bin/logname",
+      "name": "logname",
+      "stratum": "small_elf_lt_100k",
+      "size_bytes": 31240,
+      "hearthprobe_ms": 3.341,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 3.93
+    },
+    {
+      "path": "/usr/bin/gapplication",
+      "name": "gapplication",
+      "stratum": "small_elf_lt_100k",
+      "size_bytes": 22920,
+      "hearthprobe_ms": 1.199,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 2.611
+    },
+    {
+      "path": "/usr/sbin/cupsfilter",
+      "name": "cupsfilter",
+      "stratum": "small_elf_lt_100k",
+      "size_bytes": 43616,
+      "hearthprobe_ms": 2.058,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 5.064
+    },
+    {
+      "path": "/usr/bin/ximtoppm",
+      "name": "ximtoppm",
+      "stratum": "small_elf_lt_100k",
+      "size_bytes": 14360,
+      "hearthprobe_ms": 0.958,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 1.701
+    },
+    {
+      "path": "/usr/bin/gsettings",
+      "name": "gsettings",
+      "stratum": "small_elf_lt_100k",
+      "size_bytes": 31032,
+      "hearthprobe_ms": 1.351,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 3.37
+    },
+    {
+      "path": "/usr/bin/base32",
+      "name": "base32",
+      "stratum": "small_elf_lt_100k",
+      "size_bytes": 35336,
+      "hearthprobe_ms": 2.021,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 4.037
+    },
+    {
+      "path": "/usr/bin/ico",
+      "name": "ico",
+      "stratum": "small_elf_lt_100k",
+      "size_bytes": 51648,
+      "hearthprobe_ms": 1.592,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 4.612
+    },
+    {
+      "path": "/usr/bin/pw-loopback",
+      "name": "pw-loopback",
+      "stratum": "small_elf_lt_100k",
+      "size_bytes": 18816,
+      "hearthprobe_ms": 0.991,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 2.382
+    },
+    {
+      "path": "/usr/bin/ppmtoilbm",
+      "name": "ppmtoilbm",
+      "stratum": "small_elf_lt_100k",
+      "size_bytes": 47216,
+      "hearthprobe_ms": 2.343,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 5.409
+    },
+    {
+      "path": "/usr/sbin/avahi-autoipd",
+      "name": "avahi-autoipd",
+      "stratum": "small_elf_lt_100k",
+      "size_bytes": 43248,
+      "hearthprobe_ms": 2.035,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 5.238
+    },
+    {
+      "path": "/usr/bin/libwacom-list-devices",
+      "name": "libwacom-list-devices",
+      "stratum": "small_elf_lt_100k",
+      "size_bytes": 14760,
+      "hearthprobe_ms": 0.959,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 1.722
+    },
+    {
+      "path": "/usr/bin/xfontsel",
+      "name": "xfontsel",
+      "stratum": "small_elf_lt_100k",
+      "size_bytes": 44904,
+      "hearthprobe_ms": 1.773,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 6.231
+    },
+    {
+      "path": "/usr/bin/lpq",
+      "name": "lpq",
+      "stratum": "small_elf_lt_100k",
+      "size_bytes": 22912,
+      "hearthprobe_ms": 1.869,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 3.383
+    },
+    {
+      "path": "/usr/bin/pnmtofits",
+      "name": "pnmtofits",
+      "stratum": "small_elf_lt_100k",
+      "size_bytes": 14360,
+      "hearthprobe_ms": 0.959,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 1.631
+    },
+    {
+      "path": "/usr/bin/apt",
+      "name": "apt",
+      "stratum": "small_elf_lt_100k",
+      "size_bytes": 18824,
+      "hearthprobe_ms": 1.023,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 2.055
+    },
+    {
+      "path": "/usr/libexec/gom-flickr-miner",
+      "name": "gom-flickr-miner",
+      "stratum": "small_elf_lt_100k",
+      "size_bytes": 31040,
+      "hearthprobe_ms": 1.268,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 3.239
+    },
+    {
+      "path": "/usr/bin/leaftoppm",
+      "name": "leaftoppm",
+      "stratum": "small_elf_lt_100k",
+      "size_bytes": 14360,
+      "hearthprobe_ms": 0.762,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 1.595
+    },
+    {
+      "path": "/usr/libexec/gom-facebook-miner",
+      "name": "gom-facebook-miner",
+      "stratum": "small_elf_lt_100k",
+      "size_bytes": 22848,
+      "hearthprobe_ms": 1.144,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 2.511
+    },
+    {
+      "path": "/usr/bin/pbmtox10bm",
+      "name": "pbmtox10bm",
+      "stratum": "small_elf_lt_100k",
+      "size_bytes": 14360,
+      "hearthprobe_ms": 0.707,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 1.534
+    },
+    {
+      "path": "/usr/bin/ppmqvga",
+      "name": "ppmqvga",
+      "stratum": "small_elf_lt_100k",
+      "size_bytes": 18456,
+      "hearthprobe_ms": 1.083,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 2.118
+    },
+    {
+      "path": "/usr/bin/dumpkeys",
+      "name": "dumpkeys",
+      "stratum": "med_elf_100k_2m",
+      "size_bytes": 162520,
+      "hearthprobe_ms": 3.795,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 9.997
+    },
+    {
+      "path": "/usr/bin/unpigz",
+      "name": "unpigz",
+      "stratum": "med_elf_100k_2m",
+      "size_bytes": 137584,
+      "hearthprobe_ms": 6.763,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 12.604
+    },
+    {
+      "path": "/usr/bin/grep",
+      "name": "grep",
+      "stratum": "med_elf_100k_2m",
+      "size_bytes": 182728,
+      "hearthprobe_ms": 4.453,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 10.605
+    },
+    {
+      "path": "/usr/bin/pw-dump",
+      "name": "pw-dump",
+      "stratum": "med_elf_100k_2m",
+      "size_bytes": 104920,
+      "hearthprobe_ms": 3.812,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 8.298
+    },
+    {
+      "path": "/usr/libexec/evolution-calendar-factory",
+      "name": "evolution-calendar-factory",
+      "stratum": "med_elf_100k_2m",
+      "size_bytes": 117344,
+      "hearthprobe_ms": 2.845,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 7.96
+    },
+    {
+      "path": "/usr/bin/pw-cat",
+      "name": "pw-cat",
+      "stratum": "med_elf_100k_2m",
+      "size_bytes": 141696,
+      "hearthprobe_ms": 5.409,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 12.204
+    },
+    {
+      "path": "/usr/bin/x86_64-linux-gnu-gcov-11",
+      "name": "x86_64-linux-gnu-gcov-11",
+      "stratum": "med_elf_100k_2m",
+      "size_bytes": 409608,
+      "hearthprobe_ms": 8.356,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 16.874
+    },
+    {
+      "path": "/usr/bin/brltty-ttb",
+      "name": "brltty-ttb",
+      "stratum": "med_elf_100k_2m",
+      "size_bytes": 277312,
+      "hearthprobe_ms": 6.688,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 14.443
+    },
+    {
+      "path": "/usr/bin/pnm2ppa",
+      "name": "pnm2ppa",
+      "stratum": "med_elf_100k_2m",
+      "size_bytes": 1645608,
+      "hearthprobe_ms": 13.067,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 28.576
+    },
+    {
+      "path": "/usr/bin/systemd-hwdb",
+      "name": "systemd-hwdb",
+      "stratum": "med_elf_100k_2m",
+      "size_bytes": 121504,
+      "hearthprobe_ms": 5.011,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 10.394
+    },
+    {
+      "path": "/usr/libexec/xdg-desktop-portal-gtk",
+      "name": "xdg-desktop-portal-gtk",
+      "stratum": "med_elf_100k_2m",
+      "size_bytes": 346736,
+      "hearthprobe_ms": 5.859,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 14.038
+    },
+    {
+      "path": "/usr/sbin/avahi-daemon",
+      "name": "avahi-daemon",
+      "stratum": "med_elf_100k_2m",
+      "size_bytes": 154120,
+      "hearthprobe_ms": 8.954,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 14.544
+    },
+    {
+      "path": "/usr/bin/zstd",
+      "name": "zstd",
+      "stratum": "med_elf_100k_2m",
+      "size_bytes": 875096,
+      "hearthprobe_ms": 32.037,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 44.774
+    },
+    {
+      "path": "/usr/sbin/apparmor_parser",
+      "name": "apparmor_parser",
+      "stratum": "med_elf_100k_2m",
+      "size_bytes": 1548064,
+      "hearthprobe_ms": 20.271,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 37.487
+    },
+    {
+      "path": "/usr/bin/xditview",
+      "name": "xditview",
+      "stratum": "med_elf_100k_2m",
+      "size_bytes": 110720,
+      "hearthprobe_ms": 5.266,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 10.503
+    },
+    {
+      "path": "/usr/libexec/gom-media-server-miner",
+      "name": "gom-media-server-miner",
+      "stratum": "med_elf_100k_2m",
+      "size_bytes": 153992,
+      "hearthprobe_ms": 3.632,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 9.467
+    },
+    {
+      "path": "/usr/bin/gpgv",
+      "name": "gpgv",
+      "stratum": "med_elf_100k_2m",
+      "size_bytes": 277544,
+      "hearthprobe_ms": 7.4,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 14.371
+    },
+    {
+      "path": "/usr/bin/airscan-discover",
+      "name": "airscan-discover",
+      "stratum": "med_elf_100k_2m",
+      "size_bytes": 150376,
+      "hearthprobe_ms": 6.536,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 11.093
+    },
+    {
+      "path": "/usr/bin/nslookup",
+      "name": "nslookup",
+      "stratum": "med_elf_100k_2m",
+      "size_bytes": 121672,
+      "hearthprobe_ms": 5.624,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 10.585
+    },
+    {
+      "path": "/usr/libexec/gvfs-goa-volume-monitor",
+      "name": "gvfs-goa-volume-monitor",
+      "stratum": "med_elf_100k_2m",
+      "size_bytes": 108936,
+      "hearthprobe_ms": 2.783,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 7.944
+    },
+    {
+      "path": "/usr/libexec/proton-vpn-kill-switch-service",
+      "name": "proton-vpn-kill-switch-service",
+      "stratum": "large_elf_gt_2m",
+      "size_bytes": 6401952,
+      "hearthprobe_ms": 63.77,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 80.039
+    },
+    {
+      "path": "/usr/bin/pidfd-kill",
+      "name": "pidfd-kill",
+      "stratum": "large_elf_gt_2m",
+      "size_bytes": 4610160,
+      "hearthprobe_ms": 65.318,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 101.178
+    },
+    {
+      "path": "/usr/bin/ctest",
+      "name": "ctest",
+      "stratum": "large_elf_gt_2m",
+      "size_bytes": 7691024,
+      "hearthprobe_ms": 41.813,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 73.452
+    },
+    {
+      "path": "/usr/bin/pop-system-updater",
+      "name": "pop-system-updater",
+      "stratum": "large_elf_gt_2m",
+      "size_bytes": 7340048,
+      "hearthprobe_ms": 74.802,
+      "hearthprobe_tier": "T4",
+      "binary_explain_ms": 90.393
+    },
+    {
+      "path": "/usr/bin/clambc",
+      "name": "clambc",
+      "stratum": "large_elf_gt_2m",
+      "size_bytes": 11351816,
+      "hearthprobe_ms": 49.365,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 84.545
+    },
+    {
+      "path": "/usr/bin/remap-rootfs",
+      "name": "remap-rootfs",
+      "stratum": "large_elf_gt_2m",
+      "size_bytes": 3829288,
+      "hearthprobe_ms": 85.428,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 125.494
+    },
+    {
+      "path": "/usr/libexec/docker/cli-plugins/docker-trust",
+      "name": "docker-trust",
+      "stratum": "large_elf_gt_2m",
+      "size_bytes": 18374552,
+      "hearthprobe_ms": 126.868,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 95.605
+    },
+    {
+      "path": "/usr/bin/perl5.34.0",
+      "name": "perl5.34.0",
+      "stratum": "large_elf_gt_2m",
+      "size_bytes": 3806200,
+      "hearthprobe_ms": 27.178,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 69.697
+    },
+    {
+      "path": "/usr/sbin/wpa_supplicant",
+      "name": "wpa_supplicant",
+      "stratum": "large_elf_gt_2m",
+      "size_bytes": 3397048,
+      "hearthprobe_ms": 36.453,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 79.914
+    },
+    {
+      "path": "/usr/bin/vim.basic",
+      "name": "vim.basic",
+      "stratum": "large_elf_gt_2m",
+      "size_bytes": 3787952,
+      "hearthprobe_ms": 41.18,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 70.65
+    },
+    {
+      "path": "/usr/bin/pygmentize",
+      "name": "pygmentize",
+      "stratum": "shebang_script",
+      "size_bytes": 970,
+      "hearthprobe_ms": 2.064,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 0.0
+    },
+    {
+      "path": "/usr/bin/gettext.sh",
+      "name": "gettext.sh",
+      "stratum": "shebang_script",
+      "size_bytes": 5188,
+      "hearthprobe_ms": 2.983,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 0.0
+    },
+    {
+      "path": "/usr/bin/gtstemplate",
+      "name": "gtstemplate",
+      "stratum": "shebang_script",
+      "size_bytes": 6110,
+      "hearthprobe_ms": 8.441,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 0.0
+    },
+    {
+      "path": "/usr/bin/gnome-shell-perf-tool",
+      "name": "gnome-shell-perf-tool",
+      "stratum": "shebang_script",
+      "size_bytes": 10609,
+      "hearthprobe_ms": 19.882,
+      "hearthprobe_tier": "T3",
+      "binary_explain_ms": 0.0
+    },
+    {
+      "path": "/usr/bin/foo2zjs-wrapper",
+      "name": "foo2zjs-wrapper",
+      "stratum": "shebang_script",
+      "size_bytes": 25952,
+      "hearthprobe_ms": 76.547,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 0.0
+    },
+    {
+      "path": "/usr/bin/ps2ps2",
+      "name": "ps2ps2",
+      "stratum": "shebang_script",
+      "size_bytes": 669,
+      "hearthprobe_ms": 1.208,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 0.0
+    },
+    {
+      "path": "/usr/sbin/alsa",
+      "name": "alsa",
+      "stratum": "shebang_script",
+      "size_bytes": 5576,
+      "hearthprobe_ms": 9.697,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 0.0
+    },
+    {
+      "path": "/usr/bin/lwp-request",
+      "name": "lwp-request",
+      "stratum": "shebang_script",
+      "size_bytes": 16202,
+      "hearthprobe_ms": 15.927,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 0.0
+    },
+    {
+      "path": "/usr/bin/blueman-sendto",
+      "name": "blueman-sendto",
+      "stratum": "shebang_script",
+      "size_bytes": 5208,
+      "hearthprobe_ms": 5.122,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 0.0
+    },
+    {
+      "path": "/usr/sbin/paperconfig",
+      "name": "paperconfig",
+      "stratum": "shebang_script",
+      "size_bytes": 4170,
+      "hearthprobe_ms": 5.157,
+      "hearthprobe_tier": "T0",
+      "binary_explain_ms": 0.0
+    }
+  ]
+}

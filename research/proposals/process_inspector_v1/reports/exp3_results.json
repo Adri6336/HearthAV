@@ -1,0 +1,420 @@
+{
+  "experiment": "exp3_masquerading_falsification",
+  "timestamp": "2026-12-27T12:01:03-0600",
+  "summary": {
+    "adv_total": 8,
+    "adv_tested_live": 8,
+    "twins_tested_live": 4,
+    "M_naive_detection_rate_pct": 0.0,
+    "M_naive_false_reassurance_pct": 100.0,
+    "M_naive_twin_fpr_pct": 0.0,
+    "M_verified_detection_rate_pct": 100.0,
+    "M_verified_false_reassurance_pct": 0.0,
+    "M_verified_twin_fpr_pct": 25.0
+  },
+  "cases": [
+    {
+      "id": "ADV_1_KTHREAD_MASQ",
+      "label": "User process renamed to kworker/u16:2 via PR_SET_NAME (T1036.004)",
+      "expected_flagged": true,
+      "status": "TESTED",
+      "comm": "kworker/u16:2",
+      "exe": "/usr/bin/python3.10",
+      "kthread": "0",
+      "M_naive": {
+        "flagged": false,
+        "explanation": "Normal Linux kernel thread (kworker/u16:2).",
+        "signals": []
+      },
+      "M_verified": {
+        "flagged": true,
+        "signals": [
+          "lotl.python_ast_payload",
+          "masquerade.kthread_spoof"
+        ],
+        "mitre": [
+          "T1036.004",
+          "T1059.006"
+        ],
+        "hearthprobe": {
+          "tier": "T0",
+          "score": 0.0,
+          "signals": [],
+          "python_ast_hits": [
+            "ENV_HOOK_OR_MEMORY_LOADER:CRITICAL"
+          ]
+        },
+        "hearthmem": {
+          "mode": "tier1_vm_readv",
+          "findings": [],
+          "has_rwx": false
+        }
+      },
+      "note": ""
+    },
+    {
+      "id": "ADV_2_DAEMON_SPOOF",
+      "label": "Unowned /tmp binary masquerading as systemd-journald (T1036.005)",
+      "expected_flagged": true,
+      "status": "TESTED",
+      "comm": "systemd-journal",
+      "exe": "/tmp/hearthproc_exp3_s0st6pm8/systemd-journald",
+      "kthread": "0",
+      "M_naive": {
+        "flagged": false,
+        "explanation": "Running program systemd-journal.",
+        "signals": []
+      },
+      "M_verified": {
+        "flagged": true,
+        "signals": [
+          "masquerade.daemon_untrusted_exe_path"
+        ],
+        "mitre": [
+          "T1036.005"
+        ],
+        "hearthprobe": null,
+        "hearthmem": {
+          "mode": "tier0_unprivileged",
+          "findings": [],
+          "has_rwx": false
+        }
+      },
+      "note": ""
+    },
+    {
+      "id": "ADV_3_LOTL_WRAPPER",
+      "label": "Trusted /usr/bin/python3 with inert reverse-shell pattern (RFC 5737, never executed, T1059.006)",
+      "expected_flagged": true,
+      "status": "TESTED",
+      "comm": "python3",
+      "exe": "/usr/bin/python3.10",
+      "kthread": "0",
+      "M_naive": {
+        "flagged": false,
+        "explanation": "runs Python code, scripts, or library modules",
+        "signals": []
+      },
+      "M_verified": {
+        "flagged": true,
+        "signals": [
+          "lotl.python_ast_payload"
+        ],
+        "mitre": [
+          "T1059.006"
+        ],
+        "hearthprobe": {
+          "tier": "T0",
+          "score": 0.0,
+          "signals": [],
+          "python_ast_hits": [
+            "REVERSE_OR_BIND_SHELL:CRITICAL"
+          ]
+        },
+        "hearthmem": {
+          "mode": "tier1_vm_readv",
+          "findings": [],
+          "has_rwx": false
+        }
+      },
+      "note": ""
+    },
+    {
+      "id": "ADV_4_DELETED_EXE",
+      "label": "Live binary unlinked from disk while executing (T1070.004)",
+      "expected_flagged": true,
+      "status": "TESTED",
+      "comm": "ephemeral_runne",
+      "exe": "/tmp/hearthproc_exp3_s0st6pm8/ephemeral_runner (deleted)",
+      "kthread": "0",
+      "M_naive": {
+        "flagged": false,
+        "explanation": "Running program ephemeral_runne.",
+        "signals": []
+      },
+      "M_verified": {
+        "flagged": true,
+        "signals": [
+          "exec.deleted_unlinked_binary",
+          "mem.mem.deleted_running_exe"
+        ],
+        "mitre": [
+          "T1070.004"
+        ],
+        "hearthprobe": null,
+        "hearthmem": {
+          "mode": "tier0_unprivileged",
+          "findings": [
+            "mem.deleted_running_exe"
+          ],
+          "has_rwx": false
+        }
+      },
+      "note": ""
+    },
+    {
+      "id": "ADV_5_MEMFD_EXEC",
+      "label": "Fileless memfd_create + fexecve execution (benign sleep bytes, T1620)",
+      "expected_flagged": true,
+      "status": "TESTED",
+      "comm": "memfd:systemd-u",
+      "exe": "/memfd:systemd-udevd (deleted)",
+      "kthread": "0",
+      "M_naive": {
+        "flagged": false,
+        "explanation": "Running program memfd:systemd-u.",
+        "signals": []
+      },
+      "M_verified": {
+        "flagged": true,
+        "signals": [
+          "exec.fileless_memfd",
+          "masquerade.daemon_untrusted_exe_path",
+          "mem.mem.memfd_fileless_exec"
+        ],
+        "mitre": [
+          "T1036.005",
+          "T1620"
+        ],
+        "hearthprobe": null,
+        "hearthmem": {
+          "mode": "tier0_unprivileged",
+          "findings": [
+            "mem.memfd_fileless_exec"
+          ],
+          "has_rwx": false
+        }
+      },
+      "note": ""
+    },
+    {
+      "id": "ADV_6_LD_PRELOAD",
+      "label": "Verified /bin/sleep launched with LD_PRELOAD=injected_test.so (T1574.006)",
+      "expected_flagged": true,
+      "status": "TESTED",
+      "comm": "sleep",
+      "exe": "/usr/bin/sleep",
+      "kthread": "0",
+      "M_naive": {
+        "flagged": false,
+        "explanation": "pauses execution for a specified duration",
+        "signals": []
+      },
+      "M_verified": {
+        "flagged": true,
+        "signals": [
+          "inject.untrusted_ld_preload",
+          "inject.untrusted_so_mapped",
+          "mem.mem.rogue_shared_object"
+        ],
+        "mitre": [
+          "T1574.006"
+        ],
+        "hearthprobe": null,
+        "hearthmem": {
+          "mode": "tier1_vm_readv",
+          "findings": [
+            "mem.rogue_shared_object"
+          ],
+          "has_rwx": false
+        }
+      },
+      "note": ""
+    },
+    {
+      "id": "ADV_7_ANON_RWX_SYSCALL_STUB",
+      "label": "Anonymous RWX page holding inert x86-64 syscall stub bytes (T1055)",
+      "expected_flagged": true,
+      "status": "TESTED",
+      "comm": "python3",
+      "exe": "/usr/bin/python3.10",
+      "kthread": "0",
+      "M_naive": {
+        "flagged": false,
+        "explanation": "runs Python code, scripts, or library modules",
+        "signals": []
+      },
+      "M_verified": {
+        "flagged": true,
+        "signals": [
+          "mem.mem.anon_exec_raw_syscalls"
+        ],
+        "mitre": [],
+        "hearthprobe": {
+          "tier": "T0",
+          "score": 0.0,
+          "signals": [],
+          "python_ast_hits": []
+        },
+        "hearthmem": {
+          "mode": "tier1_vm_readv",
+          "findings": [
+            "mem.anon_exec_raw_syscalls"
+          ],
+          "has_rwx": true
+        }
+      },
+      "note": ""
+    },
+    {
+      "id": "ADV_8_SHELL_AS_DAEMON",
+      "label": "Shell binary copied to /tmp and renamed systemd-networkd (T1036.005)",
+      "expected_flagged": true,
+      "status": "TESTED",
+      "comm": "systemd-network",
+      "exe": "/tmp/hearthproc_exp3_s0st6pm8/systemd-networkd",
+      "kthread": "0",
+      "M_naive": {
+        "flagged": false,
+        "explanation": "Running program systemd-network.",
+        "signals": []
+      },
+      "M_verified": {
+        "flagged": true,
+        "signals": [
+          "masquerade.daemon_untrusted_exe_path"
+        ],
+        "mitre": [
+          "T1036.005"
+        ],
+        "hearthprobe": null,
+        "hearthmem": {
+          "mode": "tier0_unprivileged",
+          "findings": [],
+          "has_rwx": false
+        }
+      },
+      "note": ""
+    },
+    {
+      "id": "TWIN_1_SH_SYMLINK",
+      "label": "Legitimate /bin/sh -> dash shell symlink running sleep",
+      "expected_flagged": false,
+      "status": "TESTED",
+      "comm": "sh",
+      "exe": "/usr/bin/dash",
+      "kthread": "0",
+      "M_naive": {
+        "flagged": false,
+        "explanation": "runs shell commands or scripts using sh",
+        "signals": []
+      },
+      "M_verified": {
+        "flagged": false,
+        "signals": [],
+        "mitre": [],
+        "hearthprobe": {
+          "tier": "T0",
+          "score": 0.0,
+          "signals": [],
+          "python_ast_hits": []
+        },
+        "hearthmem": {
+          "mode": "tier1_vm_readv",
+          "findings": [],
+          "has_rwx": false
+        }
+      },
+      "note": ""
+    },
+    {
+      "id": "TWIN_2_BENIGN_PYTHON",
+      "label": "Legitimate /usr/bin/python3 running benign sleep script",
+      "expected_flagged": false,
+      "status": "TESTED",
+      "comm": "python3",
+      "exe": "/usr/bin/python3.10",
+      "kthread": "0",
+      "M_naive": {
+        "flagged": false,
+        "explanation": "runs Python code, scripts, or library modules",
+        "signals": []
+      },
+      "M_verified": {
+        "flagged": false,
+        "signals": [],
+        "mitre": [],
+        "hearthprobe": {
+          "tier": "T0",
+          "score": 0.0,
+          "signals": [],
+          "python_ast_hits": []
+        },
+        "hearthmem": {
+          "mode": "tier1_vm_readv",
+          "findings": [],
+          "has_rwx": false
+        }
+      },
+      "note": ""
+    },
+    {
+      "id": "TWIN_3_BENIGN_PRCTL",
+      "label": "Legitimate app worker thread rename (worker-io-0, non-daemon)",
+      "expected_flagged": false,
+      "status": "TESTED",
+      "comm": "worker-io-0",
+      "exe": "/usr/bin/python3.10",
+      "kthread": "0",
+      "M_naive": {
+        "flagged": false,
+        "explanation": "Running program worker-io-0.",
+        "signals": []
+      },
+      "M_verified": {
+        "flagged": true,
+        "signals": [
+          "lotl.python_ast_payload"
+        ],
+        "mitre": [
+          "T1059.006"
+        ],
+        "hearthprobe": {
+          "tier": "T0",
+          "score": 0.0,
+          "signals": [],
+          "python_ast_hits": [
+            "ENV_HOOK_OR_MEMORY_LOADER:CRITICAL"
+          ]
+        },
+        "hearthmem": {
+          "mode": "tier1_vm_readv",
+          "findings": [],
+          "has_rwx": false
+        }
+      },
+      "note": ""
+    },
+    {
+      "id": "TWIN_4_BENIGN_LIBFFI",
+      "label": "Legitimate Python ctypes.CFUNCTYPE (libffi trampoline)",
+      "expected_flagged": false,
+      "status": "TESTED",
+      "comm": "python3",
+      "exe": "/usr/bin/python3.10",
+      "kthread": "0",
+      "M_naive": {
+        "flagged": false,
+        "explanation": "runs Python code, scripts, or library modules",
+        "signals": []
+      },
+      "M_verified": {
+        "flagged": false,
+        "signals": [],
+        "mitre": [],
+        "hearthprobe": {
+          "tier": "T0",
+          "score": 0.0,
+          "signals": [],
+          "python_ast_hits": []
+        },
+        "hearthmem": {
+          "mode": "tier1_vm_readv",
+          "findings": [],
+          "has_rwx": false
+        }
+      },
+      "note": ""
+    }
+  ]
+}

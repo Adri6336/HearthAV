@@ -1,0 +1,323 @@
+{
+  "experiment": "exp2_live_proc_inspection",
+  "timestamp": "2026-12-27T11:59:40-0600",
+  "visible_pids_total": 9,
+  "spawned_subtree_pids": 7,
+  "latency": {
+    "proc_net_parse_ms": 5.101,
+    "total_snapshot_ms": 9.413,
+    "per_pid_mean_us": 450.4,
+    "per_pid_p50_us": 405.6,
+    "per_pid_p95_us": 807.3,
+    "projected_250_proc_tree_ms": 117.71
+  },
+  "invariants": {
+    "pidfd_pin_success": "7/7",
+    "toctou_stable": "7/7",
+    "kthread_flag_verified_0": "7/7",
+    "pipe_cross_pid_edges": 1,
+    "tcp_listen_endpoints_linked": 1,
+    "tcp_established_endpoints_linked": 2,
+    "temp_workspace_file_attributed": true,
+    "secret_markers_leaked": [],
+    "secret_leakage_pct": 0.0,
+    "cli_redactions_triggered": 2,
+    "env_sensitive_keys_counted_not_logged": 22
+  },
+  "pipe_edges": [
+    {
+      "inode": "10083969",
+      "writer_pid": 34,
+      "reader_pid": 35
+    }
+  ],
+  "subtree": [
+    {
+      "pid": 32,
+      "ppid": 31,
+      "comm": "bash",
+      "exe": "/usr/bin/bash",
+      "pin": {
+        "pid": 32,
+        "starttime_ticks": "24141215",
+        "exe_dev_ino": "64513:2228307"
+      },
+      "pidfd_opened": true,
+      "toctou_stable": true,
+      "cwd": "/tmp/hearthproc_exp2_tpn5_yxf",
+      "threads": 1,
+      "kthread": "0",
+      "no_new_privs": "1",
+      "seccomp": "2",
+      "cap_eff": "0000000000000000",
+      "tracer_pid": "0",
+      "safe_cmdline": "bash -c python3 -c &#39;import time, sys; sys.stdout.write(&quot;ping\\n&quot;); sys.stdout.flush(); time.sleep(20)&#39; | python3 -c &#39;import time, sys; _ = sys.stdin.readline(); time.sleep(20)&#39;",
+      "cmdline_redactions": 0,
+      "env_sensitive_keys_detected_not_logged": 3,
+      "fd_count": 3,
+      "fd_buckets": {
+        "devices_special": 3
+      },
+      "sample_temp_files": [],
+      "sockets": [],
+      "pipes": [],
+      "pipe_peers": [],
+      "zoom0": "bash (PID 32): runs shell commands or scripts using bash.",
+      "zoom1": "Runs from /usr/bin/bash inside working directory /tmp/hearthproc_exp2_tpn5_yxf with 1 thread(s) and 3 open descriptor(s). Security posture: Kthread=0, NoNewPrivs=1, Seccomp=2, CapEff=0000000000000000, TracerPid=0.",
+      "snapshot_us": 385.7
+    },
+    {
+      "pid": 33,
+      "ppid": 31,
+      "comm": "python3",
+      "exe": "/usr/bin/python3.10",
+      "pin": {
+        "pid": 33,
+        "starttime_ticks": "24141215",
+        "exe_dev_ino": "64513:2228772"
+      },
+      "pidfd_opened": true,
+      "toctou_stable": true,
+      "cwd": "/tmp/hearthproc_exp2_tpn5_yxf",
+      "threads": 1,
+      "kthread": "0",
+      "no_new_privs": "1",
+      "seccomp": "2",
+      "cap_eff": "0000000000000000",
+      "tracer_pid": "0",
+      "safe_cmdline": "/usr/bin/python3 -c import socket, time, pathlib; s = socket.socket(); s.bind((&#39;127.0.0.1&#39;, 0)); s.listen(2); pathlib.Path(&#39;/tmp/hearthproc_exp2_tpn5_yxf/srv_port.txt&#39;).write_text(str(s.getsockname()[1])); conn, _ = s.ac",
+      "cmdline_redactions": 0,
+      "env_sensitive_keys_detected_not_logged": 3,
+      "fd_count": 5,
+      "fd_buckets": {
+        "devices_special": 3,
+        "sockets": 2
+      },
+      "sample_temp_files": [],
+      "sockets": [
+        {
+          "fd": "3",
+          "inode": "10082907",
+          "proto": "tcp",
+          "local": "127.0.0.1:41123",
+          "remote": "0.0.0.0:0",
+          "state": "LISTEN"
+        },
+        {
+          "fd": "4",
+          "inode": "10082908",
+          "proto": "tcp",
+          "local": "127.0.0.1:41123",
+          "remote": "127.0.0.1:52062",
+          "state": "ESTABLISHED"
+        }
+      ],
+      "pipes": [],
+      "pipe_peers": [],
+      "zoom0": "python3.10 (PID 33): runs Python code, scripts, or library modules. Active network/IPC: TCP LISTEN 127.0.0.1:41123, TCP ESTABLISHED 127.0.0.1:41123 -> 127.0.0.1:52062.",
+      "zoom1": "Runs from /usr/bin/python3.10 inside working directory /tmp/hearthproc_exp2_tpn5_yxf with 1 thread(s) and 5 open descriptor(s). Security posture: Kthread=0, NoNewPrivs=1, Seccomp=2, CapEff=0000000000000000, TracerPid=0.",
+      "snapshot_us": 402.2
+    },
+    {
+      "pid": 34,
+      "ppid": 32,
+      "comm": "python3",
+      "exe": "/usr/bin/python3.10",
+      "pin": {
+        "pid": 34,
+        "starttime_ticks": "24141215",
+        "exe_dev_ino": "64513:2228772"
+      },
+      "pidfd_opened": true,
+      "toctou_stable": true,
+      "cwd": "/tmp/hearthproc_exp2_tpn5_yxf",
+      "threads": 1,
+      "kthread": "0",
+      "no_new_privs": "1",
+      "seccomp": "2",
+      "cap_eff": "0000000000000000",
+      "tracer_pid": "0",
+      "safe_cmdline": "python3 -c import time, sys; sys.stdout.write(&quot;ping\\n&quot;); sys.stdout.flush(); time.sleep(20)",
+      "cmdline_redactions": 0,
+      "env_sensitive_keys_detected_not_logged": 3,
+      "fd_count": 3,
+      "fd_buckets": {
+        "devices_special": 2,
+        "pipes": 1
+      },
+      "sample_temp_files": [],
+      "sockets": [],
+      "pipes": [
+        {
+          "fd": "1",
+          "inode": "10083969",
+          "mode": "write"
+        }
+      ],
+      "pipe_peers": [
+        "writes pipe to PID 35 (python3)"
+      ],
+      "zoom0": "python3.10 (PID 34): runs Python code, scripts, or library modules.",
+      "zoom1": "Runs from /usr/bin/python3.10 inside working directory /tmp/hearthproc_exp2_tpn5_yxf with 1 thread(s) and 3 open descriptor(s). Security posture: Kthread=0, NoNewPrivs=1, Seccomp=2, CapEff=0000000000000000, TracerPid=0.",
+      "snapshot_us": 419.7
+    },
+    {
+      "pid": 35,
+      "ppid": 32,
+      "comm": "python3",
+      "exe": "/usr/bin/python3.10",
+      "pin": {
+        "pid": 35,
+        "starttime_ticks": "24141215",
+        "exe_dev_ino": "64513:2228772"
+      },
+      "pidfd_opened": true,
+      "toctou_stable": true,
+      "cwd": "/tmp/hearthproc_exp2_tpn5_yxf",
+      "threads": 1,
+      "kthread": "0",
+      "no_new_privs": "1",
+      "seccomp": "2",
+      "cap_eff": "0000000000000000",
+      "tracer_pid": "0",
+      "safe_cmdline": "python3 -c import time, sys; _ = sys.stdin.readline(); time.sleep(20)",
+      "cmdline_redactions": 0,
+      "env_sensitive_keys_detected_not_logged": 3,
+      "fd_count": 3,
+      "fd_buckets": {
+        "pipes": 1,
+        "devices_special": 2
+      },
+      "sample_temp_files": [],
+      "sockets": [],
+      "pipes": [
+        {
+          "fd": "0",
+          "inode": "10083969",
+          "mode": "read"
+        }
+      ],
+      "pipe_peers": [
+        "reads pipe from PID 34 (python3)"
+      ],
+      "zoom0": "python3.10 (PID 35): runs Python code, scripts, or library modules.",
+      "zoom1": "Runs from /usr/bin/python3.10 inside working directory /tmp/hearthproc_exp2_tpn5_yxf with 1 thread(s) and 3 open descriptor(s). Security posture: Kthread=0, NoNewPrivs=1, Seccomp=2, CapEff=0000000000000000, TracerPid=0.",
+      "snapshot_us": 405.6
+    },
+    {
+      "pid": 36,
+      "ppid": 31,
+      "comm": "python3",
+      "exe": "/usr/bin/python3.10",
+      "pin": {
+        "pid": 36,
+        "starttime_ticks": "24141220",
+        "exe_dev_ino": "64513:2228772"
+      },
+      "pidfd_opened": true,
+      "toctou_stable": true,
+      "cwd": "/tmp/hearthproc_exp2_tpn5_yxf",
+      "threads": 1,
+      "kthread": "0",
+      "no_new_privs": "1",
+      "seccomp": "2",
+      "cap_eff": "0000000000000000",
+      "tracer_pid": "0",
+      "safe_cmdline": "/usr/bin/python3 -c import socket, time; c = socket.create_connection((&#39;127.0.0.1&#39;, 41123), timeout=3); time.sleep(20)",
+      "cmdline_redactions": 0,
+      "env_sensitive_keys_detected_not_logged": 3,
+      "fd_count": 4,
+      "fd_buckets": {
+        "devices_special": 3,
+        "sockets": 1
+      },
+      "sample_temp_files": [],
+      "sockets": [
+        {
+          "fd": "3",
+          "inode": "10082912",
+          "proto": "tcp",
+          "local": "127.0.0.1:52062",
+          "remote": "127.0.0.1:41123",
+          "state": "ESTABLISHED"
+        }
+      ],
+      "pipes": [],
+      "pipe_peers": [],
+      "zoom0": "python3.10 (PID 36): runs Python code, scripts, or library modules. Active network/IPC: TCP ESTABLISHED 127.0.0.1:52062 -> 127.0.0.1:41123.",
+      "zoom1": "Runs from /usr/bin/python3.10 inside working directory /tmp/hearthproc_exp2_tpn5_yxf with 1 thread(s) and 4 open descriptor(s). Security posture: Kthread=0, NoNewPrivs=1, Seccomp=2, CapEff=0000000000000000, TracerPid=0.",
+      "snapshot_us": 469.2
+    },
+    {
+      "pid": 37,
+      "ppid": 31,
+      "comm": "python3",
+      "exe": "/usr/bin/python3.10",
+      "pin": {
+        "pid": 37,
+        "starttime_ticks": "24141220",
+        "exe_dev_ino": "64513:2228772"
+      },
+      "pidfd_opened": true,
+      "toctou_stable": true,
+      "cwd": "/tmp/hearthproc_exp2_tpn5_yxf",
+      "threads": 1,
+      "kthread": "0",
+      "no_new_privs": "1",
+      "seccomp": "2",
+      "cap_eff": "0000000000000000",
+      "tracer_pid": "0",
+      "safe_cmdline": "/usr/bin/python3 -c import time; f = open(&#39;/tmp/hearthproc_exp2_tpn5_yxf/workspace_notes.txt&#39;, &#39;r+&#39;); f.seek(0); time.sleep(20)",
+      "cmdline_redactions": 0,
+      "env_sensitive_keys_detected_not_logged": 3,
+      "fd_count": 4,
+      "fd_buckets": {
+        "devices_special": 3,
+        "temp_workspace": 1
+      },
+      "sample_temp_files": [
+        "/tmp/hearthproc_exp2_tpn5_yxf/workspace_notes.txt"
+      ],
+      "sockets": [],
+      "pipes": [],
+      "pipe_peers": [],
+      "zoom0": "python3.10 (PID 37): runs Python code, scripts, or library modules.",
+      "zoom1": "Runs from /usr/bin/python3.10 inside working directory /tmp/hearthproc_exp2_tpn5_yxf with 1 thread(s) and 4 open descriptor(s). Security posture: Kthread=0, NoNewPrivs=1, Seccomp=2, CapEff=0000000000000000, TracerPid=0.",
+      "snapshot_us": 372.7
+    },
+    {
+      "pid": 38,
+      "ppid": 31,
+      "comm": "python3",
+      "exe": "/usr/bin/python3.10",
+      "pin": {
+        "pid": 38,
+        "starttime_ticks": "24141220",
+        "exe_dev_ino": "64513:2228772"
+      },
+      "pidfd_opened": true,
+      "toctou_stable": true,
+      "cwd": "/tmp/hearthproc_exp2_tpn5_yxf",
+      "threads": 1,
+      "kthread": "0",
+      "no_new_privs": "1",
+      "seccomp": "2",
+      "cap_eff": "0000000000000000",
+      "tracer_pid": "0",
+      "safe_cmdline": "/usr/bin/python3 -c import time; time.sleep(20) --token=[REDACTED] Authorization: Bearer [REDACTED]",
+      "cmdline_redactions": 2,
+      "env_sensitive_keys_detected_not_logged": 4,
+      "fd_count": 3,
+      "fd_buckets": {
+        "devices_special": 3
+      },
+      "sample_temp_files": [],
+      "sockets": [],
+      "pipes": [],
+      "pipe_peers": [],
+      "zoom0": "python3.10 (PID 38): runs Python code, scripts, or library modules.",
+      "zoom1": "Runs from /usr/bin/python3.10 inside working directory /tmp/hearthproc_exp2_tpn5_yxf with 1 thread(s) and 3 open descriptor(s). Security posture: Kthread=0, NoNewPrivs=1, Seccomp=2, CapEff=0000000000000000, TracerPid=0.",
+      "snapshot_us": 373.0
+    }
+  ]
+}

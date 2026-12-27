@@ -1,0 +1,161 @@
+{
+  "experiment": "exp5_explanation_quality",
+  "timestamp": "2026-12-27T12:06:05-0600",
+  "sample_count": 200,
+  "raw_os_metadata": {
+    "fkgl": {
+      "mean": 9.54,
+      "median": 9.18,
+      "p90": 14.69
+    },
+    "fre": {
+      "mean": 36.56,
+      "median": 34.59,
+      "p90": 75.88
+    },
+    "unexplained_acronyms_per_100w": {
+      "mean": 0.65,
+      "median": 0.0,
+      "p90": 0.0
+    },
+    "completeness_out_of_5": {
+      "mean": 0.37,
+      "median": 0.0,
+      "p90": 1.0
+    }
+  },
+  "plain_english_realizer": {
+    "fkgl": {
+      "mean": 6.23,
+      "median": 6.18,
+      "p90": 8.1
+    },
+    "fre": {
+      "mean": 70.39,
+      "median": 70.92,
+      "p90": 84.6
+    },
+    "unexplained_acronyms_per_100w": {
+      "mean": 0.0,
+      "median": 0.0,
+      "p90": 0.0
+    },
+    "completeness_out_of_5": {
+      "mean": 5.0,
+      "median": 5.0,
+      "p90": 5.0
+    },
+    "forbidden_reassurance_hits": 0
+  },
+  "ui_spoofing_defense": {
+    "total": 12,
+    "neutralized": 11,
+    "neutralization_rate_pct": 91.67,
+    "cases": [
+      {
+        "id": "pango_fake_safe_tag",
+        "neutralized": true,
+        "flags": 0,
+        "escaped_preview": "&lt;span color=&#39;green&#39;&gt;&lt;b&gt;Verified Safe&lt;/b&gt;&lt;/span&gt;"
+      },
+      {
+        "id": "pango_markup_amp",
+        "neutralized": true,
+        "flags": 0,
+        "escaped_preview": "updater &amp;amp; &lt;tt&gt;trusted&lt;/tt&gt;"
+      },
+      {
+        "id": "bidi_rlo_spoof",
+        "neutralized": true,
+        "flags": 0,
+        "escaped_preview": "legit[RLO U+202E]fes.txt"
+      },
+      {
+        "id": "bidi_lro_override",
+        "neutralized": true,
+        "flags": 0,
+        "escaped_preview": "worker[LRO U+202D]_evil"
+      },
+      {
+        "id": "bidi_isolate",
+        "neutralized": true,
+        "flags": 0,
+        "escaped_preview": "daemon[LRI U+2066]fake[PDI U+2069]"
+      },
+      {
+        "id": "zero_width_space",
+        "neutralized": true,
+        "flags": 0,
+        "escaped_preview": "sys[ZWSP]temd-journald"
+      },
+      {
+        "id": "zero_width_joiner",
+        "neutralized": true,
+        "flags": 0,
+        "escaped_preview": "kwork[ZWJ]er/0:0"
+      },
+      {
+        "id": "ansi_green_spoof",
+        "neutralized": true,
+        "flags": 0,
+        "escaped_preview": "[ESC[32m]SAFE[ESC[0m] process"
+      },
+      {
+        "id": "ansi_osc_title",
+        "neutralized": true,
+        "flags": 0,
+        "escaped_preview": "[OSC-TITLE]evil"
+      },
+      {
+        "id": "newline_log_forge",
+        "neutralized": false,
+        "flags": 0,
+        "escaped_preview": "cron\n[OK] Verified by HearthAV"
+      },
+      {
+        "id": "cr_overwrite",
+        "neutralized": true,
+        "flags": 0,
+        "escaped_preview": "malware[CR]systemd-udevd"
+      },
+      {
+        "id": "tab_column_spoof",
+        "neutralized": true,
+        "flags": 0,
+        "escaped_preview": "helper\t\tTrusted\tSystem"
+      }
+    ]
+  },
+  "examples": [
+    {
+      "name": "7zr",
+      "source": "dpkg",
+      "raw": "7zr file archiver with high compression ratio",
+      "plain": "7zr is a program that handles 7zr file archiver with high compression ratio. It runs from /usr/bin/7zr in /, started by systemd. Checks: package record matched, full memory check not run in sandbox test."
+    },
+    {
+      "name": "qdbuscpp2xml",
+      "source": "dpkg",
+      "raw": "Wrapper to select between Qt development binary versions",
+      "plain": "qdbuscpp2xml is a program that handles wrapper to select between Qt development binary versions. It runs from /usr/bin/qdbuscpp2xml in /, started by systemd. Checks: package record matched, full memory check not run in sandbox test."
+    },
+    {
+      "name": "systemd-random-seed",
+      "source": "systemd",
+      "raw": "Load/Save Random Seed",
+      "plain": "systemd-random-seed is a program that handles load/Save Random Seed. It runs from /lib/systemd/systemd-random-seed in /, started by systemd. Checks: system service record matched, file and memory checks queued."
+    },
+    {
+      "name": "whoopsie",
+      "source": "systemd",
+      "raw": "crash report submission",
+      "plain": "whoopsie is a program that handles crash report submission. It runs from /usr/bin/whoopsie in /, started by systemd. Checks: system service record matched, file and memory checks queued."
+    },
+    {
+      "name": "scp",
+      "source": "atlas",
+      "raw": "copies files securely between hosts over SSH",
+      "plain": "scp copies files securely between hosts over encrypted remote shell. It runs from /usr/bin/scp in /home/user, started by bash. Checks: dictionary matched, live script arguments checked separately."
+    }
+  ]
+}
