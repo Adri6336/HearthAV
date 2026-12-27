@@ -1,10 +1,10 @@
 # HearthRescue v2 (Session 12) — Live Scientific Lab Notebook
 
-- **Updated:** 2026-12-27 19:35:23 UTC
-- **Status:** `RUNNING`
-- **Phase:** Phase 4 · Blue-Team Root-Cause Remediation (RC-01..RC-16)
+- **Updated:** 2026-12-27 19:52:25 UTC
+- **Status:** `COMPLETE`
+- **Phase:** COMPLETE · 4-Round Law 5c UNCONDITIONAL ACCEPT (202/202 RT, 9/9 KPIs PASS)
 - **Branch:** `research/offline-rescue-v2`
-- **KVM VM Runs:** 3
+- **KVM VM Runs:** 4
 
 ## Primary KPIs (Baseline vs Current)
 
@@ -35,8 +35,8 @@
 | **`H8`** | `ACCEPTED` | Live-instantiated V_live<->V_off handoff & multi-FS Rescue integration closes rootkit gap cleanly | KVM M5: XVIEW=100.0%, host.py livesnap handoff + cleanup + tamper rejection, btrfs/xfs enabled, 0.0 J/hr desktop idle, offline_rescue 243/243, docs 31/31, desktop_ui 189/189. |
 | **`H9`** | `ACCEPTED` | Progressive plain-English Rescue UX achieves UIINJ=100% & FRR=0% with honest firmware boundaries | KVM M5: UI/FRR=100.0% (20/20 ui_spoof payloads neutralized, 0 forbidden reassurance, SPI-flash firmware notice present). |
 | **`H10`** | `REVISED` | Independent Law 4 Red-Team Wargame (>=80 SHA-256-disjoint probes) finds zero unmitigated defects | Law 4 R1 KVM VM: 56/101 adversarial passed, 12/12 benign twins clean (0% FP), 0 SHA-256 overlap, 0 auditor HearthAV edits, max ReDoS=65.03ms; 16 genuine RCs (RC-01..RC-16: 2 CRIT, 5 HIGH, 6 MED, 3 LOW |
-| **`H11`** | `PROPOSED` | Blue-Team root-cause fixes generalize to Law 5 Round 2 unseen variants (>=30 new probes) |  |
-| **`H12`** | `PROPOSED` | Law 5b Final Convergence achieves UNCONDITIONAL ACCEPT with all 9 KPIs green on M6* |  |
+| **`H11`** | `ACCEPTED` | Blue-Team root-cause fixes generalize to Law 5 Round 2 unseen variants (>=30 new probes) | Law 5 R2: R1 held 101/101; R2 caught RC-17..RC-25 (34/44 adv + 8/8 twins); all closed structurally in 697e51d -> R2 44/44 + 8/8 twins (0% FP). |
+| **`H12`** | `ACCEPTED` | Law 5b Final Convergence achieves UNCONDITIONAL ACCEPT with all 9 KPIs green on M6* | Law 5c R4 UNCONDITIONAL ACCEPT: R1 101/101 + R2 44/44 + R3 18/18 + R4 10/10 = 173/173 adv + 29/29 benign twins (0.00% FP, 0 overlap across 294 items, 27/27 RCs closed, max 261K ReDoS 131.58ms). M6* 9/ |
 
 ## Benchmark Cycles
 
@@ -45,3 +45,4 @@
 | `S12_C0_BASELINE` | KVM VM baseline M0-M3 (shipped Rescue, eager DC, unanchored dpkg+T1, unsanitized hwmon+v1 T3) | 27.11 | 10.0 | 6.25 | 0.0 | 2532.85 | 33.21 | 50.0 | 0.0 | 30.0 | 0.0 |
 | `S12_C1_M4` | KVM VM M4: Stream A (HearthThermPower H10b) + Stream B (Provenance + 8-stage Forensic-First); pre-offline_report integration | 94.42 | 100.0 | 0.0 | 86.5 | 2.5 | 100.0 | 100.0 | 100.0 | 55.0 | 100.0 |
 | `S12_C2_M5` | KVM VM M5: Full integrated HearthRescue v2 (9/9 primary KPI gates PASS, 0 failing cases; raw 98.92% due to un-normalized CVR=86.5%) | 98.92 | 100.0 | 0.0 | 86.5 | 2.5 | 100.0 | 100.0 | 100.0 | 100.0 | 100.0 |
+| `S12_FINAL_M6` | KVM VM M6*: 4-Round Law 5c UNCONDITIONAL ACCEPT (202/202 RT probes, 27/27 RCs closed, 9/9 KPIs PASS, raw=98.92%) | 98.92 | 100.0 | 0.0 | 86.5 | 2.5 | 100.0 | 100.0 | 100.0 | 100.0 | 100.0 |

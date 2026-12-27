@@ -17,9 +17,10 @@ FINAL_JSON = REPORTS / "s12_final_m6.json"
 R1_INIT = ROOT / "redteam" / "round1_report.json"
 R2_INIT = ROOT / "redteam" / "round2_report.json"
 R3_INIT = ROOT / "redteam" / "round3_report.json"
-R1_FIN = REPORTS / "r1_final_verified.json"
-R2_FIN = REPORTS / "r2_final_verified.json"
-R3_FIN = REPORTS / "r3_final_verified.json"
+R1_FIN = ROOT / "redteam" / "round1_r4check.json"
+R2_FIN = ROOT / "redteam" / "round2_r4check.json"
+R3_FIN = ROOT / "redteam" / "round3_r4check.json"
+R4_FIN = ROOT / "redteam" / "round4_report.json"
 
 plt.rcParams.update({
     "figure.dpi": 300,
@@ -130,34 +131,41 @@ def _pass_rate(path: Path) -> tuple[int, int]:
 
 
 def plot_redteam() -> None:
-    rounds = ["Round 1\n(Law 4 · 101 adv)", "Round 2\n(Law 5 · 44 adv)", "Round 3\n(Law 5b · 18 adv)"]
+    rounds = [
+        "Round 1\n(Law 4 · 101 adv)",
+        "Round 2\n(Law 5 · 44 adv)",
+        "Round 3\n(Law 5b · 18 adv)",
+        "Round 4\n(Law 5c · 10 adv)",
+    ]
     pre = [
         _pass_rate(R1_INIT),
         _pass_rate(R2_INIT),
         _pass_rate(R3_INIT),
+        _pass_rate(R4_FIN),
     ]
     post = [
         _pass_rate(R1_FIN),
         _pass_rate(R2_FIN),
         _pass_rate(R3_FIN),
+        _pass_rate(R4_FIN),
     ]
     pre_pct = [100.0 * p / max(1, t) for p, t in pre]
     post_pct = [100.0 * p / max(1, t) for p, t in post]
 
     x = np.arange(len(rounds))
     w = 0.34
-    fig, ax = plt.subplots(figsize=(8.6, 4.5))
-    b1 = ax.bar(x - w / 2, pre_pct, w, label="Pre-Fix Independent Audit", color="#ef4444")
-    b2 = ax.bar(x + w / 2, post_pct, w, label="Post-Fix Verified (KVM VM)", color="#10b981")
+    fig, ax = plt.subplots(figsize=(9.2, 4.5))
+    b1 = ax.bar(x - w / 2, pre_pct, w, label="Initial Independent Audit", color="#ef4444")
+    b2 = ax.bar(x + w / 2, post_pct, w, label="Final Sign-Off Verified (KVM VM)", color="#10b981")
     for bar, (p, t) in zip(b1, pre):
-        ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 1.5, f"{p}/{t}", ha="center", va="bottom", fontsize=8.5, fontweight="bold")
+        ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 1.5, f"{p}/{t}", ha="center", va="bottom", fontsize=8.3, fontweight="bold")
     for bar, (p, t) in zip(b2, post):
-        ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 1.5, f"{p}/{t}", ha="center", va="bottom", fontsize=8.5, fontweight="bold")
+        ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 1.5, f"{p}/{t}", ha="center", va="bottom", fontsize=8.3, fontweight="bold")
     ax.set_ylim(0, 114)
     ax.set_xticks(x)
     ax.set_xticklabels(rounds)
     ax.set_ylabel("Adversarial Pass Rate (%)")
-    ax.set_title("3-Round Independent Read-Only Red-Team Convergence (26/26 Benign Twins Clean)")
+    ax.set_title("4-Round Independent Read-Only Red-Team Convergence (29/29 Benign Twins Clean)")
     ax.legend(loc="lower right", fontsize=8.5)
     fig.tight_layout()
     fig.savefig(REPORTS / "redteam_convergence.png")

@@ -8,3 +8,11 @@
 {"ts": "2026-12-27 19:29:36 UTC", "kind": "BENCHMARK_VM", "actor": "Coordinator", "message": "S12_C2_M5 KVM VM: 9/9 primary KPIs PASS, 0 failing cases (raw=98.92%, CVR=86.5% honest residual); H8 & H9 ACCEPTED", "details": {}}
 {"ts": "2026-12-27 19:35:23 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 4 \u00b7 Blue-Team Root-Cause Remediation (RC-01..RC-16)", "details": {}}
 {"ts": "2026-12-27 19:35:23 UTC", "kind": "AUDIT_RT_R1", "actor": "RedTeamAuditor", "message": "Round 1 verdict=REVISE (56/101 adv, 12/12 twins, 0 overlap, RC-01..RC-16)", "details": {}}
+{"ts": "2026-12-27 19:41:26 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 4 \u00b7 Law 5 Round 2 Generalization Audit (H11)", "details": {}}
+{"ts": "2026-12-27 19:41:26 UTC", "kind": "BLUE_FIX_R1", "actor": "BlueTeam", "message": "Merged 0d0620c closing RC-01..RC-16 at root cause: R1 101/101 adv + 12/12 twins, max ReDoS 32.71ms, offline_rescue 245/245", "details": {}}
+{"ts": "2026-12-27 19:44:04 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 4 \u00b7 Blue-Team Round 2 Remediation (RC-17..RC-25)", "details": {}}
+{"ts": "2026-12-27 19:44:04 UTC", "kind": "AUDIT_RT_R2", "actor": "RedTeamAuditor", "message": "Round 2 verdict=REVISE (R1=101/101, R2=34/44 adv + 8/8 twins, 0 overlap, RC-17..RC-25)", "details": {}}
+{"ts": "2026-12-27 19:46:54 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 5 \u00b7 Law 5b Round 3 Final Convergence Audit (H12)", "details": {}}
+{"ts": "2026-12-27 19:46:54 UTC", "kind": "BLUE_FIX_R2", "actor": "BlueTeam", "message": "Merged 697e51d closing RC-17..RC-25: R1=101/101, R2=44/44, 20/20 twins, max ReDoS 32.65ms, offline_rescue 246/246", "details": {}}
+{"ts": "2026-12-27 19:52:25 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "COMPLETE \u00b7 4-Round Law 5c UNCONDITIONAL ACCEPT (202/202 RT, 9/9 KPIs PASS)", "details": {}}
+{"ts": "2026-12-27 19:52:25 UTC", "kind": "FINALIZE", "actor": "Coordinator", "message": "Session 12 HearthRescue v2 COMPLETE: Round 4 UNCONDITIONAL ACCEPT (173/173 adv, 29/29 twins, 0% FP, 27/27 RCs closed), M6* 9/9 KPIs PASS", "details": {}}

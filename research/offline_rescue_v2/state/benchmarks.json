@@ -100,6 +100,23 @@
         "xview_pct": 100.0,
         "overall_or_score_pct": 98.92
       }
+    },
+    {
+      "cycle_id": "S12_FINAL_M6",
+      "description": "KVM VM M6*: 4-Round Law 5c UNCONDITIONAL ACCEPT (202/202 RT probes, 27/27 RCs closed, 9/9 KPIs PASS, raw=98.92%)",
+      "vm_kernel": "6.8.0-163-generic",
+      "summary": {
+        "str_pct": 100.0,
+        "btfr_pct": 0.0,
+        "cvr_pct": 86.5,
+        "ttfcf_s": 2.5,
+        "beep_pct": 100.0,
+        "therm_pct": 100.0,
+        "sentinel_pct": 100.0,
+        "uiinj_frr_pct": 100.0,
+        "xview_pct": 100.0,
+        "overall_or_score_pct": 98.92
+      }
     }
   ]
 }

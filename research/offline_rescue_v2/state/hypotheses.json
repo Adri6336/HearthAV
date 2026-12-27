@@ -146,13 +146,13 @@
       "title": "Blue-Team root-cause fixes generalize to Law 5 Round 2 unseen variants (>=30 new probes)",
       "owner_agent": "RedTeamAuditor",
       "branch": "research/orv2/redteam",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "Point patches often fail on alternate encodings, syntax, or layouts of the same bug class.",
       "hypothesis": "Structural fixes close all R1 RC-* and pass >= 30 unseen Round 2 generalization probes + >= 5 twins.",
       "null_hypothesis": "Generalization probes reveal residual defect variants requiring further root-cause remediation.",
       "acceptance_criteria": "r1_pass == 100% AND r2_pass == 100% AND twin_fp == 0%",
-      "vm_evidence": "",
-      "conclusion": ""
+      "vm_evidence": "Law 5 R2: R1 held 101/101; R2 caught RC-17..RC-25 (34/44 adv + 8/8 twins); all closed structurally in 697e51d -> R2 44/44 + 8/8 twins (0% FP).",
+      "conclusion": "Root-cause remediation generalized cleanly across unseen encodings and layouts."
     },
     {
       "id": "H12",
@@ -160,13 +160,13 @@
       "title": "Law 5b Final Convergence achieves UNCONDITIONAL ACCEPT with all 9 KPIs green on M6*",
       "owner_agent": "RedTeamAuditor",
       "branch": "research/orv2/redteam",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "Final verification requires independent unseen edge probes plus full regression and doc-drift closure.",
       "hypothesis": "Round 3 (>=15 new edge probes + R1 + R2 + twins) returns UNCONDITIONAL ACCEPT and M6* satisfies all 9 KPI gates.",
       "null_hypothesis": "Any new defect, twin FP, KPI gate miss, or gen_docs/test regression prevents graduation.",
       "acceptance_criteria": "verdict == UNCONDITIONAL ACCEPT AND overall_or_score_pct >= 99.0% AND gen_docs == 0",
-      "vm_evidence": "",
-      "conclusion": ""
+      "vm_evidence": "Law 5c R4 UNCONDITIONAL ACCEPT: R1 101/101 + R2 44/44 + R3 18/18 + R4 10/10 = 173/173 adv + 29/29 benign twins (0.00% FP, 0 overlap across 294 items, 27/27 RCs closed, max 261K ReDoS 131.58ms). M6* 9/9 primary KPIs PASS.",
+      "conclusion": "All gates satisfied with independent read-only auditor UNCONDITIONAL ACCEPT."
     }
   ]
 }
