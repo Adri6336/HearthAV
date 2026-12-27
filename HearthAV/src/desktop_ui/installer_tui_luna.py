@@ -22,7 +22,7 @@ LUNA_TOKENS: MappingProxyType[str, str] = MappingProxyType({
     "title_shadow": "#002985", "title_fg": "#ffffff",
     "inactive_title_bg": "#3c599d", "inactive_title_fg": "#f2f6ff",
     "frame_border": "#134bc9", "frame_outer": "#062672",
-    "caption_min_bg": "#2b71e2", "caption_max_bg": "#2b71e2",
+    "caption_min_bg": "#1f5ec7", "caption_max_bg": "#1f5ec7",
     "caption_close_bg": "#9e2918", "caption_fg": "#ffffff",
     # Blue left task pane
     "side_top": "#ecf3ff", "side_bot": "#c6d8fc",
@@ -39,11 +39,11 @@ LUNA_TOKENS: MappingProxyType[str, str] = MappingProxyType({
     "btn_edge": "#59749f", "btn_fg": "#122349",
     "warning_recovery_bg": "#064cca", "warning_recovery_hi": "#56a1ff",
     "warning_recovery_edge": "#062672", "warning_recovery_fg": "#ffffff",
-    "danger_btn_bg": "#992b20", "danger_btn_hi": "#c44438",
+    "danger_btn_bg": "#992b20", "danger_btn_hi": "#b3382d",
     "danger_btn_edge": "#5d160f", "danger_btn_fg": "#ffffff",
     # Taskbar, bezel, progress, console, shadow & scrim
     "footer_top": "#225bd0", "footer_mid": "#103998", "footer_bot": "#09318d",
-    "footer_spec": "#6098f5", "footer_edge": "#0c419f", "footer_fg": "#ffffff",
+    "footer_spec": "#8ab8ff", "footer_edge": "#0c419f", "footer_fg": "#ffffff",
     "bezel_top": "#3167c7", "bezel_bot": "#1343aa", "bezel_spec": "#a2c6ff",
     "progress_trough": "#fbfcf7", "progress_edge": "#5574a2",
     "progress_fill": "#338528", "progress_fill_hi": "#459223",
@@ -84,13 +84,18 @@ _CONTRAST_PAIRS: tuple[tuple[str, str, str], ...] = (
     ("paper_ink", "ink", "paper"), ("paper_muted", "muted", "paper"),
     ("paper_focus", "focus", "paper"), ("title_active", "title_fg", "title_mid"),
     ("title_inactive", "inactive_title_fg", "inactive_title_bg"),
+    ("caption_min", "caption_fg", "caption_min_bg"),
+    ("caption_max", "caption_fg", "caption_max_bg"),
     ("caption_close", "caption_fg", "caption_close_bg"),
     ("side_caption", "side_cap_fg", "side_cap_bot"),
     ("side_button", "side_btn_fg", "side_bot"), ("cta_primary", "cta_fg", "cta_mid"),
     ("secondary_button", "btn_fg", "btn_bot"),
     ("warning_recovery", "warning_recovery_fg", "warning_recovery_bg"),
     ("danger_button", "danger_btn_fg", "danger_btn_bg"),
-    ("footer_bar", "footer_fg", "footer_mid"), ("console_text", "console_fg", "console_bg"),
+    ("danger_button_hi", "danger_btn_fg", "danger_btn_hi"),
+    ("footer_bar", "footer_fg", "footer_mid"),
+    ("footer_spec", "footer_spec", "footer_bot"),
+    ("console_text", "console_fg", "console_bg"),
     ("console_muted", "console_muted", "console_bg"),
     ("safe_state", "safe_fg", "safe_bg"), ("caution_state", "caution_fg", "caution_bg"),
     ("danger_state", "danger_fg", "danger_bg"),
@@ -439,6 +444,9 @@ def encode_kitty_image(
     return bytes(out)
 
 
+_MAX_SIXEL_DIM = 1024
+
+
 def encode_sixel_image(
     rgb_bytes: bytes,
     w_px: int,
@@ -447,7 +455,10 @@ def encode_sixel_image(
     max_colors: int = 16,
 ) -> bytes:
     """Encode raw 24-bit RGB bytes into a bounded DCS Sixel sequence (`max_colors` 2..64)."""
-    w, h = max(1, int(w_px)), max(1, int(h_px))
+    raw_w, raw_h = int(w_px), int(h_px)
+    if raw_w > _MAX_SIXEL_DIM or raw_h > _MAX_SIXEL_DIM:
+        raise ValueError(f"Sixel dimensions {raw_w}x{raw_h} exceed max {_MAX_SIXEL_DIM}x{_MAX_SIXEL_DIM}")
+    w, h = max(1, raw_w), max(1, raw_h)
     if len(rgb_bytes) != w * h * 3:
         raise ValueError(f"Expected {w * h * 3} RGB bytes, got {len(rgb_bytes)}")
     limit, mv = max(2, min(64, int(max_colors))), memoryview(rgb_bytes)

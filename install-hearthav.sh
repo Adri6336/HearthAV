@@ -698,14 +698,26 @@ tui_sock_call() {
     [[ -n $TUI_SESSION_PID && -S $TUI_SOCK && ! -L $TUI_SOCK ]] || return 1
     kill -0 "$TUI_SESSION_PID" 2>/dev/null || return 1
     "$PY_BIN" -IB -c '
-import socket, sys
+import json, socket, sys
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 s.settimeout(2.0)
 try:
     s.connect(sys.argv[1])
     s.sendall(sys.argv[2].encode("utf-8") + b"\n")
-    data = s.recv(65536)
-    raise SystemExit(0 if b"\"ok\":true" in data else 1)
+    buf = bytearray()
+    while len(buf) < 65536:
+        chunk = s.recv(min(4096, 65536 - len(buf)))
+        if not chunk:
+            break
+        nl = chunk.find(b"\n")
+        if nl >= 0:
+            buf.extend(chunk[:nl])
+            break
+        buf.extend(chunk)
+    obj = json.loads(buf.decode("utf-8"))
+    raise SystemExit(0 if isinstance(obj, dict) and obj.get("ok") is True else 1)
+except (OSError, UnicodeDecodeError, ValueError, RecursionError):
+    raise SystemExit(1)
 finally:
     s.close()
 ' "$TUI_SOCK" "$payload" >/dev/null 2>&1

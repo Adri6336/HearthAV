@@ -27,6 +27,7 @@ import desktop_themes  # noqa: E402
 import installer_tui as tui  # noqa: E402
 import installer_tui_compositor as comp  # noqa: E402
 import installer_tui_luna as luna  # noqa: E402
+import installer_tui_session as session_mod  # noqa: E402
 import installer_tui_term as term  # noqa: E402
 import installer_tui_wm as wm_mod  # noqa: E402
 
@@ -384,6 +385,233 @@ class SessionServerTests(unittest.TestCase):
                 thr.join(timeout=3.0)
             self.assertEqual(err, [])
             self.assertFalse(sock_path.exists())
+
+
+class BlueHardeningRegressionTests(unittest.TestCase):
+    """Permanent regression tests covering Round 1 Red-Team findings RC-01..RC-12 and polish notes."""
+
+    def _start_session(self, tmp: Path):
+        os.chmod(tmp, 0o700)
+        st_file = tmp / "state.json"
+        st_file.write_text(json.dumps(_sample_state(str(tmp / "s.log"))), encoding="utf-8")
+        sock_path = tmp / "tui.sock"
+        args = argparse.Namespace(sock=str(sock_path), state=str(st_file),
+                                  theme="classic", auto_size_terminal=False, alt_screen=False,
+                                  force_color=False, ascii=True)
+        thr = threading.Thread(target=tui.cmd_session, args=(args,), daemon=True)
+        thr.start()
+        deadline = time.monotonic() + 3.0
+        while not sock_path.exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertTrue(sock_path.exists())
+        return sock_path, st_file, thr
+
+    def _rpc(self, sock_path: Path, raw: bytes, timeout_s: float = 4.0) -> dict:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(timeout_s)
+        try:
+            s.connect(str(sock_path))
+            s.sendall(raw)
+            buf = bytearray()
+            while True:
+                chunk = s.recv(65536)
+                if not chunk:
+                    break
+                buf.extend(chunk)
+                if b"\n" in chunk:
+                    break
+            return json.loads(buf.decode("utf-8").strip())
+        finally:
+            s.close()
+
+    def test_rc01_slowloris_drip_deadline(self):
+        with tempfile.TemporaryDirectory() as td:
+            sock, _st, thr = self._start_session(Path(td))
+            try:
+                stop = threading.Event()
+
+                def drip():
+                    sd = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                    sd.connect(str(sock))
+                    try:
+                        for b in b'{"cmd":"caps"}\n':
+                            if stop.is_set():
+                                break
+                            sd.sendall(bytes([b]))
+                            time.sleep(0.35)
+                    except OSError:
+                        pass
+                    finally:
+                        sd.close()
+
+                tdrip = threading.Thread(target=drip, daemon=True)
+                tdrip.start()
+                time.sleep(0.1)
+                t0 = time.monotonic()
+                rep = self._rpc(sock, b'{"cmd":"caps"}\n', timeout_s=6.0)
+                waited = time.monotonic() - t0
+                stop.set()
+                tdrip.join(timeout=2.0)
+                self.assertTrue(rep["ok"])
+                self.assertLess(waited, 2.5)
+                self._rpc(sock, b'{"cmd":"shutdown"}\n')
+            finally:
+                thr.join(timeout=3.0)
+
+    def test_rc02_malformed_depth_and_type_payloads(self):
+        with tempfile.TemporaryDirectory() as td:
+            sock, st_file, thr = self._start_session(Path(td))
+            try:
+                bad_payloads = [
+                    (b"[" * 2500) + (b"]" * 2500) + b"\n",
+                    b'{"cmd":"update","step":"bad"}\n',
+                    b'{"cmd":"update","step":true}\n',
+                    b'{"cmd":"update","step":99}\n',
+                    b'{"cmd":"update","percent":"oops"}\n',
+                    b'{"cmd":"update","percent":true}\n',
+                    b'{"cmd":"update","activity":123}\n',
+                    b'{"cmd":"update","callout_json":"{bad"}\n',
+                    b'{"cmd":"finish","receipt":123}\n',
+                ]
+                for payload in bad_payloads:
+                    rep = self._rpc(sock, payload)
+                    self.assertFalse(rep["ok"], f"expected failure for {payload[:40]!r}")
+                saved = json.loads(st_file.read_text(encoding="utf-8"))
+                self.assertIsInstance(saved["percent"], int)
+                self.assertEqual(saved["percent"], 42)
+                self.assertTrue(self._rpc(sock, b'{"cmd":"caps"}\n')["ok"])
+                self._rpc(sock, b'{"cmd":"shutdown"}\n')
+            finally:
+                thr.join(timeout=3.0)
+
+    def test_rc03_and_rc12_input_decoder_hardening(self):
+        dec = wm_mod.InputDecoder()
+        evs = dec.feed(b"\x1b\x1b[A") + dec.flush()
+        self.assertEqual([(e.kind, e.value) for e in evs], [("key", "Esc"), ("key", "Up")])
+        for seq in (b"\x1bP>|xterm(p)\x1b\\", b"\x1b]52;c;QUFB\x07", b"\x9d52;c;QUFB\x9c", b"\x9fAPCp\x9c"):
+            self.assertEqual(wm_mod.InputDecoder().feed(seq) + wm_mod.InputDecoder().flush(), [])
+        self.assertEqual(wm_mod.InputDecoder().feed(b"\x1b[<0;0;0M"), [])
+
+    def test_rc04_rc05_rc06_rc10_term_and_sizer_hardening(self):
+        base = term.detect_terminal_caps(env={"TERM": "xterm-256color", "COLORTERM": "truecolor"}, is_tty=True)
+        # RC-05: tmux 3.4 (kitty) must be tmux, not kitty.
+        spoof = term.parse_probe_response(b"\x1bP>|tmux 3.4 (kitty)\x1b\\\x1b[?62;22c", base)
+        self.assertEqual(spoof.emulator, "tmux")
+        self.assertTrue(spoof.in_tmux)
+        self.assertFalse(spoof.can_resize_window)
+        self.assertFalse(spoof.osc94_progress)
+        # RC-06: embedded DA1 inside DCS must not set sixel_graphics.
+        dcs_da = term.parse_probe_response(b"\x1bP>|xterm(spoof\x1b[?62;4c)\x1b\\\x1b[?62;22c", base)
+        self.assertFalse(dcs_da.sixel_graphics)
+        # RC-04: allowlist & default ceiling on OuterWindowSizer.
+        for bad_emu, tname in (("gnome-terminal", "xterm-256color"), ("spoofed", "xterm-256color"), ("kitty", "tmux-256color")):
+            c = term.TerminalCaps(color_tier="truecolor", unicode_ok=True, interactive=True,
+                                  term=tname, colorterm="truecolor", emulator=bad_emu, can_resize_window=True)
+            self.assertFalse(wm_mod.OuterWindowSizer(enabled=True, caps=c, env={}).is_eligible())
+        ok_c = term.TerminalCaps(color_tier="truecolor", unicode_ok=True, interactive=True,
+                                 term="xterm-256color", colorterm="truecolor", emulator="kitty", can_resize_window=True)
+        self.assertEqual(wm_mod.OuterWindowSizer(enabled=True, caps=ok_c, env={}).clamp_target(9999, 9999), (240, 80))
+        # RC-04 & RC-10: caps cache re-validates allowlist and rejects symlinked parent.
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            real = d / "real"
+            real.mkdir(mode=0o700)
+            link = d / "link"
+            link.symlink_to(real)
+            cache = real / "tui-caps.json"
+            cache.write_text(json.dumps({
+                "key": term._caps_cache_key(base),
+                "caps": {"emulator": "gnome-terminal", "can_resize_window": True},
+            }), encoding="utf-8")
+            os.chmod(cache, 0o600)
+            self.assertIsNone(term._load_caps_cache(link / "tui-caps.json", base))
+            loaded = term._load_caps_cache(cache, base)
+            self.assertIsNotNone(loaded)
+            self.assertFalse(loaded.can_resize_window)
+
+    def test_rc07_wcag_all_live_pairs_and_sixel_cap(self):
+        checked = {name: (ratio, ok) for name, ratio, ok in luna.verify_luna_contrast(5.05)}
+        for req in ("caption_min", "caption_max", "danger_button_hi", "footer_spec"):
+            self.assertIn(req, checked)
+            self.assertTrue(checked[req][1], f"{req} contrast {checked[req][0]:.2f} < 5.05")
+        with self.assertRaises(ValueError):
+            luna.encode_sixel_image(b"", 2048, 2048)
+
+    def test_rc08_umask_bind_and_private_parent_check(self):
+        src = inspect.getsource(session_mod.run_session)
+        bind_idx = src.find("srv.bind(str(sock_path))")
+        self.assertGreater(bind_idx, 0)
+        self.assertIn("os.umask(0o177)", src[max(0, bind_idx - 200):bind_idx + 120])
+        with tempfile.TemporaryDirectory() as td:
+            pub = Path(td) / "pub"
+            pub.mkdir(mode=0o755)
+            os.chmod(pub, 0o755)
+            with self.assertRaises(PermissionError):
+                session_mod._validate_session_sock_path(pub / "tui.sock")
+
+    def test_rc09_shell_tui_sock_call_json_parse(self):
+        import re
+        text = (REPO_ROOT / "install-hearthav.sh").read_text(encoding="utf-8")
+        m = re.search(r"^tui_sock_call\(\)\s*\{.*?^\}", text, re.M | re.S)
+        self.assertIsNotNone(m)
+        fn = m.group(0)
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            os.chmod(d, 0o700)
+            sock = d / "tui.sock"
+            reply_box = [b'{"ok":false,"raw":"ok":true}\n']
+            stop = threading.Event()
+
+            def srv():
+                s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                s.bind(str(sock))
+                os.chmod(sock, 0o600)
+                s.listen(4)
+                s.settimeout(0.1)
+                while not stop.is_set():
+                    try:
+                        c, _ = s.accept()
+                    except socket.timeout:
+                        continue
+                    with c:
+                        c.recv(4096)
+                        c.sendall(reply_box[0])
+                s.close()
+
+            t = threading.Thread(target=srv, daemon=True)
+            t.start()
+            try:
+                script = f'{fn}\nPY_BIN="{sys.executable}"\nTUI_SOCK="{sock}"\nTUI_SESSION_PID="$$"\ntui_sock_call \'{{"cmd":"x"}}\'\n'
+                r_spoof = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=5)
+                self.assertEqual(r_spoof.returncode, 1)
+                reply_box[0] = b'{"ok": true}\n'
+                r_ws = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=5)
+                self.assertEqual(r_ws.returncode, 0)
+            finally:
+                stop.set()
+                t.join(timeout=1.5)
+
+    def test_rc11_modal_scrim_and_compact_20x6_buttons(self):
+        caps = term.TerminalCaps(color_tier="truecolor", unicode_ok=True, interactive=True,
+                                 term="xterm-256color", colorterm="truecolor")
+        wm = wm_mod.WindowManager()
+        g = comp.CellGrid(100, 30)
+        hits = comp.paint_luna_frame(g, _sample_state(), caps=caps,
+                                     modal=tui._build_confirm_modal("purge", "ABCD", ""))
+        wm.hit_regions = hits
+        bg = next(h for h in hits if h.kind == "btn_install")
+        self.assertEqual(wm.hit_at(bg.x0, bg.y0).kind, "modal_scrim")
+        g_narrow = comp.CellGrid(20, 6)
+        narrow_hits = comp.paint_luna_frame(g_narrow, _sample_state(), caps=caps,
+                                            modal=tui._build_confirm_modal("uninstall", "ABCD", ""))
+        kinds = {h.kind for h in narrow_hits}
+        self.assertIn("modal_ok", kinds)
+        self.assertIn("modal_cancel", kinds)
+
+    def test_polish_confirm_modal_zero_hz_idle_fg_tty(self):
+        src = inspect.getsource(tui._luna_confirm_modal)
+        self.assertIn("is_fg_tty", src)
+        self.assertIn("0.25 if dec._in_esc else None", src)
 
 
 if __name__ == "__main__":
