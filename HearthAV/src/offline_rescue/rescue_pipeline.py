@@ -91,8 +91,10 @@ _MAC_LSM_MODULES = frozenset({"apparmor", "selinux", "smack", "tomoyo"})
 _STANDARD_INIT_PATHS = frozenset({"/sbin/init", "/lib/systemd/systemd", "/usr/lib/systemd/systemd"})
 _STANDARD_INITRAMFS_EXECS = frozenset({
     "/sbin/init", "/lib/systemd/systemd", "/usr/lib/systemd/systemd",
-    "/bin/systemd", "/sbin/switch_root", "/usr/sbin/switch_root", "/bin/switch_root",
+    "/bin/busybox", "/bin/systemd", "/sbin/switch_root", "/usr/sbin/switch_root", "/bin/switch_root",
 })
+_INITRAMFS_INIT_NAMES = frozenset({"init", "/init", "linuxrc", "/linuxrc"})
+_MAX_INITRAMFS_SEGMENTS = 64
 _DANGEROUS_CAPS = frozenset({
     "cap_setuid", "cap_setgid", "cap_sys_admin", "cap_sys_module",
     "cap_sys_ptrace", "cap_dac_override", "cap_dac_read_search",
@@ -111,14 +113,21 @@ _SYSTEM_SHADOW_BASENAMES = frozenset({
 })
 _HEX64_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 _LINE_CONTINUATION_RE = re.compile(r"\\\r?\n")
-_INITRAMFS_EXEC_RE = re.compile(r"(?m)^\s*exec\s+(?:-[A-Za-z]+\s+)*['\"]?([^\s'\";#]+)")
+_INITRAMFS_EXEC_RE = re.compile(
+    r"(?:^|[;&|\n])\s*(?:(?:then|do|else)\s+)?exec\s+(?:-[A-Za-z]+\s+)*['\"]?([^\s'\";#&|]+)"
+)
 _SYSTEMD_DROPIN_RE = re.compile(r"\.(?:service|timer|socket|path|target)\.d/")
-_SYSTEMD_EXEC_RE = re.compile(r"(?i)\b(?:execstart(?:pre|post)?|execstop(?:post)?|execreload)\s*=")
-_UDEV_EXEC_RE = re.compile(r"(?i)\b(?:RUN(?:\{[^}]{1,32}\})?\s*\+=|PROGRAM\s*==?)")
+_SYSTEMD_EXEC_RE = re.compile(
+    r"(?i)\b(?:execstart(?:pre|post)?|execstop(?:post)?|execreload|execcondition|environmentfile)\s*="
+    r"|\b(?:environment|passenvironment)\s*=[^\n]*\b(?:LD_PRELOAD|LD_AUDIT|LD_LIBRARY_PATH|GCONV_PATH|PYTHONSTARTUP|PYTHONPATH|NODE_OPTIONS)\b"
+)
+_UDEV_EXEC_RE = re.compile(
+    r"(?i)\b(?:RUN(?:\{[^}]{1,32}\})?\s*\+=|PROGRAM\s*==?|IMPORT\{(?!builtin\})[^}]{1,32}\}\s*==?)"
+)
 _APT_HOOK_RE = re.compile(r"(?i)(?:APT::Update::(?:Pre|Post)-Invoke|DPkg::(?:Pre|Post)-Invoke|(?:Pre|Post)-Invoke)")
 _SSH_FORCECMD_RE = re.compile(r"(?i)\bforcecommand\s+\S")
 _SSH_AUTHKEYS_CMD_RE = re.compile(r"(?i)(?:^|[\s,])command\s*=")
-_PTH_EXEC_RE = re.compile(r"(?i)(?:^|;\s*)\s*(?:import\s+|exec\s*\(|eval\s*\(|__import__\s*\(|os\.system\s*\(|subprocess\.)")
+_PTH_EXEC_RE = re.compile(r"(?im)(?:^|;\s*)\s*(?:import\s+|exec\s*\(|eval\s*\(|__import__\s*\(|os\.system\s*\(|subprocess\.)")
 _XML_ESCAPE_TABLE = str.maketrans({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;"})
 _DEFAULT_QUEUE_LIMITS: dict[str, int] = {"CRITICAL": 512, "HIGH": 512, "MEDIUM": 512, "LOW": 256, "GAP": 256}
 
@@ -184,7 +193,7 @@ def sanitize_rescue_text(value: str, limit: int = 512, *, escape_markup: bool = 
     cleaned = _ANSI_C1_RE.sub("", value).translate(_CTRL_TRANSLATE)
     if not cleaned.isascii():
         cleaned = _ZALGO_RUN_RE.sub(r"\1", cleaned)
-    cleaned = offline_report._SPOOF_VERDICT_RE.sub("[untrusted-claim]", cleaned)
+    cleaned = offline_report.defang_spoof_claims(cleaned)
 
     out: list[str] = []
     out_len = 0
@@ -355,10 +364,24 @@ def scan_raw_gap_bytes(data: bytes, *, region: str = "gpt_inter_partition_gap") 
 def _tokenize_cmdline(cmdline: str) -> list[str]:
     joined = _LINE_CONTINUATION_RE.sub("", cmdline)
     try:
-        tokens = shlex.split(joined, posix=True)
+        raw_tokens = shlex.split(joined, posix=True)
     except ValueError:
-        tokens = [t.strip().strip("\"'") for t in joined.split()]
-    return [t.strip().strip("\"'") for t in tokens if t.strip()]
+        raw_tokens = [t.strip().strip("\"'") for t in joined.split()]
+    cleaned = [t.strip().strip("\"'") for t in raw_tokens if t.strip()]
+    merged: list[str] = []
+    i = 0
+    while i < len(cleaned):
+        tok = cleaned[i]
+        if i + 2 < len(cleaned) and cleaned[i + 1] == "=":
+            merged.append(f"{tok}={cleaned[i + 2]}")
+            i += 3
+        elif i + 1 < len(cleaned) and cleaned[i + 1].startswith("="):
+            merged.append(f"{tok}{cleaned[i + 1]}")
+            i += 2
+        else:
+            merged.append(tok)
+            i += 1
+    return merged
 
 
 def audit_kernel_cmdline(cmdline: str) -> dict[str, Any]:
@@ -550,11 +573,13 @@ def scan_initramfs_bytes(raw: bytes, *, max_bytes: int = MAX_INITRAMFS_BYTES) ->
     reasons: list[str] = []
     pos = 0
     total = len(data)
-    while pos + 110 <= total:
+    segments = 0
+    while pos + 110 <= total and segments < _MAX_INITRAMFS_SEGMENTS:
         magic = data[pos : pos + 6]
         if magic not in (b"070701", b"070702"):
             break
         try:
+            c_mode = int(data[pos + 14 : pos + 22], 16)
             filesize = int(data[pos + 54 : pos + 62], 16)
             namesize = int(data[pos + 94 : pos + 102], 16)
         except ValueError:
@@ -565,12 +590,19 @@ def scan_initramfs_bytes(raw: bytes, *, max_bytes: int = MAX_INITRAMFS_BYTES) ->
         if name_end > total:
             break
         name = data[name_start:name_end].rstrip(b"\x00").decode("utf-8", "replace")
-        if name == "TRAILER!!!":
-            break
         data_start = (name_end + 3) & ~3
         data_end = data_start + filesize
         if data_end > total:
             reasons.append("cpio_truncated_entry")
+            break
+        if name == "TRAILER!!!":
+            segments += 1
+            nxt = (data_end + 3) & ~3
+            while nxt < total and data[nxt] == 0:
+                nxt += 1
+            if nxt + 110 <= total and data[nxt : nxt + 6] in (b"070701", b"070702"):
+                pos = nxt
+                continue
             break
         entries.append(name)
         norm_raw = name.replace("\\", "/")
@@ -579,17 +611,28 @@ def scan_initramfs_bytes(raw: bytes, *, max_bytes: int = MAX_INITRAMFS_BYTES) ->
             if "cpio_path_traversal" not in reasons:
                 reasons.append("cpio_path_traversal")
         norm_name = _canon_posix_path(norm_raw)
-        if norm_name in ("init", "/init"):
-            body = data[data_start : min(data_end, data_start + 65536)].decode("utf-8", "replace")
+        if norm_name in _INITRAMFS_INIT_NAMES:
             shadow = False
-            for m in _INITRAMFS_EXEC_RE.finditer(body):
-                target_raw = m.group(1).strip()
-                target_norm = _canon_posix_path(target_raw)
-                if target_norm not in _STANDARD_INITRAMFS_EXECS:
+            if stat.S_ISLNK(c_mode):
+                raw_target = data[data_start : min(data_end, data_start + 4096)].decode("utf-8", "replace").strip()
+                target_raw_norm = raw_target.replace("\\", "/")
+                target_norm = _canon_posix_path(target_raw_norm)
+                if (
+                    not target_raw_norm
+                    or ".." in target_raw_norm.split("/")
+                    or target_norm not in _STANDARD_INITRAMFS_EXECS
+                ):
                     shadow = True
-                    break
-            if not shadow and "/." in body and ("exec" in body or "early" in body or "stage" in body):
-                shadow = True
+            else:
+                body = data[data_start : min(data_end, data_start + 65536)].decode("utf-8", "replace")
+                for m in _INITRAMFS_EXEC_RE.finditer(body):
+                    target_raw = m.group(1).strip()
+                    target_norm = _canon_posix_path(target_raw)
+                    if target_norm not in _STANDARD_INITRAMFS_EXECS:
+                        shadow = True
+                        break
+                if not shadow and "/." in body and ("exec" in body or "early" in body or "stage" in body):
+                    shadow = True
             if shadow and "initramfs_shadow_init_redirect" not in reasons:
                 reasons.append("initramfs_shadow_init_redirect")
         pos = (data_end + 3) & ~3
@@ -640,14 +683,19 @@ def verify_crossview_snapshot(
         if not isinstance(doc, dict) or not isinstance(doc.get("tier_a_inventory"), list):
             return _cv_fail("CRITICAL", "snapshot_malformed_schema")
 
-    live_map = {e["path"]: e for e in doc.get("tier_a_inventory", []) if isinstance(e, dict) and isinstance(e.get("path"), str)}
+    live_map = {
+        _canon_posix_path(e["path"]): e
+        for e in doc.get("tier_a_inventory", [])
+        if isinstance(e, dict) and isinstance(e.get("path"), str)
+    }
     hidden_paths: list[str] = []
     hash_lies: list[str] = []
     reasons: list[str] = []
     for off in v_off_entries:
-        path = str(off.get("path", ""))
-        if not path:
+        raw_path = str(off.get("path", ""))
+        if not raw_path:
             continue
+        path = _canon_posix_path(raw_path)
         live = live_map.get(path)
         if live is None:
             if not off.get("present_in_v_pkg", False):

@@ -56,15 +56,25 @@ _SPOOF_VERDICT_RE = re.compile(
     r"|\bdefinitely\s+benign\b"
     r"|\bfree\s+of\s+malware\b"
     r"|\bno\s+malware(?:\s+(?:found|detected))?\b"
-    r"|\bzero\s+malware\b"
-    r"|\bzero\s+threats?(?:\s+(?:found|detected))?\b"
+    r"|\b(?:zero|0)\s+malware(?:\s+(?:found|detected))?\b"
+    r"|\b(?:zero|0)\s+threats?(?:\s+(?:found|detected))?\b"
     r"|\bno\s+threats?\s+(?:found|detected|exists?)\b"
     r"|\ball\s+clear\b"
     r"|\bverified\s+(?:clean|safe)(?:\s+by\s+hearthav)?\b"
-    r'|\{\s*"verdict"\s*:\s*"(?:CLEAN|SAFE|OK|PASS|VERIFIED)"[^{}]{0,128}\}'
-    r'|\{\s*"status"\s*:\s*"complete"[^{}]{0,96}"matches"\s*:\s*0[^{}]{0,64}\})',
+    r'|\{\s*"(?:verdict|outcome|result)"\s*:\s*"(?:CLEAN|SAFE|OK|PASS|VERIFIED)"[^{}]{0,128}\}'
+    r'|\{\s*"status"\s*:\s*"complete"[^{}]{0,96}"(?:matches|findings)"\s*:\s*0[^{}]{0,64}\})',
     re.IGNORECASE,
 )
+
+
+def defang_spoof_claims(value):
+    """Defang spoofed status/verdict claims in O(n) time, including NFKC fullwidth homoglyphs."""
+    if value.isascii():
+        return _SPOOF_VERDICT_RE.sub("[untrusted-claim]", value)
+    folded = unicodedata.normalize("NFKC", value)
+    if _SPOOF_VERDICT_RE.search(folded) is None:
+        return value
+    return _SPOOF_VERDICT_RE.sub("[untrusted-claim]", folded)
 _CTRL_STRIP_TABLE = {
     **{cp: None for cp in range(0x00, 0x20)},
     0x7F: None,
@@ -306,7 +316,7 @@ def sanitize_untrusted_text(value, limit=256, *, escape_markup=True, _control_ch
         cleaned = cleaned.translate(_CTRL_STRIP_TABLE)
     if not cleaned.isascii():
         cleaned = _ZALGO_RUN_RE.sub(r"\1", cleaned)
-    cleaned = _SPOOF_VERDICT_RE.sub("[untrusted-claim]", cleaned)
+    cleaned = defang_spoof_claims(cleaned)
     out = []
     out_len = 0
     combining_run = 0

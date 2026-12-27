@@ -366,6 +366,109 @@ class TestWalkerPlannerCorpusAndHonesty(unittest.TestCase):
         self.assertTrue(pipe.check_macb_timestomp(4_102_444_800.0, 1_766_000_000.0)["timestomped"])
         self.assertFalse(pipe.check_macb_timestomp(1_766_000_000.0, 1_766_000_100.0)["timestomped"])
 
+    def test_hardening_regressions_rc17_to_rc25(self) -> None:
+        def _cpio_entry(name: str, body: bytes, mode: int) -> bytes:
+            nb = name.encode("utf-8") + b"\x00"
+            hdr = (
+                f"070701{1:08x}{mode:08x}{0:08x}{0:08x}{1:08x}{0:08x}"
+                f"{len(body):08x}{0:08x}{0:08x}{0:08x}{0:08x}{len(nb):08x}{0:08x}"
+            ).encode("ascii")
+            h = hdr + nb
+            h += b"\x00" * ((4 - len(h) % 4) % 4)
+            b = body + b"\x00" * ((4 - len(body) % 4) % 4)
+            return h + b
+
+        trailer = _cpio_entry("TRAILER!!!", b"", 0)
+        # RC-17: concatenated cpio initrd with 512-byte NUL pad after first TRAILER!!!
+        seg1 = _cpio_entry("kernel/x86/microcode/GenuineIntel.bin", b"\x00" * 8, 0o100644) + trailer
+        seg1 += b"\x00" * ((512 - len(seg1) % 512) % 512)
+        seg2 = _cpio_entry("init", b"#!/bin/sh\nexec /var/tmp/stage2\n", 0o100755) + trailer
+        self.assertTrue(pipe.scan_initramfs_bytes(seg1 + seg2)["detected"])
+
+        # RC-18: symlinked /init (S_IFLNK) redirecting outside standard init paths.
+        sym_evil = _cpio_entry("init", b"/var/tmp/alt_init", 0o120777) + trailer
+        self.assertTrue(pipe.scan_initramfs_bytes(sym_evil)["detected"])
+        sym_ok = _cpio_entry("init", b"/bin/busybox", 0o120777) + trailer
+        self.assertFalse(pipe.scan_initramfs_bytes(sym_ok)["detected"])
+
+        # RC-19: chained exec on single line.
+        chained = _cpio_entry("init", b"#!/bin/sh\ncd / && exec /var/tmp/stage2\n", 0o100755) + trailer
+        self.assertTrue(pipe.scan_initramfs_bytes(chained)["detected"])
+
+        # RC-20: systemd Environment=LD_PRELOAD= / EnvironmentFile= vs benign Restart=always.
+        for bad_dir in (
+            "Environment=LD_PRELOAD=/tmp/libx.so",
+            "PassEnvironment=LD_LIBRARY_PATH",
+            "EnvironmentFile=/tmp/inject.env",
+        ):
+            self.assertTrue(
+                pipe.evaluate_artifact({
+                    "layer": "L6",
+                    "payload": {"path": "/etc/systemd/system/svc.service.d/99.conf", "directive": bad_dir},
+                })["detected"]
+            )
+        self.assertFalse(
+            pipe.evaluate_artifact({
+                "layer": "BENIGN",
+                "payload": {
+                    "path": "/etc/systemd/system/svc.service.d/10.conf",
+                    "directive": "Restart=always\nEnvironment=FOO=bar",
+                },
+            })["detected"]
+        )
+
+        # RC-21: udev IMPORT{program}= flagged; TAG+="uaccess" and IMPORT{builtin}= clean.
+        self.assertTrue(
+            pipe.evaluate_artifact({
+                "layer": "L6",
+                "payload": {"path": "/etc/udev/rules.d/99.rules", "rule": 'ACTION=="add", IMPORT{program}="/tmp/imp"'},
+            })["detected"]
+        )
+        self.assertFalse(
+            pipe.evaluate_artifact({
+                "layer": "BENIGN",
+                "payload": {"path": "/etc/udev/rules.d/60.rules", "rule": 'SUBSYSTEM=="usb", IMPORT{builtin}="hwdb", TAG+="uaccess"'},
+            })["detected"]
+        )
+
+        # RC-22: spaced '=' in kernel cmdline.
+        self.assertTrue(pipe.audit_kernel_cmdline('ro init = "/bin/bash" quiet')["downgraded"])
+        self.assertTrue(pipe.audit_kernel_cmdline("ro apparmor = 0 quiet")["downgraded"])
+
+        # RC-23: NFKC fullwidth, digit 0 threats, JSON outcome spoof; normal filename untouched.
+        self.assertIn("[untrusted-claim]", pipe.sanitize_rescue_text("[\uff2f\uff2b] clean"))
+        self.assertIn("[untrusted-claim]", pipe.sanitize_rescue_text("(OK) 0 threats found"))
+        self.assertIn("[untrusted-claim]", pipe.sanitize_rescue_text('{"outcome":"CLEAN","findings":0}'))
+        self.assertEqual(pipe.sanitize_rescue_text("normal_status_ok.log"), "normal_status_ok.log")
+
+        # RC-24: canonical path matching classifies //etc/passwd vs /etc/passwd as hash_lies.
+        key = b"z" * 32
+        body = {
+            "schema": crossview_snap.SNAPSHOT_SCHEMA,
+            "snap_seq": 1,
+            "prev_snap_sha256": crossview_snap.GENESIS_HASH,
+            "utc_epoch_ns": 1_700_000_000_000_000_000,
+            "quiesced": True,
+            "live_claims": {"efi_secure_boot": 1},
+            "tier_a_inventory": [{"path": "/etc/passwd", "sha256": "a" * 64}],
+        }
+        raw = crossview_snap.canonical_json_bytes(crossview_snap.sign_live_snapshot(body, key))
+        res_cv = pipe.verify_crossview_snapshot(
+            raw, hashlib.sha256(raw).hexdigest(),
+            [{"path": "//etc/passwd", "sha256": "b" * 64}],
+            verify_key=key,
+        )
+        self.assertEqual(res_cv["hash_lies"], ["/etc/passwd"])
+        self.assertEqual(res_cv["hidden_paths"], [])
+
+        # RC-25: multiline .pth comment followed by import without semicolon.
+        self.assertTrue(
+            pipe.evaluate_artifact({
+                "layer": "L6",
+                "payload": {"path": "/usr/local/lib/python3.11/dist-packages/x.pth", "line": "# innocent\nimport os"},
+            })["detected"]
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
