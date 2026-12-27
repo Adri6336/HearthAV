@@ -18527,6 +18527,12 @@
       "target": "research/personalization"
     },
     {
+      "reason": "Reusable KVM VM lab packs Session 11 HearthProc v1 (On-Request Process Inspector) corpus & benchmarks into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "status": "allowlisted",
+      "target": "research/process_inspector_v1"
+    },
+    {
       "reason": "Reusable KVM VM lab packs Session 9 Quiet Shield v1 (Phase 1 Zero-Friction Asymmetric AI-APT Closure) corpus & benchmarks into ephemeral read-only guest workspaces.",
       "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
       "status": "allowlisted",

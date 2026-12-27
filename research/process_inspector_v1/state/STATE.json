@@ -1,0 +1,50 @@
+{
+  "program": "HearthProc v1 (Session 11)",
+  "subtitle": "On-Request, Battery-Optimized, Identity-Verified Plain-English Process Inspector",
+  "status": "RUNNING",
+  "current_phase": "Phase 0 \u00b7 Toolkit Bootup & Falsifiable Hypotheses",
+  "updated_at": "2026-12-27 18:22:11 UTC",
+  "vm_lab": {
+    "image": "hearthav-kvm-testvm:v1",
+    "runs": 0,
+    "guest_kernel": "6.8.0-163-generic"
+  },
+  "kpis": {
+    "baseline": {},
+    "current": {}
+  },
+  "agents": [
+    {
+      "name": "Coordinator",
+      "role": "Architecture & Integration",
+      "branch": "research/process-inspector-v1",
+      "status": "ACTIVE"
+    }
+  ],
+  "git": {
+    "current_branch": "research/process-inspector-v1",
+    "base_branch": "main",
+    "research_branches": [
+      {
+        "name": "research/process-inspector-v1",
+        "sha": "85631ba",
+        "when": "10 minutes ago",
+        "subject": "Merge Silent Silicon v1: Phase 2 Hardware TPM 2.0 (incl. No-SB ProfileC), Surgical Zones, Physical-Touch Authority & Encrypted Agentic C2 (2A-2D, M6*+NoSB=100.0%, 6-Round H17 ACCEPT)"
+      },
+      {
+        "name": "research/quiet-shield-v1",
+        "sha": "32ac84c",
+        "when": "6 hours ago",
+        "subject": "feat(quiet-shield): plug Quiet Shield v1 into check-source/release-sign/purge & update READMEs"
+      },
+      {
+        "name": "research/hearthsetup-v1",
+        "sha": "0430cc0",
+        "when": "14 hours ago",
+        "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
+      }
+    ],
+    "commits_ahead_of_main": 0,
+    "recent_commits": []
+  }
+}

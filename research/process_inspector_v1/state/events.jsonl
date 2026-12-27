@@ -1,0 +1,2 @@
+{"ts": "2026-12-27 18:22:11 UTC", "kind": "INIT", "actor": "Coordinator", "message": "Initialized Session 11 HearthProc v1 research tracker", "details": {}}
+{"ts": "2026-12-27 18:22:11 UTC", "kind": "HYPOTHESES", "actor": "Coordinator", "message": "Registered 10 falsifiable hypotheses (H1-H10) per Law 1", "details": {}}
