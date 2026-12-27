@@ -18188,6 +18188,12 @@
       "target": "research/scanner_v5"
     },
     {
+      "reason": "Reusable KVM VM lab packs Session 10 Silent Silicon v1 (Phase 2 Silent Silicon & Surgical Isolation) corpus & benchmarks into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "status": "allowlisted",
+      "target": "research/silent_silicon_v1"
+    },
+    {
       "reason": "Cross-view interoperability test suite imports the reference snapshot reader during offline verification.",
       "source": "HearthAV/packaging/check-source.py",
       "status": "allowlisted",

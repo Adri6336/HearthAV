@@ -1,0 +1,95 @@
+{
+  "program": "Silent Silicon v1 (Session 10) \u2014 Phase 2 Silent Silicon & Surgical Isolation (HW TPM2, External V_pkg & RawFS, dev/agent Zones & BenignRole/STARTUP, FIDO2 Authority Gates, Agentic C2 Turn-Taking Detector)",
+  "branch": "research/silent-silicon-v1",
+  "started_at": "2026-12-27 12:56:53 UTC",
+  "updated_at": "2026-12-27 13:02:23 UTC",
+  "status": "RUNNING",
+  "current_phase": "Phase 1 \u00b7 Hypotheses H1\u2013H6 Registered (Law 1); Building Phase 2 Corpus & Running M0\u2013M3 Baselines",
+  "vm_lab": {
+    "status": "READY",
+    "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust 1.95 / Clang 18 eBPF Lab (hearthav-lab:phase3)",
+    "kernel": "Linux 6.8.0-163-generic (KVM)",
+    "runs_completed": 1,
+    "last_run_at": "2026-12-27 12:56:53 UTC"
+  },
+  "kpis": {
+    "baseline": {},
+    "current": {}
+  },
+  "agents": [
+    {
+      "name": "Coordinator (Principal Investigator)",
+      "branch": "research/silent-silicon-v1",
+      "status": "ACTIVE",
+      "focus": "Session 10 orchestration, peer-reviewed literature synthesis, falsifiable hypotheses (M0..M6), KVM/Rust/eBPF verification & graduation"
+    },
+    {
+      "name": "Phase 2A\u20132D Codebase Auditors (x4)",
+      "branch": "research/silent-silicon-v1",
+      "status": "DONE",
+      "focus": "Completed exact file:line audits across all 4 Phase 2 workstreams (2A, 2B, 2C, 2D)"
+    },
+    {
+      "name": "Corpus & Baseline Scientist",
+      "branch": "research/ss10/corpus",
+      "status": "ACTIVE",
+      "focus": "Building 260-item SHA-256 deduplicated Phase 2 corpus & running M0\u2013M3 KVM + Rust/Clang 18 baselines"
+    },
+    {
+      "name": "Stream 2A Engineer (HW TPM2, V_pkg & RawFS)",
+      "branch": "research/ss10/stream-2a",
+      "status": "PENDING",
+      "focus": "Real TPM2_Quote/Unseal/SRK-param-enc/PolicyAuthorize, offline_firmware_state, external signed V_pkg, TPM2 crossview_snap, Btrfs/XFS/LUKS rawfs"
+    },
+    {
+      "name": "Stream 2B Engineer (Zones, BenignRole & STARTUP)",
+      "branch": "research/ss10/stream-2b",
+      "status": "PENDING",
+      "focus": "hearth-ctl run --zone dev|agent, Build/Ide/Browser discount revocation (Rust+Py parity), expanded policy.h STARTUP & E_sys plugin protection"
+    },
+    {
+      "name": "Stream 2C+2D Engineer (FIDO2 Gates & Agentic C2)",
+      "branch": "research/ss10/stream-2cd",
+      "status": "PENDING",
+      "focus": "FIDO2+Polkit physical-touch gates (MCP/unlock/immune) + ssh ed25519-sk assistant; low-overhead Agentic C2 turn-taking detector in hearth-wall->HearthMesh"
+    },
+    {
+      "name": "Independent Red-Team Reviewer (Read-Only)",
+      "branch": "research/ss10/redteam",
+      "status": "PENDING",
+      "focus": "Law 4 & Law 5 SHA-256 disjoint Phase 2 TPM2/V_pkg/zone/FIDO2/MCP/C2/benign-twin wargame"
+    },
+    {
+      "name": "Blue-Team Hardening Engineer",
+      "branch": "research/silent-silicon-v1",
+      "status": "PENDING",
+      "focus": "Root-cause remediation of Red-Team findings & Law 5 unseen generalization sign-off"
+    }
+  ],
+  "git": {
+    "current_branch": "research/silent-silicon-v1",
+    "base_branch": "main",
+    "research_branches": [
+      {
+        "name": "research/silent-silicon-v1",
+        "sha": "28d1dbe",
+        "when": "17 minutes ago",
+        "subject": "Merge Quiet Shield v1: Phase 1 Zero-Friction APT Closure (1A-1E, M6=100.0%, Law 5 R7 ACCEPT)"
+      },
+      {
+        "name": "research/quiet-shield-v1",
+        "sha": "32ac84c",
+        "when": "17 minutes ago",
+        "subject": "feat(quiet-shield): plug Quiet Shield v1 into check-source/release-sign/purge & update READMEs"
+      },
+      {
+        "name": "research/hearthsetup-v1",
+        "sha": "0430cc0",
+        "when": "8 hours ago",
+        "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
+      }
+    ],
+    "commits_ahead_of_main": 0,
+    "recent_commits": []
+  }
+}
