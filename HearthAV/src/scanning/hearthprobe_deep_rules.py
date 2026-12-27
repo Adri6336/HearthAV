@@ -400,6 +400,14 @@ def detect_repeating_xor(data: bytes, *, max_key_len: int = 64) -> dict[str, Any
     if n < 128:
         return {"detected": False, "key_len": 0, "key": b"", "ioc_ratio": 0.0, "printable_ratio": 0.0}
     sample = data[: min(n, 8192)]
+    # Plaintext source code/logs are already printable ASCII — never treat them as XOR ciphertext.
+    raw_ok, raw_pr, raw_as, _ = _verify_xor_plaintext(sample[: min(len(sample), 2048)])
+    if raw_ok:
+        return {
+            "detected": False, "key_len": 0, "key": b"",
+            "ioc_ratio": 0.0, "printable_ratio": round(raw_pr, 4),
+            "alnum_space_ratio": round(raw_as, 4),
+        }
     best_k, best_ic, med_ic, ics = _friedman_ioc_profile(sample, max_lag=max_key_len)
     ioc_ratio = best_ic / max(1e-6, med_ic)
     if ioc_ratio < 3.0:

@@ -159,6 +159,7 @@ fn apply_mesh_cues(
             }
             CueKind::MemInspect
             | CueKind::ProbeScan
+            | CueKind::DeepProbe
             | CueKind::ImmunePreShadow
             | CueKind::DeceptionArmLure => {
                 push_desktop(uid, cue.kind.as_str(), cue.target_pid);

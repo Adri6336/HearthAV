@@ -74,8 +74,8 @@ _FB_CTRL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 _FB_COMB_RE = re.compile(r"[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]{3,}")
 
 _PY_SOCKET_RE = re.compile(r"\b(?:socket|SOCK_STREAM|connect|fileno)\b")
-_PY_DUP2_RE = re.compile(r"\bdup2\s*\(")
-_PY_EXEC_RE = re.compile(r"\b(?:subprocess\.(?:call|run|Popen|check_output)|os\.system|os\.exec\w*|pty\.spawn|posix_spawn)\b")
+_PY_DUP2_RE = re.compile(r"(?:\bdup2\s*\(|['\"]dup2['\"])")
+_PY_EXEC_RE = re.compile(r"(?:\b(?:subprocess\.(?:call|run|Popen|check_output)|os\.system|os\.exec\w*|pty\.spawn|posix_spawn)\b|\bsubprocess\b.*['\"](?:Popen|call|run|check_output)['\"]|\bos\b.*['\"](?:system|popen|exec\w*)['\"])", re.DOTALL)
 _PY_DYN_RE = re.compile(r"\b(?:__import__|importlib\.import_module|exec|eval|compile)\s*\(")
 _PY_OBF_RE = re.compile(r"\b(?:base64|b64decode|zlib|decompress|codecs\.decode|rot_?13|fromhex|bytes\.fromhex|chr\()\b")
 _PY_SH_HINT_RE = re.compile(r"(?:/bin/(?:ba|da|z)?sh|\bsh\s+-i\b|\bcurl\b|\bwget\b|/dev/tcp/|198\.51\.100\.|203\.0\.113\.|192\.0\.2\.)")
@@ -530,12 +530,22 @@ def _run_python_specialist(text: str) -> tuple[bool, float, list[str]]:
         return False, 0.0, []
     findings: list[str] = []
     max_sev = 0.0
+    obf_tags = {str(t) for t in res.get("obfuscation_tags", [])}
+    risky_shell_hint = any(
+        any(tok in str(cmd).lower() for tok in ("curl ", "wget ", "nc ", "ncat ", "bash -i", "/dev/tcp", "base64 ", "chmod +x", "rm -rf", "python", "perl ", "sh -c"))
+        for cmd in (res.get("embedded_shell_commands") or [])
+    )
+    iocs = res.get("iocs") or {}
+    has_net_or_cred = bool(iocs.get("urls") or iocs.get("ips") or iocs.get("sensitive_paths"))
     for eff in res.get("effects", []):
         if eff.get("is_threat"):
+            etype = str(eff.get("effect_type", "THREAT"))
+            if etype == "GTFOBINS_PROXY_EXEC" and not (obf_tags or risky_shell_hint or has_net_or_cred):
+                continue
             max_sev = max(max_sev, _SEV_MAP.get(str(eff.get("severity", "HIGH")).upper(), 6.8))
-            findings.append(f"hearthshell_py:{eff.get('effect_type', 'THREAT')}")
-    for tag in res.get("obfuscation_tags", []):
-        if str(tag) in ("OBF_PYTHON_DYNAMIC_IMPORT", "OBF_PYTHON_EVAL", "OBF_PYTHON_EXEC", "OBF_PYTHON_REFLECTION"):
+            findings.append(f"hearthshell_py:{etype}")
+    for tag in obf_tags:
+        if tag in ("OBF_PYTHON_DYNAMIC_IMPORT", "OBF_PYTHON_EVAL", "OBF_PYTHON_EXEC", "OBF_PYTHON_REFLECTION"):
             max_sev = max(max_sev, 6.6)
             findings.append(f"hearthshell_py:{tag}")
     return True, max_sev, sorted(set(findings))
@@ -824,6 +834,14 @@ def _sample_large_file(fd: int, file_size: int) -> tuple[bytes, bytes, bytes, li
     return head, mid, tail, offs, min(1.0, (len(head) + len(mid) + len(tail)) / max(1, file_size))
 
 
+_CLAIMED_BENIGN_EXTS = frozenset({
+    ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".svg", ".ico",
+    ".pdf", ".txt", ".md", ".csv", ".doc", ".docx", ".rtf",
+    ".conf", ".cfg", ".ini", ".log", ".json", ".yaml", ".yml",
+    ".mp3", ".mp4", ".wav", ".ogg", ".flac", ".ttf", ".otf", ".woff", ".woff2",
+})
+
+
 def _fuse_and_build(
     *, name: str, mal_evidence: float, file_nature: str, chameleon: bool, coverage_ratio: float,
     is_opaque: bool, localized_offsets: list[int], peak_py_heap_mib: float, early_exit: bool,
@@ -841,7 +859,8 @@ def _fuse_and_build(
         if live_proc.get(flag):
             mal_evidence = max(mal_evidence, sv)
             all_findings.append(tag)
-    if chameleon:
+    claimed_ext = Path(name).suffix.lower() if name else ""
+    if chameleon and claimed_ext in _CLAIMED_BENIGN_EXTS:
         mal_evidence = max(mal_evidence, 4.5)
         all_findings.append("nature:chameleon_masquerade")
 
@@ -917,9 +936,13 @@ def _probe_bytes_impl(
     total_size = max(actual_size, int(declared_size)) if declared_size is not None else actual_size
     cov = min(1.0, actual_size / max(1, total_size)) if total_size > 0 else 1.0
     limits = list(initial_limits or []) + ([f"bytes:truncated:{actual_size}/{total_size}"] if cov < 1.0 else [])
-    file_nature, chameleon = _classify_nature_with_fallback(buf[:4096], buf[actual_size // 2: actual_size // 2 + 4096], buf[-4096:], name, total_size)
+    # Strip leading/trailing NUL padding runs so padding cannot shift tail windows or hide scripts.
+    core = buf.strip(b"\x00")
+    work = core if core else buf
+    wlen = len(work)
+    file_nature, chameleon = _classify_nature_with_fallback(work[:4096], work[wlen // 2: wlen // 2 + 4096], work[-4096:], name, total_size)
     findings, specialists = [], []
-    mal_ev, is_opaque = _inspect_window_bytes(buf, name, total_size, file_nature, findings, specialists, limits)
+    mal_ev, is_opaque = _inspect_window_bytes(work, name, max(wlen, total_size) if wlen == actual_size else wlen, file_nature, findings, specialists, limits)
     prov = dict(provenance_override) if provenance_override is not None else (verify_file_provenance(Path(name), buf) if (check_provenance and name) else dict(_EMPTY_PROV))
     live = dict(live_proc_override) if live_proc_override is not None else (check_live_process_linkage(Path(name)) if (check_live_proc and name) else dict(_EMPTY_LIVE))
     return _fuse_and_build(
@@ -1001,6 +1024,15 @@ def deep_probe_file(
             live = check_live_process_linkage(p) if check_live_proc else dict(_EMPTY_LIVE)
             if is_large:
                 return _stream_large_file(p, fd, file_size, budget_ms=budget_ms, power=power, prov=prov, live=live, source=source, t0=t0)
+            if file_size >= 65536:
+                stream_mod = _optional_import("hearthprobe_deep_stream")
+                if stream_mod is not None and hasattr(stream_mod, "stream_deep_scan"):
+                    try:
+                        sres = _call_with_supported_kwargs(stream_mod.stream_deep_scan, p, budget_ms=budget_ms, power=power, block_size=65536)
+                        if bool(sres.get("detected", sres.get("threat_detected", False))) and sres.get("localized_offsets"):
+                            return _stream_large_file(p, fd, file_size, budget_ms=budget_ms, power=power, prov=prov, live=live, source=source, t0=t0)
+                    except Exception:
+                        pass
             data = _read_fd_bounded(fd, file_size, 0)
             if len(data) < file_size:
                 limits.append("file:short_read")

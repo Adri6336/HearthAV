@@ -270,13 +270,13 @@ Named `hearth-ipc` listeners and `ipc::connect` call sites in workspace sources,
 | Endpoint | Listener | Rust clients |
 | :--- | :--- | :--- |
 | `alerts` | [hearth-ipc L81](../../core/crates/hearth-ipc/src/lib.rs#L81) | [hearth-ctl L128](../../core/bins/hearth-ctl/src/main.rs#L128) |
-| `alerts-v2` | [hearthd L1306](../../core/bins/hearthd/src/service.rs#L1306) | [hearth-ctl L125](../../core/bins/hearth-ctl/src/main.rs#L125) |
-| `alerts-v3` | [hearthd L1307](../../core/bins/hearthd/src/service.rs#L1307) | [hearth-ctl L118](../../core/bins/hearth-ctl/src/main.rs#L118) |
-| `apps` | [hearthd L1310](../../core/bins/hearthd/src/service.rs#L1310) | [hearth-ctl L204](../../core/bins/hearth-ctl/src/main.rs#L204) |
-| `control` | [hearthd L1509](../../core/bins/hearthd/src/service.rs#L1509) | [hearth-ctl L50](../../core/bins/hearth-ctl/src/main.rs#L50), [hearth-ctl L145](../../core/bins/hearth-ctl/src/unlock.rs#L145), [hearth-contain L213](../../core/crates/hearth-contain/src/job.rs#L213) |
-| `feed` | [hearthd L1518](../../core/bins/hearthd/src/service.rs#L1518) | [hearth-feedd L49](../../core/bins/hearth-feedd/src/main.rs#L49) |
+| `alerts-v2` | [hearthd L1307](../../core/bins/hearthd/src/service.rs#L1307) | [hearth-ctl L125](../../core/bins/hearth-ctl/src/main.rs#L125) |
+| `alerts-v3` | [hearthd L1308](../../core/bins/hearthd/src/service.rs#L1308) | [hearth-ctl L118](../../core/bins/hearth-ctl/src/main.rs#L118) |
+| `apps` | [hearthd L1311](../../core/bins/hearthd/src/service.rs#L1311) | [hearth-ctl L204](../../core/bins/hearth-ctl/src/main.rs#L204) |
+| `control` | [hearthd L1510](../../core/bins/hearthd/src/service.rs#L1510) | [hearth-ctl L50](../../core/bins/hearth-ctl/src/main.rs#L50), [hearth-ctl L145](../../core/bins/hearth-ctl/src/unlock.rs#L145), [hearth-contain L213](../../core/crates/hearth-contain/src/job.rs#L213) |
+| `feed` | [hearthd L1519](../../core/bins/hearthd/src/service.rs#L1519) | [hearth-feedd L49](../../core/bins/hearth-feedd/src/main.rs#L49) |
 | `gate` | [hearthd L259](../../core/bins/hearthd/src/gate.rs#L259) | [hearthd L604](../../core/bins/hearthd/src/gate.rs#L604) |
-| `wall-cues` | [hearthd L1308](../../core/bins/hearthd/src/service.rs#L1308) | — |
+| `wall-cues` | [hearthd L1309](../../core/bins/hearthd/src/service.rs#L1309) | — |
 
 ## 5. Python `ctypes` / `CDLL` Native FFI Bridges
 
