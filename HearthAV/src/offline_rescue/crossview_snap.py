@@ -29,10 +29,13 @@ import os
 from pathlib import Path
 import re
 import stat
+import struct
 import sys
 import tempfile
 import time
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple, Union
+
+import tpm2_lsk
 
 
 # =============================================================================
@@ -54,6 +57,19 @@ MAX_ENTRIES = 120_000
 MAX_DIR_DEPTH = 128
 
 EFI_GLOBAL_GUID = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
+EFI_IMAGE_SECURITY_DB_GUID = "d719b2cb-3d3a-4596-a3bc-dad00e67656f"
+BASELINE_LIVE_CLAIM_KEYS: Tuple[str, ...] = (
+    "efi_secure_boot",
+    "efi_pk_sha256",
+    "efi_db_sha256",
+    "efi_boot_order",
+    "luks_active_keyslots",
+)
+_SAFE_DEV_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_LUKS_MAGIC_PRIMARY = b"LUKS\xba\xbe"
+_LUKS1_KEY_ENABLED = 0x00AC71F3
+_LUKS2_MIN_HDR_SIZE = 16 * 1024
+_LUKS2_MAX_HDR_SIZE = 4 * 1024 * 1024
 
 # Tier A high-value system, boot, and persistence prefixes/exact paths
 TIER_A_PREFIXES: Tuple[str, ...] = (
@@ -75,6 +91,7 @@ TIER_A_PREFIXES: Tuple[str, ...] = (
     "/etc/cron.weekly/",
     "/etc/cron.monthly/",
     "/var/spool/cron/",
+    "/var/lib/dpkg/",
     "/etc/modules-load.d/",
     "/etc/modprobe.d/",
     "/etc/udev/rules.d/",
@@ -429,6 +446,117 @@ def _read_virtual_small_under_root(root_fd: int, rel_path: str, max_bytes: int =
         os.close(dir_fd)
 
 
+def _parse_luks_header_keyslots(head: bytes, read_full_fn: Any) -> List[int]:
+    """Parse active LUKS1 or LUKS2 keyslot IDs from a read-only header buffer."""
+    if len(head) < 8 or head[:6] != _LUKS_MAGIC_PRIMARY:
+        return []
+    (version,) = struct.unpack_from(">H", head, 6)
+    slots: Set[int] = set()
+    if version == 1:
+        if len(head) < 592:
+            return []
+        for idx in range(8):
+            (active,) = struct.unpack_from(">I", head, 0xD0 + idx * 48)
+            if active == _LUKS1_KEY_ENABLED:
+                slots.add(idx)
+        return sorted(slots)
+    if version == 2:
+        if len(head) < 4096:
+            return []
+        (hdr_size,) = struct.unpack_from(">Q", head, 0x08)
+        if (
+            hdr_size < _LUKS2_MIN_HDR_SIZE
+            or hdr_size > _LUKS2_MAX_HDR_SIZE
+            or (hdr_size & (hdr_size - 1)) != 0
+        ):
+            return []
+        raw_hdr = read_full_fn(hdr_size)
+        if not raw_hdr or len(raw_hdr) < 4096:
+            return []
+        json_area = raw_hdr[4096:]
+        nul_pos = json_area.find(b"\x00")
+        json_bytes = json_area[:nul_pos] if nul_pos >= 0 else json_area
+        try:
+            meta = json.loads(json_bytes.decode("utf-8", "strict"))
+        except Exception:
+            return []
+        ks = meta.get("keyslots") if isinstance(meta, dict) else None
+        if isinstance(ks, dict):
+            for k in ks.keys():
+                try:
+                    sid = int(str(k))
+                    if sid >= 0:
+                        slots.add(sid)
+                except ValueError:
+                    continue
+        return sorted(slots)
+    return []
+
+
+def _read_luks_device_keyslots(root_fd: int, dev_name: str) -> List[int]:
+    """Safely read LUKS1/LUKS2 active keyslots from `dev/<dev_name>` under `root_fd`."""
+    if not _SAFE_DEV_NAME_RE.fullmatch(dev_name):
+        return []
+    dev_dir_fd, err = _open_subpath_nofollow(root_fd, ("dev",))
+    if dev_dir_fd < 0 or err is not None:
+        return []
+    fd = -1
+    try:
+        fd = os.open(dev_name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=dev_dir_fd)
+        st = os.fstat(fd)
+        if not (stat.S_ISBLK(st.st_mode) or stat.S_ISREG(st.st_mode)):
+            return []
+        head = os.pread(fd, 4096, 0)
+        return _parse_luks_header_keyslots(
+            head,
+            lambda n: os.pread(fd, min(int(n), _LUKS2_MAX_HDR_SIZE), 0),
+        )
+    except OSError:
+        return []
+    finally:
+        if fd >= 0:
+            os.close(fd)
+        os.close(dev_dir_fd)
+
+
+def _collect_luks_active_keyslots(root_fd: int) -> List[int]:
+    """
+    Collect active LUKS1/LUKS2 keyslot indices strictly read-only from sysfs/dev
+    under `root_fd`. Returns a deterministic sorted list (empty `[]` on non-LUKS hosts).
+    """
+    slots: Set[int] = set()
+    sys_block_fd, err = _open_subpath_nofollow(root_fd, ("sys", "block"))
+    if sys_block_fd < 0 or err is not None:
+        return []
+    try:
+        try:
+            with os.scandir(sys_block_fd) as it:
+                dm_names = sorted(e.name for e in it if e.name.startswith("dm-") and _SAFE_DEV_NAME_RE.fullmatch(e.name))
+        except OSError:
+            return []
+
+        for dm_name in dm_names:
+            dm_uuid = _read_virtual_small_under_root(root_fd, f"sys/block/{dm_name}/dm/uuid", max_bytes=256)
+            if not dm_uuid or not (dm_uuid.startswith(b"CRYPT-LUKS1-") or dm_uuid.startswith(b"CRYPT-LUKS2-")):
+                continue
+            slaves_fd, s_err = _open_subpath_nofollow(root_fd, ("sys", "block", dm_name, "slaves"))
+            if slaves_fd < 0 or s_err is not None:
+                continue
+            try:
+                with os.scandir(slaves_fd) as sit:
+                    slave_names = sorted(e.name for e in sit if _SAFE_DEV_NAME_RE.fullmatch(e.name))
+            except OSError:
+                slave_names = []
+            finally:
+                os.close(slaves_fd)
+            for slave in slave_names:
+                for sid in _read_luks_device_keyslots(root_fd, slave):
+                    slots.add(sid)
+    finally:
+        os.close(sys_block_fd)
+    return sorted(slots)
+
+
 def _collect_default_live_claims(root_fd: int) -> Dict[str, Any]:
     """Collect lightweight, read-only live OS claims from root_fd when available."""
     claims: Dict[str, Any] = {}
@@ -448,6 +576,43 @@ def _collect_default_live_claims(root_fd: int) -> Dict[str, Any]:
     )
     if sb_raw is not None and len(sb_raw) == 5 and sb_raw[4] in (0, 1):
         claims["efi_secure_boot"] = int(sb_raw[4])
+
+    pk_raw = _read_virtual_small_under_root(
+        root_fd,
+        f"sys/firmware/efi/efivars/PK-{EFI_GLOBAL_GUID}",
+        max_bytes=262144,
+    )
+    if pk_raw is not None and len(pk_raw) > 4:
+        claims["efi_pk_sha256"] = hashlib.sha256(pk_raw[4:]).hexdigest()
+
+    db_raw = _read_virtual_small_under_root(
+        root_fd,
+        f"sys/firmware/efi/efivars/db-{EFI_IMAGE_SECURITY_DB_GUID}",
+        max_bytes=262144,
+    )
+    if db_raw is None:
+        db_raw = _read_virtual_small_under_root(
+            root_fd,
+            f"sys/firmware/efi/efivars/db-{EFI_GLOBAL_GUID}",
+            max_bytes=262144,
+        )
+    if db_raw is not None and len(db_raw) > 4:
+        claims["efi_db_sha256"] = hashlib.sha256(db_raw[4:]).hexdigest()
+
+    bo_raw = _read_virtual_small_under_root(
+        root_fd,
+        f"sys/firmware/efi/efivars/BootOrder-{EFI_GLOBAL_GUID}",
+        max_bytes=4096,
+    )
+    if bo_raw is not None and len(bo_raw) > 4:
+        bo_payload = bo_raw[4:]
+        if len(bo_payload) >= 2 and (len(bo_payload) % 2) == 0:
+            claims["efi_boot_order"] = [
+                f"{struct.unpack_from('<H', bo_payload, i)[0]:04X}"
+                for i in range(0, len(bo_payload), 2)
+            ]
+
+    claims["luks_active_keyslots"] = _collect_luks_active_keyslots(root_fd)
 
     return claims
 
@@ -740,8 +905,66 @@ def sign_live_snapshot(
     return signed
 
 
+def sign_live_snapshot_tpm2(
+    snapshot_body: Dict[str, Any],
+    *,
+    alg: str = DEFAULT_SIG_ALG,
+    tpm_device: str = tpm2_lsk.DEFAULT_TPM_DEVICE,
+    tpm_handle: int = tpm2_lsk.LSK_HANDLE,
+    tpm_auth: bytes = b"",
+    tpm_transport: Optional[tpm2_lsk.TpmTransport] = None,
+) -> Dict[str, Any]:
+    """
+    Sign a `hearthboot-live-snap-v1` document inside TPM 2.0 hardware using
+    `TPM2_HMAC_Start`/`SequenceUpdate`/`SequenceComplete` on `tpm_handle`.
+    Sets `tpm_backed=True` and `signature.key_handle=f"0x{tpm_handle:08x}"`.
+    """
+    if alg not in ("HMAC-SHA256-LSK", "HMAC-SHA256"):
+        raise ValueError(f"Unsupported signing algorithm: {alg}")
+    body = {k: v for k, v in snapshot_body.items() if k != "signature"}
+    body["sig_alg"] = alg
+    body["tpm_backed"] = True
+    payload = canonical_json_bytes(body)
+    sig_hex, err = tpm2_lsk.try_sign_hmac_tpm2(
+        payload,
+        device_path=tpm_device,
+        handle=tpm_handle,
+        auth=tpm_auth,
+        transport=tpm_transport,
+    )
+    if sig_hex is None:
+        raise tpm2_lsk.Tpm2Error(err or "TPM2 HMAC signing failed")
+    signed = dict(body)
+    signed["signature"] = {
+        "alg": alg,
+        "key_handle": f"0x{tpm_handle:08x}",
+        "sig_hex": sig_hex,
+    }
+    return signed
+
+
 def _reject_json_constant(token: str) -> Any:
     raise ValueError(f"Non-RFC-8259 JSON constant forbidden: {token}")
+
+
+def _has_valid_baseline_live_claim(claims: Any) -> bool:
+    """Return True when `live_claims` contains at least one valid firmware/LUKS baseline claim."""
+    if not isinstance(claims, dict) or not claims:
+        return False
+    sb = claims.get("efi_secure_boot")
+    if isinstance(sb, int) and not isinstance(sb, bool) and sb in (0, 1):
+        return True
+    luks = claims.get("luks_active_keyslots")
+    if isinstance(luks, list) and all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in luks):
+        return True
+    for hash_key in ("efi_pk_sha256", "efi_db_sha256"):
+        val = claims.get(hash_key)
+        if isinstance(val, str) and bool(val.strip()):
+            return True
+    bo = claims.get("efi_boot_order")
+    if isinstance(bo, list) and all(isinstance(x, str) for x in bo):
+        return True
+    return False
 
 
 def verify_live_snapshot(
@@ -996,6 +1219,22 @@ def verify_live_snapshot(
                 },
             })
 
+    # 6. Baseline firmware/LUKS live_claims integrity check (prevents drift suppression via live_claims={})
+    live_claims_obj = doc.get("live_claims")
+    if not _has_valid_baseline_live_claim(live_claims_obj):
+        present_keys = sorted(live_claims_obj.keys()) if isinstance(live_claims_obj, dict) else []
+        findings.append({
+            "code": "CV_FIRMWARE_CLAIM_MISSING",
+            "aliases": ["CV_FIRMWARE_BOOT_DRIFT"],
+            "severity": "HIGH_RISK",
+            "category": "cross_view_snapshot",
+            "summary": "Live snapshot live_claims is empty or missing baseline firmware/LUKS claims",
+            "evidence": {
+                "present_keys": present_keys,
+                "expected_any_of": list(BASELINE_LIVE_CLAIM_KEYS),
+            },
+        })
+
     return {
         "valid": len(findings) == 0,
         "snapshot": doc,
@@ -1111,6 +1350,10 @@ def collect_live_snapshot(
     sig_alg: str = DEFAULT_SIG_ALG,
     key_handle: str = DEFAULT_KEY_HANDLE,
     tpm_backed: bool = False,
+    require_tpm: bool = False,
+    tpm_device: str = tpm2_lsk.DEFAULT_TPM_DEVICE,
+    tpm_handle: int = tpm2_lsk.LSK_HANDLE,
+    tpm_transport: Optional[tpm2_lsk.TpmTransport] = None,
     tier_a_only: bool = True,
     extra_prefixes: Optional[Sequence[str]] = None,
     extra_exact_paths: Optional[Sequence[str]] = None,
@@ -1229,7 +1472,24 @@ def collect_live_snapshot(
         "tier_a_inventory": inventory,
     }
 
+    # Auto-activate hardware TPM 2.0 LSK signing whenever /dev/tpmrm0 (or an injected
+    # transport) is available and provisioned; gracefully fall back to software LSK
+    # unless require_tpm=True (fail-closed).
+    if require_tpm or tpm_transport is not None or signing_key is not None:
+        try:
+            return sign_live_snapshot_tpm2(
+                doc,
+                alg=sig_alg,
+                tpm_device=tpm_device,
+                tpm_handle=tpm_handle,
+                tpm_transport=tpm_transport,
+            )
+        except tpm2_lsk.Tpm2Error as exc:
+            if require_tpm:
+                raise RuntimeError(f"TPM2 LSK signing required (--require-tpm) but unavailable: {exc}") from exc
+
     if signing_key is not None:
+        doc["tpm_backed"] = False
         return sign_live_snapshot(doc, signing_key, alg=sig_alg, key_handle=key_handle)
     return doc
 
@@ -1251,11 +1511,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--ring-dir", help="Optional directory for rotated snap_XXXXXXXX.json archive ring")
     parser.add_argument("--keep-ring", type=int, default=8, help="Number of rotated snapshots to keep in --ring-dir")
     parser.add_argument("--key-handle", default=DEFAULT_KEY_HANDLE, help="Key handle label stored in signature")
+    parser.add_argument("--require-tpm", action="store_true", help="Fail closed unless hardware TPM 2.0 LSK signs the snapshot")
+    parser.add_argument("--tpm-device", default=tpm2_lsk.DEFAULT_TPM_DEVICE, help="TPM 2.0 device path (default: /dev/tpmrm0)")
+    parser.add_argument("--tpm-handle", default=f"0x{tpm2_lsk.LSK_HANDLE:08x}", help="Provisioned TPM 2.0 LSK persistent handle (default: 0x81000042)")
     parser.add_argument("--all-files", action="store_true", help="Walk entire --root instead of Tier A paths only")
     parser.add_argument("--verify", metavar="FILE", help="Verify an existing snapshot JSON file and print JSON report")
     args = parser.parse_args(argv)
 
     key_bytes = load_lsk_key(args.key_file) if args.key_file else None
+    tpm_handle_int = int(str(args.tpm_handle), 0)
 
     if args.verify:
         prev_meta = load_previous_snapshot_meta(args.prev, verify_key=key_bytes) if args.prev else None
@@ -1274,8 +1538,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     if not args.out:
         parser.error("--out is required unless --verify is specified")
-    if key_bytes is None:
-        parser.error("--key-file is required to sign a live snapshot")
+    if key_bytes is None and not args.require_tpm:
+        # Allow TPM2-only signing when --key-file is omitted by failing closed if TPM2 is unavailable
+        args.require_tpm = True
 
     prev_source: Optional[Path] = None
     if args.prev:
@@ -1290,6 +1555,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         sync_fs=args.sync,
         prev_snapshot=prev_source,
         key_handle=args.key_handle,
+        require_tpm=args.require_tpm,
+        tpm_device=args.tpm_device,
+        tpm_handle=tpm_handle_int,
         tier_a_only=not args.all_files,
     )
 
@@ -1308,6 +1576,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RuntimeError) as exc:
         print(f"crossview_snap error: {sanitize_str_rfc8259(str(exc))}", file=sys.stderr)
         sys.exit(2)

@@ -418,11 +418,20 @@ impl Pipeline {
             return Ok(cards);
         }
 
-        let adjustment = if report.is_some() || unusual {
-            self.packages.adjustment(e.ts, proc.package)
+        let suppress_pkg_discount =
+            matches!(rule, Some(Rule::CredentialEgress | Rule::Persistence));
+        let pkg_adj = if report.is_some() || unusual {
+            let raw = self.packages.adjustment(e.ts, proc.package);
+            if suppress_pkg_discount && raw < 0. {
+                0.
+            } else {
+                raw
+            }
         } else {
             0.
-        } + if proc.ephemeral { 1.5 } else { 0. }
+        };
+        let adjustment = pkg_adj
+            + if proc.ephemeral { 1.5 } else { 0. }
             + if memory || e.zone_id != 0 { 2. } else { 0. };
         let (score, tactics) = fused(&l, e.ts, adjustment);
         let card = Card {

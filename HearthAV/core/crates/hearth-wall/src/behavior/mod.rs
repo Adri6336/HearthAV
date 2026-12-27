@@ -2,6 +2,7 @@
 //! Passive, tenant-scoped traffic behavior. Observations may be sampled or
 //! coalesced. Counters never claim completeness or a byte-accurate audit.
 mod beacon;
+mod turn_taking;
 use crate::{
     identity::{Actor, Family},
     policy::Signal,
@@ -37,6 +38,7 @@ impl Peer {
 pub(super) struct Behavior {
     hash: RandomState,
     timing: beacon::Timing,
+    turn_taking: turn_taking::TurnTaking,
     transfers: Slots<Flow, Transfer, 1024>,
     interactive: Slots<Flow, Conversation, 4096>,
     neighbors: Slots<Family, Fanout, 1024>,
@@ -62,11 +64,20 @@ impl Behavior {
 
     pub fn observe(&mut self, a: Actor, s: &WallSample, stats: &mut Stats) -> Option<Signal> {
         let peer = Peer::new(s.remote, s.port, s.protocol);
-        if Scope::of(peer.ip) == Scope::Private {
+        let scope = Scope::of(peer.ip);
+        if scope == Scope::Private {
+            let mut signal = None;
             if !s.ingress && (s.protocol == 17 || s.tcp_flags & 2 != 0) {
-                return self.fanout(a, s.ts, peer, stats);
+                if let Some(fan) = self.fanout(a, s.ts, peer, stats) {
+                    fan.offer(&mut signal);
+                }
             }
-            return None;
+            if s.payload_len > 0 {
+                if let Some(turns) = self.turn_taking.observe(a, peer, scope, s, stats) {
+                    turns.offer(&mut signal);
+                }
+            }
+            return signal;
         }
         if s.payload_len == 0 {
             return None;
@@ -76,6 +87,9 @@ impl Behavior {
             signal = self
                 .timing
                 .record(a, peer, s.ts, Some(s.payload_len), stats);
+        }
+        if let Some(turns) = self.turn_taking.observe(a, peer, scope, s, stats) {
+            turns.offer(&mut signal);
         }
         let volume = self.transfers.entry(
             Flow::new(a, s),
@@ -130,6 +144,7 @@ impl Behavior {
 
     pub fn clear(&mut self) {
         self.timing.clear();
+        self.turn_taking.clear();
         self.transfers.clear();
         self.interactive.clear();
         self.neighbors.clear();
@@ -139,6 +154,7 @@ impl Behavior {
     pub fn bytes(&self) -> usize {
         self.transfers.bytes()
             + self.timing.bytes()
+            + self.turn_taking.bytes()
             + self.interactive.bytes()
             + self.neighbors.bytes()
     }

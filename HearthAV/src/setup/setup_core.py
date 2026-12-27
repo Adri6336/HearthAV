@@ -37,6 +37,7 @@ GATE_MODES = ("off", "shadow", "enforce")
 QUIET_SHIELD_WALL = "autonomous"
 QUIET_SHIELD_GATE = "enforce"
 QUIET_SHIELD_SYSCTL = Path("/etc/sysctl.d/90-hearthav-quiet-shield.conf")
+AUTHORITY_POLKIT_POLICY = Path("/usr/share/polkit-1/actions/org.hearthav.authority.policy")
 _QUIET_SHIELD_SYSCTL_DEFAULT = (
     b"# SPDX-License-Identifier: GPL-2.0-only\n"
     b"# Managed by HearthAV Quiet Shield\n"
@@ -634,6 +635,77 @@ def remove_quiet_shield_sysctl(*, target=None):
     return True
 
 
+def _authority_polkit_policy_bytes():
+    """Return canonical bytes for org.hearthav.authority.policy from source or staged layout."""
+    for candidate in (
+        Path(__file__).resolve().parents[2] / "system" / "org.hearthav.authority.policy",
+        Path(__file__).resolve().parent / "system" / "org.hearthav.authority.policy",
+        Path(__file__).resolve().parent / "org.hearthav.authority.policy",
+    ):
+        with suppress(OSError, IndexError):
+            if candidate.is_file() and not candidate.is_symlink():
+                data = candidate.read_bytes()
+                if 0 < len(data) <= 32768 and b"org.hearthav.authority." in data:
+                    return data
+    return None
+
+
+def install_authority_polkit_policy(*, target=None):
+    """Atomically install HearthAV's non-cached Silent Silicon Polkit authority policy."""
+    dest = AUTHORITY_POLKIT_POLICY if target is None else Path(target)
+    is_default = dest == AUTHORITY_POLKIT_POLICY
+    if is_default and os.geteuid() != 0:
+        return False
+    data = _authority_polkit_policy_bytes()
+    if data is None:
+        return False
+    parent = dest.parent
+    if not parent.exists() or parent.is_symlink():
+        return False
+    pinfo = parent.lstat()
+    if (not stat.S_ISDIR(pinfo.st_mode)
+            or (is_default and pinfo.st_uid != 0)
+            or (pinfo.st_mode & 0o022)):
+        raise ValueError("Unsafe polkit-1/actions directory")
+    if os.path.lexists(dest):
+        dinfo = dest.lstat()
+        if not stat.S_ISREG(dinfo.st_mode) or dinfo.st_nlink != 1:
+            raise ValueError("Unsafe existing org.hearthav.authority.policy")
+        if dest.read_bytes() == data:
+            return True
+    fd, tmp_name = tempfile.mkstemp(dir=str(parent), prefix=".org.hearthav.authority.")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fchmod(fh.fileno(), 0o644)
+            os.fsync(fh.fileno())
+        os.replace(tmp_name, dest)
+        _fsync_dir(parent)
+    except BaseException:
+        with suppress(OSError):
+            os.unlink(tmp_name)
+        raise
+    return True
+
+
+def remove_authority_polkit_policy(*, target=None):
+    """Safely remove org.hearthav.authority.policy if installed as a regular HearthAV policy file."""
+    dest = AUTHORITY_POLKIT_POLICY if target is None else Path(target)
+    if dest == AUTHORITY_POLKIT_POLICY and os.geteuid() != 0:
+        return False
+    if not os.path.lexists(dest):
+        return False
+    dinfo = dest.lstat()
+    if not stat.S_ISREG(dinfo.st_mode) or dinfo.st_nlink != 1:
+        return False
+    if b"org.hearthav.authority." not in dest.read_bytes():
+        return False
+    dest.unlink()
+    _fsync_dir(dest.parent)
+    return True
+
+
 def publish_ready(files, *, enabled=True, active=True, gate_active=None, quiet_shield_sysctl=False):
     selinux_present = Path("/sys/fs/selinux/enforce").is_file()
     semanage = shutil.which("semanage", path=SYSTEM_PATH) if selinux_present else None
@@ -667,11 +739,13 @@ def publish_ready(files, *, enabled=True, active=True, gate_active=None, quiet_s
             if chcon and core_bins:
                 command(chcon, "-t", "bin_t", *core_bins, check=False)
         command("/usr/bin/systemd-sysusers", USERS)
+        install_authority_polkit_policy()
         if quiet_shield_sysctl:
             install_quiet_shield_sysctl(apply=True)
     else:
         for path in (*FILES, *SETTINGS, RECEIPT, package_index_path()):
             path.unlink(missing_ok=True)
+        remove_authority_polkit_policy()
         remove_quiet_shield_sysctl()
         for folder in (BIN, CONFIG):
             if folder.exists():

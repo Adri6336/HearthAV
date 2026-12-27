@@ -19,7 +19,7 @@ use crate::types::{
     SeverityTier, TierAEntry, Verdict, CROSSVIEW_REPORT_SCHEMA, ELEVATED_XATTR_PREFIXES,
     MAX_FILE_HASH_BYTES,
 };
-use hearth_provenance::{md5_hex, DpkgOracle};
+use hearth_provenance::{md5_hex, DpkgOracle, VerifiedAptAnchor};
 use hearth_rawfs::ext4::Ext4Volume;
 use hearth_rawfs::gpt::discover_partition_slices;
 use hearth_rawfs::reader::{read_u32_le, PartitionSlice, RawImageReader};
@@ -32,13 +32,58 @@ use std::io::Read;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
+/// Trust classification of a [`PkgSource`] used during cross-view triangulation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PkgTrustLevel {
+    /// Cryptographically anchored via an external pinned OpenPGP keyring
+    /// (`InRelease`/`Release.gpg` -> `Packages` -> `.deb` or signed `v_pkg.json`).
+    ExternalVerified,
+    /// Extracted from on-disk `/var/lib/dpkg/` without external cryptographic verification.
+    OnDiskUnanchored,
+}
+
 /// Package provenance provider accepted by [`triangulate_crossview`].
 #[derive(Clone, Copy)]
 pub enum PkgSource<'a> {
-    /// Pre-parsed `{canonical_path -> PkgEntry}` map (from JSON or raw ext4 `/var/lib/dpkg/info`).
+    /// Pre-parsed `{canonical_path -> PkgEntry}` map (unanchored unless wrapped in `Anchored`).
     Map(&'a PkgView),
-    /// Production `hearth-provenance` offline `dpkg` oracle.
+    /// Production `hearth-provenance` offline `dpkg` oracle (on-disk `/var/lib/dpkg/`).
     Oracle(&'a DpkgOracle),
+    /// Explicitly trust-classified package provenance map.
+    Anchored {
+        view: &'a PkgView,
+        trust: PkgTrustLevel,
+    },
+}
+
+impl PkgSource<'_> {
+    /// Return the cryptographic trust level of this package provenance source.
+    #[must_use]
+    pub const fn trust_level(self) -> PkgTrustLevel {
+        match self {
+            Self::Anchored { trust, .. } => trust,
+            Self::Map(_) | Self::Oracle(_) => PkgTrustLevel::OnDiskUnanchored,
+        }
+    }
+}
+
+/// Convert a cryptographically verified external [`VerifiedAptAnchor`] into a canonical [`PkgView`].
+#[must_use]
+pub fn pkg_view_from_verified_anchor(anchor: &VerifiedAptAnchor, usrmerge: bool) -> PkgView {
+    let mut out = PkgView::new();
+    for (raw_path, rec) in &anchor.files {
+        let cp = canonicalize_path(raw_path, usrmerge);
+        out.insert(
+            cp,
+            PkgEntry {
+                pkg: rec.pkg.clone(),
+                md5: rec.md5.clone(),
+                sha256: rec.sha256.clone(),
+                size: rec.size,
+            },
+        );
+    }
+    out
 }
 
 /// Extract elevated xattrs (`security.capability`, `security.ima`, `security.evm`,
@@ -740,7 +785,7 @@ fn matches_v_pkg(
             }
             (false, Some(lookup.package))
         }
-        PkgSource::Map(map) => {
+        PkgSource::Map(map) | PkgSource::Anchored { view: map, .. } => {
             let c1 = canonicalize_path(path, true);
             let c2 = canonicalize_path(path, false);
             let rec = map
@@ -809,6 +854,7 @@ pub fn triangulate_crossview(
     } else {
         Some(PkgSource::Map(&v_off.dpkg_pkg_view))
     });
+    let pkg_trust = effective_pkg.map_or(PkgTrustLevel::OnDiskUnanchored, PkgSource::trust_level);
 
     let quiesced = live_meta.quiesced;
     let t_snap_ns = live_meta.utc_epoch_ns;
@@ -836,6 +882,127 @@ pub fn triangulate_crossview(
             summary: sanitize_str(&summary),
             evidence: sanitize_json_map(evidence),
         });
+    };
+
+    // Detect on-disk /var/lib/dpkg/info/*.md5sums drift & external-anchor disagreements
+    let extract_dpkg_md5sums_pkg = |p: &str| -> Option<String> {
+        let base = p.strip_prefix("/var/lib/dpkg/info/")?;
+        let stem = base.strip_suffix(".md5sums")?;
+        Some(stem.split(':').next().unwrap_or(stem).to_string())
+    };
+    let entry_drifted = |off_e: &TierAEntry, other: Option<&TierAEntry>| -> bool {
+        match other {
+            None => true,
+            Some(oe) => {
+                let sha_diff = match (&off_e.sha256, &oe.sha256) {
+                    (Some(a), Some(b)) => !a.eq_ignore_ascii_case(b),
+                    _ => false,
+                };
+                sha_diff || off_e.size != oe.size
+            }
+        }
+    };
+
+    let mut drifted_dpkg_md5sums: BTreeSet<String> = BTreeSet::new();
+    let mut drifted_dpkg_pkgs: BTreeSet<String> = BTreeSet::new();
+    for (p, off_e) in &off_map {
+        if let Some(pkg) = extract_dpkg_md5sums_pkg(p) {
+            let live_drifted = v_live.is_some() && entry_drifted(off_e, live_map.get(p));
+            let prev_drifted = v_prev.is_some() && entry_drifted(off_e, prev_map.get(p));
+            if live_drifted || prev_drifted {
+                drifted_dpkg_md5sums.insert(p.clone());
+                drifted_dpkg_pkgs.insert(pkg);
+            }
+        }
+    }
+
+    let mut forged_external_pkgs: BTreeSet<String> = BTreeSet::new();
+    let mut ext_verified_pkgs: BTreeSet<String> = BTreeSet::new();
+    if let Some(PkgSource::Anchored {
+        view: ext_view,
+        trust: PkgTrustLevel::ExternalVerified,
+    }) = effective_pkg
+    {
+        for rec in ext_view.values() {
+            ext_verified_pkgs.insert(rec.pkg.clone());
+        }
+        for (raw_p, disk_rec) in &v_off.dpkg_pkg_view {
+            let cp = canonicalize_path(raw_p, usrmerge);
+            let ext_rec = ext_view.get(&cp).or_else(|| ext_view.get(raw_p));
+            if let Some(er) = ext_rec {
+                let md5_conflict = match (&disk_rec.md5, &er.md5) {
+                    (Some(d), Some(e)) => !d.eq_ignore_ascii_case(e),
+                    _ => false,
+                };
+                let sha_conflict = match (&disk_rec.sha256, &er.sha256) {
+                    (Some(d), Some(e)) => !d.eq_ignore_ascii_case(e),
+                    _ => false,
+                };
+                if md5_conflict || sha_conflict {
+                    forged_external_pkgs.insert(disk_rec.pkg.clone());
+                    forged_external_pkgs.insert(er.pkg.clone());
+                    let mut ev = Map::new();
+                    ev.insert("path".to_string(), Value::String(cp.clone()));
+                    ev.insert("pkg".to_string(), Value::String(er.pkg.clone()));
+                    ev.insert(
+                        "on_disk_md5".to_string(),
+                        disk_rec.md5.as_ref().map_or(Value::Null, |s| Value::String(s.clone())),
+                    );
+                    ev.insert(
+                        "external_anchor_md5".to_string(),
+                        er.md5.as_ref().map_or(Value::Null, |s| Value::String(s.clone())),
+                    );
+                    push_finding(
+                        &mut findings,
+                        "CV_DPKG_FORGERY_DETECTED",
+                        SeverityTier::CriticalCompromise,
+                        &cp,
+                        format!(
+                            "On-disk /var/lib/dpkg md5sums for '{cp}' disagrees with OpenPGP-anchored external V_pkg"
+                        ),
+                        ev,
+                        &[],
+                    );
+                }
+            }
+        }
+        for fp in &forged_external_pkgs {
+            ext_verified_pkgs.remove(fp);
+        }
+    }
+
+    let evaluate_pkg_trust = |path: &str, pkg_ok: bool, pkg_name: Option<&str>| -> (bool, bool, Option<String>) {
+        if let Some(md5_pkg) = extract_dpkg_md5sums_pkg(path) {
+            if pkg_trust == PkgTrustLevel::ExternalVerified
+                && ext_verified_pkgs.contains(&md5_pkg)
+                && !forged_external_pkgs.contains(&md5_pkg)
+            {
+                return (true, false, Some(md5_pkg));
+            }
+            return (false, true, Some(md5_pkg));
+        }
+        if !pkg_ok {
+            let is_forged = pkg_name.is_some_and(|p| forged_external_pkgs.contains(p));
+            return (false, is_forged, pkg_name.map(str::to_string));
+        }
+        match pkg_trust {
+            PkgTrustLevel::ExternalVerified => {
+                if pkg_name.is_some_and(|p| forged_external_pkgs.contains(p)) {
+                    (false, true, pkg_name.map(str::to_string))
+                } else {
+                    (true, false, pkg_name.map(str::to_string))
+                }
+            }
+            PkgTrustLevel::OnDiskUnanchored => {
+                if !drifted_dpkg_md5sums.is_empty()
+                    && pkg_name.is_some_and(|p| drifted_dpkg_pkgs.contains(p))
+                {
+                    (false, true, pkg_name.map(str::to_string))
+                } else {
+                    (true, false, pkg_name.map(str::to_string))
+                }
+            }
+        }
     };
 
     if dirty_journal {
@@ -976,15 +1143,37 @@ pub fn triangulate_crossview(
                     &["CROSSVIEW_FILE_HIDDEN_IN_LIVE"],
                 );
             } else {
-                // Created after T_snap on unquiesced reboot: verify against V_pkg (never suppress elevated xattrs!)
+                // Created after T_snap on unquiesced reboot: verify against V_pkg (never suppress elevated xattrs or forged dpkg!)
                 let (pkg_ok, pkg_name) = matches_v_pkg(path, off_e, effective_pkg);
-                if pkg_ok && off_elev.is_empty() {
+                let (trusted_ok, dpkg_forgery, resolved_pkg) =
+                    evaluate_pkg_trust(path, pkg_ok, pkg_name.as_deref());
+                if trusted_ok && off_elev.is_empty() {
                     benign_churn.push(BenignChurnRecord {
                         code: "BENIGN_UPDATE_DRIFT".to_string(),
                         path: path.clone(),
-                        pkg: pkg_name.unwrap_or_else(|| "unknown".to_string()),
+                        pkg: resolved_pkg.unwrap_or_else(|| "unknown".to_string()),
                         reason: "unquiesced_post_snap_verified_package_install".to_string(),
                     });
+                } else if dpkg_forgery {
+                    let mut ev = Map::new();
+                    ev.insert("path".to_string(), Value::String(path.clone()));
+                    ev.insert("t_snap_ns".to_string(), Value::from(t_snap_ns));
+                    ev.insert("offline_ctime_ns".to_string(), Value::from(ctime_off));
+                    ev.insert(
+                        "pkg_owner".to_string(),
+                        resolved_pkg.map_or(Value::Null, Value::String),
+                    );
+                    push_finding(
+                        &mut findings,
+                        "CV_DPKG_FORGERY_DETECTED",
+                        SeverityTier::CriticalCompromise,
+                        path,
+                        format!(
+                            "Refused unanchored BENIGN_UPDATE_DRIFT suppression: /var/lib/dpkg md5sums mutated or forged for {path}"
+                        ),
+                        ev,
+                        &[],
+                    );
                 } else {
                     let mut ev = Map::new();
                     ev.insert("path".to_string(), Value::String(path.clone()));
@@ -999,7 +1188,7 @@ pub fn triangulate_crossview(
                     );
                     ev.insert(
                         "pkg_owner".to_string(),
-                        pkg_name.map_or(Value::Null, Value::String),
+                        resolved_pkg.map_or(Value::Null, Value::String),
                     );
                     push_finding(
                         &mut findings,
@@ -1093,13 +1282,35 @@ pub fn triangulate_crossview(
                     }
                 } else {
                     let (pkg_ok, pkg_name) = matches_v_pkg(path, off_e, effective_pkg);
-                    if pkg_ok && !xattr_hash_mismatch {
+                    let (trusted_ok, dpkg_forgery, resolved_pkg) =
+                        evaluate_pkg_trust(path, pkg_ok, pkg_name.as_deref());
+                    if trusted_ok && !xattr_hash_mismatch {
                         benign_churn.push(BenignChurnRecord {
                             code: "BENIGN_UPDATE_DRIFT".to_string(),
                             path: path.clone(),
-                            pkg: pkg_name.unwrap_or_else(|| "unknown".to_string()),
+                            pkg: resolved_pkg.unwrap_or_else(|| "unknown".to_string()),
                             reason: "unquiesced_post_snap_verified_package_update".to_string(),
                         });
+                    } else if dpkg_forgery {
+                        let mut ev = Map::new();
+                        ev.insert("path".to_string(), Value::String(path.clone()));
+                        ev.insert("t_snap_ns".to_string(), Value::from(t_snap_ns));
+                        ev.insert("offline_ctime_ns".to_string(), Value::from(ctime_off));
+                        ev.insert(
+                            "pkg_owner".to_string(),
+                            resolved_pkg.map_or(Value::Null, Value::String),
+                        );
+                        push_finding(
+                            &mut findings,
+                            "CV_DPKG_FORGERY_DETECTED",
+                            SeverityTier::CriticalCompromise,
+                            path,
+                            format!(
+                                "Refused unanchored BENIGN_UPDATE_DRIFT suppression: /var/lib/dpkg md5sums mutated or forged for {path}"
+                            ),
+                            ev,
+                            &[],
+                        );
                     } else {
                         let mut ev = Map::new();
                         ev.insert("path".to_string(), Value::String(path.clone()));
@@ -1121,7 +1332,7 @@ pub fn triangulate_crossview(
                         );
                         ev.insert(
                             "pkg_owner".to_string(),
-                            pkg_name.map_or(Value::Null, Value::String),
+                            resolved_pkg.map_or(Value::Null, Value::String),
                         );
                         push_finding(
                             &mut findings,
@@ -1208,14 +1419,35 @@ pub fn triangulate_crossview(
 
             if changed_vs_prev {
                 let (pkg_ok, pkg_name) = matches_v_pkg(path, off_e, effective_pkg);
-                // V_pkg only hashes file bytes — NEVER allow byte-match to suppress elevated xattr additions!
-                if pkg_ok && !xattr_changed_prev {
+                let (trusted_ok, dpkg_forgery, resolved_pkg) =
+                    evaluate_pkg_trust(path, pkg_ok, pkg_name.as_deref());
+                // V_pkg only hashes file bytes — NEVER allow byte-match to suppress elevated xattr additions or forged dpkg!
+                if trusted_ok && !xattr_changed_prev {
                     benign_churn.push(BenignChurnRecord {
                         code: "BENIGN_UPDATE_DRIFT".to_string(),
                         path: path.clone(),
-                        pkg: pkg_name.unwrap_or_else(|| "unknown".to_string()),
+                        pkg: resolved_pkg.unwrap_or_else(|| "unknown".to_string()),
                         reason: "verified_package_upgrade_since_v_prev".to_string(),
                     });
+                } else if dpkg_forgery {
+                    let mut ev = Map::new();
+                    ev.insert("path".to_string(), Value::String(path.clone()));
+                    ev.insert("present_in_v_prev".to_string(), Value::Bool(prev_e.is_some()));
+                    ev.insert(
+                        "pkg_owner".to_string(),
+                        resolved_pkg.map_or(Value::Null, Value::String),
+                    );
+                    push_finding(
+                        &mut findings,
+                        "CV_DPKG_FORGERY_DETECTED",
+                        SeverityTier::CriticalCompromise,
+                        path,
+                        format!(
+                            "Tier A path or /var/lib/dpkg md5sums changed since V_prev without external cryptographic anchor: {path}"
+                        ),
+                        ev,
+                        &[],
+                    );
                 } else {
                     let live_honest = live_e.is_some_and(|le| le.sha256 == off_e.sha256);
                     let mut ev = Map::new();
@@ -1240,7 +1472,7 @@ pub fn triangulate_crossview(
                     );
                     ev.insert(
                         "pkg_owner".to_string(),
-                        pkg_name.map_or(Value::Null, Value::String),
+                        resolved_pkg.map_or(Value::Null, Value::String),
                     );
                     push_finding(
                         &mut findings,
@@ -1290,9 +1522,71 @@ pub fn triangulate_crossview(
         }
     }
 
-    // 3. Live firmware / boot / LUKS claims vs offline hardware observations
+    // 3. Live firmware / boot / LUKS claims vs offline hardware observations.
+    // Fail-closed: whenever offline Guardian observed a firmware/boot/LUKS measurement and
+    // V_live is present, an empty live_claims map or omitted claim key MUST emit
+    // CV_FIRMWARE_BOOT_DRIFT rather than silently suppressing drift detection.
     if let Some(fw_obs) = offline_firmware_state {
-        if !live_meta.live_claims.is_empty() {
+        // 3a. Malformed offline SecureBoot efivar (truncated, trailing garbage, or non-boolean byte)
+        //     MUST ALWAYS fail closed so Guardian never attests CLEAN over corrupted efivarfs.
+        if fw_obs
+            .get("efi_secure_boot_malformed")
+            .and_then(Value::as_bool)
+            == Some(true)
+        {
+            let mut ev = Map::new();
+            ev.insert(
+                "field".to_string(),
+                Value::String("efi_secure_boot".to_string()),
+            );
+            if let Some(detail) = fw_obs.get("efi_secure_boot_malformed_detail") {
+                ev.insert("detail".to_string(), detail.clone());
+            }
+            push_finding(
+                &mut findings,
+                "CV_EFIVAR_MALFORMED",
+                SeverityTier::HighRisk,
+                "firmware://efi_secure_boot",
+                "Offline SecureBoot efivar is malformed or unreadable; refusing CLEAN firmware attestation"
+                    .to_string(),
+                ev,
+                &["CV_FIRMWARE_BOOT_DRIFT"],
+            );
+        }
+
+        if v_live.is_some() {
+            // 3b. Legacy BIOS offline confirmation: reject fabricated live UEFI `efi_*` claims!
+            if fw_obs.get("firmware_mode").and_then(Value::as_str) == Some("legacy_bios") {
+                const EFI_KEYS: [&str; 4] = [
+                    "efi_secure_boot",
+                    "efi_pk_sha256",
+                    "efi_db_sha256",
+                    "efi_boot_order",
+                ];
+                for efi_key in EFI_KEYS {
+                    if let Some(live_val) = live_meta.live_claims.get(efi_key) {
+                        let mut ev = Map::new();
+                        ev.insert("field".to_string(), Value::String(efi_key.to_string()));
+                        ev.insert("live_claim".to_string(), live_val.clone());
+                        ev.insert(
+                            "offline_observed".to_string(),
+                            Value::String("legacy_bios_no_uefi".to_string()),
+                        );
+                        push_finding(
+                            &mut findings,
+                            "CV_FIRMWARE_BOOT_DRIFT",
+                            SeverityTier::CriticalCompromise,
+                            &format!("firmware://{efi_key}"),
+                            format!(
+                                "Live OS fabricated UEFI claim '{efi_key}' on a Legacy BIOS host with no offline UEFI efivars"
+                            ),
+                            ev,
+                            &[],
+                        );
+                    }
+                }
+            }
+
             const KEYS: [&str; 5] = [
                 "efi_secure_boot",
                 "efi_pk_sha256",
@@ -1301,10 +1595,12 @@ pub fn triangulate_crossview(
                 "luks_active_keyslots",
             ];
             for key in KEYS {
-                if let (Some(live_val), Some(obs_val)) =
-                    (live_meta.live_claims.get(key), fw_obs.get(key))
-                {
-                    if live_val != obs_val {
+                let Some(obs_val) = fw_obs.get(key) else {
+                    continue;
+                };
+                match live_meta.live_claims.get(key) {
+                    Some(live_val) if live_val == obs_val => {}
+                    Some(live_val) => {
                         let mut ev = Map::new();
                         ev.insert("field".to_string(), Value::String(key.to_string()));
                         ev.insert("live_claim".to_string(), live_val.clone());
@@ -1319,6 +1615,31 @@ pub fn triangulate_crossview(
                             ),
                             ev,
                             &[],
+                        );
+                    }
+                    None => {
+                        let mut ev = Map::new();
+                        ev.insert("field".to_string(), Value::String(key.to_string()));
+                        ev.insert("live_claim".to_string(), Value::Null);
+                        ev.insert("offline_observed".to_string(), obs_val.clone());
+                        ev.insert(
+                            "reason".to_string(),
+                            Value::String(if live_meta.live_claims.is_empty() {
+                                "empty_live_claims".to_string()
+                            } else {
+                                "missing_live_claim".to_string()
+                            }),
+                        );
+                        push_finding(
+                            &mut findings,
+                            "CV_FIRMWARE_BOOT_DRIFT",
+                            SeverityTier::CriticalCompromise,
+                            &format!("firmware://{key}"),
+                            format!(
+                                "Live OS snapshot omitted required '{key}' claim observed offline by Guardian"
+                            ),
+                            ev,
+                            &["CV_FIRMWARE_CLAIM_MISSING"],
                         );
                     }
                 }
@@ -1380,5 +1701,90 @@ pub fn triangulate_crossview(
         findings,
         gaps,
         benign_churn,
+    }
+}
+
+#[cfg(test)]
+mod rc13_tests {
+    use super::*;
+    use crate::types::SNAPSHOT_SCHEMA;
+    use serde_json::json;
+
+    #[test]
+    fn test_empty_or_omitted_live_claims_cannot_suppress_firmware_luks_drift() {
+        let v_off = OfflineView::default();
+        let mut fw_obs = Map::new();
+        fw_obs.insert("efi_secure_boot".to_string(), Value::from(0));
+        fw_obs.insert("luks_active_keyslots".to_string(), json!([0, 7]));
+
+        // 1. Empty live_claims={} MUST emit CV_FIRMWARE_BOOT_DRIFT for every offline-observed key
+        let v_live_empty = json!({
+            "schema": SNAPSHOT_SCHEMA,
+            "quiesced": true,
+            "utc_epoch_ns": 1_700_007_200_000_000_000u64,
+            "live_claims": {},
+            "tier_a_inventory": []
+        });
+        let rep_empty = triangulate_crossview(
+            Some(&v_live_empty),
+            &v_off,
+            None,
+            None,
+            Some(&fw_obs),
+            true,
+        );
+        assert_eq!(rep_empty.verdict, Verdict::CriticalCompromise);
+        assert!(rep_empty
+            .indicators
+            .contains(&"CV_FIRMWARE_BOOT_DRIFT".to_string()));
+        assert!(rep_empty
+            .indicators
+            .contains(&"CV_FIRMWARE_CLAIM_MISSING".to_string()));
+        assert_eq!(rep_empty.finding_count, 2);
+
+        // 2. Partial live_claims omitting luks_active_keyslots still catches missing LUKS claim
+        let v_live_partial = json!({
+            "schema": SNAPSHOT_SCHEMA,
+            "quiesced": true,
+            "utc_epoch_ns": 1_700_007_200_000_000_000u64,
+            "live_claims": { "efi_secure_boot": 0 },
+            "tier_a_inventory": []
+        });
+        let rep_partial = triangulate_crossview(
+            Some(&v_live_partial),
+            &v_off,
+            None,
+            None,
+            Some(&fw_obs),
+            true,
+        );
+        assert_eq!(rep_partial.verdict, Verdict::CriticalCompromise);
+        assert_eq!(rep_partial.finding_count, 1);
+        assert!(rep_partial
+            .findings
+            .iter()
+            .any(|f| f.code == "CV_FIRMWARE_BOOT_DRIFT" && f.path == "firmware://luks_active_keyslots"));
+
+        // 3. Matching live_claims produces Clean (0 FP)
+        let v_live_clean = json!({
+            "schema": SNAPSHOT_SCHEMA,
+            "quiesced": true,
+            "utc_epoch_ns": 1_700_007_200_000_000_000u64,
+            "live_claims": {
+                "efi_secure_boot": 0,
+                "luks_active_keyslots": [0, 7]
+            },
+            "tier_a_inventory": []
+        });
+        let rep_clean = triangulate_crossview(
+            Some(&v_live_clean),
+            &v_off,
+            None,
+            None,
+            Some(&fw_obs),
+            true,
+        );
+        assert_eq!(rep_clean.verdict, Verdict::Clean);
+        assert_eq!(rep_clean.finding_count, 0);
     }
 }

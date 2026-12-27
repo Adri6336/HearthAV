@@ -612,7 +612,7 @@ fn is_pkg_owned(path: &str, v_pkg: Option<PkgSource<'_>>, usrmerge: bool) -> Opt
             let rel = path.trim_start_matches('/');
             Some(oracle.lookup(rel).is_some())
         }
-        PkgSource::Map(map) => {
+        PkgSource::Map(map) | PkgSource::Anchored { view: map, .. } => {
             if map.is_empty() {
                 return None;
             }

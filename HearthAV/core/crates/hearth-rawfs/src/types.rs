@@ -159,6 +159,24 @@ pub struct CarvedPayload {
     pub bytes: Vec<u8>,
 }
 
+/// Parsed LUKS1/LUKS2 container header telemetry exposed for cross-view firmware/boot checks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LuksMetadata {
+    pub partition: String,
+    pub version: u16,
+    pub uuid: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cipher: Option<String>,
+    pub active_keyslots: Vec<u32>,
+    pub total_keyslots: usize,
+    pub has_tpm2_token: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tokens: Vec<String>,
+    pub header_valid: bool,
+}
+
 /// Complete report returned by [`crate::scan_image`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RawFsReport {
@@ -177,6 +195,8 @@ pub struct RawFsReport {
     pub findings: Vec<Finding>,
     pub gaps: Vec<Gap>,
     pub partitions: Vec<PartitionInfo>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub luks_volumes: Vec<LuksMetadata>,
     pub stats: ScanStats,
     /// Raw carved payloads extracted in-memory from gaps, orphans, dir-slack targets,
     /// suspicious xattrs, file tail slack, and journal residuals.
@@ -503,6 +523,7 @@ pub struct ScanContext {
     pub gaps: Vec<Gap>,
     pub indicators: BTreeSet<String>,
     pub partitions: Vec<PartitionInfo>,
+    pub luks_volumes: Vec<LuksMetadata>,
     pub seen_uuids: HashMap<(String, String), String>,
     pub stats: ScanStats,
     pub carved_payloads: Vec<CarvedPayload>,
@@ -520,6 +541,7 @@ impl ScanContext {
             gaps: Vec::new(),
             indicators: BTreeSet::new(),
             partitions: Vec::new(),
+            luks_volumes: Vec::new(),
             seen_uuids: HashMap::new(),
             stats: ScanStats::default(),
             carved_payloads: Vec::new(),
@@ -700,6 +722,7 @@ impl ScanContext {
             findings: self.findings,
             gaps: self.gaps,
             partitions: self.partitions,
+            luks_volumes: self.luks_volumes,
             stats: self.stats,
             carved_payloads: self.carved_payloads,
         }

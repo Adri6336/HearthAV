@@ -30,6 +30,13 @@ const struct zone zones[] = {
     {{".bashrc"}, STARTUP}, {{".profile"}, STARTUP}, {{".bash_profile"}, STARTUP},
     {{".bash_login"}, STARTUP}, {{".zshrc"}, STARTUP}, {{".zprofile"}, STARTUP},
     {{".zshenv"}, STARTUP}, {{"config.fish"}, STARTUP},
+    {{"user-generators"}, STARTUP}, {{"native-messaging-hosts"}, STARTUP},
+    {{"NativeMessagingHosts"}, STARTUP}, {{"gnome-shell"}, STARTUP},
+    {{".gitconfig"}, STARTUP}, {{"mimeapps.list"}, STARTUP}, {{".yarnrc.yml"}, STARTUP},
+    {{"dconf"}, STARTUP}, {{"pip.conf"}, STARTUP}, {{"uv.toml"}, STARTUP},
+    {{"sitecustomize.py"}, STARTUP}, {{"usercustomize.py"}, STARTUP},
+    {{"environment.d"}, STARTUP},
+    {{"credentials.toml"}, DEVELOPER},
     {{"hearthav"}, STATE_SECRET_COMPONENT}, {{"hearthav-desktop"}, STATE_SECRET_COMPONENT},
     {{""}, OTHER}
 };

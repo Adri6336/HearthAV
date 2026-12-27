@@ -91,6 +91,39 @@ pub const LABELS: &[(&str, u32)] = &[
     ("bun", 35),                   // INTERPRETER_NAME
     ("pypy", 35),                  // INTERPRETER_NAME
     ("pypy3", 35),                 // INTERPRETER_NAME
+    (".gitconfig", 4),             // STARTUP
+    (".yarnrc.yml", 4),            // STARTUP
+    ("mimeapps.list", 36),         // MIMEAPPS
+    ("applications", 37),          // APPLICATIONS
+    ("user-generators", 38),       // USER_GENERATORS
+    ("conf.d", 39),                // FISH_DIR
+    ("functions", 39),             // FISH_DIR
+    ("native-messaging-hosts", 40), // NMH_DIR
+    ("NativeMessagingHosts", 40),  // NMH_DIR
+    (".librewolf", 41),            // LIBREWOLF
+    ("vivaldi", 8),                // CHROMIUM
+    ("microsoft-edge", 8),         // CHROMIUM
+    ("containers", 42),            // CONTAINERS_DIR
+    ("gnome-shell", 43),           // GNOME_SHELL
+    ("extensions", 44),            // EXTENSIONS_DIR
+    ("dconf", 45),                 // DCONF_DIR
+    (".cargo", 46),                // CARGO_DIR
+    ("credentials.toml", 47),      // CARGO_CRED
+    ("credentials", 47),           // CARGO_CRED
+    ("config.toml", 48),           // TOOL_CONFIG
+    ("config", 48),                // TOOL_CONFIG
+    (".pip", 49),                  // PIP_DIR
+    ("pip", 49),                   // PIP_DIR
+    ("pip.conf", 50),              // PIP_CONFIG
+    ("uv", 51),                    // UV_DIR
+    ("uv.toml", 52),               // UV_CONFIG
+    ("tasks.json", 53),            // TASKS_JSON
+    ("sitecustomize.py", 54),      // PYTHON_HOOK
+    ("usercustomize.py", 54),      // PYTHON_HOOK
+    ("environment.d", 55),         // ENV_DIR
+    ("bin", 56),                   // LOCAL_BIN (.local/bin)
+    (".codex", 57),                // AGENT_DIR
+    (".gemini", 57),               // AGENT_DIR
 ];
 // lsm/config.c fallback names for unresolved paths.
 pub const NAMES: &[(&str, u32)] = &[
@@ -136,4 +169,18 @@ pub const NAMES: &[(&str, u32)] = &[
     (".zprofile", 8),        // STARTUP
     (".zshenv", 8),          // STARTUP
     ("config.fish", 8),      // STARTUP
+    ("user-generators", 8),        // STARTUP
+    ("native-messaging-hosts", 8), // STARTUP
+    ("NativeMessagingHosts", 8),   // STARTUP
+    ("gnome-shell", 8),            // STARTUP
+    (".gitconfig", 8),             // STARTUP
+    ("mimeapps.list", 8),          // STARTUP
+    (".yarnrc.yml", 8),            // STARTUP
+    ("dconf", 8),                  // STARTUP
+    ("pip.conf", 8),               // STARTUP
+    ("uv.toml", 8),                // STARTUP
+    ("sitecustomize.py", 8),       // STARTUP
+    ("usercustomize.py", 8),       // STARTUP
+    ("environment.d", 8),          // STARTUP
+    ("credentials.toml", 7),       // DEVELOPER
 ];

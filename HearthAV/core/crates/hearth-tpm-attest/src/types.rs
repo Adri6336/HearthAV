@@ -50,7 +50,7 @@ pub const SAS_WORDLIST: [&str; 64] = [
     "timber", "topaz", "trident", "tundra", "umbra", "velvet", "willow", "zephyr",
 ];
 
-/// UEFI Secure Boot provisioning profile.
+/// Firmware / measured-boot provisioning profile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SecureBootProfile {
     /// Profile A: Custom PK / KEK / db direct UKI verification (PCRs {0, 2, 4, 7, 8, 9, 11}).
@@ -59,35 +59,136 @@ pub enum SecureBootProfile {
     /// Profile B: Distro Shim + MokList verification (adds PCR 14).
     #[serde(rename = "B")]
     ProfileB,
+    /// Profile C: Measured Boot without UEFI Secure Boot (works on UEFI with Secure Boot OFF
+    /// and Legacy BIOS + TPM 2.0; binds PCRs {0, 2, 4, 8, 9, 11} without requiring PCR 7/14
+    /// or firmware Authenticode enforcement).
+    #[serde(
+        rename = "C",
+        alias = "measured_no_secure_boot",
+        alias = "no_secure_boot"
+    )]
+    MeasuredNoSecureBoot,
+}
+
+fn normalize_profile_tokens(raw: &str) -> (String, Vec<String>) {
+    let tokens: Vec<String> = raw
+        .trim()
+        .to_ascii_uppercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|t| !t.is_empty())
+        .map(str::to_string)
+        .collect();
+    let joined = tokens.join("_");
+    (joined, tokens)
 }
 
 impl SecureBootProfile {
-    /// Parse profile string loosely (`"A"`, `"A_custom_pk"`, `"B"`, `"B_shim_mok"`).
-    #[must_use]
-    pub fn from_str_loose(raw: &str) -> Self {
-        let up = raw.trim().to_ascii_uppercase();
-        if up.starts_with('B') || up.contains("SHIM") || up.contains("MOK") {
-            Self::ProfileB
-        } else {
-            Self::ProfileA
+    /// Strict canonical profile parser that fails closed on ambiguous, contradictory, or unknown labels.
+    ///
+    /// Prevents mixed strings such as `"A_measured_secure_boot"`, `"B_shim_mok_measured"`,
+    /// `"C_profile_a"`, or `"Profile A no_sb"` from ever being silently downgraded to `ProfileC`.
+    pub fn parse_strict(raw: &str) -> Result<Self, TpmError> {
+        let (joined, _) = normalize_profile_tokens(raw);
+        match joined.as_str() {
+            "A" | "PROFILE_A" | "PROFILEA" | "A_CUSTOM_PK" | "CUSTOM_PK" => Ok(Self::ProfileA),
+            "B" | "PROFILE_B" | "PROFILEB" | "B_SHIM_MOK" | "SHIM_MOK" | "SHIM" | "MOK" => {
+                Ok(Self::ProfileB)
+            }
+            "C"
+            | "PROFILE_C"
+            | "PROFILEC"
+            | "C_MEASURED_NO_SB"
+            | "C_MEASURED_NO_SECURE_BOOT"
+            | "MEASURED_NO_SECURE_BOOT"
+            | "MEASURED_NO_SB"
+            | "MEASUREDNOSECUREBOOT"
+            | "NO_SECURE_BOOT"
+            | "NO_SB"
+            | "NOSB"
+            | "SECURE_BOOT_OFF"
+            | "DISABLED_SECURE_BOOT"
+            | "BIOS"
+            | "LEGACY"
+            | "LEGACY_BIOS"
+            | "LEGACY_CSM"
+            | "UNSIGNED" => Ok(Self::MeasuredNoSecureBoot),
+            _ => Err(TpmError::HardwareProtocol(format!(
+                "unrecognized or ambiguous SecureBootProfile '{raw}'"
+            ))),
         }
     }
 
-    /// Canonical short label (`"A"` or `"B"`).
+    /// Fail-safe profile string parser (`"A"`, `"B"`, `"C"`, `"no_secure_boot"`, `"legacy_bios"`).
+    ///
+    /// Normalizes all whitespace and punctuation into uppercase tokens; ANY token or label
+    /// referencing Profile A/B (`A`, `B`, `PROFILE_A`, `PROFILE_B`, `SHIM`, `MOK`, `CUSTOM_PK`)
+    /// ALWAYS takes precedence over Profile C tokens so mixed/contradictory strings like
+    /// `"C_profile_a"`, `"Profile A no_sb"`, or `"B_shim_mok_measured"` never downgrade.
+    /// Unknown/ambiguous inputs fail safe to [`Self::ProfileA`] (requiring Secure Boot).
+    #[must_use]
+    pub fn from_str_loose(raw: &str) -> Self {
+        if let Ok(exact) = Self::parse_strict(raw) {
+            return exact;
+        }
+        let (joined, tokens) = normalize_profile_tokens(raw);
+        let has_tok = |needle: &str| tokens.iter().any(|t| t == needle);
+
+        let explicit_b = has_tok("B")
+            || has_tok("PROFILEB")
+            || has_tok("SHIM")
+            || has_tok("MOK")
+            || joined.contains("PROFILE_B");
+        let explicit_a = has_tok("A")
+            || has_tok("PROFILEA")
+            || joined.contains("PROFILE_A")
+            || joined.contains("CUSTOM_PK");
+        if explicit_b {
+            return Self::ProfileB;
+        }
+        if explicit_a {
+            return Self::ProfileA;
+        }
+        let negated_sb = joined.contains("NO_SECURE_BOOT")
+            || joined.contains("NO_SB")
+            || has_tok("NOSB")
+            || joined.contains("SECURE_BOOT_OFF")
+            || joined.contains("DISABLED_SECURE_BOOT");
+        if negated_sb {
+            return Self::MeasuredNoSecureBoot;
+        }
+        if joined.contains("SECURE_BOOT") || joined.contains("UEFI_SB") {
+            return Self::ProfileA;
+        }
+        if has_tok("C") || has_tok("PROFILEC") || joined.contains("PROFILE_C") {
+            return Self::MeasuredNoSecureBoot;
+        }
+        // Fail safe to strict UEFI Secure Boot on any remaining unrecognized/ambiguous string.
+        Self::ProfileA
+    }
+
+    /// Canonical short label (`"A"`, `"B"`, or `"C"`).
     #[must_use]
     pub const fn short_name(self) -> &'static str {
         match self {
             Self::ProfileA => "A",
             Self::ProfileB => "B",
+            Self::MeasuredNoSecureBoot => "C",
         }
     }
 
-    /// Enrolled platform PCR indices for this Secure Boot profile.
+    /// Whether firmware UEFI Secure Boot enforcement is required for this profile.
+    #[must_use]
+    pub const fn requires_secure_boot(self) -> bool {
+        matches!(self, Self::ProfileA | Self::ProfileB)
+    }
+
+    /// Enrolled platform PCR indices for this boot profile.
     #[must_use]
     pub fn platform_pcr_indices(self) -> Vec<u8> {
         match self {
             Self::ProfileA => vec![0, 2, 7, 8, 9],
             Self::ProfileB => vec![0, 2, 7, 8, 9, 14],
+            Self::MeasuredNoSecureBoot => vec![0, 2, 8, 9],
         }
     }
 }

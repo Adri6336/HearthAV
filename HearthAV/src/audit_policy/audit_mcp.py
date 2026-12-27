@@ -32,17 +32,23 @@ def encode(obj):
 
 
 class Server:
-    def __init__(self, details=False, allow_decisions=False):
+    def __init__(self, details=False, allow_decisions=False, *,
+                 require_physical_touch=True, authority_verifier=None):
         if details and allow_decisions:
             raise ValueError("Decision tools require redacted output")
         self.tools = tools_for(allow_decisions)
         self.writer = "mcp" if allow_decisions else None
+        self.require_physical_touch = bool(require_physical_touch) if allow_decisions else False
+        self.authority_verifier = authority_verifier if allow_decisions else None
         self.instructions = INSTRUCTIONS
         if allow_decisions:
+            gate_note = (" Out-of-band physical-touch or local confirmation is enforced on every change."
+                         if (self.require_physical_touch or self.authority_verifier is not None) else "")
             self.instructions = INSTRUCTIONS.replace("Read-only HearthAV history.",
                 "HearthAV history with scoped advisory decisions. Change a decision only when the user has "
                 "authorized that change. Mark safe only if decision.mcp_mark_eligible is true. "
-                "Review confirmed matches, protection and integrity alerts, and unclassified findings locally.")
+                "Review confirmed matches, protection and integrity alerts, and unclassified findings locally."
+                + gate_note)
         self.details = details
         self.version = None
 
@@ -95,7 +101,9 @@ class Server:
                 return error(ident, -32602, "Unknown tool")
             try:
                 value = invoke(name, params.get("arguments", {}), self.details,
-                               writer=self.writer)
+                               writer=self.writer,
+                               require_physical_touch=self.require_physical_touch,
+                               authority_verifier=self.authority_verifier)
                 failed = False
             except AuditError as exc:
                 value, failed = exc.result(), True
@@ -113,10 +121,13 @@ def reject_constant(_):
     raise ValueError("Non-finite number")
 
 
-def serve(details=False, stream=None, output=None, *, allow_decisions=False):
+def serve(details=False, stream=None, output=None, *, allow_decisions=False,
+          require_physical_touch=True, authority_verifier=None):
     stream = sys.stdin.buffer if stream is None else stream
     output = sys.stdout if output is None else output
-    server = Server(details, allow_decisions)
+    server = Server(details, allow_decisions,
+                    require_physical_touch=require_physical_touch,
+                    authority_verifier=authority_verifier)
     while True:
         line = stream.readline(MAX_LINE+1)
         if not line:

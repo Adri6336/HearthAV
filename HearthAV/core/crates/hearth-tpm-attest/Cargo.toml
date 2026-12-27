@@ -7,6 +7,7 @@ publish = false
 description = "HearthBoot zero-unsafe measured-boot TPM 2.0 policy engine, Pre-OS supervisor, 3-tier zero-brick watchdog, and UKI hardening auditor"
 
 [dependencies]
+aws-lc-rs = { version = "1.20", default-features = false, features = ["aws-lc-sys", "alloc"] }
 ed25519-dalek = "3"
 getrandom = "0.2"
 hex = "0.4"

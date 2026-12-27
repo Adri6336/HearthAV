@@ -152,11 +152,57 @@ pub(super) struct Zone {
     former: Vec<Scope>,
     paused: bool,
     names: Vec<String>,
+    flags: u32,
     registered: bool,
     dns: Stub,
     worker: Worker,
     worker_failure: Cell<Option<Instant>>,
     uid: u32,
+}
+
+fn parse_zone_spec<'a>(tokens: impl Iterator<Item = &'a str>) -> Result<(Vec<String>, u32)> {
+    let mut names = Vec::new();
+    let mut flags = 0u32;
+    let mut push_unique = |domain: &str| {
+        if !names.iter().any(|existing: &String| existing == domain) {
+            names.push(domain.to_owned());
+        }
+    };
+    for token in tokens {
+        match token {
+            "@dev" => {
+                flags |= hearth_bpf::ZONE_FLAG_ALLOW_UNIX
+                    | hearth_bpf::ZONE_FLAG_ALLOW_LOOPBACK_BIND;
+                for &domain in hearth_dns::dev_default_domains() {
+                    push_unique(domain);
+                }
+            }
+            "@agent" => {
+                for &domain in hearth_dns::agent_default_domains() {
+                    push_unique(domain);
+                }
+            }
+            "@allow-unix" => {
+                flags |= hearth_bpf::ZONE_FLAG_ALLOW_UNIX;
+            }
+            "@allow-loopback-bind" => {
+                flags |= hearth_bpf::ZONE_FLAG_ALLOW_LOOPBACK_BIND;
+            }
+            other if other.starts_with('@') => {
+                return Err("unknown zone profile token".into());
+            }
+            domain => {
+                if !hearth_dns::valid_domain_rule(domain) {
+                    return Err("invalid zone domain rule".into());
+                }
+                push_unique(domain);
+            }
+        }
+    }
+    if names.is_empty() || names.len() > 64 {
+        return Err("zone requires 1 to 64 allowed domains".into());
+    }
+    Ok((names, flags))
 }
 impl Zone {
     pub(super) fn enroll(
@@ -192,9 +238,10 @@ impl Zone {
             {
                 return Err("invalid or duplicate zone".into());
             }
-            let names = words.collect::<Vec<_>>();
+            let (names, flags) = parse_zone_spec(words)?;
+            let name_refs = names.iter().map(String::as_str).collect::<Vec<_>>();
             let (worker, lookup) = Worker::launch()?;
-            let dns = Stub::open(zone, &names, boot_time, lookup)?;
+            let dns = Stub::open(zone, &name_refs, boot_time, lookup)?;
             zones.insert(
                 zone,
                 Self {
@@ -204,7 +251,8 @@ impl Zone {
                     former: Vec::new(),
                     paused: false,
                     registered: false,
-                    names: names.into_iter().map(str::to_owned).collect(),
+                    names,
+                    flags,
                     dns,
                     worker,
                     worker_failure: Cell::new(None),
@@ -267,6 +315,7 @@ impl Zone {
             if ready {
                 // Nothing may enter until the supervisor observes readiness.
                 plane.zone_stub(id, z.dns.port()?)?;
+                plane.set_zone_flags(id, z.flags)?;
                 z.registered = true;
                 plane.bind_zone(s.id, id)?;
                 if z.paused {
@@ -385,6 +434,7 @@ impl Zone {
             self.scope = None;
         }
         self.rotate(p)?;
+        p.set_zone_flags(self.dns.zone, self.flags)?;
         p.bind_zone(scope.id, self.dns.zone)?;
         self.scope = Some(scope);
         Ok(())
@@ -536,6 +586,37 @@ mod tests {
         packet.extend(QUERY.iter().skip(12));
         packet.extend([0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 10, 0, 4, 192, 31, 196, 2]);
         packet
+    }
+
+    #[test]
+    fn zone_spec_expands_dev_and_agent_presets_and_flags() -> Result<()> {
+        let (dev_names, dev_flags) =
+            parse_zone_spec(["@dev", "docs.rs", "*.crates.io"].into_iter())?;
+        assert_eq!(
+            dev_flags,
+            hearth_bpf::ZONE_FLAG_ALLOW_UNIX | hearth_bpf::ZONE_FLAG_ALLOW_LOOPBACK_BIND
+        );
+        assert!(dev_names.iter().any(|n| n == "*.crates.io"));
+        assert!(dev_names.iter().any(|n| n == "docs.rs"));
+        assert_eq!(
+            dev_names.iter().filter(|n| n.as_str() == "*.crates.io").count(),
+            1
+        );
+
+        let (agent_names, agent_flags) = parse_zone_spec(["@agent"].into_iter())?;
+        assert_eq!(agent_flags, 0);
+        assert!(agent_names.iter().any(|n| n == "*.anthropic.com"));
+        assert!(!agent_names.iter().any(|n| n == "*.crates.io"));
+
+        let (plain_names, plain_flags) =
+            parse_zone_spec(["api.example.org", "*.example.org"].into_iter())?;
+        assert_eq!(plain_flags, 0);
+        assert_eq!(plain_names, vec!["api.example.org", "*.example.org"]);
+
+        assert!(parse_zone_spec(["@unknown"].into_iter()).is_err());
+        assert!(parse_zone_spec(["*.local"].into_iter()).is_err());
+        assert!(parse_zone_spec(std::iter::empty()).is_err());
+        Ok(())
     }
 
     #[test]

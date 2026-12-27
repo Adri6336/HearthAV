@@ -64,6 +64,13 @@ pub(super) fn setup_platform_from_enrolled(
             shim_img,
             non_clearing_bootnext_quirk,
         ),
+        SecureBootProfile::MeasuredNoSecureBoot => UefiFirmware::new(
+            profile,
+            Vec::new(),
+            Vec::new(),
+            b"",
+            non_clearing_bootnext_quirk,
+        ),
     };
 
     if let Some(bo) = boot_order_opt {

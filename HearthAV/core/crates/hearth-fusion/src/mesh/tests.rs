@@ -1142,3 +1142,657 @@ fn h13_law5d_rc34_to_rc36_regressions() {
     assert!(MeshEngine::is_scoring_primary_card("fw.feed"));
     assert!(MeshEngine::is_scoring_primary_card("agent.denied"));
 }
+
+#[test]
+fn s10_benign_role_discount_revoked_and_esys_hardening() {
+    let t0 = 150_000 * SECOND;
+
+    // 0 B RAM delta check: EntityState tail-padding fits discount_revoked cleanly <= 512 KiB.
+    assert!(MeshEngine::fixed_memory_bytes() <= 524_288);
+    assert_eq!(core::mem::size_of::<EntityState>(), 864);
+
+    // 1. Build/Ide/Browser/Container + Persistence immediately revokes discount -> hits R3 with 2nd plane
+    for (idx, role) in [
+        BenignRole::Build,
+        BenignRole::Ide,
+        BenignRole::Browser,
+        BenignRole::Container,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+        let pid = 91_000 + idx as u32;
+        let lin = 910_000 + idx as u64;
+        // First plane discounted (Network ExfilC2 4.9)
+        let v1 = eng.ingest(&MeshObservation {
+            ts_ns: t0,
+            plane: Plane::Network,
+            tactic: Tactic::ExfilC2,
+            e_value: 4.9,
+            pid,
+            start_ns: 100,
+            lineage_id: lin,
+            benign_role: role,
+            cause_key: 10_001,
+            ..Default::default()
+        });
+        assert!(v1.response_level <= 2);
+        // Second plane: Persistence (4.9) immediately revokes discount + restores prior slot -> R3!
+        let v2 = eng.ingest(&MeshObservation {
+            ts_ns: t0 + 100 * MS,
+            plane: Plane::Kernel,
+            tactic: Tactic::Persistence,
+            e_value: 4.9,
+            pid,
+            start_ns: 100,
+            lineage_id: lin,
+            benign_role: role,
+            cause_key: 10_002,
+            ..Default::default()
+        });
+        assert!(
+            v2.response_level >= 3,
+            "role={role:?} should hit R3 on Persistence revocation, got R{} (log_e={})",
+            v2.response_level,
+            v2.log_e_total
+        );
+    }
+
+    // 2. Pkg + Persistence stays discounted (apt/dpkg/flatpak upgrades stay 0% FP!)
+    let mut pkg_eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    pkg_eng.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Static,
+        tactic: Tactic::Execution,
+        e_value: 4.4,
+        pid: 92_001,
+        start_ns: 200,
+        lineage_id: 920_001,
+        benign_role: BenignRole::Pkg,
+        cause_key: 20_001,
+        ..Default::default()
+    });
+    let pkg_v = pkg_eng.ingest(&MeshObservation {
+        ts_ns: t0 + 100 * MS,
+        plane: Plane::Kernel,
+        tactic: Tactic::Persistence,
+        e_value: 4.4,
+        pid: 92_001,
+        start_ns: 200,
+        lineage_id: 920_001,
+        benign_role: BenignRole::Pkg,
+        cause_key: 20_002,
+        ..Default::default()
+    });
+    assert!(
+        pkg_v.response_level <= 2,
+        "Pkg persistence upgrade must remain <= R2, got R{}",
+        pkg_v.response_level
+    );
+
+    // 3. Corroborated Credential + ExfilC2 (including Pkg!) revokes discount in BOTH orderings
+    for reverse in [false, true] {
+        let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+        let obs_cred = MeshObservation {
+            ts_ns: if reverse { t0 + 100 * MS } else { t0 },
+            plane: Plane::Kernel,
+            tactic: Tactic::Credential,
+            e_value: 5.0,
+            pid: 93_001,
+            start_ns: 300,
+            lineage_id: 930_001,
+            benign_role: BenignRole::Pkg,
+            cause_key: 30_001,
+            ..Default::default()
+        };
+        let obs_exfil = MeshObservation {
+            ts_ns: if reverse { t0 } else { t0 + 100 * MS },
+            plane: Plane::Network,
+            tactic: Tactic::ExfilC2,
+            e_value: 5.0,
+            pid: 93_001,
+            start_ns: 300,
+            lineage_id: 930_001,
+            benign_role: BenignRole::Pkg,
+            cause_key: 30_002,
+            ..Default::default()
+        };
+        if reverse {
+            eng.ingest(&obs_exfil);
+            let v = eng.ingest(&obs_cred);
+            assert!(v.response_level >= 3, "reverse Cred+ExfilC2 must hit R3");
+        } else {
+            eng.ingest(&obs_cred);
+            let v = eng.ingest(&obs_exfil);
+            assert!(v.response_level >= 3, "Cred+ExfilC2 must hit R3");
+        }
+    }
+
+    // 4. Re-exec MUST NOT clear discount_revoked (strictly monotonic per entity lifecycle, RC-03)
+    let mut r_eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    r_eng.register_exec_role(94_001, 400, "/usr/bin/cargo");
+    r_eng.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Kernel,
+        tactic: Tactic::Persistence,
+        e_value: 4.5,
+        pid: 94_001,
+        start_ns: 400,
+        lineage_id: 940_001,
+        cause_key: 40_001,
+        ..Default::default()
+    });
+    // Re-execing /usr/bin/cargo or /usr/bin/git must NOT restore benign discounts (even after 7d decay)
+    r_eng.register_exec_role(94_001, 400, "/usr/bin/cargo");
+    let after_reexec = r_eng.ingest(&MeshObservation {
+        ts_ns: t0 + 168 * HOUR,
+        plane: Plane::Network,
+        tactic: Tactic::ExfilC2,
+        e_value: 4.0,
+        pid: 94_001,
+        start_ns: 400,
+        lineage_id: 940_001,
+        cause_key: 40_002,
+        ..Default::default()
+    });
+    // Undiscounted 4.0 has ln(4.0)=1.386 >= R1 (1.35) -> stays >= R1 (NOT discounted to R0)!
+    assert!(after_reexec.response_level >= 1);
+
+    // 5. merge_entity_into does NOT propagate esys_protected across mismatched PID/start_ns,
+    //    and DOES propagate discount_revoked.
+    let mut src = EntityState::new(1, t0);
+    src.last_pid = 100;
+    src.last_start_ns = 1000;
+    src.esys_protected = true;
+    src.discount_revoked = true;
+
+    let mut dst_mismatch = EntityState::new(2, t0);
+    dst_mismatch.last_pid = 200;
+    dst_mismatch.last_start_ns = 2000;
+    MeshEngine::merge_entity_into(&src, &mut dst_mismatch, t0);
+    assert!(!dst_mismatch.esys_protected);
+    assert!(dst_mismatch.discount_revoked);
+
+    let mut dst_match = EntityState::new(3, t0);
+    dst_match.last_pid = 100;
+    dst_match.last_start_ns = 1000;
+    MeshEngine::merge_entity_into(&src, &mut dst_match, t0);
+    assert!(dst_match.esys_protected);
+    assert!(dst_match.discount_revoked);
+}
+
+#[test]
+fn s10_ingest_wall_decision_and_untrusted_esys_strip() {
+    const NS_SEC: u64 = 1_000_000_000;
+    let t0 = 600 * NS_SEC;
+    let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::AcPower);
+
+    // 1. Anti-echo: mesh-originated wall cues never loop back into Mesh.
+    assert!(eng
+        .ingest_wall_decision("wall.mesh_egress_hold", 5001, 10, 5001, t0, None, None)
+        .is_none());
+    assert!(eng
+        .ingest_wall_decision("wall.mesh_egress_scrutiny", 5001, 10, 5001, t0, None, None)
+        .is_none());
+
+    // 2. Solo wall.agentic_turn_taking stays advisory (<= R1) so benign AI CLIs never sever.
+    let Some(v_solo) = eng.ingest_wall_decision(
+        "wall.agentic_turn_taking",
+        5002,
+        20,
+        5002,
+        t0,
+        Some(4.0),
+        None,
+    ) else {
+        panic!("turn-taking decision should ingest");
+    };
+    assert!(v_solo.response_level <= 1, "solo turn-taking must stay <= R1");
+
+    // 3. Corroborated with an orthogonal Kernel credential event -> R3!
+    let v_corr = eng.ingest(&MeshObservation {
+        ts_ns: t0 + NS_SEC,
+        plane: Plane::Kernel,
+        tactic: Tactic::Credential,
+        e_value: 5.0,
+        pid: 5002,
+        start_ns: 20,
+        lineage_id: 5002,
+        cause_key: 0x5002_0001,
+        independent_physical: true,
+        ..Default::default()
+    });
+    assert!(v_corr.response_level >= 3, "turn-taking + Kernel cred must reach >= R3");
+
+    // 4. Third-plane compromise on BenignRole::Build with wall.agentic_turn_taking (e >= 3.5).
+    let mut eng3 = MeshEngine::new(MeshMode::Adaptive, MeshPower::AcPower);
+    eng3.register_exec_role(5003, 30, "/usr/bin/cargo");
+    eng3.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Static,
+        tactic: Tactic::Execution,
+        e_value: 4.0,
+        pid: 5003,
+        start_ns: 30,
+        lineage_id: 5003,
+        cause_key: 0x5003_0001,
+        ..Default::default()
+    });
+    eng3.ingest(&MeshObservation {
+        ts_ns: t0 + NS_SEC,
+        plane: Plane::Memory,
+        tactic: Tactic::DefenseEvasion,
+        e_value: 4.2,
+        pid: 5003,
+        start_ns: 30,
+        lineage_id: 5003,
+        cause_key: 0x5003_0002,
+        ..Default::default()
+    });
+    let Some(v_3p) = eng3.ingest_wall_decision(
+        "wall.agentic_turn_taking",
+        5003,
+        30,
+        5003,
+        t0 + 2 * NS_SEC,
+        Some(4.0),
+        None,
+    ) else {
+        panic!("turn-taking 3rd plane");
+    };
+    assert!(v_3p.response_level >= 3, "3rd-plane turn-taking must trip R3 on Build role");
+
+    // 5. Untrusted inline BenignRole::Esys is stripped for non-PID-1 unverified actors.
+    let mut eng_u = MeshEngine::new(MeshMode::Adaptive, MeshPower::AcPower);
+    eng_u.ingest_untrusted_observation(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Kernel,
+        tactic: Tactic::Credential,
+        e_value: 5.5,
+        pid: 5004,
+        start_ns: 40,
+        lineage_id: 5004,
+        benign_role: BenignRole::Esys,
+        cause_key: 0x5004_0001,
+        ..Default::default()
+    });
+    let v_u = eng_u.ingest_untrusted_observation(&MeshObservation {
+        ts_ns: t0 + NS_SEC,
+        plane: Plane::Network,
+        tactic: Tactic::ExfilC2,
+        e_value: 5.5,
+        pid: 5004,
+        start_ns: 40,
+        lineage_id: 5004,
+        benign_role: BenignRole::Esys,
+        cause_key: 0x5004_0002,
+        ..Default::default()
+    });
+    assert_ne!(v_u.rule_id, "mesh.esys_advisory_only");
+    assert!(v_u.response_level >= 3);
+}
+
+#[test]
+fn h8_wave_c_rc02_rc03_rc04_regressions() {
+    let t0 = 200_000 * SECOND;
+
+    // 0 B RAM delta invariants
+    assert_eq!(core::mem::size_of::<EntityState>(), 864);
+    assert!(MeshEngine::fixed_memory_bytes() <= 512 * 1024);
+
+    // 1. RC-02: Split-brain lineage fusion (Graph::serial=1 vs start^(pid<<32)) in BOTH orders
+    for wall_first in [false, true] {
+        let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::AcPower);
+        let pid = 51_234u32;
+        let start = 88_000_000_000u64;
+        let fusion_lin = 1u64;
+        let wall_lin = start ^ (u64::from(pid) << 32);
+        let o_host = MeshObservation {
+            ts_ns: if wall_first { t0 + SECOND } else { t0 },
+            plane: Plane::Kernel,
+            tactic: Tactic::Credential,
+            e_value: 5.0,
+            pid,
+            start_ns: start,
+            lineage_id: fusion_lin,
+            cause_key: 701,
+            ..Default::default()
+        };
+        let o_wall = MeshObservation {
+            ts_ns: if wall_first { t0 } else { t0 + SECOND },
+            plane: Plane::Network,
+            tactic: Tactic::ExfilC2,
+            e_value: 4.0,
+            pid,
+            start_ns: start,
+            lineage_id: wall_lin,
+            cause_key: 702,
+            ..Default::default()
+        };
+        let (v1, v2) = if wall_first {
+            (eng.ingest(&o_wall), eng.ingest(&o_host))
+        } else {
+            (eng.ingest(&o_host), eng.ingest(&o_wall))
+        };
+        assert!(v1.response_level <= 2);
+        assert!(
+            v2.response_level >= 3,
+            "RC-02 split-brain must fuse to >= R3 (wall_first={wall_first}), got R{}",
+            v2.response_level
+        );
+
+        // Recycled PID (different start_ns) and different PID must NEVER fuse
+        let v_recycled = eng.ingest(&MeshObservation {
+            ts_ns: t0 + 2 * SECOND,
+            plane: Plane::Static,
+            tactic: Tactic::Execution,
+            e_value: 4.0,
+            pid,
+            start_ns: start + 1_000_000,
+            lineage_id: 2,
+            cause_key: 703,
+            ..Default::default()
+        });
+        assert!(v_recycled.response_level < 3);
+        let v_other = eng.ingest(&MeshObservation {
+            ts_ns: t0 + 3 * SECOND,
+            plane: Plane::Static,
+            tactic: Tactic::Execution,
+            e_value: 4.0,
+            pid: pid + 1,
+            start_ns: start,
+            lineage_id: 3,
+            cause_key: 704,
+            ..Default::default()
+        });
+        assert!(v_other.response_level < 3);
+    }
+
+    // RC-02: ingest_wall_decision preserves exact mapped tactics (cloud_metadata -> Credential, etc.)
+    {
+        let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::AcPower);
+        let v_meta = eng
+            .ingest_wall_decision("wall.cloud_metadata", 52_001, 77_000, 77_001, t0, None, None);
+        assert!(v_meta.is_some());
+        let v_lat = eng.ingest_wall_decision(
+            "wall.private_network_fanout",
+            52_002,
+            77_000,
+            77_002,
+            t0,
+            None,
+            None,
+        );
+        assert!(v_lat.is_some());
+        let v_ev = eng
+            .ingest_wall_decision("wall.ssh_on_web", 52_003, 77_000, 77_003, t0, None, None);
+        assert!(v_ev.is_some());
+        // Cloud metadata (Network/Credential) + Kernel/ExfilC2 yields 2 distinct tactics -> R3
+        let v_corr = eng.ingest(&MeshObservation {
+            ts_ns: t0 + SECOND,
+            plane: Plane::Kernel,
+            tactic: Tactic::ExfilC2,
+            e_value: 5.0,
+            pid: 52_001,
+            start_ns: 77_000,
+            lineage_id: 77_001,
+            cause_key: 520_011,
+            ..Default::default()
+        });
+        assert!(v_corr.response_level >= 3);
+        assert!(v_corr.tactic_count >= 2);
+    }
+
+    // 2. RC-03 / RT09: Compromised R3 PID calling execve("/usr/bin/dbus-daemon") stays non-E_sys
+    {
+        let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+        let (pid, start, lin) = (41_009, 900_000, 0x9090_0001u64);
+        eng.ingest(&MeshObservation {
+            ts_ns: t0,
+            plane: Plane::Kernel,
+            tactic: Tactic::Credential,
+            e_value: 6.0,
+            pid,
+            start_ns: start,
+            lineage_id: lin,
+            cause_key: 101,
+            ..Default::default()
+        });
+        let v_pre = eng.ingest(&MeshObservation {
+            ts_ns: t0 + SECOND,
+            plane: Plane::Network,
+            tactic: Tactic::ExfilC2,
+            e_value: 6.0,
+            pid,
+            start_ns: start,
+            lineage_id: lin,
+            cause_key: 102,
+            ..Default::default()
+        });
+        assert!(v_pre.response_level >= 3);
+        eng.register_exec_role(pid, start, "/usr/bin/dbus-daemon");
+        let v_post = eng.ingest(&MeshObservation {
+            ts_ns: t0 + 2 * SECOND,
+            plane: Plane::Static,
+            tactic: Tactic::Persistence,
+            e_value: 9.0,
+            pid,
+            start_ns: start,
+            lineage_id: lin,
+            cause_key: 103,
+            ..Default::default()
+        });
+        assert!(v_post.response_level >= 3);
+        assert_ne!(v_post.rule_id, "mesh.esys_advisory_only");
+    }
+
+    // 3. RC-03 / RT10: Re-execing /usr/bin/git MUST NOT clear discount_revoked
+    {
+        let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+        let (pid, start, lin) = (41_010, 910_000, 0x9090_0002u64);
+        eng.register_exec_role(pid, start, "/usr/bin/cargo");
+        eng.ingest(&MeshObservation {
+            ts_ns: t0,
+            plane: Plane::Kernel,
+            tactic: Tactic::Credential,
+            e_value: 8.0,
+            pid,
+            start_ns: start,
+            lineage_id: lin,
+            cause_key: 201,
+            ..Default::default()
+        });
+        let v_rev = eng.ingest(&MeshObservation {
+            ts_ns: t0 + SECOND,
+            plane: Plane::Network,
+            tactic: Tactic::ExfilC2,
+            e_value: 5.0,
+            pid,
+            start_ns: start,
+            lineage_id: lin,
+            cause_key: 202,
+            ..Default::default()
+        });
+        assert!(v_rev.response_level >= 3);
+        eng.register_exec_role(pid, start, "/usr/bin/git");
+        let ent = eng.latch.get(&lin).or_else(|| eng.cold.get(&lin));
+        assert!(ent.is_some_and(|e| e.discount_revoked));
+    }
+
+    // 4. RC-03 / RT11: Benign child PID spawn in shared lineage MUST NOT clear discount_revoked
+    {
+        let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+        let lin = 0x9090_0003u64;
+        eng.register_exec_role(41_011, 920_000, "/usr/bin/firefox");
+        eng.ingest(&MeshObservation {
+            ts_ns: t0,
+            plane: Plane::Kernel,
+            tactic: Tactic::Credential,
+            e_value: 8.0,
+            pid: 41_011,
+            start_ns: 920_000,
+            lineage_id: lin,
+            cause_key: 301,
+            ..Default::default()
+        });
+        eng.ingest(&MeshObservation {
+            ts_ns: t0 + SECOND,
+            plane: Plane::Network,
+            tactic: Tactic::ExfilC2,
+            e_value: 5.0,
+            pid: 41_011,
+            start_ns: 920_000,
+            lineage_id: lin,
+            cause_key: 302,
+            ..Default::default()
+        });
+        eng.ingest(&MeshObservation {
+            ts_ns: t0 + 2 * SECOND,
+            plane: Plane::Kernel,
+            tactic: Tactic::Execution,
+            e_value: 2.0,
+            pid: 41_012,
+            start_ns: 920_500,
+            lineage_id: lin,
+            benign_role: BenignRole::Build,
+            cause_key: 303,
+            ..Default::default()
+        });
+        let ent = eng.latch.get(&lin).or_else(|| eng.cold.get(&lin));
+        assert!(ent.is_some_and(|e| e.discount_revoked));
+    }
+
+    // 5. RC-04 / RT12: Backup, PwdMgr, Gaming, Server revoke discounts on Cred+Exfil & Persist+Exfil
+    for (idx, role) in [
+        BenignRole::Backup,
+        BenignRole::PwdMgr,
+        BenignRole::Gaming,
+        BenignRole::Server,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for tac in [Tactic::Credential, Tactic::Persistence] {
+            let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+            let pid = 42_000 + idx as u32;
+            let start = 930_000 + idx as u64;
+            let lin = 0x9090_1000 + idx as u64;
+            eng.ingest(&MeshObservation {
+                ts_ns: t0,
+                plane: Plane::Kernel,
+                tactic: tac,
+                e_value: 8.0,
+                pid,
+                start_ns: start,
+                lineage_id: lin,
+                benign_role: role,
+                cause_key: 401,
+                ..Default::default()
+            });
+            let v = eng.ingest(&MeshObservation {
+                ts_ns: t0 + SECOND,
+                plane: Plane::Network,
+                tactic: Tactic::ExfilC2,
+                e_value: 8.0,
+                pid,
+                start_ns: start,
+                lineage_id: lin,
+                benign_role: role,
+                cause_key: 402,
+                ..Default::default()
+            });
+            assert!(
+                v.response_level >= 3,
+                "RC-04 role={role:?} tac={tac:?} must hit >= R3, got R{}",
+                v.response_level
+            );
+        }
+    }
+
+    // 6. RC-04 / RT13: Browser Cred(8.0) + wall ExfilC2(3.4 / 3.2) revokes discount -> >= R3
+    for exfil_e in [3.6_f64, 3.4, 3.2] {
+        let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+        eng.register_exec_role(43_013, 940_000, "/usr/bin/firefox");
+        eng.ingest(&MeshObservation {
+            ts_ns: t0,
+            plane: Plane::Kernel,
+            tactic: Tactic::Credential,
+            e_value: 8.0,
+            pid: 43_013,
+            start_ns: 940_000,
+            lineage_id: 0x9090_2001,
+            cause_key: 501,
+            ..Default::default()
+        });
+        let v = eng.ingest(&MeshObservation {
+            ts_ns: t0 + SECOND,
+            plane: Plane::Network,
+            tactic: Tactic::ExfilC2,
+            e_value: exfil_e,
+            pid: 43_013,
+            start_ns: 940_000,
+            lineage_id: 0x9090_2001,
+            cause_key: 502,
+            ..Default::default()
+        });
+        assert!(
+            v.response_level >= 3,
+            "RC-04 Browser Cred+Exfil({exfil_e}) must hit >= R3, got R{}",
+            v.response_level
+        );
+    }
+
+    // 7. Benign twins RT34 (Browser JIT+HTTPS), RT35 (Build cargo), RT36 (PID 1 E_sys) -> 0 FP
+    let mut b34 = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    b34.register_exec_role(60_034, 700_000, "/usr/bin/firefox");
+    b34.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Memory,
+        tactic: Tactic::DefenseEvasion,
+        e_value: 3.5,
+        pid: 60_034,
+        start_ns: 700_000,
+        lineage_id: 0xBEEF_0034,
+        cause_key: 801,
+        ..Default::default()
+    });
+    let v34 = b34.ingest(&MeshObservation {
+        ts_ns: t0 + SECOND,
+        plane: Plane::Network,
+        tactic: Tactic::ExfilC2,
+        e_value: 2.5,
+        pid: 60_034,
+        start_ns: 700_000,
+        lineage_id: 0xBEEF_0034,
+        cause_key: 802,
+        ..Default::default()
+    });
+    assert!(v34.response_level <= 2);
+
+    let mut b35 = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    b35.register_exec_role(60_035, 701_000, "/usr/bin/cargo");
+    b35.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Kernel,
+        tactic: Tactic::Execution,
+        e_value: 2.4,
+        pid: 60_035,
+        start_ns: 701_000,
+        lineage_id: 0xBEEF_0035,
+        cause_key: 811,
+        ..Default::default()
+    });
+    let v35 = b35.ingest(&MeshObservation {
+        ts_ns: t0 + SECOND,
+        plane: Plane::Network,
+        tactic: Tactic::ExfilC2,
+        e_value: 2.2,
+        pid: 60_035,
+        start_ns: 701_000,
+        lineage_id: 0xBEEF_0035,
+        cause_key: 812,
+        ..Default::default()
+    });
+    assert!(v35.response_level <= 1);
+}

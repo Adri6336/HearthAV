@@ -370,8 +370,9 @@ class Decisions(unittest.TestCase):
         def rpc(server, method, **params):
             return server.handle({"jsonrpc":"2.0","method":method,"id":1,"params":params})
         reader = audit_mcp.Server()
-        writer = audit_mcp.Server(allow_decisions=True)
-        for server in (reader,writer):
+        writer = audit_mcp.Server(allow_decisions=True, authority_verifier=lambda *_a: True)
+        unconfirmed = audit_mcp.Server(allow_decisions=True, authority_verifier=lambda *_a: False)
+        for server in (reader, writer, unconfirmed):
             rpc(server,"initialize",protocolVersion="2025-11-25")
         self.assertEqual(len(rpc(reader,"tools/list")["result"]["tools"]),7)
         tools=rpc(writer,"tools/list")["result"]["tools"]
@@ -379,6 +380,7 @@ class Decisions(unittest.TestCase):
         self.assertFalse(tools[-1]["annotations"]["readOnlyHint"])
         args={"id":1, "review_token": self.get()["decision"]["review_token"]}
         self.assertIn("error",rpc(reader,"tools/call",name="hearthav_mark_safe",arguments=args))
+        self.assertTrue(rpc(unconfirmed,"tools/call",name="hearthav_mark_safe",arguments=args)["result"]["isError"])
         self.assertFalse(self.get()["decision"]["marked_safe"])
         result=rpc(writer,"tools/call",name="hearthav_mark_safe",arguments=args)["result"]
         self.assertTrue(result["structuredContent"]["decision"]["marked_safe"])

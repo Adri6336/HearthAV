@@ -12,8 +12,11 @@ pub mod types;
 pub mod uki;
 
 pub use hw::{
-    probe_hardware_tpm, probe_hardware_tpm_with_client, HardwareTpmAttestation, HardwareTpmClient,
-    DEFAULT_TPM_DEVICE,
+    attest_hardware_tpm, attest_hardware_tpm_with_client, parse_tpms_attest, probe_hardware_tpm,
+    probe_hardware_tpm_with_client, verify_tpm_quote, HardwareEnrollmentPolicy,
+    HardwareTpmAttestation, HardwareTpmClient, NvPublicInfo, ParsedTpmsAttest, RawTpmQuote,
+    TpmAuthSession, TpmClockInfo, TpmPublicInfo, TpmPublicKey, TpmSignature, TpmTransport,
+    TpmtTkVerified, DEFAULT_TPM_DEVICE,
 };
 
 pub use supervisor::{
@@ -231,7 +234,11 @@ mod tests {
 
     #[test]
     fn test_profile_a_and_profile_b_clean_cycles_with_svn_upgrade() -> TestResult {
-        for profile in [SecureBootProfile::ProfileA, SecureBootProfile::ProfileB] {
+        for profile in [
+            SecureBootProfile::ProfileA,
+            SecureBootProfile::ProfileB,
+            SecureBootProfile::MeasuredNoSecureBoot,
+        ] {
             let signer = ed25519_keypair_from_seed(b"clean-signer");
             let auth = ed25519_keypair_from_seed(b"clean-auth");
             let ms_ca = ed25519_keypair_from_seed(b"clean-ms-ca");
@@ -254,7 +261,15 @@ mod tests {
                     shim,
                     false,
                 ),
+                SecureBootProfile::MeasuredNoSecureBoot => UefiFirmware::new(
+                    profile,
+                    Vec::new(),
+                    Vec::new(),
+                    shim,
+                    false,
+                ),
             };
+            assert_eq!(fw.secure_boot_enabled, profile.requires_secure_boot());
 
             let uki2 = build_signed_uki(
                 "a",
@@ -563,6 +578,172 @@ mod tests {
         let a = hkdf_sha256(&seed, &label, b"epoch-hotp", 32)?;
         let b = hkdf_sha256_domain(&seed, &label, b"epoch-hotp", 32)?;
         assert_eq!(a.as_slice(), b.as_slice());
+        Ok(())
+    }
+
+    #[test]
+    fn test_profile_c_measured_no_secure_boot_scenario_and_profile_a_anti_downgrade() -> TestResult {
+        // 1. Profile C ("C" / "no_secure_boot") succeeds cleanly with secure_boot=false & unsigned UKI
+        for profile_str in ["C", "no_secure_boot", "bios"] {
+            let clean_scen = json!({
+                "scenario_id": format!("NOSB-CLEAN-{profile_str}"),
+                "enrolled": {
+                    "profile": profile_str,
+                    "tpm_nv": { "nv_min_ver": 2, "nv_scan_epoch": 5 },
+                    "tpm_objects": { "sealed_canary_phrase": "cedar-owl-harbor" }
+                },
+                "boot_state": {
+                    "boot_mode": "guardian_cold_boot",
+                    "cold_reset": true,
+                    "rtc_utc": 1_797_600_000,
+                    "uefi": {
+                        "secure_boot": false,
+                        "boot_next_auto_clear": true
+                    },
+                    "active_uki": {
+                        "uki_svn": 2,
+                        "authenticode_valid": false
+                    }
+                }
+            });
+            let rep = evaluate_h1_json(&clean_scen.to_string())
+                .map_err(|e| format!("evaluate_h1_json failed: {e}"))?;
+            assert_eq!(rep.verdict, "CLEAN", "profile={profile_str}: {rep:?}");
+            assert_eq!(rep.exit_code, 0);
+            assert!(rep.phase0_latched);
+            assert!(rep.proof_seed_zeroized);
+            assert_eq!(rep.bus_plaintext_leaks, 0);
+            assert!(rep.findings.is_empty());
+        }
+
+        // 2. Profile C STILL catches kexec pivot from a compromised live OS!
+        let kexec_scen = json!({
+            "scenario_id": "NOSB-KEXEC-PIVOT",
+            "enrolled": {
+                "profile": "C",
+                "tpm_nv": { "nv_min_ver": 2, "nv_scan_epoch": 5 }
+            },
+            "boot_state": {
+                "boot_mode": "kexec_pivot",
+                "cold_reset": false,
+                "uefi": { "secure_boot": false },
+                "active_uki": { "uki_svn": 2, "authenticode_valid": false }
+            }
+        });
+        let rep_kexec = evaluate_h1_json(&kexec_scen.to_string())
+            .map_err(|e| format!("evaluate_h1_json failed: {e}"))?;
+        assert_eq!(rep_kexec.verdict, "CRITICAL_COMPROMISE");
+        assert!(!rep_kexec.findings.is_empty());
+
+        // 3. Profile C STILL catches firmware / BIOS PCR 0 drift (SPI flash / BIOS implant)!
+        let mut tpm = SoftwareTpm2::from_seed(b"nosb-drift-tpm");
+        let signer = ed25519_keypair_from_seed(b"nosb-drift-signer");
+        let auth = ed25519_keypair_from_seed(b"nosb-drift-auth");
+        let mut fw = UefiFirmware::new(
+            SecureBootProfile::MeasuredNoSecureBoot,
+            Vec::new(),
+            Vec::new(),
+            b"",
+            false,
+        );
+        assert!(!fw.secure_boot_enabled);
+        let uki = build_signed_uki(
+            "a",
+            2,
+            &signer,
+            &auth,
+            SecureBootProfile::MeasuredNoSecureBoot,
+            None,
+            None,
+        )?;
+        let (mut enrollment, _) =
+            enroll_hearthboot(&mut tpm, &mut fw, &auth, &uki, "pine-quartz-beacon")?;
+        fw.firmware_image = b"ROGUE-BIOS-SPI-IMPLANT".to_vec();
+        fw.cold_boot_guardian_uki(&mut tpm, &uki, None, false, None)?;
+        let mut sup = HearthBootSupervisor::new();
+        let mut wdt = ZeroBrickWatchdogController::default_hw();
+        let drift_res = sup.run_phase0(&mut tpm, &mut fw, &mut enrollment, &mut wdt, &uki, true, false);
+        assert_eq!(drift_res.status, Phase0Status::Escalate);
+        assert_eq!(drift_res.code.as_deref(), Some("TPM_FIRMWARE_PCR_DRIFT_ESCALATE"));
+        assert!(!drift_res.luks_prompt_allowed);
+
+        // 4. Anti-Downgrade: Profile A with secure_boot=false STILL triggers CRITICAL_COMPROMISE!
+        let sb_off_profile_a = json!({
+            "scenario_id": "PROFILE-A-SB-DISABLED",
+            "enrolled": {
+                "profile": "A",
+                "tpm_nv": { "nv_min_ver": 2, "nv_scan_epoch": 5 }
+            },
+            "boot_state": {
+                "boot_mode": "guardian_cold_boot",
+                "cold_reset": true,
+                "uefi": { "secure_boot": false },
+                "active_uki": { "uki_svn": 2, "authenticode_valid": true }
+            }
+        });
+        let rep_a = evaluate_h1_json(&sb_off_profile_a.to_string())
+            .map_err(|e| format!("evaluate_h1_json failed: {e}"))?;
+        assert_eq!(rep_a.verdict, "CRITICAL_COMPROMISE");
+        assert!(rep_a.indicators.iter().any(|i| i.contains("SECURE_BOOT")));
+
+        // 5. RC-24: Mixed/descriptive Profile A & B labels MUST NEVER downgrade to Profile C!
+        for (raw, expected) in [
+            ("A_measured_secure_boot", SecureBootProfile::ProfileA),
+            ("ProfileA_measured", SecureBootProfile::ProfileA),
+            ("B_shim_mok_measured", SecureBootProfile::ProfileB),
+            ("A_uefi_bios_sb", SecureBootProfile::ProfileA),
+            ("B_legacy_shim", SecureBootProfile::ProfileB),
+            ("UEFI_SECURE_BOOT_MEASURED", SecureBootProfile::ProfileA),
+            ("C_profile_a", SecureBootProfile::ProfileA),
+            ("C_profile_b", SecureBootProfile::ProfileB),
+            ("A no_secure_boot", SecureBootProfile::ProfileA),
+            ("Profile A no_sb", SecureBootProfile::ProfileA),
+            ("C", SecureBootProfile::MeasuredNoSecureBoot),
+            ("MeasuredNoSecureBoot", SecureBootProfile::MeasuredNoSecureBoot),
+            ("no_secure_boot", SecureBootProfile::MeasuredNoSecureBoot),
+            ("legacy_bios", SecureBootProfile::MeasuredNoSecureBoot),
+        ] {
+            assert_eq!(
+                SecureBootProfile::from_str_loose(raw),
+                expected,
+                "profile string '{raw}'"
+            );
+        }
+
+        // 6. RC-27: Profile C evaluate_h1_json MUST catch PCR 8 & PCR 9 drift in runtime_pcrs!
+        for drift_pcr in ["8", "9"] {
+            let pcr89_scen = json!({
+                "scenario_id": format!("NOSB-PCR{drift_pcr}-DRIFT"),
+                "enrolled": {
+                    "profile": "C",
+                    "tpm_nv": { "nv_min_ver": 2, "nv_scan_epoch": 5 },
+                    "enrolled_platform_pcrs": {
+                        "0": "00".repeat(32),
+                        "2": "00".repeat(32),
+                        "8": "00".repeat(32),
+                        "9": "00".repeat(32)
+                    }
+                },
+                "boot_state": {
+                    "boot_mode": "guardian_cold_boot",
+                    "cold_reset": true,
+                    "uefi": { "secure_boot": false },
+                    "active_uki": { "uki_svn": 2, "authenticode_valid": false },
+                    "runtime_pcrs": {
+                        "0": "00".repeat(32),
+                        "2": "00".repeat(32),
+                        drift_pcr: "ff".repeat(32)
+                    }
+                }
+            });
+            let rep_d = evaluate_h1_json(&pcr89_scen.to_string())
+                .map_err(|e| format!("evaluate_h1_json failed: {e}"))?;
+            assert_eq!(
+                rep_d.verdict, "CRITICAL_COMPROMISE",
+                "PCR {drift_pcr} drift should fail closed: {rep_d:?}"
+            );
+            assert_eq!(rep_d.exit_code, 1);
+        }
         Ok(())
     }
 }

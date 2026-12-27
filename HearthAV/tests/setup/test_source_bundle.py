@@ -139,3 +139,19 @@ class SourceBundle(unittest.TestCase):
                 self.assertEqual(guard.SOURCES[f"{guard.LIB}/{Path(name).name}"], name)
                 self.assertIn(name, portable.sources())
                 self.assertEqual(bundle.read(name), portable.source_path(name).read_bytes())
+
+    def test_silent_silicon_v1_artifacts_ship_in_all_layouts(self):
+        import runpy
+        inventory = runpy.run_path(str(ROOT / "packaging/release-sign.py"))["inventory"]()
+        self.assertIn("HearthAV/system/org.hearthav.authority.policy", inventory)
+        with zipfile.ZipFile(self.bundle) as bundle:
+            for name in (
+                "system/org.hearthav.authority.policy",
+                "authority_gate.py",
+                "ssh_sk_migrate.py",
+                "desktop_authority.py",
+                "tpm2_lsk.py",
+            ):
+                self.assertEqual(guard.SOURCES[f"{guard.LIB}/{Path(name).name}"], name)
+                self.assertIn(name, portable.sources())
+                self.assertEqual(bundle.read(name), portable.source_path(name).read_bytes())

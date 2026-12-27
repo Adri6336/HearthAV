@@ -585,10 +585,79 @@ pub fn verify_live_snapshot(
         }
     }
 
+    // 6. Baseline firmware/LUKS live_claims integrity check (exact parity with Python
+    // crossview_snap.py): empty/missing live_claims MUST NOT silently pass verification.
+    let live_claims_val = doc.get("live_claims");
+    if !has_valid_baseline_live_claim(live_claims_val) {
+        let present_keys: Vec<Value> = live_claims_val
+            .and_then(Value::as_object)
+            .map(|m| m.keys().map(|k| Value::String(k.clone())).collect())
+            .unwrap_or_default();
+        let mut ev = Map::new();
+        ev.insert("present_keys".to_string(), Value::Array(present_keys));
+        ev.insert(
+            "expected_any_of".to_string(),
+            Value::Array(
+                [
+                    "efi_secure_boot",
+                    "efi_pk_sha256",
+                    "efi_db_sha256",
+                    "efi_boot_order",
+                    "luks_active_keyslots",
+                ]
+                .into_iter()
+                .map(|s| Value::String(s.to_string()))
+                .collect(),
+            ),
+        );
+        findings.push(make_snap_finding(
+            "CV_FIRMWARE_CLAIM_MISSING",
+            SeverityTier::HighRisk,
+            "Live snapshot live_claims is empty or missing baseline firmware/LUKS claims"
+                .to_string(),
+            ev,
+            &["CV_FIRMWARE_BOOT_DRIFT"],
+        ));
+    }
+
     SnapshotVerifyResult {
         valid: findings.is_empty(),
         snapshot: Some(doc),
         snap_sha256: Some(snap_sha256),
         findings,
     }
+}
+
+/// Return `true` iff `live_claims` contains at least one structurally valid baseline
+/// firmware or LUKS claim (parity with Python `crossview_snap._has_valid_baseline_live_claim`).
+fn has_valid_baseline_live_claim(claims: Option<&Value>) -> bool {
+    let Some(obj) = claims.and_then(Value::as_object) else {
+        return false;
+    };
+    if obj.is_empty() {
+        return false;
+    }
+    if let Some(sb) = obj.get("efi_secure_boot").and_then(Value::as_u64) {
+        if sb <= 1 {
+            return true;
+        }
+    }
+    if let Some(luks) = obj.get("luks_active_keyslots").and_then(Value::as_array) {
+        if luks.iter().all(|v| v.as_u64().is_some()) {
+            return true;
+        }
+    }
+    for hash_key in ["efi_pk_sha256", "efi_db_sha256"] {
+        if let Some(s) = obj.get(hash_key).and_then(Value::as_str) {
+            if !s.trim().is_empty() {
+                return true;
+            }
+        }
+    }
+    if let Some(bo) = obj.get("efi_boot_order").and_then(Value::as_array) {
+        if bo.iter().all(|v| v.as_str().is_some()) {
+            return true;
+        }
+    }
+    false
 }

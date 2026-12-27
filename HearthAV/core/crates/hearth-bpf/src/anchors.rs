@@ -649,6 +649,7 @@ impl Anchors {
             "/usr/lib/systemd/system/hearthav-notify.service",
             "/usr/lib/systemd/system/hearthav-offline.service",
             "/usr/share/polkit-1/actions/org.hearthav.control.policy",
+            "/usr/share/polkit-1/actions/org.hearthav.authority.policy",
             "/usr/lib/sysusers.d/hearthd.conf",
             "/usr/bin/hearth-ctl",
         ] {

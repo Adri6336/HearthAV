@@ -291,6 +291,10 @@ impl<K: Ord + Copy, V> BoundedTable<K, V> {
         self.map.get_mut(key).map(|(_, v)| v)
     }
 
+    fn values(&self) -> impl Iterator<Item = &V> {
+        self.map.values().map(|(_, v)| v)
+    }
+
     fn values_mut(&mut self) -> impl Iterator<Item = &mut V> {
         self.map.values_mut().map(|(_, v)| v)
     }
@@ -492,16 +496,99 @@ impl MeshEngine {
             + 4096
     }
 
+    /// Return `true` iff `ent` is eligible to hold `E_sys` non-lockout protection for `pid`.
+    ///
+    /// PID 1 (`systemd`) and already-protected `E_sys` entities retain protection, while an
+    /// already-active, latched, or discount-revoked non-`E_sys` entity can NEVER hijack `E_sys`
+    /// immunity mid-compromise via `execve("/usr/bin/dbus-daemon")` (`RC-03`).
+    fn can_grant_esys(ent: &EntityState, pid: u32) -> bool {
+        if pid == 1 || ent.esys_protected {
+            return true;
+        }
+        ent.last_pid == 0
+            && !ent.latched
+            && ent.active_planes_cached == 0
+            && ent.peak_log_e_q == 0
+            && !ent.discount_revoked
+            && !ent.hard_integrity
+            && !ent.hard_canary
+    }
+
+    /// Return `true` iff any orthogonal plane other than `exclude_plane` carries live
+    /// `tactic` evidence whose pre-discount magnitude is `>= 4.0` (with slow-decay margin `3.9`).
+    fn has_strong_prior_tactic(
+        ent: &EntityState,
+        exclude_plane: Plane,
+        tactic: Tactic,
+        role: BenignRole,
+        now_ns: u64,
+    ) -> bool {
+        let d = role.discount();
+        let bit = tactic.bit();
+        for plane in Plane::ALL {
+            if plane == exclude_plane {
+                continue;
+            }
+            let (ev, tmask) = ent.plane_effective_e(plane, now_ns);
+            if ev <= 1.15 || (tmask & bit) == 0 {
+                continue;
+            }
+            let orig_e = if !ent.discount_revoked && d > 0.0 && d < 1.0 {
+                1.0 + (ev - 1.0).max(0.0) / d
+            } else {
+                ev
+            };
+            if orig_e >= 3.9 {
+                return true;
+            }
+        }
+        false
+    }
+
     /// Register verified executing-binary provenance from a `Kind::Exec | Kind::Execveat`
     /// (`Reason::None`) kernel event so subsequent non-`Exec` cards retain verified
-    /// `E_sys`/`BenignRole` classification — and immediately revoke sticky entity roles when
-    /// a process executes an unverified or different image (`RC-28`, `RC-29`).
+    /// `E_sys`/`BenignRole` classification — immediately revoking sticky `E_sys` roles on
+    /// unverified exec while enforcing strictly monotonic `discount_revoked` and blocking
+    /// mid-compromise `E_sys` immunity hijacks (`RC-03`, `RC-28`, `RC-29`).
     pub fn register_exec_role(&mut self, pid: u32, start_ns: u64, verified_path: &str) {
         if pid == 0 {
             return;
         }
         let role = BenignRole::from_verified_path(verified_path);
         let pk = (pid, start_ns);
+        let mapped_key = self
+            .pid_index_latch
+            .get(&pk)
+            .map(|&(ek, _)| ek)
+            .or_else(|| self.pid_index_cold.get(&pk).map(|&(ek, _)| ek));
+        let sk = Self::synthetic_pid_key(pid, start_ns);
+
+        // Locate any existing live entity associated with `(pid, start_ns)` before granting E_sys.
+        let existing_ent_allows_esys = if let Some(ek) = mapped_key {
+            self.latch
+                .get(&ek)
+                .or_else(|| self.cold.get(&ek))
+                .is_none_or(|ent| Self::can_grant_esys(ent, pid))
+        } else if let Some(ent) = self.latch.get(&sk).or_else(|| self.cold.get(&sk)) {
+            Self::can_grant_esys(ent, pid)
+        } else {
+            let mut ok = true;
+            for ent in self.latch.values() {
+                if ent.last_pid == pid && ent.last_start_ns == start_ns {
+                    ok &= Self::can_grant_esys(ent, pid);
+                }
+            }
+            for ent in self.cold.values() {
+                if ent.last_pid == pid && ent.last_start_ns == start_ns {
+                    ok &= Self::can_grant_esys(ent, pid);
+                }
+            }
+            ok
+        };
+        let had_prior_non_esys_exec = self.exec_roles.get(&pk).is_some();
+        let allow_esys =
+            pid == 1 || (role.is_esys() && existing_ent_allows_esys && !had_prior_non_esys_exec);
+
         match role {
             BenignRole::None => {
                 self.esys_exec_roles.remove(&pk);
@@ -509,68 +596,59 @@ impl MeshEngine {
             }
             BenignRole::Esys => {
                 self.exec_roles.remove(&pk);
-                self.esys_exec_roles.insert(pk, BenignRole::Esys);
+                if allow_esys {
+                    self.esys_exec_roles.insert(pk, BenignRole::Esys);
+                } else {
+                    self.esys_exec_roles.remove(&pk);
+                }
             }
             other => {
                 self.esys_exec_roles.remove(&pk);
                 self.exec_roles.insert(pk, other);
             }
         }
-        let new_esys = pid == 1 || role.is_esys();
+        let new_esys = pid == 1 || (role.is_esys() && allow_esys);
         let new_benign = if role.is_esys() {
             BenignRole::None
         } else {
             role
         };
-        let mapped_key = self
-            .pid_index_latch
-            .get(&pk)
-            .map(|&(ek, _)| ek)
-            .or_else(|| self.pid_index_cold.get(&pk).map(|&(ek, _)| ek));
+        let sync_ent = |ent: &mut EntityState| {
+            if ent.last_pid == pid && ent.last_start_ns == start_ns {
+                ent.esys_protected = if new_esys {
+                    Self::can_grant_esys(ent, pid)
+                } else {
+                    false
+                };
+                ent.benign_role = new_benign;
+                // Strictly monotonic: NEVER clear `ent.discount_revoked` on re-exec (`RC-03`).
+            }
+        };
         let mut updated = false;
         if let Some(ek) = mapped_key {
             if let Some(ent) = self.latch.get_mut(&ek) {
-                if ent.last_pid == pid && ent.last_start_ns == start_ns {
-                    ent.esys_protected = new_esys;
-                    ent.benign_role = new_benign;
-                }
+                sync_ent(ent);
                 updated = true;
             } else if let Some(ent) = self.cold.get_mut(&ek) {
-                if ent.last_pid == pid && ent.last_start_ns == start_ns {
-                    ent.esys_protected = new_esys;
-                    ent.benign_role = new_benign;
-                }
+                sync_ent(ent);
                 updated = true;
             }
         }
         if !updated {
-            let sk = Self::synthetic_pid_key(pid, start_ns);
             if let Some(ent) = self.latch.get_mut(&sk) {
-                if ent.last_pid == pid && ent.last_start_ns == start_ns {
-                    ent.esys_protected = new_esys;
-                    ent.benign_role = new_benign;
-                }
+                sync_ent(ent);
                 updated = true;
             } else if let Some(ent) = self.cold.get_mut(&sk) {
-                if ent.last_pid == pid && ent.last_start_ns == start_ns {
-                    ent.esys_protected = new_esys;
-                    ent.benign_role = new_benign;
-                }
+                sync_ent(ent);
                 updated = true;
             }
         }
         if !updated {
             for ent in self.latch.values_mut() {
-                if ent.last_pid == pid && ent.last_start_ns == start_ns {
-                    ent.esys_protected = new_esys;
-                    ent.benign_role = new_benign;
-                }
+                sync_ent(ent);
             }
             for ent in self.cold.values_mut() {
-                if ent.last_pid == pid && ent.last_start_ns == start_ns {
-                    ent.esys_protected = new_esys;
-                    ent.benign_role = new_benign;
-                }
+                sync_ent(ent);
             }
         }
     }
@@ -693,7 +771,16 @@ impl MeshEngine {
         // Strictly monotonic merge clock: never resurrect expired synthetic evidence on backward ts!
         let merge_ts = raw_ts.max(src.last_seen_ns).max(dst.last_seen_ns).max(1);
         dst.last_seen_ns = merge_ts;
-        dst.esys_protected |= src.esys_protected;
+        if src.last_pid > 0
+            && src.last_pid == dst.last_pid
+            && src.last_start_ns == dst.last_start_ns
+            && (dst.last_pid == 1
+                || dst.esys_protected
+                || (!dst.latched && dst.active_planes_cached == 0 && !dst.discount_revoked))
+        {
+            dst.esys_protected |= src.esys_protected;
+        }
+        dst.discount_revoked |= src.discount_revoked;
         dst.hard_integrity |= src.hard_integrity;
         dst.hard_canary |= src.hard_canary;
         if matches!(dst.benign_role, BenignRole::None)
@@ -832,35 +919,77 @@ impl MeshEngine {
                             .latch
                             .remove(&old_k)
                             .or_else(|| self.cold.remove(&old_k));
-                        if let Some(synth_ent) = old_ent {
-                            if synth_ent.is_synthetic {
+                        if let Some(mut prior_ent) = old_ent {
+                            if prior_ent.is_synthetic {
                                 self.pid_index_latch.remove(&pk);
                                 // Enforce UNVERIFIED_PID_TTL_NS (3 s) on bare PIDs (`start_ns == 0`)
                                 // before merging into a newly arriving lineage (`RC-32`).
                                 let bare_expired = obs.start_ns == 0
-                                    && synth_ent.last_start_ns == 0
-                                    && synth_ent.last_seen_ns > 0
-                                    && raw_ts.saturating_sub(synth_ent.last_seen_ns)
+                                    && prior_ent.last_start_ns == 0
+                                    && prior_ent.last_seen_ns > 0
+                                    && raw_ts.saturating_sub(prior_ent.last_seen_ns)
                                         > UNVERIFIED_PID_TTL_NS;
                                 if !bare_expired {
                                     let mut target =
                                         self.take_or_create_entity(obs.lineage_id, raw_ts, false);
                                     let merge_ts =
-                                        Self::merge_entity_into(&synth_ent, &mut target, raw_ts);
+                                        Self::merge_entity_into(&prior_ent, &mut target, raw_ts);
                                     let (le, am, _) = target.compute_fusion(merge_ts);
                                     target.active_planes_cached = am.count_ones() as u8;
                                     target.peak_log_e_q = target
                                         .peak_log_e_q
                                         .max((le.clamp(0.0, 60.0) * 1000.0) as u16);
                                     let promote = target.latched
-                                        || synth_ent.latched
+                                        || prior_ent.latched
                                         || le >= self.mode.thresholds().0
                                         || target.hard_integrity
                                         || target.hard_canary;
                                     self.store_entity(target, promote);
                                 }
+                            } else if obs.start_ns > 0 {
+                                // Exact same `(pid, start_ns)` process incarnation reported under a
+                                // second non-synthetic lineage ID (e.g. `hearth-fusion::Graph::serial`
+                                // vs `hearth-wall` kernel `start ^ (pid << 32)`): fuse cleanly into
+                                // the canonical `old_k` entity (`RC-02`). Different PIDs or recycled
+                                // PIDs with distinct `start_ns` never share `pk` and never fuse.
+                                let incoming_ent = self
+                                    .latch
+                                    .remove(&obs.lineage_id)
+                                    .or_else(|| self.cold.remove(&obs.lineage_id));
+                                let mut promote = prior_ent.latched;
+                                if let Some(inc) = incoming_ent {
+                                    let merge_ts =
+                                        Self::merge_entity_into(&inc, &mut prior_ent, raw_ts);
+                                    let (le, am, _) = prior_ent.compute_fusion(merge_ts);
+                                    prior_ent.active_planes_cached = am.count_ones() as u8;
+                                    prior_ent.peak_log_e_q = prior_ent
+                                        .peak_log_e_q
+                                        .max((le.clamp(0.0, 60.0) * 1000.0) as u16);
+                                    promote = promote
+                                        || inc.latched
+                                        || le >= self.mode.thresholds().0
+                                        || prior_ent.hard_integrity
+                                        || prior_ent.hard_canary;
+                                    for (ek, _) in self.pid_index_cold.values_mut() {
+                                        if *ek == obs.lineage_id {
+                                            *ek = old_k;
+                                        }
+                                    }
+                                    for (ek, _) in self.pid_index_latch.values_mut() {
+                                        if *ek == obs.lineage_id {
+                                            *ek = old_k;
+                                        }
+                                    }
+                                }
+                                self.store_entity(prior_ent, promote);
+                                self.pid_index_cold.insert(pk, (old_k, false));
+                                if let Some(latched_ent) = self.latch.get(&old_k) {
+                                    let lp = latched_ent.latch_priority();
+                                    self.pin_latched_pid(pk, old_k, (lp.0, lp.1));
+                                }
+                                return (old_k, false);
                             } else {
-                                self.store_entity(synth_ent, false);
+                                self.store_entity(prior_ent, false);
                             }
                         }
                     }
@@ -1445,12 +1574,18 @@ impl MeshEngine {
             ent = EntityState::new(ekey, raw_ts);
             ent.is_synthetic = true;
         }
-        let effective_obs_role = if !matches!(obs.benign_role, BenignRole::None) {
+        let raw_obs_role = if !matches!(obs.benign_role, BenignRole::None) {
             obs.benign_role
         } else if obs.pid > 0 {
             self.lookup_exec_role(obs.pid, obs.start_ns)
         } else {
             BenignRole::None
+        };
+        let prior_clean_esys = Self::can_grant_esys(&ent, obs.pid);
+        let effective_obs_role = if raw_obs_role.is_esys() && !prior_clean_esys {
+            BenignRole::None
+        } else {
+            raw_obs_role
         };
         let same_proc = obs.pid == 0
             || ent.last_pid == 0
@@ -1468,6 +1603,7 @@ impl MeshEngine {
             }
         } else if !same_proc {
             // Different non-E_sys PID within a shared lineage never inherits parent E_sys/benign immunity.
+            // `discount_revoked` is strictly monotonic (one-way sticky) per entity lifecycle (`RC-03`).
             ent.esys_protected = false;
             ent.benign_role = effective_obs_role;
         } else if !matches!(effective_obs_role, BenignRole::None)
@@ -1482,16 +1618,61 @@ impl MeshEngine {
         } else {
             ent.benign_role
         };
-        let (_, pre_active_mask, _) = ent.compute_fusion(ent_ts);
+        let (_, pre_active_mask, _, pre_tactics_mask) = ent.compute_fusion_with_tactics(ent_ts);
         let pre_planes = pre_active_mask.count_ones();
         let is_new_plane = (pre_active_mask & obs.plane.bit()) == 0;
+        let has_prior_cred = (pre_tactics_mask & u32::from(Tactic::Credential.bit())) != 0;
+        let has_prior_exfil = (pre_tactics_mask & u32::from(Tactic::ExfilC2.bit())) != 0;
+        let (kern_e, kern_tmask) = ent.plane_effective_e(Plane::Kernel, ent_ts);
+        let prior_kernel_cred = kern_e >= 2.25 && (kern_tmask & Tactic::Credential.bit()) != 0;
+        let is_persist_revocable = matches!(
+            role,
+            BenignRole::Build
+                | BenignRole::Ide
+                | BenignRole::Browser
+                | BenignRole::Container
+                | BenignRole::Backup
+                | BenignRole::PwdMgr
+                | BenignRole::Gaming
+                | BenignRole::Server
+        );
+        let is_cred_revocable = is_persist_revocable || matches!(role, BenignRole::Pkg);
+        let strong_prior_cred = is_cred_revocable
+            && Self::has_strong_prior_tactic(&ent, obs.plane, Tactic::Credential, role, ent_ts);
+        let strong_prior_persist = is_cred_revocable
+            && Self::has_strong_prior_tactic(&ent, obs.plane, Tactic::Persistence, role, ent_ts);
+        let persist_revoke =
+            is_persist_revocable && matches!(obs.tactic, Tactic::Persistence) && e_raw >= 3.5;
+        let corroborated_exfil_revoke = is_cred_revocable
+            && e_raw >= 3.2
+            && is_new_plane
+            && matches!(obs.tactic, Tactic::ExfilC2)
+            && (strong_prior_cred || strong_prior_persist);
+        let cred_exfil_revoke = corroborated_exfil_revoke
+            || (is_cred_revocable
+                && e_raw >= 3.5
+                && ((has_prior_cred && matches!(obs.tactic, Tactic::ExfilC2))
+                    || (has_prior_exfil && matches!(obs.tactic, Tactic::Credential))
+                    || (matches!(obs.plane, Plane::Kernel)
+                        && matches!(obs.tactic, Tactic::Credential)
+                        && e_raw >= 5.0
+                        && pre_planes >= 1
+                        && is_new_plane)
+                    || (prior_kernel_cred && is_new_plane)));
+        let third_plane_compromise = is_new_plane && pre_planes >= 2 && e_raw >= 3.5;
+        let third_plane_revoke =
+            third_plane_compromise && !matches!(role, BenignRole::None | BenignRole::Esys);
+        if !ent.discount_revoked && (persist_revoke || cred_exfil_revoke || third_plane_revoke) {
+            ent.discount_revoked = true;
+            ent.restore_discounted_evidence(role, ent_ts);
+        }
         let mem_bypass = matches!(obs.plane, Plane::Memory)
             && (e_raw >= 7.0 || (e_raw >= 3.5 && !role.is_jit_role()));
-        let third_plane_compromise = is_new_plane && pre_planes >= 2 && e_raw >= 3.5;
         let exempt_from_discount = obs.hard_invariant
             || matches!(obs.plane, Plane::Integrity)
             || (matches!(obs.plane, Plane::Deception) && obs.verified_trap)
             || matches!(role, BenignRole::None | BenignRole::Esys)
+            || ent.discount_revoked
             || mem_bypass
             || third_plane_compromise;
         let allow_role_discount = !exempt_from_discount && (obs_has_role || pre_planes < 2);
@@ -1510,7 +1691,16 @@ impl MeshEngine {
         }
 
         self.apply_causal_bridges(obs, &mut ent, e_eff, raw_ts, ent_ts);
-        ent.merge_plane_evidence(obs.plane, e_eff, ent_ts, obs.cause_key, obs.tactic);
+        let obs_tmask = if e_eff.is_finite()
+            && (e_eff.min(efuse::MAX_PLANE_E) >= 2.2
+                || (allow_role_discount && e_raw >= 3.0)
+                || (e_raw >= 3.5 && matches!(obs.tactic, Tactic::Credential | Tactic::ExfilC2)))
+        {
+            obs.tactic.bit()
+        } else {
+            0
+        };
+        ent.merge_plane_with_tmask(obs.plane, e_eff, ent_ts, obs.cause_key, obs_tmask);
 
         let (log_e, active_mask, tactic_count) = ent.compute_fusion(ent_ts);
         ent.active_planes_cached = active_mask.count_ones() as u8;
@@ -1659,5 +1849,133 @@ impl MeshEngine {
     /// and ingest it cleanly.
     pub fn ingest_fusion_card(&mut self, card: &crate::Card) -> MeshVerdict {
         self.ingest_fusion_card_with_path(card, None)
+    }
+
+    /// Ingest an untrusted observation, stripping inline `BenignRole::Esys` unless `pid == 1`
+    /// or corroborated by kernel-verified `Kind::Exec` provenance (`register_exec_role`).
+    pub fn ingest_untrusted_observation(&mut self, obs: &MeshObservation) -> MeshVerdict {
+        let mut sanitized = *obs;
+        if sanitized.benign_role.is_esys() && sanitized.pid != 1 {
+            let verified = self.lookup_exec_role(sanitized.pid, sanitized.start_ns);
+            sanitized.benign_role = if verified.is_esys() {
+                BenignRole::Esys
+            } else {
+                BenignRole::None
+            };
+        }
+        self.ingest(&sanitized)
+    }
+
+    /// Feed a `hearth-wall` `Decision` directly into `HearthMesh` (`Plane::Network`).
+    ///
+    /// Returns `None` for Mesh-originated egress cues (`wall.mesh_egress_*`) to enforce
+    /// strict anti-echo isolation. `wall.agentic_turn_taking` maps to calibrated
+    /// `e in [3.8, 4.2]` (`Plane::Network`, `Tactic::ExfilC2`) so solo benign AI CLIs
+    /// stay strictly advisory (`<= R1`) while corroborated multi-plane or third-plane
+    /// `BenignRole` compromises escalate cleanly to `>= R3`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn ingest_wall_decision(
+        &mut self,
+        rule: &str,
+        pid: u32,
+        start_ns: u64,
+        lineage_id: u64,
+        ts_ns: u64,
+        e_override: Option<f64>,
+        verified_path: Option<&str>,
+    ) -> Option<MeshVerdict> {
+        if rule.is_empty()
+            || rule == "wall.mesh_egress_hold"
+            || rule == "wall.mesh_egress_scrutiny"
+            || rule == "wall.mesh_watch_ioc"
+        {
+            return None;
+        }
+        let (tactic, e_val, edge_kind) = if rule == "wall.agentic_turn_taking" {
+            let ev = e_override
+                .filter(|v| v.is_finite())
+                .unwrap_or(4.0)
+                .clamp(3.8, 4.2);
+            (Tactic::ExfilC2, ev, EdgeKind::None)
+        } else if rule.starts_with("wall.inbound.") {
+            (Tactic::InitialAccess, 5.2, EdgeKind::InboundSrv)
+        } else if rule == "wall.blocked" || rule == "wall.isolated" {
+            (Tactic::ExfilC2, 5.2, EdgeKind::None)
+        } else if rule == "wall.cloud_metadata" {
+            let ev = e_override
+                .filter(|v| v.is_finite())
+                .unwrap_or(4.8)
+                .clamp(3.6, 5.2);
+            (Tactic::Credential, ev, EdgeKind::None)
+        } else if matches!(
+            rule,
+            "wall.private_network_fanout" | "wall.admin_service" | "wall.control_plane"
+        ) {
+            let ev = e_override
+                .filter(|v| v.is_finite())
+                .unwrap_or(4.0)
+                .clamp(3.6, 5.2);
+            (Tactic::Lateral, ev, EdgeKind::None)
+        } else if matches!(
+            rule,
+            "wall.ssh_on_web"
+                | "wall.tls_on_ssh"
+                | "wall.tls_stack_mismatch"
+                | "wall.ssh_stack_mismatch"
+                | "wall.covert_protocol"
+        ) {
+            let ev = e_override
+                .filter(|v| v.is_finite())
+                .unwrap_or(3.8)
+                .clamp(3.6, 5.2);
+            (Tactic::DefenseEvasion, ev, EdgeKind::None)
+        } else if matches!(
+            rule,
+            "wall.asymmetric_egress"
+                | "wall.sustained_egress"
+                | "wall.dns_tunnel"
+                | "wall.interactive_cadence"
+                | "wall.periodic_egress"
+                | "wall.multi_destination_cadence"
+                | "wall.beacon"
+                | "wall.credential_egress"
+        ) {
+            let ev = e_override
+                .filter(|v| v.is_finite())
+                .unwrap_or(3.8)
+                .clamp(3.6, 5.2);
+            (Tactic::ExfilC2, ev, EdgeKind::None)
+        } else {
+            let ev = e_override
+                .filter(|v| v.is_finite())
+                .unwrap_or(3.4)
+                .clamp(2.0, 5.2);
+            (Tactic::ExfilC2, ev, EdgeKind::None)
+        };
+        let cached_role = self.lookup_exec_role(pid, start_ns);
+        let role = if !matches!(cached_role, BenignRole::None) {
+            cached_role
+        } else {
+            verified_path
+                .map(BenignRole::from_verified_path)
+                .unwrap_or(BenignRole::None)
+        };
+        let obs = MeshObservation {
+            ts_ns,
+            plane: Plane::Network,
+            tactic,
+            e_value: e_val,
+            pid,
+            start_ns,
+            lineage_id,
+            cause_key: (ts_ns / 1_000_000_000)
+                ^ lineage_id.rotate_left(13)
+                ^ u64::from(pid).rotate_left(3),
+            benign_role: role,
+            edge_kind,
+            independent_physical: true,
+            ..MeshObservation::default()
+        };
+        Some(self.ingest(&obs))
     }
 }

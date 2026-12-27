@@ -129,7 +129,21 @@ static int configure(struct bpf_object *obj, __u32 uid) {
         {{"sh"}, INTERPRETER_NAME}, {{"bash"}, INTERPRETER_NAME}, {{"dash"}, INTERPRETER_NAME},
         {{"zsh"}, INTERPRETER_NAME}, {{"ksh"}, INTERPRETER_NAME}, {{"tcsh"}, INTERPRETER_NAME},
         {{"node"}, INTERPRETER_NAME}, {{"nodejs"}, INTERPRETER_NAME}, {{"deno"}, INTERPRETER_NAME},
-        {{"bun"}, INTERPRETER_NAME}, {{"pypy"}, INTERPRETER_NAME}, {{"pypy3"}, INTERPRETER_NAME}
+        {{"bun"}, INTERPRETER_NAME}, {{"pypy"}, INTERPRETER_NAME}, {{"pypy3"}, INTERPRETER_NAME},
+        {{".gitconfig"}, STARTUP}, {{".yarnrc.yml"}, STARTUP},
+        {{"mimeapps.list"}, MIMEAPPS}, {{"applications"}, APPLICATIONS},
+        {{"user-generators"}, USER_GENERATORS}, {{"conf.d"}, FISH_DIR}, {{"functions"}, FISH_DIR},
+        {{"native-messaging-hosts"}, NMH_DIR}, {{"NativeMessagingHosts"}, NMH_DIR},
+        {{".librewolf"}, LIBREWOLF}, {{"vivaldi"}, CHROMIUM}, {{"microsoft-edge"}, CHROMIUM},
+        {{"containers"}, CONTAINERS_DIR}, {{"gnome-shell"}, GNOME_SHELL},
+        {{"extensions"}, EXTENSIONS_DIR}, {{"dconf"}, DCONF_DIR},
+        {{".cargo"}, CARGO_DIR}, {{"credentials.toml"}, CARGO_CRED}, {{"credentials"}, CARGO_CRED},
+        {{"config.toml"}, TOOL_CONFIG}, {{"config"}, TOOL_CONFIG},
+        {{".pip"}, PIP_DIR}, {{"pip"}, PIP_DIR}, {{"pip.conf"}, PIP_CONFIG},
+        {{"uv"}, UV_DIR}, {{"uv.toml"}, UV_CONFIG}, {{"tasks.json"}, TASKS_JSON},
+        {{"sitecustomize.py"}, PYTHON_HOOK}, {{"usercustomize.py"}, PYTHON_HOOK},
+        {{"environment.d"}, ENV_DIR}, {{"bin"}, LOCAL_BIN},
+        {{".codex"}, AGENT_DIR}, {{".gemini"}, AGENT_DIR}
     };
     struct settings cfg = {.uid=uid};
     struct passwd *account = getpwuid(uid);

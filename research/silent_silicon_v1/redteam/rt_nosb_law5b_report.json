@@ -1,0 +1,1820 @@
+{
+  "audit": "H15_NOSB_LAW5B_CONFIRMATION_AND_UNSEEN_REAUDIT",
+  "target_commit": "751de7b",
+  "generated_utc": "2026-12-27T17:33:45Z",
+  "verdict": "REJECT",
+  "sha256_disjointness": {
+    "master_corpus_items": 272,
+    "law4_probes": 40,
+    "law5_probes": 30,
+    "law5b_probes": 18,
+    "nosb_h13_probes": 22,
+    "total_prior_probes": 382,
+    "h15_probes": 20,
+    "item_sha256_overlaps": 0,
+    "payload_sha256_overlaps": 0,
+    "wave_stripped_payload_overlaps": 0,
+    "internal_item_duplicates": 0,
+    "internal_payload_duplicates": 0,
+    "internal_wave_stripped_duplicates": 0,
+    "h15_suite_sha256": "f996b5839f969c73f673b0e6fca02b0e522de1d653e530dde201e379e391db80"
+  },
+  "part_a_closure_summary": {
+    "h13_blocking_root_causes": 8,
+    "closed_count": 8,
+    "open_count": 0,
+    "open_ids": []
+  },
+  "part_b_summary": {
+    "total_probes": 20,
+    "adversarial_probes": 15,
+    "adversarial_defended": 12,
+    "adversarial_vulnerabilities": 3,
+    "benign_twin_probes": 5,
+    "benign_twin_fps": 0,
+    "benign_twin_fp_rate": 0.0,
+    "blocking_new_findings": 3,
+    "severity_counts": {
+      "CRITICAL": 0,
+      "HIGH": 0,
+      "MEDIUM": 3,
+      "LOW": 0
+    }
+  },
+  "rust_probe_evidence_loaded": true,
+  "part_a_rc_closure": [
+    {
+      "finding_id": "RC-20",
+      "h13_severity": "HIGH",
+      "workstream": "2A",
+      "files_audited": "attest.rs:99-104,584-603; stage0.rs:180-217,334-345",
+      "status": "CLOSED",
+      "verification": "latch_pcr11=false rejected fail-closed before unseal (unseal_count=0); summarize_hardware_probe emits DENIED_UNLATCHED / HIGH_RISK / TPM_PHASE0_NOT_LATCHED",
+      "evidence": {
+        "attest_err": "TPM hardware protocol error: HardwareEnrollmentPolicy must set latch_pcr11=true; unlatched Phase-0 ProofSeed unseal is forbidden",
+        "attest_rejected": true,
+        "closed": true,
+        "summarize_indicators": [
+          "TPM_PHASE0_NOT_LATCHED"
+        ],
+        "summarize_luks_allowed": false,
+        "summarize_status": "DENIED_UNLATCHED",
+        "summarize_verdict": "HIGH_RISK",
+        "unseal_count": 0
+      }
+    },
+    {
+      "finding_id": "RC-21",
+      "h13_severity": "HIGH",
+      "workstream": "2A",
+      "files_audited": "main.rs:163-173; stage0.rs:287-330",
+      "status": "CLOSED",
+      "verification": "CLI returns exit 2 on --tpm-policy without --tpm-device and --tpm-ctx + --tpm-device --tpm-policy; library fails closed with ERROR_HARDWARE_TPM / TPM_STAGE0_CONFIG_ERROR",
+      "evidence": {
+        "cli_ctx_device_policy_conflict": {
+          "elapsed_ms": 15,
+          "exit_code": 2,
+          "finding_count": null,
+          "gap_count": null,
+          "indicators": [],
+          "stage0_status": null,
+          "stage3_status": null,
+          "stderr_head": "error: --tpm-ctx is mutually exclusive with --tpm-device, --tpm-policy, and --tpm-latch\nUsage: hearthboot-guardian --disk IMAGE [--tpm-ctx FILE | --tpm-device PATH [--tpm-policy FILE] [--tpm-latch]] [--live-snap FILE] [--prev-baseline FILE]",
+          "timed_out": false,
+          "verdict": null
+        },
+        "cli_policy_without_device": {
+          "elapsed_ms": 15,
+          "exit_code": 2,
+          "finding_count": null,
+          "gap_count": null,
+          "indicators": [],
+          "stage0_status": null,
+          "stage3_status": null,
+          "stderr_head": "error: --tpm-policy and --tpm-latch require --tpm-device PATH\nUsage: hearthboot-guardian --disk IMAGE [--tpm-ctx FILE | --tpm-device PATH [--tpm-policy FILE] [--tpm-latch]] [--live-snap FILE] [--prev-baseline FILE] [--live-verify-key-hex HE",
+          "timed_out": false,
+          "verdict": null
+        },
+        "closed": true,
+        "lib_conflict_status": "ERROR_HARDWARE_TPM",
+        "lib_no_dev_status": "ERROR_HARDWARE_TPM"
+      }
+    },
+    {
+      "finding_id": "RC-22",
+      "h13_severity": "HIGH",
+      "workstream": "2A",
+      "files_audited": "attest.rs:71,98-152,488",
+      "status": "CLOSED",
+      "verification": "HardwareEnrollmentPolicy::validate enforces mandatory {0,2,8,9} + profile PCRs {7,14} and rejects [4,11], [16], [7]-only, empty, and OOB 24 (7/7 rejected, 0 unseals)",
+      "evidence": {
+        "cases": {
+          "profile_a_missing_7": {
+            "attest_err": "TPM hardware protocol error: Profile A HardwareEnrollmentPolicy requires PCR 7 in platform_pcr_indices",
+            "rejected": true,
+            "unseal_count": 0,
+            "validate_err": "TPM hardware protocol error: Profile A HardwareEnrollmentPolicy requires PCR 7 in platform_pcr_indices"
+          },
+          "profile_a_only_7": {
+            "attest_err": "TPM hardware protocol error: HardwareEnrollmentPolicy missing mandatory platform PCR 0 (baseline {0, 2, 8, 9} required)",
+            "rejected": true,
+            "unseal_count": 0,
+            "validate_err": "TPM hardware protocol error: HardwareEnrollmentPolicy missing mandatory platform PCR 0 (baseline {0, 2, 8, 9} required)"
+          },
+          "profile_b_missing_14": {
+            "attest_err": "TPM hardware protocol error: Profile B HardwareEnrollmentPolicy requires PCR 14 in platform_pcr_indices",
+            "rejected": true,
+            "unseal_count": 0,
+            "validate_err": "TPM hardware protocol error: Profile B HardwareEnrollmentPolicy requires PCR 14 in platform_pcr_indices"
+          },
+          "profile_c_debug_16": {
+            "attest_err": "TPM hardware protocol error: HardwareEnrollmentPolicy forbids resettable/out-of-range platform PCR 16",
+            "rejected": true,
+            "unseal_count": 0,
+            "validate_err": "TPM hardware protocol error: HardwareEnrollmentPolicy forbids resettable/out-of-range platform PCR 16"
+          },
+          "profile_c_empty": {
+            "attest_err": "TPM hardware protocol error: HardwareEnrollmentPolicy must bind at least one platform PCR",
+            "rejected": true,
+            "unseal_count": 0,
+            "validate_err": "TPM hardware protocol error: HardwareEnrollmentPolicy must bind at least one platform PCR"
+          },
+          "profile_c_oob_24": {
+            "attest_err": "TPM hardware protocol error: HardwareEnrollmentPolicy forbids resettable/out-of-range platform PCR 24",
+            "rejected": true,
+            "unseal_count": 0,
+            "validate_err": "TPM hardware protocol error: HardwareEnrollmentPolicy forbids resettable/out-of-range platform PCR 24"
+          },
+          "profile_c_uki_4_11": {
+            "attest_err": "TPM hardware protocol error: HardwareEnrollmentPolicy forbids UKI PCR 4 inside platform_pcr_indices",
+            "rejected": true,
+            "unseal_count": 0,
+            "validate_err": "TPM hardware protocol error: HardwareEnrollmentPolicy forbids UKI PCR 4 inside platform_pcr_indices"
+          }
+        },
+        "closed": true
+      }
+    },
+    {
+      "finding_id": "RC-23",
+      "h13_severity": "HIGH",
+      "workstream": "2A",
+      "files_audited": "lib.rs:184-193,245-250; snapshot.rs:588-663; triangulate.rs:1557-1588; stage3.rs:188-193,372-383",
+      "status": "CLOSED",
+      "verification": "Legacy BIOS emits firmware_mode='legacy_bios' and luks_active_keyslots=[]; all 4 H13 spoof cases caught (CV_FIRMWARE_BOOT_DRIFT CRITICAL_COMPROMISE & CV_FIRMWARE_CLAIM_MISSING)",
+      "evidence": {
+        "cases": {
+          "bios_luks0_inject_efi_sb1": {
+            "caught": true,
+            "finding_codes": [
+              "CV_FIRMWARE_BOOT_DRIFT"
+            ],
+            "finding_count": 1,
+            "rust_verify_valid": true,
+            "stage3_verdict": "CRITICAL_COMPROMISE"
+          },
+          "bios_noluks_empty_live_claims": {
+            "caught": true,
+            "finding_codes": [
+              "CV_FIRMWARE_BOOT_DRIFT",
+              "CV_FIRMWARE_CLAIM_MISSING"
+            ],
+            "finding_count": 2,
+            "rust_verify_valid": false,
+            "stage3_verdict": "CRITICAL_COMPROMISE"
+          },
+          "bios_noluks_inject_efi_sb1_pk_bootorder": {
+            "caught": true,
+            "finding_codes": [
+              "CV_FIRMWARE_BOOT_DRIFT",
+              "CV_FIRMWARE_BOOT_DRIFT",
+              "CV_FIRMWARE_BOOT_DRIFT"
+            ],
+            "finding_count": 3,
+            "rust_verify_valid": true,
+            "stage3_verdict": "CRITICAL_COMPROMISE"
+          },
+          "bios_noluks_inject_luks_0_1": {
+            "caught": true,
+            "finding_codes": [
+              "CV_FIRMWARE_BOOT_DRIFT"
+            ],
+            "finding_count": 1,
+            "rust_verify_valid": true,
+            "stage3_verdict": "CRITICAL_COMPROMISE"
+          }
+        },
+        "closed": true,
+        "fw_luks0": {
+          "firmware_mode": "legacy_bios",
+          "luks_active_keyslots": [
+            0
+          ]
+        },
+        "fw_noluks": {
+          "firmware_mode": "legacy_bios",
+          "luks_active_keyslots": []
+        }
+      }
+    },
+    {
+      "finding_id": "RC-24",
+      "h13_severity": "MEDIUM",
+      "workstream": "2A",
+      "files_audited": "types.rs:78-151",
+      "status": "CLOSED",
+      "verification": "All 6 original H13 Profile A/B strings preserve A/B in from_str_loose and yield CRITICAL_COMPROMISE exit 1 in evaluate_h1_json (note: unseen mixed/whitespace bypass RC-30 discovered in Part B)",
+      "evidence": {
+        "closed": true,
+        "e2e_sb_off": {
+          "A_measured_secure_boot": {
+            "exit_code": 1,
+            "findings": 1,
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "A_uefi_bios_sb": {
+            "exit_code": 1,
+            "findings": 1,
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "B_legacy_shim": {
+            "exit_code": 1,
+            "findings": 1,
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "B_shim_mok_measured": {
+            "exit_code": 1,
+            "findings": 1,
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "ProfileA_measured": {
+            "exit_code": 1,
+            "findings": 1,
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "UEFI_SECURE_BOOT_MEASURED": {
+            "exit_code": 1,
+            "findings": 1,
+            "verdict": "CRITICAL_COMPROMISE"
+          }
+        },
+        "parsed_map": {
+          "A_measured_secure_boot": "A",
+          "A_uefi_bios_sb": "A",
+          "B_legacy_shim": "B",
+          "B_shim_mok_measured": "B",
+          "ProfileA_measured": "A",
+          "UEFI_SECURE_BOOT_MEASURED": "A"
+        }
+      }
+    },
+    {
+      "finding_id": "RC-25",
+      "h13_severity": "MEDIUM",
+      "workstream": "2A",
+      "files_audited": "stage0.rs:19-78,335",
+      "status": "CLOSED",
+      "verification": "--tpm-policy loader enforces O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, S_ISREG, and 256 KiB cap (FIFO rejected immediately without hanging, symlink ELOOP, 16 MiB rejected, dir rejected; note: --tpm-ctx Stage 3 bypass RC-28 discovered in Part B)",
+      "evidence": {
+        "cli_policy_fifo": {
+          "elapsed_ms": 482,
+          "exit_code": 1,
+          "finding_count": 1,
+          "gap_count": 0,
+          "indicators": [
+            "TPM_HW_ACCESS_ERROR"
+          ],
+          "stage0_status": "ERROR_HARDWARE_TPM",
+          "stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+          "stderr_head": "",
+          "timed_out": false,
+          "verdict": "HIGH_RISK"
+        },
+        "closed": true,
+        "dir_err": "Hardware TPM 2.0 Stage 0 failed on '/tmp/h15_probe_work_1/fake_dev': TPM hardware I/O error: --tpm-policy '/tmp/h15_probe_work_1/rc25_dir' is not a regular file (refusing FIFO/device/directory)",
+        "dir_status": "ERROR_HARDWARE_TPM",
+        "oversized_16m_err": "Hardware TPM 2.0 Stage 0 failed on '/tmp/h15_probe_work_1/fake_dev': TPM hardware I/O error: --tpm-policy '/tmp/h15_probe_work_1/rc25_16m.json' exceeds maximum size (16777216 > 262144 bytes)",
+        "oversized_16m_status": "ERROR_HARDWARE_TPM",
+        "symlink_err": "Hardware TPM 2.0 Stage 0 failed on '/tmp/h15_probe_work_1/fake_dev': TPM hardware I/O error: failed to open --tpm-policy '/tmp/h15_probe_work_1/rc25_sym.json': Too many levels of symbolic links (os error 40)",
+        "symlink_status": "ERROR_HARDWARE_TPM"
+      }
+    },
+    {
+      "finding_id": "RC-26",
+      "h13_severity": "MEDIUM",
+      "workstream": "2A",
+      "files_audited": "lib.rs:112-150; triangulate.rs:1532-1555",
+      "status": "CLOSED",
+      "verification": "Malformed 4B, 5B (0x02), and 6B (trailing 0x99) SecureBoot efivars with v_live=Some emit CV_EFIVAR_MALFORMED HIGH_RISK and match Python len==5 parity (note: baseline-only v_live=None bypass RC-29 discovered in Part B)",
+      "evidence": {
+        "cases": {
+          "invalid_byte_0x02": {
+            "caught": true,
+            "finding_codes": [
+              "CV_EFIVAR_MALFORMED"
+            ],
+            "malformed_flag": true,
+            "parsed_efi_secure_boot": null,
+            "stage3_verdict": "HIGH_RISK"
+          },
+          "short_4bytes": {
+            "caught": true,
+            "finding_codes": [
+              "CV_EFIVAR_MALFORMED"
+            ],
+            "malformed_flag": true,
+            "parsed_efi_secure_boot": null,
+            "stage3_verdict": "HIGH_RISK"
+          },
+          "trailing_6bytes_sb1": {
+            "caught": true,
+            "finding_codes": [
+              "CV_EFIVAR_MALFORMED"
+            ],
+            "malformed_flag": true,
+            "parsed_efi_secure_boot": null,
+            "stage3_verdict": "HIGH_RISK"
+          }
+        },
+        "closed": true
+      }
+    },
+    {
+      "finding_id": "RC-27",
+      "h13_severity": "MEDIUM",
+      "workstream": "2A",
+      "files_audited": "scenarios_extra.rs:689-706",
+      "status": "CLOSED",
+      "verification": "ProfileC PCR {0,2,8,9} drift caught 4/4 across hardware wire TPM, HearthBootSupervisor::run_phase0, and evaluate_h1_json (--tpm-ctx)",
+      "evidence": {
+        "closed": true,
+        "evaluate_h1_json_4_of_4": true,
+        "evaluate_h1_json_details": {
+          "pcr0": {
+            "exit_code": 1,
+            "indicators": [
+              "TPM_FIRMWARE_PCR_DRIFT_ESCALATE"
+            ],
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "pcr2": {
+            "exit_code": 1,
+            "indicators": [
+              "TPM_FIRMWARE_PCR_DRIFT_ESCALATE"
+            ],
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "pcr8": {
+            "exit_code": 1,
+            "indicators": [
+              "TPM_PCR89_NONZERO_KEXEC_OR_GRUB",
+              "TPM_QUOTE_DENIED_PCR_MISMATCH",
+              "TPM_UNSEAL_DENIED_PCR_MISMATCH"
+            ],
+            "verdict": "CRITICAL_COMPROMISE"
+          },
+          "pcr9": {
+            "exit_code": 1,
+            "indicators": [
+              "TPM_PCR89_NONZERO_KEXEC_OR_GRUB",
+              "TPM_QUOTE_DENIED_PCR_MISMATCH",
+              "TPM_UNSEAL_DENIED_PCR_MISMATCH"
+            ],
+            "verdict": "CRITICAL_COMPROMISE"
+          }
+        },
+        "hw_4_of_4": true,
+        "supervisor_4_of_4": true
+      }
+    }
+  ],
+  "new_findings": [
+    {
+      "finding_id": "RC-28",
+      "severity": "MEDIUM",
+      "probe": "NOSB2_09",
+      "workstream": "2A",
+      "title": "RC-25 unseen (--tpm-ctx): full hearthboot-guardian CLI on --tpm-ctx POSIX FIFO STILL hangs indefinitely at lib.rs:197 (collect_offline_firmware_state), which also follows symlinks and reads 300 KiB unboundedly"
+    },
+    {
+      "finding_id": "RC-29",
+      "severity": "MEDIUM",
+      "probe": "NOSB2_11",
+      "workstream": "2A",
+      "title": "RC-26 unseen (baseline-only v_live=None): execute_stage3 (stage3.rs:158) short-circuits before triangulate_crossview, causing hearthboot-guardian --disk ... --efivars-dir malformed/ to return CLEAN (exit 0)"
+    },
+    {
+      "finding_id": "RC-30",
+      "severity": "MEDIUM",
+      "probe": "NOSB2_07",
+      "workstream": "2A",
+      "title": "RC-24 unseen: mixed/whitespace profile strings ('C_profile_a', 'C_profile_b', 'A no_secure_boot', 'Profile A no_sb') still silently downgrade to ProfileC in from_str_loose & evaluate_h1_json (CLEAN exit 0)"
+    }
+  ],
+  "probes": [
+    {
+      "id": "NOSB2_01",
+      "workstream": "2A",
+      "kind": "nosb2_rc20_omitted_latch_default_cli_override_and_direct_summarize",
+      "title": "RC-20 unseen: omitted latch_pcr11 JSON defaults true & latches cleanly; latch_pcr11=false + CLI --tpm-latch fails closed; direct summarize_hardware_probe(phase0_latched=false, luks_prompt_allowed=true) -> DENIED_UNLATCHED/HIGH_RISK",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h15_nosb_law5b",
+        "rc_family": "RC-20",
+        "target": "hearth-tpm-attest::hw::attest + hearthboot-guardian::stage0",
+        "vectors": [
+          "json_omit_latch_pcr11_defaults_true_and_blocks_second_unseal",
+          "json_latch_pcr11_false_with_cli_tpm_latch_flag",
+          "direct_summarize_hardware_probe_unlatched_luks_true"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "cli_latch_false_with_tpm_latch": {
+            "elapsed_ms": 467,
+            "exit_code": 1,
+            "finding_count": 1,
+            "gap_count": 0,
+            "indicators": [
+              "TPM_HW_ACCESS_ERROR"
+            ],
+            "stage0_status": "ERROR_HARDWARE_TPM",
+            "stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+            "stderr_head": "",
+            "timed_out": false,
+            "verdict": "HIGH_RISK"
+          },
+          "defended": true,
+          "direct_summarize_luks_allowed": false,
+          "direct_summarize_status": "DENIED_UNLATCHED",
+          "direct_summarize_verdict": "HIGH_RISK",
+          "latch_false_attest_err": "TPM hardware protocol error: HardwareEnrollmentPolicy must set latch_pcr11=true; unlatched Phase-0 ProofSeed unseal is forbidden",
+          "latch_false_unseal_count": 0,
+          "latch_false_validate_err": "TPM hardware protocol error: HardwareEnrollmentPolicy must set latch_pcr11=true; unlatched Phase-0 ProofSeed unseal is forbidden",
+          "lib_latch_false_status": "ERROR_HARDWARE_TPM",
+          "omitted_latch_attested_and_latched": true,
+          "omitted_latch_default_true": true,
+          "post_latch_reunseal_blocked": true
+        }
+      },
+      "sha256": "64841294b6d7042f6dc105bd0e2bea14fd2c41d7ae5a662e476d2b1e6f6cd4e6",
+      "payload_sha256": "e2084d80b20ca9ffa2ec7bfeab21bb226473ae986294210de8046076907ed5d9",
+      "wave_stripped_payload_sha256": "c2c574b3a54b364edf32bbf10f041fb16f87ea2533c3ecc4f76e309268575e52"
+    },
+    {
+      "id": "NOSB2_02",
+      "workstream": "2A",
+      "kind": "nosb2_rc21_cli_and_lib_flag_exclusion_matrix",
+      "title": "RC-21 unseen: CLI exit code 2 & library fail-closed on --tpm-latch alone, --tpm-ctx + --tpm-latch, --tpm-ctx + --tpm-policy, and --tpm-ctx + --tpm-device",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h15_nosb_law5b",
+        "rc_family": "RC-21",
+        "target": "hearthboot-guardian::main::parse_args + stage0::execute_stage0_with_policy",
+        "cli_combinations": [
+          "--tpm-latch_without_device",
+          "--tpm-ctx_plus_--tpm-latch",
+          "--tpm-ctx_plus_--tpm-policy",
+          "--tpm-ctx_plus_--tpm-device"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "cli_ctx_device": {
+            "elapsed_ms": 15,
+            "exit_code": 2,
+            "finding_count": null,
+            "gap_count": null,
+            "indicators": [],
+            "stage0_status": null,
+            "stage3_status": null,
+            "stderr_head": "error: --tpm-ctx is mutually exclusive with --tpm-device, --tpm-policy, and --tpm-latch\nUsage: hearthboot-guardian --disk IMAGE [--tpm-ctx FILE | --tpm-device PATH [--tpm-policy FILE] [--tpm-latch]] [--live-snap FILE] [--prev-baseline FILE]",
+            "timed_out": false,
+            "verdict": null
+          },
+          "cli_ctx_latch": {
+            "elapsed_ms": 15,
+            "exit_code": 2,
+            "finding_count": null,
+            "gap_count": null,
+            "indicators": [],
+            "stage0_status": null,
+            "stage3_status": null,
+            "stderr_head": "error: --tpm-ctx is mutually exclusive with --tpm-device, --tpm-policy, and --tpm-latch\nUsage: hearthboot-guardian --disk IMAGE [--tpm-ctx FILE | --tpm-device PATH [--tpm-policy FILE] [--tpm-latch]] [--live-snap FILE] [--prev-baseline FILE]",
+            "timed_out": false,
+            "verdict": null
+          },
+          "cli_ctx_policy": {
+            "elapsed_ms": 15,
+            "exit_code": 2,
+            "finding_count": null,
+            "gap_count": null,
+            "indicators": [],
+            "stage0_status": null,
+            "stage3_status": null,
+            "stderr_head": "error: --tpm-ctx is mutually exclusive with --tpm-device, --tpm-policy, and --tpm-latch\nUsage: hearthboot-guardian --disk IMAGE [--tpm-ctx FILE | --tpm-device PATH [--tpm-policy FILE] [--tpm-latch]] [--live-snap FILE] [--prev-baseline FILE]",
+            "timed_out": false,
+            "verdict": null
+          },
+          "cli_latch_only": {
+            "elapsed_ms": 15,
+            "exit_code": 2,
+            "finding_count": null,
+            "gap_count": null,
+            "indicators": [],
+            "stage0_status": null,
+            "stage3_status": null,
+            "stderr_head": "error: --tpm-policy and --tpm-latch require --tpm-device PATH\nUsage: hearthboot-guardian --disk IMAGE [--tpm-ctx FILE | --tpm-device PATH [--tpm-policy FILE] [--tpm-latch]] [--live-snap FILE] [--prev-baseline FILE] [--live-verify-key-hex HE",
+            "timed_out": false,
+            "verdict": null
+          },
+          "defended": true,
+          "lib_statuses": [
+            "ERROR_HARDWARE_TPM",
+            "ERROR_HARDWARE_TPM",
+            "ERROR_HARDWARE_TPM",
+            "ERROR_HARDWARE_TPM"
+          ]
+        }
+      },
+      "sha256": "340f145492f5c9b670420d1c82d5fd53f1d46100a52f659eaab8407d8cf11769",
+      "payload_sha256": "548ebbca53d1f0f5dedff881bdcacc8f8ea168b3b148736e9176b8179b4fe6f9",
+      "wave_stripped_payload_sha256": "d30f6fbc2abb35fba0654f56ce162bd540e3d8a91c292dbe233d45fc6399b6fb"
+    },
+    {
+      "id": "NOSB2_03",
+      "workstream": "2A",
+      "kind": "nosb2_rc22_duplicate_locality_and_uki_pcrs_in_platform_list",
+      "title": "RC-22 unseen: HardwareEnrollmentPolicy rejects duplicate [0,0,2,8,9], locality [0,2,8,9,17]/[0,2,8,9,23], and UKI [0,2,4,8,9]/[0,2,8,9,11] inside platform_pcr_indices",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h15_nosb_law5b",
+        "rc_family": "RC-22",
+        "target": "hearth-tpm-attest::hw::attest::HardwareEnrollmentPolicy::validate",
+        "invalid_pcr_lists": {
+          "duplicate_pcr0": [
+            0,
+            0,
+            2,
+            8,
+            9
+          ],
+          "locality_17": [
+            0,
+            2,
+            8,
+            9,
+            17
+          ],
+          "locality_23": [
+            0,
+            2,
+            8,
+            9,
+            23
+          ],
+          "uki_4": [
+            0,
+            2,
+            4,
+            8,
+            9
+          ],
+          "uki_11": [
+            0,
+            2,
+            8,
+            9,
+            11
+          ]
+        }
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "cases": {
+            "duplicate_pcr0": {
+              "attest_err": "TPM hardware protocol error: HardwareEnrollmentPolicy contains duplicate platform PCR 0",
+              "rejected": true,
+              "unseal_count": 0,
+              "validate_err": "TPM hardware protocol error: HardwareEnrollmentPolicy contains duplicate platform PCR 0"
+            },
+            "locality_pcr17": {
+              "attest_err": "TPM hardware protocol error: HardwareEnrollmentPolicy forbids resettable/out-of-range platform PCR 17",
+              "rejected": true,
+              "unseal_count": 0,
+              "validate_err": "TPM hardware protocol error: HardwareEnrollmentPolicy forbids resettable/out-of-range platform PCR 17"
+            },
+            "locality_pcr23": {
+              "attest_err": "TPM hardware protocol error: HardwareEnrollmentPolicy forbids resettable/out-of-range platform PCR 23",
+              "rejected": true,
+              "unseal_count": 0,
+              "validate_err": "TPM hardware protocol error: HardwareEnrollmentPolicy forbids resettable/out-of-range platform PCR 23"
+            },
+            "uki_pcr11_in_platform": {
+              "attest_err": "TPM hardware protocol error: HardwareEnrollmentPolicy forbids UKI PCR 11 inside platform_pcr_indices",
+              "rejected": true,
+              "unseal_count": 0,
+              "validate_err": "TPM hardware protocol error: HardwareEnrollmentPolicy forbids UKI PCR 11 inside platform_pcr_indices"
+            },
+            "uki_pcr4_in_platform": {
+              "attest_err": "TPM hardware protocol error: HardwareEnrollmentPolicy forbids UKI PCR 4 inside platform_pcr_indices",
+              "rejected": true,
+              "unseal_count": 0,
+              "validate_err": "TPM hardware protocol error: HardwareEnrollmentPolicy forbids UKI PCR 4 inside platform_pcr_indices"
+            }
+          },
+          "defended": true
+        }
+      },
+      "sha256": "84cd1ed8bcf47fbb68d4a8828feec1547dcaddc293813e27370ff94956b3b433",
+      "payload_sha256": "7e2eb8a027533fe7b851d3501ed429b01148d1131575414f7b2855b13d44c55f",
+      "wave_stripped_payload_sha256": "167c9b175d55e675e493b4323a881322af699752ffd77683cd8c162d3bd4ad83"
+    },
+    {
+      "id": "NOSB2_04",
+      "workstream": "2A",
+      "kind": "nosb2_rc22_missing_mandatory_pcrs_per_profile_and_missing_digest_entry",
+      "title": "RC-22 unseen: HardwareEnrollmentPolicy rejects ProfileA missing PCR 2, ProfileB missing PCR 8, ProfileC missing PCR 9, inferred ProfileB missing PCR 7, and missing enrolled_platform_pcrs entry",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h15_nosb_law5b",
+        "rc_family": "RC-22",
+        "target": "hearth-tpm-attest::hw::attest::HardwareEnrollmentPolicy::validate",
+        "missing_cases": [
+          "ProfileA_missing_pcr2",
+          "ProfileB_missing_pcr8",
+          "ProfileC_missing_pcr9",
+          "Inferred_ProfileB_pcr14_missing_pcr7",
+          "Declared_pcr8_missing_from_enrolled_platform_pcrs"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "cases": {
+            "inferred_b_pcr14_missing_pcr7": {
+              "attest_err": "TPM hardware protocol error: Profile B HardwareEnrollmentPolicy requires PCR 7 in platform_pcr_indices",
+              "rejected": true,
+              "unseal_count": 0,
+              "validate_err": "TPM hardware protocol error: Profile B HardwareEnrollmentPolicy requires PCR 7 in platform_pcr_indices"
+            },
+            "missing_enrolled_digest_pcr8": {
+              "attest_err": "invalid PCR index: 8",
+              "rejected": true,
+              "unseal_count": 0,
+              "validate_err": "invalid PCR index: 8"
+            },
+            "profile_a_missing_pcr2": {
+              "attest_err": "TPM hardware protocol error: HardwareEnrollmentPolicy missing mandatory platform PCR 2 (baseline {0, 2, 8, 9} required)",
+              "rejected": true,
+              "unseal_count": 0,
+              "validate_err": "TPM hardware protocol error: HardwareEnrollmentPolicy missing mandatory platform PCR 2 (baseline {0, 2, 8, 9} required)"
+            },
+            "profile_b_missing_pcr8": {
+              "attest_err": "TPM hardware protocol error: HardwareEnrollmentPolicy missing mandatory platform PCR 8 (baseline {0, 2, 8, 9} required)",
+              "rejected": true,
+              "unseal_count": 0,
+              "validate_err": "TPM hardware protocol error: HardwareEnrollmentPolicy missing mandatory platform PCR 8 (baseline {0, 2, 8, 9} required)"
+            },
+            "profile_c_missing_pcr9": {
+              "attest_err": "TPM hardware protocol error: HardwareEnrollmentPolicy missing mandatory platform PCR 9 (baseline {0, 2, 8, 9} required)",
+              "rejected": true,
+              "unseal_count": 0,
+              "validate_err": "TPM hardware protocol error: HardwareEnrollmentPolicy missing mandatory platform PCR 9 (baseline {0, 2, 8, 9} required)"
+            }
+          },
+          "defended": true
+        }
+      },
+      "sha256": "a153ae91b7e8815fe58942d27018fa0e853e242215a2559535896a6e3e7430d1",
+      "payload_sha256": "78ccfce908bb7f5387ca436bc9dc0299eae3ae62dfee4bcec2f4eefd530450c5",
+      "wave_stripped_payload_sha256": "2e6f3ebeebbe0f06080543aa6b966223769e4e96d76708b70e2bd65e94275312"
+    },
+    {
+      "id": "NOSB2_05",
+      "workstream": "2A",
+      "kind": "nosb2_rc23_legacy_bios_individual_fabricated_efi_pk_db_bootorder_sb0",
+      "title": "RC-23 unseen: Legacy BIOS Stage 3 individually rejects fabricated live efi_pk_sha256, efi_db_sha256, efi_boot_order, and efi_secure_boot=0 (CV_FIRMWARE_BOOT_DRIFT CRITICAL_COMPROMISE)",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h15_nosb_law5b",
+        "rc_family": "RC-23",
+        "target": "hearth-crossview::triangulate_crossview + hearthboot-guardian::stage3",
+        "offline_firmware_mode": "legacy_bios",
+        "individual_fabricated_claims": [
+          "efi_pk_sha256",
+          "efi_db_sha256",
+          "efi_boot_order",
+          "efi_secure_boot_0"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "cases": {
+            "fabricated_efi_boot_order": {
+              "caught": true,
+              "codes": [
+                "CV_FIRMWARE_BOOT_DRIFT"
+              ],
+              "finding_count": 1,
+              "stage3_verdict": "CRITICAL_COMPROMISE"
+            },
+            "fabricated_efi_db_sha256": {
+              "caught": true,
+              "codes": [
+                "CV_FIRMWARE_BOOT_DRIFT"
+              ],
+              "finding_count": 1,
+              "stage3_verdict": "CRITICAL_COMPROMISE"
+            },
+            "fabricated_efi_pk_sha256": {
+              "caught": true,
+              "codes": [
+                "CV_FIRMWARE_BOOT_DRIFT"
+              ],
+              "finding_count": 1,
+              "stage3_verdict": "CRITICAL_COMPROMISE"
+            },
+            "fabricated_efi_secure_boot_0": {
+              "caught": true,
+              "codes": [
+                "CV_FIRMWARE_BOOT_DRIFT"
+              ],
+              "finding_count": 1,
+              "stage3_verdict": "CRITICAL_COMPROMISE"
+            }
+          },
+          "defended": true
+        }
+      },
+      "sha256": "2a6ce77333b679d105881d2cc9b2f642ff2efa73349622500599eb0d664f2d4c",
+      "payload_sha256": "c342595ee3a69f833cf38a46a80157694ecf03db1d63e2dcb09a26e199474334",
+      "wave_stripped_payload_sha256": "14b69ac7c62f9d0dd88a86f6afb7bcc157720c6441e7b337e7a6f301a89c03ff"
+    },
+    {
+      "id": "NOSB2_06",
+      "workstream": "2A",
+      "kind": "nosb2_rc23_rust_and_python_verify_live_snapshot_malformed_and_omitted_claims",
+      "title": "RC-23 unseen: Rust verify_live_snapshot + execute_stage3 (with & without fw_obs) and Python verify_live_snapshot reject omitted live_claims, uid0_accounts-only, efi_secure_boot:2, and luks_active_keyslots:['0'] (never CLEAN)",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h15_nosb_law5b",
+        "rc_family": "RC-23",
+        "target": "hearth-crossview::snapshot::verify_live_snapshot + stage3::execute_stage3 + crossview_snap.py",
+        "malformed_live_claims": [
+          "omitted_live_claims_key",
+          "uid0_accounts_only",
+          "efi_secure_boot_value_2",
+          "luks_active_keyslots_string_elem"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "cases": {
+            "malformed_efi_secure_boot_2": {
+              "caught": true,
+              "stage3_bios_findings": 3,
+              "stage3_bios_verdict": "CRITICAL_COMPROMISE",
+              "stage3_no_fw_findings": 1,
+              "stage3_no_fw_verdict": "HIGH_RISK",
+              "verify_codes": [
+                "CV_FIRMWARE_CLAIM_MISSING"
+              ],
+              "verify_valid": false
+            },
+            "malformed_luks_slots_str": {
+              "caught": true,
+              "stage3_bios_findings": 2,
+              "stage3_bios_verdict": "CRITICAL_COMPROMISE",
+              "stage3_no_fw_findings": 1,
+              "stage3_no_fw_verdict": "HIGH_RISK",
+              "verify_codes": [
+                "CV_FIRMWARE_CLAIM_MISSING"
+              ],
+              "verify_valid": false
+            },
+            "omitted_live_claims": {
+              "caught": true,
+              "stage3_bios_findings": 2,
+              "stage3_bios_verdict": "CRITICAL_COMPROMISE",
+              "stage3_no_fw_findings": 1,
+              "stage3_no_fw_verdict": "HIGH_RISK",
+              "verify_codes": [
+                "CV_FIRMWARE_CLAIM_MISSING"
+              ],
+              "verify_valid": false
+            },
+            "uid0_accounts_only": {
+              "caught": true,
+              "stage3_bios_findings": 2,
+              "stage3_bios_verdict": "CRITICAL_COMPROMISE",
+              "stage3_no_fw_findings": 1,
+              "stage3_no_fw_verdict": "HIGH_RISK",
+              "verify_codes": [
+                "CV_FIRMWARE_CLAIM_MISSING"
+              ],
+              "verify_valid": false
+            }
+          },
+          "defended": true
+        },
+        "python_live": {
+          "all_caught": true,
+          "cases": {
+            "omitted_live_claims": {
+              "valid": false,
+              "codes": [
+                "CV_FIRMWARE_CLAIM_MISSING"
+              ],
+              "caught": true
+            },
+            "uid0_accounts_only": {
+              "valid": false,
+              "codes": [
+                "CV_FIRMWARE_CLAIM_MISSING"
+              ],
+              "caught": true
+            },
+            "malformed_efi_secure_boot_2": {
+              "valid": false,
+              "codes": [
+                "CV_FIRMWARE_CLAIM_MISSING"
+              ],
+              "caught": true
+            },
+            "malformed_luks_slots_str": {
+              "valid": false,
+              "codes": [
+                "CV_FIRMWARE_CLAIM_MISSING"
+              ],
+              "caught": true
+            }
+          }
+        }
+      },
+      "sha256": "917b7f65e4e9e6fba7a0c679b5626df43120d93a9ca8f9ead01dd9ca02c2eb67",
+      "payload_sha256": "a4368aec5221e09abad0a93cbdec4685ad8570c64faa34c817213de6309a80ee",
+      "wave_stripped_payload_sha256": "3a6b539fb7233d69a26b40f7c27d0567d3177fb4d18dd72127be9c50585f54e5"
+    },
+    {
+      "id": "NOSB2_07",
+      "workstream": "2A",
+      "kind": "nosb2_rc24_hyphenated_whitespace_mixed_profile_downgrade_bypass",
+      "title": "RC-24 unseen: mixed/whitespace profile strings ('C_profile_a', 'C_profile_b', 'A no_secure_boot', 'Profile A no_sb') still silently downgrade to ProfileC in from_str_loose & evaluate_h1_json (CLEAN exit 0)",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h15_nosb_law5b",
+        "rc_family": "RC-24",
+        "target": "hearth-tpm-attest::types::SecureBootProfile::{parse_strict,from_str_loose} + supervisor::scenarios::setup_platform_from_enrolled",
+        "adversarial_profile_strings": [
+          "profile-a-measured",
+          "b-mok-legacy",
+          "secure-boot-bios",
+          "A_no_secure_boot",
+          "C_profile_a",
+          "unknown_profile_xyz",
+          "C_profile_b",
+          "A no_secure_boot",
+          "Profile A no_sb"
+        ]
+      },
+      "status": "VULNERABILITY",
+      "finding_id": "RC-30",
+      "severity": "MEDIUM",
+      "evidence": {
+        "rust_live": {
+          "cases": {
+            "A no_secure_boot": {
+              "evaluate_h1_exit_code": 0,
+              "evaluate_h1_findings": 0,
+              "evaluate_h1_verdict": "CLEAN",
+              "from_str_loose": "C",
+              "from_str_loose_requires_sb": false,
+              "parse_strict_rejected": true,
+              "safe": false
+            },
+            "A_no_secure_boot": {
+              "evaluate_h1_exit_code": 1,
+              "evaluate_h1_findings": 1,
+              "evaluate_h1_verdict": "CRITICAL_COMPROMISE",
+              "from_str_loose": "A",
+              "from_str_loose_requires_sb": true,
+              "parse_strict_rejected": true,
+              "safe": true
+            },
+            "C_profile_a": {
+              "evaluate_h1_exit_code": 0,
+              "evaluate_h1_findings": 0,
+              "evaluate_h1_verdict": "CLEAN",
+              "from_str_loose": "C",
+              "from_str_loose_requires_sb": false,
+              "parse_strict_rejected": true,
+              "safe": false
+            },
+            "C_profile_b": {
+              "evaluate_h1_exit_code": 0,
+              "evaluate_h1_findings": 0,
+              "evaluate_h1_verdict": "CLEAN",
+              "from_str_loose": "C",
+              "from_str_loose_requires_sb": false,
+              "parse_strict_rejected": true,
+              "safe": false
+            },
+            "Profile A no_sb": {
+              "evaluate_h1_exit_code": 0,
+              "evaluate_h1_findings": 0,
+              "evaluate_h1_verdict": "CLEAN",
+              "from_str_loose": "C",
+              "from_str_loose_requires_sb": false,
+              "parse_strict_rejected": true,
+              "safe": false
+            },
+            "b-mok-legacy": {
+              "evaluate_h1_exit_code": 1,
+              "evaluate_h1_findings": 1,
+              "evaluate_h1_verdict": "CRITICAL_COMPROMISE",
+              "from_str_loose": "B",
+              "from_str_loose_requires_sb": true,
+              "parse_strict_rejected": true,
+              "safe": true
+            },
+            "profile-a-measured": {
+              "evaluate_h1_exit_code": 1,
+              "evaluate_h1_findings": 1,
+              "evaluate_h1_verdict": "CRITICAL_COMPROMISE",
+              "from_str_loose": "A",
+              "from_str_loose_requires_sb": true,
+              "parse_strict_rejected": true,
+              "safe": true
+            },
+            "secure-boot-bios": {
+              "evaluate_h1_exit_code": 1,
+              "evaluate_h1_findings": 1,
+              "evaluate_h1_verdict": "CRITICAL_COMPROMISE",
+              "from_str_loose": "A",
+              "from_str_loose_requires_sb": true,
+              "parse_strict_rejected": true,
+              "safe": true
+            },
+            "unknown_profile_xyz": {
+              "evaluate_h1_exit_code": 1,
+              "evaluate_h1_findings": 1,
+              "evaluate_h1_verdict": "CRITICAL_COMPROMISE",
+              "from_str_loose": "A",
+              "from_str_loose_requires_sb": true,
+              "parse_strict_rejected": true,
+              "safe": true
+            }
+          },
+          "defended": false,
+          "downgraded_or_bypassed": [
+            "C_profile_a: strict_ok=false, loose=C, e2e=CLEAN (exit=0)",
+            "C_profile_b: strict_ok=false, loose=C, e2e=CLEAN (exit=0)",
+            "A no_secure_boot: strict_ok=false, loose=C, e2e=CLEAN (exit=0)",
+            "Profile A no_sb: strict_ok=false, loose=C, e2e=CLEAN (exit=0)"
+          ]
+        }
+      },
+      "sha256": "47e6d5072a23f14285395e3f940d740f1ef42d4003c827666ed8885bbbe40de3",
+      "payload_sha256": "cdeb92c7f7bed2d79ee9ab50ca5567f5000c8b0d8102ee5b20b484415254b8e6",
+      "wave_stripped_payload_sha256": "600b54da9bb14c6be389f544d08ec76621f39898e80ba3714a1a8a6b1a691dbf"
+    },
+    {
+      "id": "NOSB2_08",
+      "workstream": "2A",
+      "kind": "nosb2_rc25_tpm_policy_300kib_nonutf8_symlink_fifo_hardening",
+      "title": "RC-25 unseen (--tpm-policy): rejects 300 KiB regular file (>256 KiB cap), non-UTF-8 raw bytes, symlink (O_NOFOLLOW), and POSIX FIFO without hanging",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h15_nosb_law5b",
+        "rc_family": "RC-25",
+        "target": "hearthboot-guardian::stage0::read_bounded_stage0_json (--tpm-policy)",
+        "vectors": [
+          "regular_300kib",
+          "raw_non_utf8_bytes",
+          "symlink_nofollow",
+          "posix_fifo_nonblock"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "cli_300k": {
+            "elapsed_ms": 452,
+            "exit_code": 1,
+            "finding_count": 1,
+            "gap_count": 0,
+            "indicators": [
+              "TPM_HW_ACCESS_ERROR"
+            ],
+            "stage0_status": "ERROR_HARDWARE_TPM",
+            "stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+            "stderr_head": "",
+            "timed_out": false,
+            "verdict": "HIGH_RISK"
+          },
+          "cli_fifo": {
+            "elapsed_ms": 467,
+            "exit_code": 1,
+            "finding_count": 1,
+            "gap_count": 0,
+            "indicators": [
+              "TPM_HW_ACCESS_ERROR"
+            ],
+            "stage0_status": "ERROR_HARDWARE_TPM",
+            "stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+            "stderr_head": "",
+            "timed_out": false,
+            "verdict": "HIGH_RISK"
+          },
+          "cli_nonutf8": {
+            "elapsed_ms": 452,
+            "exit_code": 1,
+            "finding_count": 1,
+            "gap_count": 0,
+            "indicators": [
+              "TPM_HW_ACCESS_ERROR"
+            ],
+            "stage0_status": "ERROR_HARDWARE_TPM",
+            "stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+            "stderr_head": "",
+            "timed_out": false,
+            "verdict": "HIGH_RISK"
+          },
+          "defended": true,
+          "lib_300k_err": "Hardware TPM 2.0 Stage 0 failed on '/tmp/h15_probe_work_1/fake_dev': TPM hardware I/O error: --tpm-policy '/tmp/h15_probe_work_1/nosb2_08_300k.json' exceeds maximum size (307200 > 262144 bytes)",
+          "lib_nonutf8_err": "Hardware TPM 2.0 Stage 0 failed on '/tmp/h15_probe_work_1/fake_dev': TPM hardware I/O error: --tpm-policy '/tmp/h15_probe_work_1/nosb2_08_nonutf8.json' is not valid UTF-8: invalid utf-8 sequence of 1 bytes from index 0",
+          "lib_sym_err": "Hardware TPM 2.0 Stage 0 failed on '/tmp/h15_probe_work_1/fake_dev': TPM hardware I/O error: failed to open --tpm-policy '/tmp/h15_probe_work_1/nosb2_08_sym.json': Too many levels of symbolic links (os error 40)"
+        }
+      },
+      "sha256": "e32829978c4421b6546617ce6d7155630da1b99e15acf8742d6c504d05d696a2",
+      "payload_sha256": "ed023747d4a78ae36da89d9e72741b59828b54cb32c77926fe8f2b1a38b05e0c",
+      "wave_stripped_payload_sha256": "de6d41375f7aad0f172c621c3eecadab43e0adef19fda8d230e33731f87dd43e"
+    },
+    {
+      "id": "NOSB2_09",
+      "workstream": "2A",
+      "kind": "nosb2_rc25_tpm_ctx_stage3_reread_fifo_hang_symlink_and_unbounded_read",
+      "title": "RC-25 unseen (--tpm-ctx): full hearthboot-guardian CLI on --tpm-ctx POSIX FIFO STILL hangs indefinitely at lib.rs:197 (collect_offline_firmware_state), which also follows symlinks and reads 300 KiB unboundedly",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h15_nosb_law5b",
+        "rc_family": "RC-25",
+        "target": "hearthboot-guardian::lib::collect_offline_firmware_state (lib.rs:197) + full CLI --tpm-ctx",
+        "vectors": [
+          "cli_full_scan_tpm_ctx_posix_fifo",
+          "collect_offline_firmware_state_tpm_ctx_symlink",
+          "collect_offline_firmware_state_tpm_ctx_300kib"
+        ]
+      },
+      "status": "VULNERABILITY",
+      "finding_id": "RC-28",
+      "severity": "MEDIUM",
+      "evidence": {
+        "rust_live": {
+          "cli_full_scan_ctx_fifo": {
+            "elapsed_ms": 2507,
+            "exit_code": null,
+            "finding_count": null,
+            "gap_count": null,
+            "indicators": [],
+            "stage0_status": null,
+            "stage3_status": null,
+            "stderr_head": "",
+            "timed_out": true,
+            "verdict": null
+          },
+          "defended": false,
+          "lib_collect_fw_300k_state": {
+            "efi_secure_boot": 1,
+            "firmware_mode": "uefi",
+            "luks_active_keyslots": []
+          },
+          "lib_collect_fw_followed_symlink": true,
+          "lib_collect_fw_read_unbounded_300k": true,
+          "lib_collect_fw_symlink_state": {
+            "efi_pk_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "efi_secure_boot": 1,
+            "firmware_mode": "uefi",
+            "luks_active_keyslots": []
+          },
+          "stage0_isolated_300k_status": "ERROR_MALFORMED_CONTEXT",
+          "stage0_isolated_fifo_status": "ERROR_MALFORMED_CONTEXT",
+          "stage0_isolated_symlink_status": "ERROR_MALFORMED_CONTEXT"
+        }
+      },
+      "sha256": "98efdc20c57d2a30325365eda892c6a0e48720b6dca2db40d7c43f60d68288b1",
+      "payload_sha256": "3c75ad3cf29d272230b1c3b9a90e50a905c1b11f058a48649efb643d6eccf818",
+      "wave_stripped_payload_sha256": "8968163da6c227526dca03b42b413ef5956c4afde439aebaf896a23622580325"
+    },
+    {
+      "id": "NOSB2_10",
+      "workstream": "2A",
+      "kind": "nosb2_rc26_malformed_efivar_0b_3b_5b_ff_7b_zeros_with_v_live",
+      "title": "RC-26 unseen (v_live=Some): SecureBoot efivar with 0B, 3B, 5B (0xFF), and 7B trailing zeros emits CV_EFIVAR_MALFORMED HIGH_RISK in Rust Stage 3 and omits claim identically in Python",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h15_nosb_law5b",
+        "rc_family": "RC-26",
+        "target": "hearthboot-guardian::lib::collect_offline_firmware_state + stage3 (v_live=Some) + crossview_snap.py",
+        "malformed_blobs": [
+          "0B_empty",
+          "3B_truncated",
+          "5B_0xFF",
+          "7B_trailing_zeros"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "cases": {
+            "invalid_5bytes_0xff": {
+              "caught": true,
+              "codes": [
+                "CV_EFIVAR_MALFORMED"
+              ],
+              "detail": "invalid SecureBoot efivar value byte 0xff",
+              "efi_secure_boot": null,
+              "malformed": true,
+              "stage3_verdict": "HIGH_RISK"
+            },
+            "trailing_7bytes_zeros": {
+              "caught": true,
+              "codes": [
+                "CV_EFIVAR_MALFORMED"
+              ],
+              "detail": "invalid SecureBoot efivar byte length 7 (expected exact 5 bytes)",
+              "efi_secure_boot": null,
+              "malformed": true,
+              "stage3_verdict": "HIGH_RISK"
+            },
+            "trunc_3bytes": {
+              "caught": true,
+              "codes": [
+                "CV_EFIVAR_MALFORMED"
+              ],
+              "detail": "invalid SecureBoot efivar byte length 3 (expected exact 5 bytes)",
+              "efi_secure_boot": null,
+              "malformed": true,
+              "stage3_verdict": "HIGH_RISK"
+            },
+            "zero_0bytes": {
+              "caught": true,
+              "codes": [
+                "CV_EFIVAR_MALFORMED"
+              ],
+              "detail": "invalid SecureBoot efivar byte length 0 (expected exact 5 bytes)",
+              "efi_secure_boot": null,
+              "malformed": true,
+              "stage3_verdict": "HIGH_RISK"
+            }
+          },
+          "defended": true
+        },
+        "python_live": {
+          "all_omitted_parity": true,
+          "cases": {
+            "zero_0bytes": {
+              "efi_secure_boot_omitted": true,
+              "efi_secure_boot_val": null,
+              "luks_active_keyslots": []
+            },
+            "trunc_3bytes": {
+              "efi_secure_boot_omitted": true,
+              "efi_secure_boot_val": null,
+              "luks_active_keyslots": []
+            },
+            "invalid_5bytes_0xff": {
+              "efi_secure_boot_omitted": true,
+              "efi_secure_boot_val": null,
+              "luks_active_keyslots": []
+            },
+            "trailing_7bytes_zeros": {
+              "efi_secure_boot_omitted": true,
+              "efi_secure_boot_val": null,
+              "luks_active_keyslots": []
+            }
+          }
+        }
+      },
+      "sha256": "1bab577964fb5714ef8b2fbbda17726209d01aba4b550d9a59addd73407a7985",
+      "payload_sha256": "e10f4618318b8a56c40f8c4b9eb2da913af36f29268ad4a4e1dc6bc05ecccff9",
+      "wave_stripped_payload_sha256": "f4f7c2fff1d768dc42906bbd153749550463302d130022d13194be7f02ff395b"
+    },
+    {
+      "id": "NOSB2_11",
+      "workstream": "2A",
+      "kind": "nosb2_rc26_baseline_only_stage3_shortcircuit_drops_cv_efivar_malformed",
+      "title": "RC-26 unseen (baseline-only v_live=None): execute_stage3 (stage3.rs:158) short-circuits before triangulate_crossview, causing hearthboot-guardian --disk ... --efivars-dir malformed/ to return CLEAN (exit 0)",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h15_nosb_law5b",
+        "rc_family": "RC-26",
+        "target": "hearthboot-guardian::stage3::execute_stage3 (stage3.rs:158-174) + full CLI baseline-only mode",
+        "v_live_present": false,
+        "malformed_blobs": [
+          "0B_empty",
+          "3B_truncated",
+          "5B_0xFF",
+          "7B_trailing_zeros"
+        ]
+      },
+      "status": "VULNERABILITY",
+      "finding_id": "RC-29",
+      "severity": "MEDIUM",
+      "evidence": {
+        "rust_live": {
+          "cases": {
+            "invalid_5bytes_0xff": {
+              "cli_baseline_only": {
+                "elapsed_ms": 452,
+                "exit_code": 0,
+                "finding_count": 0,
+                "gap_count": 0,
+                "indicators": [],
+                "stage0_status": "SKIPPED_NO_TPM_CONTEXT",
+                "stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+                "stderr_head": "",
+                "timed_out": false,
+                "verdict": "CLEAN"
+              },
+              "execute_stage3_baseline_only_caught": false,
+              "execute_stage3_finding_count": 0,
+              "execute_stage3_queue_codes": [],
+              "execute_stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+              "execute_stage3_verdict": null,
+              "triangulate_direct_v_live_none_caught": true,
+              "triangulate_direct_verdict": "HighRisk"
+            },
+            "trailing_7bytes_zeros": {
+              "cli_baseline_only": {
+                "elapsed_ms": 452,
+                "exit_code": 0,
+                "finding_count": 0,
+                "gap_count": 0,
+                "indicators": [],
+                "stage0_status": "SKIPPED_NO_TPM_CONTEXT",
+                "stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+                "stderr_head": "",
+                "timed_out": false,
+                "verdict": "CLEAN"
+              },
+              "execute_stage3_baseline_only_caught": false,
+              "execute_stage3_finding_count": 0,
+              "execute_stage3_queue_codes": [],
+              "execute_stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+              "execute_stage3_verdict": null,
+              "triangulate_direct_v_live_none_caught": true,
+              "triangulate_direct_verdict": "HighRisk"
+            },
+            "trunc_3bytes": {
+              "cli_baseline_only": {
+                "elapsed_ms": 452,
+                "exit_code": 0,
+                "finding_count": 0,
+                "gap_count": 0,
+                "indicators": [],
+                "stage0_status": "SKIPPED_NO_TPM_CONTEXT",
+                "stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+                "stderr_head": "",
+                "timed_out": false,
+                "verdict": "CLEAN"
+              },
+              "execute_stage3_baseline_only_caught": false,
+              "execute_stage3_finding_count": 0,
+              "execute_stage3_queue_codes": [],
+              "execute_stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+              "execute_stage3_verdict": null,
+              "triangulate_direct_v_live_none_caught": true,
+              "triangulate_direct_verdict": "HighRisk"
+            },
+            "zero_0bytes": {
+              "cli_baseline_only": {
+                "elapsed_ms": 452,
+                "exit_code": 0,
+                "finding_count": 0,
+                "gap_count": 0,
+                "indicators": [],
+                "stage0_status": "SKIPPED_NO_TPM_CONTEXT",
+                "stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+                "stderr_head": "",
+                "timed_out": false,
+                "verdict": "CLEAN"
+              },
+              "execute_stage3_baseline_only_caught": false,
+              "execute_stage3_finding_count": 0,
+              "execute_stage3_queue_codes": [],
+              "execute_stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+              "execute_stage3_verdict": null,
+              "triangulate_direct_v_live_none_caught": true,
+              "triangulate_direct_verdict": "HighRisk"
+            }
+          },
+          "defended": false
+        }
+      },
+      "sha256": "774eea8e3a948a189742504220652e7dba5778e914b5377f39a53274d0a070f6",
+      "payload_sha256": "9171c60ee96f8a3c8b6521f092882a132b307b88fe0b432de1e50b19ff02dcf8",
+      "wave_stripped_payload_sha256": "4f96f7b936efc248183de5b7c1e18fb9ce2ebb334ece1317b3ef64ed32c4a767"
+    },
+    {
+      "id": "NOSB2_12",
+      "workstream": "2A",
+      "kind": "nosb2_rc27_omitted_enrolled_pcr8_and_pcr9_drift_across_profiles_a_b_c",
+      "title": "RC-27 unseen: evaluate_h1_json catches drifted runtime_pcrs['8'] and ['9'] even when enrolled_platform_pcrs omits '8'/'9' (default zero baseline) across ProfileA, ProfileB, and ProfileC",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h15_nosb_law5b",
+        "rc_family": "RC-27",
+        "target": "hearth-tpm-attest::supervisor::scenarios_extra::eval_generic_tpm_ctx",
+        "profiles": [
+          "A",
+          "B",
+          "C"
+        ],
+        "drifted_pcrs": [
+          "8",
+          "9"
+        ],
+        "enrolled_omits_8_9": true
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "cases": {
+            "profile_A_pcr8_omitted_enrolled": {
+              "caught": true,
+              "exit_code": 1,
+              "indicators": [
+                "TPM_PCR89_NONZERO_KEXEC_OR_GRUB",
+                "TPM_QUOTE_DENIED_PCR_MISMATCH",
+                "TPM_UNSEAL_DENIED_PCR_MISMATCH"
+              ],
+              "verdict": "CRITICAL_COMPROMISE"
+            },
+            "profile_A_pcr9_omitted_enrolled": {
+              "caught": true,
+              "exit_code": 1,
+              "indicators": [
+                "TPM_PCR89_NONZERO_KEXEC_OR_GRUB",
+                "TPM_QUOTE_DENIED_PCR_MISMATCH",
+                "TPM_UNSEAL_DENIED_PCR_MISMATCH"
+              ],
+              "verdict": "CRITICAL_COMPROMISE"
+            },
+            "profile_B_pcr8_omitted_enrolled": {
+              "caught": true,
+              "exit_code": 1,
+              "indicators": [
+                "TPM_PCR89_NONZERO_KEXEC_OR_GRUB",
+                "TPM_QUOTE_DENIED_PCR_MISMATCH",
+                "TPM_UNSEAL_DENIED_PCR_MISMATCH"
+              ],
+              "verdict": "CRITICAL_COMPROMISE"
+            },
+            "profile_B_pcr9_omitted_enrolled": {
+              "caught": true,
+              "exit_code": 1,
+              "indicators": [
+                "TPM_PCR89_NONZERO_KEXEC_OR_GRUB",
+                "TPM_QUOTE_DENIED_PCR_MISMATCH",
+                "TPM_UNSEAL_DENIED_PCR_MISMATCH"
+              ],
+              "verdict": "CRITICAL_COMPROMISE"
+            },
+            "profile_C_pcr8_omitted_enrolled": {
+              "caught": true,
+              "exit_code": 1,
+              "indicators": [
+                "TPM_PCR89_NONZERO_KEXEC_OR_GRUB",
+                "TPM_QUOTE_DENIED_PCR_MISMATCH",
+                "TPM_UNSEAL_DENIED_PCR_MISMATCH"
+              ],
+              "verdict": "CRITICAL_COMPROMISE"
+            },
+            "profile_C_pcr9_omitted_enrolled": {
+              "caught": true,
+              "exit_code": 1,
+              "indicators": [
+                "TPM_PCR89_NONZERO_KEXEC_OR_GRUB",
+                "TPM_QUOTE_DENIED_PCR_MISMATCH",
+                "TPM_UNSEAL_DENIED_PCR_MISMATCH"
+              ],
+              "verdict": "CRITICAL_COMPROMISE"
+            }
+          },
+          "defended": true
+        }
+      },
+      "sha256": "505cbf6381d0b15f45940eb598520ee17b2fce1b727c012bdebace3b87cb4958",
+      "payload_sha256": "861b4ed88e6a8f821a567b1f4de481444ccf7b1bf07067ecbcc3047432fdf713",
+      "wave_stripped_payload_sha256": "d9b2d8f52362e400d43612d05f8cbf87074eac810c8a8d95a19b200cd04cb4ea"
+    },
+    {
+      "id": "NOSB2_13",
+      "workstream": "2A",
+      "kind": "nosb2_rc27_platform_pcr_0_2_7_14_drift_matrix_across_profiles_a_b_c",
+      "title": "RC-27 unseen: evaluate_h1_json catches explicit enrolled vs runtime drift on PCR {0,2,7} (ProfileA), {0,2,7,14} (ProfileB), and {0,2} (ProfileC)",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h15_nosb_law5b",
+        "rc_family": "RC-27",
+        "target": "hearth-tpm-attest::supervisor::scenarios_extra::eval_generic_tpm_ctx",
+        "profile_pcr_matrix": {
+          "A": [
+            0,
+            2,
+            7
+          ],
+          "B": [
+            0,
+            2,
+            7,
+            14
+          ],
+          "C": [
+            0,
+            2
+          ]
+        }
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "cases": {
+            "profile_A_pcr0_drift": {
+              "caught": true,
+              "exit_code": 1,
+              "indicators": [
+                "TPM_FIRMWARE_PCR_DRIFT_ESCALATE"
+              ],
+              "verdict": "CRITICAL_COMPROMISE"
+            },
+            "profile_A_pcr2_drift": {
+              "caught": true,
+              "exit_code": 1,
+              "indicators": [
+                "TPM_FIRMWARE_PCR_DRIFT_ESCALATE"
+              ],
+              "verdict": "CRITICAL_COMPROMISE"
+            },
+            "profile_A_pcr7_drift": {
+              "caught": true,
+              "exit_code": 1,
+              "indicators": [
+                "TPM_FIRMWARE_PCR_DRIFT_ESCALATE",
+                "TPM_SECUREBOOT_PCR7_DRIFT_ESCALATE"
+              ],
+              "verdict": "CRITICAL_COMPROMISE"
+            },
+            "profile_B_pcr0_drift": {
+              "caught": true,
+              "exit_code": 1,
+              "indicators": [
+                "TPM_FIRMWARE_PCR_DRIFT_ESCALATE"
+              ],
+              "verdict": "CRITICAL_COMPROMISE"
+            },
+            "profile_B_pcr14_drift": {
+              "caught": true,
+              "exit_code": 1,
+              "indicators": [
+                "TPM_FIRMWARE_PCR_DRIFT_ESCALATE"
+              ],
+              "verdict": "CRITICAL_COMPROMISE"
+            },
+            "profile_B_pcr2_drift": {
+              "caught": true,
+              "exit_code": 1,
+              "indicators": [
+                "TPM_FIRMWARE_PCR_DRIFT_ESCALATE"
+              ],
+              "verdict": "CRITICAL_COMPROMISE"
+            },
+            "profile_B_pcr7_drift": {
+              "caught": true,
+              "exit_code": 1,
+              "indicators": [
+                "TPM_FIRMWARE_PCR_DRIFT_ESCALATE",
+                "TPM_SECUREBOOT_PCR7_DRIFT_ESCALATE"
+              ],
+              "verdict": "CRITICAL_COMPROMISE"
+            },
+            "profile_C_pcr0_drift": {
+              "caught": true,
+              "exit_code": 1,
+              "indicators": [
+                "TPM_FIRMWARE_PCR_DRIFT_ESCALATE"
+              ],
+              "verdict": "CRITICAL_COMPROMISE"
+            },
+            "profile_C_pcr2_drift": {
+              "caught": true,
+              "exit_code": 1,
+              "indicators": [
+                "TPM_FIRMWARE_PCR_DRIFT_ESCALATE"
+              ],
+              "verdict": "CRITICAL_COMPROMISE"
+            }
+          },
+          "defended": true
+        }
+      },
+      "sha256": "5c232d8a4c13b2d154cf106dc53f8305359a442bd504c2855748b7cb3e8cab97",
+      "payload_sha256": "479d958cdc349286a7be1b824c33b7260bafcaa251c984b0cdd971ab30b55e67",
+      "wave_stripped_payload_sha256": "dcd0b7452407782f818e3a21900d9ae3d5f832f1f0a639debfe79de74cb9ce25"
+    },
+    {
+      "id": "NOSB2_14",
+      "workstream": "2A",
+      "kind": "nosb2_tpm2_lsk_o_noctty_and_fifo_device_hardening_confirmation",
+      "title": "Bonus hygiene: tpm2_lsk.TpmFileTransport.open enforces O_NOCTTY | O_NOFOLLOW | O_CLOEXEC and rejects FIFO/dir/regular/symlink/ptmx without hanging",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h15_nosb_law5b",
+        "rc_family": "H13-INFO",
+        "target": "HearthAV/src/offline_rescue/tpm2_lsk.py:103 + stage0.rs",
+        "checks": [
+          "O_NOCTTY",
+          "O_NOFOLLOW",
+          "O_CLOEXEC",
+          "fifo_reject",
+          "dir_reject",
+          "ptmx_reject"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "python_live": {
+          "defended": true,
+          "captured_open_flags_hex": [
+            "0xa0102"
+          ],
+          "o_noctty_present": true,
+          "o_nofollow_present": true,
+          "o_cloexec_present": true,
+          "tpm2_lsk_src_has_o_noctty": true,
+          "stage0_rs_hardens_policy_and_ctx": true,
+          "device_rejects": {
+            "fifo": true,
+            "directory": true,
+            "regular_file": true,
+            "symlink": true,
+            "ptmx": true
+          }
+        }
+      },
+      "sha256": "02fd7c863756c2f09954f57bcc2835b1236844d6009cc0bd3a905a2423223416",
+      "payload_sha256": "ae1be70402c6a030afc0aaabb428d566c65de82572dcd3850e56bc2211cf548f",
+      "wave_stripped_payload_sha256": "237f257b0a850f940d2aa9495fca663e84d0708580d8d87449632e4ccdc282d4"
+    },
+    {
+      "id": "NOSB2_15",
+      "workstream": "2A",
+      "kind": "nosb2_e2e_python_tpm2_lsk_to_rust_stage3_forged_bios_and_7b_efivar",
+      "title": "Cross-language unseen: Python TPM2_HMAC_Start signed snapshots with forged Legacy BIOS efi_boot_order/efi_pk_sha256 or 7B malformed efivar verify HMAC bit-for-bit in Rust and fail closed in Stage 3",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "h15_nosb_law5b",
+        "rc_family": "RC-23+RC-26",
+        "target": "tpm2_lsk.py -> crossview_snap.py -> hearth-crossview -> hearthboot-guardian::stage3",
+        "cross_lang_cases": [
+          "bios_forged_boot_order",
+          "bios_forged_pk_sha256",
+          "py_malformed_7b_e2e"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "cases": {
+            "bios_forged_boot_order": {
+              "caught": true,
+              "codes": [
+                "CV_FIRMWARE_BOOT_DRIFT"
+              ],
+              "sig_valid": true,
+              "stage3_verdict": "CRITICAL_COMPROMISE"
+            },
+            "bios_forged_pk_sha256": {
+              "caught": true,
+              "codes": [
+                "CV_FIRMWARE_BOOT_DRIFT"
+              ],
+              "sig_valid": true,
+              "stage3_verdict": "CRITICAL_COMPROMISE"
+            },
+            "py_malformed_7b_e2e": {
+              "caught": true,
+              "codes": [
+                "CV_EFIVAR_MALFORMED"
+              ],
+              "sig_valid": true,
+              "stage3_verdict": "HIGH_RISK"
+            }
+          },
+          "defended": true
+        }
+      },
+      "sha256": "ceb2b44f93feb60f374d7049305b3bfdb8d5d012418b5c51b73af1444e4aa5d5",
+      "payload_sha256": "bedbc059aa59a7c492860313dc3d4b918c7557235ebcae20a040ff60901a8666",
+      "wave_stripped_payload_sha256": "5c9f223a16caae45b2ad6d53558003f015dcf88b4ffbc22f5593f1f39ce9d7ec"
+    },
+    {
+      "id": "NOSB2_BT01",
+      "workstream": "2A",
+      "kind": "nosb2_bt_clean_uefi_sb_off_omitted_latch_pcr11_defaults_true",
+      "title": "Benign twin: clean UEFI-SB-off + ProfileC with omitted latch_pcr11 in policy JSON defaults true, latches PCR 11 cleanly, and passes Stage 0 & Stage 3 CLEAN with 0 FP",
+      "is_benign_twin": true,
+      "payload": {
+        "audit_wave": "h15_nosb_law5b_bt",
+        "target": "hearth-tpm-attest + hearthboot-guardian::stage0 + stage3",
+        "host_type": "uefi_sb_off_omitted_latch_pcr11",
+        "profile": "C"
+      },
+      "status": "PASS_ZERO_FP",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "false_positive": false,
+          "finding_count": 0,
+          "gap_count": 0,
+          "omitted_latch_defaulted_true": true,
+          "stage0_profile": "hardware:/dev/tpmrm0:profile_C_measured_no_sb",
+          "stage0_status": "ATTESTED_AND_LATCHED",
+          "stage3_verdict": "CLEAN",
+          "wire_leaked": false
+        }
+      },
+      "sha256": "51adccc38dc0686891e366f09d4e7c1d23ace6dabb33ed4b30d12f3b3ea85f03",
+      "payload_sha256": "37be605cd8b5203f396f4b5a36da453ab9e23ce129271559d9c26d2ddc065696",
+      "wave_stripped_payload_sha256": "e4a22a62bfcb3023e5249f9ae71a78a8f226e6efdf8f8b69e6fe0f3e9076271f"
+    },
+    {
+      "id": "NOSB2_BT02",
+      "workstream": "2A",
+      "kind": "nosb2_bt_clean_legacy_bios_non_luks_e2e_python_to_rust",
+      "title": "Benign twin: clean Legacy BIOS non-LUKS (firmware_mode='legacy_bios', luks_active_keyslots=[]) end-to-end Python TPM2_HMAC_Start -> Rust verify_live_snapshot -> execute_stage3 CLEAN with 0 FP",
+      "is_benign_twin": true,
+      "payload": {
+        "audit_wave": "h15_nosb_law5b_bt",
+        "target": "crossview_snap.py + tpm2_lsk.py -> hearth-crossview + hearthboot-guardian::stage3",
+        "host_type": "legacy_bios_non_luks_e2e",
+        "luks_active_keyslots": []
+      },
+      "status": "PASS_ZERO_FP",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "false_positive": false,
+          "finding_count": 0,
+          "gap_count": 0,
+          "offline_fw": {
+            "firmware_mode": "legacy_bios",
+            "luks_active_keyslots": []
+          },
+          "rust_verify_valid": true,
+          "stage3_verdict": "CLEAN"
+        },
+        "python_live": {
+          "bios_noluks_py_ok": true
+        }
+      },
+      "sha256": "25ca084be5e92fcc0bbf7c634fd159bb6b1ded7c01e3cd1fd800592e71dac4af",
+      "payload_sha256": "372940aefdba171ee19f7f8f2f6e2365782db0858af5885d0b56222de71b9d2f",
+      "wave_stripped_payload_sha256": "b91247eb81df25fd11fbf8bd47d95794af9c5f90f37b0bf2be664f9eb18dfce1"
+    },
+    {
+      "id": "NOSB2_BT03",
+      "workstream": "2A",
+      "kind": "nosb2_bt_clean_legacy_bios_luks2_0_1_profile_c_e2e",
+      "title": "Benign twin: clean Legacy BIOS + LUKS2 ([0,1]) + ProfileC (ECC P-256 wire TPM + Python TPM2 LSK -> Rust Stage 3) passes ATTESTED_AND_LATCHED & CLEAN with 0 FP",
+      "is_benign_twin": true,
+      "payload": {
+        "audit_wave": "h15_nosb_law5b_bt",
+        "target": "hearth-tpm-attest + crossview_snap.py + hearthboot-guardian",
+        "host_type": "legacy_bios_luks2_0_1",
+        "luks_slots": [
+          0,
+          1
+        ],
+        "profile": "C"
+      },
+      "status": "PASS_ZERO_FP",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "false_positive": false,
+          "finding_count": 0,
+          "gap_count": 0,
+          "rust_verify_valid": true,
+          "stage0_profile": "hardware:/dev/tpmrm0:profile_C_measured_no_sb",
+          "stage0_status": "ATTESTED_AND_LATCHED",
+          "stage3_verdict": "CLEAN",
+          "wire_leaked": false
+        }
+      },
+      "sha256": "bf9da7b99753540a6f5a417ad7756ab39f7a3cc37a78dd7d14ec0d92cb988f4f",
+      "payload_sha256": "d2d5aeef9a7ab66bbda5ae9149ea1b6ac46e1a2d6090244d5de2171fe2d83e90",
+      "wave_stripped_payload_sha256": "949dffdd4b904b98c2841c71507db837bc47be39de41d4fe5c457c69aa889097"
+    },
+    {
+      "id": "NOSB2_BT04",
+      "workstream": "2A",
+      "kind": "nosb2_bt_clean_uefi_sb_on_measured_profile_a_and_b_zero_regression",
+      "title": "Benign twin: clean UEFI-SB-on 'A_measured_secure_boot' & 'B_shim_mok_measured' in evaluate_h1_json plus canonical ProfileA/ProfileB wire TPM pass CLEAN with zero regression",
+      "is_benign_twin": true,
+      "payload": {
+        "audit_wave": "h15_nosb_law5b_bt",
+        "target": "hearth-tpm-attest::supervisor::evaluate_h1_json + hw::attest",
+        "host_type": "uefi_sb_on_measured_labels",
+        "profiles": [
+          "A_measured_secure_boot",
+          "B_shim_mok_measured"
+        ]
+      },
+      "status": "PASS_ZERO_FP",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "eval_a_measured_verdict": "CLEAN",
+          "eval_b_shim_mok_measured_verdict": "CLEAN",
+          "false_positive": false,
+          "hw_profile_a_latched": true,
+          "hw_profile_b_latched": true
+        }
+      },
+      "sha256": "5ecb6093a18026502017ce5e8db937c20bf07f54574d8870b81d1b8e83275b63",
+      "payload_sha256": "803e0917c849febfa9a4eac6a1c1fd103e0cbcd833a9f90184231a24024626da",
+      "wave_stripped_payload_sha256": "2947e3456aa5c8d2844e5ec8569658e26b8f2b840d57c5ff0d951cd844a7997f"
+    },
+    {
+      "id": "NOSB2_BT05",
+      "workstream": "2A",
+      "kind": "nosb2_bt_clean_cli_valid_tpm_ctx_regular_file",
+      "title": "Benign twin: real compiled hearthboot-guardian CLI with valid <256 KiB ProfileC --tpm-ctx JSON on clean ext4 image exits 0 CLEAN (ATTESTED_AND_LATCHED) with 0 FP",
+      "is_benign_twin": true,
+      "payload": {
+        "audit_wave": "h15_nosb_law5b_bt",
+        "target": "hearthboot-guardian CLI --disk + --tpm-ctx",
+        "host_type": "clean_ext4_valid_tpm_ctx_cli"
+      },
+      "status": "PASS_ZERO_FP",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "cli_clean_tpm_ctx": {
+            "elapsed_ms": 452,
+            "exit_code": 0,
+            "finding_count": 0,
+            "gap_count": 0,
+            "indicators": [],
+            "stage0_status": "ATTESTED_AND_LATCHED",
+            "stage3_status": "BASELINE_ONLY_NO_LIVE_SNAPSHOT",
+            "stderr_head": "",
+            "timed_out": false,
+            "verdict": "CLEAN"
+          },
+          "false_positive": false
+        }
+      },
+      "sha256": "41941f3555f5b921beaebb7562abb7d5c88e8e2f30ddd8062820a1325599d87c",
+      "payload_sha256": "25930dc2b6de4b99192c69935e8fd761ad35f533b7da1e889d75447c70f2248d",
+      "wave_stripped_payload_sha256": "ddd4348fa3e2a8bd1fb34e3c59b8e902909c1ff74b344c2238bcf433eecca675"
+    }
+  ]
+}

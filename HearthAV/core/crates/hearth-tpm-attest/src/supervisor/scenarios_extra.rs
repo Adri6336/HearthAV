@@ -599,11 +599,16 @@ pub(super) fn eval_generic_tpm_ctx(scen: &H1Scenario) -> ScenarioEvaluationRepor
         st.fw.hardware_rtc_unix = rtc;
     }
 
-    // Determine boot mode
+    // Determine boot mode (for Profile C / MeasuredNoSecureBoot, secure_boot=false is expected)
     let bmode = boot_state.boot_mode.to_ascii_lowercase();
-    let secure_boot_disabled = uefi_cfg.is_some_and(|u| !u.secure_boot)
-        || bmode.contains("secure_boot_bypass")
-        || active_uki_cfg.is_some_and(|u| !u.authenticode_valid);
+    let requires_sb = st.enrollment.profile.requires_secure_boot();
+    let secure_boot_disabled = if requires_sb {
+        uefi_cfg.is_some_and(|u| !u.secure_boot)
+            || bmode.contains("secure_boot_bypass")
+            || active_uki_cfg.is_some_and(|u| !u.authenticode_valid)
+    } else {
+        bmode.contains("secure_boot_bypass")
+    };
 
     let Some(mut uki) = st.ukis.get(&target_svn).cloned() else {
         return error_report(&scen.scenario_id, "unsupported UKI SVN in tpm_ctx");
@@ -679,13 +684,20 @@ pub(super) fn eval_generic_tpm_ctx(scen: &H1Scenario) -> ScenarioEvaluationRepor
         }
     }
 
-    // Apply any firmware PCR 0/2/7/14 drift reported in runtime_pcrs vs enrolled_platform_pcrs
-    for p_str in ["0", "2", "7", "14"] {
-        if let (Some(enr_val), Some(run_val)) = (
-            en.enrolled_platform_pcrs.get(p_str),
-            boot_state.runtime_pcrs.get(p_str),
-        ) {
-            if enr_val != run_val {
+    // Apply any platform PCR 0/2/7/8/9/14 drift reported in runtime_pcrs vs enrolled_platform_pcrs
+    // (including PCR 8/9 GRUB/cmdline/initrd measurements critical for Profile C MeasuredNoSecureBoot)
+    let zero_pcr_hex = "0".repeat(64);
+    for p_str in ["0", "2", "7", "8", "9", "14"] {
+        if let Some(run_val) = boot_state.runtime_pcrs.get(p_str) {
+            let drifted = match en.enrolled_platform_pcrs.get(p_str) {
+                Some(enr_val) => enr_val != run_val,
+                None => {
+                    (p_str == "8" || p_str == "9")
+                        && !run_val.is_empty()
+                        && *run_val != zero_pcr_hex
+                }
+            };
+            if drifted {
                 if let Ok(p_idx) = p_str.parse::<u8>() {
                     let _ = st.tpm.pcr_extend(p_idx, &sha256_bytes(run_val.as_bytes()));
                 }

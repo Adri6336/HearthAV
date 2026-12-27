@@ -359,7 +359,16 @@ static void scoped_paths(void) {
         {".local/state/hearthav/immune.key", STARTUP, STARTUP},
         {".local/state/hearthav/ledger.db", STARTUP, STARTUP},
         {".local/state/hearthav/thaw.gen", STARTUP, STARTUP},
+        {".local/state/hearthav/authority.json", STARTUP, STARTUP},
+        {".local/state/hearthav/authority-state.json", STARTUP, STARTUP},
+        {".local/state/hearthav/authority.lock", STARTUP, STARTUP},
+        {".local/state/hearthav/authority.json.tmp-1", STARTUP, STARTUP},
+        {".local/state/hearthav/authority-state.json.tmp-1", STARTUP, STARTUP},
+        {".local/state/hearthav/.auth-abc.tmp", STARTUP, STARTUP},
         {".local/state/hearthav-desktop/quarantine/x", STARTUP, STARTUP},
+        {".local/state/hearthav-desktop/authority.json", STARTUP, STARTUP},
+        {".local/state/hearthav-desktop/authority-state.json", STARTUP, STARTUP},
+        {".local/state/hearthav-desktop/authority.lock", STARTUP, STARTUP},
         {".local/state/hearthav-desktop/immune/immune.sock", STARTUP, STARTUP},
         {".local/state/hearthav-desktop/decoy-inodes.json", STARTUP, STARTUP},
         {".local/state/hearthav-desktop/decoy-pred.sock", STARTUP, STARTUP},
@@ -389,7 +398,8 @@ static void scoped_paths(void) {
         {".docker/other", OTHER, OTHER},
         {".claude/notes.json", OTHER, OTHER},
         {".cursor/other.json", OTHER, OTHER},
-        {".config/Code/User/settings.json", OTHER, OTHER},
+        {".config/Code/User/settings.json", OTHER, STARTUP},
+        {".config/Code/User/keybindings.json", OTHER, OTHER},
         {".mcp.json.bak", OTHER, OTHER},
         {".codex-old/config.toml", OTHER, OTHER},
         {".gemini2/settings.json", OTHER, OTHER},
@@ -404,6 +414,60 @@ static void scoped_paths(void) {
         {".var/app/org.mozilla.firefox-old/a", OTHER, OTHER},
         {".config/vivaldi2/Default/Cookies", OTHER, OTHER},
         {".librewolf-old/key4.db", OTHER, OTHER},
+        // Session 10 expanded STARTUP, E_sys plugin, NMH-before-BROWSER, Python .pth, & toolchain RCs
+        {".local/share/applications/evil.desktop", OTHER, STARTUP},
+        {".local/share/applications/mimeapps.list", OTHER, STARTUP},
+        {".config/mimeapps.list", OTHER, STARTUP},
+        {".config/systemd/user-generators/gen", OTHER, STARTUP},
+        {".local/share/systemd/user-generators/gen", OTHER, STARTUP},
+        {".config/fish/conf.d/evil.fish", OTHER, STARTUP},
+        {".config/fish/functions/ls.fish", OTHER, STARTUP},
+        {".gitconfig", OTHER, STARTUP},
+        {".config/git/config", OTHER, STARTUP},
+        {".config/git", OTHER, STARTUP},
+        {".local/lib/python3.12/site-packages/evil.pth", OTHER, STARTUP},
+        {".local/lib/python3.14t/site-packages/a.pth", OTHER, STARTUP},
+        {".local/lib/python3.12/site-packages/sitecustomize.py", OTHER, STARTUP},
+        {".local/lib/python3.12/site-packages/usercustomize.py", OTHER, STARTUP},
+        // Normal pip install --user .py/.so and nested .pth must remain allowed (0% FP)
+        {".local/lib/python3.12/site-packages/requests.py", OTHER, OTHER},
+        {".local/lib/python3.12/site-packages/_numpy.cpython-312.so", OTHER, OTHER},
+        {".local/lib/python3.12/site-packages/mypkg/nested.pth", OTHER, OTHER},
+        {".local/lib/python3.12/site-packages/evil.pth.bak", OTHER, OTHER},
+        // NativeMessagingHosts checked BEFORE BROWSER on write (even --browser cannot write!)
+        {".mozilla/native-messaging-hosts/evil.json", OTHER, STARTUP},
+        {".librewolf/native-messaging-hosts/evil.json", BROWSER, STARTUP},
+        {".config/chromium/NativeMessagingHosts/evil.json", BROWSER, STARTUP},
+        {".config/google-chrome/NativeMessagingHosts/evil.json", BROWSER, STARTUP},
+        {".config/BraveSoftware/Brave-Browser/NativeMessagingHosts/evil.json", BROWSER, STARTUP},
+        {".config/vivaldi/NativeMessagingHosts/evil.json", BROWSER, STARTUP},
+        {".config/microsoft-edge/NativeMessagingHosts/evil.json", BROWSER, STARTUP},
+        {"snap/firefox/common/.mozilla/native-messaging-hosts/evil.json", OTHER, STARTUP},
+        {"snap/chromium/common/chromium/NativeMessagingHosts/evil.json", BROWSER, STARTUP},
+        // Podman Quadlets, GNOME Shell extensions, dconf
+        {".config/containers/systemd/evil.container", OTHER, STARTUP},
+        {".config/containers", OTHER, STARTUP},
+        {".config/containers/storage.conf", OTHER, OTHER},
+        {".local/share/gnome-shell/extensions/evil@x/extension.js", OTHER, STARTUP},
+        {".local/share/gnome-shell", OTHER, STARTUP},
+        {".local/share/gnome-shell/application_state", OTHER, OTHER},
+        {".config/dconf/user", OTHER, STARTUP},
+        // Toolchain RCs & cargo credentials
+        {".cargo/credentials.toml", DEVELOPER, DEVELOPER},
+        {".cargo/credentials", DEVELOPER, DEVELOPER},
+        {".cargo/config.toml", OTHER, STARTUP},
+        {".cargo/config", OTHER, STARTUP},
+        {".cargo", OTHER, STARTUP},
+        {".cargo/bin/rustc", OTHER, OTHER},
+        {".cargo/registry/cache/crate.crate", OTHER, OTHER},
+        {".config/pip/pip.conf", OTHER, STARTUP},
+        {".config/pip", OTHER, STARTUP},
+        {".pip/pip.conf", OTHER, STARTUP},
+        {".pip", OTHER, STARTUP},
+        {".config/uv/uv.toml", OTHER, STARTUP},
+        {".config/uv", OTHER, STARTUP},
+        {".yarnrc.yml", OTHER, STARTUP},
+        {".config/Code/User/tasks.json", OTHER, STARTUP},
     };
     struct policy legacy = rule;
     legacy.core = 0;
@@ -431,6 +495,28 @@ static void scoped_paths(void) {
         assert(classify(&rule, path, 0, 1) == cases[i].write);
         assert(classify(&rule, path, 1, 0) == OTHER);
         assert(classify(&legacy, path, 0, 1) == OTHER);
+    }
+    // RC-11: Long valid Linux *.pth filenames (128..255 bytes) MUST classify as STARTUP,
+    // while long ordinary *.py filenames remain OTHER.
+    {
+        char long_pth[512];
+        char name128[129];
+        memset(name128, 'a', 124);
+        memcpy(name128 + 124, ".pth", 5);
+        snprintf(long_pth, sizeof(long_pth), "%s.local/lib/python3.11/site-packages/%s", rule.home, name128);
+        assert(classify(&rule, long_pth, 0, 0) == OTHER);
+        assert(classify(&rule, long_pth, 0, 1) == STARTUP);
+
+        char name255[256];
+        memset(name255, 'b', 251);
+        memcpy(name255 + 251, ".pth", 5);
+        snprintf(long_pth, sizeof(long_pth), "%s.local/lib/python3.11/site-packages/%s", rule.home, name255);
+        assert(classify(&rule, long_pth, 0, 1) == STARTUP);
+
+        memset(name255, 'c', 252);
+        memcpy(name255 + 252, ".py", 4);
+        snprintf(long_pth, sizeof(long_pth), "%s.local/lib/python3.11/site-packages/%s", rule.home, name255);
+        assert(classify(&rule, long_pth, 0, 1) == OTHER);
     }
     __u32 rights = SCOPE_BIT(BROWSER) | SCOPE_BIT(DEVELOPER) | SCOPE_BIT(CLOUD) | SCOPE_BIT(STARTUP);
     assert(!missing_scope(CONFIG_PARENT, rights));

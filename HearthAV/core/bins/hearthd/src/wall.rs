@@ -153,6 +153,7 @@ pub(super) struct Wall {
     accounts: BTreeMap<u32, Account>,
     correlation: Correlation,
     responses: Responses,
+    proc_lineages: BTreeMap<(u32, u32, u64), u64>,
     roster: Roster,
     roster_digest: String,
     pins: Vec<neighbors::Pin>,
@@ -336,6 +337,7 @@ impl Wall {
         self.responses = Responses::default();
         self.correlation = Correlation::default();
         if next == WallMode::Off {
+            self.proc_lineages.clear();
             self.engine = None;
             self.inbound = None;
             self.inbound_power_checked = None;
@@ -367,6 +369,72 @@ impl Wall {
         Ok(())
     }
 
+    /// Resolve the HearthWall kernel lineage (`start ^ (pid << 32)` or inherited root)
+    /// for `(uid, pid, start)` so reverse `Mesh -> Wall` cues match both the process and
+    /// its forked children (`RC-02`).
+    pub(super) fn kernel_lineage_for(&self, uid: u32, pid: u32, start: u64) -> u64 {
+        if pid > 0 && start > 0 {
+            if let Some(&lin) = self.proc_lineages.get(&(uid, pid, start)) {
+                return lin;
+            }
+            return start ^ (u64::from(pid) << 32);
+        }
+        0
+    }
+
+    /// Rewrite `WallEgressScrutiny` / `WallEgressHold` cues emitted from a `hearth-fusion`
+    /// `Card` so they carry the HearthWall kernel root lineage instead of `Graph::serial`.
+    pub(super) fn remap_fusion_cues_for_wall(
+        &self,
+        uid: u32,
+        pid: u32,
+        start: u64,
+        card_lineage: u64,
+        verdict: &mut hearth_fusion::mesh::MeshVerdict,
+    ) -> u64 {
+        let wall_lineage = self.kernel_lineage_for(uid, pid, start);
+        if wall_lineage == 0 {
+            return card_lineage;
+        }
+        for cue in &mut verdict.cues {
+            if matches!(
+                cue.kind,
+                hearth_fusion::mesh::CueKind::WallEgressScrutiny
+                    | hearth_fusion::mesh::CueKind::WallEgressHold
+            ) && (cue.target_lineage == 0 || cue.target_lineage == card_lineage)
+            {
+                cue.target_lineage = wall_lineage;
+            }
+        }
+        wall_lineage
+    }
+
+    fn track_event_lineage(&mut self, e: &Event) {
+        if e.reason != hearth_abi::Reason::None || e.pid == 0 || e.start == 0 {
+            return;
+        }
+        let key = (e.uid, e.pid, e.start);
+        if e.kind == Kind::Exit {
+            self.proc_lineages.remove(&key);
+            return;
+        }
+        if self.proc_lineages.contains_key(&key) {
+            return;
+        }
+        let lin = if matches!(e.kind, Kind::Fork | Kind::Exec) && e.ppid > 0 && e.pstart > 0 {
+            self.proc_lineages
+                .get(&(e.uid, e.ppid, e.pstart))
+                .copied()
+                .unwrap_or_else(|| e.start ^ (u64::from(e.pid) << 32))
+        } else {
+            e.start ^ (u64::from(e.pid) << 32)
+        };
+        if self.proc_lineages.len() >= 4096 {
+            self.proc_lineages.pop_first();
+        }
+        self.proc_lineages.insert(key, lin);
+    }
+
     pub(super) fn apply_mesh_scrutiny(&mut self, uid: u32, pid: u32, lineage: u64, now_ns: u64) {
         if let Some(engine) = &mut self.engine {
             engine.apply_mesh_scrutiny(uid, pid, lineage, now_ns);
@@ -389,6 +457,88 @@ impl Wall {
         if let Some(engine) = &mut self.engine {
             engine.apply_mesh_watch_ioc(peer_hash, now_ns);
         }
+    }
+
+    /// Map a `hearth_wall::Decision` to a calibrated orthogonal `HearthMesh`
+    /// `(Plane, Tactic, e_value)` signal ready for `service.rs` closed-loop fusion.
+    ///
+    /// Anti-echo invariant: `wall.mesh_egress_hold` / `wall.mesh_egress_scrutiny`
+    /// return `None` so Mesh cues never loop back into Mesh as fresh evidence.
+    pub(super) fn mesh_signal_for_decision(
+        d: &Decision,
+    ) -> Option<(hearth_fusion::mesh::Plane, hearth_fusion::mesh::Tactic, f64)> {
+        use hearth_fusion::mesh::{Plane, Tactic};
+        if matches!(d.rule, "wall.mesh_egress_hold" | "wall.mesh_egress_scrutiny") {
+            return None;
+        }
+        if d.rule == "wall.mesh_watch_ioc" {
+            return None;
+        }
+        if d.rule.starts_with("wall.inbound.") {
+            return Some((Plane::Network, Tactic::InitialAccess, 5.2));
+        }
+        if d.rule == "wall.agentic_turn_taking"
+            || d.factors.contains(&"wall.agentic_turn_taking")
+        {
+            let e_val = if d.factors.len() > 1 || d.score >= 50 {
+                4.2
+            } else {
+                4.0
+            };
+            return Some((Plane::Network, Tactic::ExfilC2, e_val));
+        }
+        match d.rule {
+            "wall.blocked" | "wall.isolated" => Some((Plane::Network, Tactic::ExfilC2, 5.2)),
+            "wall.asymmetric_egress" | "wall.sustained_egress" | "wall.dns_tunnel" => {
+                Some((Plane::Network, Tactic::ExfilC2, 4.5))
+            }
+            "wall.interactive_cadence"
+            | "wall.periodic_egress"
+            | "wall.multi_destination_cadence" => Some((Plane::Network, Tactic::ExfilC2, 3.6)),
+            "wall.private_network_fanout" | "wall.admin_service" | "wall.control_plane" => {
+                Some((Plane::Network, Tactic::Lateral, 4.0))
+            }
+            "wall.cloud_metadata" => Some((Plane::Network, Tactic::Credential, 4.8)),
+            "wall.ssh_on_web"
+            | "wall.tls_on_ssh"
+            | "wall.tls_stack_mismatch"
+            | "wall.ssh_stack_mismatch"
+            | "wall.covert_protocol" => Some((Plane::Network, Tactic::DefenseEvasion, 3.8)),
+            _ => None,
+        }
+    }
+
+    /// Construct a zero-PII `MeshObservation` from a `hearth_wall::Decision` for
+    /// `MeshEngine::ingest`, preserving the exact mapped `(Plane, Tactic)` and
+    /// `d.cookie`-salted `cause_key` (`RC-02`).
+    pub(super) fn mesh_observation_for_decision(
+        d: &Decision,
+    ) -> Option<hearth_fusion::mesh::MeshObservation> {
+        let (plane, tactic, e_value) = Self::mesh_signal_for_decision(d)?;
+        let salt = if d.cookie != 0 {
+            d.cookie
+        } else {
+            d.ts / SECOND
+        };
+        let cause_key = salt ^ ((d.pid as u64) << 32) ^ 0x5741_4c4c;
+        let edge_kind = if d.rule.starts_with("wall.inbound.") {
+            hearth_fusion::mesh::EdgeKind::InboundSrv
+        } else {
+            hearth_fusion::mesh::EdgeKind::None
+        };
+        Some(hearth_fusion::mesh::MeshObservation {
+            ts_ns: d.ts,
+            plane,
+            tactic,
+            e_value,
+            pid: d.pid,
+            start_ns: d.start,
+            lineage_id: d.lineage,
+            cause_key,
+            edge_kind,
+            independent_physical: true,
+            ..Default::default()
+        })
     }
 
     /// Parse and apply a compact (`<= 512 B`) authenticated desktop `wall-cues`
@@ -796,6 +946,7 @@ impl Wall {
         if e.ts < self.since {
             return (Hints::default(), None);
         }
+        self.track_event_lineage(&e);
         if let Some(engine) = &mut self.engine {
             self.correlation.event(&e);
             let resolved_package =
@@ -1093,7 +1244,13 @@ impl Host {
         Ok(d.level.min(Level::Sever))
     }
 
-    fn publish_wall(&mut self, d: Decision, limiter: &mut LedgerLimiter) -> Result<bool> {
+    fn publish_wall(
+        &mut self,
+        d: Decision,
+        limiter: &mut LedgerLimiter,
+        mesh: &mut hearth_fusion::mesh::MeshEngine,
+        pipeline: &mut hearth_fusion::Pipeline,
+    ) -> Result<bool> {
         if !self.clients.contains_key(&d.uid) {
             return Ok(false);
         }
@@ -1124,6 +1281,33 @@ impl Host {
         } else {
             self.record_ledger_limited(limiter, d.uid, rule, record)
         };
+        if let Some(obs) = Wall::mesh_observation_for_decision(&d) {
+            let mesh_verdict = mesh.ingest(&obs);
+            let cue_ts = if d.ts > 0 { d.ts } else { now() };
+            self.dispatch_mesh_cues(pipeline, Some(d.uid), d.lineage, &mesh_verdict, cue_ts);
+            if (mesh_verdict.response_level >= 3
+                || mesh_verdict.rule_id == "mesh.esys_advisory_only")
+                && self.clients.contains_key(&d.uid)
+            {
+                dirty |= self.record_ledger_limited(
+                    limiter,
+                    d.uid,
+                    mesh_verdict.rule_id,
+                    json!({
+                        "uid": d.uid,
+                        "pid": d.pid,
+                        "lineage": d.lineage,
+                        "wall_rule": d.rule,
+                        "level": mesh_verdict.response_level,
+                        "planes_mask": mesh_verdict.active_planes_mask,
+                        "tactics": mesh_verdict.tactic_count
+                    }),
+                );
+                if let Some(client) = self.clients.get_mut(&d.uid) {
+                    client.push(mesh_verdict.rule_id, d.pid);
+                }
+            }
+        }
         if self.wall.correlation.warning(d.uid, d.pid, d.start, d.ts) {
             dirty |= self.gate_warning(d.uid, d.pid, limiter);
         }
@@ -1134,6 +1318,8 @@ impl Host {
         &mut self,
         samples: Vec<WallSample>,
         limiter: &mut LedgerLimiter,
+        mesh: &mut hearth_fusion::mesh::MeshEngine,
+        pipeline: &mut hearth_fusion::Pipeline,
     ) -> Result<bool> {
         if self.wall.engine.is_none() {
             return Ok(false);
@@ -1159,10 +1345,10 @@ impl Host {
         }
         let mut dirty = false;
         while let Some(d) = self.wall.engine.as_mut().and_then(Engine::pop) {
-            dirty |= self.publish_wall(d, limiter)?;
+            dirty |= self.publish_wall(d, limiter, mesh, pipeline)?;
         }
         for d in inbound_decisions {
-            dirty |= self.publish_wall(d, limiter)?;
+            dirty |= self.publish_wall(d, limiter, mesh, pipeline)?;
         }
         Ok(dirty)
     }
@@ -1368,3 +1554,383 @@ impl Host {
 #[cfg(test)]
 #[path = "wall/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod turn_taking_mesh_bridge_tests {
+    use super::*;
+    use hearth_fusion::mesh::{MeshEngine, MeshMode, MeshObservation, MeshPower, Plane, Tactic};
+
+    fn make_decision(rule: &'static str, score: u8, factors: Vec<&'static str>) -> Decision {
+        Decision {
+            uid: 1000,
+            pid: 4242,
+            start: 12345,
+            ts: 50 * SECOND,
+            cgroup: 9,
+            lineage: 0xABCD_1234,
+            zone_id: 0,
+            taint_flags: 0,
+            cookie: 8888,
+            target: None,
+            level: Level::Observe,
+            proposed: Level::Observe,
+            rule,
+            factors,
+            score,
+        }
+    }
+
+    #[test]
+    fn wall_turn_taking_mesh_signal_is_solo_r1_and_corroborated_r3() {
+        let d = make_decision(
+            "wall.agentic_turn_taking",
+            36,
+            vec!["wall.agentic_turn_taking"],
+        );
+        let Some((plane, tactic, e_val)) = Wall::mesh_signal_for_decision(&d) else {
+            panic!("expected mesh signal for wall.agentic_turn_taking");
+        };
+        assert_eq!(plane, Plane::Network);
+        assert_eq!(tactic, Tactic::ExfilC2);
+        assert!((3.8..=4.2).contains(&e_val), "unexpected e_val={e_val}");
+
+        // Anti-echo: Mesh cue decisions must never feed back into Mesh.
+        let hold = make_decision("wall.mesh_egress_hold", 60, vec!["wall.mesh_egress_hold"]);
+        assert!(Wall::mesh_signal_for_decision(&hold).is_none());
+        let scrut = make_decision(
+            "wall.mesh_egress_scrutiny",
+            24,
+            vec!["wall.mesh_egress_scrutiny"],
+        );
+        assert!(Wall::mesh_signal_for_decision(&scrut).is_none());
+
+        // Solo turn-taking in MeshEngine stays advisory (R1, zero containment).
+        let mut mesh = MeshEngine::new(MeshMode::Adaptive, MeshPower::AcPower);
+        let Some(obs) = Wall::mesh_observation_for_decision(&d) else {
+            panic!("expected MeshObservation");
+        };
+        let v_solo = mesh.ingest(&obs);
+        assert!(
+            v_solo.response_level <= 1,
+            "solo agentic turn-taking must stay <= R1, got R{}",
+            v_solo.response_level
+        );
+
+        // Corroborated with an independent host plane (Kernel credential read + execution) -> R3!
+        let host_obs = MeshObservation {
+            ts_ns: d.ts + 2 * SECOND,
+            plane: Plane::Kernel,
+            tactic: Tactic::Credential,
+            e_value: 10.0,
+            pid: d.pid,
+            start_ns: d.start,
+            lineage_id: d.lineage,
+            cause_key: 0xDEAD_BEEF,
+            independent_physical: true,
+            ..Default::default()
+        };
+        let v_corr = mesh.ingest(&host_obs);
+        assert!(
+            v_corr.response_level >= 3,
+            "corroborated turn-taking + host plane must reach >= R3, got R{}",
+            v_corr.response_level
+        );
+    }
+
+    #[test]
+    fn rc02_e2e_pipeline_card_and_wall_decision_fuse_and_propagate_cues() {
+        use hearth_abi::{Class, Kind, WallSample};
+        use hearth_fusion::mesh::{CueCommand, CueKind, MeshVerdict};
+        use std::net::Ipv4Addr;
+
+        struct FrameSpec {
+            ts: u64,
+            start: u64,
+            pstart: u64,
+            ino: u64,
+            pid: u32,
+            ppid: u32,
+            kind: Kind,
+            class: Class,
+            uid: u32,
+            remote_v4: Option<([u8; 4], u16, u8)>,
+        }
+
+        fn encode_event_frame(sp: FrameSpec) -> [u8; 128] {
+            let mut f = [0u8; 128];
+            let put_u64 = |buf: &mut [u8; 128], off: usize, v: u64| {
+                if let Some(d) = buf.get_mut(off..off + 8) {
+                    d.copy_from_slice(&v.to_le_bytes());
+                }
+            };
+            let put_u32 = |buf: &mut [u8; 128], off: usize, v: u32| {
+                if let Some(d) = buf.get_mut(off..off + 4) {
+                    d.copy_from_slice(&v.to_le_bytes());
+                }
+            };
+            put_u64(&mut f, 0, sp.ts);
+            put_u64(&mut f, 8, sp.start);
+            put_u64(&mut f, 16, sp.pstart);
+            put_u64(&mut f, 24, 99); // cgroup
+            put_u64(&mut f, 32, sp.ino);
+            put_u64(&mut f, 40, 0); // count (must be 0 for process frames)
+            put_u32(&mut f, 48, sp.pid);
+            put_u32(&mut f, 52, sp.ppid);
+            put_u32(&mut f, 56, 1); // dev
+            put_u32(&mut f, 60, sp.kind as u32);
+            put_u32(&mut f, 64, sp.class as u32);
+            put_u32(&mut f, 68, sp.uid);
+            if let Some(d) = f.get_mut(72..79) {
+                d.copy_from_slice(b"python3");
+            }
+            put_u32(&mut f, 88, 1); // generation
+            put_u32(&mut f, 96, hearth_abi::INTERPRETER); // taint_flags
+            if let Some((ip, port, proto)) = sp.remote_v4 {
+                if let Some(d) = f.get_mut(104..108) {
+                    d.copy_from_slice(&ip);
+                }
+                if let Some(d) = f.get_mut(120..122) {
+                    d.copy_from_slice(&port.to_le_bytes());
+                }
+                if let Some(b) = f.get_mut(122) {
+                    *b = 2; // AF_INET
+                }
+                if let Some(b) = f.get_mut(123) {
+                    *b = proto;
+                }
+            }
+            f
+        }
+
+        let uid = 1000u32;
+        let pid = 51_234u32;
+        let start = 88_000_000_000u64;
+        let t0 = 100 * SECOND;
+
+        // 1. Feed real events through real `hearth_fusion::Pipeline` -> produces Card with Graph::serial lineage
+        let mut pipeline = hearth_fusion::Pipeline::default();
+        let f_exec = encode_event_frame(FrameSpec {
+            ts: t0,
+            start,
+            pstart: 1,
+            ino: 700,
+            pid,
+            ppid: 1,
+            kind: Kind::Exec,
+            class: Class::UserExec,
+            uid,
+            remote_v4: None,
+        });
+        let f_cred = encode_event_frame(FrameSpec {
+            ts: t0 + SECOND,
+            start,
+            pstart: 1,
+            ino: 701,
+            pid,
+            ppid: 1,
+            kind: Kind::Open,
+            class: Class::Credential,
+            uid,
+            remote_v4: None,
+        });
+        let f_conn = encode_event_frame(FrameSpec {
+            ts: t0 + 2 * SECOND,
+            start,
+            pstart: 1,
+            ino: 0,
+            pid,
+            ppid: 1,
+            kind: Kind::Connect,
+            class: Class::Tcp,
+            uid,
+            remote_v4: Some(([198, 51, 100, 77], 443, 6)),
+        });
+        assert!(pipeline.feed(&f_exec).is_ok());
+        assert!(pipeline.feed(&f_cred).is_ok());
+        let cards = pipeline.feed(&f_conn).unwrap_or_default();
+        let Some(cred_card) = cards
+            .iter()
+            .find(|c| c.rule == "sensor.credential_egress")
+            .cloned()
+        else {
+            panic!("expected real Pipeline sensor.credential_egress card");
+        };
+
+        // 2. Feed real Event + WallSample turns for exact same `(pid, start)` into real `hearth_wall::Engine`
+        let mut wall_engine = Engine::new(Mode::Autonomous);
+        if let Ok(e_exec) = Event::parse(&f_exec) {
+            wall_engine.exec_provenance(&e_exec, "/usr/bin/python3");
+            wall_engine.event(&e_exec);
+        }
+        let mut s = WallSample {
+            ts: t0 + 3 * SECOND,
+            start,
+            cgroup: 99,
+            cookie: 90_001,
+            ino: 700,
+            dev: 1,
+            generation: 1,
+            uid,
+            pid,
+            zone_id: 0,
+            taint_flags: hearth_abi::INTERPRETER,
+            lineage: start ^ (u64::from(pid) << 32),
+            local: Ipv4Addr::new(10, 0, 0, 2).into(),
+            remote: Ipv4Addr::new(198, 51, 100, 77).into(),
+            local_port: 45_000,
+            port: 443,
+            protocol: 6,
+            tcp_flags: 0x18,
+            ingress: false,
+            seq: 1000,
+            payload_len: 1200,
+            payload: Vec::new(),
+        };
+        let mut tx_seq = 1000u32;
+        let mut rx_seq = 5000u32;
+        for turn in 0..6u32 {
+            s.ts += 600_000_000;
+            s.ingress = false;
+            s.seq = tx_seq;
+            s.payload_len = 1200 + turn * 800;
+            wall_engine.sample(&s);
+            tx_seq = tx_seq.wrapping_add(s.payload_len);
+
+            s.ts += 900_000_000;
+            s.ingress = true;
+            s.seq = rx_seq;
+            s.payload_len = 700 + turn * 300;
+            wall_engine.sample(&s);
+            rx_seq = rx_seq.wrapping_add(s.payload_len);
+        }
+        let mut wall_dec: Option<Decision> = None;
+        while let Some(d) = wall_engine.pop() {
+            if d.rule == "wall.agentic_turn_taking" {
+                wall_dec = Some(d);
+            }
+        }
+        let Some(d) = wall_dec else {
+            panic!("expected real Wall wall.agentic_turn_taking decision");
+        };
+
+        // Confirm genuine split-brain lineage IDs: Graph::serial (1) vs start^(pid<<32)!
+        assert_ne!(cred_card.lineage, d.lineage);
+        assert_eq!(cred_card.pid, d.pid);
+        assert_eq!(cred_card.start, d.start);
+
+        // 3. Feed BOTH into MeshEngine -> MUST fuse to >= R3!
+        let mut mesh = MeshEngine::new(MeshMode::Adaptive, MeshPower::AcPower);
+        let v_host = mesh.ingest_fusion_card_with_path(&cred_card, None);
+        assert!(v_host.response_level <= 2);
+        let Some(wall_obs) = Wall::mesh_observation_for_decision(&d) else {
+            panic!("expected MeshObservation for real Wall decision");
+        };
+        assert_eq!(wall_obs.tactic, Tactic::ExfilC2);
+        let v_fused = mesh.ingest(&wall_obs);
+        assert!(
+            v_fused.response_level >= 3,
+            "RC-02 e2e Pipeline Card + Wall Decision must fuse to >= R3, got R{}",
+            v_fused.response_level
+        );
+
+        // 4. Verify Wall::mesh_observation_for_decision preserves exact tactics (no tactic erasure!)
+        let meta_obs = Wall::mesh_observation_for_decision(&make_decision(
+            "wall.cloud_metadata",
+            48,
+            vec!["wall.cloud_metadata"],
+        ));
+        assert_eq!(meta_obs.map(|o| o.tactic), Some(Tactic::Credential));
+        let fan_obs = Wall::mesh_observation_for_decision(&make_decision(
+            "wall.private_network_fanout",
+            37,
+            vec!["wall.private_network_fanout"],
+        ));
+        assert_eq!(fan_obs.map(|o| o.tactic), Some(Tactic::Lateral));
+        let ssh_obs = Wall::mesh_observation_for_decision(&make_decision(
+            "wall.ssh_on_web",
+            36,
+            vec!["wall.ssh_on_web"],
+        ));
+        assert_eq!(ssh_obs.map(|o| o.tactic), Some(Tactic::DefenseEvasion));
+
+        // 5. Verify reverse Mesh -> Wall cue propagation matches BOTH parent PID and forked child!
+        let mut wall = Wall::for_mesh_test();
+        let child_pid = 51_235u32;
+        let child_start = 89_000_000_000u64;
+        if let Ok(e_p) = Event::parse(&f_exec) {
+            wall.track_event_lineage(&e_p);
+            if let Some(eng) = &mut wall.engine {
+                eng.exec_provenance(&e_p, "/usr/bin/python3");
+                eng.event(&e_p);
+            }
+        }
+        let f_fork = encode_event_frame(FrameSpec {
+            ts: t0 + 4 * SECOND,
+            start: child_start,
+            pstart: start,
+            ino: 700,
+            pid: child_pid,
+            ppid: pid,
+            kind: Kind::Fork,
+            class: Class::Other,
+            uid,
+            remote_v4: None,
+        });
+        if let Ok(e_c) = Event::parse(&f_fork) {
+            wall.track_event_lineage(&e_c);
+            if let Some(eng) = &mut wall.engine {
+                eng.event(&e_c);
+            }
+        }
+        let mut cue_verdict = MeshVerdict {
+            cues: vec![CueCommand {
+                kind: CueKind::WallEgressHold,
+                target_pid: pid,
+                target_lineage: cred_card.lineage, // Graph::serial (1)!
+                target_artifact: 0,
+                target_peer: 0,
+                ts_ns: t0 + 5 * SECOND,
+                origin_plane: Plane::Immune,
+                cue_seq: 1,
+                coalesced: false,
+            }],
+            ..Default::default()
+        };
+        let wall_lin = wall.remap_fusion_cues_for_wall(
+            uid,
+            pid,
+            start,
+            cred_card.lineage,
+            &mut cue_verdict,
+        );
+        let expected_kernel_lin = start ^ (u64::from(pid) << 32);
+        assert_eq!(wall_lin, expected_kernel_lin);
+        assert_eq!(
+            cue_verdict.cues.first().map(|c| c.target_lineage),
+            Some(expected_kernel_lin)
+        );
+        wall.apply_mesh_egress_hold(uid, pid, wall_lin, t0 + 5 * SECOND);
+
+        // Child process connecting outbound now inherits parent's kernel lineage and triggers hold!
+        let mut child_sample = s.clone();
+        child_sample.pid = child_pid;
+        child_sample.start = child_start;
+        child_sample.lineage = expected_kernel_lin;
+        child_sample.ts = t0 + 6 * SECOND;
+        child_sample.ingress = false;
+        child_sample.payload_len = 512;
+        if let Some(eng) = &mut wall.engine {
+            eng.sample(&child_sample);
+            let mut saw_hold = false;
+            while let Some(cd) = eng.pop() {
+                if cd.pid == child_pid && cd.factors.contains(&"wall.mesh_egress_hold") {
+                    saw_hold = true;
+                }
+            }
+            assert!(
+                saw_hold,
+                "reverse Mesh->Wall egress hold cue must match forked child via kernel lineage"
+            );
+        }
+    }
+}

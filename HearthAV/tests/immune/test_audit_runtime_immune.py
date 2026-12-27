@@ -535,7 +535,10 @@ class TestAUD016And017And038Immune(unittest.TestCase):
             self.assertTrue(cb1.is_open)
             cb2 = hearth_immune.AutonomyCircuitBreaker(ledger=al)
             self.assertTrue(cb2.is_open)
-            cb2.reset("user")
+            with self.assertRaises(PermissionError):
+                cb2.reset("user")
+            self.assertTrue(cb2.is_open)
+            cb2.reset("user", authorized=True)
             self.assertFalse(hearth_immune.AutonomyCircuitBreaker(ledger=al).is_open)
 
             # Tail deletion MUST be caught by verify_chain()

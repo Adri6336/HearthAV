@@ -1907,17 +1907,27 @@ pub(super) fn run() -> Result<()> {
                     );
                 }
                 if !(has_primary_card && c.rule == "fusion.major") {
-                    let mesh_verdict =
+                    let mut mesh_verdict =
                         mesh.ingest_fusion_card_with_path(&c, verified_pkg_path.as_deref());
+                    let cue_lineage = host.wall.remap_fusion_cues_for_wall(
+                        c.uid,
+                        c.pid,
+                        c.start,
+                        c.lineage,
+                        &mut mesh_verdict,
+                    );
                     let cue_ts = if c.ts > 0 { c.ts } else { now() };
                     host.dispatch_mesh_cues(
                         &mut pipeline,
                         Some(c.uid),
-                        c.lineage,
+                        cue_lineage,
                         &mesh_verdict,
                         cue_ts,
                     );
-                    if mesh_verdict.response_level >= 3 && host.clients.contains_key(&c.uid) {
+                    if (mesh_verdict.response_level >= 3
+                        || mesh_verdict.rule_id == "mesh.esys_advisory_only")
+                        && host.clients.contains_key(&c.uid)
+                    {
                         dirty |= host.record_ledger_limited(
                             &mut ledger_limiter,
                             c.uid,
@@ -1998,7 +2008,7 @@ pub(super) fn run() -> Result<()> {
                 }
             }
         }
-        dirty |= host.run_wall(samples, &mut ledger_limiter)?;
+        dirty |= host.run_wall(samples, &mut ledger_limiter, &mut mesh, &mut pipeline)?;
         dirty |= host.run_wall_xdp(xdp_samples, &mut ledger_limiter)?;
         host.signal_gate_health();
     }

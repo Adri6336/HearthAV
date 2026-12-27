@@ -90,6 +90,11 @@ class SettingsPageMixin:
             status = self.coverage = Gtk.Expander(label="Technical details and coverage")
             status.add(grid)
             put(page, status)
+            try:
+                import desktop_authority
+                put(page, desktop_authority.build_authority_card(self))
+            except Exception:
+                pass
         if not editable:
             return
         for key, title, desc in settings:

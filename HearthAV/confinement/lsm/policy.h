@@ -106,6 +106,12 @@ static __always_inline int is_quarantine_path(const struct policy *rule, const c
 
 static __always_inline int is_hearth_state_secret(const char *h) {
     switch (h[0]) {
+    case 'a':
+        return EXACT(h, "authority.json") || EXACT(h, "authority-state.json") ||
+            EXACT(h, "authority.lock") || STARTS(h, "authority.json.") ||
+            STARTS(h, "authority-state.json.");
+    case '.':
+        return STARTS(h, ".auth-");
     case 'q':
         return TREE(h, "quarantine");
     case 'i':
@@ -135,6 +141,51 @@ static __always_inline int is_hearth_state_secret(const char *h) {
     default:
         return 0;
     }
+}
+
+// Surgical write-protection for `.local/lib/python*/site-packages/{*.pth,sitecustomize.py,usercustomize.py}`.
+// Input `p` starts immediately after `.local/lib/python`. Never blocks ordinary `.py`/`.so`
+// packages installed via `pip install --user`.
+static __always_inline int is_python_site_persist(const char *p) {
+    __u32 slash = 0;
+    int found = 0;
+#ifdef __bpf__
+#pragma clang loop unroll(disable)
+#endif
+    for (__u32 i = 0; i < 8; i++) {
+        char c = p[i];
+        if (c == '/') {
+            slash = i;
+            found = 1;
+            break;
+        }
+        if (!c) return 0;
+        if (!((c >= '0' && c <= '9') || c == '.' || c == 't')) return 0;
+    }
+    if (!found) return 0;
+    const char *sp = p + slash + 1;
+    if (!STARTS(sp, "site-packages/")) return 0;
+    const char *leaf = sp + 14;
+    if (!leaf[0]) return 0;
+    if (EXACT(leaf, "sitecustomize.py") || EXACT(leaf, "usercustomize.py"))
+        return 1;
+    char w0 = 0, w1 = 0, w2 = 0, w3 = 0;
+    __u32 len = 0;
+#ifdef __bpf__
+#pragma clang loop unroll(disable)
+#endif
+    for (__u32 i = 0; i < 256; i++) {
+        char c = leaf[i];
+        if (c == '/') return 0;
+        if (!c)
+            return len >= 4 && w0 == '.' && w1 == 'p' && w2 == 't' && w3 == 'h';
+        w0 = w1;
+        w1 = w2;
+        w2 = w3;
+        w3 = c;
+        len++;
+    }
+    return 1;
 }
 
 static __always_inline int classify_access(const struct policy *rule, const char *path,
@@ -169,34 +220,94 @@ static __always_inline int classify_access(const struct policy *rule, const char
     if (TREE(rel, ".gnupg")) return GNUPG;
     if (TREE(rel, ".aws") || TREE(rel, ".kube") || TREE(rel, ".azure")) return CLOUD;
     if (EXACT(rel, ".git-credentials") || EXACT(rel, ".netrc") || EXACT(rel, ".npmrc") ||
-        EXACT(rel, ".pypirc") || EXACT(rel, ".docker/config.json"))
+        EXACT(rel, ".pypirc") || EXACT(rel, ".docker/config.json") ||
+        EXACT(rel, ".cargo/credentials.toml") || EXACT(rel, ".cargo/credentials"))
         return DEVELOPER;
+    // Native Messaging Hosts MUST be checked BEFORE BROWSER scope so --browser grants
+    // cannot write browser-launched persistence manifests.
+    if (writing && (TREE(rel, ".mozilla/native-messaging-hosts") ||
+                    TREE(rel, ".librewolf/native-messaging-hosts")))
+        return STARTUP;
     if (TREE(rel, ".mozilla/firefox") || TREE(rel, ".librewolf")) return BROWSER;
-    // Group mutually exclusive subtree prefixes so the BPF verifier prunes
-    // unrelated branches and keeps instruction complexity bounded.
+    // O(1) first-char dispatch under `.config/` keeps BPF verifier states & stack tiny.
     if (STARTS(rel, ".config/")) {
         const char *sub = rel + 8;
-        if (TREE(sub, "gcloud")) return CLOUD;
-        if (TREE(sub, "gh")) return DEVELOPER;
-        if (TREE(sub, "chromium") || TREE(sub, "google-chrome") ||
-            TREE(sub, "BraveSoftware/Brave-Browser") ||
-            TREE(sub, "vivaldi") || TREE(sub, "microsoft-edge"))
-            return BROWSER;
-        if (writing) {
-            if (TREE(sub, "autostart") || TREE(sub, "systemd/user") ||
-                TREE(sub, "environment.d") ||
-                EXACT(sub, "fish/config.fish") ||
-                EXACT(sub, "Code/User/mcp.json"))
+        switch (sub[0]) {
+        case 'g':
+            if (TREE(sub, "gcloud")) return CLOUD;
+            if (TREE(sub, "gh")) return DEVELOPER;
+            if (STARTS(sub, "google-chrome")) {
+                if (writing && TREE(sub, "google-chrome/NativeMessagingHosts")) return STARTUP;
+                if (TREE(sub, "google-chrome")) return BROWSER;
+            }
+            if (writing && (EXACT(sub, "git/config") || EXACT(sub, "git"))) return STARTUP;
+            return OTHER;
+        case 'c':
+            if (STARTS(sub, "chromium")) {
+                if (writing && TREE(sub, "chromium/NativeMessagingHosts")) return STARTUP;
+                if (TREE(sub, "chromium")) return BROWSER;
+            }
+            if (writing && (TREE(sub, "containers/systemd") || EXACT(sub, "containers")))
                 return STARTUP;
-            if (EXACT(sub, "BraveSoftware")) return BROWSER;
-            if (EXACT(sub, "systemd") || EXACT(sub, "fish") ||
-                EXACT(sub, "Code") || EXACT(sub, "Code/User"))
-                return STARTUP;
+            return OTHER;
+        case 'B':
+            if (STARTS(sub, "BraveSoftware")) {
+                if (writing && TREE(sub, "BraveSoftware/Brave-Browser/NativeMessagingHosts"))
+                    return STARTUP;
+                if (TREE(sub, "BraveSoftware/Brave-Browser")) return BROWSER;
+                if (writing && EXACT(sub, "BraveSoftware")) return BROWSER;
+            }
+            return OTHER;
+        case 'v':
+            if (STARTS(sub, "vivaldi")) {
+                if (writing && TREE(sub, "vivaldi/NativeMessagingHosts")) return STARTUP;
+                if (TREE(sub, "vivaldi")) return BROWSER;
+            }
+            return OTHER;
+        case 'm':
+            if (STARTS(sub, "microsoft-edge")) {
+                if (writing && TREE(sub, "microsoft-edge/NativeMessagingHosts")) return STARTUP;
+                if (TREE(sub, "microsoft-edge")) return BROWSER;
+            }
+            if (writing && EXACT(sub, "mimeapps.list")) return STARTUP;
+            return OTHER;
+        case 'a':
+            return (writing && TREE(sub, "autostart")) ? STARTUP : OTHER;
+        case 's':
+            return (writing && (TREE(sub, "systemd/user") ||
+                                TREE(sub, "systemd/user-generators") ||
+                                EXACT(sub, "systemd"))) ? STARTUP : OTHER;
+        case 'e':
+            return (writing && TREE(sub, "environment.d")) ? STARTUP : OTHER;
+        case 'f':
+            return (writing && (EXACT(sub, "fish/config.fish") ||
+                                TREE(sub, "fish/conf.d") ||
+                                TREE(sub, "fish/functions") ||
+                                EXACT(sub, "fish"))) ? STARTUP : OTHER;
+        case 'C':
+            return (writing && (EXACT(sub, "Code/User/mcp.json") ||
+                                EXACT(sub, "Code/User/tasks.json") ||
+                                EXACT(sub, "Code/User/settings.json") ||
+                                EXACT(sub, "Code") || EXACT(sub, "Code/User"))) ? STARTUP : OTHER;
+        case 'd':
+            // Write-protect user dconf DB as STARTUP (reads allowed; benign dconf-service
+            // writes are handled via explicit grant/enrollment posture).
+            return (writing && TREE(sub, "dconf")) ? STARTUP : OTHER;
+        case 'p':
+            return (writing && (EXACT(sub, "pip/pip.conf") || EXACT(sub, "pip")))
+                ? STARTUP : OTHER;
+        case 'u':
+            return (writing && (EXACT(sub, "uv/uv.toml") || EXACT(sub, "uv")))
+                ? STARTUP : OTHER;
+        default:
+            return OTHER;
         }
-        return OTHER;
     }
     if (STARTS(rel, "snap/")) {
         const char *sub = rel + 5;
+        if (writing && (TREE(sub, "firefox/common/.mozilla/native-messaging-hosts") ||
+                        TREE(sub, "chromium/common/chromium/NativeMessagingHosts")))
+            return STARTUP;
         if (TREE(sub, "firefox/common/.mozilla/firefox") ||
             TREE(sub, "chromium/common/chromium"))
             return BROWSER;
@@ -217,32 +328,62 @@ static __always_inline int classify_access(const struct policy *rule, const char
     }
     if (STARTS(rel, ".local/")) {
         const char *sub = rel + 7;
-        // Read+write gate private HearthAV state artifacts before write-only checks
-        // to eliminate local decoy/oracle/history/immune state reconnaissance.
-        if (STARTS(sub, "state/hearthav/")) {
-            if (is_hearth_state_secret(sub + 15))
+        switch (sub[0]) {
+        case 's':
+            // Read+write gate private HearthAV state artifacts before write-only checks
+            // to eliminate local decoy/oracle/history/immune state reconnaissance.
+            if (STARTS(sub, "state/hearthav/")) {
+                if (is_hearth_state_secret(sub + 15))
+                    return STARTUP;
+                return OTHER;
+            }
+            if (STARTS(sub, "state/hearthav-desktop/")) {
+                if (is_hearth_state_secret(sub + 23))
+                    return STARTUP;
+                return OTHER;
+            }
+            if (!writing) return OTHER;
+            if (EXACT(sub, "state") || EXACT(sub, "state/hearthav") ||
+                EXACT(sub, "state/hearthav-desktop") || EXACT(sub, "share"))
                 return STARTUP;
-        } else if (STARTS(sub, "state/hearthav-desktop/")) {
-            if (is_hearth_state_secret(sub + 23))
-                return STARTUP;
+            if (STARTS(sub, "share/")) {
+                const char *sh = sub + 6;
+                switch (sh[0]) {
+                case 'a':
+                    return TREE(sh, "applications") ? STARTUP : OTHER;
+                case 's':
+                    return (TREE(sh, "systemd/user") ||
+                            TREE(sh, "systemd/user-generators") ||
+                            EXACT(sh, "systemd")) ? STARTUP : OTHER;
+                case 'd':
+                    return (TREE(sh, "dbus-1/services") || EXACT(sh, "dbus-1"))
+                        ? STARTUP : OTHER;
+                case 'g':
+                    return (TREE(sh, "gnome-shell/extensions") || EXACT(sh, "gnome-shell"))
+                        ? STARTUP : OTHER;
+                default:
+                    return OTHER;
+                }
+            }
+            return OTHER;
+        case 'b':
+            return (writing && TREE(sub, "bin")) ? STARTUP : OTHER;
+        case 'l':
+            return (writing && STARTS(sub, "lib/python") && is_python_site_persist(sub + 10))
+                ? STARTUP : OTHER;
+        default:
+            return OTHER;
         }
-        if (writing) {
-            if (TREE(sub, "bin") || TREE(sub, "share/systemd/user") ||
-                TREE(sub, "share/dbus-1/services"))
-                return STARTUP;
-            if (EXACT(sub, "share") || EXACT(sub, "share/systemd") ||
-                EXACT(sub, "share/dbus-1") || EXACT(sub, "state") ||
-                EXACT(sub, "state/hearthav") || EXACT(sub, "state/hearthav-desktop"))
-                return STARTUP;
-        }
-        return OTHER;
     }
-    // Protect shell startup, AI coding-agent configs, and moves of parent
+    // Protect shell startup, toolchain RCs, AI coding-agent configs, and moves of parent
     // directories without covering their unrelated children.
     if (writing) {
         if (EXACT(rel, ".bashrc") || EXACT(rel, ".profile") ||
             EXACT(rel, ".bash_profile") || EXACT(rel, ".bash_login") ||
             EXACT(rel, ".zshrc") || EXACT(rel, ".zprofile") || EXACT(rel, ".zshenv") ||
+            EXACT(rel, ".gitconfig") || EXACT(rel, ".yarnrc.yml") ||
+            EXACT(rel, ".cargo/config.toml") || EXACT(rel, ".cargo/config") ||
+            EXACT(rel, ".cargo") || EXACT(rel, ".pip/pip.conf") || EXACT(rel, ".pip") ||
             EXACT(rel, ".mcp.json") || EXACT(rel, ".claude/settings.json") ||
             EXACT(rel, ".cursor/mcp.json") || TREE(rel, ".codex") || TREE(rel, ".gemini"))
             return STARTUP;

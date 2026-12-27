@@ -463,3 +463,292 @@ def detect_mesh_power_profile(power_supply_root: Path | None = None) -> str:
     if any_charging and not any_discharging:
         return "ac"
     return "battery"
+
+
+REVOCABLE_PERSIST_ROLES: frozenset[str] = frozenset({
+    "build",
+    "ide",
+    "browser",
+    "container",
+    "backup",
+    "pwdmgr",
+    "gaming",
+    "server",
+})
+REVOCABLE_CRED_ROLES: frozenset[str] = REVOCABLE_PERSIST_ROLES | frozenset({"pkg"})
+
+
+def can_grant_esys(ent: Any, pid: int) -> bool:
+    """Return True iff `ent` is eligible to hold `E_sys` non-lockout protection (`RC-03`).
+
+    PID 1 and already-protected `E_sys` entities retain protection, while an already-active,
+    latched, or discount-revoked non-`E_sys` entity cannot hijack `E_sys` mid-compromise.
+    """
+    if pid == 1 or ent.esys_protected:
+        return True
+    return (
+        ent.last_pid == 0
+        and not ent.latched
+        and ent.active_planes_cached == 0
+        and ent.peak_log_e_q == 0
+        and not ent.discount_revoked
+        and not ent.hard_integrity
+        and not ent.hard_canary
+    )
+
+
+def has_strong_prior_tactic(
+    ent: Any,
+    exclude_plane: str,
+    tactic: str,
+    role: str,
+    now_ns: int,
+) -> bool:
+    """Return True iff another orthogonal plane carries live `tactic` with restored e >= 4.0."""
+    d = ROLE_DISCOUNT.get(role, 1.0)
+    for p_name in ORTHOGONAL_PLANES:
+        if p_name == exclude_plane:
+            continue
+        ev, ptacs = ent.plane_effective_e(p_name, now_ns)
+        if ev <= 1.15 or tactic not in ptacs:
+            continue
+        orig_e = (1.0 + max(0.0, ev - 1.0) / d) if (not ent.discount_revoked and 0.0 < d < 1.0) else ev
+        if orig_e >= 3.9:
+            return True
+    return False
+
+
+def repoint_pid_indices(
+    pid_index_cold: Any,
+    pid_index_latch: dict[tuple[int, int], tuple[int, int]],
+    old_lineage: int,
+    canonical_key: int,
+) -> None:
+    """Repoint any PID index entries referencing `old_lineage` to `canonical_key` (`RC-02`)."""
+    for k, (ek, ws) in list(pid_index_cold.items()):
+        if ek == old_lineage:
+            pid_index_cold[k] = (canonical_key, ws)
+    for k, (ek, seq) in list(pid_index_latch.items()):
+        if ek == old_lineage:
+            pid_index_latch[k] = (canonical_key, seq)
+
+
+def find_pid_entities(
+    pid: int,
+    start_ns: int,
+    synth_key: int,
+    pid_index_latch: dict[tuple[int, int], tuple[int, int]],
+    pid_index_cold: Any,
+    latch: dict[int, Any],
+    cold: Any,
+) -> list[Any]:
+    """Return active entity states associated with `(pid, start_ns)` for role sync (`RC-03`)."""
+    pk = (pid, start_ns)
+    le = pid_index_latch.get(pk)
+    ce = pid_index_cold.get(pk)
+    mapped = le[0] if le is not None else (ce[0] if ce is not None else None)
+    if mapped is not None:
+        ent = latch.get(mapped) or cold.get(mapped)
+        if ent is not None:
+            return [ent]
+    ent = latch.get(synth_key) or cold.get(synth_key)
+    if ent is not None:
+        return [ent]
+    return [
+        e for tbl in (latch, cold) for e in tbl.values()
+        if e.last_pid == pid and e.last_start_ns == start_ns
+    ]
+
+
+def sanitize_raw_benign_role(raw_role: Any, pid: int) -> str:
+    """Fail-closed role filter for untrusted ingest_raw() dicts (strips inline E_sys unless pid == 1)."""
+    if not isinstance(raw_role, str) or not raw_role:
+        return ""
+    if raw_role in ESYS_PROTECTED_ROLES:
+        return raw_role if pid == 1 else ""
+    return raw_role if raw_role in ROLE_DISCOUNT else ""
+
+
+def read_verified_proc_exe(pid: int) -> str:
+    """Read /proc/<pid>/exe and verify it resolves to a root-owned, non-writable regular file."""
+    if pid <= 1:
+        return ""
+    exe_link = f"/proc/{pid}/exe"
+    try:
+        target = os.readlink(exe_link)
+        if not target or "\x00" in target or target.endswith(" (deleted)"):
+            return ""
+        st = os.stat(exe_link)
+    except OSError:
+        return ""
+    if not stat.S_ISREG(st.st_mode) or st.st_uid != 0 or (st.st_mode & 0o022) != 0:
+        return ""
+    return target
+
+
+def should_revoke_benign_discount(
+    role: str,
+    plane: str,
+    tactic: str,
+    e_raw: float,
+    pre_tactics: set[str],
+    pre_planes: int,
+    is_new_plane: bool,
+    prior_kernel_cred: bool,
+    *,
+    strong_prior_cred: bool = False,
+    strong_prior_persist: bool = False,
+) -> bool:
+    """Return True when a compromised BenignRole must immediately lose contextual discounting."""
+    if role not in REVOCABLE_CRED_ROLES:
+        return False
+    if e_raw >= 3.2 and is_new_plane and tactic == TAC_EXFIL_C2 and (strong_prior_cred or strong_prior_persist):
+        return True
+    if e_raw < 3.5:
+        return False
+    if role in REVOCABLE_PERSIST_ROLES and tactic == TAC_PERSISTENCE:
+        return True
+    has_prior_cred = TAC_CREDENTIAL in pre_tactics
+    has_prior_exfil = TAC_EXFIL_C2 in pre_tactics
+    if (has_prior_cred and tactic == TAC_EXFIL_C2) or (has_prior_exfil and tactic == TAC_CREDENTIAL):
+        return True
+    if plane == PLANE_KERNEL and tactic == TAC_CREDENTIAL and e_raw >= 5.0 and pre_planes >= 1 and is_new_plane:
+        return True
+    return prior_kernel_cred and is_new_plane
+
+
+def restore_discounted_entity_evidence(ent: Any, role: str, now_ns: int) -> None:
+    """Undo prior BenignRole contextual discounting on live non-exempt slots upon revocation."""
+    d = ROLE_DISCOUNT.get(role, 1.0)
+    if d >= 1.0 or d <= 0.0:
+        return
+    is_jit = role in JIT_BENIGN_ROLES
+
+    def _skip(plane: str, ev: float) -> bool:
+        if plane == PLANE_INTEGRITY:
+            return True
+        if plane == PLANE_DECEPTION and (ent.hard_canary or ev >= 7.0):
+            return True
+        if plane == PLANE_MEMORY:
+            if not is_jit and ev >= 3.5:
+                return True
+            if is_jit and ev >= 1.0 + 6.0 * d:
+                return True
+        return False
+
+    for p_name, pe in ent.planes.items():
+        pe.decay_to(now_ns)
+        if pe.last_ts_ns > 0:
+            ev = max(pe.fast_e, pe.slow_e)
+            if ev > 1.05 and not _skip(p_name, ev):
+                pe.fast_e = min(1.0 + max(0.0, pe.fast_e - 1.0) / d, MAX_PLANE_E)
+                pe.slow_e = min(1.0 + max(0.0, pe.slow_e - 1.0) / d, MAX_PLANE_E)
+    for slot in ent.cause_slots:
+        if slot.cause_key > 0:
+            ev = slot.effective_e(now_ns)
+            if ev > 1.05 and not _skip(slot.plane, ev):
+                slot.peak_e = min(1.0 + (ev - 1.0) / d, MAX_PLANE_E)
+                slot.last_ts_ns = now_ns
+
+
+def _path_is_writable_mount(path: Path, *, statvfs_fn: Any = os.statvfs) -> bool:
+    """True when path (or nearest existing ancestor) is on a writable non-ST_RDONLY mount."""
+    probe = path
+    while not probe.exists() and probe.parent != probe:
+        probe = probe.parent
+    try:
+        lst = probe.lstat()
+    except OSError:
+        return False
+    if stat.S_ISLNK(lst.st_mode):
+        return False
+    if stat.S_ISREG(lst.st_mode) and lst.st_nlink != 1:
+        return False
+    try:
+        st = statvfs_fn(str(probe))
+    except OSError:
+        return False
+    if bool(st.f_flag & getattr(os, "ST_RDONLY", 1)):
+        return False
+    return os.access(str(probe), os.W_OK)
+
+
+def scoped_heal_writable(
+    home_root: Path,
+    state_dir: Path | None = None,
+    *,
+    statvfs_fn: Any = os.statvfs,
+) -> bool:
+    """True when immune state and >=1 scoped heal target are genuinely healable even if home_root is ST_RDONLY."""
+    state_candidates = [p for p in (
+        state_dir,
+        home_root / ".local/state/hearthav",
+        home_root / ".local/state/hearthav-desktop",
+    ) if p is not None]
+    if not any(_path_is_writable_mount(p, statvfs_fn=statvfs_fn) for p in state_candidates):
+        return False
+    heal_targets = (
+        home_root / ".config/autostart",
+        home_root / ".config/systemd/user",
+        home_root / ".config/fish",
+        home_root / ".ssh",
+        home_root / "Documents",
+        home_root / ".bashrc",
+    )
+    return any(_path_is_writable_mount(p, statvfs_fn=statvfs_fn) for p in heal_targets)
+
+
+def wall_alert_evidence(rule_id: str) -> tuple[str, str, float, str] | None:
+    """Map a wall.*/fw.* alert rule to (plane, tactic, e_value, edge_kind) with Rust parity."""
+    if rule_id in ("wall.mesh_egress_hold", "wall.mesh_egress_scrutiny", "wall.mesh_watch_ioc"):
+        return None
+    if rule_id == "wall.agentic_turn_taking":
+        return (PLANE_NETWORK, TAC_EXFIL_C2, 4.0, "")
+    if rule_id == "fw.feed":
+        return (PLANE_NETWORK, TAC_EXFIL_C2, 5.4, "")
+    if rule_id.startswith("wall.inbound."):
+        return (PLANE_NETWORK, TAC_INITIAL_ACCESS, 5.2, "inbound_srv")
+    if "blocked" in rule_id or "isolated" in rule_id:
+        return (PLANE_NETWORK, TAC_EXFIL_C2, 5.2, "")
+    if rule_id == "wall.cloud_metadata":
+        return (PLANE_NETWORK, TAC_CREDENTIAL, 4.8, "")
+    if rule_id in ("wall.asymmetric_egress", "wall.sustained_egress", "wall.dns_tunnel"):
+        return (PLANE_NETWORK, TAC_EXFIL_C2, 4.5, "")
+    if rule_id in ("wall.private_network_fanout", "wall.admin_service", "wall.control_plane"):
+        return (PLANE_NETWORK, TAC_LATERAL, 4.0, "")
+    if rule_id in (
+        "wall.ssh_on_web",
+        "wall.tls_on_ssh",
+        "wall.tls_stack_mismatch",
+        "wall.ssh_stack_mismatch",
+        "wall.covert_protocol",
+    ):
+        return (PLANE_NETWORK, TAC_DEFENSE_EVASION, 3.8, "")
+    if rule_id in (
+        "wall.interactive_cadence",
+        "wall.periodic_egress",
+        "wall.multi_destination_cadence",
+        "wall.beacon",
+        "wall.credential_egress",
+    ):
+        return (PLANE_NETWORK, TAC_EXFIL_C2, 3.6, "")
+    return (PLANE_NETWORK, TAC_EXFIL_C2, 3.4, "")
+
+
+def sanitize_alert_role(benign_role: str, exe: str, pid: int, read_proc_exe_fn: Any) -> str:
+    """Resolve an alert's benign/E_sys role while rejecting spoofed inline E_sys assertions."""
+    if benign_role in ESYS_PROTECTED_ROLES:
+        if pid == 1:
+            return "esys"
+        verified_exe = classify_verified_benign_role(exe) if exe else ""
+        if verified_exe == "esys":
+            return "esys"
+        if not exe and pid > 1 and classify_verified_benign_role(read_proc_exe_fn(pid)) == "esys":
+            return "esys"
+        return ""
+    role = benign_role if benign_role in ROLE_DISCOUNT else ""
+    if not role and exe:
+        role = classify_verified_benign_role(exe)
+    if not role and pid > 1:
+        role = classify_verified_benign_role(read_proc_exe_fn(pid))
+    return role

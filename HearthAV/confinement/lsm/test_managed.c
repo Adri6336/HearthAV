@@ -432,6 +432,7 @@ static void scope_grants(void) {
         {"/home/test/.config/fish/config.fish", GATE_STARTUP, FMODE_WRITE},
         {"/home/test/.cursor/mcp.json", GATE_STARTUP, FMODE_WRITE},
         {"/home/test/.config/Code/User/mcp.json", GATE_STARTUP, FMODE_WRITE},
+        {"/home/test/.config/Code/User/settings.json", GATE_STARTUP, FMODE_WRITE},
         {"/home/test/.mcp.json", GATE_STARTUP, FMODE_WRITE},
         {"/home/test/.codex/config.toml", GATE_STARTUP, FMODE_WRITE},
         {"/home/test/.gemini/settings.json", GATE_STARTUP, FMODE_WRITE},
@@ -463,6 +464,12 @@ static void scope_grants(void) {
         {"/home/test/.local/state/hearthav/immune.key", GATE_STARTUP, FMODE_READ},
         {"/home/test/.local/state/hearthav/ledger.db", GATE_STARTUP, FMODE_READ},
         {"/home/test/.local/state/hearthav/thaw.gen", GATE_STARTUP, FMODE_READ},
+        {"/home/test/.local/state/hearthav/authority.json", GATE_STARTUP, FMODE_READ},
+        {"/home/test/.local/state/hearthav/authority.json", GATE_STARTUP, FMODE_WRITE},
+        {"/home/test/.local/state/hearthav/authority-state.json", GATE_STARTUP, FMODE_READ},
+        {"/home/test/.local/state/hearthav/authority-state.json", GATE_STARTUP, FMODE_WRITE},
+        {"/home/test/.local/state/hearthav/authority.lock", GATE_STARTUP, FMODE_WRITE},
+        {"/home/test/.local/state/hearthav-desktop/authority.json", GATE_STARTUP, FMODE_WRITE},
         {"/home/test/.local/state/hearthav-desktop/status.json", GATE_STARTUP, FMODE_READ},
         {"/home/test/.local/state/hearthav-desktop/deception.json", GATE_STARTUP, FMODE_READ},
         {"/home/test/.local/state/hearthav-desktop/immune/immune.sock", GATE_STARTUP, FMODE_READ},
@@ -701,6 +708,50 @@ static void btrfs_and_userns_bypass(void) {
     image_path = "/usr/bin/alternative";
 }
 
+static void expanded_startup_and_nmh_gates(void) {
+    policy = enrolled;
+    // Grant BROWSER (not STARTUP) to our test program (ino=8, dev=7)
+    policy.grants[0] = (struct grant){.ino = 8, .dev = 7, .rights = SCOPE_BIT(BROWSER)};
+    program.i_ino = 8;
+    data.f_mode = FMODE_WRITE;
+
+    // Browser-granted app CAN write ordinary Chromium profile data
+    path = "/home/test/.config/chromium/Default/Cookies";
+    assert(!hearth_open(NULL, &data, 0));
+
+    // Browser-granted app CANNOT write NativeMessagingHosts (STARTUP checked before BROWSER!)
+    path = "/home/test/.config/chromium/NativeMessagingHosts/evil.json";
+    assert(hearth_open(NULL, &data, 0) == -EPERM);
+    path = "/home/test/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts/evil.json";
+    assert(hearth_open(NULL, &data, 0) == -EPERM);
+    path = "/home/test/.librewolf/native-messaging-hosts/evil.json";
+    assert(hearth_open(NULL, &data, 0) == -EPERM);
+    // Reading NativeMessagingHosts remains permitted for a browser-granted app
+    data.f_mode = FMODE_READ;
+    path = "/home/test/.config/chromium/NativeMessagingHosts/host.json";
+    assert(!hearth_open(NULL, &data, 0));
+
+    // Surgical Python site-packages: block .pth & sitecustomize.py, allow normal pip .py/.so
+    data.f_mode = FMODE_WRITE;
+    path = "/home/test/.local/lib/python3.12/site-packages/evil.pth";
+    assert(hearth_open(NULL, &data, 0) == -EPERM);
+    path = "/home/test/.local/lib/python3.12/site-packages/sitecustomize.py";
+    assert(hearth_open(NULL, &data, 0) == -EPERM);
+    path = "/home/test/.local/lib/python3.12/site-packages/requests.py";
+    assert(!hearth_open(NULL, &data, 0));
+
+    // GNOME Shell extensions, Podman Quadlets, and dconf writes blocked without STARTUP grant
+    path = "/home/test/.local/share/gnome-shell/extensions/evil@x/extension.js";
+    assert(hearth_open(NULL, &data, 0) == -EPERM);
+    path = "/home/test/.config/containers/systemd/evil.container";
+    assert(hearth_open(NULL, &data, 0) == -EPERM);
+    path = "/home/test/.config/dconf/user";
+    assert(hearth_open(NULL, &data, 0) == -EPERM);
+    data.f_mode = FMODE_READ;
+    assert(!hearth_open(NULL, &data, 0));
+    policy = enrolled;
+}
+
 int main(void) {
     struct mm_struct mm = {.exe_file = &image};
     struct fs_struct fs = {.root.dentry = &root};
@@ -713,6 +764,7 @@ int main(void) {
     managed_renames();
     scope_grants();
     btrfs_and_userns_bypass();
+    expanded_startup_and_nmh_gates();
     assert(hits.count[DOWNLOADS] && hits.count[MAPPING] && hits.count[HARDLINK]);
     return 0;
 }

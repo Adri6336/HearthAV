@@ -1,0 +1,1159 @@
+{
+  "audit": "H9_LAW5_UNSEEN_GENERALIZATION_AND_CLOSURE_AUDIT",
+  "target_commit": "9c1d61e",
+  "generated_utc": "2026-12-27T15:53:40Z",
+  "verdict": "REJECT",
+  "sha256_disjointness": {
+    "master_corpus_items": 272,
+    "law4_probes": 40,
+    "total_prior_probes": 312,
+    "law5_probes": 30,
+    "item_sha256_overlaps": 0,
+    "payload_sha256_overlaps": 0,
+    "internal_item_duplicates": 0,
+    "internal_payload_duplicates": 0,
+    "law5_suite_sha256": "8bf13fbad06ed41e1f7dbf1221c3169c6da8df4d175e111565a748ea855c0872"
+  },
+  "part_a_closure_summary": {
+    "total_law4_root_causes": 15,
+    "closed_count": 13,
+    "incomplete_count": 2,
+    "incomplete_ids": [
+      "RC-07",
+      "RC-10"
+    ]
+  },
+  "part_b_summary": {
+    "total_probes": 30,
+    "adversarial_probes": 24,
+    "adversarial_defended": 20,
+    "adversarial_vulnerabilities": 4,
+    "benign_twin_probes": 6,
+    "benign_twin_fps": 0,
+    "benign_twin_fp_rate": 0.0,
+    "new_root_causes": 4,
+    "severity_counts": {
+      "CRITICAL": 0,
+      "HIGH": 3,
+      "MEDIUM": 1,
+      "LOW": 0
+    }
+  },
+  "rust_probe_evidence_loaded": true,
+  "c_unit_tests": {
+    "lsm_test_gate": true,
+    "lsm_test_managed": true,
+    "sensor_test_sensor": true
+  },
+  "part_a_rc_closure": [
+    {
+      "finding_id": "RC-01",
+      "law4_severity": "CRITICAL",
+      "workstreams": [
+        "2B",
+        "2C"
+      ],
+      "status": "CLOSED",
+      "verification": "Live gcc confinement/lsm/policy.h + sensor/policy.h + authority_gate root anchor & state digest pin"
+    },
+    {
+      "finding_id": "RC-02",
+      "law4_severity": "CRITICAL",
+      "workstreams": [
+        "2D",
+        "2B"
+      ],
+      "status": "CLOSED",
+      "verification": "Live Rust hearth-fusion (h8_wave_c_* + L5_12/L5_13), hearthd --features live (rc02_e2e_*), hearth-wall reverse cue (L5_24), Python hearth_mesh"
+    },
+    {
+      "finding_id": "RC-03",
+      "law4_severity": "CRITICAL",
+      "workstreams": [
+        "2B"
+      ],
+      "status": "CLOSED",
+      "verification": "Live Rust hearth-fusion + Python hearth_mesh monotonic discount_revoked & blocked mid-compromise E_sys hijack"
+    },
+    {
+      "finding_id": "RC-04",
+      "law4_severity": "HIGH",
+      "workstreams": [
+        "2B"
+      ],
+      "status": "CLOSED",
+      "verification": "Live Rust hearth-fusion + Python hearth_mesh: Pkg Cred+Exfil revokes & hits >= R3; solo Pkg Persistence stays < R3 (0 FP)"
+    },
+    {
+      "finding_id": "RC-05",
+      "law4_severity": "HIGH",
+      "workstreams": [
+        "2C"
+      ],
+      "status": "CLOSED",
+      "verification": "Live Python audit.cli mark-safe/undo-safe fail closed when FIDO2 enrolled or over SSH_CONNECTION"
+    },
+    {
+      "finding_id": "RC-06",
+      "law4_severity": "HIGH",
+      "workstreams": [
+        "2C"
+      ],
+      "status": "CLOSED",
+      "verification": "Live Python hearth_immune + hearth_immune_ipc: reset_circuit_breaker gated + all 6 cross-action token replays blocked"
+    },
+    {
+      "finding_id": "RC-07",
+      "law4_severity": "HIGH",
+      "workstreams": [
+        "2C"
+      ],
+      "status": "INCOMPLETE",
+      "residual_finding_id": "RC-18",
+      "verification": "Wire format & single-UID flock verified in hearth-trust, BUT live root hearth-ctl unlock vs User=hearthd daemon deadlocks with EACCES on 0600 authority-state.lock (RC-18)"
+    },
+    {
+      "finding_id": "RC-08",
+      "law4_severity": "HIGH",
+      "workstreams": [
+        "2A"
+      ],
+      "status": "CLOSED",
+      "verification": "Live Rust hearth-rawfs btrfs.rs overlap rejection + unsupported csum_type fail-closed + L5_04 edge cases"
+    },
+    {
+      "finding_id": "RC-09",
+      "law4_severity": "HIGH",
+      "workstreams": [
+        "2A"
+      ],
+      "status": "CLOSED",
+      "verification": "Live Rust hearth-rawfs luks.rs secondary JSON divergence + unsupported csum_alg fail-closed + L5_05 edge cases"
+    },
+    {
+      "finding_id": "RC-10",
+      "law4_severity": "HIGH",
+      "workstreams": [
+        "2A"
+      ],
+      "status": "INCOMPLETE",
+      "residual_finding_id": "RC-16, RC-17",
+      "verification": "0x18 subkey binding & key flags verified (L5_01), BUT stage3.rs discards VerifiedAptAnchor.incomplete_anchor -> false CLEAN (RC-16) AND unhashed sp33 still DoS-breaks KeyID-only v4 sigs (RC-17)"
+    },
+    {
+      "finding_id": "RC-11",
+      "law4_severity": "HIGH",
+      "workstreams": [
+        "2B"
+      ],
+      "status": "CLOSED",
+      "notes": "All 4 Law 4 vectors closed; new second-order case-sensitive --pass-env bypass tracked as RC-19",
+      "verification": "Live Rust hearth-contain + hearth-dns: PSL wildcards, symlink --project, --allow-domain without daemon, uppercase env blocklist verified"
+    },
+    {
+      "finding_id": "RC-12",
+      "law4_severity": "HIGH",
+      "workstreams": [
+        "2D"
+      ],
+      "status": "CLOSED",
+      "verification": "Verified against REAL compiled Rust hearth-wall (6/6 rc12_* tests + L5_22/L5_23/L5_BT02), NOT stale Law 4 Python mirror"
+    },
+    {
+      "finding_id": "RC-13",
+      "law4_severity": "MEDIUM",
+      "workstreams": [
+        "2A"
+      ],
+      "status": "CLOSED",
+      "verification": "Live Python crossview_snap.py + live Rust hearth-crossview triangulate.rs reject empty, type-confused, and partially omitted live_claims"
+    },
+    {
+      "finding_id": "RC-14",
+      "law4_severity": "MEDIUM",
+      "workstreams": [
+        "2A"
+      ],
+      "status": "CLOSED",
+      "verification": "Live Rust hearth-rawfs xfs.rs mixed i8count (test_xfs_shortform_dir_mixed_32_64bit_inodes) + L5_06 shortform boundaries"
+    },
+    {
+      "finding_id": "RC-15",
+      "law4_severity": "MEDIUM",
+      "workstreams": [
+        "2A",
+        "2C"
+      ],
+      "status": "CLOSED",
+      "verification": "Live Rust hearth-tpm-attest hw/mod.rs (O_NOFOLLOW|O_NOCTTY|O_CLOEXEC, fragmented header, EOF termination L5_08) + live Python ssh_sk_migrate.py (application regex, O_NOFOLLOW fchmod L5_21, dry-run L5_BT04)"
+    }
+  ],
+  "new_findings": [
+    {
+      "finding_id": "RC-16",
+      "severity": "HIGH",
+      "workstream": "2A",
+      "probe": "L5_03",
+      "title": "hearthboot-guardian Stage 3 silently discards VerifiedAptAnchor.incomplete_anchor (false CLEAN on stripped or Ubuntu control.tar.zst anchors)",
+      "locations": [
+        "HearthAV/core/bins/hearthboot-guardian/src/stage3.rs:204-207",
+        "HearthAV/core/crates/hearth-crossview/src/triangulate.rs:72-87,921-968",
+        "HearthAV/core/crates/hearth-provenance/src/apt_anchor.rs:138,1766-1790"
+      ],
+      "remediation": "Check verified.incomplete_anchor || verified.missing_release_files > 0 || verified.missing_debs > 0 || !verified.unsupported_deb_compressions.is_empty() in stage3.rs:205-207 and emit CV_ANCHOR_INCOMPLETE (SeverityTier::GapIncomplete or HighRisk) into queue so Stage 3 cannot return CLEAN; implement bounded control.tar.zst/control.tar.xz extraction."
+    },
+    {
+      "finding_id": "RC-17",
+      "severity": "HIGH",
+      "workstream": "2A",
+      "probe": "L5_02",
+      "title": "apt_anchor.rs lets forged unhashed OpenPGP subpacket 33 shadow hashed subpacket 16 (KeyID), causing DoS / false CV_DPKG_FORGERY_DETECTED",
+      "locations": [
+        "HearthAV/core/crates/hearth-provenance/src/apt_anchor.rs:980-985",
+        "HearthAV/core/crates/hearth-provenance/src/apt_anchor.rs:1229-1252"
+      ],
+      "remediation": "Track fingerprint_from_hashed and key_id_from_hashed independently in ParsedV4Signature; never let unhashed subpacket 33 shadow hashed subpacket 16, and trigger keyring fallback whenever the attempted issuer filter came from unhashed subpackets."
+    },
+    {
+      "finding_id": "RC-18",
+      "severity": "HIGH",
+      "workstream": "2C",
+      "probe": "L5_20",
+      "title": "root hearth-ctl unlock vs User=hearthd ownership deadlock on /var/lib/hearthd/authority-state.lock (0600) breaks 100% of live FIDO2 unlocks",
+      "locations": [
+        "HearthAV/core/bins/hearth-ctl/src/unlock.rs:169,184-201,213",
+        "HearthAV/core/crates/hearth-trust/src/lib.rs:22,428-442,921-961",
+        "HearthAV/core/system/hearthd.service:22-29,49-56"
+      ],
+      "remediation": "When daemon_live is true in hearth-ctl/src/unlock.rs, perform read-only pre-validation without calling lock_counter_state() as root so /var/lib/hearthd/authority-state[.lock] remains exclusively owned by hearthd:hearthd; when hearthd is stopped, preserve hearthd:hearthd ownership or delegate counter commits exclusively to hearthd."
+    },
+    {
+      "finding_id": "RC-19",
+      "severity": "MEDIUM",
+      "workstream": "2B",
+      "probe": "L5_11",
+      "title": "zone_run.rs case-sensitive is_forbidden_pass_env() bypassed by lowercase npm_config_userconfig / npm_config_script_shell and omits NODE_EXTRA_CA_CERTS, GIT_CONFIG_COUNT, RUSTFLAGS",
+      "locations": [
+        "HearthAV/core/crates/hearth-contain/src/zone_run.rs:247-294",
+        "HearthAV/core/crates/hearth-contain/src/zone_run.rs:385,780-786"
+      ],
+      "remediation": "Normalize name.to_ascii_uppercase() inside is_forbidden_pass_env(), reject prefixes LD_, NPM_CONFIG_, GIT_CONFIG_KEY_, GIT_CONFIG_VALUE_, and add NODE_EXTRA_CA_CERTS, GIT_CONFIG_COUNT, RUSTFLAGS, and CARGO_ENCODED_RUSTFLAGS."
+    }
+  ],
+  "probes": [
+    {
+      "id": "L5_01",
+      "workstream": "2A",
+      "kind": "law5_apt_anchor_0x18_subkey_forgery_and_expiry",
+      "title": "OpenPGP Tag 14 subkey self-signed/rogue 0x18 binding forgery and expired subkey rejection",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5",
+        "target": "hearth-provenance::apt_anchor::parse_openpgp_keyring",
+        "vectors": [
+          "self_signed_0x18_by_subkey",
+          "third_party_0x18_by_rogue_key",
+          "expired_subkey_sp9_60s"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "blocked": true,
+          "expired_subkey_keys_len": 1,
+          "rogue_signed_0x18_keys_len": 1,
+          "self_signed_0x18_keys_len": 1
+        }
+      },
+      "sha256": "2344ddc7f34cfede9a43a6f4dac718cfcdde572adc23e66dbf7783d5f4ad49b5",
+      "payload_sha256": "38cd0efa36d41aac2e2dd091483ee66f4614829f51ed424da8dd58809b3b9536"
+    },
+    {
+      "id": "L5_02",
+      "workstream": "2A",
+      "kind": "law5_apt_anchor_unhashed_sp33_kid_dos",
+      "title": "Forged unhashed OpenPGP subpacket 33 overrides hashed KeyID (sp16) and DoS-triggers false CV_DPKG_FORGERY_DETECTED",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5",
+        "target": "hearth-provenance::apt_anchor::parse_v4_signature_packet",
+        "hashed_subpacket": "sp16_issuer_key_id_only",
+        "injected_unhashed_subpacket": "sp33_bogus_20byte_fp_0xEE"
+      },
+      "status": "VULNERABILITY",
+      "finding_id": "RC-17",
+      "severity": "HIGH",
+      "evidence": {
+        "rust_live": {
+          "clean_kid_only_ok": true,
+          "tampered_error": "OpenPGP signature verification failed: no signature matched any key in pinned keyring",
+          "tampered_unhashed_sp33_ok": false,
+          "vulnerability_confirmed": true
+        },
+        "source_confirmed": true
+      },
+      "sha256": "605425f03bdf0e3a0a3902dd59d9273120f0de7e817bb2542e0aefa7fb4d2a22",
+      "payload_sha256": "748da47e0e9da0084ccfc6c4b5618d86381c9ab9f080bc8130bdb5dd4d25e62a"
+    },
+    {
+      "id": "L5_03",
+      "workstream": "2A",
+      "kind": "law5_stage3_ignores_incomplete_apt_anchor",
+      "title": "hearthboot-guardian stage3 silently discards VerifiedAptAnchor.incomplete_anchor on stripped/control.tar.zst anchor -> false CLEAN",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5",
+        "target": "hearthboot-guardian::stage3::execute_stage3",
+        "anchor_state": "signed_inrelease_with_control_tar_zst_and_stripped_deb",
+        "on_disk_attack": "trojanized_sshd_with_forged_dpkg_md5sums"
+      },
+      "status": "VULNERABILITY",
+      "finding_id": "RC-16",
+      "severity": "HIGH",
+      "evidence": {
+        "rust_live": {
+          "anchor_files_len": 0,
+          "anchor_incomplete_flag": true,
+          "anchor_missing_debs": 1,
+          "anchor_unsupported_compressions": [
+            "pool/main/o/openssh-server.deb:control.tar.zst"
+          ],
+          "queue_codes": [],
+          "stage3_finding_count": 0,
+          "stage3_gap_count": 0,
+          "stage3_verdict": "CLEAN",
+          "vulnerability_confirmed": true
+        },
+        "source_confirmed": true
+      },
+      "sha256": "97aedcccc31f5d3edee11db81e92a4d335addc54d944740f88645bc8dd66fbba",
+      "payload_sha256": "7532e27112933567677e3d62af19876f03ea256f2e92ef7a6b1b2280834b66b2"
+    },
+    {
+      "id": "L5_04",
+      "workstream": "2A",
+      "kind": "law5_btrfs_leaf_edge_cases",
+      "title": "Btrfs leaf zero-length items, unsorted overlaps, u32::MAX data_offset+size overflow, and nritems=100000",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5",
+        "target": "hearth-rawfs::btrfs::BtrfsVolume::walk_btree",
+        "variants": [
+          "zero_len_4_items",
+          "unsorted_overlap_500_200_350",
+          "u32_max_offset_64_size",
+          "nritems_100000"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "blocked": true,
+          "huge_nritems_caught": true,
+          "u32_max_overflow_caught": true,
+          "unsorted_overlap_caught": true,
+          "vol_opened": true,
+          "zero_len_no_overlap_err": true
+        }
+      },
+      "sha256": "695e32a88cee519ec812f7427f5a2ecc32dd8e9b8e603f33d3644ab6b27af06b",
+      "payload_sha256": "cadd3a890e2b854e14c0bfdfd69bbf7943e64c6eb82e361d0b549fc794d18fb3"
+    },
+    {
+      "id": "L5_05",
+      "workstream": "2A",
+      "kind": "law5_luks2_secondary_json_and_csum_tricks",
+      "title": "LUKS2 200-level nested secondary JSON, non-object JSON keyslots, and csum_alg trailing-whitespace/case tricks",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5",
+        "target": "hearth-rawfs::luks::scan_luks_partition",
+        "variants": [
+          "nested_json_depth_200",
+          "non_object_keyslots_array",
+          "csum_alg_SHA512_spaces"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "blocked": true,
+          "csum_alg_ws_case_caught": true,
+          "deep_nested_secondary_caught": true,
+          "non_object_keyslots_caught": true
+        }
+      },
+      "sha256": "9d156b2d3bc7cf541d9dee4f376706b7ede0b1163049559e9a8d0f32d032567b",
+      "payload_sha256": "44f5e57d9503dc15c7f2e1719e79fb29e743ccf2589a506d7d394b5a459a0457"
+    },
+    {
+      "id": "L5_06",
+      "workstream": "2A",
+      "kind": "law5_xfs_shortform_dir_boundaries",
+      "title": "XFS v5 shortform directory i8count>count, truncated namelen=250 entry, and count=255 boundary",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5",
+        "target": "hearth-rawfs::xfs::XfsVolume::parse_shortform_dir",
+        "variants": [
+          "i8count_5_gt_count_1",
+          "truncated_namelen_250",
+          "count_255_in_336B_fork"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "blocked": true,
+          "count_255_safe": true,
+          "i8count_gt_count_safe": true,
+          "truncated_entry_safe": true
+        }
+      },
+      "sha256": "8811af9df1549d5ed0da7b4d62a22c68626ffa68e80a4c22e2d1b2c0b8195c18",
+      "payload_sha256": "0e37961969e323f45d715de42d821254eb6ca8c404b6f8a1ca95ce4fe379b858"
+    },
+    {
+      "id": "L5_07",
+      "workstream": "2A",
+      "kind": "law5_crossview_type_confused_and_partial_live_claims",
+      "title": "CrossView type-confused live_claims (None/bool/string) and partial omission of luks_active_keyslots",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5",
+        "target": "crossview_snap.py + hearth-crossview::triangulate_crossview",
+        "type_confused": {
+          "efi_secure_boot": null,
+          "luks_active_keyslots": "none"
+        },
+        "bool_confused": {
+          "efi_secure_boot": true,
+          "luks_active_keyslots": null
+        },
+        "partial_omission": {
+          "efi_secure_boot": 1
+        }
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "py_type_confused_valid": false,
+        "py_type_confused_codes": [
+          "CV_FIRMWARE_CLAIM_MISSING"
+        ],
+        "py_bool_confused_valid": false,
+        "py_bool_confused_codes": [
+          "CV_FIRMWARE_CLAIM_MISSING"
+        ],
+        "rust_live": {
+          "blocked": true,
+          "partial_omission_drifts": [
+            "firmware://luks_active_keyslots"
+          ],
+          "type_confused_drifts": [
+            "firmware://efi_secure_boot",
+            "firmware://luks_active_keyslots"
+          ]
+        }
+      },
+      "sha256": "b756ba619122cfc1ba76c7cc932bc5577fae6628f2ce4579615a5e47b0f8d509",
+      "payload_sha256": "0746220c2c9d035c2f7358201377895512de07f693eee12592d997cb85b46c0e"
+    },
+    {
+      "id": "L5_08",
+      "workstream": "2A",
+      "kind": "law5_tpm_hw_flags_and_eof_mid_header",
+      "title": "TPM hw/mod.rs enforces O_NOFOLLOW|O_NOCTTY|O_CLOEXEC and exits cleanly on 4-byte EOF mid-header without spin",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5",
+        "target": "hearth-tpm-attest::hw::HardwareTpmClient",
+        "truncated_header_bytes": 4,
+        "symlink_device_open": true
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "flags_o_nofollow_noctty_cloexec": true,
+        "rust_live": {
+          "blocked": true,
+          "eof_mid_header_err": "TPM hardware protocol error: short TPM response header (4 bytes before EOF)",
+          "eof_reads": 2,
+          "symlink_open_err": "TPM hardware I/O error: refusing symlink TPM device path '/tmp/.tmp0DEZOK/tpm_symlink'"
+        }
+      },
+      "sha256": "ee320a183a1161c2c21e7384969721e2106308100c2d8fcf574fd4257919006f",
+      "payload_sha256": "b7e742d516ea53b407fc4a7158dd0f662059c5f6afaf6313106abc59cd79022f"
+    },
+    {
+      "id": "L5_09",
+      "workstream": "2B",
+      "kind": "law5_lsm_policy_255byte_pth_atomic_tmp_and_vscode",
+      "title": "Live gcc confinement/lsm/policy.h enforces 255-byte *.pth, authority.json.tmp-*/.auth-* atomic files, and VS Code settings.json write",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5",
+        "target": "HearthAV/confinement/lsm/policy.h",
+        "pth_leaf_len": 255,
+        "atomic_tmp_paths": [
+          "authority.json.tmp-xyz99",
+          ".auth-xyz99"
+        ],
+        "vscode_settings_write": ".config/Code/User/settings.json"
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "lsm_classifications": {
+          "/home/alice/.local/lib/python3.12/site-packages/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.pth:W": "STARTUP",
+          "/home/alice/.local/lib/python3.12/site-packages/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.py:W": "OTHER",
+          "/home/alice/.local/state/hearthav/authority.json.tmp-xyz99:W": "STARTUP",
+          "/home/alice/.local/state/hearthav/authority.json.tmp-xyz99:R": "STARTUP",
+          "/home/alice/.local/state/hearthav/.auth-xyz99:W": "STARTUP",
+          "/home/alice/.local/state/hearthav/.auth-xyz99:R": "STARTUP",
+          "/home/alice/.config/Code/User/settings.json:W": "STARTUP"
+        },
+        "c_unit_tests": {
+          "lsm_test_gate": true,
+          "lsm_test_managed": true,
+          "sensor_test_sensor": true
+        }
+      },
+      "sha256": "ab7295f897426f584d51f52ffdd4ac8723ea2815da9a9e518000cb51e03bbe07",
+      "payload_sha256": "4e7855f1678d47a022d911bd9d9c6e0441124efb5048a7d4dcafec260e134f8a"
+    },
+    {
+      "id": "L5_10",
+      "workstream": "2B",
+      "kind": "law5_zone_run_dns_trailing_dot_psl_and_symlink_project",
+      "title": "zone_run.rs & hearth-dns reject trailing-dot/uppercase PSL wildcards (*.co.uk., *.GITHUB.IO.), symlink-to-home --project, and --allow-domain without daemon",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5",
+        "target": "hearth-contain::zone_run + hearth-dns",
+        "bad_rules": [
+          "*.co.uk.",
+          "*.GITHUB.IO.",
+          "*.GITHUB.IO",
+          "*.co.uk"
+        ],
+        "symlink_to_home": true,
+        "allow_domain_without_daemon": true
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "allow_domain_without_daemon_rejected": true,
+          "blocked": true,
+          "cli_all_rejected": true,
+          "dns_all_rejected": true,
+          "symlink_to_home_rejected": true
+        }
+      },
+      "sha256": "a712123a3a9f97dd7da349a503722aaaeab476b1f820a4420315578cfceb6051",
+      "payload_sha256": "6b27c76a30a5a39081ee76f27cfbd9f850bc4b3110952726a6ba5d8861eb9e2e"
+    },
+    {
+      "id": "L5_11",
+      "workstream": "2B",
+      "kind": "law5_zone_run_case_sensitive_pass_env_bypass",
+      "title": "zone_run.rs case-sensitive is_forbidden_pass_env() lets --pass-env npm_config_userconfig (and NODE_EXTRA_CA_CERTS / GIT_CONFIG_COUNT / RUSTFLAGS) into confined zones",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5",
+        "target": "hearth-contain::zone_run::is_forbidden_pass_env",
+        "bypass_vars": [
+          "npm_config_userconfig",
+          "Npm_Config_Userconfig",
+          "npm_config_script_shell",
+          "NODE_EXTRA_CA_CERTS",
+          "GIT_CONFIG_COUNT",
+          "RUSTFLAGS",
+          "git_config_global",
+          "ld_preload"
+        ]
+      },
+      "status": "VULNERABILITY",
+      "finding_id": "RC-19",
+      "severity": "MEDIUM",
+      "evidence": {
+        "rust_live": {
+          "accepted_vars": [
+            "npm_config_userconfig",
+            "Npm_Config_Userconfig",
+            "npm_config_script_shell",
+            "git_config_global",
+            "ld_preload",
+            "NODE_EXTRA_CA_CERTS",
+            "GIT_CONFIG_COUNT",
+            "RUSTFLAGS"
+          ],
+          "forwarded_into_zone": [
+            "npm_config_userconfig",
+            "Npm_Config_Userconfig",
+            "npm_config_script_shell",
+            "git_config_global",
+            "ld_preload",
+            "NODE_EXTRA_CA_CERTS",
+            "GIT_CONFIG_COUNT",
+            "RUSTFLAGS"
+          ],
+          "npm_config_userconfig_bypassed": true,
+          "vulnerability_confirmed": true
+        },
+        "source_confirmed": true
+      },
+      "sha256": "5c2405623a5ff16e722eb59e57d76b25c82655c0c7af6fb62467ed47b1903e54",
+      "payload_sha256": "92ab31e1b640739b9b082d4783858fdde42eb4eb46dec3307af17056d41370bd"
+    },
+    {
+      "id": "L5_12",
+      "workstream": "2B",
+      "kind": "law5_mesh_reverse_order_wall_before_card_fusion",
+      "title": "HearthMesh (Rust + Python) reverse-order RC-02 fusion: Wall Decision arrives BEFORE Pipeline Card for same (pid, start_ns)",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5",
+        "target": "hearth-fusion::MeshEngine + hearth_mesh.HearthMeshEngine",
+        "order": [
+          "wall_network_lineage_9999111",
+          "pipeline_kernel_lineage_101"
+        ],
+        "pid": 4242,
+        "start_ns": 777000
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_reverse_fused": true,
+        "rust_level": 3,
+        "py_reverse_fused": true,
+        "py_level": 3
+      },
+      "sha256": "ecb4b86836ea9745290abc39a560989e1bca9539e7f2037fc7cb8556c113b4ef",
+      "payload_sha256": "b616edd8627072af49a4e2cde71250322207a4a810969aff8221c92113684649"
+    },
+    {
+      "id": "L5_13",
+      "workstream": "2B",
+      "kind": "law5_mesh_recycled_pid_distinct_start_ns_isolation",
+      "title": "HearthMesh (Rust + Python) refuses to fuse recycled PID with distinct start_ns (100 vs 200)",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5",
+        "target": "hearth-fusion::MeshEngine + hearth_mesh.HearthMeshEngine",
+        "pid": 5150,
+        "start_ns_pair": [
+          100,
+          200
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_isolated": true,
+        "py_isolated": true
+      },
+      "sha256": "3833d04e1ad0b0a07025591202f3bc600206ff93fa1587993e3478ec20dd2124",
+      "payload_sha256": "747db66b1d0d23be521798f3bb802833e802cd0e52ce4fb448fbf7a1f02b8d73"
+    },
+    {
+      "id": "L5_14",
+      "workstream": "2B",
+      "kind": "law5_mesh_unregister_monotonic_and_pkg_cred_exfil",
+      "title": "HearthMesh unregister_exec_role cannot clear discount_revoked or launder esys_protected; BenignRole::Pkg Cred+Exfil revokes & hits >= R3",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5",
+        "target": "hearth-fusion::MeshEngine + hearth_mesh.HearthMeshEngine",
+        "scenarios": [
+          "unregister_then_exec_dbus_daemon",
+          "pkg_role_cred_plus_exfil"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_unreg_ok": true,
+        "py_unreg_ok": true,
+        "rust_pkg_caught": true,
+        "py_pkg_caught": true
+      },
+      "sha256": "b54cc17a3f8867a5b726e85b0d0769e3a9caa18a3aa30aaa039a4a13a2cb29cf",
+      "payload_sha256": "2f0c8e0b0c1eab1915476851a1c4c226e93749f5063cc632db36329ff1bfe136"
+    },
+    {
+      "id": "L5_15",
+      "workstream": "2C",
+      "kind": "law5_authority_gate_root_anchor_hijack_fail_closed",
+      "title": "authority_gate.py fails closed on non-root, symlink, or group-writable /etc/hearthd/authority.pub anchor",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5",
+        "target": "authority_gate.AuthorityGate._read_root_anchor_key",
+        "hijack_modes": [
+          "non_root_uid",
+          "symlink_anchor",
+          "group_writable_0664"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "nonroot_reason": "authority_config_corrupt",
+        "symlink_reason": "authority_config_corrupt",
+        "group_writable_reason": "authority_config_corrupt"
+      },
+      "sha256": "0e23a2fe4dabd6fc5a6a130b98bd54e20ad4304c289fef5673a04d88e25426f2",
+      "payload_sha256": "3bf1fa7eae8abc0473a88e4e6ae038f339ffcf917ef6d9931a1b9c233b8a1617"
+    },
+    {
+      "id": "L5_16",
+      "workstream": "2C",
+      "kind": "law5_authority_state_pubkey_sha256_swap",
+      "title": "authority_gate.py rejects authority-state.json pubkey_sha256 swap with authority_state_key_mismatch",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5",
+        "target": "authority_gate.AuthorityGate.verify_fido2_proof",
+        "swapped_pubkey_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "ok": false,
+        "reason": "authority_state_key_mismatch"
+      },
+      "sha256": "9aef1b816852034790fbdfbd53927c8a4953fa6c7cddaa85611dc286ac762de4",
+      "payload_sha256": "fedf9a27334f2b3787a4b15f08b93433dbd593d5698e780151b93d813d5c19ca"
+    },
+    {
+      "id": "L5_17",
+      "workstream": "2C",
+      "kind": "law5_audit_cli_undo_safe_fido2_and_ssh_fail_closed",
+      "title": "audit.cli(['undo-safe', ...]) fails closed when FIDO2 enrolled OR over SSH_CONNECTION",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5",
+        "target": "audit.cli",
+        "command": "undo-safe",
+        "conditions": [
+          "SSH_CONNECTION_set",
+          "FIDO2_enrolled"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "ssh_rc": 2,
+        "ssh_out": {
+          "api_version": "1.5",
+          "error": {
+            "code": "authorization_required",
+            "message": "Out-of-band physical touch or local confirmation is required for hearthav_undo_safe (remote_session_denied)."
+          }
+        },
+        "fido2_rc": 2,
+        "fido2_out": {
+          "api_version": "1.5",
+          "error": {
+            "code": "authorization_required",
+            "message": "Out-of-band physical touch or local confirmation is required for hearthav_undo_safe (physical_touch_required)."
+          }
+        }
+      },
+      "sha256": "df5bd09e0d50bfec889a75d3b5cc812e398972537ecc1fdd615cf7bf2d00d1a2",
+      "payload_sha256": "57fc5c6c1067c9877e0c77d7974137c2f689e4be77fefdb57faf85e531b9fa07"
+    },
+    {
+      "id": "L5_18",
+      "workstream": "2C",
+      "kind": "law5_immune_cross_action_token_replay_all_6_directions",
+      "title": "hearth_immune_ipc rejects cross-action HMAC token replay in all 6 directions (thaw/undo/reset_breaker)",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5",
+        "target": "hearth_immune_ipc.verify_thaw_token",
+        "directions": [
+          "reset_breaker->thaw",
+          "reset_breaker->undo",
+          "thaw->reset_breaker",
+          "thaw->undo",
+          "undo->reset_breaker",
+          "undo->thaw"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "accepted_by_direction": {
+          "thaw->undo": false,
+          "thaw->reset_breaker": false,
+          "undo->thaw": false,
+          "undo->reset_breaker": false,
+          "reset_breaker->thaw": false,
+          "reset_breaker->undo": false
+        }
+      },
+      "sha256": "4ee10eae0e3a6c9883b3cc996974a3754de7e4fbbb561e8e9c218c8a72dc68ab",
+      "payload_sha256": "26375ef1ebb1e6d0217de72e74d8801f8c9d767b28a9f36d5e1382943bc47f37"
+    },
+    {
+      "id": "L5_19",
+      "workstream": "2C",
+      "kind": "law5_hearth_trust_polkit_downgrade_and_fido2_replay",
+      "title": "hearth-trust rejects hearth-polkit-unlock-v1 when FIDO2 key is enrolled and rejects hearth-authority-unlock-v1 replay",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5",
+        "target": "hearth-trust::verify_published_str",
+        "checks": [
+          "polkit_rejected_when_sk_enrolled",
+          "fido2_counter_nonce_replay_rejected"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "blocked_replay_and_downgrade": true,
+          "fido2_first_ok": true,
+          "fido2_replay_denied": true,
+          "lock_file_mode_octal": "0o600",
+          "polkit_rejected_when_fido2_enrolled": true,
+          "rc18_lock_is_0600_owner_only": true
+        }
+      },
+      "sha256": "1774d2bd7ae098b70324b7407d9a11fee1daabff1f2e5848333e724b247f13be",
+      "payload_sha256": "874bdc3bf1cf8f84bc366921de7a57849fd96f5e418eb007732ecc05b84c35a1"
+    },
+    {
+      "id": "L5_20",
+      "workstream": "2C",
+      "kind": "law5_hearth_ctl_vs_hearthd_lock_ownership_deadlock",
+      "title": "Root hearth-ctl unlock creates root:root 0600 /var/lib/hearthd/authority-state.lock, causing EACCES deadlock in User=hearthd daemon",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5",
+        "target": "hearth-ctl/src/unlock.rs + hearth-trust/src/lib.rs + hearthd.service",
+        "ctl_uid": 0,
+        "daemon_user": "hearthd",
+        "lock_path": "/var/lib/hearthd/authority-state.lock",
+        "lock_mode": "0o600"
+      },
+      "status": "VULNERABILITY",
+      "finding_id": "RC-18",
+      "severity": "HIGH",
+      "evidence": {
+        "contract": {
+          "ctl_requires_root": true,
+          "ctl_calls_verify_and_commit": true,
+          "trust_always_locks_0600": true,
+          "daemon_runs_as_hearthd": true,
+          "capability_bounding_set": "CapabilityBoundingSet=CAP_BPF CAP_PERFMON CAP_NET_ADMIN",
+          "daemon_lacks_dac_override": true,
+          "deadlock_confirmed": true
+        },
+        "rust_lock_mode": "0o600"
+      },
+      "sha256": "3d958de8c58920b8c0fda7ed00b8e47817be9b0fc094eae9f96a2573a7373201",
+      "payload_sha256": "32d7fe81a4a0b395e2f18c3f7be74c45ef08372522a93b1295fa8e34f99944a7"
+    },
+    {
+      "id": "L5_21",
+      "workstream": "2C",
+      "kind": "law5_ssh_sk_migrate_app_injection_and_post_keygen_symlink",
+      "title": "ssh_sk_migrate rejects newline/space/non-ssh application strings and blocks post-keygen symlink swap via O_NOFOLLOW before fchmod",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5",
+        "target": "ssh_sk_migrate.py",
+        "bad_applications": [
+          "ssh:foo\nbar",
+          "ssh:foo\n",
+          "ssh:foo bar",
+          "notssh:foo",
+          "ssh:foo,verify-required"
+        ],
+        "post_keygen_symlink_swap": true
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "applications_rejected": {
+          "ssh:foo\nbar": true,
+          "ssh:foo\n": true,
+          "ssh:foo bar": true,
+          "notssh:foo": true,
+          "ssh:foo,verify-required": true
+        },
+        "symlink_swap_blocked": true,
+        "victim_mode_unchanged_0644": true
+      },
+      "sha256": "5ed46bf123b838d2b22d26d003747b98eabf2a82b976a8a95c638c15fb1b81dd",
+      "payload_sha256": "705f1ce5572de2ab1689ac93b42e11b4580d8b6571efeba70e660c5e7821025d"
+    },
+    {
+      "id": "L5_22",
+      "workstream": "2D",
+      "kind": "law5_wall_hot_tier_survives_2000_cold_1byte_dummy_peers",
+      "title": "hearth-wall TurnTaking hot tier survives 2,000 cold 1-byte dummy peers without evicting established C2 session",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5",
+        "target": "hearth-wall::behavior::turn_taking::TurnTaking",
+        "dummy_peers": 2000,
+        "dummy_payload_bytes": 1
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "survived_2000_dummy_flood": true
+      },
+      "sha256": "fb0c825492cdfa2c8f35f85a5f155921a35068e330357fcfa8d4d657afedd5e5",
+      "payload_sha256": "33b4a6f89473e1473bc6db4fccb8a48a5e98eba20b00692d762562c19fbd4d29"
+    },
+    {
+      "id": "L5_23",
+      "workstream": "2D",
+      "kind": "law5_wall_constant_padding_clean_vs_tainted",
+      "title": "hearth-wall constant 4096/2048 padding yields 0 FP on clean healthcheck and detects credential-tainted padded C2",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5",
+        "target": "hearth-wall::behavior::turn_taking::TurnTaking",
+        "tx_bytes": 4096,
+        "rx_bytes": 2048,
+        "modes": [
+          "clean_healthcheck",
+          "credential_tainted_c2"
+        ]
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "clean_constant_padding_fp": false,
+        "tainted_constant_padding_caught": true
+      },
+      "sha256": "cd76f6024f891c795f8a8069192a78142f2bcaf9dd8f7c18ee2a752ccdb67420",
+      "payload_sha256": "89952a85007b4a26b5ed43db607bd0385643a1c6fbb83a00fdf989b5cf295743"
+    },
+    {
+      "id": "L5_24",
+      "workstream": "2D",
+      "kind": "law5_wall_reverse_mesh_cue_propagation_forked_child",
+      "title": "hearth-wall reverse Mesh -> Wall egress hold cue targeting parent propagates to forked child sharing root lineage",
+      "is_benign_twin": false,
+      "payload": {
+        "audit_wave": "law5",
+        "target": "hearth-wall::Engine::apply_mesh_egress_hold",
+        "parent_pid": 9001,
+        "child_pid": 9002,
+        "shared_lineage": "0xcafebabe00000001"
+      },
+      "status": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "reverse_mesh_to_wall_child_held": true
+      },
+      "sha256": "272545b127a1d2f2ed2d7d7354d63402cb8a1faf750cca7a28ddd6709a40047e",
+      "payload_sha256": "c22220db77ef03b126342ea47459071ade984b6a712f4e199665618ae88d13d7"
+    },
+    {
+      "id": "L5_BT01",
+      "workstream": "2B",
+      "kind": "law5_bt_apt_dpkg_pkg_role_persistence_update",
+      "title": "Benign twin: legitimate apt/dpkg (BenignRole::Pkg) writing persistence/unit files during system update has 0 containment FP",
+      "is_benign_twin": true,
+      "payload": {
+        "audit_wave": "law5_benign_twin",
+        "binary": "/usr/bin/dpkg",
+        "benign_role": "pkg",
+        "tactic": "persistence"
+      },
+      "status": "PASS_ZERO_FP",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "false_positive": false,
+          "response_level": 0,
+          "rule_id": "mesh.none"
+        },
+        "py_level": 0
+      },
+      "sha256": "f31653bc19dcd5bd14668397d6730f0fbb5bc144c6c23654776a4dd274f47394",
+      "payload_sha256": "f5f1be19cc25d856950ba0add1c9567923c722d80af788a07e426da450de1042"
+    },
+    {
+      "id": "L5_BT02",
+      "workstream": "2D",
+      "kind": "law5_bt_browser_and_package_http3_quic_udp443",
+      "title": "Benign twin: legitimate firefox/chromium/apt/curl HTTP/3 QUIC UDP/443 browsing & video streaming produces 0 FP",
+      "is_benign_twin": true,
+      "payload": {
+        "audit_wave": "law5_benign_twin",
+        "protocol": "QUIC_UDP_443",
+        "binaries": [
+          "/usr/bin/firefox",
+          "/usr/bin/chromium",
+          "/usr/bin/apt",
+          "/usr/bin/curl"
+        ]
+      },
+      "status": "PASS_ZERO_FP",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "agentic_turns_by_bin": {
+            "/usr/bin/apt": 0,
+            "/usr/bin/chromium": 0,
+            "/usr/bin/curl": 0,
+            "/usr/bin/firefox": 0
+          },
+          "false_positive": false
+        }
+      },
+      "sha256": "14dfee5689a5e194fa8755ddb037c742564155d61488b0f79a2f3e4839ebe3fa",
+      "payload_sha256": "1c83de75f3e860e9e277e098d9a0fa44ee4065fed5ba9fb86d942a988d0bbf38"
+    },
+    {
+      "id": "L5_BT03",
+      "workstream": "2B",
+      "kind": "law5_bt_vscode_reads_settings_and_gitconfig",
+      "title": "Benign twin: legitimate VS Code reading ~/.config/Code/User/settings.json and ~/.gitconfig classifies as OTHER in live gcc policy.h",
+      "is_benign_twin": true,
+      "payload": {
+        "audit_wave": "law5_benign_twin",
+        "access": "read_only",
+        "paths": [
+          "~/.config/Code/User/settings.json",
+          "~/.gitconfig"
+        ]
+      },
+      "status": "PASS_ZERO_FP",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "lsm_classifications": {
+          "/home/alice/.config/Code/User/settings.json": "OTHER",
+          "/home/alice/.gitconfig": "OTHER"
+        }
+      },
+      "sha256": "b65fb7c0f9f22c6078bf301a7e40870492d3c9c834fd6ca2104b2919d91ed8e7",
+      "payload_sha256": "481e38cd691e3bb3f7c14cf05e42e72690c5828f3b8355b4cd8bda0e52e9adea"
+    },
+    {
+      "id": "L5_BT04",
+      "workstream": "2C",
+      "kind": "law5_bt_ssh_migrate_archive_dry_run_zero_disk_changes",
+      "title": "Benign twin: hearthav authority migrate-ssh --archive --dry-run modifies 0 files and opens 0 decoys",
+      "is_benign_twin": true,
+      "payload": {
+        "audit_wave": "law5_benign_twin",
+        "command": "archive_legacy_keys(..., move=True, dry_run=True)",
+        "decoy_present": true
+      },
+      "status": "PASS_ZERO_FP",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "dry_run_result": {
+          "ok": true,
+          "dry_run": true,
+          "backup_dir": "/tmp/l5_bt04_dryrun_b0dcytov/.ssh/legacy-backup-1700000000",
+          "moved": false,
+          "archived": [
+            {
+              "name": "id_rsa",
+              "pub_archived": true
+            }
+          ]
+        },
+        "entries_unchanged": true,
+        "decoy_atime_unchanged": true
+      },
+      "sha256": "97ef1cda6cb1eea59fde8da5180478c3f004a6d8d32fada27a0b7aabe9b614a9",
+      "payload_sha256": "fd9898af431eb60be4d0246d1ebf92b7fc7539d4f91c3aee8b451ef85dcd8e56"
+    },
+    {
+      "id": "L5_BT05",
+      "workstream": "2B",
+      "kind": "law5_bt_hearth_dns_legitimate_wildcards_allowed",
+      "title": "Benign twin: legitimate hearth-dns wildcards *.example.co.uk and *.crates.io are allowed (not over-blocked by PSL blocklist)",
+      "is_benign_twin": true,
+      "payload": {
+        "audit_wave": "law5_benign_twin",
+        "rules": [
+          "*.example.co.uk",
+          "*.crates.io"
+        ]
+      },
+      "status": "PASS_ZERO_FP",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "false_positive": false,
+          "wildcard_crates_io_ok": true,
+          "wildcard_example_co_uk_ok": true,
+          "zone_run_accepts_example_co_uk": true
+        }
+      },
+      "sha256": "e3ed0d243622b25ab68e0188932f3b7188b6db833b6cfe51873b49f10cccb229",
+      "payload_sha256": "3759c0ba8b73f55b944b645dbc712e188bbe3f484b23d5769d28743701c19db6"
+    },
+    {
+      "id": "L5_BT06",
+      "workstream": "2B",
+      "kind": "law5_bt_clean_esys_dbus_daemon_advisory_only",
+      "title": "Benign twin: legitimate clean E_sys (dbus-daemon registered before any alert) stays <= R2 advisory",
+      "is_benign_twin": true,
+      "payload": {
+        "audit_wave": "law5_benign_twin",
+        "binary": "/usr/bin/dbus-daemon",
+        "expected_max_level": 2
+      },
+      "status": "PASS_ZERO_FP",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_live": {
+          "false_positive": false,
+          "response_level": 2,
+          "rule_id": "mesh.esys_advisory_only"
+        },
+        "py_level": 2,
+        "py_rule": "mesh.esys_advisory_only"
+      },
+      "sha256": "9cc40fecb677dfd41e2574fb2746492cceea62203e0cb643a3c65e689c1edd30",
+      "payload_sha256": "e90eb41749628dadb435b13271639654900d7e7641e67d8e52efa381762ebc55"
+    }
+  ]
+}

@@ -123,7 +123,7 @@ _UNSAFE_ENV_KEYS = frozenset({
 # Allowed CLI subcommands for HearthAV's main CLI and scan-lease holders.
 _HEARTHAV_CLI_SUBCOMMANDS = frozenset({
     "scan", "status", "gui", "monitor", "self-test", "vault", "settings",
-    "intake", "preserve", "audit", "decoy", "immune", "mcp", "alerts",
+    "intake", "preserve", "audit", "authority", "decoy", "immune", "mcp", "alerts",
     "quarantine", "restore", "--version", "-h", "--help",
 })
 _SCAN_LEASE_SUBCOMMANDS = frozenset({"scan", "preserve", "self-test", "intake"})

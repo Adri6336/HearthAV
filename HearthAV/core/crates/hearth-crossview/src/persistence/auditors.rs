@@ -1657,7 +1657,7 @@ pub(super) fn audit_pkg_integrity(
     };
 
     match src {
-        PkgSource::Map(map) => {
+        PkgSource::Map(map) | PkgSource::Anchored { view: map, .. } => {
             for (ppath, rec) in map {
                 if !BIN_PREFIXES.iter().any(|pref| ppath.starts_with(pref)) {
                     continue;

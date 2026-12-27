@@ -32,9 +32,10 @@ struct CliArgs {
 fn print_usage() {
     let _ = writeln!(
         std::io::stderr(),
-        "Usage: hearthboot-guardian --disk IMAGE [--tpm-ctx FILE | --tpm-device PATH [--tpm-latch]] \
+        "Usage: hearthboot-guardian --disk IMAGE [--tpm-ctx FILE | --tpm-device PATH [--tpm-policy FILE] [--tpm-latch]] \
          [--live-snap FILE] [--prev-baseline FILE] [--live-verify-key-hex HEX] \
-         [--expected-release VER] [--require-live-snap] [--hearth-recovery-service FILE] \
+         [--expected-release VER] [--require-live-snap] [--efivars-dir PATH] \
+         [--apt-anchor-dir PATH --apt-keyring FILE] [--hearth-recovery-service FILE] \
          [--hearth-recovery-main-rs FILE] [--export-v-off FILE] [--json-out FILE] [--compact]"
     );
 }
@@ -44,6 +45,7 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
     let mut disk_path: Option<PathBuf> = None;
     let mut tpm_ctx_path: Option<PathBuf> = None;
     let mut tpm_device_path: Option<PathBuf> = None;
+    let mut tpm_policy_path: Option<PathBuf> = None;
     let mut tpm_latch_pcr11 = false;
     let mut live_snap_path: Option<PathBuf> = None;
     let mut prev_baseline_path: Option<PathBuf> = None;
@@ -52,6 +54,9 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
     let mut require_live_snapshot = false;
     let mut hearth_recovery_service_path: Option<PathBuf> = None;
     let mut hearth_recovery_main_rs_path: Option<PathBuf> = None;
+    let mut efivars_dir: Option<PathBuf> = None;
+    let mut apt_anchor_dir: Option<PathBuf> = None;
+    let mut apt_keyring_path: Option<PathBuf> = None;
     let mut export_v_off_path: Option<PathBuf> = None;
     let mut json_out: Option<PathBuf> = None;
     let mut compact = false;
@@ -90,6 +95,9 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
             "--tpm-device" => {
                 tpm_device_path = Some(PathBuf::from(next_val(&mut i, "--tpm-device")?));
             }
+            "--tpm-policy" => {
+                tpm_policy_path = Some(PathBuf::from(next_val(&mut i, "--tpm-policy")?));
+            }
             "--tpm-latch" => {
                 tpm_latch_pcr11 = true;
             }
@@ -123,6 +131,15 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
                     "--hearth-recovery-main-rs",
                 )?));
             }
+            "--efivars-dir" => {
+                efivars_dir = Some(PathBuf::from(next_val(&mut i, "--efivars-dir")?));
+            }
+            "--apt-anchor-dir" => {
+                apt_anchor_dir = Some(PathBuf::from(next_val(&mut i, "--apt-anchor-dir")?));
+            }
+            "--apt-keyring" => {
+                apt_keyring_path = Some(PathBuf::from(next_val(&mut i, "--apt-keyring")?));
+            }
             "--export-v-off" => {
                 export_v_off_path = Some(PathBuf::from(next_val(&mut i, "--export-v-off")?));
             }
@@ -143,11 +160,24 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
         return Err("missing required argument: --disk IMAGE".to_string());
     };
 
+    if tpm_ctx_path.is_some()
+        && (tpm_device_path.is_some() || tpm_policy_path.is_some() || tpm_latch_pcr11)
+    {
+        return Err(
+            "--tpm-ctx is mutually exclusive with --tpm-device, --tpm-policy, and --tpm-latch"
+                .to_string(),
+        );
+    }
+    if tpm_device_path.is_none() && (tpm_policy_path.is_some() || tpm_latch_pcr11) {
+        return Err("--tpm-policy and --tpm-latch require --tpm-device PATH".to_string());
+    }
+
     Ok(Some(CliArgs {
         config: GuardianConfig {
             disk_path,
             tpm_ctx_path,
             tpm_device_path,
+            tpm_policy_path,
             tpm_latch_pcr11,
             live_snap_path,
             prev_baseline_path,
@@ -156,6 +186,9 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
             require_live_snapshot,
             hearth_recovery_service_path,
             hearth_recovery_main_rs_path,
+            efivars_dir,
+            apt_anchor_dir,
+            apt_keyring_path,
             export_v_off: export_v_off_path.is_some(),
         },
         json_out,

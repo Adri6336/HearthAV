@@ -24,7 +24,7 @@ if str(Path(__file__).resolve().parents[1]) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _paths  # noqa: F401
 if str(BLUE_DIR) not in sys.path:
-    sys.path.insert(0, str(BLUE_DIR))
+    sys.path.append(str(BLUE_DIR))
 
 import crossview_snap as snap
 import guard
@@ -439,6 +439,128 @@ class TestCrossViewSnap(unittest.TestCase):
         # And hearthboot_crossview.verify_live_snapshot verifies the CLI output directly
         hb_res = hb_cv.verify_live_snapshot(out_file.read_bytes(), verify_key=self.key)
         self.assertTrue(hb_res["valid"], hb_res)
+
+    def test_empty_or_stripped_live_claims_flagged_and_luks_keyslots_collected(self) -> None:
+        # 1. Default collection on non-LUKS root emits deterministic luks_active_keyslots=[]
+        doc_default = snap.collect_live_snapshot(self.root, signing_key=self.key, quiesced=True)
+        self.assertIn("luks_active_keyslots", doc_default["live_claims"])
+        self.assertEqual(doc_default["live_claims"]["luks_active_keyslots"], [])
+        v_default = snap.verify_live_snapshot(doc_default, verify_key=self.key)
+        self.assertTrue(v_default["valid"], v_default)
+        self.assertEqual(v_default["findings"], [])
+
+        # 2. Empty live_claims={} or stripped live_claims without any firmware/LUKS baseline MUST fail
+        doc_empty = snap.collect_live_snapshot(self.root, signing_key=self.key, live_claims={})
+        v_empty = snap.verify_live_snapshot(doc_empty, verify_key=self.key)
+        self.assertFalse(v_empty["valid"])
+        self.assertIn("CV_FIRMWARE_CLAIM_MISSING", [f["code"] for f in v_empty["findings"]])
+
+        doc_stripped = snap.collect_live_snapshot(
+            self.root,
+            signing_key=self.key,
+            live_claims={"uid0_accounts": ["root"]},
+        )
+        v_stripped = snap.verify_live_snapshot(doc_stripped, verify_key=self.key)
+        self.assertFalse(v_stripped["valid"])
+        self.assertIn("CV_FIRMWARE_CLAIM_MISSING", [f["code"] for f in v_stripped["findings"]])
+
+        # 3. Clean explicit baseline claims (matching RT32 benign twin) pass with 0 FP
+        doc_clean_explicit = snap.collect_live_snapshot(
+            self.root,
+            signing_key=self.key,
+            live_claims={"uid0_accounts": ["root"], "efi_secure_boot": 1},
+        )
+        v_clean_explicit = snap.verify_live_snapshot(doc_clean_explicit, verify_key=self.key)
+        self.assertTrue(v_clean_explicit["valid"], v_clean_explicit)
+        self.assertEqual(v_clean_explicit["findings"], [])
+
+        # 4. Read-only LUKS2 active keyslot discovery via sys/block/dm-*/{dm/uuid,slaves/*} + dev/<slave>
+        hdr_size = 16384
+        luks2 = bytearray(hdr_size)
+        luks2[0:6] = b"LUKS\xba\xbe"
+        luks2[6:8] = (2).to_bytes(2, "big")
+        luks2[8:16] = hdr_size.to_bytes(8, "big")
+        luks2_json = b'{"keyslots":{"0":{"type":"luks2"},"2":{"type":"luks2"}},"tokens":{},"segments":{}}'
+        luks2[4096 : 4096 + len(luks2_json)] = luks2_json
+        self._write("sys/block/dm-0/dm/uuid", b"CRYPT-LUKS2-11111111222233334444555555555555-root\n")
+        self._write("sys/block/dm-0/slaves/vda2", b"")
+        self._write("dev/vda2", bytes(luks2))
+
+        doc_luks = snap.collect_live_snapshot(self.root, signing_key=self.key, quiesced=True)
+        self.assertEqual(doc_luks["live_claims"]["luks_active_keyslots"], [0, 2])
+        v_luks = snap.verify_live_snapshot(doc_luks, verify_key=self.key)
+        self.assertTrue(v_luks["valid"], v_luks)
+        self.assertEqual(v_luks["findings"], [])
+
+    def test_tpm2_lsk_and_crossview_compatible_without_secure_boot_uefi_off_and_legacy_bios(
+        self,
+    ) -> None:
+        from test_tpm2_lsk import MockTpm2WireTransport
+
+        tpm_secret = b"tpm2-nosb-hardware-lsk-32-bytes!"
+
+        # 1. UEFI host with Secure Boot DISABLED (SecureBoot=0, no PK/db enrolled)
+        self._write(
+            f"sys/firmware/efi/efivars/SecureBoot-{snap.EFI_GLOBAL_GUID}",
+            b"\x06\x00\x00\x00\x00",
+        )
+        mock_uefi = MockTpm2WireTransport(tpm_secret)
+        doc_uefi_off = snap.collect_live_snapshot(
+            self.root,
+            quiesced=True,
+            tpm_transport=mock_uefi,
+            require_tpm=True,
+        )
+        self.assertTrue(doc_uefi_off["tpm_backed"])
+        self.assertEqual(doc_uefi_off["live_claims"]["efi_secure_boot"], 0)
+        self.assertNotIn("efi_pk_sha256", doc_uefi_off["live_claims"])
+        self.assertNotIn("efi_db_sha256", doc_uefi_off["live_claims"])
+        v_uefi = snap.verify_live_snapshot(doc_uefi_off, verify_key=tpm_secret)
+        self.assertTrue(v_uefi["valid"], v_uefi)
+        self.assertEqual(v_uefi["findings"], [])
+
+        v_off_uefi = hb_cv.extract_offline_view_from_directory(str(self.root), tier_a_only=True)
+        rep_uefi = hb_cv.triangulate_crossview(
+            doc_uefi_off,
+            v_off_uefi,
+            offline_firmware_state={"efi_secure_boot": 0},
+        )
+        self.assertEqual(rep_uefi["verdict"], "CLEAN", rep_uefi)
+        self.assertEqual(rep_uefi["exit_code"], 0)
+        self.assertEqual(rep_uefi["finding_count"], 0)
+
+        # 2. Legacy BIOS / CSM host (NO /sys/firmware/efi at all) with discrete/fTPM 2.0
+        efi_dir = self.root / "sys/firmware/efi"
+        for p in sorted(efi_dir.rglob("*"), reverse=True):
+            if p.is_file() or p.is_symlink():
+                p.unlink()
+            elif p.is_dir():
+                p.rmdir()
+        efi_dir.rmdir()
+
+        mock_bios = MockTpm2WireTransport(tpm_secret)
+        doc_bios = snap.collect_live_snapshot(
+            self.root,
+            quiesced=True,
+            tpm_transport=mock_bios,
+            require_tpm=True,
+        )
+        self.assertTrue(doc_bios["tpm_backed"])
+        self.assertNotIn("efi_secure_boot", doc_bios["live_claims"])
+        self.assertEqual(doc_bios["live_claims"]["luks_active_keyslots"], [])
+        v_bios = snap.verify_live_snapshot(doc_bios, verify_key=tpm_secret)
+        self.assertTrue(v_bios["valid"], v_bios)
+        self.assertEqual(v_bios["findings"], [])
+
+        v_off_bios = hb_cv.extract_offline_view_from_directory(str(self.root), tier_a_only=True)
+        rep_bios = hb_cv.triangulate_crossview(
+            doc_bios,
+            v_off_bios,
+            offline_firmware_state={},
+        )
+        self.assertEqual(rep_bios["verdict"], "CLEAN", rep_bios)
+        self.assertEqual(rep_bios["exit_code"], 0)
+        self.assertEqual(rep_bios["finding_count"], 0)
 
 
 class TestGuardOfflineScanRecommendation(unittest.TestCase):

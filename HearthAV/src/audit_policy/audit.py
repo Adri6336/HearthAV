@@ -2,6 +2,7 @@
 """HearthAV audit v1. Read the local event journal without opening flagged files."""
 import contextlib
 import datetime as dt
+import hmac
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,7 @@ import stat
 import time
 
 from scanner import HOME, STATE, current_definitions, downloads_target, safe, stamp, xdg_dirs
+import authority_gate
 import mountpolicy
 import preservation
 import decisions
@@ -495,7 +497,39 @@ def history_errors():
         raise AuditError("history_unavailable", "Cannot read a consistent HearthAV history. Retry or check it locally.") from None
 
 
-def invoke(tool, arguments, details=False, *, writer=None):
+def _verify_write_authority(tool, arguments, writer, *, require_physical_touch, authority_verifier):
+    """Enforce out-of-band physical-touch or local-console Polkit approval for write decisions."""
+    gate = authority_gate.AuthorityGate(STATE)
+    enrolled = gate.has_enrolled_file()
+    if not enrolled and not require_physical_touch and authority_verifier is None:
+        return None
+    domain = "cli" if writer == "cli" else "mcp"
+    mark = tool == "hearthav_mark_safe"
+    digest = authority_gate.target_digest(
+        writer, tool, arguments["id"], arguments["review_token"], mark
+    )
+    if authority_verifier is not None:
+        try:
+            res = authority_verifier(tool, dict(arguments), digest)
+        except TypeError:
+            res = authority_verifier(tool, dict(arguments))
+    else:
+        res = gate.authorize(domain, tool, digest)
+    if isinstance(res, authority_gate.GateResult):
+        ok, method, reason = res.ok, res.method, res.reason
+    elif isinstance(res, bool):
+        ok, method, reason = res, ("verified" if res else "denied"), ("authorized" if res else "denied")
+    else:
+        ok, method, reason = False, "denied", "invalid_verifier_result"
+    if not ok:
+        raise AuditError(
+            "authorization_required",
+            f"Out-of-band physical touch or local confirmation is required for {tool} ({reason}).",
+        )
+    return method
+
+
+def invoke(tool, arguments, details=False, *, writer=None, require_physical_touch=False, authority_verifier=None):
     check_args(tool, arguments)
     if tool == "hearthav_security":
         installed = Path(__file__).resolve().parent == Path("/usr/lib/hearthav")
@@ -515,14 +549,42 @@ def invoke(tool, arguments, details=False, *, writer=None):
         if tool in WRITES:
             if writer not in ("mcp", "cli"):
                 raise AuditError("read_only", "Decision tools must be enabled by the host.")
+            mark = tool == "hearthav_mark_safe"
+            enrolled = authority_gate.AuthorityGate(STATE).has_enrolled_file()
+            if enrolled or require_physical_touch or authority_verifier is not None:
+                # Fail closed on ineligible or stale-token writes BEFORE prompting the user (anti-prompt-bombing).
+                with history() as db:
+                    rule = "rule_id" if ledger.has_rule_ids(db) else "NULL"
+                    row = db.execute(f"SELECT safety_key,level,{rule} FROM events WHERE id=?", (arguments["id"],)).fetchone()
+                    if row is None:
+                        raise AuditError("decision_rejected", "Event no longer available.")
+                    value, level, rule_id = row
+                    if not value:
+                        raise AuditError("decision_rejected", "Coverage errors and incomplete scans cannot be marked safe.")
+                    cur = decisions.state(db, arguments["id"], value, level, rule_id)
+                    if not hmac.compare_digest(cur["review_token"], arguments["review_token"]):
+                        raise AuditError("decision_rejected", "Stale or incorrect review token. Read the event again.")
+                    if writer == "mcp" and mark and not cur["mcp_mark_eligible"]:
+                        raise AuditError(
+                            "decision_rejected",
+                            "MCP cannot mark this finding safe. Review it in the local desktop or CLI.",
+                        )
+            authority_method = _verify_write_authority(
+                tool,
+                arguments,
+                writer,
+                require_physical_touch=bool(require_physical_touch),
+                authority_verifier=authority_verifier,
+            )
             import events
             private(STATE, True)
             history_current = events.history_checker(STATE)
             with history(writable=True) as db:
                 try:
                     state = decisions.change(db, arguments["id"], arguments["review_token"],
-                                             tool == "hearthav_mark_safe", writer,
-                                             history_current=history_current)
+                                             mark, writer,
+                                             history_current=history_current,
+                                             authority=authority_method)
                 except ValueError as exc:
                     raise AuditError("decision_rejected", str(exc)) from None
             return {"api_version": VERSION, "id": arguments["id"], "decision": state}
@@ -653,11 +715,16 @@ def cli(argv, *, export_report=None):
                 invalid("Use --allow-decisions with config or schema only.")
             if details and action in ("triage", "investigate"):
                 invalid("Investigation views are always redacted.")
+            cli_touch = action in ("mark-safe", "undo-safe") and (
+                authority_gate.AuthorityGate(STATE).has_enrolled_file()
+                or any(os.environ.get(k) for k in ("SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"))
+            )
             out = invoke({"activity": "hearthav_activity", "security": "hearthav_security",
                           "triage": "hearthav_triage", "investigate": "hearthav_investigate",
                           "summary": "hearthav_summary", "list": "hearthav_list_events",
                           "get": "hearthav_get_event", "mark-safe": "hearthav_mark_safe",
-                          "undo-safe": "hearthav_undo_safe"}[action], params, details, writer="cli")
+                          "undo-safe": "hearthav_undo_safe"}[action], params, details,
+                         writer="cli", require_physical_touch=cli_touch)
         print(json.dumps(out, ensure_ascii=True, indent=2))
         return 0
     except AuditError as exc:

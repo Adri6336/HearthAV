@@ -19,95 +19,47 @@ from pathlib import Path
 from typing import Any, Callable, Sequence
 
 try:
-    from .hi_bindings import (
-        HI_REPLACE_FSYNC_DIR,
-        HI_REPLACE_REJECT_HARDLINK,
-        ContainmentRecord,
-        EvidenceSnapshot,
-        HICore,
-        HIError,
-        HealIncidentReport,
-        HealStatus,
-        PersistHealReport,
-        PersistenceVector,
-        ResponseLevel,
-        RestoreProof,
-        RollbackReport,
-        ShadowBackend,
-        ThreatSignal,
-        TrustLevel,
-        UndoReceipt,
-        VerificationReport,
-        VerifyFinding,
-        VerifyVerdict,
-        canonical_json,
-        ensure_private_dir,
-        get_core,
-        verify_proof_binding,
-    )
-    from .hearth_immune_ipc import (
-        ImmuneControlServer,
-        bump_thaw_gen as _bump_thaw_gen,
-        compute_thaw_ledger_mac as _compute_thaw_ledger_mac,
-        ensure_consumed_nonces_table as _ensure_consumed_nonces_table,
-        load_or_create_thaw_key as _load_or_create_thaw_key,
-        mint_thaw_token as _mint_thaw_token,
-        read_boot_id as _read_boot_id,
-        read_thaw_gen_stamp as _read_thaw_gen_stamp,
-        request_live_thaw as _request_live_thaw,
-        verify_thaw_ledger_mac as _verify_thaw_ledger_mac,
-        verify_thaw_token as _verify_thaw_token,
-    )
+    from . import hi_bindings as _hib, hearth_immune_ipc as _hipc
     from .hearth_immune_ml import LiquidImmuneSentinel, TelemetryAssessment
     from .hearth_immune_persist import PersistenceHealer
     from .hearth_immune_reflex import EsysGuard, HomeostaticReflex
     from .hearth_immune_shadow import ShadowJournal
     from .hearth_immune_verify import PostHealVerifier
 except ImportError:
-    from hi_bindings import (
-        HI_REPLACE_FSYNC_DIR,
-        HI_REPLACE_REJECT_HARDLINK,
-        ContainmentRecord,
-        EvidenceSnapshot,
-        HICore,
-        HIError,
-        HealIncidentReport,
-        HealStatus,
-        PersistHealReport,
-        PersistenceVector,
-        ResponseLevel,
-        RestoreProof,
-        RollbackReport,
-        ShadowBackend,
-        ThreatSignal,
-        TrustLevel,
-        UndoReceipt,
-        VerificationReport,
-        VerifyFinding,
-        VerifyVerdict,
-        canonical_json,
-        ensure_private_dir,
-        get_core,
-        verify_proof_binding,
-    )
-    from hearth_immune_ipc import (
-        ImmuneControlServer,
-        bump_thaw_gen as _bump_thaw_gen,
-        compute_thaw_ledger_mac as _compute_thaw_ledger_mac,
-        ensure_consumed_nonces_table as _ensure_consumed_nonces_table,
-        load_or_create_thaw_key as _load_or_create_thaw_key,
-        mint_thaw_token as _mint_thaw_token,
-        read_boot_id as _read_boot_id,
-        read_thaw_gen_stamp as _read_thaw_gen_stamp,
-        request_live_thaw as _request_live_thaw,
-        verify_thaw_ledger_mac as _verify_thaw_ledger_mac,
-        verify_thaw_token as _verify_thaw_token,
-    )
+    import hi_bindings as _hib, hearth_immune_ipc as _hipc
     from hearth_immune_ml import LiquidImmuneSentinel, TelemetryAssessment
     from hearth_immune_persist import PersistenceHealer
     from hearth_immune_reflex import EsysGuard, HomeostaticReflex
     from hearth_immune_shadow import ShadowJournal
     from hearth_immune_verify import PostHealVerifier
+
+(
+    HI_REPLACE_FSYNC_DIR, HI_REPLACE_REJECT_HARDLINK, ContainmentRecord, EvidenceSnapshot,
+    HICore, HIError, HealIncidentReport, HealStatus, PersistHealReport, PersistenceVector,
+    ResponseLevel, RestoreProof, RollbackReport, ShadowBackend, ThreatSignal, TrustLevel,
+    UndoReceipt, VerificationReport, VerifyFinding, VerifyVerdict, canonical_json,
+    ensure_private_dir, get_core, verify_proof_binding,
+) = (
+    _hib.HI_REPLACE_FSYNC_DIR, _hib.HI_REPLACE_REJECT_HARDLINK, _hib.ContainmentRecord,
+    _hib.EvidenceSnapshot, _hib.HICore, _hib.HIError, _hib.HealIncidentReport,
+    _hib.HealStatus, _hib.PersistHealReport, _hib.PersistenceVector, _hib.ResponseLevel,
+    _hib.RestoreProof, _hib.RollbackReport, _hib.ShadowBackend, _hib.ThreatSignal,
+    _hib.TrustLevel, _hib.UndoReceipt, _hib.VerificationReport, _hib.VerifyFinding,
+    _hib.VerifyVerdict, _hib.canonical_json, _hib.ensure_private_dir, _hib.get_core,
+    _hib.verify_proof_binding,
+)
+(
+    AutonomyCircuitBreaker, ImmuneControlServer, _bump_thaw_gen, _compute_thaw_ledger_mac,
+    _ensure_consumed_nonces_table, _load_or_create_thaw_key, _mint_thaw_token, _read_boot_id,
+    _read_thaw_gen_stamp, _request_live_reset_breaker, _request_live_thaw,
+    _verify_immune_authority, _verify_thaw_ledger_mac, _verify_thaw_token,
+) = (
+    _hipc.AutonomyCircuitBreaker, _hipc.ImmuneControlServer, _hipc.bump_thaw_gen,
+    _hipc.compute_thaw_ledger_mac, _hipc.ensure_consumed_nonces_table,
+    _hipc.load_or_create_thaw_key, _hipc.mint_thaw_token, _hipc.read_boot_id,
+    _hipc.read_thaw_gen_stamp, _hipc.request_live_reset_breaker, _hipc.request_live_thaw,
+    _hipc.verify_immune_authority, _hipc.verify_thaw_ledger_mac, _hipc.verify_thaw_token,
+)
 
 __all__ = [
     "AuditLedger",
@@ -559,101 +511,6 @@ class AuditLedger:
             self._conn.close()
 
 
-class AutonomyCircuitBreaker:
-    """2-strike anti-weaponization circuit breaker (600s sliding window, W2-6 defense)."""
-
-    def __init__(
-        self,
-        window_seconds: int = 600,
-        max_fp_strikes: int = 2,
-        max_unrelated_m3: int = 3,
-        ledger: AuditLedger | None = None,
-    ) -> None:
-        self.window_seconds = max(1, int(window_seconds))
-        self.max_fp_strikes = max(1, int(max_fp_strikes))
-        self.max_unrelated_m3 = max(1, int(max_unrelated_m3))
-        self._ledger = ledger
-        self._lock = threading.RLock()
-        self._open = False
-        # (timestamp, family_key)
-        self._m3_events: list[tuple[float, str]] = []
-        self._fp_events: list[tuple[float, str]] = []
-        if self._ledger is not None:
-            persisted_open, m3_ev, fp_ev = self._ledger.load_breaker_state()
-            self._open = persisted_open
-            self._m3_events = m3_ev
-            self._fp_events = fp_ev
-            self._prune(time.time())
-
-    def _persist(self) -> None:
-        if self._ledger is not None:
-            self._ledger.save_breaker_state(self._open, self._m3_events, self._fp_events)
-
-    def _prune(self, now: float) -> None:
-        cutoff = now - float(self.window_seconds)
-        self._m3_events = [(ts, k) for ts, k in self._m3_events if ts >= cutoff]
-        self._fp_events = [(ts, k) for ts, k in self._fp_events if ts >= cutoff]
-
-    @property
-    def is_open(self) -> bool:
-        with self._lock:
-            return self._open
-
-    def record_m3_execution(
-        self,
-        lineage_id: str,
-        binary_sha256: str | None = None,
-        canary_tripped: bool = False,
-    ) -> bool:
-        """Records an autonomous M3 execution; returns True if breaker is now OPEN."""
-        now = time.time()
-        with self._lock:
-            self._prune(now)
-            if self._open:
-                return True
-            if canary_tripped:
-                return False
-            # Group same malware family SHA-256 together so multi-instance infections don't false-trip
-            family_key = f"sha:{binary_sha256}" if binary_sha256 else f"lin:{lineage_id}"
-            self._m3_events.append((now, family_key))
-            distinct_families = {k for _ts, k in self._m3_events}
-            if len(distinct_families) >= self.max_unrelated_m3:
-                self._open = True
-            self._persist()
-            return self._open
-
-    def record_false_positive_undo(self, lineage_id: str) -> bool:
-        """Records a false-positive thaw/undo strike; returns True if breaker is now OPEN."""
-        now = time.time()
-        with self._lock:
-            self._prune(now)
-            self._fp_events.append((now, str(lineage_id)))
-            distinct_fp = {k for _ts, k in self._fp_events}
-            if len(distinct_fp) >= self.max_fp_strikes:
-                self._open = True
-            self._persist()
-            return self._open
-
-    def reset(self, actor: str = "user") -> None:
-        _ = actor
-        with self._lock:
-            self._open = False
-            self._m3_events.clear()
-            self._fp_events.clear()
-            self._persist()
-
-    def reload_from_ledger(self) -> None:
-        """Synchronize circuit-breaker state written by another same-UID process."""
-        if self._ledger is None:
-            return
-        with self._lock:
-            persisted_open, m3_ev, fp_ev = self._ledger.load_breaker_state()
-            self._open = persisted_open
-            self._m3_events = m3_ev
-            self._fp_events = fp_ev
-            self._prune(time.time())
-
-
 _IMMUNE_KEY_NAME = "immune.key"
 
 
@@ -871,21 +728,49 @@ class ImmuneEngine:
                 key = None
         handled.extend(
             self._control.poll(
-                lambda inc_id, fp, tok=None: (
-                    self.thaw_incident(inc_id, mark_false_positive=fp, auth_token=tok, require_auth=True),
+                lambda inc_id, fp, tok=None, touch=None: (
+                    self.thaw_incident(
+                        inc_id, mark_false_positive=fp, auth_token=tok, require_auth=True, touch_proof=touch
+                    ),
                     bool(self.ml_sentinel.telemetry_summary().get("frozen", False)),
                 ),
-                handle_undo=lambda inc_id, tok=None: self.undo_incident(
-                    inc_id, actor="user", auth_token=tok, require_auth=True
+                handle_undo=lambda inc_id, tok=None, touch=None: self.undo_incident(
+                    inc_id, actor="user", auth_token=tok, require_auth=True, touch_proof=touch
                 ),
-                verify_auth=lambda tok, inc_id, fp: _verify_thaw_token(
-                    key, tok, inc_id, fp, consume=False, consumed_nonces=self._consumed_thaw_nonces,
-                    db_conn=self.ledger._conn, db_lock=self.ledger._lock,
+                handle_reset_breaker=lambda reason, tok=None, touch=None: self.reset_circuit_breaker(
+                    actor="user", reason=reason, auth_token=tok, touch_proof=touch,
+                    require_auth=True, require_physical_touch=True,
                 ),
-                verify_undo_auth=lambda tok, inc_id: _verify_thaw_token(
-                    key, tok, inc_id, True, consume=False, consumed_nonces=self._consumed_thaw_nonces,
-                    db_conn=self.ledger._conn, db_lock=self.ledger._lock,
-                    allowed_actions=("undo", "thaw"), ignore_false_positive=True,
+                verify_auth=lambda tok, inc_id, fp, touch=None: (
+                    _verify_thaw_token(
+                        key, tok, inc_id, fp, consume=False, consumed_nonces=self._consumed_thaw_nonces,
+                        db_conn=self.ledger._conn, db_lock=self.ledger._lock,
+                    )
+                    and _verify_immune_authority(
+                        self.state_dir, "thaw", inc_id, touch_proof=touch, consume=False,
+                    )
+                ),
+                verify_undo_auth=lambda tok, inc_id, touch=None: (
+                    _verify_thaw_token(
+                        key, tok, inc_id, True, consume=False, consumed_nonces=self._consumed_thaw_nonces,
+                        db_conn=self.ledger._conn, db_lock=self.ledger._lock,
+                        allowed_actions=("undo",), ignore_false_positive=True,
+                    )
+                    and _verify_immune_authority(
+                        self.state_dir, "undo", inc_id, touch_proof=touch, consume=False,
+                    )
+                ),
+                verify_reset_auth=lambda tok, touch=None: (
+                    _verify_thaw_token(
+                        key, tok, "circuit-breaker", False, consume=False,
+                        consumed_nonces=self._consumed_thaw_nonces,
+                        db_conn=self.ledger._conn, db_lock=self.ledger._lock,
+                        allowed_actions=("reset_breaker",), ignore_false_positive=True,
+                    )
+                    and _verify_immune_authority(
+                        self.state_dir, "reset_breaker", "circuit-breaker",
+                        touch_proof=touch, require_physical_touch=True, consume=False,
+                    )
                 ),
                 require_auth=True,
                 require_verified_peer=True,
@@ -1484,7 +1369,23 @@ class ImmuneEngine:
         *,
         auth_token: dict[str, Any] | None = None,
         require_auth: bool = False,
+        touch_proof: dict[str, Any] | None = None,
+        require_physical_touch: bool = False,
+        authority_state_dir: Path | None = None,
+        pkcheck_runner: Callable[..., Any] | None = None,
+        env: Any = None,
     ) -> bool:
+        if not _verify_immune_authority(
+            self.state_dir, "thaw", incident_id,
+            touch_proof=touch_proof, require_physical_touch=require_physical_touch,
+            authority_state_dir=authority_state_dir, pkcheck_runner=pkcheck_runner, env=env,
+        ):
+            self.ledger.add(
+                "immune_unauthorized_thaw", "immune",
+                incident_id=str(incident_id)[:128], event="immune.unauthorized_thaw",
+                reason="physical_touch_required",
+            )
+            return False
         if require_auth or auth_token is not None:
             if not _verify_thaw_token(
                 self._sign_key,
@@ -1585,7 +1486,26 @@ class ImmuneEngine:
         auth_token: dict[str, Any] | str | None = None,
         *,
         require_auth: bool = False,
+        touch_proof: dict[str, Any] | None = None,
+        require_physical_touch: bool = False,
+        authority_state_dir: Path | None = None,
+        pkcheck_runner: Callable[..., Any] | None = None,
+        env: Any = None,
     ) -> UndoReceipt:
+        if not _verify_immune_authority(
+            self.state_dir, "undo", incident_id,
+            touch_proof=touch_proof, require_physical_touch=require_physical_touch,
+            authority_state_dir=authority_state_dir, pkcheck_runner=pkcheck_runner, env=env,
+        ):
+            self.ledger.add(
+                "immune_unauthorized_undo", "immune",
+                incident_id=str(incident_id)[:128], event="immune.unauthorized_undo",
+                reason="physical_touch_required",
+            )
+            return UndoReceipt(
+                incident_id=incident_id, proof_ids=(), restored_count=0,
+                verified_sha256_matches=0, failed={"auth": "physical_touch_required"},
+            )
         if require_auth or auth_token is not None:
             if not _verify_thaw_token(
                 self._sign_key,
@@ -1596,7 +1516,7 @@ class ImmuneEngine:
                 consumed_nonces=self._consumed_thaw_nonces,
                 db_conn=self.ledger._conn,
                 db_lock=self.ledger._lock,
-                allowed_actions=("undo", "thaw"),
+                allowed_actions=("undo",),
                 ignore_false_positive=True,
             ):
                 self.ledger.add(
@@ -1650,6 +1570,51 @@ class ImmuneEngine:
             verified_sha256_matches=verified_matches,
             failed=failed,
         )
+
+    def reset_circuit_breaker(
+        self,
+        *,
+        actor: str = "user",
+        reason: str = "manual_reset",
+        auth_token: dict[str, Any] | None = None,
+        touch_proof: dict[str, Any] | None = None,
+        require_auth: bool = True,
+        require_physical_touch: bool = False,
+        authority_state_dir: Path | None = None,
+        pkcheck_runner: Callable[..., Any] | None = None,
+        env: Any = None,
+    ) -> bool:
+        """Authenticated, audited reset of an open AutonomyCircuitBreaker via authority_gate."""
+        clean_reason = str(reason or "manual_reset").strip()[:128]
+        if not clean_reason or not clean_reason.isascii():
+            return False
+        if require_auth or auth_token is not None:
+            if not _verify_thaw_token(
+                self._sign_key, auth_token, "circuit-breaker", False, consume=True,
+                consumed_nonces=self._consumed_thaw_nonces, db_conn=self.ledger._conn,
+                db_lock=self.ledger._lock, allowed_actions=("reset_breaker",), ignore_false_positive=True,
+            ):
+                self.ledger.add(
+                    "immune_unauthorized_reset", "immune",
+                    event="immune.unauthorized_reset", reason="invalid_auth_token",
+                )
+                return False
+        if not _verify_immune_authority(
+            self.state_dir, "reset_breaker", "circuit-breaker",
+            touch_proof=touch_proof, require_physical_touch=require_physical_touch,
+            authority_state_dir=authority_state_dir, pkcheck_runner=pkcheck_runner, env=env,
+        ):
+            self.ledger.add(
+                "immune_unauthorized_reset", "immune",
+                event="immune.unauthorized_reset", reason="physical_touch_required",
+            )
+            return False
+        self.circuit_breaker.reset(actor=actor, authorized=True)
+        self.ledger.add(
+            "circuit_breaker_reset", actor, reason=clean_reason,
+            boot_id=_read_boot_id(), reset_nonce=secrets.token_hex(12),
+        )
+        return True
 
     # ------------------------------------------------------------------
     # M5 Offline Rescue Escalation Manifest (ABI_CONTRACT Section 4.3)
@@ -1847,6 +1812,8 @@ def cli(argv: list[str]) -> int:
     )
     undo_p = sub.add_parser("undo", help="revert a prior immune heal using SHA-256 RestoreProofs")
     undo_p.add_argument("incident_id", help="incident ID to undo")
+    reset_p = sub.add_parser("reset-breaker", help="reset an open autonomy circuit breaker with authorization")
+    reset_p.add_argument("--reason", default="manual_reset", help="audit reason for resetting the circuit breaker")
 
     args = parser.parse_args(argv)
     hroot, sdir = _default_home_and_state(args.home_root, args.state_dir)
@@ -1993,6 +1960,24 @@ def cli(argv: list[str]) -> int:
             }
             print(json.dumps(out, sort_keys=True, indent=2))
             return 0 if (receipt.proof_ids and not receipt.failed) else 2
+        if args.subcommand == "reset-breaker":
+            tok = None
+            try:
+                k = _load_or_create_immune_key(sdir, create=False)
+                if k is not None:
+                    tok = _mint_thaw_token(k, "circuit-breaker", False, action="reset_breaker")
+            except (OSError, ValueError):
+                tok = None
+            live = _request_live_reset_breaker(sdir, reason=args.reason, auth_token=tok)
+            if live is not None:
+                print(json.dumps(live, sort_keys=True, indent=2))
+                return 0 if live.get("reset") else 2
+            ok = eng.reset_circuit_breaker(
+                actor="user", reason=args.reason, auth_token=tok,
+                require_auth=(tok is not None), require_physical_touch=True,
+            )
+            print(json.dumps({"ok": ok, "reset": ok, "handled_by": "direct_fallback"}, sort_keys=True, indent=2))
+            return 0 if ok else 2
     finally:
         eng.close(save_checkpoint=(args.subcommand != "verify"))
     return 2
