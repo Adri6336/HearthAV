@@ -10,7 +10,8 @@ Welcome to HearthAV's unified research repository. Every scientific investigatio
 | :--- | :--- |
 | **How to do the science, use every tool, & run future research** | [`SCIENTIFIC_METHODOLOGY_AND_TOOLKIT_GUIDE.md`](SCIENTIFIC_METHODOLOGY_AND_TOOLKIT_GUIDE.md) |
 | **Formal dated research papers (human-first monographs)** | [`papers/`](papers/) |
-| **Latest HearthSetup v1 (Session 8) — Progressive Self-Protecting (`P0–P5`), Crash-Safe, Cross-Distro, Terminal-Resilient & Battery-Optimal Installer/Lifecycle** | [`hearthsetup_v1/`](hearthsetup_v1/) ([`FINAL_REPORT.md`](hearthsetup_v1/FINAL_REPORT.md), [`DEFENSE_METRICS_SPEC.md`](hearthsetup_v1/DEFENSE_METRICS_SPEC.md), [`LITERATURE_REVIEW.md`](hearthsetup_v1/LITERATURE_REVIEW.md)) |
+| **Latest Quiet Shield v1 (Session 9) — Phase 1 Zero-Friction APT Closure (`1A–1E`): Anti-Fingerprinting Deception, Sandboxed Immune IPC, Bidirectional Wall–Mesh Cues, Anti-Flood Attribution & Battery-Optimal Kernel Hardening** | [`quiet_shield_v1/`](quiet_shield_v1/) ([`FINAL_REPORT.md`](quiet_shield_v1/FINAL_REPORT.md), [`DEFENSE_METRICS_SPEC.md`](quiet_shield_v1/DEFENSE_METRICS_SPEC.md), [`LITERATURE_REVIEW.md`](quiet_shield_v1/LITERATURE_REVIEW.md)) |
+| **HearthSetup v1 (Session 8) — Progressive Self-Protecting (`P0–P5`), Crash-Safe, Cross-Distro, Terminal-Resilient & Battery-Optimal Installer/Lifecycle** | [`hearthsetup_v1/`](hearthsetup_v1/) ([`FINAL_REPORT.md`](hearthsetup_v1/FINAL_REPORT.md), [`DEFENSE_METRICS_SPEC.md`](hearthsetup_v1/DEFENSE_METRICS_SPEC.md), [`LITERATURE_REVIEW.md`](hearthsetup_v1/LITERATURE_REVIEW.md)) |
 | **Desktop appearance and sound (Session 8)** | [Results](personalization/FINAL_REPORT.md) · [Evidence](personalization/LITERATURE_REVIEW.md) · [Proposed participant study](personalization/STUDY_PROTOCOL.md) · [Try it](../HearthAV/docs/guides/APPEARANCE.md) |
 | **HearthMesh v1 (Session 7) — Cross-Subsystem Causal Cohesion, OP-eFuse & VoI Battery-Optimal APT Defense** | [`hearthmesh_v1/`](hearthmesh_v1/) ([`FINAL_REPORT.md`](hearthmesh_v1/FINAL_REPORT.md), [`DEFENSE_METRICS_SPEC.md`](hearthmesh_v1/DEFENSE_METRICS_SPEC.md), [`LITERATURE_REVIEW.md`](hearthmesh_v1/LITERATURE_REVIEW.md)) |
 | **HearthWall v2 (Session 6) — Adaptive, Stateful, Battery-Optimized & Deceptive Firewall** | [`hearthwall_v2/`](hearthwall_v2/) ([`FINAL_REPORT.md`](hearthwall_v2/FINAL_REPORT.md), [`DEFENSE_METRICS_SPEC.md`](hearthwall_v2/DEFENSE_METRICS_SPEC.md), [`LITERATURE_REVIEW.md`](hearthwall_v2/LITERATURE_REVIEW.md)) |
@@ -32,6 +33,7 @@ research/
 ├── SCIENTIFIC_METHODOLOGY_AND_TOOLKIT_GUIDE.md      # Complete methodology & tool handbook for future sessions
 │
 ├── papers/                                          # Formal dated technical monographs
+│   ├── 2026-12-27_HEARTHAV_QUIET_SHIELD_PHASE1_RESEARCH_PAPER.md
 │   ├── 2026-12-26_HEARTHSETUP_V1_FORTRESS_INSTALLER_PAPER.md
 │   ├── 2026-12-26_HEARTHAV_DESKTOP_PERSONALIZATION.md
 │   ├── 2026-12-26_HEARTHMESH_V1_COHESIVE_APT_DEFENSE_PAPER.md
@@ -41,6 +43,18 @@ research/
 │   ├── 2026-12-25_HEARTHIMMUNE_ML_V2_LIQUID_BATTERY_PAPER.md
 │   ├── 2026-12-25_HEARTHSHELL_V3_BASH_INSPECTOR_RESEARCH_PAPER.md
 │   └── 2026-12-25_HEARTHSHELL_V4_MOVED_GOALPOST_DEFENSE_PAPER.md
+│
+├── quiet_shield_v1/                                 # Session 9: Phase 1 Zero-Friction APT Closure (1A–1E, H1–H12★)
+│   ├── LITERATURE_REVIEW.md                         #   27-citation survey (YAMA/memfd/io_uring, BPF LSM, Metwally Space-Saving, Deception/Honeyfiles, e-Values, Horowitz, Le Sueur)
+│   ├── DEFENSE_METRICS_SPEC.md                      #   Formal definitions & gates for OZCR, KSIR, MWER, TKCR, QSDP, BEEP, BTFR, FRLA, ZREG
+│   ├── FINAL_REPORT.md                              #   Executive summary, M0..M6 ablation, H1–H12★ ledger, 7-round Law 4/5 R7 audit trail (27 RCs) & revertibility map
+│   ├── LAB_NOTEBOOK.md                              #   Auto-rendered chronological lab notebook
+│   ├── corpus/                                      #   240-item deduplicated KVM corpus, ablation & live M6 runners
+│   ├── gui/                                         #   research_viewer_qs.py (live GTK 3 dashboard)
+│   ├── redteam/                                     #   7-round Independent Read-Only Law 4/5 R7 audits (138 disjoint probes, 378 total items, RC-01..27 -> UNCONDITIONAL ACCEPT)
+│   ├── reports/                                     #   Captured KVM & Rust JSON reports (S9_C0..S9_C11) & 300 DPI Pareto/ablation/workstream/audit PNG figures
+│   ├── scripts/                                     #   research_tracker_qs.py, cycle recorders, finalize_s9.py & plot_results.py
+│   └── state/                                       #   Live state files (STATE.json, hypotheses.json, benchmarks.json, events.jsonl)
 │
 ├── hearthsetup_v1/                                  # Session 8: Progressive P0–P5 Self-Protecting, Crash-Safe, Cross-Distro & Battery-Optimal Installer (H1–H16★)
 │   ├── LITERATURE_REVIEW.md                         #   24-citation survey (TUF, in-toto, Nix, Parno, Karantzas, fs-verity, BPF LSM, Pillai OSDI, Wei-Pu FAST, Trojan Source, Horowitz, Le Sueur)
@@ -159,6 +173,7 @@ research/
 
 | Date | Program | Release Target | Headline Verified Outcome (Air-Gapped KVM VM) | Paper |
 | :---: | :--- | :---: | :--- | :--- |
+| **2026-12-27** | **Quiet Shield v1 (Session 9)** | `research/quiet-shield-v1` | Phase 1 Zero-Friction APT Closure (`1A–1E`, `M0→M6 / H12★`): anti-fingerprinting deception (`7.965 b/B` PDFs, host-salted Mirage, `0x103` LSM labels), `ProtectHome=read-only` + `CLOCK_BOOTTIME` single-use immune IPC, bidirectional authenticated `/run/hearthd/uid-<uid>/wall-cues` + non-`MEMFD` corroborated exfil severing, `<= 2 KiB` Space-Saving `FloodAttributor` + `18+` BPF hook self-protection + FUSE userns gate + unified `1000..=65533` UIDs, and `90-hearthav-quiet-shield.conf` (`yama=1`, `io_uring=1`, `memfd_noexec=1`): `21.90% → 100.00%`, `OZCR 20.8% → 100%`, `KSIR 3.1% → 100%`, `MWER 11.1% → 100%`, `TKCR 0% → 100%`, `QSDP 10.7% → 100%`, `BEEP 40% → 100%`, `BTFR 0.00%`, `0` idle wakes/hr, `0.022 J/hr` (**837×**↓ vs `M2`), `pred_p99 = 0.0591 ms`, `486/486` Rust/eBPF PASS, `138`-probe 7-round Law 5 R7 UNCONDITIONAL `ACCEPT` (`378` disjoint items, `RC-01..27` closed) | [Read Paper](papers/2026-12-27_HEARTHAV_QUIET_SHIELD_PHASE1_RESEARCH_PAPER.md) |
 | **2026-12-26** | **HearthSetup v1 (Session 8)** | `4.1.0~rc2~dev6.4.10` | 8 installer self-protection, safety, terminal/distro & battery metrics (`M0→M6 / H16★`, `P0–P5` monotonic ratchet + `boot_id` HMAC leases + 18-hook `self.bpf.c` `512`-slot `protected_disk` + Pillai `fsync` + adaptive `0 Hz` TUI + universal distro/GRUB/BLS + sealed incremental Cargo cache): `52.72% → 100.00%`, `STPR 12.5% → 100.0%`, `BTFR 50.0% → 0.00%`, update energy `8,117.1 → 10.9 J` (**742.3×**↓), steady energy `14.63 → 0.01936 J/hr` (**755.8×**↓ vs `M0`, **27,024.1×**↓ vs `M1`), idle TUI wakes `24,000 → 0/hr`, `op_p99 = 0.897 ms`, `204`-probe 9-round Law 5h `ACCEPT` (`538` disjoint items, `RC-01..62` closed) | [Read Paper](papers/2026-12-26_HEARTHSETUP_V1_FORTRESS_INSTALLER_PAPER.md) |
 | **2026-12-26** | **Desktop appearance and sound (Session 8)** | Branch candidate | KVM verified 7 looks, 8 banks and 168 distinct clips. GTK checks covered 56 audible pairings, seven silent choices and [42 Bash inspector views](personalization/FINAL_REPORT.md#bash-inspector-gallery). Human study pending. | [Read paper](papers/2026-12-26_HEARTHAV_DESKTOP_PERSONALIZATION.md) |
 | **2026-12-26** | **HearthMesh v1 (Session 7)** | `4.1.0~rc2~dev6.4.9` | 8 cross-subsystem cohesion & battery metrics (`M0→M6 / H13★`, zero-unsafe Rust `hearth-fusion::mesh` + `hearthd` + bit-exact `hearth_mesh.py`/`monitor.py`): `67.80% → 100.00%`, `CPDR 21.4% → 100.0%`, `BTFR 0.00%`, `CUEE 0% → 100%` (`23.0×` faster TTD), `AERS 57.1% → 100%`, energy `1.670 → 0.07346 J/hr` (**22.7×** below `M0` silos, **1,314.9×** below `M1` eager EDR, `0` idle wakes/hr, `502.5 KiB <= 512 KiB`, `0.890 µs` p99), `100`-probe 6-round Law 5e `ACCEPT` (`100/100 EQ` parity, `RC-01..36` closed) | [Read Paper](papers/2026-12-26_HEARTHMESH_V1_COHESIVE_APT_DEFENSE_PAPER.md) |
@@ -179,7 +194,10 @@ research/
 # 1. Verify the reusable air-gapped KVM VM lab (~5 s)
 python3 HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py smoke
 
-# 2. Launch the Session 8 (HearthSetup v1) Live GTK 3 Scientific Research Viewer
+# 2. Launch the Session 9 (Quiet Shield v1) Live GTK 3 Scientific Research Viewer
+python3 research/quiet_shield_v1/gui/research_viewer_qs.py
+
+# 3. Launch the Session 8 (HearthSetup v1) Live GTK 3 Scientific Research Viewer
 python3 research/hearthsetup_v1/gui/research_viewer_setup.py
 
 # Launch the Session 8 personalization viewer or try the controls in a temporary profile

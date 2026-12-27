@@ -173,7 +173,7 @@ impl Zone {
             let target = words.next().ok_or("no delegation")?;
             let managed = target == "service";
             let scope = if managed {
-                if !(1000..60000).contains(&uid) {
+                if !hearth_abi::is_user_uid(uid) {
                     return Err("invalid service account".into());
                 }
                 None

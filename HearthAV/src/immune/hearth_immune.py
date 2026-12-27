@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import OrderedDict
 import copy
 import hashlib
 import json
@@ -9,6 +10,7 @@ import math
 import os
 import platform
 import re
+import secrets
 import sqlite3
 import sys
 import threading
@@ -46,8 +48,15 @@ try:
     from .hearth_immune_ipc import (
         ImmuneControlServer,
         bump_thaw_gen as _bump_thaw_gen,
+        compute_thaw_ledger_mac as _compute_thaw_ledger_mac,
+        ensure_consumed_nonces_table as _ensure_consumed_nonces_table,
+        load_or_create_thaw_key as _load_or_create_thaw_key,
+        mint_thaw_token as _mint_thaw_token,
+        read_boot_id as _read_boot_id,
         read_thaw_gen_stamp as _read_thaw_gen_stamp,
         request_live_thaw as _request_live_thaw,
+        verify_thaw_ledger_mac as _verify_thaw_ledger_mac,
+        verify_thaw_token as _verify_thaw_token,
     )
     from .hearth_immune_ml import LiquidImmuneSentinel, TelemetryAssessment
     from .hearth_immune_persist import PersistenceHealer
@@ -84,8 +93,15 @@ except ImportError:
     from hearth_immune_ipc import (
         ImmuneControlServer,
         bump_thaw_gen as _bump_thaw_gen,
+        compute_thaw_ledger_mac as _compute_thaw_ledger_mac,
+        ensure_consumed_nonces_table as _ensure_consumed_nonces_table,
+        load_or_create_thaw_key as _load_or_create_thaw_key,
+        mint_thaw_token as _mint_thaw_token,
+        read_boot_id as _read_boot_id,
         read_thaw_gen_stamp as _read_thaw_gen_stamp,
         request_live_thaw as _request_live_thaw,
+        verify_thaw_ledger_mac as _verify_thaw_ledger_mac,
+        verify_thaw_token as _verify_thaw_token,
     )
     from hearth_immune_ml import LiquidImmuneSentinel, TelemetryAssessment
     from hearth_immune_persist import PersistenceHealer
@@ -185,6 +201,7 @@ class AuditLedger:
                 CREATE INDEX IF NOT EXISTS idx_proofs_incident ON vault_proofs(incident_id);
                 """
             )
+            _ensure_consumed_nonces_table(self._conn)
             if not had_meta_table:
                 last = self._conn.execute(
                     "SELECT seq, hash FROM ledger_entries ORDER BY seq DESC LIMIT 1"
@@ -375,7 +392,9 @@ class AuditLedger:
             out.append(p)
         return out
 
-    def find_incident_containment(self, incident_id: str) -> dict[str, Any] | None:
+    def find_incident_containment(
+        self, incident_id: str, *, sign_key: bytes | None = None
+    ) -> dict[str, Any] | None:
         """Return latest active M1/M2 containment metadata for an incident from a verified ledger."""
         if not self.verify_chain().get("ok", False):
             return None
@@ -404,7 +423,7 @@ class AuditLedger:
                     "backend": str(body.get("backend") or ""),
                     "cgroup_path": body.get("cgroup_path") if isinstance(body.get("cgroup_path"), str) else None,
                 }
-            elif action in ("immune_evicted", "immune_thawed"):
+            elif action == "immune_evicted" or (action == "immune_thawed" and (sign_key is None or _verify_thaw_ledger_mac(sign_key, body))):
                 active = None
         return active
 
@@ -441,6 +460,9 @@ class AuditLedger:
                     "incident_id": body["incident_id"],
                     "lineage_id": str(body.get("lineage_id") or ""),
                     "mark_false_positive": bool(body.get("mark_false_positive", False)),
+                    "boot_id": body.get("boot_id"),
+                    "thaw_nonce": body.get("thaw_nonce"),
+                    "auth_mac": body.get("auth_mac"),
                 })
         return max_seq, out
 
@@ -636,44 +658,8 @@ _IMMUNE_KEY_NAME = "immune.key"
 
 
 def _load_or_create_immune_key(state_dir: Path, *, create: bool = False) -> bytes | None:
-    """Load or atomically publish a 32-byte 0600 HMAC key for baseline authentication."""
-    import secrets
-    import stat as _stat
-    import tempfile as _tempfile
-
-    path = Path(state_dir) / _IMMUNE_KEY_NAME
-    try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
-        try:
-            st = os.fstat(fd)
-            if (
-                not _stat.S_ISREG(st.st_mode)
-                or st.st_nlink != 1
-                or st.st_uid != os.getuid()
-                or (st.st_mode & 0o077)
-                or st.st_size != 32
-            ):
-                raise ValueError("Unsafe immune HMAC key file")
-            key = os.pread(fd, 33, 0)
-            if len(key) != 32:
-                raise ValueError("Invalid immune HMAC key length")
-            return key
-        finally:
-            os.close(fd)
-    except FileNotFoundError:
-        if not create:
-            return None
-    key = secrets.token_bytes(32)
-    with _tempfile.NamedTemporaryFile(dir=state_dir) as tmp:
-        os.fchmod(tmp.fileno(), 0o600)
-        tmp.write(key)
-        tmp.flush()
-        os.fsync(tmp.fileno())
-        try:
-            os.link(tmp.name, path)
-        except FileExistsError:
-            return _load_or_create_immune_key(state_dir, create=False)
-    return key
+    """Load root-brokered thaw key if available, else 32-byte 0600 HMAC key in state_dir."""
+    return _load_or_create_thaw_key(state_dir, create=create)
 
 
 class ImmuneEngine:
@@ -770,6 +756,7 @@ class ImmuneEngine:
         self._thaw_gen_stamp = _read_thaw_gen_stamp(self.state_dir)
         self._last_thaw_seq = self.ledger.latest_thaw_seq()
         self._externally_thawed_ids: set[str] = set()
+        self._consumed_thaw_nonces: OrderedDict[str, int] = OrderedDict()
         self._on_thaw_callback: Callable[[str, str, bool], None] | None = None
         self._control = ImmuneControlServer(self.state_dir)
 
@@ -812,8 +799,26 @@ class ImmuneEngine:
             self._last_thaw_seq = max(self._last_thaw_seq, new_seq)
             if not events:
                 return []
+            key = self._sign_key
+            if key is None:
+                try:
+                    key = _load_or_create_immune_key(self.state_dir, create=False)
+                    if key is not None:
+                        self._sign_key = key
+                except (OSError, ValueError):
+                    key = None
+            verified_events: list[dict[str, Any]] = []
             for ev in events:
                 inc_id = ev["incident_id"]
+                if not _verify_thaw_ledger_mac(key, ev, consume_conn=self.ledger._conn, consume_lock=self.ledger._lock, mem_nonces=self._consumed_thaw_nonces):
+                    self.ledger.add(
+                        "immune_unauthorized_thaw",
+                        "immune",
+                        incident_id=str(inc_id)[:128],
+                        event="immune.unauthorized_thaw",
+                        reason="invalid_ledger_mac",
+                    )
+                    continue
                 fp = bool(ev.get("mark_false_positive", False))
                 if len(self._externally_thawed_ids) >= 512:
                     self._externally_thawed_ids.clear()
@@ -827,7 +832,9 @@ class ImmuneEngine:
                 self.ml_checkpoint_error = False
                 self.ml_sentinel.unfreeze_calibration()
                 callbacks.append((inc_id, lin, fp))
-            self.circuit_breaker.reload_from_ledger()
+                verified_events.append(ev)
+            if verified_events:
+                self.circuit_breaker.reload_from_ledger()
         cb = self._on_thaw_callback
         if cb is not None:
             for inc_id, lin, fp in callbacks:
@@ -835,7 +842,7 @@ class ImmuneEngine:
                     cb(inc_id, lin, fp)
                 except Exception:
                     pass
-        return events
+        return verified_events
 
     def start_control_server(
         self, *, on_thaw: Callable[[str, str, bool], None] | None = None
@@ -852,14 +859,37 @@ class ImmuneEngine:
         self._control.stop()
 
     def poll_control(self) -> list[dict[str, Any]]:
-        """Process live IPC thaw requests and any shared-ledger thaw updates."""
+        """Process authenticated live IPC thaw requests and shared-ledger thaw updates."""
         handled = list(self.sync_external_control())
+        key = self._sign_key
+        if key is None:
+            try:
+                key = _load_or_create_immune_key(self.state_dir, create=False)
+                if key is not None:
+                    self._sign_key = key
+            except (OSError, ValueError):
+                key = None
         handled.extend(
             self._control.poll(
-                lambda inc_id, fp: (
-                    self.thaw_incident(inc_id, mark_false_positive=fp),
+                lambda inc_id, fp, tok=None: (
+                    self.thaw_incident(inc_id, mark_false_positive=fp, auth_token=tok, require_auth=True),
                     bool(self.ml_sentinel.telemetry_summary().get("frozen", False)),
-                )
+                ),
+                handle_undo=lambda inc_id, tok=None: self.undo_incident(
+                    inc_id, actor="user", auth_token=tok, require_auth=True
+                ),
+                verify_auth=lambda tok, inc_id, fp: _verify_thaw_token(
+                    key, tok, inc_id, fp, consume=False, consumed_nonces=self._consumed_thaw_nonces,
+                    db_conn=self.ledger._conn, db_lock=self.ledger._lock,
+                ),
+                verify_undo_auth=lambda tok, inc_id: _verify_thaw_token(
+                    key, tok, inc_id, True, consume=False, consumed_nonces=self._consumed_thaw_nonces,
+                    db_conn=self.ledger._conn, db_lock=self.ledger._lock,
+                    allowed_actions=("undo", "thaw"), ignore_false_positive=True,
+                ),
+                require_auth=True,
+                require_verified_peer=True,
+                pass_auth_token=True,
             )
         )
         return handled
@@ -1447,25 +1477,68 @@ class ImmuneEngine:
     # ------------------------------------------------------------------
     # Reversibility: Thaw & 1-Click Undo
     # ------------------------------------------------------------------
-    def thaw_incident(self, incident_id: str, mark_false_positive: bool = False) -> bool:
+    def thaw_incident(
+        self,
+        incident_id: str,
+        mark_false_positive: bool = False,
+        *,
+        auth_token: dict[str, Any] | None = None,
+        require_auth: bool = False,
+    ) -> bool:
+        if require_auth or auth_token is not None:
+            if not _verify_thaw_token(
+                self._sign_key,
+                auth_token,
+                incident_id,
+                bool(mark_false_positive),
+                consume=True,
+                consumed_nonces=self._consumed_thaw_nonces,
+                db_conn=self.ledger._conn,
+                db_lock=self.ledger._lock,
+            ):
+                self.ledger.add(
+                    "immune_unauthorized_thaw",
+                    "immune",
+                    incident_id=str(incident_id)[:128],
+                    event="immune.unauthorized_thaw",
+                    reason="invalid_auth_token",
+                )
+                return False
         local_unthrottled = self.reflex.unthrottle_m1(incident_id)
         local_thawed = self.reflex.thaw_m2(incident_id)
         recorded = None
         if not (local_thawed or local_unthrottled):
-            recorded = self.ledger.find_incident_containment(incident_id)
+            recorded = self.ledger.find_incident_containment(incident_id, sign_key=self._sign_key)
             if recorded is not None and incident_id not in self._incident_lineage:
                 self._incident_lineage[incident_id] = recorded["lineage_id"]
+        if not (local_unthrottled or local_thawed or recorded is not None):
+            self.ledger.add(
+                "immune_unauthorized_thaw",
+                "immune",
+                incident_id=str(incident_id)[:128],
+                event="immune.unauthorized_thaw",
+                reason="unknown_incident",
+            )
+            return False
         lin = self._incident_lineage.get(
             incident_id, recorded["lineage_id"] if recorded is not None else incident_id
         )
         tripped = bool(mark_false_positive and self.circuit_breaker.record_false_positive_undo(lin))
-        self.ledger.add(
-            "immune_thawed",
-            "user",
-            incident_id=incident_id,
-            lineage_id=lin,
-            mark_false_positive=bool(mark_false_positive),
-        )
+        thaw_fields: dict[str, Any] = {
+            "incident_id": incident_id,
+            "lineage_id": lin,
+            "mark_false_positive": bool(mark_false_positive),
+        }
+        if self._sign_key is not None:
+            bid = _read_boot_id()
+            if bid:
+                tnonce = secrets.token_hex(16)
+                thaw_fields["boot_id"] = bid
+                thaw_fields["thaw_nonce"] = tnonce
+                thaw_fields["auth_mac"] = _compute_thaw_ledger_mac(
+                    self._sign_key, bid, incident_id, tnonce, mark_false_positive=bool(mark_false_positive), lineage_id=lin, nonce_cache=self._consumed_thaw_nonces
+                )
+        self.ledger.add("immune_thawed", "user", **thaw_fields)
         if tripped:
             self.ledger.add(
                 "circuit_breaker_tripped",
@@ -1505,7 +1578,41 @@ class ImmuneEngine:
                 pass
         return local_thawed or local_unthrottled or cross_thawed
 
-    def undo_incident(self, incident_id: str, actor: str = "user") -> UndoReceipt:
+    def undo_incident(
+        self,
+        incident_id: str,
+        actor: str = "user",
+        auth_token: dict[str, Any] | str | None = None,
+        *,
+        require_auth: bool = False,
+    ) -> UndoReceipt:
+        if require_auth or auth_token is not None:
+            if not _verify_thaw_token(
+                self._sign_key,
+                auth_token,
+                incident_id,
+                True,
+                consume=True,
+                consumed_nonces=self._consumed_thaw_nonces,
+                db_conn=self.ledger._conn,
+                db_lock=self.ledger._lock,
+                allowed_actions=("undo", "thaw"),
+                ignore_false_positive=True,
+            ):
+                self.ledger.add(
+                    "immune_unauthorized_undo",
+                    "immune",
+                    incident_id=str(incident_id)[:128],
+                    event="immune.unauthorized_undo",
+                    reason="invalid_auth_token",
+                )
+                return UndoReceipt(
+                    incident_id=incident_id,
+                    proof_ids=(),
+                    restored_count=0,
+                    verified_sha256_matches=0,
+                    failed={"auth": "invalid_auth_token"},
+                )
         proofs = self.ledger.list_incident_proofs(incident_id)
         proof_ids: list[str] = []
         restored_count = 0
@@ -1525,7 +1632,7 @@ class ImmuneEngine:
             else:
                 failed[proof.proof_id] = f"undo_failed_for_{proof.target_path}"
 
-        if actor == "user":
+        if actor == "user" and restored_count > 0:
             lin = self._incident_lineage.get(incident_id, incident_id)
             if self.circuit_breaker.record_false_positive_undo(lin):
                 self.ledger.add(
@@ -1807,7 +1914,16 @@ def cli(argv: list[str]) -> int:
 
     ensure_private_dir(sdir)
     if args.subcommand == "thaw":
-        live_reply = _request_live_thaw(sdir, args.incident_id, bool(args.false_positive))
+        tok = None
+        try:
+            k = _load_or_create_immune_key(sdir, create=False)
+            if k is not None:
+                tok = _mint_thaw_token(k, args.incident_id, bool(args.false_positive))
+        except (OSError, ValueError):
+            tok = None
+        live_reply = _request_live_thaw(
+            sdir, args.incident_id, bool(args.false_positive), auth_token=tok
+        )
         if live_reply is not None:
             out = {
                 "incident_id": live_reply["incident_id"],

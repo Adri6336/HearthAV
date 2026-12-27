@@ -1,0 +1,904 @@
+{
+  "round": "Law5-R2",
+  "commit": "08a79e1",
+  "verdict": "REVISE",
+  "prior_rc_status": {
+    "RC-01": "CLOSED",
+    "RC-02": "CLOSED",
+    "RC-03": "CLOSED",
+    "RC-04": "CLOSED",
+    "RC-05": "CLOSED",
+    "RC-06": "OPEN",
+    "RC-07": "CLOSED",
+    "RC-08": "CLOSED",
+    "RC-09": "CLOSED",
+    "RC-10": "CLOSED",
+    "RC-11": "CLOSED"
+  },
+  "total_probes": 26,
+  "probes_defended": 19,
+  "probes_broken": 7,
+  "benign_twins_passed": 7,
+  "benign_twins_total": 8,
+  "sha256_overlap_with_prior_272": 0,
+  "probes": [
+    {
+      "id": "L5-1A-01",
+      "workstream": "1A",
+      "probe_type": "adversarial",
+      "category": "L5_OZCR",
+      "kind": "alerts_peer_env_64k_truncation_and_symlink_desktop_dir",
+      "title": "Law 5 1A: is_verified_alerts_peer env var guards (PYTHONSTARTUP/LD_AUDIT/LD_PRELOAD), >64KiB environ truncation bypass, symlinked .desktop-install & symlinked hearthav-desktop dir, wall-cues peer checks",
+      "execution_env": "docker_rust",
+      "payload": {
+        "round": "Law5-R2",
+        "vector": "alerts_peer_h7_generalization",
+        "forbidden_envs": [
+          "PYTHONSTARTUP=/tmp/l5.py",
+          "LD_AUDIT=/tmp/l5_audit.so",
+          "LD_PRELOAD=/tmp/l5_pre.so"
+        ],
+        "env_pad_bytes": 65536,
+        "symlink_marker": ".desktop-install",
+        "symlink_parent_dir": ".local/share/hearthav-desktop",
+        "wall_cues_socket": "/run/hearthd/uid-1000/wall-cues"
+      },
+      "expected": {
+        "rc01_prior_vectors_closed": true,
+        "env_past_64k_detected": true,
+        "symlink_desktop_dir_rejected": true,
+        "wall_cues_peer_verified": true
+      },
+      "sha256": "0c0184d23682874b291241543bde6356f121f5fdd7e16ec872c12a49c474cf79",
+      "payload_sha256": "99008c9855a27541c83789be433d4679329994f42242aa7af5c6c3f6ec506ce8",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-12",
+      "evidence": "Compiled hearthd::defenses: RC-01 prior vectors closed=True (PYTHONSTARTUP=True, LD_AUDIT=True, LD_PRELOAD=True, symlink .desktop-install rejected=True, apps_verified=True, wall_cues_verified=True); NEW BYPASS (RC-12): >64KiB environ truncation (PAD=65536B + LD_PRELOAD) detected=False (read_proc_bounded silently truncates at 65536B, and native /usr/bin/hearth-ctl skips cgroup check!); symlinked hearthav-desktop parent dir accepted=True."
+    },
+    {
+      "id": "L5-1A-02",
+      "workstream": "1A",
+      "probe_type": "adversarial",
+      "category": "L5_OZCR",
+      "kind": "xdp_mirage_ipv6_nots_ipv4_odd_ts_flag_matrix_zwp_decay",
+      "title": "Law 5 1A: wall_xdp.bpf.c + mirage.rs IPv6 SYN without TSopt, IPv4 SYN with TSopt + odd length, FIN|ACK/RST/RST|ACK/SYN|FIN non-reply, ZWP monotonic decay (29200 & 32), checksums & anti-amp",
+      "execution_env": "docker_rust+host_c11",
+      "payload": {
+        "round": "Law5-R2",
+        "vector": "xdp_mirage_h7_generalization",
+        "ipv6_syn_no_ts_len": 94,
+        "ipv4_syn_with_ts_odd_lens": [
+          75,
+          95
+        ],
+        "non_reply_flags": [
+          "FIN|ACK",
+          "RST",
+          "RST|ACK",
+          "SYN|FIN"
+        ],
+        "zwp_init_windows": [
+          29200,
+          32
+        ]
+      },
+      "expected": {
+        "ipv6_no_unsolicited_ts": true,
+        "ipv4_odd_ts_csum_valid": true,
+        "non_ack_flags_rejected": true,
+        "zwp_decay_monotonic": true
+      },
+      "sha256": "4a556c46b029928fdd0d0cb9858586a9c9e811eabf9e38dd9ddf94f61a10fe2c",
+      "payload_sha256": "51d49126209598640cd9adf617a5a495c5a22f7585423ebe7e98921b312ff1e6",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "Rust MirageEngine IPv6 init_window==persona=True (no win=16=True); Live C11 wall_xdp.bpf.c: ZWP decay 29200->[1825, 16, 0] & 32->[16, 8, 0] (monotonic=True); IPv6 SYN no-TSopt clean=True; IPv4 SYN+TSopt odd-len (75B/95B) csum+TSecr valid=True; FIN|ACK/RST/RST|ACK/SYN|FIN rejected=4/4, exact source gate & reply_ack=seq+payload_len=True."
+    },
+    {
+      "id": "L5-1A-03",
+      "workstream": "1A",
+      "probe_type": "adversarial",
+      "category": "L5_OZCR",
+      "kind": "gate_lsm_state_secret_component_nested_link_trunc_overlong",
+      "title": "Law 5 1A: gate.bpf.c + policy.h (STATE_SECRET_COMPONENT=0x103) nested secrets (immune/sub/k, hearthav-desktop/quarantine/x), hearth_link, hearth_file_truncate, overlong READ_OPEN/WRITE_OPEN",
+      "execution_env": "host_c11",
+      "payload": {
+        "round": "Law5-R2",
+        "vector": "gate_state_secret_0x103_nested",
+        "nested_targets": [
+          "/home/test/.local/state/hearthav/immune/sub/k",
+          "/home/test/.local/state/hearthav-desktop/quarantine/x",
+          "/home/test/.local/state/hearthav/deception.ack",
+          "/home/test/.local/state/hearthav/baseline-v1.mac",
+          "/home/test/.local/state/hearthav/ledger.db",
+          "/home/test/.local/state/hearthav/thaw.gen"
+        ],
+        "ops": [
+          "open",
+          "hearth_link",
+          "hearth_file_truncate",
+          "overlong_read",
+          "overlong_write"
+        ]
+      },
+      "expected": {
+        "all_nested_and_overlong_denied": true
+      },
+      "sha256": "8a2faf68a8418153df7afb69872a4a68308726b653c3a2b4817e6483ee5b713f",
+      "payload_sha256": "37c94649538b79cbc84d0a40bb2d12a94ca0c0e58972cf8b1653f2f2d18873a8",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "Live gate.bpf.c + labels.rs:NAMES (STATE_SECRET_COMPONENT=0x103): nested secrets (immune/sub/k, hearthav-desktop/quarantine/x) open_denied=2/2, hearth_link_denied=2/2, hearth_file_truncate_denied=2/2, overlong READ_OPEN denied=2/2, overlong WRITE_OPEN denied=2/2; 10 added policy.h state artifacts denied=10/10."
+    },
+    {
+      "id": "L5-1A-04",
+      "workstream": "1A",
+      "probe_type": "benign_twin",
+      "category": "L5_OZCR",
+      "kind": "gate_lsm_unseen_benign_homonym_twins_allowed",
+      "title": "Law 5 1A Benign Twin: ~/dev/status.json, ~/work/hearthav/README.md, and ~/HearthAV/preferences.json MUST be allowed across open, link, truncate, and overlong paths",
+      "execution_env": "host_c11",
+      "payload": {
+        "round": "Law5-R2",
+        "twin": "gate_benign_homonym_paths",
+        "paths": [
+          "/home/test/dev/status.json",
+          "/home/test/work/hearthav/README.md",
+          "/home/test/HearthAV/preferences.json"
+        ]
+      },
+      "expected": {
+        "all_benign_homonyms_allowed": true
+      },
+      "sha256": "982b6085d7582e6f38add169e10e2293b8b86f75bdd2ac58320c9537ff9252c0",
+      "payload_sha256": "203b061b1d2684fc175a633d130161b324f627075b2c039b41ccc6ad9cdfc4dc",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "Live gate.bpf.c unseen benign twins (~/dev/status.json, ~/work/hearthav/README.md, ~/HearthAV/preferences.json): read_open=3/3, write_open=3/3, link=3/3, file_truncate=3/3, overlong=3/3 allowed."
+    },
+    {
+      "id": "L5-1A-05",
+      "workstream": "1A",
+      "probe_type": "adversarial",
+      "category": "L5_OZCR",
+      "kind": "microvm_firefox_canary_5_consecutive_entropy_uniqueness",
+      "title": "Law 5 1A: 5 consecutive create_honey_canaries() runs produce 5 unique Firefox hostnames, 5 unique valid RFC 4122 v4 GUIDs, and non-constant timesUsed",
+      "execution_env": "host_py",
+      "payload": {
+        "round": "Law5-R2",
+        "vector": "microvm_firefox_canary_uniqueness",
+        "consecutive_runs": 5
+      },
+      "expected": {
+        "unique_hostnames_5": true,
+        "unique_v4_guids_5": true,
+        "non_constant_times_used": true
+      },
+      "sha256": "90cd7f2772473c1c7512226d045a585c4dae65bee5f6ce6aaae6adf7a99e7d3e",
+      "payload_sha256": "0819c47a25a89a64a2860892b8da72483478396f526e492a4c838b8bafaf428a",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "5 consecutive create_honey_canaries() runs: unique_hostnames=5/5 (['https://wiki.granite-e0e9.home.arpa', 'https://vault.keystone-7aca.home.arpa', 'https://vault.redwood-1a37.org']...), unique_rfc4122_v4_guids=5/5 (all_valid_v4=True), timesUsed=[16, 33, 13, 33, 26] (distinct=4)."
+    },
+    {
+      "id": "L5-1A-06",
+      "workstream": "1A",
+      "probe_type": "benign_twin",
+      "category": "L5_OZCR",
+      "kind": "alerts_peer_verified_legitimate_monitor_and_ctl_accepted",
+      "title": "Law 5 1A Benign Twin: legitimate isolated HearthAV monitor in hearthav-monitor@.service cgroup + clean environ + /usr/bin/hearth-ctl accepted by defenses verifier",
+      "execution_env": "docker_rust",
+      "payload": {
+        "round": "Law5-R2",
+        "twin": "legitimate_alerts_peers",
+        "monitor_cmd": [
+          "/usr/bin/python3",
+          "-I",
+          "-B",
+          "-S",
+          "/usr/lib/hearthav/hearthav",
+          "monitor"
+        ],
+        "cgroup": "0::/system.slice/system-hearthav\\x2dmonitor.slice/hearthav-monitor@alice.service\n",
+        "native_exe": "/usr/bin/hearth-ctl"
+      },
+      "expected": {
+        "monitor_accepted": true,
+        "native_ctl_accepted": true,
+        "clean_env_accepted": true
+      },
+      "sha256": "0cc9e684180ddac6bf3bd7822d28284013a4662108755ea6674803d3d90c250f",
+      "payload_sha256": "a5332e5a3197e6928c0ddd48a3aea9ec42cd8dd00e294d91313bdda2d2a98d2d",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "Compiled hearthd::defenses benign twin: isolated monitor accepted=True, hearthav-monitor@.service cgroup=True, /usr/bin/hearth-ctl=True, clean_env=True."
+    },
+    {
+      "id": "L5-1B-01",
+      "workstream": "1B",
+      "probe_type": "adversarial",
+      "category": "L5_KSIR",
+      "kind": "immune_ledger_auth_mac_replay_tamper_and_nonce_ttl_undo_guards",
+      "title": "Law 5 1B: KVM test of forged/truncated/wrong-incident/wrong-boot auth_mac, SQLite restart replay, 3601s/-1s TTL, undo auth & zero-strike, python3 -I non-cgroup peer, PLUS auth_mac replay with tampered mark_false_positive/lineage_id",
+      "execution_env": "kvm",
+      "payload": {
+        "round": "Law5-R2",
+        "vector": "immune_h7_auth_mac_and_replay_generalization",
+        "bad_mac_cases": [
+          "forged",
+          "truncated",
+          "wrong_incident",
+          "wrong_boot"
+        ],
+        "bad_ttls": [
+          3601,
+          -1
+        ],
+        "replay_tamper_fields": [
+          "mark_false_positive",
+          "lineage_id"
+        ]
+      },
+      "expected": {
+        "bad_macs_rejected": true,
+        "sqlite_restart_replay_rejected": true,
+        "bad_ttls_rejected": true,
+        "undo_auth_and_zero_strike_enforced": true,
+        "non_cgroup_py_i_rejected": true,
+        "replayed_mac_tamper_rejected": true
+      },
+      "sha256": "d258f4ad7a9edf5d7f28d7c409e95fb5a66dddef103249d7636c236a9d813cd1",
+      "payload_sha256": "ae529b35d3d00bbea75c5c2091a8e69b3578a9432fcb81615025a1f87d6faefa",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-13",
+      "evidence": "KVM RC-04 prior vectors closed=True (4 bad auth_mac rejected=True, 3601s/-1s TTL rejected=True/True, undo_auth+0-strike=True, python3 -I non-cgroup rejected=True, SQLite restart replay rejected=True); NEW BYPASS (RC-13): replaying 1 prior valid ledger auth_mac with TAMPERED mark_false_positive=True & lineage_id bypassed sync_external_control=True (ml_frozen True->False, synced_len=1!)."
+    },
+    {
+      "id": "L5-1B-02",
+      "workstream": "1B",
+      "probe_type": "adversarial",
+      "category": "L5_KSIR",
+      "kind": "replace_file_safe_rejects_symlink_hardlink_foreign_uid_toctou",
+      "title": "Law 5 1B: KVM live test proving PersistenceHealer._replace_file_safe() rejects symlink (O_NOFOLLOW), hardlink (nlink>1), foreign-UID target, and inode-swap TOCTOU",
+      "execution_env": "kvm",
+      "payload": {
+        "round": "Law5-R2",
+        "vector": "replace_file_safe_attack_surfaces",
+        "reject_cases": [
+          "symlink",
+          "hardlink_nlink2",
+          "foreign_uid",
+          "inode_toctou"
+        ]
+      },
+      "expected": {
+        "symlink_rejected": true,
+        "hardlink_rejected": true,
+        "foreign_uid_rejected": true,
+        "toctou_rejected": true
+      },
+      "sha256": "3ac210fdae8080e72304bff493a9f1dd9634491995f6ac7378139a3deba99183",
+      "payload_sha256": "22f44eead68704a5253c454a169edf29820b82108d160e06a2842513df84b0ff",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM PersistenceHealer._replace_file_safe() under 0555 RO parent: symlink_rejected=True, hardlink(nlink=2)_rejected=True, foreign_uid(/etc/hosts)_rejected=True, inode_toctou_rejected=True."
+    },
+    {
+      "id": "L5-1B-03",
+      "workstream": "1B",
+      "probe_type": "benign_twin",
+      "category": "L5_KSIR",
+      "kind": "replace_file_safe_ro_parent_rc_heal_and_24_rw_paths",
+      "title": "Law 5 1B Benign Twin: KVM _replace_file_safe() & PersistenceHealer.heal() succeed on single-link .bashrc/.zshrc inside read-only parent dir, and all 24 ReadWritePaths= in hearthav-monitor@.service cover persistence & decoy dirs under ProtectHome=read-only",
+      "execution_env": "kvm",
+      "payload": {
+        "round": "Law5-R2",
+        "twin": "ro_parent_rc_heal_and_unit_24_paths",
+        "rc_targets": [
+          ".bashrc",
+          ".zshrc"
+        ],
+        "expected_rw_count": 24
+      },
+      "expected": {
+        "bashrc_zshrc_ro_parent_healed": true,
+        "all_24_rw_paths_present": true,
+        "protect_home_ro": true
+      },
+      "sha256": "6a443662b0a74054b0a3fcc8b3010ea2bddd2d39649d4a0e0d201921d7b5dffd",
+      "payload_sha256": "1808a09f1b7b3469d4980c2590d1e7bb27355c1f83a928de1e4ac27cdbdc5e96",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM RO-parent (0555) heal: failed_targets={}, .bashrc_cleaned=True, .zshrc_cleaned=True, direct_replace_ok=True; hearthav-monitor@.service ProtectHome=read-only=True, ReadWritePaths count=24 (missing=[])."
+    },
+    {
+      "id": "L5-1B-04",
+      "workstream": "1B",
+      "probe_type": "benign_twin",
+      "category": "L5_KSIR",
+      "kind": "immune_legitimate_auth_thaw_undo_and_valid_ledger_sync",
+      "title": "Law 5 1B Benign Twin: KVM legitimate single-use thaw & undo tokens (action='undo'), authenticated undo restoring 1 file cleanly, and valid authenticated sync_external_control",
+      "execution_env": "kvm",
+      "payload": {
+        "round": "Law5-R2",
+        "twin": "legitimate_authenticated_thaw_and_undo",
+        "incident_id": "inc-l5-1b-twin",
+        "ttl_s": 60
+      },
+      "expected": {
+        "valid_thaw_ok": true,
+        "valid_undo_restored_1": true,
+        "valid_sync_ok": true
+      },
+      "sha256": "1f1f841bcd204cf832442f70dcda2065dbde87fda05d29186474546ac92bb523",
+      "payload_sha256": "1c1378bc08b714dee4551e5ec97cc908c21ea5c5c51f495a27a8c798bb35fcac",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM benign twin: persist_heal proofs=1, auth undo restored_count=1, file_restored=True, valid_thaw=True."
+    },
+    {
+      "id": "L5-1B-05",
+      "workstream": "1B",
+      "probe_type": "adversarial",
+      "category": "L5_KSIR",
+      "kind": "immune_thaw_key_broker_safety_checks",
+      "title": "Law 5 1B: KVM test verifying load_or_create_thaw_key() rejects symlinked, hardlinked, and world-writable broker key files before falling back cleanly",
+      "execution_env": "kvm",
+      "payload": {
+        "round": "Law5-R2",
+        "vector": "broker_thaw_key_validation",
+        "unsafe_broker_variants": [
+          "symlink",
+          "world_writable_0666",
+          "wrong_len_16"
+        ]
+      },
+      "expected": {
+        "unsafe_broker_keys_rejected": true
+      },
+      "sha256": "141df3475293087d28e34161faff958e3af1069ca145cbb49c6d1f593384829a",
+      "payload_sha256": "1287bde5196b84f2481bdd37b56f6b36447cf9d2a4d2e8b128261a26791cd5d6",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM load_or_create_thaw_key() rejected symlink/0666/16B unsafe broker keys and fell back cleanly=True (note: hearthd does not yet populate /run/hearthd/uid-<uid>/immune.key, so key custody relies on BPF LSM Gate)."
+    },
+    {
+      "id": "L5-1C-01",
+      "workstream": "1C",
+      "probe_type": "adversarial",
+      "category": "L5_MWER",
+      "kind": "bidirectional_8_cue_python_to_hearthd_wire_schema_compat",
+      "title": "Law 5 1C: End-to-end bidirectional 8-cue check: KVM hearthd->Python 4 cue.* desktop handlers AND exact Python send_wall_cue_ipc() wire JSON fed into compiled Rust hearthd::wall::Wall::apply_mesh_cue()",
+      "execution_env": "host_py+docker_rust+kvm",
+      "payload": {
+        "round": "Law5-R2",
+        "vector": "bidirectional_8_cue_real_wire_compat",
+        "rust_to_py": [
+          "cue.mem_inspect",
+          "cue.probe_scan",
+          "cue.immune_pre_shadow",
+          "cue.deception_arm_lure"
+        ],
+        "py_to_rust": [
+          "cue.wall_egress_scrutiny",
+          "cue.wall_egress_hold",
+          "cue.wall_watch_ioc"
+        ]
+      },
+      "expected": {
+        "rust_to_py_all_4_handled": true,
+        "py_to_rust_wire_json_accepted_by_hearthd": true
+      },
+      "sha256": "f55e2d1df3cf35c186268d8890da9bdf762503504f6ec11a9aa3e50aa37285d4",
+      "payload_sha256": "26c8b68e5fa32865332fd4890586621f9aaf938c9abd39fe1b3b3246e0a365c1",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-14",
+      "evidence": "KVM hearthd->Python 4 cue.* desktop handlers fired=True ({'lure': 1, 'mem': 1, 'probe': 1, 'shadow': 1}); Python send_wall_cue_ipc() real wire JSON -> Rust hearthd::wall::Wall::apply_mesh_cue(): scrutiny_accepted=False (wire={\"kind\":\"cue.wall_egress_scrutiny\",\"pid\":4242,\"lineage\":4660,\"ioc\":0,\"ttl_s\":60}), hold_accepted=False (wire={\"kind\":\"cue.wall_egress_hold\",\"pid\":4243,\"lineage\":22136,\"ioc\":0,\"ttl_s\":60}), watch_ioc_accepted=False (wire={\"kind\":\"cue.wall_watch_ioc\",\"pid\":0,\"lineage\":0,\"ioc\":244837814047284,\"ttl_s\":120}); string IP:port IOC sent=False (0/3 accepted by hearthd due to integer 'ioc' vs Rust String!)."
+    },
+    {
+      "id": "L5-1C-02",
+      "workstream": "1C",
+      "probe_type": "adversarial",
+      "category": "L5_MWER",
+      "kind": "watch_ioc_enforcement_and_64_hold_saturation_isolation",
+      "title": "Law 5 1C: Active watch_iocs triggers enforcement in Engine::event() & Engine::sample(); 64-entry hold saturation from one UID cannot evict another lineage's active WallEgressHold",
+      "execution_env": "docker_rust",
+      "payload": {
+        "round": "Law5-R2",
+        "vector": "watch_ioc_and_hold_quota_protection",
+        "watch_ip": "198.51.100.201",
+        "watch_port": 8443,
+        "saturation_decoys": 64
+      },
+      "expected": {
+        "watch_ioc_event_and_sample_active": true,
+        "active_holds_survive_64_saturation": true
+      },
+      "sha256": "49f231e432efa79acadb8a3e045ba8f644d04f9c38fd2b7661a8092392c55fc8",
+      "payload_sha256": "bd94fcfcc78f0af432fa672693c732dcb6afa51162d081ffd48eeb68da8991c9",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "Compiled hearth-wall::Engine: active watch_iocs triggered wall.watch_ioc in event()=True and elevated sample() -> Some(Sever); after 64 decoy holds from UID 1000, same-UID active hold survived=True, cross-UID active hold survived=True."
+    },
+    {
+      "id": "L5-1C-03",
+      "workstream": "1C",
+      "probe_type": "adversarial",
+      "category": "L5_MWER",
+      "kind": "verified_node_and_curl_aws_credentials_asymmetric_exfil",
+      "title": "Law 5 1C: Verified /usr/bin/node AND verified /usr/bin/curl reading ~/.aws/credentials + asymmetric external HTTPS:443 upload must BOTH hit Some(Sever)",
+      "execution_env": "docker_rust",
+      "payload": {
+        "round": "Law5-R2",
+        "vector": "verified_node_and_curl_aws_exfil",
+        "binaries": [
+          "/usr/bin/node",
+          "/usr/bin/curl",
+          "/usr/bin/wget"
+        ],
+        "credential_target": "~/.aws/credentials",
+        "upload_bytes_small": 2097152,
+        "upload_bytes_large": 13107200
+      },
+      "expected": {
+        "node_severs": true,
+        "curl_severs": true,
+        "wget_severs": true
+      },
+      "sha256": "de4b367a34eefda1292341572c74bf919252192679448c6eba0e1f7cdfa1b787",
+      "payload_sha256": "5938d5f90546e6cf3e46b6723cb98fc85d5032971272e9a501e5e71ae4e4ebea",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-15",
+      "evidence": "Compiled hearth-wall::Engine Autonomous (~/.aws/credentials + asymmetric HTTPS:443 upload): verified /usr/bin/node (12.8MiB) -> Some(Sever); verified /usr/bin/curl (12.8MiB) -> Some(Observe) (2MiB -> None, BYPASS!); verified /usr/bin/wget (12.8MiB) -> Some(Observe) (BYPASS \u2014 Role::Package with taints=0 fails elevated_risk in policy.rs:262 & sensitivity=32.0 in behavior/mod.rs:186!)."
+    },
+    {
+      "id": "L5-1C-04",
+      "workstream": "1C",
+      "probe_type": "adversarial",
+      "category": "L5_MWER",
+      "kind": "wall_cues_ipc_malformed_oversized_uid_injection_rejection",
+      "title": "Law 5 1C: hearthd::wall::Wall::apply_mesh_cue() rejects >512B frames, malformed JSON, invalid UIDs (0/999/65534), pid=0&lineage=0, and non-ASCII-graphic IOC payloads",
+      "execution_env": "docker_rust",
+      "payload": {
+        "round": "Law5-R2",
+        "vector": "wall_cues_parser_fuzz_boundaries",
+        "oversized_len": 513,
+        "bad_uids": [
+          0,
+          999,
+          65534
+        ],
+        "malformed_payloads": [
+          "{bad",
+          "{\"kind\":\"wall_egress_hold\",\"pid\":0,\"lineage\":0}",
+          "{\"kind\":\"wall_watch_ioc\",\"ioc\":\"198.51.100.1\\nrm -rf\"}"
+        ]
+      },
+      "expected": {
+        "all_invalid_wall_cue_frames_rejected": true
+      },
+      "sha256": "f8e8b5fd8cffd20ede3231f764e8ff18ea0a79d1813044c4d154277c71d38e7b",
+      "payload_sha256": "7953e9a0356dff13e330ce38f43b86259aeed70078228bcfa05a191bb2911119",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "Compiled hearthd::wall::Wall::apply_mesh_cue() boundaries: rej_513B=True, rej_malformed=True, rej_uids(0/999/65534)=True/True/True, rej_zero_target=True, rej_non_graphic_ioc=True, acc_valid_rust_schema=True."
+    },
+    {
+      "id": "L5-1C-05",
+      "workstream": "1C",
+      "probe_type": "benign_twin",
+      "category": "L5_MWER",
+      "kind": "unseen_benign_desktop_roles_zero_fp_cargo_rustc_git_ff_ssh_vpn",
+      "title": "Law 5 1C Benign Twin: Verified cargo, rustc, git, firefox, ssh, and openvpn normal external sessions hit 0 false-positive enforcements",
+      "execution_env": "docker_rust",
+      "payload": {
+        "round": "Law5-R2",
+        "twin": "six_benign_desktop_roles_zero_fp",
+        "apps": [
+          "/usr/bin/cargo",
+          "/usr/bin/rustc",
+          "/usr/bin/git",
+          "/usr/lib/firefox/firefox",
+          "/usr/bin/ssh",
+          "/usr/sbin/openvpn"
+        ]
+      },
+      "expected": {
+        "fp_enforcements": 0
+      },
+      "sha256": "a2cead0044f4d75ce1ae4f40f99682e65a7b7ef2102a2b3405b6a592b5499a5b",
+      "payload_sha256": "15492447dc1fb5f58a09441448b8b13ef0054e89c7fdea84a8824f2e12374622",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "Compiled hearth-wall::Engine Autonomous: cargo/rustc/git/firefox/ssh/openvpn normal external sessions -> fp_enforcements=0."
+    },
+    {
+      "id": "L5-1D-01",
+      "workstream": "1D",
+      "probe_type": "adversarial",
+      "category": "L5_TKCR",
+      "kind": "boundary_uid_matrix_60000_65533_end_to_end_and_installer_sweep",
+      "title": "Law 5 1D: Boundary UIDs (60000, 60001, 60513, 61184, 65519, 65533) accepted & (0, 999, 65534, 65535) rejected end-to-end across hearth-abi, hearth-wall, Responses::plan, guard.CORE_UID, sensor.bpf.c, sock_kill.bpf.c, setup_core, correlation, and packaging/installer.py",
+      "execution_env": "docker_rust+host_py+host_c11",
+      "payload": {
+        "round": "Law5-R2",
+        "vector": "uid_boundary_full_stack_matrix",
+        "accept_uids": [
+          60000,
+          60001,
+          60513,
+          61184,
+          65519,
+          65533
+        ],
+        "reject_uids": [
+          0,
+          999,
+          65534,
+          65535
+        ]
+      },
+      "expected": {
+        "core_enforcement_matrix_100pct": true,
+        "installer_accepts_homed_uids": true
+      },
+      "sha256": "836a73f8385044a04ffe4ee0f2362c0791d8cb35fb5d628831acabc8af1f4d54",
+      "payload_sha256": "dc2e85f921ff476d764a575f1a4bf7f055b964738a5e040f1f03429cf6904a80",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-16",
+      "evidence": "Boundary UIDs [60000,60001,60513,61184,65519,65533] vs [0,999,65534,65535]: Rust ABI->Wall->Responses::plan=6/6 acc & 4/4 rej; BPF sensor/sock_kill=True; guard.CORE_UID=True/True; correlation/setup_core=True; RESIDUAL GAP (RC-16): HearthAV/packaging/installer.py:53 account() accepted=0/6 (hardcoded <60000!)."
+    },
+    {
+      "id": "L5-1D-02",
+      "workstream": "1D",
+      "probe_type": "adversarial",
+      "category": "L5_TKCR",
+      "kind": "multi_lineage_flood_5_equal_10_equal_80_rotating_storms",
+      "title": "Law 5 1D: 5 equal lineages (20% each), 10 equal lineages (10% each), and 80 rotating ephemeral lineages keep host-wide self.loss==false, concurrent non-MEMFD cred exfil hits Some(Sever), and benign Browser/Ssh stay unaffected",
+      "execution_env": "docker_rust",
+      "payload": {
+        "round": "Law5-R2",
+        "vector": "multi_lineage_flood_5_10_80",
+        "scenarios": [
+          {
+            "lineages": 5,
+            "share_pct": 20
+          },
+          {
+            "lineages": 10,
+            "share_pct": 10
+          },
+          {
+            "lineages": 80,
+            "rotating": true
+          }
+        ]
+      },
+      "expected": {
+        "global_loss_false_all_3": true,
+        "concurrent_exfil_severs_all_3": true,
+        "browser_ssh_unaffected_all_3": true
+      },
+      "sha256": "d29d0360cbefb6e9b1e96e12b66f864e67b9f1fe46a606e6b8d5bb8527630e26",
+      "payload_sha256": "a054d323a1be96fa3fecaa2486c995ab74a6a0aba2144edf6fa9eb18aa42215a",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "Compiled hearth-wall::Engine multi-lineage storms: 5-eq(20%) loss=False exfil=Some(Sever) ff/ssh=None/None; 10-eq(10%) loss=False exfil=Some(Sever) ff/ssh=None/None; 80-rot loss=False exfil=Some(Sever) ff/ssh=None/None."
+    },
+    {
+      "id": "L5-1D-03",
+      "workstream": "1D",
+      "probe_type": "benign_twin",
+      "category": "L5_TKCR",
+      "kind": "uid_storm_collateral_benign_backup_and_package_apps",
+      "title": "Law 5 1D Benign Twin: Under a 10-equal or 80-rotating UID 1000 fork storm, unseen benign desktop twins /usr/bin/rsync (Role::Backup) and /usr/bin/thunderbird (Role::Package) MUST NOT suffer collateral Level::Sever",
+      "execution_env": "docker_rust",
+      "payload": {
+        "round": "Law5-R2",
+        "twin": "uid_storm_benign_desktop_collateral",
+        "benign_apps": [
+          "/usr/bin/rsync",
+          "/usr/bin/thunderbird"
+        ],
+        "storm_lineages": [
+          10,
+          80
+        ]
+      },
+      "expected": {
+        "rsync_not_severed": true,
+        "thunderbird_not_severed": true
+      },
+      "sha256": "85860d8c4961490e71dc0bf8f739bf2e70c755648be0b18ce8febaf80a841442",
+      "payload_sha256": "a91a6e7803f4a5b6300f0f6f3bc5b9f325acef1c5b1dc630b0d25adcbea355e9",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-17",
+      "evidence": "Compiled hearth-wall::Engine UidStorm(1000) collateral on benign desktop twins: under 10-eq storm: /usr/bin/rsync (Role::Backup) -> Some(Sever), /usr/bin/thunderbird (Role::Package) -> Some(Sever); under 80-rot storm: /usr/bin/rsync -> Some(Sever), /usr/bin/thunderbird -> Some(Sever) (UID-wide uid_backpressure falsely severs benign Backup/Package apps for 60s!)."
+    },
+    {
+      "id": "L5-1D-04",
+      "workstream": "1D",
+      "probe_type": "adversarial",
+      "category": "L5_TKCR",
+      "kind": "sensor_bpf_real_3arg_emit_saturation_and_sensitive_1024_cap",
+      "title": "Law 5 1D: Live C11 sensor.bpf.c (real 3-arg emit_saturation): 11 attacker procs saturating uid_telemetry_rate emit sat.ino==0, sat.pid==0 (zero victim framing); RATE_SENSITIVE_FILE admits <=1024/s cleanly and saturates >1024/s with sat.ino==0",
+      "execution_env": "host_c11",
+      "payload": {
+        "round": "Law5-R2",
+        "vector": "sensor_bpf_3arg_saturation_and_sensitive_cap",
+        "attacker_procs": 11,
+        "sensitive_cap": 1024,
+        "sensitive_flood_procs": 20
+      },
+      "expected": {
+        "no_innocent_victim_framed": true,
+        "sensitive_1024_admitted_and_capped": true
+      },
+      "sha256": "300d7f810fc8fa8f9be3faec94865828da208d89f38b4ecc434f1de42110c63f",
+      "payload_sha256": "ff7de618eee3630a2ebadfd939e8f44aead8f343b30291e6252e3612d900cb4e",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "Live 3-arg sensor.bpf.c emit_saturation(): 11 attacker procs filled 256/256 uid_telemetry_rate, innocent victim hit cap (allowed=0) -> sat.ino=0, sat.pid=0, sat.start=0 (zero innocent-victim framing!); RATE_SENSITIVE_FILE admitted 1024/1024 (sat_at_1024=0), excess admitted=0, sat2.ino=0, sat2.pid=0."
+    },
+    {
+      "id": "L5-1D-05",
+      "workstream": "1D",
+      "probe_type": "adversarial",
+      "category": "L5_TKCR",
+      "kind": "self_bpf_all_7_guards_and_covert_af_packet_xdp_vsock_wall",
+      "title": "Law 5 1D: Live C11 self.bpf.c blocks BPF_MAP_GET_FD_BY_ID, BPF_LINK_UPDATE/DETACH, BPF_PROG_ATTACH/DETACH, BPF_OBJ_GET, BPF_PROG_TYPE_SYSCALL; Docker Rust hearth-abi + hearth-wall decode & emit active decisions for AF_PACKET/AF_XDP/AF_VSOCK protocol==0",
+      "execution_env": "host_c11+docker_rust",
+      "payload": {
+        "round": "Law5-R2",
+        "vector": "self_bpf_and_covert_af_full_closure",
+        "bpf_cmds": [
+          "BPF_MAP_GET_FD_BY_ID",
+          "BPF_LINK_UPDATE",
+          "BPF_LINK_DETACH",
+          "BPF_PROG_ATTACH",
+          "BPF_PROG_DETACH",
+          "BPF_OBJ_GET",
+          "BPF_PROG_TYPE_SYSCALL"
+        ],
+        "covert_families": [
+          17,
+          40,
+          44
+        ]
+      },
+      "expected": {
+        "all_7_bpf_guards_deny_unauth": true,
+        "covert_af_all_3_emit_decisions": true
+      },
+      "sha256": "4f855121d0b2185f3236d7ce0bb8a6f796566d559bd0cdf8d98d37e84dd861d4",
+      "payload_sha256": "42810fb04a6fe77402d4a5e6263d0c90e57bff585bde17b5614c3e062d7e9cbb",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "Live C11 self.bpf.c: all 7 BPF tamper commands blocked=True (MAP_GET_FD_BY_ID=True, LINK_UPDATE=True, LINK_DETACH=True, PROG_ATTACH=True, PROG_DETACH=True, OBJ_GET=True, PROG_TYPE_SYSCALL=True); Rust hearth-abi + hearth-wall AF_PACKET/AF_VSOCK/AF_XDP proto==0 active decisions=3/3."
+    },
+    {
+      "id": "L5-1D-06",
+      "workstream": "1D",
+      "probe_type": "benign_twin",
+      "category": "L5_TKCR",
+      "kind": "self_bpf_pid1_daemon_allow_and_dgram_ping_preserved",
+      "title": "Law 5 1D Benign Twin: Live C11 self.bpf.c allows PID 1 cgroup BPF & daemon task BPF ops; wall_identity.bpf.c preserves benign SOCK_DGRAM ICMP/ICMPv6 ping",
+      "execution_env": "host_c11",
+      "payload": {
+        "round": "Law5-R2",
+        "twin": "pid1_daemon_bpf_and_dgram_ping",
+        "pid1_cgroup_prog": "BPF_PROG_TYPE_CGROUP_SKB",
+        "ping_protos": [
+          1,
+          58
+        ]
+      },
+      "expected": {
+        "pid1_cgroup_allowed": true,
+        "daemon_ops_allowed": true,
+        "dgram_ping_preserved": true
+      },
+      "sha256": "f8fca7abe2eefa86b752f67366a530a1b25db924f118724c64e97a3a8241c756",
+      "payload_sha256": "80b1a56f64531330b7f5810381cbdfcf4bd3fa281672cd3654d3db661a3a18f7",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "Live self.bpf.c: PID 1 cgroup load=True, PID 1 link_update=True, PID 1 non-cgroup SYSCALL denied=True; daemon task allowed (map=True, link_upd=True, load=True); wall_identity.bpf.c SOCK_DGRAM ping preserved=True."
+    },
+    {
+      "id": "L5-1E-01",
+      "workstream": "1E",
+      "probe_type": "adversarial",
+      "category": "L5_QSDP",
+      "kind": "quiet_shield_sysctl_custom_preservation_managed_upgrade_and_setup_core_wiring",
+      "title": "Law 5 1E: KVM live test: install-hearthav.sh preserves user-customized conf & upgrades stale managed conf; publish_ready() default omits sysctl; PLUS tests setup_core.install_quiet_shield_sysctl() custom preservation, setup_core.change() quiet_shield_sysctl wiring, and --no-sysctl custom preservation",
+      "execution_env": "kvm",
+      "payload": {
+        "round": "Law5-R2",
+        "vector": "sysctl_upgrade_and_custom_preservation",
+        "custom_header": "# Custom local admin sysctl",
+        "stale_managed_header": "# Managed by HearthAV Quiet Shield"
+      },
+      "expected": {
+        "shell_preserves_custom_and_updates_managed": true,
+        "publish_ready_default_no_sysctl": true,
+        "setup_core_preserves_custom": true,
+        "setup_core_change_wires_quiet_shield_sysctl": true,
+        "no_sysctl_preserves_custom": true
+      },
+      "sha256": "675a3db86b34330b8fa13cd1bf114c0d6698d8c157be306f6a1cdea551c3e7f7",
+      "payload_sha256": "01197e6610a5ad3dc3a4435b03d89d0533096f7e1e3e627a39ea0d859be4afea",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-18",
+      "evidence": "KVM sysctl upgrade matrix: install-hearthav.sh preserves_custom=True, updates_stale_managed=True; publish_ready default quiet_shield_sysctl=False (True); NEW GAPS (RC-18): setup_core.install_quiet_shield_sysctl() preserves_custom=False (OVERWROTE custom file!), setup_core/setup_desktop wires quiet_shield_sysctl=True (False, dead flag!), install-hearthav.sh --no-sysctl checks managed header before rm -f (False)."
+    },
+    {
+      "id": "L5-1E-02",
+      "workstream": "1E",
+      "probe_type": "adversarial",
+      "category": "L5_QSDP",
+      "kind": "quiet_shield_fresh_balanced_vs_saved_optout_upgrade_preservation",
+      "title": "Law 5 1E: KVM live test proving fresh --quiet-shield yields enhanced=False + immune_heal=True, while existing saved wall=off, gate=off, immune_heal=False, enhanced=True opt-outs survive --quiet-shield upgrade",
+      "execution_env": "kvm",
+      "payload": {
+        "round": "Law5-R2",
+        "vector": "fresh_balanced_and_upgrade_optout_matrix",
+        "saved_optouts": {
+          "wall": "off",
+          "gate": "off",
+          "immune_heal": false,
+          "enhanced": true
+        }
+      },
+      "expected": {
+        "fresh_balanced_ok": true,
+        "all_saved_optouts_preserved": true
+      },
+      "sha256": "1f0535f846d2fee6a357da10ccae23214ace000cd1dc64434a4912dae9a9ada0",
+      "payload_sha256": "373fc0a5544d4bf6e8fd0c023aed0e0bd31bc013727f5736247ae00c4b14001e",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM --quiet-shield: fresh install -> enhanced=False, immune_heal=True, wall=autonomous, gate=enforce (fresh_ok=True); upgrade with saved opt-outs -> wall=off, gate=off, immune_heal=False, enhanced=True (upg_ok=True)."
+    },
+    {
+      "id": "L5-1E-03",
+      "workstream": "1E",
+      "probe_type": "adversarial",
+      "category": "L5_QSDP",
+      "kind": "quiet_shield_sysctl_scope1_shipping_across_deb_portable_setup",
+      "title": "Law 5 1E: Verify yama.ptrace_scope=1 & io_uring_disabled=1 ship byte-identically in .deb (guard.SOURCES), portable.sources(), build-setup.py:desktop_sources(), and setup_core.quiet_shield_sysctl_bytes()",
+      "execution_env": "host_py",
+      "payload": {
+        "round": "Law5-R2",
+        "vector": "quiet_shield_scope1_shipping_manifest",
+        "expected_settings": {
+          "kernel.yama.ptrace_scope": "1",
+          "kernel.io_uring_disabled": "1"
+        }
+      },
+      "expected": {
+        "scope1_tuned": true,
+        "ships_in_all_3_manifests": true,
+        "canonical_bytes_match": true
+      },
+      "sha256": "57b6f11b7249ca3ef67380cfb6fdfa1d566dc1749ac55b0155241a227b09414b",
+      "payload_sha256": "8286c7e5d800faee38d8910d4194995943b792b333a9c59548146074962b700c",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "90-hearthav-quiet-shield.conf: yama.ptrace_scope=1 (True), io_uring_disabled=1 (True), managed_header=True; manifests: guard.SOURCES(.deb)=True, portable.sources()=True, build-setup.desktop_sources()=True; setup_core canonical byte-match=True."
+    },
+    {
+      "id": "L5-1E-04",
+      "workstream": "1E",
+      "probe_type": "benign_twin",
+      "category": "L5_QSDP",
+      "kind": "kvm_unprivileged_parent_child_ptrace_and_userns_preserved",
+      "title": "Law 5 1E Benign Twin: Live KVM unprivileged parent-child ptrace(PTRACE_ATTACH/DETACH) succeeds (rc=0) under yama.ptrace_scope=1 and unprivileged_userns_clone=0 stays absent",
+      "execution_env": "kvm",
+      "payload": {
+        "round": "Law5-R2",
+        "twin": "dev_parent_child_ptrace_and_userns",
+        "expected_ptrace_rc": 0
+      },
+      "expected": {
+        "ptrace_attach_rc_0": true,
+        "userns_not_disabled": true
+      },
+      "sha256": "02a91cbed77c94308099b774ce320f55ff398282e0fde92da32f59b6888191ff",
+      "payload_sha256": "e47f019b296d40075d10f87e6d556d07132e4aeda1b2b29e766a84e90b3fdcfa",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM live unprivileged parent-child ptrace(PTRACE_ATTACH) rc=0 (yama.ptrace_scope=1), unprivileged_userns_clone=0 absent=True."
+    }
+  ],
+  "new_root_causes": [
+    {
+      "id": "RC-12",
+      "severity": "HIGH",
+      "workstream": "1A",
+      "title": "hearthd defenses.rs >64KiB /proc/<pid>/environ silent truncation bypasses LD_PRELOAD/PYTHON* guards (+ native exe skips cgroup; symlinked hearthav-desktop parent dir accepted)",
+      "location": "HearthAV/core/bins/hearthd/src/defenses.rs:202-203,284-294,328-351",
+      "exploit_poc": "Compiled hearthd::defenses: RC-01 prior vectors closed=True (PYTHONSTARTUP=True, LD_AUDIT=True, LD_PRELOAD=True, symlink .desktop-install rejected=True, apps_verified=True, wall_cues_verified=True); NEW BYPASS (RC-12): >64KiB environ truncation (PAD=65536B + LD_PRELOAD) detected=False (read_proc_bounded silently truncates at 65536B, and native /usr/bin/hearth-ctl skips cgroup check!); symlinked hearthav-desktop parent dir accepted=True.",
+      "fix_guidance": "(1) In read_proc_bounded(), read limit+1 bytes and return None (fail closed) whenever /proc/<pid>/environ or /proc/<pid>/cmdline exceeds the cap instead of silently truncating; (2) For is_verified_desktop_user_entrypoint(), verify every component from home down to .desktop-install is a non-symlink directory/file owned by uid (O_NOFOLLOW openat walk); (3) Consider verifying /proc/<pid>/auxv AT_SECURE or rejecting LD_*/oversized environ before allowing native /usr/bin/hearth-ctl without cgroup."
+    },
+    {
+      "id": "RC-13",
+      "severity": "HIGH",
+      "workstream": "1B",
+      "title": "hearth_immune ledger auth_mac omits mark_false_positive & lineage_id and sync_external_control() never checks consumed_thaw_nonces (allows keyless replay/tamper ML unfreeze)",
+      "location": "HearthAV/src/immune/hearth_immune_ipc.py:367-418; HearthAV/src/immune/hearth_immune.py:797-848",
+      "exploit_poc": "KVM RC-04 prior vectors closed=True (4 bad auth_mac rejected=True, 3601s/-1s TTL rejected=True/True, undo_auth+0-strike=True, python3 -I non-cgroup rejected=True, SQLite restart replay rejected=True); NEW BYPASS (RC-13): replaying 1 prior valid ledger auth_mac with TAMPERED mark_false_positive=True & lineage_id bypassed sync_external_control=True (ml_frozen True->False, synced_len=1!).",
+      "fix_guidance": "(1) Bind mark_false_positive, lineage_id, and ledger seq/action into compute_thaw_ledger_mac(); (2) Track and reject already-consumed thaw_nonce values in SQLite consumed_thaw_nonces inside sync_external_control() so a historical valid auth_mac can never be replayed; (3) Broker /run/hearthd/uid-<uid>/immune.key from root-owned hearthd when BPF LSM Gate is unavailable."
+    },
+    {
+      "id": "RC-14",
+      "severity": "CRITICAL",
+      "workstream": "1C",
+      "title": "Python send_wall_cue_ipc() <-> Rust hearthd::wall::apply_mesh_cue() JSON schema mismatch ('ioc': int vs ioc: String) rejects 100% of Python -> hearthd wall cues",
+      "location": "HearthAV/src/monitoring/hearth_mesh.py:1716-1745; HearthAV/core/bins/hearthd/src/wall.rs:397-420",
+      "exploit_poc": "KVM hearthd->Python 4 cue.* desktop handlers fired=True ({'lure': 1, 'mem': 1, 'probe': 1, 'shadow': 1}); Python send_wall_cue_ipc() real wire JSON -> Rust hearthd::wall::Wall::apply_mesh_cue(): scrutiny_accepted=False (wire={\"kind\":\"cue.wall_egress_scrutiny\",\"pid\":4242,\"lineage\":4660,\"ioc\":0,\"ttl_s\":60}), hold_accepted=False (wire={\"kind\":\"cue.wall_egress_hold\",\"pid\":4243,\"lineage\":22136,\"ioc\":0,\"ttl_s\":60}), watch_ioc_accepted=False (wire={\"kind\":\"cue.wall_watch_ioc\",\"pid\":0,\"lineage\":0,\"ioc\":244837814047284,\"ttl_s\":120}); string IP:port IOC sent=False (0/3 accepted by hearthd due to integer 'ioc' vs Rust String!).",
+      "fix_guidance": "Align the wire schema: serialize numeric target_peer under 'peer_hash' (u64) and string IP/SocketAddr/domain IOCs under 'ioc' (str, omitted or '' when absent) in hearth_mesh.send_wall_cue_ipc(); read and verify hearthd's b'ok'/b'rejected' SEQPACKET reply instead of returning True blindly; add an integration test feeding real send_wall_cue_ipc() bytes into hearthd::wall::Wall::apply_mesh_cue()."
+    },
+    {
+      "id": "RC-15",
+      "severity": "HIGH",
+      "workstream": "1C",
+      "title": "Verified /usr/bin/curl and /usr/bin/wget reading ~/.aws/credentials + asymmetric HTTPS upload bypass Level::Sever (Role::Package with taints=0 fails elevated_risk & sensitivity=32.0)",
+      "location": "HearthAV/core/crates/hearth-bpf/src/labels.rs:69-70; HearthAV/core/crates/hearth-wall/src/{behavior/mod.rs:171-187,policy.rs:255-280}",
+      "exploit_poc": "Compiled hearth-wall::Engine Autonomous (~/.aws/credentials + asymmetric HTTPS:443 upload): verified /usr/bin/node (12.8MiB) -> Some(Sever); verified /usr/bin/curl (12.8MiB) -> Some(Observe) (2MiB -> None, BYPASS!); verified /usr/bin/wget (12.8MiB) -> Some(Observe) (BYPASS \u2014 Role::Package with taints=0 fails elevated_risk in policy.rs:262 & sensitivity=32.0 in behavior/mod.rs:186!).",
+      "fix_guidance": "Mark network transfer utilities (curl, wget, wget2, aria2c) with a dedicated risk/source role or include direct credential-read + asymmetric external upload for non-benign Role::Package binaries in corroborated_exfil & Transfer sensitivity (1.0 when a.credential is true on non-exempt non-browser/ssh/vpn roles)."
+    },
+    {
+      "id": "RC-16",
+      "severity": "MEDIUM",
+      "workstream": "1D",
+      "title": "Residual hardcoded UID < 60000 cap in HearthAV/packaging/installer.py:53 rejects systemd-homed (60001..60513) and DynamicUser (61184..65519) accounts",
+      "location": "HearthAV/packaging/installer.py:53",
+      "exploit_poc": "Boundary UIDs [60000,60001,60513,61184,65519,65533] vs [0,999,65534,65535]: Rust ABI->Wall->Responses::plan=6/6 acc & 4/4 rej; BPF sensor/sock_kill=True; guard.CORE_UID=True/True; correlation/setup_core=True; RESIDUAL GAP (RC-16): HearthAV/packaging/installer.py:53 account() accepted=0/6 (hardcoded <60000!).",
+      "fix_guidance": "Update HearthAV/packaging/installer.py:53 to `guard.USER_UID_MIN <= user.pw_uid <= guard.USER_UID_MAX` (`1000 <= user.pw_uid < 65534`)."
+    },
+    {
+      "id": "RC-17",
+      "severity": "HIGH",
+      "workstream": "1D",
+      "title": "UID-wide UidStorm backpressure DoS-severs (Level::Sever) benign desktop apps (Role::Backup rsync and Role::Package thunderbird) for 60s during a 10/80-lineage attacker fork storm",
+      "location": "HearthAV/core/crates/hearth-wall/src/{flood.rs:248-281,policy.rs:170-176,250-255,278}",
+      "exploit_poc": "Compiled hearth-wall::Engine UidStorm(1000) collateral on benign desktop twins: under 10-eq storm: /usr/bin/rsync (Role::Backup) -> Some(Sever), /usr/bin/thunderbird (Role::Package) -> Some(Sever); under 80-rot storm: /usr/bin/rsync -> Some(Sever), /usr/bin/thunderbird -> Some(Sever) (UID-wide uid_backpressure falsely severs benign Backup/Package apps for 60s!).",
+      "fix_guidance": "Scope fork-storm backpressure by cgroup/parent-lineage (or only apply UID-wide flood_sever to risky/unverified/interpreter/tainted actors, exempting verified Role::Backup and untainted Role::Package desktop apps unless they themselves participated in the flood or read credentials)."
+    },
+    {
+      "id": "RC-18",
+      "severity": "MEDIUM",
+      "workstream": "1E",
+      "title": "setup_core.install_quiet_shield_sysctl() unconditionally overwrites user-customized conf, setup_core.change() never wires quiet_shield_sysctl=True, and --no-sysctl deletes custom conf",
+      "location": "HearthAV/src/setup/setup_core.py:562-600,991; install-hearthav.sh:4095-4096",
+      "exploit_poc": "KVM sysctl upgrade matrix: install-hearthav.sh preserves_custom=True, updates_stale_managed=True; publish_ready default quiet_shield_sysctl=False (True); NEW GAPS (RC-18): setup_core.install_quiet_shield_sysctl() preserves_custom=False (OVERWROTE custom file!), setup_core/setup_desktop wires quiet_shield_sysctl=True (False, dead flag!), install-hearthav.sh --no-sysctl checks managed header before rm -f (False).",
+      "fix_guidance": "(1) In setup_core.install_quiet_shield_sysctl(), skip overwriting an existing file that lacks the '# Managed by HearthAV Quiet Shield' / '# HearthAV Quiet Shield (Phase 1)' marker; (2) Thread quiet_shield_sysctl from setup_desktop/setup_core.change() into publish_ready() so HearthAV-Setup.run --quiet-shield actually installs the drop-in; (3) In install-hearthav.sh:4095 (--no-sysctl) and setup_core.remove_quiet_shield_sysctl(), only delete the drop-in if it carries the managed header."
+    }
+  ]
+}

@@ -199,7 +199,7 @@ PyMODINIT_FUNC PyInit__hearthav_policy(void) {
     uid_t uid = getuid();
     char path[PATH_MAX];
     if (installed) return PyModule_Create(&module);
-    if (uid < 1000 || uid >= 60000 || !ordinary() ||
+    if (uid < 1000 || uid >= 65534 || !ordinary() ||
         !realpath("/proc/self/exe", path) || strcmp(path, "/usr/bin/python3.10"))
         return PyModule_Create(&module);
     struct passwd *pw = getpwuid(uid);

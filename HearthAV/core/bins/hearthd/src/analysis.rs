@@ -312,6 +312,7 @@ mod tests {
             listener: listener("alerts")?,
             extended: listener("extended")?,
             v3: listener("v3")?,
+            wall_cues: listener("wall-cues")?,
             notices: defenses::Notices::default(),
             apps: listener("apps")?,
             serial: 0,

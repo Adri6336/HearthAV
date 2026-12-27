@@ -34,6 +34,26 @@ SERVICE = "hearthd.service"
 GATE = "hearth-gate.service"
 WALL_MODES = ("off", "shadow", "autonomous")
 GATE_MODES = ("off", "shadow", "enforce")
+QUIET_SHIELD_WALL = "autonomous"
+QUIET_SHIELD_GATE = "enforce"
+QUIET_SHIELD_SYSCTL = Path("/etc/sysctl.d/90-hearthav-quiet-shield.conf")
+_QUIET_SHIELD_SYSCTL_DEFAULT = (
+    b"# SPDX-License-Identifier: GPL-2.0-only\n"
+    b"# Managed by HearthAV Quiet Shield\n"
+    b"# HearthAV Quiet Shield (Phase 1) \xe2\x80\x94 Desktop-safe kernel hardening\n"
+    b"#\n"
+    b"# NOTE: kernel.unprivileged_userns_clone is intentionally NOT set to 0 here so\n"
+    b"# desktop browsers (Firefox/Chromium), Flatpak, Steam, and rootless Podman keep\n"
+    b"# working cleanly; user-namespace mount abuse is gated by HearthAV's eBPF LSM\n"
+    b"# gate (gate.bpf.c) instead.\n"
+    b"kernel.io_uring_disabled = 1\n"
+    b"kernel.yama.ptrace_scope = 1\n"
+    b"vm.memfd_noexec = 1\n"
+    b"kernel.kptr_restrict = 2\n"
+    b"kernel.perf_event_paranoid = 3\n"
+    b"kernel.dmesg_restrict = 1\n"
+    b"kernel.unprivileged_bpf_disabled = 1\n"
+)
 SYSTEM = Path("/usr/lib/systemd/system")
 USERS = Path("/usr/lib/sysusers.d/hearthd.conf")
 PROGRAMS = (BIN/"hearthd", BIN/"hearth-recovery", BIN/"hearth-scan-worker", Path("/usr/bin/hearth-ctl"))
@@ -528,7 +548,93 @@ def _fsync_dir(folder):
         os.close(dfd)
 
 
-def publish_ready(files, *, enabled=True, active=True, gate_active=None):
+def quiet_shield_sysctl_bytes():
+    """Return canonical bytes for 90-hearthav-quiet-shield.conf (source file or embedded fallback)."""
+    with suppress(OSError, IndexError):
+        src = Path(__file__).resolve().parents[2] / "system" / "90-hearthav-quiet-shield.conf"
+        if src.is_file() and not src.is_symlink():
+            data = src.read_bytes()
+            if 0 < len(data) <= 8192:
+                return data
+    return _QUIET_SHIELD_SYSCTL_DEFAULT
+
+
+_MANAGED_SYSCTL_HEADERS = (
+    b"# Managed by HearthAV Quiet Shield",
+    b"# HearthAV Quiet Shield (Phase 1)",
+)
+
+
+def _is_managed_quiet_shield_sysctl(raw):
+    """True only when an existing sysctl drop-in carries HearthAV's Quiet Shield managed header."""
+    if not isinstance(raw, (bytes, bytearray)):
+        return False
+    first_lines = raw.splitlines()[:3]
+    return any(line.startswith(_MANAGED_SYSCTL_HEADERS) for line in first_lines)
+
+
+def install_quiet_shield_sysctl(*, target=None, apply=True):
+    """Atomically install desktop-safe Quiet Shield sysctl drop-in without overwriting unmanaged custom files."""
+    dest = QUIET_SHIELD_SYSCTL if target is None else Path(target)
+    is_default = dest == Path("/etc/sysctl.d/90-hearthav-quiet-shield.conf")
+    if is_default and os.geteuid() != 0:
+        return None
+    parent = dest.parent
+    if not parent.exists() or parent.is_symlink():
+        return None
+    pinfo = parent.lstat()
+    if (not stat.S_ISDIR(pinfo.st_mode)
+            or (is_default and pinfo.st_uid != 0)
+            or (pinfo.st_mode & 0o022)):
+        raise ValueError("Unsafe sysctl.d directory")
+    previous = None
+    if os.path.lexists(dest):
+        dinfo = dest.lstat()
+        if not stat.S_ISREG(dinfo.st_mode) or dinfo.st_nlink != 1:
+            raise ValueError("Unsafe existing Quiet Shield sysctl file")
+        previous = dest.read_bytes()
+        if not _is_managed_quiet_shield_sysctl(previous):
+            # Preserve administrator-customized non-managed drop-ins (RC-18).
+            return previous
+    data = quiet_shield_sysctl_bytes()
+    fd, tmp_name = tempfile.mkstemp(dir=str(parent), prefix=".90-hearthav-quiet-shield.")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fchmod(fh.fileno(), 0o644)
+            os.fsync(fh.fileno())
+        os.replace(tmp_name, dest)
+        _fsync_dir(parent)
+    except BaseException:
+        with suppress(OSError):
+            os.unlink(tmp_name)
+        raise
+    if apply and os.geteuid() == 0:
+        sysctl = shutil.which("sysctl", path=SYSTEM_PATH)
+        if sysctl:
+            command(sysctl, "-p", str(dest), check=False)
+    return previous
+
+
+def remove_quiet_shield_sysctl(*, target=None):
+    """Safely remove the Quiet Shield sysctl drop-in only if present as a HearthAV-managed regular file."""
+    dest = QUIET_SHIELD_SYSCTL if target is None else Path(target)
+    if dest == Path("/etc/sysctl.d/90-hearthav-quiet-shield.conf") and os.geteuid() != 0:
+        return False
+    if not os.path.lexists(dest):
+        return False
+    dinfo = dest.lstat()
+    if not stat.S_ISREG(dinfo.st_mode) or dinfo.st_nlink != 1:
+        return False
+    if not _is_managed_quiet_shield_sysctl(dest.read_bytes()):
+        return False
+    dest.unlink()
+    _fsync_dir(dest.parent)
+    return True
+
+
+def publish_ready(files, *, enabled=True, active=True, gate_active=None, quiet_shield_sysctl=False):
     selinux_present = Path("/sys/fs/selinux/enforce").is_file()
     semanage = shutil.which("semanage", path=SYSTEM_PATH) if selinux_present else None
     bin_pattern = f"{BIN}(/.*)?"
@@ -561,9 +667,12 @@ def publish_ready(files, *, enabled=True, active=True, gate_active=None):
             if chcon and core_bins:
                 command(chcon, "-t", "bin_t", *core_bins, check=False)
         command("/usr/bin/systemd-sysusers", USERS)
+        if quiet_shield_sysctl:
+            install_quiet_shield_sysctl(apply=True)
     else:
         for path in (*FILES, *SETTINGS, RECEIPT, package_index_path()):
             path.unlink(missing_ok=True)
+        remove_quiet_shield_sysctl()
         for folder in (BIN, CONFIG):
             if folder.exists():
                 folder.rmdir()
@@ -574,13 +683,14 @@ def publish_ready(files, *, enabled=True, active=True, gate_active=None):
         activate(enabled, active, gate_active=gate_active)
 
 
-def publish(files, *, enabled=True, active=True, gate_active=None):
+def publish(files, *, enabled=True, active=True, gate_active=None, quiet_shield_sysctl=False):
     """Removal needs no spare allocation. Only its rollback may need to restage."""
     with ExitStack() as cleanup:
         if files:
             for folder in (BIN, CONFIG):
                 folder.mkdir(mode=0o755, exist_ok=True)
-        publish_ready(stage(files, cleanup), enabled=enabled, active=active, gate_active=gate_active)
+        publish_ready(stage(files, cleanup), enabled=enabled, active=active, gate_active=gate_active,
+                      quiet_shield_sysctl=quiet_shield_sysctl)
 
 
 def archive_state():
@@ -591,7 +701,7 @@ def archive_state():
 
 
 def desktop_account(uid):
-    if not 1000 <= uid <= 59999:
+    if not 1000 <= uid < 65534:
         return False
     try:
         account = pwd.getpwuid(uid)
@@ -601,7 +711,7 @@ def desktop_account(uid):
 
 
 def defense_settings(uid, wall, gate):
-    if not 1000 <= uid < 60000 or wall not in WALL_MODES or gate not in GATE_MODES:
+    if not 1000 <= uid < 65534 or wall not in WALL_MODES or gate not in GATE_MODES:
         raise ValueError("Unknown protection mode")
     policy = b""
     if gate != "off":
@@ -810,7 +920,7 @@ def _start(files):
     activate(True, True)
 
 
-def change(action, uid, wall="off", gate="off", *, start=True, control=None):
+def change(action, uid, wall="off", gate="off", *, start=True, control=None, quiet_shield_sysctl=False):
     if action not in ("install", "remove", "start") or not desktop_account(uid):
         raise ValueError("Unsupported desktop account")
     if control is not None and action == "start":
@@ -898,7 +1008,7 @@ def change(action, uid, wall="off", gate="off", *, start=True, control=None):
             def apply_staged(target_files, *, enabled=True, active=None, gate_active=None):
                 nonlocal activating
                 publish_ready(target_files, enabled=enabled, active=(start if active is None else active),
-                              gate_active=gate_active)
+                              gate_active=gate_active, quiet_shield_sysctl=quiet_shield_sysctl)
                 if control is None or target_files is not replacement:
                     return
                 # A missing initial index leaves any existing one in place.
@@ -977,6 +1087,7 @@ def switch(files, previous, apply, *, before_remove=None, undo_fresh=None):
             if previous:
                 cleanup.callback(apply, previous, **restore)
             else:
+                cleanup.callback(remove_quiet_shield_sysctl)
                 cleanup.callback(archive_state)
                 cleanup.callback(system, "daemon-reload")
             # Remove only completed renames that did not exist in the old
@@ -989,7 +1100,7 @@ def switch(files, previous, apply, *, before_remove=None, undo_fresh=None):
         raise
 
 
-def _serve(action, uid, *args):
+def _serve(action, uid, *args, quiet_shield_sysctl=False):
     # Only protocol replies use stdout. Child utilities retain their normal
     # diagnostics without sharing the control pipe.
     with os.fdopen(os.dup(1), "wb", buffering=0) as output:
@@ -998,7 +1109,7 @@ def _serve(action, uid, *args):
         for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
             signal.signal(sig, control.cancel)
         try:
-            change(action, uid, *args, control=control)
+            change(action, uid, *args, control=control, quiet_shield_sysctl=quiet_shield_sysctl)
         except _Aborted:
             return  # EOF or signal before commit. switch() has rolled back.
         output.write(b"C")
@@ -1323,6 +1434,7 @@ if __name__ == "__main__":
     cli_args = []
     start_now = True
     transactional = False
+    want_qs_sysctl = False
     idx = 0
     while idx < len(raw_extra):
         tok = raw_extra[idx]
@@ -1330,6 +1442,8 @@ if __name__ == "__main__":
             start_now = False
         elif tok == "--transaction":
             transactional = True
+        elif tok == "--quiet-shield-sysctl":
+            want_qs_sysctl = True
         elif tok == "--lease":
             if idx + 1 >= len(raw_extra):
                 sys.exit("Missing path after --lease.")
@@ -1356,9 +1470,9 @@ if __name__ == "__main__":
             if not (monotonic_ok or pkexec_verified):
                 sys.exit("Maintenance lease required while root installer seal is armed.")
         if transactional:
-            _serve(action, uid, *cli_args)
+            _serve(action, uid, *cli_args, quiet_shield_sysctl=want_qs_sysctl)
         else:
-            change(action, uid, *cli_args, start=start_now)
+            change(action, uid, *cli_args, start=start_now, quiet_shield_sysctl=want_qs_sysctl)
     except _Conflict:
         sys.exit(CONFLICT_EXIT)
     except _RollbackError:

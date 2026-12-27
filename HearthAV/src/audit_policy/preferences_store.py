@@ -37,6 +37,23 @@ ENHANCED = dict(
     inspect_maps=True, developer_watch=True, browser_watch=True, deep_review=True,
     sweep_minutes=5, process_seconds=2, batch_size=600, burst_count=15,
 )
+# Guided Quiet Shield default profile: calm balanced monitoring with
+# HearthImmune graduated healing enabled, keeping DEFAULTS strictly fail-closed.
+QUIET_SHIELD = dict(
+    energy="adaptive",
+    sensitivity="balanced",
+    learn=True,
+    watch_processes=True,
+    inspect_maps=True,
+    developer_watch=True,
+    browser_watch=True,
+    deep_review=True,
+    immune_heal=True,
+    sweep_minutes=15,
+    process_seconds=3,
+    batch_size=300,
+    burst_count=30,
+)
 
 CHOICES = dict(
     energy=("adaptive", "performance", "economy"),

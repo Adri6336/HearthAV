@@ -380,6 +380,8 @@ class TestHearthMeshProduction(unittest.TestCase):
         self.assertEqual(eng.mode, "strict")
         self.assertEqual(eng.power, "battery")
         hearth_mesh.configure_monitor_mesh(eng, {"sensitivity": "high"}, verifier=True, economy=True)
+        self.assertEqual(eng.mode, "strict")
+        hearth_mesh.configure_monitor_mesh(eng, {"sensitivity": "balanced", "mesh_mode": "shadow"}, verifier=True, economy=True)
         self.assertEqual(eng.mode, "shadow")
 
         snap = hearth_mesh.status_snapshot(eng)

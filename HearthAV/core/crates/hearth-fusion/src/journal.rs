@@ -133,7 +133,7 @@ impl Stream {
     fn new(uids: &[u32]) -> io::Result<Self> {
         if uids.is_empty()
             || uids.len() > crate::MAX_USERS
-            || !uids.iter().all(|uid| (1000..=59999).contains(uid))
+            || !uids.iter().all(|uid| hearth_abi::is_user_uid(*uid))
         {
             return Err(io::ErrorKind::InvalidInput.into());
         }

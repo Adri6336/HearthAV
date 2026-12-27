@@ -1,16 +1,22 @@
-"""HearthImmune same-UID SO_PEERCRED control IPC and atomic thaw generation sync."""
+"""HearthImmune authenticated SO_PEERCRED control IPC and atomic thaw generation sync."""
 from __future__ import annotations
 
+from collections import OrderedDict
+import hashlib
+import hmac
 import json
 import os
 import re
 import secrets
 import socket
+import sqlite3
 import stat
 import struct
+import sys
+import tempfile
 import time
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 
 try:
     from .hi_bindings import (
@@ -33,6 +39,422 @@ INCIDENT_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 MAX_CONTROL_BYTES = 4096
 THAW_GEN_NAME = "thaw.gen"
 CONTROL_SOCK_NAME = "immune.sock"
+IMMUNE_KEY_NAME = "immune.key"
+MAX_THAW_TTL_SECONDS = 3600
+MAX_THAW_TTL_NS = MAX_THAW_TTL_SECONDS * 1_000_000_000
+_BOOT_ID_PATH = Path("/proc/sys/kernel/random/boot_id")
+_CONTROL_PYTHON_ENTRYPOINTS = frozenset({"hearthav", "desktop.py", "hearth_immune.py", "monitor.py"})
+_IMMUNE_SCRIPT_SUBCOMMANDS = frozenset({"status", "verify", "baseline", "thaw", "undo"})
+_IMMUNE_SCRIPT_FLAGS = frozenset({"--state-dir", "--home-root", "--sys-root", "--false-positive", "-h", "--help"})
+_VALID_TOKEN_ACTIONS = frozenset({"thaw", "undo"})
+_SHELL_NAMES = frozenset({"sh", "bash", "dash", "zsh", "ksh", "fish", "ash"})
+
+
+def read_boot_id() -> str:
+    """Read the kernel's per-boot UUID from `/proc/sys/kernel/random/boot_id`."""
+    try:
+        raw = _BOOT_ID_PATH.read_text(encoding="ascii").strip().lower()
+        return raw if raw and len(raw) <= 64 else ""
+    except OSError:
+        return ""
+
+
+def _boottime_ns() -> int:
+    try:
+        return int(time.clock_gettime_ns(time.CLOCK_BOOTTIME))
+    except (AttributeError, OSError):
+        return int(time.monotonic_ns())
+
+
+def load_or_create_thaw_key(
+    state_dir: Path,
+    *,
+    create: bool = False,
+    broker_path: Path | None = None,
+) -> bytes | None:
+    """Load root-brokered thaw HMAC key if present, else BPF-LSM-vaulted 0600 state_dir/immune.key."""
+    uid = os.getuid()
+    bpath = Path(f"/run/hearthd/uid-{uid}/{IMMUNE_KEY_NAME}") if broker_path is None else Path(broker_path)
+    try:
+        bfd = os.open(bpath, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        try:
+            bst = os.fstat(bfd)
+            if (
+                stat.S_ISREG(bst.st_mode)
+                and bst.st_nlink == 1
+                and bst.st_uid == 0
+                and not (bst.st_mode & 0o022)
+                and bst.st_size == 32
+            ):
+                bkey = os.pread(bfd, 33, 0)
+                if len(bkey) == 32:
+                    return bkey
+        finally:
+            os.close(bfd)
+    except OSError:
+        pass
+
+    path = Path(state_dir) / IMMUNE_KEY_NAME
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        try:
+            st = os.fstat(fd)
+            if (
+                not stat.S_ISREG(st.st_mode)
+                or st.st_nlink != 1
+                or st.st_uid != uid
+                or (st.st_mode & 0o077)
+                or st.st_size != 32
+            ):
+                raise ValueError("Unsafe immune HMAC key file")
+            key = os.pread(fd, 33, 0)
+            if len(key) != 32:
+                raise ValueError("Invalid immune HMAC key length")
+            return key
+        finally:
+            os.close(fd)
+    except FileNotFoundError:
+        if not create:
+            return None
+    key = secrets.token_bytes(32)
+    with tempfile.NamedTemporaryFile(dir=state_dir) as tmp:
+        os.fchmod(tmp.fileno(), 0o600)
+        tmp.write(key)
+        tmp.flush()
+        os.fsync(tmp.fileno())
+        try:
+            os.link(tmp.name, path)
+        except FileExistsError:
+            return load_or_create_thaw_key(state_dir, create=False, broker_path=broker_path)
+    return key
+
+
+def compute_thaw_ledger_mac(
+    thaw_key: bytes,
+    boot_id: str,
+    incident_id: str,
+    nonce: str,
+    *,
+    mark_false_positive: bool = False,
+    lineage_id: str = "",
+    nonce_cache: dict[str, int] | None = None,
+) -> str:
+    """Compute boot-bound HMAC-SHA256 authenticating all fields of an `immune_thawed` ledger entry."""
+    if not isinstance(thaw_key, (bytes, bytearray)) or len(thaw_key) < 16:
+        raise ValueError("Invalid thaw HMAC key")
+    bid = str(boot_id).strip().lower()
+    if not bid or not isinstance(incident_id, str) or not INCIDENT_ID_RE.fullmatch(incident_id):
+        raise ValueError("Invalid thaw ledger MAC inputs")
+    if not isinstance(nonce, str) or not (16 <= len(nonce) <= 128) or not nonce.isascii():
+        raise ValueError("Invalid thaw ledger nonce")
+    if not isinstance(mark_false_positive, bool):
+        raise ValueError("Invalid mark_false_positive flag")
+    lin = str(lineage_id or "").strip()
+    if len(lin) > 128 or not lin.isascii() or "|" in lin or "\n" in lin or "\x00" in lin:
+        raise ValueError("Invalid thaw ledger lineage_id")
+    msg = f"immune_thawed|{bid}|{incident_id}|{nonce}|{int(mark_false_positive)}|{lin}".encode("ascii")
+    mac = hmac.new(bytes(thaw_key), msg, hashlib.sha256).hexdigest()
+    if nonce_cache is not None:
+        if len(nonce_cache) >= 1024:
+            nonce_cache.clear()
+        nonce_cache[nonce] = _boottime_ns() + 86_400 * 1_000_000_000
+    return mac
+
+
+def verify_thaw_ledger_mac(
+    thaw_key: bytes | None,
+    event: dict[str, Any],
+    *,
+    boot_id: str | None = None,
+    consume_conn: sqlite3.Connection | None = None,
+    consume_lock: Any = None,
+    mem_nonces: dict[str, int] | None = None,
+) -> bool:
+    """Strictly verify a boot-bound HMAC tag (and optional single-use nonce) on an `immune_thawed` ledger entry."""
+    if not isinstance(thaw_key, (bytes, bytearray)) or len(thaw_key) < 16:
+        return False
+    if not isinstance(event, dict):
+        return False
+    expected_bid = read_boot_id() if boot_id is None else str(boot_id).strip().lower()
+    if not expected_bid:
+        return False
+    ev_bid = event.get("boot_id")
+    inc_id = event.get("incident_id")
+    nonce = event.get("thaw_nonce")
+    mac = event.get("auth_mac")
+    fp = event.get("mark_false_positive", False)
+    lin = event.get("lineage_id", "")
+    if (
+        not isinstance(ev_bid, str)
+        or not hmac.compare_digest(ev_bid.strip().lower(), expected_bid)
+        or not isinstance(inc_id, str)
+        or not INCIDENT_ID_RE.fullmatch(inc_id)
+        or not isinstance(nonce, str)
+        or not (16 <= len(nonce) <= 128)
+        or not nonce.isascii()
+        or not isinstance(mac, str)
+        or len(mac) != 64
+        or not mac.isascii()
+        or not isinstance(fp, bool)
+        or not isinstance(lin, str)
+        or len(lin) > 128
+        or not lin.isascii()
+        or "|" in lin
+        or "\n" in lin
+        or "\x00" in lin
+    ):
+        return False
+    try:
+        expected_mac = compute_thaw_ledger_mac(
+            bytes(thaw_key),
+            ev_bid.strip().lower(),
+            inc_id,
+            nonce,
+            mark_false_positive=fp,
+            lineage_id=lin,
+        )
+    except ValueError:
+        return False
+    if not hmac.compare_digest(mac, expected_mac):
+        return False
+    if mem_nonces is not None and nonce in mem_nonces:
+        return False
+    if consume_conn is not None:
+        ev_seq = event.get("seq")
+        if isinstance(ev_seq, int) and not isinstance(ev_seq, bool) and ev_seq > 0:
+            def _has_earlier_dup() -> bool:
+                rows = consume_conn.execute(
+                    "SELECT body FROM ledger_entries WHERE action = 'immune_thawed' AND seq < ?",
+                    (ev_seq,),
+                ).fetchall()
+                for (raw_body,) in rows:
+                    try:
+                        prev = json.loads(raw_body)
+                    except (TypeError, ValueError, json.JSONDecodeError):
+                        continue
+                    if isinstance(prev, dict) and prev.get("thaw_nonce") == nonce:
+                        return True
+                return False
+
+            try:
+                if consume_lock is not None:
+                    with consume_lock:
+                        dup = _has_earlier_dup()
+                else:
+                    dup = _has_earlier_dup()
+            except sqlite3.Error:
+                return False
+            if dup:
+                return False
+        now_ns = _boottime_ns()
+        exp_ns = now_ns + 86_400 * 1_000_000_000
+        if not check_and_consume_nonce_sqlite(
+            consume_conn, nonce, exp_ns, expected_bid, now_ns, consume=True, lock=consume_lock
+        ):
+            return False
+        if mem_nonces is not None:
+            if len(mem_nonces) >= 1024:
+                mem_nonces.clear()
+            mem_nonces[nonce] = exp_ns
+    return True
+
+
+def ensure_consumed_nonces_table(conn: sqlite3.Connection) -> None:
+    """Ensure the persistent replay-cache table exists in ledger.db."""
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS consumed_thaw_nonces (
+            nonce TEXT PRIMARY KEY,
+            exp_boot_ns INTEGER NOT NULL,
+            boot_id TEXT NOT NULL
+        )
+        """
+    )
+
+
+def check_and_consume_nonce_sqlite(
+    conn: sqlite3.Connection,
+    nonce: str,
+    exp_boot_ns: int,
+    boot_id: str,
+    now_boot_ns: int,
+    *,
+    consume: bool = True,
+    lock: Any = None,
+) -> bool:
+    """Check (and optionally persist) a single-use thaw/undo nonce in SQLite ledger.db."""
+    def _run() -> bool:
+        ensure_consumed_nonces_table(conn)
+        conn.execute(
+            "DELETE FROM consumed_thaw_nonces WHERE boot_id != ? OR exp_boot_ns <= ?",
+            (boot_id, int(now_boot_ns)),
+        )
+        exists = conn.execute(
+            "SELECT 1 FROM consumed_thaw_nonces WHERE nonce = ?",
+            (nonce,),
+        ).fetchone()
+        if exists is not None:
+            return False
+        if consume:
+            conn.execute(
+                "INSERT INTO consumed_thaw_nonces(nonce, exp_boot_ns, boot_id) VALUES (?, ?, ?)",
+                (nonce, int(exp_boot_ns), boot_id),
+            )
+            conn.commit()
+        return True
+
+    try:
+        if lock is not None:
+            with lock:
+                return _run()
+        return _run()
+    except sqlite3.Error:
+        return False
+
+
+def mint_thaw_token(
+    sign_key: bytes,
+    incident_id: str,
+    false_positive: bool,
+    *,
+    ttl_seconds: float = 60.0,
+    boot_id: str | None = None,
+    action: str | None = None,
+) -> dict[str, Any]:
+    """Mint a single-use, boot-bound, CLOCK_BOOTTIME-expiring HMAC-SHA256 thaw/undo token."""
+    if not isinstance(sign_key, (bytes, bytearray)) or len(sign_key) < 16:
+        raise ValueError("Invalid thaw signing key")
+    if not isinstance(incident_id, str) or not INCIDENT_ID_RE.fullmatch(incident_id):
+        raise ValueError("Invalid incident_id")
+    ttl = float(ttl_seconds)
+    if ttl <= 0.0 or ttl > float(MAX_THAW_TTL_SECONDS):
+        raise ValueError("Invalid thaw token TTL")
+    if action is not None and action not in _VALID_TOKEN_ACTIONS:
+        raise ValueError("Invalid token action")
+    bid = read_boot_id() if boot_id is None else str(boot_id).strip().lower()
+    if not bid:
+        raise ValueError("Unable to read kernel boot_id")
+    claims: dict[str, Any] = {
+        "v": 1,
+        "boot_id": bid,
+        "incident_id": incident_id,
+        "false_positive": bool(false_positive),
+        "nonce": secrets.token_hex(16),
+        "exp_boot_ns": _boottime_ns() + int(ttl * 1_000_000_000),
+    }
+    if action is not None:
+        claims["action"] = action
+    mac = hmac.new(
+        bytes(sign_key), canonical_json(claims).encode("ascii"), hashlib.sha256
+    ).hexdigest()
+    return {**claims, "mac": mac}
+
+
+def verify_thaw_token(
+    sign_key: bytes | None,
+    token: Any,
+    incident_id: str,
+    false_positive: bool,
+    *,
+    consume: bool = True,
+    consumed_nonces: OrderedDict[str, int] | set[str] | dict[str, int] | None = None,
+    boot_id: str | None = None,
+    max_consumed: int = 512,
+    db_conn: sqlite3.Connection | None = None,
+    db_lock: Any = None,
+    allowed_actions: tuple[str, ...] = ("thaw",),
+    ignore_false_positive: bool = False,
+) -> bool:
+    """Verify an HMAC-SHA256 thaw/undo token with boot_id, upper-bounded TTL, and persistent replay check."""
+    if not isinstance(sign_key, (bytes, bytearray)) or len(sign_key) < 16:
+        return False
+    if not isinstance(token, dict):
+        return False
+    expected_bid = read_boot_id() if boot_id is None else str(boot_id).strip().lower()
+    if not expected_bid:
+        return False
+
+    ver = token.get("v")
+    tok_bid = token.get("boot_id")
+    tok_inc = token.get("incident_id")
+    tok_fp = token.get("false_positive")
+    nonce = token.get("nonce")
+    exp_boot_ns = token.get("exp_boot_ns")
+    mac = token.get("mac")
+    has_action = "action" in token
+    tok_act = token.get("action") if has_action else "thaw"
+
+    if (
+        type(ver) is not int
+        or ver != 1
+        or not isinstance(tok_bid, str)
+        or not hmac.compare_digest(tok_bid.lower(), expected_bid)
+        or not isinstance(tok_inc, str)
+        or not INCIDENT_ID_RE.fullmatch(tok_inc)
+        or tok_inc != incident_id
+        or type(tok_fp) is not bool
+        or (not ignore_false_positive and tok_fp != bool(false_positive))
+        or not isinstance(tok_act, str)
+        or tok_act not in _VALID_TOKEN_ACTIONS
+        or tok_act not in allowed_actions
+        or not isinstance(nonce, str)
+        or not (16 <= len(nonce) <= 128)
+        or not nonce.isascii()
+        or type(exp_boot_ns) is not int
+        or not isinstance(mac, str)
+        or len(mac) != 64
+        or not mac.isascii()
+    ):
+        return False
+
+    claims: dict[str, Any] = {
+        "v": 1,
+        "boot_id": tok_bid,
+        "incident_id": tok_inc,
+        "false_positive": tok_fp,
+        "nonce": nonce,
+        "exp_boot_ns": exp_boot_ns,
+    }
+    if has_action:
+        claims["action"] = tok_act
+    expected_mac = hmac.new(
+        bytes(sign_key), canonical_json(claims).encode("ascii"), hashlib.sha256
+    ).hexdigest()
+    if not hmac.compare_digest(mac, expected_mac):
+        return False
+
+    now_boot_ns = _boottime_ns()
+    if exp_boot_ns <= now_boot_ns or exp_boot_ns > now_boot_ns + MAX_THAW_TTL_NS:
+        return False
+
+    if consumed_nonces is not None and nonce in consumed_nonces:
+        return False
+    if db_conn is not None:
+        if not check_and_consume_nonce_sqlite(
+            db_conn,
+            nonce,
+            exp_boot_ns,
+            expected_bid,
+            now_boot_ns,
+            consume=consume,
+            lock=db_lock,
+        ):
+            return False
+
+    if consumed_nonces is not None and consume:
+        if isinstance(consumed_nonces, OrderedDict):
+            for old_n in [k for k, exp in consumed_nonces.items() if exp <= now_boot_ns]:
+                consumed_nonces.pop(old_n, None)
+            while len(consumed_nonces) >= max_consumed:
+                consumed_nonces.popitem(last=False)
+            consumed_nonces[nonce] = exp_boot_ns
+        elif isinstance(consumed_nonces, set):
+            if len(consumed_nonces) >= max_consumed:
+                consumed_nonces.clear()
+            consumed_nonces.add(nonce)
+        else:
+            consumed_nonces[nonce] = exp_boot_ns
+    return True
 
 
 def read_thaw_gen_stamp(state_dir: Path) -> tuple[int, int, int] | None:
@@ -86,14 +508,172 @@ def socket_identity(path: Path) -> tuple[int, int, int] | None:
     return (st.st_dev, st.st_ino, st.st_ctime_ns)
 
 
-def peer_uid(sock: socket.socket) -> int | None:
-    """Return kernel-verified SO_PEERCRED UID for a connected AF_UNIX socket."""
+def peer_cred(sock: socket.socket) -> tuple[int, int] | None:
+    """Return kernel-verified SO_PEERCRED `(pid, uid)` for a connected AF_UNIX socket."""
     try:
         raw = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
-        _pid, uid, _gid = struct.unpack("3i", raw)
-        return int(uid)
-    except OSError:
+        pid, uid, _gid = struct.unpack("3i", raw)
+        if pid <= 0:
+            return None
+        return (int(pid), int(uid))
+    except (OSError, struct.error):
         return None
+
+
+def peer_uid(sock: socket.socket) -> int | None:
+    """Return kernel-verified SO_PEERCRED UID for a connected AF_UNIX socket."""
+    cred = peer_cred(sock)
+    return cred[1] if cred is not None else None
+
+
+def _normalize_cmdline(raw: Sequence[str | bytes] | bytes | None) -> list[bytes] | None:
+    import self_identity as _si
+
+    if raw is None:
+        return None
+    if isinstance(raw, (bytes, bytearray)):
+        return _si._parse_raw_cmdline(bytes(raw))
+    out: list[bytes] = []
+    for item in raw:
+        b = os.fsencode(item) if isinstance(item, str) else bytes(item)
+        if not b or b"\x00" in b:
+            return None
+        out.append(b)
+    return out if out else None
+
+
+def _valid_control_script_args(script_name: str, script_args: list[bytes]) -> bool:
+    import self_identity as _si
+
+    if not _si._valid_python_script_args(script_name, script_args):
+        return False
+    if script_name == "hearth_immune.py":
+        if not script_args or len(script_args) > 10:
+            return False
+        if any(len(a) > 256 for a in script_args):
+            return False
+        try:
+            first = os.fsdecode(script_args[0])
+        except ValueError:
+            return False
+        return first in _IMMUNE_SCRIPT_SUBCOMMANDS or first in _IMMUNE_SCRIPT_FLAGS
+    return True
+
+
+def is_verified_control_peer(
+    sock: socket.socket | None = None,
+    *,
+    peer_pid: int | None = None,
+    exe_override: str | None = None,
+    cmdline_override: Sequence[str | bytes] | bytes | None = None,
+) -> bool:
+    """Verify that the IPC caller matches an anchored, isolated HearthAV control executable."""
+    import self_identity as _si
+
+    uid = os.getuid()
+    synthetic = exe_override is not None or cmdline_override is not None
+    proc_dir: Path | None = None
+    pid = -1
+    if not synthetic:
+        if sock is not None:
+            cred = peer_cred(sock)
+            if cred is None or cred[1] not in (0, uid):
+                return False
+            pid = cred[0]
+        else:
+            pid = peer_pid if isinstance(peer_pid, int) else -1
+        if pid <= 0:
+            return False
+        if pid == os.getpid() or _si.is_tracked_child(pid):
+            return True
+        proc_dir = Path(f"/proc/{pid}")
+        try:
+            pst = proc_dir.lstat()
+            if pst.st_uid not in (0, uid):
+                return False
+            if os.readlink(proc_dir / "ns/user") != os.readlink("/proc/self/ns/user"):
+                return False
+            exe = os.readlink(proc_dir / "exe")
+            raw_cmd = (proc_dir / "cmdline").read_bytes()
+        except OSError:
+            return False
+        if _si._has_unsafe_proc_environ(proc_dir, strict=(pst.st_uid == uid)):
+            return False
+        cmdline = _si._parse_raw_cmdline(raw_cmd)
+    else:
+        if sock is not None:
+            cred = peer_cred(sock)
+            if cred is None or cred[1] not in (0, uid):
+                return False
+        exe = str(exe_override or "")
+        cmdline = _normalize_cmdline(cmdline_override)
+
+    if (
+        not exe
+        or not exe.startswith("/")
+        or exe.endswith(" (deleted)")
+        or exe.startswith(("/memfd:", "/tmp/", "/var/tmp/", "/dev/shm/"))
+        or Path(exe).name in _SHELL_NAMES
+    ):
+        return False
+
+    if exe in _si.SYSTEM_EXECUTABLES:
+        if not synthetic:
+            try:
+                est = os.stat(exe)
+                if not stat.S_ISREG(est.st_mode) or est.st_uid not in _si._system_root_uids() or (est.st_mode & 0o022):
+                    return False
+            except OSError:
+                return False
+        return True
+
+    is_py = exe.startswith(("/usr/bin/python3", "/bin/python3")) or (
+        not synthetic and exe == os.path.realpath(sys.executable)
+    )
+    if not is_py:
+        return False
+    if not synthetic and not _si._is_trusted_python_exe(exe):
+        return False
+    if not cmdline:
+        return False
+
+    parsed = _si._extract_python_script_with_args(cmdline, require_isolated=True)
+    if parsed is None:
+        return False
+    script, script_args = parsed
+    if script.name not in _CONTROL_PYTHON_ENTRYPOINTS:
+        return False
+    script_str = str(script)
+    if script_str.startswith(("/tmp/", "/var/tmp/", "/dev/shm/")) or "/Downloads/" in script_str:
+        return False
+    if not _valid_control_script_args(script.name, script_args):
+        return False
+    if not synthetic and proc_dir is not None:
+        if not _si._proc_stat_comm_valid(proc_dir, script.name):
+            return False
+        # Require kernel-enforced HearthAV systemd unit membership (same invariant as self_identity)
+        # so live python3 -c exact-length argv rewrites always fail closed.
+        if not _si._in_verified_hearthav_cgroup(proc_dir):
+            return False
+
+    anchored_dirs = {
+        "/usr/lib/hearthav",
+        "/usr/lib/hearthav-core",
+        str(_si.HERE),
+        str(_si.HERE / "src" / "immune"),
+    }
+    if synthetic and str(script.parent) in anchored_dirs:
+        return True
+    try:
+        resolved = script.resolve(strict=True)
+        sst = resolved.lstat()
+        if not stat.S_ISREG(sst.st_mode) or sst.st_uid not in (0, uid) or (sst.st_mode & 0o002):
+            return False
+        if _si._is_verified_hearth_dir(resolved.parent, uid):
+            return True
+        return resolved.parent == (_si.HERE / "src" / "immune").resolve(strict=True)
+    except OSError:
+        return False
 
 
 def request_live_thaw(
@@ -102,18 +682,22 @@ def request_live_thaw(
     false_positive: bool,
     *,
     timeout: float = 2.5,
+    auth_token: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
-    """Ask a running session monitor to reverse M1/M2 containment directly via SO_PEERCRED IPC."""
+    """Ask a running session monitor to reverse M1/M2 containment via authenticated IPC."""
     if not INCIDENT_ID_RE.fullmatch(incident_id):
         return None
     sock_path = Path(state_dir) / CONTROL_SOCK_NAME
     if len(os.fsencode(sock_path)) > 104 or socket_identity(sock_path) is None:
         return None
-    payload = canonical_json({
+    body: dict[str, Any] = {
         "cmd": "thaw",
         "incident_id": incident_id,
         "false_positive": bool(false_positive),
-    }).encode("ascii")
+    }
+    if auth_token is not None:
+        body["auth_token"] = auth_token
+    payload = canonical_json(body).encode("ascii")
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET | socket.SOCK_CLOEXEC) as cli_sock:
             cli_sock.settimeout(timeout)
@@ -139,8 +723,15 @@ def request_live_thaw(
     return None
 
 
+def _send_unauthorized(conn: socket.socket) -> None:
+    try:
+        conn.sendall(canonical_json({"ok": False, "error": "unauthorized"}).encode("ascii"))
+    except OSError:
+        pass
+
+
 class ImmuneControlServer:
-    """Non-blocking same-UID AF_UNIX SEQPACKET server for live containment reversal."""
+    """Non-blocking same-UID AF_UNIX SEQPACKET server for authenticated live containment reversal."""
 
     def __init__(self, state_dir: Path) -> None:
         self.state_dir = Path(state_dir)
@@ -209,11 +800,20 @@ class ImmuneControlServer:
 
     def poll(
         self,
-        handle_thaw: Callable[[str, bool], tuple[bool, bool]],
+        handle_thaw: Callable[..., tuple[bool, bool]],
         *,
+        handle_undo: Callable[..., Any] | None = None,
         max_clients: int = 8,
+        verify_auth: Callable[[Any, str, bool], bool] | None = None,
+        verify_undo_auth: Callable[[Any, str], bool] | None = None,
+        sign_key: bytes | None = None,
+        consumed_nonces: OrderedDict[str, int] | set[str] | dict[str, int] | None = None,
+        require_verified_peer: bool = True,
+        peer_verifier: Callable[[socket.socket], bool] | None = None,
+        require_auth: bool = False,
+        pass_auth_token: bool = False,
     ) -> list[dict[str, Any]]:
-        """Accept pending same-UID thaw requests and invoke `handle_thaw(incident_id, fp)`."""
+        """Accept pending thaw/undo requests, enforcing peer verification & HMAC auth before dispatch."""
         srv = self._sock
         if srv is None:
             return []
@@ -224,21 +824,95 @@ class ImmuneControlServer:
             except (BlockingIOError, OSError):
                 break
             with conn:
-                if peer_uid(conn) != os.getuid():
+                cred = peer_cred(conn)
+                if cred is None or cred[1] not in (0, os.getuid()):
+                    _send_unauthorized(conn)
                     continue
+                if require_verified_peer:
+                    peer_ok = (
+                        bool(peer_verifier(conn))
+                        if peer_verifier is not None
+                        else is_verified_control_peer(conn)
+                    )
+                    if not peer_ok:
+                        _send_unauthorized(conn)
+                        continue
                 conn.settimeout(0.25)
                 try:
                     raw = conn.recv(MAX_CONTROL_BYTES)
                     req = json.loads(raw.decode("ascii"))
                 except (OSError, UnicodeDecodeError, ValueError, json.JSONDecodeError):
                     continue
-                if not isinstance(req, dict) or req.get("cmd") != "thaw":
+                cmd = req.get("cmd") if isinstance(req, dict) else None
+                if cmd not in ("thaw", "undo"):
+                    _send_unauthorized(conn)
                     continue
                 inc_id = req.get("incident_id")
-                fp = req.get("false_positive", False)
-                if not isinstance(inc_id, str) or not INCIDENT_ID_RE.fullmatch(inc_id) or type(fp) is not bool:
+                if not isinstance(inc_id, str) or not INCIDENT_ID_RE.fullmatch(inc_id):
+                    _send_unauthorized(conn)
                     continue
-                thawed, ml_frozen = handle_thaw(inc_id, fp)
+                auth_tok = req.get("auth_token")
+                if cmd == "undo":
+                    if handle_undo is None:
+                        _send_unauthorized(conn)
+                        continue
+                    if verify_undo_auth is not None:
+                        undo_ok = bool(verify_undo_auth(auth_tok, inc_id))
+                    elif sign_key is not None:
+                        undo_ok = verify_thaw_token(
+                            sign_key,
+                            auth_tok,
+                            inc_id,
+                            True,
+                            consume=True,
+                            consumed_nonces=consumed_nonces,
+                            allowed_actions=("undo", "thaw"),
+                            ignore_false_positive=True,
+                        )
+                    else:
+                        undo_ok = not require_auth
+                    if not undo_ok:
+                        _send_unauthorized(conn)
+                        continue
+                    rcpt = handle_undo(inc_id, auth_tok) if pass_auth_token else handle_undo(inc_id)
+                    reply = {
+                        "ok": True,
+                        "cmd": "undo",
+                        "incident_id": inc_id,
+                        "restored_count": int(getattr(rcpt, "restored_count", 0)),
+                        "handled_by": "live_monitor",
+                    }
+                    try:
+                        conn.sendall(canonical_json(reply).encode("ascii"))
+                    except OSError:
+                        pass
+                    handled.append(reply)
+                    continue
+                fp = req.get("false_positive", False)
+                if type(fp) is not bool:
+                    _send_unauthorized(conn)
+                    continue
+                if verify_auth is not None:
+                    auth_ok = bool(verify_auth(auth_tok, inc_id, fp))
+                elif sign_key is not None:
+                    auth_ok = verify_thaw_token(
+                        sign_key,
+                        auth_tok,
+                        inc_id,
+                        fp,
+                        consume=True,
+                        consumed_nonces=consumed_nonces,
+                    )
+                else:
+                    auth_ok = not require_auth
+                if not auth_ok:
+                    _send_unauthorized(conn)
+                    continue
+                thawed, ml_frozen = (
+                    handle_thaw(inc_id, fp, auth_tok)
+                    if pass_auth_token
+                    else handle_thaw(inc_id, fp)
+                )
                 reply = {
                     "ok": True,
                     "incident_id": inc_id,

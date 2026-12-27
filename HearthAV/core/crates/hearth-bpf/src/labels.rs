@@ -99,6 +99,8 @@ pub const NAMES: &[(&str, u32)] = &[
     ("media", 0x101),
     ("tmp", 0x102), // VOLATILE_COMPONENT, managed execution only
     ("shm", 0x102),
+    ("hearthav", 0x103),         // STATE_SECRET_COMPONENT, gated under state/
+    ("hearthav-desktop", 0x103), // STATE_SECRET_COMPONENT, gated under state/
     ("Downloads", 1),        // DOWNLOADS
     ("Documents", 6),        // DOCUMENTS
     (".ssh", 2),             // SSH

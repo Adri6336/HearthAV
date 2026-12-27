@@ -272,6 +272,10 @@ UNIFIED = {
     "coverage.invalid_frame": "Some program activity could not be read. The timeline may be incomplete.",
     "coverage.fast_scan": "The fast file check was unavailable. Signature scanning continues.",
     "coverage.unified_history": "Some protection events are over a minute old. Ask an administrator to review the service history.",
+    "cue.mem_inspect": "HearthMesh requested a targeted live memory check on a process.",
+    "cue.probe_scan": "HearthMesh requested a targeted deep static scan of a process binary.",
+    "cue.immune_pre_shadow": "HearthMesh requested silent pre-write shadow preservation.",
+    "cue.deception_arm_lure": "HearthMesh requested active deception trap polling.",
 }
 UNIFIED.update({rule: meta["summary"] for rule, meta in _WALL_INBOUND_RULES.items()})
 UNIFIED.update({rule: meta["summary"] for rule, meta in _MESH_RULES.items()})

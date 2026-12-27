@@ -2,8 +2,14 @@
 #pragma once
 #include "../../../confinement/sensor/policy.h"
 
+#define HEARTH_USER_UID_MIN 1000U
+#define HEARTH_USER_UID_MAX_EXCL 65534U
+
 enum taints { AGENT_LINEAGE=1, DOWNLOAD_ORIGIN=2, MEMFD_ORIGIN=4, SCRIPT_HOST=8, WATCH=16, ISOLATED=32 };
 enum reason { NORMAL, FILE_POLICY, SELF_DEFENSE, ISOLATION, THREAT, ZONE_DENY, STRICT_DENY, SHADOW, BPF_ACTIVITY, UDP_PACKET_DENIED, UDP_PACKET_SHADOW };
+/* Non-ABI-breaking alias for rb_priority rate-bucket saturation control frames
+ * (kind == LOSS && reason == TELEMETRY_SATURATION). sizeof(struct frame) == 128 unchanged. */
+#define TELEMETRY_SATURATION SELF_DEFENSE
 struct frame {
     // This prefix is identical to the private sensor/event.h stream.
     __u64 ts, start, pstart, cgroup, ino, dropped;

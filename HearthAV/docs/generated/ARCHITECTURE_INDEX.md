@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **154** (126,413 LOC) / **135** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (126,363 LOC across 198 `.rs` files) |
+| Root Python Modules (non-test / test) | **154** (128,757 LOC) / **137** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (129,142 LOC across 199 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
-| eBPF Kernel Hooks / C `_Static_assert` Contracts | **116** `SEC(...)` hooks / **36** ABI static asserts |
+| eBPF Kernel Hooks / C `_Static_assert` Contracts | **116** `SEC(...)` hooks / **37** ABI static asserts |
 | Python `ctypes` FFI Bridges | **15** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **154/154** (100%) / **35.4%** / **49.4%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **154/154** (100%) / **36.0%** / **49.9%** |
 
 ## 3. Subsystem Context Graph
 
@@ -60,18 +60,18 @@ flowchart LR
     build_release_qa -->|1 py imports| monitoring_response
     build_release_qa -->|1 py imports| offline_boot_rescue
     build_release_qa -->|2 py imports| scanning_engines
-    desktop_ux -->|27 py imports| audit_policy_integrity
+    desktop_ux -->|28 py imports| audit_policy_integrity
     desktop_ux -->|6 py imports| bash_inspector
     desktop_ux -->|1 py imports| build_release_qa
     desktop_ux -->|2 py imports| hearth_immune
     desktop_ux -->|4 py imports| monitoring_response
     desktop_ux -->|2 py imports| offline_boot_rescue
     desktop_ux -->|9 py imports| scanning_engines
-    hearth_immune -->|2 py imports| audit_policy_integrity
+    hearth_immune -->|3 py imports| audit_policy_integrity
     hearth_immune -->|1 py imports| scanning_engines
     legacy_kernel_confinement -->|1 py imports| monitoring_response
     legacy_kernel_confinement -->|1 py imports| scanning_engines
-    monitoring_response -->|31 py imports| audit_policy_integrity
+    monitoring_response -->|32 py imports| audit_policy_integrity
     monitoring_response -->|2 py imports| desktop_ux
     monitoring_response -->|2 py imports| hearth_immune
     monitoring_response -->|18 py imports| scanning_engines
@@ -123,6 +123,7 @@ Production code in `HearthAV/` must remain self-contained. Any reference to top-
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/immune_ml_v2` | `allowlisted` | Reusable KVM VM lab packs Session 4 HearthImmune ML & battery-efficient healing corpus & benchmarks into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/memory_inspector_v1` | `allowlisted` | Reusable KVM VM lab packs Session 5 HearthMem live process memory inspection corpus & benchmarks into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/personalization` | `allowlisted` | Session 8 measures theme coverage, cue integrity and preference isolation in the offline test guest. |
+| `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/quiet_shield_v1` | `allowlisted` | Reusable KVM VM lab packs Session 9 Quiet Shield v1 (Phase 1 Zero-Friction Asymmetric AI-APT Closure) corpus & benchmarks into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/scanner_v5` | `allowlisted` | Reusable KVM VM lab packs Session 3 Custom Scanner v5 adversarial corpus & benchmarks into ephemeral read-only guest workspaces. |
 | `HearthAV/packaging/check-source.py` | `research/old/offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Cross-view interoperability test suite imports the reference snapshot reader during offline verification. |
 | `HearthAV/src/offline_rescue/crossview_snap.py` | `research/old/offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Module docstring cites the cross-view reference verifier specification (not imported at runtime). |
@@ -146,26 +147,26 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | Module | LOC | Subsystem | Longest Functions (>= 300 LOC) |
 | :--- | :---: | :--- | :--- |
 | [`monitor.py`](../../src/monitoring/monitor.py) | **1,999** | `monitoring_response` | — |
-| [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,999** | `desktop_ux` | — |
-| [`guard.py`](../../src/audit_policy/guard.py) | **1,976** | `audit_policy_integrity` | — |
+| [`hearth_immune.py`](../../src/immune/hearth_immune.py) | **1,998** | `hearth_immune` | [`handle_signal`](../../src/immune/hearth_immune.py#L1129-L1475) (347) |
+| [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,996** | `desktop_ux` | — |
+| [`hearth_mesh.py`](../../src/monitoring/hearth_mesh.py) | **1,993** | `monitoring_response` | — |
+| [`guard.py`](../../src/audit_policy/guard.py) | **1,979** | `audit_policy_integrity` | — |
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | **1,962** | `bash_inspector` | — |
 | [`scanner.py`](../../src/scanning/scanner.py) | **1,920** | `scanning_engines` | — |
 | [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | **1,902** | `scanning_engines` | — |
-| [`hearth_immune.py`](../../src/immune/hearth_immune.py) | **1,882** | `hearth_immune` | [`handle_signal`](../../src/immune/hearth_immune.py#L1099-L1445) (347) |
 | [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | **1,861** | `bash_inspector` | — |
-| [`hearthprobe_binary_elf.py`](../../src/scanning/hearthprobe_binary_elf.py) | **1,802** | `scanning_engines` | — |
-| [`hearthshell_polyglot_rt.py`](../../src/hearthshell/hearthshell_polyglot_rt.py) | **1,792** | `bash_inspector` | — |
+| [`hearth_immune_persist.py`](../../src/immune/hearth_immune_persist.py) | **1,808** | `hearth_immune` | [`heal`](../../src/immune/hearth_immune_persist.py#L1436-L1749) (314) |
 
 ### Largest Rust Source Files (`HearthAV/core`)
 
 | Source File | LOC | Crate / Binary | Subsystem |
 | :--- | :---: | :--- | :--- |
 | [`crates/hearth-probe/src/codecs.rs`](../../core/crates/hearth-probe/src/codecs.rs) | **2,431** | `hearth-probe` | `scanning_engines` |
+| [`bins/hearthd/src/service.rs`](../../core/bins/hearthd/src/service.rs) | **2,356** | `hearthd` | `unified_core_bpf` |
 | [`crates/hearth-bpf/src/live.rs`](../../core/crates/hearth-bpf/src/live.rs) | **2,304** | `hearth-bpf` | `unified_core_bpf` |
 | [`crates/hearth-kernel-forensics/src/initramfs.rs`](../../core/crates/hearth-kernel-forensics/src/initramfs.rs) | **2,267** | `hearth-kernel-forensics` | `offline_boot_rescue` |
 | [`crates/hearth-probe/src/stage3/slicers.rs`](../../core/crates/hearth-probe/src/stage3/slicers.rs) | **2,167** | `hearth-probe` | `scanning_engines` |
 | [`crates/hearth-netlink/src/tests.rs`](../../core/crates/hearth-netlink/src/tests.rs) | **2,152** | `hearth-netlink` | `unified_core_bpf` |
-| [`bins/hearthd/src/service.rs`](../../core/bins/hearthd/src/service.rs) | **2,056** | `hearthd` | `unified_core_bpf` |
 | [`crates/hearth-probe/src/lib.rs`](../../core/crates/hearth-probe/src/lib.rs) | **2,004** | `hearth-probe` | `scanning_engines` |
 | [`crates/hearth-probe/src/stage1/codecs_xor.rs`](../../core/crates/hearth-probe/src/stage1/codecs_xor.rs) | **1,868** | `hearth-probe` | `scanning_engines` |
 | [`crates/hearth-probe/src/stage2/rules.rs`](../../core/crates/hearth-probe/src/stage2/rules.rs) | **1,818** | `hearth-probe` | `scanning_engines` |

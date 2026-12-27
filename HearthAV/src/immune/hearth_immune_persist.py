@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import difflib
+import errno
 import hashlib
 import hmac
 import json
@@ -1142,14 +1143,21 @@ class PersistenceHealer:
         saved_modes: list[tuple[Path, int]] = []
         immutable_cleared = False
 
-        # 1. Check parent directory write/exec permission (e.g. chmod 0555 trap)
+        # 1. Check parent directory write/exec permission (e.g. chmod 0555 trap).
+        # Under systemd ProtectHome=read-only + single-file RW bind mount (e.g. ~/.bashrc),
+        # parent sits on ST_RDONLY while target itself is writable; skip parent chmod safely.
         parent = target.parent
         try:
             pst = os.lstat(parent)
             if stat.S_ISLNK(pst.st_mode):
                 return saved_modes, False, "HI_ERR_SYMLINK: parent is symlink"
             pmode = stat.S_IMODE(pst.st_mode)
-            if (pmode & 0o300) != 0o300:
+            parent_ro = False
+            try:
+                parent_ro = bool(os.statvfs(parent).f_flag & getattr(os, "ST_RDONLY", 1))
+            except OSError:
+                parent_ro = False
+            if (pmode & 0o300) != 0o300 and not parent_ro:
                 pfd = self._core.open_nosymlink(parent, os.O_RDONLY | os.O_DIRECTORY)
                 try:
                     os.fchmod(pfd, pmode | 0o700)
@@ -1157,7 +1165,21 @@ class PersistenceHealer:
                 finally:
                     os.close(pfd)
         except (HIError, OSError) as exc:
-            return saved_modes, False, f"parent_perm_trap: {exc}"
+            err_no = getattr(exc, "errno", None)
+            is_ro_or_perm = (
+                err_no in (errno.EROFS, errno.EPERM, errno.EACCES)
+                or (isinstance(exc, HIError) and exc.code in (HIErr.PERM, HIErr.IO))
+                or "Read-only file system" in str(exc)
+            )
+            can_inplace = False
+            if is_ro_or_perm:
+                try:
+                    tchk = os.lstat(target)
+                    can_inplace = stat.S_ISREG(tchk.st_mode) and tchk.st_nlink == 1
+                except OSError:
+                    can_inplace = False
+            if not can_inplace:
+                return saved_modes, False, f"parent_perm_trap: {exc}"
 
         # 2. Check target file immutable flag & POSIX mode (e.g., chmod 0000/0444)
         try:
@@ -1326,6 +1348,74 @@ class PersistenceHealer:
 
         healed = "\n".join(out_lines) + ("\n" if ends_nl and out_lines else "")
         return healed, benign_preserved, malicious_removed
+
+    def _replace_file_safe(
+        self,
+        target: Path,
+        data: bytes,
+        *,
+        mode: int,
+        expected_stat: os.stat_result | None = None,
+    ) -> str:
+        """Atomically replace target; safely fall back to fd-pinned in-place write on RO-parent bind mounts."""
+        try:
+            return self._core.atomic_replace_file(
+                target,
+                data,
+                mode=mode,
+                flags=HI_REPLACE_REJECT_HARDLINK | HI_REPLACE_FSYNC_DIR,
+            )
+        except (HIError, OSError) as exc:
+            err_no = getattr(exc, "errno", None)
+            can_fallback = (
+                err_no in (errno.EROFS, errno.EACCES, errno.EPERM, errno.EBUSY, errno.EXDEV)
+                or (isinstance(exc, HIError) and exc.code in (HIErr.PERM, HIErr.IO, HIErr.BUSY))
+            )
+            if not can_fallback:
+                raise
+            try:
+                pre_st = os.lstat(target)
+            except OSError:
+                raise exc
+            if not stat.S_ISREG(pre_st.st_mode) or pre_st.st_nlink != 1:
+                raise exc
+            if expected_stat is not None and (
+                pre_st.st_dev != expected_stat.st_dev or pre_st.st_ino != expected_stat.st_ino
+            ):
+                raise HIError(int(HIErr.TOCTOU), "bind-mount target inode changed before open") from exc
+            fd = os.open(target, os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC)
+            try:
+                fst = os.fstat(fd)
+                exp_uid = expected_stat.st_uid if expected_stat is not None else os.getuid()
+                if (
+                    not stat.S_ISREG(fst.st_mode)
+                    or fst.st_nlink != 1
+                    or fst.st_uid != exp_uid
+                    or (fst.st_dev, fst.st_ino) != (pre_st.st_dev, pre_st.st_ino)
+                ):
+                    raise HIError(int(HIErr.TOCTOU), "fd-pinned target verification failed")
+                os.ftruncate(fd, 0)
+                os.lseek(fd, 0, os.SEEK_SET)
+                view = memoryview(data)
+                written = 0
+                while written < len(data):
+                    n = os.write(fd, view[written:])
+                    if n <= 0:
+                        raise HIError(int(HIErr.IO), "short in-place write")
+                    written += n
+                os.fsync(fd)
+                os.lseek(fd, 0, os.SEEK_SET)
+                digest = hashlib.sha256()
+                remaining = len(data) + 1
+                while remaining > 0:
+                    chunk = os.read(fd, min(65536, remaining))
+                    if not chunk:
+                        break
+                    digest.update(chunk)
+                    remaining -= len(chunk)
+                return digest.hexdigest()
+            finally:
+                os.close(fd)
 
     def _commit_proof(
         self, proof: RestoreProof, ledger: AuditLedgerProtocol | None
@@ -1622,18 +1712,18 @@ class PersistenceHealer:
             )
             try:
                 self._commit_proof(proof, ledger)
-                written_sha = self._core.atomic_replace_file(
+                written_sha = self._replace_file_safe(
                     target,
                     healed_bytes,
                     mode=orig_mode,
-                    flags=HI_REPLACE_REJECT_HARDLINK | HI_REPLACE_FSYNC_DIR,
+                    expected_stat=tst,
                 )
                 if written_sha != restored_sha:
                     failed_targets[fpath_str] = "post_replace_hash_mismatch"
                     continue
                 proofs.append(proof)
                 hunk_reverted.append(fpath_str)
-            except HIError as exc:
+            except (HIError, OSError) as exc:
                 failed_targets[fpath_str] = str(exc)
 
             # Restore clean directory mode safely without following symlinks (never re-lock 0555 trap)
@@ -1641,7 +1731,7 @@ class PersistenceHealer:
                 if p_saved.is_dir() and not p_saved.is_symlink():
                     try:
                         self._core.chmod_nosymlink(p_saved, (m_saved | 0o700) & 0o777)
-                    except HIError:
+                    except (HIError, OSError):
                         pass
 
         return PersistHealReport(
@@ -1697,11 +1787,10 @@ class PersistenceHealer:
                 return False
 
         try:
-            written_sha = self._core.atomic_replace_file(
+            written_sha = self._replace_file_safe(
                 target,
                 prev_bytes,
                 mode=proof.mode,
-                flags=HI_REPLACE_REJECT_HARDLINK | HI_REPLACE_FSYNC_DIR,
             )
             if written_sha != proof.pre_heal_sha256:
                 return False
@@ -1715,5 +1804,5 @@ class PersistenceHealer:
                     verified_sha256=written_sha,
                 )
             return True
-        except HIError:
+        except (HIError, OSError):
             return False

@@ -174,6 +174,11 @@
       "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
       "target": "research/personalization",
       "reason": "Session 8 measures theme coverage, cue integrity and preference isolation in the offline test guest."
+    },
+    {
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/quiet_shield_v1",
+      "reason": "Reusable KVM VM lab packs Session 9 Quiet Shield v1 (Phase 1 Zero-Friction Asymmetric AI-APT Closure) corpus & benchmarks into ephemeral read-only guest workspaces."
     }
   ],
   "subsystems": [
@@ -571,6 +576,23 @@
     }
   ],
   "research_programs": [
+    {
+      "dir": "research/quiet_shield_v1",
+      "name": "Quiet Shield v1 Phase 1 Zero-Friction APT Closure (Workstreams 1A-1E) & Battery-Optimal Kernel Hardening R&D (Session 9)",
+      "status": "graduated",
+      "report": "research/papers/2026-12-27_HEARTHAV_QUIET_SHIELD_PHASE1_RESEARCH_PAPER.md",
+      "target_subsystems": [
+        "monitoring_response",
+        "hearth_immune",
+        "unified_core_bpf",
+        "legacy_kernel_confinement",
+        "audit_policy_integrity",
+        "desktop_ux",
+        "bash_inspector",
+        "build_release_qa"
+      ],
+      "notes": "Extended scientific R&D (H1-H12*): M6 Quiet Shield v1 across Phase 1 Workstreams 1A-1E (1A: anti-fingerprinting decoy PDFs 7.965 b/B, host-salted Mirage tar-pit, 0x103 LSM decoy labels, fail-closed exact (dev,ino,nlink==1) desktop lib & user-ns binding; 1B: ProtectHome=read-only + 24 surgical ReadWritePaths + IPAddressDeny=any, fd-pinned O_NOFOLLOW healing, CLOCK_BOOTTIME single-use HMAC thaw/undo tokens & SQLite consumed_thaw_nonces; 1C: bidirectional authenticated /run/hearthd/uid-<uid>/wall-cues across all 8 CueKind paths, watch_iocs, eviction-proof hold_lineages, non-MEMFD corroborated outbound exfil severing; 1D: <=2 KiB Space-Saving FloodAttributor preserving benign workflows, 18+ BPF prog type self-protection, FUSE userns/move_mount closure, unified 1000..=65533 desktop UIDs; 1E: 90-hearthav-quiet-shield.conf yama=1/io_uring=1/memfd_noexec=1 with managed-header preservation & --no-sysctl opt-out): 21.90% -> 100.00% composite, OZCR 20.8% -> 100%, KSIR 3.1% -> 100%, MWER 11.1% -> 100%, TKCR 0% -> 100%, QSDP 10.7% -> 100%, BEEP 40% -> 100%, BTFR 0.00%, 0 idle wakes/hr, 0.022 J/hr (837x below naive 10 Hz M2), pred_p99=0.0591 ms, 486/486 offline Rust/eBPF PASS, and 7-round Law 5 R7 UNCONDITIONAL ACCEPT (138 disjoint probes, 378 total unique items, RC-01..27 closed). Graduated across 96 files in HearthAV/ and install-hearthav.sh."
+    },
     {
       "dir": "research/hearthsetup_v1",
       "name": "HearthSetup v1 Progressive Self-Protecting, Crash-Safe, Cross-Distro & Battery-Optimal Installer/Lifecycle R&D (Session 8)",

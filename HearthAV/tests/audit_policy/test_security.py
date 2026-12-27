@@ -155,9 +155,16 @@ class Packaging(Fixture):
     def test_services_unprivileged(self):
         for role in ("guard","monitor@"):
             unit = (ROOT/"system"/("hearthav-"+role+".service")).read_text()
+            lines = unit.splitlines()
             for flag in ("NoNewPrivileges=yes", "CapabilityBoundingSet=", "PrivateTmp=yes",
-                         "ProtectSystem=strict", "RestrictAddressFamilies=AF_UNIX", "WantedBy=multi-user.target"):
-                self.assertIn(flag, unit.splitlines())
+                         "ProtectSystem=strict", "WantedBy=multi-user.target"):
+                self.assertIn(flag, lines)
+            if role == "guard":
+                self.assertIn("RestrictAddressFamilies=AF_UNIX", lines)
+            else:
+                self.assertIn("RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6", lines)
+                self.assertIn("IPAddressDeny=any", lines)
+                self.assertIn("IPAddressAllow=localhost", lines)
             self.assertNotIn("User=root", unit)
         self.assertIn("DynamicUser=yes",(ROOT/"system/hearthav-guard.service").read_text())
         self.assertIn("User=%i",(ROOT/"system/hearthav-monitor@.service").read_text())

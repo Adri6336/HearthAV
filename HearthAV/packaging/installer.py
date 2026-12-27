@@ -50,7 +50,7 @@ def require(condition, explanation):
 def account(user):
     name = user.pw_name
     home = Path(user.pw_dir)
-    require(1000 <= user.pw_uid < 60000 and re.fullmatch("[a-z_][a-z0-9_-]{0,30}", name)
+    require(guard.USER_UID_MIN <= user.pw_uid <= guard.USER_UID_MAX and re.fullmatch("[a-z_][a-z0-9_-]{0,30}", name)
             and home == Path("/home")/name, "Expected a regular desktop account with /home/username.")
     return home, f"hearthav-monitor@{name}.service"
 

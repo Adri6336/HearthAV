@@ -54,8 +54,8 @@ fn wire_evidence_to_response_respects_rollout_and_loss() -> Result<()> {
             Mode::Strict,
             WallMode::Strict,
             DOWNLOAD,
-            Level::Throttle,
-            30,
+            Level::Sever,
+            120,
         ),
         (Mode::Strict, WallMode::Strict, MEMFD, Level::Freeze, 120),
     ] {
@@ -66,7 +66,10 @@ fn wire_evidence_to_response_respects_rollout_and_loss() -> Result<()> {
         let plan = |d: &Decision| registry.plan(d, rollout, packet.ts, Duration::ZERO);
         for lost in [false, true] {
             if lost {
+                // Quiet Shield 1C: telemetry_lost() pauses uncorroborated enforcement
+                // without wiping engine state or downgrading engine.mode() to Shadow.
                 engine.telemetry_lost();
+                assert_eq!(engine.mode(), mode);
             }
             engine.event(&exec);
             engine.event(&opened);
@@ -339,6 +342,44 @@ fn rv_b_11_self_induced_uid_degrade_never_suppresses_tainted_actors() {
     assert!(!wall.uid_enforcement_suppressed_at(&mk(AGENT, 0), t0));
     assert!(!wall.uid_enforcement_suppressed_at(&mk(DOWNLOAD, 0), t0));
     assert!(!wall.uid_enforcement_suppressed_at(&mk(0, 5), t0));
+    let mut mesh_hold = mk(0, 0);
+    mesh_hold.rule = "wall.mesh_egress_hold";
+    assert!(!wall.uid_enforcement_suppressed_at(&mesh_hold, t0));
+    let mut flood_bp = mk(0, 0);
+    flood_bp.rule = "wall.flood_backpressure";
+    assert!(!wall.uid_enforcement_suppressed_at(&flood_bp, t0));
+}
+
+#[test]
+fn qs_1c_lost_at_never_wipes_engine_or_downgrades_inbound_xdp_mirage() {
+    let mut wall = Wall {
+        requested: WallMode::Autonomous,
+        effective: WallMode::Autonomous,
+        loaded: true,
+        engine: Some(Engine::new(Mode::Autonomous)),
+        inbound: Some(InboundSentinel::new(
+            InboundMode::Adaptive,
+            PowerProfile::AcPower,
+            boot_sip_key(42),
+        )),
+        ..Default::default()
+    };
+    wall.record_saturation(1000, 0xAAAA, 5 * SECOND);
+    wall.apply_mesh_watch_ioc(0x1234_5678, 5 * SECOND);
+    wall.lost_at(Instant::now());
+    assert_eq!(wall.engine.as_ref().map(Engine::mode), Some(Mode::Autonomous));
+    assert_eq!(
+        wall.inbound.as_ref().map(InboundSentinel::mode),
+        Some(InboundMode::Adaptive)
+    );
+    assert!(wall
+        .engine
+        .as_ref()
+        .is_some_and(|e| e.flood_throttled(1000, 0xAAAA, 6 * SECOND)));
+    assert!(wall
+        .engine
+        .as_ref()
+        .is_some_and(|e| e.has_watch_ioc(0x1234_5678, 6 * SECOND)));
 }
 
 #[test]
@@ -669,4 +710,37 @@ fn xdp_policy_matches_all_five_service_guard_rules_and_reports_enforcement_hones
         XdpEnforcement::ObserveOnly
     );
     Ok(())
+}
+
+#[test]
+fn wall_cue_ipc_json_ingress_dispatches_scrutiny_hold_and_watch_ioc() {
+    let mut wall = Wall::for_mesh_test();
+    let ts = 20 * SECOND;
+    assert!(wall.apply_mesh_cue(
+        1000,
+        br#"{"kind":"wall_egress_scrutiny","pid":123,"lineage":456,"ttl_s":90}"#,
+        ts,
+    ));
+    assert!(wall.apply_mesh_cue(
+        1000,
+        br#"{"kind":"wall_egress_hold","pid":124,"lineage":789,"ttl_s":120}"#,
+        ts,
+    ));
+    assert!(wall.apply_mesh_cue(
+        1000,
+        br#"{"kind":"wall_watch_ioc","ioc":"198.51.100.77:443","ttl_s":180}"#,
+        ts,
+    ));
+    let ep_key = hearth_wall::watch_ioc_key(
+        std::net::Ipv4Addr::new(198, 51, 100, 77).into(),
+        443,
+    );
+    let ip_key = hearth_wall::watch_ioc_ip_key(std::net::Ipv4Addr::new(198, 51, 100, 77).into());
+    assert!(wall.has_mesh_watch_ioc(ep_key, ts + SECOND));
+    assert!(wall.has_mesh_watch_ioc(ip_key, ts + SECOND));
+    // Reject oversized (>512 B), unknown kind, or invalid UID.
+    let huge = vec![b' '; 513];
+    assert!(!wall.apply_mesh_cue(1000, &huge, ts));
+    assert!(!wall.apply_mesh_cue(1000, br#"{"kind":"unknown_cue","pid":1}"#, ts));
+    assert!(!wall.apply_mesh_cue(0, br#"{"kind":"wall_egress_hold","pid":124}"#, ts));
 }

@@ -311,7 +311,7 @@ int main(int argc, char **argv) {
     if (!*user || user[0] == '0' || strlen(user) > 5 ||
         strspn(user, "0123456789") != strlen(user)) return 2;
     struct context out = {.uid=strtoul(user, NULL, 10), .fd=STDOUT_FILENO};
-    if (out.uid < 1000 || out.uid >= 60000 || !getuid() || getuid() == out.uid ||
+    if (out.uid < 1000 || out.uid >= 65534 || !getuid() || getuid() == out.uid ||
         getuid() != geteuid() || getgid() != getegid() || fcntl(0, F_GETFD) < 0 ||
         fcntl(1, F_GETFD) < 0 || fcntl(2, F_GETFD) < 0 ||
         prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) || prctl(PR_SET_DUMPABLE, 0)) {

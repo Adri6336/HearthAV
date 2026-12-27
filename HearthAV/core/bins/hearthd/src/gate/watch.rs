@@ -714,7 +714,7 @@ mod tests {
         // SAFETY: Linux UID/PID queries have no preconditions.
         let uid = unsafe { libc::geteuid() };
         let pid = std::process::id();
-        if !(1000..60000).contains(&uid) || pid <= 1 {
+        if !hearth_abi::is_user_uid(uid) || pid <= 1 {
             return Ok(());
         }
         let path = std::env::temp_dir().join(format!("hearth-gate-toctou-{pid}-{}", now()));
@@ -831,7 +831,7 @@ mod tests {
         // SAFETY: Linux UID/PID queries have no preconditions.
         let uid = unsafe { libc::geteuid() };
         let pid = std::process::id();
-        if !(1000..60000).contains(&uid) || pid <= 1 {
+        if !hearth_abi::is_user_uid(uid) || pid <= 1 {
             return Ok(());
         }
         let base = std::env::temp_dir().join(format!("hearth-gate-rvb07-{pid}-{}", now()));

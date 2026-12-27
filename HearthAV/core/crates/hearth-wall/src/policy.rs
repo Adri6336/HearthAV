@@ -8,9 +8,9 @@ use crate::{
     Decision, Hints, Level, Mode,
 };
 use hearth_abi::{
-    WallSample, AGENT, DOWNLOAD, MEMFD, QUARANTINED, WALL_ANON_EXEC, WALL_CREDENTIALS,
-    WALL_DELETED_IMAGE, WALL_FD_RECEIVED, WALL_IO_WORKER, WALL_PRIVILEGE, WALL_RAW_SOCKET,
-    WALL_TRACED, WALL_USER_IMAGE,
+    WallSample, AGENT, DOWNLOAD, INTERPRETER, MEMFD, QUARANTINED, WALL_ANON_EXEC,
+    WALL_CREDENTIALS, WALL_DELETED_IMAGE, WALL_FD_RECEIVED, WALL_IO_WORKER, WALL_PRIVILEGE,
+    WALL_RAW_SOCKET, WALL_TRACED, WALL_USER_IMAGE,
 };
 
 /// Keep one strongest signal per class. Correlated evidence (e.g. two names
@@ -22,6 +22,7 @@ pub(super) struct Evidence {
     pub endpoint: Option<Signal>,
     pub protocol: Option<Signal>,
     pub behavior: Option<Signal>,
+    pub external: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -48,6 +49,11 @@ impl Signal {
     pub const SUSTAINED_EGRESS: Self = Signal::new("wall.sustained_egress", 36);
     pub const TLS_ON_SSH: Self = Signal::new("wall.tls_on_ssh", 26);
     pub const TLS_STACK_MISMATCH: Self = Signal::new("wall.tls_stack_mismatch", 29);
+    pub const MESH_EGRESS_SCRUTINY: Self = Signal::new("wall.mesh_egress_scrutiny", 24);
+    pub const MESH_EGRESS_HOLD: Self = Signal::new("wall.mesh_egress_hold", 44);
+    pub const WATCH_IOC: Self = Signal::new("wall.watch_ioc", 32);
+    pub const COVERT_PROTOCOL: Self = Signal::new("wall.covert_protocol", 31);
+    pub const FLOOD_BACKPRESSURE: Self = Signal::new("wall.flood_backpressure", 42);
 
     fn direct_behavior(self) -> bool {
         matches!(
@@ -127,7 +133,10 @@ fn propose(score: u8, count: usize, supervised: bool) -> Level {
 impl Evidence {
     pub fn new(a: Actor, scope: Scope, port: u16, proto: u8) -> Self {
         let role = a.effective_role();
-        let mut result = Self::default();
+        let mut result = Self {
+            external: scope == Scope::External,
+            ..Self::default()
+        };
         // Additional private signal bits describe observations, often
         // attempts. Only privilege and tracing observations by an untrusted
         // subject merit review by themselves. Common JIT, upgrade, worker
@@ -152,6 +161,18 @@ impl Evidence {
         }
         if a.flags & MEMFD != 0 {
             MEMFD_EGRESS.offer(&mut result.identity);
+        }
+        if a.mesh_egress_hold && !a.role.protected() {
+            Signal::MESH_EGRESS_HOLD.offer(&mut result.identity);
+        } else if a.mesh_egress_scrutiny && !a.role.protected() {
+            Signal::MESH_EGRESS_SCRUTINY.offer(&mut result.identity);
+        }
+        let interp = (a.flags & INTERPRETER) != 0;
+        let flood_exempt = a.role.protected()
+            || matches!(role, Role::Browser | Role::Vpn | Role::Updater)
+            || (role == Role::Developer && !interp && !a.credential);
+        if a.flood_backpressure && scope == Scope::External && !flood_exempt {
+            Signal::FLOOD_BACKPRESSURE.offer(&mut result.behavior);
         }
         if a.injection {
             INJECTION.offer(&mut result.identity);
@@ -184,6 +205,10 @@ impl Evidence {
             && (a.risky() || matches!(role, Role::Browser | Role::Updater))
         {
             Some(ADMIN)
+        } else if proto == 0 && !a.role.protected() {
+            Some(Signal::COVERT_PROTOCOL)
+        } else if a.watch_ioc && !a.role.protected() {
+            Some(Signal::WATCH_IOC)
         } else if proto == 17 && matches!(port, 4789 | 6080 | 6081) && role != Role::Vpn {
             Some(TUNNEL)
         } else if match role {
@@ -212,6 +237,52 @@ impl Evidence {
         }
     }
 
+    fn sever_authority(self, actor: Actor, packet: Option<&WallSample>) -> (bool, bool, bool) {
+        if actor.role.protected() {
+            return (false, false, false);
+        }
+        let s_flags = packet.map_or(0, |s| s.taint_flags);
+        let taints = s_flags | actor.flags;
+        let sensitive = actor.direct_sensitive && self.sensitive.is_some();
+        let behavior = self.behavior.is_some_and(Signal::direct_behavior);
+        let protocol = self.protocol.is_some_and(Signal::direct_protocol);
+        let topology = matches!(self.endpoint, Some(METADATA | CONTROL | ISOLATED));
+        let interp = (taints & INTERPRETER) != 0;
+        let benign_role = matches!(
+            actor.effective_role(),
+            Role::Browser | Role::Vpn | Role::Updater
+        ) || (actor.effective_role() == Role::Developer && !interp && !actor.credential);
+        let hard_risk = DOWNLOAD
+            | WALL_DELETED_IMAGE
+            | WALL_USER_IMAGE
+            | WALL_TRACED
+            | WALL_RAW_SOCKET
+            | WALL_PRIVILEGE;
+        let all_risk = hard_risk | INTERPRETER | WALL_ANON_EXEC;
+        let elevated_risk = (taints & all_risk) != 0
+            || actor.mesh_egress_scrutiny
+            || actor.watch_ioc
+            || (sensitive && actor.credential && actor.effective_role() == Role::Package);
+        let watch_or_covert = matches!(
+            self.endpoint,
+            Some(Signal::WATCH_IOC | Signal::COVERT_PROTOCOL)
+        );
+        let corroborated_exfil = sensitive
+            && (protocol || behavior || topology || watch_or_covert)
+            && elevated_risk
+            && (!benign_role
+                || (taints & hard_risk) != 0
+                || actor.mesh_egress_scrutiny
+                || actor.watch_ioc
+                || protocol
+                || topology
+                || watch_or_covert);
+        let mesh_hold = actor.mesh_egress_hold;
+        let flood_sever = actor.flood_backpressure && self.external && !benign_role;
+        (corroborated_exfil, mesh_hold, flood_sever)
+    }
+
+    #[cfg(test)]
     pub fn decide(
         self,
         mode: Mode,
@@ -220,9 +291,24 @@ impl Evidence {
         packet: Option<&WallSample>,
         related: Option<Related>,
     ) -> Option<Decision> {
+        self.decide_with_loss(mode, actor, ts, packet, related, false)
+    }
+
+    pub fn decide_with_loss(
+        self,
+        mode: Mode,
+        actor: Actor,
+        ts: u64,
+        packet: Option<&WallSample>,
+        related: Option<Related>,
+        unattributed_loss: bool,
+    ) -> Option<Decision> {
+        let (corroborated_exfil, mesh_hold, flood_sever) = self.sever_authority(actor, packet);
         // Ordinary credential, persistence and process activity is common. It
         // must not produce a network alert without independent context.
-        if self.endpoint.is_none()
+        if !mesh_hold
+            && !flood_sever
+            && self.endpoint.is_none()
             && self.protocol.is_none()
             && self.behavior.is_none()
             && self.identity != Some(MEMFD_EGRESS)
@@ -248,7 +334,11 @@ impl Evidence {
         // Check the current facts and the trusted actuator scope first.
         // Historical correlation can prioritize a review, never a response.
         let mut proposed = propose(score, count, supervised);
-        let level = proposed.min(self.enforcement_ceiling(mode, actor, packet));
+        if corroborated_exfil || mesh_hold || flood_sever {
+            score = score.max(60);
+            proposed = proposed.max(Level::Sever);
+        }
+        let level = proposed.min(self.enforcement_ceiling(mode, actor, packet, unattributed_loss));
         if let Some(prior) = related {
             let (combined, n) = rank(signals.iter().flatten().copied().chain([prior.signal]));
             score = score.max(combined);
@@ -275,7 +365,13 @@ impl Evidence {
         })
     }
 
-    fn enforcement_ceiling(self, mode: Mode, actor: Actor, packet: Option<&WallSample>) -> Level {
+    fn enforcement_ceiling(
+        self,
+        mode: Mode,
+        actor: Actor,
+        packet: Option<&WallSample>,
+        unattributed_loss: bool,
+    ) -> Level {
         let Some(s) = packet else {
             return Level::Observe;
         };
@@ -286,7 +382,7 @@ impl Evidence {
             || s.cookie == 0
             || s.cgroup == 0
             || s.pid <= 1
-            || !(1000..60000).contains(&s.uid)
+            || !hearth_abi::is_user_uid(s.uid)
             || (s.protocol == 6 && s.tcp_flags & 0x05 != 0)
         {
             return Level::Observe;
@@ -299,6 +395,11 @@ impl Evidence {
             && (s.protocol != 6 || !matches!(s.port, 80 | 443 | 8080)))
             || (self.endpoint == Some(CONTROL) && s.protocol != 6)
         {
+            return Level::Observe;
+        }
+
+        let (corroborated_exfil, mesh_hold, flood_sever) = self.sever_authority(actor, packet);
+        if unattributed_loss && !mesh_hold && !flood_sever {
             return Level::Observe;
         }
 
@@ -321,7 +422,11 @@ impl Evidence {
             }
             return Level::Sever;
         }
-        if memfd && sensitive && protocol && behavior {
+        if (memfd && sensitive && protocol && behavior)
+            || corroborated_exfil
+            || mesh_hold
+            || flood_sever
+        {
             return Level::Sever;
         }
         if memfd && sensitive && (protocol || behavior)

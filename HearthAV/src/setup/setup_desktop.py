@@ -535,16 +535,17 @@ def protection_plan(options, args):
     can_immune = platform.machine() in ("x86_64", "aarch64", "ppc64le", "riscv64")
     manual = getattr(args, "scanner_only", False) or getattr(args, "no_autostart", False)
 
-    def choice(flag, previous):
+    qs = getattr(args, "quiet_shield", False)
+    def choice(flag, previous, fresh=None):
         value = getattr(args, flag, None)
         if value is not None:
             return value
         if manual:
             return False
-        return previous if saved else options.watch
+        return previous if saved else (options.watch if fresh is None else fresh)
 
-    enhanced = choice("enhanced", all(current[key] == v for key, v in preferences.ENHANCED.items()))
-    immune_heal = can_immune and choice("immune_heal", current["immune_heal"])
+    enhanced = choice("enhanced", all(current[key] == v for key, v in preferences.ENHANCED.items()), False if qs else None)
+    immune_heal = can_immune and choice("immune_heal", current["immune_heal"], True if qs else None)
     return Protection(current, root, enhanced, can_inspect and choice("inspector", current["bash_inspector"]),
                       bool(root and choice("auto_quarantine", current["auto_quarantine"])),
                       bool(root and choice("pause_process", current["pause_process"])),
@@ -834,7 +835,7 @@ def install_offline_companions(guide, work, options, info):
     _guide_log(guide, f"Verified {image} (SHA-256 {expected_sha})")
     options.notes.append(f"HearthAV Rescue installed. Verified USB image saved to {image}.")
 
-def admin_core(guide, enable, wall="off", gate="off", start=True, *, transactional=False):
+def admin_core(guide, enable, wall="off", gate="off", start=True, *, transactional=False, quiet_shield_sysctl=False):
     if enable == "start":
         action = "start"
         guide.step("Starting the Unified protection core…", 95)
@@ -861,7 +862,7 @@ def admin_core(guide, enable, wall="off", gate="off", start=True, *, transaction
         args = auth + [PYTHON, "-IBS", "-c", script, "start", str(os.getuid())]
         source_path = Path("/dev/null")
     elif action == "install":
-        extra = [] if start or transactional else ["--no-start"]
+        extra = ([] if start or transactional else ["--no-start"]) + (["--quiet-shield-sysctl"] if quiet_shield_sysctl else [])
         args = auth + [PYTHON, "-IBS", "-c", script, "install", str(os.getuid()), wall, gate, *extra, *lease_args]
         source_path = PAYLOAD
     else:
@@ -1244,7 +1245,7 @@ def publish(guide, work, app, steam_os, before, after, *, offline_info=None,
         _check_cancelled(guide)
         two_phase_core = _supports_two_phase_core(admin_core)
         if admin_core is _REAL_ADMIN_CORE and (after.unified or before.unified):
-            core_tx = admin_core(guide, after.unified, after.wall, after.gate, False, transactional=True)
+            core_tx = admin_core(guide, after.unified, after.wall, after.gate, False, transactional=True, quiet_shield_sysctl=bool(getattr(after, "quiet_shield_sysctl", False)))
         elif after.unified:
             if two_phase_core:
                 admin_core(guide, True, after.wall, after.gate, False)
@@ -1730,6 +1731,7 @@ def main(guide, args):
             if mode != "off" and not options.unified:
                 raise ValueError("HearthWall and HearthGate need the unified core. Choose --unified.")
             setattr(options, key, mode)
+    setup_plan.apply_quiet_shield_args(options, args, available=available, wall_options_fn=wall_options, gate_eligible_fn=gate_dir_eligible, installed=installed)
     if getattr(args, "autostart", False):
         options.watch = kind != "steam"
     if getattr(args, "no_autostart", False):
@@ -1963,12 +1965,7 @@ if __name__ == "__main__":
                         help="install or update the Debian Live Rescue offline recovery image")
     parser.add_argument("--desktop-shortcut", action=argparse.BooleanOptionalAction,
                         help="add or remove a ~/Desktop/HearthAV.desktop shortcut when supported")
-    for name, help_text in (("enhanced", "higher sensitivity and more frequent checks"),
-                            ("inspector", "review copied shell commands locally"),
-                            ("auto-quarantine", "quarantine twice-confirmed downloads"),
-                            ("pause-process", "briefly pause matching programs after two scans"),
-                            ("immune-heal", "enable HearthImmune live behavioral containment, shadow recovery and 'hearthav immune' CLI")):
-        parser.add_argument("--" + name, action=argparse.BooleanOptionalAction, help=help_text)
+    setup_plan.add_protection_args(parser)
     parser.add_argument("--terminal", action="store_true", help="use text prompts instead of windows")
     parser.add_argument("-y", "--yes", action="store_true",
                         help="accept the installation plan without prompting (only with --terminal)")

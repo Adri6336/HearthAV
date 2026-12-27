@@ -39,7 +39,7 @@ impl Responses {
     ) -> Option<Plan> {
         let target = d.target?;
         if !matches!(mode, WallMode::Autonomous | WallMode::Strict)
-            || !(1000..60000).contains(&d.uid)
+            || !hearth_abi::is_user_uid(d.uid)
             || d.pid <= 1
             || d.cgroup == 0
             || d.start == 0
@@ -190,6 +190,80 @@ mod tests {
         assert!(actions.plan(&d, live, d.ts, now).is_none());
         actions.expire(now + Duration::from_secs(120));
         assert!(actions.0.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn systemd_homed_uid_60513_flows_through_abi_engine_and_responses_plan() -> Result<()> {
+        let uid = 60513u32;
+        assert!(hearth_abi::is_user_uid(uid));
+        let ts = 10 * SECOND;
+        let mut frame = [0u8; 128];
+        if let Some(s) = frame.get_mut(0..8) {
+            s.copy_from_slice(&ts.to_le_bytes());
+        }
+        if let Some(s) = frame.get_mut(8..16) {
+            s.copy_from_slice(&33u64.to_le_bytes());
+        }
+        if let Some(s) = frame.get_mut(24..32) {
+            s.copy_from_slice(&4u64.to_le_bytes());
+        }
+        if let Some(s) = frame.get_mut(32..40) {
+            s.copy_from_slice(&55u64.to_le_bytes());
+        }
+        if let Some(s) = frame.get_mut(48..52) {
+            s.copy_from_slice(&66u32.to_le_bytes());
+        }
+        if let Some(s) = frame.get_mut(56..60) {
+            s.copy_from_slice(&7u32.to_le_bytes());
+        }
+        if let Some(b) = frame.get_mut(60) {
+            *b = hearth_abi::Kind::Exec as u8;
+        }
+        if let Some(b) = frame.get_mut(64) {
+            *b = hearth_abi::Class::MemfdExec as u8;
+        }
+        if let Some(s) = frame.get_mut(68..72) {
+            s.copy_from_slice(&uid.to_le_bytes());
+        }
+        if let Some(s) = frame.get_mut(72..77) {
+            s.copy_from_slice(b"memfd");
+        }
+        let exec = hearth_abi::Event::parse(&frame)?;
+        let mut engine = Engine::new(Mode::Autonomous);
+        engine.event(&exec);
+        let sample = WallSample {
+            ts: ts + SECOND,
+            pid: 66,
+            uid,
+            start: 33,
+            cgroup: 4,
+            cookie: 888,
+            lineage: 33 ^ (66u64 << 32),
+            dev: 7,
+            ino: 55,
+            generation: 0,
+            taint_flags: hearth_abi::MEMFD,
+            zone_id: 0,
+            remote: std::net::Ipv4Addr::new(169, 254, 169, 254).into(),
+            local: std::net::Ipv4Addr::new(10, 0, 0, 5).into(),
+            port: 80,
+            local_port: 50001,
+            protocol: 6,
+            seq: 0,
+            ingress: false,
+            tcp_flags: 2,
+            payload_len: 0,
+            payload: Vec::new(),
+        };
+        engine.sample(&sample);
+        let dec = engine.pop().ok_or("expected Sever decision for uid 60513")?;
+        assert_eq!(dec.level, Level::Sever);
+        let plan = Responses::default()
+            .plan(&dec, WallMode::Autonomous, ts + SECOND, Duration::from_secs(10))
+            .ok_or("expected WallAction::Deny plan for uid 60513")?;
+        assert_eq!(plan.action, WallAction::Deny);
+        assert_eq!(plan.target.uid, uid);
         Ok(())
     }
 }

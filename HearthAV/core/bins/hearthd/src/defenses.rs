@@ -15,6 +15,538 @@ pub(super) fn separate(rule: &str) -> bool {
         || matches!(rule, "coverage.gate" | "coverage.wall")
 }
 
+fn is_verified_python_launcher(exe_path: &str) -> bool {
+    exe_path == "/usr/bin/python3"
+        || exe_path.strip_prefix("/usr/bin/python3.").is_some_and(|v| {
+            !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+        })
+}
+
+fn is_anchored_hearthav_entrypoint(script: &str) -> bool {
+    matches!(
+        script,
+        "/usr/lib/hearthav/hearthav"
+            | "/usr/lib/hearthav/monitor.py"
+            | "/usr/lib/hearthav/desktop.py"
+    )
+}
+
+fn parse_strict_cmdline(cmdline: &[u8]) -> Option<Vec<&[u8]>> {
+    if cmdline.is_empty() || cmdline.first() == Some(&0) {
+        return None;
+    }
+    let trimmed = cmdline.strip_suffix(b"\0").unwrap_or(cmdline);
+    if trimmed.is_empty() {
+        return None;
+    }
+    let mut tokens = Vec::new();
+    for raw in trimmed.split(|&b| b == 0) {
+        if raw.is_empty() {
+            return None;
+        }
+        tokens.push(raw);
+    }
+    Some(tokens)
+}
+
+fn extract_python_entrypoint(cmdline: &[u8]) -> Option<&str> {
+    let tokens = parse_strict_cmdline(cmdline)?;
+    let args = tokens.get(1..)?;
+    let mut isolated = false;
+    for &raw in args {
+        let arg = std::str::from_utf8(raw).ok()?;
+        if let Some(flags) = arg.strip_prefix('-') {
+            if flags.is_empty() || flags.starts_with('-') {
+                return None;
+            }
+            if !flags.bytes().all(|b| {
+                matches!(
+                    b,
+                    b'B' | b'E' | b'I' | b'O' | b'P' | b'R' | b'S' | b'b' | b'd' | b'q' | b's'
+                        | b'u' | b'v'
+                )
+            }) {
+                return None;
+            }
+            if flags.bytes().any(|b| b == b'I') {
+                isolated = true;
+            }
+            continue;
+        }
+        if !isolated {
+            return None;
+        }
+        return Some(arg);
+    }
+    None
+}
+
+fn env_has_forbidden_vars(raw: &[u8]) -> bool {
+    for entry in raw.split(|&b| b == 0) {
+        if entry.is_empty() {
+            continue;
+        }
+        let Some(eq) = entry.iter().position(|&b| b == b'=') else {
+            return true;
+        };
+        let Some(key) = entry.get(..eq) else {
+            return true;
+        };
+        if key.starts_with(b"PYTHON")
+            || key.starts_with(b"LD_")
+            || matches!(
+                key,
+                b"GCONV_PATH" | b"GLIBC_TUNABLES" | b"HOSTALIASES" | b"GETCONF_DIR"
+            )
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_hearthav_cgroup(raw: &str) -> bool {
+    for line in raw.lines() {
+        let mut parts = line.splitn(3, ':');
+        let _ = parts.next();
+        let _ = parts.next();
+        let Some(cg_path) = parts.next() else {
+            continue;
+        };
+        for seg in cg_path.trim().split('/') {
+            if matches!(
+                seg,
+                "hearthav-desktop.service"
+                    | "hearthav-notify.service"
+                    | "hearthav-bash-inspector.service"
+                    | "hearthav-offline.service"
+                    | "hearthav-guard.service"
+                    | "hearthav-managed.service"
+                    | "hearthav-managed-early.service"
+            ) {
+                return true;
+            }
+            for prefix in [
+                "hearthav-monitor@",
+                "hearthav-verify@",
+                "hearthav-job@",
+                "hearthav-input@",
+                "hearthav-protect@",
+                "hearthav-sensor@",
+                "hearthav-shield@",
+            ] {
+                if let Some(rest) = seg
+                    .strip_prefix(prefix)
+                    .and_then(|s| s.strip_suffix(".service"))
+                {
+                    if !rest.is_empty()
+                        && rest.bytes().all(|b| {
+                            b.is_ascii_alphanumeric()
+                                || matches!(b, b'.' | b'_' | b':' | b'\\' | b'-')
+                        })
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+fn passwd_home_for_uid_in(passwd: &str, uid: u32) -> Option<String> {
+    let target = uid.to_string();
+    for line in passwd.lines() {
+        let mut fields = line.split(':');
+        let (Some(_name), Some(_pw), Some(uid_str), Some(_gid), Some(_gecos), Some(home)) = (
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+        ) else {
+            continue;
+        };
+        if uid_str == target {
+            let trimmed = home.trim_end_matches('/');
+            if trimmed.starts_with('/') && !trimmed.contains('\0') && !trimmed.contains("..") {
+                return Some(trimmed.to_owned());
+            }
+            return None;
+        }
+    }
+    None
+}
+
+fn is_verified_desktop_user_entrypoint_under(home: &str, script: &str, uid: u32) -> bool {
+    let base = format!("{home}/.local/share/hearthav-desktop");
+    let Some(leaf) = script
+        .strip_prefix(&base)
+        .and_then(|s| s.strip_prefix('/'))
+    else {
+        return false;
+    };
+    if !matches!(leaf, "hearthav" | "monitor.py" | "desktop.py") {
+        return false;
+    }
+    // Verify every intermediate directory component under `home` is a real
+    // non-symlink directory owned by `uid` (RC-12).
+    let mut cur = std::path::PathBuf::from(home);
+    let Ok(home_meta) = fs::symlink_metadata(&cur) else {
+        return false;
+    };
+    if home_meta.file_type().is_symlink() || !home_meta.is_dir() || home_meta.uid() != uid {
+        return false;
+    }
+    for comp in [".local", "share", "hearthav-desktop"] {
+        cur.push(comp);
+        let Ok(meta) = fs::symlink_metadata(&cur) else {
+            return false;
+        };
+        if meta.file_type().is_symlink() || !meta.is_dir() || meta.uid() != uid {
+            return false;
+        }
+    }
+    let marker = cur.join(".desktop-install");
+    fs::symlink_metadata(&marker)
+        .is_ok_and(|m| !m.file_type().is_symlink() && m.is_file() && m.uid() == uid)
+}
+
+fn is_verified_desktop_user_entrypoint(script: &str, uid: u32) -> bool {
+    if Path::new("/usr/lib/hearthav/hearthav").exists() {
+        return false;
+    }
+    let Ok(passwd) = fs::read_to_string("/etc/passwd") else {
+        return false;
+    };
+    let Some(home) = passwd_home_for_uid_in(&passwd, uid) else {
+        return false;
+    };
+    is_verified_desktop_user_entrypoint_under(&home, script, uid)
+}
+
+fn is_valid_exe_path(exe_path: &str) -> bool {
+    !(exe_path.is_empty()
+        || exe_path.contains('\0')
+        || exe_path.contains("..")
+        || exe_path.ends_with(" (deleted)")
+        || exe_path.starts_with("/memfd:")
+        || exe_path.starts_with("memfd:"))
+}
+
+fn is_verified_native_exe(exe_path: &str) -> bool {
+    if exe_path == "/usr/bin/hearth-ctl" {
+        return true;
+    }
+    if let Some(name) = exe_path.strip_prefix("/usr/lib/hearthav-core/") {
+        return !name.is_empty() && !name.contains('/') && !name.starts_with('.');
+    }
+    false
+}
+
+/// Pure peer-executable + argv verification for `alerts`, `alerts-v2`,
+/// `alerts-v3`, `apps`, and `wall-cues` Unix SEQPACKET peers (QS-1A-Rust / RC-01).
+/// Rejects arbitrary same-UID shells, `socat`, `/tmp/*`, user-writable desktop
+/// scripts without live marker/cgroup checks, non-isolated Python invocations
+/// (missing `-I`), NUL-padded `argv` rewrites, `memfd:*`, and inline `-c`/`-m`.
+pub(super) fn is_verified_alerts_exe(exe_path: &str, cmdline: &[u8], uid: u32) -> bool {
+    if uid == 0 {
+        return true;
+    }
+    if !is_valid_exe_path(exe_path) {
+        return false;
+    }
+    if is_verified_native_exe(exe_path) {
+        return true;
+    }
+    if !is_verified_python_launcher(exe_path) {
+        return false;
+    }
+    extract_python_entrypoint(cmdline).is_some_and(is_anchored_hearthav_entrypoint)
+}
+
+fn read_proc_bounded(path: &str, limit: u64) -> Option<Vec<u8>> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+        .ok()?;
+    let mut buf = Vec::new();
+    // Read one byte beyond `limit` and fail closed on oversized procfs buffers
+    // so an attacker cannot pad >64 KiB env vars before LD_PRELOAD/PYTHON* (RC-12).
+    file.take(limit.saturating_add(1))
+        .read_to_end(&mut buf)
+        .ok()?;
+    if (buf.len() as u64) > limit {
+        return None;
+    }
+    Some(buf)
+}
+
+fn status_is_traced(raw: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(raw) else {
+        return true;
+    };
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("TracerPid:") {
+            return rest.trim() != "0";
+        }
+    }
+    true
+}
+
+const DESKTOP_NATIVE_LIBS: [&str; 4] = [
+    "libhi_core.so",
+    "libhs_lex_core.so",
+    "libhs_confinement.so",
+    "libhs_atlas.so",
+];
+
+fn linux_makedev(major: u32, minor: u32) -> u64 {
+    ((u64::from(major) & 0xffff_f000) << 32)
+        | ((u64::from(major) & 0x0000_0fff) << 8)
+        | ((u64::from(minor) & 0xffff_ff00) << 12)
+        | (u64::from(minor) & 0x0000_00ff)
+}
+
+fn is_allowed_desktop_native_lib(
+    path: &str,
+    desktop_dir: &str,
+    uid: u32,
+    map_dev: u64,
+    map_inode: u64,
+    check_fs: bool,
+) -> bool {
+    let Some(leaf) = path
+        .strip_prefix(desktop_dir)
+        .and_then(|s| s.strip_prefix('/'))
+    else {
+        return false;
+    };
+    if !DESKTOP_NATIVE_LIBS.contains(&leaf) {
+        return false;
+    }
+    if !check_fs {
+        return true;
+    }
+    if map_inode == 0 {
+        return false;
+    }
+    fs::symlink_metadata(path).is_ok_and(|m| {
+        !m.file_type().is_symlink()
+            && m.is_file()
+            && m.uid() == uid
+            && (m.mode() & 0o022) == 0
+            && m.nlink() == 1
+            && m.ino() == map_inode
+            && m.dev() == map_dev
+    })
+}
+
+fn split_maps_fields(line: &str) -> Option<(&str, u64, u64, Option<&str>)> {
+    let rest = line.trim_start();
+    let end0 = rest.find(char::is_whitespace)?;
+    let rest = rest.get(end0..)?.trim_start();
+    let end1 = rest.find(char::is_whitespace)?;
+    let perms = rest.get(..end1)?;
+    let rest = rest.get(end1..)?.trim_start();
+    let end2 = rest.find(char::is_whitespace)?;
+    let rest = rest.get(end2..)?.trim_start();
+    let end3 = rest.find(char::is_whitespace)?;
+    let dev_str = rest.get(..end3)?;
+    let (maj_hex, min_hex) = dev_str.split_once(':')?;
+    let major = u32::from_str_radix(maj_hex, 16).ok()?;
+    let minor = u32::from_str_radix(min_hex, 16).ok()?;
+    let map_dev = linux_makedev(major, minor);
+    let rest = rest.get(end3..)?.trim_start();
+    let (inode_str, path_rest) = match rest.find(char::is_whitespace) {
+        Some(end4) => (rest.get(..end4)?, rest.get(end4..)?.trim_start()),
+        None => {
+            if rest.is_empty() {
+                return None;
+            }
+            (rest, "")
+        }
+    };
+    let inode = inode_str.parse::<u64>().ok()?;
+    let path = (!path_rest.is_empty()).then_some(path_rest);
+    Some((perms, map_dev, inode, path))
+}
+
+fn same_user_namespace(pid: u32) -> bool {
+    let (Ok(peer_ns), Ok(self_ns)) = (
+        fs::read_link(format!("/proc/{pid}/ns/user")),
+        fs::read_link("/proc/self/ns/user"),
+    ) else {
+        return false;
+    };
+    peer_ns == self_ns
+}
+
+fn maps_has_untrusted_exec_for(
+    raw: &[u8],
+    desktop_dir: Option<(&str, u32, bool)>,
+) -> bool {
+    let Ok(text) = std::str::from_utf8(raw) else {
+        return true;
+    };
+    if text.trim().is_empty() {
+        return true;
+    }
+    for line in text.lines() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let Some((perms, map_dev, map_inode, maybe_path)) = split_maps_fields(line) else {
+            return true;
+        };
+        if perms.as_bytes().get(2) != Some(&b'x') {
+            continue;
+        }
+        let Some(path) = maybe_path else {
+            continue;
+        };
+        if path.starts_with('[') && path.ends_with(']') && !path.contains(char::is_whitespace) {
+            continue;
+        }
+        if path.contains(" (deleted)")
+            || path.starts_with("memfd:")
+            || path.starts_with("/memfd:")
+            || path.contains("..")
+            || path.contains('\0')
+        {
+            return true;
+        }
+        let trusted_prefix = path.starts_with("/usr/bin/")
+            || path.starts_with("/usr/sbin/")
+            || path.starts_with("/usr/lib/")
+            || path.starts_with("/usr/lib64/")
+            || path.starts_with("/lib/")
+            || path.starts_with("/lib64/")
+            || path.starts_with("/bin/")
+            || path.starts_with("/sbin/");
+        if trusted_prefix {
+            continue;
+        }
+        if let Some((dir, uid, check_fs)) = desktop_dir {
+            if is_allowed_desktop_native_lib(path, dir, uid, map_dev, map_inode, check_fs) {
+                continue;
+            }
+        }
+        return true;
+    }
+    false
+}
+
+#[cfg(test)]
+fn maps_has_untrusted_exec(raw: &[u8]) -> bool {
+    maps_has_untrusted_exec_for(raw, None)
+}
+
+fn verified_desktop_user_dir(script: &str, uid: u32) -> Option<String> {
+    if !is_verified_desktop_user_entrypoint(script, uid) {
+        return None;
+    }
+    let passwd = fs::read_to_string("/etc/passwd").ok()?;
+    let home = passwd_home_for_uid_in(&passwd, uid)?;
+    Some(format!("{home}/.local/share/hearthav-desktop"))
+}
+
+/// Live `SO_PEERCRED` peer verifier for desktop sockets (`alerts`,
+/// `alerts-v2`, `alerts-v3`, `apps`, `wall-cues`). Confirms canonical
+/// `/proc/<pid>/exe` inode ownership, fail-closed `/proc/<pid>/environ` (no
+/// `PYTHON*`/`LD_*` and `<= 64 KiB`), `TracerPid == 0`, trusted executable
+/// `/proc/<pid>/maps`, strict `-I` NUL-gap-free `cmdline`, and HearthAV systemd
+/// cgroup membership for non-root Python peers.
+pub(super) fn is_verified_alerts_peer(pid: u32, uid: u32) -> bool {
+    use std::os::unix::fs::OpenOptionsExt;
+    if uid == 0 {
+        return true;
+    }
+    if pid <= 1 {
+        return false;
+    }
+    // Reject peers executing inside an unprivileged child user namespace
+    // (defeats CLONE_NEWUSER|CLONE_NEWNS bind-mount spoofing of /usr/lib/* and
+    // desktop native libraries; RC-26).
+    if !same_user_namespace(pid) {
+        return false;
+    }
+    let Ok(exe_link) = fs::read_link(format!("/proc/{pid}/exe")) else {
+        return false;
+    };
+    let Some(exe_str) = exe_link.to_str() else {
+        return false;
+    };
+    if !is_valid_exe_path(exe_str) {
+        return false;
+    }
+    let Some(cmdline) = read_proc_bounded(&format!("/proc/{pid}/cmdline"), 4096) else {
+        return false;
+    };
+    let Some(environ) = read_proc_bounded(&format!("/proc/{pid}/environ"), 65536) else {
+        return false;
+    };
+    if env_has_forbidden_vars(&environ) {
+        return false;
+    }
+    let Some(status) = read_proc_bounded(&format!("/proc/{pid}/status"), 16384) else {
+        return false;
+    };
+    if status_is_traced(&status) {
+        return false;
+    }
+    let Some(maps) = read_proc_bounded(&format!("/proc/{pid}/maps"), 524_288) else {
+        return false;
+    };
+    let Ok(proc_exe) = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_PATH)
+        .open(format!("/proc/{pid}/exe"))
+    else {
+        return false;
+    };
+    let (Ok(proc_st), Ok(host_st)) = (proc_exe.metadata(), fs::metadata(exe_str)) else {
+        return false;
+    };
+    if !(host_st.uid() == 0
+        && (host_st.mode() & 0o022) == 0
+        && host_st.is_file()
+        && proc_st.dev() == host_st.dev()
+        && proc_st.ino() == host_st.ino())
+    {
+        return false;
+    }
+    if is_verified_native_exe(exe_str) {
+        return !maps_has_untrusted_exec_for(&maps, None)
+            && is_verified_alerts_exe(exe_str, &cmdline, uid);
+    }
+    if !is_verified_python_launcher(exe_str) {
+        return false;
+    }
+    let Some(cg_bytes) = read_proc_bounded(&format!("/proc/{pid}/cgroup"), 4096) else {
+        return false;
+    };
+    let Ok(cg_text) = std::str::from_utf8(&cg_bytes) else {
+        return false;
+    };
+    if !is_hearthav_cgroup(cg_text) {
+        return false;
+    }
+    if is_verified_alerts_exe(exe_str, &cmdline, uid) {
+        return !maps_has_untrusted_exec_for(&maps, None);
+    }
+    let Some(script) = extract_python_entrypoint(&cmdline) else {
+        return false;
+    };
+    let Some(desktop_dir) = verified_desktop_user_dir(script, uid) else {
+        return false;
+    };
+    !maps_has_untrusted_exec_for(&maps, Some((&desktop_dir, uid, true)))
+}
+
 type Row = (u64, String, u32, u64);
 
 #[derive(Default)]
@@ -175,5 +707,137 @@ mod tests {
         assert!(separate("coverage.gate") && separate("wall.throttled"));
         assert!(!separate("fw.uncategorized") && !separate("coverage.ledger"));
         Ok(())
+    }
+
+    #[test]
+    fn alerts_peer_verification_allows_only_verified_hearthav_clients() {
+        assert!(is_verified_alerts_exe("/bin/sh", b"sh\0", 0));
+        assert!(is_verified_alerts_exe(
+            "/usr/bin/hearth-ctl",
+            b"hearth-ctl\0status\0",
+            1000
+        ));
+        assert!(is_verified_alerts_exe(
+            "/usr/lib/hearthav-core/hearth-desk",
+            b"hearth-desk\0",
+            1000
+        ));
+        assert!(is_verified_alerts_exe(
+            "/usr/bin/python3",
+            b"/usr/bin/python3\0-I\0/usr/lib/hearthav/hearthav\0monitor\0",
+            1000
+        ));
+        assert!(is_verified_alerts_exe(
+            "/usr/bin/python3.12",
+            b"python3\0-I\0-u\0/usr/lib/hearthav/monitor.py\0",
+            1000
+        ));
+        assert!(is_verified_alerts_exe(
+            "/usr/bin/python3.13",
+            b"python3\0-IBu\0/usr/lib/hearthav/desktop.py\0",
+            1000
+        ));
+        for (exe, cmd) in [
+            ("/bin/sh", b"/bin/sh\0-c\0id\0".as_slice()),
+            ("/bin/bash", b"/bin/bash\0".as_slice()),
+            (
+                "/usr/bin/socat",
+                b"socat\0-\0UNIX-CONNECT:/run/hearthd/uid-1000/alerts-v3\0",
+            ),
+            ("/tmp/fake-monitor", b"/tmp/fake-monitor\0"),
+            ("/home/alice/Downloads/probe", b"probe\0"),
+            (
+                "/memfd:stage (deleted)",
+                b"python3\0-I\0/usr/lib/hearthav/monitor.py\0",
+            ),
+            ("memfd:evil", b"python3\0-I\0/usr/lib/hearthav/monitor.py\0"),
+            (
+                "/usr/bin/python3 (deleted)",
+                b"python3\0-I\0/usr/lib/hearthav/monitor.py\0",
+            ),
+            (
+                "/usr/bin/python3",
+                b"/usr/bin/python3\0/usr/lib/hearthav/hearthav\0",
+            ),
+            (
+                "/usr/bin/python3.12",
+                b"python3\0-I\0/home/alice/.local/share/hearthav-desktop/hearthav\0",
+            ),
+            (
+                "/usr/bin/python3",
+                b"/usr/bin/python3\0-I\0/usr/lib/hearthav/monitor.py\0\0\0\0",
+            ),
+            (
+                "/usr/bin/python3",
+                b"/usr/bin/python3\0\0-I\0/usr/lib/hearthav/monitor.py\0",
+            ),
+            ("/usr/bin/python3", b"python3\0-c\0import socket\0"),
+            ("/usr/bin/python3.12", b"python3\0-Ic\0import socket\0"),
+            ("/usr/bin/python3.12", b"python3\0-m\0http.server\0"),
+            ("/usr/bin/python3", b"python3\0-I\0/tmp/evil.py\0"),
+            (
+                "/usr/bin/python3",
+                b"python3\0-I\0/home/alice/Downloads/monitor.py\0",
+            ),
+            ("/usr/bin/python3", b"python3\0-I\0/home/../etc/passwd\0"),
+            (
+                "/usr/bin/python3",
+                b"python3\0-I\0--\0/usr/lib/hearthav/monitor.py\0",
+            ),
+            ("/usr/bin/python3", b"python3\0-I\0"),
+            ("/usr/lib/hearthav-core/sub/evil", b"evil\0"),
+        ] {
+            assert!(!is_verified_alerts_exe(exe, cmd, 1000), "must reject {exe}");
+        }
+        assert!(env_has_forbidden_vars(b"HOME=/home/a\0PYTHONPATH=/tmp/x\0"));
+        assert!(env_has_forbidden_vars(b"LD_PRELOAD=/tmp/lib.so\0"));
+        assert!(env_has_forbidden_vars(b"CORRUPT_NO_EQUALS\0"));
+        assert!(!env_has_forbidden_vars(b"HOME=/home/a\0PATH=/usr/bin:/bin\0"));
+        assert!(is_hearthav_cgroup(
+            "0::/system.slice/system-hearthav\\x2dmonitor.slice/hearthav-monitor@alice.service\n"
+        ));
+        assert!(is_hearthav_cgroup(
+            "0::/user.slice/user-1000.slice/user@1000.service/app.slice/hearthav-desktop.service\n"
+        ));
+        assert!(!is_hearthav_cgroup(
+            "0::/user.slice/user-1000.slice/session-2.scope\n"
+        ));
+        assert_eq!(
+            passwd_home_for_uid_in("alice:x:1000:1000:Alice:/home/alice:/bin/bash\n", 1000),
+            Some("/home/alice".to_owned())
+        );
+        let desktop_dir = "/home/alice/.local/share/hearthav-desktop";
+        let maps_hi = b"7f00-7f01 r-xp 0 0:1 1 /home/alice/.local/share/hearthav-desktop/libhi_core.so\n7f02-7f03 r-xp 0 0:1 2 /usr/lib/libc.so.6\n7f04-7f05 r-xp 0 0:1 0 [vdso]\n";
+        assert!(maps_has_untrusted_exec(maps_hi));
+        assert!(!maps_has_untrusted_exec_for(
+            maps_hi,
+            Some((desktop_dir, 1000, false))
+        ));
+        let maps_evil = b"7f00-7f01 r-xp 0 0:1 1 /home/alice/.local/share/hearthav-desktop/evil.so\n";
+        assert!(maps_has_untrusted_exec_for(
+            maps_evil,
+            Some((desktop_dir, 1000, false))
+        ));
+        let maps_space = b"7f00-7f01 r-xp 0 0:1 11 /home/alice/.local/share/hearthav-desktop/libhi_core.so evil.so\n";
+        assert!(maps_has_untrusted_exec_for(
+            maps_space,
+            Some((desktop_dir, 1000, false))
+        ));
+        assert_eq!(linux_makedev(0xfc, 0x01), 64513);
+        assert!(same_user_namespace(std::process::id()));
+        // RC-27: fail closed on empty or malformed /proc/<pid>/maps lines.
+        assert!(maps_has_untrusted_exec_for(b"", None));
+        assert!(maps_has_untrusted_exec_for(
+            b"7f00-7f01 r-xp 00002000 zz:01 12345 /tmp/evil.so\n",
+            None
+        ));
+        assert!(maps_has_untrusted_exec_for(
+            b"7f00-7f01 r-xp 00002000 00 12345 /tmp/evil.so\n",
+            None
+        ));
+        assert!(maps_has_untrusted_exec_for(
+            b"7f00-7f01 r-xp 00002000 fc:01 badino /tmp/evil.so\n",
+            None
+        ));
     }
 }

@@ -44,7 +44,9 @@ GATE_UNIT = "usr/lib/systemd/system/hearth-gate.service"
 PRE_GATE_UNIT_SHA = "e9434c08e6e5dd18c24ecf22e9867123fe56c958501590854d3971faf0f457b8"
 CORE_ROLES = {"sensor": ("sensor", "all", "Kernel event stream connected"),
               "protect": ("guard", "main", "Core file and executable mapping policy active")}
-CORE_UID = re.compile(r"[1-9][0-9]{3}|[1-5][0-9]{4}")
+USER_UID_MIN = 1000
+USER_UID_MAX = 65533
+CORE_UID = re.compile(r"(?:[1-9]\d{3}|[1-5]\d{4}|6[0-4]\d{3}|65[0-4]\d{2}|655[0-2]\d|6553[0-3])", re.ASCII)
 SOURCES = {f"{LIB}/{name}": name for name in (
     "guard.py", "notify.py", "hearthav", "decisions.py", "audit_records.py", "audit.py",
     "audit_mcp.py", "alert_rules.py", "events.py", "behavior.py", "hearth_mesh_rules.py", "hearth_mesh.py", "mem_inspector_rules.py", "mem_inspector.py", "monitor.py", "scanner.py",
@@ -68,6 +70,7 @@ SOURCES[LIB+"/voices.zip"] = "system/voices.zip"
 for voice in ("dew", "flash", "dial", "jelly", "disc", "daybreak"):
     SOURCES[f"{LIB}/voices-{voice}.zip"] = f"system/voices-{voice}.zip"
 SOURCES[LIB+"/bash-extension.js"] = "system/bash-extension.js"
+SOURCES[f"{LIB}/90-hearthav-quiet-shield.conf"] = "system/90-hearthav-quiet-shield.conf"
 FIREFOX = "usr/share/hearthav/firefox"
 for asset in ("manifest.json", "background.js", "blocked.html", "hearth-web", "hearthav.web.json"):
     SOURCES[FIREFOX+"/"+asset] = "system/firefox/"+asset

@@ -40,28 +40,89 @@ int BPF_PROG(guard_map,struct bpf_map *map,unsigned int mode,int ret) {
     struct protected_key key = {1,map->id};
     return bpf_map_lookup_elem(&protected_bpf_objs,&key) ? refuse(WRITE,SELF_DEFENSE) : 0;
 }
+static __always_inline int self_guard_active(struct task_struct *task) {
+    __u32 key = 0;
+    struct self_cfg *cfg = bpf_map_lookup_elem(&self_protect_cfg, &key);
+    if (!cfg || !cfg->mode) return 0;
+    if (cfg->mode == 2 && bpf_ktime_get_boot_ns() < cfg->until) return 0;
+    return !matches_daemon(cfg->daemon, cfg->start, task->tgid, task->group_leader->start_boottime);
+}
+
+static __always_inline int is_audited_bpf_prog(__u32 type) {
+    switch (type) {
+    case BPF_PROG_TYPE_LSM:
+    case BPF_PROG_TYPE_KPROBE:
+    case BPF_PROG_TYPE_RAW_TRACEPOINT:
+    case BPF_PROG_TYPE_RAW_TRACEPOINT_WRITABLE:
+    case BPF_PROG_TYPE_TRACING:
+    case BPF_PROG_TYPE_XDP:
+    case BPF_PROG_TYPE_SCHED_CLS:
+    case BPF_PROG_TYPE_SCHED_ACT:
+    case BPF_PROG_TYPE_SOCKET_FILTER:
+    case BPF_PROG_TYPE_CGROUP_SKB:
+    case BPF_PROG_TYPE_CGROUP_SOCK:
+    case BPF_PROG_TYPE_CGROUP_DEVICE:
+    case BPF_PROG_TYPE_CGROUP_SOCK_ADDR:
+    case BPF_PROG_TYPE_CGROUP_SYSCTL:
+    case BPF_PROG_TYPE_CGROUP_SOCKOPT:
+    case BPF_PROG_TYPE_LWT_IN:
+    case BPF_PROG_TYPE_LWT_OUT:
+    case BPF_PROG_TYPE_LWT_XMIT:
+    case BPF_PROG_TYPE_LWT_SEG6LOCAL:
+    case BPF_PROG_TYPE_SOCK_OPS:
+    case BPF_PROG_TYPE_SK_SKB:
+    case BPF_PROG_TYPE_SK_MSG:
+    case BPF_PROG_TYPE_PERF_EVENT:
+    case BPF_PROG_TYPE_TRACEPOINT:
+    case BPF_PROG_TYPE_EXT:
+    case BPF_PROG_TYPE_SYSCALL:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
 static __always_inline int guard_request(int cmd,union bpf_attr *attr,int ret) {
     // This hook runs before verification. A record describes an attempt,
-    // never proof of installation. Include administrators and service UIDs
-    // while preserving all prior decisions and emergency recovery access.
+    // never proof of installation. Preserve hearthd and PID 1 cgroup unit
+    // sandboxing while auditing and blocking unauthorized BPF program loads,
+    // protected map/link/prog ID lookups, and link/attach/obj tampering
+    // outside a signed maintenance transition window (QS-1D / RC-09).
+    struct task_struct *task = bpf_get_current_task_btf();
     if (cmd==BPF_PROG_LOAD) {
-        if (daemon_task(bpf_get_current_task_btf())) return ret;
+        if (daemon_task(task)) return ret;
         __u32 type=attr->prog_type;
-        if (type==BPF_PROG_TYPE_LSM || type==BPF_PROG_TYPE_KPROBE ||
-            type==BPF_PROG_TYPE_RAW_TRACEPOINT || type==BPF_PROG_TYPE_RAW_TRACEPOINT_WRITABLE ||
-            type==BPF_PROG_TYPE_TRACING) {
+        if (task->tgid==1 && is_cgroup_bpf_prog(type)) return ret;
+        if (is_audited_bpf_prog(type)) {
             struct frame e={};
             current(&e,MODULE);
             e.reason=BPF_ACTIVITY;
             emit(&e);
         }
+        if (!ret && self_guard_active(task)) {
+            return refuse(MODULE,SELF_DEFENSE);
+        }
         return ret;
     }
-    if (ret || (cmd!=BPF_LINK_GET_FD_BY_ID && cmd!=BPF_PROG_GET_FD_BY_ID) || !armed()) return ret;
-    struct protected_key key = cmd==BPF_LINK_GET_FD_BY_ID ?
-        (struct protected_key){2,attr->link_id} : (struct protected_key){3,attr->prog_id};
-    if (bpf_map_lookup_elem(&protected_bpf_objs,&key)) {
-        return refuse(WRITE,SELF_DEFENSE);
+    if (ret) return ret;
+    if (cmd==BPF_MAP_GET_FD_BY_ID || cmd==BPF_LINK_GET_FD_BY_ID || cmd==BPF_PROG_GET_FD_BY_ID) {
+        if (!self_guard_active(task)) return 0;
+        struct protected_key key = cmd==BPF_MAP_GET_FD_BY_ID ?
+            (struct protected_key){1,attr->map_id} :
+            cmd==BPF_LINK_GET_FD_BY_ID ?
+            (struct protected_key){2,attr->link_id} :
+            (struct protected_key){3,attr->prog_id};
+        if (bpf_map_lookup_elem(&protected_bpf_objs,&key)) {
+            return refuse(WRITE,SELF_DEFENSE);
+        }
+        return 0;
+    }
+    if (cmd==BPF_LINK_UPDATE || cmd==BPF_LINK_DETACH ||
+        cmd==BPF_PROG_ATTACH || cmd==BPF_PROG_DETACH || cmd==BPF_OBJ_GET) {
+        if (task->tgid==1) return 0;
+        if (self_guard_active(task)) {
+            return refuse(WRITE,SELF_DEFENSE);
+        }
     }
     return 0;
 }

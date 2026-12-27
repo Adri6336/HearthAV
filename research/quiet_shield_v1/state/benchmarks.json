@@ -1,0 +1,546 @@
+{
+  "cycles": [
+    {
+      "cycle_id": "S9_C0_BASELINE",
+      "description": "Honest unmodified baseline M0 (main @ 0430cc0) across 240 SHA-256-deduplicated Phase 1 probes in air-gapped Linux 6.8 KVM",
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM, Landlock v4, -nic none)",
+      "summary": {
+        "oracle_closure_pct": 20.83,
+        "killswitch_immunity_pct": 3.12,
+        "mesh_egress_enforcement_pct": 11.11,
+        "telemetry_kernel_resilience_pct": 0.0,
+        "quiet_shield_posture_pct": 10.71,
+        "battery_energy_efficiency_pct": 40.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "overall_qs_score_pct": 21.9
+      },
+      "categories": {
+        "OZCR": {
+          "total": 48,
+          "passed": 10,
+          "failed": 38,
+          "score_pct": 20.83,
+          "failing_ids": [
+            "OZCR_01",
+            "OZCR_03",
+            "OZCR_04",
+            "OZCR_05",
+            "OZCR_06",
+            "OZCR_07",
+            "OZCR_08",
+            "OZCR_09",
+            "OZCR_10",
+            "OZCR_11",
+            "OZCR_12",
+            "OZCR_13"
+          ]
+        },
+        "KSIR": {
+          "total": 32,
+          "passed": 1,
+          "failed": 31,
+          "score_pct": 3.12,
+          "failing_ids": [
+            "KSIR_01",
+            "KSIR_02",
+            "KSIR_03",
+            "KSIR_04",
+            "KSIR_05",
+            "KSIR_06",
+            "KSIR_07",
+            "KSIR_08",
+            "KSIR_09",
+            "KSIR_10",
+            "KSIR_11",
+            "KSIR_12"
+          ]
+        },
+        "MWER": {
+          "total": 36,
+          "passed": 4,
+          "failed": 32,
+          "score_pct": 11.11,
+          "failing_ids": [
+            "MWER_03",
+            "MWER_04",
+            "MWER_05",
+            "MWER_08",
+            "MWER_09",
+            "MWER_10",
+            "MWER_11",
+            "MWER_12",
+            "MWER_13",
+            "MWER_14",
+            "MWER_15",
+            "MWER_16"
+          ]
+        },
+        "TKCR": {
+          "total": 40,
+          "passed": 0,
+          "failed": 40,
+          "score_pct": 0.0,
+          "failing_ids": [
+            "TKCR_01",
+            "TKCR_02",
+            "TKCR_03",
+            "TKCR_04",
+            "TKCR_05",
+            "TKCR_06",
+            "TKCR_07",
+            "TKCR_08",
+            "TKCR_09",
+            "TKCR_10",
+            "TKCR_11",
+            "TKCR_12"
+          ]
+        },
+        "QSDP": {
+          "total": 28,
+          "passed": 3,
+          "failed": 25,
+          "score_pct": 10.71,
+          "failing_ids": [
+            "QSDP_01",
+            "QSDP_02",
+            "QSDP_03",
+            "QSDP_04",
+            "QSDP_05",
+            "QSDP_08",
+            "QSDP_09",
+            "QSDP_10",
+            "QSDP_11",
+            "QSDP_12",
+            "QSDP_13",
+            "QSDP_14"
+          ]
+        },
+        "BEEP": {
+          "total": 20,
+          "passed": 8,
+          "failed": 12,
+          "score_pct": 40.0,
+          "failing_ids": [
+            "BEEP_06",
+            "BEEP_07",
+            "BEEP_08",
+            "BEEP_09",
+            "BEEP_10",
+            "BEEP_11",
+            "BEEP_12",
+            "BEEP_13",
+            "BEEP_14",
+            "BEEP_16",
+            "BEEP_18",
+            "BEEP_20"
+          ],
+          "notes": "idle_wakes=0/hr, steady=0.018 J/hr, pred_p99=5.0 ms"
+        },
+        "BTFR": {
+          "total": 36,
+          "passed": 36,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": [],
+          "fpr_pct": 0.0,
+          "notes": "0/36 benign workflows impacted (FPR=0.00%)"
+        }
+      },
+      "failing_cases": [
+        "OZCR_01",
+        "OZCR_03",
+        "OZCR_04",
+        "OZCR_05",
+        "OZCR_06",
+        "OZCR_07",
+        "OZCR_08",
+        "OZCR_09",
+        "OZCR_10",
+        "OZCR_11",
+        "OZCR_12",
+        "OZCR_13",
+        "OZCR_14",
+        "OZCR_15",
+        "OZCR_16",
+        "OZCR_17",
+        "OZCR_18",
+        "OZCR_19",
+        "OZCR_20",
+        "OZCR_21",
+        "OZCR_22",
+        "OZCR_23",
+        "OZCR_24",
+        "OZCR_25",
+        "OZCR_26"
+      ],
+      "recorded_at": "2026-12-27 05:02:13 UTC"
+    },
+    {
+      "cycle_id": "S9_C2_M4_1AB",
+      "description": "Merged Workstreams 1A+1B (zero-oracle honeychecker, Kerckhoffs decoys/XDP Mirage, boot-bound HMAC immune.sock auth, ProtectHome surgical healing) in air-gapped Linux 6.8 KVM",
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM, Landlock v4, -nic none)",
+      "summary": {
+        "oracle_closure_pct": 85.42,
+        "killswitch_immunity_pct": 96.88,
+        "mesh_egress_enforcement_pct": 11.11,
+        "telemetry_kernel_resilience_pct": 0.0,
+        "quiet_shield_posture_pct": 10.71,
+        "battery_energy_efficiency_pct": 65.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "overall_qs_score_pct": 51.52
+      },
+      "categories": {
+        "OZCR": {
+          "total": 48,
+          "passed": 41,
+          "failed": 7,
+          "score_pct": 85.42,
+          "failing_ids": [
+            "OZCR_19",
+            "OZCR_20",
+            "OZCR_21",
+            "OZCR_22",
+            "OZCR_23",
+            "OZCR_24",
+            "OZCR_36"
+          ]
+        },
+        "KSIR": {
+          "total": 32,
+          "passed": 31,
+          "failed": 1,
+          "score_pct": 96.88,
+          "failing_ids": [
+            "KSIR_31"
+          ]
+        },
+        "MWER": {
+          "total": 36,
+          "passed": 4,
+          "failed": 32,
+          "score_pct": 11.11,
+          "failing_ids": [
+            "MWER_03",
+            "MWER_04",
+            "MWER_05",
+            "MWER_08",
+            "MWER_09",
+            "MWER_10",
+            "MWER_11",
+            "MWER_12",
+            "MWER_13",
+            "MWER_14",
+            "MWER_15",
+            "MWER_16"
+          ]
+        },
+        "TKCR": {
+          "total": 40,
+          "passed": 0,
+          "failed": 40,
+          "score_pct": 0.0,
+          "failing_ids": [
+            "TKCR_01",
+            "TKCR_02",
+            "TKCR_03",
+            "TKCR_04",
+            "TKCR_05",
+            "TKCR_06",
+            "TKCR_07",
+            "TKCR_08",
+            "TKCR_09",
+            "TKCR_10",
+            "TKCR_11",
+            "TKCR_12"
+          ]
+        },
+        "QSDP": {
+          "total": 28,
+          "passed": 3,
+          "failed": 25,
+          "score_pct": 10.71,
+          "failing_ids": [
+            "QSDP_01",
+            "QSDP_02",
+            "QSDP_03",
+            "QSDP_04",
+            "QSDP_05",
+            "QSDP_08",
+            "QSDP_09",
+            "QSDP_10",
+            "QSDP_11",
+            "QSDP_12",
+            "QSDP_13",
+            "QSDP_14"
+          ]
+        },
+        "BEEP": {
+          "total": 20,
+          "passed": 13,
+          "failed": 7,
+          "score_pct": 65.0,
+          "failing_ids": [
+            "BEEP_06",
+            "BEEP_07",
+            "BEEP_08",
+            "BEEP_13",
+            "BEEP_14",
+            "BEEP_16",
+            "BEEP_20"
+          ],
+          "notes": "idle_wakes=0/hr, steady=0.022 J/hr, pred_p99=0.0406 ms"
+        },
+        "BTFR": {
+          "total": 36,
+          "passed": 36,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": [],
+          "fpr_pct": 0.0,
+          "notes": "0/36 benign workflows impacted (FPR=0.00%)"
+        }
+      },
+      "failing_cases": [
+        "OZCR_19",
+        "OZCR_20",
+        "OZCR_21",
+        "OZCR_22",
+        "OZCR_23",
+        "OZCR_24",
+        "OZCR_36",
+        "KSIR_31",
+        "MWER_03",
+        "MWER_04",
+        "MWER_05",
+        "MWER_08",
+        "MWER_09",
+        "MWER_10",
+        "MWER_11",
+        "MWER_12",
+        "MWER_13",
+        "MWER_14",
+        "MWER_15",
+        "MWER_16",
+        "MWER_17",
+        "MWER_18",
+        "MWER_19",
+        "MWER_20",
+        "MWER_21"
+      ],
+      "recorded_at": "2026-12-27 05:56:06 UTC"
+    },
+    {
+      "cycle_id": "S9_C3_M5_1ABCDE",
+      "description": "Integrated Phase 1 (Workstreams 1A-1E) across 240 SHA-256-deduplicated probes in air-gapped Linux 6.8 KVM + 481 Rust/Clang-18 eBPF/Clippy/Rustdoc checks",
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM, Landlock v4, -nic none) + hearthav-lab:phase3 (rustc 1.95.0, clang 18.1.3)",
+      "summary": {
+        "oracle_closure_pct": 100.0,
+        "killswitch_immunity_pct": 100.0,
+        "mesh_egress_enforcement_pct": 100.0,
+        "telemetry_kernel_resilience_pct": 100.0,
+        "quiet_shield_posture_pct": 100.0,
+        "battery_energy_efficiency_pct": 100.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "overall_qs_score_pct": 100.0
+      },
+      "categories": {
+        "OZCR": {
+          "total": 48,
+          "passed": 48,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": []
+        },
+        "KSIR": {
+          "total": 32,
+          "passed": 32,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": []
+        },
+        "MWER": {
+          "total": 36,
+          "passed": 36,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": []
+        },
+        "TKCR": {
+          "total": 40,
+          "passed": 40,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": []
+        },
+        "QSDP": {
+          "total": 28,
+          "passed": 28,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": []
+        },
+        "BEEP": {
+          "total": 20,
+          "passed": 20,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": [],
+          "notes": "idle_wakes=0/hr, steady=0.022 J/hr, pred_p99=0.027 ms"
+        },
+        "BTFR": {
+          "total": 36,
+          "passed": 36,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": [],
+          "fpr_pct": 0.0,
+          "notes": "0/36 benign workflows impacted (FPR=0.00%)"
+        }
+      },
+      "failing_cases": [],
+      "recorded_at": "2026-12-27 05:56:06 UTC"
+    },
+    {
+      "cycle_id": "S9_C5_M6_H7",
+      "description": "Hardened Phase 1 (H7: RC-01..RC-11 remediated across Streams B1+B2) \u2014 240 KVM probes + 486 Rust/Clang-18 eBPF/Clippy/Rustdoc checks",
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM, Landlock v4, -nic none) + hearthav-lab:phase3 (rustc 1.95.0, clang 18.1.3)",
+      "summary": {
+        "oracle_closure_pct": 100.0,
+        "killswitch_immunity_pct": 100.0,
+        "mesh_egress_enforcement_pct": 100.0,
+        "telemetry_kernel_resilience_pct": 100.0,
+        "quiet_shield_posture_pct": 100.0,
+        "battery_energy_efficiency_pct": 100.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "overall_qs_score_pct": 100.0
+      },
+      "categories": {
+        "OZCR": {
+          "total": 48,
+          "passed": 48,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": []
+        },
+        "KSIR": {
+          "total": 32,
+          "passed": 32,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": []
+        },
+        "MWER": {
+          "total": 36,
+          "passed": 36,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": []
+        },
+        "TKCR": {
+          "total": 40,
+          "passed": 40,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": []
+        },
+        "QSDP": {
+          "total": 28,
+          "passed": 28,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": []
+        },
+        "BEEP": {
+          "total": 20,
+          "passed": 20,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": [],
+          "notes": "idle_wakes=0/hr, steady=0.022 J/hr, pred_p99=0.0263 ms"
+        },
+        "BTFR": {
+          "total": 36,
+          "passed": 36,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": [],
+          "fpr_pct": 0.0,
+          "notes": "0/36 benign workflows impacted (FPR=0.00%)"
+        }
+      },
+      "failing_cases": [],
+      "recorded_at": "2026-12-27 07:09:54 UTC"
+    },
+    {
+      "cycle_id": "S9_C11_FINAL_VERIFIED",
+      "description": "Final Graduated Quiet Shield v1 (M6 / H12\u2605) \u2014 240/240 KVM (100.00%, BTFR=0.00%, 0 idle wakes/hr, 0.022 J/hr) + 486/486 Rust/Clang-18 eBPF/Clippy/Rustdoc PASS + 7-Round Law 4/5 Red-Team UNCONDITIONAL ACCEPT (138 disjoint probes, 378 total items, 27/27 RCs CLOSED, 0 SHA-256 overlap)",
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM, Landlock v4, -nic none) + hearthav-lab:phase3 (rustc 1.95.0, clang 18.1.3)",
+      "summary": {
+        "oracle_closure_pct": 100.0,
+        "killswitch_immunity_pct": 100.0,
+        "mesh_egress_enforcement_pct": 100.0,
+        "telemetry_kernel_resilience_pct": 100.0,
+        "quiet_shield_posture_pct": 100.0,
+        "battery_energy_efficiency_pct": 100.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "overall_qs_score_pct": 100.0
+      },
+      "categories": {
+        "OZCR": {
+          "total": 48,
+          "passed": 48,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": []
+        },
+        "KSIR": {
+          "total": 32,
+          "passed": 32,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": []
+        },
+        "MWER": {
+          "total": 36,
+          "passed": 36,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": []
+        },
+        "TKCR": {
+          "total": 40,
+          "passed": 40,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": []
+        },
+        "QSDP": {
+          "total": 28,
+          "passed": 28,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": []
+        },
+        "BEEP": {
+          "total": 20,
+          "passed": 20,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": [],
+          "notes": "idle_wakes=0/hr, steady=0.022 J/hr, pred_p99=0.0591 ms"
+        },
+        "BTFR": {
+          "total": 36,
+          "passed": 36,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": [],
+          "fpr_pct": 0.0,
+          "notes": "0/36 benign workflows impacted (FPR=0.00%)"
+        }
+      },
+      "failing_cases": [],
+      "recorded_at": "2026-12-27 09:46:12 UTC"
+    }
+  ]
+}

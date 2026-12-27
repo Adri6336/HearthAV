@@ -97,7 +97,7 @@ fn snapshot(prog: &OwnedFd, pid: u32) -> Result<[u8; ROW]> {
 }
 
 fn expected(uid: u32, pid: u32, start: u64, cgroup: u64) -> Result<[u8; ROW]> {
-    if !(1000..60000).contains(&uid)
+    if !hearth_abi::is_user_uid(uid)
         || !(2..=i32::MAX as u32).contains(&pid)
         || start == 0
         || cgroup <= 1
@@ -168,7 +168,8 @@ mod tests {
         assert_ne!(key, expected(1000, 21, 1_000_000_001, 42).unwrap());
         assert_ne!(key, expected(1001, 20, 1_000_000_001, 42).unwrap());
         assert_ne!(key, expected(1000, 20, 1_000_000_001, 43).unwrap());
-        for uid in [0, 999, 60000, u32::MAX] {
+        assert!(expected(60513, 20, 1_000_000_001, 42).is_ok());
+        for uid in [0, 999, 65534, u32::MAX] {
             assert!(expected(uid, 20, 1, 42).is_err());
         }
         for pid in [0, 1, u32::MAX] {

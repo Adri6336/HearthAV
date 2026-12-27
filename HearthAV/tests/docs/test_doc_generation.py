@@ -17,7 +17,7 @@ class AutoDocumentationDrift(unittest.TestCase):
 
         ipc = gen_docs.extract_abi_bpf_ipc()["ipc"]
         self.assertEqual(ipc["ctl_sockets"], ["alerts", "alerts-v2", "alerts-v3", "apps", "control"])
-        self.assertEqual(ipc["listeners"], ipc["ctl_sockets"] + ["feed", "gate"])
+        self.assertEqual(ipc["listeners"], ipc["ctl_sockets"] + ["feed", "gate", "wall-cues"])
         for site in ipc["listener_sites"] + ipc["ctl_sites"]:
             self.assertTrue((ROOT.parent / site["file"]).is_file())
             self.assertGreater(site["line"], 0)

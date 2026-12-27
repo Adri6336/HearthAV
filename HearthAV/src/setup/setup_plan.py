@@ -522,11 +522,15 @@ class Protection:
 
     def changes(self):
         import preferences
+        import preferences_store
         result = dict(bash_inspector=self.inspector, auto_quarantine=self.quarantine,
                       pause_process=self.pause, immune_heal=self.immune_heal)
+        was_enhanced = all(self.expected[key] == value for key, value in preferences.ENHANCED.items())
         if self.enhanced:
             result.update(preferences.ENHANCED)
-        elif all(self.expected[key] == value for key, value in preferences.ENHANCED.items()):
+        elif self.immune_heal and (not self.saved or was_enhanced):
+            result.update(preferences_store.QUIET_SHIELD)
+        elif was_enhanced:
             result.update({key: preferences.DEFAULTS[key] for key in preferences.ENHANCED})
         if self.pause or self.immune_heal:
             result["watch_processes"] = True
@@ -536,6 +540,8 @@ class Protection:
         parts = []
         if self.enhanced:
             parts.append("Enhanced monitoring uses higher sensitivity, deeper checks and more power.")
+        elif self.immune_heal:
+            parts.append("Quiet Shield uses calm balanced monitoring with desktop-safe kernel hardening.")
         if self.inspector:
             parts.append("Bash inspector checks copied text locally and clears recognized commands during review. "
                          "Setup adds the GNOME extension on GNOME Wayland if needed.")
@@ -555,6 +561,90 @@ class Protection:
         return " ".join(parts)
 
 
+QUIET_SHIELD_SUMMARY = (
+    "Quiet Shield guided default: Balanced monitoring, HearthImmune graduated healing, "
+    "HearthWall autonomous mode (when BPF LSM is active), HearthGate enforce mode on ~/Downloads, "
+    "and desktop-safe kernel sysctl hardening (90-hearthav-quiet-shield.conf)."
+)
+
+
+def quiet_shield_summary():
+    """Return the human-readable Quiet Shield guided preset summary."""
+    return QUIET_SHIELD_SUMMARY
+
+
+def quiet_shield_options(available, *, can_gate=True, wall_allowed=None, desktop=False):
+    """Build guided Quiet Shield Options honoring host BPF LSM and Downloads eligibility."""
+    if not available:
+        return Options(False, True, desktop, "off", "off")
+    if wall_allowed is None:
+        wall = core.QUIET_SHIELD_WALL
+    elif core.QUIET_SHIELD_WALL in wall_allowed:
+        wall = core.QUIET_SHIELD_WALL
+    elif "shadow" in wall_allowed:
+        wall = "shadow"
+    else:
+        wall = "off"
+    gate = core.QUIET_SHIELD_GATE if can_gate else "off"
+    return Options(True, True, desktop, wall, gate)
+
+
+def add_protection_args(parser):
+    """Register boolean protection toggles and --quiet-shield on setup_desktop's parser."""
+    import argparse
+    for name, help_text in (
+        ("quiet-shield", "apply Quiet Shield guided defaults (Autonomous Wall, Enforce Gate, HearthImmune)"),
+        ("enhanced", "higher sensitivity and more frequent checks"),
+        ("inspector", "review copied shell commands locally"),
+        ("auto-quarantine", "quarantine twice-confirmed downloads"),
+        ("pause-process", "briefly pause matching programs after two scans"),
+        ("immune-heal", "enable HearthImmune live behavioral containment, shadow recovery and 'hearthav immune' CLI"),
+    ):
+        parser.add_argument("--" + name, action=argparse.BooleanOptionalAction, help=help_text)
+    parser.add_argument(
+        "--no-sysctl",
+        action="store_true",
+        help="skip installing the /etc/sysctl.d/90-hearthav-quiet-shield.conf drop-in",
+    )
+
+
+def apply_quiet_shield_args(
+    options,
+    args,
+    *,
+    available=True,
+    wall_options_fn=None,
+    gate_eligible_fn=None,
+    installed=None,
+):
+    """Apply --quiet-shield guided defaults on fresh installs while preserving saved opt-outs on upgrades."""
+    if not getattr(args, "quiet_shield", False):
+        return options
+    if getattr(args, "scanner_only", False) or getattr(args, "no_unified", False):
+        return options
+    if installed is None:
+        home = Path.home()
+        existing = (
+            (home / ".local/state/hearthav-desktop/preferences.json").is_file()
+            or (home / ".local/share/hearthav-desktop/.desktop-install").is_file()
+        )
+    else:
+        existing = bool(installed)
+    if available and options.unified:
+        if getattr(args, "wall", None) is None and not (existing and options.wall == "off"):
+            allowed = wall_options_fn()[0] if wall_options_fn is not None else (core.QUIET_SHIELD_WALL,)
+            if core.QUIET_SHIELD_WALL in allowed:
+                options.wall = core.QUIET_SHIELD_WALL
+            elif "shadow" in allowed:
+                options.wall = "shadow"
+        if getattr(args, "gate", None) is None and not (existing and options.gate == "off"):
+            if gate_eligible_fn is None or gate_eligible_fn():
+                options.gate = core.QUIET_SHIELD_GATE
+        if not getattr(args, "no_sysctl", False):
+            options.quiet_shield_sysctl = True
+    return options
+
+
 @dataclass
 class Options:
     unified: bool = False
@@ -566,6 +656,7 @@ class Options:
     protection: Protection | None = field(default=None, compare=False, repr=False)
     offline: bool = field(default=False, compare=False, repr=False)
     rescue: bool = field(default=False, compare=False, repr=False)
+    quiet_shield_sysctl: bool = field(default=False, compare=False, repr=False)
     notes: list = field(default_factory=list, compare=False, repr=False)
     warnings: list = field(default_factory=list, compare=False, repr=False)
 

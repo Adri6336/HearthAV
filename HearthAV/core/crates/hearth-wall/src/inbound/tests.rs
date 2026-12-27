@@ -901,3 +901,20 @@ fn service_guard_rules_match_every_finding_and_quarantine_ttl() {
     assert!(!is_service_guard_rule("wall.service_preauth_flood"));
     assert!(!is_service_guard_rule("wall.service_proto_confusion"));
 }
+
+#[test]
+fn rc02_mirage_synack_uses_persona_init_window() {
+    let eng = super::mirage::MirageEngine::new(
+        super::siphash::SipKey::new(0x1111_2222_3333_4444, 0x5555_6666_7777_8888),
+        PowerProfile::AcPower,
+    );
+    let dst = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
+    for p in 0..16u8 {
+        let src = IpAddr::V4(Ipv4Addr::new(198, 51, 100, 10 + p));
+        let reply = eng
+            .build_synack(src, dst, 40000 + u16::from(p), 443, 74, 120 * SECOND)
+            .unwrap();
+        assert_eq!(reply.window, reply.persona.init_window);
+        assert_ne!(reply.window, 16);
+    }
+}

@@ -62,6 +62,10 @@ def main():
             destination = work / source.relative_to(ROOT)
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, destination)
+        for source in (ROOT / "core" / "bpf" / "include").glob("*.h"):
+            destination = work / source.relative_to(ROOT)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, destination)
         # The installer, rescue, and UX lifecycle suites inspect top-level wrapper scripts.
         for top_script in ("install-hearthav.sh", "build-release.sh", "README.md"):
             src_script = ROOT.parent / top_script

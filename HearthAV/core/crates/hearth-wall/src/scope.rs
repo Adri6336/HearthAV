@@ -149,8 +149,8 @@ impl Role {
             "firefox" | "firefox-esr" | "firefox-bin" | "chromium" | "chromium-browser"
             | "google-chrome" | "chrome" | "brave" | "brave-browser" | "vivaldi-bin"
             | "opera" | "zen-bin" | "epiphany" | "librewolf" => Self::Browser,
-            "git" | "cargo" | "npm" | "node" | "code" | "podman" | "docker" | "kubectl"
-            | "helm" | "python" | "python3" | "curl" | "wget" => Self::Developer,
+            "git" | "cargo" | "rustc" | "gcc" | "g++" | "clang" | "npm" | "code" | "podman"
+            | "docker" | "kubectl" | "helm" => Self::Developer,
             "ssh" | "scp" | "sftp" | "mosh-client" => Self::Ssh,
             "systemd-resolved" | "unbound" | "stubby" | "dnscrypt-proxy" => Self::Dns,
             "openvpn" | "strongswan" | "tailscale" | "tailscaled" | "wg" | "NetworkManager"

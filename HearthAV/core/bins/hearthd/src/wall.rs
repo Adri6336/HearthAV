@@ -367,6 +367,186 @@ impl Wall {
         Ok(())
     }
 
+    pub(super) fn apply_mesh_scrutiny(&mut self, uid: u32, pid: u32, lineage: u64, now_ns: u64) {
+        if let Some(engine) = &mut self.engine {
+            engine.apply_mesh_scrutiny(uid, pid, lineage, now_ns);
+        }
+    }
+
+    pub(super) fn apply_mesh_egress_hold(
+        &mut self,
+        uid: u32,
+        pid: u32,
+        lineage: u64,
+        now_ns: u64,
+    ) {
+        if let Some(engine) = &mut self.engine {
+            engine.apply_mesh_egress_hold(uid, pid, lineage, now_ns);
+        }
+    }
+
+    pub(super) fn apply_mesh_watch_ioc(&mut self, peer_hash: u64, now_ns: u64) {
+        if let Some(engine) = &mut self.engine {
+            engine.apply_mesh_watch_ioc(peer_hash, now_ns);
+        }
+    }
+
+    /// Parse and apply a compact (`<= 512 B`) authenticated desktop `wall-cues`
+    /// JSON frame (`wall_egress_scrutiny` | `wall_egress_hold` | `wall_watch_ioc`)
+    /// straight into `HearthWall::Engine` (RC-06 bidirectional Python -> hearthd).
+    pub(super) fn apply_mesh_cue(&mut self, uid: u32, payload: &[u8], now_ns: u64) -> bool {
+        #[derive(serde::Deserialize)]
+        struct WallCueFrame {
+            kind: String,
+            #[serde(default)]
+            pid: u32,
+            #[serde(default)]
+            lineage: u64,
+            #[serde(default)]
+            ioc: String,
+            #[serde(default)]
+            peer_hash: u64,
+            #[serde(default)]
+            ttl_s: u64,
+        }
+
+        if payload.is_empty() || payload.len() > 512 || !hearth_abi::is_user_uid(uid) {
+            return false;
+        }
+        let Ok(frame) = serde_json::from_slice::<WallCueFrame>(payload) else {
+            return false;
+        };
+        let Some(engine) = &mut self.engine else {
+            return false;
+        };
+        let kind = frame.kind.strip_prefix("cue.").unwrap_or(&frame.kind);
+        let ttl_ns = |default_s: u64| {
+            let secs = if frame.ttl_s == 0 {
+                default_s
+            } else {
+                frame.ttl_s.clamp(1, 600)
+            };
+            secs.saturating_mul(SECOND)
+        };
+        match kind {
+            "wall_egress_scrutiny" => {
+                if (frame.pid == 0 && frame.lineage == 0) || frame.pid > i32::MAX as u32 {
+                    return false;
+                }
+                engine.apply_mesh_scrutiny_ttl(
+                    uid,
+                    frame.pid,
+                    frame.lineage,
+                    now_ns,
+                    ttl_ns(120),
+                );
+                true
+            }
+            "wall_egress_hold" => {
+                if (frame.pid == 0 && frame.lineage == 0) || frame.pid > i32::MAX as u32 {
+                    return false;
+                }
+                engine.apply_mesh_egress_hold_ttl(
+                    uid,
+                    frame.pid,
+                    frame.lineage,
+                    now_ns,
+                    ttl_ns(120),
+                );
+                true
+            }
+            "wall_watch_ioc" => {
+                let ttl = ttl_ns(300);
+                let ioc = frame.ioc.trim();
+                if ioc.len() > 256 || !ioc.bytes().all(|b| b.is_ascii_graphic()) {
+                    return false;
+                }
+                let mut applied = false;
+                if !ioc.is_empty() {
+                    if let Ok(sa) = ioc.parse::<std::net::SocketAddr>() {
+                        engine.apply_mesh_watch_ioc_ttl(
+                            hearth_wall::watch_ioc_key(sa.ip(), sa.port()),
+                            now_ns,
+                            ttl,
+                        );
+                        engine.apply_mesh_watch_ioc_ttl(
+                            hearth_wall::watch_ioc_ip_key(sa.ip()),
+                            now_ns,
+                            ttl,
+                        );
+                        applied = true;
+                    } else if let Ok(ip) = ioc.parse::<std::net::IpAddr>() {
+                        engine.apply_mesh_watch_ioc_ttl(
+                            hearth_wall::watch_ioc_ip_key(ip),
+                            now_ns,
+                            ttl,
+                        );
+                        applied = true;
+                    } else if let Some(hex) =
+                        ioc.strip_prefix("0x").or_else(|| ioc.strip_prefix("0X"))
+                    {
+                        if let Ok(val) = u64::from_str_radix(hex, 16) {
+                            if val != 0 {
+                                engine.apply_mesh_watch_ioc_ttl(val, now_ns, ttl);
+                                applied = true;
+                            }
+                        }
+                    } else if let Ok(val) = ioc.parse::<u64>() {
+                        if val != 0 {
+                            engine.apply_mesh_watch_ioc_ttl(val, now_ns, ttl);
+                            applied = true;
+                        }
+                    }
+                    if !applied {
+                        let key = hearth_wall::watch_ioc_str_key(ioc);
+                        if key != 0 {
+                            engine.apply_mesh_watch_ioc_ttl(key, now_ns, ttl);
+                            applied = true;
+                        }
+                    }
+                }
+                if frame.peer_hash != 0 {
+                    engine.apply_mesh_watch_ioc_ttl(frame.peer_hash, now_ns, ttl);
+                    applied = true;
+                }
+                applied
+            }
+            _ => false,
+        }
+    }
+
+    pub(super) fn telemetry_flood_attributed(&mut self, uid: u32, lineage: u64, now_ns: u64) {
+        if let Some(engine) = &mut self.engine {
+            engine.telemetry_flood_attributed(uid, lineage, now_ns);
+        }
+    }
+
+    #[cfg(test)]
+    #[allow(dead_code)]
+    pub(super) fn record_saturation(&mut self, uid: u32, lineage: u64, now_ns: u64) {
+        if let Some(engine) = &mut self.engine {
+            engine.record_saturation(uid, lineage, now_ns);
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn for_mesh_test() -> Self {
+        Self {
+            requested: WallMode::Autonomous,
+            effective: WallMode::Autonomous,
+            loaded: true,
+            engine: Some(Engine::new(Mode::Autonomous)),
+            ..Default::default()
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn has_mesh_watch_ioc(&self, peer_hash: u64, now_ns: u64) -> bool {
+        self.engine
+            .as_ref()
+            .is_some_and(|e| e.has_watch_ioc(peer_hash, now_ns))
+    }
+
     fn lost(&mut self) {
         self.lost_at(Instant::now());
     }
@@ -376,11 +556,11 @@ impl Wall {
             if self.fault.is_none() {
                 self.fault = Some("telemetry");
                 self.correlation = Correlation::default();
+                // Quiet Shield 1C: NEVER wipe engine state to Mode::Shadow and NEVER
+                // downgrade inbound XDP Mirage to InboundMode::Shadow on telemetry drops;
+                // preserve established benign baselines and inbound protection.
                 if let Some(engine) = &mut self.engine {
-                    engine.telemetry_lost();
-                }
-                if let Some(inbound) = &mut self.inbound {
-                    inbound.set_mode(InboundMode::Shadow);
+                    engine.telemetry_unattributed_loss(now());
                 }
             }
             if self.fault == Some("telemetry") {
@@ -407,11 +587,16 @@ impl Wall {
     }
 
     // Never let self-induced per-UID telemetry drops downgrade Autonomous/Strict
-    // enforcement for high-confidence MEMFD/AGENT/DOWNLOAD actors; only suppress
-    // uncorroborated heuristics on degraded UIDs (RV-B-11).
+    // enforcement for high-confidence MEMFD/AGENT/DOWNLOAD, Mesh EgressHold, or
+    // attributed flood-backpressure actors; only suppress uncorroborated heuristics
+    // on degraded UIDs (RV-B-11 / QS-1C).
     fn uid_enforcement_suppressed_at(&self, d: &Decision, at: Instant) -> bool {
         const TAINTED: u32 = hearth_abi::MEMFD | hearth_abi::AGENT | hearth_abi::DOWNLOAD;
-        self.uid_degraded_at(d.uid, at) && d.zone_id == 0 && (d.taint_flags & TAINTED) == 0
+        let mesh_or_flood = matches!(d.rule, "wall.mesh_egress_hold" | "wall.flood_backpressure");
+        self.uid_degraded_at(d.uid, at)
+            && d.zone_id == 0
+            && (d.taint_flags & TAINTED) == 0
+            && !mesh_or_flood
     }
 
     fn uid_enforcement_suppressed(&self, d: &Decision) -> bool {
@@ -425,11 +610,15 @@ impl Wall {
             return false;
         };
         let baseline = self.last_drops.clone().unwrap_or_default();
-        // Per-UID telemetry ring-buffer drops only degrade enforcement for the
-        // offending UID so an unprivileged flooder cannot downgrade HearthWall
-        // host-wide for other enrolled users (V2-042).
+        // Per-UID telemetry ring-buffer drops attribute backpressure to the
+        // flooding lineage without wiping engine state or downgrading HearthWall
+        // or inbound XDP Mirage host-wide (V2-042 / QS-1C).
+        let ts = now();
         for uid in current.regressed_uids_from(&baseline) {
             self.degrade_uid_at(uid, now_at);
+            if let Some(engine) = &mut self.engine {
+                engine.telemetry_flood_attributed(uid, 0, ts);
+            }
         }
         if current.host_regressed_from(&baseline) {
             self.last_drops = Some(current);
@@ -448,7 +637,8 @@ impl Wall {
             self.warned = false;
             self.last_drop_at = None;
             if let Some(engine) = &mut self.engine {
-                engine.telemetry_recovered(Mode::Shadow);
+                let mode = engine.mode();
+                engine.telemetry_recovered(mode);
             }
         }
         true
@@ -597,6 +787,10 @@ impl Wall {
         }
         if e.kind == Kind::Loss {
             self.degrade_uid_at(e.uid, Instant::now());
+            if let Some(engine) = &mut self.engine {
+                let ts = if e.ts > 0 { e.ts } else { now() };
+                engine.telemetry_flood_attributed(e.uid, 0, ts);
+            }
             return (Hints::default(), None);
         }
         if e.ts < self.since {

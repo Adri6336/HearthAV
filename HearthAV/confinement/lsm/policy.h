@@ -104,6 +104,39 @@ static __always_inline int is_quarantine_path(const struct policy *rule, const c
     return STARTS(path + len, ".local/state/hearthav/quarantine/");
 }
 
+static __always_inline int is_hearth_state_secret(const char *h) {
+    switch (h[0]) {
+    case 'q':
+        return TREE(h, "quarantine");
+    case 'i':
+        return TREE(h, "immune") || EXACT(h, "immune.key");
+    case 'd':
+        return EXACT(h, "decoy-inodes.json") || EXACT(h, "decoy-inodes.key") ||
+            EXACT(h, "decoy-pred.sock") || EXACT(h, "deception.json") ||
+            EXACT(h, "deception.key") || EXACT(h, "deception.ack");
+    case 's':
+        return EXACT(h, "status.json") || EXACT(h, "startup.json");
+    case 'h':
+        return EXACT(h, "history.sqlite") || EXACT(h, "history.sqlite-wal") ||
+            EXACT(h, "history.sqlite-shm") || EXACT(h, "history.sqlite-journal");
+    case 'b':
+        return EXACT(h, "baseline-v1.key") || EXACT(h, "baseline-v1.json") ||
+            EXACT(h, "baseline-v1.mac");
+    case 'p':
+        return EXACT(h, "preferences.json");
+    case 'r':
+        return EXACT(h, "relay.json") || EXACT(h, "responder.json");
+    case 'm':
+        return EXACT(h, "monitor.lock");
+    case 'l':
+        return EXACT(h, "ledger.db");
+    case 't':
+        return EXACT(h, "thaw.gen");
+    default:
+        return 0;
+    }
+}
+
 static __always_inline int classify_access(const struct policy *rule, const char *path,
                                            int exec, int writing, int reading) {
     if (managed_readers(rule)) {
@@ -183,22 +216,23 @@ static __always_inline int classify_access(const struct policy *rule, const char
         return OTHER;
     }
     if (STARTS(rel, ".local/")) {
+        const char *sub = rel + 7;
+        // Read+write gate private HearthAV state artifacts before write-only checks
+        // to eliminate local decoy/oracle/history/immune state reconnaissance.
+        if (STARTS(sub, "state/hearthav/")) {
+            if (is_hearth_state_secret(sub + 15))
+                return STARTUP;
+        } else if (STARTS(sub, "state/hearthav-desktop/")) {
+            if (is_hearth_state_secret(sub + 23))
+                return STARTUP;
+        }
         if (writing) {
-            const char *sub = rel + 7;
             if (TREE(sub, "bin") || TREE(sub, "share/systemd/user") ||
                 TREE(sub, "share/dbus-1/services"))
                 return STARTUP;
-            if (STARTS(sub, "state/hearthav/")) {
-                const char *h = sub + 15;
-                if (TREE(h, "quarantine") ||
-                    EXACT(h, "decoy-inodes.json") || EXACT(h, "decoy-inodes.key") ||
-                    EXACT(h, "deception.json") || EXACT(h, "deception.key") ||
-                    EXACT(h, "baseline-v1.key"))
-                    return STARTUP;
-            }
             if (EXACT(sub, "share") || EXACT(sub, "share/systemd") ||
                 EXACT(sub, "share/dbus-1") || EXACT(sub, "state") ||
-                EXACT(sub, "state/hearthav"))
+                EXACT(sub, "state/hearthav") || EXACT(sub, "state/hearthav-desktop"))
                 return STARTUP;
         }
         return OTHER;

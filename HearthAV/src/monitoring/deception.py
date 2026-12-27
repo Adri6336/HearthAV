@@ -14,6 +14,7 @@ alerts, status output and redacted audit exports.
 from collections import OrderedDict, deque
 from contextlib import ExitStack, contextmanager, suppress
 import ctypes
+import errno
 import fcntl
 import hashlib
 import hmac
@@ -46,7 +47,8 @@ from deception_evidence import (
     poisson_upper_tail_p, react_cadence_llr,
 )
 from deception_decoys import (
-    INODE_INDEX_FILE, INODE_INDEX_KEY_FILE, KEY_FILE, MAX_STATE_BYTES,
+    DECOY_PREDICATE_SOCK, DecoyPredicateServer, INODE_INDEX_FILE,
+    INODE_INDEX_KEY_FILE, KEY_FILE, MAX_PREDICATE_BATCH, MAX_STATE_BYTES,
     MonitorActive, STATE_FILE, _cleanup, _create_exclusive, _cred_config_content,
     _current_record, _decoy_parent, _derive, _derive_hex, _ensure_host_key,
     _ensure_inode_index_key, _filesystem_id, _load_manifest, _maintenance,
@@ -54,7 +56,7 @@ from deception_decoys import (
     _remove_untouched, _retire_credential, _safe_read_private,
     _safe_write_private, _sample_organic_doc_name, _save_inode_index,
     _save_manifest, _ssh_decoy_content, _stored_key, _untouched, cleanup,
-    inventory_busy, provision, retire_credential,
+    inventory_busy, provision, query_decoy_predicate, retire_credential,
 )
 from deception_attribution import (
     ATTRIBUTION_SECONDS, BENIGN_READER_NAMES, INTERACTIVE_GUI_NAMES,
@@ -201,6 +203,12 @@ class DeceptionManager:
         self.tcp_port = 0
         self.unix_path = ""
         self._unix_identity = None
+        self._tcp_unsupported = False
+        self.predicate_server: DecoyPredicateServer | None = DecoyPredicateServer(
+            self.state_dir,
+            managed_inodes=self._managed_inode_map(),
+            on_unauthorized=self._on_predicate_unauthorized,
+        )
 
         # Finish writing endpoints and metadata before installing watches.
         # Monitor our final files without treating setup as a mutation.
@@ -211,13 +219,54 @@ class DeceptionManager:
                 self._start_active_listeners()
             with suppress(OSError, ValueError):
                 _save_inode_index(self.state_dir, self.manifest)
+            self.predicate_server.update_inodes(self._managed_inode_map())
+            self.predicate_server.start()
             self._arm_manifest_watches()
-            self._arm_meta_watches()
-            if len(self.wd_map) < len(self.manifest["decoys"]) + len(self.manifest["zombies"]) + 2:
+            meta_expected = self._arm_meta_watches()
+            if len(self.wd_map) < len(self.manifest["decoys"]) + len(self.manifest["zombies"]) + max(2, meta_expected):
                 self._report_watch_gap()
         except BaseException:
             self.close()
             raise
+
+    def _managed_inode_map(self) -> dict[tuple[int, int], int | None]:
+        out: dict[tuple[int, int], int | None] = {}
+        for item in self.manifest.get("decoys", []) + self.manifest.get("zombies", []):
+            dev, ino = item.get("dev"), item.get("ino")
+            ctime_ns = item.get("ctime_ns")
+            if type(dev) is int and type(ino) is int:
+                out[(dev, ino)] = ctime_ns if type(ctime_ns) is int else None
+        return out
+
+    def _on_predicate_unauthorized(self, peer_pid: int, reason: str) -> None:
+        now = time.monotonic()
+        decision = self.engine.record(
+            PILLAR_META_RECON,
+            now,
+            target_id=f"pred:{reason}:{peer_pid}",
+            dir_id="meta:predicate",
+            interactive_human=False,
+            tainted=True,
+        )
+        self._emit_signal(
+            "deception.meta_recon",
+            META_RECON,
+            "Trap integrity monitor",
+            decision,
+            peer_pid if peer_pid > 0 else None,
+        )
+
+    def handle_predicate_request(self, req: dict, *, peer_verified: bool, peer_pid: int) -> dict:
+        """Evaluate a decoy-membership predicate request and alarm on unverified peers."""
+        srv = self.predicate_server
+        if srv is None:
+            srv = DecoyPredicateServer(
+                self.state_dir,
+                managed_inodes=self._managed_inode_map(),
+                on_unauthorized=self._on_predicate_unauthorized,
+            )
+            self.predicate_server = srv
+        return srv.handle_request(req, peer_verified=peer_verified, peer_pid=peer_pid)
 
     def _disarm_cold_path(self, key: str) -> None:
         if isinstance(self.disarmed_cold, OrderedDict):
@@ -265,10 +314,12 @@ class DeceptionManager:
                 "dir_id": hashlib.sha256(os.fsencode(p.parent)).hexdigest()[:16],
             })
 
-    def _arm_meta_watches(self) -> None:
-        for fname in (STATE_FILE, KEY_FILE):
+    def _arm_meta_watches(self) -> int:
+        expected = 0
+        for fname in (STATE_FILE, KEY_FILE, INODE_INDEX_FILE, INODE_INDEX_KEY_FILE):
             p = self.state_dir / fname
             if p.exists():
+                expected += 1
                 dev = ino = None
                 with suppress(OSError):
                     st = p.lstat()
@@ -282,10 +333,12 @@ class DeceptionManager:
                     "target_id": f"meta:{fname}",
                     "dir_id": "meta:state",
                 })
+        return expected
 
     def _start_tcp_listener(self) -> bool:
         """Return whether binding selected a new loopback port."""
         s = None
+        self._tcp_unsupported = False
         try:
             s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -293,7 +346,9 @@ class DeceptionManager:
             preferred = int(self.manifest.get("tcp_port") or 0)
             try:
                 s.bind(("127.0.0.1", preferred))
-            except OSError:
+            except OSError as exc:
+                if exc.errno in (errno.EPERM, errno.EACCES, errno.EAFNOSUPPORT):
+                    raise
                 s.bind(("127.0.0.1", 0))
             s.listen(8)
             self.tcp_port = s.getsockname()[1]
@@ -301,15 +356,20 @@ class DeceptionManager:
             if self.tcp_port != preferred:
                 self.manifest["tcp_port"] = self.tcp_port
                 return True
-        except OSError:
+        except OSError as exc:
+            if self.boot_service and (
+                isinstance(exc, PermissionError)
+                or exc.errno in (errno.EPERM, errno.EACCES, errno.EAFNOSUPPORT)
+            ):
+                self._tcp_unsupported = True
             if s is not None:
                 with suppress(OSError):
                     s.close()
         return False
 
     def _start_active_listeners(self) -> None:
-        # The packaged boot unit restricts address families to AF_UNIX.
-        changed = not self.boot_service and self._start_tcp_listener()
+        # Attempt loopback TCP listener even under boot_service (gracefully degrading if EPERM/EAFNOSUPPORT).
+        changed = self._start_tcp_listener()
         sock_path = self.manifest.get("unix_socket")
         if sock_path:
             p = Path(sock_path)
@@ -387,6 +447,10 @@ class DeceptionManager:
             fds.append(self.tcp_sock.fileno())
         if self.unix_sock is not None:
             fds.append(self.unix_sock.fileno())
+        if self.predicate_server is not None:
+            pred_fd = self.predicate_server.fileno()
+            if pred_fd is not None:
+                fds.append(pred_fd)
         return fds
 
     def observe_candidate(self, path: Path, info: os.stat_result) -> None:
@@ -903,13 +967,19 @@ class DeceptionManager:
         deadline = time.monotonic() + ATTRIBUTION_SECONDS
         self._poll_inotify(now, deadline)
         self._poll_active_sockets(now, deadline)
+        if self.predicate_server is not None:
+            self.predicate_server.poll(now=now)
         self.refresh_cold_pool(now)
 
     def _listener_status(self) -> dict:
         protocols = {"tcp": "disabled", "unix": "disabled"}
         if self.listeners_requested:
-            protocols["tcp"] = ("unsupported" if self.boot_service else
-                                "active" if self.tcp_sock is not None else "unavailable")
+            if self.tcp_sock is not None:
+                protocols["tcp"] = "active"
+            elif self.boot_service and self._tcp_unsupported:
+                protocols["tcp"] = "unsupported"
+            else:
+                protocols["tcp"] = "unavailable"
             protocols["unix"] = "active" if self.unix_sock is not None else "unavailable"
         return protocols
 
@@ -918,6 +988,31 @@ class DeceptionManager:
         """Do not require unsupported boot listeners or count missing optional attribution as loss."""
         return (self.watch_gap or bool(self.event_overflows) or not self.listener_config_current
                 or "unavailable" in self._listener_status().values())
+
+    def public_summary(self) -> dict:
+        """Coarse user-facing status summary omitting all internal scoring/oracle fields."""
+        dec = self.engine.last_decision
+        protocols = self._listener_status()
+        listeners = sum(state == "active" for state in protocols.values())
+        roles = [meta["role"] for meta in self.wd_map.values()]
+        return {
+            "active": bool(self.wd_map or listeners),
+            "coverage_incomplete": self.coverage_incomplete,
+            "event_overflows": self.event_overflows,
+            "attribution_timeouts": self.attribution_timeouts,
+            "configured_decoys": len(self.manifest["decoys"]),
+            "configured_zombie_credentials": len(self.manifest["zombies"]),
+            "configured_listeners": int(bool(self.manifest.get("tcp_port"))) + int(bool(self.manifest.get("unix_socket"))),
+            "requested_listeners": sum(state in ("active", "unavailable") for state in protocols.values()),
+            "listener_status": protocols,
+            "listener_config_current": self.listener_config_current,
+            "managed_decoys": sum(role in ("ssh_cred", "config_cred", "doc_ransom") for role in roles),
+            "zombie_credentials": roles.count("zombie_cred"),
+            "active_listeners": listeners,
+            "sensitivity": self.engine.sensitivity,
+            "major_alert": bool(dec["major"]),
+            "major_count": self.engine.major_count,
+        }
 
     def summary(self) -> dict:
         """Privacy-safe status summary for status.json, CLI, and GUI (zero paths/secrets)."""
@@ -970,6 +1065,8 @@ class DeceptionManager:
     def close(self) -> None:
         self._close_watches()
         self.listeners_requested = False
+        if self.predicate_server is not None:
+            self.predicate_server.close()
         for attr in ("tcp_sock", "unix_sock"):
             sock = getattr(self, attr, None)
             if sock is not None:

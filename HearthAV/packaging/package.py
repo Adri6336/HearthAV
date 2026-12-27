@@ -222,7 +222,7 @@ def files():
             # A .pth file runs at interpreter startup. Reject any change to
             # the reviewed bootstrap, including an extra search path.
             if (path == guard.SITE_FILE and guard.sha(data[path]) !=
-                    "58e92188f63dc3ddce131a3a87e0e4c1f472c6ffc6733071020aad72de9cee0d"):
+                    "98fecf364338fbfa484cb5902f1808a2937d19adc5ee5903d4b21b869700e910"):
                 raise ValueError("Unexpected Python site bootstrap")
         elif src == guard.SESSION_PROFILE:
             if profile.lstat().st_nlink != 1:

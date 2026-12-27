@@ -12,6 +12,10 @@
 #include <unistd.h>
 #include "config.h"
 
+#ifndef STATE_SECRET_COMPONENT
+#define STATE_SECRET_COMPONENT 0x103
+#endif
+
 // Only for conservative dentry checks where the kernel has no full path.
 const struct zone zones[] = {
     {{"Downloads"}, DOWNLOADS}, {{"Documents"}, DOCUMENTS}, {{".ssh"}, SSH},
@@ -26,6 +30,7 @@ const struct zone zones[] = {
     {{".bashrc"}, STARTUP}, {{".profile"}, STARTUP}, {{".bash_profile"}, STARTUP},
     {{".bash_login"}, STARTUP}, {{".zshrc"}, STARTUP}, {{".zprofile"}, STARTUP},
     {{".zshenv"}, STARTUP}, {{"config.fish"}, STARTUP},
+    {{"hearthav"}, STATE_SECRET_COMPONENT}, {{"hearthav-desktop"}, STATE_SECRET_COMPONENT},
     {{""}, OTHER}
 };
 
@@ -70,7 +75,7 @@ static int legacy(const char *user, struct policy *p) {
     struct passwd *entry = getpwnam(user);
     char home[PREFIX_SIZE];
     snprintf(home, sizeof(home), "/home/%s", user);
-    if (!entry || entry->pw_uid < 1000 || entry->pw_uid >= 60000 ||
+    if (!entry || entry->pw_uid < 1000 || entry->pw_uid >= 65534 ||
         strcmp(entry->pw_name, user) || strcmp(entry->pw_dir, home)) return -1;
     p->uid = entry->pw_uid;
     p->loader = getpid();
@@ -145,7 +150,7 @@ static int set_home(const char *uid, struct policy *p) {
     if (!*uid || *uid == '0' || strlen(uid) > 5 || strspn(uid, "0123456789") != strlen(uid))
         return -1;
     unsigned long id = strtoul(uid, NULL, 10);
-    if (id < 1000 || id >= 60000) return -1;
+    if (id < 1000 || id >= 65534) return -1;
     struct passwd *entry = getpwuid(id);
     if (!entry || entry->pw_uid != id) return -1;
     const char *home = entry->pw_dir;

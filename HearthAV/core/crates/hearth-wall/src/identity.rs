@@ -96,6 +96,10 @@ pub(super) struct Actor {
     /// on an alert derived from a packet. Missing history is advisory.
     pub attributed: bool,
     pub direct_sensitive: bool,
+    pub mesh_egress_scrutiny: bool,
+    pub mesh_egress_hold: bool,
+    pub watch_ioc: bool,
+    pub flood_backpressure: bool,
     image_since: u64,
 }
 
@@ -149,6 +153,10 @@ impl Process {
             direct_sensitive: self.image_since != 0
                 && ((credential && self.credential >= self.image_since)
                     || (persisted && self.persisted >= self.image_since)),
+            mesh_egress_scrutiny: false,
+            mesh_egress_hold: false,
+            watch_ioc: false,
+            flood_backpressure: false,
             image_since: self.image_since,
         }
     }
@@ -342,6 +350,16 @@ impl Identity {
     pub fn clear(&mut self) {
         self.verified = None;
         self.tasks.clear();
+    }
+
+    pub fn lineage_of(&self, e: &Event) -> u64 {
+        let task = Task::from_event(e);
+        if let Some(p) = self.tasks.get(&task) {
+            if p.lineage != 0 {
+                return p.lineage;
+            }
+        }
+        task.lineage()
     }
 
     #[cfg(test)]

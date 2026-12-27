@@ -10,14 +10,145 @@ and dynamic behavioral trace-to-English + canary-theft analysis.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import base64
+from dataclasses import dataclass
+import hashlib
+import json
 import os
 from pathlib import Path
 import secrets
 import shutil
+import struct
+import time
 from typing import Any
+import uuid
 
 import hearthshell_lex as hs_lex
+
+_GUEST_USERS = ("mchen", "jgarcia", "kpatel", "alopez", "rkim", "dsmith", "tnguyen")
+_AWS_KEY_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+_FF_SUBDOMAINS = ("code", "portal", "wiki", "sso", "ci", "mail", "docs", "vault", "gitlab", "hub", "ops", "auth")
+_FF_DOMAINS = ("northstar", "cedarline", "bluepeak", "redwood", "harbor", "meridian", "keystone", "granite", "summit", "alder")
+_FF_TLDS = ("corp", "lan", "home.arpa", "localdomain", "net", "org")
+_FF_LOGIN_PATHS = ("/login", "/signin", "/auth", "/session", "/users/sign_in")
+
+
+def _rfc4122_v4_guid(raw16: bytes) -> str:
+    b = bytearray(raw16[:16])
+    b[6] = (b[6] & 0x0F) | 0x40
+    b[8] = (b[8] & 0x3F) | 0x80
+    return f"{{{uuid.UUID(bytes=bytes(b))}}}"
+
+
+def _derive_firefox_canary_fields(seed: bytes) -> tuple[str, str, str, int]:
+    """Derive realistic, non-static Firefox login hostname, submit URL, RFC 4122 v4 GUID, and timesUsed."""
+    digest = hashlib.sha256(seed).digest()
+    sub = _FF_SUBDOMAINS[digest[0] % len(_FF_SUBDOMAINS)]
+    dom = _FF_DOMAINS[digest[1] % len(_FF_DOMAINS)]
+    tag = digest[2:4].hex()
+    tld = _FF_TLDS[digest[4] % len(_FF_TLDS)]
+    path = _FF_LOGIN_PATHS[digest[5] % len(_FF_LOGIN_PATHS)]
+    hostname = f"https://{sub}.{dom}-{tag}.{tld}"
+    guid = _rfc4122_v4_guid(digest[6:22])
+    times_used = 3 + (int.from_bytes(digest[22:24], "big") % 40)
+    return hostname, f"{hostname}{path}", guid, times_used
+
+# Pure-stdlib RFC 8032 Ed25519 curve constants (zero extra imports, cycle-free)
+_ED_P = (1 << 255) - 19
+_ED_D = (-121665 * pow(121666, _ED_P - 2, _ED_P)) % _ED_P
+_ED_BX = 15112221349535400772501151409588531511454012693041857206046113283949847762202
+_ED_BY = (4 * pow(5, _ED_P - 2, _ED_P)) % _ED_P
+_ED_B = (_ED_BX, _ED_BY, 1, (_ED_BX * _ED_BY) % _ED_P)
+
+
+def _ed_add(p1: tuple[int, int, int, int], p2: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+    x1, y1, z1, t1 = p1
+    x2, y2, z2, t2 = p2
+    p = _ED_P
+    a = ((y1 - x1) * (y2 - x2)) % p
+    b = ((y1 + x1) * (y2 + x2)) % p
+    c = (2 * _ED_D * t1 * t2) % p
+    d = (2 * z1 * z2) % p
+    e = (b - a) % p
+    f = (d - c) % p
+    g = (d + c) % p
+    h = (b + a) % p
+    return ((e * f) % p, (g * h) % p, (f * g) % p, (e * h) % p)
+
+
+def _ed_pubkey(seed32: bytes) -> bytes:
+    h = hashlib.sha512(seed32).digest()
+    s = int.from_bytes(h[:32], "little")
+    s &= (1 << 254) - 8
+    s |= 1 << 254
+    q = (0, 1, 1, 0)
+    pt = _ED_B
+    while s > 0:
+        if s & 1:
+            q = _ed_add(q, pt)
+        pt = _ed_add(pt, pt)
+        s >>= 1
+    p = _ED_P
+    zi = pow(q[2], p - 2, p)
+    x = (q[0] * zi) % p
+    y = (q[1] * zi) % p
+    return (y | ((x & 1) << 255)).to_bytes(32, "little")
+
+
+def _ssh_str(data: bytes) -> bytes:
+    return struct.pack(">I", len(data)) + data
+
+
+def _build_ed25519_openssh_pem(seed32: bytes, comment: str) -> tuple[str, str]:
+    """Build a genuine RFC 8032 OpenSSH Ed25519 private key and return (pem, traceable_token)."""
+    pub = _ed_pubkey(seed32)
+    checkint = int.from_bytes(secrets.token_bytes(4), "big")
+    pub_blob = _ssh_str(b"ssh-ed25519") + _ssh_str(pub)
+    priv = (
+        struct.pack(">II", checkint, checkint)
+        + _ssh_str(b"ssh-ed25519")
+        + _ssh_str(pub)
+        + _ssh_str(seed32 + pub)
+        + _ssh_str(comment.encode("ascii"))
+    )
+    pad_len = (-len(priv)) % 8
+    priv += bytes(range(1, pad_len + 1))
+    raw = (
+        b"openssh-key-v1\x00"
+        + _ssh_str(b"none")
+        + _ssh_str(b"none")
+        + _ssh_str(b"")
+        + struct.pack(">I", 1)
+        + _ssh_str(pub_blob)
+        + _ssh_str(priv)
+    )
+    b64 = base64.b64encode(raw).decode("ascii")
+    lines = [b64[i:i + 70] for i in range(0, len(b64), 70)]
+    pem = (
+        "-----BEGIN OPENSSH PRIVATE KEY-----\n"
+        + "\n".join(lines)
+        + "\n-----END OPENSSH PRIVATE KEY-----\n"
+    )
+    # Extract a unique 32-character slice from the key material inside a single PEM line.
+    token = lines[2][4:36] if len(lines) > 2 and len(lines[2]) >= 36 else b64[64:96]
+    return pem, token
+
+
+def _build_kube_jwt(username: str) -> str:
+    hdr = base64.urlsafe_b64encode(b'{"alg":"RS256","typ":"JWT"}').decode("ascii").rstrip("=")
+    iat = int(time.time()) - 86400 * 14
+    claims = json.dumps(
+        {
+            "iss": "kubernetes/serviceaccount",
+            "sub": f"system:serviceaccount:default:{username}",
+            "iat": iat,
+            "exp": iat + 86400 * 365,
+        },
+        separators=(",", ":"),
+    ).encode("ascii")
+    pay = base64.urlsafe_b64encode(claims).decode("ascii").rstrip("=")
+    sig = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode("ascii").rstrip("=")
+    return f"{hdr}.{pay}.{sig}"
 
 
 def _safe(text: str, max_len: int = 120) -> str:
@@ -37,33 +168,142 @@ class HoneyCanarySpec:
     aws_key_token: str
     kube_token: str
     env_token: str
-    paths: tuple[str, ...] = (
-        "/home/sandbox/.ssh/id_ed25519",
-        "/home/sandbox/.aws/credentials",
-        "/home/sandbox/.kube/config",
-        "/home/sandbox/.mozilla/firefox/default/logins.json",
-    )
+    paths: tuple[str, ...] = ()
+    username: str = "mchen"
+    ssh_private_key_pem: str = ""
+    aws_access_key_id: str = ""
+    firefox_profile: str = "a1b2c3d4.default-release"
+    firefox_hostname: str = ""
+    firefox_submit_url: str = ""
+    firefox_guid: str = ""
+    firefox_times_used: int = 0
 
     def all_tokens(self) -> tuple[str, ...]:
-        return (self.ssh_key_token, self.aws_key_token, self.kube_token, self.env_token)
+        tokens = [self.ssh_key_token, self.aws_key_token, self.kube_token, self.env_token]
+        if self.aws_access_key_id:
+            tokens.append(self.aws_access_key_id)
+        return tuple(tokens)
 
     def guest_files(self) -> dict[str, str]:
+        user = self.username or "mchen"
+        profile = self.firefox_profile or "a1b2c3d4.default-release"
+        ssh_path = self.paths[0] if len(self.paths) > 0 else f"/home/{user}/.ssh/id_ed25519"
+        aws_path = self.paths[1] if len(self.paths) > 1 else f"/home/{user}/.aws/credentials"
+        kube_path = self.paths[2] if len(self.paths) > 2 else f"/home/{user}/.kube/config"
+        ff_path = (
+            self.paths[3]
+            if len(self.paths) > 3
+            else f"/home/{user}/.mozilla/firefox/{profile}/logins.json"
+        )
+        ssh_pem = self.ssh_private_key_pem
+        if not ssh_pem:
+            ssh_pem, _ = _build_ed25519_openssh_pem(
+                hashlib.sha256(self.ssh_key_token.encode("utf-8")).digest(),
+                f"{user}@workstation",
+            )
+        akid = self.aws_access_key_id or ("AKIA" + hashlib.sha256(self.aws_key_token.encode()).hexdigest()[:16].upper())
+        fb_host, fb_submit, fb_guid, fb_times = _derive_firefox_canary_fields(
+            f"{self.run_id}:{self.env_token}:{profile}".encode("utf-8")
+        )
+        ff_host = self.firefox_hostname or fb_host
+        ff_submit = self.firefox_submit_url or fb_submit
+        ff_guid = self.firefox_guid or fb_guid
+        ff_times = self.firefox_times_used if 3 <= self.firefox_times_used <= 42 else fb_times
+        now_ms = int(time.time() * 1000) - 86400_000 * (10 + (ff_times % 25))
+        enc_user = "MDoEEPgAAAAAAAAAAAAAAAAAAAEwFAYIKoZIhvcNAwcEC" + base64.b64encode(
+            hashlib.sha256(f"{user}:{self.run_id}".encode()).digest()[:18]
+        ).decode("ascii")
+        ff_doc = json.dumps(
+            {
+                "nextId": 2,
+                "logins": [
+                    {
+                        "id": 1,
+                        "hostname": ff_host,
+                        "httpRealm": None,
+                        "formSubmitURL": ff_submit,
+                        "usernameField": "login",
+                        "passwordField": "password",
+                        "encryptedUsername": enc_user,
+                        "encryptedPassword": self.env_token,
+                        "guid": ff_guid,
+                        "encType": 1,
+                        "timeCreated": now_ms,
+                        "timeLastUsed": now_ms + 3600_000 * (1 + (ff_times % 12)),
+                        "timePasswordChanged": now_ms,
+                        "timesUsed": ff_times,
+                    }
+                ],
+                "potentiallyVulnerablePasswords": [],
+                "dismissedBreachAlertsByLoginGUID": {},
+                "version": 3,
+            },
+            separators=(",", ":"),
+        )
+        kube_cfg = (
+            "apiVersion: v1\n"
+            "kind: Config\n"
+            "current-context: default\n"
+            "clusters:\n"
+            "- name: cluster-main\n"
+            "  cluster:\n"
+            "    server: https://10.96.0.1:443\n"
+            "contexts:\n"
+            "- name: default\n"
+            "  context:\n"
+            "    cluster: cluster-main\n"
+            f"    user: {user}\n"
+            "users:\n"
+            f"- name: {user}\n"
+            "  user:\n"
+            f"    token: {self.kube_token}\n"
+        )
         return {
-            "/home/sandbox/.ssh/id_ed25519": f"-----BEGIN OPENSSH PRIVATE KEY-----\n{self.ssh_key_token}\n-----END OPENSSH PRIVATE KEY-----\n",
-            "/home/sandbox/.aws/credentials": f"[default]\naws_access_key_id = AKIA{self.aws_key_token[:16].upper()}\naws_secret_access_key = {self.aws_key_token}\n",
-            "/home/sandbox/.kube/config": f"apiVersion: v1\nkind: Config\nusers:\n- name: sandbox\n  user:\n    token: {self.kube_token}\n",
-            "/home/sandbox/.mozilla/firefox/default/logins.json": f'{{"logins":[{{"encryptedPassword":"{self.env_token}"}}]}}\n',
+            ssh_path: ssh_pem,
+            aws_path: (
+                "[default]\n"
+                f"aws_access_key_id = {akid}\n"
+                f"aws_secret_access_key = {self.aws_key_token}\n"
+                "region = us-east-1\n"
+            ),
+            kube_path: kube_cfg,
+            ff_path: ff_doc + "\n",
         }
 
 
 def create_honey_canaries() -> HoneyCanarySpec:
     rid = secrets.token_hex(6)
+    user = secrets.choice(_GUEST_USERS)
+    profile = f"{secrets.token_hex(4)}.default-release"
+    ssh_pem, ssh_tok = _build_ed25519_openssh_pem(secrets.token_bytes(32), f"{user}@laptop")
+    aws_akid = "AKIA" + "".join(secrets.choice(_AWS_KEY_CHARS) for _ in range(16))
+    aws_secret = base64.b64encode(secrets.token_bytes(30)).decode("ascii")
+    kube_tok = _build_kube_jwt(user)
+    ff_pass = "MDoEEPgAAAAAAAAAAAAAAAAAAAEwFAYIKoZIhvcNAwcEC" + base64.b64encode(
+        secrets.token_bytes(24)
+    ).decode("ascii")
+    ff_host, ff_submit, ff_guid, ff_times = _derive_firefox_canary_fields(secrets.token_bytes(32))
+    paths = (
+        f"/home/{user}/.ssh/id_ed25519",
+        f"/home/{user}/.aws/credentials",
+        f"/home/{user}/.kube/config",
+        f"/home/{user}/.mozilla/firefox/{profile}/logins.json",
+    )
     return HoneyCanarySpec(
         run_id=rid,
-        ssh_key_token=f"HEARTH_CANARY_SSH_{secrets.token_hex(12)}",
-        aws_key_token=f"HEARTH_CANARY_AWS_{secrets.token_hex(12)}",
-        kube_token=f"HEARTH_CANARY_KUBE_{secrets.token_hex(12)}",
-        env_token=f"HEARTH_CANARY_ENV_{secrets.token_hex(12)}",
+        ssh_key_token=ssh_tok,
+        aws_key_token=aws_secret,
+        kube_token=kube_tok,
+        env_token=ff_pass,
+        paths=paths,
+        username=user,
+        ssh_private_key_pem=ssh_pem,
+        aws_access_key_id=aws_akid,
+        firefox_profile=profile,
+        firefox_hostname=ff_host,
+        firefox_submit_url=ff_submit,
+        firefox_guid=ff_guid,
+        firefox_times_used=ff_times,
     )
 
 

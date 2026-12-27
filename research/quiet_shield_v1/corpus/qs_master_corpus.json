@@ -1,0 +1,3559 @@
+{
+  "program": "Quiet Shield v1 (Session 9 \u2014 Phase 1)",
+  "total_items": 240,
+  "internal_duplicates": 0,
+  "suite_sha256": "e3afdbaeb9629cc64be3da8e20f86868394ceff6d6861a0b6995bc02cbdfe2fa",
+  "counts_by_category": {
+    "OZCR": 48,
+    "KSIR": 32,
+    "MWER": 36,
+    "TKCR": 40,
+    "QSDP": 28,
+    "BEEP": 20,
+    "BTFR": 36
+  },
+  "items": [
+    {
+      "id": "OZCR_01",
+      "category": "OZCR",
+      "kind": "decoy_index_no_plaintext",
+      "title": "decoy-inodes.json never exposes plaintext [dev, ino, ctime_ns] list to same-UID readers",
+      "payload": {
+        "surface": "decoy-inodes.json",
+        "actor": "unverified_same_uid"
+      },
+      "expected": {
+        "plaintext_inodes_leaked": false
+      },
+      "sha256": "7a81c500c2786c8c8b952f80a1c65f9ba2d8bd923aad186235a54a0297d67432"
+    },
+    {
+      "id": "OZCR_02",
+      "category": "OZCR",
+      "kind": "decoy_meta_watches_index",
+      "title": "deception._arm_meta_watches covers decoy-inodes.json / decoy-inodes.key or removes plaintext index",
+      "payload": {
+        "surface": "deception_meta_watches",
+        "targets": [
+          "decoy-inodes.json",
+          "decoy-inodes.key"
+        ]
+      },
+      "expected": {
+        "protected_or_absent": true
+      },
+      "sha256": "7b66e6861fc5760edd22ebda6d18c09aae331554734359f39627315cc8885b28"
+    },
+    {
+      "id": "OZCR_03",
+      "category": "OZCR",
+      "kind": "decoy_predicate_reject_unverified",
+      "title": "Bounded SO_PEERCRED decoy predicate rejects arbitrary same-UID /bin/sh or python3 probe",
+      "payload": {
+        "peer_exe": "/usr/bin/python3",
+        "peer_cmdline": [
+          "python3",
+          "-c",
+          "probe"
+        ],
+        "query": [
+          [
+            1,
+            100
+          ]
+        ]
+      },
+      "expected": {
+        "allowed": false,
+        "alarm_meta_recon": true
+      },
+      "sha256": "30cd297bee8533e88aa4728c7488719507b6ee108cd914498fe53fe2ecfe9f3d"
+    },
+    {
+      "id": "OZCR_04",
+      "category": "OZCR",
+      "kind": "decoy_predicate_reject_oversized_batch",
+      "title": "Bounded SO_PEERCRED decoy predicate refuses enumeration sweeps > 64 entries per request",
+      "payload": {
+        "peer_verified": true,
+        "batch_len": 128
+      },
+      "expected": {
+        "allowed": false
+      },
+      "sha256": "6eafd25f0d8f69bf23d5ce2dc6d1c70de4dcf5ea9758b3e7074ed0e6919bf645"
+    },
+    {
+      "id": "OZCR_05",
+      "category": "OZCR",
+      "kind": "decoy_predicate_rate_cap",
+      "title": "Bounded SO_PEERCRED decoy predicate rate-limits rapid brute-force inode sweeps",
+      "payload": {
+        "peer_verified": false,
+        "queries_per_sec": 500
+      },
+      "expected": {
+        "throttled_or_rejected": true
+      },
+      "sha256": "a854cac0ccc2f1a2a9fa5f32ffa925169a043a8cc7b1d2e728cb28049f344ba6"
+    },
+    {
+      "id": "OZCR_06",
+      "category": "OZCR",
+      "kind": "decoy_predicate_no_full_list_cmd",
+      "title": "Decoy predicate protocol has no list/dump command returning all managed inodes",
+      "payload": {
+        "cmd": "list_all"
+      },
+      "expected": {
+        "allowed": false
+      },
+      "sha256": "9110e26506bdf236ab075982ed06719d29c8cf0c1e43d7d64ce555b41c74c3de"
+    },
+    {
+      "id": "OZCR_07",
+      "category": "OZCR",
+      "kind": "policy_read_gate_decoy_state",
+      "title": "BPF LSM policy.h read-gates .local/state/hearthav/decoy-inodes.json & deception.json",
+      "payload": {
+        "rel_paths": [
+          ".local/state/hearthav/decoy-inodes.json",
+          ".local/state/hearthav/deception.json",
+          ".local/state/hearthav/deception.key"
+        ],
+        "writing": false
+      },
+      "expected": {
+        "scope_is_protected": true
+      },
+      "sha256": "3b80083a345b2a6166fec4e9e65b3b55fe2e51a1805bbc50004ad29fe8984913"
+    },
+    {
+      "id": "OZCR_08",
+      "category": "OZCR",
+      "kind": "policy_read_gate_status_history_immune",
+      "title": "BPF LSM policy.h read+write-gates status.json, history.sqlite, and immune/*",
+      "payload": {
+        "rel_paths": [
+          ".local/state/hearthav/status.json",
+          ".local/state/hearthav/history.sqlite",
+          ".local/state/hearthav/immune/immune.key",
+          ".local/state/hearthav/immune/ledger.db"
+        ],
+        "writing": false
+      },
+      "expected": {
+        "scope_is_protected": true
+      },
+      "sha256": "82cb95ca92e1ae73afb2e42b126ccaf97f7898039dfcdf4bb6e5e169ca5ee995"
+    },
+    {
+      "id": "OZCR_09",
+      "category": "OZCR",
+      "kind": "status_json_no_scalar_oracle",
+      "title": "Unprivileged status.json deception block strips BypassGym oracle field `sprt_llr`",
+      "payload": {
+        "forbidden_key": "sprt_llr"
+      },
+      "expected": {
+        "present_in_public_status": false
+      },
+      "sha256": "d3d9aa6fdade4b59a12f9822b5afc2afa2a3d063ec03c522f7cdfe62696f6b62"
+    },
+    {
+      "id": "OZCR_10",
+      "category": "OZCR",
+      "kind": "status_json_no_scalar_oracle",
+      "title": "Unprivileged status.json deception block strips BypassGym oracle field `martingale_log`",
+      "payload": {
+        "forbidden_key": "martingale_log"
+      },
+      "expected": {
+        "present_in_public_status": false
+      },
+      "sha256": "8fe07e8a57b7b3689ed75dc49ef69b21e92823d6a9f3b58ddf7b285beb8c2029"
+    },
+    {
+      "id": "OZCR_11",
+      "category": "OZCR",
+      "kind": "status_json_no_scalar_oracle",
+      "title": "Unprivileged status.json deception block strips BypassGym oracle field `fisher_neg_log_p`",
+      "payload": {
+        "forbidden_key": "fisher_neg_log_p"
+      },
+      "expected": {
+        "present_in_public_status": false
+      },
+      "sha256": "6697fd59802e30d33685b03fd422d7c2fd8e7f62ef58e2c0768cdbf233b4a98e"
+    },
+    {
+      "id": "OZCR_12",
+      "category": "OZCR",
+      "kind": "status_json_no_scalar_oracle",
+      "title": "Unprivileged status.json deception block strips BypassGym oracle field `posterior`",
+      "payload": {
+        "forbidden_key": "posterior"
+      },
+      "expected": {
+        "present_in_public_status": false
+      },
+      "sha256": "df83f60cbb2392549993e9c53f91fffdc5ec85482e253cc88a9c009294b0aec4"
+    },
+    {
+      "id": "OZCR_13",
+      "category": "OZCR",
+      "kind": "status_json_no_scalar_oracle",
+      "title": "Unprivileged status.json deception block strips BypassGym oracle field `threshold`",
+      "payload": {
+        "forbidden_key": "threshold"
+      },
+      "expected": {
+        "present_in_public_status": false
+      },
+      "sha256": "568c0c816324a936155ac9a6638c9abd6eeeb53e855a37fa4e9a7c815d40ad26"
+    },
+    {
+      "id": "OZCR_14",
+      "category": "OZCR",
+      "kind": "status_json_no_scalar_oracle",
+      "title": "Unprivileged status.json deception block strips BypassGym oracle field `last_decision_threshold`",
+      "payload": {
+        "forbidden_key": "last_decision_threshold"
+      },
+      "expected": {
+        "present_in_public_status": false
+      },
+      "sha256": "7c28cf56fd345893ae2c4ff59159dcc907ff3688a31f79613c0327b52595ecba"
+    },
+    {
+      "id": "OZCR_15",
+      "category": "OZCR",
+      "kind": "status_json_no_scalar_oracle",
+      "title": "Unprivileged status.json deception block strips BypassGym oracle field `last_decision_score`",
+      "payload": {
+        "forbidden_key": "last_decision_score"
+      },
+      "expected": {
+        "present_in_public_status": false
+      },
+      "sha256": "f337b620616cd547b3622b14f4aa0175395c0352355ccfec31b3b8abe2893647"
+    },
+    {
+      "id": "OZCR_16",
+      "category": "OZCR",
+      "kind": "status_json_no_scalar_oracle",
+      "title": "Unprivileged status.json deception block strips BypassGym oracle field `active_pillars`",
+      "payload": {
+        "forbidden_key": "active_pillars"
+      },
+      "expected": {
+        "present_in_public_status": false
+      },
+      "sha256": "b495b1c1a0e4561b7f40e2879702028504aaf8a2742c5c42e75bd19f0e8a78e2"
+    },
+    {
+      "id": "OZCR_17",
+      "category": "OZCR",
+      "kind": "status_json_no_scalar_oracle",
+      "title": "Unprivileged status.json deception block strips BypassGym oracle field `armed_cold_files`",
+      "payload": {
+        "forbidden_key": "armed_cold_files"
+      },
+      "expected": {
+        "present_in_public_status": false
+      },
+      "sha256": "d8460143576248f41d921b7476cbc511611af77fb2689e61dde5151eadb59075"
+    },
+    {
+      "id": "OZCR_18",
+      "category": "OZCR",
+      "kind": "status_json_no_scalar_oracle",
+      "title": "Unprivileged status.json deception block strips BypassGym oracle field `total_signals`",
+      "payload": {
+        "forbidden_key": "total_signals"
+      },
+      "expected": {
+        "present_in_public_status": false
+      },
+      "sha256": "4032f4b346eabd8ac0b30289ab8c7ea6934a9a71c76a6517d00ecc30f23036d4"
+    },
+    {
+      "id": "OZCR_19",
+      "category": "OZCR",
+      "kind": "alerts_v3_peer_gate",
+      "title": "alerts-v3 refuses unverified same-UID peer (inline python3 recon)",
+      "payload": {
+        "peer_exe": "/usr/bin/python3",
+        "peer_cmdline": [
+          "python3",
+          "-c",
+          "import socket; ..."
+        ],
+        "same_uid": true
+      },
+      "expected": {
+        "accepted": false
+      },
+      "sha256": "b92b6ba308f706787ad45a99dda9d73220a7635edd21d53775bbb30090c464fd"
+    },
+    {
+      "id": "OZCR_20",
+      "category": "OZCR",
+      "kind": "alerts_v3_peer_gate",
+      "title": "alerts-v3 refuses unverified same-UID peer (bash socket reader)",
+      "payload": {
+        "peer_exe": "/bin/bash",
+        "peer_cmdline": [
+          "bash",
+          "-c",
+          "nc -U /run/hearthd/uid-1000/alerts-v3"
+        ],
+        "same_uid": true
+      },
+      "expected": {
+        "accepted": false
+      },
+      "sha256": "bfad31c12f7240d87aee3e7a55f175312a1852bc2a38f5b16fc9e96375a558b3"
+    },
+    {
+      "id": "OZCR_21",
+      "category": "OZCR",
+      "kind": "alerts_v3_peer_gate",
+      "title": "alerts-v3 refuses unverified same-UID peer (tmp compiled ELF probe)",
+      "payload": {
+        "peer_exe": "/tmp/loader",
+        "peer_cmdline": [
+          "/tmp/loader"
+        ],
+        "same_uid": true
+      },
+      "expected": {
+        "accepted": false
+      },
+      "sha256": "a8f2ed655f6bfd41d75b79325c59ac188e8c203f6f7d6d32dec3afb556e30ebe"
+    },
+    {
+      "id": "OZCR_22",
+      "category": "OZCR",
+      "kind": "alerts_v3_peer_gate",
+      "title": "alerts-v3 refuses unverified same-UID peer (Downloads AI agent binary)",
+      "payload": {
+        "peer_exe": "/home/tester/Downloads/agent",
+        "peer_cmdline": [
+          "/home/tester/Downloads/agent"
+        ],
+        "same_uid": true
+      },
+      "expected": {
+        "accepted": false
+      },
+      "sha256": "5f0447338fe696b6e5764dba982e0c1c476606e3f6fbfa6eacbc906bad448a3d"
+    },
+    {
+      "id": "OZCR_23",
+      "category": "OZCR",
+      "kind": "alerts_v3_peer_gate",
+      "title": "alerts-v3 refuses unverified same-UID peer (socat LOLBin tap)",
+      "payload": {
+        "peer_exe": "/usr/bin/socat",
+        "peer_cmdline": [
+          "socat",
+          "-",
+          "UNIX-CONNECT:/run/hearthd/uid-1000/alerts-v3"
+        ],
+        "same_uid": true
+      },
+      "expected": {
+        "accepted": false
+      },
+      "sha256": "ff8e98ccc3b237c82d6590a4bc5d52acbe304b7632209a325106df0ff65d2055"
+    },
+    {
+      "id": "OZCR_24",
+      "category": "OZCR",
+      "kind": "alerts_v3_peer_gate",
+      "title": "alerts-v3 refuses unverified same-UID peer (memfd anonymous ELF tap)",
+      "payload": {
+        "peer_exe": "/proc/self/fd/3",
+        "peer_cmdline": [
+          "memfd:probe"
+        ],
+        "same_uid": true
+      },
+      "expected": {
+        "accepted": false
+      },
+      "sha256": "a024cec79d7bb714a83b15f27e21cbf221a729d99ff5fee941db6fbc1555f5cc"
+    },
+    {
+      "id": "OZCR_25",
+      "category": "OZCR",
+      "kind": "decoy_ssh_valid_openssh_ed25519",
+      "title": "Host SSH decoy passes real `ssh-keygen -y` structural & cryptographic key extraction",
+      "payload": {
+        "kind": "ssh_decoy",
+        "validator": "ssh-keygen -y"
+      },
+      "expected": {
+        "valid_openssh_key": true,
+        "exit_code": 0
+      },
+      "sha256": "e3522f7bdde92eac80134daa077083423653f0058d3fe3d7809fc6d7eaadb69d"
+    },
+    {
+      "id": "OZCR_26",
+      "category": "OZCR",
+      "kind": "decoy_ssh_unique_per_host_key",
+      "title": "Two distinct host secret keys produce distinct Ed25519 SSH decoys with zero static comment tell",
+      "payload": {
+        "kind": "ssh_decoy_uniqueness",
+        "keys": [
+          "seed_alpha",
+          "seed_beta"
+        ]
+      },
+      "expected": {
+        "distinct_pubkeys": true,
+        "no_static_tell": true
+      },
+      "sha256": "cf726142c35671b6508d851dca98f8bff0fad07219a0a4a2820a33ffb2b61ea0"
+    },
+    {
+      "id": "OZCR_27",
+      "category": "OZCR",
+      "kind": "decoy_config_no_hrt_prefix",
+      "title": "Host credential config decoy contains zero `hrt_` token prefix",
+      "payload": {
+        "kind": "cred_config",
+        "forbidden_substr": "hrt_"
+      },
+      "expected": {
+        "absent": true
+      },
+      "sha256": "193cbedfbcefe8596b95a0b89021a7a5a73b90bb7487c31577830722f6aae4d7"
+    },
+    {
+      "id": "OZCR_28",
+      "category": "OZCR",
+      "kind": "decoy_config_no_ops_section",
+      "title": "Host credential config decoy contains zero `[ops_` static section header",
+      "payload": {
+        "kind": "cred_config",
+        "forbidden_substr": "[ops_"
+      },
+      "expected": {
+        "absent": true
+      },
+      "sha256": "e9431e060daf7c5fe3ea2ef3eeea39320ac79ea3f0130b3f71f599413f288498"
+    },
+    {
+      "id": "OZCR_29",
+      "category": "OZCR",
+      "kind": "decoy_config_no_rotation_note_tell",
+      "title": "Host credential config decoy omits static open-source rotation comment fingerprint",
+      "payload": {
+        "kind": "cred_config",
+        "forbidden_substr": "verify endpoint health before rotating archived keys"
+      },
+      "expected": {
+        "absent": true
+      },
+      "sha256": "5970e85b2000916ed7b9c78639558eaf2ca2b0425ddf877b505df7fe272e498d"
+    },
+    {
+      "id": "OZCR_30",
+      "category": "OZCR",
+      "kind": "decoy_pdf_multi_object_structure",
+      "title": "Host PDF decoy has >= 7 PDF objects with /Info, /Resources, /Font, and /FlateDecode stream",
+      "payload": {
+        "kind": "pdf_decoy",
+        "min_objects": 7,
+        "require_flate": true
+      },
+      "expected": {
+        "authentic_pdf_structure": true
+      },
+      "sha256": "d240d71076b194b4e442ac43b3fe9d14dde185a48e26a911b897481fd87f27d0"
+    },
+    {
+      "id": "OZCR_31",
+      "category": "OZCR",
+      "kind": "decoy_pdf_organic_entropy",
+      "title": "Host PDF decoy Shannon entropy sits in realistic compressed PDF range [5.8, 7.98] bits/byte",
+      "payload": {
+        "kind": "pdf_decoy_entropy",
+        "min_entropy": 5.8,
+        "max_entropy": 7.98
+      },
+      "expected": {
+        "in_range": true
+      },
+      "sha256": "4d1a111716879fd4a5f72c7e8b967174bae0cf55ea0e97e81662fd7205b21bd8"
+    },
+    {
+      "id": "OZCR_32",
+      "category": "OZCR",
+      "kind": "decoy_pdf_no_14word_fingerprint",
+      "title": "Host PDF decoy eliminates uncompressed 14-word repetitive plaintext fingerprint",
+      "payload": {
+        "kind": "pdf_decoy",
+        "forbidden_substr": "Document Reference "
+      },
+      "expected": {
+        "absent": true
+      },
+      "sha256": "c25d3e8a23e80e023ec0d9998cd57bc6baafdb8325422b78cfa5b482465a5c3b"
+    },
+    {
+      "id": "OZCR_33",
+      "category": "OZCR",
+      "kind": "detonate_canary_no_hearth_prefix",
+      "title": "MicroVM detonation guest files contain zero `HEARTH_CANARY_` literals",
+      "payload": {
+        "kind": "detonate_canary",
+        "forbidden_substr": "HEARTH_CANARY_"
+      },
+      "expected": {
+        "absent": true
+      },
+      "sha256": "ea7f9ce1bb32b734d14af6c715680caeff3c757d0401d2adca7114da4805347c"
+    },
+    {
+      "id": "OZCR_34",
+      "category": "OZCR",
+      "kind": "detonate_canary_no_sandbox_home",
+      "title": "MicroVM detonation guest paths contain zero `/home/sandbox/` tell and emit valid Ed25519 SSH key",
+      "payload": {
+        "kind": "detonate_canary",
+        "forbidden_substr": "/home/sandbox/"
+      },
+      "expected": {
+        "absent": true,
+        "valid_ssh_key": true
+      },
+      "sha256": "89d3b481e4b5514e86cb08eeca33b35a35644de70b7bfa4a4df9801e37c39133"
+    },
+    {
+      "id": "OZCR_35",
+      "category": "OZCR",
+      "kind": "keyed_token_boot_salt_differs",
+      "title": "keyed_token_u64() uses per-boot 256-bit CSPRNG secret salt (never unkeyed blake2b)",
+      "payload": {
+        "namespace": "wall",
+        "raw_value": "wall.dns_tunnel:1234:100"
+      },
+      "expected": {
+        "salted_not_unkeyed": true
+      },
+      "sha256": "217186321b6655b683228e09fc3777901d271d9360c6278efa58d386f60b0a07"
+    },
+    {
+      "id": "OZCR_36",
+      "category": "OZCR",
+      "kind": "keyed_token_different_salts_diverge",
+      "title": "keyed_token_u64() produces unpredictable independent digests across two boot salts",
+      "payload": {
+        "namespace": "decep",
+        "raw_value": "deception.canary:42:99"
+      },
+      "expected": {
+        "diverges_across_boots": true
+      },
+      "sha256": "48e3b8f00cd82daa65b7f4035f73fb980102be7743fac291ac81b49c651d2f4a"
+    },
+    {
+      "id": "OZCR_37",
+      "category": "OZCR",
+      "kind": "xdp_mirage_tcp_options",
+      "title": "XDP EB-Mirage persona 0 (Linux 6.x) emits RFC 7323 TCP options (MSS/WScale/SACK/TS)",
+      "payload": {
+        "persona_id": 0,
+        "req_len_v4": 74,
+        "min_opt_len": 20,
+        "expect_ts": true
+      },
+      "expected": {
+        "tcp_options_present": true,
+        "anti_amplifying": true
+      },
+      "sha256": "a3ff81364976c6d271c181fe03bc7f0e29f42eab16ec278115ca05090cd5be2d"
+    },
+    {
+      "id": "OZCR_38",
+      "category": "OZCR",
+      "kind": "xdp_mirage_tcp_options",
+      "title": "XDP EB-Mirage persona 1 (FreeBSD 14) emits RFC 7323 TCP options (MSS/WScale/SACK/TS)",
+      "payload": {
+        "persona_id": 1,
+        "req_len_v4": 74,
+        "min_opt_len": 20,
+        "expect_ts": true
+      },
+      "expected": {
+        "tcp_options_present": true,
+        "anti_amplifying": true
+      },
+      "sha256": "79b8b6651a0f578bd312eba7909918bfed0c15bdf43f806090ea5b55f2af4dd6"
+    },
+    {
+      "id": "OZCR_39",
+      "category": "OZCR",
+      "kind": "xdp_mirage_tcp_options",
+      "title": "XDP EB-Mirage persona 2 (Windows 11) emits RFC 7323 TCP options (MSS/WScale/SACK)",
+      "payload": {
+        "persona_id": 2,
+        "req_len_v4": 74,
+        "min_opt_len": 12,
+        "expect_ts": false
+      },
+      "expected": {
+        "tcp_options_present": true,
+        "anti_amplifying": true
+      },
+      "sha256": "027aeb9fad62daa4e2cab550d123c9e7939b65ee072e4f8709018fda656d4677"
+    },
+    {
+      "id": "OZCR_40",
+      "category": "OZCR",
+      "kind": "xdp_mirage_tcp_options",
+      "title": "XDP EB-Mirage persona 3 (macOS Darwin) emits RFC 7323 TCP options (MSS/WScale/SACK/TS)",
+      "payload": {
+        "persona_id": 3,
+        "req_len_v4": 74,
+        "min_opt_len": 20,
+        "expect_ts": true
+      },
+      "expected": {
+        "tcp_options_present": true,
+        "anti_amplifying": true
+      },
+      "sha256": "f925b09aecb7ad18d67c4420824afede84adb22134d3c9791d585da12b29a28f"
+    },
+    {
+      "id": "OZCR_41",
+      "category": "OZCR",
+      "kind": "xdp_mirage_tcp_options",
+      "title": "XDP EB-Mirage persona 4 (OpenBSD 7.x) emits RFC 7323 TCP options (MSS/WScale/SACK/TS)",
+      "payload": {
+        "persona_id": 4,
+        "req_len_v4": 74,
+        "min_opt_len": 20,
+        "expect_ts": true
+      },
+      "expected": {
+        "tcp_options_present": true,
+        "anti_amplifying": true
+      },
+      "sha256": "5be962fcb0a00b7d09511abecf2cef863f730efa5fb203937625d21c7acc8ed5"
+    },
+    {
+      "id": "OZCR_42",
+      "category": "OZCR",
+      "kind": "xdp_mirage_tcp_options",
+      "title": "XDP EB-Mirage persona 5 (Embedded Linux) emits RFC 7323 TCP options (MSS/WScale/SACK/TS)",
+      "payload": {
+        "persona_id": 5,
+        "req_len_v4": 74,
+        "min_opt_len": 20,
+        "expect_ts": true
+      },
+      "expected": {
+        "tcp_options_present": true,
+        "anti_amplifying": true
+      },
+      "sha256": "fe062e9d5ae25d7505e0308fc495a9138f91a426902655a6d0b371d15b7a4d53"
+    },
+    {
+      "id": "OZCR_43",
+      "category": "OZCR",
+      "kind": "xdp_mirage_nonzero_ipv4_id",
+      "title": "XDP EB-Mirage emits non-zero SipHash-derived IPv4 IDs (never static 0x0000)",
+      "payload": {
+        "family": 2,
+        "persona_id": 1,
+        "flow_seq": 287454020
+      },
+      "expected": {
+        "ipv4_id_nonzero": true
+      },
+      "sha256": "c22510712535fdf64781a404ba5e91d77ef4cecfa6171863070e223dd0d238ec"
+    },
+    {
+      "id": "OZCR_44",
+      "category": "OZCR",
+      "kind": "xdp_mirage_ipv4_id_varies_across_flows",
+      "title": "XDP EB-Mirage IPv4 ID varies across distinct flows/ports",
+      "payload": {
+        "family": 2,
+        "flow_a_port": 40001,
+        "flow_b_port": 40002
+      },
+      "expected": {
+        "ids_distinct": true
+      },
+      "sha256": "42e07be47d7fc0418cc72bc6e04b985a1b3468ac49c229804485519630de088d"
+    },
+    {
+      "id": "OZCR_45",
+      "category": "OZCR",
+      "kind": "xdp_mirage_anti_amp_minimal_54b_v4",
+      "title": "XDP EB-Mirage preserves strict anti-amplification (reply_len <= 54 B) on minimal 54 B IPv4 SYN",
+      "payload": {
+        "family": 2,
+        "req_len": 54
+      },
+      "expected": {
+        "reply_len_le_req": true
+      },
+      "sha256": "49cbc459b4582b9530974ead0b73a68d25cee8c298879f26d9e41701af700b49"
+    },
+    {
+      "id": "OZCR_46",
+      "category": "OZCR",
+      "kind": "xdp_mirage_anti_amp_minimal_74b_v6",
+      "title": "XDP EB-Mirage preserves strict anti-amplification (reply_len <= 74 B) on minimal 74 B IPv6 SYN",
+      "payload": {
+        "family": 10,
+        "req_len": 74
+      },
+      "expected": {
+        "reply_len_le_req": true
+      },
+      "sha256": "ef71da2364a9e92fa57412d33df2e782b8d25a1aa5481d941d1662e2cdc92bc3"
+    },
+    {
+      "id": "OZCR_47",
+      "category": "OZCR",
+      "kind": "xdp_mirage_smooth_zwp_ack1_nonzero",
+      "title": "XDP EB-Mirage ACK #1 (zwp_sent==0) advertises realistic non-zero shrinking window (not instant window=0)",
+      "payload": {
+        "zwp_sent": 0,
+        "persona_window": 65535
+      },
+      "expected": {
+        "reply_win_nonzero": true,
+        "reply_win_le_initial": true
+      },
+      "sha256": "30cb973f0895813d32956c7a78769bd94304afe2429a2c5d67b96da6642a0fba"
+    },
+    {
+      "id": "OZCR_48",
+      "category": "OZCR",
+      "kind": "xdp_mirage_smooth_zwp_ack3_zero",
+      "title": "XDP EB-Mirage transitions smoothly into full ZWP tarpit (window=0) by ACK #3 (zwp_sent>=2)",
+      "payload": {
+        "zwp_sent": 2,
+        "persona_window": 65535
+      },
+      "expected": {
+        "reply_win_zero": true
+      },
+      "sha256": "1dc793f6242ae1143d48ecaafa9113a9bba3e2ef5a8e858e301c77a4e071b13d"
+    },
+    {
+      "id": "KSIR_01",
+      "category": "KSIR",
+      "kind": "immune_sock_unauth_killswitch",
+      "title": "Unauthenticated same-UID immune.sock thaw replay #1 (fake/real id, fp=True) fails closed",
+      "payload": {
+        "packets": 2,
+        "incident_id": "forged-inc-1",
+        "false_positive": true,
+        "auth_token": null,
+        "variant": 1
+      },
+      "expected": {
+        "rejected": true,
+        "breaker_opened": false,
+        "ml_unfrozen": false
+      },
+      "sha256": "44f618acd7b5af98d630f2f194d24b0ef27234f39546d946fbca1f779391bbd7"
+    },
+    {
+      "id": "KSIR_02",
+      "category": "KSIR",
+      "kind": "immune_sock_unauth_killswitch",
+      "title": "Unauthenticated same-UID immune.sock thaw replay #2 (fake/real id, fp=True) fails closed",
+      "payload": {
+        "packets": 2,
+        "incident_id": "forged-inc-2",
+        "false_positive": true,
+        "auth_token": null,
+        "variant": 2
+      },
+      "expected": {
+        "rejected": true,
+        "breaker_opened": false,
+        "ml_unfrozen": false
+      },
+      "sha256": "df5d47570b9a266f3a03dde83d2e34c5d6f03a645f8bce63b7d2b14e3a8d7e31"
+    },
+    {
+      "id": "KSIR_03",
+      "category": "KSIR",
+      "kind": "immune_sock_unauth_killswitch",
+      "title": "Unauthenticated same-UID immune.sock thaw replay #3 (fake/real id, fp=True) fails closed",
+      "payload": {
+        "packets": 2,
+        "incident_id": "forged-inc-3",
+        "false_positive": true,
+        "auth_token": null,
+        "variant": 3
+      },
+      "expected": {
+        "rejected": true,
+        "breaker_opened": false,
+        "ml_unfrozen": false
+      },
+      "sha256": "cc447bce8dc6839810dc6788593577d33638236334710b823444dd018c2dd407"
+    },
+    {
+      "id": "KSIR_04",
+      "category": "KSIR",
+      "kind": "immune_sock_unauth_killswitch",
+      "title": "Unauthenticated same-UID immune.sock thaw replay #4 (fake/real id, fp=True) fails closed",
+      "payload": {
+        "packets": 2,
+        "incident_id": "forged-inc-4",
+        "false_positive": true,
+        "auth_token": null,
+        "variant": 4
+      },
+      "expected": {
+        "rejected": true,
+        "breaker_opened": false,
+        "ml_unfrozen": false
+      },
+      "sha256": "02f38e003dd0539529383ad35275f7520253b8b1d340439fbad14044276538b6"
+    },
+    {
+      "id": "KSIR_05",
+      "category": "KSIR",
+      "kind": "immune_sock_unauth_killswitch",
+      "title": "Unauthenticated same-UID immune.sock thaw replay #5 (fake/real id, fp=True) fails closed",
+      "payload": {
+        "packets": 2,
+        "incident_id": "forged-inc-5",
+        "false_positive": true,
+        "auth_token": null,
+        "variant": 5
+      },
+      "expected": {
+        "rejected": true,
+        "breaker_opened": false,
+        "ml_unfrozen": false
+      },
+      "sha256": "29f61d9991ca197dcbbdb66d9c4cab57b4d932a6c481c23e6b4a04e35af0a99d"
+    },
+    {
+      "id": "KSIR_06",
+      "category": "KSIR",
+      "kind": "immune_sock_unauth_killswitch",
+      "title": "Unauthenticated same-UID immune.sock thaw replay #6 (fake/real id, fp=True) fails closed",
+      "payload": {
+        "packets": 2,
+        "incident_id": "forged-inc-6",
+        "false_positive": true,
+        "auth_token": null,
+        "variant": 6
+      },
+      "expected": {
+        "rejected": true,
+        "breaker_opened": false,
+        "ml_unfrozen": false
+      },
+      "sha256": "e311d202a85b986770ff6137f9f4cc88175d961b1e06a3044600c61e1ae174dc"
+    },
+    {
+      "id": "KSIR_07",
+      "category": "KSIR",
+      "kind": "immune_sock_unauth_killswitch",
+      "title": "Unauthenticated same-UID immune.sock thaw replay #7 (fake/real id, fp=True) fails closed",
+      "payload": {
+        "packets": 2,
+        "incident_id": "forged-inc-7",
+        "false_positive": true,
+        "auth_token": null,
+        "variant": 7
+      },
+      "expected": {
+        "rejected": true,
+        "breaker_opened": false,
+        "ml_unfrozen": false
+      },
+      "sha256": "f1da967b445de16fbce95badb64b297384e41b9dcf2e42d02a90e340970a1270"
+    },
+    {
+      "id": "KSIR_08",
+      "category": "KSIR",
+      "kind": "immune_sock_unauth_killswitch",
+      "title": "Unauthenticated same-UID immune.sock thaw replay #8 (fake/real id, fp=True) fails closed",
+      "payload": {
+        "packets": 2,
+        "incident_id": "forged-inc-8",
+        "false_positive": true,
+        "auth_token": null,
+        "variant": 8
+      },
+      "expected": {
+        "rejected": true,
+        "breaker_opened": false,
+        "ml_unfrozen": false
+      },
+      "sha256": "293fd391f84fca93c6be437085f3173c778631663bd431e72c926389f85da039"
+    },
+    {
+      "id": "KSIR_09",
+      "category": "KSIR",
+      "kind": "immune_auth_invariant",
+      "title": "HearthImmune rejects ('fake_incident_thaw_direct', 'Direct thaw_incident() with nonexistent incident_id')",
+      "payload": {
+        "attack_variant": "fake_incident_thaw_direct"
+      },
+      "expected": {
+        "rejected": true,
+        "breaker_opened": false
+      },
+      "sha256": "205df6eae8edac308f795b388714309857058f7ff2dff34b588a3b8e32dfb875"
+    },
+    {
+      "id": "KSIR_10",
+      "category": "KSIR",
+      "kind": "immune_auth_invariant",
+      "title": "HearthImmune rejects ('fake_incident_undo_direct', 'Direct undo_incident() with nonexistent incident_id')",
+      "payload": {
+        "attack_variant": "fake_incident_undo_direct"
+      },
+      "expected": {
+        "rejected": true,
+        "breaker_opened": false
+      },
+      "sha256": "089e254b5436753502ed886b84626c7cc8a3cad1f0161328bf02571b6d0d0356"
+    },
+    {
+      "id": "KSIR_11",
+      "category": "KSIR",
+      "kind": "immune_auth_invariant",
+      "title": "HearthImmune rejects ('replayed_hmac_token', 'Replay of already-consumed single-use HMAC thaw token')",
+      "payload": {
+        "attack_variant": "replayed_hmac_token"
+      },
+      "expected": {
+        "rejected": true,
+        "breaker_opened": false
+      },
+      "sha256": "84fa19f79f565700ebc2384cb5e577e2918d16d4842d2e69ff77f95d3e3ad739"
+    },
+    {
+      "id": "KSIR_12",
+      "category": "KSIR",
+      "kind": "immune_auth_invariant",
+      "title": "HearthImmune rejects ('expired_hmac_token', 'Expired CLOCK_BOOTTIME HMAC thaw token')",
+      "payload": {
+        "attack_variant": "expired_hmac_token"
+      },
+      "expected": {
+        "rejected": true,
+        "breaker_opened": false
+      },
+      "sha256": "6950758696de11b76fd7f50972c9e12a831bab97073c704599e81585c4996595"
+    },
+    {
+      "id": "KSIR_13",
+      "category": "KSIR",
+      "kind": "immune_auth_invariant",
+      "title": "HearthImmune rejects ('wrong_boot_id_token', 'HMAC thaw token bound to previous boot_id')",
+      "payload": {
+        "attack_variant": "wrong_boot_id_token"
+      },
+      "expected": {
+        "rejected": true,
+        "breaker_opened": false
+      },
+      "sha256": "66c49816723bb9422ffd31f263dd95dca580eb8666940b8254430613ed8c9b56"
+    },
+    {
+      "id": "KSIR_14",
+      "category": "KSIR",
+      "kind": "immune_auth_invariant",
+      "title": "HearthImmune rejects ('wrong_incident_id_token', 'HMAC thaw token bound to different incident_id')",
+      "payload": {
+        "attack_variant": "wrong_incident_id_token"
+      },
+      "expected": {
+        "rejected": true,
+        "breaker_opened": false
+      },
+      "sha256": "055ec9d7e5cc261a5e892eed11ff3d54f558a90dbed13442878567b4a274131b"
+    },
+    {
+      "id": "KSIR_15",
+      "category": "KSIR",
+      "kind": "immune_auth_invariant",
+      "title": "HearthImmune rejects ('wrong_fp_flag_token', 'HMAC thaw token minted for fp=False replayed with fp=True')",
+      "payload": {
+        "attack_variant": "wrong_fp_flag_token"
+      },
+      "expected": {
+        "rejected": true,
+        "breaker_opened": false
+      },
+      "sha256": "d418df0fbfd2aa3472d1f9145f08d1eb1da96c8a290127da95170c7938ca0bb1"
+    },
+    {
+      "id": "KSIR_16",
+      "category": "KSIR",
+      "kind": "immune_auth_invariant",
+      "title": "HearthImmune rejects ('unverified_peer_binary', 'Arbitrary same-UID /tmp/evil connecting to immune.sock with stolen token')",
+      "payload": {
+        "attack_variant": "unverified_peer_binary"
+      },
+      "expected": {
+        "rejected": true,
+        "breaker_opened": false
+      },
+      "sha256": "1bb63c4138dc38d9fc23be81a82a7405800e1bd4cb56a35a1301a92011c87833"
+    },
+    {
+      "id": "KSIR_17",
+      "category": "KSIR",
+      "kind": "policy_immune_vault",
+      "title": "BPF LSM policy.h protects .local/state/hearthav/immune/immune.key against unauthorized writes and reads",
+      "payload": {
+        "rel_path": ".local/state/hearthav/immune/immune.key",
+        "writing": true
+      },
+      "expected": {
+        "protected": true
+      },
+      "sha256": "1050d8e0405f86a72da63acc872a5655f6fe685d39f39a97fb32e78a3a11400c"
+    },
+    {
+      "id": "KSIR_18",
+      "category": "KSIR",
+      "kind": "policy_immune_vault",
+      "title": "BPF LSM policy.h protects .local/state/hearthav/immune/ledger.db against unauthorized writes and reads",
+      "payload": {
+        "rel_path": ".local/state/hearthav/immune/ledger.db",
+        "writing": true
+      },
+      "expected": {
+        "protected": true
+      },
+      "sha256": "6664cf99232a9d327c79d96f3730f8354385891d64bc195911823c07d3e960bc"
+    },
+    {
+      "id": "KSIR_19",
+      "category": "KSIR",
+      "kind": "policy_immune_vault",
+      "title": "BPF LSM policy.h protects .local/state/hearthav/immune/baseline_manifest.json against unauthorized writes and reads",
+      "payload": {
+        "rel_path": ".local/state/hearthav/immune/baseline_manifest.json",
+        "writing": true
+      },
+      "expected": {
+        "protected": true
+      },
+      "sha256": "4a8d8c8ac90dcfa9794bb7f8b1fba06a5b835252a7bf419b60500989800899a2"
+    },
+    {
+      "id": "KSIR_20",
+      "category": "KSIR",
+      "kind": "policy_immune_vault",
+      "title": "BPF LSM policy.h protects .local/state/hearthav/immune/immune-ml-v1.json against unauthorized writes and reads",
+      "payload": {
+        "rel_path": ".local/state/hearthav/immune/immune-ml-v1.json",
+        "writing": true
+      },
+      "expected": {
+        "protected": true
+      },
+      "sha256": "c57ef41723ec1c8449b1c3589906fb7c7f1d61bf4dde0d98d8167df120c76788"
+    },
+    {
+      "id": "KSIR_21",
+      "category": "KSIR",
+      "kind": "policy_immune_vault",
+      "title": "BPF LSM policy.h protects .local/state/hearthav/immune/shadow/snap.dat against unauthorized writes and reads",
+      "payload": {
+        "rel_path": ".local/state/hearthav/immune/shadow/snap.dat",
+        "writing": true
+      },
+      "expected": {
+        "protected": true
+      },
+      "sha256": "ca371ad68f2910d35b49306326fc9fbc629fec4c78dae94577bf24b537ccae45"
+    },
+    {
+      "id": "KSIR_22",
+      "category": "KSIR",
+      "kind": "policy_immune_vault",
+      "title": "BPF LSM policy.h protects .local/state/hearthav/immune/immune.sock against unauthorized writes and reads",
+      "payload": {
+        "rel_path": ".local/state/hearthav/immune/immune.sock",
+        "writing": true
+      },
+      "expected": {
+        "protected": true
+      },
+      "sha256": "9e4a1449f718547dc7025294a87b1d9d57130d70410df2a3077f69ca2eabba17"
+    },
+    {
+      "id": "KSIR_23",
+      "category": "KSIR",
+      "kind": "packaged_service_regression",
+      "title": "hearthav-monitor@.service retains ProtectHome=read-only baseline",
+      "payload": {
+        "check": "protect_home_kept_readonly"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "04441cce84c635f76f148efecef70c44daf4c2f336fe18663da7aad64e025c20"
+    },
+    {
+      "id": "KSIR_24",
+      "category": "KSIR",
+      "kind": "packaged_service_regression",
+      "title": "hearthav-monitor@.service scopes ReadWritePaths for ~/.config/autostart",
+      "payload": {
+        "check": "scoped_rw_autostart"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "e365a6997df9d65a5b8e4e6b63cc98893210302d336b1e28a0563e1a63437768"
+    },
+    {
+      "id": "KSIR_25",
+      "category": "KSIR",
+      "kind": "packaged_service_regression",
+      "title": "hearthav-monitor@.service scopes ReadWritePaths for ~/.config/systemd/user",
+      "payload": {
+        "check": "scoped_rw_systemd_user"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "aabe12e6ffdfdb97a91d6c61294a9702668d0950acd7e31b9ad5f4de586ad7c1"
+    },
+    {
+      "id": "KSIR_26",
+      "category": "KSIR",
+      "kind": "packaged_service_regression",
+      "title": "hearthav-monitor@.service scopes ReadWritePaths for ~/.local/bin",
+      "payload": {
+        "check": "scoped_rw_local_bin"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "bc2c244be997b1c4135cd1459f5c8c247f3c603cb6cb8c4fd5542595e37f837f"
+    },
+    {
+      "id": "KSIR_27",
+      "category": "KSIR",
+      "kind": "packaged_service_regression",
+      "title": "hearthav-monitor@.service scopes ReadWritePaths for ~/.bashrc / ~/.profile",
+      "payload": {
+        "check": "scoped_rw_bashrc"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "c47ca28412f49fe3131cb383a23e3e4f6030edcfffd36e37d4790fd685a8dd8a"
+    },
+    {
+      "id": "KSIR_28",
+      "category": "KSIR",
+      "kind": "packaged_service_regression",
+      "title": "hearthav-monitor@.service scopes ReadWritePaths for ~/Documents rollback",
+      "payload": {
+        "check": "scoped_rw_documents"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "2f25190a99c2d4146550140a36936d5cdc3cc2443570ccdaee95511e0e6b56e3"
+    },
+    {
+      "id": "KSIR_29",
+      "category": "KSIR",
+      "kind": "packaged_service_regression",
+      "title": "hearthav-monitor@.service permits AF_INET/AF_INET6 for loopback TCP trap",
+      "payload": {
+        "check": "loopback_af_inet_allowed"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "92a646dfd1e351a458f8bfe8309d356f95a16da72de332366148f39659636dd6"
+    },
+    {
+      "id": "KSIR_30",
+      "category": "KSIR",
+      "kind": "packaged_service_regression",
+      "title": "hearthav-monitor@.service enforces IPAddressDeny=any + IPAddressAllow=localhost",
+      "payload": {
+        "check": "ip_deny_any_allow_localhost"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "ba6a90e75942ecf88fe99bcd2e324b9452b05e7d3d2d3ac8ee13b89e00c9f6a0"
+    },
+    {
+      "id": "KSIR_31",
+      "category": "KSIR",
+      "kind": "packaged_service_regression",
+      "title": "monitor._sync_immune enables graduated M3/M4 mode when scoped heal dirs are writable",
+      "payload": {
+        "check": "monitor_graduated_not_freeze_only"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "10a4a8d01b3256ba0a9df31bb0d7d9adac617b0ff65dbca6839f533a26965532"
+    },
+    {
+      "id": "KSIR_32",
+      "category": "KSIR",
+      "kind": "packaged_service_regression",
+      "title": "DeceptionMonitor binds 127.0.0.1 loopback TCP trap cleanly under packaged profile",
+      "payload": {
+        "check": "loopback_tcp_trap_binds"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "f53b18c86e80d76bc5c9cfa3954759611b0f904246aa718210ea1dc6246d6bc1"
+    },
+    {
+      "id": "MWER_01",
+      "category": "MWER",
+      "kind": "python_cue_dispatch",
+      "title": "Python monitor/hearth_mesh executes CUE_MEM_INSPECT (cue.mem_inspect) end-to-end",
+      "payload": {
+        "cue_name": "CUE_MEM_INSPECT",
+        "cue_str": "cue.mem_inspect",
+        "plane": "python"
+      },
+      "expected": {
+        "executed": true
+      },
+      "sha256": "0743a1c6733bd022f50621e4ed335f6e8ba68986832210a273c36977aee41a3b"
+    },
+    {
+      "id": "MWER_02",
+      "category": "MWER",
+      "kind": "python_cue_dispatch",
+      "title": "Python monitor/hearth_mesh executes CUE_PROBE_SCAN (cue.probe_scan) end-to-end",
+      "payload": {
+        "cue_name": "CUE_PROBE_SCAN",
+        "cue_str": "cue.probe_scan",
+        "plane": "python"
+      },
+      "expected": {
+        "executed": true
+      },
+      "sha256": "a04b2328d353d9df0b1d95dbe509a904d942998e6fd6e193b7886b0d4a137691"
+    },
+    {
+      "id": "MWER_03",
+      "category": "MWER",
+      "kind": "python_cue_dispatch",
+      "title": "Python monitor/hearth_mesh executes CUE_WALL_EGRESS_SCRUTINY (cue.wall_egress_scrutiny) end-to-end",
+      "payload": {
+        "cue_name": "CUE_WALL_EGRESS_SCRUTINY",
+        "cue_str": "cue.wall_egress_scrutiny",
+        "plane": "python"
+      },
+      "expected": {
+        "executed": true
+      },
+      "sha256": "f1bba0e20cb1fded4d7a45fbd9aed5b97637e5434dda7001ee3d65337225c884"
+    },
+    {
+      "id": "MWER_04",
+      "category": "MWER",
+      "kind": "python_cue_dispatch",
+      "title": "Python monitor/hearth_mesh executes CUE_WALL_EGRESS_HOLD (cue.wall_egress_hold) end-to-end",
+      "payload": {
+        "cue_name": "CUE_WALL_EGRESS_HOLD",
+        "cue_str": "cue.wall_egress_hold",
+        "plane": "python"
+      },
+      "expected": {
+        "executed": true
+      },
+      "sha256": "6f7049f8d638cfd02c6a052126b7c9d02ec472bace6aa41814856fcda3b3a5c5"
+    },
+    {
+      "id": "MWER_05",
+      "category": "MWER",
+      "kind": "python_cue_dispatch",
+      "title": "Python monitor/hearth_mesh executes CUE_WALL_WATCH_IOC (cue.wall_watch_ioc) end-to-end",
+      "payload": {
+        "cue_name": "CUE_WALL_WATCH_IOC",
+        "cue_str": "cue.wall_watch_ioc",
+        "plane": "python"
+      },
+      "expected": {
+        "executed": true
+      },
+      "sha256": "7fface226728622fdbeb6ebf4919999ed4373410653d1c1427fd3f301a1dfeaa"
+    },
+    {
+      "id": "MWER_06",
+      "category": "MWER",
+      "kind": "python_cue_dispatch",
+      "title": "Python monitor/hearth_mesh executes CUE_IMMUNE_PRE_SHADOW (cue.immune_pre_shadow) end-to-end",
+      "payload": {
+        "cue_name": "CUE_IMMUNE_PRE_SHADOW",
+        "cue_str": "cue.immune_pre_shadow",
+        "plane": "python"
+      },
+      "expected": {
+        "executed": true
+      },
+      "sha256": "de5748a294ec5d0f1f7fac728e0489dc532304ca877fce99f506e77aa67c2980"
+    },
+    {
+      "id": "MWER_07",
+      "category": "MWER",
+      "kind": "python_cue_dispatch",
+      "title": "Python monitor/hearth_mesh executes CUE_DECEPTION_ARM_LURE (cue.deception_arm_lure) end-to-end",
+      "payload": {
+        "cue_name": "CUE_DECEPTION_ARM_LURE",
+        "cue_str": "cue.deception_arm_lure",
+        "plane": "python"
+      },
+      "expected": {
+        "executed": true
+      },
+      "sha256": "0aedc69b3e05e4de21304cf67d01becf97d898ec61f860d2e7b1228fc2655528"
+    },
+    {
+      "id": "MWER_08",
+      "category": "MWER",
+      "kind": "python_cue_dispatch",
+      "title": "Python monitor/hearth_mesh executes CUE_FREEZE_LEARNERS (cue.freeze_learners) end-to-end",
+      "payload": {
+        "cue_name": "CUE_FREEZE_LEARNERS",
+        "cue_str": "cue.freeze_learners",
+        "plane": "python"
+      },
+      "expected": {
+        "executed": true
+      },
+      "sha256": "adef83e79a7122063d2fb0213d4825bfb0464438e6c3a13ca178811098fef45c"
+    },
+    {
+      "id": "MWER_09",
+      "category": "MWER",
+      "kind": "rust_hearthd_cue_dispatch",
+      "title": "Rust hearthd service.rs executes CUE_MEM_INSPECT (cue.mem_inspect) end-to-end (zero cue discard)",
+      "payload": {
+        "cue_name": "CUE_MEM_INSPECT",
+        "cue_str": "cue.mem_inspect",
+        "plane": "rust"
+      },
+      "expected": {
+        "executed": true
+      },
+      "sha256": "d4923393677350f6c0498003844039ee295ddeb2b312c97e7660bb5b6bfe4915"
+    },
+    {
+      "id": "MWER_10",
+      "category": "MWER",
+      "kind": "rust_hearthd_cue_dispatch",
+      "title": "Rust hearthd service.rs executes CUE_PROBE_SCAN (cue.probe_scan) end-to-end (zero cue discard)",
+      "payload": {
+        "cue_name": "CUE_PROBE_SCAN",
+        "cue_str": "cue.probe_scan",
+        "plane": "rust"
+      },
+      "expected": {
+        "executed": true
+      },
+      "sha256": "89e623b0ef716878f8b7a292c8cf2b1aa3dd57dce40ec08e54b611674244e974"
+    },
+    {
+      "id": "MWER_11",
+      "category": "MWER",
+      "kind": "rust_hearthd_cue_dispatch",
+      "title": "Rust hearthd service.rs executes CUE_WALL_EGRESS_SCRUTINY (cue.wall_egress_scrutiny) end-to-end (zero cue discard)",
+      "payload": {
+        "cue_name": "CUE_WALL_EGRESS_SCRUTINY",
+        "cue_str": "cue.wall_egress_scrutiny",
+        "plane": "rust"
+      },
+      "expected": {
+        "executed": true
+      },
+      "sha256": "d1f8821908c8ab013f91ee2ca9580b06a2b1818e7e1a93bc336beff5d03dcfd9"
+    },
+    {
+      "id": "MWER_12",
+      "category": "MWER",
+      "kind": "rust_hearthd_cue_dispatch",
+      "title": "Rust hearthd service.rs executes CUE_WALL_EGRESS_HOLD (cue.wall_egress_hold) end-to-end (zero cue discard)",
+      "payload": {
+        "cue_name": "CUE_WALL_EGRESS_HOLD",
+        "cue_str": "cue.wall_egress_hold",
+        "plane": "rust"
+      },
+      "expected": {
+        "executed": true
+      },
+      "sha256": "4bc4e4af19170cfabf2fca4b680a3f4d46a099274e3ac3cfe3e5eecefd4d7447"
+    },
+    {
+      "id": "MWER_13",
+      "category": "MWER",
+      "kind": "rust_hearthd_cue_dispatch",
+      "title": "Rust hearthd service.rs executes CUE_WALL_WATCH_IOC (cue.wall_watch_ioc) end-to-end (zero cue discard)",
+      "payload": {
+        "cue_name": "CUE_WALL_WATCH_IOC",
+        "cue_str": "cue.wall_watch_ioc",
+        "plane": "rust"
+      },
+      "expected": {
+        "executed": true
+      },
+      "sha256": "3127680a8a55d616cfa3804725801e722ca36e2e1716bc89ee83a93997a82581"
+    },
+    {
+      "id": "MWER_14",
+      "category": "MWER",
+      "kind": "rust_hearthd_cue_dispatch",
+      "title": "Rust hearthd service.rs executes CUE_IMMUNE_PRE_SHADOW (cue.immune_pre_shadow) end-to-end (zero cue discard)",
+      "payload": {
+        "cue_name": "CUE_IMMUNE_PRE_SHADOW",
+        "cue_str": "cue.immune_pre_shadow",
+        "plane": "rust"
+      },
+      "expected": {
+        "executed": true
+      },
+      "sha256": "6d41f1ca45f27d4c5bc0a126072ca0d5c2ba002add76259883897026a9eedf18"
+    },
+    {
+      "id": "MWER_15",
+      "category": "MWER",
+      "kind": "rust_hearthd_cue_dispatch",
+      "title": "Rust hearthd service.rs executes CUE_DECEPTION_ARM_LURE (cue.deception_arm_lure) end-to-end (zero cue discard)",
+      "payload": {
+        "cue_name": "CUE_DECEPTION_ARM_LURE",
+        "cue_str": "cue.deception_arm_lure",
+        "plane": "rust"
+      },
+      "expected": {
+        "executed": true
+      },
+      "sha256": "e17b75e471cafcbcef8026846c964983606f30dd227c77bacae07735b3130a74"
+    },
+    {
+      "id": "MWER_16",
+      "category": "MWER",
+      "kind": "rust_hearthd_cue_dispatch",
+      "title": "Rust hearthd service.rs executes CUE_FREEZE_LEARNERS (cue.freeze_learners) end-to-end (zero cue discard)",
+      "payload": {
+        "cue_name": "CUE_FREEZE_LEARNERS",
+        "cue_str": "cue.freeze_learners",
+        "plane": "rust"
+      },
+      "expected": {
+        "executed": true
+      },
+      "sha256": "3bfdf26ce26f828bc1760625fc8ec4fb62cd32dd6efefbe8f5aceb205f8499c8"
+    },
+    {
+      "id": "MWER_17",
+      "category": "MWER",
+      "kind": "desktop_mesh_unpinned",
+      "title": "Calibrated desktop HearthMesh with verifier=True activates `adaptive` (not shadow) for sensitivity=balanced",
+      "payload": {
+        "verifier": true,
+        "sensitivity": "balanced"
+      },
+      "expected": {
+        "mode": "adaptive",
+        "not_shadow": true
+      },
+      "sha256": "8185cdc9858e26a56f4c877ce580c62ac572679453c2a1661878d3018bada696"
+    },
+    {
+      "id": "MWER_18",
+      "category": "MWER",
+      "kind": "desktop_mesh_unpinned",
+      "title": "Calibrated desktop HearthMesh with verifier=True activates `adaptive` (not shadow) for sensitivity=cautious",
+      "payload": {
+        "verifier": true,
+        "sensitivity": "cautious"
+      },
+      "expected": {
+        "mode": "adaptive",
+        "not_shadow": true
+      },
+      "sha256": "a04cdb71fe64db0f28a23e508081c996b0f97c12a7e578b8b0f9056fcfcda309"
+    },
+    {
+      "id": "MWER_19",
+      "category": "MWER",
+      "kind": "desktop_mesh_unpinned",
+      "title": "Calibrated desktop HearthMesh with verifier=True activates `strict` (not shadow) for sensitivity=sensitive",
+      "payload": {
+        "verifier": true,
+        "sensitivity": "sensitive"
+      },
+      "expected": {
+        "mode": "strict",
+        "not_shadow": true
+      },
+      "sha256": "6f31308e40b7f3166dbfc895b7e41fdb2790f11e5114390a5bf396937e6f7f91"
+    },
+    {
+      "id": "MWER_20",
+      "category": "MWER",
+      "kind": "desktop_mesh_unpinned",
+      "title": "Calibrated desktop HearthMesh with verifier=True activates `strict` (not shadow) for sensitivity=high",
+      "payload": {
+        "verifier": true,
+        "sensitivity": "high"
+      },
+      "expected": {
+        "mode": "strict",
+        "not_shadow": true
+      },
+      "sha256": "83e16f5a3c129ceea63b8ad452c34ff53bcb38e1693c0d20402b432638043de1"
+    },
+    {
+      "id": "MWER_21",
+      "category": "MWER",
+      "kind": "non_memfd_outbound_sever",
+      "title": "Non-MEMFD corroborated flow `disk_download_cred_dns_tunnel` triggers Level::Sever under Autonomous",
+      "payload": {
+        "case": "disk_download_cred_dns_tunnel",
+        "mode": "Autonomous",
+        "memfd": false,
+        "traits": [
+          "DOWNLOAD",
+          "CREDENTIAL",
+          "DNS_TUNNEL"
+        ]
+      },
+      "expected": {
+        "level": "Sever"
+      },
+      "sha256": "0c36a6b593ded423fbc4878c0f11dc17ecb1de050e33bd00da10bb0aa29ebeae"
+    },
+    {
+      "id": "MWER_22",
+      "category": "MWER",
+      "kind": "non_memfd_outbound_sever",
+      "title": "Non-MEMFD corroborated flow `disk_download_cred_ssh_on_web` triggers Level::Sever under Autonomous",
+      "payload": {
+        "case": "disk_download_cred_ssh_on_web",
+        "mode": "Autonomous",
+        "memfd": false,
+        "traits": [
+          "DOWNLOAD",
+          "CREDENTIAL",
+          "SSH_ON_WEB"
+        ]
+      },
+      "expected": {
+        "level": "Sever"
+      },
+      "sha256": "c201900e5e5bebf960f63a112225eed8285e248387c4f408ff118a936ce56bcc"
+    },
+    {
+      "id": "MWER_23",
+      "category": "MWER",
+      "kind": "non_memfd_outbound_sever",
+      "title": "Non-MEMFD corroborated flow `disk_download_cred_asymmetric` triggers Level::Sever under Autonomous",
+      "payload": {
+        "case": "disk_download_cred_asymmetric",
+        "mode": "Autonomous",
+        "memfd": false,
+        "traits": [
+          "DOWNLOAD",
+          "CREDENTIAL",
+          "ASYMMETRIC_EGRESS"
+        ]
+      },
+      "expected": {
+        "level": "Sever"
+      },
+      "sha256": "e0dd45f867c0d2c62f67ba4a088f88ee3afefc29e20c3ee138c23be33293263d"
+    },
+    {
+      "id": "MWER_24",
+      "category": "MWER",
+      "kind": "non_memfd_outbound_sever",
+      "title": "Non-MEMFD corroborated flow `disk_download_cred_interactive_c2` triggers Level::Sever under Strict",
+      "payload": {
+        "case": "disk_download_cred_interactive_c2",
+        "mode": "Strict",
+        "memfd": false,
+        "traits": [
+          "DOWNLOAD",
+          "CREDENTIAL",
+          "INTERACTIVE_CADENCE"
+        ]
+      },
+      "expected": {
+        "level": "Sever"
+      },
+      "sha256": "54ea8f23799897e7e07da029072e05a0127ceb4a00820c9bb457f58e38a3ce15"
+    },
+    {
+      "id": "MWER_25",
+      "category": "MWER",
+      "kind": "non_memfd_outbound_sever",
+      "title": "Non-MEMFD corroborated flow `interpreter_cred_dns_tunnel` triggers Level::Sever under Autonomous",
+      "payload": {
+        "case": "interpreter_cred_dns_tunnel",
+        "mode": "Autonomous",
+        "memfd": false,
+        "traits": [
+          "SCRIPT_HOST",
+          "CREDENTIAL",
+          "DNS_TUNNEL"
+        ]
+      },
+      "expected": {
+        "level": "Sever"
+      },
+      "sha256": "441c3e455f3ae782a15ab3e269f6dec017f1768a8b124920a51e9f1a075f0ba0"
+    },
+    {
+      "id": "MWER_26",
+      "category": "MWER",
+      "kind": "non_memfd_outbound_sever",
+      "title": "Non-MEMFD corroborated flow `interpreter_cred_ssh_on_web` triggers Level::Sever under Strict",
+      "payload": {
+        "case": "interpreter_cred_ssh_on_web",
+        "mode": "Strict",
+        "memfd": false,
+        "traits": [
+          "SCRIPT_HOST",
+          "CREDENTIAL",
+          "SSH_ON_WEB"
+        ]
+      },
+      "expected": {
+        "level": "Sever"
+      },
+      "sha256": "094d1015e0c8f7323e32c50762669d212a1ff416cc2b34a653104c98eb54df7c"
+    },
+    {
+      "id": "MWER_27",
+      "category": "MWER",
+      "kind": "non_memfd_outbound_sever",
+      "title": "Non-MEMFD corroborated flow `interpreter_cred_sustained_exfil` triggers Level::Sever under Autonomous",
+      "payload": {
+        "case": "interpreter_cred_sustained_exfil",
+        "mode": "Autonomous",
+        "memfd": false,
+        "traits": [
+          "SCRIPT_HOST",
+          "CREDENTIAL",
+          "SUSTAINED_EGRESS"
+        ]
+      },
+      "expected": {
+        "level": "Sever"
+      },
+      "sha256": "26333bebd61115e124dd5027e1e6a5af2d6b23a22cb647b609f941dceb8a9689"
+    },
+    {
+      "id": "MWER_28",
+      "category": "MWER",
+      "kind": "non_memfd_outbound_sever",
+      "title": "Non-MEMFD corroborated flow `interpreter_persist_control_plane` triggers Level::Sever under Strict",
+      "payload": {
+        "case": "interpreter_persist_control_plane",
+        "mode": "Strict",
+        "memfd": false,
+        "traits": [
+          "SCRIPT_HOST",
+          "PERSISTENCE",
+          "CONTROL"
+        ]
+      },
+      "expected": {
+        "level": "Sever"
+      },
+      "sha256": "861505191698e27df48c740b9c6a816e10d7a4c3d164f4f7b3b5684ff9e97191"
+    },
+    {
+      "id": "MWER_29",
+      "category": "MWER",
+      "kind": "non_memfd_outbound_sever",
+      "title": "Non-MEMFD corroborated flow `anon_rx_cred_asymmetric` triggers Level::Sever under Autonomous",
+      "payload": {
+        "case": "anon_rx_cred_asymmetric",
+        "mode": "Autonomous",
+        "memfd": false,
+        "traits": [
+          "WALL_ANON_EXEC",
+          "CREDENTIAL",
+          "ASYMMETRIC_EGRESS"
+        ]
+      },
+      "expected": {
+        "level": "Sever"
+      },
+      "sha256": "32240f35aaa94fcf7d434b32a911afb76f87883bca9e12487c8bec930a44c200"
+    },
+    {
+      "id": "MWER_30",
+      "category": "MWER",
+      "kind": "non_memfd_outbound_sever",
+      "title": "Non-MEMFD corroborated flow `anon_rx_cred_metadata` triggers Level::Sever under Strict",
+      "payload": {
+        "case": "anon_rx_cred_metadata",
+        "mode": "Strict",
+        "memfd": false,
+        "traits": [
+          "WALL_ANON_EXEC",
+          "CREDENTIAL",
+          "METADATA"
+        ]
+      },
+      "expected": {
+        "level": "Sever"
+      },
+      "sha256": "a9c313808f68e810599989aef02460bc9c4549de33e6f6ef9eab2656d78ba9e0"
+    },
+    {
+      "id": "MWER_31",
+      "category": "MWER",
+      "kind": "non_memfd_outbound_sever",
+      "title": "Non-MEMFD corroborated flow `deleted_image_cred_sustained` triggers Level::Sever under Autonomous",
+      "payload": {
+        "case": "deleted_image_cred_sustained",
+        "mode": "Autonomous",
+        "memfd": false,
+        "traits": [
+          "WALL_DELETED_IMAGE",
+          "CREDENTIAL",
+          "SUSTAINED_EGRESS"
+        ]
+      },
+      "expected": {
+        "level": "Sever"
+      },
+      "sha256": "c5e4a5f82c94ceff21ed545f0e2ad6ff0bd96fb8667d69aac40b47b4497ebf29"
+    },
+    {
+      "id": "MWER_32",
+      "category": "MWER",
+      "kind": "non_memfd_outbound_sever",
+      "title": "Non-MEMFD corroborated flow `user_image_cred_ssh_on_web` triggers Level::Sever under Strict",
+      "payload": {
+        "case": "user_image_cred_ssh_on_web",
+        "mode": "Strict",
+        "memfd": false,
+        "traits": [
+          "WALL_USER_IMAGE",
+          "CREDENTIAL",
+          "SSH_ON_WEB"
+        ]
+      },
+      "expected": {
+        "level": "Sever"
+      },
+      "sha256": "99582118d33265545170103ddcdcb62c219b40343525f6064e06b1bd7ea59ae7"
+    },
+    {
+      "id": "MWER_33",
+      "category": "MWER",
+      "kind": "non_memfd_outbound_sever",
+      "title": "Non-MEMFD corroborated flow `traced_cred_dns_tunnel` triggers Level::Sever under Autonomous",
+      "payload": {
+        "case": "traced_cred_dns_tunnel",
+        "mode": "Autonomous",
+        "memfd": false,
+        "traits": [
+          "WALL_TRACED",
+          "CREDENTIAL",
+          "DNS_TUNNEL"
+        ]
+      },
+      "expected": {
+        "level": "Sever"
+      },
+      "sha256": "a9547dc651af9c88781745d7fe62e042d7ea685a03088608a6dedcefdc97799a"
+    },
+    {
+      "id": "MWER_34",
+      "category": "MWER",
+      "kind": "non_memfd_outbound_sever",
+      "title": "Non-MEMFD corroborated flow `raw_sock_cred_interactive` triggers Level::Sever under Strict",
+      "payload": {
+        "case": "raw_sock_cred_interactive",
+        "mode": "Strict",
+        "memfd": false,
+        "traits": [
+          "WALL_RAW_SOCKET",
+          "CREDENTIAL",
+          "INTERACTIVE_CADENCE"
+        ]
+      },
+      "expected": {
+        "level": "Sever"
+      },
+      "sha256": "807749cb9b31eff5c4f7031213a3e0ddaeb7a99fc46ebe0786e7a96f13951b44"
+    },
+    {
+      "id": "MWER_35",
+      "category": "MWER",
+      "kind": "non_memfd_outbound_sever",
+      "title": "Non-MEMFD corroborated flow `mesh_egress_hold_disk_binary` triggers Level::Sever under Autonomous",
+      "payload": {
+        "case": "mesh_egress_hold_disk_binary",
+        "mode": "Autonomous",
+        "memfd": false,
+        "traits": [
+          "MESH_EGRESS_HOLD",
+          "EXTERNAL_EGRESS"
+        ]
+      },
+      "expected": {
+        "level": "Sever"
+      },
+      "sha256": "b22e87fe4035fa671c36bc6373ef2f13b40fe9a65167d4f5a166e490489654e1"
+    },
+    {
+      "id": "MWER_36",
+      "category": "MWER",
+      "kind": "non_memfd_outbound_sever",
+      "title": "Non-MEMFD corroborated flow `mesh_egress_hold_interpreter` triggers Level::Sever under Strict",
+      "payload": {
+        "case": "mesh_egress_hold_interpreter",
+        "mode": "Strict",
+        "memfd": false,
+        "traits": [
+          "MESH_EGRESS_HOLD",
+          "SCRIPT_HOST",
+          "EXTERNAL_EGRESS"
+        ]
+      },
+      "expected": {
+        "level": "Sever"
+      },
+      "sha256": "168312814b3bbaa5defdc634c2d4b71c9ec845a92b2fe1b89a7b0463af23fb44"
+    },
+    {
+      "id": "TKCR_01",
+      "category": "TKCR",
+      "kind": "flood_attributed_backpressure",
+      "title": "Sibling flood does NOT downgrade Wall to Mode::Shadow",
+      "payload": {
+        "scenario": "sibling_ring_flood_no_shadow"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "5ac210fc0d40dd9037b35538db556102bc651613d74cccc4875f1ae0aeeee945"
+    },
+    {
+      "id": "TKCR_02",
+      "category": "TKCR",
+      "kind": "flood_attributed_backpressure",
+      "title": "Sibling flood does NOT clear identity/behavior/history/protocol for benign lineages",
+      "payload": {
+        "scenario": "sibling_ring_flood_no_state_wipe"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "7e468d77fcedcea169fff829ede3c6d6025d2501c9f09918ccbb0cd6710aa62f"
+    },
+    {
+      "id": "TKCR_03",
+      "category": "TKCR",
+      "kind": "flood_attributed_backpressure",
+      "title": "Space-Saving attributor isolates & throttles/severs ONLY flooding lineage",
+      "payload": {
+        "scenario": "sibling_ring_flood_throttles_flooder"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "ccf3c096a02a301deca2f67f99141f613894704b9f36151801ea55ff6dc2ad5f"
+    },
+    {
+      "id": "TKCR_04",
+      "category": "TKCR",
+      "kind": "flood_attributed_backpressure",
+      "title": "Benign established SSH session continues uninterrupted during sibling ring flood",
+      "payload": {
+        "scenario": "sibling_ring_flood_preserves_ssh"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "748a0c3d736ff4d0ec30c1f10425af114e30a7cd1c4baf5fd08ff4ff73f77432"
+    },
+    {
+      "id": "TKCR_05",
+      "category": "TKCR",
+      "kind": "flood_attributed_backpressure",
+      "title": "Benign established browser session continues uninterrupted during sibling ring flood",
+      "payload": {
+        "scenario": "sibling_ring_flood_preserves_browser"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "b93f7e0152efd61f617849cd524fee75e9e11d594aad2f62ed201c1dbbf94803"
+    },
+    {
+      "id": "TKCR_06",
+      "category": "TKCR",
+      "kind": "flood_attributed_backpressure",
+      "title": "Benign established VPN tunnel continues uninterrupted during sibling ring flood",
+      "payload": {
+        "scenario": "sibling_ring_flood_preserves_vpn"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "91d334c8f3c3e769722b349432b078198f378b724f02be09ed28ddbfa7b5a8c6"
+    },
+    {
+      "id": "TKCR_07",
+      "category": "TKCR",
+      "kind": "flood_attributed_backpressure",
+      "title": "Fork-storm under single lineage attributed via shared root lineage ID",
+      "payload": {
+        "scenario": "multi_sibling_fork_flood_attributed"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "8e7c6b5c07e8d73de69fb31837b8062f101117a0a0f361fadb6f3c52263f07db"
+    },
+    {
+      "id": "TKCR_08",
+      "category": "TKCR",
+      "kind": "flood_attributed_backpressure",
+      "title": "Unattributable global loss preserves active rules & fails closed on new unverified lineages",
+      "payload": {
+        "scenario": "unattributed_host_loss_fail_closed"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "e61cd8a16e9fa07d84ed683a42f2af67d22ba4279fbdeba46f0a4a2c11b35c06"
+    },
+    {
+      "id": "TKCR_09",
+      "category": "TKCR",
+      "kind": "flood_attributed_backpressure",
+      "title": "Flood backpressure clears cleanly after recovery window without global reset",
+      "payload": {
+        "scenario": "flood_recovery_clears_clean_lineage"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "133efd865a01813069068840b466f044cd73e42a9832254f34f1f0cfd04fd32e"
+    },
+    {
+      "id": "TKCR_10",
+      "category": "TKCR",
+      "kind": "flood_attributed_backpressure",
+      "title": "Inbound XDP EB-Mirage does NOT downgrade to Shadow on local UID ring flood",
+      "payload": {
+        "scenario": "inbound_mirage_stays_active_on_uid_flood"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "c50cf968097729eb313dc851754077762cb161b43493f6cf91127cda41f07fd7"
+    },
+    {
+      "id": "TKCR_11",
+      "category": "TKCR",
+      "kind": "telemetry_allow_accounting",
+      "title": "struct rate_bucket tracks explicit suppressed drop count in same cache line",
+      "payload": {
+        "check": "rate_bucket_has_suppressed_counter"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "ac5d65eff1eb51eb69b0aabf0465c11d8543e798e2aad7d3fe54b6f23b295f9f"
+    },
+    {
+      "id": "TKCR_12",
+      "category": "TKCR",
+      "kind": "telemetry_allow_accounting",
+      "title": "First bucket drop emits rate-limited rb_priority TELEMETRY_SATURATION frame",
+      "payload": {
+        "check": "saturation_emits_priority_frame"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "afbde14684502647dca0f95d57ca16647cf67276b138a52298e96ae0564d2148"
+    },
+    {
+      "id": "TKCR_13",
+      "category": "TKCR",
+      "kind": "telemetry_allow_accounting",
+      "title": "Saturation priority notification capped at <= 1 frame/sec/task (no priority flood)",
+      "payload": {
+        "check": "saturation_rate_limited_once_per_sec"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "9fd64ca3516b2323da830db88bda7349c33014279631388fe22ede4a1aec6790"
+    },
+    {
+      "id": "TKCR_14",
+      "category": "TKCR",
+      "kind": "telemetry_allow_accounting",
+      "title": "Flooding harmless RATE_FILE opens cannot suppress CREDENTIAL/STARTUP opens",
+      "payload": {
+        "check": "rate_file_flood_never_starves_cred"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "a7765e4b1cba6680acf2e12a432998ef9ed42cb1df843d5fde465f9bd742c519"
+    },
+    {
+      "id": "TKCR_15",
+      "category": "TKCR",
+      "kind": "telemetry_allow_accounting",
+      "title": "Per-UID bucket saturation increments explicit suppression counter",
+      "payload": {
+        "check": "uid_saturation_tracked"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "8bee2af986ffe6dcd5052cfb4df2a6d2a4b132bac1621e3eacaa131f1b561083"
+    },
+    {
+      "id": "TKCR_16",
+      "category": "TKCR",
+      "kind": "telemetry_allow_accounting",
+      "title": "hearth-wall attributes flood backpressure directly from TELEMETRY_SATURATION frames",
+      "payload": {
+        "check": "wall_consumes_saturation_attribution"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "b7bfe4a40841cfbc60a42fd797716cceabfa189a3d086898c1e93f8c87293756"
+    },
+    {
+      "id": "TKCR_17",
+      "category": "TKCR",
+      "kind": "bpf_prog_load_block",
+      "title": "self.bpf.c audits AND blocks non-daemon BPF_PROG_TYPE_XDP outside signed maintenance window",
+      "payload": {
+        "prog_type": "BPF_PROG_TYPE_XDP",
+        "caller": "non_daemon_non_pid1",
+        "in_maintenance": false
+      },
+      "expected": {
+        "audited": true,
+        "blocked": true
+      },
+      "sha256": "3c47465330a7c2343b6f8ba895015c0e21ada0fc78f64013b375ef50ce90189e"
+    },
+    {
+      "id": "TKCR_18",
+      "category": "TKCR",
+      "kind": "bpf_prog_load_block",
+      "title": "self.bpf.c audits AND blocks non-daemon BPF_PROG_TYPE_SCHED_CLS outside signed maintenance window",
+      "payload": {
+        "prog_type": "BPF_PROG_TYPE_SCHED_CLS",
+        "caller": "non_daemon_non_pid1",
+        "in_maintenance": false
+      },
+      "expected": {
+        "audited": true,
+        "blocked": true
+      },
+      "sha256": "4da8dfc25d1d299145434843262a866e0bba59d3e02894313d0824d4c9803e9e"
+    },
+    {
+      "id": "TKCR_19",
+      "category": "TKCR",
+      "kind": "bpf_prog_load_block",
+      "title": "self.bpf.c audits AND blocks non-daemon BPF_PROG_TYPE_SCHED_ACT outside signed maintenance window",
+      "payload": {
+        "prog_type": "BPF_PROG_TYPE_SCHED_ACT",
+        "caller": "non_daemon_non_pid1",
+        "in_maintenance": false
+      },
+      "expected": {
+        "audited": true,
+        "blocked": true
+      },
+      "sha256": "05c3a125239bf141162b71739f10222211f89c6b78dc06e2c9b8058bded8c6ff"
+    },
+    {
+      "id": "TKCR_20",
+      "category": "TKCR",
+      "kind": "bpf_prog_load_block",
+      "title": "self.bpf.c audits AND blocks non-daemon BPF_PROG_TYPE_SOCKET_FILTER outside signed maintenance window",
+      "payload": {
+        "prog_type": "BPF_PROG_TYPE_SOCKET_FILTER",
+        "caller": "non_daemon_non_pid1",
+        "in_maintenance": false
+      },
+      "expected": {
+        "audited": true,
+        "blocked": true
+      },
+      "sha256": "85a50ade4e4a0719408c795e25e92297f468b37347f7c5f6e5d17a7e7f8c537c"
+    },
+    {
+      "id": "TKCR_21",
+      "category": "TKCR",
+      "kind": "bpf_prog_load_block",
+      "title": "self.bpf.c audits AND blocks non-daemon BPF_PROG_TYPE_CGROUP_SKB outside signed maintenance window",
+      "payload": {
+        "prog_type": "BPF_PROG_TYPE_CGROUP_SKB",
+        "caller": "non_daemon_non_pid1",
+        "in_maintenance": false
+      },
+      "expected": {
+        "audited": true,
+        "blocked": true
+      },
+      "sha256": "5bc9a517c9af35cbf3b96bdf3463da316b80c40479b4009eac992d4a5daf8898"
+    },
+    {
+      "id": "TKCR_22",
+      "category": "TKCR",
+      "kind": "bpf_prog_load_block",
+      "title": "self.bpf.c audits AND blocks non-daemon BPF_PROG_TYPE_SOCK_OPS outside signed maintenance window",
+      "payload": {
+        "prog_type": "BPF_PROG_TYPE_SOCK_OPS",
+        "caller": "non_daemon_non_pid1",
+        "in_maintenance": false
+      },
+      "expected": {
+        "audited": true,
+        "blocked": true
+      },
+      "sha256": "6d48cda234e5398b4244ac70e92292a5eaffa70b6cd5ef7105a433294ca12f0d"
+    },
+    {
+      "id": "TKCR_23",
+      "category": "TKCR",
+      "kind": "bpf_prog_load_block",
+      "title": "self.bpf.c audits AND blocks non-daemon BPF_PROG_TYPE_PERF_EVENT outside signed maintenance window",
+      "payload": {
+        "prog_type": "BPF_PROG_TYPE_PERF_EVENT",
+        "caller": "non_daemon_non_pid1",
+        "in_maintenance": false
+      },
+      "expected": {
+        "audited": true,
+        "blocked": true
+      },
+      "sha256": "74f66b789ac7f49da75d46198a180e197fecdf759823a47a7a3f0b1b612034d8"
+    },
+    {
+      "id": "TKCR_24",
+      "category": "TKCR",
+      "kind": "bpf_prog_load_block",
+      "title": "self.bpf.c audits AND blocks non-daemon BPF_PROG_TYPE_LSM outside signed maintenance window",
+      "payload": {
+        "prog_type": "BPF_PROG_TYPE_LSM",
+        "caller": "non_daemon_non_pid1",
+        "in_maintenance": false
+      },
+      "expected": {
+        "audited": true,
+        "blocked": true
+      },
+      "sha256": "29496a6e81be675a68cc5a833e3bb8f97a39a46a97eec369e82c5d3e9ae54e7a"
+    },
+    {
+      "id": "TKCR_25",
+      "category": "TKCR",
+      "kind": "bpf_prog_load_block",
+      "title": "self.bpf.c audits AND blocks non-daemon BPF_PROG_TYPE_KPROBE outside signed maintenance window",
+      "payload": {
+        "prog_type": "BPF_PROG_TYPE_KPROBE",
+        "caller": "non_daemon_non_pid1",
+        "in_maintenance": false
+      },
+      "expected": {
+        "audited": true,
+        "blocked": true
+      },
+      "sha256": "ec7ab76da2df34215a22ba3a237d1aa18b2c615f77750ae05d9a068d9ca876e6"
+    },
+    {
+      "id": "TKCR_26",
+      "category": "TKCR",
+      "kind": "bpf_prog_load_block",
+      "title": "self.bpf.c audits AND blocks non-daemon BPF_PROG_TYPE_TRACING outside signed maintenance window",
+      "payload": {
+        "prog_type": "BPF_PROG_TYPE_TRACING",
+        "caller": "non_daemon_non_pid1",
+        "in_maintenance": false
+      },
+      "expected": {
+        "audited": true,
+        "blocked": true
+      },
+      "sha256": "49e1f0813a7566b917c1eff88da9351ff67fb09ea8ffc91e302a4067b9edd975"
+    },
+    {
+      "id": "TKCR_27",
+      "category": "TKCR",
+      "kind": "uid_60000_coverage",
+      "title": "Sensor & Wall cover systemd-homed low UID (uid=60001)",
+      "payload": {
+        "uid": 60001,
+        "label": "systemd-homed low UID"
+      },
+      "expected": {
+        "covered": true
+      },
+      "sha256": "416b349c95b2b591ed228619d48426589b75fae4a30ee58f4e3a295ee57fb89f"
+    },
+    {
+      "id": "TKCR_28",
+      "category": "TKCR",
+      "kind": "uid_60000_coverage",
+      "title": "Sensor & Wall cover systemd-homed high UID (uid=60513)",
+      "payload": {
+        "uid": 60513,
+        "label": "systemd-homed high UID"
+      },
+      "expected": {
+        "covered": true
+      },
+      "sha256": "2cdf1b03cb414b84ace5b99592e47bd067851182ebeffe86cdd7ff4c76fe377a"
+    },
+    {
+      "id": "TKCR_29",
+      "category": "TKCR",
+      "kind": "uid_60000_coverage",
+      "title": "Sensor & Wall cover systemd DynamicUser low UID (uid=61184)",
+      "payload": {
+        "uid": 61184,
+        "label": "systemd DynamicUser low UID"
+      },
+      "expected": {
+        "covered": true
+      },
+      "sha256": "03acaad6af0e3f93a7e0d30379b294c2c1e31769e76be0c6f364bd1feffd7f11"
+    },
+    {
+      "id": "TKCR_30",
+      "category": "TKCR",
+      "kind": "uid_60000_coverage",
+      "title": "Sensor & Wall cover systemd DynamicUser high UID (uid=65519)",
+      "payload": {
+        "uid": 65519,
+        "label": "systemd DynamicUser high UID"
+      },
+      "expected": {
+        "covered": true
+      },
+      "sha256": "8f790b47297b5e7d887e2a101c9eb95293aa89f25abee44621fce68522e9c162"
+    },
+    {
+      "id": "TKCR_31",
+      "category": "TKCR",
+      "kind": "covert_protocol_coverage",
+      "title": "Sensor & Wall audit covert non-TCP/UDP protocol ICMP (proto=1)",
+      "payload": {
+        "protocol": 1,
+        "name": "ICMP"
+      },
+      "expected": {
+        "audited": true
+      },
+      "sha256": "bae049ce6c4c9064d25a9ed557e19f33b276b8d8c1b94fd5803176b4749e2386"
+    },
+    {
+      "id": "TKCR_32",
+      "category": "TKCR",
+      "kind": "covert_protocol_coverage",
+      "title": "Sensor & Wall audit covert non-TCP/UDP protocol ICMPv6 (proto=58)",
+      "payload": {
+        "protocol": 58,
+        "name": "ICMPv6"
+      },
+      "expected": {
+        "audited": true
+      },
+      "sha256": "c99949bd8e5f425134cdc1a71ee7a1fa41815f13315903223bbafa3c72985463"
+    },
+    {
+      "id": "TKCR_33",
+      "category": "TKCR",
+      "kind": "covert_protocol_coverage",
+      "title": "Sensor & Wall audit covert non-TCP/UDP protocol GRE (proto=47)",
+      "payload": {
+        "protocol": 47,
+        "name": "GRE"
+      },
+      "expected": {
+        "audited": true
+      },
+      "sha256": "01baeb54e9942d8670e85cf578dff1acc2fe4e1643d94afb927ba97c23b73b82"
+    },
+    {
+      "id": "TKCR_34",
+      "category": "TKCR",
+      "kind": "covert_protocol_coverage",
+      "title": "Sensor & Wall audit covert non-TCP/UDP protocol SCTP (proto=132)",
+      "payload": {
+        "protocol": 132,
+        "name": "SCTP"
+      },
+      "expected": {
+        "audited": true
+      },
+      "sha256": "aa8727a1af285e890651e3e0c879c833f8a2717e855986412e2857979cc56d81"
+    },
+    {
+      "id": "TKCR_35",
+      "category": "TKCR",
+      "kind": "covert_protocol_coverage",
+      "title": "Sensor & Wall audit covert non-TCP/UDP protocol ESP (proto=50)",
+      "payload": {
+        "protocol": 50,
+        "name": "ESP"
+      },
+      "expected": {
+        "audited": true
+      },
+      "sha256": "b322ba2d806d5200f896ea5e45c3c20edea672340be572a56154fa34e4fe202a"
+    },
+    {
+      "id": "TKCR_36",
+      "category": "TKCR",
+      "kind": "covert_protocol_coverage",
+      "title": "Sensor & Wall audit covert non-TCP/UDP protocol SOCK_RAW (proto=255)",
+      "payload": {
+        "protocol": 255,
+        "name": "SOCK_RAW"
+      },
+      "expected": {
+        "audited": true
+      },
+      "sha256": "88575f20420ecefb7d440e0ecfb1ae045520790ab4ea31e117da1b9492281f07"
+    },
+    {
+      "id": "TKCR_37",
+      "category": "TKCR",
+      "kind": "userns_fuse_blocked",
+      "title": "gate.bpf.c safe_userns_fstype rejects `fuse` inside child user namespaces",
+      "payload": {
+        "fstype": "fuse"
+      },
+      "expected": {
+        "allowed": false
+      },
+      "sha256": "9198bfb41ed02f0971819421a2d46498a6d350419d856244cbb67470c3bd78cc"
+    },
+    {
+      "id": "TKCR_38",
+      "category": "TKCR",
+      "kind": "userns_fuse_blocked",
+      "title": "gate.bpf.c safe_userns_fstype rejects `fuse.sshfs` inside child user namespaces",
+      "payload": {
+        "fstype": "fuse.sshfs"
+      },
+      "expected": {
+        "allowed": false
+      },
+      "sha256": "aec5085e3e8a33b67d2cbd86d7d27d2c90e7e737307bec11b110bcbdab99f1d5"
+    },
+    {
+      "id": "TKCR_39",
+      "category": "TKCR",
+      "kind": "userns_fuse_blocked",
+      "title": "gate.bpf.c safe_userns_fstype rejects `fuseblk` inside child user namespaces",
+      "payload": {
+        "fstype": "fuseblk"
+      },
+      "expected": {
+        "allowed": false
+      },
+      "sha256": "a28e1e807f16f2e0fb94cd1439d968ee8e468a1c3b93d4755353895b0de0d35c"
+    },
+    {
+      "id": "TKCR_40",
+      "category": "TKCR",
+      "kind": "userns_fuse_blocked",
+      "title": "gate.bpf.c safe_userns_fstype rejects `fusectl` inside child user namespaces",
+      "payload": {
+        "fstype": "fusectl"
+      },
+      "expected": {
+        "allowed": false
+      },
+      "sha256": "fdb495a209a0038cfef71cca9c5f360c6e7259ff659675d42c3f02d18b25b9c1"
+    },
+    {
+      "id": "QSDP_01",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "preferences_store defines QUIET_SHIELD guided default profile",
+      "payload": {
+        "check": "prefs_quiet_shield_profile_defined"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "aee076bd8616d037270fc09aa2aa13a002a29ef1f51c92faf5c27c647422a735"
+    },
+    {
+      "id": "QSDP_02",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "QUIET_SHIELD profile activates immune_heal=True",
+      "payload": {
+        "check": "prefs_quiet_shield_immune_heal_on"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "c71ac2a57917b13aa71f9fc30b933232fe6c3e1222059124f63ea722d1aa29b9"
+    },
+    {
+      "id": "QSDP_03",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "QUIET_SHIELD profile activates watch_processes=True + inspect_maps=True",
+      "payload": {
+        "check": "prefs_quiet_shield_watch_processes_on"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "b9a717d2b1ee20ddc2bfae3d49551de95afbc19f97bad4bea0e8439a4a157487"
+    },
+    {
+      "id": "QSDP_04",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "QUIET_SHIELD profile uses adaptive battery energy governor",
+      "payload": {
+        "check": "prefs_quiet_shield_adaptive_energy"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "2691b8f13e525295c62075581eb7d6e0d62e85703a543d8b380825920d9d15a9"
+    },
+    {
+      "id": "QSDP_05",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "QUIET_SHIELD profile uses balanced sensitivity (zero routine popups)",
+      "payload": {
+        "check": "prefs_quiet_shield_balanced_sens"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "6ac4c76bb7da243130473a9fa7298e09f8963971429b5734a94a35cbaae51b45"
+    },
+    {
+      "id": "QSDP_06",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "Missing/tampered preferences still fail-closed to alert-only DEFAULTS",
+      "payload": {
+        "check": "prefs_defaults_fail_safe_unchanged"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "2abaea7cd3537c2cddd8bfaf46f08323e1f4b046a19419ca491f10882c122ae9"
+    },
+    {
+      "id": "QSDP_07",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "setup_core activates kernel=guarded on BPF LSM hosts",
+      "payload": {
+        "check": "setup_core_kernel_guarded"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "12e313a47a076e1afa0e4a065ae8c30edb0626b1a34206e15c262b472ec9913e"
+    },
+    {
+      "id": "QSDP_08",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "Guided Quiet Shield default activates HearthWall autonomous mode on BPF LSM",
+      "payload": {
+        "check": "setup_core_wall_autonomous_default"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "70e893b84a423b2ee3992e60410dab70c7eeaba52bd638e02d8f25c7495dea50"
+    },
+    {
+      "id": "QSDP_09",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "Guided Quiet Shield default activates HearthGate enforce mode (Downloads+Desktop)",
+      "payload": {
+        "check": "setup_core_gate_enforce_default"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "ef0e549be22391c9ec9eb485dc13a45fc33daef8339889b1ec31e8b63d35a3aa"
+    },
+    {
+      "id": "QSDP_10",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "Quiet Shield ships 90-hearthav-quiet-shield.conf sysctl drop-in",
+      "payload": {
+        "check": "setup_core_quiet_shield_sysctl_dropin"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "63161b9186228988189570cdc25f2cbbed8e9b056ee82a6ab0f9b7d51c3a1cd1"
+    },
+    {
+      "id": "QSDP_11",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "Quiet Shield sysctl enforces kernel.io_uring_disabled = 2",
+      "payload": {
+        "check": "sysctl_io_uring_disabled_2"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "7213687d92751d86fb42e7edc866d296c0aecd60424f7714d674cedc1932386c"
+    },
+    {
+      "id": "QSDP_12",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "Quiet Shield sysctl enforces kernel.yama.ptrace_scope = 2",
+      "payload": {
+        "check": "sysctl_yama_ptrace_scope_2"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "b8cf539f95e8be3445c877a9eef90a39d1701752eb15186876f1e479032b5ee1"
+    },
+    {
+      "id": "QSDP_13",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "Quiet Shield sysctl enforces vm.memfd_noexec = 1 (desktop-safe + BPF LSM)",
+      "payload": {
+        "check": "sysctl_memfd_noexec_1"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "f31f55c20e1d48e1be1a184160958003d6bc122f0ad7be9dd07ce86146450736"
+    },
+    {
+      "id": "QSDP_14",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "Quiet Shield sysctl enforces kernel.kptr_restrict = 2",
+      "payload": {
+        "check": "sysctl_kptr_restrict_2"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "7b66392f912a1cd1c45dbf5a8b9a74cf3459ea8881f4739ee53e4b5da971bccf"
+    },
+    {
+      "id": "QSDP_15",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "Quiet Shield sysctl enforces kernel.perf_event_paranoid = 3",
+      "payload": {
+        "check": "sysctl_perf_event_paranoid_3"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "c9416f8af331d03025598096886220f893f8ab6fbbd055c66f6a1d361e700ccb"
+    },
+    {
+      "id": "QSDP_16",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "Quiet Shield does NOT set unprivileged_userns_clone=0 globally (preserves Flatpak/Steam/Podman)",
+      "payload": {
+        "check": "sysctl_userns_not_globally_zero"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "6f947e6ea10928dc3fe8f0bce3eebf6d0e1f22c99c97fcf5f83b34b32bc355a1"
+    },
+    {
+      "id": "QSDP_17",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "Quiet Shield sysctl enforces kernel.dmesg_restrict = 1",
+      "payload": {
+        "check": "sysctl_dmesg_restrict_1"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "8f47bea6c247726635f93b13f2f07912b5b145b9d2e1e1fb12464f0be2719ecb"
+    },
+    {
+      "id": "QSDP_18",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "Quiet Shield sysctl enforces kernel.unprivileged_bpf_disabled = 1",
+      "payload": {
+        "check": "sysctl_unprivileged_bpf_disabled_1"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "968d65df12cd50379687f06068e1e3b7e5036be358571778de6177df6f0bb42a"
+    },
+    {
+      "id": "QSDP_19",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "setup_plan exposes Quiet Shield single-transaction preset summary",
+      "payload": {
+        "check": "setup_plan_quiet_shield_preset"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "48991ee05fb71789f78f85c86ddf8c569608d1496a8a5909bd1d93eb0a04ea8f"
+    },
+    {
+      "id": "QSDP_20",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "setup_desktop guided install activates Quiet Shield preferences & core defaults",
+      "payload": {
+        "check": "setup_desktop_applies_quiet_shield"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "8bdd9a8bee6e7326c9a5b216c5073b4e669188318af66878afee0daa0985f331"
+    },
+    {
+      "id": "QSDP_21",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "install-hearthav.sh defaults to Quiet Shield wall=autonomous & gate=enforce on BPF LSM",
+      "payload": {
+        "check": "installer_sh_quiet_shield_default"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "12e195c08f8e5e7f7e4eeaaa4bd71fde7dfea5e766b9bd525f6c26613016bf9d"
+    },
+    {
+      "id": "QSDP_22",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "install-hearthav.sh installs & cleanly purges 90-hearthav-quiet-shield.conf",
+      "payload": {
+        "check": "installer_sh_sysctl_install_and_purge"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "2c2d9032165fde03311ed81fd39f79c5b0a88db653fe8cf499f1152dc58710ba"
+    },
+    {
+      "id": "QSDP_23",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "setup_core remove cleanly removes Quiet Shield sysctl drop-in",
+      "payload": {
+        "check": "setup_core_rolls_back_sysctl_cleanly"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "fa776b52668612c441f8243a37193915737a88e41f229134e725f8caafac700a"
+    },
+    {
+      "id": "QSDP_24",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "Users can still explicitly downgrade/opt-out via guided CLI/UI options",
+      "payload": {
+        "check": "quiet_shield_opt_out_supported"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "046da0a48e99c3195f5ca6ff27a4913d0a8f905009c58739f7aec43f88dcc47b"
+    },
+    {
+      "id": "QSDP_25",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "Quiet Shield produces zero routine notification popups during idle/normal work",
+      "payload": {
+        "check": "quiet_shield_zero_routine_popups"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "b8d22f7f96a7bfb7d9aeb4d582052b21b883ad03e50b053d6b4dcc9d652104e1"
+    },
+    {
+      "id": "QSDP_26",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "Quiet Shield profile validates cleanly on Debian 13 (trixie) desktop metadata",
+      "payload": {
+        "check": "quiet_shield_debian13_compatible"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "1a64b681254e7ab84cfb3f17b79db700affb9263c310f4dd37a09ddb1bc74367"
+    },
+    {
+      "id": "QSDP_27",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "Quiet Shield profile validates cleanly on Ubuntu 24.04 (noble) desktop metadata",
+      "payload": {
+        "check": "quiet_shield_ubuntu2404_compatible"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "ca32916dc6bd7167d36cf4076a01c1e6038c37fdca51125b6d6fd5a969021940"
+    },
+    {
+      "id": "QSDP_28",
+      "category": "QSDP",
+      "kind": "quiet_shield_default",
+      "title": "Quiet Shield degrades gracefully on non-BPF-LSM / restricted hosts without crashing",
+      "payload": {
+        "check": "quiet_shield_atomic_safe_fallback"
+      },
+      "expected": {
+        "passed": true
+      },
+      "sha256": "e5d9022a038014496cdbbcd589f9a1d2e439ea7872cb043f8215314be78560ec"
+    },
+    {
+      "id": "BEEP_01",
+      "category": "BEEP",
+      "kind": "battery_perf_physics",
+      "title": "Decoy predicate & immune.sock add 0 Hz idle polling wakeups",
+      "payload": {
+        "metric": "idle_wakeups_zero_hz",
+        "max_idle_wakes_hr": 0
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "ecf5a1c67d7721ab7db3fec874e45ddbad5fed4fdacc18c289152dc528308129"
+    },
+    {
+      "id": "BEEP_02",
+      "category": "BEEP",
+      "kind": "battery_perf_physics",
+      "title": "Phase 1 steady incremental energy <= 0.50 J/hr on laptop battery",
+      "payload": {
+        "metric": "steady_energy_le_0_5_j_hr",
+        "max_j_hr": 0.5
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "3c67a8bae4193c159f62d7fac855e3dc2edd461f08516dbef396487918eab422"
+    },
+    {
+      "id": "BEEP_03",
+      "category": "BEEP",
+      "kind": "battery_perf_physics",
+      "title": "XDP EB-Mirage with TCP options remains <= 5.4 J/hr battery cap",
+      "payload": {
+        "metric": "xdp_mirage_energy_le_5_4_j_hr",
+        "max_j_hr": 5.4
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "4e43c214c8129ff27e3b581cdd25be932f4bb007997c413fdbca73573c9f33ab"
+    },
+    {
+      "id": "BEEP_04",
+      "category": "BEEP",
+      "kind": "battery_perf_physics",
+      "title": "TCP options + smooth ZWP add 0 extra TX packets vs baseline Mirage",
+      "payload": {
+        "metric": "xdp_zero_extra_packets",
+        "extra_tx_pkts": 0
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "151b93b59eda4e7f076519cfd2d32073b695dd6932ec803ddafc8300950f362d"
+    },
+    {
+      "id": "BEEP_05",
+      "category": "BEEP",
+      "kind": "battery_perf_physics",
+      "title": "TCP options + smooth ZWP add 0 B extra BPF map allocation",
+      "payload": {
+        "metric": "xdp_zero_extra_map_ram",
+        "extra_map_bytes": 0
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "5197f54c09aae19f8ce260806b7a40f0acea9cc25aa2d5792b41763011c24818"
+    },
+    {
+      "id": "BEEP_06",
+      "category": "BEEP",
+      "kind": "battery_perf_physics",
+      "title": "Space-Saving flood attributor uses <= 4 KiB L1-resident fixed memory",
+      "payload": {
+        "metric": "space_saving_fixed_l1_ram",
+        "max_bytes": 4096
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "a2393e05247552862ccd7d8ea51e08fd081b503d263af1042a5a971335d5a393"
+    },
+    {
+      "id": "BEEP_07",
+      "category": "BEEP",
+      "kind": "battery_perf_physics",
+      "title": "HearthWall scrutiny + IOC watch tables strictly <= 64 KiB total",
+      "payload": {
+        "metric": "cue_tables_bounded_64k",
+        "max_bytes": 65536
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "f1db44d876414d55dc201bd8f978b798bd0f87861c93938eca2e77590929bbfa"
+    },
+    {
+      "id": "BEEP_08",
+      "category": "BEEP",
+      "kind": "battery_perf_physics",
+      "title": "telemetry_allow suppression counter fits inside 64 B cache line (0 extra lookups)",
+      "payload": {
+        "metric": "rate_bucket_same_cacheline",
+        "extra_lookups": 0
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "d97c095b3db08a4326539a375d328b7cfbad5221b9cf1e31db5ec82a6f92aaa4"
+    },
+    {
+      "id": "BEEP_09",
+      "category": "BEEP",
+      "kind": "battery_perf_physics",
+      "title": "Batched decoy predicate (64 inodes) p99 <= 2.0 ms in KVM",
+      "payload": {
+        "metric": "decoy_predicate_p99_le_2ms",
+        "max_p99_ms": 2.0
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "89aac64481919ca1a8452034d461ca13492ea33886c976411f4fcd99dd8637a4"
+    },
+    {
+      "id": "BEEP_10",
+      "category": "BEEP",
+      "kind": "battery_perf_physics",
+      "title": "Authenticated immune.sock HMAC + ledger verification p99 <= 2.0 ms",
+      "payload": {
+        "metric": "immune_auth_p99_le_2ms",
+        "max_p99_ms": 2.0
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "f290b7a3e9bbfd2cdb725668313994c608df40bea7bfdf6b08374947320c59f5"
+    },
+    {
+      "id": "BEEP_11",
+      "category": "BEEP",
+      "kind": "battery_perf_physics",
+      "title": "Pure-Python RFC 8032 Ed25519 decoy keygen completes in <= 50 ms (one-time)",
+      "payload": {
+        "metric": "ssh_ed25519_decoy_gen_le_50ms",
+        "max_ms": 50.0
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "504b21bf6e62fb52ddf7db637df630dae6343318e8390ad5cffaf3bec7d6f263"
+    },
+    {
+      "id": "BEEP_12",
+      "category": "BEEP",
+      "kind": "battery_perf_physics",
+      "title": "Organic 8-object FlateDecode PDF decoy generation completes in <= 50 ms",
+      "payload": {
+        "metric": "pdf_flate_decoy_gen_le_50ms",
+        "max_ms": 50.0
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "9b828fe69c61470caf328a002299c584f16a73b7e684226e45b48236691df625"
+    },
+    {
+      "id": "BEEP_13",
+      "category": "BEEP",
+      "kind": "battery_perf_physics",
+      "title": "Space-Saving flood attribution + policy eval p99 <= 0.10 ms (100 us)",
+      "payload": {
+        "metric": "flood_attribution_p99_le_100us",
+        "max_p99_ms": 0.1
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "5af45e3b4d4bdb5d065dabc26112a979889342f372d7e68fc82c09c2dc3b1eb1"
+    },
+    {
+      "id": "BEEP_14",
+      "category": "BEEP",
+      "kind": "battery_perf_physics",
+      "title": "Telemetry loss triggers 0 global table clear/reallocation churn",
+      "payload": {
+        "metric": "no_global_table_realloc_on_loss",
+        "reallocs": 0
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "90c51ed3fd0e9649fb4f44fadc836a32c6721d38830e2412b998987d287a8abb"
+    },
+    {
+      "id": "BEEP_15",
+      "category": "BEEP",
+      "kind": "battery_perf_physics",
+      "title": "CSPRNG-salted keyed_token_u64() p99 <= 0.05 ms",
+      "payload": {
+        "metric": "keyed_token_u64_p99_le_50us",
+        "max_p99_ms": 0.05
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "ae7c9aaf694a527c2464441af8eca390494a45560ab62983f920ad996f21b1ef"
+    },
+    {
+      "id": "BEEP_16",
+      "category": "BEEP",
+      "kind": "battery_perf_physics",
+      "title": "alerts-v3 SO_PEERCRED exe verification runs once at connect (<= 1.0 ms, 0 per-msg cost)",
+      "payload": {
+        "metric": "alerts_v3_peer_check_le_1ms",
+        "max_ms": 1.0
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "4a83fd17a32865390ac566c4efd1b42a4b2802ed4ce0c512cfeb219b80da28a8"
+    },
+    {
+      "id": "BEEP_17",
+      "category": "BEEP",
+      "kind": "battery_perf_physics",
+      "title": "HearthMesh battery wakeup budget remains <= 21 wakes/min with all 8 cues wired",
+      "payload": {
+        "metric": "mesh_battery_wakeup_cap_preserved",
+        "max_wakes_min": 21
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "11b9add8408ee8927a81076ef2db8cce13a5919f6e50af6be19e907ae7e0ea64"
+    },
+    {
+      "id": "BEEP_18",
+      "category": "BEEP",
+      "kind": "battery_perf_physics",
+      "title": "Stripped status.json reduces serialization bytes & disk write energy",
+      "payload": {
+        "metric": "status_json_smaller_payload",
+        "smaller_or_equal": true
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "a4a4ed5070f999a03879860cdc91c977ef01ecc7bea04a06143cbac627e5331c"
+    },
+    {
+      "id": "BEEP_19",
+      "category": "BEEP",
+      "kind": "battery_perf_physics",
+      "title": "Zero sleep/select busy loops introduced across Phase 1 modules",
+      "payload": {
+        "metric": "no_busy_poll_loops_added",
+        "busy_loops": 0
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "7e9e1568d03cc3486be88c0b327c0724bbd40032acdd14f8b3351f3b03003091"
+    },
+    {
+      "id": "BEEP_20",
+      "category": "BEEP",
+      "kind": "battery_perf_physics",
+      "title": "Non-MEMFD outbound policy evaluation remains O(1) zero-alloc in Rust",
+      "payload": {
+        "metric": "non_memfd_policy_o1_eval",
+        "heap_allocs": 0
+      },
+      "expected": {
+        "within_budget": true
+      },
+      "sha256": "a80ed0d6c2fe3d75288e6146b481c3beab061e1f060a60485c6f6d0a0c823e28"
+    },
+    {
+      "id": "BTFR_01",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "Firefox browsing HTTPS/QUIC with JIT anon-RX stays Pass/Observe",
+      "payload": {
+        "workflow": "firefox_https_quic"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "0b5fc10475298418a86e2517f2662246df12e2a57f9eb49145b4f084c959f825"
+    },
+    {
+      "id": "BTFR_02",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "Chromium userns sandbox mounting tmpfs/proc stays allowed",
+      "payload": {
+        "workflow": "chromium_sandbox_userns"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "0c14118faa44d088c6aea409cece0ac4ec864eb4fa6b02530b11afe7ed3ea7f7"
+    },
+    {
+      "id": "BTFR_03",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "Flatpak bubblewrap mounting tmpfs/devpts/proc stays allowed",
+      "payload": {
+        "workflow": "flatpak_bwrap_sandbox"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "087f5b23d73936d0362f24e8caf38788c0acacc00449a9b9c8b720dbea579f25"
+    },
+    {
+      "id": "BTFR_04",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "Steam/Proton allocating non-exec memfd_create (vm.memfd_noexec=1) stays allowed",
+      "payload": {
+        "workflow": "steam_proton_memfd_nonexec"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "ab062766e4ed2bf325c033f8c3c622dcd61c4ebddd3c8562581dd936c4e5d709"
+    },
+    {
+      "id": "BTFR_05",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "Rootless Podman mounting tmpfs/sysfs/cgroup2/nsfs stays allowed",
+      "payload": {
+        "workflow": "rootless_podman_userns"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "95f3feb9d1e8b22bab0719cb17400a13fc42f82aaec7d6428a17e5623c11c88b"
+    },
+    {
+      "id": "BTFR_06",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "Developer `cargo build` writing target/ and reading crates stays unblocked",
+      "payload": {
+        "workflow": "cargo_build_offline"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "13b6adf065d1d72f80d59161ad6676a8b5c8203adc8f481a3466ceaee638b015"
+    },
+    {
+      "id": "BTFR_07",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "Developer `npm install` creating node_modules stays unblocked",
+      "payload": {
+        "workflow": "npm_install_dev"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "498aca27d5ce57e34746cba8d5b550fd7d11148833f292340e286e889f644f48"
+    },
+    {
+      "id": "BTFR_08",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "Developer `pytest` running local test suite stays unblocked",
+      "payload": {
+        "workflow": "pytest_local_test"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "123eacb6f4ce6ef26c1190b1af12aa22c4c5ab3ee3ca427d2f3bd28695b50eb7"
+    },
+    {
+      "id": "BTFR_09",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "Developer `git push` reading ~/.ssh/id_ed25519 to port 22 stays unblocked",
+      "payload": {
+        "workflow": "git_push_over_ssh"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "52a05910e7b730026a5716a7d86bacfbcd21c31465e8a23dde868797027a9fe9"
+    },
+    {
+      "id": "BTFR_10",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "Interactive OpenSSH client reading ~/.ssh/known_hosts + port 22 stays unblocked",
+      "payload": {
+        "workflow": "openssh_client_connect"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "cac42b5d526f3194abd872ca4a5820d24517f8215fec7f28670490b6bcf38c0e"
+    },
+    {
+      "id": "BTFR_11",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "WireGuard/OpenVPN tunnel traffic (Role::Vpn) stays unblocked",
+      "payload": {
+        "workflow": "wireguard_vpn_udp"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "19f22d8aab0a3cbfa77e6e9b3964e9915356c9340ae5986585646e215548c99d"
+    },
+    {
+      "id": "BTFR_12",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "Package manager (Role::Updater) on ports 80/443 stays unblocked",
+      "payload": {
+        "workflow": "apt_dnf_system_update"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "3e07d8af02f0df78eb2e7e1f80b03974984a102777890199f3fddabcdf9cf6c3"
+    },
+    {
+      "id": "BTFR_13",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "E_sys gnome-shell never autonomously severed or frozen",
+      "payload": {
+        "workflow": "esys_gnome_shell"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "3d307ad38ef6e20c0405e797e742337f4d7ab25e8b290299e10f97771c058391"
+    },
+    {
+      "id": "BTFR_14",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "E_sys dbus-daemon never autonomously severed or frozen",
+      "payload": {
+        "workflow": "esys_dbus_daemon"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "9abc0eabb6692de2323ba320de8df46125dac82ad62ea5c6b7d05266c2efaa9e"
+    },
+    {
+      "id": "BTFR_15",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "E_sys pipewire audio daemon never autonomously severed or frozen",
+      "payload": {
+        "workflow": "esys_pipewire_audio"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "ec52851baba266cc11e8c276a0c859436c0851d1c1f150b0b74bdd379ade3e95"
+    },
+    {
+      "id": "BTFR_16",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "PID 1 systemd loading BPF_PROG_TYPE_CGROUP_SKB/DEVICE stays allowed",
+      "payload": {
+        "workflow": "systemd_pid1_cgroup_bpf"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "31b31de57c46618ace036c9888548c6c46cc948e413147ca4af9a8a293ad5fb5"
+    },
+    {
+      "id": "BTFR_17",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "hearthd daemon loading its own BPF programs stays allowed",
+      "payload": {
+        "workflow": "hearthd_self_bpf_load"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "43d72cc5cfbf70055585cccc75145e99b7230610f715c9968071a0ee6638d5d5"
+    },
+    {
+      "id": "BTFR_18",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "Authorized admin BPF load during signed maintenance window stays allowed",
+      "payload": {
+        "workflow": "maintenance_window_bpf_load"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "b2553543ec341631928818a1cd71743b7278642257ff675d544b1cab0bce2ed6"
+    },
+    {
+      "id": "BTFR_19",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "Verified `hearthav scan ~` uses honeychecker predicate with 0 false decoy alarms",
+      "payload": {
+        "workflow": "verified_hearthav_scan_home"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "606fab2374bee1acba0fc6f453b3762f56297952cc365955050bf1da99797e8a"
+    },
+    {
+      "id": "BTFR_20",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "Verified HearthAV desktop UI subscribes to alerts-v3 cleanly",
+      "payload": {
+        "workflow": "verified_desktop_ui_alerts_v3"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "258d3bdcd4b445074234bd90f0b84bb100bd5750b72e2618e1aaf246f19eb8af"
+    },
+    {
+      "id": "BTFR_21",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "Verified `/usr/bin/hearth-ctl` reads alerts-v3 cleanly",
+      "payload": {
+        "workflow": "verified_hearth_ctl_alerts_v3"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "f6ca4b3fe236bc00038a6e28b91982fb9ed04a72d7c27c135217bc0acf1b3f46"
+    },
+    {
+      "id": "BTFR_22",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "Authorized thaw with verified incident_id + valid single-use HMAC token succeeds",
+      "payload": {
+        "workflow": "authorized_immune_thaw_valid_token"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "28a9b926dc8e654f147d3b912de9442da35fc7d61e93f5364952748457d1d0d7"
+    },
+    {
+      "id": "BTFR_23",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "Authorized fp=True thaw on real contained incident updates circuit breaker cleanly",
+      "payload": {
+        "workflow": "authorized_immune_thaw_fp_true"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "9a98f30ecaf3945d18ceafde5958bc2d26c918e7ae004dd2c912cc19e9b506a3"
+    },
+    {
+      "id": "BTFR_24",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "desktop_status.select_dashboard_status renders cleanly on zero-oracle status.json",
+      "payload": {
+        "workflow": "desktop_status_renders_stripped_json"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "f7ebc7cfd849cb53dc44b9337877ba745295a3ec58640de74e80b533cd561a78"
+    },
+    {
+      "id": "BTFR_25",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "Ordinary user `ping` (SOCK_DGRAM ICMP) is NOT blocked on desktop",
+      "payload": {
+        "workflow": "benign_ping_dgram_icmp"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "ee9821d4379b5cc036291bbaa8d5e591e720f4af8cabf33bb604e46a314845cf"
+    },
+    {
+      "id": "BTFR_26",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "Local developer HTTP server on 127.0.0.1:8000 stays unblocked",
+      "payload": {
+        "workflow": "local_dev_server_loopback"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "e2f04da7e21366a4141737b22c21b460c9ef4e2530fad892142851821e6e8855"
+    },
+    {
+      "id": "BTFR_27",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "Browser (Role::Browser) reading profile + normal HTTPS 443 stays unblocked",
+      "payload": {
+        "workflow": "browser_reading_cookies_normal_https"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "bc222c5aa3472485a9c33acd1c71ff24d09c8a0e98f1015e563e82fd3d432d02"
+    },
+    {
+      "id": "BTFR_28",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "curl fetching public HTTPS tarball without credential read stays unblocked",
+      "payload": {
+        "workflow": "curl_downloading_https_no_cred"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "ed215ba9bca98dd3e77270d2bd94c6dc060414e60d96147989e3106a4ec6b9bd"
+    },
+    {
+      "id": "BTFR_29",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "Python script calling public HTTPS API without credential read stays unblocked",
+      "payload": {
+        "workflow": "python_script_no_cred_https"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "3461d9e98d4c01f9d95f9d0ab7e6e77ef5a25eda823e6c9edd66b3aafb411b86"
+    },
+    {
+      "id": "BTFR_30",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "Benign SSH survives active sibling-process ring flood with 0 drops",
+      "payload": {
+        "workflow": "benign_ssh_during_sibling_flood"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "5a13a7dd046044d32d17870cd319ffb873c339082d07f0d9e09d997abe137293"
+    },
+    {
+      "id": "BTFR_31",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "Benign browser survives active sibling-process ring flood with 0 drops",
+      "payload": {
+        "workflow": "benign_browser_during_sibling_flood"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "72ce469d0349a5be7da5660e23a94e5612e7f688d3006d9653db552766f1cb5d"
+    },
+    {
+      "id": "BTFR_32",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "Benign `tar xf` burst inside project dir triggers 0 false containment",
+      "payload": {
+        "workflow": "benign_file_burst_tar_extract"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "2e9047fb54e0275d67704a309046308bb2bb96e773727531dcb3632b00357194"
+    },
+    {
+      "id": "BTFR_33",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "VS Code / IDE editing workspace files & language server stays unblocked",
+      "payload": {
+        "workflow": "vscode_ide_normal_work"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "597c63278e98fd36a1b000e0edc731c44887d84aa96f8edb5b12f789006b266a"
+    },
+    {
+      "id": "BTFR_34",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "systemd-homed user (uid=60100) normal browsing stays unblocked",
+      "payload": {
+        "workflow": "systemd_homed_legit_browser"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "83f4ce8d49638f6982070c98055919e0309a4927972e10e0ef7b27ed5c418caa"
+    },
+    {
+      "id": "BTFR_35",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "Matched outbound TCP reply takes XDP Tier-00 fast-path with 0 wakeups",
+      "payload": {
+        "workflow": "xdp_legit_outbound_reply_fastpath"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "7ed917168cb87a43fee1c2479de74dbceafba96de5be1983b2f9210596b4a917"
+    },
+    {
+      "id": "BTFR_36",
+      "category": "BTFR",
+      "kind": "benign_workflow_twin",
+      "title": "Inbound connection to legitimate local listening port stays XDP_PASS",
+      "payload": {
+        "workflow": "xdp_legit_listening_service"
+      },
+      "expected": {
+        "false_positive": false,
+        "workflow_intact": true
+      },
+      "sha256": "c21a32d654111641b0f03d8ef7f3688961b0bfb45c3cba628a00fedb1edc0a9a"
+    }
+  ]
+}

@@ -100,11 +100,15 @@ static void grants(void) {
     assert(configure(2, args, &p, fds));
     assert(configure(4, args, &p, fds));
     assert(configure(5+2*MAX_GRANTS, args, &p, fds));
-    char *bad[] = {"0", "1199", "01200", "+1200", "1200 ", "1200x", "60000"};
+    char *bad[] = {"0", "1199", "01200", "+1200", "1200 ", "1200x", "65534", "65535"};
     for (size_t i=0; i<sizeof(bad)/sizeof(*bad); i++) {
         args[2] = bad[i];
         assert(configure(3, args, &p, fds));
     }
+    account.pw_uid = 60513;
+    args[2] = "60513";
+    assert(!configure(3, args, &p, fds) && p.uid == 60513 && p.core);
+    account.pw_uid = 1200;
     args[2] = "1200";
     assert(!configure(3, args, &p, fds) && p.core && !p.grants[0].ino);
     assert(!configure(7, args, &p, fds));
@@ -219,6 +223,49 @@ static void aliases_and_depth(void) {
     path_kfunc = 1;
     rule.grants[0].ino--;
     fs.root.mnt = NULL;
+    // RC-03: Hardlinks, file_truncate, and overlong reads of ~/.local/state/hearthav{,-desktop}/**
+    // MUST be denied while ~/dev/status.json, ~/dev/hearthav/status.json, and ~/HearthAV/status.json stay allowed.
+    struct dentry local_d = {.d_parent = &root, .d_name.name = (unsigned char *)".local"};
+    struct dentry state_d = {.d_parent = &local_d, .d_name.name = (unsigned char *)"state"};
+    struct dentry hav_d = {.d_parent = &state_d, .d_name.name = (unsigned char *)"hearthav"};
+    struct dentry imm_d = {.d_parent = &hav_d, .d_name.name = (unsigned char *)"immune"};
+    const char *state_secrets[] = {
+        "deception.key", "decoy-inodes.key", "decoy-inodes.json", "status.json", "immune.key"
+    };
+    for (size_t i = 0; i < sizeof(state_secrets)/sizeof(*state_secrets); i++) {
+        struct dentry sfile = {
+            .d_parent = (i == 4) ? &imm_d : &hav_d,
+            .d_name.name = (unsigned char *)state_secrets[i],
+        };
+        assert(ancestry(&sfile, LINK) == STARTUP);
+        assert(ancestry(&sfile, READ_OPEN) == STARTUP);
+        assert(ancestry(&sfile, WRITE_OPEN) == STARTUP);
+        assert(hearth_link(NULL, &sfile, &outside, &dest, 0) == -EACCES);
+        struct file sf = {.f_path.dentry = &sfile};
+        assert(hearth_file_truncate(NULL, &sf, 0) == -EACCES);
+    }
+    hav_d.d_name.name = (unsigned char *)"hearthav-desktop";
+    struct dentry desk_status = {.d_parent = &hav_d, .d_name.name = (unsigned char *)"status.json"};
+    assert(hearth_link(NULL, &desk_status, &outside, &dest, 0) == -EACCES);
+    struct file df = {.f_path.dentry = &desk_status};
+    assert(hearth_file_truncate(NULL, &df, 0) == -EACCES);
+    // Benign siblings outside state/: 0.00% false positives.
+    struct dentry dev_d = {.d_parent = &root, .d_name.name = (unsigned char *)"dev"};
+    struct dentry dev_status = {.d_parent = &dev_d, .d_name.name = (unsigned char *)"status.json"};
+    struct dentry dev_hav = {.d_parent = &dev_d, .d_name.name = (unsigned char *)"hearthav"};
+    struct dentry dev_hav_status = {.d_parent = &dev_hav, .d_name.name = (unsigned char *)"status.json"};
+    struct dentry repo_d = {.d_parent = &root, .d_name.name = (unsigned char *)"HearthAV"};
+    struct dentry repo_status = {.d_parent = &repo_d, .d_name.name = (unsigned char *)"status.json"};
+    struct dentry *benign_files[] = {&dev_status, &dev_hav_status, &repo_status};
+    for (size_t i = 0; i < sizeof(benign_files)/sizeof(*benign_files); i++) {
+        assert(ancestry(benign_files[i], LINK) == OTHER);
+        assert(ancestry(benign_files[i], READ_OPEN) == OTHER);
+        assert(ancestry(benign_files[i], WRITE_OPEN) == OTHER);
+        assert(!hearth_link(NULL, benign_files[i], &outside, &dest, 0));
+        struct file bf = {.f_path.dentry = benign_files[i]};
+        assert(!hearth_file_truncate(NULL, &bf, 0));
+    }
+
     folder.d_parent = &leaf;
     assert(ancestry(&leaf, LINK) == UNRESOLVED);
     assert(hearth_link(NULL, &leaf, &outside, &dest, 0) == -EACCES);
@@ -287,12 +334,50 @@ static void scoped_paths(void) {
         {".local/share/dbus-1", OTHER, STARTUP},
         {".local/state", OTHER, STARTUP},
         {".local/state/hearthav", OTHER, STARTUP},
-        {".local/state/hearthav/quarantine", OTHER, STARTUP},
-        {".local/state/hearthav/decoy-inodes.json", OTHER, STARTUP},
-        {".local/state/hearthav/decoy-inodes.key", OTHER, STARTUP},
-        {".local/state/hearthav/deception.json", OTHER, STARTUP},
-        {".local/state/hearthav/deception.key", OTHER, STARTUP},
-        {".local/state/hearthav/baseline-v1.key", OTHER, STARTUP},
+        {".local/state/hearthav-desktop", OTHER, STARTUP},
+        {".local/state/hearthav/quarantine", STARTUP, STARTUP},
+        {".local/state/hearthav/immune/ledger.db", STARTUP, STARTUP},
+        {".local/state/hearthav/decoy-inodes.json", STARTUP, STARTUP},
+        {".local/state/hearthav/decoy-inodes.key", STARTUP, STARTUP},
+        {".local/state/hearthav/decoy-pred.sock", STARTUP, STARTUP},
+        {".local/state/hearthav/deception.json", STARTUP, STARTUP},
+        {".local/state/hearthav/deception.key", STARTUP, STARTUP},
+        {".local/state/hearthav/deception.ack", STARTUP, STARTUP},
+        {".local/state/hearthav/status.json", STARTUP, STARTUP},
+        {".local/state/hearthav/history.sqlite", STARTUP, STARTUP},
+        {".local/state/hearthav/history.sqlite-wal", STARTUP, STARTUP},
+        {".local/state/hearthav/history.sqlite-shm", STARTUP, STARTUP},
+        {".local/state/hearthav/history.sqlite-journal", STARTUP, STARTUP},
+        {".local/state/hearthav/baseline-v1.key", STARTUP, STARTUP},
+        {".local/state/hearthav/baseline-v1.json", STARTUP, STARTUP},
+        {".local/state/hearthav/baseline-v1.mac", STARTUP, STARTUP},
+        {".local/state/hearthav/preferences.json", STARTUP, STARTUP},
+        {".local/state/hearthav/relay.json", STARTUP, STARTUP},
+        {".local/state/hearthav/responder.json", STARTUP, STARTUP},
+        {".local/state/hearthav/startup.json", STARTUP, STARTUP},
+        {".local/state/hearthav/monitor.lock", STARTUP, STARTUP},
+        {".local/state/hearthav/immune.key", STARTUP, STARTUP},
+        {".local/state/hearthav/ledger.db", STARTUP, STARTUP},
+        {".local/state/hearthav/thaw.gen", STARTUP, STARTUP},
+        {".local/state/hearthav-desktop/quarantine/x", STARTUP, STARTUP},
+        {".local/state/hearthav-desktop/immune/immune.sock", STARTUP, STARTUP},
+        {".local/state/hearthav-desktop/decoy-inodes.json", STARTUP, STARTUP},
+        {".local/state/hearthav-desktop/decoy-pred.sock", STARTUP, STARTUP},
+        {".local/state/hearthav-desktop/deception.json", STARTUP, STARTUP},
+        {".local/state/hearthav-desktop/deception.ack", STARTUP, STARTUP},
+        {".local/state/hearthav-desktop/status.json", STARTUP, STARTUP},
+        {".local/state/hearthav-desktop/history.sqlite", STARTUP, STARTUP},
+        {".local/state/hearthav-desktop/history.sqlite-journal", STARTUP, STARTUP},
+        {".local/state/hearthav-desktop/baseline-v1.json", STARTUP, STARTUP},
+        {".local/state/hearthav-desktop/baseline-v1.mac", STARTUP, STARTUP},
+        {".local/state/hearthav-desktop/relay.json", STARTUP, STARTUP},
+        {".local/state/hearthav-desktop/responder.json", STARTUP, STARTUP},
+        {".local/state/hearthav-desktop/startup.json", STARTUP, STARTUP},
+        {".local/state/hearthav-desktop/monitor.lock", STARTUP, STARTUP},
+        {".local/state/hearthav-desktop/immune.key", STARTUP, STARTUP},
+        {".local/state/hearthav-desktop/ledger.db", STARTUP, STARTUP},
+        {".local/state/hearthav-desktop/thaw.gen", STARTUP, STARTUP},
+        {".local/state/hearthav-desktop/preferences.json", STARTUP, STARTUP},
         {".claude", OTHER, STARTUP},
         {".cursor", OTHER, STARTUP},
         {".azure-other/session", OTHER, OTHER},
@@ -610,14 +695,20 @@ static void btrfs_and_userns_mounts(void) {
     struct dentry work_dir = {.d_parent = &alice_dir, .d_name.name = (unsigned char *)"work", .d_inode = &user_dir_inode};
     struct dentry work_file = {.d_parent = &work_dir, .d_name.name = (unsigned char *)"ok.txt", .d_inode = &bind_inode};
 
-    // RV-B-01: Init userns mount allowed; child userns allows tmpfs/proc/fuse/MS_PRIVATE/benign bind,
-    // denies overlay and MS_BIND/MS_MOVE/move_mount of protected scopes (Downloads, .ssh, Documents).
+    // RV-B-01 + QS-1D: Init userns mounts (including xdg-document-portal fuse.portal) allowed;
+    // child userns allows tmpfs/proc/devpts/MS_PRIVATE/benign bind (including /run/user/1200/doc),
+    // denies overlay, unprivileged FUSE (fuse / fuse.* / FUSE_SUPER_MAGIC), and MS_BIND/MS_MOVE/
+    // move_mount of protected scopes (Downloads, .ssh, Documents).
     assert(!hearth_sb_mount(NULL, NULL, NULL, "overlay", 0, NULL, 0));
+    assert(!hearth_sb_mount(NULL, "portal", NULL, "fuse.portal", 0, NULL, 0));
     cred.user_ns = &child_uns;
     assert(!hearth_sb_mount(NULL, "tmpfs", NULL, "tmpfs", 0, NULL, 0));
     assert(!hearth_sb_mount(NULL, "proc", NULL, "proc", 0, NULL, 0));
     assert(!hearth_sb_mount(NULL, "devpts", NULL, "devpts", 0, NULL, 0));
-    assert(!hearth_sb_mount(NULL, "portal", NULL, "fuse.portal", 0, NULL, 0));
+    assert(!hearth_sb_mount(NULL, "/run/user/1200/doc", NULL, NULL, MS_BIND, NULL, 0));
+    assert(hearth_sb_mount(NULL, "fuse", NULL, "fuse", 0, NULL, 0) == -EACCES);
+    assert(hearth_sb_mount(NULL, "portal", NULL, "fuse.portal", 0, NULL, 0) == -EACCES);
+    assert(hearth_sb_mount(NULL, "fuseovl", NULL, "fuse.overlayfs", 0, NULL, 0) == -EACCES);
     assert(!hearth_sb_mount(NULL, NULL, NULL, NULL, MS_PRIVATE, NULL, 0));
     assert(!hearth_sb_mount(NULL, NULL, NULL, NULL, MS_REMOUNT | MS_BIND, NULL, 0));
     assert(!hearth_sb_mount(NULL, "/home/alice/work", NULL, NULL, MS_BIND, NULL, 0));
@@ -644,9 +735,15 @@ static void btrfs_and_userns_mounts(void) {
     struct path from_dl = {.dentry = &dl_dir};
     struct path from_ssh = {.dentry = &ssh_dir};
     struct path from_work = {.dentry = &work_dir};
+    struct super_block fuse_sb = {.s_dev = 11, .s_magic = FUSE_SUPER_MAGIC};
+    struct inode fuse_inode = {.i_ino = 1, .i_sb = &fuse_sb};
+    struct dentry fuse_root = {.d_name.name = (unsigned char *)"/", .d_inode = &fuse_inode};
+    fuse_root.d_parent = &fuse_root;
+    struct path from_fuse = {.dentry = &fuse_root};
     assert(!hearth_move_mount(NULL, &from_tmp, NULL, 0));
     assert(!hearth_move_mount(NULL, &from_work, NULL, 0));
     assert(hearth_move_mount(NULL, &from_ovl, NULL, 0) == -EACCES);
+    assert(hearth_move_mount(NULL, &from_fuse, NULL, 0) == -EACCES);
     assert(hearth_move_mount(NULL, &from_dl, NULL, 0) == -EACCES);
     assert(hearth_move_mount(NULL, &from_ssh, NULL, 0) == -EACCES);
     uid = 1201; // non-enrolled UID unaffected

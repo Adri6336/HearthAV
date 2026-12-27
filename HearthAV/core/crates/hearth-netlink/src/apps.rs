@@ -53,7 +53,7 @@ fn commands(grants: &[AppGrant], previous: u32) -> Result<String, String> {
         previous & u32::MAX.checked_shl(grants.len() as u32).unwrap_or(0),
     );
     for (i, g) in grants.iter().enumerate() {
-        if !(1000..60000).contains(&g.uid)
+        if !(1000..65534).contains(&g.uid)
             || g.name.is_empty()
             || g.name.len() > 32
             || !g
