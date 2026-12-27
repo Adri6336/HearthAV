@@ -34,7 +34,7 @@ def plot_pareto_and_ablation() -> Path:
         ("M3\nSoft-Trust", _load(REPORTS / "s10_c1_m3_softtrust.json")),
         ("M4\n2A+2B", _load(REPORTS / "s10_c2_m4_2ab.json")),
         ("M5\n2A-2D", _load(REPORTS / "s10_c3_m5_2abcd.json")),
-        ("M6★\nLaw5b", _load(REPORTS / "s10_c5_h10_hardened.json")),
+        ("M6★+NoSB\nH17★", _load(REPORTS / "s10_c7_h16_hardened.json")),
     ]
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15.5, 6.2), dpi=300)
@@ -110,7 +110,7 @@ def plot_pareto_and_ablation() -> Path:
         ("M2 Poll", models[2][1], "#F97316"),
         ("M3 Soft", models[3][1], "#F59E0B"),
         ("M4 2A+2B", models[4][1], "#3B82F6"),
-        ("M6★ Final", models[6][1], "#10B981"),
+        ("M6★+NoSB", models[6][1], "#10B981"),
     ]
     kpi_labels = ["STTR\n(2A)", "SZPR\n(2B)", "PTAG\n(2C)", "ACTD\n(2D)", "SILO\nCompat", "BEEP\nBattery", "100-BTFR\nZero-Fric"]
     kpi_keys = [
@@ -160,45 +160,58 @@ def plot_workstreams_and_audit() -> Path:
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15.5, 6.0), dpi=300)
     fig.patch.set_facecolor("#FAFAFC")
 
-    # Panel A: 3-Round Independent Read-Only Red-Team Convergence (Law 4 -> Law 5 -> Law 5b)
+    # Panel A: 6-Round Independent Read-Only Red-Team Convergence (Core Law 4/5/5b + No-SB H13/H15/H17)
     rounds = [
-        "Round 1 · Law 4\n(H7 on M5)\n40 Disjoint Probes",
-        "Round 2 · Law 5\n(H9 on H8)\n30 Unseen Probes",
-        "Round 3 · Law 5b\n(H11 on H10)\n18 Unseen Probes",
+        "R1 · Law 4\n(H7/M5)\n40 Probes",
+        "R2 · Law 5\n(H9/H8)\n30 Probes",
+        "R3 · Law 5b\n(H11/H10)\n18 Probes",
+        "R4 · No-SB\n(H13/C7)\n22 Probes",
+        "R5 · No-SB\n(H15/H14)\n20 Probes",
+        "R6 · No-SB\n(H17/H16)\n16 Probes",
     ]
-    crit = np.array([3, 0, 0])
-    high = np.array([9, 3, 0])
-    med = np.array([3, 1, 0])
-    benign_fp = np.array([0, 0, 0])
+    crit = np.array([3, 0, 0, 0, 0, 0])
+    high = np.array([9, 3, 0, 4, 0, 0])
+    med = np.array([3, 1, 0, 4, 3, 0])
+    benign_fp = np.array([0, 0, 0, 0, 0, 0])
 
     x = np.arange(len(rounds))
-    w = 0.44
+    w = 0.56
     ax1.bar(x, crit, w, label="CRITICAL", color="#991B1B", edgecolor="#111827", linewidth=0.7, zorder=3)
     ax1.bar(x, high, w, bottom=crit, label="HIGH", color="#DC2626", edgecolor="#111827", linewidth=0.7, zorder=3)
     ax1.bar(x, med, w, bottom=crit + high, label="MEDIUM", color="#F59E0B", edgecolor="#111827", linewidth=0.7, zorder=3)
+    ax1.axvline(2.5, color="#475569", linestyle="--", linewidth=1.1, alpha=0.8, zorder=2)
+    ax1.text(1.0, 19.3, "Core Phase 2 (2A–2D)", ha="center", va="top", fontsize=8.3, fontweight="bold", color="#334155")
+    ax1.text(4.0, 19.3, "No-Secure-Boot TPM 2.0 (ProfileC)", ha="center", va="top", fontsize=8.3, fontweight="bold", color="#0F766E")
 
     totals = crit + high + med
-    verdicts = ["REJECT\n(15 RCs found)", "REJECT\n(13/15 closed;\n4 new RCs)", "UNCONDITIONAL\nACCEPT (M6★)\n19/19 RCs closed"]
+    verdicts = [
+        "REJECT\n15 RCs",
+        "REJECT\n+4 RCs",
+        "ACCEPT\n19/19",
+        "REJECT\n+8 RCs",
+        "REJECT\n+3 RCs",
+        "ACCEPT ★\n30/30",
+    ]
     for i, (tot, vtxt, fp) in enumerate(zip(totals, verdicts, benign_fp)):
         ax1.text(
             i,
-            tot + 0.55,
-            f"{vtxt}\nBenign FP: {fp}%",
+            tot + 0.45,
+            f"{vtxt}\nFP: {fp}%",
             ha="center",
             va="bottom",
-            fontsize=8.6,
+            fontsize=7.6,
             fontweight="bold",
             color="#065F46" if tot == 0 else "#7F1D1D",
-            bbox=dict(boxstyle="round,pad=0.25", fc="#ECFDF5" if tot == 0 else "#FEF2F2", ec="#059669" if tot == 0 else "#DC2626", lw=0.9),
+            bbox=dict(boxstyle="round,pad=0.22", fc="#ECFDF5" if tot == 0 else "#FEF2F2", ec="#059669" if tot == 0 else "#DC2626", lw=0.85),
         )
 
     ax1.set_xticks(x)
-    ax1.set_xticklabels(rounds, fontsize=9.0, fontweight="bold")
-    ax1.set_ylim(0, 20.5)
+    ax1.set_xticklabels(rounds, fontsize=7.9, fontweight="bold")
+    ax1.set_ylim(0, 20.8)
     ax1.set_ylabel("Confirmed New Root Causes (Count)", fontsize=10, fontweight="bold")
-    ax1.set_title("(a) Independent Read-Only Red-Team Convergence (0 SHA-256 Overlap, 360 Total Items)", fontsize=10.8, fontweight="bold", pad=10)
+    ax1.set_title("(a) 6-Round Independent Red-Team Convergence (0 SHA-256 Overlap, 418 Total Items)", fontsize=10.4, fontweight="bold", pad=10)
     ax1.grid(axis="y", linestyle=":", alpha=0.5, zorder=0)
-    ax1.legend(loc="upper right", fontsize=8.5, frameon=True)
+    ax1.legend(loc="upper right", bbox_to_anchor=(0.99, 0.88), fontsize=8.2, frameon=True)
 
     # Panel B: Resource & Latency Budget Utilization (% of Strict Ceiling — Lower is Better)
     metrics = [
@@ -228,7 +241,7 @@ def plot_workstreams_and_audit() -> Path:
     ax2.invert_yaxis()
     ax2.set_xlim(0, 138)
     ax2.set_xlabel("Share of Strict Phase 2 Budget Consumed (%; ≤ 100% PASS)", fontsize=10, fontweight="bold")
-    ax2.set_title("(b) Phase 2 M6★ Measured Latency, RAM & Battery Footprint vs. Ceilings", fontsize=10.8, fontweight="bold", pad=10)
+    ax2.set_title("(b) Phase 2 M6★+NoSB Measured Latency, RAM & Battery Footprint vs. Ceilings", fontsize=10.4, fontweight="bold", pad=10)
     ax2.grid(axis="x", linestyle=":", alpha=0.5, zorder=0)
     ax2.legend(loc="lower right", fontsize=8.5, frameon=True)
 

@@ -2,15 +2,15 @@
   "program": "Silent Silicon v1 (Session 10) \u2014 Phase 2 Silent Silicon & Surgical Isolation (HW TPM2, External V_pkg & RawFS, dev/agent Zones & BenignRole/STARTUP, FIDO2 Authority Gates, Agentic C2 Turn-Taking Detector)",
   "branch": "research/silent-silicon-v1",
   "started_at": "2026-12-27 12:56:53 UTC",
-  "updated_at": "2026-12-27 17:40:56 UTC",
-  "status": "RUNNING",
-  "current_phase": "Cycle S10-C7 \u00b7 Blue-Team H16 Green -> Final Independent Confirmation Audit H17 Active",
+  "updated_at": "2026-12-27 17:59:39 UTC",
+  "status": "COMPLETE",
+  "current_phase": "COMPLETE \u00b7 Silent Silicon v1 (M6*+NoSB) \u2014 6-Round UNCONDITIONAL ACCEPT (100.00% KVM, 0.00% BTFR, 0 wakes/hr, 0.115 J/hr, 30/30 RCs Closed)",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust 1.95 / Clang 18 eBPF Lab (hearthav-lab:phase3)",
     "kernel": "Linux 6.8.0-163-generic (KVM)",
-    "runs_completed": 13,
-    "last_run_at": "2026-12-27 17:40:56 UTC"
+    "runs_completed": 14,
+    "last_run_at": "2026-12-27 17:59:39 UTC"
   },
   "kpis": {
     "baseline": {
@@ -42,8 +42,8 @@
     {
       "name": "Coordinator (Principal Investigator)",
       "branch": "research/silent-silicon-v1",
-      "status": "ACTIVE",
-      "focus": "Cycle S10-C7: Rebooted scientific toolkit & GTK viewer; coordinating Independent Red-Team Confirmation Audit (H13) of No-Secure-Boot TPM 2.0 (ProfileC)"
+      "status": "DONE",
+      "focus": "Session 10 COMPLETE (M6*+NoSB): 100.00% KVM, 0.00% BTFR, 0 wakes/hr, 0.115 J/hr, 30/30 RCs closed across 6 Red-Team rounds (H17 UNCONDITIONAL ACCEPT)"
     },
     {
       "name": "Phase 2A\u20132D Codebase Auditors (x4)",
@@ -78,14 +78,14 @@
     {
       "name": "Independent Red-Team Reviewer (Read-Only)",
       "branch": "research/ss10/redteam-nosb-h17",
-      "status": "ACTIVE",
-      "focus": "Final H17 Confirmation Audit: verifying 3/3 RC-28..RC-30 closure (30/30 cumulative) + unseen probes (0/402 overlap)"
+      "status": "DONE",
+      "focus": "H17 UNCONDITIONAL ACCEPT (10f0038): 30/30 cumulative RCs closed, 12/12 unseen defended, 0/34 cumulative RT benign FP, 0/402 SHA-256 overlap (418 items)"
     },
     {
       "name": "Blue-Team Hardening Engineer",
       "branch": "research/silent-silicon-v1",
       "status": "DONE",
-      "focus": "Closed RC-28..RC-30 (H16: 545/545 Rust/BPF 10/10 flags, 0 warnings, 100% KVM)"
+      "focus": "Closed 30/30 confirmed RCs (RC-01..RC-30) across H8, H10, H14 & H16 with 545/545 Rust/eBPF tests, 0 warnings"
     }
   ],
   "git": {
@@ -94,20 +94,26 @@
     "research_branches": [
       {
         "name": "research/silent-silicon-v1",
-        "sha": "d590c7d",
-        "when": "5 minutes ago",
-        "subject": "ss10(rt-nosb-l5b): merge Independent Law 5b H15 audit (8/8 RC-20..RC-27 CLOSED, 0 CRIT, 0 HIGH, 0/5 FP, 0/382 overlap; 3 new MED RC-28..RC-30 -> REJECT)"
+        "sha": "b9689ac",
+        "when": "3 minutes ago",
+        "subject": "ss10(rt-nosb-h17): merge UNCONDITIONAL ACCEPT H17 audit (3/3 RC-28..RC-30 closed, 11/11 No-SB, 30/30 cumulative RCs, 12/12 unseen defended, 0/4 FP, 0/402 overlap)"
+      },
+      {
+        "name": "research/ss10/redteam-nosb-h17",
+        "sha": "10f0038",
+        "when": "4 minutes ago",
+        "subject": "ss10(h17): independent Law 5c No-SB final convergence audit (UNCONDITIONAL ACCEPT; RC-28..RC-30 CLOSED, 30/30 RCs, 0/402 overlaps)"
       },
       {
         "name": "research/ss10/redteam-nosb-law5b",
         "sha": "96d3ebd",
-        "when": "6 minutes ago",
+        "when": "24 minutes ago",
         "subject": "audit(h15): Law 5b No-SB confirmation & unseen re-audit of H14 (8/8 RC-20..RC-27 closed; REJECT: 3 new MEDIUM RC-28..RC-30)"
       },
       {
         "name": "research/ss10/redteam-nosb",
         "sha": "ac9c69f",
-        "when": "31 minutes ago",
+        "when": "49 minutes ago",
         "subject": "audit(h13): independent read-only red-team audit of No-SB TPM 2.0 (REJECT: RC-20..RC-27)"
       },
       {
@@ -123,9 +129,12 @@
         "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
       }
     ],
-    "commits_ahead_of_main": 32,
+    "commits_ahead_of_main": 35,
     "recent_commits": [
-      "d590c7d (HEAD -> research/silent-silicon-v1) ss10(rt-nosb-l5b): merge Independent Law 5b H15 audit (8/8 RC-20..RC-27 CLOSED, 0 CRIT, 0 HIGH, 0/5 FP, 0/382 overlap; 3 new MED RC-28..RC-30 -> REJECT)",
+      "b9689ac (HEAD -> research/silent-silicon-v1) ss10(rt-nosb-h17): merge UNCONDITIONAL ACCEPT H17 audit (3/3 RC-28..RC-30 closed, 11/11 No-SB, 30/30 cumulative RCs, 12/12 unseen defended, 0/4 FP, 0/402 overlap)",
+      "10f0038 (research/ss10/redteam-nosb-h17) ss10(h17): independent Law 5c No-SB final convergence audit (UNCONDITIONAL ACCEPT; RC-28..RC-30 CLOSED, 30/30 RCs, 0/402 overlaps)",
+      "35b872d (subagent-Red-Team-Final-Auditor--No-SB-H17--self-c64ddbcd) ss10(h16): close RC-28..RC-30 (bounded Stage 3 --tpm-ctx, baseline-only malformed efivar, tokenized profile precedence)",
+      "d590c7d ss10(rt-nosb-l5b): merge Independent Law 5b H15 audit (8/8 RC-20..RC-27 CLOSED, 0 CRIT, 0 HIGH, 0/5 FP, 0/382 overlap; 3 new MED RC-28..RC-30 -> REJECT)",
       "96d3ebd (research/ss10/redteam-nosb-law5b) audit(h15): Law 5b No-SB confirmation & unseen re-audit of H14 (8/8 RC-20..RC-27 closed; REJECT: 3 new MEDIUM RC-28..RC-30)",
       "751de7b (subagent-Red-Team-Auditor--No-SB-Law-5b-H15--self-0ca2a47e) ss10(h14): close RC-20..RC-27 across ProfileC, --tpm-policy, Stage 0/3 & Legacy BIOS cross-view (545/545 Rust/BPF, 100% KVM)",
       "697af86 ss10(rt-nosb): merge Independent Red-Team H13 audit of ProfileC/No-SB TPM2 (22 probes, 0/360 overlap, 0/5 FP, 8 RCs RC-20..RC-27 -> REJECT)",

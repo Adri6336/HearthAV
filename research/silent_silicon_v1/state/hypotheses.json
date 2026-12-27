@@ -352,8 +352,8 @@
     "title": "ProfileC (MeasuredNoSecureBoot) & --tpm-policy Stage 0 Enable First-Class TPM 2.0 Attestation Without Secure Boot",
     "owner_agent": "Stream 2A Engineer (Coordinator)",
     "branch": "research/silent-silicon-v1",
-    "commit_sha": "212ba34",
-    "status": "TESTING",
+    "commit_sha": "35b872d",
+    "status": "ACCEPTED",
     "problem": "HearthAV Rescue explicitly targets Linux OSes without UEFI Secure Boot (UEFI-SB-off and Legacy BIOS/CSM), yet hearth-tpm-attest only modeled SecureBootProfile::ProfileA/ProfileB (PCR 7/14) and treated secure_boot=false as CRITICAL_COMPROMISE, while hearthboot-guardian Stage 0 only probed /dev/tpmrm0 without live --tpm-policy attestation.",
     "hypothesis": "Adding SecureBootProfile::MeasuredNoSecureBoot (ProfileC, binding PCRs {0, 2, 4, 8, 9, 11} without PCR 7/14) and wiring --tpm-policy into hearthboot-guardian Stage 0 delivers full SRK-encrypted TPM 2.0 attestation on UEFI-SB-off and Legacy BIOS hosts while keeping ProfileA/ProfileB silicon anti-downgrade strict and all KPIs at 100.00% / 0.00% BTFR.",
     "null_hypothesis": "H0: ProfileC weakens ProfileA/ProfileB Secure Boot enforcement, introduces a downgrade/policy/CLI bypass on --tpm-policy or Stage 0/Stage 3, breaks Legacy BIOS or UEFI-SB-off benign workflows, or regresses any Phase 2 KPI.",
@@ -372,14 +372,14 @@
         "idle_wakes_per_hr": 0,
         "steady_energy_j_hr": 0.115
       },
-      "rust_tests_passed": 544,
+      "rust_tests_passed": 545,
       "phase2_rust_flags": "10/10",
       "offline_rescue_py_tests": "20/20",
-      "pending_redteam": "H13"
+      "confirmed_by": "H17 UNCONDITIONAL ACCEPT (11/11 No-SB RCs closed, 0/14 No-SB benign FP)"
     },
-    "conclusion": "TESTING (implementation green at 212ba34: 544/544 Rust/BPF, 100.00% KVM, 0.00% BTFR; awaiting Independent Read-Only Red-Team Confirmation Audit H13).",
-    "updated_at": "2026-12-27 16:51:01 UTC",
-    "created_at": "2026-12-27 16:51:01 UTC"
+    "conclusion": "ACCEPTED (confirmed via 3-round Independent Read-Only Red-Team convergence H13->H15->H17): ProfileC (MeasuredNoSecureBoot) + --tpm-policy Stage 0 hardware TPM 2.0 attestation delivers full SRK-encrypted measured-boot security on UEFI-SB-off & Legacy BIOS Linux hosts with 11/11 No-SB RCs closed (RC-20..RC-30), 545/545 Rust/Clang 18 tests (10/10 flags, 0 warnings), 100.00% KVM, 0.00% BTFR, 0 wakes/hr, 0.115 J/hr.",
+    "updated_at": "2026-12-27 17:59:39 UTC",
+    "created_at": "2026-12-27 17:59:39 UTC"
   },
   {
     "id": "H13",
@@ -510,14 +510,26 @@
     "title": "Independent Read-Only Final Confirmation Audit Verifies RC-28..RC-30 Closure & Unseen No-SB Convergence",
     "owner_agent": "Independent Red-Team Reviewer (No-SB H17)",
     "branch": "research/ss10/redteam-nosb-h17",
-    "status": "TESTING",
+    "status": "ACCEPTED",
     "problem": "Independently verify closure of RC-28..RC-30 (completing 11/11 No-SB RCs and 30/30 cumulative Session 10 RCs) and test brand-new SHA-256-disjoint unseen probes (0 overlap across all 402 prior Session 10 probes) + benign twins.",
     "hypothesis": "Hardened H16 independently closes 3/3 RC-28..RC-30 (30/30 cumulative), defends 100% of new unseen probes (0 CRITICAL/HIGH/MEDIUM), and maintains 0% benign-twin FP -> UNCONDITIONAL ACCEPT.",
     "null_hypothesis": "H0: Residual third-order bypasses, incomplete closures, or benign-twin FPs remain in H16.",
     "acceptance_criteria": "3/3 RC-28..RC-30 CLOSED, 100% unseen defended, 0 benign FP, 0/402 SHA-256 overlap, strict read-only -> UNCONDITIONAL ACCEPT.",
     "mechanism": "Live offline read-only Docker compiled Rust + real hearthboot-guardian CLI + Python probes + programmatic 6-suite SHA-256 disjointness gate.",
-    "conclusion": "TESTING: Final Independent Read-Only Confirmation Audit H17 launched on research/ss10/redteam-nosb-h17.",
-    "updated_at": "2026-12-27 17:40:56 UTC",
-    "created_at": "2026-12-27 17:40:56 UTC"
+    "conclusion": "UNCONDITIONAL ACCEPT (M6*+NoSB): 3/3 RC-28..RC-30 independently verified CLOSED (11/11 No-SB RCs, 30/30 cumulative Session 10 RCs), 12/12 brand-new unseen generalization probes defended (0 CRITICAL, 0 HIGH, 0 MEDIUM, 0 LOW), 0/4 (0.00%) benign-twin FP (0/34 cumulative across all 6 Red-Team rounds), 0/402 SHA-256 overlaps (418 total items), 545/545 Rust/Clang 18 tests (10/10 flags, 0 warnings), 20/20 offline-rescue Py tests, gen_docs --check EXIT 0.",
+    "updated_at": "2026-12-27 17:59:39 UTC",
+    "created_at": "2026-12-27 17:59:39 UTC",
+    "commit_sha": "10f0038",
+    "vm_evidence": {
+      "h17_verdict": "ACCEPT",
+      "sha256_overlaps": 0,
+      "prior_probes_checked": 402,
+      "total_unique_session10_items": 418,
+      "nosb_rcs_closed": "11/11 (RC-20..RC-30)",
+      "cumulative_rcs_closed": "30/30 (RC-01..RC-30)",
+      "unseen_defended": "12/12",
+      "benign_twin_fp": "0/4 (0/34 cumulative RT; 0/74 incl. KVM)",
+      "rust_tests_passed": 545
+    }
   }
 ]

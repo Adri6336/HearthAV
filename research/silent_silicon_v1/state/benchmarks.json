@@ -881,6 +881,38 @@
       "rust_tests_passed": 545,
       "vm_kernel": "Linux 6.8.0-163-generic (KVM)",
       "recorded_at": "2026-12-27 17:40:56 UTC"
+    },
+    {
+      "cycle_id": "S10_C7_M6_NOSB_FINAL",
+      "model": "M6*+NoSB",
+      "description": "Final Silent Silicon v1 (Phase 2 + No-Secure-Boot TPM 2.0 ProfileC) verified after 6-round Independent Read-Only Law 4/5/5b/5c UNCONDITIONAL ACCEPT (30/30 RCs closed, 0/402 SHA-256 overlap, 418 total items, 0/34 RT + 0/40 KVM benign FP, 545/545 Rust/Clang 18 tests 10/10 flags, 20/20 offline-rescue Py, 3/3 C -Werror)",
+      "summary": {
+        "silicon_tpm_trust_pct": 100.0,
+        "surgical_zones_persistence_pct": 100.0,
+        "physical_touch_authority_pct": 100.0,
+        "agentic_c2_detection_pct": 100.0,
+        "silent_degradation_compat_pct": 100.0,
+        "battery_energy_efficiency_pct": 100.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "overall_ss_score_pct": 100.0,
+        "idle_wakes_per_hr": 0,
+        "steady_energy_j_hr": 0.115
+      },
+      "energy": {
+        "idle_wakes_per_hr": 0,
+        "steady_energy_j_hr": 0.115,
+        "turn_taking_p99_ms": 0.014,
+        "authority_verify_p99_ms": 0.356,
+        "zone_setup_ms": 5.4,
+        "rawfs_header_parse_ms": 1.8,
+        "turn_taking_mem_kib": 64.0,
+        "entity_state_delta_bytes": 0,
+        "hearth_mesh_mem_kib": 448.0,
+        "hearth_wall_mem_mib": 28.4
+      },
+      "rust_tests_passed": 545,
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM)",
+      "recorded_at": "2026-12-27 17:59:38 UTC"
     }
   ]
 }
