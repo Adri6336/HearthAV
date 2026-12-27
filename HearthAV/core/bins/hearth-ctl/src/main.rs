@@ -97,7 +97,7 @@ fn roster(uids: &[&str]) -> Result<String> {
     let mut seen = std::collections::BTreeSet::new();
     for &value in uids {
         let uid: u32 = value.parse()?;
-        if !(1000..60000).contains(&uid) || value != uid.to_string() || !seen.insert(uid) {
+        if !(1000..65534).contains(&uid) || value != uid.to_string() || !seen.insert(uid) {
             return Err("invalid managed roster".into());
         }
     }
@@ -331,10 +331,10 @@ mod tests {
     fn readiness_requires_a_digest_and_distinct_canonical_uids() -> Result<()> {
         let digest = "1".repeat(64);
         assert_eq!(
-            managed_query(&digest, &["59999", "1000"])?,
-            format!("managed-ready {digest} 59999 1000")
+            managed_query(&digest, &["60513", "65533", "1000"])?,
+            format!("managed-ready {digest} 60513 65533 1000")
         );
-        for bad in ["0", "+1000", "60000", "1000", "1001 1002"] {
+        for bad in ["0", "+1000", "65534", "1000", "1001 1002"] {
             assert!(managed_query(&digest, &["1000", bad]).is_err());
         }
         assert!(managed_query(&digest, &[]).is_err());

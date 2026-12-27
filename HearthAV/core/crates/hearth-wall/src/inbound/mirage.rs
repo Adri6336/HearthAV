@@ -478,7 +478,7 @@ impl MirageEngine {
         let isn = self.compute_isn(src_ip, dst_ip, src_port, dst_port, full_epoch, persona.id);
         Some(MirageReply {
             isn,
-            window: 16,
+            window: persona.init_window,
             wire_len,
             persona,
         })

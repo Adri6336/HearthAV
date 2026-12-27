@@ -148,6 +148,16 @@ static __always_inline int check_socket(struct socket *s, void *name, int len, _
     if (k.family != 2 && k.family != 10) {
         if (blocked) return refuse(kind, ISOLATION);
         if (k.zone && (k.family != 1 || kind == OPEN)) return refuse(kind, ZONE_DENY);
+        if (is_covert_family((__u16)k.family) && (kind == CONNECT || kind == SENDMSG) &&
+            monitored() && telemetry_allow(kind == CONNECT ? RATE_CONNECT : RATE_SEND, 64)) {
+            struct frame e = {};
+            current(&e, kind);
+            e.category = UDP;
+            e.family = (__u8)k.family;
+            e.port = 0;
+            e.protocol = 0;
+            emit(&e);
+        }
         return 0;
     }
     if (kind == OPEN) {

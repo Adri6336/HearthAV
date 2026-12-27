@@ -127,7 +127,7 @@ impl Inventory {
         if !st.is_dir()
             || st.dev() != fs::metadata("/sys/fs/cgroup")?.dev()
             || st.ino() <= 1
-            || !(1000..60000).contains(&uid)
+            || !hearth_abi::is_user_uid(uid)
             || zone == 0
             || self.scopes.len() >= 32
             || self.scopes.insert(st.ino(), (zone, uid, pin)).is_some()

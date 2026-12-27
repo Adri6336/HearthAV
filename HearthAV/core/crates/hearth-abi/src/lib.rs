@@ -10,6 +10,17 @@ pub use wall::*;
 pub const V1_SIZE: usize = 88;
 pub const V2_SIZE: usize = 128;
 pub const SECOND: u64 = 1_000_000_000;
+/// Lowest desktop/homed/DynamicUser interactive UID enrolled by HearthAV.
+pub const USER_UID_MIN: u32 = 1000;
+/// Exclusive upper bound for enrolled user UIDs (excludes `65534` nobody).
+pub const USER_UID_MAX_EXCL: u32 = 65534;
+
+/// Return `true` when `uid` lies in the enrolled interactive/homed/DynamicUser range `1000..65534`.
+#[inline]
+#[must_use]
+pub const fn is_user_uid(uid: u32) -> bool {
+    uid >= USER_UID_MIN && uid < USER_UID_MAX_EXCL
+}
 pub const AGENT: u32 = 1;
 pub const DOWNLOAD: u32 = 2;
 pub const MEMFD: u32 = 4;
@@ -164,10 +175,10 @@ impl Event {
             reason: word(124)?.try_into()?,
         };
         match scope {
-            DecodeScope::Desktop if !(1000..=65533).contains(&e.uid) => {
+            DecodeScope::Desktop if !is_user_uid(e.uid) => {
                 return Err("bad sensor uid");
             }
-            DecodeScope::Privileged if e.uid >= 1000 => {
+            DecodeScope::Privileged if e.uid >= USER_UID_MIN => {
                 return Err("bad privileged sensor uid");
             }
             _ => {}
@@ -237,9 +248,11 @@ impl Event {
             || e.count != 0
             || e.reserved != 0
             || e.taint_flags & !63 != 0
-            || !matches!(e.family, 0 | 2 | 10)
+            || !matches!(e.family, 0 | 2 | 10 | 17 | 40 | 44)
             || !matches!(e.protocol, 0 | 6 | 17)
             || (e.family == 0 && (e.ip != [0; 16] || e.port != 0))
+            || (matches!(e.family, 17 | 40 | 44)
+                && (e.protocol != 0 || e.ip != [0; 16] || e.port != 0))
             || (e.family == 2
                 && e.ip
                     .get(4..)

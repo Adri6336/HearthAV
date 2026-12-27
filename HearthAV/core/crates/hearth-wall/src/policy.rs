@@ -51,6 +51,8 @@ impl Signal {
     pub const TLS_STACK_MISMATCH: Self = Signal::new("wall.tls_stack_mismatch", 29);
     pub const MESH_EGRESS_SCRUTINY: Self = Signal::new("wall.mesh_egress_scrutiny", 24);
     pub const MESH_EGRESS_HOLD: Self = Signal::new("wall.mesh_egress_hold", 44);
+    pub const WATCH_IOC: Self = Signal::new("wall.watch_ioc", 32);
+    pub const COVERT_PROTOCOL: Self = Signal::new("wall.covert_protocol", 31);
     pub const FLOOD_BACKPRESSURE: Self = Signal::new("wall.flood_backpressure", 42);
 
     fn direct_behavior(self) -> bool {
@@ -165,11 +167,11 @@ impl Evidence {
         } else if a.mesh_egress_scrutiny && !a.role.protected() {
             Signal::MESH_EGRESS_SCRUTINY.offer(&mut result.identity);
         }
-        if a.flood_backpressure
-            && scope == Scope::External
-            && !a.role.protected()
-            && !matches!(role, Role::Browser | Role::Developer | Role::Vpn | Role::Updater)
-        {
+        let interp = (a.flags & INTERPRETER) != 0;
+        let flood_exempt = a.role.protected()
+            || matches!(role, Role::Browser | Role::Vpn | Role::Updater)
+            || (role == Role::Developer && !interp && !a.credential);
+        if a.flood_backpressure && scope == Scope::External && !flood_exempt {
             Signal::FLOOD_BACKPRESSURE.offer(&mut result.behavior);
         }
         if a.injection {
@@ -203,6 +205,10 @@ impl Evidence {
             && (a.risky() || matches!(role, Role::Browser | Role::Updater))
         {
             Some(ADMIN)
+        } else if proto == 0 && !a.role.protected() {
+            Some(Signal::COVERT_PROTOCOL)
+        } else if a.watch_ioc && !a.role.protected() {
+            Some(Signal::WATCH_IOC)
         } else if proto == 17 && matches!(port, 4789 | 6080 | 6081) && role != Role::Vpn {
             Some(TUNNEL)
         } else if match role {
@@ -241,10 +247,11 @@ impl Evidence {
         let behavior = self.behavior.is_some_and(Signal::direct_behavior);
         let protocol = self.protocol.is_some_and(Signal::direct_protocol);
         let topology = matches!(self.endpoint, Some(METADATA | CONTROL | ISOLATED));
+        let interp = (taints & INTERPRETER) != 0;
         let benign_role = matches!(
             actor.effective_role(),
-            Role::Browser | Role::Developer | Role::Vpn | Role::Updater
-        );
+            Role::Browser | Role::Vpn | Role::Updater
+        ) || (actor.effective_role() == Role::Developer && !interp && !actor.credential);
         let hard_risk = DOWNLOAD
             | WALL_DELETED_IMAGE
             | WALL_USER_IMAGE
@@ -252,15 +259,21 @@ impl Evidence {
             | WALL_RAW_SOCKET
             | WALL_PRIVILEGE;
         let all_risk = hard_risk | INTERPRETER | WALL_ANON_EXEC;
-        let elevated_risk = (taints & all_risk) != 0 || actor.mesh_egress_scrutiny;
+        let elevated_risk = (taints & all_risk) != 0 || actor.mesh_egress_scrutiny || actor.watch_ioc;
+        let watch_or_covert = matches!(
+            self.endpoint,
+            Some(Signal::WATCH_IOC | Signal::COVERT_PROTOCOL)
+        );
         let corroborated_exfil = sensitive
-            && (protocol || behavior || topology)
+            && (protocol || behavior || topology || watch_or_covert)
             && elevated_risk
             && (!benign_role
                 || (taints & hard_risk) != 0
                 || actor.mesh_egress_scrutiny
+                || actor.watch_ioc
                 || protocol
-                || topology);
+                || topology
+                || watch_or_covert);
         let mesh_hold = actor.mesh_egress_hold;
         let flood_sever = actor.flood_backpressure && self.external && !benign_role;
         (corroborated_exfil, mesh_hold, flood_sever)
@@ -366,7 +379,7 @@ impl Evidence {
             || s.cookie == 0
             || s.cgroup == 0
             || s.pid <= 1
-            || !(1000..65534).contains(&s.uid)
+            || !hearth_abi::is_user_uid(s.uid)
             || (s.protocol == 6 && s.tcp_flags & 0x05 != 0)
         {
             return Level::Observe;

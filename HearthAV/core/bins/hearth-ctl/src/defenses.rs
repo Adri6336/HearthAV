@@ -31,7 +31,7 @@ fn flags(v: &Value) -> bool {
 fn uid(v: &Value) -> bool {
     v["uid"]
         .as_u64()
-        .is_some_and(|n| (1000..60000).contains(&n))
+        .is_some_and(|n| (1000..65534).contains(&n))
 }
 
 fn pid(v: &Value) -> bool {

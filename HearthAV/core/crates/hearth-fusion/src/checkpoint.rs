@@ -349,7 +349,7 @@ impl Store {
         now: u64,
         seen: &mut HashMap<u32, Seen>,
     ) -> io::Result<Option<Verified>> {
-        if !(1000..=59999).contains(&uid)
+        if !hearth_abi::is_user_uid(uid)
             || now < self.floor
             || (seen.len() >= MAX_USERS && !seen.contains_key(&uid))
         {

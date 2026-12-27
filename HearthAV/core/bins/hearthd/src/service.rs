@@ -84,14 +84,26 @@ fn telemetry_saturation_frame(frame: &[u8; 128]) -> Option<TelemetrySaturation> 
     let ino = u64_at(32)?;
     let pid = u32_at(48)?;
     let uid = u32_at(68)?;
-    if ts == 0 || start == 0 || pid == 0 || pid > i32::MAX as u32 || !(1000..65534).contains(&uid)
-    {
+    if ts == 0 || !hearth_abi::is_user_uid(uid) {
         return None;
     }
-    let lineage = if ino != 0 {
-        ino
+    // UID-scoped bucket saturation emits pid == 0, ino == 0, start == 0 so
+    // userspace Space-Saving FloodAttributor identifies the true heavy hitters
+    // rather than framing an innocent task.
+    let lineage = if pid == 0 {
+        if ino != 0 || start != 0 {
+            return None;
+        }
+        0
     } else {
-        start ^ (u64::from(pid) << 32)
+        if start == 0 || pid > i32::MAX as u32 {
+            return None;
+        }
+        if ino != 0 {
+            ino
+        } else {
+            start ^ (u64::from(pid) << 32)
+        }
     };
     Some(TelemetrySaturation {
         uid,
@@ -553,6 +565,7 @@ struct Desktop {
     listener: Listener,
     extended: Listener,
     v3: Listener,
+    wall_cues: Listener,
     notices: defenses::Notices,
     apps: Listener,
     serial: u64,
@@ -1160,12 +1173,24 @@ impl Host {
     }
     fn serve_desktops(&mut self, ready: &readiness::Ready) -> Result<()> {
         let policy = self.firewall.as_ref().and_then(Firewall::current);
-        for ((&uid, d), (apps, legacy, extended, defenses)) in
+        for ((&uid, d), (apps, legacy, extended, defenses, wall_cues)) in
             self.clients.iter_mut().zip(ready.clients())
         {
             if apps {
-                if let Some(peer) = d.apps.accept(uid)? {
-                    let _ = ipc::send(&peer, &self.apps.status(uid, policy)?, None);
+                if let Some((peer, pid)) = d.apps.accept_cred(uid)? {
+                    if defenses::is_verified_alerts_peer(pid, uid) {
+                        let _ = ipc::send(&peer, &self.apps.status(uid, policy)?, None);
+                    }
+                }
+            }
+            if wall_cues || d.wall_cues.pending() {
+                if let Some(peer) =
+                    d.wall_cues
+                        .request_verified(|| Some(uid), defenses::is_verified_alerts_peer)?
+                {
+                    let ok = ipc::receive(&peer, false)
+                        .is_ok_and(|(packet, _)| self.wall.apply_mesh_cue(uid, &packet, now()));
+                    let _ = ipc::send(&peer, if ok { b"ok" } else { b"rejected" }, None);
                 }
             }
             // Older clients reject unexpected fields. All three endpoints verify
@@ -1280,6 +1305,7 @@ pub(super) fn run() -> Result<()> {
                 listener: Listener::desktop(id)?,
                 extended: Listener::bind(&runtime.join(format!("uid-{id}/alerts-v2")), 0o622)?,
                 v3: Listener::bind(&runtime.join(format!("uid-{id}/alerts-v3")), 0o622)?,
+                wall_cues: Listener::bind(&runtime.join(format!("uid-{id}/wall-cues")), 0o622)?,
                 notices: defenses::Notices::default(),
                 apps: Listener::bind(&runtime.join(format!("uid-{id}/apps")), 0o622)?,
                 serial: 0,
@@ -1705,7 +1731,10 @@ pub(super) fn run() -> Result<()> {
         let timeout = readiness::timeout(
             background,
             active
-                || host.clients.values().any(|d| d.v3.pending())
+                || host
+                    .clients
+                    .values()
+                    .any(|d| d.v3.pending() || d.wall_cues.pending())
                 || control.pending()
                 || feed.pending(),
         );
@@ -1737,7 +1766,8 @@ pub(super) fn run() -> Result<()> {
             }
             if let Some(sat) = telemetry_saturation_frame(&frame) {
                 if host.clients.contains_key(&sat.uid) {
-                    host.wall.record_saturation(sat.uid, sat.lineage, sat.ts);
+                    host.wall
+                        .telemetry_flood_attributed(sat.uid, sat.lineage, sat.ts);
                     dirty |= host.record_ledger_limited(
                         &mut ledger_limiter,
                         sat.uid,
@@ -2290,6 +2320,30 @@ fn telemetry_saturation_frame_decodes_exact_lineage() {
         assert_eq!(s.pid, 420);
         assert_eq!(s.lineage, 0xCAFE_BABE);
     }
+    // UID-scoped saturation frame (pid == 0, ino == 0, start == 0) decodes with lineage == 0.
+    let mut uid_sat = [0u8; 128];
+    if let Some(ts) = uid_sat.get_mut(0..8) {
+        ts.copy_from_slice(&(6 * hearth_abi::SECOND).to_le_bytes());
+    }
+    if let Some(k) = uid_sat.get_mut(60..64) {
+        k.copy_from_slice(&(hearth_abi::Kind::Loss as u32).to_le_bytes());
+    }
+    if let Some(u) = uid_sat.get_mut(68..72) {
+        u.copy_from_slice(&60513u32.to_le_bytes());
+    }
+    if let Some(r) = uid_sat.get_mut(124..128) {
+        r.copy_from_slice(&(hearth_abi::Reason::SelfDefense as u32).to_le_bytes());
+    }
+    let decoded_uid = telemetry_saturation_frame(&uid_sat);
+    assert!(matches!(
+        decoded_uid,
+        Some(TelemetrySaturation {
+            uid: 60513,
+            pid: 0,
+            lineage: 0,
+            ..
+        })
+    ));
     // Regular Kind::Loss (reason == None, pid == 0) is NOT intercepted as saturation.
     let mut plain_loss = [0u8; 128];
     if let Some(ts) = plain_loss.get_mut(0..8) {

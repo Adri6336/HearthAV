@@ -457,7 +457,7 @@ fn validated_batch(
 fn target_bytes(t: WallTarget) -> Result<[u8; 32]> {
     if t.cookie == 0
         || t.start == 0
-        || !(1000..60000).contains(&t.uid)
+        || !hearth_abi::is_user_uid(t.uid)
         || t.port == 0
         || !matches!(t.protocol, 6 | 17)
         || t.remote.is_unspecified()
@@ -734,7 +734,7 @@ mod tests {
         }
         for invalid in [
             WallTarget { uid: 0, ..t },
-            WallTarget { uid: 60000, ..t },
+            WallTarget { uid: 65534, ..t },
             WallTarget { start: 0, ..t },
             WallTarget { protocol: 1, ..t },
             WallTarget { cookie: 0, ..t },

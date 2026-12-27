@@ -711,3 +711,36 @@ fn xdp_policy_matches_all_five_service_guard_rules_and_reports_enforcement_hones
     );
     Ok(())
 }
+
+#[test]
+fn wall_cue_ipc_json_ingress_dispatches_scrutiny_hold_and_watch_ioc() {
+    let mut wall = Wall::for_mesh_test();
+    let ts = 20 * SECOND;
+    assert!(wall.apply_mesh_cue(
+        1000,
+        br#"{"kind":"wall_egress_scrutiny","pid":123,"lineage":456,"ttl_s":90}"#,
+        ts,
+    ));
+    assert!(wall.apply_mesh_cue(
+        1000,
+        br#"{"kind":"wall_egress_hold","pid":124,"lineage":789,"ttl_s":120}"#,
+        ts,
+    ));
+    assert!(wall.apply_mesh_cue(
+        1000,
+        br#"{"kind":"wall_watch_ioc","ioc":"198.51.100.77:443","ttl_s":180}"#,
+        ts,
+    ));
+    let ep_key = hearth_wall::watch_ioc_key(
+        std::net::Ipv4Addr::new(198, 51, 100, 77).into(),
+        443,
+    );
+    let ip_key = hearth_wall::watch_ioc_ip_key(std::net::Ipv4Addr::new(198, 51, 100, 77).into());
+    assert!(wall.has_mesh_watch_ioc(ep_key, ts + SECOND));
+    assert!(wall.has_mesh_watch_ioc(ip_key, ts + SECOND));
+    // Reject oversized (>512 B), unknown kind, or invalid UID.
+    let huge = vec![b' '; 513];
+    assert!(!wall.apply_mesh_cue(1000, &huge, ts));
+    assert!(!wall.apply_mesh_cue(1000, br#"{"kind":"unknown_cue","pid":1}"#, ts));
+    assert!(!wall.apply_mesh_cue(0, br#"{"kind":"wall_egress_hold","pid":124}"#, ts));
+}

@@ -16,8 +16,11 @@ mod queue;
 mod scope;
 mod slots;
 
-use flood::FloodAttributor;
-use hearth_abi::{Event, Kind, WallSample, WallTarget, SECOND, WALL_CAPTURE, WALL_TAINT_MASK};
+use flood::{FloodAttributor, LossAttribution};
+use hearth_abi::{
+    is_user_uid, Event, Kind, WallSample, WallTarget, SECOND, WALL_CAPTURE, WALL_RAW_SOCKET,
+    WALL_TAINT_MASK,
+};
 use identity::{Actor, Identity, Subject};
 use policy::Evidence;
 use queue::Queue;
@@ -145,9 +148,93 @@ impl Flow {
 }
 
 const MESH_CUE_TABLE_CAP: usize = 64;
+const MESH_CUE_PER_UID_CAP: usize = 16;
 const MESH_CUE_TTL_NS: u64 = 120 * SECOND;
+const MESH_CUE_MAX_TTL_NS: u64 = 600 * SECOND;
 const WATCH_IOC_TTL_NS: u64 = 300 * SECOND;
 const UNATTRIBUTED_LOSS_TTL_NS: u64 = 120 * SECOND;
+
+fn fnv1a64(bytes: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in bytes {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    if h == 0 {
+        1
+    } else {
+        h
+    }
+}
+
+/// Deterministic watch-IOC key for a canonical IP address (matching all ports on that peer).
+#[must_use]
+pub fn watch_ioc_ip_key(ip: std::net::IpAddr) -> u64 {
+    let mut buf = [0u8; 17];
+    match scope::canonical(ip) {
+        std::net::IpAddr::V4(v4) => {
+            if let Some(b) = buf.get_mut(0) {
+                *b = 4;
+            }
+            if let Some(dst) = buf.get_mut(1..5) {
+                dst.copy_from_slice(&v4.octets());
+            }
+            fnv1a64(buf.get(..5).unwrap_or(&[]))
+        }
+        std::net::IpAddr::V6(v6) => {
+            if let Some(b) = buf.get_mut(0) {
+                *b = 6;
+            }
+            if let Some(dst) = buf.get_mut(1..17) {
+                dst.copy_from_slice(&v6.octets());
+            }
+            fnv1a64(&buf)
+        }
+    }
+}
+
+/// Deterministic watch-IOC key for a canonical `(ip, port)` endpoint.
+#[must_use]
+pub fn watch_ioc_key(ip: std::net::IpAddr, port: u16) -> u64 {
+    let mut buf = [0u8; 19];
+    match scope::canonical(ip) {
+        std::net::IpAddr::V4(v4) => {
+            if let Some(b) = buf.get_mut(0) {
+                *b = 4;
+            }
+            if let Some(dst) = buf.get_mut(1..5) {
+                dst.copy_from_slice(&v4.octets());
+            }
+            if let Some(dst) = buf.get_mut(5..7) {
+                dst.copy_from_slice(&port.to_le_bytes());
+            }
+            fnv1a64(buf.get(..7).unwrap_or(&[]))
+        }
+        std::net::IpAddr::V6(v6) => {
+            if let Some(b) = buf.get_mut(0) {
+                *b = 6;
+            }
+            if let Some(dst) = buf.get_mut(1..17) {
+                dst.copy_from_slice(&v6.octets());
+            }
+            if let Some(dst) = buf.get_mut(17..19) {
+                dst.copy_from_slice(&port.to_le_bytes());
+            }
+            fnv1a64(&buf)
+        }
+    }
+}
+
+/// Deterministic watch-IOC key for a domain or opaque indicator string.
+#[must_use]
+pub fn watch_ioc_str_key(ioc: &str) -> u64 {
+    let trimmed = ioc.trim();
+    if trimmed.is_empty() {
+        return 0;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    fnv1a64(lower.as_bytes())
+}
 
 #[derive(Clone, Copy, Default)]
 struct CueEntry {
@@ -163,14 +250,25 @@ struct IocEntry {
     until_ns: u64,
 }
 
-fn upsert_cue(table: &mut [CueEntry; MESH_CUE_TABLE_CAP], uid: u32, pid: u32, lineage: u64, now_ns: u64) {
+fn upsert_cue_with_ttl(
+    table: &mut [CueEntry; MESH_CUE_TABLE_CAP],
+    uid: u32,
+    pid: u32,
+    lineage: u64,
+    now_ns: u64,
+    ttl_ns: u64,
+    protect_active: bool,
+) {
     if pid == 0 && lineage == 0 {
         return;
     }
-    let until_ns = now_ns.saturating_add(MESH_CUE_TTL_NS);
+    let clamped_ttl = ttl_ns.clamp(SECOND, MESH_CUE_MAX_TTL_NS);
+    let until_ns = now_ns.saturating_add(clamped_ttl);
     let mut free_idx: Option<usize> = None;
-    let mut oldest_idx: usize = 0;
-    let mut oldest_until: u64 = u64::MAX;
+    let mut oldest_uid_idx: Option<usize> = None;
+    let mut oldest_uid_until: u64 = u64::MAX;
+    let mut uid_active: usize = 0;
+
     for (idx, entry) in table.iter_mut().enumerate() {
         if entry.until_ns != 0 && now_ns > entry.until_ns {
             *entry = CueEntry::default();
@@ -188,13 +286,41 @@ fn upsert_cue(table: &mut [CueEntry; MESH_CUE_TABLE_CAP], uid: u32, pid: u32, li
             if free_idx.is_none() {
                 free_idx = Some(idx);
             }
-        } else if entry.until_ns < oldest_until {
-            oldest_until = entry.until_ns;
-            oldest_idx = idx;
+        } else if entry.uid == uid {
+            uid_active += 1;
+            if entry.until_ns < oldest_uid_until {
+                oldest_uid_until = entry.until_ns;
+                oldest_uid_idx = Some(idx);
+            }
         }
     }
-    let target = free_idx.unwrap_or(oldest_idx);
-    if let Some(slot) = table.get_mut(target) {
+
+    // Never evict an unexpired `WallEgressHold` (or exceed the per-UID quota):
+    // a decoy flood from one UID cannot displace an active containment hold.
+    if protect_active {
+        if uid_active >= MESH_CUE_PER_UID_CAP {
+            return;
+        }
+        let Some(target) = free_idx else {
+            return;
+        };
+        if let Some(slot) = table.get_mut(target) {
+            *slot = CueEntry {
+                uid,
+                pid,
+                lineage,
+                until_ns,
+            };
+        }
+        return;
+    }
+
+    let target = if uid_active >= MESH_CUE_PER_UID_CAP {
+        oldest_uid_idx
+    } else {
+        free_idx.or(oldest_uid_idx)
+    };
+    if let Some(slot) = target.and_then(|i| table.get_mut(i)) {
         *slot = CueEntry {
             uid,
             pid,
@@ -284,19 +410,19 @@ impl Engine {
 
     /// Record an attributed flood on `(uid, lineage)` without wiping benign tables
     /// or downgrading `self.mode` to `Mode::Shadow`. When `lineage == 0`, uses the
-    /// Space-Saving `FloodAttributor` to identify the dominant flooding lineage.
+    /// Space-Saving `FloodAttributor` to identify single heavy hitters, coordinated
+    /// multi-lineage floods, or UID-scoped fork storms without blinding the whole host.
     pub fn telemetry_flood_attributed(&mut self, uid: u32, lineage: u64, now_ns: u64) {
         let ts = if now_ns != 0 { now_ns } else { self.last_ts };
         if lineage != 0 {
             self.flood.record_saturation(uid, lineage, ts);
             return;
         }
-        let attributed = if uid == 0 {
-            self.flood.attribute_loss(ts)
-        } else {
-            self.flood.attribute_loss_for_uid(Some(uid), ts)
-        };
-        if attributed.is_none() {
+        let uid_filter = (uid != 0).then_some(uid);
+        if matches!(
+            self.flood.attribute_loss_detailed(uid_filter, ts),
+            LossAttribution::Unattributed
+        ) {
             self.telemetry_unattributed_loss(ts);
         }
     }
@@ -338,23 +464,69 @@ impl Engine {
 
     /// Elevate outbound scrutiny on `(uid, pid, lineage)` from a HearthMesh cue.
     pub fn apply_mesh_scrutiny(&mut self, uid: u32, pid: u32, lineage: u64, now_ns: u64) {
-        upsert_cue(&mut self.scrutiny_lineages, uid, pid, lineage, now_ns);
+        self.apply_mesh_scrutiny_ttl(uid, pid, lineage, now_ns, MESH_CUE_TTL_NS);
+    }
+
+    /// Elevate outbound scrutiny with an explicit bounded TTL (`1..=600 s`).
+    pub fn apply_mesh_scrutiny_ttl(
+        &mut self,
+        uid: u32,
+        pid: u32,
+        lineage: u64,
+        now_ns: u64,
+        ttl_ns: u64,
+    ) {
+        upsert_cue_with_ttl(
+            &mut self.scrutiny_lineages,
+            uid,
+            pid,
+            lineage,
+            now_ns,
+            ttl_ns,
+            false,
+        );
     }
 
     /// Authorize outbound egress hold on `(uid, pid, lineage)` from a corroborated HearthMesh cue.
     pub fn apply_mesh_egress_hold(&mut self, uid: u32, pid: u32, lineage: u64, now_ns: u64) {
-        upsert_cue(&mut self.hold_lineages, uid, pid, lineage, now_ns);
+        self.apply_mesh_egress_hold_ttl(uid, pid, lineage, now_ns, MESH_CUE_TTL_NS);
+    }
+
+    /// Authorize outbound egress hold with an explicit bounded TTL (`1..=600 s`),
+    /// protecting active unexpired holds against decoy FIFO eviction.
+    pub fn apply_mesh_egress_hold_ttl(
+        &mut self,
+        uid: u32,
+        pid: u32,
+        lineage: u64,
+        now_ns: u64,
+        ttl_ns: u64,
+    ) {
+        upsert_cue_with_ttl(
+            &mut self.hold_lineages,
+            uid,
+            pid,
+            lineage,
+            now_ns,
+            ttl_ns,
+            true,
+        );
     }
 
     /// Register a temporary watch-only peer/IOC hash from HearthMesh (`CueKind::WallWatchIoc`).
     pub fn apply_mesh_watch_ioc(&mut self, peer_hash: u64, now_ns: u64) {
+        self.apply_mesh_watch_ioc_ttl(peer_hash, now_ns, WATCH_IOC_TTL_NS);
+    }
+
+    /// Register a temporary watch-only peer/IOC hash with an explicit bounded TTL (`1..=600 s`),
+    /// refusing eviction of unexpired IOCs when the 64-slot table is saturated.
+    pub fn apply_mesh_watch_ioc_ttl(&mut self, peer_hash: u64, now_ns: u64, ttl_ns: u64) {
         if peer_hash == 0 {
             return;
         }
-        let until_ns = now_ns.saturating_add(WATCH_IOC_TTL_NS);
+        let clamped_ttl = ttl_ns.clamp(SECOND, MESH_CUE_MAX_TTL_NS);
+        let until_ns = now_ns.saturating_add(clamped_ttl);
         let mut free_idx: Option<usize> = None;
-        let mut oldest_idx: usize = 0;
-        let mut oldest_until: u64 = u64::MAX;
         for (idx, entry) in self.watch_iocs.iter_mut().enumerate() {
             if entry.peer_hash != 0 && now_ns > entry.until_ns {
                 *entry = IocEntry::default();
@@ -363,17 +535,11 @@ impl Engine {
                 entry.until_ns = entry.until_ns.max(until_ns);
                 return;
             }
-            if entry.peer_hash == 0 {
-                if free_idx.is_none() {
-                    free_idx = Some(idx);
-                }
-            } else if entry.until_ns < oldest_until {
-                oldest_until = entry.until_ns;
-                oldest_idx = idx;
+            if entry.peer_hash == 0 && free_idx.is_none() {
+                free_idx = Some(idx);
             }
         }
-        let target = free_idx.unwrap_or(oldest_idx);
-        if let Some(slot) = self.watch_iocs.get_mut(target) {
+        if let Some(slot) = free_idx.and_then(|i| self.watch_iocs.get_mut(i)) {
             *slot = IocEntry {
                 peer_hash,
                 until_ns,
@@ -419,7 +585,7 @@ impl Engine {
     }
 
     pub fn event(&mut self, e: &Event) {
-        if !(1000..65534).contains(&e.uid) || e.ts == 0 {
+        if !is_user_uid(e.uid) || e.ts == 0 {
             self.stats.invalid = self.stats.invalid.saturating_add(1);
             return;
         }
@@ -452,18 +618,43 @@ impl Engine {
             e.ts,
         );
         a.flood_backpressure = self.flood.is_throttled(a.task.uid, a.family.lineage, e.ts);
-        let Some(ip) = e.destination() else { return };
-        let scope = Scope::of(ip);
-        if scope == Scope::Local || e.port == 0 || !matches!(e.protocol, 6 | 17) {
-            return;
+        let covert_proto = e.protocol == 0;
+        let covert_af = matches!(e.family, 17 | 40 | 44) && covert_proto;
+        if covert_proto {
+            a.flags |= WALL_RAW_SOCKET;
         }
+        let (scope, opt_ip) = if covert_af {
+            (Scope::External, None)
+        } else {
+            let Some(ip) = e.destination() else { return };
+            let scope = Scope::of(ip);
+            if scope == Scope::Local {
+                return;
+            }
+            if !covert_proto && (e.port == 0 || !matches!(e.protocol, 6 | 17)) {
+                return;
+            }
+            let ip_key = watch_ioc_ip_key(ip);
+            let ep_key = watch_ioc_key(ip, e.port);
+            if self.watch_iocs.iter().any(|entry| {
+                entry.peer_hash != 0
+                    && e.ts <= entry.until_ns
+                    && (entry.peer_hash == ip_key || entry.peer_hash == ep_key)
+            }) {
+                a.watch_ioc = true;
+                a.mesh_egress_scrutiny = true;
+            }
+            (scope, Some(ip))
+        };
         let mut facts = Evidence::new(a, scope, e.port, e.protocol);
-        if e.kind == Kind::Connect {
-            if let Some(sig) = self
-                .behavior
-                .connect(a, e.ts, ip, e.port, e.protocol, &mut self.stats)
-            {
-                facts.behavior = Some(sig);
+        if e.kind == Kind::Connect && !covert_proto {
+            if let Some(ip) = opt_ip {
+                if let Some(sig) = self
+                    .behavior
+                    .connect(a, e.ts, ip, e.port, e.protocol, &mut self.stats)
+                {
+                    facts.behavior = Some(sig);
+                }
             }
         }
         let prior = self
@@ -522,6 +713,16 @@ impl Engine {
             s.ts,
         );
         a.flood_backpressure = self.flood.is_throttled(a.task.uid, a.family.lineage, s.ts);
+        let ip_key = watch_ioc_ip_key(s.remote);
+        let ep_key = watch_ioc_key(s.remote, s.port);
+        if self.watch_iocs.iter().any(|entry| {
+            entry.peer_hash != 0
+                && s.ts <= entry.until_ns
+                && (entry.peer_hash == ip_key || entry.peer_hash == ep_key)
+        }) {
+            a.watch_ioc = true;
+            a.mesh_egress_scrutiny = true;
+        }
         let mut facts = Evidence::new(a, scope, s.port, s.protocol);
         facts.protocol = self.protocol.observe(a, s, &mut self.stats);
         if let Some(sig) = self.behavior.observe(a, s, &mut self.stats) {
@@ -562,7 +763,7 @@ fn valid(s: &WallSample) -> bool {
     s.ts != 0
         && s.start != 0
         && s.cookie != 0
-        && (1000..65534).contains(&s.uid)
+        && is_user_uid(s.uid)
         && (1..=i32::MAX as u32).contains(&s.pid)
         && s.taint_flags & !WALL_TAINT_MASK == 0
         && matches!(s.protocol, 6 | 17)

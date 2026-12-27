@@ -726,7 +726,7 @@ fn enrolled_actor(status: &[u8], uid: u32, tid: i32) -> Option<u32> {
     (tid > 1
         && seen_tid == tid
         && pid > 1
-        && (1000..60000).contains(&uid)
+        && hearth_abi::is_user_uid(uid)
         && field("Uid:")?
             .split_ascii_whitespace()
             .eq([user.as_str(); 4]))
