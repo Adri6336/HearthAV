@@ -6301,7 +6301,7 @@
         "installer_tui_luna",
         "installer_tui_term"
       ],
-      "loc": 749,
+      "loc": 754,
       "long_functions": [],
       "name": "installer_tui_compositor",
       "path": "HearthAV/src/desktop_ui/installer_tui_compositor.py",
@@ -6324,7 +6324,7 @@
         "installer_tui_compositor"
       ],
       "imports": [],
-      "loc": 503,
+      "loc": 505,
       "long_functions": [],
       "name": "installer_tui_luna",
       "path": "HearthAV/src/desktop_ui/installer_tui_luna.py",
@@ -6349,7 +6349,7 @@
       "imports": [
         "installer_tui_term"
       ],
-      "loc": 343,
+      "loc": 352,
       "long_functions": [],
       "name": "installer_tui_session",
       "path": "HearthAV/src/desktop_ui/installer_tui_session.py",
@@ -6377,7 +6377,7 @@
         "setup_ui"
       ],
       "imports": [],
-      "loc": 783,
+      "loc": 805,
       "long_functions": [],
       "name": "installer_tui_term",
       "path": "HearthAV/src/desktop_ui/installer_tui_term.py",
@@ -6403,7 +6403,7 @@
       "imports": [
         "installer_tui_term"
       ],
-      "loc": 628,
+      "loc": 630,
       "long_functions": [],
       "name": "installer_tui_wm",
       "path": "HearthAV/src/desktop_ui/installer_tui_wm.py",

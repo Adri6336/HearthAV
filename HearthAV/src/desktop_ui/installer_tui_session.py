@@ -111,7 +111,7 @@ def validate_update_fields(
         if len(raw_c) > MAX_SESSION_MSG:
             raise ValueError("callout_json too large")
         _check_json_depth(raw_c, MAX_JSON_DEPTH)
-        parsed = json.loads(cjson)
+        parsed = _strict_json_loads(cjson)
         if not isinstance(parsed, dict):
             raise ValueError("callout_json must be a JSON object")
     return argparse.Namespace(
@@ -161,9 +161,18 @@ def _read_bounded_line(
             return None, "message too large"
 
 
+def _reject_json_constant(token: str) -> Any:
+    """Reject non-RFC-8259 JSON float constants (NaN, Infinity, -Infinity)."""
+    raise ValueError(f"non-finite JSON constant rejected: {token}")
+
+
+def _strict_json_loads(text: str) -> Any:
+    return json.loads(text, parse_constant=_reject_json_constant)
+
+
 def _send_json(conn: Any, payload: dict[str, Any]) -> None:
     with suppress(OSError):
-        conn.sendall((json.dumps(payload, separators=(",", ":")) + "\n").encode("utf-8"))
+        conn.sendall((json.dumps(payload, separators=(",", ":"), allow_nan=False) + "\n").encode("utf-8"))
 
 
 def _handle_session_request(
@@ -202,10 +211,10 @@ def _handle_session_request(
                                        front=ctx["front"], on_ac=ctx["on_ac"])
         return {"ok": True, "result": {"percent": state.get("percent", 0)}}, False
     if cmd == "suspend_tty":
+        banner = req.get("banner")
+        if banner is not None and not isinstance(banner, str):
+            return {"ok": False, "error": "banner must be a string"}, False
         if lc is not None and not ctx["suspended"]:
-            banner = req.get("banner")
-            if banner is not None and not isinstance(banner, str):
-                return {"ok": False, "error": "banner must be a string"}, False
             lc.suspend(banner or "Approve administrator access if prompted.")
             ctx["suspended"] = True
         return {"ok": True, "result": {"suspended": True}}, False
@@ -315,7 +324,7 @@ def run_session(
                     continue
                 try:
                     _check_json_depth(raw, MAX_JSON_DEPTH)
-                    req = json.loads(raw.decode("utf-8"))
+                    req = _strict_json_loads(raw.decode("utf-8"))
                     if not isinstance(req, dict):
                         raise ValueError("not object")
                     reply, should_stop = _handle_session_request(

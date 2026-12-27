@@ -456,9 +456,11 @@ def encode_sixel_image(
 ) -> bytes:
     """Encode raw 24-bit RGB bytes into a bounded DCS Sixel sequence (`max_colors` 2..64)."""
     raw_w, raw_h = int(w_px), int(h_px)
+    if raw_w <= 0 or raw_h <= 0:
+        raise ValueError(f"Sixel dimensions must be positive, got {raw_w}x{raw_h}")
     if raw_w > _MAX_SIXEL_DIM or raw_h > _MAX_SIXEL_DIM:
         raise ValueError(f"Sixel dimensions {raw_w}x{raw_h} exceed max {_MAX_SIXEL_DIM}x{_MAX_SIXEL_DIM}")
-    w, h = max(1, raw_w), max(1, raw_h)
+    w, h = raw_w, raw_h
     if len(rgb_bytes) != w * h * 3:
         raise ValueError(f"Expected {w * h * 3} RGB bytes, got {len(rgb_bytes)}")
     limit, mv = max(2, min(64, int(max_colors))), memoryview(rgb_bytes)

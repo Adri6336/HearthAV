@@ -613,6 +613,49 @@ class BlueHardeningRegressionTests(unittest.TestCase):
         self.assertIn("is_fg_tty", src)
         self.assertIn("0.25 if dec._in_esc else None", src)
 
+    def test_rc2_01_to_06_generalization_regressions(self):
+        # RC2-01: Nested Kitty APC and XTVERSION inside OSC/DCS/APC must be ignored.
+        base = term.TerminalCaps(color_tier="truecolor", unicode_ok=True, interactive=True,
+                                 term="xterm-256color", colorterm="truecolor")
+        for raw in (
+            b"\x1b]0;\x1b_Gi=31;OK\x1b\\\x07\x1b[?62;22c",
+            b"\x1bP>|foo\x1b_Gi=31;OK\x1b\\\x1b\\\x1b[?62;22c",
+            b"\x1b]0;\x1bP>|kitty 0.40\x1b\\\x07\x1b[?62;22c",
+            b"\x1b_G\x1bP>|wezterm 2024\x1b\\\x1b\\\x1b[?62;22c",
+        ):
+            parsed = term.parse_probe_response(raw, base)
+            self.assertFalse(parsed.kitty_graphics)
+            self.assertEqual(parsed.emulator, "")
+            self.assertFalse(parsed.can_resize_window)
+        # RC2-02 & RC2-06: Strict RFC-8259 JSON rejects NaN/Infinity; suspend_tty checks banner type.
+        with self.assertRaises(ValueError):
+            session_mod._strict_json_loads('{"extra": NaN}')
+        with self.assertRaises(ValueError):
+            session_mod._strict_json_loads('{"extra": Infinity}')
+        rep, _ = session_mod._handle_session_request(
+            {"cmd": "suspend_tty", "banner": 42},
+            {"caps": base, "state_path": "", "lifecycle": None, "suspended": False, "front": None, "on_ac": True},
+        )
+        self.assertFalse(rep["ok"])
+        # RC2-03: Invalid SGR 1006 button codes rejected.
+        dec = wm_mod.InputDecoder()
+        self.assertEqual(dec.feed(b"\x1b[<999;5;5M"), [])
+        self.assertEqual(dec.feed(b"\x1b[<996;5;5M"), [])
+        # RC2-04: Zero Sixel dimensions raise ValueError instead of clamping to 1x1.
+        with self.assertRaises(ValueError):
+            luna.encode_sixel_image(b"\x00" * 3, 0, 0)
+        # RC2-05: T3 ASCII scrollbar & focus chevron meet WCAG >= 5.05:1 with zero low-contrast '#'.
+        caps_asc = term.TerminalCaps(color_tier="truecolor", unicode_ok=False, interactive=True,
+                                     term="xterm-kitty", colorterm="truecolor")
+        g = comp.CellGrid(104, 30)
+        comp.paint_luna_frame(g, {**_sample_state(), "focused_id": "btn_install", "activity": [f"l{i}" for i in range(40)]},
+                              caps=caps_asc, focused=True, on_ac=True)
+        for y in range(30):
+            for x in range(104):
+                ch, fg, bg, _ = g.get_cell(x, y)
+                if ch in ("#", ">", ":") and fg >= 0 and bg >= 0:
+                    self.assertGreaterEqual(luna.wcag_contrast_ratio(fg, bg), 5.05, (x, y, ch, hex(fg), hex(bg)))
+
 
 if __name__ == "__main__":
     unittest.main()

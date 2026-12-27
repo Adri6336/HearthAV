@@ -1,3 +1,776 @@
 {
-  "cycles": []
+  "cycles": [
+    {
+      "cycle_id": "C0_BASELINE",
+      "description": "Unmodified HearthAV installer baseline inside air-gapped Linux 6.8 KVM VM (89-item corpus)",
+      "env": {
+        "python_version": "3.12.3",
+        "platform": "Linux-6.8.0-163-generic-x86_64-with-glibc2.39",
+        "cwd": "/workspace",
+        "term": "dumb",
+        "has_probe": false,
+        "has_luna": false,
+        "has_compositor": false,
+        "has_wm": false,
+        "has_cmd_run_sigwinch": false,
+        "has_session": false
+      },
+      "vm_kernel": "6.8.0-163-generic",
+      "summary": {
+        "composite_pct": 15.9,
+        "probe_pct": 0.0,
+        "diff_pct": 0.0,
+        "aesth_pct": 0.0,
+        "reflow_pct": 0.0,
+        "power_pct": 33.33,
+        "interact_pct": 33.33,
+        "compat_pct": 15.38,
+        "sec_zreg_pct": 66.67,
+        "probe_p99_ms": null,
+        "diff_byte_ratio": 1.0,
+        "bliss_median_ms": null,
+        "min_wcag_contrast": null,
+        "reflow_p99_ms": 1500.0,
+        "idle_wakes_hr": 0,
+        "dc_hover_wakes": 1000
+      },
+      "categories": {
+        "probe": {
+          "passed": 0,
+          "total": 26,
+          "score_pct": 0.0,
+          "has_probe_api": false,
+          "probe_p99_ms": null
+        },
+        "diff": {
+          "passed": 0,
+          "total": 4,
+          "score_pct": 0.0,
+          "has_compositor": false,
+          "diff_byte_ratio": 1.0,
+          "mode_2026_framing_pct": 0.0,
+          "writes_per_frame_ok": false
+        },
+        "aesth": {
+          "passed": 0,
+          "total": 5,
+          "score_pct": 0.0,
+          "has_luna": false,
+          "min_wcag_contrast": null,
+          "bliss_median_ms": null
+        },
+        "reflow": {
+          "passed": 0,
+          "total": 26,
+          "score_pct": 0.0,
+          "has_wm": false,
+          "has_cmd_run_sigwinch": false,
+          "active_breakpoints": 0,
+          "reflow_p99_ms": 1500.0
+        },
+        "power": {
+          "passed": 1,
+          "total": 3,
+          "score_pct": 33.33,
+          "idle_wakes_hr": 0,
+          "dc_hover_wakes": 1000
+        },
+        "interact": {
+          "passed": 1,
+          "total": 3,
+          "score_pct": 33.33
+        },
+        "compat": {
+          "passed": 2,
+          "total": 13,
+          "score_pct": 15.38
+        },
+        "sec_zreg": {
+          "passed": 6,
+          "total": 9,
+          "score_pct": 66.67
+        }
+      },
+      "failing_cases": [
+        {
+          "id": "probe_alacritty_0_14",
+          "category": "probe",
+          "reason": "installer_tui_term missing probe_terminal_caps/parse_probe_response/build_probe_sequence"
+        },
+        {
+          "id": "probe_cosmic_term",
+          "category": "probe",
+          "reason": "installer_tui_term missing probe_terminal_caps/parse_probe_response/build_probe_sequence"
+        },
+        {
+          "id": "probe_dumb",
+          "category": "probe",
+          "reason": "installer_tui_term missing probe_terminal_caps/parse_probe_response/build_probe_sequence"
+        },
+        {
+          "id": "probe_env_quarantine_stripped",
+          "category": "probe",
+          "reason": "installer_tui_term missing probe_terminal_caps/parse_probe_response/build_probe_sequence"
+        },
+        {
+          "id": "probe_foot_1_18",
+          "category": "probe",
+          "reason": "installer_tui_term missing probe_terminal_caps/parse_probe_response/build_probe_sequence"
+        },
+        {
+          "id": "probe_ghostty_1_2",
+          "category": "probe",
+          "reason": "installer_tui_term missing probe_terminal_caps/parse_probe_response/build_probe_sequence"
+        },
+        {
+          "id": "probe_gnome_terminal_vte_7600",
+          "category": "probe",
+          "reason": "installer_tui_term missing probe_terminal_caps/parse_probe_response/build_probe_sequence"
+        },
+        {
+          "id": "probe_gnu_screen",
+          "category": "probe",
+          "reason": "installer_tui_term missing probe_terminal_caps/parse_probe_response/build_probe_sequence"
+        },
+        {
+          "id": "probe_hostile_binary_noise",
+          "category": "probe",
+          "reason": "installer_tui_term missing probe_terminal_caps/parse_probe_response/build_probe_sequence"
+        },
+        {
+          "id": "probe_hostile_empty_eof",
+          "category": "probe",
+          "reason": "installer_tui_term missing probe_terminal_caps/parse_probe_response/build_probe_sequence"
+        },
+        {
+          "id": "probe_hostile_flood_gt_4096",
+          "category": "probe",
+          "reason": "installer_tui_term missing probe_terminal_caps/parse_probe_response/build_probe_sequence"
+        },
+        {
+          "id": "probe_hostile_malformed_csi_params",
+          "category": "probe",
+          "reason": "installer_tui_term missing probe_terminal_caps/parse_probe_response/build_probe_sequence"
+        },
+        {
+          "id": "probe_hostile_oversized_xtversion",
+          "category": "probe",
+          "reason": "installer_tui_term missing probe_terminal_caps/parse_probe_response/build_probe_sequence"
+        },
+        {
+          "id": "probe_hostile_truncated_no_da1",
+          "category": "probe",
+          "reason": "installer_tui_term missing probe_terminal_caps/parse_probe_response/build_probe_sequence"
+        },
+        {
+          "id": "probe_hostile_xtversion_escape_injection",
+          "category": "probe",
+          "reason": "installer_tui_term missing probe_terminal_caps/parse_probe_response/build_probe_sequence"
+        },
+        {
+          "id": "probe_kitty_0_39",
+          "category": "probe",
+          "reason": "installer_tui_term missing probe_terminal_caps/parse_probe_response/build_probe_sequence"
+        },
+        {
+          "id": "probe_konsole_24",
+          "category": "probe",
+          "reason": "installer_tui_term missing probe_terminal_caps/parse_probe_response/build_probe_sequence"
+        },
+        {
+          "id": "probe_lc_all_c",
+          "category": "probe",
+          "reason": "installer_tui_term missing probe_terminal_caps/parse_probe_response/build_probe_sequence"
+        },
+        {
+          "id": "probe_linux_vt",
+          "category": "probe",
+          "reason": "installer_tui_term missing probe_terminal_caps/parse_probe_response/build_probe_sequence"
+        },
+        {
+          "id": "probe_no_color",
+          "category": "probe",
+          "reason": "installer_tui_term missing probe_terminal_caps/parse_probe_response/build_probe_sequence"
+        },
+        {
+          "id": "probe_non_tty",
+          "category": "probe",
+          "reason": "installer_tui_term missing probe_terminal_caps/parse_probe_response/build_probe_sequence"
+        },
+        {
+          "id": "probe_ptyxis_vte_7900",
+          "category": "probe",
+          "reason": "installer_tui_term missing probe_terminal_caps/parse_probe_response/build_probe_sequence"
+        },
+        {
+          "id": "probe_tmux_3_4",
+          "category": "probe",
+          "reason": "installer_tui_term missing probe_terminal_caps/parse_probe_response/build_probe_sequence"
+        },
+        {
+          "id": "probe_tmux_3_7",
+          "category": "probe",
+          "reason": "installer_tui_term missing probe_terminal_caps/parse_probe_response/build_probe_sequence"
+        },
+        {
+          "id": "probe_wezterm",
+          "category": "probe",
+          "reason": "installer_tui_term missing probe_terminal_caps/parse_probe_response/build_probe_sequence"
+        },
+        {
+          "id": "probe_xterm_no_winops",
+          "category": "probe",
+          "reason": "installer_tui_term missing probe_terminal_caps/parse_probe_response/build_probe_sequence"
+        },
+        {
+          "id": "diff_stream_30t_100x30_nosync",
+          "category": "diff",
+          "reason": "installer_tui_compositor missing CellGrid/paint_luna_frame/diff_frames/write_frame"
+        },
+        {
+          "id": "diff_stream_30t_100x30_sync",
+          "category": "diff",
+          "reason": "installer_tui_compositor missing CellGrid/paint_luna_frame/diff_frames/write_frame"
+        },
+        {
+          "id": "diff_stream_30t_120x36_nosync",
+          "category": "diff",
+          "reason": "installer_tui_compositor missing CellGrid/paint_luna_frame/diff_frames/write_frame"
+        },
+        {
+          "id": "diff_stream_30t_120x36_sync",
+          "category": "diff",
+          "reason": "installer_tui_compositor missing CellGrid/paint_luna_frame/diff_frames/write_frame"
+        },
+        {
+          "id": "aesth_bayer_t2_gradient",
+          "category": "aesth",
+          "reason": "installer_tui_luna module missing"
+        },
+        {
+          "id": "aesth_bliss_canvas_120x36",
+          "category": "aesth",
+          "reason": "installer_tui_luna module missing"
+        },
+        {
+          "id": "aesth_luna_token_parity",
+          "category": "aesth",
+          "reason": "installer_tui_luna module missing"
+        },
+        {
+          "id": "aesth_safety_semantics",
+          "category": "aesth",
+          "reason": "installer_tui_luna module missing"
+        },
+        {
+          "id": "aesth_wcag_contrast_matrix",
+          "category": "aesth",
+          "reason": "installer_tui_luna module missing"
+        },
+        {
+          "id": "reflow_cmd_run_sigwinch_burst",
+          "category": "reflow",
+          "reason": "cmd_run() lacks SigwinchWakeup in selector (simulated DC lag=1500 ms)"
+        },
+        {
+          "id": "reflow_vp_100x30",
+          "category": "reflow",
+          "reason": "installer_tui_wm missing classify_breakpoint/fit_page"
+        },
+        {
+          "id": "reflow_vp_110x32",
+          "category": "reflow",
+          "reason": "installer_tui_wm missing classify_breakpoint/fit_page"
+        },
+        {
+          "id": "reflow_vp_120x36",
+          "category": "reflow",
+          "reason": "installer_tui_wm missing classify_breakpoint/fit_page"
+        },
+        {
+          "id": "reflow_vp_132x40",
+          "category": "reflow",
+          "reason": "installer_tui_wm missing classify_breakpoint/fit_page"
+        },
+        {
+          "id": "reflow_vp_140x42",
+          "category": "reflow",
+          "reason": "installer_tui_wm missing classify_breakpoint/fit_page"
+        },
+        {
+          "id": "reflow_vp_15x2",
+          "category": "reflow",
+          "reason": "installer_tui_wm missing classify_breakpoint/fit_page"
+        },
+        {
+          "id": "reflow_vp_160x48",
+          "category": "reflow",
+          "reason": "installer_tui_wm missing classify_breakpoint/fit_page"
+        },
+        {
+          "id": "reflow_vp_16x4",
+          "category": "reflow",
+          "reason": "installer_tui_wm missing classify_breakpoint/fit_page"
+        },
+        {
+          "id": "reflow_vp_180x52",
+          "category": "reflow",
+          "reason": "installer_tui_wm missing classify_breakpoint/fit_page"
+        },
+        {
+          "id": "reflow_vp_200x60",
+          "category": "reflow",
+          "reason": "installer_tui_wm missing classify_breakpoint/fit_page"
+        },
+        {
+          "id": "reflow_vp_220x70",
+          "category": "reflow",
+          "reason": "installer_tui_wm missing classify_breakpoint/fit_page"
+        },
+        {
+          "id": "reflow_vp_240x80",
+          "category": "reflow",
+          "reason": "installer_tui_wm missing classify_breakpoint/fit_page"
+        },
+        {
+          "id": "reflow_vp_24x8",
+          "category": "reflow",
+          "reason": "installer_tui_wm missing classify_breakpoint/fit_page"
+        },
+        {
+          "id": "reflow_vp_32x10",
+          "category": "reflow",
+          "reason": "installer_tui_wm missing classify_breakpoint/fit_page"
+        },
+        {
+          "id": "reflow_vp_40x11",
+          "category": "reflow",
+          "reason": "installer_tui_wm missing classify_breakpoint/fit_page"
+        },
+        {
+          "id": "reflow_vp_44x14",
+          "category": "reflow",
+          "reason": "installer_tui_wm missing classify_breakpoint/fit_page"
+        },
+        {
+          "id": "reflow_vp_50x16",
+          "category": "reflow",
+          "reason": "installer_tui_wm missing classify_breakpoint/fit_page"
+        },
+        {
+          "id": "reflow_vp_54x14",
+          "category": "reflow",
+          "reason": "installer_tui_wm missing classify_breakpoint/fit_page"
+        },
+        {
+          "id": "reflow_vp_60x18",
+          "category": "reflow",
+          "reason": "installer_tui_wm missing classify_breakpoint/fit_page"
+        },
+        {
+          "id": "reflow_vp_64x20",
+          "category": "reflow",
+          "reason": "installer_tui_wm missing classify_breakpoint/fit_page"
+        },
+        {
+          "id": "reflow_vp_72x20",
+          "category": "reflow",
+          "reason": "installer_tui_wm missing classify_breakpoint/fit_page"
+        },
+        {
+          "id": "reflow_vp_78x22",
+          "category": "reflow",
+          "reason": "installer_tui_wm missing classify_breakpoint/fit_page"
+        },
+        {
+          "id": "reflow_vp_80x24",
+          "category": "reflow",
+          "reason": "installer_tui_wm missing classify_breakpoint/fit_page"
+        },
+        {
+          "id": "reflow_vp_90x26",
+          "category": "reflow",
+          "reason": "installer_tui_wm missing classify_breakpoint/fit_page"
+        },
+        {
+          "id": "reflow_vp_96x28",
+          "category": "reflow",
+          "reason": "installer_tui_wm missing classify_breakpoint/fit_page"
+        },
+        {
+          "id": "power_dc_1000_hover_sweeps",
+          "category": "power",
+          "reason": "TerminalLifecycle missing (cannot verify ?1002h DC hover gating)"
+        },
+        {
+          "id": "power_dc_sheen_and_bliss_cache",
+          "category": "power",
+          "reason": "render_bliss_canvas missing; paint_luna_frame missing (cannot verify DC sheen gating)"
+        },
+        {
+          "id": "interact_focus_ring_sequence",
+          "category": "interact",
+          "reason": "installer_tui_wm.FocusRing missing"
+        },
+        {
+          "id": "interact_sgr_mouse_events",
+          "category": "interact",
+          "reason": "installer_tui_wm.InputDecoder/WindowManager missing"
+        },
+        {
+          "id": "compat_outer_window_sizer_contract",
+          "category": "compat",
+          "reason": "OuterWindowSizer missing"
+        },
+        {
+          "id": "compat_screen_no_csi8t",
+          "category": "compat",
+          "reason": "parse_probe_response missing (cannot verify tmux/screen CSI 8 t gate)"
+        },
+        {
+          "id": "compat_theme_classic_and_xp",
+          "category": "compat",
+          "reason": "installer_tui CLI missing --theme classic|xp"
+        },
+        {
+          "id": "compat_tier_t0_dumb",
+          "category": "compat",
+          "reason": "resolve_render_tier missing"
+        },
+        {
+          "id": "compat_tier_t0_no_color",
+          "category": "compat",
+          "reason": "resolve_render_tier missing"
+        },
+        {
+          "id": "compat_tier_t0_non_tty",
+          "category": "compat",
+          "reason": "resolve_render_tier missing"
+        },
+        {
+          "id": "compat_tier_t1_linux_vt_ascii",
+          "category": "compat",
+          "reason": "resolve_render_tier missing"
+        },
+        {
+          "id": "compat_tier_t2_256color",
+          "category": "compat",
+          "reason": "resolve_render_tier missing"
+        },
+        {
+          "id": "compat_tier_t3_ghostty_sextant",
+          "category": "compat",
+          "reason": "resolve_render_tier missing"
+        },
+        {
+          "id": "compat_tier_t4_kitty",
+          "category": "compat",
+          "reason": "resolve_render_tier missing"
+        },
+        {
+          "id": "compat_tmux_no_csi8t",
+          "category": "compat",
+          "reason": "parse_probe_response missing (cannot verify tmux/screen CSI 8 t gate)"
+        },
+        {
+          "id": "sec_lifo_crash_teardown",
+          "category": "sec_zreg",
+          "reason": "TerminalLifecycle missing"
+        },
+        {
+          "id": "sec_session_socket_contract",
+          "category": "sec_zreg",
+          "reason": "persistent SO_PEERCRED <=64 KiB session server missing"
+        },
+        {
+          "id": "sec_wide_cjk_diff_boundaries",
+          "category": "sec_zreg",
+          "reason": "CellGrid missing (cannot verify wide CJK diff trailing spacers)"
+        }
+      ],
+      "recorded_at": "2026-12-27 22:48:59 UTC"
+    },
+    {
+      "cycle_id": "C1_LUNA_V1",
+      "description": "Full LunaTUI v1 (Streams A+B+C) inside air-gapped Linux 6.8 KVM VM (pre-Red-Team)",
+      "env": {
+        "python_version": "3.12.3",
+        "platform": "Linux-6.8.0-163-generic-x86_64-with-glibc2.39",
+        "cwd": "/workspace",
+        "term": "dumb",
+        "has_probe": true,
+        "has_luna": true,
+        "has_compositor": true,
+        "has_wm": true,
+        "has_cmd_run_sigwinch": true,
+        "has_session": true
+      },
+      "vm_kernel": "6.8.0-163-generic",
+      "summary": {
+        "composite_pct": 100.0,
+        "probe_pct": 100.0,
+        "diff_pct": 100.0,
+        "aesth_pct": 100.0,
+        "reflow_pct": 100.0,
+        "power_pct": 100.0,
+        "interact_pct": 100.0,
+        "compat_pct": 100.0,
+        "sec_zreg_pct": 100.0,
+        "probe_p99_ms": 0.242,
+        "diff_byte_ratio": 19.31,
+        "bliss_median_ms": 0.775,
+        "min_wcag_contrast": 5.86,
+        "reflow_p99_ms": 5.488,
+        "idle_wakes_hr": 0,
+        "dc_hover_wakes": 0
+      },
+      "categories": {
+        "probe": {
+          "passed": 26,
+          "total": 26,
+          "score_pct": 100.0,
+          "has_probe_api": true,
+          "probe_p99_ms": 0.242
+        },
+        "diff": {
+          "passed": 4,
+          "total": 4,
+          "score_pct": 100.0,
+          "has_compositor": true,
+          "diff_byte_ratio": 19.31,
+          "mode_2026_framing_pct": 100.0,
+          "writes_per_frame_ok": true
+        },
+        "aesth": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "has_luna": true,
+          "min_wcag_contrast": 5.86,
+          "bliss_median_ms": 0.775
+        },
+        "reflow": {
+          "passed": 26,
+          "total": 26,
+          "score_pct": 100.0,
+          "has_wm": true,
+          "has_cmd_run_sigwinch": true,
+          "active_breakpoints": 5,
+          "reflow_p99_ms": 5.488
+        },
+        "power": {
+          "passed": 3,
+          "total": 3,
+          "score_pct": 100.0,
+          "idle_wakes_hr": 0,
+          "dc_hover_wakes": 0
+        },
+        "interact": {
+          "passed": 3,
+          "total": 3,
+          "score_pct": 100.0
+        },
+        "compat": {
+          "passed": 13,
+          "total": 13,
+          "score_pct": 100.0
+        },
+        "sec_zreg": {
+          "passed": 9,
+          "total": 9,
+          "score_pct": 100.0
+        }
+      },
+      "failing_cases": [],
+      "recorded_at": "2026-12-27 23:04:20 UTC"
+    },
+    {
+      "cycle_id": "C2_HARDENED",
+      "description": "Post-Blue-Team H7 (RC-01..12 closed + installer_tui_session.py extracted) inside Linux 6.8 KVM VM",
+      "env": {
+        "python_version": "3.12.3",
+        "platform": "Linux-6.8.0-163-generic-x86_64-with-glibc2.39",
+        "cwd": "/workspace",
+        "term": "dumb",
+        "has_probe": true,
+        "has_luna": true,
+        "has_compositor": true,
+        "has_wm": true,
+        "has_cmd_run_sigwinch": true,
+        "has_session": true
+      },
+      "vm_kernel": "6.8.0-163-generic",
+      "summary": {
+        "composite_pct": 100.0,
+        "probe_pct": 100.0,
+        "diff_pct": 100.0,
+        "aesth_pct": 100.0,
+        "reflow_pct": 100.0,
+        "power_pct": 100.0,
+        "interact_pct": 100.0,
+        "compat_pct": 100.0,
+        "sec_zreg_pct": 100.0,
+        "probe_p99_ms": 0.427,
+        "diff_byte_ratio": 19.31,
+        "bliss_median_ms": 0.8,
+        "min_wcag_contrast": 5.86,
+        "reflow_p99_ms": 6.193,
+        "idle_wakes_hr": 0,
+        "dc_hover_wakes": 0
+      },
+      "categories": {
+        "probe": {
+          "passed": 26,
+          "total": 26,
+          "score_pct": 100.0,
+          "has_probe_api": true,
+          "probe_p99_ms": 0.427
+        },
+        "diff": {
+          "passed": 4,
+          "total": 4,
+          "score_pct": 100.0,
+          "has_compositor": true,
+          "diff_byte_ratio": 19.31,
+          "mode_2026_framing_pct": 100.0,
+          "writes_per_frame_ok": true
+        },
+        "aesth": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "has_luna": true,
+          "min_wcag_contrast": 5.86,
+          "bliss_median_ms": 0.8
+        },
+        "reflow": {
+          "passed": 26,
+          "total": 26,
+          "score_pct": 100.0,
+          "has_wm": true,
+          "has_cmd_run_sigwinch": true,
+          "active_breakpoints": 5,
+          "reflow_p99_ms": 6.193
+        },
+        "power": {
+          "passed": 3,
+          "total": 3,
+          "score_pct": 100.0,
+          "idle_wakes_hr": 0,
+          "dc_hover_wakes": 0
+        },
+        "interact": {
+          "passed": 3,
+          "total": 3,
+          "score_pct": 100.0
+        },
+        "compat": {
+          "passed": 13,
+          "total": 13,
+          "score_pct": 100.0
+        },
+        "sec_zreg": {
+          "passed": 9,
+          "total": 9,
+          "score_pct": 100.0
+        }
+      },
+      "failing_cases": [],
+      "recorded_at": "2026-12-27 23:16:18 UTC"
+    },
+    {
+      "cycle_id": "M6_FINAL",
+      "description": "Final post-RT2 hardened LunaTUI v1 (RC-01..12 + RC2-01..06 closed) inside air-gapped Linux 6.8 KVM VM",
+      "env": {
+        "python_version": "3.12.3",
+        "platform": "Linux-6.8.0-163-generic-x86_64-with-glibc2.39",
+        "cwd": "/workspace",
+        "term": "dumb",
+        "has_probe": true,
+        "has_luna": true,
+        "has_compositor": true,
+        "has_wm": true,
+        "has_cmd_run_sigwinch": true,
+        "has_session": true
+      },
+      "vm_kernel": "6.8.0-163-generic",
+      "summary": {
+        "composite_pct": 100.0,
+        "probe_pct": 100.0,
+        "diff_pct": 100.0,
+        "aesth_pct": 100.0,
+        "reflow_pct": 100.0,
+        "power_pct": 100.0,
+        "interact_pct": 100.0,
+        "compat_pct": 100.0,
+        "sec_zreg_pct": 100.0,
+        "probe_p99_ms": 1.086,
+        "diff_byte_ratio": 19.31,
+        "bliss_median_ms": 0.782,
+        "min_wcag_contrast": 5.86,
+        "reflow_p99_ms": 5.406,
+        "idle_wakes_hr": 0,
+        "dc_hover_wakes": 0
+      },
+      "categories": {
+        "probe": {
+          "passed": 26,
+          "total": 26,
+          "score_pct": 100.0,
+          "has_probe_api": true,
+          "probe_p99_ms": 1.086
+        },
+        "diff": {
+          "passed": 4,
+          "total": 4,
+          "score_pct": 100.0,
+          "has_compositor": true,
+          "diff_byte_ratio": 19.31,
+          "mode_2026_framing_pct": 100.0,
+          "writes_per_frame_ok": true
+        },
+        "aesth": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "has_luna": true,
+          "min_wcag_contrast": 5.86,
+          "bliss_median_ms": 0.782
+        },
+        "reflow": {
+          "passed": 26,
+          "total": 26,
+          "score_pct": 100.0,
+          "has_wm": true,
+          "has_cmd_run_sigwinch": true,
+          "active_breakpoints": 5,
+          "reflow_p99_ms": 5.406
+        },
+        "power": {
+          "passed": 3,
+          "total": 3,
+          "score_pct": 100.0,
+          "idle_wakes_hr": 0,
+          "dc_hover_wakes": 0
+        },
+        "interact": {
+          "passed": 3,
+          "total": 3,
+          "score_pct": 100.0
+        },
+        "compat": {
+          "passed": 13,
+          "total": 13,
+          "score_pct": 100.0
+        },
+        "sec_zreg": {
+          "passed": 9,
+          "total": 9,
+          "score_pct": 100.0
+        }
+      },
+      "failing_cases": [],
+      "recorded_at": "2026-12-27 23:22:26 UTC"
+    }
+  ]
 }

@@ -247,7 +247,11 @@ def _paint_left_pane(grid: CellGrid, x: int, y: int, w: int, h: int, view: dict[
         mt = "mono" if (not unicode_ok or tier in ("T0", "T1")) else _normalize_color_tier(tier)
         for dy, row in enumerate(render_shield_medallion(mw, mh, _RGB["side_top"], mt)):
             for dx, (g, fg, bg) in enumerate(row):
-                grid.set_cell(mx + dx, cy + dy, g, _DEFAULT_COLOR if is_t0 else fg, _DEFAULT_COLOR if is_t0 else bg, 0)
+                if not unicode_ok and tier in ("T2", "T3", "T4"):
+                    # Keep colored ASCII-mode medallions crisp as solid pixel cells instead of low-contrast '#' text.
+                    grid.set_cell(mx + dx, cy + dy, " ", _DEFAULT_COLOR, fg if g != " " else bg, 0)
+                else:
+                    grid.set_cell(mx + dx, cy + dy, g, _DEFAULT_COLOR if is_t0 else fg, _DEFAULT_COLOR if is_t0 else bg, 0)
         cy += mh + 1
     if cy < y + h:
         hbg, hfg = (_DEFAULT_COLOR, _DEFAULT_COLOR) if is_t0 else (_RGB["side_cap_bot"], _RGB["side_cap_fg"])
@@ -325,8 +329,9 @@ def _paint_log_console(grid: CellGrid, x: int, y: int, w: int, h: int, lines: Se
         tc, hc = ("░", "█") if (unicode_ok and tier not in ("T1", "T0")) else (":", "#")
         for ry in range(y, y + h):
             hit_t = ty <= ry < ty + th
-            grid.set_cell(sx, ry, hc if hit_t else tc, _DEFAULT_COLOR if tier == "T0" else _RGB["console_muted"],
-                          _RGB["edge"] if (hit_t and tier != "T0") else bg, 0)
+            sb_fg = _DEFAULT_COLOR if tier == "T0" else (0xFFFFFF if hit_t else _RGB["console_muted"])
+            sb_bg = (_RGB["console_bg"] if tier != "T0" else _DEFAULT_COLOR) if not hit_t else (0x1E4FA3 if tier != "T0" else _DEFAULT_COLOR)
+            grid.set_cell(sx, ry, hc if hit_t else tc, sb_fg, sb_bg, 0)
         hits.append(HitRegion(sx, y, sx, y + h - 1, "scrollbar", "scrollbar"))
 
 
@@ -346,7 +351,7 @@ def _paint_cta_buttons(grid: CellGrid, x: int, y: int, w: int, mode: str, *,
         pal, foc = button_palette(role), (focused_id == kind)
         fg, bg = (_DEFAULT_COLOR, _DEFAULT_COLOR) if tier == "T0" else (pal["fg"], pal["bg"])
         if foc and tier not in ("T0", "T1"):
-            grid.put_text(max(x, cx - 1), y, "›" if unicode_ok else ">", _RGB["hover_gold"], _RGB["paper"], ATTR_BOLD, max_w=1, unicode_ok=unicode_ok)
+            grid.put_text(max(x, cx - 1), y, "›" if unicode_ok else ">", 0x7A3B00, _RGB["paper"], ATTR_BOLD, max_w=1, unicode_ok=unicode_ok)
         grid.put_text(cx, y, lbl, fg, bg, ATTR_BOLD | (ATTR_REVERSE if (foc and tier == "T0") else 0), max_w=len(lbl), unicode_ok=unicode_ok)
         hits.append(HitRegion(cx, y, cx + len(lbl) - 1, y, kind, kind))
         cx += len(lbl) + 2

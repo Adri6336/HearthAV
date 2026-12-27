@@ -340,7 +340,9 @@ class InputDecoder:
         m_sgr = _SGR_MOUSE_RE.match(body)
         if m_sgr:
             cb, cx, cy, term = int(m_sgr.group(1)), int(m_sgr.group(2)), int(m_sgr.group(3)), m_sgr.group(4)
-            if cx < 1 or cy < 1:
+            # Reject out-of-range coordinates and invalid/reserved SGR 1006 button codes.
+            base_btn = cb & ~0x3C  # clear Shift(4), Alt(8), Ctrl(16), Motion(32)
+            if cx < 1 or cy < 1 or cb < 0 or cb > 255 or base_btn not in (0, 1, 2, 3, 64, 65, 66, 67):
                 return None
             return InputEvent(
                 kind="mouse", button=cb, x=cx - 1, y=cy - 1,

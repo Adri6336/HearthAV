@@ -646,6 +646,16 @@
   ],
   "research_programs": [
     {
+      "dir": "research/luna_tui_installer_v1",
+      "name": "LunaTUI v1 Dynamic Windowed Luna XP Terminal Installer (Session 15)",
+      "status": "graduated-branch",
+      "report": "research/papers/2026-12-27_HEARTHAV_LUNATUI_V1_DYNAMIC_WINDOWED_INSTALLER_PAPER.md",
+      "target_subsystems": [
+        "desktop_ux"
+      ],
+      "notes": "Implements Proposal luna_tui_installer_v1 (H1-H7, 31 peer-reviewed citations & normative standards): env-quarantine-proof DA1-sentinel probing (0600 O_NOFOLLOW tui-caps.json, single-pass ECMA-48 nested-string stripper, tmux/screen priority), five-tier T4->T0 rendering with analytical LUT Bliss meadow (0.782 ms median at 120x36), Porter-Duff SrcOver shadows, deterministic 4x4 Bayer T2 dithering, exact LUNA token parity & >=5.05:1 WCAG contrast (min 5.86:1; active rendered cells >=5.13:1; 0 green on warning/uninstall/purge), wide-char-safe CellGrid differential SGR emitter (19.31x byte reduction, DEC ?2026h..l, 1 os.write()/frame), 5-breakpoint fit_page() WM with live cmd_run() SIGWINCH reflow (1,500 -> 5.406 ms p99, 277.5x), ?1002h button+drag battery mouse (0 idle wakes/hr, 0 DC hover wakes/1,000 sweeps), P1+ armed challenge preservation across mouse UI, and hardened 0600 SO_PEERCRED <=64 KiB installer_tui_session.py (strict RFC-8259 JSON, 2.0 s total deadline, umask 0177 bind, suspend_tty/resume_tty). KVM C0->M6*: 15.9%->100.0% across all 8 KPIs; 2-round Law 4/5 Independent Red-Team (72 unique disjoint probes across 161 total items, RC-01..12 + RC2-01..06 closed). Candidate on branch research/luna-tui-installer-v1."
+    },
+    {
       "dir": "research/hearthmesh_v2",
       "name": "HearthMesh v2 Battery-Optimal, Anytime-Valid Cross-Subsystem Orchestration Against Autonomous AI APTs & Confused-Deputy Agents R&D (Session 14)",
       "status": "graduated",

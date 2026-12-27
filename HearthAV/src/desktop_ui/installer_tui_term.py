@@ -80,44 +80,64 @@ _EMULATOR_PATTERNS = (
 )
 
 
-def _strip_non_csi_strings_bytes(raw: bytes) -> bytes:
-    """Linear-time ECMA-48 stripper removing DCS/OSC/SOS/PM/APC payloads (even with embedded ESC)."""
-    out = bytearray()
+def _parse_top_level_sequences(raw: bytes) -> tuple[bytes, list[bytes], list[bytes]]:
+    """Single-pass ECMA-48 splitter returning `(csi_and_ground, dcs_bodies, apc_bodies)`.
+
+    Prevents nested string spoofing (e.g. DA1/XTVERSION/Kitty APC embedded inside OSC/DCS/APC).
+    """
+    ground = bytearray()
+    dcs_list: list[bytes] = []
+    apc_list: list[bytes] = []
+    cur = bytearray()
     i, n = 0, len(raw)
-    mode = 0  # 0=normal, 1=OSC (BEL/ST), 2=DCS/SOS/PM/APC (ST only)
+    mode = 0  # 0=ground, 1=OSC, 2=DCS, 3=APC, 4=SOS/PM
     while i < n:
         b = raw[i]
         if mode == 0:
             if b == 0x1B and i + 1 < n:
                 nxt = raw[i + 1]
-                if nxt == 0x5D:  # ]
-                    mode = 1
-                    i += 2
+                if nxt == 0x5D:  # ] OSC
+                    mode, i = 1, i + 2
                     continue
-                if nxt in (0x50, 0x58, 0x5E, 0x5F):  # P, X, ^, _
-                    mode = 2
+                if nxt in (0x50, 0x5F, 0x58, 0x5E):  # P DCS, _ APC, X SOS, ^ PM
+                    mode = 2 if nxt == 0x50 else (3 if nxt == 0x5F else 4)
+                    cur.clear()
                     i += 2
                     continue
             elif b == 0x9D:
-                mode = 1
+                mode, i = 1, i + 1
+                continue
+            elif b in (0x90, 0x9F, 0x98, 0x9E):
+                mode = 2 if b == 0x90 else (3 if b == 0x9F else 4)
+                cur.clear()
                 i += 1
                 continue
-            elif b in (0x90, 0x98, 0x9E, 0x9F):
-                mode = 2
-                i += 1
-                continue
-            out.append(b)
+            ground.append(b)
             i += 1
         else:
+            done = 0
             if b == 0x9C or (mode == 1 and b == 0x07):
-                mode = 0
-                i += 1
+                done = 1
             elif b == 0x1B and i + 1 < n and raw[i + 1] == 0x5C:
+                done = 2
+            if done:
+                if mode == 2:
+                    dcs_list.append(bytes(cur[:132]))
+                elif mode == 3:
+                    apc_list.append(bytes(cur[:64]))
+                cur.clear()
                 mode = 0
-                i += 2
+                i += done
             else:
+                if mode in (2, 3) and len(cur) < 132:
+                    cur.append(b)
                 i += 1
-    return bytes(out)
+    return bytes(ground), dcs_list, apc_list
+
+
+def _strip_non_csi_strings_bytes(raw: bytes) -> bytes:
+    """Linear-time ECMA-48 stripper removing DCS/OSC/SOS/PM/APC payloads (even with embedded ESC)."""
+    return _parse_top_level_sequences(raw)[0]
 
 
 def _strip_non_csi_strings(text: str) -> str:
@@ -414,19 +434,21 @@ def parse_probe_response(raw: bytes, base: TerminalCaps) -> TerminalCaps:
         upd = replace(base, in_tmux=in_tmux, in_screen=in_screen, can_resize_window=False)
         return replace(upd, render_tier=resolve_render_tier(upd))
 
-    text = raw[:_MAX_PROBE_BYTES].decode("latin-1", errors="ignore")
+    ground_b, dcs_bodies, apc_bodies = _parse_top_level_sequences(raw[:_MAX_PROBE_BYTES])
     emulator, emulator_version = base.emulator, base.emulator_version
-    m_xt = _XTVERSION_RE.search(text)
-    if m_xt:
-        cand = m_xt.group(1).strip()
-        if cand and _XTVERSION_SAFE_RE.fullmatch(cand):
-            emu, ver = _match_emulator(cand)
-            emulator = emu or emulator
-            emulator_version = ver or emulator_version
+    for dcs in dcs_bodies:
+        if dcs.startswith(b">|"):
+            cand = dcs[2:130].decode("latin-1", errors="ignore").strip()
+            if cand and _XTVERSION_SAFE_RE.fullmatch(cand):
+                emu, ver = _match_emulator(cand)
+                emulator = emu or emulator
+                emulator_version = ver or emulator_version
+                break
 
-    kitty_graphics = base.kitty_graphics or bool(_KITTY_OK_RE.search(text))
-    # Strip DCS/OSC/APC/PM/SOS payloads before scanning for CSI replies (DA1, DECRQM, XTWINOPS).
-    csi_text = _strip_non_csi_strings(text)
+    kitty_graphics = base.kitty_graphics or any(
+        bool(re.fullmatch(rb"Gi=\d+;OK", apc)) for apc in apc_bodies
+    )
+    csi_text = ground_b.decode("latin-1", errors="ignore")
     sync_output, sgr_mouse, focus_events = base.sync_output, base.sgr_mouse, base.focus_events
     for m in _DECRQM_RE.finditer(csi_text):
         mode, status = int(m.group(1)), int(m.group(2))
