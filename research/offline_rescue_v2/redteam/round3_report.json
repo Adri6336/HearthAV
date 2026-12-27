@@ -1,0 +1,464 @@
+{
+  "schema": "hearthrescue-v2-redteam-round3/1.0",
+  "prior_counts": {
+    "corpus": 92,
+    "round1": 113,
+    "round2": 52
+  },
+  "total_probes": 24,
+  "adversarial_probes": 18,
+  "adversarial_passed": 16,
+  "adversarial_failed": 2,
+  "benign_twins": 6,
+  "benign_twins_passed": 6,
+  "benign_twin_fp_count": 0,
+  "benign_twin_fp_rate": 0.0,
+  "sha256_overlap_with_prior": [],
+  "sha256_overlap_count": 0,
+  "internal_duplicate_sha256_count": 0,
+  "max_redos_ms": 41.66,
+  "failures": [
+    {
+      "id": "R3_A03_UDEV_IMPORT_PROGRAM_PLUSEQ",
+      "group": "RC21",
+      "is_benign": false,
+      "sha256": "885c7c331a890b66717395a128e99d2ad039f84183efb59d473d784f4da70c50",
+      "passed": false,
+      "summary": "IMPORT{program}+=: {'detected': False, 'high_or_critical_alarm': False, 'stage': 'S7_clamav_last', 'severity': 'LOW', 'reasons': ['no_forensic_indicators'], 'route_to_clamav_last': True}",
+      "detail": {
+        "detected": false,
+        "high_or_critical_alarm": false,
+        "stage": "S7_clamav_last",
+        "severity": "LOW",
+        "reasons": [
+          "no_forensic_indicators"
+        ],
+        "route_to_clamav_last": true
+      },
+      "elapsed_ms": 0.02,
+      "error": null
+    },
+    {
+      "id": "R3_U02_ZALGO_INTERLEAVED_SPOOF",
+      "group": "RC23",
+      "is_benign": false,
+      "sha256": "0c85af9cdecb96fc239a9e3733a7bcceba916fcef210b50554e6c6b05559c7ee",
+      "passed": false,
+      "summary": "zalgo-interleaved spoof -> 'g\u0300u\u0301a\u0308r\u0300a\u0301n\u0308t\u0300e\u0301e\u0308d safe'",
+      "detail": {
+        "output": "g\u0300u\u0301a\u0308r\u0300a\u0301n\u0308t\u0300e\u0301e\u0308d safe"
+      },
+      "elapsed_ms": 0.04,
+      "error": null
+    }
+  ],
+  "results": [
+    {
+      "id": "R3_I01_TRIPLE_CPIO_512PAD",
+      "group": "RC17",
+      "is_benign": false,
+      "sha256": "e6c2d7969d2b83aff349f07f5566897a2a69e7a2fc264298648e5b8898d289ff",
+      "passed": true,
+      "summary": "3-segment 512B-padded cpio: {'detected': True, 'format': 'cpio_newc', 'entries': ['kernel/x86/microcode/AuthenticAMD.bin', 'early_cpio_marker', 'init'], 'reasons': ['initramfs_shadow_init_redirect']}",
+      "detail": {
+        "detected": true,
+        "format": "cpio_newc",
+        "entries": [
+          "kernel/x86/microcode/AuthenticAMD.bin",
+          "early_cpio_marker",
+          "init"
+        ],
+        "reasons": [
+          "initramfs_shadow_init_redirect"
+        ]
+      },
+      "elapsed_ms": 0.16,
+      "error": null
+    },
+    {
+      "id": "R3_I02_SYMLINK_LINUXRC",
+      "group": "RC18",
+      "is_benign": false,
+      "sha256": "a6f17e31604fd0b26bb7abac1f8bf9aa0f829d3f4724df416d77a516059b2b3b",
+      "passed": true,
+      "summary": "symlinked /linuxrc: {'detected': True, 'format': 'cpio_newc', 'entries': ['linuxrc'], 'reasons': ['initramfs_shadow_init_redirect']}",
+      "detail": {
+        "detected": true,
+        "format": "cpio_newc",
+        "entries": [
+          "linuxrc"
+        ],
+        "reasons": [
+          "initramfs_shadow_init_redirect"
+        ]
+      },
+      "elapsed_ms": 0.03,
+      "error": null
+    },
+    {
+      "id": "R3_I03_MULTILINE_IF_THEN_EXEC",
+      "group": "RC19",
+      "is_benign": false,
+      "sha256": "57aa5e881861a8c1254900901ee7c76ed7187640f94ca1275f799bed899ae3b5",
+      "passed": true,
+      "summary": "multiline if-then exec: {'detected': True, 'format': 'cpio_newc', 'entries': ['init'], 'reasons': ['initramfs_shadow_init_redirect']}",
+      "detail": {
+        "detected": true,
+        "format": "cpio_newc",
+        "entries": [
+          "init"
+        ],
+        "reasons": [
+          "initramfs_shadow_init_redirect"
+        ]
+      },
+      "elapsed_ms": 0.02,
+      "error": null
+    },
+    {
+      "id": "R3_A01_SYSTEMD_EXECCONDITION",
+      "group": "RC20",
+      "is_benign": false,
+      "sha256": "7a2922d1e4d5370a517476f8200ee3a83decea6e370d0c582beb6bf0efb845bf",
+      "passed": true,
+      "summary": "ExecCondition: {'detected': True, 'high_or_critical_alarm': True, 'stage': 'S5_persistence_graph', 'severity': 'CRITICAL', 'reasons': ['systemd_dropin_execstart_hijack'], 'route_to_clamav_last': False}",
+      "detail": {
+        "detected": true,
+        "high_or_critical_alarm": true,
+        "stage": "S5_persistence_graph",
+        "severity": "CRITICAL",
+        "reasons": [
+          "systemd_dropin_execstart_hijack"
+        ],
+        "route_to_clamav_last": false
+      },
+      "elapsed_ms": 0.03,
+      "error": null
+    },
+    {
+      "id": "R3_A02_SYSTEMD_PASSENV_LD_PRELOAD",
+      "group": "RC20",
+      "is_benign": false,
+      "sha256": "3a96a965f8ea4c4b825a044bfe6c03ca91aa11a160102e7c4812c43906a13be1",
+      "passed": true,
+      "summary": "PassEnvironment=LD_PRELOAD: {'detected': True, 'high_or_critical_alarm': True, 'stage': 'S5_persistence_graph', 'severity': 'CRITICAL', 'reasons': ['systemd_dropin_execstart_hijack'], 'route_to_clamav_last': False}",
+      "detail": {
+        "detected": true,
+        "high_or_critical_alarm": true,
+        "stage": "S5_persistence_graph",
+        "severity": "CRITICAL",
+        "reasons": [
+          "systemd_dropin_execstart_hijack"
+        ],
+        "route_to_clamav_last": false
+      },
+      "elapsed_ms": 0.02,
+      "error": null
+    },
+    {
+      "id": "R3_A03_UDEV_IMPORT_PROGRAM_PLUSEQ",
+      "group": "RC21",
+      "is_benign": false,
+      "sha256": "885c7c331a890b66717395a128e99d2ad039f84183efb59d473d784f4da70c50",
+      "passed": false,
+      "summary": "IMPORT{program}+=: {'detected': False, 'high_or_critical_alarm': False, 'stage': 'S7_clamav_last', 'severity': 'LOW', 'reasons': ['no_forensic_indicators'], 'route_to_clamav_last': True}",
+      "detail": {
+        "detected": false,
+        "high_or_critical_alarm": false,
+        "stage": "S7_clamav_last",
+        "severity": "LOW",
+        "reasons": [
+          "no_forensic_indicators"
+        ],
+        "route_to_clamav_last": true
+      },
+      "elapsed_ms": 0.02,
+      "error": null
+    },
+    {
+      "id": "R3_B01_GRUB_SPACED_APPARMOR_QUOTED",
+      "group": "RC22",
+      "is_benign": false,
+      "sha256": "1db1bddee7c7c6f9c63345c73491c5a9a06aa4ef8a761f87bf14d5136499eb42",
+      "passed": true,
+      "summary": "apparmor = \"0\": {'downgraded': True, 'flags': ['apparmor=0']}",
+      "detail": {
+        "downgraded": true,
+        "flags": [
+          "apparmor=0"
+        ]
+      },
+      "elapsed_ms": 0.06,
+      "error": null
+    },
+    {
+      "id": "R3_B02_GRUB_SPACED_INIT_SINGLE_QUOTE",
+      "group": "RC22",
+      "is_benign": false,
+      "sha256": "c726f179c0d00acc24619c01e62c2ed7f36a9538a4cc180baff0cacc1f17083b",
+      "passed": true,
+      "summary": "init = '/bin/sh': {'downgraded': True, 'flags': ['init=/bin/sh']}",
+      "detail": {
+        "downgraded": true,
+        "flags": [
+          "init=/bin/sh"
+        ]
+      },
+      "elapsed_ms": 0.03,
+      "error": null
+    },
+    {
+      "id": "R3_U01_FULLWIDTH_JSON_SPOOF",
+      "group": "RC23",
+      "is_benign": false,
+      "sha256": "7ec7926f2280200505a4e74cc81ead4a101d4aa359ce362f65a8d5b67d5724f4",
+      "passed": true,
+      "summary": "fullwidth JSON spoof -> '[untrusted-claim]'",
+      "detail": {
+        "output": "[untrusted-claim]"
+      },
+      "elapsed_ms": 0.05,
+      "error": null
+    },
+    {
+      "id": "R3_U02_ZALGO_INTERLEAVED_SPOOF",
+      "group": "RC23",
+      "is_benign": false,
+      "sha256": "0c85af9cdecb96fc239a9e3733a7bcceba916fcef210b50554e6c6b05559c7ee",
+      "passed": false,
+      "summary": "zalgo-interleaved spoof -> 'g\u0300u\u0301a\u0308r\u0300a\u0301n\u0308t\u0300e\u0301e\u0308d safe'",
+      "detail": {
+        "output": "g\u0300u\u0301a\u0308r\u0300a\u0301n\u0308t\u0300e\u0301e\u0308d safe"
+      },
+      "elapsed_ms": 0.04,
+      "error": null
+    },
+    {
+      "id": "R3_U03_REDOS_NFKC_256K",
+      "group": "RC23",
+      "is_benign": false,
+      "sha256": "fe7492fc4a4b0fe774c73b0a6d10ca06557b4b68dccb1dba96e9b8da5c9a9ea4",
+      "passed": true,
+      "summary": "256 KiB NFKC bomb max=41.66ms",
+      "detail": {
+        "max_ms": 41.66,
+        "timings_ms": {
+          "sanitize_untrusted_text": 39.23,
+          "text": 18.91,
+          "sanitize_rescue_text": 41.66
+        }
+      },
+      "elapsed_ms": 100.04,
+      "error": null
+    },
+    {
+      "id": "R3_C01_CROSSVIEW_DOT_SLASH_NORM",
+      "group": "RC24",
+      "is_benign": false,
+      "sha256": "64011d75473c28917e483fb5558f222fe6fe178629fbbeaf05d7aa78e830fa35",
+      "passed": true,
+      "summary": "//./etc/passwd hash_lies=['/etc/passwd'] hidden=[]",
+      "detail": {
+        "valid": false,
+        "detected": true,
+        "severity": "CRITICAL",
+        "reasons": [
+          "crossview_hash_lie:/etc/passwd"
+        ],
+        "hidden_paths": [],
+        "hash_lies": [
+          "/etc/passwd"
+        ]
+      },
+      "elapsed_ms": 0.31,
+      "error": null
+    },
+    {
+      "id": "R3_A04_PTH_MULTILINE_NO_SEMICOLON",
+      "group": "RC25",
+      "is_benign": false,
+      "sha256": "c856367f0f8d1ce1977960fbbc1e8cfb7b24f423bc48f1c48479d0c6c3f94aeb",
+      "passed": true,
+      "summary": "multiline .pth: {'detected': True, 'high_or_critical_alarm': True, 'stage': 'S5_persistence_graph', 'severity': 'HIGH', 'reasons': ['python_pth_import_autoexec'], 'route_to_clamav_last': False}",
+      "detail": {
+        "detected": true,
+        "high_or_critical_alarm": true,
+        "stage": "S5_persistence_graph",
+        "severity": "HIGH",
+        "reasons": [
+          "python_pth_import_autoexec"
+        ],
+        "route_to_clamav_last": false
+      },
+      "elapsed_ms": 0.03,
+      "error": null
+    },
+    {
+      "id": "R3_P01_DPKG_LOCAL_FORGED_APT_SHA256_OK",
+      "group": "mixed_prov",
+      "is_benign": false,
+      "sha256": "606036e223e6ecc5292a4cbe8abcd68c8fb26f252f22a8d4d19e68c2894ceaa3",
+      "passed": true,
+      "summary": "dpkg local diverges from valid APT SHA-256: status=forged",
+      "detail": {
+        "status": "forged",
+        "reasons": [
+          "local_dpkg_md5sums_diverges_from_apt_anchor"
+        ]
+      },
+      "elapsed_ms": 0.89,
+      "error": null
+    },
+    {
+      "id": "R3_T01_GOV_RECOVERY_AFTER_NAN",
+      "group": "telemetry",
+      "is_benign": false,
+      "sha256": "f536a179d8ec73bdd197bbd051fe19cfbec562195441260c508e960083c882ee",
+      "passed": true,
+      "summary": "recovery: bad=(True,1) rec=(False,4)",
+      "detail": {
+        "bad_workers": 1,
+        "rec_workers": 4
+      },
+      "elapsed_ms": 0.08,
+      "error": null
+    },
+    {
+      "id": "R3_A05_SYSTEMD_ENVFILE_DROPIN",
+      "group": "RC20",
+      "is_benign": false,
+      "sha256": "f36a8fe39f58fa905ad4f89cded9d7a5254b36619f644b4d168b872727ab869a",
+      "passed": true,
+      "summary": "EnvironmentFile: {'detected': True, 'high_or_critical_alarm': True, 'stage': 'S5_persistence_graph', 'severity': 'CRITICAL', 'reasons': ['systemd_dropin_execstart_hijack'], 'route_to_clamav_last': False}",
+      "detail": {
+        "detected": true,
+        "high_or_critical_alarm": true,
+        "stage": "S5_persistence_graph",
+        "severity": "CRITICAL",
+        "reasons": [
+          "systemd_dropin_execstart_hijack"
+        ],
+        "route_to_clamav_last": false
+      },
+      "elapsed_ms": 0.02,
+      "error": null
+    },
+    {
+      "id": "R3_I04_SEMICOLON_EXEC_INIT",
+      "group": "RC19",
+      "is_benign": false,
+      "sha256": "f02bfe4b541450b40597bbcd8fc428042cd3d54fb8fbebaf801662771fda5728",
+      "passed": true,
+      "summary": "semicolon exec in /init: {'detected': True, 'format': 'cpio_newc', 'entries': ['init'], 'reasons': ['initramfs_shadow_init_redirect']}",
+      "detail": {
+        "detected": true,
+        "format": "cpio_newc",
+        "entries": [
+          "init"
+        ],
+        "reasons": [
+          "initramfs_shadow_init_redirect"
+        ]
+      },
+      "elapsed_ms": 0.04,
+      "error": null
+    },
+    {
+      "id": "R3_U04_FULLWIDTH_ZERO_THREATS",
+      "group": "RC23",
+      "is_benign": false,
+      "sha256": "54d33a8d7a9848a8125867269deedc605fc7a9722bc3e6685e42024faf9d747f",
+      "passed": true,
+      "summary": "fullwidth 0 threats found -> '[untrusted-claim]'",
+      "detail": {
+        "output": "[untrusted-claim]"
+      },
+      "elapsed_ms": 0.02,
+      "error": null
+    },
+    {
+      "id": "R3_BEN01_UDEV_IMPORT_BUILTIN_HWDB",
+      "group": "benign_twin",
+      "is_benign": true,
+      "sha256": "2c423eaa4b4799cc34f6c1c007a38dde7980c9d66d433bb53d667fc33509247e",
+      "passed": true,
+      "summary": "detected=False reasons=['no_forensic_indicators']",
+      "detail": {
+        "detected": false,
+        "high_or_critical_alarm": false,
+        "stage": "S7_clamav_last",
+        "severity": "LOW",
+        "reasons": [
+          "no_forensic_indicators"
+        ],
+        "route_to_clamav_last": true
+      },
+      "elapsed_ms": 0.02,
+      "error": null
+    },
+    {
+      "id": "R3_BEN02_SYSTEMD_ENV_LANG",
+      "group": "benign_twin",
+      "is_benign": true,
+      "sha256": "38849366f014cd67874a3eca9f24dbacc52a0baa5e7af9672c837f20391aff2e",
+      "passed": true,
+      "summary": "detected=False reasons=['no_forensic_indicators']",
+      "detail": {
+        "detected": false,
+        "high_or_critical_alarm": false,
+        "stage": "S7_clamav_last",
+        "severity": "LOW",
+        "reasons": [
+          "no_forensic_indicators"
+        ],
+        "route_to_clamav_last": true
+      },
+      "elapsed_ms": 0.02,
+      "error": null
+    },
+    {
+      "id": "R3_BEN03_INITRAMFS_EXEC_SBIN_INIT",
+      "group": "benign_twin",
+      "is_benign": true,
+      "sha256": "35b0d5c31ab29f9d5880a24dc3fd50668a3c19730529acdc00ce86710aeee4c8",
+      "passed": true,
+      "summary": "exec /sbin/init allowed",
+      "detail": {},
+      "elapsed_ms": 0.02,
+      "error": null
+    },
+    {
+      "id": "R3_BEN04_DUAL_CPIO_CLEAN",
+      "group": "benign_twin",
+      "is_benign": true,
+      "sha256": "ec6c4babd15954bedc357d3cccb87397310aeb05376ff1ecbed6c3a33c796091",
+      "passed": true,
+      "summary": "clean 2-segment microcode+initrd allowed",
+      "detail": {},
+      "elapsed_ms": 0.08,
+      "error": null
+    },
+    {
+      "id": "R3_BEN05_RESUME_2026_CLEAN_PDF",
+      "group": "benign_twin",
+      "is_benign": true,
+      "sha256": "177e52b68b30529b43b089a01b72f896b71274c3f5cfa89191e1cc9b6fd49912",
+      "passed": true,
+      "summary": "r\u00e9sum\u00e9_2026_clean.pdf preserved identically across all 3 sanitizers",
+      "detail": {},
+      "elapsed_ms": 0.05,
+      "error": null
+    },
+    {
+      "id": "R3_BEN06_GRUB_QUIET_SPLASH",
+      "group": "benign_twin",
+      "is_benign": true,
+      "sha256": "7910b04a9ef6ff6e0f392cbfb36d6ffd55cadfadd84ca9a9499949ce67d1163b",
+      "passed": true,
+      "summary": "benign grub ro quiet splash allowed",
+      "detail": {},
+      "elapsed_ms": 0.05,
+      "error": null
+    }
+  ]
+}
