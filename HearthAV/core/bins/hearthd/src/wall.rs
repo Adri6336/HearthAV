@@ -367,6 +367,54 @@ impl Wall {
         Ok(())
     }
 
+    pub(super) fn apply_mesh_scrutiny(&mut self, uid: u32, pid: u32, lineage: u64, now_ns: u64) {
+        if let Some(engine) = &mut self.engine {
+            engine.apply_mesh_scrutiny(uid, pid, lineage, now_ns);
+        }
+    }
+
+    pub(super) fn apply_mesh_egress_hold(
+        &mut self,
+        uid: u32,
+        pid: u32,
+        lineage: u64,
+        now_ns: u64,
+    ) {
+        if let Some(engine) = &mut self.engine {
+            engine.apply_mesh_egress_hold(uid, pid, lineage, now_ns);
+        }
+    }
+
+    pub(super) fn apply_mesh_watch_ioc(&mut self, peer_hash: u64, now_ns: u64) {
+        if let Some(engine) = &mut self.engine {
+            engine.apply_mesh_watch_ioc(peer_hash, now_ns);
+        }
+    }
+
+    pub(super) fn record_saturation(&mut self, uid: u32, lineage: u64, now_ns: u64) {
+        if let Some(engine) = &mut self.engine {
+            engine.record_saturation(uid, lineage, now_ns);
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn for_mesh_test() -> Self {
+        Self {
+            requested: WallMode::Autonomous,
+            effective: WallMode::Autonomous,
+            loaded: true,
+            engine: Some(Engine::new(Mode::Autonomous)),
+            ..Default::default()
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn has_mesh_watch_ioc(&self, peer_hash: u64, now_ns: u64) -> bool {
+        self.engine
+            .as_ref()
+            .is_some_and(|e| e.has_watch_ioc(peer_hash, now_ns))
+    }
+
     fn lost(&mut self) {
         self.lost_at(Instant::now());
     }
@@ -376,11 +424,11 @@ impl Wall {
             if self.fault.is_none() {
                 self.fault = Some("telemetry");
                 self.correlation = Correlation::default();
+                // Quiet Shield 1C: NEVER wipe engine state to Mode::Shadow and NEVER
+                // downgrade inbound XDP Mirage to InboundMode::Shadow on telemetry drops;
+                // preserve established benign baselines and inbound protection.
                 if let Some(engine) = &mut self.engine {
-                    engine.telemetry_lost();
-                }
-                if let Some(inbound) = &mut self.inbound {
-                    inbound.set_mode(InboundMode::Shadow);
+                    engine.telemetry_unattributed_loss(now());
                 }
             }
             if self.fault == Some("telemetry") {
@@ -407,11 +455,16 @@ impl Wall {
     }
 
     // Never let self-induced per-UID telemetry drops downgrade Autonomous/Strict
-    // enforcement for high-confidence MEMFD/AGENT/DOWNLOAD actors; only suppress
-    // uncorroborated heuristics on degraded UIDs (RV-B-11).
+    // enforcement for high-confidence MEMFD/AGENT/DOWNLOAD, Mesh EgressHold, or
+    // attributed flood-backpressure actors; only suppress uncorroborated heuristics
+    // on degraded UIDs (RV-B-11 / QS-1C).
     fn uid_enforcement_suppressed_at(&self, d: &Decision, at: Instant) -> bool {
         const TAINTED: u32 = hearth_abi::MEMFD | hearth_abi::AGENT | hearth_abi::DOWNLOAD;
-        self.uid_degraded_at(d.uid, at) && d.zone_id == 0 && (d.taint_flags & TAINTED) == 0
+        let mesh_or_flood = matches!(d.rule, "wall.mesh_egress_hold" | "wall.flood_backpressure");
+        self.uid_degraded_at(d.uid, at)
+            && d.zone_id == 0
+            && (d.taint_flags & TAINTED) == 0
+            && !mesh_or_flood
     }
 
     fn uid_enforcement_suppressed(&self, d: &Decision) -> bool {
@@ -425,11 +478,15 @@ impl Wall {
             return false;
         };
         let baseline = self.last_drops.clone().unwrap_or_default();
-        // Per-UID telemetry ring-buffer drops only degrade enforcement for the
-        // offending UID so an unprivileged flooder cannot downgrade HearthWall
-        // host-wide for other enrolled users (V2-042).
+        // Per-UID telemetry ring-buffer drops attribute backpressure to the
+        // flooding lineage without wiping engine state or downgrading HearthWall
+        // or inbound XDP Mirage host-wide (V2-042 / QS-1C).
+        let ts = now();
         for uid in current.regressed_uids_from(&baseline) {
             self.degrade_uid_at(uid, now_at);
+            if let Some(engine) = &mut self.engine {
+                engine.telemetry_flood_attributed(uid, 0, ts);
+            }
         }
         if current.host_regressed_from(&baseline) {
             self.last_drops = Some(current);
@@ -448,7 +505,8 @@ impl Wall {
             self.warned = false;
             self.last_drop_at = None;
             if let Some(engine) = &mut self.engine {
-                engine.telemetry_recovered(Mode::Shadow);
+                let mode = engine.mode();
+                engine.telemetry_recovered(mode);
             }
         }
         true
@@ -597,6 +655,10 @@ impl Wall {
         }
         if e.kind == Kind::Loss {
             self.degrade_uid_at(e.uid, Instant::now());
+            if let Some(engine) = &mut self.engine {
+                let ts = if e.ts > 0 { e.ts } else { now() };
+                engine.telemetry_flood_attributed(e.uid, 0, ts);
+            }
             return (Hints::default(), None);
         }
         if e.ts < self.since {

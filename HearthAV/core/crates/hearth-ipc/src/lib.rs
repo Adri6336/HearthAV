@@ -32,6 +32,12 @@ fn sock() -> io::Result<OwnedFd> {
 pub fn peer(fd: impl AsFd) -> io::Result<u32> {
     Ok(s::getsockopt(&fd, s::sockopt::PeerCredentials)?.uid())
 }
+/// Return `(pid, uid)` of the connected Unix peer via kernel `SO_PEERCRED`.
+pub fn peer_cred(fd: impl AsFd) -> io::Result<(u32, u32)> {
+    let cred = s::getsockopt(&fd, s::sockopt::PeerCredentials)?;
+    let pid = u32::try_from(cred.pid()).map_err(|_| io::Error::other("invalid peer pid"))?;
+    Ok((pid, cred.uid()))
+}
 pub fn check_dir(path: &Path, owner: u32) -> io::Result<()> {
     let m = fs::symlink_metadata(path)?;
     if !m.is_dir() || m.uid() != owner || m.mode() & 0o022 != 0 {
@@ -62,7 +68,7 @@ impl Listener {
         Ok(Self(sock, None))
     }
     pub fn desktop(uid: u32) -> io::Result<Self> {
-        if !(1000..60000).contains(&uid) {
+        if !(1000..65534).contains(&uid) {
             return Err(io::Error::other("invalid enrollment"));
         }
         let path = Path::new(ROOT).join(format!("uid-{uid}"));
@@ -127,11 +133,30 @@ impl Listener {
     pub fn accept(&self, uid: u32) -> io::Result<Option<OwnedFd>> {
         Ok(self.take()?.filter(|fd| peer(fd).ok() == Some(uid)))
     }
+    /// Accept one pending peer matching `uid` and return `(fd, peer_pid)`.
+    pub fn accept_cred(&self, uid: u32) -> io::Result<Option<(OwnedFd, u32)>> {
+        let Some(fd) = self.take()? else {
+            return Ok(None);
+        };
+        match peer_cred(&fd) {
+            Ok((pid, peer_uid)) if peer_uid == uid => Ok(Some((fd, pid))),
+            _ => Ok(None),
+        }
+    }
     /// One bounded pending slot per listener. accept may win the race with sendmsg.
     /// Do not block other clients or the firewall watchdog waiting for data.
     pub fn request(
         &mut self,
         expected: impl FnOnce() -> Option<u32>,
+    ) -> io::Result<Option<OwnedFd>> {
+        self.request_verified(expected, |_, _| true)
+    }
+    /// Like `request`, but also verifies `(peer_pid, peer_uid)` immediately upon accept
+    /// so unauthorized same-UID peers are dropped before occupying the pending slot.
+    pub fn request_verified(
+        &mut self,
+        expected: impl FnOnce() -> Option<u32>,
+        verify: impl FnOnce(u32, u32) -> bool,
     ) -> io::Result<Option<OwnedFd>> {
         let (fd, start) = match self.1.take() {
             Some(slot) => slot,
@@ -139,7 +164,8 @@ impl Listener {
                 let Some(fd) = self.take()? else {
                     return Ok(None);
                 };
-                if expected() != Some(peer(&fd)?) {
+                let (pid, peer_uid) = peer_cred(&fd)?;
+                if expected() != Some(peer_uid) || !verify(pid, peer_uid) {
                     return Ok(None);
                 }
                 (fd, std::time::Instant::now())
@@ -556,6 +582,9 @@ mod tests {
             SockFlag::SOCK_CLOEXEC,
         )?;
         assert_eq!(peer(&a)?, nix::unistd::getuid().as_raw());
+        let (pid, uid) = peer_cred(&a)?;
+        assert_eq!(pid, std::process::id());
+        assert_eq!(uid, nix::unistd::getuid().as_raw());
         let file = sealed(b"snapshot")?;
         send(&a, b"x", Some(&file))?;
         assert!(receive(&b, false).is_err());

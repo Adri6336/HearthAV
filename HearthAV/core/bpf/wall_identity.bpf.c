@@ -97,12 +97,24 @@ static __always_inline int hw_destination(struct sock *sk, const void *name, int
     return hw_target(rule,peer.family,sk->sk_protocol,bpf_ntohs(port),peer.ip);
 }
 
+static __always_inline int hw_covert_protocol(__u16 type, __u16 protocol) {
+    if ((type & 15) == 3) return 1; // SOCK_RAW
+    return protocol == 1 || protocol == 58 || protocol == 47 ||
+           protocol == 132 || protocol == 50 || protocol == 4 || protocol == 41;
+}
+
 static __always_inline int hw_socket(struct socket *sock, const void *name, int len, int connect) {
     __u32 revision = hw_revision();
     if (!(revision & 3)) return 0;
     struct sock *sk = sock->sk;
-    if (!sk || (sk->__sk_common.skc_family != 2 && sk->__sk_common.skc_family != 10) ||
-        !((sock->type == 1 && sk->sk_protocol == 6) ||
+    if (!sk || (sk->__sk_common.skc_family != 2 && sk->__sk_common.skc_family != 10)) return 0;
+    if (hw_covert_protocol((__u16)sock->type, sk->sk_protocol)) {
+        // Audit covert non-TCP/UDP protocols (ICMP/ICMPv6/GRE/SCTP/ESP/IPIP/SOCK_RAW)
+        // without blocking ordinary desktop SOCK_DGRAM ping.
+        hw_mark(HW_RAW_SOCKET);
+        return 0;
+    }
+    if (!((sock->type == 1 && sk->sk_protocol == 6) ||
           (sock->type == 2 && sk->sk_protocol == 17))) return 0;
     struct hw_identity *id = bpf_sk_storage_get(&hw_identity,sk,0,0);
     __u32 uid = bpf_get_current_uid_gid();
@@ -203,11 +215,13 @@ int BPF_PROG(wall_create,int family,int type,int protocol,int kern,int ret) {
     __u32 mode = hw_revision() & 3;
     if (ret || kern || !mode) return ret;
     int ip = family == 2 || family == 10;
-    int tunnel = protocol == 4 || protocol == 41 || protocol == 47 || protocol == 50;
-    int raw = ip && ((type & 15) == 3 || tunnel);
-    if (!(family == 17 || family == 44 || family == 40 || family == 31 || raw ||
+    int covert = ip && hw_covert_protocol((__u16)type, (__u16)protocol);
+    int ping_dgram = ip && (type & 15) == 2 && (protocol == 1 || protocol == 58);
+    if (!(family == 17 || family == 44 || family == 40 || family == 31 || covert ||
           (family == 16 && (protocol == 6 || protocol == 12)))) return 0;
     hw_mark(HW_RAW_SOCKET);
+    // Never block ordinary desktop SOCK_DGRAM ping.
+    if (ping_dgram) return 0;
     __u64 cg = bpf_get_current_cgroup_id();
     if (mode != HW_STRICT || !monitored() || !bpf_map_lookup_elem(&agent_cgroups,&cg)) return 0;
     HW_COUNT(refused_family);

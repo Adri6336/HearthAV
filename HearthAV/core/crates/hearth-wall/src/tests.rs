@@ -142,7 +142,7 @@ fn only_recognized_isolated_jobs_can_reach_l4() {
         (Mode::Strict, 0, MEMFD | AGENT, Level::Sever),
         (Mode::Strict, 8, MEMFD, Level::Sever),
         (Mode::Strict, 8, MEMFD | AGENT, Level::Freeze),
-        (Mode::Strict, 8, DOWNLOAD | AGENT, Level::Throttle),
+        (Mode::Strict, 8, DOWNLOAD | AGENT, Level::Sever),
     ] {
         let mut wall = Engine::new(mode);
         wall.event(&event(Kind::Exec, Class::Other));
@@ -160,7 +160,7 @@ fn mode_change_loss_and_privileged_exclusion() {
     let mut wall = Engine::new(Mode::Strict);
     let mut s = sample();
     s.taint_flags = MEMFD;
-    for uid in [0, 999, 60000, u32::MAX] {
+    for uid in [0, 999, 65534, u32::MAX] {
         let mut e = event(Kind::Exec, Class::MemfdExec);
         e.uid = uid;
         wall.event(&e);
@@ -430,9 +430,16 @@ fn table_churn_reclaims_partial_streams_and_loses_no_action_capacity() {
     wall.sample(&s);
     assert_eq!(wall.pop().unwrap().level, Level::Sever);
     wall.telemetry_lost();
-    wall.set_mode(Mode::Autonomous);
+    // Non-wiping loss preserves engine mode and benign attribution, while pausing
+    // uncorroborated enforcement until recovery.
+    assert_eq!(wall.mode(), Mode::Autonomous);
     wall.sample(&s);
     assert_eq!(wall.pop().unwrap().level, Level::Observe);
+    wall.telemetry_recovered(Mode::Autonomous);
+    let mut s2 = s;
+    s2.ts += 61 * SECOND;
+    wall.sample(&s2);
+    assert_eq!(wall.pop().unwrap().level, Level::Sever);
 }
 
 #[test]
@@ -529,7 +536,7 @@ fn v2_037_scm_rights_fork_and_io_uring_do_not_downgrade_enforcement() {
     for (mode, risk_flag, zone_id, expected) in [
         (Mode::Autonomous, MEMFD, 0, Level::Sever),
         (Mode::Strict, MEMFD | AGENT, 9, Level::Freeze),
-        (Mode::Strict, DOWNLOAD, 0, Level::Throttle),
+        (Mode::Strict, DOWNLOAD, 0, Level::Sever),
     ] {
         for attacker_flag in [WALL_FD_RECEIVED, WALL_IO_WORKER] {
             let mut wall = Engine::new(mode);
@@ -590,7 +597,7 @@ fn v2_037_scm_rights_fork_and_io_uring_do_not_downgrade_enforcement() {
     ds.taint_flags = DOWNLOAD;
     wall_dl.sample(&ds);
     let dd = wall_dl.pop().unwrap();
-    assert_eq!(dd.level, Level::Throttle);
+    assert_eq!(dd.level, Level::Sever);
     assert!(dd.target.is_some());
 }
 
@@ -629,4 +636,163 @@ fn rv_b_12_metadata_only_udp_fragment_samples_accumulate_volumetric_egress() {
         saw_asymmetric,
         "metadata-only trailing UDP fragment samples must trigger asymmetric egress"
     );
+}
+
+#[test]
+fn qs_1c_non_memfd_corroborated_exfil_severs_while_preserving_esys_and_browsers() {
+    use hearth_abi::{INTERPRETER, WALL_ANON_EXEC, WALL_USER_IMAGE};
+
+    // 1. Non-MEMFD downloaded / user-owned / interpreter credential exfil reaches Level::Sever in Autonomous mode.
+    for taint in [DOWNLOAD, INTERPRETER, WALL_USER_IMAGE] {
+        let mut wall = Engine::new(Mode::Autonomous);
+        let exec = event(Kind::Exec, Class::Other);
+        wall.event(&exec);
+        let mut cred = event(Kind::Open, Class::Credential);
+        cred.ts = exec.ts + 1;
+        wall.event(&cred);
+
+        let mut severed = false;
+        for i in 0..200u64 {
+            let mut s = sample();
+            s.ts = exec.ts + 10_000 + i * 1_000_000;
+            s.remote = Ipv4Addr::new(198, 51, 100, 10).into();
+            s.protocol = 17;
+            s.seq = 0;
+            s.tcp_flags = 0;
+            s.port = 4444;
+            s.taint_flags = taint;
+            s.payload_len = 64 * 1024;
+            wall.sample(&s);
+            while let Some(d) = wall.pop() {
+                if d.level == Level::Sever {
+                    assert!(d.target.is_some());
+                    severed = true;
+                }
+            }
+        }
+        assert!(severed, "expected non-MEMFD corroborated exfil Sever for taint={taint}");
+    }
+
+    // 2. Protected E_sys (/usr/bin/ssh) is NEVER severed even with Mesh EgressHold or exfil patterns.
+    let mut wall_ssh = Engine::new(Mode::Strict);
+    let exec_ssh = event(Kind::Exec, Class::Other);
+    wall_ssh.exec_provenance(&exec_ssh, "/usr/bin/ssh");
+    wall_ssh.event(&exec_ssh);
+    let mut cred_ssh = event(Kind::Open, Class::Credential);
+    cred_ssh.ts = exec_ssh.ts + 1;
+    wall_ssh.event(&cred_ssh);
+    wall_ssh.apply_mesh_egress_hold(1000, exec_ssh.pid, 3 ^ (6 << 32), 2 * SECOND);
+    let mut s_ssh = sample();
+    s_ssh.taint_flags = DOWNLOAD;
+    wall_ssh.sample(&s_ssh);
+    if let Some(d) = wall_ssh.pop() {
+        assert_eq!(d.level, Level::Observe);
+    }
+
+    // 3. Benign Firefox browser with SpiderMonkey JIT (WALL_ANON_EXEC) reading own DB & uploading is NOT severed.
+    let mut wall_ff = Engine::new(Mode::Autonomous);
+    let exec_ff = event(Kind::Exec, Class::Other);
+    wall_ff.exec_provenance(&exec_ff, "/usr/lib/firefox/firefox");
+    wall_ff.event(&exec_ff);
+    let mut cred_ff = event(Kind::Open, Class::Credential);
+    cred_ff.ts = exec_ff.ts + 1;
+    wall_ff.event(&cred_ff);
+    for i in 0..200u64 {
+        let mut s = sample();
+        s.ts = exec_ff.ts + 10_000 + i * 1_000_000;
+        s.remote = Ipv4Addr::new(198, 51, 100, 20).into();
+        s.port = 443;
+        s.taint_flags = WALL_ANON_EXEC;
+        s.payload_len = 1480;
+        wall_ff.sample(&s);
+        while let Some(d) = wall_ff.pop() {
+            assert_ne!(d.level, Level::Sever, "benign JIT browser must not be severed");
+        }
+    }
+}
+
+#[test]
+fn qs_1c_mesh_cues_and_flood_backpressure_isolate_attacker_and_cover_high_uids() {
+    // 1. Mesh EgressHold triggers Level::Sever on external port 443 without MEMFD; WatchIoc records peer hash.
+    let mut wall = Engine::new(Mode::Autonomous);
+    let exec = event(Kind::Exec, Class::Other);
+    wall.event(&exec);
+    wall.apply_mesh_egress_hold(1000, exec.pid, 3 ^ (6 << 32), 2 * SECOND);
+    wall.apply_mesh_watch_ioc(0xDEAD_BEEF_1234, 2 * SECOND);
+    assert!(wall.has_watch_ioc(0xDEAD_BEEF_1234, 2 * SECOND));
+    let mut s = sample();
+    s.remote = Ipv4Addr::new(198, 51, 100, 99).into();
+    s.port = 443;
+    wall.sample(&s);
+    let d = wall.pop().unwrap();
+    assert_eq!(d.level, Level::Sever);
+    assert!(d.target.is_some());
+
+    // 2. Flood attribution preserves benign SSH/browser flows and only backpressures the flooder.
+    let mut wall_f = Engine::new(Mode::Autonomous);
+    let mut benign_exec = event(Kind::Exec, Class::Other);
+    benign_exec.pid = 10;
+    benign_exec.start = 100;
+    wall_f.exec_provenance(&benign_exec, "/usr/lib/firefox/firefox");
+    wall_f.event(&benign_exec);
+
+    let mut flood_exec = event(Kind::Exec, Class::Other);
+    flood_exec.pid = 20;
+    flood_exec.start = 200;
+    wall_f.event(&flood_exec);
+    let flood_lineage = 200u64 ^ (20u64 << 32);
+    for i in 0..30u64 {
+        let mut op = event(Kind::Open, Class::Document);
+        op.pid = 20;
+        op.start = 200;
+        op.ts = SECOND + (i + 1) * 10_000_000;
+        wall_f.event(&op);
+    }
+    let mut loss = event(Kind::Exec, Class::Other);
+    loss.kind = Kind::Loss;
+    loss.ts = 2 * SECOND;
+    wall_f.event(&loss);
+    assert_eq!(wall_f.mode(), Mode::Autonomous);
+    assert!(wall_f.flood_throttled(1000, flood_lineage, 2 * SECOND));
+    assert!(!wall_f.flood_throttled(1000, 100u64 ^ (10u64 << 32), 2 * SECOND));
+
+    // Flooding unverified lineage attempting external egress gets Level::Sever.
+    let mut fs = sample();
+    fs.pid = 20;
+    fs.start = 200;
+    fs.lineage = flood_lineage;
+    fs.ts = 2 * SECOND + 5_000_000;
+    fs.remote = Ipv4Addr::new(198, 51, 100, 77).into();
+    fs.port = 443;
+    wall_f.sample(&fs);
+    let fd = wall_f.pop().unwrap();
+    assert_eq!(fd.level, Level::Sever);
+    assert!(fd.target.is_some());
+
+    // Benign browser remains attributed and unaffected.
+    let mut bs = sample();
+    bs.pid = 10;
+    bs.start = 100;
+    bs.lineage = 100u64 ^ (10u64 << 32);
+    bs.cookie = 99;
+    bs.ts = 2 * SECOND + 6_000_000;
+    bs.remote = Ipv4Addr::new(198, 51, 100, 88).into();
+    bs.port = 443;
+    wall_f.sample(&bs);
+    assert!(wall_f.pop().is_none());
+
+    // 3. systemd-homed (60001..60513) and DynamicUser (61184..65519) UIDs are accepted & enforced.
+    for uid in [60001u32, 60513, 61184, 65519] {
+        let mut hw = Engine::new(Mode::Autonomous);
+        let mut ev = event(Kind::Exec, Class::MemfdExec);
+        ev.uid = uid;
+        hw.event(&ev);
+        let mut ws = sample();
+        ws.uid = uid;
+        ws.taint_flags = MEMFD;
+        hw.sample(&ws);
+        let dec = hw.pop().unwrap();
+        assert_eq!(dec.uid, uid);
+        assert_eq!(dec.level, Level::Sever);
+    }
 }

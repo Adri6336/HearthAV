@@ -15,6 +15,9 @@ struct vm_area_struct__safe_trusted_or_null { struct file *vm_file; };
 #define PTRACE_MODE_ATTACH 0x02
 #define IFMT 0170000
 #define IFREG 0100000
+#ifndef FUSE_SUPER_MAGIC
+#define FUSE_SUPER_MAGIC 0x65735546
+#endif
 #ifndef MS_REMOUNT
 #define MS_REMOUNT 32UL
 #endif
@@ -524,10 +527,6 @@ static __always_inline int safe_userns_fstype(const char s[16]) {
     case 'r': return s[1]=='a' && s[2]=='m' && s[3]=='f' && s[4]=='s' && !s[5];
     case 'c': return s[1]=='g' && s[2]=='r' && s[3]=='o' && s[4]=='u' && s[5]=='p' && s[6]=='2' && !s[7];
     case 'n': return s[1]=='s' && s[2]=='f' && s[3]=='s' && !s[4];
-    case 'f':
-        if (s[1]!='u' || s[2]!='s' || s[3]!='e') return 0;
-        if (!s[4] || s[4]=='.') return 1;
-        return s[4]=='c' && s[5]=='t' && s[6]=='l' && !s[7];
     default:
         return 0;
     }
@@ -1110,8 +1109,8 @@ int BPF_PROG(hearth_move_mount, const struct path *from_path,
     unsigned long magic = (from_inode && from_inode->i_sb) ? from_inode->i_sb->s_magic : 0;
 #endif
     if (!from_d) return deny(UNRESOLVED);
-    // Reject fsopen("overlay") + fsmount() + move_mount() in child userns.
-    if (magic == OVERLAYFS_SUPER_MAGIC) return deny(UNRESOLVED);
+    // Reject fsopen("overlay"|"fuse") + fsmount() + move_mount() in child userns (QS-1D).
+    if (magic == OVERLAYFS_SUPER_MAGIC || magic == FUSE_SUPER_MAGIC) return deny(UNRESOLVED);
     __u32 key = 0;
     struct buffer *buf = bpf_map_lookup_elem(&scratch, &key);
     if (!buf) return deny(UNRESOLVED);

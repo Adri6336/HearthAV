@@ -34,6 +34,25 @@ SERVICE = "hearthd.service"
 GATE = "hearth-gate.service"
 WALL_MODES = ("off", "shadow", "autonomous")
 GATE_MODES = ("off", "shadow", "enforce")
+QUIET_SHIELD_WALL = "autonomous"
+QUIET_SHIELD_GATE = "enforce"
+QUIET_SHIELD_SYSCTL = Path("/etc/sysctl.d/90-hearthav-quiet-shield.conf")
+_QUIET_SHIELD_SYSCTL_DEFAULT = (
+    b"# SPDX-License-Identifier: GPL-2.0-only\n"
+    b"# HearthAV Quiet Shield (Phase 1) \xe2\x80\x94 Desktop-safe kernel hardening\n"
+    b"#\n"
+    b"# NOTE: kernel.unprivileged_userns_clone is intentionally NOT set to 0 here so\n"
+    b"# desktop browsers (Firefox/Chromium), Flatpak, Steam, and rootless Podman keep\n"
+    b"# working cleanly; user-namespace mount abuse is gated by HearthAV's eBPF LSM\n"
+    b"# gate (gate.bpf.c) instead.\n"
+    b"kernel.io_uring_disabled = 2\n"
+    b"kernel.yama.ptrace_scope = 2\n"
+    b"vm.memfd_noexec = 1\n"
+    b"kernel.kptr_restrict = 2\n"
+    b"kernel.perf_event_paranoid = 3\n"
+    b"kernel.dmesg_restrict = 1\n"
+    b"kernel.unprivileged_bpf_disabled = 1\n"
+)
 SYSTEM = Path("/usr/lib/systemd/system")
 USERS = Path("/usr/lib/sysusers.d/hearthd.conf")
 PROGRAMS = (BIN/"hearthd", BIN/"hearth-recovery", BIN/"hearth-scan-worker", Path("/usr/bin/hearth-ctl"))
@@ -528,6 +547,73 @@ def _fsync_dir(folder):
         os.close(dfd)
 
 
+def quiet_shield_sysctl_bytes():
+    """Return canonical bytes for 90-hearthav-quiet-shield.conf (source file or embedded fallback)."""
+    with suppress(OSError, IndexError):
+        src = Path(__file__).resolve().parents[2] / "system" / "90-hearthav-quiet-shield.conf"
+        if src.is_file() and not src.is_symlink():
+            data = src.read_bytes()
+            if 0 < len(data) <= 8192:
+                return data
+    return _QUIET_SHIELD_SYSCTL_DEFAULT
+
+
+def install_quiet_shield_sysctl(*, target=None, apply=True):
+    """Atomically install desktop-safe Quiet Shield sysctl drop-in (no-op unprivileged on system path)."""
+    dest = QUIET_SHIELD_SYSCTL if target is None else Path(target)
+    is_default = dest == Path("/etc/sysctl.d/90-hearthav-quiet-shield.conf")
+    if is_default and os.geteuid() != 0:
+        return None
+    parent = dest.parent
+    if not parent.exists() or parent.is_symlink():
+        return None
+    pinfo = parent.lstat()
+    if (not stat.S_ISDIR(pinfo.st_mode)
+            or (is_default and pinfo.st_uid != 0)
+            or (pinfo.st_mode & 0o022)):
+        raise ValueError("Unsafe sysctl.d directory")
+    previous = None
+    if os.path.lexists(dest):
+        dinfo = dest.lstat()
+        if not stat.S_ISREG(dinfo.st_mode) or dinfo.st_nlink != 1:
+            raise ValueError("Unsafe existing Quiet Shield sysctl file")
+        previous = dest.read_bytes()
+    data = quiet_shield_sysctl_bytes()
+    fd, tmp_name = tempfile.mkstemp(dir=str(parent), prefix=".90-hearthav-quiet-shield.")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fchmod(fh.fileno(), 0o644)
+            os.fsync(fh.fileno())
+        os.replace(tmp_name, dest)
+        _fsync_dir(parent)
+    except BaseException:
+        with suppress(OSError):
+            os.unlink(tmp_name)
+        raise
+    if apply and os.geteuid() == 0:
+        sysctl = shutil.which("sysctl", path=SYSTEM_PATH)
+        if sysctl:
+            command(sysctl, "-p", str(dest), check=False)
+    return previous
+
+
+def remove_quiet_shield_sysctl(*, target=None):
+    """Safely remove the Quiet Shield sysctl drop-in if present as a regular file."""
+    dest = QUIET_SHIELD_SYSCTL if target is None else Path(target)
+    if dest == Path("/etc/sysctl.d/90-hearthav-quiet-shield.conf") and os.geteuid() != 0:
+        return False
+    if not os.path.lexists(dest):
+        return False
+    dinfo = dest.lstat()
+    if not stat.S_ISREG(dinfo.st_mode) or dinfo.st_nlink != 1:
+        return False
+    dest.unlink()
+    _fsync_dir(dest.parent)
+    return True
+
+
 def publish_ready(files, *, enabled=True, active=True, gate_active=None):
     selinux_present = Path("/sys/fs/selinux/enforce").is_file()
     semanage = shutil.which("semanage", path=SYSTEM_PATH) if selinux_present else None
@@ -561,9 +647,11 @@ def publish_ready(files, *, enabled=True, active=True, gate_active=None):
             if chcon and core_bins:
                 command(chcon, "-t", "bin_t", *core_bins, check=False)
         command("/usr/bin/systemd-sysusers", USERS)
+        install_quiet_shield_sysctl()
     else:
         for path in (*FILES, *SETTINGS, RECEIPT, package_index_path()):
             path.unlink(missing_ok=True)
+        remove_quiet_shield_sysctl()
         for folder in (BIN, CONFIG):
             if folder.exists():
                 folder.rmdir()
@@ -977,6 +1065,7 @@ def switch(files, previous, apply, *, before_remove=None, undo_fresh=None):
             if previous:
                 cleanup.callback(apply, previous, **restore)
             else:
+                cleanup.callback(remove_quiet_shield_sysctl)
                 cleanup.callback(archive_state)
                 cleanup.callback(system, "daemon-reload")
             # Remove only completed renames that did not exist in the old

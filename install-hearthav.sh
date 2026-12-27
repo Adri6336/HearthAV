@@ -129,7 +129,12 @@ Options:
   --gui              After building, open the graphical GTK 3 HearthAV setup window
                      with all chosen options pre-checked.
   --enhanced         Opt into Enhanced monitoring (sensitive mode; balanced is default).
-  --immune-heal      Opt into HearthImmune baseline & recovery (opt-in by default).
+  --no-enhanced      Keep calm Quiet Shield balanced monitoring (default).
+  --immune-heal      Enable HearthImmune graduated healing (enabled by default in Quiet Shield).
+  --no-immune-heal   Opt out of HearthImmune active healing.
+  --no-wall          Disable HearthWall network protection (Autonomous is default with BPF LSM).
+  --no-gate          Disable HearthGate direct-launch checks on ~/Downloads (Enforce is default).
+  --no-sysctl        Skip installing /etc/sysctl.d/90-hearthav-quiet-shield.conf hardening.
   --no-rescue        Skip offline recovery completely (barebones recovery is disabled).
   --with-rescue      Explicitly enable Debian Live Offline Recovery (enabled by default
                      on supported UEFI systemd-boot Debian/Ubuntu/Pop!_OS systems).
@@ -154,7 +159,10 @@ USE_GUI=0
 WANT_RESCUE=1
 EXPLICIT_RESCUE_DEB=""
 WANT_ENHANCED=0
-WANT_IMMUNE=0
+WANT_IMMUNE=1
+WANT_WALL=1
+WANT_GATE=1
+WANT_SYSCTL=1
 ENABLE_BPF_LSM=1
 SKIP_CORE=0
 FORCE_REBUILD=0
@@ -171,7 +179,12 @@ while [[ $# -gt 0 ]]; do
         --purge|--full-uninstall) ACTION="purge" ;;
         --gui)                    USE_GUI=1 ;;
         --enhanced)               WANT_ENHANCED=1 ;;
+        --no-enhanced)            WANT_ENHANCED=0 ;;
         --immune-heal)            WANT_IMMUNE=1 ;;
+        --no-immune-heal)         WANT_IMMUNE=0 ;;
+        --no-wall)                WANT_WALL=0 ;;
+        --no-gate)                WANT_GATE=0 ;;
+        --no-sysctl)              WANT_SYSCTL=0 ;;
         --with-rescue)            WANT_RESCUE=1 ;;
         --no-rescue)              WANT_RESCUE=0 ;;
         --rescue-deb)
@@ -589,7 +602,8 @@ if [[ $CAN_UNIFIED -eq 1 ]]; then
         OPT_BPF_LSM=1
     fi
 fi
-OPT_GATE=$CAN_UNIFIED
+OPT_GATE=0
+[[ $CAN_UNIFIED -eq 1 && $WANT_GATE -eq 1 ]] && OPT_GATE=1
 OPT_WATCH=1
 [[ $PKG_FAMILY == "steam" ]] && OPT_WATCH=0
 OPT_ENHANCED=0
@@ -1672,7 +1686,7 @@ recompute_plan() {
     WALL_TONE="dim"
     WILL_ACTIVATE_BPF_LSM=0
     ENSURE_BPF_LSM_PERSISTED=0
-    if [[ $OPT_UNIFIED -eq 1 && $OPT_BPF_LSM -eq 1 ]]; then
+    if [[ $OPT_UNIFIED -eq 1 && $OPT_BPF_LSM -eq 1 && $WANT_WALL -eq 1 ]]; then
         if [[ $BPF_LSM_STATE == "inactive" ]]; then
             BEST_WALL="off"
             if [[ $ENABLE_BPF_LSM -eq 1 && $KERNEL_HAS_BPF_LSM -eq 1 && $BOOTLOADER != "none" ]]; then
@@ -3053,7 +3067,8 @@ run_uninstall() {
                       /usr/lib/sysusers.d/hearthd.conf
                 rm -f /etc/hearthd/kernel /etc/hearthd/enroll /etc/hearthd/firewall \
                       /etc/hearthd/wall /etc/hearthd/gate /etc/hearthd/package.index \
-                      /etc/hearthd/desktop.json
+                      /etc/hearthd/desktop.json \
+                      /etc/sysctl.d/90-hearthav-quiet-shield.conf
                 rmdir /etc/hearthd 2>/dev/null || true
                 # Keep /var/lib/hearthav-installer-seal intact until Step 4 completes root-sealed
                 # generation-receipt verification (cleaned immediately after Step 4, RC-36).
@@ -3256,6 +3271,7 @@ RCPTEOF
                                /var/lib/hearthav-rescue /var/lib/hearthav-guard \
                                /var/lib/private/hearthav-guard \
                                /var/lib/hearthav-removed-* /run/hearthd /run/hearthav-offline
+                        rm -f /etc/sysctl.d/90-hearthav-quiet-shield.conf
                         rm -f \"/var/lib/hearthav-installer-seal/uid-\$1.sha256\"
                         rem_seals=(/var/lib/hearthav-installer-seal/uid-*.sha256)
                         if [ \"\${#rem_seals[@]}\" -eq 0 ]; then
@@ -4059,6 +4075,21 @@ if ! cache_bundle >>"$LOG_FILE" 2>&1; then
     post_install_warning "Could not cache the verified setup bundle."
 fi
 seal_desktop_generation >>"$LOG_FILE" 2>&1 || post_install_warning "Could not seal desktop runtime manifest and generation receipt."
+if [[ $CORE_BUILT -eq 1 && $WANT_SYSCTL -eq 1 && -f "$HEARTH_DIR/system/90-hearthav-quiet-shield.conf" && -d /etc/sysctl.d ]]; then
+    if [[ ! -f /etc/sysctl.d/90-hearthav-quiet-shield.conf ]]; then
+        run_priv /bin/bash -c '
+            src=$1 dst=/etc/sysctl.d/90-hearthav-quiet-shield.conf
+            [ -f "$src" ] && [ ! -L "$src" ] && [ -d /etc/sysctl.d ] && [ ! -L /etc/sysctl.d ] || exit 1
+            install -o 0 -g 0 -m 0644 -- "$src" "$dst" || exit 1
+            if command -v sysctl >/dev/null 2>&1; then
+                sysctl -p "$dst" >/dev/null 2>&1 || true
+            fi
+        ' _ "$HEARTH_DIR/system/90-hearthav-quiet-shield.conf" >>"$LOG_FILE" 2>&1 ||
+            post_install_warning "Could not install Quiet Shield sysctl drop-in (/etc/sysctl.d/90-hearthav-quiet-shield.conf)."
+    fi
+elif [[ $CORE_BUILT -eq 1 && $WANT_SYSCTL -eq 0 && -f /etc/sysctl.d/90-hearthav-quiet-shield.conf && ! -L /etc/sysctl.d/90-hearthav-quiet-shield.conf ]]; then
+    run_priv rm -f -- /etc/sysctl.d/90-hearthav-quiet-shield.conf >>"$LOG_FILE" 2>&1 || true
+fi
 clear_post_reboot_helper || post_install_warning "Could not remove the earlier activation helper."
 if [[ $WILL_ACTIVATE_BPF_LSM -eq 1 && $CORE_BUILT -eq 1 ]]; then
     enable_bpf_lsm_boot || true

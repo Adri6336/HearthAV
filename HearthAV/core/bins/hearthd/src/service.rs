@@ -58,6 +58,105 @@ fn is_eligible_sibling_exec(uid: u32, path: &str) -> bool {
     uid < 1000 && is_trusted_sibling_service(path)
 }
 
+struct TelemetrySaturation {
+    uid: u32,
+    pid: u32,
+    ts: u64,
+    lineage: u64,
+}
+
+fn telemetry_saturation_frame(frame: &[u8; 128]) -> Option<TelemetrySaturation> {
+    let u32_at = |off: usize| -> Option<u32> {
+        let bytes: [u8; 4] = frame.get(off..off + 4)?.try_into().ok()?;
+        Some(u32::from_le_bytes(bytes))
+    };
+    let u64_at = |off: usize| -> Option<u64> {
+        let bytes: [u8; 8] = frame.get(off..off + 8)?.try_into().ok()?;
+        Some(u64::from_le_bytes(bytes))
+    };
+    let kind = u32_at(60)?;
+    let reason = u32_at(124)?;
+    if kind != hearth_abi::Kind::Loss as u32 || reason != hearth_abi::Reason::SelfDefense as u32 {
+        return None;
+    }
+    let ts = u64_at(0)?;
+    let start = u64_at(8)?;
+    let ino = u64_at(32)?;
+    let pid = u32_at(48)?;
+    let uid = u32_at(68)?;
+    if ts == 0 || start == 0 || pid == 0 || pid > i32::MAX as u32 || !(1000..65534).contains(&uid)
+    {
+        return None;
+    }
+    let lineage = if ino != 0 {
+        ino
+    } else {
+        start ^ (u64::from(pid) << 32)
+    };
+    Some(TelemetrySaturation {
+        uid,
+        pid,
+        ts,
+        lineage,
+    })
+}
+
+/// Dispatch all 8 `hearth_fusion::mesh::CueKind` variants into `HearthWall`,
+/// `Pipeline`, and desktop monitor notices without discarding any cue (QS-1C).
+fn apply_mesh_cues(
+    wall: &mut wall::Wall,
+    pipeline: &mut Pipeline,
+    mut push_desktop: impl FnMut(Option<u32>, &str, u32),
+    uid: Option<u32>,
+    lineage: u64,
+    verdict: &hearth_fusion::mesh::MeshVerdict,
+    now_ns: u64,
+) -> usize {
+    use hearth_fusion::mesh::CueKind;
+    let mut dispatched = 0usize;
+    if verdict.learning_frozen {
+        pipeline.suspend_learning();
+    }
+    for cue in &verdict.cues {
+        let cue_ts = if cue.ts_ns > 0 { cue.ts_ns } else { now_ns };
+        let cue_lineage = if cue.target_lineage != 0 {
+            cue.target_lineage
+        } else {
+            lineage
+        };
+        match cue.kind {
+            CueKind::WallEgressScrutiny => {
+                if let Some(id) = uid {
+                    wall.apply_mesh_scrutiny(id, cue.target_pid, cue_lineage, cue_ts);
+                }
+                dispatched += 1;
+            }
+            CueKind::WallEgressHold => {
+                if let Some(id) = uid {
+                    wall.apply_mesh_egress_hold(id, cue.target_pid, cue_lineage, cue_ts);
+                }
+                dispatched += 1;
+            }
+            CueKind::WallWatchIoc => {
+                wall.apply_mesh_watch_ioc(cue.target_peer, cue_ts);
+                dispatched += 1;
+            }
+            CueKind::FreezeLearners => {
+                pipeline.suspend_learning();
+                dispatched += 1;
+            }
+            CueKind::MemInspect
+            | CueKind::ProbeScan
+            | CueKind::ImmunePreShadow
+            | CueKind::DeceptionArmLure => {
+                push_desktop(uid, cue.kind.as_str(), cue.target_pid);
+                dispatched += 1;
+            }
+        }
+    }
+    dispatched
+}
+
 fn transition_deadline(start: u64, end: u64, t: u64) -> Result<u64> {
     if t < start || end.saturating_sub(t) < 2 || end.saturating_sub(start) > 120 {
         return Err("expired transition".into());
@@ -435,7 +534,7 @@ fn enroll(raw: &str) -> Result<Vec<u32>> {
     let mut uids = Vec::new();
     for token in raw.split_whitespace() {
         let uid = token.parse::<u32>()?;
-        if !(1000..60000).contains(&uid)
+        if !(1000..65534).contains(&uid)
             || uid.to_string() != token
             || uids.contains(&uid)
             || uids.len() >= 64
@@ -1030,6 +1129,35 @@ impl Host {
         }
         Ok(false)
     }
+    fn dispatch_mesh_cues(
+        &mut self,
+        pipeline: &mut Pipeline,
+        uid: Option<u32>,
+        lineage: u64,
+        verdict: &hearth_fusion::mesh::MeshVerdict,
+        now_ns: u64,
+    ) -> usize {
+        let clients = &mut self.clients;
+        apply_mesh_cues(
+            &mut self.wall,
+            pipeline,
+            |target_uid, rule, pid| {
+                if let Some(id) = target_uid {
+                    if let Some(client) = clients.get_mut(&id) {
+                        client.push(rule, pid);
+                    }
+                } else {
+                    for client in clients.values_mut() {
+                        client.push(rule, pid);
+                    }
+                }
+            },
+            uid,
+            lineage,
+            verdict,
+            now_ns,
+        )
+    }
     fn serve_desktops(&mut self, ready: &readiness::Ready) -> Result<()> {
         let policy = self.firewall.as_ref().and_then(Firewall::current);
         for ((&uid, d), (apps, legacy, extended, defenses)) in
@@ -1040,8 +1168,9 @@ impl Host {
                     let _ = ipc::send(&peer, &self.apps.status(uid, policy)?, None);
                 }
             }
-            // Older clients reject unexpected fields. Both endpoints check
-            // the same peer credentials before disclosing per-account state.
+            // Older clients reject unexpected fields. All three endpoints verify
+            // both SO_PEERCRED UID and peer binary/entrypoint before disclosing
+            // per-account notices or advancing delivery/acknowledgement cursors.
             for (ready, listener, version) in [
                 (legacy, &mut d.listener, 1),
                 (extended, &mut d.extended, 2),
@@ -1051,9 +1180,12 @@ impl Host {
                     continue;
                 }
                 let peer = if version == 3 {
-                    listener.request(|| Some(uid))?
+                    listener.request_verified(|| Some(uid), defenses::is_verified_alerts_peer)?
                 } else {
-                    listener.accept(uid)?
+                    match listener.accept_cred(uid)? {
+                        Some((fd, pid)) if defenses::is_verified_alerts_peer(pid, uid) => Some(fd),
+                        _ => None,
+                    }
                 };
                 let Some(peer) = peer else {
                     continue;
@@ -1524,8 +1656,9 @@ pub(super) fn run() -> Result<()> {
                 );
                 if repeat.is_some_and(|count| count > 0) {
                     let _ = host.notice("coverage.cross_view");
-                    let _ = mesh.ingest(&hearth_fusion::mesh::MeshObservation {
-                        ts_ns: now(),
+                    let cross_ts = now();
+                    let mesh_verdict = mesh.ingest(&hearth_fusion::mesh::MeshObservation {
+                        ts_ns: cross_ts,
                         plane: hearth_fusion::mesh::Plane::Integrity,
                         tactic: hearth_fusion::mesh::Tactic::DefenseEvasion,
                         e_value: 15.0,
@@ -1533,6 +1666,7 @@ pub(super) fn run() -> Result<()> {
                         telemetry_loss: true,
                         ..Default::default()
                     });
+                    host.dispatch_mesh_cues(&mut pipeline, None, 0, &mesh_verdict, cross_ts);
                     pipeline.suspend_learning();
                 }
             }
@@ -1601,6 +1735,23 @@ pub(super) fn run() -> Result<()> {
                 heartbeat(&mut watch);
                 dirty |= host.serve_control(&ready, &mut control)?;
             }
+            if let Some(sat) = telemetry_saturation_frame(&frame) {
+                if host.clients.contains_key(&sat.uid) {
+                    host.wall.record_saturation(sat.uid, sat.lineage, sat.ts);
+                    dirty |= host.record_ledger_limited(
+                        &mut ledger_limiter,
+                        sat.uid,
+                        "coverage.telemetry_saturation",
+                        json!({
+                            "uid": sat.uid,
+                            "pid": sat.pid,
+                            "lineage": sat.lineage,
+                            "ts": sat.ts
+                        }),
+                    );
+                }
+                continue;
+            }
             if let Ok(Some(event)) = hearth_abi::Event::program_load(&frame) {
                 if !host.clients.contains_key(&event.uid) {
                     // Host-level requests stay outside every user's model.
@@ -1613,8 +1764,9 @@ pub(super) fn run() -> Result<()> {
                         }),
                     );
                     host.mark_degraded();
-                    let _ = mesh.ingest(&hearth_fusion::mesh::MeshObservation {
-                        ts_ns: if event.ts > 0 { event.ts } else { now() },
+                    let bpf_ts = if event.ts > 0 { event.ts } else { now() };
+                    let mesh_verdict = mesh.ingest(&hearth_fusion::mesh::MeshObservation {
+                        ts_ns: bpf_ts,
                         plane: hearth_fusion::mesh::Plane::Integrity,
                         tactic: hearth_fusion::mesh::Tactic::PrivEsc,
                         e_value: 15.0,
@@ -1624,6 +1776,7 @@ pub(super) fn run() -> Result<()> {
                         telemetry_loss: true,
                         ..Default::default()
                     });
+                    host.dispatch_mesh_cues(&mut pipeline, None, 0, &mesh_verdict, bpf_ts);
                     pipeline.suspend_learning();
                     if last_host_audit.is_none_or(|t| t.elapsed() >= Duration::from_secs(60)) {
                         for client in host.clients.values_mut() {
@@ -1726,9 +1879,14 @@ pub(super) fn run() -> Result<()> {
                 if !(has_primary_card && c.rule == "fusion.major") {
                     let mesh_verdict =
                         mesh.ingest_fusion_card_with_path(&c, verified_pkg_path.as_deref());
-                    if mesh_verdict.learning_frozen {
-                        pipeline.suspend_learning();
-                    }
+                    let cue_ts = if c.ts > 0 { c.ts } else { now() };
+                    host.dispatch_mesh_cues(
+                        &mut pipeline,
+                        Some(c.uid),
+                        c.lineage,
+                        &mesh_verdict,
+                        cue_ts,
+                    );
                     if mesh_verdict.response_level >= 3 && host.clients.contains_key(&c.uid) {
                         dirty |= host.record_ledger_limited(
                             &mut ledger_limiter,
@@ -1818,10 +1976,10 @@ pub(super) fn run() -> Result<()> {
 
 #[test]
 fn reject_invalid_or_duplicate_enrollment() {
-    for s in ["", "0", "1000 1000", "1000 60000", "-1", "0999"] {
+    for s in ["", "0", "1000 1000", "1000 65534", "-1", "0999"] {
         assert!(enroll(s).is_err())
     }
-    assert!(matches!(enroll("1000\n59999"), Ok(v) if v == [1000, 59999]));
+    assert!(matches!(enroll("1000\n60513\n65533"), Ok(v) if v == [1000, 60513, 65533]));
 }
 
 #[test]
@@ -2053,4 +2211,92 @@ fn trusted_sibling_binary_allowlist_blocks_impostors() {
     assert!(!is_eligible_sibling_exec(0, "/home/user/hearth-scan-worker"));
     assert!(!is_eligible_sibling_exec(0, "/usr/lib/hearthav-core/../tmp/evil"));
     assert!(!is_eligible_sibling_exec(0, "/usr/bin/python3"));
+}
+
+#[test]
+fn all_eight_mesh_cue_kinds_dispatch_end_to_end() {
+    use hearth_fusion::mesh::{CueCommand, CueKind, MeshVerdict, Plane};
+    let ts = 10 * hearth_abi::SECOND;
+    let mk_cue = |kind: CueKind, pid: u32, lineage: u64, peer: u64| CueCommand {
+        kind,
+        target_pid: pid,
+        target_lineage: lineage,
+        target_artifact: 0,
+        target_peer: peer,
+        ts_ns: ts,
+        origin_plane: Plane::Kernel,
+        cue_seq: 1,
+        coalesced: false,
+    };
+    let verdict = MeshVerdict {
+        cues: vec![
+            mk_cue(CueKind::WallEgressScrutiny, 41, 0x1111, 0),
+            mk_cue(CueKind::WallEgressHold, 42, 0x2222, 0),
+            mk_cue(CueKind::WallWatchIoc, 0, 0, 0xDEAD_BEEF),
+            mk_cue(CueKind::FreezeLearners, 0, 0, 0),
+            mk_cue(CueKind::MemInspect, 43, 0x3333, 0),
+            mk_cue(CueKind::ProbeScan, 44, 0x4444, 0),
+            mk_cue(CueKind::ImmunePreShadow, 45, 0x5555, 0),
+            mk_cue(CueKind::DeceptionArmLure, 46, 0x6666, 0),
+        ],
+        ..Default::default()
+    };
+    let mut wall = wall::Wall::for_mesh_test();
+    let mut pipeline = Pipeline::default();
+    let mut pushed: Vec<(Option<u32>, String, u32)> = Vec::new();
+    let count = apply_mesh_cues(
+        &mut wall,
+        &mut pipeline,
+        |uid, rule, pid| pushed.push((uid, rule.to_owned(), pid)),
+        Some(1000),
+        0x9999,
+        &verdict,
+        ts,
+    );
+    assert_eq!(count, 8);
+    assert!(wall.has_mesh_watch_ioc(0xDEAD_BEEF, ts));
+    assert_eq!(
+        pushed,
+        vec![
+            (Some(1000), "cue.mem_inspect".to_owned(), 43),
+            (Some(1000), "cue.probe_scan".to_owned(), 44),
+            (Some(1000), "cue.immune_pre_shadow".to_owned(), 45),
+            (Some(1000), "cue.deception_arm_lure".to_owned(), 46),
+        ]
+    );
+}
+
+#[test]
+fn telemetry_saturation_frame_decodes_exact_lineage() {
+    let mut f = make_test_frame(
+        5 * hearth_abi::SECOND,
+        777,
+        10,
+        420,
+        1,
+        (hearth_abi::Kind::Loss as u32, 0),
+        60513,
+    );
+    if let Some(ino) = f.get_mut(32..40) {
+        ino.copy_from_slice(&0xCAFE_BABEu64.to_le_bytes());
+    }
+    if let Some(reason) = f.get_mut(124..128) {
+        reason.copy_from_slice(&(hearth_abi::Reason::SelfDefense as u32).to_le_bytes());
+    }
+    let sat = telemetry_saturation_frame(&f);
+    assert!(sat.is_some());
+    if let Some(s) = sat {
+        assert_eq!(s.uid, 60513);
+        assert_eq!(s.pid, 420);
+        assert_eq!(s.lineage, 0xCAFE_BABE);
+    }
+    // Regular Kind::Loss (reason == None, pid == 0) is NOT intercepted as saturation.
+    let mut plain_loss = [0u8; 128];
+    if let Some(ts) = plain_loss.get_mut(0..8) {
+        ts.copy_from_slice(&100u64.to_le_bytes());
+    }
+    if let Some(k) = plain_loss.get_mut(60..64) {
+        k.copy_from_slice(&(hearth_abi::Kind::Loss as u32).to_le_bytes());
+    }
+    assert!(telemetry_saturation_frame(&plain_loss).is_none());
 }
