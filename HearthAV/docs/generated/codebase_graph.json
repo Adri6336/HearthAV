@@ -2964,7 +2964,9 @@
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Build the root-owned Debian Live Rescue host companion. Never edit the active boot loader.",
-      "tests": [],
+      "tests": [
+        "tests/setup/test_source_bundle.py"
+      ],
       "uses_ctypes": false,
       "uses_subprocess": true
     },
@@ -3002,7 +3004,7 @@
         "setup_core",
         "setup_desktop"
       ],
-      "loc": 417,
+      "loc": 424,
       "long_functions": [],
       "name": "build-setup",
       "path": "HearthAV/packaging/build-setup.py",
@@ -6993,6 +6995,7 @@
         "tests/scanning/test_scan_preflight.py",
         "tests/setup/test_audit_distro_safety.py",
         "tests/setup/test_popos_ux_fixes.py",
+        "tests/setup/test_source_bundle.py",
         "tests/setup/test_v2_installer_lifecycle.py"
       ],
       "uses_ctypes": true,
@@ -7003,7 +7006,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 107,
+      "loc": 110,
       "long_functions": [],
       "name": "release-sign",
       "path": "HearthAV/packaging/release-sign.py",
@@ -8588,7 +8591,8 @@
     },
     "src/offline_rescue/rescue_pipeline.py": {
       "offline": "/usr/lib/hearthav-offline/runtime/rescue_pipeline.py",
-      "rescue": "/usr/lib/hearthav-rescue/rescue_pipeline.py"
+      "rescue": "/usr/lib/hearthav-rescue/rescue_pipeline.py",
+      "setup": "rescue_pipeline.py"
     },
     "src/offline_rescue/rescue_power_therm.py": {
       "desktop": "/usr/lib/hearthav/rescue_power_therm.py",
@@ -8599,7 +8603,8 @@
     },
     "src/offline_rescue/rescue_provenance.py": {
       "offline": "/usr/lib/hearthav-offline/runtime/rescue_provenance.py",
-      "rescue": "/usr/lib/hearthav-rescue/rescue_provenance.py"
+      "rescue": "/usr/lib/hearthav-rescue/rescue_provenance.py",
+      "setup": "rescue_provenance.py"
     },
     "src/offline_rescue/tpm2_lsk.py": {
       "desktop": "/usr/lib/hearthav/tpm2_lsk.py",
@@ -9511,12 +9516,12 @@
         },
         {
           "kind": "deferred",
-          "line": 208,
+          "line": 213,
           "target": "src/setup/setup_desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 230,
+          "line": 237,
           "target": "src/offline_rescue/recovery.py"
         }
       ],
@@ -14147,32 +14152,32 @@
         },
         {
           "kind": "deferred",
-          "line": 379,
+          "line": 381,
           "target": "src/desktop_ui/offline_ui.py"
         },
         {
           "kind": "deferred",
-          "line": 470,
+          "line": 473,
           "target": "src/desktop_ui/desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 599,
+          "line": 602,
           "target": "src/desktop_ui/desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 670,
+          "line": 673,
           "target": "src/desktop_ui/desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 788,
+          "line": 791,
           "target": "src/desktop_ui/offline_ui.py"
         },
         {
           "kind": "deferred",
-          "line": 812,
+          "line": 815,
           "target": "src/desktop_ui/offline_ui.py"
         }
       ],
@@ -18191,6 +18196,26 @@
           "kind": "runpy",
           "line": 145,
           "target": "packaging/release-sign.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 173,
+          "target": "src/offline_rescue/recovery.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 176,
+          "target": "packaging/release-sign.py"
+        },
+        {
+          "kind": "loader",
+          "line": 177,
+          "target": "packaging/build-setup.py"
+        },
+        {
+          "kind": "loader",
+          "line": 199,
+          "target": "packaging/build-offline.py"
         }
       ],
       "role": "test"
@@ -20720,7 +20745,7 @@
       "id": "offline_boot_rescue",
       "name": "Offline Startup, Cross-View Forensics & Rescue Live",
       "privilege": "privileged-kernel",
-      "purpose": "Pre-mount ext4 offline scanning, live-to-offline cross-view forensics, TPM/UKI attestation, rawfs reader, compact Debian Live Rescue image builder/UI and verified multipart distribution (boot_rescue/rescue/parts.py).",
+      "purpose": "Pre-mount ext4 offline scanning, HearthRescue v2 read-only ext4/btrfs/xfs Forensic-First / ClamAV-Last pipeline, live-to-offline cross-view forensics, tri-domain thermal/battery governor (H10b), TPM/UKI attestation, rawfs reader, compact Debian Live Rescue image builder/UI and verified multipart distribution (boot_rescue/rescue/parts.py).",
       "py_modules": [
         "build-offline",
         "build-rescue",

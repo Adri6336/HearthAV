@@ -167,3 +167,46 @@ class SourceBundle(unittest.TestCase):
                 self.assertEqual(guard.SOURCES[f"{guard.LIB}/{Path(name).name}"], name)
                 self.assertIn(name, portable.sources())
                 self.assertEqual(bundle.read(name), portable.source_path(name).read_bytes())
+
+    def test_hearthrescue_v2_artifacts_ship_in_all_layouts(self):
+        import importlib.util
+        import recovery
+        import runpy
+
+        inventory = runpy.run_path(str(ROOT / "packaging/release-sign.py"))["inventory"]()
+        spec = importlib.util.spec_from_file_location("build_setup_test", ROOT / "packaging/build-setup.py")
+        build_setup = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(build_setup)
+
+        with zipfile.ZipFile(self.bundle) as bundle:
+            self.assertEqual(guard.SOURCES[f"{guard.LIB}/rescue_power_therm.py"], "rescue_power_therm.py")
+            self.assertIn("rescue_power_therm.py", portable.sources())
+            self.assertIn("rescue_power_therm.py", recovery.RUNTIME)
+            self.assertEqual(bundle.read("rescue_power_therm.py"), portable.source_path("rescue_power_therm.py").read_bytes())
+            self.assertIn("HearthAV/src/offline_rescue/rescue_power_therm.py", inventory)
+
+            for name in ("rescue_provenance.py", "rescue_pipeline.py"):
+                self.assertIn(name, recovery.RUNTIME)
+                self.assertIn(name, build_setup.OFFLINE_BUILD_FILES)
+                self.assertIn(f"HearthAV/src/offline_rescue/{name}", inventory)
+
+            for name in ("crossview_snap.py", "tpm2_lsk.py"):
+                self.assertIn(name, build_setup.OFFLINE_BUILD_FILES)
+                self.assertIn(f"HearthAV/src/offline_rescue/{name}", inventory)
+                self.assertEqual(bundle.read(name), portable.source_path(name).read_bytes())
+
+        if shutil.which("dpkg-deb"):
+            import lzma
+            import tarfile
+            bo_spec = importlib.util.spec_from_file_location("build_offline_test", ROOT / "packaging/build-offline.py")
+            build_offline = importlib.util.module_from_spec(bo_spec)
+            bo_spec.loader.exec_module(build_offline)
+            with tempfile.TemporaryDirectory() as tmp:
+                deb = Path(tmp) / "HearthAV-Offline-amd64.deb"
+                build_offline.build(deb)
+                raw = deb.read_bytes()
+                build_setup._verify_offline_deb_contents(raw)
+                with self.assertRaises((ValueError, lzma.LZMAError, tarfile.TarError)):
+                    tampered = bytearray(raw)
+                    tampered[-1] ^= 0xFF
+                    build_setup._verify_offline_deb_contents(bytes(tampered))

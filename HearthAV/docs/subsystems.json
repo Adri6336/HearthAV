@@ -560,7 +560,7 @@
       "id": "offline_boot_rescue",
       "name": "Offline Startup, Cross-View Forensics & Rescue Live",
       "privilege": "privileged-kernel",
-      "purpose": "Pre-mount ext4 offline scanning, live-to-offline cross-view forensics, TPM/UKI attestation, rawfs reader, compact Debian Live Rescue image builder/UI and verified multipart distribution (boot_rescue/rescue/parts.py).",
+      "purpose": "Pre-mount ext4 offline scanning, HearthRescue v2 read-only ext4/btrfs/xfs Forensic-First / ClamAV-Last pipeline, live-to-offline cross-view forensics, tri-domain thermal/battery governor (H10b), TPM/UKI attestation, rawfs reader, compact Debian Live Rescue image builder/UI and verified multipart distribution (boot_rescue/rescue/parts.py).",
       "py_modules": [
         "build-offline",
         "build-rescue",
@@ -625,14 +625,14 @@
     {
       "dir": "research/offline_rescue_v2",
       "name": "HearthRescue v2 Forensic-First, Live-Instantiated Cross-View, Tri-Domain Thermal/Battery & ClamAV-Last Offline Rescue R&D (Session 12)",
-      "status": "graduated-branch",
+      "status": "graduated",
       "report": "research/papers/2026-12-27_HEARTHRESCUE_V2_OFFLINE_FORENSICS_BATTERY_PAPER.md",
       "target_subsystems": [
         "offline_boot_rescue",
         "desktop_ux",
         "audit_policy_integrity"
       ],
-      "notes": "Implements Proposal offline_rescue_v1 (P1-P8) plus live-instantiated V_live<->V_off handoff (host.py/controller.py), Tri-Domain Thermal/Battery Governor H10b (rescue_power_therm.py: 0s HW throttle/overshoot, 5.29x Full / 413.86x Quick energy savings, low-batt auto-checkpoint, peripheral battery exclusion), anchored multi-distro provenance (rescue_provenance.py), 8-stage Forensic-First / AI-APT persistence / ClamAV-Last pipeline (rescue_pipeline.py), NFKC/combining-mark UI sanitization, and btrfs/xfs Rescue retention. KVM VM M0->M6*: 9/9 primary KPIs PASS (STR 100%, BTFR 0.00%, CVR 86.5%, TTFCF 2.50s, BEEP 100%, THERM 100%, SENT 100%, UI/FRR 100%, XVIEW 100%; 98.92% raw / 100.00% gate-norm), 4-round Law 4/5/5b/5c UNCONDITIONAL ACCEPT (173/173 adv + 29/29 twins = 202/202 probes, 0 overlap across 294 items, RC-01..27 closed). Branch: research/offline-rescue-v2."
+      "notes": "Implements Proposal offline_rescue_v1 (P1-P8) plus live-instantiated V_live<->V_off handoff (host.py/controller.py), Tri-Domain Thermal/Battery Governor H10b (rescue_power_therm.py: 0s HW throttle/overshoot, 5.29x Full / 413.86x Quick energy savings, low-batt auto-checkpoint, peripheral battery exclusion), anchored multi-distro provenance (rescue_provenance.py), 8-stage Forensic-First / AI-APT persistence / ClamAV-Last pipeline (rescue_pipeline.py), NFKC/combining-mark UI sanitization, and btrfs/xfs Rescue retention. KVM VM M0->M6*: 9/9 primary KPIs PASS (STR 100%, BTFR 0.00%, CVR 86.5%, TTFCF 2.50s, BEEP 100%, THERM 100%, SENT 100%, UI/FRR 100%, XVIEW 100%; 98.92% raw / 100.00% gate-norm), 4-round Law 4/5/5b/5c UNCONDITIONAL ACCEPT (173/173 adv + 29/29 twins = 202/202 probes, 0 overlap across 294 items, RC-01..27 closed). Graduated across HearthAV/ and install-hearthav.sh."
     },
     {
       "dir": "research/silent_silicon_v1",

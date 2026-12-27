@@ -58,7 +58,7 @@ RESCUE_KERNEL = Path("/usr/lib/hearthav-rescue-image/vmlinuz")
 EFIVARS = Path("/sys/firmware/efi/efivars")
 SECURE_BOOT_VAR = EFIVARS / "SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
 LOADER_INFO_VAR = EFIVARS / "LoaderInfo-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
-SUPPORTED_RESCUE_FS = frozenset(("ext4",))
+SUPPORTED_RESCUE_FS = frozenset(("ext4", "btrfs", "xfs"))
 
 
 def _systemd_boot_active():
@@ -145,7 +145,7 @@ def _rescue_readiness():
         summary = "Debian Live Rescue installed, but UEFI Secure Boot is enabled (disable temporarily or boot USB ISO)"
     elif root_fs and root_fs not in SUPPORTED_RESCUE_FS:
         state = "unsupported_fs"
-        summary = f"Root filesystem is {s.safe(root_fs)}; Debian Live Rescue scans ext4 volumes only"
+        summary = f"Root filesystem is {s.safe(root_fs)}; Debian Live Rescue scans ext4, btrfs, and xfs volumes read-only"
     else:
         state = "rescue_ready"
         summary = "Debian Live Rescue ready"
