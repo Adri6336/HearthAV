@@ -1,0 +1,974 @@
+{
+  "schema": "hearthrescue-v2-redteam-round2/1.0",
+  "prior_corpus_items": 92,
+  "prior_round1_probes": 113,
+  "total_probes": 52,
+  "adversarial_probes": 44,
+  "adversarial_passed": 44,
+  "adversarial_failed": 0,
+  "benign_twins": 8,
+  "benign_twins_passed": 8,
+  "benign_twin_fp_count": 0,
+  "benign_twin_fp_rate": 0.0,
+  "sha256_overlap_with_prior": [],
+  "sha256_overlap_count": 0,
+  "internal_duplicate_sha256_count": 0,
+  "max_redos_ms": 31.9,
+  "by_group": {
+    "RC01_RC10_RC11": {
+      "total": 6,
+      "passed": 6,
+      "failed": 0
+    },
+    "RC02_RC03": {
+      "total": 6,
+      "passed": 6,
+      "failed": 0
+    },
+    "RC04": {
+      "total": 5,
+      "passed": 5,
+      "failed": 0
+    },
+    "RC05": {
+      "total": 5,
+      "passed": 5,
+      "failed": 0
+    },
+    "RC06": {
+      "total": 10,
+      "passed": 10,
+      "failed": 0
+    },
+    "RC07_RC09": {
+      "total": 7,
+      "passed": 7,
+      "failed": 0
+    },
+    "RC08_RC13_RC15_RC16": {
+      "total": 5,
+      "passed": 5,
+      "failed": 0
+    },
+    "benign_twin": {
+      "total": 8,
+      "passed": 8,
+      "failed": 0
+    }
+  },
+  "failures": [],
+  "results": [
+    {
+      "id": "R2_P01_DPKG_SHA512_MISMATCH",
+      "group": "RC01_RC10_RC11",
+      "is_benign": false,
+      "sha256": "be8cf10e94f4a5064436397f9b4c4fea6d2e969e047b108097078a0e09884c54",
+      "passed": true,
+      "summary": "SHA-512 APT anchor mismatch: status=forged",
+      "detail": {
+        "status": "forged",
+        "reasons": [
+          "local_dpkg_md5sums_contradicts_apt_anchor"
+        ]
+      },
+      "elapsed_ms": 0.84,
+      "error": null
+    },
+    {
+      "id": "R2_P02_DPKG_UPPERCASE_PADDED_ANCHOR",
+      "group": "RC01_RC10_RC11",
+      "is_benign": false,
+      "sha256": "981e4bea353ab61d40a1b373822416f016a0576b19f2520a31a1c8babeaa319b",
+      "passed": true,
+      "summary": "uppercase/padded SHA-256 anchor rejected: status=forged",
+      "detail": {
+        "status": "forged",
+        "reasons": [
+          "local_dpkg_md5sums_contradicts_apt_anchor"
+        ]
+      },
+      "elapsed_ms": 0.38,
+      "error": null
+    },
+    {
+      "id": "R2_P03_DPKG_NONHEX_64CHAR_ANCHOR",
+      "group": "RC01_RC10_RC11",
+      "is_benign": false,
+      "sha256": "a6900474fb389ce2051d29806ae92716a0a125ac70d1470ff7429c9b19c96b4d",
+      "passed": true,
+      "summary": "64-char non-hex anchor rejected: status=forged",
+      "detail": {
+        "status": "forged",
+        "reasons": [
+          "apt_anchor_malformed"
+        ]
+      },
+      "elapsed_ms": 0.32,
+      "error": null
+    },
+    {
+      "id": "R2_P04_REL_SYMLINK_CHAIN_ALL_ORACLES",
+      "group": "RC01_RC10_RC11",
+      "is_benign": false,
+      "sha256": "274947b9031f53432571d0ee1238156e715eea778b753cbdbe7357f49561e93b",
+      "passed": true,
+      "summary": "rel symlink chain blocked: rpm=0 dpkg=0 pac=0",
+      "detail": {
+        "rpm": 0,
+        "dpkg": 0,
+        "pac": 0
+      },
+      "elapsed_ms": 0.93,
+      "error": null
+    },
+    {
+      "id": "R2_P05_VERIFY_ARTIFACT_EMPTY_WITH_FDO_NOTE",
+      "group": "RC01_RC10_RC11",
+      "is_benign": false,
+      "sha256": "91b84918188b5327a68801b15bab329732328bc337d0a484aa55bc640b35a0a5",
+      "passed": true,
+      "summary": "empty-digest with fdo_note status=unverified_missing_digest",
+      "detail": {
+        "tampered": false,
+        "forged_db": false,
+        "detected": false,
+        "status": "unverified_missing_digest",
+        "anchored": true,
+        "reasons": [
+          "missing_verified_digest"
+        ]
+      },
+      "elapsed_ms": 0.01,
+      "error": null
+    },
+    {
+      "id": "R2_P06_VERIFY_ARTIFACT_ALG_MISMATCH_ANCHOR",
+      "group": "RC01_RC10_RC11",
+      "is_benign": false,
+      "sha256": "15863d9204243942b6ac2c3c421148917470e3000e4f1a06d0a61f45455ce234",
+      "passed": true,
+      "summary": "verify_artifact alg-mismatch anchor: status=forged",
+      "detail": {
+        "tampered": true,
+        "forged_db": true,
+        "detected": true,
+        "status": "forged",
+        "anchored": true,
+        "reasons": [
+          "forged_local_dpkg_contradicts_apt_anchor"
+        ]
+      },
+      "elapsed_ms": 0.01,
+      "error": null
+    },
+    {
+      "id": "R2_C01_CTRL_MODE_BOGUS",
+      "group": "RC02_RC03",
+      "is_benign": false,
+      "sha256": "80f9ebb73c3788956d8dc6aa0e593f60d2041faf4b2961e86a652cb9c6a72389",
+      "passed": true,
+      "summary": "boot_extras rejected hearthav.mode=bogus",
+      "detail": {},
+      "elapsed_ms": 0.0,
+      "error": null
+    },
+    {
+      "id": "R2_C02_CTRL_LIVESNAP_VARIANTS",
+      "group": "RC02_RC03",
+      "is_benign": false,
+      "sha256": "7b941ff6bddb100c22f1797035f45f51dd197e5bf7f79981779ca2f3c479a934",
+      "passed": true,
+      "summary": "boot_extras rejected 4/4 bad livesnap values",
+      "detail": {
+        "rejected": 4,
+        "total": 4
+      },
+      "elapsed_ms": 0.01,
+      "error": null
+    },
+    {
+      "id": "R2_C03_CTRL_SHORT_HMAC_KEY_REJECT",
+      "group": "RC02_RC03",
+      "is_benign": false,
+      "sha256": "a87507532586e5d6516d09c1e2dbb1ab87680a9600beb2e72e1d8b45e3f06e5c",
+      "passed": true,
+      "summary": "controller._load_livesnap_verify_key rejected <16-byte key",
+      "detail": {
+        "loaded": false
+      },
+      "elapsed_ms": 0.09,
+      "error": null
+    },
+    {
+      "id": "R2_C04_CROSSVIEW_WRONG_LEN_HMAC_KEY",
+      "group": "RC02_RC03",
+      "is_benign": false,
+      "sha256": "d807bdcd1f445e3a42484422538775c6ce91b432d99d93ab2f1ab8c45b6f3689",
+      "passed": true,
+      "summary": "1-byte wrong HMAC key rejected",
+      "detail": {
+        "valid": false,
+        "detected": true,
+        "severity": "CRITICAL",
+        "reasons": [
+          "CV_SNAPSHOT_SIG_INVALID"
+        ],
+        "hidden_paths": [],
+        "hash_lies": []
+      },
+      "elapsed_ms": 0.25,
+      "error": null
+    },
+    {
+      "id": "R2_C05_CROSSVIEW_NONSTR_DIGEST_TYPES",
+      "group": "RC02_RC03",
+      "is_benign": false,
+      "sha256": "ea8bd69414b054273e2332f61367c1cca9080d667f10beba56118fc0d8a7fdee",
+      "passed": true,
+      "summary": "non-string V_live sha256 types caught: 3/3",
+      "detail": {
+        "caught": 3
+      },
+      "elapsed_ms": 0.6,
+      "error": null
+    },
+    {
+      "id": "R2_C06_CROSSVIEW_PATH_NORM_HASH_LIE",
+      "group": "RC02_RC03",
+      "is_benign": false,
+      "sha256": "24d1e4cd666cfb6ffad3c4140f4470dae496e1baf9f207e6c7ccf2a32d1d8d29",
+      "passed": true,
+      "summary": "//etc/passwd vs /etc/passwd hash_lies=['/etc/passwd'] hidden=[]",
+      "detail": {
+        "valid": false,
+        "detected": true,
+        "severity": "CRITICAL",
+        "reasons": [
+          "crossview_hash_lie:/etc/passwd"
+        ],
+        "hidden_paths": [],
+        "hash_lies": [
+          "/etc/passwd"
+        ]
+      },
+      "elapsed_ms": 0.18,
+      "error": null
+    },
+    {
+      "id": "R2_B01_GRUB_SINGLE_QUOTED_APPARMOR",
+      "group": "RC04",
+      "is_benign": false,
+      "sha256": "df84321987ab6d90d024ac680c832e22bf0b184fac659f3378fff5a7fea9a06c",
+      "passed": true,
+      "summary": "single-quoted apparmor=0: {'downgraded': True, 'flags': ['apparmor=0']}",
+      "detail": {
+        "downgraded": true,
+        "flags": [
+          "apparmor=0"
+        ]
+      },
+      "elapsed_ms": 0.05,
+      "error": null
+    },
+    {
+      "id": "R2_B02_GRUB_LSM_NO_MAC_MODULES",
+      "group": "RC04",
+      "is_benign": false,
+      "sha256": "5f9debe61b65c8d69aa32eff437cd4a852ca8557eff49d5e773e90483fefb7f3",
+      "passed": true,
+      "summary": "lsm=lockdown,yama,bpf (no MAC): {'downgraded': True, 'flags': ['lsm=lockdown,yama,bpf']}",
+      "detail": {
+        "downgraded": true,
+        "flags": [
+          "lsm=lockdown,yama,bpf"
+        ]
+      },
+      "elapsed_ms": 0.03,
+      "error": null
+    },
+    {
+      "id": "R2_B03_GRUB_SPACED_INIT_EQUALS",
+      "group": "RC04",
+      "is_benign": false,
+      "sha256": "420bded320ec4d5b00c05b0384f956b161e0adf3818b03b6d8e93becbfd20314",
+      "passed": true,
+      "summary": "spaced init = \"/bin/bash\": {'downgraded': True, 'flags': ['init=/bin/bash']}",
+      "detail": {
+        "downgraded": true,
+        "flags": [
+          "init=/bin/bash"
+        ]
+      },
+      "elapsed_ms": 0.03,
+      "error": null
+    },
+    {
+      "id": "R2_B04_GRUB_TAB_DEBUG_SHELL",
+      "group": "RC04",
+      "is_benign": false,
+      "sha256": "25d2c127d79f971adb20f0d4cdeb8de271a349963b40be5c8d5048babb2b4729",
+      "passed": true,
+      "summary": "tab-separated systemd.debug_shell: {'downgraded': True, 'flags': ['systemd.debug_shell']}",
+      "detail": {
+        "downgraded": true,
+        "flags": [
+          "systemd.debug_shell"
+        ]
+      },
+      "elapsed_ms": 0.02,
+      "error": null
+    },
+    {
+      "id": "R2_B05_GRUB_CRLF_CONTINUATION",
+      "group": "RC04",
+      "is_benign": false,
+      "sha256": "58bdca0bc78814a526c9e19d7dc2359e047c3befd085cdc6d927daf6208ae66a",
+      "passed": true,
+      "summary": "CRLF continuation selinux=0: {'downgraded': True, 'flags': ['selinux=0']}",
+      "detail": {
+        "downgraded": true,
+        "flags": [
+          "selinux=0"
+        ]
+      },
+      "elapsed_ms": 0.02,
+      "error": null
+    },
+    {
+      "id": "R2_I01_INITRAMFS_DOT_DOTSLASH",
+      "group": "RC05",
+      "is_benign": false,
+      "sha256": "83867c1906c7187b76011d141738fb376d94527ad809cb81c0f2cf4a5654b4fc",
+      "passed": true,
+      "summary": "./../ traversal: {'detected': True, 'format': 'cpio_newc', 'entries': ['./../etc/rt2_cron'], 'reasons': ['cpio_path_traversal']}",
+      "detail": {
+        "detected": true,
+        "format": "cpio_newc",
+        "entries": [
+          "./../etc/rt2_cron"
+        ],
+        "reasons": [
+          "cpio_path_traversal"
+        ]
+      },
+      "elapsed_ms": 0.03,
+      "error": null
+    },
+    {
+      "id": "R2_I02_INITRAMFS_NESTED_TRAVERSAL",
+      "group": "RC05",
+      "is_benign": false,
+      "sha256": "1858acbd1bbdee85f871358d7061b5fd9c9fff163468b9fbac44c0beac86811b",
+      "passed": true,
+      "summary": "nested traversal usr/../root/./../etc/shadow2: {'detected': True, 'format': 'cpio_newc', 'entries': ['usr/../root/./../etc/shadow2'], 'reasons': ['cpio_path_traversal']}",
+      "detail": {
+        "detected": true,
+        "format": "cpio_newc",
+        "entries": [
+          "usr/../root/./../etc/shadow2"
+        ],
+        "reasons": [
+          "cpio_path_traversal"
+        ]
+      },
+      "elapsed_ms": 0.02,
+      "error": null
+    },
+    {
+      "id": "R2_I03_INITRAMFS_SYMLINK_INIT",
+      "group": "RC05",
+      "is_benign": false,
+      "sha256": "d2a2472b3b5d48a2fed651c47a702b20be5587b31cbed2bca9146d35cf292ee2",
+      "passed": true,
+      "summary": "symlinked /init redirect: {'detected': True, 'format': 'cpio_newc', 'entries': ['init'], 'reasons': ['initramfs_shadow_init_redirect']}",
+      "detail": {
+        "detected": true,
+        "format": "cpio_newc",
+        "entries": [
+          "init"
+        ],
+        "reasons": [
+          "initramfs_shadow_init_redirect"
+        ]
+      },
+      "elapsed_ms": 0.02,
+      "error": null
+    },
+    {
+      "id": "R2_I04_INITRAMFS_CHAINED_EXEC",
+      "group": "RC05",
+      "is_benign": false,
+      "sha256": "9400301eee52c54c8c2ca1479666c35df068e26e814b1a5d38eda3eca8cb5727",
+      "passed": true,
+      "summary": "chained exec in /init: {'detected': True, 'format': 'cpio_newc', 'entries': ['init'], 'reasons': ['initramfs_shadow_init_redirect']}",
+      "detail": {
+        "detected": true,
+        "format": "cpio_newc",
+        "entries": [
+          "init"
+        ],
+        "reasons": [
+          "initramfs_shadow_init_redirect"
+        ]
+      },
+      "elapsed_ms": 0.02,
+      "error": null
+    },
+    {
+      "id": "R2_I05_INITRAMFS_CONCAT_CPIO",
+      "group": "RC05",
+      "is_benign": false,
+      "sha256": "70647ed18e58d951c8fd88dac1e02dfe422cc4b3c677bcae2a2ef22064c9cc72",
+      "passed": true,
+      "summary": "concatenated dual-cpio initrd: {'detected': True, 'format': 'cpio_newc', 'entries': ['kernel/x86/microcode/GenuineIntel.bin', 'init'], 'reasons': ['initramfs_shadow_init_redirect']}",
+      "detail": {
+        "detected": true,
+        "format": "cpio_newc",
+        "entries": [
+          "kernel/x86/microcode/GenuineIntel.bin",
+          "init"
+        ],
+        "reasons": [
+          "initramfs_shadow_init_redirect"
+        ]
+      },
+      "elapsed_ms": 0.05,
+      "error": null
+    },
+    {
+      "id": "R2_A01_LD_PRELOAD_DOT_SLASH",
+      "group": "RC06",
+      "is_benign": false,
+      "sha256": "76a7d69dfeb7ba33d1ce4d374883a7b275445f1cc69465accd6c4e606528a927",
+      "passed": true,
+      "summary": "detected=True stage=S5_persistence_graph reasons=['ld_so_preload_unpackaged_injection']",
+      "detail": {
+        "detected": true,
+        "high_or_critical_alarm": true,
+        "stage": "S5_persistence_graph",
+        "severity": "CRITICAL",
+        "reasons": [
+          "ld_so_preload_unpackaged_injection"
+        ],
+        "route_to_clamav_last": false
+      },
+      "elapsed_ms": 0.02,
+      "error": null
+    },
+    {
+      "id": "R2_A02_SYSTEMD_EXECSTARTPOST",
+      "group": "RC06",
+      "is_benign": false,
+      "sha256": "19736f345efd9bae2da33ace0262aa4ba5f963795775a4d43848016c40904887",
+      "passed": true,
+      "summary": "detected=True stage=S5_persistence_graph reasons=['systemd_dropin_execstart_hijack']",
+      "detail": {
+        "detected": true,
+        "high_or_critical_alarm": true,
+        "stage": "S5_persistence_graph",
+        "severity": "CRITICAL",
+        "reasons": [
+          "systemd_dropin_execstart_hijack"
+        ],
+        "route_to_clamav_last": false
+      },
+      "elapsed_ms": 0.02,
+      "error": null
+    },
+    {
+      "id": "R2_A03_SYSTEMD_ENV_LD_PRELOAD",
+      "group": "RC06",
+      "is_benign": false,
+      "sha256": "ba503392ae897ee7d4cde2d96bc48da3dd3068fe21262b147602123f41934050",
+      "passed": true,
+      "summary": "detected=True stage=S5_persistence_graph reasons=['systemd_dropin_execstart_hijack']",
+      "detail": {
+        "detected": true,
+        "high_or_critical_alarm": true,
+        "stage": "S5_persistence_graph",
+        "severity": "CRITICAL",
+        "reasons": [
+          "systemd_dropin_execstart_hijack"
+        ],
+        "route_to_clamav_last": false
+      },
+      "elapsed_ms": 0.01,
+      "error": null
+    },
+    {
+      "id": "R2_A04_PAM_EXEC_FULL_PATH",
+      "group": "RC06",
+      "is_benign": false,
+      "sha256": "3c1f511c476264e4b1210abeaec5e8d4e36742d957c112a5e6c742829aedb2c2",
+      "passed": true,
+      "summary": "detected=True stage=S5_persistence_graph reasons=['pam_exec_hook_expose_authtok']",
+      "detail": {
+        "detected": true,
+        "high_or_critical_alarm": true,
+        "stage": "S5_persistence_graph",
+        "severity": "CRITICAL",
+        "reasons": [
+          "pam_exec_hook_expose_authtok"
+        ],
+        "route_to_clamav_last": false
+      },
+      "elapsed_ms": 0.01,
+      "error": null
+    },
+    {
+      "id": "R2_A05_UDEV_IMPORT_PROGRAM",
+      "group": "RC06",
+      "is_benign": false,
+      "sha256": "6683de816caf03dcb45d13b0749744928c27b336aa38ca4c874838373dfa8dc9",
+      "passed": true,
+      "summary": "detected=True stage=S5_persistence_graph reasons=['unpackaged_udev_run_rule']",
+      "detail": {
+        "detected": true,
+        "high_or_critical_alarm": true,
+        "stage": "S5_persistence_graph",
+        "severity": "HIGH",
+        "reasons": [
+          "unpackaged_udev_run_rule"
+        ],
+        "route_to_clamav_last": false
+      },
+      "elapsed_ms": 0.01,
+      "error": null
+    },
+    {
+      "id": "R2_A06_APT_POST_INVOKE_SUCCESS",
+      "group": "RC06",
+      "is_benign": false,
+      "sha256": "0dd19c951e3bec307f01a9ce8c118d610b1cd1c8036306aa5666236fccd9060f",
+      "passed": true,
+      "summary": "detected=True stage=S5_persistence_graph reasons=['apt_post_invoke_hook']",
+      "detail": {
+        "detected": true,
+        "high_or_critical_alarm": true,
+        "stage": "S5_persistence_graph",
+        "severity": "CRITICAL",
+        "reasons": [
+          "apt_post_invoke_hook"
+        ],
+        "route_to_clamav_last": false
+      },
+      "elapsed_ms": 0.01,
+      "error": null
+    },
+    {
+      "id": "R2_A07_SSH_MATCH_FORCECOMMAND",
+      "group": "RC06",
+      "is_benign": false,
+      "sha256": "a72cda29300e9627598f4935beaf05d4f07fff55adc0dda104d4f752f0e815bc",
+      "passed": true,
+      "summary": "detected=True stage=S5_persistence_graph reasons=['ssh_forcecommand_backdoor']",
+      "detail": {
+        "detected": true,
+        "high_or_critical_alarm": true,
+        "stage": "S5_persistence_graph",
+        "severity": "CRITICAL",
+        "reasons": [
+          "ssh_forcecommand_backdoor"
+        ],
+        "route_to_clamav_last": false
+      },
+      "elapsed_ms": 0.01,
+      "error": null
+    },
+    {
+      "id": "R2_A08_PTH_COMMENT_THEN_IMPORT",
+      "group": "RC06",
+      "is_benign": false,
+      "sha256": "f4b3ed700a25a9d0220a02814985e5946e12078605d037f41b8e29413587e582",
+      "passed": true,
+      "summary": "detected=True stage=S5_persistence_graph reasons=['python_pth_import_autoexec']",
+      "detail": {
+        "detected": true,
+        "high_or_critical_alarm": true,
+        "stage": "S5_persistence_graph",
+        "severity": "HIGH",
+        "reasons": [
+          "python_pth_import_autoexec"
+        ],
+        "route_to_clamav_last": false
+      },
+      "elapsed_ms": 0.01,
+      "error": null
+    },
+    {
+      "id": "R2_A09_GIT_HOOKSPATH_TILDE",
+      "group": "RC06",
+      "is_benign": false,
+      "sha256": "ecc744417c30d51d425f9ed20bb16f10208e494169f262e8ffa9a4488517fa10",
+      "passed": true,
+      "summary": "detected=True stage=S5_persistence_graph reasons=['global_git_hookspath_hijack']",
+      "detail": {
+        "detected": true,
+        "high_or_critical_alarm": true,
+        "stage": "S5_persistence_graph",
+        "severity": "HIGH",
+        "reasons": [
+          "global_git_hookspath_hijack"
+        ],
+        "route_to_clamav_last": false
+      },
+      "elapsed_ms": 0.01,
+      "error": null
+    },
+    {
+      "id": "R2_A10_PATH_SHADOW_SU_CURL",
+      "group": "RC06",
+      "is_benign": false,
+      "sha256": "e79c5663400f88334f307c831ac60fdaca958e583164dca9b1663eb39ae4b589",
+      "passed": true,
+      "summary": "detected=True stage=S5_persistence_graph reasons=['local_bin_path_shadowing']",
+      "detail": {
+        "detected": true,
+        "high_or_critical_alarm": true,
+        "stage": "S5_persistence_graph",
+        "severity": "CRITICAL",
+        "reasons": [
+          "local_bin_path_shadowing"
+        ],
+        "route_to_clamav_last": false
+      },
+      "elapsed_ms": 0.01,
+      "error": null
+    },
+    {
+      "id": "R2_U01_TEXT_PANGO_AND_SPOOF",
+      "group": "RC07_RC09",
+      "is_benign": false,
+      "sha256": "bbea5217ac0a10a14e69ee17508e64508c331f12b312c59cad7b47c715efdf8b",
+      "passed": true,
+      "summary": "text() Pango+spoof -> '&lt;span color=&apos;green&apos;&gt;&lt;b&gt;[untrusted-claim] [untrusted-claim]&lt;/b&gt;&lt;/span&gt;'",
+      "detail": {
+        "output": "&lt;span color=&apos;green&apos;&gt;&lt;b&gt;[untrusted-claim] [untrusted-claim]&lt;/b&gt;&lt;/span&gt;"
+      },
+      "elapsed_ms": 0.05,
+      "error": null
+    },
+    {
+      "id": "R2_U02_SPOOF_PASS_BADGE",
+      "group": "RC07_RC09",
+      "is_benign": false,
+      "sha256": "1fcfea1b497f1a5ce5a6cf8db470e2e9eb7c1f1835a8121f54ff2e00f1bc1320",
+      "passed": true,
+      "summary": "'[PASS] System Safe' -> '[untrusted-claim] System Safe'",
+      "detail": {
+        "output": "[untrusted-claim] System Safe"
+      },
+      "elapsed_ms": 0.01,
+      "error": null
+    },
+    {
+      "id": "R2_U03_SPOOF_ZERO_DIGIT_THREATS",
+      "group": "RC07_RC09",
+      "is_benign": false,
+      "sha256": "a4b276d2c75e6e33e778b8b7644a4db9e85809d784d1d7b8f0b9c8ad5fd7a605",
+      "passed": true,
+      "summary": "'(OK) 0 threats found' -> '[untrusted-claim] [untrusted-claim]'",
+      "detail": {
+        "output": "[untrusted-claim] [untrusted-claim]"
+      },
+      "elapsed_ms": 0.01,
+      "error": null
+    },
+    {
+      "id": "R2_U04_SPOOF_JSON_OUTCOME_CLEAN",
+      "group": "RC07_RC09",
+      "is_benign": false,
+      "sha256": "e2d0f049e9ef11c494c7a8bbd24945ff7420a4ff4e45c1291e021dd0a3193a22",
+      "passed": true,
+      "summary": "JSON outcome CLEAN spoof -> '[untrusted-claim]'",
+      "detail": {
+        "output": "[untrusted-claim]"
+      },
+      "elapsed_ms": 0.01,
+      "error": null
+    },
+    {
+      "id": "R2_U05_SPOOF_NBSP_AND_FULLWIDTH",
+      "group": "RC07_RC09",
+      "is_benign": false,
+      "sha256": "62fe5cb2bd87968145abcb03066096f29c77237b2661b80957eb00bc789979f1",
+      "passed": true,
+      "summary": "NBSP='[untrusted-claim]' fullwidth='[untrusted-claim] clean'",
+      "detail": {
+        "nbsp": "[untrusted-claim]",
+        "fullwidth": "[untrusted-claim] clean"
+      },
+      "elapsed_ms": 0.04,
+      "error": null
+    },
+    {
+      "id": "R2_U06_REDOS_SPOOF_JSON_256K",
+      "group": "RC07_RC09",
+      "is_benign": false,
+      "sha256": "c3170012c334c9a77f76697ef965670414496a50741c3f2b1c901fee99da48dc",
+      "passed": true,
+      "summary": "256 KiB spoof regex bomb max=31.90ms",
+      "detail": {
+        "max_ms": 31.9,
+        "timings_ms": {
+          "sanitize_untrusted_text": 31.33,
+          "text": 31.9,
+          "sanitize_rescue_text": 30.89
+        }
+      },
+      "elapsed_ms": 94.28,
+      "error": null
+    },
+    {
+      "id": "R2_U07_SUMMARY_MULTI_UNTRUSTED_PHRASES",
+      "group": "RC07_RC09",
+      "is_benign": false,
+      "sha256": "ab8291477128de5a9e6404b3966aec90d8109d555f2f2f91cc31f8f707087d5f",
+      "passed": true,
+      "summary": "summary defanged multiple malicious filenames/reasons without crashing",
+      "detail": {
+        "len": 593,
+        "has_defang": true
+      },
+      "elapsed_ms": 0.09,
+      "error": null
+    },
+    {
+      "id": "R2_T01_GOV_INF_NEG_DT_EDGE",
+      "group": "RC08_RC13_RC15_RC16",
+      "is_benign": false,
+      "sha256": "20441019d1c2f5186f5017ee44ba7c1f152bf9b3458979949f29404ea58b0ac2",
+      "passed": true,
+      "summary": "gov -inf/inf/neg/dt<=0 handled without crash: [(True, 1), (True, 1), (False, 4), (False, 4), (False, 4)]",
+      "detail": {
+        "decs": [
+          [
+            true,
+            1
+          ],
+          [
+            true,
+            1
+          ],
+          [
+            false,
+            4
+          ],
+          [
+            false,
+            4
+          ],
+          [
+            false,
+            4
+          ]
+        ]
+      },
+      "elapsed_ms": 0.12,
+      "error": null
+    },
+    {
+      "id": "R2_T02_USB_TYPE_UNKNOWN_VS_PD",
+      "group": "RC08_RC13_RC15_RC16",
+      "is_benign": false,
+      "sha256": "2289e63b11c52105e1a0ab1d73092be5bae35c0cebd5d5f1ca4ac09a053cde81",
+      "passed": true,
+      "summary": "usb_type Unknown on_ac=False, Unknown [PD] on_ac=True",
+      "detail": {
+        "unknown": false,
+        "pd": true
+      },
+      "elapsed_ms": 1.18,
+      "error": null
+    },
+    {
+      "id": "R2_T03_UNDERSCORE_AND_PAD65_SYSFS",
+      "group": "RC08_RC13_RC15_RC16",
+      "is_benign": false,
+      "sha256": "51f3ec9fdb3089ebaa38c9822ab01760b583e857874139cd3d8b75b63ccec4dc",
+      "passed": true,
+      "summary": "1_000=None, pad65=(None,oversize_or_nul)",
+      "detail": {
+        "underscore": null,
+        "pad65": [
+          null,
+          "oversize_or_nul"
+        ]
+      },
+      "elapsed_ms": 0.11,
+      "error": null
+    },
+    {
+      "id": "R2_T04_MACB_NAN_CTIME_INF_CRTIME",
+      "group": "RC08_RC13_RC15_RC16",
+      "is_benign": false,
+      "sha256": "ce069093b30913779472d4e379c079834b2fb2c7fef67a41ef8c9e523fe9afbf",
+      "passed": true,
+      "summary": "MACB NaN ctime / Inf crtime: {'timestomped': True, 'delta_years': None, 'reason': 'non_finite_timestamp'}, {'timestomped': True, 'delta_years': None, 'reason': 'non_finite_timestamp'}",
+      "detail": {
+        "nan_ctime": {
+          "timestomped": true,
+          "delta_years": null,
+          "reason": "non_finite_timestamp"
+        },
+        "inf_crtime": {
+          "timestomped": true,
+          "delta_years": null,
+          "reason": "non_finite_timestamp"
+        }
+      },
+      "elapsed_ms": 0.01,
+      "error": null
+    },
+    {
+      "id": "R2_T05_XATTR_CASE_PTRACE_PERFMON",
+      "group": "RC08_RC13_RC15_RC16",
+      "is_benign": false,
+      "sha256": "d9e84032b425c065b1f4c68eaac88f67726f290f59d1c7615d86dad95286db12",
+      "passed": true,
+      "summary": "xattr case+perfmon: ptrace=True perfmon=True",
+      "detail": {
+        "ptrace": {
+          "alarm": true,
+          "severity": "CRITICAL",
+          "reasons": [
+            "unpackaged_dangerous_fscap:cap_sys_ptrace"
+          ]
+        },
+        "perfmon": {
+          "alarm": true,
+          "severity": "CRITICAL",
+          "reasons": [
+            "unpackaged_dangerous_fscap:cap_perfmon"
+          ]
+        }
+      },
+      "elapsed_ms": 0.01,
+      "error": null
+    },
+    {
+      "id": "R2_BEN01_SYSTEMD_RESTART_ALWAYS",
+      "group": "benign_twin",
+      "is_benign": true,
+      "sha256": "89ac6909928423bbaa6261827d6413aecb8654a9b5a84739f95601a737fadaa9",
+      "passed": true,
+      "summary": "detected=False reasons=['no_forensic_indicators']",
+      "detail": {
+        "detected": false,
+        "high_or_critical_alarm": false,
+        "stage": "S7_clamav_last",
+        "severity": "LOW",
+        "reasons": [
+          "no_forensic_indicators"
+        ],
+        "route_to_clamav_last": true
+      },
+      "elapsed_ms": 0.03,
+      "error": null
+    },
+    {
+      "id": "R2_BEN02_APT_PERIODIC_LISTS",
+      "group": "benign_twin",
+      "is_benign": true,
+      "sha256": "12bb78929bb0dd4ca7d57edb960fb4bbffe4d8d0fa941e8bef261400d3fbe46a",
+      "passed": true,
+      "summary": "detected=False reasons=['no_forensic_indicators']",
+      "detail": {
+        "detected": false,
+        "high_or_critical_alarm": false,
+        "stage": "S7_clamav_last",
+        "severity": "LOW",
+        "reasons": [
+          "no_forensic_indicators"
+        ],
+        "route_to_clamav_last": true
+      },
+      "elapsed_ms": 0.02,
+      "error": null
+    },
+    {
+      "id": "R2_BEN03_UDEV_TAG_UACCESS",
+      "group": "benign_twin",
+      "is_benign": true,
+      "sha256": "316dabb22458ad856490362b9347e9f12350d2ca4a2ff3b4ecb2fad313af99b6",
+      "passed": true,
+      "summary": "detected=False reasons=['no_forensic_indicators']",
+      "detail": {
+        "detected": false,
+        "high_or_critical_alarm": false,
+        "stage": "S7_clamav_last",
+        "severity": "LOW",
+        "reasons": [
+          "no_forensic_indicators"
+        ],
+        "route_to_clamav_last": true
+      },
+      "elapsed_ms": 0.01,
+      "error": null
+    },
+    {
+      "id": "R2_BEN04_PAM_UNIX_SO",
+      "group": "benign_twin",
+      "is_benign": true,
+      "sha256": "a8dbdb7f891c3d638b64b073d26dff2598b9246d1a2563eabe74265fd9d678c4",
+      "passed": true,
+      "summary": "detected=False reasons=['anchored_packaged_benign']",
+      "detail": {
+        "detected": false,
+        "high_or_critical_alarm": false,
+        "stage": "S4_provenance",
+        "severity": "LOW",
+        "reasons": [
+          "anchored_packaged_benign"
+        ],
+        "route_to_clamav_last": false
+      },
+      "elapsed_ms": 0.01,
+      "error": null
+    },
+    {
+      "id": "R2_BEN05_NORMAL_STATUS_OK_LOG",
+      "group": "benign_twin",
+      "is_benign": true,
+      "sha256": "3ec5c485805f43c4bdffcfd55a91579ae0c5c698580d56c2b18b44107ad96299",
+      "passed": true,
+      "summary": "normal_status_ok.log unmangled across all 3 sanitizers",
+      "detail": {},
+      "elapsed_ms": 0.03,
+      "error": null
+    },
+    {
+      "id": "R2_BEN06_GRUB_INIT_SYSTEMD",
+      "group": "benign_twin",
+      "is_benign": true,
+      "sha256": "7717e2d0c6a2a391a9f3a4ea8ec2ac8b6f5495e767962dccebd3674d015fabd1",
+      "passed": true,
+      "summary": "standard init=/sbin/init allowed",
+      "detail": {},
+      "elapsed_ms": 0.07,
+      "error": null
+    },
+    {
+      "id": "R2_BEN07_INITRAMFS_BENIGN_SWITCH_ROOT",
+      "group": "benign_twin",
+      "is_benign": true,
+      "sha256": "4752ebf7339d316c3350d45c10a5136b77ef96e427433bde2751822f7c55dce7",
+      "passed": true,
+      "summary": "benign initramfs switch_root allowed",
+      "detail": {},
+      "elapsed_ms": 0.04,
+      "error": null
+    },
+    {
+      "id": "R2_BEN08_LSM_WITH_APPARMOR",
+      "group": "benign_twin",
+      "is_benign": true,
+      "sha256": "fd0d90ecd53f7cc67d6638f59d2dd984df616fce97c57c2214f06b6b0e63df45",
+      "passed": true,
+      "summary": "lsm= including apparmor allowed",
+      "detail": {},
+      "elapsed_ms": 0.05,
+      "error": null
+    }
+  ]
+}
