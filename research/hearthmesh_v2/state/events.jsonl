@@ -13,3 +13,5 @@
 {"ts": "2026-12-27 22:15:01 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 6 \u00b7 Round 3 Final Unseen Generalization Audit (Law 5)", "details": {}}
 {"ts": "2026-12-27 22:22:38 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 7 \u00b7 Final M6* Verification Gates (KVM, Rust, eBPF, Docs)", "details": {}}
 {"ts": "2026-12-27 22:22:38 UTC", "kind": "ACCEPT", "actor": "Red-Team-R3b", "message": "UNCONDITIONAL ACCEPT across 74 total disjoint probes (R1 34/34+12/12, R2 70/70 EVSI, R3 12/12, 0 CRIT/HIGH/MED/LOW, p99=3.34us, RAM=603,392 B)", "details": {}}
+{"ts": "2026-12-27 22:24:20 UTC", "kind": "BENCH", "actor": "Coordinator", "message": "S14_M6_FINAL: KVM Overall=98.44%, SwarmR=95.83%, BTFR=0.0%, FlashTTD=1.04ms, Wakes=240/hr, Rust p99=1.849us, RAM=603392 B, Parity=100.00%", "details": {}}
+{"ts": "2026-12-27 22:28:46 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 7 \u00b7 Session 14 Complete \u2014 M6* Verified & Law 5 UNCONDITIONAL ACCEPT", "details": {}}

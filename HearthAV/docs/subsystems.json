@@ -637,6 +637,21 @@
   ],
   "research_programs": [
     {
+      "dir": "research/hearthmesh_v2",
+      "name": "HearthMesh v2 Battery-Optimal, Anytime-Valid Cross-Subsystem Orchestration Against Autonomous AI APTs & Confused-Deputy Agents R&D (Session 14)",
+      "status": "graduated-branch",
+      "report": "research/papers/2026-12-27_HEARTHMESH_V2_AUTONOMOUS_AI_APT_BATTERY_ORCHESTRATION_PAPER.md",
+      "target_subsystems": [
+        "unified_core_bpf",
+        "monitoring_response",
+        "hearth_immune",
+        "audit_policy_integrity",
+        "bash_inspector",
+        "scanning_engines"
+      ],
+      "notes": "Implements Proposal hearthmesh_v2 (H1-H14, 34 citations + Pawlick et al. 2019): CTEG-2 two-tier SessionCluster (64+64 slots, per-PID cap 2.0, 24h TAU_SLOW decay, priority eviction protecting escalated clusters), OP-eFuse v2 directional betting e-detector + convex subset mixture (alpha_hat_20=0.0051<=0.05, 72h Deception slow horizon, R3=2.65/Strict 2.30, +-15% anchor calibrator frozen on loss), EVSI-Cue v2 with real (b,d,u)/dissonance/C0-piggyback (70/70 exact Py-Rs matrix, 0.000000 diff), Confused-Deputy BenignRole envelope revocation, BPF_RB_NO_WAKEUP watermark batching + <1ms MeshPushWake + bounded DeepProbeWorker + hearthd/mesh_orch.rs Cut-the-Fuse containment, and zero-PII <=32 KiB HMAC-SHA256 CLOCK_BOOTTIME checkpoints (cold+hot, packed esys_protected & primary_tactic bits, RFC 4231 TC2). KVM M0->M6*: 34.37%->98.44%, SwarmR 4.17%->95.83% (T2_15 honest @ R3=2.65), BTFR 11.11%->0.00%, FlashTTD 12,500->1.04ms (12,019x), IdleWakes 5,400->240/hr (22.5x), Ville 100%, Orch 100%, BEEP 100% (0.732 J/hr KVM = 35.25x vs M1; 1.142 J/hr Rust = 22.59x vs M1), Rust p50=0.024us / p99=1.849us (5k storm p99=3.34us), 603,392 B (589.25 KiB <= 640 KiB), 100% EQ parity (42/42 corpus + 70/70 EVSI + 34/34 R1), and 3-round+sign-off Law 4/5 UNCONDITIONAL ACCEPT (74 disjoint probes, 0 overlap, RC-01..14, RC2-01..07, RC3-01..02 closed). Branch candidate on research/hearthmesh-v2."
+    },
+    {
       "dir": "research/hearthprobe_deep_v1",
       "name": "HearthProbe Deep v1 Size-Invariant Streaming, Dual-Gated XOR, PickleBall ML VM, Subjective Logic & VoI Deep File Probe R&D (Session 13)",
       "status": "graduated",

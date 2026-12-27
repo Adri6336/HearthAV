@@ -60,7 +60,8 @@ class Plans(unittest.TestCase):
         self.assertEqual(order["StartLimitIntervalSec"], "12min")
         svc = unit["Service"]
         self.assertEqual(svc["Restart"], "on-abnormal")
-        self.assertEqual(svc["WatchdogSec"], "15s")
+        # Relaxed 15s -> 30s alongside readiness.rs 15s idle poll (HearthMesh v2 battery batching).
+        self.assertEqual(svc["WatchdogSec"], "30s")
         self.assertEqual(svc["FileDescriptorStoreMax"], "512")
 
     def test_opt_in_journal_socket_does_not_wait_for_sysinit(self):

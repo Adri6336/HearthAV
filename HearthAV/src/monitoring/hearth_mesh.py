@@ -29,7 +29,7 @@ from typing import Any
 
 from hearth_mesh_bridge import (
     CHECKPOINT_PAYLOAD_MAX, DeepProbeBudget, DeepProbeWorker, MeshPushWake,
-    atomic_write_checkpoint, configure_monitor_mesh, dispatch_mesh_immune_response,
+    _BOOT_SALT, atomic_write_checkpoint, configure_monitor_mesh, dispatch_mesh_immune_response,
     dispatch_monitor_signal, emit_hearthshell_intent, encode_checkpoint_envelope,
     handle_deep_probe_result, keyed_token_u64, load_monitor_checkpoint,
     maybe_save_checkpoint, observation_from_alert, read_proc_start_ticks,

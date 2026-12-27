@@ -1,10 +1,10 @@
 # HearthMesh v2 (Session 14) — Scientific Lab Notebook
 
-- **Updated:** 2026-12-27 22:22:38 UTC
-- **Status:** `RUNNING`
-- **Phase:** Phase 7 · Final M6* Verification Gates (KVM, Rust, eBPF, Docs)
+- **Updated:** 2026-12-27 22:28:59 UTC
+- **Status:** `COMPLETE`
+- **Phase:** Phase 7 · Session 14 Complete — M6* Verified & Law 5 UNCONDITIONAL ACCEPT
 - **Branch:** `research/hearthmesh-v2` (`main` untouched)
-- **VM Lab Runs:** `5`
+- **VM Lab Runs:** `6`
 
 ## 1. KPI Summary
 
@@ -13,7 +13,7 @@
 | Overall v2 Score | 34.37 | **98.44** | 98.00 | % |
 | Swarm/Deputy Recall | 4.17 | **95.83** | 98.00 | % |
 | Benign-Twin FPR | 11.11 | **0.00** | 0.00 | % |
-| Flash-Vanish TTD | 12500.00 | **1.03** | 20.00 | ms |
+| Flash-Vanish TTD | 12500.00 | **1.04** | 20.00 | ms |
 | Idle Wakeups/hr | 5400.00 | **240.00** | 360.00 | /hr |
 | Ville/Order Validity | 0.00 | **100.00** | 100.00 | % |
 | EVSI/DeepProbe Eff | 0.00 | **88.52** | 95.00 | % |
@@ -48,3 +48,4 @@
 - **`S14_C0_M2_NAIVE_UNION`** (KVM Linux 6.8.0-163-generic): Naive unattenuated cross-PID union + additive bonus fusion — Overall=`52.76%`, Swarm/Dep=`87.5%`, BTFR=`27.78%`, FlashTTD=`250.0 ms`, IdleWakes=`1900/hr`
 - **`S14_C0_V2_PY_PRE`** (KVM Linux 6.8.0-163-generic): Live Python hearth_mesh.py prior to Stream B upgrades — Overall=`40.81%`, Swarm/Dep=`29.17%`, BTFR=`5.56%`, FlashTTD=`12500.0 ms`, IdleWakes=`5400/hr`
 - **`S14_C2_V2_INTEGRATED`** (KVM Linux 6.8.0-163-generic + hearthav-lab:phase3 Rust 1.95.0): Integrated HearthMesh v2 (Streams A+B, 42/42 exact Rust<->Python EQ parity, R3=2.65/2.30, 72h Deception horizon, 24h cluster decay) — Overall=`98.44%`, Swarm/Dep=`95.83%`, BTFR=`0.0%`, FlashTTD=`1.03 ms`, IdleWakes=`240/hr`
+- **`S14_M6_FINAL`** (Air-gapped KVM VM + Compiled --release Rust (hearthav-lab:phase3)): Final M6* HearthMesh v2 after 3-round Law 4/5 UNCONDITIONAL ACCEPT (74 RT probes, 0 CRIT/HIGH/MED/LOW) — Overall=`98.44%`, Swarm/Dep=`95.83%`, BTFR=`0.0%`, FlashTTD=`1.04 ms`, IdleWakes=`240/hr`

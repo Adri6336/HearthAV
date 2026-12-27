@@ -18387,22 +18387,22 @@
         },
         {
           "kind": "deferred",
-          "line": 877,
+          "line": 878,
           "target": "src/hearthshell/bash_inspector.py"
         },
         {
           "kind": "subprocess",
-          "line": 1412,
+          "line": 1413,
           "target": "packaging/build-setup.py"
         },
         {
           "kind": "subprocess",
-          "line": 1427,
+          "line": 1428,
           "target": "packaging/build-setup.py"
         },
         {
           "kind": "subprocess",
-          "line": 1945,
+          "line": 1946,
           "target": "src/setup/setup_desktop.py"
         }
       ],

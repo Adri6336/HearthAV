@@ -139,6 +139,39 @@
         "fuzz_ok": true,
         "fuzz_count": 260
       }
+    },
+    {
+      "cycle_id": "S14_M6_FINAL",
+      "env": "Air-gapped KVM VM + Compiled --release Rust (hearthav-lab:phase3)",
+      "description": "Final M6* HearthMesh v2 after 3-round Law 4/5 UNCONDITIONAL ACCEPT (74 RT probes, 0 CRIT/HIGH/MED/LOW)",
+      "summary": {
+        "overall_v2_pct": 98.44,
+        "swarm_conf_recall_pct": 95.83,
+        "benign_twin_fpr_pct": 0.0,
+        "flash_ttd_ms": 1.04,
+        "idle_wakeups_hr": 240,
+        "martingale_validity_pct": 100.0,
+        "evsi_deep_eff_pct": 88.52,
+        "cut_fuse_orch_pct": 100.0,
+        "beep_v2_pct": 100.0,
+        "parity_frla_pct": 100.0,
+        "zreg_prvs_pct": 100.0,
+        "energy_j_hr": 0.73218,
+        "energy_ref_m1_j_hr": 25.80561,
+        "energy_reduction_vs_m1": 35.25,
+        "fixed_memory_bytes": 598016,
+        "fixed_memory_kib": 584.0,
+        "native_p99_us": 5.0,
+        "adversarial_passed": 10,
+        "adversarial_total": 10,
+        "fuzz_ok": true,
+        "fuzz_count": 260,
+        "rust_p50_us": 0.024,
+        "rust_p99_us": 1.849,
+        "rust_fixed_memory_bytes": 603392,
+        "rust_parity_eq_pct": 100.0,
+        "rust_fuzz_det": true
+      }
     }
   ]
 }
