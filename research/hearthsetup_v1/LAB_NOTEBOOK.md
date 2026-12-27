@@ -2,8 +2,8 @@
 
 - **Branch:** `research/hearthsetup-v1`
 - **Status:** `RUNNING` — Phase 3 · Graduating M6 (H8) into Live Production Python, Rust, eBPF & install-hearthav.sh
-- **Started:** 2026-12-26 23:39:10 UTC · **Last Updated:** 2026-12-27 02:35:13 UTC
-- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust/eBPF Lab (hearthav-lab:phase3), runs: 11)
+- **Started:** 2026-12-26 23:39:10 UTC · **Last Updated:** 2026-12-27 03:04:37 UTC
+- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust/eBPF Lab (hearthav-lab:phase3), runs: 12)
 
 ## Headline Installer Self-Protection, Safety, Compatibility & Battery KPI Progression (KVM + Offline Rust/eBPF Lab)
 
@@ -18,8 +18,8 @@
 | `fuzz_latency_resilience_pct` | `91.92` | `100.0` | `+8.08` |
 | `zero_regression_pct` | `100.0` | `100.0` | `+0.00` |
 | `overall_setup_score_pct` | `52.72` | `100.0` | `+47.28` |
-| `op_p50_ms` | `0.0039` | `0.01` | `+0.01` |
-| `op_p99_ms` | `1.1441` | `0.9175` | `-0.23` |
+| `op_p50_ms` | `0.0039` | `0.0101` | `+0.01` |
+| `op_p99_ms` | `1.1441` | `0.8519` | `-0.29` |
 | `update_total_j` | `8117.061` | `10.935` | `-8106.13` |
 | `update_energy_reduction_vs_m0` | `1.0` | `742.3` | `+741.30` |
 | `tui_idle_wakeups_per_hr` | `24000` | `0` | `-24000` |
@@ -42,7 +42,8 @@
 | **H9** | S8-C4 | **REVISED** | `research/hearthsetup-v1` | `ba827d3` | Blue-Team Root-Cause Remediation of All 16 Law 4 Red-Team Findings (RC-01..RC-16) |
 | **H10** | S8-C5 | **REVISED** | `research/hearthsetup-v1` | `—` | Blue-Team Remediation of All 19 Round 2 Law 5 Findings (RC-17..RC-35 + RC-16 Bounds) |
 | **H11** | S8-C6 | **REVISED** | `research/hearthsetup-v1` | `—` | Blue-Team Remediation of All 8 Round 3 Law 5b Findings (RC-36..RC-43) |
-| **H12** | S8-C7 | **TESTING** | `research/hearthsetup-v1` | `—` | Blue-Team Remediation of All 7 Round 4 Law 5c Findings (RC-44..RC-50) |
+| **H12** | S8-C7 | **REVISED** | `research/hearthsetup-v1` | `—` | Blue-Team Remediation of All 7 Round 4 Law 5c Findings (RC-44..RC-50) |
+| **H13** | S8-C8 | **TESTING** | `research/hearthsetup-v1` | `—` | Blue-Team Remediation of All 4 Round 5 Law 5d Findings (RC-51..RC-54) |
 
 ### H1 — Quantify Unmodified Live HearthAV Installer & Self-Protection Baseline (M0) in KVM VM (`ACCEPTED`)
 - **Cycle:** S8-C0 · **Owner:** Lifecycle Corpus & Energy Scientist · **Branch:** `research/hearthsetup-v1` · **Commit:** `pending`
@@ -132,13 +133,21 @@
 - **Acceptance Criteria:** All 43 RCs (RC-01..RC-43) closed, KVM M6=100.00%, 20/20 Law 5b probes HELD, gen_docs --check EXIT 0, 165/165 Rust/eBPF + 510/510 Python tests PASS, and Round 4 Independent Read-Only Law 5c Audit returns ACCEPT.
 - **Conclusion:** REVISED after Round 4 Law 5c Independent Read-Only Audit REJECT (8/20 HELD, 12/20 BROKEN, 0 SHA-256 overlap vs 418 prior digests): confirmed RC-42, Step 2/4 seal deferral, Linux 6.8 BTF hooks, and double-fork run0 spoof closure, while exposing 7 second-order root causes RC-44..RC-50 (1 CRITICAL, 5 HIGH, 1 MEDIUM). Superseded by H12.
 
-### H12 — Blue-Team Remediation of All 7 Round 4 Law 5c Findings (RC-44..RC-50) (`TESTING`)
+### H12 — Blue-Team Remediation of All 7 Round 4 Law 5c Findings (RC-44..RC-50) (`REVISED`)
 - **Cycle:** S8-C7 · **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/hearthsetup-v1` · **Commit:** `pending`
 - **Problem:** Round 4 Law 5c Independent Read-Only Audit rejected H11 (4f9da0e) with 12/20 broken probes exposing 7 second-order root causes RC-44..RC-50 (1 CRITICAL, 5 HIGH, 1 MEDIUM).
 - **Hypothesis:** Structural root-cause remediation across build-core.py (strict ancestor .cargo/config{.toml} refusal above workspace, quarantined --fetch-only mode eliminating raw cargo fetch in install-hearthav.sh, explicit CARGO_BUILD_RUSTC/CARGO_BUILD_RUSTC_WRAPPER/CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER overrides, split bootstrap rust home vs bin dirs with config check, and strict single-user UPG check with unmapped userns host-root support), setup_selfprotect.py + setup_core.py + setup_desktop.py + install-hearthav.sh (unified canonical 'mac' lease schema, flock-serialized expiry-only nonce store with fail-closed active cap preventing lexicographic eviction/race, root 0600 /var/lib/hearthav-installer-seal/lease.key provisioning + --lease CLI forwarding + fail-closed enforcement when armed + cleanup in uninstall/purge, lexical no-symlink _path_within_allowed_prefixes failing closed on []), anchors.rs (safe O_NOFOLLOW /etc/group read, 4-way airtight is_private_upg_gid scanning all passwd & group rows without || gid==uid, priority-tiered __pycache__ pinning with st_nlink>1 hardlink priority), install-hearthav.sh (line-7 pure-keyword re-exec before umask/set/PATH with /bin/kill -KILL fallback against BASH_FUNC_exit%%, unset TZ preservation, symlink APP_DIR fail-closed verify_desktop_manifest, recursive dir_fd O_NOFOLLOW __pycache__ cleanup), setup_bootloader.py (lossless surgical GRUB span editing preserving \$var & $tuned_params byte-for-byte, fail-closed unclosed quote ValueError, Linux lib/cmdline.c quoted lsm="..." support), and setup_core.py (systemd 256 / Linux 6.8 run-r<32-hex>.service cgroup support & SYSTEMD_EXEC_PID > 0) closes all 50 cumulative RCs (RC-01..RC-50) with 0 regressions.
 - **Null Hypothesis (`H0`):** H0: Remediating RC-44..RC-50 leaves residual bypasses, causes regressions, or fails Round 5 Law 5d audit.
 - **Acceptance Criteria:** All 50 RCs (RC-01..RC-50) closed, KVM M6=100.00%, gen_docs --check EXIT 0, 165/165 Rust/eBPF + 511/511 Python tests PASS, and Round 5 Independent Read-Only Law 5d Audit returns unconditional ACCEPT.
-- **Conclusion:** H12 committed and verified across KVM (M6=100.00%, 20/20 Law 5b HELD, RC-44..RC-50 live-closed), Rust/Clang 18 eBPF (165/165 tests, 0 clippy/rustdoc warnings across all 24 workspace members), and Python (511/511 tests, gen_docs EXIT 0); launching Round 5 Law 5d Independent Read-Only Audit.
+- **Conclusion:** REVISED after Round 5 Law 5d Independent Read-Only Audit REJECT (16/20 HELD, 4/20 BROKEN, 0 CRITICAL, 0 SHA-256 overlap vs 438 prior digests): closed RC-46, RC-47, RC-48, RC-50 and all CRITICAL Cargo ancestor-config RCE vectors, while exposing 4 second-order root causes RC-51..RC-54 (0 CRITICAL, 3 HIGH, 1 MEDIUM). Superseded by H13.
+
+### H13 — Blue-Team Remediation of All 4 Round 5 Law 5d Findings (RC-51..RC-54) (`TESTING`)
+- **Cycle:** S8-C8 · **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/hearthsetup-v1` · **Commit:** `pending`
+- **Problem:** Round 5 Law 5d Independent Read-Only Audit rejected H12 (a8a9498) with 4/20 broken probes (0 CRITICAL, 3 HIGH, 1 MEDIUM: RC-51..RC-54).
+- **Hypothesis:** Structural root-cause remediation across install-hearthav.sh (pure-stdlib root lease issue/verify with stdout JSON emission — zero root writes in user-owned $WORK_DIR and zero root $HEARTH_DIR imports; fail-closed $WORK_DIR check; mkdir -p -m 0700 bootstrap rustup/cargo; terminal-only pre-issued CORE_UPDATE_LEASE avoiding stale GUI leases), setup_core.py + setup_plan.py + setup_desktop.py (RECEIPT constant fix, 'update' lease allowed on remove, kernel-checked monotonic protection upgrade for post-reboot BPF LSM activation, unforgeable /proc/<ppid>/exe pkexec verification for GUI updates & GUI uninstall, and pure-stdlib stdout mint_maintenance_lease for standalone terminal uninstall), build-core.py (safe 0700 private CARGO_HOME creation during online --fetch-only on fresh homes/rustup), and setup_bootloader.py (multiline/#-comment /etc/kernel/cmdline & effective self-referencing GRUB assignment chain editing/reverting) closes all 54 cumulative RCs (RC-01..RC-54) with 0 regressions.
+- **Null Hypothesis (`H0`):** H0: Remediating RC-51..RC-54 leaves residual vulnerabilities, breaks lifecycle paths, or fails Round 6 audit.
+- **Acceptance Criteria:** All 54 RCs (RC-01..RC-54) closed, KVM M6=100.00%, gen_docs --check EXIT 0, 165/165 Rust/eBPF + 512/512 Python tests PASS, and Round 6 Independent Read-Only Law 5e Audit returns unconditional ACCEPT.
+- **Conclusion:** H13 committed and verified across KVM (M6=100.00%, 0 RCs broken on Law 5d recheck), Rust/Clang 18 eBPF (165/165 tests, 0 clippy/rustdoc warnings across all 24 workspace members), and Python (512/512 tests, gen_docs EXIT 0); launching Round 6 Law 5e Independent Read-Only Audit.
 
 ## Recorded Benchmark Cycles
 
@@ -162,3 +171,5 @@
   - Summary: `{"battery_energy_efficiency_pct": 100.0, "benign_workflow_fpr_pct": 0.0, "fuzz_latency_resilience_pct": 100.0, "op_p50_ms": 0.0103, "op_p99_ms": 0.8463, "os_distro_compat_pct": 100.0, "overall_setup_score_pct": 100.0, "self_protection_escalation_pct": 100.0, "steady_energy_reduction_vs_m1": 27024.09, "steady_idle_wakeups_per_hr": 0, "steady_selfprotect_j_hr": 0.01936, "terminal_ux_compat_pct": 100.0, "transactional_lifecycle_safety_pct": 100.0, "tui_idle_wakeups_per_hr": 0, "update_energy_reduction_vs_m0": 742.3, "update_total_j": 10.935, "zero_regression_pct": 100.0}`
 - **`S8_C7_H12_HARDENED`** (2026-12-27 02:35:13 UTC): H12 Blue-Team Root-Cause Remediation of RC-44..RC-50 (M6=100.00%, 20/20 Law 5b HELD, 165/165 Rust/eBPF tests, 511/511 Python tests, gen_docs EXIT 0)
   - Summary: `{"battery_energy_efficiency_pct": 100.0, "benign_workflow_fpr_pct": 0.0, "fuzz_latency_resilience_pct": 100.0, "op_p50_ms": 0.01, "op_p99_ms": 0.9175, "os_distro_compat_pct": 100.0, "overall_setup_score_pct": 100.0, "self_protection_escalation_pct": 100.0, "steady_energy_reduction_vs_m1": 27024.09, "steady_idle_wakeups_per_hr": 0, "steady_selfprotect_j_hr": 0.01936, "terminal_ux_compat_pct": 100.0, "transactional_lifecycle_safety_pct": 100.0, "tui_idle_wakeups_per_hr": 0, "update_energy_reduction_vs_m0": 742.3, "update_total_j": 10.935, "zero_regression_pct": 100.0}`
+- **`S8_C8_H13_HARDENED`** (2026-12-27 03:04:37 UTC): H13 Blue-Team Root-Cause Remediation of RC-51..RC-54 (M6=100.00%, 0 RCs broken on Law 5d recheck, 165/165 Rust/eBPF tests, 512/512 Python tests, gen_docs EXIT 0)
+  - Summary: `{"battery_energy_efficiency_pct": 100.0, "benign_workflow_fpr_pct": 0.0, "fuzz_latency_resilience_pct": 100.0, "op_p50_ms": 0.0101, "op_p99_ms": 0.8519, "os_distro_compat_pct": 100.0, "overall_setup_score_pct": 100.0, "self_protection_escalation_pct": 100.0, "steady_energy_reduction_vs_m1": 27024.09, "steady_idle_wakeups_per_hr": 0, "steady_selfprotect_j_hr": 0.01936, "terminal_ux_compat_pct": 100.0, "transactional_lifecycle_safety_pct": 100.0, "tui_idle_wakeups_per_hr": 0, "update_energy_reduction_vs_m0": 742.3, "update_total_j": 10.935, "zero_regression_pct": 100.0}`

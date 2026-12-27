@@ -382,7 +382,7 @@
   {
     "id": "H12",
     "cycle": "S8-C7",
-    "status": "TESTING",
+    "status": "REVISED",
     "owner_agent": "Blue-Team Hardening Engineer",
     "branch": "research/hearthsetup-v1",
     "title": "Blue-Team Remediation of All 7 Round 4 Law 5c Findings (RC-44..RC-50)",
@@ -409,8 +409,42 @@
       "steady_idle_wakeups_per_hr": 0,
       "steady_energy_reduction_vs_m1": 27024.09
     },
-    "conclusion": "H12 committed and verified across KVM (M6=100.00%, 20/20 Law 5b HELD, RC-44..RC-50 live-closed), Rust/Clang 18 eBPF (165/165 tests, 0 clippy/rustdoc warnings across all 24 workspace members), and Python (511/511 tests, gen_docs EXIT 0); launching Round 5 Law 5d Independent Read-Only Audit.",
-    "updated_at": "2026-12-27 02:35:13 UTC",
+    "conclusion": "REVISED after Round 5 Law 5d Independent Read-Only Audit REJECT (16/20 HELD, 4/20 BROKEN, 0 CRITICAL, 0 SHA-256 overlap vs 438 prior digests): closed RC-46, RC-47, RC-48, RC-50 and all CRITICAL Cargo ancestor-config RCE vectors, while exposing 4 second-order root causes RC-51..RC-54 (0 CRITICAL, 3 HIGH, 1 MEDIUM). Superseded by H13.",
+    "updated_at": "2026-12-27 03:00:10 UTC",
     "created_at": "2026-12-27 02:35:13 UTC"
+  },
+  {
+    "id": "H13",
+    "cycle": "S8-C8",
+    "status": "TESTING",
+    "owner_agent": "Blue-Team Hardening Engineer",
+    "branch": "research/hearthsetup-v1",
+    "title": "Blue-Team Remediation of All 4 Round 5 Law 5d Findings (RC-51..RC-54)",
+    "problem": "Round 5 Law 5d Independent Read-Only Audit rejected H12 (a8a9498) with 4/20 broken probes (0 CRITICAL, 3 HIGH, 1 MEDIUM: RC-51..RC-54).",
+    "hypothesis": "Structural root-cause remediation across install-hearthav.sh (pure-stdlib root lease issue/verify with stdout JSON emission \u2014 zero root writes in user-owned $WORK_DIR and zero root $HEARTH_DIR imports; fail-closed $WORK_DIR check; mkdir -p -m 0700 bootstrap rustup/cargo; terminal-only pre-issued CORE_UPDATE_LEASE avoiding stale GUI leases), setup_core.py + setup_plan.py + setup_desktop.py (RECEIPT constant fix, 'update' lease allowed on remove, kernel-checked monotonic protection upgrade for post-reboot BPF LSM activation, unforgeable /proc/<ppid>/exe pkexec verification for GUI updates & GUI uninstall, and pure-stdlib stdout mint_maintenance_lease for standalone terminal uninstall), build-core.py (safe 0700 private CARGO_HOME creation during online --fetch-only on fresh homes/rustup), and setup_bootloader.py (multiline/#-comment /etc/kernel/cmdline & effective self-referencing GRUB assignment chain editing/reverting) closes all 54 cumulative RCs (RC-01..RC-54) with 0 regressions.",
+    "null_hypothesis": "H0: Remediating RC-51..RC-54 leaves residual vulnerabilities, breaks lifecycle paths, or fails Round 6 audit.",
+    "acceptance_criteria": "All 54 RCs (RC-01..RC-54) closed, KVM M6=100.00%, gen_docs --check EXIT 0, 165/165 Rust/eBPF + 512/512 Python tests PASS, and Round 6 Independent Read-Only Law 5e Audit returns unconditional ACCEPT.",
+    "vm_evidence": {
+      "self_protection_escalation_pct": 100.0,
+      "transactional_lifecycle_safety_pct": 100.0,
+      "terminal_ux_compat_pct": 100.0,
+      "os_distro_compat_pct": 100.0,
+      "battery_energy_efficiency_pct": 100.0,
+      "benign_workflow_fpr_pct": 0.0,
+      "fuzz_latency_resilience_pct": 100.0,
+      "zero_regression_pct": 100.0,
+      "overall_setup_score_pct": 100.0,
+      "op_p50_ms": 0.0101,
+      "op_p99_ms": 0.8519,
+      "update_total_j": 10.935,
+      "update_energy_reduction_vs_m0": 742.3,
+      "tui_idle_wakeups_per_hr": 0,
+      "steady_selfprotect_j_hr": 0.01936,
+      "steady_idle_wakeups_per_hr": 0,
+      "steady_energy_reduction_vs_m1": 27024.09
+    },
+    "conclusion": "H13 committed and verified across KVM (M6=100.00%, 0 RCs broken on Law 5d recheck), Rust/Clang 18 eBPF (165/165 tests, 0 clippy/rustdoc warnings across all 24 workspace members), and Python (512/512 tests, gen_docs EXIT 0); launching Round 6 Law 5e Independent Read-Only Audit.",
+    "updated_at": "2026-12-27 03:04:37 UTC",
+    "created_at": "2026-12-27 03:04:37 UTC"
   }
 ]

@@ -403,6 +403,53 @@ def _authorization(guide):
     return ["/usr/bin/sudo", "--"]
 
 
+_MINT_LEASE_PY = (
+    "import hashlib,hmac,json,os,secrets,stat,sys,time;"
+    "act,uid=sys.argv[1],int(sys.argv[2]);"
+    "fd=os.open('/var/lib/hearthav-installer-seal/lease.key',os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC);"
+    "st=os.fstat(fd);"
+    "assert stat.S_ISREG(st.st_mode) and st.st_uid==0 and (st.st_mode&0o077)==0 and 16<=st.st_size<=4096;"
+    "key=os.read(fd,st.st_size+1);os.close(fd);assert len(key)==st.st_size;"
+    "now=time.clock_gettime_ns(time.CLOCK_BOOTTIME);"
+    "body={'uid':uid,'action':act,'issued_boot_ns':now,'expires_boot_ns':now+120*10**9,'nonce':secrets.token_hex(16)};"
+    "raw=json.dumps(body,sort_keys=True,separators=(',',':')).encode('ascii');"
+    "body['mac']=hmac.new(key,raw,hashlib.sha256).hexdigest();"
+    "print(json.dumps(body,sort_keys=True))"
+)
+
+
+def mint_maintenance_lease(auth, action, uid, *, python_bin="/usr/bin/python3"):
+    """Mint a root-signed lease via stdout and write it unprivileged (0600) with zero root writes in user dirs."""
+    import atexit
+    import tempfile
+    if action not in ("update", "uninstall", "purge"):
+        raise ValueError("Unsupported maintenance lease action")
+    res = subprocess.run(
+        [*auth, python_bin, "-IBS", "-c", _MINT_LEASE_PY, action, str(int(uid))],
+        cwd="/", capture_output=True, text=True, timeout=60,
+    )
+    import json as _json
+    try:
+        parsed_lease = _json.loads(res.stdout) if res.returncode == 0 else None
+    except ValueError:
+        parsed_lease = None
+    if not isinstance(parsed_lease, dict):
+        raise ValueError("Couldn’t authorize a root maintenance lease for HearthAV core.")
+    fd, path = tempfile.mkstemp(prefix=".hearthav-lease-")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write((res.stdout.strip() + "\n").encode("utf-8"))
+            fh.flush()
+            os.fchmod(fh.fileno(), 0o600)
+            os.fsync(fh.fileno())
+    except OSError:
+        with suppress(OSError):
+            os.unlink(path)
+        raise
+    atexit.register(lambda p=path: Path(p).unlink(missing_ok=True))
+    return path
+
+
 @contextmanager
 def native_transaction(guide, commands):
     # The source wrapper starts some of these services before it builds the

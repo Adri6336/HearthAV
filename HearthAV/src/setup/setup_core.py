@@ -1051,7 +1051,7 @@ def _validate_maintenance_lease_privileged(
         return False
     if not isinstance(lease, dict):
         return False
-    expected_actions = {"remove": ("uninstall", "purge"), "install": ("update",)}.get(action, (action,))
+    expected_actions = {"remove": ("uninstall", "purge", "update"), "install": ("update",)}.get(action, (action,))
     l_uid = lease.get("uid")
     l_action = lease.get("action")
     if l_action not in expected_actions or type(l_uid) is not int or l_uid != uid:
@@ -1213,6 +1213,57 @@ def _invoking_uid(env=None):
     return -1
 
 
+def _is_monotonic_protection_upgrade(
+    uid,
+    cli_args,
+    *,
+    lsm_path=Path("/sys/kernel/security/lsm"),
+    kernel_cfg=CONFIG / "kernel",
+):
+    """True only when install strictly upgrades wall/gate/BPF-LSM on uid's existing install (never downgrades)."""
+    if len(cli_args) < 2:
+        return False
+    new_wall, new_gate = cli_args[0], cli_args[1]
+    if new_wall not in WALL_MODES or new_gate not in GATE_MODES:
+        return False
+    try:
+        old_wall, old_gate = defense_modes(uid)
+    except (OSError, ValueError):
+        return False
+    w_rank = {m: i for i, m in enumerate(WALL_MODES)}
+    g_rank = {m: i for i, m in enumerate(GATE_MODES)}
+    if w_rank[new_wall] < w_rank[old_wall] or g_rank[new_gate] < g_rank[old_gate]:
+        return False
+    if w_rank[new_wall] > w_rank[old_wall] or g_rank[new_gate] > g_rank[old_gate]:
+        return True
+    try:
+        live_lsms = lsm_path.read_text(encoding="ascii").strip().split(",")
+        old_kernel = kernel_cfg.read_text(encoding="ascii").strip() if kernel_cfg.is_file() else ""
+        if "bpf" in live_lsms and old_kernel != "bpf":
+            return True
+    except (OSError, UnicodeError):
+        pass
+    return False
+
+
+def _is_interactive_pkexec_parent(uid, pkexec_uid_raw, *, ppid=None):
+    """True only when direct parent process is root-owned /usr/bin/pkexec matching invoking uid."""
+    s = (pkexec_uid_raw or "").strip()
+    if not (s.isascii() and s.isdigit() and int(s) == uid):
+        return False
+    parent = os.getppid() if ppid is None else ppid
+    if not isinstance(parent, int) or parent <= 1:
+        return False
+    try:
+        exe = os.readlink(f"/proc/{parent}/exe")
+        if exe not in ("/usr/bin/pkexec", "/usr/libexec/pkexec", "/bin/pkexec"):
+            return False
+        st = os.lstat(exe)
+        return stat.S_ISREG(st.st_mode) and st.st_uid == 0 and (st.st_mode & 0o022) == 0
+    except OSError:
+        return False
+
+
 if __name__ == "__main__":
     os.chdir("/")
     os.umask(0o022)
@@ -1220,6 +1271,7 @@ if __name__ == "__main__":
     if os.getuid() or uid != int(sys.argv[2]):
         sys.exit("Start HearthAV setup from the account to protect.")
     lease_env = os.environ.get("HEARTH_MAINTENANCE_LEASE", "").strip()
+    pkexec_verified = _is_interactive_pkexec_parent(uid, os.environ.get("PKEXEC_UID", ""))
     os.environ.clear()
     os.environ.update(PATH="/usr/sbin:/usr/bin:/sbin:/bin", LANG="C")
     raw_extra = list(sys.argv[3:])
@@ -1250,13 +1302,15 @@ if __name__ == "__main__":
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         action = sys.argv[1]
         requires_lease = os.path.lexists(_LEASE_KEY_PATH) and (
-            action == "remove" or (action == "install" and os.path.lexists(DESKTOP))
+            action == "remove" or (action == "install" and os.path.lexists(RECEIPT))
         )
         if lease_path_str:
             if not _validate_maintenance_lease_privileged(Path(lease_path_str), action, uid):
                 sys.exit("Invalid, expired, or replayed maintenance lease.")
         elif requires_lease:
-            sys.exit("Maintenance lease required while root installer seal is armed.")
+            monotonic_ok = action == "install" and _is_monotonic_protection_upgrade(uid, cli_args)
+            if not (monotonic_ok or pkexec_verified):
+                sys.exit("Maintenance lease required while root installer seal is armed.")
         if transactional:
             _serve(action, uid, *cli_args)
         else:

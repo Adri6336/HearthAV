@@ -1361,42 +1361,52 @@ PYEOF
 issue_installer_maintenance_lease() {
     local action=$1
     local out_lease=${2:-"$WORK_DIR/maintenance.lease"}
-    [[ -n $WORK_DIR && -d $WORK_DIR ]] || return 0
+    [[ -n $WORK_DIR && -d $WORK_DIR && ! -L $WORK_DIR ]] || return 1
     if [[ ${SUDO_AUTHED:-0} -eq 1 ]] && ensure_root_lease_key 2>/dev/null; then
-        run_as_root "$PY_BIN" -IBS - "$HEARTH_DIR" "$action" "$(id -u)" "$(id -g)" "$SEAL_DIR/lease.key" "$out_lease" <<'PYEOF'
-import json, os, pathlib, sys, tempfile, time
-sys.path.insert(0, sys.argv[1] + "/src/setup")
-import setup_selfprotect as sp
-action = sys.argv[2]
-target_uid = int(sys.argv[3])
-target_gid = int(sys.argv[4])
-key_path = pathlib.Path(sys.argv[5])
-lease_path = pathlib.Path(sys.argv[6])
-kfd = os.open(key_path, sp._OPEN_RO)
+        # Pure-stdlib root signing emitting JSON on stdout: ZERO root writes in user-owned $WORK_DIR
+        # and ZERO root sys.path imports from user-writable $HEARTH_DIR (RC-51).
+        local lease_json
+        lease_json=$(run_as_root "$PY_BIN" -IBS - "$action" "$(id -u)" "$SEAL_DIR/lease.key" <<'PYEOF'
+import hashlib, hmac, json, os, pathlib, secrets, stat, sys, time
+action = sys.argv[1]
+target_uid = int(sys.argv[2])
+key_path = pathlib.Path(sys.argv[3])
+if os.geteuid() != 0 or action not in ("update", "uninstall", "purge") or not (0 <= target_uid <= 65534):
+    raise SystemExit(1)
+kfd = os.open(key_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
 try:
-    key = sp._read_regular_fd_bounded(kfd, expected_uid=0, allow_group_read=False, min_bytes=16, max_bytes=4096)
+    kst = os.fstat(kfd)
+    if not stat.S_ISREG(kst.st_mode) or kst.st_uid != 0 or (kst.st_mode & 0o077) != 0 or not (16 <= kst.st_size <= 4096):
+        raise SystemExit(1)
+    key = os.read(kfd, kst.st_size + 1)
 finally:
     os.close(kfd)
-if key is None:
+if len(key) != kst.st_size:
     raise SystemExit(1)
 now_ns = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
-lease = sp.issue_maintenance_lease(uid=target_uid, action=action, now_boot_ns=now_ns, ttl_s=120, secret_key=key)
-payload = (json.dumps(lease, sort_keys=True) + "\n").encode("utf-8")
-fd_tmp, tmp_path = tempfile.mkstemp(dir=str(lease_path.parent), prefix=".maintenance.lease.tmp.")
+body = {
+    "uid": target_uid,
+    "action": action,
+    "issued_boot_ns": now_ns,
+    "expires_boot_ns": now_ns + 120 * 1_000_000_000,
+    "nonce": secrets.token_hex(16),
+}
+canonical = json.dumps(body, sort_keys=True, separators=(",", ":")).encode("ascii")
+body["mac"] = hmac.new(key, canonical, hashlib.sha256).hexdigest()
+print(json.dumps(body, sort_keys=True))
+PYEOF
+        ) || return 1
+        printf '%s\n' "$lease_json" | "$PY_BIN" -IB - "$HEARTH_DIR" "$out_lease" <<'PYEOF'
+import json, pathlib, sys
+sys.path.insert(0, sys.argv[1] + "/src/setup")
+import setup_selfprotect as sp
+raw = sys.stdin.read().strip()
 try:
-    with os.fdopen(fd_tmp, "wb") as f:
-        f.write(payload)
-        f.flush()
-        os.fsync(f.fileno())
-    os.chmod(tmp_path, 0o600)
-    os.chown(tmp_path, target_uid, target_gid)
-    os.replace(tmp_path, lease_path)
-except Exception:
-    try:
-        os.unlink(tmp_path)
-    except OSError:
-        pass
-    raise
+    if not isinstance(json.loads(raw), dict):
+        raise SystemExit(1)
+except ValueError:
+    raise SystemExit(1)
+sp.atomic_write_durable(pathlib.Path(sys.argv[2]), (raw + "\n").encode("utf-8"), mode=0o600)
 PYEOF
         return $?
     fi
@@ -1420,40 +1430,121 @@ verify_installer_maintenance_lease() {
     local lease_file=${2:-"$WORK_DIR/maintenance.lease"}
     [[ -n $WORK_DIR && -f "$lease_file" ]] || return 1
     if [[ ${SUDO_AUTHED:-0} -eq 1 && -e "$SEAL_DIR/lease.key" ]]; then
-        run_as_root "$PY_BIN" -IBS - "$HEARTH_DIR" "$action" "$(id -u)" "$SEAL_DIR/lease.key" "$lease_file" "/run/hearthav-lease-nonces" <<'PYEOF'
-import json, os, pathlib, sys
-sys.path.insert(0, sys.argv[1] + "/src/setup")
-import setup_selfprotect as sp
-action = sys.argv[2]
-target_uid = int(sys.argv[3])
-key_path = pathlib.Path(sys.argv[4])
-lease_path = pathlib.Path(sys.argv[5])
-nonce_path = pathlib.Path(sys.argv[6])
+        # Pure-stdlib root verifier with flock + expiry-only pruning: ZERO root $HEARTH_DIR imports (RC-51).
+        run_as_root "$PY_BIN" -IBS - "$action" "$(id -u)" "$SEAL_DIR/lease.key" "$lease_file" "/run/hearthav-lease-nonces" <<'PYEOF'
+import fcntl, hashlib, hmac, json, os, pathlib, re, stat, sys, tempfile, time
+action = sys.argv[1]
+target_uid = int(sys.argv[2])
+key_path = pathlib.Path(sys.argv[3])
+lease_path = pathlib.Path(sys.argv[4])
+store = pathlib.Path(sys.argv[5])
+open_ro = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+max_ttl = 120 * 1_000_000_000
+if os.geteuid() != 0:
+    raise SystemExit(1)
 try:
-    kfd = os.open(key_path, sp._OPEN_RO)
+    kfd = os.open(key_path, open_ro)
     try:
-        key = sp._read_regular_fd_bounded(kfd, expected_uid=0, allow_group_read=False, min_bytes=16, max_bytes=4096)
+        kst = os.fstat(kfd)
+        if not stat.S_ISREG(kst.st_mode) or kst.st_uid != 0 or (kst.st_mode & 0o077) != 0 or not (16 <= kst.st_size <= 4096):
+            raise SystemExit(1)
+        key = os.read(kfd, kst.st_size + 1)
     finally:
         os.close(kfd)
-    lfd = os.open(lease_path, sp._OPEN_RO)
+    lfd = os.open(lease_path, open_ro)
     try:
-        raw = sp._read_regular_fd_bounded(lfd, expected_uid=target_uid, allow_group_read=False, max_bytes=8192)
+        lst = os.fstat(lfd)
+        if not stat.S_ISREG(lst.st_mode) or lst.st_uid not in (0, target_uid) or (lst.st_mode & 0o077) != 0 or not (0 < lst.st_size <= 8192):
+            raise SystemExit(1)
+        raw = os.read(lfd, lst.st_size + 1)
     finally:
         os.close(lfd)
-    if key is None or raw is None:
-        raise SystemExit(1)
     lease = json.loads(raw.decode("utf-8"))
 except (OSError, ValueError):
     raise SystemExit(1)
-ok = sp.consume_maintenance_lease_locked(
-    lease,
-    uid=target_uid,
-    action=action,
-    secret_key=key,
-    nonce_store_path=nonce_path,
-    expected_store_uid=0,
-)
-raise SystemExit(0 if ok else 1)
+if not isinstance(lease, dict):
+    raise SystemExit(1)
+l_uid = lease.get("uid")
+l_act = lease.get("action")
+issued = lease.get("issued_boot_ns")
+expires = lease.get("expires_boot_ns")
+nonce = lease.get("nonce")
+mac = lease.get("mac")
+if (
+    type(l_uid) is not int or l_uid != target_uid or l_act != action
+    or type(issued) is not int or type(expires) is not int
+    or not isinstance(nonce, str) or not re.fullmatch(r"[0-9a-f]{32}", nonce)
+    or not isinstance(mac, str) or not re.fullmatch(r"[0-9a-f]{64}", mac)
+    or issued < 0 or expires <= issued or expires - issued > max_ttl
+):
+    raise SystemExit(1)
+now_ns = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+if now_ns < issued or now_ns >= expires:
+    raise SystemExit(1)
+canonical = json.dumps(
+    {"uid": l_uid, "action": l_act, "issued_boot_ns": issued, "expires_boot_ns": expires, "nonce": nonce},
+    sort_keys=True, separators=(",", ":"),
+).encode("ascii")
+expected = hmac.new(key, canonical, hashlib.sha256).hexdigest()
+if not hmac.compare_digest(mac.encode("ascii"), expected.encode("ascii")):
+    raise SystemExit(1)
+lock_path = store.with_name(store.name + ".lock")
+lock_fd = os.open(lock_path, os.O_CREAT | os.O_NOFOLLOW | os.O_RDWR | os.O_CLOEXEC, 0o600)
+try:
+    lkst = os.fstat(lock_fd)
+    if not stat.S_ISREG(lkst.st_mode) or lkst.st_uid != 0 or (lkst.st_mode & 0o077) != 0:
+        raise SystemExit(1)
+    fcntl.flock(lock_fd, fcntl.LOCK_EX)
+    active = {}
+    try:
+        nfd = os.open(store, open_ro)
+        try:
+            nst = os.fstat(nfd)
+            if not stat.S_ISREG(nst.st_mode) or nst.st_uid != 0 or (nst.st_mode & 0o077) != 0 or nst.st_size > 512 * 1024:
+                raise SystemExit(1)
+            for ln in os.read(nfd, nst.st_size + 1).decode("ascii", errors="strict").splitlines():
+                tok = ln.strip()
+                if not tok:
+                    continue
+                parts = tok.split()
+                if len(parts) == 2 and parts[0].isascii() and parts[0].isdigit() and re.fullmatch(r"[0-9a-f]{32}", parts[1]):
+                    exp_ns = int(parts[0])
+                    if exp_ns > now_ns:
+                        active[parts[1]] = max(active.get(parts[1], 0), exp_ns)
+                elif len(parts) == 1 and re.fullmatch(r"[0-9a-f]{32}", parts[0]):
+                    active[parts[0]] = max(active.get(parts[0], 0), now_ns + max_ttl)
+        finally:
+            os.close(nfd)
+    except FileNotFoundError:
+        pass
+    except (OSError, UnicodeError):
+        raise SystemExit(1)
+    if nonce in active or len(active) >= 4096:
+        raise SystemExit(1)
+    active[nonce] = expires
+    ordered = sorted(active.items(), key=lambda kv: (kv[1], kv[0]))
+    payload = "".join(f"{exp} {nc}\n" for nc, exp in ordered).encode("ascii")
+    fd_tmp, tmp_name = tempfile.mkstemp(dir=str(store.parent), prefix=".hearthav-nonces.")
+    try:
+        with os.fdopen(fd_tmp, "wb") as fh:
+            fh.write(payload)
+            fh.flush()
+            os.fchmod(fh.fileno(), 0o600)
+            os.fsync(fh.fileno())
+        os.replace(tmp_name, store)
+    except OSError:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise SystemExit(1)
+finally:
+    try:
+        fcntl.flock(lock_fd, fcntl.LOCK_UN)
+    except OSError:
+        pass
+    os.close(lock_fd)
+raise SystemExit(0)
 PYEOF
         return $?
     fi
@@ -3720,6 +3811,7 @@ else
         else
             # Keep bootstrap downloads and the default compiler selection local
             # to this build. Do not modify ~/.cargo, shell profiles or rustup defaults.
+            mkdir -p -m 0700 -- "$BUILD_WORK_DIR/rustup" "$BUILD_WORK_DIR/cargo"
             export RUSTUP_HOME="$BUILD_WORK_DIR/rustup" CARGO_HOME="$BUILD_WORK_DIR/cargo"
             export RUSTUP_TOOLCHAIN=stable
             if command -v rustup >/dev/null 2>&1; then
@@ -3886,12 +3978,16 @@ SETUP_ENV=(HEARTH_VERBOSE=1 HEARTH_SOURCE_INSTALL=1 "HEARTH_RESULT=$WORK_DIR/ins
 if [[ $IS_INSTALLED -eq 1 ]]; then
     issue_installer_maintenance_lease "update" && verify_installer_maintenance_lease "update" ||
         fail "Could not establish verified CLOCK_BOOTTIME maintenance lease for update."
-    if [[ $SUDO_AUTHED -eq 1 && -e "$SEAL_DIR/lease.key" ]]; then
-        CORE_UPDATE_LEASE="$WORK_DIR/core-maintenance.lease"
-        issue_installer_maintenance_lease "update" "$CORE_UPDATE_LEASE" ||
-            fail "Could not issue privileged maintenance lease for Unified Core update."
-        SETUP_ENV+=("HEARTH_MAINTENANCE_LEASE=$CORE_UPDATE_LEASE")
-    fi
+fi
+# In terminal mode, issue a fresh root-signed lease right before setup_core runs.
+# In GUI mode, do NOT pre-issue a 120s lease before the interactive window opens (RC-52):
+# Polkit pkexec enforces fresh interactive user authentication when the user clicks Install.
+if [[ $USE_GUI -eq 0 && $SUDO_AUTHED -eq 1 && -e "$SEAL_DIR/lease.key" ]] &&
+   [[ $IS_INSTALLED -eq 1 || -e /etc/hearthd/desktop.json ]]; then
+    CORE_UPDATE_LEASE="$WORK_DIR/core-maintenance.lease"
+    issue_installer_maintenance_lease "update" "$CORE_UPDATE_LEASE" ||
+        fail "Could not issue privileged maintenance lease for Unified Core update."
+    SETUP_ENV+=("HEARTH_MAINTENANCE_LEASE=$CORE_UPDATE_LEASE")
 fi
 if [[ $USE_GUI -eq 1 && ( -n ${DISPLAY:-} || -n ${WAYLAND_DISPLAY:-} ) ]]; then
     tui_update --step 4 --status running --headline "Opening graphical HearthAV setup window…" --percent 75 --draw --in-place

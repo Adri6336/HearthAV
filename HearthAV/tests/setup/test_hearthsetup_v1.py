@@ -527,6 +527,7 @@ class TestHearthSetupTerminalAndPlatform(unittest.TestCase):
         spec.loader.exec_module(bc)
         probe_base = Path.home() if os.access(Path.home(), os.W_OK) else ROOT.parent
         pdir = probe_base / f".hearth-h11-bc-{os.getpid()}"
+        old_umask = os.umask(0o077)
         try:
             pdir.mkdir(mode=0o700, exist_ok=True)
             dot_c = pdir / ".cargo"
@@ -548,6 +549,7 @@ class TestHearthSetupTerminalAndPlatform(unittest.TestCase):
             self.assertIn(str(boot_b), out_b["PATH"].split(":"))
             self.assertEqual(out_b.get("RUSTUP_TOOLCHAIN"), "stable")
         finally:
+            os.umask(old_umask)
             shutil.rmtree(pdir, ignore_errors=True)
 
         # RC-40: setup_plan._authorization includes --setenv=HEARTH_RUN0_UID= for run0; unprivileged HEARTH_RUN0_UID rejected.
@@ -762,6 +764,124 @@ class TestHearthSetupTerminalAndPlatform(unittest.TestCase):
                 setup_core._invoking_uid({"HEARTH_RUN0_UID": "1000", "INVOCATION_ID": "b" * 32, "SYSTEMD_EXEC_PID": "0"}),
                 -1,
             )
+
+    def test_h13_law5d_redteam_regressions_rc51_to_rc54(self):
+        """Permanent regression coverage for Round 5 Law 5d audit findings RC-51..RC-54."""
+        import importlib.util
+        import shutil
+        import time
+        from unittest import mock
+        import setup_bootloader
+        import setup_core
+
+        sh_text = (ROOT.parent / "install-hearthav.sh").read_text(encoding="utf-8")
+
+        # RC-51: root lease issue/verify use pure stdlib (zero root $HEARTH_DIR imports and
+        # zero root os.chmod/os.chown writes inside user-owned $WORK_DIR) and fail closed when WORK_DIR missing.
+        iss_start = sh_text.index("issue_installer_maintenance_lease() {")
+        ver_start = sh_text.index("verify_installer_maintenance_lease() {")
+        gate_start = sh_text.index("gate_dir_eligible() {")
+        iss_body = sh_text[iss_start:ver_start]
+        ver_body = sh_text[ver_start:gate_start]
+        self.assertIn("|| return 1", iss_body.splitlines()[3])
+        self.assertNotIn("os.chown(", iss_body)
+        self.assertNotIn("os.chmod(", iss_body)
+        root_iss_part = iss_body.split("PYEOF")[0]
+        root_ver_part = ver_body.split("PYEOF")[0]
+        self.assertNotIn("sys.path.insert", root_iss_part)
+        self.assertNotIn("sys.path.insert", root_ver_part)
+
+        # RC-52: setup_core uses RECEIPT (not undefined DESKTOP), accepts "update" lease on "remove",
+        # authorizes monotonic protection upgrades (never downgrades), and verifies pkexec parent exe.
+        sc_text = (ROOT / "src/setup/setup_core.py").read_text(encoding="utf-8")
+        self.assertNotIn("os.path.lexists(DESKTOP)", sc_text)
+        self.assertIn("os.path.lexists(RECEIPT)", sc_text)
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            key = b"Z" * 32
+            key_p = tdir / "lease.key"
+            key_p.write_bytes(key)
+            key_p.chmod(0o600)
+            now_ns = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+            upd_lease = sp.issue_maintenance_lease(uid=os.getuid(), action="update", now_boot_ns=now_ns, ttl_s=60, secret_key=key)
+            upd_p = tdir / "upd.lease"
+            upd_p.write_text(json.dumps(upd_lease), encoding="utf-8")
+            upd_p.chmod(0o600)
+            real_fstat = os.fstat
+            def _rf(fd):
+                st = real_fstat(fd)
+                return mock.Mock(st_mode=st.st_mode, st_uid=0, st_size=st.st_size)
+            with mock.patch("os.fstat", side_effect=_rf):
+                self.assertTrue(
+                    setup_core._validate_maintenance_lease_privileged(
+                        upd_p, "remove", os.getuid(), key_path=key_p, nonce_store=tdir / "nonces.txt"
+                    )
+                )
+            lsm_f = tdir / "lsm"
+            lsm_f.write_text("lockdown,yama,apparmor,bpf\n", encoding="ascii")
+            kcfg_f = tdir / "kernel"
+            kcfg_f.write_text("fallback\n", encoding="ascii")
+            with mock.patch.object(setup_core, "defense_modes", return_value=("off", "off")):
+                self.assertTrue(setup_core._is_monotonic_protection_upgrade(os.getuid(), ["autonomous", "enforce"], lsm_path=lsm_f, kernel_cfg=kcfg_f))
+                self.assertTrue(setup_core._is_monotonic_protection_upgrade(os.getuid(), ["off", "off"], lsm_path=lsm_f, kernel_cfg=kcfg_f))
+            with mock.patch.object(setup_core, "defense_modes", return_value=("autonomous", "enforce")):
+                self.assertFalse(setup_core._is_monotonic_protection_upgrade(os.getuid(), ["off", "enforce"], lsm_path=lsm_f, kernel_cfg=kcfg_f))
+                self.assertFalse(setup_core._is_monotonic_protection_upgrade(os.getuid(), ["autonomous", "off"], lsm_path=lsm_f, kernel_cfg=kcfg_f))
+            self.assertFalse(setup_core._is_interactive_pkexec_parent(os.getuid(), str(os.getuid())))
+
+        # RC-53: build-core.py --fetch-only (offline=False) safely creates 0700 ~/.cargo or build.*/cargo
+        # on fresh homes without polluting ~/.cargo or crashing on /nonexistent/hearthav-blocked-cargo-home.
+        bc_path = ROOT / "packaging/build-core.py"
+        spec = importlib.util.spec_from_file_location("build_core_h13_test", bc_path)
+        bc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bc)
+        probe_base = Path.home() if os.access(Path.home(), os.W_OK) else ROOT.parent
+        pdir = probe_base / f".hearth-h13-bc-{os.getpid()}"
+        old_umask = os.umask(0o077)
+        try:
+            pdir.mkdir(mode=0o700, exist_ok=True)
+            env_fresh = bc._sanitized_cargo_env({"HOME": str(pdir), "PATH": "/usr/bin"}, offline=False)
+            self.assertEqual(env_fresh["CARGO_HOME"], str(pdir / ".cargo"))
+            self.assertTrue((pdir / ".cargo").is_dir())
+            boot_base = pdir / ".cache" / "hearthav-installer" / "build.fresh999"
+            boot_base.mkdir(parents=True, mode=0o700)
+            boot_cargo = boot_base / "cargo"
+            env_boot = bc._sanitized_cargo_env(
+                {"HOME": str(pdir), "CARGO_HOME": str(boot_cargo), "PATH": "/usr/bin"}, offline=False
+            )
+            self.assertEqual(env_boot["CARGO_HOME"], str(boot_cargo))
+            self.assertTrue(boot_cargo.is_dir())
+        finally:
+            os.umask(old_umask)
+            shutil.rmtree(pdir, ignore_errors=True)
+        self.assertIn('mkdir -p -m 0700 -- "$BUILD_WORK_DIR/rustup" "$BUILD_WORK_DIR/cargo"', sh_text)
+
+        # RC-54: multiline & #-comment /etc/kernel/cmdline and self-referencing GRUB_CMDLINE_LINUX preserve SELinux.
+        ml = "# systemd-boot options\nroot=UUID=1234-5678\nlsm=lockdown,yama,selinux\n"
+        st_m, upd_m, state_m, _ = setup_bootloader._edit_cmdline_bpf_lsm(ml, "lockdown,yama,apparmor,bpf")
+        self.assertEqual(st_m, "UPDATED")
+        self.assertEqual(upd_m.count("lsm="), 1)
+        self.assertIn("lsm=lockdown,yama,selinux,bpf", upd_m)
+        self.assertIn("# systemd-boot options\n", upd_m)
+        st_m2, _, _, _ = setup_bootloader._edit_cmdline_bpf_lsm(upd_m, "lockdown,yama,apparmor,bpf")
+        self.assertEqual(st_m2, "ALREADY")
+        ok_m, rev_m = setup_bootloader._revert_cmdline_bpf_lsm(upd_m, state_m)
+        self.assertTrue(ok_m)
+        self.assertEqual(rev_m, ml)
+
+        self_ref = (
+            'GRUB_CMDLINE_LINUX="quiet lsm=lockdown,yama,selinux"\n'
+            'GRUB_CMDLINE_LINUX="$GRUB_CMDLINE_LINUX splash"\n'
+        )
+        st_sr, upd_sr, state_sr, _ = setup_bootloader._edit_grub_bpf_lsm(self_ref, "lockdown,yama,apparmor,bpf")
+        self.assertEqual(st_sr, "UPDATED")
+        self.assertEqual(upd_sr.count("lsm="), 1)
+        self.assertIn("lsm=lockdown,yama,selinux,bpf", upd_sr)
+        st_sr2, _, _, _ = setup_bootloader._edit_grub_bpf_lsm(upd_sr, "lockdown,yama,apparmor,bpf")
+        self.assertEqual(st_sr2, "ALREADY")
+        ok_sr, rev_sr, _ = setup_bootloader._revert_grub_bpf_lsm(upd_sr, state_sr)
+        self.assertTrue(ok_sr)
+        self.assertEqual(rev_sr, self_ref)
 
 
 if __name__ == "__main__":

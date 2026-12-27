@@ -205,7 +205,22 @@ def _is_private_upg_gid(uid, gid, *, passwd_text=None, group_text=None):
     return matched
 
 
-def _trusted_cargo_home(raw_val, key, eff_home):
+def _ensure_private_cargo_home(p):
+    """Safely create a missing private 0700 Cargo/Rustup home dir under a verified safe parent (RC-53)."""
+    if os.path.lexists(p):
+        return True
+    if _verified_safe_dir_ancestors(p.parent, allow_root_owner=True, allow_upg_group=True) is None:
+        return False
+    try:
+        os.mkdir(p, 0o700)
+    except FileExistsError:
+        pass
+    except OSError:
+        return False
+    return True
+
+
+def _trusted_cargo_home(raw_val, key, eff_home, *, allow_create=False):
     """Allow only root-owned /opt/rust* or clean default/installer cargo/rustup dirs without hostile config."""
     if not isinstance(raw_val, str) or not raw_val.startswith("/") or "\x00" in raw_val:
         return None
@@ -225,6 +240,9 @@ def _trusted_cargo_home(raw_val, key, eff_home):
     is_installer_work = _is_installer_bootstrap_rust_home(p, eff_home) and p.name == ("cargo" if key == "CARGO_HOME" else "rustup")
     if not (is_default or is_installer_work):
         return None
+    if allow_create and not os.path.lexists(p):
+        if not _ensure_private_cargo_home(p):
+            return None
     if _verified_safe_dir_ancestors(p, allow_root_owner=False, allow_upg_group=True) is None:
         return None
     if key == "CARGO_HOME" and _has_cargo_config(p):
@@ -237,12 +255,13 @@ def _sanitized_cargo_env(raw_env, *, offline=True):
     out = {}
     uid = os.getuid()
     eff_home = _effective_user_home(raw_env)
+    allow_create = not offline
     out["HOME"] = str(eff_home)
     for k, v in raw_env.items():
         if not isinstance(k, str) or not isinstance(v, str) or "\x00" in k or "\x00" in v:
             continue
         if k in ("CARGO_HOME", "RUSTUP_HOME"):
-            trusted = _trusted_cargo_home(v, k, eff_home)
+            trusted = _trusted_cargo_home(v, k, eff_home, allow_create=allow_create)
             if trusted is not None:
                 out[k] = trusted
             continue
@@ -264,9 +283,12 @@ def _sanitized_cargo_env(raw_env, *, offline=True):
         if k in _CARGO_BUILD_ENV_ALLOWLIST:
             out[k] = v[:4096]
     # Never leave CARGO_HOME unset when HOME is set (otherwise Cargo silently falls back
-    # to $HOME/.cargo and loads any hostile $HOME/.cargo/config.toml!).
+    # to $HOME/.cargo and loads any hostile $HOME/.cargo/config.toml!). During online
+    # --fetch-only on a fresh home without ~/.cargo, safely create 0700 ~/.cargo (RC-53).
     if "CARGO_HOME" not in out:
         default_cargo = eff_home / ".cargo"
+        if allow_create and not os.path.lexists(default_cargo):
+            _ensure_private_cargo_home(default_cargo)
         if (
             _verified_safe_dir_ancestors(default_cargo, allow_root_owner=False, allow_upg_group=True) is not None
             and not _has_cargo_config(default_cargo)

@@ -2350,8 +2350,8 @@
       "mod_total": 151,
       "pub_cls_doc": 85,
       "pub_cls_total": 192,
-      "pub_fn_doc": 663,
-      "pub_fn_total": 1882
+      "pub_fn_doc": 664,
+      "pub_fn_total": 1883
     },
     "python_modules": 151,
     "python_tests": 131,
@@ -2853,7 +2853,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 575,
+      "loc": 597,
       "long_functions": [],
       "name": "build-core",
       "path": "HearthAV/packaging/build-core.py",
@@ -7030,7 +7030,7 @@
       "imports": [
         "setup_core"
       ],
-      "loc": 557,
+      "loc": 611,
       "long_functions": [],
       "name": "setup_bootloader",
       "path": "HearthAV/src/setup/setup_bootloader.py",
@@ -7056,7 +7056,7 @@
         "setup_plan"
       ],
       "imports": [],
-      "loc": 1273,
+      "loc": 1327,
       "long_functions": [],
       "name": "setup_core",
       "path": "HearthAV/src/setup/setup_core.py",
@@ -7137,7 +7137,7 @@
         "steam",
         "voices"
       ],
-      "loc": 1987,
+      "loc": 1996,
       "long_functions": [],
       "name": "setup_desktop",
       "path": "HearthAV/src/setup/setup_desktop.py",
@@ -7148,6 +7148,7 @@
         "/run/hearthd",
         "/run/ostree-booted",
         "/run/systemd/system",
+        "/var/lib/hearthav-installer-seal/lease.key",
         "/var/lib/hearthav-offline/pending.json"
       ],
       "so_targets": [],
@@ -7194,15 +7195,16 @@
         "steam",
         "voices"
       ],
-      "loc": 693,
+      "loc": 740,
       "long_functions": [],
       "name": "setup_plan",
       "path": "HearthAV/src/setup/setup_plan.py",
       "public_classes": 4,
-      "public_functions": 25,
+      "public_functions": 26,
       "rel": "src/setup/setup_plan.py",
       "runtime_paths": [
-        "/var/lib/clamav"
+        "/var/lib/clamav",
+        "/var/lib/hearthav-installer-seal/lease.key"
       ],
       "so_targets": [],
       "summary": "Installer option models, distro/package planning, progress Guide, and completion summaries.",
@@ -12185,37 +12187,37 @@
         },
         {
           "kind": "deferred",
-          "line": 972,
+          "line": 981,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1112,
+          "line": 1121,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "deferred",
-          "line": 1215,
+          "line": 1224,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "deferred",
-          "line": 1521,
+          "line": 1530,
           "target": "src/hearthshell/bash_inspector.py"
         },
         {
           "kind": "deferred",
-          "line": 1573,
+          "line": 1582,
           "target": "src/hearthshell/bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 1578,
+          "line": 1587,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "conditional",
-          "line": 1975,
+          "line": 1984,
           "target": "src/setup/setup_ui.py"
         }
       ],
@@ -12276,22 +12278,22 @@
         },
         {
           "kind": "deferred",
-          "line": 445,
+          "line": 492,
           "target": "src/audit_policy/preferences.py"
         },
         {
           "kind": "deferred",
-          "line": 569,
+          "line": 616,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 590,
+          "line": 637,
           "target": "src/audit_policy/core_alerts.py"
         },
         {
           "kind": "deferred",
-          "line": 679,
+          "line": 726,
           "target": "src/audit_policy/core_alerts.py"
         }
       ],
@@ -16329,12 +16331,22 @@
         },
         {
           "kind": "deferred",
-          "line": 599,
+          "line": 601,
           "target": "src/setup/setup_bootloader.py"
         },
         {
           "kind": "deferred",
-          "line": 600,
+          "line": 602,
+          "target": "src/setup/setup_core.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 774,
+          "target": "src/setup/setup_bootloader.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 775,
           "target": "src/setup/setup_core.py"
         }
       ],

@@ -849,7 +849,11 @@ def admin_core(guide, enable, wall="off", gate="off", start=True, *, transaction
     auth = _authorization(guide)
     script = portable.source_path("setup_core.py").read_text()
     lease_env = os.environ.get("HEARTH_MAINTENANCE_LEASE", "").strip()
-    lease_args = ["--lease", lease_env] if lease_env.startswith("/") and "\x00" not in lease_env else []
+    minted_lease = None
+    if not lease_env and action == "remove" and not guide.ui and os.path.lexists("/var/lib/hearthav-installer-seal/lease.key") and subprocess.run is _REAL_SUBPROCESS_RUN and os.environ.get("HEARTH_NONINTERACTIVE_SUDO") != "1":
+        minted_lease = setup_plan.mint_maintenance_lease(auth, "uninstall", os.getuid(), python_bin=PYTHON)
+    lease_path = minted_lease or lease_env
+    lease_args = ["--lease", lease_path] if lease_path.startswith("/") and "\x00" not in lease_path else []
     if action == "start":
         args = auth + [PYTHON, "-IBS", "-c", script, "start", str(os.getuid())]
         source_path = Path("/dev/null")
@@ -862,14 +866,19 @@ def admin_core(guide, enable, wall="off", gate="off", start=True, *, transaction
         source_path = Path("/dev/null")
     if transactional:
         return core.begin_transaction(args, source_path)
-    with source_path.open("rb") as stream:
-        if getattr(guide, "stream_output", False) is True and subprocess.run is _REAL_SUBPROCESS_RUN:
-            result = subprocess.run(args, cwd="/", stdin=stream, stdout=subprocess.PIPE,
-                                    stderr=subprocess.STDOUT, text=True, errors="replace", timeout=600)
-            if result.stdout:
-                _guide_log(guide, result.stdout)
-        else:
-            result = subprocess.run(args, cwd="/", stdin=stream, timeout=600)
+    try:
+        with source_path.open("rb") as stream:
+            if getattr(guide, "stream_output", False) is True and subprocess.run is _REAL_SUBPROCESS_RUN:
+                result = subprocess.run(args, cwd="/", stdin=stream, stdout=subprocess.PIPE,
+                                        stderr=subprocess.STDOUT, text=True, errors="replace", timeout=600)
+                if result.stdout:
+                    _guide_log(guide, result.stdout)
+            else:
+                result = subprocess.run(args, cwd="/", stdin=stream, timeout=600)
+    finally:
+        if minted_lease:
+            with suppress(OSError):
+                os.unlink(minted_lease)
     if result.returncode == core.SPACE_EXIT:
         raise ValueError("The unified core couldn’t finish because the system disk ran out of space or reached "
                          "its quota. Check available space, then run setup again.")
