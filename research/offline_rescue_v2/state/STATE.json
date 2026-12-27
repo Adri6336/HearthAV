@@ -2,16 +2,38 @@
   "program": "HearthRescue v2 (Session 12)",
   "subtitle": "Forensic-First, Live-Instantiated Cross-View, Tri-Domain Thermal & Battery-Optimal Offline Rescue",
   "status": "RUNNING",
-  "current_phase": "Phase 0 \u00b7 Toolkit Bootup & Falsifiable Hypotheses",
-  "updated_at": "2026-12-27 19:08:21 UTC",
+  "current_phase": "Phase 2 \u00b7 Parallel Engineering (Streams A & B)",
+  "updated_at": "2026-12-27 19:12:34 UTC",
   "vm_lab": {
     "image": "hearthav-kvm-testvm:v1",
-    "runs": 0,
+    "runs": 1,
     "guest_kernel": "6.8.0-163-generic"
   },
   "kpis": {
-    "baseline": {},
-    "current": {}
+    "baseline": {
+      "str_pct": 10.0,
+      "btfr_pct": 6.25,
+      "cvr_pct": 0.0,
+      "ttfcf_s": 2532.85,
+      "beep_pct": 33.21,
+      "therm_pct": 50.0,
+      "sentinel_pct": 0.0,
+      "uiinj_frr_pct": 30.0,
+      "xview_pct": 0.0,
+      "overall_or_score_pct": 27.11
+    },
+    "current": {
+      "str_pct": 10.0,
+      "btfr_pct": 6.25,
+      "cvr_pct": 0.0,
+      "ttfcf_s": 2532.85,
+      "beep_pct": 33.21,
+      "therm_pct": 50.0,
+      "sentinel_pct": 0.0,
+      "uiinj_frr_pct": 30.0,
+      "xview_pct": 0.0,
+      "overall_or_score_pct": 27.11
+    }
   },
   "agents": [
     {
@@ -27,14 +49,20 @@
     "research_branches": [
       {
         "name": "research/offline-rescue-v2",
-        "sha": "9afd1d2",
-        "when": "11 minutes ago",
-        "subject": "Merge origin/main (offline_rescue_v1 research proposal) into main"
+        "sha": "0389456",
+        "when": "18 seconds ago",
+        "subject": "bench(orv2): merge frozen L1-L7 corpus & benchmark harness (research/orv2/corpus)"
+      },
+      {
+        "name": "research/orv2/corpus",
+        "sha": "fe346b1",
+        "when": "39 seconds ago",
+        "subject": "feat(orv2): add SHA-256-deduped L1-L7 rescue corpus & deterministic M0-M6 benchmark harness"
       },
       {
         "name": "research/process-inspector-v1",
         "sha": "8ca3e07",
-        "when": "11 minutes ago",
+        "when": "15 minutes ago",
         "subject": "feat(proc11): plug HearthProc v1 into CLI/GUI, add Luna XP screenshots & update READMEs"
       },
       {
@@ -50,7 +78,11 @@
         "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
       }
     ],
-    "commits_ahead_of_main": 0,
-    "recent_commits": []
+    "commits_ahead_of_main": 3,
+    "recent_commits": [
+      "0389456 (HEAD -> research/offline-rescue-v2) bench(orv2): merge frozen L1-L7 corpus & benchmark harness (research/orv2/corpus)",
+      "fe346b1 (research/orv2/corpus) feat(orv2): add SHA-256-deduped L1-L7 rescue corpus & deterministic M0-M6 benchmark harness",
+      "67a9167 (subagent-Corpus-and-Metrics-Scientist-self-41face53) chore(orv2): boot up Session 12 HearthRescue v2 toolkit, 46-cite lit review, metrics spec & H1-H12"
+    ]
   }
 }

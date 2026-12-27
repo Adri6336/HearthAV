@@ -1,34 +1,34 @@
 # HearthRescue v2 (Session 12) — Live Scientific Lab Notebook
 
-- **Updated:** 2026-12-27 19:08:21 UTC
+- **Updated:** 2026-12-27 19:12:34 UTC
 - **Status:** `RUNNING`
-- **Phase:** Phase 0 · Toolkit Bootup & Falsifiable Hypotheses
+- **Phase:** Phase 2 · Parallel Engineering (Streams A & B)
 - **Branch:** `research/offline-rescue-v2`
-- **KVM VM Runs:** 0
+- **KVM VM Runs:** 1
 
 ## Primary KPIs (Baseline vs Current)
 
 | KPI | Baseline (`M0`) | Current | Target |
 | :--- | :---: | :---: | :---: |
-| `str_pct` | `—` | **`—`** | `>= 99.0%` |
-| `btfr_pct` | `—` | **`—`** | `== 0.00%` |
-| `cvr_pct` | `—` | **`—`** | `>= 75.0%` |
-| `ttfcf_s` | `—` | **`—`** | `<= 15.0 s` |
-| `beep_pct` | `—` | **`—`** | `>= 96.0%` |
-| `therm_pct` | `—` | **`—`** | `== 100.0%` |
-| `sentinel_pct` | `—` | **`—`** | `== 100.0%` |
-| `uiinj_frr_pct` | `—` | **`—`** | `== 100.0%` |
-| `xview_pct` | `—` | **`—`** | `== 100.0%` |
-| `overall_or_score_pct` | `—` | **`—`** | `>= 99.0%` |
+| `str_pct` | `10.0` | **`10.0`** | `>= 99.0%` |
+| `btfr_pct` | `6.25` | **`6.25`** | `== 0.00%` |
+| `cvr_pct` | `0.0` | **`0.0`** | `>= 75.0%` |
+| `ttfcf_s` | `2532.85` | **`2532.85`** | `<= 15.0 s` |
+| `beep_pct` | `33.21` | **`33.21`** | `>= 96.0%` |
+| `therm_pct` | `50.0` | **`50.0`** | `== 100.0%` |
+| `sentinel_pct` | `0.0` | **`0.0`** | `== 100.0%` |
+| `uiinj_frr_pct` | `30.0` | **`30.0`** | `== 100.0%` |
+| `xview_pct` | `0.0` | **`0.0`** | `== 100.0%` |
+| `overall_or_score_pct` | `27.11` | **`27.11`** | `>= 99.0%` |
 
 ## Falsifiable Hypothesis Ledger
 
 | ID | Status | Title | Evidence Summary |
 | :---: | :---: | :--- | :--- |
-| **`H1`** | `PROPOSED` | Shipped Rescue baseline (M0) covers L1-L7 stealth threats and TTFCF <= 15s |  |
-| **`H2`** | `PROPOSED` | Eager ClamAV-first on unplugged DC battery (M1) stays within energy & thermal budgets |  |
-| **`H3`** | `PROPOSED` | Unanchored local dpkg bypass + bang-bang thermal (M2) is tamper-proof and smooth |  |
-| **`H4`** | `PROPOSED` | Unsanitized hwmon + offline_rescue_v1 T3 (1.2 C margin, +15% boost) (M3) is safe |  |
+| **`H1`** | `REJECTED` | Shipped Rescue baseline (M0) covers L1-L7 stealth threats and TTFCF <= 15s | KVM M0: STR=10.0% (4/40), TTFCF=2532.85s, CVR=0.0%, BTFR=6.25%, XVIEW=0.0%, Overall=27.11%. |
+| **`H2`** | `REJECTED` | Eager ClamAV-first on unplugged DC battery (M1) stays within energy & thermal budgets | KVM M1 DC: 75.25 Wh on 55 Wh battery, 86.0s HW throttle, NVMe 70.79 C (>60 C DC), BEEP=33.21%. |
+| **`H3`** | `REJECTED` | Unanchored local dpkg bypass + bang-bang thermal (M2) is tamper-proof and smooth | KVM M2: missed T17_FORGED_LOCAL_DPKG_MD5SUMS (+T18-T20, T37-T39), T1 steady var 8.80-8.99 C^2. |
+| **`H4`** | `REJECTED` | Unsanitized hwmon + offline_rescue_v1 T3 (1.2 C margin, +15% boost) (M3) is safe | KVM M3: SENT=18.8% (failed 65261.85 C, NaN/Inf, symlink, peripheral mouse), v1 T3 overshot 7.0s/5.5s. |
 | **`H5`** | `PROPOSED` | Tri-Domain HearthThermPower (H10b: 2.5 C margin, +8% boost) eliminates overshoot & protects battery |  |
 | **`H6`** | `PROPOSED` | Multi-distro anchored provenance (dpkg+APT+FDO, rpm SQLite, pacman mtree) blocks DB forgery |  |
 | **`H7`** | `PROPOSED` | 8-stage Forensic-First + single-pass I/O + lazy ClamAV-Last achieves STR>=99%, TTFCF<=15s & BEEP>=96% |  |
@@ -42,3 +42,4 @@
 
 | Cycle ID | Description | Overall % | STR % | BTFR % | CVR % | TTFCF s | BEEP % | THERM % | SENT % | UI/FRR % | XVIEW % |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `S12_C0_BASELINE` | KVM VM baseline M0-M3 (shipped Rescue, eager DC, unanchored dpkg+T1, unsanitized hwmon+v1 T3) | 27.11 | 10.0 | 6.25 | 0.0 | 2532.85 | 33.21 | 50.0 | 0.0 | 30.0 | 0.0 |

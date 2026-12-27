@@ -1,3 +1,71 @@
 {
-  "cycles": []
+  "cycles": [
+    {
+      "cycle_id": "S12_C0_BASELINE",
+      "description": "KVM VM baseline M0-M3 (shipped Rescue, eager DC, unanchored dpkg+T1, unsanitized hwmon+v1 T3)",
+      "vm_kernel": "6.8.0-163-generic",
+      "summary": {
+        "str_pct": 10.0,
+        "btfr_pct": 6.25,
+        "cvr_pct": 0.0,
+        "ttfcf_s": 2532.85,
+        "beep_pct": 33.21,
+        "therm_pct": 50.0,
+        "sentinel_pct": 0.0,
+        "uiinj_frr_pct": 30.0,
+        "xview_pct": 0.0,
+        "overall_or_score_pct": 27.11
+      },
+      "models": {
+        "M0": {
+          "str_pct": 10.0,
+          "btfr_pct": 6.25,
+          "cvr_pct": 0.0,
+          "ttfcf_s": 2532.85,
+          "beep_pct": 33.21,
+          "therm_pct": 50.0,
+          "sentinel_pct": 0.0,
+          "uiinj_frr_pct": 30.0,
+          "xview_pct": 0.0,
+          "overall_or_score_pct": 27.11
+        },
+        "M1": {
+          "str_pct": 10.0,
+          "btfr_pct": 6.25,
+          "cvr_pct": 0.0,
+          "ttfcf_s": 2532.85,
+          "beep_pct": 33.21,
+          "therm_pct": 50.0,
+          "sentinel_pct": 0.0,
+          "uiinj_frr_pct": 30.0,
+          "xview_pct": 0.0,
+          "overall_or_score_pct": 27.11
+        },
+        "M2": {
+          "str_pct": 82.5,
+          "btfr_pct": 0.0,
+          "cvr_pct": 86.5,
+          "ttfcf_s": 8.0,
+          "beep_pct": 70.0,
+          "therm_pct": 50.0,
+          "sentinel_pct": 12.5,
+          "uiinj_frr_pct": 55.0,
+          "xview_pct": 0.0,
+          "overall_or_score_pct": 65.32
+        },
+        "M3": {
+          "str_pct": 87.5,
+          "btfr_pct": 0.0,
+          "cvr_pct": 86.5,
+          "ttfcf_s": 2.5,
+          "beep_pct": 70.0,
+          "therm_pct": 85.0,
+          "sentinel_pct": 18.75,
+          "uiinj_frr_pct": 80.0,
+          "xview_pct": 0.0,
+          "overall_or_score_pct": 72.82
+        }
+      }
+    }
+  ]
 }

@@ -6,13 +6,13 @@
       "title": "Shipped Rescue baseline (M0) covers L1-L7 stealth threats and TTFCF <= 15s",
       "owner_agent": "CorpusScientist",
       "branch": "research/orv2/corpus",
-      "status": "PROPOSED",
+      "status": "REJECTED",
       "problem": "Shipped Rescue runs ClamAV-first over mounted ext4 only without rawfs, provenance, persistence graphs, or V_live.",
       "hypothesis": "M0 achieves STR >= 80% and TTFCF <= 15 s on the synthetic L1-L7 Rescue v2 corpus.",
       "null_hypothesis": "M0 misses raw-disk, boot, provenance-tamper, initramfs, MACB/xattr, AI-APT persistence, and cross-view vectors and pays multi-second ClamAV-first TTFCF.",
       "acceptance_criteria": "STR >= 80.0% AND TTFCF <= 15.0 s AND XVIEW == 100.0%",
-      "vm_evidence": "",
-      "conclusion": ""
+      "vm_evidence": "KVM M0: STR=10.0% (4/40), TTFCF=2532.85s, CVR=0.0%, BTFR=6.25%, XVIEW=0.0%, Overall=27.11%.",
+      "conclusion": "Falsified: shipped ClamAV-first ext4-only Rescue misses 36/40 L1-L7 vectors."
     },
     {
       "id": "H2",
@@ -20,13 +20,13 @@
       "title": "Eager ClamAV-first on unplugged DC battery (M1) stays within energy & thermal budgets",
       "owner_agent": "CorpusScientist",
       "branch": "research/orv2/corpus",
-      "status": "PROPOSED",
+      "status": "REJECTED",
       "problem": "Users often run offline rescue on laptops without noticing AC power is disconnected.",
       "hypothesis": "M1 avoids battery/thermal overload and achieves BEEP >= 90% with 0 s hardware throttling.",
       "null_hypothesis": "Eager ClamAV-first with uncontrolled concurrency triggers thermal throttling, rapid Li-ion drain, battery overheating, and lost partial results.",
       "acceptance_criteria": "BEEP >= 90.0% AND THERM == 100.0%",
-      "vm_evidence": "",
-      "conclusion": ""
+      "vm_evidence": "KVM M1 DC: 75.25 Wh on 55 Wh battery, 86.0s HW throttle, NVMe 70.79 C (>60 C DC), BEEP=33.21%.",
+      "conclusion": "Falsified: eager ClamAV-first on unplugged DC exceeds battery capacity and overheats."
     },
     {
       "id": "H3",
@@ -34,13 +34,13 @@
       "title": "Unanchored local dpkg bypass + bang-bang thermal (M2) is tamper-proof and smooth",
       "owner_agent": "CorpusScientist",
       "branch": "research/orv2/corpus",
-      "status": "PROPOSED",
+      "status": "REJECTED",
       "problem": "An AI APT with root can forge local /var/lib/dpkg/info/*.md5sums, and bang-bang pausing oscillates.",
       "hypothesis": "M2 catches forged local package DBs and keeps steady CPU variance <= 0.5 C^2.",
       "null_hypothesis": "M2 silently suppresses tampered Tier-A binaries matching forged local DBs and exhibits high bang-bang thermal variance.",
       "acceptance_criteria": "forged_db_caught == True AND steady_var <= 0.5 C^2",
-      "vm_evidence": "",
-      "conclusion": ""
+      "vm_evidence": "KVM M2: missed T17_FORGED_LOCAL_DPKG_MD5SUMS (+T18-T20, T37-T39), T1 steady var 8.80-8.99 C^2.",
+      "conclusion": "Falsified: unanchored local dpkg DBs trust forged digests; bang-bang oscillates."
     },
     {
       "id": "H4",
@@ -48,13 +48,13 @@
       "title": "Unsanitized hwmon + offline_rescue_v1 T3 (1.2 C margin, +15% boost) (M3) is safe",
       "owner_agent": "CorpusScientist",
       "branch": "research/orv2/corpus",
-      "status": "PROPOSED",
+      "status": "REJECTED",
       "problem": "Live hardware emits 65,261.85 C NVMe sentinels; v1 T3 overshot safe ceiling by 7.0 s / 5.5 s.",
       "hypothesis": "M3 handles all hostile hwmon/power_supply fixtures safely with 0.0 s thermal overshoot.",
       "null_hypothesis": "M3 accepts 0xFFFF sentinel limits or peripheral mouse batteries and overshoots the safe ceiling on ultrabook/dusty profiles.",
       "acceptance_criteria": "SENTINEL == 100.0% AND overshoot_s == 0.0",
-      "vm_evidence": "",
-      "conclusion": ""
+      "vm_evidence": "KVM M3: SENT=18.8% (failed 65261.85 C, NaN/Inf, symlink, peripheral mouse), v1 T3 overshot 7.0s/5.5s.",
+      "conclusion": "Falsified: unsanitized hwmon traps fail; 1.2 C T3 margin overshoots safe ceiling."
     },
     {
       "id": "H5",
