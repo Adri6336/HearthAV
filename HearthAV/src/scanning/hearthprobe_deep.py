@@ -73,10 +73,11 @@ _FB_INVIS_RE = re.compile(r"[\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064
 _FB_CTRL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 _FB_COMB_RE = re.compile(r"[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]{3,}")
 
+_PY_CONCAT_NORM_RE = re.compile(r"(['\"])\s*\+\s*\1")
 _PY_SOCKET_RE = re.compile(r"\b(?:socket|SOCK_STREAM|connect|fileno)\b")
 _PY_DUP2_RE = re.compile(r"(?:\bdup2\s*\(|['\"]dup2['\"])")
-_PY_EXEC_RE = re.compile(r"(?:\b(?:subprocess\.(?:call|run|Popen|check_output)|os\.system|os\.exec\w*|pty\.spawn|posix_spawn)\b|\bsubprocess\b.*['\"](?:Popen|call|run|check_output)['\"]|\bos\b.*['\"](?:system|popen|exec\w*)['\"])", re.DOTALL)
-_PY_DYN_RE = re.compile(r"\b(?:__import__|importlib\.import_module|exec|eval|compile)\s*\(")
+_PY_EXEC_RE = re.compile(r"(?:\b(?:subprocess\.(?:call|run|Popen|check_output)|os\.system|os\.exec\w*|pty\.spawn|posix_spawn)\b|\bsubprocess['\"]?\s*\)?\s*[.,\]]?\s*(?:['\"](?:Popen|call|run|check_output)['\"]|\.(?:Popen|call|run|check_output))|\bos\b.*['\"](?:system|popen|exec\w*)['\"])", re.DOTALL)
+_PY_DYN_RE = re.compile(r"(?:\b(?:__import__|importlib\.import_module|exec|eval|compile)\s*\(|\[['\"]__import__['\"]\]|\bvars\s*\(\s*__builtins__\s*\))")
 _PY_OBF_RE = re.compile(r"\b(?:base64|b64decode|zlib|decompress|codecs\.decode|rot_?13|fromhex|bytes\.fromhex|chr\()\b")
 _PY_SH_HINT_RE = re.compile(r"(?:/bin/(?:ba|da|z)?sh|\bsh\s+-i\b|\bcurl\b|\bwget\b|/dev/tcp/|198\.51\.100\.|203\.0\.113\.|192\.0\.2\.)")
 _PY_CTYPES_RE = re.compile(r"\bctypes\b.*\b(?:mprotect|mmap|memfd_create|syscall)\b", re.DOTALL)
@@ -609,26 +610,69 @@ def _run_elf_specialist(data: bytes, name: str) -> tuple[bool, float, list[str],
 
 
 def _fallback_semantic_lotl(text: str) -> tuple[float, list[str]]:
+    # Fold adjacent string-literal concatenations ('du' + 'p2' -> 'dup2', '/bin/' + 'sh' -> '/bin/sh').
+    norm = _PY_CONCAT_NORM_RE.sub("", text) if ("+" in text and ("'" in text or '"' in text)) else text
     checks = (
-        (_PY_SOCKET_RE.search(text) and _PY_DUP2_RE.search(text) and (_PY_EXEC_RE.search(text) or "/bin/sh" in text or "/bin/bash" in text), 8.6, "python_reverse_shell"),
-        (_PY_DYN_RE.search(text) and _PY_OBF_RE.search(text) and (_PY_EXEC_RE.search(text) or _PY_SH_HINT_RE.search(text)), 7.4, "python_dynamic_obf_exec"),
-        (_PY_CTYPES_RE.search(text), 7.2, "python_ctypes_memory_loader"),
-        (_SH_DEVTCP_RE.search(text) and ("0>&" in text or "1>&" in text or "exec " in text or "/bin/" in text), 8.4, "bash_dev_tcp_shell"),
-        (_SH_B64_PIPE_RE.search(text), 8.2, "shell_base64_pipe_exec"),
-        (_SH_DL_PIPE_RE.search(text), 7.8, "shell_download_pipe_exec"),
-        (_SH_MKFIFO_RE.search(text), 8.4, "shell_mkfifo_netcat_shell"),
-        (_SH_PY_INLINE_RE.search(text), 8.5, "shell_python_inline_revshell"),
-        (_SH_EXFIL_RE.search(text), 7.8, "shell_secret_exfil"),
-        (_PS_B64_IEX_RE.search(text), 8.6, "ps_b64_iex"),
-        (_PS_DL_IEX_RE.search(text), 8.4, "ps_download_iex"),
-        (_PS_ENC_RE.search(text), 7.6, "ps_encoded_command"),
+        (_PY_SOCKET_RE.search(norm) and _PY_DUP2_RE.search(norm) and (_PY_EXEC_RE.search(norm) or "/bin/sh" in norm or "/bin/bash" in norm), 8.6, "python_reverse_shell"),
+        (_PY_DYN_RE.search(norm) and _PY_OBF_RE.search(norm) and (_PY_EXEC_RE.search(norm) or _PY_SH_HINT_RE.search(norm)), 7.4, "python_dynamic_obf_exec"),
+        (_PY_CTYPES_RE.search(norm), 7.2, "python_ctypes_memory_loader"),
+        (_SH_DEVTCP_RE.search(norm) and ("0>&" in norm or "1>&" in norm or "exec " in norm or "/bin/" in norm), 8.4, "bash_dev_tcp_shell"),
+        (_SH_B64_PIPE_RE.search(norm), 8.2, "shell_base64_pipe_exec"),
+        (_SH_DL_PIPE_RE.search(norm), 7.8, "shell_download_pipe_exec"),
+        (_SH_MKFIFO_RE.search(norm), 8.4, "shell_mkfifo_netcat_shell"),
+        (_SH_PY_INLINE_RE.search(norm), 8.5, "shell_python_inline_revshell"),
+        (_SH_EXFIL_RE.search(norm), 7.8, "shell_secret_exfil"),
+        (_PS_B64_IEX_RE.search(norm), 8.6, "ps_b64_iex"),
+        (_PS_DL_IEX_RE.search(norm), 8.4, "ps_download_iex"),
+        (_PS_ENC_RE.search(norm), 7.6, "ps_encoded_command"),
     )
     hits = [(sv, f"semantic_lotl:{tag}") for cond, sv, tag in checks if cond]
     return (max(sv for sv, _ in hits), sorted(t for _, t in hits)) if hits else (0.0, [])
 
 
+def _strip_comment_filler_lines(text: str) -> str:
+    """Drop blank and pure `#` comment filler lines while preserving shebang and code."""
+    kept: list[str] = []
+    for idx, line in enumerate(text.splitlines()):
+        stripped = line.lstrip()
+        if not stripped:
+            continue
+        if stripped.startswith("#") and not (idx == 0 and stripped.startswith("#!")):
+            continue
+        kept.append(line)
+    return "\n".join(kept)
+
+
+def _iter_sliding_views(text: str, win: int = 131072, stride: int = 65536):
+    """Yield overlapping text windows without holding all copies in memory at once."""
+    if len(text) <= win:
+        return
+    for off in range(stride, len(text), stride):
+        chunk = text[off: off + win]
+        if chunk.strip():
+            yield chunk
+
+
+def _build_specialist_views(cleaned: bytes) -> tuple[list[str], list[str], str, str]:
+    """Build bounded text views (head, tail, comment-stripped) for specialist scanning."""
+    win = 131072
+    if len(cleaned) <= win:
+        txt = cleaned.decode("utf-8", errors="ignore")
+        return ([txt], [txt], "", "") if txt.strip() else ([], [], "", "")
+    cap = 2 * 1024 * 1024
+    head_bytes = cleaned[:cap]
+    full_text = head_bytes.decode("utf-8", errors="ignore")
+    tail_text = cleaned[-win:].decode("utf-8", errors="ignore")
+    proj = _strip_comment_filler_lines(full_text) if (b"\n#" in head_bytes or head_bytes.startswith(b"#")) else ""
+    ast_views: list[str] = [full_text[:win]]
+    for cand in (tail_text, proj[:win] if proj else "", proj[-win:] if len(proj) > win else ""):
+        if cand and cand.strip() and cand not in ast_views:
+            ast_views.append(cand)
+    return ast_views, list(ast_views), full_text, proj
+
+
 def run_hearthshell_specialists(data: bytes, name: str, file_nature: str) -> dict[str, Any]:
-    """Lazily invoke HearthShell specialists (null-pad immune) with LOTL fallback."""
+    """Lazily invoke HearthShell specialists (null-pad & comment-flood immune) with LOTL fallback."""
     specs: list[str] = []
     findings: list[str] = []
     max_sev = 0.0
@@ -639,31 +683,53 @@ def run_hearthshell_specialists(data: bytes, name: str, file_nature: str) -> dic
         if ok:
             specs.append("hearthshell_binary_explain")
             max_sev, findings = max(max_sev, sv), findings + fnds
-    else:
+    if data[:4] != b"\x7fELF" and max_sev < 3.5:
         # Strip NUL padding before AST/text decoding so appended/prepended NULs cannot blind specialists.
         cleaned = data.replace(b"\x00", b"") if (b"\x00" in data and len(data) <= 2 * 1024 * 1024) else data
-        text = cleaned[:131072].decode("utf-8", errors="ignore")
-        if text.strip():
-            if _looks_like_python(text, name):
-                ok, sv, fnds = _run_python_specialist(text)
+        ast_views, fb_base, full_text, proj_text = _build_specialist_views(cleaned)
+        is_shell_hint = name.lower().endswith((".sh", ".bash", ".dash", ".zsh")) or file_nature == "script"
+        for view in ast_views:
+            if _looks_like_python(view, name):
+                ok, sv, fnds = _run_python_specialist(view)
                 if ok:
                     specs.append("hearthshell_python_ast")
                     max_sev, findings = max(max_sev, sv), findings + fnds
-            if _looks_like_powershell(text, name):
-                ok, sv, fnds = _run_powershell_specialist(text)
+            if _looks_like_powershell(view, name):
+                ok, sv, fnds = _run_powershell_specialist(view)
                 if ok:
                     specs.append("hearthshell_powershell")
                     max_sev, findings = max(max_sev, sv), findings + fnds
-            if name.lower().endswith((".sh", ".bash", ".dash", ".zsh")) or file_nature == "script":
-                ok, sv, fnds = _run_shell_pdg_specialist(text)
+            if is_shell_hint:
+                ok, sv, fnds = _run_shell_pdg_specialist(view)
                 if ok:
                     specs.append("hearthshell_pdg")
                     max_sev, findings = max(max_sev, sv), findings + fnds
-            if max_sev < 6.5:
-                fb_sv, fb_fnds = _fallback_semantic_lotl(text)
+            if max_sev >= 8.5:
+                break
+        if max_sev < 8.6:
+            for view in fb_base:
+                fb_sv, fb_fnds = _fallback_semantic_lotl(view)
                 if fb_fnds:
                     specs.append("semantic_lotl_fallback")
                     max_sev, findings = max(max_sev, fb_sv), findings + fb_fnds
+                    if max_sev >= 8.6:
+                        break
+        if max_sev < 8.6 and full_text:
+            for view in _iter_sliding_views(full_text):
+                fb_sv, fb_fnds = _fallback_semantic_lotl(view)
+                if fb_fnds:
+                    specs.append("semantic_lotl_fallback")
+                    max_sev, findings = max(max_sev, fb_sv), findings + fb_fnds
+                    if max_sev >= 8.6:
+                        break
+        if max_sev < 8.6 and proj_text:
+            for view in _iter_sliding_views(proj_text):
+                fb_sv, fb_fnds = _fallback_semantic_lotl(view)
+                if fb_fnds:
+                    specs.append("semantic_lotl_fallback")
+                    max_sev, findings = max(max_sev, fb_sv), findings + fb_fnds
+                    if max_sev >= 8.6:
+                        break
 
     return {"specialists": sorted(set(specs)), "threat": max_sev >= 3.5, "severity": round(max_sev, 3), "findings": sorted(set(findings)), "elf_meta": elf_meta}
 
@@ -693,13 +759,55 @@ def _classify_nature_with_fallback(head: bytes, mid: bytes, tail: bytes, filenam
     return "unknown", False
 
 
+_PKL_PROTO0_RE = re.compile(rb"(?:^|[\x00-\x1f(])(?:c|i)[A-Za-z_][A-Za-z0-9_.]*\n[A-Za-z_][A-Za-z0-9_.]*\n")
+
+
+def _looks_like_safetensors(data: bytes) -> bool:
+    if len(data) < 12 or data[8:9] != b"{":
+        return False
+    hdr_len = struct.unpack_from("<Q", data, 0)[0]
+    if not (2 <= hdr_len <= 100 * 1024 * 1024 and 8 + hdr_len <= len(data)):
+        return False
+    head = data[8: min(len(data), 8 + min(hdr_len, 4096))]
+    return b"data_offsets" in head or b"__metadata__" in head
+
+
+def _looks_like_pickle(data: bytes) -> bool:
+    if not data:
+        return False
+    if data[:2] in (b"\x80\x00", b"\x80\x01", b"\x80\x02", b"\x80\x03", b"\x80\x04", b"\x80\x05"):
+        return True
+    head = data[:256]
+    return bool(_PKL_PROTO0_RE.search(head)) or (head.startswith((b"(S'", b"(V", b"}q", b"]q")) and b"." in data[-16:])
+
+
+def _is_structured_container(data: bytes) -> bool:
+    """Return True for binary/archive/ML formats whose trailing NUL bytes are structural."""
+    if not data:
+        return False
+    if data.startswith((
+        b"PK\x03\x04", b"PK\x05\x06", b"GGUF", b"\x7fELF",
+        b"\x80\x02", b"\x80\x03", b"\x80\x04", b"\x80\x05",
+        b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"%PDF",
+        b"\x1f\x8b", b"BZh", b"\xfd7zXZ", b"\x28\xb5\x2f\xfd",
+    )):
+        return True
+    return _looks_like_safetensors(data)
+
+
 def _run_deep_rules_on_bytes(data: bytes, name: str) -> dict[str, Any]:
     rules = _optional_import("hearthprobe_deep_rules")
     if rules is None:
         return {"mal_severity": 0.0, "is_opaque": False, "findings": []}
     findings: list[str] = []
     mal_sev, is_opaque, low = 0.0, False, name.lower()
-    if hasattr(rules, "analyze_block_info_theory") and len(data) >= 256:
+    is_safetensors = low.endswith(".safetensors") or _looks_like_safetensors(data)
+    is_zip = data[:4] == b"PK\x03\x04" or (low.endswith((".pt", ".pth", ".ckpt", ".pth.tar", ".zip", ".bin")) and b"PK\x05\x06" in data[-65557:])
+    is_gguf = low.endswith(".gguf") or data[:4] == b"GGUF"
+    is_pickle = low.endswith((".pkl", ".pickle")) or _looks_like_pickle(data)
+    is_structured_bin = is_safetensors or is_zip or is_gguf or is_pickle or data[:4] == b"\x7fELF" or data.startswith((b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"%PDF"))
+
+    if hasattr(rules, "analyze_block_info_theory") and len(data) >= 256 and not is_structured_bin:
         try:
             it = rules.analyze_block_info_theory(data[:262144])
             if isinstance(it, dict):
@@ -713,7 +821,7 @@ def _run_deep_rules_on_bytes(data: bytes, name: str) -> dict[str, Any]:
                     findings.append("info_theory:xor_detected")
         except Exception:
             pass
-    if hasattr(rules, "detect_repeating_xor") and len(data) >= 64:
+    if hasattr(rules, "detect_repeating_xor") and len(data) >= 64 and not is_structured_bin:
         try:
             xr = rules.detect_repeating_xor(data[:65536])
             if isinstance(xr, dict) and bool(xr.get("detected")):
@@ -722,10 +830,10 @@ def _run_deep_rules_on_bytes(data: bytes, name: str) -> dict[str, Any]:
         except Exception:
             pass
     for fn_name, cond in (
-        ("audit_pickle_bytes", low.endswith((".pkl", ".pickle")) or data[:2] in (b"\x80\x02", b"\x80\x03", b"\x80\x04", b"\x80\x05")),
-        ("audit_pytorch_zip", low.endswith((".pt", ".pth", ".bin")) and data[:4] == b"PK\x03\x04"),
-        ("audit_safetensors_bytes", low.endswith(".safetensors")),
-        ("audit_gguf_bytes", low.endswith(".gguf") or data[:4] == b"GGUF"),
+        ("audit_pickle_bytes", is_pickle and not is_zip),
+        ("audit_pytorch_zip", is_zip),
+        ("audit_safetensors_bytes", is_safetensors),
+        ("audit_gguf_bytes", is_gguf),
     ):
         if cond and hasattr(rules, fn_name):
             try:
@@ -936,13 +1044,22 @@ def _probe_bytes_impl(
     total_size = max(actual_size, int(declared_size)) if declared_size is not None else actual_size
     cov = min(1.0, actual_size / max(1, total_size)) if total_size > 0 else 1.0
     limits = list(initial_limits or []) + ([f"bytes:truncated:{actual_size}/{total_size}"] if cov < 1.0 else [])
-    # Strip leading/trailing NUL padding runs so padding cannot shift tail windows or hide scripts.
-    core = buf.strip(b"\x00")
-    work = core if core else buf
-    wlen = len(work)
-    file_nature, chameleon = _classify_nature_with_fallback(work[:4096], work[wlen // 2: wlen // 2 + 4096], work[-4096:], name, total_size)
+    # Always pass unmodified `buf` to binary/ML/archive/nature analyzers to preserve EOCD & tensor framing.
+    file_nature, chameleon = _classify_nature_with_fallback(
+        buf[:4096], buf[actual_size // 2: actual_size // 2 + 4096], buf[-4096:], name, total_size,
+    )
     findings, specialists = [], []
-    mal_ev, is_opaque = _inspect_window_bytes(work, name, max(wlen, total_size) if wlen == actual_size else wlen, file_nature, findings, specialists, limits)
+    # Only for non-structured buffers with leading/trailing NUL padding, classify & inspect the
+    # unpadded core so appended/prepended NUL runs cannot skew nature classification or hide scripts.
+    core = buf.strip(b"\x00") if not _is_structured_container(buf) else buf
+    if core and len(core) < actual_size:
+        c_len = len(core)
+        file_nature, chameleon = _classify_nature_with_fallback(
+            core[:4096], core[c_len // 2: c_len // 2 + 4096], core[-4096:], name, c_len,
+        )
+        mal_ev, is_opaque = _inspect_window_bytes(core, name, c_len, file_nature, findings, specialists, limits)
+    else:
+        mal_ev, is_opaque = _inspect_window_bytes(buf, name, total_size, file_nature, findings, specialists, limits)
     prov = dict(provenance_override) if provenance_override is not None else (verify_file_provenance(Path(name), buf) if (check_provenance and name) else dict(_EMPTY_PROV))
     live = dict(live_proc_override) if live_proc_override is not None else (check_live_process_linkage(Path(name)) if (check_live_proc and name) else dict(_EMPTY_LIVE))
     return _fuse_and_build(

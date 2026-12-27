@@ -2,11 +2,11 @@
   "program": "HearthProbe Deep v1 (Session 13)",
   "subtitle": "Size-Invariant Streaming, Info-Theory, AI/ML Supply-Chain, Subjective Logic & VoI Deep File Probe",
   "status": "RUNNING",
-  "current_phase": "Phase 2 \u00b7 Parallel Streams A, B & C Implementation",
-  "updated_at": "2026-12-27 20:24:09 UTC",
+  "current_phase": "Phase 3 \u00b7 Independent Read-Only Red-Team Audits",
+  "updated_at": "2026-12-27 20:37:13 UTC",
   "vm_lab": {
     "image": "hearthav-kvm-testvm:v1",
-    "runs": 3,
+    "runs": 6,
     "guest_kernel": "6.8.0-163-generic"
   },
   "kpis": {
@@ -24,17 +24,17 @@
       "overall_hpd_score_pct": 46.33
     },
     "current": {
-      "der_pct": 25.0,
+      "der_pct": 100.0,
       "xor_btfr_pct": 0.0,
-      "nat_acc_pct": 50.0,
-      "loc_err_kib": 524288.0,
+      "nat_acc_pct": 95.24,
+      "loc_err_kib": 0.01,
       "mono_viol": 0,
-      "frr_pct": 100.0,
-      "diss_auc": 0.5,
-      "voi_beep_pct": 8.33,
-      "rq_uiinj_pct": 50.0,
-      "zreg_parity_pct": 75.0,
-      "overall_hpd_score_pct": 46.33
+      "frr_pct": 0.0,
+      "diss_auc": 1.0,
+      "voi_beep_pct": 100.0,
+      "rq_uiinj_pct": 100.0,
+      "zreg_parity_pct": 90.0,
+      "overall_hpd_score_pct": 98.52
     }
   },
   "agents": [
@@ -51,26 +51,50 @@
     "research_branches": [
       {
         "name": "research/hearthprobe-deep-v1",
-        "sha": "4487df8",
-        "when": "67 seconds ago",
-        "subject": "feat(hpd1): merge SHA-256-deduplicated 202-item corpus and M0-M6 benchmark runner"
+        "sha": "6ffc35d",
+        "when": "2 minutes ago",
+        "subject": "fix(hpd1): resolve M5 integration defects (DER=100%, XOR_BTFR=0%, MONO=0, LOC=0.01KiB, OVERALL=99.52%)"
+      },
+      {
+        "name": "research/hpd1/redteam",
+        "sha": "6ffc35d",
+        "when": "2 minutes ago",
+        "subject": "fix(hpd1): resolve M5 integration defects (DER=100%, XOR_BTFR=0%, MONO=0, LOC=0.01KiB, OVERALL=99.52%)"
+      },
+      {
+        "name": "research/hpd1/stream-a",
+        "sha": "f829f46",
+        "when": "7 minutes ago",
+        "subject": "HearthProbe Deep v1 Stream A: streaming PELT/Haar/e-detector and pure info-theory/ML/UX rules"
+      },
+      {
+        "name": "research/hpd1/stream-b",
+        "sha": "d7a417f",
+        "when": "8 minutes ago",
+        "subject": "feat(scanning): add HearthProbe Deep v1 fusion orchestrator (Stream B)"
+      },
+      {
+        "name": "research/hpd1/stream-c",
+        "sha": "1d80d20",
+        "when": "8 minutes ago",
+        "subject": "HearthProbe Deep v1 (Stream C): Mesh VoI, Rust mirror, CLI, UX & shipping"
       },
       {
         "name": "research/hpd1/corpus",
         "sha": "9aed7e3",
-        "when": "83 seconds ago",
+        "when": "14 minutes ago",
         "subject": "feat(hpd1): add canonical deep corpus, contract, and M0-M6 benchmark harness"
       },
       {
         "name": "research/offline-rescue-v2",
         "sha": "77cf728",
-        "when": "19 minutes ago",
+        "when": "32 minutes ago",
         "subject": "chore(docs): refresh test_source_bundle line ref after lzma/tarfile imports"
       },
       {
         "name": "research/process-inspector-v1",
         "sha": "8ca3e07",
-        "when": "87 minutes ago",
+        "when": "2 hours ago",
         "subject": "feat(proc11): plug HearthProc v1 into CLI/GUI, add Luna XP screenshots & update READMEs"
       },
       {
@@ -86,9 +110,17 @@
         "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
       }
     ],
-    "commits_ahead_of_main": 3,
+    "commits_ahead_of_main": 11,
     "recent_commits": [
-      "4487df8 (HEAD -> research/hearthprobe-deep-v1) feat(hpd1): merge SHA-256-deduplicated 202-item corpus and M0-M6 benchmark runner",
+      "6ffc35d (HEAD -> research/hearthprobe-deep-v1, subagent-Independent-Red-Team-Auditor-self-5d8649fb, research/hpd1/redteam) fix(hpd1): resolve M5 integration defects (DER=100%, XOR_BTFR=0%, MONO=0, LOC=0.01KiB, OVERALL=99.52%)",
+      "7fc1cd6 feat(hpd1): merge Stream C (HearthMesh DeepProbe VoI, Rust mirror, CLI, GTK UX & shipping)",
+      "a3a183d feat(hpd1): merge Stream B (hearthprobe_deep fusion orchestrator & tests)",
+      "17edec5 feat(hpd1): merge Stream A (hearthprobe_deep_stream, hearthprobe_deep_rules & tests)",
+      "f829f46 (research/hpd1/stream-a) HearthProbe Deep v1 Stream A: streaming PELT/Haar/e-detector and pure info-theory/ML/UX rules",
+      "d7a417f (research/hpd1/stream-b) feat(scanning): add HearthProbe Deep v1 fusion orchestrator (Stream B)",
+      "1d80d20 (research/hpd1/stream-c) HearthProbe Deep v1 (Stream C): Mesh VoI, Rust mirror, CLI, UX & shipping",
+      "5ee986f (subagent-Stream-C-Mesh-Rust-UX-Shipping-Engineer-self-a93b9a24, subagent-Stream-B-Fusion-Orchestrator-Engineer-self-21cb2fa8, subagent-Stream-A-InfoTheory-Streaming-Engineer-self-679a0144) bench(hpd1): record S13_C0_BASELINE in KVM VM (M0=46.33%, M1=48.00%, M2=50.70%) and reject H1-H4",
+      "4487df8 feat(hpd1): merge SHA-256-deduplicated 202-item corpus and M0-M6 benchmark runner",
       "9aed7e3 (research/hpd1/corpus) feat(hpd1): add canonical deep corpus, contract, and M0-M6 benchmark harness",
       "fbc02be (subagent-Corpus-and-Metrics-Scientist-self-8fad6de2) chore(hpd1): boot up Session 13 HearthProbe Deep v1 scientific toolkit & H1-H14"
     ]
