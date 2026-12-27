@@ -133,7 +133,8 @@ def build(dest, headers=None, core=None, iso=None):
             shutil.copyfile(BOOT / "premount.py", scanner / "premount.py")
             shutil.copyfile(BOOT / "reference.json", scanner / "reference.json")
 
-        shutil.copyfile(_source_path("offline_report.py"), lib / "offline_report.py")
+        for name in ("offline_report.py", "crossview_snap.py", "tpm2_lsk.py"):
+            shutil.copyfile(_source_path(name), lib / name)
         for name in ("host.py", "rescue-options"):
             shutil.copyfile(BOOT / name, lib / name)
         for source in lib.rglob("*.py"):

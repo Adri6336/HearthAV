@@ -121,6 +121,26 @@
       "reason": "Unit test validates live-to-offline snapshot compatibility against the reference reader."
     },
     {
+      "source": "HearthAV/tests/offline_rescue/test_rescue_power_therm.py",
+      "target": "research/offline_rescue_v2",
+      "reason": "Unit test evaluates HearthThermPower H10b governor against Session 12 telemetry fuzz and thermal profile fixtures."
+    },
+    {
+      "source": "HearthAV/tests/offline_rescue/test_rescue_provenance.py",
+      "target": "research/offline_rescue_v2",
+      "reason": "Unit test evaluates multi-distro provenance oracle against Session 12 corpus fixtures."
+    },
+    {
+      "source": "HearthAV/tests/offline_rescue/test_rescue_pipeline.py",
+      "target": "research/offline_rescue_v2",
+      "reason": "Unit test evaluates 8-stage Forensic-First pipeline against Session 12 corpus fixtures."
+    },
+    {
+      "source": "HearthAV/tests/offline_rescue/test_rescue_v2_integration.py",
+      "target": "research/offline_rescue_v2/corpus/rescue_v2_corpus.json",
+      "reason": "Integration test validates offline_report.sanitize_untrusted_text against Session 12 UI spoof corpus payloads."
+    },
+    {
       "source": "HearthAV/src/offline_rescue/crossview_snap.py",
       "target": "research/old/offline_boot/blue/hearthboot_crossview.py",
       "reason": "Module docstring cites the cross-view reference verifier specification (not imported at runtime)."
@@ -549,6 +569,9 @@
         "offline_report",
         "recovery",
         "rescue_iso",
+        "rescue_pipeline",
+        "rescue_power_therm",
+        "rescue_provenance",
         "tpm2_lsk"
       ],
       "rust_crates": [

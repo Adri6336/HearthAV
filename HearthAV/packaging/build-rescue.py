@@ -54,8 +54,20 @@ def stage(target, definitions, core=None):
     app = target / "app"
     for folder in (app, target / "assets", target / "db"):
         folder.mkdir()
-    for name in (*companion.RUNTIME, "offline_report.py", "alloy.py", "voices.py", "desktop_choices.py"):
+    for name in (*companion.RUNTIME, "offline_report.py", "crossview_snap.py", "tpm2_lsk.py",
+                 "alloy.py", "voices.py", "desktop_choices.py"):
         shutil.copyfile(_source_path(name), app / name)
+    if core:
+        for bin_name in ("hearthboot-guardian", "hearth-scan-worker"):
+            for cand in (Path(core) / "usr/lib/hearthav-core" / bin_name,
+                         Path(core) / "bin" / bin_name,
+                         Path(core) / bin_name):
+                if cand.is_file() and not cand.is_symlink():
+                    bin_dir = target / "bin"
+                    bin_dir.mkdir(exist_ok=True)
+                    shutil.copyfile(cand, bin_dir / bin_name)
+                    (bin_dir / bin_name).chmod(0o755)
+                    break
     boot = ROOT / "boot_rescue/offline_boot" if (ROOT / "boot_rescue/offline_boot").is_dir() else ROOT / "offline_boot"
     for name in ("premount.py", "reference.json"):
         shutil.copyfile(boot / name, app / name)

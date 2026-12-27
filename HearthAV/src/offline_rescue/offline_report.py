@@ -2,6 +2,7 @@
 """Data-only boundary between the early scanner, the host and the desktop."""
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -17,6 +18,45 @@ COUNTS = ("regular", "submitted", "bytes", "directories", "symlinks", "special",
 FORMAT = "hearthav-premount-v1"
 CORE_PROGRAMS = ("hearthd", "hearth-scan-worker")
 CORE_DIR = "root/usr/lib/hearthav-core/"
+FIRMWARE_BOUNDARY_NOTICE = (
+    "Epistemic boundary: Offline filesystem scanning cannot inspect motherboard SPI flash, "
+    "UEFI firmware implants (such as LoJax), ME/PSP firmware, or disk controller firmware. "
+    "No warnings in checked files means no known indicators were detected on disk—not proof "
+    "that firmware or hardware is free of compromise."
+)
+SCAN_MODES = ("full", "full_deep", "quick", "quick_forensic")
+V2_FIELDS = (
+    "scan_mode",
+    "forensics",
+    "crossview",
+    "provenance",
+    "thermal_power",
+    "epistemic_boundary",
+    "stage_timings",
+    "clamav_last",
+)
+_BIDI_CONTROLS = frozenset("\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+_WHITESPACE_CTRLS = frozenset("\n\r\t\x0b\x0c\u0085\u2028\u2029")
+_XML_ESCAPE_TABLE = str.maketrans({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;"})
+_ANSI_C1_RE = re.compile(
+    r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[PX^_][^\x1b]*(?:\x1b\\)?|[@-Z\\-_]?)"
+    r"|\x9b[0-?]*[ -/]*[@-~]?"
+    r"|\x9d[^\x07\x9c\x1b\x90\x98\x9b\x9d\x9e\x9f]*(?:\x07|\x9c)?"
+    r"|[\x90\x98\x9e\x9f][^\x9c\x1b\x90\x98\x9b\x9d\x9e\x9f]*\x9c?"
+)
+_ZALGO_RUN_RE = re.compile(
+    r"([\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]{2})"
+    r"[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]+"
+)
+_CTRL_STRIP_TABLE = {
+    **{cp: None for cp in range(0x00, 0x20)},
+    0x7F: None,
+    **{cp: None for cp in range(0x80, 0xA0)},
+    **{ord(ch): None for ch in _BIDI_CONTROLS},
+    **{cp: None for cp in range(0xD800, 0xE000)},
+    **{ord(ch): " " for ch in _WHITESPACE_CTRLS},
+}
+_HEX64_RE = re.compile(r"[a-f0-9]{64}")
 
 
 def system_sources(index):
@@ -65,6 +105,112 @@ def check(ok):
         raise ValueError("Invalid offline scan report")
 
 
+def _is_finite_number(val, lo=None, hi=None):
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        return False
+    if not math.isfinite(val):
+        return False
+    if lo is not None and val < lo:
+        return False
+    if hi is not None and val > hi:
+        return False
+    return True
+
+
+def _validate_str_list(items, max_items=256, max_len=512):
+    check(isinstance(items, list) and len(items) <= max_items)
+    for item in items:
+        check(isinstance(item, str) and len(item) <= max_len)
+
+
+def _validate_v2_sections(doc):
+    """Strictly validate optional HearthRescue v2 sections while preserving v1 compatibility."""
+    if "scan_mode" in doc:
+        check(isinstance(doc["scan_mode"], str) and doc["scan_mode"] in SCAN_MODES)
+    if "forensics" in doc:
+        forensics = doc["forensics"]
+        check(isinstance(forensics, dict) and len(forensics) <= 32)
+        if "stages_run" in forensics:
+            _validate_str_list(forensics["stages_run"], max_items=32, max_len=64)
+        if "stage_counts" in forensics:
+            sc = forensics["stage_counts"]
+            check(isinstance(sc, dict) and len(sc) <= 64)
+            for k, v in sc.items():
+                check(isinstance(k, str) and len(k) <= 64 and type(v) is int and 0 <= v < 2**63)
+        if "findings" in forensics:
+            findings = forensics["findings"]
+            check(isinstance(findings, list) and len(findings) <= 2048)
+            for item in findings:
+                check(isinstance(item, dict) and len(item) <= 16)
+                for key in ("stage", "severity", "path", "reason", "contrast"):
+                    if key in item:
+                        check(isinstance(item[key], str) and len(item[key]) <= 4096)
+    if "crossview" in doc:
+        cv = doc["crossview"]
+        check(isinstance(cv, dict) and len(cv) <= 24)
+        for key in ("status", "severity"):
+            if key in cv:
+                check(isinstance(cv[key], str) and len(cv[key]) <= 64)
+        for key in ("valid", "detected", "available"):
+            if key in cv:
+                check(type(cv[key]) is bool)
+        if "livesnap_sha256" in cv and cv["livesnap_sha256"] is not None:
+            check(isinstance(cv["livesnap_sha256"], str) and _HEX64_RE.fullmatch(cv["livesnap_sha256"]))
+        for key in ("reasons", "hidden_paths", "hash_lies"):
+            if key in cv:
+                _validate_str_list(cv[key], max_items=512, max_len=1024)
+    if "provenance" in doc:
+        prov = doc["provenance"]
+        check(isinstance(prov, dict) and len(prov) <= 24)
+        for key in ("status", "distro", "oracle"):
+            if key in prov:
+                check(isinstance(prov[key], str) and len(prov[key]) <= 128)
+        for key in ("verified_files", "skipped_clamav", "anomalies", "anchored"):
+            if key in prov:
+                check(type(prov[key]) is int and 0 <= prov[key] < 2**63)
+    if "thermal_power" in doc:
+        tp = doc["thermal_power"]
+        check(isinstance(tp, dict) and len(tp) <= 32)
+        for key in ("governor", "pause_reason", "recommended_mode", "battery_status"):
+            if key in tp and tp[key] is not None:
+                check(isinstance(tp[key], str) and len(tp[key]) <= 128)
+        for key in ("on_ac", "dimmed_backlight", "auto_checkpoint", "sensor_degraded"):
+            if key in tp and tp[key] is not None:
+                check(type(tp[key]) is bool)
+        for key in ("cpu_temp_c", "nvme_temp_c", "cpu_peak_c", "nvme_peak_c", "battery_temp_c",
+                    "battery_soc_pct", "est_minutes_remaining", "power_w"):
+            if key in tp and tp[key] is not None:
+                check(_is_finite_number(tp[key], -50.0, 20000.0))
+    if "epistemic_boundary" in doc:
+        eb = doc["epistemic_boundary"]
+        check(isinstance(eb, dict) and len(eb) <= 16)
+        if "firmware_boundary" in eb:
+            check(isinstance(eb["firmware_boundary"], str) and len(eb["firmware_boundary"]) <= 1024)
+        if "not_checked" in eb:
+            _validate_str_list(eb["not_checked"], max_items=128, max_len=256)
+        for key in ("partial_scan", "coverage_complete"):
+            if key in eb:
+                check(type(eb[key]) is bool)
+    if "stage_timings" in doc:
+        timings = doc["stage_timings"]
+        check(isinstance(timings, dict) and len(timings) <= 32)
+        for k, v in timings.items():
+            check(isinstance(k, str) and len(k) <= 64 and _is_finite_number(v, 0.0, 1e7))
+    if "clamav_last" in doc:
+        cl = doc["clamav_last"]
+        check(isinstance(cl, dict) and len(cl) <= 16)
+        if "workers" in cl:
+            check(type(cl["workers"]) is int and 0 <= cl["workers"] <= 6)
+        if "skipped_reason" in cl and cl["skipped_reason"] is not None:
+            check(isinstance(cl["skipped_reason"], str) and len(cl["skipped_reason"]) <= 128)
+        if "loaded_in_stages_0_to_6" in cl:
+            check(type(cl["loaded_in_stages_0_to_6"]) is bool)
+        for key in ("scheduled_count", "excluded_provenance", "excluded_flagged",
+                    "excluded_dedup", "excluded_oversize"):
+            if key in cl:
+                check(type(cl[key]) is int and 0 <= cl[key] < 2**63)
+
+
 def decode(raw, expected=None):
     check(len(raw) <= MAX_REPORT)
     doc = json.loads(raw)
@@ -74,6 +220,7 @@ def decode(raw, expected=None):
     check(doc.get("status") in ("complete", "failed", "cancelled", "skipped"))
     for key in ("device", "started_utc", "finished_utc", "message"):
         check(isinstance(doc.get(key), str) and len(doc[key]) <= 512)
+    _validate_v2_sections(doc)
     partial = doc.get("partial", False)
     check(type(partial) is bool)
     if partial:
@@ -114,10 +261,80 @@ def decode(raw, expected=None):
     return doc
 
 
+def _truncate_entity_safe(value, limit):
+    if len(value) <= limit:
+        return value
+    cut = value[:limit]
+    amp = cut.rfind("&")
+    if amp >= 0 and amp >= limit - 7 and cut.find(";", amp) < 0:
+        cut = cut[:amp]
+    return cut
+
+
+def sanitize_untrusted_text(value, limit=256, *, escape_markup=False, _control_char=None):
+    """Sanitize untrusted filenames/strings into safe single-line text in linear O(n) time.
+
+    Strips ANSI CSI/OSC/DCS sequences, C1 CSI (U+009B), BiDi overrides/isolates/marks,
+    C0/C1 controls (including NUL and whitespace controls), U+2028/U+2029/U+0085,
+    lone UTF-16 surrogates, and excessive combining Zalgo runs (>2). Optionally applies
+    XML/Pango entity escaping with entity-safe truncation.
+    """
+    if not isinstance(value, str):
+        value = str(value)
+    if limit <= 0:
+        return ""
+    cleaned = _ANSI_C1_RE.sub("", value)
+    if _control_char is None:
+        cleaned = cleaned.translate(_CTRL_STRIP_TABLE)
+    if not cleaned.isascii():
+        cleaned = _ZALGO_RUN_RE.sub(r"\1", cleaned)
+    out = []
+    out_len = 0
+    combining_run = 0
+    last_space = False
+    combining = unicodedata.combining
+    category = unicodedata.category
+    for ch in cleaned:
+        if out_len >= limit:
+            break
+        cp = ord(ch)
+        if _control_char is not None:
+            if ch in ("\u2028", "\u2029"):
+                ch = " "
+            elif category(ch).startswith("C") or ch in _BIDI_CONTROLS or 0xD800 <= cp <= 0xDFFF:
+                ch = _control_char
+                cp = ord(ch)
+        if ch == " ":
+            if _control_char is None and last_space:
+                continue
+            last_space = True
+            combining_run = 0
+            out.append(" ")
+            out_len += 1
+            continue
+        last_space = False
+        if cp >= 0x300 and combining(ch):
+            if combining_run >= 2:
+                continue
+            combining_run += 1
+        else:
+            combining_run = 0
+        if escape_markup and ch in "&<>\"'":
+            esc = ch.translate(_XML_ESCAPE_TABLE)
+            if out_len + len(esc) > limit:
+                break
+            out.append(esc)
+            out_len += len(esc)
+        else:
+            out.append(ch)
+            out_len += 1
+    result = "".join(out)
+    return _truncate_entity_safe(result, limit) if escape_markup else result[:limit]
+
+
 def text(value, limit=256):
     # Untrusted paths and detection strings never become GTK markup or terminal escapes.
-    return "".join(c if not unicodedata.category(c).startswith("C") else "?"
-                   for c in value[:limit]).replace("\u2028", " ").replace("\u2029", " ")
+    return sanitize_untrusted_text(value, limit=limit, escape_markup=False, _control_char="?")
 
 
 def verdict(doc):

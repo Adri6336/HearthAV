@@ -43,7 +43,7 @@ unused = tuple("kernel/" + name + "/" for name in (
     "drivers/staging/media", "drivers/staging/rtl8723bs", "drivers/staging/rtl8192e",
     "drivers/staging/vt6656", "drivers/vhost", "drivers/vfio", "drivers/hwtracing",
     "net", "fs/nfs", "fs/nfsd", "fs/smb", "fs/ceph", "fs/ocfs2", "fs/gfs2",
-    "fs/xfs", "fs/btrfs", "fs/bcachefs", "fs/f2fs", "fs/ntfs3",
+    "fs/bcachefs", "fs/f2fs", "fs/ntfs3",
 ))
 deps = dict(line.split(":", 1) for line in Path("modules.dep").read_text().splitlines())
 keep = {name for name in deps if not name.startswith(unused)}
