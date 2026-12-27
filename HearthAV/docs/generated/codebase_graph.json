@@ -2281,6 +2281,10 @@
         "help": "create, verify or recover a copy of an offline Documents snapshot"
       },
       {
+        "command": "processes",
+        "help": "inspect running processes on request with plain-English explanations and threat checks"
+      },
+      {
         "command": "quarantine",
         "help": "move one hash-verified file into private storage"
       },
@@ -2389,8 +2393,8 @@
       "mod_total": 162,
       "pub_cls_doc": 101,
       "pub_cls_total": 216,
-      "pub_fn_doc": 768,
-      "pub_fn_total": 2024
+      "pub_fn_doc": 769,
+      "pub_fn_total": 2025
     },
     "python_modules": 162,
     "python_tests": 142,
@@ -2407,7 +2411,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 505,
+    "root_import_pairs": 506,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -2514,6 +2518,7 @@
         "bash_drawer",
         "desktop",
         "desktop_appearance",
+        "desktop_processes",
         "desktop_review",
         "desktop_widgets",
         "notify",
@@ -3355,7 +3360,7 @@
         "voices",
         "web_reputation"
       ],
-      "loc": 1404,
+      "loc": 1406,
       "long_functions": [],
       "name": "desktop",
       "path": "HearthAV/src/desktop_ui/desktop.py",
@@ -3498,11 +3503,12 @@
         "desktop"
       ],
       "imports": [
+        "alloy",
         "desktop_widgets",
         "proc_inspect",
         "proc_inspect_rules"
       ],
-      "loc": 292,
+      "loc": 465,
       "long_functions": [],
       "name": "desktop_processes",
       "path": "HearthAV/src/desktop_ui/desktop_processes.py",
@@ -6870,12 +6876,12 @@
         "proc_inspect_rules",
         "proc_inspect_vocab"
       ],
-      "loc": 687,
+      "loc": 767,
       "long_functions": [],
       "name": "proc_inspect",
       "path": "HearthAV/src/monitoring/proc_inspect.py",
       "public_classes": 2,
-      "public_functions": 3,
+      "public_functions": 4,
       "rel": "src/monitoring/proc_inspect.py",
       "runtime_paths": [
         "/run/hearthd/control.sock"
@@ -9302,27 +9308,32 @@
         },
         {
           "kind": "deferred",
-          "line": 814,
-          "target": "src/audit_policy/audit_mcp.py"
+          "line": 769,
+          "target": "src/monitoring/proc_inspect.py"
         },
         {
           "kind": "deferred",
           "line": 819,
+          "target": "src/audit_policy/audit_mcp.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 824,
           "target": "src/audit_policy/preferences.py"
         },
         {
           "kind": "deferred",
-          "line": 853,
+          "line": 858,
           "target": "src/monitoring/monitor.py"
         },
         {
           "kind": "deferred",
-          "line": 857,
+          "line": 862,
           "target": "src/desktop_ui/desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 883,
+          "line": 888,
           "target": "src/monitoring/vault.py"
         }
       ],
@@ -10096,17 +10107,22 @@
       "references": [
         {
           "kind": "module",
-          "line": 22,
-          "target": "src/desktop_ui/desktop_widgets.py"
-        },
-        {
-          "kind": "module",
           "line": 23,
-          "target": "src/monitoring/proc_inspect.py"
+          "target": "src/desktop_ui/alloy.py"
         },
         {
           "kind": "module",
           "line": 24,
+          "target": "src/desktop_ui/desktop_widgets.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "src/monitoring/proc_inspect.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
           "target": "src/monitoring/proc_inspect_rules.py"
         }
       ],

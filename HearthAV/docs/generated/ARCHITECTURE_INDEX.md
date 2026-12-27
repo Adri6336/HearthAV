@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **162** (134,826 LOC) / **142** test suites |
+| Root Python Modules (non-test / test) | **162** (135,081 LOC) / **142** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (148,422 LOC across 210 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **116** `SEC(...)` hooks / **37** ABI static asserts |
 | Python `ctypes` FFI Bridges | **15** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **162/162** (100%) / **37.9%** / **52.7%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **162/162** (100%) / **38.0%** / **52.7%** |
 
 ## 3. Subsystem Context Graph
 
@@ -100,8 +100,8 @@ Modifying signatures, invariants, or file formats in these hubs ripples across t
 | Python | [`voices.py`](../../src/desktop_ui/voices.py) | **11** | `desktop_ux` | Desktop and setup audio. No audio dependencies in the scanner. |
 | Python | [`ledger.py`](../../src/audit_policy/ledger.py) | **10** | `audit_policy_integrity` | Transactional activity records. A hash chain makes accidental edits detectable. |
 | Python | [`self_identity.py`](../../src/audit_policy/self_identity.py) | **10** | `audit_policy_integrity` | Anchored self-identity, decoy inode verification, and scan-lease helpers. |
+| Python | [`alloy.py`](../../src/desktop_ui/alloy.py) | **9** | `desktop_ux` | Shared chrome for GTK 3 and the unprivileged installer. |
 | Python | [`core_alerts.py`](../../src/audit_policy/core_alerts.py) | **9** | `audit_policy_integrity` | Read redacted advisories and denial counters from the two optional services. |
-| Python | [`hearthshell_translate_rules.py`](../../src/hearthshell/hearthshell_translate_rules.py) | **9** | `bash_inspector` | HearthShell Pillar C effect constants, path/regex matchers, AST walkers, and effect IR model. |
 | Rust | [`hearth-policy`](../../core/crates/hearth-policy) | **7** | `unified_core_bpf` | A single typed policy for the desktop, simulator, BPF map projection and nft compiler. |
 | Rust | [`hearth-ipc`](../../core/crates/hearth-ipc) | **5** | `unified_core_bpf` | Bounded local messages. Credential checks precede parsing or descriptor use. |
 | Rust | [`hearth-abi`](../../core/crates/hearth-abi) | **4** | `unified_core_bpf` | Decode already normalized ring records or dev3 replay frames. All fields are |

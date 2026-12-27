@@ -1394,11 +1394,13 @@ class Window(
             Gtk.main_quit()
 
 
-def run(*, activity=False):
+def run(*, activity=False, processes=False):
     GLib.set_prgname("hearthav")
     window = Window()
     # Gtk.Stack ignores a selection while the requested child is hidden.
     window.show_all()
-    if activity:
+    if processes:
+        window.show_page("Processes")
+    elif activity:
         window.show_page("Activity")
     Gtk.main()

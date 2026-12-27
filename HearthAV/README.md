@@ -82,6 +82,10 @@ Open **Activity** and select a row. **Needs attention** counts unsilenced matche
 
 ![Investigate shows a review queue with example findings and local times](docs/images/HearthAV-Investigate.png)
 
+Open **Tools → Processes** (or run `hearthav gui --processes`) for **HearthProc v1**, an on-request (`0.0 J/hr` idle) plain-English process tree with `E0`–`E4` epistemic tiers, anti-masquerading, `io_uring`/AI-APT correlation, secret redaction, and an explicit *Not checked* proof drawer.
+
+![HearthProc v1 Processes view in the Luna XP theme flagging a kworker masquerade with plain-English contrastive reasoning and spatial context](docs/images/HearthAV-Processes.png)
+
 | Warning | What it means | What to do |
 | --- | --- | --- |
 | **Major intrusion alert** | Intrusion traps reached the major alert threshold (`deception.major`). Indexing and home scans can also read decoys. The score has no measured probability of compromise. | **Disconnect from the network immediately** and keep flagged files closed. Record the alert time, run a full scan (`hearthav scan ~`) and run an offline scan from [trusted recovery media](docs/guides/RECOVERY.md). Review Activity for separate signature and trap alerts, including any that predate the scan. Cannot be marked safe via MCP. |
@@ -244,6 +248,8 @@ hearthav vault
 hearthav restore ID_FROM_VAULT
 hearthav authority status
 hearthav authority migrate-ssh --dry-run
+hearthav processes --deep
+hearthav gui --processes
 hearth-ctl run --zone dev "$PWD" -- cargo test
 ~~~
 

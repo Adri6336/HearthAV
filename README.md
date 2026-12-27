@@ -102,6 +102,32 @@ Fileless Linux malware and AI-era implants often run directly from RAM (`memfd_c
 
 </details>
 
+### 3b. Explains every running process on request (`HearthProc v1`)
+When you want to know **what is actually running on your Linux PC right now**—without guessing from cryptic `comm` names or uploading telemetry to a cloud AI—open **Tools → Processes** in the desktop console (or run `hearthav processes --deep`):
+
+* **Strictly on-request & zero idle battery cost (`0.0 J/hr`):** Nothing polls in the background when the page is closed. A fast Pass-1 snapshot (`~66 ms` projected on 250 processes) shows the full parent→child process tree immediately, followed by an inode-deduplicated Pass-2 deep scan (`HearthMem v1` + `HearthProbe` + `HearthShell` Python AST).
+* **Plain-English 5-tier offline vocabulary:** Combines Linux 6.4–7.x kernel-thread and subprocess-role grammars, a curated local dictionary + `hs_atlas.bin` (`mmap`), an owner-only (`0600`, `O_NOFOLLOW`, self-healing) SQLite cache of local `systemd`/`D-Bus`/`.desktop`/`man`/`dpkg`/`pacman` metadata (`2.11 ms` warm load), and zero-execution structural synthesis for unseen software—tagged with explicit epistemic tiers **`E0`–`E4`**.
+* **Catches masquerading & AI-APT chains without false alarms:** Verifies real kernel identity (`Kthread:`, `pidfd`/TOCTOU pinning, case/NUL-safe `TASK_COMM_LEN=15` daemon spoofing, canonical `//`/traversal checks), `memfd:`/deleted executables, `LD_PRELOAD`/`LD_AUDIT`/`LD_LIBRARY_PATH`/`GCONV_PATH` hooks, unexpected `io_uring` rings, and sensitive-file + outbound-egress chains—while pairing package provenance beside static coincidences so routine OS updates stay calm (`◆ Review`) instead of screaming panic.
+* **Privacy-safe, non-reassuring & injection-proof:** Redacts CLI passwords, tokens, JWTs, URL credentials, JSON secrets, and env values (`0%` leakage); neutralizes Pango XML, BiDi overrides, ANSI escapes, and newline log-forging (`100%` `UIINJ`); and explicitly prints **"Not checked:"** whenever memory reads or kernel cross-view checks are limited.
+
+<p align="center">
+  <img src="HearthAV/docs/images/HearthAV-Processes.png" alt="HearthAV Processes window in the Luna XP theme showing a parent-child process tree with Routine, Review, and Critical pills, E0-E4 epistemic tiers, a plain-English summary column, and a Critical kworker/u16:2 masquerade flagged with contrastive why-flagged reasoning and spatial file/network context" width="840"><br>
+  <sub><b>HearthProc v1 (Zoom-0 &amp; Zoom-1) in Luna XP</b> — plain-English process tree showing a verified <code>pop-system-updater</code> contextualized as <i>Review</i> alongside a <code>kworker/u16:2</code> kernel-thread masquerade flagged <i>Critical</i> with contrastive reasoning and spatial file/network context (<i>synthetic demo snapshot</i>).</sub>
+</p>
+
+<details>
+<summary><b>See expanded Zoom-2 technical proof &amp; "Not checked" disclosure, CLI usage &amp; research paper</b></summary>
+
+<p align="center">
+  <img src="HearthAV/docs/images/HearthAV-Processes-Proof.png" alt="HearthAV Processes window in the Luna XP theme with Zoom-2 Technical details and what was not checked expanded, showing executable path, SHA-256 hash, memory inspection mode, redacted --token=[REDACTED] arguments, MITRE ATT&CK findings, cross-view daemon status, and explicit Not checked disclosure" width="840"><br>
+  <sub><b>HearthProc v1 (Zoom-2 Proof Drawer) in Luna XP</b> — executable path, SHA-256, memory mode, redacted command-line tokens, MITRE ATT&amp;CK codes, cross-view status, and honest <i>Not checked</i> disclosure.</sub>
+</p>
+
+* **CLI usage:** Run `hearthav processes` (fast Pass-1 tree), `hearthav processes --deep` (Pass-2 deep scan), `hearthav processes --needs-review`, or `hearthav processes --json`, or open directly with `hearthav gui --processes`.
+* **Measured KVM VM results (`M0 → M6★`):** Composite score **`43.16% → 99.40%`** across 8 metrics (`VCR 100.0%`, `CP95 <= 0.49%`, `MDR 100.0%`, `BTFR 0.00%`, `FRR 0.00%`, `SLR 0.00%`, `BEEP 95.0%`, `RQ 100.0%` at `FKGL 6.68` / `0.00` acronyms per 100w, `UIINJ 100.0%`) with **`UNCONDITIONAL ACCEPT`** across three independent read-only Red-Team rounds (**`140/140`** SHA-256-disjoint probes, **`14/14`** benign twins clean, **`21/21`** root causes closed). See the [HearthProc v1 Research Paper](research/papers/2026-12-27_HEARTHPROC_V1_PROCESS_INSPECTOR_RESEARCH_PAPER.md) and [FINAL_REPORT.md](research/process_inspector_v1/FINAL_REPORT.md).
+
+</details>
+
 ### 4. Watches for ransomware, prowlers, and unusual behavior (`HearthImmune`)
 On native Linux desktops, HearthAV places naturalistic, host-salted decoy files in your home folder—RFC 8032-valid OpenSSH Ed25519 keys, multi-object FlateDecode PDFs (`7.965 bits/byte` entropy), and realistic credential configs with zero static fingerprint strings, backed by kernel LSM `STATE_SECRET_COMPONENT` (`0x103`) labels. You never touch them, so any unknown program or AI agent rummaging through your folders trips an immediate high-confidence alarm. HearthAV also watches for sudden bursts of file changes and learns what normal files and apps look like on your PC; local learning waits before trusting new patterns and can only raise a review alert.
 

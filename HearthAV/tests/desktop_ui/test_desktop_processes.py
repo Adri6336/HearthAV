@@ -21,7 +21,7 @@ class TestDesktopProcessesSource(unittest.TestCase):
         path = SRC / "desktop_ui" / "desktop_processes.py"
         text = path.read_text(encoding="utf-8")
         self.assertIn("class ProcessesPageMixin:", text)
-        self.assertIn("Inspect Running Processes", text)
+        self.assertIn("Inspect processes", text)
         self.assertIn("sanitize_single_line", text)
         self.assertNotIn("timeout_add", text)
 

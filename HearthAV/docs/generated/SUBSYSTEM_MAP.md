@@ -89,13 +89,13 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`alloy.py`](../../src/desktop_ui/alloy.py) | 645 | 8 | 1 | — | 2 | Shared chrome for GTK 3 and the unprivileged installer. |
-| [`desktop.py`](../../src/desktop_ui/desktop.py) | 1404 | 0 | 19 | `subproc` | 15 | GTK desktop console. Heavy reads and scanning stay out of the GTK event loop. |
+| [`alloy.py`](../../src/desktop_ui/alloy.py) | 645 | 9 | 1 | — | 2 | Shared chrome for GTK 3 and the unprivileged installer. |
+| [`desktop.py`](../../src/desktop_ui/desktop.py) | 1406 | 0 | 19 | `subproc` | 15 | GTK desktop console. Heavy reads and scanning stay out of the GTK event loop. |
 | [`desktop_appearance.py`](../../src/desktop_ui/desktop_appearance.py) | 430 | 1 | 5 | — | 1 | Per-user desktop appearance and sound controls, independent of protection drafts. |
 | [`desktop_authority.py`](../../src/desktop_ui/desktop_authority.py) | 79 | 1 | 4 | — | 0 | Thin GTK 3 Hardware Authority & SSH-SK Readiness card for the Advanced settings page. |
 | [`desktop_choices.py`](../../src/desktop_ui/desktop_choices.py) | 68 | 3 | 0 | — | 3 | Small local presentation choices, separate from the protection policy and its ledger. |
 | [`desktop_network.py`](../../src/desktop_ui/desktop_network.py) | 636 | 1 | 2 | `subproc` | 0 | Network firewall, VPN, HearthWall, and per-app permission controls for desktop. |
-| [`desktop_processes.py`](../../src/desktop_ui/desktop_processes.py) | 292 | 1 | 3 | — | 0 | GTK 3 progressive-disclosure Processes inspection page (HearthProc v1). |
+| [`desktop_processes.py`](../../src/desktop_ui/desktop_processes.py) | 465 | 1 | 4 | — | 0 | GTK 3 progressive-disclosure Processes inspection page (HearthProc v1). |
 | [`desktop_review.py`](../../src/desktop_ui/desktop_review.py) | 991 | 1 | 8 | — | 0 | Activity table, investigation review, decision, quarantine, and restore views for desktop. |
 | [`desktop_settings.py`](../../src/desktop_ui/desktop_settings.py) | 405 | 1 | 9 | — | 0 | Protection settings and Bash inspector controls for the desktop. |
 | [`desktop_status.py`](../../src/desktop_ui/desktop_status.py) | 338 | 1 | 3 | — | 1 | GTK-free dashboard status selection from sanitized monitor, service and guard snapshots. |
@@ -185,7 +185,7 @@ flowchart LR
 | [`monitor.py`](../../src/monitoring/monitor.py) | 1999 | 0 | 17 | `subproc` | 32 | Unprivileged session monitor. Live file events take priority over scheduled scans. |
 | [`mountpolicy.py`](../../src/monitoring/mountpolicy.py) | 129 | 3 | 1 | — | 1 | Verify an optional, administrator-provisioned mount. Never mount or remount. |
 | [`preservation.py`](../../src/monitoring/preservation.py) | 394 | 4 | 2 | — | 5 | Create, verify or recover a detached Documents snapshot into a fresh review directory. |
-| [`proc_inspect.py`](../../src/monitoring/proc_inspect.py) | 687 | 1 | 5 | — | 1 | HearthProc v1: On-request, battery-optimized two-pass live process inspector. |
+| [`proc_inspect.py`](../../src/monitoring/proc_inspect.py) | 767 | 1 | 5 | — | 1 | HearthProc v1: On-request, battery-optimized two-pass live process inspector. |
 | [`proc_inspect_rules.py`](../../src/monitoring/proc_inspect_rules.py) | 975 | 3 | 2 | — | 2 | Pure Layer-1 rules, NLG, sanitizer, redactor & risk calibration for HearthProc v1. |
 | [`proc_inspect_vocab.py`](../../src/monitoring/proc_inspect_vocab.py) | 619 | 1 | 3 | — | 1 | Stratified 5-tier offline process vocabulary & mtime-cached local OS oracle. |
 | [`response.py`](../../src/monitoring/response.py) | 871 | 1 | 10 | `subproc` | 10 | Optional same-account containment for a freshly confirmed download. |

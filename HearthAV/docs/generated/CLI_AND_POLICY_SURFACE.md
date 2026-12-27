@@ -21,6 +21,7 @@ Extracted statically from [`HearthAV/hearthav`](../../hearthav), [`HearthAV/core
 | `hearthav mcp` | serve local audit tools over MCP stdio |
 | `hearthav monitor` | run the desktop monitor in the foreground |
 | `hearthav preserve` | create, verify or recover a copy of an offline Documents snapshot |
+| `hearthav processes` | inspect running processes on request with plain-English explanations and threat checks |
 | `hearthav quarantine` | move one hash-verified file into private storage |
 | `hearthav restore` | return an isolated file to its original location |
 | `hearthav scan` | scan files and folders on demand |

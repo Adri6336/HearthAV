@@ -685,3 +685,83 @@ class ProcessInspector:
         # Horowitz (ISSCC 2014): ~80 pJ/byte off-chip DRAM read energy model.
         snap.dram_energy_j = total_bytes * 80e-12
         return snap
+
+
+def cli(argv: list[str] | None = None) -> int:
+    """Command-line entrypoint for `hearthav processes` (on-request, 0.0 J/hr idle)."""
+    import argparse
+    import json as _json
+
+    parser = argparse.ArgumentParser(
+        prog="hearthav processes",
+        description="Inspect running processes on request with plain-English explanations and threat checks.",
+    )
+    parser.add_argument("--deep", action="store_true", help="run Pass-2 HearthMem + HearthProbe + AST deep scan")
+    parser.add_argument("--needs-review", action="store_true", help="show only MEDIUM/HIGH/CRITICAL entries")
+    parser.add_argument("--json", action="store_true", help="output redacted JSON report")
+    parser.add_argument("--limit", type=int, default=50, help="max processes to print (1..2000)")
+    args = parser.parse_args(argv)
+    limit = max(1, min(2000, int(args.limit)))
+
+    inspector = ProcessInspector()
+    snap = inspector.snapshot_tree()
+    if args.deep:
+        inspector.stream_deep_scan(snap)
+
+    _rank = {"CRITICAL": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1, "INFO": 0}
+    ordered = sorted(
+        snap.nodes.values(),
+        key=lambda n: (-_rank.get(n.verdict.level, 0), n.pid),
+    )
+    if args.needs_review:
+        ordered = [n for n in ordered if n.verdict.level in ("MEDIUM", "HIGH", "CRITICAL")]
+    shown = ordered[:limit]
+
+    if args.json:
+        payload = {
+            "schema": "hearthproc-cli-v1",
+            "ttft_ms": round(snap.ttft_ms, 2),
+            "ttdc_ms": round(snap.ttdc_ms, 2),
+            "deep_scanned": bool(args.deep),
+            "total_processes": len(snap.nodes),
+            "unique_exec_count": snap.unique_exec_count,
+            "ptrace_limited": snap.ptrace_limited,
+            "hearthd_present": snap.hearthd_present,
+            "idle_j_hr": 0.0,
+            "processes": [
+                {
+                    "pid": n.pid,
+                    "ppid": n.ppid,
+                    "comm": sanitize_single_line(n.comm, escape_pango_xml=False, max_len=48),
+                    "state": sanitize_single_line(n.state, escape_pango_xml=False, max_len=4),
+                    "kthread": n.kthread_flag,
+                    "risk": n.verdict.level,
+                    "epistemic_tier": n.explanation.epistemic_tier if n.explanation else "E4",
+                    "summary": sanitize_single_line(n.explanation.summary if n.explanation else "", escape_pango_xml=False, max_len=240),
+                    "why_flagged": sanitize_single_line(n.explanation.why_flagged if n.explanation else "", escape_pango_xml=False, max_len=240),
+                    "not_checked": sanitize_single_line(n.explanation.not_checked if n.explanation else "", escape_pango_xml=False, max_len=240),
+                    "package": sanitize_single_line(n.vocab.package if n.vocab else "", escape_pango_xml=False, max_len=64),
+                    "findings": [f.code for f in n.findings],
+                    "argv_redacted": n.argv_redacted[:12],
+                    "io_uring_fds": n.spatial.io_uring_fds,
+                }
+                for n in shown
+            ],
+        }
+        print(_json.dumps(payload, indent=2))
+        return 0
+
+    print(
+        f"HearthProc v1 · {len(snap.nodes)} processes "
+        f"({snap.unique_exec_count} unique binaries) · "
+        f"tree {snap.ttft_ms:.0f} ms"
+        + (f" · deep {snap.ttdc_ms:.0f} ms" if args.deep else "")
+        + " · idle 0.0 J/hr"
+    )
+    for n in shown:
+        expl = n.explanation
+        tier = expl.epistemic_tier if expl else "E4"
+        summ = sanitize_single_line(expl.summary if expl else "", escape_pango_xml=False, max_len=120)
+        name = sanitize_single_line(n.comm, escape_pango_xml=False, max_len=24)
+        print(f"  {n.pid:>6}  [{n.verdict.level:<8}] {tier}  {name:<20}  {summ}")
+    return 0

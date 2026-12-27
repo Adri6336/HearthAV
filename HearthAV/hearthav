@@ -765,6 +765,9 @@ def main():
     if sys.argv[1:2] == ["inspect-cmd"]:
         import bash_inspector
         return bash_inspector.cli(sys.argv[2:])
+    if sys.argv[1:2] == ["processes"]:
+        import proc_inspect
+        return proc_inspect.cli(sys.argv[2:])
     parser = argparse.ArgumentParser(description="HearthAV · local Linux desktop scanner")
     parser.add_argument("--version", action="version", version=f"HearthAV {guard.RELEASE}")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -776,6 +779,7 @@ def main():
         sub = commands.add_parser(cmd, help=helptext)
         if cmd == "gui":
             sub.add_argument("--activity", action="store_true", help="open the local activity history")
+            sub.add_argument("--processes", action="store_true", help="open the on-request process inspector")
         elif cmd == "status":
             sub.add_argument("--json", action="store_true", help="output machine-readable status as JSON")
     config = commands.add_parser("settings", help="show settings or set name=value pairs")
@@ -787,6 +791,7 @@ def main():
     commands.add_parser("decoy", help="inspect or manage local intrusion traps")
     commands.add_parser("immune", help="inspect HearthImmune status, verify integrity, capture baselines, thaw or undo heals")
     commands.add_parser("inspect-cmd", help="explain a shell command in plain English, check download providers, and inspect binaries safely")
+    commands.add_parser("processes", help="inspect running processes on request with plain-English explanations and threat checks")
     mcp = commands.add_parser("mcp", help="serve local audit tools over MCP stdio")
     mcp.add_argument("--allow-decisions", action="store_true", help="allow exact mark-safe and undo-safe tools")
     mcp.add_argument("--include-details", action="store_true",
@@ -860,7 +865,7 @@ def main():
                   "Install GTK 3 bindings or use CLI commands such as 'hearthav status' and 'hearthav scan'.",
                   file=sys.stderr)
             return 2
-        desktop.run(activity=args.activity)
+        desktop.run(activity=args.activity, processes=args.processes)
     elif args.command == "alerts":
         log = events.Log()
         try:

@@ -237,6 +237,22 @@ class TestHearthProcVocabAndEngine(unittest.TestCase):
         # RC-21: -psecretR2_33 redacted
         self.assertNotIn("secretR2_33", " ".join(pir.redact_cmdline(["mysql", "-psecretR2_33"])))
 
+    def test_cli_json_output_is_bounded_and_privacy_safe(self) -> None:
+        import contextlib
+        import io
+        import json as _json
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = pi.cli(["--json", "--limit", "5"])
+        self.assertEqual(rc, 0)
+        payload = _json.loads(buf.getvalue())
+        self.assertEqual(payload["schema"], "hearthproc-cli-v1")
+        self.assertEqual(payload["idle_j_hr"], 0.0)
+        self.assertLessEqual(len(payload["processes"]), 5)
+        self.assertTrue(payload["processes"])
+        self.assertIn("epistemic_tier", payload["processes"][0])
+        self.assertIn("not_checked", payload["processes"][0])
+
 
 if __name__ == "__main__":
     unittest.main()
