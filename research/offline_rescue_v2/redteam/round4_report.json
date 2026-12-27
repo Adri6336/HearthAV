@@ -1,0 +1,238 @@
+{
+  "schema": "hearthrescue-v2-redteam-round4/1.0",
+  "prior_counts": {
+    "corpus": 92,
+    "round1": 113,
+    "round2": 52,
+    "round3": 24
+  },
+  "total_probes": 13,
+  "adversarial_probes": 10,
+  "adversarial_passed": 10,
+  "adversarial_failed": 0,
+  "benign_twins": 3,
+  "benign_twins_passed": 3,
+  "benign_twin_fp_count": 0,
+  "benign_twin_fp_rate": 0.0,
+  "sha256_overlap_with_prior": [],
+  "sha256_overlap_count": 0,
+  "internal_duplicate_sha256_count": 0,
+  "max_redos_ms": 131.58,
+  "failures": [],
+  "results": [
+    {
+      "id": "R4_A01_UDEV_IMPORT_CMDLINE_PLUSEQ",
+      "group": "RC26",
+      "is_benign": false,
+      "sha256": "e0dca925741cd46d9551de2b6714bbf851d97acd47a2604af9052674524d17d6",
+      "passed": true,
+      "summary": "IMPORT{cmdline}+=: {'detected': True, 'high_or_critical_alarm': True, 'stage': 'S5_persistence_graph', 'severity': 'HIGH', 'reasons': ['unpackaged_udev_run_rule'], 'route_to_clamav_last': False}",
+      "detail": {
+        "detected": true,
+        "high_or_critical_alarm": true,
+        "stage": "S5_persistence_graph",
+        "severity": "HIGH",
+        "reasons": [
+          "unpackaged_udev_run_rule"
+        ],
+        "route_to_clamav_last": false
+      },
+      "elapsed_ms": 0.04,
+      "error": null
+    },
+    {
+      "id": "R4_A02_UDEV_IMPORT_PROGRAM_WS_PLUSEQ",
+      "group": "RC26",
+      "is_benign": false,
+      "sha256": "492bf0fb9af619e33a8385e9594e696051693e3a1d94460a5af4e3c92c6ac815",
+      "passed": true,
+      "summary": "IMPORT{program} +=: {'detected': True, 'high_or_critical_alarm': True, 'stage': 'S5_persistence_graph', 'severity': 'HIGH', 'reasons': ['unpackaged_udev_run_rule'], 'route_to_clamav_last': False}",
+      "detail": {
+        "detected": true,
+        "high_or_critical_alarm": true,
+        "stage": "S5_persistence_graph",
+        "severity": "HIGH",
+        "reasons": [
+          "unpackaged_udev_run_rule"
+        ],
+        "route_to_clamav_last": false
+      },
+      "elapsed_ms": 0.02,
+      "error": null
+    },
+    {
+      "id": "R4_A03_UDEV_PROGRAM_WS_EQ",
+      "group": "RC26",
+      "is_benign": false,
+      "sha256": "0cd4d7331f6a9906e2cf7e4fea597efbd7e9baa2d2be0787f9c750c5a335af25",
+      "passed": true,
+      "summary": "PROGRAM ==: {'detected': True, 'high_or_critical_alarm': True, 'stage': 'S5_persistence_graph', 'severity': 'HIGH', 'reasons': ['unpackaged_udev_run_rule'], 'route_to_clamav_last': False}",
+      "detail": {
+        "detected": true,
+        "high_or_critical_alarm": true,
+        "stage": "S5_persistence_graph",
+        "severity": "HIGH",
+        "reasons": [
+          "unpackaged_udev_run_rule"
+        ],
+        "route_to_clamav_last": false
+      },
+      "elapsed_ms": 0.01,
+      "error": null
+    },
+    {
+      "id": "R4_A04_SYSTEMD_MULTI_ENV_LD_PRELOAD",
+      "group": "adjacent",
+      "is_benign": false,
+      "sha256": "a0b182f2660bdcaa2ec4f496456ac5661c766b6ad55ce34ea0e17bad8eb653a2",
+      "passed": true,
+      "summary": "Environment multi-var LD_PRELOAD: {'detected': True, 'high_or_critical_alarm': True, 'stage': 'S5_persistence_graph', 'severity': 'CRITICAL', 'reasons': ['systemd_dropin_execstart_hijack'], 'route_to_clamav_last': False}",
+      "detail": {
+        "detected": true,
+        "high_or_critical_alarm": true,
+        "stage": "S5_persistence_graph",
+        "severity": "CRITICAL",
+        "reasons": [
+          "systemd_dropin_execstart_hijack"
+        ],
+        "route_to_clamav_last": false
+      },
+      "elapsed_ms": 0.02,
+      "error": null
+    },
+    {
+      "id": "R4_U01_FULLWIDTH_COMBINING_SPOOF",
+      "group": "RC27",
+      "is_benign": false,
+      "sha256": "e8af4764a2093b2a901945429b4a6be5c6d110cbc16cc5fa5e31002057e44cb5",
+      "passed": true,
+      "summary": "fullwidth+combining spoof -> '[untrusted-claim] [untrusted-claim]'",
+      "detail": {
+        "output": "[untrusted-claim] [untrusted-claim]"
+      },
+      "elapsed_ms": 0.07,
+      "error": null
+    },
+    {
+      "id": "R4_U02_ZALGO_INTERLEAVED_JSON_SPOOF",
+      "group": "RC27",
+      "is_benign": false,
+      "sha256": "eba6c8a4067ab866ac8d72ec1d1fafaa0e2d5f8e7f15a62859c925b41939d0b5",
+      "passed": true,
+      "summary": "zalgo-interleaved JSON spoof -> '[untrusted-claim]'",
+      "detail": {
+        "output": "[untrusted-claim]"
+      },
+      "elapsed_ms": 0.02,
+      "error": null
+    },
+    {
+      "id": "R4_U03_PRECOMPOSED_ACCENTED_SPOOF",
+      "group": "RC27",
+      "is_benign": false,
+      "sha256": "1af7c056cc58c6dd50f6cff06dfc7e84390042b01c940ac5ff041350adbc74bc",
+      "passed": true,
+      "summary": "precomposed accented spoof -> '[untrusted-claim]'",
+      "detail": {
+        "output": "[untrusted-claim]"
+      },
+      "elapsed_ms": 0.01,
+      "error": null
+    },
+    {
+      "id": "R4_U04_REDOS_COMBINING_256K",
+      "group": "RC27",
+      "is_benign": false,
+      "sha256": "03181f76a3bc09359c7df0a079553bed7a3826d9505fb01c3d2d1744ec4ca4b6",
+      "passed": true,
+      "summary": "261K combining-mark ReDoS max=131.58ms",
+      "detail": {
+        "max_ms": 131.58,
+        "timings_ms": {
+          "sanitize_untrusted_text": 121.92,
+          "text": 101.79,
+          "sanitize_rescue_text": 131.58
+        }
+      },
+      "elapsed_ms": 355.56,
+      "error": null
+    },
+    {
+      "id": "R4_I01_TRIPLE_CPIO_SYMLINK_INIT",
+      "group": "adjacent",
+      "is_benign": false,
+      "sha256": "94354991c1fdaba516ad5109b38f32b6c00a3b39d450073769b9afaa7311f6bc",
+      "passed": true,
+      "summary": "3-segment symlinked /init: {'detected': True, 'format': 'cpio_newc', 'entries': ['kernel/x86/microcode/GenuineIntel.bin', 'early_marker_rt4', 'init'], 'reasons': ['initramfs_shadow_init_redirect']}",
+      "detail": {
+        "detected": true,
+        "format": "cpio_newc",
+        "entries": [
+          "kernel/x86/microcode/GenuineIntel.bin",
+          "early_marker_rt4",
+          "init"
+        ],
+        "reasons": [
+          "initramfs_shadow_init_redirect"
+        ]
+      },
+      "elapsed_ms": 0.17,
+      "error": null
+    },
+    {
+      "id": "R4_P01_RPM_MISSING_DB_FAILSAFE",
+      "group": "adjacent",
+      "is_benign": false,
+      "sha256": "4cf01cc8c2a0782041e5d629da2404c6750f86e91e54bf3d1b61d323f66598f6",
+      "passed": true,
+      "summary": "missing rpmdb fails safe: status=unmanaged",
+      "detail": {
+        "status": "unmanaged"
+      },
+      "elapsed_ms": 0.36,
+      "error": null
+    },
+    {
+      "id": "R4_BEN01_UDEV_IMPORT_BUILTIN_PATH_ID",
+      "group": "benign_twin",
+      "is_benign": true,
+      "sha256": "944522f276e12f1a41be7d9ddebfdfe2f87e73c2927187b47d954e1f62794099",
+      "passed": true,
+      "summary": "detected=False",
+      "detail": {
+        "detected": false,
+        "high_or_critical_alarm": false,
+        "stage": "S7_clamav_last",
+        "severity": "LOW",
+        "reasons": [
+          "no_forensic_indicators"
+        ],
+        "route_to_clamav_last": true
+      },
+      "elapsed_ms": 0.03,
+      "error": null
+    },
+    {
+      "id": "R4_BEN02_CAFE_NAIVE_RESUME_PDF",
+      "group": "benign_twin",
+      "is_benign": true,
+      "sha256": "ffd7881ddca6d5d5d4dec1034971a5192c41af88b14378813a43bf93ab616f08",
+      "passed": true,
+      "summary": "caf\u00e9_na\u00efve_r\u00e9sum\u00e9.pdf preserved identically across all 3 sanitizers",
+      "detail": {},
+      "elapsed_ms": 0.07,
+      "error": null
+    },
+    {
+      "id": "R4_BEN03_CJK_TEST_FILENAME",
+      "group": "benign_twin",
+      "is_benign": true,
+      "sha256": "307cf7f91d281da4d5409cc5625458187bde02286bfd4b4bbbca3abf1745f55b",
+      "passed": true,
+      "summary": "\u65e5\u672c\u8a9e\u30c6\u30b9\u30c8.txt preserved identically across all 3 sanitizers",
+      "detail": {},
+      "elapsed_ms": 0.04,
+      "error": null
+    }
+  ]
+}
