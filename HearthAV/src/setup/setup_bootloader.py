@@ -13,32 +13,21 @@ _LSM_LIST_RE = re.compile(r"^[a-z0-9_]+(,[a-z0-9_]+)*$")
 
 
 def _tokenize_cmdline(raw):
-    """Split a kernel cmdline into tokens without splitting inside double-quoted values."""
+    """Split a kernel cmdline into tokens matching Linux lib/cmdline.c::next_arg() (no backslash quote escape)."""
     tokens = []
     cur = []
     in_quote = False
-    i = 0
-    n = len(raw)
-    while i < n:
-        ch = raw[i]
-        if ch == "\\" and in_quote and i + 1 < n:
-            cur.append(ch)
-            cur.append(raw[i + 1])
-            i += 2
-            continue
+    for ch in raw:
         if ch == '"':
             in_quote = not in_quote
             cur.append(ch)
-            i += 1
             continue
         if not in_quote and ch in (" ", "\t"):
             if cur:
                 tokens.append("".join(cur))
                 cur = []
-            i += 1
             continue
         cur.append(ch)
-        i += 1
     if cur:
         tokens.append("".join(cur))
     return tokens
@@ -103,13 +92,13 @@ def _parse_grub_assignment(line):
 
 
 def _unescape_grub_dquote(val):
-    """Decode POSIX shell double-quote escapes inside GRUB_CMDLINE_LINUX* values."""
+    """Decode POSIX shell double-quote quote/backslash escapes while preserving GRUB $vars (e.g. $tuned_params)."""
     out = []
     i = 0
     n = len(val)
     while i < n:
         ch = val[i]
-        if ch == "\\" and i + 1 < n and val[i + 1] in ('"', "\\", "$", "`"):
+        if ch == "\\" and i + 1 < n and val[i + 1] in ('"', "\\"):
             out.append(val[i + 1])
             i += 2
             continue
@@ -119,10 +108,10 @@ def _unescape_grub_dquote(val):
 
 
 def _escape_grub_dquote(val):
-    """Re-encode characters that require escaping inside POSIX shell double quotes."""
+    """Re-encode double quotes and backslashes for POSIX double quotes without corrupting GRUB $tuned_params."""
     out = []
     for ch in val:
-        if ch in ("\\", '"', "$", "`"):
+        if ch in ("\\", '"'):
             out.append("\\" + ch)
         else:
             out.append(ch)

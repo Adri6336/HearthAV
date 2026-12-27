@@ -314,7 +314,7 @@
   {
     "id": "H10",
     "cycle": "S8-C5",
-    "status": "TESTING",
+    "status": "REVISED",
     "owner_agent": "Blue-Team Hardening Engineer",
     "branch": "research/hearthsetup-v1",
     "title": "Blue-Team Remediation of All 19 Round 2 Law 5 Findings (RC-17..RC-35 + RC-16 Bounds)",
@@ -341,8 +341,42 @@
       "steady_idle_wakeups_per_hr": 0,
       "steady_energy_reduction_vs_m1": 27024.09
     },
-    "conclusion": "H10 committed and verified across KVM (M6=100.00%), Rust/Clang 18 eBPF (164/164 tests, 0 clippy/rustdoc warnings across all 24 workspace members), and Python (509/509 tests, gen_docs EXIT 0); launching Round 3 Law 5b Independent Read-Only Audit.",
-    "updated_at": "2026-12-27 01:16:53 UTC",
+    "conclusion": "REVISED after Round 3 Law 5b Independent Read-Only Audit REJECT (10/20 HELD, 10/20 BROKEN, 0 SHA-256 overlap vs 398 prior digests): closed 12 of Round 2's 19 RCs, but exposed 8 new/second-order root causes RC-36..RC-43 (1 CRITICAL, 5 HIGH, 2 MEDIUM). Superseded by H11.",
+    "updated_at": "2026-12-27 01:44:54 UTC",
     "created_at": "2026-12-27 01:16:53 UTC"
+  },
+  {
+    "id": "H11",
+    "cycle": "S8-C6",
+    "status": "TESTING",
+    "owner_agent": "Blue-Team Hardening Engineer",
+    "branch": "research/hearthsetup-v1",
+    "title": "Blue-Team Remediation of All 8 Round 3 Law 5b Findings (RC-36..RC-43)",
+    "problem": "Round 3 Law 5b Independent Read-Only Audit rejected H10 (fb5257e) with 10/20 broken probes exposing 8 distinct new/second-order root causes RC-36..RC-43 (1 CRITICAL, 5 HIGH, 2 MEDIUM).",
+    "hypothesis": "Root-cause remediation across install-hearthav.sh + setup_selfprotect.py (defer $SEAL_FILE deletion until after Step 4, require root-owned generation_receipt digest match + allowed HearthAV subtree prefix checks before execute_receipt_removal; fail-closed verify_desktop_manifest on missing/unreadable/tampered seal; persistent single-use nonce consumption in verify_installer_maintenance_lease; top-level PATH + /usr/bin/env -i /bin/bash -p re-exec + command unset -f builtin; has_root_hearthav_components BLS marker; pre-seal __pycache__ cleanup), setup_core.py + setup_plan.py (privileged root-keyed maintenance lease verification with replay store; strict cgroupv2 run-p<pid>-i<id>.service + INVOCATION_ID + SYSTEMD_EXEC_PID check rejecting ppid==1 double-fork; setup_plan run0 passing --setenv=HEARTH_RUN0_UID), anchors.rs (pin __pycache__ directory inodes at priority 0 for 1-hop Tier 4 eBPF protection + reject shared /etc/group GIDs in UPG check), service.rs (allowlist unified /usr/lib/hearthav-core/hearthd + self-PID guard), setup_bootloader.py (kernel-faithful next_arg cmdline tokenizer & GRUB double-quote escaping preserving $tuned_params), build-core.py (block ~/.cargo/config.toml unconditionally with CARGO_BUILD_RUSTC_WRAPPER='' + strict PATH trust allowing installer rustup bootstrap), and README.md (bash -p invocation) closes all 43 cumulative RCs (RC-01..RC-43) with 0 regressions.",
+    "null_hypothesis": "H0: Remediating RC-36..RC-43 leaves residual vulnerabilities, causes regressions, or fails Round 4 Law 5c audit.",
+    "acceptance_criteria": "All 43 RCs (RC-01..RC-43) closed, KVM M6=100.00%, 20/20 Law 5b probes HELD, gen_docs --check EXIT 0, 165/165 Rust/eBPF + 510/510 Python tests PASS, and Round 4 Independent Read-Only Law 5c Audit returns ACCEPT.",
+    "vm_evidence": {
+      "self_protection_escalation_pct": 100.0,
+      "transactional_lifecycle_safety_pct": 100.0,
+      "terminal_ux_compat_pct": 100.0,
+      "os_distro_compat_pct": 100.0,
+      "battery_energy_efficiency_pct": 100.0,
+      "benign_workflow_fpr_pct": 0.0,
+      "fuzz_latency_resilience_pct": 100.0,
+      "zero_regression_pct": 100.0,
+      "overall_setup_score_pct": 100.0,
+      "op_p50_ms": 0.0103,
+      "op_p99_ms": 0.8463,
+      "update_total_j": 10.935,
+      "update_energy_reduction_vs_m0": 742.3,
+      "tui_idle_wakeups_per_hr": 0,
+      "steady_selfprotect_j_hr": 0.01936,
+      "steady_idle_wakeups_per_hr": 0,
+      "steady_energy_reduction_vs_m1": 27024.09
+    },
+    "conclusion": "H11 committed and verified across KVM (M6=100.00%, 20/20 Law 5b probes HELD), Rust/Clang 18 eBPF (165/165 tests, 0 clippy/rustdoc warnings across all 24 workspace members), and Python (510/510 tests, gen_docs EXIT 0); launching Round 4 Law 5c Independent Read-Only Audit.",
+    "updated_at": "2026-12-27 01:50:06 UTC",
+    "created_at": "2026-12-27 01:50:06 UTC"
   }
 ]

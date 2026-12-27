@@ -42,7 +42,8 @@ use zones::Zone;
 fn is_trusted_sibling_service(path: &str) -> bool {
     matches!(
         path,
-        "/usr/lib/hearthav-core/hearth-scan-worker"
+        "/usr/lib/hearthav-core/hearthd"
+            | "/usr/lib/hearthav-core/hearth-scan-worker"
             | "/usr/lib/hearthav-core/hearth-feedd"
             | "/usr/lib/hearthav-core/hearth-gate"
             | "/usr/lib/hearthav-core/hearth-recovery"
@@ -1688,7 +1689,7 @@ pub(super) fn run() -> Result<()> {
                         None
                     };
                     if let Some(ref p) = path {
-                        if is_eligible_sibling_exec(ev.uid, p) {
+                        if ev.pid != std::process::id() && is_eligible_sibling_exec(ev.uid, p) {
                             host.register_sibling_pid(ev.pid, ev.start);
                         }
                     }
@@ -2041,8 +2042,10 @@ fn trusted_sibling_binary_allowlist_blocks_impostors() {
     assert!(is_eligible_sibling_exec(0, "/usr/lib/hearthav-core/hearth-scan-worker"));
     assert!(is_eligible_sibling_exec(0, "/usr/lib/hearthav-core/hearth-feedd"));
     assert!(is_eligible_sibling_exec(998, "/usr/lib/hearthav-core/hearth-gate"));
+    assert!(is_eligible_sibling_exec(998, "/usr/lib/hearthav-core/hearthd"));
     // Unprivileged UIDs and world-invocable CLI binaries must never fill protected_pids.
     assert!(!is_eligible_sibling_exec(1000, "/usr/lib/hearthav-core/hearth-scan-worker"));
+    assert!(!is_eligible_sibling_exec(1000, "/usr/lib/hearthav-core/hearthd"));
     assert!(!is_eligible_sibling_exec(0, "/usr/bin/hearth-ctl"));
     assert!(!is_eligible_sibling_exec(1000, "/usr/bin/hearth-ctl"));
     assert!(!is_eligible_sibling_exec(1000, "/usr/bin/hearth-sandbox"));

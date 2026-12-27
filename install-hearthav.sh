@@ -5,13 +5,38 @@
 # Build HearthAV from this checkout with a responsive terminal menu.
 set -euo pipefail
 umask 022
+PATH="/usr/sbin:/usr/bin:/sbin:/bin"
+export PATH
+
+# If invoked via explicit `bash install-hearthav.sh` (bypassing #!/bin/bash -p), re-exec
+# via absolute /usr/bin/env -i + /bin/bash -p (unshadowable even if builtin() is exported).
+if [[ ! -o privileged && -z ${_HEARTH_REEXEC_P:-} && -x /bin/bash && -x /usr/bin/env && -f ${BASH_SOURCE[0]:-} ]]; then
+    _h_src=${BASH_SOURCE[0]}
+    /usr/bin/env -i \
+        "HOME=${HOME:-}" "USER=${USER:-}" "LOGNAME=${LOGNAME:-}" \
+        "TERM=${TERM:-}" "COLORTERM=${COLORTERM:-}" "NO_COLOR=${NO_COLOR:-}" \
+        "LANG=${LANG:-}" "LC_ALL=${LC_ALL:-}" "LC_CTYPE=${LC_CTYPE:-}" "TZ=${TZ:-}" \
+        "DISPLAY=${DISPLAY:-}" "WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-}" \
+        "XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-}" "XDG_CONFIG_HOME=${XDG_CONFIG_HOME:-}" \
+        "XDG_DATA_HOME=${XDG_DATA_HOME:-}" "XDG_STATE_HOME=${XDG_STATE_HOME:-}" \
+        "XDG_CACHE_HOME=${XDG_CACHE_HOME:-}" "XDG_SESSION_TYPE=${XDG_SESSION_TYPE:-}" \
+        "XDG_CURRENT_DESKTOP=${XDG_CURRENT_DESKTOP:-}" \
+        "DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-}" \
+        "HEARTH_OWNER_AUTH_TOKEN=${HEARTH_OWNER_AUTH_TOKEN:-}" \
+        "PATH=/usr/sbin:/usr/bin:/sbin:/bin" \
+        "_HEARTH_REEXEC_P=1" \
+        /bin/bash -p -- "$_h_src" "$@"
+    exit $?
+fi
 
 # P0 Bootstrap Quarantine: #!/bin/bash -p ignores BASH_ENV/ENV/SHELLOPTS/BASH_FUNC_*
-# before line 1; builtin compgen/unset defensively strip any inherited hijack vectors.
+# before line 1; command/builtin unset defensively strip any inherited hijack vectors.
 sanitize_installer_env() {
     IFS=$' \t\n'
     PATH="/usr/sbin:/usr/bin:/sbin:/bin"
     export PATH
+    command unset -f builtin 2>/dev/null || true
+    builtin unset -f command compgen unset 2>/dev/null || true
     local _fn _var _fns _vars
     _fns=$(builtin compgen -A function 2>/dev/null || true)
     for _fn in $_fns; do
@@ -1127,13 +1152,29 @@ seal_desktop_generation() {
     manifest_out="$CACHE_DIR/desktop-manifest.json"
     receipt_out="$CACHE_DIR/generation-receipt.json"
     m_sha=$("$PY_BIN" -IB - "$HEARTH_DIR" "$APP_DIR" "$manifest_out" <<'PYEOF'
-import json, os, pathlib, sys
+import json, os, pathlib, stat, sys
 sys.path.insert(0, sys.argv[1] + "/src/setup")
 import setup_selfprotect as sp
 app = pathlib.Path(sys.argv[2]).resolve()
+uid = os.getuid()
+# Clean any user-owned __pycache__ before sealing so runtime dir is strictly bytecode-free
+# and immediately passes verify_runtime_manifest() (RC-37).
+for cache_dir in (app / "__pycache__", app / "system" / "__pycache__"):
+    if not os.path.lexists(cache_dir):
+        continue
+    try:
+        cst = cache_dir.lstat()
+        if stat.S_ISDIR(cst.st_mode) and not stat.S_ISLNK(cst.st_mode) and cst.st_uid == uid:
+            for item in list(cache_dir.iterdir()):
+                ist = item.lstat()
+                if stat.S_ISREG(ist.st_mode) and not stat.S_ISLNK(ist.st_mode) and ist.st_uid == uid and ist.st_nlink == 1 and item.name.endswith(".pyc"):
+                    item.unlink()
+            cache_dir.rmdir()
+    except OSError:
+        pass
 files = []
 for dp, dns, fns in os.walk(app, topdown=True, followlinks=False):
-    dns[:] = sorted(d for d in dns if d != "__pycache__")
+    dns[:] = sorted(dns)
     for fn in sorted(fns):
         fp = pathlib.Path(dp) / fn
         if not fp.is_symlink() and fp.is_file():
@@ -1175,7 +1216,10 @@ PYEOF
 
 verify_desktop_manifest() {
     local manifest_in="$CACHE_DIR/desktop-manifest.json"
-    [[ -d $APP_DIR && ! -L $APP_DIR && -f $manifest_in && ! -L $manifest_in ]] || return 0
+    [[ -d $APP_DIR && ! -L $APP_DIR ]] || return 0
+    if [[ ! -e $SEAL_FILE && ! -L $SEAL_FILE && ! -e $manifest_in && ! -L $manifest_in ]]; then
+        return 0
+    fi
     "$PY_BIN" -IB - "$HEARTH_DIR" "$APP_DIR" "$manifest_in" "$SEAL_FILE" <<'PYEOF'
 import json, os, pathlib, sys
 sys.path.insert(0, sys.argv[1] + "/src/setup")
@@ -1183,15 +1227,27 @@ import setup_selfprotect as sp
 app = pathlib.Path(sys.argv[2])
 mpath = pathlib.Path(sys.argv[3])
 seal = pathlib.Path(sys.argv[4])
+exp_sha = None
+if os.path.lexists(seal):
+    entries = sp._read_seal_entries(seal, expect_root=True)
+    # Fail closed on unreadable, non-root, symlinked, or tampered root seal (RC-38).
+    if entries is None:
+        raise SystemExit(1)
+    if "desktop_manifest" in entries:
+        exp_sha = entries["desktop_manifest"]
+    elif not os.path.lexists(mpath):
+        raise SystemExit(0)
 try:
-    manifest = json.loads(mpath.read_text(encoding="utf-8"))
+    fd = os.open(mpath, sp._OPEN_RO)
+    try:
+        raw = sp._read_regular_fd_bounded(fd, expected_uid=os.getuid(), allow_group_read=True, max_bytes=4 * 1024 * 1024)
+    finally:
+        os.close(fd)
+    if raw is None:
+        raise SystemExit(1)
+    manifest = json.loads(raw.decode("utf-8"))
 except (OSError, ValueError):
     raise SystemExit(1)
-exp_sha = None
-if seal.is_file():
-    entries = sp._read_seal_entries(seal, expect_root=True)
-    if entries and "desktop_manifest" in entries:
-        exp_sha = entries["desktop_manifest"]
 ok = sp.verify_runtime_manifest(app, manifest, expected_manifest_sha256=exp_sha)
 raise SystemExit(0 if ok else 1)
 PYEOF
@@ -1218,15 +1274,51 @@ PYEOF
 verify_installer_maintenance_lease() {
     local action=$1
     [[ -n $WORK_DIR && -f "$WORK_DIR/lease.key" && -f "$WORK_DIR/maintenance.lease" ]] || return 1
-    "$PY_BIN" -IB - "$HEARTH_DIR" "$action" "$WORK_DIR/lease.key" "$WORK_DIR/maintenance.lease" <<'PYEOF'
+    "$PY_BIN" -IB - "$HEARTH_DIR" "$action" "$WORK_DIR/lease.key" "$WORK_DIR/maintenance.lease" "$WORK_DIR/consumed-nonces.txt" <<'PYEOF'
 import json, os, pathlib, sys, time
 sys.path.insert(0, sys.argv[1] + "/src/setup")
 import setup_selfprotect as sp
 action = sys.argv[2]
-key = pathlib.Path(sys.argv[3]).read_bytes()
-lease = json.loads(pathlib.Path(sys.argv[4]).read_text(encoding="utf-8"))
+key_path = pathlib.Path(sys.argv[3])
+lease_path = pathlib.Path(sys.argv[4])
+nonce_path = pathlib.Path(sys.argv[5])
+try:
+    kfd = os.open(key_path, sp._OPEN_RO)
+    try:
+        key = sp._read_regular_fd_bounded(kfd, expected_uid=os.getuid(), allow_group_read=False, min_bytes=16, max_bytes=4096)
+    finally:
+        os.close(kfd)
+    lfd = os.open(lease_path, sp._OPEN_RO)
+    try:
+        raw = sp._read_regular_fd_bounded(lfd, expected_uid=os.getuid(), allow_group_read=False, max_bytes=8192)
+    finally:
+        os.close(lfd)
+    if key is None or raw is None:
+        raise SystemExit(1)
+    lease = json.loads(raw.decode("utf-8"))
+except (OSError, ValueError):
+    raise SystemExit(1)
+consumed = set()
+try:
+    nfd = os.open(nonce_path, sp._OPEN_RO)
+    try:
+        nraw = sp._read_regular_fd_bounded(nfd, expected_uid=os.getuid(), allow_group_read=False, min_bytes=0, max_bytes=65536)
+    finally:
+        os.close(nfd)
+    if nraw is None:
+        raise SystemExit(1)
+    for ln in nraw.decode("ascii", errors="strict").splitlines():
+        if ln.strip():
+            consumed.add(ln.strip())
+except FileNotFoundError:
+    pass
+except (OSError, UnicodeError):
+    raise SystemExit(1)
 now_ns = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
-ok = sp.validate_maintenance_lease(lease, uid=os.getuid(), action=action, now_boot_ns=now_ns, secret_key=key)
+ok = sp.validate_maintenance_lease(lease, uid=os.getuid(), action=action, now_boot_ns=now_ns, secret_key=key, consumed_nonces=consumed)
+if ok:
+    keep = sorted(consumed)[-512:]
+    sp.atomic_write_durable(nonce_path, ("\n".join(keep) + "\n").encode("ascii"), mode=0o600)
 raise SystemExit(0 if ok else 1)
 PYEOF
 }
@@ -2462,7 +2554,7 @@ has_root_hearthav_components() {
              /var/lib/hearthav-installer-seal \
              /run/hearthd /run/hearthav-offline /etc/kernelstub/hearthav-lsm.prev \
              /etc/default/grub.hearthav.state /etc/default/grub.hearthav.bak \
-             /etc/kernel/hearthav-lsm.state; do
+             /etc/kernel/hearthav-lsm.state /etc/kernel/hearthav-bls-lsm.state; do
         [[ -e $p || -L $p ]] && return 0
     done
     compgen -G "/var/lib/hearthav-removed-*" >/dev/null 2>&1 && return 0
@@ -2671,13 +2763,8 @@ run_uninstall() {
                       /etc/hearthd/wall /etc/hearthd/gate /etc/hearthd/package.index \
                       /etc/hearthd/desktop.json
                 rmdir /etc/hearthd 2>/dev/null || true
-                rm -f "/var/lib/hearthav-installer-seal/uid-${user_uid}.sha256"
-                shopt -s nullglob
-                rem_seals=(/var/lib/hearthav-installer-seal/uid-*.sha256)
-                if [ "${#rem_seals[@]}" -eq 0 ]; then
-                    rm -f /var/lib/hearthav-installer-seal/setup_selfprotect.py
-                fi
-                rmdir /var/lib/hearthav-installer-seal 2>/dev/null || true
+                # Keep /var/lib/hearthav-installer-seal intact until Step 4 completes root-sealed
+                # generation-receipt verification (cleaned immediately after Step 4, RC-36).
                 rm -rf /run/hearthd
                 if [ -e /var/lib/hearthd ]; then
                     if [ "$purge_mode" = "1" ]; then
@@ -2754,14 +2841,41 @@ raise SystemExit(1)" "$hearth_dir/src/setup/setup_desktop.py") || esp_script=""
             xdg_data="$5"
             xdg_state="$6"
             purge_mode="$7"
-            if [ -f "$cache_dir/generation-receipt.json" ] && [ ! -L "$cache_dir/generation-receipt.json" ]; then
-                "$py_bin" -IB - "$hearth_dir" "$cache_dir/generation-receipt.json" "$HOME" "$purge_mode" <<'"'"'RCPTEOF'"'"' 2>/dev/null || true
-import json, pathlib, sys
+            seal_file="$8"
+            if [ -f "$cache_dir/generation-receipt.json" ] && [ ! -L "$cache_dir/generation-receipt.json" ] && [ -f "$seal_file" ] && [ ! -L "$seal_file" ]; then
+                "$py_bin" -IB - "$hearth_dir" "$cache_dir/generation-receipt.json" "$HOME" "$purge_mode" "$seal_file" "$xdg_data" "$xdg_state" "$cache_dir" <<'"'"'RCPTEOF'"'"' 2>/dev/null || true
+import json, os, pathlib, sys
 sys.path.insert(0, sys.argv[1] + "/src/setup")
 import setup_selfprotect as sp
 try:
-    rcpt = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
-    sp.execute_receipt_removal(rcpt, purge=(sys.argv[4] == "1"), root_boundary=pathlib.Path(sys.argv[3]))
+    if len(sys.argv) < 9:
+        raise SystemExit(1)
+    seal_path = pathlib.Path(sys.argv[5])
+    entries = sp._read_seal_entries(seal_path, expect_root=True)
+    if not entries or "generation_receipt" not in entries:
+        raise SystemExit(1)
+    fd = os.open(sys.argv[2], sp._OPEN_RO)
+    try:
+        raw = sp._read_regular_fd_bounded(fd, expected_uid=os.getuid(), allow_group_read=True, max_bytes=4 * 1024 * 1024)
+    finally:
+        os.close(fd)
+    if raw is None:
+        raise SystemExit(1)
+    rcpt = json.loads(raw.decode("utf-8"))
+    home = pathlib.Path(sys.argv[3])
+    allowed = [
+        home / ".local/share/hearthav-desktop",
+        pathlib.Path(sys.argv[6]) / "hearthav-desktop",
+        pathlib.Path(sys.argv[7]) / "hearthav-desktop",
+        pathlib.Path(sys.argv[8]),
+    ]
+    sp.execute_receipt_removal(
+        rcpt,
+        purge=(sys.argv[4] == "1"),
+        root_boundary=home,
+        expected_receipt_sha256=entries["generation_receipt"],
+        allowed_prefixes=allowed,
+    )
 except (OSError, ValueError):
     pass
 RCPTEOF
@@ -2806,7 +2920,18 @@ RCPTEOF
             rm -f "$cache_dir/activate-bpf-lsm.sh" "$HOME/.cache/hearthav-installer/activate-bpf-lsm.sh"
             systemctl --user daemon-reload 2>/dev/null || true
             echo "Removed desktop app, shortcuts, CLI launcher, autostart entries, GNOME extension, and decoys."
-        ' _ "$HEARTH_DIR" "$CACHE_DIR" "$PY_BIN" "$XDG_CONFIG_SAFE" "$XDG_DATA_SAFE" "$XDG_STATE_SAFE" "$purge"
+        ' _ "$HEARTH_DIR" "$CACHE_DIR" "$PY_BIN" "$XDG_CONFIG_SAFE" "$XDG_DATA_SAFE" "$XDG_STATE_SAFE" "$purge" "$SEAL_FILE"
+
+    # Now that Step 4 has completed root-sealed receipt verification, remove this user's root seal.
+    if [[ $need_sudo -eq 1 && $purge -eq 0 ]]; then
+        run_as_root /bin/bash -c 'shopt -s nullglob
+            rm -f "/var/lib/hearthav-installer-seal/uid-$1.sha256"
+            rem_seals=(/var/lib/hearthav-installer-seal/uid-*.sha256)
+            if [ "${#rem_seals[@]}" -eq 0 ]; then
+                rm -f /var/lib/hearthav-installer-seal/setup_selfprotect.py /var/lib/hearthav-installer-seal/lease.key
+            fi
+            rmdir /var/lib/hearthav-installer-seal 2>/dev/null || true' _ "$(id -u)" 2>/dev/null || true
+    fi
 
     # Step 5 (Purge only): Remove ALL records, state, quarantine, cache, /etc/hearthd, BPF LSM boot opt
     if [[ $purge -eq 1 ]]; then

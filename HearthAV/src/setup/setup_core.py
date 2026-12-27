@@ -9,6 +9,7 @@ from contextlib import ExitStack, contextmanager, suppress
 import errno
 import fcntl
 import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
@@ -21,6 +22,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 
 SYSTEM_PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
 BIN = Path("/usr/lib/hearthav-core")
@@ -1002,6 +1004,93 @@ def _serve(action, uid, *args):
         output.write(b"C")
 
 
+_RUN0_SYSTEM_SLICE_RE = re.compile(r"^0::/system\.slice/run-p[0-9]+-i[0-9]+\.service$", re.MULTILINE)
+_LEASE_KEY_PATH = Path("/var/lib/hearthav-installer-seal/lease.key")
+_LEASE_NONCE_STORE = Path("/run/hearthav-lease-nonces")
+
+
+def _validate_maintenance_lease_privileged(lease_path, action, uid, *, key_path=_LEASE_KEY_PATH, nonce_store=_LEASE_NONCE_STORE):
+    """Verify a root-keyed CLOCK_BOOTTIME maintenance.lease with single-use nonce consumption."""
+    open_ro = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+    try:
+        kfd = os.open(key_path, open_ro)
+        try:
+            kst = os.fstat(kfd)
+            if not stat.S_ISREG(kst.st_mode) or kst.st_uid != 0 or (kst.st_mode & 0o077) != 0 or not (16 <= kst.st_size <= 4096):
+                return False
+            key = os.read(kfd, kst.st_size + 1)
+        finally:
+            os.close(kfd)
+        lfd = os.open(lease_path, open_ro)
+        try:
+            lst = os.fstat(lfd)
+            if not stat.S_ISREG(lst.st_mode) or lst.st_uid not in (0, uid) or (lst.st_mode & 0o077) != 0 or not (0 < lst.st_size <= 8192):
+                return False
+            raw = os.read(lfd, lst.st_size + 1)
+        finally:
+            os.close(lfd)
+        lease = json.loads(raw.decode("utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(lease, dict):
+        return False
+    expected_actions = {"remove": ("uninstall", "purge"), "install": ("update",)}.get(action, (action,))
+    if lease.get("action") not in expected_actions or type(lease.get("uid")) is not int or lease.get("uid") != uid:
+        return False
+    issued = lease.get("issued_boot_ns")
+    expires = lease.get("expires_boot_ns")
+    nonce = lease.get("nonce")
+    sig = lease.get("hmac_sha256")
+    if (
+        type(issued) is not int or type(expires) is not int
+        or not isinstance(nonce, str) or not re.fullmatch(r"[0-9a-f]{32}", nonce)
+        or not isinstance(sig, str) or not re.fullmatch(r"[0-9a-f]{64}", sig)
+        or expires <= issued or expires - issued > 120 * 1_000_000_000
+    ):
+        return False
+    now_ns = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+    if now_ns < issued or now_ns > expires:
+        return False
+    body = {k: v for k, v in lease.items() if k != "hmac_sha256"}
+    payload = json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    expected_sig = hmac.new(key, payload, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(sig.encode("ascii"), expected_sig.encode("ascii")):
+        return False
+    consumed = set()
+    try:
+        nfd = os.open(nonce_store, open_ro)
+        try:
+            nst = os.fstat(nfd)
+            if not stat.S_ISREG(nst.st_mode) or nst.st_uid != 0 or (nst.st_mode & 0o077) != 0 or nst.st_size > 65536:
+                return False
+            for ln in os.read(nfd, nst.st_size + 1).decode("ascii", errors="strict").splitlines():
+                if ln.strip():
+                    consumed.add(ln.strip())
+        finally:
+            os.close(nfd)
+    except FileNotFoundError:
+        pass
+    except (OSError, UnicodeError):
+        return False
+    if nonce in consumed:
+        return False
+    consumed.add(nonce)
+    keep = sorted(consumed)[-512:]
+    fd_tmp, tmp_name = tempfile.mkstemp(dir=str(nonce_store.parent), prefix=".hearthav-nonces.")
+    try:
+        with os.fdopen(fd_tmp, "wb") as fh:
+            fh.write(("\n".join(keep) + "\n").encode("ascii"))
+            fh.flush()
+            os.fchmod(fh.fileno(), 0o600)
+            os.fsync(fh.fileno())
+        os.replace(tmp_name, nonce_store)
+    except OSError:
+        with suppress(OSError):
+            os.unlink(tmp_name)
+        return False
+    return True
+
+
 def _invoking_uid(env=None):
     """Resolve invoking non-root caller UID across pkexec, sudo, doas, and systemd run0."""
     source = os.environ if env is None else env
@@ -1028,7 +1117,8 @@ def _invoking_uid(env=None):
                 return -1
         return -1
     # systemd run0: accept HEARTH_RUN0_UID only when verified against /proc/self/loginuid
-    # (when set) or a genuine systemd transient run0 service invocation (INVOCATION_ID + pid1/cgroup).
+    # (when set) OR a genuine root-privileged system-slice run0 transient service unit
+    # (never trust bare ppid==1 double-fork or unprivileged user.slice systemd-run!).
     run0_raw = source.get("HEARTH_RUN0_UID")
     if isinstance(run0_raw, str):
         s = run0_raw.strip()
@@ -1046,18 +1136,20 @@ def _invoking_uid(env=None):
             pass
         if loginuid is not None and 0 < loginuid < 4294967295:
             return val if val == loginuid else -1
-        # Transient systemd run0 services often have unset loginuid (4294967295);
-        # require an authentic systemd invocation ID + transient run0 cgroup or PID-1 parent.
         inv_id = str(source.get("INVOCATION_ID") or "")
-        if re.fullmatch(r"[0-9a-f]{32}", inv_id) and source.get("SYSTEMD_EXEC_PID"):
-            in_run0_cgroup = False
+        exec_pid = str(source.get("SYSTEMD_EXEC_PID") or "")
+        if (
+            os.geteuid() == 0
+            and re.fullmatch(r"[0-9a-f]{32}", inv_id)
+            and exec_pid.isascii()
+            and exec_pid.isdigit()
+        ):
             try:
                 cg = Path("/proc/self/cgroup").read_text(encoding="utf-8", errors="ignore")
-                in_run0_cgroup = ("run-p" in cg) or ("run0" in cg) or ("systemd-run" in cg)
+                if _RUN0_SYSTEM_SLICE_RE.search(cg):
+                    return val
             except OSError:
                 pass
-            if os.getppid() == 1 or in_run0_cgroup:
-                return val
     return -1
 
 
@@ -1067,11 +1159,14 @@ if __name__ == "__main__":
     uid = _invoking_uid()
     if os.getuid() or uid != int(sys.argv[2]):
         sys.exit("Start HearthAV setup from the account to protect.")
+    lease_env = os.environ.get("HEARTH_MAINTENANCE_LEASE", "").strip()
     os.environ.clear()
     os.environ.update(PATH="/usr/sbin:/usr/bin:/sbin:/bin", LANG="C")
     try:
         lock = os.open("/run/hearthav-desktop.lock", os.O_CREAT | os.O_NOFOLLOW | os.O_RDWR, 0o600)
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if lease_env and not _validate_maintenance_lease_privileged(Path(lease_env), sys.argv[1], uid):
+            sys.exit("Invalid, expired, or replayed maintenance lease.")
         cli_args = [a for a in sys.argv[3:] if a not in ("--no-start", "--transaction")]
         start_now = "--no-start" not in sys.argv[3:]
         if "--transaction" in sys.argv[3:]:

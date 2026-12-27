@@ -1298,27 +1298,27 @@
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1148,
+          "line": 1149,
           "name": "alerts-v2"
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1149,
+          "line": 1150,
           "name": "alerts-v3"
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1151,
+          "line": 1152,
           "name": "apps"
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1350,
+          "line": 1351,
           "name": "control"
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1359,
+          "line": 1360,
           "name": "feed"
         },
         {
@@ -2359,7 +2359,7 @@
       "pub_doc": 916,
       "pub_total": 1854,
       "rs_files": 198,
-      "rs_loc": 126198,
+      "rs_loc": 126261,
       "rs_mod_doc": 178
     },
     "rust_members": 24,
@@ -2853,7 +2853,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 352,
+      "loc": 413,
       "long_functions": [],
       "name": "build-core",
       "path": "HearthAV/packaging/build-core.py",
@@ -7030,7 +7030,7 @@
       "imports": [
         "setup_core"
       ],
-      "loc": 480,
+      "loc": 469,
       "long_functions": [],
       "name": "setup_bootloader",
       "path": "HearthAV/src/setup/setup_bootloader.py",
@@ -7056,7 +7056,7 @@
         "setup_plan"
       ],
       "imports": [],
-      "loc": 1090,
+      "loc": 1185,
       "long_functions": [],
       "name": "setup_core",
       "path": "HearthAV/src/setup/setup_core.py",
@@ -7065,8 +7065,10 @@
       "rel": "src/setup/setup_core.py",
       "runtime_paths": [
         "/run/hearthav-desktop.lock",
+        "/run/hearthav-lease-nonces",
         "/run/hearthd",
         "/run/systemd/system",
+        "/var/lib/hearthav-installer-seal/lease.key",
         "/var/lib/hearthd"
       ],
       "so_targets": [],
@@ -7268,7 +7270,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 1366,
+      "loc": 1426,
       "long_functions": [],
       "name": "setup_selfprotect",
       "path": "HearthAV/src/setup/setup_selfprotect.py",
@@ -16299,6 +16301,31 @@
           "kind": "subprocess",
           "line": 315,
           "target": "src/setup/setup_selfprotect.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 466,
+          "target": "src/setup/setup_core.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 467,
+          "target": "src/setup/setup_plan.py"
+        },
+        {
+          "kind": "subprocess",
+          "line": 503,
+          "target": "src/setup/setup_selfprotect.py"
+        },
+        {
+          "kind": "subprocess",
+          "line": 509,
+          "target": "src/setup/setup_selfprotect.py"
+        },
+        {
+          "kind": "subprocess",
+          "line": 515,
+          "target": "src/setup/setup_selfprotect.py"
         }
       ],
       "role": "test"
@@ -17555,7 +17582,7 @@
           "path": "HearthAV/core/crates/hearth-bpf/examples/wall-probe.rs"
         },
         {
-          "loc": 758,
+          "loc": 818,
           "path": "HearthAV/core/crates/hearth-bpf/src/anchors.rs"
         },
         {
@@ -17600,7 +17627,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 7358,
+      "loc": 7418,
       "name": "hearth-bpf",
       "path": "HearthAV/core/crates/hearth-bpf",
       "summary": "The live feature embeds one CO-RE object. Nothing loads on import."
@@ -18642,7 +18669,7 @@
           "path": "HearthAV/core/bins/hearthd/src/readiness.rs"
         },
         {
-          "loc": 2053,
+          "loc": 2056,
           "path": "HearthAV/core/bins/hearthd/src/service.rs"
         },
         {
@@ -18671,7 +18698,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 10254,
+      "loc": 10257,
       "name": "hearthd",
       "path": "HearthAV/core/bins/hearthd",
       "summary": "Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI."

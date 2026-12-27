@@ -184,7 +184,7 @@ HearthAV installs from this repository using `install-hearthav.sh`. Keep your co
     ./install-hearthav.sh
     ```
 
-    *(No `git` installed? Click the green **Code → Download ZIP** button at the top of this page, unzip the folder, right-click inside it, choose **Open in Terminal**, and run `bash install-hearthav.sh`.)*
+    *(No `git` installed? Click the green **Code → Download ZIP** button at the top of this page, unzip the folder, right-click inside it, choose **Open in Terminal**, and run `bash -p install-hearthav.sh`.)*
 
 3. **Review your options:** An interactive menu opens with balanced defaults selected (**Enhanced monitoring** and **HearthImmune** start off). Type a number to toggle any item. For alerts only (no automatic file moves or pauses), turn off **Quarantine confirmed downloads** and **Pause matching apps**. Press **Enter** on a blank line to install, or type **Q** and press **Enter** to quit.
 4. **Enter your password when Linux asks and wait for the self-test:** Downloading the first threat database and building the scanner can take several minutes. Once the built-in harmless test scan passes, the [Orbit welcome chime](HearthAV/system/orbit.wav) plays once (unless muted) and **HearthAV** appears in your Applications menu.

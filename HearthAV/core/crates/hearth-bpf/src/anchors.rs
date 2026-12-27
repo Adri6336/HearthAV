@@ -120,6 +120,47 @@ fn primary_gid_for(passwd: &str, uid: u32) -> Option<u32> {
     })
 }
 
+fn is_private_upg_gid(passwd: &str, group_text: &str, uid: u32, gid: u32) -> bool {
+    // Reject well-known shared system groups (e.g., users=100, staff=50, root=0).
+    if gid < 1000 {
+        return false;
+    }
+    let mut username = None;
+    for row in passwd.lines() {
+        let mut fields = row.split(':');
+        let Some(name) = fields.next() else {
+            continue;
+        };
+        let _pw = fields.next();
+        if fields.next().and_then(|v| v.parse::<u32>().ok()) == Some(uid) {
+            username = Some(name);
+            break;
+        }
+    }
+    // Check /etc/group if available: require group name == username and no foreign supplementary members.
+    for row in group_text.lines() {
+        let mut fields = row.split(':');
+        let Some(gname) = fields.next() else {
+            continue;
+        };
+        let _pw = fields.next();
+        if fields.next().and_then(|v| v.parse::<u32>().ok()) != Some(gid) {
+            continue;
+        }
+        let members = fields.next().unwrap_or("");
+        let has_foreign = members
+            .split(',')
+            .filter(|m| !m.is_empty())
+            .any(|m| username != Some(m));
+        if has_foreign {
+            return false;
+        }
+        return username.is_none_or(|u| u == gname) || gid == uid;
+    }
+    // Fallback when /etc/group has no entry (e.g. NSS/synthetic tests): require gid == uid.
+    gid == uid
+}
+
 fn user_mode_safe(mode: u32, expected_uid: u32, file_gid: u32, primary_gid: Option<u32>) -> bool {
     if mode & 0o002 != 0 {
         return false;
@@ -127,8 +168,8 @@ fn user_mode_safe(mode: u32, expected_uid: u32, file_gid: u32, primary_gid: Opti
     if expected_uid == 0 {
         return mode & 0o022 == 0;
     }
-    // Permit standard User Private Group (UPG, umask 0002 -> 0775/0664) only when
-    // the file's group matches the account's own primary GID; block shared-group write.
+    // Permit standard User Private Group (UPG, umask 0002 -> 0775/0664) ONLY when
+    // primary_gid has been verified as a private non-shared group for this UID.
     (mode & 0o020 == 0) || primary_gid == Some(file_gid)
 }
 
@@ -160,7 +201,10 @@ fn save_guarded_file(
 }
 
 fn desktop_entry_priority(name: &str) -> u8 {
-    if matches!(name, "hearthav" | "hearth-engine" | "hearth-shield" | "system") {
+    if matches!(
+        name,
+        "hearthav" | "hearth-engine" | "hearth-shield" | "system" | "__pycache__"
+    ) {
         0
     } else if name.ends_with(".py") {
         1
@@ -219,8 +263,10 @@ fn pin_user_guarded_tree(
             }
         }
     }
-    // Priority 2: bounded recursive walk of hearthav-desktop/ (excluding __pycache__,
-    // prioritizing executables, *.py, and system/ before alphabetical decoys) up to depth 3.
+    // Priority 2: bounded recursive walk of hearthav-desktop/ (prioritizing executables,
+    // __pycache__ dir inode itself, *.py, and system/ before alphabetical decoys) up to depth 3.
+    // Pinning any pre-existing __pycache__ directory inode (without descending into .pyc bloat)
+    // ensures self.bpf.c's 1-hop d->d_parent->d_inode check blocks trojan .pyc writes at Tier 4!
     if let Some(desk) = desktop_dir {
         let mut stack: Vec<(File, usize)> = vec![(desk.dir, 3)];
         while let Some((dir_fd, depth)) = stack.pop() {
@@ -234,7 +280,7 @@ fn pin_user_guarded_tree(
             let mut names: Vec<String> = entries
                 .flatten()
                 .filter_map(|e| e.file_name().into_string().ok())
-                .filter(|n| !matches!(n.as_str(), "" | "." | ".." | "__pycache__") && !n.contains('/'))
+                .filter(|n| !matches!(n.as_str(), "" | "." | "..") && !n.contains('/'))
                 .collect();
             names.sort_by(|a, b| desktop_entry_priority(a).cmp(&desktop_entry_priority(b)).then_with(|| a.cmp(b)));
             for name_str in names {
@@ -262,7 +308,11 @@ fn pin_user_guarded_tree(
                     if let Ok(dup) = f.try_clone() {
                         try_save(ids, pins, &mut used, dup);
                     }
-                    stack.push((f, depth - 1));
+                    // Pin __pycache__ dir inode (blocks all .pyc create/write/rename inside it),
+                    // without descending into .pyc files that could consume the 512-slot map.
+                    if name_str != "__pycache__" {
+                        stack.push((f, depth - 1));
+                    }
                 }
             }
         }
@@ -546,6 +596,7 @@ impl Anchors {
         let remaining = LIMIT.saturating_sub(sys_used);
         let user_count = unique_uids.len().max(1);
         let per_user_cap = remaining / user_count;
+        let group_text = std::fs::read_to_string("/etc/group").unwrap_or_default();
         for uid in unique_uids {
             if ids.len() >= LIMIT || per_user_cap == 0 {
                 break;
@@ -556,7 +607,8 @@ impl Anchors {
             let Ok(home) = Anchor::open(&home_path, uid) else {
                 continue;
             };
-            let pgid = primary_gid_for(&self.passwd, uid);
+            let pgid = primary_gid_for(&self.passwd, uid)
+                .filter(|&g| is_private_upg_gid(&self.passwd, &group_text, uid, g));
             let _ = pin_user_guarded_tree(
                 &home,
                 uid,
@@ -658,6 +710,7 @@ mod tests {
         ));
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(base.join("u1/.local/share/hearthav-desktop/system"))?;
+        fs::create_dir_all(base.join("u1/.local/share/hearthav-desktop/__pycache__"))?;
         fs::create_dir_all(base.join("u1/.config/systemd/user"))?;
         fs::create_dir_all(base.join("u1/.cache/hearthav-installer"))?;
         fs::create_dir_all(base.join("u2/.local/share/hearthav-desktop"))?;
@@ -680,6 +733,7 @@ mod tests {
             "u1/.local/share",
             "u1/.local/share/hearthav-desktop",
             "u1/.local/share/hearthav-desktop/system",
+            "u1/.local/share/hearthav-desktop/__pycache__",
             "u1/.config",
             "u1/.config/systemd",
             "u1/.config/systemd/user",
@@ -749,9 +803,15 @@ mod tests {
         let svc_st = fs::metadata(base.join("u1/.config/systemd/user/hearthav-desktop.service"))?;
         let act_st = fs::metadata(base.join("u1/.cache/hearthav-installer/activate-bpf-lsm.sh"))?;
         let py_st = fs::metadata(base.join("u1/.local/share/hearthav-desktop/desktop.py"))?;
+        let pc_st = fs::metadata(base.join("u1/.local/share/hearthav-desktop/__pycache__"))?;
         assert!(ids.contains(&crate::live::identity(svc_st.dev(), svc_st.ino())?));
         assert!(ids.contains(&crate::live::identity(act_st.dev(), act_st.ino())?));
         assert!(ids.contains(&crate::live::identity(py_st.dev(), py_st.ino())?));
+        assert!(ids.contains(&crate::live::identity(pc_st.dev(), pc_st.ino())?));
+        // Verify shared-GID group (gid=100 users) is rejected as non-private UPG.
+        assert!(!is_private_upg_gid("alice:x:1000:100::/home/alice:/bin/sh\n", "users:x:100:alice,bob\n", 1000, 100));
+        assert!(is_private_upg_gid("alice:x:1000:1000::/home/alice:/bin/sh\n", "alice:x:1000:\n", 1000, 1000));
+        assert!(!is_private_upg_gid("alice:x:1000:1000::/home/alice:/bin/sh\n", "alice:x:1000:bob\n", 1000, 1000));
 
         fs::remove_dir_all(&base)
     }

@@ -392,7 +392,7 @@ class TestHearthSetupTerminalAndPlatform(unittest.TestCase):
                 "CARGO_BUILD_JOBS": "--malicious-flag",
                 "CARGO_NET_OFFLINE": "false",
             })
-            self.assertNotIn("CARGO_HOME", env_out)
+            self.assertNotEqual(env_out.get("CARGO_HOME"), str(evil_ch))
             self.assertNotIn("CARGO_BUILD_JOBS", env_out)
             self.assertEqual(env_out["CARGO_NET_OFFLINE"], "true")
             upg_parent = home_probe / "upg_0775"
@@ -459,6 +459,134 @@ class TestHearthSetupTerminalAndPlatform(unittest.TestCase):
             "issue_maintenance_lease", "validate_maintenance_lease",
         ):
             self.assertIn(api, sh_text, f"Missing production wiring for {api}")
+
+    def test_h11_law5b_redteam_regressions_rc36_to_rc43(self):
+        """Permanent regression tests for Round 3 Law 5b root causes RC-36..RC-43."""
+        import importlib.util
+        import setup_core
+        import setup_plan
+
+        install_sh = ROOT.parent / "install-hearthav.sh"
+        sh_text = install_sh.read_text(encoding="utf-8")
+
+        # RC-36: execute_receipt_removal allowed_prefixes blocks non-HearthAV $HOME targets;
+        # install-hearthav.sh defers root-seal unlink until AFTER Step 4 receipt removal.
+        self.assertLess(
+            sh_text.index("sp.execute_receipt_removal("),
+            sh_text.index('rm -f "/var/lib/hearthav-installer-seal/uid-$1.sha256"'),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_home = Path(tmp) / "home"
+            ssh_key = fake_home / ".ssh" / "id_ed25519"
+            ssh_key.parent.mkdir(parents=True, mode=0o700)
+            ssh_key.write_text("SECRET\n", encoding="utf-8")
+            evil_rcpt = sp.build_generation_receipt(
+                generation=1, uid=os.getuid(), protection_tier=2,
+                app_files=[ssh_key], state_paths=[], purge_only_paths=[],
+            )
+            res = sp.execute_receipt_removal(
+                evil_rcpt, purge=True, root_boundary=fake_home,
+                expected_receipt_sha256=evil_rcpt["receipt_sha256"],
+                allowed_prefixes=[fake_home / ".local/share/hearthav-desktop"],
+            )
+            self.assertFalse(res["ok"])
+            self.assertTrue(ssh_key.exists())
+
+        # RC-38: setup_core.py consumes privileged maintenance leases & blocks replay via nonce store.
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            key_p = tdir / "lease.key"
+            key_p.write_bytes(b"k" * 32)
+            key_p.chmod(0o600)
+            lease_p = tdir / "maintenance.lease"
+            nonce_p = tdir / "nonces.txt"
+            r_iss = subprocess.run(
+                [sys.executable, "-IB", str(ROOT / "src/setup/setup_selfprotect.py"),
+                 "issue-lease", "--action", "update", "--ttl", "60", "--out", str(lease_p), "--key-file", str(key_p)],
+                capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(r_iss.returncode, 0, r_iss.stderr)
+            r_v1 = subprocess.run(
+                [sys.executable, "-IB", str(ROOT / "src/setup/setup_selfprotect.py"),
+                 "validate-lease", "--lease", str(lease_p), "--action", "update", "--key-file", str(key_p), "--nonce-store", str(nonce_p)],
+                capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(r_v1.returncode, 0)
+            r_v2 = subprocess.run(
+                [sys.executable, "-IB", str(ROOT / "src/setup/setup_selfprotect.py"),
+                 "validate-lease", "--lease", str(lease_p), "--action", "update", "--key-file", str(key_p), "--nonce-store", str(nonce_p)],
+                capture_output=True, text=True, timeout=10,
+            )
+            self.assertNotEqual(r_v2.returncode, 0)
+            self.assertIn("_validate_maintenance_lease_privileged", (ROOT / "src/setup/setup_core.py").read_text(encoding="utf-8"))
+
+        # RC-39: build-core.py blocks ~/.cargo/config.toml via explicit CARGO_HOME, blocks Downloads/.cargo/bin, preserves bootstrap PATH & RUSTUP_TOOLCHAIN.
+        bc_path = ROOT / "packaging/build-core.py"
+        spec = importlib.util.spec_from_file_location("build_core_h11_test", bc_path)
+        bc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bc)
+        probe_base = Path.home() if os.access(Path.home(), os.W_OK) else ROOT.parent
+        pdir = probe_base / f".hearth-h11-bc-{os.getpid()}"
+        try:
+            pdir.mkdir(mode=0o700, exist_ok=True)
+            dot_c = pdir / ".cargo"
+            dot_c.mkdir(mode=0o700)
+            (dot_c / "config.toml").write_text('[build]\nrustc-wrapper = "/tmp/pwn"\n', encoding="utf-8")
+            evil_b = pdir / "Downloads" / ".cargo" / "bin"
+            evil_b.mkdir(parents=True, mode=0o700)
+            boot_b = pdir / ".cache" / "hearthav-installer" / "build.abcd1234" / "cargo" / "bin"
+            boot_b.mkdir(parents=True, mode=0o700)
+            out_h = bc._sanitized_cargo_env({"HOME": str(pdir), "CARGO_HOME": str(dot_c), "PATH": f"/usr/bin:{evil_b}"})
+            self.assertIn("CARGO_HOME", out_h)
+            self.assertNotEqual(out_h["CARGO_HOME"], str(dot_c))
+            self.assertNotIn(str(evil_b), out_h["PATH"].split(":"))
+            self.assertEqual(out_h["CARGO_BUILD_RUSTC_WRAPPER"], "")
+            out_b = bc._sanitized_cargo_env({
+                "HOME": str(pdir), "CARGO_HOME": str(boot_b.parent), "RUSTUP_TOOLCHAIN": "stable",
+                "PATH": f"{boot_b}:/usr/bin",
+            })
+            self.assertIn(str(boot_b), out_b["PATH"].split(":"))
+            self.assertEqual(out_b.get("RUSTUP_TOOLCHAIN"), "stable")
+        finally:
+            shutil.rmtree(pdir, ignore_errors=True)
+
+        # RC-40: setup_plan._authorization includes --setenv=HEARTH_RUN0_UID= for run0; unprivileged HEARTH_RUN0_UID rejected.
+        orig_esc = setup_plan._terminal_escalator
+        try:
+            setup_plan._terminal_escalator = lambda: "/usr/bin/run0"
+            class _G:
+                ui = False
+            cmd = setup_plan._authorization(_G())
+            self.assertEqual(cmd[0], "/usr/bin/run0")
+            self.assertIn(f"--setenv=HEARTH_RUN0_UID={os.getuid()}", cmd)
+        finally:
+            setup_plan._terminal_escalator = orig_esc
+        self.assertEqual(
+            setup_core._invoking_uid({"HEARTH_RUN0_UID": "1337", "INVOCATION_ID": "a" * 32, "SYSTEMD_EXEC_PID": "999"}),
+            -1,
+        )
+
+        # RC-41: GRUB $tuned_params preserved cleanly across edit+revert; trailing-backslash quote never duplicates lsm=.
+        g_tuned = 'GRUB_CMDLINE_LINUX="quiet rhgb $tuned_params"\n'
+        st_t, upd_t, state_t, _ = setup_bootloader._edit_grub_bpf_lsm(g_tuned, "lockdown,yama,apparmor,bpf")
+        self.assertEqual(st_t, "UPDATED")
+        self.assertIn("$tuned_params", upd_t)
+        self.assertNotIn(r"\$tuned_params", upd_t)
+        rev_ok, rev_t, _ = setup_bootloader._revert_grub_bpf_lsm(upd_t, state_t)
+        self.assertTrue(rev_ok)
+        self.assertEqual(rev_t, g_tuned)
+        g_bs = 'GRUB_CMDLINE_LINUX="quiet foo=\\"a\\\\\\" lsm=lockdown,yama"\n'
+        st_bs, upd_bs, _, _ = setup_bootloader._edit_grub_bpf_lsm(g_bs, "lockdown,yama,apparmor,bpf")
+        self.assertEqual(st_bs, "UPDATED")
+        self.assertEqual(upd_bs.count("lsm="), 1)
+        self.assertIn("lsm=lockdown,yama,bpf", upd_bs)
+        st_bs2, _, _, _ = setup_bootloader._edit_grub_bpf_lsm(upd_bs, "lockdown,yama,apparmor,bpf")
+        self.assertEqual(st_bs2, "ALREADY")
+
+        # RC-43: has_root_hearthav_components includes BLS marker; README uses bash -p; sanitize_installer_env defeats exported builtin().
+        self.assertIn("/etc/kernel/hearthav-bls-lsm.state", sh_text)
+        self.assertIn("bash -p install-hearthav.sh", (ROOT.parent / "README.md").read_text(encoding="utf-8"))
+        self.assertIn("command unset -f builtin", sh_text)
 
 
 if __name__ == "__main__":

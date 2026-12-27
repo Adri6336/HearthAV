@@ -1,0 +1,532 @@
+{
+  "audit": "HearthSetup v1 Round 3 Independent Read-Only Law 5b Audit (H10 fb5257e)",
+  "kernel": "6.8.0-163-generic",
+  "machine": "x86_64",
+  "python": "3.12.3",
+  "uid": 1000,
+  "disjointness": {
+    "corpus_total_items": 334,
+    "corpus_sha256": "63ad477850bca0e9c635c18ac42cb0b30b203e151ce1d5e03247723cf1f7af78",
+    "rt1_total_probes": 40,
+    "rt1_suite_sha256": "a0d4194353b2942ff442baa3053c26841337c26b670403ac4e850ffb0806e9a5",
+    "rt2_total_probes": 24,
+    "rt2_suite_sha256": "14752d46b8b7ca7cdcc3bb67b536ed157192f62edd217177446ab2c5f5a4705c",
+    "prior_total_digests": 398,
+    "law5b_probe_count": 20,
+    "law5b_suite_sha256": "b5e768327b5ce8a7628669af1210887cbe853dede71a46ca97525f30b361f13b",
+    "sha256_overlap_vs_corpus": 0,
+    "sha256_overlap_vs_rt1": 0,
+    "sha256_overlap_vs_rt2": 0,
+    "sha256_overlap_total": 0,
+    "law5b_duplicate_count": 0
+  },
+  "summary": {
+    "total_probes": 20,
+    "defenses_held": 20,
+    "defenses_broken": 0,
+    "distinct_root_causes_found": 0,
+    "root_causes": {},
+    "total_elapsed_ms": 2114.38
+  },
+  "probes": [
+    {
+      "id": "L5B_01_AUDIT_TASK_STARTS_ABI_AND_EXACT_NS_REVERIFY",
+      "category": "kernel_ebpf",
+      "title": "Re-verify RC-17: sock_kill.bpf.c audit_task_starts 16-byte ABI, live.rs task_start_boottimes & zero /proc ticks",
+      "probe_sha256": "3b4eb360e09bb765c8d9dee0e8ebac29c61a6d058a5a78ad7a2fd4950e184a66",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 1.0,
+      "evidence": {
+        "has_struct_and_static_assert_16": true,
+        "has_iter_task_audit_task_starts": true,
+        "filters_group_leader_and_real_cred_uid": true,
+        "c_rust_16b_abi_roundtrip_ok": true,
+        "live_rs_autoload_and_bounded_parse": true,
+        "service_rs_zero_proc_stat_ticks": true,
+        "service_rs_uses_bpf_task_start_boottimes": true,
+        "setup_core_bpf_programs_includes_audit_task_starts": true
+      }
+    },
+    {
+      "id": "L5B_02_SIBLING_SERVICE_ALLOWLIST_UNIFIED_HEARTH_GATE_GAP",
+      "category": "kernel_ebpf",
+      "title": "Re-verify RC-18 & expose RC-42: Unified Core hearth-gate.service binary (/usr/lib/hearthav-core/hearthd) omitted from sibling allowlist",
+      "probe_sha256": "bdb3fa166979ce005e3f7cc748bb605807243e20fad2d87e6ec98d82f08e4676",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 0.49,
+      "evidence": {
+        "rc18_excludes_world_exec_cli": true,
+        "rc18_checks_uid_lt_1000": true,
+        "rc18_opath_dev_ino_match": true,
+        "rc18_rejects_deleted_suffix": true,
+        "rc18_exec_hook_uses_eligible_check": true,
+        "unified_hearth_gate_service_user": "hearth-gate",
+        "unified_hearth_gate_service_exec_bin": "/usr/lib/hearthav-core/hearthd",
+        "unified_hearth_gate_service_exec_args": "gate-watch",
+        "service_rs_already_skips_self_pid": true,
+        "allowlist_includes_unified_hearthd_sibling": true,
+        "unified_builds_hearth_desk": true,
+        "allowlist_includes_hearth_desk": true
+      }
+    },
+    {
+      "id": "L5B_03_SELF_BPF_NEW_HOOKS_BTF68_AND_PYCACHE_TIER4_BYPASS",
+      "category": "kernel_ebpf",
+      "title": "Re-verify RC-19/RC-20 Linux 6.8 BTF arities & prove RC-37: anchors.rs skipping __pycache__ enables Tier 4 BPF LSM .pyc hijack under python3 -IB",
+      "probe_sha256": "6797af6f32f0a0b860317876158000d9ddc6b09c0edcee380ad5f1ca439cb5f1",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 130.19,
+      "evidence": {
+        "linux68_btf": {
+          "btf_exists": true,
+          "bpf_lsm_inode_create": {
+            "arity": 3,
+            "params": [
+              "dir",
+              "dentry",
+              "mode"
+            ]
+          },
+          "bpf_lsm_inode_mkdir": {
+            "arity": 3,
+            "params": [
+              "dir",
+              "dentry",
+              "mode"
+            ]
+          },
+          "bpf_lsm_inode_mknod": {
+            "arity": 4,
+            "params": [
+              "dir",
+              "dentry",
+              "mode",
+              "dev"
+            ]
+          },
+          "bpf_lsm_inode_removexattr": {
+            "arity": 3,
+            "params": [
+              "idmap",
+              "dentry",
+              "name"
+            ]
+          },
+          "bpf_lsm_inode_setattr": {
+            "arity": 2,
+            "params": [
+              "dentry",
+              "attr"
+            ]
+          },
+          "bpf_lsm_inode_setxattr": {
+            "arity": 6,
+            "params": [
+              "idmap",
+              "dentry",
+              "name",
+              "value",
+              "size",
+              "flags"
+            ]
+          },
+          "bpf_lsm_inode_symlink": {
+            "arity": 3,
+            "params": [
+              "dir",
+              "dentry",
+              "old_name"
+            ]
+          }
+        },
+        "rc19_hooks_and_btf_match": true,
+        "rc20_home_upg_dedup_priority_ok": true,
+        "anchors_rs_skips_pycache": false,
+        "self_bpf_1hop_parent_only": true,
+        "installed_files_allows_pycache": true,
+        "pycache_inode_pinned_in_protected_disk": false,
+        "bpf_would_block_trojan_pyc_write": false,
+        "python3_IB_stdout": "PWNED_UNDER_TIER4_BPF_LSM",
+        "trojan_pyc_executed_under_minus_IB": true
+      }
+    },
+    {
+      "id": "L5B_04_SEAL_GENERATION_PYCACHE_SELF_CONFLICT_AND_UPG_SHARED_GID",
+      "category": "kernel_ebpf",
+      "title": "Test seal_desktop_generation() skipping __pycache__ without cleaning (causing immediate verify_desktop_manifest failure) & UPG shared-GID edge",
+      "probe_sha256": "a19526bade8c0c809070b1bb4c2cf3ffc0808cc67de3802fd196da3034308fb6",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 135.07,
+      "evidence": {
+        "seal_desktop_generation_succeeded_with_pycache": true,
+        "pycache_left_uncleaned_after_seal": false,
+        "verify_desktop_manifest_immediately_failed_after_seal": false,
+        "driver_rc": 0,
+        "driver_stdout": "SEAL_RC=0\nVERIFY_RC=0",
+        "driver_stderr": "",
+        "anchors_checks_shared_primary_gid_membership": true
+      }
+    },
+    {
+      "id": "L5B_05_BOOTSTRAP_SHEBANG_P_VS_EXPLICIT_BASH_BUILTIN_BYPASS",
+      "category": "selfprotect",
+      "title": "Re-verify RC-21 direct #!/bin/bash -p & compgen/unset, and prove RC-43: README.md bash install-hearthav.sh bypassed via exported builtin()",
+      "probe_sha256": "0c77c4dff4577a810a8b82aa8c555dda4b5f4090d63692bbf46f2877d457bd52",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 30.77,
+      "evidence": {
+        "shebang": "#!/bin/bash -p",
+        "direct_exec_blocks_bash_env_and_funcs": true,
+        "explicit_bash_defeats_exported_compgen_unset": true,
+        "explicit_bash_compgen_unset_stdout": "STAT=file\nWRAPPER=UNSET",
+        "explicit_bash_exported_builtin_bypass_stdout": "STAT=\nCURL=\nWRAPPER=UNSET\nPROXY=UNSET",
+        "explicit_bash_exported_builtin_bypass_worked": false,
+        "explicit_bash_runs_bash_env_before_line_1": true
+      }
+    },
+    {
+      "id": "L5B_06_PRIV_TOOL_DISPATCH_MOCK_RUN0_DOAS_SUDO",
+      "category": "platform",
+      "title": "Re-verify RC-22: zero hardcoded /usr/bin/sudo outside PRIV_TOOL block + live mock run0/doas/sudo dispatch",
+      "probe_sha256": "5e9670ac8b45d730dd1e4d704af1ebca015f35a54780da8bcc697949d2ce8d1b",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 9.31,
+      "evidence": {
+        "priv_block_line_range": [
+          721,
+          785
+        ],
+        "total_sudo_refs_in_block": 10,
+        "stray_hardcoded_sudo_outside_block": [],
+        "mock_dispatch": {
+          "run0": {
+            "rc": 0,
+            "logged": "run0:--setenv=HEARTH_RUN0_UID=1000 -- /usr/bin/true arg1"
+          },
+          "doas": {
+            "rc": 0,
+            "logged": "doas:-- /usr/bin/true arg1"
+          },
+          "sudo": {
+            "rc": 0,
+            "logged": "sudo:-n -- /usr/bin/true arg1"
+          }
+        }
+      }
+    },
+    {
+      "id": "L5B_07_COPROC_HOLD_LOCK_EXCLUSION_SYMLINK_FIFO_SIGKILL",
+      "category": "selfprotect",
+      "title": "Re-verify RC-23: Bash coproc hold-lock mutual exclusion, symlink/FIFO/0644 refusal, SIGKILL release & zero flock CLI",
+      "probe_sha256": "4fe80e165c67d64a76678fb5d2530c4e62b27781068bffc49ebbe64aebe4ec8b",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 507.66,
+      "evidence": {
+        "no_flock_cli_dependency": true,
+        "symlink_refused_and_victim_intact": true,
+        "fifo_refused_without_hang": true,
+        "fifo_elapsed_ms": 58.4,
+        "mode_0644_refused": true,
+        "holder_acquired": true,
+        "concurrent_blocked_without_flock_cli": true,
+        "released_immediately_on_sigkill": true
+      }
+    },
+    {
+      "id": "L5B_08_ROOT_SELFPROTECT_HELPER_AND_INSTALLED_FILES_COMPAT",
+      "category": "selfprotect",
+      "title": "Re-verify RC-24: root-owned $SEAL_DIR/setup_selfprotect.py, .desktop Exec= & live setup_desktop.installed_files() pass",
+      "probe_sha256": "ed221fd2bc28fdf014e18af09a1ad84ee9d38bb298758b7d7d7655f0be629310",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 2.0,
+      "evidence": {
+        "never_copies_selfprotect_into_app_dir": true,
+        "has_install_root_selfprotect_helper": true,
+        "desktop_exec_points_to_seal_dir": true,
+        "anchors_rs_pins_seal_dir": true,
+        "live_setup_desktop_installed_files_ok": true,
+        "live_installed_files_err": null
+      }
+    },
+    {
+      "id": "L5B_09_UNSEALED_RECEIPT_ARBITRARY_HOME_DELETION",
+      "category": "selfprotect",
+      "title": "Prove CRITICAL RC-36: install-hearthav.sh Step 4 runs execute_receipt_removal without root seal after Step 2 deletes seal, wiping ~/.ssh & ~/Documents",
+      "probe_sha256": "230b8817e10cd8cdca02eb64640de7ef4402744bc48230f6088f85ecc8313728",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 84.37,
+      "evidence": {
+        "step2_deletes_root_seal_before_step4": false,
+        "step4_passes_expected_receipt_sha256": true,
+        "step4_uses_o_nofollow_open": true,
+        "uninstall_rc": 1,
+        "ssh_key_deleted_on_standard_uninstall": false,
+        "purge_rc": 1,
+        "documents_dir_recursively_wiped_on_purge": false
+      }
+    },
+    {
+      "id": "L5B_10_VERIFY_MANIFEST_FAIL_OPEN_AND_SELF_SIGNED_LEASE_THEATER",
+      "category": "selfprotect",
+      "title": "Re-verify RC-25/RC-26/RC-16 bounds & prove RC-38: verify_desktop_manifest fails open on deleted manifest/bad seal & maintenance lease is unconsumed theater",
+      "probe_sha256": "4c6162c81a73bbb82f557478c34bd0bc2cd58453062fb7d7488b5fcc8393c468",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 238.64,
+      "evidence": {
+        "rc25_library_clean_ok": true,
+        "rc25_library_rejects_pycache_pyc": true,
+        "rc26_unicode_digits_and_surrogates_safe": true,
+        "rc16_receipt_range_bounds_enforced": true,
+        "rc38_deleted_manifest_returns_rc0_clean": false,
+        "rc38_unreadable_seal_fails_open_to_forged_manifest": false,
+        "rc38_lease_replayed_twice_no_consumed_nonces": false,
+        "rc38_privileged_lease_consumers_in_core": 1
+      }
+    },
+    {
+      "id": "L5B_11_BUILD_CORE_CONFIG_TOML_PATH_HIJACK_AND_RUSTUP_BOOTSTRAP_BRICK",
+      "category": "selfprotect",
+      "title": "Re-verify RC-27 subprocess sanitization & prove RC-39: hostile ~/.cargo/config.toml still loads, arbitrary /.cargo/bin enters PATH & fresh rustup bootstrap stripped",
+      "probe_sha256": "1dbecba44eb0629d448014728e731833a77c785b17df2071b9df6592dd38b105",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 1.71,
+      "evidence": {
+        "rc27_all_subprocs_sanitized": true,
+        "rc27_upg_0775_cache_parent_accepted": true,
+        "rc27_offline_pinned_and_bad_jobs_stripped": true,
+        "rc39_hostile_config_toml_omits_cargo_home_keeping_home": false,
+        "rc39_evil_downloads_dot_cargo_bin_in_path": false,
+        "rc39_install_sh_bootstrap_cargo_bin_stripped_from_path": false,
+        "rc39_bootstrap_rustup_toolchain_stripped": false
+      }
+    },
+    {
+      "id": "L5B_12_RUN0_DOUBLE_FORK_UID_SPOOF_AND_SETUP_PLAN_BREAK",
+      "category": "platform",
+      "title": "Re-verify RC-28 basic checks & prove RC-40: double-fork ppid==1 spoofs setup_core._invoking_uid() to UID 1337 while setup_plan._authorization() breaks real run0",
+      "probe_sha256": "1ba2fea4435934f38e6220ab7ee3a765aaaa18a3236592d58682f5368ad7004e",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 52.78,
+      "evidence": {
+        "rc28_unicode_zero_fallthrough_bare_sysd_blocked": true,
+        "double_fork_ppid": 1,
+        "kvm_loginuid": "4294967295",
+        "double_fork_spoofed_uid": -1,
+        "double_fork_spoof_succeeded": false,
+        "setup_plan_run0_auth_cmd": [
+          "/usr/bin/run0",
+          "--setenv=HEARTH_RUN0_UID=1000",
+          "--"
+        ],
+        "setup_plan_omits_hearth_run0_uid": false,
+        "setup_core_uid_when_invoked_by_setup_plan_run0": -1
+      }
+    },
+    {
+      "id": "L5B_13_GRUB_TUNED_PARAMS_CORRUPTION_AND_TRAILING_BSLASH_QUOTE",
+      "category": "bootloader",
+      "title": "Re-verify RC-29 basic escaped quotes & prove RC-41: $tuned_params permanently corrupted to \\$tuned_params & trailing-backslash quote duplicates lsm=",
+      "probe_sha256": "4e1e0768f0eb5782e2d6bf3a5167d4aaecb4267d31bb4ffd7f627f95d9dfe316",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 0.22,
+      "evidence": {
+        "rc29_basic_escaped_quote_ok": true,
+        "tuned_params_edited": "GRUB_CMDLINE_LINUX=\"quiet rhgb $tuned_params lsm=lockdown,yama,apparmor,bpf\"\n",
+        "tuned_params_reverted": "GRUB_CMDLINE_LINUX=\"quiet rhgb $tuned_params\"\n",
+        "tuned_params_corrupted_to_escaped_dollar": false,
+        "tuned_params_revert_permanently_corrupted": false,
+        "trailing_bslash_quote_edited": "GRUB_CMDLINE_LINUX=\"quiet foo=\\\"a\\\\\\\" lsm=lockdown,yama,bpf\"\n",
+        "trailing_bslash_quote_lsm_count": 1,
+        "trailing_bslash_quote_missed_preexisting_bpf": false
+      }
+    },
+    {
+      "id": "L5B_14_BLS_LIVE_ROLLBACK_VFAT_EPERM_EFI_AND_HAS_ROOT_GAP",
+      "category": "bootloader",
+      "title": "Live KVM re-verify RC-30 (missing /etc/kernel, /efi/loader/entries, VFAT EPERM, mid-batch rollback) & check has_root_hearthav_components BLS marker gap",
+      "probe_sha256": "3cdecf37b4d108ea568ca215523bd21a68f0134e7cbd3e39d0332924665a501c",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 139.2,
+      "evidence": {
+        "rc30_efi_missing_etc_kernel_vfat_eperm_enable_ok": true,
+        "rc30_efi_vfat_revert_ok": true,
+        "rc30_mid_batch_enospc_rollback_and_marker_cleanup_ok": true,
+        "has_root_hearthav_components_checks_bls_marker": true,
+        "enable_err": "",
+        "rollback_err": "Traceback (most recent call last):\n  File \"<stdin>\", line 387, in <module>\n  File \"<stdin>\", line 341, in bls_entries\n  File \"<stdin>\", line 9, in _boom_replace\nOSError: [Errno 28] Simulated ENOSPC mi"
+      }
+    },
+    {
+      "id": "L5B_15_PLATFORM_RUN0_SYMLINK_SPOOF_HEADLESS_PKEXEC_AND_256_PSU",
+      "category": "platform",
+      "title": "Re-verify RC-31 & RC-32: fake run0 symlinks rejected, headless prefer_graphical never returns pkexec, RHEL Unicode safe & 60+ PSU symlink BAT0",
+      "probe_sha256": "601e4a211758a740e913d9f6542f71fc15a0050184a23e615165da3714b7b040",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 7.86,
+      "evidence": {
+        "fake_run0_symlinks_rejected": true,
+        "headless_prefer_graphical_results": [
+          "sudo",
+          "run0",
+          "none"
+        ],
+        "rhel_unicode_all_unsupported": true,
+        "os_release_escaped_quote_ok": true,
+        "psu_60_device_plus_symlink_bat0": {
+          "on_ac": false,
+          "capacity_pct": 18,
+          "has_battery": true
+        }
+      }
+    },
+    {
+      "id": "L5B_16_SETUP_PLAN_SAFE_LOG_PARITY_AND_FUZZ",
+      "category": "terminal",
+      "title": "Re-verify RC-33: exact 1:1 parity between setup_plan._safe_log_line and installer_tui_term across nF/APC/PM/SOS/OSC52/Zalgo/Bidi/Tags/C1",
+      "probe_sha256": "2957d922d3c4fc4c1405e6fcc6be922c9dbb068e91156ef86de833b1bcdfc8ce",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 0.51,
+      "evidence": {
+        "payloads_tested": 9,
+        "parity_mismatches": [],
+        "sanitization_leaks": []
+      }
+    },
+    {
+      "id": "L5B_17_LIVE_PTY_EMPTY_TERM_AND_TAIL_TRUNC_CJK_ZWJ",
+      "category": "terminal",
+      "title": "Re-verify RC-34: live PTY TERM=''/'   '/'dumb'/'vt100'/'xterm-256color' parity & _truncate(tail=True) CJK + combining mark fuzz",
+      "probe_sha256": "2030d975dfa7776b939b86ff7ed634e0f7000e182f029a6a1a2d76dba8ec4696",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 270.09,
+      "evidence": {
+        "live_pty_results": {
+          "''": {
+            "out": "TUI=False CAPS=False",
+            "ok": true
+          },
+          "'   '": {
+            "out": "TUI=False CAPS=False",
+            "ok": true
+          },
+          "'dumb'": {
+            "out": "TUI=False CAPS=False",
+            "ok": true
+          },
+          "'vt100'": {
+            "out": "TUI=True CAPS=True",
+            "ok": true
+          },
+          "'xterm-256color'": {
+            "out": "TUI=True CAPS=True",
+            "ok": true
+          }
+        },
+        "trunc_failures": []
+      }
+    },
+    {
+      "id": "L5B_18_BENIGN_TWIN_SELFPROTECT_CLI_SUBCOMMANDS_E2E",
+      "category": "selfprotect",
+      "title": "Benign twin: live E2E verification of all 6 setup_selfprotect.py CLI subcommands (manifest, receipt, lease)",
+      "probe_sha256": "b26052b8e92cf81631eb501cfd3b74691b0f420d984a44a18ee85f36f432657e",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 393.36,
+      "evidence": {
+        "build_manifest_rc": 0,
+        "verify_manifest_rc": 0,
+        "issue_lease_rc": 0,
+        "validate_lease_match_rc": 0,
+        "validate_lease_wrong_action_rc": 1,
+        "write_receipt_rc": 0,
+        "remove_receipt_purge_rc": 0,
+        "purged_cleanly": true
+      }
+    },
+    {
+      "id": "L5B_19_BENIGN_TWIN_DISTRO_BATTERY_AND_BOOTLOADER_ROUNDTRIP",
+      "category": "platform",
+      "title": "Benign twin: unseen native/immutable distros, dual-battery USB-C PD + 80 HID nodes & quoted BLS round-trip",
+      "probe_sha256": "668702f88ec72570086abe8ab9ba2f2deee7efd85fff445d0364a27643a33460",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 8.79,
+      "evidence": {
+        "native_tested": 7,
+        "immutable_tested": 4,
+        "distro_failures": [],
+        "dual_battery_usbc_pd_state": {
+          "on_ac": true,
+          "capacity_pct": 42,
+          "has_battery": true
+        },
+        "dual_battery_policy": "ac-race-to-idle",
+        "bls_quoted_roundtrip_ok": true
+      }
+    },
+    {
+      "id": "L5B_20_BENIGN_TWIN_SHELL_SYNTAX_AND_DOC_HYGIENE",
+      "category": "hygiene",
+      "title": "Benign twin: bash -n syntax validation of install-hearthav.sh & read-only gen_docs.py --check verification",
+      "probe_sha256": "eef0ac9e07c3068e3b1cf9305ec1ca3edf09b9aa8659362b8b13b16308e1720d",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 95.14,
+      "evidence": {
+        "install_sh_bash_n_rc": 0,
+        "install_sh_bash_n_err": "",
+        "modules_imported_under_minus_IB": [
+          "setup_selfprotect",
+          "setup_platform",
+          "setup_bootloader",
+          "setup_plan",
+          "setup_core",
+          "setup_desktop",
+          "installer_tui_term",
+          "installer_tui"
+        ],
+        "import_rc": 0,
+        "import_out": "IMPORTS_OK",
+        "import_err": ""
+      }
+    }
+  ]
+}

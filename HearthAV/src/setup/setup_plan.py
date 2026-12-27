@@ -395,7 +395,7 @@ def _authorization(guide):
     # The live source installer has already prompted and owns the terminal.
     tool = _terminal_escalator() or "/usr/bin/sudo"
     if tool == "/usr/bin/run0":
-        return ["/usr/bin/run0", "--"]
+        return ["/usr/bin/run0", f"--setenv=HEARTH_RUN0_UID={os.getuid()}", "--"]
     if Path(tool).name == "doas":
         return [tool, "--"]
     if os.environ.get("HEARTH_NONINTERACTIVE_SUDO") == "1":

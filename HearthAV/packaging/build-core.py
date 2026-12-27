@@ -22,24 +22,61 @@ UNIFIED_VERSION = "0.2.0~dev6.4"
 UNIFIED_DEB = f"hearthav-core_{UNIFIED_VERSION}_{DEB_ARCH}.deb"
 
 
+import pwd
+import re
 import stat as _stat
 
 
 _CARGO_BUILD_ENV_ALLOWLIST = frozenset({
-    "HOME", "USER", "LOGNAME", "TERM", "LANG", "LC_ALL", "LC_CTYPE", "TZ",
+    "USER", "LOGNAME", "TERM", "LANG", "LC_ALL", "LC_CTYPE", "TZ",
     "SOURCE_DATE_EPOCH",
 })
 _TRUSTED_PATH_DIRS = ("/usr/sbin", "/usr/bin", "/sbin", "/bin")
+_SAFE_TOOLCHAIN_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+_SAFE_BUILD_DIR_RE = re.compile(r"^build\.[A-Za-z0-9._-]{4,32}$")
+_BLOCKED_CARGO_HOME = "/nonexistent/hearthav-blocked-cargo-home"
 
 
-def _trusted_cargo_home(raw_val, key):
+def _effective_user_home(raw_env):
+    """Resolve user home via passwd, accepting raw HOME only when strictly inside pw_dir with safe ancestors."""
+    pw_home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+    raw_home = raw_env.get("HOME")
+    if isinstance(raw_home, str) and raw_home.startswith("/") and "\x00" not in raw_home:
+        cand = Path(raw_home)
+        if ".." not in cand.parts and (cand == pw_home or cand.is_relative_to(pw_home)):
+            if _verified_safe_dir_ancestors(cand, allow_root_owner=True, allow_upg_group=True) is not None:
+                return cand
+    return pw_home
+
+
+def _is_installer_bootstrap_rust_path(p, eff_home):
+    """True only for install-hearthav.sh's private ~/.cache/hearthav-installer/build.*/cargo|rustup subtrees."""
+    cache_root = eff_home / ".cache" / "hearthav-installer"
+    if not p.is_relative_to(cache_root):
+        return False
+    rel = p.relative_to(cache_root).parts
+    if not rel or not _SAFE_BUILD_DIR_RE.fullmatch(rel[0]):
+        return False
+    if len(rel) == 2 and rel[1] in ("cargo", "rustup"):
+        return True
+    if len(rel) == 3 and rel[1:] == ("cargo", "bin"):
+        return True
+    if len(rel) == 5 and rel[1] == "rustup" and rel[2] == "toolchains" and _SAFE_TOOLCHAIN_RE.fullmatch(rel[3]) and rel[4] == "bin":
+        return True
+    return False
+
+
+def _has_cargo_config(cargo_dir):
+    return any(os.path.lexists(cargo_dir / cfg) for cfg in ("config.toml", "config"))
+
+
+def _trusted_cargo_home(raw_val, key, eff_home):
     """Allow only root-owned /opt/rust* or clean default/installer cargo/rustup dirs without hostile config.toml."""
     if not isinstance(raw_val, str) or not raw_val.startswith("/") or "\x00" in raw_val:
         return None
     p = Path(raw_val)
     if ".." in p.parts:
         return None
-    # 1. Root-owned system Rust installation under /opt/rust* or /usr/local/rust*
     if raw_val.startswith(("/opt/rust", "/usr/local/rust")):
         if _verified_safe_dir_ancestors(p, allow_root_owner=True) is not None:
             try:
@@ -48,27 +85,15 @@ def _trusted_cargo_home(raw_val, key):
             except OSError:
                 return None
         return None
-    # 2. User-owned cargo/rustup ONLY when it is the canonical ~/.cargo (~/.rustup)
-    #    or our private installer build workdir, verified safe, AND contains NO config.toml/config!
-    home = Path.home()
-    expected_default = home / (".cargo" if key == "CARGO_HOME" else ".rustup")
-    installer_cache = home / ".cache" / "hearthav-installer"
+    expected_default = eff_home / (".cargo" if key == "CARGO_HOME" else ".rustup")
     is_default = (p == expected_default)
-    is_installer_work = (
-        len(p.parts) >= len(installer_cache.parts) + 2
-        and p.parent.parent == installer_cache
-        and p.parent.name.startswith("build.")
-        and p.name in ("cargo", "rustup")
-    )
+    is_installer_work = _is_installer_bootstrap_rust_path(p, eff_home) and p.name == ("cargo" if key == "CARGO_HOME" else "rustup")
     if not (is_default or is_installer_work):
         return None
     if _verified_safe_dir_ancestors(p, allow_root_owner=False, allow_upg_group=True) is None:
         return None
-    if key == "CARGO_HOME":
-        # Never permit user config.toml / config to re-inject rustc-wrapper or custom linker!
-        for cfg in ("config.toml", "config"):
-            if os.path.lexists(p / cfg):
-                return None
+    if key == "CARGO_HOME" and _has_cargo_config(p):
+        return None
     return raw_val
 
 
@@ -76,13 +101,19 @@ def _sanitized_cargo_env(raw_env):
     """Build an allowlisted environment for cargo and native C/deb builds (strips RUSTC_WRAPPER, CC, proxies, etc.)."""
     out = {}
     uid = os.getuid()
+    eff_home = _effective_user_home(raw_env)
+    out["HOME"] = str(eff_home)
     for k, v in raw_env.items():
         if not isinstance(k, str) or not isinstance(v, str) or "\x00" in k or "\x00" in v:
             continue
         if k in ("CARGO_HOME", "RUSTUP_HOME"):
-            trusted = _trusted_cargo_home(v, k)
+            trusted = _trusted_cargo_home(v, k, eff_home)
             if trusted is not None:
                 out[k] = trusted
+            continue
+        if k == "RUSTUP_TOOLCHAIN":
+            if _SAFE_TOOLCHAIN_RE.fullmatch(v.strip()):
+                out[k] = v.strip()
             continue
         if k == "CARGO_BUILD_JOBS":
             s = v.strip()
@@ -97,8 +128,50 @@ def _sanitized_cargo_env(raw_env):
             continue
         if k in _CARGO_BUILD_ENV_ALLOWLIST:
             out[k] = v[:4096]
+    # Never leave CARGO_HOME unset when HOME is set (otherwise Cargo silently falls back
+    # to $HOME/.cargo and loads any hostile $HOME/.cargo/config.toml!).
+    if "CARGO_HOME" not in out:
+        default_cargo = eff_home / ".cargo"
+        if (
+            _verified_safe_dir_ancestors(default_cargo, allow_root_owner=False, allow_upg_group=True) is not None
+            and not _has_cargo_config(default_cargo)
+        ):
+            out["CARGO_HOME"] = str(default_cargo)
+        else:
+            out["CARGO_HOME"] = _BLOCKED_CARGO_HOME
     raw_path = raw_env.get("PATH", "")
     kept = []
+    # Permit exact canonical Rust bin dirs ONLY: /opt/rust/bin, clean <eff_home>/.cargo/bin,
+    # or install-hearthav.sh's private bootstrap build.*/cargo/bin & build.*/rustup/toolchains/*/bin.
+    default_cargo_bin = eff_home / ".cargo" / "bin"
+    default_cargo_clean = not _has_cargo_config(eff_home / ".cargo")
+    rust_bins = []
+    for seg in raw_path.split(":"):
+        norm = seg.rstrip("/")
+        if not norm.startswith("/") or norm in _TRUSTED_PATH_DIRS or norm in rust_bins:
+            continue
+        p = Path(norm)
+        if ".." in p.parts:
+            continue
+        if norm == "/opt/rust/bin":
+            if _verified_safe_dir_ancestors(p, allow_root_owner=True) is not None:
+                try:
+                    st = os.lstat(p)
+                    if _stat.S_ISDIR(st.st_mode) and st.st_uid == 0 and (st.st_mode & 0o022) == 0:
+                        rust_bins.append(norm)
+                except OSError:
+                    pass
+        elif (
+            (p == default_cargo_bin and default_cargo_clean)
+            or _is_installer_bootstrap_rust_path(p, eff_home)
+        ):
+            if _verified_safe_dir_ancestors(p, allow_root_owner=False, allow_upg_group=True) is not None:
+                try:
+                    st = os.lstat(p)
+                    if _stat.S_ISDIR(st.st_mode) and st.st_uid == uid and (st.st_mode & 0o002) == 0:
+                        rust_bins.append(norm)
+                except OSError:
+                    pass
     for seg in raw_path.split(":"):
         norm = seg.rstrip("/")
         if norm in _TRUSTED_PATH_DIRS and norm not in kept:
@@ -106,26 +179,14 @@ def _sanitized_cargo_env(raw_env):
     for req in _TRUSTED_PATH_DIRS:
         if req not in kept:
             kept.append(req)
-    # Also permit root-verified /opt/rust/bin or owner-verified private rustup dir ONLY if already in PATH and safe.
-    for seg in raw_path.split(":"):
-        norm = seg.rstrip("/")
-        if norm in kept or not norm.startswith("/"):
-            continue
-        if norm == "/opt/rust/bin" or (
-            norm.endswith("/.cargo/bin")
-            and _verified_safe_dir_ancestors(Path(norm), allow_root_owner=False, allow_upg_group=True) is not None
-        ):
-            try:
-                st = os.lstat(norm)
-                if _stat.S_ISDIR(st.st_mode) and st.st_uid in (0, uid) and (st.st_mode & 0o002) == 0:
-                    if st.st_uid == 0 and (st.st_mode & 0o020) != 0:
-                        continue
-                    kept.append(norm)
-            except OSError:
-                pass
-    out["PATH"] = ":".join(kept)
+    # Keep system dirs first, except prepend verified private installer bootstrap toolchain
+    # (which is only created when system rustc is absent or < 1.85).
+    bootstrap_bins = [b for b in rust_bins if b != "/opt/rust/bin" and Path(b) != default_cargo_bin]
+    other_rust_bins = [b for b in rust_bins if b not in bootstrap_bins]
+    out["PATH"] = ":".join([*bootstrap_bins, *kept, *other_rust_bins])
     out["SOURCE_DATE_EPOCH"] = "1700000000"
     out["CARGO_NET_OFFLINE"] = "true"
+    out["CARGO_BUILD_RUSTC_WRAPPER"] = ""
     return out
 
 

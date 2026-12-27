@@ -890,12 +890,30 @@ def _purge_dir_fd_recursive(dir_fd: int, depth: int = 0) -> None:
             os.unlink(name, dir_fd=dir_fd)
 
 
+def _path_within_allowed_prefixes(raw_path: str, allowed_prefixes: tuple[Path, ...] | list[Path] | None) -> bool:
+    """Defense-in-depth prefix gate restricting receipt removal to HearthAV-owned subtrees."""
+    if not allowed_prefixes:
+        return True
+    p = Path(raw_path)
+    if not p.is_absolute() or ".." in p.parts:
+        return False
+    for pref in allowed_prefixes:
+        try:
+            pref_res = pref.resolve()
+        except OSError:
+            pref_res = pref
+        if p == pref or p == pref_res or p.is_relative_to(pref) or p.is_relative_to(pref_res):
+            return True
+    return False
+
+
 def execute_receipt_removal(
     receipt: dict[str, Any],
     *,
     purge: bool,
     root_boundary: Path,
     expected_receipt_sha256: str | None = None,
+    allowed_prefixes: tuple[Path, ...] | list[Path] | None = None,
 ) -> dict[str, Any]:
     """Deterministically remove receipt-tracked artifacts via O_NOFOLLOW openat/unlinkat dir_fd safety."""
     if not verify_generation_receipt(receipt, expected_receipt_sha256=expected_receipt_sha256):
@@ -917,6 +935,9 @@ def execute_receipt_removal(
 
     try:
         for raw in sorted(set(targets), key=lambda s: (-len(Path(s).parts), s)):
+            if not _path_within_allowed_prefixes(raw, allowed_prefixes):
+                errors.append(f"Refused non-HearthAV receipt path: {raw}")
+                continue
             parts = _relative_parts_within_boundary(raw, root_boundary)
             if parts is None:
                 errors.append(f"Refused out-of-boundary path: {raw}")
@@ -1192,6 +1213,7 @@ def _main(argv: list[str] | None = None) -> int:
     p_rr.add_argument("--root", type=Path, required=True)
     p_rr.add_argument("--purge", action="store_true")
     p_rr.add_argument("--seal", type=Path, default=None)
+    p_rr.add_argument("--allowed-prefix", action="append", default=[])
 
     p_il = sub.add_parser("issue-lease")
     p_il.add_argument("--action", choices=("update", "uninstall", "purge"), required=True)
@@ -1203,6 +1225,7 @@ def _main(argv: list[str] | None = None) -> int:
     p_vl.add_argument("--lease", type=Path, required=True)
     p_vl.add_argument("--action", choices=("update", "uninstall", "purge"), required=True)
     p_vl.add_argument("--key-file", type=Path, required=True)
+    p_vl.add_argument("--nonce-store", type=Path, default=None)
 
     sub.add_parser("challenge")
     args = parser.parse_args(argv)
@@ -1307,7 +1330,14 @@ def _main(argv: list[str] | None = None) -> int:
             if not entries or "generation_receipt" not in entries:
                 return 1
             exp_sha = entries["generation_receipt"]
-        res = execute_receipt_removal(rcpt, purge=args.purge, root_boundary=args.root, expected_receipt_sha256=exp_sha)
+        prefixes = [Path(p) for p in args.allowed_prefix] if args.allowed_prefix else None
+        res = execute_receipt_removal(
+            rcpt,
+            purge=args.purge,
+            root_boundary=args.root,
+            expected_receipt_sha256=exp_sha,
+            allowed_prefixes=prefixes,
+        )
         print(json.dumps(res))
         return 0 if res.get("ok") else 1
     if args.cmd == "issue-lease":
@@ -1339,8 +1369,38 @@ def _main(argv: list[str] | None = None) -> int:
             lease = json.loads(raw.decode("utf-8"))
         except (OSError, ValueError):
             return 1
+        consumed: set[str] | None = None
+        if args.nonce_store is not None:
+            consumed = set()
+            try:
+                nfd = os.open(args.nonce_store, _OPEN_RO)
+                try:
+                    nraw = _read_regular_fd_bounded(nfd, expected_uid=os.getuid(), allow_group_read=False, min_bytes=0, max_bytes=65536)
+                finally:
+                    os.close(nfd)
+                if nraw is None:
+                    return 1
+                for ln in nraw.decode("ascii", errors="strict").splitlines():
+                    tok = ln.strip()
+                    if tok:
+                        consumed.add(tok)
+            except FileNotFoundError:
+                pass
+            except (OSError, UnicodeError):
+                return 1
         now_ns = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
-        return 0 if validate_maintenance_lease(lease, uid=os.getuid(), action=args.action, now_boot_ns=now_ns, secret_key=key) else 1
+        ok = validate_maintenance_lease(
+            lease,
+            uid=os.getuid(),
+            action=args.action,
+            now_boot_ns=now_ns,
+            secret_key=key,
+            consumed_nonces=consumed,
+        )
+        if ok and args.nonce_store is not None and consumed is not None:
+            keep = sorted(consumed)[-512:]
+            atomic_write_durable(args.nonce_store, ("\n".join(keep) + "\n").encode("ascii"), mode=0o600)
+        return 0 if ok else 1
     if args.cmd == "authorize-destructive":
         exp_sha = ""
         if args.seal_file:
