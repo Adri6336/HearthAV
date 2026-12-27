@@ -2,11 +2,20 @@
 """Terminal capability negotiation, perceptual palette degradation, ECMA-48/Bidi sanitization & zero-poll SIGWINCH."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+import fcntl
+import json
 import os
+from pathlib import Path
 import re
+import select
 import signal
+import stat
+import struct
 import sys
+import tempfile
+import termios
+import time
 import unicodedata
 
 # Strip ALL 7-bit ECMA-48 escape sequences (CSI, OSC, DCS, APC, PM, SOS, Fp/Fe/Fs/nF 2-byte ESC)
@@ -56,6 +65,34 @@ _COLOR_PREFIXES = (
 _COLOR_EXACT = frozenset({"st", "linux", "ansi"})
 
 
+_MAX_PROBE_BYTES = 4096
+_CACHE_MAX_BYTES = 8192
+_CACHE_SCHEMA_VERSION = 1
+_SKIP_PROBE_EXACT = frozenset({"", "dumb", "linux", "unknown", "network", "dialup"})
+_SKIP_PROBE_PREFIXES = ("vt52", "vt100", "vt102", "vt220")
+_SEXTANT_EMULATORS = frozenset({"ghostty", "kitty", "wezterm", "foot", "alacritty"})
+_RESIZE_EMULATORS = frozenset({"konsole", "alacritty", "wezterm", "kitty", "ghostty"})
+_EMULATOR_PATTERNS = (
+    ("ghostty", "ghostty"), ("kitty", "kitty"), ("wezterm", "wezterm"), ("foot", "foot"),
+    ("alacritty", "alacritty"), ("konsole", "konsole"), ("ptyxis", "vte"), ("gnome", "vte"),
+    ("vte", "vte"), ("cosmic", "cosmic"), ("tmux", "tmux"), ("screen", "screen"), ("xterm", "xterm"),
+)
+_CAP_BOOL_FIELDS = (
+    "sync_output", "in_tmux", "in_screen", "sgr_mouse", "focus_events",
+    "osc94_progress", "sextants_ok", "kitty_graphics", "sixel_graphics", "can_resize_window",
+)
+
+_DECRQM_RE = re.compile(r"\x1b\[\?(\d+);([0-4])\$y")
+_XTVERSION_RE = re.compile(r"\x1bP>\|([^\x1b\x07\x9c]{0,128})(?:\x1b\\|\x9c|\x07)")
+_XTVERSION_SAFE_RE = re.compile(r"^[A-Za-z0-9_.+ ()/:-]+$")
+_VERSION_RE = re.compile(r"(\d+(?:\.\d+){0,2}[a-z]?)")
+_CELL_PX_RE = re.compile(r"\x1b\[(?:6|16);(\d+);(\d+)t")
+_MAX_CELLS_RE = re.compile(r"\x1b\[(?:9|19);(\d+);(\d+)t")
+_KITTY_OK_RE = re.compile(r"\x1b_Gi=\d+;OK(?:\x1b\\|\x9c)")
+_DA1_RE = re.compile(r"\x1b\[\?([0-9;]*)c")
+_DA1_BYTES_RE = re.compile(rb"\x1b\[\?[0-9;]*c")
+
+
 @dataclass(frozen=True)
 class TerminalCaps:
     """Negotiated terminal rendering capabilities for calm cross-terminal fidelity."""
@@ -65,6 +102,40 @@ class TerminalCaps:
     interactive: bool
     term: str
     colorterm: str
+    sync_output: bool = False
+    emulator: str = ""
+    emulator_version: str = ""
+    in_tmux: bool = False
+    in_screen: bool = False
+    sgr_mouse: bool = False
+    focus_events: bool = False
+    osc94_progress: bool = False
+    sextants_ok: bool = False
+    kitty_graphics: bool = False
+    sixel_graphics: bool = False
+    cell_w_px: int = 8
+    cell_h_px: int = 16
+    max_rows: int = 0
+    max_cols: int = 0
+    can_resize_window: bool = False
+    render_tier: str = ""
+
+
+def resolve_render_tier(caps: TerminalCaps) -> str:
+    """Classify negotiated capabilities into canonical LunaTUI tier T0..T4."""
+    if not caps.interactive or caps.color_tier in ("none", "mono"):
+        return "T0"
+    if caps.term in ("", "dumb", "unknown", "network", "dialup") or _is_mono_term(caps.term):
+        return "T0"
+    if caps.term == "linux" or caps.color_tier == "16color":
+        return "T1"
+    if caps.color_tier == "256color":
+        return "T2"
+    if caps.color_tier == "truecolor":
+        if caps.kitty_graphics or caps.sixel_graphics or caps.sextants_ok:
+            return "T4"
+        return "T3"
+    return "T0"
 
 
 def _redmean_dist_sq(r1: int, g1: int, b1: int, r2: int, g2: int, b2: int) -> int:
@@ -217,13 +288,318 @@ def detect_terminal_caps(
         # Unknown legacy TERM safely degrades to monochrome instead of emitting ANSI colors.
         color_tier = "mono"
 
-    return TerminalCaps(
+    caps = TerminalCaps(
         color_tier=color_tier,
         unicode_ok=unicode_ok,
         interactive=interactive,
         term=term,
         colorterm=colorterm,
+        in_tmux=bool(clean_env.get("TMUX")) or term.startswith("tmux"),
+        in_screen=bool(clean_env.get("STY")) or term.startswith("screen"),
     )
+    return replace(caps, render_tier=resolve_render_tier(caps))
+
+
+def read_cell_pixels(fd: int) -> tuple[int, int, int, int]:
+    """Query `(cols, rows, w_px, h_px)` from TIOCGWINSZ; returns zeroes on error."""
+    if not isinstance(fd, int) or fd < 0:
+        return (0, 0, 0, 0)
+    try:
+        raw = fcntl.ioctl(fd, termios.TIOCGWINSZ, b"\x00" * 8)
+        rows, cols, w_px, h_px = struct.unpack("HHHH", raw)
+        return (cols, rows, w_px, h_px)
+    except (OSError, ValueError, struct.error):
+        return (0, 0, 0, 0)
+
+
+def build_probe_sequence(*, include_kitty: bool = True) -> bytes:
+    """Build single pipelined capability query batch terminated by DA1."""
+    seq = b"\x1b[?2026$p\x1b[>0q\x1b[16t\x1b[18t\x1b[19t\x1b[?1006$p\x1b[?1004$p"
+    if include_kitty:
+        seq += b"\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\"
+    return seq + b"\x1b[c"
+
+
+def _parse_ver_tuple(ver: str) -> tuple[int, ...]:
+    """Parse leading numeric version components (e.g. '3.7a' -> (3, 7))."""
+    parts: list[int] = []
+    for tok in ver.split("."):
+        digits = "".join(ch for ch in tok if "0" <= ch <= "9")
+        if not digits:
+            break
+        parts.append(int(digits))
+    return tuple(parts)
+
+
+def _match_emulator(clean_xt: str) -> tuple[str, str]:
+    """Identify emulator slug and sanitized version from a validated XTVERSION body."""
+    low = clean_xt.lower()
+    emu = next((slug for needle, slug in _EMULATOR_PATTERNS if needle in low), "")
+    m_ver = _VERSION_RE.search(low)
+    return (emu, m_ver.group(1)[:32] if m_ver else "")
+
+
+def _supports_osc94(emulator: str, ver_tuple: tuple[int, ...]) -> bool:
+    """Return True only for allowlisted terminals/versions with OSC 9;4 progress."""
+    if emulator in ("wezterm", "konsole"):
+        return True
+    if emulator == "ghostty":
+        return ver_tuple >= (1, 2)
+    if emulator == "kitty":
+        return ver_tuple >= (0, 39)
+    if emulator == "vte" and ver_tuple:
+        return ver_tuple[0] >= 7900 or (ver_tuple[0] == 0 and len(ver_tuple) >= 2 and ver_tuple[1] >= 79)
+    return False
+
+
+def _should_skip_probe(base: TerminalCaps, env: dict[str, str]) -> bool:
+    """Return True when terminal probing must be skipped for safety or non-TTY."""
+    return (
+        not base.interactive or base.color_tier in ("none", "mono") or bool(env.get("NO_COLOR", ""))
+        or base.term in _SKIP_PROBE_EXACT or _is_mono_term(base.term) or base.term.startswith(_SKIP_PROBE_PREFIXES)
+    )
+
+
+def parse_probe_response(raw: bytes, base: TerminalCaps) -> TerminalCaps:
+    """Pure bounded parser for pipelined terminal capability query replies."""
+    in_tmux = base.in_tmux or base.term.startswith("tmux")
+    in_screen = base.in_screen or base.term.startswith("screen")
+    if base.color_tier in ("none", "mono") or base.term in _SKIP_PROBE_EXACT or _is_mono_term(base.term):
+        upd = replace(base, in_tmux=in_tmux, in_screen=in_screen, can_resize_window=False)
+        return replace(upd, render_tier=resolve_render_tier(upd))
+
+    text = raw[:_MAX_PROBE_BYTES].decode("latin-1", errors="ignore")
+    sync_output, sgr_mouse, focus_events = base.sync_output, base.sgr_mouse, base.focus_events
+    for m in _DECRQM_RE.finditer(text):
+        mode, status = int(m.group(1)), int(m.group(2))
+        if status in (1, 2):
+            sync_output = sync_output or mode == 2026
+            sgr_mouse = sgr_mouse or mode == 1006
+            focus_events = focus_events or mode == 1004
+
+    emulator, emulator_version = base.emulator, base.emulator_version
+    m_xt = _XTVERSION_RE.search(text)
+    if m_xt:
+        cand = m_xt.group(1).strip()
+        if cand and _XTVERSION_SAFE_RE.fullmatch(cand):
+            emu, ver = _match_emulator(cand)
+            emulator = emu or emulator
+            emulator_version = ver or emulator_version
+
+    in_tmux = in_tmux or emulator == "tmux"
+    in_screen = in_screen or emulator == "screen"
+    ver_tuple = _parse_ver_tuple(emulator_version)
+    if in_tmux and ver_tuple >= (3, 7):
+        sync_output = True
+
+    cell_h_px, cell_w_px = base.cell_h_px, base.cell_w_px
+    m_px = _CELL_PX_RE.search(text)
+    if m_px and 4 <= int(m_px.group(1)) <= 256 and 2 <= int(m_px.group(2)) <= 128:
+        cell_h_px, cell_w_px = int(m_px.group(1)), int(m_px.group(2))
+
+    max_rows, max_cols = base.max_rows, base.max_cols
+    m_max = _MAX_CELLS_RE.search(text)
+    if m_max and 1 <= int(m_max.group(1)) <= 2000 and 1 <= int(m_max.group(2)) <= 2000:
+        max_rows, max_cols = int(m_max.group(1)), int(m_max.group(2))
+
+    kitty_graphics = base.kitty_graphics or bool(_KITTY_OK_RE.search(text))
+    m_da = _DA1_RE.search(text)
+    sixel_graphics = base.sixel_graphics or (
+        bool(m_da) and base.term not in ("dumb", "linux") and "4" in m_da.group(1).split(";")
+    )
+    sextants_ok = emulator in _SEXTANT_EMULATORS and base.unicode_ok
+    osc94_progress = _supports_osc94(emulator, ver_tuple)
+    can_resize_window = (
+        base.interactive and not in_tmux and not in_screen
+        and base.term not in ("dumb", "linux") and emulator in _RESIZE_EMULATORS
+    )
+    updated = replace(
+        base, sync_output=sync_output, emulator=emulator, emulator_version=emulator_version,
+        in_tmux=in_tmux, in_screen=in_screen, sgr_mouse=sgr_mouse, focus_events=focus_events,
+        osc94_progress=osc94_progress, sextants_ok=sextants_ok, kitty_graphics=kitty_graphics,
+        sixel_graphics=sixel_graphics, cell_w_px=cell_w_px, cell_h_px=cell_h_px,
+        max_rows=max_rows, max_cols=max_cols, can_resize_window=can_resize_window,
+    )
+    return replace(updated, render_tier=resolve_render_tier(updated))
+
+
+def _caps_cache_key(base: TerminalCaps) -> dict[str, object]:
+    return {
+        "schema": _CACHE_SCHEMA_VERSION, "term": base.term,
+        "colorterm": base.colorterm, "color_tier": base.color_tier, "unicode_ok": base.unicode_ok,
+    }
+
+
+def _close_quietly(fd: int) -> None:
+    if fd >= 0:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+
+
+def _load_caps_cache(cache_path: Path, base: TerminalCaps) -> TerminalCaps | None:
+    """Safely load private 0600 regular-file tui-caps.json cache (no symlinks/hardlinks)."""
+    fd = -1
+    try:
+        fd = os.open(cache_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        st = os.fstat(fd)
+        if (not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_nlink != 1
+                or (st.st_mode & 0o077) != 0 or st.st_size > _CACHE_MAX_BYTES):
+            return None
+        raw = os.read(fd, _CACHE_MAX_BYTES + 1)
+        payload = json.loads(raw.decode("utf-8")) if len(raw) <= _CACHE_MAX_BYTES else None
+        if not isinstance(payload, dict) or payload.get("key") != _caps_cache_key(base):
+            return None
+        vals = payload.get("caps")
+        if not isinstance(vals, dict):
+            return None
+        emu, ver = str(vals.get("emulator", ""))[:32], str(vals.get("emulator_version", ""))[:32]
+        if (emu and not _XTVERSION_SAFE_RE.fullmatch(emu)) or (ver and not _XTVERSION_SAFE_RE.fullmatch(ver)):
+            return None
+        kwargs: dict[str, object] = {k: bool(vals.get(k, False)) for k in _CAP_BOOL_FIELDS}
+        kwargs["in_tmux"] = bool(kwargs["in_tmux"]) or base.in_tmux
+        kwargs["in_screen"] = bool(kwargs["in_screen"]) or base.in_screen
+        kwargs.update(
+            emulator=emu, emulator_version=ver,
+            cell_w_px=max(2, min(128, int(vals.get("cell_w_px", base.cell_w_px)))),
+            cell_h_px=max(4, min(256, int(vals.get("cell_h_px", base.cell_h_px)))),
+            max_rows=max(0, min(2000, int(vals.get("max_rows", 0)))),
+            max_cols=max(0, min(2000, int(vals.get("max_cols", 0)))),
+        )
+        loaded = replace(base, **kwargs)  # type: ignore[arg-type]
+        return replace(loaded, render_tier=resolve_render_tier(loaded))
+    except (OSError, ValueError, TypeError):
+        return None
+    finally:
+        _close_quietly(fd)
+
+
+def _save_caps_cache(cache_path: Path, base: TerminalCaps, caps: TerminalCaps) -> None:
+    """Atomically persist 0600 O_NOFOLLOW capability cache without leaving temp orphans."""
+    parent, tmp_path, fd = cache_path.parent, "", -1
+    try:
+        if not parent.is_dir() or parent.is_symlink():
+            return
+        body = {k: getattr(caps, k) for k in _CAP_BOOL_FIELDS}
+        body.update(
+            emulator=caps.emulator, emulator_version=caps.emulator_version,
+            cell_w_px=caps.cell_w_px, cell_h_px=caps.cell_h_px,
+            max_rows=caps.max_rows, max_cols=caps.max_cols,
+        )
+        data = json.dumps({"key": _caps_cache_key(base), "caps": body}, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        fd, tmp_path = tempfile.mkstemp(prefix=".tui-caps.", suffix=".tmp", dir=str(parent))
+        os.fchmod(fd, 0o600)
+        view, written = memoryview(data), 0
+        while written < len(view):
+            written += os.write(fd, view[written:])
+        os.fsync(fd)
+        os.close(fd)
+        fd = -1
+        os.replace(tmp_path, cache_path)
+        tmp_path = ""
+    except OSError:
+        pass
+    finally:
+        _close_quietly(fd)
+        if tmp_path:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+
+
+def probe_terminal_caps(
+    base: TerminalCaps,
+    *,
+    fd_in: int | None = None,
+    fd_out: int | None = None,
+    cache_path: str | Path | None = None,
+    timeout_ms: int = 40,
+    allow_kitty: bool = True,
+) -> TerminalCaps:
+    """Actively probe TTY capabilities within bounded deadline and 4,096 B buffer."""
+    in_ssh = any(os.environ.get(k) for k in ("SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"))
+    in_tmux = base.in_tmux or bool(os.environ.get("TMUX")) or base.term.startswith("tmux")
+    in_screen = base.in_screen or bool(os.environ.get("STY")) or base.term.startswith("screen")
+    seed = replace(base, in_tmux=in_tmux, in_screen=in_screen)
+    if _should_skip_probe(seed, os.environ):
+        return replace(seed, can_resize_window=False, render_tier=resolve_render_tier(seed))
+
+    cpath = Path(cache_path) if cache_path is not None else None
+    if cpath is not None:
+        cached = _load_caps_cache(cpath, seed)
+        if cached is not None:
+            if in_ssh or in_tmux or in_screen:
+                cached = replace(cached, in_tmux=in_tmux, in_screen=in_screen, can_resize_window=False)
+            return replace(cached, render_tier=resolve_render_tier(cached))
+
+    rfd = sys.stdin.fileno() if fd_in is None else fd_in
+    wfd = sys.stdout.fileno() if fd_out is None else fd_out
+    try:
+        if not (os.isatty(rfd) and os.isatty(wfd)):
+            return replace(seed, can_resize_window=False, render_tier=resolve_render_tier(seed))
+    except OSError:
+        return replace(seed, can_resize_window=False, render_tier=resolve_render_tier(seed))
+
+    buf, orig_attr = bytearray(), None
+    try:
+        orig_attr = termios.tcgetattr(rfd)
+        raw_attr = termios.tcgetattr(rfd)
+        raw_attr[0] &= ~(termios.ICRNL | termios.IXON | termios.BRKINT | termios.INPCK | termios.ISTRIP)
+        raw_attr[3] &= ~(termios.ECHO | termios.ICANON | termios.IEXTEN | termios.ISIG)
+        raw_attr[6][termios.VMIN], raw_attr[6][termios.VTIME] = 0, 0
+        termios.tcsetattr(rfd, termios.TCSANOW, raw_attr)
+        probe = build_probe_sequence(include_kitty=allow_kitty)
+        view, sent = memoryview(probe), 0
+        while sent < len(view):
+            sent += os.write(wfd, view[sent:])
+        deadline = time.monotonic() + max(1, int(timeout_ms)) / 1000.0
+        while len(buf) < _MAX_PROBE_BYTES:
+            rem = deadline - time.monotonic()
+            if rem <= 0 or not select.select([rfd], [], [], rem)[0]:
+                break
+            chunk = os.read(rfd, _MAX_PROBE_BYTES - len(buf))
+            if not chunk:
+                break
+            buf.extend(chunk)
+            if _DA1_BYTES_RE.search(buf):
+                break
+    except (OSError, termios.error):
+        return replace(seed, can_resize_window=False, render_tier=resolve_render_tier(seed))
+    finally:
+        if orig_attr is not None:
+            try:
+                termios.tcsetattr(rfd, termios.TCSANOW, orig_attr)
+            except (OSError, termios.error):
+                pass
+
+    parsed = parse_probe_response(bytes(buf), seed)
+    cols, rows, w_px, h_px = read_cell_pixels(wfd)
+    if (cols > 0 and rows > 0 and w_px > 0 and h_px > 0
+            and parsed.cell_w_px == base.cell_w_px and parsed.cell_h_px == base.cell_h_px):
+        cw, ch = w_px // cols, h_px // rows
+        if 2 <= cw <= 128 and 4 <= ch <= 256:
+            parsed = replace(parsed, cell_w_px=cw, cell_h_px=ch)
+    if in_ssh:
+        parsed = replace(parsed, can_resize_window=False)
+    parsed = replace(parsed, render_tier=resolve_render_tier(parsed))
+    if cpath is not None and buf:
+        _save_caps_cache(cpath, seed, parsed)
+    return parsed
+
+
+def osc_title_seq(title: str) -> str:
+    """Return a sanitized OSC 2 window title sequence."""
+    clean = sanitize_terminal_text(title, unicode_ok=True, max_len=128)
+    return f"\x1b]2;{clean}\x07"
+
+
+def osc_progress_seq(state: int, pct: int = 0) -> str:
+    """Return a clamped OSC 9;4 taskbar progress sequence (`state` 0..4, `pct` 0..100)."""
+    st = max(0, min(4, int(state)))
+    pr = max(0, min(100, int(pct)))
+    return f"\x1b]9;4;{st};{pr}\x07"
 
 
 def sanitize_terminal_text(value: object, *, unicode_ok: bool = True, max_len: int = 4096) -> str:
