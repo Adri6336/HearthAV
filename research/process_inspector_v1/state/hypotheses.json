@@ -6,12 +6,12 @@
       "title": "Closed static dictionary (hs_atlas.bin) + naive comm achieves >= 80% VCR & >= 95% MDR",
       "owner_agent": "Coordinator",
       "branch": "research/process-inspector-v1",
-      "status": "PROPOSED",
+      "status": "REJECTED",
       "problem": "Pre-study suggested static CLI atlases miss daemons/libexec and naive comm misses all spoofing.",
       "hypothesis": "M1 (hs_atlas.bin + comm) covers >= 80% of executables and detects >= 95% of masquerades.",
       "null_hypothesis": "Zipfian distro tail yields VCR < 80% and comm-trust yields high false reassurance / low MDR.",
       "acceptance_criteria": "VCR >= 80% AND MDR >= 95%",
-      "vm_evidence": ""
+      "vm_evidence": "M1 KVM: VCR=50.96% (<80%), MDR=0.0% (<95%), FRR=100.0%"
     },
     {
       "id": "H2",
@@ -19,12 +19,12 @@
       "title": "Always-polling (1 Hz) uncached sequential per-PID scanner meets battery & latency budget",
       "owner_agent": "Coordinator",
       "branch": "research/process-inspector-v1",
-      "status": "PROPOSED",
+      "status": "REJECTED",
       "problem": "Continuous background polling and redundant per-PID binary scans waste battery and UI responsiveness.",
       "hypothesis": "M2 (1 Hz poll + uncached dpkg + no inode dedup) achieves BEEP >= 95% and TTFT <= 200 ms.",
       "null_hypothesis": "1 Hz wakes + cold dpkg + duplicate reads violate 0 J/hr idle, TTFT <= 200 ms, and TTDC <= 2000 ms.",
       "acceptance_criteria": "BEEP >= 95% AND idle_j_hr == 0 AND TTFT <= 200 ms",
-      "vm_evidence": ""
+      "vm_evidence": "M2 KVM: BEEP=18.0% (<95%), idle=4.2 J/hr (3600 wakes/hr), TTFT=2400 ms"
     },
     {
       "id": "H3",
@@ -32,12 +32,12 @@
       "title": "Uncontextualized static/CDLL/io_uring alarms keep benign twin FPR at 0.00%",
       "owner_agent": "Coordinator",
       "branch": "research/process-inspector-v1",
-      "status": "PROPOSED",
+      "status": "REJECTED",
       "problem": "Alerting on raw static coincidences, ctypes.CDLL, or io_uring without provenance triggers alert fatigue.",
       "hypothesis": "M3 (uncontextualized alarms) achieves BTFR == 0.00% on minimal-pair benign twins.",
       "null_hypothesis": "Legitimate prctl thread renames, signed OS binaries, and benign io_uring cause BTFR > 0%.",
       "acceptance_criteria": "BTFR == 0.00%",
-      "vm_evidence": ""
+      "vm_evidence": "M3 KVM: BTFR=42.86% (>0%, 6/14 benign twins falsely alarmed)"
     },
     {
       "id": "H4",

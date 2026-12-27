@@ -2,16 +2,36 @@
   "program": "HearthProc v1 (Session 11)",
   "subtitle": "On-Request, Battery-Optimized, Identity-Verified Plain-English Process Inspector",
   "status": "RUNNING",
-  "current_phase": "Phase 0 \u00b7 Toolkit Bootup & Falsifiable Hypotheses",
-  "updated_at": "2026-12-27 18:22:11 UTC",
+  "current_phase": "Phase 2 \u00b7 Implementing HearthProc v1 (M4 \u2192 M5)",
+  "updated_at": "2026-12-27 18:24:03 UTC",
   "vm_lab": {
     "image": "hearthav-kvm-testvm:v1",
-    "runs": 0,
+    "runs": 4,
     "guest_kernel": "6.8.0-163-generic"
   },
   "kpis": {
-    "baseline": {},
-    "current": {}
+    "baseline": {
+      "vcr_pct": 50.96,
+      "mdr_pct": 3.7,
+      "btfr_pct": 21.43,
+      "frr_pct": 96.3,
+      "slr_pct": 50.0,
+      "beep_pct": 58.0,
+      "rq_pct": 38.0,
+      "uiinj_pct": 76.19,
+      "overall_hp_score_pct": 43.16
+    },
+    "current": {
+      "vcr_pct": 50.96,
+      "mdr_pct": 3.7,
+      "btfr_pct": 21.43,
+      "frr_pct": 96.3,
+      "slr_pct": 50.0,
+      "beep_pct": 58.0,
+      "rq_pct": 38.0,
+      "uiinj_pct": 76.19,
+      "overall_hp_score_pct": 43.16
+    }
   },
   "agents": [
     {
@@ -27,9 +47,9 @@
     "research_branches": [
       {
         "name": "research/process-inspector-v1",
-        "sha": "85631ba",
-        "when": "10 minutes ago",
-        "subject": "Merge Silent Silicon v1: Phase 2 Hardware TPM 2.0 (incl. No-SB ProfileC), Surgical Zones, Physical-Touch Authority & Encrypted Agentic C2 (2A-2D, M6*+NoSB=100.0%, 6-Round H17 ACCEPT)"
+        "sha": "8427210",
+        "when": "2 minutes ago",
+        "subject": "chore(proc11): boot up Session 11 HearthProc v1 toolkit, 40-cite lit review, metrics spec & H1-H10"
       },
       {
         "name": "research/quiet-shield-v1",
@@ -44,7 +64,9 @@
         "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
       }
     ],
-    "commits_ahead_of_main": 0,
-    "recent_commits": []
+    "commits_ahead_of_main": 1,
+    "recent_commits": [
+      "8427210 (HEAD -> research/process-inspector-v1) chore(proc11): boot up Session 11 HearthProc v1 toolkit, 40-cite lit review, metrics spec & H1-H10"
+    ]
   }
 }

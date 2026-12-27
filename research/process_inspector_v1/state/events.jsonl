@@ -1,2 +1,4 @@
 {"ts": "2026-12-27 18:22:11 UTC", "kind": "INIT", "actor": "Coordinator", "message": "Initialized Session 11 HearthProc v1 research tracker", "details": {}}
 {"ts": "2026-12-27 18:22:11 UTC", "kind": "HYPOTHESES", "actor": "Coordinator", "message": "Registered 10 falsifiable hypotheses (H1-H10) per Law 1", "details": {}}
+{"ts": "2026-12-27 18:24:03 UTC", "kind": "BASELINE", "actor": "Coordinator", "message": "Completed S11_C0_BASELINE (M0-M3) in KVM VM; H1, H2, H3 REJECTED (Law 2)", "details": {}}
+{"ts": "2026-12-27 18:24:03 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 2 \u00b7 Implementing HearthProc v1 (M4 \u2192 M5)", "details": {}}
