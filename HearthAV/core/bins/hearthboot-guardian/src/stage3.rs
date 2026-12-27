@@ -176,6 +176,9 @@ pub fn execute_stage3(
     let mut verified_live_doc: Option<Value> = None;
     let mut live_verify_valid: Option<bool> = None;
     let mut live_snap_sha256: Option<String> = None;
+    let mut pre_triangulate_findings = 0usize;
+    let mut pre_triangulate_gaps = 0usize;
+    let mut live_verify_worst_sev: Option<SeverityTier> = None;
 
     if let Some(raw_bytes) = &raw_live_bytes {
         let vres = verify_live_snapshot(raw_bytes, live_verify_key, prev_meta.as_ref());
@@ -183,6 +186,11 @@ pub fn execute_stage3(
         live_snap_sha256 = vres.snap_sha256;
         verified_live_doc = vres.snapshot;
         for f in vres.findings {
+            pre_triangulate_findings = pre_triangulate_findings.saturating_add(1);
+            live_verify_worst_sev = Some(match live_verify_worst_sev {
+                Some(prev) if prev.rank() <= f.severity.rank() => prev,
+                _ => f.severity,
+            });
             let alias_refs: Vec<&str> = f.aliases.iter().map(String::as_str).collect();
             queue.add(
                 &f.code,
@@ -200,8 +208,6 @@ pub fn execute_stage3(
     let mut external_pkg_view: Option<PkgView> = None;
     let mut external_anchor_failed = false;
     let mut external_anchor_incomplete = false;
-    let mut pre_triangulate_findings = 0usize;
-    let mut pre_triangulate_gaps = 0usize;
     match (apt_anchor_dir, apt_keyring_path) {
         (Some(anchor_dir), Some(kr_path)) => match std::fs::read(kr_path) {
             Ok(kr_bytes) => match verify_apt_anchor_dir(anchor_dir, &kr_bytes) {
@@ -363,8 +369,17 @@ pub fn execute_stage3(
         );
     }
 
-    let verdict_str = if external_anchor_failed {
+    let verdict_str = if external_anchor_failed
+        || matches!(live_verify_worst_sev, Some(SeverityTier::CriticalCompromise))
+    {
         "CRITICAL_COMPROMISE"
+    } else if matches!(live_verify_worst_sev, Some(SeverityTier::HighRisk))
+        && matches!(
+            cv_rep.verdict,
+            CvVerdict::Clean | CvVerdict::Suspicious | CvVerdict::IncompleteGap
+        )
+    {
+        "HIGH_RISK"
     } else if external_anchor_incomplete && matches!(cv_rep.verdict, CvVerdict::Clean) {
         "INCOMPLETE_GAP"
     } else {

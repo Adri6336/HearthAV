@@ -100,6 +100,7 @@ pub fn collect_offline_firmware_state(
     tpm_ctx_path: Option<&Path>,
 ) -> Map<String, Value> {
     let mut state = Map::new();
+    let mut uefi_observed = false;
 
     // 1. UEFI efivars (explicit --efivars-dir or live /sys/firmware/efi/efivars when not in --tpm-ctx scenario mode)
     let live_efivars = Path::new("/sys/firmware/efi/efivars");
@@ -108,14 +109,47 @@ pub fn collect_offline_firmware_state(
     });
 
     if let Some(dir) = effective_efivars {
-        if let Some(sb) = read_efivar_payload(dir, &format!("SecureBoot-{EFI_GLOBAL_GUID}")) {
-            if let Some(&b) = sb.first() {
-                if b <= 1 {
-                    state.insert("efi_secure_boot".to_string(), Value::from(u64::from(b)));
+        let sb_path = dir.join(format!("SecureBoot-{EFI_GLOBAL_GUID}"));
+        match std::fs::read(&sb_path) {
+            Ok(raw) => {
+                uefi_observed = true;
+                // Strict UEFI UINT8 efivarfs layout: 4-byte attribute header + exact 1-byte boolean (0 or 1),
+                // matching Python crossview_snap.py (len == 5 and raw[4] in (0, 1)).
+                if raw.len() == 5 {
+                    if let Some(&b) = raw.get(4) {
+                        if b <= 1 {
+                            state.insert("efi_secure_boot".to_string(), Value::from(u64::from(b)));
+                        } else {
+                            state.insert("efi_secure_boot_malformed".to_string(), Value::Bool(true));
+                            state.insert(
+                                "efi_secure_boot_malformed_detail".to_string(),
+                                Value::String(format!("invalid SecureBoot efivar value byte 0x{b:02x}")),
+                            );
+                        }
+                    }
+                } else {
+                    state.insert("efi_secure_boot_malformed".to_string(), Value::Bool(true));
+                    state.insert(
+                        "efi_secure_boot_malformed_detail".to_string(),
+                        Value::String(format!(
+                            "invalid SecureBoot efivar byte length {} (expected exact 5 bytes)",
+                            raw.len()
+                        )),
+                    );
                 }
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => {
+                uefi_observed = true;
+                state.insert("efi_secure_boot_malformed".to_string(), Value::Bool(true));
+                state.insert(
+                    "efi_secure_boot_malformed_detail".to_string(),
+                    Value::String(format!("failed reading SecureBoot efivar: {err}")),
+                );
             }
         }
         if let Some(pk) = read_efivar_payload(dir, &format!("PK-{EFI_GLOBAL_GUID}")) {
+            uefi_observed = true;
             state.insert(
                 "efi_pk_sha256".to_string(),
                 Value::String(hex::encode(Sha256::digest(&pk))),
@@ -124,6 +158,7 @@ pub fn collect_offline_firmware_state(
         let db_opt = read_efivar_payload(dir, &format!("db-{EFI_IMAGE_SECURITY_DB_GUID}"))
             .or_else(|| read_efivar_payload(dir, &format!("db-{EFI_GLOBAL_GUID}")));
         if let Some(db) = db_opt {
+            uefi_observed = true;
             state.insert(
                 "efi_db_sha256".to_string(),
                 Value::String(hex::encode(Sha256::digest(&db))),
@@ -131,6 +166,7 @@ pub fn collect_offline_firmware_state(
         }
         if let Some(bo) = read_efivar_payload(dir, &format!("BootOrder-{EFI_GLOBAL_GUID}")) {
             if bo.len() >= 2 && bo.len().is_multiple_of(2) {
+                uefi_observed = true;
                 let mut entries = Vec::with_capacity(bo.len() / 2);
                 for pair in bo.chunks_exact(2) {
                     if let Ok(arr) = <[u8; 2]>::try_from(pair) {
@@ -142,19 +178,19 @@ pub fn collect_offline_firmware_state(
         }
     }
 
-    // 2. LUKS active keyslots parsed directly from raw disk headers by Stage 1 hearth-rawfs
-    if !rawfs.luks_volumes.is_empty() {
-        let mut slots: BTreeSet<u32> = BTreeSet::new();
-        for lv in &rawfs.luks_volumes {
-            for &s in &lv.active_keyslots {
-                slots.insert(s);
-            }
+    // 2. LUKS active keyslots parsed directly from raw disk headers by Stage 1 hearth-rawfs.
+    // Always emitted (empty `[]` on non-LUKS hosts, matching Python crossview_snap.py) so
+    // Legacy BIOS / non-LUKS hosts catch both fabricated LUKS claims and stripped live_claims={}.
+    let mut slots: BTreeSet<u32> = BTreeSet::new();
+    for lv in &rawfs.luks_volumes {
+        for &s in &lv.active_keyslots {
+            slots.insert(s);
         }
-        state.insert(
-            "luks_active_keyslots".to_string(),
-            Value::Array(slots.into_iter().map(Value::from).collect()),
-        );
     }
+    state.insert(
+        "luks_active_keyslots".to_string(),
+        Value::Array(slots.into_iter().map(Value::from).collect()),
+    );
 
     // 3. Optional --tpm-ctx scenario UEFI claims (fills keys not already observed from efivars)
     if let Some(tp) = tpm_ctx_path {
@@ -167,16 +203,19 @@ pub fn collect_offline_firmware_state(
                 {
                     if !state.contains_key("efi_secure_boot") {
                         if let Some(sb_b) = uefi.get("secure_boot").and_then(Value::as_bool) {
+                            uefi_observed = true;
                             state.insert(
                                 "efi_secure_boot".to_string(),
                                 Value::from(u64::from(sb_b)),
                             );
                         } else if let Some(sb_n) = uefi.get("secure_boot").and_then(Value::as_u64) {
+                            uefi_observed = true;
                             state.insert("efi_secure_boot".to_string(), Value::from(sb_n));
                         }
                     }
                     if !state.contains_key("efi_pk_sha256") {
                         if let Some(pk) = uefi.get("pk_sha256").and_then(Value::as_str) {
+                            uefi_observed = true;
                             state.insert(
                                 "efi_pk_sha256".to_string(),
                                 Value::String(pk.to_ascii_lowercase()),
@@ -185,6 +224,7 @@ pub fn collect_offline_firmware_state(
                     }
                     if !state.contains_key("efi_db_sha256") {
                         if let Some(db) = uefi.get("db_sha256").and_then(Value::as_str) {
+                            uefi_observed = true;
                             state.insert(
                                 "efi_db_sha256".to_string(),
                                 Value::String(db.to_ascii_lowercase()),
@@ -193,6 +233,7 @@ pub fn collect_offline_firmware_state(
                     }
                     if !state.contains_key("efi_boot_order") {
                         if let Some(bo) = uefi.get("boot_order").and_then(Value::as_array) {
+                            uefi_observed = true;
                             state.insert("efi_boot_order".to_string(), Value::Array(bo.clone()));
                         }
                     }
@@ -200,6 +241,13 @@ pub fn collect_offline_firmware_state(
             }
         }
     }
+
+    state.insert(
+        "firmware_mode".to_string(),
+        Value::String(
+            if uefi_observed { "uefi" } else { "legacy_bios" }.to_string(),
+        ),
+    );
 
     state
 }
@@ -786,7 +834,11 @@ mod tests {
         let empty_efidir = base.join("no_efi");
         std::fs::create_dir_all(&empty_efidir)?;
         let fw_bios = collect_offline_firmware_state(Some(&empty_efidir), &rawfs_no_luks, None);
-        assert!(fw_bios.is_empty());
+        assert_eq!(
+            fw_bios.get("firmware_mode"),
+            Some(&Value::String("legacy_bios".to_string()))
+        );
+        assert_eq!(fw_bios.get("luks_active_keyslots"), Some(&json!([])));
 
         let live_bios = sign_live_snapshot(
             &json!({
@@ -816,15 +868,95 @@ mod tests {
             None,
             Some(key),
             true,
-            None,
+            Some(&fw_bios),
             None,
             None,
             &mut q3,
         );
-        let _ = std::fs::remove_dir_all(&base);
         assert_eq!(s3_bios.verdict.as_deref(), Some("CLEAN"));
         assert_eq!(s3_bios.finding_count, 0);
         assert_eq!(s3_bios.gap_count, 0);
+
+        // Case 4 (RC-23): Legacy BIOS host where live OS fabricates efi_secure_boot=1 -> CRITICAL!
+        let live_bios_fake_efi = sign_live_snapshot(
+            &json!({
+                "schema": SNAPSHOT_SCHEMA,
+                "snap_seq": 2,
+                "prev_snap_sha256": "0".repeat(64),
+                "utc_epoch_ns": 1_700_007_500_000_000_000u64,
+                "quiesced": true,
+                "live_claims": {
+                    "efi_secure_boot": 1,
+                    "luks_active_keyslots": []
+                },
+                "tier_a_inventory": []
+            }),
+            key,
+            "HMAC-SHA256-LSK",
+            "0x81000042",
+        )?;
+        let snap_fake_efi = base.join("live_bios_fake_efi.json");
+        std::fs::write(&snap_fake_efi, serde_json::to_vec(&live_bios_fake_efi)?)?;
+        let mut q4 = default_guardian_queue();
+        let s3_fake_efi = execute_stage3(
+            Some(&v_off),
+            &v_pkg,
+            None,
+            Some(&snap_fake_efi),
+            None,
+            Some(key),
+            true,
+            Some(&fw_bios),
+            None,
+            None,
+            &mut q4,
+        );
+        assert_eq!(s3_fake_efi.verdict.as_deref(), Some("CRITICAL_COMPROMISE"));
+        assert!(q4
+            .all_findings(false)
+            .iter()
+            .any(|f| f.code == "CV_FIRMWARE_BOOT_DRIFT"));
+
+        // Case 5 (RC-26): Malformed SecureBoot efivars (4B truncated, 0x02, 6B trailing garbage) -> NEVER CLEAN!
+        for (tag, bytes) in [
+            ("trunc4", vec![0x06u8, 0x00, 0x00, 0x00]),
+            ("bad_val2", vec![0x06u8, 0x00, 0x00, 0x00, 0x02]),
+            ("trail6", vec![0x06u8, 0x00, 0x00, 0x00, 0x01, 0x99]),
+        ] {
+            let bad_dir = base.join(format!("efivars_{tag}"));
+            std::fs::create_dir_all(&bad_dir)?;
+            std::fs::write(bad_dir.join(format!("SecureBoot-{EFI_GLOBAL_GUID}")), &bytes)?;
+            let fw_bad = collect_offline_firmware_state(Some(&bad_dir), &rawfs_no_luks, None);
+            assert_eq!(fw_bad.get("efi_secure_boot"), None, "tag={tag}");
+            assert_eq!(
+                fw_bad.get("efi_secure_boot_malformed"),
+                Some(&Value::Bool(true)),
+                "tag={tag}"
+            );
+            let mut qb = default_guardian_queue();
+            let s3_bad = execute_stage3(
+                Some(&v_off),
+                &v_pkg,
+                None,
+                Some(&snap_spoof),
+                None,
+                Some(key),
+                true,
+                Some(&fw_bad),
+                None,
+                None,
+                &mut qb,
+            );
+            assert_ne!(s3_bad.verdict.as_deref(), Some("CLEAN"), "tag={tag}");
+            assert!(
+                qb.all_findings(false)
+                    .iter()
+                    .any(|f| f.code == "CV_EFIVAR_MALFORMED"),
+                "tag={tag}"
+            );
+        }
+
+        let _ = std::fs::remove_dir_all(&base);
         Ok(())
     }
 }

@@ -684,13 +684,20 @@ pub(super) fn eval_generic_tpm_ctx(scen: &H1Scenario) -> ScenarioEvaluationRepor
         }
     }
 
-    // Apply any firmware PCR 0/2/7/14 drift reported in runtime_pcrs vs enrolled_platform_pcrs
-    for p_str in ["0", "2", "7", "14"] {
-        if let (Some(enr_val), Some(run_val)) = (
-            en.enrolled_platform_pcrs.get(p_str),
-            boot_state.runtime_pcrs.get(p_str),
-        ) {
-            if enr_val != run_val {
+    // Apply any platform PCR 0/2/7/8/9/14 drift reported in runtime_pcrs vs enrolled_platform_pcrs
+    // (including PCR 8/9 GRUB/cmdline/initrd measurements critical for Profile C MeasuredNoSecureBoot)
+    let zero_pcr_hex = "0".repeat(64);
+    for p_str in ["0", "2", "7", "8", "9", "14"] {
+        if let Some(run_val) = boot_state.runtime_pcrs.get(p_str) {
+            let drifted = match en.enrolled_platform_pcrs.get(p_str) {
+                Some(enr_val) => enr_val != run_val,
+                None => {
+                    (p_str == "8" || p_str == "9")
+                        && !run_val.is_empty()
+                        && *run_val != zero_pcr_hex
+                }
+            };
+            if drifted {
                 if let Ok(p_idx) = p_str.parse::<u8>() {
                     let _ = st.tpm.pcr_extend(p_idx, &sha256_bytes(run_val.as_bytes()));
                 }

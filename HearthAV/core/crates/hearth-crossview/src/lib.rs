@@ -180,6 +180,9 @@ mod tests {
             "prev_snap_sha256": prev_hash,
             "utc_epoch_ns": 1_700_007_200_000_000_000u64,
             "quiesced": true,
+            "live_claims": {
+                "luks_active_keyslots": []
+            },
             "tier_a_inventory": [
                 {
                     "vol": "root",

@@ -1530,4 +1530,36 @@ fn test_hw_tpm_measured_no_secure_boot_bios_and_uefi_off_and_anti_downgrade() {
         assert!(matches!(err, Err(TpmError::HardwareProtocol(_))));
         assert!(client.transport().sessions.is_empty());
     }
+
+    // 5. RC-20 & RC-22 guards: latch_pcr11=false AND narrowed/debug platform_pcr_indices MUST fail closed!
+    {
+        let mut mock = MockWireTpm::new();
+        mock.pcrs[7] = [0u8; 32];
+        mock.pcrs[14] = [0u8; 32];
+        let (mut policy, secret_seed) = mock.provision_enrollment_for_pcrs(
+            2,
+            Some(SecureBootProfile::MeasuredNoSecureBoot),
+            vec![0, 2, 8, 9],
+        );
+        policy.latch_pcr11 = false;
+        let mut client = HardwareTpmClient::new(mock);
+        let err = attest_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", &policy);
+        assert!(matches!(err, Err(TpmError::HardwareProtocol(_))));
+        assert!(!client.transport().wire_contains_secret(&secret_seed));
+    }
+    for bad_pcrs in [vec![4u8, 11], vec![16u8], vec![7u8], vec![0u8, 2], vec![0u8, 0, 2, 8, 9]] {
+        let mut mock = MockWireTpm::new();
+        let (policy, secret_seed) = mock.provision_enrollment_for_pcrs(
+            2,
+            Some(SecureBootProfile::MeasuredNoSecureBoot),
+            bad_pcrs.clone(),
+        );
+        let mut client = HardwareTpmClient::new(mock);
+        let err = attest_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", &policy);
+        assert!(
+            matches!(err, Err(TpmError::HardwareProtocol(_))),
+            "expected HardwareProtocol rejection for platform_pcr_indices={bad_pcrs:?}, got {err:?}"
+        );
+        assert!(!client.transport().wire_contains_secret(&secret_seed));
+    }
 }

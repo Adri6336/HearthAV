@@ -100,7 +100,7 @@ class TpmFileTransport:
             raise Tpm2Error(f"Cannot lstat TPM device {device_path}: {exc}") from exc
         _validate_tpm_stat(pre_st, device_path)
 
-        flags = os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC
+        flags = os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC | getattr(os, "O_NOCTTY", 0)
         try:
             fd = os.open(device_path, flags)
         except OSError as exc:

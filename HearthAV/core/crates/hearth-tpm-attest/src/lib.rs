@@ -685,6 +685,60 @@ mod tests {
             .map_err(|e| format!("evaluate_h1_json failed: {e}"))?;
         assert_eq!(rep_a.verdict, "CRITICAL_COMPROMISE");
         assert!(rep_a.indicators.iter().any(|i| i.contains("SECURE_BOOT")));
+
+        // 5. RC-24: Mixed/descriptive Profile A & B labels MUST NEVER downgrade to Profile C!
+        for (raw, expected) in [
+            ("A_measured_secure_boot", SecureBootProfile::ProfileA),
+            ("ProfileA_measured", SecureBootProfile::ProfileA),
+            ("B_shim_mok_measured", SecureBootProfile::ProfileB),
+            ("A_uefi_bios_sb", SecureBootProfile::ProfileA),
+            ("B_legacy_shim", SecureBootProfile::ProfileB),
+            ("UEFI_SECURE_BOOT_MEASURED", SecureBootProfile::ProfileA),
+            ("C", SecureBootProfile::MeasuredNoSecureBoot),
+            ("no_secure_boot", SecureBootProfile::MeasuredNoSecureBoot),
+            ("legacy_bios", SecureBootProfile::MeasuredNoSecureBoot),
+        ] {
+            assert_eq!(
+                SecureBootProfile::from_str_loose(raw),
+                expected,
+                "profile string '{raw}'"
+            );
+        }
+
+        // 6. RC-27: Profile C evaluate_h1_json MUST catch PCR 8 & PCR 9 drift in runtime_pcrs!
+        for drift_pcr in ["8", "9"] {
+            let pcr89_scen = json!({
+                "scenario_id": format!("NOSB-PCR{drift_pcr}-DRIFT"),
+                "enrolled": {
+                    "profile": "C",
+                    "tpm_nv": { "nv_min_ver": 2, "nv_scan_epoch": 5 },
+                    "enrolled_platform_pcrs": {
+                        "0": "00".repeat(32),
+                        "2": "00".repeat(32),
+                        "8": "00".repeat(32),
+                        "9": "00".repeat(32)
+                    }
+                },
+                "boot_state": {
+                    "boot_mode": "guardian_cold_boot",
+                    "cold_reset": true,
+                    "uefi": { "secure_boot": false },
+                    "active_uki": { "uki_svn": 2, "authenticode_valid": false },
+                    "runtime_pcrs": {
+                        "0": "00".repeat(32),
+                        "2": "00".repeat(32),
+                        drift_pcr: "ff".repeat(32)
+                    }
+                }
+            });
+            let rep_d = evaluate_h1_json(&pcr89_scen.to_string())
+                .map_err(|e| format!("evaluate_h1_json failed: {e}"))?;
+            assert_eq!(
+                rep_d.verdict, "CRITICAL_COMPROMISE",
+                "PCR {drift_pcr} drift should fail closed: {rep_d:?}"
+            );
+            assert_eq!(rep_d.exit_code, 1);
+        }
         Ok(())
     }
 }

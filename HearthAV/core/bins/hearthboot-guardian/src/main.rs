@@ -160,6 +160,18 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
         return Err("missing required argument: --disk IMAGE".to_string());
     };
 
+    if tpm_ctx_path.is_some()
+        && (tpm_device_path.is_some() || tpm_policy_path.is_some() || tpm_latch_pcr11)
+    {
+        return Err(
+            "--tpm-ctx is mutually exclusive with --tpm-device, --tpm-policy, and --tpm-latch"
+                .to_string(),
+        );
+    }
+    if tpm_device_path.is_none() && (tpm_policy_path.is_some() || tpm_latch_pcr11) {
+        return Err("--tpm-policy and --tpm-latch require --tpm-device PATH".to_string());
+    }
+
     Ok(Some(CliArgs {
         config: GuardianConfig {
             disk_path,

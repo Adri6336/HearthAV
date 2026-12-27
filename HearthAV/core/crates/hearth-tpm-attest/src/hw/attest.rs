@@ -67,6 +67,9 @@ pub struct HardwareEnrollmentPolicy {
     pub boot_profile: Option<SecureBootProfile>,
 }
 
+/// Mandatory firmware/boot-chain platform PCRs required across ALL profiles (A, B, and C).
+pub const MANDATORY_PLATFORM_PCRS: [u8; 4] = [0, 2, 8, 9];
+
 impl HardwareEnrollmentPolicy {
     /// Resolve the effective boot profile (explicit `boot_profile` or inferred from enrolled PCRs).
     #[must_use]
@@ -81,6 +84,71 @@ impl HardwareEnrollmentPolicy {
         } else {
             SecureBootProfile::MeasuredNoSecureBoot
         }
+    }
+
+    /// Strictly validate policy invariants before starting a TPM session or unsealing `ProofSeed`.
+    ///
+    /// Enforces:
+    /// - `latch_pcr11 == true` (unlatched Phase-0 attestation is unconditionally forbidden),
+    /// - Non-empty, duplicate-free `platform_pcr_indices`,
+    /// - Rejects UKI PCRs `{4, 11}` and resettable debug/locality PCRs `>= 16`,
+    /// - Requires mandatory firmware/boot-chain platform PCRs `{0, 2, 8, 9}` across all profiles,
+    /// - Requires PCR `7` for `ProfileA`/`ProfileB` and PCR `14` for `ProfileB`,
+    /// - Requires an enrolled baseline digest for every declared platform PCR.
+    pub fn validate(&self) -> Result<(), TpmError> {
+        if !self.latch_pcr11 {
+            return Err(TpmError::HardwareProtocol(
+                "HardwareEnrollmentPolicy must set latch_pcr11=true; unlatched Phase-0 ProofSeed unseal is forbidden"
+                    .to_string(),
+            ));
+        }
+        if self.platform_pcr_indices.is_empty() {
+            return Err(TpmError::HardwareProtocol(
+                "HardwareEnrollmentPolicy must bind at least one platform PCR".to_string(),
+            ));
+        }
+        let mut seen = BTreeSet::new();
+        for &idx in &self.platform_pcr_indices {
+            if !seen.insert(idx) {
+                return Err(TpmError::HardwareProtocol(format!(
+                    "HardwareEnrollmentPolicy contains duplicate platform PCR {idx}"
+                )));
+            }
+            if idx >= 16 {
+                return Err(TpmError::HardwareProtocol(format!(
+                    "HardwareEnrollmentPolicy forbids resettable/out-of-range platform PCR {idx}"
+                )));
+            }
+            if idx == 4 || idx == 11 {
+                return Err(TpmError::HardwareProtocol(format!(
+                    "HardwareEnrollmentPolicy forbids UKI PCR {idx} inside platform_pcr_indices"
+                )));
+            }
+            if !self.enrolled_platform_pcrs.contains_key(&idx) {
+                return Err(TpmError::InvalidPcrIndex(idx));
+            }
+        }
+        for req in MANDATORY_PLATFORM_PCRS {
+            if !seen.contains(&req) {
+                return Err(TpmError::HardwareProtocol(format!(
+                    "HardwareEnrollmentPolicy missing mandatory platform PCR {req} (baseline {{0, 2, 8, 9}} required)"
+                )));
+            }
+        }
+        let eff = self.effective_profile();
+        if eff.requires_secure_boot() && !seen.contains(&7) {
+            return Err(TpmError::HardwareProtocol(format!(
+                "Profile {} HardwareEnrollmentPolicy requires PCR 7 in platform_pcr_indices",
+                eff.short_name()
+            )));
+        }
+        if eff == SecureBootProfile::ProfileB && !seen.contains(&14) {
+            return Err(TpmError::HardwareProtocol(
+                "Profile B HardwareEnrollmentPolicy requires PCR 14 in platform_pcr_indices"
+                    .to_string(),
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -416,28 +484,8 @@ pub fn attest_hardware_tpm_with_client<T: Read + Write>(
     let _nv_min_pub = client.nv_read_public(NV_MIN_VER_INDEX)?;
     let nv_epoch_pub = client.nv_read_public(NV_SCAN_EPOCH_INDEX)?;
 
-    // 3. Read pre-latch PCRs and check platform + UKI PCRs
-    if policy.platform_pcr_indices.is_empty() {
-        return Err(TpmError::HardwareProtocol(
-            "HardwareEnrollmentPolicy must bind at least one platform PCR".to_string(),
-        ));
-    }
-    if let Some(explicit_profile) = policy.boot_profile {
-        if explicit_profile.requires_secure_boot() && !policy.platform_pcr_indices.contains(&7) {
-            return Err(TpmError::HardwareProtocol(format!(
-                "Profile {} HardwareEnrollmentPolicy requires PCR 7 in platform_pcr_indices",
-                explicit_profile.short_name()
-            )));
-        }
-        if explicit_profile == SecureBootProfile::ProfileB
-            && !policy.platform_pcr_indices.contains(&14)
-        {
-            return Err(TpmError::HardwareProtocol(
-                "Profile B HardwareEnrollmentPolicy requires PCR 14 in platform_pcr_indices"
-                    .to_string(),
-            ));
-        }
-    }
+    // 3. Validate policy invariants (mandatory PCR 11 latch, mandatory {0,2,8,9}, anti-debug PCRs)
+    policy.validate()?;
     let eff_profile = policy.effective_profile();
     let mut all_pcr_set: BTreeSet<u8> = policy.platform_pcr_indices.iter().copied().collect();
     all_pcr_set.insert(4);

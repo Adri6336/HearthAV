@@ -71,25 +71,83 @@ pub enum SecureBootProfile {
 }
 
 impl SecureBootProfile {
-    /// Parse profile string loosely (`"A"`, `"B"`, `"C"`, `"no_secure_boot"`, `"bios"`).
+    /// Strict canonical profile parser that fails closed on ambiguous or unknown labels.
+    ///
+    /// Prevents mixed strings such as `"A_measured_secure_boot"` or `"B_shim_mok_measured"`
+    /// from ever being silently downgraded to `MeasuredNoSecureBoot`.
+    pub fn parse_strict(raw: &str) -> Result<Self, TpmError> {
+        let up = raw.trim().to_ascii_uppercase().replace('-', "_");
+        match up.as_str() {
+            "A" | "PROFILE_A" | "PROFILEA" | "A_CUSTOM_PK" | "CUSTOM_PK" => Ok(Self::ProfileA),
+            "B" | "PROFILE_B" | "PROFILEB" | "B_SHIM_MOK" | "SHIM_MOK" | "SHIM" | "MOK" => {
+                Ok(Self::ProfileB)
+            }
+            "C"
+            | "PROFILE_C"
+            | "PROFILEC"
+            | "C_MEASURED_NO_SB"
+            | "C_MEASURED_NO_SECURE_BOOT"
+            | "MEASURED_NO_SECURE_BOOT"
+            | "MEASURED_NO_SB"
+            | "NO_SECURE_BOOT"
+            | "NO_SB"
+            | "NOSB"
+            | "SECURE_BOOT_OFF"
+            | "DISABLED_SECURE_BOOT"
+            | "BIOS"
+            | "LEGACY"
+            | "LEGACY_BIOS"
+            | "LEGACY_CSM"
+            | "UNSIGNED" => Ok(Self::MeasuredNoSecureBoot),
+            _ => Err(TpmError::HardwareProtocol(format!(
+                "unrecognized or ambiguous SecureBootProfile '{raw}'"
+            ))),
+        }
+    }
+
+    /// Fail-safe profile string parser (`"A"`, `"B"`, `"C"`, `"no_secure_boot"`, `"legacy_bios"`).
+    ///
+    /// Explicit Secure Boot indicators (`A_*`, `B_*`, `PROFILE_A`, `PROFILE_B`, `SHIM`, `MOK`,
+    /// or non-negated `SECURE_BOOT`) ALWAYS take precedence over Profile C tokens so descriptive
+    /// labels like `"A_measured_secure_boot"` or `"B_shim_mok_measured"` never downgrade.
+    /// Unknown/ambiguous inputs fail safe to [`Self::ProfileA`] (requiring Secure Boot).
     #[must_use]
     pub fn from_str_loose(raw: &str) -> Self {
-        let up = raw.trim().to_ascii_uppercase();
-        if up == "C"
-            || up.starts_with("C_")
-            || up.contains("NO_SECURE_BOOT")
-            || up.contains("NO_SB")
-            || up.contains("MEASURED")
-            || up.contains("BIOS")
-            || up.contains("LEGACY")
-            || up.contains("UNSIGNED")
-        {
-            Self::MeasuredNoSecureBoot
-        } else if up.starts_with('B') || up.contains("SHIM") || up.contains("MOK") {
-            Self::ProfileB
-        } else {
-            Self::ProfileA
+        if let Ok(exact) = Self::parse_strict(raw) {
+            return exact;
         }
+        let up = raw.trim().to_ascii_uppercase().replace('-', "_");
+        let explicit_a = up.starts_with("A_")
+            || up.starts_with("PROFILE_A")
+            || up.starts_with("PROFILEA")
+            || up.contains("CUSTOM_PK");
+        let explicit_b = up.starts_with("B_")
+            || up.starts_with("PROFILE_B")
+            || up.starts_with("PROFILEB")
+            || up.contains("SHIM")
+            || up.contains("MOK");
+        if explicit_b {
+            return Self::ProfileB;
+        }
+        if explicit_a {
+            return Self::ProfileA;
+        }
+        let negated_sb = up.contains("NO_SECURE_BOOT")
+            || up.contains("NO_SB")
+            || up.contains("NOSB")
+            || up.contains("SECURE_BOOT_OFF")
+            || up.contains("DISABLED_SECURE_BOOT");
+        if negated_sb {
+            return Self::MeasuredNoSecureBoot;
+        }
+        if up.contains("SECURE_BOOT") || up.contains("UEFI_SB") {
+            return Self::ProfileA;
+        }
+        if up.starts_with("C_") || up.starts_with("PROFILE_C") || up.starts_with("PROFILEC") {
+            return Self::MeasuredNoSecureBoot;
+        }
+        // Fail safe to strict UEFI Secure Boot on any remaining unrecognized/ambiguous string.
+        Self::ProfileA
     }
 
     /// Canonical short label (`"A"`, `"B"`, or `"C"`).

@@ -785,6 +785,70 @@
       "rust_tests_passed": 539,
       "vm_kernel": "Linux 6.8.0-163-generic (KVM)",
       "recorded_at": "2026-12-27 16:28:45 UTC"
+    },
+    {
+      "cycle_id": "S10_C7_M6_NOSB",
+      "model": "M6*+NoSB",
+      "description": "No-Secure-Boot TPM 2.0 ProfileC (MeasuredNoSecureBoot) + --tpm-policy Stage 0 iteration (commit 212ba34): 100.00% KVM, 0.00% BTFR, 0 wakes/hr, 0.115 J/hr, 544/544 Rust/Clang 18 tests (10/10 flags, 0 warnings), 20/20 offline-rescue Py tests, 31/31 doc tests",
+      "summary": {
+        "silicon_tpm_trust_pct": 100.0,
+        "surgical_zones_persistence_pct": 100.0,
+        "physical_touch_authority_pct": 100.0,
+        "agentic_c2_detection_pct": 100.0,
+        "silent_degradation_compat_pct": 100.0,
+        "battery_energy_efficiency_pct": 100.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "overall_ss_score_pct": 100.0,
+        "idle_wakes_per_hr": 0,
+        "steady_energy_j_hr": 0.115
+      },
+      "energy": {
+        "idle_wakes_per_hr": 0,
+        "steady_energy_j_hr": 0.115,
+        "turn_taking_p99_ms": 0.014,
+        "authority_verify_p99_ms": 0.359,
+        "zone_setup_ms": 5.4,
+        "rawfs_header_parse_ms": 1.8,
+        "turn_taking_mem_kib": 64.0,
+        "entity_state_delta_bytes": 0,
+        "hearth_mesh_mem_kib": 448.0,
+        "hearth_wall_mem_mib": 28.4
+      },
+      "rust_tests_passed": 544,
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM)",
+      "recorded_at": "2026-12-27 16:51:01 UTC"
+    },
+    {
+      "cycle_id": "S10_C7_H14_HARDENED",
+      "model": "M6*+NoSB(H14)",
+      "description": "Blue-Team H14 closing RC-20..RC-27 (ProfileC mandatory PCR 11 latch, mandatory {0,2,8,9} PCRs, fail-closed CLI/Stage 0 flags, bounded O_NOFOLLOW/O_NONBLOCK policy loader, strict from_str_loose, Legacy BIOS cross-view completeness + CV_FIRMWARE_CLAIM_MISSING Rust parity, exact 5B SecureBoot efivar, PCR 8/9 scenario drift): 100.00% KVM, 0.00% BTFR, 545/545 Rust/Clang 18 tests (10/10 flags, 0 warnings)",
+      "summary": {
+        "silicon_tpm_trust_pct": 100.0,
+        "surgical_zones_persistence_pct": 100.0,
+        "physical_touch_authority_pct": 100.0,
+        "agentic_c2_detection_pct": 100.0,
+        "silent_degradation_compat_pct": 100.0,
+        "battery_energy_efficiency_pct": 100.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "overall_ss_score_pct": 100.0,
+        "idle_wakes_per_hr": 0,
+        "steady_energy_j_hr": 0.115
+      },
+      "energy": {
+        "idle_wakes_per_hr": 0,
+        "steady_energy_j_hr": 0.115,
+        "turn_taking_p99_ms": 0.014,
+        "authority_verify_p99_ms": 0.358,
+        "zone_setup_ms": 5.4,
+        "rawfs_header_parse_ms": 1.8,
+        "turn_taking_mem_kib": 64.0,
+        "entity_state_delta_bytes": 0,
+        "hearth_mesh_mem_kib": 448.0,
+        "hearth_wall_mem_mib": 28.4
+      },
+      "rust_tests_passed": 545,
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM)",
+      "recorded_at": "2026-12-27 17:19:22 UTC"
     }
   ]
 }

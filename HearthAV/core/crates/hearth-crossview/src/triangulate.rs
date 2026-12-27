@@ -1527,7 +1527,66 @@ pub fn triangulate_crossview(
     // V_live is present, an empty live_claims map or omitted claim key MUST emit
     // CV_FIRMWARE_BOOT_DRIFT rather than silently suppressing drift detection.
     if let Some(fw_obs) = offline_firmware_state {
+        // 3a. Malformed offline SecureBoot efivar (truncated, trailing garbage, or non-boolean byte)
+        //     MUST ALWAYS fail closed so Guardian never attests CLEAN over corrupted efivarfs.
+        if fw_obs
+            .get("efi_secure_boot_malformed")
+            .and_then(Value::as_bool)
+            == Some(true)
+        {
+            let mut ev = Map::new();
+            ev.insert(
+                "field".to_string(),
+                Value::String("efi_secure_boot".to_string()),
+            );
+            if let Some(detail) = fw_obs.get("efi_secure_boot_malformed_detail") {
+                ev.insert("detail".to_string(), detail.clone());
+            }
+            push_finding(
+                &mut findings,
+                "CV_EFIVAR_MALFORMED",
+                SeverityTier::HighRisk,
+                "firmware://efi_secure_boot",
+                "Offline SecureBoot efivar is malformed or unreadable; refusing CLEAN firmware attestation"
+                    .to_string(),
+                ev,
+                &["CV_FIRMWARE_BOOT_DRIFT"],
+            );
+        }
+
         if v_live.is_some() {
+            // 3b. Legacy BIOS offline confirmation: reject fabricated live UEFI `efi_*` claims!
+            if fw_obs.get("firmware_mode").and_then(Value::as_str) == Some("legacy_bios") {
+                const EFI_KEYS: [&str; 4] = [
+                    "efi_secure_boot",
+                    "efi_pk_sha256",
+                    "efi_db_sha256",
+                    "efi_boot_order",
+                ];
+                for efi_key in EFI_KEYS {
+                    if let Some(live_val) = live_meta.live_claims.get(efi_key) {
+                        let mut ev = Map::new();
+                        ev.insert("field".to_string(), Value::String(efi_key.to_string()));
+                        ev.insert("live_claim".to_string(), live_val.clone());
+                        ev.insert(
+                            "offline_observed".to_string(),
+                            Value::String("legacy_bios_no_uefi".to_string()),
+                        );
+                        push_finding(
+                            &mut findings,
+                            "CV_FIRMWARE_BOOT_DRIFT",
+                            SeverityTier::CriticalCompromise,
+                            &format!("firmware://{efi_key}"),
+                            format!(
+                                "Live OS fabricated UEFI claim '{efi_key}' on a Legacy BIOS host with no offline UEFI efivars"
+                            ),
+                            ev,
+                            &[],
+                        );
+                    }
+                }
+            }
+
             const KEYS: [&str; 5] = [
                 "efi_secure_boot",
                 "efi_pk_sha256",
