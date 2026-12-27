@@ -1,0 +1,141 @@
+{
+  "program": "HearthRescue v2 (Session 12)",
+  "subtitle": "Forensic-First, Live-Instantiated Cross-View, Tri-Domain Thermal & Battery-Optimal Offline Rescue",
+  "status": "COMPLETE",
+  "current_phase": "COMPLETE \u00b7 4-Round Law 5c UNCONDITIONAL ACCEPT (202/202 RT, 9/9 KPIs PASS)",
+  "updated_at": "2026-12-27 19:52:25 UTC",
+  "vm_lab": {
+    "image": "hearthav-kvm-testvm:v1",
+    "runs": 4,
+    "guest_kernel": "6.8.0-163-generic"
+  },
+  "kpis": {
+    "baseline": {
+      "str_pct": 10.0,
+      "btfr_pct": 6.25,
+      "cvr_pct": 0.0,
+      "ttfcf_s": 2532.85,
+      "beep_pct": 33.21,
+      "therm_pct": 50.0,
+      "sentinel_pct": 0.0,
+      "uiinj_frr_pct": 30.0,
+      "xview_pct": 0.0,
+      "overall_or_score_pct": 27.11
+    },
+    "current": {
+      "str_pct": 100.0,
+      "btfr_pct": 0.0,
+      "cvr_pct": 86.5,
+      "ttfcf_s": 2.5,
+      "beep_pct": 100.0,
+      "therm_pct": 100.0,
+      "sentinel_pct": 100.0,
+      "uiinj_frr_pct": 100.0,
+      "xview_pct": 100.0,
+      "overall_or_score_pct": 98.92
+    }
+  },
+  "agents": [
+    {
+      "name": "Coordinator",
+      "role": "Architecture & Integration",
+      "branch": "research/offline-rescue-v2",
+      "status": "ACTIVE"
+    }
+  ],
+  "git": {
+    "current_branch": "research/offline-rescue-v2",
+    "base_branch": "main",
+    "research_branches": [
+      {
+        "name": "research/offline-rescue-v2",
+        "sha": "8eac3f2",
+        "when": "45 seconds ago",
+        "subject": "audit(orv2): merge Round 4 Law 5c UNCONDITIONAL ACCEPT (202/202 probes, 27/27 RCs closed)"
+      },
+      {
+        "name": "research/orv2/redteam",
+        "sha": "ee6ac16",
+        "when": "61 seconds ago",
+        "subject": "audit(orv2): Law 5c Round 4 final sign-off (202/202 cumulative PASS, 0 FP, UNCONDITIONAL ACCEPT)"
+      },
+      {
+        "name": "research/orv2/blue-hardening",
+        "sha": "43a26b2",
+        "when": "6 minutes ago",
+        "subject": "HearthRescue v2: structurally fix Round 2 red-team RC-17 through RC-25"
+      },
+      {
+        "name": "research/orv2/stream-c",
+        "sha": "6e56b26",
+        "when": "26 minutes ago",
+        "subject": "feat(orv2): Stream C HearthRescue v2 integration, UI, packaging & report schema"
+      },
+      {
+        "name": "research/orv2/stream-b",
+        "sha": "e9fd842",
+        "when": "34 minutes ago",
+        "subject": "HearthRescue v2 Stream B: tamper-resistant multi-distro provenance and 8-stage pipeline"
+      },
+      {
+        "name": "research/orv2/stream-a",
+        "sha": "2d8577d",
+        "when": "36 minutes ago",
+        "subject": "offline_rescue: add Tri-Domain H10b thermal and battery governor"
+      },
+      {
+        "name": "research/orv2/corpus",
+        "sha": "fe346b1",
+        "when": "41 minutes ago",
+        "subject": "feat(orv2): add SHA-256-deduped L1-L7 rescue corpus & deterministic M0-M6 benchmark harness"
+      },
+      {
+        "name": "research/process-inspector-v1",
+        "sha": "8ca3e07",
+        "when": "55 minutes ago",
+        "subject": "feat(proc11): plug HearthProc v1 into CLI/GUI, add Luna XP screenshots & update READMEs"
+      },
+      {
+        "name": "research/quiet-shield-v1",
+        "sha": "32ac84c",
+        "when": "7 hours ago",
+        "subject": "feat(quiet-shield): plug Quiet Shield v1 into check-source/release-sign/purge & update READMEs"
+      },
+      {
+        "name": "research/hearthsetup-v1",
+        "sha": "0430cc0",
+        "when": "15 hours ago",
+        "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
+      }
+    ],
+    "commits_ahead_of_main": 26,
+    "recent_commits": [
+      "8eac3f2 (HEAD -> research/offline-rescue-v2) audit(orv2): merge Round 4 Law 5c UNCONDITIONAL ACCEPT (202/202 probes, 27/27 RCs closed)",
+      "ee6ac16 (research/orv2/redteam) audit(orv2): Law 5c Round 4 final sign-off (202/202 cumulative PASS, 0 FP, UNCONDITIONAL ACCEPT)",
+      "7b1f3f6 fix(orv2): close RC-26 & RC-27 structurally; record KVM R1-R3 189/189 & M6* 9/9 KPIs",
+      "564bf4d audit(orv2): merge Round 3 Law 5b audit (161/163 adv, 26/26 twins, RC-26..RC-27, REVISE)",
+      "08477f2 audit(orv2): Law 5b Round 3 final convergence audit (H12, 189 cumulative probes, RC-26..RC-27, REVISE)",
+      "697e51d fix(orv2): close RC-17..RC-25 at structural root cause (101/101 R1, 44/44 R2, 20/20 twins)",
+      "43a26b2 (research/orv2/blue-hardening) HearthRescue v2: structurally fix Round 2 red-team RC-17 through RC-25",
+      "e220e8d audit(orv2): merge Round 2 Law 5 generalization audit (44 unseen + 8 twins, RC-17..RC-25, REVISE)",
+      "9d6a569 audit(orv2): Law 5 Round 2 generalization audit (H11, 52 unseen probes, RC-17..RC-25, REVISE)",
+      "0d0620c fix(orv2): close RC-01..RC-16 at structural root cause (101/101 R1, 12/12 twins)",
+      "9fa538e HearthRescue v2: structurally fix Round 1 red-team RC-01 through RC-16",
+      "1c0452b (subagent-Blue-Team-Root-Cause-Hardening-Engineer-self-c4434bec) audit(orv2): mark H10 REVISED after Round 1 Red-Team audit (RC-01..RC-16)",
+      "d5cf7f4 audit(orv2): merge Round 1 Law 4 Red-Team wargame (113 probes, 0 overlap, RC-01..RC-16, REVISE)",
+      "0f1a4d0 audit(orv2): Law 4 Round 1 independent red-team wargame (H10, 113 probes, REVISE)",
+      "ed1f1d1 (subagent-Independent-Red-Team-Auditor-self-f4528eb8) feat(orv2): harden offline_report default escaping & spoof defanging; record S12_C2_M5 (9/9 KPIs PASS)",
+      "d6c694d feat(orv2): merge Stream C integration into Rescue, host, UI, and packaging",
+      "6e56b26 (research/orv2/stream-c) feat(orv2): Stream C HearthRescue v2 integration, UI, packaging & report schema",
+      "9a27000 (subagent-Stream-C-Integration-Engineer-self-9d4d994f) bench(orv2): record S12_C1_M4 in KVM VM (94.42%, H5-H7 ACCEPTED)",
+      "da4b1b6 feat(orv2): merge Stream B multi-distro provenance & 8-stage Forensic-First pipeline",
+      "e9fd842 (research/orv2/stream-b) HearthRescue v2 Stream B: tamper-resistant multi-distro provenance and 8-stage pipeline",
+      "b838818 feat(orv2): merge Stream A HearthThermPower H10b tri-domain thermal/battery governor",
+      "2d8577d (research/orv2/stream-a) offline_rescue: add Tri-Domain H10b thermal and battery governor",
+      "6c27281 (subagent-Stream-B-Provenance-and-Pipeline-Engineer-self-17678dce, subagent-Stream-A-Thermal-and-Battery-Engineer-self-5bced91b) bench(orv2): record S12_C0_BASELINE in KVM VM (M0=27.11%, H1-H4 REJECTED)",
+      "0389456 bench(orv2): merge frozen L1-L7 corpus & benchmark harness (research/orv2/corpus)",
+      "fe346b1 (research/orv2/corpus) feat(orv2): add SHA-256-deduped L1-L7 rescue corpus & deterministic M0-M6 benchmark harness",
+      "67a9167 (subagent-Corpus-and-Metrics-Scientist-self-41face53) chore(orv2): boot up Session 12 HearthRescue v2 toolkit, 46-cite lit review, metrics spec & H1-H12"
+    ]
+  }
+}

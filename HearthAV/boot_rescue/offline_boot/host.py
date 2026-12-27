@@ -24,6 +24,10 @@ if __name__ == "__main__":
         sys.exit("Run the installed companion via the desktop or its system service.")
     sys.path.insert(0, str(HERE))
 import offline_report as reports
+try:
+    import crossview_snap
+except ImportError:
+    crossview_snap = None
 
 STATE = reports.STATE
 PENDING = STATE / "pending.json"
@@ -284,6 +288,9 @@ def pending():
     if data.get("rescue"):
         require(data["rescue"] is True and all(re.fullmatch("[a-f0-9]{64}", str(data.get(field)))
                 for field in ("key", "kernel", "cert")), "Invalid Rescue receipt.")
+    if "livesnap" in data and data["livesnap"] is not None:
+        require(isinstance(data["livesnap"], str) and re.fullmatch("[a-f0-9]{64}", data["livesnap"]),
+                "Invalid live snapshot digest.")
     return data
 
 
@@ -291,6 +298,44 @@ def slot(request, esp=None):
     require(ID.fullmatch(request), "Invalid return request.")
     base = discover_esp() if esp is None else esp
     return base / "EFI" / ("hearthav-" + request + ".cms")
+
+
+def livesnap_slot(request, esp=None):
+    require(ID.fullmatch(request), "Invalid snapshot request.")
+    base = discover_esp() if esp is None else esp
+    return base / "EFI" / ("hearthav-" + request + ".vsnap")
+
+
+def stage_live_snapshot(work, request, esp):
+    """Best-effort bounded Tier-A live snapshot capture written to work/livesnap.json.
+
+    Returns the lowercase SHA-256 hex digest when staged, or None if unavailable.
+    Never fails Rescue staging when crossview_snap or TPM/state paths are absent.
+    """
+    require(ID.fullmatch(request), "Invalid snapshot request.")
+    if crossview_snap is None:
+        return None
+    target = livesnap_slot(request, esp)
+    if os.path.lexists(target):
+        return None
+    try:
+        key_path = STATE / "lsk.key"
+        signing_key = crossview_snap.load_lsk_key(key_path) if key_path.is_file() else None
+        snap = crossview_snap.collect_live_snapshot(
+            "/",
+            signing_key=signing_key,
+            quiesced=False,
+            max_entries=20_000,
+            max_total_bytes=256 * 1024**2,
+        )
+        raw = crossview_snap.canonical_json_bytes(snap)
+        if not (0 < len(raw) <= 16 * 1024**2):
+            return None
+        out_path = Path(work) / "livesnap"
+        out_path.write_bytes(raw)
+        return hashlib.sha256(raw).hexdigest()
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+        return None
 
 
 def read_esp_slot(path, limit=MAX_SEALED, owner=0):
@@ -314,8 +359,11 @@ def read_esp_slot(path, limit=MAX_SEALED, owner=0):
         return data
 
 
-def rescue_entry(request, cert, uid=None, esp=None):
+def rescue_entry(request, cert, uid=None, esp=None, *, livesnap_sha256=None):
     require(ID.fullmatch(request) and re.fullmatch("[0-9a-f]{64}", cert), "Invalid Rescue request.")
+    if livesnap_sha256 is not None:
+        require(isinstance(livesnap_sha256, str) and re.fullmatch("[0-9a-f]{64}", livesnap_sha256),
+                "Invalid live snapshot digest.")
     require(not secure_boot_enabled(), "This Rescue build does not support Secure Boot.")
     base = ESP if esp is None else esp
     device = subprocess.check_output(["/usr/bin/findmnt", "-nro", "SOURCE", "--mountpoint", str(base)],
@@ -330,9 +378,10 @@ def rescue_entry(request, cert, uid=None, esp=None):
         pin = reports.account_pin(request, user.pw_dir, user.pw_uid, user.pw_gid)
         if pin:
             options += " hearthav.account=" + pin
+    extra = f" hearthav.livesnap={livesnap_sha256}" if livesnap_sha256 else ""
     return ("title HearthAV Rescue (Debian Live, one restart)\nlinux /EFI/hearthav-rescue.efi\n"
             "initrd /EFI/hearthav-offline.img\noptions " + options +
-            f" hearthav.rescue={request} hearthav.esp={part} hearthav.cert={cert}\n").encode("ascii")
+            f" hearthav.rescue={request} hearthav.esp={part} hearthav.cert={cert}{extra}\n").encode("ascii")
 
 
 def rescue_payload(work, request, esp=None):
@@ -373,16 +422,22 @@ def prepare(uid, rescue=True):
                 f"Not enough EFI space on {esp} for Debian Live Rescue "
                 f"(need {needed // (1024**2)} MiB including 16 MiB margin, {free // (1024**2)} MiB free).")
         require(preflight_rescue(esp) == esp, "Startup environment changed. Try again.")
-        config = rescue_entry(request, extra["cert"], uid, esp=esp)
+        snap_sha = stage_live_snapshot(work, request, esp)
+        config = rescue_entry(request, extra["cert"], uid, esp=esp, livesnap_sha256=snap_sha)
         data = dict(uid=uid, request=request, config=hashlib.sha256(config).hexdigest(),
                     image=digest(image), boot=BOOT_ID.read_text().strip(),
                     created=int(time.time()), **extra)
+        if snap_sha:
+            data["livesnap"] = snap_sha
         note("Progress: 75% · Staging Debian Live Rescue and temporary boot entry…")
         created = []
         try:
-            for source, target, field in ((work / "key", KEY, "key"),
-                                          (work / "cert", slot_path, "cert"),
-                                          (RESCUE / "vmlinuz", kernel_path, "kernel")):
+            copies = [(work / "key", KEY, "key"),
+                      (work / "cert", slot_path, "cert"),
+                      (RESCUE / "vmlinuz", kernel_path, "kernel")]
+            if snap_sha:
+                copies.append((work / "livesnap", livesnap_slot(request, esp), "livesnap"))
+            for source, target, field in copies:
                 with source.open("rb") as src:
                     publish(target, src)
                 created.append(target)
@@ -415,6 +470,8 @@ def cleanup(data):
     if data.get("rescue"):
         files.extend([(kernel_path, "kernel"), (KEY, "key"),
                       (slot(data["request"], esp), "sealed" if "sealed" in data else "cert")])
+    if data.get("livesnap"):
+        files.append((livesnap_slot(data["request"], esp), "livesnap"))
     for path, key in files:
         if os.path.lexists(path):
             require(digest(path) == data[key], "Temporary startup files changed. Administrator review required.")
@@ -515,7 +572,11 @@ def authorized(action, request, uid):
     conf_path, image_path, kernel_path = _esp_paths(esp)
     require(digest(KEY) == data["key"] and digest(kernel_path) == data["kernel"] and
             digest(slot(request, esp)) == data["cert"], "Rescue files changed. Discard and prepare again.")
-    config = rescue_entry(request, data["cert"], uid, esp=esp)
+    snap_sha = data.get("livesnap")
+    if snap_sha:
+        require(digest(livesnap_slot(request, esp)) == snap_sha,
+                "Live snapshot changed. Discard and prepare again.")
+    config = rescue_entry(request, data["cert"], uid, esp=esp, livesnap_sha256=snap_sha)
     require(digest(conf_path) == data["config"] == hashlib.sha256(config).hexdigest()
             and digest(image_path) == data["image"], "Startup files have changed. Discard and prepare again.")
     note("Requesting the one-time Debian Live Rescue startup…")

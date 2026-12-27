@@ -121,6 +121,26 @@
       "reason": "Unit test validates live-to-offline snapshot compatibility against the reference reader."
     },
     {
+      "source": "HearthAV/tests/offline_rescue/test_rescue_power_therm.py",
+      "target": "research/offline_rescue_v2",
+      "reason": "Unit test evaluates HearthThermPower H10b governor against Session 12 telemetry fuzz and thermal profile fixtures."
+    },
+    {
+      "source": "HearthAV/tests/offline_rescue/test_rescue_provenance.py",
+      "target": "research/offline_rescue_v2",
+      "reason": "Unit test evaluates multi-distro provenance oracle against Session 12 corpus fixtures."
+    },
+    {
+      "source": "HearthAV/tests/offline_rescue/test_rescue_pipeline.py",
+      "target": "research/offline_rescue_v2",
+      "reason": "Unit test evaluates 8-stage Forensic-First pipeline against Session 12 corpus fixtures."
+    },
+    {
+      "source": "HearthAV/tests/offline_rescue/test_rescue_v2_integration.py",
+      "target": "research/offline_rescue_v2/corpus/rescue_v2_corpus.json",
+      "reason": "Integration test validates offline_report.sanitize_untrusted_text against Session 12 UI spoof corpus payloads."
+    },
+    {
       "source": "HearthAV/src/offline_rescue/crossview_snap.py",
       "target": "research/old/offline_boot/blue/hearthboot_crossview.py",
       "reason": "Module docstring cites the cross-view reference verifier specification (not imported at runtime)."
@@ -189,6 +209,11 @@
       "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
       "target": "research/process_inspector_v1",
       "reason": "Reusable KVM VM lab packs Session 11 HearthProc v1 (On-Request Process Inspector) corpus & benchmarks into ephemeral read-only guest workspaces."
+    },
+    {
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/offline_rescue_v2",
+      "reason": "Reusable KVM VM lab packs Session 12 HearthRescue v2 (Offline Forensic-First, Cross-View, Tri-Domain Thermal & Battery-Optimized Rescue) corpus & benchmarks into ephemeral read-only guest workspaces."
     }
   ],
   "subsystems": [
@@ -535,7 +560,7 @@
       "id": "offline_boot_rescue",
       "name": "Offline Startup, Cross-View Forensics & Rescue Live",
       "privilege": "privileged-kernel",
-      "purpose": "Pre-mount ext4 offline scanning, live-to-offline cross-view forensics, TPM/UKI attestation, rawfs reader, compact Debian Live Rescue image builder/UI and verified multipart distribution (boot_rescue/rescue/parts.py).",
+      "purpose": "Pre-mount ext4 offline scanning, HearthRescue v2 read-only ext4/btrfs/xfs Forensic-First / ClamAV-Last pipeline, live-to-offline cross-view forensics, tri-domain thermal/battery governor (H10b), TPM/UKI attestation, rawfs reader, compact Debian Live Rescue image builder/UI and verified multipart distribution (boot_rescue/rescue/parts.py).",
       "py_modules": [
         "build-offline",
         "build-rescue",
@@ -544,6 +569,9 @@
         "offline_report",
         "recovery",
         "rescue_iso",
+        "rescue_pipeline",
+        "rescue_power_therm",
+        "rescue_provenance",
         "tpm2_lsk"
       ],
       "rust_crates": [
@@ -594,6 +622,18 @@
     }
   ],
   "research_programs": [
+    {
+      "dir": "research/offline_rescue_v2",
+      "name": "HearthRescue v2 Forensic-First, Live-Instantiated Cross-View, Tri-Domain Thermal/Battery & ClamAV-Last Offline Rescue R&D (Session 12)",
+      "status": "graduated",
+      "report": "research/papers/2026-12-27_HEARTHRESCUE_V2_OFFLINE_FORENSICS_BATTERY_PAPER.md",
+      "target_subsystems": [
+        "offline_boot_rescue",
+        "desktop_ux",
+        "audit_policy_integrity"
+      ],
+      "notes": "Implements Proposal offline_rescue_v1 (P1-P8) plus live-instantiated V_live<->V_off handoff (host.py/controller.py), Tri-Domain Thermal/Battery Governor H10b (rescue_power_therm.py: 0s HW throttle/overshoot, 5.29x Full / 413.86x Quick energy savings, low-batt auto-checkpoint, peripheral battery exclusion), anchored multi-distro provenance (rescue_provenance.py), 8-stage Forensic-First / AI-APT persistence / ClamAV-Last pipeline (rescue_pipeline.py), NFKC/combining-mark UI sanitization, and btrfs/xfs Rescue retention. KVM VM M0->M6*: 9/9 primary KPIs PASS (STR 100%, BTFR 0.00%, CVR 86.5%, TTFCF 2.50s, BEEP 100%, THERM 100%, SENT 100%, UI/FRR 100%, XVIEW 100%; 98.92% raw / 100.00% gate-norm), 4-round Law 4/5/5b/5c UNCONDITIONAL ACCEPT (173/173 adv + 29/29 twins = 202/202 probes, 0 overlap across 294 items, RC-01..27 closed). Graduated across HearthAV/ and install-hearthav.sh."
+    },
     {
       "dir": "research/silent_silicon_v1",
       "name": "Silent Silicon v1 Phase 2 Hardware TPM 2.0 (incl. No-Secure-Boot ProfileC), Surgical Zones, Physical-Touch Authority & Encrypted Agentic C2 R&D (Session 10)",

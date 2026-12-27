@@ -18,6 +18,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, GLib, Pango
 import alloy
 import offline_report as reports
+import rescue_power_therm
 import voices
 
 HELPER = Path("/usr/lib/hearthav-offline/host.py")
@@ -33,7 +34,21 @@ NORMAL_BOOT = ("Restart normally before preparing another offline scan. "
 GRUB_GUIDANCE = ("Automatic one-time Rescue staging requires UEFI with systemd-boot "
                  "(dracut, mkinitcpio and GRUB2 are not supported for automatic staging). "
                  "Boot the HearthAV Debian Live Rescue USB ISO (HearthAV-Rescue-amd64.iso) instead.")
-SUPPORTED_ROOT_FS = frozenset(("ext4",))
+SUPPORTED_ROOT_FS = frozenset(("ext4", "btrfs", "xfs"))
+
+
+def power_readiness_summary(battery=None):
+    """Return a concise zero-idle power/battery readiness line for the desktop Rescue card."""
+    batt = battery if battery is not None else rescue_power_therm.sample_battery_state()
+    if batt.on_ac:
+        state = "AC power · Full Deep recommended"
+    elif batt.capacity_pct is not None:
+        rec = "Quick Forensic recommended" if batt.capacity_pct < 50 else "Full Deep available"
+        est = f" (~{batt.est_minutes_remaining:.0f} min left)" if batt.est_minutes_remaining is not None else ""
+        state = f"Battery {batt.capacity_pct}%{est} · {rec}"
+    else:
+        state = "Battery power · auto-checkpoint enabled"
+    return f"Idle overhead: 0.0 J/hr (on-request only)   ·   {state}"
 
 
 def root_fstype():
@@ -50,7 +65,7 @@ def root_fstype():
 
 def unsupported_root_fs_message(kind):
     fs = reports.text(str(kind), 24)
-    return (f"Root filesystem is {fs}. HearthAV Debian Live Rescue currently scans ext4 volumes "
+    return (f"Root filesystem is {fs}. HearthAV Debian Live Rescue currently scans ext4, btrfs, and xfs volumes "
             f"(plain, LUKS, or linear LVM) read-only; {fs} root volumes are not yet supported.")
 
 
@@ -271,8 +286,8 @@ class Offline:
         state.add(label("01  Prepare Debian Live Rescue    →    02  Restart to scan    →    03  Review saved report",
                         "eyebrow"))
         state.add(label("HearthAV Rescue boots an isolated Debian Live environment outside your installed OS to "
-                        "inspect ext4, LUKS, and linear LVM volumes read-only. Timeshift backup snapshots are "
-                        "skipped automatically."))
+                        "inspect ext4, btrfs, xfs, LUKS, and linear LVM volumes read-only. Timeshift backup snapshots "
+                        "are skipped automatically."))
         state.add(label("If you suspect firmware or boot tampering, boot HearthAV-Rescue-amd64.iso from "
                         "independently trusted USB recovery media.", "muted"))
 
@@ -283,11 +298,13 @@ class Offline:
         head.pack_end(self.rescue_tag, False, False, 0)
         self.rescue_card.add(head)
         self.rescue_desc = label(
-            "Boots into the full HearthAV Rescue graphical desktop with isolated LUKS disk unlock, "
-            "drive selection, percentage progress bar, and encrypted report return.",
+            "Stage now, scan on your next restart. Boots into the full HearthAV Rescue graphical desktop "
+            "with isolated LUKS disk unlock, drive selection, forensic-first scanning, and encrypted report return.",
             "muted",
         )
         self.rescue_card.add(self.rescue_desc)
+        self.rescue_power = label(power_readiness_summary(), "muted")
+        self.rescue_card.add(self.rescue_power)
 
         state.add(Gtk.Separator())
         self.status = label("", "smallhead")
@@ -422,6 +439,9 @@ class Offline:
         else:
             ctx.remove_class("selected")
 
+        power_lbl = getattr(self, "rescue_power", None)
+        if power_lbl is not None:
+            power_lbl.set_text(power_readiness_summary())
         if self.home_only:
             pass
         elif issue == NORMAL_BOOT:
@@ -459,8 +479,9 @@ class Offline:
             self.rescue_tag.set_text("✓  READY")
             alloy.tone(self.rescue_tag, "safe")
             self.rescue_desc.set_text(
-                "Boots into the full HearthAV Rescue graphical desktop (Debian Live) with isolated "
-                "LUKS disk unlock, drive selection, percentage progress bar, and encrypted report return."
+                "Stage now, scan on your next restart. Boots into the full HearthAV Rescue graphical desktop "
+                "(Debian Live) with isolated LUKS disk unlock, drive selection, forensic-first scanning, "
+                "and encrypted report return."
             )
 
         self._sync_primary_label()
@@ -576,6 +597,55 @@ class Offline:
                 area.add(details)
                 expander.add(area)
                 self.body.add(expander)
+            if doc.get("crossview"):
+                cv = doc["crossview"]
+                cv_text = reports.text(f"Cross-view snapshot: {cv.get('status', 'unknown')}", 180)
+                if cv.get("detected"):
+                    cv_text += f" ({reports.text(str(cv.get('severity', 'HIGH')), 32)})"
+                self.body.add(label(cv_text, "muted"))
+            if doc.get("provenance"):
+                prov = doc["provenance"]
+                self.body.add(label(
+                    reports.text(
+                        f"Provenance: {prov.get('status', 'unknown')} · "
+                        f"{prov.get('verified_files', 0):,} verified",
+                        200,
+                    ),
+                    "muted",
+                ))
+            if doc.get("forensics"):
+                fr = doc["forensics"]
+                stages = fr.get("stages_run")
+                if isinstance(stages, list) and stages:
+                    self.body.add(label(
+                        reports.text("Forensic stages run: " + ", ".join(str(s) for s in stages[:12]), 240),
+                        "muted",
+                    ))
+            if doc.get("thermal_power"):
+                tp = doc["thermal_power"]
+                parts = []
+                if tp.get("cpu_temp_c") is not None:
+                    parts.append(f"CPU {tp['cpu_temp_c']:.0f}°C")
+                if tp.get("nvme_temp_c") is not None:
+                    parts.append(f"NVMe {tp['nvme_temp_c']:.0f}°C")
+                if tp.get("on_ac") is True:
+                    parts.append("AC")
+                elif tp.get("battery_soc_pct") is not None:
+                    parts.append(f"Battery {tp['battery_soc_pct']:.0f}%")
+                if tp.get("governor"):
+                    parts.append(str(tp["governor"]))
+                if parts:
+                    self.body.add(label(reports.text("Power & thermal: " + " · ".join(parts), 240), "muted"))
+            if doc.get("epistemic_boundary"):
+                eb = doc["epistemic_boundary"]
+                notice = eb.get("firmware_boundary") or reports.FIRMWARE_BOUNDARY_NOTICE
+                self.body.add(label(reports.text(notice, 600), "muted"))
+                not_checked = eb.get("not_checked")
+                if isinstance(not_checked, list) and not_checked:
+                    self.body.add(label(
+                        reports.text("Not checked: " + ", ".join(str(x) for x in not_checked[:12]), 320),
+                        "muted",
+                    ))
         self.body.add(label("Saved on this computer at " + str(self.root / "latest.json"), "muted"))
         digest = label("SHA-256   " + hashlib.sha256(self.raw).hexdigest(), "muted")
         digest.set_selectable(True)

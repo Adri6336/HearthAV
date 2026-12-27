@@ -72,6 +72,8 @@ In **Appearance → Sound effects**, choose a main bank, volume and automatic pl
 
 For a one-time startup check on a compatible systemd-boot machine, see [Scan before the system volume mounts](docs/guides/OFFLINE-STARTUP.md). The desktop and its optional administrator companion install separately.
 
+For graphical offline recovery, see [**HearthRescue v2**](docs/guides/RESCUE.md)—read-only Debian Live inspection across `ext4`, `btrfs`, and `xfs` volumes (plain, LUKS, and linear LVM) with Forensic-First / ClamAV-Last **Quick Forensic** and **Full Deep** modes, live-instantiated `V_live ↔ V_off` cross-view handoff from the desktop, and a tri-domain CPU/NVMe/battery governor (`0.0 J/hr` idle overhead, low-battery auto-checkpointing).
+
 ## What a warning means
 
 Open **Activity** and select a row. **Needs attention** counts unsilenced matches and review alerts, including older findings. **All activity** includes other checks and changes. Each view shows up to 250 recent entries. Read the source, filename and reason before acting. **Technical details** contains the file fingerprint when available.

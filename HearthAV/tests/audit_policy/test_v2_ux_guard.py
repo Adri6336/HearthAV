@@ -285,19 +285,20 @@ class TestV2062HonestUnifiedRescueReadiness(unittest.TestCase):
                 self.assertIn("Secure Boot", detail)
                 self.assertNotIn("Early-Boot", detail)
 
-                # Secure Boot OFF, Btrfs or XFS root FS -> caution (NOT safe!)
+                # Secure Boot OFF, unsupported root FS -> caution (NOT safe!)
                 sb.write_bytes(b"\x06\x00\x00\x00\x00")
-                for fs in ("btrfs", "xfs"):
+                for fs in ("zfs", "ntfs", "f2fs"):
                     with patch.object(offline_ui, "root_fstype", return_value=fs):
                         chip, tone, detail = desktop.probe_rescue_status(home_only=False)
                         self.assertEqual(tone, "caution", fs)
                         self.assertIn(fs, detail)
                         self.assertIn("ext4", detail)
 
-                # Secure Boot OFF, ext4 root FS -> Rescue ready (safe)
-                with patch.object(offline_ui, "root_fstype", return_value="ext4"):
-                    chip, tone, detail = desktop.probe_rescue_status(home_only=False)
-                    self.assertEqual((chip, tone), ("Rescue ready", "safe"))
+                # Secure Boot OFF, ext4/btrfs/xfs root FS -> Rescue ready (safe)
+                for fs in ("ext4", "btrfs", "xfs"):
+                    with patch.object(offline_ui, "root_fstype", return_value=fs):
+                        chip, tone, detail = desktop.probe_rescue_status(home_only=False)
+                        self.assertEqual((chip, tone), ("Rescue ready", "safe"), fs)
 
                 # Legacy ready.json -> caution; Rescue ready.json -> Prepared safe
                 ready = user_dir / "ready.json"
@@ -358,21 +359,22 @@ class TestV2062HonestUnifiedRescueReadiness(unittest.TestCase):
                 res = probe()
                 self.assertEqual(res["state"], "secure_boot_on")
 
-                # Secure Boot OFF + btrfs/xfs -> unsupported_fs
+                # Secure Boot OFF + unsupported FS -> unsupported_fs
                 sb.write_bytes(b"\x06\x00\x00\x00\x00")
-                for fs in ("btrfs", "xfs"):
+                for fs in ("zfs", "ntfs", "f2fs"):
                     with patch.dict(globs, {"_root_fstype": lambda _fs=fs: _fs}):
                         res = probe()
                         self.assertEqual(res["state"], "unsupported_fs")
                         self.assertEqual(res["root_fs"], fs)
                         self.assertIn(fs, res["summary"])
 
-                # Secure Boot OFF + ext4 -> rescue_ready
-                with patch.dict(globs, {"_root_fstype": lambda: "ext4"}):
-                    res = probe()
-                    self.assertEqual(res["state"], "rescue_ready")
-                    self.assertTrue(res["bootloader_ok"])
-                    self.assertEqual(res["root_fs"], "ext4")
+                # Secure Boot OFF + ext4/btrfs/xfs -> rescue_ready
+                for fs in ("ext4", "btrfs", "xfs"):
+                    with patch.dict(globs, {"_root_fstype": lambda _fs=fs: _fs}):
+                        res = probe()
+                        self.assertEqual(res["state"], "rescue_ready")
+                        self.assertTrue(res["bootloader_ok"])
+                        self.assertEqual(res["root_fs"], fs)
 
     def test_offline_ui_platform_issue_and_display_surface_btrfs_and_xfs(self):
         try:
@@ -407,14 +409,15 @@ class TestV2062HonestUnifiedRescueReadiness(unittest.TestCase):
                 RESCUE=initrd,
                 RESCUE_KERNEL=vmlinuz,
             ):
-                for fs in ("btrfs", "xfs"):
+                for fs in ("zfs", "ntfs", "f2fs"):
                     msg = offline_ui.platform_issue(False, root_fs=fs)
                     self.assertIn(fs, msg)
                     self.assertIn("ext4", msg)
-                self.assertEqual(offline_ui.platform_issue(False, root_fs="ext4"), "")
+                for fs in ("ext4", "btrfs", "xfs"):
+                    self.assertEqual(offline_ui.platform_issue(False, root_fs=fs), "", fs)
 
                 # Verify Offline.refresh() does not discard _kind from system_volume()
-                # and display() refuses to show green READY on Btrfs.
+                # and display() refuses to show green READY on unsupported filesystems (e.g. zfs).
                 page = offline_ui.Offline.__new__(offline_ui.Offline)
                 page.window = Mock(offline_busy=False, closed=False, managed=False)
                 page.home_only = False
@@ -449,7 +452,7 @@ class TestV2062HonestUnifiedRescueReadiness(unittest.TestCase):
 
                 # The empty report also creates a label. Keep this mock page usable without a display.
                 with patch.object(offline_ui, "label"), \
-                        patch.object(offline_ui, "system_volume", return_value=("System volume / btrfs", "btrfs")), \
+                        patch.object(offline_ui, "system_volume", return_value=("System volume / zfs", "zfs")), \
                         patch.object(offline_ui.GLib, "idle_add", side_effect=lambda fn, *a: fn(*a)), \
                         patch.object(offline_ui.alloy, "tone") as tone_mock, \
                         patch.object(offline_ui.alloy, "activity"), \
@@ -460,6 +463,16 @@ class TestV2062HonestUnifiedRescueReadiness(unittest.TestCase):
                 page.rescue_tag.set_text.assert_called_with("○  UNSUPPORTED FILESYSTEM")
                 tone_mock.assert_called_with(page.rescue_tag, "caution")
                 page.primary.set_sensitive.assert_called_with(False)
+
+                with patch.object(offline_ui, "label"), \
+                        patch.object(offline_ui, "system_volume", return_value=("System volume / btrfs", "btrfs")), \
+                        patch.object(offline_ui.GLib, "idle_add", side_effect=lambda fn, *a: fn(*a)), \
+                        patch.object(offline_ui.alloy, "tone") as tone_mock, \
+                        patch.object(offline_ui.alloy, "activity"), \
+                        patch.object(offline_ui.threading, "Thread", side_effect=run_inline):
+                    page.refresh()
+
+                self.assertTrue(page.rescue_available)
 
 
 class TestV2063DeceptionAckCliSyncImmuneBaselineAndSnapshot(unittest.TestCase):

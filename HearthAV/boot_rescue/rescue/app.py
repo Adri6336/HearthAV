@@ -84,6 +84,14 @@ class Rescue:
         label(session, "DEBIAN LIVE    /    AMD64", "edition").set_xalign(1)
         layout.add(alloy.header("Rescue", session))
         layout.add(alloy.rail())
+        strip = box(layout, gap=10, pad=6, role="footer")
+        self.telemetry_strip = label(
+            strip,
+            "THERMAL: CPU —   /   NVMe —   /   POWER: —   /   GOVERNOR: H10b_tri_domain_pid",
+            "edition",
+            grow=True,
+        )
+        self.telemetry_strip.set_line_wrap(False)
         display = self.win.get_display()
         monitor = display.get_monitor(0) if display is not None else None
         width = monitor.get_geometry().width if monitor is not None else 1280
@@ -187,7 +195,15 @@ class Rescue:
         line.add(self.lv)
         label(advanced, "Leave blank to auto-detect the Linux root logical volume (Pop!_OS data/root, "
                         "Ubuntu ubuntu-vg/ubuntu-lv, Debian *-vg/root), or enter group/volume explicitly. "
-                        "Plain ext4 volumes ignore this field.", "muted")
+                        "Plain ext4, btrfs, and xfs volumes ignore this field.", "muted")
+        mode_row = box(body)
+        label(mode_row, "Scan mode", "smallhead")
+        self.scan_mode = Gtk.ComboBoxText()
+        self.scan_mode.get_accessible().set_name("Scan mode")
+        self.scan_mode.append("full", "Full Deep · Forensic-First + ClamAV-Last")
+        self.scan_mode.append("quick", "Quick Forensic · Battery Saver")
+        self.scan_mode.set_active(0)
+        mode_row.pack_start(self.scan_mode, True, True, 0)
         actions = box(body)
         self.start = button(actions, "Start read-only scan", self.begin, True)
         button(actions, "How it works", lambda: self.show(4))
@@ -240,6 +256,7 @@ class Rescue:
         scroll.set_min_content_height(195)
         scroll.add(self.findings)
         body.add(scroll)
+        self.boundary_notice = label(body, reports.FIRMWARE_BOUNDARY_NOTICE, "muted")
 
     def sound(self, compact):
         body = box(self.page("04   NOTIFICATIONS"), True, pad=10 if compact else 18, gap=8 if compact else 12)
@@ -324,9 +341,10 @@ class Rescue:
         for name, desc in (
             ("Unlocking", "For LUKS, enter the disk passphrase in the isolated HearthAV unlock screen. "
              "Use a US keyboard layout. Characters stay hidden unless you toggle Show passphrase. Press Enter to submit."),
-            ("Coverage", "Choose one ext4 partition, plain or inside LUKS or simple single-disk linear LVM. "
+            ("Coverage", "Choose one ext4, btrfs, or xfs partition, plain or inside LUKS or simple single-disk linear LVM. "
              "Separate partitions, firmware and memory are outside this scan. Links are skipped. "
              "Review gaps for unreadable files, limits and dated definitions."),
+            ("Firmware boundary", reports.FIRMWARE_BOUNDARY_NOTICE),
             ("Reading the report", "Matches deserve investigation. Reviews are indicators, not proof. "
              "Recognized files have matching hashes and indicators. No files are removed or repaired."),
             ("Returning", "When launched by HearthAV, save the latest report before restarting. "
@@ -360,6 +378,9 @@ class Rescue:
         self.save.set_visible(self.desktop)
         self.save.set_sensitive(bool(self.doc) and not locked)
         self.groups.set_sensitive(bool(self.doc))
+        mode_widget = getattr(self, "scan_mode", None)
+        if mode_widget is not None:
+            mode_widget.set_sensitive(not locked)
 
     def confirm(self, title, prompt, action):
         d = Gtk.MessageDialog(transient_for=self.win, modal=True, text=title, secondary_text=prompt)
@@ -416,7 +437,12 @@ class Rescue:
         self.controls()
         self.show(1)
         voices.play("scan-start")
-        send("scan "+self.combo.get_active_id()+" "+lv)
+        mode_widget = getattr(self, "scan_mode", None)
+        mode = mode_widget.get_active_id() if mode_widget is not None else "full"
+        if mode in ("quick", "full"):
+            send("scan " + self.combo.get_active_id() + " " + lv + " " + mode)
+        else:
+            send("scan " + self.combo.get_active_id() + " " + lv)
 
     def cancel(self):
         send("stop")
@@ -438,14 +464,51 @@ class Rescue:
             self.return_hint.set_text("ENCRYPTED REPORT RETURN" if self.desktop else "IN-MEMORY REPORT")
             self.combo.remove_all()
             self.disks = {}
-            kinds = {"ext4":"Linux ext4", "crypto_LUKS":"Encrypted LUKS", "LVM2_member":"LVM"}
+            kinds = {"ext4": "Linux ext4", "btrfs": "Linux Btrfs", "xfs": "Linux XFS",
+                     "crypto_LUKS": "Encrypted LUKS", "LVM2_member": "LVM"}
             for path, kind, size in data["disks"]:
                 self.disks[path] = kind
-                self.combo.append(path, f"{path}  /  {kinds[kind]}  /  {size:g} GiB")
+                self.combo.append(path, f"{path}  /  {kinds.get(kind, kind)}  /  {size:g} GiB")
             self.combo.set_active(0)
             self.footer.set_text("Ready   /   First Light   ·   Read-only scanning")
             self.controls()
             voices.play("offline-ready")
+        elif event == "stage":
+            lbl = reports.text(data.get("label", data.get("stage", "Scanning")), 160)
+            cw = data.get("clamav_workers", 0)
+            stage_widget = getattr(self, "stage", None)
+            note_widget = getattr(self, "note", None)
+            if stage_widget is not None:
+                stage_widget.set_text(lbl)
+            if note_widget is not None:
+                note_widget.set_text(
+                    "ClamAV unloaded (0 MiB RAM) during forensic stages." if not cw
+                    else f"Stage 7 lazy ClamAV active ({cw} isolated worker{'s' if cw != 1 else ''})."
+                )
+        elif event == "telemetry":
+            strip = getattr(self, "telemetry_strip", None)
+            if strip is not None:
+                cpu = f"{data['cpu_temp_c']:.0f}°C" if data.get("cpu_temp_c") is not None else "—"
+                nvme = f"{data['nvme_temp_c']:.0f}°C" if data.get("nvme_temp_c") is not None else "—"
+                if data.get("on_ac"):
+                    pwr = "AC"
+                elif data.get("battery_soc_pct") is not None:
+                    pwr = f"DC {data['battery_soc_pct']}%"
+                else:
+                    pwr = "DC"
+                gov = reports.text(str(data.get("governor", "H10b_tri_domain_pid")), 40)
+                strip.set_text(f"THERMAL: CPU {cpu}   /   NVMe {nvme}   /   POWER: {pwr}   /   GOVERNOR: {gov}")
+        elif event == "checkpoint":
+            reason = reports.text(str(data.get("reason", "low_battery")), 80)
+            stage_widget = getattr(self, "stage", None)
+            note_widget = getattr(self, "note", None)
+            footer_widget = getattr(self, "footer", None)
+            if stage_widget is not None:
+                stage_widget.set_text("Pausing safely (checkpoint)")
+            if note_widget is not None:
+                note_widget.set_text(f"Low battery or high temperature ({reason}). Preserving partial results.")
+            if footer_widget is not None:
+                footer_widget.set_text("Auto-checkpoint triggered   ·   Preserving partial results")
         elif event == "unlock":
             self.stage.set_text("Unlocking the drive")
             self.note.set_text("Enter your disk passphrase in the HearthAV unlock window. Input stays hidden.")
@@ -535,6 +598,14 @@ class Rescue:
         self.facts.set_text(reports.text(d["message"], 400) or
                             f"{d['finished_utc']}    /    {d['bytes']/2**30:.2f} GiB seen    /    "
                             f"{d['symlinks']:,} links skipped    /    No files removed")
+        boundary_widget = getattr(self, "boundary_notice", None)
+        if boundary_widget is not None:
+            eb = d.get("epistemic_boundary") if isinstance(d.get("epistemic_boundary"), dict) else {}
+            notice = reports.text(eb.get("firmware_boundary") or reports.FIRMWARE_BOUNDARY_NOTICE, 600)
+            not_checked = eb.get("not_checked")
+            if isinstance(not_checked, list) and not_checked:
+                notice += " Not checked: " + ", ".join(reports.text(str(x), 80) for x in not_checked[:6]) + "."
+            boundary_widget.set_text(notice)
         self.saved_text.set_text("Send this report to your account before restarting." if self.desktop else
                                  "USB session only. Results disappear at shutdown.")
         self.groups.remove_all()

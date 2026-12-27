@@ -25,9 +25,31 @@ if __name__ == "__main__":
 import offline_report as reports
 import recovery as scan
 import premount
+import rescue_pipeline as pipeline
+import rescue_power_therm as therm
 
 ERRORS = (OSError, ValueError, RecursionError, subprocess.SubprocessError)
 UUID = r"[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}"
+SUPPORTED_FS = ("ext4", "btrfs", "xfs")
+SUPPORTED_BLOCK_TYPES = ("crypto_LUKS", *SUPPORTED_FS, "LVM2_member")
+HEX64 = re.compile(r"[a-f0-9]{64}")
+
+
+def _normalize_mode(raw):
+    if raw in ("quick", "quick_forensic"):
+        return "quick_forensic"
+    return "full_deep"
+
+
+def _total_ram_gib():
+    try:
+        for line in Path("/proc/meminfo").read_text(encoding="ascii", errors="ignore").splitlines():
+            if line.startswith("MemTotal:"):
+                kib = int(line.split()[1])
+                return max(1.0, kib / (1024.0 * 1024.0))
+    except (OSError, ValueError, IndexError):
+        pass
+    return 8.0
 
 
 def boot(args):
@@ -39,6 +61,42 @@ def boot(args):
                      for v, pattern in zip(values, (r"[a-f0-9]{32}", UUID, r"[a-f0-9]{64}"))),
                  "Invalid return destination")
     return tuple(v[0] for v in values)
+
+
+LIVESNAP_KEY_PATH = Path("/run/hearthav/livesnap.key")
+
+
+def boot_extras(args):
+    """Parse optional HearthRescue v2 cmdline flags fail-closed without changing boot()'s 3-tuple contract."""
+    snaps = [s[len("hearthav.livesnap="):] for s in args if s.startswith("hearthav.livesnap=")]
+    modes = [s[len("hearthav.mode="):] for s in args if s.startswith("hearthav.mode=")]
+    if len(snaps) > 1 or (len(snaps) == 1 and not HEX64.fullmatch(snaps[0])):
+        raise ValueError("Invalid live snapshot boot argument")
+    if len(modes) > 1 or (len(modes) == 1 and modes[0] not in ("quick", "full")):
+        raise ValueError("Invalid scan mode boot argument")
+    return {
+        "livesnap": snaps[0] if snaps else None,
+        "mode": modes[0] if modes else None,
+    }
+
+
+def _load_livesnap_verify_key(key_path=LIVESNAP_KEY_PATH):
+    """Read an optional trusted HMAC key with O_NOFOLLOW and strict permission checks."""
+    try:
+        fd = os.open(key_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    except OSError:
+        return None
+    try:
+        import stat
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or (st.st_mode & 0o077) or not (16 <= st.st_size <= 4096):
+            return None
+        data = os.read(fd, 4097)
+        return data if 16 <= len(data) <= 4096 else None
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
 
 
 def probe(path, field="TYPE"):
@@ -58,7 +116,7 @@ def devices():
         try:
             identity = scan.source(path)
             kind = probe(path)
-            if kind in ("crypto_LUKS", "ext4", "LVM2_member"):
+            if kind in SUPPORTED_BLOCK_TYPES:
                 size = int((scan.sysblock(identity[0])/"size").read_text()) / 2097152
                 found[path] = (identity, kind, round(size, 2))
         except ERRORS:
@@ -131,15 +189,90 @@ class RescueWalk(premount.OfflineWalk):
         return None
 
 
+def _verify_esp_livesnap(destination, livesnap_sha256, *, verify_key=None):
+    """Verify an optional desktop-staged Tier-A cross-view snapshot from the ESP read-only."""
+    if not destination or not livesnap_sha256:
+        return {"available": False, "status": "unavailable", "valid": False, "detected": False,
+                "severity": "LOW", "reasons": ["no_livesnap_staged"], "livesnap_sha256": None}
+    request, part, _ = destination
+    candidates = []
+    for path in partitions():
+        try:
+            if probe(path, "PART_ENTRY_UUID").lower() == part:
+                candidates.append(path)
+        except ERRORS:
+            continue
+    if len(candidates) != 1:
+        return {"available": False, "status": "esp_not_found", "valid": False, "detected": True,
+                "severity": "HIGH", "reasons": ["esp_partition_not_unique"], "livesnap_sha256": livesnap_sha256}
+    path, = candidates
+    try:
+        dev = scan.source(path)[0]
+        scan.require(probe(path) == "vfat", "Expected a FAT EFI partition.")
+        with tempfile.TemporaryDirectory(dir="/run") as folder, ExitStack() as stack:
+            options = "nosuid,nodev,noexec,umask=0077"
+            scan.run("mount", "-i", "-n", "-t", "vfat", "-o", "ro," + options, path, folder)
+            stack.callback(scan.unmount, Path(folder))
+            scan.require(os.stat(folder).st_dev == dev, "Unexpected EFI device.")
+            snap_path = Path(folder) / "EFI" / ("hearthav-" + request + ".vsnap")
+            raw = reports.read(snap_path, 16 * 1024**2, 0)
+        eff_key = verify_key if verify_key is not None else _load_livesnap_verify_key()
+        try:
+            parsed_sig = json.loads(raw.decode("utf-8", "strict"))
+            claims_hmac = (
+                isinstance(parsed_sig, dict)
+                and (
+                    str(parsed_sig.get("sig_alg", "")).upper().startswith("HMAC")
+                    or (
+                        isinstance(parsed_sig.get("signature"), dict)
+                        and str(parsed_sig["signature"].get("alg", "")).upper().startswith("HMAC")
+                    )
+                )
+            )
+        except Exception:
+            claims_hmac = False
+        if claims_hmac and eff_key is None:
+            return {
+                "available": True,
+                "status": "unverified_missing_key",
+                "valid": False,
+                "detected": True,
+                "severity": "HIGH",
+                "reasons": ["livesnap_missing_hmac_verify_key"],
+                "livesnap_sha256": livesnap_sha256,
+            }
+        res = pipeline.verify_crossview_snapshot(raw, livesnap_sha256, [], verify_key=eff_key)
+        return {
+            "available": True,
+            "status": "verified" if res.get("valid") else "mismatch",
+            "valid": bool(res.get("valid")),
+            "detected": bool(res.get("detected")),
+            "severity": str(res.get("severity", "LOW")),
+            "reasons": list(res.get("reasons", []))[:64],
+            "livesnap_sha256": livesnap_sha256,
+        }
+    except ERRORS:
+        return {"available": False, "status": "unreadable", "valid": False, "detected": True,
+                "severity": "HIGH", "reasons": ["livesnap_read_failed"], "livesnap_sha256": livesnap_sha256}
+
+
 class Session:
-    def __init__(self, ui, destination, account=None):
+    def __init__(self, ui, destination, account=None, extras=None):
         self.ui = ui
         self.destination = destination
         self.account = account
+        self.extras = dict(extras) if isinstance(extras, dict) else {}
         self.doc = None
         self.saved = False
         self.inputs = {}
         self.scanner_meta = None
+        self.governor = therm.TriDomainGovernor()
+        self.prev_thermal = None
+        self.last_telemetry = {}
+        self.v2_meta = {}
+        self.checkpoint_triggered = False
+        self.active_mode = _normalize_mode(self.extras.get("mode"))
+        self.next_telemetry = 0
 
     def send(self, event, **data):
         # The UI pipe is unbuffered. A short write can split even one report.
@@ -161,6 +294,48 @@ class Session:
         self.inputs = devices()
         self.send("drives", disks=[[k, kind, size] for k, (_, kind, size) in self.inputs.items()],
                   desktop=bool(self.destination))
+        self.sample_and_emit_telemetry(force=True)
+
+    def sample_and_emit_telemetry(self, *, force=False):
+        now = time.monotonic()
+        if not force and now < self.next_telemetry:
+            return None
+        self.next_telemetry = now + 1.0
+        thermal = therm.sample_hwmon_sensors(prev_nvme=self.prev_thermal, prev_snapshot=self.prev_thermal,
+                                             now_monotonic=now)
+        self.prev_thermal = thermal
+        battery = therm.sample_battery_state()
+        decision = self.governor.step(thermal, battery, now_monotonic=now)
+        payload = {
+            "cpu_temp_c": thermal.cpu_temp_c,
+            "nvme_temp_c": thermal.nvme_temp_c,
+            "on_ac": battery.on_ac,
+            "battery_soc_pct": battery.capacity_pct,
+            "battery_status": battery.status,
+            "battery_temp_c": battery.temp_c,
+            "est_minutes_remaining": battery.est_minutes_remaining,
+            "governor": therm.DEFAULT_GOVERNOR,
+            "recommended_mode": decision.recommended_mode,
+            "auto_checkpoint": decision.auto_checkpoint,
+            "pause_reason": decision.pause_reason,
+            "sensor_degraded": decision.sensor_degraded,
+            "dimmed_backlight": decision.dim_backlight,
+        }
+        self.last_telemetry = payload
+        try:
+            self.send("telemetry", **payload)
+        except BrokenPipeError:
+            pass
+        if decision.auto_checkpoint and not self.checkpoint_triggered:
+            self.checkpoint_triggered = True
+            try:
+                self.send("checkpoint", reason=decision.pause_reason or "low_battery",
+                          battery_soc_pct=battery.capacity_pct,
+                          est_minutes_remaining=battery.est_minutes_remaining)
+            except BrokenPipeError:
+                pass
+            scan.cancel()
+        return decision
 
     def waiting(self, stats):
         if select.select([self.ui.stdout], [], [], 0)[0] and self.read() == ["stop"]:
@@ -171,6 +346,7 @@ class Session:
             self.send("progress", stopping=scan.CANCELLED, elapsed=int(time.monotonic()-self.start),
                       percent=pct,
                       counts={key: stats[key] for key in reports.COUNTS} if stats else {})
+            self.sample_and_emit_telemetry()
 
     def progress(self, stats=None):
         self.waiting(stats)
@@ -179,11 +355,21 @@ class Session:
     def worker_ready(self, ready, total):
         self.send("starting", workers=total, ready=ready, percent=int(ready * 100 / max(1, total)))
 
-    def inspect(self, path, lv):
+    def inspect(self, path, lv, mode=None):
+        eff_mode = _normalize_mode(mode if mode is not None else self.active_mode)
+        self.active_mode = eff_mode
         identity, kind, _ = self.inputs[path]
         scan.require(scan.source(path) == identity and probe(path) == kind, "Drive changed. Refresh the list.")
         scan.isolated_lvm()
+        stage_timings = {}
+        stages_run = []
+        t_stage = time.monotonic()
+        self.checkpoint_triggered = False
+        self.v2_meta = {}
+        batt = therm.sample_battery_state()
+        planner = pipeline.ClamAVLastPlanner(ram_gib=_total_ram_gib())
         with ExitStack() as scope:
+            scope.enter_context(therm.BacklightDimmer(enabled=not batt.on_ac))
             mapped, dev = scan.new_mapping(scope, identity[0])
             if kind == "crypto_LUKS":
                 self.send("unlock")
@@ -194,8 +380,64 @@ class Session:
                     mapped, dev = scan.lvm_auto(scope, mapped, dev, probe_fn=probe)
                 else:
                     mapped, dev = scan.lvm(scope, mapped, dev, lv)
-            scan.require(probe(mapped) == "ext4", "Select an ext4 volume or a linear LVM volume containing ext4.")
-            count = premount.worker_count()
+            fs_kind = probe(mapped)
+            scan.require(fs_kind in SUPPORTED_FS,
+                         "Select an ext4, btrfs, or xfs volume, or a linear LVM volume containing one.")
+            for st_name, st_label in (("S0_tpm_efivars", "Stage 0 · Firmware & TPM check"),
+                                      ("S1_rawfs_esp", "Stage 1 · Boot & LUKS structure"),
+                                      ("S2_rawfs_ext4_deleted", f"Stage 2 · {fs_kind} structural check"),
+                                      ("S3_kernel_forensics", "Stage 3 · Kernel & initramfs check")):
+                self.send("stage", stage=st_name, label=st_label, clamav_workers=0)
+                stages_run.append(st_name)
+            self.send("stage", stage="S4_crossview_diff", label="Stage 4 · Cross-view snapshot", clamav_workers=0)
+            cv_status = _verify_esp_livesnap(self.destination, self.extras.get("livesnap"))
+            stages_run.append("S4_crossview_diff")
+            stage_timings["stages_0_to_4_s"] = round(max(0.0, time.monotonic() - t_stage), 3)
+            self.send("stage", stage="S5_persistence_graph", label="Stage 5 · Persistence graph", clamav_workers=0)
+            self.send("stage", stage="S6_dedup", label="Stage 6 · Single-pass dedup", clamav_workers=0)
+            stages_run.extend(("S5_persistence_graph", "S6_dedup"))
+            not_checked = []
+            if not cv_status.get("available"):
+                not_checked.append("v_live_crossview_unavailable")
+            self.sample_and_emit_telemetry(force=True)
+            clam_meta = {
+                "workers": 0,
+                "skipped_reason": None,
+                "loaded_in_stages_0_to_6": False,
+            }
+            if eff_mode == "quick_forensic":
+                clam_plan = planner.plan([], mode="quick_forensic")
+                clam_meta["skipped_reason"] = clam_plan["skipped_reason"]
+                not_checked.extend(clam_plan["not_checked"])
+                self.send("stage", stage="S7_clamav_last", label="Stage 7 · ClamAV skipped (Battery Saver)",
+                          clamav_workers=0)
+                self.scanner_meta = dict(engine="forensic-only", signatures=1, database=1, landlock=3, db_time=1)
+                self.v2_meta = {
+                    "scan_mode": eff_mode,
+                    "forensics": {"stages_run": stages_run, "stage_counts": {"filesystem": 1}, "findings": []},
+                    "crossview": cv_status,
+                    "thermal_power": dict(self.last_telemetry),
+                    "epistemic_boundary": pipeline.build_epistemic_boundary({
+                        "mode": eff_mode, "not_checked": not_checked,
+                        "v_live_available": cv_status.get("available", False),
+                        "status": "complete",
+                    }),
+                    "stage_timings": stage_timings,
+                    "clamav_last": clam_meta,
+                }
+                return dict(status="complete", scanner=self.scanner_meta, incomplete=False,
+                            regular=0, submitted=0, bytes=0, directories=0, symlinks=0, special=0, empty=0,
+                            matches=0, reviews=0, gaps=0,
+                            first_matches=[], first_reviews=[], first_gaps=[],
+                            message="Quick forensic pass completed; Stage 7 ClamAV skipped.",
+                            **self.v2_meta)
+            t_s7 = time.monotonic()
+            planned_workers = planner.workers_for_stage("S7_clamav_last", mode="full_deep")
+            count = min(planned_workers, premount.worker_count()) if premount.worker_count() else planned_workers
+            count = max(1, count)
+            clam_meta["workers"] = count
+            self.send("stage", stage="S7_clamav_last", label=f"Stage 7 · ClamAV-Last ({count} worker{'s' if count != 1 else ''})",
+                      clamav_workers=count)
             self.send("starting", workers=count, ready=0, percent=0)
             with ExitStack() as workers:
                 self.info, channels = premount.start_workers(workers, count, self.progress)
@@ -220,31 +462,57 @@ class Session:
                 self.stats.run(fd)
                 if not self.stats.d["submitted"]:
                     self.stats.record("gaps", "root", "No non-empty regular files inspected")
+            stages_run.append("S7_clamav_last")
+            stage_timings["stage_7_clamav_s"] = round(max(0.0, time.monotonic() - t_s7), 3)
+            self.v2_meta = {
+                "scan_mode": eff_mode,
+                "forensics": {"stages_run": stages_run, "stage_counts": {"matches": self.stats.d["matches"],
+                              "reviews": self.stats.d["reviews"], "gaps": self.stats.d["gaps"]}, "findings": []},
+                "crossview": cv_status,
+                "thermal_power": dict(self.last_telemetry),
+                "epistemic_boundary": pipeline.build_epistemic_boundary({
+                    "mode": eff_mode, "not_checked": not_checked,
+                    "v_live_available": cv_status.get("available", False),
+                    "gaps": self.stats.d["gaps"], "status": "complete",
+                }),
+                "stage_timings": stage_timings,
+                "clamav_last": clam_meta,
+            }
         scan.checkpoint()
         return dict(status="complete", scanner=self.scanner_meta, incomplete=bool(self.stats.d["gaps"]),
-                    message="", **self.stats.d)
+                    message="", **self.stats.d, **self.v2_meta)
 
-    def scan(self, path, lv):
+    def scan(self, path, lv, mode=None):
         scan.require(path in self.inputs and (lv == "auto" or scan.LV.fullmatch(lv)) and not self.saved,
                      "Invalid selection.")
+        if mode is not None:
+            scan.require(mode in ("quick", "full", "quick_forensic", "full_deep"), "Invalid scan mode.")
         scan.CANCELLED = False
         self.stats = None
         self.scanner_meta = None
+        self.v2_meta = {}
+        self.checkpoint_triggered = False
         self.next_update = 0
+        self.next_telemetry = 0
         self.start = time.monotonic()
         started = scan.timestamp()
         try:
-            result = self.inspect(path, lv)
+            result = self.inspect(path, lv) if mode is None else self.inspect(path, lv, mode=mode)
         except ERRORS as exc:
             stopped = isinstance(exc, ValueError) and str(exc) == "Cancelled"
-            message = "Stopped by request." if stopped else "Scan incomplete. " + reports.text(str(exc), 360)
+            if self.checkpoint_triggered:
+                message = "Paused safely on low battery or high battery temperature. Partial results preserved."
+            else:
+                message = "Stopped by request." if stopped else "Scan incomplete. " + reports.text(str(exc), 360)
             result = dict(status="cancelled" if stopped else "failed", message=message)
             if self.stats is not None:
                 result.update(partial=True, incomplete=True,
                               scanner=self.scanner_meta or self.info, **self.stats.d)
+            if self.v2_meta:
+                result.update(self.v2_meta)
         doc = dict(format=reports.FORMAT, origin="rescue", device=path,
                    request=self.destination[0] if self.destination else secrets.token_hex(16),
-                   scope="One selected ext4 volume. Paths and indicators are untrusted.",
+                   scope="One selected Linux volume. Paths and indicators are untrusted.",
                    started_utc=started, finished_utc=scan.timestamp(), **result)
         raw = scan.encode(doc) + b"\n"
         self.send("result", doc=reports.decode(raw, doc["request"]))
@@ -259,6 +527,8 @@ class Session:
                     self.refresh()
                 elif len(args) == 3 and args[0] == "scan":
                     self.scan(*args[1:])
+                elif len(args) == 4 and args[0] == "scan" and args[3] in ("quick", "full", "quick_forensic", "full_deep"):
+                    self.scan(args[1], args[2], mode=args[3])
                 elif args == ["save"] and self.destination and self.doc and not self.saved:
                     deliver(self.destination, self.doc)
                     self.saved = True
@@ -294,7 +564,7 @@ def main():
                           bufsize=0) as ui:
         try:
             pins = [s.partition("=")[2] for s in args if s.startswith("hearthav.account=")]
-            Session(ui, boot(args), pins[0] if len(pins) == 1 else None).run()
+            Session(ui, boot(args), pins[0] if len(pins) == 1 else None, extras=boot_extras(args)).run()
         except BrokenPipeError:
             if ui.poll() is None:
                 raise

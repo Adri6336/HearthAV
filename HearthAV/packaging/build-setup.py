@@ -115,6 +115,11 @@ OFFLINE_BUILD_FILES = (
     "build-offline.py",
     "recovery.py",
     "offline_report.py",
+    "crossview_snap.py",
+    "tpm2_lsk.py",
+    "rescue_power_therm.py",
+    "rescue_provenance.py",
+    "rescue_pipeline.py",
     "offline_boot/hook",
     "offline_boot/premount",
     "offline_boot/unlock-banner",
@@ -128,7 +133,7 @@ OFFLINE_BUILD_FILES = (
 
 def desktop_sources():
     files = portable.sources() | {"setup_desktop.py", "setup_bootloader.py", "setup_deb.py", "setup_plan.py", "setup_ui.py", "setup_core.py", "setup_apt.py", "setup_rollback.py", "setup_platform.py", "setup_selfprotect.py", "installer_tui_term.py", "gate_eligibility.py", "steam.py",
-                                  "freshclam_status.py", "rescue_iso.py", "system/orbit.wav"}
+                                  "freshclam_status.py", "rescue_iso.py", "crossview_snap.py", "system/orbit.wav"}
     if all(portable.source_path(name).is_file() for name in OFFLINE_BUILD_FILES):
         files |= set(OFFLINE_BUILD_FILES)
     return {name: portable.source_path(name).read_bytes() for name in files}
@@ -219,6 +224,8 @@ def _verify_offline_deb_contents(offline_bytes):
         "/usr/lib/systemd/system/hearthav-offline.service": boot / "hearthav-offline.service",
         "/usr/lib/hearthav-offline/rescue-options": boot / "rescue-options",
         "/usr/lib/hearthav-offline/offline_report.py": portable.source_path("offline_report.py"),
+        "/usr/lib/hearthav-offline/crossview_snap.py": portable.source_path("crossview_snap.py"),
+        "/usr/lib/hearthav-offline/tpm2_lsk.py": portable.source_path("tpm2_lsk.py"),
         "/usr/lib/hearthav-offline/hook": boot / "hook",
         "/usr/lib/hearthav-offline/premount": boot / "premount",
         "/usr/lib/hearthav-offline/unlock-banner": boot / "unlock-banner",

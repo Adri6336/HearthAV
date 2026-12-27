@@ -41,7 +41,10 @@ def inventory():
             "HearthAV/prebuilt/libhs_confinement.so", "HearthAV/prebuilt/libhs_lex_core.so",
             "HearthAV/prebuilt/libhs_atlas.so", "HearthAV/prebuilt/hs_atlas.bin",
             "HearthAV/prebuilt/libhi_core.so", "HearthAV/prebuilt/hearthav-offline-reader", "HearthAV/src/offline_rescue/offline.py",
-            "HearthAV/src/offline_rescue/recovery.py", "HearthAV/src/scanning/scanner.py", "HearthAV/src/scanning/inspection.py",
+            "HearthAV/src/offline_rescue/recovery.py", "HearthAV/src/offline_rescue/crossview_snap.py",
+            "HearthAV/src/offline_rescue/tpm2_lsk.py", "HearthAV/src/offline_rescue/rescue_power_therm.py",
+            "HearthAV/src/offline_rescue/rescue_provenance.py", "HearthAV/src/offline_rescue/rescue_pipeline.py",
+            "HearthAV/src/scanning/scanner.py", "HearthAV/src/scanning/inspection.py",
             "HearthAV/src/scanning/scan_files.py", "HearthAV/src/scanning/scan_preflight.py")
 
 
