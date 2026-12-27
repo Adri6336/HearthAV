@@ -7148,7 +7148,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 113,
+      "loc": 116,
       "long_functions": [],
       "name": "release-sign",
       "path": "HearthAV/packaging/release-sign.py",
@@ -18556,6 +18556,11 @@
         {
           "kind": "runpy",
           "line": 218,
+          "target": "packaging/release-sign.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 234,
           "target": "packaging/release-sign.py"
         }
       ],

@@ -227,3 +227,20 @@ class SourceBundle(unittest.TestCase):
                 self.assertIn(name, recovery.RUNTIME)
                 self.assertIn(f"HearthAV/src/scanning/{name}", inventory)
                 self.assertEqual(bundle.read(name), portable.source_path(name).read_bytes())
+
+    def test_hearthmesh_v2_artifacts_ship_in_all_layouts(self):
+        import runpy
+
+        inventory = runpy.run_path(str(ROOT / "packaging/release-sign.py"))["inventory"]()
+        with zipfile.ZipFile(self.bundle) as bundle:
+            for name in (
+                "hearth_mesh_rules.py",
+                "hearth_mesh_bridge.py",
+                "hearth_mesh.py",
+            ):
+                self.assertEqual(guard.SOURCES[f"{guard.LIB}/{name}"], name)
+                self.assertIn(name, portable.sources())
+                self.assertIn(f"HearthAV/src/monitoring/{name}", inventory)
+                self.assertEqual(bundle.read(name), portable.source_path(name).read_bytes())
+        hearthd_unit = (ROOT / "core/system/hearthd.service").read_text(encoding="utf-8")
+        self.assertIn("WatchdogSec=30s", hearthd_unit)
