@@ -994,6 +994,44 @@ class Processes:
             self.cued_pids.popitem(last=False)
         return True
 
+    def inspect_cued_now(self, pid):
+        """Run immediate single-PID mapping + live memory inspection for push-woken cues."""
+        if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1:
+            return False
+        base = f"/proc/{pid}"
+        try:
+            if os.stat(base).st_uid != os.getuid():
+                return False
+            identity = process_identity(base, str(pid))
+            with open(base + "/maps", "rb") as f:
+                chunk = f.read(MAP_LIMIT + 1)
+            with open(base + "/stat", "rb") as f:
+                now_start = f.read(4096).rsplit(b") ", 1)[-1].split(None, 20)[19]
+            if identity[1] != now_start or os.readlink(base + "/exe") != identity[2]:
+                return False
+        except (OSError, IndexError):
+            return False
+        self.cued_pids.pop(pid, None)
+        partial = len(chunk) > MAP_LIMIT or not chunk.endswith(b"\n")
+        if partial:
+            self.stats["partial"] += 1
+            chunk = chunk[:MAP_LIMIT].rpartition(b"\n")[0]
+        self.stats["inspected"] += 1
+        areas = ExecutableAreas(chunk)
+        hits = mapping_rules(areas, identity[2], strict_mount=True)
+        try:
+            self.dynamic(identity, areas, hits, partial)
+        except (IndexError, OSError, ValueError):
+            self.missing_observation(identity)
+        previous = self.mapped.get(identity, set())
+        for reason in sorted(hits - previous):
+            self._emit_process_review(base, identity[2], identity[0], reason, _PROCESS_RULE_IDS.get(reason))
+        self.mapped[identity] = hits | previous if partial else hits
+        mem_delta = self._inspect_live_memory(identity, base, identity[2], identity[0])
+        if self.immune_observer is not None:
+            self._dispatch_immune_observation(identity, base, identity[2], identity[0], areas, hits, mem_delta)
+        return True
+
     def recent(self, identity, now):
         # Independent lifetimes. A repeated mapping cannot renew a credential observation.
         return {rule: at for rule, at in self.pending.get(identity, {}).items()

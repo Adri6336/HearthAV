@@ -2070,7 +2070,7 @@
           },
           {
             "file": "src/hearthshell/bash_inspector.py",
-            "line": 1462,
+            "line": 1471,
             "symbol": "bash_inspector.watch_consent"
           },
           {
@@ -2393,15 +2393,15 @@
     "abi_static_asserts": 37,
     "bpf_hooks": 116,
     "python_docstrings": {
-      "mod_doc": 168,
-      "mod_total": 168,
-      "pub_cls_doc": 118,
-      "pub_cls_total": 233,
-      "pub_fn_doc": 839,
-      "pub_fn_total": 2099
+      "mod_doc": 169,
+      "mod_total": 169,
+      "pub_cls_doc": 122,
+      "pub_cls_total": 237,
+      "pub_fn_doc": 863,
+      "pub_fn_total": 2143
     },
-    "python_modules": 168,
-    "python_tests": 150,
+    "python_modules": 169,
+    "python_tests": 151,
     "rust_docstrings": {
       "pub_doc": 1167,
       "pub_total": 2181,
@@ -2415,7 +2415,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 515,
+    "root_import_pairs": 517,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -2795,7 +2795,7 @@
         "preferences_store",
         "scanner"
       ],
-      "loc": 1630,
+      "loc": 1639,
       "long_functions": [],
       "name": "bash_inspector",
       "path": "HearthAV/src/hearthshell/bash_inspector.py",
@@ -2871,12 +2871,12 @@
         "scanner",
         "self_identity"
       ],
-      "loc": 1383,
+      "loc": 1421,
       "long_functions": [],
       "name": "behavior",
       "path": "HearthAV/src/monitoring/behavior.py",
       "public_classes": 5,
-      "public_functions": 38,
+      "public_functions": 39,
       "rel": "src/monitoring/behavior.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -2891,6 +2891,7 @@
         "tests/monitoring/test_behavior_contract.py",
         "tests/monitoring/test_behavior_immunity.py",
         "tests/monitoring/test_fast_processes.py",
+        "tests/monitoring/test_hearth_mesh_v2.py",
         "tests/monitoring/test_mem_inspector.py",
         "tests/scanning/test_filename_portability.py",
         "tests/scanning/test_inspection.py",
@@ -3094,7 +3095,7 @@
         "firewall_adaptive",
         "hearth_mesh_rules"
       ],
-      "loc": 642,
+      "loc": 643,
       "long_functions": [],
       "name": "core_alerts",
       "path": "HearthAV/src/audit_policy/core_alerts.py",
@@ -3109,6 +3110,7 @@
       "tests": [
         "tests/audit_policy/test_audit.py",
         "tests/monitoring/test_hearth_mesh.py",
+        "tests/monitoring/test_hearth_mesh_v2.py",
         "tests/setup/test_defense_setup.py",
         "tests/setup/test_guided_recovery.py",
         "tests/unified_core/test_core.py",
@@ -4265,21 +4267,48 @@
         "monitor"
       ],
       "imports": [
+        "hearth_mesh_bridge",
         "hearth_mesh_rules"
       ],
-      "loc": 1998,
+      "loc": 1798,
       "long_functions": [],
       "name": "hearth_mesh",
       "path": "HearthAV/src/monitoring/hearth_mesh.py",
       "public_classes": 1,
-      "public_functions": 32,
+      "public_functions": 38,
       "rel": "src/monitoring/hearth_mesh.py",
       "runtime_paths": [],
       "so_targets": [],
-      "summary": "HearthMesh v1 \u2014 Battery-Optimized Cross-Subsystem Cohesion Engine (Layer 2).",
+      "summary": "HearthMesh v2 \u2014 Battery-Optimized Cross-Subsystem Cohesion Engine (Layer 2).",
       "tests": [
         "tests/monitoring/test_hearth_mesh.py",
+        "tests/monitoring/test_hearth_mesh_v2.py",
         "tests/setup/test_quiet_shield_1cde.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "hearth_mesh_bridge": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearth_mesh"
+      ],
+      "imports": [
+        "hearth_mesh_rules"
+      ],
+      "loc": 1231,
+      "long_functions": [],
+      "name": "hearth_mesh_bridge",
+      "path": "HearthAV/src/monitoring/hearth_mesh_bridge.py",
+      "public_classes": 3,
+      "public_functions": 27,
+      "rel": "src/monitoring/hearth_mesh_bridge.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "HearthMesh v2 desktop bridge, authenticated IPC, push-wake lane & bounded DeepProbe worker.",
+      "tests": [
+        "tests/monitoring/test_hearth_mesh_v2.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": false
@@ -4289,21 +4318,23 @@
       "has_typed_ffi": false,
       "imported_by": [
         "core_alerts",
-        "hearth_mesh"
+        "hearth_mesh",
+        "hearth_mesh_bridge"
       ],
       "imports": [],
-      "loc": 878,
+      "loc": 1272,
       "long_functions": [],
       "name": "hearth_mesh_rules",
       "path": "HearthAV/src/monitoring/hearth_mesh_rules.py",
-      "public_classes": 3,
-      "public_functions": 21,
+      "public_classes": 4,
+      "public_functions": 31,
       "rel": "src/monitoring/hearth_mesh_rules.py",
       "runtime_paths": [],
       "so_targets": [],
-      "summary": "Pure Layer-1 rules, catalogs, config validator, and privacy redactor for HearthMesh v1.",
+      "summary": "Pure Layer-1 rules, catalogs, config validator, and privacy redactor for HearthMesh v2.",
       "tests": [
         "tests/monitoring/test_hearth_mesh.py",
+        "tests/monitoring/test_hearth_mesh_v2.py",
         "tests/scanning/test_hearthprobe_deep_integration.py",
         "tests/setup/test_quiet_shield_1cde.py"
       ],
@@ -6502,7 +6533,7 @@
         "scanner",
         "self_identity"
       ],
-      "loc": 1999,
+      "loc": 1997,
       "long_functions": [],
       "name": "monitor",
       "path": "HearthAV/src/monitoring/monitor.py",
@@ -6533,6 +6564,7 @@
         "tests/monitoring/test_energy.py",
         "tests/monitoring/test_fast_detection.py",
         "tests/monitoring/test_fast_processes.py",
+        "tests/monitoring/test_hearth_mesh_v2.py",
         "tests/monitoring/test_intake.py",
         "tests/monitoring/test_live_scans.py",
         "tests/monitoring/test_monitor_audit.py",
@@ -8573,6 +8605,11 @@
       "desktop": "/usr/lib/hearthav/hearth_mesh.py",
       "portable": "hearth_mesh.py",
       "setup": "hearth_mesh.py"
+    },
+    "src/monitoring/hearth_mesh_bridge.py": {
+      "desktop": "/usr/lib/hearthav/hearth_mesh_bridge.py",
+      "portable": "hearth_mesh_bridge.py",
+      "setup": "hearth_mesh_bridge.py"
     },
     "src/monitoring/hearth_mesh_rules.py": {
       "desktop": "/usr/lib/hearthav/hearth_mesh_rules.py",
@@ -10749,67 +10786,67 @@
         },
         {
           "kind": "deferred",
-          "line": 654,
+          "line": 663,
           "target": "src/hearthshell/hearthshell_actionable.py"
         },
         {
           "kind": "deferred",
-          "line": 1077,
+          "line": 1086,
           "target": "src/hearthshell/hearthshell_chain_expand.py"
         },
         {
           "kind": "deferred",
-          "line": 1160,
+          "line": 1169,
           "target": "src/audit_policy/guard.py"
         },
         {
           "kind": "deferred",
-          "line": 1189,
+          "line": 1198,
           "target": "src/hearthshell/bash_drawer.py"
         },
         {
           "kind": "deferred",
-          "line": 1381,
+          "line": 1390,
           "target": "src/hearthshell/hearthshell_local_context.py"
         },
         {
           "kind": "deferred",
-          "line": 1424,
+          "line": 1433,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 1453,
+          "line": 1462,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1464,
+          "line": 1473,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 1575,
+          "line": 1584,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 1576,
+          "line": 1585,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1586,
+          "line": 1595,
           "target": "src/hearthshell/bash_wayland.py"
         },
         {
           "kind": "deferred",
-          "line": 1594,
+          "line": 1603,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 1619,
+          "line": 1628,
           "target": "src/hearthshell/bash_gnome.py"
         }
       ],
@@ -12241,7 +12278,28 @@
       "references": [
         {
           "kind": "module",
-          "line": 42,
+          "line": 30,
+          "target": "src/monitoring/hearth_mesh_bridge.py"
+        },
+        {
+          "kind": "module",
+          "line": 39,
+          "target": "src/monitoring/hearth_mesh_rules.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/monitoring/hearth_mesh_bridge.py": {
+      "owner": "monitoring_response",
+      "references": [
+        {
+          "kind": "module",
+          "line": 36,
+          "target": "src/monitoring/hearth_mesh_rules.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 794,
           "target": "src/monitoring/hearth_mesh_rules.py"
         }
       ],
@@ -12421,22 +12479,22 @@
         },
         {
           "kind": "deferred",
-          "line": 1255,
+          "line": 1262,
           "target": "src/immune/hearth_immune.py"
         },
         {
           "kind": "deferred",
-          "line": 1308,
+          "line": 1315,
           "target": "src/immune/hearth_immune.py"
         },
         {
           "kind": "deferred",
-          "line": 1332,
+          "line": 1339,
           "target": "src/immune/hearth_immune.py"
         },
         {
           "kind": "deferred",
-          "line": 1333,
+          "line": 1340,
           "target": "src/immune/hi_bindings.py"
         }
       ],
@@ -16223,6 +16281,42 @@
           "kind": "deferred",
           "line": 374,
           "target": "src/audit_policy/alert_rules.py"
+        }
+      ],
+      "role": "test"
+    },
+    "tests/monitoring/test_hearth_mesh_v2.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "src/monitoring/behavior.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "src/audit_policy/core_alerts.py"
+        },
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "src/monitoring/hearth_mesh.py"
+        },
+        {
+          "kind": "module",
+          "line": 28,
+          "target": "src/monitoring/hearth_mesh_bridge.py"
+        },
+        {
+          "kind": "module",
+          "line": 29,
+          "target": "src/monitoring/hearth_mesh_rules.py"
+        },
+        {
+          "kind": "module",
+          "line": 30,
+          "target": "src/monitoring/monitor.py"
         }
       ],
       "role": "test"
@@ -20640,7 +20734,7 @@
   },
   "schema_version": 1,
   "size_budgets": {
-    "largest_py_module_loc": 1999,
+    "largest_py_module_loc": 1997,
     "largest_rust_file_loc": 2442,
     "legacy_py_function_caps": {
       "hearth_immune.py:handle_signal": 347,
@@ -20769,6 +20863,7 @@
         "deception_decoys",
         "deception_evidence",
         "hearth_mesh",
+        "hearth_mesh_bridge",
         "hearth_mesh_rules",
         "intake",
         "intake_policy",
