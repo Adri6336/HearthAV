@@ -35,6 +35,7 @@ def inventory():
             "HearthAV/src/setup/setup_platform.py", "HearthAV/src/setup/setup_selfprotect.py", "HearthAV/src/desktop_ui/installer_tui_term.py",
             "HearthAV/src/setup/gate_eligibility.py", "HearthAV/src/setup/setup_core.py",
             "HearthAV/system/90-hearthav-quiet-shield.conf",
+            "HearthAV/system/org.hearthav.authority.policy",
             "HearthAV/src/audit_policy/guard.py", "HearthAV/hearthav", "HearthAV/prebuilt/hearth-engine",
             "HearthAV/prebuilt/hearth-shield", "HearthAV/prebuilt/hs_sandbox_launcher",
             "HearthAV/prebuilt/libhs_confinement.so", "HearthAV/prebuilt/libhs_lex_core.so",

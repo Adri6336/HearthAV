@@ -242,7 +242,12 @@ hearthav self-test
 hearthav quarantine "/path/to/a/file" --sha256 HASH_FROM_SCAN
 hearthav vault
 hearthav restore ID_FROM_VAULT
+hearthav authority status
+hearthav authority migrate-ssh --dry-run
+hearth-ctl run --zone dev "$PWD" -- cargo test
 ~~~
+
+With Unified protection installed, `hearth-ctl run --zone dev|agent` launches untrusted builds or AI coding agents inside unprivileged Landlock zones without exposing `~/.ssh`, `~/.gnupg`, `~/.aws`, or browser profiles; `hearthav authority` and [org.hearthav.authority.policy](system/org.hearthav.authority.policy) gate high-leverage decisions (`audit mark-safe|undo-safe`, MCP decisions, `hearth-ctl unlock`, and `HearthImmune` thaw/undo/circuit-breaker resets) with optional FIDO2 physical touch or non-cached local Polkit; and `hearthboot-guardian --tpm-device /dev/tpmrm0 --tpm-policy FILE` supports hardware TPM 2.0 measured-boot attestation both with Secure Boot (`ProfileA`/`ProfileB`) and without Secure Boot (`ProfileC` / `MeasuredNoSecureBoot` on UEFI-SB-off and Legacy BIOS).
 
 If your terminal cannot find the command, use `/usr/bin/hearthav` instead. Manual scans return 0 for no unsilenced flags, 1 for a match or review, and 2 for a failure, no files, or incomplete coverage. Code 2 takes precedence when results are mixed. Manual scans load a separate engine and can temporarily use another gigabyte or more of RAM. The main window shows monitor counters separately from manual results. History combines both. Self-test uses only harmless EICAR test data and a clean control. It verifies basic plumbing, with no claim about novel threats.
 
