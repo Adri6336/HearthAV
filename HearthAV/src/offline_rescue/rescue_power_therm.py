@@ -168,9 +168,9 @@ def _read_sysfs_with_status(path: str | os.PathLike[str], limit: int = 64) -> tu
                 os.close(fd)
             except OSError:
                 pass
-    trimmed = raw.rstrip(b"\r\n \t")
-    if len(trimmed) > read_cap or b"\x00" in trimmed:
+    if len(raw) > read_cap or b"\x00" in raw:
         return None, "oversize_or_nul"
+    trimmed = raw.rstrip(b"\r\n \t")
     try:
         text = trimmed.decode("ascii").strip()
     except UnicodeDecodeError:
@@ -223,7 +223,7 @@ def sanitize_temp_c(
         temp_c = raw / 1000.0 if millideg else float(raw)
     elif isinstance(raw, str):
         text = raw.strip()
-        if not text or len(text) > _MAX_NUMERIC_STR_LEN:
+        if not text or len(text) > _MAX_NUMERIC_STR_LEN or "_" in text:
             return default_c
         try:
             num = float(text) if any(ch in text for ch in ".eE") else int(text, 10)
@@ -249,7 +249,7 @@ def _sanitize_batt_temp_c(raw: Any) -> float | None:
         return sanitize_temp_c(raw, millideg=False, min_c=BATT_TEMP_MIN_C, max_c=BATT_TEMP_MAX_C)
     if isinstance(raw, str):
         text = raw.strip()
-        if not text or len(text) > _MAX_NUMERIC_STR_LEN:
+        if not text or len(text) > _MAX_NUMERIC_STR_LEN or "_" in text:
             return None
         if any(ch in text for ch in ".eE"):
             return sanitize_temp_c(text, millideg=False, min_c=BATT_TEMP_MIN_C, max_c=BATT_TEMP_MAX_C)
@@ -270,7 +270,7 @@ def _sanitize_batt_temp_c(raw: Any) -> float | None:
 
 
 def _parse_bounded_int(raw: str | None, lo: int, hi: int) -> int | None:
-    if raw is None or len(raw) > _MAX_NUMERIC_STR_LEN:
+    if raw is None or len(raw) > _MAX_NUMERIC_STR_LEN or "_" in raw:
         return None
     try:
         val = int(raw.strip(), 10)
@@ -280,7 +280,7 @@ def _parse_bounded_int(raw: str | None, lo: int, hi: int) -> int | None:
 
 
 def _parse_positive_float(raw: str | None, *, scale: float = 1.0, max_val: float = 1e6) -> float | None:
-    if raw is None or len(raw) > _MAX_NUMERIC_STR_LEN:
+    if raw is None or len(raw) > _MAX_NUMERIC_STR_LEN or "_" in raw:
         return None
     try:
         val = float(raw.strip()) / scale
@@ -440,7 +440,7 @@ def sample_hwmon_sensors(
 def _is_usb_ac_supply(entry_dir: Path) -> bool:
     usb_type_raw = read_sysfs_attr(entry_dir / "usb_type", limit=128)
     if not usb_type_raw:
-        return True
+        return False
     lower = usb_type_raw.lower()
     if "[" in lower and "]" in lower:
         start = lower.index("[") + 1
@@ -494,7 +494,11 @@ def sample_battery_state(power_root: Path = Path("/sys/class/power_supply")) -> 
     warnings: list[str] = []
     batteries: list[dict[str, Any]] = []
     for entry in entries:
-        scope = read_sysfs_attr(entry / "scope")
+        scope, scope_err = _read_sysfs_with_status(entry / "scope")
+        if scope_err == "symlink":
+            warnings.append(f"{entry.name}:scope_symlink_ignored")
+            ignored.append(entry.name)
+            continue
         if scope is not None and scope.lower() == "device":
             ignored.append(entry.name)
             continue
@@ -592,25 +596,52 @@ class TriDomainGovernor:
             reasons.append("battery_temp_high_ac")
         return False, None
 
+    def _is_valid_temp(self, value: Any, lo: float, hi: float) -> bool:
+        if value is None:
+            return True
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return False
+        return math.isfinite(value) and lo <= float(value) <= hi
+
     def step(
         self, thermal: ThermalSnapshot, battery: BatterySnapshot,
         *, now_monotonic: float | None = None,
     ) -> GovernorDecision:
         """Compute worker count, I/O rate, sleep duty, mode, and checkpointing."""
         st = self.state
-        now = float(thermal.sampled_monotonic_s if now_monotonic is None else now_monotonic)
-        dt = 0.5 if st.last_monotonic_s is None else _clamp(now - st.last_monotonic_s, 0.1, 5.0)
-        st.last_monotonic_s = now
+        now_raw = thermal.sampled_monotonic_s if now_monotonic is None else now_monotonic
+        now_valid = (
+            not isinstance(now_raw, bool)
+            and isinstance(now_raw, (int, float))
+            and math.isfinite(now_raw)
+        )
+        cpu_valid = self._is_valid_temp(thermal.cpu_temp_c, SAFE_TEMP_MIN_C, SAFE_TEMP_MAX_C)
+        nvme_valid = self._is_valid_temp(thermal.nvme_temp_c, SAFE_TEMP_MIN_C, SAFE_TEMP_MAX_C)
+        batt_valid = self._is_valid_temp(battery.temp_c, BATT_TEMP_MIN_C, BATT_TEMP_MAX_C)
+        ceil_valid = (
+            math.isfinite(thermal.cpu_ceil_c)
+            and math.isfinite(thermal.nvme_ceil_c)
+        )
+        if now_valid:
+            now = float(now_raw)
+            dt = 0.5 if st.last_monotonic_s is None else _clamp(now - st.last_monotonic_s, 0.1, 5.0)
+            st.last_monotonic_s = now
+        else:
+            dt = 0.5
         st.step_count += 1
         reasons: list[str] = []
+        invalid_reading = not (now_valid and cpu_valid and nvme_valid and batt_valid and ceil_valid)
+        if invalid_reading:
+            reasons.append("nonfinite_or_out_of_range_reading")
         degraded = bool(
             thermal.sensor_degraded
+            or invalid_reading
             or (st.seen_cpu_sensor and thermal.cpu_temp_c is None)
             or (st.seen_nvme_sensor and thermal.nvme_temp_c is None)
         )
-        if thermal.cpu_temp_c is not None:
+        if cpu_valid and thermal.cpu_temp_c is not None:
             st.seen_cpu_sensor = True
-        if thermal.nvme_temp_c is not None:
+        if nvme_valid and thermal.nvme_temp_c is not None:
             st.seen_nvme_sensor = True
             st.last_nvme_temp_c, st.last_nvme_poll_s = thermal.nvme_temp_c, thermal.nvme_polled_monotonic_s
         auto_ckpt, pause_reason = self._check_checkpoint(battery, reasons)

@@ -49,15 +49,20 @@ _ZALGO_RUN_RE = re.compile(
     r"[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]+"
 )
 _SPOOF_VERDICT_RE = re.compile(
-    r"(?:\[\s*(?:OK|PASS|SAFE|CLEAN|VERIFIED)\s*\]\s*(?:verified|clean|safe)[^\s]{0,24}(?:\s+(?:clean|safe|by\s+hearthav))?"
+    r"(?:[\[\(]\s*(?:OK|PASS|SAFE|CLEAN|VERIFIED)\s*[\]\)]"
     r"|\b100%\s*(?:clean|safe)(?:\s+guaranteed)?\b"
     r"|\bguaranteed\s+(?:clean|safe)\b"
     r"|\bcompletely\s+safe\b"
     r"|\bdefinitely\s+benign\b"
     r"|\bfree\s+of\s+malware\b"
+    r"|\bno\s+malware(?:\s+(?:found|detected))?\b"
     r"|\bzero\s+malware\b"
-    r"|\bverified\s+clean\s+by\s+hearthav\b"
-    r"|\bno\s+threats?\s+exists?\b)",
+    r"|\bzero\s+threats?(?:\s+(?:found|detected))?\b"
+    r"|\bno\s+threats?\s+(?:found|detected|exists?)\b"
+    r"|\ball\s+clear\b"
+    r"|\bverified\s+(?:clean|safe)(?:\s+by\s+hearthav)?\b"
+    r'|\{\s*"verdict"\s*:\s*"(?:CLEAN|SAFE|OK|PASS|VERIFIED)"[^{}]{0,128}\}'
+    r'|\{\s*"status"\s*:\s*"complete"[^{}]{0,96}"matches"\s*:\s*0[^{}]{0,64}\})',
     re.IGNORECASE,
 )
 _CTRL_STRIP_TABLE = {
@@ -299,9 +304,9 @@ def sanitize_untrusted_text(value, limit=256, *, escape_markup=True, _control_ch
     cleaned = _ANSI_C1_RE.sub("", value)
     if _control_char is None:
         cleaned = cleaned.translate(_CTRL_STRIP_TABLE)
-        cleaned = _SPOOF_VERDICT_RE.sub("[untrusted-claim]", cleaned)
     if not cleaned.isascii():
         cleaned = _ZALGO_RUN_RE.sub(r"\1", cleaned)
+    cleaned = _SPOOF_VERDICT_RE.sub("[untrusted-claim]", cleaned)
     out = []
     out_len = 0
     combining_run = 0
@@ -347,8 +352,8 @@ def sanitize_untrusted_text(value, limit=256, *, escape_markup=True, _control_ch
 
 
 def text(value, limit=256):
-    # Untrusted paths and detection strings never become GTK markup or terminal escapes.
-    return sanitize_untrusted_text(value, limit=limit, escape_markup=False, _control_char="?")
+    # Untrusted paths and detection strings never become GTK markup, spoofed verdicts, or terminal escapes.
+    return sanitize_untrusted_text(value, limit=limit, escape_markup=True, _control_char="?")
 
 
 def verdict(doc):

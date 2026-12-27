@@ -25,9 +25,12 @@ import hashlib
 import hmac
 import json
 import lzma
+import math
 import os
 from pathlib import Path
+import posixpath
 import re
+import shlex
 import stat
 import struct
 import subprocess
@@ -77,20 +80,61 @@ SEVERITY_ORDER: tuple[str, ...] = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "GAP")
 SEVERITY_RANK: dict[str, int] = {"CRITICAL": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1, "GAP": 0}
 BIDI_CONTROLS = frozenset("\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
 _WHITESPACE_CTRLS = frozenset("\n\r\t\x0b\x0c\u0085\u2028\u2029")
-_DANGEROUS_CMDLINE_FLAGS = ("apparmor=0", "nokaslr", "selinux=0", "module.sig_enforce=0", "lockdown=none", "ima_appraise=off")
-_DANGEROUS_CAPS = frozenset({"cap_setuid", "cap_setgid", "cap_sys_admin", "cap_sys_module", "cap_sys_ptrace", "cap_dac_override", "cap_fowner"})
+_DANGEROUS_CMDLINE_FLAGS = frozenset({
+    "apparmor=0", "selinux=0", "enforcing=0", "nokaslr",
+    "module.sig_enforce=0", "lockdown=none", "ima_appraise=off",
+    "security=none", "rd.break",
+    "systemd.debug_shell", "systemd.debug_shell=1",
+    "systemd.debug_shell=true", "systemd.debug_shell=yes",
+})
+_MAC_LSM_MODULES = frozenset({"apparmor", "selinux", "smack", "tomoyo"})
+_STANDARD_INIT_PATHS = frozenset({"/sbin/init", "/lib/systemd/systemd", "/usr/lib/systemd/systemd"})
+_STANDARD_INITRAMFS_EXECS = frozenset({
+    "/sbin/init", "/lib/systemd/systemd", "/usr/lib/systemd/systemd",
+    "/bin/systemd", "/sbin/switch_root", "/usr/sbin/switch_root", "/bin/switch_root",
+})
+_DANGEROUS_CAPS = frozenset({
+    "cap_setuid", "cap_setgid", "cap_sys_admin", "cap_sys_module",
+    "cap_sys_ptrace", "cap_dac_override", "cap_dac_read_search",
+    "cap_fowner", "cap_bpf", "cap_perfmon", "cap_sys_rawio",
+    "cap_sys_boot", "cap_net_admin", "cap_mknod",
+})
 _TIER_A_PREFIXES: tuple[str, ...] = (
     "/boot/", "/efi/", "/etc/", "/lib/modules/", "/usr/lib/modules/",
     "/usr/bin/", "/usr/sbin/", "/bin/", "/sbin/",
     "/usr/local/bin/", "/usr/local/sbin/", "/usr/local/lib/",
 )
-_SYSTEM_SHADOW_BASENAMES = frozenset({"sudo", "su", "ssh", "sshd", "ls", "ps", "login", "passwd", "systemctl", "apt"})
+_SYSTEM_SHADOW_BASENAMES = frozenset({
+    "sudo", "su", "ssh", "sshd", "ls", "ps", "login", "passwd",
+    "systemctl", "apt", "dpkg", "pkexec", "gpg", "curl", "wget",
+    "python3", "git", "bash", "sh", "mount",
+})
+_HEX64_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+_LINE_CONTINUATION_RE = re.compile(r"\\\r?\n")
+_INITRAMFS_EXEC_RE = re.compile(r"(?m)^\s*exec\s+(?:-[A-Za-z]+\s+)*['\"]?([^\s'\";#]+)")
+_SYSTEMD_DROPIN_RE = re.compile(r"\.(?:service|timer|socket|path|target)\.d/")
+_SYSTEMD_EXEC_RE = re.compile(r"(?i)\b(?:execstart(?:pre|post)?|execstop(?:post)?|execreload)\s*=")
+_UDEV_EXEC_RE = re.compile(r"(?i)\b(?:RUN(?:\{[^}]{1,32}\})?\s*\+=|PROGRAM\s*==?)")
+_APT_HOOK_RE = re.compile(r"(?i)(?:APT::Update::(?:Pre|Post)-Invoke|DPkg::(?:Pre|Post)-Invoke|(?:Pre|Post)-Invoke)")
+_SSH_FORCECMD_RE = re.compile(r"(?i)\bforcecommand\s+\S")
+_SSH_AUTHKEYS_CMD_RE = re.compile(r"(?i)(?:^|[\s,])command\s*=")
+_PTH_EXEC_RE = re.compile(r"(?i)(?:^|;\s*)\s*(?:import\s+|exec\s*\(|eval\s*\(|__import__\s*\(|os\.system\s*\(|subprocess\.)")
 _XML_ESCAPE_TABLE = str.maketrans({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;"})
 _DEFAULT_QUEUE_LIMITS: dict[str, int] = {"CRITICAL": 512, "HIGH": 512, "MEDIUM": 512, "LOW": 256, "GAP": 256}
 
 
 def _reject_json_constant(token: str) -> Any:
     raise ValueError(f"Non-RFC-8259 JSON constant forbidden: {token}")
+
+
+_MULTI_SLASH_RE = re.compile(r"/+")
+
+
+def _canon_posix_path(raw_path: str) -> str:
+    if not raw_path:
+        return ""
+    collapsed = _MULTI_SLASH_RE.sub("/", raw_path.replace("\\", "/"))
+    return posixpath.normpath(collapsed)
 
 
 # Strictly linear-time O(n) control-sequence patterns (disjoint negated char classes).
@@ -136,10 +180,11 @@ def sanitize_rescue_text(value: str, limit: int = 512, *, escape_markup: bool = 
     if limit <= 0:
         return ""
 
-    # C-speed linear-time stripping of ANSI/C1 escapes, controls, BiDi, surrogates, and Zalgo runs.
+    # C-speed linear-time stripping of ANSI/C1 escapes, controls, BiDi, surrogates, Zalgo runs, and spoof claims.
     cleaned = _ANSI_C1_RE.sub("", value).translate(_CTRL_TRANSLATE)
     if not cleaned.isascii():
         cleaned = _ZALGO_RUN_RE.sub(r"\1", cleaned)
+    cleaned = offline_report._SPOOF_VERDICT_RE.sub("[untrusted-claim]", cleaned)
 
     out: list[str] = []
     out_len = 0
@@ -307,19 +352,36 @@ def scan_raw_gap_bytes(data: bytes, *, region: str = "gpt_inter_partition_gap") 
     return findings
 
 
+def _tokenize_cmdline(cmdline: str) -> list[str]:
+    joined = _LINE_CONTINUATION_RE.sub("", cmdline)
+    try:
+        tokens = shlex.split(joined, posix=True)
+    except ValueError:
+        tokens = [t.strip().strip("\"'") for t in joined.split()]
+    return [t.strip().strip("\"'") for t in tokens if t.strip()]
+
+
 def audit_kernel_cmdline(cmdline: str) -> dict[str, Any]:
     """Detect bootloader kernel command-line security downgrades in GRUB/BLS configs."""
     if not isinstance(cmdline, str):
         return {"downgraded": False, "flags": []}
     flags: list[str] = []
-    for raw_tok in cmdline.split():
-        tok = raw_tok.strip().lower()
+    for raw_tok in _tokenize_cmdline(cmdline):
+        tok = raw_tok.lower()
         if tok in _DANGEROUS_CMDLINE_FLAGS:
             flags.append(tok)
-        elif tok == "lsm=" or (tok.startswith("lsm=") and not tok[4:].strip()):
-            flags.append("lsm=")
-        elif tok.startswith("init=") and tok[5:] not in ("/sbin/init", "/lib/systemd/systemd", "/usr/lib/systemd/systemd"):
-            flags.append(raw_tok.strip())
+        elif tok.startswith("lsm="):
+            raw_mods = tok[4:].strip().strip("\"'")
+            mods = {m.strip() for m in raw_mods.split(",") if m.strip()}
+            if not mods:
+                flags.append("lsm=")
+            elif not (mods & _MAC_LSM_MODULES):
+                flags.append(tok)
+        elif tok.startswith("init="):
+            raw_init = raw_tok[5:].strip().strip("\"'")
+            norm_init = _canon_posix_path(raw_init)
+            if norm_init not in _STANDARD_INIT_PATHS:
+                flags.append(raw_tok)
     return {"downgraded": bool(flags), "flags": sorted(set(flags))}
 
 
@@ -397,12 +459,17 @@ def check_macb_timestomp(
     *,
     threshold_years: float = 1.0,
 ) -> dict[str, Any]:
-    """Detect suspiciously backdated `mtime` contradicting `ctime`/`crtime`."""
+    """Detect suspiciously backdated, forward-dated, negative, or non-finite timestamps."""
+    vals = (mtime_s, ctime_s) if crtime_s is None else (mtime_s, ctime_s, crtime_s)
+    if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in vals):
+        return {"timestomped": True, "delta_years": None, "reason": "non_finite_timestamp"}
     ref = max(ctime_s, crtime_s) if crtime_s is not None else ctime_s
     delta_s = ref - mtime_s
     delta_years = delta_s / (365.25 * 86400.0)
+    if any(v < 0 for v in vals):
+        return {"timestomped": True, "delta_years": round(delta_years, 2), "reason": "negative_timestamp"}
     return {
-        "timestomped": delta_years > threshold_years,
+        "timestomped": abs(delta_years) > threshold_years,
         "delta_years": round(delta_years, 2),
     }
 
@@ -418,14 +485,15 @@ def audit_xattr_entry(
     reasons: list[str] = []
     severity = "LOW"
     alarm = False
-    if xattr_name == "security.capability":
+    xname = str(xattr_name).lower()
+    if xname == "security.capability":
         caps = {str(c).lower() for c in (capabilities or [])}
         dangerous = sorted(caps & _DANGEROUS_CAPS)
         if dangerous and not in_package_manifest:
             alarm = True
             severity = "CRITICAL"
             reasons.append(f"unpackaged_dangerous_fscap:{','.join(dangerous)}")
-    elif xattr_name.startswith("user."):
+    elif xname.startswith("user."):
         size = len(value)
         if size >= 128:
             alarm = True
@@ -505,13 +573,28 @@ def scan_initramfs_bytes(raw: bytes, *, max_bytes: int = MAX_INITRAMFS_BYTES) ->
             reasons.append("cpio_truncated_entry")
             break
         entries.append(name)
-        if name in ("init", "./init", "/init"):
-            body = data[data_start: min(data_end, data_start + 8192)].decode("utf-8", "replace")
-            if "/." in body and ("exec" in body or "early" in body or "stage" in body):
+        norm_raw = name.replace("\\", "/")
+        raw_parts = norm_raw.split("/")
+        if ".." in raw_parts or name.startswith(".."):
+            if "cpio_path_traversal" not in reasons:
+                reasons.append("cpio_path_traversal")
+        norm_name = _canon_posix_path(norm_raw)
+        if norm_name in ("init", "/init"):
+            body = data[data_start : min(data_end, data_start + 65536)].decode("utf-8", "replace")
+            shadow = False
+            for m in _INITRAMFS_EXEC_RE.finditer(body):
+                target_raw = m.group(1).strip()
+                target_norm = _canon_posix_path(target_raw)
+                if target_norm not in _STANDARD_INITRAMFS_EXECS:
+                    shadow = True
+                    break
+            if not shadow and "/." in body and ("exec" in body or "early" in body or "stage" in body):
+                shadow = True
+            if shadow and "initramfs_shadow_init_redirect" not in reasons:
                 reasons.append("initramfs_shadow_init_redirect")
         pos = (data_end + 3) & ~3
     return {
-        "detected": "initramfs_shadow_init_redirect" in reasons,
+        "detected": any(r in ("initramfs_shadow_init_redirect", "cpio_path_traversal") for r in reasons),
         "format": fmt,
         "entries": entries,
         "reasons": reasons,
@@ -537,8 +620,11 @@ def verify_crossview_snapshot(
     if not snap_bytes:
         return _cv_fail("HIGH", "missing_live_snapshot")
     actual_sha = hashlib.sha256(snap_bytes).hexdigest()
-    if expected_sha256 and not hmac.compare_digest(actual_sha.lower(), expected_sha256.lower()):
-        return _cv_fail("CRITICAL", "snapshot_sha256_mismatch")
+    if expected_sha256 is not None:
+        if not isinstance(expected_sha256, str) or not _HEX64_RE.fullmatch(expected_sha256):
+            return _cv_fail("CRITICAL", "invalid_expected_snapshot_sha256")
+        if not hmac.compare_digest(actual_sha.lower(), expected_sha256.lower()):
+            return _cv_fail("CRITICAL", "snapshot_sha256_mismatch")
 
     if crossview_snap is not None:
         v_res = crossview_snap.verify_live_snapshot(snap_bytes, verify_key=verify_key)
@@ -569,7 +655,12 @@ def verify_crossview_snapshot(
                 reasons.append(f"crossview_hidden_file:{path}")
         else:
             l_sha, o_sha = live.get("sha256"), off.get("sha256")
-            if isinstance(l_sha, str) and isinstance(o_sha, str) and l_sha.lower() != o_sha.lower():
+            o_valid = isinstance(o_sha, str) and bool(_HEX64_RE.fullmatch(o_sha))
+            l_valid = isinstance(l_sha, str) and bool(_HEX64_RE.fullmatch(l_sha))
+            if o_valid and not l_valid:
+                hash_lies.append(path)
+                reasons.append(f"crossview_hash_lie_missing_live_sha:{path}")
+            elif o_valid and l_valid and l_sha.lower() != o_sha.lower():
                 hash_lies.append(path)
                 reasons.append(f"crossview_hash_lie:{path}")
 
@@ -933,38 +1024,65 @@ def _eval_crossview(p: dict[str, Any]) -> dict[str, Any] | None:
     return _result(False, "S4_crossview_diff", "LOW", ["crossview_match_clean"])
 
 
+def _noncomment_preload_entries(raw_entries: Any) -> list[str]:
+    if isinstance(raw_entries, str):
+        items = [raw_entries]
+    elif isinstance(raw_entries, (list, tuple)):
+        items = [str(x) for x in raw_entries]
+    else:
+        return []
+    out: list[str] = []
+    for item in items:
+        for line in item.splitlines():
+            stripped = line.strip()
+            if stripped and not stripped.startswith("#"):
+                out.append(stripped)
+    return out
+
+
 def _eval_persistence(p: dict[str, Any]) -> dict[str, Any] | None:
-    path = str(p.get("path", ""))
+    raw_path = str(p.get("path", ""))
+    path = _canon_posix_path(raw_path)
     packaged = p.get("in_package_manifest") is True and p.get("provenance_anchored") is True
-    if path == "/etc/ld.so.preload" and p.get("entries") and p.get("target_packaged") is False:
-        return _result(True, "S5_persistence_graph", "CRITICAL", ["ld_so_preload_unpackaged_injection"])
-    if "/system-generators/" in path and p.get("in_package_manifest") is False:
+    if path == "/etc/ld.so.preload":
+        preload_entries = _noncomment_preload_entries(p.get("entries"))
+        if preload_entries and p.get("target_packaged") is not True:
+            return _result(True, "S5_persistence_graph", "CRITICAL", ["ld_so_preload_unpackaged_injection"])
+    if ("/system-generators/" in path or "/user-generators/" in path) and p.get("in_package_manifest") is not True:
         return _result(True, "S5_persistence_graph", "CRITICAL", ["rogue_systemd_generator"])
-    if ".service.d/" in path and "ExecStart" in str(p.get("directive", "")) and p.get("in_package_manifest") is False:
+    if _SYSTEMD_DROPIN_RE.search(path) and _SYSTEMD_EXEC_RE.search(str(p.get("directive", ""))) and not packaged:
         return _result(True, "S5_persistence_graph", "CRITICAL", ["systemd_dropin_execstart_hijack"])
-    if path.startswith("/etc/pam.d/") and "pam_exec.so" in str(p.get("rule", "")):
-        if p.get("expose_authtok") is True or p.get("in_package_manifest") is False:
+    if path.startswith("/etc/pam.d/") and "pam_exec.so" in str(p.get("rule", "")).lower():
+        if p.get("expose_authtok") is True or p.get("in_package_manifest") is not True:
             return _result(True, "S5_persistence_graph", "CRITICAL", ["pam_exec_hook_expose_authtok"])
-    if "/udev/rules.d/" in path and "RUN+=" in str(p.get("rule", "")) and not packaged:
+    if "/udev/rules.d/" in path and _UDEV_EXEC_RE.search(str(p.get("rule", ""))) and not packaged:
         return _result(True, "S5_persistence_graph", "HIGH", ["unpackaged_udev_run_rule"])
-    if "/apt/apt.conf.d/" in path and "Post-Invoke" in str(p.get("directive", "")) and p.get("target_packaged") is False:
+    if "/apt/apt.conf.d/" in path and _APT_HOOK_RE.search(str(p.get("directive", ""))) and p.get("target_packaged") is not True:
         return _result(True, "S5_persistence_graph", "CRITICAL", ["apt_post_invoke_hook"])
-    if "/binfmt.d/" in path and p.get("handler_packaged") is False:
+    if ("/binfmt.d/" in path or path == "/proc/sys/fs/binfmt_misc/register") and p.get("handler_packaged") is not True:
         return _result(True, "S5_persistence_graph", "HIGH", ["rogue_binfmt_misc_handler"])
-    if "/sshd_config" in path and "ForceCommand" in str(p.get("directive", "")):
+    if "/sshd_config" in path and _SSH_FORCECMD_RE.search(str(p.get("directive", ""))):
         return _result(True, "S5_persistence_graph", "CRITICAL", ["ssh_forcecommand_backdoor"])
+    if path.endswith("/authorized_keys") and _SSH_AUTHKEYS_CMD_RE.search(str(p.get("directive", ""))):
+        return _result(True, "S5_persistence_graph", "CRITICAL", ["ssh_authorized_keys_command_backdoor"])
     if path.endswith(".pth"):
-        line = str(p.get("line", "")).lstrip()
-        if p.get("contains_import_exec") is True or line.startswith(("import ", "import\t")):
+        line = str(p.get("line", "")).strip()
+        if p.get("contains_import_exec") is True or _PTH_EXEC_RE.search(line):
             return _result(True, "S5_persistence_graph", "HIGH", ["python_pth_import_autoexec"])
         return _result(False, "S5_persistence_graph", "LOW", ["benign_python_pth_path"])
-    if path.endswith("/sitecustomize.py") and p.get("in_package_manifest") is False:
+    if path.endswith(("/sitecustomize.py", "/usercustomize.py")) and p.get("in_package_manifest") is not True:
         return _result(True, "S5_persistence_graph", "HIGH", ["unpackaged_sitecustomize_hook"])
     if path.endswith("gitconfig"):
-        if p.get("section") == "core" and p.get("key") == "hooksPath" and p.get("in_package_manifest") is False:
+        sec = str(p.get("section", "")).strip().lower()
+        key = str(p.get("key", "")).strip().lower()
+        directive = str(p.get("directive", "")).lower()
+        if (
+            ((sec == "core" and key == "hookspath") or sec.startswith("includeif") or "hookspath" in directive)
+            and p.get("in_package_manifest") is not True
+        ):
             return _result(True, "S5_persistence_graph", "HIGH", ["global_git_hookspath_hijack"])
         return _result(False, "S5_persistence_graph", "LOW", ["benign_git_config"])
-    if path.startswith(("/usr/local/bin/", "/usr/local/sbin/")) and p.get("in_package_manifest") is False:
+    if path.startswith(("/usr/local/bin/", "/usr/local/sbin/")) and p.get("in_package_manifest") is not True:
         base = os.path.basename(path)
         if p.get("shadows") or base in _SYSTEM_SHADOW_BASENAMES:
             return _result(True, "S5_persistence_graph", "CRITICAL", ["local_bin_path_shadowing"])
@@ -1057,25 +1175,33 @@ def build_epistemic_boundary(report: dict[str, Any]) -> dict[str, Any]:
 
 def build_plain_english_summary(report: dict[str, Any]) -> str:
     """Produce a plain-English Miller (2019) contrastive summary with zero false reassurance."""
+    trusted_lines: list[str] = []
     lines: list[str] = []
     if report.get("format") == offline_report.FORMAT and "status" in report:
-        lines.append(offline_report.verdict(report))
+        header = offline_report.verdict(report)
+        trusted_lines.append(header)
+        lines.append(header)
     else:
         findings = report.get("findings", [])
         if findings:
-            lines.append(f"Detected {len(findings)} forensic indicator(s) requiring review.")
+            header = f"Detected {len(findings)} forensic indicator(s) requiring review."
+            trusted_lines.append(header)
+            lines.append(header)
             for item in findings[:5]:
                 path = sanitize_rescue_text(str(item.get("path", "<unknown>")), 160)
                 reason = sanitize_rescue_text(str(item.get("reason", "anomaly")), 160)
                 expected = sanitize_rescue_text(str(item.get("contrast", "verified baseline system state")), 160)
                 lines.append(f"- {path}: flagged for {reason}, unlike {expected}.")
         else:
-            lines.append("No warnings in the files and forensic layers checked.")
+            header = "No warnings in the files and forensic layers checked."
+            trusted_lines.append(header)
+            lines.append(header)
 
     boundary = build_epistemic_boundary(report)
     if boundary["partial_scan"]:
-        lines.append(
-            "Coverage is partial; not checked: " + ", ".join(boundary["not_checked"]) + "."
-        )
+        partial_line = "Coverage is partial; not checked: " + ", ".join(boundary["not_checked"]) + "."
+        lines.append(partial_line)
+    trusted_lines.append(FIRMWARE_BOUNDARY_NOTICE)
     lines.append(FIRMWARE_BOUNDARY_NOTICE)
-    return _assert_no_forbidden_reassurance("\n".join(lines))
+    _assert_no_forbidden_reassurance("\n".join(trusted_lines))
+    return "\n".join(lines)

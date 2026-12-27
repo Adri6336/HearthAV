@@ -6615,7 +6615,7 @@
         "rescue_pipeline"
       ],
       "imports": [],
-      "loc": 371,
+      "loc": 376,
       "long_functions": [],
       "name": "offline_report",
       "path": "HearthAV/src/offline_rescue/offline_report.py",
@@ -7057,7 +7057,7 @@
         "offline_report",
         "rescue_provenance"
       ],
-      "loc": 1081,
+      "loc": 1207,
       "long_functions": [],
       "name": "rescue_pipeline",
       "path": "HearthAV/src/offline_rescue/rescue_pipeline.py",
@@ -7083,7 +7083,7 @@
         "offline_ui"
       ],
       "imports": [],
-      "loc": 954,
+      "loc": 985,
       "long_functions": [],
       "name": "rescue_power_therm",
       "path": "HearthAV/src/offline_rescue/rescue_power_therm.py",
@@ -7107,7 +7107,7 @@
         "rescue_pipeline"
       ],
       "imports": [],
-      "loc": 1055,
+      "loc": 1163,
       "long_functions": [],
       "name": "rescue_provenance",
       "path": "HearthAV/src/offline_rescue/rescue_provenance.py",
@@ -12582,17 +12582,17 @@
       "references": [
         {
           "kind": "conditional",
-          "line": 38,
+          "line": 41,
           "target": "src/offline_rescue/rescue_provenance.py"
         },
         {
           "kind": "conditional",
-          "line": 43,
+          "line": 46,
           "target": "src/offline_rescue/offline_report.py"
         },
         {
           "kind": "conditional",
-          "line": 48,
+          "line": 51,
           "target": "src/offline_rescue/crossview_snap.py"
         }
       ],

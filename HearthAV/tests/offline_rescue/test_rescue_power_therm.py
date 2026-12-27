@@ -69,6 +69,11 @@ class ConstantsAndSanitizationTests(unittest.TestCase):
             big.write_text("9" * 128 + "\n", encoding="ascii")
             self.assertIsNone(rpt.read_sysfs_attr(big, limit=64))
 
+            # RC-16: oversized trailing-space padding must be rejected before stripping.
+            padded = root / "padded_input"
+            padded.write_bytes(b"45000" + b" " * 8192)
+            self.assertEqual(rpt._read_sysfs_with_status(padded), (None, "oversize_or_nul"))
+
             # Missing file and invalid limit.
             self.assertIsNone(rpt.read_sysfs_attr(root / "missing"))
             self.assertIsNone(rpt.read_sysfs_attr(good, limit=0))
@@ -98,6 +103,8 @@ class ConstantsAndSanitizationTests(unittest.TestCase):
             float("inf"),
             float("-inf"),
             "ERR_SENSOR_BUS",
+            "45_000",
+            "4_5.0",
             "9" * 30,
             "9" * 40,
             {"temp": 40},
@@ -235,6 +242,26 @@ class HwmonAndBatterySamplingTests(unittest.TestCase):
             self.assertFalse(b_dc.on_ac)
             self.assertAlmostEqual(b_dc.est_minutes_remaining or 0.0, 10.0, places=2)
 
+            # RC-13: empty usb_type on USB must NOT assume AC; symlinked scope must be refused.
+            (pd / "online").write_text("1\n", encoding="ascii")
+            (pd / "usb_type").write_text("\n", encoding="ascii")
+            b_empty_usb = rpt.sample_battery_state(root)
+            self.assertFalse(b_empty_usb.on_ac)
+
+            sym_root = Path(tmp) / "psy_sym"
+            sym_bat = sym_root / "headset0"
+            sym_bat.mkdir(parents=True)
+            (sym_bat / "type").write_text("Battery\n", encoding="ascii")
+            (sym_bat / "capacity").write_text("5\n", encoding="ascii")
+            (sym_bat / "status").write_text("Discharging\n", encoding="ascii")
+            decoy_scope = Path(tmp) / "scope_target"
+            decoy_scope.write_text("Device\n", encoding="ascii")
+            (sym_bat / "scope").symlink_to(decoy_scope)
+            b_sym = rpt.sample_battery_state(sym_root)
+            self.assertFalse(b_sym.present)
+            self.assertIn("headset0", b_sym.ignored_devices)
+            self.assertTrue(any("scope_symlink_ignored" in w for w in b_sym.warnings))
+
 
 class GovernorAndDimmerTests(unittest.TestCase):
     def test_governor_modes_checkpoints_and_failsafe(self) -> None:
@@ -291,6 +318,17 @@ class GovernorAndDimmerTests(unittest.TestCase):
         self.assertTrue(d_lost.sensor_degraded)
         self.assertEqual(d_lost.workers, 1)
         self.assertEqual(d_lost.io_mb_s, 80.0)
+
+        # RC-08: NaN / Inf temperatures fail safe instead of crashing with ValueError.
+        for bad_snap in (
+            rpt.ThermalSnapshot(cpu_temp_c=float("nan"), nvme_temp_c=40.0, sampled_monotonic_s=7.0),
+            rpt.ThermalSnapshot(cpu_temp_c=50.0, nvme_temp_c=float("inf"), sampled_monotonic_s=8.0),
+            rpt.ThermalSnapshot(cpu_temp_c=50.0, nvme_temp_c=40.0, sampled_monotonic_s=float("nan")),
+        ):
+            d_bad = rpt.TriDomainGovernor().step(bad_snap, rpt.BatterySnapshot(on_ac=True))
+            self.assertTrue(d_bad.sensor_degraded)
+            self.assertEqual(d_bad.workers, 1)
+            self.assertEqual(d_bad.io_mb_s, 80.0)
 
     def test_backlight_dimmer_restores_and_refuses_symlinks(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
