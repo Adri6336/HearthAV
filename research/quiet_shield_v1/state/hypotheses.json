@@ -149,14 +149,14 @@
     "title": "Workstreams 1A + 1B: Zero-Oracle Honeychecker, Kerckhoffs Mimicry & Authenticated Healing",
     "owner_agent": "Stream A/B Engineer (1A Oracles + 1B Kill Switch)",
     "branch": "research/qs9/stream-1ab",
-    "status": "TESTING",
+    "status": "REVISED",
     "problem": "Same-UID oracles (decoy-inodes.json, status.json, alerts-v3), static decoy/canary/Mirage fingerprints, unauthenticated immune.sock kill switch, and ProtectHome=read-only regression.",
     "hypothesis": "Implementing Juels-Rivest SO_PEERCRED honeychecker predicate, BPF LSM read+write state vaulting (incl. hearthav-desktop & immune/*), coarse public status.json, verified-binary alerts-v3, pure-Python RFC 8032 Ed25519 + 8-obj FlateDecode PDF + organic microVM canaries, RFC 7323 anti-amplifying XDP EB-Mirage options + smooth ZWP decay, CSPRNG-salted keyed_token_u64, boot-bound single-use HMAC immune.sock auth, and least-privilege scoped ReadWritePaths + IPAddressAllow=localhost drives OZCR -> 100%, KSIR -> 100% with 0 Hz idle wakes and 0.00% BTFR.",
     "null_hypothesis": "Stripping status.json breaks desktop_status UI, XDP TCP options fail Clang 18 / BPF verifier or amplify 54 B SYNs, or immune.sock auth breaks legitimate authorized thaws.",
     "acceptance_criteria": "OZCR == 100%, KSIR == 100%, BTFR == 0.00%, 0 unit/KVM/Rust regressions, Clang 18 BPF build clean.",
     "mechanism": "Disjoint Stream A/B implementation across deception_decoys.py, deception.py, self_identity.py, hearthshell_detonate.py, hearth_mesh.py, hearth_immune_ipc.py, hearth_immune.py, policy.h, wall_xdp.bpf.c, hearthav-monitor@.service, monitor.py, service.rs.",
-    "updated_at": "2026-12-27 05:56:06 UTC",
-    "created_at": "2026-12-27 05:56:06 UTC",
+    "updated_at": "2026-12-27 06:32:36 UTC",
+    "created_at": "2026-12-27 06:32:36 UTC",
     "commit_sha": "8398c5ef",
     "vm_evidence": {
       "M4_summary": {
@@ -192,7 +192,7 @@
       },
       "python_tests": "monitoring 563/563, immune 66/66, confinement C11 LSM+desk+sandbox PASS"
     },
-    "conclusion": "TESTING (awaiting Law 4 Red-Team): M4 raised Overall to 51.52% (OZCR=85.42%, KSIR=96.88%, BTFR=0.00%); integrated M5 reached OZCR=100.0%, KSIR=100.0%, BTFR=0.00%, pred_p99=0.027ms, immune_auth_p99=0.0371ms, idle_wakes=0/hr."
+    "conclusion": "REVISED after Law 4 Red-Team Audit (verdict=REVISE, 0/240 SHA-256 overlap): Stream 1A+1B passed 100% of self-written M5 probes, but independent read-only Red-Team broke 1A/1B with live KVM/C11/Rust PoCs (RC-01, RC-02, RC-03 [CRIT], RC-04 [CRIT], RC-05, RC-11). Superseded by H7 root-cause hardening."
   },
   {
     "id": "H6",
@@ -200,14 +200,14 @@
     "title": "Workstreams 1C + 1D + 1E: 8-Cue Wiring, Non-MEMFD Sever, Space-Saving Flood Backpressure & Quiet Shield Default",
     "owner_agent": "Stream C/D/E Engineer (1C Wiring + 1D Flood/Kernel + 1E Default)",
     "branch": "research/qs9/stream-1cde",
-    "status": "TESTING",
+    "status": "REVISED",
     "problem": "Discarded HearthMesh cues in hearthd, unwired wall cues + shadow-pinned desktop HearthMesh, MEMFD-only outbound Sever, global 120s Shadow telemetry wipe, silent telemetry_allow drops, unblocked BPF_PROG_LOAD, uid>=60000 & covert proto blind spots, userns FUSE mounts, and fragmented default-off posture.",
     "hypothesis": "Wiring all 8 CueKind paths in Rust+Python, unpinning calibrated desktop HearthMesh, adding multi-plane corroborated non-MEMFD Level::Sever, replacing global Shadow wipe with a 32-slot L1-resident Space-Saving FloodAttributor, adding same-cacheline rate_bucket suppression + priority saturation framing, blocking all non-daemon non-PID1-cgroup BPF_PROG_LOAD outside maintenance, extending sensor/wall to uid 1000..65533 + ICMP/GRE/SCTP/ESP/raw, removing FUSE from safe_userns_fstype + move_mount, and promoting single-transaction Quiet Shield defaults with desktop-safe sysctls achieves MWER == 100%, TKCR == 100%, QSDP == 100%, BEEP >= 98%, BTFR == 0.00%.",
     "null_hypothesis": "Expanding non-MEMFD Sever or flood backpressure breaks benign SSH/browser/VPN flows, or all-BPF blocking breaks systemd/Clang BPF verification.",
     "acceptance_criteria": "MWER == 100%, TKCR == 100%, QSDP == 100%, BEEP >= 98%, BTFR == 0.00%, Overall >= 99.5%, cargo test/clippy/doc + gen_docs --check + check-source PASS.",
     "mechanism": "Disjoint Stream C/D/E implementation across hearth-wall, hearthd/wall.rs, hearthd/service.rs, self.bpf.c, sensor.bpf.c, hearth_maps.h, wall_identity.bpf.c, gate.bpf.c, preferences_store.py, setup_core.py, setup_plan.py, setup_desktop.py, 90-hearthav-quiet-shield.conf, install-hearthav.sh.",
-    "updated_at": "2026-12-27 05:56:06 UTC",
-    "created_at": "2026-12-27 05:56:06 UTC",
+    "updated_at": "2026-12-27 06:32:36 UTC",
+    "created_at": "2026-12-27 06:32:36 UTC",
     "vm_evidence": {
       "M5_summary": {
         "oracle_closure_pct": 100.0,
@@ -237,6 +237,42 @@
       },
       "python_tests": "docs 31/31, monitoring 563/563, setup 341/341, immune 66/66, desktop_ui 186/186, C11 LSM PASS"
     },
-    "conclusion": "TESTING (awaiting Law 4 Red-Team): Integrated M5 achieved Overall=100.0% (MWER=100.0%, TKCR=100.0%, QSDP=100.0%, BEEP=100.0%, BTFR=0.00%; steady=0.022 J/hr) with all Rust workspace tests, Clang 18 eBPF builds, Clippy -D warnings, and Rustdoc -D warnings passing."
+    "conclusion": "REVISED after Law 4 Red-Team Audit (verdict=REVISE, 0/240 SHA-256 overlap): Stream 1C+1D+1E passed 100% of self-written M5 probes and 10/10 unseen benign twins, but independent Red-Team exposed live bypasses & packaging/UX gaps (RC-06, RC-07 [CRIT], RC-08, RC-09, RC-10). Superseded by H7 root-cause hardening."
+  },
+  {
+    "id": "H7",
+    "cycle": "S9-C5",
+    "title": "Blue-Team Root-Cause Remediation of All 11 Law 4 Red-Team Findings (RC-01..RC-11)",
+    "owner_agent": "Blue-Team Hardening Engineer",
+    "branch": "research/quiet-shield-v1",
+    "status": "ACTIVE",
+    "problem": "Law 4 Red-Team Audit R1 (32 SHA-256-disjoint probes: 22 adversarial, 10 unseen benign twins) returned REVISE with 11 root causes (3 CRIT, 6 HIGH, 1 MED, 1 LOW): RC-01, RC-02, RC-03, RC-04, RC-05, RC-06, RC-07, RC-08, RC-09, RC-10, RC-11.",
+    "hypothesis": "Closing all 11 root causes at the architectural root \u2014 STATE_SECRET_COMPONENT (0x103) LSM ancestry for path_link/file_truncate, hardened alerts-v3/apps/immune.sock peer & ledger HMAC + persisted nonces + upper TTL bound, safe fd-pinned ProtectHome healing, bidirectional 8-cue IPC + active watch_iocs + Role::Developer interpreter credential exfil sever, unified UID 1000..65533 across all 21 downstream files, multi-lineage/per-UID flood attribution without victim framing, complete self.bpf.c & protocol==0 wall handling, and Quiet Shield packaging/upgrade/sysctl(ptrace=1,io_uring=1) \u2014 will pass 32/32 Law 4 probes, 240/240 M6 corpus (100.00%, BTFR=0.00%), AND earn unconditional ACCEPT in an unseen Law 5 Generalization Red-Team audit.",
+    "null_hypothesis": "Hardening RC-01..RC-11 introduces desktop workflow breakage (BTFR > 0%), fails Clang 18 BPF/Clippy/Rustdoc/gen_docs gates, or fails unseen Law 5 Red-Team generalization probes.",
+    "acceptance_criteria": "32/32 Law 4 probes PASS; 240/240 M6 KVM == 100.00% (BTFR=0.00%); all Rust/Clang-18/C11 LSM/Python tests + gen_docs --check EXIT 0; Law 5 unseen SHA-256-disjoint Red-Team audit returns unconditional ACCEPT.",
+    "mechanism": "Parallel Blue-Team Stream B1 (Python + Confinement LSM + Systemd + Packaging) and Stream B2 (Rust Workspace + Core eBPF).",
+    "vm_evidence": {
+      "law4_r1_verdict": "REVISE",
+      "law4_r1_probes_defended": 14,
+      "law4_r1_probes_broken": 18,
+      "law4_r1_benign_twins": "10/10",
+      "law4_r1_sha256_overlap": 0,
+      "root_causes": [
+        "RC-01",
+        "RC-02",
+        "RC-03",
+        "RC-04",
+        "RC-05",
+        "RC-06",
+        "RC-07",
+        "RC-08",
+        "RC-09",
+        "RC-10",
+        "RC-11"
+      ]
+    },
+    "conclusion": "ACTIVE: Dispatching parallel Blue-Team Streams B1 & B2 to remediate RC-01..RC-11.",
+    "updated_at": "2026-12-27 06:32:36 UTC",
+    "created_at": "2026-12-27 06:32:36 UTC"
   }
 ]

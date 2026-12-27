@@ -2,9 +2,9 @@
   "program": "Quiet Shield v1 (Session 9) \u2014 Phase 1 Zero-Friction Asymmetric AI-APT Closure (Oracles, Kill Switch, Wiring, Flood-Attributed Fail-Closed, Battery-Optimal Default)",
   "branch": "research/quiet-shield-v1",
   "started_at": "2026-12-27 04:51:16 UTC",
-  "updated_at": "2026-12-27 05:56:06 UTC",
+  "updated_at": "2026-12-27 06:32:37 UTC",
   "status": "RUNNING",
-  "current_phase": "Phase 3 \u00b7 Integrated M5 Verified (100.00%, BTFR=0.00%, 481 Rust/eBPF PASS) -> Launching Law 4 Independent Red-Team Audit",
+  "current_phase": "Phase 4 \u00b7 Law 4 Audit Returned REVISE (3 CRIT, 6 HIGH) -> Blue-Team Hardening H7 (RC-01..RC-11)",
   "vm_lab": {
     "status": "ACTIVE",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust 1.95 / Clang 18 eBPF Lab (hearthav-lab:phase3)",
@@ -68,14 +68,14 @@
     {
       "name": "Independent Red-Team Reviewer (Read-Only)",
       "branch": "research/qs9/redteam",
-      "status": "ACTIVE",
-      "focus": "Launching Law 4 read-only SHA-256-disjoint adversarial wargame against integrated M5"
+      "status": "DONE",
+      "focus": "Law 4 R1 complete: REVISE (18/22 adv broken, 10/10 twins pass, 11 RCs, 0 overlap)"
     },
     {
       "name": "Blue-Team Hardening Engineer",
       "branch": "research/quiet-shield-v1",
-      "status": "PENDING",
-      "focus": "Root-cause remediation of Red-Team findings & Law 5 unseen generalization sign-off"
+      "status": "ACTIVE",
+      "focus": "Remediating RC-01..RC-11 across parallel Streams B1 (Py/LSM/Pkg) & B2 (Rust/BPF)"
     }
   ],
   "git": {
@@ -84,32 +84,41 @@
     "research_branches": [
       {
         "name": "research/quiet-shield-v1",
-        "sha": "1b6f2aa",
-        "when": "9 minutes ago",
-        "subject": "Merge research/qs9/stream-1cde (H6: Workstreams 1A-Rust, 1C, 1D, 1E \u2014 8-Cue Wiring, Non-MEMFD Sever, Space-Saving Flood Backpressure, Kernel Closure & Quiet Shield Default)"
+        "sha": "18eae18",
+        "when": "2 minutes ago",
+        "subject": "qs9(law4): merge Independent Read-Only Red-Team Audit R1 (REVISE, 11 root causes, 0 SHA-256 overlap)"
+      },
+      {
+        "name": "research/qs9/redteam",
+        "sha": "b0b5533",
+        "when": "2 minutes ago",
+        "subject": "research(qs9): Law 4 Round 1 independent red-team audit (verdict: REVISE, 11 root causes)"
       },
       {
         "name": "research/qs9/stream-1cde",
         "sha": "a965490",
-        "when": "10 minutes ago",
+        "when": "47 minutes ago",
         "subject": "feat(quiet-shield): implement Stream 1A-Rust, 1C, 1D, and 1E defenses and guided defaults"
       },
       {
         "name": "research/qs9/stream-1ab",
         "sha": "8398c5e",
-        "when": "38 minutes ago",
+        "when": "74 minutes ago",
         "subject": "feat(quiet-shield): implement Stream 1A+1B zero-oracle mimicry, XDP personas, and immune thaw auth"
       },
       {
         "name": "research/hearthsetup-v1",
         "sha": "0430cc0",
-        "when": "71 minutes ago",
+        "when": "2 hours ago",
         "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
       }
     ],
-    "commits_ahead_of_main": 6,
+    "commits_ahead_of_main": 9,
     "recent_commits": [
-      "1b6f2aa (HEAD -> research/quiet-shield-v1) Merge research/qs9/stream-1cde (H6: Workstreams 1A-Rust, 1C, 1D, 1E \u2014 8-Cue Wiring, Non-MEMFD Sever, Space-Saving Flood Backpressure, Kernel Closure & Quiet Shield Default)",
+      "18eae18 (HEAD -> research/quiet-shield-v1) qs9(law4): merge Independent Read-Only Red-Team Audit R1 (REVISE, 11 root causes, 0 SHA-256 overlap)",
+      "b0b5533 (research/qs9/redteam) research(qs9): Law 4 Round 1 independent red-team audit (verdict: REVISE, 11 root causes)",
+      "6d87405 (subagent-Independent-Red-Team-Reviewer--Law-4--self-fe807c5b) qs9(m5): complete cross-stream glue, C11 LSM FUSE test alignment, and verified M5 checkpoint (100.0%, BTFR 0.0%)",
+      "1b6f2aa Merge research/qs9/stream-1cde (H6: Workstreams 1A-Rust, 1C, 1D, 1E \u2014 8-Cue Wiring, Non-MEMFD Sever, Space-Saving Flood Backpressure, Kernel Closure & Quiet Shield Default)",
       "a965490 (research/qs9/stream-1cde) feat(quiet-shield): implement Stream 1A-Rust, 1C, 1D, and 1E defenses and guided defaults",
       "fd82304 test(quiet-shield-v1): align legacy decoy/boot-service tests with Workstream 1A+1B hardening and record M4 (51.52%)",
       "13fa8e9 Merge research/qs9/stream-1ab (H5: Workstreams 1A+1B Zero-Oracle, Kerckhoffs Mimicry & Authenticated Healing)",
