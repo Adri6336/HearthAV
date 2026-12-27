@@ -1230,7 +1230,7 @@
         },
         {
           "file": "HearthAV/core/bins/hearth-ctl/src/unlock.rs",
-          "line": 147,
+          "line": 145,
           "name": "control"
         },
         {
@@ -1294,7 +1294,7 @@
         },
         {
           "file": "HearthAV/core/bins/hearth-ctl/src/unlock.rs",
-          "line": 147,
+          "line": 145,
           "name": "control"
         }
       ],
@@ -1363,7 +1363,7 @@
         "assertion": "sizeof(paths)/sizeof(*paths) == INTERPRETERS",
         "file": "HearthAV/confinement/lsm/config.c",
         "label": "reader count",
-        "line": 62
+        "line": 63
       },
       {
         "assertion": "sizeof(struct btrfs_layout) == 16",
@@ -1393,7 +1393,7 @@
         "assertion": "sizeof(labels)/sizeof(*labels) <= 128",
         "file": "HearthAV/confinement/sensor/sensor.c",
         "label": "component map capacity",
-        "line": 164
+        "line": 166
       },
       {
         "assertion": "sizeof(struct policy)==1072 && __builtin_offsetof(struct policy,grants)==784 && __builtin_offsetof(struct policy,restorer)==1040 && __builtin_offsetof(struct policy,home_ino)==1056",
@@ -1801,7 +1801,7 @@
           },
           {
             "file": "src/audit_policy/audit.py",
-            "line": 529,
+            "line": 532,
             "symbol": "audit.invoke"
           }
         ],
@@ -2075,7 +2075,7 @@
           },
           {
             "file": "src/immune/hearth_immune.py",
-            "line": 830,
+            "line": 842,
             "symbol": "hearth_immune.ImmuneEngine.authorize_preferences"
           }
         ],
@@ -2389,16 +2389,16 @@
       "mod_total": 158,
       "pub_cls_doc": 98,
       "pub_cls_total": 206,
-      "pub_fn_doc": 745,
-      "pub_fn_total": 1999
+      "pub_fn_doc": 751,
+      "pub_fn_total": 2005
     },
     "python_modules": 158,
     "python_tests": 140,
     "rust_docstrings": {
-      "pub_doc": 1106,
-      "pub_total": 2122,
+      "pub_doc": 1122,
+      "pub_total": 2136,
       "rs_files": 210,
-      "rs_loc": 142646,
+      "rs_loc": 146758,
       "rs_mod_doc": 190
     },
     "rust_members": 24,
@@ -2565,7 +2565,7 @@
         "preservation",
         "scanner"
       ],
-      "loc": 723,
+      "loc": 732,
       "long_functions": [],
       "name": "audit",
       "path": "HearthAV/src/audit_policy/audit.py",
@@ -2678,12 +2678,12 @@
         "ssh_sk_migrate"
       ],
       "imports": [],
-      "loc": 1133,
+      "loc": 1183,
       "long_functions": [],
       "name": "authority_gate",
       "path": "HearthAV/src/audit_policy/authority_gate.py",
       "public_classes": 5,
-      "public_functions": 27,
+      "public_functions": 28,
       "rel": "src/audit_policy/authority_gate.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -3141,7 +3141,7 @@
       "imports": [
         "tpm2_lsk"
       ],
-      "loc": 1420,
+      "loc": 1581,
       "long_functions": [],
       "name": "crossview_snap",
       "path": "HearthAV/src/offline_rescue/crossview_snap.py",
@@ -4000,11 +4000,11 @@
         "preferences_store",
         "scanner"
       ],
-      "loc": 1971,
+      "loc": 1983,
       "long_functions": [
         {
-          "end_line": 1348,
-          "line": 1002,
+          "end_line": 1360,
+          "line": 1014,
           "loc": 347,
           "name": "handle_signal"
         }
@@ -4043,7 +4043,7 @@
         "hi_bindings",
         "self_identity"
       ],
-      "loc": 1183,
+      "loc": 1202,
       "long_functions": [],
       "name": "hearth_immune_ipc",
       "path": "HearthAV/src/immune/hearth_immune_ipc.py",
@@ -4093,11 +4093,11 @@
       "imports": [
         "hi_bindings"
       ],
-      "loc": 1820,
+      "loc": 1821,
       "long_functions": [
         {
-          "end_line": 1761,
-          "line": 1448,
+          "end_line": 1762,
+          "line": 1449,
           "loc": 314,
           "name": "heal"
         }
@@ -4222,7 +4222,7 @@
       "imports": [
         "hearth_mesh_rules"
       ],
-      "loc": 1983,
+      "loc": 1995,
       "long_functions": [],
       "name": "hearth_mesh",
       "path": "HearthAV/src/monitoring/hearth_mesh.py",
@@ -4247,12 +4247,12 @@
         "hearth_mesh"
       ],
       "imports": [],
-      "loc": 639,
+      "loc": 754,
       "long_functions": [],
       "name": "hearth_mesh_rules",
       "path": "HearthAV/src/monitoring/hearth_mesh_rules.py",
       "public_classes": 3,
-      "public_functions": 14,
+      "public_functions": 18,
       "rel": "src/monitoring/hearth_mesh_rules.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -7554,12 +7554,12 @@
         "authority_gate",
         "self_identity"
       ],
-      "loc": 667,
+      "loc": 743,
       "long_functions": [],
       "name": "ssh_sk_migrate",
       "path": "HearthAV/src/audit_policy/ssh_sk_migrate.py",
       "public_classes": 0,
-      "public_functions": 6,
+      "public_functions": 7,
       "rel": "src/audit_policy/ssh_sk_migrate.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -9426,7 +9426,7 @@
         },
         {
           "kind": "deferred",
-          "line": 575,
+          "line": 579,
           "target": "src/audit_policy/events.py"
         }
       ],
@@ -11422,27 +11422,27 @@
         },
         {
           "kind": "deferred",
-          "line": 835,
+          "line": 847,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 837,
+          "line": 849,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 1716,
+          "line": 1728,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1771,
+          "line": 1783,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 1815,
+          "line": 1827,
           "target": "src/audit_policy/preferences_store.py"
         }
       ],
@@ -18613,7 +18613,7 @@
           "path": "HearthAV/core/crates/hearth-bpf/src/apps.rs"
         },
         {
-          "loc": 181,
+          "loc": 186,
           "path": "HearthAV/core/crates/hearth-bpf/src/labels.rs"
         },
         {
@@ -18650,7 +18650,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 7589,
+      "loc": 7594,
       "name": "hearth-bpf",
       "path": "HearthAV/core/crates/hearth-bpf",
       "summary": "The live feature embeds one CO-RE object. Nothing loads on import."
@@ -18673,12 +18673,12 @@
           "path": "HearthAV/core/crates/hearth-contain/src/lib.rs"
         },
         {
-          "loc": 1358,
+          "loc": 1537,
           "path": "HearthAV/core/crates/hearth-contain/src/zone_run.rs"
         }
       ],
       "kind": "crate",
-      "loc": 2024,
+      "loc": 2203,
       "name": "hearth-contain",
       "path": "HearthAV/core/crates/hearth-contain",
       "summary": "A dedicated empty delegation must be provisioned before attaching a zone."
@@ -18725,7 +18725,7 @@
           "path": "HearthAV/core/crates/hearth-crossview/src/snapshot.rs"
         },
         {
-          "loc": 1616,
+          "loc": 1731,
           "path": "HearthAV/core/crates/hearth-crossview/src/triangulate.rs"
         },
         {
@@ -18734,7 +18734,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 8759,
+      "loc": 8874,
       "name": "hearth-crossview",
       "path": "HearthAV/core/crates/hearth-crossview",
       "summary": "`hearth-crossview` \u2014 Production `#![forbid(unsafe_code)]` HearthBoot Cross-View Truth"
@@ -18763,7 +18763,7 @@
           "path": "HearthAV/core/bins/hearth-ctl/src/main.rs"
         },
         {
-          "loc": 289,
+          "loc": 304,
           "path": "HearthAV/core/bins/hearth-ctl/src/unlock.rs"
         },
         {
@@ -18772,7 +18772,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 1498,
+      "loc": 1513,
       "name": "hearth-ctl",
       "path": "HearthAV/core/bins/hearth-ctl",
       "summary": "Administrator and session client for `hearthd` over `SO_PEERCRED`-verified Unix SEQPACKET sockets."
@@ -18786,7 +18786,7 @@
       ],
       "files": [
         {
-          "loc": 999,
+          "loc": 1066,
           "path": "HearthAV/core/crates/hearth-dns/src/lib.rs"
         },
         {
@@ -18799,7 +18799,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 1928,
+      "loc": 1995,
       "name": "hearth-dns",
       "path": "HearthAV/core/crates/hearth-dns",
       "summary": "One loopback socket pair per admin-created scope. Only reconstruct an exact,"
@@ -18917,11 +18917,11 @@
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/efuse.rs"
         },
         {
-          "loc": 1817,
+          "loc": 1981,
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/mod.rs"
         },
         {
-          "loc": 1434,
+          "loc": 1798,
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/tests.rs"
         },
         {
@@ -18974,7 +18974,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 12227,
+      "loc": 12755,
       "name": "hearth-fusion",
       "path": "HearthAV/core/crates/hearth-fusion",
       "summary": "Local, advisory-only evaluation of a single boot's normalized events."
@@ -19277,7 +19277,7 @@
       "deps": [],
       "files": [
         {
-          "loc": 1791,
+          "loc": 2411,
           "path": "HearthAV/core/crates/hearth-provenance/src/apt_anchor.rs"
         },
         {
@@ -19306,7 +19306,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 6147,
+      "loc": 6767,
       "name": "hearth-provenance",
       "path": "HearthAV/core/crates/hearth-provenance",
       "summary": "`hearth-provenance` \u2014 Offline `dpkg` provenance oracle and bounds-checked ELF provenance note inspector."
@@ -19327,7 +19327,7 @@
           "path": "HearthAV/core/crates/hearth-rawfs/src/bootcfg.rs"
         },
         {
-          "loc": 1124,
+          "loc": 1484,
           "path": "HearthAV/core/crates/hearth-rawfs/src/btrfs.rs"
         },
         {
@@ -19355,7 +19355,7 @@
           "path": "HearthAV/core/crates/hearth-rawfs/src/lib.rs"
         },
         {
-          "loc": 752,
+          "loc": 972,
           "path": "HearthAV/core/crates/hearth-rawfs/src/luks.rs"
         },
         {
@@ -19375,7 +19375,7 @@
           "path": "HearthAV/core/crates/hearth-rawfs/src/types.rs"
         },
         {
-          "loc": 1141,
+          "loc": 1223,
           "path": "HearthAV/core/crates/hearth-rawfs/src/xfs.rs"
         },
         {
@@ -19384,7 +19384,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 14009,
+      "loc": 14671,
       "name": "hearth-rawfs",
       "path": "HearthAV/core/crates/hearth-rawfs",
       "summary": "`hearth-rawfs` \u2014 HearthBoot Production Zero-Unsafe, Zero-Mount, Read-Only Raw-Disk &"
@@ -19451,7 +19451,7 @@
           "path": "HearthAV/core/crates/hearth-tpm-attest/src/hw/commands.rs"
         },
         {
-          "loc": 513,
+          "loc": 621,
           "path": "HearthAV/core/crates/hearth-tpm-attest/src/hw/mod.rs"
         },
         {
@@ -19492,7 +19492,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 11104,
+      "loc": 11212,
       "name": "hearth-tpm-attest",
       "path": "HearthAV/core/crates/hearth-tpm-attest",
       "summary": "HearthBoot Pillar A (`H1`): Zero-Unsafe Measured-Boot TPM 2.0 Policy Engine,"
@@ -19505,12 +19505,12 @@
       "deps": [],
       "files": [
         {
-          "loc": 982,
+          "loc": 1533,
           "path": "HearthAV/core/crates/hearth-trust/src/lib.rs"
         }
       ],
       "kind": "crate",
-      "loc": 982,
+      "loc": 1533,
       "name": "hearth-trust",
       "path": "HearthAV/core/crates/hearth-trust",
       "summary": "Boot-bound, domain-separated upgrade and FIDO2 physical-touch authority verification."
@@ -19538,7 +19538,7 @@
           "path": "HearthAV/core/crates/hearth-wall/src/behavior/tests.rs"
         },
         {
-          "loc": 464,
+          "loc": 1267,
           "path": "HearthAV/core/crates/hearth-wall/src/behavior/turn_taking.rs"
         },
         {
@@ -19614,7 +19614,7 @@
           "path": "HearthAV/core/crates/hearth-wall/src/scope.rs"
         },
         {
-          "loc": 138,
+          "loc": 216,
           "path": "HearthAV/core/crates/hearth-wall/src/slots.rs"
         },
         {
@@ -19623,7 +19623,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 11617,
+      "loc": 12498,
       "name": "hearth-wall",
       "path": "HearthAV/core/crates/hearth-wall",
       "summary": "In-memory HearthWall analysis of normalized kernel events. No socket or"
@@ -19740,7 +19740,7 @@
           "path": "HearthAV/core/bins/hearthd/src/readiness.rs"
         },
         {
-          "loc": 2359,
+          "loc": 2366,
           "path": "HearthAV/core/bins/hearthd/src/service.rs"
         },
         {
@@ -19756,7 +19756,7 @@
           "path": "HearthAV/core/bins/hearthd/src/wall/tests.rs"
         },
         {
-          "loc": 1562,
+          "loc": 1936,
           "path": "HearthAV/core/bins/hearthd/src/wall.rs"
         },
         {
@@ -19769,7 +19769,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 11855,
+      "loc": 12236,
       "name": "hearthd",
       "path": "HearthAV/core/bins/hearthd",
       "summary": "Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI."

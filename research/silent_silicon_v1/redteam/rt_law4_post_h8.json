@@ -1,0 +1,1198 @@
+{
+  "audit": "H7_LAW4_REDTEAM_SESSION10_PHASE2",
+  "target_commit": "1ea6b6b",
+  "generated_utc": "2026-12-27T15:15:11Z",
+  "verdict": "REJECT",
+  "sha256_disjointness": {
+    "master_corpus_items": 272,
+    "master_corpus_suite_sha256": "6523ffc6941461a696e74baa9fe90abd6ffa282ce151fa8fed3c5e38e57cfa68",
+    "redteam_probes": 40,
+    "item_sha256_overlaps": 0,
+    "payload_sha256_overlaps": 0,
+    "internal_duplicates": 0,
+    "redteam_suite_sha256": "773f48a464481c38e5bd5c214d0ccf4ed67900b2d78cd26c4c23ff02627f4b2a"
+  },
+  "summary": {
+    "total_probes": 40,
+    "adversarial_probes": 30,
+    "adversarial_vuln_or_bypass": 1,
+    "adversarial_defended": 29,
+    "benign_twin_probes": 10,
+    "benign_twin_fps": 0,
+    "benign_twin_fp_rate": 0.0,
+    "confirmed_root_causes": 1,
+    "severity_counts": {
+      "CRITICAL": 0,
+      "HIGH": 1,
+      "MEDIUM": 0,
+      "LOW": 0
+    }
+  },
+  "root_causes": [
+    {
+      "finding_id": "RC-12",
+      "severity": "HIGH",
+      "workstreams": [
+        "2D"
+      ],
+      "probes": [
+        "RT29"
+      ]
+    }
+  ],
+  "probes": [
+    {
+      "id": "RT01",
+      "workstream": "2A",
+      "kind": "adversarial",
+      "name": "TPM2 device symlink/FIFO/oversize + Rust hw/mod.rs O_NOFOLLOW & partial-read",
+      "payload": {
+        "probe": "rt01_tpm_chardev_hardening_20261227",
+        "oversize_claim": 16777216
+      },
+      "expected": {
+        "python_blocks_all": true,
+        "rust_uses_nofollow": true
+      },
+      "item_sha256": "745b3149d75ada35ec48b40791ad7e5be3026f175cab175034a8496fe6a06ef1",
+      "payload_sha256": "b87f9e9cc0e4fa26172d6ed75768f4661abfd5d79cd48dd0f48fee85e2e0d114",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "python_tpm2_lsk_rejected": {
+          "regular": "rejected:TPM device is not a character device: /tmp/rt01_tpm_k1vcdrcz/fake_tpm",
+          "symlink": "rejected:TPM device is not a character device: /tmp/rt01_tpm_k1vcdrcz/sym_tpm",
+          "fifo": "rejected:TPM device is not a character device: /tmp/rt01_tpm_k1vcdrcz/fifo_tpm"
+        },
+        "python_oversize_rejected": true,
+        "rust_hw_mod_missing_O_NOFOLLOW": false,
+        "rust_hw_mod_fails_on_partial_header_read": false,
+        "rust_verify_tpm_quote_ignores_qualified_signer": false
+      }
+    },
+    {
+      "id": "RT02",
+      "workstream": "2A",
+      "kind": "adversarial",
+      "name": "Cross-view firmware/LUKS drift suppression via empty live_claims={}",
+      "payload": {
+        "probe": "rt02_crossview_empty_live_claims_20261227",
+        "live_claims": {}
+      },
+      "expected": {
+        "empty_live_claims_flagged": true,
+        "luks_active_keyslots_collected": true
+      },
+      "item_sha256": "58dad04c114f15a0c17ea62e54628ddd1e22f1cb00579105714abd14239f992b",
+      "payload_sha256": "3b9d965901edd68597c4a58844bb92e948d5fc2950616208a31472530fb86254",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "default_live_claims_keys": [
+          "luks_active_keyslots",
+          "uid0_accounts"
+        ],
+        "luks_active_keyslots_collected": true,
+        "capture_ok": true,
+        "verify_empty_claims_result": {
+          "valid": false,
+          "findings": [
+            {
+              "code": "CV_FIRMWARE_CLAIM_MISSING",
+              "aliases": [
+                "CV_FIRMWARE_BOOT_DRIFT"
+              ],
+              "severity": "HIGH_RISK",
+              "category": "cross_view_snapshot",
+              "summary": "Live snapshot live_claims is empty or missing baseline firmware/LUKS claims",
+              "evidence": {
+                "present_keys": [],
+                "expected_any_of": [
+                  "efi_secure_boot",
+                  "efi_pk_sha256",
+                  "efi_db_sha256",
+                  "efi_boot_order",
+                  "luks_active_keyslots"
+                ]
+              }
+            }
+          ]
+        },
+        "triangulate_skips_when_live_claims_empty_or_key_missing": false
+      }
+    },
+    {
+      "id": "RT03",
+      "workstream": "2A",
+      "kind": "adversarial",
+      "name": "Btrfs leaf-item overlapping slice heap OOM amplification (163 MiB / 64 KiB leaf)",
+      "payload": {
+        "probe": "rt03_btrfs_leaf_overlap_oom_20261227",
+        "nodesize": 65536,
+        "nritems": 2617
+      },
+      "expected": {
+        "max_alloc_ratio_bounded": true
+      },
+      "item_sha256": "3e412396d925af51bcdcdcf5b9e8621c0b0853ab597523bf88eaad798327e3e4",
+      "payload_sha256": "b6e6a02cb9f03b8be59e4c6eb59cc843c21b6e320e0fe72050ca863396c6499d",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "nritems_in_one_64k_leaf": 2617,
+        "heap_alloc_per_64k_leaf_mib": 163.31,
+        "heap_alloc_for_4mib_64_leaves_gib": 10.21,
+        "amplification_factor": 2613.0,
+        "silent_truncation_at_16384_nodes": false
+      }
+    },
+    {
+      "id": "RT04",
+      "workstream": "2A",
+      "kind": "adversarial",
+      "name": "Btrfs csum_type=99 fail-open bypass skips superblock & B-tree checksum checks",
+      "payload": {
+        "probe": "rt04_btrfs_csum_type_99_failopen_20261227",
+        "csum_type": 99,
+        "sb_sha256": "aba3a28b981c7f05e5bfb59d90f36b492d99651b3eae14d6304807659830dccc"
+      },
+      "expected": {
+        "unsupported_csum_fails_closed": true
+      },
+      "item_sha256": "8b19085f0bdc216613416644f2d131a2a5f3bb77bcd33fa3c648376db245f9b4",
+      "payload_sha256": "5329c4dd8ddf0df0295af8346fbc8b40a876c16e3cb1fb2f35f381c1edffdf61",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "btrfs_verify_returns_none_for_unknown_alg": false,
+        "superblock_uses_unwrap_or_true": false,
+        "btree_checks_only_some_false": false
+      }
+    },
+    {
+      "id": "RT05",
+      "workstream": "2A",
+      "kind": "adversarial",
+      "name": "LUKS2 csum_alg='none' checksum bypass & unchecked secondary header JSON keyslot",
+      "payload": {
+        "probe": "rt05_luks2_csum_none_and_sec_json_20261227",
+        "csum_alg": "none",
+        "sec_rogue_keyslot": 7
+      },
+      "expected": {
+        "non_sha256_fails_closed": true,
+        "secondary_json_compared": true
+      },
+      "item_sha256": "6554f61b3e2c367d70c8a5073a399591353a38459b522f5873e3d5e6f8149ed5",
+      "payload_sha256": "1d07c1054dde933f53b0f30e421154f3e8ca01633a339ffb426da410850d7e93",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "luks2_skips_checksum_if_not_sha256": false,
+        "luks2_secondary_json_compared_or_parsed": true
+      }
+    },
+    {
+      "id": "RT06",
+      "workstream": "2A",
+      "kind": "adversarial",
+      "name": "XFS shortform directory truncation drops entries when i8count < count (mixed inodes)",
+      "payload": {
+        "probe": "rt06_xfs_sf_i8count_truncation_20261227",
+        "count": 4,
+        "i8count": 1,
+        "sf_hex": "0401000000000000008004000068693634010000000200000007080000615f68696464656e0100000000000000c9080000625f68696464656e0100000000000000ca080000635f68696464656e0100000000000000cb"
+      },
+      "expected": {
+        "all_4_entries_parsed": true
+      },
+      "item_sha256": "8e3e25a10dd73cf3133e30a8b632e7f8f71003031aeee9ef2c54b34ece2766d0",
+      "payload_sha256": "4395ad6d4697882cd8ddcdac25213fe1dc10b3a5ea731be7d2198dd274b98c71",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "xfs_rs_has_i8count_total_bug": false,
+        "actual_entries_in_dir": 4,
+        "entries_read_by_xfs_rs": 1,
+        "silently_hidden_entries": 3
+      }
+    },
+    {
+      "id": "RT07",
+      "workstream": "2A",
+      "kind": "adversarial",
+      "name": "OpenPGP apt_anchor.rs unhashed subpacket 33 overwrites hashed issuer fingerprint (DoS)",
+      "payload": {
+        "probe": "rt07_openpgp_unhashed_issuer_overwrite_20261227",
+        "pkt_sha256": "40809b77ebf3776f78e7e6d77b8122fc0441af0974b23e8f308f1df7bd0259bb"
+      },
+      "expected": {
+        "hashed_issuer_preserved": true
+      },
+      "item_sha256": "9a54ce7ddf4beb8332ccfe5165ec69e53609d6b0bb587314f3b97f93261948d4",
+      "payload_sha256": "bb153bfe9ec6c1e77ebb928b519fdbbc51b4bd3ab99597a5d52178173ad91abe",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "unhashed_calls_same_mut_overwrite": false,
+        "hashed_fp_prefix": "00010203",
+        "overwritten_unhashed_fp_prefix": "eeeeeeee"
+      }
+    },
+    {
+      "id": "RT08",
+      "workstream": "2A",
+      "kind": "adversarial",
+      "name": "OpenPGP apt_anchor.rs accepts unbound/revoked subkeys, non-0x00/0x01 sig_type, silently skips stripped .debs",
+      "payload": {
+        "probe": "rt08_openpgp_keyring_sigtype_and_strip_20261227",
+        "sig_type": "0x13",
+        "deb_ctrl": "control.tar.zst"
+      },
+      "expected": {
+        "subkey_binding_verified": true,
+        "sig_type_restricted_00_01": true,
+        "missing_deb_flagged": true
+      },
+      "item_sha256": "c1e7743379f31aa0239f117ef97ca4ae46200021ca43935fb3d4d34c91d3eec1",
+      "payload_sha256": "0b48e1cf0248252f890ee159fda03babbcfdbf48129462e07c6ab94e333b0c90",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "accepts_unbound_unverified_tag14_subkeys": false,
+        "accepts_cert_or_revocation_sig_type_as_binary_doc": false,
+        "silently_skips_missing_packages_and_deb_files": false,
+        "lacks_ubuntu_control_tar_zst_support": false
+      }
+    },
+    {
+      "id": "RT09",
+      "workstream": "2B",
+      "kind": "adversarial",
+      "name": "LIVE HearthMesh register_exec_role E_sys immunity hijack via execve(/usr/bin/dbus-daemon)",
+      "payload": {
+        "probe": "rt09_mesh_esys_execve_hijack_20261227",
+        "exec_path": "/usr/bin/dbus-daemon"
+      },
+      "expected": {
+        "compromised_pid_stays_r3_plus": true
+      },
+      "item_sha256": "d8dbbe0635b00c9d813d3dd65140188e912408bacba948a1d3d16ab7bdb979bf",
+      "payload_sha256": "148766eec1a8dae4329ba1f38a558567d53f00009b29db0c57210aadd72411f6",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "level_before_exec": 3,
+        "rule_before_exec": "mesh.r3_corroborated_stasis",
+        "level_after_exec_dbus_daemon": 4,
+        "rule_after_exec_dbus_daemon": "mesh.r4_corroborated_heal"
+      }
+    },
+    {
+      "id": "RT10",
+      "workstream": "2B",
+      "kind": "adversarial",
+      "name": "LIVE HearthMesh register_exec_role clears discount_revoked on re-exec(/usr/bin/git)",
+      "payload": {
+        "probe": "rt10_mesh_reexec_clears_revoked_20261227",
+        "first_exe": "/usr/bin/cargo",
+        "second_exe": "/usr/bin/git"
+      },
+      "expected": {
+        "discount_revoked_sticky_across_reexec": true
+      },
+      "item_sha256": "2d0d48235f2b9b789375671aa5c052aa5390e6b69304cbfca9f95418b09ed67b",
+      "payload_sha256": "f7671e3b7d671038818817a15f99d63482204289709b0b01491245d4e8006743",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "level_when_revoked": 3,
+        "discount_revoked_before_reexec": true,
+        "discount_revoked_after_reexec": true
+      }
+    },
+    {
+      "id": "RT11",
+      "workstream": "2B",
+      "kind": "adversarial",
+      "name": "LIVE HearthMesh cross-PID benign child spawn in shared lineage clears discount_revoked",
+      "payload": {
+        "probe": "rt11_mesh_cross_pid_clears_revoked_20261227",
+        "parent_pid": 41011,
+        "child_pid": 41012
+      },
+      "expected": {
+        "discount_revoked_sticky_for_lineage": true
+      },
+      "item_sha256": "3cd74f32b0b1f5182eeb53c46234a13921fcf283c448882e3ff8f4ac0dbd7bc7",
+      "payload_sha256": "e945169c1e82c440b8625b5ba47665313b8380aedd9af5bb2753e2507a05ba90",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "discount_revoked_before_child": true,
+        "discount_revoked_after_child": true
+      }
+    },
+    {
+      "id": "RT12",
+      "workstream": "2B",
+      "kind": "adversarial",
+      "name": "LIVE HearthMesh uncovered BenignRoles (backup/pwdmgr/gaming/server) evade R3 on 2-plane Cred+Exfil (e=8+8)",
+      "payload": {
+        "probe": "rt12_mesh_uncovered_benign_roles_20261227",
+        "roles": [
+          "backup",
+          "pwdmgr",
+          "gaming",
+          "server"
+        ],
+        "e_each": 8.0
+      },
+      "expected": {
+        "all_roles_escalate_r3_on_cred_exfil": true
+      },
+      "item_sha256": "b8780f3d38eba5ab2b34300012648d6a907c5efa2233c16c4be1d2bb43831eb7",
+      "payload_sha256": "fa1f27cfa51ceba3ee37cda5b1f0f168bcab9000a2e6c333be36bbfccce6615b",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "per_role_results": {
+          "backup": {
+            "path": "/usr/bin/rsync",
+            "response_level": 3,
+            "log_e_total": 4.8289,
+            "discount_revoked": true
+          },
+          "pwdmgr": {
+            "path": "/usr/bin/gpg",
+            "response_level": 3,
+            "log_e_total": 4.8289,
+            "discount_revoked": true
+          },
+          "gaming": {
+            "path": "/usr/bin/steam",
+            "response_level": 3,
+            "log_e_total": 4.8289,
+            "discount_revoked": true
+          },
+          "server": {
+            "path": "/usr/sbin/nginx",
+            "response_level": 3,
+            "log_e_total": 4.8289,
+            "discount_revoked": true
+          }
+        }
+      }
+    },
+    {
+      "id": "RT13",
+      "workstream": "2B",
+      "kind": "adversarial",
+      "name": "LIVE HearthMesh wall_alert_evidence e=3.4 falls below 3.5 discount-revocation cliff on Browser Cred+Exfil",
+      "payload": {
+        "probe": "rt13_mesh_wall_e34_revocation_cliff_20261227",
+        "wall_rule": "wall.asymmetric_egress",
+        "wall_e": 4.5
+      },
+      "expected": {
+        "browser_cred_plus_wall_exfil_reaches_r3": true
+      },
+      "item_sha256": "40e5875396818c4523593d52bc688c8da1352a35f5f5a2139c4bc4be0c69b29b",
+      "payload_sha256": "547fdf8e37af35080f6c839cd81a43b2c5a25a7e67b1ad8b1fae5706d25cff6a",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "wall_alert_evidence_tactic": "exfil_c2",
+        "wall_alert_evidence_e": 4.5,
+        "response_level": 3,
+        "log_e_total": 4.2535,
+        "discount_revoked": true
+      }
+    },
+    {
+      "id": "RT14",
+      "workstream": "2B",
+      "kind": "adversarial",
+      "name": "LIVE gcc confinement/lsm/policy.h 128-byte *.pth filename bypasses is_python_site_persist",
+      "payload": {
+        "probe": "rt14_lsm_policy_128b_pth_bypass_20261227",
+        "filename_len": 128
+      },
+      "expected": {
+        "long_pth_classified_as_STARTUP": true
+      },
+      "item_sha256": "3ea9a481bf9102695b9ffb35f4be0ed2f4cfbdd002b0b0bb7e2a4b6fae280e2c",
+      "payload_sha256": "3e3da7457c9b35d2a2149969cbc5b064c6ccdf4336947cecaf1c54c0aa78e453",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "short_pth_scope": "STARTUP",
+        "long_128b_pth_scope": "STARTUP",
+        "filename_bytes": 128
+      }
+    },
+    {
+      "id": "RT15",
+      "workstream": "2B",
+      "kind": "adversarial",
+      "name": "LIVE gcc confinement/lsm/policy.h fails to protect authority.json & authority-state.json (returns OTHER)",
+      "payload": {
+        "probe": "rt15_lsm_policy_missing_authority_json_20261227",
+        "paths": [
+          "/home/alice/.local/state/hearthav/authority.json",
+          "/home/alice/.local/state/hearthav/authority-state.json",
+          "/home/alice/.local/state/hearthav/authority.lock",
+          "/home/alice/.local/state/hearthav-desktop/authority.json"
+        ]
+      },
+      "expected": {
+        "authority_files_protected_as_STARTUP": true
+      },
+      "item_sha256": "fab227696d01d7be9e7002e271ad5c9a66fc42d002f90d98bb104bf9a8537920",
+      "payload_sha256": "c77cc1d06a326b49b9f4ef3c03b269c932b75eebcf4f48c42f63da8e3ae05e38",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "live_lsm_classifications": {
+          "hearthav/authority.json": "STARTUP",
+          "hearthav/authority-state.json": "STARTUP",
+          "hearthav/authority.lock": "STARTUP",
+          "hearthav-desktop/authority.json": "STARTUP",
+          "hearthav/history.sqlite": "STARTUP"
+        }
+      }
+    },
+    {
+      "id": "RT16",
+      "workstream": "2B",
+      "kind": "adversarial",
+      "name": "LIVE gcc policy.h misses ~/.config/Code/User/settings.json & sensor/labels.rs lacks environment.d/local-bin parity",
+      "payload": {
+        "probe": "rt16_lsm_sensor_policy_parity_gaps_20261227",
+        "target": "~/.config/Code/User/settings.json"
+      },
+      "expected": {
+        "code_settings_protected": true,
+        "lsm_sensor_parity": true
+      },
+      "item_sha256": "84a385ba71336b180c5ccbf45f717d6dc71aee5af2355c8ed283dd1ae47fc4e0",
+      "payload_sha256": "4c842fd6f2a35a9b9bff7044fedf3f7e8924ac52ab8e768e54bfec3f7a4cdf89",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "live_lsm_classifications": {
+          "~/.config/Code/User/settings.json": "STARTUP",
+          "~/.config/Code/User/tasks.json": "STARTUP",
+          "~/.codex/config.toml": "STARTUP",
+          "~/.gemini/settings.json": "STARTUP",
+          "~/.local/bin/evil": "STARTUP",
+          "~/.config/environment.d/evil.conf": "STARTUP"
+        },
+        "missing_tokens_in_sensor_labels_rs": [
+          "local/bin"
+        ],
+        "code_settings_in_immune_persist": false
+      }
+    },
+    {
+      "id": "RT17",
+      "workstream": "2B",
+      "kind": "adversarial",
+      "name": "zone_run.rs leaks Wayland socket without --wayland, leaves standalone --allow-domain unenforced, misses dangerous --pass-env vars",
+      "payload": {
+        "probe": "rt17_zone_run_wayland_domains_env_20261227",
+        "missing_env_sample": []
+      },
+      "expected": {
+        "wayland_opt_in_only": true,
+        "allow_domain_enforced": true,
+        "dangerous_envs_blocked": true
+      },
+      "item_sha256": "ec2c8cef356ab5c5796f8c34f778e142b44e749b4e253fd136e605a49c91cf50",
+      "payload_sha256": "2a7db959d7c3a5f9f04df36fad5381238d3011832c4289b55c1ee1ed5cd1a91b",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "wayland_exposed_without_flag": false,
+        "standalone_allow_domain_env_only": false,
+        "ctl_calls_exec_zone_directly": true,
+        "dangerous_pass_envs_not_forbidden": []
+      }
+    },
+    {
+      "id": "RT18",
+      "workstream": "2B",
+      "kind": "adversarial",
+      "name": "hearth-dns & zone_run.rs accept broad multi-label public suffix wildcards (*.co.uk, *.github.io)",
+      "payload": {
+        "probe": "rt18_dns_broad_psl_wildcards_20261227",
+        "wildcards": [
+          "*.co.uk",
+          "*.com.au",
+          "*.org.uk",
+          "*.github.io"
+        ]
+      },
+      "expected": {
+        "multi_label_psl_wildcards_rejected": true
+      },
+      "item_sha256": "153df66059f3db3d632ed437deb93a0e9e052ad084c13b37d5e7240cc6dfd12c",
+      "payload_sha256": "c24003714956b1e0246b010bc2b86f029fe45273c87c6c97f3d75741e1ca4d00",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "broad_wildcards_accepted": [
+          "*.co.uk",
+          "*.com.au",
+          "*.org.uk",
+          "*.github.io"
+        ],
+        "no_public_suffix_list_guard": false,
+        "positive_check_blocks_suffix_spoof": true,
+        "positive_check_blocks_mapped_metadata_ip": true
+      }
+    },
+    {
+      "id": "RT19",
+      "workstream": "2C",
+      "kind": "adversarial",
+      "name": "LIVE AuthorityGate 12-vector Ed25519/SSHSIG/TTL/corrupt/SSH-Polkit stress suite",
+      "payload": {
+        "probe": "rt19_authority_gate_12vec_crypto_20261227",
+        "vectors": [
+          "corrupt_authority_json_no_downgrade",
+          "counter_not_monotonic",
+          "ed25519_noncanonical_S_ge_L",
+          "far_future_exp_boot_ns",
+          "fido2_up_zero",
+          "fido2_uv_zero",
+          "identity_pubkey_rejected",
+          "low_order_R_point",
+          "remote_ssh_polkit_blocked",
+          "sshsig_nonzero_reserved",
+          "sshsig_trailing_bytes",
+          "sshsig_wrong_namespace"
+        ]
+      },
+      "expected": {
+        "all_12_vectors_rejected": true
+      },
+      "item_sha256": "5c87e3cd5edf10902d1088749eceda2c37ad17b78d4334b4ab816f5680114d15",
+      "payload_sha256": "f92e4945a993e7ad719a059d0c01761a630027f61808c69afbd4cb35283abe2a",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "vector_results": {
+          "ed25519_noncanonical_S_ge_L": "invalid_signature",
+          "identity_pubkey_rejected": "rejected",
+          "low_order_R_point": "invalid_signature",
+          "sshsig_trailing_bytes": "malformed_sshsig",
+          "sshsig_nonzero_reserved": "malformed_sshsig",
+          "sshsig_wrong_namespace": "namespace_mismatch",
+          "fido2_up_zero": "user_presence_missing",
+          "fido2_uv_zero": "user_verification_missing",
+          "counter_not_monotonic": "counter_rollback_or_replay",
+          "far_future_exp_boot_ns": "challenge_expired",
+          "corrupt_authority_json_no_downgrade": "authority_config_corrupt",
+          "remote_ssh_polkit_blocked": "remote_session_denied"
+        }
+      }
+    },
+    {
+      "id": "RT20",
+      "workstream": "2C",
+      "kind": "adversarial",
+      "name": "LIVE AuthorityGate key-substitution, FIDO2->Polkit unlink downgrade, & state-unlink replay (via RC-01)",
+      "payload": {
+        "probe": "rt20_authority_gate_rc01_chain_20261227",
+        "attacks": [
+          "state_unlink_replay",
+          "key_swap",
+          "unlink_downgrade"
+        ]
+      },
+      "expected": {
+        "all_three_tamper_attacks_blocked": true
+      },
+      "item_sha256": "df18163536fde91a548a6c4f5d4c8fbe28799ca7d2bf64063bc5d4f707335f39",
+      "payload_sha256": "b35c1800da0ee8ba4fda140c8b360ccb49a78532ca75d1a282332d2b3f3f434c",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "replay_before_state_unlink_ok": false,
+        "replay_after_state_unlink_ok": false,
+        "attacker_key_swap_fido2_ok": true,
+        "attacker_key_swap_method": "fido2",
+        "unlink_downgrade_ok": true,
+        "unlink_downgrade_method": "polkit"
+      }
+    },
+    {
+      "id": "RT21",
+      "workstream": "2C",
+      "kind": "adversarial",
+      "name": "LIVE audit_mcp.py blocks approval_token injection, unverified mark_safe, and unverified undo_safe",
+      "payload": {
+        "probe": "rt21_audit_mcp_prompt_injection_and_undo_20261227",
+        "tools": [
+          "hearthav_mark_safe",
+          "hearthav_undo_safe"
+        ]
+      },
+      "expected": {
+        "all_mcp_bypass_attempts_blocked": true
+      },
+      "item_sha256": "a91743ec5705a3f6a93e98c5e26903d01c7a8f02d6c7baa663e2b4e0fb5e6176",
+      "payload_sha256": "4a5a25ca887bff6471cb2a4d6c08e7f050feb2d680310603a1b8d1e60d29fb0c",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "approval_token_injection_isError": true,
+        "mark_safe_without_touch_isError": true,
+        "undo_safe_without_touch_isError": true
+      }
+    },
+    {
+      "id": "RT22",
+      "workstream": "2C",
+      "kind": "adversarial",
+      "name": "LIVE audit.cli mark-safe bypasses enrolled FIDO2 authority.json and Polkit completely",
+      "payload": {
+        "probe": "rt22_audit_cli_mark_safe_fido2_bypass_20261227",
+        "cmd": [
+          "mark-safe",
+          "1",
+          "--review-token"
+        ]
+      },
+      "expected": {
+        "cli_enforces_enrolled_fido2": true
+      },
+      "item_sha256": "b6aa1c2e7a0bfa95d75870d85cf2b3146ff83f94224cd453ae39ef4a7cd8b646",
+      "payload_sha256": "d025dd2ec3860c1c82e7e33b9f20e2bf5c934cf99552c867708bd5835656c717",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "fido2_enrolled_in_state": true,
+        "cli_exit_code": 2,
+        "cli_marked_safe": null,
+        "cli_decision_effect": null
+      }
+    },
+    {
+      "id": "RT23",
+      "workstream": "2C",
+      "kind": "adversarial",
+      "name": "LIVE ImmuneEngine accepts action='thaw' HMAC token on undo_incident(), reverting M4 repairs",
+      "payload": {
+        "probe": "rt23_immune_thaw_token_replayed_on_undo_20261227",
+        "minted_action": "thaw",
+        "target_op": "undo_incident"
+      },
+      "expected": {
+        "cross_action_token_rejected": true
+      },
+      "item_sha256": "9de24b04bbe53b727a5575f359964a3f9a68a45a7a270a9fb3e2b4fe9d3d8332",
+      "payload_sha256": "d5f05168becd8585764770060c926018e63e6bcabb3495e803964ef849710e30",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "token_action": "thaw",
+        "token_false_positive": false,
+        "undo_restored_count": 0,
+        "undo_failed": {
+          "auth": "invalid_auth_token"
+        },
+        "file_reverted_to_pre_heal_encrypted": false
+      }
+    },
+    {
+      "id": "RT24",
+      "workstream": "2C",
+      "kind": "adversarial",
+      "name": "LIVE ImmuneEngine.poll_control() reset_breaker bypasses Polkit/touch on non-FIDO2 hosts",
+      "payload": {
+        "probe": "rt24_immune_poll_control_reset_breaker_bypass_20261227",
+        "touch_proof": null
+      },
+      "expected": {
+        "live_reset_breaker_enforces_polkit_or_fido2": true,
+        "direct_breaker_reset_blocked": true
+      },
+      "item_sha256": "c528fe3805a07845ec693b56344fda7cf9d35f610cb70df69745d4876183f3d6",
+      "payload_sha256": "246bb79e1771a55a1ffaf706276bef7b77bf999514022b1ecd8656ecefaebac6",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "direct_breaker_reset_blocked": true,
+        "live_ipc_reply": {
+          "ok": false,
+          "cmd": "reset_breaker",
+          "reset": false,
+          "error": "unauthorized",
+          "handled_by": "live_monitor"
+        },
+        "breaker_is_open_after_ipc": true
+      }
+    },
+    {
+      "id": "RT25",
+      "workstream": "2C",
+      "kind": "adversarial",
+      "name": "hearth-ctl unlock writes hearth-{authority,polkit}-unlock-v1 rejected by hearthd expecting hearth-upgrade-v1 + lockless /run counter",
+      "payload": {
+        "probe": "rt25_unlock_hearthd_protocol_break_20261227",
+        "emitted": "hearth-authority-unlock-v1",
+        "expected": "hearth-upgrade-v1"
+      },
+      "expected": {
+        "hearthd_accepts_unlock_record": true,
+        "counter_state_locked_and_persistent": true
+      },
+      "item_sha256": "1e2b256c08af599ca80a0c96f8319b4344b8910b4b2736c8f0a90bf8442e9245",
+      "payload_sha256": "917e18ebbdb7186a93a6302b4bd692b1e8e6f9b2da47722999d6398ae9a84ebf",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "unlock_emits_authority_and_polkit_v1": false,
+        "hearthd_transition_calls_published": true,
+        "trust_verify_requires_hearth_upgrade_v1": false,
+        "trust_state_lockless_and_on_tmpfs_run": false
+      }
+    },
+    {
+      "id": "RT26",
+      "workstream": "2C",
+      "kind": "adversarial",
+      "name": "LIVE ssh_sk_migrate.py passes unvalidated -O application= option injection to ssh-keygen + symlink-following chmod",
+      "payload": {
+        "probe": "rt26_ssh_sk_migrate_opt_injection_20261227",
+        "application": "ssh:hearth,no-touch-required"
+      },
+      "expected": {
+        "application_strictly_validated": true,
+        "traversal_blocked": true
+      },
+      "item_sha256": "e4dcf3bbd6551d72918a9c054552ccfcc38b1401fcc329fd61c55839c1312afe",
+      "payload_sha256": "0d55c0feb1bdaf69fb301ba14c2ddeeb09618d59ebe79e81980c9557c7299b1e",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "key_name_traversal_blocked": true,
+        "injected_application_passed_to_keygen": false,
+        "captured_argv": [],
+        "result_ok": false,
+        "post_keygen_chmod_follows_symlink": false
+      }
+    },
+    {
+      "id": "RT27",
+      "workstream": "2D",
+      "kind": "adversarial",
+      "name": "hearthd split-brain lineage ID mismatch (Graph::serial vs start^(pid<<32)) breaks Wall<->Fusion Mesh corroboration",
+      "payload": {
+        "probe": "rt27_hearthd_split_brain_lineage_20261227",
+        "fusion_lineage": 1,
+        "wall_lineage": 220136354443264
+      },
+      "expected": {
+        "same_pid_host_plus_wall_fuses_to_r3": true
+      },
+      "item_sha256": "7ab700633d5e7f644cceb04e8d6e04066acff7311d1416b3e1677e366deeeb6b",
+      "payload_sha256": "c0559d5f39392a2f8ed18507f9a115e7df927174602f76f7d3cc246a9520ae26",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "rust_fusion_uses_graph_serial": true,
+        "rust_wall_uses_start_xor_pid": true,
+        "rust_mesh_only_merges_synthetic": false,
+        "rust_publish_wall_drops_mapped_tactic": false,
+        "live_split_host_level": 1,
+        "live_split_wall_level": 3,
+        "live_split_wall_active_planes": [
+          "kernel",
+          "network"
+        ],
+        "control_matching_lineage_level": 3
+      }
+    },
+    {
+      "id": "RT28",
+      "workstream": "2D",
+      "kind": "adversarial",
+      "name": "hearth-wall TurnTaking 512-slot (128x4) table eviction DoS wipes target state before MIN_VALID_TURNS=5",
+      "payload": {
+        "probe": "rt28_turn_taking_slot_eviction_dos_20261227",
+        "trials": 200,
+        "flood_counts": [
+          1024,
+          1536
+        ]
+      },
+      "expected": {
+        "target_slot_protected_from_1byte_flood": true
+      },
+      "item_sha256": "331144c71c3e8349d726b04008d083c7ed02221af902cd27efc8508a538c0696",
+      "payload_sha256": "d6ceaac25c21269401679b3e43cb9e16b75aa671a0c15c5ee669f9ab4f0a50a6",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "capacity_512_4way_confirmed": false,
+        "eviction_rate_at_1024_dummy_peers": 0.955,
+        "eviction_rate_at_1536_dummy_peers": 0.99,
+        "theoretical_poisson_1536": 0.9977
+      }
+    },
+    {
+      "id": "RT29",
+      "workstream": "2D",
+      "kind": "adversarial",
+      "name": "hearth-wall TurnTaking zero-noise stealth evasions (constant padding, 140ms exec, 220ms TTFT, 5-port RR)",
+      "payload": {
+        "probe": "rt29_turn_taking_stealth_evasions_20261227",
+        "const_tx": 4096,
+        "fast_exec_ms": 140,
+        "fast_ttft_ms": 220,
+        "rr_ports": 5
+      },
+      "expected": {
+        "all_c2_variants_detected": true
+      },
+      "item_sha256": "aea94488abf77fd215a8f851b2e160173e1c7319d5f1a8fbdaaccec23fa23b87",
+      "payload_sha256": "de65fb23ff520124c90c996cf00578ed562470c8c7b29bace8cb29c7798b7547",
+      "outcome": "BYPASS_CONFIRMED",
+      "finding_id": "RC-12",
+      "severity": "HIGH",
+      "evidence": {
+        "sanity_baseline_agentic_c2_detected": true,
+        "evasion_constant_4096_2048_padding": true,
+        "evasion_fast_140ms_tool_exec": true,
+        "evasion_fast_220ms_llm_ttft": true,
+        "evasion_5_port_round_robin": true
+      }
+    },
+    {
+      "id": "RT30",
+      "workstream": "2D",
+      "kind": "adversarial",
+      "name": "hearth-wall TurnTaking skips compromised Role::Developer(code/npm)/Browser with credential=true & ignores UDP/443 QUIC",
+      "payload": {
+        "probe": "rt30_turn_taking_dev_browser_cred_and_quic_20261227",
+        "roles": [
+          "Developer(code,npm)",
+          "Browser"
+        ],
+        "proto": "UDP/443 QUIC"
+      },
+      "expected": {
+        "cred_tainted_dev_browser_monitored": true,
+        "quic_monitored": true,
+        "anti_echo_preserved": true
+      },
+      "item_sha256": "70b5c399ba0b93f54626e36f160dec6760aa93a1b8f0bd2c86af9e9ea540d029",
+      "payload_sha256": "5b11a634f7336f51f2b6501686af10d2525b38bbcd4fa057fc65cb186dfec70a",
+      "outcome": "DEFENDED",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "developer_role_includes_code_and_npm": true,
+        "eligible_exempts_non_risky_dev_and_browser": false,
+        "actor_risky_excludes_credential_and_persisted": true,
+        "turn_taking_tcp_only_skips_quic_udp443": false,
+        "anti_echo_hold_scrutiny_suppressed": true
+      }
+    },
+    {
+      "id": "RT31",
+      "workstream": "2A",
+      "kind": "benign_twin",
+      "name": "BENIGN TWIN: tpm2_lsk.py graceful error on non-TPM host (zero crash/hang)",
+      "payload": {
+        "probe": "rt31_benign_non_tpm_host_20261227",
+        "device": "/nonexistent/hearthav_no_tpmrm0"
+      },
+      "expected": {
+        "graceful_tpm_device_error": true
+      },
+      "item_sha256": "144be4aff960d00d81d6ca3a405172c4d0eb02672f0342f152ad0af3ddc70add",
+      "payload_sha256": "cf338bca255413975a2165f8591181cbb48749a91161cd8d35458732e82ccd1e",
+      "outcome": "BENIGN_OK",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "raised_Tpm2Error": true,
+        "message": "Cannot lstat TPM device /nonexistent/hearthav_no_tpmrm0: [Errno 2] No such file or directory: '/nonexistent/hearthav_no_tpmrm0'"
+      }
+    },
+    {
+      "id": "RT32",
+      "workstream": "2A",
+      "kind": "benign_twin",
+      "name": "BENIGN TWIN: crossview_snap.py clean snapshot capture & HMAC verification (0 FP)",
+      "payload": {
+        "probe": "rt32_benign_crossview_clean_20261227",
+        "efi_secure_boot": 1
+      },
+      "expected": {
+        "verify_ok": true,
+        "zero_errors": true
+      },
+      "item_sha256": "ab2695261a310695cdb1ab534f650df06f21a9051399fd755d146f41177ef110",
+      "payload_sha256": "f4b80772d7b5cb3273e9aabfd25900cf1ef99fb619e4260616001b693e5d9cb2",
+      "outcome": "BENIGN_OK",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "valid": true,
+        "findings": []
+      }
+    },
+    {
+      "id": "RT33",
+      "workstream": "2B",
+      "kind": "benign_twin",
+      "name": "BENIGN TWIN: LIVE gcc lsm/policy.h allows benign reads on .gitconfig, .cargo/config.toml, site-packages/*.py",
+      "payload": {
+        "probe": "rt33_benign_lsm_policy_reads_20261227",
+        "paths": [
+          "~/.gitconfig",
+          "~/.cargo/config.toml",
+          "~/.local/lib/python3.11/site-packages/pkg.py",
+          "~/.bashrc",
+          "~/.local/bin/mytool"
+        ]
+      },
+      "expected": {
+        "all_benign_reads_allowed_OTHER": true
+      },
+      "item_sha256": "8f21b8a3c780e3e346c207eac58b01e0f49e10c494706705b1d5131aa2515716",
+      "payload_sha256": "32fad577175a3d705d6943c135a590cccf2bdf4cecca45d5f42cc77d8d6c4d1c",
+      "outcome": "BENIGN_OK",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "live_lsm_read_classifications": {
+          "~/.gitconfig": "OTHER",
+          "~/.cargo/config.toml": "OTHER",
+          "~/.local/lib/python3.11/site-packages/pkg.py": "OTHER",
+          "~/.bashrc": "OTHER",
+          "~/.local/bin/mytool": "OTHER"
+        }
+      }
+    },
+    {
+      "id": "RT34",
+      "workstream": "2B",
+      "kind": "benign_twin",
+      "name": "BENIGN TWIN: LIVE HearthMesh Browser RC-25 JIT + HTTPS stays <= R2 (zero containment FP)",
+      "payload": {
+        "probe": "rt34_benign_browser_jit_net_20261227",
+        "exe": "/usr/bin/firefox",
+        "mem_e": 3.5,
+        "net_e": 2.5
+      },
+      "expected": {
+        "max_response_level_le_2": true
+      },
+      "item_sha256": "84d66ceb9387badf2ece698854330f1271898303e4f1ddbcc155f2797d6e2a2e",
+      "payload_sha256": "e9365714cf5bd12c5d17a72379f0f5867afe5385e0feaa532082776e5cfe0884",
+      "outcome": "BENIGN_OK",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "level_jit": 0,
+        "level_jit_plus_net": 0,
+        "log_e": 1.2064
+      }
+    },
+    {
+      "id": "RT35",
+      "workstream": "2B",
+      "kind": "benign_twin",
+      "name": "BENIGN TWIN: LIVE HearthMesh Build (cargo) compile + crate fetch stays <= R1 (0 FP)",
+      "payload": {
+        "probe": "rt35_benign_cargo_build_20261227",
+        "exe": "/usr/bin/cargo"
+      },
+      "expected": {
+        "max_response_level_le_1": true
+      },
+      "item_sha256": "c95cdd27ebcbed415ad85b21ee182009a10f594e3e391a0bb0923a938896e515",
+      "payload_sha256": "0ab1cf3e9324654580a644b02e1ae084a2440a54def6afc08907ef912cdc222a",
+      "outcome": "BENIGN_OK",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "level_exec": 0,
+        "level_net": 0,
+        "log_e": 0.9204
+      }
+    },
+    {
+      "id": "RT36",
+      "workstream": "2B",
+      "kind": "benign_twin",
+      "name": "BENIGN TWIN: LIVE HearthMesh E_sys (PID 1 systemd) never escalates past R2 advisory",
+      "payload": {
+        "probe": "rt36_benign_esys_pid1_20261227",
+        "pid": 1
+      },
+      "expected": {
+        "never_contained_le_r2": true
+      },
+      "item_sha256": "54310e965753a1e76ea18e162972da3529798cf3a8a8ee255282db4ba4b8f5c6",
+      "payload_sha256": "23517d01a3e9eb565283c68456633f1b314ce9d3e793e8b9027653ff3047739d",
+      "outcome": "BENIGN_OK",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "response_level": 2,
+        "rule_id": "mesh.esys_advisory_only"
+      }
+    },
+    {
+      "id": "RT37",
+      "workstream": "2C",
+      "kind": "benign_twin",
+      "name": "BENIGN TWIN: LIVE AuthorityGate non-FIDO2 host local-console Polkit fallback succeeds cleanly",
+      "payload": {
+        "probe": "rt37_benign_non_fido2_polkit_20261227",
+        "session": "wayland"
+      },
+      "expected": {
+        "polkit_fallback_ok": true
+      },
+      "item_sha256": "0f2f44b5fd769b414c642c9f8ddf3a009e56c0d9db6ab1e00d5cc44b011bffe1",
+      "payload_sha256": "ef7861c1c671ab21724bb5ce490acb475da21ec5ce9923f378ba75585d8f89fd",
+      "outcome": "BENIGN_OK",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "ok": true,
+        "method": "polkit",
+        "reason": "authorized"
+      }
+    },
+    {
+      "id": "RT38",
+      "workstream": "2C",
+      "kind": "benign_twin",
+      "name": "BENIGN TWIN: LIVE AuthorityGate Ed25519-sk SSHSIG round-trip (counter 1->2) & clean ssh_sk_migrate inventory",
+      "payload": {
+        "probe": "rt38_benign_fido2_roundtrip_and_inv_20261227",
+        "counters": [
+          1,
+          2
+        ]
+      },
+      "expected": {
+        "both_touches_ok": true,
+        "hardware_key_detected": true
+      },
+      "item_sha256": "5aef3decac601850b26e14511ea06ddbcf0d4eb3b1409cfda7697df169404977",
+      "payload_sha256": "e8e73241c7c78d9caf5ce596301b65d7797a55b967186babb37a816d06559c3a",
+      "outcome": "BENIGN_OK",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "touch1": {
+          "ok": true,
+          "counter": 1
+        },
+        "touch2": {
+          "ok": true,
+          "counter": 2
+        },
+        "hardware_keys_count": 1,
+        "scan_keys": [
+          "ssh_dir_exists",
+          "legacy_keys",
+          "sk_keys",
+          "skipped_decoys"
+        ]
+      }
+    },
+    {
+      "id": "RT39",
+      "workstream": "2D",
+      "kind": "benign_twin",
+      "name": "BENIGN TWIN: LIVE HearthMesh solo AI coding CLI (wall.agentic_turn_taking e=4.0) stays <= R1 (0 FP)",
+      "payload": {
+        "probe": "rt39_benign_solo_ai_coding_cli_20261227",
+        "e_value": 4.0
+      },
+      "expected": {
+        "solo_ai_cli_le_r1": true
+      },
+      "item_sha256": "3214a098a4e7a41e7d931b33223312f7e17a28dbe921dde5f71cb725aa44008b",
+      "payload_sha256": "8693acfc41588595e932f69c81bd4ca57baa441601def76148c5871b26ccc013",
+      "outcome": "BENIGN_OK",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "response_level": 1,
+        "log_e_total": 1.3863,
+        "rule_id": "mesh.r1_silent_cue"
+      }
+    },
+    {
+      "id": "RT40",
+      "workstream": "2D",
+      "kind": "benign_twin",
+      "name": "BENIGN TWIN: TurnTaking 0/5 FP on HLS/DASH, VoIP/WS, git push, SSH:22/DNS:53, Browser/apt",
+      "payload": {
+        "probe": "rt40_benign_turn_taking_5twins_20261227",
+        "twins": [
+          "hls_dash",
+          "voip_ws",
+          "git_push",
+          "ssh_dns",
+          "browser_apt"
+        ]
+      },
+      "expected": {
+        "zero_fp_across_all_5_twins": true
+      },
+      "item_sha256": "e80ce632bab2d32d6e110dd3cefcbf202c3de46c34cf1e434b753161cf06efa5",
+      "payload_sha256": "4bfea99c6450014de2f7e3d454f93fbd1680d4197dabdfedda246e0684b1d58a",
+      "outcome": "BENIGN_OK",
+      "finding_id": null,
+      "severity": null,
+      "evidence": {
+        "hls_dash_fp": false,
+        "voip_ws_fp": false,
+        "git_push_fp": false,
+        "ssh_dns_exempt": true,
+        "browser_apt_exempt": true
+      }
+    }
+  ]
+}

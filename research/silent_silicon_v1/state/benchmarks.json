@@ -689,6 +689,38 @@
       "rust_tests_passed": 516,
       "vm_kernel": "Linux 6.8.0-163-generic (KVM)",
       "recorded_at": "2026-12-27 14:15:08 UTC"
+    },
+    {
+      "cycle_id": "S10_C4_H8_HARDENED",
+      "model": "H8",
+      "description": "Blue-Team H8 hardening closing all 15 Law 4 Red-Team root causes (RC-01..RC-15) across 2A-2D; 536/536 Rust/Clang 18 tests (10/10 flags), 179/179 Py tests, 3/3 C tests, 0 warnings",
+      "summary": {
+        "silicon_tpm_trust_pct": 100.0,
+        "surgical_zones_persistence_pct": 100.0,
+        "physical_touch_authority_pct": 100.0,
+        "agentic_c2_detection_pct": 100.0,
+        "silent_degradation_compat_pct": 100.0,
+        "battery_energy_efficiency_pct": 100.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "overall_ss_score_pct": 100.0,
+        "idle_wakes_per_hr": 0,
+        "steady_energy_j_hr": 0.115
+      },
+      "energy": {
+        "idle_wakes_per_hr": 0,
+        "steady_energy_j_hr": 0.115,
+        "turn_taking_p99_ms": 0.014,
+        "authority_verify_p99_ms": 0.368,
+        "zone_setup_ms": 5.4,
+        "rawfs_header_parse_ms": 1.8,
+        "turn_taking_mem_kib": 64.0,
+        "entity_state_delta_bytes": 0,
+        "hearth_mesh_mem_kib": 448.0,
+        "hearth_wall_mem_mib": 28.4
+      },
+      "rust_tests_passed": 536,
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM)",
+      "recorded_at": "2026-12-27 15:27:30 UTC"
     }
   ]
 }

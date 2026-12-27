@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **158** (131,620 LOC) / **140** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (142,646 LOC across 210 `.rs` files) |
+| Root Python Modules (non-test / test) | **158** (132,075 LOC) / **140** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (146,758 LOC across 210 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **116** `SEC(...)` hooks / **37** ABI static asserts |
 | Python `ctypes` FFI Bridges | **15** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **158/158** (100%) / **37.3%** / **52.1%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **158/158** (100%) / **37.5%** / **52.5%** |
 
 ## 3. Subsystem Context Graph
 
@@ -149,29 +149,29 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | :--- | :---: | :--- | :--- |
 | [`monitor.py`](../../src/monitoring/monitor.py) | **1,999** | `monitoring_response` | — |
 | [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,996** | `desktop_ux` | — |
-| [`hearth_mesh.py`](../../src/monitoring/hearth_mesh.py) | **1,983** | `monitoring_response` | — |
+| [`hearth_mesh.py`](../../src/monitoring/hearth_mesh.py) | **1,995** | `monitoring_response` | — |
+| [`hearth_immune.py`](../../src/immune/hearth_immune.py) | **1,983** | `hearth_immune` | [`handle_signal`](../../src/immune/hearth_immune.py#L1014-L1360) (347) |
 | [`guard.py`](../../src/audit_policy/guard.py) | **1,979** | `audit_policy_integrity` | — |
-| [`hearth_immune.py`](../../src/immune/hearth_immune.py) | **1,971** | `hearth_immune` | [`handle_signal`](../../src/immune/hearth_immune.py#L1002-L1348) (347) |
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | **1,962** | `bash_inspector` | — |
 | [`scanner.py`](../../src/scanning/scanner.py) | **1,920** | `scanning_engines` | — |
 | [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | **1,902** | `scanning_engines` | — |
 | [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | **1,861** | `bash_inspector` | — |
-| [`hearth_immune_persist.py`](../../src/immune/hearth_immune_persist.py) | **1,820** | `hearth_immune` | [`heal`](../../src/immune/hearth_immune_persist.py#L1448-L1761) (314) |
+| [`hearth_immune_persist.py`](../../src/immune/hearth_immune_persist.py) | **1,821** | `hearth_immune` | [`heal`](../../src/immune/hearth_immune_persist.py#L1449-L1762) (314) |
 
 ### Largest Rust Source Files (`HearthAV/core`)
 
 | Source File | LOC | Crate / Binary | Subsystem |
 | :--- | :---: | :--- | :--- |
 | [`crates/hearth-probe/src/codecs.rs`](../../core/crates/hearth-probe/src/codecs.rs) | **2,431** | `hearth-probe` | `scanning_engines` |
-| [`bins/hearthd/src/service.rs`](../../core/bins/hearthd/src/service.rs) | **2,359** | `hearthd` | `unified_core_bpf` |
+| [`crates/hearth-provenance/src/apt_anchor.rs`](../../core/crates/hearth-provenance/src/apt_anchor.rs) | **2,411** | `hearth-provenance` | `offline_boot_rescue` |
+| [`bins/hearthd/src/service.rs`](../../core/bins/hearthd/src/service.rs) | **2,366** | `hearthd` | `unified_core_bpf` |
 | [`crates/hearth-bpf/src/live.rs`](../../core/crates/hearth-bpf/src/live.rs) | **2,320** | `hearth-bpf` | `unified_core_bpf` |
 | [`crates/hearth-kernel-forensics/src/initramfs.rs`](../../core/crates/hearth-kernel-forensics/src/initramfs.rs) | **2,267** | `hearth-kernel-forensics` | `offline_boot_rescue` |
 | [`crates/hearth-probe/src/stage3/slicers.rs`](../../core/crates/hearth-probe/src/stage3/slicers.rs) | **2,167** | `hearth-probe` | `scanning_engines` |
 | [`crates/hearth-netlink/src/tests.rs`](../../core/crates/hearth-netlink/src/tests.rs) | **2,152** | `hearth-netlink` | `unified_core_bpf` |
 | [`crates/hearth-probe/src/lib.rs`](../../core/crates/hearth-probe/src/lib.rs) | **2,004** | `hearth-probe` | `scanning_engines` |
-| [`crates/hearth-probe/src/stage1/codecs_xor.rs`](../../core/crates/hearth-probe/src/stage1/codecs_xor.rs) | **1,868** | `hearth-probe` | `scanning_engines` |
-| [`crates/hearth-probe/src/stage2/rules.rs`](../../core/crates/hearth-probe/src/stage2/rules.rs) | **1,818** | `hearth-probe` | `scanning_engines` |
-| [`crates/hearth-fusion/src/mesh/mod.rs`](../../core/crates/hearth-fusion/src/mesh/mod.rs) | **1,817** | `hearth-fusion` | `unified_core_bpf` |
+| [`crates/hearth-fusion/src/mesh/mod.rs`](../../core/crates/hearth-fusion/src/mesh/mod.rs) | **1,981** | `hearth-fusion` | `unified_core_bpf` |
+| [`bins/hearthd/src/wall.rs`](../../core/bins/hearthd/src/wall.rs) | **1,936** | `hearthd` | `unified_core_bpf` |
 
 ## 7. Canonical Verification & Doc Commands
 

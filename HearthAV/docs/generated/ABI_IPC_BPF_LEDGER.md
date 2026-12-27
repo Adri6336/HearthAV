@@ -217,12 +217,12 @@ Changes to these structs must remain binary-compatible across kernel eBPF (`core
 
 | Contract Label | Assertion | Source Location |
 | :--- | :--- | :--- |
-| `reader count` | `sizeof(paths)/sizeof(*paths) == INTERPRETERS` | [`HearthAV/confinement/lsm/config.c:62`](../../confinement/lsm/config.c#L62) |
+| `reader count` | `sizeof(paths)/sizeof(*paths) == INTERPRETERS` | [`HearthAV/confinement/lsm/config.c:63`](../../confinement/lsm/config.c#L63) |
 | `btrfs layout ABI` | `sizeof(struct btrfs_layout) == 16` | [`HearthAV/confinement/lsm/gate.h:43`](../../confinement/lsm/gate.h#L43) |
 | `legacy policy ABI` | `sizeof(struct policy) == 656 && __builtin_offsetof(struct policy, grants) == 384 && __builtin_offsetof(struct policy, home_ino) == 640` | [`HearthAV/confinement/lsm/gate.h:63`](../../confinement/lsm/gate.h#L63) |
 | `binary stream ABI` | `sizeof(struct event) == 88` | [`HearthAV/confinement/sensor/event.h:28`](../../confinement/sensor/event.h#L28) |
 | `btrfs layout ABI` | `sizeof(struct btrfs_layout) == 16` | [`HearthAV/confinement/sensor/policy.h:19`](../../confinement/sensor/policy.h#L19) |
-| `component map capacity` | `sizeof(labels)/sizeof(*labels) <= 128` | [`HearthAV/confinement/sensor/sensor.c:164`](../../confinement/sensor/sensor.c#L164) |
+| `component map capacity` | `sizeof(labels)/sizeof(*labels) <= 128` | [`HearthAV/confinement/sensor/sensor.c:166`](../../confinement/sensor/sensor.c#L166) |
 | `file policy ABI` | `sizeof(struct policy)==1072 && __builtin_offsetof(struct policy,grants)==784 && __builtin_offsetof(struct policy,restorer)==1040 && __builtin_offsetof(struct policy,home_ino)==1056` | [`HearthAV/core/bpf/gate.bpf.c:57`](../../core/bpf/gate.bpf.c#L57) |
 | `reader ABI` | `sizeof(struct identity)==80 && __builtin_offsetof(struct policy,readers)==144` | [`HearthAV/core/bpf/gate.bpf.c:60`](../../core/bpf/gate.bpf.c#L60) |
 | `app endpoint ABI` | `sizeof(struct app_endpoint)==32` | [`HearthAV/core/bpf/include/app_permissions.h:10`](../../core/bpf/include/app_permissions.h#L10) |
@@ -273,7 +273,7 @@ Named `hearth-ipc` listeners and `ipc::connect` call sites in workspace sources,
 | `alerts-v2` | [hearthd L1306](../../core/bins/hearthd/src/service.rs#L1306) | [hearth-ctl L125](../../core/bins/hearth-ctl/src/main.rs#L125) |
 | `alerts-v3` | [hearthd L1307](../../core/bins/hearthd/src/service.rs#L1307) | [hearth-ctl L118](../../core/bins/hearth-ctl/src/main.rs#L118) |
 | `apps` | [hearthd L1310](../../core/bins/hearthd/src/service.rs#L1310) | [hearth-ctl L204](../../core/bins/hearth-ctl/src/main.rs#L204) |
-| `control` | [hearthd L1509](../../core/bins/hearthd/src/service.rs#L1509) | [hearth-ctl L50](../../core/bins/hearth-ctl/src/main.rs#L50), [hearth-ctl L147](../../core/bins/hearth-ctl/src/unlock.rs#L147), [hearth-contain L213](../../core/crates/hearth-contain/src/job.rs#L213) |
+| `control` | [hearthd L1509](../../core/bins/hearthd/src/service.rs#L1509) | [hearth-ctl L50](../../core/bins/hearth-ctl/src/main.rs#L50), [hearth-ctl L145](../../core/bins/hearth-ctl/src/unlock.rs#L145), [hearth-contain L213](../../core/crates/hearth-contain/src/job.rs#L213) |
 | `feed` | [hearthd L1518](../../core/bins/hearthd/src/service.rs#L1518) | [hearth-feedd L49](../../core/bins/hearth-feedd/src/main.rs#L49) |
 | `gate` | [hearthd L259](../../core/bins/hearthd/src/gate.rs#L259) | [hearthd L604](../../core/bins/hearthd/src/gate.rs#L604) |
 | `wall-cues` | [hearthd L1308](../../core/bins/hearthd/src/service.rs#L1308) | — |

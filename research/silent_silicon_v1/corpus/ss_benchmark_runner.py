@@ -826,7 +826,8 @@ def _eval_live_codebase(rust_facts: dict[str, Any]) -> dict[str, Any]:
     wall_mesh_proof = bool(rust_facts.get("wall_to_mesh_wired"))
     wall_pol_signal = "AGENTIC_TURN_TAKING" in src_wall_pol and "wall.agentic_turn_taking" in src_wall_pol
     hearthd_wall_to_mesh = (
-        "ingest_wall_decision" in src_hearthd_svc
+        "mesh_observation_for_decision" in src_hearthd_wall
+        or "ingest_wall_decision" in src_hearthd_svc
         or "ingest_wall_decision" in src_hearthd_wall
     )
     rust_mesh_ingest_wall = (

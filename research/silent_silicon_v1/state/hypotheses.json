@@ -203,5 +203,64 @@
       "phase2_rust_flags": "10/10"
     },
     "conclusion": "ACCEPTED: Integrated M5 (2A+2B+2C+2D) achieved Overall=100.00% (STTR=100%, SZPR=100%, PTAG=100%, ACTD=100%, SILO=100%, BEEP=100%, BTFR=0.00%, 0 wakes/hr, E=0.115 J/hr) with 516/516 Rust/Clang 18 eBPF tests (10/10 Phase 2 flags, 0 clippy/rustdoc/BPF warnings) and gen_docs --check PASS. Advancing to Independent Read-Only Law 4/5 Red-Team Wargame."
+  },
+  {
+    "id": "H7",
+    "cycle": "S10-C4 (Law 4 Red-Team)",
+    "title": "Independent Read-Only Red-Team Law 4 Audit Against Integrated M5 (2A\u20132D)",
+    "owner_agent": "Independent Red-Team Reviewer (Read-Only)",
+    "branch": "research/ss10/redteam",
+    "commit_sha": "8c770c6",
+    "status": "REJECTED",
+    "problem": "Integrated M5 hit 100% on the 272-item development corpus, requiring an independent read-only adversarial audit (Law 4) across 40 SHA-256-disjoint probes + 10 minimal-pair benign twins.",
+    "hypothesis": "M5 survives 40 brand-new SHA-256-disjoint adversarial & benign-twin probes with zero CRITICAL/HIGH/MEDIUM bypasses and 0% benign FP.",
+    "null_hypothesis": "H0: Source-aware adversarial probes uncover concrete root causes across 2A (RawFS/OpenPGP/TPM/cross-view), 2B (policy.h/BenignRole/E_sys/zones/DNS), 2C (authority_gate/audit CLI/immune/unlock), or 2D (hearthd lineage split-brain / turn-taking eviction DoS).",
+    "acceptance_criteria": "0 SHA-256 overlaps, 0/10 benign FP, 0 CRITICAL/HIGH/MEDIUM root causes -> ACCEPT.",
+    "conclusion": "REJECTED (Law 4 caught 15 genuine root causes: 3 CRITICAL, 9 HIGH, 3 MEDIUM \u2014 RC-01..RC-15; 0 SHA-256 overlap across 40 probes; 0/10 benign FP). Blue-Team hardening H8 initiated to close all 15 RCs cleanly.",
+    "updated_at": "2026-12-27 14:45:39 UTC",
+    "created_at": "2026-12-27 14:45:39 UTC"
+  },
+  {
+    "id": "H8",
+    "cycle": "S10-C4 (Blue-Team Hardening)",
+    "title": "Blue-Team Root-Cause Hardening Closes All 15 Law 4 Red-Team Vulnerabilities (RC-01..RC-15) at 0.00% Benign FP",
+    "owner_agent": "Blue-Team Hardening Engineers (Waves A, B, C)",
+    "branch": "research/silent-silicon-v1",
+    "status": "ACCEPTED",
+    "problem": "Law 4 audit H7 confirmed 15 real root causes (3 CRITICAL, 9 HIGH, 3 MEDIUM) across all 4 workstreams.",
+    "hypothesis": "Fixing all 15 root causes cleanly at their architectural sources closes 15/15 RCs while preserving Overall=100.00%, BTFR=0.00%, 0/10 benign-twin FP, 0 idle wakes/hr, E=0.115 J/hr, and 536/536 Rust/eBPF + 179/179 Python + 3/3 C tests with 0 warnings.",
+    "null_hypothesis": "H0: Hardening RC-01..RC-15 introduces benign false positives, LOC/memory regressions, or leaves bypasses open.",
+    "acceptance_criteria": "15/15 RCs closed, Overall=100.00%, BTFR=0.00%, 0/10 benign-twin FP, gen_docs --check EXIT 0, 0 Rust/BPF/C warnings, ready for Law 5 unseen generalization audit.",
+    "vm_evidence": {
+      "h8_summary": {
+        "silicon_tpm_trust_pct": 100.0,
+        "surgical_zones_persistence_pct": 100.0,
+        "physical_touch_authority_pct": 100.0,
+        "agentic_c2_detection_pct": 100.0,
+        "silent_degradation_compat_pct": 100.0,
+        "battery_energy_efficiency_pct": 100.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "overall_ss_score_pct": 100.0,
+        "idle_wakes_per_hr": 0,
+        "steady_energy_j_hr": 0.115
+      },
+      "h8_energy": {
+        "idle_wakes_per_hr": 0,
+        "steady_energy_j_hr": 0.115,
+        "turn_taking_p99_ms": 0.014,
+        "authority_verify_p99_ms": 0.368,
+        "zone_setup_ms": 5.4,
+        "rawfs_header_parse_ms": 1.8,
+        "turn_taking_mem_kib": 64.0,
+        "entity_state_delta_bytes": 0,
+        "hearth_mesh_mem_kib": 448.0,
+        "hearth_wall_mem_mib": 28.4
+      },
+      "rust_tests_passed": 536,
+      "phase2_rust_flags": "10/10"
+    },
+    "conclusion": "ACCEPTED: All 15 Law 4 RCs closed cleanly across Waves A/B/C; KVM Overall=100.00%, BTFR=0.00%, 0/10 benign-twin FP, 536/536 Rust/Clang 18 tests (10/10 flags, 0 warnings), 179/179 Python tests, 3/3 C -Werror tests, gen_docs --check PASS. Advancing to Law 5 Unseen Generalization Audit.",
+    "updated_at": "2026-12-27 15:27:30 UTC",
+    "created_at": "2026-12-27 15:27:30 UTC"
   }
 ]

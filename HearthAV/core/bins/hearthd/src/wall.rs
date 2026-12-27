@@ -1643,7 +1643,7 @@ mod turn_taking_mesh_bridge_tests {
         use hearth_fusion::mesh::{CueCommand, CueKind, MeshVerdict};
         use std::net::Ipv4Addr;
 
-        fn encode_event_frame(
+        struct FrameSpec {
             ts: u64,
             start: u64,
             pstart: u64,
@@ -1654,7 +1654,9 @@ mod turn_taking_mesh_bridge_tests {
             class: Class,
             uid: u32,
             remote_v4: Option<([u8; 4], u16, u8)>,
-        ) -> [u8; 128] {
+        }
+
+        fn encode_event_frame(sp: FrameSpec) -> [u8; 128] {
             let mut f = [0u8; 128];
             let put_u64 = |buf: &mut [u8; 128], off: usize, v: u64| {
                 if let Some(d) = buf.get_mut(off..off + 8) {
@@ -1666,24 +1668,24 @@ mod turn_taking_mesh_bridge_tests {
                     d.copy_from_slice(&v.to_le_bytes());
                 }
             };
-            put_u64(&mut f, 0, ts);
-            put_u64(&mut f, 8, start);
-            put_u64(&mut f, 16, pstart);
+            put_u64(&mut f, 0, sp.ts);
+            put_u64(&mut f, 8, sp.start);
+            put_u64(&mut f, 16, sp.pstart);
             put_u64(&mut f, 24, 99); // cgroup
-            put_u64(&mut f, 32, ino);
+            put_u64(&mut f, 32, sp.ino);
             put_u64(&mut f, 40, 0); // count (must be 0 for process frames)
-            put_u32(&mut f, 48, pid);
-            put_u32(&mut f, 52, ppid);
+            put_u32(&mut f, 48, sp.pid);
+            put_u32(&mut f, 52, sp.ppid);
             put_u32(&mut f, 56, 1); // dev
-            put_u32(&mut f, 60, kind as u32);
-            put_u32(&mut f, 64, class as u32);
-            put_u32(&mut f, 68, uid);
+            put_u32(&mut f, 60, sp.kind as u32);
+            put_u32(&mut f, 64, sp.class as u32);
+            put_u32(&mut f, 68, sp.uid);
             if let Some(d) = f.get_mut(72..79) {
                 d.copy_from_slice(b"python3");
             }
             put_u32(&mut f, 88, 1); // generation
             put_u32(&mut f, 96, hearth_abi::INTERPRETER); // taint_flags
-            if let Some((ip, port, proto)) = remote_v4 {
+            if let Some((ip, port, proto)) = sp.remote_v4 {
                 if let Some(d) = f.get_mut(104..108) {
                     d.copy_from_slice(&ip);
                 }
@@ -1707,42 +1709,42 @@ mod turn_taking_mesh_bridge_tests {
 
         // 1. Feed real events through real `hearth_fusion::Pipeline` -> produces Card with Graph::serial lineage
         let mut pipeline = hearth_fusion::Pipeline::default();
-        let f_exec = encode_event_frame(
-            t0,
+        let f_exec = encode_event_frame(FrameSpec {
+            ts: t0,
             start,
-            1,
-            700,
+            pstart: 1,
+            ino: 700,
             pid,
-            1,
-            Kind::Exec,
-            Class::UserExec,
+            ppid: 1,
+            kind: Kind::Exec,
+            class: Class::UserExec,
             uid,
-            None,
-        );
-        let f_cred = encode_event_frame(
-            t0 + SECOND,
+            remote_v4: None,
+        });
+        let f_cred = encode_event_frame(FrameSpec {
+            ts: t0 + SECOND,
             start,
-            1,
-            701,
+            pstart: 1,
+            ino: 701,
             pid,
-            1,
-            Kind::Open,
-            Class::Credential,
+            ppid: 1,
+            kind: Kind::Open,
+            class: Class::Credential,
             uid,
-            None,
-        );
-        let f_conn = encode_event_frame(
-            t0 + 2 * SECOND,
+            remote_v4: None,
+        });
+        let f_conn = encode_event_frame(FrameSpec {
+            ts: t0 + 2 * SECOND,
             start,
-            1,
-            0,
+            pstart: 1,
+            ino: 0,
             pid,
-            1,
-            Kind::Connect,
-            Class::Tcp,
+            ppid: 1,
+            kind: Kind::Connect,
+            class: Class::Tcp,
             uid,
-            Some(([198, 51, 100, 77], 443, 6)),
-        );
+            remote_v4: Some(([198, 51, 100, 77], 443, 6)),
+        });
         assert!(pipeline.feed(&f_exec).is_ok());
         assert!(pipeline.feed(&f_cred).is_ok());
         let cards = pipeline.feed(&f_conn).unwrap_or_default();
@@ -1862,18 +1864,18 @@ mod turn_taking_mesh_bridge_tests {
                 eng.event(&e_p);
             }
         }
-        let f_fork = encode_event_frame(
-            t0 + 4 * SECOND,
-            child_start,
-            start,
-            700,
-            child_pid,
-            pid,
-            Kind::Fork,
-            Class::Other,
+        let f_fork = encode_event_frame(FrameSpec {
+            ts: t0 + 4 * SECOND,
+            start: child_start,
+            pstart: start,
+            ino: 700,
+            pid: child_pid,
+            ppid: pid,
+            kind: Kind::Fork,
+            class: Class::Other,
             uid,
-            None,
-        );
+            remote_v4: None,
+        });
         if let Ok(e_c) = Event::parse(&f_fork) {
             wall.track_event_lineage(&e_c);
             if let Some(eng) = &mut wall.engine {

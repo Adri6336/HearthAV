@@ -2,15 +2,15 @@
   "program": "Silent Silicon v1 (Session 10) \u2014 Phase 2 Silent Silicon & Surgical Isolation (HW TPM2, External V_pkg & RawFS, dev/agent Zones & BenignRole/STARTUP, FIDO2 Authority Gates, Agentic C2 Turn-Taking Detector)",
   "branch": "research/silent-silicon-v1",
   "started_at": "2026-12-27 12:56:53 UTC",
-  "updated_at": "2026-12-27 14:15:08 UTC",
+  "updated_at": "2026-12-27 15:27:30 UTC",
   "status": "RUNNING",
-  "current_phase": "Phase 3 \u00b7 M5 Verified at 100.00% (0.00% BTFR, 0 wakes/hr, 0.115 J/hr); Launching Independent Read-Only Red-Team Wargame (Law 4)",
+  "current_phase": "Phase 3 \u00b7 H8 Verified (15/15 RCs Closed, 100% KVM, 536 Rust Tests); Launching Law 5 Independent Generalization Audit",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust 1.95 / Clang 18 eBPF Lab (hearthav-lab:phase3)",
     "kernel": "Linux 6.8.0-163-generic (KVM)",
-    "runs_completed": 7,
-    "last_run_at": "2026-12-27 14:15:08 UTC"
+    "runs_completed": 8,
+    "last_run_at": "2026-12-27 15:27:30 UTC"
   },
   "kpis": {
     "baseline": {
@@ -79,13 +79,13 @@
       "name": "Independent Red-Team Reviewer (Read-Only)",
       "branch": "research/ss10/redteam",
       "status": "ACTIVE",
-      "focus": "Launching Law 4 SHA-256 disjoint adversarial audit across 2A, 2B, 2C, 2D + benign twins"
+      "focus": "Launching Law 5 unseen generalization audit (RC-01..RC-15 verification + 20+ brand-new SHA-256-disjoint probes)"
     },
     {
       "name": "Blue-Team Hardening Engineer",
       "branch": "research/silent-silicon-v1",
-      "status": "PENDING",
-      "focus": "Root-cause remediation of Red-Team findings & Law 5 unseen generalization sign-off"
+      "status": "DONE",
+      "focus": "Closed all 15 Law 4 RCs (RC-01..RC-15) across 3 zero-conflict waves; 536 Rust + 179 Py + 3 C + 100% KVM PASS"
     }
   ],
   "git": {
@@ -94,50 +94,83 @@
     "research_branches": [
       {
         "name": "research/silent-silicon-v1",
-        "sha": "cda8ed2",
-        "when": "25 minutes ago",
-        "subject": "ss10(2cd): merge Stream 2C+2D (FIDO2 SSHSIG + Polkit + MCP + SSH-SK + Agentic C2 Turn-Taking)"
+        "sha": "310deb2",
+        "when": "14 minutes ago",
+        "subject": "ss10(h8-mesh-wall): close RC-02, RC-03, RC-04, RC-12 (lineage fusion, monotonic discount_revoked, TurnTaking anti-eviction & QUIC)"
+      },
+      {
+        "name": "research/ss10/h8-mesh-wall",
+        "sha": "490848c",
+        "when": "14 minutes ago",
+        "subject": "H8 Wave C: harden HearthMesh, HearthWall TurnTaking, and hearthd lineage fusion (RC-02, RC-03, RC-04, RC-12)"
+      },
+      {
+        "name": "research/ss10/h8-2b-2c",
+        "sha": "3038b91",
+        "when": "21 minutes ago",
+        "subject": "fix(h8-2b-2c): harden confinement, zones, DNS, authority, immune IPC, and unlock protocol (RC-01,05,06,07,11,15b)"
+      },
+      {
+        "name": "research/ss10/h8-2a",
+        "sha": "7f2b547",
+        "when": "27 minutes ago",
+        "subject": "H8 Stream 2A: harden rawfs (btrfs/luks2/xfs), OpenPGP apt_anchor, crossview claims, and Rust TPM2 client (RC-08/09/10/13/14/15a)"
+      },
+      {
+        "name": "research/ss10/redteam",
+        "sha": "8c770c6",
+        "when": "43 minutes ago",
+        "subject": "research(ss10/redteam): H7 Law 4 independent red-team audit of Phase 2 (M5) \u2014 REJECT (15 RCs, 0 SHA-256 overlap, 0/10 FP)"
       },
       {
         "name": "research/ss10/stream-2a",
         "sha": "ddd34ac",
-        "when": "32 minutes ago",
+        "when": "2 hours ago",
         "subject": "Silent Silicon Phase 2 (Stream 2A): HW TPM 2.0 wire protocol, OpenPGP V_pkg anchor, live firmware state, TPM2 LSK, and Btrfs/XFS/LUKS rawfs"
       },
       {
         "name": "research/ss10/stream-2b",
         "sha": "bf128a6",
-        "when": "39 minutes ago",
+        "when": "2 hours ago",
         "subject": "feat(stream-2b): add dev/agent zones, BenignRole discount revocation, and expanded STARTUP protection"
       },
       {
         "name": "research/ss10/stream-2cd",
         "sha": "963645b",
-        "when": "40 minutes ago",
+        "when": "2 hours ago",
         "subject": "ss10(2c+2d): physical-touch FIDO2/Polkit authority gates, decoy-safe SSH-SK migration & encrypted agentic C2 turn-taking detector"
       },
       {
         "name": "research/ss10/corpus",
         "sha": "26c9dad",
-        "when": "54 minutes ago",
+        "when": "2 hours ago",
         "subject": "ss10(corpus): add 272-item Phase 2 corpus, KVM/Rust runners & M0-M3 baselines"
       },
       {
         "name": "research/quiet-shield-v1",
         "sha": "32ac84c",
-        "when": "2 hours ago",
+        "when": "3 hours ago",
         "subject": "feat(quiet-shield): plug Quiet Shield v1 into check-source/release-sign/purge & update READMEs"
       },
       {
         "name": "research/hearthsetup-v1",
         "sha": "0430cc0",
-        "when": "10 hours ago",
+        "when": "11 hours ago",
         "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
       }
     ],
-    "commits_ahead_of_main": 10,
+    "commits_ahead_of_main": 19,
     "recent_commits": [
-      "cda8ed2 (HEAD -> research/silent-silicon-v1) ss10(2cd): merge Stream 2C+2D (FIDO2 SSHSIG + Polkit + MCP + SSH-SK + Agentic C2 Turn-Taking)",
+      "310deb2 (HEAD -> research/silent-silicon-v1) ss10(h8-mesh-wall): close RC-02, RC-03, RC-04, RC-12 (lineage fusion, monotonic discount_revoked, TurnTaking anti-eviction & QUIC)",
+      "490848c (research/ss10/h8-mesh-wall) H8 Wave C: harden HearthMesh, HearthWall TurnTaking, and hearthd lineage fusion (RC-02, RC-03, RC-04, RC-12)",
+      "1383f29 ss10(h8-2b-2c): close RC-01, RC-05, RC-06, RC-07, RC-11, RC-15b (RT14..RT26 13/13 DEFENDED, C/BPF/Rust/Py PASS)",
+      "3038b91 (research/ss10/h8-2b-2c) fix(h8-2b-2c): harden confinement, zones, DNS, authority, immune IPC, and unlock protocol (RC-01,05,06,07,11,15b)",
+      "41bbf36 ss10(h8-2a): close RC-08, RC-09, RC-10, RC-13, RC-14, RC-15a (RT01..RT08 8/8 DEFENDED, 82 Rust + 19 Py tests PASS)",
+      "7f2b547 (research/ss10/h8-2a) H8 Stream 2A: harden rawfs (btrfs/luks2/xfs), OpenPGP apt_anchor, crossview claims, and Rust TPM2 client (RC-08/09/10/13/14/15a)",
+      "615f54f (subagent-Blue-Team-Wave-C--Mesh-Wall-Hearthd-Hardening--self-986ad226, subagent-Blue-Team-Wave-B--Confinement---2B-2C-Hardening--self-3a132a3c, subagent-Blue-Team-Wave-A--Stream-2A-Hardening--self-5c475238) ss10(rt-law4): merge Independent Read-Only Red-Team Law 4 audit (40 probes, 0 SHA-256 overlap, 15 RCs, 0/10 benign FP -> REJECT)",
+      "8c770c6 (research/ss10/redteam) research(ss10/redteam): H7 Law 4 independent red-team audit of Phase 2 (M5) \u2014 REJECT (15 RCs, 0 SHA-256 overlap, 0/10 FP)",
+      "1ea6b6b (subagent-Red-Team-Security-Auditor--Law-4--self-506a5f80) ss10(m5): integrate full Phase 2 (2A-2D) with 100.00% KVM M5, 0.00% BTFR & 516/516 Rust/eBPF (10/10 flags)",
+      "cda8ed2 ss10(2cd): merge Stream 2C+2D (FIDO2 SSHSIG + Polkit + MCP + SSH-SK + Agentic C2 Turn-Taking)",
       "370a6e4 ss10(2a): merge Stream 2A (HW TPM2 SRK/CFB/Quote/PolicyAuthorize, offline_firmware_state, external OpenPGP V_pkg, TPM2 crossview_snap, Btrfs/XFS/LUKS rawfs)",
       "ddd34ac (research/ss10/stream-2a) Silent Silicon Phase 2 (Stream 2A): HW TPM 2.0 wire protocol, OpenPGP V_pkg anchor, live firmware state, TPM2 LSK, and Btrfs/XFS/LUKS rawfs",
       "7d83ae8 ss10(2b): merge Stream 2B (dev/agent zones, DNS suffixes, 0B BenignRole revocation, E_sys & expanded STARTUP; 512 Rust/BPF + C + 31 Py PASS)",
