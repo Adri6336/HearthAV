@@ -36,7 +36,7 @@ fn watch(fd: BorrowedFd<'_>) -> libc::pollfd {
 }
 
 fn wait(fds: &mut [libc::pollfd], timeout: Duration) -> io::Result<()> {
-    let millis = timeout.as_nanos().div_ceil(1_000_000).min(1000) as i32;
+    let millis = timeout.as_nanos().div_ceil(1_000_000).min(15_000) as i32;
     // SAFETY: all descriptors are borrowed from live objects for this call.
     // The kernel only updates revents in this contiguous pollfd array.
     if unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, millis) } < 0 {

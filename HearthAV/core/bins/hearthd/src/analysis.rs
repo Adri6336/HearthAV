@@ -319,6 +319,7 @@ mod tests {
             shadow_count: 0,
             latest: None,
             rows: VecDeque::new(),
+            urgent_push: false,
         };
         fs::remove_dir(dir)?;
         let mut host = Host {
@@ -345,6 +346,7 @@ mod tests {
             staged: None,
             shadow_until: None,
             protected_siblings: BTreeMap::new(),
+            mesh_quarantines: mesh_orch::MeshQuarantines::default(),
         };
         // A dash causes deterministic Ledger::add rejection without filling a disk.
         report(&mut host, 1000, "test.write-failed");

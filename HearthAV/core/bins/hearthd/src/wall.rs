@@ -1460,6 +1460,7 @@ impl Host {
         &mut self,
         samples: Vec<XdpSample>,
         limiter: &mut LedgerLimiter,
+        mesh: &mut hearth_fusion::mesh::MeshEngine,
     ) -> Result<bool> {
         if samples.is_empty() || self.wall.inbound.is_none() {
             return Ok(false);
@@ -1523,6 +1524,12 @@ impl Host {
             }
             let applied = enforcement.applied_level();
             let notice = enforcement.notice();
+            if verdict.level >= Level::Observe {
+                let peer_hash = mesh_orch::keyed_peer_hash(ev.remote);
+                let xdp_e = (f64::from(verdict.score) / 10.0).clamp(3.0, 5.4);
+                let cause_key = (ev.ts / SECOND) ^ peer_hash.rotate_left(7);
+                let _ = mesh.ingest_xdp_verdict(peer_hash, ev.ts, xdp_e, cause_key);
+            }
             let record = json!({
                 "uid": 0,
                 "pid": 0,
