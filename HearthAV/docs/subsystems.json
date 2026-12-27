@@ -332,6 +332,7 @@
         "deception_decoys",
         "deception_evidence",
         "hearth_mesh",
+        "hearth_mesh_bridge",
         "hearth_mesh_rules",
         "intake",
         "intake_policy",

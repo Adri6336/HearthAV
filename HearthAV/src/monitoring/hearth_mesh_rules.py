@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Pure Layer-1 rules, catalogs, config validator, and privacy redactor for HearthMesh v1.
+"""Pure Layer-1 rules, catalogs, config validator, and privacy redactor for HearthMesh v2.
 
 Zero GTK, zero network I/O, zero reverse imports. Maintains 100% rule, cue,
 role, and threshold catalog parity with the zero-unsafe Rust core (`hearth-fusion::mesh`).
@@ -12,6 +12,7 @@ import math
 import os
 from pathlib import Path
 import stat
+import time
 from typing import Any
 
 # Canonical orthogonal observation planes (100% parity with Rust Plane::ALL)
@@ -177,22 +178,91 @@ CUE_TOKEN_COST: dict[str, float] = {
     CUE_DEEP_PROBE: 1.50,
 }
 
-# Constants shared 1:1 with Rust hearth-fusion::mesh
+# Constants shared 1:1 with Rust hearth-fusion::mesh (HearthMesh v2)
+FIXED_MEMORY_BUDGET_BYTES: int = 655_360
+MAX_CLUSTER_HOT: int = 64
+MAX_CLUSTER_COLD: int = 64
+MAX_CLUSTER_RECORDS: int = 16
+MAX_CLUSTER_CONTRIB_PER_PID: float = 2.0
+CLUSTER_TTL_NS: int = 300_000_000_000
+CLUSTER_HIGH_SALIENCE_TACTICS: frozenset[str] = frozenset({
+    TAC_CREDENTIAL,
+    TAC_PERSISTENCE,
+    TAC_DEFENSE_EVASION,
+    TAC_EXFIL_C2,
+    TAC_IMPACT,
+})
+TAINT_MEMFD: int = 1 << 0
+TAINT_DOWNLOAD: int = 1 << 1
+TAINT_AGENT: int = 1 << 2
+TAINT_IO_URING: int = 1 << 3
+TAINT_HIGH_RISK: int = TAINT_MEMFD | TAINT_DOWNLOAD | TAINT_AGENT
+CHECKPOINT_MAX_BYTES: int = 32_768
+CHECKPOINT_VERSION: int = 2
+CHECKPOINT_MAGIC: bytes = b"HMESHV2\0"
+BETA_FWD: float = 0.30
+BETA_REV: float = 0.08
+W_NULL: float = 0.02
+W_AVG: float = 0.04
+W_PAIR: float = 0.04
+W_PROD: float = 0.70
+COHERENT_PAIRS: tuple[tuple[str, str], ...] = (
+    (PLANE_NETWORK, PLANE_KERNEL),
+    (PLANE_MEMORY, PLANE_NETWORK),
+    (PLANE_INTENT, PLANE_KERNEL),
+    (PLANE_STATIC, PLANE_NETWORK),
+    (PLANE_DECEPTION, PLANE_KERNEL),
+    (PLANE_KERNEL, PLANE_IMMUNE),
+)
+FORWARD_TACTIC_PAIRS: dict[str, frozenset[str]] = {
+    TAC_RECON: frozenset({TAC_CREDENTIAL, TAC_INITIAL_ACCESS, TAC_LATERAL, TAC_EXFIL_C2}),
+    TAC_INITIAL_ACCESS: frozenset({TAC_EXECUTION, TAC_DEFENSE_EVASION, TAC_CREDENTIAL, TAC_PERSISTENCE}),
+    TAC_EXECUTION: frozenset({TAC_DEFENSE_EVASION, TAC_CREDENTIAL, TAC_PERSISTENCE, TAC_PRIV_ESC, TAC_IMPACT}),
+    TAC_PRIV_ESC: frozenset({TAC_DEFENSE_EVASION, TAC_CREDENTIAL, TAC_PERSISTENCE, TAC_IMPACT}),
+    TAC_DEFENSE_EVASION: frozenset({TAC_PERSISTENCE, TAC_CREDENTIAL, TAC_EXFIL_C2, TAC_IMPACT}),
+    TAC_CREDENTIAL: frozenset({TAC_EXFIL_C2, TAC_LATERAL, TAC_PERSISTENCE}),
+    TAC_PERSISTENCE: frozenset({TAC_EXFIL_C2, TAC_IMPACT, TAC_LATERAL}),
+}
+CALIBRATOR_MAX_SLOTS: int = 32
+CALIBRATOR_MIN: float = 0.85
+CALIBRATOR_MAX: float = 1.15
+CONFUSED_DEPUTY_ROLES: frozenset[str] = frozenset({"ide", "build", "browser", "container"})
+ORDERED_PLANES: tuple[str, ...] = (
+    PLANE_STATIC,
+    PLANE_KERNEL,
+    PLANE_MEMORY,
+    PLANE_NETWORK,
+    PLANE_DECEPTION,
+    PLANE_INTENT,
+    PLANE_IMMUNE,
+    PLANE_INTEGRITY,
+)
+CUE_TARGET_PLANE: dict[str, str] = {
+    CUE_MEM_INSPECT: PLANE_MEMORY,
+    CUE_PROBE_SCAN: PLANE_STATIC,
+    CUE_DEEP_PROBE: PLANE_STATIC,
+    CUE_WALL_EGRESS_SCRUTINY: PLANE_NETWORK,
+    CUE_WALL_EGRESS_HOLD: PLANE_NETWORK,
+    CUE_WALL_WATCH_IOC: PLANE_NETWORK,
+    CUE_IMMUNE_PRE_SHADOW: PLANE_IMMUNE,
+    CUE_DECEPTION_ARM_LURE: PLANE_DECEPTION,
+}
 TAU_FAST_SECS: float = 120.0
 TAU_SLOW_SECS: float = 86_400.0
 PER_PLANE_LOG_CAP: float = 2.15
 MAX_PLANE_E: float = 50.0
 CAUSE_RING_SLOTS: int = 16
 MAX_SLOTS_PER_PLANE: int = 6
-R1_LOG_THRESH: float = 1.35
-R2_LOG_THRESH: float = 2.45
-R3_LOG_THRESH: float = 3.65
-R4_LOG_THRESH: float = 5.40
-R1_LOG_THRESH_STRICT: float = 1.15
-R2_LOG_THRESH_STRICT: float = 2.10
-R3_LOG_THRESH_STRICT: float = 3.15
-R4_LOG_THRESH_STRICT: float = 4.80
+R1_LOG_THRESH: float = 1.05
+R2_LOG_THRESH: float = 1.95
+R3_LOG_THRESH: float = 2.65
+R4_LOG_THRESH: float = 3.95
+R1_LOG_THRESH_STRICT: float = 0.90
+R2_LOG_THRESH_STRICT: float = 1.70
+R3_LOG_THRESH_STRICT: float = 2.30
+R4_LOG_THRESH_STRICT: float = 3.45
 HOP_ATTENUATION: float = 0.78
+HOP_ATTENUATION_TAINTED: float = 0.90
 COALESCE_WINDOW_NS: int = 25_000_000
 ENTITY_CUE_COOLDOWN_NS: int = 10_000_000_000
 GLOBAL_FREEZE_COOLDOWN_NS: int = 60_000_000_000
@@ -331,6 +401,23 @@ class MeshObservation:
     cue_nonce: int = 0
     independent_physical: bool = True
     telemetry_loss: bool = False
+    epistemic_u: float = -1.0
+    delta_u_exp: float = -1.0
+    dissonance: float = 0.0
+    session_key: int = 0
+    taint_flags: int = 0
+    out_of_envelope: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class PowerTelemetry:
+    """Sanitized power, battery SoC, thermal, and C0-piggyback telemetry."""
+
+    on_ac: bool = True
+    soc_frac: float = 1.0
+    cpu_temp_c: float = 45.0
+    nvme_temp_c: float = 38.0
+    c0_piggyback: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -769,11 +856,284 @@ def sanitize_alert_role(benign_role: str, exe: str, pid: int, read_proc_exe_fn: 
     return role
 
 
-def _mesh_voi_lambda(power: str, strict_mode: bool) -> float:
-    """Return VoI energy price lambda matching Rust `hearth-fusion::mesh::voi`."""
-    if power == "battery":
-        return 0.40 if strict_mode else 0.55
-    return 0.18 if strict_mode else 0.25
+def mesh_boottime_ns() -> int:
+    """Return CLOCK_BOOTTIME nanoseconds (survives suspend/resume) for HearthMesh v2."""
+    return time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+
+
+def sanitize_unit_opt(value: Any) -> float:
+    """Clamp optional unit interval float to [0.0, 1.0]; return -1.0 when unset or non-finite."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return -1.0
+    fv = float(value)
+    if not math.isfinite(fv) or fv < 0.0:
+        return -1.0
+    return min(fv, 1.0)
+
+
+def sanitize_unit(value: Any, default: float = 0.0) -> float:
+    """Clamp float to [0.0, 1.0]; return `default` when non-finite or invalid."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return default
+    fv = float(value)
+    if not math.isfinite(fv):
+        return default
+    return min(max(fv, 0.0), 1.0)
+
+
+def _sanitize_temp(value: Any, default: float) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return default
+    fv = float(value)
+    if not math.isfinite(fv) or fv < -20.0 or fv > 150.0:
+        return default
+    return fv
+
+
+def is_forward_tactic_pair(prev_tactic: str, new_tactic: str) -> bool:
+    """Return True iff `(prev_tactic -> new_tactic)` follows a forward kill-chain edge."""
+    return new_tactic in FORWARD_TACTIC_PAIRS.get(prev_tactic, ())
+
+
+def hop_attenuation_for_taint(taint_flags: int) -> float:
+    """Return taint-conditioned causal hop attenuation matching DESIGN_CONTRACT.md."""
+    flags = sanitize_u64(taint_flags, maximum=0xFFFF_FFFF)
+    return HOP_ATTENUATION_TAINTED if (flags & TAINT_HIGH_RISK) != 0 else HOP_ATTENUATION
+
+
+def convex_mixture_log_e(
+    plane_e: dict[str, float],
+    *,
+    exempt_planes: frozenset[str] = frozenset(),
+) -> float:
+    """Compute exact log-sum-exp convex subset mixture across all 8 orthogonal planes.
+
+    W_NULL=0.02, W_AVG=0.04, W_PAIR=0.04*6 (0.24), W_PROD=0.70 (exact sum 1.00).
+    Strictly preserves Ville's anytime-valid inequality under H_0 (E[e_p] <= 1).
+    """
+    cap_e = math.exp(PER_PLANE_LOG_CAP)
+    eff: dict[str, float] = {}
+    for p_name in ORDERED_PLANES:
+        raw = plane_e.get(p_name, 1.0)
+        if not isinstance(raw, (int, float)) or isinstance(raw, bool) or not math.isfinite(raw) or raw < 1.0:
+            raw = 1.0
+        eff[p_name] = float(raw) if p_name in exempt_planes else min(float(raw), cap_e)
+
+    log_terms = [math.log(W_NULL)]
+    avg_e = sum(eff.values()) / len(ORDERED_PLANES)
+    log_terms.append(math.log(W_AVG) + math.log(max(avg_e, 1.0)))
+    for pa, pb in COHERENT_PAIRS:
+        log_terms.append(math.log(W_PAIR) + math.log(eff[pa]) + math.log(eff[pb]))
+    log_prod = 0.0
+    for val in eff.values():
+        log_prod += math.log(val)
+    log_terms.append(math.log(W_PROD) + log_prod)
+    max_t = max(log_terms)
+    return max_t + math.log(sum(math.exp(t - max_t) for t in log_terms))
+
+
+_POWER_CACHE_LOCK: tuple[float, PowerTelemetry] | None = None
+
+
+def read_power_telemetry(
+    power_supply_root: Path | None = None,
+    thermal_root: Path | None = None,
+    nvme_root: Path | None = None,
+    *,
+    c0_piggyback: bool = False,
+    now_s: float | None = None,
+    min_interval_s: float = 60.0,
+) -> PowerTelemetry:
+    """Opportunistic, hardened stdlib sysfs reader cached >= 60 s (zero poll timers)."""
+    global _POWER_CACHE_LOCK
+    custom_roots = power_supply_root is not None or thermal_root is not None or nvme_root is not None
+    ts = time.clock_gettime(time.CLOCK_BOOTTIME) if now_s is None else float(now_s)
+    if not custom_roots and _POWER_CACHE_LOCK is not None:
+        cached_at, cached = _POWER_CACHE_LOCK
+        if 0.0 <= ts - cached_at < max(60.0, min_interval_s):
+            if cached.c0_piggyback == bool(c0_piggyback):
+                return cached
+            return PowerTelemetry(
+                on_ac=cached.on_ac,
+                soc_frac=cached.soc_frac,
+                cpu_temp_c=cached.cpu_temp_c,
+                nvme_temp_c=cached.nvme_temp_c,
+                c0_piggyback=bool(c0_piggyback),
+            )
+
+    ps_root = power_supply_root if power_supply_root is not None else Path("/sys/class/power_supply")
+    on_ac = True
+    soc_frac = 1.0
+    try:
+        entries = sorted(os.scandir(ps_root), key=lambda e: e.name)
+    except OSError:
+        entries = []
+        on_ac = False
+        soc_frac = 0.80
+    saw_sys_bat = False
+    any_discharging = False
+    any_charging = False
+    ac_online = False
+    bat_caps: list[float] = []
+    for entry in entries[:32]:
+        base = ps_root / entry.name
+        if _read_sysfs_bounded(base / "scope") == "device":
+            continue
+        ptype = _read_sysfs_bounded(base / "type")
+        if ptype in _AC_TYPES and _read_sysfs_bounded(base / "online") == "1":
+            ac_online = True
+        elif ptype == "battery":
+            saw_sys_bat = True
+            bstatus = _read_sysfs_bounded(base / "status")
+            if bstatus == "discharging":
+                any_discharging = True
+            elif bstatus == "charging":
+                any_charging = True
+            cap_raw = _read_sysfs_bounded(base / "capacity")
+            if cap_raw.isdigit():
+                bat_caps.append(min(max(int(cap_raw) / 100.0, 0.0), 1.0))
+    if ac_online or (not saw_sys_bat and entries):
+        on_ac = True
+    elif any_charging and not any_discharging:
+        on_ac = True
+    elif saw_sys_bat:
+        on_ac = False
+    if bat_caps:
+        soc_frac = sum(bat_caps) / len(bat_caps)
+    else:
+        soc_frac = 1.0 if on_ac else 0.80
+
+    cpu_temp = 45.0
+    t_root = thermal_root if thermal_root is not None else Path("/sys/class/thermal")
+    try:
+        t_entries = sorted(os.scandir(t_root), key=lambda e: e.name)
+    except OSError:
+        t_entries = []
+    cpu_candidates: list[float] = []
+    for entry in t_entries[:32]:
+        if not entry.name.startswith("thermal_zone"):
+            continue
+        base = t_root / entry.name
+        ztype = _read_sysfs_bounded(base / "type")
+        raw_t = _read_sysfs_bounded(base / "temp")
+        if not raw_t.lstrip("-").isdigit():
+            continue
+        temp_c = int(raw_t) / 1000.0
+        if 0.0 <= temp_c <= 130.0 and any(k in ztype for k in ("x86_pkg", "cpu", "tctl", "core", "acpitz")):
+            cpu_candidates.append(temp_c)
+    if cpu_candidates:
+        cpu_temp = max(cpu_candidates)
+
+    nvme_temp = 38.0
+    n_root = nvme_root if nvme_root is not None else Path("/sys/class/hwmon")
+    try:
+        n_entries = sorted(os.scandir(n_root), key=lambda e: e.name)
+    except OSError:
+        n_entries = []
+    nvme_candidates: list[float] = []
+    for entry in n_entries[:32]:
+        base = n_root / entry.name
+        if "nvme" not in _read_sysfs_bounded(base / "name"):
+            continue
+        raw_t = _read_sysfs_bounded(base / "temp1_input")
+        if not raw_t.lstrip("-").isdigit():
+            continue
+        temp_c = int(raw_t) / 1000.0
+        if 0.0 <= temp_c <= 110.0:
+            nvme_candidates.append(temp_c)
+    if nvme_candidates:
+        nvme_temp = max(nvme_candidates)
+
+    snap = PowerTelemetry(
+        on_ac=on_ac,
+        soc_frac=soc_frac,
+        cpu_temp_c=cpu_temp,
+        nvme_temp_c=nvme_temp,
+        c0_piggyback=bool(c0_piggyback),
+    )
+    if not custom_roots:
+        _POWER_CACHE_LOCK = (ts, snap)
+    return snap
+
+
+def shadow_price_lambda(
+    telemetry: PowerTelemetry | None = None,
+    *,
+    power: str = "battery",
+    strict_mode: bool = False,
+) -> float:
+    """Compute smooth thermal/SoC/C0-piggyback shadow price lambda_eff (DESIGN_CONTRACT §5.1)."""
+    if telemetry is None:
+        on_ac = power == "ac"
+        soc = 1.0 if on_ac else 0.80
+        cpu_t, nvme_t, piggy = 45.0, 38.0, False
+    else:
+        on_ac = bool(telemetry.on_ac)
+        soc = sanitize_unit(telemetry.soc_frac, 1.0 if on_ac else 0.80)
+        cpu_t = _sanitize_temp(telemetry.cpu_temp_c, 45.0)
+        nvme_t = _sanitize_temp(telemetry.nvme_temp_c, 38.0)
+        piggy = bool(telemetry.c0_piggyback)
+    if on_ac:
+        lam = 0.14 if strict_mode else 0.18
+    else:
+        lam = (0.28 if strict_mode else 0.35) + 0.65 * ((1.0 - soc) ** 2)
+    cpu_over = max(0.0, (cpu_t - (85.0 if on_ac else 75.0)) / 10.0)
+    nvme_over = max(0.0, (nvme_t - (68.0 if on_ac else 60.0)) / 10.0)
+    lam += min(0.60, 0.30 * cpu_over + 0.30 * nvme_over)
+    return lam * (0.20 if piggy else 1.00)
+
+
+def cue_mi_factor(cue_kind: str, tactic: str = "", plane: str = "") -> float:
+    """Return sensor-tactic mutual information factor (1.0..1.6) matching DESIGN_CONTRACT §5.2."""
+    if cue_kind == CUE_DEEP_PROBE:
+        return 1.55
+    if cue_kind == CUE_MEM_INSPECT:
+        return 1.35 if plane in (PLANE_NETWORK, PLANE_KERNEL, PLANE_STATIC, PLANE_DECEPTION) else 1.10
+    if cue_kind == CUE_WALL_EGRESS_SCRUTINY:
+        return 1.30 if tactic in (TAC_CREDENTIAL, TAC_EXFIL_C2) else 1.10
+    if cue_kind == CUE_IMMUNE_PRE_SHADOW:
+        return 1.45 if (tactic in (TAC_IMPACT, TAC_DEFENSE_EVASION) or plane == PLANE_DECEPTION) else 1.10
+    return 1.10
+
+
+def compute_evsi_cue(
+    cue_kind: str,
+    log_e: float,
+    e_value: float,
+    *,
+    epistemic_u: float = -1.0,
+    delta_u_exp: float = -1.0,
+    dissonance: float = 0.0,
+    tactic: str = "",
+    plane: str = "",
+    active_planes: frozenset[str] | set[str] | tuple[str, ...] = (),
+    power: str = "battery",
+    strict_mode: bool = False,
+    telemetry: PowerTelemetry | None = None,
+) -> float:
+    """Compute exact EVSI-Cue v2 net score across all 9 cues (DESIGN_CONTRACT §5.2)."""
+    if (
+        isinstance(log_e, bool)
+        or not isinstance(log_e, (int, float))
+        or not math.isfinite(log_e)
+    ):
+        return -1.0
+    ev = sanitize_e_value(e_value)
+    l_star = R3_LOG_THRESH_STRICT if strict_mode else R3_LOG_THRESH
+    x = max(-60.0, min(60.0, float(log_e) - l_star))
+    p = 1.0 / (1.0 + math.exp(-x))
+    u_opt = sanitize_unit_opt(epistemic_u)
+    u_eff = u_opt if u_opt >= 0.0 else (0.65 if 1.5 <= ev < 5.0 else 0.25)
+    du_opt = sanitize_unit_opt(delta_u_exp)
+    du_eff = du_opt if du_opt >= 0.0 else min(max(u_eff * 0.85, 0.05), 1.0)
+    diss = sanitize_unit(dissonance, 0.0)
+    u_gap = 4.0 * p * (1.0 - p) + 1.40 * u_eff + 0.80 * diss
+    target_plane = CUE_TARGET_PLANE.get(cue_kind, "")
+    novelty = 1.0 if ((not target_plane) or (target_plane not in active_planes) or diss > 0.35) else 0.15
+    mi = cue_mi_factor(cue_kind, tactic, plane)
+    lam_eff = shadow_price_lambda(telemetry, power=power, strict_mode=strict_mode)
+    cost = CUE_ENERGY_COST.get(cue_kind, 1.0)
+    return (u_gap * du_eff * novelty * mi) - lam_eff * cost
 
 
 def compute_deep_probe_voi(
@@ -783,22 +1143,30 @@ def compute_deep_probe_voi(
     power: str = "battery",
     strict_mode: bool = False,
     gamma: float = 1.60,
+    *,
+    dissonance: float = 0.0,
+    telemetry: PowerTelemetry | None = None,
+    active_static: bool = False,
 ) -> float:
-    """Compute net Value-of-Information for escalating a file to HearthProbe Deep v1.
-
-    Parity formula with Rust `VoiGovernor::try_emit_deep_cue`:
-        (max(0, log_e) + gamma * clamp(u_fast, 0, 1)) * clamp(delta_u_exp, 0, 1) - lambda * 4.50
-    """
-    le = float(log_e) if isinstance(log_e, (int, float)) and not isinstance(log_e, bool) and math.isfinite(log_e) else 0.0
-    uf = float(u_fast) if isinstance(u_fast, (int, float)) and not isinstance(u_fast, bool) and math.isfinite(u_fast) else 0.0
-    du = float(delta_u_exp) if isinstance(delta_u_exp, (int, float)) and not isinstance(delta_u_exp, bool) and math.isfinite(delta_u_exp) else 0.0
-    gm = float(gamma) if isinstance(gamma, (int, float)) and not isinstance(gamma, bool) and math.isfinite(gamma) else 1.60
-    le_pos = max(0.0, le)
-    uf_c = min(max(uf, 0.0), 1.0)
-    du_c = min(max(du, 0.0), 1.0)
-    gm_c = max(0.0, gm)
-    lam = _mesh_voi_lambda(power, bool(strict_mode))
-    return (le_pos + gm_c * uf_c) * du_c - lam * CUE_ENERGY_COST[CUE_DEEP_PROBE]
+    """Compute EVSI-Cue v2 net score for escalating a file to HearthProbe Deep v1."""
+    del gamma
+    for val in (log_e, u_fast, delta_u_exp):
+        if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
+            return -1.0
+    active = (PLANE_STATIC,) if active_static else ()
+    return compute_evsi_cue(
+        CUE_DEEP_PROBE,
+        float(log_e),
+        math.exp(min(max(float(log_e), 0.0), 6.0)),
+        epistemic_u=float(u_fast),
+        delta_u_exp=float(delta_u_exp),
+        dissonance=dissonance,
+        plane=PLANE_STATIC,
+        active_planes=active,
+        power=power,
+        strict_mode=strict_mode,
+        telemetry=telemetry,
+    )
 
 
 def should_emit_deep_probe(
@@ -808,35 +1176,54 @@ def should_emit_deep_probe(
     delta_u_exp: float,
     power: str,
     strict_mode: bool,
+    *,
+    telemetry: PowerTelemetry | None = None,
+    active_planes: frozenset[str] | set[str] | tuple[str, ...] = (),
 ) -> bool:
-    """Return True when a static/grey-zone observation justifies a DeepProbe VoI escalation."""
+    """Return True when a static/grey-zone observation justifies a DeepProbe EVSI escalation."""
     if obs is None or not getattr(obs, "independent_physical", True):
         return False
     plane = getattr(obs, "plane", "")
     e_val = sanitize_e_value(getattr(obs, "e_value", 1.0))
     artifact_ino = sanitize_u64(getattr(obs, "artifact_ino", 0))
+    obs_u = sanitize_unit_opt(getattr(obs, "epistemic_u", -1.0))
+    obs_du = sanitize_unit_opt(getattr(obs, "delta_u_exp", -1.0))
+    obs_diss = sanitize_unit(getattr(obs, "dissonance", 0.0), 0.0)
+    eff_u = obs_u if obs_u >= 0.0 else u_fast
+    eff_du = obs_du if obs_du >= 0.0 else delta_u_exp
     is_grey_static = plane == PLANE_STATIC and 1.0 <= e_val < 5.0
-    is_uncertain_artifact = artifact_ino > 0 and isinstance(u_fast, (int, float)) and not isinstance(u_fast, bool) and math.isfinite(u_fast) and u_fast > 0.0
+    is_uncertain_artifact = (
+        artifact_ino > 0
+        and isinstance(eff_u, (int, float))
+        and not isinstance(eff_u, bool)
+        and math.isfinite(eff_u)
+        and eff_u > 0.0
+    )
     if not (is_grey_static or is_uncertain_artifact):
         return False
-    return compute_deep_probe_voi(log_e, u_fast, delta_u_exp, power=power, strict_mode=strict_mode) > 0.0
+    return compute_evsi_cue(
+        CUE_DEEP_PROBE,
+        log_e,
+        e_val,
+        epistemic_u=eff_u,
+        delta_u_exp=eff_du,
+        dissonance=obs_diss,
+        tactic=str(getattr(obs, "tactic", "")),
+        plane=str(plane),
+        active_planes=active_planes,
+        power=power,
+        strict_mode=strict_mode,
+        telemetry=telemetry,
+    ) > 0.0
 
 
 def execute_deep_probe_cue(monitor: Any, target_pid: int) -> None:
-    """Defensively execute a `cue.deep_probe` escalation for `target_pid` without blocking.
+    """Defensively submit a `cue.deep_probe` escalation via bounded monitor worker (no raw thread storm).
 
     Pins `/proc/<pid>/exe`, skips `(deleted)`/missing/non-regular executables, and safely
-    no-ops when `hearthprobe_deep` is not installed yet.
+    no-ops when `hearthprobe_deep` or `monitor.submit_deep_probe` is unavailable.
     """
     if isinstance(target_pid, bool) or not isinstance(target_pid, int) or target_pid <= 1:
-        return
-    try:
-        import importlib
-        deep_mod = importlib.import_module("hearthprobe_deep")
-        deep_probe_file = getattr(deep_mod, "deep_probe_file", None)
-    except ImportError:
-        return
-    if not callable(deep_probe_file):
         return
     try:
         proc_exe = os.readlink(f"/proc/{target_pid}/exe")
@@ -845,34 +1232,41 @@ def execute_deep_probe_cue(monitor: Any, target_pid: int) -> None:
     if not proc_exe or "\x00" in proc_exe or proc_exe.endswith(" (deleted)"):
         return
     try:
-        st = os.stat(proc_exe)
+        st = os.lstat(proc_exe)
     except OSError:
         return
     if not stat.S_ISREG(st.st_mode):
         return
     target = Path(proc_exe)
-    cb = getattr(monitor, "on_deep_probe_result", None)
-
-    def _run() -> None:
-        try:
-            verdict = deep_probe_file(target)
-        except (OSError, ValueError, RuntimeError, TypeError):
-            return
-        if callable(cb):
-            try:
-                cb(target_pid, target, verdict)
-            except (OSError, ValueError, RuntimeError, TypeError):
-                pass
-
     submit_deep = getattr(monitor, "submit_deep_probe", None)
     if callable(submit_deep):
         try:
-            submit_deep(_run)
-        except (OSError, ValueError, RuntimeError, TypeError):
+            submit_deep(target_pid, target)
+        except TypeError:
+            try:
+                import importlib
+                deep_mod = importlib.import_module("hearthprobe_deep")
+                deep_probe_file = getattr(deep_mod, "deep_probe_file", None)
+            except ImportError:
+                return
+            if not callable(deep_probe_file):
+                return
+            cb = getattr(monitor, "on_deep_probe_result", None)
+
+            def _run() -> None:
+                try:
+                    verdict = deep_probe_file(target)
+                except (OSError, ValueError, RuntimeError, TypeError):
+                    return
+                if callable(cb):
+                    try:
+                        cb(target_pid, target, verdict)
+                    except (OSError, ValueError, RuntimeError, TypeError):
+                        pass
+
+            try:
+                submit_deep(_run)
+            except (OSError, ValueError, RuntimeError, TypeError):
+                pass
+        except (OSError, ValueError, RuntimeError):
             pass
-        return
-    import threading
-    try:
-        threading.Thread(target=_run, name="hearthprobe-deep-cue", daemon=True).start()
-    except (OSError, RuntimeError):
-        pass

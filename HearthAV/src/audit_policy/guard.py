@@ -49,7 +49,7 @@ USER_UID_MAX = 65533
 CORE_UID = re.compile(r"(?:[1-9]\d{3}|[1-5]\d{4}|6[0-4]\d{3}|65[0-4]\d{2}|655[0-2]\d|6553[0-3])", re.ASCII)
 SOURCES = {f"{LIB}/{name}": name for name in (
     "guard.py", "notify.py", "hearthav", "decisions.py", "audit_records.py", "audit.py",
-    "audit_mcp.py", "authority_gate.py", "ssh_sk_migrate.py", "alert_rules.py", "events.py", "behavior.py", "hearth_mesh_rules.py", "hearth_mesh.py", "mem_inspector_rules.py", "mem_inspector.py", "proc_inspect_rules.py", "proc_inspect_vocab.py", "proc_inspect.py", "monitor.py", "scanner.py",
+    "audit_mcp.py", "authority_gate.py", "ssh_sk_migrate.py", "alert_rules.py", "events.py", "behavior.py", "hearth_mesh_rules.py", "hearth_mesh_bridge.py", "hearth_mesh.py", "mem_inspector_rules.py", "mem_inspector.py", "proc_inspect_rules.py", "proc_inspect_vocab.py", "proc_inspect.py", "monitor.py", "scanner.py",
     "scan_files.py", "scan_preflight.py", "vault.py", "self_identity.py",
     "inspection.py", "investigation.py", "browser.py", "preservation.py",
     "desktop_appearance.py", "desktop_authority.py", "desktop_choices.py", "desktop_themes.py",

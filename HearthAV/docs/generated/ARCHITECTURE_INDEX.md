@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **168** (142,808 LOC) / **150** test suites |
+| Root Python Modules (non-test / test) | **169** (144,279 LOC) / **151** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (150,089 LOC across 217 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **116** `SEC(...)` hooks / **37** ABI static asserts |
 | Python `ctypes` FFI Bridges | **15** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **168/168** (100%) / **40.0%** / **53.5%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **169/169** (100%) / **40.3%** / **53.5%** |
 
 ## 3. Subsystem Context Graph
 
@@ -147,17 +147,16 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 - **Privilege-tier alignment:** Any systemd unit holding Linux capabilities (`PRIVILEGED_CAPS`) must belong to a `privileged-kernel` subsystem.
 - **Shipment closure:** Every shipped Python module's imports are statically verified across `desktop`, `portable`, `setup`, `offline`, and `rescue` editions.
 - **Modularity & size ratchets (`size_budgets` in [`subsystems.json`](../subsystems.json)):**
-  - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,999` LOC)
+  - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,997` LOC)
   - Python functions/methods: `< 300` LOC (**6** grandfathered legacy caps; strictly non-growing ratchet)
   - Rust workspace `.rs` files: `<= 2,500` LOC (**0** over budget; largest: `2,442` LOC)
-  - Python module docstrings: **100% required** (`168/168`)
+  - Python module docstrings: **100% required** (`169/169`)
 
 ### Largest Python Modules & Grandfathered Functions (>= 300 LOC)
 
 | Module | LOC | Subsystem | Longest Functions (>= 300 LOC) |
 | :--- | :---: | :--- | :--- |
-| [`monitor.py`](../../src/monitoring/monitor.py) | **1,999** | `monitoring_response` | — |
-| [`hearth_mesh.py`](../../src/monitoring/hearth_mesh.py) | **1,998** | `monitoring_response` | — |
+| [`monitor.py`](../../src/monitoring/monitor.py) | **1,997** | `monitoring_response` | — |
 | [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,996** | `desktop_ux` | — |
 | [`hearth_immune.py`](../../src/immune/hearth_immune.py) | **1,983** | `hearth_immune` | [`handle_signal`](../../src/immune/hearth_immune.py#L1014-L1360) (347) |
 | [`guard.py`](../../src/audit_policy/guard.py) | **1,980** | `audit_policy_integrity` | — |
@@ -166,6 +165,7 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | **1,902** | `scanning_engines` | — |
 | [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | **1,861** | `bash_inspector` | — |
 | [`hearth_immune_persist.py`](../../src/immune/hearth_immune_persist.py) | **1,821** | `hearth_immune` | [`heal`](../../src/immune/hearth_immune_persist.py#L1449-L1762) (314) |
+| [`hearthprobe_binary_elf.py`](../../src/scanning/hearthprobe_binary_elf.py) | **1,802** | `scanning_engines` | — |
 
 ### Largest Rust Source Files (`HearthAV/core`)
 

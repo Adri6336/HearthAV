@@ -173,19 +173,20 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`adaptive.py`](../../src/monitoring/adaptive.py) | 709 | 2 | 2 | — | 5 | Tiny local online autoencoders. Decisions here can request review only. |
-| [`behavior.py`](../../src/monitoring/behavior.py) | 1383 | 1 | 8 | `FFI` | 13 | Defensive observations only. No process intervention or collection of raw arguments. |
+| [`behavior.py`](../../src/monitoring/behavior.py) | 1421 | 1 | 8 | `FFI` | 14 | Defensive observations only. No process intervention or collection of raw arguments. |
 | [`browser.py`](../../src/monitoring/browser.py) | 411 | 1 | 3 | — | 4 | Observe browser code and bridge manifests, without opening user browsing stores. |
 | [`deception.py`](../../src/monitoring/deception.py) | 1135 | 3 | 7 | `FFI` | 18 | Local file and endpoint monitoring with heuristic alerts. |
 | [`deception_attribution.py`](../../src/monitoring/deception_attribution.py) | 641 | 1 | 1 | — | 0 | Same-UID /proc, mountinfo, Flatpak/AppImage, and backup-session attribution for traps. |
 | [`deception_decoys.py`](../../src/monitoring/deception_decoys.py) | 1086 | 1 | 4 | — | 2 | Organic decoy file provisioning, HMAC manifest/inode-index storage, and cleanup. |
 | [`deception_evidence.py`](../../src/monitoring/deception_evidence.py) | 449 | 2 | 1 | — | 0 | Pure statistical and heuristic evidence scoring engine for intrusion traps. |
-| [`hearth_mesh.py`](../../src/monitoring/hearth_mesh.py) | 1998 | 1 | 1 | — | 2 | HearthMesh v1 — Battery-Optimized Cross-Subsystem Cohesion Engine (Layer 2). |
-| [`hearth_mesh_rules.py`](../../src/monitoring/hearth_mesh_rules.py) | 878 | 2 | 0 | — | 3 | Pure Layer-1 rules, catalogs, config validator, and privacy redactor for HearthMesh v1. |
+| [`hearth_mesh.py`](../../src/monitoring/hearth_mesh.py) | 1798 | 1 | 2 | — | 3 | HearthMesh v2 — Battery-Optimized Cross-Subsystem Cohesion Engine (Layer 2). |
+| [`hearth_mesh_bridge.py`](../../src/monitoring/hearth_mesh_bridge.py) | 1231 | 1 | 1 | — | 1 | HearthMesh v2 desktop bridge, authenticated IPC, push-wake lane & bounded DeepProbe worker. |
+| [`hearth_mesh_rules.py`](../../src/monitoring/hearth_mesh_rules.py) | 1272 | 3 | 0 | — | 4 | Pure Layer-1 rules, catalogs, config validator, and privacy redactor for HearthMesh v2. |
 | [`intake.py`](../../src/monitoring/intake.py) | 91 | 0 | 6 | — | 1 | Explicit file staging. Never execute, extract, or grant kernel permissions. |
 | [`intake_policy.py`](../../src/monitoring/intake_policy.py) | 159 | 2 | 3 | — | 1 | Managed intake origin vocabulary, held-file classification and release assessment. |
 | [`mem_inspector.py`](../../src/monitoring/mem_inspector.py) | 1285 | 2 | 2 | `FFI` | 1 | HearthMem v1: Battery-optimized 3-tier dual-plane live process memory inspector. |
 | [`mem_inspector_rules.py`](../../src/monitoring/mem_inspector_rules.py) | 715 | 2 | 2 | — | 2 | Pure Layer-1 rules, bounded procfs/ELF parsers, and privacy-safe memory analyzers for HearthMem. |
-| [`monitor.py`](../../src/monitoring/monitor.py) | 1999 | 0 | 17 | `subproc` | 32 | Unprivileged session monitor. Live file events take priority over scheduled scans. |
+| [`monitor.py`](../../src/monitoring/monitor.py) | 1997 | 0 | 17 | `subproc` | 33 | Unprivileged session monitor. Live file events take priority over scheduled scans. |
 | [`mountpolicy.py`](../../src/monitoring/mountpolicy.py) | 129 | 3 | 1 | — | 1 | Verify an optional, administrator-provisioned mount. Never mount or remount. |
 | [`preservation.py`](../../src/monitoring/preservation.py) | 394 | 4 | 2 | — | 5 | Create, verify or recover a detached Documents snapshot into a fresh review directory. |
 | [`proc_inspect.py`](../../src/monitoring/proc_inspect.py) | 767 | 1 | 5 | — | 1 | HearthProc v1: On-request, battery-optimized two-pass live process inspector. |
@@ -210,7 +211,7 @@ flowchart LR
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`bash_drawer.py`](../../src/hearthshell/bash_drawer.py) | 759 | 1 | 3 | — | 7 | Command review in a screen-edge window or a Wayland overlay. |
 | [`bash_gnome.py`](../../src/hearthshell/bash_gnome.py) | 355 | 3 | 2 | `subproc` | 4 | Per-user GNOME Shell bridge for sessions without data control. |
-| [`bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | 1630 | 4 | 16 | `FFI` | 17 | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
+| [`bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | 1639 | 4 | 16 | `FFI` | 17 | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
 | [`bash_wayland.py`](../../src/hearthshell/bash_wayland.py) | 363 | 2 | 1 | — | 1 | Background clipboard access on a dedicated Wayland connection. |
 | [`hearthshell_actionable.py`](../../src/hearthshell/hearthshell_actionable.py) | 1704 | 5 | 1 | — | 1 | HearthShell Layer-2 Explanation Fidelity & Actionable Defense Engine (H13/H14). |
 | [`hearthshell_ast.py`](../../src/hearthshell/hearthshell_ast.py) | 635 | 3 | 0 | — | 0 | HearthShell Pillar A AST node definitions, bounds, and shared parse context. |
@@ -288,7 +289,7 @@ flowchart LR
 | [`audit_mcp.py`](../../src/audit_policy/audit_mcp.py) | 155 | 0 | 2 | — | 6 | MCP over standard streams. Read-only by default. Optional scoped review decisions. |
 | [`audit_records.py`](../../src/audit_policy/audit_records.py) | 1045 | 2 | 4 | — | 5 | Redacted audit row validation, classification, guidance and snapshot projection. |
 | [`authority_gate.py`](../../src/audit_policy/authority_gate.py) | 1183 | 4 | 0 | `subproc` | 2 | Physical-touch hardware authority gate (FIDO2 OpenSSH SSHSIG + local-console Polkit fallback). |
-| [`core_alerts.py`](../../src/audit_policy/core_alerts.py) | 642 | 9 | 3 | — | 9 | Read redacted advisories and denial counters from the two optional services. |
+| [`core_alerts.py`](../../src/audit_policy/core_alerts.py) | 643 | 9 | 3 | — | 10 | Read redacted advisories and denial counters from the two optional services. |
 | [`decisions.py`](../../src/audit_policy/decisions.py) | 311 | 5 | 3 | — | 6 | One local, reversible decision per exact finding. No caller-supplied exclusion patterns. |
 | [`events.py`](../../src/audit_policy/events.py) | 884 | 19 | 9 | `subproc` | 47 | Local user-only event history. Keep content and command lines out of the log. |
 | [`generation.py`](../../src/audit_policy/generation.py) | 281 | 3 | 1 | `subproc` | 3 | Offline Ed25519 release bundles. No package scripts, downloads or live installation. |
@@ -511,6 +512,7 @@ Standard desktop package, portable tree (relative paths), single-file setup bund
 | [`src/monitoring/deception_decoys.py`](../../src/monitoring/deception_decoys.py) | /usr/lib/hearthav/deception_decoys.py | deception_decoys.py | deception_decoys.py | — | — | — |
 | [`src/monitoring/deception_evidence.py`](../../src/monitoring/deception_evidence.py) | /usr/lib/hearthav/deception_evidence.py | deception_evidence.py | deception_evidence.py | — | — | — |
 | [`src/monitoring/hearth_mesh.py`](../../src/monitoring/hearth_mesh.py) | /usr/lib/hearthav/hearth_mesh.py | hearth_mesh.py | hearth_mesh.py | — | — | — |
+| [`src/monitoring/hearth_mesh_bridge.py`](../../src/monitoring/hearth_mesh_bridge.py) | /usr/lib/hearthav/hearth_mesh_bridge.py | hearth_mesh_bridge.py | hearth_mesh_bridge.py | — | — | — |
 | [`src/monitoring/hearth_mesh_rules.py`](../../src/monitoring/hearth_mesh_rules.py) | /usr/lib/hearthav/hearth_mesh_rules.py | hearth_mesh_rules.py | hearth_mesh_rules.py | — | — | — |
 | [`src/monitoring/intake.py`](../../src/monitoring/intake.py) | /usr/lib/hearthav/intake.py | intake.py | intake.py | — | — | — |
 | [`src/monitoring/intake_policy.py`](../../src/monitoring/intake_policy.py) | /usr/lib/hearthav/intake_policy.py | intake_policy.py | intake_policy.py | — | — | — |
