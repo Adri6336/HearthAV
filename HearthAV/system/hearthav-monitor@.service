@@ -33,7 +33,7 @@ ProtectSystem=strict
 # Keep home read-only for least-privilege system boot monitoring; grant write
 # access only to HearthAV private state and explicit persistence/rollback targets.
 ProtectHome=read-only
-ReadWritePaths=/home/%i/.local/state/hearthav -/home/%i/.config/autostart -/home/%i/.config/systemd/user -/home/%i/.config/environment.d -/home/%i/.local/share/applications -/home/%i/.local/share/systemd/user -/home/%i/.local/share/dbus-1/services -/home/%i/.local/bin -/home/%i/.bashrc -/home/%i/.profile -/home/%i/.zshrc -/home/%i/.bash_profile -/home/%i/Documents
+ReadWritePaths=/home/%i/.local/state/hearthav -/home/%i/.config/autostart -/home/%i/.config/systemd/user -/home/%i/.config/environment.d -/home/%i/.local/share/applications -/home/%i/.local/share/systemd/user -/home/%i/.local/share/dbus-1/services -/home/%i/.local/bin -/home/%i/.bashrc -/home/%i/.profile -/home/%i/.zshrc -/home/%i/.bash_profile -/home/%i/Documents -/home/%i/.ssh -/home/%i/.local/share -/home/%i/.config/fish -/home/%i/.local/lib -/home/%i/.gitconfig -/home/%i/.mcp.json -/home/%i/.claude -/home/%i/.cursor -/home/%i/.bash_login -/home/%i/.zshenv -/home/%i/.zprofile
 PrivateTmp=yes
 ProtectProc=invisible
 InaccessiblePaths=-/run/user -/run/docker.sock -/run/containerd -/run/podman -/run/dbus/system_bus_socket -/run/systemd/private

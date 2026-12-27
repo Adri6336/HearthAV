@@ -39,14 +39,15 @@ QUIET_SHIELD_GATE = "enforce"
 QUIET_SHIELD_SYSCTL = Path("/etc/sysctl.d/90-hearthav-quiet-shield.conf")
 _QUIET_SHIELD_SYSCTL_DEFAULT = (
     b"# SPDX-License-Identifier: GPL-2.0-only\n"
+    b"# Managed by HearthAV Quiet Shield\n"
     b"# HearthAV Quiet Shield (Phase 1) \xe2\x80\x94 Desktop-safe kernel hardening\n"
     b"#\n"
     b"# NOTE: kernel.unprivileged_userns_clone is intentionally NOT set to 0 here so\n"
     b"# desktop browsers (Firefox/Chromium), Flatpak, Steam, and rootless Podman keep\n"
     b"# working cleanly; user-namespace mount abuse is gated by HearthAV's eBPF LSM\n"
     b"# gate (gate.bpf.c) instead.\n"
-    b"kernel.io_uring_disabled = 2\n"
-    b"kernel.yama.ptrace_scope = 2\n"
+    b"kernel.io_uring_disabled = 1\n"
+    b"kernel.yama.ptrace_scope = 1\n"
     b"vm.memfd_noexec = 1\n"
     b"kernel.kptr_restrict = 2\n"
     b"kernel.perf_event_paranoid = 3\n"
@@ -614,7 +615,7 @@ def remove_quiet_shield_sysctl(*, target=None):
     return True
 
 
-def publish_ready(files, *, enabled=True, active=True, gate_active=None):
+def publish_ready(files, *, enabled=True, active=True, gate_active=None, quiet_shield_sysctl=False):
     selinux_present = Path("/sys/fs/selinux/enforce").is_file()
     semanage = shutil.which("semanage", path=SYSTEM_PATH) if selinux_present else None
     bin_pattern = f"{BIN}(/.*)?"
@@ -647,7 +648,8 @@ def publish_ready(files, *, enabled=True, active=True, gate_active=None):
             if chcon and core_bins:
                 command(chcon, "-t", "bin_t", *core_bins, check=False)
         command("/usr/bin/systemd-sysusers", USERS)
-        install_quiet_shield_sysctl()
+        if quiet_shield_sysctl:
+            install_quiet_shield_sysctl(apply=True)
     else:
         for path in (*FILES, *SETTINGS, RECEIPT, package_index_path()):
             path.unlink(missing_ok=True)
@@ -662,13 +664,14 @@ def publish_ready(files, *, enabled=True, active=True, gate_active=None):
         activate(enabled, active, gate_active=gate_active)
 
 
-def publish(files, *, enabled=True, active=True, gate_active=None):
+def publish(files, *, enabled=True, active=True, gate_active=None, quiet_shield_sysctl=False):
     """Removal needs no spare allocation. Only its rollback may need to restage."""
     with ExitStack() as cleanup:
         if files:
             for folder in (BIN, CONFIG):
                 folder.mkdir(mode=0o755, exist_ok=True)
-        publish_ready(stage(files, cleanup), enabled=enabled, active=active, gate_active=gate_active)
+        publish_ready(stage(files, cleanup), enabled=enabled, active=active, gate_active=gate_active,
+                      quiet_shield_sysctl=quiet_shield_sysctl)
 
 
 def archive_state():
@@ -679,7 +682,7 @@ def archive_state():
 
 
 def desktop_account(uid):
-    if not 1000 <= uid <= 59999:
+    if not 1000 <= uid < 65534:
         return False
     try:
         account = pwd.getpwuid(uid)
@@ -689,7 +692,7 @@ def desktop_account(uid):
 
 
 def defense_settings(uid, wall, gate):
-    if not 1000 <= uid < 60000 or wall not in WALL_MODES or gate not in GATE_MODES:
+    if not 1000 <= uid < 65534 or wall not in WALL_MODES or gate not in GATE_MODES:
         raise ValueError("Unknown protection mode")
     policy = b""
     if gate != "off":

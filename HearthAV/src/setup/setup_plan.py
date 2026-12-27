@@ -603,20 +603,36 @@ def add_protection_args(parser):
         parser.add_argument("--" + name, action=argparse.BooleanOptionalAction, help=help_text)
 
 
-def apply_quiet_shield_args(options, args, *, available=True, wall_options_fn=None, gate_eligible_fn=None):
-    """Apply --quiet-shield guided defaults without overriding explicit user flags."""
+def apply_quiet_shield_args(
+    options,
+    args,
+    *,
+    available=True,
+    wall_options_fn=None,
+    gate_eligible_fn=None,
+    installed=None,
+):
+    """Apply --quiet-shield guided defaults on fresh installs while preserving saved opt-outs on upgrades."""
     if not getattr(args, "quiet_shield", False):
         return options
     if getattr(args, "scanner_only", False) or getattr(args, "no_unified", False):
         return options
+    if installed is None:
+        home = Path.home()
+        existing = (
+            (home / ".local/state/hearthav-desktop/preferences.json").is_file()
+            or (home / ".local/share/hearthav-desktop/.desktop-install").is_file()
+        )
+    else:
+        existing = bool(installed)
     if available and options.unified:
-        if getattr(args, "wall", None) is None:
+        if getattr(args, "wall", None) is None and not (existing and options.wall == "off"):
             allowed = wall_options_fn()[0] if wall_options_fn is not None else (core.QUIET_SHIELD_WALL,)
             if core.QUIET_SHIELD_WALL in allowed:
                 options.wall = core.QUIET_SHIELD_WALL
             elif "shadow" in allowed:
                 options.wall = "shadow"
-        if getattr(args, "gate", None) is None:
+        if getattr(args, "gate", None) is None and not (existing and options.gate == "off"):
             if gate_eligible_fn is None or gate_eligible_fn():
                 options.gate = core.QUIET_SHIELD_GATE
     return options

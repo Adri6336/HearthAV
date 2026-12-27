@@ -82,7 +82,7 @@ static int ordinary(void) {
     struct __user_cap_header_struct header = {.version=_LINUX_CAPABILITY_VERSION_3};
     struct __user_cap_data_struct caps[2] = {{0}};
     if(getresuid(&uid, &effective, &saved) || getresgid(&gid, &egid, &sgid) ||
-       uid < 1000 || uid >= 60000 || effective != uid || saved != uid ||
+       uid < 1000 || uid >= 65534 || effective != uid || saved != uid ||
        !gid || egid != gid || sgid != gid || syscall(SYS_capget, &header, caps)) return 0;
     for(int i=0; i<2; i++)
         if(caps[i].permitted || caps[i].effective || caps[i].inheritable) return 0;

@@ -251,6 +251,7 @@ def sources():
         "system/voices-dew.zip", "system/voices-flash.zip", "system/voices-dial.zip",
         "system/voices-jelly.zip", "system/voices-disc.zip", "system/voices-daybreak.zip",
         "build-hearthshell.sh", "hs_lex_core.c", "hs_lex_core.h", "system/bash-extension.js",
+        "system/90-hearthav-quiet-shield.conf",
         "hs_confinement.c", "hs_confinement.h", "hs_atlas.c", "hs_atlas.h", "hs_atlas.bin",
         "hs_sandbox_launcher.c",
         "build-immune.sh", "hi_core.c", "hi_core.h",

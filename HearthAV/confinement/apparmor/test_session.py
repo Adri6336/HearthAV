@@ -73,7 +73,8 @@ class Session(unittest.TestCase):
 
     def test_account(self):
         for uid, name, accepted in ((999, "alex", False), (1000, "alex", True),
-                                    (59999, "_alex-2", True), (60000, "alex", False),
+                                    (59999, "_alex-2", True), (60513, "homed", True),
+                                    (65533, "high", True), (65534, "alex", False),
                                     (1000, "a/lex", False), (1000, "A", False)):
             home = "/home/" + name
             fake = SimpleNamespace(getuid=lambda: uid, getresuid=lambda: (uid,)*3,

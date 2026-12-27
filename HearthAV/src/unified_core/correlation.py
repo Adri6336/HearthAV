@@ -178,7 +178,7 @@ class Correlator:
     """Feed decoded records in sensor order. Create a new instance on restart."""
 
     def __init__(self, uid):
-        if not _uint(uid, 32) or not 1000 <= uid <= 59999:
+        if not _uint(uid, 32) or not 1000 <= uid < 65534:
             raise ValueError("Invalid sensor UID")
         self.uid = uid
         self._processes = OrderedDict()

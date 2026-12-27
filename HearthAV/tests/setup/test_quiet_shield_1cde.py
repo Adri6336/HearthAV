@@ -186,9 +186,10 @@ class QuietShield1ESetupTests(unittest.TestCase):
     def test_sysctl_dropin_contains_seven_desktop_safe_knobs_and_preserves_userns(self):
         conf = REPO_ROOT / "HearthAV/system/90-hearthav-quiet-shield.conf"
         text = conf.read_text(encoding="utf-8")
+        self.assertIn("# Managed by HearthAV Quiet Shield", text)
         for setting in (
-            "kernel.io_uring_disabled = 2",
-            "kernel.yama.ptrace_scope = 2",
+            "kernel.io_uring_disabled = 1",
+            "kernel.yama.ptrace_scope = 1",
             "vm.memfd_noexec = 1",
             "kernel.kptr_restrict = 2",
             "kernel.perf_event_paranoid = 3",
@@ -225,7 +226,8 @@ class QuietShield1ESetupTests(unittest.TestCase):
             self.assertIsNone(prev)
             self.assertTrue(target.is_file())
             self.assertEqual(target.stat().st_mode & 0o777, 0o644)
-            self.assertIn(b"kernel.io_uring_disabled = 2", target.read_bytes())
+            self.assertIn(b"kernel.io_uring_disabled = 1", target.read_bytes())
+            self.assertIn(b"kernel.yama.ptrace_scope = 1", target.read_bytes())
             self.assertTrue(setup_core.remove_quiet_shield_sysctl(target=target))
             self.assertFalse(target.exists())
             self.assertFalse(setup_core.remove_quiet_shield_sysctl(target=target))
@@ -243,10 +245,22 @@ class QuietShield1ESetupTests(unittest.TestCase):
             base, args, available=True,
             wall_options_fn=lambda: (("off", "shadow", "autonomous"), ""),
             gate_eligible_fn=lambda: True,
+            installed=False,
         )
-        # Explicit --wall off is respected; unspecified --gate receives Quiet Shield enforce.
+        # Fresh install: explicit --wall off is respected; unspecified --gate receives Quiet Shield enforce.
         self.assertEqual(base.wall, "off")
         self.assertEqual(base.gate, "enforce")
+
+        # Upgrade: saved wall="off"/gate="off" opt-outs are preserved when CLI flags are omitted.
+        upgrade = setup_plan.Options(True, True, False, "off", "off")
+        args_up = SimpleNamespace(quiet_shield=True, wall=None, gate=None, scanner_only=False, no_unified=False)
+        setup_plan.apply_quiet_shield_args(
+            upgrade, args_up, available=True,
+            wall_options_fn=lambda: (("off", "shadow", "autonomous"), ""),
+            gate_eligible_fn=lambda: True,
+            installed=True,
+        )
+        self.assertEqual((upgrade.wall, upgrade.gate), ("off", "off"))
 
         prot = setup_plan.Protection(
             preferences.DEFAULTS.copy(), Path("/tmp"), enhanced=False, inspector=False,

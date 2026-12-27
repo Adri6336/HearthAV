@@ -105,6 +105,9 @@ static void *bpf_map_lookup_elem(void *map, const void *key) {
         {".aws", CLOUD}, {"systemd", GATE_STARTUP},
         {"vivaldi", BROWSER}, {"microsoft-edge", BROWSER}, {".librewolf", BROWSER},
         {"autostart", GATE_STARTUP}, {".codex", GATE_STARTUP}, {".gemini", GATE_STARTUP},
+#ifdef STATE_SECRET_COMPONENT
+        {"hearthav", STATE_SECRET_COMPONENT}, {"hearthav-desktop", STATE_SECRET_COMPONENT},
+#endif
     };
     for (size_t i = 0; i < sizeof(entries)/sizeof(*entries); i++)
         if (!strcmp(entries[i].name, key)) return &entries[i].scope;
@@ -377,6 +380,27 @@ static void managed_renames(void) {
         parent.d_name.name = (void *)link_parents[i];
         assert(hearth_link(NULL, &target, &dst_dir_path, &dst_leaf, 0) == -EPERM);
     }
+#ifdef STATE_SECRET_COMPONENT
+    // RC-03: Hardlinks and file_truncate of ~/.local/state/hearthav/** secrets are blocked,
+    // while ~/dev/hearthav/status.json stays allowed.
+    struct dentry s_local = {.d_parent = &root, .d_name.name = (void *)".local"};
+    struct dentry s_state = {.d_parent = &s_local, .d_name.name = (void *)"state"};
+    struct dentry s_hav = {.d_parent = &s_state, .d_name.name = (void *)"hearthav"};
+    struct dentry s_imm = {.d_parent = &s_hav, .d_name.name = (void *)"immune"};
+    const char *state_sec[] = {"deception.key", "decoy-inodes.key", "decoy-inodes.json", "status.json", "immune.key"};
+    for (size_t i = 0; i < sizeof(state_sec)/sizeof(*state_sec); i++) {
+        struct dentry sf = {.d_parent = (i == 4) ? &s_imm : &s_hav, .d_name.name = (void *)state_sec[i]};
+        assert(hearth_link(NULL, &sf, &dst_dir_path, &dst_leaf, 0) == -EPERM);
+        struct file ft = {.f_inode = &backing, .f_path.dentry = &sf, .f_mode = FMODE_WRITE};
+        assert(hearth_file_truncate(NULL, &ft, 0) == -EPERM);
+    }
+    struct dentry b_dev = {.d_parent = &root, .d_name.name = (void *)"dev"};
+    struct dentry b_hav = {.d_parent = &b_dev, .d_name.name = (void *)"hearthav"};
+    struct dentry b_st = {.d_parent = &b_hav, .d_name.name = (void *)"status.json"};
+    assert(!hearth_link(NULL, &b_st, &dst_dir_path, &dst_leaf, 0));
+    struct file bt = {.f_inode = &backing, .f_path.dentry = &b_st, .f_mode = FMODE_WRITE};
+    assert(!hearth_file_truncate(NULL, &bt, 0));
+#endif
     parent.d_name.name = (void *)"work";
     program.i_ino = 8;
     image_path = "/usr/bin/alternative";
@@ -420,14 +444,25 @@ static void scope_grants(void) {
         {"/home/test/.local/state/hearthav/deception.json", GATE_STARTUP, FMODE_READ},
         {"/home/test/.local/state/hearthav/deception.key", GATE_STARTUP, FMODE_WRITE},
         {"/home/test/.local/state/hearthav/deception.key", GATE_STARTUP, FMODE_READ},
+        {"/home/test/.local/state/hearthav/deception.ack", GATE_STARTUP, FMODE_READ},
         {"/home/test/.local/state/hearthav/status.json", GATE_STARTUP, FMODE_READ},
         {"/home/test/.local/state/hearthav/history.sqlite", GATE_STARTUP, FMODE_READ},
         {"/home/test/.local/state/hearthav/history.sqlite-wal", GATE_STARTUP, FMODE_READ},
         {"/home/test/.local/state/hearthav/history.sqlite-shm", GATE_STARTUP, FMODE_READ},
+        {"/home/test/.local/state/hearthav/history.sqlite-journal", GATE_STARTUP, FMODE_READ},
         {"/home/test/.local/state/hearthav/preferences.json", GATE_STARTUP, FMODE_READ},
         {"/home/test/.local/state/hearthav/immune/ledger.db", GATE_STARTUP, FMODE_READ},
         {"/home/test/.local/state/hearthav/baseline-v1.key", GATE_STARTUP, FMODE_WRITE},
         {"/home/test/.local/state/hearthav/baseline-v1.key", GATE_STARTUP, FMODE_READ},
+        {"/home/test/.local/state/hearthav/baseline-v1.json", GATE_STARTUP, FMODE_READ},
+        {"/home/test/.local/state/hearthav/baseline-v1.mac", GATE_STARTUP, FMODE_READ},
+        {"/home/test/.local/state/hearthav/relay.json", GATE_STARTUP, FMODE_READ},
+        {"/home/test/.local/state/hearthav/responder.json", GATE_STARTUP, FMODE_READ},
+        {"/home/test/.local/state/hearthav/startup.json", GATE_STARTUP, FMODE_READ},
+        {"/home/test/.local/state/hearthav/monitor.lock", GATE_STARTUP, FMODE_READ},
+        {"/home/test/.local/state/hearthav/immune.key", GATE_STARTUP, FMODE_READ},
+        {"/home/test/.local/state/hearthav/ledger.db", GATE_STARTUP, FMODE_READ},
+        {"/home/test/.local/state/hearthav/thaw.gen", GATE_STARTUP, FMODE_READ},
         {"/home/test/.local/state/hearthav-desktop/status.json", GATE_STARTUP, FMODE_READ},
         {"/home/test/.local/state/hearthav-desktop/deception.json", GATE_STARTUP, FMODE_READ},
         {"/home/test/.local/state/hearthav-desktop/immune/immune.sock", GATE_STARTUP, FMODE_READ},
