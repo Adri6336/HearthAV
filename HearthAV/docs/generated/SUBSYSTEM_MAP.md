@@ -141,9 +141,9 @@ flowchart LR
 | [`hearthprobe_binary_elf.py`](../../src/scanning/hearthprobe_binary_elf.py) | 1802 | 1 | 3 | — | 0 | Stage 3 ELF & eBPF structural, dynamic-linker, packer, syscall, and runtime analyzer. |
 | [`hearthprobe_container_common.py`](../../src/scanning/hearthprobe_container_common.py) | 625 | 5 | 0 | — | 0 | Shared bounds, magic validators, member classifiers, and scan state for Stage 0 containers. |
 | [`hearthprobe_containers.py`](../../src/scanning/hearthprobe_containers.py) | 698 | 1 | 3 | `FFI` | 7 | Stage 0: Multi-Offset Magic Carving, Polyglot Detection & Safe Recursive Container Unpacking. |
-| [`hearthprobe_deep.py`](../../src/scanning/hearthprobe_deep.py) | 1062 | 0 | 0 | — | 1 | HearthProbe Deep v1 — Cross-Engine Fusion, Provenance & Orchestrator. |
-| [`hearthprobe_deep_rules.py`](../../src/scanning/hearthprobe_deep_rules.py) | 1327 | 1 | 1 | — | 1 | HearthProbe Deep v1 — Pure Information-Theory, ML-Audit & Safety Rules. |
-| [`hearthprobe_deep_stream.py`](../../src/scanning/hearthprobe_deep_stream.py) | 734 | 0 | 2 | — | 1 | HearthProbe Deep v1 — Streaming, PELT, Haar, Sparse-Aware & Battery Engine. |
+| [`hearthprobe_deep.py`](../../src/scanning/hearthprobe_deep.py) | 1179 | 1 | 0 | — | 1 | HearthProbe Deep v1 — Cross-Engine Fusion, Provenance & Orchestrator. |
+| [`hearthprobe_deep_rules.py`](../../src/scanning/hearthprobe_deep_rules.py) | 1538 | 1 | 1 | — | 1 | HearthProbe Deep v1 — Pure Information-Theory, ML-Audit & Safety Rules. |
+| [`hearthprobe_deep_stream.py`](../../src/scanning/hearthprobe_deep_stream.py) | 886 | 0 | 3 | — | 1 | HearthProbe Deep v1 — Streaming, PELT, Haar, Sparse-Aware & Battery Engine. |
 | [`hearthprobe_deobf_codecs.py`](../../src/scanning/hearthprobe_deobf_codecs.py) | 1178 | 1 | 1 | — | 0 | Stage 1 constants, printability/binary pre-checks, bounded decompression, XOR & codec decoders. |
 | [`hearthprobe_deobfuscate.py`](../../src/scanning/hearthprobe_deobfuscate.py) | 1308 | 1 | 1 | — | 5 | HearthProbe-Py v2 — Stage 1: Gapless Windowing, Multi-Codec Deobfuscation, |
 | [`hearthprobe_explain.py`](../../src/scanning/hearthprobe_explain.py) | 1360 | 3 | 1 | — | 2 | HearthProbe-Py v5 — Structured Explanations, Provenance, Sanitization & Rule Mapping. |

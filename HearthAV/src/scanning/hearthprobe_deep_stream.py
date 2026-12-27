@@ -24,6 +24,7 @@ from __future__ import annotations
 import errno
 import math
 import os
+import stat
 import statistics
 import time
 import tracemalloc
@@ -42,17 +43,26 @@ STREAM_ANCHORS: tuple[bytes, ...] = (
     b"#!/bin/",
     b"#!/usr/bin/",
     b"/dev/tcp/",
+    b"/dev/udp/",
     b"bash -i",
+    b"mkfifo",
+    b"ncat ",
+    b"socat ",
+    b"nc ",
     b"curl ",
     b"wget ",
     b"subprocess.",
     b"socket.connect",
     b"urllib.request",
     b"os.dup2",
+    b"dup2(",
+    b"pty.spawn",
+    b"os.system",
     b"execve",
     b"memfd_create",
     b"GGUF\x02",
     b"GGUF\x03",
+    b"PK\x03\x04",
     b"cposix\nsystem",
     b"cos\npopen",
     b"\x80\x04cposix",
@@ -64,12 +74,55 @@ STREAM_ANCHORS: tuple[bytes, ...] = (
     b"base64 -d",
     b"-EncodedCommand",
     b"Invoke-Expression",
+    b"FromBase64String",
     b"DownloadString",
 )
+# Lower numeric rank = higher inspection priority so decoy comments never crowd out threats.
+_ANCHOR_PRIORITY: dict[bytes, float] = {
+    b"/dev/tcp/": 0.0,
+    b"/dev/udp/": 0.0,
+    b"bash -i": 0.0,
+    b"mkfifo": 0.0,
+    b"os.dup2": 0.0,
+    b"dup2(": 0.0,
+    b"pty.spawn": 0.0,
+    b"execve": 0.0,
+    b"memfd_create": 0.0,
+    b"cposix\nsystem": 0.0,
+    b"cos\npopen": 0.0,
+    b"\x80\x04cposix": 0.0,
+    b"\x80\x04cos": 0.0,
+    b"STACK_GLOBAL": 0.0,
+    b"GGUF\x02": 0.0,
+    b"GGUF\x03": 0.0,
+    b"base64 -d": 0.0,
+    b"-EncodedCommand": 0.0,
+    b"Invoke-Expression": 0.0,
+    b"FromBase64String": 0.0,
+    b"DownloadString": 0.0,
+    b"\x7fELF": 1.0,
+    b"\x00asm": 1.0,
+    b"PK\x03\x04": 1.0,
+    b"socket.connect": 1.0,
+    b"subprocess.": 1.0,
+    b"os.system": 1.0,
+    b"ncat ": 1.0,
+    b"socat ": 1.0,
+    b"data.pkl": 1.0,
+    b"data_offsets": 1.0,
+    b"#!/bin/": 2.0,
+    b"#!/usr/bin/": 2.0,
+    b"urllib.request": 2.0,
+    b"nc ": 2.0,
+    b"curl ": 3.0,
+    b"wget ": 3.0,
+    b"builtins": 3.0,
+}
 ANCHOR_OVERLAP_BYTES: int = max(64, max(len(a) for a in STREAM_ANCHORS) - 1)
 FADV_WINDOW_BYTES: int = 1024 * 1024
 MAX_CARVE_BYTES: int = 2 * 1024 * 1024
-MAX_CARVE_REGIONS: int = 16
+MAX_CARVE_REGIONS: int = 32
+_MAX_LOW_PRIO_REPEATS: int = 6
 
 
 # ---------------------------------------------------------------------------
@@ -361,13 +414,32 @@ def _fadvise_evict(fd: int, offset: int, length: int, *, do_fsync: bool = False)
         return False
 
 
-def _find_anchor_offsets(buf: bytes, base_offset: int) -> list[tuple[int, bytes]]:
-    """Return exact file offsets of all STREAM_ANCHORS matching inside buf."""
-    hits: list[tuple[int, bytes]] = []
+def _open_regular_nofollow_stream(path: Path) -> int:
+    """Open `path` non-blockingly without following symlinks and verify S_ISREG."""
+    flags = (
+        os.O_RDONLY
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_NONBLOCK", 0)
+        | getattr(os, "O_CLOEXEC", 0)
+    )
+    fd = os.open(str(path), flags)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("not a regular file")
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def _find_anchor_offsets(buf: bytes, base_offset: int) -> list[tuple[int, bytes, float]]:
+    """Return `(offset, anchor, priority)` for STREAM_ANCHORS matching inside buf."""
+    hits: list[tuple[int, bytes, float]] = []
     for tok in STREAM_ANCHORS:
         pos = buf.find(tok)
         if pos != -1:
-            hits.append((max(0, base_offset + pos), tok))
+            hits.append((max(0, base_offset + pos), tok, _ANCHOR_PRIORITY.get(tok, 3.0)))
+    hits.sort(key=lambda item: (item[2], item[0]))
     return hits
 
 
@@ -493,6 +565,34 @@ def _inspect_carved_region(
     except Exception:
         pass
 
+    # Cycle-free lazy invocation of HearthShell specialists & semantic LOTL over a bounded
+    # backward-expanded carved window so mid-script anchors retain imports/socket setup.
+    # Require ELF magic or real text structure (printable + whitespace) so random/repeated-byte
+    # binary oscillations never trigger heavy AST/PDG parsers.
+    is_elf = carved[:4] == b"\x7fELF" or focused[:4] == b"\x7fELF"
+    spec_slice = carved
+    if len(spec_slice) > 262144:
+        c_mid = max(0, min(len(spec_slice) - 262144, sub_off - 65536))
+        spec_slice = spec_slice[c_mid: c_mid + 262144]
+    is_text_like = any(
+        len(s) >= 16
+        and (b" " in s or b"\n" in s or b"\t" in s)
+        and sum(1 for b in s if 32 <= b <= 126 or b in (9, 10, 13)) * 5 >= len(s) * 3
+        for s in (focused[:2048], spec_slice[:2048], spec_slice[-2048:])
+    )
+    if score < 6.0 and spec_slice and (is_elf or is_text_like):
+        try:
+            import hearthprobe_deep  # noqa: PLC0415
+
+            spec_nature = "elf_bin" if is_elf else "script"
+            sr = hearthprobe_deep.run_hearthshell_specialists(spec_slice, name, spec_nature)
+            if sr.get("threat"):
+                detected = True
+                score = max(score, float(sr.get("severity", 0.0)))
+                findings.extend(str(f) for f in (sr.get("findings") or [])[:12])
+        except Exception:
+            pass
+
     if detected and tier == "T0":
         tier = "T4" if score >= 8.0 else ("T3" if score >= 6.0 else "T2")
 
@@ -511,17 +611,53 @@ def _merge_regions(
     regions: list[tuple[int, int, str, float, int | None]],
     gap: int,
 ) -> list[tuple[int, int, str, float, int | None]]:
+    """Merge nearby regions while preserving the highest-priority (lowest-rank) anchor."""
     if not regions:
         return []
     merged: list[tuple[int, int, str, float, int | None]] = []
-    for s, e, src, dist, anch in sorted(regions, key=lambda r: r[0]):
+    for s, e, src, prio, anch in sorted(regions, key=lambda r: r[0]):
         if merged and s <= merged[-1][1] + gap:
-            ps, pe, psrc, pdist, panch = merged[-1]
-            nsrc = psrc if src in psrc else f"{psrc}+{src}"
-            merged[-1] = (ps, max(pe, e), nsrc, max(pdist, dist), panch if panch is not None else anch)
+            ps, pe, psrc, pprio, panch = merged[-1]
+            if prio < pprio:
+                best_src, best_prio, best_anch = src, prio, (anch if anch is not None else panch)
+            else:
+                best_src, best_prio, best_anch = psrc, pprio, (panch if panch is not None else anch)
+            merged[-1] = (ps, max(pe, e), best_src, best_prio, best_anch)
         else:
-            merged.append((s, e, src, dist, anch))
+            merged.append((s, e, src, prio, anch))
     return merged
+
+
+def _prioritize_regions(
+    merged: list[tuple[int, int, str, float, int | None]],
+    max_regions: int,
+) -> list[tuple[int, int, str, float, int | None]]:
+    """Order candidate regions by severity rank, distinct anchor diversity & capped decoy repeats."""
+    if not merged:
+        return []
+    seen_kinds: set[str] = set()
+    first_of_kind: list[tuple[int, int, str, float, int | None]] = []
+    repeats: list[tuple[int, int, str, float, int | None]] = []
+    for item in sorted(merged, key=lambda r: (r[3], r[0])):
+        src = item[2]
+        if src not in seen_kinds:
+            seen_kinds.add(src)
+            first_of_kind.append(item)
+        else:
+            repeats.append(item)
+    chosen: list[tuple[int, int, str, float, int | None]] = list(first_of_kind[:max_regions])
+    low_counts: dict[str, int] = {}
+    for item in repeats:
+        if len(chosen) >= max_regions:
+            break
+        src, prio = item[2], item[3]
+        if prio >= 3.0:
+            cnt = low_counts.get(src, 0)
+            if cnt >= _MAX_LOW_PRIO_REPEATS:
+                continue
+            low_counts[src] = cnt + 1
+        chosen.append(item)
+    return chosen
 
 
 # ---------------------------------------------------------------------------
@@ -568,8 +704,10 @@ def _scan_extents(
             base_off = pos - len(tail_ov)
             ahits = _find_anchor_offsets(buf, base_off)
             if ahits:
-                first_off = ahits[0][0]
-                anchor_regions.append((first_off, pos + len(blk), "stream_anchor", 0.0, first_off))
+                # Pick highest-priority anchor in this block so decoys never mask real threats.
+                first_off, first_tok, first_prio = ahits[0]
+                tok_tag = f"anchor:{first_tok.decode('latin-1', errors='replace').strip()}"
+                anchor_regions.append((first_off, pos + len(blk), tok_tag, first_prio, first_off))
                 if is_battery and len(verified_hits) < MAX_CARVE_REGIONS:
                     seg_res = _inspect_carved_region(fd, file_size, name, first_off, pos + len(blk), first_off, block_size)
                     if seg_res["detected"] and seg_res["score"] >= 6.0:
@@ -626,7 +764,20 @@ def stream_deep_scan(
     limits: list[str] = []
     e_det = EDetector(threshold=20.0)
 
-    fd = os.open(str(p), os.O_RDONLY)
+    try:
+        fd = _open_regular_nofollow_stream(p)
+    except (OSError, ValueError) as exc:
+        if tracemalloc_started:
+            tracemalloc.stop()
+        err_tag = "file:not_regular" if (isinstance(exc, ValueError) or getattr(exc, "errno", None) in (errno.ELOOP, errno.ENXIO, errno.EISDIR, errno.ENOTDIR)) else f"file:read_error:{getattr(exc, 'errno', 0)}"
+        return {
+            "detected": False, "tier": "T0", "score": 0.0, "risk_score_100": 0.0,
+            "coverage_ratio": 0.0, "coverage_pct": 0.0, "sparse_bytes_skipped": 0,
+            "bytes_scanned": 0, "file_size": 0, "localized_offsets": [], "segments": [],
+            "peak_py_heap_mib": 0.0, "early_exit": False, "e_detector_value": 0.0,
+            "p_hit_1mib": 0.0, "p_hit_16mib": 0.0, "p_hit_64mib": 0.0,
+            "power_posture": posture, "limits": [err_tag], "findings": [], "is_opaque": True,
+        }
     try:
         file_size = os.fstat(fd).st_size
         # Flush any dirty pages once before scanning so Linux permits page-cache eviction
@@ -652,7 +803,7 @@ def stream_deep_scan(
 
         # Exact O(n) PELT + Haar wavelet entropy energy over streamed feature series
         cps, _evals = pelt_multivariate(series, penalty=0.08, min_seg=1)
-        regions.extend((*seg, None) for seg in _select_pelt_anomalies(series, cps, block_offsets, blk_sz))
+        regions.extend((s, e, src, 4.0, None) for s, e, src, _dist in _select_pelt_anomalies(series, cps, block_offsets, blk_sz))
         h1_vals = [v[0] for v in series]
         haar_scores = haar_wavelet_anomaly_scores(h1_vals)
         if haar_scores and max(haar_scores) >= 0.85 and len(series) >= 4:
@@ -662,11 +813,12 @@ def stream_deep_scan(
                 for idx, hs in enumerate(haar_scores):
                     if hs >= 0.85:
                         bo = block_offsets[idx]
-                        regions.append((bo, bo + blk_sz, "haar_entropy_spike", hs, None))
+                        regions.append((bo, bo + blk_sz, "haar_entropy_spike", 4.0, None))
 
         merged = _merge_regions(regions, gap=blk_sz)
+        prioritized = _prioritize_regions(merged, MAX_CARVE_REGIONS)
         segments: list[dict[str, Any]] = list(scan_state["verified_hits"])
-        for s_byte, e_byte, _src, _dist, anch in merged[:MAX_CARVE_REGIONS]:
+        for s_byte, e_byte, _src, _prio, anch in prioritized:
             if len(segments) >= MAX_CARVE_REGIONS:
                 break
             if any(abs(seg["start_byte"] - (anch if anch is not None else s_byte)) <= blk_sz for seg in segments):

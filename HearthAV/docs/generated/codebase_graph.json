@@ -2415,7 +2415,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 514,
+    "root_import_pairs": 515,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -4633,9 +4633,11 @@
     "hearthprobe_deep": {
       "ffi_mode": "none",
       "has_typed_ffi": false,
-      "imported_by": [],
+      "imported_by": [
+        "hearthprobe_deep_stream"
+      ],
       "imports": [],
-      "loc": 1062,
+      "loc": 1179,
       "long_functions": [],
       "name": "hearthprobe_deep",
       "path": "HearthAV/src/scanning/hearthprobe_deep.py",
@@ -4664,7 +4666,7 @@
       "imports": [
         "hearthprobe_explain"
       ],
-      "loc": 1327,
+      "loc": 1538,
       "long_functions": [],
       "name": "hearthprobe_deep_rules",
       "path": "HearthAV/src/scanning/hearthprobe_deep_rules.py",
@@ -4686,9 +4688,10 @@
       "imported_by": [],
       "imports": [
         "hearthprobe",
+        "hearthprobe_deep",
         "hearthprobe_deep_rules"
       ],
-      "loc": 734,
+      "loc": 886,
       "long_functions": [],
       "name": "hearthprobe_deep_stream",
       "path": "HearthAV/src/scanning/hearthprobe_deep_stream.py",
@@ -12934,13 +12937,18 @@
       "references": [
         {
           "kind": "module",
-          "line": 34,
+          "line": 35,
           "target": "src/scanning/hearthprobe_deep_rules.py"
         },
         {
           "kind": "deferred",
-          "line": 470,
+          "line": 542,
           "target": "src/scanning/hearthprobe.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 585,
+          "target": "src/scanning/hearthprobe_deep.py"
         }
       ],
       "role": "runtime"

@@ -139,7 +139,11 @@ _JINJA_SSTI_RE = re.compile(
     r"\beval\s*\(|\bexec\s*\(|\bimport\b|\|\s*attr\s*\(|request\.application|config\.items)",
     re.IGNORECASE,
 )
-_JINJA_EXPR_RE = re.compile(r"\{\{.{0,512}\}\}|\{%[^%]{0,512}%\}", re.DOTALL)
+_HEX_ESC_RE = re.compile(r"\\x([0-9a-fA-F]{2})")
+_UNI_ESC_RE = re.compile(r"\\u([0-9a-fA-F]{4})")
+_PICKLE_PROTO0_GLOBAL_RE = re.compile(rb"(?:^|[\x00-\x1f(])(?:c|i)[A-Za-z_][A-Za-z0-9_.]*\n[A-Za-z_][A-Za-z0-9_.]*\n")
+GGUF_MAX_STR_ARRAY_ELEMS: int = 4_096
+GGUF_MAX_STR_ARRAY_BYTES: int = 4 * 1024 * 1024
 
 # Extension -> canonical nature family (only used to detect Chameleon disagreement)
 _EXT_TO_NATURE: dict[str, str] = {
@@ -345,13 +349,115 @@ def _score_xor_column(col_bytes: bytes) -> int:
     return best_k
 
 
+_VALID_ELF_MACHINES: frozenset[int] = frozenset({3, 8, 20, 21, 40, 62, 183, 243})
+
+
+def _is_valid_binary_magic(dec: bytes) -> bool:
+    """Validate structural header fields for binary magic recovered via XOR."""
+    n = len(dec)
+    if n >= 24 and dec[:4] == b"\x7fELF":
+        ei_class, ei_data, ei_ver = dec[4], dec[5], dec[6]
+        if ei_class not in (1, 2) or ei_data not in (1, 2) or ei_ver != 1:
+            return False
+        endian = "<" if ei_data == 1 else ">"
+        e_type, e_machine = struct.unpack_from(f"{endian}HH", dec, 16)
+        return e_type in (1, 2, 3, 4) and e_machine in _VALID_ELF_MACHINES
+    if n >= 30 and dec[:4] == b"PK\x03\x04":
+        ver_needed = struct.unpack_from("<H", dec, 4)[0]
+        comp_method = struct.unpack_from("<H", dec, 8)[0]
+        return 10 <= ver_needed <= 63 and comp_method in (0, 8, 12, 14, 93)
+    if n >= 8 and dec[:4] == b"\x00asm":
+        return dec[4:8] == b"\x01\x00\x00\x00"
+    return False
+
+
+def _is_structured_readable_text(sample: bytes) -> tuple[bool, float, float]:
+    """Return True for clearly unencrypted text (JSON, CSV, logs, prose, source code).
+
+    Must NOT skip XOR-obfuscated ASCII text that leaves NUL bytes (case-flip keys)
+    or turns normal prose/code punctuation into gibberish (`raw_coh < 4.8`).
+    """
+    n = len(sample)
+    if n == 0:
+        return True, 0.0, 0.0
+    nul_count = sample.count(0)
+    printable = 0
+    ctrl_bad = 0
+    alnum_sp = 0
+    for b in sample:
+        if 32 <= b <= 126 or b in (9, 10, 13):
+            printable += 1
+        elif b < 32 or b == 127:
+            ctrl_bad += 1
+        if b == 32 or (97 <= b <= 122) or (65 <= b <= 90) or (48 <= b <= 57):
+            alnum_sp += 1
+    pr = printable / n
+    as_r = alnum_sp / n
+    if nul_count / n >= 0.005 or ctrl_bad / n >= 0.01 or pr < 0.92:
+        return False, pr, as_r
+
+    # Valid JSON or structured JSON-like key/value text (already readable, high punctuation)
+    text = sample.decode("ascii", errors="ignore")
+    stripped = text.lstrip()
+    if stripped.startswith(("{", "[")) and (b'":' in sample or b'": ' in sample):
+        return True, pr, as_r
+    # Structured CSV/TSV rows (consistent delimiter count across sampled lines)
+    lines = [ln for ln in text.splitlines() if ln.strip()][:12]
+    if len(lines) >= 3:
+        for delim in (",", "\t", ";"):
+            counts = [ln.count(delim) for ln in lines]
+            if counts[0] >= 2 and all(c == counts[0] for c in counts[1:min(len(counts), 8)]):
+                # Require normal CSV cell chars (reject XOR gibberish with control/backtick/tilde noise)
+                if sum(1 for ch in text if ch in "`~^\\") <= max(1, n // 200):
+                    return True, pr, as_r
+    # High-coherence readable English/code text (e.g. logs/prose with zero NULs/controls)
+    if pr >= 0.96 and _text_coherence_score(sample) >= 4.8:
+        return True, pr, as_r
+    return False, pr, as_r
+
+
+def _text_coherence_score(buf: bytes) -> float:
+    """Average English/code byte weight used to verify strict XOR improvement."""
+    if not buf:
+        return -1e9
+    weights = _XOR_BYTE_WEIGHTS
+    return sum(weights[b] for b in buf) / len(buf)
+
+
+def _recover_binary_xor_key(sample: bytes, verify_slice: bytes, candidates: list[int], max_key_len: int) -> tuple[int, bytes, bytes] | None:
+    """Recover repeating-key XOR key for binary ELF/ZIP/WASM payloads via dominant pad bytes and cribs."""
+    for kl in candidates[:24]:
+        if kl < 2 or kl > max_key_len or len(sample) < kl * 3:
+            continue
+        modes = [Counter(sample[col::kl]).most_common(1)[0][0] for col in range(kl)]
+        # Cover zero-padded (0x00), x86 NOP-sled (0x90), and INT3-padded (0xcc) binary sections.
+        cands: list[bytes] = [bytes(m ^ pad for m in modes) for pad in (0x00, 0x90, 0xCC)]
+        if kl <= 32 and len(sample) >= 24:
+            for pad in (0x00, 0x90):
+                elf_crib = bytearray(m ^ pad for m in modes)
+                for idx, target in enumerate(b"\x7fELF"):
+                    elf_crib[idx % kl] = sample[idx] ^ target
+                cands.append(bytes(elf_crib))
+        seen: set[bytes] = set()
+        for key in cands:
+            if not any(key) or key in seen:
+                continue
+            seen.add(key)
+            dec = bytes(b ^ key[i % kl] for i, b in enumerate(verify_slice))
+            if _is_valid_binary_magic(dec):
+                return kl, key, dec
+    return None
+
+
 def _verify_xor_plaintext(dec: bytes) -> tuple[bool, float, float, bool]:
-    """Strict Gate-2 verification against x86-64 .text false positives."""
+    """Strict Gate-2 verification against x86-64 .text and structured-text false positives."""
     if len(dec) < 8:
         return False, 0.0, 0.0, False
-    magic_ok = dec.startswith((b"\x7fELF", b"#!", b"PK\x03\x04", b"\x00asm"))
+    magic_ok = _is_valid_binary_magic(dec) or dec.startswith(b"#!")
     n = len(dec)
+    nul_count = dec.count(0)
     printable = 0
+    ctrl_bad = 0
     alnum_sp = 0
     letters = 0
     vowels = 0
@@ -359,6 +465,8 @@ def _verify_xor_plaintext(dec: bytes) -> tuple[bool, float, float, bool]:
     for b in dec:
         if 32 <= b <= 126 or b in (9, 10, 13):
             printable += 1
+        elif b < 32 or b == 127:
+            ctrl_bad += 1
         if b == 32 or (97 <= b <= 122) or (65 <= b <= 90) or (48 <= b <= 57):
             alnum_sp += 1
         if (97 <= b <= 122) or (65 <= b <= 90):
@@ -376,9 +484,11 @@ def _verify_xor_plaintext(dec: bytes) -> tuple[bool, float, float, bool]:
     _, h1, _, _, _, _, _ = _shannon_stats(dec)
 
     if magic_ok:
-        return True, pr, as_ratio, True
+        return True, pr, as_ratio, dec[:4] != b"#!"
     text_ok = (
         pr >= 0.92
+        and nul_count / n < 0.005
+        and ctrl_bad / n < 0.01
         and as_ratio >= 0.68
         and letter_ratio >= 0.35
         and 0.14 <= vowel_share <= 0.65
@@ -392,17 +502,20 @@ def _verify_xor_plaintext(dec: bytes) -> tuple[bool, float, float, bool]:
 def detect_repeating_xor(data: bytes, *, max_key_len: int = 64) -> dict[str, Any]:
     """Dual-gated Friedman IoC blind repeating-key XOR key recovery.
 
-    Gate 1: peak coincidence ratio >= 3.0 (over median lag baseline).
-    Gate 2: per-column recovered plaintext must pass strict ASCII/code sanity
-            checks OR match a verified executable/archive magic header.
+    Gate 1: peak coincidence ratio >= 3.0 (over 25th-percentile lag baseline).
+    Gate 2: per-column recovered plaintext must pass strict ASCII/code coherence
+            checks (strictly better than raw input) OR match a validated binary
+            magic header (`\\x7fELF`, `PK\\x03\\x04`, `\\x00asm`, `#!`).
     """
     n = len(data)
     if n < 128:
         return {"detected": False, "key_len": 0, "key": b"", "ioc_ratio": 0.0, "printable_ratio": 0.0}
     sample = data[: min(n, 8192)]
-    # Plaintext source code/logs are already printable ASCII — never treat them as XOR ciphertext.
-    raw_ok, raw_pr, raw_as, _ = _verify_xor_plaintext(sample[: min(len(sample), 2048)])
-    if raw_ok:
+    raw_head = sample[: min(len(sample), 2048)]
+    # Readable JSON/CSV/logs/source code (low NUL & control ratio) are never XOR ciphertext.
+    raw_readable, raw_pr, raw_as = _is_structured_readable_text(raw_head)
+    raw_ok, _, _, _ = _verify_xor_plaintext(raw_head)
+    if raw_readable or raw_ok:
         return {
             "detected": False, "key_len": 0, "key": b"",
             "ioc_ratio": 0.0, "printable_ratio": round(raw_pr, 4),
@@ -419,7 +532,6 @@ def detect_repeating_xor(data: bytes, *, max_key_len: int = 64) -> dict[str, Any
     # Build harmonic-folded candidate key lengths (smallest plausible period first)
     thresh = med_ic + 0.55 * (best_ic - med_ic)
     candidates: list[int] = [k for k, v in ics if v >= thresh and (v / max(1e-6, med_ic)) >= 2.2]
-    # Also include proper divisors >= 2 of best_k to avoid harmonic multiples (2k, 3k)
     for d in range(2, best_k):
         if best_k % d == 0 and d not in candidates:
             candidates.append(d)
@@ -427,29 +539,54 @@ def detect_repeating_xor(data: bytes, *, max_key_len: int = 64) -> dict[str, Any
         candidates.append(best_k)
     candidates = sorted(set(candidates))
 
-    verify_len = min(len(sample), 2048)
-    verify_slice = sample[:verify_len]
+    verify_slice = raw_head
+    raw_coh = _text_coherence_score(verify_slice)
+    raw_nuls = verify_slice.count(0)
     for kl in candidates[:24]:
         if kl < 2 or kl > max_key_len or len(sample) < kl * 3:
             continue
         key = bytes(_score_xor_column(sample[col::kl]) for col in range(kl))
         if not any(key):
-            # Ignore trivial all-zero key (unencrypted plaintext!)
             continue
         dec = bytes(b ^ key[i % kl] for i, b in enumerate(verify_slice))
         ok, pr, as_r, magic_ok = _verify_xor_plaintext(dec)
-        if ok:
+        if not ok:
+            continue
+        if not magic_ok:
+            # Require strict coherence & printability/NUL improvement over raw input
+            if _text_coherence_score(dec) <= raw_coh + 0.75:
+                continue
+            if raw_pr >= 0.92 and dec.count(0) >= raw_nuls and as_r < raw_as + 0.08:
+                continue
+        return {
+            "detected": True,
+            "key_len": kl,
+            "key": key,
+            "key_hex": key.hex(),
+            "ioc_ratio": round(ioc_ratio, 4),
+            "printable_ratio": round(pr, 4),
+            "alnum_space_ratio": round(as_r, 4),
+            "magic_match": magic_ok,
+            "preview": dec[:120].decode("ascii", errors="replace"),
+        }
+
+    # Strong periodic signal failed ASCII scoring — try binary ELF/ZIP/WASM key recovery
+    if ioc_ratio >= 10.0:
+        bin_hit = _recover_binary_xor_key(sample, verify_slice, candidates, max_key_len)
+        if bin_hit is not None:
+            kl, key, dec = bin_hit
             return {
                 "detected": True,
                 "key_len": kl,
                 "key": key,
                 "key_hex": key.hex(),
                 "ioc_ratio": round(ioc_ratio, 4),
-                "printable_ratio": round(pr, 4),
-                "alnum_space_ratio": round(as_r, 4),
-                "magic_match": magic_ok,
-                "preview": dec[:120].decode("ascii", errors="replace"),
+                "printable_ratio": 0.0,
+                "alnum_space_ratio": 0.0,
+                "magic_match": True,
+                "preview": dec[:32].hex(),
             }
+
     return {
         "detected": False, "key_len": 0, "key": b"",
         "ioc_ratio": round(ioc_ratio, 4), "printable_ratio": 0.0,
@@ -871,6 +1008,9 @@ def audit_pickle_bytes(data: bytes) -> dict[str, Any]:
     def _memo_set(idx: int, val: Any) -> None:
         if len(memo) < PICKLE_MAX_MEMO or idx in memo:
             memo[idx] = val
+        else:
+            # Fail closed on adversarial memo flooding that could blind STACK_GLOBAL resolution.
+            findings.add("pickle.memo_limit_exceeded")
 
     def _resolve_arg_to_mark() -> list[Any]:
         items: list[Any] = []
@@ -1008,8 +1148,18 @@ def audit_pickle_bytes(data: bytes) -> dict[str, Any]:
 _MARK_SENTINEL = object()
 
 
+def _looks_like_pickle_stream(head: bytes) -> bool:
+    """Return True if leading bytes match pickle protocol 0-5 header/opcode patterns."""
+    if not head:
+        return False
+    if head[:2] in (b"\x80\x00", b"\x80\x01", b"\x80\x02", b"\x80\x03", b"\x80\x04", b"\x80\x05"):
+        return True
+    sample = head[:256]
+    return bool(_PICKLE_PROTO0_GLOBAL_RE.search(sample)) or sample.startswith((b"(S'", b"(V", b"}q", b"]q"))
+
+
 def audit_pytorch_zip(data: bytes) -> dict[str, Any]:
-    """Pure zipfile inspection of all *.pkl members without decompressing tensor blobs."""
+    """Pure zipfile inspection of pickle & disguised members without decompressing huge blobs."""
     findings: list[str] = []
     pkl_members: list[str] = []
     try:
@@ -1023,20 +1173,36 @@ def audit_pytorch_zip(data: bytes) -> dict[str, Any]:
             findings.append("pytorch.member_count_limit")
             infos = infos[:PYTORCH_MAX_MEMBERS]
         for info in infos:
+            if info.is_dir():
+                continue
             name = info.filename
             low = name.lower()
-            if not (low.endswith(".pkl") or low.endswith(".pickle")):
-                continue
-            pkl_members.append(name)
+            is_pkl_ext = low.endswith(".pkl") or low.endswith(".pickle")
+            if is_pkl_ext:
+                pkl_members.append(name)
             if info.file_size > PYTORCH_MAX_PKL_BYTES:
-                findings.append(f"pytorch.pkl_oversized:{name[:64]}")
+                if is_pkl_ext:
+                    findings.append(f"pytorch.pkl_oversized:{name[:64]}")
+                continue
+            if info.compress_size > 0 and info.file_size > 65536 and (info.file_size / info.compress_size) > 200:
+                if is_pkl_ext:
+                    findings.append(f"pytorch.pkl_bomb:{name[:64]}")
                 continue
             with zf.open(info, "r") as fh:
-                blob = fh.read(PYTORCH_MAX_PKL_BYTES + 1)
+                if is_pkl_ext:
+                    blob = fh.read(PYTORCH_MAX_PKL_BYTES + 1)
+                else:
+                    peek = fh.read(256)
+                    if not _looks_like_pickle_stream(peek):
+                        continue
+                    blob = peek + fh.read(max(0, PYTORCH_MAX_PKL_BYTES + 1 - len(peek)))
             if len(blob) > PYTORCH_MAX_PKL_BYTES:
-                findings.append(f"pytorch.pkl_bomb:{name[:64]}")
+                if is_pkl_ext:
+                    findings.append(f"pytorch.pkl_bomb:{name[:64]}")
                 continue
             res = audit_pickle_bytes(blob)
+            if not is_pkl_ext and (res["valid_pickle"] or res["threat"]):
+                pkl_members.append(name)
             if res["threat"]:
                 for f in res["findings"]:
                     findings.append(f"pytorch.{name}:{f}")
@@ -1110,6 +1276,12 @@ def audit_safetensors_bytes(data: bytes) -> dict[str, Any]:
         prev_end = max(prev_end, e)
         prev_name = name
 
+    max_end = max(0, prev_end)
+    if body_len > max_end:
+        trailing = data[8 + hdr_len + max_end:]
+        if len(trailing) > 16 or any(trailing):
+            findings.append(f"safetensors.trailing_unreferenced_data:{len(trailing)}")
+
     uniq = sorted(set(findings))
     return {"valid": not uniq, "threat": bool(uniq), "findings": uniq, "tensor_count": tensor_count}
 
@@ -1127,6 +1299,38 @@ def _gguf_read_str(data: bytes, pos: int) -> tuple[str | None, int]:
     if slen > GGUF_MAX_STR_BYTES or pos + slen > len(data):
         return None, len(data)
     return data[pos: pos + slen].decode("utf-8", errors="ignore"), pos + slen
+
+
+def _extract_jinja_expressions(text: str, *, max_expr_len: int = 16384, max_exprs: int = 128) -> list[str]:
+    """Linear-time O(n) scanner extracting Jinja2 `{{ ... }}` and `{% ... %}` blocks."""
+    exprs: list[str] = []
+    pos = 0
+    n = len(text)
+    while pos < n and len(exprs) < max_exprs:
+        i_val = text.find("{{", pos)
+        i_stmt = text.find("{%", pos)
+        if i_val == -1 and i_stmt == -1:
+            break
+        if i_stmt == -1 or (i_val != -1 and i_val < i_stmt):
+            start, closer = i_val, "}}"
+        else:
+            start, closer = i_stmt, "%}"
+        limit = min(n, start + max_expr_len)
+        end = text.find(closer, start + 2, limit)
+        if end == -1:
+            pos = start + 2
+            continue
+        exprs.append(text[start: end + 2])
+        pos = end + 2
+    return exprs
+
+
+def _unescape_jinja_expr(expr: str) -> str:
+    """Decode \\xHH and \\uHHHH escapes so obfuscated SSTI tokens match."""
+    if "\\" not in expr:
+        return expr
+    out = _HEX_ESC_RE.sub(lambda m: chr(int(m.group(1), 16)), expr)
+    return _UNI_ESC_RE.sub(lambda m: chr(int(m.group(1), 16)), out)
 
 
 def _gguf_skip_value(data: bytes, pos: int, vtype: int, depth: int = 0) -> tuple[list[str], int]:
@@ -1148,10 +1352,14 @@ def _gguf_skip_value(data: bytes, pos: int, vtype: int, depth: int = 0) -> tuple
         if elem_t in _GGUF_SCALAR_SIZES:
             return [], min(len(data), pos + alen * _GGUF_SCALAR_SIZES[elem_t])
         strs: list[str] = []
-        for _ in range(min(alen, 256)):
+        bytes_acc = 0
+        for _ in range(min(alen, GGUF_MAX_STR_ARRAY_ELEMS)):
             sub, pos = _gguf_skip_value(data, pos, elem_t, depth + 1)
-            strs.extend(sub)
-            if pos >= len(data):
+            for item in sub:
+                bytes_acc += len(item)
+                if bytes_acc <= GGUF_MAX_STR_ARRAY_BYTES:
+                    strs.append(item)
+            if pos >= len(data) or bytes_acc > GGUF_MAX_STR_ARRAY_BYTES:
                 break
         return strs, pos
     return [], len(data)
@@ -1175,13 +1383,16 @@ def audit_gguf_bytes(data: bytes) -> dict[str, Any]:
         vtype = struct.unpack_from("<I", data, pos)[0]
         pos += 4
         strs, pos = _gguf_skip_value(data, pos, vtype)
+        is_tmpl = key == "tokenizer.chat_template" or "template" in key.lower()
         for sval in strs:
-            is_tmpl = key == "tokenizer.chat_template" or "template" in key.lower()
-            exprs = _JINJA_EXPR_RE.findall(sval)
-            if is_tmpl and exprs and any(_JINJA_SSTI_RE.search(e) for e in exprs):
-                findings.append("gguf.jinja2_ssti_chat_template")
-            elif exprs and any(_JINJA_SSTI_RE.search(e) for e in exprs):
-                findings.append(f"gguf.jinja2_ssti_kv:{key[:48]}")
+            if "{{" not in sval and "{%" not in sval:
+                continue
+            exprs = _extract_jinja_expressions(sval)
+            if exprs and any(_JINJA_SSTI_RE.search(e) or _JINJA_SSTI_RE.search(_unescape_jinja_expr(e)) for e in exprs):
+                if is_tmpl:
+                    findings.append("gguf.jinja2_ssti_chat_template")
+                else:
+                    findings.append(f"gguf.jinja2_ssti_kv:{key[:48]}")
         if pos >= len(data):
             break
 
