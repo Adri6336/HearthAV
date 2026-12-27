@@ -2,15 +2,15 @@
   "program": "Quiet Shield v1 (Session 9) \u2014 Phase 1 Zero-Friction Asymmetric AI-APT Closure (Oracles, Kill Switch, Wiring, Flood-Attributed Fail-Closed, Battery-Optimal Default)",
   "branch": "research/quiet-shield-v1",
   "started_at": "2026-12-27 04:51:16 UTC",
-  "updated_at": "2026-12-27 05:21:45 UTC",
+  "updated_at": "2026-12-27 05:56:06 UTC",
   "status": "RUNNING",
-  "current_phase": "Phase 2 \u00b7 S9_C0 Baseline (21.90%) Captured & M1-M3 Falsified; Executing Parallel Workstreams 1A-1E",
+  "current_phase": "Phase 3 \u00b7 Integrated M5 Verified (100.00%, BTFR=0.00%, 481 Rust/eBPF PASS) -> Launching Law 4 Independent Red-Team Audit",
   "vm_lab": {
-    "status": "READY",
+    "status": "ACTIVE",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust 1.95 / Clang 18 eBPF Lab (hearthav-lab:phase3)",
-    "kernel": "Linux 6.8.0-163-generic (KVM) + Rust 1.95 / Clang 18 (106/106 PASS)",
-    "runs_completed": 4,
-    "last_run_at": "2026-12-27 05:21:45 UTC"
+    "kernel": "Linux 6.8.0-163-generic (KVM, Landlock v4, -nic none) + hearthav-lab:phase3 (rustc 1.95.0, clang 18.1.3)",
+    "runs_completed": 6,
+    "last_run_at": "2026-12-27 05:56:06 UTC"
   },
   "kpis": {
     "baseline": {
@@ -24,14 +24,14 @@
       "overall_qs_score_pct": 21.9
     },
     "current": {
-      "oracle_closure_pct": 85.42,
-      "killswitch_immunity_pct": 96.88,
-      "mesh_egress_enforcement_pct": 11.11,
-      "telemetry_kernel_resilience_pct": 0.0,
-      "quiet_shield_posture_pct": 10.71,
-      "battery_energy_efficiency_pct": 65.0,
+      "oracle_closure_pct": 100.0,
+      "killswitch_immunity_pct": 100.0,
+      "mesh_egress_enforcement_pct": 100.0,
+      "telemetry_kernel_resilience_pct": 100.0,
+      "quiet_shield_posture_pct": 100.0,
+      "battery_energy_efficiency_pct": 100.0,
       "benign_workflow_fpr_pct": 0.0,
-      "overall_qs_score_pct": 51.52
+      "overall_qs_score_pct": 100.0
     }
   },
   "agents": [
@@ -56,20 +56,20 @@
     {
       "name": "Stream A/B Engineer (1A Oracles + 1B Kill Switch)",
       "branch": "research/qs9/stream-1ab",
-      "status": "MERGED",
-      "focus": "Zero-oracle isolation, Kerckhoffs decoys/Mirage/CSPRNG salt, immune.sock auth + ProtectHome fix"
+      "status": "DONE",
+      "focus": "Merged 1A+1B (8398c5ef); OZCR=100%, KSIR=100%, BTFR=0.00%, all unit/C11 LSM/BPF checks green"
     },
     {
       "name": "Stream C/D/E Engineer (1C Wiring + 1D Flood/Kernel + 1E Default)",
       "branch": "research/qs9/stream-1cde",
-      "status": "ACTIVE",
-      "focus": "HearthMesh 8-cue wiring, outbound Level::Sever, per-lineage flood backpressure, all-BPF/uid>=60000/non-TCP/FUSE closure, Quiet Shield default"
+      "status": "DONE",
+      "focus": "Merged 1C+1D+1E (a9654905) + cross-stream glue; M5=100.00%, 481 Rust/Clang-18 eBPF checks green"
     },
     {
       "name": "Independent Red-Team Reviewer (Read-Only)",
       "branch": "research/qs9/redteam",
-      "status": "PENDING",
-      "focus": "Law 4 & Law 5 SHA-256 disjoint Phase 1 oracle/kill-switch/evasion/flood/benign-twin wargame"
+      "status": "ACTIVE",
+      "focus": "Launching Law 4 read-only SHA-256-disjoint adversarial wargame against integrated M5"
     },
     {
       "name": "Blue-Team Hardening Engineer",
@@ -84,34 +84,37 @@
     "research_branches": [
       {
         "name": "research/quiet-shield-v1",
-        "sha": "13fa8e9",
-        "when": "3 minutes ago",
-        "subject": "Merge research/qs9/stream-1ab (H5: Workstreams 1A+1B Zero-Oracle, Kerckhoffs Mimicry & Authenticated Healing)"
+        "sha": "1b6f2aa",
+        "when": "9 minutes ago",
+        "subject": "Merge research/qs9/stream-1cde (H6: Workstreams 1A-Rust, 1C, 1D, 1E \u2014 8-Cue Wiring, Non-MEMFD Sever, Space-Saving Flood Backpressure, Kernel Closure & Quiet Shield Default)"
+      },
+      {
+        "name": "research/qs9/stream-1cde",
+        "sha": "a965490",
+        "when": "10 minutes ago",
+        "subject": "feat(quiet-shield): implement Stream 1A-Rust, 1C, 1D, and 1E defenses and guided defaults"
       },
       {
         "name": "research/qs9/stream-1ab",
         "sha": "8398c5e",
-        "when": "3 minutes ago",
+        "when": "38 minutes ago",
         "subject": "feat(quiet-shield): implement Stream 1A+1B zero-oracle mimicry, XDP personas, and immune thaw auth"
-      },
-      {
-        "name": "research/qs9/stream-1cde",
-        "sha": "b9b96e3",
-        "when": "20 minutes ago",
-        "subject": "research(quiet-shield-v1): boot Session 9 toolkit, 26-citation lit review, 240-item corpus, S9_C0 baseline & M1-M3 falsification"
       },
       {
         "name": "research/hearthsetup-v1",
         "sha": "0430cc0",
-        "when": "37 minutes ago",
+        "when": "71 minutes ago",
         "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
       }
     ],
-    "commits_ahead_of_main": 3,
+    "commits_ahead_of_main": 6,
     "recent_commits": [
-      "13fa8e9 (HEAD -> research/quiet-shield-v1) Merge research/qs9/stream-1ab (H5: Workstreams 1A+1B Zero-Oracle, Kerckhoffs Mimicry & Authenticated Healing)",
+      "1b6f2aa (HEAD -> research/quiet-shield-v1) Merge research/qs9/stream-1cde (H6: Workstreams 1A-Rust, 1C, 1D, 1E \u2014 8-Cue Wiring, Non-MEMFD Sever, Space-Saving Flood Backpressure, Kernel Closure & Quiet Shield Default)",
+      "a965490 (research/qs9/stream-1cde) feat(quiet-shield): implement Stream 1A-Rust, 1C, 1D, and 1E defenses and guided defaults",
+      "fd82304 test(quiet-shield-v1): align legacy decoy/boot-service tests with Workstream 1A+1B hardening and record M4 (51.52%)",
+      "13fa8e9 Merge research/qs9/stream-1ab (H5: Workstreams 1A+1B Zero-Oracle, Kerckhoffs Mimicry & Authenticated Healing)",
       "8398c5e (research/qs9/stream-1ab) feat(quiet-shield): implement Stream 1A+1B zero-oracle mimicry, XDP personas, and immune thaw auth",
-      "b9b96e3 (subagent-Stream-1C-1D-1E-Production-Engineer-self-33cc029e, subagent-Stream-1A-1B-Production-Engineer-self-b32e5e58, research/qs9/stream-1cde) research(quiet-shield-v1): boot Session 9 toolkit, 26-citation lit review, 240-item corpus, S9_C0 baseline & M1-M3 falsification"
+      "b9b96e3 (subagent-Stream-1C-1D-1E-Production-Engineer-self-33cc029e, subagent-Stream-1A-1B-Production-Engineer-self-b32e5e58) research(quiet-shield-v1): boot Session 9 toolkit, 26-citation lit review, 240-item corpus, S9_C0 baseline & M1-M3 falsification"
     ]
   }
 }

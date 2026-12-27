@@ -532,11 +532,15 @@ static void btrfs_and_userns_bypass(void) {
     current_task.nsproxy = &nsp;
 
     assert(!hearth_sb_mount(NULL, "overlay", NULL, "overlay", 0, NULL, 0));
+    assert(!hearth_sb_mount(NULL, "portal", NULL, "fuse.portal", 0, NULL, 0));
     cred.user_ns = &child_uns;
     assert(!hearth_sb_mount(NULL, "tmpfs", NULL, "tmpfs", 0, NULL, 0));
     assert(!hearth_sb_mount(NULL, "proc", NULL, "proc", 0, NULL, 0));
     assert(!hearth_sb_mount(NULL, "devpts", NULL, "devpts", 0, NULL, 0));
-    assert(!hearth_sb_mount(NULL, "portal", NULL, "fuse.portal", 0, NULL, 0));
+    assert(!hearth_sb_mount(NULL, "/run/user/1000/doc", NULL, NULL, MS_BIND, NULL, 0));
+    assert(hearth_sb_mount(NULL, "fuse", NULL, "fuse", 0, NULL, 0) == -EPERM);
+    assert(hearth_sb_mount(NULL, "portal", NULL, "fuse.portal", 0, NULL, 0) == -EPERM);
+    assert(hearth_sb_mount(NULL, "fuseovl", NULL, "fuse.overlayfs", 0, NULL, 0) == -EPERM);
     assert(!hearth_sb_mount(NULL, NULL, NULL, NULL, MS_PRIVATE, NULL, 0));
     assert(!hearth_sb_mount(NULL, "/tmp/.X11-unix", NULL, NULL, MS_BIND, NULL, 0));
     assert(!hearth_sb_mount(NULL, "/home/test/work", NULL, NULL, MS_BIND, NULL, 0));
@@ -559,9 +563,15 @@ static void btrfs_and_userns_bypass(void) {
     struct path from_dl = {.dentry = &dl_dir};
     struct path from_ssh = {.dentry = &ssh_dir};
     struct path from_work = {.dentry = &work_dir};
+    struct super_block fuse_sb = {.s_dev = 11, .s_magic = FUSE_SUPER_MAGIC};
+    struct inode fuse_inode = {.i_ino = 1, .i_sb = &fuse_sb};
+    struct dentry fuse_root = {.d_name.name = (void *)"/", .d_inode = &fuse_inode};
+    fuse_root.d_parent = &fuse_root;
+    struct path from_fuse = {.dentry = &fuse_root};
     assert(!hearth_move_mount(NULL, &from_tmp, NULL, 0));
     assert(!hearth_move_mount(NULL, &from_work, NULL, 0));
     assert(hearth_move_mount(NULL, &from_ovl, NULL, 0) == -EPERM);
+    assert(hearth_move_mount(NULL, &from_fuse, NULL, 0) == -EPERM);
     assert(hearth_move_mount(NULL, &from_dl, NULL, 0) == -EPERM);
     assert(hearth_move_mount(NULL, &from_ssh, NULL, 0) == -EPERM);
     cred.user_ns = &init_uns;

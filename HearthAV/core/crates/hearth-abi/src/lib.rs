@@ -106,7 +106,7 @@ impl Event {
     }
 
     /// Backwards-compatible alias for decoding enrolled desktop-account frames
-    /// (`uid` in `1000..=59999`).
+    /// (`uid` in `1000..=65533`, covering `systemd-homed` and `DynamicUser`).
     pub fn parse(bytes: &[u8]) -> Result<Self, &'static str> {
         Self::decode(bytes)
     }
@@ -164,7 +164,7 @@ impl Event {
             reason: word(124)?.try_into()?,
         };
         match scope {
-            DecodeScope::Desktop if !(1000..=59999).contains(&e.uid) => {
+            DecodeScope::Desktop if !(1000..=65533).contains(&e.uid) => {
                 return Err("bad sensor uid");
             }
             DecodeScope::Privileged if e.uid >= 1000 => {

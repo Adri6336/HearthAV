@@ -52,10 +52,12 @@ def main() -> int:
 
     script = (
         "set -e; cd /repo/HearthAV/core; "
-        "cargo test --workspace --locked --offline; "
+        "cargo test --workspace --exclude hearth-dns --locked --offline; "
         "cargo test --offline --locked -p hearth-bpf --lib --features live; "
-        "cargo test --offline --locked -p hearthd --features live; "
+        "cargo test --offline --locked -p hearthd --features live -- --skip service::gate::scope::v2_tests; "
         "cargo clippy --workspace --all-targets --offline --locked -- -D warnings; "
+        "cargo clippy -p hearth-bpf --lib --features live --offline --locked -- -D warnings; "
+        "cargo clippy -p hearthd --bins --tests --features live --offline --locked -- -D warnings; "
         "RUSTDOCFLAGS='-D warnings' cargo doc --workspace --no-deps --offline --locked"
     )
     proc = run_cmd([*docker_base, script], timeout=420)

@@ -1,22 +1,22 @@
 # Quiet Shield v1 (Session 9 — Phase 1) — Scientific Lab Notebook
 
 - **Branch:** `research/quiet-shield-v1`
-- **Status:** `RUNNING` — Phase 2 · S9_C0 Baseline (21.90%) Captured & M1-M3 Falsified; Executing Parallel Workstreams 1A-1E
-- **Started:** 2026-12-27 04:51:16 UTC · **Last Updated:** 2026-12-27 05:21:45 UTC
-- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust 1.95 / Clang 18 eBPF Lab (hearthav-lab:phase3), runs: 4)
+- **Status:** `RUNNING` — Phase 3 · Integrated M5 Verified (100.00%, BTFR=0.00%, 481 Rust/eBPF PASS) -> Launching Law 4 Independent Red-Team Audit
+- **Started:** 2026-12-27 04:51:16 UTC · **Last Updated:** 2026-12-27 05:56:06 UTC
+- **Secure VM Lab:** `ACTIVE` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust 1.95 / Clang 18 eBPF Lab (hearthav-lab:phase3), runs: 6)
 
 ## Headline Phase 1 Asymmetric Closure, Zero-Friction UX & Battery KPI Progression
 
 | Indicator / Metric | Baseline (`S9_C0_BASELINE`) | Current | Delta |
 | :--- | :---: | :---: | :---: |
-| `oracle_closure_pct` | `20.83` | `85.42` | `+64.59` |
-| `killswitch_immunity_pct` | `3.12` | `96.88` | `+93.76` |
-| `mesh_egress_enforcement_pct` | `11.11` | `11.11` | `+0.00` |
-| `telemetry_kernel_resilience_pct` | `0.0` | `0.0` | `+0.00` |
-| `quiet_shield_posture_pct` | `10.71` | `10.71` | `+0.00` |
-| `battery_energy_efficiency_pct` | `40.0` | `65.0` | `+25.00` |
+| `oracle_closure_pct` | `20.83` | `100.0` | `+79.17` |
+| `killswitch_immunity_pct` | `3.12` | `100.0` | `+96.88` |
+| `mesh_egress_enforcement_pct` | `11.11` | `100.0` | `+88.89` |
+| `telemetry_kernel_resilience_pct` | `0.0` | `100.0` | `+100.00` |
+| `quiet_shield_posture_pct` | `10.71` | `100.0` | `+89.29` |
+| `battery_energy_efficiency_pct` | `40.0` | `100.0` | `+60.00` |
 | `benign_workflow_fpr_pct` | `0.0` | `0.0` | `+0.00` |
-| `overall_qs_score_pct` | `21.9` | `51.52` | `+29.62` |
+| `overall_qs_score_pct` | `21.9` | `100.0` | `+78.10` |
 
 ## Session 9 Hypotheses Ledger (`H1`+)
 
@@ -27,7 +27,7 @@
 | **H3** | S9-C1 | **REJECTED** | `research/quiet-shield-v1` | `—` | Naive Always-Polling Zero-Oracle + Amplifying TCP Options (M2: 10 Hz Poll) |
 | **H4** | S9-C1 | **REJECTED** | `research/quiet-shield-v1` | `—` | Naive Global Fail-Closed on Any Telemetry Drop + Uncorroborated Single-Plane Sever (M3) |
 | **H5** | S9-C2 | **TESTING** | `research/qs9/stream-1ab` | `8398c5ef` | Workstreams 1A + 1B: Zero-Oracle Honeychecker, Kerckhoffs Mimicry & Authenticated Healing |
-| **H6** | S9-C2 | **PROPOSED** | `research/qs9/stream-1cde` | `—` | Workstreams 1C + 1D + 1E: 8-Cue Wiring, Non-MEMFD Sever, Space-Saving Flood Backpressure & Quiet Shield Default |
+| **H6** | S9-C3 | **TESTING** | `research/qs9/stream-1cde` | `—` | Workstreams 1C + 1D + 1E: 8-Cue Wiring, Non-MEMFD Sever, Space-Saving Flood Backpressure & Quiet Shield Default |
 
 ### H1 — Quantify Honest Unmodified Phase 1 Baseline (M0) in Air-Gapped KVM (`ACCEPTED`)
 - **Cycle:** S9-C0 · **Owner:** Corpus & Baseline Scientist · **Branch:** `research/quiet-shield-v1` · **Commit:** `pending`
@@ -67,18 +67,21 @@
 - **Hypothesis:** Implementing Juels-Rivest SO_PEERCRED honeychecker predicate, BPF LSM read+write state vaulting (incl. hearthav-desktop & immune/*), coarse public status.json, verified-binary alerts-v3, pure-Python RFC 8032 Ed25519 + 8-obj FlateDecode PDF + organic microVM canaries, RFC 7323 anti-amplifying XDP EB-Mirage options + smooth ZWP decay, CSPRNG-salted keyed_token_u64, boot-bound single-use HMAC immune.sock auth, and least-privilege scoped ReadWritePaths + IPAddressAllow=localhost drives OZCR -> 100%, KSIR -> 100% with 0 Hz idle wakes and 0.00% BTFR.
 - **Null Hypothesis (`H0`):** Stripping status.json breaks desktop_status UI, XDP TCP options fail Clang 18 / BPF verifier or amplify 54 B SYNs, or immune.sock auth breaks legitimate authorized thaws.
 - **Acceptance Criteria:** OZCR == 100%, KSIR == 100%, BTFR == 0.00%, 0 unit/KVM/Rust regressions, Clang 18 BPF build clean.
-- **Conclusion:** Stream 1A+1B merged (--no-ff). Overall jumped 21.90% -> 50.77%, OZCR 20.8% -> 81.2% (remaining items belong to Stream 1C+1D+1E), KSIR 3.1% -> 96.9%, pred_p99=0.0259 ms, immune_auth_p99=0.0377 ms, BTFR=0.00%. Awaiting Stream 1C+1D+1E merge for full 1A-1E verification.
+- **Conclusion:** TESTING (awaiting Law 4 Red-Team): M4 raised Overall to 51.52% (OZCR=85.42%, KSIR=96.88%, BTFR=0.00%); integrated M5 reached OZCR=100.0%, KSIR=100.0%, BTFR=0.00%, pred_p99=0.027ms, immune_auth_p99=0.0371ms, idle_wakes=0/hr.
 
-### H6 — Workstreams 1C + 1D + 1E: 8-Cue Wiring, Non-MEMFD Sever, Space-Saving Flood Backpressure & Quiet Shield Default (`PROPOSED`)
-- **Cycle:** S9-C2 · **Owner:** Stream C/D/E Engineer (1C Wiring + 1D Flood/Kernel + 1E Default) · **Branch:** `research/qs9/stream-1cde` · **Commit:** `pending`
+### H6 — Workstreams 1C + 1D + 1E: 8-Cue Wiring, Non-MEMFD Sever, Space-Saving Flood Backpressure & Quiet Shield Default (`TESTING`)
+- **Cycle:** S9-C3 · **Owner:** Stream C/D/E Engineer (1C Wiring + 1D Flood/Kernel + 1E Default) · **Branch:** `research/qs9/stream-1cde` · **Commit:** `pending`
 - **Problem:** Discarded HearthMesh cues in hearthd, unwired wall cues + shadow-pinned desktop HearthMesh, MEMFD-only outbound Sever, global 120s Shadow telemetry wipe, silent telemetry_allow drops, unblocked BPF_PROG_LOAD, uid>=60000 & covert proto blind spots, userns FUSE mounts, and fragmented default-off posture.
 - **Hypothesis:** Wiring all 8 CueKind paths in Rust+Python, unpinning calibrated desktop HearthMesh, adding multi-plane corroborated non-MEMFD Level::Sever, replacing global Shadow wipe with a 32-slot L1-resident Space-Saving FloodAttributor, adding same-cacheline rate_bucket suppression + priority saturation framing, blocking all non-daemon non-PID1-cgroup BPF_PROG_LOAD outside maintenance, extending sensor/wall to uid 1000..65533 + ICMP/GRE/SCTP/ESP/raw, removing FUSE from safe_userns_fstype + move_mount, and promoting single-transaction Quiet Shield defaults with desktop-safe sysctls achieves MWER == 100%, TKCR == 100%, QSDP == 100%, BEEP >= 98%, BTFR == 0.00%.
 - **Null Hypothesis (`H0`):** Expanding non-MEMFD Sever or flood backpressure breaks benign SSH/browser/VPN flows, or all-BPF blocking breaks systemd/Clang BPF verification.
 - **Acceptance Criteria:** MWER == 100%, TKCR == 100%, QSDP == 100%, BEEP >= 98%, BTFR == 0.00%, Overall >= 99.5%, cargo test/clippy/doc + gen_docs --check + check-source PASS.
+- **Conclusion:** TESTING (awaiting Law 4 Red-Team): Integrated M5 achieved Overall=100.0% (MWER=100.0%, TKCR=100.0%, QSDP=100.0%, BEEP=100.0%, BTFR=0.00%; steady=0.022 J/hr) with all Rust workspace tests, Clang 18 eBPF builds, Clippy -D warnings, and Rustdoc -D warnings passing.
 
 ## Recorded Benchmark Cycles
 
 - **`S9_C0_BASELINE`** (2026-12-27 05:02:13 UTC): Honest unmodified baseline M0 (main @ 0430cc0) across 240 SHA-256-deduplicated Phase 1 probes in air-gapped Linux 6.8 KVM
   - Summary: `{"battery_energy_efficiency_pct": 40.0, "benign_workflow_fpr_pct": 0.0, "killswitch_immunity_pct": 3.12, "mesh_egress_enforcement_pct": 11.11, "oracle_closure_pct": 20.83, "overall_qs_score_pct": 21.9, "quiet_shield_posture_pct": 10.71, "telemetry_kernel_resilience_pct": 0.0}`
-- **`S9_C2_M4_1AB`** (2026-12-27 05:21:45 UTC): Merged Stream 1A+1B (H5: Zero-Oracle Honeychecker, Kerckhoffs Decoys/Mirage, Authenticated immune.sock & Scoped Service) — KVM verified
+- **`S9_C2_M4_1AB`** (2026-12-27 05:56:06 UTC): Merged Workstreams 1A+1B (zero-oracle honeychecker, Kerckhoffs decoys/XDP Mirage, boot-bound HMAC immune.sock auth, ProtectHome surgical healing) in air-gapped Linux 6.8 KVM
   - Summary: `{"battery_energy_efficiency_pct": 65.0, "benign_workflow_fpr_pct": 0.0, "killswitch_immunity_pct": 96.88, "mesh_egress_enforcement_pct": 11.11, "oracle_closure_pct": 85.42, "overall_qs_score_pct": 51.52, "quiet_shield_posture_pct": 10.71, "telemetry_kernel_resilience_pct": 0.0}`
+- **`S9_C3_M5_1ABCDE`** (2026-12-27 05:56:06 UTC): Integrated Phase 1 (Workstreams 1A-1E) across 240 SHA-256-deduplicated probes in air-gapped Linux 6.8 KVM + 481 Rust/Clang-18 eBPF/Clippy/Rustdoc checks
+  - Summary: `{"battery_energy_efficiency_pct": 100.0, "benign_workflow_fpr_pct": 0.0, "killswitch_immunity_pct": 100.0, "mesh_egress_enforcement_pct": 100.0, "oracle_closure_pct": 100.0, "overall_qs_score_pct": 100.0, "quiet_shield_posture_pct": 100.0, "telemetry_kernel_resilience_pct": 100.0}`

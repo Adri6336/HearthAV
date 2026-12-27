@@ -32,7 +32,7 @@ mod wire {
             || uids
                 .iter()
                 .enumerate()
-                .any(|(i, v)| !(1000..60000).contains(v) || uids[..i].contains(v))
+                .any(|(i, v)| !(1000..65534).contains(v) || uids[..i].contains(v))
         {
             return Err(bad("expected 1–64 distinct desktop accounts"));
         }
@@ -125,13 +125,13 @@ mod tests {
         for ids in [
             vec![],
             vec![0],
-            vec![60000],
+            vec![65534],
             vec![1000, 1000],
             (1000..1065).collect(),
         ] {
             assert!(enroll(&ids).is_err());
         }
-        assert!(enroll(&[1000, 59999]).is_ok());
+        assert!(enroll(&[1000, 59999, 60100, 65533]).is_ok());
     }
     #[test]
     fn private_frame() {

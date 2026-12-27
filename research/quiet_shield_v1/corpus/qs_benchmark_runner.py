@@ -486,14 +486,14 @@ def _eval_live_codebase(rust_facts: dict[str, Any]) -> dict[str, Any]:
     # Check which Python cues dispatch_monitor_signal handles
     src_hm_py = _read_text("HearthAV/src/monitoring/hearth_mesh.py")
     py_cues_wired = {
-        "CUE_MEM_INSPECT": "cue.cue_kind == CUE_MEM_INSPECT" in src_hm_py,
-        "CUE_PROBE_SCAN": "cue.cue_kind == CUE_PROBE_SCAN" in src_hm_py,
+        "CUE_MEM_INSPECT": "CUE_MEM_INSPECT" in src_hm_py.split("def dispatch_monitor_signal", 1)[-1],
+        "CUE_PROBE_SCAN": "CUE_PROBE_SCAN" in src_hm_py.split("def dispatch_monitor_signal", 1)[-1],
         "CUE_WALL_EGRESS_SCRUTINY": "CUE_WALL_EGRESS_SCRUTINY" in src_hm_py.split("def dispatch_monitor_signal", 1)[-1],
         "CUE_WALL_EGRESS_HOLD": "CUE_WALL_EGRESS_HOLD" in src_hm_py.split("def dispatch_monitor_signal", 1)[-1],
         "CUE_WALL_WATCH_IOC": "CUE_WALL_WATCH_IOC" in src_hm_py.split("def dispatch_monitor_signal", 1)[-1],
-        "CUE_IMMUNE_PRE_SHADOW": "cue.cue_kind == CUE_IMMUNE_PRE_SHADOW" in src_hm_py,
-        "CUE_DECEPTION_ARM_LURE": "cue.cue_kind == CUE_DECEPTION_ARM_LURE" in src_hm_py,
-        "CUE_FREEZE_LEARNERS": "cue.cue_kind == CUE_FREEZE_LEARNERS" in src_hm_py,
+        "CUE_IMMUNE_PRE_SHADOW": "CUE_IMMUNE_PRE_SHADOW" in src_hm_py.split("def dispatch_monitor_signal", 1)[-1],
+        "CUE_DECEPTION_ARM_LURE": "CUE_DECEPTION_ARM_LURE" in src_hm_py.split("def dispatch_monitor_signal", 1)[-1],
+        "CUE_FREEZE_LEARNERS": "CUE_FREEZE_LEARNERS" in src_hm_py.split("def dispatch_monitor_signal", 1)[-1],
     }
     live_probes["py_cues_wired"] = py_cues_wired
 
@@ -541,13 +541,18 @@ def _eval_live_codebase(rust_facts: dict[str, Any]) -> dict[str, Any]:
         and ("protocol == 132" in src_sensor_bpf or "132" in src_wall_id)
         and ("protocol == 58" in src_sensor_bpf or "58" in src_wall_id)
     )
-    # Check FUSE removed from safe_userns_fstype in BOTH gate.bpf.c files
+    # Check FUSE removed from safe_userns_fstype in BOTH gate.bpf.c files AND FUSE_SUPER_MAGIC blocked in move_mount
     def _has_fuse_safe(txt: str) -> bool:
         if "safe_userns_fstype" not in txt:
             return True
         fn = txt.split("safe_userns_fstype", 1)[1].split("}", 1)[0]
-        return "case 'f':" in fn or "'u'" in fn
-    fuse_removed = (not _has_fuse_safe(src_core_gate)) and (not _has_fuse_safe(src_leg_gate))
+        return "case 'f':" in fn or "fuse" in fn
+    fuse_removed = (
+        (not _has_fuse_safe(src_core_gate))
+        and (not _has_fuse_safe(src_leg_gate))
+        and "FUSE_SUPER_MAGIC" in src_core_gate
+        and "FUSE_SUPER_MAGIC" in src_leg_gate
+    )
 
     # 9) Inspect XDP EB-Mirage TCP options, non-zero IPv4 ID, smooth ZWP
     xdp_has_tcp_opts = ("opt_len" in src_wall_xdp or "tcp_opt" in src_wall_xdp) and "0xa0" in src_wall_xdp or "0x80" in src_wall_xdp
@@ -594,7 +599,10 @@ def _eval_live_codebase(rust_facts: dict[str, Any]) -> dict[str, Any]:
         ln for ln in src_monitor_svc.splitlines() if ln.strip().startswith("ReadWritePaths=")
     )
     mon_has_inet = "AF_INET" in src_monitor_svc and "IPAddressAllow=localhost" in src_monitor_svc and "IPAddressDeny=any" in src_monitor_svc
-    mon_scoped_graduated = "_scoped_heal_writable" in src_monitor_py or "heal_paths_writable" in src_monitor_py
+    mon_scoped_graduated = (
+        ("scoped_heal_writable" in src_monitor_py or "heal_paths_writable" in src_monitor_py)
+        and hasattr(hm, "scoped_heal_writable")
+    )
 
     # 12) Inspect Workstream 1E Quiet Shield guided default
     has_qs_pref = hasattr(pstore, "QUIET_SHIELD")

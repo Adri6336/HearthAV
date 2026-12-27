@@ -171,7 +171,7 @@ impl WallSample {
         if sample.ts == 0
             || sample.start == 0
             || sample.cookie == 0
-            || !(1000..60000).contains(&sample.uid)
+            || !(1000..65534).contains(&sample.uid)
             || !(1..=i32::MAX as u32).contains(&sample.pid)
             || sample.taint_flags & !WALL_TAINT_MASK != 0
             || !matches!(sample.protocol, 6 | 17)
