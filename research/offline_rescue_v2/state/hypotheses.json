@@ -132,13 +132,13 @@
       "title": "Independent Law 4 Red-Team Wargame (>=80 SHA-256-disjoint probes) finds zero unmitigated defects",
       "owner_agent": "RedTeamAuditor",
       "branch": "research/orv2/redteam",
-      "status": "PROPOSED",
+      "status": "REVISED",
       "problem": "Self-testing creates confirmation bias; real attackers exploit parser bombs, forged DBs, and telemetry faults.",
       "hypothesis": "HearthRescue v2 resists >= 80 unseen adversarial probes + >= 10 benign twins under strict read-only audit.",
       "null_hypothesis": "Red-Team uncovers concrete RC-* bypasses, crashes, ReDoS bombs, or false positives requiring REVISE.",
       "acceptance_criteria": "verdict == ACCEPT AND overlap == 0 AND hearthav_edits_by_auditor == 0",
-      "vm_evidence": "",
-      "conclusion": ""
+      "vm_evidence": "Law 4 R1 KVM VM: 56/101 adversarial passed, 12/12 benign twins clean (0% FP), 0 SHA-256 overlap, 0 auditor HearthAV edits, max ReDoS=65.03ms; 16 genuine RCs (RC-01..RC-16: 2 CRIT, 5 HIGH, 6 MED, 3 LOW) -> REVISE.",
+      "conclusion": "REVISE: Independent read-only audit surfaced 16 real structural defects; opening Blue-Team remediation on research/orv2/blue-hardening."
     },
     {
       "id": "H11",

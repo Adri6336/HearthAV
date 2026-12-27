@@ -6,3 +6,5 @@
 {"ts": "2026-12-27 19:18:49 UTC", "kind": "BENCHMARK_VM", "actor": "Coordinator", "message": "S12_C1_M4 recorded in KVM VM: overall=94.42% (UI/FRR=55.0% awaiting Stream C offline_report integration); H5-H7 ACCEPTED", "details": {}}
 {"ts": "2026-12-27 19:29:36 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 3 \u00b7 Independent Read-Only Red-Team Wargame (Law 4)", "details": {}}
 {"ts": "2026-12-27 19:29:36 UTC", "kind": "BENCHMARK_VM", "actor": "Coordinator", "message": "S12_C2_M5 KVM VM: 9/9 primary KPIs PASS, 0 failing cases (raw=98.92%, CVR=86.5% honest residual); H8 & H9 ACCEPTED", "details": {}}
+{"ts": "2026-12-27 19:35:23 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 4 \u00b7 Blue-Team Root-Cause Remediation (RC-01..RC-16)", "details": {}}
+{"ts": "2026-12-27 19:35:23 UTC", "kind": "AUDIT_RT_R1", "actor": "RedTeamAuditor", "message": "Round 1 verdict=REVISE (56/101 adv, 12/12 twins, 0 overlap, RC-01..RC-16)", "details": {}}

@@ -1,8 +1,8 @@
 # HearthRescue v2 (Session 12) — Live Scientific Lab Notebook
 
-- **Updated:** 2026-12-27 19:29:36 UTC
+- **Updated:** 2026-12-27 19:35:23 UTC
 - **Status:** `RUNNING`
-- **Phase:** Phase 3 · Independent Read-Only Red-Team Wargame (Law 4)
+- **Phase:** Phase 4 · Blue-Team Root-Cause Remediation (RC-01..RC-16)
 - **Branch:** `research/offline-rescue-v2`
 - **KVM VM Runs:** 3
 
@@ -34,7 +34,7 @@
 | **`H7`** | `ACCEPTED` | 8-stage Forensic-First + single-pass I/O + lazy ClamAV-Last achieves STR>=99%, TTFCF<=15s & BEEP>=96% | KVM M4: STR=100.0% (40/40), BTFR=0.00% (0/16), TTFCF=2.50s (1,013x faster), BEEP=100.0%, XVIEW=100.0%. |
 | **`H8`** | `ACCEPTED` | Live-instantiated V_live<->V_off handoff & multi-FS Rescue integration closes rootkit gap cleanly | KVM M5: XVIEW=100.0%, host.py livesnap handoff + cleanup + tamper rejection, btrfs/xfs enabled, 0.0 J/hr desktop idle, offline_rescue 243/243, docs 31/31, desktop_ui 189/189. |
 | **`H9`** | `ACCEPTED` | Progressive plain-English Rescue UX achieves UIINJ=100% & FRR=0% with honest firmware boundaries | KVM M5: UI/FRR=100.0% (20/20 ui_spoof payloads neutralized, 0 forbidden reassurance, SPI-flash firmware notice present). |
-| **`H10`** | `PROPOSED` | Independent Law 4 Red-Team Wargame (>=80 SHA-256-disjoint probes) finds zero unmitigated defects |  |
+| **`H10`** | `REVISED` | Independent Law 4 Red-Team Wargame (>=80 SHA-256-disjoint probes) finds zero unmitigated defects | Law 4 R1 KVM VM: 56/101 adversarial passed, 12/12 benign twins clean (0% FP), 0 SHA-256 overlap, 0 auditor HearthAV edits, max ReDoS=65.03ms; 16 genuine RCs (RC-01..RC-16: 2 CRIT, 5 HIGH, 6 MED, 3 LOW |
 | **`H11`** | `PROPOSED` | Blue-Team root-cause fixes generalize to Law 5 Round 2 unseen variants (>=30 new probes) |  |
 | **`H12`** | `PROPOSED` | Law 5b Final Convergence achieves UNCONDITIONAL ACCEPT with all 9 KPIs green on M6* |  |
 
