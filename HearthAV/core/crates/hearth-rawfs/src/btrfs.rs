@@ -23,7 +23,7 @@ use crate::reader::{
     VisitedBitSet,
 };
 use crate::types::{
-    format_uuid, hex_encode, sanitize_bytes_name, sanitize_str, ScanContext, Severity,
+    format_uuid, hex_encode, sanitize_bytes_name, sanitize_str, RawFsError, ScanContext, Severity,
     MAX_DIR_DEPTH, MAX_ENTRIES_PER_VOL, MAX_FILE_READ_BYTES,
 };
 use serde_json::{Map, Value};
@@ -37,6 +37,7 @@ const BTRFS_MAGIC: &[u8; 8] = b"_BHRfS_M";
 
 const BTRFS_CSUM_TYPE_CRC32C: u16 = 0;
 const BTRFS_CSUM_TYPE_SHA256: u16 = 2;
+const BTRFS_CSUM_TYPE_MAX_KNOWN: u16 = 3;
 
 const BTRFS_HEADER_SIZE: usize = 101;
 const BTRFS_KEY_SIZE: usize = 17;
@@ -44,6 +45,7 @@ const BTRFS_KEY_PTR_SIZE: usize = 33;
 const BTRFS_ITEM_SIZE: usize = 25;
 const BTRFS_MAX_TREE_DEPTH: u8 = 8;
 const BTRFS_MAX_TREE_NODES: usize = 16_384;
+const BTRFS_MAX_TOTAL_PAYLOAD_BYTES: usize = 64 * 1024 * 1024;
 const BTRFS_MAX_CHUNKS: usize = 8_192;
 
 const BTRFS_INODE_ITEM_KEY: u8 = 1;
@@ -79,6 +81,15 @@ pub struct BtrfsSuperblock {
     pub csum_type: u16,
     pub label: String,
     pub csum_valid: bool,
+    pub csum_verified: bool,
+    pub csum_unsupported: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CsumStatus {
+    Valid,
+    Mismatch,
+    Unsupported,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -150,23 +161,37 @@ struct BtrfsTreeContents {
     xattrs: HashMap<u64, Vec<BtrfsXattr>>,
 }
 
-fn verify_btrfs_csum(buf: &[u8], csum_type: u16) -> Option<bool> {
+fn verify_btrfs_csum(buf: &[u8], csum_type: u16) -> CsumStatus {
     if buf.len() <= 0x20 {
-        return Some(false);
+        return CsumStatus::Mismatch;
     }
-    let payload = buf.get(0x20..)?;
+    let Some(payload) = buf.get(0x20..) else {
+        return CsumStatus::Mismatch;
+    };
     match csum_type {
         BTRFS_CSUM_TYPE_CRC32C => {
-            let stored = read_u32_le(buf, 0)?;
+            let Some(stored) = read_u32_le(buf, 0) else {
+                return CsumStatus::Mismatch;
+            };
             let computed = crc32c(payload);
-            Some(stored == computed)
+            if stored == computed {
+                CsumStatus::Valid
+            } else {
+                CsumStatus::Mismatch
+            }
         }
         BTRFS_CSUM_TYPE_SHA256 => {
-            let stored = buf.get(0..32)?;
+            let Some(stored) = buf.get(0..32) else {
+                return CsumStatus::Mismatch;
+            };
             let computed = Sha256::digest(payload);
-            Some(stored == computed.as_slice())
+            if stored == computed.as_slice() {
+                CsumStatus::Valid
+            } else {
+                CsumStatus::Mismatch
+            }
         }
-        _ => None, // Unsupported checksum algorithm (e.g., xxhash/blake2b): report non-fatal gap
+        _ => CsumStatus::Unsupported, // Fail-closed: unsupported csum algorithms are NEVER treated as valid
     }
 }
 
@@ -200,7 +225,9 @@ fn parse_superblock_bytes(buf: &[u8], expected_bytenr: u64) -> Option<(BtrfsSupe
         label_raw.get(..label_end).unwrap_or_default(),
     ));
 
-    let csum_ok = verify_btrfs_csum(buf, csum_type).unwrap_or(true);
+    let csum_status = verify_btrfs_csum(buf, csum_type);
+    let csum_verified = csum_status == CsumStatus::Valid;
+    let csum_unsupported = csum_status == CsumStatus::Unsupported;
     let bytenr_ok = bytenr == expected_bytenr;
 
     // Parse embedded sys_chunk_array at 0x32B (max 2048 bytes)
@@ -250,7 +277,9 @@ fn parse_superblock_bytes(buf: &[u8], expected_bytenr: u64) -> Option<(BtrfsSupe
         sys_chunk_array_size,
         csum_type,
         label,
-        csum_valid: csum_ok && bytenr_ok,
+        csum_valid: csum_verified && bytenr_ok,
+        csum_verified,
+        csum_unsupported,
     };
     Some((sb, chunks))
 }
@@ -355,6 +384,12 @@ pub struct BtrfsVolume<'a> {
     chunks: Vec<ChunkMapping>,
     pub tree_cycle_detected: bool,
     pub csum_mismatch_count: u64,
+    pub unsupported_csum_count: u64,
+    pub leaf_item_overlap_detected: bool,
+    pub leaf_overlap_count: u64,
+    pub tree_truncated: bool,
+    pub payload_budget_exceeded: bool,
+    pub total_copied_bytes: usize,
     pub nodes_visited: usize,
 }
 
@@ -373,6 +408,12 @@ impl<'a> BtrfsVolume<'a> {
             chunks: sys_chunks,
             tree_cycle_detected: false,
             csum_mismatch_count: 0,
+            unsupported_csum_count: 0,
+            leaf_item_overlap_detected: false,
+            leaf_overlap_count: 0,
+            tree_truncated: false,
+            payload_budget_exceeded: false,
+            total_copied_bytes: 0,
             nodes_visited: 0,
         };
         vol.load_chunk_tree();
@@ -400,15 +441,24 @@ impl<'a> BtrfsVolume<'a> {
         }
     }
 
-    fn walk_btree(&mut self, root_logical: u64) -> Vec<BtrfsLeafItem> {
+    fn walk_btree(&mut self, root_logical: u64) -> Result<Vec<BtrfsLeafItem>, RawFsError> {
         let mut items = Vec::new();
         let mut visited = VisitedBitSet::with_capacity_bits(0);
         let mut stack: Vec<(u64, u8)> = vec![(root_logical, 0)];
         let node_sz = usize::try_from(self.sb.nodesize).unwrap_or(16384);
 
         while let Some((logical, depth)) = stack.pop() {
-            if depth > BTRFS_MAX_TREE_DEPTH || self.nodes_visited >= BTRFS_MAX_TREE_NODES {
-                break;
+            if depth > BTRFS_MAX_TREE_DEPTH {
+                self.tree_truncated = true;
+                return Err(RawFsError::InvalidFormat(format!(
+                    "Btrfs B-tree depth {depth} exceeded maximum {BTRFS_MAX_TREE_DEPTH}"
+                )));
+            }
+            if self.nodes_visited >= BTRFS_MAX_TREE_NODES {
+                self.tree_truncated = true;
+                return Err(RawFsError::InvalidFormat(format!(
+                    "Btrfs B-tree traversal exceeded node limit ({BTRFS_MAX_TREE_NODES})"
+                )));
             }
             if !visited.insert(logical) {
                 self.tree_cycle_detected = true;
@@ -422,9 +472,19 @@ impl<'a> BtrfsVolume<'a> {
             if node.len() < BTRFS_HEADER_SIZE {
                 continue;
             }
-            if verify_btrfs_csum(&node, self.sb.csum_type) == Some(false) {
-                self.csum_mismatch_count = self.csum_mismatch_count.saturating_add(1);
-                continue;
+            match verify_btrfs_csum(&node, self.sb.csum_type) {
+                CsumStatus::Valid => {}
+                CsumStatus::Mismatch => {
+                    self.csum_mismatch_count = self.csum_mismatch_count.saturating_add(1);
+                    continue;
+                }
+                CsumStatus::Unsupported => {
+                    self.unsupported_csum_count = self.unsupported_csum_count.saturating_add(1);
+                    return Err(RawFsError::InvalidFormat(format!(
+                        "unsupported Btrfs checksum type {} on tree node {logical:#x}",
+                        self.sb.csum_type
+                    )));
+                }
             }
             if node.get(0x20..0x30) != Some(self.sb.fsid.as_slice()) {
                 continue;
@@ -439,13 +499,36 @@ impl<'a> BtrfsVolume<'a> {
             }
 
             if level == 0 {
+                let max_items = node
+                    .len()
+                    .saturating_sub(BTRFS_HEADER_SIZE)
+                    / BTRFS_ITEM_SIZE;
+                if nritems > max_items {
+                    self.leaf_item_overlap_detected = true;
+                    self.leaf_overlap_count = self.leaf_overlap_count.saturating_add(1);
+                    return Err(RawFsError::InvalidFormat(format!(
+                        "Btrfs leaf nritems ({nritems}) exceeds node capacity ({max_items}) at {logical:#x}"
+                    )));
+                }
+                let item_table_end =
+                    BTRFS_HEADER_SIZE.saturating_add(nritems.saturating_mul(BTRFS_ITEM_SIZE));
+                let mut descriptors: Vec<(BtrfsKey, usize, usize)> = Vec::with_capacity(nritems);
+                let mut non_empty_ranges: Vec<(usize, usize)> = Vec::with_capacity(nritems);
+                let mut leaf_payload_bytes = 0usize;
+
                 for i in 0..nritems {
                     let off = BTRFS_HEADER_SIZE.saturating_add(i.saturating_mul(BTRFS_ITEM_SIZE));
                     if off.saturating_add(BTRFS_ITEM_SIZE) > node.len() {
-                        break;
+                        self.leaf_item_overlap_detected = true;
+                        self.leaf_overlap_count = self.leaf_overlap_count.saturating_add(1);
+                        return Err(RawFsError::InvalidFormat(format!(
+                            "Btrfs leaf item header out of bounds at {logical:#x}"
+                        )));
                     }
                     let Some(key) = parse_key(&node, off) else {
-                        break;
+                        return Err(RawFsError::InvalidFormat(format!(
+                            "Btrfs leaf item key truncated at {logical:#x}"
+                        )));
                     };
                     let data_rel =
                         usize::try_from(read_u32_le(&node, off.saturating_add(17)).unwrap_or(0))
@@ -453,11 +536,67 @@ impl<'a> BtrfsVolume<'a> {
                     let data_sz =
                         usize::try_from(read_u32_le(&node, off.saturating_add(21)).unwrap_or(0))
                             .unwrap_or(0);
-                    let start = BTRFS_HEADER_SIZE.saturating_add(data_rel);
-                    let Some(end) = start.checked_add(data_sz) else {
-                        continue;
+                    let Some(start) = BTRFS_HEADER_SIZE.checked_add(data_rel) else {
+                        self.leaf_item_overlap_detected = true;
+                        self.leaf_overlap_count = self.leaf_overlap_count.saturating_add(1);
+                        return Err(RawFsError::InvalidFormat(format!(
+                            "Btrfs leaf item offset overflow at {logical:#x}"
+                        )));
                     };
+                    let Some(end) = start.checked_add(data_sz) else {
+                        self.leaf_item_overlap_detected = true;
+                        self.leaf_overlap_count = self.leaf_overlap_count.saturating_add(1);
+                        return Err(RawFsError::InvalidFormat(format!(
+                            "Btrfs leaf item end overflow at {logical:#x}"
+                        )));
+                    };
+                    if start < item_table_end || end > node.len() {
+                        self.leaf_item_overlap_detected = true;
+                        self.leaf_overlap_count = self.leaf_overlap_count.saturating_add(1);
+                        return Err(RawFsError::InvalidFormat(format!(
+                            "Btrfs leaf item range [{start}..{end}] overlaps item header table or exceeds node bounds at {logical:#x}"
+                        )));
+                    }
+                    if data_sz > 0 {
+                        non_empty_ranges.push((start, end));
+                        leaf_payload_bytes = leaf_payload_bytes.saturating_add(data_sz);
+                    }
+                    descriptors.push((key, start, end));
+                }
+
+                // Enforce strictly non-overlapping item payload intervals before allocating any heap copies.
+                non_empty_ranges.sort_unstable_by_key(|&(s, e)| (s, e));
+                for pair in non_empty_ranges.windows(2) {
+                    if let (Some(&(_, prev_end)), Some(&(next_start, _))) =
+                        (pair.first(), pair.get(1))
+                    {
+                        if next_start < prev_end {
+                            self.leaf_item_overlap_detected = true;
+                            self.leaf_overlap_count = self.leaf_overlap_count.saturating_add(1);
+                            return Err(RawFsError::InvalidFormat(format!(
+                                "overlapping Btrfs leaf item ranges ({prev_end} > {next_start}) at {logical:#x}"
+                            )));
+                        }
+                    }
+                }
+
+                let Some(next_total) = self.total_copied_bytes.checked_add(leaf_payload_bytes) else {
+                    self.payload_budget_exceeded = true;
+                    return Err(RawFsError::InvalidFormat(
+                        "Btrfs cumulative copied payload byte budget overflow".to_string(),
+                    ));
+                };
+                if next_total > BTRFS_MAX_TOTAL_PAYLOAD_BYTES {
+                    self.payload_budget_exceeded = true;
+                    return Err(RawFsError::InvalidFormat(format!(
+                        "Btrfs cumulative copied payload bytes ({next_total}) exceeded cap ({BTRFS_MAX_TOTAL_PAYLOAD_BYTES})"
+                    )));
+                }
+
+                for (key, start, end) in descriptors {
                     if let Some(payload) = node.get(start..end) {
+                        self.total_copied_bytes =
+                            self.total_copied_bytes.saturating_add(payload.len());
                         items.push(BtrfsLeafItem {
                             key,
                             data: payload.to_vec(),
@@ -484,14 +623,16 @@ impl<'a> BtrfsVolume<'a> {
                 }
             }
         }
-        items
+        Ok(items)
     }
 
     fn load_chunk_tree(&mut self) {
         if self.sb.chunk_root == 0 {
             return;
         }
-        let items = self.walk_btree(self.sb.chunk_root);
+        let Ok(items) = self.walk_btree(self.sb.chunk_root) else {
+            return;
+        };
         for item in items {
             if item.key.ty != BTRFS_CHUNK_ITEM_KEY || item.data.len() < 48 + 32 {
                 continue;
@@ -521,12 +662,12 @@ impl<'a> BtrfsVolume<'a> {
         }
     }
 
-    fn find_fs_tree_roots(&mut self) -> Vec<(u64, u64, u64)> {
+    fn find_fs_tree_roots(&mut self) -> Result<Vec<(u64, u64, u64)>, RawFsError> {
         let mut roots = Vec::new();
         if self.sb.root == 0 {
-            return roots;
+            return Ok(roots);
         }
-        let root_items = self.walk_btree(self.sb.root);
+        let root_items = self.walk_btree(self.sb.root)?;
         for item in root_items {
             if item.key.ty != BTRFS_ROOT_ITEM_KEY || item.data.len() < 184 {
                 continue;
@@ -542,16 +683,16 @@ impl<'a> BtrfsVolume<'a> {
             }
         }
         roots.sort_by_key(|&(oid, _, _)| oid);
-        roots
+        Ok(roots)
     }
 
-    fn collect_fs_tree(&mut self, fs_root_bytenr: u64) -> BtrfsTreeContents {
+    fn collect_fs_tree(&mut self, fs_root_bytenr: u64) -> Result<BtrfsTreeContents, RawFsError> {
         let mut inodes: HashMap<u64, BtrfsInode> = HashMap::new();
         let mut dirs: HashMap<u64, Vec<BtrfsDirEntry>> = HashMap::new();
         let mut extents: HashMap<u64, Vec<BtrfsExtent>> = HashMap::new();
         let mut xattrs: HashMap<u64, Vec<BtrfsXattr>> = HashMap::new();
 
-        let items = self.walk_btree(fs_root_bytenr);
+        let items = self.walk_btree(fs_root_bytenr)?;
         for item in items {
             match item.key.ty {
                 BTRFS_INODE_ITEM_KEY => {
@@ -588,12 +729,12 @@ impl<'a> BtrfsVolume<'a> {
                 _ => {}
             }
         }
-        BtrfsTreeContents {
+        Ok(BtrfsTreeContents {
             inodes,
             dirs,
             extents,
             xattrs,
-        }
+        })
     }
 
     fn read_inode_bytes(
@@ -655,6 +796,9 @@ impl<'a> BtrfsVolume<'a> {
 
     /// Read a regular file by POSIX path from the default FS tree (or first subvolume matching).
     pub fn read_path_bytes(&mut self, target_path: &str, max_bytes: usize) -> Option<Vec<u8>> {
+        if !self.sb.csum_verified {
+            return None;
+        }
         let comps: Vec<&str> = target_path
             .trim_matches('/')
             .split('/')
@@ -663,9 +807,9 @@ impl<'a> BtrfsVolume<'a> {
         if comps.is_empty() {
             return None;
         }
-        let roots = self.find_fs_tree_roots();
+        let roots = self.find_fs_tree_roots().ok()?;
         for (_, root_dirid, bytenr) in roots {
-            let tree = self.collect_fs_tree(bytenr);
+            let tree = self.collect_fs_tree(bytenr).ok()?;
             let mut cur_ino = root_dirid;
             let mut matched = true;
             for comp in &comps {
@@ -698,7 +842,37 @@ impl<'a> BtrfsVolume<'a> {
         let label = self.label.clone();
         ctx.register_fs_uuid("btrfs", &self.sb.uuid, &label);
 
-        if !self.sb.csum_valid {
+        if self.sb.csum_unsupported {
+            let mut ev = Map::new();
+            ev.insert("partition".to_string(), Value::String(label.clone()));
+            ev.insert("csum_type".to_string(), Value::from(self.sb.csum_type));
+            ev.insert("bytenr".to_string(), Value::from(self.sb.bytenr));
+            ev.insert("csum_verified".to_string(), Value::Bool(false));
+            ctx.add_gap(
+                "FS_UNVERIFIED_CSUM",
+                format!(
+                    "Btrfs superblock on {label} uses unsupported checksum type {} (integrity unverified; fail-closed)",
+                    self.sb.csum_type
+                ),
+                ev.clone(),
+                &["BTRFS_UNSUPPORTED_CSUM_TYPE", "CV_RAWFS_UNVERIFIED_CSUM"],
+                Some(&format!("btrfs:unverified_csum:{label}")),
+            );
+            if self.sb.csum_type > BTRFS_CSUM_TYPE_MAX_KNOWN {
+                ctx.add_finding(
+                    "BTRFS_UNSUPPORTED_CSUM_TYPE",
+                    Severity::Critical,
+                    "btrfs",
+                    format!(
+                        "Btrfs primary superblock on {label} declares invalid/forged csum_type={}",
+                        self.sb.csum_type
+                    ),
+                    ev,
+                    &["FS_UNVERIFIED_CSUM"],
+                    Some(&format!("btrfs:forged_csum_type:{label}")),
+                );
+            }
+        } else if !self.sb.csum_valid {
             let mut ev = Map::new();
             ev.insert("partition".to_string(), Value::String(label.clone()));
             ev.insert("csum_type".to_string(), Value::from(self.sb.csum_type));
@@ -738,16 +912,19 @@ impl<'a> BtrfsVolume<'a> {
             }
         }
 
-        let roots = self.find_fs_tree_roots();
+        let roots = self.find_fs_tree_roots().unwrap_or_default();
         let mut total_entries = 0usize;
 
         for (root_oid, root_dirid, bytenr) in roots {
-            let BtrfsTreeContents {
+            let Ok(BtrfsTreeContents {
                 inodes,
                 dirs,
                 extents,
                 xattrs,
-            } = self.collect_fs_tree(bytenr);
+            }) = self.collect_fs_tree(bytenr)
+            else {
+                break;
+            };
             let mut visited_dirs = VisitedBitSet::with_capacity_bits(0);
             let mut stack: Vec<(u64, String, usize)> = vec![(root_dirid, String::new(), 0)];
 
@@ -879,6 +1056,79 @@ impl<'a> BtrfsVolume<'a> {
                 ev,
                 &[],
                 Some(&format!("btrfs:node_csum:{label}")),
+            );
+        }
+
+        if self.leaf_item_overlap_detected {
+            let mut ev = Map::new();
+            ev.insert("partition".to_string(), Value::String(label.clone()));
+            ev.insert("overlap_count".to_string(), Value::from(self.leaf_overlap_count));
+            ctx.add_finding(
+                "BTRFS_LEAF_ITEM_OVERLAP",
+                Severity::Critical,
+                "btrfs",
+                format!(
+                    "Overlapping or out-of-bounds Btrfs leaf item payload ranges detected on {label} (OOM amplification blocked)"
+                ),
+                ev,
+                &[],
+                Some(&format!("btrfs:leaf_overlap:{label}")),
+            );
+        }
+
+        if self.payload_budget_exceeded {
+            let mut ev = Map::new();
+            ev.insert("partition".to_string(), Value::String(label.clone()));
+            ev.insert(
+                "max_total_payload_bytes".to_string(),
+                Value::from(BTRFS_MAX_TOTAL_PAYLOAD_BYTES as u64),
+            );
+            ev.insert(
+                "total_copied_bytes".to_string(),
+                Value::from(self.total_copied_bytes as u64),
+            );
+            ctx.add_gap(
+                "BTRFS_PAYLOAD_BUDGET_EXCEEDED",
+                format!(
+                    "Btrfs tree walk on {label} exceeded cumulative payload budget ({BTRFS_MAX_TOTAL_PAYLOAD_BYTES} bytes)"
+                ),
+                ev,
+                &[],
+                Some(&format!("btrfs:payload_budget:{label}")),
+            );
+        }
+
+        if self.tree_truncated {
+            let mut ev = Map::new();
+            ev.insert("partition".to_string(), Value::String(label.clone()));
+            ev.insert("nodes_visited".to_string(), Value::from(self.nodes_visited as u64));
+            ev.insert("max_nodes".to_string(), Value::from(BTRFS_MAX_TREE_NODES as u64));
+            ctx.add_gap(
+                "BTRFS_TREE_TRUNCATED",
+                format!(
+                    "Btrfs B-tree walk on {label} hit node/depth safety limit ({} nodes visited)",
+                    self.nodes_visited
+                ),
+                ev,
+                &[],
+                Some(&format!("btrfs:tree_trunc:{label}")),
+            );
+        }
+
+        if self.unsupported_csum_count > 0 {
+            let mut ev = Map::new();
+            ev.insert("partition".to_string(), Value::String(label.clone()));
+            ev.insert("csum_type".to_string(), Value::from(self.sb.csum_type));
+            ev.insert("unverified_nodes".to_string(), Value::from(self.unsupported_csum_count));
+            ctx.add_gap(
+                "FS_UNVERIFIED_CSUM",
+                format!(
+                    "Btrfs tree walk on {label} aborted on unsupported checksum type {}",
+                    self.sb.csum_type
+                ),
+                ev,
+                &["BTRFS_UNSUPPORTED_CSUM_TYPE", "CV_RAWFS_UNVERIFIED_CSUM"],
+                Some(&format!("btrfs:unverified_csum:{label}")),
             );
         }
 
@@ -1119,6 +1369,116 @@ mod tests {
         let rep3 = scan_image(&p3)?;
         let _ = std::fs::remove_file(&p3);
         assert!(rep3.indicators.contains(&"BTRFS_BTREE_CYCLE_DETECTED".to_string()));
+        Ok(())
+    }
+
+    #[test]
+    fn test_btrfs_overlapping_64k_leaf_rejected_without_oom() -> Result<(), Box<dyn std::error::Error>> {
+        let nodesize = 65536usize;
+        let mut img = vec![0u8; 384 * 1024];
+        let fsid: [u8; 16] = [0xAA; 16];
+        let logical_base: u64 = 0x10_0000;
+        let phys_base: u64 = 0x2_0000;
+
+        let mut sb = vec![0u8; BTRFS_SUPER_SIZE];
+        write_bytes(&mut sb, 0x20, &fsid);
+        write_bytes(&mut sb, 0x30, &BTRFS_SUPER_OFFSET.to_le_bytes());
+        write_bytes(&mut sb, 0x40, BTRFS_MAGIC);
+        write_bytes(&mut sb, 0x48, &1u64.to_le_bytes());
+        write_bytes(&mut sb, 0x50, &logical_base.to_le_bytes());
+        write_bytes(&mut sb, 0x70, &(img.len() as u64).to_le_bytes());
+        write_bytes(&mut sb, 0x90, &4096u32.to_le_bytes());
+        write_bytes(&mut sb, 0x94, &(nodesize as u32).to_le_bytes());
+        write_bytes(&mut sb, 0xC4, &BTRFS_CSUM_TYPE_CRC32C.to_le_bytes());
+        let mut sca = vec![0u8; 97];
+        write_bytes(&mut sca, 0, &256u64.to_le_bytes());
+        if let Some(t) = sca.get_mut(8) {
+            *t = BTRFS_CHUNK_ITEM_KEY;
+        }
+        write_bytes(&mut sca, 9, &logical_base.to_le_bytes());
+        write_bytes(&mut sca, 17, &(nodesize as u64 * 2).to_le_bytes());
+        write_bytes(&mut sca, 17 + 44, &1u16.to_le_bytes());
+        write_bytes(&mut sca, 17 + 48 + 8, &phys_base.to_le_bytes());
+        write_bytes(&mut sb, 0xA0, &(sca.len() as u32).to_le_bytes());
+        write_bytes(&mut sb, 0x32B, &sca);
+        let sb_csum = crc32c(sb.get(0x20..).unwrap_or_default());
+        write_bytes(&mut sb, 0, &sb_csum.to_le_bytes());
+        write_bytes(&mut img, BTRFS_SUPER_OFFSET as usize, &sb);
+
+        // Craft 64 KiB leaf with 2,000 items all aliasing the same 10 KiB payload slice (20 MiB overlap)
+        let nritems = 2_000usize;
+        let item_table_end = BTRFS_HEADER_SIZE + nritems * BTRFS_ITEM_SIZE;
+        let shared_rel = (item_table_end - BTRFS_HEADER_SIZE) as u32;
+        let shared_sz = (nodesize - item_table_end) as u32;
+        let mut leaf = vec![0u8; nodesize];
+        write_bytes(&mut leaf, 0x20, &fsid);
+        write_bytes(&mut leaf, 0x30, &logical_base.to_le_bytes());
+        write_bytes(&mut leaf, 0x60, &(nritems as u32).to_le_bytes());
+        if let Some(lvl) = leaf.get_mut(0x64) {
+            *lvl = 0;
+        }
+        for i in 0..nritems {
+            let ioff = BTRFS_HEADER_SIZE + i * BTRFS_ITEM_SIZE;
+            write_bytes(&mut leaf, ioff, &(256u64 + i as u64).to_le_bytes());
+            if let Some(t) = leaf.get_mut(ioff + 8) {
+                *t = BTRFS_ROOT_ITEM_KEY;
+            }
+            write_bytes(&mut leaf, ioff + 17, &shared_rel.to_le_bytes());
+            write_bytes(&mut leaf, ioff + 21, &shared_sz.to_le_bytes());
+        }
+        let leaf_csum = crc32c(leaf.get(0x20..).unwrap_or_default());
+        write_bytes(&mut leaf, 0, &leaf_csum.to_le_bytes());
+        write_bytes(&mut img, phys_base as usize, &leaf);
+
+        let p = std::env::temp_dir().join("hearth_rawfs_btrfs_overlap_64k.img");
+        std::fs::write(&p, &img)?;
+        let reader = crate::reader::RawImageReader::open(&p)?;
+        let pslice = PartitionSlice::new(&reader, 0, reader.size(), "btrfs_overlap");
+        let mut vol = BtrfsVolume::open(pslice, "btrfs_overlap").ok_or("open overlap")?;
+        let walk_res = vol.walk_btree(logical_base);
+        assert!(walk_res.is_err(), "overlapping 64 KiB leaf must return Err");
+        assert!(vol.leaf_item_overlap_detected);
+        assert_eq!(vol.total_copied_bytes, 0, "must reject before copying amplified payloads");
+
+        let rep = scan_image(&p)?;
+        let _ = std::fs::remove_file(&p);
+        assert_eq!(rep.verdict, crate::types::Verdict::Findings);
+        assert!(rep.indicators.contains(&"BTRFS_LEAF_ITEM_OVERLAP".to_string()));
+        Ok(())
+    }
+
+    #[test]
+    fn test_btrfs_csum_type_99_fails_closed() -> Result<(), Box<dyn std::error::Error>> {
+        let mut img = build_synthetic_btrfs(false, false, false);
+        // Flip csum_type at superblock offset 0x10000 + 0xC4 to unsupported forged value 99
+        write_bytes(&mut img, (BTRFS_SUPER_OFFSET as usize) + 0xC4, &99u16.to_le_bytes());
+        let p = std::env::temp_dir().join("hearth_rawfs_btrfs_csum99.img");
+        std::fs::write(&p, &img)?;
+
+        let reader = crate::reader::RawImageReader::open(&p)?;
+        let pslice = PartitionSlice::new(&reader, 0, reader.size(), "btrfs_csum99");
+        let vol = BtrfsVolume::open(pslice, "btrfs_csum99").ok_or("open csum99")?;
+        assert!(!vol.sb.csum_valid, "unsupported csum_type=99 must NOT set csum_valid=true");
+        assert!(!vol.sb.csum_verified);
+        assert!(vol.sb.csum_unsupported);
+        assert_eq!(read_btrfs_file_bytes(&p, "/inline.txt", 4096)?, None);
+
+        let rep = scan_image(&p)?;
+        let _ = std::fs::remove_file(&p);
+        assert_eq!(rep.verdict, crate::types::Verdict::Findings);
+        assert!(rep.indicators.contains(&"FS_UNVERIFIED_CSUM".to_string()));
+        assert!(rep.indicators.contains(&"BTRFS_UNSUPPORTED_CSUM_TYPE".to_string()));
+
+        // Known-but-unimplemented algorithm (csum_type=1 XXHASH) must still fail closed with IncompleteGap
+        let mut img_xx = build_synthetic_btrfs(false, false, false);
+        write_bytes(&mut img_xx, (BTRFS_SUPER_OFFSET as usize) + 0xC4, &1u16.to_le_bytes());
+        let p2 = std::env::temp_dir().join("hearth_rawfs_btrfs_csum1.img");
+        std::fs::write(&p2, &img_xx)?;
+        let rep2 = scan_image(&p2)?;
+        let _ = std::fs::remove_file(&p2);
+        assert_eq!(rep2.verdict, crate::types::Verdict::IncompleteGap);
+        assert!(rep2.incomplete);
+        assert!(rep2.indicators.contains(&"FS_UNVERIFIED_CSUM".to_string()));
         Ok(())
     }
 }

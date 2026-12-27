@@ -486,11 +486,18 @@ impl<'a> XfsVolume<'a> {
         }
         let count = read_u8(dfork, 0).unwrap_or(0);
         let i8count = read_u8(dfork, 1).unwrap_or(0);
-        let ino_len = if i8count > 0 { 8usize } else { 4usize };
-        let total = usize::from(if i8count > 0 { i8count } else { count });
+        if i8count > count {
+            return Vec::new();
+        }
+        let use_64bit = i8count > 0;
+        let ino_len = if use_64bit { 8usize } else { 4usize };
+        let total = usize::from(count);
         let ftype_len = usize::from(self.sb.has_ftype);
 
         let mut pos = 2usize.saturating_add(ino_len);
+        if pos > dfork.len() {
+            return Vec::new();
+        }
         let mut entries = Vec::with_capacity(total);
         for _ in 0..total {
             if pos.saturating_add(3) > dfork.len() {
@@ -1136,6 +1143,81 @@ mod tests {
         let _ = std::fs::remove_file(&p2);
         assert!(rep2.indicators.contains(&"XFS_ORPHAN_UNLINKED_INODE".to_string()));
         assert!(rep2.indicators.contains(&"XFS_SUPERBLOCK_CRC_MISMATCH".to_string()));
+        Ok(())
+    }
+
+    #[test]
+    fn test_xfs_shortform_dir_mixed_32_64bit_inodes() -> Result<(), Box<dyn std::error::Error>> {
+        let img = build_synthetic_xfs(false, false);
+        let p = std::env::temp_dir().join("hearth_rawfs_xfs_sf_i8count.img");
+        std::fs::write(&p, &img)?;
+        let reader = crate::reader::RawImageReader::open(&p)?;
+        let _ = std::fs::remove_file(&p);
+        let pslice = PartitionSlice::new(&reader, 0, reader.size(), "xfs_root");
+        let vol = XfsVolume::open(pslice, "xfs_root").ok_or("open xfs")?;
+
+        // Construct valid XFS v5 shortform dir with count=4, i8count=1 (1 64-bit inode + 3 32-bit inodes)
+        let mut sf_dir = Vec::new();
+        sf_dir.push(4); // count = 4 total entries
+        sf_dir.push(1); // i8count = 1 entry > u32::MAX (all entries use 8-byte inode width)
+        sf_dir.extend_from_slice(&16u64.to_be_bytes()); // 8-byte parent inode
+        let expected: [(&[u8], u64); 4] = [
+            (b"hi64", (1u64 << 33) + 7),
+            (b"a_hidden", 201),
+            (b"b_hidden", 202),
+            (b"c_hidden", 203),
+        ];
+        for &(name, ino) in &expected {
+            sf_dir.push(name.len() as u8);
+            sf_dir.extend_from_slice(&0x60u16.to_be_bytes());
+            sf_dir.extend_from_slice(name);
+            sf_dir.push(1); // ftype = regular file (v5)
+            sf_dir.extend_from_slice(&ino.to_be_bytes());
+        }
+
+        let dir_raw = build_v3_inode(16, 0o040755, XFS_DINODE_FMT_LOCAL, sf_dir.len() as u64, 0, &sf_dir);
+        let dir_inode = XfsInode {
+            ino: 16,
+            mode: 0o040755,
+            version: 3,
+            format: XFS_DINODE_FMT_LOCAL,
+            aformat: 0,
+            size: sf_dir.len() as u64,
+            nextents: 0,
+            forkoff_bytes: 0,
+            core_size: 176,
+            atime_s: 0,
+            atime_ns: 0,
+            mtime_s: 0,
+            mtime_ns: 0,
+            ctime_s: 0,
+            ctime_ns: 0,
+            crtime_s: 0,
+            crtime_ns: 0,
+            has_crtime: true,
+            crc_valid: true,
+            ino_match: true,
+            raw: dir_raw,
+        };
+
+        let parsed = vol.parse_shortform_dir(&dir_inode);
+        assert_eq!(parsed.len(), 4, "expected all 4 mixed-inode shortform entries, got {:?}", parsed);
+        for ((exp_name, exp_ino), got) in expected.iter().zip(parsed.iter()) {
+            assert_eq!(got.raw_name.as_slice(), *exp_name);
+            assert_eq!(got.ino, *exp_ino);
+        }
+
+        // Invalid header with i8count > count must be rejected cleanly
+        let mut bad_sf = sf_dir;
+        if let Some(c) = bad_sf.first_mut() {
+            *c = 1;
+        }
+        if let Some(i8c) = bad_sf.get_mut(1) {
+            *i8c = 5;
+        }
+        let bad_raw = build_v3_inode(16, 0o040755, XFS_DINODE_FMT_LOCAL, bad_sf.len() as u64, 0, &bad_sf);
+        let bad_inode = XfsInode { raw: bad_raw, ..dir_inode };
+        assert!(vol.parse_shortform_dir(&bad_inode).is_empty());
         Ok(())
     }
 }

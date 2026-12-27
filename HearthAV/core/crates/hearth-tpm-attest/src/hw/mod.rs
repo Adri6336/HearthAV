@@ -44,9 +44,27 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
-use std::os::unix::fs::{FileTypeExt, MetadataExt};
+use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
+
+#[cfg(any(
+    target_arch = "aarch64",
+    target_arch = "arm",
+    target_arch = "powerpc",
+    target_arch = "powerpc64"
+))]
+const O_NOFOLLOW: i32 = 0o0_100_000;
+#[cfg(not(any(
+    target_arch = "aarch64",
+    target_arch = "arm",
+    target_arch = "powerpc",
+    target_arch = "powerpc64"
+)))]
+const O_NOFOLLOW: i32 = 0o0_400_000;
+const O_NOCTTY: i32 = 0o0_000_400;
+const O_CLOEXEC: i32 = 0o2_000_000;
+const TPM_RESPONSE_HEADER_BYTES: usize = 10;
 
 /// Standard Linux kernel TPM 2.0 Resource Manager device path.
 pub const DEFAULT_TPM_DEVICE: &str = "/dev/tpmrm0";
@@ -243,6 +261,7 @@ impl HardwareTpmClient<File> {
         let file = OpenOptions::new()
             .read(true)
             .write(true)
+            .custom_flags(O_NOFOLLOW | O_NOCTTY | O_CLOEXEC)
             .open(path)
             .map_err(|e| TpmError::HardwareIo(format!("open {}: {e}", path.display())))?;
 
@@ -387,12 +406,21 @@ impl<T: Read + Write> HardwareTpmClient<T> {
 
         let mut buf = vec![0u8; MAX_TPM_RESPONSE_BYTES];
         let mut filled = 0usize;
-        let first_n = self.read_retry_eintr(&mut buf)?;
-        filled = filled.saturating_add(first_n);
-        if filled < 10 {
-            return Err(TpmError::HardwareProtocol(format!(
-                "short TPM response header ({filled} bytes)"
-            )));
+        // Loop-read until the full 10-byte TCG TPM 2.0 response header arrives (or EOF),
+        // handling fragmented reads cleanly on both char devices and Unix stream sockets.
+        while filled < TPM_RESPONSE_HEADER_BYTES {
+            let Some(dst) = buf.get_mut(filled..) else {
+                return Err(TpmError::HardwareProtocol(format!(
+                    "short TPM response header ({filled} bytes)"
+                )));
+            };
+            let n = self.read_retry_eintr(dst)?;
+            if n == 0 {
+                return Err(TpmError::HardwareProtocol(format!(
+                    "short TPM response header ({filled} bytes before EOF)"
+                )));
+            }
+            filled = filled.saturating_add(n);
         }
         let resp_tag = read_be_u16(&buf, 0)?;
         if resp_tag != TPM_ST_NO_SESSIONS && resp_tag != TPM_ST_SESSIONS {
@@ -401,7 +429,7 @@ impl<T: Read + Write> HardwareTpmClient<T> {
             )));
         }
         let resp_size = read_be_u32(&buf, 2)? as usize;
-        if !(10..=MAX_TPM_RESPONSE_BYTES).contains(&resp_size) {
+        if !(TPM_RESPONSE_HEADER_BYTES..=MAX_TPM_RESPONSE_BYTES).contains(&resp_size) {
             return Err(TpmError::HardwareProtocol(format!(
                 "invalid TPM response length {resp_size} (received {filled})"
             )));
@@ -510,4 +538,84 @@ pub(crate) fn read_tpm2b<'a>(buf: &'a [u8], off: &mut usize) -> Result<&'a [u8],
     })?;
     *off = end;
     Ok(slice)
+}
+
+#[cfg(test)]
+mod hw_hardening_tests {
+    use super::*;
+
+    struct FragmentedTpmTransport {
+        response: Vec<u8>,
+        cursor: usize,
+        max_chunk: usize,
+    }
+
+    impl FragmentedTpmTransport {
+        fn new(response: Vec<u8>, max_chunk: usize) -> Self {
+            Self {
+                response,
+                cursor: 0,
+                max_chunk: max_chunk.max(1),
+            }
+        }
+    }
+
+    impl Write for FragmentedTpmTransport {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            self.cursor = 0;
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Read for FragmentedTpmTransport {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            let remaining = self.response.len().saturating_sub(self.cursor);
+            if remaining == 0 {
+                return Ok(0);
+            }
+            let take = remaining.min(self.max_chunk).min(buf.len());
+            let end = self.cursor.saturating_add(take);
+            if let (Some(dst), Some(src)) = (buf.get_mut(..take), self.response.get(self.cursor..end))
+            {
+                dst.copy_from_slice(src);
+                self.cursor = end;
+                Ok(take)
+            } else {
+                Ok(0)
+            }
+        }
+    }
+
+    #[test]
+    fn test_transact_handles_fragmented_sub_10_byte_header_reads() -> Result<(), TpmError> {
+        let mut resp = Vec::new();
+        push_be_u16(&mut resp, TPM_ST_NO_SESSIONS);
+        push_be_u32(&mut resp, 28);
+        push_be_u32(&mut resp, TPM_RC_SUCCESS);
+        push_be_u16(&mut resp, 16);
+        resp.extend_from_slice(&[0x5Au8; 16]);
+
+        let cmd = [0x80, 0x01, 0x00, 0x00, 0x00, 0x0C, 0x00, 0x00, 0x01, 0x7B, 0x00, 0x10];
+
+        for chunk_sz in [1usize, 3, 4, 9] {
+            let mut client = HardwareTpmClient::new(FragmentedTpmTransport::new(resp.clone(), chunk_sz));
+            let got = client.transact(&cmd, TPM_ST_NO_SESSIONS)?;
+            assert_eq!(got, resp, "chunk_sz={chunk_sz} must assemble complete TPM response");
+        }
+
+        // Premature EOF before 10-byte header completes must still fail closed
+        let mut truncated = HardwareTpmClient::new(FragmentedTpmTransport::new(
+            resp.get(..6).unwrap_or_default().to_vec(),
+            2,
+        ));
+        assert!(matches!(
+            truncated.transact(&cmd, TPM_ST_NO_SESSIONS),
+            Err(TpmError::HardwareProtocol(_))
+        ));
+        Ok(())
+    }
 }
