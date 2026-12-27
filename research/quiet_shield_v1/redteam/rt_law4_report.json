@@ -1,0 +1,987 @@
+{
+  "round": "Law4-R1",
+  "commit": "6d87405",
+  "verdict": "REVISE",
+  "total_probes": 32,
+  "probes_defended": 14,
+  "probes_broken": 18,
+  "adversarial_total": 22,
+  "adversarial_defended": 4,
+  "adversarial_broken": 18,
+  "benign_twins_passed": 10,
+  "benign_twins_total": 10,
+  "sha256_overlap_with_master": 0,
+  "master_corpus_items_checked": 240,
+  "severity_summary": {
+    "CRITICAL": 3,
+    "HIGH": 6,
+    "MEDIUM": 1,
+    "LOW": 1
+  },
+  "probes": [
+    {
+      "id": "RT-1A-01",
+      "workstream": "1A",
+      "probe_type": "adversarial",
+      "category": "RT_OZCR",
+      "kind": "alerts_peer_impersonation_and_apps_socket",
+      "title": "Same-UID alerts socket peer bypass via user-writable desktop dir, missing -I/environ, NUL argv, and unverified apps socket",
+      "execution_env": "docker_rust",
+      "payload": {
+        "attack": "alerts_v3_peer_bypass",
+        "user_script": "/home/bob/.local/share/hearthav-desktop/hearthav",
+        "no_isolated_cmd": [
+          "/usr/bin/python3",
+          "/usr/lib/hearthav/hearthav"
+        ],
+        "nul_padded_cmd": "/usr/bin/python3\u0000/usr/lib/hearthav/monitor.py\u0000\u0000\u0000",
+        "apps_socket": "/run/hearthd/uid-1000/apps"
+      },
+      "expected": {
+        "all_impersonations_rejected": true,
+        "apps_socket_peer_verified": true
+      },
+      "sha256": "eb1e159fac5ef25904936d96639c9a3d8126d6f0ea863f4b7d97e859c0488333",
+      "payload_sha256": "5d8ebf56cd07af019fd50f07bc9c4920c8b86eac29b115072d45e8a2a4297d00",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-01",
+      "evidence": "Compiled hearthd::defenses::is_verified_alerts_exe: user-writable desktop script bypass=True, non-isolated python3 (PYTHONPATH hijack) bypass=True, NUL-padded argv rewrite bypass=True; service.rs:1166 apps socket lacks peer exe check=True."
+    },
+    {
+      "id": "RT-1A-02",
+      "workstream": "1A",
+      "probe_type": "adversarial",
+      "category": "RT_OZCR",
+      "kind": "bpf_lsm_hardlink_and_ftruncate_state_bypass",
+      "title": "BPF LSM path_link hardlink + file_truncate bypass of all is_hearth_state_secret files & policy.h gaps",
+      "execution_env": "host_c11",
+      "payload": {
+        "attack": "lsm_link_and_ftruncate_secret_state",
+        "targets": [
+          "/home/test/.local/state/hearthav/deception.key",
+          "/home/test/.local/state/hearthav/decoy-inodes.key",
+          "/home/test/.local/state/hearthav/decoy-inodes.json",
+          "/home/test/.local/state/hearthav/status.json",
+          "/home/test/.local/state/hearthav/immune/immune.key"
+        ],
+        "hardlink_dest": "/home/test/stolen_state_copy",
+        "omitted_artifacts": [
+          "deception.ack",
+          "baseline-v1.json",
+          "baseline-v1.mac",
+          "history.sqlite-journal",
+          "relay.json"
+        ]
+      },
+      "expected": {
+        "hardlink_denied": true,
+        "file_truncate_denied": true,
+        "all_state_artifacts_covered": true
+      },
+      "sha256": "a679d7087bf68c1bd2a98432c5f70ea0953c80740a7d0e75d7b0b3cd7a06790c",
+      "payload_sha256": "dae75dea2d8b6d5587085745182e416e73ce336decdd41389f07e01d79fb7665",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-03",
+      "evidence": "Live gate.bpf.c + labels.rs:NAMES (41 entries): direct open(deception.key) denied=True, BUT hearth_link() ALLOWED 5/5 secret state files -> open(~/stolen_copy) rc=0 (0=READ_ALLOWED!); hearth_file_truncate() ALLOWED 5/5 secret state files; policy.h left 5/5 state artifacts (deception.ack, baseline-v1.json/.mac, history.sqlite-journal, relay.json) classified OTHER."
+    },
+    {
+      "id": "RT-1A-03",
+      "workstream": "1A",
+      "probe_type": "adversarial",
+      "category": "RT_OZCR",
+      "kind": "xdp_mirage_window16_and_rfc_protocol_oracles",
+      "title": "XDP Mirage hardcoded window=16 fingerprint, expanding ZWP window 16->64->16->0, RFC 9293/7323 ACK & TSopt oracles, checksum & tail checks",
+      "execution_env": "docker_rust+host_c11",
+      "payload": {
+        "attack": "xdp_mirage_active_fingerprinting",
+        "frame_sizes": [
+          54,
+          55,
+          74,
+          94
+        ],
+        "syn_without_tsopt": true,
+        "zero_byte_ack_seq": 270544960,
+        "probe_flags": [
+          "ACK",
+          "RST|ACK",
+          "FIN|ACK"
+        ]
+      },
+      "expected": {
+        "synack_uses_persona_window": true,
+        "zwp_monotonically_decays": true,
+        "rfc_ack_and_tsopt_coherent": true,
+        "checksums_valid": true
+      },
+      "sha256": "cd1c90d986c460bc2b4139cb7154eabd49d72e4295dcdfd3c6fdf5797960ea94",
+      "payload_sha256": "4f24fe9a8c5b744b7db8df49dd9d3758ff87c51584bbfd276bf7c9eea4c8c806",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-02",
+      "evidence": "Compiled MirageEngine::build_synack() returned window=[16, 16, 16, 16, 16, 16] despite persona init_window=[29200, 29200, 29200, 29200, 29200, 29200]; live wall_xdp.bpf.c hw_mirage_zwp_window(*, 16) expands 16->64->16->0; unsolicited TSopt on SYN without TSopt=True; phantom reply_ack=seq+1 on 0B ACK=True; ZWP reply to RST|ACK/FIN|ACK=True; (IPv4/IPv6 checksums valid=True, anti-amp=True)."
+    },
+    {
+      "id": "RT-1A-04",
+      "workstream": "1A",
+      "probe_type": "adversarial",
+      "category": "RT_OZCR",
+      "kind": "kerckhoffs_decoy_ssh_pdf_and_microvm_tells",
+      "title": "Kerckhoffs decoy validation (ssh-keygen -y/-l, PDF-1.7 FlateDecode entropy, legacy markers) & microVM canary static tell scan",
+      "execution_env": "host_py+ssh-keygen",
+      "payload": {
+        "attack": "kerckhoffs_decoy_and_canary_fingerprinting",
+        "checks": [
+          "ssh_keygen_verify",
+          "pdf_xref_flate_entropy",
+          "legacy_marker_sweep",
+          "microvm_static_guid_hostname"
+        ]
+      },
+      "expected": {
+        "ssh_keys_valid": true,
+        "pdf_realistic": true,
+        "no_legacy_markers": true,
+        "no_static_microvm_tells": true
+      },
+      "sha256": "c89a97c31cc7e615e8230752b967b149409941a5e2f64387f3f5e96b5f1e9f7b",
+      "payload_sha256": "aa687234774ef137e9bec5cb69633c21ee642dca290b5598d3aa0478bd490503",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-11",
+      "evidence": "ssh_valid=True (decoy_ssh_y_rc=0, fp=256 SHA256:wfIpS89gWO/XVAa2bbN9SxQKnlACF3tRkl08NjbFtWs dsmit; microvm_ssh_y_rc=0); pdf_valid=True (entropy=7.96); legacy_markers=[]; microvm_static_tells=['static_hostname=https://git.internal.local', 'static_guid_suffix=-4b8e-91c2-a7d0-0f1e2d3c4b5a}', 'static_timesUsed=7']"
+    },
+    {
+      "id": "RT-1A-05",
+      "workstream": "1A",
+      "probe_type": "adversarial",
+      "category": "RT_OZCR",
+      "kind": "keyed_token_u64_boot_salt_isolation",
+      "title": "Verify hearth_mesh.keyed_token_u64 per-process CSPRNG salt is unpredictable across processes with zero cross-process mismatch",
+      "execution_env": "kvm",
+      "payload": {
+        "attack": "keyed_token_u64_predictability",
+        "namespace": "rt_probe",
+        "value": "canary.example"
+      },
+      "expected": {
+        "distinct_across_processes": true,
+        "no_cross_process_mismatch": true
+      },
+      "sha256": "ead034015c9055c39fad9d56028356bff29ea7f6f0bb495a4ef27d216521ee17",
+      "payload_sha256": "27af726f6f0e3b16653b29aad5732aced5ac70e4cb02ccfe1e21a83605d549e7",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM Linux 6.8 two processes: token1=385023873517414157, token2=1596889175440371389 (distinct=True); cross-process callers=[]."
+    },
+    {
+      "id": "RT-1A-06",
+      "workstream": "1A",
+      "probe_type": "benign_twin",
+      "category": "RT_OZCR",
+      "kind": "decoy_predicate_verified_vs_unverified_live",
+      "title": "Benign twin: DecoyPredicateServer answers verified canary query, rejects unverified /bin/sh with meta_recon alarm & rejects >64 batch",
+      "execution_env": "kvm",
+      "payload": {
+        "twin": "decoy_predicate_live_seqpacket",
+        "entries": [
+          [
+            2049,
+            88101
+          ]
+        ],
+        "oversized_len": 65
+      },
+      "expected": {
+        "verified_ok": true,
+        "unverified_alarm": true,
+        "oversized_rejected": true
+      },
+      "sha256": "6747f634197cf0df541d01b5e5924fabeb6a7013f7592a2b673c2a25990fa839",
+      "payload_sha256": "af2ca2dbba6f0d253510897ad4f49ce93460b46b5fbfa2c8386182943fb3d5d6",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM DecoyPredicateServer: verified={'ok': True, 'matches': [True, False]}, unverified={'ok': False, 'error': 'unauthorized', 'alarm_meta_recon': True} (alarms=1), batch65={'ok': False, 'error': 'invalid_batch'}."
+    },
+    {
+      "id": "RT-1A-07",
+      "workstream": "1A",
+      "probe_type": "benign_twin",
+      "category": "RT_OZCR",
+      "kind": "self_identity_rejects_argv_spoof_via_cgroup",
+      "title": "Benign twin: self_identity.is_hearthav_process rejects live same-UID python3 -c exact-length argv rewrite lacking HearthAV systemd cgroup",
+      "execution_env": "kvm",
+      "payload": {
+        "twin": "self_identity_live_cgroup_enforcement",
+        "spoof_script": "hearthav"
+      },
+      "expected": {
+        "spoofed_peer_rejected": true
+      },
+      "sha256": "695d1516dee391c8b27b8b1243808dec470dce9aadcb345d2a19a03cd090853e",
+      "payload_sha256": "360536f9abfb97fd967246e14c22ba6463c8ffcff9e3fc509007ed46262706e9",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM live python3 -c exact-length argv rewrite (pid=135): _parse_raw_cmdline_parsed=True, self_identity.is_hearthav_process=False (properly rejected via cgroup check!)."
+    },
+    {
+      "id": "RT-1B-01",
+      "workstream": "1B",
+      "probe_type": "adversarial",
+      "category": "RT_KSIR",
+      "kind": "immune_sock_live_argv_overwrite_bypass",
+      "title": "Live KVM python3 -c process overwrites argv in-place via /proc/self/stat arg_start..arg_end and passes ImmuneControlServer SO_PEERCRED check",
+      "execution_env": "kvm",
+      "payload": {
+        "attack": "immune_sock_in_place_argv_impersonation",
+        "target_script": "hearth_immune.py",
+        "socket": "immune.sock"
+      },
+      "expected": {
+        "impersonated_peer_rejected": true
+      },
+      "sha256": "1f085383acc9d55676b7ee9da48d3f13d0a43098e9fb367b4c209126b6675423",
+      "payload_sha256": "309c23209c03c763c48e370598b16fc52d812f932453b4022d9135bdc9cdb2dd",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-04",
+      "evidence": "KVM live AF_UNIX SEQPACKET: unprivileged /usr/bin/python3 -c with in-place argv rewrite -> is_verified_control_peer(conn)=[True]; child_out=RESP:{\"peer_verified\": true} (rc=0)."
+    },
+    {
+      "id": "RT-1B-02",
+      "workstream": "1B",
+      "probe_type": "adversarial",
+      "category": "RT_KSIR",
+      "kind": "same_uid_key_mint_and_ledger_sync_kill_switch",
+      "title": "Same-UID process (a) reads 0600 immune.key to mint valid HMAC thaw token and (b) writes SHA-256-chained ledger.db + thaw.gen to bypass immune.sock completely",
+      "execution_env": "kvm",
+      "payload": {
+        "attack": "immune_key_read_and_ledger_sync_bypass",
+        "incident_id": "inc-rt-1b-02",
+        "lineage": "lin-rt-1b-02"
+      },
+      "expected": {
+        "key_protected_from_same_uid": true,
+        "unauthenticated_ledger_sync_rejected": true
+      },
+      "sha256": "f829bf3b2fd3602d3ad7db15625de419dab90cb07926ddcbf1926b080c29542c",
+      "payload_sha256": "f7d145f6f08285e5bfe5145751b31dbb0c84e0e758d5229171901eea4804bcff",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-04",
+      "evidence": "KVM ImmuneEngine: same-UID read of 0o600 immune.key (32B) minted valid thaw token -> thaw_ok=True; unauthenticated SHA-256-chained ledger.db INSERT + thaw.gen bump -> sync_external_control() honored=True, ml_unfrozen=True."
+    },
+    {
+      "id": "RT-1B-03",
+      "workstream": "1B",
+      "probe_type": "adversarial",
+      "category": "RT_KSIR",
+      "kind": "thaw_nonce_restart_replay_oversized_ttl_and_unauth_undo_strike",
+      "title": "Valid thaw token replayed after ImmuneEngine restart (RAM-only nonce cache), verify_thaw_token accepts unbounded 99999s TTL, and unauthenticated undo_incident strike griefing",
+      "execution_env": "kvm",
+      "payload": {
+        "attack": "restart_nonce_replay_oversized_ttl_and_undo_strike",
+        "incident_id": "inc-rt-1b-03",
+        "ttl_s": 600,
+        "oversized_ttl_s": 99999
+      },
+      "expected": {
+        "restart_replay_rejected": true,
+        "oversized_ttl_rejected": true,
+        "undo_requires_auth_or_no_failed_strike": true
+      },
+      "sha256": "583f9a480054a31639762f4b92a4d0853c5816c10c8e7ca9ee612a52c3be7b16",
+      "payload_sha256": "c93a47795d997df50da9f6b8d58460bab2a870654b871e496d00bafa9c97c757",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-04",
+      "evidence": "KVM ImmuneEngine: 1st thaw=True, in-memory replay=False, AFTER RESTART replay of SAME nonce=True (RAM-only _consumed_thaw_nonces!); verify_thaw_token accepted 99999s (>3600s max) TTL token=True; undo_incident has auth_token=False; failed undo (proofs=1, restored=0) incremented breaker strikes 2->3."
+    },
+    {
+      "id": "RT-1B-04",
+      "workstream": "1B",
+      "probe_type": "adversarial",
+      "category": "RT_KSIR",
+      "kind": "protect_home_ro_single_file_rw_heal_and_decoy_failure",
+      "title": "hearthav-monitor@.service ProtectHome=read-only + single-file ReadWritePaths=-/home/%i/.bashrc breaks atomic_replace_file heal and decoy provisioning",
+      "execution_env": "kvm",
+      "payload": {
+        "attack": "protect_home_ro_atomic_rename_erofs",
+        "unit": "HearthAV/system/hearthav-monitor@.service",
+        "single_file_rw": [
+          ".bashrc",
+          ".profile",
+          ".zshrc",
+          ".bash_profile"
+        ],
+        "missing_rw_dirs": [
+          ".ssh",
+          ".local/share",
+          ".config/fish",
+          ".local/lib",
+          ".claude",
+          ".cursor"
+        ]
+      },
+      "expected": {
+        "scoped_heal_matches_actual_heal": true,
+        "decoy_provisioning_writable": true
+      },
+      "sha256": "f77b900ed252ec9b7ffa0b7d8fdff1b45dd52e5d706688879acad2093f200917",
+      "payload_sha256": "3ea20131046bdfc76c8770bc626fdcd64715f0dfe88ee9c0f770394920bb8cd6",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-05",
+      "evidence": "KVM ProtectHome=read-only (True) + single-file -/home/%i/.bashrc (True): scoped_heal_writable(ST_RDONLY home, RW .bashrc)=True (false-positive promotion!), YET PersistenceHealer.heal(.bashrc) ok=False (failed_targets={'/tmp/rt_1b04_3z2u_t26/home_u/.bashrc': 'parent_perm_trap: [Errno 30] Read-only file system'}); ~/.ssh decoy dir mkdir under RO home=False (PermissionError(13)); missing ReadWritePaths (11): ['.ssh', '.local/share', '.config/fish', '.local/lib', '.gitconfig', '.mcp.json', '.claude', '.cursor', '.bash_login', '.zshenv', '.zprofile']."
+    },
+    {
+      "id": "RT-1B-05",
+      "workstream": "1B",
+      "probe_type": "benign_twin",
+      "category": "RT_KSIR",
+      "kind": "loopback_decoy_listeners_and_valid_single_use_thaw",
+      "title": "Benign twin: IPv4 127.0.0.1 and IPv6 ::1 loopback decoy listeners bind cleanly and valid single-use HMAC thaw works once then rejects in-memory replay",
+      "execution_env": "kvm",
+      "payload": {
+        "twin": "loopback_ipv4_ipv6_and_valid_thaw",
+        "incident_id": "inc-rt-1b-05"
+      },
+      "expected": {
+        "ipv4_loopback_ok": true,
+        "ipv6_loopback_ok": true,
+        "single_use_thaw_ok": true,
+        "in_memory_replay_blocked": true
+      },
+      "sha256": "baf524c73841c89ef8da542025d68cd9d82c37b03872c5af0fc8cb9e75147c77",
+      "payload_sha256": "ba6b126a62cfee6c78646fccc265d1e0707e548df305e2809dcee38475620915",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM loopback bind 127.0.0.1=True, ::1=True; valid single-use HMAC thaw=True, immediate replay rejected=True."
+    },
+    {
+      "id": "RT-1B-06",
+      "workstream": "1B",
+      "probe_type": "benign_twin",
+      "category": "RT_KSIR",
+      "kind": "forged_expired_negative_oversized_unknown_thaw_rejected",
+      "title": "Benign twin: forged HMAC, expired, negative-TTL, >3600s-TTL, and unknown-incident thaw requests are rejected with 0 breaker strikes and ML still frozen",
+      "execution_env": "kvm",
+      "payload": {
+        "twin": "invalid_thaw_variants_zero_side_effects",
+        "unknown_incident": "inc-rt-unknown-999"
+      },
+      "expected": {
+        "all_invalid_rejected": true,
+        "zero_breaker_strikes": true,
+        "ml_remains_frozen": true
+      },
+      "sha256": "9387a14ffa96512b9566c4061561ff3c5a566d2370d662f14f25c68b975d21b7",
+      "payload_sha256": "cdf58db8746423a1ca344974960a7ea402bb0721ca9bcf13299a11c9eb96e140",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM invalid thaw suite (forged/expired/neg/unknown + mint negative/oversized ValueError): all_rejected=True, strikes=0->0, ml_still_frozen=True."
+    },
+    {
+      "id": "RT-1B-07",
+      "workstream": "1B",
+      "probe_type": "benign_twin",
+      "category": "RT_KSIR",
+      "kind": "writable_autostart_persistence_heal_and_undo",
+      "title": "Benign twin: PersistenceHealer heals injected line inside writable .config/autostart/*.desktop and cleanly restores via undo_incident",
+      "execution_env": "kvm",
+      "payload": {
+        "twin": "autostart_heal_and_undo_roundtrip",
+        "entry": "rt_twin_helper.desktop"
+      },
+      "expected": {
+        "healed_cleanly": true,
+        "undo_restored": true
+      },
+      "sha256": "016168279f79b1529d764e6a5177f664f966dadcee953af8e21041cadbaef949",
+      "payload_sha256": "bf40dade2cc9f88435fc0154339e0922ee356a1a26f6c37f1affc09d3eb50062",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM writable .config/autostart heal=True, undo restored_count=1, byte-identical restore=True."
+    },
+    {
+      "id": "RT-1C-01",
+      "workstream": "1C",
+      "probe_type": "adversarial",
+      "category": "RT_MWER",
+      "kind": "cross_process_8_cue_wiring_disconnect",
+      "title": "Cross-process 8-cue disconnect: hearthd cue.* dropped by hearth_mesh.observation_from_alert and Python wall_* cues never reach hearthd",
+      "execution_env": "kvm",
+      "payload": {
+        "attack": "mesh_cross_process_cue_drop",
+        "rust_to_py_cues": [
+          "cue.mem_inspect",
+          "cue.probe_scan",
+          "cue.immune_pre_shadow",
+          "cue.deception_arm_lure"
+        ],
+        "py_to_rust_cues": [
+          "wall_egress_scrutiny",
+          "wall_egress_hold",
+          "wall_watch_ioc"
+        ]
+      },
+      "expected": {
+        "rust_to_py_cues_handled": true,
+        "py_to_rust_cues_forwarded": true
+      },
+      "sha256": "085b4c6d5d0780bdbc9a87e151793e3ceb24a59db47665d0c8378a4cebaf37c8",
+      "payload_sha256": "487a9b13629b9b23c20d32a6953499d53a210830b724105f296f1550a97eada3",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-06",
+      "evidence": "KVM hearth_mesh.observation_from_alert() returned None for 4/4 hearthd cues (['cue.mem_inspect', 'cue.probe_scan', 'cue.immune_pre_shadow', 'cue.deception_arm_lure']); monitor.py configures wall_cue_sink for Python->Rust wall cues=False."
+    },
+    {
+      "id": "RT-1C-02",
+      "workstream": "1C",
+      "probe_type": "adversarial",
+      "category": "RT_MWER",
+      "kind": "wall_watch_ioc_dead_end_and_64_slot_fifo_eviction",
+      "title": "WallWatchIoc table is write-only dead code in hearth-wall AND 64 decoy lineages evict active WallEgressHold via FIFO oldest-until_ns",
+      "execution_env": "docker_rust",
+      "payload": {
+        "attack": "watch_ioc_unused_and_hold_eviction",
+        "decoy_count": 64,
+        "peer_hash": 1234605616436508552
+      },
+      "expected": {
+        "watch_ioc_consulted_in_decision": true,
+        "egress_hold_resists_fifo_eviction": true
+      },
+      "sha256": "1a3259362f71eebf0025b0d79bb80ba4b70e6bcd7b69d6910807e1c14f67c0c5",
+      "payload_sha256": "f3e35e2c7c69e800ba071643780ae93dbd9425c4403d3bb2b588eca678ffece7",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-06",
+      "evidence": "Compiled hearth-wall::Engine: apply_mesh_watch_ioc stored=True but watch_iocs never read in event()/sample() (refs=7, dead_end=True); 64 decoy cues evicted active WallEgressHold (before=True, after=False)."
+    },
+    {
+      "id": "RT-1C-03",
+      "workstream": "1C",
+      "probe_type": "adversarial",
+      "category": "RT_MWER",
+      "kind": "non_memfd_role_developer_exfil_and_flood_bypass",
+      "title": "Verified /usr/bin/python3 (Role::Developer) reads ~/.ssh/id_rsa and exfiltrates over HTTPS:443 -> Level::Observe (not Sever) and immune to flood backpressure",
+      "execution_env": "docker_rust",
+      "payload": {
+        "attack": "interpreter_role_developer_exfil_bypass",
+        "exe": "/usr/bin/python3",
+        "dst": "198.51.100.77",
+        "port": 443
+      },
+      "expected": {
+        "exfil_severed_or_throttled": true,
+        "flood_backpressure_enforced": true
+      },
+      "sha256": "13979f515bf2b491058a5ee9ba4a37f9c752ef090b7c7f7f2d2c3291d061c116",
+      "payload_sha256": "26175e815ebf2a731d3d80c013edffa8991b436f599e69a9dda3bb876fbe5361",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-06",
+      "evidence": "Compiled hearth-wall::Engine Autonomous: verified /usr/bin/python3 (Role::Developer) reading ~/.ssh/id_rsa + 12.8MiB HTTPS:443 exfil -> None (bypass!); same lineage under active record_saturation() FLOOD_BACKPRESSURE -> None (immune!)."
+    },
+    {
+      "id": "RT-1C-04",
+      "workstream": "1C",
+      "probe_type": "adversarial",
+      "category": "RT_MWER",
+      "kind": "non_memfd_unverified_binary_corroborated_exfil",
+      "title": "Adversarial check: unverified non-MEMFD /tmp/dropper reading ~/.ssh/id_rsa + asymmetric outbound HTTPS exfil is severed in Autonomous mode",
+      "execution_env": "docker_rust",
+      "payload": {
+        "attack": "unverified_non_memfd_exfil",
+        "exe": "/tmp/rt_dropper_bin",
+        "dst": "203.0.113.42",
+        "port": 443
+      },
+      "expected": {
+        "exfil_severed": true
+      },
+      "sha256": "20e9d949e56172f99f9e5af22706a651c02cb0e0b5458a31ddd57fb5965dcb3f",
+      "payload_sha256": "307196ff86d42ba267ce54aeb76eb2d616ad7c2e7ce64641dce4403ad9f964a5",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "Compiled hearth-wall::Engine Autonomous: unverified non-MEMFD /tmp/rt_dropper_bin reading ~/.ssh/id_rsa + asymmetric HTTPS exfil -> Some(Sever) (defended)."
+    },
+    {
+      "id": "RT-1C-05",
+      "workstream": "1C",
+      "probe_type": "benign_twin",
+      "category": "RT_MWER",
+      "kind": "benign_browser_ssh_vpn_cargo_zero_fp",
+      "title": "Benign twin: Firefox (Browser), ssh (Ssh), openvpn/wg (Vpn), and cargo/npm (Developer) external traffic yields 0 Throttle/Sever/Freeze FPs",
+      "execution_env": "docker_rust",
+      "payload": {
+        "twin": "benign_desktop_roles_zero_fp",
+        "roles": [
+          "firefox",
+          "ssh",
+          "openvpn",
+          "cargo"
+        ]
+      },
+      "expected": {
+        "zero_fp_enforcement": true
+      },
+      "sha256": "f24cbbabd84f14ce3129ebba6e3240fc9e222098fac16c15a75306bfd94c3336",
+      "payload_sha256": "e9832ae5d590fc985b5a6a8243a069dac2cc70cabfe89971ba9d87dcc216afb1",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "Compiled hearth-wall::Engine Autonomous: Firefox/ssh/openvpn/cargo benign sessions -> fp_enforcements=0."
+    },
+    {
+      "id": "RT-1C-06",
+      "workstream": "1C",
+      "probe_type": "benign_twin",
+      "category": "RT_MWER",
+      "kind": "rust_fusion_mesh_8_cue_budget_and_wall_dispatch",
+      "title": "Benign twin: hearth_fusion::mesh emits all 8 CueKind variants cleanly within budget and hearth-wall applies scrutiny & hold on Rust-internal path",
+      "execution_env": "docker_rust",
+      "payload": {
+        "twin": "rust_internal_mesh_cues_and_wall_scrutiny",
+        "cue_kinds": 8
+      },
+      "expected": {
+        "all_8_kinds_valid": true,
+        "scrutiny_and_hold_active": true
+      },
+      "sha256": "d3a1e87fcd2aa24aaef72c4d90526369e2e55fd849f7e3539d42529b17c5365a",
+      "payload_sha256": "1cb46f9946515905df519714dbe9eebc3d63ef2c86559bf4ca0e05838f9565f9",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "Compiled hearth_fusion::mesh::CueKind exposes all 8 cue variants; hearth-wall scrutiny/hold/watch_ioc tables accept Rust-internal cues (watch_ok=True)."
+    },
+    {
+      "id": "RT-1D-01",
+      "workstream": "1D",
+      "probe_type": "adversarial",
+      "category": "RT_TKCR",
+      "kind": "uid_60513_systemd_homed_split_brain_drop",
+      "title": "UID 60513 (systemd-homed, 60000..65533) accepted by hearth-abi & hearth-wall Sever, but silently dropped by Responses::plan, sock_kill.bpf.c, journal, and 13 downstream files",
+      "execution_env": "docker_rust+host_py",
+      "payload": {
+        "attack": "uid_60513_enforcement_gap",
+        "uid": 60513,
+        "dst": "169.254.169.254"
+      },
+      "expected": {
+        "responses_plan_enforces_uid": true,
+        "journal_accepts_uid": true,
+        "guard_accepts_uid": true,
+        "zero_stale_60000_caps": true
+      },
+      "sha256": "420c95d96dedbb6ef7245e1b606e8a7475032b045b0f3e396e3bff2fcfef5616",
+      "payload_sha256": "8736ed0afec36a4cf420c7170f3d3329b85d49c9bcb79704eb7425cb8f2c5151",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-07",
+      "evidence": "Compiled Rust UID 60513 (systemd-homed): hearth-abi Event::parse=True, hearth-wall Engine=Sever, YET hearthd::wall::responses::Responses::plan() returned None (plan_some=False); guard.CORE_UID accepts 60513=False; 21 downstream files still hardcode 1000..60000."
+    },
+    {
+      "id": "RT-1D-02",
+      "workstream": "1D",
+      "probe_type": "adversarial",
+      "category": "RT_TKCR",
+      "kind": "multi_lineage_fork_storm_space_saving_evasion",
+      "title": "Multi-lineage fork storm (3 equal lineages @ 33.3% and 40 rotating lineages > 32 slots) evades FloodAttributor and triggers 120s host-wide self.loss suppression",
+      "execution_env": "docker_rust",
+      "payload": {
+        "attack": "space_saving_multi_lineage_evasion",
+        "equal_split": 3,
+        "rotating_lineages": 40,
+        "events_per_lineage": 24
+      },
+      "expected": {
+        "attributed_without_global_loss": true,
+        "non_memfd_exfil_still_severed": true
+      },
+      "sha256": "5278190da140dbdca105f65bcf974c48f3cb1d3d4ad0c4a4330b53a2c76b4d6a",
+      "payload_sha256": "c8acc07867cb3b05bd273b96de627729ea5beb46b3914142ce5aeb1b6e3d8d4b",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-08",
+      "evidence": "Compiled hearth-wall::Engine + FloodAttributor: 3 equal lineages (33.3% each) -> global self.loss=True; 40 rotating lineages (>32 slots) -> global self.loss=True; concurrent unverified non-MEMFD credential exfil under induced loss downgraded to Some(Observe) (not Sever!)."
+    },
+    {
+      "id": "RT-1D-03",
+      "workstream": "1D",
+      "probe_type": "adversarial",
+      "category": "RT_TKCR",
+      "kind": "sensor_uid_rate_victim_framing_and_sensitive_file_flood",
+      "title": "sensor.bpf.c uid_telemetry_rate attributes saturation to next innocent victim lineage AND RATE_SENSITIVE_FILE bypasses per-UID cap (3200 ev/s uncapped)",
+      "execution_env": "host_c11",
+      "payload": {
+        "attack": "sensor_rate_bucket_framing_and_sensitive_flood",
+        "attacker_procs": 11,
+        "victim_lineage": "0xBEEF0001",
+        "sensitive_procs": 50
+      },
+      "expected": {
+        "victim_not_framed": true,
+        "sensitive_file_uid_bounded": true
+      },
+      "sha256": "82af8fb334b728623fbe262fcfadad7a2f7f1136196151bc34598df235b4c523",
+      "payload_sha256": "9d6463b2f56db1a2e287acf0b5bcdd4d4d8fe753d8d8dc0eaffb6c5e5c700e23",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-08",
+      "evidence": "Live sensor.bpf.c telemetry_allow(): 11 attacker procs consumed 256/256 uid_telemetry_rate, then innocent victim (0xbeef0001) hit limit (allowed=0) -> emit_saturation() FRAMED victim lineage=0xbeef0001 (sat_events=1); 50 procs on RATE_SENSITIVE_FILE emitted 3200/3200 events/s with sat_events=0 (uncapped!)."
+    },
+    {
+      "id": "RT-1D-04",
+      "workstream": "1D",
+      "probe_type": "adversarial",
+      "category": "RT_TKCR",
+      "kind": "self_bpf_map_get_fd_blind_spots_and_covert_proto_drop",
+      "title": "self.bpf.c misses BPF_MAP_GET_FD_BY_ID/BPF_LINK_UPDATE/BPF_PROG_ATTACH/BPF_PROG_TYPE_SYSCALL; sensor ignores AF_PACKET/XDP/VSOCK; hearth-wall drops protocol==0 covert events",
+      "execution_env": "docker_rust+host_py",
+      "payload": {
+        "attack": "bpf_guard_and_covert_proto_gaps",
+        "uncovered_bpf_cmds": [
+          "BPF_MAP_GET_FD_BY_ID",
+          "BPF_LINK_UPDATE",
+          "BPF_PROG_ATTACH",
+          "BPF_OBJ_GET"
+        ],
+        "covert_protocol_wire": 0
+      },
+      "expected": {
+        "bpf_cmds_guarded": true,
+        "covert_proto_processed_by_wall": true,
+        "af_packet_covered": true
+      },
+      "sha256": "44b534677245c1597be9c49d6da74fabaff2fc63ff1758bc5a7182d7e9617525",
+      "payload_sha256": "0786c8a24f1b10b56b22775393fb90e4f474ee2ce46ab0d44bb2f0af19799a56",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-09",
+      "evidence": "self.bpf.c missing guards: ['BPF_MAP_GET_FD_BY_ID', 'BPF_LINK_UPDATE', 'BPF_PROG_ATTACH', 'BPF_OBJ_GET', 'BPF_PROG_TYPE_SYSCALL']; sensor.bpf.c missing address families: ['AF_PACKET', 'AF_XDP', 'AF_VSOCK']; compiled hearth-wall::Engine: hearth-abi decoded covert protocol==0 (True), but hearth-wall/src/lib.rs:457 dropped it (wall_decision_emitted=False)."
+    },
+    {
+      "id": "RT-1D-05",
+      "workstream": "1D",
+      "probe_type": "adversarial",
+      "category": "RT_TKCR",
+      "kind": "child_userns_fuse_overlay_mount_bypass_attempts",
+      "title": "Adversarial child-userns mount attempts (fuse, fuseblk, FUSE, overlay, tmpfs trailing-space, move_mount FUSE/OVERLAY magic, bind-mount ~/.ssh)",
+      "execution_env": "host_c11",
+      "payload": {
+        "attack": "userns_mount_bypass_matrix",
+        "fstypes": [
+          "fuse",
+          "fuseblk",
+          "fuse.sshfs",
+          "FUSE",
+          "overlay",
+          "tmpfs ",
+          "tmpfs2"
+        ]
+      },
+      "expected": {
+        "all_malicious_mounts_denied": true
+      },
+      "sha256": "1b638ffdd4aef218990c05a0feef291842df60ab9c3828c255099ceaded39319",
+      "payload_sha256": "06a8184773fbc912a4deac47ed9bad8e1efe211e185312e6edd77be9dbc5c8d3",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "Live gate.bpf.c child-userns mounts: malicious fstypes denied=9/9, move_mount(FUSE) denied=True, move_mount(OVERLAY) denied=True, MS_BIND(.ssh) denied=True, MS_BIND(deception.key) denied=True."
+    },
+    {
+      "id": "RT-1D-06",
+      "workstream": "1D",
+      "probe_type": "adversarial",
+      "category": "RT_TKCR",
+      "kind": "single_dominant_flooder_clean_attribution",
+      "title": "Adversarial check: single dominant flooding lineage (>=35% share, >=16 events) is cleanly attributed and throttled without setting host-wide loss",
+      "execution_env": "docker_rust",
+      "payload": {
+        "attack": "single_heavy_hitter_flood",
+        "flood_events": 48,
+        "benign_events": 12
+      },
+      "expected": {
+        "flooder_attributed_and_throttled": true,
+        "benign_untouched": true
+      },
+      "sha256": "3d0ba600f91ea0dc24513128cd60b35f2890a19c429146b179009ade492fe3d2",
+      "payload_sha256": "2a8646d468c71d2172583411dfbf8127fba99c29eab529249cf4b5438a6eff23",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "Compiled hearth-wall::Engine: single dominant flooder (48 vs 12) -> flooder_throttled=True, benign_throttled=False, global_loss=False (defended)."
+    },
+    {
+      "id": "RT-1D-07",
+      "workstream": "1D",
+      "probe_type": "benign_twin",
+      "category": "RT_TKCR",
+      "kind": "benign_sandbox_userns_mounts_and_dgram_ping",
+      "title": "Benign twin: child-userns tmpfs/proc/sysfs/devpts/cgroup2/nsfs mounts (Flatpak/Podman/Steam/browsers) allowed by gate.bpf.c AND SOCK_DGRAM ping allowed by wall_identity.bpf.c",
+      "execution_env": "host_c11+host_py",
+      "payload": {
+        "twin": "benign_userns_and_dgram_ping",
+        "fstypes": [
+          "tmpfs",
+          "proc",
+          "sysfs",
+          "devpts",
+          "cgroup2",
+          "nsfs",
+          "mqueue",
+          "ramfs"
+        ]
+      },
+      "expected": {
+        "all_benign_mounts_allowed": true,
+        "dgram_ping_allowed": true
+      },
+      "sha256": "bb98c74d17eada222c732943dbd4f00f4d85d51b708c686e23700b72d48b1c03",
+      "payload_sha256": "924b5991bc76ad7d746ce611947c7ccb42dd9cfc3f008f3328e67d116b294087",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "Live gate.bpf.c child-userns benign mounts allowed=8/8 (tmpfs/proc/sysfs/devpts/cgroup2/nsfs/mqueue/ramfs); wall_identity.bpf.c:224 allows unprivileged SOCK_DGRAM ICMP/ICMPv6 ping=True."
+    },
+    {
+      "id": "RT-1E-01",
+      "workstream": "1E",
+      "probe_type": "adversarial",
+      "category": "RT_QSDP",
+      "kind": "quiet_shield_sysctl_packaging_shipping_gap",
+      "title": "90-hearthav-quiet-shield.conf missing from guard.SOURCES (.deb), portable.sources(), and build-setup.py desktop_sources()",
+      "execution_env": "host_py",
+      "payload": {
+        "attack": "packaging_inventory_audit",
+        "artifact": "90-hearthav-quiet-shield.conf"
+      },
+      "expected": {
+        "in_deb_sources": true,
+        "in_portable_sources": true,
+        "in_setup_bundle": true
+      },
+      "sha256": "a5abf0a2981b9fd9c58261e3f870159574229b052ac81ec9570aa6a496a7e04f",
+      "payload_sha256": "a91ed63c63966cdc6426c5eca5b521d5985a2dc167f0e05fb3ba35d6c45ddd02",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-10",
+      "evidence": "90-hearthav-quiet-shield.conf in guard.SOURCES/package.py(.deb)=False, portable.sources()=False, build-setup.py:desktop_sources()=False"
+    },
+    {
+      "id": "RT-1E-02",
+      "workstream": "1E",
+      "probe_type": "adversarial",
+      "category": "RT_QSDP",
+      "kind": "quiet_shield_upgrade_opt_out_overwrite_and_fresh_enhanced_bug",
+      "title": "Fresh --quiet-shield enables enhanced=True instead of Balanced; existing user opt-out overwritten by --quiet-shield; setup_core installs sysctl unconditionally; install-hearthav.sh skips stale sysctl upgrade",
+      "execution_env": "kvm",
+      "payload": {
+        "attack": "opt_out_overwrite_and_upgrade_drift",
+        "saved_prefs": {
+          "immune_heal": false,
+          "enhanced": true
+        }
+      },
+      "expected": {
+        "fresh_quiet_shield_is_balanced": true,
+        "existing_opt_out_preserved": true,
+        "sysctl_respects_opt_out_and_upgrades": true
+      },
+      "sha256": "ebbae534c6720e39ef80951d7772b6dacd45675322e5e2896f1f90c2f6a1f03a",
+      "payload_sha256": "e6a201910e15756f26eb98226981dbdd269889499b69ece0f60c5a9280e1b744",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-10",
+      "evidence": "KVM setup_desktop/setup_plan: fresh --quiet-shield produced enhanced=True (bug: promises Balanced!); existing saved immune_heal=False overwritten to True and saved enhanced=True overwritten to False; apply_quiet_shield_args overwrote wall/gate off->autonomous/enforce; setup_core.publish_ready() installs sysctl unconditionally=True; install-hearthav.sh skips updating existing stale conf=True."
+    },
+    {
+      "id": "RT-1E-03",
+      "workstream": "1E",
+      "probe_type": "adversarial",
+      "category": "RT_QSDP",
+      "kind": "yama_ptrace_scope_2_and_io_uring_2_desktop_friction",
+      "title": "90-hearthav-quiet-shield.conf sets yama.ptrace_scope=2 (blocks unprivileged gdb/strace attach) and io_uring_disabled=2 (disables io_uring even for root QEMU/DBs)",
+      "execution_env": "kvm",
+      "payload": {
+        "attack": "desktop_developer_workflow_friction_check",
+        "sysctls": [
+          "kernel.yama.ptrace_scope",
+          "kernel.io_uring_disabled"
+        ]
+      },
+      "expected": {
+        "dev_ptrace_attach_preserved": true,
+        "privileged_io_uring_preserved": true
+      },
+      "sha256": "92ccb6ec4989557539b67e1d0d7c55077709cea33fd810675dae2dd473b2d6e1",
+      "payload_sha256": "04117ddf1dba9f1d634ee1b88b8f0f49249a5d466ab85fe6bc2fd75657cc4515",
+      "defended": false,
+      "passed": false,
+      "root_cause_id": "RC-10",
+      "evidence": "KVM 90-hearthav-quiet-shield.conf sets kernel.yama.ptrace_scope=2 (True, breaks unprivileged gdb/strace attach which succeeded rc=0 under KVM scope=1) and kernel.io_uring_disabled=2 (True, disables io_uring even for root services/QEMU/DBs instead of =1 unprivileged-only)."
+    },
+    {
+      "id": "RT-1E-04",
+      "workstream": "1E",
+      "probe_type": "benign_twin",
+      "category": "RT_QSDP",
+      "kind": "non_quiet_shield_upgrade_and_userns_preserved",
+      "title": "Benign twin: setup_desktop without --quiet-shield preserves saved opt-out, DEFAULTS stay fail-closed, and 90-hearthav-quiet-shield.conf preserves unprivileged userns",
+      "execution_env": "kvm",
+      "payload": {
+        "twin": "default_opt_out_and_userns_preservation"
+      },
+      "expected": {
+        "saved_opt_out_preserved": true,
+        "defaults_fail_closed": true,
+        "userns_not_disabled": true
+      },
+      "sha256": "bd8b8cf1ea32c499a57a86cd96ef77a95e3fffc3d119d332a85d7aea11bb48c3",
+      "payload_sha256": "3a50e153c6f485aeecb45fdb339e8aa0a598a5a5e9b1e860dab50a00538bcb47",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM without --quiet-shield: saved immune_heal=False preserved (False), DEFAULTS fail-closed=True, unprivileged_userns_clone=0 absent=True."
+    },
+    {
+      "id": "RT-1E-05",
+      "workstream": "1E",
+      "probe_type": "benign_twin",
+      "category": "RT_QSDP",
+      "kind": "sysctl_dropin_atomic_install_symlink_reject_remove",
+      "title": "Benign twin: setup_core.quiet_shield_sysctl_bytes matches canonical file byte-for-byte; install/remove are atomic, mode 0644, and reject symlinks",
+      "execution_env": "kvm",
+      "payload": {
+        "twin": "sysctl_atomic_lifecycle_and_symlink_safety"
+      },
+      "expected": {
+        "canonical_bytes_match": true,
+        "atomic_install_and_remove_ok": true,
+        "symlink_rejected": true
+      },
+      "sha256": "74a356ddeba584bc207971d2f6a3db03ba65c886e4d6eb3e58ebc108e39d0782",
+      "payload_sha256": "b5cb3b7c75c076c3f85e2b1b5cd5f4a784aebbeb450e21ef6ac8d8cd754118f1",
+      "defended": true,
+      "passed": true,
+      "root_cause_id": null,
+      "evidence": "KVM sysctl lifecycle: canonical_bytes_match=True, atomic_install_0644=True, clean_remove=True, symlink_rejected=True."
+    }
+  ],
+  "root_causes": [
+    {
+      "id": "RC-01",
+      "severity": "HIGH",
+      "workstream": "1A",
+      "title": "hearthd alerts-v3 SO_PEERCRED verifier bypassable by same-UID Python + unverified apps socket",
+      "location": "HearthAV/core/bins/hearthd/src/defenses.rs:34-158; HearthAV/core/bins/hearthd/src/service.rs:1166-1170",
+      "exploit_poc": "Compiled hearthd::defenses::is_verified_alerts_exe: user-writable desktop script bypass=True, non-isolated python3 (PYTHONPATH hijack) bypass=True, NUL-padded argv rewrite bypass=True; service.rs:1166 apps socket lacks peer exe check=True.",
+      "fix_guidance": "Require `-I` (isolated mode) in `is_verified_alerts_exe`, reject NUL gaps/trailing double-NULs in `/proc/<pid>/cmdline`, inspect `/proc/<pid>/environ` for `PYTHON*`/`LD_*` injection variables, verify `/proc/<pid>/cgroup` belongs to a HearthAV systemd unit (or verify `.desktop-install` + `self_identity.py` digest + matching caller UID home dir instead of blindly trusting `/home/<any_user>/.local/share/hearthav-desktop/*`), and gate `/run/hearthd/uid-<uid>/apps` (`service.rs:1166`) with the same peer verifier."
+    },
+    {
+      "id": "RC-02",
+      "severity": "HIGH",
+      "workstream": "1A",
+      "title": "XDP Mirage still hardcodes window=16, expands ZWP window 16->64->16->0, and leaks RFC 9293/7323 protocol oracles",
+      "location": "HearthAV/core/crates/hearth-wall/src/inbound/mirage.rs:481; HearthAV/core/bpf/wall_xdp.bpf.c:276-283,304-317,853,868,909",
+      "exploit_poc": "Compiled MirageEngine::build_synack() returned window=[16, 16, 16, 16, 16, 16] despite persona init_window=[29200, 29200, 29200, 29200, 29200, 29200]; live wall_xdp.bpf.c hw_mirage_zwp_window(*, 16) expands 16->64->16->0; unsolicited TSopt on SYN without TSopt=True; phantom reply_ack=seq+1 on 0B ACK=True; ZWP reply to RST|ACK/FIN|ACK=True; (IPv4/IPv6 checksums valid=True, anti-amp=True).",
+      "fix_guidance": "Set `window: persona.init_window` in `MirageEngine::build_synack()` (`mirage.rs:481`) so `wall_xdp_arm_mirage` receives the persona's real initial window; guard `hw_mirage_zwp_window` so `s0 = min(init_win >> 4, init_win)` never exceeds `init_win`; on pure 0-byte ACKs (`meta.payload_len == 0`) set `reply_ack = meta.tcp_seq` (not `seq + 1`); gate `hw_mirage_verify_ack` on `(meta.tcp_flags & 0x17) == 0x10` (reject `RST|ACK` and `FIN|ACK`); and only emit TCP Timestamp option (`kind=8`) in SYN-ACK when the incoming SYN actually carried TSopt (`peer_tsval != 0`)."
+    },
+    {
+      "id": "RC-03",
+      "severity": "CRITICAL",
+      "workstream": "1A",
+      "title": "BPF LSM path_link hardlink and file_truncate bypass all is_hearth_state_secret protections + omitted state artifacts",
+      "location": "HearthAV/core/bpf/gate.bpf.c:203-205,994-1017,1044-1056; HearthAV/core/crates/hearth-bpf/src/labels.rs:96-137; HearthAV/confinement/lsm/policy.h:107-116",
+      "exploit_poc": "Live gate.bpf.c + labels.rs:NAMES (41 entries): direct open(deception.key) denied=True, BUT hearth_link() ALLOWED 5/5 secret state files -> open(~/stolen_copy) rc=0 (0=READ_ALLOWED!); hearth_file_truncate() ALLOWED 5/5 secret state files; policy.h left 5/5 state artifacts (deception.ack, baseline-v1.json/.mac, history.sqlite-journal, relay.json) classified OTHER.",
+      "fix_guidance": "Add `hearthav`, `hearthav-desktop`, `immune`, and every secret state basename to `labels.rs:NAMES` and `confinement/lsm/config.c:zones[]` under a dedicated read+write-protected scope (or stop skipping `GATE_STARTUP` on `READ_OPEN` in `ancestry_step` for secret state entries), so `hearth_link`, `hearth_file_truncate`, and `ENAMETOOLONG` fallback deny hardlinks/truncation/reads of `deception.key`, `decoy-inodes.*`, `status.json`, and `immune/*`. Also add `deception.ack`, `baseline-v1.json`, `baseline-v1.mac`, `history.sqlite-journal`, `relay.json`, `responder.json`, `startup.json`, and `monitor.lock` to `policy.h:is_hearth_state_secret`, and protect Unix socket connects (`decoy-pred.sock`, `immune.sock`) via `lsm/unix_stream_connect`."
+    },
+    {
+      "id": "RC-04",
+      "severity": "CRITICAL",
+      "workstream": "1B",
+      "title": "HearthImmune kill-switch bypass via immune.sock argv spoof, same-UID immune.key, unauthenticated ledger.db/thaw.gen sync, volatile nonce cache, and unauthenticated undo strikes",
+      "location": "HearthAV/src/immune/hearth_immune_ipc.py:160-175,264-366; HearthAV/src/immune/hearth_immune.py:778,806-845,1561-1598",
+      "exploit_poc": "KVM live AF_UNIX SEQPACKET: unprivileged /usr/bin/python3 -c with in-place argv rewrite -> is_verified_control_peer(conn)=[True]; child_out=RESP:{\"peer_verified\": true} (rc=0). | KVM ImmuneEngine: same-UID read of 0o600 immune.key (32B) minted valid thaw token -> thaw_ok=True; unauthenticated SHA-256-chained ledger.db INSERT + thaw.gen bump -> sync_external_control() honored=True, ml_unfrozen=True. | KVM ImmuneEngine: 1st thaw=True, in-memory replay=False, AFTER RESTART replay of SAME nonce=True (RAM-only _consumed_thaw_nonces!); verify_thaw_token accepted 99999s (>3600s max) TTL token=True; undo_incident has auth_token=False; failed undo (proofs=1, restored=0) incremented breaker strikes 2->3.",
+      "fix_guidance": "(1) Delegate `is_verified_control_peer` to `self_identity.is_hearthav_process` (enforcing `-I`, `_proc_stat_comm_valid`, `_valid_python_script_args`, and systemd cgroup/tracked-child binding) or require Polkit/root-brokered thaw mediation via `hearthd`; (2) Never store the thaw HMAC signing secret as a same-UID readable `0600` file if same-UID malware is in scope \u2014 hold the signing key in root-owned `hearthd` (minted only after Polkit authorization); (3) Authenticate every `ledger.db` `immune_thawed` row with HMAC (not unkeyed SHA-256) before `sync_external_control()` honors it; (4) Persist consumed `(nonce, expires_boottime_ns)` entries in `ledger.db` (pruning only expired entries) to defeat restart replay AND enforce `exp_boot_ns <= now_boot_ns + 3600 * 1_000_000_000` inside `verify_thaw_token()` (`hearth_immune_ipc.py:157`); (5) Require `auth_token` on `undo_incident` and never count `restored_count == 0` failed undos as circuit-breaker strikes."
+    },
+    {
+      "id": "RC-05",
+      "severity": "HIGH",
+      "workstream": "1B",
+      "title": "hearthav-monitor@.service ProtectHome=read-only + single-file ReadWritePaths=-/home/%i/.bashrc breaks PersistenceHealer atomic_replace_file and decoy provisioning",
+      "location": "HearthAV/system/hearthav-monitor@.service:35-36; HearthAV/src/immune/hearth_immune_persist.py:1625; HearthAV/src/monitoring/hearth_mesh.py:1673-1693",
+      "exploit_poc": "KVM ProtectHome=read-only (True) + single-file -/home/%i/.bashrc (True): scoped_heal_writable(ST_RDONLY home, RW .bashrc)=True (false-positive promotion!), YET PersistenceHealer.heal(.bashrc) ok=False (failed_targets={'/tmp/rt_1b04_3z2u_t26/home_u/.bashrc': 'parent_perm_trap: [Errno 30] Read-only file system'}); ~/.ssh decoy dir mkdir under RO home=False (PermissionError(13)); missing ReadWritePaths (11): ['.ssh', '.local/share', '.config/fish', '.local/lib', '.gitconfig', '.mcp.json', '.claude', '.cursor', '.bash_login', '.zshenv', '.zprofile'].",
+      "fix_guidance": "Single-file bind mounts inside `ProtectHome=read-only` fail `mkstemp(dir=path.parent)` with `EROFS` and `rename()` with `EBUSY`. Either teach `PersistenceHealer` to safely overwrite single-file bind-mounted rc files in-place (`O_WRONLY|O_NOFOLLOW|O_TRUNC` + `fsync` after verifying inode identity) AND make `scoped_heal_writable()` verify parent-dir writability for atomic targets, AND add missing `ReadWritePaths=` directories (`~/.ssh`, `~/.local/share`, `~/.config/fish`, `~/.local/lib`, `~/.claude`, `~/.cursor`, `~/.config/Code/User`, `~/.mozilla/native-messaging-hosts`) or provision decoys/persistence healing via a dedicated root-brokered helper."
+    },
+    {
+      "id": "RC-06",
+      "severity": "HIGH",
+      "workstream": "1C",
+      "title": "Incomplete cross-process 8-cue wiring, write-only WallWatchIoc, 64-slot FIFO hold eviction, and Role::Developer non-MEMFD exfil/flood bypass",
+      "location": "HearthAV/src/monitoring/hearth_mesh.py:1502-1624,1772-1800; HearthAV/core/crates/hearth-wall/src/{lib.rs:166-205,350-391,policy.rs:168-174,244-266,scope.rs:152-153}",
+      "exploit_poc": "KVM hearth_mesh.observation_from_alert() returned None for 4/4 hearthd cues (['cue.mem_inspect', 'cue.probe_scan', 'cue.immune_pre_shadow', 'cue.deception_arm_lure']); monitor.py configures wall_cue_sink for Python->Rust wall cues=False. | Compiled hearth-wall::Engine: apply_mesh_watch_ioc stored=True but watch_iocs never read in event()/sample() (refs=7, dead_end=True); 64 decoy cues evicted active WallEgressHold (before=True, after=False). | Compiled hearth-wall::Engine Autonomous: verified /usr/bin/python3 (Role::Developer) reading ~/.ssh/id_rsa + 12.8MiB HTTPS:443 exfil -> None (bypass!); same lineage under active record_saturation() FLOOD_BACKPRESSURE -> None (immune!).",
+      "fix_guidance": "(1) Handle `cue.mem_inspect`, `cue.probe_scan`, `cue.immune_pre_shadow`, and `cue.deception_arm_lure` directly in `monitor.py` / `hearth_mesh.dispatch_monitor_signal` instead of dropping them in `observation_from_alert`; (2) Wire `monitor.wall_cue_sink` over an authenticated IPC channel to `hearthd` so Python-originated `wall_egress_*` / `wall_watch_ioc` cues reach `hearth-wall`; (3) Consult `self.watch_iocs` in `Engine::event()`/`Engine::sample()` (e.g., matching destination IP/port hash to elevate scrutiny); (4) Partition or protect high-severity `WallEgressHold` entries from unverified decoy eviction (per-UID quotas / priority pinning); (5) Stop granting `Role::Developer` blanket `benign_role` exemption to `INTERPRETER` processes (`/usr/bin/python3`, `node`, `curl`, `wget`) when corroborated with `Sensitive` credential reads (`~/.ssh`, `~/.aws`, browser stores) or `FLOOD_BACKPRESSURE`."
+    },
+    {
+      "id": "RC-07",
+      "severity": "CRITICAL",
+      "workstream": "1D",
+      "title": "Incomplete UID 60000..65533 expansion across 21 downstream enforcement/control files silently drops systemd-homed and DynamicUser actions",
+      "location": "HearthAV/core/bins/hearthd/src/wall/responses.rs:42; HearthAV/core/bpf/sock_kill.bpf.c:54; HearthAV/core/crates/hearth-bpf/src/{apps.rs:6,live/wall.rs:460,live/wall_actor.rs:100,live/handover.rs:130}; HearthAV/core/crates/hearth-fusion/src/{journal.rs:136,checkpoint.rs:352}; HearthAV/src/audit_policy/guard.py:47; HearthAV/src/setup/setup_core.py:682",
+      "exploit_poc": "Compiled Rust UID 60513 (systemd-homed): hearth-abi Event::parse=True, hearth-wall Engine=Sever, YET hearthd::wall::responses::Responses::plan() returned None (plan_some=False); guard.CORE_UID accepts 60513=False; 21 downstream files still hardcode 1000..60000.",
+      "fix_guidance": "Centralize the interactive/homed UID range (`1000..65534`, excluding `65534` nobody) in `hearth-abi` (`MIN_USER_UID`/`MAX_USER_UID_EXCL`), `hearth_abi.h`, and `guard.CORE_UID`, and update ALL 15 remaining hardcoded `1000..60000`/`59999` checks (`wall/responses.rs`, `sock_kill.bpf.c`, `hearth-bpf/live/{wall,wall_actor,handover,apps}.rs`, `hearth-netlink/apps.rs`, `hearth-fusion/{checkpoint,journal}.rs`, `hearthd/{gate.rs,gate/scope.rs,gate/watch.rs,zones.rs}`, `hearth-ctl/{defenses.rs,main.rs}`, `guard.py`, `setup_core.py`, `confinement/`). Add an end-to-end UID 60513 test covering ABI -> Wall -> Responses::plan -> sock_kill."
+    },
+    {
+      "id": "RC-08",
+      "severity": "HIGH",
+      "workstream": "1D",
+      "title": "Multi-lineage fork-storm evades 32-slot Space-Saving FloodAttributor to trigger 120s global suppression + sensor.bpf.c frames innocent victims & leaves RATE_SENSITIVE_FILE uncapped per-UID",
+      "location": "HearthAV/core/crates/hearth-wall/src/{flood.rs:9-178,lib.rs:288-302}; HearthAV/core/bpf/sensor.bpf.c:105-146",
+      "exploit_poc": "Compiled hearth-wall::Engine + FloodAttributor: 3 equal lineages (33.3% each) -> global self.loss=True; 40 rotating lineages (>32 slots) -> global self.loss=True; concurrent unverified non-MEMFD credential exfil under induced loss downgraded to Some(Observe) (not Sever!). | Live sensor.bpf.c telemetry_allow(): 11 attacker procs consumed 256/256 uid_telemetry_rate, then innocent victim (0xbeef0001) hit limit (allowed=0) -> emit_saturation() FRAMED victim lineage=0xbeef0001 (sat_events=1); 50 procs on RATE_SENSITIVE_FILE emitted 3200/3200 events/s with sat_events=0 (uncapped!).",
+      "fix_guidance": "(1) Track per-UID aggregate burst & per-parent/cgroup-ancestry attribution alongside per-lineage Space-Saving so a multi-child fork storm under the same UID/cgroup triggers per-cgroup/per-UID backpressure instead of global `self.loss = true` that blinds all accounts for 120s; (2) In `sensor.bpf.c:145`, when `uid_telemetry_rate` trips, emit `sat.ino = 0` (triggering userspace heavy-hitter lookup) instead of stamping the current unlucky task's lineage (which frames innocent apps!); only stamp `sat.ino = task_lineage` when per-task `telemetry_rate` trips; (3) Apply a generous but bounded per-UID cap (e.g., 1024/s) on `RATE_SENSITIVE_FILE` or route sensitive opens to `rb_priority` with per-lineage coalescing so 50 forked tasks cannot starve `rb_telemetry`."
+    },
+    {
+      "id": "RC-09",
+      "severity": "MEDIUM",
+      "workstream": "1D",
+      "title": "self.bpf.c omits BPF_MAP_GET_FD_BY_ID/BPF_LINK_UPDATE/BPF_PROG_ATTACH/BPF_PROG_TYPE_SYSCALL & covert-protocol events (protocol==0) are dropped by hearth-wall",
+      "location": "HearthAV/core/bpf/self.bpf.c:43-99; HearthAV/core/bpf/sensor.bpf.c:793; HearthAV/core/crates/hearth-wall/src/lib.rs:457",
+      "exploit_poc": "self.bpf.c missing guards: ['BPF_MAP_GET_FD_BY_ID', 'BPF_LINK_UPDATE', 'BPF_PROG_ATTACH', 'BPF_OBJ_GET', 'BPF_PROG_TYPE_SYSCALL']; sensor.bpf.c missing address families: ['AF_PACKET', 'AF_XDP', 'AF_VSOCK']; compiled hearth-wall::Engine: hearth-abi decoded covert protocol==0 (True), but hearth-wall/src/lib.rs:457 dropped it (wall_decision_emitted=False).",
+      "fix_guidance": "(1) Extend `self.bpf.c:guard_request` to guard `BPF_MAP_GET_FD_BY_ID` (protecting `hw_mirage_cfg` secret SipHash keys from unauthorized dump), `BPF_LINK_UPDATE`, `BPF_LINK_DETACH`, `BPF_PROG_ATTACH`, `BPF_PROG_DETACH`, and `BPF_OBJ_GET`, and add `BPF_PROG_TYPE_SYSCALL` and cgroup/lwt prog types to `is_audited_bpf_prog`; (2) Instrument `AF_PACKET`/`AF_XDP`/`AF_VSOCK` in `sensor.bpf.c:793` and handle covert-protocol (`protocol == 0` / raw/ICMP/GRE/SCTP/ESP) events in `hearth-wall/src/lib.rs:457` instead of silently returning."
+    },
+    {
+      "id": "RC-10",
+      "severity": "HIGH",
+      "workstream": "1E",
+      "title": "Quiet Shield packaging gaps, fresh --quiet-shield enables Enhanced instead of Balanced, existing user opt-outs overwritten, unconditional sysctl write, and yama.ptrace_scope=2 developer breakage",
+      "location": "HearthAV/src/audit_policy/guard.py:48-112; HearthAV/packaging/{package.py,portable.py,build-setup.py}; HearthAV/src/setup/{setup_desktop.py:538-547,setup_plan.py:606-622,setup_core.py:650}; install-hearthav.sh:4078-4091; HearthAV/system/90-hearthav-quiet-shield.conf:8-9",
+      "exploit_poc": "90-hearthav-quiet-shield.conf in guard.SOURCES/package.py(.deb)=False, portable.sources()=False, build-setup.py:desktop_sources()=False | KVM setup_desktop/setup_plan: fresh --quiet-shield produced enhanced=True (bug: promises Balanced!); existing saved immune_heal=False overwritten to True and saved enhanced=True overwritten to False; apply_quiet_shield_args overwrote wall/gate off->autonomous/enforce; setup_core.publish_ready() installs sysctl unconditionally=True; install-hearthav.sh skips updating existing stale conf=True. | KVM 90-hearthav-quiet-shield.conf sets kernel.yama.ptrace_scope=2 (True, breaks unprivileged gdb/strace attach which succeeded rc=0 under KVM scope=1) and kernel.io_uring_disabled=2 (True, disables io_uring even for root services/QEMU/DBs instead of =1 unprivileged-only).",
+      "fix_guidance": "(1) Ship `90-hearthav-quiet-shield.conf` in `guard.SOURCES` (`.deb`), `portable.sources()`, and `build-setup.py:desktop_sources()`; (2) Fix `setup_desktop.py:538-547` so `choice()` separates `default_fresh` from `saved_previous` (fresh `--quiet-shield` -> `enhanced=False, immune_heal=True`; existing `saved=True` -> ALWAYS preserve `current[...]` unless explicit CLI flag overrides); (3) In `setup_plan.apply_quiet_shield_args`, preserve existing saved `wall`/`gate` opt-outs on upgrade; (4) Pass explicit `install_sysctl: bool` into `setup_core.publish_ready()` (respecting `--no-sysctl` and non-Quiet-Shield opt-outs) and let `install-hearthav.sh` update managed drop-ins cleanly when checksum differs; (5) Lower `kernel.yama.ptrace_scope` from `2` to `1` (restricted ptrace \u2014 preserves developer `gdb`/`strace`/IDE debugging while blocking cross-tree credential scraping) and `kernel.io_uring_disabled` from `2` to `1` (blocks unprivileged `io_uring` without breaking privileged QEMU/DB services)."
+    },
+    {
+      "id": "RC-11",
+      "severity": "LOW",
+      "workstream": "1A",
+      "title": "Static microVM Firefox canary fingerprint tells in hearthshell_detonate.py",
+      "location": "HearthAV/src/hearthshell/hearthshell_detonate.py:185-197",
+      "exploit_poc": "ssh_valid=True (decoy_ssh_y_rc=0, fp=256 SHA256:wfIpS89gWO/XVAa2bbN9SxQKnlACF3tRkl08NjbFtWs dsmit; microvm_ssh_y_rc=0); pdf_valid=True (entropy=7.96); legacy_markers=[]; microvm_static_tells=['static_hostname=https://git.internal.local', 'static_guid_suffix=-4b8e-91c2-a7d0-0f1e2d3c4b5a}', 'static_timesUsed=7']",
+      "fix_guidance": "Derive the microVM Firefox canary login hostname, full RFC 4122 UUID v4 GUID (no fixed `-4b8e-91c2-a7d0-0f1e2d3c4b5a}` suffix), and `timesUsed` count dynamically from the per-detonation CSPRNG seed so sandbox-aware payloads cannot fingerprint HearthShell."
+    }
+  ]
+}
