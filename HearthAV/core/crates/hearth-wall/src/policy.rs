@@ -35,6 +35,7 @@ impl Signal {
     // Keep each weight and static label in one place. Authority checks
     // compare these constants, never an untrusted string or a raw score.
     pub const ASYMMETRIC_EGRESS: Self = Signal::new("wall.asymmetric_egress", 34);
+    pub const AGENTIC_TURN_TAKING: Self = Signal::new("wall.agentic_turn_taking", 36);
     pub const DNS_NAME_BURST: Self = Signal::new("wall.dns_name_burst", 29);
     pub const DNS_NAME_MISMATCH: Self = Signal::new("wall.dns_name_mismatch", 23);
     pub const DNS_TUNNEL: Self = Signal::new("wall.dns_tunnel", 38);

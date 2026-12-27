@@ -1229,6 +1229,11 @@
           "name": "apps"
         },
         {
+          "file": "HearthAV/core/bins/hearth-ctl/src/unlock.rs",
+          "line": 147,
+          "name": "control"
+        },
+        {
           "file": "HearthAV/core/bins/hearth-feedd/src/main.rs",
           "line": 49,
           "name": "feed"
@@ -1286,6 +1291,11 @@
           "file": "HearthAV/core/bins/hearth-ctl/src/main.rs",
           "line": 204,
           "name": "apps"
+        },
+        {
+          "file": "HearthAV/core/bins/hearth-ctl/src/unlock.rs",
+          "line": 147,
+          "name": "control"
         }
       ],
       "ctl_sockets": [
@@ -1786,12 +1796,12 @@
           },
           {
             "file": "src/audit_policy/audit.py",
-            "line": 386,
+            "line": 387,
             "symbol": "audit.query"
           },
           {
             "file": "src/audit_policy/audit.py",
-            "line": 498,
+            "line": 528,
             "symbol": "audit.invoke"
           }
         ],
@@ -2065,7 +2075,7 @@
           },
           {
             "file": "src/immune/hearth_immune.py",
-            "line": 957,
+            "line": 830,
             "symbol": "hearth_immune.ImmuneEngine.authorize_preferences"
           }
         ],
@@ -2231,6 +2241,10 @@
         "help": "query JSON history or manage safe decisions"
       },
       {
+        "command": "authority",
+        "help": "inspect hardware FIDO2 authority gates or migrate SSH keys to ed25519-sk"
+      },
+      {
         "command": "decoy",
         "help": "inspect or manage local intrusion traps"
       },
@@ -2367,21 +2381,21 @@
     "abi_static_asserts": 37,
     "bpf_hooks": 116,
     "python_docstrings": {
-      "mod_doc": 155,
-      "mod_total": 155,
-      "pub_cls_doc": 93,
-      "pub_cls_total": 201,
-      "pub_fn_doc": 714,
-      "pub_fn_total": 1959
+      "mod_doc": 158,
+      "mod_total": 158,
+      "pub_cls_doc": 98,
+      "pub_cls_total": 206,
+      "pub_fn_doc": 743,
+      "pub_fn_total": 1997
     },
-    "python_modules": 155,
-    "python_tests": 138,
+    "python_modules": 158,
+    "python_tests": 140,
     "rust_docstrings": {
-      "pub_doc": 1081,
-      "pub_total": 2084,
-      "rs_files": 208,
-      "rs_loc": 140287,
-      "rs_mod_doc": 188
+      "pub_doc": 1104,
+      "pub_total": 2120,
+      "rs_files": 210,
+      "rs_loc": 142403,
+      "rs_mod_doc": 190
     },
     "rust_members": 24,
     "subsystems": 10,
@@ -2389,7 +2403,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 482,
+    "root_import_pairs": 491,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -2535,6 +2549,7 @@
       "imports": [
         "alert_rules",
         "audit_records",
+        "authority_gate",
         "core_alerts",
         "decisions",
         "events",
@@ -2546,7 +2561,7 @@
         "preservation",
         "scanner"
       ],
-      "loc": 665,
+      "loc": 703,
       "long_functions": [],
       "name": "audit",
       "path": "HearthAV/src/audit_policy/audit.py",
@@ -2558,6 +2573,7 @@
       "summary": "HearthAV audit v1. Read the local event journal without opening flagged files.",
       "tests": [
         "tests/audit_policy/test_audit.py",
+        "tests/audit_policy/test_authority_gate.py",
         "tests/audit_policy/test_decisions.py",
         "tests/audit_policy/test_evidence_review.py",
         "tests/audit_policy/test_investigation.py",
@@ -2594,7 +2610,7 @@
         "audit",
         "guard"
       ],
-      "loc": 144,
+      "loc": 155,
       "long_functions": [],
       "name": "audit_mcp",
       "path": "HearthAV/src/audit_policy/audit_mcp.py",
@@ -2606,6 +2622,7 @@
       "summary": "MCP over standard streams. Read-only by default. Optional scoped review decisions.",
       "tests": [
         "tests/audit_policy/test_audit.py",
+        "tests/audit_policy/test_authority_gate.py",
         "tests/audit_policy/test_decisions.py",
         "tests/audit_policy/test_hardening.py",
         "tests/audit_policy/test_investigation.py",
@@ -2646,6 +2663,33 @@
       ],
       "uses_ctypes": false,
       "uses_subprocess": false
+    },
+    "authority_gate": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "audit",
+        "desktop_authority",
+        "hearth_immune_ipc",
+        "ssh_sk_migrate"
+      ],
+      "imports": [],
+      "loc": 1132,
+      "long_functions": [],
+      "name": "authority_gate",
+      "path": "HearthAV/src/audit_policy/authority_gate.py",
+      "public_classes": 5,
+      "public_functions": 27,
+      "rel": "src/audit_policy/authority_gate.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Physical-touch hardware authority gate (FIDO2 OpenSSH SSHSIG + local-console Polkit fallback).",
+      "tests": [
+        "tests/audit_policy/test_authority_gate.py",
+        "tests/audit_policy/test_ssh_sk_migrate.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": true
     },
     "bash_drawer": {
       "ffi_mode": "none",
@@ -3147,6 +3191,7 @@
         "tests/audit_policy/test_decisions.py",
         "tests/audit_policy/test_investigation_compat.py",
         "tests/audit_policy/test_self_identity.py",
+        "tests/audit_policy/test_ssh_sk_migrate.py",
         "tests/desktop_ui/test_relay_lifecycle.py",
         "tests/immune/test_audit_runtime_immune.py",
         "tests/immune/test_v2_runtime_immune.py",
@@ -3215,6 +3260,7 @@
       "so_targets": [],
       "summary": "Organic decoy file provisioning, HMAC manifest/inode-index storage, and cleanup.",
       "tests": [
+        "tests/audit_policy/test_ssh_sk_migrate.py",
         "tests/monitoring/test_quiet_shield_1ab.py"
       ],
       "uses_ctypes": false,
@@ -3259,7 +3305,7 @@
         "inspection",
         "ledger"
       ],
-      "loc": 310,
+      "loc": 311,
       "long_functions": [],
       "name": "decisions",
       "path": "HearthAV/src/audit_policy/decisions.py",
@@ -3363,6 +3409,32 @@
       "uses_ctypes": false,
       "uses_subprocess": false
     },
+    "desktop_authority": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "desktop_settings"
+      ],
+      "imports": [
+        "authority_gate",
+        "desktop_widgets",
+        "events",
+        "ssh_sk_migrate"
+      ],
+      "loc": 79,
+      "long_functions": [],
+      "name": "desktop_authority",
+      "path": "HearthAV/src/desktop_ui/desktop_authority.py",
+      "public_classes": 0,
+      "public_functions": 2,
+      "rel": "src/desktop_ui/desktop_authority.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Thin GTK 3 Hardware Authority & SSH-SK Readiness card for the Advanced settings page.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
     "desktop_choices": {
       "ffi_mode": "none",
       "has_typed_ffi": false,
@@ -3454,13 +3526,14 @@
         "bash_gnome",
         "bash_inspector",
         "bash_wayland",
+        "desktop_authority",
         "desktop_widgets",
         "events",
         "hearth_immune",
         "preferences",
         "scanner"
       ],
-      "loc": 400,
+      "loc": 405,
       "long_functions": [],
       "name": "desktop_settings",
       "path": "HearthAV/src/desktop_ui/desktop_settings.py",
@@ -3534,6 +3607,7 @@
       "imported_by": [
         "desktop",
         "desktop_appearance",
+        "desktop_authority",
         "desktop_network",
         "desktop_review",
         "desktop_settings"
@@ -3574,6 +3648,7 @@
         "browser",
         "deception",
         "desktop",
+        "desktop_authority",
         "desktop_review",
         "desktop_settings",
         "desktop_widgets",
@@ -3609,6 +3684,7 @@
       "summary": "Local user-only event history. Keep content and command lines out of the log.",
       "tests": [
         "tests/audit_policy/test_audit.py",
+        "tests/audit_policy/test_authority_gate.py",
         "tests/audit_policy/test_decisions.py",
         "tests/audit_policy/test_evidence_review.py",
         "tests/audit_policy/test_investigation.py",
@@ -3920,19 +3996,19 @@
         "preferences_store",
         "scanner"
       ],
-      "loc": 1998,
+      "loc": 1971,
       "long_functions": [
         {
-          "end_line": 1475,
-          "line": 1129,
+          "end_line": 1348,
+          "line": 1002,
           "loc": 347,
           "name": "handle_signal"
         }
       ],
       "name": "hearth_immune",
       "path": "HearthAV/src/immune/hearth_immune.py",
-      "public_classes": 3,
-      "public_functions": 37,
+      "public_classes": 2,
+      "public_functions": 33,
       "rel": "src/immune/hearth_immune.py",
       "runtime_paths": [],
       "so_targets": [
@@ -3940,6 +4016,7 @@
       ],
       "summary": "HearthImmune Unified ImmuneEngine Orchestrator, AuditLedger, and AutonomyCircuitBreaker.",
       "tests": [
+        "tests/audit_policy/test_authority_gate.py",
         "tests/audit_policy/test_self_identity.py",
         "tests/immune/test_audit_runtime_immune.py",
         "tests/immune/test_hearth_immune.py",
@@ -3958,20 +4035,22 @@
         "hearth_immune"
       ],
       "imports": [
+        "authority_gate",
         "hi_bindings",
         "self_identity"
       ],
-      "loc": 929,
+      "loc": 1178,
       "long_functions": [],
       "name": "hearth_immune_ipc",
       "path": "HearthAV/src/immune/hearth_immune_ipc.py",
-      "public_classes": 1,
-      "public_functions": 19,
+      "public_classes": 2,
+      "public_functions": 26,
       "rel": "src/immune/hearth_immune_ipc.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "HearthImmune authenticated SO_PEERCRED control IPC and atomic thaw generation sync.",
       "tests": [
+        "tests/audit_policy/test_authority_gate.py",
         "tests/monitoring/test_quiet_shield_1ab.py"
       ],
       "uses_ctypes": false,
@@ -7006,6 +7085,7 @@
       "tests": [
         "confinement/lsm/test_desk.py",
         "core/tests/worker_controls.py",
+        "tests/audit_policy/test_authority_gate.py",
         "tests/audit_policy/test_decisions.py",
         "tests/audit_policy/test_evidence_review.py",
         "tests/audit_policy/test_policy.py",
@@ -7104,7 +7184,8 @@
         "monitor",
         "preservation",
         "scan_files",
-        "scanner"
+        "scanner",
+        "ssh_sk_migrate"
       ],
       "imports": [],
       "loc": 1428,
@@ -7121,6 +7202,7 @@
       "summary": "Anchored self-identity, decoy inode verification, and scan-lease helpers.",
       "tests": [
         "tests/audit_policy/test_self_identity.py",
+        "tests/audit_policy/test_ssh_sk_migrate.py",
         "tests/desktop_ui/test_localization.py",
         "tests/hearthshell/test_v2_static_shell_self.py",
         "tests/immune/test_v2_runtime_immune.py",
@@ -7458,6 +7540,32 @@
       "uses_ctypes": false,
       "uses_subprocess": false
     },
+    "ssh_sk_migrate": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "desktop_authority"
+      ],
+      "imports": [
+        "authority_gate",
+        "self_identity"
+      ],
+      "loc": 653,
+      "long_functions": [],
+      "name": "ssh_sk_migrate",
+      "path": "HearthAV/src/audit_policy/ssh_sk_migrate.py",
+      "public_classes": 0,
+      "public_functions": 6,
+      "rel": "src/audit_policy/ssh_sk_migrate.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Decoy-safe guided ~/.ssh -> ed25519-sk migration engine and `hearthav authority` CLI.",
+      "tests": [
+        "tests/audit_policy/test_ssh_sk_migrate.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": true
+    },
     "steam": {
       "ffi_mode": "none",
       "has_typed_ffi": false,
@@ -7704,6 +7812,11 @@
       "portable": "audit_records.py",
       "setup": "audit_records.py"
     },
+    "src/audit_policy/authority_gate.py": {
+      "desktop": "/usr/lib/hearthav/authority_gate.py",
+      "portable": "authority_gate.py",
+      "setup": "authority_gate.py"
+    },
     "src/audit_policy/core_alerts.py": {
       "desktop": "/usr/lib/hearthav/core_alerts.py",
       "portable": "core_alerts.py",
@@ -7756,6 +7869,11 @@
       "rescue": "/usr/lib/hearthav-rescue/self_identity.py",
       "setup": "self_identity.py"
     },
+    "src/audit_policy/ssh_sk_migrate.py": {
+      "desktop": "/usr/lib/hearthav/ssh_sk_migrate.py",
+      "portable": "ssh_sk_migrate.py",
+      "setup": "ssh_sk_migrate.py"
+    },
     "src/desktop_ui/alloy.py": {
       "desktop": "/usr/lib/hearthav/alloy.py",
       "portable": "alloy.py",
@@ -7771,6 +7889,11 @@
       "desktop": "/usr/lib/hearthav/desktop_appearance.py",
       "portable": "desktop_appearance.py",
       "setup": "desktop_appearance.py"
+    },
+    "src/desktop_ui/desktop_authority.py": {
+      "desktop": "/usr/lib/hearthav/desktop_authority.py",
+      "portable": "desktop_authority.py",
+      "setup": "desktop_authority.py"
     },
     "src/desktop_ui/desktop_choices.py": {
       "desktop": "/usr/lib/hearthav/desktop_choices.py",
@@ -9008,41 +9131,46 @@
         {
           "kind": "deferred",
           "line": 757,
-          "target": "src/monitoring/deception.py"
+          "target": "src/audit_policy/ssh_sk_migrate.py"
         },
         {
           "kind": "deferred",
           "line": 760,
-          "target": "src/immune/hearth_immune.py"
+          "target": "src/monitoring/deception.py"
         },
         {
           "kind": "deferred",
           "line": 763,
+          "target": "src/immune/hearth_immune.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 766,
           "target": "src/hearthshell/bash_inspector.py"
         },
         {
           "kind": "deferred",
-          "line": 810,
+          "line": 814,
           "target": "src/audit_policy/audit_mcp.py"
         },
         {
           "kind": "deferred",
-          "line": 815,
+          "line": 819,
           "target": "src/audit_policy/preferences.py"
         },
         {
           "kind": "deferred",
-          "line": 849,
+          "line": 853,
           "target": "src/monitoring/monitor.py"
         },
         {
           "kind": "deferred",
-          "line": 853,
+          "line": 857,
           "target": "src/desktop_ui/desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 879,
+          "line": 883,
           "target": "src/monitoring/vault.py"
         }
       ],
@@ -9230,37 +9358,37 @@
         {
           "kind": "module",
           "line": 14,
-          "target": "src/monitoring/mountpolicy.py"
+          "target": "src/audit_policy/authority_gate.py"
         },
         {
           "kind": "module",
           "line": 15,
-          "target": "src/monitoring/preservation.py"
+          "target": "src/monitoring/mountpolicy.py"
         },
         {
           "kind": "module",
           "line": 16,
-          "target": "src/audit_policy/decisions.py"
+          "target": "src/monitoring/preservation.py"
         },
         {
           "kind": "module",
           "line": 17,
-          "target": "src/audit_policy/ledger.py"
+          "target": "src/audit_policy/decisions.py"
         },
         {
           "kind": "module",
           "line": 18,
-          "target": "src/audit_policy/guard.py"
+          "target": "src/audit_policy/ledger.py"
         },
         {
           "kind": "module",
           "line": 19,
-          "target": "src/audit_policy/alert_rules.py"
+          "target": "src/audit_policy/guard.py"
         },
         {
           "kind": "module",
           "line": 20,
-          "target": "src/audit_policy/audit_records.py"
+          "target": "src/audit_policy/alert_rules.py"
         },
         {
           "kind": "module",
@@ -9269,27 +9397,32 @@
         },
         {
           "kind": "module",
-          "line": 43,
+          "line": 22,
+          "target": "src/audit_policy/audit_records.py"
+        },
+        {
+          "kind": "module",
+          "line": 44,
           "target": "src/audit_policy/core_alerts.py"
         },
         {
           "kind": "deferred",
-          "line": 47,
+          "line": 48,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 79,
+          "line": 80,
           "target": "src/desktop_ui/notify.py"
         },
         {
           "kind": "deferred",
-          "line": 80,
+          "line": 81,
           "target": "src/audit_policy/preferences.py"
         },
         {
           "kind": "deferred",
-          "line": 518,
+          "line": 555,
           "target": "src/audit_policy/events.py"
         }
       ],
@@ -9340,6 +9473,11 @@
           "target": "src/monitoring/trap_alerts.py"
         }
       ],
+      "role": "runtime"
+    },
+    "src/audit_policy/authority_gate.py": {
+      "owner": "audit_policy_integrity",
+      "references": [],
       "role": "runtime"
     },
     "src/audit_policy/core_alerts.py": {
@@ -9595,6 +9733,22 @@
       "references": [],
       "role": "runtime"
     },
+    "src/audit_policy/ssh_sk_migrate.py": {
+      "owner": "audit_policy_integrity",
+      "references": [
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "src/audit_policy/authority_gate.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "src/audit_policy/self_identity.py"
+        }
+      ],
+      "role": "runtime"
+    },
     "src/desktop_ui/alloy.py": {
       "owner": "desktop_ux",
       "references": [
@@ -9733,6 +9887,32 @@
       ],
       "role": "runtime"
     },
+    "src/desktop_ui/desktop_authority.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 10,
+          "target": "src/audit_policy/authority_gate.py"
+        },
+        {
+          "kind": "module",
+          "line": 11,
+          "target": "src/audit_policy/events.py"
+        },
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "src/audit_policy/ssh_sk_migrate.py"
+        },
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "src/desktop_ui/desktop_widgets.py"
+        }
+      ],
+      "role": "runtime"
+    },
     "src/desktop_ui/desktop_choices.py": {
       "owner": "desktop_ux",
       "references": [],
@@ -9835,32 +10015,37 @@
         },
         {
           "kind": "deferred",
-          "line": 139,
+          "line": 94,
+          "target": "src/desktop_ui/desktop_authority.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 144,
           "target": "src/hearthshell/bash_wayland.py"
         },
         {
           "kind": "deferred",
-          "line": 149,
+          "line": 154,
           "target": "src/hearthshell/bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 180,
+          "line": 185,
           "target": "src/hearthshell/bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 193,
+          "line": 198,
           "target": "src/hearthshell/bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 203,
+          "line": 208,
           "target": "src/hearthshell/bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 235,
+          "line": 240,
           "target": "src/hearthshell/bash_wayland.py"
         }
       ],
@@ -11164,96 +11349,96 @@
         {
           "kind": "conditional",
           "line": 22,
-          "target": "src/immune/hi_bindings.py"
-        },
-        {
-          "kind": "conditional",
-          "line": 48,
           "target": "src/immune/hearth_immune_ipc.py"
         },
         {
           "kind": "conditional",
-          "line": 61,
-          "target": "src/immune/hearth_immune_ml.py"
-        },
-        {
-          "kind": "conditional",
-          "line": 62,
-          "target": "src/immune/hearth_immune_persist.py"
-        },
-        {
-          "kind": "conditional",
-          "line": 63,
-          "target": "src/immune/hearth_immune_reflex.py"
-        },
-        {
-          "kind": "conditional",
-          "line": 64,
-          "target": "src/immune/hearth_immune_shadow.py"
-        },
-        {
-          "kind": "conditional",
-          "line": 65,
-          "target": "src/immune/hearth_immune_verify.py"
-        },
-        {
-          "kind": "conditional",
-          "line": 67,
+          "line": 22,
           "target": "src/immune/hi_bindings.py"
         },
         {
           "kind": "conditional",
-          "line": 93,
-          "target": "src/immune/hearth_immune_ipc.py"
-        },
-        {
-          "kind": "conditional",
-          "line": 106,
+          "line": 23,
           "target": "src/immune/hearth_immune_ml.py"
         },
         {
           "kind": "conditional",
-          "line": 107,
+          "line": 24,
           "target": "src/immune/hearth_immune_persist.py"
         },
         {
           "kind": "conditional",
-          "line": 108,
+          "line": 25,
           "target": "src/immune/hearth_immune_reflex.py"
         },
         {
           "kind": "conditional",
-          "line": 109,
+          "line": 26,
           "target": "src/immune/hearth_immune_shadow.py"
         },
         {
           "kind": "conditional",
-          "line": 110,
+          "line": 27,
+          "target": "src/immune/hearth_immune_verify.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 29,
+          "target": "src/immune/hearth_immune_ipc.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 29,
+          "target": "src/immune/hi_bindings.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 30,
+          "target": "src/immune/hearth_immune_ml.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 31,
+          "target": "src/immune/hearth_immune_persist.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 32,
+          "target": "src/immune/hearth_immune_reflex.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 33,
+          "target": "src/immune/hearth_immune_shadow.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 34,
           "target": "src/immune/hearth_immune_verify.py"
         },
         {
           "kind": "deferred",
-          "line": 962,
+          "line": 835,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 964,
+          "line": 837,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 1763,
+          "line": 1716,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1818,
+          "line": 1771,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 1860,
+          "line": 1815,
           "target": "src/audit_policy/preferences_store.py"
         }
       ],
@@ -11264,27 +11449,32 @@
       "references": [
         {
           "kind": "conditional",
-          "line": 22,
+          "line": 23,
           "target": "src/immune/hi_bindings.py"
         },
         {
           "kind": "conditional",
-          "line": 30,
+          "line": 31,
           "target": "src/immune/hi_bindings.py"
         },
         {
           "kind": "deferred",
-          "line": 530,
+          "line": 73,
+          "target": "src/audit_policy/authority_gate.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 569,
           "target": "src/audit_policy/self_identity.py"
         },
         {
           "kind": "deferred",
-          "line": 546,
+          "line": 585,
           "target": "src/audit_policy/self_identity.py"
         },
         {
           "kind": "deferred",
-          "line": 571,
+          "line": 610,
           "target": "src/audit_policy/self_identity.py"
         }
       ],
@@ -12938,6 +13128,47 @@
       ],
       "role": "test"
     },
+    "tests/audit_policy/test_authority_gate.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "src/audit_policy/audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "src/audit_policy/audit_mcp.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "src/audit_policy/authority_gate.py"
+        },
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "src/audit_policy/events.py"
+        },
+        {
+          "kind": "module",
+          "line": 28,
+          "target": "src/immune/hearth_immune.py"
+        },
+        {
+          "kind": "module",
+          "line": 29,
+          "target": "src/immune/hearth_immune_ipc.py"
+        },
+        {
+          "kind": "module",
+          "line": 30,
+          "target": "src/scanning/scanner.py"
+        }
+      ],
+      "role": "test"
+    },
     "tests/audit_policy/test_decisions.py": {
       "owner": null,
       "references": [
@@ -13377,6 +13608,42 @@
           "kind": "deferred",
           "line": 169,
           "target": "src/immune/hearth_immune.py"
+        }
+      ],
+      "role": "test"
+    },
+    "tests/audit_policy/test_ssh_sk_migrate.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "src/audit_policy/authority_gate.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "src/monitoring/deception.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "src/monitoring/deception_decoys.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "src/audit_policy/self_identity.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "src/audit_policy/ssh_sk_migrate.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "tests/audit_policy/test_authority_gate.py"
         }
       ],
       "role": "test"
@@ -18334,7 +18601,7 @@
           "path": "HearthAV/core/crates/hearth-bpf/examples/wall-probe.rs"
         },
         {
-          "loc": 920,
+          "loc": 921,
           "path": "HearthAV/core/crates/hearth-bpf/src/anchors.rs"
         },
         {
@@ -18379,7 +18646,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 7588,
+      "loc": 7589,
       "name": "hearth-bpf",
       "path": "HearthAV/core/crates/hearth-bpf",
       "summary": "The live feature embeds one CO-RE object. Nothing loads on import."
@@ -18492,12 +18759,16 @@
           "path": "HearthAV/core/bins/hearth-ctl/src/main.rs"
         },
         {
+          "loc": 289,
+          "path": "HearthAV/core/bins/hearth-ctl/src/unlock.rs"
+        },
+        {
           "loc": 150,
           "path": "HearthAV/core/bins/hearth-ctl/src/vpn.rs"
         }
       ],
       "kind": "bin",
-      "loc": 1237,
+      "loc": 1526,
       "name": "hearth-ctl",
       "path": "HearthAV/core/bins/hearth-ctl",
       "summary": "Administrator and session client for `hearthd` over `SO_PEERCRED`-verified Unix SEQPACKET sockets."
@@ -19230,15 +19501,15 @@
       "deps": [],
       "files": [
         {
-          "loc": 201,
+          "loc": 982,
           "path": "HearthAV/core/crates/hearth-trust/src/lib.rs"
         }
       ],
       "kind": "crate",
-      "loc": 201,
+      "loc": 982,
       "name": "hearth-trust",
       "path": "HearthAV/core/crates/hearth-trust",
-      "summary": "Boot-bound, domain-separated upgrade approval. The signing key stays"
+      "summary": "Boot-bound, domain-separated upgrade and FIDO2 physical-touch authority verification."
     },
     "hearth-wall": {
       "depended_by": [
@@ -19255,12 +19526,16 @@
           "path": "HearthAV/core/crates/hearth-wall/src/behavior/beacon.rs"
         },
         {
-          "loc": 312,
+          "loc": 328,
           "path": "HearthAV/core/crates/hearth-wall/src/behavior/mod.rs"
         },
         {
-          "loc": 285,
+          "loc": 659,
           "path": "HearthAV/core/crates/hearth-wall/src/behavior/tests.rs"
+        },
+        {
+          "loc": 464,
+          "path": "HearthAV/core/crates/hearth-wall/src/behavior/turn_taking.rs"
         },
         {
           "loc": 449,
@@ -19299,11 +19574,11 @@
           "path": "HearthAV/core/crates/hearth-wall/src/inbound/tests.rs"
         },
         {
-          "loc": 802,
+          "loc": 803,
           "path": "HearthAV/core/crates/hearth-wall/src/lib.rs"
         },
         {
-          "loc": 439,
+          "loc": 440,
           "path": "HearthAV/core/crates/hearth-wall/src/policy.rs"
         },
         {
@@ -19339,12 +19614,12 @@
           "path": "HearthAV/core/crates/hearth-wall/src/slots.rs"
         },
         {
-          "loc": 967,
+          "loc": 1008,
           "path": "HearthAV/core/crates/hearth-wall/src/tests.rs"
         }
       ],
       "kind": "crate",
-      "loc": 10720,
+      "loc": 11617,
       "name": "hearth-wall",
       "path": "HearthAV/core/crates/hearth-wall",
       "summary": "In-memory HearthWall analysis of normalized kernel events. No socket or"
@@ -19477,7 +19752,7 @@
           "path": "HearthAV/core/bins/hearthd/src/wall/tests.rs"
         },
         {
-          "loc": 1370,
+          "loc": 1518,
           "path": "HearthAV/core/bins/hearthd/src/wall.rs"
         },
         {
@@ -19490,7 +19765,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 11663,
+      "loc": 11811,
       "name": "hearthd",
       "path": "HearthAV/core/bins/hearthd",
       "summary": "Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI."
@@ -19532,6 +19807,7 @@
         "alloy",
         "desktop",
         "desktop_appearance",
+        "desktop_authority",
         "desktop_choices",
         "desktop_network",
         "desktop_review",
@@ -19749,6 +20025,7 @@
         "audit",
         "audit_mcp",
         "audit_records",
+        "authority_gate",
         "core_alerts",
         "decisions",
         "events",
@@ -19758,7 +20035,8 @@
         "ledger",
         "preferences",
         "preferences_store",
-        "self_identity"
+        "self_identity",
+        "ssh_sk_migrate"
       ],
       "rust_bins": [],
       "rust_crates": [],
@@ -19935,6 +20213,36 @@
       }
     ],
     "polkit": [
+      {
+        "allow_active": "auth_self",
+        "allow_any": "no",
+        "allow_gui": "\u2014",
+        "allow_inactive": "no",
+        "description": "Authorize a HearthAV audit safe-decision change",
+        "exec_path": "\u2014",
+        "file": "HearthAV/system/org.hearthav.authority.policy",
+        "id": "org.hearthav.authority.decision"
+      },
+      {
+        "allow_active": "auth_self",
+        "allow_any": "no",
+        "allow_gui": "\u2014",
+        "allow_inactive": "no",
+        "description": "Authorize a HearthImmune containment or circuit-breaker action",
+        "exec_path": "\u2014",
+        "file": "HearthAV/system/org.hearthav.authority.policy",
+        "id": "org.hearthav.authority.immune"
+      },
+      {
+        "allow_active": "auth_admin",
+        "allow_any": "no",
+        "allow_gui": "\u2014",
+        "allow_inactive": "no",
+        "description": "Authorize a HearthAV unified core unlock window",
+        "exec_path": "\u2014",
+        "file": "HearthAV/system/org.hearthav.authority.policy",
+        "id": "org.hearthav.authority.unlock"
+      },
       {
         "allow_active": "auth_admin",
         "allow_any": "no",

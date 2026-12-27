@@ -261,7 +261,7 @@ def states_batch(db, items):
     ]
 
 
-def change(db, ident, token, mark, actor, *, history_current=None):
+def change(db, ident, token, mark, actor, *, history_current=None, authority=None):
     if actor not in ("gui", "cli", "mcp") or type(ident) is not int or type(mark) is not bool:
         raise ValueError("Invalid decision.")
     with db:
@@ -293,8 +293,9 @@ def change(db, ident, token, mark, actor, *, history_current=None):
                           VALUES(?,?,?,?,?,?)""",
                        (value, ident, now, "mark_safe" if mark else "undo_safe", actor,
                         current.get("suppressed_observations", 0)))
+            extra = {"authority": str(authority)[:32]} if isinstance(authority, str) and authority else {}
             ledger.add(db, "mark_safe" if mark else "undo_safe", actor, event_id=ident,
-                       finding=ledger.digest(value))
+                       finding=ledger.digest(value), **extra)
         result = state(db, ident, value, level, rule_id)
         if history_current and not history_current():
             raise ValueError("Activity integrity changed. Reopen the history before changing approvals.")

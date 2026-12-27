@@ -391,6 +391,71 @@ impl Wall {
         }
     }
 
+    /// Map a `hearth_wall::Decision` to a calibrated orthogonal `HearthMesh`
+    /// `(Plane, Tactic, e_value)` signal ready for `service.rs` closed-loop fusion.
+    ///
+    /// Anti-echo invariant: `wall.mesh_egress_hold` / `wall.mesh_egress_scrutiny`
+    /// return `None` so Mesh cues never loop back into Mesh as fresh evidence.
+    #[allow(dead_code)]
+    pub(super) fn mesh_signal_for_decision(
+        d: &Decision,
+    ) -> Option<(hearth_fusion::mesh::Plane, hearth_fusion::mesh::Tactic, f64)> {
+        use hearth_fusion::mesh::{Plane, Tactic};
+        if matches!(d.rule, "wall.mesh_egress_hold" | "wall.mesh_egress_scrutiny") {
+            return None;
+        }
+        if d.rule == "wall.agentic_turn_taking"
+            || d.factors.contains(&"wall.agentic_turn_taking")
+        {
+            let e_val = if d.factors.len() > 1 || d.score >= 50 {
+                4.2
+            } else {
+                3.9
+            };
+            return Some((Plane::Network, Tactic::ExfilC2, e_val));
+        }
+        match d.rule {
+            "wall.asymmetric_egress" | "wall.sustained_egress" | "wall.dns_tunnel" => {
+                Some((Plane::Network, Tactic::ExfilC2, 4.5))
+            }
+            "wall.interactive_cadence"
+            | "wall.periodic_egress"
+            | "wall.multi_destination_cadence" => Some((Plane::Network, Tactic::ExfilC2, 3.6)),
+            "wall.private_network_fanout" | "wall.admin_service" | "wall.control_plane" => {
+                Some((Plane::Network, Tactic::Lateral, 4.0))
+            }
+            "wall.cloud_metadata" => Some((Plane::Network, Tactic::Credential, 4.8)),
+            "wall.ssh_on_web"
+            | "wall.tls_on_ssh"
+            | "wall.tls_stack_mismatch"
+            | "wall.ssh_stack_mismatch"
+            | "wall.covert_protocol" => Some((Plane::Network, Tactic::DefenseEvasion, 3.8)),
+            _ => None,
+        }
+    }
+
+    /// Construct a zero-PII `MeshObservation` from a `hearth_wall::Decision` for
+    /// `MeshEngine::ingest` (ready for Coordinator's 2-line `service.rs` wiring).
+    #[allow(dead_code)]
+    pub(super) fn mesh_observation_for_decision(
+        d: &Decision,
+    ) -> Option<hearth_fusion::mesh::MeshObservation> {
+        let (plane, tactic, e_value) = Self::mesh_signal_for_decision(d)?;
+        let cause_key = d.cookie ^ ((d.pid as u64) << 32) ^ 0x5741_4c4c;
+        Some(hearth_fusion::mesh::MeshObservation {
+            ts_ns: d.ts,
+            plane,
+            tactic,
+            e_value,
+            pid: d.pid,
+            start_ns: d.start,
+            lineage_id: d.lineage,
+            cause_key,
+            independent_physical: true,
+            ..Default::default()
+        })
+    }
+
     /// Parse and apply a compact (`<= 512 B`) authenticated desktop `wall-cues`
     /// JSON frame (`wall_egress_scrutiny` | `wall_egress_hold` | `wall_watch_ioc`)
     /// straight into `HearthWall::Engine` (RC-06 bidirectional Python -> hearthd).
@@ -1368,3 +1433,86 @@ impl Host {
 #[cfg(test)]
 #[path = "wall/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod turn_taking_mesh_bridge_tests {
+    use super::*;
+    use hearth_fusion::mesh::{MeshEngine, MeshMode, MeshObservation, MeshPower, Plane, Tactic};
+
+    fn make_decision(rule: &'static str, score: u8, factors: Vec<&'static str>) -> Decision {
+        Decision {
+            uid: 1000,
+            pid: 4242,
+            start: 12345,
+            ts: 50 * SECOND,
+            cgroup: 9,
+            lineage: 0xABCD_1234,
+            zone_id: 0,
+            taint_flags: 0,
+            cookie: 8888,
+            target: None,
+            level: Level::Observe,
+            proposed: Level::Observe,
+            rule,
+            factors,
+            score,
+        }
+    }
+
+    #[test]
+    fn wall_turn_taking_mesh_signal_is_solo_r1_and_corroborated_r3() {
+        let d = make_decision(
+            "wall.agentic_turn_taking",
+            36,
+            vec!["wall.agentic_turn_taking"],
+        );
+        let Some((plane, tactic, e_val)) = Wall::mesh_signal_for_decision(&d) else {
+            panic!("expected mesh signal for wall.agentic_turn_taking");
+        };
+        assert_eq!(plane, Plane::Network);
+        assert_eq!(tactic, Tactic::ExfilC2);
+        assert!((3.8..=4.2).contains(&e_val), "unexpected e_val={e_val}");
+
+        // Anti-echo: Mesh cue decisions must never feed back into Mesh.
+        let hold = make_decision("wall.mesh_egress_hold", 60, vec!["wall.mesh_egress_hold"]);
+        assert!(Wall::mesh_signal_for_decision(&hold).is_none());
+        let scrut = make_decision(
+            "wall.mesh_egress_scrutiny",
+            24,
+            vec!["wall.mesh_egress_scrutiny"],
+        );
+        assert!(Wall::mesh_signal_for_decision(&scrut).is_none());
+
+        // Solo turn-taking in MeshEngine stays advisory (R1, zero containment).
+        let mut mesh = MeshEngine::new(MeshMode::Adaptive, MeshPower::AcPower);
+        let Some(obs) = Wall::mesh_observation_for_decision(&d) else {
+            panic!("expected MeshObservation");
+        };
+        let v_solo = mesh.ingest(&obs);
+        assert!(
+            v_solo.response_level <= 1,
+            "solo agentic turn-taking must stay <= R1, got R{}",
+            v_solo.response_level
+        );
+
+        // Corroborated with an independent host plane (Kernel credential read + execution) -> R3!
+        let host_obs = MeshObservation {
+            ts_ns: d.ts + 2 * SECOND,
+            plane: Plane::Kernel,
+            tactic: Tactic::Credential,
+            e_value: 10.0,
+            pid: d.pid,
+            start_ns: d.start,
+            lineage_id: d.lineage,
+            cause_key: 0xDEAD_BEEF,
+            independent_physical: true,
+            ..Default::default()
+        };
+        let v_corr = mesh.ingest(&host_obs);
+        assert!(
+            v_corr.response_level >= 3,
+            "corroborated turn-taking + host plane must reach >= R3, got R{}",
+            v_corr.response_level
+        );
+    }
+}

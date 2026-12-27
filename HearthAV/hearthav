@@ -753,6 +753,9 @@ def main():
             import investigation
             export_fn = investigation.export
         return audit.cli(sys.argv[2:], export_report=export_fn)
+    if sys.argv[1:2] == ["authority"]:
+        import ssh_sk_migrate
+        return ssh_sk_migrate.cli(sys.argv[2:])
     if sys.argv[1:2] == ["decoy"]:
         import deception
         return deception.cli(sys.argv[2:])
@@ -780,6 +783,7 @@ def main():
     commands.add_parser("intake", help="hold a managed download, check it or preview escaped text")
     commands.add_parser("preserve", help="create, verify or recover a copy of an offline Documents snapshot")
     commands.add_parser("audit", help="query JSON history or manage safe decisions")
+    commands.add_parser("authority", help="inspect hardware FIDO2 authority gates or migrate SSH keys to ed25519-sk")
     commands.add_parser("decoy", help="inspect or manage local intrusion traps")
     commands.add_parser("immune", help="inspect HearthImmune status, verify integrity, capture baselines, thaw or undo heals")
     commands.add_parser("inspect-cmd", help="explain a shell command in plain English, check download providers, and inspect binaries safely")

@@ -197,6 +197,7 @@
         "alloy",
         "desktop",
         "desktop_appearance",
+        "desktop_authority",
         "desktop_choices",
         "desktop_network",
         "desktop_review",
@@ -414,6 +415,7 @@
         "audit",
         "audit_mcp",
         "audit_records",
+        "authority_gate",
         "core_alerts",
         "decisions",
         "events",
@@ -423,7 +425,8 @@
         "ledger",
         "preferences",
         "preferences_store",
-        "self_identity"
+        "self_identity",
+        "ssh_sk_migrate"
       ],
       "rust_crates": [],
       "rust_bins": [],

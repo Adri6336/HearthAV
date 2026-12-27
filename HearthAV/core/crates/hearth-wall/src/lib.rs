@@ -105,6 +105,7 @@ pub struct Stats {
     pub fanout: u64,
     pub interactive: u64,
     pub asymmetric: u64,
+    pub agentic_turns: u64,
 }
 
 impl Stats {
