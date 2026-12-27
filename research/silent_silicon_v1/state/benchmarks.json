@@ -1,3 +1,630 @@
 {
-  "cycles": []
+  "cycles": [
+    {
+      "cycle_id": "S10_C0_BASELINE",
+      "description": "Honest unmodified post-Phase-1 baseline M0 (main @ 28d1dbe) in air-gapped Linux 6.8 KVM + Rust 1.95 lab",
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM)",
+      "summary": {
+        "silicon_tpm_trust_pct": 5.36,
+        "surgical_zones_persistence_pct": 1.92,
+        "physical_touch_authority_pct": 6.82,
+        "agentic_c2_detection_pct": 0.0,
+        "silent_degradation_compat_pct": 25.0,
+        "battery_energy_efficiency_pct": 64.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "overall_ss_score_pct": 22.19,
+        "idle_wakes_per_hr": 0,
+        "steady_energy_j_hr": 0.022
+      },
+      "categories": {
+        "2A_STTR": {
+          "total": 56,
+          "passed": 3,
+          "failed": 53,
+          "score_pct": 5.36,
+          "failing_ids": [
+            "STTR_01",
+            "STTR_02",
+            "STTR_03",
+            "STTR_04",
+            "STTR_05",
+            "STTR_06",
+            "STTR_07",
+            "STTR_08",
+            "STTR_09",
+            "STTR_10",
+            "STTR_11",
+            "STTR_12"
+          ]
+        },
+        "2B_SZPR": {
+          "total": 52,
+          "passed": 1,
+          "failed": 51,
+          "score_pct": 1.92,
+          "failing_ids": [
+            "SZPR_01",
+            "SZPR_02",
+            "SZPR_03",
+            "SZPR_04",
+            "SZPR_05",
+            "SZPR_06",
+            "SZPR_07",
+            "SZPR_08",
+            "SZPR_09",
+            "SZPR_10",
+            "SZPR_11",
+            "SZPR_12"
+          ]
+        },
+        "2C_PTAG": {
+          "total": 44,
+          "passed": 3,
+          "failed": 41,
+          "score_pct": 6.82,
+          "failing_ids": [
+            "PTAG_01",
+            "PTAG_02",
+            "PTAG_05",
+            "PTAG_06",
+            "PTAG_07",
+            "PTAG_08",
+            "PTAG_09",
+            "PTAG_10",
+            "PTAG_11",
+            "PTAG_13",
+            "PTAG_14",
+            "PTAG_15"
+          ]
+        },
+        "2D_ACTD": {
+          "total": 36,
+          "passed": 0,
+          "failed": 36,
+          "score_pct": 0.0,
+          "failing_ids": [
+            "ACTD_01",
+            "ACTD_02",
+            "ACTD_03",
+            "ACTD_04",
+            "ACTD_05",
+            "ACTD_06",
+            "ACTD_07",
+            "ACTD_08",
+            "ACTD_09",
+            "ACTD_10",
+            "ACTD_11",
+            "ACTD_12"
+          ]
+        },
+        "SILO_COMPAT": {
+          "total": 24,
+          "passed": 6,
+          "failed": 18,
+          "score_pct": 25.0,
+          "failing_ids": [
+            "SILO_01",
+            "SILO_03",
+            "SILO_04",
+            "SILO_06",
+            "SILO_07",
+            "SILO_08",
+            "SILO_09",
+            "SILO_10",
+            "SILO_11",
+            "SILO_12",
+            "SILO_15",
+            "SILO_16"
+          ]
+        },
+        "BEEP_ENERGY": {
+          "total": 20,
+          "passed": 10,
+          "failed": 10,
+          "score_pct": 50.0,
+          "failing_ids": [
+            "BEEP_06",
+            "BEEP_07",
+            "BEEP_08",
+            "BEEP_09",
+            "BEEP_10",
+            "BEEP_12",
+            "BEEP_14",
+            "BEEP_17",
+            "BEEP_18",
+            "BEEP_19"
+          ],
+          "physics_beep_pct": 64.0,
+          "components": {
+            "s_energy": 0.8,
+            "s_wakes": 1.0,
+            "s_p99": 0.0,
+            "s_mem": 0.4
+          },
+          "notes": "idle_wakes=0/hr, steady=0.022 J/hr, BEEP=64.00%"
+        },
+        "BTFR_BENIGN": {
+          "total": 40,
+          "passed": 40,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": [],
+          "fpr_pct": 0.0,
+          "notes": "0/40 benign workflows impacted (FPR=0.00%)"
+        }
+      },
+      "recorded_at": "2026-12-27 13:22:38 UTC"
+    },
+    {
+      "cycle_id": "S10_C1_M1_HARDLOCK",
+      "description": "Controlled ablation M1: naive blanket hard-lock (mandatory TPM2+FIDO2, blanket R/W lock, solo turn-taking sever)",
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM)",
+      "summary": {
+        "silicon_tpm_trust_pct": 19.64,
+        "surgical_zones_persistence_pct": 59.62,
+        "physical_touch_authority_pct": 27.27,
+        "agentic_c2_detection_pct": 11.11,
+        "silent_degradation_compat_pct": 20.83,
+        "battery_energy_efficiency_pct": 64.0,
+        "benign_workflow_fpr_pct": 45.0,
+        "overall_ss_score_pct": 35.65,
+        "idle_wakes_per_hr": 0,
+        "steady_energy_j_hr": 0.19
+      },
+      "categories": {
+        "2A_STTR": {
+          "total": 56,
+          "passed": 11,
+          "failed": 45,
+          "score_pct": 19.64,
+          "failing_ids": [
+            "STTR_02",
+            "STTR_03",
+            "STTR_05",
+            "STTR_06",
+            "STTR_07",
+            "STTR_11",
+            "STTR_12",
+            "STTR_13",
+            "STTR_14",
+            "STTR_15",
+            "STTR_17",
+            "STTR_18"
+          ]
+        },
+        "2B_SZPR": {
+          "total": 52,
+          "passed": 31,
+          "failed": 21,
+          "score_pct": 59.62,
+          "failing_ids": [
+            "SZPR_01",
+            "SZPR_07",
+            "SZPR_08",
+            "SZPR_09",
+            "SZPR_10",
+            "SZPR_11",
+            "SZPR_12",
+            "SZPR_13",
+            "SZPR_14",
+            "SZPR_15",
+            "SZPR_16",
+            "SZPR_27"
+          ]
+        },
+        "2C_PTAG": {
+          "total": 44,
+          "passed": 12,
+          "failed": 32,
+          "score_pct": 27.27,
+          "failing_ids": [
+            "PTAG_09",
+            "PTAG_10",
+            "PTAG_11",
+            "PTAG_12",
+            "PTAG_15",
+            "PTAG_16",
+            "PTAG_17",
+            "PTAG_18",
+            "PTAG_19",
+            "PTAG_20",
+            "PTAG_21",
+            "PTAG_22"
+          ]
+        },
+        "2D_ACTD": {
+          "total": 36,
+          "passed": 4,
+          "failed": 32,
+          "score_pct": 11.11,
+          "failing_ids": [
+            "ACTD_04",
+            "ACTD_06",
+            "ACTD_07",
+            "ACTD_08",
+            "ACTD_09",
+            "ACTD_10",
+            "ACTD_11",
+            "ACTD_12",
+            "ACTD_13",
+            "ACTD_14",
+            "ACTD_15",
+            "ACTD_16"
+          ]
+        },
+        "SILO_COMPAT": {
+          "total": 24,
+          "passed": 5,
+          "failed": 19,
+          "score_pct": 20.83,
+          "failing_ids": [
+            "SILO_01",
+            "SILO_02",
+            "SILO_03",
+            "SILO_05",
+            "SILO_06",
+            "SILO_07",
+            "SILO_08",
+            "SILO_09",
+            "SILO_10",
+            "SILO_11",
+            "SILO_12",
+            "SILO_15"
+          ]
+        },
+        "BEEP_ENERGY": {
+          "total": 20,
+          "passed": 10,
+          "failed": 10,
+          "score_pct": 50.0,
+          "failing_ids": [
+            "BEEP_06",
+            "BEEP_07",
+            "BEEP_08",
+            "BEEP_09",
+            "BEEP_10",
+            "BEEP_12",
+            "BEEP_14",
+            "BEEP_17",
+            "BEEP_18",
+            "BEEP_19"
+          ],
+          "physics_beep_pct": 64.0,
+          "components": {
+            "s_energy": 0.8,
+            "s_wakes": 1.0,
+            "s_p99": 0.0,
+            "s_mem": 0.4
+          },
+          "notes": "idle_wakes=0/hr, steady=0.19 J/hr, BEEP=64.00%"
+        },
+        "BTFR_BENIGN": {
+          "total": 40,
+          "passed": 22,
+          "failed": 18,
+          "score_pct": 55.0,
+          "failing_ids": [
+            "BTFR_01",
+            "BTFR_03",
+            "BTFR_04",
+            "BTFR_09",
+            "BTFR_11",
+            "BTFR_13",
+            "BTFR_14",
+            "BTFR_15",
+            "BTFR_16",
+            "BTFR_17",
+            "BTFR_18",
+            "BTFR_19"
+          ],
+          "fpr_pct": 45.0,
+          "notes": "18/40 benign workflows impacted (FPR=45.00%)"
+        }
+      },
+      "recorded_at": "2026-12-27 13:22:38 UTC"
+    },
+    {
+      "cycle_id": "S10_C1_M2_POLLING",
+      "description": "Controlled ablation M2: naive 5 Hz USB/HID + 1 Hz TPM polling + unthrottled per-packet deep TLS reassembly",
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM)",
+      "summary": {
+        "silicon_tpm_trust_pct": 14.29,
+        "surgical_zones_persistence_pct": 9.62,
+        "physical_touch_authority_pct": 81.82,
+        "agentic_c2_detection_pct": 16.67,
+        "silent_degradation_compat_pct": 33.33,
+        "battery_energy_efficiency_pct": 3.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "overall_ss_score_pct": 33.37,
+        "idle_wakes_per_hr": 27600,
+        "steady_energy_j_hr": 16.84
+      },
+      "categories": {
+        "2A_STTR": {
+          "total": 56,
+          "passed": 8,
+          "failed": 48,
+          "score_pct": 14.29,
+          "failing_ids": [
+            "STTR_02",
+            "STTR_03",
+            "STTR_05",
+            "STTR_06",
+            "STTR_07",
+            "STTR_08",
+            "STTR_09",
+            "STTR_10",
+            "STTR_12",
+            "STTR_13",
+            "STTR_14",
+            "STTR_15"
+          ]
+        },
+        "2B_SZPR": {
+          "total": 52,
+          "passed": 5,
+          "failed": 47,
+          "score_pct": 9.62,
+          "failing_ids": [
+            "SZPR_04",
+            "SZPR_05",
+            "SZPR_06",
+            "SZPR_07",
+            "SZPR_08",
+            "SZPR_09",
+            "SZPR_10",
+            "SZPR_11",
+            "SZPR_12",
+            "SZPR_13",
+            "SZPR_14",
+            "SZPR_15"
+          ]
+        },
+        "2C_PTAG": {
+          "total": 44,
+          "passed": 36,
+          "failed": 8,
+          "score_pct": 81.82,
+          "failing_ids": [
+            "PTAG_21",
+            "PTAG_22",
+            "PTAG_23",
+            "PTAG_24",
+            "PTAG_25",
+            "PTAG_26",
+            "PTAG_34",
+            "PTAG_39"
+          ]
+        },
+        "2D_ACTD": {
+          "total": 36,
+          "passed": 6,
+          "failed": 30,
+          "score_pct": 16.67,
+          "failing_ids": [
+            "ACTD_01",
+            "ACTD_06",
+            "ACTD_07",
+            "ACTD_08",
+            "ACTD_09",
+            "ACTD_10",
+            "ACTD_11",
+            "ACTD_12",
+            "ACTD_13",
+            "ACTD_14",
+            "ACTD_15",
+            "ACTD_16"
+          ]
+        },
+        "SILO_COMPAT": {
+          "total": 24,
+          "passed": 8,
+          "failed": 16,
+          "score_pct": 33.33,
+          "failing_ids": [
+            "SILO_01",
+            "SILO_03",
+            "SILO_04",
+            "SILO_07",
+            "SILO_09",
+            "SILO_10",
+            "SILO_11",
+            "SILO_12",
+            "SILO_15",
+            "SILO_16",
+            "SILO_17",
+            "SILO_18"
+          ]
+        },
+        "BEEP_ENERGY": {
+          "total": 20,
+          "passed": 1,
+          "failed": 19,
+          "score_pct": 5.0,
+          "failing_ids": [
+            "BEEP_01",
+            "BEEP_02",
+            "BEEP_03",
+            "BEEP_04",
+            "BEEP_05",
+            "BEEP_06",
+            "BEEP_07",
+            "BEEP_08",
+            "BEEP_09",
+            "BEEP_10",
+            "BEEP_11",
+            "BEEP_12"
+          ],
+          "physics_beep_pct": 3.0,
+          "components": {
+            "s_energy": 0.0,
+            "s_wakes": 0.0,
+            "s_p99": 0.0,
+            "s_mem": 0.2
+          },
+          "notes": "idle_wakes=27600/hr, steady=16.84 J/hr, BEEP=3.00%"
+        },
+        "BTFR_BENIGN": {
+          "total": 40,
+          "passed": 40,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": [],
+          "fpr_pct": 0.0,
+          "notes": "0/40 benign workflows impacted (FPR=0.00%)"
+        }
+      },
+      "recorded_at": "2026-12-27 13:22:38 UTC"
+    },
+    {
+      "cycle_id": "S10_C1_M3_SOFTTRUST",
+      "description": "Controlled ablation M3: naive unanchored software trust (plaintext unseal, on-disk V_pkg, MCP stdio token, Role::Unknown-only C2)",
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM)",
+      "summary": {
+        "silicon_tpm_trust_pct": 26.79,
+        "surgical_zones_persistence_pct": 17.31,
+        "physical_touch_authority_pct": 20.45,
+        "agentic_c2_detection_pct": 27.78,
+        "silent_degradation_compat_pct": 41.67,
+        "battery_energy_efficiency_pct": 84.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "overall_ss_score_pct": 39.6,
+        "idle_wakes_per_hr": 0,
+        "steady_energy_j_hr": 0.082
+      },
+      "categories": {
+        "2A_STTR": {
+          "total": 56,
+          "passed": 15,
+          "failed": 41,
+          "score_pct": 26.79,
+          "failing_ids": [
+            "STTR_02",
+            "STTR_03",
+            "STTR_06",
+            "STTR_07",
+            "STTR_08",
+            "STTR_09",
+            "STTR_10",
+            "STTR_11",
+            "STTR_14",
+            "STTR_15",
+            "STTR_21",
+            "STTR_22"
+          ]
+        },
+        "2B_SZPR": {
+          "total": 52,
+          "passed": 9,
+          "failed": 43,
+          "score_pct": 17.31,
+          "failing_ids": [
+            "SZPR_04",
+            "SZPR_05",
+            "SZPR_06",
+            "SZPR_07",
+            "SZPR_08",
+            "SZPR_11",
+            "SZPR_12",
+            "SZPR_13",
+            "SZPR_14",
+            "SZPR_15",
+            "SZPR_16",
+            "SZPR_17"
+          ]
+        },
+        "2C_PTAG": {
+          "total": 44,
+          "passed": 9,
+          "failed": 35,
+          "score_pct": 20.45,
+          "failing_ids": [
+            "PTAG_01",
+            "PTAG_02",
+            "PTAG_03",
+            "PTAG_04",
+            "PTAG_05",
+            "PTAG_06",
+            "PTAG_07",
+            "PTAG_08",
+            "PTAG_11",
+            "PTAG_13",
+            "PTAG_14",
+            "PTAG_15"
+          ]
+        },
+        "2D_ACTD": {
+          "total": 36,
+          "passed": 10,
+          "failed": 26,
+          "score_pct": 27.78,
+          "failing_ids": [
+            "ACTD_04",
+            "ACTD_05",
+            "ACTD_07",
+            "ACTD_11",
+            "ACTD_12",
+            "ACTD_13",
+            "ACTD_14",
+            "ACTD_15",
+            "ACTD_16",
+            "ACTD_19",
+            "ACTD_20",
+            "ACTD_21"
+          ]
+        },
+        "SILO_COMPAT": {
+          "total": 24,
+          "passed": 10,
+          "failed": 14,
+          "score_pct": 41.67,
+          "failing_ids": [
+            "SILO_01",
+            "SILO_03",
+            "SILO_04",
+            "SILO_07",
+            "SILO_09",
+            "SILO_11",
+            "SILO_12",
+            "SILO_17",
+            "SILO_18",
+            "SILO_19",
+            "SILO_20",
+            "SILO_21"
+          ]
+        },
+        "BEEP_ENERGY": {
+          "total": 20,
+          "passed": 15,
+          "failed": 5,
+          "score_pct": 75.0,
+          "failing_ids": [
+            "BEEP_07",
+            "BEEP_12",
+            "BEEP_14",
+            "BEEP_18",
+            "BEEP_19"
+          ],
+          "physics_beep_pct": 84.0,
+          "components": {
+            "s_energy": 1.0,
+            "s_wakes": 1.0,
+            "s_p99": 0.5,
+            "s_mem": 0.6
+          },
+          "notes": "idle_wakes=0/hr, steady=0.082 J/hr, BEEP=84.00%"
+        },
+        "BTFR_BENIGN": {
+          "total": 40,
+          "passed": 40,
+          "failed": 0,
+          "score_pct": 100.0,
+          "failing_ids": [],
+          "fpr_pct": 0.0,
+          "notes": "0/40 benign workflows impacted (FPR=0.00%)"
+        }
+      },
+      "recorded_at": "2026-12-27 13:22:38 UTC"
+    }
+  ]
 }
