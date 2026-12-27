@@ -2,15 +2,15 @@
   "program": "HearthSetup v1 (Session 8) \u2014 Progressive Self-Protecting, Crash-Safe, Cross-Distro, Terminal-Resilient & Battery-Optimal Installer/Lifecycle against AI APTs",
   "branch": "research/hearthsetup-v1",
   "started_at": "2026-12-26 23:39:10 UTC",
-  "updated_at": "2026-12-27 04:12:34 UTC",
-  "status": "RUNNING",
-  "current_phase": "Phase 3 \u00b7 Graduating M6 (H8) into Live Production Python, Rust, eBPF & install-hearthav.sh",
+  "updated_at": "2026-12-27 04:31:50 UTC",
+  "status": "COMPLETE",
+  "current_phase": "Phase 5 \u00b7 COMPLETE \u2014 Round 9 Law 5h UNCONDITIONAL ACCEPT (H16\u2605), Figures, Final Report & Formal Paper Published",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust/eBPF Lab (hearthav-lab:phase3)",
     "kernel": "Linux 6.8.0-163-generic",
-    "runs_completed": 15,
-    "last_run_at": "2026-12-27 04:12:34 UTC"
+    "runs_completed": 16,
+    "last_run_at": "2026-12-27 04:31:50 UTC"
   },
   "kpis": {
     "baseline": {
@@ -56,8 +56,8 @@
     {
       "name": "Coordinator (Principal Investigator)",
       "branch": "research/hearthsetup-v1",
-      "status": "ACTIVE",
-      "focus": "Session 8 orchestration, 24-citation peer-reviewed synthesis, falsifiable hypotheses, KVM/Rust/eBPF verification & graduation"
+      "status": "DONE",
+      "focus": "Session 8 COMPLETE: H16\u2605 ACCEPTED, publication figures, FINAL_REPORT.md & formal monograph published on research/hearthsetup-v1"
     },
     {
       "name": "Lifecycle Corpus & Energy Scientist",
@@ -80,20 +80,20 @@
     {
       "name": "Independent Red-Team Reviewer (Read-Only)",
       "branch": "research/hs8/redteam",
-      "status": "PENDING",
-      "focus": "Law 4 & Law 5 SHA-256 disjoint installer/cache/activator/purge/terminal/distro/BPF bypass wargame"
+      "status": "DONE",
+      "focus": "Completed 9-round Law 4/5..5h SHA-256-disjoint audit (204 probes, 62 RCs closed -> UNCONDITIONAL ACCEPT)"
     },
     {
       "name": "Blue-Team Hardening Engineer",
       "branch": "research/hearthsetup-v1",
       "status": "DONE",
-      "focus": "Closed RC-60..RC-62 in H16; KVM M6=100.00%, 165/165 Rust/BPF, 515/515 Python tests PASS"
+      "focus": "All 62 cumulative root causes (RC-01..RC-62) closed and verified in H16\u2605 (974b575)"
     },
     {
       "name": "Independent Red-Team Auditor",
       "branch": "",
-      "status": "ACTIVE",
-      "focus": "Executing Round 9 Law 5h Unseen Generalization Audit against H16 (verify RC-01..62 + >=18 brand-new disjoint probes)"
+      "status": "DONE",
+      "focus": "Round 9 Law 5h UNCONDITIONAL ACCEPT (20/20 HELD, 0 BROKEN, 0 RCs, 0 overlap vs 518 prior digests, 995.56 ms)"
     }
   ],
   "git": {
@@ -102,14 +102,15 @@
     "research_branches": [
       {
         "name": "research/hearthsetup-v1",
-        "sha": "5a0ddbd",
-        "when": "22 minutes ago",
-        "subject": "HearthSetup v1 (H15): remediate Round 7 Law 5f findings RC-58..RC-59"
+        "sha": "974b575",
+        "when": "19 minutes ago",
+        "subject": "HearthSetup v1 (H16): remediate Round 8 Law 5g findings RC-60..RC-62"
       }
     ],
-    "commits_ahead_of_main": 8,
+    "commits_ahead_of_main": 9,
     "recent_commits": [
-      "5a0ddbd (HEAD -> research/hearthsetup-v1) HearthSetup v1 (H15): remediate Round 7 Law 5f findings RC-58..RC-59",
+      "974b575 (HEAD -> research/hearthsetup-v1) HearthSetup v1 (H16): remediate Round 8 Law 5g findings RC-60..RC-62",
+      "5a0ddbd HearthSetup v1 (H15): remediate Round 7 Law 5f findings RC-58..RC-59",
       "b0dcbac HearthSetup v1 (H14): remediate Round 6 Law 5e findings RC-55..RC-57",
       "87d0bc1 HearthSetup v1 (H13): remediate Round 5 Law 5d findings RC-51..RC-54",
       "a8a9498 HearthSetup v1 (H12): remediate Round 4 Law 5c findings RC-44..RC-50",
@@ -119,7 +120,7 @@
       "8a10beb H8 (HearthSetup v1): graduate progressive P0-P5 self-protection, Pillai durability, adaptive TUI, multi-distro matrix & battery governor (M6)"
     ]
   },
-  "phase": "LAW5H_UNSEEN_AUDIT",
-  "active_hypothesis": "H16",
-  "progress_note": "H16 closed RC-60..RC-62 (M6=100.00%, 165/165 Rust/BPF, 515/515 Python PASS); launching Round 9 Law 5h Audit."
+  "phase": "COMPLETE",
+  "active_hypothesis": "H16\u2605",
+  "progress_note": "Session 8 HearthSetup v1 COMPLETE on research/hearthsetup-v1: H16\u2605 ACCEPTED with Round 9 Law 5h UNCONDITIONAL ACCEPT (20/20 HELD, 0 BROKEN, 62/62 RCs closed across 538 SHA-256-disjoint items, M6=100.00%, 742.3x update & 27,024x steady-state energy savings)."
 }

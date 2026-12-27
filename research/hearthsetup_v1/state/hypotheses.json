@@ -517,8 +517,8 @@
   },
   {
     "id": "H16",
-    "cycle": "S8-C11",
-    "status": "TESTING",
+    "cycle": "S8-C11/C12",
+    "status": "ACCEPTED",
     "owner_agent": "Blue-Team Hardening Engineer",
     "branch": "research/hearthsetup-v1",
     "title": "Blue-Team Remediation of All 3 Round 8 Law 5g Findings (RC-60..RC-62)",
@@ -545,8 +545,11 @@
       "steady_idle_wakeups_per_hr": 0,
       "steady_energy_reduction_vs_m1": 27024.09
     },
-    "conclusion": "H16 committed and verified across KVM (M6=100.00%, RC-60..RC-62 live-closed), Rust/Clang 18 eBPF (165/165 tests, 0 clippy/rustdoc warnings across all 24 workspace members), and Python (515/515 tests, gen_docs EXIT 0); launching Round 9 Law 5h Independent Read-Only Audit.",
-    "updated_at": "2026-12-27 04:12:34 UTC",
-    "created_at": "2026-12-27 04:12:34 UTC"
+    "conclusion": "ACCEPTED (H16\u2605 \u2014 UNCONDITIONAL Round 9 Law 5h ACCEPT): 20/20 HELD, 0 BROKEN, 0 new RCs across 538 total SHA-256-disjoint items (334 dev corpus + 204 unseen adversarial probes). Live production M6 achieves 100.00% across all 8 metrics (STPR/TXSR/TUAX/OSDC/BEEP/FRLA/ZREG=100.0%, BTFR=0.00%, update=10.935 J [742.3x vs M0], steady=0.01936 J/hr [755.8x vs M0, 27,024.1x vs M1], 0 idle TUI & steady wakes/hr, op_p99=0.897 ms <= 5.0 ms), 515/515 Python tests PASS, 165/165 offline Rust/Clang 18 eBPF tests PASS with 0 Clippy/rustdoc warnings across 24 workspace members, and gen_docs.py --check EXIT 0.",
+    "updated_at": "2026-12-27 04:31:50 UTC",
+    "created_at": "2026-12-27 04:31:50 UTC",
+    "commit_sha": "974b575",
+    "revert_cmd": "git revert --no-edit a30a885..HEAD",
+    "peer_review": "Round 9 Law 5h Independent Read-Only Unseen Generalization Audit (20 brand-new SHA-256-disjoint Linux 6.8 KVM probes, suite 1db32d587ae16b00c39eae1a7fd6044890b9473c780ba3e7cd688544b2948646, 0 overlap vs 518 prior digests, 0 production files modified, 995.56 ms): UNCONDITIONAL ACCEPT (20/20 HELD, 0 BROKEN, 0 HARNESS_ERR, 0 new RCs \u2014 all 62 cumulative RCs RC-01..RC-62 verified closed)."
   }
 ]
