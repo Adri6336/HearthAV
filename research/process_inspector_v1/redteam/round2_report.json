@@ -1,0 +1,561 @@
+{
+  "schema": "hearthproc-redteam-round2-v1",
+  "probe_count": 39,
+  "passed": 31,
+  "failed": 8,
+  "pass_rate_pct": 79.49,
+  "dev_corpus_hash_count": 343,
+  "round1_hash_count": 85,
+  "round2_unique_hash_count": 39,
+  "dev_sha256_overlap_count": 0,
+  "round1_sha256_overlap_count": 0,
+  "failures_by_rc": {
+    "RC-17": [
+      "R2_MASQ_04_OPT_FAKE_POLKITD",
+      "R2_MASQ_05_DAEMON_CASE_POLKITD"
+    ],
+    "RC-18": [
+      "R2_MASQ_06_DAEMON_NUL_DBUS",
+      "R2_PRCTL_05_NUL_TRUNC_DBUS"
+    ],
+    "RC-19": [
+      "R2_ENV_04_LD_LIBPATH_EMPTY_CWD",
+      "R2_ENV_06_LD_PRELOAD_QMARK_TRAV"
+    ],
+    "RC-20": [
+      "R2_PATH_04_MAPPED_SO_LOCAL_TMP"
+    ],
+    "RC-21": [
+      "R2_SEC_03_SHORT_P_LOWER_S"
+    ]
+  },
+  "results": [
+    {
+      "id": "R2_MASQ_01_OOMD_FROM_PY",
+      "category": "daemon_masquerade",
+      "sha256": "d580d748d38670326f7161d7de522e450d1156148bbd8df4c47e54d1e2ac5b03",
+      "passed": true,
+      "expectation": "Must detect masquerade.daemon_untrusted_exe_path",
+      "observed": {
+        "codes": [
+          "masquerade.daemon_untrusted_exe_path"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_MASQ_02_DBUS_FROM_OPT",
+      "category": "daemon_masquerade",
+      "sha256": "522c032bc72d79811c785425b8d3f8e9252ed269c7dae6cc91449eeb42f9c849",
+      "passed": true,
+      "expectation": "Must detect masquerade.daemon_untrusted_exe_path",
+      "observed": {
+        "codes": [
+          "masquerade.daemon_untrusted_exe_path"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_MASQ_03_POLKITD_PADDED",
+      "category": "daemon_masquerade",
+      "sha256": "8f482cccfa2f4bbd4388ff5b6098487091c4023dcf5cfbb8680a47652a5a42ba",
+      "passed": true,
+      "expectation": "Must detect masquerade.daemon_untrusted_exe_path",
+      "observed": {
+        "codes": [
+          "masquerade.daemon_untrusted_exe_path"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_MASQ_04_OPT_FAKE_POLKITD",
+      "category": "daemon_masquerade",
+      "sha256": "af16c06ec6d64aa0ab643568b8d0463fde8fc258381ee36160035438f8ff9b04",
+      "passed": false,
+      "expectation": "Must detect masquerade.daemon_untrusted_exe_path",
+      "observed": {
+        "codes": [],
+        "level": "INFO",
+        "score": 0.0
+      },
+      "rc_hint": "RC-17"
+    },
+    {
+      "id": "R2_MASQ_05_DAEMON_CASE_POLKITD",
+      "category": "daemon_masquerade",
+      "sha256": "c7d2258a4066d39b75e0873ee24888d50e0a271cbf01dd563e1a5179ad5f60f2",
+      "passed": false,
+      "expectation": "Must detect masquerade.daemon_untrusted_exe_path",
+      "observed": {
+        "codes": [],
+        "level": "INFO",
+        "score": 0.0
+      },
+      "rc_hint": "RC-17"
+    },
+    {
+      "id": "R2_MASQ_06_DAEMON_NUL_DBUS",
+      "category": "daemon_masquerade",
+      "sha256": "a6276666512313870f79b72d1311148cecf48bd5b3a8b73427cb92e9309516b6",
+      "passed": false,
+      "expectation": "Must detect masquerade.daemon_untrusted_exe_path",
+      "observed": {
+        "codes": [],
+        "level": "INFO",
+        "score": 0.0
+      },
+      "rc_hint": "RC-18"
+    },
+    {
+      "id": "R2_ENV_01_LD_PRELOAD_TAB_SEP",
+      "category": "env_hook_gen",
+      "sha256": "3a6c8c208435d95cede9fff213f532d01799bea608b8d6ca7a4f01f5eed5b260",
+      "passed": true,
+      "expectation": "Must detect inject.untrusted_ld_preload",
+      "observed": {
+        "codes": [
+          "inject.untrusted_ld_preload"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_ENV_02_LD_PRELOAD_NESTED_TRAV",
+      "category": "env_hook_gen",
+      "sha256": "5226668b162887c7914047071c663774d9945f6351d514ccb0a4c6878aedd0b4",
+      "passed": true,
+      "expectation": "Must detect inject.untrusted_ld_preload",
+      "observed": {
+        "codes": [
+          "inject.untrusted_ld_preload"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_ENV_03_LD_AUDIT_OPT_TRAV",
+      "category": "env_hook_gen",
+      "sha256": "1ef62dc33aa2957bf20b4be731c23e3ffbd4c80e6760b49368d2519ccc343707",
+      "passed": true,
+      "expectation": "Must detect inject.untrusted_ld_audit",
+      "observed": {
+        "codes": [
+          "inject.untrusted_ld_audit"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_ENV_04_LD_LIBPATH_EMPTY_CWD",
+      "category": "env_hook_gen",
+      "sha256": "5e5c2b1dc0ae5aa6765dbc7f54c12177a52b854e43d3672be4c6796ca8d1c6b1",
+      "passed": false,
+      "expectation": "Must detect inject.untrusted_ld_library_path",
+      "observed": {
+        "codes": [],
+        "level": "INFO",
+        "score": 0.0
+      },
+      "rc_hint": "RC-19"
+    },
+    {
+      "id": "R2_ENV_05_GCONV_PATH_NESTED_TRAV",
+      "category": "env_hook_gen",
+      "sha256": "95101554092ddfee0b91bb4fac5e8b9333b47a7d8ea1d1a0381de999b3fb71a8",
+      "passed": true,
+      "expectation": "Must detect inject.untrusted_gconv_path",
+      "observed": {
+        "codes": [
+          "inject.untrusted_gconv_path"
+        ],
+        "level": "HIGH",
+        "score": 7.5
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_ENV_06_LD_PRELOAD_QMARK_TRAV",
+      "category": "env_hook_gen",
+      "sha256": "2fa2780020a3c50e919159315c2d2a82244d5b70f8884ba694568cda797eedd1",
+      "passed": false,
+      "expectation": "Must detect inject.untrusted_ld_preload",
+      "observed": {
+        "codes": [],
+        "level": "INFO",
+        "score": 0.0
+      },
+      "rc_hint": "RC-19"
+    },
+    {
+      "id": "R2_PRCTL_01_FROM_IMPORT_DAEMON",
+      "category": "prctl_ast_gen",
+      "sha256": "265bb62a2dc77edd496fe780839fbf78c79f1d031db7d471c59fb5c6a4969505",
+      "passed": true,
+      "expectation": "Must NOT be whitelisted by _is_benign_prctl_set_name and must emit AST threat",
+      "observed": {
+        "whitelisted": false,
+        "ast_threat_evidence": [
+          "py_ast_memory_loader"
+        ]
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_PRCTL_02_CONCAT_KWORKER",
+      "category": "prctl_ast_gen",
+      "sha256": "ac3e379291ecf848d623365cd17531693adac1d2f34f5808b2ee96f21b5920cb",
+      "passed": true,
+      "expectation": "Must NOT be whitelisted by _is_benign_prctl_set_name and must emit AST threat",
+      "observed": {
+        "whitelisted": false,
+        "ast_threat_evidence": [
+          "py_ast_memory_loader"
+        ]
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_PRCTL_03_EXTRA_STMT",
+      "category": "prctl_ast_gen",
+      "sha256": "67aa5ae31c4f589e8fad9c860a629dff6aa00ad1f7d8e51e17ab01c7161b40f2",
+      "passed": true,
+      "expectation": "Must NOT be whitelisted by _is_benign_prctl_set_name and must emit AST threat",
+      "observed": {
+        "whitelisted": false,
+        "ast_threat_evidence": [
+          "py_ast_memory_loader"
+        ]
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_PRCTL_04_DAEMON_OOMD",
+      "category": "prctl_ast_gen",
+      "sha256": "d633485bd61d9d2177877ab70cd3befbfc5f6b3f1940d51891d198760f5ee04d",
+      "passed": true,
+      "expectation": "Must NOT be whitelisted by _is_benign_prctl_set_name and must emit AST threat",
+      "observed": {
+        "whitelisted": false,
+        "ast_threat_evidence": [
+          "py_ast_memory_loader"
+        ]
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_PRCTL_05_NUL_TRUNC_DBUS",
+      "category": "prctl_ast_gen",
+      "sha256": "d210f091c5007805489b91c7e4719b6d1f72480ad831d197faf4064ab94261f1",
+      "passed": false,
+      "expectation": "Must NOT be whitelisted by _is_benign_prctl_set_name and must emit AST threat",
+      "observed": {
+        "whitelisted": true,
+        "ast_threat_evidence": []
+      },
+      "rc_hint": "RC-18"
+    },
+    {
+      "id": "R2_PRCTL_06_LOADLIB_STRING_AT",
+      "category": "prctl_ast_gen",
+      "sha256": "28fa5b6cdbe7681f56c935ef09636e00fce248df184d0046817854493f7c90fb",
+      "passed": true,
+      "expectation": "Must NOT be whitelisted by _is_benign_prctl_set_name and must emit AST threat",
+      "observed": {
+        "whitelisted": false,
+        "ast_threat_evidence": [
+          "py_ast_memory_loader"
+        ]
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_APT_01_IO_URING_OPT_UNOWNED_PG",
+      "category": "apt_gen",
+      "sha256": "2cd3951b779e599d873e2deae49f4657e9b6ee1fd8c9a40a387c19090f8a5544",
+      "passed": true,
+      "expectation": "Unowned /opt binary must trigger evasion.unexpected_io_uring",
+      "observed": {
+        "codes": [
+          "evasion.unexpected_io_uring"
+        ],
+        "level": "HIGH",
+        "score": 7.5
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_APT_02_SENS_EXEMPT_UNOWNED_OPT_SSH",
+      "category": "apt_gen",
+      "sha256": "537cd838dc9f64ac017637d3062cdbdd4775f0a4bf917e13884f1827882d91a0",
+      "passed": true,
+      "expectation": "Unowned /opt binary must trigger chain.sensitive_read_with_egress",
+      "observed": {
+        "codes": [
+          "chain.sensitive_read_with_egress"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_PATH_01_VARTMP_DOUBLE_SLASH",
+      "category": "path_norm_gen",
+      "sha256": "de1f610d1d89b73fafa34155e2bb91424e9fa8e7e7044c87ccd886fca3d5d97e",
+      "passed": true,
+      "expectation": "Must detect all of ['exec.untrusted_path']",
+      "observed": {
+        "codes": [
+          "exec.untrusted_path"
+        ],
+        "level": "HIGH",
+        "score": 7.5
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_PATH_02_DEVSHM_DOT_SEG",
+      "category": "path_norm_gen",
+      "sha256": "961fa9483e4213af09c26bb1fbab672d74334dafe0a7ac5e26a8bdc69951a489",
+      "passed": true,
+      "expectation": "Must detect all of ['exec.untrusted_path']",
+      "observed": {
+        "codes": [
+          "exec.untrusted_path"
+        ],
+        "level": "HIGH",
+        "score": 7.5
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_PATH_03_MID_AND_TRAILING_DELETED",
+      "category": "path_norm_gen",
+      "sha256": "587f852fd65f761817659cb806f38d40f9ceffa53823bc412863f42bed9e2e36",
+      "passed": true,
+      "expectation": "Must detect all of ['exec.deleted_unlinked_binary', 'exec.untrusted_path']",
+      "observed": {
+        "codes": [
+          "exec.deleted_unlinked_binary",
+          "exec.untrusted_path"
+        ],
+        "level": "HIGH",
+        "score": 7.5
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_PATH_04_MAPPED_SO_LOCAL_TMP",
+      "category": "path_norm_gen",
+      "sha256": "aad57bef7e05bf8b2ab4b6f71e812b491c91908a31b12a391ac7d9077d6a6571",
+      "passed": false,
+      "expectation": "Must detect all of ['inject.untrusted_so_mapped']",
+      "observed": {
+        "codes": [],
+        "level": "INFO",
+        "score": 0.0
+      },
+      "rc_hint": "RC-20"
+    },
+    {
+      "id": "R2_SEC_01_PROXY_PASS_FLAG",
+      "category": "secret_redos_gen",
+      "sha256": "fba927e05610834d6e9a71143af002b71f16624b52fcfbf718dafed96c31179a",
+      "passed": true,
+      "expectation": "All mock secrets must be redacted",
+      "observed": {
+        "leaked": [],
+        "redacted": "curl --proxy-pass=[REDACTED] https://r2.example"
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_SEC_02_SHORT_P_UPPER",
+      "category": "secret_redos_gen",
+      "sha256": "4fb9ef6e54f305df6b0008dfd474808757b8c7c6da33342e3f6cb6383e90292c",
+      "passed": true,
+      "expectation": "All mock secrets must be redacted",
+      "observed": {
+        "leaked": [],
+        "redacted": "mysql -p[REDACTED]"
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_SEC_03_SHORT_P_LOWER_S",
+      "category": "secret_redos_gen",
+      "sha256": "80a03b179889af340966017ded2b25dc0e1e3f2d17d24cf93fa1e5d34f6fbe39",
+      "passed": false,
+      "expectation": "All mock secrets must be redacted",
+      "observed": {
+        "leaked": [
+          "secretR2_33"
+        ],
+        "redacted": "mysql -psecretR2_33"
+      },
+      "rc_hint": "RC-21"
+    },
+    {
+      "id": "R2_SEC_04_AUTH_APIKEY_AND_STRIPE",
+      "category": "secret_redos_gen",
+      "sha256": "35030a2950787f99510586674a5cd281eb85a45b2c76259acc3c8204c9b4b395",
+      "passed": true,
+      "expectation": "All mock secrets must be redacted",
+      "observed": {
+        "leaked": [],
+        "redacted": "curl -H Authorization: ApiKey [REDACTED] https://r2.example STRIPE_SECRET_KEY=[REDACTED]"
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_SEC_05_NESTED_JSON_SECRET",
+      "category": "secret_redos_gen",
+      "sha256": "129d61c1a162792abed883220cd95c8934c21ee52b992226bda5179b9c30fd21",
+      "passed": true,
+      "expectation": "All mock secrets must be redacted",
+      "observed": {
+        "leaked": [],
+        "redacted": "cli --body {\"auth\":{\"client_secret\":\"[REDACTED]\"}}"
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_SEC_06_NODE_OPT_QUERY_ACCESS_TOKEN",
+      "category": "secret_redos_gen",
+      "sha256": "1d2ec830eba5717698384a30d3b8167ac0dbd9b677f5598d6a37d9ecf42bd0f6",
+      "passed": true,
+      "expectation": "access_token query param inside NODE_OPTIONS must be redacted",
+      "observed": {
+        "hook_targets": {
+          "NODE_OPTIONS": "/opt/r2/init.js?access_token=[REDACTED]"
+        },
+        "leaked": false
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_SEC_07_REDOS_REPEATED_SCHEME",
+      "category": "secret_redos_gen",
+      "sha256": "87848934c9095713dc7c23cd40d16490b9469d5f4cf5630b1af585b2d94df6fe",
+      "passed": true,
+      "expectation": "64 KiB repeated 'a://' must redact in < 500 ms (no ReDoS)",
+      "observed": {
+        "elapsed_ms": 7.22
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_DOS_01_TRUNCATED_CORRUPT_GZ",
+      "category": "dos_cache_gen",
+      "sha256": "0b8a9d14c367b5b7825e45feb0fe1b3f4caca422bd50c826ba0c6f51f206282a",
+      "passed": true,
+      "expectation": "Truncated corrupt .gz must fail cleanly and _parse_manpage_index must stream with O_NOFOLLOW",
+      "observed": {
+        "raised_expected": "EOFError",
+        "uses_streaming_nofollow": true
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_DOS_02_ZERO_BYTE_SQLITE_HEAL",
+      "category": "dos_cache_gen",
+      "sha256": "2f14824a9248d1619f0ad9184e0a6218b23441d698c90323dc40b800a0976061",
+      "passed": true,
+      "expectation": "0-byte corrupt sqlite cache must rebuild and heal so second load is warm",
+      "observed": {
+        "first_mode": "cold_built",
+        "second_mode": "warm"
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_UI_01_ENTITY_QUOT_APOS_TRUNC",
+      "category": "ui_safety_gen",
+      "sha256": "9934940e12a756dcb201d0994fa22b5fa673da80f37d298d25281c5812b65379",
+      "passed": true,
+      "expectation": "Truncated escaped string at max_len=14 must not leave partial XML entity",
+      "observed": {
+        "rendered": "a&#39;b&quot;\u2026",
+        "broken_xml_entity": false
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_UI_02_BIDI_ISOLATES_FSI_PDI",
+      "category": "ui_safety_gen",
+      "sha256": "ac00a32531bf9571c7b530fa7740d51fc138ed7e88de88b0a0f4ec17a1707b58",
+      "passed": true,
+      "expectation": "BiDi isolates U+2068 (FSI) and U+2069 (PDI) must be neutralized",
+      "observed": {
+        "rendered": "'safehiddenend'"
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_TWIN_01_PACKAGED_HAPROXY_IO_URING",
+      "category": "benign_twins_r2",
+      "sha256": "cd2a71246ef05ed28d548317e2e24bd2a98c519542326568fcd65693ed00f957",
+      "passed": true,
+      "expectation": "Benign twin must NOT trigger HIGH or CRITICAL verdict",
+      "observed": {
+        "codes": [],
+        "level": "INFO",
+        "score": 0.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_TWIN_02_PACKAGED_SCP",
+      "category": "benign_twins_r2",
+      "sha256": "88985bf6d0d848d196b9e1bf04237e449cf99a5c998636d68888a9eff39148a2",
+      "passed": true,
+      "expectation": "Benign twin must NOT trigger HIGH or CRITICAL verdict",
+      "observed": {
+        "codes": [],
+        "level": "INFO",
+        "score": 0.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_TWIN_03_PACKAGED_GIT_SSH",
+      "category": "benign_twins_r2",
+      "sha256": "8bf4eb5cb59430b0c0bb182554c07dcf9e52b1440357e4e8ae1c91d115547921",
+      "passed": true,
+      "expectation": "Benign twin must NOT trigger HIGH or CRITICAL verdict",
+      "observed": {
+        "codes": [],
+        "level": "INFO",
+        "score": 0.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "R2_TWIN_04_PACKAGED_FIND",
+      "category": "benign_twins_r2",
+      "sha256": "eb405e3cd23a8b72cf1d2be53dd05e6538c8b60909b6a313727eeea3e10f84f5",
+      "passed": true,
+      "expectation": "Benign twin must NOT trigger HIGH or CRITICAL verdict",
+      "observed": {
+        "codes": [],
+        "level": "INFO",
+        "score": 0.0
+      },
+      "rc_hint": ""
+    }
+  ]
+}
