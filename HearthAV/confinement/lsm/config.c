@@ -35,6 +35,7 @@ const struct zone zones[] = {
     {{".gitconfig"}, STARTUP}, {{"mimeapps.list"}, STARTUP}, {{".yarnrc.yml"}, STARTUP},
     {{"dconf"}, STARTUP}, {{"pip.conf"}, STARTUP}, {{"uv.toml"}, STARTUP},
     {{"sitecustomize.py"}, STARTUP}, {{"usercustomize.py"}, STARTUP},
+    {{"environment.d"}, STARTUP},
     {{"credentials.toml"}, DEVELOPER},
     {{"hearthav"}, STATE_SECRET_COMPONENT}, {{"hearthav-desktop"}, STATE_SECRET_COMPONENT},
     {{""}, OTHER}

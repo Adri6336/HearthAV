@@ -106,6 +106,12 @@ static __always_inline int is_quarantine_path(const struct policy *rule, const c
 
 static __always_inline int is_hearth_state_secret(const char *h) {
     switch (h[0]) {
+    case 'a':
+        return EXACT(h, "authority.json") || EXACT(h, "authority-state.json") ||
+            EXACT(h, "authority.lock") || STARTS(h, "authority.json.") ||
+            STARTS(h, "authority-state.json.");
+    case '.':
+        return STARTS(h, ".auth-");
     case 'q':
         return TREE(h, "quarantine");
     case 'i':
@@ -168,7 +174,7 @@ static __always_inline int is_python_site_persist(const char *p) {
 #ifdef __bpf__
 #pragma clang loop unroll(disable)
 #endif
-    for (__u32 i = 0; i < 128; i++) {
+    for (__u32 i = 0; i < 256; i++) {
         char c = leaf[i];
         if (c == '/') return 0;
         if (!c)
@@ -179,7 +185,7 @@ static __always_inline int is_python_site_persist(const char *p) {
         w3 = c;
         len++;
     }
-    return 0;
+    return 1;
 }
 
 static __always_inline int classify_access(const struct policy *rule, const char *path,
@@ -281,6 +287,7 @@ static __always_inline int classify_access(const struct policy *rule, const char
         case 'C':
             return (writing && (EXACT(sub, "Code/User/mcp.json") ||
                                 EXACT(sub, "Code/User/tasks.json") ||
+                                EXACT(sub, "Code/User/settings.json") ||
                                 EXACT(sub, "Code") || EXACT(sub, "Code/User"))) ? STARTUP : OTHER;
         case 'd':
             // Write-protect user dconf DB as STARTUP (reads allowed; benign dconf-service

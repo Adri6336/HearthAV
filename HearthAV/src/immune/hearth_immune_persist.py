@@ -240,6 +240,7 @@ class PersistenceHealer:
                 h / ".mcp.json",
                 h / ".claude" / "settings.json",
                 h / ".config" / "Code" / "User" / "tasks.json",
+                h / ".config" / "Code" / "User" / "settings.json",
                 h / ".config" / "Code" / "User" / "mcp.json",
                 h / ".cursor" / "mcp.json",
                 *git_hook_dirs,

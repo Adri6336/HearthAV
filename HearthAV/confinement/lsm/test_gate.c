@@ -359,7 +359,16 @@ static void scoped_paths(void) {
         {".local/state/hearthav/immune.key", STARTUP, STARTUP},
         {".local/state/hearthav/ledger.db", STARTUP, STARTUP},
         {".local/state/hearthav/thaw.gen", STARTUP, STARTUP},
+        {".local/state/hearthav/authority.json", STARTUP, STARTUP},
+        {".local/state/hearthav/authority-state.json", STARTUP, STARTUP},
+        {".local/state/hearthav/authority.lock", STARTUP, STARTUP},
+        {".local/state/hearthav/authority.json.tmp-1", STARTUP, STARTUP},
+        {".local/state/hearthav/authority-state.json.tmp-1", STARTUP, STARTUP},
+        {".local/state/hearthav/.auth-abc.tmp", STARTUP, STARTUP},
         {".local/state/hearthav-desktop/quarantine/x", STARTUP, STARTUP},
+        {".local/state/hearthav-desktop/authority.json", STARTUP, STARTUP},
+        {".local/state/hearthav-desktop/authority-state.json", STARTUP, STARTUP},
+        {".local/state/hearthav-desktop/authority.lock", STARTUP, STARTUP},
         {".local/state/hearthav-desktop/immune/immune.sock", STARTUP, STARTUP},
         {".local/state/hearthav-desktop/decoy-inodes.json", STARTUP, STARTUP},
         {".local/state/hearthav-desktop/decoy-pred.sock", STARTUP, STARTUP},
@@ -389,7 +398,8 @@ static void scoped_paths(void) {
         {".docker/other", OTHER, OTHER},
         {".claude/notes.json", OTHER, OTHER},
         {".cursor/other.json", OTHER, OTHER},
-        {".config/Code/User/settings.json", OTHER, OTHER},
+        {".config/Code/User/settings.json", OTHER, STARTUP},
+        {".config/Code/User/keybindings.json", OTHER, OTHER},
         {".mcp.json.bak", OTHER, OTHER},
         {".codex-old/config.toml", OTHER, OTHER},
         {".gemini2/settings.json", OTHER, OTHER},
@@ -485,6 +495,28 @@ static void scoped_paths(void) {
         assert(classify(&rule, path, 0, 1) == cases[i].write);
         assert(classify(&rule, path, 1, 0) == OTHER);
         assert(classify(&legacy, path, 0, 1) == OTHER);
+    }
+    // RC-11: Long valid Linux *.pth filenames (128..255 bytes) MUST classify as STARTUP,
+    // while long ordinary *.py filenames remain OTHER.
+    {
+        char long_pth[512];
+        char name128[129];
+        memset(name128, 'a', 124);
+        memcpy(name128 + 124, ".pth", 5);
+        snprintf(long_pth, sizeof(long_pth), "%s.local/lib/python3.11/site-packages/%s", rule.home, name128);
+        assert(classify(&rule, long_pth, 0, 0) == OTHER);
+        assert(classify(&rule, long_pth, 0, 1) == STARTUP);
+
+        char name255[256];
+        memset(name255, 'b', 251);
+        memcpy(name255 + 251, ".pth", 5);
+        snprintf(long_pth, sizeof(long_pth), "%s.local/lib/python3.11/site-packages/%s", rule.home, name255);
+        assert(classify(&rule, long_pth, 0, 1) == STARTUP);
+
+        memset(name255, 'c', 252);
+        memcpy(name255 + 252, ".py", 4);
+        snprintf(long_pth, sizeof(long_pth), "%s.local/lib/python3.11/site-packages/%s", rule.home, name255);
+        assert(classify(&rule, long_pth, 0, 1) == OTHER);
     }
     __u32 rights = SCOPE_BIT(BROWSER) | SCOPE_BIT(DEVELOPER) | SCOPE_BIT(CLOUD) | SCOPE_BIT(STARTUP);
     assert(!missing_scope(CONFIG_PARENT, rights));

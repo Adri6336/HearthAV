@@ -141,7 +141,9 @@ static int configure(struct bpf_object *obj, __u32 uid) {
         {{"config.toml"}, TOOL_CONFIG}, {{"config"}, TOOL_CONFIG},
         {{".pip"}, PIP_DIR}, {{"pip"}, PIP_DIR}, {{"pip.conf"}, PIP_CONFIG},
         {{"uv"}, UV_DIR}, {{"uv.toml"}, UV_CONFIG}, {{"tasks.json"}, TASKS_JSON},
-        {{"sitecustomize.py"}, PYTHON_HOOK}, {{"usercustomize.py"}, PYTHON_HOOK}
+        {{"sitecustomize.py"}, PYTHON_HOOK}, {{"usercustomize.py"}, PYTHON_HOOK},
+        {{"environment.d"}, ENV_DIR}, {{"bin"}, LOCAL_BIN},
+        {{".codex"}, AGENT_DIR}, {{".gemini"}, AGENT_DIR}
     };
     struct settings cfg = {.uid=uid};
     struct passwd *account = getpwuid(uid);

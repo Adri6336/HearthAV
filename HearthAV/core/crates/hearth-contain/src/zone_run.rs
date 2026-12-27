@@ -80,6 +80,8 @@ pub struct ZoneSpec {
     pub project: PathBuf,
     /// Effective validated DNS domain allowlist (preset + `--allow-domain` additions).
     pub allow_domains: Vec<String>,
+    /// True when the caller explicitly passed `--allow-domain` on the command line.
+    pub custom_domains: bool,
     /// Explicit `--wayland` request (valid in `Dev` mode only).
     pub wayland: bool,
     /// Explicitly allowlisted environment variable names passed via `--pass-env`.
@@ -193,18 +195,55 @@ fn valid_hostname(name: &str) -> bool {
             .any(|suffix| name == *suffix || name.ends_with(&format!(".{suffix}")))
 }
 
+/// Multi-label public suffixes and shared multi-tenant hosting suffixes that
+/// must never be wildcarded (`*.<suffix>`), matching `hearth-dns`.
+const BLOCKED_WILDCARD_PUBLIC_SUFFIXES: &[&str] = &[
+    "co.uk",
+    "org.uk",
+    "ac.uk",
+    "gov.uk",
+    "com.au",
+    "net.au",
+    "org.au",
+    "co.jp",
+    "ne.jp",
+    "or.jp",
+    "com.br",
+    "com.cn",
+    "co.in",
+    "co.nz",
+    "co.za",
+    "github.io",
+    "gitlab.io",
+    "pages.dev",
+    "vercel.app",
+    "netlify.app",
+    "workers.dev",
+    "appspot.com",
+    "herokuapp.com",
+    "cloudfront.net",
+    "amazonaws.com",
+    "azurewebsites.net",
+    "storage.googleapis.com",
+];
+
+fn is_blocked_public_suffix_wildcard(apex: &str) -> bool {
+    BLOCKED_WILDCARD_PUBLIC_SUFFIXES.contains(&apex)
+}
+
 /// Validate an exact (`api.example.org`) or wildcard suffix (`*.crates.io`) domain
 /// rule using the exact same restrictions as `hearth-dns`.
 pub fn valid_domain_rule(entry: &str) -> bool {
     if let Some(apex) = entry.strip_prefix("*.") {
-        valid_hostname(apex)
+        valid_hostname(apex) && !is_blocked_public_suffix_wildcard(apex)
     } else {
         valid_hostname(entry)
     }
 }
 
-/// Environment variables that can inject code or override sandbox filesystem roots
-/// and are therefore rejected even when requested via `--pass-env`.
+/// Environment variables that can inject code, redirect toolchain/TLS trust
+/// roots, or override sandbox filesystem roots and are therefore rejected even
+/// when requested via `--pass-env`.
 fn is_forbidden_pass_env(name: &str) -> bool {
     name.starts_with("LD_")
         || matches!(
@@ -221,9 +260,12 @@ fn is_forbidden_pass_env(name: &str) -> bool {
                 | "PYTHONPATH"
                 | "PYTHONSTARTUP"
                 | "PYTHONHOME"
+                | "PYTHONUSERBASE"
                 | "NODE_OPTIONS"
+                | "NODE_PATH"
                 | "BASH_ENV"
                 | "ENV"
+                | "ZDOTDIR"
                 | "PERL5OPT"
                 | "PERL5LIB"
                 | "RUBYOPT"
@@ -231,8 +273,23 @@ fn is_forbidden_pass_env(name: &str) -> bool {
                 | "IFS"
                 | "SSH_AUTH_SOCK"
                 | "GPG_AGENT_INFO"
+                | "GIT_CONFIG_GLOBAL"
+                | "GIT_CONFIG_SYSTEM"
+                | "GIT_CONFIG_PARAMETERS"
+                | "GIT_EXEC_PATH"
+                | "GIT_SSH_COMMAND"
+                | "CARGO_HOME"
+                | "RUSTC_WRAPPER"
+                | "RUSTC_WORKSPACE_WRAPPER"
+                | "NPM_CONFIG_USERCONFIG"
+                | "PIP_CONFIG_FILE"
+                | "SSL_CERT_FILE"
+                | "SSL_CERT_DIR"
+                | "CURL_CA_BUNDLE"
+                | "REQUESTS_CA_BUNDLE"
                 | "HEARTH_ZONE"
                 | "HEARTH_ZONE_DOMAINS"
+                | "HEARTH_ZONE_DNS_ENFORCED"
         )
 }
 
@@ -269,6 +326,7 @@ pub fn parse_run_args(kind: ZoneKind, rest: &[&str]) -> io::Result<ZoneSpec> {
         .iter()
         .map(|s| (*s).to_owned())
         .collect();
+    let mut custom_domains = false;
     let mut wayland = false;
     let mut pass_env = Vec::new();
     let mut command = Vec::new();
@@ -305,6 +363,7 @@ pub fn parse_run_args(kind: ZoneKind, rest: &[&str]) -> io::Result<ZoneSpec> {
                         format!("invalid or blocked domain rule: {domain_raw}"),
                     ));
                 }
+                custom_domains = true;
                 if !allow_domains.iter().any(|d| d == &normalized) {
                     if allow_domains.len() >= MAX_ALLOW_DOMAINS {
                         return Err(Error::new(
@@ -360,6 +419,7 @@ pub fn parse_run_args(kind: ZoneKind, rest: &[&str]) -> io::Result<ZoneSpec> {
         kind,
         project: PathBuf::from(project_raw),
         allow_domains,
+        custom_domains,
         wayland,
         pass_env,
         command,
@@ -543,7 +603,8 @@ pub fn build_landlock_plan(
             }
         }
         if let (Some(rt), Some(display)) = (xdg_runtime_dir, wayland_display) {
-            if (spec.wayland || !display.is_empty())
+            if spec.wayland
+                && !display.is_empty()
                 && rt.is_absolute()
                 && valid_wayland_display(display)
             {
@@ -622,19 +683,29 @@ const SAFE_PASSTHROUGH_ENV: &[&str] = &[
     "SHELL",
 ];
 
-/// Build the sanitized child environment for a `dev` or `agent` zone.
-///
-/// Strips all credential and code-injection variables (`AWS_*`, `GITHUB_TOKEN`,
-/// `GH_TOKEN`, `NPM_TOKEN`, `PYPI_TOKEN`, `SSH_AUTH_SOCK`, `GPG_AGENT_INFO`,
-/// `LD_PRELOAD`, `LD_LIBRARY_PATH`, `PYTHONPATH`, `NODE_OPTIONS`, `BASH_ENV`,
-/// `ENV`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`) unless explicitly allowlisted
-/// via `--pass-env` (code-injection variables are always rejected).
-pub fn build_sanitized_env(
+/// Enforce fail-closed semantics for `--allow-domain`: standalone unprivileged
+/// invocations outside a `hearthd` cgroup have no `hearth_dns` stub resolver or
+/// BPF egress map attached (Landlock only filters TCP ports), so explicit
+/// `--allow-domain` rules must fail closed instead of silently running unenforced.
+pub fn validate_domain_enforcement(spec: &ZoneSpec, daemon_zone_active: bool) -> io::Result<()> {
+    if spec.custom_domains && !daemon_zone_active {
+        return Err(Error::new(
+            ErrorKind::PermissionDenied,
+            "--allow-domain requires a hearthd-managed zone with hearth_dns and BPF cgroup enforcement",
+        ));
+    }
+    Ok(())
+}
+
+/// Build the sanitized child environment for a `dev` or `agent` zone with
+/// explicit `hearth_dns` daemon-zone enforcement status.
+pub fn build_sanitized_env_with_enforcement(
     spec: &ZoneSpec,
     canonical_project: &Path,
     ephemeral_root: &Path,
     home: &Path,
     caller_env: &BTreeMap<String, String>,
+    daemon_zone_active: bool,
 ) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     for &key in SAFE_PASSTHROUGH_ENV {
@@ -683,14 +754,20 @@ pub fn build_sanitized_env(
         canonical_project.to_string_lossy().into_owned(),
     );
     out.insert("HEARTH_ZONE".to_owned(), spec.kind.as_str().to_owned());
-    out.insert("HEARTH_ZONE_DOMAINS".to_owned(), spec.allow_domains.join(","));
+    if daemon_zone_active {
+        out.insert("HEARTH_ZONE_DNS_ENFORCED".to_owned(), "hearth_dns".to_owned());
+        out.insert("HEARTH_ZONE_DOMAINS".to_owned(), spec.allow_domains.join(","));
+    } else {
+        out.insert("HEARTH_ZONE_DNS_ENFORCED".to_owned(), "none".to_owned());
+    }
 
     if spec.kind == ZoneKind::Dev {
         if let (Some(rt), Some(display)) = (
             caller_env.get("XDG_RUNTIME_DIR"),
             caller_env.get("WAYLAND_DISPLAY"),
         ) {
-            if (spec.wayland || !display.is_empty())
+            if spec.wayland
+                && !display.is_empty()
                 && Path::new(rt).is_absolute()
                 && valid_wayland_display(display)
             {
@@ -709,6 +786,23 @@ pub fn build_sanitized_env(
     }
 
     out
+}
+
+/// Build the sanitized child environment for a standalone `dev` or `agent` zone.
+///
+/// Strips all credential and code-injection variables (`AWS_*`, `GITHUB_TOKEN`,
+/// `GH_TOKEN`, `NPM_TOKEN`, `PYPI_TOKEN`, `SSH_AUTH_SOCK`, `GPG_AGENT_INFO`,
+/// `LD_PRELOAD`, `LD_LIBRARY_PATH`, `PYTHONPATH`, `NODE_OPTIONS`, `BASH_ENV`,
+/// `ENV`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`) unless explicitly allowlisted
+/// via `--pass-env` (code-injection variables are always rejected).
+pub fn build_sanitized_env(
+    spec: &ZoneSpec,
+    canonical_project: &Path,
+    ephemeral_root: &Path,
+    home: &Path,
+    caller_env: &BTreeMap<String, String>,
+) -> BTreeMap<String, String> {
+    build_sanitized_env_with_enforcement(spec, canonical_project, ephemeral_root, home, caller_env, false)
 }
 
 // --- Linux Landlock UAPI bindings (ABI 1..10) ---
@@ -1035,6 +1129,9 @@ pub fn exec_zone(spec: &ZoneSpec) -> io::Result<()> {
     let xdg_runtime = caller_env.get("XDG_RUNTIME_DIR").map(PathBuf::from);
     let wayland_display = caller_env.get("WAYLAND_DISPLAY").map(String::as_str);
 
+    let daemon_zone = daemon_zone_active();
+    validate_domain_enforcement(spec, daemon_zone)?;
+
     let ephemeral_root = create_ephemeral_root(uid, xdg_runtime.as_deref())?;
     let plan = build_landlock_plan(
         spec,
@@ -1043,10 +1140,16 @@ pub fn exec_zone(spec: &ZoneSpec) -> io::Result<()> {
         &home,
         xdg_runtime.as_deref(),
         wayland_display,
-        daemon_zone_active(),
+        daemon_zone,
     );
-    let sanitized_env =
-        build_sanitized_env(spec, &canonical_project, &ephemeral_root, &home, &caller_env);
+    let sanitized_env = build_sanitized_env_with_enforcement(
+        spec,
+        &canonical_project,
+        &ephemeral_root,
+        &home,
+        &caller_env,
+        daemon_zone,
+    );
 
     let zero = libc::rlimit {
         rlim_cur: 0,
@@ -1113,8 +1216,21 @@ mod tests {
         )
         .is_err());
 
-        // Reject blocked/invalid domains and code-injection env vars.
-        for bad_domain in ["*.local", "dns.google", "*.com", "169.254.169.254"] {
+        // Reject blocked/invalid domains (including broad multi-label PSL wildcards) and code-injection env vars.
+        for bad_domain in [
+            "*.local",
+            "dns.google",
+            "*.com",
+            "169.254.169.254",
+            "*.co.uk",
+            "*.org.uk",
+            "*.com.au",
+            "*.github.io",
+            "*.pages.dev",
+            "*.vercel.app",
+            "*.amazonaws.com",
+            "*.storage.googleapis.com",
+        ] {
             assert!(parse_run_args(
                 ZoneKind::Dev,
                 &["/tmp/proj", "--allow-domain", bad_domain, "--", "sh"]
@@ -1126,10 +1242,24 @@ mod tests {
             "LD_LIBRARY_PATH",
             "PYTHONPATH",
             "NODE_OPTIONS",
+            "NODE_PATH",
             "BASH_ENV",
             "ENV",
+            "ZDOTDIR",
             "SSH_AUTH_SOCK",
             "HOME",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_SSH_COMMAND",
+            "CARGO_HOME",
+            "RUSTC_WRAPPER",
+            "NPM_CONFIG_USERCONFIG",
+            "PIP_CONFIG_FILE",
+            "SSL_CERT_FILE",
+            "SSL_CERT_DIR",
+            "XDG_CONFIG_HOME",
+            "PERL5OPT",
+            "RUBYOPT",
         ] {
             assert!(parse_run_args(
                 ZoneKind::Dev,
@@ -1137,6 +1267,12 @@ mod tests {
             )
             .is_err());
         }
+        assert!(dev.custom_domains);
+        assert!(validate_domain_enforcement(&dev, false).is_err());
+        assert!(validate_domain_enforcement(&dev, true).is_ok());
+        let plain_dev = parse_run_args(ZoneKind::Dev, &["/tmp/proj", "--", "sh"])?;
+        assert!(!plain_dev.custom_domains);
+        assert!(validate_domain_enforcement(&plain_dev, false).is_ok());
         assert!(parse_run_args(ZoneKind::Agent, &["/tmp/proj", "--"]).is_err());
         assert!(parse_run_args(ZoneKind::Agent, &["/tmp/proj", "sh"]).is_err());
         Ok(())
@@ -1279,6 +1415,49 @@ mod tests {
         );
         assert!(!dev_env.contains_key("AWS_SECRET_ACCESS_KEY"));
         assert!(!dev_env.contains_key("OPENAI_API_KEY"));
+        assert_eq!(
+            dev_env.get("HEARTH_ZONE_DNS_ENFORCED").map(String::as_str),
+            Some("none")
+        );
+        assert!(!dev_env.contains_key("HEARTH_ZONE_DOMAINS"));
+
+        // Dev zone WITHOUT --wayland MUST NOT leak Wayland env vars or socket even when host has WAYLAND_DISPLAY.
+        let dev_no_wl = parse_run_args(ZoneKind::Dev, &["/home/alice/proj", "--", "cargo", "test"])?;
+        let dev_no_wl_env = build_sanitized_env(
+            &dev_no_wl,
+            Path::new("/home/alice/proj"),
+            Path::new("/tmp/hearth-zone-test"),
+            Path::new("/home/alice"),
+            &caller,
+        );
+        assert!(!dev_no_wl_env.contains_key("WAYLAND_DISPLAY"));
+        assert!(!dev_no_wl_env.contains_key("XDG_RUNTIME_DIR"));
+        let dev_no_wl_plan = build_landlock_plan(
+            &dev_no_wl,
+            Path::new("/home/alice/proj"),
+            Path::new("/tmp/hearth-zone-test"),
+            Path::new("/home/alice"),
+            Some(Path::new("/run/user/1000")),
+            Some("wayland-0"),
+            false,
+        );
+        assert!(!dev_no_wl_plan
+            .paths
+            .iter()
+            .any(|r| r.path == Path::new("/run/user/1000/wayland-0")));
+        let daemon_env = build_sanitized_env_with_enforcement(
+            &dev_no_wl,
+            Path::new("/home/alice/proj"),
+            Path::new("/tmp/hearth-zone-test"),
+            Path::new("/home/alice"),
+            &caller,
+            true,
+        );
+        assert_eq!(
+            daemon_env.get("HEARTH_ZONE_DNS_ENFORCED").map(String::as_str),
+            Some("hearth_dns")
+        );
+        assert!(daemon_env.contains_key("HEARTH_ZONE_DOMAINS"));
         Ok(())
     }
 

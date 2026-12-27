@@ -14,10 +14,10 @@
 
 use hearth_ipc::{self as ipc, ROOT};
 use hearth_trust::{
-    boottime_ns, boot_id, check, commit_counter_state, load_counter_state, load_enrolled_sk_key,
-    seconds, verify_fido2_assertion, Reason, AUTHORITY_KEY, AUTHORITY_STATE, RECORD,
+    boot_id, boottime_ns, check, format_fido2_unlock_record, format_polkit_unlock_record,
+    load_enrolled_sk_key, seconds, unlock_target_digest, verify_and_commit_fido2_assertion,
+    Reason, AUTHORITY_KEY, AUTHORITY_STATE, RECORD,
 };
-use sha2::{Digest, Sha256};
 use std::{
     fs,
     io::{self, Read, Write},
@@ -124,10 +124,7 @@ fn split_fido2_bundle(raw: &str) -> crate::Result<(&str, &str)> {
 }
 
 fn target_digest_for_reason(reason: Reason) -> String {
-    format!(
-        "{:x}",
-        Sha256::digest(format!("hearth-unlock-v1|{}", reason.as_str()).as_bytes())
-    )
+    unlock_target_digest(reason)
 }
 
 fn publish_record(record_body: &str, reason: Reason) -> crate::Result<()> {
@@ -136,12 +133,13 @@ fn publish_record(record_body: &str, reason: Reason) -> crate::Result<()> {
     let mut file = fs::OpenOptions::new()
         .create_new(true)
         .write(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
         .mode(0o600)
         .open(&tmp)?;
     file.write_all(record_body.as_bytes())?;
     file.set_permissions(fs::Permissions::from_mode(0o644))?;
     file.sync_all()?;
-    fs::rename(tmp, RECORD)?;
+    fs::rename(&tmp, RECORD)?;
 
     if Path::new("/run/hearthd/control").try_exists()? {
         let sock = ipc::connect(&Path::new(ROOT).join("control"), ipc::account("hearthd")?)?;
@@ -152,9 +150,11 @@ fn publish_record(record_body: &str, reason: Reason) -> crate::Result<()> {
         let (buf, _) = ipc::receive(&sock, false)?;
         let text = std::str::from_utf8(&buf)?;
         if text.len() > 512 || text.chars().any(char::is_control) {
+            let _ = fs::remove_file(RECORD);
             return Err("invalid service reply".into());
         }
         if text.starts_with("refused ") {
+            let _ = fs::remove_file(RECORD);
             return Err(format!(
                 "Signed record published, but the daemon refused the unlock window: {text}"
             )
@@ -182,9 +182,13 @@ pub(crate) fn run(reason_raw: &str, signed_source: Option<&str>) -> crate::Resul
         let bid = boot_id()?;
         let now_ns = boottime_ns()?;
         let state_path = Path::new(AUTHORITY_STATE);
-        let mut state = load_counter_state(state_path, &bid, now_ns)?;
         let expected_target = target_digest_for_reason(reason);
-        let verified = verify_fido2_assertion(
+        // When hearthd is running, let hearthd's published() perform the authoritative
+        // flock-serialized commit so it does not reject its own just-committed counter;
+        // when hearthd is stopped, commit directly under flock here.
+        let daemon_live = Path::new("/run/hearthd/control").try_exists()?;
+        let verified = verify_and_commit_fido2_assertion(
+            state_path,
             challenge,
             sshsig,
             &sk_pub,
@@ -193,27 +197,19 @@ pub(crate) fn run(reason_raw: &str, signed_source: Option<&str>) -> crate::Resul
             reason,
             &expected_target,
             now_ns,
-            state.last_counter,
-            |nonce| state.consumed_nonces.iter().any(|(n, _)| n == nonce),
+            !daemon_live,
         )?;
-        commit_counter_state(
-            state_path,
-            &mut state,
-            verified.counter,
-            &verified.challenge.nonce,
-            verified.challenge.exp_boot_ns,
-            now_ns,
-        )?;
-        let start = seconds()?;
+        let start = now_ns / 1_000_000_000;
         let end = verified.challenge.exp_boot_ns / 1_000_000_000;
-        let record = format!(
-            "hearth-authority-unlock-v1 {} {} {} {} {}\n",
-            bid,
-            reason.as_str(),
+        let record = format_fido2_unlock_record(
+            &bid,
+            reason,
             verified.counter,
             start,
-            end
-        );
+            end,
+            challenge,
+            sshsig,
+        )?;
         publish_record(&record, reason)?;
         println!(
             "Hardware FIDO2 {} unlock recorded (counter {}).",
@@ -251,13 +247,7 @@ pub(crate) fn run(reason_raw: &str, signed_source: Option<&str>) -> crate::Resul
     verify_local_console_polkit(caller_uid)?;
     let start = seconds()?;
     let end = start.checked_add(120).ok_or("invalid clock")?;
-    let record = format!(
-        "hearth-polkit-unlock-v1 {} {} {} {}\n",
-        boot_id()?,
-        reason.as_str(),
-        start,
-        end
-    );
+    let record = format_polkit_unlock_record(&boot_id()?, reason, start, end)?;
     publish_record(&record, reason)?;
     println!(
         "Local-console Polkit {} unlock recorded for the 120-second window.",
@@ -284,6 +274,31 @@ mod tests {
         assert_eq!(d1.len(), 64);
         assert_ne!(d1, d2);
         assert_ne!(d2, d3);
+        Ok(())
+    }
+
+    #[test]
+    fn unlock_record_wire_format_is_accepted_by_hearth_trust() -> crate::Result<()> {
+        let bid = "boot-ctl-e2e-1";
+        let start = 1_000u64;
+        let end = 1_120u64;
+        let pk_rec = format_polkit_unlock_record(bid, Reason::Upgrade, start, end)?;
+        let st = std::env::temp_dir().join(format!("hearth-ctl-unlock-test-{}", std::process::id()));
+        let tr = hearth_trust::verify_published_str(
+            &pk_rec,
+            None,
+            None,
+            None,
+            &st,
+            bid,
+            start + 10,
+            (start + 10) * 1_000_000_000,
+            false,
+            true,
+        )?;
+        assert_eq!(tr.start, start);
+        assert_eq!(tr.end, end);
+        assert_eq!(tr.after, "unlock:upgrade");
         Ok(())
     }
 }

@@ -738,16 +738,27 @@ class ImmuneEngine:
                     inc_id, actor="user", auth_token=tok, require_auth=True, touch_proof=touch
                 ),
                 handle_reset_breaker=lambda reason, tok=None, touch=None: self.reset_circuit_breaker(
-                    actor="user", reason=reason, auth_token=tok, touch_proof=touch, require_auth=True
+                    actor="user", reason=reason, auth_token=tok, touch_proof=touch,
+                    require_auth=True, require_physical_touch=True,
                 ),
-                verify_auth=lambda tok, inc_id, fp: _verify_thaw_token(
-                    key, tok, inc_id, fp, consume=False, consumed_nonces=self._consumed_thaw_nonces,
-                    db_conn=self.ledger._conn, db_lock=self.ledger._lock,
+                verify_auth=lambda tok, inc_id, fp, touch=None: (
+                    _verify_thaw_token(
+                        key, tok, inc_id, fp, consume=False, consumed_nonces=self._consumed_thaw_nonces,
+                        db_conn=self.ledger._conn, db_lock=self.ledger._lock,
+                    )
+                    and _verify_immune_authority(
+                        self.state_dir, "thaw", inc_id, touch_proof=touch, consume=False,
+                    )
                 ),
-                verify_undo_auth=lambda tok, inc_id: _verify_thaw_token(
-                    key, tok, inc_id, True, consume=False, consumed_nonces=self._consumed_thaw_nonces,
-                    db_conn=self.ledger._conn, db_lock=self.ledger._lock,
-                    allowed_actions=("undo", "thaw"), ignore_false_positive=True,
+                verify_undo_auth=lambda tok, inc_id, touch=None: (
+                    _verify_thaw_token(
+                        key, tok, inc_id, True, consume=False, consumed_nonces=self._consumed_thaw_nonces,
+                        db_conn=self.ledger._conn, db_lock=self.ledger._lock,
+                        allowed_actions=("undo",), ignore_false_positive=True,
+                    )
+                    and _verify_immune_authority(
+                        self.state_dir, "undo", inc_id, touch_proof=touch, consume=False,
+                    )
                 ),
                 verify_reset_auth=lambda tok, touch=None: (
                     _verify_thaw_token(
@@ -757,7 +768,8 @@ class ImmuneEngine:
                         allowed_actions=("reset_breaker",), ignore_false_positive=True,
                     )
                     and _verify_immune_authority(
-                        self.state_dir, "reset_breaker", "circuit-breaker", touch_proof=touch, consume=False
+                        self.state_dir, "reset_breaker", "circuit-breaker",
+                        touch_proof=touch, require_physical_touch=True, consume=False,
                     )
                 ),
                 require_auth=True,
@@ -1504,7 +1516,7 @@ class ImmuneEngine:
                 consumed_nonces=self._consumed_thaw_nonces,
                 db_conn=self.ledger._conn,
                 db_lock=self.ledger._lock,
-                allowed_actions=("undo", "thaw"),
+                allowed_actions=("undo",),
                 ignore_false_positive=True,
             ):
                 self.ledger.add(

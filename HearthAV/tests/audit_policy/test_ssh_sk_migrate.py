@@ -197,6 +197,47 @@ class SshSkMigrationDecoySafetyTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             mig.generate_sk_key(self.ssh_dir, runner=fake_keygen)
 
+        # Reject -O application= option injection before invoking ssh-keygen (RC-15b)!
+        invoked_bad: list[list[str]] = []
+        for bad_app in (
+            "ssh:hearth,no-touch-required",
+            "ssh:bad space",
+            "notssh:foo",
+            "ssh:",
+            "ssh:a/b",
+        ):
+            res_bad = mig.generate_sk_key(
+                self.ssh_dir,
+                key_name="id_ed25519_sk_bad",
+                application=bad_app,
+                runner=lambda cmd, **kw: (invoked_bad.append(cmd), SimpleNamespace(returncode=0, stdout="", stderr=""))[1],
+                verify_roundtrip=False,
+            )
+            self.assertFalse(res_bad["ok"], bad_app)
+            self.assertEqual(res_bad["error"], "invalid_application")
+        self.assertEqual(invoked_bad, [])
+
+        # Symlink target created by compromised helper is rejected by O_NOFOLLOW fchmod!
+        target_outside = self.base / "victim.txt"
+        target_outside.write_text("do-not-chmod", encoding="ascii")
+        os.chmod(target_outside, 0o644)
+
+        def symlink_keygen(cmd, **kw):
+            dest = Path(cmd[cmd.index("-f") + 1])
+            dest.symlink_to(target_outside)
+            Path(f"{dest}.pub").write_text("dummy\n", encoding="ascii")
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        with self.assertRaises((OSError, RuntimeError)):
+            mig.generate_sk_key(
+                self.ssh_dir,
+                key_name="id_ed25519_sk_sym",
+                application="ssh:hearthav.valid-1",
+                runner=symlink_keygen,
+                verify_roundtrip=False,
+            )
+        self.assertEqual(stat.S_IMODE(target_outside.lstat().st_mode), 0o644)
+
     def test_archive_legacy_keys_requires_confirm_preserves_perms_and_never_auto_deletes(self):
         legacy = self.ssh_dir / "id_rsa"
         legacy_pub = self.ssh_dir / "id_rsa.pub"
@@ -220,6 +261,16 @@ class SshSkMigrationDecoySafetyTests(unittest.TestCase):
         # Originals remain intact when move=False (never auto-deletes legacy keys!).
         self.assertTrue(legacy.is_file())
         self.assertTrue(legacy_pub.is_file())
+
+        # move=True uses dir_fd (dev, ino)-verified unlink and removes original safely!
+        out_move = mig.archive_legacy_keys(
+            self.ssh_dir, ["id_rsa"], state_dirs=(self.state,), confirm=True, move=True, now_ts=1700000001
+        )
+        self.assertTrue(out_move["ok"])
+        self.assertTrue(out_move["moved"])
+        self.assertFalse(legacy.exists())
+        self.assertFalse(legacy_pub.exists())
+        self.assertTrue((Path(out_move["backup_dir"]) / "id_rsa").is_file())
 
     def test_cli_registration_and_authority_subcommands(self):
         self.assertIn("authority", self_identity._HEARTHAV_CLI_SUBCOMMANDS)

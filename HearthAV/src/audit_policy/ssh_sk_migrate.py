@@ -34,6 +34,7 @@ SK_HELPER_CANDIDATES: tuple[Path, ...] = (
 )
 _OPENSSH_VER_RE = re.compile(r"OpenSSH_(\d+)\.(\d+)")
 _SAFE_KEY_NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+_SAFE_APPLICATION_RE = re.compile(r"^ssh:[A-Za-z0-9._-]{1,64}$")
 _SKIP_SSH_NAMES = frozenset({
     "authorized_keys",
     "authorized_keys2",
@@ -354,6 +355,34 @@ def _verify_generated_sk_roundtrip(
     }
 
 
+def validate_sk_application(application: str) -> bool:
+    """Validate an OpenSSH FIDO2 `-O application=` value without option-injection chars."""
+    return isinstance(application, str) and bool(_SAFE_APPLICATION_RE.fullmatch(application))
+
+
+def _safe_fchmod_regular(path: Path, mode: int, *, read_limit: int = 0) -> bytes:
+    """Open regular user-owned file with O_NOFOLLOW, verify inode safety, fchmod, and optionally read."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        st = os.fstat(fd)
+        if (
+            not stat.S_ISREG(st.st_mode)
+            or st.st_nlink != 1
+            or st.st_uid != os.getuid()
+            or st.st_size > _MAX_KEY_FILE_BYTES
+        ):
+            raise RuntimeError(f"Refusing unsafe generated key file: {path.name}")
+        os.fchmod(fd, mode)
+        if read_limit > 0:
+            data = os.read(fd, read_limit + 1)
+            if len(data) > read_limit:
+                raise RuntimeError(f"Generated key file exceeds size limit: {path.name}")
+            return data
+        return b""
+    finally:
+        os.close(fd)
+
+
 def generate_sk_key(
     ssh_dir: Path | None = None,
     *,
@@ -369,6 +398,12 @@ def generate_sk_key(
     """Generate a new `ed25519-sk` key (never overwriting existing keys) with CTAP1 fallback."""
     if not _SAFE_KEY_NAME_RE.fullmatch(key_name) or key_name.endswith(".pub"):
         raise ValueError("Invalid SSH key filename")
+    if application is not None and not validate_sk_application(application):
+        return {
+            "ok": False,
+            "error": "invalid_application",
+            "detail": "SSH-SK application must match ^ssh:[A-Za-z0-9._-]{1,64}$",
+        }
     root = _ensure_private_ssh_dir(_default_ssh_dir() if ssh_dir is None else Path(ssh_dir))
     dest = root / key_name
     pub_dest = root / f"{key_name}.pub"
@@ -420,11 +455,11 @@ def generate_sk_key(
     if getattr(res, "returncode", 1) != 0:
         raise RuntimeError(f"ssh-keygen failed: {(res.stderr or res.stdout or '').strip()[:240]}")
 
-    if not dest.is_file() or not pub_dest.is_file():
+    if not os.path.lexists(dest) or not os.path.lexists(pub_dest):
         raise RuntimeError("ssh-keygen succeeded but expected key files were not created")
-    os.chmod(dest, 0o600)
-    os.chmod(pub_dest, 0o644)
-    pub_line = pub_dest.read_text(encoding="ascii").strip()
+    _safe_fchmod_regular(dest, 0o600)
+    pub_raw = _safe_fchmod_regular(pub_dest, 0o644, read_limit=_MAX_KEY_FILE_BYTES)
+    pub_line = pub_raw.decode("ascii").strip()
     parsed_pub = authority_gate.parse_sk_pubkey(pub_line, verify_required=verify_required)
 
     roundtrip = None
@@ -481,6 +516,27 @@ def _fsync_dir(path: Path) -> None:
         os.close(dfd)
 
 
+def _safe_unlink_verified(
+    dfd: int,
+    name: str,
+    expected_dev: int,
+    expected_ino: int,
+    decoy_records: dict[tuple[int, int], int | None],
+) -> None:
+    """Verify `(dev, ino)` via pinned directory fd before unlinking to prevent symlink/decoy TOCTOU."""
+    st = os.lstat(name, dir_fd=dfd)
+    if (
+        not stat.S_ISREG(st.st_mode)
+        or st.st_nlink != 1
+        or st.st_uid != os.getuid()
+        or st.st_dev != expected_dev
+        or st.st_ino != expected_ino
+        or self_identity.is_managed_decoy_stat(st, decoy_records)
+    ):
+        raise RuntimeError(f"Refusing to unlink modified or replaced key file: {name}")
+    os.unlink(name, dir_fd=dfd)
+
+
 def archive_legacy_keys(
     ssh_dir: Path | None,
     key_names: Sequence[str],
@@ -499,71 +555,86 @@ def archive_legacy_keys(
     root = _ensure_private_ssh_dir(_default_ssh_dir() if ssh_dir is None else Path(ssh_dir))
     decoy_records = self_identity.managed_decoy_records(state_dirs)
 
-    validated: list[tuple[Path, Path | None]] = []
-    for raw_name in key_names:
-        if not isinstance(raw_name, str) or not _SAFE_KEY_NAME_RE.fullmatch(raw_name) or raw_name.endswith(".pub"):
-            raise ValueError(f"Invalid key name: {raw_name!r}")
-        src = root / raw_name
-        if self_identity.is_managed_decoy_path(src):
-            raise ValueError("Refusing to touch a HearthAV managed SSH decoy")
-        st = os.lstat(src)
-        if _is_decoy_candidate(src, st, decoy_records):
-            raise ValueError("Refusing to touch a HearthAV managed SSH decoy")
-        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_uid != os.getuid():
-            raise ValueError(f"Unsafe legacy key file: {raw_name}")
-        pub = root / f"{raw_name}.pub"
-        pub_valid: Path | None = None
-        if os.path.lexists(pub) and not self_identity.is_managed_decoy_path(pub):
-            pst = os.lstat(pub)
-            if (
-                stat.S_ISREG(pst.st_mode)
-                and pst.st_nlink == 1
-                and pst.st_uid == os.getuid()
-                and not _is_decoy_candidate(pub, pst, decoy_records)
-            ):
-                pub_valid = pub
-        validated.append((src, pub_valid))
-
-    ts = int(time.time()) if now_ts is None else int(now_ts)
-    backup_dir = root / f"legacy-backup-{ts}"
-    suffix = 0
-    while os.path.lexists(backup_dir):
-        suffix += 1
-        backup_dir = root / f"legacy-backup-{ts}-{suffix}"
-    if dry_run:
-        return {
-            "ok": True,
-            "dry_run": True,
-            "backup_dir": str(backup_dir),
-            "moved": False,
-            "archived": [
-                {"name": src.name, "pub_archived": pub is not None}
-                for src, pub in validated
-            ],
-        }
-    old_umask = os.umask(0o077)
+    root_dfd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
     try:
-        os.mkdir(backup_dir, 0o700)
-        os.chmod(backup_dir, 0o700)
+        validated: list[tuple[Path, tuple[int, int], tuple[Path, tuple[int, int]] | None]] = []
+        for raw_name in key_names:
+            if not isinstance(raw_name, str) or not _SAFE_KEY_NAME_RE.fullmatch(raw_name) or raw_name.endswith(".pub"):
+                raise ValueError(f"Invalid key name: {raw_name!r}")
+            src = root / raw_name
+            if self_identity.is_managed_decoy_path(src):
+                raise ValueError("Refusing to touch a HearthAV managed SSH decoy")
+            st = os.lstat(raw_name, dir_fd=root_dfd)
+            if _is_decoy_candidate(src, st, decoy_records):
+                raise ValueError("Refusing to touch a HearthAV managed SSH decoy")
+            if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_uid != os.getuid():
+                raise ValueError(f"Unsafe legacy key file: {raw_name}")
+            pub_name = f"{raw_name}.pub"
+            pub = root / pub_name
+            pub_valid: tuple[Path, tuple[int, int]] | None = None
+            if not self_identity.is_managed_decoy_path(pub):
+                try:
+                    pst = os.lstat(pub_name, dir_fd=root_dfd)
+                except FileNotFoundError:
+                    pst = None
+                if (
+                    pst is not None
+                    and stat.S_ISREG(pst.st_mode)
+                    and pst.st_nlink == 1
+                    and pst.st_uid == os.getuid()
+                    and not _is_decoy_candidate(pub, pst, decoy_records)
+                ):
+                    pub_valid = (pub, (pst.st_dev, pst.st_ino))
+            validated.append((src, (st.st_dev, st.st_ino), pub_valid))
+
+        ts = int(time.time()) if now_ts is None else int(now_ts)
+        backup_dir = root / f"legacy-backup-{ts}"
+        suffix = 0
+        while os.path.lexists(backup_dir):
+            suffix += 1
+            backup_dir = root / f"legacy-backup-{ts}-{suffix}"
+        if dry_run:
+            return {
+                "ok": True,
+                "dry_run": True,
+                "backup_dir": str(backup_dir),
+                "moved": False,
+                "archived": [
+                    {"name": src.name, "pub_archived": pub_info is not None}
+                    for src, _id, pub_info in validated
+                ],
+            }
+        old_umask = os.umask(0o077)
+        try:
+            os.mkdir(backup_dir, 0o700)
+            bdfd = os.open(backup_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+            try:
+                os.fchmod(bdfd, 0o700)
+            finally:
+                os.close(bdfd)
+        finally:
+            os.umask(old_umask)
+
+        archived: list[dict[str, Any]] = []
+        for src, _src_id, pub_info in validated:
+            mode = _copy_fsync_preserving_mode(src, backup_dir / src.name)
+            pub_archived = False
+            if pub_info is not None:
+                pub, _pub_id = pub_info
+                _copy_fsync_preserving_mode(pub, backup_dir / pub.name)
+                pub_archived = True
+            archived.append({"name": src.name, "mode": oct(mode), "pub_archived": pub_archived})
+
+        _fsync_dir(backup_dir)
+        if move:
+            for src, (src_dev, src_ino), pub_info in validated:
+                _safe_unlink_verified(root_dfd, src.name, src_dev, src_ino, decoy_records)
+                if pub_info is not None:
+                    pub, (pub_dev, pub_ino) = pub_info
+                    _safe_unlink_verified(root_dfd, pub.name, pub_dev, pub_ino, decoy_records)
+        os.fsync(root_dfd)
     finally:
-        os.umask(old_umask)
-
-    archived: list[dict[str, Any]] = []
-    for src, pub in validated:
-        mode = _copy_fsync_preserving_mode(src, backup_dir / src.name)
-        pub_archived = False
-        if pub is not None:
-            _copy_fsync_preserving_mode(pub, backup_dir / pub.name)
-            pub_archived = True
-        archived.append({"name": src.name, "mode": oct(mode), "pub_archived": pub_archived})
-
-    _fsync_dir(backup_dir)
-    if move:
-        for src, pub in validated:
-            src.unlink()
-            if pub is not None:
-                pub.unlink()
-    _fsync_dir(root)
+        os.close(root_dfd)
 
     return {
         "ok": True,
@@ -659,9 +730,14 @@ def cli(argv: list[str]) -> int:
             pf = report["preflight"]
             print(f"SSH-SK preflight · ready={pf['ready']} · OpenSSH {pf['openssh_version']}")
             if "generated" in report:
-                print(f"Generated hardware key · {report['generated']['key_path']}")
+                if report["generated"].get("ok"):
+                    print(f"Generated hardware key · {report['generated']['key_path']}")
+                else:
+                    print(f"Key generation failed · {report['generated'].get('error', 'unknown')}")
             if "archived" in report:
                 print(f"Archived {len(report['archived']['archived'])} legacy key(s) -> {report['archived']['backup_dir']}")
+        if "generated" in report and not report["generated"].get("ok"):
+            return 2
         return 0
 
     return 2

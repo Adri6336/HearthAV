@@ -48,13 +48,15 @@ MAX_CONSUMED_NONCES = 512
 AUTHORITY_CONFIG_NAME = "authority.json"
 AUTHORITY_STATE_NAME = "authority-state.json"
 AUTHORITY_LOCK_NAME = "authority.lock"
+SYSTEM_AUTHORITY_PUB_PATH = Path("/etc/hearthd/authority.pub")
 POLKIT_POLICY_PATH = Path("/usr/share/polkit-1/actions/org.hearthav.authority.policy")
 PKCHECK_PATH = Path("/usr/bin/pkcheck")
 _BOOT_ID_PATH = Path("/proc/sys/kernel/random/boot_id")
 
-VALID_DOMAINS: frozenset[str] = frozenset({"mcp", "immune", "unlock", "ssh_migrate"})
+VALID_DOMAINS: frozenset[str] = frozenset({"mcp", "cli", "immune", "unlock", "ssh_migrate"})
 POLKIT_ACTIONS: dict[str, str] = {
     "mcp": "org.hearthav.authority.decision",
+    "cli": "org.hearthav.authority.decision",
     "immune": "org.hearthav.authority.immune",
     "unlock": "org.hearthav.authority.unlock",
 }
@@ -792,7 +794,7 @@ def _write_private_json(path: Path, data: dict[str, Any]) -> None:
     old_umask = os.umask(0o077)
     tmp_path: Path | None = None
     try:
-        with tempfile.NamedTemporaryFile(dir=parent, prefix=".auth-", suffix=".tmp", delete=False) as tmp:
+        with tempfile.NamedTemporaryFile(dir=parent, prefix=f"{path.name}.tmp-", delete=False) as tmp:
             tmp_path = Path(tmp.name)
             os.fchmod(tmp.fileno(), 0o600)
             tmp.write(encoded)
@@ -812,6 +814,33 @@ def _write_private_json(path: Path, data: dict[str, Any]) -> None:
                 tmp_path.unlink()
 
 
+def _read_root_anchor_key(anchor_path: Path | None) -> SkPublicKey | None:
+    """Load root-owned `/etc/hearthd/authority.pub` if present; raise on unsafe permissions/tamper."""
+    if anchor_path is None or not os.path.lexists(anchor_path):
+        return None
+    fd = os.open(anchor_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        st = os.fstat(fd)
+        if (
+            not stat.S_ISREG(st.st_mode)
+            or st.st_nlink != 1
+            or st.st_uid != 0
+            or (st.st_mode & 0o022)
+            or st.st_size > MAX_STATE_BYTES
+        ):
+            raise ValueError("Unsafe root authority anchor file")
+        raw = os.read(fd, MAX_STATE_BYTES + 1)
+        if len(raw) > MAX_STATE_BYTES:
+            raise ValueError("Root authority anchor exceeds size limit")
+    finally:
+        os.close(fd)
+    for line in raw.decode("ascii").splitlines():
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#"):
+            return parse_sk_pubkey(stripped, verify_required=True)
+    raise ValueError("Empty root authority anchor")
+
+
 class AuthorityGate:
     """Enforces physical-touch FIDO2 proofs with fail-closed local-console Polkit fallback."""
 
@@ -824,6 +853,7 @@ class AuthorityGate:
         boot_id_provider: Callable[[], str] = read_boot_id,
         clock_ns_provider: Callable[[], int] = boottime_ns,
         sysfs_hidraw: Path = Path("/sys/class/hidraw"),
+        system_anchor_path: Path | None = SYSTEM_AUTHORITY_PUB_PATH,
     ) -> None:
         self.state_dir = Path(state_dir)
         self._pkcheck_runner = pkcheck_runner
@@ -831,6 +861,7 @@ class AuthorityGate:
         self._boot_id_provider = boot_id_provider
         self._clock_ns_provider = clock_ns_provider
         self._sysfs_hidraw = Path(sysfs_hidraw)
+        self._system_anchor_path = Path(system_anchor_path) if system_anchor_path is not None else None
 
     @property
     def config_path(self) -> Path:
@@ -857,13 +888,19 @@ class AuthorityGate:
                 fcntl.flock(fd, fcntl.LOCK_UN)
             os.close(fd)
 
+    def has_system_anchor(self) -> bool:
+        """Return True iff root-owned `/etc/hearthd/authority.pub` exists on disk."""
+        return self._system_anchor_path is not None and os.path.lexists(self._system_anchor_path)
+
     def has_enrolled_file(self) -> bool:
-        """Return True iff `authority.json` exists on disk (even if symlink/corrupt)."""
-        return os.path.lexists(self.config_path)
+        """Return True iff root anchor or `authority.json` exists on disk (even if symlink/corrupt)."""
+        return self.has_system_anchor() or os.path.lexists(self.config_path)
 
     def load_enrolled_key(self) -> SkPublicKey | None:
-        """Load enrolled FIDO2 key, returning None only when unenrolled; raises on tamper."""
-        if not self.has_enrolled_file():
+        """Load enrolled FIDO2 key, preferring root-owned anchor over user state; raises on tamper."""
+        if self.has_system_anchor():
+            return _read_root_anchor_key(self._system_anchor_path)
+        if not os.path.lexists(self.config_path):
             return None
         doc = _read_private_json(self.config_path)
         if doc is None:
@@ -891,6 +928,10 @@ class AuthorityGate:
         parsed = parse_sk_pubkey(pubkey_line, verify_required=bool(verify_required))
         if type(initial_counter) is not int or initial_counter < 0 or initial_counter >= (1 << 32):
             raise ValueError("Invalid initial_counter")
+        if self.has_system_anchor():
+            anchor = _read_root_anchor_key(self._system_anchor_path)
+            if anchor is None or not hmac.compare_digest(anchor.sha256_hex, parsed.sha256_hex):
+                raise PermissionError("Cannot override root-anchored system authority key")
         with self._locked():
             cfg = {
                 "v": 1,
@@ -907,6 +948,7 @@ class AuthorityGate:
             state = {
                 "v": 1,
                 "boot_id": bid,
+                "pubkey_sha256": parsed.sha256_hex,
                 "last_counter": initial_counter,
                 "consumed_nonces": {},
             }
@@ -937,6 +979,7 @@ class AuthorityGate:
         devices = detect_fido2_devices(self._sysfs_hidraw) if probe_hardware else []
         return {
             "enrolled": enrolled,
+            "system_anchor_present": self.has_system_anchor(),
             "config_error": config_error,
             "mode": "fido2" if enrolled else ("fail_closed" if config_error else "polkit_fallback"),
             "pubkey_sha256": pubkey_sha,
@@ -1007,24 +1050,30 @@ class AuthorityGate:
             with self._locked():
                 state = _read_private_json(self.state_path)
                 if state is None:
-                    last_counter = 0
-                    nonces: dict[str, int] = {}
+                    return GateResult(
+                        False, "fido2", "authority_state_missing", expected_domain, expected_action
+                    )
+                raw_ctr = state.get("last_counter")
+                if type(raw_ctr) is not int or raw_ctr < 0:
+                    return GateResult(False, "fido2", "authority_state_corrupt", expected_domain, expected_action)
+                state_sha = state.get("pubkey_sha256")
+                if state_sha is not None:
+                    if not isinstance(state_sha, str) or not hmac.compare_digest(state_sha, enrolled.sha256_hex):
+                        return GateResult(
+                            False, "fido2", "authority_state_key_mismatch", expected_domain, expected_action
+                        )
+                last_counter = raw_ctr
+                raw_nonces = state.get("consumed_nonces", {})
+                if not isinstance(raw_nonces, dict):
+                    return GateResult(False, "fido2", "authority_state_corrupt", expected_domain, expected_action)
+                if state.get("boot_id") == cur_bid:
+                    nonces = {
+                        str(k): int(v)
+                        for k, v in raw_nonces.items()
+                        if isinstance(k, str) and type(v) is int and v > now_ns
+                    }
                 else:
-                    raw_ctr = state.get("last_counter")
-                    if type(raw_ctr) is not int or raw_ctr < 0:
-                        return GateResult(False, "fido2", "authority_state_corrupt", expected_domain, expected_action)
-                    last_counter = raw_ctr
-                    raw_nonces = state.get("consumed_nonces", {})
-                    if not isinstance(raw_nonces, dict):
-                        return GateResult(False, "fido2", "authority_state_corrupt", expected_domain, expected_action)
-                    if state.get("boot_id") == cur_bid:
-                        nonces = {
-                            str(k): int(v)
-                            for k, v in raw_nonces.items()
-                            if isinstance(k, str) and type(v) is int and v > now_ns
-                        }
-                    else:
-                        nonces = {}
+                    nonces = {}
 
                 if parsed.counter <= last_counter:
                     return GateResult(
@@ -1044,6 +1093,7 @@ class AuthorityGate:
                         {
                             "v": 1,
                             "boot_id": cur_bid,
+                            "pubkey_sha256": enrolled.sha256_hex,
                             "last_counter": parsed.counter,
                             "consumed_nonces": nonces,
                         },
