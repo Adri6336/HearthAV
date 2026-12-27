@@ -122,7 +122,7 @@ _SYSTEMD_EXEC_RE = re.compile(
     r"|\b(?:environment|passenvironment)\s*=[^\n]*\b(?:LD_PRELOAD|LD_AUDIT|LD_LIBRARY_PATH|GCONV_PATH|PYTHONSTARTUP|PYTHONPATH|NODE_OPTIONS)\b"
 )
 _UDEV_EXEC_RE = re.compile(
-    r"(?i)\b(?:RUN(?:\{[^}]{1,32}\})?\s*\+=|PROGRAM\s*==?|IMPORT\{(?!builtin\})[^}]{1,32}\}\s*==?)"
+    r"(?i)\b(?:RUN(?:\{[^}]{1,32}\})?\s*\+=|PROGRAM\s*==?|IMPORT\{(?!builtin\})[^}]{1,32}\}\s*(?:\+=|==?))"
 )
 _APT_HOOK_RE = re.compile(r"(?i)(?:APT::Update::(?:Pre|Post)-Invoke|DPkg::(?:Pre|Post)-Invoke|(?:Pre|Post)-Invoke)")
 _SSH_FORCECMD_RE = re.compile(r"(?i)\bforcecommand\s+\S")

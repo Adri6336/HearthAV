@@ -338,6 +338,11 @@ class TestControllerAndUIV2(unittest.TestCase):
         self.assertIn("hearthboot-guardian", assemble_sh)
         self.assertIn("hearth-scan-worker", assemble_sh)
 
+    def test_rc27_combining_mark_interleaved_spoof_defanged(self):
+        spoof = "g\u0300u\u0301a\u0308r\u0300a\u0301n\u0308t\u0300e\u0301e\u0308d safe"
+        self.assertIn("[untrusted-claim]", reports.sanitize_untrusted_text(spoof))
+        self.assertEqual(reports.sanitize_untrusted_text("résumé_2026_clean.pdf"), "résumé_2026_clean.pdf")
+
 
 if __name__ == "__main__":
     unittest.main()

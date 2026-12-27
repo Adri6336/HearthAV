@@ -469,6 +469,21 @@ class TestWalkerPlannerCorpusAndHonesty(unittest.TestCase):
             })["detected"]
         )
 
+        # RC-26: udev IMPORT{program}+= append syntax.
+        self.assertTrue(
+            pipe.evaluate_artifact({
+                "layer": "L6",
+                "payload": {"path": "/etc/udev/rules.d/99-test.rules", "rule": 'ACTION=="add", IMPORT{program}+="/opt/.x/imp"'},
+            })["detected"]
+        )
+
+        # RC-27: single combining-mark interleaved spoof claim (benign accented name preserved).
+        self.assertIn(
+            "[untrusted-claim]",
+            pipe.sanitize_rescue_text("g\u0300u\u0301a\u0308r\u0300a\u0301n\u0308t\u0300e\u0301e\u0308d safe"),
+        )
+        self.assertEqual(pipe.sanitize_rescue_text("résumé_2026_clean.pdf"), "résumé_2026_clean.pdf")
+
 
 if __name__ == "__main__":
     unittest.main()

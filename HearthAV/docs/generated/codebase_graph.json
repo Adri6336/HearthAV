@@ -6615,7 +6615,7 @@
         "rescue_pipeline"
       ],
       "imports": [],
-      "loc": 386,
+      "loc": 389,
       "long_functions": [],
       "name": "offline_report",
       "path": "HearthAV/src/offline_rescue/offline_report.py",

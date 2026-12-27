@@ -68,13 +68,16 @@ _SPOOF_VERDICT_RE = re.compile(
 
 
 def defang_spoof_claims(value):
-    """Defang spoofed status/verdict claims in O(n) time, including NFKC fullwidth homoglyphs."""
+    """Defang spoofed status/verdict claims in O(n) time, including NFKC & combining-mark evasion."""
     if value.isascii():
         return _SPOOF_VERDICT_RE.sub("[untrusted-claim]", value)
     folded = unicodedata.normalize("NFKC", value)
-    if _SPOOF_VERDICT_RE.search(folded) is None:
-        return value
-    return _SPOOF_VERDICT_RE.sub("[untrusted-claim]", folded)
+    if _SPOOF_VERDICT_RE.search(folded) is not None:
+        return _SPOOF_VERDICT_RE.sub("[untrusted-claim]", folded)
+    stripped = "".join(ch for ch in unicodedata.normalize("NFD", folded) if unicodedata.category(ch) != "Mn")
+    if _SPOOF_VERDICT_RE.search(stripped) is not None:
+        return _SPOOF_VERDICT_RE.sub("[untrusted-claim]", stripped)
+    return value
 _CTRL_STRIP_TABLE = {
     **{cp: None for cp in range(0x00, 0x20)},
     0x7F: None,
