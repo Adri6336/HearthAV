@@ -277,7 +277,7 @@
   {
     "id": "H9",
     "cycle": "S8-C4",
-    "status": "TESTING",
+    "status": "REVISED",
     "owner_agent": "Blue-Team Hardening Engineer",
     "branch": "research/hearthsetup-v1",
     "title": "Blue-Team Root-Cause Remediation of All 16 Law 4 Red-Team Findings (RC-01..RC-16)",
@@ -305,7 +305,44 @@
       "steady_energy_reduction_vs_m1": 27024.09
     },
     "conclusion": "H9 committed and verified locally/KVM/Rust/BPF (M6=100.00%, 16/16 RCs closed); awaiting Round 2 Law 5 Independent Red-Team Audit.",
-    "updated_at": "2026-12-27 00:35:26 UTC",
-    "created_at": "2026-12-27 00:35:26 UTC"
+    "updated_at": "2026-12-27 00:51:58 UTC",
+    "created_at": "2026-12-27 00:35:26 UTC",
+    "commit_sha": "ba827d3",
+    "revert_cmd": "git revert --no-edit ba827d3",
+    "peer_review": "Law 5 Independent Read-Only Unseen Generalization Audit (Round 2, 24 brand-new SHA-256-disjoint KVM probes, 0 overlap vs 374 prior digests, 0 production files edited): REJECT (4/24 HELD, 20/24 BROKEN -> 19 new root causes RC-17..RC-35: 5 CRITICAL, 5 HIGH, 8 MEDIUM, 2 LOW)."
+  },
+  {
+    "id": "H10",
+    "cycle": "S8-C5",
+    "status": "TESTING",
+    "owner_agent": "Blue-Team Hardening Engineer",
+    "branch": "research/hearthsetup-v1",
+    "title": "Blue-Team Remediation of All 19 Round 2 Law 5 Findings (RC-17..RC-35 + RC-16 Bounds)",
+    "problem": "Round 2 Independent Law 5 Unseen Generalization Audit rejected H9 (ba827d3) with 20/24 broken probes exposing 19 new root causes (RC-17..RC-35) plus 1 minor RC-16 receipt range residual.",
+    "hypothesis": "Root-cause remediation across sock_kill.bpf.c + live.rs + service.rs (exact kernel ns BPF iter/task audit_task_starts, UID<1000 service allowlist excluding world-exec CLI tools, O_PATH (dev,ino) matching), self.bpf.c (lsm/inode_mkdir, inode_mknod, inode_removexattr), anchors.rs (0777 $HOME rejection, UPG 0775/0664 support, BTreeSet UID dedup, __pycache__ exclusion & priority sort), install-hearthav.sh (#!/bin/bash -p + builtin compgen/unset, unified PRIV_TOOL/run_as_root eliminating all 24 hardcoded sudo sites, zero-TOCTOU coproc hold-lock, root-owned /var/lib/hearthav-installer-seal/setup_selfprotect.py, marker-first rollback BLS with VFAT-safe fchown & /efi/loader/entries, full P1/P3 manifest/receipt/lease wiring), setup_selfprotect.py (strict __pycache__ rejection, UTF-8 safe constant-time compare, ASCII digit & receipt range checks), build-core.py (pinned CARGO_HOME/CARGO_NET_OFFLINE/CARGO_BUILD_JOBS & all 5 subprocs sanitized), setup_core.py (fail-closed _invoking_uid & verified HEARTH_RUN0_UID), setup_bootloader.py (POSIX GRUB escaped double-quote unescape/re-escape), setup_platform.py (run0->systemd-run symlink, headless pkexec discard, ASCII RHEL major, 256 power_supply scan), setup_plan.py (unified installer_tui_term sanitizer), and installer_tui.py (empty TERM non-interactive & grapheme-safe tail truncation) closes all 19 RCs + RC-16.",
+    "null_hypothesis": "H0: Remediating RC-17..RC-35 leaves residual bypasses, breaks tests, or fails Round 3 Law 5b unseen audit.",
+    "acceptance_criteria": "All 35 RCs (RC-01..RC-35) closed, KVM M6=100.00%, gen_docs --check EXIT 0, 164/164 Rust/BPF + 509/509 Python tests PASS, and Round 3 Law 5b Independent Read-Only Audit returns unconditional ACCEPT.",
+    "vm_evidence": {
+      "self_protection_escalation_pct": 100.0,
+      "transactional_lifecycle_safety_pct": 100.0,
+      "terminal_ux_compat_pct": 100.0,
+      "os_distro_compat_pct": 100.0,
+      "battery_energy_efficiency_pct": 100.0,
+      "benign_workflow_fpr_pct": 0.0,
+      "fuzz_latency_resilience_pct": 100.0,
+      "zero_regression_pct": 100.0,
+      "overall_setup_score_pct": 100.0,
+      "op_p50_ms": 0.0186,
+      "op_p99_ms": 1.3965,
+      "update_total_j": 10.935,
+      "update_energy_reduction_vs_m0": 742.3,
+      "tui_idle_wakeups_per_hr": 0,
+      "steady_selfprotect_j_hr": 0.01936,
+      "steady_idle_wakeups_per_hr": 0,
+      "steady_energy_reduction_vs_m1": 27024.09
+    },
+    "conclusion": "H10 committed and verified across KVM (M6=100.00%), Rust/Clang 18 eBPF (164/164 tests, 0 clippy/rustdoc warnings across all 24 workspace members), and Python (509/509 tests, gen_docs EXIT 0); launching Round 3 Law 5b Independent Read-Only Audit.",
+    "updated_at": "2026-12-27 01:16:53 UTC",
+    "created_at": "2026-12-27 01:16:53 UTC"
   }
 ]

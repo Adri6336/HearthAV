@@ -8,7 +8,7 @@ Static inventory of eBPF declarations, C `_Static_assert` sites, named Rust sock
 
 ## 1. eBPF Kernel Hook Surface
 
-**Hook distribution:** `?lsm` (3), `cgroup` (14), `cgroup_skb` (2), `fentry` (24), `iter` (5), `kprobe` (1), `kretprobe` (1), `lsm` (51), `sockops` (1), `tp_btf` (8), `xdp` (1)
+**Hook distribution:** `?lsm` (3), `cgroup` (14), `cgroup_skb` (2), `fentry` (24), `iter` (6), `kprobe` (1), `kretprobe` (1), `lsm` (55), `sockops` (1), `tp_btf` (8), `xdp` (1)
 
 | Section (`SEC(...)`) | Function | Source Location |
 | :--- | :--- | :--- |
@@ -83,14 +83,18 @@ Static inventory of eBPF declarations, C `_Static_assert` sites, named Rust sock
 | `lsm/path_link` | `guard_link` | [`HearthAV/core/bpf/self.bpf.c:120`](../../core/bpf/self.bpf.c#L120) |
 | `lsm/inode_create` | `guard_create` | [`HearthAV/core/bpf/self.bpf.c:126`](../../core/bpf/self.bpf.c#L126) |
 | `lsm/inode_symlink` | `guard_symlink` | [`HearthAV/core/bpf/self.bpf.c:132`](../../core/bpf/self.bpf.c#L132) |
-| `lsm/inode_setattr` | `guard_setattr3` | [`HearthAV/core/bpf/self.bpf.c:138`](../../core/bpf/self.bpf.c#L138) |
-| `lsm/inode_setattr` | `guard_setattr2` | [`HearthAV/core/bpf/self.bpf.c:144`](../../core/bpf/self.bpf.c#L144) |
-| `lsm/inode_setxattr` | `guard_setxattr6` | [`HearthAV/core/bpf/self.bpf.c:150`](../../core/bpf/self.bpf.c#L150) |
-| `lsm/inode_setxattr` | `guard_setxattr5` | [`HearthAV/core/bpf/self.bpf.c:155`](../../core/bpf/self.bpf.c#L155) |
-| `lsm/bpf` | `guard_bpf4` | [`HearthAV/core/bpf/self.bpf.c:161`](../../core/bpf/self.bpf.c#L161) |
-| `lsm/bpf` | `guard_bpf3` | [`HearthAV/core/bpf/self.bpf.c:166`](../../core/bpf/self.bpf.c#L166) |
-| `lsm/task_kill` | `guard_signal` | [`HearthAV/core/bpf/self.bpf.c:172`](../../core/bpf/self.bpf.c#L172) |
-| `lsm/ptrace_access_check` | `guard_trace` | [`HearthAV/core/bpf/self.bpf.c:179`](../../core/bpf/self.bpf.c#L179) |
+| `lsm/inode_mkdir` | `guard_mkdir3` | [`HearthAV/core/bpf/self.bpf.c:138`](../../core/bpf/self.bpf.c#L138) |
+| `lsm/inode_mknod` | `guard_mknod4` | [`HearthAV/core/bpf/self.bpf.c:144`](../../core/bpf/self.bpf.c#L144) |
+| `lsm/inode_setattr` | `guard_setattr3` | [`HearthAV/core/bpf/self.bpf.c:150`](../../core/bpf/self.bpf.c#L150) |
+| `lsm/inode_setattr` | `guard_setattr2` | [`HearthAV/core/bpf/self.bpf.c:156`](../../core/bpf/self.bpf.c#L156) |
+| `lsm/inode_setxattr` | `guard_setxattr6` | [`HearthAV/core/bpf/self.bpf.c:162`](../../core/bpf/self.bpf.c#L162) |
+| `lsm/inode_setxattr` | `guard_setxattr5` | [`HearthAV/core/bpf/self.bpf.c:167`](../../core/bpf/self.bpf.c#L167) |
+| `lsm/inode_removexattr` | `guard_removexattr3` | [`HearthAV/core/bpf/self.bpf.c:172`](../../core/bpf/self.bpf.c#L172) |
+| `lsm/inode_removexattr` | `guard_removexattr2` | [`HearthAV/core/bpf/self.bpf.c:177`](../../core/bpf/self.bpf.c#L177) |
+| `lsm/bpf` | `guard_bpf4` | [`HearthAV/core/bpf/self.bpf.c:183`](../../core/bpf/self.bpf.c#L183) |
+| `lsm/bpf` | `guard_bpf3` | [`HearthAV/core/bpf/self.bpf.c:188`](../../core/bpf/self.bpf.c#L188) |
+| `lsm/task_kill` | `guard_signal` | [`HearthAV/core/bpf/self.bpf.c:194`](../../core/bpf/self.bpf.c#L194) |
+| `lsm/ptrace_access_check` | `guard_trace` | [`HearthAV/core/bpf/self.bpf.c:201`](../../core/bpf/self.bpf.c#L201) |
 | `tp_btf/sched_process_fork` | `on_fork` | [`HearthAV/core/bpf/sensor.bpf.c:534`](../../core/bpf/sensor.bpf.c#L534) |
 | `tp_btf/sched_process_exec` | `on_exec` | [`HearthAV/core/bpf/sensor.bpf.c:551`](../../core/bpf/sensor.bpf.c#L551) |
 | `tp_btf/sched_process_exit` | `on_exit_group` | [`HearthAV/core/bpf/sensor.bpf.c:584`](../../core/bpf/sensor.bpf.c#L584) |
@@ -108,10 +112,11 @@ Static inventory of eBPF declarations, C `_Static_assert` sites, named Rust sock
 | `fentry/kernel_clone` | `on_clone` | [`HearthAV/core/bpf/sensor.bpf.c:838`](../../core/bpf/sensor.bpf.c#L838) |
 | `tp_btf/sys_enter` | `on_syscall` | [`HearthAV/core/bpf/sensor.bpf.c:883`](../../core/bpf/sensor.bpf.c#L883) |
 | `iter/task` | `audit_tasks` | [`HearthAV/core/bpf/sock_kill.bpf.c:14`](../../core/bpf/sock_kill.bpf.c#L14) |
-| `iter/task` | `hw_verify_task` | [`HearthAV/core/bpf/sock_kill.bpf.c:28`](../../core/bpf/sock_kill.bpf.c#L28) |
-| `iter/bpf_prog` | `audit_progs` | [`HearthAV/core/bpf/sock_kill.bpf.c:47`](../../core/bpf/sock_kill.bpf.c#L47) |
-| `iter/tcp` | `close_tcp` | [`HearthAV/core/bpf/sock_kill.bpf.c:83`](../../core/bpf/sock_kill.bpf.c#L83) |
-| `iter/udp` | `close_udp` | [`HearthAV/core/bpf/sock_kill.bpf.c:87`](../../core/bpf/sock_kill.bpf.c#L87) |
+| `iter/task` | `audit_task_starts` | [`HearthAV/core/bpf/sock_kill.bpf.c:25`](../../core/bpf/sock_kill.bpf.c#L25) |
+| `iter/task` | `hw_verify_task` | [`HearthAV/core/bpf/sock_kill.bpf.c:46`](../../core/bpf/sock_kill.bpf.c#L46) |
+| `iter/bpf_prog` | `audit_progs` | [`HearthAV/core/bpf/sock_kill.bpf.c:65`](../../core/bpf/sock_kill.bpf.c#L65) |
+| `iter/tcp` | `close_tcp` | [`HearthAV/core/bpf/sock_kill.bpf.c:101`](../../core/bpf/sock_kill.bpf.c#L101) |
+| `iter/udp` | `close_udp` | [`HearthAV/core/bpf/sock_kill.bpf.c:105`](../../core/bpf/sock_kill.bpf.c#L105) |
 | `lsm/mmap_file` | `wall_mmap` | [`HearthAV/core/bpf/wall_identity.bpf.c:20`](../../core/bpf/wall_identity.bpf.c#L20) |
 | `lsm/file_mprotect` | `wall_mprotect` | [`HearthAV/core/bpf/wall_identity.bpf.c:32`](../../core/bpf/wall_identity.bpf.c#L32) |
 | `lsm/task_fix_setuid` | `wall_setuid` | [`HearthAV/core/bpf/wall_identity.bpf.c:40`](../../core/bpf/wall_identity.bpf.c#L40) |
@@ -196,7 +201,7 @@ Static inventory of eBPF declarations, C `_Static_assert` sites, named Rust sock
 | `protected_bpf_objs (CONFIG: struct protected_key, __u32, 512)` | [`HearthAV/core/bpf/self.bpf.c:11`](../../core/bpf/self.bpf.c#L11) |
 | `protected_disk (CONFIG: struct anchor, __u32, 512)` | [`HearthAV/core/bpf/self.bpf.c:12`](../../core/bpf/self.bpf.c#L12) |
 | `protected_pids (CONFIG: __u32, __u64, 32)` | [`HearthAV/core/bpf/self.bpf.c:13`](../../core/bpf/self.bpf.c#L13) |
-| `sweep_target (STATE: __u64)` | [`HearthAV/core/bpf/sock_kill.bpf.c:57`](../../core/bpf/sock_kill.bpf.c#L57) |
+| `sweep_target (STATE: __u64)` | [`HearthAV/core/bpf/sock_kill.bpf.c:75`](../../core/bpf/sock_kill.bpf.c#L75) |
 | `hw_empty` | [`HearthAV/core/bpf/wall_xdp.bpf.c:24`](../../core/bpf/wall_xdp.bpf.c#L24) |
 | `hw_neighbors` | [`HearthAV/core/bpf/wall_xdp.bpf.c:30`](../../core/bpf/wall_xdp.bpf.c#L30) |
 | `hw_xdp_events (RING: 1)` | [`HearthAV/core/bpf/wall_xdp.bpf.c:32`](../../core/bpf/wall_xdp.bpf.c#L32) |
@@ -231,7 +236,8 @@ Changes to these structs must remain binary-compatible across kernel eBPF (`core
 | `HearthWall sample ABI` | `sizeof(struct hw_header) == 128 && __builtin_offsetof(struct hw_header,remote) == 72 && __builtin_offsetof(struct hw_header,seq) == 112 && __builtin_offsetof(struct hw_header,captured) == 120` | [`HearthAV/core/bpf/include/wall.h:75`](../../core/bpf/include/wall.h#L75) |
 | `HearthWall XDP v2 ABI` | `sizeof(struct hw_addr) == 20 && sizeof(struct hw_ban) == 16 && sizeof(struct hw_port_key) == 4 && sizeof(struct hw_mirage_cfg) == 24 && sizeof(struct hw_mirage_peer) == 32 && sizeof(struct hw_xdp_event) == 200 && __builtin_offsetof(struct hw_xdp_event, payload) == 72` | [`HearthAV/core/bpf/include/wall.h:149`](../../core/bpf/include/wall.h#L149) |
 | `HearthWall flow ABI` | `sizeof(struct hw_peer) == 32 && sizeof(struct hw_flow) == 88 && __builtin_offsetof(struct hw_flow,owner_start) == 72` | [`HearthAV/core/bpf/include/wall.h:173`](../../core/bpf/include/wall.h#L173) |
-| `HearthWall task ABI` | `sizeof(struct hw_task_record) == 24` | [`HearthAV/core/bpf/sock_kill.bpf.c:27`](../../core/bpf/sock_kill.bpf.c#L27) |
+| `sibling task record ABI` | `sizeof(struct sibling_task_rec) == 16` | [`HearthAV/core/bpf/sock_kill.bpf.c:24`](../../core/bpf/sock_kill.bpf.c#L24) |
+| `HearthWall task ABI` | `sizeof(struct hw_task_record) == 24` | [`HearthAV/core/bpf/sock_kill.bpf.c:45`](../../core/bpf/sock_kill.bpf.c#L45) |
 | `HearthWall neighbor ABI` | `sizeof(struct hw_neighbor) == 24 && sizeof(struct hw_link_addr) == 8` | [`HearthAV/core/bpf/wall_xdp.bpf.c:16`](../../core/bpf/wall_xdp.bpf.c#L16) |
 | `hs_atlas_header wire ABI must be 64 bytes` | `sizeof(struct hs_atlas_header) == 64U` | [`HearthAV/native/hearthshell/hs_atlas.h:139`](../../native/hearthshell/hs_atlas.h#L139) |
 | `hs_atlas_cmd_rec wire ABI must be 32 bytes` | `sizeof(struct hs_atlas_cmd_rec) == 32U` | [`HearthAV/native/hearthshell/hs_atlas.h:140`](../../native/hearthshell/hs_atlas.h#L140) |
@@ -262,11 +268,11 @@ Named `hearth-ipc` listeners and `ipc::connect` call sites in workspace sources,
 | Endpoint | Listener | Rust clients |
 | :--- | :--- | :--- |
 | `alerts` | [hearth-ipc L75](../../core/crates/hearth-ipc/src/lib.rs#L75) | [hearth-ctl L128](../../core/bins/hearth-ctl/src/main.rs#L128) |
-| `alerts-v2` | [hearthd L1136](../../core/bins/hearthd/src/service.rs#L1136) | [hearth-ctl L125](../../core/bins/hearth-ctl/src/main.rs#L125) |
-| `alerts-v3` | [hearthd L1137](../../core/bins/hearthd/src/service.rs#L1137) | [hearth-ctl L118](../../core/bins/hearth-ctl/src/main.rs#L118) |
-| `apps` | [hearthd L1139](../../core/bins/hearthd/src/service.rs#L1139) | [hearth-ctl L204](../../core/bins/hearth-ctl/src/main.rs#L204) |
-| `control` | [hearthd L1338](../../core/bins/hearthd/src/service.rs#L1338) | [hearth-ctl L50](../../core/bins/hearth-ctl/src/main.rs#L50), [hearth-contain L213](../../core/crates/hearth-contain/src/job.rs#L213) |
-| `feed` | [hearthd L1347](../../core/bins/hearthd/src/service.rs#L1347) | [hearth-feedd L49](../../core/bins/hearth-feedd/src/main.rs#L49) |
+| `alerts-v2` | [hearthd L1148](../../core/bins/hearthd/src/service.rs#L1148) | [hearth-ctl L125](../../core/bins/hearth-ctl/src/main.rs#L125) |
+| `alerts-v3` | [hearthd L1149](../../core/bins/hearthd/src/service.rs#L1149) | [hearth-ctl L118](../../core/bins/hearth-ctl/src/main.rs#L118) |
+| `apps` | [hearthd L1151](../../core/bins/hearthd/src/service.rs#L1151) | [hearth-ctl L204](../../core/bins/hearth-ctl/src/main.rs#L204) |
+| `control` | [hearthd L1350](../../core/bins/hearthd/src/service.rs#L1350) | [hearth-ctl L50](../../core/bins/hearth-ctl/src/main.rs#L50), [hearth-contain L213](../../core/crates/hearth-contain/src/job.rs#L213) |
+| `feed` | [hearthd L1359](../../core/bins/hearthd/src/service.rs#L1359) | [hearth-feedd L49](../../core/bins/hearth-feedd/src/main.rs#L49) |
 | `gate` | [hearthd L259](../../core/bins/hearthd/src/gate.rs#L259) | [hearthd L604](../../core/bins/hearthd/src/gate.rs#L604) |
 
 ## 5. Python `ctypes` / `CDLL` Native FFI Bridges

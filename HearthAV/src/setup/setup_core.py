@@ -363,10 +363,11 @@ _BPF_PROGRAMS = frozenset("""
     on_old_setattr on_open on_path_rename on_path_truncate on_path_unlink on_sendmsg on_setattr on_syscall
     hearth_exec hearth_file_truncate hearth_link hearth_mmap hearth_move_mount hearth_mprotect hearth_open
     hearth_ptrace hearth_rename hearth_rmdir hearth_sb_mount hearth_truncate hearth_unlink
-    guard_bpf3 guard_bpf4 guard_create guard_file_truncate guard_link guard_map guard_open guard_rename
-    guard_rmdir guard_signal guard_symlink guard_trace guard_truncate guard_unlink
+    guard_bpf3 guard_bpf4 guard_create guard_file_truncate guard_link guard_map guard_mkdir3 guard_mknod4
+    guard_open guard_removexattr2 guard_removexattr3 guard_rename guard_rmdir guard_setattr2 guard_setattr3
+    guard_setxattr5 guard_setxattr6 guard_signal guard_symlink guard_trace guard_truncate guard_unlink
     wall_connect wall_create wall_egress wall_ingress wall_mmap wall_mprotect wall_receive wall_send
-    wall_setuid wall_sockops wall_xdp check_bind check_connect check_send audit_progs audit_tasks
+    wall_setuid wall_sockops wall_xdp check_bind check_connect check_send audit_progs audit_tasks audit_task_starts
     close_tcp close_udp cg_bind4 cg_bind6 cg_connect4 cg_connect6 cg_sendmsg4 cg_sendmsg6
     dns_connect4 dns_connect6 dns_peer4 dns_peer6 dns_recvmsg4 dns_recvmsg6
     dns_sendmsg4 dns_sendmsg6 hw_verify_task udp_packet udp_session udp_verdict
@@ -1005,29 +1006,58 @@ def _invoking_uid(env=None):
     """Resolve invoking non-root caller UID across pkexec, sudo, doas, and systemd run0."""
     source = os.environ if env is None else env
     for key in ("PKEXEC_UID", "SUDO_UID"):
-        raw = source.get(key)
-        if raw is not None and str(raw).isdigit():
-            val = int(str(raw))
-            if val > 0:
-                return val
-    # OpenDoas sets DOAS_USER (never DOAS_UID); resolve strictly via local passwd database.
-    doas_user = source.get("DOAS_USER")
-    if isinstance(doas_user, str) and doas_user and doas_user != "root":
-        try:
-            acc = pwd.getpwnam(doas_user)
-            if acc.pw_uid > 0:
-                return acc.pw_uid
-        except KeyError:
+        if key in source:
+            raw = source.get(key)
+            s = str(raw).strip() if raw is not None else ""
+            if s.isascii() and s.isdigit():
+                val = int(s)
+                if 0 < val < 4294967295:
+                    return val
+            # Fail closed when PKEXEC_UID or SUDO_UID is explicitly present ("0" or invalid):
+            # never fall through to DOAS_USER or run0!
             return -1
-    # systemd run0 may propagate caller UID via HEARTH_RUN0_UID only when verified against /proc/self/loginuid.
-    try:
-        loginuid_raw = Path("/proc/self/loginuid").read_text(encoding="ascii").strip()
-        if loginuid_raw.isdigit():
-            loginuid = int(loginuid_raw)
-            if 0 < loginuid < 4294967295 and source.get("SYSTEMD_EXEC_PID"):
-                return loginuid
-    except OSError:
-        pass
+    # OpenDoas sets DOAS_USER (never DOAS_UID); resolve strictly via local passwd database.
+    if "DOAS_USER" in source:
+        doas_user = source.get("DOAS_USER")
+        if isinstance(doas_user, str) and doas_user and doas_user != "root":
+            try:
+                acc = pwd.getpwnam(doas_user)
+                if 0 < acc.pw_uid < 4294967295:
+                    return acc.pw_uid
+            except KeyError:
+                return -1
+        return -1
+    # systemd run0: accept HEARTH_RUN0_UID only when verified against /proc/self/loginuid
+    # (when set) or a genuine systemd transient run0 service invocation (INVOCATION_ID + pid1/cgroup).
+    run0_raw = source.get("HEARTH_RUN0_UID")
+    if isinstance(run0_raw, str):
+        s = run0_raw.strip()
+        if not (s.isascii() and s.isdigit()):
+            return -1
+        val = int(s)
+        if not (0 < val < 4294967295):
+            return -1
+        loginuid = None
+        try:
+            lr = Path("/proc/self/loginuid").read_text(encoding="ascii").strip()
+            if lr.isascii() and lr.isdigit():
+                loginuid = int(lr)
+        except OSError:
+            pass
+        if loginuid is not None and 0 < loginuid < 4294967295:
+            return val if val == loginuid else -1
+        # Transient systemd run0 services often have unset loginuid (4294967295);
+        # require an authentic systemd invocation ID + transient run0 cgroup or PID-1 parent.
+        inv_id = str(source.get("INVOCATION_ID") or "")
+        if re.fullmatch(r"[0-9a-f]{32}", inv_id) and source.get("SYSTEMD_EXEC_PID"):
+            in_run0_cgroup = False
+            try:
+                cg = Path("/proc/self/cgroup").read_text(encoding="utf-8", errors="ignore")
+                in_run0_cgroup = ("run-p" in cg) or ("run0" in cg) or ("systemd-run" in cg)
+            except OSError:
+                pass
+            if os.getppid() == 1 or in_run0_cgroup:
+                return val
     return -1
 
 

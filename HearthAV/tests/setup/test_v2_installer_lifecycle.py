@@ -336,7 +336,7 @@ class TestV2002AndV2006BootloaderAndPostReboot(unittest.TestCase):
         script = (REPO / "install-hearthav.sh").read_text(encoding="utf-8")
         # Core build runs before enable_bpf_lsm_boot in installation flow
         self.assertIn("CORE_BUILT=1", script)
-        self.assertIn("sudo -n test -f /boot/grub2/grub.cfg", script)
+        self.assertIn("run_as_root test -f /boot/grub2/grub.cfg", script)
         self.assertIn("--update-bls-cmdline", script)
         self.assertIn("PREEXISTING", script)
         self.assertIn("/etc/kernel/cmdline", script)

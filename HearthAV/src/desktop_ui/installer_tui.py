@@ -185,7 +185,26 @@ def _truncate(text, limit, *, tail=False):
     if limit <= 3:
         return _prefix(text, limit)
     if tail:
-        return "..." + _prefix(text[::-1], limit - 3)[::-1]
+        # Keep complete base+combining clusters from the end so "..." never inherits an orphan Mn/Me mark.
+        rem = limit - 3
+        clusters = []
+        for ch in text:
+            if clusters and unicodedata.category(ch) in ("Mn", "Me"):
+                clusters[-1] += ch
+            else:
+                clusters.append(ch)
+        kept = []
+        used = 0
+        for cl in reversed(clusters):
+            w = _cells(cl)
+            if used + w > rem:
+                break
+            kept.append(cl)
+            used += w
+        suffix = "".join(reversed(kept))
+        while suffix and unicodedata.category(suffix[0]) in ("Mn", "Me"):
+            suffix = suffix[1:]
+        return "..." + suffix
     return _prefix(text, limit - 3) + "..."
 
 
@@ -544,7 +563,7 @@ def _sanitize_activity_line(raw):
 
 
 def _interactive():
-    return sys.stdout.isatty() and os.environ.get("TERM") != "dumb"
+    return bool(sys.stdout.isatty() and (os.environ.get("TERM") or "").strip().lower() not in ("", "dumb"))
 
 
 def _term_size():

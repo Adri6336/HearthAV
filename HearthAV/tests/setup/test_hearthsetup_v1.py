@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
 
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _paths  # noqa: F401
 
@@ -18,6 +22,7 @@ import installer_tui_term as term  # noqa: E402
 import setup_bootloader  # noqa: E402
 import setup_platform  # noqa: E402
 import setup_selfprotect as sp  # noqa: E402
+setup_selfprotect = sp
 
 
 class TestHearthSetupSelfProtect(unittest.TestCase):
@@ -271,6 +276,189 @@ class TestHearthSetupTerminalAndPlatform(unittest.TestCase):
         self.assertEqual(parsed_c["ID"], "ubuntu")
         self.assertFalse(setup_platform.detect_platform({"ID": "rhel", "VERSION_ID": "not-a-number"}).supported)
         self.assertEqual(setup_platform.select_privilege_tool(["pkexec"], prefer_graphical=False, has_display=False), "none")
+
+    def test_h10_law5_redteam_regressions_rc17_to_rc35(self):
+        """Permanent regression tests for Law 5 Red-Team root causes RC-17..RC-35 and RC-16 bounds."""
+        import importlib.util
+        import py_compile
+        import struct
+        import unicodedata
+        import setup_core
+        import setup_plan
+
+        # RC-21: #!/bin/bash -p + builtin compgen/unset defeat exported compgen/unset hijack and BASH_ENV.
+        install_sh = ROOT.parent / "install-hearthav.sh"
+        sh_text = install_sh.read_text(encoding="utf-8")
+        self.assertEqual(sh_text.splitlines()[0], "#!/bin/bash -p")
+        self.assertIn("builtin compgen", sh_text)
+        self.assertIn("builtin unset", sh_text)
+
+        # RC-22: Zero hardcoded /usr/bin/sudo outside the PRIV_TOOL abstraction block (detect/run_as_root/revoke/keepalive).
+        sudo_lines = [
+            (i, ln) for i, ln in enumerate(sh_text.splitlines(), start=1)
+            if not ln.lstrip().startswith("#") and "/usr/bin/sudo" in ln
+        ]
+        self.assertTrue(sudo_lines)
+        self.assertLessEqual(max(i for i, _ in sudo_lines) - min(i for i, _ in sudo_lines), 60)
+
+        # RC-23: Zero-TOCTOU coprocess lock holds exclusive flock across invocations and blocks concurrent caller.
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            os.chmod(tdir, 0o700)
+            lock_path = tdir / "hearthav-installer.lock"
+            p1 = subprocess.Popen(
+                [sys.executable, "-IB", str(ROOT / "src/setup/setup_selfprotect.py"), "hold-lock", "--lock", str(lock_path)],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            )
+            try:
+                self.assertEqual(p1.stdout.readline().strip(), "OK")
+                r2 = subprocess.run(
+                    [sys.executable, "-IB", str(ROOT / "src/setup/setup_selfprotect.py"), "hold-lock", "--lock", str(lock_path)],
+                    input="", capture_output=True, text=True, timeout=10,
+                )
+                self.assertEqual(r2.returncode, 10)
+                self.assertEqual(r2.stdout.strip(), "BUSY")
+            finally:
+                for stream in (p1.stdin, p1.stdout, p1.stderr):
+                    if stream:
+                        stream.close()
+                p1.wait(timeout=10)
+
+        # RC-24: Never copy setup_selfprotect.py into $APP_DIR; install under root-owned $SEAL_DIR.
+        self.assertNotIn('local installed_sp="$APP_DIR/setup_selfprotect.py"', sh_text)
+        self.assertIn('local installed_sp="$SEAL_DIR/setup_selfprotect.py"', sh_text)
+        self.assertIn("install_root_selfprotect_helper", sh_text)
+
+        # RC-25: verify_runtime_manifest rejects __pycache__ trojanized .pyc, rogue .py, and symlinks.
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp) / "app"
+            app.mkdir(mode=0o700)
+            mod = app / "safe_mod.py"
+            mod.write_text("VALUE = 'CLEAN'\n", encoding="utf-8")
+            mod.chmod(0o644)
+            manifest = setup_selfprotect.build_protected_runtime_manifest(app, [mod])
+            self.assertTrue(setup_selfprotect.verify_runtime_manifest(app, manifest, expected_manifest_sha256=manifest["manifest_sha256"]))
+            pc = app / "__pycache__"
+            pc.mkdir(mode=0o700)
+            pyc = pc / f"safe_mod.{sys.implementation.cache_tag}.pyc"
+            evil_src = Path(tmp) / "evil.py"
+            evil_src.write_text("VALUE = 'TROJAN'\n", encoding="utf-8")
+            py_compile.compile(str(evil_src), cfile=str(pyc), doraise=True)
+            st_m = mod.stat()
+            raw_pyc = bytearray(pyc.read_bytes())
+            struct.pack_into("<III", raw_pyc, 4, 0, int(st_m.st_mtime) & 0xFFFFFFFF, st_m.st_size & 0xFFFFFFFF)
+            pyc.write_bytes(bytes(raw_pyc))
+            self.assertFalse(setup_selfprotect.verify_runtime_manifest(app, manifest, expected_manifest_sha256=manifest["manifest_sha256"]))
+
+        # RC-26 & RC-16 bounds: Unicode digits, surrogates, non-ASCII challenges, and negative receipt bounds fail closed.
+        clean_env = setup_selfprotect.sanitize_environment({"CARGO_BUILD_JOBS": "\u00b2", "PATH": "/usr/bin"})
+        self.assertNotIn("CARGO_BUILD_JOBS", clean_env)
+        clean_ar = setup_selfprotect.sanitize_environment({"CARGO_BUILD_JOBS": "\u0663", "PATH": "/usr/bin"})
+        self.assertNotIn("CARGO_BUILD_JOBS", clean_ar)
+        dec_surr = setup_selfprotect.authorize_destructive_lifecycle(
+            action="purge", auto_yes=True, interactive_tty=False,
+            env={"HEARTH_OWNER_AUTH_TOKEN": "\udc80" * 20}, armed_tier=3, expected_token_sha256="a" * 64,
+        )
+        self.assertFalse(dec_surr.allowed)
+        dec_nbsp = setup_selfprotect.authorize_destructive_lifecycle(
+            action="purge", auto_yes=False, interactive_tty=True, env={}, armed_tier=3,
+            challenge_token="HEARTH-ABCD", challenge_response="PURGE\u00a0HEARTH-ABCD",
+        )
+        self.assertFalse(dec_nbsp.allowed)
+        bad_rec = {
+            "schema_version": 1, "generation": -5, "uid": -1, "protection_tier": 99,
+            "app_files": [], "state_paths": [], "purge_only_paths": [],
+        }
+        bad_rec["receipt_sha256"] = hashlib.sha256(
+            json.dumps(bad_rec, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
+        self.assertFalse(setup_selfprotect.verify_generation_receipt(bad_rec))
+
+        # RC-27: build-core.py pins CARGO_NET_OFFLINE=true, validates CARGO_BUILD_JOBS, rejects arbitrary CARGO_HOME, sanitizes all subprocs.
+        bc_path = ROOT / "packaging/build-core.py"
+        spec = importlib.util.spec_from_file_location("build_core_h10_test", bc_path)
+        bc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bc)
+        probe_base = Path.home() if os.access(Path.home(), os.W_OK) else ROOT.parent
+        home_probe = probe_base / f".hearth-h10-test-{os.getpid()}"
+        try:
+            home_probe.mkdir(mode=0o700, exist_ok=True)
+            evil_ch = home_probe / "evil_cargo"
+            evil_ch.mkdir(mode=0o700)
+            (evil_ch / "config.toml").write_text('[build]\nrustc-wrapper = "/tmp/pwn.sh"\n', encoding="utf-8")
+            env_out = bc._sanitized_cargo_env({
+                "PATH": "/usr/bin:/bin",
+                "CARGO_HOME": str(evil_ch),
+                "CARGO_BUILD_JOBS": "--malicious-flag",
+                "CARGO_NET_OFFLINE": "false",
+            })
+            self.assertNotIn("CARGO_HOME", env_out)
+            self.assertNotIn("CARGO_BUILD_JOBS", env_out)
+            self.assertEqual(env_out["CARGO_NET_OFFLINE"], "true")
+            upg_parent = home_probe / "upg_0775"
+            upg_parent.mkdir(mode=0o775)
+            upg_parent.chmod(0o775)
+            self.assertIsNotNone(bc._verified_cargo_cache(upg_parent / "cargo-target"))
+        finally:
+            shutil.rmtree(home_probe, ignore_errors=True)
+
+        # RC-28: setup_core._invoking_uid() Unicode-safe, no SUDO_UID=0 fallthrough, no bare SYSTEMD_EXEC_PID trust.
+        self.assertEqual(setup_core._invoking_uid({"SUDO_UID": "\u00b2"}), -1)
+        self.assertEqual(setup_core._invoking_uid({"SYSTEMD_EXEC_PID": "99999"}), -1)
+        self.assertEqual(setup_core._invoking_uid({"SUDO_UID": "0", "DOAS_USER": "nobody"}), -1)
+        self.assertEqual(setup_core._invoking_uid({"PKEXEC_UID": "1000"}), 1000)
+
+        # RC-29 & RC-30: GRUB shell-escaped double quotes edit in-place without duplicate lsm=; BLS checks /efi/loader/entries & marker-first rollback.
+        grub_esc = 'GRUB_CMDLINE_LINUX_DEFAULT="quiet foo=\\"bar\\" lsm=lockdown,yama"\n'
+        st_g, upd_g, state_g, _ = setup_bootloader._edit_grub_bpf_lsm(grub_esc, "lockdown,yama,apparmor,bpf")
+        self.assertEqual(st_g, "UPDATED")
+        self.assertEqual(len(re.findall(r"lsm=[a-z0-9_,]+", upd_g)), 1)
+        self.assertIn("lsm=lockdown,yama,bpf", upd_g)
+        st_g2, _, _, _ = setup_bootloader._edit_grub_bpf_lsm(upd_g, "lockdown,yama,apparmor,bpf")
+        self.assertEqual(st_g2, "ALREADY")
+        rev_ok, rev_g, _ = setup_bootloader._revert_grub_bpf_lsm(upd_g, state_g)
+        self.assertTrue(rev_ok)
+        self.assertEqual(rev_g, grub_esc)
+        self.assertIn("/efi/loader/entries", sh_text)
+        self.assertIn("marker.parent.mkdir(parents=True, exist_ok=True)", sh_text)
+
+        # RC-31 & RC-32: headless prefer_graphical never returns pkexec, RHEL Unicode VERSION_ID safe, >32 Device power_supply entries still find BAT0.
+        self.assertEqual(setup_platform.select_privilege_tool(["pkexec", "sudo"], prefer_graphical=True, has_display=False), "sudo")
+        self.assertFalse(setup_platform.detect_platform({"ID": "rhel", "VERSION_ID": "\u00b2"}).supported)
+        sq = setup_platform.parse_os_release_text("ID='ubuntu'\nPRETTY_NAME='Ubuntu \\'Test\\''\n")
+        self.assertEqual(sq["PRETTY_NAME"], "Ubuntu 'Test'")
+        with tempfile.TemporaryDirectory() as tmp:
+            ps = Path(tmp)
+            for i in range(36):
+                d = ps / f"aaa_hid_{i:02d}"
+                d.mkdir()
+                (d / "type").write_text("Battery\n")
+                (d / "scope").write_text("Device\n")
+                (d / "capacity").write_text("50\n")
+            bat = ps / "zzz_BAT0"
+            bat.mkdir()
+            (bat / "type").write_text("Battery\n")
+            (bat / "status").write_text("Discharging\n")
+            (bat / "capacity").write_text("10\n")
+            st_b = setup_platform.read_power_supply_state(ps)
+            self.assertTrue(st_b["has_battery"])
+            self.assertFalse(st_b["on_ac"])
+
+        # RC-33 & RC-34: setup_plan._safe_log_line unified with installer_tui_term; tail truncation never orphans Mn/Me marks.
+        self.assertEqual(setup_plan._safe_log_line("ok\x1b(Bdone"), "okdone")
+        self.assertEqual(setup_plan._safe_log_line("ok\x1b#8done"), "okdone")
+        self.assertLessEqual(setup_plan._safe_log_line("A" + "\u0301" * 350 + "Z").count("\u0301"), 2)
+        self.assertEqual(setup_plan._safe_log_line("safe\U000e0001\U000e0041\u034ftext"), "safetext")
+        t_tail = installer_tui._truncate("a\u0301b\u0301c\u0301d\u0301e\u0301f\u0301g\u0301h\u0301", 6, tail=True)
+        self.assertFalse(len(t_tail) > 3 and unicodedata.category(t_tail[3]) in ("Mn", "Me"))
+
+        # RC-35: All 6 P1/P3 lifecycle & integrity APIs wired into install-hearthav.sh.
+        for api in (
+            "build_protected_runtime_manifest", "verify_runtime_manifest",
+            "build_generation_receipt", "execute_receipt_removal",
+            "issue_maintenance_lease", "validate_maintenance_lease",
+        ):
+            self.assertIn(api, sh_text, f"Missing production wiring for {api}")
 
 
 if __name__ == "__main__":

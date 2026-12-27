@@ -37,7 +37,11 @@ struct Anchor {
 impl Anchor {
     fn checked(dir: File, uid: u32) -> Result<Self> {
         let st = dir.metadata()?;
-        if !st.is_dir() || st.uid() != uid || (uid == 0 && st.mode() & 0o022 != 0) {
+        if !st.is_dir()
+            || st.uid() != uid
+            || (st.mode() & 0o002 != 0)
+            || (uid == 0 && st.mode() & 0o022 != 0)
+        {
             return Err(bad("untrusted anchor directory"));
         }
         let id = super::live::identity(st.dev(), st.ino())?;
@@ -95,15 +99,52 @@ impl Anchor {
     }
 }
 
+fn primary_gid_for(passwd: &str, uid: u32) -> Option<u32> {
+    let mut gid = None;
+    for row in passwd.lines() {
+        let mut fields = row.split(':');
+        if fields.nth(2).and_then(|v| v.parse::<u32>().ok()) != Some(uid) {
+            continue;
+        }
+        let g = fields.next().and_then(|v| v.parse::<u32>().ok())?;
+        if gid.is_some() {
+            return None;
+        }
+        gid = Some(g);
+    }
+    gid.or_else(|| {
+        nix::unistd::User::from_uid(nix::unistd::Uid::from_raw(uid))
+            .ok()
+            .flatten()
+            .map(|u| u.gid.as_raw())
+    })
+}
+
+fn user_mode_safe(mode: u32, expected_uid: u32, file_gid: u32, primary_gid: Option<u32>) -> bool {
+    if mode & 0o002 != 0 {
+        return false;
+    }
+    if expected_uid == 0 {
+        return mode & 0o022 == 0;
+    }
+    // Permit standard User Private Group (UPG, umask 0002 -> 0775/0664) only when
+    // the file's group matches the account's own primary GID; block shared-group write.
+    (mode & 0o020 == 0) || primary_gid == Some(file_gid)
+}
+
 fn save_guarded_file(
     ids: &mut Vec<[u8; 16]>,
     pins: &mut Vec<File>,
     file: File,
     expected_uid: u32,
+    primary_gid: Option<u32>,
     limit: usize,
 ) -> Result<bool> {
     let st = file.metadata()?;
-    if st.uid() != expected_uid || st.mode() & 0o022 != 0 || (!st.is_dir() && !st.is_file()) {
+    if st.uid() != expected_uid
+        || !user_mode_safe(st.mode(), expected_uid, st.gid(), primary_gid)
+        || (!st.is_dir() && !st.is_file())
+    {
         return Err(bad("untrusted protected deployment object"));
     }
     let ident = super::live::identity(st.dev(), st.ino())?;
@@ -118,9 +159,20 @@ fn save_guarded_file(
     Ok(true)
 }
 
+fn desktop_entry_priority(name: &str) -> u8 {
+    if matches!(name, "hearthav" | "hearth-engine" | "hearth-shield" | "system") {
+        0
+    } else if name.ends_with(".py") {
+        1
+    } else {
+        2
+    }
+}
+
 fn pin_user_guarded_tree(
     home: &Anchor,
     uid: u32,
+    primary_gid: Option<u32>,
     ids: &mut Vec<[u8; 16]>,
     pins: &mut Vec<File>,
     user_budget: usize,
@@ -137,7 +189,7 @@ fn pin_user_guarded_tree(
         if *used >= user_budget || ids.len() >= global_limit {
             return;
         }
-        if let Ok(true) = save_guarded_file(ids, pins, file, uid, global_limit) {
+        if let Ok(true) = save_guarded_file(ids, pins, file, uid, primary_gid, global_limit) {
             *used += 1;
         }
     };
@@ -167,7 +219,8 @@ fn pin_user_guarded_tree(
             }
         }
     }
-    // Priority 2: bounded recursive walk of hearthav-desktop/ (including system/ assets) up to depth 3.
+    // Priority 2: bounded recursive walk of hearthav-desktop/ (excluding __pycache__,
+    // prioritizing executables, *.py, and system/ before alphabetical decoys) up to depth 3.
     if let Some(desk) = desktop_dir {
         let mut stack: Vec<(File, usize)> = vec![(desk.dir, 3)];
         while let Some((dir_fd, depth)) = stack.pop() {
@@ -178,18 +231,15 @@ fn pin_user_guarded_tree(
             let Ok(entries) = std::fs::read_dir(&dir_proc) else {
                 continue;
             };
-            let mut names: Vec<std::ffi::OsString> =
-                entries.flatten().map(|e| e.file_name()).collect();
-            names.sort();
-            for name in names {
+            let mut names: Vec<String> = entries
+                .flatten()
+                .filter_map(|e| e.file_name().into_string().ok())
+                .filter(|n| !matches!(n.as_str(), "" | "." | ".." | "__pycache__") && !n.contains('/'))
+                .collect();
+            names.sort_by(|a, b| desktop_entry_priority(a).cmp(&desktop_entry_priority(b)).then_with(|| a.cmp(b)));
+            for name_str in names {
                 if used >= user_budget || ids.len() >= global_limit {
                     break;
-                }
-                let Some(name_str) = name.to_str() else {
-                    continue;
-                };
-                if matches!(name_str, "" | "." | "..") || name_str.contains('/') {
-                    continue;
                 }
                 let path_fd = format!("{dir_proc}/{name_str}");
                 let Ok(f) = OpenOptions::new()
@@ -204,7 +254,11 @@ fn pin_user_guarded_tree(
                 };
                 if st.is_file() {
                     try_save(ids, pins, &mut used, f);
-                } else if st.is_dir() && depth > 0 && st.uid() == uid && (st.mode() & 0o022) == 0 {
+                } else if st.is_dir()
+                    && depth > 0
+                    && st.uid() == uid
+                    && user_mode_safe(st.mode(), uid, st.gid(), primary_gid)
+                {
                     if let Ok(dup) = f.try_clone() {
                         try_save(ids, pins, &mut used, dup);
                     }
@@ -485,14 +539,14 @@ impl Anchors {
             }
         }
         // Best-effort pin of enrolled desktop runtime, user unit, and post-reboot
-        // activator paths using per-user home Anchor traversal (root-owned ancestors
-        // to home, then uid-owned O_NOFOLLOW relative subdirs) and fair per-user
-        // slot budgets inside the 512-slot `protected_disk` map.
+        // activator paths using deduplicated UIDs, per-user home Anchor traversal,
+        // UPG-safe permissions, and fair per-user slot budgets inside the 512-slot map.
         let sys_used = ids.len();
+        let unique_uids: std::collections::BTreeSet<u32> = uids.iter().copied().collect();
         let remaining = LIMIT.saturating_sub(sys_used);
-        let user_count = uids.len().max(1);
+        let user_count = unique_uids.len().max(1);
         let per_user_cap = remaining / user_count;
-        for &uid in uids {
+        for uid in unique_uids {
             if ids.len() >= LIMIT || per_user_cap == 0 {
                 break;
             }
@@ -502,9 +556,11 @@ impl Anchors {
             let Ok(home) = Anchor::open(&home_path, uid) else {
                 continue;
             };
+            let pgid = primary_gid_for(&self.passwd, uid);
             let _ = pin_user_guarded_tree(
                 &home,
                 uid,
+                pgid,
                 &mut ids,
                 &mut self.pins,
                 per_user_cap,
@@ -659,7 +715,19 @@ mod tests {
         symlink(base.join("u1/.local"), base.join("u_sym/.local"))?;
 
         let u1_file = OpenOptions::new().read(true).custom_flags(DIR).open(base.join("u1"))?;
-        let uid = u1_file.metadata()?.uid();
+        let u1_meta = u1_file.metadata()?;
+        let uid = u1_meta.uid();
+        let gid = u1_meta.gid();
+        // Verify world-writable 0777 $HOME is rejected by Anchor::checked.
+        fs::create_dir_all(base.join("u_world"))?;
+        fs::set_permissions(base.join("u_world"), fs::Permissions::from_mode(0o777))?;
+        let u_world_f = OpenOptions::new().read(true).custom_flags(DIR).open(base.join("u_world"))?;
+        assert!(Anchor::checked(u_world_f, uid).is_err());
+
+        // Verify UPG umask 0002 (0775 dir / 0664 file) works with matching primary GID.
+        fs::set_permissions(base.join("u2/.local/share/hearthav-desktop"), fs::Permissions::from_mode(0o775))?;
+        fs::set_permissions(base.join("u2/.local/share/hearthav-desktop/desktop.py"), fs::Permissions::from_mode(0o664))?;
+
         let u1_home = Anchor::checked(u1_file, uid)?;
         let u2_home = Anchor::checked(
             OpenOptions::new().read(true).custom_flags(DIR).open(base.join("u2"))?,
@@ -674,14 +742,16 @@ mod tests {
         let mut ids = Vec::new();
         let mut pins = Vec::new();
         let cap = 40;
-        let u1_used = pin_user_guarded_tree(&u1_home, uid, &mut ids, &mut pins, cap, 80);
-        let u2_used = pin_user_guarded_tree(&u2_home, uid, &mut ids, &mut pins, cap, 80);
+        let u1_used = pin_user_guarded_tree(&u1_home, uid, Some(gid), &mut ids, &mut pins, cap, 80);
+        let u2_used = pin_user_guarded_tree(&u2_home, uid, Some(gid), &mut ids, &mut pins, cap, 80);
         assert_eq!(u1_used, cap);
         assert!(u2_used >= 3, "u2 must not be starved by u1 decoys: got {u2_used}");
         let svc_st = fs::metadata(base.join("u1/.config/systemd/user/hearthav-desktop.service"))?;
         let act_st = fs::metadata(base.join("u1/.cache/hearthav-installer/activate-bpf-lsm.sh"))?;
+        let py_st = fs::metadata(base.join("u1/.local/share/hearthav-desktop/desktop.py"))?;
         assert!(ids.contains(&crate::live::identity(svc_st.dev(), svc_st.ino())?));
         assert!(ids.contains(&crate::live::identity(act_st.dev(), act_st.ino())?));
+        assert!(ids.contains(&crate::live::identity(py_st.dev(), py_st.ino())?));
 
         fs::remove_dir_all(&base)
     }

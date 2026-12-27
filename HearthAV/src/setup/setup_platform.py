@@ -160,7 +160,7 @@ def _parse_os_release_value(raw_val: str) -> str:
         i = 1
         while i < len(s):
             ch = s[i]
-            if quote == '"' and ch == "\\" and i + 1 < len(s):
+            if ch == "\\" and i + 1 < len(s):
                 out.append(s[i + 1])
                 i += 2
                 continue
@@ -190,7 +190,7 @@ def parse_os_release_text(raw: str) -> dict[str, str]:
 
 
 def _is_trusted_priv_binary(cand: str, name: str) -> bool:
-    """Verify privilege binary with O_NOFOLLOW lstat, root parent/owner, no group/world write & SUID."""
+    """Verify privilege binary with root parent/owner, no group/world write, SUID & systemd run0 symlink support."""
     p = Path(cand)
     if not p.is_absolute():
         return False
@@ -201,7 +201,29 @@ def _is_trusted_priv_binary(cand: str, name: str) -> bool:
         st = os.lstat(p)
     except OSError:
         return False
-    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+    # systemd >= 256 ships /usr/bin/run0 as a root-owned symlink to /usr/bin/systemd-run.
+    if name == "run0" and stat.S_ISLNK(st.st_mode):
+        if st.st_uid != 0:
+            return False
+        try:
+            resolved = Path(os.path.realpath(p))
+            if resolved != Path("/usr/bin/systemd-run") and resolved.name != "systemd-run":
+                return False
+            rpst = os.lstat(resolved.parent)
+            rst = os.lstat(resolved)
+        except OSError:
+            return False
+        return (
+            resolved.parent == p.parent
+            and stat.S_ISDIR(rpst.st_mode)
+            and rpst.st_uid == 0
+            and (rpst.st_mode & 0o022) == 0
+            and stat.S_ISREG(rst.st_mode)
+            and rst.st_uid == 0
+            and (rst.st_mode & 0o022) == 0
+            and os.access(resolved, os.X_OK)
+        )
+    if not stat.S_ISREG(st.st_mode):
         return False
     if st.st_uid != 0 or (st.st_mode & 0o022) != 0 or not os.access(p, os.X_OK):
         return False
@@ -229,7 +251,7 @@ def select_privilege_tool(
                 if _is_trusted_priv_binary(cand, name):
                     avail.add(name)
                     break
-    if not has_display and not prefer_graphical:
+    if not has_display:
         avail.discard("pkexec")
     order = ("pkexec", "run0", "sudo", "doas") if prefer_graphical else ("sudo", "run0", "doas", "pkexec")
     for cand in order:
@@ -327,7 +349,7 @@ def detect_platform(
 
     # 4. RHEL / Enterprise Linux family (EL9 / EL10) — fail closed on missing/non-numeric VERSION_ID.
     if not fam and (os_id in ("rhel", "rocky", "almalinux", "centos", "ol") or ("rhel" in likes and "ubuntu" not in likes and "debian" not in likes)):
-        if not major.isdigit() or int(major) < 9:
+        if not (major.isascii() and major.isdigit()) or int(major) < 9:
             return PlatformProfile(
                 os_id=os_id, pretty_name=pretty, package_family="unsupported",
                 supported=False, graceful_mode="unsupported",
@@ -403,7 +425,7 @@ def read_power_supply_state(sysfs_root: Path = Path("/sys/class/power_supply")) 
     try:
         if not sysfs_root.is_dir():
             return {"on_ac": True, "capacity_pct": 100, "has_battery": False}
-        entries = sorted(sysfs_root.iterdir(), key=lambda p: p.name)[:32]
+        entries = sorted(sysfs_root.iterdir(), key=lambda p: p.name)[:256]
     except OSError:
         return {"on_ac": True, "capacity_pct": 100, "has_battery": False}
 
@@ -421,7 +443,7 @@ def read_power_supply_state(sysfs_root: Path = Path("/sys/class/power_supply")) 
         elif ptype == "Battery":
             found_battery = True
             cap = _read_sysfs_small(dev / "capacity")
-            if cap and cap.isdigit():
+            if cap and cap.isascii() and cap.isdigit():
                 capacities.append(max(0, min(100, int(cap))))
             status = _read_sysfs_small(dev / "status")
             if status == "Discharging":

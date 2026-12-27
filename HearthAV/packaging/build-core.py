@@ -27,23 +27,67 @@ import stat as _stat
 
 _CARGO_BUILD_ENV_ALLOWLIST = frozenset({
     "HOME", "USER", "LOGNAME", "TERM", "LANG", "LC_ALL", "LC_CTYPE", "TZ",
-    "SOURCE_DATE_EPOCH", "CARGO_BUILD_JOBS", "CARGO_NET_OFFLINE",
-    "CARGO_HOME", "RUSTUP_HOME", "CLANG",
+    "SOURCE_DATE_EPOCH",
 })
 _TRUSTED_PATH_DIRS = ("/usr/sbin", "/usr/bin", "/sbin", "/bin")
 
 
+def _trusted_cargo_home(raw_val, key):
+    """Allow only root-owned /opt/rust* or clean default/installer cargo/rustup dirs without hostile config.toml."""
+    if not isinstance(raw_val, str) or not raw_val.startswith("/") or "\x00" in raw_val:
+        return None
+    p = Path(raw_val)
+    if ".." in p.parts:
+        return None
+    # 1. Root-owned system Rust installation under /opt/rust* or /usr/local/rust*
+    if raw_val.startswith(("/opt/rust", "/usr/local/rust")):
+        if _verified_safe_dir_ancestors(p, allow_root_owner=True) is not None:
+            try:
+                if os.lstat(p).st_uid == 0:
+                    return raw_val
+            except OSError:
+                return None
+        return None
+    # 2. User-owned cargo/rustup ONLY when it is the canonical ~/.cargo (~/.rustup)
+    #    or our private installer build workdir, verified safe, AND contains NO config.toml/config!
+    home = Path.home()
+    expected_default = home / (".cargo" if key == "CARGO_HOME" else ".rustup")
+    installer_cache = home / ".cache" / "hearthav-installer"
+    is_default = (p == expected_default)
+    is_installer_work = (
+        len(p.parts) >= len(installer_cache.parts) + 2
+        and p.parent.parent == installer_cache
+        and p.parent.name.startswith("build.")
+        and p.name in ("cargo", "rustup")
+    )
+    if not (is_default or is_installer_work):
+        return None
+    if _verified_safe_dir_ancestors(p, allow_root_owner=False, allow_upg_group=True) is None:
+        return None
+    if key == "CARGO_HOME":
+        # Never permit user config.toml / config to re-inject rustc-wrapper or custom linker!
+        for cfg in ("config.toml", "config"):
+            if os.path.lexists(p / cfg):
+                return None
+    return raw_val
+
+
 def _sanitized_cargo_env(raw_env):
-    """Build an allowlisted environment for cargo build (strips RUSTC_WRAPPER, CC, proxies, etc.)."""
+    """Build an allowlisted environment for cargo and native C/deb builds (strips RUSTC_WRAPPER, CC, proxies, etc.)."""
     out = {}
     uid = os.getuid()
     for k, v in raw_env.items():
         if not isinstance(k, str) or not isinstance(v, str) or "\x00" in k or "\x00" in v:
             continue
         if k in ("CARGO_HOME", "RUSTUP_HOME"):
-            # Only keep CARGO_HOME / RUSTUP_HOME if absolute and safe owner/ancestors.
-            if _verified_safe_dir_ancestors(Path(v), allow_root_owner=True) is not None:
-                out[k] = v
+            trusted = _trusted_cargo_home(v, k)
+            if trusted is not None:
+                out[k] = trusted
+            continue
+        if k == "CARGO_BUILD_JOBS":
+            s = v.strip()
+            if s.isascii() and s.isdigit() and 1 <= int(s) <= 256:
+                out[k] = s
             continue
         if k == "CLANG":
             if v in ("clang", "clang-18", "clang-17", "clang-16", "clang-15", "clang-14") or (
@@ -67,23 +111,39 @@ def _sanitized_cargo_env(raw_env):
         norm = seg.rstrip("/")
         if norm in kept or not norm.startswith("/"):
             continue
-        if norm == "/opt/rust/bin" or (norm.endswith("/.cargo/bin") and _verified_safe_dir_ancestors(Path(norm), allow_root_owner=False) is not None):
+        if norm == "/opt/rust/bin" or (
+            norm.endswith("/.cargo/bin")
+            and _verified_safe_dir_ancestors(Path(norm), allow_root_owner=False, allow_upg_group=True) is not None
+        ):
             try:
                 st = os.lstat(norm)
-                if _stat.S_ISDIR(st.st_mode) and st.st_uid in (0, uid) and (st.st_mode & 0o022) == 0:
+                if _stat.S_ISDIR(st.st_mode) and st.st_uid in (0, uid) and (st.st_mode & 0o002) == 0:
+                    if st.st_uid == 0 and (st.st_mode & 0o020) != 0:
+                        continue
                     kept.append(norm)
             except OSError:
                 pass
     out["PATH"] = ":".join(kept)
     out["SOURCE_DATE_EPOCH"] = "1700000000"
+    out["CARGO_NET_OFFLINE"] = "true"
     return out
 
 
-def _verified_safe_dir_ancestors(path, *, allow_root_owner=False):
-    """Verify absolute path and every ancestor has no symlinks, safe owner, and no group/world write."""
+def _verified_safe_dir_ancestors(path, *, allow_root_owner=False, allow_upg_group=False):
+    """Verify absolute path and every ancestor has no symlinks, safe owner, and no unsafe group/world write."""
     if not path.is_absolute() or ".." in path.parts or "\x00" in str(path):
         return None
     uid = os.getuid()
+    gid = os.getgid()
+
+    def _mode_safe(st):
+        if (st.st_mode & 0o002) != 0:
+            return False
+        if (st.st_mode & 0o020) == 0:
+            return True
+        # Allow Ubuntu/Fedora UPG (umask 0002 -> 0775) on user-owned directories when requested.
+        return allow_upg_group and st.st_uid == uid and st.st_gid == gid
+
     cur = Path("/")
     for part in path.parts[1:]:
         cur = cur / part
@@ -93,7 +153,7 @@ def _verified_safe_dir_ancestors(path, *, allow_root_owner=False):
             return None
         if _stat.S_ISLNK(st.st_mode) or not _stat.S_ISDIR(st.st_mode):
             return None
-        if st.st_uid not in (0, uid) or (st.st_mode & 0o022) != 0:
+        if st.st_uid not in (0, uid) or not _mode_safe(st):
             return None
     try:
         leaf_st = os.lstat(path)
@@ -102,7 +162,7 @@ def _verified_safe_dir_ancestors(path, *, allow_root_owner=False):
     allowed_uids = (0, uid) if allow_root_owner else (uid,)
     if _stat.S_ISLNK(leaf_st.st_mode) or not _stat.S_ISDIR(leaf_st.st_mode):
         return None
-    if leaf_st.st_uid not in allowed_uids or (leaf_st.st_mode & 0o022) != 0:
+    if leaf_st.st_uid not in allowed_uids or not _mode_safe(leaf_st):
         return None
     return path
 
@@ -118,7 +178,7 @@ def _verified_cargo_cache(raw_path):
     parent = p.parent
     if not parent.exists():
         return None
-    if _verified_safe_dir_ancestors(parent, allow_root_owner=True) is None:
+    if _verified_safe_dir_ancestors(parent, allow_root_owner=True, allow_upg_group=True) is None:
         return None
     try:
         if not os.path.lexists(p):
@@ -157,10 +217,10 @@ def _copy_regular_nofollow(src, dst):
 
 def unified_stage(dest, lib, units, commands, *, cargo_cache=None):
     workspace = ROOT/"core"
+    env = _sanitized_cargo_env(os.environ)
     # Pin the scanner to fixed entry points, separate from the general
     # interpreter that the managed policy denies access to intake folders.
-    subprocess.run([ROOT/"confinement/lsm/build-desk.sh", "--unified", lib/"hearth-desk"], check=True)
-    env = _sanitized_cargo_env(os.environ)
+    subprocess.run([ROOT/"confinement/lsm/build-desk.sh", "--unified", lib/"hearth-desk"], env=env, check=True)
     cache_dir = _verified_cargo_cache(cargo_cache or os.environ.get("HEARTH_CARGO_CACHE"))
     tmp_ctx = None if cache_dir is not None else tempfile.TemporaryDirectory(prefix="hearth-cargo-")
     try:
@@ -194,6 +254,7 @@ def stage(dest, tools=None, libbpf=None, unified=False):
     commands = dest/"usr/bin"
     for folder in (lib, units, commands):
         folder.mkdir(parents=True)
+    env = _sanitized_cargo_env(os.environ)
     if unified:
         unified_stage(dest, lib, units, commands)
     else:
@@ -202,8 +263,8 @@ def stage(dest, tools=None, libbpf=None, unified=False):
             options.append(str(tools.resolve(strict=True)) if tools else "")
         if libbpf:
             options.append(str(libbpf.resolve(strict=True)))
-        subprocess.run([ROOT/"confinement/sensor/build.sh", lib/"hearth-sensor", *options], check=True)
-        subprocess.run([ROOT/"confinement/lsm/build.sh", "--core", lib/"hearth-gate", *options], check=True)
+        subprocess.run([ROOT/"confinement/sensor/build.sh", lib/"hearth-sensor", *options], env=env, check=True)
+        subprocess.run([ROOT/"confinement/lsm/build.sh", "--core", lib/"hearth-gate", *options], env=env, check=True)
         for name in ("core.py", "correlation.py"):
             src_py = ROOT / "src/unified_core" / name if (ROOT / "src/unified_core" / name).is_file() else ROOT / name
             data = src_py.read_bytes()
@@ -212,7 +273,7 @@ def stage(dest, tools=None, libbpf=None, unified=False):
         for role in ("sensor", "protect", "job"):
             name = f"hearthav-{role}@.service"
             shutil.copyfile(ROOT/"system"/name, units/name)
-    subprocess.run([ROOT/"confinement/sandbox/build.sh", commands/"hearth-sandbox"], check=True)
+    subprocess.run([ROOT/"confinement/sandbox/build.sh", commands/"hearth-sandbox"], env=env, check=True)
     doc = dest/"usr/share/doc/hearthav-core"
     doc.mkdir(parents=True)
     shutil.copyfile(ROOT/"LICENSE", doc/"copyright")
@@ -237,9 +298,10 @@ def package(root, unified=False):
     control = root/"DEBIAN"
     control.mkdir()
     control.chmod(0o755)
+    env = _sanitized_cargo_env(os.environ)
     programs = sorted(str(p.relative_to(debian.parent)) for p in root.rglob("*") if p.is_file() and p.stat().st_mode & 0o111)
     deps = subprocess.check_output(["dpkg-shlibdeps", "-O", *programs], cwd=debian.parent,
-                                   text=True).strip()
+                                   env=env, text=True).strip()
     if not deps.startswith("shlibs:Depends=") or "\n" in deps:
         raise ValueError("Unexpected shared library dependencies")
     (control/"control").write_text(f"""Package: hearthav-core
@@ -256,8 +318,8 @@ Description: Novel defense core for HearthAV
 """)
     (control/"control").chmod(0o644)
     root.chmod(0o755)
-    subprocess.run(["dpkg-deb", "--root-owner-group", "-Zxz", "--build", root, debian/(UNIFIED_DEB if unified else DEB)],
-                   env=dict(os.environ, SOURCE_DATE_EPOCH="1700000000"), check=True)
+    deb_out = debian/(UNIFIED_DEB if unified else DEB)
+    subprocess.run(["dpkg-deb", "--root-owner-group", "-Zxz", "--build", root, deb_out], env=env, check=True)
 
 
 def main():

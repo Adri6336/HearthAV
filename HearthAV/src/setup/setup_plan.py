@@ -17,6 +17,7 @@ import textwrap
 
 import guard
 from guard import check_folder
+import installer_tui_term
 import setup_apt
 import setup_core as core
 import setup_platform
@@ -27,20 +28,11 @@ from freshclam_status import SYSTEMCTL, UPDATER, TIMER, ONCE, read_units
 
 APP = Path.home() / ".local/share/hearthav-desktop"
 PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
-_ANSI_ESCAPE = re.compile(
-    r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[PX^_].*?(?:\x1b\\|\x07|$)|[0-~])"
-    r"|\x9b[0-?]*[ -/]*[@-~]"
-    r"|[\x90\x98\x9d\x9e\x9f].*?(?:\x9c|\x1b\\|\x07|$)"
-    r"|[\x80-\x9f]"
-    r"|[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u061c\ufeff\u115f\u1160\u3164\uffa0]",
-    re.DOTALL,
-)
+_ANSI_ESCAPE = installer_tui_term._CTRL_SEQ_RE
 
 
 def _safe_log_line(raw):
-    text = _ANSI_ESCAPE.sub("", str(raw))
-    text = "".join(c if (c.isprintable() or c == "\t") else " " for c in text)
-    return text.rstrip()[:400]
+    return installer_tui_term.sanitize_terminal_text(raw, unicode_ok=True, max_len=400).rstrip()
 
 
 def family(info, atomic=False):

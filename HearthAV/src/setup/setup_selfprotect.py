@@ -91,6 +91,16 @@ def _is_strict_int(value: Any) -> bool:
     return type(value) is int
 
 
+def _const_eq_str(a: str, b: str) -> bool:
+    """Constant-time string comparison safe against non-ASCII chars and surrogates."""
+    if not isinstance(a, str) or not isinstance(b, str):
+        return False
+    try:
+        return hmac.compare_digest(a.encode("utf-8", errors="strict"), b.encode("utf-8", errors="strict"))
+    except UnicodeEncodeError:
+        return False
+
+
 def assess_protection_tier(
     *,
     env_sanitized: bool = False,
@@ -164,7 +174,7 @@ def sanitize_environment(env: dict[str, Any]) -> dict[str, str]:
         if k != raw_k or not k:
             continue
         if k == "CARGO_BUILD_JOBS":
-            if raw_v.isdigit() and 1 <= int(raw_v) <= 256:
+            if raw_v.isascii() and raw_v.isdigit() and 1 <= int(raw_v) <= 256:
                 out[k] = raw_v
             continue
         if k not in _ALLOWED_ENV_KEYS:
@@ -490,7 +500,7 @@ def build_protected_runtime_manifest(app_dir: Path, files: list[Path]) -> dict[s
 
 
 def _collect_actual_tree_files(dir_fd: int, prefix: str, out: set[str], depth: int = 0) -> bool:
-    """Walk directory tree via dir_fd without following symlinks; reject unexpected links/specials."""
+    """Walk directory tree via dir_fd without following symlinks; reject __pycache__ & rogue files."""
     if depth > 8:
         return False
     try:
@@ -498,8 +508,9 @@ def _collect_actual_tree_files(dir_fd: int, prefix: str, out: set[str], depth: i
     except OSError:
         return False
     for name in names:
+        # Never skip __pycache__: python3 -IB still executes pre-existing trojanized .pyc files!
         if name == "__pycache__":
-            continue
+            return False
         rel = f"{prefix}/{name}" if prefix else name
         try:
             st = os.lstat(name, dir_fd=dir_fd)
@@ -628,8 +639,12 @@ def authorize_destructive_lifecycle(
     if isinstance(raw_tok, str) and raw_tok:
         if not (16 <= len(raw_tok) <= 256) or not isinstance(expected_token_sha256, str) or not _SHA256_RE.fullmatch(expected_token_sha256):
             return LifecycleAuthDecision(False, "token", "Invalid or unconfigured HEARTH_OWNER_AUTH_TOKEN.")
-        actual = hashlib.sha256(raw_tok.encode("utf-8", errors="strict")).hexdigest()
-        if hmac.compare_digest(actual, expected_token_sha256):
+        try:
+            tok_bytes = raw_tok.encode("utf-8", errors="strict")
+        except UnicodeEncodeError:
+            return LifecycleAuthDecision(False, "token", "Invalid non-UTF-8 HEARTH_OWNER_AUTH_TOKEN.")
+        actual = hashlib.sha256(tok_bytes).hexdigest()
+        if _const_eq_str(actual, expected_token_sha256):
             return LifecycleAuthDecision(True, "owner-token", "Authorized via verified out-of-band owner token.")
         return LifecycleAuthDecision(False, "token", "HEARTH_OWNER_AUTH_TOKEN digest mismatch.")
 
@@ -653,15 +668,15 @@ def authorize_destructive_lifecycle(
             if not _CHALLENGE_RE.fullmatch(tok):
                 return LifecycleAuthDecision(False, "tty-challenge", "Missing or invalid ephemeral purge challenge token.")
             expected = f"PURGE {tok}"
-            if hmac.compare_digest(resp, expected):
+            if _const_eq_str(resp, expected):
                 return LifecycleAuthDecision(True, "tty-challenge", "Authorized via interactive human-presence purge challenge.")
             return LifecycleAuthDecision(False, "tty-challenge", f"Purge confirmation mismatch (expected '{expected}').")
         if tok:
             expected = f"PURGE {tok}"
-            if _CHALLENGE_RE.fullmatch(tok) and hmac.compare_digest(resp, expected):
+            if _CHALLENGE_RE.fullmatch(tok) and _const_eq_str(resp, expected):
                 return LifecycleAuthDecision(True, "tty-challenge", "Authorized via interactive purge challenge.")
             return LifecycleAuthDecision(False, "tty-challenge", f"Purge confirmation mismatch (expected '{expected}').")
-        if resp == "PURGE":
+        if _const_eq_str(resp, "PURGE"):
             return LifecycleAuthDecision(True, "tty-confirm", "Authorized via interactive PURGE confirmation.")
         return LifecycleAuthDecision(False, "tty-confirm", "Purge confirmation mismatch (expected 'PURGE').")
 
@@ -670,12 +685,12 @@ def authorize_destructive_lifecycle(
         if not _CHALLENGE_RE.fullmatch(tok):
             return LifecycleAuthDecision(False, "tty-challenge", "Missing or invalid ephemeral uninstall challenge token.")
         expected = f"UNINSTALL {tok}"
-        if hmac.compare_digest(resp, expected):
+        if _const_eq_str(resp, expected):
             return LifecycleAuthDecision(True, "tty-challenge", "Authorized via interactive uninstall challenge.")
         return LifecycleAuthDecision(False, "tty-challenge", f"Uninstall confirmation mismatch (expected '{expected}').")
     if tok:
         expected = f"UNINSTALL {tok}"
-        if _CHALLENGE_RE.fullmatch(tok) and hmac.compare_digest(resp, expected):
+        if _CHALLENGE_RE.fullmatch(tok) and _const_eq_str(resp, expected):
             return LifecycleAuthDecision(True, "tty-challenge", "Authorized via interactive uninstall challenge.")
         return LifecycleAuthDecision(False, "tty-challenge", f"Uninstall confirmation mismatch (expected '{expected}').")
     if resp in ("Y", "YES"):
@@ -812,12 +827,19 @@ def verify_generation_receipt(
     *,
     expected_receipt_sha256: str | None = None,
 ) -> bool:
-    """Verify receipt structural integrity, strict types, and optional root-seal digest binding."""
+    """Verify receipt structural integrity, strict types/ranges, and optional root-seal digest binding."""
     if not isinstance(receipt, dict):
         return False
     if not _is_strict_int(receipt.get("schema_version")) or receipt["schema_version"] != 1:
         return False
-    if not (_is_strict_int(receipt.get("generation")) and _is_strict_int(receipt.get("uid")) and _is_strict_int(receipt.get("protection_tier"))):
+    gen = receipt.get("generation")
+    uid = receipt.get("uid")
+    tier = receipt.get("protection_tier")
+    if not (_is_strict_int(gen) and gen >= 1):
+        return False
+    if not (_is_strict_int(uid) and 0 <= uid <= 65534):
+        return False
+    if not (_is_strict_int(tier) and 0 <= tier <= 5):
         return False
     for key in ("app_files", "state_paths", "purge_only_paths"):
         if not _validate_abs_path_list(receipt.get(key)):
@@ -1146,9 +1168,41 @@ def _main(argv: list[str] | None = None) -> int:
     p_vb.add_argument("--script", type=Path, required=True)
     p_vb.add_argument("--expected-sha256", default=None)
 
-    p_lk = sub.add_parser("open-lock")
-    p_lk.add_argument("--lock", type=Path, required=True)
-    p_lk.add_argument("--fd", type=int, default=9)
+    p_hl = sub.add_parser("hold-lock")
+    p_hl.add_argument("--lock", type=Path, required=True)
+
+    p_bm = sub.add_parser("build-manifest")
+    p_bm.add_argument("--app-dir", type=Path, required=True)
+    p_bm.add_argument("--out", type=Path, required=True)
+
+    p_vm = sub.add_parser("verify-manifest")
+    p_vm.add_argument("--app-dir", type=Path, required=True)
+    p_vm.add_argument("--manifest", type=Path, required=True)
+    p_vm.add_argument("--seal", type=Path, default=None)
+
+    p_wr = sub.add_parser("write-receipt")
+    p_wr.add_argument("--out", type=Path, required=True)
+    p_wr.add_argument("--app-dir", type=Path, required=True)
+    p_wr.add_argument("--tier", type=int, default=2)
+    p_wr.add_argument("--state-path", action="append", default=[])
+    p_wr.add_argument("--purge-path", action="append", default=[])
+
+    p_rr = sub.add_parser("remove-receipt")
+    p_rr.add_argument("--receipt", type=Path, required=True)
+    p_rr.add_argument("--root", type=Path, required=True)
+    p_rr.add_argument("--purge", action="store_true")
+    p_rr.add_argument("--seal", type=Path, default=None)
+
+    p_il = sub.add_parser("issue-lease")
+    p_il.add_argument("--action", choices=("update", "uninstall", "purge"), required=True)
+    p_il.add_argument("--ttl", type=int, default=90)
+    p_il.add_argument("--out", type=Path, required=True)
+    p_il.add_argument("--key-file", type=Path, required=True)
+
+    p_vl = sub.add_parser("validate-lease")
+    p_vl.add_argument("--lease", type=Path, required=True)
+    p_vl.add_argument("--action", choices=("update", "uninstall", "purge"), required=True)
+    p_vl.add_argument("--key-file", type=Path, required=True)
 
     sub.add_parser("challenge")
     args = parser.parse_args(argv)
@@ -1162,16 +1216,131 @@ def _main(argv: list[str] | None = None) -> int:
         return exec_verified_activator(args.script, args.seal, expect_root=True)
     if args.cmd == "verify-bootstrap":
         return 0 if verify_bootstrap_file(args.script, expected_sha256=args.expected_sha256) else 1
-    if args.cmd == "open-lock":
-        # Safe helper used by install-hearthav.sh: creates/verifies lockfile via O_NOFOLLOW|O_NONBLOCK
-        # WITHOUT truncating symlink targets or hanging on FIFOs!
+    if args.cmd == "hold-lock":
+        # Atomic zero-TOCTOU lock holder for shell coprocesses: acquires flock once on
+        # an O_NOFOLLOW|O_NONBLOCK verified inode, prints OK, and blocks until stdin EOF.
         try:
             with acquire_installer_lock(args.lock):
+                sys.stdout.write("OK\n")
+                sys.stdout.flush()
+                try:
+                    sys.stdin.buffer.read(1)
+                except OSError:
+                    pass
                 return 0
         except RuntimeError:
+            sys.stdout.write("BUSY\n")
+            sys.stdout.flush()
             return 10
         except (OSError, PermissionError):
+            sys.stdout.write("UNSAFE\n")
+            sys.stdout.flush()
             return 11
+    if args.cmd == "build-manifest":
+        app = args.app_dir.resolve()
+        collected: list[Path] = []
+        for dirpath, dirnames, filenames in os.walk(app, topdown=True, followlinks=False):
+            dirnames[:] = sorted(d for d in dirnames if d != "__pycache__")
+            for fname in sorted(filenames):
+                fp = Path(dirpath) / fname
+                if not fp.is_symlink() and fp.is_file():
+                    collected.append(fp)
+        manifest = build_protected_runtime_manifest(app, collected)
+        atomic_write_durable(args.out, (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8"), mode=0o600)
+        print(manifest["manifest_sha256"])
+        return 0
+    if args.cmd == "verify-manifest":
+        try:
+            fd = os.open(args.manifest, _OPEN_RO)
+            try:
+                raw = _read_regular_fd_bounded(fd, expected_uid=os.getuid(), allow_group_read=True, max_bytes=4 * 1024 * 1024)
+            finally:
+                os.close(fd)
+            if raw is None:
+                return 1
+            manifest = json.loads(raw.decode("utf-8"))
+        except (OSError, ValueError):
+            return 1
+        exp_sha = None
+        if args.seal is not None:
+            entries = _read_seal_entries(args.seal, expect_root=True)
+            if not entries or "desktop_manifest" not in entries:
+                return 1
+            exp_sha = entries["desktop_manifest"]
+        return 0 if verify_runtime_manifest(args.app_dir, manifest, expected_manifest_sha256=exp_sha) else 1
+    if args.cmd == "write-receipt":
+        app = args.app_dir.resolve()
+        app_files: list[Path] = []
+        if app.is_dir():
+            for dirpath, dirnames, filenames in os.walk(app, topdown=True, followlinks=False):
+                dirnames[:] = sorted(dirnames)
+                for fname in sorted(filenames):
+                    fp = Path(dirpath) / fname
+                    if not fp.is_symlink():
+                        app_files.append(fp)
+        rcpt = build_generation_receipt(
+            generation=1,
+            uid=os.getuid(),
+            protection_tier=max(0, min(5, args.tier)),
+            app_files=app_files,
+            state_paths=[Path(p) for p in args.state_path],
+            purge_only_paths=[Path(p) for p in args.purge_path],
+        )
+        atomic_write_durable(args.out, (json.dumps(rcpt, indent=2, sort_keys=True) + "\n").encode("utf-8"), mode=0o600)
+        print(rcpt["receipt_sha256"])
+        return 0
+    if args.cmd == "remove-receipt":
+        try:
+            fd = os.open(args.receipt, _OPEN_RO)
+            try:
+                raw = _read_regular_fd_bounded(fd, expected_uid=os.getuid(), allow_group_read=True, max_bytes=4 * 1024 * 1024)
+            finally:
+                os.close(fd)
+            if raw is None:
+                return 1
+            rcpt = json.loads(raw.decode("utf-8"))
+        except (OSError, ValueError):
+            return 1
+        exp_sha = None
+        if args.seal is not None:
+            entries = _read_seal_entries(args.seal, expect_root=True)
+            if not entries or "generation_receipt" not in entries:
+                return 1
+            exp_sha = entries["generation_receipt"]
+        res = execute_receipt_removal(rcpt, purge=args.purge, root_boundary=args.root, expected_receipt_sha256=exp_sha)
+        print(json.dumps(res))
+        return 0 if res.get("ok") else 1
+    if args.cmd == "issue-lease":
+        key_fd = os.open(args.key_file, _OPEN_RO)
+        try:
+            key = _read_regular_fd_bounded(key_fd, expected_uid=os.getuid(), allow_group_read=False, min_bytes=16, max_bytes=4096)
+        finally:
+            os.close(key_fd)
+        if key is None:
+            return 1
+        now_ns = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+        lease = issue_maintenance_lease(uid=os.getuid(), action=args.action, now_boot_ns=now_ns, ttl_s=args.ttl, secret_key=key)
+        atomic_write_durable(args.out, (json.dumps(lease, indent=2, sort_keys=True) + "\n").encode("utf-8"), mode=0o600)
+        return 0
+    if args.cmd == "validate-lease":
+        try:
+            kfd = os.open(args.key_file, _OPEN_RO)
+            try:
+                key = _read_regular_fd_bounded(kfd, expected_uid=os.getuid(), allow_group_read=False, min_bytes=16, max_bytes=4096)
+            finally:
+                os.close(kfd)
+            lfd = os.open(args.lease, _OPEN_RO)
+            try:
+                raw = _read_regular_fd_bounded(lfd, expected_uid=os.getuid(), allow_group_read=False, max_bytes=8192)
+            finally:
+                os.close(lfd)
+            if key is None or raw is None:
+                return 1
+            lease = json.loads(raw.decode("utf-8"))
+        except (OSError, ValueError):
+            return 1
+        now_ns = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+        return 0 if validate_maintenance_lease(lease, uid=os.getuid(), action=args.action, now_boot_ns=now_ns, secret_key=key) else 1
     if args.cmd == "authorize-destructive":
         exp_sha = ""
         if args.seal_file:

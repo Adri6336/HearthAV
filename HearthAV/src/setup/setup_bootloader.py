@@ -102,6 +102,42 @@ def _parse_grub_assignment(line):
     return indent, key, '"', val, suffix, eol
 
 
+def _unescape_grub_dquote(val):
+    """Decode POSIX shell double-quote escapes inside GRUB_CMDLINE_LINUX* values."""
+    out = []
+    i = 0
+    n = len(val)
+    while i < n:
+        ch = val[i]
+        if ch == "\\" and i + 1 < n and val[i + 1] in ('"', "\\", "$", "`"):
+            out.append(val[i + 1])
+            i += 2
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _escape_grub_dquote(val):
+    """Re-encode characters that require escaping inside POSIX shell double quotes."""
+    out = []
+    for ch in val:
+        if ch in ("\\", '"', "$", "`"):
+            out.append("\\" + ch)
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def _grub_tokens(quote, val):
+    return _tokenize_cmdline(_unescape_grub_dquote(val) if quote == '"' else val)
+
+
+def _format_grub_val(quote, tokens):
+    joined = " ".join(tokens)
+    return _escape_grub_dquote(joined) if quote == '"' else joined
+
+
 def _edit_grub_bpf_lsm(text, target_lsm):
     """Add bpf to /etc/default/grub cleanly, honoring last-assignment & both cmdline keys."""
     if not _LSM_LIST_RE.fullmatch(target_lsm) or "bpf" not in target_lsm.split(","):
@@ -120,7 +156,7 @@ def _edit_grub_bpf_lsm(text, target_lsm):
     for k in ("GRUB_CMDLINE_LINUX", "GRUB_CMDLINE_LINUX_DEFAULT"):
         if k in last_assign:
             _, parsed = last_assign[k]
-            tokens = _tokenize_cmdline(parsed[3])
+            tokens = _grub_tokens(parsed[2], parsed[3])
             for ti, tok in enumerate(tokens):
                 if _is_lsm_token(tok):
                     combined_lsm.append((k, ti, tok))
@@ -131,22 +167,22 @@ def _edit_grub_bpf_lsm(text, target_lsm):
     if combined_lsm:
         edit_key = combined_lsm[-1][0]
         idx, (indent, key, quote, val, suffix, eol) = last_assign[edit_key]
-        tokens = _tokenize_cmdline(val)
+        tokens = _grub_tokens(quote, val)
         ti = [i for i, t in enumerate(tokens) if _is_lsm_token(t)][-1]
         old_tok = tokens[ti]
         new_tok = _append_bpf_to_lsm_token(old_tok, target_lsm)
         tokens[ti] = new_tok
-        lines[idx] = f"{indent}{key}={quote}{' '.join(tokens)}{quote}{suffix}{eol or chr(10)}"
+        lines[idx] = f"{indent}{key}={quote}{_format_grub_val(quote, tokens)}{quote}{suffix}{eol or chr(10)}"
         state = {"action": "appended_bpf", "key": key, "previous_token": old_tok, "new_token": new_tok}
         return "UPDATED", "".join(lines), state, new_tok
 
     for preferred in ("GRUB_CMDLINE_LINUX_DEFAULT", "GRUB_CMDLINE_LINUX"):
         if preferred in last_assign:
             idx, (indent, key, quote, val, suffix, eol) = last_assign[preferred]
-            tokens = _tokenize_cmdline(val)
+            tokens = _grub_tokens(quote, val)
             added_tok = f"lsm={target_lsm}"
             tokens.append(added_tok)
-            lines[idx] = f"{indent}{key}={quote}{' '.join(tokens)}{quote}{suffix}{eol or chr(10)}"
+            lines[idx] = f"{indent}{key}={quote}{_format_grub_val(quote, tokens)}{quote}{suffix}{eol or chr(10)}"
             state = {"action": "added_token", "key": key, "added_token": added_tok}
             return "UPDATED", "".join(lines), state, added_tok
 
@@ -178,7 +214,7 @@ def _revert_grub_bpf_lsm(text, state):
     if last_idx is None:
         return False, text, None
     indent, key, quote, val, suffix, eol = last_parsed
-    tokens = _tokenize_cmdline(val)
+    tokens = _grub_tokens(quote, val)
     changed = False
     grubby_info = None
 
@@ -206,7 +242,7 @@ def _revert_grub_bpf_lsm(text, state):
             if action == "added_line" and not tokens and not suffix.strip():
                 lines.pop(last_idx)
             else:
-                lines[last_idx] = f"{indent}{key}={quote}{' '.join(tokens)}{quote}{suffix}{eol or chr(10)}"
+                lines[last_idx] = f"{indent}{key}={quote}{_format_grub_val(quote, tokens)}{quote}{suffix}{eol or chr(10)}"
     elif action == "appended_bpf":
         prev_tok = state.get("previous_token", "")
         new_tok = state.get("new_token", "")
@@ -225,7 +261,7 @@ def _revert_grub_bpf_lsm(text, state):
                 else:
                     old_tok = tokens.pop(ti)
                     grubby_info = ("remove", old_tok)
-            lines[last_idx] = f"{indent}{key}={quote}{' '.join(tokens)}{quote}{suffix}{eol or chr(10)}"
+            lines[last_idx] = f"{indent}{key}={quote}{_format_grub_val(quote, tokens)}{quote}{suffix}{eol or chr(10)}"
             changed = True
     return changed, "".join(lines), grubby_info
 

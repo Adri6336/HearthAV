@@ -117,8 +117,11 @@ fn prepare(
         return Err(bad("unsupported bpf hook"));
     }
     let lsm_file_trunc = arity("bpf_lsm_file_truncate") == 1;
+    let lsm_mkdir_arity = arity("bpf_lsm_inode_mkdir");
+    let lsm_mknod_arity = arity("bpf_lsm_inode_mknod");
     let lsm_setattr_arity = arity("bpf_lsm_inode_setattr");
     let lsm_setxattr_arity = arity("bpf_lsm_inode_setxattr");
+    let lsm_removexattr_arity = arity("bpf_lsm_inode_removexattr");
     for mut map in open.maps_mut() {
         let name = map.name().to_str().unwrap_or("");
         if name.starts_with("hw_") && !wall.includes(name) {
@@ -132,10 +135,14 @@ fn prepare(
             "guard_bpf4" => lsm && bpf_arity == 4,
             "guard_bpf3" => lsm && bpf_arity == 3,
             "guard_file_truncate" => guard && lsm_file_trunc,
+            "guard_mkdir3" => guard && lsm_mkdir_arity == 3,
+            "guard_mknod4" => guard && lsm_mknod_arity == 4,
             "guard_setattr3" => guard && lsm_setattr_arity == 3,
             "guard_setattr2" => guard && lsm_setattr_arity == 2,
             "guard_setxattr6" => guard && lsm_setxattr_arity == 6,
             "guard_setxattr5" => guard && lsm_setxattr_arity == 5,
+            "guard_removexattr3" => guard && lsm_removexattr_arity == 3,
+            "guard_removexattr2" => guard && lsm_removexattr_arity == 2,
             "hearth_file_truncate" => lsm && lsm_file_trunc,
             "hearth_sb_mount" => lsm && arity("bpf_lsm_sb_mount") == 5,
             "hearth_move_mount" => lsm && arity("bpf_lsm_move_mount") == 2,
@@ -148,7 +155,7 @@ fn prepare(
             }
             name if name.starts_with("guard_") => guard,
             "close_tcp" | "close_udp" => lsm && arity("bpf_sock_destroy") == 1,
-            "audit_tasks" | "audit_progs" => lsm,
+            "audit_tasks" | "audit_task_starts" | "audit_progs" => lsm,
             name if name.starts_with("dns_") => lsm,
             // Telemetry comes from the decision itself on LSM boots.
             "on_connect" | "on_sendmsg" => !lsm,
@@ -1263,6 +1270,35 @@ impl Plane {
             .map(u32::from_ne_bytes)
             .collect())
     }
+    /// Return exact kernel nanosecond `(start_boottime, uid)` for every live
+    /// thread-group leader via the private `audit_task_starts` BPF iterator.
+    /// Never rounds `start_boottime` to 10 ms procfs jiffy ticks.
+    pub fn task_start_boottimes(&self) -> Result<std::collections::BTreeMap<u32, (u64, u32)>> {
+        use std::io::Read;
+        let prog = self
+            .obj
+            .progs_mut()
+            .find(|p| p.name() == "audit_task_starts" && p.autoload())
+            .ok_or_else(|| bad("task start iterator unavailable"))?;
+        let link = prog.attach().map_err(Error::other)?;
+        let reader = libbpf_rs::Iter::new(&link).map_err(Error::other)?;
+        let mut data = Vec::new();
+        reader.take(16 * 65536 + 1).read_to_end(&mut data)?;
+        if data.len() % 16 != 0 {
+            return Err(bad("incomplete task start iterator"));
+        }
+        let mut out = std::collections::BTreeMap::new();
+        for chunk in data.chunks_exact(16) {
+            let start = u64::from_ne_bytes(chunk[0..8].try_into().unwrap());
+            let pid = u32::from_ne_bytes(chunk[8..12].try_into().unwrap());
+            let uid = u32::from_ne_bytes(chunk[12..16].try_into().unwrap());
+            if pid > 1 && start > 0 {
+                out.insert(pid, (start, uid));
+            }
+        }
+        Ok(out)
+    }
+
     /// Return only IDs from private kernel iterators. A mismatch may reflect
     /// churn or a restricted procfs mount. Never take automatic action on it.
     pub fn inventory(&self) -> Result<(Vec<u32>, Vec<u32>)> {

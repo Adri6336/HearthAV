@@ -2,15 +2,15 @@
   "program": "HearthSetup v1 (Session 8) \u2014 Progressive Self-Protecting, Crash-Safe, Cross-Distro, Terminal-Resilient & Battery-Optimal Installer/Lifecycle against AI APTs",
   "branch": "research/hearthsetup-v1",
   "started_at": "2026-12-26 23:39:10 UTC",
-  "updated_at": "2026-12-27 00:36:07 UTC",
+  "updated_at": "2026-12-27 01:16:53 UTC",
   "status": "RUNNING",
   "current_phase": "Phase 3 \u00b7 Graduating M6 (H8) into Live Production Python, Rust, eBPF & install-hearthav.sh",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust/eBPF Lab (hearthav-lab:phase3)",
     "kernel": "Linux 6.8.0-163-generic",
-    "runs_completed": 8,
-    "last_run_at": "2026-12-27 00:35:26 UTC"
+    "runs_completed": 9,
+    "last_run_at": "2026-12-27 01:16:53 UTC"
   },
   "kpis": {
     "baseline": {
@@ -42,8 +42,8 @@
       "fuzz_latency_resilience_pct": 100.0,
       "zero_regression_pct": 100.0,
       "overall_setup_score_pct": 100.0,
-      "op_p50_ms": 0.0092,
-      "op_p99_ms": 0.8651,
+      "op_p50_ms": 0.0186,
+      "op_p99_ms": 1.3965,
       "update_total_j": 10.935,
       "update_energy_reduction_vs_m0": 742.3,
       "tui_idle_wakeups_per_hr": 0,
@@ -87,13 +87,13 @@
       "name": "Blue-Team Hardening Engineer",
       "branch": "research/hearthsetup-v1",
       "status": "DONE",
-      "focus": "Closed all 16 Law 4 RCs (RC-01..RC-16) in H9; KVM M6=100.00%, 164/164 Rust/BPF, 508/508 Python tests PASS"
+      "focus": "Closed RC-17..RC-35 + RC-16 bounds in H10; KVM M6=100.00%, 164/164 Rust/BPF, 509/509 Python tests PASS"
     },
     {
       "name": "Independent Red-Team Auditor",
       "branch": "",
       "status": "ACTIVE",
-      "focus": "Executing Round 2 Law 5 Unseen Generalization Audit against H9 (re-verify RC-01..16 + >=18 brand-new disjoint probes)"
+      "focus": "Executing Round 3 Law 5b Unseen Generalization Audit against H10 (verify RC-01..35 + >=14 brand-new disjoint probes)"
     }
   ],
   "git": {
@@ -102,17 +102,18 @@
     "research_branches": [
       {
         "name": "research/hearthsetup-v1",
-        "sha": "8a10beb",
-        "when": "32 minutes ago",
-        "subject": "H8 (HearthSetup v1): graduate progressive P0-P5 self-protection, Pillai durability, adaptive TUI, multi-distro matrix & battery governor (M6)"
+        "sha": "ba827d3",
+        "when": "40 minutes ago",
+        "subject": "H9 (HearthSetup v1): remediate all 16 Law 4 Red-Team root causes (RC-01..RC-16) across eBPF, Rust, Python, and install-hearthav.sh"
       }
     ],
-    "commits_ahead_of_main": 1,
+    "commits_ahead_of_main": 2,
     "recent_commits": [
-      "8a10beb (HEAD -> research/hearthsetup-v1) H8 (HearthSetup v1): graduate progressive P0-P5 self-protection, Pillai durability, adaptive TUI, multi-distro matrix & battery governor (M6)"
+      "ba827d3 (HEAD -> research/hearthsetup-v1) H9 (HearthSetup v1): remediate all 16 Law 4 Red-Team root causes (RC-01..RC-16) across eBPF, Rust, Python, and install-hearthav.sh",
+      "8a10beb H8 (HearthSetup v1): graduate progressive P0-P5 self-protection, Pillai durability, adaptive TUI, multi-distro matrix & battery governor (M6)"
     ]
   },
-  "phase": "LAW5_UNSEEN_AUDIT",
-  "active_hypothesis": "H9",
-  "progress_note": "H9 closed RC-01..RC-16 with M6=100.00% & 0 regressions; launching Round 2 Law 5 Unseen Generalization Audit."
+  "phase": "LAW5B_UNSEEN_AUDIT",
+  "active_hypothesis": "H10",
+  "progress_note": "H10 closed RC-17..RC-35 with M6=100.00% & 0 regressions; launching Round 3 Law 5b Independent Audit."
 }

@@ -35,7 +35,11 @@ use std::{
 };
 use zones::Zone;
 
-fn is_trusted_sibling_binary(path: &str) -> bool {
+/// Strict allowlist of privileged HearthAV service binaries eligible for
+/// kernel `protected_pids` signal/ptrace protection. World-invocable CLI
+/// binaries (`hearth-ctl`, `hearth-sandbox`) are deliberately excluded so
+/// unprivileged users cannot exhaust the 32-slot map.
+fn is_trusted_sibling_service(path: &str) -> bool {
     matches!(
         path,
         "/usr/lib/hearthav-core/hearth-scan-worker"
@@ -46,21 +50,11 @@ fn is_trusted_sibling_binary(path: &str) -> bool {
             | "/usr/lib/hearthav/hearth-engine"
             | "/usr/lib/hearthav/hearth-shield"
             | "/usr/lib/hearthav/hearthav"
-            | "/usr/bin/hearth-ctl"
-            | "/usr/bin/hearth-sandbox"
     )
 }
 
-fn proc_start_boottime_ns(pid: u32) -> Option<u64> {
-    let raw = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    let after = raw.rsplit_once(") ")?.1;
-    let ticks: u64 = after.split_whitespace().nth(19)?.parse().ok()?;
-    // SAFETY: sysconf(_SC_CLK_TCK) is thread-safe and reads a kernel constant.
-    let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
-    if hz <= 0 || ticks == 0 {
-        return None;
-    }
-    ticks.checked_mul(1_000_000_000)?.checked_div(hz as u64)
+fn is_eligible_sibling_exec(uid: u32, path: &str) -> bool {
+    uid < 1000 && is_trusted_sibling_service(path)
 }
 
 fn transition_deadline(start: u64, end: u64, t: u64) -> Result<u64> {
@@ -543,41 +537,59 @@ impl Host {
     }
 
     fn sync_protected_siblings(&mut self) {
-        if self.coverage != "lsm" || self.plane.is_none() {
+        use std::os::unix::fs::OpenOptionsExt;
+        if self.coverage != "lsm" {
             return;
         }
-        let self_pid = std::process::id();
-        let Ok(entries) = fs::read_dir("/proc") else {
+        // Obtain exact kernel nanosecond start_boottime + real UID via private
+        // BPF task iterator (`audit_task_starts`). Never round to 10 ms /proc ticks!
+        let Ok(live_tasks) = self
+            .plane
+            .as_ref()
+            .ok_or_else(|| io::Error::other("no plane"))
+            .and_then(Plane::task_start_boottimes)
+        else {
             return;
         };
-        for entry in entries.flatten() {
+        let self_pid = std::process::id();
+        for (pid, (start_ns, uid)) in live_tasks {
             if self.protected_siblings.len() >= 32 {
                 break;
             }
-            let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
-                continue;
-            };
-            if pid <= 1 || pid == self_pid {
+            if pid <= 1 || pid == self_pid || uid >= 1000 {
                 continue;
             }
-            let Ok(exe) = fs::read_link(format!("/proc/{pid}/exe")) else {
+            // Open /proc/{pid}/exe directly via O_PATH and match its exact inode
+            // (dev, ino) against the canonical host root-owned service binary so
+            // unprivileged userns+mntns bind mounts cannot spoof a sibling path.
+            let Ok(exe_link) = fs::read_link(format!("/proc/{pid}/exe")) else {
                 continue;
             };
-            let Some(exe_str) = exe.to_str() else {
+            let Some(exe_str) = exe_link.to_str() else {
                 continue;
             };
-            if !is_trusted_sibling_binary(exe_str) {
+            if exe_str.ends_with(" (deleted)") || !is_eligible_sibling_exec(uid, exe_str) {
                 continue;
             }
-            let Ok(st) = fs::metadata(&exe) else {
+            let Ok(proc_exe) = fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_PATH)
+                .open(format!("/proc/{pid}/exe"))
+            else {
                 continue;
             };
-            if st.uid() != 0 || (st.mode() & 0o022) != 0 {
+            let (Ok(proc_st), Ok(host_st)) = (proc_exe.metadata(), fs::metadata(exe_str)) else {
+                continue;
+            };
+            if host_st.uid() != 0
+                || (host_st.mode() & 0o022) != 0
+                || !host_st.is_file()
+                || proc_st.dev() != host_st.dev()
+                || proc_st.ino() != host_st.ino()
+            {
                 continue;
             }
-            if let Some(start_ns) = proc_start_boottime_ns(pid) {
-                self.register_sibling_pid(pid, start_ns);
-            }
+            self.register_sibling_pid(pid, start_ns);
         }
     }
     // Enter degraded mode and record the fault timestamp so health can recover
@@ -1676,7 +1688,7 @@ pub(super) fn run() -> Result<()> {
                         None
                     };
                     if let Some(ref p) = path {
-                        if is_trusted_sibling_binary(p) {
+                        if is_eligible_sibling_exec(ev.uid, p) {
                             host.register_sibling_pid(ev.pid, ev.start);
                         }
                     }
@@ -2026,12 +2038,16 @@ fn behavior_tracker_flags_ephemeral_exec_and_network_burst() {
 
 #[test]
 fn trusted_sibling_binary_allowlist_blocks_impostors() {
-    assert!(is_trusted_sibling_binary("/usr/lib/hearthav-core/hearth-scan-worker"));
-    assert!(is_trusted_sibling_binary("/usr/lib/hearthav-core/hearth-feedd"));
-    assert!(is_trusted_sibling_binary("/usr/lib/hearthav-core/hearth-gate"));
-    assert!(is_trusted_sibling_binary("/usr/bin/hearth-ctl"));
-    assert!(!is_trusted_sibling_binary("/tmp/hearth-gate"));
-    assert!(!is_trusted_sibling_binary("/home/user/hearth-scan-worker"));
-    assert!(!is_trusted_sibling_binary("/usr/lib/hearthav-core/../tmp/evil"));
-    assert!(!is_trusted_sibling_binary("/usr/bin/python3"));
+    assert!(is_eligible_sibling_exec(0, "/usr/lib/hearthav-core/hearth-scan-worker"));
+    assert!(is_eligible_sibling_exec(0, "/usr/lib/hearthav-core/hearth-feedd"));
+    assert!(is_eligible_sibling_exec(998, "/usr/lib/hearthav-core/hearth-gate"));
+    // Unprivileged UIDs and world-invocable CLI binaries must never fill protected_pids.
+    assert!(!is_eligible_sibling_exec(1000, "/usr/lib/hearthav-core/hearth-scan-worker"));
+    assert!(!is_eligible_sibling_exec(0, "/usr/bin/hearth-ctl"));
+    assert!(!is_eligible_sibling_exec(1000, "/usr/bin/hearth-ctl"));
+    assert!(!is_eligible_sibling_exec(1000, "/usr/bin/hearth-sandbox"));
+    assert!(!is_eligible_sibling_exec(0, "/tmp/hearth-gate"));
+    assert!(!is_eligible_sibling_exec(0, "/home/user/hearth-scan-worker"));
+    assert!(!is_eligible_sibling_exec(0, "/usr/lib/hearthav-core/../tmp/evil"));
+    assert!(!is_eligible_sibling_exec(0, "/usr/bin/python3"));
 }

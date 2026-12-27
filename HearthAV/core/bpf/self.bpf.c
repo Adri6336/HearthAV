@@ -135,6 +135,18 @@ int BPF_PROG(guard_symlink,struct inode *dir,struct dentry *d,const char *old,in
     if (ret) return ret;
     return armed() && protected_inode(dir) ? refuse(WRITE,SELF_DEFENSE) : 0;
 }
+SEC("lsm/inode_mkdir")
+int BPF_PROG(guard_mkdir3,struct inode *dir,struct dentry *d,unsigned short mode,int ret) {
+    (void)ctx;(void)d;(void)mode;
+    if (ret) return ret;
+    return armed() && protected_inode(dir) ? refuse(WRITE,SELF_DEFENSE) : 0;
+}
+SEC("lsm/inode_mknod")
+int BPF_PROG(guard_mknod4,struct inode *dir,struct dentry *d,unsigned short mode,unsigned int dev,int ret) {
+    (void)ctx;(void)d;(void)mode;(void)dev;
+    if (ret) return ret;
+    return armed() && protected_inode(dir) ? refuse(WRITE,SELF_DEFENSE) : 0;
+}
 SEC("lsm/inode_setattr")
 int BPF_PROG(guard_setattr3,void *idmap,struct dentry *d,struct iattr *attr,int ret) {
     (void)ctx;(void)idmap;
@@ -155,6 +167,16 @@ int BPF_PROG(guard_setxattr6,void *idmap,struct dentry *d,const char *name,const
 SEC("lsm/inode_setxattr")
 int BPF_PROG(guard_setxattr5,struct dentry *d,const char *name,const void *value,unsigned long size,int flags,int ret) {
     (void)ctx;(void)name;(void)value;(void)size;(void)flags;
+    return ret ? ret : disk_deny(d,WRITE);
+}
+SEC("lsm/inode_removexattr")
+int BPF_PROG(guard_removexattr3,void *idmap,struct dentry *d,const char *name,int ret) {
+    (void)ctx;(void)idmap;(void)name;
+    return ret ? ret : disk_deny(d,WRITE);
+}
+SEC("lsm/inode_removexattr")
+int BPF_PROG(guard_removexattr2,struct dentry *d,const char *name,int ret) {
+    (void)ctx;(void)name;
     return ret ? ret : disk_deny(d,WRITE);
 }
 

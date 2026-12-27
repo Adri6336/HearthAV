@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/bash -p
 # SPDX-License-Identifier: GPL-2.0-only
 # HearthAV One-Command Source Installer, Updater & Uninstaller
 #
@@ -6,26 +6,26 @@
 set -euo pipefail
 umask 022
 
-# P0 Bootstrap Quarantine: strip exported Bash functions (BASH_FUNC_*), loader/shell/
-# compiler/Cargo/TLS/proxy/Python/sudo hijack vectors, and pin PATH strictly to root dirs.
+# P0 Bootstrap Quarantine: #!/bin/bash -p ignores BASH_ENV/ENV/SHELLOPTS/BASH_FUNC_*
+# before line 1; builtin compgen/unset defensively strip any inherited hijack vectors.
 sanitize_installer_env() {
     IFS=$' \t\n'
     PATH="/usr/sbin:/usr/bin:/sbin:/bin"
     export PATH
     local _fn _var _fns _vars
-    _fns=$(compgen -A function 2>/dev/null || true)
+    _fns=$(builtin compgen -A function 2>/dev/null || true)
     for _fn in $_fns; do
-        [[ $_fn != "sanitize_installer_env" ]] && unset -f "$_fn" 2>/dev/null || true
+        [[ $_fn != "sanitize_installer_env" ]] && builtin unset -f "$_fn" 2>/dev/null || true
     done
-    _vars=$(compgen -v 2>/dev/null || true)
+    _vars=$(builtin compgen -v 2>/dev/null || true)
     for _var in $_vars; do
         case "$_var" in
             BASH_FUNC_*|LD_*|PYTHON*|RUST*|CARGO_*|CURL_*|SSL_*|PERL*|RUBY*|NODE_*|GCC_*|*_PROXY|*_proxy)
-                unset "$_var" 2>/dev/null || true
+                builtin unset "$_var" 2>/dev/null || true
                 ;;
         esac
     done
-    unset BASH_ENV ENV PROMPT_COMMAND CDPATH SUDO_ASKPASS SSH_ASKPASS \
+    builtin unset BASH_ENV ENV PROMPT_COMMAND CDPATH SUDO_ASKPASS SSH_ASKPASS \
           GCONV_PATH LOCPATH HOSTALIASES RESOLV_HOST_CONF ZDOTDIR \
           SHELLOPTS BASHOPTS PS4 CC CXX CPP CFLAGS CXXFLAGS LDFLAGS \
           CPATH C_INCLUDE_PATH CPLUS_INCLUDE_PATH LIBRARY_PATH MAKEFLAGS \
@@ -215,6 +215,8 @@ WORK_DIR=""
 BUILD_WORK_DIR=""
 SUDO_KEEPALIVE_PID=""
 SUDO_AUTHED=0
+LOCK_COPROC_PID=""
+LOCK_COPROC_WFD=""
 INSTALL_STARTED=0
 INSTALL_COMMITTED=0
 INSTALL_CHILD=""
@@ -254,8 +256,14 @@ cleanup() {
         kill "$SUDO_KEEPALIVE_PID" 2>/dev/null
         wait "$SUDO_KEEPALIVE_PID" 2>/dev/null
     fi
-    if [[ $SUDO_AUTHED == 1 ]]; then
-        /usr/bin/sudo -k 2>/dev/null
+    revoke_priv_ticket
+    if [[ -n $LOCK_COPROC_WFD ]]; then
+        exec {LOCK_COPROC_WFD}>&- 2>/dev/null || true
+        LOCK_COPROC_WFD=""
+    fi
+    if [[ -n $LOCK_COPROC_PID ]]; then
+        wait "$LOCK_COPROC_PID" 2>/dev/null || true
+        LOCK_COPROC_PID=""
     fi
     local dir
     for dir in "$BUILD_WORK_DIR" "$WORK_DIR"; do
@@ -506,17 +514,27 @@ raise SystemExit(0 if isinstance(user, dict) and user.get("setup_loader") is Tru
 ' >/dev/null 2>&1
 }
 
+has_bls_entries() {
+    local d
+    for d in /boot/loader/entries /efi/loader/entries; do
+        if [[ -d $d ]] && builtin compgen -G "$d/*.conf" >/dev/null 2>&1; then
+            return 0
+        fi
+    done
+    return 1
+}
+
 if kernelstub_is_active_efi; then
     BOOTLOADER="kernelstub"
 elif [[ -f /etc/kernel/cmdline && -x /usr/bin/bootctl && -e /sys/firmware/efi/efivars/LoaderInfo-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f ]]; then
     BOOTLOADER="systemd-boot"
-elif [[ -d /boot/loader/entries && -x /usr/bin/bootctl && -e /sys/firmware/efi/efivars/LoaderInfo-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f ]] && compgen -G "/boot/loader/entries/*.conf" >/dev/null 2>&1; then
+elif [[ -x /usr/bin/bootctl && -e /sys/firmware/efi/efivars/LoaderInfo-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f ]] && has_bls_entries; then
     BOOTLOADER="systemd-boot-bls"
 elif [[ -f /etc/default/grub ]] && (command -v update-grub >/dev/null 2>&1 || command -v grub2-mkconfig >/dev/null 2>&1); then
     BOOTLOADER="grub"
 elif [[ -f /etc/kernel/cmdline && -x /usr/bin/bootctl ]] && /usr/bin/bootctl is-installed >/dev/null 2>&1; then
     BOOTLOADER="systemd-boot"
-elif [[ -d /boot/loader/entries && -x /usr/bin/bootctl ]] && /usr/bin/bootctl is-installed >/dev/null 2>&1 && compgen -G "/boot/loader/entries/*.conf" >/dev/null 2>&1; then
+elif [[ -x /usr/bin/bootctl ]] && /usr/bin/bootctl is-installed >/dev/null 2>&1 && has_bls_entries; then
     BOOTLOADER="systemd-boot-bls"
 fi
 
@@ -655,10 +673,10 @@ install_apt_prerequisites() {
     PACKAGES_ATTEMPTED=1
     tui_run --step 0 --pct-start 5 --pct-end 9 \
         --headline "Refreshing distribution package lists…" \
-        -- /usr/bin/sudo -n -- "${APT_GET[@]}" update
+        -- "${PRIV_PREFIX[@]}" "${APT_GET[@]}" update
     tui_run --step 0 --pct-start 9 --pct-end 18 \
         --headline "Installing $# Linux build and security packages…" \
-        -- /usr/bin/sudo -n -- /usr/bin/env DEBIAN_FRONTEND=noninteractive "${APT_GET[@]}" -y --no-remove install "$@"
+        -- "${PRIV_PREFIX[@]}" /usr/bin/env DEBIAN_FRONTEND=noninteractive "${APT_GET[@]}" -y --no-remove install "$@"
 }
 
 prepare_log() {
@@ -673,17 +691,41 @@ prepare_log() {
 }
 
 PRIV_TOOL=""
+PRIV_PREFIX=()
+PRIV_OPT=""
 detect_priv_tool() {
     if [[ -x /usr/bin/sudo ]]; then
         PRIV_TOOL="/usr/bin/sudo"
+        PRIV_PREFIX=(/usr/bin/sudo -n --)
+        PRIV_OPT="-n"
     elif [[ -x /usr/bin/run0 ]]; then
         PRIV_TOOL="/usr/bin/run0"
+        PRIV_PREFIX=(/usr/bin/run0 "--setenv=HEARTH_RUN0_UID=$(id -u)" --)
+        PRIV_OPT=""
     elif [[ -x /usr/bin/doas ]]; then
         PRIV_TOOL="/usr/bin/doas"
+        PRIV_PREFIX=(/usr/bin/doas --)
+        PRIV_OPT=""
     elif [[ -x /usr/sbin/doas ]]; then
         PRIV_TOOL="/usr/sbin/doas"
+        PRIV_PREFIX=(/usr/sbin/doas --)
+        PRIV_OPT=""
     else
         PRIV_TOOL=""
+        PRIV_PREFIX=()
+        PRIV_OPT=""
+    fi
+}
+
+run_as_root() {
+    [[ -n $PRIV_TOOL && ${#PRIV_PREFIX[@]} -gt 0 ]] || detect_priv_tool
+    [[ ${#PRIV_PREFIX[@]} -gt 0 ]] || fail "Administrator permission requires '/usr/bin/sudo', '/usr/bin/run0', or 'doas', none of which are installed."
+    "${PRIV_PREFIX[@]}" "$@"
+}
+
+revoke_priv_ticket() {
+    if [[ $SUDO_AUTHED == 1 && $PRIV_TOOL == "/usr/bin/sudo" ]]; then
+        /usr/bin/sudo -k 2>/dev/null || true
     fi
 }
 
@@ -709,10 +751,10 @@ start_sudo_keepalive() {
         ) </dev/null >/dev/null 2>&1 &
         SUDO_KEEPALIVE_PID=$!
     elif [[ $PRIV_TOOL == "/usr/bin/run0" ]]; then
-        /usr/bin/run0 -- /usr/bin/true || fail "Administrator permission via run0 is required."
+        "${PRIV_PREFIX[@]}" /usr/bin/true || fail "Administrator permission via run0 is required."
         SUDO_AUTHED=1
     else
-        "$PRIV_TOOL" -- /usr/bin/true || fail "Administrator permission via doas is required."
+        "${PRIV_PREFIX[@]}" /usr/bin/true || fail "Administrator permission via doas is required."
         SUDO_AUTHED=1
     fi
 }
@@ -865,7 +907,7 @@ kind = sys.argv[3]
 target = pathlib.Path(sys.argv[4])
 uid = os.getuid()
 
-if kind not in ("setup_bundle", "rescue_deb", "activator_script", "desktop_manifest", "owner_auth_token"):
+if kind not in ("setup_bundle", "rescue_deb", "activator_script", "desktop_manifest", "generation_receipt", "owner_auth_token"):
     raise SystemExit(1)
 
 try:
@@ -951,7 +993,7 @@ PYEOF
         ) || return 1
     fi
     [[ $digest =~ ^[0-9a-f]{64}$ ]] || return 1
-    /usr/bin/sudo -n -- "$PY_BIN" -IBS - "$SEAL_DIR" "$SEAL_FILE" "$kind" "$digest" <<'PYEOF'
+    run_as_root "$PY_BIN" -IBS - "$SEAL_DIR" "$SEAL_FILE" "$kind" "$digest" <<'PYEOF'
 import os, pathlib, re, stat, sys, tempfile
 
 seal_dir = pathlib.Path(sys.argv[1])
@@ -984,7 +1026,7 @@ try:
             with os.fdopen(fd_old, "rb") as f:
                 for line in f.read(4096).decode("ascii", errors="strict").splitlines():
                     parts = line.strip().split()
-                    if len(parts) == 2 and parts[0] in ("setup_bundle", "rescue_deb", "activator_script", "desktop_manifest", "owner_auth_token") and re.fullmatch(r"[0-9a-f]{64}", parts[1]):
+                    if len(parts) == 2 and parts[0] in ("setup_bundle", "rescue_deb", "activator_script", "desktop_manifest", "generation_receipt", "owner_auth_token") and re.fullmatch(r"[0-9a-f]{64}", parts[1]):
                         entries[parts[0]] = parts[1]
         else:
             os.close(fd_old)
@@ -1015,6 +1057,177 @@ except Exception:
     except OSError:
         pass
     raise
+PYEOF
+}
+
+# Install root-owned immutable copy of setup_selfprotect.py under $SEAL_DIR (pinned by
+# protected_disk in anchors.rs; never placed in user-writable $APP_DIR).
+install_root_selfprotect_helper() {
+    [[ $SUDO_AUTHED -eq 1 ]] || return 1
+    local src="$HEARTH_DIR/src/setup/setup_selfprotect.py"
+    [[ -f $src && ! -L $src ]] || return 1
+    run_as_root "$PY_BIN" -IBS - "$SEAL_DIR" "$src" <<'PYEOF'
+import os, pathlib, stat, sys, tempfile
+
+seal_dir = pathlib.Path(sys.argv[1])
+src = pathlib.Path(sys.argv[2])
+if os.geteuid() != 0:
+    raise SystemExit(1)
+parent_st = os.lstat(seal_dir.parent)
+if not stat.S_ISDIR(parent_st.st_mode) or parent_st.st_uid != 0 or (parent_st.st_mode & 0o022) != 0:
+    raise SystemExit(1)
+try:
+    os.mkdir(seal_dir, 0o755)
+except FileExistsError:
+    pass
+dst_st = os.lstat(seal_dir)
+if not stat.S_ISDIR(dst_st.st_mode) or dst_st.st_uid != 0 or (dst_st.st_mode & 0o022) != 0:
+    raise SystemExit(1)
+fd_in = os.open(src, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+try:
+    st_in = os.fstat(fd_in)
+    if not stat.S_ISREG(st_in.st_mode) or st_in.st_size <= 0 or st_in.st_size > 2 * 1024 * 1024:
+        raise SystemExit(1)
+    data = os.read(fd_in, st_in.st_size + 1)
+finally:
+    os.close(fd_in)
+if len(data) != st_in.st_size:
+    raise SystemExit(1)
+target = seal_dir / "setup_selfprotect.py"
+fd_tmp, tmp_path = tempfile.mkstemp(dir=str(seal_dir), prefix=".setup_selfprotect.tmp.")
+try:
+    with os.fdopen(fd_tmp, "wb") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    os.chmod(tmp_path, 0o644)
+    os.chown(tmp_path, 0, 0)
+    os.replace(tmp_path, target)
+    dfd = os.open(seal_dir, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | os.O_CLOEXEC)
+    try:
+        os.fsync(dfd)
+    finally:
+        os.close(dfd)
+except Exception:
+    try:
+        os.unlink(tmp_path)
+    except OSError:
+        pass
+    raise
+PYEOF
+}
+
+# P1/P3 Generation Integrity & Lifecycle Helpers (runtime manifest, generation receipt,
+# and short-lived CLOCK_BOOTTIME maintenance leases).
+seal_desktop_generation() {
+    [[ -d $APP_DIR && ! -L $APP_DIR ]] || return 0
+    mkdir -p -m 0700 -- "$CACHE_DIR" 2>/dev/null || return 1
+    local tier manifest_out receipt_out m_sha r_sha
+    tier=$(detect_armed_protection_tier)
+    manifest_out="$CACHE_DIR/desktop-manifest.json"
+    receipt_out="$CACHE_DIR/generation-receipt.json"
+    m_sha=$("$PY_BIN" -IB - "$HEARTH_DIR" "$APP_DIR" "$manifest_out" <<'PYEOF'
+import json, os, pathlib, sys
+sys.path.insert(0, sys.argv[1] + "/src/setup")
+import setup_selfprotect as sp
+app = pathlib.Path(sys.argv[2]).resolve()
+files = []
+for dp, dns, fns in os.walk(app, topdown=True, followlinks=False):
+    dns[:] = sorted(d for d in dns if d != "__pycache__")
+    for fn in sorted(fns):
+        fp = pathlib.Path(dp) / fn
+        if not fp.is_symlink() and fp.is_file():
+            files.append(fp)
+manifest = sp.build_protected_runtime_manifest(app, files)
+sp.atomic_write_durable(pathlib.Path(sys.argv[3]), (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8"), mode=0o600)
+print(manifest["manifest_sha256"])
+PYEOF
+    ) || return 1
+    r_sha=$("$PY_BIN" -IB - "$HEARTH_DIR" "$APP_DIR" "$receipt_out" "$tier" "$XDG_STATE_SAFE" "$CACHE_DIR" <<'PYEOF'
+import json, os, pathlib, sys
+sys.path.insert(0, sys.argv[1] + "/src/setup")
+import setup_selfprotect as sp
+app = pathlib.Path(sys.argv[2]).resolve()
+files = []
+for dp, dns, fns in os.walk(app, topdown=True, followlinks=False):
+    dns[:] = sorted(dns)
+    for fn in sorted(fns):
+        fp = pathlib.Path(dp) / fn
+        if not fp.is_symlink():
+            files.append(fp)
+rcpt = sp.build_generation_receipt(
+    generation=1,
+    uid=os.getuid(),
+    protection_tier=int(sys.argv[4]),
+    app_files=files,
+    state_paths=[pathlib.Path(sys.argv[5]) / "hearthav-desktop"],
+    purge_only_paths=[pathlib.Path(sys.argv[6])],
+)
+sp.atomic_write_durable(pathlib.Path(sys.argv[3]), (json.dumps(rcpt, indent=2, sort_keys=True) + "\n").encode("utf-8"), mode=0o600)
+print(rcpt["receipt_sha256"])
+PYEOF
+    ) || return 1
+    if [[ $SUDO_AUTHED -eq 1 ]]; then
+        write_root_seal "desktop_manifest" "$manifest_out" "$m_sha" || true
+        write_root_seal "generation_receipt" "$receipt_out" "$r_sha" || true
+    fi
+}
+
+verify_desktop_manifest() {
+    local manifest_in="$CACHE_DIR/desktop-manifest.json"
+    [[ -d $APP_DIR && ! -L $APP_DIR && -f $manifest_in && ! -L $manifest_in ]] || return 0
+    "$PY_BIN" -IB - "$HEARTH_DIR" "$APP_DIR" "$manifest_in" "$SEAL_FILE" <<'PYEOF'
+import json, os, pathlib, sys
+sys.path.insert(0, sys.argv[1] + "/src/setup")
+import setup_selfprotect as sp
+app = pathlib.Path(sys.argv[2])
+mpath = pathlib.Path(sys.argv[3])
+seal = pathlib.Path(sys.argv[4])
+try:
+    manifest = json.loads(mpath.read_text(encoding="utf-8"))
+except (OSError, ValueError):
+    raise SystemExit(1)
+exp_sha = None
+if seal.is_file():
+    entries = sp._read_seal_entries(seal, expect_root=True)
+    if entries and "desktop_manifest" in entries:
+        exp_sha = entries["desktop_manifest"]
+ok = sp.verify_runtime_manifest(app, manifest, expected_manifest_sha256=exp_sha)
+raise SystemExit(0 if ok else 1)
+PYEOF
+}
+
+issue_installer_maintenance_lease() {
+    local action=$1
+    [[ -n $WORK_DIR && -d $WORK_DIR ]] || return 0
+    "$PY_BIN" -IB - "$HEARTH_DIR" "$action" "$WORK_DIR/lease.key" "$WORK_DIR/maintenance.lease" <<'PYEOF'
+import json, os, pathlib, secrets, sys, time
+sys.path.insert(0, sys.argv[1] + "/src/setup")
+import setup_selfprotect as sp
+action = sys.argv[2]
+key_path = pathlib.Path(sys.argv[3])
+lease_path = pathlib.Path(sys.argv[4])
+key = secrets.token_bytes(32)
+sp.atomic_write_durable(key_path, key, mode=0o600)
+now_ns = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+lease = sp.issue_maintenance_lease(uid=os.getuid(), action=action, now_boot_ns=now_ns, ttl_s=120, secret_key=key)
+sp.atomic_write_durable(lease_path, (json.dumps(lease, sort_keys=True) + "\n").encode("utf-8"), mode=0o600)
+PYEOF
+}
+
+verify_installer_maintenance_lease() {
+    local action=$1
+    [[ -n $WORK_DIR && -f "$WORK_DIR/lease.key" && -f "$WORK_DIR/maintenance.lease" ]] || return 1
+    "$PY_BIN" -IB - "$HEARTH_DIR" "$action" "$WORK_DIR/lease.key" "$WORK_DIR/maintenance.lease" <<'PYEOF'
+import json, os, pathlib, sys, time
+sys.path.insert(0, sys.argv[1] + "/src/setup")
+import setup_selfprotect as sp
+action = sys.argv[2]
+key = pathlib.Path(sys.argv[3]).read_bytes()
+lease = json.loads(pathlib.Path(sys.argv[4]).read_text(encoding="utf-8"))
+now_ns = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+ok = sp.validate_maintenance_lease(lease, uid=os.getuid(), action=action, now_boot_ns=now_ns, secret_key=key)
+raise SystemExit(0 if ok else 1)
 PYEOF
 }
 
@@ -1638,14 +1851,14 @@ _change_bpf_lsm_boot() {
     [[ $BOOTLOADER != none ]] || return 0
     local grub_cfg=""
     if [[ $BOOTLOADER == "grub" ]]; then
-        if /usr/bin/sudo -n test -f /boot/grub2/grub.cfg; then
+        if run_as_root test -f /boot/grub2/grub.cfg; then
             grub_cfg=/boot/grub2/grub.cfg
-        elif /usr/bin/sudo -n test -f /boot/grub/grub.cfg; then
+        elif run_as_root test -f /boot/grub/grub.cfg; then
             grub_cfg=/boot/grub/grub.cfg
         fi
     fi
-    /usr/bin/sudo -n -- "$PY_BIN" -IBS - "$HEARTH_DIR" "$BOOTLOADER" "$TARGET_LSM" "$KREL" "$grub_cfg" "$1" 2>>"$LOG_FILE" <<'PYEOF'
-import json, os, re, shutil, signal, stat, subprocess, sys, tempfile
+    run_as_root "$PY_BIN" -IBS - "$HEARTH_DIR" "$BOOTLOADER" "$TARGET_LSM" "$KREL" "$grub_cfg" "$1" 2>>"$LOG_FILE" <<'PYEOF'
+import errno, json, os, re, shutil, signal, stat, subprocess, sys, tempfile
 from pathlib import Path
 
 source, loader, target_lsm, kernel, grub_cfg, action = sys.argv[1:]
@@ -1656,6 +1869,19 @@ for sig in (signal.SIGHUP, signal.SIGTERM):
 
 def run(*args):
     subprocess.run(args, check=True, stdout=sys.stderr, stdin=subprocess.DEVNULL)
+
+def _fsync_dir(folder):
+    flags = os.O_RDONLY | os.O_CLOEXEC | getattr(os, "O_DIRECTORY", 0)
+    try:
+        dfd = os.open(folder, flags)
+    except OSError:
+        return
+    try:
+        os.fsync(dfd)
+    except OSError:
+        pass
+    finally:
+        os.close(dfd)
 
 def read(path):
     with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
@@ -1673,10 +1899,22 @@ def stage(path, text, original=None):
             stream.flush()
             if original:
                 st = original.lstat()
-                os.fchown(fd, st.st_uid, st.st_gid)
-                shutil.copystat(original, tmp)
+                try:
+                    os.fchown(fd, st.st_uid, st.st_gid)
+                except OSError as exc:
+                    if exc.errno not in (errno.EPERM, errno.ENOTSUP, errno.EOPNOTSUPP, errno.EINVAL):
+                        raise
+                try:
+                    shutil.copystat(original, tmp)
+                except OSError as exc:
+                    if exc.errno not in (errno.EPERM, errno.ENOTSUP, errno.EOPNOTSUPP, errno.EINVAL):
+                        raise
             else:
-                os.fchmod(fd, 0o644)
+                try:
+                    os.fchmod(fd, 0o644)
+                except OSError as exc:
+                    if exc.errno not in (errno.EPERM, errno.ENOTSUP, errno.EOPNOTSUPP, errno.EINVAL):
+                        raise
             os.fsync(fd)
         return tmp
     except BaseException:
@@ -1912,15 +2150,19 @@ def bls_entries():
     sys.path.insert(0, source + "/src/setup")
     sys.path.insert(0, source)
     import setup_bootloader as bl
-    entries_dir = Path("/boot/loader/entries")
-    marker = Path("/etc/kernel/hearthav-bls-lsm.state")
-    if not entries_dir.is_dir():
+    entries_dir = None
+    for cand in (Path("/boot/loader/entries"), Path("/efi/loader/entries")):
+        if cand.is_dir() and list(cand.glob("*.conf")):
+            entries_dir = cand
+            break
+    if entries_dir is None:
         return
+    marker = Path("/etc/kernel/hearthav-bls-lsm.state")
     if not enable and not marker.exists():
         return
     if enable:
+        planned = []
         states = {}
-        any_updated = False
         last_tok = ""
         for conf in sorted(entries_dir.glob("*.conf")):
             if conf.is_symlink() or not conf.is_file():
@@ -1933,18 +2175,40 @@ def bls_entries():
             if status == "ALREADY":
                 last_tok = token
                 continue
-            tmp = stage(conf, updated, conf)
+            planned.append((conf, original, updated))
+            states[conf.name] = st
+            last_tok = token
+        if planned:
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            staged = []
+            replaced = []
+            created_marker = False
             try:
-                tmp.replace(conf)
-                states[conf.name] = st
-                any_updated = True
-                last_tok = token
+                for conf, original, updated in planned:
+                    staged.append((conf, original, stage(conf, updated, conf)))
+                created_marker = record(marker, json.dumps(states, sort_keys=True) + "\n")
+                _fsync_dir(marker.parent)
+                for conf, original, tmp in staged:
+                    tmp.replace(conf)
+                    replaced.append((conf, original))
+                _fsync_dir(entries_dir)
+                os.sync()
+                print("UPDATED", last_tok, sep="\t")
+            except BaseException:
+                for conf, original in reversed(replaced):
+                    try:
+                        restore_tmp = stage(conf, original, conf)
+                        restore_tmp.replace(conf)
+                    except BaseException:
+                        pass
+                _fsync_dir(entries_dir)
+                if created_marker:
+                    marker.unlink(missing_ok=True)
+                    _fsync_dir(marker.parent)
+                raise
             finally:
-                tmp.unlink(missing_ok=True)
-        if any_updated:
-            record(marker, json.dumps(states, sort_keys=True) + "\n")
-            os.sync()
-            print("UPDATED", last_tok, sep="\t")
+                for _, _, tmp in staged:
+                    tmp.unlink(missing_ok=True)
         elif last_tok:
             print("ALREADY")
     else:
@@ -1961,8 +2225,10 @@ def bls_entries():
                     tmp.replace(conf)
                 finally:
                     tmp.unlink(missing_ok=True)
+        _fsync_dir(entries_dir)
         os.sync()
         marker.unlink(missing_ok=True)
+        _fsync_dir(marker.parent)
 
 if loader == "kernelstub":
     kernelstub()
@@ -2033,12 +2299,13 @@ schedule_post_reboot_hearthwall() {
     # Validate Desktop Entry safety for Exec= / Icon= paths (reject single/double quotes,
     # control chars, shell metachars, and Desktop Entry % expansions across ALL interpolated paths).
     local py_exec_path=$PY_BIN
+    local installed_sp="$SEAL_DIR/setup_selfprotect.py"
     "$PY_BIN" -IB -c '
 import re, sys
 for s in sys.argv[1:]:
     if not s or not s.startswith("/") or re.search(r"[%\x00-\x1f\x27\"\x60$\\;|&<>()]", s):
         raise SystemExit(1)
-' "$AUTOSTART_SCRIPT" "$APP_DIR" "$py_exec_path" "$SEAL_FILE" || return 1
+' "$AUTOSTART_SCRIPT" "$APP_DIR" "$py_exec_path" "$SEAL_FILE" "$installed_sp" || return 1
     local extra_args=()
     extra_args+=(--gate "${EFFECTIVE_GATE:-off}")
     [[ $OPT_WATCH -eq 1 ]]      && extra_args+=(--autostart)        || extra_args+=(--no-autostart)
@@ -2164,16 +2431,12 @@ rm -f -- "\$FINISH" "\$SELF"
 EOF
     chmod 0700 "$script_tmp" && mv -fT -- "$script_tmp" "$AUTOSTART_SCRIPT" ||
         { rm -f -- "$script_tmp"; return 1; }
-    # Root-seal the post-reboot activator script itself (HearthSetup v1 P1) so
-    # userland tampering pre-reboot is detected and refused before execution.
+    # Root-seal the post-reboot activator script AND install setup_selfprotect.py under
+    # root-owned $SEAL_DIR (0644 root:root, pinned by protected_disk; NEVER in $APP_DIR!).
     write_root_seal "activator_script" "$AUTOSTART_SCRIPT" ||
         { rm -f -- "$AUTOSTART_SCRIPT"; return 1; }
-    # Install setup_selfprotect.py inside $APP_DIR if missing so autostart never depends on git checkout.
-    local installed_sp="$APP_DIR/setup_selfprotect.py"
-    if [[ -d $APP_DIR && ! -L $APP_DIR && -f "$HEARTH_DIR/src/setup/setup_selfprotect.py" ]]; then
-        local sp_tmp
-        sp_tmp=$(mktemp "$APP_DIR/.selfprotect.XXXXXXXX") && cp -- "$HEARTH_DIR/src/setup/setup_selfprotect.py" "$sp_tmp" && chmod 0644 "$sp_tmp" && mv -fT -- "$sp_tmp" "$installed_sp" || rm -f -- "${sp_tmp:-}"
-    fi
+    install_root_selfprotect_helper ||
+        { rm -f -- "$AUTOSTART_SCRIPT"; return 1; }
     finish_tmp=$(mktemp "$autostart_dir/.hearthav.XXXXXXXX") || return 1
     cat > "$finish_tmp" <<EOF || { rm -f -- "$finish_tmp"; return 1; }
 [Desktop Entry]
@@ -2244,19 +2507,19 @@ acquire_outer_lock() {
     fi
     [[ -n $lock_base ]] || fail "Cannot establish a private owner-only installer lock directory."
     local lock_file="$lock_base/hearthav-installer.lock"
-    # Verify/create lockfile strictly via O_NOFOLLOW | O_NONBLOCK (never truncates symlinks or hangs on FIFOs!).
-    local rc=0
-    "$PY_BIN" -IB "$HEARTH_DIR/src/setup/setup_selfprotect.py" open-lock --lock "$lock_file" || rc=$?
-    if [[ $rc -eq 10 ]]; then
+    # Zero-TOCTOU coprocess lock: setup_selfprotect.py opens via O_NOFOLLOW|O_NONBLOCK,
+    # verifies regular owner-only inode, acquires LOCK_EX|LOCK_NB, prints OK, and holds
+    # the exact locked descriptor until stdin EOF on exit/SIGKILL (no flock CLI needed).
+    coproc HEARTH_LOCK_COPROC { "$PY_BIN" -IB "$HEARTH_DIR/src/setup/setup_selfprotect.py" hold-lock --lock "$lock_file"; }
+    LOCK_COPROC_PID=$HEARTH_LOCK_COPROC_PID
+    LOCK_COPROC_WFD=${HEARTH_LOCK_COPROC[1]}
+    local lock_status=""
+    IFS= read -r -t 10 lock_status <&"${HEARTH_LOCK_COPROC[0]}" || true
+    exec {HEARTH_LOCK_COPROC[0]}<&- 2>/dev/null || true
+    if [[ $lock_status == "BUSY" ]]; then
         fail "Another HearthAV install, update, or uninstall is already running ($lock_file)."
-    elif [[ $rc -ne 0 ]]; then
+    elif [[ $lock_status != "OK" ]]; then
         fail "Unsafe installer lockfile detected (refused symlink/FIFO/foreign file): $lock_file"
-    fi
-    [[ -f $lock_file && ! -L $lock_file && -O $lock_file ]] || fail "Unsafe installer lockfile: $lock_file"
-    if command -v flock >/dev/null 2>&1; then
-        # Use read-write <> (O_RDWR without O_TRUNC) so an external target can never be truncated.
-        exec 9<>"$lock_file"
-        flock -n 9 || fail "Another HearthAV install, update, or uninstall is already running ($lock_file)."
     fi
 }
 
@@ -2307,6 +2570,10 @@ run_uninstall() {
         need_sudo=1
         start_sudo_keepalive
     fi
+    if [[ $armed_tier -ge 1 ]]; then
+        issue_installer_maintenance_lease "$mode" && verify_installer_maintenance_lease "$mode" ||
+            fail "Could not establish verified CLOCK_BOOTTIME maintenance lease for $mode."
+    fi
 
     if [[ -t 1 && ${TERM:-} != dumb && $VERBOSE -eq 0 ]]; then
         printf '\033[2J\033[H'
@@ -2330,7 +2597,7 @@ run_uninstall() {
     if [[ $need_sudo -eq 1 ]]; then
         tui_run --step 1 --pct-start 25 --pct-end 55 --allow-warn \
             --headline "Removing Unified Core services, firewall table & core binaries…" \
-            -- /usr/bin/sudo -n -- /bin/bash -c '
+            -- "${PRIV_PREFIX[@]}" /bin/bash -c '
                 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
                 hearth_dir="$1"
                 user_uid="$2"
@@ -2405,6 +2672,11 @@ run_uninstall() {
                       /etc/hearthd/desktop.json
                 rmdir /etc/hearthd 2>/dev/null || true
                 rm -f "/var/lib/hearthav-installer-seal/uid-${user_uid}.sha256"
+                shopt -s nullglob
+                rem_seals=(/var/lib/hearthav-installer-seal/uid-*.sha256)
+                if [ "${#rem_seals[@]}" -eq 0 ]; then
+                    rm -f /var/lib/hearthav-installer-seal/setup_selfprotect.py
+                fi
                 rmdir /var/lib/hearthav-installer-seal 2>/dev/null || true
                 rm -rf /run/hearthd
                 if [ -e /var/lib/hearthd ]; then
@@ -2428,6 +2700,9 @@ run_uninstall() {
                 py_bin="$2"
                 purge_mode="$3"
                 dpkg_fmt="$4"
+                priv_bin="$5"
+                priv_opt="$6"
+                _run_priv() { if [ -n "$priv_opt" ]; then "$priv_bin" "$priv_opt" -- "$@"; else "$priv_bin" -- "$@"; fi; }
                 if [ -f "$hearth_dir/src/setup/setup_desktop.py" ]; then
                     esp_script=$("$py_bin" -IB -c "import ast, pathlib, sys
 tree = ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding=\"utf-8\"))
@@ -2439,7 +2714,7 @@ for node in tree.body:
             raise SystemExit(0)
 raise SystemExit(1)" "$hearth_dir/src/setup/setup_desktop.py") || esp_script=""
                     if [ -n "$esp_script" ]; then
-                        printf "%s" "$esp_script" | /usr/bin/sudo -n -- "$py_bin" -IBS - || echo "Warning: staged ESP Rescue cleanup reported an error."
+                        printf "%s" "$esp_script" | _run_priv "$py_bin" -IBS - || echo "Warning: staged ESP Rescue cleanup reported an error."
                     fi
                 fi
                 pkgs=()
@@ -2454,15 +2729,15 @@ raise SystemExit(1)" "$hearth_dir/src/setup/setup_desktop.py") || esp_script=""
                     done
                 fi
                 if [ "${#pkgs[@]}" -gt 0 ]; then
-                    /usr/bin/sudo -n -- /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get --no-download -y purge "${pkgs[@]}" || true
+                    _run_priv /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get --no-download -y purge "${pkgs[@]}" || true
                     echo "Removed system packages: ${pkgs[*]}"
                 else
                     echo "No system HearthAV packages installed."
                 fi
-                /usr/bin/sudo -n -- /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin rm -rf /usr/lib/hearthav-offline /usr/lib/hearthav-rescue-image /run/hearthav-offline
-                /usr/bin/sudo -n -- /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin systemctl daemon-reload 2>/dev/null || true
+                _run_priv /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin rm -rf /usr/lib/hearthav-offline /usr/lib/hearthav-rescue-image /run/hearthav-offline
+                _run_priv /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin systemctl daemon-reload 2>/dev/null || true
                 echo "Offline companion & staged ESP cleanup complete."
-            ' _ "$HEARTH_DIR" "$PY_BIN" "$purge" '${Status}\n'
+            ' _ "$HEARTH_DIR" "$PY_BIN" "$purge" '${Status}\n' "$PRIV_TOOL" "$PRIV_OPT"
     else
         tui_update --step 1 --status skip --detail "no root core components found" --percent 55
         tui_update --step 2 --status skip --detail "no system packages found" --percent 75 --draw --in-place
@@ -2478,6 +2753,19 @@ raise SystemExit(1)" "$hearth_dir/src/setup/setup_desktop.py") || esp_script=""
             xdg_cfg="$4"
             xdg_data="$5"
             xdg_state="$6"
+            purge_mode="$7"
+            if [ -f "$cache_dir/generation-receipt.json" ] && [ ! -L "$cache_dir/generation-receipt.json" ]; then
+                "$py_bin" -IB - "$hearth_dir" "$cache_dir/generation-receipt.json" "$HOME" "$purge_mode" <<'"'"'RCPTEOF'"'"' 2>/dev/null || true
+import json, pathlib, sys
+sys.path.insert(0, sys.argv[1] + "/src/setup")
+import setup_selfprotect as sp
+try:
+    rcpt = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
+    sp.execute_receipt_removal(rcpt, purge=(sys.argv[4] == "1"), root_boundary=pathlib.Path(sys.argv[3]))
+except (OSError, ValueError):
+    pass
+RCPTEOF
+            fi
             seen_states=""
             for st_dir in "$xdg_state/hearthav-desktop" "$HOME/.local/state/hearthav-desktop" \
                           "$xdg_state/hearthav" "$HOME/.local/state/hearthav"; do
@@ -2518,7 +2806,7 @@ raise SystemExit(1)" "$hearth_dir/src/setup/setup_desktop.py") || esp_script=""
             rm -f "$cache_dir/activate-bpf-lsm.sh" "$HOME/.cache/hearthav-installer/activate-bpf-lsm.sh"
             systemctl --user daemon-reload 2>/dev/null || true
             echo "Removed desktop app, shortcuts, CLI launcher, autostart entries, GNOME extension, and decoys."
-        ' _ "$HEARTH_DIR" "$CACHE_DIR" "$PY_BIN" "$XDG_CONFIG_SAFE" "$XDG_DATA_SAFE" "$XDG_STATE_SAFE"
+        ' _ "$HEARTH_DIR" "$CACHE_DIR" "$PY_BIN" "$XDG_CONFIG_SAFE" "$XDG_DATA_SAFE" "$XDG_STATE_SAFE" "$purge"
 
     # Step 5 (Purge only): Remove ALL records, state, quarantine, cache, /etc/hearthd, BPF LSM boot opt
     if [[ $purge -eq 1 ]]; then
@@ -2531,6 +2819,9 @@ raise SystemExit(1)" "$hearth_dir/src/setup/setup_desktop.py") || esp_script=""
                 xdg_cache="$4"
                 xdg_state="$5"
                 user_uid="$6"
+                priv_bin="$7"
+                priv_opt="$8"
+                _run_priv() { if [ -n "$priv_opt" ]; then "$priv_bin" "$priv_opt" -- "$@"; else "$priv_bin" -- "$@"; fi; }
                 for st_base in "$xdg_state" "$HOME/.local/state"; do
                     rm -rf "$st_base/hearthav-desktop" "$st_base/hearthav"
                 done
@@ -2541,16 +2832,20 @@ raise SystemExit(1)" "$hearth_dir/src/setup/setup_desktop.py") || esp_script=""
                 done
                 rm -rf "$HOME/.config/hearthav-desktop" "$HOME/.config/hearthav"
                 if [ "$need_sudo" = "1" ]; then
-                    /usr/bin/sudo -n -- /bin/bash -c "shopt -s nullglob
+                    _run_priv /bin/bash -c "shopt -s nullglob
                         rm -rf /etc/hearthd /var/lib/hearthd /var/lib/hearthav-offline \
                                /var/lib/hearthav-rescue /var/lib/hearthav-guard \
                                /var/lib/private/hearthav-guard \
                                /var/lib/hearthav-removed-* /run/hearthd /run/hearthav-offline
                         rm -f \"/var/lib/hearthav-installer-seal/uid-\$1.sha256\"
+                        rem_seals=(/var/lib/hearthav-installer-seal/uid-*.sha256)
+                        if [ \"\${#rem_seals[@]}\" -eq 0 ]; then
+                            rm -f /var/lib/hearthav-installer-seal/setup_selfprotect.py
+                        fi
                         rmdir /var/lib/hearthav-installer-seal 2>/dev/null || true" _ "$user_uid" 2>/dev/null || true
                 fi
                 echo "Purged all user and system HearthAV records, quarantine, and caches."
-            ' _ "$need_sudo" "$CACHE_DIR" "$XDG_CONFIG_SAFE" "$XDG_CACHE_SAFE" "$XDG_STATE_SAFE" "$(id -u)"
+            ' _ "$need_sudo" "$CACHE_DIR" "$XDG_CONFIG_SAFE" "$XDG_CACHE_SAFE" "$XDG_STATE_SAFE" "$(id -u)" "$PRIV_TOOL" "$PRIV_OPT"
         local purge_tone="ok"
         local purge_title="Full Uninstall Complete (All Records Purged)"
         local purge_lines=(
@@ -2595,7 +2890,7 @@ print(json.dumps({
 # ── Helper: wait for Docker readiness and build Debian Live Rescue reliably ──
 prepare_docker_path() {
     # Wait up to 20s for dockerd socket to become ready after installing/starting docker.io.
-    # Only trust root-owned system docker binaries before passing to sudo.
+    # Only trust root-owned system docker binaries before passing to privilege tool.
     local docker_bin i
     docker_bin=$(_trusted_docker_bin 2>/dev/null || true)
     [[ -n $docker_bin && -x $docker_bin ]] || return 1
@@ -2604,13 +2899,16 @@ prepare_docker_path() {
             printf '%s' "$PATH"
             return 0
         fi
-        if /usr/bin/sudo -n -- "$docker_bin" info >/dev/null 2>&1; then
+        if run_as_root "$docker_bin" info >/dev/null 2>&1; then
             mkdir -p -m 0700 "$WORK_DIR/bin"
-            local q_docker
+            local q_docker q_priv_cmd="" _p
             q_docker="'${docker_bin//\'/\'\\\'\'}'"
+            for _p in "${PRIV_PREFIX[@]}"; do
+                q_priv_cmd+=" '${_p//\'/\'\\\'\'}'"
+            done
             cat > "$WORK_DIR/bin/docker" <<SHIM
 #!/bin/sh
-exec /usr/bin/sudo -n -- $q_docker "\$@"
+exec$q_priv_cmd $q_docker "\$@"
 SHIM
             chmod 0700 "$WORK_DIR/bin/docker"
             printf '%s' "$WORK_DIR/bin:$PATH"
@@ -2625,14 +2923,17 @@ start_freshclam_updater() {
     if systemctl list-unit-files clamav-freshclam-once.timer 2>/dev/null | grep -q 'clamav-freshclam-once\.timer' &&
        systemctl is-enabled clamav-freshclam-once.timer >/dev/null 2>&1; then
         if ! systemctl is-active --quiet clamav-freshclam-once.service 2>/dev/null; then
-            /usr/bin/sudo -n -- /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin systemctl start --no-block clamav-freshclam-once.service >>"$LOG_FILE" 2>&1 || true
+            run_as_root /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin systemctl start --no-block clamav-freshclam-once.service >>"$LOG_FILE" 2>&1 || true
         fi
     elif systemctl list-unit-files clamav-freshclam.service 2>/dev/null | grep -q 'clamav-freshclam\.service'; then
-        /usr/bin/sudo -n -- /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin systemctl enable --now clamav-freshclam.service >>"$LOG_FILE" 2>&1 || true
+        run_as_root /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin systemctl enable --now clamav-freshclam.service >>"$LOG_FILE" 2>&1 || true
     fi
 }
 
 wait_clamav_dbs_cmd='
+    priv_bin="$1"
+    priv_opt="$2"
+    _run_priv() { if [ -n "$priv_opt" ]; then "$priv_bin" "$priv_opt" -- "$@"; else "$priv_bin" -- "$@"; fi; }
     db_dir=/var/lib/clamav
     start=$(date +%s)
     ran_manual=0
@@ -2654,10 +2955,10 @@ wait_clamav_dbs_cmd='
                ! systemctl is-active --quiet clamav-freshclam-once.service 2>/dev/null; then
                 if systemctl is-enabled clamav-freshclam-once.timer >/dev/null 2>&1; then
                     echo "Triggering clamav-freshclam-once.service to fetch threat databases..."
-                    /usr/bin/sudo -n -- /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin systemctl start clamav-freshclam-once.service || true
+                    _run_priv /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin systemctl start clamav-freshclam-once.service || true
                 else
                     echo "Running freshclam to fetch threat databases..."
-                    /usr/bin/sudo -n -- /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin freshclam || true
+                    _run_priv /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin freshclam || true
                 fi
             fi
         fi
@@ -2668,6 +2969,9 @@ wait_clamav_dbs_cmd='
 
 begin_install() {
     acquire_outer_lock
+    if [[ $IS_INSTALLED -eq 1 ]] && ! verify_desktop_manifest; then
+        warn "Existing desktop runtime manifest drift or __pycache__ tampering detected; refreshing cleanly from verified source."
+    fi
     INSTALL_STARTED=1
     start_sudo_keepalive
     SERVICE_SNAPSHOT=$("$PY_BIN" -IB "$HEARTH_DIR/src/setup/setup_rollback.py" snapshot "$@") ||
@@ -2780,13 +3084,13 @@ run_install_rescue_only() {
         install_apt_prerequisites "${need_pkgs[@]}"
     fi
     if [[ -z $STAGED_RESCUE_DEB ]]; then
-        /usr/bin/sudo -n -- /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin systemctl enable --now docker.socket docker.service >>"$LOG_FILE" 2>&1 || true
+        run_as_root /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin systemctl enable --now docker.socket docker.service >>"$LOG_FILE" 2>&1 || true
     fi
     start_freshclam_updater
     if [[ -z $STAGED_RESCUE_DEB ]]; then
         tui_run --step 0 --pct-start 18 --pct-end 25 \
             --headline "Waiting for FreshClam threat databases (3/3)…" \
-            -- /bin/bash -c "$wait_clamav_dbs_cmd"
+            -- /bin/bash -c "$wait_clamav_dbs_cmd" _ "$PRIV_TOOL" "$PRIV_OPT"
     else
         tui_update --step 0 --status ok --detail "using verified local Rescue package" --percent 25 --draw --in-place
     fi
@@ -3039,17 +3343,17 @@ if [[ ${#MISSING_PKGS[@]} -gt 0 ]]; then
         PACKAGES_ATTEMPTED=1
         tui_run --step 0 --pct-start 5 --pct-end 18 \
             --headline "Installing ${#MISSING_PKGS[@]} Linux build & security packages (pacman)…" \
-            -- /usr/bin/sudo -n -- /usr/bin/pacman -S --needed --noconfirm "${MISSING_PKGS[@]}"
+            -- "${PRIV_PREFIX[@]}" /usr/bin/pacman -S --needed --noconfirm "${MISSING_PKGS[@]}"
     elif [[ $PKG_FAMILY == "zypper" ]]; then
         PACKAGES_ATTEMPTED=1
         tui_run --step 0 --pct-start 5 --pct-end 18 \
             --headline "Installing ${#MISSING_PKGS[@]} Linux build & security packages (zypper)…" \
-            -- /usr/bin/sudo -n -- /usr/bin/zypper --non-interactive install --no-recommends "${MISSING_PKGS[@]}"
+            -- "${PRIV_PREFIX[@]}" /usr/bin/zypper --non-interactive install --no-recommends "${MISSING_PKGS[@]}"
     else
         PACKAGES_ATTEMPTED=1
         tui_run --step 0 --pct-start 5 --pct-end 18 \
             --headline "Installing ${#MISSING_PKGS[@]} Linux build & security packages…" \
-            -- /usr/bin/sudo -n -- /usr/bin/dnf install -y "${MISSING_PKGS[@]}"
+            -- "${PRIV_PREFIX[@]}" /usr/bin/dnf install -y "${MISSING_PKGS[@]}"
     fi
 else
     tui_update --step 0 --status ok --detail "all packages already installed" --percent 18 \
@@ -3060,7 +3364,7 @@ start_freshclam_updater
 
 if [[ $OPT_RESCUE -eq 1 && $USE_CACHED_BUNDLE -eq 0 && -z $STAGED_RESCUE_DEB ]]; then
     if systemctl list-unit-files docker.service >/dev/null 2>&1; then
-        /usr/bin/sudo -n -- /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin systemctl enable --now docker.socket docker.service >>"$LOG_FILE" 2>&1 || true
+        run_as_root /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin systemctl enable --now docker.socket docker.service >>"$LOG_FILE" 2>&1 || true
     fi
 fi
 
@@ -3186,7 +3490,7 @@ else
             fi
             tui_run --step 3 --pct-start 58 --pct-end 60 \
                 --headline "Waiting for FreshClam threat databases before building Debian Live Rescue…" \
-                -- /bin/bash -c "$wait_clamav_dbs_cmd"
+                -- /bin/bash -c "$wait_clamav_dbs_cmd" _ "$PRIV_TOOL" "$PRIV_OPT"
             RESCUE_OUT="$BUILD_WORK_DIR/rescue-out"
             RESCUE_ARGS=(--deb-only)
             [[ $CORE_BUILT -eq 1 ]] && RESCUE_ARGS+=(--core "$CORE_STAGE")
@@ -3267,6 +3571,10 @@ else
 fi
 
 PACKAGES_ATTEMPTED=1
+if [[ $IS_INSTALLED -eq 1 ]]; then
+    issue_installer_maintenance_lease "update" && verify_installer_maintenance_lease "update" ||
+        fail "Could not establish verified CLOCK_BOOTTIME maintenance lease for update."
+fi
 SETUP_ENV=(HEARTH_VERBOSE=1 HEARTH_SOURCE_INSTALL=1 "HEARTH_RESULT=$WORK_DIR/installed")
 if [[ $USE_GUI -eq 1 && ( -n ${DISPLAY:-} || -n ${WAYLAND_DISPLAY:-} ) ]]; then
     tui_update --step 4 --status running --headline "Opening graphical HearthAV setup window…" --percent 75 --draw --in-place
@@ -3317,6 +3625,7 @@ if ! cache_bundle >>"$LOG_FILE" 2>&1; then
     CACHE_READY=0
     post_install_warning "Could not cache the verified setup bundle."
 fi
+seal_desktop_generation >>"$LOG_FILE" 2>&1 || post_install_warning "Could not seal desktop runtime manifest and generation receipt."
 clear_post_reboot_helper || post_install_warning "Could not remove the earlier activation helper."
 if [[ $WILL_ACTIVATE_BPF_LSM -eq 1 && $CORE_BUILT -eq 1 ]]; then
     enable_bpf_lsm_boot || true

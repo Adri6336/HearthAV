@@ -20,6 +20,24 @@ int audit_tasks(struct bpf_iter__task *it) {
     }
     return 0;
 }
+struct sibling_task_rec { __u64 start; __u32 pid, uid; };
+_Static_assert(sizeof(struct sibling_task_rec) == 16, "sibling task record ABI");
+SEC("iter/task")
+int audit_task_starts(struct bpf_iter__task *it) {
+    struct task_struct *task = it->task;
+    if (!task || task->pid != task->tgid || task->tgid <= 1 || !task->mm ||
+        task->exit_state || (task->flags & 4)) return 0; // PF_EXITING
+    const struct cred *cred = task->real_cred;
+    if (!cred) return 0;
+    struct sibling_task_rec row = {
+        .start = task->start_boottime,
+        .pid = task->tgid,
+        .uid = cred->uid.val,
+    };
+    if (row.start)
+        bpf_seq_write(it->meta->seq,&row,sizeof(row));
+    return 0;
+}
 // This optional iterator is loaded on demand for a Strict escalation.
 // It has no maps or side effects. A targeted link requests a single
 // leader. Never round start_boottime to the ticks exported by procfs.
