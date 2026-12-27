@@ -269,8 +269,8 @@ HearthAV installs from this repository using `install-hearthav.sh`. Keep your co
 4. **Enter your password when Linux asks and wait for the self-test:** Downloading the first threat database and building the scanner can take several minutes. Once the built-in harmless test scan passes, the [Orbit welcome chime](HearthAV/system/orbit.wav) plays once (unless muted) and **HearthAV** appears in your Applications menu.
 
 <p align="center">
-  <img src="HearthAV/docs/images/HearthAV-Installer.png" alt="Interactive terminal setup menu for install-hearthav.sh showing the HearthAV shield and all 11 protection toggles" width="780"><br>
-  <sub>The <code>./install-hearthav.sh</code> menu with balanced defaults pre-selected.</sub>
+  <img src="HearthAV/docs/images/HearthAV-Installer.png" alt="LunaTUI v1 interactive windowed Luna XP terminal installer for install-hearthav.sh floating over the procedural Bliss meadow with translucent drop shadow, left Install Steps pane and HearthAV shield medallion, all 11 protection toggles, recessed live console, semantic Install/Max All/Uninstall/Purge buttons, and Luna XP taskbar" width="840"><br>
+  <sub>The <code>./install-hearthav.sh</code> <b>LunaTUI v1</b> windowed Luna XP installer over a procedural Bliss meadow—supporting keyboard focus and battery-safe mouse controls with balanced Quiet Shield defaults pre-selected.</sub>
 </p>
 
 <details>
