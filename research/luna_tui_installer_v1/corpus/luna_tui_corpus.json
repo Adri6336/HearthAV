@@ -1,5 +1,5 @@
 {
-  "corpus_sha256": "e1701c5b767d1f11cb39c190829afd4eb9306a8d685c70ac52d289aaa702ca54",
+  "corpus_sha256": "534afc44fd5aae5aff3e0b58303249f3a8525a5e755b56cbbc033904593421a5",
   "counts_by_category": {
     "aesth": 5,
     "compat": 13,
@@ -16609,9 +16609,9 @@
         "id": "probe_xterm_no_winops",
         "is_tty": true,
         "label": "XTerm allowWindowOps: false",
-        "raw_reply": "\u001b[?2026;2$y\u001bP>|XTerm(388)\u001b\\\u001b[6;16;8t\u001b[8;0;0t\u001b[9;0;0t\u001b[?1006;1$y\u001b[?1004;1$y\u001b[?64;1;2;6;9;15;18;21;22c"
+        "raw_reply": "\u001b[?2026;0$y\u001bP>|XTerm(388)\u001b\\\u001b[6;16;8t\u001b[8;0;0t\u001b[9;0;0t\u001b[?1006;1$y\u001b[?1004;1$y\u001b[?64;1;2;6;9;15;18;21;22c"
       },
-      "sha256": "251ffb21b4a7296ed3e909a7d87bb90fc9184c944a5ce0d2dd1013a3b986eb8f"
+      "sha256": "51b7c840f96bd71f2677388812437bedb910794ba67bc186b5038bbb4d4db513"
     },
     {
       "category": "reflow",

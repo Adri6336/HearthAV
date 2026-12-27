@@ -132,7 +132,7 @@ def resolve_render_tier(caps: TerminalCaps) -> str:
     if caps.color_tier == "256color":
         return "T2"
     if caps.color_tier == "truecolor":
-        if caps.kitty_graphics or caps.sixel_graphics or caps.sextants_ok:
+        if caps.kitty_graphics or caps.sixel_graphics:
             return "T4"
         return "T3"
     return "T0"

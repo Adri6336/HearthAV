@@ -300,7 +300,7 @@ def _build_probe_items() -> list[dict[str, Any]]:
             "label": "XTerm allowWindowOps: false",
             "env": {"TERM": "xterm-256color", "COLORTERM": ""},
             "is_tty": True,
-            "raw_reply": p_seq("XTerm(388)", sync="2", sgr="1", focus="1", win_cells=(0, 0), screen_cells=(0, 0), kitty=False, da1="64;1;2;6;9;15;18;21;22"),
+            "raw_reply": p_seq("XTerm(388)", sync="0", sgr="1", focus="1", win_cells=(0, 0), screen_cells=(0, 0), kitty=False, da1="64;1;2;6;9;15;18;21;22"),
             "expected": {
                 "skip_probe": False,
                 "emulator": "xterm",
