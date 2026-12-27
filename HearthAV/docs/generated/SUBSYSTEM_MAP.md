@@ -105,7 +105,7 @@ flowchart LR
 | [`installer_tui.py`](../../src/desktop_ui/installer_tui.py) | 1532 | 0 | 2 | `subproc` | 4 | HearthAV source installer. A terminal counterpart to the GTK setup wizard. |
 | [`installer_tui_term.py`](../../src/desktop_ui/installer_tui_term.py) | 341 | 3 | 0 | — | 1 | Terminal capability negotiation, perceptual palette degradation, ECMA-48/Bidi sanitization & zero-poll SIGWINCH. |
 | [`notify.py`](../../src/desktop_ui/notify.py) | 924 | 4 | 4 | `FFI` `subproc` | 28 | Desktop relay. Independent of scanner modules and its decision API. |
-| [`offline_ui.py`](../../src/desktop_ui/offline_ui.py) | 911 | 2 | 3 | `subproc` | 4 | Unprivileged offline Rescue controls and report viewer. All scans run outside GTK. |
+| [`offline_ui.py`](../../src/desktop_ui/offline_ui.py) | 981 | 2 | 4 | `subproc` | 4 | Unprivileged offline Rescue controls and report viewer. All scans run outside GTK. |
 | [`setup_apt.py`](../../src/setup/setup_apt.py) | 145 | 2 | 0 | `subproc` | 1 | Select a distribution-only APT command for the source and bundled installers. |
 | [`setup_bootloader.py`](../../src/setup/setup_bootloader.py) | 664 | 1 | 1 | — | 1 | GRUB, kernel-cmdline BPF LSM configuration, HearthWall mode checks, and user autostart cleanup. |
 | [`setup_core.py`](../../src/setup/setup_core.py) | 1559 | 4 | 0 | `subproc` | 8 | One isolated administrator transaction for the desktop edition of the unified core. |
@@ -360,13 +360,16 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`build-offline.py`](../../packaging/build-offline.py) | 172 | 0 | 4 | `subproc` | 0 | Build the root-owned Debian Live Rescue host companion. Never edit the active boot loader. |
-| [`build-rescue.py`](../../packaging/build-rescue.py) | 163 | 0 | 0 | `subproc` | 2 | Build Debian Live Rescue in an unprivileged container, without handling a disk. |
-| [`crossview_snap.py`](../../src/offline_rescue/crossview_snap.py) | 1581 | 0 | 1 | — | 2 | HearthAV Live-to-Offline Cross-View Snapshot Bridge (`hearthboot-live-snap-v1`). |
+| [`build-offline.py`](../../packaging/build-offline.py) | 173 | 0 | 4 | `subproc` | 0 | Build the root-owned Debian Live Rescue host companion. Never edit the active boot loader. |
+| [`build-rescue.py`](../../packaging/build-rescue.py) | 175 | 0 | 0 | `subproc` | 2 | Build Debian Live Rescue in an unprivileged container, without handling a disk. |
+| [`crossview_snap.py`](../../src/offline_rescue/crossview_snap.py) | 1581 | 1 | 1 | — | 3 | HearthAV Live-to-Offline Cross-View Snapshot Bridge (`hearthboot-live-snap-v1`). |
 | [`offline.py`](../../src/offline_rescue/offline.py) | 480 | 0 | 0 | `subproc` | 3 | Standalone offline comparison. Run from trusted recovery media, outside the inspected OS. |
-| [`offline_report.py`](../../src/offline_rescue/offline_report.py) | 140 | 2 | 0 | — | 5 | Data-only boundary between the early scanner, the host and the desktop. |
-| [`recovery.py`](../../src/offline_rescue/recovery.py) | 1093 | 2 | 1 | `FFI` `subproc` | 11 | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
+| [`offline_report.py`](../../src/offline_rescue/offline_report.py) | 357 | 3 | 0 | — | 6 | Data-only boundary between the early scanner, the host and the desktop. |
+| [`recovery.py`](../../src/offline_rescue/recovery.py) | 1094 | 2 | 1 | `FFI` `subproc` | 11 | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
 | [`rescue_iso.py`](../../src/offline_rescue/rescue_iso.py) | 300 | 1 | 0 | — | 1 | Store the ISO boot layout once and recreate verified USB media during setup. |
+| [`rescue_pipeline.py`](../../src/offline_rescue/rescue_pipeline.py) | 1081 | 0 | 3 | `subproc` | 2 | HearthRescue v2 8-stage forensic-first / ClamAV-last & AI-APT persistence engine. |
+| [`rescue_power_therm.py`](../../src/offline_rescue/rescue_power_therm.py) | 954 | 1 | 0 | — | 2 | Tri-Domain Thermal & Battery/Energy Governor (HearthThermPower, H10b). |
+| [`rescue_provenance.py`](../../src/offline_rescue/rescue_provenance.py) | 1055 | 1 | 0 | — | 1 | Tamper-resistant multi-distro package provenance oracle for HearthRescue v2. |
 | [`tpm2_lsk.py`](../../src/offline_rescue/tpm2_lsk.py) | 389 | 1 | 0 | — | 1 | Pure-stdlib TPM 2.0 Live Snapshot Key (LSK) wire-protocol client for HearthAV. |
 
 ### Rust Crates & Binaries
@@ -521,10 +524,14 @@ Standard desktop package, portable tree (relative paths), single-file setup bund
 | [`src/monitoring/trap_alerts.py`](../../src/monitoring/trap_alerts.py) | /usr/lib/hearthav/trap_alerts.py | trap_alerts.py | trap_alerts.py | — | — | — |
 | [`src/monitoring/vault.py`](../../src/monitoring/vault.py) | /usr/lib/hearthav/vault.py | vault.py | vault.py | — | — | — |
 | [`src/monitoring/web_reputation.py`](../../src/monitoring/web_reputation.py) | /usr/lib/hearthav/web_reputation.py | web_reputation.py | web_reputation.py | — | — | — |
+| [`src/offline_rescue/crossview_snap.py`](../../src/offline_rescue/crossview_snap.py) | — | — | crossview_snap.py | /usr/lib/hearthav-offline/crossview_snap.py | /usr/lib/hearthav-rescue/crossview_snap.py | — |
 | [`src/offline_rescue/offline_report.py`](../../src/offline_rescue/offline_report.py) | /usr/lib/hearthav/offline_report.py | offline_report.py | offline_report.py | /usr/lib/hearthav-offline/offline_report.py | /usr/lib/hearthav-rescue/offline_report.py | — |
 | [`src/offline_rescue/recovery.py`](../../src/offline_rescue/recovery.py) | — | — | recovery.py | /usr/lib/hearthav-offline/runtime/recovery.py | /usr/lib/hearthav-rescue/recovery.py | — |
 | [`src/offline_rescue/rescue_iso.py`](../../src/offline_rescue/rescue_iso.py) | — | — | rescue_iso.py | — | — | — |
-| [`src/offline_rescue/tpm2_lsk.py`](../../src/offline_rescue/tpm2_lsk.py) | /usr/lib/hearthav/tpm2_lsk.py | tpm2_lsk.py | tpm2_lsk.py | /usr/lib/hearthav-offline/runtime/tpm2_lsk.py | /usr/lib/hearthav-rescue/tpm2_lsk.py | — |
+| [`src/offline_rescue/rescue_pipeline.py`](../../src/offline_rescue/rescue_pipeline.py) | — | — | — | /usr/lib/hearthav-offline/runtime/rescue_pipeline.py | /usr/lib/hearthav-rescue/rescue_pipeline.py | — |
+| [`src/offline_rescue/rescue_power_therm.py`](../../src/offline_rescue/rescue_power_therm.py) | /usr/lib/hearthav/rescue_power_therm.py | rescue_power_therm.py | rescue_power_therm.py | /usr/lib/hearthav-offline/runtime/rescue_power_therm.py | /usr/lib/hearthav-rescue/rescue_power_therm.py | — |
+| [`src/offline_rescue/rescue_provenance.py`](../../src/offline_rescue/rescue_provenance.py) | — | — | — | /usr/lib/hearthav-offline/runtime/rescue_provenance.py | /usr/lib/hearthav-rescue/rescue_provenance.py | — |
+| [`src/offline_rescue/tpm2_lsk.py`](../../src/offline_rescue/tpm2_lsk.py) | /usr/lib/hearthav/tpm2_lsk.py | tpm2_lsk.py | tpm2_lsk.py | /usr/lib/hearthav-offline/tpm2_lsk.py | /usr/lib/hearthav-rescue/tpm2_lsk.py | — |
 | [`src/scanning/freshclam_status.py`](../../src/scanning/freshclam_status.py) | — | — | freshclam_status.py | — | — | — |
 | [`src/scanning/hearthprobe.py`](../../src/scanning/hearthprobe.py) | /usr/lib/hearthav/hearthprobe.py | hearthprobe.py | hearthprobe.py | /usr/lib/hearthav-offline/runtime/hearthprobe.py | /usr/lib/hearthav-rescue/hearthprobe.py | — |
 | [`src/scanning/hearthprobe_acg.py`](../../src/scanning/hearthprobe_acg.py) | /usr/lib/hearthav/hearthprobe_acg.py | hearthprobe_acg.py | hearthprobe_acg.py | /usr/lib/hearthav-offline/runtime/hearthprobe_acg.py | /usr/lib/hearthav-rescue/hearthprobe_acg.py | — |

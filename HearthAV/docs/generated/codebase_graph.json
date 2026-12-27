@@ -2389,15 +2389,15 @@
     "abi_static_asserts": 37,
     "bpf_hooks": 116,
     "python_docstrings": {
-      "mod_doc": 162,
-      "mod_total": 162,
-      "pub_cls_doc": 101,
-      "pub_cls_total": 216,
-      "pub_fn_doc": 769,
-      "pub_fn_total": 2025
+      "mod_doc": 165,
+      "mod_total": 165,
+      "pub_cls_doc": 116,
+      "pub_cls_total": 231,
+      "pub_fn_doc": 812,
+      "pub_fn_total": 2068
     },
-    "python_modules": 162,
-    "python_tests": 142,
+    "python_modules": 165,
+    "python_tests": 146,
     "rust_docstrings": {
       "pub_doc": 1129,
       "pub_total": 2143,
@@ -2411,7 +2411,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 506,
+    "root_import_pairs": 510,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -2954,7 +2954,7 @@
         "recovery",
         "scanner"
       ],
-      "loc": 172,
+      "loc": 173,
       "long_functions": [],
       "name": "build-offline",
       "path": "HearthAV/packaging/build-offline.py",
@@ -2973,7 +2973,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 163,
+      "loc": 175,
       "long_functions": [],
       "name": "build-rescue",
       "path": "HearthAV/packaging/build-rescue.py",
@@ -3142,7 +3142,9 @@
     "crossview_snap": {
       "ffi_mode": "none",
       "has_typed_ffi": false,
-      "imported_by": [],
+      "imported_by": [
+        "rescue_pipeline"
+      ],
       "imports": [
         "tpm2_lsk"
       ],
@@ -3161,6 +3163,7 @@
       "summary": "HearthAV Live-to-Offline Cross-View Snapshot Bridge (`hearthboot-live-snap-v1`).",
       "tests": [
         "tests/offline_rescue/test_crossview_snap.py",
+        "tests/offline_rescue/test_rescue_pipeline.py",
         "tests/offline_rescue/test_tpm2_lsk.py"
       ],
       "uses_ctypes": false,
@@ -6608,15 +6611,16 @@
       "has_typed_ffi": false,
       "imported_by": [
         "build-offline",
-        "offline_ui"
+        "offline_ui",
+        "rescue_pipeline"
       ],
       "imports": [],
-      "loc": 140,
+      "loc": 357,
       "long_functions": [],
       "name": "offline_report",
       "path": "HearthAV/src/offline_rescue/offline_report.py",
       "public_classes": 1,
-      "public_functions": 7,
+      "public_functions": 8,
       "rel": "src/offline_rescue/offline_report.py",
       "runtime_paths": [
         "/var/lib/hearthav-offline"
@@ -6628,7 +6632,8 @@
         "tests/offline_rescue/test_offline_parallel.py",
         "tests/offline_rescue/test_offline_safety.py",
         "tests/offline_rescue/test_recovery_partial.py",
-        "tests/offline_rescue/test_rescue.py"
+        "tests/offline_rescue/test_rescue.py",
+        "tests/offline_rescue/test_rescue_v2_integration.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": false
@@ -6643,14 +6648,15 @@
       "imports": [
         "alloy",
         "offline_report",
+        "rescue_power_therm",
         "voices"
       ],
-      "loc": 911,
+      "loc": 981,
       "long_functions": [],
       "name": "offline_ui",
       "path": "HearthAV/src/desktop_ui/offline_ui.py",
       "public_classes": 1,
-      "public_functions": 26,
+      "public_functions": 27,
       "rel": "src/desktop_ui/offline_ui.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -6966,7 +6972,7 @@
       "imports": [
         "scanner"
       ],
-      "loc": 1093,
+      "loc": 1094,
       "long_functions": [],
       "name": "recovery",
       "path": "HearthAV/src/offline_rescue/recovery.py",
@@ -7038,6 +7044,86 @@
       "summary": "Store the ISO boot layout once and recreate verified USB media during setup.",
       "tests": [
         "tests/offline_rescue/test_rescue_iso.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "rescue_pipeline": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [],
+      "imports": [
+        "crossview_snap",
+        "offline_report",
+        "rescue_provenance"
+      ],
+      "loc": 1081,
+      "long_functions": [],
+      "name": "rescue_pipeline",
+      "path": "HearthAV/src/offline_rescue/rescue_pipeline.py",
+      "public_classes": 4,
+      "public_functions": 22,
+      "rel": "src/offline_rescue/rescue_pipeline.py",
+      "runtime_paths": [],
+      "so_targets": [
+        "pam_exec.so"
+      ],
+      "summary": "HearthRescue v2 8-stage forensic-first / ClamAV-last & AI-APT persistence engine.",
+      "tests": [
+        "tests/offline_rescue/test_rescue_pipeline.py",
+        "tests/offline_rescue/test_rescue_v2_integration.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": true
+    },
+    "rescue_power_therm": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "offline_ui"
+      ],
+      "imports": [],
+      "loc": 954,
+      "long_functions": [],
+      "name": "rescue_power_therm",
+      "path": "HearthAV/src/offline_rescue/rescue_power_therm.py",
+      "public_classes": 6,
+      "public_functions": 9,
+      "rel": "src/offline_rescue/rescue_power_therm.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Tri-Domain Thermal & Battery/Energy Governor (HearthThermPower, H10b).",
+      "tests": [
+        "tests/offline_rescue/test_rescue_power_therm.py",
+        "tests/offline_rescue/test_rescue_v2_integration.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "rescue_provenance": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "rescue_pipeline"
+      ],
+      "imports": [],
+      "loc": 1055,
+      "long_functions": [],
+      "name": "rescue_provenance",
+      "path": "HearthAV/src/offline_rescue/rescue_provenance.py",
+      "public_classes": 5,
+      "public_functions": 10,
+      "rel": "src/offline_rescue/rescue_provenance.py",
+      "runtime_paths": [
+        "/var/lib/apt/lists",
+        "/var/lib/dpkg/info",
+        "/var/lib/dpkg/status",
+        "/var/lib/pacman/local"
+      ],
+      "so_targets": [],
+      "summary": "Tamper-resistant multi-distro package provenance oracle for HearthRescue v2.",
+      "tests": [
+        "tests/offline_rescue/test_rescue_provenance.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": false
@@ -8480,6 +8566,11 @@
       "portable": "web_reputation.py",
       "setup": "web_reputation.py"
     },
+    "src/offline_rescue/crossview_snap.py": {
+      "offline": "/usr/lib/hearthav-offline/crossview_snap.py",
+      "rescue": "/usr/lib/hearthav-rescue/crossview_snap.py",
+      "setup": "crossview_snap.py"
+    },
     "src/offline_rescue/offline_report.py": {
       "desktop": "/usr/lib/hearthav/offline_report.py",
       "offline": "/usr/lib/hearthav-offline/offline_report.py",
@@ -8495,9 +8586,24 @@
     "src/offline_rescue/rescue_iso.py": {
       "setup": "rescue_iso.py"
     },
+    "src/offline_rescue/rescue_pipeline.py": {
+      "offline": "/usr/lib/hearthav-offline/runtime/rescue_pipeline.py",
+      "rescue": "/usr/lib/hearthav-rescue/rescue_pipeline.py"
+    },
+    "src/offline_rescue/rescue_power_therm.py": {
+      "desktop": "/usr/lib/hearthav/rescue_power_therm.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/rescue_power_therm.py",
+      "portable": "rescue_power_therm.py",
+      "rescue": "/usr/lib/hearthav-rescue/rescue_power_therm.py",
+      "setup": "rescue_power_therm.py"
+    },
+    "src/offline_rescue/rescue_provenance.py": {
+      "offline": "/usr/lib/hearthav-offline/runtime/rescue_provenance.py",
+      "rescue": "/usr/lib/hearthav-rescue/rescue_provenance.py"
+    },
     "src/offline_rescue/tpm2_lsk.py": {
       "desktop": "/usr/lib/hearthav/tpm2_lsk.py",
-      "offline": "/usr/lib/hearthav-offline/runtime/tpm2_lsk.py",
+      "offline": "/usr/lib/hearthav-offline/tpm2_lsk.py",
       "portable": "tpm2_lsk.py",
       "rescue": "/usr/lib/hearthav-rescue/tpm2_lsk.py",
       "setup": "tpm2_lsk.py"
@@ -8721,6 +8827,11 @@
           "kind": "module",
           "line": 26,
           "target": "src/offline_rescue/offline_report.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 28,
+          "target": "src/offline_rescue/crossview_snap.py"
         }
       ],
       "role": "runtime"
@@ -8779,6 +8890,16 @@
           "kind": "module",
           "line": 27,
           "target": "boot_rescue/offline_boot/premount.py"
+        },
+        {
+          "kind": "module",
+          "line": 28,
+          "target": "src/offline_rescue/rescue_pipeline.py"
+        },
+        {
+          "kind": "module",
+          "line": 29,
+          "target": "src/offline_rescue/rescue_power_therm.py"
         }
       ],
       "role": "runtime"
@@ -10380,6 +10501,11 @@
         {
           "kind": "module",
           "line": 21,
+          "target": "src/offline_rescue/rescue_power_therm.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
           "target": "src/desktop_ui/voices.py"
         }
       ],
@@ -12423,7 +12549,7 @@
           "target": "src/offline_rescue/tpm2_lsk.py"
         }
       ],
-      "role": "other"
+      "role": "runtime"
     },
     "src/offline_rescue/offline.py": {
       "owner": "offline_boot_rescue",
@@ -12440,13 +12566,44 @@
       "references": [
         {
           "kind": "deferred",
-          "line": 601,
+          "line": 602,
           "target": "src/scanning/scanner.py"
         }
       ],
       "role": "runtime"
     },
     "src/offline_rescue/rescue_iso.py": {
+      "owner": "offline_boot_rescue",
+      "references": [],
+      "role": "runtime"
+    },
+    "src/offline_rescue/rescue_pipeline.py": {
+      "owner": "offline_boot_rescue",
+      "references": [
+        {
+          "kind": "conditional",
+          "line": 38,
+          "target": "src/offline_rescue/rescue_provenance.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 43,
+          "target": "src/offline_rescue/offline_report.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 48,
+          "target": "src/offline_rescue/crossview_snap.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/offline_rescue/rescue_power_therm.py": {
+      "owner": "offline_boot_rescue",
+      "references": [],
+      "role": "runtime"
+    },
+    "src/offline_rescue/rescue_provenance.py": {
       "owner": "offline_boot_rescue",
       "references": [],
       "role": "runtime"
@@ -16649,6 +16806,80 @@
       ],
       "role": "test"
     },
+    "tests/offline_rescue/test_rescue_pipeline.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "src/offline_rescue/crossview_snap.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "src/offline_rescue/rescue_pipeline.py"
+        }
+      ],
+      "role": "test"
+    },
+    "tests/offline_rescue/test_rescue_power_therm.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "src/offline_rescue/rescue_power_therm.py"
+        }
+      ],
+      "role": "test"
+    },
+    "tests/offline_rescue/test_rescue_provenance.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "src/offline_rescue/rescue_provenance.py"
+        }
+      ],
+      "role": "test"
+    },
+    "tests/offline_rescue/test_rescue_v2_integration.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "src/offline_rescue/offline_report.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "src/offline_rescue/rescue_pipeline.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "src/offline_rescue/rescue_power_therm.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "boot_rescue/offline_boot/host.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "boot_rescue/offline_boot/premount.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "boot_rescue/rescue/controller.py"
+        }
+      ],
+      "role": "test"
+    },
     "tests/offline_rescue/test_tpm2_lsk.py": {
       "owner": null,
       "references": [
@@ -18774,6 +19005,30 @@
       "target": "research/old/offline_boot/blue"
     },
     {
+      "reason": "Integration test validates offline_report.sanitize_untrusted_text against Session 12 UI spoof corpus payloads.",
+      "source": "HearthAV/tests/offline_rescue/test_rescue_v2_integration.py",
+      "status": "allowlisted",
+      "target": "research/offline_rescue_v2/corpus/rescue_v2_corpus.json"
+    },
+    {
+      "reason": "Unit test evaluates multi-distro provenance oracle against Session 12 corpus fixtures.",
+      "source": "HearthAV/tests/offline_rescue/test_rescue_provenance.py",
+      "status": "allowlisted",
+      "target": "research/offline_rescue_v2"
+    },
+    {
+      "reason": "Unit test evaluates 8-stage Forensic-First pipeline against Session 12 corpus fixtures.",
+      "source": "HearthAV/tests/offline_rescue/test_rescue_pipeline.py",
+      "status": "allowlisted",
+      "target": "research/offline_rescue_v2"
+    },
+    {
+      "reason": "Unit test evaluates HearthThermPower H10b governor against Session 12 telemetry fuzz and thermal profile fixtures.",
+      "source": "HearthAV/tests/offline_rescue/test_rescue_power_therm.py",
+      "status": "allowlisted",
+      "target": "research/offline_rescue_v2"
+    },
+    {
       "reason": "Reusable KVM VM lab packs Session 7 HearthMesh v1 cross-subsystem cohesion, causal e-fusion & VoI cueing corpus & benchmarks into ephemeral read-only guest workspaces.",
       "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
       "status": "allowlisted",
@@ -20474,6 +20729,9 @@
         "offline_report",
         "recovery",
         "rescue_iso",
+        "rescue_pipeline",
+        "rescue_power_therm",
+        "rescue_provenance",
         "tpm2_lsk"
       ],
       "rust_bins": [

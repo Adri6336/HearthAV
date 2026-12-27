@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **162** (135,081 LOC) / **142** test suites |
+| Root Python Modules (non-test / test) | **165** (138,472 LOC) / **146** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (148,422 LOC across 210 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **116** `SEC(...)` hooks / **37** ABI static asserts |
 | Python `ctypes` FFI Bridges | **15** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **162/162** (100%) / **38.0%** / **52.7%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **165/165** (100%) / **39.3%** / **52.7%** |
 
 ## 3. Subsystem Context Graph
 
@@ -65,7 +65,7 @@ flowchart LR
     desktop_ux -->|1 py imports| build_release_qa
     desktop_ux -->|2 py imports| hearth_immune
     desktop_ux -->|6 py imports| monitoring_response
-    desktop_ux -->|2 py imports| offline_boot_rescue
+    desktop_ux -->|3 py imports| offline_boot_rescue
     desktop_ux -->|9 py imports| scanning_engines
     hearth_immune -->|4 py imports| audit_policy_integrity
     hearth_immune -->|1 py imports| scanning_engines
@@ -116,6 +116,10 @@ Production code in `HearthAV/` must remain self-contained. Any reference to top-
 | Source | Research Target | Status | Justification |
 | :--- | :--- | :--- | :--- |
 | `HearthAV/tests/offline_rescue/test_crossview_snap.py` | `research/old/offline_boot/blue` | `allowlisted` | Unit test validates live-to-offline snapshot compatibility against the reference reader. |
+| `HearthAV/tests/offline_rescue/test_rescue_v2_integration.py` | `research/offline_rescue_v2/corpus/rescue_v2_corpus.json` | `allowlisted` | Integration test validates offline_report.sanitize_untrusted_text against Session 12 UI spoof corpus payloads. |
+| `HearthAV/tests/offline_rescue/test_rescue_provenance.py` | `research/offline_rescue_v2` | `allowlisted` | Unit test evaluates multi-distro provenance oracle against Session 12 corpus fixtures. |
+| `HearthAV/tests/offline_rescue/test_rescue_pipeline.py` | `research/offline_rescue_v2` | `allowlisted` | Unit test evaluates 8-stage Forensic-First pipeline against Session 12 corpus fixtures. |
+| `HearthAV/tests/offline_rescue/test_rescue_power_therm.py` | `research/offline_rescue_v2` | `allowlisted` | Unit test evaluates HearthThermPower H10b governor against Session 12 telemetry fuzz and thermal profile fixtures. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/hearthmesh_v1` | `allowlisted` | Reusable KVM VM lab packs Session 7 HearthMesh v1 cross-subsystem cohesion, causal e-fusion & VoI cueing corpus & benchmarks into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/hearthsetup_v1` | `allowlisted` | Reusable KVM VM lab packs Session 8 HearthSetup v1 progressive self-protection, crash-safe lifecycle, terminal/OS & battery corpus & benchmarks into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/hearthshell_v3` | `allowlisted` | Reusable KVM VM lab packs Session 1 HearthShell v3 regression corpus into ephemeral read-only guest workspaces. |
@@ -144,7 +148,7 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
   - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,999` LOC)
   - Python functions/methods: `< 300` LOC (**6** grandfathered legacy caps; strictly non-growing ratchet)
   - Rust workspace `.rs` files: `<= 2,500` LOC (**0** over budget; largest: `2,442` LOC)
-  - Python module docstrings: **100% required** (`162/162`)
+  - Python module docstrings: **100% required** (`165/165`)
 
 ### Largest Python Modules & Grandfathered Functions (>= 300 LOC)
 

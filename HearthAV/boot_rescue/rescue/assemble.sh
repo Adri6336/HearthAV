@@ -23,6 +23,11 @@ install -d -o nobody -g nogroup compiler
 cp /input/engine.c /input/build.sh compiler/
 runuser -u nobody -- env HEARTH_OFFLINE_BUILD=1 sh compiler/build.sh
 install -m 755 compiler/hearth-engine "$app/"
+for core_bin in hearthboot-guardian hearth-scan-worker; do
+    if [ -f "/input/bin/$core_bin" ]; then
+        install -m 755 "/input/bin/$core_bin" "$app/"
+    fi
+done
 python3 -IB -c 'import pathlib; [compile(p.read_bytes(), str(p), "exec") for p in pathlib.Path("payload").rglob("*.py")]'
 mksquashfs payload hearth/rescue.squashfs -noappend -no-progress -processors 4 -comp xz -b 1M
 # Verify the exact staged offline databases after compression.
