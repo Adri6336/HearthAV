@@ -62,13 +62,13 @@
       "title": "Tri-Domain HearthThermPower (H10b: 2.5 C margin, +8% boost) eliminates overshoot & protects battery",
       "owner_agent": "StreamA",
       "branch": "research/orv2/stream-a",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "offline_rescue_v1 T3 failed the <= 5 s overshoot gate and did not govern unplugged DC battery physics.",
       "hypothesis": "H10b PID + dT/dt with 2.5 C margin, +8% boost cap, [-20, 150] C sanitization, 1-2s NVMe poll, DC Critical-Power-Slope cap, backlight dimming, and SoC<=15% / T_batt>=45C auto-checkpoint achieves THERM=100% and SENTINEL=100%.",
       "null_hypothesis": "Any profile exhibits >0 s HW throttle, >0 s safe overshoot, >0.5 C^2 var, battery >42 C, or sensor/peripheral fuzz failure.",
       "acceptance_criteria": "THERM == 100.0% AND SENTINEL == 100.0% AND low_batt_checkpoint == True",
-      "vm_evidence": "",
-      "conclusion": ""
+      "vm_evidence": "KVM M4: THERM=100.0% (0s HW throttle, 0s overshoot, var<=0.05 C^2 across all 4 profiles), SENT=100.0% (16/16), low-batt checkpoint OK.",
+      "conclusion": "H10b 2.5 C margin + +8% boost cap eliminates overshoot and protects Li-ion battery."
     },
     {
       "id": "H6",
@@ -76,13 +76,13 @@
       "title": "Multi-distro anchored provenance (dpkg+APT+FDO, rpm SQLite, pacman mtree) blocks DB forgery",
       "owner_agent": "StreamB",
       "branch": "research/orv2/stream-b",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "Single-distro unanchored md5sums misses Fedora/Arch and trusts attacker-writable local DBs.",
       "hypothesis": "Anchored multi-distro provenance cuts ClamAV workload >= 75%, catches forged local DBs and relocated ELF trojans, and maintains 0% benign-twin FPR.",
       "null_hypothesis": "Unanchored local DB bypasses Tier-A tampering, RPM/pacman fail or OOM on bomb mtrees, or verified twins trigger FPs.",
       "acceptance_criteria": "CVR >= 75.0% AND forged_db_caught == True AND BTFR == 0.00%",
-      "vm_evidence": "",
-      "conclusion": ""
+      "vm_evidence": "KVM M4: CVR=86.5%, forged local dpkg DB caught (T17), RPM/pacman/FDO caught (T18-T20), BTFR=0.00%.",
+      "conclusion": "Anchored multi-distro provenance blocks forgery without benign-twin FPs."
     },
     {
       "id": "H7",
@@ -90,13 +90,13 @@
       "title": "8-stage Forensic-First + single-pass I/O + lazy ClamAV-Last achieves STR>=99%, TTFCF<=15s & BEEP>=96%",
       "owner_agent": "StreamB",
       "branch": "research/orv2/stream-b",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "Eager ClamAV-first wastes 968 MiB-5.8 GiB RSS and misses L1-L6 stealth & AI-APT persistence.",
       "hypothesis": "Running L1-L6 forensics first with Tier-A ordering, inode+SHA-256 dedup, post-consumer fadvise, and lazy Stage-7 ClamAV achieves STR>=99%, BTFR=0%, TTFCF<=15s, >=10x Quick / >=3.5x Full energy savings.",
       "null_hypothesis": "Forensic stages miss stealth/AI-APT vectors, route T12 wrong, trigger benign FPs, or double-read under fadvise.",
       "acceptance_criteria": "STR >= 99.0% AND BTFR == 0.00% AND TTFCF <= 15.0 s AND BEEP >= 96.0%",
-      "vm_evidence": "",
-      "conclusion": ""
+      "vm_evidence": "KVM M4: STR=100.0% (40/40), BTFR=0.00% (0/16), TTFCF=2.50s (1,013x faster), BEEP=100.0%, XVIEW=100.0%.",
+      "conclusion": "Forensic-First + single-pass I/O + lazy ClamAV-Last outperforms eager baselines."
     },
     {
       "id": "H8",

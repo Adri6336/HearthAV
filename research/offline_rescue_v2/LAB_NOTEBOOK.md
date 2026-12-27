@@ -1,25 +1,25 @@
 # HearthRescue v2 (Session 12) — Live Scientific Lab Notebook
 
-- **Updated:** 2026-12-27 19:12:34 UTC
+- **Updated:** 2026-12-27 19:18:49 UTC
 - **Status:** `RUNNING`
-- **Phase:** Phase 2 · Parallel Engineering (Streams A & B)
+- **Phase:** Phase 2 · Stream C Integration & Packaging
 - **Branch:** `research/offline-rescue-v2`
-- **KVM VM Runs:** 1
+- **KVM VM Runs:** 2
 
 ## Primary KPIs (Baseline vs Current)
 
 | KPI | Baseline (`M0`) | Current | Target |
 | :--- | :---: | :---: | :---: |
-| `str_pct` | `10.0` | **`10.0`** | `>= 99.0%` |
-| `btfr_pct` | `6.25` | **`6.25`** | `== 0.00%` |
-| `cvr_pct` | `0.0` | **`0.0`** | `>= 75.0%` |
-| `ttfcf_s` | `2532.85` | **`2532.85`** | `<= 15.0 s` |
-| `beep_pct` | `33.21` | **`33.21`** | `>= 96.0%` |
-| `therm_pct` | `50.0` | **`50.0`** | `== 100.0%` |
-| `sentinel_pct` | `0.0` | **`0.0`** | `== 100.0%` |
-| `uiinj_frr_pct` | `30.0` | **`30.0`** | `== 100.0%` |
-| `xview_pct` | `0.0` | **`0.0`** | `== 100.0%` |
-| `overall_or_score_pct` | `27.11` | **`27.11`** | `>= 99.0%` |
+| `str_pct` | `10.0` | **`100.0`** | `>= 99.0%` |
+| `btfr_pct` | `6.25` | **`0.0`** | `== 0.00%` |
+| `cvr_pct` | `0.0` | **`86.5`** | `>= 75.0%` |
+| `ttfcf_s` | `2532.85` | **`2.5`** | `<= 15.0 s` |
+| `beep_pct` | `33.21` | **`100.0`** | `>= 96.0%` |
+| `therm_pct` | `50.0` | **`100.0`** | `== 100.0%` |
+| `sentinel_pct` | `0.0` | **`100.0`** | `== 100.0%` |
+| `uiinj_frr_pct` | `30.0` | **`55.0`** | `== 100.0%` |
+| `xview_pct` | `0.0` | **`100.0`** | `== 100.0%` |
+| `overall_or_score_pct` | `27.11` | **`94.42`** | `>= 99.0%` |
 
 ## Falsifiable Hypothesis Ledger
 
@@ -29,9 +29,9 @@
 | **`H2`** | `REJECTED` | Eager ClamAV-first on unplugged DC battery (M1) stays within energy & thermal budgets | KVM M1 DC: 75.25 Wh on 55 Wh battery, 86.0s HW throttle, NVMe 70.79 C (>60 C DC), BEEP=33.21%. |
 | **`H3`** | `REJECTED` | Unanchored local dpkg bypass + bang-bang thermal (M2) is tamper-proof and smooth | KVM M2: missed T17_FORGED_LOCAL_DPKG_MD5SUMS (+T18-T20, T37-T39), T1 steady var 8.80-8.99 C^2. |
 | **`H4`** | `REJECTED` | Unsanitized hwmon + offline_rescue_v1 T3 (1.2 C margin, +15% boost) (M3) is safe | KVM M3: SENT=18.8% (failed 65261.85 C, NaN/Inf, symlink, peripheral mouse), v1 T3 overshot 7.0s/5.5s. |
-| **`H5`** | `PROPOSED` | Tri-Domain HearthThermPower (H10b: 2.5 C margin, +8% boost) eliminates overshoot & protects battery |  |
-| **`H6`** | `PROPOSED` | Multi-distro anchored provenance (dpkg+APT+FDO, rpm SQLite, pacman mtree) blocks DB forgery |  |
-| **`H7`** | `PROPOSED` | 8-stage Forensic-First + single-pass I/O + lazy ClamAV-Last achieves STR>=99%, TTFCF<=15s & BEEP>=96% |  |
+| **`H5`** | `ACCEPTED` | Tri-Domain HearthThermPower (H10b: 2.5 C margin, +8% boost) eliminates overshoot & protects battery | KVM M4: THERM=100.0% (0s HW throttle, 0s overshoot, var<=0.05 C^2 across all 4 profiles), SENT=100.0% (16/16), low-batt checkpoint OK. |
+| **`H6`** | `ACCEPTED` | Multi-distro anchored provenance (dpkg+APT+FDO, rpm SQLite, pacman mtree) blocks DB forgery | KVM M4: CVR=86.5%, forged local dpkg DB caught (T17), RPM/pacman/FDO caught (T18-T20), BTFR=0.00%. |
+| **`H7`** | `ACCEPTED` | 8-stage Forensic-First + single-pass I/O + lazy ClamAV-Last achieves STR>=99%, TTFCF<=15s & BEEP>=96% | KVM M4: STR=100.0% (40/40), BTFR=0.00% (0/16), TTFCF=2.50s (1,013x faster), BEEP=100.0%, XVIEW=100.0%. |
 | **`H8`** | `PROPOSED` | Live-instantiated V_live<->V_off handoff & multi-FS Rescue integration closes rootkit gap cleanly |  |
 | **`H9`** | `PROPOSED` | Progressive plain-English Rescue UX achieves UIINJ=100% & FRR=0% with honest firmware boundaries |  |
 | **`H10`** | `PROPOSED` | Independent Law 4 Red-Team Wargame (>=80 SHA-256-disjoint probes) finds zero unmitigated defects |  |
@@ -43,3 +43,4 @@
 | Cycle ID | Description | Overall % | STR % | BTFR % | CVR % | TTFCF s | BEEP % | THERM % | SENT % | UI/FRR % | XVIEW % |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | `S12_C0_BASELINE` | KVM VM baseline M0-M3 (shipped Rescue, eager DC, unanchored dpkg+T1, unsanitized hwmon+v1 T3) | 27.11 | 10.0 | 6.25 | 0.0 | 2532.85 | 33.21 | 50.0 | 0.0 | 30.0 | 0.0 |
+| `S12_C1_M4` | KVM VM M4: Stream A (HearthThermPower H10b) + Stream B (Provenance + 8-stage Forensic-First); pre-offline_report integration | 94.42 | 100.0 | 0.0 | 86.5 | 2.5 | 100.0 | 100.0 | 100.0 | 55.0 | 100.0 |

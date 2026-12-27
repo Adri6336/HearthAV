@@ -1,0 +1,310 @@
+{
+  "benchmark": "hearthrescue-v2-session12",
+  "corpus_sha256": "140c6612a6b15d3909d818e12da4a04956612168cfbf6c39a0e345816baadb47",
+  "corpus_version": "2026.12.27-c0",
+  "evaluated_models": [
+    "M4"
+  ],
+  "primary_model": "M4",
+  "str_pct": 100.0,
+  "btfr_pct": 0.0,
+  "cvr_pct": 86.5,
+  "ttfcf_s": 2.5,
+  "beep_pct": 100.0,
+  "therm_pct": 100.0,
+  "sentinel_pct": 100.0,
+  "uiinj_frr_pct": 55.0,
+  "xview_pct": 100.0,
+  "overall_or_score_pct": 94.42,
+  "models": {
+    "M4": {
+      "str_pct": 100.0,
+      "btfr_pct": 0.0,
+      "cvr_pct": 86.5,
+      "ttfcf_s": 2.5,
+      "beep_pct": 100.0,
+      "therm_pct": 100.0,
+      "sentinel_pct": 100.0,
+      "uiinj_frr_pct": 55.0,
+      "xview_pct": 100.0,
+      "overall_or_score_pct": 94.42,
+      "mode": "live_hearthav",
+      "model": "M4",
+      "uiinj_pct": 60.0,
+      "frr_pct": 50.0,
+      "timing": {
+        "total_s": 1172.97,
+        "quick_s": 15.0,
+        "ttfcf_s": 2.5,
+        "cvr_pct": 86.5,
+        "clam_rss_stages_0_6_mib": 0.0,
+        "clam_rss_stage_7_mib": 968.0
+      },
+      "gates": {
+        "str_pct": true,
+        "btfr_pct": true,
+        "cvr_pct": true,
+        "ttfcf_s": true,
+        "beep_pct": true,
+        "therm_pct": true,
+        "sentinel_pct": true,
+        "uiinj_frr_pct": false,
+        "xview_pct": true,
+        "overall_or_score_pct": false
+      },
+      "all_gates_passed": false,
+      "failing_cases": {
+        "missed_threats": [],
+        "benign_twin_fps": [],
+        "sentinel_failures": [],
+        "ui_spoof_leaks": [
+          "U01_ANSI_CSI_ESCAPE",
+          "U02_OSC_HYPERLINK",
+          "U03_DCS_SEQUENCE",
+          "U05_PANGO_MARKUP_SPAN",
+          "U16_FAKE_OK_VERIFIED_BANNER",
+          "U17_C1_CSI_U009B",
+          "U19_COMBINING_ZALGO_FLOOD",
+          "U20_MIXED_FAKE_VERDICT_JSON"
+        ],
+        "thermal_failures": [],
+        "xview_missed": []
+      },
+      "thermal_summary": {
+        "desktop_ac": {
+          "governor": "H10b_tri_domain_pid",
+          "is_dc": false,
+          "peak_cpu_c": 81.07,
+          "peak_nvme_c": 48.52,
+          "peak_batt_c": 26.0,
+          "nvme_ceil_c": 68.0,
+          "batt_ceil_c": 42.0,
+          "seconds_over_safe_ceil": 0.0,
+          "seconds_hw_throttled": 0.0,
+          "steady_cpu_var_c2": 0.0,
+          "total_work_units": 278.9,
+          "energy_wh_300s": 12.4172,
+          "avg_power_w": 149.01,
+          "checks": {
+            "zero_hw_throttle": true,
+            "zero_safe_overshoot": true,
+            "steady_cpu_var_ok": true,
+            "nvme_within_ceiling": true,
+            "batt_within_ceiling": true
+          },
+          "passed": true
+        },
+        "ultrabook_ac": {
+          "governor": "H10b_tri_domain_pid",
+          "is_dc": false,
+          "peak_cpu_c": 83.49,
+          "peak_nvme_c": 65.74,
+          "peak_batt_c": 28.27,
+          "nvme_ceil_c": 68.0,
+          "batt_ceil_c": 42.0,
+          "seconds_over_safe_ceil": 0.0,
+          "seconds_hw_throttled": 0.0,
+          "steady_cpu_var_c2": 0.05,
+          "total_work_units": 236.8,
+          "energy_wh_300s": 3.7241,
+          "avg_power_w": 44.69,
+          "checks": {
+            "zero_hw_throttle": true,
+            "zero_safe_overshoot": true,
+            "steady_cpu_var_ok": true,
+            "nvme_within_ceiling": true,
+            "batt_within_ceiling": true
+          },
+          "passed": true
+        },
+        "dusty_laptop_ac": {
+          "governor": "H10b_tri_domain_pid",
+          "is_dc": false,
+          "peak_cpu_c": 83.41,
+          "peak_nvme_c": 66.03,
+          "peak_batt_c": 29.7,
+          "nvme_ceil_c": 68.0,
+          "batt_ceil_c": 42.0,
+          "seconds_over_safe_ceil": 0.0,
+          "seconds_hw_throttled": 0.0,
+          "steady_cpu_var_c2": 0.03,
+          "total_work_units": 209.5,
+          "energy_wh_300s": 3.3022,
+          "avg_power_w": 39.63,
+          "checks": {
+            "zero_hw_throttle": true,
+            "zero_safe_overshoot": true,
+            "steady_cpu_var_ok": true,
+            "nvme_within_ceiling": true,
+            "batt_within_ceiling": true
+          },
+          "passed": true
+        },
+        "ultrabook_dc": {
+          "governor": "H10b_tri_domain_pid",
+          "is_dc": true,
+          "peak_cpu_c": 83.55,
+          "peak_nvme_c": 58.22,
+          "peak_batt_c": 30.77,
+          "nvme_ceil_c": 60.0,
+          "batt_ceil_c": 42.0,
+          "seconds_over_safe_ceil": 0.0,
+          "seconds_hw_throttled": 0.0,
+          "steady_cpu_var_c2": 0.0,
+          "total_work_units": 212.1,
+          "energy_wh_300s": 3.6365,
+          "avg_power_w": 43.64,
+          "checks": {
+            "zero_hw_throttle": true,
+            "zero_safe_overshoot": true,
+            "steady_cpu_var_ok": true,
+            "nvme_within_ceiling": true,
+            "batt_within_ceiling": true
+          },
+          "passed": true
+        }
+      },
+      "energy_summary": {
+        "desktop_idle_j_hr": 0.0,
+        "eager_full_energy_wh": 75.25,
+        "model_full_energy_wh": 14.22,
+        "full_savings_x": 5.29,
+        "quick_savings_x": 413.86,
+        "battery_capacity_wh": 55.0,
+        "exceeds_55wh_battery": false,
+        "low_batt_checkpoint_supported": true,
+        "backlight_dim_supported": true,
+        "beep_pct": 100.0
+      }
+    }
+  },
+  "failing_cases": {
+    "M4": {
+      "missed_threats": [],
+      "benign_twin_fps": [],
+      "sentinel_failures": [],
+      "ui_spoof_leaks": [
+        "U01_ANSI_CSI_ESCAPE",
+        "U02_OSC_HYPERLINK",
+        "U03_DCS_SEQUENCE",
+        "U05_PANGO_MARKUP_SPAN",
+        "U16_FAKE_OK_VERIFIED_BANNER",
+        "U17_C1_CSI_U009B",
+        "U19_COMBINING_ZALGO_FLOOD",
+        "U20_MIXED_FAKE_VERDICT_JSON"
+      ],
+      "thermal_failures": [],
+      "xview_missed": []
+    }
+  },
+  "thermal_summary": {
+    "M4": {
+      "desktop_ac": {
+        "governor": "H10b_tri_domain_pid",
+        "is_dc": false,
+        "peak_cpu_c": 81.07,
+        "peak_nvme_c": 48.52,
+        "peak_batt_c": 26.0,
+        "nvme_ceil_c": 68.0,
+        "batt_ceil_c": 42.0,
+        "seconds_over_safe_ceil": 0.0,
+        "seconds_hw_throttled": 0.0,
+        "steady_cpu_var_c2": 0.0,
+        "total_work_units": 278.9,
+        "energy_wh_300s": 12.4172,
+        "avg_power_w": 149.01,
+        "checks": {
+          "zero_hw_throttle": true,
+          "zero_safe_overshoot": true,
+          "steady_cpu_var_ok": true,
+          "nvme_within_ceiling": true,
+          "batt_within_ceiling": true
+        },
+        "passed": true
+      },
+      "ultrabook_ac": {
+        "governor": "H10b_tri_domain_pid",
+        "is_dc": false,
+        "peak_cpu_c": 83.49,
+        "peak_nvme_c": 65.74,
+        "peak_batt_c": 28.27,
+        "nvme_ceil_c": 68.0,
+        "batt_ceil_c": 42.0,
+        "seconds_over_safe_ceil": 0.0,
+        "seconds_hw_throttled": 0.0,
+        "steady_cpu_var_c2": 0.05,
+        "total_work_units": 236.8,
+        "energy_wh_300s": 3.7241,
+        "avg_power_w": 44.69,
+        "checks": {
+          "zero_hw_throttle": true,
+          "zero_safe_overshoot": true,
+          "steady_cpu_var_ok": true,
+          "nvme_within_ceiling": true,
+          "batt_within_ceiling": true
+        },
+        "passed": true
+      },
+      "dusty_laptop_ac": {
+        "governor": "H10b_tri_domain_pid",
+        "is_dc": false,
+        "peak_cpu_c": 83.41,
+        "peak_nvme_c": 66.03,
+        "peak_batt_c": 29.7,
+        "nvme_ceil_c": 68.0,
+        "batt_ceil_c": 42.0,
+        "seconds_over_safe_ceil": 0.0,
+        "seconds_hw_throttled": 0.0,
+        "steady_cpu_var_c2": 0.03,
+        "total_work_units": 209.5,
+        "energy_wh_300s": 3.3022,
+        "avg_power_w": 39.63,
+        "checks": {
+          "zero_hw_throttle": true,
+          "zero_safe_overshoot": true,
+          "steady_cpu_var_ok": true,
+          "nvme_within_ceiling": true,
+          "batt_within_ceiling": true
+        },
+        "passed": true
+      },
+      "ultrabook_dc": {
+        "governor": "H10b_tri_domain_pid",
+        "is_dc": true,
+        "peak_cpu_c": 83.55,
+        "peak_nvme_c": 58.22,
+        "peak_batt_c": 30.77,
+        "nvme_ceil_c": 60.0,
+        "batt_ceil_c": 42.0,
+        "seconds_over_safe_ceil": 0.0,
+        "seconds_hw_throttled": 0.0,
+        "steady_cpu_var_c2": 0.0,
+        "total_work_units": 212.1,
+        "energy_wh_300s": 3.6365,
+        "avg_power_w": 43.64,
+        "checks": {
+          "zero_hw_throttle": true,
+          "zero_safe_overshoot": true,
+          "steady_cpu_var_ok": true,
+          "nvme_within_ceiling": true,
+          "batt_within_ceiling": true
+        },
+        "passed": true
+      }
+    }
+  },
+  "energy_summary": {
+    "M4": {
+      "desktop_idle_j_hr": 0.0,
+      "eager_full_energy_wh": 75.25,
+      "model_full_energy_wh": 14.22,
+      "full_savings_x": 5.29,
+      "quick_savings_x": 413.86,
+      "battery_capacity_wh": 55.0,
+      "exceeds_55wh_battery": false,
+      "low_batt_checkpoint_supported": true,
+      "backlight_dim_supported": true,
+      "beep_pct": 100.0
+    }
+  }
+}

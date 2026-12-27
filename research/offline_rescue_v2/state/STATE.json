@@ -2,11 +2,11 @@
   "program": "HearthRescue v2 (Session 12)",
   "subtitle": "Forensic-First, Live-Instantiated Cross-View, Tri-Domain Thermal & Battery-Optimal Offline Rescue",
   "status": "RUNNING",
-  "current_phase": "Phase 2 \u00b7 Parallel Engineering (Streams A & B)",
-  "updated_at": "2026-12-27 19:12:34 UTC",
+  "current_phase": "Phase 2 \u00b7 Stream C Integration & Packaging",
+  "updated_at": "2026-12-27 19:18:49 UTC",
   "vm_lab": {
     "image": "hearthav-kvm-testvm:v1",
-    "runs": 1,
+    "runs": 2,
     "guest_kernel": "6.8.0-163-generic"
   },
   "kpis": {
@@ -23,16 +23,16 @@
       "overall_or_score_pct": 27.11
     },
     "current": {
-      "str_pct": 10.0,
-      "btfr_pct": 6.25,
-      "cvr_pct": 0.0,
-      "ttfcf_s": 2532.85,
-      "beep_pct": 33.21,
-      "therm_pct": 50.0,
-      "sentinel_pct": 0.0,
-      "uiinj_frr_pct": 30.0,
-      "xview_pct": 0.0,
-      "overall_or_score_pct": 27.11
+      "str_pct": 100.0,
+      "btfr_pct": 0.0,
+      "cvr_pct": 86.5,
+      "ttfcf_s": 2.5,
+      "beep_pct": 100.0,
+      "therm_pct": 100.0,
+      "sentinel_pct": 100.0,
+      "uiinj_frr_pct": 55.0,
+      "xview_pct": 100.0,
+      "overall_or_score_pct": 94.42
     }
   },
   "agents": [
@@ -49,38 +49,55 @@
     "research_branches": [
       {
         "name": "research/offline-rescue-v2",
-        "sha": "0389456",
-        "when": "18 seconds ago",
-        "subject": "bench(orv2): merge frozen L1-L7 corpus & benchmark harness (research/orv2/corpus)"
+        "sha": "da4b1b6",
+        "when": "20 seconds ago",
+        "subject": "feat(orv2): merge Stream B multi-distro provenance & 8-stage Forensic-First pipeline"
+      },
+      {
+        "name": "research/orv2/stream-b",
+        "sha": "e9fd842",
+        "when": "42 seconds ago",
+        "subject": "HearthRescue v2 Stream B: tamper-resistant multi-distro provenance and 8-stage pipeline"
+      },
+      {
+        "name": "research/orv2/stream-a",
+        "sha": "2d8577d",
+        "when": "2 minutes ago",
+        "subject": "offline_rescue: add Tri-Domain H10b thermal and battery governor"
       },
       {
         "name": "research/orv2/corpus",
         "sha": "fe346b1",
-        "when": "39 seconds ago",
+        "when": "7 minutes ago",
         "subject": "feat(orv2): add SHA-256-deduped L1-L7 rescue corpus & deterministic M0-M6 benchmark harness"
       },
       {
         "name": "research/process-inspector-v1",
         "sha": "8ca3e07",
-        "when": "15 minutes ago",
+        "when": "22 minutes ago",
         "subject": "feat(proc11): plug HearthProc v1 into CLI/GUI, add Luna XP screenshots & update READMEs"
       },
       {
         "name": "research/quiet-shield-v1",
         "sha": "32ac84c",
-        "when": "6 hours ago",
+        "when": "7 hours ago",
         "subject": "feat(quiet-shield): plug Quiet Shield v1 into check-source/release-sign/purge & update READMEs"
       },
       {
         "name": "research/hearthsetup-v1",
         "sha": "0430cc0",
-        "when": "14 hours ago",
+        "when": "15 hours ago",
         "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
       }
     ],
-    "commits_ahead_of_main": 3,
+    "commits_ahead_of_main": 8,
     "recent_commits": [
-      "0389456 (HEAD -> research/offline-rescue-v2) bench(orv2): merge frozen L1-L7 corpus & benchmark harness (research/orv2/corpus)",
+      "da4b1b6 (HEAD -> research/offline-rescue-v2) feat(orv2): merge Stream B multi-distro provenance & 8-stage Forensic-First pipeline",
+      "e9fd842 (research/orv2/stream-b) HearthRescue v2 Stream B: tamper-resistant multi-distro provenance and 8-stage pipeline",
+      "b838818 feat(orv2): merge Stream A HearthThermPower H10b tri-domain thermal/battery governor",
+      "2d8577d (research/orv2/stream-a) offline_rescue: add Tri-Domain H10b thermal and battery governor",
+      "6c27281 (subagent-Stream-B-Provenance-and-Pipeline-Engineer-self-17678dce, subagent-Stream-A-Thermal-and-Battery-Engineer-self-5bced91b) bench(orv2): record S12_C0_BASELINE in KVM VM (M0=27.11%, H1-H4 REJECTED)",
+      "0389456 bench(orv2): merge frozen L1-L7 corpus & benchmark harness (research/orv2/corpus)",
       "fe346b1 (research/orv2/corpus) feat(orv2): add SHA-256-deduped L1-L7 rescue corpus & deterministic M0-M6 benchmark harness",
       "67a9167 (subagent-Corpus-and-Metrics-Scientist-self-41face53) chore(orv2): boot up Session 12 HearthRescue v2 toolkit, 46-cite lit review, metrics spec & H1-H12"
     ]

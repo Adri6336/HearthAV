@@ -2,3 +2,5 @@
 {"ts": "2026-12-27 19:08:21 UTC", "kind": "HYPOTHESES", "actor": "Coordinator", "message": "Pre-registered 12 falsifiable hypotheses (H1-H12)", "details": {}}
 {"ts": "2026-12-27 19:12:34 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 2 \u00b7 Parallel Engineering (Streams A & B)", "details": {}}
 {"ts": "2026-12-27 19:12:34 UTC", "kind": "BENCHMARK_VM", "actor": "Coordinator", "message": "S12_C0_BASELINE recorded in KVM VM: M0=27.11%, M1=27.11%, M2=65.32%, M3=72.82%; H1-H4 REJECTED", "details": {}}
+{"ts": "2026-12-27 19:18:49 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 2 \u00b7 Stream C Integration & Packaging", "details": {}}
+{"ts": "2026-12-27 19:18:49 UTC", "kind": "BENCHMARK_VM", "actor": "Coordinator", "message": "S12_C1_M4 recorded in KVM VM: overall=94.42% (UI/FRR=55.0% awaiting Stream C offline_report integration); H5-H7 ACCEPTED", "details": {}}
