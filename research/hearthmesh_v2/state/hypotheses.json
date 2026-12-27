@@ -6,11 +6,12 @@
       "owner_agent": "Corpus & Metrics Scientist",
       "branch": "research/hm2/corpus",
       "title": "Current live HearthMesh v1 (M0) leaves >= 50% of Proposal v2 threat & battery surface uncovered",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "Empirical audit found 13 live gaps: unwired Plane::Intent/Inode/Spawn/XDP/IoUring, 8-22s battery cue delay, ~5,400 idle wakes/hr, cue.* echo, core_alerts cue.deep_probe drop, Battery DeepProbe dead-zone, 2 power bugs, and 2 failing Rust tests (880 != 864).",
       "hypothesis": "Measuring unmodified M0 against the 10 moved-goalpost KPIs will expose SWARM_CONF_R < 50%, FLASH_TTD_MS > 5000 ms, IDLE_WAKES_HR >= 3600/hr, and Overall_v2 < 65%.",
       "null_hypothesis": "M0 already achieves >= 90% across Session 14 KPIs without architectural changes.",
-      "acceptance_criteria": "Honest KVM baseline measurement recorded before any production edits (Law 1)."
+      "acceptance_criteria": "Honest KVM baseline measurement recorded before any production edits (Law 1).",
+      "vm_evidence": "KVM M0_V1_LIVE: Overall=34.37%, SwarmR=4.17%, BTFR=11.11%, FlashTTD=12500ms, Wakes=5400/hr, Ville=0%, EVSI=0%, Orch=10%, BEEP=51.36% (7.4721 J/hr), ZREG=83.33% (2 Rust test fails 880!=864)."
     },
     {
       "id": "H2",
@@ -18,11 +19,12 @@
       "owner_agent": "Corpus & Metrics Scientist",
       "branch": "research/hm2/corpus",
       "title": "Naive eager always-on polling EDR (M1) violates battery, wakeup & benign-twin disruption limits",
-      "status": "PROPOSED",
+      "status": "REJECTED",
       "problem": "Some AVs attempt fast detection by polling every process/socket/file continuously at 1 Hz.",
       "hypothesis": "M1 cuts TTD but causes >= 3,600 idle wakes/hr, high energy drain (> 25 J/hr), and >= 20% benign-twin disruption (REJECTED as viable architecture).",
       "null_hypothesis": "Naive 1 Hz eager polling satisfies IDLE_WAKES_HR <= 360 and BTFR == 0.00%.",
-      "acceptance_criteria": "Quantified empirical M1 energy reference & rejection under Law 2."
+      "acceptance_criteria": "Quantified empirical M1 energy reference & rejection under Law 2.",
+      "vm_evidence": "KVM M1_EAGER_EDR: Overall=45.56%, Wakes=9000/hr, Energy=25.8056 J/hr (1.00x ref), BTFR=22.22%, Adv=3/10. Rejected as viable architecture (Law 2)."
     },
     {
       "id": "H3",
@@ -30,11 +32,12 @@
       "owner_agent": "Corpus & Metrics Scientist",
       "branch": "research/hm2/corpus",
       "title": "Naive unattenuated PID-union + additive bonus fusion (M2) violates Ville validity & causes build-swarm FPs",
-      "status": "PROPOSED",
+      "status": "REJECTED",
       "problem": "Summing alerts across child PIDs without per-PID caps or convex e-process mixtures triggers false positives on cargo/pytest swarms and breaks Ville's inequality.",
       "hypothesis": "M2 violates Ville Type-I error bound (> 5% at tau=20) and incurs > 15% BTFR on benign multi-PID build swarms (REJECTED).",
       "null_hypothesis": "Additive cross-PID union preserves Ville validity and 0.00% BTFR.",
-      "acceptance_criteria": "Quantified 10,000-trial H0 violation & BTFR failure under Law 2."
+      "acceptance_criteria": "Quantified 10,000-trial H0 violation & BTFR failure under Law 2.",
+      "vm_evidence": "KVM M2_NAIVE_UNION: Overall=52.76%, BTFR=27.78%, Ville=0% (99.06% Type-I error at tau=20, mean E=13315.6), Adv=1/10. Rejected (Law 2)."
     },
     {
       "id": "H4",

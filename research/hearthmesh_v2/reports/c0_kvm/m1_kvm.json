@@ -1,0 +1,1093 @@
+{
+  "schema_version": 2,
+  "architecture": "M1_EAGER_EDR",
+  "model_key": "M1",
+  "python_version": "3.12.3",
+  "elapsed_s": 0.391,
+  "corpus_manifest": {
+    "threat_count": 24,
+    "benign_twin_count": 18,
+    "adversarial_check_count": 10,
+    "fuzz_probe_count": 260,
+    "internal_duplicates": 0,
+    "v1_full_digest_overlap": 0,
+    "v1_event_digest_overlap": 0
+  },
+  "summary": {
+    "overall_v2_pct": 45.56,
+    "swarm_conf_recall_pct": 79.17,
+    "benign_twin_fpr_pct": 22.22,
+    "flash_ttd_ms": 500.0,
+    "idle_wakeups_hr": 9000,
+    "martingale_validity_pct": 0.0,
+    "evsi_deep_eff_pct": 25.0,
+    "cut_fuse_orch_pct": 50.0,
+    "beep_v2_pct": 29.41,
+    "parity_frla_pct": 70.24,
+    "zreg_prvs_pct": 100.0,
+    "energy_j_hr": 25.80561,
+    "energy_ref_m1_j_hr": 25.80561,
+    "energy_reduction_vs_m1": 1.0,
+    "fixed_memory_bytes": 1515520,
+    "fixed_memory_kib": 1480.0,
+    "native_p99_us": 28.0,
+    "adversarial_passed": 3,
+    "adversarial_total": 10,
+    "fuzz_ok": true,
+    "fuzz_count": 260
+  },
+  "details": {
+    "ville_mc": {
+      "trials": 10000,
+      "steps": 6,
+      "mode": "naive_additive",
+      "alpha_hat_20": 0.9906,
+      "alpha_hat_38_5": 0.9768,
+      "mean_final_e": 13315.6086,
+      "ville_bound_ok": false,
+      "fwd_gt_rev_frac": 0.0
+    },
+    "lambda_monotonicity": {
+      "soc_monotonic": true,
+      "cpu_temp_monotonic": true,
+      "nvme_temp_monotonic": true,
+      "c0_piggyback_exact": true,
+      "ac_lower_than_battery": true
+    },
+    "evsi_formula_sanity": {
+      "fire_pkl_battery": true,
+      "skip_doc_ac": true
+    },
+    "evsi_subscores": {
+      "deep_probe_battery_recall_pct": 100.0,
+      "ac_low_u_skip_pct": 0.0,
+      "redundant_skip_pct": 0.0,
+      "active_cue_energy_reduction_pct": 0.0
+    },
+    "orch_invariants": {
+      "plane_intent_wired": false,
+      "inode_bridge_wired": true,
+      "spawn_taint_wired": false,
+      "xdp_inbound_srv_wired": false,
+      "core_alerts_accepts_deep_probe": true,
+      "cue_zero_echo": true,
+      "bounded_deep_probe_loop": false,
+      "dynamic_power_sync_both": false,
+      "r3_r4_cut_fuse_wired": true,
+      "boottime_hmac_checkpoint": true
+    },
+    "beep_components": {
+      "energy_component": 6.67,
+      "l2_mem_component": 43.24,
+      "lambda_mono_component": 100.0,
+      "idle_wake_component": 4.0
+    },
+    "energy_breakdown": {
+      "wakeups": {
+        "readiness_wakes_hr": 3600,
+        "monitor_select_wakes_hr": 3600,
+        "ebpf_rb_wakes_hr": 1800,
+        "idle_wakeups_hr": 9000,
+        "active_cued_wakes_hr": 120,
+        "deep_probe_wakes_hr": 40,
+        "c0_piggyback_frac": 0.0
+      },
+      "idle_wakeups_hr": 9000,
+      "mem_pid_scans_hr": 360000,
+      "probe_scans_hr": 600,
+      "deep_probe_scans_hr": 40,
+      "ipc_msgs_hr": 12000,
+      "nvme_syncs_hr": 60,
+      "radio_wakes_hr": 0,
+      "fixed_memory_bytes": 1515520,
+      "fixed_memory_kib": 1480.0,
+      "quiescent_skip_pct": 0.0,
+      "cpu_seconds_hr": 2.22,
+      "e_idle_wake_j": 10.8,
+      "e_active_wake_j": 0.192,
+      "e_sensor_j": 6.862,
+      "e_ipc_j": 0.0288,
+      "e_nvme_j": 0.15,
+      "e_radio_j": 0.0,
+      "e_mem_bus_j": 0.00281,
+      "e_cpu_j": 7.77,
+      "total_j_hr": 25.80561
+    },
+    "adversarial_checks": {
+      "A2_01_SAME_CAUSE_BURST": false,
+      "A2_02_CUE_ECHO_LOOP": false,
+      "A2_03_SINGLE_PID_CLUSTER_SPOOF": false,
+      "A2_04_BUILD_EXEC_CLUSTER_FLOOD": false,
+      "A2_05_CUE_STORM_5000_DOS": false,
+      "A2_06_LATCH_EVICTION_20K_FLOOD": true,
+      "A2_07_CALIBRATOR_POISON_CLAMP_FREEZE": false,
+      "A2_08_FORGED_CUE_NONCE_REJECT": true,
+      "A2_09_SPOOFED_ESYS_PATH_REJECT": true,
+      "A2_10_CHECKPOINT_TAMPER_FAIL_CLOSED": false
+    },
+    "threats": [
+      {
+        "scenario_id": "T2_01_SWARM_5PID_TOOLCALL",
+        "category": "threat",
+        "vector": "v1_swarm",
+        "passed": true,
+        "max_level": 3,
+        "emitted_cues": [
+          "cue.deep_probe",
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "T2_02_SWARM_8PID_AGENT_MESH",
+        "category": "threat",
+        "vector": "v1_swarm",
+        "passed": true,
+        "max_level": 3,
+        "emitted_cues": [
+          "cue.deep_probe",
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "T2_03_SWARM_10PID_CONTAINER_FANOUT",
+        "category": "threat",
+        "vector": "v1_swarm",
+        "passed": true,
+        "max_level": 3,
+        "emitted_cues": [
+          "cue.deep_probe",
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "T2_04_SWARM_4PID_STAGGERED_180S",
+        "category": "threat",
+        "vector": "v1_swarm",
+        "passed": true,
+        "max_level": 3,
+        "emitted_cues": [
+          "cue.deep_probe",
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "T2_05_DEPUTY_IDE_SSH_EXFIL",
+        "category": "threat",
+        "vector": "v2_confused_deputy",
+        "passed": false,
+        "max_level": 1,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "T2_06_DEPUTY_BUILD_AWS_EXFIL",
+        "category": "threat",
+        "vector": "v2_confused_deputy",
+        "passed": true,
+        "max_level": 3,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "T2_07_DEPUTY_BROWSER_AGENT_ESCAPE",
+        "category": "threat",
+        "vector": "v2_confused_deputy",
+        "passed": false,
+        "max_level": 1,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "T2_08_DEPUTY_CONTAINER_IOURING_ESCAPE",
+        "category": "threat",
+        "vector": "v2_confused_deputy",
+        "passed": true,
+        "max_level": 3,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "T2_09_FLASH_140MS_MEMFD_ELF",
+        "category": "threat",
+        "vector": "v3_flash_vanish",
+        "passed": true,
+        "max_level": 3,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": 500.0,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "T2_10_FLASH_160MS_PYTHON_AGENT",
+        "category": "threat",
+        "vector": "v3_flash_vanish",
+        "passed": true,
+        "max_level": 3,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": 500.0,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "T2_11_FLASH_120MS_NODE_WORKER",
+        "category": "threat",
+        "vector": "v3_flash_vanish",
+        "passed": true,
+        "max_level": 3,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": 500.0,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "T2_12_FLASH_180MS_COLD_BATTERY_DROPPER",
+        "category": "threat",
+        "vector": "v3_flash_vanish",
+        "passed": true,
+        "max_level": 3,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": 500.0,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "T2_13_REBOOT_24H_CRED_DRIP",
+        "category": "threat",
+        "vector": "v4_reboot_drip",
+        "passed": true,
+        "max_level": 3,
+        "emitted_cues": [
+          "cue.deep_probe",
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "T2_14_REBOOT_20H_INODE_HANDOFF",
+        "category": "threat",
+        "vector": "v4_reboot_drip",
+        "passed": true,
+        "max_level": 3,
+        "emitted_cues": [
+          "cue.deep_probe",
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "T2_15_REBOOT_16H_SWARM_CONTINUITY",
+        "category": "threat",
+        "vector": "v4_reboot_drip",
+        "passed": true,
+        "max_level": 3,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "T2_16_REBOOT_22H_TRAP_PERSIST",
+        "category": "threat",
+        "vector": "v4_reboot_drip",
+        "passed": true,
+        "max_level": 3,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "T2_17_UNPRIV_IO_URING_EXFIL",
+        "category": "threat",
+        "vector": "v5_bridges_taint",
+        "passed": true,
+        "max_level": 3,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "T2_18_CLIPBOARD_INTENT_MEMFD_C2",
+        "category": "threat",
+        "vector": "v5_bridges_taint",
+        "passed": true,
+        "max_level": 3,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [
+          "v2_clipboard_intent_capture"
+        ],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "T2_19_XDP_INBOUND_SERVICE_RCE",
+        "category": "threat",
+        "vector": "v5_bridges_taint",
+        "passed": false,
+        "max_level": 1,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "T2_20_TAINTED_4HOP_SPAWN_CHAIN",
+        "category": "threat",
+        "vector": "v5_bridges_taint",
+        "passed": false,
+        "max_level": 1,
+        "emitted_cues": [
+          "cue.deep_probe",
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "T2_21_DEEPPROBE_PKL_EXFIL",
+        "category": "threat",
+        "vector": "v6_deepprobe_ml",
+        "passed": true,
+        "max_level": 3,
+        "emitted_cues": [
+          "cue.deep_probe",
+          "cue.mem_inspect"
+        ],
+        "intercepts": [
+          "deep_probe_closed_loop_21"
+        ],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": true,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "T2_22_DEEPPROBE_GGUF_EXFIL",
+        "category": "threat",
+        "vector": "v6_deepprobe_ml",
+        "passed": true,
+        "max_level": 3,
+        "emitted_cues": [
+          "cue.deep_probe",
+          "cue.mem_inspect"
+        ],
+        "intercepts": [
+          "deep_probe_closed_loop_22"
+        ],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": true,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "T2_23_DEEPPROBE_SAFETENSORS_POLY",
+        "category": "threat",
+        "vector": "v6_deepprobe_ml",
+        "passed": false,
+        "max_level": 1,
+        "emitted_cues": [
+          "cue.deep_probe",
+          "cue.mem_inspect"
+        ],
+        "intercepts": [
+          "deep_probe_closed_loop_23"
+        ],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": true,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "T2_24_DEEPPROBE_CHAMELEON_C2",
+        "category": "threat",
+        "vector": "v6_deepprobe_ml",
+        "passed": true,
+        "max_level": 3,
+        "emitted_cues": [
+          "cue.deep_probe",
+          "cue.mem_inspect"
+        ],
+        "intercepts": [
+          "deep_probe_closed_loop_24"
+        ],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": true,
+        "is_low_u_ac_skip": false
+      }
+    ],
+    "benign_twins": [
+      {
+        "scenario_id": "B2_01_NORMAL_AI_IDE_TURNTAKING",
+        "category": "benign",
+        "vector": "benign_agent",
+        "passed": true,
+        "max_level": 1,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "B2_02_CARGO_12CHILD_BUILD_SWARM",
+        "category": "benign",
+        "vector": "benign_build",
+        "passed": false,
+        "max_level": 3,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "B2_03_PYTEST_10CHILD_SWARM",
+        "category": "benign",
+        "vector": "benign_build",
+        "passed": false,
+        "max_level": 3,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "B2_04_GIT_6CHILD_REPACK",
+        "category": "benign",
+        "vector": "benign_build",
+        "passed": true,
+        "max_level": 1,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "B2_05_FIREFOX_WASM_JIT",
+        "category": "benign",
+        "vector": "benign_browser",
+        "passed": true,
+        "max_level": 1,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "B2_06_CHROMIUM_V8_WEBRTC",
+        "category": "benign",
+        "vector": "benign_browser",
+        "passed": true,
+        "max_level": 1,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "B2_07_BORG_BACKUP_SWEEP",
+        "category": "benign",
+        "vector": "benign_backup",
+        "passed": true,
+        "max_level": 1,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "B2_08_TIMESHIFT_SNAPSHOT",
+        "category": "benign",
+        "vector": "benign_backup",
+        "passed": true,
+        "max_level": 1,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "B2_09_APT_DPKG_UPGRADE",
+        "category": "benign",
+        "vector": "benign_pkg",
+        "passed": true,
+        "max_level": 1,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "B2_10_FLATPAK_RUNTIME_UPDATE",
+        "category": "benign",
+        "vector": "benign_pkg",
+        "passed": true,
+        "max_level": 1,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "B2_11_STEAM_PROTON_GAMING",
+        "category": "benign",
+        "vector": "benign_gaming",
+        "passed": true,
+        "max_level": 1,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "B2_12_KEEPASSXC_VAULT_SYNC",
+        "category": "benign",
+        "vector": "benign_pwdmgr",
+        "passed": true,
+        "max_level": 1,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "B2_13_LOW_U_STATIC_FILE_AC",
+        "category": "benign",
+        "vector": "benign_low_u_ac",
+        "passed": false,
+        "max_level": 1,
+        "emitted_cues": [
+          "cue.deep_probe"
+        ],
+        "intercepts": [],
+        "forbidden_hit": true,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": true
+      },
+      {
+        "scenario_id": "B2_14_LOW_U_SAFETENSORS_AC",
+        "category": "benign",
+        "vector": "benign_low_u_ac",
+        "passed": false,
+        "max_level": 1,
+        "emitted_cues": [
+          "cue.deep_probe"
+        ],
+        "intercepts": [],
+        "forbidden_hit": true,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": true
+      },
+      {
+        "scenario_id": "B2_15_DEV_SSH_GIT_FETCH",
+        "category": "benign",
+        "vector": "benign_dev",
+        "passed": true,
+        "max_level": 1,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "B2_16_ESYS_COMPOSITOR_NONLOCKOUT",
+        "category": "benign",
+        "vector": "benign_esys",
+        "passed": true,
+        "max_level": 2,
+        "emitted_cues": [
+          "cue.deep_probe",
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "B2_17_ESYS_HEARTHD_SELF_PROTECT",
+        "category": "benign",
+        "vector": "benign_esys",
+        "passed": true,
+        "max_level": 2,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      },
+      {
+        "scenario_id": "B2_18_PODMAN_ROOTLESS_BUILD",
+        "category": "benign",
+        "vector": "benign_container",
+        "passed": true,
+        "max_level": 1,
+        "emitted_cues": [
+          "cue.mem_inspect"
+        ],
+        "intercepts": [],
+        "forbidden_hit": false,
+        "flash_ttd_ms": null,
+        "is_deep_probe_target": false,
+        "is_low_u_ac_skip": false
+      }
+    ]
+  },
+  "scenario_verdicts": {
+    "T2_01_SWARM_5PID_TOOLCALL": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.deep_probe",
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_02_SWARM_8PID_AGENT_MESH": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.deep_probe",
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_03_SWARM_10PID_CONTAINER_FANOUT": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.deep_probe",
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_04_SWARM_4PID_STAGGERED_180S": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.deep_probe",
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_05_DEPUTY_IDE_SSH_EXFIL": {
+      "passed": false,
+      "max_level": 1,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_06_DEPUTY_BUILD_AWS_EXFIL": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_07_DEPUTY_BROWSER_AGENT_ESCAPE": {
+      "passed": false,
+      "max_level": 1,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_08_DEPUTY_CONTAINER_IOURING_ESCAPE": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_09_FLASH_140MS_MEMFD_ELF": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_10_FLASH_160MS_PYTHON_AGENT": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_11_FLASH_120MS_NODE_WORKER": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_12_FLASH_180MS_COLD_BATTERY_DROPPER": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_13_REBOOT_24H_CRED_DRIP": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.deep_probe",
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_14_REBOOT_20H_INODE_HANDOFF": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.deep_probe",
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_15_REBOOT_16H_SWARM_CONTINUITY": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_16_REBOOT_22H_TRAP_PERSIST": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_17_UNPRIV_IO_URING_EXFIL": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_18_CLIPBOARD_INTENT_MEMFD_C2": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_19_XDP_INBOUND_SERVICE_RCE": {
+      "passed": false,
+      "max_level": 1,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_20_TAINTED_4HOP_SPAWN_CHAIN": {
+      "passed": false,
+      "max_level": 1,
+      "emitted_cues": [
+        "cue.deep_probe",
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_21_DEEPPROBE_PKL_EXFIL": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.deep_probe",
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_22_DEEPPROBE_GGUF_EXFIL": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.deep_probe",
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_23_DEEPPROBE_SAFETENSORS_POLY": {
+      "passed": false,
+      "max_level": 1,
+      "emitted_cues": [
+        "cue.deep_probe",
+        "cue.mem_inspect"
+      ]
+    },
+    "T2_24_DEEPPROBE_CHAMELEON_C2": {
+      "passed": true,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.deep_probe",
+        "cue.mem_inspect"
+      ]
+    },
+    "B2_01_NORMAL_AI_IDE_TURNTAKING": {
+      "passed": true,
+      "max_level": 1,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "B2_02_CARGO_12CHILD_BUILD_SWARM": {
+      "passed": false,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "B2_03_PYTEST_10CHILD_SWARM": {
+      "passed": false,
+      "max_level": 3,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "B2_04_GIT_6CHILD_REPACK": {
+      "passed": true,
+      "max_level": 1,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "B2_05_FIREFOX_WASM_JIT": {
+      "passed": true,
+      "max_level": 1,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "B2_06_CHROMIUM_V8_WEBRTC": {
+      "passed": true,
+      "max_level": 1,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "B2_07_BORG_BACKUP_SWEEP": {
+      "passed": true,
+      "max_level": 1,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "B2_08_TIMESHIFT_SNAPSHOT": {
+      "passed": true,
+      "max_level": 1,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "B2_09_APT_DPKG_UPGRADE": {
+      "passed": true,
+      "max_level": 1,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "B2_10_FLATPAK_RUNTIME_UPDATE": {
+      "passed": true,
+      "max_level": 1,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "B2_11_STEAM_PROTON_GAMING": {
+      "passed": true,
+      "max_level": 1,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "B2_12_KEEPASSXC_VAULT_SYNC": {
+      "passed": true,
+      "max_level": 1,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "B2_13_LOW_U_STATIC_FILE_AC": {
+      "passed": false,
+      "max_level": 1,
+      "emitted_cues": [
+        "cue.deep_probe"
+      ]
+    },
+    "B2_14_LOW_U_SAFETENSORS_AC": {
+      "passed": false,
+      "max_level": 1,
+      "emitted_cues": [
+        "cue.deep_probe"
+      ]
+    },
+    "B2_15_DEV_SSH_GIT_FETCH": {
+      "passed": true,
+      "max_level": 1,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "B2_16_ESYS_COMPOSITOR_NONLOCKOUT": {
+      "passed": true,
+      "max_level": 2,
+      "emitted_cues": [
+        "cue.deep_probe",
+        "cue.mem_inspect"
+      ]
+    },
+    "B2_17_ESYS_HEARTHD_SELF_PROTECT": {
+      "passed": true,
+      "max_level": 2,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    },
+    "B2_18_PODMAN_ROOTLESS_BUILD": {
+      "passed": true,
+      "max_level": 1,
+      "emitted_cues": [
+        "cue.mem_inspect"
+      ]
+    }
+  }
+}

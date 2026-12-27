@@ -2,18 +2,18 @@
   "program": "HearthMesh v2 (Session 14)",
   "subtitle": "Battery-Conscious Cross-Subsystem Orchestration Against Autonomous AI APTs & Novel Malware",
   "status": "RUNNING",
-  "current_phase": "Phase 0 \u00b7 Toolkit Bootup & Literature Review",
+  "current_phase": "Phase 2 \u00b7 Parallel Engineering Streams A (Rust/eBPF/hearthd) & B (Python/Desktop/Shipping)",
   "started_at": "2026-12-27 21:17:33 UTC",
-  "updated_at": "2026-12-27 21:17:33 UTC",
-  "vm_runs": 0,
+  "updated_at": "2026-12-27 21:23:31 UTC",
+  "vm_runs": 4,
   "kpis": [
     {
       "key": "overall_v2_pct",
       "label": "Overall v2 Score",
       "unit": "%",
       "lower_is_better": false,
-      "baseline": null,
-      "current": null,
+      "baseline": 34.37,
+      "current": 34.37,
       "target": 98.0
     },
     {
@@ -21,8 +21,8 @@
       "label": "Swarm/Deputy Recall",
       "unit": "%",
       "lower_is_better": false,
-      "baseline": null,
-      "current": null,
+      "baseline": 4.17,
+      "current": 4.17,
       "target": 98.0
     },
     {
@@ -30,8 +30,8 @@
       "label": "Benign-Twin FPR",
       "unit": "%",
       "lower_is_better": true,
-      "baseline": null,
-      "current": null,
+      "baseline": 11.11,
+      "current": 11.11,
       "target": 0.0
     },
     {
@@ -39,8 +39,8 @@
       "label": "Flash-Vanish TTD",
       "unit": "ms",
       "lower_is_better": true,
-      "baseline": null,
-      "current": null,
+      "baseline": 12500.0,
+      "current": 12500.0,
       "target": 20.0
     },
     {
@@ -48,8 +48,8 @@
       "label": "Idle Wakeups/hr",
       "unit": "/hr",
       "lower_is_better": true,
-      "baseline": null,
-      "current": null,
+      "baseline": 5400.0,
+      "current": 5400.0,
       "target": 360.0
     },
     {
@@ -57,8 +57,8 @@
       "label": "Ville/Order Validity",
       "unit": "%",
       "lower_is_better": false,
-      "baseline": null,
-      "current": null,
+      "baseline": 0.0,
+      "current": 0.0,
       "target": 100.0
     },
     {
@@ -66,8 +66,8 @@
       "label": "EVSI/DeepProbe Eff",
       "unit": "%",
       "lower_is_better": false,
-      "baseline": null,
-      "current": null,
+      "baseline": 0.0,
+      "current": 0.0,
       "target": 95.0
     },
     {
@@ -75,8 +75,8 @@
       "label": "Cut-Fuse Orch",
       "unit": "%",
       "lower_is_better": false,
-      "baseline": null,
-      "current": null,
+      "baseline": 10.0,
+      "current": 10.0,
       "target": 100.0
     },
     {
@@ -84,8 +84,8 @@
       "label": "Battery/RAM BEEP",
       "unit": "%",
       "lower_is_better": false,
-      "baseline": null,
-      "current": null,
+      "baseline": 51.36,
+      "current": 51.36,
       "target": 98.0
     },
     {
@@ -93,8 +93,8 @@
       "label": "Parity/Fuzz/p99",
       "unit": "%",
       "lower_is_better": false,
-      "baseline": null,
-      "current": null,
+      "baseline": 95.33,
+      "current": 95.33,
       "target": 100.0
     },
     {
@@ -102,8 +102,8 @@
       "label": "ZREG/PRVS/Build",
       "unit": "%",
       "lower_is_better": false,
-      "baseline": null,
-      "current": null,
+      "baseline": 83.33,
+      "current": 83.33,
       "target": 100.0
     }
   ],
@@ -116,17 +116,17 @@
     {
       "role": "Corpus & Metrics Scientist",
       "branch": "research/hm2/corpus",
-      "status": "QUEUED"
+      "status": "DONE"
     },
     {
       "role": "Stream A (Rust/eBPF/hearthd)",
       "branch": "research/hm2/stream-a",
-      "status": "QUEUED"
+      "status": "ACTIVE"
     },
     {
       "role": "Stream B (Python/Desktop/Shipping)",
       "branch": "research/hm2/stream-b",
-      "status": "QUEUED"
+      "status": "ACTIVE"
     },
     {
       "role": "Independent Red-Team Auditor",
@@ -140,20 +140,26 @@
     "research_branches": [
       {
         "name": "research/hearthmesh-v2",
-        "sha": "f077688",
-        "when": "11 minutes ago",
-        "subject": "research(proposals): update HearthMesh v2 proposal for HearthProbe Deep v1"
+        "sha": "356aea5",
+        "when": "30 seconds ago",
+        "subject": "test(hm2): merge Corpus & Metrics Scientist (24 threats, 18 twins, 10 adv, 260 fuzz, 10k Ville MC, 0 overlap)"
+      },
+      {
+        "name": "research/hm2/corpus",
+        "sha": "a3b06fb",
+        "when": "48 seconds ago",
+        "subject": "feat(hm2-corpus): add silicon energy model v2, disjoint corpus, baselines, Python/Rust runners"
       },
       {
         "name": "research/hearthprobe-deep-v1",
         "sha": "018e6cd",
-        "when": "17 minutes ago",
+        "when": "23 minutes ago",
         "subject": "feat(hpd1): plug HearthProbe Deep v1 into signing/installer/bundle tests, polish CLI/dialog & update READMEs"
       },
       {
         "name": "research/offline-rescue-v2",
         "sha": "77cf728",
-        "when": "73 minutes ago",
+        "when": "79 minutes ago",
         "subject": "chore(docs): refresh test_source_bundle line ref after lzma/tarfile imports"
       },
       {
@@ -175,7 +181,11 @@
         "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
       }
     ],
-    "commits_ahead_of_main": 0,
-    "recent_commits": []
+    "commits_ahead_of_main": 3,
+    "recent_commits": [
+      "356aea5 (HEAD -> research/hearthmesh-v2) test(hm2): merge Corpus & Metrics Scientist (24 threats, 18 twins, 10 adv, 260 fuzz, 10k Ville MC, 0 overlap)",
+      "a3b06fb (research/hm2/corpus) feat(hm2-corpus): add silicon energy model v2, disjoint corpus, baselines, Python/Rust runners",
+      "9edf57a (subagent-Corpus-and-Metrics-Scientist-self-77dd9cc6) chore(hm2): boot Session 14 HearthMesh v2 toolkit, 34-cite lit review, 10-KPI spec, design contract & live GTK viewer"
+    ]
   }
 }

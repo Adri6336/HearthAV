@@ -1,3 +1,116 @@
 {
-  "cycles": []
+  "cycles": [
+    {
+      "cycle_id": "S14_C0_M0_V1_LIVE",
+      "env": "KVM Linux 6.8.0-163-generic",
+      "description": "Unmodified live HearthMesh v1 (all 13 empirical gaps honestly modeled)",
+      "summary": {
+        "overall_v2_pct": 34.37,
+        "swarm_conf_recall_pct": 4.17,
+        "benign_twin_fpr_pct": 11.11,
+        "flash_ttd_ms": 12500.0,
+        "idle_wakeups_hr": 5400,
+        "martingale_validity_pct": 0.0,
+        "evsi_deep_eff_pct": 0.0,
+        "cut_fuse_orch_pct": 10.0,
+        "beep_v2_pct": 51.36,
+        "parity_frla_pct": 95.33,
+        "zreg_prvs_pct": 83.33,
+        "energy_j_hr": 7.47211,
+        "energy_ref_m1_j_hr": 25.80561,
+        "energy_reduction_vs_m1": 3.45,
+        "fixed_memory_bytes": 524288,
+        "fixed_memory_kib": 512.0,
+        "native_p99_us": 6.2,
+        "adversarial_passed": 7,
+        "adversarial_total": 10,
+        "fuzz_ok": true,
+        "fuzz_count": 260
+      }
+    },
+    {
+      "cycle_id": "S14_C0_M1_EAGER_EDR",
+      "env": "KVM Linux 6.8.0-163-generic",
+      "description": "Naive 1 Hz always-on eager polling EDR (energy reference E_ref_naive)",
+      "summary": {
+        "overall_v2_pct": 45.56,
+        "swarm_conf_recall_pct": 79.17,
+        "benign_twin_fpr_pct": 22.22,
+        "flash_ttd_ms": 500.0,
+        "idle_wakeups_hr": 9000,
+        "martingale_validity_pct": 0.0,
+        "evsi_deep_eff_pct": 25.0,
+        "cut_fuse_orch_pct": 50.0,
+        "beep_v2_pct": 29.41,
+        "parity_frla_pct": 70.24,
+        "zreg_prvs_pct": 100.0,
+        "energy_j_hr": 25.80561,
+        "energy_ref_m1_j_hr": 25.80561,
+        "energy_reduction_vs_m1": 1.0,
+        "fixed_memory_bytes": 1515520,
+        "fixed_memory_kib": 1480.0,
+        "native_p99_us": 28.0,
+        "adversarial_passed": 3,
+        "adversarial_total": 10,
+        "fuzz_ok": true,
+        "fuzz_count": 260
+      }
+    },
+    {
+      "cycle_id": "S14_C0_M2_NAIVE_UNION",
+      "env": "KVM Linux 6.8.0-163-generic",
+      "description": "Naive unattenuated cross-PID union + additive bonus fusion",
+      "summary": {
+        "overall_v2_pct": 52.76,
+        "swarm_conf_recall_pct": 87.5,
+        "benign_twin_fpr_pct": 27.78,
+        "flash_ttd_ms": 250.0,
+        "idle_wakeups_hr": 1900,
+        "martingale_validity_pct": 0.0,
+        "evsi_deep_eff_pct": 28.0,
+        "cut_fuse_orch_pct": 60.0,
+        "beep_v2_pct": 56.79,
+        "parity_frla_pct": 92.57,
+        "zreg_prvs_pct": 83.33,
+        "energy_j_hr": 4.31363,
+        "energy_ref_m1_j_hr": 25.80561,
+        "energy_reduction_vs_m1": 5.98,
+        "fixed_memory_bytes": 780000,
+        "fixed_memory_kib": 761.72,
+        "native_p99_us": 11.4,
+        "adversarial_passed": 1,
+        "adversarial_total": 10,
+        "fuzz_ok": true,
+        "fuzz_count": 260
+      }
+    },
+    {
+      "cycle_id": "S14_C0_V2_PY_PRE",
+      "env": "KVM Linux 6.8.0-163-generic",
+      "description": "Live Python hearth_mesh.py prior to Stream B upgrades",
+      "summary": {
+        "overall_v2_pct": 40.81,
+        "swarm_conf_recall_pct": 29.17,
+        "benign_twin_fpr_pct": 5.56,
+        "flash_ttd_ms": 12500.0,
+        "idle_wakeups_hr": 5400,
+        "martingale_validity_pct": 0.0,
+        "evsi_deep_eff_pct": 12.5,
+        "cut_fuse_orch_pct": 10.0,
+        "beep_v2_pct": 51.36,
+        "parity_frla_pct": 100.0,
+        "zreg_prvs_pct": 100.0,
+        "energy_j_hr": 7.47211,
+        "energy_ref_m1_j_hr": 25.80561,
+        "energy_reduction_vs_m1": 3.45,
+        "fixed_memory_bytes": 524288,
+        "fixed_memory_kib": 512.0,
+        "native_p99_us": 5.0,
+        "adversarial_passed": 8,
+        "adversarial_total": 10,
+        "fuzz_ok": true,
+        "fuzz_count": 260
+      }
+    }
+  ]
 }
