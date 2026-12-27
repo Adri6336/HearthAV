@@ -916,6 +916,21 @@ fn lock_path_for(state_path: &Path) -> std::path::PathBuf {
     std::path::PathBuf::from(os)
 }
 
+fn align_owner_to_parent(path: &Path) {
+    // When running as root while hearthd is stopped, preserve non-root directory ownership
+    // (e.g. `hearthd:hearthd` on `/var/lib/hearthd`) so User=hearthd never hits EACCES (RC-18).
+    let Some(parent) = path.parent() else {
+        return;
+    };
+    let Ok(pmeta) = fs::metadata(parent) else {
+        return;
+    };
+    let (puid, pgid) = (pmeta.uid(), pmeta.gid());
+    if puid != 0 {
+        let _ = std::os::unix::fs::chown(path, Some(puid), Some(pgid));
+    }
+}
+
 /// Acquire an exclusive advisory `flock` (`File::lock`, zero unsafe) guarding
 /// `load_counter_state -> verify_fido2_assertion -> commit_counter_state`.
 pub fn lock_counter_state(state_path: &Path) -> Result<fs::File> {
@@ -937,13 +952,15 @@ pub fn lock_counter_state(state_path: &Path) -> Result<fs::File> {
         return Err("unsafe authority counter lock file".into());
     }
     lock_file.set_permissions(fs::Permissions::from_mode(0o600))?;
+    align_owner_to_parent(&lock_path);
     // Exclusive advisory flock(LOCK_EX) via Rust std File::lock() (zero unsafe).
     lock_file.lock()?;
     Ok(lock_file)
 }
 
 /// Atomically serialize `load_counter_state -> verify_fido2_assertion -> commit_counter_state`
-/// under an exclusive `flock`, preventing concurrent FIDO2 replay TOCTOU races.
+/// under an exclusive `flock` when `commit == true`, or perform a pure read-only pre-check
+/// without touching `.lock` when `commit == false` (preventing root/`User=hearthd` `EACCES`, RC-18).
 #[allow(clippy::too_many_arguments)]
 pub fn verify_and_commit_fido2_assertion(
     state_path: &Path,
@@ -957,7 +974,11 @@ pub fn verify_and_commit_fido2_assertion(
     now_boot_ns: u64,
     commit: bool,
 ) -> Result<VerifiedAssertion> {
-    let lock = lock_counter_state(state_path)?;
+    let lock = if commit {
+        Some(lock_counter_state(state_path)?)
+    } else {
+        None
+    };
     let mut state = load_counter_state(state_path, expected_boot_id, now_boot_ns)?;
     let verified = verify_fido2_assertion(
         challenge_raw,
@@ -980,8 +1001,11 @@ pub fn verify_and_commit_fido2_assertion(
             verified.challenge.exp_boot_ns,
             now_boot_ns,
         )?;
+        align_owner_to_parent(state_path);
     }
-    let _ = lock.unlock();
+    if let Some(lock_file) = lock {
+        let _ = lock_file.unlock();
+    }
     Ok(verified)
 }
 
@@ -1528,6 +1552,56 @@ mod tests {
 
         let _ = fs::remove_file(&state_path);
         let _ = fs::remove_file(lock_path_for(&state_path));
+        Ok(())
+    }
+
+    #[test]
+    fn rc18_readonly_precheck_never_creates_lock_file() -> Result<()> {
+        let sk_priv = SigningKey::from_bytes(&[0x66u8; 32]);
+        let bid = "66666666-6666-4666-8666-666666666666";
+        let now_ns = 120_000_000_000u64;
+        let target = hex::encode(Sha256::digest(b"unlock:maintenance"));
+        let challenge = format_authority_challenge(
+            bid,
+            "unlock",
+            "maintenance",
+            &target,
+            "rc18noncerc18nonce01",
+            now_ns + 60_000_000_000,
+        )?;
+        let (pub_line, sshsig) = make_sk_sshsig(
+            &sk_priv,
+            "ssh:hearthav-rc18",
+            SSHSIG_NAMESPACE,
+            &challenge,
+            0x05,
+            7,
+        )?;
+        let sk_pub = parse_sk_pubkey(&pub_line, true)?;
+        let state_path = std::env::temp_dir().join(format!(
+            "hearth-rc18-state-{}.txt",
+            std::process::id()
+        ));
+        let lock_path = lock_path_for(&state_path);
+        let _ = fs::remove_file(&state_path);
+        let _ = fs::remove_file(&lock_path);
+
+        // commit=false MUST NOT create `.lock` or state file (prevents root/User=hearthd EACCES)
+        let v = verify_and_commit_fido2_assertion(
+            &state_path,
+            &challenge,
+            &sshsig,
+            &sk_pub,
+            bid,
+            "unlock",
+            Reason::Maintenance,
+            &target,
+            now_ns,
+            false,
+        )?;
+        assert_eq!(v.counter, 7);
+        assert!(!lock_path.exists(), "commit=false must never create .lock");
+        assert!(!state_path.exists(), "commit=false must never create state file");
         Ok(())
     }
 }

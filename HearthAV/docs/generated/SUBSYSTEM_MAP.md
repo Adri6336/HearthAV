@@ -319,7 +319,7 @@ flowchart LR
 | [`hearthd`](../../core/bins/hearthd) | `bin` | 12236 | `hearth-abi`, `hearth-bpf`, `hearth-contain`, `hearth-dns`, `hearth-feed`, `hearth-fusion`, `hearth-ipc`, `hearth-ledger`, `hearth-netlink`, `hearth-policy`, `hearth-trust`, `hearth-wall` | Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI. |
 | [`hearth-abi`](../../core/crates/hearth-abi) | `crate` | 933 | — | Decode already normalized ring records or dev3 replay frames. All fields are |
 | [`hearth-bpf`](../../core/crates/hearth-bpf) | `crate` | 7594 | `hearth-abi`, `hearth-policy`, `hearth-wall` | The live feature embeds one CO-RE object. Nothing loads on import. |
-| [`hearth-contain`](../../core/crates/hearth-contain) | `crate` | 2203 | `hearth-ipc` | A dedicated empty delegation must be provisioned before attaching a zone. |
+| [`hearth-contain`](../../core/crates/hearth-contain) | `crate` | 2252 | `hearth-ipc` | A dedicated empty delegation must be provisioned before attaching a zone. |
 | [`hearth-dns`](../../core/crates/hearth-dns) | `crate` | 1995 | `hearth-policy` | One loopback socket pair per admin-created scope. Only reconstruct an exact, |
 | [`hearth-feed`](../../core/crates/hearth-feed) | `crate` | 304 | `hearth-policy` | The signature covers the canonical binary list, its source and expiry. |
 | [`hearth-fusion`](../../core/crates/hearth-fusion) | `crate` | 12755 | `hearth-abi` | Local, advisory-only evaluation of a single boot's normalized events. |
@@ -327,7 +327,7 @@ flowchart LR
 | [`hearth-ledger`](../../core/crates/hearth-ledger) | `crate` | 360 | — | Private service WAL, distinct from each desktop's account-owned WAL. |
 | [`hearth-netlink`](../../core/crates/hearth-netlink) | `crate` | 6670 | `hearth-policy` | Linux firewall controller. Only an explicitly enabled daemon opens this. |
 | [`hearth-policy`](../../core/crates/hearth-policy) | `crate` | 1517 | — | A single typed policy for the desktop, simulator, BPF map projection and nft compiler. |
-| [`hearth-trust`](../../core/crates/hearth-trust) | `crate` | 1533 | — | Boot-bound, domain-separated upgrade and FIDO2 physical-touch authority verification. |
+| [`hearth-trust`](../../core/crates/hearth-trust) | `crate` | 1607 | — | Boot-bound, domain-separated upgrade and FIDO2 physical-touch authority verification. |
 | [`hearth-wall`](../../core/crates/hearth-wall) | `crate` | 12498 | `hearth-abi`, `hearth-netlink` | In-memory HearthWall analysis of normalized kernel events. No socket or |
 
 ## 9. Legacy Shield, LSM Gate, AppArmor & Sandbox (`legacy_kernel_confinement`)
@@ -369,10 +369,10 @@ flowchart LR
 
 | Member | Kind | LOC | Workspace Deps | Summary |
 | :--- | :---: | :---: | :--- | :--- |
-| [`hearthboot-guardian`](../../core/bins/hearthboot-guardian) | `bin` | 5022 | `hearth-crossview`, `hearth-kernel-forensics`, `hearth-probe`, `hearth-provenance`, `hearth-rawfs`, `hearth-tpm-attest` | CLI entrypoint for `hearthboot-guardian`. |
+| [`hearthboot-guardian`](../../core/bins/hearthboot-guardian) | `bin` | 5080 | `hearth-crossview`, `hearth-kernel-forensics`, `hearth-probe`, `hearth-provenance`, `hearth-rawfs`, `hearth-tpm-attest` | CLI entrypoint for `hearthboot-guardian`. |
 | [`hearth-crossview`](../../core/crates/hearth-crossview) | `crate` | 8874 | `hearth-provenance`, `hearth-rawfs` | `hearth-crossview` — Production `#![forbid(unsafe_code)]` HearthBoot Cross-View Truth |
 | [`hearth-kernel-forensics`](../../core/crates/hearth-kernel-forensics) | `crate` | 10317 | — | HearthAV Zero-Unsafe Offline Kernel, Multi-Segment Initramfs, LKM (`.ko*`), |
-| [`hearth-provenance`](../../core/crates/hearth-provenance) | `crate` | 6767 | — | `hearth-provenance` — Offline `dpkg` provenance oracle and bounds-checked ELF provenance note inspector. |
+| [`hearth-provenance`](../../core/crates/hearth-provenance) | `crate` | 6798 | — | `hearth-provenance` — Offline `dpkg` provenance oracle and bounds-checked ELF provenance note inspector. |
 | [`hearth-rawfs`](../../core/crates/hearth-rawfs) | `crate` | 14671 | — | `hearth-rawfs` — HearthBoot Production Zero-Unsafe, Zero-Mount, Read-Only Raw-Disk & |
 | [`hearth-tpm-attest`](../../core/crates/hearth-tpm-attest) | `crate` | 11212 | — | HearthBoot Pillar A (`H1`): Zero-Unsafe Measured-Boot TPM 2.0 Policy Engine, |
 

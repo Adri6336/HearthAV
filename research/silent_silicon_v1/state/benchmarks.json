@@ -721,6 +721,38 @@
       "rust_tests_passed": 536,
       "vm_kernel": "Linux 6.8.0-163-generic (KVM)",
       "recorded_at": "2026-12-27 15:27:30 UTC"
+    },
+    {
+      "cycle_id": "S10_C5_H10_HARDENED",
+      "model": "H10",
+      "description": "Blue-Team H10 hardening closing RC-16..RC-19; Law 5 suite 15/15 prior RCs CLOSED + 24/24 defended + 0/6 benign FP; 539/539 Rust/Clang 18 tests (10/10 flags, 0 warnings)",
+      "summary": {
+        "silicon_tpm_trust_pct": 100.0,
+        "surgical_zones_persistence_pct": 100.0,
+        "physical_touch_authority_pct": 100.0,
+        "agentic_c2_detection_pct": 100.0,
+        "silent_degradation_compat_pct": 100.0,
+        "battery_energy_efficiency_pct": 100.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "overall_ss_score_pct": 100.0,
+        "idle_wakes_per_hr": 0,
+        "steady_energy_j_hr": 0.115
+      },
+      "energy": {
+        "idle_wakes_per_hr": 0,
+        "steady_energy_j_hr": 0.115,
+        "turn_taking_p99_ms": 0.014,
+        "authority_verify_p99_ms": 0.363,
+        "zone_setup_ms": 5.4,
+        "rawfs_header_parse_ms": 1.8,
+        "turn_taking_mem_kib": 64.0,
+        "entity_state_delta_bytes": 0,
+        "hearth_mesh_mem_kib": 448.0,
+        "hearth_wall_mem_mib": 28.4
+      },
+      "rust_tests_passed": 539,
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM)",
+      "recorded_at": "2026-12-27 16:09:05 UTC"
     }
   ]
 }

@@ -243,11 +243,16 @@ pub fn valid_domain_rule(entry: &str) -> bool {
 
 /// Environment variables that can inject code, redirect toolchain/TLS trust
 /// roots, or override sandbox filesystem roots and are therefore rejected even
-/// when requested via `--pass-env`.
+/// when requested via `--pass-env` (normalized case-insensitively, RC-19).
 fn is_forbidden_pass_env(name: &str) -> bool {
-    name.starts_with("LD_")
+    let upper = name.to_ascii_uppercase();
+    upper.starts_with("LD_")
+        || upper.starts_with("NPM_CONFIG_")
+        || upper.starts_with("GIT_CONFIG_KEY_")
+        || upper.starts_with("GIT_CONFIG_VALUE_")
+        || upper.starts_with("CARGO_TARGET_")
         || matches!(
-            name,
+            upper.as_str(),
             "PATH"
                 | "HOME"
                 | "TMPDIR"
@@ -263,6 +268,7 @@ fn is_forbidden_pass_env(name: &str) -> bool {
                 | "PYTHONUSERBASE"
                 | "NODE_OPTIONS"
                 | "NODE_PATH"
+                | "NODE_EXTRA_CA_CERTS"
                 | "BASH_ENV"
                 | "ENV"
                 | "ZDOTDIR"
@@ -276,17 +282,26 @@ fn is_forbidden_pass_env(name: &str) -> bool {
                 | "GIT_CONFIG_GLOBAL"
                 | "GIT_CONFIG_SYSTEM"
                 | "GIT_CONFIG_PARAMETERS"
+                | "GIT_CONFIG_COUNT"
                 | "GIT_EXEC_PATH"
                 | "GIT_SSH_COMMAND"
                 | "CARGO_HOME"
+                | "RUSTFLAGS"
+                | "CARGO_ENCODED_RUSTFLAGS"
                 | "RUSTC_WRAPPER"
                 | "RUSTC_WORKSPACE_WRAPPER"
-                | "NPM_CONFIG_USERCONFIG"
                 | "PIP_CONFIG_FILE"
+                | "PIP_INDEX_URL"
+                | "PIP_EXTRA_INDEX_URL"
+                | "UV_INDEX_URL"
                 | "SSL_CERT_FILE"
                 | "SSL_CERT_DIR"
                 | "CURL_CA_BUNDLE"
                 | "REQUESTS_CA_BUNDLE"
+                | "HTTP_PROXY"
+                | "HTTPS_PROXY"
+                | "ALL_PROXY"
+                | "NO_PROXY"
                 | "HEARTH_ZONE"
                 | "HEARTH_ZONE_DOMAINS"
                 | "HEARTH_ZONE_DNS_ENFORCED"
@@ -1533,5 +1548,39 @@ mod tests {
             .iter()
             .any(|p| p.port == 80 && p.connect));
         Ok(())
+    }
+
+    #[test]
+    fn rc19_forbidden_pass_env_is_case_insensitive_and_blocks_toolchain_injections() {
+        for bad in [
+            "npm_config_userconfig",
+            "Npm_Config_Userconfig",
+            "npm_config_script_shell",
+            "git_config_global",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_KEY_0",
+            "git_config_value_0",
+            "ld_preload",
+            "NODE_EXTRA_CA_CERTS",
+            "RUSTFLAGS",
+            "rustflags",
+            "CARGO_ENCODED_RUSTFLAGS",
+            "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER",
+        ] {
+            assert!(
+                is_forbidden_pass_env(bad),
+                "RC-19: forbidden env {bad} MUST be rejected regardless of case"
+            );
+            assert!(
+                parse_run_args(
+                    ZoneKind::Dev,
+                    &["/home/alice/projects/demo", "--pass-env", bad, "--", "env"]
+                )
+                .is_err(),
+                "RC-19: parse_run_args MUST reject --pass-env {bad}"
+            );
+        }
+        assert!(!is_forbidden_pass_env("RUST_LOG"));
+        assert!(!is_forbidden_pass_env("MY_APP_FEATURE_FLAG"));
     }
 }

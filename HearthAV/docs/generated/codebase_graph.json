@@ -2398,7 +2398,7 @@
       "pub_doc": 1122,
       "pub_total": 2136,
       "rs_files": 210,
-      "rs_loc": 146758,
+      "rs_loc": 146970,
       "rs_mod_doc": 190
     },
     "rust_members": 24,
@@ -18673,12 +18673,12 @@
           "path": "HearthAV/core/crates/hearth-contain/src/lib.rs"
         },
         {
-          "loc": 1537,
+          "loc": 1586,
           "path": "HearthAV/core/crates/hearth-contain/src/zone_run.rs"
         }
       ],
       "kind": "crate",
-      "loc": 2203,
+      "loc": 2252,
       "name": "hearth-contain",
       "path": "HearthAV/core/crates/hearth-contain",
       "summary": "A dedicated empty delegation must be provisioned before attaching a zone."
@@ -19277,7 +19277,7 @@
       "deps": [],
       "files": [
         {
-          "loc": 2411,
+          "loc": 2442,
           "path": "HearthAV/core/crates/hearth-provenance/src/apt_anchor.rs"
         },
         {
@@ -19306,7 +19306,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 6767,
+      "loc": 6798,
       "name": "hearth-provenance",
       "path": "HearthAV/core/crates/hearth-provenance",
       "summary": "`hearth-provenance` \u2014 Offline `dpkg` provenance oracle and bounds-checked ELF provenance note inspector."
@@ -19505,12 +19505,12 @@
       "deps": [],
       "files": [
         {
-          "loc": 1533,
+          "loc": 1607,
           "path": "HearthAV/core/crates/hearth-trust/src/lib.rs"
         }
       ],
       "kind": "crate",
-      "loc": 1533,
+      "loc": 1607,
       "name": "hearth-trust",
       "path": "HearthAV/core/crates/hearth-trust",
       "summary": "Boot-bound, domain-separated upgrade and FIDO2 physical-touch authority verification."
@@ -19660,7 +19660,7 @@
           "path": "HearthAV/core/bins/hearthboot-guardian/src/stage2.rs"
         },
         {
-          "loc": 337,
+          "loc": 395,
           "path": "HearthAV/core/bins/hearthboot-guardian/src/stage3.rs"
         },
         {
@@ -19673,7 +19673,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 5022,
+      "loc": 5080,
       "name": "hearthboot-guardian",
       "path": "HearthAV/core/bins/hearthboot-guardian",
       "summary": "CLI entrypoint for `hearthboot-guardian`."
@@ -19778,7 +19778,7 @@
   "schema_version": 1,
   "size_budgets": {
     "largest_py_module_loc": 1999,
-    "largest_rust_file_loc": 2431,
+    "largest_rust_file_loc": 2442,
     "legacy_py_function_caps": {
       "hearth_immune.py:handle_signal": 347,
       "hearth_immune_persist.py:heal": 314,

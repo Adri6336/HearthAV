@@ -2,15 +2,15 @@
   "program": "Silent Silicon v1 (Session 10) \u2014 Phase 2 Silent Silicon & Surgical Isolation (HW TPM2, External V_pkg & RawFS, dev/agent Zones & BenignRole/STARTUP, FIDO2 Authority Gates, Agentic C2 Turn-Taking Detector)",
   "branch": "research/silent-silicon-v1",
   "started_at": "2026-12-27 12:56:53 UTC",
-  "updated_at": "2026-12-27 15:27:30 UTC",
+  "updated_at": "2026-12-27 16:09:06 UTC",
   "status": "RUNNING",
-  "current_phase": "Phase 3 \u00b7 H8 Verified (15/15 RCs Closed, 100% KVM, 536 Rust Tests); Launching Law 5 Independent Generalization Audit",
+  "current_phase": "Phase 3 \u00b7 H10 Verified (19/19 RCs Closed, 539 Rust Tests, 100% KVM); Launching Final Law 5b Generalization Audit",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust 1.95 / Clang 18 eBPF Lab (hearthav-lab:phase3)",
     "kernel": "Linux 6.8.0-163-generic (KVM)",
-    "runs_completed": 8,
-    "last_run_at": "2026-12-27 15:27:30 UTC"
+    "runs_completed": 9,
+    "last_run_at": "2026-12-27 16:09:05 UTC"
   },
   "kpis": {
     "baseline": {
@@ -79,13 +79,13 @@
       "name": "Independent Red-Team Reviewer (Read-Only)",
       "branch": "research/ss10/redteam",
       "status": "ACTIVE",
-      "focus": "Launching Law 5 unseen generalization audit (RC-01..RC-15 verification + 20+ brand-new SHA-256-disjoint probes)"
+      "focus": "Launching Law 5b independent unseen generalization audit (RC-16..RC-19 closure + 18+ brand-new probes disjoint from 342 prior items)"
     },
     {
       "name": "Blue-Team Hardening Engineer",
       "branch": "research/silent-silicon-v1",
       "status": "DONE",
-      "focus": "Closed all 15 Law 4 RCs (RC-01..RC-15) across 3 zero-conflict waves; 536 Rust + 179 Py + 3 C + 100% KVM PASS"
+      "focus": "Closed RC-16..RC-19 (19/19 total RCs closed; 539 Rust tests, 100% KVM, Law 5 suite 15/15 + 24/24 ACCEPT)"
     }
   ],
   "git": {
@@ -94,32 +94,38 @@
     "research_branches": [
       {
         "name": "research/silent-silicon-v1",
-        "sha": "310deb2",
+        "sha": "c64f129",
+        "when": "13 minutes ago",
+        "subject": "ss10(rt-law5): merge Independent Red-Team Law 5 audit (30 unseen probes, 0/312 SHA-256 overlap, 13/15 closed, 0 CRITICAL, 4 new RCs RC-16..RC-19, 0/6 benign FP)"
+      },
+      {
+        "name": "research/ss10/redteam-law5",
+        "sha": "173446e",
         "when": "14 minutes ago",
-        "subject": "ss10(h8-mesh-wall): close RC-02, RC-03, RC-04, RC-12 (lineage fusion, monotonic discount_revoked, TurnTaking anti-eviction & QUIC)"
+        "subject": "audit(ss10): Law 5 unseen generalization & H8 closure audit (H9 -> REJECT: RC-16..RC-19)"
       },
       {
         "name": "research/ss10/h8-mesh-wall",
         "sha": "490848c",
-        "when": "14 minutes ago",
+        "when": "56 minutes ago",
         "subject": "H8 Wave C: harden HearthMesh, HearthWall TurnTaking, and hearthd lineage fusion (RC-02, RC-03, RC-04, RC-12)"
       },
       {
         "name": "research/ss10/h8-2b-2c",
         "sha": "3038b91",
-        "when": "21 minutes ago",
+        "when": "63 minutes ago",
         "subject": "fix(h8-2b-2c): harden confinement, zones, DNS, authority, immune IPC, and unlock protocol (RC-01,05,06,07,11,15b)"
       },
       {
         "name": "research/ss10/h8-2a",
         "sha": "7f2b547",
-        "when": "27 minutes ago",
+        "when": "68 minutes ago",
         "subject": "H8 Stream 2A: harden rawfs (btrfs/luks2/xfs), OpenPGP apt_anchor, crossview claims, and Rust TPM2 client (RC-08/09/10/13/14/15a)"
       },
       {
         "name": "research/ss10/redteam",
         "sha": "8c770c6",
-        "when": "43 minutes ago",
+        "when": "85 minutes ago",
         "subject": "research(ss10/redteam): H7 Law 4 independent red-team audit of Phase 2 (M5) \u2014 REJECT (15 RCs, 0 SHA-256 overlap, 0/10 FP)"
       },
       {
@@ -131,19 +137,19 @@
       {
         "name": "research/ss10/stream-2b",
         "sha": "bf128a6",
-        "when": "2 hours ago",
+        "when": "3 hours ago",
         "subject": "feat(stream-2b): add dev/agent zones, BenignRole discount revocation, and expanded STARTUP protection"
       },
       {
         "name": "research/ss10/stream-2cd",
         "sha": "963645b",
-        "when": "2 hours ago",
+        "when": "3 hours ago",
         "subject": "ss10(2c+2d): physical-touch FIDO2/Polkit authority gates, decoy-safe SSH-SK migration & encrypted agentic C2 turn-taking detector"
       },
       {
         "name": "research/ss10/corpus",
         "sha": "26c9dad",
-        "when": "2 hours ago",
+        "when": "3 hours ago",
         "subject": "ss10(corpus): add 272-item Phase 2 corpus, KVM/Rust runners & M0-M3 baselines"
       },
       {
@@ -159,9 +165,12 @@
         "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
       }
     ],
-    "commits_ahead_of_main": 19,
+    "commits_ahead_of_main": 22,
     "recent_commits": [
-      "310deb2 (HEAD -> research/silent-silicon-v1) ss10(h8-mesh-wall): close RC-02, RC-03, RC-04, RC-12 (lineage fusion, monotonic discount_revoked, TurnTaking anti-eviction & QUIC)",
+      "c64f129 (HEAD -> research/silent-silicon-v1) ss10(rt-law5): merge Independent Red-Team Law 5 audit (30 unseen probes, 0/312 SHA-256 overlap, 13/15 closed, 0 CRITICAL, 4 new RCs RC-16..RC-19, 0/6 benign FP)",
+      "173446e (research/ss10/redteam-law5) audit(ss10): Law 5 unseen generalization & H8 closure audit (H9 -> REJECT: RC-16..RC-19)",
+      "9c1d61e (subagent-Red-Team-Security-Auditor--Law-5--self-00410293) ss10(h8): finalize Blue-Team hardening closing RC-01..RC-15 (100% KVM, 536 Rust/eBPF 10/10 flags, 179 Py, 3 C, 0 warnings)",
+      "310deb2 ss10(h8-mesh-wall): close RC-02, RC-03, RC-04, RC-12 (lineage fusion, monotonic discount_revoked, TurnTaking anti-eviction & QUIC)",
       "490848c (research/ss10/h8-mesh-wall) H8 Wave C: harden HearthMesh, HearthWall TurnTaking, and hearthd lineage fusion (RC-02, RC-03, RC-04, RC-12)",
       "1383f29 ss10(h8-2b-2c): close RC-01, RC-05, RC-06, RC-07, RC-11, RC-15b (RT14..RT26 13/13 DEFENDED, C/BPF/Rust/Py PASS)",
       "3038b91 (research/ss10/h8-2b-2c) fix(h8-2b-2c): harden confinement, zones, DNS, authority, immune IPC, and unlock protocol (RC-01,05,06,07,11,15b)",

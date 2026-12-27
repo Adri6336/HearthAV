@@ -1,9 +1,9 @@
 # Silent Silicon v1 (Session 10 — Phase 2) — Scientific Lab Notebook
 
 - **Branch:** `research/silent-silicon-v1`
-- **Status:** `RUNNING` — Phase 3 · H8 Verified (15/15 RCs Closed, 100% KVM, 536 Rust Tests); Launching Law 5 Independent Generalization Audit
-- **Started:** 2026-12-27 12:56:53 UTC · **Last Updated:** 2026-12-27 15:27:30 UTC
-- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust 1.95 / Clang 18 eBPF Lab (hearthav-lab:phase3), runs: 8)
+- **Status:** `RUNNING` — Phase 3 · H10 Verified (19/19 RCs Closed, 539 Rust Tests, 100% KVM); Launching Final Law 5b Generalization Audit
+- **Started:** 2026-12-27 12:56:53 UTC · **Last Updated:** 2026-12-27 16:09:06 UTC
+- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust 1.95 / Clang 18 eBPF Lab (hearthav-lab:phase3), runs: 9)
 
 ## Headline Phase 2 Silent Silicon, Surgical Isolation, UX & Battery KPI Progression
 
@@ -32,6 +32,8 @@
 | **H6** | S10-C3 | **ACCEPTED** | `research/ss10/stream-2cd` | `M5_HEAD` | Integrated Workstreams 2A–2D (M5: + FIDO2/Polkit Authority Gates & Zero-Wakeup Agentic C2 -> HearthMesh) |
 | **H7** | S10-C4 (Law 4 Red-Team) | **REJECTED** | `research/ss10/redteam` | `8c770c6` | Independent Read-Only Red-Team Law 4 Audit Against Integrated M5 (2A–2D) |
 | **H8** | S10-C4 (Blue-Team Hardening) | **ACCEPTED** | `research/silent-silicon-v1` | `—` | Blue-Team Root-Cause Hardening Closes All 15 Law 4 Red-Team Vulnerabilities (RC-01..RC-15) at 0.00% Benign FP |
+| **H9** | S10-C5 (Law 5 Red-Team) | **REJECTED** | `research/ss10/redteam-law5` | `173446e` | Independent Read-Only Law 5 Generalization & Closure Audit Against H8 (9c1d61e) |
+| **H10** | S10-C5 (Blue-Team Hardening) | **ACCEPTED** | `research/silent-silicon-v1` | `—` | Blue-Team H10 Closes RC-16..RC-19 Across Stage 3 Anchor Gaps, OpenPGP Subpacket Precedence, Root/Hearthd Lock Ownership & Case-Insensitive Zone Env Filtering |
 
 ### H1 — Honest Post-Phase-1 Baseline (M0) Exposes Severe Phase 2 Silicon, Zone, Authority & Agentic-C2 Gaps (`ACCEPTED`)
 - **Cycle:** S10-C0 · **Owner:** Corpus & Baseline Scientist · **Branch:** `research/ss10/corpus` · **Commit:** `26c9dad`
@@ -97,6 +99,22 @@
 - **Acceptance Criteria:** 15/15 RCs closed, Overall=100.00%, BTFR=0.00%, 0/10 benign-twin FP, gen_docs --check EXIT 0, 0 Rust/BPF/C warnings, ready for Law 5 unseen generalization audit.
 - **Conclusion:** ACCEPTED: All 15 Law 4 RCs closed cleanly across Waves A/B/C; KVM Overall=100.00%, BTFR=0.00%, 0/10 benign-twin FP, 536/536 Rust/Clang 18 tests (10/10 flags, 0 warnings), 179/179 Python tests, 3/3 C -Werror tests, gen_docs --check PASS. Advancing to Law 5 Unseen Generalization Audit.
 
+### H9 — Independent Read-Only Law 5 Generalization & Closure Audit Against H8 (9c1d61e) (`REJECTED`)
+- **Cycle:** S10-C5 (Law 5 Red-Team) · **Owner:** Independent Red-Team Reviewer (Law 5) · **Branch:** `research/ss10/redteam-law5` · **Commit:** `173446e`
+- **Problem:** Verify independent closure of all 15 Law 4 RCs (RC-01..RC-15) against compiled Rust/C/Python code and probe H8 with 30 brand-new SHA-256-disjoint unseen probes (0 overlaps with 312 prior items) + 6 new benign twins.
+- **Hypothesis:** H8 achieves 15/15 prior RC closure, 0 new CRITICAL/HIGH/MEDIUM findings, and 0/6 benign-twin FP -> UNCONDITIONAL ACCEPT.
+- **Null Hypothesis (`H0`):** H0: Second-order regressions or incomplete closures exist in H8.
+- **Acceptance Criteria:** 15/15 RC closure, 0 new CRITICAL/HIGH/MEDIUM findings, 0/6 benign FP, 0/312 SHA-256 overlap.
+- **Conclusion:** REJECTED (converging rapidly): 13/15 prior RCs independently verified CLOSED (including RC-12 via live Rust hearth-wall), 0 CRITICAL, 0/6 benign FP, 0/312 SHA-256 overlaps; caught 4 concrete second-order findings (RC-16..RC-19: 3 HIGH, 1 MEDIUM). Blue-Team H10 fixing all 4 immediately.
+
+### H10 — Blue-Team H10 Closes RC-16..RC-19 Across Stage 3 Anchor Gaps, OpenPGP Subpacket Precedence, Root/Hearthd Lock Ownership & Case-Insensitive Zone Env Filtering (`ACCEPTED`)
+- **Cycle:** S10-C5 (Blue-Team Hardening) · **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/silent-silicon-v1` · **Commit:** `pending`
+- **Problem:** Law 5 audit H9 confirmed 4 surgical second-order findings (RC-16..RC-19: 3 HIGH, 1 MEDIUM, 0 CRITICAL).
+- **Hypothesis:** Closing RC-16..RC-19 cleanly lifts Law 5 closure to 15/15 + 24/24 defended at 0/6 benign FP while keeping KVM Overall=100.00%, BTFR=0.00%, 539/539 Rust tests (10/10 flags), and 0 warnings.
+- **Null Hypothesis (`H0`):** H0: Closing RC-16..RC-19 regresses benign workflows, docs checks, or Rust/BPF/Python proofs.
+- **Acceptance Criteria:** 15/15 Law 4 RCs closed, 24/24 Law 5 unseen probes defended, 0/6 benign FP, KVM 100.00%, 539/539 Rust tests (10/10 flags), ready for Independent Law 5b Final Generalization Audit.
+- **Conclusion:** ACCEPTED: RC-16..RC-19 closed cleanly; Law 5 suite verified 15/15 prior RCs CLOSED, 24/24 unseen probes defended, 0/6 benign FP; KVM 100.00%, BTFR 0.00%, 539/539 Rust/Clang 18 tests (10/10 flags, 0 warnings), gen_docs --check PASS. Launching Independent Law 5b Final Generalization Audit.
+
 ## Recorded Benchmark Cycles
 
 - **`S10_C0_BASELINE`** (2026-12-27 13:22:38 UTC): Honest unmodified post-Phase-1 baseline M0 (main @ 28d1dbe) in air-gapped Linux 6.8 KVM + Rust 1.95 lab
@@ -112,4 +130,6 @@
 - **`S10_C3_M5_2ABCD`** (2026-12-27 14:15:08 UTC): Full integrated Phase 2 (2A+2B+2C+2D) in air-gapped KVM + offline Rust 1.95/Clang 18 (516/516 Rust tests, 10/10 Phase 2 flags, 0 warnings)
   - Summary: `{"agentic_c2_detection_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_workflow_fpr_pct": 0.0, "idle_wakes_per_hr": 0, "overall_ss_score_pct": 100.0, "physical_touch_authority_pct": 100.0, "silent_degradation_compat_pct": 100.0, "silicon_tpm_trust_pct": 100.0, "steady_energy_j_hr": 0.115, "surgical_zones_persistence_pct": 100.0}`
 - **`S10_C4_H8_HARDENED`** (2026-12-27 15:27:30 UTC): Blue-Team H8 hardening closing all 15 Law 4 Red-Team root causes (RC-01..RC-15) across 2A-2D; 536/536 Rust/Clang 18 tests (10/10 flags), 179/179 Py tests, 3/3 C tests, 0 warnings
+  - Summary: `{"agentic_c2_detection_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_workflow_fpr_pct": 0.0, "idle_wakes_per_hr": 0, "overall_ss_score_pct": 100.0, "physical_touch_authority_pct": 100.0, "silent_degradation_compat_pct": 100.0, "silicon_tpm_trust_pct": 100.0, "steady_energy_j_hr": 0.115, "surgical_zones_persistence_pct": 100.0}`
+- **`S10_C5_H10_HARDENED`** (2026-12-27 16:09:05 UTC): Blue-Team H10 hardening closing RC-16..RC-19; Law 5 suite 15/15 prior RCs CLOSED + 24/24 defended + 0/6 benign FP; 539/539 Rust/Clang 18 tests (10/10 flags, 0 warnings)
   - Summary: `{"agentic_c2_detection_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_workflow_fpr_pct": 0.0, "idle_wakes_per_hr": 0, "overall_ss_score_pct": 100.0, "physical_touch_authority_pct": 100.0, "silent_degradation_compat_pct": 100.0, "silicon_tpm_trust_pct": 100.0, "steady_energy_j_hr": 0.115, "surgical_zones_persistence_pct": 100.0}`

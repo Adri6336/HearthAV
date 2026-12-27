@@ -199,14 +199,64 @@ pub fn execute_stage3(
 
     let mut external_pkg_view: Option<PkgView> = None;
     let mut external_anchor_failed = false;
+    let mut external_anchor_incomplete = false;
+    let mut pre_triangulate_findings = 0usize;
+    let mut pre_triangulate_gaps = 0usize;
     match (apt_anchor_dir, apt_keyring_path) {
         (Some(anchor_dir), Some(kr_path)) => match std::fs::read(kr_path) {
             Ok(kr_bytes) => match verify_apt_anchor_dir(anchor_dir, &kr_bytes) {
                 Ok(verified) => {
+                    let is_incomplete = verified.incomplete_anchor
+                        || verified.missing_release_files > 0
+                        || verified.missing_debs > 0
+                        || !verified.unsupported_deb_compressions.is_empty();
+                    if is_incomplete {
+                        external_anchor_incomplete = true;
+                        pre_triangulate_gaps = pre_triangulate_gaps.saturating_add(1);
+                        let mut ev = Map::new();
+                        ev.insert(
+                            "anchor_dir".to_string(),
+                            Value::String(anchor_dir.to_string_lossy().into_owned()),
+                        );
+                        ev.insert(
+                            "missing_release_files".to_string(),
+                            Value::from(verified.missing_release_files),
+                        );
+                        ev.insert(
+                            "missing_debs".to_string(),
+                            Value::from(verified.missing_debs),
+                        );
+                        ev.insert(
+                            "unsupported_deb_compressions".to_string(),
+                            Value::Array(
+                                verified
+                                    .unsupported_deb_compressions
+                                    .iter()
+                                    .map(|s| Value::String(s.clone()))
+                                    .collect(),
+                            ),
+                        );
+                        queue.add(
+                            "CV_ANCHOR_INCOMPLETE",
+                            SeverityTier::GapIncomplete,
+                            "coverage_gap",
+                            "apt_anchor://external",
+                            format!(
+                                "External OpenPGP APT provenance anchor is incomplete (missing_release_files={}, missing_debs={}, unsupported_deb_compressions={}); offline dpkg cross-view cannot attest CLEAN",
+                                verified.missing_release_files,
+                                verified.missing_debs,
+                                verified.unsupported_deb_compressions.len(),
+                            ),
+                            ev,
+                            &[],
+                            Some("stage3:apt_anchor_incomplete"),
+                        );
+                    }
                     external_pkg_view = Some(pkg_view_from_verified_anchor(&verified, off.usrmerge));
                 }
                 Err(err) => {
                     external_anchor_failed = true;
+                    pre_triangulate_findings = pre_triangulate_findings.saturating_add(1);
                     let mut ev = Map::new();
                     ev.insert(
                         "anchor_dir".to_string(),
@@ -227,6 +277,7 @@ pub fn execute_stage3(
             },
             Err(err) => {
                 external_anchor_failed = true;
+                pre_triangulate_findings = pre_triangulate_findings.saturating_add(1);
                 let mut ev = Map::new();
                 ev.insert("error".to_string(), Value::String(err.to_string()));
                 queue.add(
@@ -243,6 +294,7 @@ pub fn execute_stage3(
         },
         (Some(_), None) | (None, Some(_)) => {
             external_anchor_failed = true;
+            pre_triangulate_findings = pre_triangulate_findings.saturating_add(1);
             queue.add(
                 "CV_DPKG_FORGERY_DETECTED",
                 SeverityTier::CriticalCompromise,
@@ -311,12 +363,18 @@ pub fn execute_stage3(
         );
     }
 
-    let verdict_str = match cv_rep.verdict {
-        CvVerdict::Clean => "CLEAN",
-        CvVerdict::Suspicious => "SUSPICIOUS",
-        CvVerdict::HighRisk => "HIGH_RISK",
-        CvVerdict::CriticalCompromise => "CRITICAL_COMPROMISE",
-        CvVerdict::IncompleteGap => "INCOMPLETE_GAP",
+    let verdict_str = if external_anchor_failed {
+        "CRITICAL_COMPROMISE"
+    } else if external_anchor_incomplete && matches!(cv_rep.verdict, CvVerdict::Clean) {
+        "INCOMPLETE_GAP"
+    } else {
+        match cv_rep.verdict {
+            CvVerdict::Clean => "CLEAN",
+            CvVerdict::Suspicious => "SUSPICIOUS",
+            CvVerdict::HighRisk => "HIGH_RISK",
+            CvVerdict::CriticalCompromise => "CRITICAL_COMPROMISE",
+            CvVerdict::IncompleteGap => "INCOMPLETE_GAP",
+        }
     };
 
     Stage3Summary {
@@ -331,7 +389,7 @@ pub fn execute_stage3(
         v_off_file_count: off.files.len(),
         v_off_tier_a_count: tier_a_count,
         benign_churn_suppressed: cv_rep.benign_churn_suppressed,
-        finding_count: cv_rep.finding_count,
-        gap_count: cv_rep.gap_count,
+        finding_count: cv_rep.finding_count.saturating_add(pre_triangulate_findings),
+        gap_count: cv_rep.gap_count.saturating_add(pre_triangulate_gaps),
     }
 }

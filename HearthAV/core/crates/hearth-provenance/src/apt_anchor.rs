@@ -858,7 +858,8 @@ struct ParsedV4Signature {
     key_flags: Option<u8>,
     issuer_key_id: Option<[u8; 8]>,
     issuer_fingerprint: Option<[u8; 20]>,
-    issuer_from_hashed: bool,
+    fingerprint_from_hashed: bool,
+    key_id_from_hashed: bool,
     hash_left16: [u8; 2],
     sig_mpis: Vec<Vec<u8>>,
 }
@@ -976,9 +977,10 @@ fn parse_v4_signature_packet(body: &[u8]) -> Result<ParsedV4Signature, AptAnchor
         .ok_or_else(|| AptAnchorError::MalformedOpenPgp("truncated unhashed subpackets".into()))?;
     let unhashed_sp = parse_subpackets(unhashed_slice);
 
-    // Unhashed subpackets MUST NEVER overwrite hashed issuer identity or security-critical fields.
-    let issuer_from_hashed =
-        hashed_sp.issuer_fingerprint.is_some() || hashed_sp.issuer_key_id.is_some();
+    // Track hashed vs. unhashed issuer provenance separately so unhashed subpacket 33
+    // can NEVER shadow a cryptographically signed hashed subpacket 16 (KeyID) (RC-17).
+    let fingerprint_from_hashed = hashed_sp.issuer_fingerprint.is_some();
+    let key_id_from_hashed = hashed_sp.issuer_key_id.is_some();
     let issuer_fingerprint = hashed_sp
         .issuer_fingerprint
         .or(unhashed_sp.issuer_fingerprint);
@@ -1017,7 +1019,8 @@ fn parse_v4_signature_packet(body: &[u8]) -> Result<ParsedV4Signature, AptAnchor
         key_flags: hashed_sp.key_flags,
         issuer_key_id,
         issuer_fingerprint,
-        issuer_from_hashed,
+        fingerprint_from_hashed,
+        key_id_from_hashed,
         hash_left16,
         sig_mpis,
     })
@@ -1224,11 +1227,18 @@ pub fn verify_detached_signature(
         if is_sig_expired(sig, ref_now) {
             continue;
         }
-        let mut tried_any_match = false;
+        let mut filtered_by_unhashed = false;
         for key in &keyring.keys {
-            let issuer_matches = if let Some(fp) = sig.issuer_fingerprint {
+            let issuer_matches = if sig.fingerprint_from_hashed {
+                sig.issuer_fingerprint.is_none_or(|fp| fp == key.fingerprint)
+            } else if sig.key_id_from_hashed {
+                // Signed hashed KeyID takes precedence over any unhashed subpacket 33 hint.
+                sig.issuer_key_id.is_none_or(|kid| kid == key.key_id)
+            } else if let Some(fp) = sig.issuer_fingerprint {
+                filtered_by_unhashed = true;
                 fp == key.fingerprint
             } else if let Some(kid) = sig.issuer_key_id {
+                filtered_by_unhashed = true;
                 kid == key.key_id
             } else {
                 true
@@ -1236,14 +1246,12 @@ pub fn verify_detached_signature(
             if !issuer_matches {
                 continue;
             }
-            tried_any_match = true;
             if verify_sig_against_key(data, sig, key).is_ok() {
                 return Ok(hex::encode(key.fingerprint));
             }
         }
-        // If issuer hint came ONLY from unhashed subpackets (which an attacker can tamper with),
-        // fall back to verifying against all trusted keys in the pinned keyring.
-        if !sig.issuer_from_hashed && (!tried_any_match || sig.issuer_fingerprint.is_some() || sig.issuer_key_id.is_some()) {
+        // If filtering relied on an unhashed subpacket (attacker-modifiable), fall back to all pinned keys.
+        if filtered_by_unhashed {
             for key in &keyring.keys {
                 if verify_sig_against_key(data, sig, key).is_ok() {
                     return Ok(hex::encode(key.fingerprint));
@@ -2406,6 +2414,29 @@ mod tests {
         assert!(anchor
             .unsupported_deb_compressions
             .contains(&"pool/main/z/zstpkg.deb:control.tar.zst".to_string()));
+        Ok(())
+    }
+
+    #[test]
+    fn rc17_unhashed_subpacket_33_cannot_shadow_hashed_subpacket_16() -> Result<(), Box<dyn std::error::Error>> {
+        let rng = SystemRandom::new();
+        let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).map_err(|_| "ed25519 gen")?;
+        let kp = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).map_err(|_| "ed25519 parse")?;
+        let pub_pkt = build_ed25519_pubkey_pkt(kp.public_key().as_ref());
+        let kr = parse_openpgp_keyring(&pub_pkt)?;
+        let key = kr.keys.first().ok_or("missing key")?;
+        // Hashed subpacket 16 (KeyID) ONLY + bogus unhashed subpacket 33 ([0xEE; 20]).
+        let mut hashed = vec![5u8, 2];
+        hashed.extend_from_slice(&1_700_000_000u32.to_be_bytes());
+        hashed.extend_from_slice(&[9u8, 16]);
+        hashed.extend_from_slice(&key.key_id);
+        let mut unhashed = vec![22u8, 33, 4];
+        unhashed.extend_from_slice(&[0xEEu8; 20]);
+
+        let data = b"Origin: Debian\nSuite: bookworm\n";
+        let sig_pkt = sign_ed25519_raw_prefix(&kp, data, 0x00, &hashed, &unhashed);
+        let verified_fp = verify_detached_signature(data, &sig_pkt, &kr)?;
+        assert_eq!(verified_fp, hex::encode(key.fingerprint));
         Ok(())
     }
 }

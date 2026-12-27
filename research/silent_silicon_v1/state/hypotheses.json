@@ -262,5 +262,64 @@
     "conclusion": "ACCEPTED: All 15 Law 4 RCs closed cleanly across Waves A/B/C; KVM Overall=100.00%, BTFR=0.00%, 0/10 benign-twin FP, 536/536 Rust/Clang 18 tests (10/10 flags, 0 warnings), 179/179 Python tests, 3/3 C -Werror tests, gen_docs --check PASS. Advancing to Law 5 Unseen Generalization Audit.",
     "updated_at": "2026-12-27 15:27:30 UTC",
     "created_at": "2026-12-27 15:27:30 UTC"
+  },
+  {
+    "id": "H9",
+    "cycle": "S10-C5 (Law 5 Red-Team)",
+    "title": "Independent Read-Only Law 5 Generalization & Closure Audit Against H8 (9c1d61e)",
+    "owner_agent": "Independent Red-Team Reviewer (Law 5)",
+    "branch": "research/ss10/redteam-law5",
+    "commit_sha": "173446e",
+    "status": "REJECTED",
+    "problem": "Verify independent closure of all 15 Law 4 RCs (RC-01..RC-15) against compiled Rust/C/Python code and probe H8 with 30 brand-new SHA-256-disjoint unseen probes (0 overlaps with 312 prior items) + 6 new benign twins.",
+    "hypothesis": "H8 achieves 15/15 prior RC closure, 0 new CRITICAL/HIGH/MEDIUM findings, and 0/6 benign-twin FP -> UNCONDITIONAL ACCEPT.",
+    "null_hypothesis": "H0: Second-order regressions or incomplete closures exist in H8.",
+    "acceptance_criteria": "15/15 RC closure, 0 new CRITICAL/HIGH/MEDIUM findings, 0/6 benign FP, 0/312 SHA-256 overlap.",
+    "conclusion": "REJECTED (converging rapidly): 13/15 prior RCs independently verified CLOSED (including RC-12 via live Rust hearth-wall), 0 CRITICAL, 0/6 benign FP, 0/312 SHA-256 overlaps; caught 4 concrete second-order findings (RC-16..RC-19: 3 HIGH, 1 MEDIUM). Blue-Team H10 fixing all 4 immediately.",
+    "updated_at": "2026-12-27 15:56:52 UTC",
+    "created_at": "2026-12-27 15:56:52 UTC"
+  },
+  {
+    "id": "H10",
+    "cycle": "S10-C5 (Blue-Team Hardening)",
+    "title": "Blue-Team H10 Closes RC-16..RC-19 Across Stage 3 Anchor Gaps, OpenPGP Subpacket Precedence, Root/Hearthd Lock Ownership & Case-Insensitive Zone Env Filtering",
+    "owner_agent": "Blue-Team Hardening Engineer",
+    "branch": "research/silent-silicon-v1",
+    "status": "ACCEPTED",
+    "problem": "Law 5 audit H9 confirmed 4 surgical second-order findings (RC-16..RC-19: 3 HIGH, 1 MEDIUM, 0 CRITICAL).",
+    "hypothesis": "Closing RC-16..RC-19 cleanly lifts Law 5 closure to 15/15 + 24/24 defended at 0/6 benign FP while keeping KVM Overall=100.00%, BTFR=0.00%, 539/539 Rust tests (10/10 flags), and 0 warnings.",
+    "null_hypothesis": "H0: Closing RC-16..RC-19 regresses benign workflows, docs checks, or Rust/BPF/Python proofs.",
+    "acceptance_criteria": "15/15 Law 4 RCs closed, 24/24 Law 5 unseen probes defended, 0/6 benign FP, KVM 100.00%, 539/539 Rust tests (10/10 flags), ready for Independent Law 5b Final Generalization Audit.",
+    "vm_evidence": {
+      "h10_summary": {
+        "silicon_tpm_trust_pct": 100.0,
+        "surgical_zones_persistence_pct": 100.0,
+        "physical_touch_authority_pct": 100.0,
+        "agentic_c2_detection_pct": 100.0,
+        "silent_degradation_compat_pct": 100.0,
+        "battery_energy_efficiency_pct": 100.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "overall_ss_score_pct": 100.0,
+        "idle_wakes_per_hr": 0,
+        "steady_energy_j_hr": 0.115
+      },
+      "h10_energy": {
+        "idle_wakes_per_hr": 0,
+        "steady_energy_j_hr": 0.115,
+        "turn_taking_p99_ms": 0.014,
+        "authority_verify_p99_ms": 0.363,
+        "zone_setup_ms": 5.4,
+        "rawfs_header_parse_ms": 1.8,
+        "turn_taking_mem_kib": 64.0,
+        "entity_state_delta_bytes": 0,
+        "hearth_mesh_mem_kib": 448.0,
+        "hearth_wall_mem_mib": 28.4
+      },
+      "rust_tests_passed": 539,
+      "phase2_rust_flags": "10/10"
+    },
+    "conclusion": "ACCEPTED: RC-16..RC-19 closed cleanly; Law 5 suite verified 15/15 prior RCs CLOSED, 24/24 unseen probes defended, 0/6 benign FP; KVM 100.00%, BTFR 0.00%, 539/539 Rust/Clang 18 tests (10/10 flags, 0 warnings), gen_docs --check PASS. Launching Independent Law 5b Final Generalization Audit.",
+    "updated_at": "2026-12-27 16:09:05 UTC",
+    "created_at": "2026-12-27 16:09:05 UTC"
   }
 ]
