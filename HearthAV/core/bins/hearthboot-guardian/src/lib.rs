@@ -27,7 +27,14 @@ use crate::stage4::{correlate_kill_chains, default_guardian_queue, execute_stage
 use crate::stage5::{finalize_report, GuardianReport};
 use hearth_crossview::OfflineView;
 use hearth_probe::ProbeEngine;
-use std::path::PathBuf;
+use hearth_rawfs::types::RawFsReport;
+use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+const EFI_GLOBAL_GUID: &str = "8be4df61-93ca-11d2-aa0d-00e098032b8c";
+const EFI_IMAGE_SECURITY_DB_GUID: &str = "d719b2cb-3d3a-4596-a3bc-dad00e67656f";
 
 /// Configuration options for a complete end-to-end Guardian scan.
 #[derive(Debug, Clone)]
@@ -43,6 +50,9 @@ pub struct GuardianConfig {
     pub require_live_snapshot: bool,
     pub hearth_recovery_service_path: Option<PathBuf>,
     pub hearth_recovery_main_rs_path: Option<PathBuf>,
+    pub efivars_dir: Option<PathBuf>,
+    pub apt_anchor_dir: Option<PathBuf>,
+    pub apt_keyring_path: Option<PathBuf>,
     pub export_v_off: bool,
 }
 
@@ -62,9 +72,134 @@ impl GuardianConfig {
             require_live_snapshot: false,
             hearth_recovery_service_path: None,
             hearth_recovery_main_rs_path: None,
+            efivars_dir: None,
+            apt_anchor_dir: None,
+            apt_keyring_path: None,
             export_v_off: false,
         }
     }
+}
+
+fn read_efivar_payload(dir: &Path, filename: &str) -> Option<Vec<u8>> {
+    let raw = std::fs::read(dir.join(filename)).ok()?;
+    // Strip 4-byte efivarfs attribute header
+    if raw.len() <= 4 {
+        return None;
+    }
+    raw.get(4..).map(<[u8]>::to_vec)
+}
+
+/// Collect authoritative offline firmware, UEFI variable, and LUKS keyslot observations for
+/// Stage 3 `CV_FIRMWARE_BOOT_DRIFT` cross-view triangulation.
+#[must_use]
+pub fn collect_offline_firmware_state(
+    efivars_dir: Option<&Path>,
+    rawfs: &RawFsReport,
+    tpm_ctx_path: Option<&Path>,
+) -> Map<String, Value> {
+    let mut state = Map::new();
+
+    // 1. UEFI efivars (explicit --efivars-dir or live /sys/firmware/efi/efivars when not in --tpm-ctx scenario mode)
+    let live_efivars = Path::new("/sys/firmware/efi/efivars");
+    let effective_efivars = efivars_dir.or_else(|| {
+        (tpm_ctx_path.is_none() && live_efivars.is_dir()).then_some(live_efivars)
+    });
+
+    if let Some(dir) = effective_efivars {
+        if let Some(sb) = read_efivar_payload(dir, &format!("SecureBoot-{EFI_GLOBAL_GUID}")) {
+            if let Some(&b) = sb.first() {
+                if b <= 1 {
+                    state.insert("efi_secure_boot".to_string(), Value::from(u64::from(b)));
+                }
+            }
+        }
+        if let Some(pk) = read_efivar_payload(dir, &format!("PK-{EFI_GLOBAL_GUID}")) {
+            state.insert(
+                "efi_pk_sha256".to_string(),
+                Value::String(hex::encode(Sha256::digest(&pk))),
+            );
+        }
+        let db_opt = read_efivar_payload(dir, &format!("db-{EFI_IMAGE_SECURITY_DB_GUID}"))
+            .or_else(|| read_efivar_payload(dir, &format!("db-{EFI_GLOBAL_GUID}")));
+        if let Some(db) = db_opt {
+            state.insert(
+                "efi_db_sha256".to_string(),
+                Value::String(hex::encode(Sha256::digest(&db))),
+            );
+        }
+        if let Some(bo) = read_efivar_payload(dir, &format!("BootOrder-{EFI_GLOBAL_GUID}")) {
+            if bo.len() >= 2 && bo.len().is_multiple_of(2) {
+                let mut entries = Vec::with_capacity(bo.len() / 2);
+                for pair in bo.chunks_exact(2) {
+                    if let Ok(arr) = <[u8; 2]>::try_from(pair) {
+                        entries.push(Value::String(format!("{:04X}", u16::from_le_bytes(arr))));
+                    }
+                }
+                state.insert("efi_boot_order".to_string(), Value::Array(entries));
+            }
+        }
+    }
+
+    // 2. LUKS active keyslots parsed directly from raw disk headers by Stage 1 hearth-rawfs
+    if !rawfs.luks_volumes.is_empty() {
+        let mut slots: BTreeSet<u32> = BTreeSet::new();
+        for lv in &rawfs.luks_volumes {
+            for &s in &lv.active_keyslots {
+                slots.insert(s);
+            }
+        }
+        state.insert(
+            "luks_active_keyslots".to_string(),
+            Value::Array(slots.into_iter().map(Value::from).collect()),
+        );
+    }
+
+    // 3. Optional --tpm-ctx scenario UEFI claims (fills keys not already observed from efivars)
+    if let Some(tp) = tpm_ctx_path {
+        if let Ok(raw) = std::fs::read(tp) {
+            if let Ok(doc) = serde_json::from_slice::<Value>(&raw) {
+                if let Some(uefi) = doc
+                    .get("boot_state")
+                    .and_then(|b| b.get("uefi"))
+                    .and_then(Value::as_object)
+                {
+                    if !state.contains_key("efi_secure_boot") {
+                        if let Some(sb_b) = uefi.get("secure_boot").and_then(Value::as_bool) {
+                            state.insert(
+                                "efi_secure_boot".to_string(),
+                                Value::from(u64::from(sb_b)),
+                            );
+                        } else if let Some(sb_n) = uefi.get("secure_boot").and_then(Value::as_u64) {
+                            state.insert("efi_secure_boot".to_string(), Value::from(sb_n));
+                        }
+                    }
+                    if !state.contains_key("efi_pk_sha256") {
+                        if let Some(pk) = uefi.get("pk_sha256").and_then(Value::as_str) {
+                            state.insert(
+                                "efi_pk_sha256".to_string(),
+                                Value::String(pk.to_ascii_lowercase()),
+                            );
+                        }
+                    }
+                    if !state.contains_key("efi_db_sha256") {
+                        if let Some(db) = uefi.get("db_sha256").and_then(Value::as_str) {
+                            state.insert(
+                                "efi_db_sha256".to_string(),
+                                Value::String(db.to_ascii_lowercase()),
+                            );
+                        }
+                    }
+                    if !state.contains_key("efi_boot_order") {
+                        if let Some(bo) = uefi.get("boot_order").and_then(Value::as_array) {
+                            state.insert("efi_boot_order".to_string(), Value::Array(bo.clone()));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    state
 }
 
 /// Output bundle returned by [`run_guardian_scan`].
@@ -95,7 +230,7 @@ pub fn run_guardian_scan(cfg: &GuardianConfig) -> GuardianScanOutput {
     // STAGE 1: Zero-Mount Raw Disk & Boot-Chain Forensics + SEAM-01 Carving
     // =========================================================================
     let (stage1_summary, rawfs_opt) = execute_stage1(&cfg.disk_path, &probe, &mut queue);
-    if rawfs_opt.is_none() {
+    let Some(rawfs_report) = rawfs_opt else {
         let kill_chains = correlate_kill_chains(&mut queue);
         let report = finalize_report(
             &disk_str,
@@ -141,7 +276,7 @@ pub fn run_guardian_scan(cfg: &GuardianConfig) -> GuardianScanOutput {
             report,
             v_off_export: None,
         };
-    }
+    };
 
     // =========================================================================
     // STAGE 2: Zero-Mount In-Memory Ext4/ESP Extraction + Pillar C + Provenance + HearthProbe
@@ -156,6 +291,11 @@ pub fn run_guardian_scan(cfg: &GuardianConfig) -> GuardianScanOutput {
     // =========================================================================
     // STAGE 3: 3-Way Live-vs-Offline Cross-View Truth Triangulation
     // =========================================================================
+    let offline_fw_state = collect_offline_firmware_state(
+        cfg.efivars_dir.as_deref(),
+        &rawfs_report,
+        cfg.tpm_ctx_path.as_deref(),
+    );
     let stage3_summary = execute_stage3(
         s2.v_off.as_ref(),
         &s2.v_pkg,
@@ -164,6 +304,9 @@ pub fn run_guardian_scan(cfg: &GuardianConfig) -> GuardianScanOutput {
         cfg.prev_baseline_path.as_deref(),
         cfg.live_verify_key.as_deref(),
         cfg.require_live_snapshot,
+        (!offline_fw_state.is_empty()).then_some(&offline_fw_state),
+        cfg.apt_anchor_dir.as_deref(),
+        cfg.apt_keyring_path.as_deref(),
         &mut queue,
     );
 
@@ -379,5 +522,132 @@ mod tests {
         assert_eq!(rep.exit_code, 1);
         assert!(rep.incomplete);
         assert_eq!(rep.gap_count, 1);
+    }
+
+    #[test]
+    fn test_offline_firmware_state_efivars_and_luks_drift_triggers_critical(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        use hearth_crossview::{sign_live_snapshot, PkgView, SNAPSHOT_SCHEMA};
+        use hearth_rawfs::types::{LuksMetadata, RawFsReport, ScanStats, Verdict as RawVerdict};
+        use serde_json::json;
+
+        let base = std::env::temp_dir().join("hearth_guardian_fw_drift_test");
+        let _ = std::fs::remove_dir_all(&base);
+        let efidir = base.join("efivars");
+        std::fs::create_dir_all(&efidir)?;
+
+        // Write efivarfs blobs (4-byte attribute header + payload)
+        // SecureBoot = 0 (disabled offline!), PK = b"EVIL_PK", db = b"EVIL_DB", BootOrder = [0x0009, 0x0001]
+        std::fs::write(
+            efidir.join(format!("SecureBoot-{EFI_GLOBAL_GUID}")),
+            [0x06, 0x00, 0x00, 0x00, 0x00],
+        )?;
+        let mut pk_blob = vec![0x27, 0x00, 0x00, 0x00];
+        pk_blob.extend_from_slice(b"EVIL_PK_CERT");
+        std::fs::write(efidir.join(format!("PK-{EFI_GLOBAL_GUID}")), &pk_blob)?;
+
+        let mut db_blob = vec![0x27, 0x00, 0x00, 0x00];
+        db_blob.extend_from_slice(b"EVIL_DB_CERT");
+        std::fs::write(
+            efidir.join(format!("db-{EFI_IMAGE_SECURITY_DB_GUID}")),
+            &db_blob,
+        )?;
+
+        let mut bo_blob = vec![0x07, 0x00, 0x00, 0x00];
+        bo_blob.extend_from_slice(&0x0009u16.to_le_bytes());
+        bo_blob.extend_from_slice(&0x0001u16.to_le_bytes());
+        std::fs::write(efidir.join(format!("BootOrder-{EFI_GLOBAL_GUID}")), &bo_blob)?;
+
+        let rawfs = RawFsReport {
+            schema_version: "1.0.0".to_string(),
+            engine: "hearth-rawfs".to_string(),
+            native_accel: true,
+            target_path: "disk.img".to_string(),
+            image_size_bytes: 65536,
+            image_type: "gpt_disk".to_string(),
+            verdict: RawVerdict::IncompleteGap,
+            exit_code: 2,
+            gaps_present: true,
+            incomplete: true,
+            elapsed_seconds: 0.001,
+            indicators: Vec::new(),
+            findings: Vec::new(),
+            gaps: Vec::new(),
+            partitions: Vec::new(),
+            luks_volumes: vec![LuksMetadata {
+                partition: "gpt_p2".to_string(),
+                version: 2,
+                uuid: "11111111-2222-3333-4444-555555555555".to_string(),
+                label: None,
+                cipher: Some("aes-xts-plain64".to_string()),
+                active_keyslots: vec![0, 1, 7], // rogue slot 7 added!
+                total_keyslots: 3,
+                has_tpm2_token: true,
+                tokens: vec!["0:systemd-tpm2".to_string()],
+                header_valid: true,
+            }],
+            stats: ScanStats::default(),
+            carved_payloads: Vec::new(),
+        };
+
+        let fw_state = collect_offline_firmware_state(Some(&efidir), &rawfs, None);
+        assert_eq!(fw_state.get("efi_secure_boot"), Some(&Value::from(0)));
+        assert_eq!(
+            fw_state.get("efi_boot_order"),
+            Some(&json!(["0009", "0001"]))
+        );
+        assert_eq!(
+            fw_state.get("luks_active_keyslots"),
+            Some(&json!([0, 1, 7]))
+        );
+
+        // Live snapshot falsely claims SecureBoot=1, honest PK/db/BootOrder, and LUKS slots [0, 1]
+        let key = b"0123456789abcdef0123456789abcdef";
+        let live_body = json!({
+            "schema": SNAPSHOT_SCHEMA,
+            "snap_seq": 1,
+            "prev_snap_sha256": "0".repeat(64),
+            "utc_epoch_ns": 1_700_007_200_000_000_000u64,
+            "quiesced": true,
+            "live_claims": {
+                "efi_secure_boot": 1,
+                "efi_pk_sha256": "a".repeat(64),
+                "efi_db_sha256": "b".repeat(64),
+                "efi_boot_order": ["0001"],
+                "luks_active_keyslots": [0, 1]
+            },
+            "tier_a_inventory": []
+        });
+        let signed = sign_live_snapshot(&live_body, key, "HMAC-SHA256-LSK", "0x81000042")?;
+        let snap_path = base.join("live_snap.json");
+        std::fs::write(&snap_path, serde_json::to_vec(&signed)?)?;
+
+        let v_off = OfflineView::default();
+        let v_pkg = PkgView::new();
+        let mut queue = default_guardian_queue();
+        let s3 = execute_stage3(
+            Some(&v_off),
+            &v_pkg,
+            None,
+            Some(&snap_path),
+            None,
+            Some(key),
+            true,
+            Some(&fw_state),
+            None,
+            None,
+            &mut queue,
+        );
+        let _ = std::fs::remove_dir_all(&base);
+
+        assert_eq!(s3.verdict.as_deref(), Some("CRITICAL_COMPROMISE"));
+        let fw_findings: Vec<_> = queue
+            .all_findings(false)
+            .into_iter()
+            .filter(|f| f.code == "CV_FIRMWARE_BOOT_DRIFT")
+            .collect();
+        // All 5 fields drifted: efi_secure_boot, efi_pk_sha256, efi_db_sha256, efi_boot_order, luks_active_keyslots
+        assert_eq!(fw_findings.len(), 5, "expected 5 CV_FIRMWARE_BOOT_DRIFT findings: {fw_findings:?}");
+        Ok(())
     }
 }

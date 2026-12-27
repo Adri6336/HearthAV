@@ -1006,9 +1006,14 @@ dependencies = [
 name = "hearth-provenance"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
+ "base64",
+ "flate2",
+ "hex",
  "memchr",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
  "thiserror 2.0.21",
 ]
@@ -1047,6 +1052,7 @@ dependencies = [
 name = "hearth-tpm-attest"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
  "ed25519-dalek",
  "getrandom 0.2.17",
  "hex",

@@ -34,7 +34,8 @@ fn print_usage() {
         std::io::stderr(),
         "Usage: hearthboot-guardian --disk IMAGE [--tpm-ctx FILE | --tpm-device PATH [--tpm-latch]] \
          [--live-snap FILE] [--prev-baseline FILE] [--live-verify-key-hex HEX] \
-         [--expected-release VER] [--require-live-snap] [--hearth-recovery-service FILE] \
+         [--expected-release VER] [--require-live-snap] [--efivars-dir PATH] \
+         [--apt-anchor-dir PATH --apt-keyring FILE] [--hearth-recovery-service FILE] \
          [--hearth-recovery-main-rs FILE] [--export-v-off FILE] [--json-out FILE] [--compact]"
     );
 }
@@ -52,6 +53,9 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
     let mut require_live_snapshot = false;
     let mut hearth_recovery_service_path: Option<PathBuf> = None;
     let mut hearth_recovery_main_rs_path: Option<PathBuf> = None;
+    let mut efivars_dir: Option<PathBuf> = None;
+    let mut apt_anchor_dir: Option<PathBuf> = None;
+    let mut apt_keyring_path: Option<PathBuf> = None;
     let mut export_v_off_path: Option<PathBuf> = None;
     let mut json_out: Option<PathBuf> = None;
     let mut compact = false;
@@ -123,6 +127,15 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
                     "--hearth-recovery-main-rs",
                 )?));
             }
+            "--efivars-dir" => {
+                efivars_dir = Some(PathBuf::from(next_val(&mut i, "--efivars-dir")?));
+            }
+            "--apt-anchor-dir" => {
+                apt_anchor_dir = Some(PathBuf::from(next_val(&mut i, "--apt-anchor-dir")?));
+            }
+            "--apt-keyring" => {
+                apt_keyring_path = Some(PathBuf::from(next_val(&mut i, "--apt-keyring")?));
+            }
             "--export-v-off" => {
                 export_v_off_path = Some(PathBuf::from(next_val(&mut i, "--export-v-off")?));
             }
@@ -156,6 +169,9 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
             require_live_snapshot,
             hearth_recovery_service_path,
             hearth_recovery_main_rs_path,
+            efivars_dir,
+            apt_anchor_dir,
+            apt_keyring_path,
             export_v_off: export_v_off_path.is_some(),
         },
         json_out,

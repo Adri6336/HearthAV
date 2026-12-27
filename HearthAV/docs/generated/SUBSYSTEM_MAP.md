@@ -355,22 +355,23 @@ flowchart LR
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`build-offline.py`](../../packaging/build-offline.py) | 172 | 0 | 4 | `subproc` | 0 | Build the root-owned Debian Live Rescue host companion. Never edit the active boot loader. |
 | [`build-rescue.py`](../../packaging/build-rescue.py) | 163 | 0 | 0 | `subproc` | 2 | Build Debian Live Rescue in an unprivileged container, without handling a disk. |
-| [`crossview_snap.py`](../../src/offline_rescue/crossview_snap.py) | 1313 | 0 | 0 | — | 1 | HearthAV Live-to-Offline Cross-View Snapshot Bridge (`hearthboot-live-snap-v1`). |
+| [`crossview_snap.py`](../../src/offline_rescue/crossview_snap.py) | 1420 | 0 | 1 | — | 2 | HearthAV Live-to-Offline Cross-View Snapshot Bridge (`hearthboot-live-snap-v1`). |
 | [`offline.py`](../../src/offline_rescue/offline.py) | 480 | 0 | 0 | `subproc` | 3 | Standalone offline comparison. Run from trusted recovery media, outside the inspected OS. |
 | [`offline_report.py`](../../src/offline_rescue/offline_report.py) | 140 | 2 | 0 | — | 5 | Data-only boundary between the early scanner, the host and the desktop. |
 | [`recovery.py`](../../src/offline_rescue/recovery.py) | 1093 | 2 | 1 | `FFI` `subproc` | 11 | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
 | [`rescue_iso.py`](../../src/offline_rescue/rescue_iso.py) | 300 | 1 | 0 | — | 1 | Store the ISO boot layout once and recreate verified USB media during setup. |
+| [`tpm2_lsk.py`](../../src/offline_rescue/tpm2_lsk.py) | 389 | 1 | 0 | — | 1 | Pure-stdlib TPM 2.0 Live Snapshot Key (LSK) wire-protocol client for HearthAV. |
 
 ### Rust Crates & Binaries
 
 | Member | Kind | LOC | Workspace Deps | Summary |
 | :--- | :---: | :---: | :--- | :--- |
-| [`hearthboot-guardian`](../../core/bins/hearthboot-guardian) | `bin` | 4627 | `hearth-crossview`, `hearth-kernel-forensics`, `hearth-probe`, `hearth-provenance`, `hearth-rawfs`, `hearth-tpm-attest` | CLI entrypoint for `hearthboot-guardian`. |
-| [`hearth-crossview`](../../core/crates/hearth-crossview) | `crate` | 8382 | `hearth-provenance`, `hearth-rawfs` | `hearth-crossview` — Production `#![forbid(unsafe_code)]` HearthBoot Cross-View Truth |
+| [`hearthboot-guardian`](../../core/bins/hearthboot-guardian) | `bin` | 5022 | `hearth-crossview`, `hearth-kernel-forensics`, `hearth-probe`, `hearth-provenance`, `hearth-rawfs`, `hearth-tpm-attest` | CLI entrypoint for `hearthboot-guardian`. |
+| [`hearth-crossview`](../../core/crates/hearth-crossview) | `crate` | 8759 | `hearth-provenance`, `hearth-rawfs` | `hearth-crossview` — Production `#![forbid(unsafe_code)]` HearthBoot Cross-View Truth |
 | [`hearth-kernel-forensics`](../../core/crates/hearth-kernel-forensics) | `crate` | 10317 | — | HearthAV Zero-Unsafe Offline Kernel, Multi-Segment Initramfs, LKM (`.ko*`), |
-| [`hearth-provenance`](../../core/crates/hearth-provenance) | `crate` | 4348 | — | `hearth-provenance` — Offline `dpkg` provenance oracle and bounds-checked ELF provenance note inspector. |
-| [`hearth-rawfs`](../../core/crates/hearth-rawfs) | `crate` | 10825 | — | `hearth-rawfs` — HearthBoot Production Zero-Unsafe, Zero-Mount, Read-Only Raw-Disk & |
-| [`hearth-tpm-attest`](../../core/crates/hearth-tpm-attest) | `crate` | 7745 | — | HearthBoot Pillar A (`H1`): Zero-Unsafe Measured-Boot TPM 2.0 Policy Engine, |
+| [`hearth-provenance`](../../core/crates/hearth-provenance) | `crate` | 6147 | — | `hearth-provenance` — Offline `dpkg` provenance oracle and bounds-checked ELF provenance note inspector. |
+| [`hearth-rawfs`](../../core/crates/hearth-rawfs) | `crate` | 14009 | — | `hearth-rawfs` — HearthBoot Production Zero-Unsafe, Zero-Mount, Read-Only Raw-Disk & |
+| [`hearth-tpm-attest`](../../core/crates/hearth-tpm-attest) | `crate` | 11104 | — | HearthBoot Pillar A (`H1`): Zero-Unsafe Measured-Boot TPM 2.0 Policy Engine, |
 
 ## 11. Packaging, Release Signing, Installers & VM QA (`build_release_qa`)
 
@@ -509,6 +510,7 @@ Standard desktop package, portable tree (relative paths), single-file setup bund
 | [`src/offline_rescue/offline_report.py`](../../src/offline_rescue/offline_report.py) | /usr/lib/hearthav/offline_report.py | offline_report.py | offline_report.py | /usr/lib/hearthav-offline/offline_report.py | /usr/lib/hearthav-rescue/offline_report.py | — |
 | [`src/offline_rescue/recovery.py`](../../src/offline_rescue/recovery.py) | — | — | recovery.py | /usr/lib/hearthav-offline/runtime/recovery.py | /usr/lib/hearthav-rescue/recovery.py | — |
 | [`src/offline_rescue/rescue_iso.py`](../../src/offline_rescue/rescue_iso.py) | — | — | rescue_iso.py | — | — | — |
+| [`src/offline_rescue/tpm2_lsk.py`](../../src/offline_rescue/tpm2_lsk.py) | /usr/lib/hearthav/tpm2_lsk.py | tpm2_lsk.py | tpm2_lsk.py | /usr/lib/hearthav-offline/runtime/tpm2_lsk.py | /usr/lib/hearthav-rescue/tpm2_lsk.py | — |
 | [`src/scanning/freshclam_status.py`](../../src/scanning/freshclam_status.py) | — | — | freshclam_status.py | — | — | — |
 | [`src/scanning/hearthprobe.py`](../../src/scanning/hearthprobe.py) | /usr/lib/hearthav/hearthprobe.py | hearthprobe.py | hearthprobe.py | /usr/lib/hearthav-offline/runtime/hearthprobe.py | /usr/lib/hearthav-rescue/hearthprobe.py | — |
 | [`src/scanning/hearthprobe_acg.py`](../../src/scanning/hearthprobe_acg.py) | /usr/lib/hearthav/hearthprobe_acg.py | hearthprobe_acg.py | hearthprobe_acg.py | /usr/lib/hearthav-offline/runtime/hearthprobe_acg.py | /usr/lib/hearthav-rescue/hearthprobe_acg.py | — |

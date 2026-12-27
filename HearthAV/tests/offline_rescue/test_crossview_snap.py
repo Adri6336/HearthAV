@@ -24,7 +24,7 @@ if str(Path(__file__).resolve().parents[1]) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _paths  # noqa: F401
 if str(BLUE_DIR) not in sys.path:
-    sys.path.insert(0, str(BLUE_DIR))
+    sys.path.append(str(BLUE_DIR))
 
 import crossview_snap as snap
 import guard

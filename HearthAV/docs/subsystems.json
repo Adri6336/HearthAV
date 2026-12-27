@@ -531,7 +531,8 @@
         "offline",
         "offline_report",
         "recovery",
-        "rescue_iso"
+        "rescue_iso",
+        "tpm2_lsk"
       ],
       "rust_crates": [
         "hearth-crossview",
