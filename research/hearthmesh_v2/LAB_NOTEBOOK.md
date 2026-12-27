@@ -1,8 +1,8 @@
 # HearthMesh v2 (Session 14) — Scientific Lab Notebook
 
-- **Updated:** 2026-12-27 21:45:40 UTC
+- **Updated:** 2026-12-27 21:52:38 UTC
 - **Status:** `RUNNING`
-- **Phase:** Phase 3 · Independent Read-Only Red-Team Law 4 Wargame
+- **Phase:** Phase 3 · Blue-Team Root-Cause Hardening (RC-01..RC-14)
 - **Branch:** `research/hearthmesh-v2` (`main` untouched)
 - **VM Lab Runs:** `5`
 
@@ -38,7 +38,7 @@
 | `H10` | `S14-C1` | Confused-Deputy Capability-Envelope Revocation catches prompt-injected AI agents with 0% normal IDE FP | **ACCEPTED** | Confused-Deputy capability-envelope revocation catches 4/4 injected Ide/Build/Browser/Container threats at 0.00% benign IDE/git twin disruption. |
 | `H11` | `S14-C1` | CLOCK_BOOTTIME unification + zero-PII HMAC-SHA256 checkpoint preserve 24h drips across suspend & reboot | **ACCEPTED** | CLOCK_BOOTTIME + <=32 KiB zero-PII HMAC-SHA256 checkpoint passes RFC 4231 test vector, tamper/wrong-key/truncation/symlink rejection; T2_13/T2_14/T2_16 pass (T2_15 16h 2-event swar |
 | `H12` | `S14-C2` | 100% Rust<->Python exact EQ parity, native p99 <= 10 us, and zero Session 7 regression | **ACCEPTED** | 42/42 (100.00%) exact Rust<->Python EQ parity across all corpus scenarios, p50=0.024us, p99=1.902us (<=10us), 589.25 KiB <= 640 KiB, 64/64 hearth-fusion lib tests PASS. |
-| `H13` | `S14-C3` | Independent Read-Only Red-Team Law 4 Wargame (36+ disjoint probes) uncovers any latent bypass/parity defect | **PROPOSED** | — |
+| `H13` | `S14-C3` | Independent Read-Only Red-Team Law 4 Wargame (36+ disjoint probes) uncovers any latent bypass/parity defect | **REVISED** | Round 1 Law 4 audit (REVISE): 46 probes (34 replay + 12 special), 0 SHA-256 overlap vs 68 prior, 28/34 (82.35%) EQ parity, 5 HIGH + 8 MED + 1 LOW (RC-01..RC-14), HearthAV/ untouche |
 | `H14` | `S14-C4` | Law 5 unseen generalization audit yields unconditional ACCEPT after Blue-Team root-cause hardening | **PROPOSED** | — |
 
 ## 3. Benchmark Cycles

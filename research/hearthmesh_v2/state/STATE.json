@@ -2,9 +2,9 @@
   "program": "HearthMesh v2 (Session 14)",
   "subtitle": "Battery-Conscious Cross-Subsystem Orchestration Against Autonomous AI APTs & Novel Malware",
   "status": "RUNNING",
-  "current_phase": "Phase 3 \u00b7 Independent Read-Only Red-Team Law 4 Wargame",
+  "current_phase": "Phase 3 \u00b7 Blue-Team Root-Cause Hardening (RC-01..RC-14)",
   "started_at": "2026-12-27 21:17:33 UTC",
-  "updated_at": "2026-12-27 21:45:40 UTC",
+  "updated_at": "2026-12-27 21:52:38 UTC",
   "vm_runs": 5,
   "kpis": [
     {
@@ -131,7 +131,7 @@
     {
       "role": "Independent Red-Team Auditor",
       "branch": "research/hm2/redteam",
-      "status": "ACTIVE"
+      "status": "WAIT_R2"
     }
   ],
   "git": {
@@ -140,32 +140,38 @@
     "research_branches": [
       {
         "name": "research/hearthmesh-v2",
-        "sha": "1ada688",
-        "when": "11 minutes ago",
-        "subject": "feat(hm2): merge Stream B (hearth_mesh_bridge split, bit-exact Python v2, push-wake, DeepProbeWorker, core_alerts fix)"
+        "sha": "193e6c2",
+        "when": "10 seconds ago",
+        "subject": "audit(hm2): merge Round 1 Law 4 Red-Team wargame (REVISE: RC-01..RC-14, 0 overlap, 28/34 EQ parity)"
+      },
+      {
+        "name": "research/hm2/redteam",
+        "sha": "827ef0e",
+        "when": "66 seconds ago",
+        "subject": "audit(hm2/redteam): Round 1 Law 4 wargame \u2014 REVISE (46 probes, 28/34 EQ parity, RC-01..RC-14)"
       },
       {
         "name": "research/hm2/stream-a",
         "sha": "d5fb70f",
-        "when": "11 minutes ago",
+        "when": "18 minutes ago",
         "subject": "feat(hm2/stream-a): implement HearthMesh v2 Rust core, hearthd orchestration, and eBPF wakeup coalescing"
       },
       {
         "name": "research/hm2/stream-b",
         "sha": "ab33597",
-        "when": "11 minutes ago",
+        "when": "18 minutes ago",
         "subject": "feat(hm2-stream-b): HearthMesh v2 Python mirror, bridge split, push-wake, DeepProbe loop & live bug fixes"
       },
       {
         "name": "research/hm2/corpus",
         "sha": "a3b06fb",
-        "when": "23 minutes ago",
+        "when": "30 minutes ago",
         "subject": "feat(hm2-corpus): add silicon energy model v2, disjoint corpus, baselines, Python/Rust runners"
       },
       {
         "name": "research/hearthprobe-deep-v1",
         "sha": "018e6cd",
-        "when": "45 minutes ago",
+        "when": "52 minutes ago",
         "subject": "feat(hpd1): plug HearthProbe Deep v1 into signing/installer/bundle tests, polish CLI/dialog & update READMEs"
       },
       {
@@ -193,9 +199,12 @@
         "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
       }
     ],
-    "commits_ahead_of_main": 8,
+    "commits_ahead_of_main": 11,
     "recent_commits": [
-      "1ada688 (HEAD -> research/hearthmesh-v2) feat(hm2): merge Stream B (hearth_mesh_bridge split, bit-exact Python v2, push-wake, DeepProbeWorker, core_alerts fix)",
+      "193e6c2 (HEAD -> research/hearthmesh-v2) audit(hm2): merge Round 1 Law 4 Red-Team wargame (REVISE: RC-01..RC-14, 0 overlap, 28/34 EQ parity)",
+      "827ef0e (research/hm2/redteam) audit(hm2/redteam): Round 1 Law 4 wargame \u2014 REVISE (46 probes, 28/34 EQ parity, RC-01..RC-14)",
+      "f28b0e8 (subagent-Independent-Red-Team-Auditor-self-98052a79) feat(hm2): achieve 42/42 (100%) Rust<->Python EQ parity & 98.44% KVM C2 score (R3=2.65, 72h Deception, 24h Cluster)",
+      "1ada688 feat(hm2): merge Stream B (hearth_mesh_bridge split, bit-exact Python v2, push-wake, DeepProbeWorker, core_alerts fix)",
       "7e9be04 feat(hm2): merge Stream A (Rust CTEG-2, OP-eFuse v2, EVSI-Cue v2, HMAC checkpoint, hearthd mesh_orch, eBPF coalescing)",
       "d5fb70f (research/hm2/stream-a) feat(hm2/stream-a): implement HearthMesh v2 Rust core, hearthd orchestration, and eBPF wakeup coalescing",
       "ab33597 (research/hm2/stream-b) feat(hm2-stream-b): HearthMesh v2 Python mirror, bridge split, push-wake, DeepProbe loop & live bug fixes",

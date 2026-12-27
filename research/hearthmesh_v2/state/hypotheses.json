@@ -162,11 +162,12 @@
       "owner_agent": "Independent Red-Team Auditor",
       "branch": "research/hm2/redteam",
       "title": "Independent Read-Only Red-Team Law 4 Wargame (36+ disjoint probes) uncovers any latent bypass/parity defect",
-      "status": "PROPOSED",
+      "status": "REVISED",
       "problem": "Authors cannot validate their own security (Law 4).",
       "hypothesis": "Read-only auditor with 0 SHA-256 overlap across dev + Session 7 corpora stress-tests every v2 surface and delivers honest ACCEPT/REVISE/REJECT.",
       "null_hypothesis": "Audit finds unmitigated critical flaws or lacks SHA-256 disjointness proof.",
-      "acceptance_criteria": "0 overlap, empty git status HearthAV/, explicit Law 4 verdict."
+      "acceptance_criteria": "0 overlap, empty git status HearthAV/, explicit Law 4 verdict.",
+      "vm_evidence": "Round 1 Law 4 audit (REVISE): 46 probes (34 replay + 12 special), 0 SHA-256 overlap vs 68 prior, 28/34 (82.35%) EQ parity, 5 HIGH + 8 MED + 1 LOW (RC-01..RC-14), HearthAV/ untouched."
     },
     {
       "id": "H14",
