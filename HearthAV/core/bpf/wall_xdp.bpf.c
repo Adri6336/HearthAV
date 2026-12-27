@@ -53,6 +53,8 @@ struct hw_xdp_meta {
     __u8 family;
     __u8 tcp_flags;
     __u8 ipv6_ext_headers;
+    __u8 has_peer_ts;
+    __u8 pad[3];
 };
 
 struct hw_mirage_in {
@@ -253,6 +255,8 @@ struct hw_rewrite_args {
     __u8 ttl;
     __u8 reply_flags;
     __u8 persona_id;
+    __u8 has_peer_ts;
+    __u8 pad[3];
 };
 
 static __always_inline __u16 hw_persona_mss(__u8 persona_id) {
@@ -275,10 +279,15 @@ static __always_inline __u8 hw_persona_wscale(__u8 persona_id) {
 
 static __always_inline __u16 hw_mirage_zwp_window(__u32 prev_zwp_sent, __u16 init_win) {
     if (prev_zwp_sent == 0) {
+        if (init_win < 64U) return init_win >> 1;
         __u16 s0 = init_win >> 4;
-        return s0 > 64U ? s0 : 64U;
+        if (s0 < 64U) s0 = 64U;
+        return s0 > init_win ? init_win : s0;
     }
-    if (prev_zwp_sent == 1) return 16U;
+    if (prev_zwp_sent == 1) {
+        if (init_win < 64U) return init_win >> 2;
+        return 16U;
+    }
     return 0U;
 }
 
@@ -348,9 +357,12 @@ static __noinline int hw_mirage_rewrite(struct xdp_md *ctx, const struct hw_rewr
     if (cur_len < base || cur_len > 65535U) return 0;
     __u32 opt_len = 0U;
     if (a->reply_flags == 0x12) {
-        __u32 desired = (a->persona_id == 3) ? 12U : 20U;
+        int allow_ts = (a->persona_id != 3) && (a->has_peer_ts != 0 || a->peer_tsval != 0U);
+        __u32 desired = allow_ts ? 20U : 12U;
         if (cur_len >= base + desired) {
             opt_len = desired;
+        } else if (cur_len >= base + 12U) {
+            opt_len = 12U;
         } else if (cur_len >= base + 4U) {
             opt_len = 4U;
         }
@@ -560,7 +572,7 @@ __noinline int hw_ndp(struct xdp_md *ctx, __u64 ip_off, __u64 icmp_off, __u64 le
 }
 
 static __always_inline int hw_tcp_valid(const __u8 *tcp, const __u8 *end, __u32 len,
-                                        __u16 *opt_anom, __u32 *peer_tsval) {
+                                        __u16 *opt_anom, __u32 *peer_tsval, __u8 *has_peer_ts) {
     if (tcp+20 > end || len < 20) return 0;
     __u32 header = (tcp[12] >> 4)*4;
     __u8 flags = tcp[13];
@@ -580,8 +592,10 @@ static __always_inline int hw_tcp_valid(const __u8 *tcp, const __u8 *end, __u32 
         if (!p[0]) break;
         if (p[0] == 1) { pos++; continue; }
         if (p+2 > end || p[1] < 2 || pos+p[1] > header) { *opt_anom = HW_XDP_TCP_OPT_ANOM; return 0; }
-        if (p[0] == 8 && p[1] == 10 && p + 10 <= end)
+        if (p[0] == 8 && p[1] == 10 && p + 10 <= end) {
             *peer_tsval = hw_word(p + 2);
+            *has_peer_ts = 1;
+        }
         pos += p[1];
     }
     return 1;
@@ -792,7 +806,7 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
     __u32 thdr = 8;
     __u16 opt_anom = 0;
     if (key.protocol == 6) {
-        if (!hw_tcp_valid(t, end, len, &opt_anom, &meta.peer_tsval)) {
+        if (!hw_tcp_valid(t, end, len, &opt_anom, &meta.peer_tsval, &meta.has_peer_ts)) {
             if (t + 20 <= end) {
                 meta.src_port = hw_short(t);
                 meta.dst_port = hw_short(t + 2);
@@ -850,7 +864,8 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
             __u64 mono_ns = bpf_ktime_get_ns();
 
             // 1. Stateless cryptographic Mirage ACK verification (0 B per-port state!)
-            if ((meta.tcp_flags & 0x02) == 0 && (meta.tcp_flags & 0x10) != 0 &&
+            // Strictly gate ZWP replies to pure ACK / PSH-ACK (never RST/FIN/SYN).
+            if ((meta.tcp_flags & 0x17) == 0x10 &&
                 hw_mirage_verify_ack(cfg, &meta, mono_ns)) {
                 meta.xdp_flags = HW_XDP_MIRAGE_VERIFIED;
                 hw_xdp_emit(ctx, &meta, meta.payload_len > 0);
@@ -865,7 +880,7 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
                     if (!ip_id) ip_id = 1U;
                     struct hw_rewrite_args r = {
                         .reply_seq = meta.tcp_ack,
-                        .reply_ack = meta.tcp_seq + (meta.payload_len ? meta.payload_len : 1U),
+                        .reply_ack = meta.tcp_seq + meta.payload_len,
                         .peer_tsval = meta.peer_tsval,
                         .ts_now = (__u32)(mono_ns / 1000000ULL),
                         .reply_win = hw_mirage_zwp_window(prev_zwp, peer->window),
@@ -874,6 +889,7 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
                         .ttl = peer->ttl,
                         .reply_flags = 0x10,
                         .persona_id = peer->persona_id,
+                        .has_peer_ts = meta.has_peer_ts,
                     };
                     if (hw_mirage_rewrite(ctx, &r)) return HW_MIRAGE_SENT;
                 }
@@ -912,6 +928,7 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
                         .ttl = peer->ttl,
                         .reply_flags = 0x12,
                         .persona_id = peer->persona_id,
+                        .has_peer_ts = meta.has_peer_ts,
                     };
                     if (hw_mirage_rewrite(ctx, &r)) {
                         meta.xdp_flags = HW_XDP_MIRAGE_TX;

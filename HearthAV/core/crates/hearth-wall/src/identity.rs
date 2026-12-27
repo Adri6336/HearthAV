@@ -98,6 +98,7 @@ pub(super) struct Actor {
     pub direct_sensitive: bool,
     pub mesh_egress_scrutiny: bool,
     pub mesh_egress_hold: bool,
+    pub watch_ioc: bool,
     pub flood_backpressure: bool,
     image_since: u64,
 }
@@ -154,6 +155,7 @@ impl Process {
                     || (persisted && self.persisted >= self.image_since)),
             mesh_egress_scrutiny: false,
             mesh_egress_hold: false,
+            watch_ioc: false,
             flood_backpressure: false,
             image_since: self.image_since,
         }

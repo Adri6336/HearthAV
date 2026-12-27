@@ -19,7 +19,7 @@ const JOBS: &str = "/usr/local/lib/hearthav/jobs";
 fn account(raw: &str) -> Result<u32> {
     raw.parse::<u32>()
         .ok()
-        .filter(|uid| (1000..60000).contains(uid) && uid.to_string() == raw)
+        .filter(|uid| (1000..65534).contains(uid) && uid.to_string() == raw)
         .ok_or_else(|| Error::other("expected a dedicated non-root UID"))
 }
 fn path(uid: u32) -> PathBuf {
@@ -376,13 +376,14 @@ fn only_numeric_dedicated_accounts() {
         "1000/../1",
         "+1000",
         "01000",
-        "59999\n",
-        "60000",
+        "65533\n",
+        "65534",
         "980",
         "",
     ] {
         assert!(account(id).is_err());
     }
     assert_eq!(account("1000").ok(), Some(1000));
-    assert_eq!(account("59999").ok(), Some(59999));
+    assert_eq!(account("60513").ok(), Some(60513));
+    assert_eq!(account("65533").ok(), Some(65533));
 }

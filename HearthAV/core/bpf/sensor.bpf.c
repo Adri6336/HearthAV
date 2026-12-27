@@ -20,7 +20,7 @@ static __always_inline int is_cgroup_bpf_prog(__u32 prog_type) {
 static __always_inline const struct settings *monitored_cfg(void) {
     __u32 uid = bpf_get_current_uid_gid();
     // Cover regular accounts, systemd-homed (60001..60513) and DynamicUser (61184..65519).
-    if (uid < 1000 || uid >= 65534) return 0;
+    if (uid < HEARTH_USER_UID_MIN || uid >= HEARTH_USER_UID_MAX_EXCL) return 0;
     return bpf_map_lookup_elem(&enrolled_uids, &uid);
 }
 
@@ -88,10 +88,25 @@ __noinline int bump_cred_epoch(__u64 start, __u32 pid, __u32 uid) {
 
 // Emit one bounded TELEMETRY_SATURATION control frame onto rb_priority on the
 // first rate-limit suppression in a 1-second window so userspace FloodAttributor
-// latches the exact flooding (uid, lineage) without starving rb_telemetry (QS-1D).
-static __noinline void emit_saturation(__u32 uid, __u64 now) {
-    struct task_struct *task = bpf_get_current_task_btf();
+// latches the flooding source without starving rb_telemetry (QS-1D / RC-08).
+// When saturation trips on the shared per-UID bucket (`is_uid_bucket != 0`),
+// clear `ino`/`dev`/`pid`/`start` so userspace heavy-hitter attribution identifies
+// the real flooders instead of framing the next innocent task.
+static __noinline void emit_saturation(__u32 uid, __u64 now, int is_uid_bucket) {
     struct frame sat = {};
+    if (is_uid_bucket) {
+        sat.ts = now ? now : bpf_ktime_get_ns();
+        sat.uid = uid;
+        sat.kind = LOSS;
+        sat.reason = TELEMETRY_SATURATION;
+        sat.ino = 0;
+        sat.dev = 0;
+        sat.pid = 0;
+        sat.start = 0;
+        bpf_ringbuf_output(&rb_priority, &sat, sizeof(sat), 0);
+        return;
+    }
+    struct task_struct *task = bpf_get_current_task_btf();
     process(&sat, LOSS, task, task->real_parent);
     if (now) sat.ts = now;
     sat.uid = uid;
@@ -103,7 +118,7 @@ static __noinline void emit_saturation(__u32 uid, __u64 now) {
 }
 
 static __always_inline int rate_bucket_allow(void *map, const void *key, __u64 now,
-                                             __u32 limit, __u32 uid) {
+                                             __u32 limit, __u32 uid, int is_uid_bucket) {
     struct rate_bucket *b = bpf_map_lookup_elem(map, key);
     if (b) {
         if (now >= b->win_ts && now - b->win_ts < 1000000000ULL) {
@@ -111,7 +126,7 @@ static __always_inline int rate_bucket_allow(void *map, const void *key, __u64 n
                 __sync_fetch_and_add(&b->suppressed, 1);
                 if (!b->notified) {
                     b->notified = 1;
-                    emit_saturation(uid, now);
+                    emit_saturation(uid, now, is_uid_bucket);
                 }
                 return 0;
             }
@@ -130,19 +145,22 @@ static __always_inline int rate_bucket_allow(void *map, const void *key, __u64 n
 }
 
 // Per-task AND per-UID 1-second burst caps for unprivileged rb_telemetry floods
-// (V2-042 / RV-B-11 / QS-1D). Sensitive file opens (RATE_SENSITIVE_FILE) use an
-// independent un-starvable budget that bypasses RATE_FILE and cross-task UID caps.
+// (V2-042 / RV-B-11 / QS-1D / RC-08). Sensitive file opens (RATE_SENSITIVE_FILE)
+// use a dedicated high-priority per-UID budget (1024/s) independent from ordinary
+// RATE_FILE so background noise cannot starve credential telemetry while a 50-task
+// fork storm cannot flood rb_telemetry uncapped.
 __noinline int telemetry_allow(__u32 bucket, __u32 task_limit) {
     __u32 uid = (__u32)bpf_get_current_uid_gid();
-    if (uid < 1000) return 1;
+    if (uid < HEARTH_USER_UID_MIN) return 1;
     struct task_struct *task = bpf_get_current_task_btf();
     __u64 now = bpf_ktime_get_ns();
     struct rate_key tkey = {task->group_leader->start_boottime, (__u32)task->tgid, bucket};
-    if (!rate_bucket_allow(&telemetry_rate, &tkey, now, task_limit, uid)) return 0;
-    if (bucket == RATE_SENSITIVE_FILE) return 1;
-    __u32 uid_limit = task_limit <= 32 ? 128 : 256;
+    if (!rate_bucket_allow(&telemetry_rate, &tkey, now, task_limit, uid, 0)) return 0;
+    __u32 uid_limit = (bucket == RATE_SENSITIVE_FILE)
+        ? 1024U
+        : (task_limit <= 32U ? 128U : 256U);
     struct uid_rate_key ukey = {uid, bucket};
-    return rate_bucket_allow(&uid_telemetry_rate, &ukey, now, uid_limit, uid);
+    return rate_bucket_allow(&uid_telemetry_rate, &ukey, now, uid_limit, uid, 1);
 }
 
 // The process cache is advisory. A dedicated cgroup binding is authoritative
@@ -192,7 +210,7 @@ static __noinline int emit(struct frame *e) {
     }
     // A system UID can never name one of the reserved counters. Host-level
     // program-load and privileged-UID audits account losses to HOST_AUDIT_DROPS.
-    __u64 *count = e->uid >= 1000 && e->uid < 65534 ?
+    __u64 *count = e->uid >= HEARTH_USER_UID_MIN && e->uid < HEARTH_USER_UID_MAX_EXCL ?
         bpf_map_lookup_elem(&drops, &e->uid) : 0;
     if (!count && ((e->kind == MODULE && e->reason == BPF_ACTIVITY) || e->uid < 1000)) {
         __u32 key = HOST_AUDIT_DROPS;
@@ -774,6 +792,20 @@ int BPF_PROG(on_old_setattr, struct dentry *d, struct iattr *attr) {
     return resized(d, attr);
 }
 
+#ifndef AF_PACKET
+#define AF_PACKET 17
+#endif
+#ifndef AF_VSOCK
+#define AF_VSOCK 40
+#endif
+#ifndef AF_XDP
+#define AF_XDP 44
+#endif
+
+static __always_inline int is_covert_family(__u16 family) {
+    return family == AF_PACKET || family == AF_VSOCK || family == AF_XDP;
+}
+
 static __always_inline int is_covert_protocol(__u16 stype, __u16 sk_proto) {
     if (stype == 3) return 1; // SOCK_RAW
     return sk_proto == 1 || sk_proto == 58 || sk_proto == 47 || sk_proto == 132 ||
@@ -785,11 +817,23 @@ static __always_inline int is_covert_protocol(__u16 stype, __u16 sk_proto) {
 static __always_inline int network(struct socket *sock, void *name, int len, __u32 kind) {
     struct sock *sk = sock->sk;
     if (!sk) return 0;
+    __u16 family = sk->__sk_common.skc_family;
+    if (is_covert_family(family)) {
+        __u32 bucket = (kind == CONNECT) ? RATE_CONNECT : RATE_SEND;
+        if (!telemetry_allow(bucket, 64)) return 0;
+        struct frame e = {};
+        current(&e, kind);
+        e.category = UDP;
+        e.family = (__u8)family;
+        e.port = 0;
+        e.protocol = 0;
+        emit(&e);
+        return 0;
+    }
     __u16 stype = (__u16)(sock->type & 15);
     __u16 sk_proto = sk->sk_protocol;
     int covert = is_covert_protocol(stype, sk_proto);
     if (!covert && stype != 1 && stype != 2) return 0;
-    __u16 family = sk->__sk_common.skc_family;
     if (family != 2 && family != 10) return 0;
     __be16 port = 0;
     __u8 a[16] = {};
@@ -932,6 +976,7 @@ SEC("tp_btf/sys_enter")
 int BPF_PROG(on_syscall, struct pt_regs *regs, long id) {
     (void)ctx;
     int kind = NUM_KINDS;
+    __u8 covert_family = 0;
 #if defined(__TARGET_ARCH_x86)
     if (regs->cs == 0x23) {
         // IA32 compatibility ABI (__USER32_CS): linux/arch/x86/entry/syscalls/syscall_32.tbl
@@ -943,6 +988,11 @@ int BPF_PROG(on_syscall, struct pt_regs *regs, long id) {
         case 425: kind = IO_URING; break;    // __NR_ia32_io_uring_setup
         case 128:                            // __NR_ia32_init_module
         case 350: kind = MODULE; break;      // __NR_ia32_finit_module
+        case 359:                            // __NR_ia32_socket (domain = ebx)
+            if (!is_covert_family((__u16)regs->bx)) return 0;
+            covert_family = (__u8)regs->bx;
+            kind = CONNECT;
+            break;
         case 357:                            // __NR_ia32_bpf (cmd=ebx, uattr=ecx, size=edx)
             if ((__u32)regs->bx != BPF_PROG_LOAD) return 0;
             if (systemd_cgroup_bpf_load((const void *)(unsigned long)(__u32)regs->cx,
@@ -981,6 +1031,13 @@ int BPF_PROG(on_syscall, struct pt_regs *regs, long id) {
         case __NR_io_uring_setup: kind = IO_URING; break;
         case __NR_init_module:
         case __NR_finit_module: kind = MODULE; break;
+#ifdef __NR_socket
+        case __NR_socket:
+            if (!is_covert_family((__u16)regs->di)) return 0;
+            covert_family = (__u8)regs->di;
+            kind = CONNECT;
+            break;
+#endif
 #ifdef __NR_bpf
         case __NR_bpf:
             if ((__u32)regs->di != BPF_PROG_LOAD) return 0;
@@ -1017,6 +1074,11 @@ int BPF_PROG(on_syscall, struct pt_regs *regs, long id) {
     case 425: kind = IO_URING; break;        // __NR_io_uring_setup
     case 105:                                // __NR_init_module
     case 273: kind = MODULE; break;          // __NR_finit_module
+    case 198:                                // __NR_socket
+        if (!is_covert_family((__u16)PT_REGS_PARM1(regs))) return 0;
+        covert_family = (__u8)PT_REGS_PARM1(regs);
+        kind = CONNECT;
+        break;
     case 280:                                // __NR_bpf
         if ((__u32)PT_REGS_PARM1(regs) != BPF_PROG_LOAD) return 0;
         if (systemd_cgroup_bpf_load((const void *)(unsigned long)PT_REGS_PARM2(regs),
@@ -1046,6 +1108,17 @@ int BPF_PROG(on_syscall, struct pt_regs *regs, long id) {
 #endif
     if (kind == NUM_KINDS) return 0;
     if (monitored()) {
+        if (covert_family) {
+            if (!telemetry_allow(RATE_CONNECT, 32)) return 0;
+            struct frame e = {};
+            current(&e, CONNECT);
+            e.category = UDP;
+            e.family = covert_family;
+            e.port = 0;
+            e.protocol = 0;
+            emit(&e);
+            return 0;
+        }
         __u32 bucket = (kind == MPROTECT || kind == ANON_EXEC || kind == RWX)
             ? RATE_MEM : RATE_SYSCALL;
         __u32 limit = bucket == RATE_MEM ? 16 : 32;

@@ -168,19 +168,19 @@ impl Transfer {
         let dt = (s.ts - self.last) as f64 / SECOND as f64;
         self.last = s.ts;
         self.observed = self.observed.saturating_add(1);
+        let interp = (a.flags | s.taint_flags) & INTERPRETER != 0;
         let exempt = matches!(
             a.effective_role(),
             Role::Backup
-                | Role::Developer
                 | Role::Browser
                 | Role::Vpn
                 | Role::Ssh
                 | Role::Cloud
                 | Role::Management
-        );
-        let sensitivity = if a.risky() && (a.credential || a.persisted) {
+        ) || (a.effective_role() == Role::Developer && !interp && !a.credential);
+        let sensitivity = if (a.risky() || interp || a.watch_ioc) && (a.credential || a.persisted) {
             1.0
-        } else if a.risky() {
+        } else if a.risky() || a.watch_ioc {
             4.0
         } else {
             32.0

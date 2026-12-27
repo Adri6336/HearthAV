@@ -796,3 +796,172 @@ fn qs_1c_mesh_cues_and_flood_backpressure_isolate_attacker_and_cover_high_uids()
         assert_eq!(dec.level, Level::Sever);
     }
 }
+
+#[test]
+fn rc06_watch_ioc_active_hold_protection_and_interpreter_exfil() {
+    use hearth_abi::INTERPRETER;
+
+    // 1. Active watch_iocs triggers wall.watch_ioc in event() and elevates exfil in sample().
+    let mut w = Engine::new(Mode::Autonomous);
+    let ts0 = 10 * SECOND;
+    let dst_ip = Ipv4Addr::new(198, 51, 100, 77);
+    let key = watch_ioc_key(dst_ip.into(), 443);
+    w.apply_mesh_watch_ioc(key, ts0);
+    assert!(w.has_watch_ioc(key, ts0 + SECOND));
+    let mut ex = event(Kind::Exec, Class::Other);
+    ex.ts = ts0;
+    w.event(&ex);
+    let mut conn = event(Kind::Connect, Class::Tcp);
+    conn.ts = ts0 + SECOND;
+    let mut raw = [0u8; 128];
+    raw[..8].copy_from_slice(&(ts0 + SECOND).to_le_bytes());
+    raw[8] = 3;
+    raw[24] = 4;
+    raw[32] = 5;
+    raw[48] = 6;
+    raw[56] = 7;
+    raw[60] = Kind::Connect as u8;
+    raw[64] = Class::Tcp as u8;
+    raw[68..72].copy_from_slice(&1000u32.to_le_bytes());
+    raw[72..77].copy_from_slice(b"probe");
+    raw[104..108].copy_from_slice(&dst_ip.octets());
+    raw[120..122].copy_from_slice(&443u16.to_le_bytes());
+    raw[122] = 2;
+    raw[123] = 6;
+    let watched_conn = Event::parse(&raw).unwrap();
+    w.event(&watched_conn);
+    let d_ioc = w.pop().expect("watched IOC connect must emit decision");
+    assert!(d_ioc.factors.contains(&"wall.watch_ioc"));
+
+    // 2. 64 decoy hold cues cannot evict an active unexpired WallEgressHold.
+    let target_lin = 0xDEAD_0001u64;
+    w.apply_mesh_egress_hold(1000, 77, target_lin, ts0);
+    assert!(has_cue(&w.hold_lineages, 1000, 77, target_lin, ts0 + 1));
+    for i in 1..=64u64 {
+        w.apply_mesh_egress_hold(1000, 1000 + i as u32, 0xCAFE_0000 + i, ts0 + i * 1000);
+    }
+    assert!(has_cue(&w.hold_lineages, 1000, 77, target_lin, ts0 + 70_000));
+
+    // 3. Verified /usr/bin/python3 reading credentials + asymmetric HTTPS exfil -> Sever;
+    //    flood backpressure on verified /usr/bin/python3 -> Sever.
+    let mut wp = Engine::new(Mode::Autonomous);
+    let mut py_ex = event(Kind::Exec, Class::Interpreter);
+    py_ex.ts = ts0;
+    wp.exec_provenance(&py_ex, "/usr/bin/python3");
+    wp.event(&py_ex);
+    let mut cred = event(Kind::Open, Class::Credential);
+    cred.ts = ts0 + 1;
+    wp.event(&cred);
+    let mut max_lvl: Option<Level> = None;
+    for k in 0..200u64 {
+        let mut s = sample();
+        s.ts = ts0 + 10_000 + k * 1_000_000;
+        s.remote = dst_ip.into();
+        s.port = 443;
+        s.taint_flags = INTERPRETER;
+        s.payload_len = 64 * 1024;
+        wp.sample(&s);
+        while let Some(d) = wp.pop() {
+            max_lvl = Some(max_lvl.map_or(d.level, |c| c.max(d.level)));
+        }
+    }
+    assert_eq!(max_lvl, Some(Level::Sever));
+    wp.record_saturation(1000, 3 ^ (6u64 << 32), ts0 + 3 * SECOND);
+    let mut sf = sample();
+    sf.ts = ts0 + 3 * SECOND + 10_000;
+    sf.cookie = 999;
+    sf.remote = dst_ip.into();
+    sf.port = 443;
+    sf.taint_flags = INTERPRETER;
+    sf.payload_len = 64 * 1024;
+    wp.sample(&sf);
+    assert_eq!(wp.pop().map(|d| d.level), Some(Level::Sever));
+    let _ = conn;
+}
+
+#[test]
+fn rc08_and_rc09_multi_lineage_fork_storm_and_covert_protocols() {
+    use hearth_abi::WALL_USER_IMAGE;
+    let ts0 = 40 * SECOND;
+
+    // 1. 3 equal lineages (33.3% each) -> attributed without global self.loss.
+    let mut w3 = Engine::new(Mode::Autonomous);
+    for lin in 1..=3u64 {
+        for k in 0..24u64 {
+            w3.flood.observe(1000, 0x1000 + lin, ts0 + k * 1000);
+        }
+    }
+    w3.telemetry_flood_attributed(1000, 0, ts0 + 50_000);
+    assert!(!w3.loss);
+    for lin in 1..=3u64 {
+        assert!(w3.flood_throttled(1000, 0x1000 + lin, ts0 + 60_000));
+    }
+
+    // 2. 40 rotating lineages (> 32 slots) -> UID-scoped backpressure without global self.loss,
+    //    concurrent non-MEMFD credential exfil still reaches Sever, and other UIDs unaffected.
+    let mut w40 = Engine::new(Mode::Autonomous);
+    for k in 0..24u64 {
+        for lin in 1..=40u64 {
+            w40.flood.observe(1000, 0x2000 + lin, ts0 + (k * 40 + lin) * 1000);
+        }
+    }
+    w40.telemetry_flood_attributed(1000, 0, ts0 + 2_000_000);
+    assert!(!w40.loss);
+    assert!(!w40.flood_throttled(1001, 0x9999, ts0 + 2_000_000));
+    let mut ex = event(Kind::Exec, Class::Other);
+    ex.ts = ts0 + 3 * SECOND;
+    w40.event(&ex);
+    let mut cred = event(Kind::Open, Class::Credential);
+    cred.ts = ts0 + 3 * SECOND + 1;
+    w40.event(&cred);
+    let mut max_lvl: Option<Level> = None;
+    for k in 0..200u64 {
+        let mut s = sample();
+        s.ts = ts0 + 3 * SECOND + 10_000 + k * 1_000_000;
+        s.remote = Ipv4Addr::new(203, 0, 113, 88).into();
+        s.port = 443;
+        s.taint_flags = WALL_USER_IMAGE;
+        s.payload_len = 64 * 1024;
+        w40.sample(&s);
+        while let Some(d) = w40.pop() {
+            max_lvl = Some(max_lvl.map_or(d.level, |c| c.max(d.level)));
+        }
+    }
+    assert_eq!(max_lvl, Some(Level::Sever));
+
+    // 3. Covert protocol==0 (IPv4/IPv6 raw/ICMP/GRE + AF_PACKET/AF_VSOCK/AF_XDP) is processed.
+    let mut wc = Engine::new(Mode::Autonomous);
+    let mut cex = event(Kind::Exec, Class::Other);
+    cex.ts = ts0;
+    wc.event(&cex);
+    for (idx, (fam, ip, port)) in [
+        (2u8, [169u8, 254, 169, 254], 80u16),
+        (2u8, [198u8, 51, 100, 9], 0u16),
+        (17u8, [0u8; 4], 0u16),
+        (40u8, [0u8; 4], 0u16),
+        (44u8, [0u8; 4], 0u16),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut raw = [0u8; 128];
+        let ts = ts0 + (idx as u64 + 1) * 61 * SECOND;
+        raw[..8].copy_from_slice(&ts.to_le_bytes());
+        raw[8] = 3;
+        raw[24] = 4;
+        raw[32] = 5;
+        raw[48] = 6;
+        raw[56] = 7;
+        raw[60] = Kind::Connect as u8;
+        raw[64] = Class::Udp as u8;
+        raw[68..72].copy_from_slice(&1000u32.to_le_bytes());
+        raw[72..77].copy_from_slice(b"rawtx");
+        raw[104..108].copy_from_slice(&ip);
+        raw[120..122].copy_from_slice(&port.to_le_bytes());
+        raw[122] = fam;
+        raw[123] = 0; // protocol == 0 covert
+        let ev = Event::parse(&raw).expect("covert protocol==0 frame must decode");
+        wc.event(&ev);
+        assert!(wc.pop().is_some(), "covert family={fam} must emit decision");
+    }
+}

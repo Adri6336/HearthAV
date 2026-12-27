@@ -51,7 +51,7 @@ int hw_verify_task(struct bpf_iter__task *it) {
     const struct cred *cred = task->real_cred;
     if (!cred) return 0;
     __u32 uid = cred->uid.val;
-    if (uid < 1000 || uid >= 60000 || uid != cred->euid.val ||
+    if (uid < HEARTH_USER_UID_MIN || uid >= HEARTH_USER_UID_MAX_EXCL || uid != cred->euid.val ||
         uid != cred->suid.val || uid != cred->fsuid.val) return 0;
     struct hw_task_record row = {
         .start=task->start_boottime,.uid=uid,.pid=task->tgid,

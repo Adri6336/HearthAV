@@ -3,7 +3,7 @@ use super::*;
 
 fn endpoint(cgroup: u64, uid: u32, peer: IpAddr, port: u16) -> Result<[u8; 32]> {
     if cgroup <= 1
-        || !(1000..60000).contains(&uid)
+        || !hearth_abi::is_user_uid(uid)
         || port == 0
         || peer != peer.to_canonical()
         || peer.is_loopback()

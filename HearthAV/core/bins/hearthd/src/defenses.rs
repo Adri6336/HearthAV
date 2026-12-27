@@ -23,74 +23,41 @@ fn is_verified_python_launcher(exe_path: &str) -> bool {
 }
 
 fn is_anchored_hearthav_entrypoint(script: &str) -> bool {
-    if matches!(
+    matches!(
         script,
         "/usr/lib/hearthav/hearthav"
             | "/usr/lib/hearthav/monitor.py"
             | "/usr/lib/hearthav/desktop.py"
-    ) {
-        return true;
-    }
-    let Some(rest) = script.strip_prefix("/home/") else {
-        return false;
-    };
-    let Some((user, tail)) = rest.split_once('/') else {
-        return false;
-    };
-    if user.is_empty()
-        || user == "."
-        || user == ".."
-        || !user
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
-    {
-        return false;
-    }
-    matches!(
-        tail,
-        ".local/share/hearthav-desktop/hearthav"
-            | ".local/share/hearthav-desktop/monitor.py"
-            | ".local/share/hearthav-desktop/desktop.py"
     )
 }
 
-/// Pure peer-executable + argv verification for `alerts`, `alerts-v2`, and
-/// `alerts-v3` Unix SEQPACKET peers (QS-1A-Rust). Rejects arbitrary same-UID
-/// shells, `socat`, `/tmp/*`, `~/Downloads/*`, `memfd:*`, and inline Python
-/// `-c`/`-m` invocations.
-pub(super) fn is_verified_alerts_exe(exe_path: &str, cmdline: &[u8], uid: u32) -> bool {
-    if uid == 0 {
-        return true;
+fn parse_strict_cmdline(cmdline: &[u8]) -> Option<Vec<&[u8]>> {
+    if cmdline.is_empty() || cmdline.first() == Some(&0) {
+        return None;
     }
-    if exe_path.is_empty()
-        || exe_path.contains('\0')
-        || exe_path.contains("..")
-        || exe_path.ends_with(" (deleted)")
-        || exe_path.starts_with("/memfd:")
-        || exe_path.starts_with("memfd:")
-    {
-        return false;
+    let trimmed = cmdline.strip_suffix(b"\0").unwrap_or(cmdline);
+    if trimmed.is_empty() {
+        return None;
     }
-    if exe_path == "/usr/bin/hearth-ctl" {
-        return true;
+    let mut tokens = Vec::new();
+    for raw in trimmed.split(|&b| b == 0) {
+        if raw.is_empty() {
+            return None;
+        }
+        tokens.push(raw);
     }
-    if let Some(name) = exe_path.strip_prefix("/usr/lib/hearthav-core/") {
-        return !name.is_empty() && !name.contains('/') && !name.starts_with('.');
-    }
-    if !is_verified_python_launcher(exe_path) {
-        return false;
-    }
-    let mut args = cmdline.split(|&b| b == 0).filter(|s| !s.is_empty());
-    if args.next().is_none() {
-        return false;
-    }
-    for raw in args {
-        let Ok(arg) = std::str::from_utf8(raw) else {
-            return false;
-        };
+    Some(tokens)
+}
+
+fn extract_python_entrypoint(cmdline: &[u8]) -> Option<&str> {
+    let tokens = parse_strict_cmdline(cmdline)?;
+    let args = tokens.get(1..)?;
+    let mut isolated = false;
+    for &raw in args {
+        let arg = std::str::from_utf8(raw).ok()?;
         if let Some(flags) = arg.strip_prefix('-') {
             if flags.is_empty() || flags.starts_with('-') {
-                return false;
+                return None;
             }
             if !flags.bytes().all(|b| {
                 matches!(
@@ -99,18 +66,194 @@ pub(super) fn is_verified_alerts_exe(exe_path: &str, cmdline: &[u8], uid: u32) -
                         | b'u' | b'v'
                 )
             }) {
-                return false;
+                return None;
+            }
+            if flags.bytes().any(|b| b == b'I') {
+                isolated = true;
             }
             continue;
         }
-        return is_anchored_hearthav_entrypoint(arg);
+        if !isolated {
+            return None;
+        }
+        return Some(arg);
+    }
+    None
+}
+
+fn env_has_forbidden_vars(raw: &[u8]) -> bool {
+    for entry in raw.split(|&b| b == 0) {
+        if entry.is_empty() {
+            continue;
+        }
+        let Some(eq) = entry.iter().position(|&b| b == b'=') else {
+            return true;
+        };
+        let Some(key) = entry.get(..eq) else {
+            return true;
+        };
+        if key.starts_with(b"PYTHON") || key.starts_with(b"LD_") {
+            return true;
+        }
     }
     false
 }
 
-/// Live `SO_PEERCRED` peer verifier for desktop alert sockets (`alerts`,
-/// `alerts-v2`, `alerts-v3`). Confirms canonical `/proc/<pid>/exe` inode
-/// ownership and anchored HearthAV entrypoint argv.
+fn is_hearthav_cgroup(raw: &str) -> bool {
+    for line in raw.lines() {
+        let mut parts = line.splitn(3, ':');
+        let _ = parts.next();
+        let _ = parts.next();
+        let Some(cg_path) = parts.next() else {
+            continue;
+        };
+        for seg in cg_path.trim().split('/') {
+            if matches!(
+                seg,
+                "hearthav-desktop.service"
+                    | "hearthav-notify.service"
+                    | "hearthav-bash-inspector.service"
+                    | "hearthav-offline.service"
+                    | "hearthav-guard.service"
+                    | "hearthav-managed.service"
+                    | "hearthav-managed-early.service"
+            ) {
+                return true;
+            }
+            for prefix in [
+                "hearthav-monitor@",
+                "hearthav-verify@",
+                "hearthav-job@",
+                "hearthav-input@",
+                "hearthav-protect@",
+                "hearthav-sensor@",
+                "hearthav-shield@",
+            ] {
+                if let Some(rest) = seg
+                    .strip_prefix(prefix)
+                    .and_then(|s| s.strip_suffix(".service"))
+                {
+                    if !rest.is_empty()
+                        && rest.bytes().all(|b| {
+                            b.is_ascii_alphanumeric()
+                                || matches!(b, b'.' | b'_' | b':' | b'\\' | b'-')
+                        })
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+fn passwd_home_for_uid_in(passwd: &str, uid: u32) -> Option<String> {
+    let target = uid.to_string();
+    for line in passwd.lines() {
+        let mut fields = line.split(':');
+        let (Some(_name), Some(_pw), Some(uid_str), Some(_gid), Some(_gecos), Some(home)) = (
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+        ) else {
+            continue;
+        };
+        if uid_str == target {
+            let trimmed = home.trim_end_matches('/');
+            if trimmed.starts_with('/') && !trimmed.contains('\0') && !trimmed.contains("..") {
+                return Some(trimmed.to_owned());
+            }
+            return None;
+        }
+    }
+    None
+}
+
+fn is_verified_desktop_user_entrypoint(script: &str, uid: u32) -> bool {
+    if Path::new("/usr/lib/hearthav/hearthav").exists() {
+        return false;
+    }
+    let Ok(passwd) = fs::read_to_string("/etc/passwd") else {
+        return false;
+    };
+    let Some(home) = passwd_home_for_uid_in(&passwd, uid) else {
+        return false;
+    };
+    let base = format!("{home}/.local/share/hearthav-desktop");
+    let Some(leaf) = script
+        .strip_prefix(&base)
+        .and_then(|s| s.strip_prefix('/'))
+    else {
+        return false;
+    };
+    if !matches!(leaf, "hearthav" | "monitor.py" | "desktop.py") {
+        return false;
+    }
+    let marker = Path::new(&base).join(".desktop-install");
+    fs::symlink_metadata(&marker).is_ok_and(|m| m.is_file() && m.uid() == uid)
+}
+
+fn is_valid_exe_path(exe_path: &str) -> bool {
+    !(exe_path.is_empty()
+        || exe_path.contains('\0')
+        || exe_path.contains("..")
+        || exe_path.ends_with(" (deleted)")
+        || exe_path.starts_with("/memfd:")
+        || exe_path.starts_with("memfd:"))
+}
+
+fn is_verified_native_exe(exe_path: &str) -> bool {
+    if exe_path == "/usr/bin/hearth-ctl" {
+        return true;
+    }
+    if let Some(name) = exe_path.strip_prefix("/usr/lib/hearthav-core/") {
+        return !name.is_empty() && !name.contains('/') && !name.starts_with('.');
+    }
+    false
+}
+
+/// Pure peer-executable + argv verification for `alerts`, `alerts-v2`,
+/// `alerts-v3`, `apps`, and `wall-cues` Unix SEQPACKET peers (QS-1A-Rust / RC-01).
+/// Rejects arbitrary same-UID shells, `socat`, `/tmp/*`, user-writable desktop
+/// scripts without live marker/cgroup checks, non-isolated Python invocations
+/// (missing `-I`), NUL-padded `argv` rewrites, `memfd:*`, and inline `-c`/`-m`.
+pub(super) fn is_verified_alerts_exe(exe_path: &str, cmdline: &[u8], uid: u32) -> bool {
+    if uid == 0 {
+        return true;
+    }
+    if !is_valid_exe_path(exe_path) {
+        return false;
+    }
+    if is_verified_native_exe(exe_path) {
+        return true;
+    }
+    if !is_verified_python_launcher(exe_path) {
+        return false;
+    }
+    extract_python_entrypoint(cmdline).is_some_and(is_anchored_hearthav_entrypoint)
+}
+
+fn read_proc_bounded(path: &str, limit: u64) -> Option<Vec<u8>> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+        .ok()?;
+    let mut buf = Vec::new();
+    file.take(limit).read_to_end(&mut buf).ok()?;
+    Some(buf)
+}
+
+/// Live `SO_PEERCRED` peer verifier for desktop sockets (`alerts`,
+/// `alerts-v2`, `alerts-v3`, `apps`, `wall-cues`). Confirms canonical
+/// `/proc/<pid>/exe` inode ownership, clean `/proc/<pid>/environ` (no
+/// `PYTHON*`/`LD_*`), strict `-I` NUL-gap-free `cmdline`, and HearthAV systemd
+/// cgroup membership for non-root Python peers.
 pub(super) fn is_verified_alerts_peer(pid: u32, uid: u32) -> bool {
     use std::os::unix::fs::OpenOptionsExt;
     if uid == 0 {
@@ -125,19 +268,16 @@ pub(super) fn is_verified_alerts_peer(pid: u32, uid: u32) -> bool {
     let Some(exe_str) = exe_link.to_str() else {
         return false;
     };
-    let mut cmdline = Vec::new();
-    if let Ok(file) = fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(format!("/proc/{pid}/cmdline"))
-    {
-        if file.take(4096).read_to_end(&mut cmdline).is_err() {
-            return false;
-        }
-    } else {
+    if !is_valid_exe_path(exe_str) {
         return false;
     }
-    if !is_verified_alerts_exe(exe_str, &cmdline, uid) {
+    let Some(cmdline) = read_proc_bounded(&format!("/proc/{pid}/cmdline"), 4096) else {
+        return false;
+    };
+    let Some(environ) = read_proc_bounded(&format!("/proc/{pid}/environ"), 65536) else {
+        return false;
+    };
+    if env_has_forbidden_vars(&environ) {
         return false;
     }
     let Ok(proc_exe) = fs::OpenOptions::new()
@@ -150,11 +290,34 @@ pub(super) fn is_verified_alerts_peer(pid: u32, uid: u32) -> bool {
     let (Ok(proc_st), Ok(host_st)) = (proc_exe.metadata(), fs::metadata(exe_str)) else {
         return false;
     };
-    host_st.uid() == 0
+    if !(host_st.uid() == 0
         && (host_st.mode() & 0o022) == 0
         && host_st.is_file()
         && proc_st.dev() == host_st.dev()
-        && proc_st.ino() == host_st.ino()
+        && proc_st.ino() == host_st.ino())
+    {
+        return false;
+    }
+    if is_verified_native_exe(exe_str) {
+        return is_verified_alerts_exe(exe_str, &cmdline, uid);
+    }
+    if !is_verified_python_launcher(exe_str) {
+        return false;
+    }
+    let Some(cg_bytes) = read_proc_bounded(&format!("/proc/{pid}/cgroup"), 4096) else {
+        return false;
+    };
+    let Ok(cg_text) = std::str::from_utf8(&cg_bytes) else {
+        return false;
+    };
+    if !is_hearthav_cgroup(cg_text) {
+        return false;
+    }
+    if is_verified_alerts_exe(exe_str, &cmdline, uid) {
+        return true;
+    }
+    extract_python_entrypoint(&cmdline)
+        .is_some_and(|script| is_verified_desktop_user_entrypoint(script, uid))
 }
 
 type Row = (u64, String, u32, u64);
@@ -334,7 +497,7 @@ mod tests {
         ));
         assert!(is_verified_alerts_exe(
             "/usr/bin/python3",
-            b"/usr/bin/python3\0/usr/lib/hearthav/hearthav\0monitor\0",
+            b"/usr/bin/python3\0-I\0/usr/lib/hearthav/hearthav\0monitor\0",
             1000
         ));
         assert!(is_verified_alerts_exe(
@@ -344,12 +507,7 @@ mod tests {
         ));
         assert!(is_verified_alerts_exe(
             "/usr/bin/python3.13",
-            b"python3\0/usr/lib/hearthav/desktop.py\0",
-            1000
-        ));
-        assert!(is_verified_alerts_exe(
-            "/usr/bin/python3.12",
-            b"python3\0/home/alice/.local/share/hearthav-desktop/hearthav\0",
+            b"python3\0-IBu\0/usr/lib/hearthav/desktop.py\0",
             1000
         ));
         for (exe, cmd) in [
@@ -363,30 +521,63 @@ mod tests {
             ("/home/alice/Downloads/probe", b"probe\0"),
             (
                 "/memfd:stage (deleted)",
-                b"python3\0/usr/lib/hearthav/monitor.py\0",
+                b"python3\0-I\0/usr/lib/hearthav/monitor.py\0",
             ),
-            ("memfd:evil", b"python3\0/usr/lib/hearthav/monitor.py\0"),
+            ("memfd:evil", b"python3\0-I\0/usr/lib/hearthav/monitor.py\0"),
             (
                 "/usr/bin/python3 (deleted)",
-                b"python3\0/usr/lib/hearthav/monitor.py\0",
+                b"python3\0-I\0/usr/lib/hearthav/monitor.py\0",
+            ),
+            (
+                "/usr/bin/python3",
+                b"/usr/bin/python3\0/usr/lib/hearthav/hearthav\0",
+            ),
+            (
+                "/usr/bin/python3.12",
+                b"python3\0-I\0/home/alice/.local/share/hearthav-desktop/hearthav\0",
+            ),
+            (
+                "/usr/bin/python3",
+                b"/usr/bin/python3\0-I\0/usr/lib/hearthav/monitor.py\0\0\0\0",
+            ),
+            (
+                "/usr/bin/python3",
+                b"/usr/bin/python3\0\0-I\0/usr/lib/hearthav/monitor.py\0",
             ),
             ("/usr/bin/python3", b"python3\0-c\0import socket\0"),
             ("/usr/bin/python3.12", b"python3\0-Ic\0import socket\0"),
             ("/usr/bin/python3.12", b"python3\0-m\0http.server\0"),
-            ("/usr/bin/python3", b"python3\0/tmp/evil.py\0"),
+            ("/usr/bin/python3", b"python3\0-I\0/tmp/evil.py\0"),
             (
                 "/usr/bin/python3",
-                b"python3\0/home/alice/Downloads/monitor.py\0",
+                b"python3\0-I\0/home/alice/Downloads/monitor.py\0",
             ),
-            ("/usr/bin/python3", b"python3\0/home/../etc/passwd\0"),
+            ("/usr/bin/python3", b"python3\0-I\0/home/../etc/passwd\0"),
             (
                 "/usr/bin/python3",
-                b"python3\0--\0/usr/lib/hearthav/monitor.py\0",
+                b"python3\0-I\0--\0/usr/lib/hearthav/monitor.py\0",
             ),
-            ("/usr/bin/python3", b"python3\0"),
+            ("/usr/bin/python3", b"python3\0-I\0"),
             ("/usr/lib/hearthav-core/sub/evil", b"evil\0"),
         ] {
             assert!(!is_verified_alerts_exe(exe, cmd, 1000), "must reject {exe}");
         }
+        assert!(env_has_forbidden_vars(b"HOME=/home/a\0PYTHONPATH=/tmp/x\0"));
+        assert!(env_has_forbidden_vars(b"LD_PRELOAD=/tmp/lib.so\0"));
+        assert!(env_has_forbidden_vars(b"CORRUPT_NO_EQUALS\0"));
+        assert!(!env_has_forbidden_vars(b"HOME=/home/a\0PATH=/usr/bin:/bin\0"));
+        assert!(is_hearthav_cgroup(
+            "0::/system.slice/system-hearthav\\x2dmonitor.slice/hearthav-monitor@alice.service\n"
+        ));
+        assert!(is_hearthav_cgroup(
+            "0::/user.slice/user-1000.slice/user@1000.service/app.slice/hearthav-desktop.service\n"
+        ));
+        assert!(!is_hearthav_cgroup(
+            "0::/user.slice/user-1000.slice/session-2.scope\n"
+        ));
+        assert_eq!(
+            passwd_home_for_uid_in("alice:x:1000:1000:Alice:/home/alice:/bin/bash\n", 1000),
+            Some("/home/alice".to_owned())
+        );
     }
 }

@@ -391,6 +391,138 @@ impl Wall {
         }
     }
 
+    /// Parse and apply a compact (`<= 512 B`) authenticated desktop `wall-cues`
+    /// JSON frame (`wall_egress_scrutiny` | `wall_egress_hold` | `wall_watch_ioc`)
+    /// straight into `HearthWall::Engine` (RC-06 bidirectional Python -> hearthd).
+    pub(super) fn apply_mesh_cue(&mut self, uid: u32, payload: &[u8], now_ns: u64) -> bool {
+        #[derive(serde::Deserialize)]
+        struct WallCueFrame {
+            kind: String,
+            #[serde(default)]
+            pid: u32,
+            #[serde(default)]
+            lineage: u64,
+            #[serde(default)]
+            ioc: String,
+            #[serde(default)]
+            peer_hash: u64,
+            #[serde(default)]
+            ttl_s: u64,
+        }
+
+        if payload.is_empty() || payload.len() > 512 || !hearth_abi::is_user_uid(uid) {
+            return false;
+        }
+        let Ok(frame) = serde_json::from_slice::<WallCueFrame>(payload) else {
+            return false;
+        };
+        let Some(engine) = &mut self.engine else {
+            return false;
+        };
+        let kind = frame.kind.strip_prefix("cue.").unwrap_or(&frame.kind);
+        let ttl_ns = |default_s: u64| {
+            let secs = if frame.ttl_s == 0 {
+                default_s
+            } else {
+                frame.ttl_s.clamp(1, 600)
+            };
+            secs.saturating_mul(SECOND)
+        };
+        match kind {
+            "wall_egress_scrutiny" => {
+                if (frame.pid == 0 && frame.lineage == 0) || frame.pid > i32::MAX as u32 {
+                    return false;
+                }
+                engine.apply_mesh_scrutiny_ttl(
+                    uid,
+                    frame.pid,
+                    frame.lineage,
+                    now_ns,
+                    ttl_ns(120),
+                );
+                true
+            }
+            "wall_egress_hold" => {
+                if (frame.pid == 0 && frame.lineage == 0) || frame.pid > i32::MAX as u32 {
+                    return false;
+                }
+                engine.apply_mesh_egress_hold_ttl(
+                    uid,
+                    frame.pid,
+                    frame.lineage,
+                    now_ns,
+                    ttl_ns(120),
+                );
+                true
+            }
+            "wall_watch_ioc" => {
+                let ttl = ttl_ns(300);
+                let ioc = frame.ioc.trim();
+                if ioc.len() > 256 || !ioc.bytes().all(|b| b.is_ascii_graphic()) {
+                    return false;
+                }
+                let mut applied = false;
+                if !ioc.is_empty() {
+                    if let Ok(sa) = ioc.parse::<std::net::SocketAddr>() {
+                        engine.apply_mesh_watch_ioc_ttl(
+                            hearth_wall::watch_ioc_key(sa.ip(), sa.port()),
+                            now_ns,
+                            ttl,
+                        );
+                        engine.apply_mesh_watch_ioc_ttl(
+                            hearth_wall::watch_ioc_ip_key(sa.ip()),
+                            now_ns,
+                            ttl,
+                        );
+                        applied = true;
+                    } else if let Ok(ip) = ioc.parse::<std::net::IpAddr>() {
+                        engine.apply_mesh_watch_ioc_ttl(
+                            hearth_wall::watch_ioc_ip_key(ip),
+                            now_ns,
+                            ttl,
+                        );
+                        applied = true;
+                    } else if let Some(hex) =
+                        ioc.strip_prefix("0x").or_else(|| ioc.strip_prefix("0X"))
+                    {
+                        if let Ok(val) = u64::from_str_radix(hex, 16) {
+                            if val != 0 {
+                                engine.apply_mesh_watch_ioc_ttl(val, now_ns, ttl);
+                                applied = true;
+                            }
+                        }
+                    } else if let Ok(val) = ioc.parse::<u64>() {
+                        if val != 0 {
+                            engine.apply_mesh_watch_ioc_ttl(val, now_ns, ttl);
+                            applied = true;
+                        }
+                    }
+                    if !applied {
+                        let key = hearth_wall::watch_ioc_str_key(ioc);
+                        if key != 0 {
+                            engine.apply_mesh_watch_ioc_ttl(key, now_ns, ttl);
+                            applied = true;
+                        }
+                    }
+                }
+                if frame.peer_hash != 0 {
+                    engine.apply_mesh_watch_ioc_ttl(frame.peer_hash, now_ns, ttl);
+                    applied = true;
+                }
+                applied
+            }
+            _ => false,
+        }
+    }
+
+    pub(super) fn telemetry_flood_attributed(&mut self, uid: u32, lineage: u64, now_ns: u64) {
+        if let Some(engine) = &mut self.engine {
+            engine.telemetry_flood_attributed(uid, lineage, now_ns);
+        }
+    }
+
+    #[cfg(test)]
+    #[allow(dead_code)]
     pub(super) fn record_saturation(&mut self, uid: u32, lineage: u64, now_ns: u64) {
         if let Some(engine) = &mut self.engine {
             engine.record_saturation(uid, lineage, now_ns);

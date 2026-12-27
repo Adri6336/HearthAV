@@ -49,7 +49,7 @@ impl Config {
             let (uid_field, rest) = line.split_once(' ').ok_or("expected gate account")?;
             let uid: u32 = uid_field.parse()?;
             if uid_field != uid.to_string()
-                || !(1000..60000).contains(&uid)
+                || !hearth_abi::is_user_uid(uid)
                 || !enrolled.contains(&uid)
             {
                 return Err("gate requires an explicitly enrolled desktop account".into());
