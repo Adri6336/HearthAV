@@ -129,3 +129,13 @@ class SourceBundle(unittest.TestCase):
             for name in ("setup_platform.py", "setup_selfprotect.py", "installer_tui_term.py"):
                 self.assertNotIn(name, portable.sources())
                 self.assertEqual(bundle.read(name), _paths.source_path(name).read_bytes())
+
+    def test_quiet_shield_v1_artifacts_ship_in_all_layouts(self):
+        import runpy
+        inventory = runpy.run_path(str(ROOT / "packaging/release-sign.py"))["inventory"]()
+        self.assertIn("HearthAV/system/90-hearthav-quiet-shield.conf", inventory)
+        with zipfile.ZipFile(self.bundle) as bundle:
+            for name in ("system/90-hearthav-quiet-shield.conf", "deception_decoys.py", "hearth_immune_ipc.py"):
+                self.assertEqual(guard.SOURCES[f"{guard.LIB}/{Path(name).name}"], name)
+                self.assertIn(name, portable.sources())
+                self.assertEqual(bundle.read(name), portable.source_path(name).read_bytes())

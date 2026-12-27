@@ -3271,7 +3271,10 @@ RCPTEOF
                                /var/lib/hearthav-rescue /var/lib/hearthav-guard \
                                /var/lib/private/hearthav-guard \
                                /var/lib/hearthav-removed-* /run/hearthd /run/hearthav-offline
-                        rm -f /etc/sysctl.d/90-hearthav-quiet-shield.conf
+                        if [ -f /etc/sysctl.d/90-hearthav-quiet-shield.conf ] && [ ! -L /etc/sysctl.d/90-hearthav-quiet-shield.conf ] &&
+                           grep -q -e \"^# Managed by HearthAV Quiet Shield\" -e \"^# HearthAV Quiet Shield (Phase 1)\" /etc/sysctl.d/90-hearthav-quiet-shield.conf 2>/dev/null; then
+                            rm -f -- /etc/sysctl.d/90-hearthav-quiet-shield.conf
+                        fi
                         rm -f \"/var/lib/hearthav-installer-seal/uid-\$1.sha256\"
                         rem_seals=(/var/lib/hearthav-installer-seal/uid-*.sha256)
                         if [ \"\${#rem_seals[@]}\" -eq 0 ]; then

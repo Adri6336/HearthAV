@@ -2965,7 +2965,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 137,
+      "loc": 141,
       "long_functions": [],
       "name": "check-source",
       "path": "HearthAV/packaging/check-source.py",
@@ -6767,7 +6767,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 105,
+      "loc": 106,
       "long_functions": [],
       "name": "release-sign",
       "path": "HearthAV/packaging/release-sign.py",
@@ -6783,7 +6783,8 @@
       ],
       "summary": "Sign or verify this release's SHA256SUMS using OpenSSL 3 and an independent public-key pin.",
       "tests": [
-        "tests/scanning/test_scan_files.py"
+        "tests/scanning/test_scan_files.py",
+        "tests/setup/test_source_bundle.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": true
@@ -17308,6 +17309,11 @@
           "kind": "subprocess",
           "line": 68,
           "target": "packaging/build-setup.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 135,
+          "target": "packaging/release-sign.py"
         }
       ],
       "role": "test"
