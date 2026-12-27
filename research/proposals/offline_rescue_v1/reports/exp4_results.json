@@ -1,0 +1,116 @@
+{
+  "experiment": "exp4_io_scheduling_and_memory_budget",
+  "corpus": {
+    "directories": [
+      "/etc",
+      "/usr/bin",
+      "/usr/share/doc"
+    ],
+    "files_collected": 3500,
+    "tier_a_critical_files": 82,
+    "total_logical_mib": 172.88,
+    "unique_sha256_count": 3447,
+    "duplicate_content_files": 53,
+    "content_dedup_bytes_saved_pct": 2.31,
+    "note": "Host NVMe page cache is partially warm; inode-ordering gains are larger on cold HDD/SATA/USB media."
+  },
+  "strategies": {
+    "IO0_dir_order_naive": {
+      "elapsed_s": 0.542,
+      "bytes_read_mib": 172.88,
+      "throughput_mib_s": 318.96,
+      "files_per_s": 6457.4,
+      "time_to_tier_a_complete_ms": 218.4
+    },
+    "IO1_inode_sorted_dedup_fadvise": {
+      "elapsed_s": 0.2011,
+      "files_read": 3494,
+      "hardlinks_skipped": 6,
+      "bytes_read_mib": 169.0,
+      "throughput_mib_s": 840.22,
+      "files_per_s": 17371.3,
+      "time_to_tier_a_complete_ms": 201.07
+    },
+    "IO2_tier_prioritized_dedup_fadvise": {
+      "elapsed_s": 0.7327,
+      "files_read": 3494,
+      "bytes_read_mib": 169.0,
+      "throughput_mib_s": 230.66,
+      "files_per_s": 4768.9,
+      "time_to_tier_a_complete_ms": 20.46,
+      "tier_a_speedup_vs_io0": 10.67
+    }
+  },
+  "page_cache_eviction_mincore": {
+    "file_size_mib": 4.0,
+    "total_pages": 1024,
+    "resident_pages_before": 1024,
+    "resident_pages_after_dontneed": 0,
+    "evicted_pct": 100.0,
+    "mincore_rc": [
+      0,
+      0
+    ]
+  },
+  "ram_budget_reference_from_exp2": [
+    {
+      "ram_gib": 4,
+      "m0_eager_workers": 1,
+      "m0_clamav_rss_mib": 968.0,
+      "m0_total_est_mib": 2760.0,
+      "m0_headroom_mib": 1336.0,
+      "m1_forensic_phase_rss_mib": 2112.0,
+      "m1_lazy_clamav_workers": 1,
+      "m1_peak_rss_mib": 2760.0,
+      "m1_headroom_mib": 1336.0,
+      "ram_saved_mib": 0.0,
+      "eager_oom_risk": false
+    },
+    {
+      "ram_gib": 8,
+      "m0_eager_workers": 2,
+      "m0_clamav_rss_mib": 1936.1,
+      "m0_total_est_mib": 3728.1,
+      "m0_headroom_mib": 4463.9,
+      "m1_forensic_phase_rss_mib": 2112.0,
+      "m1_lazy_clamav_workers": 1,
+      "m1_peak_rss_mib": 2760.0,
+      "m1_headroom_mib": 5432.0,
+      "ram_saved_mib": 968.1,
+      "eager_oom_risk": false
+    },
+    {
+      "ram_gib": 16,
+      "m0_eager_workers": 6,
+      "m0_clamav_rss_mib": 5808.2,
+      "m0_total_est_mib": 7600.2,
+      "m0_headroom_mib": 8783.8,
+      "m1_forensic_phase_rss_mib": 2112.0,
+      "m1_lazy_clamav_workers": 2,
+      "m1_peak_rss_mib": 3728.1,
+      "m1_headroom_mib": 12655.9,
+      "ram_saved_mib": 3872.1,
+      "eager_oom_risk": false
+    },
+    {
+      "ram_gib": 32,
+      "m0_eager_workers": 6,
+      "m0_clamav_rss_mib": 5808.2,
+      "m0_total_est_mib": 7600.2,
+      "m0_headroom_mib": 25167.8,
+      "m1_forensic_phase_rss_mib": 2112.0,
+      "m1_lazy_clamav_workers": 2,
+      "m1_peak_rss_mib": 3728.1,
+      "m1_headroom_mib": 29039.9,
+      "ram_saved_mib": 3872.1,
+      "eager_oom_risk": false
+    }
+  ],
+  "hypothesis_eval": {
+    "id": "H7",
+    "statement": "Tier-prioritized inode-sorted traversal + POSIX_FADV_DONTNEED finishes Tier-A critical paths >= 2x faster than naive walk and evicts >= 90% of read pages from RAM cache.",
+    "threshold": "tier_a_speedup >= 2.0x AND evicted_pct >= 90.0%",
+    "measured": "tier_a_speedup=10.67x, evicted_pct=100.0%, content_dedup_saved=2.31%",
+    "verdict": "ACCEPTED"
+  }
+}

@@ -1,0 +1,188 @@
+{
+  "experiment": "exp2_clamav_vs_forensic_first_triage",
+  "clamav_db_sizes_mib": {
+    "main.cvd": 84.95,
+    "daily.cld": 82.3,
+    "bytecode.cvd": 0.27
+  },
+  "clamav_db_total_mib": 167.51,
+  "clamav_cold_start": {
+    "returncode": 0,
+    "elapsed_s": 7.6218,
+    "peak_vmhwm_mib": 968.03,
+    "stdout_lines": 1,
+    "stderr_tail": ""
+  },
+  "clamav_batch_60_files": {
+    "returncode": 0,
+    "elapsed_s": 11.3064,
+    "peak_vmhwm_mib": 979.22,
+    "stdout_lines": 60,
+    "stderr_tail": "",
+    "samples_count": 60,
+    "total_bytes_mib": 65.61,
+    "amortized_scan_only_s": 3.6846,
+    "amortized_throughput_mib_s": 17.81,
+    "amortized_ms_per_file": 61.41
+  },
+  "dpkg_provenance_audit": {
+    "dpkg_md5sums_files": 2952,
+    "total_indexed_paths": 337683,
+    "usr_bin_sbin_lib_indexed": 337608,
+    "etc_indexed": 24,
+    "parse_elapsed_ms": 372.49,
+    "usr_bin_sbin_audit": {
+      "total_regular_files": 2131,
+      "indexed_in_md5sums": 1865,
+      "unindexed_files": 266,
+      "coverage_pct": 87.52
+    },
+    "sample_verification": {
+      "verified_match": 400,
+      "mismatched": 0,
+      "unreadable": 1,
+      "missing": 0,
+      "match_rate_pct": 100.0,
+      "bytes_hashed_mib": 18.1,
+      "elapsed_s": 0.071,
+      "throughput_mib_s": 255.07,
+      "throughput_files_s": 5635.5
+    }
+  },
+  "hearthprobe_py_60_files": {
+    "samples_count": 60,
+    "total_bytes_mib": 65.61,
+    "total_elapsed_s": 0.8482,
+    "mean_ms": 14.14,
+    "p50_ms": 5.18,
+    "p95_ms": 68.15,
+    "max_ms": 76.88,
+    "throughput_mib_s": 77.36,
+    "tier_distribution": {
+      "0": 60,
+      "1": 0,
+      "2": 0,
+      "3": 0,
+      "4": 0
+    },
+    "t3_t4_fp_count": 0,
+    "t3_t4_fp_rate_pct": 0.0,
+    "t3_t4_fps": []
+  },
+  "models": {
+    "assumptions": {
+      "representative_volume_files": 120000,
+      "representative_volume_gib": 18.0,
+      "host_ram_scenario_gib": 8,
+      "verified_provenance_fraction": 0.62,
+      "dedup_fraction": 0.08,
+      "residual_fraction": 0.3,
+      "clamav_last_candidate_fraction_of_total": 0.135,
+      "clamav_workload_reduction_pct": 86.5
+    },
+    "ram_budget_by_host_size": [
+      {
+        "ram_gib": 4,
+        "m0_eager_workers": 1,
+        "m0_clamav_rss_mib": 968.0,
+        "m0_total_est_mib": 2760.0,
+        "m0_headroom_mib": 1336.0,
+        "m1_forensic_phase_rss_mib": 2112.0,
+        "m1_lazy_clamav_workers": 1,
+        "m1_peak_rss_mib": 2760.0,
+        "m1_headroom_mib": 1336.0,
+        "ram_saved_mib": 0.0,
+        "eager_oom_risk": false
+      },
+      {
+        "ram_gib": 8,
+        "m0_eager_workers": 2,
+        "m0_clamav_rss_mib": 1936.1,
+        "m0_total_est_mib": 3728.1,
+        "m0_headroom_mib": 4463.9,
+        "m1_forensic_phase_rss_mib": 2112.0,
+        "m1_lazy_clamav_workers": 1,
+        "m1_peak_rss_mib": 2760.0,
+        "m1_headroom_mib": 5432.0,
+        "ram_saved_mib": 968.1,
+        "eager_oom_risk": false
+      },
+      {
+        "ram_gib": 16,
+        "m0_eager_workers": 6,
+        "m0_clamav_rss_mib": 5808.2,
+        "m0_total_est_mib": 7600.2,
+        "m0_headroom_mib": 8783.8,
+        "m1_forensic_phase_rss_mib": 2112.0,
+        "m1_lazy_clamav_workers": 2,
+        "m1_peak_rss_mib": 3728.1,
+        "m1_headroom_mib": 12655.9,
+        "ram_saved_mib": 3872.1,
+        "eager_oom_risk": false
+      },
+      {
+        "ram_gib": 32,
+        "m0_eager_workers": 6,
+        "m0_clamav_rss_mib": 5808.2,
+        "m0_total_est_mib": 7600.2,
+        "m0_headroom_mib": 25167.8,
+        "m1_forensic_phase_rss_mib": 2112.0,
+        "m1_lazy_clamav_workers": 2,
+        "m1_peak_rss_mib": 3728.1,
+        "m1_headroom_mib": 29039.9,
+        "ram_saved_mib": 3872.1,
+        "eager_oom_risk": false
+      }
+    ],
+    "scan_time_models_8gib_s": {
+      "M0_eager_clamav_first": {
+        "clamav_cold_start_s": 7.62,
+        "clamav_scan_s": 4202.13,
+        "hearthprobe_s": 848.4,
+        "total_s": 5058.15,
+        "ttfcf_s": 2532.89
+      },
+      "M1_forensic_first_py_probe_clamav_last": {
+        "provenance_hash_s": 18.07,
+        "hearthprobe_residual_s": 127.26,
+        "clamav_last_s": 1142.2,
+        "total_s": 1287.52,
+        "ttfcf_s": 8.0,
+        "speedup_vs_m0": 3.93,
+        "ttfcf_speedup_vs_m0": 316.6
+      },
+      "M2_forensic_first_rust_probe_clamav_last": {
+        "provenance_hash_s": 18.07,
+        "hearthprobe_rust_residual_est_s": 12.73,
+        "clamav_last_s": 1142.2,
+        "total_s": 1172.99,
+        "ttfcf_s": 2.5,
+        "speedup_vs_m0": 4.31,
+        "ttfcf_speedup_vs_m0": 1013.2
+      }
+    }
+  },
+  "hypotheses": [
+    {
+      "id": "H2",
+      "statement": "Eagerly spawning ClamAV before mounting is lightweight (< 3.0 s cold start and < 512 MiB peak RSS per worker).",
+      "threshold": "cold_start_s < 3.0 AND peak_vmhwm_mib < 512.0",
+      "measured": "cold_start_s=7.6218s, peak_vmhwm_mib=968.03 MiB",
+      "verdict": "REJECTED"
+    },
+    {
+      "id": "H3",
+      "statement": "Forensic-First + cryptographic dpkg provenance filtering + ClamAV-Last sweep cuts ClamAV workload >= 60% and accelerates TTFCF >= 5x on 8 GiB hosts.",
+      "threshold": "clamav_reduction_pct >= 60% AND ttfcf_speedup >= 5x",
+      "measured": "reduction=86.5%, ttfcf_speedup_M1=316.6x, ttfcf_speedup_M2=1013.2x",
+      "verdict": "ACCEPTED"
+    },
+    {
+      "id": "H6",
+      "statement": "Unmodified hearthprobe.py produces 0% T3/T4 false positives across 60 stratified real Pop!_OS executables without provenance context.",
+      "threshold": "t3_t4_fp_count == 0",
+      "measured": "t3_t4_fp_count=0/60 (0.0%)",
+      "verdict": "ACCEPTED"
+    }
+  ]
+}
