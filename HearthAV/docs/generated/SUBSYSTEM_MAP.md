@@ -102,14 +102,14 @@ flowchart LR
 | [`notify.py`](../../src/desktop_ui/notify.py) | 924 | 4 | 4 | `FFI` `subproc` | 28 | Desktop relay. Independent of scanner modules and its decision API. |
 | [`offline_ui.py`](../../src/desktop_ui/offline_ui.py) | 911 | 2 | 3 | `subproc` | 4 | Unprivileged offline Rescue controls and report viewer. All scans run outside GTK. |
 | [`setup_apt.py`](../../src/setup/setup_apt.py) | 145 | 2 | 0 | `subproc` | 1 | Select a distribution-only APT command for the source and bundled installers. |
-| [`setup_bootloader.py`](../../src/setup/setup_bootloader.py) | 662 | 1 | 1 | — | 1 | GRUB, kernel-cmdline BPF LSM configuration, HearthWall mode checks, and user autostart cleanup. |
-| [`setup_core.py`](../../src/setup/setup_core.py) | 1338 | 4 | 0 | `subproc` | 7 | One isolated administrator transaction for the desktop edition of the unified core. |
+| [`setup_bootloader.py`](../../src/setup/setup_bootloader.py) | 664 | 1 | 1 | — | 1 | GRUB, kernel-cmdline BPF LSM configuration, HearthWall mode checks, and user autostart cleanup. |
+| [`setup_core.py`](../../src/setup/setup_core.py) | 1371 | 4 | 0 | `subproc` | 7 | One isolated administrator transaction for the desktop edition of the unified core. |
 | [`setup_deb.py`](../../src/setup/setup_deb.py) | 550 | 1 | 2 | `subproc` | 0 | Strict bounded .deb archive verification and offline/Rescue package staging helpers. |
-| [`setup_desktop.py`](../../src/setup/setup_desktop.py) | 1998 | 1 | 20 | `subproc` | 16 | Install, update or remove HearthAV for your desktop account. |
-| [`setup_plan.py`](../../src/setup/setup_plan.py) | 769 | 2 | 12 | `subproc` | 1 | Installer option models, distro/package planning, progress Guide, and completion summaries. |
+| [`setup_desktop.py`](../../src/setup/setup_desktop.py) | 1999 | 1 | 20 | `subproc` | 17 | Install, update or remove HearthAV for your desktop account. |
+| [`setup_plan.py`](../../src/setup/setup_plan.py) | 772 | 2 | 12 | `subproc` | 1 | Installer option models, distro/package planning, progress Guide, and completion summaries. |
 | [`setup_platform.py`](../../src/setup/setup_platform.py) | 555 | 3 | 0 | `subproc` | 1 | Universal Linux distro/bootloader/privilege matrix and battery-aware build governor. |
 | [`setup_rollback.py`](../../src/setup/setup_rollback.py) | 137 | 2 | 1 | `subproc` | 1 | Compensating actions for the source and desktop installers. Run as the desktop user. |
-| [`setup_selfprotect.py`](../../src/setup/setup_selfprotect.py) | 1522 | 0 | 0 | — | 1 | Progressive P0-P5 self-protection ratchet, anti-APT disarm auth, crash-safe fsync commits & zero-orphan receipts. |
+| [`setup_selfprotect.py`](../../src/setup/setup_selfprotect.py) | 1553 | 0 | 0 | — | 1 | Progressive P0-P5 self-protection ratchet, anti-APT disarm auth, crash-safe fsync commits & zero-orphan receipts. |
 | [`setup_ui.py`](../../src/setup/setup_ui.py) | 547 | 1 | 3 | — | 4 | Desktop setup. GTK stays on the main thread, including during downloads. |
 | [`steam.py`](../../src/desktop_ui/steam.py) | 182 | 2 | 0 | `subproc` | 4 | SteamOS desktop launcher. Only the separate updater runs with networking. |
 | [`voices.py`](../../src/desktop_ui/voices.py) | 259 | 11 | 0 | `subproc` | 3 | Desktop and setup audio. No audio dependencies in the scanner. |

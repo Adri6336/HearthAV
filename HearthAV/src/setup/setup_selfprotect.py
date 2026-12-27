@@ -698,10 +698,27 @@ def authorize_destructive_lifecycle(
     return LifecycleAuthDecision(False, "tty-confirm", "Uninstall cancelled by user.")
 
 
+_BOOT_ID_PATH = Path("/proc/sys/kernel/random/boot_id")
+_BOOT_ID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+def _current_boot_id(boot_id_path: Path = _BOOT_ID_PATH) -> str:
+    """Read and validate the current kernel boot UUID (/proc/sys/kernel/random/boot_id) to block cross-reboot replay (RC-60)."""
+    fd = os.open(boot_id_path, _OPEN_RO)
+    try:
+        raw = os.read(fd, 64).decode("ascii", errors="strict").strip().lower()
+    finally:
+        os.close(fd)
+    if not _BOOT_ID_RE.fullmatch(raw):
+        raise ValueError("Invalid kernel boot_id")
+    return raw
+
+
 def _lease_canonical(lease: dict[str, Any]) -> bytes:
     fields = {
         "uid": lease["uid"],
         "action": lease["action"],
+        "boot_id": lease["boot_id"],
         "issued_boot_ns": lease["issued_boot_ns"],
         "expires_boot_ns": lease["expires_boot_ns"],
         "nonce": lease["nonce"],
@@ -716,8 +733,9 @@ def issue_maintenance_lease(
     now_boot_ns: int,
     ttl_s: int,
     secret_key: bytes,
+    boot_id: str | None = None,
 ) -> dict[str, Any]:
-    """Issue an HMAC-SHA256 signed CLOCK_BOOTTIME maintenance lease (<= 120s, strict types)."""
+    """Issue a boot_id-bound HMAC-SHA256 CLOCK_BOOTTIME maintenance lease (<= 120s, strict types)."""
     if action not in ("update", "uninstall", "purge"):
         raise ValueError("Unsupported maintenance lease action")
     if not (_is_strict_int(uid) and 0 <= uid <= 65534):
@@ -728,9 +746,13 @@ def issue_maintenance_lease(
         raise ValueError("Invalid CLOCK_BOOTTIME value")
     if not isinstance(secret_key, (bytes, bytearray)) or len(secret_key) < 16:
         raise ValueError("Invalid lease secret key")
+    bid = _current_boot_id() if boot_id is None else boot_id
+    if not isinstance(bid, str) or not _BOOT_ID_RE.fullmatch(bid):
+        raise ValueError("Invalid lease boot_id")
     lease: dict[str, Any] = {
         "uid": uid,
         "action": action,
+        "boot_id": bid,
         "issued_boot_ns": now_boot_ns,
         "expires_boot_ns": now_boot_ns + ttl_s * 1_000_000_000,
         "nonce": secrets.token_hex(16),
@@ -747,8 +769,9 @@ def validate_maintenance_lease(
     now_boot_ns: int,
     secret_key: bytes,
     consumed_nonces: set[str] | None = None,
+    current_boot_id: str | None = None,
 ) -> bool:
-    """Validate CLOCK_BOOTTIME maintenance lease fail-closed against type confusion, overflow, skew, and replay."""
+    """Validate boot_id-bound CLOCK_BOOTTIME maintenance lease fail-closed against cross-reboot & same-boot replay."""
     try:
         if not isinstance(lease, dict) or not isinstance(secret_key, (bytes, bytearray)) or len(secret_key) < 16:
             return False
@@ -756,8 +779,12 @@ def validate_maintenance_lease(
             return False
         if not (_is_strict_int(now_boot_ns) and now_boot_ns >= 0):
             return False
+        expected_bid = _current_boot_id() if current_boot_id is None else current_boot_id
+        if not isinstance(expected_bid, str) or not _BOOT_ID_RE.fullmatch(expected_bid):
+            return False
         l_uid = lease["uid"]
         l_action = lease["action"]
+        l_bid = lease.get("boot_id", "")
         issued = lease["issued_boot_ns"]
         expires = lease["expires_boot_ns"]
         nonce = lease["nonce"]
@@ -765,6 +792,8 @@ def validate_maintenance_lease(
         if not (_is_strict_int(l_uid) and _is_strict_int(issued) and _is_strict_int(expires)):
             return False
         if l_uid != uid or not isinstance(l_action, str) or l_action != action:
+            return False
+        if not isinstance(l_bid, str) or not _BOOT_ID_RE.fullmatch(l_bid) or not hmac.compare_digest(l_bid, expected_bid):
             return False
         if not isinstance(nonce, str) or not _NONCE_RE.fullmatch(nonce):
             return False
@@ -782,7 +811,7 @@ def validate_maintenance_lease(
         if consumed_nonces is not None:
             consumed_nonces.add(nonce)
         return True
-    except (KeyError, TypeError, ValueError, OverflowError):
+    except (KeyError, TypeError, ValueError, OverflowError, OSError):
         return False
 
 
@@ -798,6 +827,7 @@ def consume_maintenance_lease_locked(
     nonce_store_path: Path,
     now_boot_ns: int | None = None,
     expected_store_uid: int | None = None,
+    current_boot_id: str | None = None,
 ) -> bool:
     """Validate and single-use consume a lease under an exclusive flock with expiry-only pruning."""
     now_ns = time.clock_gettime_ns(time.CLOCK_BOOTTIME) if now_boot_ns is None else now_boot_ns
@@ -853,6 +883,7 @@ def consume_maintenance_lease_locked(
             now_boot_ns=now_ns,
             secret_key=secret_key,
             consumed_nonces=consumed,
+            current_boot_id=current_boot_id,
         ):
             return False
         active[lease["nonce"]] = int(lease["expires_boot_ns"])

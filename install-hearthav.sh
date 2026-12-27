@@ -1367,13 +1367,21 @@ issue_installer_maintenance_lease() {
         # and ZERO root sys.path imports from user-writable $HEARTH_DIR (RC-51).
         local lease_json
         lease_json=$(run_as_root "$PY_BIN" -IBS - "$action" "$(id -u)" "$SEAL_DIR/lease.key" <<'PYEOF'
-import hashlib, hmac, json, os, pathlib, secrets, stat, sys, time
+import hashlib, hmac, json, os, pathlib, re, secrets, stat, sys, time
 action = sys.argv[1]
 target_uid = int(sys.argv[2])
 key_path = pathlib.Path(sys.argv[3])
+open_ro = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
 if os.geteuid() != 0 or action not in ("update", "uninstall", "purge") or not (0 <= target_uid <= 65534):
     raise SystemExit(1)
-kfd = os.open(key_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+bfd = os.open("/proc/sys/kernel/random/boot_id", open_ro)
+try:
+    boot_id = os.read(bfd, 64).decode("ascii", errors="strict").strip().lower()
+finally:
+    os.close(bfd)
+if not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", boot_id):
+    raise SystemExit(1)
+kfd = os.open(key_path, open_ro)
 try:
     kst = os.fstat(kfd)
     if not stat.S_ISREG(kst.st_mode) or kst.st_uid != 0 or (kst.st_mode & 0o077) != 0 or not (16 <= kst.st_size <= 4096):
@@ -1387,6 +1395,7 @@ now_ns = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
 body = {
     "uid": target_uid,
     "action": action,
+    "boot_id": boot_id,
     "issued_boot_ns": now_ns,
     "expires_boot_ns": now_ns + 120 * 1_000_000_000,
     "nonce": secrets.token_hex(16),
@@ -1443,6 +1452,13 @@ max_ttl = 120 * 1_000_000_000
 if os.geteuid() != 0:
     raise SystemExit(1)
 try:
+    bfd = os.open("/proc/sys/kernel/random/boot_id", open_ro)
+    try:
+        current_boot_id = os.read(bfd, 64).decode("ascii", errors="strict").strip().lower()
+    finally:
+        os.close(bfd)
+    if not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", current_boot_id):
+        raise SystemExit(1)
     kfd = os.open(key_path, open_ro)
     try:
         kst = os.fstat(kfd)
@@ -1466,12 +1482,15 @@ if not isinstance(lease, dict):
     raise SystemExit(1)
 l_uid = lease.get("uid")
 l_act = lease.get("action")
+l_bid = lease.get("boot_id")
 issued = lease.get("issued_boot_ns")
 expires = lease.get("expires_boot_ns")
 nonce = lease.get("nonce")
 mac = lease.get("mac")
 if (
     type(l_uid) is not int or l_uid != target_uid or l_act != action
+    or not isinstance(l_bid, str) or not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", l_bid)
+    or not hmac.compare_digest(l_bid.encode("ascii"), current_boot_id.encode("ascii"))
     or type(issued) is not int or type(expires) is not int
     or not isinstance(nonce, str) or not re.fullmatch(r"[0-9a-f]{32}", nonce)
     or not isinstance(mac, str) or not re.fullmatch(r"[0-9a-f]{64}", mac)
@@ -1482,7 +1501,7 @@ now_ns = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
 if now_ns < issued or now_ns >= expires:
     raise SystemExit(1)
 canonical = json.dumps(
-    {"uid": l_uid, "action": l_act, "issued_boot_ns": issued, "expires_boot_ns": expires, "nonce": nonce},
+    {"uid": l_uid, "action": l_act, "boot_id": l_bid, "issued_boot_ns": issued, "expires_boot_ns": expires, "nonce": nonce},
     sort_keys=True, separators=(",", ":"),
 ).encode("ascii")
 expected = hmac.new(key, canonical, hashlib.sha256).hexdigest()

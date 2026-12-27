@@ -404,14 +404,17 @@ def _authorization(guide):
 
 
 _MINT_LEASE_PY = (
-    "import hashlib,hmac,json,os,secrets,stat,sys,time;"
+    "import hashlib,hmac,json,os,re,secrets,stat,sys,time;"
     "act,uid=sys.argv[1],int(sys.argv[2]);"
-    "fd=os.open('/var/lib/hearthav-installer-seal/lease.key',os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC);"
+    "o=os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC;"
+    "bfd=os.open('/proc/sys/kernel/random/boot_id',o);bid=os.read(bfd,64).decode('ascii').strip().lower();os.close(bfd);"
+    "assert re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}',bid);"
+    "fd=os.open('/var/lib/hearthav-installer-seal/lease.key',o);"
     "st=os.fstat(fd);"
     "assert stat.S_ISREG(st.st_mode) and st.st_uid==0 and (st.st_mode&0o077)==0 and 16<=st.st_size<=4096;"
     "key=os.read(fd,st.st_size+1);os.close(fd);assert len(key)==st.st_size;"
     "now=time.clock_gettime_ns(time.CLOCK_BOOTTIME);"
-    "body={'uid':uid,'action':act,'issued_boot_ns':now,'expires_boot_ns':now+120*10**9,'nonce':secrets.token_hex(16)};"
+    "body={'uid':uid,'action':act,'boot_id':bid,'issued_boot_ns':now,'expires_boot_ns':now+120*10**9,'nonce':secrets.token_hex(16)};"
     "raw=json.dumps(body,sort_keys=True,separators=(',',':')).encode('ascii');"
     "body['mac']=hmac.new(key,raw,hashlib.sha256).hexdigest();"
     "print(json.dumps(body,sort_keys=True))"

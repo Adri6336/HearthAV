@@ -1040,6 +1040,94 @@ class TestHearthSetupTerminalAndPlatform(unittest.TestCase):
                     )
                 )
 
+    def test_h16_law5g_redteam_regressions_rc60_to_rc62(self):
+        """Permanent regression coverage for Round 8 Law 5g audit findings RC-60..RC-62."""
+        import shlex
+        import subprocess
+        import time
+        from unittest import mock
+        import setup_bootloader
+        import setup_core
+        import setup_desktop
+        import setup_plan
+
+        # RC-60: boot_id UUID bound into every lease canonical payload & HMAC, blocking cross-reboot replay.
+        boot1 = "11111111-2222-4333-8444-555555555555"
+        boot2 = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+        key = b"B" * 32
+        now_ns = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+        lease = sp.issue_maintenance_lease(
+            uid=os.getuid(), action="update", now_boot_ns=now_ns, ttl_s=60, secret_key=key, boot_id=boot1
+        )
+        self.assertEqual(lease["boot_id"], boot1)
+        self.assertTrue(
+            sp.validate_maintenance_lease(
+                lease, uid=os.getuid(), action="update", now_boot_ns=now_ns, secret_key=key, current_boot_id=boot1
+            )
+        )
+        self.assertFalse(
+            sp.validate_maintenance_lease(
+                lease, uid=os.getuid(), action="update", now_boot_ns=now_ns, secret_key=key, current_boot_id=boot2
+            )
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            kp = tdir / "lease.key"
+            kp.write_bytes(key)
+            kp.chmod(0o600)
+            lp = tdir / "upd.lease"
+            lp.write_text(json.dumps(lease), encoding="utf-8")
+            lp.chmod(0o600)
+            b1p = tdir / "boot1"
+            b1p.write_text(boot1 + "\n", encoding="ascii")
+            b2p = tdir / "boot2"
+            b2p.write_text(boot2 + "\n", encoding="ascii")
+            real_fstat = os.fstat
+            def _rf(fd):
+                st = real_fstat(fd)
+                return mock.Mock(st_mode=st.st_mode, st_uid=0, st_size=st.st_size)
+            with mock.patch("os.fstat", side_effect=_rf):
+                self.assertTrue(
+                    setup_core._validate_maintenance_lease_privileged(
+                        lp, "remove", os.getuid(), key_path=kp, nonce_store=tdir / "n1", boot_id_path=b1p
+                    )
+                )
+                # Even with a brand-new wiped /run nonce store after reboot, boot2 MUST reject the boot1 lease!
+                self.assertFalse(
+                    setup_core._validate_maintenance_lease_privileged(
+                        lp, "remove", os.getuid(), key_path=kp, nonce_store=tdir / "n2", boot_id_path=b2p
+                    )
+                )
+        self.assertIn("/proc/sys/kernel/random/boot_id", setup_plan._MINT_LEASE_PY)
+        self.assertIn("/proc/sys/kernel/random/boot_id", (ROOT.parent / "install-hearthav.sh").read_text(encoding="utf-8"))
+
+        # RC-61: setup_desktop._remove_offline_companions uses POSIX shlex.quote (no list2cmdline) & _authorization(guide).
+        sd_text = (ROOT / "src/setup/setup_desktop.py").read_text(encoding="utf-8")
+        self.assertNotIn("subprocess.list2cmdline", sd_text)
+        self.assertIn("shlex.quote(_CLEANUP_ESP_PY)", sd_text)
+        self.assertLessEqual(len(sd_text.splitlines()), 2000)
+        # Live POSIX /bin/sh syntax compile check of the shlex-quoted _CLEANUP_ESP_PY payload.
+        esp_check = 'import re; compile(' + repr(setup_desktop._CLEANUP_ESP_PY) + ', "esp", "exec"); re.compile(r"\\\\([0-7]{3})")'
+        check_cmd = f"{shlex.quote(sys.executable)} -IBS -c {shlex.quote(esp_check)}"
+        r_sh = subprocess.run(["/bin/sh", "-c", check_cmd], capture_output=True, text=True, timeout=10)
+        self.assertEqual(r_sh.returncode, 0, r_sh.stderr)
+
+        # RC-62: export GRUB_CMDLINE_LINUX= preserved, cross-var refs & embedded/quoted self-refs fail closed.
+        g_exp = 'export GRUB_CMDLINE_LINUX="quiet lsm=lockdown,yama,selinux"\n'
+        st_x, upd_x, state_x, _ = setup_bootloader._edit_grub_bpf_lsm(g_exp, "lockdown,yama,apparmor,bpf")
+        self.assertEqual(st_x, "UPDATED")
+        self.assertEqual(upd_x, 'export GRUB_CMDLINE_LINUX="quiet lsm=lockdown,yama,selinux,bpf"\n')
+        ok_x, rev_x, _ = setup_bootloader._revert_grub_bpf_lsm(upd_x, state_x)
+        self.assertTrue(ok_x)
+        self.assertEqual(rev_x, g_exp)
+        for bad_g in (
+            'GRUB_CMDLINE_LINUX="quiet lsm=lockdown,yama,selinux"\nGRUB_CMDLINE_LINUX_DEFAULT="lsm=lockdown,yama,apparmor $GRUB_CMDLINE_LINUX"\n',
+            'GRUB_CMDLINE_LINUX="quiet lsm=lockdown,yama,bpf"\nGRUB_CMDLINE_LINUX="foo=${GRUB_CMDLINE_LINUX}"\n',
+            'GRUB_CMDLINE_LINUX="quiet lsm=lockdown,yama,bpf"\nGRUB_CMDLINE_LINUX="foo=\\"$GRUB_CMDLINE_LINUX\\""\n',
+        ):
+            with self.assertRaises(ValueError):
+                setup_bootloader._edit_grub_bpf_lsm(bad_g, "lockdown,yama,apparmor,bpf")
+
 
 if __name__ == "__main__":
     unittest.main()

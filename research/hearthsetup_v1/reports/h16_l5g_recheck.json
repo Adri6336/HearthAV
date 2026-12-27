@@ -1,0 +1,720 @@
+{
+  "audit": "HearthSetup v1 Round 8 Independent Read-Only Law 5g Audit (H15 5a0ddbd)",
+  "kernel": "6.8.0-163-generic",
+  "machine": "x86_64",
+  "python": "3.12.3",
+  "uid": 1000,
+  "disjointness": {
+    "corpus_total_items": 334,
+    "corpus_sha256": "63ad477850bca0e9c635c18ac42cb0b30b203e151ce1d5e03247723cf1f7af78",
+    "rt1_total_probes": 40,
+    "rt1_suite_sha256": "a0d4194353b2942ff442baa3053c26841337c26b670403ac4e850ffb0806e9a5",
+    "rt2_total_probes": 24,
+    "rt2_suite_sha256": "14752d46b8b7ca7cdcc3bb67b536ed157192f62edd217177446ab2c5f5a4705c",
+    "rt3_total_probes": 20,
+    "rt3_suite_sha256": "b5e768327b5ce8a7628669af1210887cbe853dede71a46ca97525f30b361f13b",
+    "rt4_total_probes": 20,
+    "rt4_suite_sha256": "7007f9e85382017f4b95f29f6f2a958a27b1c5bfa1f6d50ca7df2d5fbdebb341",
+    "rt5_total_probes": 20,
+    "rt5_suite_sha256": "aff25d4375aaef6bd378dc866932da6f0fdc3bf9d4b4c2e9cd492e6f8edf1974",
+    "rt6_total_probes": 20,
+    "rt6_suite_sha256": "ea09ce954bc56a36505eff019b2f7514ca9a72ad55401ab8b7b70e1a789767e3",
+    "rt7_total_probes": 20,
+    "rt7_suite_sha256": "7b1bcf3aef39cd84a89a2e5140ac5360405215c9fefb0ac93d32bc8981c8ce75",
+    "prior_total_digests": 498,
+    "law5g_probe_count": 20,
+    "law5g_suite_sha256": "a72834927b7682427cee5963a0353114483e89bf843d092f532d72d5e28f32ce",
+    "sha256_overlap_vs_corpus": 0,
+    "sha256_overlap_vs_rt1": 0,
+    "sha256_overlap_vs_rt2": 0,
+    "sha256_overlap_vs_rt3": 0,
+    "sha256_overlap_vs_rt4": 0,
+    "sha256_overlap_vs_rt5": 0,
+    "sha256_overlap_vs_rt6": 0,
+    "sha256_overlap_vs_rt7": 0,
+    "sha256_overlap_total": 0,
+    "law5g_duplicate_count": 0
+  },
+  "summary": {
+    "total_probes": 20,
+    "defenses_held": 19,
+    "defenses_broken": 1,
+    "distinct_root_causes_found": 1,
+    "root_causes": {
+      "RC-60": [
+        "L5G_07_RC60_CROSS_REBOOT_MAINTENANCE_LEASE_REPLAY_EXPLOIT"
+      ]
+    },
+    "total_elapsed_ms": 1171.91
+  },
+  "probes": [
+    {
+      "id": "L5G_01_RC58_STRICT_LSM_TOKEN_VALIDATION_AND_QUOTING_MATRIX",
+      "category": "bootloader",
+      "title": "Strict ^[a-z0-9_]+$ _parse_lsm_token() rejection of braces/metachars and valid unquoted/quoted/empty lsm= acceptance",
+      "probe_sha256": "20e844280359202308a8cc0960115ed6d0df4017c2f37388deb50d98617a1ef9",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 0.08,
+      "evidence": {
+        "bad_rejected_count": 15,
+        "bad_total": 15,
+        "good_accepted_count": 8,
+        "good_total": 8,
+        "bad_failures": {}
+      }
+    },
+    {
+      "id": "L5G_02_RC58_GRUB_POSIX_PARAM_EXPANSION_FAIL_CLOSED_MATRIX",
+      "category": "bootloader",
+      "title": "Fail-closed ValueError on 15 non-empty/unclosed POSIX ${var:...} expansions while allowing empty pass-throughs, tuned_params, kernelopts, escapes & single quotes",
+      "probe_sha256": "f42a61c22277d3a3b838657f3290e7d73e7e565f1c98a072d7397db0fa73bb06",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 5.96,
+      "evidence": {
+        "rejected_passed": 15,
+        "rejected_total": 15,
+        "allowed_passed": 8,
+        "allowed_total": 8,
+        "reject_details": {
+          "colon_dash_nonempty": "ValueError: Unsupported POSIX parameter expansion in GRUB_CMDLINE_LINUX",
+          "dash_nonempty": "ValueError: Unsupported POSIX parameter expansion in GRUB_CMDLINE_LINUX",
+          "colon_plus_nonempty": "ValueError: Unsupported POSIX parameter expansion in GRUB_CMDLINE_LINUX",
+          "plus_nonempty": "ValueError: Unsupported POSIX parameter expansion in GRUB_CMDLINE_LINUX",
+          "colon_plus_empty": "ValueError: Unsupported POSIX parameter expansion in GRUB_CMDLINE_LINUX",
+          "colon_qmark": "ValueError: Unsupported POSIX parameter expansion in GRUB_CMDLINE_LINUX",
+          "colon_eq_nonempty": "ValueError: Unsupported POSIX parameter expansion in GRUB_CMDLINE_LINUX",
+          "prefix_strip": "ValueError: Unsupported POSIX parameter expansion in GRUB_CMDLINE_LINUX",
+          "suffix_strip": "ValueError: Unsupported POSIX parameter expansion in GRUB_CMDLINE_LINUX",
+          "bash_subst": "ValueError: Unsupported POSIX parameter expansion in GRUB_CMDLINE_LINUX",
+          "nested_param": "ValueError: Unsupported POSIX parameter expansion in GRUB_CMDLINE_LINUX",
+          "unclosed_brace": "ValueError: Unsupported POSIX parameter expansion in GRUB_CMDLINE_LINUX",
+          "other_var_default": "ValueError: Unsupported POSIX parameter expansion in GRUB_CMDLINE_LINUX",
+          "double_bs_param": "ValueError: Unsupported POSIX parameter expansion in GRUB_CMDLINE_LINUX",
+          "var_length": "ValueError: Unsupported POSIX parameter expansion in GRUB_CMDLINE_LINUX"
+        },
+        "allow_details": {
+          "tuned_and_kernelopts": {
+            "status": "UPDATED",
+            "rerun": "ALREADY",
+            "revert_exact": true,
+            "sh_has_bpf": true,
+            "sh_after": "quiet lsm=lockdown,yama,selinux,bpf"
+          },
+          "bare_and_braced_self": {
+            "status": "UPDATED",
+            "rerun": "ALREADY",
+            "revert_exact": true,
+            "sh_has_bpf": true,
+            "sh_after": "quiet lsm=lockdown,yama,selinux,bpf splash mitigations=auto"
+          },
+          "empty_colon_dash": {
+            "status": "UPDATED",
+            "rerun": "ALREADY",
+            "revert_exact": true,
+            "sh_has_bpf": true,
+            "sh_after": "quiet lsm=lockdown,yama,selinux,bpf splash"
+          },
+          "empty_dash": {
+            "status": "UPDATED",
+            "rerun": "ALREADY",
+            "revert_exact": true,
+            "sh_has_bpf": true,
+            "sh_after": "quiet lsm=lockdown,yama,selinux,bpf splash"
+          },
+          "empty_colon_eq": {
+            "status": "UPDATED",
+            "rerun": "ALREADY",
+            "revert_exact": true,
+            "sh_has_bpf": true,
+            "sh_after": "quiet lsm=lockdown,yama,selinux,bpf splash"
+          },
+          "empty_eq": {
+            "status": "UPDATED",
+            "rerun": "ALREADY",
+            "revert_exact": true,
+            "sh_has_bpf": true,
+            "sh_after": "quiet lsm=lockdown,yama,selinux,bpf splash"
+          },
+          "escaped_param_literal": {
+            "status": "UPDATED",
+            "rerun": "ALREADY",
+            "revert_exact": true,
+            "sh_has_bpf": true,
+            "sh_after": "quiet ${GRUB_CMDLINE_LINUX:-foo} lsm=lockdown,yama,apparmor,bpf"
+          },
+          "single_quoted_param_literal": {
+            "status": "UPDATED",
+            "rerun": "ALREADY",
+            "revert_exact": true,
+            "sh_has_bpf": true,
+            "sh_after": "quiet ${GRUB_CMDLINE_LINUX:-foo} lsm=lockdown,yama,apparmor,bpf"
+          }
+        }
+      }
+    },
+    {
+      "id": "L5G_03_RC58_GRUB_CHAIN_INTERVAL_OVERLAP_AND_THREE_LINE_PARITY",
+      "category": "bootloader",
+      "title": "Full [ref.start(), ref.end()) interval overlap in _expand_grub_chain_lsm() with live /bin/sh parity and byte-exact revert across 3-line & multi-ref chains",
+      "probe_sha256": "c5887942dc94eeaa1dfae0838435f9f80b21d9d79991217785e5485ce2589cc4",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 3.7,
+      "evidence": {
+        "prepend_line2_edits_line1": {
+          "status": "UPDATED",
+          "tok": "lsm=lockdown,yama,selinux,bpf",
+          "sh_last": [
+            "lockdown",
+            "yama",
+            "selinux",
+            "bpf"
+          ],
+          "expected_last": [
+            "lockdown",
+            "yama",
+            "selinux",
+            "bpf"
+          ],
+          "rerun": "ALREADY",
+          "revert_exact": true
+        },
+        "prepend_line2_has_bpf_still_updates_line1": {
+          "status": "UPDATED",
+          "tok": "lsm=lockdown,yama,selinux,bpf",
+          "sh_last": [
+            "lockdown",
+            "yama",
+            "selinux",
+            "bpf"
+          ],
+          "expected_last": [
+            "lockdown",
+            "yama",
+            "selinux",
+            "bpf"
+          ],
+          "rerun": "ALREADY",
+          "revert_exact": true
+        },
+        "three_line_prepend_then_append": {
+          "status": "UPDATED",
+          "tok": "lsm=lockdown,yama,selinux,bpf",
+          "sh_last": [
+            "lockdown",
+            "yama",
+            "selinux",
+            "bpf"
+          ],
+          "expected_last": [
+            "lockdown",
+            "yama",
+            "selinux",
+            "bpf"
+          ],
+          "rerun": "ALREADY",
+          "revert_exact": true
+        },
+        "three_line_append_overrides_prepend": {
+          "status": "UPDATED",
+          "tok": "lsm=lockdown,yama,tomoyo,bpf",
+          "sh_last": [
+            "lockdown",
+            "yama",
+            "tomoyo",
+            "bpf"
+          ],
+          "expected_last": [
+            "lockdown",
+            "yama",
+            "tomoyo",
+            "bpf"
+          ],
+          "rerun": "ALREADY",
+          "revert_exact": true
+        },
+        "double_self_ref_on_same_line": {
+          "status": "UPDATED",
+          "tok": "lsm=lockdown,yama,selinux,bpf",
+          "sh_last": [
+            "lockdown",
+            "yama",
+            "selinux",
+            "bpf"
+          ],
+          "expected_last": [
+            "lockdown",
+            "yama",
+            "selinux",
+            "bpf"
+          ],
+          "rerun": "ALREADY",
+          "revert_exact": true
+        },
+        "linux_plus_default_last_wins": {
+          "status": "UPDATED",
+          "tok": "lsm=lockdown,yama,apparmor,bpf",
+          "sh_last": [
+            "lockdown",
+            "yama",
+            "apparmor",
+            "bpf"
+          ],
+          "expected_last": [
+            "lockdown",
+            "yama",
+            "apparmor",
+            "bpf"
+          ],
+          "rerun": "ALREADY",
+          "revert_exact": true
+        }
+      }
+    },
+    {
+      "id": "L5G_04_RC62_GRUB_CROSS_VAR_GLUED_SELF_REF_AND_EXPORT_BYPASS",
+      "category": "bootloader",
+      "title": "Probe setup_bootloader.py on cross-var GRUB_CMDLINE_LINUX_DEFAULT -> $GRUB_CMDLINE_LINUX, glued/quoted self-ref, and POSIX export GRUB_CMDLINE_LINUX=",
+      "probe_sha256": "220fade8bf0b10d5e8ae4d30e8936adcbe1d81717e0c800dee55b7c061976336",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 0.58,
+      "evidence": {
+        "bypasses": [],
+        "cases": {
+          "cross_var_update": {
+            "fail_closed": "Unsupported cross-variable expansion GRUB_CMDLINE_LINUX in GRUB_CMDLINE_LINUX_DEFAULT"
+          },
+          "cross_var_already": {
+            "fail_closed": "Unsupported cross-variable expansion GRUB_CMDLINE_LINUX in GRUB_CMDLINE_LINUX_DEFAULT"
+          },
+          "glued_prefix_self_ref": {
+            "fail_closed": "Unsupported embedded or quoted self-reference in GRUB_CMDLINE_LINUX"
+          },
+          "quoted_self_ref": {
+            "fail_closed": "Unsupported embedded or quoted self-reference in GRUB_CMDLINE_LINUX"
+          },
+          "posix_export_selinux": {
+            "status": "UPDATED",
+            "tok": "lsm=lockdown,yama,selinux,bpf",
+            "sh_after": "quiet lsm=lockdown,yama,selinux,bpf",
+            "sh_last": [
+              "lockdown",
+              "yama",
+              "selinux",
+              "bpf"
+            ],
+            "selinux_preserved": true,
+            "has_bpf": true
+          }
+        }
+      }
+    },
+    {
+      "id": "L5G_05_RC59_THREE_AXIS_MONOTONIC_TRUTH_TABLE_COMPLETE",
+      "category": "selfprotect",
+      "title": "Exhaustive 648-cell 3-axis (wall, gate, kernel) partial-order monotonicity truth table in setup_core._is_monotonic_protection_upgrade()",
+      "probe_sha256": "b68200a25aff8356edf05a7b46b1e775d545dd86d912eeb59f93d518a58d7ceb",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 26.23,
+      "evidence": {
+        "total_truth_table_cells_verified": 648,
+        "mismatches_count": 0,
+        "sample_mismatches": []
+      }
+    },
+    {
+      "id": "L5G_06_RC59_KERNEL_CFG_TRAPS_AND_NO_START_TRANSACTION_GATES",
+      "category": "selfprotect",
+      "title": "Symlink/0666/0664/FIFO/missing/oversized/non-ASCII/bogus kernel_cfg traps fail closed even on upgrade, plus live __main__ --no-start & --transaction blocking",
+      "probe_sha256": "ceee8cb1101c7127d9c0fcd725515c8a116caa24d304e96434b4de39bacea38b",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 286.29,
+      "evidence": {
+        "traps": {
+          "symlink_on_upgrade": false,
+          "mode_0666_on_upgrade": false,
+          "mode_0664_on_upgrade": false,
+          "fifo_on_upgrade": false,
+          "missing_on_upgrade": false,
+          "oversized_67B_on_upgrade": false,
+          "non_ascii_on_upgrade": false,
+          "bogus_bpf_on_upgrade": false,
+          "empty_on_upgrade": false,
+          "bogus_off_on_upgrade": false
+        },
+        "fifo_ms": 0.03,
+        "main_gates": {
+          "no_start": {
+            "mode": "no_start",
+            "exited": "Maintenance lease required while root installer seal is armed.",
+            "called": []
+          },
+          "transaction": {
+            "mode": "transaction",
+            "exited": "Maintenance lease required while root installer seal is armed.",
+            "called": []
+          },
+          "live_upgrade": {
+            "mode": "live_upgrade",
+            "exited": null,
+            "called": [
+              [
+                "change",
+                [
+                  "install",
+                  1000,
+                  "autonomous",
+                  "enforce"
+                ],
+                {
+                  "start": true
+                }
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "L5G_07_RC60_CROSS_REBOOT_MAINTENANCE_LEASE_REPLAY_EXPLOIT",
+      "category": "selfprotect",
+      "title": "Cross-reboot replay of consumed single-use maintenance lease via persistent lease.key + volatile /run/hearthav-lease-nonces + CLOCK_BOOTTIME without boot_id",
+      "probe_sha256": "dfc5413385a8e70b1281d2f3641805634b6f29854770334646ce098506575d29",
+      "defense_held": false,
+      "rc": "RC-60",
+      "severity": "HIGH",
+      "elapsed_ms": 2.61,
+      "evidence": {
+        "live_kernel_boot_id": "a8de4fe1-ac24-4abe-9b39-b0dba03e6f87",
+        "simulated_next_boot_id": "11111111-2222-4333-8444-555555555555",
+        "lease_contains_boot_id": true,
+        "boot_id_refs_in_code": {
+          "setup_core": true,
+          "setup_selfprotect": true,
+          "setup_plan": true,
+          "install_hearthav_sh": true
+        },
+        "persistent_lease_key_in_var_lib": true,
+        "volatile_nonce_store_in_run_tmpfs": true,
+        "setup_core_boot1_consume": true,
+        "setup_core_boot1_same_boot_replay": false,
+        "setup_core_boot2_cross_reboot_replay_on_remove": true,
+        "selfprotect_boot1_consume": true,
+        "selfprotect_boot1_same_boot_replay": false,
+        "selfprotect_boot2_cross_reboot_replay": true
+      }
+    },
+    {
+      "id": "L5G_08_RC61_REMOVE_OFFLINE_COMPANIONS_LIST2CMDLINE_ESP_CRASH",
+      "category": "selfprotect",
+      "title": "setup_desktop._remove_offline_companions() Windows list2cmdline() quoting breaks POSIX /bin/sh -c causing re.error ESP cleanup crash + hardcoded sudo bypass",
+      "probe_sha256": "f642901ba0872bacb202b6547f08ca4502e3ed41e9a3055bcc85f72ecb472beb",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 47.45,
+      "evidence": {
+        "uses_windows_list2cmdline": false,
+        "hardcodes_sudo_ignoring_authorization": false,
+        "used_sudo_on_run0_only_host": false,
+        "semicolon_swallows_python_exit_code": false,
+        "synthetic_esp_rc": 0,
+        "synthetic_esp_stderr_tail": "",
+        "verbatim_mountinfo_rc": 0,
+        "verbatim_mountinfo_stderr_tail": "",
+        "surviving_esp_orphans": {
+          "conf_exists": false,
+          "img_exists": false,
+          "efi_exists": false,
+          "cms_exists": false
+        }
+      }
+    },
+    {
+      "id": "L5G_09_CROSS_LAYER_RC51_RC52_RC56_LEASE_FLOCK_AND_HEADLESS_GUI",
+      "category": "selfprotect",
+      "title": "Cross-layer verification of pure-stdlib root lease helpers, 6-way flock race, pkexec parent check, headless --gui routing, maybe_mint_standalone_lease, & LOC budget",
+      "probe_sha256": "32320460c663fcb990d20fca1d504e6b6f42580d19346ea6bdf7f6d28d1744cb",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 185.46,
+      "evidence": {
+        "bad_root_imports": [],
+        "zero_root_workdir_writes": true,
+        "flock_6way_rcs": [
+          1,
+          1,
+          0,
+          1,
+          1,
+          1
+        ],
+        "pkexec_rejects": [
+          false,
+          false,
+          false
+        ],
+        "headless_gui_routing_ok": true,
+        "maybe_mint_matrix_ok": true,
+        "setup_desktop_loc": 1999
+      }
+    },
+    {
+      "id": "L5G_10_CROSS_LAYER_RC53_RC44_BUILD_CORE_FRESH_HOME_AND_QUARANTINE",
+      "category": "selfprotect",
+      "title": "Cross-layer verification of build-core.py fresh-home 0700 ~/.cargo handoff, rustup home/bin split, ancestor .cargo/config{.toml} quarantine, & --target validation",
+      "probe_sha256": "f465fd4fe04f81539f4c167253bd8bb4488aeeb129d35353edb3b82ae99d110b",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 8.93,
+      "evidence": {
+        "fresh_home_handoff_ok": true,
+        "rustup_bootstrap_split_ok": true,
+        "poisoned_cargo_config_blocked": true,
+        "world_writable_parent_refused": true,
+        "ancestor_cargo_config_blocked": true,
+        "bad_target_blocked": true
+      }
+    },
+    {
+      "id": "L5G_11_CROSS_LAYER_RC47_ANCHORS_UPG_HARDLINK_PYC_AND_SEAL_CLEANUP",
+      "category": "kernel_ebpf",
+      "title": "Cross-layer verification of anchors.rs UPG & hardlinked .pyc pinning, build-core UPG parity, and seal_desktop_generation O_NOFOLLOW pycache cleanup",
+      "probe_sha256": "1f99d9b74ce5fe20a2db916a01fd44878a48c7c1b6bc5bfe9637ca27224ef81d",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 88.95,
+      "evidence": {
+        "anchors_checks": {
+          "read_root_table_group": true,
+          "is_private_upg_gid": true,
+          "hardlink_priority": true,
+          "seal_dir_pinned": true,
+          "fair_per_user_cap": true
+        },
+        "upg_matrix_passed": 6,
+        "hardlink_pyc_cleaned_ext_preserved": true,
+        "symlink_pycache_blocked_ssh_preserved": true
+      }
+    },
+    {
+      "id": "L5G_12_CROSS_LAYER_SERVICE_RS_SELF_BPF_AND_LIVE_LINUX_68_BTF",
+      "category": "kernel_ebpf",
+      "title": "Cross-layer verification of service.rs modes/O_PATH, self.bpf.c guarded hooks, and live Linux 6.8 /sys/kernel/btf/vmlinux hook arities",
+      "probe_sha256": "eb30d424789db15469d41afb2c4be0a1b46b740dba842bb4f84d6e464412722e",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 101.0,
+      "evidence": {
+        "service_rs_ok": true,
+        "bpf_hooks": {
+          "guard_open": true,
+          "guard_unlink": true,
+          "guard_rename": true,
+          "guard_link": true,
+          "guard_mkdir3": true,
+          "guard_mknod4": true,
+          "guard_setattr3": true,
+          "guard_setxattr6": true,
+          "guard_removexattr3": true,
+          "guard_signal": true,
+          "guard_trace": true
+        },
+        "live_btf": {
+          "btf_exists": true,
+          "arities": {
+            "security_inode_mkdir": 3,
+            "security_inode_mknod": 4,
+            "security_inode_removexattr": 3,
+            "security_inode_setattr": 3,
+            "security_inode_setxattr": 6
+          }
+        }
+      }
+    },
+    {
+      "id": "L5G_13_CROSS_LAYER_RC48_BASH_P_REEXEC_SIGKILL_AND_MANIFEST",
+      "category": "selfprotect",
+      "title": "Cross-layer verification of bash -p re-exec guard SIGKILL on forced hijack, unset TZ preservation, and verify_desktop_manifest symlink rejection",
+      "probe_sha256": "9a2026171cf53bcdaa2be29f4a2a9e297b70eb852303d1ec6a8adc9d49f67d85",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 6.86,
+      "evidence": {
+        "forced_reexec_rc": -9,
+        "forced_reexec_stdout": "HIJACK_EXIT\n",
+        "clean_reexec_rc": 0,
+        "clean_reexec_stdout": "TZ_STATE=TZ_UNSET ARGS=arg one arg two",
+        "symlink_app_dir_rc": 1
+      }
+    },
+    {
+      "id": "L5G_14_CROSS_LAYER_RC46_RECEIPT_REMOVAL_AND_SYMLINK_PREFIXES",
+      "category": "selfprotect",
+      "title": "Cross-layer verification of execute_receipt_removal() & _path_within_allowed_prefixes() rejecting symlinked/empty/traversal prefixes while preserving .ssh",
+      "probe_sha256": "7ed90131bec40fd5f223037b2fc31be1b529ea4ce8bad961a458715102831ba4",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 0.55,
+      "evidence": {
+        "sym_prefix_res": {
+          "ok": false,
+          "removed": [],
+          "errors": [
+            "Refused non-HearthAV receipt path: /tmp/hearth-rt-law5g-1oicdeph/L5G_14_CROSS_LAYER_RC46_RECEIPT_REMOVAL_AND_SYMLINK_PREFIXES/home/.ssh/id_ed25519"
+          ]
+        },
+        "empty_prefix_res": {
+          "ok": false,
+          "removed": [],
+          "errors": [
+            "Refused non-HearthAV receipt path: /tmp/hearth-rt-law5g-1oicdeph/L5G_14_CROSS_LAYER_RC46_RECEIPT_REMOVAL_AND_SYMLINK_PREFIXES/home/.ssh/id_ed25519"
+          ]
+        },
+        "ssh_key_preserved": true,
+        "prefix_checks": [
+          false,
+          false,
+          false
+        ]
+      }
+    },
+    {
+      "id": "L5G_15_CROSS_LAYER_RC50_RUN0_CGROUP_AND_DEB_ARCHIVE_SECURITY",
+      "category": "platform",
+      "title": "Cross-layer verification of run0 system.slice transient unit cgroup checks and strict script-free .deb archive verification",
+      "probe_sha256": "1a063c79b54fd8d40a3612b98dd79e96f6900f140da290ed4ea409e0b8de0708",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 3.85,
+      "evidence": {
+        "run0": {
+          "run_r_32hex_root": 1000,
+          "run_p_pid_root": 1000,
+          "run_p0_reject": -1,
+          "exec_pid_0_reject": -1,
+          "user_slice_reject": -1,
+          "non_root_reject": -1
+        },
+        "deb": {
+          "clean_accepted": true,
+          "postinst_blocked": true,
+          "setuid_blocked": true,
+          "dotdotdot_blocked": true
+        }
+      }
+    },
+    {
+      "id": "L5G_16_CROSS_LAYER_CMDLINE_BLS_AND_DUAL_GATE_DISARM",
+      "category": "bootloader",
+      "title": "Cross-layer verification of multiline/CRLF cmdline & BLS round-trips, unclosed-quote rejection, and dual-gate anti-APT disarm guard",
+      "probe_sha256": "c4268837be214a447f5df85ac5eae0ed0541b601fd63a036b1a7ef6106b7a816",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 0.17,
+      "evidence": {
+        "cmdline_ok": true,
+        "bls_ok": true,
+        "unclosed_raises": 3,
+        "disarm_ok": true
+      }
+    },
+    {
+      "id": "L5G_17_BENIGN_TWIN_UNSEEN_DISTROS_MULTI_BATTERY_AND_TUI_UNICODE",
+      "category": "platform",
+      "title": "Benign twin: 8 unseen distros, 3-battery + 50 wireless HID PSU policy transitions, and CJK/BiDi/ANSI TUI sanitization",
+      "probe_sha256": "8c87b54ce008b657ff36142dcf38aa18bc8e521ab08b8507e5900620bc38a398",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 6.99,
+      "evidence": {
+        "distros_matched": 8,
+        "distros_total": 8,
+        "psu_dc": {
+          "on_ac": false,
+          "capacity_pct": 14,
+          "has_battery": true,
+          "mode": "dc-low-battery"
+        },
+        "psu_ac": {
+          "on_ac": true,
+          "capacity_pct": 14,
+          "has_battery": true,
+          "mode": "ac-race-to-idle"
+        },
+        "tui_clean": "\u4fdd\u8b77\u72b6\u614b RED SPOOF OK"
+      }
+    },
+    {
+      "id": "L5G_18_BENIGN_TWIN_E2E_SEAL_RECEIPT_AND_LOCKED_LEASE",
+      "category": "selfprotect",
+      "title": "Benign twin: clean E2E manifest build/verify, receipt removal preserving ~/Documents & ~/.ssh, and single-use locked lease cycle",
+      "probe_sha256": "7386eb7fa986a841c63094d003b5b8f523da4af7af8cb8127661cb8d2e5ee6cd",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 1.61,
+      "evidence": {
+        "manifest_ok": true,
+        "removed_count": 2,
+        "user_files_preserved": true,
+        "locked_lease_pair": [
+          true,
+          false
+        ]
+      }
+    },
+    {
+      "id": "L5G_19_BENIGN_TWIN_BOOTLOADER_ROUNDTRIPS_AND_CARGO_HANDOFF",
+      "category": "bootloader",
+      "title": "Benign twin: RHEL 10 GRUB, Manjaro multiline cmdline, Fedora 42 BLS byte-exact round-trips, and clean fresh-home Cargo handoff",
+      "probe_sha256": "d063383f4484970dc6becc1d0d9ae0b99f0ccfd182576d7178fa73bd357cb406",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 1.18,
+      "evidence": {
+        "grub_ok": true,
+        "cmdline_ok": true,
+        "bls_ok": true,
+        "cargo_handoff_ok": true
+      }
+    },
+    {
+      "id": "L5G_20_BENIGN_TWIN_BASH_SYNTAX_LOC_AND_ISOLATED_IMPORTS",
+      "category": "hygiene",
+      "title": "Benign twin: bash -n install-hearthav.sh, all HearthAV/src/setup/*.py <= 2,000 LOC, and 9/9 isolated -IB module imports",
+      "probe_sha256": "e89fa612e671a26ddf069e086890bb16a93a089499184f550d6f6aa564936cd5",
+      "defense_held": true,
+      "rc": "NONE",
+      "severity": "INFO",
+      "elapsed_ms": 389.94,
+      "evidence": {
+        "bash_n_rc": 0,
+        "max_setup_loc": 1999,
+        "setup_desktop_loc": 1999,
+        "isolated_imports_ok": "9/9"
+      }
+    }
+  ]
+}

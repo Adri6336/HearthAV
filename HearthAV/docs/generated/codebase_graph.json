@@ -7030,7 +7030,7 @@
       "imports": [
         "setup_core"
       ],
-      "loc": 662,
+      "loc": 664,
       "long_functions": [],
       "name": "setup_bootloader",
       "path": "HearthAV/src/setup/setup_bootloader.py",
@@ -7056,7 +7056,7 @@
         "setup_plan"
       ],
       "imports": [],
-      "loc": 1338,
+      "loc": 1371,
       "long_functions": [],
       "name": "setup_core",
       "path": "HearthAV/src/setup/setup_core.py",
@@ -7137,7 +7137,7 @@
         "steam",
         "voices"
       ],
-      "loc": 1998,
+      "loc": 1999,
       "long_functions": [],
       "name": "setup_desktop",
       "path": "HearthAV/src/setup/setup_desktop.py",
@@ -7159,6 +7159,7 @@
         "tests/setup/test_audit_distro_safety.py",
         "tests/setup/test_defense_setup.py",
         "tests/setup/test_guided_recovery.py",
+        "tests/setup/test_hearthsetup_v1.py",
         "tests/setup/test_popos_ux_fixes.py",
         "tests/setup/test_preflight.py",
         "tests/setup/test_setup_apt.py",
@@ -7194,7 +7195,7 @@
         "steam",
         "voices"
       ],
-      "loc": 769,
+      "loc": 772,
       "long_functions": [],
       "name": "setup_plan",
       "path": "HearthAV/src/setup/setup_plan.py",
@@ -7271,7 +7272,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 1522,
+      "loc": 1553,
       "long_functions": [],
       "name": "setup_selfprotect",
       "path": "HearthAV/src/setup/setup_selfprotect.py",
@@ -12081,13 +12082,8 @@
       "references": [
         {
           "kind": "module",
-          "line": 41,
-          "target": "src/setup/gate_eligibility.py"
-        },
-        {
-          "kind": "module",
           "line": 42,
-          "target": "src/audit_policy/guard.py"
+          "target": "src/setup/gate_eligibility.py"
         },
         {
           "kind": "module",
@@ -12097,126 +12093,131 @@
         {
           "kind": "module",
           "line": 44,
-          "target": "packaging/portable.py"
+          "target": "src/audit_policy/guard.py"
         },
         {
           "kind": "module",
           "line": 45,
-          "target": "src/offline_rescue/rescue_iso.py"
+          "target": "packaging/portable.py"
         },
         {
           "kind": "module",
           "line": 46,
-          "target": "src/desktop_ui/steam.py"
+          "target": "src/offline_rescue/rescue_iso.py"
         },
         {
           "kind": "module",
           "line": 47,
-          "target": "src/setup/setup_apt.py"
+          "target": "src/desktop_ui/steam.py"
         },
         {
           "kind": "module",
           "line": 48,
-          "target": "src/setup/setup_rollback.py"
+          "target": "src/setup/setup_apt.py"
         },
         {
           "kind": "module",
           "line": 49,
-          "target": "src/setup/setup_core.py"
+          "target": "src/setup/setup_rollback.py"
         },
         {
           "kind": "module",
           "line": 50,
-          "target": "src/desktop_ui/voices.py"
+          "target": "src/setup/setup_core.py"
         },
         {
           "kind": "module",
           "line": 51,
-          "target": "src/scanning/freshclam_status.py"
+          "target": "src/desktop_ui/voices.py"
         },
         {
           "kind": "module",
           "line": 52,
-          "target": "src/setup/setup_bootloader.py"
+          "target": "src/scanning/freshclam_status.py"
         },
         {
           "kind": "module",
           "line": 53,
-          "target": "src/setup/setup_deb.py"
-        },
-        {
-          "kind": "module",
-          "line": 54,
-          "target": "src/setup/setup_plan.py"
-        },
-        {
-          "kind": "module",
-          "line": 55,
           "target": "src/setup/setup_bootloader.py"
         },
         {
           "kind": "module",
-          "line": 60,
+          "line": 54,
           "target": "src/setup/setup_deb.py"
         },
         {
           "kind": "module",
-          "line": 67,
+          "line": 55,
           "target": "src/setup/setup_plan.py"
         },
         {
           "kind": "module",
-          "line": 98,
+          "line": 56,
+          "target": "src/setup/setup_bootloader.py"
+        },
+        {
+          "kind": "module",
+          "line": 61,
+          "target": "src/setup/setup_deb.py"
+        },
+        {
+          "kind": "module",
+          "line": 68,
+          "target": "src/setup/setup_plan.py"
+        },
+        {
+          "kind": "module",
+          "line": 99,
           "target": "src/setup/setup_platform.py"
         },
         {
           "kind": "deferred",
-          "line": 521,
+          "line": 522,
           "target": "src/audit_policy/preferences.py"
         },
         {
           "kind": "deferred",
-          "line": 522,
+          "line": 523,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 597,
+          "line": 598,
           "target": "src/hearthshell/bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 983,
+          "line": 984,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1123,
+          "line": 1124,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "deferred",
-          "line": 1226,
+          "line": 1227,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "deferred",
-          "line": 1532,
+          "line": 1533,
           "target": "src/hearthshell/bash_inspector.py"
         },
         {
           "kind": "deferred",
-          "line": 1584,
+          "line": 1585,
           "target": "src/hearthshell/bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 1589,
+          "line": 1590,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "conditional",
-          "line": 1986,
+          "line": 1987,
           "target": "src/setup/setup_ui.py"
         }
       ],
@@ -12277,22 +12278,22 @@
         },
         {
           "kind": "deferred",
-          "line": 521,
+          "line": 524,
           "target": "src/audit_policy/preferences.py"
         },
         {
           "kind": "deferred",
-          "line": 645,
+          "line": 648,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 666,
+          "line": 669,
           "target": "src/audit_policy/core_alerts.py"
         },
         {
           "kind": "deferred",
-          "line": 755,
+          "line": 758,
           "target": "src/audit_policy/core_alerts.py"
         }
       ],
@@ -16372,6 +16373,26 @@
           "kind": "deferred",
           "line": 985,
           "target": "src/setup/setup_core.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1049,
+          "target": "src/setup/setup_bootloader.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1050,
+          "target": "src/setup/setup_core.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1051,
+          "target": "src/setup/setup_desktop.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1052,
+          "target": "src/setup/setup_plan.py"
         }
       ],
       "role": "test"

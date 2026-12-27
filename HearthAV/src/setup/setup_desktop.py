@@ -15,6 +15,7 @@ from pathlib import Path
 import platform
 import re
 import select
+import shlex
 import shutil
 import signal
 import stat
@@ -1499,9 +1500,9 @@ def _remove_offline_companions(guide):
                 pass
     if not has_files and not pkgs:
         return
-    auth = ["/usr/bin/pkexec"] if guide.ui else ["/usr/bin/sudo", "--"]
+    auth = _authorization(guide)
     cleanup_cmd = (
-        f"{PYTHON} -IBS -c {subprocess.list2cmdline([_CLEANUP_ESP_PY])}; "
+        f"{shlex.quote(PYTHON)} -IBS -c {shlex.quote(_CLEANUP_ESP_PY)}; "
         "systemctl disable --now hearthav-offline.service 2>/dev/null || true; "
     )
     if pkgs and executable("/usr/bin/apt-get"):

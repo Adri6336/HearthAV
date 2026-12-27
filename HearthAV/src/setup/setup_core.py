@@ -1010,15 +1010,40 @@ _RUN0_SYSTEM_SLICE_RE = re.compile(
 )
 _LEASE_KEY_PATH = Path("/var/lib/hearthav-installer-seal/lease.key")
 _LEASE_NONCE_STORE = Path("/run/hearthav-lease-nonces")
+_BOOT_ID_PATH = Path("/proc/sys/kernel/random/boot_id")
+_BOOT_ID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 _MAX_LEASE_TTL_NS = 120 * 1_000_000_000
 _MAX_ACTIVE_NONCES = 4096
 
 
-def _validate_maintenance_lease_privileged(
-    lease_path, action, uid, *, key_path=_LEASE_KEY_PATH, nonce_store=_LEASE_NONCE_STORE
-):
-    """Verify a root-keyed CLOCK_BOOTTIME maintenance lease ('mac' schema) under flock with expiry-only pruning."""
+def _read_current_boot_id(boot_id_path=_BOOT_ID_PATH):
+    """Read and validate /proc/sys/kernel/random/boot_id (RC-60 cross-reboot replay defense)."""
     open_ro = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+    try:
+        bfd = os.open(boot_id_path, open_ro)
+        try:
+            bid = os.read(bfd, 64).decode("ascii", errors="strict").strip().lower()
+        finally:
+            os.close(bfd)
+    except (OSError, UnicodeError):
+        return None
+    return bid if _BOOT_ID_RE.fullmatch(bid) else None
+
+
+def _validate_maintenance_lease_privileged(
+    lease_path,
+    action,
+    uid,
+    *,
+    key_path=_LEASE_KEY_PATH,
+    nonce_store=_LEASE_NONCE_STORE,
+    boot_id_path=_BOOT_ID_PATH,
+):
+    """Verify a root-keyed boot_id-bound CLOCK_BOOTTIME maintenance lease ('mac' schema) under flock."""
+    open_ro = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+    current_boot_id = _read_current_boot_id(boot_id_path)
+    if current_boot_id is None:
+        return False
     try:
         kfd = os.open(key_path, open_ro)
         try:
@@ -1054,7 +1079,14 @@ def _validate_maintenance_lease_privileged(
     expected_actions = {"remove": ("uninstall", "purge", "update"), "install": ("update",)}.get(action, (action,))
     l_uid = lease.get("uid")
     l_action = lease.get("action")
+    l_boot_id = lease.get("boot_id")
     if l_action not in expected_actions or type(l_uid) is not int or l_uid != uid:
+        return False
+    if (
+        not isinstance(l_boot_id, str)
+        or not _BOOT_ID_RE.fullmatch(l_boot_id)
+        or not hmac.compare_digest(l_boot_id.encode("ascii"), current_boot_id.encode("ascii"))
+    ):
         return False
     issued = lease.get("issued_boot_ns")
     expires = lease.get("expires_boot_ns")
@@ -1079,6 +1111,7 @@ def _validate_maintenance_lease_privileged(
         {
             "uid": l_uid,
             "action": l_action,
+            "boot_id": l_boot_id,
             "issued_boot_ns": issued,
             "expires_boot_ns": expires,
             "nonce": nonce,

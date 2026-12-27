@@ -8,7 +8,7 @@ import stat
 
 import setup_core as core
 
-_GRUB_KEY_RE = re.compile(r"^([ \t]*)(GRUB_CMDLINE_LINUX(?:_DEFAULT)?)=(.*)$")
+_GRUB_KEY_RE = re.compile(r"^([ \t]*(?:export[ \t]+)?)(GRUB_CMDLINE_LINUX(?:_DEFAULT)?)=(.*)$")
 _LSM_LIST_RE = re.compile(r"^[a-z0-9_]+(,[a-z0-9_]+)*$")
 _LSM_ITEM_RE = re.compile(r"^[a-z0-9_]+$")
 _UNSUPPORTED_PARAM_EXP_RE = re.compile(r"\$\{[^}]*(?:\}|$)")
@@ -252,7 +252,7 @@ def _references_grub_var(quote, val, var_name):
 
 
 def _grub_effective_assigns(lines):
-    """Return effective contributing assignment chains for each GRUB_CMDLINE_LINUX* variable."""
+    """Return effective contributing assignment chains for each GRUB_CMDLINE_LINUX* variable (RC-62)."""
     chains = {}
     for idx, line in enumerate(lines):
         if line.lstrip(" \t").startswith("#") or not line.strip():
@@ -262,6 +262,9 @@ def _grub_effective_assigns(lines):
             continue
         key, quote, val = parsed[1], parsed[2], parsed[3]
         _validate_grub_param_expansions(quote, val, key)
+        other_key = "GRUB_CMDLINE_LINUX_DEFAULT" if key == "GRUB_CMDLINE_LINUX" else "GRUB_CMDLINE_LINUX"
+        if _references_grub_var(quote, val, other_key):
+            raise ValueError(f"Unsupported cross-variable expansion {other_key} in {key}")
         if key in chains and _references_grub_var(quote, val, key):
             chains[key].append((idx, parsed))
         else:
@@ -270,7 +273,7 @@ def _grub_effective_assigns(lines):
 
 
 def _expand_grub_chain_lsm(key, chain):
-    """Return lsm= token hits [(key, idx, parsed, tok, s, e)] in exact positional /bin/sh expansion order (RC-57, RC-58)."""
+    """Return lsm= token hits [(key, idx, parsed, tok, s, e)] in exact positional /bin/sh expansion order (RC-57, RC-58, RC-62)."""
     expanded = []
     for idx, parsed in chain:
         quote, val = parsed[2], parsed[3]
@@ -279,21 +282,20 @@ def _expand_grub_chain_lsm(key, chain):
         if not refs:
             expanded = [(key, idx, parsed, tok, s, e) for tok, s, e in spans if _is_lsm_token(tok)]
             continue
+        span_bounds = {(s, e) for _tok, s, e in spans}
+        for ref in refs:
+            if (ref.start(), ref.end()) not in span_bounds:
+                raise ValueError(f"Unsupported embedded or quoted self-reference in {key}")
         next_expanded = []
         ref_i = 0
         for tok, s, e in spans:
             while ref_i < len(refs) and refs[ref_i].end() <= s:
                 next_expanded.extend(expanded)
                 ref_i += 1
-            overlapped = False
-            while ref_i < len(refs) and refs[ref_i].start() < e:
-                overlapped = True
-                if refs[ref_i].end() <= e:
-                    next_expanded.extend(expanded)
-                    ref_i += 1
-                else:
-                    break
-            if not overlapped and _is_lsm_token(tok):
+            if ref_i < len(refs) and refs[ref_i].start() == s and refs[ref_i].end() == e:
+                next_expanded.extend(expanded)
+                ref_i += 1
+            elif _is_lsm_token(tok):
                 next_expanded.append((key, idx, parsed, tok, s, e))
         while ref_i < len(refs):
             next_expanded.extend(expanded)
