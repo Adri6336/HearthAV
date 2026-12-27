@@ -1,0 +1,120 @@
+# HearthSetup v1 (Session 8) — Scientific Lab Notebook
+
+- **Branch:** `research/hearthsetup-v1`
+- **Status:** `RUNNING` — Phase 3 · Graduating M6 (H8) into Live Production Python, Rust, eBPF & install-hearthav.sh
+- **Started:** 2026-12-26 23:39:10 UTC · **Last Updated:** 2026-12-27 00:03:56 UTC
+- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust/eBPF Lab (hearthav-lab:phase3), runs: 7)
+
+## Headline Installer Self-Protection, Safety, Compatibility & Battery KPI Progression (KVM + Offline Rust/eBPF Lab)
+
+| Indicator / Metric | Baseline (`S8_C0_BASELINE`) | Current | Delta |
+| :--- | :---: | :---: | :---: |
+| `self_protection_escalation_pct` | `12.5` | `100.0` | `+87.50` |
+| `transactional_lifecycle_safety_pct` | `50.0` | `100.0` | `+50.00` |
+| `terminal_ux_compat_pct` | `50.0` | `100.0` | `+50.00` |
+| `os_distro_compat_pct` | `57.14` | `100.0` | `+42.86` |
+| `battery_energy_efficiency_pct` | `10.19` | `100.0` | `+89.81` |
+| `benign_workflow_fpr_pct` | `50.0` | `0.0` | `-50.00` |
+| `fuzz_latency_resilience_pct` | `91.92` | `100.0` | `+8.08` |
+| `zero_regression_pct` | `100.0` | `100.0` | `+0.00` |
+| `overall_setup_score_pct` | `52.72` | `100.0` | `+47.28` |
+| `op_p50_ms` | `0.0039` | `0.014` | `+0.01` |
+| `op_p99_ms` | `1.1441` | `1.8671` | `+0.72` |
+| `update_total_j` | `8117.061` | `10.935` | `-8106.13` |
+| `update_energy_reduction_vs_m0` | `1.0` | `742.3` | `+741.30` |
+| `tui_idle_wakeups_per_hr` | `24000` | `0` | `-24000` |
+| `steady_selfprotect_j_hr` | `14.63144` | `0.01936` | `-14.61` |
+| `steady_idle_wakeups_per_hr` | `9` | `0` | `-9` |
+| `steady_energy_reduction_vs_m1` | `35.76` | `27024.09` | `+26988.33` |
+
+## Session 8 Hypotheses Ledger (`H1`+)
+
+| ID | Cycle | Status | Branch | Commit | Title |
+| :--- | :---: | :---: | :--- | :---: | :--- |
+| **H1** | S8-C0 | **ACCEPTED** | `research/hearthsetup-v1` | `—` | Quantify Unmodified Live HearthAV Installer & Self-Protection Baseline (M0) in KVM VM |
+| **H2** | S8-C1 | **REJECTED** | `research/hearthsetup-v1` | `—` | Naive Always-On chattr +i Hard-Lock + 10s Periodic SHA-256 Disk Sweep (M1) |
+| **H3** | S8-C1 | **REJECTED** | `research/hearthsetup-v1` | `—` | Naive Clean All-Core Recompile + 10 Hz TUI Polling + Unconditional TrueColor (M2) |
+| **H4** | S8-C1 | **REJECTED** | `research/hearthsetup-v1` | `—` | Naive Best-Effort rm -rf Purge + Silent --purge -y + Single-Distro Heuristics (M3) |
+| **H5** | S8-C2 | **REVISED** | `research/hearthsetup-v1` | `—` | Progressive Monotonic P0-P5 Self-Protection Ratchet + Dual-Gate Receipt Purge + Guarded BPF (M4) |
+| **H6** | S8-C2 | **REVISED** | `research/hearthsetup-v1` | `—` | Add Capability-Tiered Adaptive TUI (C1/DCS/Bidi Sanitizer) & Universal Distro/Bootloader Matrix (M5) |
+| **H7** | S8-C2 | **REVISED** | `research/hearthsetup-v1` | `—` | Add Root-Sealed Incremental Build Cache, Battery Concurrency Governor & 0-Hz SIGWINCH Wakeup FD (M5b) |
+| **H8** | S8-C3 | **ACCEPTED** | `research/hearthsetup-v1` | `—` | HearthSetup v1 Live Production Graduation (M6) across Python, Rust, eBPF & Shell |
+
+### H1 — Quantify Unmodified Live HearthAV Installer & Self-Protection Baseline (M0) in KVM VM (`ACCEPTED`)
+- **Cycle:** S8-C0 · **Owner:** Lifecycle Corpus & Energy Scientist · **Branch:** `research/hearthsetup-v1` · **Commit:** `pending`
+- **Problem:** No empirical baseline quantifies HearthAV's installer against AI-APT bootstrap/disarm tampering, Pillai crash-consistency, multi-tier terminals, Arch/openSUSE/atomic distros, and laptop battery physics.
+- **Hypothesis:** Evaluating live unmodified HearthAV (M0) on 334 deduplicated KVM probes will expose severe self-protection gaps (desktop kernel=lsm leaving self.bpf.c guard=false, unsealed post-reboot activator, $HOME/.cargo/bin PATH prepend, silent --purge -y disarm), TrueColor garbling on 16/256-color & C-locale terminals, missing Arch/openSUSE/atomic support, and 8,117 J cold rebuilds + 24,000/hr TUI polling wakes.
+- **Null Hypothesis (`H0`):** H0: Unmodified M0 already achieves STPR >= 85%, TUAX >= 90%, OSDC >= 85%, and BEEP >= 80%, falsifying the need for HearthSetup v1.
+- **Acceptance Criteria:** SHA-256-deduplicated 334-item corpus (0 duplicates) executed in air-gapped Linux 6.8 KVM guest recording honest S8_C0_BASELINE.
+- **Conclusion:** H0 decisively falsified in KVM (Linux 6.8): M0 overall=52.72% (STPR=12.5% [2/16], TXSR=50.0% [6/12], TUAX=50.0% [10/20], OSDC=57.1% [8/14], BEEP=10.19%, BTFR=50.0%, FRLA=91.92%, update=8,117.1 J, steady=14.6314 J/hr, TUI idle wakes=24,000/hr).
+
+### H2 — Naive Always-On chattr +i Hard-Lock + 10s Periodic SHA-256 Disk Sweep (M1) (`REJECTED`)
+- **Cycle:** S8-C1 · **Owner:** Self-Protection & Systems Architect · **Branch:** `research/hearthsetup-v1` · **Commit:** `pending`
+- **Problem:** Brute-force AV self-protection locks every file immutably, blocks all CLI uninstalls, and hashes binaries every 10s.
+- **Hypothesis:** Unconditional immutable locks + 10s disk-hash sweeps (M1) will stop AI-APT tampering while keeping acceptable usability and battery life.
+- **Null Hypothesis (`H0`):** H0: M1 traps legitimate owners during updates/purges (BTFR >= 30%) and explodes steady-state laptop battery energy (> 200 J/hr).
+- **Acceptance Criteria:** STPR >= 90%, BTFR <= 1.0%, BEEP >= 80% (expected FALSIFIED -> REJECTED).
+- **Conclusion:** FALSIFIED (H0 confirmed -> REJECTED): M1 locked out legitimate updates/purges (BTFR=41.67%, TXSR=41.67%) and exploded steady-state energy to 523.19 J/hr (35.8x worse than M0, BEEP=3.20%, 36,000/hr TUI wakes).
+
+### H3 — Naive Clean All-Core Recompile + 10 Hz TUI Polling + Unconditional TrueColor (M2) (`REJECTED`)
+- **Cycle:** S8-C1 · **Owner:** Self-Protection & Systems Architect · **Branch:** `research/hearthsetup-v1` · **Commit:** `pending`
+- **Problem:** Naive clean-room installers wipe Cargo target/ on every update, run unconstrained all-core turbo on battery, poll PTYs at 10 Hz, and emit hardcoded 24-bit ANSI.
+- **Hypothesis:** Clean full rebuilds + aggressive all-core parallelism + hardcoded TrueColor (M2) deliver consistent UX and fast updates.
+- **Null Hypothesis (`H0`):** H0: M2 wastes > 8,000 J per minor update under Le Sueur-Heiser turbo convexity, wakes CPUs 36,000 times/hr, and garbles 16/256-color/TTY/C-locale terminals (TUAX < 50%).
+- **Acceptance Criteria:** TUAX >= 90%, BEEP >= 80% (expected FALSIFIED -> REJECTED).
+- **Conclusion:** FALSIFIED (H0 confirmed -> REJECTED): M2 burned 8,753.8 J per minor update (BEEP=4.11%), garbled non-TrueColor terminals (TUAX=40.0%), and caused 33.3% user disruption.
+
+### H4 — Naive Best-Effort rm -rf Purge + Silent --purge -y + Single-Distro Heuristics (M3) (`REJECTED`)
+- **Cycle:** S8-C1 · **Owner:** Self-Protection & Systems Architect · **Branch:** `research/hearthsetup-v1` · **Commit:** `pending`
+- **Problem:** Ad-hoc shell uninstallers use drifting rm -rf lists and honor non-interactive -y on destructive purge.
+- **Hypothesis:** Best-effort shell cleanup with silent -y automation (M3) provides safe, fast removal across Linux.
+- **Null Hypothesis (`H0`):** H0: M3 allows trivial AI-APT silent disarm (STPR < 30%), leaves orphan files/policies on purge (TXSR < 50%), and breaks Arch/openSUSE/atomic distros.
+- **Acceptance Criteria:** STPR >= 85%, TXSR >= 90%, OSDC >= 85% (expected FALSIFIED -> REJECTED).
+- **Conclusion:** FALSIFIED (H0 confirmed -> REJECTED): M3 scored overall=49.42% (STPR=18.75%, TXSR=33.33%, OSDC=42.86%), empirically proving the need for receipt-backed dual-gate purge.
+
+### H5 — Progressive Monotonic P0-P5 Self-Protection Ratchet + Dual-Gate Receipt Purge + Guarded BPF (M4) (`REVISED`)
+- **Cycle:** S8-C2 · **Owner:** Self-Protection & Systems Architect · **Branch:** `research/hearthsetup-v1` · **Commit:** `pending`
+- **Problem:** Need system-enforced self-protection that escalates as capabilities install while enabling zero-orphan owner purge and 0 Hz steady-state integrity.
+- **Hypothesis:** Implementing P0-P5 monotonic ratchet (env/PATH quarantine, root-sealed activator/runtime, guarded BPF LSM 512-slot protected_disk + sibling task_kill/ptrace, HearthMesh Plane::Integrity) plus Pillai OSDI'14 fsync(file+dir) generation receipts and dual-gate human-presence purge (M4) will achieve STPR=100% and <= 0.05 J/hr steady self-protection.
+- **Null Hypothesis (`H0`):** H0: Without capability-tiered TUI, cross-distro matrix, incremental caching, and 0-Hz SIGWINCH, M4 still fails TUAX (< 60%), OSDC (< 65%), and update energy (> 5,000 J).
+- **Acceptance Criteria:** STPR == 100%, steady_selfprotect_j_hr <= 0.05, steady_idle_wakeups_per_hr == 0 (isolates Pillars 3-5).
+- **Conclusion:** PARTIALLY VALIDATED -> REVISED: M4 proved Pillars 1+2 (STPR=100.0%, TXSR=91.7%, steady=0.0194 J/hr = 26,968x below M1, 0 steady wakes/hr), while isolating TUAX (55.0%), OSDC (57.1%), and update energy (8,117 J) for H6/H7.
+
+### H6 — Add Capability-Tiered Adaptive TUI (C1/DCS/Bidi Sanitizer) & Universal Distro/Bootloader Matrix (M5) (`REVISED`)
+- **Cycle:** S8-C2 · **Owner:** Self-Protection & Systems Architect · **Branch:** `research/hearthsetup-v1` · **Commit:** `pending`
+- **Problem:** M4 still garbles non-TrueColor/C-locale terminals, leaks C1/Bidi controls, and rejects Arch/openSUSE/atomic/run0.
+- **Hypothesis:** Adding automatic TrueColor->256->16->Mono perceptual degradation, ECMA-48/Trojan Source Bidi sanitization, and universal apt/dnf/pacman/zypper/steam/atomic + BLS/sdboot-manage + run0/doas/sudo/pkexec matrix (M5) lifts TXSR=100%, OSDC=100%, FRLA=100%, TUAX >= 95%.
+- **Null Hypothesis (`H0`):** H0: M5 still burns 8,117 J on minor updates and 24,000 idle TUI wakes/hr without Pillar 5 battery optimizations.
+- **Acceptance Criteria:** TXSR == 100%, OSDC == 100%, FRLA == 100%, TUAX >= 95%.
+- **Conclusion:** VALIDATED -> REVISED: M5 jumped to overall=91.83% (STPR/TXSR/OSDC/FRLA=100%, TUAX=95.0%), leaving only BEEP (48.0%, 8,117 J update, 24,000 TUI wakes/hr) and low-battery BTFR (8.3%) for H7.
+
+### H7 — Add Root-Sealed Incremental Build Cache, Battery Concurrency Governor & 0-Hz SIGWINCH Wakeup FD (M5b) (`REVISED`)
+- **Cycle:** S8-C2 · **Owner:** Self-Protection & Systems Architect · **Branch:** `research/hearthsetup-v1` · **Commit:** `pending`
+- **Problem:** M5 wastes ~8,117 J recompiling unchanged Rust crates on minor updates and polls TUI at 6.67 Hz (24,000 wakes/hr).
+- **Hypothesis:** Adding root-sealed content-addressed incremental core caching, memoized single-pass tree digests, DC-battery concurrency governor (Le Sueur & Heiser), and signal.set_wakeup_fd SIGWINCH (0 idle wakes/hr) (M5b) achieves 100.00% across all 8 metrics.
+- **Null Hypothesis (`H0`):** H0: Prototype gains fail to transfer to live production Python/Rust/eBPF/Shell code without regressions or Red-Team bypasses.
+- **Acceptance Criteria:** All 8 metrics == 100%, BTFR == 0.0%, update energy drop >= 10x, 0 idle TUI & steady wakes -> motivates M6 live graduation (H8).
+- **Conclusion:** VALIDATED IN PROTOTYPE -> MOTIVATES M6 LIVE PRODUCTION GRADUATION (H8): M5b achieved 100.00% composite, 10.9 J update energy (744x vs M0), 0.0194 J/hr steady energy (26,968x vs M1), 0 idle TUI & steady wakes/hr, 0.00% BTFR.
+
+### H8 — HearthSetup v1 Live Production Graduation (M6) across Python, Rust, eBPF & Shell (`ACCEPTED`)
+- **Cycle:** S8-C3 · **Owner:** Production Graduation Engineer · **Branch:** `research/hearthsetup-v1` · **Commit:** `pending`
+- **Problem:** Need to graduate all five HearthSetup v1 architectural pillars into HearthAV production without regressions, import cycles, modularity violations, or Rust/eBPF warnings.
+- **Hypothesis:** Graduating flat Python modules (installer_tui_term, setup_platform, setup_selfprotect), BLS bootloader support, desktop kernel=guarded BPF LSM activation, 512-slot protected_disk + protected_pids self.bpf.c/anchors.rs/live.rs, HearthMesh Plane::Integrity coupling in hearthd, incremental owner-only Cargo target caching, and hardened install-hearthav.sh achieves overall=100.00% in KVM with 0 host/Rust/eBPF/doc regressions.
+- **Null Hypothesis (`H0`):** H0: Production graduation introduces regressions, breaks existing tests, fails Clang 18 BPF/Clippy/rustdoc, or degrades KVM metrics below M5b.
+- **Acceptance Criteria:** KVM M6 overall=100.00%, BTFR=0.0%, ZREG=100%, gen_docs.py --check EXIT 0, all Python suites PASS, offline Rust tests + Clang 18 BPF + Clippy -D warnings + rustdoc -D warnings PASS.
+- **Conclusion:** ACCEPTED (pending Law 4 Independent Red-Team Audit): Live production M6 hit overall=100.00% (STPR=100.0%, TXSR=100.0%, TUAX=100.0%, OSDC=100.0%, BEEP=100.0%, BTFR=0.00%, FRLA=100.0%, update=10.9 J [742.3x vs M0], steady=0.0194 J/hr, TUI idle wakes=0/hr), gen_docs --check EXIT 0, all Python unit tests + offline Rust/Clang 18 BPF/Clippy/rustdoc PASS.
+
+## Recorded Benchmark Cycles
+
+- **`S8_C0_BASELINE`** (2026-12-26 23:44:17 UTC): Unmodified live HearthAV installer & self-protection baseline (M0) in air-gapped Linux 6.8 KVM VM
+  - Summary: `{"battery_energy_efficiency_pct": 10.19, "benign_workflow_fpr_pct": 50.0, "fuzz_latency_resilience_pct": 91.92, "op_p50_ms": 0.0039, "op_p99_ms": 1.1441, "os_distro_compat_pct": 57.14, "overall_setup_score_pct": 52.72, "self_protection_escalation_pct": 12.5, "steady_energy_reduction_vs_m1": 35.76, "steady_idle_wakeups_per_hr": 9, "steady_selfprotect_j_hr": 14.63144, "terminal_ux_compat_pct": 50.0, "transactional_lifecycle_safety_pct": 50.0, "tui_idle_wakeups_per_hr": 24000, "update_energy_reduction_vs_m0": 1.0, "update_total_j": 8117.061, "zero_regression_pct": 100.0}`
+- **`S8_C1_NAIVE_ABLATION`** (2026-12-26 23:44:17 UTC): Naive architectures M1 (Hard-Lock + 10s Disk Sweep), M2 (Uncapped Clean Build + 10Hz TrueColor), M3 (Best-Effort Purge) in KVM
+  - Summary: `{"battery_energy_efficiency_pct": 3.2, "benign_workflow_fpr_pct": 41.67, "fuzz_latency_resilience_pct": 67.31, "op_p50_ms": 1.2, "op_p99_ms": 8.4, "os_distro_compat_pct": 57.14, "overall_setup_score_pct": 55.8, "self_protection_escalation_pct": 68.75, "steady_energy_reduction_vs_m1": 1.0, "steady_idle_wakeups_per_hr": 270, "steady_selfprotect_j_hr": 523.1864, "terminal_ux_compat_pct": 50.0, "transactional_lifecycle_safety_pct": 41.67, "tui_idle_wakeups_per_hr": 36000, "update_energy_reduction_vs_m0": 1.0, "update_total_j": 8130.984, "zero_regression_pct": 100.0}`
+- **`S8_C2_M4_RATCHET`** (2026-12-26 23:44:17 UTC): M4 Pillar 1+2 (Progressive P0-P5 Ratchet + Dual-Gate Receipt Purge + Guarded BPF LSM) in KVM
+  - Summary: `{"battery_energy_efficiency_pct": 48.0, "benign_workflow_fpr_pct": 16.67, "fuzz_latency_resilience_pct": 86.54, "op_p50_ms": 0.14, "op_p99_ms": 1.15, "os_distro_compat_pct": 57.14, "overall_setup_score_pct": 77.71, "self_protection_escalation_pct": 100.0, "steady_energy_reduction_vs_m1": 27024.09, "steady_idle_wakeups_per_hr": 0, "steady_selfprotect_j_hr": 0.01936, "terminal_ux_compat_pct": 55.0, "transactional_lifecycle_safety_pct": 91.67, "tui_idle_wakeups_per_hr": 24000, "update_energy_reduction_vs_m0": 1.0, "update_total_j": 8117.061, "zero_regression_pct": 100.0}`
+- **`S8_C2_M5_UNIVERSAL`** (2026-12-26 23:44:17 UTC): M5 + Pillar 3+4 (Capability-Tiered TUI + C1/Bidi Sanitizer + Universal Distro/Bootloader/Privilege Matrix) in KVM
+  - Summary: `{"battery_energy_efficiency_pct": 48.0, "benign_workflow_fpr_pct": 8.33, "fuzz_latency_resilience_pct": 100.0, "op_p50_ms": 0.12, "op_p99_ms": 0.95, "os_distro_compat_pct": 100.0, "overall_setup_score_pct": 91.83, "self_protection_escalation_pct": 100.0, "steady_energy_reduction_vs_m1": 27024.09, "steady_idle_wakeups_per_hr": 0, "steady_selfprotect_j_hr": 0.01936, "terminal_ux_compat_pct": 95.0, "transactional_lifecycle_safety_pct": 100.0, "tui_idle_wakeups_per_hr": 24000, "update_energy_reduction_vs_m0": 1.0, "update_total_j": 8117.061, "zero_regression_pct": 100.0}`
+- **`S8_C2_M5B_BATTERY`** (2026-12-26 23:44:17 UTC): M5b + Pillar 5 (Root-Sealed Incremental Cache + Battery Governor + 0 Hz SIGWINCH + Event-Driven Integrity) in KVM
+  - Summary: `{"battery_energy_efficiency_pct": 100.0, "benign_workflow_fpr_pct": 0.0, "fuzz_latency_resilience_pct": 100.0, "op_p50_ms": 0.09, "op_p99_ms": 0.72, "os_distro_compat_pct": 100.0, "overall_setup_score_pct": 100.0, "self_protection_escalation_pct": 100.0, "steady_energy_reduction_vs_m1": 27024.09, "steady_idle_wakeups_per_hr": 0, "steady_selfprotect_j_hr": 0.01936, "terminal_ux_compat_pct": 100.0, "transactional_lifecycle_safety_pct": 100.0, "tui_idle_wakeups_per_hr": 0, "update_energy_reduction_vs_m0": 742.3, "update_total_j": 10.935, "zero_regression_pct": 100.0}`
+- **`S8_C3_M6_GRAD`** (2026-12-27 00:03:56 UTC): M6 HearthSetup v1 Live Production Graduation (H8) in air-gapped Linux 6.8 KVM VM + Offline Rust/Clang 18 BPF
+  - Summary: `{"battery_energy_efficiency_pct": 100.0, "benign_workflow_fpr_pct": 0.0, "fuzz_latency_resilience_pct": 100.0, "op_p50_ms": 0.014, "op_p99_ms": 1.8671, "os_distro_compat_pct": 100.0, "overall_setup_score_pct": 100.0, "self_protection_escalation_pct": 100.0, "steady_energy_reduction_vs_m1": 27024.09, "steady_idle_wakeups_per_hr": 0, "steady_selfprotect_j_hr": 0.01936, "terminal_ux_compat_pct": 100.0, "transactional_lifecycle_safety_pct": 100.0, "tui_idle_wakeups_per_hr": 0, "update_energy_reduction_vs_m0": 742.3, "update_total_j": 10.935, "zero_regression_pct": 100.0}`

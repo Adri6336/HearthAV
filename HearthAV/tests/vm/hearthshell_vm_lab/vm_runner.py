@@ -32,6 +32,7 @@ VM_LAB_DIR = Path(__file__).resolve().parent
 DEFAULT_REPO_ROOT = VM_LAB_DIR.parents[3]
 DEFAULT_PACK_ROOTS: tuple[str, ...] = (
     "HearthAV",
+    "install-hearthav.sh",
     "research/hearthshell_v3",
     "research/hearthshell_v4",
     "research/scanner_v5",
@@ -39,6 +40,7 @@ DEFAULT_PACK_ROOTS: tuple[str, ...] = (
     "research/memory_inspector_v1",
     "research/hearthwall_v2",
     "research/hearthmesh_v1",
+    "research/hearthsetup_v1",
 )
 
 _EXCLUDED_DIR_NAMES = frozenset({
@@ -162,6 +164,20 @@ def pack_payload_tar(
     with tarfile.open(tar_path, mode="w", format=tarfile.PAX_FORMAT) as tf:
         for root_name in pack_roots:
             root_dir = repo_resolved / root_name
+            if root_dir.is_file() and not root_dir.is_symlink():
+                st = root_dir.stat()
+                arcname = root_dir.relative_to(repo_resolved).as_posix()
+                info = tf.gettarinfo(str(root_dir), arcname=arcname)
+                info.uid = 1000
+                info.gid = 1000
+                info.uname = "tester"
+                info.gname = "tester"
+                info.mode = st.st_mode & 0o777
+                with root_dir.open("rb") as fh:
+                    tf.addfile(info, fh)
+                files_packed += 1
+                bytes_packed += st.st_size
+                continue
             if not root_dir.is_dir():
                 continue
             for dirpath, dirnames, filenames in os.walk(root_dir, topdown=True, followlinks=False):

@@ -1594,6 +1594,20 @@ pub(super) fn run() -> Result<()> {
                 if c.rule == "sensor.telemetry_loss" {
                     host.mark_degraded();
                 }
+                if c.rule == "protect.self_defense" {
+                    let _ = mesh.ingest(&hearth_fusion::mesh::MeshObservation {
+                        ts_ns: if c.ts > 0 { c.ts } else { now() },
+                        plane: hearth_fusion::mesh::Plane::Integrity,
+                        tactic: hearth_fusion::mesh::Tactic::DefenseEvasion,
+                        e_value: 15.0,
+                        pid: c.pid,
+                        start_ns: c.start,
+                        hard_invariant: true,
+                        ..Default::default()
+                    });
+                    pipeline.suspend_learning();
+                    dirty |= host.record_ledger("protect.self_tamper", record(&c));
+                }
                 if !(has_primary_card && c.rule == "fusion.major") {
                     let mesh_verdict =
                         mesh.ingest_fusion_card_with_path(&c, verified_pkg_path.as_deref());

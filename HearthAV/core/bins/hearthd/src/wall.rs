@@ -1108,6 +1108,7 @@ impl Host {
                     inbound.is_protected_infrastructure(ev.remote),
                 )
             };
+            let plane_cell = std::cell::RefCell::new(self.plane.as_mut());
             let enforcement = apply_xdp_policy(
                 self.wall.effective,
                 enforce,
@@ -1115,13 +1116,15 @@ impl Host {
                 &verdict,
                 power,
                 protected,
-                |ip, persona_id, ttl, win, syn_max, zwp_max, dur| match self.plane.as_mut() {
-                    Some(plane) => {
-                        plane.wall_xdp_arm_mirage(ip, persona_id, ttl, win, syn_max, zwp_max, dur)
+                |ip, persona_id, ttl, win, syn_max, zwp_max, dur| {
+                    match plane_cell.borrow_mut().as_deref_mut() {
+                        Some(plane) => plane.wall_xdp_arm_mirage(
+                            ip, persona_id, ttl, win, syn_max, zwp_max, dur,
+                        ),
+                        None => Err(io::Error::other("missing kernel provider")),
                     }
-                    None => Err(io::Error::other("missing kernel provider")),
                 },
-                |ip, ttl| match self.plane.as_mut() {
+                |ip, ttl| match plane_cell.borrow_mut().as_deref_mut() {
                     Some(plane) => plane.wall_xdp_quarantine(ip, ttl),
                     None => Err(io::Error::other("missing kernel provider")),
                 },

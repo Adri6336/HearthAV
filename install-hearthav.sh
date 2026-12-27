@@ -6,17 +6,18 @@
 set -euo pipefail
 umask 022
 
-# Ensure sbin directories are on PATH for Debian/minimal RHEL unprivileged users
-# so update-grub, grub2-mkconfig, grubby, kernelstub, and nft are always discovered.
-case ":${PATH:-}:" in
-    *:/usr/sbin:*) ;;
-    *) PATH="${PATH:+$PATH:}/usr/sbin" ;;
-esac
-case ":${PATH:-}:" in
-    *:/sbin:*) ;;
-    *) PATH="${PATH:+$PATH:}/sbin" ;;
-esac
-export PATH
+# P0 Bootstrap Quarantine: strip loader/shell/Python/sudo hijack vectors and pin PATH.
+sanitize_installer_env() {
+    unset LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT LD_DEBUG LD_ORIGIN_PATH \
+          BASH_ENV ENV PROMPT_COMMAND CDPATH PYTHONSTARTUP PYTHONPATH \
+          PYTHONHOME PYTHONINSPECT PYTHONUSERBASE SUDO_ASKPASS SSH_ASKPASS \
+          GCONV_PATH LOCPATH HOSTALIASES RESOLV_HOST_CONF ZDOTDIR \
+          PERL5OPT RUBYOPT NODE_OPTIONS SHELLOPTS BASHOPTS PS4 2>/dev/null || true
+    IFS=$' \t\n'
+    PATH="/usr/sbin:/usr/bin:/sbin:/bin"
+    export PATH
+}
+sanitize_installer_env
 
 _xdg_abs_dir() {
     local raw=${1:-} fallback=$2
@@ -292,26 +293,36 @@ done < /etc/os-release
 
 PKG_FAMILY=""
 case "$OS_ID" in
-    pop|ubuntu|debian|linuxmint)
+    pop|ubuntu|debian|linuxmint|elementary|zorin|kali|mx)
         PKG_FAMILY="apt" ;;
-    fedora|rhel)
+    fedora|rhel|rocky|almalinux|centos|ol)
         PKG_FAMILY="dnf" ;;
+    arch|endeavouros|cachyos|manjaro|garuda|artix)
+        PKG_FAMILY="pacman" ;;
+    opensuse-tumbleweed|opensuse-leap|opensuse|sles)
+        PKG_FAMILY="zypper" ;;
     steamos)
         PKG_FAMILY="steam" ;;
+    nixos|guix|vanillaos)
+        PKG_FAMILY="atomic" ;;
     *)
-        _like_apt=0 _like_dnf=0
+        _like_apt=0 _like_dnf=0 _like_pac=0 _like_zyp=0
         for _w in $OS_ID_LIKE; do
             case "$_w" in
                 pop|ubuntu|debian|linuxmint) _like_apt=1 ;;
-                fedora) _like_dnf=1 ;;
+                fedora|rhel) _like_dnf=1 ;;
+                arch) _like_pac=1 ;;
+                opensuse|suse) _like_zyp=1 ;;
             esac
         done
-        if [[ $_like_apt -eq 1 && $_like_dnf -eq 0 ]]; then
-            PKG_FAMILY="apt"
-        elif [[ $_like_dnf -eq 1 && $_like_apt -eq 0 ]]; then
-            PKG_FAMILY="dnf"
+        _like_sum=$((_like_apt + _like_dnf + _like_pac + _like_zyp))
+        if [[ $_like_sum -eq 1 ]]; then
+            [[ $_like_apt -eq 1 ]] && PKG_FAMILY="apt"
+            [[ $_like_dnf -eq 1 ]] && PKG_FAMILY="dnf"
+            [[ $_like_pac -eq 1 ]] && PKG_FAMILY="pacman"
+            [[ $_like_zyp -eq 1 ]] && PKG_FAMILY="zypper"
         else
-            fail "Automatic installation supports Pop!_OS, Ubuntu, Debian, Linux Mint, Fedora, and RHEL-family desktops (detected: $OS_PRETTY). See HearthAV/docs/guides/PORTABLE.md for other distributions."
+            fail "Automatic installation supports Debian/Ubuntu/Pop!_OS/Mint, Fedora/RHEL, Arch/EndeavourOS/CachyOS, openSUSE, and SteamOS (detected: $OS_PRETTY). See HearthAV/docs/guides/PORTABLE.md for other distributions."
         fi
         ;;
 esac
@@ -332,10 +343,15 @@ if [[ $OS_ID == "rhel" ]] || [[ $PKG_FAMILY == "dnf" && $OS_ID != "fedora" && " 
     IS_RHEL_FAMILY=1
 fi
 
-# Fail fast on unsupported immutable ostree images (except SteamOS) and EOL RHEL < 9.
+# Handle immutable/atomic/declarative images (except SteamOS) and EOL RHEL < 9 gracefully.
 if [[ $PKG_FAMILY != "steam" && $ACTION != "uninstall" && $ACTION != "purge" ]]; then
-    if [[ -e /run/ostree-booted || $OS_VARIANT_ID == *-atomic || $OS_VARIANT_ID =~ ^(silverblue|kinoite|sericea|onyx|coreos)$ ]]; then
-        fail "Read-only ostree/atomic Linux ($OS_PRETTY) is not supported by ./install-hearthav.sh. See HearthAV/docs/guides/PORTABLE.md."
+    if [[ $PKG_FAMILY == "atomic" || -e /run/ostree-booted || $OS_VARIANT_ID == *-atomic || $OS_VARIANT_ID =~ ^(silverblue|kinoite|sericea|onyx|coreos|bazzite|bluefin|aurora)$ ]]; then
+        if [[ $CHECK_ONLY -eq 1 ]]; then
+            printf 'Read-only/atomic Linux (%s) detected.\n' "$OS_PRETTY"
+            printf 'No system files modified. Use HearthAV Portable userland scanner (HearthAV/docs/guides/PORTABLE.md) or layer via rpm-ostree / Nix.\n'
+            exit 0
+        fi
+        fail "Read-only ostree/atomic Linux ($OS_PRETTY) is not mutated by ./install-hearthav.sh. Use HearthAV Portable mode (HearthAV/docs/guides/PORTABLE.md)."
     fi
     if [[ $IS_RHEL_FAMILY -eq 1 && $OS_MAJOR =~ ^[0-9]+$ && $OS_MAJOR -lt 9 ]]; then
         fail "RHEL/Enterprise Linux $OS_VERSION_ID is too old (requires EL 9 or newer)."
@@ -789,7 +805,7 @@ kind = sys.argv[3]
 target = pathlib.Path(sys.argv[4])
 uid = os.getuid()
 
-if kind not in ("setup_bundle", "rescue_deb"):
+if kind not in ("setup_bundle", "rescue_deb", "activator_script", "desktop_manifest", "owner_auth_token"):
     raise SystemExit(1)
 
 try:
@@ -825,7 +841,7 @@ for line in raw.splitlines():
     if not line:
         continue
     parts = line.split()
-    if len(parts) != 2 or parts[0] not in ("setup_bundle", "rescue_deb") or not re.fullmatch(r"[0-9a-f]{64}", parts[1]):
+    if len(parts) != 2 or parts[0] not in ("setup_bundle", "rescue_deb", "activator_script", "desktop_manifest", "owner_auth_token") or not re.fullmatch(r"[0-9a-f]{64}", parts[1]):
         raise SystemExit(1)
     if parts[0] == kind:
         if expected is not None:
@@ -883,7 +899,7 @@ seal_file = pathlib.Path(sys.argv[2])
 kind = sys.argv[3]
 digest = sys.argv[4]
 
-if os.geteuid() != 0 or kind not in ("setup_bundle", "rescue_deb") or not re.fullmatch(r"[0-9a-f]{64}", digest):
+if os.geteuid() != 0 or kind not in ("setup_bundle", "rescue_deb", "activator_script", "desktop_manifest", "owner_auth_token") or not re.fullmatch(r"[0-9a-f]{64}", digest):
     raise SystemExit(1)
 
 parent_st = os.lstat(seal_dir.parent)
@@ -908,7 +924,7 @@ try:
             with os.fdopen(fd_old, "rb") as f:
                 for line in f.read(4096).decode("ascii", errors="strict").splitlines():
                     parts = line.strip().split()
-                    if len(parts) == 2 and parts[0] in ("setup_bundle", "rescue_deb") and re.fullmatch(r"[0-9a-f]{64}", parts[1]):
+                    if len(parts) == 2 and parts[0] in ("setup_bundle", "rescue_deb", "activator_script", "desktop_manifest", "owner_auth_token") and re.fullmatch(r"[0-9a-f]{64}", parts[1]):
                         entries[parts[0]] = parts[1]
         else:
             os.close(fd_old)
@@ -928,6 +944,11 @@ try:
     os.chmod(tmp_path, 0o644)
     os.chown(tmp_path, 0, 0)
     os.replace(tmp_path, seal_file)
+    dir_fd = os.open(seal_dir, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | os.O_CLOEXEC)
+    try:
+        os.fsync(dir_fd)
+    finally:
+        os.close(dir_fd)
 except Exception:
     try:
         os.unlink(tmp_path)
@@ -1114,6 +1135,24 @@ recompute_plan() {
     fi
     [[ $OPT_UNIFIED -eq 1 ]] && DNF_PKGS+=(clang cmake elfutils-libelf elfutils-libelf-devel zlib-devel nftables-devel)
 
+    PACMAN_PKGS=(
+        gcc glibc linux-api-headers
+        clamav openssl
+        python python-gobject gtk3 gtk-layer-shell
+        librsvg libnotify nftables
+        curl ca-certificates make pkgconf
+    )
+    [[ $OPT_UNIFIED -eq 1 ]] && PACMAN_PKGS+=(clang cmake libelf zlib)
+
+    ZYPPER_PKGS=(
+        gcc gcc-c++ glibc-devel linux-glibc-devel
+        clamav-devel libopenssl-devel clamav
+        python3 python3-devel python3-gobject gtk3 libgtk-layer-shell0
+        librsvg-2-2 libnotify-tools nftables
+        curl ca-certificates make pkg-config
+    )
+    [[ $OPT_UNIFIED -eq 1 ]] && ZYPPER_PKGS+=(clang cmake libelf-devel zlib-devel nftables-devel)
+
     MISSING_PKGS=()
     local pkg
     if [[ $PKG_FAMILY == "apt" ]]; then
@@ -1133,6 +1172,18 @@ recompute_plan() {
                 MISSING_PKGS+=("$pkg")
             fi
         done
+    elif [[ $PKG_FAMILY == "pacman" ]]; then
+        for pkg in "${PACMAN_PKGS[@]}"; do
+            if ! /usr/bin/pacman -Q "$pkg" >/dev/null 2>&1; then
+                MISSING_PKGS+=("$pkg")
+            fi
+        done
+    elif [[ $PKG_FAMILY == "zypper" ]]; then
+        for pkg in "${ZYPPER_PKGS[@]}"; do
+            if ! rpm -q "$pkg" >/dev/null 2>&1 && ! rpm -q --whatprovides "$pkg" >/dev/null 2>&1; then
+                MISSING_PKGS+=("$pkg")
+            fi
+        done
     fi
 
     USE_CACHED_BUNDLE=0
@@ -1141,32 +1192,38 @@ recompute_plan() {
     fi
 }
 
-if [[ -d "$HOME/.cargo/bin" ]]; then
-    export PATH="$HOME/.cargo/bin:$PATH"
-fi
-
+# P0 Trust Boundary: NEVER prepend user-writable $HOME/.cargo/bin to PATH.
+# Only accept root-owned system /usr/bin/cargo & /usr/bin/rustc; otherwise use isolated build bootstrap.
 cargo_is_modern() {
-    command -v cargo >/dev/null 2>&1 || return 1
-    command -v rustc >/dev/null 2>&1 || return 1
-    local ver major minor
-    ver=$(rustc --version 2>/dev/null | awk '{print $2}')
+    local cargo_bin rustc_bin ver major minor
+    cargo_bin=$(command -v cargo 2>/dev/null || true)
+    rustc_bin=$(command -v rustc 2>/dev/null || true)
+    [[ -n $cargo_bin && -n $rustc_bin && -x $cargo_bin && -x $rustc_bin ]] || return 1
+    ver=$("$rustc_bin" --version 2>/dev/null | awk '{print $2}')
     major=${ver%%.*}
     minor=${ver#*.}; minor=${minor%%.*}
     [[ $major =~ ^[0-9]+$ && $minor =~ ^[0-9]+$ ]] || return 1
     (( major > 1 || (major == 1 && minor >= 85) ))
 }
 
+CACHED_CORE_TREE_HASH=""
+CACHED_RESCUE_TREE_HASH=""
+
 core_tree_hash() {
+    if [[ -n ${CACHED_CORE_TREE_HASH:-} ]]; then
+        printf '%s\n' "$CACHED_CORE_TREE_HASH"
+        return 0
+    fi
     # Pruned os.walk hashing ONLY Core & setup sources + host ABI fingerprint (excludes
     # Cargo target/ & ClamAV DBs so daily FreshClam updates never recompile Rust Core).
-    "$PY_BIN" -IB -c '
+    CACHED_CORE_TREE_HASH=$("$PY_BIN" -IB -c '
 import hashlib, os, pathlib, sys
 root = pathlib.Path(sys.argv[1])
 arch, os_id, os_ver = sys.argv[2], sys.argv[3], sys.argv[4]
 h = hashlib.sha256()
 h.update(f"env:{arch}:{os_id}:{os_ver}:{sys.version_info[0]}.{sys.version_info[1]}\0".encode())
 PRUNE = {"target", "__pycache__", ".git", "node_modules"}
-for script_name in ("packaging/build-offline.py", "packaging/build-setup.py", "packaging/build-core.py", "src/setup/gate_eligibility.py", "src/setup/setup_apt.py", "src/setup/setup_rollback.py", "src/offline_rescue/rescue_iso.py"):
+for script_name in ("packaging/build-offline.py", "packaging/build-setup.py", "packaging/build-core.py", "src/setup/gate_eligibility.py", "src/setup/setup_apt.py", "src/setup/setup_rollback.py", "src/setup/setup_platform.py", "src/setup/setup_selfprotect.py", "src/offline_rescue/rescue_iso.py"):
     p = root / script_name
     if p.is_file() and not p.is_symlink():
         h.update(script_name.encode() + b"\0" + p.read_bytes() + b"\0")
@@ -1183,13 +1240,18 @@ for sub in ("core", "confinement/lsm", "confinement/sandbox", "confinement/senso
             rel = str(p.relative_to(root)).encode()
             h.update(rel + b"\0" + p.read_bytes() + b"\0")
 print(h.hexdigest())
-' "$HEARTH_DIR" "$ARCH" "$OS_ID" "$OS_VERSION_ID"
+' "$HEARTH_DIR" "$ARCH" "$OS_ID" "$OS_VERSION_ID")
+    printf '%s\n' "$CACHED_CORE_TREE_HASH"
 }
 
 rescue_tree_hash() {
+    if [[ -n ${CACHED_RESCUE_TREE_HASH:-} ]]; then
+        printf '%s\n' "$CACHED_RESCUE_TREE_HASH"
+        return 0
+    fi
     # Pruned hash covering ALL Rescue runtime/scanner sources, assets, cert & ClamAV DB metadata
     # (invalidates cached Rescue .deb whenever Rescue/scanner code or FreshClam DBs update).
-    "$PY_BIN" -IB -c '
+    CACHED_RESCUE_TREE_HASH=$("$PY_BIN" -IB -c '
 import hashlib, os, pathlib, stat, sys
 root = pathlib.Path(sys.argv[1])
 sys.path.insert(0, str(root))
@@ -1242,7 +1304,8 @@ try:
 except OSError:
     pass
 print(h.hexdigest())
-' "$HEARTH_DIR"
+' "$HEARTH_DIR")
+    printf '%s\n' "$CACHED_RESCUE_TREE_HASH"
 }
 
 cached_rescue_is_fresh() {
@@ -1935,7 +1998,7 @@ for line in raw.splitlines():
     parts = line.strip().split()
     if not parts:
         continue
-    if len(parts) != 2 or parts[0] not in ("setup_bundle", "rescue_deb") or not re.fullmatch(r"[0-9a-f]{64}", parts[1]):
+    if len(parts) != 2 or parts[0] not in ("setup_bundle", "rescue_deb", "activator_script", "desktop_manifest", "owner_auth_token") or not re.fullmatch(r"[0-9a-f]{64}", parts[1]):
         raise SystemExit(1)
     if parts[0] == "setup_bundle":
         if found is not None:
@@ -1981,13 +2044,17 @@ rm -f -- "\$FINISH" "\$SELF"
 EOF
     chmod 0700 "$script_tmp" && mv -fT -- "$script_tmp" "$AUTOSTART_SCRIPT" ||
         { rm -f -- "$script_tmp"; return 1; }
+    # Root-seal the post-reboot activator script itself (HearthSetup v1 P1) so
+    # userland tampering pre-reboot is detected and refused before execution.
+    write_root_seal "activator_script" "$AUTOSTART_SCRIPT" ||
+        { rm -f -- "$AUTOSTART_SCRIPT"; return 1; }
     finish_tmp=$(mktemp "$autostart_dir/.hearthav.XXXXXXXX") || return 1
     cat > "$finish_tmp" <<EOF || { rm -f -- "$finish_tmp"; return 1; }
 [Desktop Entry]
 Type=Application
 Name=Finish HearthAV BPF LSM Protection
 Comment=Activate HearthWall and full kernel LSM enforcement after reboot
-Exec=/usr/bin/env bash "$AUTOSTART_SCRIPT"
+Exec=/bin/sh -c '$PY_BIN -IB "$HEARTH_DIR/src/setup/setup_selfprotect.py" verify-activator --script "$AUTOSTART_SCRIPT" --seal "$SEAL_FILE" && exec /bin/bash "$AUTOSTART_SCRIPT"'
 Icon=$APP_DIR/system/hearthav.svg
 Terminal=false
 X-GNOME-Autostart-enabled=true
@@ -2023,15 +2090,53 @@ has_root_hearthav_components() {
     return 1
 }
 
+detect_armed_protection_tier() {
+    local tier=0
+    [[ -f "$SEAL_FILE" ]] && tier=1
+    if [[ -f /etc/hearthd/desktop.json || -f /usr/lib/hearthav-core/hearthd ]]; then
+        tier=2
+        if [[ -r /etc/hearthd/kernel ]] && grep -qxE 'guarded|lsm' /etc/hearthd/kernel 2>/dev/null; then
+            tier=3
+        fi
+    fi
+    printf '%s' "$tier"
+}
+
+acquire_outer_lock() {
+    local lock_base="${XDG_RUNTIME_DIR:-$XDG_CACHE_SAFE}"
+    [[ -d $lock_base && ! -L $lock_base && -O $lock_base && -w $lock_base ]] || lock_base="$WORK_DIR"
+    local lock_file="$lock_base/hearthav-installer.lock"
+    if command -v flock >/dev/null 2>&1; then
+        exec 9>"$lock_file"
+        flock -n 9 || fail "Another HearthAV install, update, or uninstall is already running ($lock_file)."
+    fi
+}
+
 run_uninstall() {
     local purge=$1
     local mode="uninstall"
     [[ $purge -eq 1 ]] && mode="purge"
 
+    acquire_outer_lock
     write_tui_state "$mode"
 
-    if [[ $AUTO_YES -eq 0 && $ACTION != "menu" ]]; then
-        tui_confirm "$mode" || { printf '  Cancelled.\n'; exit 0; }
+    local armed_tier
+    armed_tier=$(detect_armed_protection_tier)
+    if [[ $AUTO_YES -eq 1 && $ACTION != "menu" && $armed_tier -ge 2 ]]; then
+        # Dual-Gate Anti-APT Disarm Guard: block blind non-interactive --purge -y / --uninstall -y
+        # while self-protection >= P2 is armed unless verified HEARTH_OWNER_AUTH_TOKEN is supplied.
+        if ! "$PY_BIN" -IB "$HEARTH_DIR/src/setup/setup_selfprotect.py" authorize-destructive \
+                --action "$mode" --auto-yes --tier "$armed_tier" --seal-file "$SEAL_FILE" >/dev/null 2>&1; then
+            fail "Blocked non-interactive --$mode -y while P$armed_tier self-protection is armed. Run interactively in a terminal or set a verified HEARTH_OWNER_AUTH_TOKEN."
+        fi
+    elif [[ $AUTO_YES -eq 0 && $ACTION != "menu" ]]; then
+        local confirm_args=()
+        if [[ $armed_tier -ge 2 ]]; then
+            local challenge
+            challenge=$("$PY_BIN" -IB "$HEARTH_DIR/src/setup/setup_selfprotect.py" challenge 2>/dev/null || true)
+            [[ -n $challenge ]] && confirm_args+=(--challenge "$challenge")
+        fi
+        tui_confirm "$mode" "${confirm_args[@]}" || { printf '  Cancelled.\n'; exit 0; }
     fi
 
     # Keep uninstall log in a private mktemp(0600) file if purging ~/.local/state/hearthav-desktop
@@ -2116,7 +2221,8 @@ run_uninstall() {
                     semanage fcontext -d "/usr/lib/hearthav-core(/.*)?" 2>/dev/null || true
                 fi
                 rm -rf /usr/lib/hearthav-core
-                rm -f /usr/bin/hearth-ctl /usr/bin/hearth-sandbox
+                rm -f /usr/bin/hearth-ctl /usr/bin/hearth-sandbox \
+                      /usr/share/polkit-1/actions/org.hearthav.control.policy
                 rm -f /usr/lib/systemd/system/hearthd.service \
                       /usr/lib/systemd/system/hearth-gate.service \
                       /usr/lib/systemd/system/hearth-recovery.service \
@@ -2406,6 +2512,7 @@ wait_clamav_dbs_cmd='
 '
 
 begin_install() {
+    acquire_outer_lock
     INSTALL_STARTED=1
     start_sudo_keepalive
     SERVICE_SNAPSHOT=$("$PY_BIN" -IB "$HEARTH_DIR/src/setup/setup_rollback.py" snapshot "$@") ||
@@ -2765,6 +2872,16 @@ tui_update --percent 4 --headline "Starting HearthAV installation…" --draw --i
 if [[ ${#MISSING_PKGS[@]} -gt 0 ]]; then
     if [[ $PKG_FAMILY == "apt" ]]; then
         install_apt_prerequisites "${MISSING_PKGS[@]}"
+    elif [[ $PKG_FAMILY == "pacman" ]]; then
+        PACKAGES_ATTEMPTED=1
+        tui_run --step 0 --pct-start 5 --pct-end 18 \
+            --headline "Installing ${#MISSING_PKGS[@]} Linux build & security packages (pacman)…" \
+            -- /usr/bin/sudo -n -- /usr/bin/pacman -S --needed --noconfirm "${MISSING_PKGS[@]}"
+    elif [[ $PKG_FAMILY == "zypper" ]]; then
+        PACKAGES_ATTEMPTED=1
+        tui_run --step 0 --pct-start 5 --pct-end 18 \
+            --headline "Installing ${#MISSING_PKGS[@]} Linux build & security packages (zypper)…" \
+            -- /usr/bin/sudo -n -- /usr/bin/zypper --non-interactive install --no-recommends "${MISSING_PKGS[@]}"
     else
         PACKAGES_ATTEMPTED=1
         tui_run --step 0 --pct-start 5 --pct-end 18 \
@@ -2844,10 +2961,13 @@ else
                     -- /bin/bash -c '
                         set -euo pipefail
                         out="$1"
-                        curl --proto "=https" --tlsv1.2 -fsSL -o "$out" https://sh.rustup.rs
-                        [ -s "$out" ] && head -n 1 "$out" | grep -q "^#!"
+                        py_bin="$2"
+                        hearth_dir="$3"
+                        curl --proto "=https" --tlsv1.3 -fsSL -o "$out" https://sh.rustup.rs || \
+                            curl --proto "=https" --tlsv1.2 -fsSL -o "$out" https://sh.rustup.rs
+                        "$py_bin" -IB "$hearth_dir/src/setup/setup_selfprotect.py" verify-bootstrap --script "$out"
                         /bin/sh "$out" -y --profile minimal --default-toolchain stable --no-modify-path
-                    ' _ "$RUSTUP_INIT_SH"
+                    ' _ "$RUSTUP_INIT_SH" "$PY_BIN" "$HEARTH_DIR"
                 export PATH="$CARGO_HOME/bin:$PATH"
             fi
             cargo_is_modern || fail "The Unified Core needs Rust 1.85 or newer. Check $LOG_FILE."
@@ -2856,16 +2976,27 @@ else
         tui_update --step 1 --status skip --detail "not required" --percent 28 --draw --in-place
     fi
 
-    # ── Step 3: Build Unified eBPF/Rust Core ─────────────────────────────────
+    # ── Step 3: Build Unified eBPF/Rust Core (battery-governed + incremental cache) ─
     CORE_STAGE="$BUILD_WORK_DIR/core-stage"
     BUILD_TMP="$BUILD_WORK_DIR/tmp"
     mkdir -p -m 0700 -- "$BUILD_TMP"
     if [[ $OPT_UNIFIED -eq 1 ]]; then
+        BAT_JOBS=4
+        BAT_NICE=0
+        read -r BAT_JOBS BAT_NICE < <(
+            "$PY_BIN" -IB "$HEARTH_DIR/src/setup/setup_platform.py" battery 2>/dev/null | \
+            "$PY_BIN" -IB -c 'import json, sys; d = json.load(sys.stdin); print(d.get("cargo_jobs", 4), d.get("nice", 0))' 2>/dev/null || echo "4 0"
+        )
+        INC_CARGO_CACHE=""
+        if [[ $FORCE_REBUILD -eq 0 && -d $CACHE_DIR && ! -L $CACHE_DIR && -O $CACHE_DIR ]]; then
+            mkdir -p -m 0700 -- "$CACHE_DIR/cargo-target" 2>/dev/null && INC_CARGO_CACHE="$CACHE_DIR/cargo-target"
+        fi
         # Failing a requested build must not silently replace a working core
         # with a scanner-only installation. Keep Cargo's temp target on disk via TMPDIR.
         tui_run --step 2 --pct-start 29 --pct-end 52 \
-            --headline "Compiling Unified eBPF/Rust Defense Core (first build takes ~3–5 min)…" \
-            -- env TMPDIR="$BUILD_TMP" /bin/bash -c 'cd "$1/core" && cargo fetch --locked --target "$3" && "$4" -IB "$1/packaging/build-core.py" --unified "$2"' _ "$HEARTH_DIR" "$CORE_STAGE" "$RUST_TARGET" "$PY_BIN"
+            --headline "Compiling Unified eBPF/Rust Defense Core (battery-paced, -j$BAT_JOBS)…" \
+            -- env TMPDIR="$BUILD_TMP" CARGO_BUILD_JOBS="$BAT_JOBS" HEARTH_CARGO_CACHE="$INC_CARGO_CACHE" \
+               /usr/bin/nice -n "$BAT_NICE" /bin/bash -c 'cd "$1/core" && cargo fetch --locked --target "$3" && "$4" -IB "$1/packaging/build-core.py" --unified "$2"' _ "$HEARTH_DIR" "$CORE_STAGE" "$RUST_TARGET" "$PY_BIN"
         CORE_BUILT=1
         tui_update --step 2 --status ok --detail "hearthd + hearth-ctl + scan worker" --percent 52 --draw --in-place
     else

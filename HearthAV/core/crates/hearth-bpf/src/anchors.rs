@@ -209,29 +209,43 @@ impl Anchors {
         self.pins
     }
 
-    /// Only immutable, administrator-owned deployment inputs. The service
-    /// ledger, runtime sockets and other writable application data must stay
-    /// available to a replacement daemon and independent recovery tools.
-    pub fn guarded(&mut self) -> Result<Vec<[u8; 16]>> {
-        const LIMIT: usize = 256;
-        let mut ids = Vec::new();
-        let mut save = |file: File| -> Result<()> {
+    /// Only immutable, administrator-owned deployment inputs plus eligible
+    /// enrolled desktop runtime/unit/activator paths up to the 512-slot
+    /// `protected_disk` eBPF map budget. The service ledger, runtime sockets
+    /// and other writable application data stay available to recovery tools.
+    pub fn guarded_for_uids(&mut self, uids: &[u32]) -> Result<Vec<[u8; 16]>> {
+        const LIMIT: usize = 512;
+        fn save_guarded(
+            ids: &mut Vec<[u8; 16]>,
+            pins: &mut Vec<File>,
+            file: File,
+            expected_uid: u32,
+            limit: usize,
+        ) -> Result<()> {
             let st = file.metadata()?;
-            if st.uid() != 0 || st.mode() & 0o022 != 0 || (!st.is_dir() && !st.is_file()) {
+            if st.uid() != expected_uid || st.mode() & 0o022 != 0 || (!st.is_dir() && !st.is_file()) {
                 return Err(bad("untrusted protected deployment object"));
             }
-            if ids.len() >= LIMIT {
+            if ids.len() >= limit {
                 return Err(bad("too many protected deployment objects"));
             }
-            ids.push(super::live::identity(st.dev(), st.ino())?);
-            self.pins.push(file);
+            let ident = super::live::identity(st.dev(), st.ino())?;
+            if !ids.contains(&ident) {
+                ids.push(ident);
+                pins.push(file);
+            }
             Ok(())
-        };
-        save(
+        }
+        let mut ids = Vec::new();
+        save_guarded(
+            &mut ids,
+            &mut self.pins,
             OpenOptions::new()
                 .read(true)
                 .custom_flags(libc::O_PATH)
                 .open("/proc/self/exe")?,
+            0,
+            LIMIT,
         )?;
         let mut stack: Vec<(File, usize)> = Vec::new();
         for path in [
@@ -239,6 +253,7 @@ impl Anchors {
             "/usr/lib/hearthav-core",
             "/usr/lib/hearthav-core/jobs",
             "/usr/share/doc/hearthav-core",
+            "/var/lib/hearthav-installer-seal",
         ] {
             let root = match Anchor::open(path, 0) {
                 Err(e) if path != "/etc/hearthd" && e.kind() == std::io::ErrorKind::NotFound => {
@@ -260,11 +275,15 @@ impl Anchors {
                             let entry = entry?;
                             let ft = entry.file_type()?;
                             if ft.is_file() {
-                                save(
+                                save_guarded(
+                                    &mut ids,
+                                    &mut self.pins,
                                     OpenOptions::new()
                                         .read(true)
                                         .custom_flags(libc::O_PATH | libc::O_NOFOLLOW)
                                         .open(entry.path())?,
+                                    0,
+                                    LIMIT,
                                 )?;
                             } else if ft.is_dir() && depth > 0 {
                                 let sub = OpenOptions::new()
@@ -280,7 +299,7 @@ impl Anchors {
                     Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => (),
                     Err(e) => return Err(e),
                 }
-                save(dir_fd)?;
+                save_guarded(&mut ids, &mut self.pins, dir_fd, 0, LIMIT)?;
             }
         }
         for path in [
@@ -318,9 +337,59 @@ impl Anchors {
                     .open(format!("/proc/self/fd/{}/{leaf}", dir.dir.as_raw_fd()))
             });
             match file {
-                Ok(f) => save(f)?,
+                Ok(f) => save_guarded(&mut ids, &mut self.pins, f, 0, LIMIT)?,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
                 Err(e) => return Err(e),
+            }
+        }
+        // Best-effort pin of enrolled desktop runtime & user unit/activator paths
+        // (strict owner==uid, O_NOFOLLOW, no group/other write) so unprivileged
+        // userland AI APTs cannot trojanize ~/.local/share/hearthav-desktop.
+        for &uid in uids {
+            let Some(home) = resolve_home_with(&self.passwd, uid, nss_home_for) else {
+                continue;
+            };
+            let desktop_dir = format!("{home}/.local/share/hearthav-desktop");
+            if let Ok(anchor) = Anchor::open(&desktop_dir, uid) {
+                let dir_fd = anchor.dir;
+                let dir_proc = format!("/proc/self/fd/{}", dir_fd.as_raw_fd());
+                if let Ok(entries) = std::fs::read_dir(&dir_proc) {
+                    for entry in entries.flatten() {
+                        if ids.len() + 8 >= LIMIT {
+                            break;
+                        }
+                        if entry.file_type().is_ok_and(|ft| ft.is_file()) {
+                            if let Ok(f) = OpenOptions::new()
+                                .read(true)
+                                .custom_flags(libc::O_PATH | libc::O_NOFOLLOW)
+                                .open(entry.path())
+                            {
+                                let _ = save_guarded(&mut ids, &mut self.pins, f, uid, LIMIT);
+                            }
+                        }
+                    }
+                }
+                let _ = save_guarded(&mut ids, &mut self.pins, dir_fd, uid, LIMIT);
+            }
+            for rel in [
+                ".config/systemd/user/hearthav-desktop.service",
+                ".cache/hearthav-installer/activate-bpf-lsm.sh",
+            ] {
+                if ids.len() >= LIMIT {
+                    break;
+                }
+                let full = format!("{home}/{rel}");
+                if let Some((parent, leaf)) = full.rsplit_once('/') {
+                    if let Ok(dir) = Anchor::open(parent, uid) {
+                        if let Ok(f) = OpenOptions::new()
+                            .read(true)
+                            .custom_flags(libc::O_PATH | libc::O_NOFOLLOW)
+                            .open(format!("/proc/self/fd/{}/{leaf}", dir.dir.as_raw_fd()))
+                        {
+                            let _ = save_guarded(&mut ids, &mut self.pins, f, uid, LIMIT);
+                        }
+                    }
+                }
             }
         }
         Ok(ids)

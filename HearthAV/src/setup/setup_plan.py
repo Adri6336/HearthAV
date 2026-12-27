@@ -624,13 +624,13 @@ def _core_already_activated(before, wall, gate):
     try:
         fd = os.open(core.CONFIG / "kernel", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
         with os.fdopen(fd, "rb") as stream:
-            if stream.read(16) != b"lsm\n":
+            if stream.read(16) not in (b"lsm\n", b"guarded\n"):
                 return False
     except OSError:
         return False
     import core_alerts
     status = core_alerts.current_status()
-    if status.get("mode") != "lsm" or status.get("partial") is not False:
+    if status.get("mode") not in ("lsm", "guarded") or status.get("partial") is not False:
         return False
     for key, selected in (("wall", wall), ("gate", gate)):
         if selected == "off":

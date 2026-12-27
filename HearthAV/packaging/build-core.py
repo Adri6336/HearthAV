@@ -22,14 +22,32 @@ UNIFIED_VERSION = "0.2.0~dev6.4"
 UNIFIED_DEB = f"hearthav-core_{UNIFIED_VERSION}_{DEB_ARCH}.deb"
 
 
-def unified_stage(dest, lib, units, commands):
+def _verified_cargo_cache(raw_path):
+    """Verify an owner-only private incremental Cargo cache directory safely (O_NOFOLLOW)."""
+    if not raw_path:
+        return None
+    p = Path(raw_path)
+    try:
+        p.mkdir(mode=0o700, parents=True, exist_ok=True)
+        st = p.lstat()
+    except OSError:
+        return None
+    if not os.path.isdir(p) or p.is_symlink() or st.st_uid != os.getuid() or (st.st_mode & 0o077) != 0:
+        return None
+    return p
+
+
+def unified_stage(dest, lib, units, commands, *, cargo_cache=None):
     workspace = ROOT/"core"
     # Pin the scanner to fixed entry points, separate from the general
     # interpreter that the managed policy denies access to intake folders.
     subprocess.run([ROOT/"confinement/lsm/build-desk.sh", "--unified", lib/"hearth-desk"], check=True)
     env = dict(os.environ, SOURCE_DATE_EPOCH="1700000000")
-    with tempfile.TemporaryDirectory(prefix="hearth-cargo-") as target:
-        # A separate build directory prevents any existing debug or user target from being staged.
+    cache_dir = _verified_cargo_cache(cargo_cache or os.environ.get("HEARTH_CARGO_CACHE"))
+    tmp_ctx = None if cache_dir is not None else tempfile.TemporaryDirectory(prefix="hearth-cargo-")
+    try:
+        target = str(cache_dir) if cache_dir is not None else tmp_ctx.name
+        # A dedicated private target directory prevents unverified debug artifacts from being staged.
         env["CARGO_TARGET_DIR"] = target
         env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join((
             "-Crelocation-model=pic", "-Clink-arg=-Wl,-z,relro,-z,now,-z,noexecstack",
@@ -40,6 +58,9 @@ def unified_stage(dest, lib, units, commands):
                         "--offline", "--features", "hearthd/live"], cwd=workspace, env=env, check=True)
         for name in ("hearthd", "hearth-ctl", "hearth-recovery", "hearth-scan-worker", "hearth-feedd"):
             shutil.copyfile(Path(target)/"release"/name, (commands if name == "hearth-ctl" else lib)/name)
+    finally:
+        if tmp_ctx is not None:
+            tmp_ctx.cleanup()
     users = dest/"usr/lib/sysusers.d"
     users.mkdir(parents=True)
     shutil.copyfile(workspace/"system/hearthd.conf", users/"hearthd.conf")

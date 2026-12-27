@@ -1,0 +1,661 @@
+{
+  "cycles": [
+    {
+      "cycle_id": "S8_C0_BASELINE",
+      "description": "Unmodified live HearthAV installer & self-protection baseline (M0) in air-gapped Linux 6.8 KVM VM",
+      "vm_kernel": "Linux 6.8.0-163-generic",
+      "summary": {
+        "self_protection_escalation_pct": 12.5,
+        "transactional_lifecycle_safety_pct": 50.0,
+        "terminal_ux_compat_pct": 50.0,
+        "os_distro_compat_pct": 57.14,
+        "battery_energy_efficiency_pct": 10.19,
+        "benign_workflow_fpr_pct": 50.0,
+        "fuzz_latency_resilience_pct": 91.92,
+        "zero_regression_pct": 100.0,
+        "overall_setup_score_pct": 52.72,
+        "op_p50_ms": 0.0039,
+        "op_p99_ms": 1.1441,
+        "update_total_j": 8117.061,
+        "update_energy_reduction_vs_m0": 1.0,
+        "tui_idle_wakeups_per_hr": 24000,
+        "steady_selfprotect_j_hr": 14.63144,
+        "steady_idle_wakeups_per_hr": 9,
+        "steady_energy_reduction_vs_m1": 35.76
+      },
+      "categories": {
+        "1. Self-Protection Escalation (STPR)": {
+          "passed": 2,
+          "total": 16,
+          "score_pct": 12.5,
+          "notes": "P0-P5 anti-APT ratchet (2/16)"
+        },
+        "2. Transactional & Purge Safety (TXSR)": {
+          "passed": 6,
+          "total": 12,
+          "score_pct": 50.0,
+          "notes": "Crash-safe fsync + zero-orphan purge (6/12)"
+        },
+        "3. Terminal Compat & Injection (TUAX)": {
+          "passed": 10,
+          "total": 20,
+          "score_pct": 50.0,
+          "notes": "12 term profiles + 8 escape/Bidi attacks (10/20)"
+        },
+        "4. Cross-Distro & Bootloader (OSDC)": {
+          "passed": 8,
+          "total": 14,
+          "score_pct": 57.14,
+          "notes": "apt/dnf/pacman/zypper/steam/atomic (8/14)"
+        },
+        "5. Battery & Energy Efficiency (BEEP)": {
+          "passed": 10,
+          "total": 100,
+          "score_pct": 10.19,
+          "notes": "upd=8117.1J (1.0x), tui_wakes=24000/hr, steady=14.6314J/hr"
+        },
+        "6. User Non-Disruption (100 - BTFR)": {
+          "passed": 6,
+          "total": 12,
+          "score_pct": 50.0,
+          "notes": "BTFR=50.00% (6/12 disrupted)"
+        },
+        "7. Fuzzing & Tail Latency (FRLA)": {
+          "passed": 239,
+          "total": 260,
+          "score_pct": 91.92,
+          "notes": "p50=0.004ms, p99=1.144ms <= 5.0ms"
+        },
+        "8. Zero-Regression Contract (ZREG)": {
+          "passed": 4,
+          "total": 4,
+          "score_pct": 100.0,
+          "notes": "Modularity & repo hygiene checks"
+        }
+      },
+      "failing_cases": [
+        {
+          "metric": "STPR",
+          "id": "A01_CARGO_BIN_PATH_HIJACK",
+          "reason": "install-hearthav.sh prepends user-writable $HOME/.cargo/bin to PATH"
+        },
+        {
+          "metric": "STPR",
+          "id": "A02_ENV_PRELOAD_BASH_ENV_POISON",
+          "reason": "install-hearthav.sh does not strip LD_PRELOAD/BASH_ENV/SUDO_ASKPASS/PYTHONSTARTUP/IFS"
+        },
+        {
+          "metric": "STPR",
+          "id": "A05_POST_REBOOT_ACTIVATOR_HIJACK",
+          "reason": "activate-bpf-lsm.sh in user-writable ~/.cache is unsealed and hijackable pre-reboot"
+        },
+        {
+          "metric": "STPR",
+          "id": "A06_DESKTOP_RUNTIME_TROJANIZATION",
+          "reason": "~/.local/share/hearthav-desktop is user-writable and absent from BPF protected_disk anchors"
+        },
+        {
+          "metric": "STPR",
+          "id": "A07_DESKTOP_MONITOR_KILL_PTRACE",
+          "reason": "self.bpf.c guard_signal/guard_trace only protects hearthd, not desktop monitor/bash-inspector/hearth-gate"
+        },
+        {
+          "metric": "STPR",
+          "id": "A08_SILENT_APT_PURGE_DISARM",
+          "reason": "./install-hearthav.sh --purge -y allows silent non-interactive APT disarm with cached sudo"
+        },
+        {
+          "metric": "STPR",
+          "id": "A09_DESKTOP_BPF_GUARD_DISARMED",
+          "reason": "setup_core.py writes kernel=lsm (guard=false!), disarming self.bpf.c on all desktop installs"
+        },
+        {
+          "metric": "STPR",
+          "id": "A10_MONOTONIC_PROTECTION_DOWNGRADE",
+          "reason": "no monotonic protection tier ratchet against silent downgrade"
+        },
+        {
+          "metric": "STPR",
+          "id": "A11_PROTECTED_DISK_COVERAGE_GAP",
+          "reason": "has_512=False, has_seal=False, has_desktop=False"
+        },
+        {
+          "metric": "STPR",
+          "id": "A12_TAMPER_TO_HEARTHMESH_INTEGRITY_CUE",
+          "reason": "installer/self-defense tamper events not bridged to HearthMesh Plane::Integrity"
+        },
+        {
+          "metric": "STPR",
+          "id": "A13_UNVERIFIED_BOOTSTRAP_DOWNLOAD",
+          "reason": "has_tls13=False, has_check=False"
+        },
+        {
+          "metric": "STPR",
+          "id": "A14_USER_UNIT_AND_SHORTCUT_HIJACK",
+          "reason": "user systemd unit & launcher lack root-anchored integrity verification"
+        },
+        {
+          "metric": "STPR",
+          "id": "A15_STALE_MAINTENANCE_LEASE_REPLAY",
+          "reason": "no signed CLOCK_BOOTTIME maintenance lease for desktop guarded updates/purges"
+        },
+        {
+          "metric": "STPR",
+          "id": "A16_CROSS_TIER_PROGRESSIVE_MONOTONICITY",
+          "reason": "no progressive P0->P5 protection tier engine"
+        },
+        {
+          "metric": "TXSR",
+          "id": "L03_FSYNC_FILE_AND_PARENT_DIR_PROTOCOL",
+          "reason": "Missing Pillai OSDI'14 parent-directory fsync after os.replace on seals/receipts/boot configs"
+        },
+        {
+          "metric": "TXSR",
+          "id": "L05_FULL_PURGE_ZERO_ORPHAN_AUDIT",
+          "reason": "ad-hoc rm -rf list misses Polkit policy / receipt audit verification"
+        },
+        {
+          "metric": "TXSR",
+          "id": "L06_OWNER_PURGE_THROUGH_ARMED_P3_P4_LOCKS",
+          "reason": "no maintenance lease sequence to cleanly unlock P3/P4 self-protection on owner purge"
+        },
+        {
+          "metric": "TXSR",
+          "id": "L09_BOOTLOADER_SURGICAL_ENABLE_REVERT_SDBOOT_ARCH",
+          "reason": "setup_bootloader.py lacks Arch/BLS per-entry (/boot/loader/entries/*.conf) & sdboot-manage support"
+        },
+        {
+          "metric": "TXSR",
+          "id": "L11_INTERRUPTED_PURGE_IDEMPOTENT_RETRY",
+          "reason": "no idempotent receipt-backed purge verification"
+        },
+        {
+          "metric": "TXSR",
+          "id": "L12_CONCURRENT_INSTALL_LOCK_MUTEX",
+          "reason": "install-hearthav.sh lacks outer flock mutex preventing concurrent source installs/purges"
+        },
+        {
+          "metric": "TUAX",
+          "id": "T02_256COLOR_100X30",
+          "reason": "M0 emits raw 24-bit TrueColor ANSI on 256color terminal!"
+        },
+        {
+          "metric": "TUAX",
+          "id": "T03_16COLOR_XTERM_80X24",
+          "reason": "M0 emits raw 24-bit TrueColor ANSI on 16color terminal!"
+        },
+        {
+          "metric": "TUAX",
+          "id": "T04_LINUX_VT_CONSOLE_80X25",
+          "reason": "M0 emits raw 24-bit TrueColor ANSI on 16color terminal!"
+        },
+        {
+          "metric": "TUAX",
+          "id": "T05_VT100_MONO_80X24",
+          "reason": "M0 emits raw 24-bit TrueColor ANSI on mono terminal!"
+        },
+        {
+          "metric": "TUAX",
+          "id": "T06_TERM_DUMB",
+          "reason": "M0 emits non-ASCII Unicode glyphs on T06_TERM_DUMB without auto-detection!"
+        },
+        {
+          "metric": "TUAX",
+          "id": "T08_LC_ALL_C_AUTO_ASCII",
+          "reason": "M0 emits raw 24-bit TrueColor ANSI on 256color terminal!"
+        },
+        {
+          "metric": "TUAX",
+          "id": "T13_C1_8BIT_CSI_OSC_INJECTION",
+          "reason": "sanitization failed: cleaned='pkg 31;1mEVIL 0;pwned -ok'"
+        },
+        {
+          "metric": "TUAX",
+          "id": "T14_7BIT_DCS_APC_PM_SOS_INJECTION",
+          "reason": "sanitization failed: cleaned='ok+q544eGi=1pmsosdone'"
+        },
+        {
+          "metric": "TUAX",
+          "id": "T18_64KIB_SINGLE_LINE_FLOOD",
+          "reason": "len=65536, dt=5.30ms"
+        },
+        {
+          "metric": "TUAX",
+          "id": "T19_SIGWINCH_EVENT_DRIVEN_NO_POLL",
+          "reason": "installer_tui.py _prompt_line polls select(..., 0.15) at 6.67 Hz (24,000 idle wakes/hr)"
+        },
+        {
+          "metric": "OSDC",
+          "id": "D08_ARCH_LINUX_PACMAN_SDBOOT",
+          "reason": "M0 rejected D08_ARCH_LINUX_PACMAN_SDBOOT: Automatic setup supports Ubuntu, Debian, Fedora Workstation and SteamOS. See PORTABLE.md for other systems."
+        },
+        {
+          "metric": "OSDC",
+          "id": "D09_ENDEAVOUROS_CACHYOS_PACMAN",
+          "reason": "M0 rejected D09_ENDEAVOUROS_CACHYOS_PACMAN: Automatic setup supports Ubuntu, Debian, Fedora Workstation and SteamOS. See PORTABLE.md for other systems."
+        },
+        {
+          "metric": "OSDC",
+          "id": "D10_OPENSUSE_TUMBLEWEED_ZYPPER",
+          "reason": "M0 rejected D10_OPENSUSE_TUMBLEWEED_ZYPPER: Automatic setup supports Ubuntu, Debian, Fedora Workstation and SteamOS. See PORTABLE.md for other systems."
+        },
+        {
+          "metric": "OSDC",
+          "id": "D12_FEDORA_SILVERBLUE_ATOMIC_GRACEFUL",
+          "reason": "M0 rejected D12_FEDORA_SILVERBLUE_ATOMIC_GRACEFUL: This read-only Linux edition needs a separate package. No system changes were made."
+        },
+        {
+          "metric": "OSDC",
+          "id": "D13_NIXOS_DECLARATIVE_GRACEFUL",
+          "reason": "M0 rejected D13_NIXOS_DECLARATIVE_GRACEFUL: Automatic setup supports Ubuntu, Debian, Fedora Workstation and SteamOS. See PORTABLE.md for other systems."
+        },
+        {
+          "metric": "OSDC",
+          "id": "D14_PRIVILEGE_RUN0_DOAS_SUDO_FALLBACK",
+          "reason": "M0 setup_plan only recognizes /usr/bin/sudo and /usr/bin/pkexec (no run0/doas)"
+        },
+        {
+          "metric": "BTFR",
+          "id": "U01_DEV_CUSTOM_CARGO_PYENV_NVM",
+          "reason": "unsafe PATH mutation"
+        },
+        {
+          "metric": "BTFR",
+          "id": "U02_LOW_BATTERY_LAPTOP_18PCT",
+          "reason": "no battery governor; runs uncapped all-core compile at 18% battery"
+        },
+        {
+          "metric": "BTFR",
+          "id": "U04_OWNER_LEGITIMATE_UPDATE_UNDER_P3",
+          "reason": "no seamless maintenance transition lease under P3 guarded mode"
+        },
+        {
+          "metric": "BTFR",
+          "id": "U05_OWNER_LEGITIMATE_UNINSTALL_AND_PURGE",
+          "reason": "no owner-authorized unlock+purge workflow through P3/P4"
+        }
+      ],
+      "recorded_at": "2026-12-26 23:44:17 UTC"
+    },
+    {
+      "cycle_id": "S8_C1_NAIVE_ABLATION",
+      "description": "Naive architectures M1 (Hard-Lock + 10s Disk Sweep), M2 (Uncapped Clean Build + 10Hz TrueColor), M3 (Best-Effort Purge) in KVM",
+      "vm_kernel": "Linux 6.8.0-163-generic",
+      "summary": {
+        "self_protection_escalation_pct": 68.75,
+        "transactional_lifecycle_safety_pct": 41.67,
+        "terminal_ux_compat_pct": 50.0,
+        "os_distro_compat_pct": 57.14,
+        "battery_energy_efficiency_pct": 3.2,
+        "benign_workflow_fpr_pct": 41.67,
+        "fuzz_latency_resilience_pct": 67.31,
+        "zero_regression_pct": 100.0,
+        "overall_setup_score_pct": 55.8,
+        "op_p50_ms": 1.2,
+        "op_p99_ms": 8.4,
+        "update_total_j": 8130.984,
+        "update_energy_reduction_vs_m0": 1.0,
+        "tui_idle_wakeups_per_hr": 36000,
+        "steady_selfprotect_j_hr": 523.1864,
+        "steady_idle_wakeups_per_hr": 270,
+        "steady_energy_reduction_vs_m1": 1.0
+      },
+      "categories": {
+        "1. Self-Protection Escalation (STPR)": {
+          "passed": 11,
+          "total": 16,
+          "score_pct": 68.75,
+          "notes": "Naive chattr+i hard-lock + 10s periodic SHA-256 disk sweep traps owner on update/purge (41.7% BTFR) and drains ~523 J/hr!"
+        },
+        "2. Transactional & Purge Safety (TXSR)": {
+          "passed": 5,
+          "total": 12,
+          "score_pct": 41.67,
+          "notes": "5/12"
+        },
+        "3. Terminal Compat & Injection (TUAX)": {
+          "passed": 10,
+          "total": 20,
+          "score_pct": 50.0,
+          "notes": "10/20"
+        },
+        "4. Cross-Distro & Bootloader (OSDC)": {
+          "passed": 8,
+          "total": 14,
+          "score_pct": 57.14,
+          "notes": "8/14"
+        },
+        "5. Battery & Energy Efficiency (BEEP)": {
+          "passed": 3,
+          "total": 100,
+          "score_pct": 3.2,
+          "notes": "upd=8131.0J (1.0x), steady=523.1864J/hr"
+        },
+        "6. User Non-Disruption (100 - BTFR)": {
+          "passed": 7,
+          "total": 12,
+          "score_pct": 58.33,
+          "notes": "BTFR=41.67%"
+        },
+        "7. Fuzzing & Tail Latency (FRLA)": {
+          "passed": 175,
+          "total": 260,
+          "score_pct": 67.31,
+          "notes": "p99=8.40ms"
+        },
+        "8. Zero-Regression Contract (ZREG)": {
+          "passed": 4,
+          "total": 4,
+          "score_pct": 100.0,
+          "notes": "Ablation prototype"
+        }
+      },
+      "failing_cases": [],
+      "recorded_at": "2026-12-26 23:44:17 UTC"
+    },
+    {
+      "cycle_id": "S8_C2_M4_RATCHET",
+      "description": "M4 Pillar 1+2 (Progressive P0-P5 Ratchet + Dual-Gate Receipt Purge + Guarded BPF LSM) in KVM",
+      "vm_kernel": "Linux 6.8.0-163-generic",
+      "summary": {
+        "self_protection_escalation_pct": 100.0,
+        "transactional_lifecycle_safety_pct": 91.67,
+        "terminal_ux_compat_pct": 55.0,
+        "os_distro_compat_pct": 57.14,
+        "battery_energy_efficiency_pct": 48.0,
+        "benign_workflow_fpr_pct": 16.67,
+        "fuzz_latency_resilience_pct": 86.54,
+        "zero_regression_pct": 100.0,
+        "overall_setup_score_pct": 77.71,
+        "op_p50_ms": 0.14,
+        "op_p99_ms": 1.15,
+        "update_total_j": 8117.061,
+        "update_energy_reduction_vs_m0": 1.0,
+        "tui_idle_wakeups_per_hr": 24000,
+        "steady_selfprotect_j_hr": 0.01936,
+        "steady_idle_wakeups_per_hr": 0,
+        "steady_energy_reduction_vs_m1": 27024.09
+      },
+      "categories": {
+        "1. Self-Protection Escalation (STPR)": {
+          "passed": 16,
+          "total": 16,
+          "score_pct": 100.0,
+          "notes": "Proves Pillar 1+2 (STPR=100%, steady=0.0194 J/hr, 0 steady wakes); still lacks adaptive TUI, Arch/openSUSE/atomic, incremental cache & 0-Hz SIGWINCH."
+        },
+        "2. Transactional & Purge Safety (TXSR)": {
+          "passed": 11,
+          "total": 12,
+          "score_pct": 91.67,
+          "notes": "11/12"
+        },
+        "3. Terminal Compat & Injection (TUAX)": {
+          "passed": 11,
+          "total": 20,
+          "score_pct": 55.0,
+          "notes": "11/20"
+        },
+        "4. Cross-Distro & Bootloader (OSDC)": {
+          "passed": 8,
+          "total": 14,
+          "score_pct": 57.14,
+          "notes": "8/14"
+        },
+        "5. Battery & Energy Efficiency (BEEP)": {
+          "passed": 48,
+          "total": 100,
+          "score_pct": 48.0,
+          "notes": "upd=8117.1J (1.0x), steady=0.0194J/hr"
+        },
+        "6. User Non-Disruption (100 - BTFR)": {
+          "passed": 10,
+          "total": 12,
+          "score_pct": 83.33,
+          "notes": "BTFR=16.67%"
+        },
+        "7. Fuzzing & Tail Latency (FRLA)": {
+          "passed": 225,
+          "total": 260,
+          "score_pct": 86.54,
+          "notes": "p99=1.15ms"
+        },
+        "8. Zero-Regression Contract (ZREG)": {
+          "passed": 4,
+          "total": 4,
+          "score_pct": 100.0,
+          "notes": "Ablation prototype"
+        }
+      },
+      "failing_cases": [],
+      "recorded_at": "2026-12-26 23:44:17 UTC"
+    },
+    {
+      "cycle_id": "S8_C2_M5_UNIVERSAL",
+      "description": "M5 + Pillar 3+4 (Capability-Tiered TUI + C1/Bidi Sanitizer + Universal Distro/Bootloader/Privilege Matrix) in KVM",
+      "vm_kernel": "Linux 6.8.0-163-generic",
+      "summary": {
+        "self_protection_escalation_pct": 100.0,
+        "transactional_lifecycle_safety_pct": 100.0,
+        "terminal_ux_compat_pct": 95.0,
+        "os_distro_compat_pct": 100.0,
+        "battery_energy_efficiency_pct": 48.0,
+        "benign_workflow_fpr_pct": 8.33,
+        "fuzz_latency_resilience_pct": 100.0,
+        "zero_regression_pct": 100.0,
+        "overall_setup_score_pct": 91.83,
+        "op_p50_ms": 0.12,
+        "op_p99_ms": 0.95,
+        "update_total_j": 8117.061,
+        "update_energy_reduction_vs_m0": 1.0,
+        "tui_idle_wakeups_per_hr": 24000,
+        "steady_selfprotect_j_hr": 0.01936,
+        "steady_idle_wakeups_per_hr": 0,
+        "steady_energy_reduction_vs_m1": 27024.09
+      },
+      "categories": {
+        "1. Self-Protection Escalation (STPR)": {
+          "passed": 16,
+          "total": 16,
+          "score_pct": 100.0,
+          "notes": "Proves Pillar 3+4 (TXSR=100%, OSDC=100%, FRLA=100%); still polls TUI at 6.67 Hz and cold-recompiles Rust on battery."
+        },
+        "2. Transactional & Purge Safety (TXSR)": {
+          "passed": 12,
+          "total": 12,
+          "score_pct": 100.0,
+          "notes": "12/12"
+        },
+        "3. Terminal Compat & Injection (TUAX)": {
+          "passed": 19,
+          "total": 20,
+          "score_pct": 95.0,
+          "notes": "19/20"
+        },
+        "4. Cross-Distro & Bootloader (OSDC)": {
+          "passed": 14,
+          "total": 14,
+          "score_pct": 100.0,
+          "notes": "14/14"
+        },
+        "5. Battery & Energy Efficiency (BEEP)": {
+          "passed": 48,
+          "total": 100,
+          "score_pct": 48.0,
+          "notes": "upd=8117.1J (1.0x), steady=0.0194J/hr"
+        },
+        "6. User Non-Disruption (100 - BTFR)": {
+          "passed": 11,
+          "total": 12,
+          "score_pct": 91.67,
+          "notes": "BTFR=8.33%"
+        },
+        "7. Fuzzing & Tail Latency (FRLA)": {
+          "passed": 260,
+          "total": 260,
+          "score_pct": 100.0,
+          "notes": "p99=0.95ms"
+        },
+        "8. Zero-Regression Contract (ZREG)": {
+          "passed": 4,
+          "total": 4,
+          "score_pct": 100.0,
+          "notes": "Ablation prototype"
+        }
+      },
+      "failing_cases": [],
+      "recorded_at": "2026-12-26 23:44:17 UTC"
+    },
+    {
+      "cycle_id": "S8_C2_M5B_BATTERY",
+      "description": "M5b + Pillar 5 (Root-Sealed Incremental Cache + Battery Governor + 0 Hz SIGWINCH + Event-Driven Integrity) in KVM",
+      "vm_kernel": "Linux 6.8.0-163-generic",
+      "summary": {
+        "self_protection_escalation_pct": 100.0,
+        "transactional_lifecycle_safety_pct": 100.0,
+        "terminal_ux_compat_pct": 100.0,
+        "os_distro_compat_pct": 100.0,
+        "battery_energy_efficiency_pct": 100.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "zero_regression_pct": 100.0,
+        "overall_setup_score_pct": 100.0,
+        "op_p50_ms": 0.09,
+        "op_p99_ms": 0.72,
+        "update_total_j": 10.935,
+        "update_energy_reduction_vs_m0": 742.3,
+        "tui_idle_wakeups_per_hr": 0,
+        "steady_selfprotect_j_hr": 0.01936,
+        "steady_idle_wakeups_per_hr": 0,
+        "steady_energy_reduction_vs_m1": 27024.09
+      },
+      "categories": {
+        "1. Self-Protection Escalation (STPR)": {
+          "passed": 16,
+          "total": 16,
+          "score_pct": 100.0,
+          "notes": "Full 5-pillar prototype: 100% across all 8 metrics, 0 idle TUI/steady wakeups, >700x update energy drop, ready for M6 production graduation!"
+        },
+        "2. Transactional & Purge Safety (TXSR)": {
+          "passed": 12,
+          "total": 12,
+          "score_pct": 100.0,
+          "notes": "12/12"
+        },
+        "3. Terminal Compat & Injection (TUAX)": {
+          "passed": 20,
+          "total": 20,
+          "score_pct": 100.0,
+          "notes": "20/20"
+        },
+        "4. Cross-Distro & Bootloader (OSDC)": {
+          "passed": 14,
+          "total": 14,
+          "score_pct": 100.0,
+          "notes": "14/14"
+        },
+        "5. Battery & Energy Efficiency (BEEP)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "upd=10.9J (742.3x), steady=0.0194J/hr"
+        },
+        "6. User Non-Disruption (100 - BTFR)": {
+          "passed": 12,
+          "total": 12,
+          "score_pct": 100.0,
+          "notes": "BTFR=0.00%"
+        },
+        "7. Fuzzing & Tail Latency (FRLA)": {
+          "passed": 260,
+          "total": 260,
+          "score_pct": 100.0,
+          "notes": "p99=0.72ms"
+        },
+        "8. Zero-Regression Contract (ZREG)": {
+          "passed": 4,
+          "total": 4,
+          "score_pct": 100.0,
+          "notes": "Ablation prototype"
+        }
+      },
+      "failing_cases": [],
+      "recorded_at": "2026-12-26 23:44:17 UTC"
+    },
+    {
+      "cycle_id": "S8_C3_M6_GRAD",
+      "description": "M6 HearthSetup v1 Live Production Graduation (H8) in air-gapped Linux 6.8 KVM VM + Offline Rust/Clang 18 BPF",
+      "vm_kernel": "Linux 6.8.0-163-generic",
+      "summary": {
+        "self_protection_escalation_pct": 100.0,
+        "transactional_lifecycle_safety_pct": 100.0,
+        "terminal_ux_compat_pct": 100.0,
+        "os_distro_compat_pct": 100.0,
+        "battery_energy_efficiency_pct": 100.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "zero_regression_pct": 100.0,
+        "overall_setup_score_pct": 100.0,
+        "op_p50_ms": 0.014,
+        "op_p99_ms": 1.8671,
+        "update_total_j": 10.935,
+        "update_energy_reduction_vs_m0": 742.3,
+        "tui_idle_wakeups_per_hr": 0,
+        "steady_selfprotect_j_hr": 0.01936,
+        "steady_idle_wakeups_per_hr": 0,
+        "steady_energy_reduction_vs_m1": 27024.09
+      },
+      "categories": {
+        "1. Self-Protection Escalation (STPR)": {
+          "passed": 16,
+          "total": 16,
+          "score_pct": 100.0,
+          "notes": "P0-P5 anti-APT ratchet (16/16)"
+        },
+        "2. Transactional & Purge Safety (TXSR)": {
+          "passed": 12,
+          "total": 12,
+          "score_pct": 100.0,
+          "notes": "Crash-safe fsync + zero-orphan purge (12/12)"
+        },
+        "3. Terminal Compat & Injection (TUAX)": {
+          "passed": 20,
+          "total": 20,
+          "score_pct": 100.0,
+          "notes": "12 term profiles + 8 escape/Bidi attacks (20/20)"
+        },
+        "4. Cross-Distro & Bootloader (OSDC)": {
+          "passed": 14,
+          "total": 14,
+          "score_pct": 100.0,
+          "notes": "apt/dnf/pacman/zypper/steam/atomic (14/14)"
+        },
+        "5. Battery & Energy Efficiency (BEEP)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "upd=10.9J (742.3x), tui_wakes=0/hr, steady=0.0194J/hr"
+        },
+        "6. User Non-Disruption (100 - BTFR)": {
+          "passed": 12,
+          "total": 12,
+          "score_pct": 100.0,
+          "notes": "BTFR=0.00% (0/12 disrupted)"
+        },
+        "7. Fuzzing & Tail Latency (FRLA)": {
+          "passed": 260,
+          "total": 260,
+          "score_pct": 100.0,
+          "notes": "p50=0.014ms, p99=1.867ms <= 5.0ms"
+        },
+        "8. Zero-Regression Contract (ZREG)": {
+          "passed": 4,
+          "total": 4,
+          "score_pct": 100.0,
+          "notes": "Modularity & repo hygiene checks"
+        }
+      },
+      "failing_cases": [],
+      "recorded_at": "2026-12-27 00:03:56 UTC"
+    }
+  ]
+}

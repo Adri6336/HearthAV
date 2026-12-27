@@ -247,6 +247,82 @@ def _revert_cmdline_bpf_lsm(text, state):
     return changed, (" ".join(tokens) + "\n") if tokens else ""
 
 
+def _edit_bls_entry_bpf_lsm(text, target_lsm):
+    """Add bpf to a Boot Loader Specification (/boot/loader/entries/*.conf) entry safely."""
+    if not _LSM_LIST_RE.fullmatch(target_lsm) or "bpf" not in target_lsm.split(","):
+        raise ValueError("Invalid LSM list")
+    lines = text.splitlines(keepends=True)
+    opt_indices = [
+        i for i, ln in enumerate(lines)
+        if ln.strip() and not ln.lstrip().startswith("#") and ln.split()[0] == "options"
+    ]
+    if not opt_indices:
+        raise ValueError("BLS boot entry has no options line")
+    lsm_hits = []
+    for idx in opt_indices:
+        parts = lines[idx].strip().split()
+        for ti, tok in enumerate(parts[1:], 1):
+            if tok.startswith("lsm="):
+                lsm_hits.append((idx, ti, tok))
+    if lsm_hits and "bpf" in lsm_hits[-1][2][4:].split(","):
+        return "ALREADY", text, {"action": "preexisting"}, lsm_hits[-1][2]
+    if lsm_hits:
+        idx, ti, old_tok = lsm_hits[-1]
+        raw = lines[idx]
+        eol = "\r\n" if raw.endswith("\r\n") else ("\n" if raw.endswith("\n") else "")
+        parts = raw.rstrip("\r\n").split()
+        cur = old_tok[4:]
+        new_tok = f"lsm={cur},bpf" if cur else f"lsm={target_lsm}"
+        parts[ti] = new_tok
+        lines[idx] = " ".join(parts) + (eol or "\n")
+        state = {"action": "appended_bpf", "previous_token": old_tok, "new_token": new_tok}
+        return "UPDATED", "".join(lines), state, new_tok
+    idx = opt_indices[-1]
+    raw = lines[idx]
+    eol = "\r\n" if raw.endswith("\r\n") else ("\n" if raw.endswith("\n") else "")
+    parts = raw.rstrip("\r\n").split()
+    added_tok = f"lsm={target_lsm}"
+    parts.append(added_tok)
+    lines[idx] = " ".join(parts) + (eol or "\n")
+    state = {"action": "added_token", "added_token": added_tok}
+    return "UPDATED", "".join(lines), state, added_tok
+
+
+def _revert_bls_entry_bpf_lsm(text, state):
+    """Surgically revert ONLY HearthAV's BPF LSM edit in a BLS loader entry."""
+    if not isinstance(state, dict) or state.get("action") in (None, "preexisting"):
+        return False, text
+    lines = text.splitlines(keepends=True)
+    opt_indices = [
+        i for i, ln in enumerate(lines)
+        if ln.strip() and not ln.lstrip().startswith("#") and ln.split()[0] == "options"
+    ]
+    if not opt_indices:
+        return False, text
+    action = state.get("action")
+    for idx in reversed(opt_indices):
+        raw = lines[idx]
+        eol = "\r\n" if raw.endswith("\r\n") else ("\n" if raw.endswith("\n") else "")
+        parts = raw.rstrip("\r\n").split()
+        tokens = parts[1:]
+        if action == "added_token":
+            added = state.get("added_token", "")
+            if added and added in tokens:
+                rev_i = len(tokens) - 1 - tokens[::-1].index(added)
+                tokens.pop(rev_i)
+                lines[idx] = " ".join([parts[0], *tokens]) + (eol or "\n")
+                return True, "".join(lines)
+        elif action == "appended_bpf":
+            prev_tok = state.get("previous_token", "")
+            new_tok = state.get("new_token", "")
+            for ti in range(len(tokens) - 1, -1, -1):
+                if tokens[ti] == new_tok and prev_tok.startswith("lsm="):
+                    tokens[ti] = prev_tok
+                    lines[idx] = " ".join([parts[0], *tokens]) + (eol or "\n")
+                    return True, "".join(lines)
+    return False, text
+
+
 def wall_options():
     """Preview only. The privileged transaction checks the live kernel again."""
     uncertain = False

@@ -9,7 +9,17 @@ struct bpf_map { __u32 id; };
 #pragma clang attribute pop
 struct protected_key { __u32 kind, id; };
 CONFIG(protected_bpf_objs,struct protected_key,__u32,512);
-CONFIG(protected_disk,struct anchor,__u32,256);
+CONFIG(protected_disk,struct anchor,__u32,512);
+CONFIG(protected_pids,__u32,__u64,32);
+
+static __always_inline int is_protected_task(struct task_struct *target) {
+    if (!target) return 0;
+    if (daemon_task(target)) return 1;
+    __u32 tgid = target->tgid;
+    __u64 *expected_start = bpf_map_lookup_elem(&protected_pids, &tgid);
+    if (!expected_start || !*expected_start) return 0;
+    return target->group_leader && target->group_leader->start_boottime == *expected_start;
+}
 
 static __always_inline int armed(void) {
     __u32 key=0;
@@ -140,13 +150,13 @@ int BPF_PROG(guard_bpf3,int cmd,union bpf_attr *attr,unsigned int size,int ret) 
 SEC("lsm/task_kill")
 int BPF_PROG(guard_signal,struct task_struct *target,void *info,int sig,void *cred,int ret) {
     (void)ctx;(void)info;(void)cred;
-    if (ret || !sig || !armed() || !daemon_task(target)) return ret;
+    if (ret || !sig || !armed() || !is_protected_task(target)) return ret;
     return refuse(PTRACE,SELF_DEFENSE);
 }
 
 SEC("lsm/ptrace_access_check")
 int BPF_PROG(guard_trace,struct task_struct *target,unsigned int mode,int ret) {
     (void)ctx;
-    if (ret || !(mode&PTRACE_MODE_ATTACH) || !armed() || !daemon_task(target)) return ret;
+    if (ret || !(mode&PTRACE_MODE_ATTACH) || !armed() || !is_protected_task(target)) return ret;
     return refuse(PTRACE,SELF_DEFENSE);
 }

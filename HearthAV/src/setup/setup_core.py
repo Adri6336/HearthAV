@@ -510,14 +510,33 @@ def stage(files, cleanup):
     return ready
 
 
+def _fsync_dir(folder):
+    """Pillai et al. (USENIX OSDI 2014): fsync parent directory after atomic rename."""
+    flags = os.O_RDONLY | os.O_CLOEXEC | getattr(os, "O_DIRECTORY", 0)
+    try:
+        dfd = os.open(folder, flags)
+    except OSError:
+        return
+    try:
+        os.fsync(dfd)
+    except OSError:
+        pass
+    finally:
+        os.close(dfd)
+
+
 def publish_ready(files, *, enabled=True, active=True, gate_active=None):
     selinux_present = Path("/sys/fs/selinux/enforce").is_file()
     semanage = shutil.which("semanage", path=SYSTEM_PATH) if selinux_present else None
     bin_pattern = f"{BIN}(/.*)?"
     if files:
+        synced_dirs = set()
         for path, tmp in files.items():
             os.replace(tmp, path)
             files[path] = None  # Published. Cleanup must no longer touch the temporary name.
+            synced_dirs.add(path.parent)
+        for folder in synced_dirs:
+            _fsync_dir(folder)
         # Under enforcing SELinux (Fedora/RHEL), /usr/lib/hearthav-core defaults
         # to lib_t, which can block systemd (init_t) from executing binaries.
         # Register a persistent fcontext rule before restorecon so relabels preserve bin_t.
@@ -819,7 +838,9 @@ def change(action, uid, wall="off", gate="off", *, start=True, control=None):
     if action == "install":
         files = decode(sys.stdin.buffer, PINS, terminator=b"P" if control is not None else b"")
         modes = Path("/sys/kernel/security/lsm").read_text().strip().split(",")
-        files[CONFIG/"kernel"] = b"lsm\n" if "bpf" in modes else b"cgroup\n"
+        # Enable eBPF LSM self-protection (guarded mode: protected_disk + protected_bpf_objs)
+        # automatically whenever BPF LSM is active on desktop installs (HearthSetup v1 P3).
+        files[CONFIG/"kernel"] = b"guarded\n" if "bpf" in modes else b"cgroup\n"
         files[CONFIG/"enroll"] = f"{uid}\n".encode()
         # The default enforcing Fedora policy denies socket inventory to
         # the service. Keep that policy intact. Never discard a previous policy.

@@ -432,98 +432,98 @@
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_map",
-        "line": 26,
+        "line": 36,
         "section": "lsm/bpf_map"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_open",
-        "line": 76,
+        "line": 86,
         "section": "lsm/file_open"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_unlink",
-        "line": 83,
+        "line": 93,
         "section": "lsm/path_unlink"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_rename",
-        "line": 88,
+        "line": 98,
         "section": "lsm/path_rename"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_truncate",
-        "line": 95,
+        "line": 105,
         "section": "lsm/path_truncate"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_file_truncate",
-        "line": 100,
+        "line": 110,
         "section": "lsm/file_truncate"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_rmdir",
-        "line": 105,
+        "line": 115,
         "section": "lsm/path_rmdir"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_link",
-        "line": 110,
+        "line": 120,
         "section": "lsm/path_link"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_create",
-        "line": 116,
+        "line": 126,
         "section": "lsm/inode_create"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_symlink",
-        "line": 122,
+        "line": 132,
         "section": "lsm/inode_symlink"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_bpf4",
-        "line": 129,
+        "line": 139,
         "section": "lsm/bpf"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_bpf3",
-        "line": 134,
+        "line": 144,
         "section": "lsm/bpf"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_signal",
-        "line": 140,
+        "line": 150,
         "section": "lsm/task_kill"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_trace",
-        "line": 147,
+        "line": 157,
         "section": "lsm/ptrace_access_check"
       },
       {
@@ -1085,7 +1085,12 @@
       {
         "file": "HearthAV/core/bpf/self.bpf.c",
         "line": 12,
-        "name": "protected_disk (CONFIG: struct anchor, __u32, 256)"
+        "name": "protected_disk (CONFIG: struct anchor, __u32, 512)"
+      },
+      {
+        "file": "HearthAV/core/bpf/self.bpf.c",
+        "line": 13,
+        "name": "protected_pids (CONFIG: __u32, __u64, 32)"
       },
       {
         "file": "HearthAV/core/bpf/sock_kill.bpf.c",
@@ -2272,20 +2277,20 @@
     "abi_static_asserts": 35,
     "bpf_hooks": 107,
     "python_docstrings": {
-      "mod_doc": 148,
-      "mod_total": 148,
-      "pub_cls_doc": 79,
-      "pub_cls_total": 186,
-      "pub_fn_doc": 622,
-      "pub_fn_total": 1840
+      "mod_doc": 151,
+      "mod_total": 151,
+      "pub_cls_doc": 85,
+      "pub_cls_total": 192,
+      "pub_fn_doc": 657,
+      "pub_fn_total": 1876
     },
-    "python_modules": 148,
-    "python_tests": 130,
+    "python_modules": 151,
+    "python_tests": 131,
     "rust_docstrings": {
-      "pub_doc": 913,
-      "pub_total": 1851,
+      "pub_doc": 915,
+      "pub_total": 1853,
       "rs_files": 198,
-      "rs_loc": 125630,
+      "rs_loc": 125740,
       "rs_mod_doc": 178
     },
     "rust_members": 24,
@@ -2294,7 +2299,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 465,
+    "root_import_pairs": 467,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -2779,7 +2784,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 151,
+      "loc": 172,
       "long_functions": [],
       "name": "build-core",
       "path": "HearthAV/packaging/build-core.py",
@@ -5797,8 +5802,11 @@
       "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [],
-      "imports": [],
-      "loc": 1371,
+      "imports": [
+        "installer_tui_term",
+        "setup_platform"
+      ],
+      "loc": 1482,
       "long_functions": [],
       "name": "installer_tui",
       "path": "HearthAV/src/desktop_ui/installer_tui.py",
@@ -5810,11 +5818,35 @@
       "summary": "HearthAV source installer. A terminal counterpart to the GTK setup wizard.",
       "tests": [
         "tests/desktop_ui/test_installer_tui.py",
+        "tests/setup/test_hearthsetup_v1.py",
         "tests/setup/test_popos_ux_fixes.py",
         "tests/setup/test_v2_installer_lifecycle.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": true
+    },
+    "installer_tui_term": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "installer_tui"
+      ],
+      "imports": [],
+      "loc": 299,
+      "long_functions": [],
+      "name": "installer_tui_term",
+      "path": "HearthAV/src/desktop_ui/installer_tui_term.py",
+      "public_classes": 2,
+      "public_functions": 8,
+      "rel": "src/desktop_ui/installer_tui_term.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Terminal capability negotiation, perceptual palette degradation, ECMA-48/Bidi sanitization & zero-poll SIGWINCH.",
+      "tests": [
+        "tests/setup/test_hearthsetup_v1.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
     },
     "intake": {
       "ffi_mode": "none",
@@ -6928,7 +6960,7 @@
       "imports": [
         "setup_core"
       ],
-      "loc": 299,
+      "loc": 375,
       "long_functions": [],
       "name": "setup_bootloader",
       "path": "HearthAV/src/setup/setup_bootloader.py",
@@ -6938,7 +6970,9 @@
       "runtime_paths": [],
       "so_targets": [],
       "summary": "GRUB, kernel-cmdline BPF LSM configuration, HearthWall mode checks, and user autostart cleanup.",
-      "tests": [],
+      "tests": [
+        "tests/setup/test_hearthsetup_v1.py"
+      ],
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -6952,7 +6986,7 @@
         "setup_plan"
       ],
       "imports": [],
-      "loc": 1008,
+      "loc": 1029,
       "long_functions": [],
       "name": "setup_core",
       "path": "HearthAV/src/setup/setup_core.py",
@@ -7100,6 +7134,31 @@
       "uses_ctypes": false,
       "uses_subprocess": true
     },
+    "setup_platform": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "installer_tui"
+      ],
+      "imports": [],
+      "loc": 418,
+      "long_functions": [],
+      "name": "setup_platform",
+      "path": "HearthAV/src/setup/setup_platform.py",
+      "public_classes": 1,
+      "public_functions": 6,
+      "rel": "src/setup/setup_platform.py",
+      "runtime_paths": [
+        "/run/ostree-booted"
+      ],
+      "so_targets": [],
+      "summary": "Universal Linux distro/bootloader/privilege matrix and battery-aware build governor.",
+      "tests": [
+        "tests/setup/test_hearthsetup_v1.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
     "setup_rollback": {
       "ffi_mode": "none",
       "has_typed_ffi": false,
@@ -7125,6 +7184,27 @@
       ],
       "uses_ctypes": false,
       "uses_subprocess": true
+    },
+    "setup_selfprotect": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [],
+      "imports": [],
+      "loc": 763,
+      "long_functions": [],
+      "name": "setup_selfprotect",
+      "path": "HearthAV/src/setup/setup_selfprotect.py",
+      "public_classes": 3,
+      "public_functions": 22,
+      "rel": "src/setup/setup_selfprotect.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Progressive P0-P5 self-protection ratchet, anti-APT disarm auth, crash-safe fsync commits & zero-orphan receipts.",
+      "tests": [
+        "tests/setup/test_hearthsetup_v1.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
     },
     "setup_ui": {
       "ffi_mode": "none",
@@ -8026,8 +8106,14 @@
     "src/setup/setup_plan.py": {
       "setup": "setup_plan.py"
     },
+    "src/setup/setup_platform.py": {
+      "setup": "setup_platform.py"
+    },
     "src/setup/setup_rollback.py": {
       "setup": "setup_rollback.py"
+    },
+    "src/setup/setup_selfprotect.py": {
+      "setup": "setup_selfprotect.py"
     },
     "src/setup/setup_ui.py": {
       "setup": "setup_ui.py"
@@ -9535,6 +9621,22 @@
       "role": "runtime"
     },
     "src/desktop_ui/installer_tui.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "src/desktop_ui/installer_tui_term.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 748,
+          "target": "src/setup/setup_platform.py"
+        }
+      ],
+      "role": "other"
+    },
+    "src/desktop_ui/installer_tui_term.py": {
       "owner": "desktop_ux",
       "references": [],
       "role": "other"
@@ -12097,6 +12199,11 @@
       ],
       "role": "runtime"
     },
+    "src/setup/setup_platform.py": {
+      "owner": "desktop_ux",
+      "references": [],
+      "role": "runtime"
+    },
     "src/setup/setup_rollback.py": {
       "owner": "desktop_ux",
       "references": [
@@ -12106,6 +12213,11 @@
           "target": "src/scanning/freshclam_status.py"
         }
       ],
+      "role": "runtime"
+    },
+    "src/setup/setup_selfprotect.py": {
+      "owner": "desktop_ux",
+      "references": [],
       "role": "runtime"
     },
     "src/setup/setup_ui.py": {
@@ -16044,6 +16156,37 @@
       ],
       "role": "test"
     },
+    "tests/setup/test_hearthsetup_v1.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "src/desktop_ui/installer_tui.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "src/desktop_ui/installer_tui_term.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "src/setup/setup_bootloader.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "src/setup/setup_platform.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "src/setup/setup_selfprotect.py"
+        }
+      ],
+      "role": "test"
+    },
     "tests/setup/test_install_lifecycle.py": {
       "owner": null,
       "references": [
@@ -17184,6 +17327,12 @@
       "target": "research/hearthmesh_v1"
     },
     {
+      "reason": "Reusable KVM VM lab packs Session 8 HearthSetup v1 progressive self-protection, crash-safe lifecycle, terminal/OS & battery corpus & benchmarks into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "status": "allowlisted",
+      "target": "research/hearthsetup_v1"
+    },
+    {
       "reason": "Reusable KVM VM lab packs Session 1 HearthShell v3 regression corpus into ephemeral read-only guest workspaces.",
       "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
       "status": "allowlisted",
@@ -17290,7 +17439,7 @@
           "path": "HearthAV/core/crates/hearth-bpf/examples/wall-probe.rs"
         },
         {
-          "loc": 404,
+          "loc": 473,
           "path": "HearthAV/core/crates/hearth-bpf/src/anchors.rs"
         },
         {
@@ -17326,7 +17475,7 @@
           "path": "HearthAV/core/crates/hearth-bpf/src/live/wall_interfaces.rs"
         },
         {
-          "loc": 2238,
+          "loc": 2262,
           "path": "HearthAV/core/crates/hearth-bpf/src/live.rs"
         },
         {
@@ -17335,7 +17484,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 6938,
+      "loc": 7031,
       "name": "hearth-bpf",
       "path": "HearthAV/core/crates/hearth-bpf",
       "summary": "The live feature embeds one CO-RE object. Nothing loads on import."
@@ -18377,7 +18526,7 @@
           "path": "HearthAV/core/bins/hearthd/src/readiness.rs"
         },
         {
-          "loc": 1909,
+          "loc": 1923,
           "path": "HearthAV/core/bins/hearthd/src/service.rs"
         },
         {
@@ -18393,7 +18542,7 @@
           "path": "HearthAV/core/bins/hearthd/src/wall/tests.rs"
         },
         {
-          "loc": 1173,
+          "loc": 1176,
           "path": "HearthAV/core/bins/hearthd/src/wall.rs"
         },
         {
@@ -18406,7 +18555,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 10106,
+      "loc": 10123,
       "name": "hearthd",
       "path": "HearthAV/core/bins/hearthd",
       "summary": "Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI."
@@ -18454,6 +18603,7 @@
         "desktop_widgets",
         "gate_eligibility",
         "installer_tui",
+        "installer_tui_term",
         "notify",
         "offline_ui",
         "setup_apt",
@@ -18462,7 +18612,9 @@
         "setup_deb",
         "setup_desktop",
         "setup_plan",
+        "setup_platform",
         "setup_rollback",
+        "setup_selfprotect",
         "setup_ui",
         "steam",
         "voices"

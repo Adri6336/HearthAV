@@ -446,7 +446,7 @@ impl Plane {
         };
         let mut anchors = Anchors::open()?;
         if guard {
-            for identity in anchors.guarded()? {
+            for identity in anchors.guarded_for_uids(uids)? {
                 put(&obj, "protected_disk", &identity, &1u32.to_ne_bytes())?;
             }
             MapHandle::try_from(&map(&obj, "protected_disk")?)
@@ -1716,6 +1716,30 @@ impl Plane {
         cfg[4] = 2;
         cfg[16..24].copy_from_slice(&until.to_ne_bytes());
         put(&self.obj, "self_protect_cfg", &ZERO, &cfg)
+    }
+
+    /// Enroll a verified sibling AV process (`(tgid, start_boottime)`) into
+    /// `protected_pids` so `lsm/task_kill` and `lsm/ptrace_access_check`
+    /// block unprivileged termination or ptrace tampering without PID-reuse risk.
+    pub fn protect_sibling_pid(&self, pid: u32, start_boottime: u64) -> Result<()> {
+        if !self.lsm || pid <= 1 || start_boottime == 0 {
+            return Err(bad("invalid sibling process protection request"));
+        }
+        put(
+            &self.obj,
+            "protected_pids",
+            &pid.to_ne_bytes(),
+            &start_boottime.to_ne_bytes(),
+        )
+    }
+
+    /// Remove an exited sibling AV process from `protected_pids`.
+    pub fn unprotect_sibling_pid(&self, pid: u32) -> Result<()> {
+        if !self.lsm || pid <= 1 {
+            return Ok(());
+        }
+        let _ = map(&self.obj, "protected_pids")?.delete(&pid.to_ne_bytes());
+        Ok(())
     }
 }
 

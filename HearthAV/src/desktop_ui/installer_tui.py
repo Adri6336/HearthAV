@@ -20,32 +20,75 @@ import termios
 import time
 import unicodedata
 
+_TUI_DIR = str(Path(__file__).resolve().parent)
+if _TUI_DIR not in sys.path:
+    sys.path.insert(0, _TUI_DIR)
+import installer_tui_term as _term  # noqa: E402
+
 # Match alloy.STYLE without importing GTK before the dependencies are installed.
 RESET = "\x1b[0m"
 BOLD = "\x1b[1m"
 SPINNER = ("◐", "◓", "◑", "◒")
-ANSI_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
+ANSI_RE = _term._CTRL_SEQ_RE
 
 
-def _fg(rgb):
-    return f"\x1b[38;2;{rgb >> 16};{rgb >> 8 & 255};{rgb & 255}m"
+def _fg(rgb, tier="truecolor"):
+    return _term.fg_seq(rgb, tier)
 
 
-def _bg(rgb):
-    return f"\x1b[48;2;{rgb >> 16};{rgb >> 8 & 255};{rgb & 255}m"
+def _bg(rgb, tier="truecolor"):
+    return _term.bg_seq(rgb, tier)
 
 
-INK = {
-    "text": _fg(0x2f2b37), "dim": _fg(0x665962), "frame": _fg(0x544a54),
-    "bright": BOLD + _fg(0x302738), "label": BOLD + _fg(0xa84814),
-    "ok": BOLD + _fg(0x245839), "warn": BOLD + _fg(0x86420d),
-    "fail": BOLD + _fg(0x9e281a), "prompt": BOLD + _fg(0xff9858),
-}
-PAPER = _bg(0xfffaf4) + INK["text"]
-SLATE = _bg(0x383541) + _fg(0xffffff)
-CHROME = _bg(0xdfdad6) + INK["text"]
-COPPER = _fg(0xa84814)
-LOG = _bg(0x18151f) + _fg(0xf4e8dc)
+def _make_theme(tier="truecolor"):
+    """Build palette styles adapted to TrueColor, 256-color, 16-color, mono, or none."""
+    if tier == "mono":
+        ink = {
+            "text": "", "dim": "\x1b[2m", "frame": "",
+            "bright": BOLD, "label": BOLD, "ok": BOLD, "warn": BOLD, "fail": BOLD, "prompt": BOLD,
+        }
+        return {
+            "ink": ink, "paper": "", "slate": "\x1b[7m", "chrome": "\x1b[7m",
+            "copper": BOLD, "log": "", "metal": "", "header_bg": ("", "", ""),
+            "rail": "\x1b[2m", "highlight": BOLD, "note_bg": "", "dots": "\x1b[2m",
+            "bar_on": "\x1b[7m", "bar_off": "", "edge_bg": "",
+        }
+    ink = {
+        "text": _fg(0x2f2b37, tier), "dim": _fg(0x665962, tier), "frame": _fg(0x544a54, tier),
+        "bright": BOLD + _fg(0x302738, tier), "label": BOLD + _fg(0xa84814, tier),
+        "ok": BOLD + _fg(0x245839, tier), "warn": BOLD + _fg(0x86420d, tier),
+        "fail": BOLD + _fg(0x9e281a, tier), "prompt": BOLD + _fg(0xff9858, tier),
+    }
+    return {
+        "ink": ink,
+        "paper": _bg(0xfffaf4, tier) + ink["text"],
+        "slate": _bg(0x383541, tier) + _fg(0xffffff, tier),
+        "chrome": _bg(0xdfdad6, tier) + ink["text"],
+        "copper": _fg(0xa84814, tier),
+        "log": _bg(0x18151f, tier) + _fg(0xf4e8dc, tier),
+        "metal": _bg(0xf5dcc7, tier) + _fg(0xe3c3ab, tier),
+        "header_bg": (
+            _bg(0xfffdfb, tier) + ink["text"],
+            _bg(0xf5f2ef, tier) + ink["text"],
+            _bg(0xdfdad6, tier) + ink["text"],
+        ),
+        "rail": _bg(0x383541, tier) + _fg(0x99929f, tier),
+        "highlight": _bg(0xf8ecdf, tier) + _fg(0xa84814, tier) + BOLD,
+        "note_bg": _bg(0xf5eadd, tier),
+        "dots": _fg(0xbeb5be, tier),
+        "bar_on": _bg(0xa84814, tier),
+        "bar_off": _bg(0xe6dfd9, tier),
+        "edge_bg": _bg(0xf5dcc7, tier) + ink["frame"],
+    }
+
+
+_DEFAULT_THEME = _make_theme("truecolor")
+INK = _DEFAULT_THEME["ink"]
+PAPER = _DEFAULT_THEME["paper"]
+SLATE = _DEFAULT_THEME["slate"]
+CHROME = _DEFAULT_THEME["chrome"]
+COPPER = _DEFAULT_THEME["copper"]
+LOG = _DEFAULT_THEME["log"]
 FOIL = 0xf5dcc7
 MAX_WIDTH = 120
 
@@ -97,11 +140,12 @@ def build_emblem(*, unicode_blocks=True, pixels=_SHIELD):
 
 
 def _color_enabled(force_color=False):
-    if force_color:
-        return True
-    if os.environ.get("NO_COLOR"):
-        return False
-    return _interactive()
+    caps = _term.detect_terminal_caps(is_tty=_interactive(), force_color=force_color)
+    return caps.color_tier != "none"
+
+
+def _resolve_caps(*, force_color=False, force_ascii=False):
+    return _term.detect_terminal_caps(is_tty=_interactive(), force_color=force_color, force_ascii=force_ascii)
 
 
 def _paint(text, style, color):
@@ -112,12 +156,7 @@ def _paint(text, style, color):
 
 def _clean(value, unicode_blocks=True):
     """Only the renderer may emit terminal controls, including in notices and host names."""
-    text = ANSI_RE.sub("", str(value))
-    text = "".join(ch if ch.isprintable() else " " for ch in text)
-    if not unicode_blocks:
-        text = text.translate(str.maketrans({"·": "-", "—": "-", "…": "...", "’": "'"}))
-        text = text.encode("ascii", "replace").decode()
-    return text
+    return _term.sanitize_terminal_text(value, unicode_ok=unicode_blocks, max_len=4096)
 
 
 def _cells(text):
@@ -175,10 +214,11 @@ def _band(line, width, style, color):
     return _paint(padded.replace(RESET, RESET + style), style, color)
 
 
-def _art(pixels, color, unicode_blocks, background):
+def _art(pixels, color, unicode_blocks, background, tier="truecolor"):
     rows, inks = build_emblem(unicode_blocks=unicode_blocks, pixels=pixels)
-    if not color or not unicode_blocks:
-        return [_paint(row, INK["bright"], color) for row in rows]
+    theme = _make_theme(tier)
+    if not color or not unicode_blocks or tier in ("mono", "none"):
+        return [_paint(row, theme["ink"]["bright"], color) for row in rows]
     palette = {**_PIXELS, " ": background}
     art = []
     for ink in inks:
@@ -186,7 +226,7 @@ def _art(pixels, color, unicode_blocks, background):
         last = None
         for cell in ink:
             if cell != last:
-                line.append(_fg(palette[cell[0]]) + _bg(palette[cell[-1]]))
+                line.append(_fg(palette[cell[0]], tier) + _bg(palette[cell[-1]], tier))
                 last = cell
             line.append("▀" if len(cell) == 2 else " ")
         art.append("".join(line) + RESET)
@@ -196,12 +236,15 @@ def _art(pixels, color, unicode_blocks, background):
 class _Window:
     """Reserve the chrome once so every page wraps to the same paper edges."""
 
-    def __init__(self, state, width, height, color, unicode_blocks, banner=True):
+    def __init__(self, state, width, height, color, unicode_blocks, banner=True, color_tier=None):
         self.state = state
         self.width = max(1, min(width, MAX_WIDTH))
         self.height = max(1, height) if height is not None else sys.maxsize
         self.framed = banner and self.width >= 54 and self.height >= 14
-        self.color = color and self.framed
+        resolved_tier = color_tier if color_tier is not None else ("truecolor" if color else "none")
+        self.tier = resolved_tier if (color and self.framed) else "none"
+        self.color = color and self.framed and self.tier != "none"
+        self.theme = _make_theme(self.tier if self.color else "none")
         self.unicode = unicode_blocks
         self.side = self.framed and self.width >= 79 and self.height >= 18
         # Four masthead rows, a caption and a bottom border. The side artwork
@@ -214,17 +257,20 @@ class _Window:
         return _clean(text, self.unicode)
 
     def text(self, text, tone="text"):
-        return _paint(_truncate(self.clean(text), self.inner), INK.get(tone, INK["text"]), self.color)
+        ink = self.theme["ink"]
+        return _paint(_truncate(self.clean(text), self.inner), ink.get(tone, ink["text"]), self.color)
 
     def _header(self):
         w = self.width
+        t = self.theme
+        ink = t["ink"]
         version = self.clean(self.state.get("version", ""))
         machine = self.clean(f"{self.state.get('user') or 'hearthav'}@{self.state.get('host') or 'linux'}")
-        brand = _paint("HEARTHAV", INK["bright"], self.color)
+        brand = _paint("HEARTHAV", ink["bright"], self.color)
         edition = "Ar Lorg Dóchais" if self.unicode else "Ar Lorg Dochais"
         divider = "│" if self.unicode else "|"
-        product = _paint("  Setup", INK["bright"], self.color)
-        mark = _art(_MARK, self.color, self.unicode, 0xf5f2ef)
+        product = _paint("  Setup", ink["bright"], self.color)
+        mark = _art(_MARK, self.color, self.unicode, 0xf5f2ef, self.tier)
         rows = []
         for i, (label, value) in enumerate(((brand, version), ("", ""), (edition, machine))):
             label += " " * (17 - _length(label)) + divider
@@ -233,13 +279,13 @@ class _Window:
             space = w - _length(label) - 12
             value = _truncate(value, space - 2)
             gap = " " * (space - _cells(value))
-            line = " " + mark[i] + "  " + label + gap + _paint(value, INK["dim"], self.color)
-            rows.append(_band(line, w, _bg((0xfffdfb, 0xf5f2ef, 0xdfdad6)[i]) + INK["text"], self.color))
+            line = " " + mark[i] + "  " + label + gap + _paint(value, ink["dim"], self.color)
+            rows.append(_band(line, w, t["header_bg"][i], self.color))
         dots = "·" if self.unicode else "."
         rail = "  " + dots * 10
         count = min(6, (w - 12) // 9)
         rail += ("/////".rjust((w - 14) // count)) * count
-        rows.append(_band(rail, w, _bg(0x383541) + _fg(0x99929f), self.color))
+        rows.append(_band(rail, w, t["rail"], self.color))
         return rows
 
     def render(self, section, body, footer=()):
@@ -247,6 +293,8 @@ class _Window:
         if not self.framed:
             return body + list(footer)
         lines = self._header()
+        t = self.theme
+        ink = t["ink"]
         w = self.inner
         free = max(0, self.room - len(footer) - len(body))
         # Use spare rows to frame the paper, never to push controls off screen.
@@ -257,19 +305,19 @@ class _Window:
         body = [""] * (padding // 2) + body + [""] * (padding - padding // 2)
         if self.side:
             body += [""] * min(max(0, ART_HEIGHT - len(body) - 2), free - padding)
-        frame = _paint("│" if self.unicode else "|", INK["frame"], self.color)
-        caption = _paint(" / ", INK["prompt"], self.color) + section
-        dots = _paint(("·" if self.unicode else ".") * 7 + " ", _fg(0xbeb5be), self.color)
-        panel = [_band(caption + " " * (w - 4 - _length(caption)) + dots, w + 4, SLATE, self.color)]
+        frame = _paint("│" if self.unicode else "|", ink["frame"], self.color)
+        caption = _paint(" / ", ink["prompt"], self.color) + section
+        dots = _paint(("·" if self.unicode else ".") * 7 + " ", t["dots"], self.color)
+        panel = [_band(caption + " " * (w - 4 - _length(caption)) + dots, w + 4, t["slate"], self.color)]
         for row in body:
             row = frame + " " + row + " " * (w + 1 - _length(row)) + frame
-            panel.append(_band(row, w + 4, PAPER, self.color))
+            panel.append(_band(row, w + 4, t["paper"], self.color))
         edge = ("└" + "─" * (w + 2) + "┘") if self.unicode else "+" + "-" * (w + 2) + "+"
-        panel.append(_paint(edge, _bg(FOIL) + INK["frame"], self.color))
+        panel.append(_paint(edge, t["edge_bg"], self.color))
 
-        logo = _art(_SHIELD, self.color, self.unicode, FOIL) if self.side else []
+        logo = _art(_SHIELD, self.color, self.unicode, FOIL, self.tier) if self.side else []
         offset = (len(panel) - len(logo)) // 2
-        metal = _bg(FOIL) + _fg(0xe3c3ab)
+        metal = t["metal"]
         if gutter:
             lines.append(_band("", self.width, metal, self.color))
         for i, row in enumerate(panel):
@@ -283,13 +331,13 @@ class _Window:
         if gutter:
             lines.append(_band("", self.width, metal, self.color))
         for row in footer:
-            lines.append(_band(row, self.width, CHROME, self.color))
+            lines.append(_band(row, self.width, t["chrome"], self.color))
         return lines
 
 
-def render_banner_lines(meta, *, color=True, width=100, height=None, unicode_blocks=True):
+def render_banner_lines(meta, *, color=True, width=100, height=None, unicode_blocks=True, color_tier=None):
     """Render the standalone system summary with the same shell as setup."""
-    window = _Window(meta, width, height, color, unicode_blocks)
+    window = _Window(meta, width, height, color, unicode_blocks, color_tier=color_tier)
     specs = meta.get("specs") or []
     body = []
     if not window.framed:
@@ -306,17 +354,19 @@ def _fmt_elapsed(seconds):
     return f"{sec // 60:02d}:{sec % 60:02d}"
 
 
-def _progress_bar(pct, width, color, unicode_blocks):
+def _progress_bar(pct, width, color, unicode_blocks, theme=None):
+    t = _DEFAULT_THEME if theme is None else theme
     track = width if color and unicode_blocks else width - 2
     filled = round(track * pct / 100)
     empty = track - filled
-    if color and unicode_blocks:
-        return _paint(" " * filled, _bg(0xa84814), True) + _paint(" " * empty, _bg(0xe6dfd9), True)
+    if color and unicode_blocks and t["bar_on"] and t["bar_off"]:
+        return _paint(" " * filled, t["bar_on"], True) + _paint(" " * empty, t["bar_off"], True)
     on, off = ("█", "░") if unicode_blocks else ("#", "-")
-    return "[" + _paint(on * filled, COPPER, color) + off * empty + "]"
+    return "[" + _paint(on * filled, t["copper"], color) + off * empty + "]"
 
 
-def _step_line(step, width, color, spin_idx, unicode_blocks):
+def _step_line(step, width, color, spin_idx, unicode_blocks, theme=None):
+    ink_map = (_DEFAULT_THEME if theme is None else theme)["ink"]
     status = step.get("status", "pending")
     title = _clean(step.get("title", ""), unicode_blocks)
     detail = _clean(step.get("detail", ""), unicode_blocks)
@@ -324,13 +374,13 @@ def _step_line(step, width, color, spin_idx, unicode_blocks):
     tone = {"running": "bright", "fail": "fail", "warn": "warn", "pending": "dim"}.get(status, "text")
     if width < 28:
         tag = {"pending": "-", "running": ">"}.get(status, status.upper())
-        return _paint(_truncate(f"{tag} {title}", width), INK[tone], color)
+        return _paint(_truncate(f"{tag} {title}", width), ink_map[tone], color)
     spin = SPINNER[spin_idx % 4] if unicode_blocks else "|/-\\"[spin_idx % 4]
     label, ink = {
         "ok": ("OK", "ok"), "warn": ("WARN", "warn"), "fail": ("FAIL", "fail"),
         "running": (spin, "label"), "skip": ("SKIP", "dim")
     }.get(status, ("...", "dim"))
-    badge = _paint(f"[{label:^6}] ", INK[ink], color)
+    badge = _paint(f"[{label:^6}] ", ink_map[ink], color)
     room = width - 9
     suffix = "  " + elapsed if elapsed and _cells(title + elapsed) + 2 <= room else ""
     room -= _cells(suffix)
@@ -341,33 +391,35 @@ def _step_line(step, width, color, spin_idx, unicode_blocks):
         note = "  " + detail
     if suffix:
         note += " " * (extra - _cells(note)) + suffix
-    return badge + _paint(main, INK[tone], color) + _paint(note, INK["dim"], color)
+    return badge + _paint(main, ink_map[tone], color) + _paint(note, ink_map["dim"], color)
 
 
-def _activity_lines(state, room, width, color, unicode_blocks):
+def _activity_lines(state, room, width, color, unicode_blocks, theme=None):
     """Shrink the tail before the status; retain the file name on narrow screens."""
     if room <= 0:
         return []
+    t = _DEFAULT_THEME if theme is None else theme
+    ink_map = t["ink"]
     log = _clean(state.get("log_path") or "", unicode_blocks)
     tail = state.get("activity") or []
     footer = []
     if log and (room >= 2 or not tail):
         label = "Full log: " if width >= 45 else "Log: " if width >= 16 else ""
-        footer.append(_paint(label + _truncate(log, width - len(label), tail=True), INK["dim"], color))
+        footer.append(_paint(label + _truncate(log, width - len(label), tail=True), ink_map["dim"], color))
         room -= 1
     count = min(len(tail), room, 4)
     if not count and not color:
         return footer
     lines = []
     if width >= 32 and room > count:
-        lines.append(_paint("LIVE INSTALLER OUTPUT", INK["dim"] + BOLD, color))
+        lines.append(_paint("LIVE INSTALLER OUTPUT", ink_map["dim"] + BOLD, color))
     inset = " " if width >= 32 else ""
     for item in tail[len(tail) - count:]:
         row = inset + _truncate(_clean(item, unicode_blocks), width - 2 * len(inset))
-        lines.append(_band(row, width, LOG, color))
+        lines.append(_band(row, width, t["log"], color))
     # Keep the log and buttons stationary while the first messages arrive.
     if color:
-        lines.extend([_band("", width, LOG, color)] * min(4 - count, room - len(lines)))
+        lines.extend([_band("", width, t["log"], color)] * min(4 - count, room - len(lines)))
     return lines + footer
 
 
@@ -411,13 +463,15 @@ def _result(window, state):
 
 
 def render_dashboard(state, *, color=True, width=100, height=None, spin_idx=0, unicode_blocks=True,
-                     banner=True, show_activity=True):
+                     banner=True, show_activity=True, color_tier=None):
     """Fit the active step, progress and live output to the current viewport."""
-    window = _Window(state, width, height, color, unicode_blocks, banner)
+    window = _Window(state, width, height, color, unicode_blocks, banner, color_tier=color_tier)
     if state.get("callout"):
         return _result(window, state)
 
     width, room, color = window.inner, window.room, window.color
+    theme = window.theme
+    ink = theme["ink"]
     pct = max(0, min(100, int(round(state.get("percent", 0)))))
     headline = window.clean(state.get("headline") or "Preparing HearthAV…")
     lines = []
@@ -434,9 +488,9 @@ def render_dashboard(state, *, color=True, width=100, height=None, spin_idx=0, u
         started = state.get("started_at")
         elapsed = _fmt_elapsed(time.time() - started) if started else "00:00"
         timer = f"    Elapsed {elapsed}" if width >= 55 else f"  {elapsed}"
-        bar = _progress_bar(pct, width - 6 - len(timer), color, unicode_blocks)
+        bar = _progress_bar(pct, width - 6 - len(timer), color, unicode_blocks, theme=theme)
         lines.append(window.text(headline))
-        lines.append(bar + _paint(f"  {pct:3d}%", INK["bright"], color) + _paint(timer, INK["dim"], color))
+        lines.append(bar + _paint(f"  {pct:3d}%", ink["bright"], color) + _paint(timer, ink["dim"], color))
 
     room -= len(lines) + len(footer)
     if state.get("setup_warning") and room > 0:
@@ -454,13 +508,13 @@ def render_dashboard(state, *, color=True, width=100, height=None, spin_idx=0, u
 
     order = sorted(range(len(steps)), key=rank)
     for i in sorted(order[:slots]):
-        lines.append(_step_line(steps[i], width, color, spin_idx, unicode_blocks))
+        lines.append(_step_line(steps[i], width, color, spin_idx, unicode_blocks, theme=theme))
         room -= 1
     if show_activity:
         if room > 6 and (window.framed or state.get("activity")):
             lines.append("")
             room -= 1
-        lines.extend(_activity_lines(state, room, width, color, unicode_blocks))
+        lines.extend(_activity_lines(state, room, width, color, unicode_blocks, theme=theme))
     return window.render("PROGRESS", lines, footer)
 
 
@@ -535,15 +589,15 @@ def cmd_render(args):
     state = _load_state(args.state)
     cols, rows = _term_size()
     width = _viewport_width(args.width, cols)
-    color = _color_enabled(args.force_color)
-    unicode_ok = not args.ascii
+    caps = _resolve_caps(force_color=args.force_color, force_ascii=args.ascii)
     lines = render_dashboard(
         state,
-        color=color,
+        color=caps.color_tier != "none",
+        color_tier=caps.color_tier,
         width=width,
         height=rows,
         spin_idx=args.spin,
-        unicode_blocks=unicode_ok,
+        unicode_blocks=caps.unicode_ok,
         banner=not args.no_banner,
         show_activity=not args.no_activity,
     )
@@ -557,8 +611,15 @@ def cmd_banner(args):
     state = _load_state(args.state)
     cols, rows = _term_size()
     width = _viewport_width(args.width, cols)
-    color = _color_enabled(args.force_color)
-    lines = render_banner_lines(state, color=color, width=width, height=rows, unicode_blocks=not args.ascii)
+    caps = _resolve_caps(force_color=args.force_color, force_ascii=args.ascii)
+    lines = render_banner_lines(
+        state,
+        color=caps.color_tier != "none",
+        color_tier=caps.color_tier,
+        width=width,
+        height=rows,
+        unicode_blocks=caps.unicode_ok,
+    )
     if args.clear and _interactive():
         sys.stdout.write("\x1b[2J\x1b[H")
     sys.stdout.write("\n".join(lines) + "\n")
@@ -615,12 +676,14 @@ def cmd_update(args):
             print(_clean(message, not args.ascii), flush=True)
     elif args.draw:
         cols, rows = _term_size()
+        caps = _resolve_caps(force_color=args.force_color, force_ascii=args.ascii)
         lines = render_dashboard(
             state,
-            color=_color_enabled(args.force_color),
+            color=caps.color_tier != "none",
+            color_tier=caps.color_tier,
             width=_viewport_width(args.width, cols),
             height=rows,
-            unicode_blocks=not args.ascii,
+            unicode_blocks=caps.unicode_ok,
             show_activity=not args.no_activity,
         )
         _draw_screen(lines, in_place=bool(args.in_place and _interactive() and not args.verbose))
@@ -673,8 +736,19 @@ def cmd_run(args):
         print(_clean(f"Cannot open private installer log {log_path}: {exc}", not args.ascii), file=sys.stderr)
         return 1
     interactive = _interactive() and not args.verbose
-    color = _color_enabled(args.force_color)
-    unicode_ok = not args.ascii
+    caps = _resolve_caps(force_color=args.force_color, force_ascii=args.ascii)
+    color = caps.color_tier != "none"
+    color_tier = caps.color_tier
+    unicode_ok = caps.unicode_ok
+    draw_interval = 0.25
+    with suppress(Exception):
+        _setup_dir = str(Path(__file__).resolve().parents[1] / "setup")
+        if os.path.isdir(_setup_dir) and _setup_dir not in sys.path:
+            sys.path.append(_setup_dir)
+        import setup_platform
+        pwr = setup_platform.read_power_supply_state()
+        if not pwr.get("on_ac", True):
+            draw_interval = 0.85 if pwr.get("capacity_pct", 100) >= 25 else 1.5
 
     cmd = list(args.command)
     if cmd and cmd[0] == "--":
@@ -778,7 +852,7 @@ def cmd_run(args):
                     _ingest_line("Automatic rollback timed out. Check the installation log.")
                     break
                 if not eof:
-                    events = sel.select(timeout=0.14)
+                    events = sel.select(timeout=draw_interval)
                     for _key, _mask in events:
                         try:
                             chunk = os.read(fd, 4096)
@@ -806,11 +880,11 @@ def cmd_run(args):
                                     buf.clear()
                 else:
                     try:
-                        proc.wait(timeout=0.14)
+                        proc.wait(timeout=draw_interval)
                     except subprocess.TimeoutExpired:
                         pass
                 now = time.monotonic()
-                if interactive and now - last_draw >= 0.14:
+                if interactive and now - last_draw >= draw_interval:
                     spin_idx += 1
                     # Smooth asymptotic creep between pct_start and pct_end-1 while running
                     if args.pct_end > args.pct_start:
@@ -819,7 +893,7 @@ def cmd_run(args):
                         state["percent"] = max(state["percent"], min(args.pct_end - 1, args.pct_start + creep))
                     state["activity"] = list(tail)
                     cols, rows = _term_size()
-                    frame = render_dashboard(state, color=color, width=cols, height=rows, spin_idx=spin_idx, unicode_blocks=unicode_ok)
+                    frame = render_dashboard(state, color=color, color_tier=color_tier, width=cols, height=rows, spin_idx=spin_idx, unicode_blocks=unicode_ok)
                     _draw_screen(frame, in_place=True)
                     last_draw = now
             if buf:
@@ -888,7 +962,7 @@ def cmd_run(args):
 
     if interactive:
         cols, rows = _term_size()
-        frame = render_dashboard(state, color=color, width=cols, height=rows, spin_idx=spin_idx, unicode_blocks=unicode_ok)
+        frame = render_dashboard(state, color=color, color_tier=color_tier, width=cols, height=rows, spin_idx=spin_idx, unicode_blocks=unicode_ok)
         _draw_screen(frame, in_place=True)
     elif not args.verbose:
         badge = "WARN" if setup_warning else "OK"
@@ -929,6 +1003,8 @@ def _enforce_option_deps(options):
 def _option_rows(options, window):
     """Keep a wrapped setting together on a page, with its own checkbox."""
     groups = []
+    t = window.theme
+    ink = t["ink"]
     for index, opt in enumerate(options, 1):
         available = opt.get("available", True)
         enabled = opt.get("enabled") and available
@@ -938,14 +1014,14 @@ def _option_rows(options, window):
             label += " (unavailable)"
         elif opt.get("mandatory"):
             label += " (required)"
-        tag = _paint(f"{index:2d} ", INK["dim"], window.color)
-        box = _paint(f"[{mark}]", SLATE + BOLD if enabled else INK["dim"], window.color)
+        tag = _paint(f"{index:2d} ", ink["dim"], window.color)
+        box = _paint(f"[{mark}]", t["slate"] + BOLD if enabled else ink["dim"], window.color)
         tone = "text" if available else "dim"
         chunks = _wrap(label, window.inner - 7)
         rows = [tag + box + " " + window.text(chunks[0], tone)]
         rows.extend(" " * 7 + window.text(chunk, tone) for chunk in chunks[1:])
         if opt["id"] == "unified" and window.framed and enabled:
-            rows = [_band(row, window.inner, _bg(0xf8ecdf) + COPPER + BOLD, window.color) for row in rows]
+            rows = [_band(row, window.inner, t["highlight"], window.color) for row in rows]
         groups.append(rows)
     return groups
 
@@ -966,9 +1042,10 @@ def _menu_actions(window, action, count):
         if window.width >= len(keys + wide) + 3:
             button = wide
         fill = window.width - len(keys + button) - 2
+        btn_style = window.theme["slate"] + BOLD
         if fill > 0:
-            return [" " + keys + " " * fill + _paint(button, SLATE + BOLD, window.color) + " "]
-        return [" " + keys, " " * (window.width - len(button) - 1) + _paint(button, SLATE + BOLD, window.color)]
+            return [" " + keys + " " * fill + _paint(button, btn_style, window.color) + " "]
+        return [" " + keys, " " * (window.width - len(button) - 1) + _paint(button, btn_style, window.color)]
     hints = []
     for cmd in [primary, *commands]:
         if hints and len(hints[-1]) + 2 + len(cmd) <= window.width:
@@ -990,9 +1067,9 @@ def _pages(groups, room):
     return pages
 
 
-def render_menu(state, *, color=True, width=104, height=None, unicode_blocks=True, notice="", page=0):
+def render_menu(state, *, color=True, width=104, height=None, unicode_blocks=True, notice="", page=0, color_tier=None):
     """Budget for the command strip and every setting before adding optional help."""
-    window = _Window(state, width, height, color, unicode_blocks)
+    window = _Window(state, width, height, color, unicode_blocks, color_tier=color_tier)
     if _too_small(window.width, window.height):
         return [window.text("Q quit | Resize", "warn")]
     options = state.get("options") or []
@@ -1048,7 +1125,7 @@ def render_menu(state, *, color=True, width=104, height=None, unicode_blocks=Tru
         heading = notice
     lines = [window.text(heading, "bright"), *intro, *pages[index]]
     for row in notes:
-        lines.append(_band(window.text(row, "warn"), window.inner, _bg(0xf5eadd), window.color))
+        lines.append(_band(window.text(row, "warn"), window.inner, window.theme["note_bg"], window.color))
     if not window.framed and len(lines) + len(hints) < window.height:
         lines.append("")
     return window.render("OPTIONS", lines, hints)
@@ -1063,7 +1140,7 @@ def _read_tty_line(prompt, redraw):
 
 
 def _prompt_line(prompt, redraw):
-    """Keep a bounded, visible command line across resizes. Never used for sudo."""
+    """Keep a bounded, visible command line across resizes with 0 Hz idle polling via SIGWINCH."""
     tty_in = sys.stdin
     if not tty_in.isatty():
         try:
@@ -1093,38 +1170,55 @@ def _prompt_line(prompt, redraw):
         last_size = None
         typed = ""
         dirty = True
-        while True:
-            size = _term_size()
-            if size != last_size:
-                redraw(*size)
-                last_size = size
+        is_fg_tty = False
+        try:
+            is_fg_tty = os.tcgetpgrp(fd) == os.getpgrp()
+        except OSError:
+            is_fg_tty = False
+        with _term.SigwinchWakeup() as winch:
+            watch_fds = [fd, winch.fd] if winch.fd >= 0 else [fd]
+            # True 0 Hz idle wakeup whenever SIGWINCH is deliverable to our foreground
+            # process group; bounded fallback only for non-controlling detached PTYs.
+            wait_timeout = None if (winch.fd >= 0 and is_fg_tty) else 0.15
+            while True:
+                size = _term_size()
+                if size != last_size:
+                    redraw(*size)
+                    last_size = size
+                    dirty = True
+                if dirty:
+                    cols = size[0]
+                    indent = " " * max(0, (cols - MAX_WIDTH) // 2)
+                    line = prompt + _truncate(typed, cols - len(indent) - 2, tail=True) if cols > 2 else ">"
+                    sys.stdout.write("\r\x1b[K" + indent + line)
+                    sys.stdout.flush()
+                    dirty = False
+                try:
+                    ready, _, _ = select.select(watch_fds, [], [], wait_timeout)
+                except InterruptedError:
+                    winch.drain()
+                    continue
+                if winch.fd >= 0 and winch.fd in ready:
+                    winch.drain()
+                if fd not in ready:
+                    continue
+                key = os.read(fd, 1)
+                if not key or key == b"\x04":
+                    return None
+                if key in (b"\r", b"\n"):
+                    sys.stdout.write("\r\n")
+                    sys.stdout.flush()
+                    return typed.strip()
+                if key in (b"\x7f", b"\b"):
+                    typed = typed[:-1]
+                elif key == b"\x15":
+                    typed = ""
+                elif len(typed) < 128:
+                    typed += chr(key[0]) if 32 <= key[0] < 127 else "?"
+                else:
+                    # An overlong pasted command must not submit a valid prefix.
+                    typed = typed[:127] + "?"
                 dirty = True
-            if dirty:
-                cols = size[0]
-                indent = " " * max(0, (cols - MAX_WIDTH) // 2)
-                line = prompt + _truncate(typed, cols - len(indent) - 2, tail=True) if cols > 2 else ">"
-                sys.stdout.write("\r\x1b[K" + indent + line)
-                sys.stdout.flush()
-                dirty = False
-            if not select.select([fd], [], [], 0.15)[0]:
-                continue
-            key = os.read(fd, 1)
-            if not key or key == b"\x04":
-                return None
-            if key in (b"\r", b"\n"):
-                sys.stdout.write("\r\n")
-                sys.stdout.flush()
-                return typed.strip()
-            if key in (b"\x7f", b"\b"):
-                typed = typed[:-1]
-            elif key == b"\x15":
-                typed = ""
-            elif len(typed) < 128:
-                typed += chr(key[0]) if 32 <= key[0] < 127 else "?"
-            else:
-                # An overlong pasted command must not submit a valid prefix.
-                typed = typed[:127] + "?"
-            dirty = True
     finally:
         if saved is not None:
             termios.tcsetattr(tty_in.fileno(), termios.TCSANOW, saved)
@@ -1134,28 +1228,38 @@ def _prompt_line(prompt, redraw):
 
 def _confirm(state, action, args):
     """Use the same prompts for menu choices and direct command-line actions."""
-    color = _color_enabled(args.force_color)
-    unicode_ok = not args.ascii
+    caps = _resolve_caps(force_color=args.force_color, force_ascii=args.ascii)
+    color = caps.color_tier != "none"
+    color_tier = caps.color_tier
+    unicode_ok = caps.unicode_ok
+    theme = _make_theme(color_tier)
+    challenge = str(getattr(args, "challenge", "") or "").strip().upper()
     allowed = False
     chime_played = False
 
     def draw(cols, rows):
         nonlocal allowed, chime_played
         width = _viewport_width(args.width, cols)
-        window = _Window(state, width, rows, color, unicode_ok)
+        window = _Window(state, width, rows, color, unicode_ok, color_tier=color_tier)
         allowed = not _too_small(width, rows)
         if not allowed:
             lines = [window.text("Resize to confirm. Enter cancels.")]
         elif action == "open":
             lines = render_dashboard(state, width=width, height=rows - 1 if rows else None,
-                                     color=color, unicode_blocks=unicode_ok)
+                                     color=color, color_tier=color_tier, unicode_blocks=unicode_ok)
             lines.append(window.text("Open app? [Y/n]") if width < 25 else
-                         _band(" Open HearthAV now? [Y/n]", window.width, CHROME, window.color))
+                         _band(" Open HearthAV now? [Y/n]", window.width, window.theme["chrome"], window.color))
         else:
             purge = action == "purge"
-            message = ("Delete HearthAV and ALL history, quarantine & records?\n"
-                       "Type PURGE to confirm. Enter cancels." if purge else
-                       "Uninstall HearthAV (keeps history & quarantine)? [y/N]")
+            if purge:
+                phrase = f"PURGE {challenge}" if challenge else "PURGE"
+                message = (f"Delete HearthAV and ALL history, quarantine & records?\n"
+                           f"Type {phrase} to confirm. Enter cancels.")
+            elif challenge:
+                message = (f"Uninstall HearthAV (keeps history & quarantine)?\n"
+                           f"Type UNINSTALL {challenge} to confirm. Enter cancels.")
+            else:
+                message = "Uninstall HearthAV (keeps history & quarantine)? [y/N]"
             lines = [line for part in message.splitlines() for line in _wrap(part, window.inner)]
             if window.framed:
                 body = [window.text("Remove HearthAV?", "bright"), ""]
@@ -1169,11 +1273,14 @@ def _confirm(state, action, args):
             chime_played = True
             _trigger_install_chime()
 
-    answer = _read_tty_line(_paint("> ", INK["prompt"], color), draw)
+    answer = _read_tty_line(_paint("> ", theme["ink"]["prompt"], color), draw)
     if not allowed or answer is None:
         return False
     if action == "purge":
-        return answer.upper() == "PURGE"
+        expected = f"PURGE {challenge}" if challenge else "PURGE"
+        return answer.strip().upper() == expected
+    if challenge:
+        return answer.strip().upper() == f"UNINSTALL {challenge}"
     return answer.lower() in ("y", "yes") or (action == "open" and not answer)
 
 
@@ -1181,8 +1288,11 @@ def cmd_menu(args):
     state = _load_state(args.state)
     options = state.get("options") or []
     _enforce_option_deps(options)
-    color = _color_enabled(args.force_color)
-    unicode_ok = not args.ascii
+    caps = _resolve_caps(force_color=args.force_color, force_ascii=args.ascii)
+    color = caps.color_tier != "none"
+    color_tier = caps.color_tier
+    unicode_ok = caps.unicode_ok
+    theme = _make_theme(color_tier)
     page = 0
     notice = ""
     too_small = False
@@ -1192,7 +1302,7 @@ def cmd_menu(args):
         width = _viewport_width(args.width, cols)
         height = None if args.render_only else rows
         too_small = _too_small(width, height)
-        lines = render_menu(state, color=color, width=width, height=height, unicode_blocks=unicode_ok,
+        lines = render_menu(state, color=color, color_tier=color_tier, width=width, height=height, unicode_blocks=unicode_ok,
                             notice=notice, page=page)
         _draw_screen(lines, in_place=_interactive() and not args.render_only)
 
@@ -1202,7 +1312,7 @@ def cmd_menu(args):
 
     by_id = {opt["id"]: opt for opt in options}
     while True:
-        reply = _read_tty_line(_paint("> ", INK["prompt"], color), draw)
+        reply = _read_tty_line(_paint("> ", theme["ink"]["prompt"], color), draw)
         notice = ""
         if reply is None:
             result = {"action": "quit"}
@@ -1305,6 +1415,7 @@ def main(argv=None):
     prompt.add_argument("--ascii", action="store_true")
     prompt.add_argument("--verbose", action="store_true")
     prompt.add_argument("--play-chime", action="store_true")
+    prompt.add_argument("--challenge", default="")
     prompt.set_defaults(width=0, force_color=False)
 
     pu = sub.add_parser("update")

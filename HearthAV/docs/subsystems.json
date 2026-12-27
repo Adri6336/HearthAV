@@ -164,6 +164,11 @@
       "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
       "target": "research/hearthmesh_v1",
       "reason": "Reusable KVM VM lab packs Session 7 HearthMesh v1 cross-subsystem cohesion, causal e-fusion & VoI cueing corpus & benchmarks into ephemeral read-only guest workspaces."
+    },
+    {
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/hearthsetup_v1",
+      "reason": "Reusable KVM VM lab packs Session 8 HearthSetup v1 progressive self-protection, crash-safe lifecycle, terminal/OS & battery corpus & benchmarks into ephemeral read-only guest workspaces."
     }
   ],
   "subsystems": [
@@ -183,6 +188,7 @@
         "desktop_widgets",
         "gate_eligibility",
         "installer_tui",
+        "installer_tui_term",
         "notify",
         "offline_ui",
         "setup_apt",
@@ -191,7 +197,9 @@
         "setup_deb",
         "setup_desktop",
         "setup_plan",
+        "setup_platform",
         "setup_rollback",
+        "setup_selfprotect",
         "setup_ui",
         "steam",
         "voices"
