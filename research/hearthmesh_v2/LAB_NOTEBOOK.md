@@ -1,8 +1,8 @@
 # HearthMesh v2 (Session 14) — Scientific Lab Notebook
 
-- **Updated:** 2026-12-27 22:02:30 UTC
+- **Updated:** 2026-12-27 22:15:01 UTC
 - **Status:** `RUNNING`
-- **Phase:** Phase 4 · Round 2 Law 5 Unseen Generalization Red-Team Audit
+- **Phase:** Phase 6 · Round 3 Final Unseen Generalization Audit (Law 5)
 - **Branch:** `research/hearthmesh-v2` (`main` untouched)
 - **VM Lab Runs:** `5`
 

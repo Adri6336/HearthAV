@@ -2,9 +2,9 @@
   "program": "HearthMesh v2 (Session 14)",
   "subtitle": "Battery-Conscious Cross-Subsystem Orchestration Against Autonomous AI APTs & Novel Malware",
   "status": "RUNNING",
-  "current_phase": "Phase 4 \u00b7 Round 2 Law 5 Unseen Generalization Red-Team Audit",
+  "current_phase": "Phase 6 \u00b7 Round 3 Final Unseen Generalization Audit (Law 5)",
   "started_at": "2026-12-27 21:17:33 UTC",
-  "updated_at": "2026-12-27 22:02:30 UTC",
+  "updated_at": "2026-12-27 22:15:01 UTC",
   "vm_runs": 5,
   "kpis": [
     {
@@ -140,44 +140,56 @@
     "research_branches": [
       {
         "name": "research/hearthmesh-v2",
-        "sha": "bad17f1",
+        "sha": "cf1f417",
         "when": "0 seconds ago",
-        "subject": "fix(hm2): merge Blue-Team hardening of RC-01..RC-14 (34/34 Round 1 + 42/42 corpus EQ parity)"
+        "subject": "fix(hm2): merge Blue-Team Round 2 hardening (RC2-01..RC2-07, live Tier-0 fast-path, cold ckpt export, 0.0000 Py-Rs drift)"
+      },
+      {
+        "name": "research/hm2/blue-hardening-r2",
+        "sha": "70ec172",
+        "when": "21 seconds ago",
+        "subject": "fix(hm2): resolve Round 2 Red-Team RC2-01..RC2-07 with 100% parity"
+      },
+      {
+        "name": "research/hm2/redteam-r2",
+        "sha": "5f5b426",
+        "when": "5 minutes ago",
+        "subject": "audit(hm2): Round 2 Law 5 unseen generalization red-team audit (REVISE: RC2-01..RC2-07)"
       },
       {
         "name": "research/hm2/blue-hardening",
         "sha": "9bba7fa",
-        "when": "24 seconds ago",
+        "when": "13 minutes ago",
         "subject": "fix(hm2): structurally harden RC-01..RC-14 with 34/34 Round 1 parity"
       },
       {
         "name": "research/hm2/redteam",
         "sha": "827ef0e",
-        "when": "11 minutes ago",
+        "when": "23 minutes ago",
         "subject": "audit(hm2/redteam): Round 1 Law 4 wargame \u2014 REVISE (46 probes, 28/34 EQ parity, RC-01..RC-14)"
       },
       {
         "name": "research/hm2/stream-a",
         "sha": "d5fb70f",
-        "when": "28 minutes ago",
+        "when": "40 minutes ago",
         "subject": "feat(hm2/stream-a): implement HearthMesh v2 Rust core, hearthd orchestration, and eBPF wakeup coalescing"
       },
       {
         "name": "research/hm2/stream-b",
         "sha": "ab33597",
-        "when": "28 minutes ago",
+        "when": "41 minutes ago",
         "subject": "feat(hm2-stream-b): HearthMesh v2 Python mirror, bridge split, push-wake, DeepProbe loop & live bug fixes"
       },
       {
         "name": "research/hm2/corpus",
         "sha": "a3b06fb",
-        "when": "40 minutes ago",
+        "when": "52 minutes ago",
         "subject": "feat(hm2-corpus): add silicon energy model v2, disjoint corpus, baselines, Python/Rust runners"
       },
       {
         "name": "research/hearthprobe-deep-v1",
         "sha": "018e6cd",
-        "when": "61 minutes ago",
+        "when": "74 minutes ago",
         "subject": "feat(hpd1): plug HearthProbe Deep v1 into signing/installer/bundle tests, polish CLI/dialog & update READMEs"
       },
       {
@@ -201,13 +213,18 @@
       {
         "name": "research/hearthsetup-v1",
         "sha": "0430cc0",
-        "when": "17 hours ago",
+        "when": "18 hours ago",
         "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
       }
     ],
-    "commits_ahead_of_main": 14,
+    "commits_ahead_of_main": 19,
     "recent_commits": [
-      "bad17f1 (HEAD -> research/hearthmesh-v2) fix(hm2): merge Blue-Team hardening of RC-01..RC-14 (34/34 Round 1 + 42/42 corpus EQ parity)",
+      "cf1f417 (HEAD -> research/hearthmesh-v2) fix(hm2): merge Blue-Team Round 2 hardening (RC2-01..RC2-07, live Tier-0 fast-path, cold ckpt export, 0.0000 Py-Rs drift)",
+      "70ec172 (research/hm2/blue-hardening-r2) fix(hm2): resolve Round 2 Red-Team RC2-01..RC2-07 with 100% parity",
+      "efc1b61 audit(hm2): merge Round 2 Law 5 Red-Team audit (REVISE: RC2-01..RC2-07, 0 overlap vs 102 prior)",
+      "5f5b426 (research/hm2/redteam-r2) audit(hm2): Round 2 Law 5 unseen generalization red-team audit (REVISE: RC2-01..RC2-07)",
+      "80e8a68 (subagent-Independent-Red-Team-Auditor-R2-self-c4811aa0) chore(hm2): advance tracker to Round 2 Law 5 Red-Team audit",
+      "bad17f1 fix(hm2): merge Blue-Team hardening of RC-01..RC-14 (34/34 Round 1 + 42/42 corpus EQ parity)",
       "9bba7fa (research/hm2/blue-hardening) fix(hm2): structurally harden RC-01..RC-14 with 34/34 Round 1 parity",
       "5afb791 (subagent-Blue-Team-Root-Cause-Hardening-Engineer-self-5c677cdb) audit(hm2): mark H13 REVISED after Round 1 Red-Team audit (RC-01..RC-14)",
       "193e6c2 audit(hm2): merge Round 1 Law 4 Red-Team wargame (REVISE: RC-01..RC-14, 0 overlap, 28/34 EQ parity)",

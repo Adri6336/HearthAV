@@ -7,3 +7,7 @@
 {"ts": "2026-12-27 21:52:38 UTC", "kind": "AUDIT", "actor": "Red-Team", "message": "Round 1 Law 4 REVISE: 46 probes, 0 overlap, 28/34 EQ parity, RC-01..RC-14 (5 HIGH, 8 MED, 1 LOW)", "details": {}}
 {"ts": "2026-12-27 22:02:30 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 4 \u00b7 Round 2 Law 5 Unseen Generalization Red-Team Audit", "details": {}}
 {"ts": "2026-12-27 22:02:30 UTC", "kind": "BLUE", "actor": "Blue-Team", "message": "Merged 9bba7fa: RC-01..RC-14 fixed, 34/34 Round 1 parity (max dE=0.0), 12/12 special suites PASS, 42/42 corpus parity, 98/98 hearth-fusion, 596/596 monitoring, 0 B RAM growth", "details": {}}
+{"ts": "2026-12-27 22:09:58 UTC", "kind": "AUDIT", "actor": "Red-Team-R2", "message": "Round 2 Law 5 REVISE: 34/34 R1 parity, 12/12 R1 special, 70/70 EVSI (0.000000 drift), 0 overlap vs 102 prior; new RC2-01..RC2-07 (2 HIGH, 4 MED, 1 LOW)", "details": {}}
+{"ts": "2026-12-27 22:09:58 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 5 \u00b7 Blue-Team Round 2 Hardening (RC2-01..RC2-07)", "details": {}}
+{"ts": "2026-12-27 22:15:01 UTC", "kind": "BLUE", "actor": "Blue-Team-R2", "message": "Merged 70ec172: RC2-01..RC2-07 fixed, cold ckpt export, packed primary_tactic bits 12..16, Python Tier-0 fast-path fixed, 34/34 R1 + 70/70 EVSI + 42/42 corpus 100% parity", "details": {}}
+{"ts": "2026-12-27 22:15:01 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 6 \u00b7 Round 3 Final Unseen Generalization Audit (Law 5)", "details": {}}
