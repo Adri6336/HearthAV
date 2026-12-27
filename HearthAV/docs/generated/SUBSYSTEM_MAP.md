@@ -99,11 +99,14 @@ flowchart LR
 | [`desktop_review.py`](../../src/desktop_ui/desktop_review.py) | 1009 | 1 | 9 | — | 0 | Activity table, investigation review, decision, quarantine, and restore views for desktop. |
 | [`desktop_settings.py`](../../src/desktop_ui/desktop_settings.py) | 405 | 1 | 9 | — | 0 | Protection settings and Bash inspector controls for the desktop. |
 | [`desktop_status.py`](../../src/desktop_ui/desktop_status.py) | 338 | 1 | 3 | — | 1 | GTK-free dashboard status selection from sanitized monitor, service and guard snapshots. |
-| [`desktop_themes.py`](../../src/desktop_ui/desktop_themes.py) | 427 | 2 | 0 | — | 4 | Closed desktop theme catalogue and GTK 3 rules. No file access, policy or GTK imports. |
+| [`desktop_themes.py`](../../src/desktop_ui/desktop_themes.py) | 427 | 2 | 0 | — | 5 | Closed desktop theme catalogue and GTK 3 rules. No file access, policy or GTK imports. |
 | [`desktop_widgets.py`](../../src/desktop_ui/desktop_widgets.py) | 462 | 7 | 7 | — | 1 | GTK widget constructors, formatting helpers, and display metadata for HearthAV desktop. |
 | [`gate_eligibility.py`](../../src/setup/gate_eligibility.py) | 98 | 1 | 1 | — | 1 | Import-safe ordinary-user HearthGate ~/Downloads directory eligibility checks. |
-| [`installer_tui.py`](../../src/desktop_ui/installer_tui.py) | 1532 | 0 | 2 | `subproc` | 4 | HearthAV source installer. A terminal counterpart to the GTK setup wizard. |
-| [`installer_tui_term.py`](../../src/desktop_ui/installer_tui_term.py) | 341 | 3 | 0 | — | 1 | Terminal capability negotiation, perceptual palette degradation, ECMA-48/Bidi sanitization & zero-poll SIGWINCH. |
+| [`installer_tui.py`](../../src/desktop_ui/installer_tui.py) | 1957 | 0 | 4 | `subproc` | 5 | HearthAV source installer. A terminal counterpart to the GTK setup wizard. |
+| [`installer_tui_compositor.py`](../../src/desktop_ui/installer_tui_compositor.py) | 744 | 1 | 2 | — | 1 | Layer-2 CellGrid compositor, 6-layer Luna XP painter, RLE diff renderer & LIFO TTY lifecycle. |
+| [`installer_tui_luna.py`](../../src/desktop_ui/installer_tui_luna.py) | 492 | 1 | 0 | — | 1 | Pure Layer-1 Luna XP palette, WCAG contrast guard, cached Bliss meadow & media encoders. |
+| [`installer_tui_term.py`](../../src/desktop_ui/installer_tui_term.py) | 717 | 5 | 0 | — | 2 | Terminal capability negotiation, perceptual palette degradation, ECMA-48/Bidi sanitization & zero-poll SIGWINCH. |
+| [`installer_tui_wm.py`](../../src/desktop_ui/installer_tui_wm.py) | 567 | 1 | 1 | — | 1 | Layer-2 responsive window manager, hit-testing, FocusRing, SGR 1006 input decoder & XTWINOPS sizer. |
 | [`notify.py`](../../src/desktop_ui/notify.py) | 924 | 4 | 4 | `FFI` `subproc` | 28 | Desktop relay. Independent of scanner modules and its decision API. |
 | [`offline_ui.py`](../../src/desktop_ui/offline_ui.py) | 981 | 2 | 4 | `subproc` | 4 | Unprivileged offline Rescue controls and report viewer. All scans run outside GTK. |
 | [`setup_apt.py`](../../src/setup/setup_apt.py) | 145 | 2 | 0 | `subproc` | 1 | Select a distribution-only APT command for the source and bundled installers. |
