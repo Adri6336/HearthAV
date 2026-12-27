@@ -102,11 +102,15 @@ from hearth_mesh_rules import (
     CueCommand,
     MeshObservation,
     MeshVerdict,
+    can_grant_esys,
     classify_verified_benign_role,
     detect_mesh_power_profile,
+    find_pid_entities,
+    has_strong_prior_tactic,
     mode_thresholds,
     read_verified_proc_exe,
     redact_mesh_summary,
+    repoint_pid_indices,
     restore_discounted_entity_evidence,
     sanitize_alert_role,
     sanitize_e_value,
@@ -511,21 +515,33 @@ class HearthMeshEngine:
             self._loss_started_ns = 0
 
     def register_exec_role(self, pid: int, start_ns: int, verified_path: str) -> None:
-        """Cache verified executing-binary role for `(pid, start_ns)` and sync active entities (`RC-28`, `RC-29`)."""
+        """Cache verified executing-binary role for `(pid, start_ns)` and sync active entities (`RC-03`, `RC-28`, `RC-29`)."""
         if pid <= 0:
             return
         role = classify_verified_benign_role(verified_path)
         pk = (pid, start_ns)
         with self._lock:
+            sk = self._synthetic_pid_key(pid, start_ns)
+            ents = find_pid_entities(pid, start_ns, sk, self._pid_index_latch, self._pid_index_cold, self._latch, self._cold)
+            is_esys_role = role in ESYS_PROTECTED_ROLES
+            allow_esys = pid == 1 or (
+                is_esys_role
+                and pk not in self._corroborated_pids
+                and pk not in self._exec_roles
+                and all(can_grant_esys(e, pid) for e in ents)
+            )
             if not role:
                 self._esys_exec_roles.pop(pk, None)
                 self._exec_roles.pop(pk, None)
-            elif role in ESYS_PROTECTED_ROLES:
+            elif is_esys_role:
                 self._exec_roles.pop(pk, None)
-                self._esys_exec_roles[pk] = role
-                self._esys_exec_roles.move_to_end(pk)
-                while len(self._esys_exec_roles) > MAX_ESYS_EXEC_PROVENANCE:
-                    self._esys_exec_roles.popitem(last=False)
+                if allow_esys:
+                    self._esys_exec_roles[pk] = role
+                    self._esys_exec_roles.move_to_end(pk)
+                    while len(self._esys_exec_roles) > MAX_ESYS_EXEC_PROVENANCE:
+                        self._esys_exec_roles.popitem(last=False)
+                else:
+                    self._esys_exec_roles.pop(pk, None)
             else:
                 self._esys_exec_roles.pop(pk, None)
                 self._exec_roles[pk] = role
@@ -533,43 +549,15 @@ class HearthMeshEngine:
                 while len(self._exec_roles) > MAX_NON_ESYS_EXEC_PROVENANCE:
                     self._exec_roles.popitem(last=False)
 
-            new_esys = (pid == 1) or (role in ESYS_PROTECTED_ROLES)
-            new_benign = "" if role in ESYS_PROTECTED_ROLES else role
-            if new_esys:
-                self._corroborated_pids.pop(pk, None)
-            latch_entry = self._pid_index_latch.get(pk)
-            cold_entry = self._pid_index_cold.get(pk)
-            mapped_key = (
-                latch_entry[0]
-                if latch_entry is not None
-                else (cold_entry[0] if cold_entry is not None else None)
-            )
-            def _sync_ent(ent: _EntityState) -> None:
+            new_esys = (pid == 1) or (is_esys_role and allow_esys)
+            new_benign = "" if is_esys_role else role
+            for ent in ents:
                 if ent.last_pid == pid and ent.last_start_ns == start_ns:
-                    ent.esys_protected = new_esys
+                    ent.esys_protected = can_grant_esys(ent, pid) if new_esys else False
                     ent.benign_role = new_benign
-                    ent.discount_revoked = False
-
-            updated = False
-            if mapped_key is not None:
-                ent = self._latch.get(mapped_key) or self._cold.get(mapped_key)
-                if ent is not None:
-                    _sync_ent(ent)
-                    updated = True
-            if not updated:
-                sk = self._synthetic_pid_key(pid, start_ns)
-                ent = self._latch.get(sk) or self._cold.get(sk)
-                if ent is not None:
-                    _sync_ent(ent)
-                    updated = True
-            if not updated:
-                for ent in self._latch.values():
-                    _sync_ent(ent)
-                for ent in self._cold.values():
-                    _sync_ent(ent)
 
     def unregister_exec_role(self, pid: int, start_ns: int) -> None:
-        """Release verified executing-binary provenance on process exit (`RC-29`, `RC-34`)."""
+        """Release verified executing-binary provenance on process exit (`RC-03`, `RC-29`, `RC-34`)."""
         if pid <= 0:
             return
         pk = (pid, start_ns)
@@ -578,19 +566,11 @@ class HearthMeshEngine:
             self._exec_roles.pop(pk, None)
             if pid == 1:
                 return
-            latch_entry = self._pid_index_latch.get(pk)
-            cold_entry = self._pid_index_cold.get(pk)
-            mapped_key = (
-                latch_entry[0]
-                if latch_entry is not None
-                else (cold_entry[0] if cold_entry is not None else None)
-            )
-            if mapped_key is not None:
-                ent = self._latch.get(mapped_key) or self._cold.get(mapped_key)
-                if ent is not None and ent.last_pid == pid and ent.last_start_ns == start_ns:
+            sk = self._synthetic_pid_key(pid, start_ns)
+            for ent in find_pid_entities(pid, start_ns, sk, self._pid_index_latch, self._pid_index_cold, self._latch, self._cold):
+                if ent.last_pid == pid and ent.last_start_ns == start_ns:
                     ent.esys_protected = False
                     ent.benign_role = ""
-                    ent.discount_revoked = False
 
     def _lookup_exec_role(self, pid: int, start_ns: int) -> str:
         """Look up cached verified executing-binary role, refreshing LRU recency on hit (`RC-28`, `RC-29`)."""
@@ -696,7 +676,12 @@ class HearthMeshEngine:
     def _merge_entity_into(self, src: _EntityState, dst: _EntityState, raw_ts: int) -> int:
         merge_ts = max(raw_ts, src.last_seen_ns, dst.last_seen_ns, 1)
         dst.last_seen_ns = merge_ts
-        if src.last_pid > 0 and src.last_pid == dst.last_pid and src.last_start_ns == dst.last_start_ns:
+        if (
+            src.last_pid > 0
+            and src.last_pid == dst.last_pid
+            and src.last_start_ns == dst.last_start_ns
+            and (dst.last_pid == 1 or dst.esys_protected or (not dst.latched and dst.active_planes_cached == 0 and not dst.discount_revoked))
+        ):
             dst.esys_protected = dst.esys_protected or src.esys_protected
         dst.discount_revoked = dst.discount_revoked or src.discount_revoked
         dst.hard_integrity = dst.hard_integrity or src.hard_integrity
@@ -799,6 +784,29 @@ class HearthMeshEngine:
                                 r1_thresh = mode_thresholds(self._mode)[0]
                                 promote = target.latched or old_ent.latched or le >= r1_thresh or target.hard_integrity or target.hard_canary
                                 self._store_entity(target, promote)
+                        elif obs.start_ns > 0:
+                            # Exact same `(pid, start_ns)` process incarnation under a second non-synthetic
+                            # lineage ID (e.g. Graph::serial vs start^(pid<<32)): fuse into canonical prev_key (`RC-02`).
+                            inc = self._latch.pop(obs.lineage_id, None) or self._cold.pop(obs.lineage_id, None)
+                            promote = old_ent.latched
+                            if inc is not None:
+                                merge_ts = self._merge_entity_into(inc, old_ent, raw_ts)
+                                le, ap, _ = self._compute_fusion(old_ent, merge_ts)
+                                old_ent.active_planes_cached = len(ap)
+                                old_ent.peak_log_e_q = max(old_ent.peak_log_e_q, int(min(max(le, 0.0), 60.0) * 1000.0))
+                                r1_thresh = mode_thresholds(self._mode)[0]
+                                promote = promote or inc.latched or le >= r1_thresh or old_ent.hard_integrity or old_ent.hard_canary
+                                repoint_pid_indices(self._pid_index_cold, self._pid_index_latch, obs.lineage_id, prev_key)
+                            self._store_entity(old_ent, promote)
+                            self._pid_index_cold[pk] = (prev_key, False)
+                            self._pid_index_cold.move_to_end(pk)
+                            while len(self._pid_index_cold) > MAX_PID_INDEX_COLD:
+                                self._pid_index_cold.popitem(last=False)
+                            latched_ent = self._latch.get(prev_key)
+                            if latched_ent is not None:
+                                lp = latched_ent.latch_priority()
+                                self._pin_latched_pid(pk, prev_key, (lp[0], lp[1]))
+                            return prev_key, False
                         else:
                             self._store_entity(old_ent, False)
                 self._pid_index_cold[pk] = (obs.lineage_id, False)
@@ -1435,9 +1443,11 @@ class HearthMeshEngine:
                 if (obs.benign_role in ROLE_DISCOUNT or obs.benign_role in ESYS_PROTECTED_ROLES)
                 else ""
             )
-            effective_obs_role = inline_role or (
+            raw_obs_role = inline_role or (
                 self._lookup_exec_role(obs.pid, obs.start_ns) if obs.pid > 0 else ""
             )
+            prior_clean_esys = can_grant_esys(ent, obs.pid)
+            effective_obs_role = "" if (raw_obs_role in ESYS_PROTECTED_ROLES and not prior_clean_esys) else raw_obs_role
             same_proc = (
                 obs.pid == 0
                 or ent.last_pid == 0
@@ -1452,12 +1462,11 @@ class HearthMeshEngine:
                 ent.esys_protected = True
                 if effective_obs_role in ESYS_PROTECTED_ROLES:
                     ent.benign_role = ""
-                    ent.discount_revoked = False
             elif not same_proc:
-                # Different non-E_sys PID within a shared lineage never inherits parent E_sys/benign immunity.
+                # Different non-E_sys PID within a shared lineage never inherits parent E_sys/benign immunity;
+                # `discount_revoked` stays strictly monotonic (one-way sticky) per entity lifecycle (`RC-03`).
                 ent.esys_protected = False
                 ent.benign_role = effective_obs_role if effective_obs_role in ROLE_DISCOUNT else ""
-                ent.discount_revoked = False
             elif effective_obs_role in ROLE_DISCOUNT and not ent.benign_role:
                 ent.benign_role = effective_obs_role
 
@@ -1468,10 +1477,13 @@ class HearthMeshEngine:
             is_new_plane = obs.plane not in pre_active
             kern_e, kern_tacs = ent.plane_effective_e(PLANE_KERNEL, ent_ts)
             prior_kcred = kern_e >= 2.25 and TAC_CREDENTIAL in kern_tacs
+            strong_cred = role in ROLE_DISCOUNT and has_strong_prior_tactic(ent, obs.plane, TAC_CREDENTIAL, role, ent_ts)
+            strong_pers = role in ROLE_DISCOUNT and has_strong_prior_tactic(ent, obs.plane, TAC_PERSISTENCE, role, ent_ts)
             third_plane_compromise = is_new_plane and pre_planes >= 2 and e_raw >= 3.5
             if not ent.discount_revoked and (
                 should_revoke_benign_discount(
-                    role, obs.plane, obs.tactic, e_raw, pre_tactics, pre_planes, is_new_plane, prior_kcred
+                    role, obs.plane, obs.tactic, e_raw, pre_tactics, pre_planes, is_new_plane, prior_kcred,
+                    strong_prior_cred=strong_cred, strong_prior_persist=strong_pers,
                 )
                 or (third_plane_compromise and role in ROLE_DISCOUNT)
             ):

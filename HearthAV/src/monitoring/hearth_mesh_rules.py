@@ -465,8 +465,99 @@ def detect_mesh_power_profile(power_supply_root: Path | None = None) -> str:
     return "battery"
 
 
-REVOCABLE_PERSIST_ROLES: frozenset[str] = frozenset({"build", "ide", "browser", "container"})
+REVOCABLE_PERSIST_ROLES: frozenset[str] = frozenset({
+    "build",
+    "ide",
+    "browser",
+    "container",
+    "backup",
+    "pwdmgr",
+    "gaming",
+    "server",
+})
 REVOCABLE_CRED_ROLES: frozenset[str] = REVOCABLE_PERSIST_ROLES | frozenset({"pkg"})
+
+
+def can_grant_esys(ent: Any, pid: int) -> bool:
+    """Return True iff `ent` is eligible to hold `E_sys` non-lockout protection (`RC-03`).
+
+    PID 1 and already-protected `E_sys` entities retain protection, while an already-active,
+    latched, or discount-revoked non-`E_sys` entity cannot hijack `E_sys` mid-compromise.
+    """
+    if pid == 1 or ent.esys_protected:
+        return True
+    return (
+        ent.last_pid == 0
+        and not ent.latched
+        and ent.active_planes_cached == 0
+        and ent.peak_log_e_q == 0
+        and not ent.discount_revoked
+        and not ent.hard_integrity
+        and not ent.hard_canary
+    )
+
+
+def has_strong_prior_tactic(
+    ent: Any,
+    exclude_plane: str,
+    tactic: str,
+    role: str,
+    now_ns: int,
+) -> bool:
+    """Return True iff another orthogonal plane carries live `tactic` with restored e >= 4.0."""
+    d = ROLE_DISCOUNT.get(role, 1.0)
+    for p_name in ORTHOGONAL_PLANES:
+        if p_name == exclude_plane:
+            continue
+        ev, ptacs = ent.plane_effective_e(p_name, now_ns)
+        if ev <= 1.15 or tactic not in ptacs:
+            continue
+        orig_e = (1.0 + max(0.0, ev - 1.0) / d) if (not ent.discount_revoked and 0.0 < d < 1.0) else ev
+        if orig_e >= 3.9:
+            return True
+    return False
+
+
+def repoint_pid_indices(
+    pid_index_cold: Any,
+    pid_index_latch: dict[tuple[int, int], tuple[int, int]],
+    old_lineage: int,
+    canonical_key: int,
+) -> None:
+    """Repoint any PID index entries referencing `old_lineage` to `canonical_key` (`RC-02`)."""
+    for k, (ek, ws) in list(pid_index_cold.items()):
+        if ek == old_lineage:
+            pid_index_cold[k] = (canonical_key, ws)
+    for k, (ek, seq) in list(pid_index_latch.items()):
+        if ek == old_lineage:
+            pid_index_latch[k] = (canonical_key, seq)
+
+
+def find_pid_entities(
+    pid: int,
+    start_ns: int,
+    synth_key: int,
+    pid_index_latch: dict[tuple[int, int], tuple[int, int]],
+    pid_index_cold: Any,
+    latch: dict[int, Any],
+    cold: Any,
+) -> list[Any]:
+    """Return active entity states associated with `(pid, start_ns)` for role sync (`RC-03`)."""
+    pk = (pid, start_ns)
+    le = pid_index_latch.get(pk)
+    ce = pid_index_cold.get(pk)
+    mapped = le[0] if le is not None else (ce[0] if ce is not None else None)
+    if mapped is not None:
+        ent = latch.get(mapped) or cold.get(mapped)
+        if ent is not None:
+            return [ent]
+    ent = latch.get(synth_key) or cold.get(synth_key)
+    if ent is not None:
+        return [ent]
+    return [
+        e for tbl in (latch, cold) for e in tbl.values()
+        if e.last_pid == pid and e.last_start_ns == start_ns
+    ]
 
 
 def sanitize_raw_benign_role(raw_role: Any, pid: int) -> str:
@@ -504,9 +595,16 @@ def should_revoke_benign_discount(
     pre_planes: int,
     is_new_plane: bool,
     prior_kernel_cred: bool,
+    *,
+    strong_prior_cred: bool = False,
+    strong_prior_persist: bool = False,
 ) -> bool:
     """Return True when a compromised BenignRole must immediately lose contextual discounting."""
-    if e_raw < 3.5 or role not in REVOCABLE_CRED_ROLES:
+    if role not in REVOCABLE_CRED_ROLES:
+        return False
+    if e_raw >= 3.2 and is_new_plane and tactic == TAC_EXFIL_C2 and (strong_prior_cred or strong_prior_persist):
+        return True
+    if e_raw < 3.5:
         return False
     if role in REVOCABLE_PERSIST_ROLES and tactic == TAC_PERSISTENCE:
         return True
@@ -601,23 +699,40 @@ def scoped_heal_writable(
 
 
 def wall_alert_evidence(rule_id: str) -> tuple[str, str, float, str] | None:
-    """Map a wall.*/fw.* alert rule to (plane, tactic, e_value, edge_kind) with anti-echo parity."""
+    """Map a wall.*/fw.* alert rule to (plane, tactic, e_value, edge_kind) with Rust parity."""
     if rule_id in ("wall.mesh_egress_hold", "wall.mesh_egress_scrutiny", "wall.mesh_watch_ioc"):
         return None
     if rule_id == "wall.agentic_turn_taking":
         return (PLANE_NETWORK, TAC_EXFIL_C2, 4.0, "")
-    inbound = rule_id.startswith("wall.inbound.")
-    ev = (
-        5.4
-        if rule_id == "fw.feed"
-        else (5.2 if ("blocked" in rule_id or "isolated" in rule_id or inbound) else 3.4)
-    )
-    return (
-        PLANE_NETWORK,
-        TAC_INITIAL_ACCESS if inbound else TAC_EXFIL_C2,
-        ev,
-        "inbound_srv" if inbound else "",
-    )
+    if rule_id == "fw.feed":
+        return (PLANE_NETWORK, TAC_EXFIL_C2, 5.4, "")
+    if rule_id.startswith("wall.inbound."):
+        return (PLANE_NETWORK, TAC_INITIAL_ACCESS, 5.2, "inbound_srv")
+    if "blocked" in rule_id or "isolated" in rule_id:
+        return (PLANE_NETWORK, TAC_EXFIL_C2, 5.2, "")
+    if rule_id == "wall.cloud_metadata":
+        return (PLANE_NETWORK, TAC_CREDENTIAL, 4.8, "")
+    if rule_id in ("wall.asymmetric_egress", "wall.sustained_egress", "wall.dns_tunnel"):
+        return (PLANE_NETWORK, TAC_EXFIL_C2, 4.5, "")
+    if rule_id in ("wall.private_network_fanout", "wall.admin_service", "wall.control_plane"):
+        return (PLANE_NETWORK, TAC_LATERAL, 4.0, "")
+    if rule_id in (
+        "wall.ssh_on_web",
+        "wall.tls_on_ssh",
+        "wall.tls_stack_mismatch",
+        "wall.ssh_stack_mismatch",
+        "wall.covert_protocol",
+    ):
+        return (PLANE_NETWORK, TAC_DEFENSE_EVASION, 3.8, "")
+    if rule_id in (
+        "wall.interactive_cadence",
+        "wall.periodic_egress",
+        "wall.multi_destination_cadence",
+        "wall.beacon",
+        "wall.credential_egress",
+    ):
+        return (PLANE_NETWORK, TAC_EXFIL_C2, 3.6, "")
+    return (PLANE_NETWORK, TAC_EXFIL_C2, 3.4, "")
 
 
 def sanitize_alert_role(benign_role: str, exe: str, pid: int, read_proc_exe_fn: Any) -> str:

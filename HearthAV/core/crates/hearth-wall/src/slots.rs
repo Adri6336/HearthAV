@@ -55,6 +55,20 @@ impl<K: Eq + Hash, V, const C: usize> Slots<K, V, C> {
             .map(|row| &mut row.value)
     }
 
+    /// Look up `key` mutably and refresh its LRU recency ticket on hit.
+    pub fn touch_get_mut(&mut self, key: &K) -> Option<&mut V> {
+        let first = self.start(key);
+        let row = self
+            .entries
+            .get_mut(first..first + WAYS)?
+            .iter_mut()
+            .flatten()
+            .find(|row| &row.key == key)?;
+        self.clock = self.clock.saturating_add(1);
+        row.ticket = self.clock;
+        Some(&mut row.value)
+    }
+
     pub fn remove(&mut self, key: &K) -> Option<V> {
         let first = self.start(key);
         self.entries
@@ -91,6 +105,70 @@ impl<K: Eq + Hash, V, const C: usize> Slots<K, V, C> {
             value: new(),
         });
         row.ticket = self.clock;
+        Some(&mut row.value)
+    }
+
+    /// Eviction-protected 4-way entry lookup/insert with optional per-group
+    /// bucket cap (`max_per_group`) and priority-tier eviction (`evict_tier`).
+    ///
+    /// Lower `evict_tier` values are evicted first (ties break by oldest LRU
+    /// ticket). When `max_per_group > 0` and at least `max_per_group` ways in
+    /// the bucket already satisfy `same_group(&existing_key, &key)`, ONLY a
+    /// member of that same group may be evicted — blocking cross-family DoS.
+    pub fn entry_protected(
+        &mut self,
+        key: K,
+        evictions: &mut u64,
+        max_per_group: usize,
+        same_group: impl Fn(&K, &K) -> bool,
+        evict_tier: impl Fn(&V) -> u8,
+        new: impl FnOnce() -> V,
+    ) -> Option<&mut V> {
+        let first = self.start(&key);
+        let bucket = self.entries.get_mut(first..first + WAYS)?;
+        if let Some(pos) = bucket
+            .iter()
+            .position(|row| row.as_ref().is_some_and(|r| r.key == key))
+        {
+            self.clock = self.clock.saturating_add(1);
+            let row = bucket.get_mut(pos)?.as_mut()?;
+            row.ticket = self.clock;
+            return Some(&mut row.value);
+        }
+        if let Some(pos) = bucket.iter().position(Option::is_none) {
+            self.clock = self.clock.saturating_add(1);
+            let slot = bucket.get_mut(pos)?;
+            let row = slot.insert(Entry {
+                key,
+                ticket: self.clock,
+                value: new(),
+            });
+            return Some(&mut row.value);
+        }
+        let group_count = bucket
+            .iter()
+            .filter(|row| row.as_ref().is_some_and(|r| same_group(&r.key, &key)))
+            .count();
+        let restrict_to_group = max_per_group > 0 && group_count >= max_per_group;
+        let victim_pos = bucket
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| {
+                !restrict_to_group || row.as_ref().is_some_and(|r| same_group(&r.key, &key))
+            })
+            .min_by_key(|(_, row)| match row {
+                Some(r) => (evict_tier(&r.value), r.ticket),
+                None => (0, 0),
+            })
+            .map(|(i, _)| i)?;
+        *evictions = evictions.saturating_add(1);
+        self.clock = self.clock.saturating_add(1);
+        let slot = bucket.get_mut(victim_pos)?;
+        let row = slot.insert(Entry {
+            key,
+            ticket: self.clock,
+            value: new(),
+        });
         Some(&mut row.value)
     }
 
