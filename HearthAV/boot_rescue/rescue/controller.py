@@ -63,15 +63,40 @@ def boot(args):
     return tuple(v[0] for v in values)
 
 
+LIVESNAP_KEY_PATH = Path("/run/hearthav/livesnap.key")
+
+
 def boot_extras(args):
-    """Parse optional HearthRescue v2 cmdline flags without changing boot()'s 3-tuple contract."""
+    """Parse optional HearthRescue v2 cmdline flags fail-closed without changing boot()'s 3-tuple contract."""
     snaps = [s[len("hearthav.livesnap="):] for s in args if s.startswith("hearthav.livesnap=")]
     modes = [s[len("hearthav.mode="):] for s in args if s.startswith("hearthav.mode=")]
-    livesnap = snaps[0] if len(snaps) == 1 and HEX64.fullmatch(snaps[0]) else None
-    mode = None
-    if len(modes) == 1 and modes[0] in ("quick", "full"):
-        mode = modes[0]
-    return {"livesnap": livesnap, "mode": mode}
+    if len(snaps) > 1 or (len(snaps) == 1 and not HEX64.fullmatch(snaps[0])):
+        raise ValueError("Invalid live snapshot boot argument")
+    if len(modes) > 1 or (len(modes) == 1 and modes[0] not in ("quick", "full")):
+        raise ValueError("Invalid scan mode boot argument")
+    return {
+        "livesnap": snaps[0] if snaps else None,
+        "mode": modes[0] if modes else None,
+    }
+
+
+def _load_livesnap_verify_key(key_path=LIVESNAP_KEY_PATH):
+    """Read an optional trusted HMAC key with O_NOFOLLOW and strict permission checks."""
+    try:
+        fd = os.open(key_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    except OSError:
+        return None
+    try:
+        import stat
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or (st.st_mode & 0o077) or not (16 <= st.st_size <= 4096):
+            return None
+        data = os.read(fd, 4097)
+        return data if 16 <= len(data) <= 4096 else None
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
 
 
 def probe(path, field="TYPE"):
@@ -164,7 +189,7 @@ class RescueWalk(premount.OfflineWalk):
         return None
 
 
-def _verify_esp_livesnap(destination, livesnap_sha256):
+def _verify_esp_livesnap(destination, livesnap_sha256, *, verify_key=None):
     """Verify an optional desktop-staged Tier-A cross-view snapshot from the ESP read-only."""
     if not destination or not livesnap_sha256:
         return {"available": False, "status": "unavailable", "valid": False, "detected": False,
@@ -191,7 +216,32 @@ def _verify_esp_livesnap(destination, livesnap_sha256):
             scan.require(os.stat(folder).st_dev == dev, "Unexpected EFI device.")
             snap_path = Path(folder) / "EFI" / ("hearthav-" + request + ".vsnap")
             raw = reports.read(snap_path, 16 * 1024**2, 0)
-        res = pipeline.verify_crossview_snapshot(raw, livesnap_sha256, [])
+        eff_key = verify_key if verify_key is not None else _load_livesnap_verify_key()
+        try:
+            parsed_sig = json.loads(raw.decode("utf-8", "strict"))
+            claims_hmac = (
+                isinstance(parsed_sig, dict)
+                and (
+                    str(parsed_sig.get("sig_alg", "")).upper().startswith("HMAC")
+                    or (
+                        isinstance(parsed_sig.get("signature"), dict)
+                        and str(parsed_sig["signature"].get("alg", "")).upper().startswith("HMAC")
+                    )
+                )
+            )
+        except Exception:
+            claims_hmac = False
+        if claims_hmac and eff_key is None:
+            return {
+                "available": True,
+                "status": "unverified_missing_key",
+                "valid": False,
+                "detected": True,
+                "severity": "HIGH",
+                "reasons": ["livesnap_missing_hmac_verify_key"],
+                "livesnap_sha256": livesnap_sha256,
+            }
+        res = pipeline.verify_crossview_snapshot(raw, livesnap_sha256, [], verify_key=eff_key)
         return {
             "available": True,
             "status": "verified" if res.get("valid") else "mismatch",

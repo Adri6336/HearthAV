@@ -364,12 +364,12 @@ flowchart LR
 | [`build-rescue.py`](../../packaging/build-rescue.py) | 175 | 0 | 0 | `subproc` | 2 | Build Debian Live Rescue in an unprivileged container, without handling a disk. |
 | [`crossview_snap.py`](../../src/offline_rescue/crossview_snap.py) | 1581 | 1 | 1 | — | 3 | HearthAV Live-to-Offline Cross-View Snapshot Bridge (`hearthboot-live-snap-v1`). |
 | [`offline.py`](../../src/offline_rescue/offline.py) | 480 | 0 | 0 | `subproc` | 3 | Standalone offline comparison. Run from trusted recovery media, outside the inspected OS. |
-| [`offline_report.py`](../../src/offline_rescue/offline_report.py) | 371 | 3 | 0 | — | 6 | Data-only boundary between the early scanner, the host and the desktop. |
+| [`offline_report.py`](../../src/offline_rescue/offline_report.py) | 376 | 3 | 0 | — | 6 | Data-only boundary between the early scanner, the host and the desktop. |
 | [`recovery.py`](../../src/offline_rescue/recovery.py) | 1094 | 2 | 1 | `FFI` `subproc` | 11 | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
 | [`rescue_iso.py`](../../src/offline_rescue/rescue_iso.py) | 300 | 1 | 0 | — | 1 | Store the ISO boot layout once and recreate verified USB media during setup. |
-| [`rescue_pipeline.py`](../../src/offline_rescue/rescue_pipeline.py) | 1081 | 0 | 3 | `subproc` | 2 | HearthRescue v2 8-stage forensic-first / ClamAV-last & AI-APT persistence engine. |
-| [`rescue_power_therm.py`](../../src/offline_rescue/rescue_power_therm.py) | 954 | 1 | 0 | — | 2 | Tri-Domain Thermal & Battery/Energy Governor (HearthThermPower, H10b). |
-| [`rescue_provenance.py`](../../src/offline_rescue/rescue_provenance.py) | 1055 | 1 | 0 | — | 1 | Tamper-resistant multi-distro package provenance oracle for HearthRescue v2. |
+| [`rescue_pipeline.py`](../../src/offline_rescue/rescue_pipeline.py) | 1207 | 0 | 3 | `subproc` | 2 | HearthRescue v2 8-stage forensic-first / ClamAV-last & AI-APT persistence engine. |
+| [`rescue_power_therm.py`](../../src/offline_rescue/rescue_power_therm.py) | 985 | 1 | 0 | — | 2 | Tri-Domain Thermal & Battery/Energy Governor (HearthThermPower, H10b). |
+| [`rescue_provenance.py`](../../src/offline_rescue/rescue_provenance.py) | 1163 | 1 | 0 | — | 1 | Tamper-resistant multi-distro package provenance oracle for HearthRescue v2. |
 | [`tpm2_lsk.py`](../../src/offline_rescue/tpm2_lsk.py) | 389 | 1 | 0 | — | 1 | Pure-stdlib TPM 2.0 Live Snapshot Key (LSK) wire-protocol client for HearthAV. |
 
 ### Rust Crates & Binaries

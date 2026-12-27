@@ -28,6 +28,7 @@ import re
 import sqlite3
 import stat
 import struct
+import tempfile
 from typing import Any
 from urllib.parse import quote
 import zlib
@@ -563,6 +564,10 @@ class DpkgProvenanceOracle:
         apt_anchor_digest: str | None = None,
         fdo_note: dict[str, Any] | None = None,
         is_tier_a: bool = True,
+        file_md5: str | None = None,
+        file_sha1: str | None = None,
+        file_sha256: str | None = None,
+        file_sha512: str | None = None,
     ) -> ProvenanceVerdict:
         """Cross-verify a file against local `dpkg` md5sums, APT anchor, and FDO note."""
         if not self._loaded:
@@ -577,8 +582,23 @@ class DpkgProvenanceOracle:
         pkg_name, local_expected = entry
         forged_db = pkg_name in self.forged_packages
         reasons = [f"dpkg_db_anomaly:{pkg_name}"] if forged_db else []
-        actual_md5 = actual_digest.lower() if actual_digest and _HEX32_RE.fullmatch(actual_digest) else None
-        if actual_md5 is None and actual_digest is None:
+
+        provided: dict[str, str] = {}
+        for alg_name, raw_val in (
+            ("md5", file_md5),
+            ("sha1", file_sha1),
+            ("sha256", file_sha256),
+            ("sha512", file_sha512),
+        ):
+            if isinstance(raw_val, str) and _digest_alg_for_hex(raw_val) == alg_name:
+                provided[alg_name] = raw_val.lower()
+        if isinstance(actual_digest, str):
+            ad_alg = _digest_alg_for_hex(actual_digest)
+            if ad_alg is not None:
+                provided.setdefault(ad_alg, actual_digest.lower())
+
+        actual_md5 = provided.get("md5")
+        if actual_md5 is None and (actual_digest is None or _digest_alg_for_hex(actual_digest) != "md5"):
             actual_md5 = _hash_regular_anchored(self.root, norm, "md5")
         if actual_md5 is None:
             return self._verdict(
@@ -587,16 +607,34 @@ class DpkgProvenanceOracle:
                 reasons=reasons + ["file_digest_unavailable"],
             )
 
-        anchor_hex = (apt_anchor_digest or self.apt_path_anchors.get(norm) or "").lower()
-        anchored = bool(anchor_hex and _is_valid_digest(anchor_hex)) or (
-            self.anchor_verified and self.apt_inrelease_present and pkg_name in self.apt_pkg_digests
-        )
+        raw_anchor = apt_anchor_digest if apt_anchor_digest is not None else self.apt_path_anchors.get(norm)
+        anchor_hex = raw_anchor.strip().lower() if isinstance(raw_anchor, str) else ""
         local_match = actual_md5 == local_expected
+        anchored = False
 
-        if anchor_hex and _HEX32_RE.fullmatch(anchor_hex):
-            if actual_md5 != anchor_hex:
+        if raw_anchor is not None:
+            anchor_alg = _digest_alg_for_hex(anchor_hex) if anchor_hex else None
+            if anchor_alg is None:
+                return self._verdict(
+                    "forged", package=pkg_name, anchored=False, fdo_note=fdo_note,
+                    tampered=True, forged_db=True, reasons=reasons + ["apt_anchor_malformed"],
+                )
+            actual_anchor = provided.get(anchor_alg)
+            if actual_anchor is None:
+                actual_anchor = _hash_regular_anchored(self.root, norm, anchor_alg)
+            if actual_anchor is None:
+                return self._verdict(
+                    "error", package=pkg_name, anchored=False, fdo_note=fdo_note,
+                    tampered=forged_db, forged_db=forged_db,
+                    reasons=reasons + [f"apt_anchor_digest_unavailable:{anchor_alg}"],
+                )
+            if actual_anchor != anchor_hex:
                 status = "forged" if local_match else "mismatch"
-                reason = "local_dpkg_md5sums_contradicts_apt_anchor" if local_match else "digest_mismatch_local_and_apt_anchor"
+                reason = (
+                    "local_dpkg_md5sums_contradicts_apt_anchor"
+                    if local_match
+                    else "digest_mismatch_local_and_apt_anchor"
+                )
                 return self._verdict(
                     status, package=pkg_name, anchored=True, fdo_note=fdo_note,
                     tampered=True, forged_db=forged_db or local_match, reasons=reasons + [reason],
@@ -604,8 +642,12 @@ class DpkgProvenanceOracle:
             if not local_match:
                 return self._verdict(
                     "forged", package=pkg_name, anchored=True, fdo_note=fdo_note,
-                    tampered=True, forged_db=True, reasons=reasons + ["local_dpkg_md5sums_diverges_from_apt_anchor"],
+                    tampered=True, forged_db=True,
+                    reasons=reasons + ["local_dpkg_md5sums_diverges_from_apt_anchor"],
                 )
+            anchored = True
+        elif self.anchor_verified and self.apt_inrelease_present and pkg_name in self.apt_pkg_digests:
+            anchored = True
 
         if not local_match:
             return self._verdict(
@@ -722,33 +764,77 @@ class RpmProvenanceOracle:
         self.db_anomalies: list[str] = []
         self._loaded = False
 
+    def _open_db_fd(self) -> tuple[int, str] | None:
+        """Walk every directory component with O_DIRECTORY|O_NOFOLLOW to reject symlinks."""
+        candidates = (
+            (self.rpmdb_rel_path,)
+            if self.rpmdb_rel_path
+            else ("usr/lib/sysimage/rpm/rpmdb.sqlite", "var/lib/rpm/rpmdb.sqlite")
+        )
+        try:
+            root_fd = os.open(self.root, DIR_OPEN_FLAGS)
+        except OSError:
+            return None
+        try:
+            for rel in candidates:
+                norm = _normalize_rel_path(rel)
+                if not norm:
+                    continue
+                parts = [p for p in norm.strip("/").split("/") if p]
+                if not parts:
+                    continue
+                dir_fd = _open_dir_anchored(root_fd, parts[:-1])
+                if dir_fd < 0:
+                    continue
+                file_fd = -1
+                try:
+                    file_fd = os.open(parts[-1], SAFE_OPEN_FLAGS, dir_fd=dir_fd)
+                    st = os.fstat(file_fd)
+                    if stat.S_ISREG(st.st_mode) and st.st_size <= MAX_RPMDB_BYTES:
+                        fd_out = file_fd
+                        file_fd = -1
+                        return fd_out, norm
+                except OSError:
+                    continue
+                finally:
+                    if file_fd >= 0:
+                        os.close(file_fd)
+                    os.close(dir_fd)
+            return None
+        finally:
+            os.close(root_fd)
+
     def _resolve_db_path(self) -> Path | None:
-        candidates = (self.rpmdb_rel_path,) if self.rpmdb_rel_path else ("usr/lib/sysimage/rpm/rpmdb.sqlite", "var/lib/rpm/rpmdb.sqlite")
-        root_resolved = self.root.resolve()
-        for rel in candidates:
-            norm = _normalize_rel_path(rel)
-            if not norm:
-                continue
-            full = self.root / norm.lstrip("/")
-            try:
-                st = os.lstat(full)
-                resolved = full.resolve()
-                resolved.relative_to(root_resolved)
-            except (OSError, ValueError):
-                continue
-            if stat.S_ISREG(st.st_mode) and st.st_size <= MAX_RPMDB_BYTES:
-                return resolved
-        return None
+        opened = self._open_db_fd()
+        if opened is None:
+            return None
+        fd, norm = opened
+        os.close(fd)
+        return self.root / norm.lstrip("/")
 
     def load(self) -> None:
-        """Open `rpmdb.sqlite` read-only with `mode=ro&immutable=1` and decode headers."""
+        """Open `rpmdb.sqlite` read-only from a symlink-safe verified snapshot copy."""
         self._loaded = True
-        db_path = self._resolve_db_path()
-        if db_path is None:
+        opened = self._open_db_fd()
+        if opened is None:
             return
-        uri = f"file:{quote(str(db_path.resolve()))}?mode=ro&immutable=1"
+        fd, _norm = opened
+        tmp_path: str | None = None
         conn: sqlite3.Connection | None = None
         try:
+            with tempfile.NamedTemporaryFile(prefix="hearthav-rpmdb-", suffix=".sqlite", delete=False) as tmp_f:
+                tmp_path = tmp_f.name
+                total = 0
+                while True:
+                    chunk = os.read(fd, MAX_READ_CHUNK)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > MAX_RPMDB_BYTES:
+                        self.db_anomalies.append("rpm_db_oversize")
+                        return
+                    tmp_f.write(chunk)
+            uri = f"file:{quote(str(Path(tmp_path).resolve()))}?mode=ro&immutable=1"
             conn = sqlite3.connect(uri, uri=True, timeout=5.0)
             cur = conn.execute("SELECT blob FROM Packages")
             for (blob,) in cur:
@@ -784,9 +870,17 @@ class RpmProvenanceOracle:
                     self.entries[norm] = (pkg, alg, dig)
         except sqlite3.Error as exc:
             self.db_anomalies.append(f"rpm_sqlite_error:{type(exc).__name__}")
+        except OSError as exc:
+            self.db_anomalies.append(f"rpm_io_error:{type(exc).__name__}")
         finally:
+            os.close(fd)
             if conn is not None:
                 conn.close()
+            if tmp_path:
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
 
     def verify_path(
         self, rel_path: str, *, actual_digest: str | None = None,
@@ -1006,19 +1100,26 @@ def verify_artifact(item: dict[str, Any]) -> dict[str, Any]:
     if (isinstance(apt_md5, str) and _is_valid_digest(apt_md5)) or (isinstance(fdo_dig, str) and _is_valid_digest(fdo_dig)):
         anchored = True
 
+    digest_verified = False
     if isinstance(local_md5, str) and isinstance(actual_md5, str):
         local_match = local_md5.lower() == actual_md5.lower()
         if not local_match:
             tampered = True
             reasons.append("local_dpkg_md5_mismatch")
+        anchor_checked_ok = False
         for anchor_val, mismatch_msg, forge_msg in (
             (apt_md5, "apt_anchor_md5_mismatch", "forged_local_dpkg_contradicts_apt_anchor"),
             (fdo_dig, "fdo_note_digest_mismatch", "forged_local_dpkg_contradicts_fdo_note"),
         ):
-            if isinstance(anchor_val, str) and anchor_val.lower() != actual_md5.lower():
-                tampered = True
-                forged_db = forged_db or local_match
-                reasons.append(forge_msg if local_match else mismatch_msg)
+            if isinstance(anchor_val, str):
+                if anchor_val.lower() != actual_md5.lower():
+                    tampered = True
+                    forged_db = forged_db or local_match
+                    reasons.append(forge_msg if local_match else mismatch_msg)
+                else:
+                    anchor_checked_ok = True
+        if local_match and (anchor_checked_ok or payload.get("apt_anchor_match") is True):
+            digest_verified = True
 
     actual_sha = payload.get("actual_sha256")
     for field_name, reason in (
@@ -1028,26 +1129,33 @@ def verify_artifact(item: dict[str, Any]) -> dict[str, Any]:
     ):
         exp_val = payload.get(field_name)
         if isinstance(exp_val, str) and isinstance(actual_sha, str):
-            anchored = anchored or (field_name == "anchor_sha256_expected")
             if exp_val.lower() != actual_sha.lower():
+                anchored = anchored or (field_name == "anchor_sha256_expected")
                 tampered = True
                 reasons.append(reason)
+            else:
+                anchored = anchored or (field_name == "anchor_sha256_expected")
+                digest_verified = True
 
     if isinstance(payload.get("fdo_note_package"), dict) and payload.get("original_path"):
         orig_norm, cur_norm = _normalize_rel_path(str(payload["original_path"])), _normalize_rel_path(raw_path)
         if orig_norm and cur_norm and orig_norm != cur_norm:
             reasons.append("relocated_fdo_elf_path_mismatch" if tampered else "relocated_fdo_elf_review")
 
-    if tampered:
-        status = "forged" if forged_db else "mismatch"
-    elif payload.get("in_package_manifest") is True and anchored and (
-        (payload.get("local_md5_match") is True and payload.get("apt_anchor_match") is True)
+    explicit_digest_ok = (
+        digest_verified
+        or (payload.get("local_md5_match") is True and payload.get("apt_anchor_match") is True)
         or payload.get("rpmdb_sha256_match") is True
         or payload.get("mtree_sha256_match") is True
-        or not (local_md5 or actual_md5 or actual_sha)
-    ):
+    )
+    if tampered:
+        status = "forged" if forged_db else "mismatch"
+    elif payload.get("in_package_manifest") is True and anchored and explicit_digest_ok:
         status = "verified"
         reasons.append("anchored_package_provenance_verified")
+    elif payload.get("in_package_manifest") is True and anchored:
+        status = "unverified_missing_digest"
+        reasons.append("missing_verified_digest")
     else:
         status = "unanchored" if payload.get("in_package_manifest") is True else "unmanaged"
         if status == "unanchored":

@@ -250,6 +250,85 @@ class TestRpmAndPacmanOracles(unittest.TestCase):
             self.assertEqual(v_un.status, "unanchored")
             self.assertFalse(rp.can_bypass_clamav("/usr/bin/sudo", v_un, "T0", is_tier_a=True))
 
+            # Reject intermediate directory symlinks inside root (RC-10).
+            decoy_dir = root / "decoy_rpm"
+            decoy_dir.mkdir()
+            decoy_db = decoy_dir / "rpmdb.sqlite"
+            dconn = sqlite3.connect(decoy_db)
+            dconn.execute("CREATE TABLE Packages (hnum INTEGER PRIMARY KEY, blob BLOB)")
+            dconn.execute("INSERT INTO Packages (blob) VALUES (?)", (_build_rpm_header("sudo", "/usr/bin/", "sudo", good_sha),))
+            dconn.commit()
+            dconn.close()
+            sym_parent = root / "var" / "lib"
+            sym_parent.mkdir(parents=True, exist_ok=True)
+            (sym_parent / "rpm").symlink_to(decoy_dir)
+            sym_oracle = rp.RpmProvenanceOracle(root, rpmdb_rel_path="var/lib/rpm/rpmdb.sqlite", anchor_verified=True)
+            sym_oracle.load()
+            self.assertEqual(sym_oracle.entries, {})
+            self.assertIsNone(sym_oracle._resolve_db_path())
+
+    def test_dpkg_non_md5_anchor_verification_and_zero_digest_fail_closed(self) -> None:
+        # RC-01: SHA-256/SHA-1/SHA-512 APT anchors must actually be verified against file bytes.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bin_path = root / "usr" / "bin" / "tool"
+            bin_path.parent.mkdir(parents=True)
+            data = b"authentic-tool-bytes"
+            bin_path.write_bytes(data)
+            md5 = hashlib.md5(data).hexdigest()
+            sha1 = hashlib.sha1(data).hexdigest()
+            sha256 = hashlib.sha256(data).hexdigest()
+            sha512 = hashlib.sha512(data).hexdigest()
+
+            info_dir = root / "var" / "lib" / "dpkg" / "info"
+            info_dir.mkdir(parents=True)
+            (info_dir / "tool.md5sums").write_text(f"{md5}  usr/bin/tool\n", encoding="utf-8")
+
+            # Matching SHA-256 / SHA-1 / SHA-512 anchors verify cleanly.
+            for good_anchor in (sha1, sha256, sha512):
+                v_ok = rp.DpkgProvenanceOracle(root, apt_anchors={"/usr/bin/tool": good_anchor}).verify_path(
+                    "/usr/bin/tool", is_tier_a=True
+                )
+                self.assertEqual(v_ok.status, "verified")
+                self.assertTrue(v_ok.anchored)
+                self.assertTrue(rp.can_bypass_clamav("/usr/bin/tool", v_ok, "T0", is_tier_a=True))
+
+            # Contradicting SHA-256 anchor must reject as forged.
+            bad_sha256 = "f" * 64
+            v_bad = rp.DpkgProvenanceOracle(root, apt_anchors={"/usr/bin/tool": bad_sha256}).verify_path(
+                "/usr/bin/tool", is_tier_a=True
+            )
+            self.assertEqual(v_bad.status, "forged")
+            self.assertTrue(v_bad.tampered)
+            self.assertFalse(rp.can_bypass_clamav("/usr/bin/tool", v_bad, "T0", is_tier_a=True))
+
+            # Missing file with only MD5 passed and SHA-256 anchor must fail closed (never verified).
+            bin_path.unlink()
+            v_miss = rp.DpkgProvenanceOracle(root, apt_anchors={"/usr/bin/tool": bad_sha256}).verify_path(
+                "/usr/bin/tool", actual_digest=md5, is_tier_a=True
+            )
+            self.assertNotEqual(v_miss.status, "verified")
+            self.assertFalse(v_miss.anchored)
+            self.assertFalse(rp.can_bypass_clamav("/usr/bin/tool", v_miss, "T0", is_tier_a=True))
+
+            # Caller passing explicit file_sha256 can still verify/catch contradiction without disk read.
+            v_kw_bad = rp.DpkgProvenanceOracle(root, apt_anchors={"/usr/bin/tool": bad_sha256}).verify_path(
+                "/usr/bin/tool", file_md5=md5, file_sha256=sha256, is_tier_a=True
+            )
+            self.assertEqual(v_kw_bad.status, "forged")
+            v_kw_ok = rp.DpkgProvenanceOracle(root, apt_anchors={"/usr/bin/tool": sha256}).verify_path(
+                "/usr/bin/tool", file_md5=md5, file_sha256=sha256, is_tier_a=True
+            )
+            self.assertEqual(v_kw_ok.status, "verified")
+
+        # RC-11: verify_artifact must never return verified with zero digest fields.
+        zero_dig = rp.verify_artifact({
+            "layer": "L4",
+            "payload": {"path": "/usr/bin/empty", "in_package_manifest": True, "provenance_anchored": True},
+        })
+        self.assertEqual(zero_dig["status"], "unverified_missing_digest")
+        self.assertNotEqual(zero_dig["status"], "verified")
+
     def test_pacman_gzip_mtree_valid_and_bomb_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

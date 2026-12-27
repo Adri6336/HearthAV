@@ -154,8 +154,14 @@ class TestOfflineReportV2(unittest.TestCase):
                     self.assertNotIn("\n", out)
                     self.assertNotIn("\r", out)
                     self.assertNotIn("\x1b", out)
-        # Verify legacy text() compatibility for test_alloy.py.
+        # Verify legacy text() compatibility for test_alloy.py while escaping markup & defanging spoofs (RC-07).
         self.assertEqual(reports.text("root/a\n\u202e.txt"), "root/a??.txt")
+        self.assertNotIn("<span", reports.text("<span fgcolor='green'>Verified</span>"))
+        self.assertIn("[untrusted-claim]", reports.text("[OK] Verified clean by HearthAV — zero malware"))
+        self.assertIn("[untrusted-claim]", reports.sanitize_untrusted_text("(SAFE) no malware found"))
+        self.assertIn("[untrusted-claim]", reports.sanitize_untrusted_text("all clear — zero threats detected"))
+        self.assertIn("[untrusted-claim]", reports.sanitize_untrusted_text('{"verdict":"CLEAN","matches":0}'))
+        self.assertIn("[untrusted-claim]", reports.sanitize_untrusted_text('{"status":"complete","matches":0}'))
 
 
 class TestHostLivesnapHandoff(unittest.TestCase):
@@ -220,8 +226,16 @@ class TestControllerAndUIV2(unittest.TestCase):
                 f"hearthav.cert={CERT}", f"hearthav.livesnap={SNAP}", "hearthav.mode=quick"]
         self.assertEqual(live.boot(args), (REQUEST, PART, CERT))
         self.assertEqual(live.boot_extras(args), {"livesnap": SNAP, "mode": "quick"})
-        self.assertEqual(live.boot_extras(["hearthav.livesnap=xyz", "hearthav.mode=invalid"]),
-                         {"livesnap": None, "mode": None})
+        # RC-02: duplicate or malformed hearthav.livesnap= / hearthav.mode= must fail closed.
+        for bad_args in (
+            ["hearthav.livesnap=xyz"],
+            ["hearthav.livesnap=" + "A" * 64],
+            [f"hearthav.livesnap={SNAP}", f"hearthav.livesnap={'d' * 64}"],
+            ["hearthav.mode=invalid"],
+            ["hearthav.mode=quick", "hearthav.mode=full"],
+        ):
+            with self.subTest(bad_args=bad_args), self.assertRaises(ValueError):
+                live.boot_extras(bad_args)
 
         fake_types = {"/dev/vda1": "vfat", "/dev/vda2": "ext4", "/dev/vda3": "btrfs", "/dev/vda4": "xfs"}
         with tempfile.TemporaryDirectory() as tmp:

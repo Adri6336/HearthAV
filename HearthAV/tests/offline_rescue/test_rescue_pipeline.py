@@ -290,6 +290,82 @@ class TestWalkerPlannerCorpusAndHonesty(unittest.TestCase):
         for phrase in pipe.FORBIDDEN_REASSURANCE_PHRASES:
             self.assertNotIn(phrase, summary.lower())
 
+    def test_hardening_regressions_rc03_to_rc14(self) -> None:
+        # RC-03: empty expected_sha256 and null live sha256 fail closed.
+        key = b"k" * 32
+        body = {
+            "schema": crossview_snap.SNAPSHOT_SCHEMA,
+            "snap_seq": 1,
+            "prev_snap_sha256": crossview_snap.GENESIS_HASH,
+            "utc_epoch_ns": 1_700_000_000_000_000_000,
+            "quiesced": True,
+            "live_claims": {"efi_secure_boot": 1},
+            "tier_a_inventory": [{"path": "/usr/bin/ls", "sha256": None}],
+        }
+        raw = crossview_snap.canonical_json_bytes(crossview_snap.sign_live_snapshot(body, key))
+        sha = hashlib.sha256(raw).hexdigest()
+        self.assertTrue(pipe.verify_crossview_snapshot(raw, "", [], verify_key=key)["detected"])
+        self.assertTrue(
+            pipe.verify_crossview_snapshot(
+                raw, sha, [{"path": "/usr/bin/ls", "sha256": "a" * 64}], verify_key=key
+            )["detected"]
+        )
+
+        # RC-04: quotes, line continuations, enforcing=0, debug_shell, non-MAC lsm=.
+        self.assertTrue(pipe.audit_kernel_cmdline('ro "apparmor=0" \'enforcing=0\' "init=/bin/dash"')["downgraded"])
+        self.assertTrue(pipe.audit_kernel_cmdline("ro apparmor=\\\n0 quiet")["downgraded"])
+        self.assertTrue(pipe.audit_kernel_cmdline("ro systemd.debug_shell=yes")["downgraded"])
+        self.assertTrue(pipe.audit_kernel_cmdline("ro lsm=capability,yama")["downgraded"])
+        self.assertFalse(pipe.audit_kernel_cmdline("ro lsm=lockdown,capability,yama,apparmor quiet")["downgraded"])
+
+        # RC-05: cpio traversal & canonicalized //init exec to non-standard target.
+        self.assertTrue(pipe.scan_initramfs_bytes(_make_cpio_newc("../../etc/shadow", b"x"))["detected"])
+        self.assertTrue(pipe.scan_initramfs_bytes(_make_cpio_newc("//init", b"#!/bin/sh\n  exec /sbin/stage2\n"))["detected"])
+        self.assertFalse(pipe.scan_initramfs_bytes(_make_cpio_newc("/init", b"#!/bin/sh\nexec /sbin/init\n"))["detected"])
+
+        # RC-06: structural canonicalization & case-insensitive persistence checks.
+        for payload in (
+            {"path": "/etc//ld.so.preload", "entries": ["# c\n  ./libevil.so"]},
+            {"path": "/etc/systemd/system/x.timer.d/10.conf", "directive": "execstart=\nexecstart=/tmp/run"},
+            {"path": "/etc/systemd/user-generators/gen"},
+            {"path": "/etc/pam.d/sudo", "rule": "auth optional pam_exec.so quiet seteuid /tmp/p.sh"},
+            {"path": "/etc/udev/rules.d/99.rules", "rule": 'ACTION=="add", RUN{program}+="/tmp/u"'},
+            {"path": "/etc/udev/rules.d/99.rules", "rule": 'ACTION=="add", PROGRAM=="/tmp/u"'},
+            {"path": "/etc/apt/apt.conf.d/99", "directive": 'DPkg::Pre-Invoke {"/tmp/pre";};'},
+            {"path": "/proc/sys/fs/binfmt_misc/register", "registration": ":x:M::X::/tmp/i:OC"},
+            {"path": "/home/u/.ssh/authorized_keys", "directive": 'COMMAND="/tmp/c" ssh-ed25519 AAAA u@h'},
+            {"path": "/etc/ssh/sshd_config.d/99.conf", "directive": "forcecommand /tmp/fc"},
+            {"path": "/usr/local/lib/python3.11/dist-packages/a.pth", "line": "  import\x0bos; exec('pass')"},
+            {"path": "/home/u/.local/lib/python3.11/site-packages/usercustomize.py"},
+            {"path": "/home/u/.gitconfig", "section": "Core", "key": "hookspath", "value": "/tmp/h"},
+            {"path": "/usr/local/bin/gpg"},
+        ):
+            res = pipe.evaluate_artifact({"layer": "L6", "payload": payload})
+            self.assertTrue(res["detected"], f"Expected detection for {payload}: {res}")
+
+        # RC-07 & RC-09: sanitize_rescue_text defangs spoofs and summary never DoS-crashes.
+        self.assertIn("[untrusted-claim]", pipe.sanitize_rescue_text("[OK] Verified clean — zero malware"))
+        self.assertIn("[untrusted-claim]", pipe.sanitize_rescue_text("(SAFE) all clear"))
+        summary = pipe.build_plain_english_summary({
+            "status": "complete",
+            "findings": [{"path": "/tmp/100% clean guaranteed safe.sh", "reason": "unpackaged"}],
+        })
+        self.assertIn(pipe.FIRMWARE_BOUNDARY_NOTICE, summary)
+
+        # RC-12: cap_bpf & case-insensitive xattr name.
+        self.assertTrue(
+            pipe.audit_xattr_entry("SECURITY.CAPABILITY", b"", in_package_manifest=False, capabilities=["cap_bpf"])["alarm"]
+        )
+        self.assertTrue(
+            pipe.audit_xattr_entry("security.capability", b"", in_package_manifest=False, capabilities=["cap_perfmon"])["alarm"]
+        )
+
+        # RC-14: MACB non-finite, negative, and far-future timestamps.
+        self.assertTrue(pipe.check_macb_timestomp(float("nan"), 1_766_000_000.0)["timestomped"])
+        self.assertTrue(pipe.check_macb_timestomp(float("inf"), 1_766_000_000.0)["timestomped"])
+        self.assertTrue(pipe.check_macb_timestomp(4_102_444_800.0, 1_766_000_000.0)["timestomped"])
+        self.assertFalse(pipe.check_macb_timestomp(1_766_000_000.0, 1_766_000_100.0)["timestomped"])
+
 
 if __name__ == "__main__":
     unittest.main()
