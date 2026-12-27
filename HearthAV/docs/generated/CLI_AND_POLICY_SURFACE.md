@@ -63,6 +63,7 @@ Extracted statically from [`HearthAV/hearthav`](../../hearthav), [`HearthAV/core
 | `["transition-request","--next",next]` | see handler |
 | `["unlock","--reason","upgrade","--signed","-"]` | root (`admin` IPC) |
 | `["run","--zone","offline",project,"--",command,rest @ ..]` | see handler |
+| `["run","--zone",kind @ ("dev"\|"agent"),rest @ ..]` | see handler |
 
 ## 3. Typed User Preferences (`preferences_store.py`)
 

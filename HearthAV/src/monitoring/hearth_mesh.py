@@ -105,9 +105,14 @@ from hearth_mesh_rules import (
     classify_verified_benign_role,
     detect_mesh_power_profile,
     mode_thresholds,
+    read_verified_proc_exe,
     redact_mesh_summary,
+    restore_discounted_entity_evidence,
     sanitize_e_value,
+    sanitize_raw_benign_role,
     sanitize_u64,
+    scoped_heal_writable,
+    should_revoke_benign_discount,
 )
 
 MAX_COLD_ENTITIES = 176
@@ -205,13 +210,8 @@ def _read_proc_start_ticks(pid: int) -> int:
 
 
 def _read_proc_exe(pid: int) -> str:
-    """Read /proc/<pid>/exe symlink target cleanly (returns '' on any error)."""
-    if pid <= 1:
-        return ""
-    try:
-        return os.readlink(f"/proc/{pid}/exe")
-    except OSError:
-        return ""
+    """Read /proc/<pid>/exe verified as a root-owned non-writable regular file."""
+    return read_verified_proc_exe(pid)
 
 
 @dataclass
@@ -297,6 +297,7 @@ class _EntityState:
     hard_canary: bool = False
     esys_protected: bool = False
     is_synthetic: bool = False
+    discount_revoked: bool = False
 
     def latch_priority(self) -> tuple[int, int, int]:
         if self.hard_integrity or self.hard_canary:
@@ -541,31 +542,29 @@ class HearthMeshEngine:
                 if latch_entry is not None
                 else (cold_entry[0] if cold_entry is not None else None)
             )
+            def _sync_ent(ent: _EntityState) -> None:
+                if ent.last_pid == pid and ent.last_start_ns == start_ns:
+                    ent.esys_protected = new_esys
+                    ent.benign_role = new_benign
+                    ent.discount_revoked = False
+
             updated = False
             if mapped_key is not None:
                 ent = self._latch.get(mapped_key) or self._cold.get(mapped_key)
                 if ent is not None:
-                    if ent.last_pid == pid and ent.last_start_ns == start_ns:
-                        ent.esys_protected = new_esys
-                        ent.benign_role = new_benign
+                    _sync_ent(ent)
                     updated = True
             if not updated:
                 sk = self._synthetic_pid_key(pid, start_ns)
                 ent = self._latch.get(sk) or self._cold.get(sk)
                 if ent is not None:
-                    if ent.last_pid == pid and ent.last_start_ns == start_ns:
-                        ent.esys_protected = new_esys
-                        ent.benign_role = new_benign
+                    _sync_ent(ent)
                     updated = True
             if not updated:
                 for ent in self._latch.values():
-                    if ent.last_pid == pid and ent.last_start_ns == start_ns:
-                        ent.esys_protected = new_esys
-                        ent.benign_role = new_benign
+                    _sync_ent(ent)
                 for ent in self._cold.values():
-                    if ent.last_pid == pid and ent.last_start_ns == start_ns:
-                        ent.esys_protected = new_esys
-                        ent.benign_role = new_benign
+                    _sync_ent(ent)
 
     def unregister_exec_role(self, pid: int, start_ns: int) -> None:
         """Release verified executing-binary provenance on process exit (`RC-29`, `RC-34`)."""
@@ -589,6 +588,7 @@ class HearthMeshEngine:
                 if ent is not None and ent.last_pid == pid and ent.last_start_ns == start_ns:
                     ent.esys_protected = False
                     ent.benign_role = ""
+                    ent.discount_revoked = False
 
     def _lookup_exec_role(self, pid: int, start_ns: int) -> str:
         """Look up cached verified executing-binary role, refreshing LRU recency on hit (`RC-28`, `RC-29`)."""
@@ -655,15 +655,14 @@ class HearthMeshEngine:
         edge = raw.get("edge_kind", "")
         if not isinstance(edge, str) or edge not in VALID_EDGE_KINDS:
             edge = ""
-        role = raw.get("benign_role", "")
-        if not isinstance(role, str) or (role and role not in ROLE_DISCOUNT and role not in ESYS_PROTECTED_ROLES):
-            role = ""
+        pid = sanitize_u64(raw.get("pid", 0), maximum=(1 << 31) - 1)
+        role = sanitize_raw_benign_role(raw.get("benign_role", ""), pid)
         obs = MeshObservation(
             ts_ns=sanitize_u64(raw.get("ts_ns", 0)),
             plane=plane,
             tactic=tactic,
             e_value=sanitize_e_value(raw.get("e_value", 1.0)),
-            pid=sanitize_u64(raw.get("pid", 0), maximum=(1 << 31) - 1),
+            pid=pid,
             start_ns=sanitize_u64(raw.get("start_ns", 0)),
             lineage_id=sanitize_u64(raw.get("lineage_id", 0)),
             artifact_ino=sanitize_u64(raw.get("artifact_ino", 0)),
@@ -695,7 +694,9 @@ class HearthMeshEngine:
     def _merge_entity_into(self, src: _EntityState, dst: _EntityState, raw_ts: int) -> int:
         merge_ts = max(raw_ts, src.last_seen_ns, dst.last_seen_ns, 1)
         dst.last_seen_ns = merge_ts
-        dst.esys_protected = dst.esys_protected or src.esys_protected
+        if src.last_pid > 0 and src.last_pid == dst.last_pid and src.last_start_ns == dst.last_start_ns:
+            dst.esys_protected = dst.esys_protected or src.esys_protected
+        dst.discount_revoked = dst.discount_revoked or src.discount_revoked
         dst.hard_integrity = dst.hard_integrity or src.hard_integrity
         dst.hard_canary = dst.hard_canary or src.hard_canary
         if not dst.benign_role and src.benign_role:
@@ -941,7 +942,7 @@ class HearthMeshEngine:
         if not math.isfinite(e_eff) or e_eff <= 1.0:
             return
         e_clamped = min(e_eff, MAX_PLANE_E)
-        eff_tactics = set(tactics) if e_clamped >= 2.2 else set()
+        eff_tactics = set(tactics) if e_clamped >= 1.75 else set()
 
         if cause_key <= 0:
             pe = ent.planes.get(plane)
@@ -1131,7 +1132,7 @@ class HearthMeshEngine:
                         p_ck = parent.plane_dominant_cause(p_name, mono_ts)
                         self._merge_plane_tactics(ent, p_name, 1.0 + (ev_val - 1.0) * HOP_ATTENUATION, mono_ts, p_ck, ptactics)
 
-    def _compute_fusion(self, ent: _EntityState, mono_ts: int) -> tuple[float, tuple[str, ...], int]:
+    def _compute_fusion_full(self, ent: _EntityState, mono_ts: int) -> tuple[float, tuple[str, ...], int, set[str]]:
         log_sum = 0.0
         active: list[str] = []
         live_tactics: set[str] = set()
@@ -1150,7 +1151,11 @@ class HearthMeshEngine:
         n_tactics = len(live_tactics)
         if n_planes >= 2 and n_tactics >= 2:
             log_sum += 0.30 * min(n_planes - 1, 3) + 0.22 * min(n_tactics - 1, 3)
-        return log_sum, tuple(sorted(active)), n_tactics
+        return log_sum, tuple(sorted(active)), n_tactics, live_tactics
+
+    def _compute_fusion(self, ent: _EntityState, mono_ts: int) -> tuple[float, tuple[str, ...], int]:
+        log_sum, active, n_tactics, _ = self._compute_fusion_full(ent, mono_ts)
+        return log_sum, active, n_tactics
 
     def _select_response(self, ent: _EntityState, log_e: float, active_planes: tuple[str, ...]) -> tuple[int, str]:
         r1, r2, r3, r4 = mode_thresholds(self._mode)
@@ -1439,18 +1444,27 @@ class HearthMeshEngine:
                 ent.esys_protected = True
                 if effective_obs_role in ESYS_PROTECTED_ROLES:
                     ent.benign_role = ""
+                    ent.discount_revoked = False
             elif not same_proc:
                 # Different non-E_sys PID within a shared lineage never inherits parent E_sys/benign immunity.
                 ent.esys_protected = False
                 ent.benign_role = effective_obs_role if effective_obs_role in ROLE_DISCOUNT else ""
+                ent.discount_revoked = False
             elif effective_obs_role in ROLE_DISCOUNT and not ent.benign_role:
                 ent.benign_role = effective_obs_role
 
             obs_has_role = effective_obs_role in ROLE_DISCOUNT or effective_obs_role in ESYS_PROTECTED_ROLES
             role = effective_obs_role if obs_has_role else ent.benign_role
-            _, pre_active, _ = self._compute_fusion(ent, ent_ts)
+            _, pre_active, _, pre_tactics = self._compute_fusion_full(ent, ent_ts)
             pre_planes = len(pre_active)
             is_new_plane = obs.plane not in pre_active
+            kern_e, kern_tacs = ent.plane_effective_e(PLANE_KERNEL, ent_ts)
+            prior_kcred = kern_e >= 2.25 and TAC_CREDENTIAL in kern_tacs
+            if not ent.discount_revoked and should_revoke_benign_discount(
+                role, obs.plane, obs.tactic, e_raw, pre_tactics, pre_planes, is_new_plane, prior_kcred
+            ):
+                ent.discount_revoked = True
+                restore_discounted_entity_evidence(ent, role, ent_ts)
             mem_bypass = obs.plane == PLANE_MEMORY and (
                 e_raw >= 7.0 or (e_raw >= 3.5 and role not in JIT_BENIGN_ROLES)
             )
@@ -1460,6 +1474,7 @@ class HearthMeshEngine:
                 or obs.plane == PLANE_INTEGRITY
                 or (obs.plane == PLANE_DECEPTION and obs.verified_trap)
                 or role not in ROLE_DISCOUNT
+                or ent.discount_revoked
                 or mem_bypass
                 or third_plane_compromise
             )
@@ -1472,7 +1487,13 @@ class HearthMeshEngine:
                 ent.hard_canary = True
 
             self._apply_bridges(obs, ent, e_eff, raw_ts, ent_ts)
-            self._merge_plane(ent, obs.plane, e_eff, ent_ts, obs.cause_key, obs.tactic)
+            obs_tacs = (
+                {obs.tactic}
+                if math.isfinite(e_eff)
+                and (min(e_eff, MAX_PLANE_E) >= 2.2 or (e_raw >= 3.5 and obs.tactic in (TAC_CREDENTIAL, TAC_EXFIL_C2)))
+                else set()
+            )
+            self._merge_plane_tactics(ent, obs.plane, e_eff, ent_ts, obs.cause_key, obs_tacs)
 
             log_e, active_planes, n_tactics = self._compute_fusion(ent, ent_ts)
             ent.active_planes_cached = len(active_planes)
@@ -1794,53 +1815,6 @@ def configure_monitor_mesh(
     return send_wall_cue_ipc
 
 
-def _path_is_writable_mount(path: Path, *, statvfs_fn: Any = os.statvfs) -> bool:
-    """True when path (or nearest existing ancestor) is on a writable non-ST_RDONLY mount."""
-    probe = path
-    while not probe.exists() and probe.parent != probe:
-        probe = probe.parent
-    try:
-        lst = probe.lstat()
-    except OSError:
-        return False
-    if stat.S_ISLNK(lst.st_mode):
-        return False
-    if stat.S_ISREG(lst.st_mode) and lst.st_nlink != 1:
-        return False
-    try:
-        st = statvfs_fn(str(probe))
-    except OSError:
-        return False
-    if bool(st.f_flag & getattr(os, "ST_RDONLY", 1)):
-        return False
-    return os.access(str(probe), os.W_OK)
-
-
-def scoped_heal_writable(
-    home_root: Path,
-    state_dir: Path | None = None,
-    *,
-    statvfs_fn: Any = os.statvfs,
-) -> bool:
-    """True when immune state and >=1 scoped heal target are genuinely healable even if home_root is ST_RDONLY."""
-    state_candidates = [p for p in (
-        state_dir,
-        home_root / ".local/state/hearthav",
-        home_root / ".local/state/hearthav-desktop",
-    ) if p is not None]
-    if not any(_path_is_writable_mount(p, statvfs_fn=statvfs_fn) for p in state_candidates):
-        return False
-    heal_targets = (
-        home_root / ".config/autostart",
-        home_root / ".config/systemd/user",
-        home_root / ".config/fish",
-        home_root / ".ssh",
-        home_root / "Documents",
-        home_root / ".bashrc",
-    )
-    return any(_path_is_writable_mount(p, statvfs_fn=statvfs_fn) for p in heal_targets)
-
-
 def strip_volatile_status(status_key: dict[str, Any]) -> dict[str, Any]:
     """Strip high-frequency mesh counters from monitor status deduplication keys."""
     mesh_snap = status_key.get("mesh")
@@ -1862,8 +1836,11 @@ def _execute_desktop_cue(monitor: Any, cue_kind: str, target_pid: int) -> None:
     elif cue_kind == CUE_PROBE_SCAN and target_pid > 1:
         tasks = getattr(monitor, "tasks", None)
         if tasks is not None and hasattr(tasks, "submit"):
-            proc_exe = _read_proc_exe(target_pid)
-            if proc_exe and os.path.isfile(proc_exe):
+            try:
+                proc_exe = os.readlink(f"/proc/{target_pid}/exe")
+            except OSError:
+                proc_exe = ""
+            if proc_exe and not proc_exe.endswith(" (deleted)") and os.path.isfile(proc_exe):
                 try:
                     tasks.submit(Path(proc_exe))
                 except (OSError, ValueError, RuntimeError):

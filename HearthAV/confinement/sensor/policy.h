@@ -33,7 +33,10 @@ enum label {
     CRON, PRELOAD, CONFIGURED_TOOL, SOURCE, CACHE, SSH_DIR, AUTHORIZED,
     CREDENTIAL_FILE, DOCKER_DIR, DOCKER_CONFIG, CLOUD_DIR, CLAUDE_DIR,
     CLAUDE_SETTINGS, LOCAL_DIR, SHARE_DIR, USER_DIR, DBUS_DIR, SERVICES_DIR,
-    INTERPRETER_NAME
+    INTERPRETER_NAME, MIMEAPPS, APPLICATIONS, USER_GENERATORS, FISH_DIR,
+    NMH_DIR, LIBREWOLF, CONTAINERS_DIR, GNOME_SHELL, EXTENSIONS_DIR,
+    DCONF_DIR, CARGO_DIR, CARGO_CRED, TOOL_CONFIG, PIP_DIR, PIP_CONFIG,
+    UV_DIR, UV_CONFIG, TASKS_JSON, PYTHON_HOOK
 };
 
 // Internal marker. Never publish this category. Ordinary browser state and
@@ -51,11 +54,14 @@ static inline __u32 change_class(__u32 location) {
 }
 
 static inline __u32 local_class(__u32 third, __u32 fourth) {
-    return ((third == SYSTEMD && fourth == USER_DIR) ||
-            (third == DBUS_DIR && fourth == SERVICES_DIR)) ? SENSITIVE_PERSISTENCE : OTHER;
+    return ((third == SYSTEMD && (fourth == USER_DIR || fourth == USER_GENERATORS)) ||
+            (third == DBUS_DIR && fourth == SERVICES_DIR) ||
+            third == APPLICATIONS ||
+            (third == GNOME_SHELL && fourth == EXTENSIONS_DIR)) ? SENSITIVE_PERSISTENCE : OTHER;
 }
 
-static inline __u32 home_class(__u32 top, __u32 second, __u32 leaf, int depth) {
+static inline __u32 home_class_ex(__u32 top, __u32 second, __u32 third,
+                                  __u32 fourth, __u32 leaf, int depth) {
     switch (top) {
     case DOCS: return DOCUMENT;
     case INBOX: return DOWNLOAD;
@@ -64,23 +70,45 @@ static inline __u32 home_class(__u32 top, __u32 second, __u32 leaf, int depth) {
     case SSH_DIR:
         return depth == 2 && leaf == AUTHORIZED ? AUTHORIZED_KEY : CREDENTIAL;
     case DOCKER_DIR: return depth == 2 && leaf == DOCKER_CONFIG ? CREDENTIAL : OTHER;
+    case CARGO_DIR:
+        if (depth == 2 && leaf == CARGO_CRED) return CREDENTIAL;
+        return depth == 2 && leaf == TOOL_CONFIG ? PERSISTENCE : OTHER;
+    case PIP_DIR: return depth == 2 && leaf == PIP_CONFIG ? PERSISTENCE : OTHER;
     case CLAUDE_DIR: return depth == 2 && leaf == CLAUDE_SETTINGS ? SENSITIVE_PERSISTENCE : OTHER;
     case STARTUP:
     case MCP: return depth == 1 ? PERSISTENCE : OTHER;
     case EDITOR: return leaf == MCP ? PERSISTENCE : OTHER;
     case CACHE: return CACHE_DATA;
     case MOZILLA:
+        if (second == NMH_DIR) return SENSITIVE_PERSISTENCE;
         if (second == FIREFOX) return leaf == DATABASE ? CREDENTIAL : CACHE_DATA;
         break;
+    case LIBREWOLF:
+        if (second == NMH_DIR) return SENSITIVE_PERSISTENCE;
+        return leaf == DATABASE ? CREDENTIAL : CACHE_DATA;
     case CONFIG:
-        if (second == CHROMIUM) return leaf == DATABASE ? CREDENTIAL : CACHE_DATA;
+        if (second == CHROMIUM) {
+            if (third == NMH_DIR || fourth == NMH_DIR) return SENSITIVE_PERSISTENCE;
+            return leaf == DATABASE ? CREDENTIAL : CACHE_DATA;
+        }
         if (second == CLOUD_DIR) return CREDENTIAL;
-        if (second == AUTOSTART || second == SYSTEMD) return SENSITIVE_PERSISTENCE;
-        if ((second == FISH && leaf == FISH_INIT) ||
-            (second == CONFIGURED_TOOL && leaf == MCP)) return PERSISTENCE;
+        if (second == AUTOSTART || second == SYSTEMD || second == DCONF_DIR ||
+            (depth == 2 && second == MIMEAPPS))
+            return SENSITIVE_PERSISTENCE;
+        if (second == CONTAINERS_DIR && third == SYSTEMD) return SENSITIVE_PERSISTENCE;
+        if ((second == FISH && (leaf == FISH_INIT || third == FISH_DIR)) ||
+            (second == CONFIGURED_TOOL && (leaf == MCP || leaf == TASKS_JSON)) ||
+            (second == PIP_DIR && leaf == PIP_CONFIG) ||
+            (second == UV_DIR && leaf == UV_CONFIG) ||
+            (second == SOURCE && depth == 3 && leaf == TOOL_CONFIG))
+            return PERSISTENCE;
         break;
     }
     return OTHER;
+}
+
+static inline __u32 home_class(__u32 top, __u32 second, __u32 leaf, int depth) {
+    return home_class_ex(top, second, UNKNOWN, UNKNOWN, leaf, depth);
 }
 
 static inline __u32 etc_class(__u32 top, int immediate) {

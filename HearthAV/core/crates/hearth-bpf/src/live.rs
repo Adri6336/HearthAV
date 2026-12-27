@@ -1215,7 +1215,22 @@ impl Plane {
             self.quarantine(cgroup, false)?;
         }
         self.membership("agent_cgroups", cgroup, 0)?;
+        let _ = map(&self.obj, "zone_flags")?.delete(&zone.to_ne_bytes());
         self.refresh_zones_active()
+    }
+    /// Configure optional per-zone BPF flags (`ZONE_FLAG_ALLOW_UNIX`,
+    /// `ZONE_FLAG_ALLOW_LOOPBACK_BIND`) for `dev` zones. Agent zones keep `0`.
+    pub fn set_zone_flags(&mut self, zone: u32, flags: u32) -> Result<()> {
+        if !self.lsm || zone == 0 || (flags & !crate::ZONE_FLAGS_MASK) != 0 {
+            return Err(bad("invalid zone flags"));
+        }
+        let key = zone.to_ne_bytes();
+        if flags == 0 {
+            let _ = map(&self.obj, "zone_flags")?.delete(&key);
+            Ok(())
+        } else {
+            put(&self.obj, "zone_flags", &key, &flags.to_ne_bytes())
+        }
     }
     /// Rotate the listener only after the previous job has been retired.
     /// Never expose a new scope to an old socket or queued answer.
@@ -2125,6 +2140,7 @@ mod tests {
             "btrfs_layout",
             "uid_telemetry_rate",
             "zone_dns_allow_map",
+            "zone_flags",
             "quarantine_cgroup_map",
             "quarantine_active",
             "zones_active",

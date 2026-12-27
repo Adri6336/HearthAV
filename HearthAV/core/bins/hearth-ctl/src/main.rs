@@ -319,7 +319,13 @@ fn main() -> Result<()> {
             if unsafe{libc::geteuid()}==0{return Err("start jobs as an ordinary user".into())}
             Err(std::process::Command::new("/usr/bin/hearth-sandbox").args([project,&"--",command]).args(rest).exec().into())
         }
-        _=>Err("use status [--require-enforcement], firewall-handle, wall-status [AFTER_COOKIE], wall-crossview, wall-neighbors, wall-rollout off|shadow|autonomous, wall-unsever COOKIE, gate-status, gate-reverse ID, managed-ready SHA256 UID [UID ...], managed-trial UID [UID ...], delivery, zone-ready ZONE INODE, release ZONE, prepare-feed SOURCE CONSENT EXPIRY, diff FILE, apply FILE --confirm 30s, profile NAME --confirm 30s, confirm ID, rollback ID, end-preview, use-feed --confirm 30s, settings, edit REVISION --confirm 30s, apps, app ACTION TOKEN, transition-request --next SHA256|absent, unlock --reason upgrade --signed - or run --zone offline PROJECT -- PROGRAM [ARGS]".into())
+        ["run","--zone",kind @ ("dev"|"agent"),rest @ ..]=>{
+            let zone_kind=if *kind=="dev"{hearth_contain::zone_run::ZoneKind::Dev}else{hearth_contain::zone_run::ZoneKind::Agent};
+            let spec=hearth_contain::zone_run::parse_run_args(zone_kind,rest)?;
+            hearth_contain::zone_run::exec_zone(&spec)?;
+            Ok(())
+        }
+        _=>Err("use status [--require-enforcement], firewall-handle, wall-status [AFTER_COOKIE], wall-crossview, wall-neighbors, wall-rollout off|shadow|autonomous, wall-unsever COOKIE, gate-status, gate-reverse ID, managed-ready SHA256 UID [UID ...], managed-trial UID [UID ...], delivery, zone-ready ZONE INODE, release ZONE, prepare-feed SOURCE CONSENT EXPIRY, diff FILE, apply FILE --confirm 30s, profile NAME --confirm 30s, confirm ID, rollback ID, end-preview, use-feed --confirm 30s, settings, edit REVISION --confirm 30s, apps, app ACTION TOKEN, transition-request --next SHA256|absent, unlock --reason upgrade --signed - or run --zone offline|dev|agent PROJECT [OPTIONS] -- PROGRAM [ARGS]".into())
     }
 }
 

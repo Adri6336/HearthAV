@@ -445,6 +445,8 @@ pub struct EntityState {
     pub esys_protected: bool,
     /// True if entity was created from an unattributed PID key (`lineage_id == 0`).
     pub is_synthetic: bool,
+    /// True once a compromised benign role has had its contextual discount revoked.
+    pub discount_revoked: bool,
 }
 
 impl EntityState {
@@ -467,6 +469,7 @@ impl EntityState {
             hard_canary: false,
             esys_protected: false,
             is_synthetic: false,
+            discount_revoked: false,
         }
     }
 
@@ -563,7 +566,7 @@ impl EntityState {
             return;
         }
         let e_clamped = e_eff.min(MAX_PLANE_E);
-        let eff_tmask = if e_clamped >= 2.2 { tactics_mask } else { 0 };
+        let eff_tmask = if e_clamped >= 1.75 { tactics_mask } else { 0 };
 
         if cause_key == 0 {
             if let Some(pe) = self.planes.get_mut(plane.idx()) {
@@ -759,9 +762,61 @@ impl EntityState {
         // If `e_clamped <= victim_eff`: fail closed (do NOT merge untracked onto planes!).
     }
 
-    /// Compute orthogonal-plane log e-process sum, active plane mask, and live
-    /// decaying tactic count (pure `&self`, zero mutation, exact `f64`).
-    pub fn compute_fusion(&self, ts_ns: u64) -> (f64, u8, u8) {
+    /// Undo prior `BenignRole` contextual discounting on live non-exempt slots
+    /// when `discount_revoked` transitions from `false` to `true` (`0 B` RAM).
+    pub fn restore_discounted_evidence(&mut self, role: BenignRole, now_ns: u64) {
+        let d = role.discount();
+        if d >= 1.0 || d <= 0.0 {
+            return;
+        }
+        let hard_canary = self.hard_canary;
+        let should_skip = |plane: Plane, ev: f64| -> bool {
+            if matches!(plane, Plane::Integrity) {
+                return true;
+            }
+            if matches!(plane, Plane::Deception) && (hard_canary || ev >= 7.0) {
+                return true;
+            }
+            if matches!(plane, Plane::Memory) {
+                if !role.is_jit_role() && ev >= 3.5 {
+                    return true;
+                }
+                if role.is_jit_role() && ev >= 1.0 + 6.0 * d {
+                    return true;
+                }
+            }
+            false
+        };
+        for plane in Plane::ALL {
+            if let Some(pe) = self.planes.get_mut(plane.idx()) {
+                pe.decay_to(now_ns);
+                if pe.last_ts_ns > 0 {
+                    let ev = pe.fast_e.max(pe.slow_e);
+                    if ev > 1.05 && !should_skip(plane, ev) {
+                        pe.fast_e = (1.0 + (pe.fast_e - 1.0).max(0.0) / d).min(MAX_PLANE_E);
+                        pe.slow_e = (1.0 + (pe.slow_e - 1.0).max(0.0) / d).min(MAX_PLANE_E);
+                    }
+                }
+            }
+        }
+        for slot in &mut self.cause_ring {
+            if slot.cause_key != 0 {
+                let ev = slot.effective_e(now_ns);
+                if ev > 1.05 {
+                    if let Some(plane) = Plane::from_u8(slot.plane) {
+                        if !should_skip(plane, ev) {
+                            slot.peak_e = (1.0 + (ev - 1.0) / d).min(MAX_PLANE_E);
+                            slot.last_ts_ns = now_ns;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Compute orthogonal-plane log e-process sum, active plane mask, live
+    /// decaying tactic count, and live tactic bitmask (`u32`, pure `&self`, exact `f64`).
+    pub fn compute_fusion_with_tactics(&self, ts_ns: u64) -> (f64, u8, u8, u32) {
         let mut log_sum = 0.0_f64;
         let mut active_mask = 0u8;
         let mut active_planes = 0u32;
@@ -792,7 +847,14 @@ impl EntityState {
             let tactic_bonus = 0.22 * f64::from(n_tactics.saturating_sub(1).min(3));
             log_sum += plane_bonus + tactic_bonus;
         }
-        (log_sum, active_mask, n_tactics as u8)
+        (log_sum, active_mask, n_tactics as u8, u32::from(live_tactics))
+    }
+
+    /// Compute orthogonal-plane log e-process sum, active plane mask, and live
+    /// decaying tactic count (pure `&self`, zero mutation, exact `f64`).
+    pub fn compute_fusion(&self, ts_ns: u64) -> (f64, u8, u8) {
+        let (log_sum, active_mask, n_tactics, _) = self.compute_fusion_with_tactics(ts_ns);
+        (log_sum, active_mask, n_tactics)
     }
 
     /// Select graduated `CRC-Mesh` response tier (`0..=5`) and static rule ID.

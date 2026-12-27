@@ -1142,3 +1142,182 @@ fn h13_law5d_rc34_to_rc36_regressions() {
     assert!(MeshEngine::is_scoring_primary_card("fw.feed"));
     assert!(MeshEngine::is_scoring_primary_card("agent.denied"));
 }
+
+#[test]
+fn s10_benign_role_discount_revocation_and_esys_hardening() {
+    let t0 = 150_000 * SECOND;
+
+    // 0 B RAM delta check: EntityState tail-padding fits discount_revoked cleanly <= 512 KiB.
+    assert!(MeshEngine::fixed_memory_bytes() <= 524_288);
+    assert_eq!(core::mem::size_of::<EntityState>(), 864);
+
+    // 1. Build/Ide/Browser/Container + Persistence immediately revokes discount -> hits R3 with 2nd plane
+    for (idx, role) in [
+        BenignRole::Build,
+        BenignRole::Ide,
+        BenignRole::Browser,
+        BenignRole::Container,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+        let pid = 91_000 + idx as u32;
+        let lin = 910_000 + idx as u64;
+        // First plane discounted (Network ExfilC2 4.9)
+        let v1 = eng.ingest(&MeshObservation {
+            ts_ns: t0,
+            plane: Plane::Network,
+            tactic: Tactic::ExfilC2,
+            e_value: 4.9,
+            pid,
+            start_ns: 100,
+            lineage_id: lin,
+            benign_role: role,
+            cause_key: 10_001,
+            ..Default::default()
+        });
+        assert!(v1.response_level <= 2);
+        // Second plane: Persistence (4.9) immediately revokes discount + restores prior slot -> R3!
+        let v2 = eng.ingest(&MeshObservation {
+            ts_ns: t0 + 100 * MS,
+            plane: Plane::Kernel,
+            tactic: Tactic::Persistence,
+            e_value: 4.9,
+            pid,
+            start_ns: 100,
+            lineage_id: lin,
+            benign_role: role,
+            cause_key: 10_002,
+            ..Default::default()
+        });
+        assert!(
+            v2.response_level >= 3,
+            "role={role:?} should hit R3 on Persistence revocation, got R{} (log_e={})",
+            v2.response_level,
+            v2.log_e_total
+        );
+    }
+
+    // 2. Pkg + Persistence stays discounted (apt/dpkg/flatpak upgrades stay 0% FP!)
+    let mut pkg_eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    pkg_eng.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Static,
+        tactic: Tactic::Execution,
+        e_value: 4.4,
+        pid: 92_001,
+        start_ns: 200,
+        lineage_id: 920_001,
+        benign_role: BenignRole::Pkg,
+        cause_key: 20_001,
+        ..Default::default()
+    });
+    let pkg_v = pkg_eng.ingest(&MeshObservation {
+        ts_ns: t0 + 100 * MS,
+        plane: Plane::Kernel,
+        tactic: Tactic::Persistence,
+        e_value: 4.4,
+        pid: 92_001,
+        start_ns: 200,
+        lineage_id: 920_001,
+        benign_role: BenignRole::Pkg,
+        cause_key: 20_002,
+        ..Default::default()
+    });
+    assert!(
+        pkg_v.response_level <= 2,
+        "Pkg persistence upgrade must remain <= R2, got R{}",
+        pkg_v.response_level
+    );
+
+    // 3. Corroborated Credential + ExfilC2 (including Pkg!) revokes discount in BOTH orderings
+    for reverse in [false, true] {
+        let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+        let obs_cred = MeshObservation {
+            ts_ns: if reverse { t0 + 100 * MS } else { t0 },
+            plane: Plane::Kernel,
+            tactic: Tactic::Credential,
+            e_value: 5.0,
+            pid: 93_001,
+            start_ns: 300,
+            lineage_id: 930_001,
+            benign_role: BenignRole::Pkg,
+            cause_key: 30_001,
+            ..Default::default()
+        };
+        let obs_exfil = MeshObservation {
+            ts_ns: if reverse { t0 } else { t0 + 100 * MS },
+            plane: Plane::Network,
+            tactic: Tactic::ExfilC2,
+            e_value: 5.0,
+            pid: 93_001,
+            start_ns: 300,
+            lineage_id: 930_001,
+            benign_role: BenignRole::Pkg,
+            cause_key: 30_002,
+            ..Default::default()
+        };
+        if reverse {
+            eng.ingest(&obs_exfil);
+            let v = eng.ingest(&obs_cred);
+            assert!(v.response_level >= 3, "reverse Cred+ExfilC2 must hit R3");
+        } else {
+            eng.ingest(&obs_cred);
+            let v = eng.ingest(&obs_exfil);
+            assert!(v.response_level >= 3, "Cred+ExfilC2 must hit R3");
+        }
+    }
+
+    // 4. Clean exec reset clears discount_revoked
+    let mut r_eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    r_eng.register_exec_role(94_001, 400, "/usr/bin/cargo");
+    r_eng.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Kernel,
+        tactic: Tactic::Persistence,
+        e_value: 4.5,
+        pid: 94_001,
+        start_ns: 400,
+        lineage_id: 940_001,
+        cause_key: 40_001,
+        ..Default::default()
+    });
+    // Clean exec role re-registration clears discount_revoked (advance 7d so prior slow slot decays <= 1.05)
+    r_eng.register_exec_role(94_001, 400, "/usr/bin/cargo");
+    let after_reset = r_eng.ingest(&MeshObservation {
+        ts_ns: t0 + 168 * HOUR,
+        plane: Plane::Network,
+        tactic: Tactic::ExfilC2,
+        e_value: 4.0,
+        pid: 94_001,
+        start_ns: 400,
+        lineage_id: 940_001,
+        cause_key: 40_002,
+        ..Default::default()
+    });
+    // Undiscounted 4.0 has ln(4.0)=1.386 >= R1 (1.35); discounted 2.35 has ln(2.35)=0.854 < R1 -> R0!
+    assert_eq!(after_reset.response_level, 0);
+
+    // 5. merge_entity_into does NOT propagate esys_protected across mismatched PID/start_ns,
+    //    and DOES propagate discount_revoked.
+    let mut src = EntityState::new(1, t0);
+    src.last_pid = 100;
+    src.last_start_ns = 1000;
+    src.esys_protected = true;
+    src.discount_revoked = true;
+
+    let mut dst_mismatch = EntityState::new(2, t0);
+    dst_mismatch.last_pid = 200;
+    dst_mismatch.last_start_ns = 2000;
+    MeshEngine::merge_entity_into(&src, &mut dst_mismatch, t0);
+    assert!(!dst_mismatch.esys_protected);
+    assert!(dst_mismatch.discount_revoked);
+
+    let mut dst_match = EntityState::new(3, t0);
+    dst_match.last_pid = 100;
+    dst_match.last_start_ns = 1000;
+    MeshEngine::merge_entity_into(&src, &mut dst_match, t0);
+    assert!(dst_match.esys_protected);
+    assert!(dst_match.discount_revoked);
+}

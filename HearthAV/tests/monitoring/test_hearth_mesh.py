@@ -398,6 +398,101 @@ class TestHearthMeshProduction(unittest.TestCase):
         self.assertEqual(kind_r1, "process")
         self.assertEqual(rule_r1, "mesh.r1_silent_cue")
 
+    def test_s10_benign_role_discount_revocation_and_esys_hardening(self) -> None:
+        from unittest import mock
+
+        t0 = 150_000 * SEC
+
+        # 1. Build/Ide/Browser/Container + Persistence revokes discount -> R3 with 2nd plane
+        for idx, role in enumerate(("build", "ide", "browser", "container")):
+            eng = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+            pid = 91_000 + idx
+            lin = 910_000 + idx
+            v1 = eng.ingest(rules.MeshObservation(
+                ts_ns=t0, plane=rules.PLANE_NETWORK, tactic=rules.TAC_EXFIL_C2,
+                e_value=4.9, pid=pid, start_ns=100, lineage_id=lin, benign_role=role, cause_key=10_001,
+            ))
+            self.assertLessEqual(v1.response_level, 2)
+            v2 = eng.ingest(rules.MeshObservation(
+                ts_ns=t0 + 100 * MS, plane=rules.PLANE_KERNEL, tactic=rules.TAC_PERSISTENCE,
+                e_value=4.9, pid=pid, start_ns=100, lineage_id=lin, benign_role=role, cause_key=10_002,
+            ))
+            self.assertGreaterEqual(v2.response_level, 3)
+
+        # 2. Pkg + Persistence stays discounted (0% FP on apt/dpkg/flatpak upgrades)
+        pkg_eng = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        pkg_eng.ingest(rules.MeshObservation(
+            ts_ns=t0, plane=rules.PLANE_STATIC, tactic=rules.TAC_EXECUTION,
+            e_value=4.4, pid=92_001, start_ns=200, lineage_id=920_001, benign_role="pkg", cause_key=20_001,
+        ))
+        pkg_v = pkg_eng.ingest(rules.MeshObservation(
+            ts_ns=t0 + 100 * MS, plane=rules.PLANE_KERNEL, tactic=rules.TAC_PERSISTENCE,
+            e_value=4.4, pid=92_001, start_ns=200, lineage_id=920_001, benign_role="pkg", cause_key=20_002,
+        ))
+        self.assertLessEqual(pkg_v.response_level, 2)
+
+        # 3. Corroborated Credential + ExfilC2 revokes discount on Pkg in both orderings
+        for reverse in (False, True):
+            eng = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+            obs_cred = rules.MeshObservation(
+                ts_ns=t0 + (100 * MS if reverse else 0), plane=rules.PLANE_KERNEL, tactic=rules.TAC_CREDENTIAL,
+                e_value=5.0, pid=93_001, start_ns=300, lineage_id=930_001, benign_role="pkg", cause_key=30_001,
+            )
+            obs_exfil = rules.MeshObservation(
+                ts_ns=t0 + (0 if reverse else 100 * MS), plane=rules.PLANE_NETWORK, tactic=rules.TAC_EXFIL_C2,
+                e_value=5.0, pid=93_001, start_ns=300, lineage_id=930_001, benign_role="pkg", cause_key=30_002,
+            )
+            if reverse:
+                eng.ingest(obs_exfil)
+                v = eng.ingest(obs_cred)
+            else:
+                eng.ingest(obs_cred)
+                v = eng.ingest(obs_exfil)
+            self.assertGreaterEqual(v.response_level, 3)
+
+        # 4. ingest_raw() strips untrusted inline benign_role="esys" unless pid == 1
+        raw_eng = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        raw_eng.ingest_raw({
+            "ts_ns": t0, "plane": rules.PLANE_MEMORY, "tactic": rules.TAC_DEFENSE_EVASION,
+            "e_value": 5.4, "pid": 94_001, "start_ns": 401, "lineage_id": 940_001,
+            "benign_role": "esys", "cause_key": 40_001,
+        })
+        spoofed = raw_eng.ingest_raw({
+            "ts_ns": t0 + 50 * MS, "plane": rules.PLANE_NETWORK, "tactic": rules.TAC_EXFIL_C2,
+            "e_value": 5.4, "pid": 94_001, "start_ns": 401, "lineage_id": 940_001,
+            "benign_role": "esys", "cause_key": 40_002,
+        })
+        self.assertGreaterEqual(spoofed.response_level, 3)
+        self.assertNotEqual(spoofed.rule_id, "mesh.esys_advisory_only")
+
+        # 5. _read_proc_exe() rejects non-root, writable, non-regular, and deleted executables
+        good_st = SimpleNamespace(st_mode=0o100755, st_uid=0)
+        non_root_st = SimpleNamespace(st_mode=0o100755, st_uid=1000)
+        writable_st = SimpleNamespace(st_mode=0o100775, st_uid=0)
+        dir_st = SimpleNamespace(st_mode=0o040755, st_uid=0)
+        with mock.patch("os.readlink", return_value="/usr/bin/gnome-shell"), mock.patch("os.stat", return_value=good_st):
+            self.assertEqual(hearth_mesh._read_proc_exe(4242), "/usr/bin/gnome-shell")
+        with mock.patch("os.readlink", return_value="/usr/bin/gnome-shell"), mock.patch("os.stat", return_value=non_root_st):
+            self.assertEqual(hearth_mesh._read_proc_exe(4242), "")
+        with mock.patch("os.readlink", return_value="/usr/bin/gnome-shell"), mock.patch("os.stat", return_value=writable_st):
+            self.assertEqual(hearth_mesh._read_proc_exe(4242), "")
+        with mock.patch("os.readlink", return_value="/usr/bin/gnome-shell"), mock.patch("os.stat", return_value=dir_st):
+            self.assertEqual(hearth_mesh._read_proc_exe(4242), "")
+        with mock.patch("os.readlink", return_value="/usr/bin/gnome-shell (deleted)"), mock.patch("os.stat", return_value=good_st):
+            self.assertEqual(hearth_mesh._read_proc_exe(4242), "")
+
+        # 6. _merge_entity_into does not leak esys_protected across mismatched (pid, start_ns)
+        m_eng = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        src = hearth_mesh._EntityState(entity_key=1, last_pid=100, last_start_ns=1000, esys_protected=True, discount_revoked=True)
+        dst_diff = hearth_mesh._EntityState(entity_key=2, last_pid=200, last_start_ns=2000)
+        m_eng._merge_entity_into(src, dst_diff, t0)
+        self.assertFalse(dst_diff.esys_protected)
+        self.assertTrue(dst_diff.discount_revoked)
+        dst_same = hearth_mesh._EntityState(entity_key=3, last_pid=100, last_start_ns=1000)
+        m_eng._merge_entity_into(src, dst_same, t0)
+        self.assertTrue(dst_same.esys_protected)
+        self.assertTrue(dst_same.discount_revoked)
+
 
 if __name__ == "__main__":
     unittest.main()
