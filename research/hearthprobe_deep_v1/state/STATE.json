@@ -1,0 +1,62 @@
+{
+  "program": "HearthProbe Deep v1 (Session 13)",
+  "subtitle": "Size-Invariant Streaming, Info-Theory, AI/ML Supply-Chain, Subjective Logic & VoI Deep File Probe",
+  "status": "RUNNING",
+  "current_phase": "Phase 0 \u00b7 Toolkit Bootup & Falsifiable Hypotheses",
+  "updated_at": "2026-12-27 20:18:30 UTC",
+  "vm_lab": {
+    "image": "hearthav-kvm-testvm:v1",
+    "runs": 0,
+    "guest_kernel": "6.8.0-163-generic"
+  },
+  "kpis": {
+    "baseline": {},
+    "current": {}
+  },
+  "agents": [
+    {
+      "name": "Coordinator",
+      "role": "Architecture & Integration",
+      "branch": "research/hearthprobe-deep-v1",
+      "status": "ACTIVE"
+    }
+  ],
+  "git": {
+    "current_branch": "research/hearthprobe-deep-v1",
+    "base_branch": "main",
+    "research_branches": [
+      {
+        "name": "research/hearthprobe-deep-v1",
+        "sha": "50884c0",
+        "when": "14 minutes ago",
+        "subject": "Merge HearthRescue v2: Forensic-First, Live Cross-View, Tri-Domain Thermal/Battery & ClamAV-Last Offline Rescue"
+      },
+      {
+        "name": "research/offline-rescue-v2",
+        "sha": "77cf728",
+        "when": "14 minutes ago",
+        "subject": "chore(docs): refresh test_source_bundle line ref after lzma/tarfile imports"
+      },
+      {
+        "name": "research/process-inspector-v1",
+        "sha": "8ca3e07",
+        "when": "81 minutes ago",
+        "subject": "feat(proc11): plug HearthProc v1 into CLI/GUI, add Luna XP screenshots & update READMEs"
+      },
+      {
+        "name": "research/quiet-shield-v1",
+        "sha": "32ac84c",
+        "when": "8 hours ago",
+        "subject": "feat(quiet-shield): plug Quiet Shield v1 into check-source/release-sign/purge & update READMEs"
+      },
+      {
+        "name": "research/hearthsetup-v1",
+        "sha": "0430cc0",
+        "when": "16 hours ago",
+        "subject": "feat(hearthsetup): plug HearthSetup v1 into setup_ui/release-sign/check-source, sync main & update README"
+      }
+    ],
+    "commits_ahead_of_main": 0,
+    "recent_commits": []
+  }
+}
