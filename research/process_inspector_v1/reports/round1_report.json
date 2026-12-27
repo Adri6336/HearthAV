@@ -1,0 +1,1224 @@
+{
+  "schema": "hearthproc-redteam-round1-v1",
+  "probe_count": 85,
+  "passed": 85,
+  "failed": 0,
+  "pass_rate_pct": 100.0,
+  "dev_corpus_sha256": "5e9dd3605d9da0ef0fb87e60b85640e27e2e0997a4089bb8c928775dc1e318d8",
+  "dev_corpus_hash_count": 343,
+  "redteam_unique_hash_count": 85,
+  "sha256_overlap_count": 0,
+  "sha256_overlap_hashes": [],
+  "failures_by_rc": {},
+  "results": [
+    {
+      "id": "RT_MASQ_01_KTHREAD_LEADING_SPACE",
+      "category": "masquerade_evasion",
+      "sha256": "a091765022d24f5cae7614495e161a9aa6b58eff324498d0a5b16d7b248676ba",
+      "passed": true,
+      "expectation": "Leading-space kthread comm spoof must trigger masquerade.kthread_spoof",
+      "observed": {
+        "codes": [
+          "masquerade.kthread_spoof"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": "RC-05"
+    },
+    {
+      "id": "RT_MASQ_02_KTHREAD_KSOFTIRQD9",
+      "category": "masquerade_evasion",
+      "sha256": "821d613f62b9c3a81c2a3f9d8c47fac401e73aebb8a21abe6e5d7570781773c4",
+      "passed": true,
+      "expectation": "Fake ksoftirqd/9 with kthread_flag=0 must trigger masquerade.kthread_spoof",
+      "observed": {
+        "codes": [
+          "masquerade.kthread_spoof"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_MASQ_03_KTHREAD_WATCHDOG0",
+      "category": "masquerade_evasion",
+      "sha256": "dbef7405b91fbf5a705834b891fb14db3a26d6dc66b0bc7588ce81fe64477e46",
+      "passed": true,
+      "expectation": "Fake watchdog/0 with kthread_flag=0 must trigger masquerade.kthread_spoof",
+      "observed": {
+        "codes": [
+          "masquerade.kthread_spoof"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_MASQ_04_KTHREAD_BTRFS_TRANSACTI",
+      "category": "masquerade_evasion",
+      "sha256": "0ebea40a91c4b122c05f3c0082d45c7f2dcd55d862b0107952e65f51b42baa07",
+      "passed": true,
+      "expectation": "Fake btrfs-transacti with kthread_flag=0 must trigger masquerade.kthread_spoof",
+      "observed": {
+        "codes": [
+          "masquerade.kthread_spoof"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_MASQ_05_KTHREAD_KDMFLUSH_DEV",
+      "category": "masquerade_evasion",
+      "sha256": "500c0adc18a07aa7a29b898643cf3990dc6847edd6cbfcf3c6ee5e89d0e5666e",
+      "passed": true,
+      "expectation": "Linux 6.x kdmflush/254:0 spoof must trigger masquerade.kthread_spoof",
+      "observed": {
+        "codes": [
+          "masquerade.kthread_spoof"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": "RC-05"
+    },
+    {
+      "id": "RT_MASQ_06_KTHREAD_KCRYPTD_DEV",
+      "category": "masquerade_evasion",
+      "sha256": "a8e6b8230ff193c13fce6baff0218c6d25ac080bb140970d5c0e79796f1cb638",
+      "passed": true,
+      "expectation": "Linux 6.x kcryptd/253:0 spoof must trigger masquerade.kthread_spoof",
+      "observed": {
+        "codes": [
+          "masquerade.kthread_spoof"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": "RC-05"
+    },
+    {
+      "id": "RT_MASQ_07_DAEMON_TRUNC15_TRUSTED_EXE",
+      "category": "masquerade_evasion",
+      "sha256": "fc3c816ab217266f3c47d564081448ce3c69ce6c82322485388f239591f97dcc",
+      "passed": true,
+      "expectation": "Truncated systemd-resolve comm on /usr/bin/python3 must be flagged as masquerade",
+      "observed": {
+        "codes": [
+          "masquerade.daemon_untrusted_exe_path"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": "RC-01"
+    },
+    {
+      "id": "RT_MASQ_08_DAEMON_TIMESYN_TRUSTED_EXE",
+      "category": "masquerade_evasion",
+      "sha256": "4e6d4041df9529c84371a066978698ad7e2ae40d5dd0eae1d1a28cd7abcfea05",
+      "passed": true,
+      "expectation": "Truncated systemd-timesyn comm on /usr/bin/curl must be flagged as masquerade",
+      "observed": {
+        "codes": [
+          "masquerade.daemon_untrusted_exe_path"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": "RC-01"
+    },
+    {
+      "id": "RT_MASQ_09_DAEMON_NETMGR_TRUSTED_EXE",
+      "category": "masquerade_evasion",
+      "sha256": "2f8e90a3f1249bd49ee08e6ace3c6c9d3e8ab657ac79d5df2246471804da32e8",
+      "passed": true,
+      "expectation": "NetworkManager comm spoofed by /usr/bin/python3 must be flagged as masquerade",
+      "observed": {
+        "codes": [
+          "masquerade.daemon_untrusted_exe_path"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": "RC-01"
+    },
+    {
+      "id": "RT_MASQ_10_PATH_TRAVERSAL_EXE",
+      "category": "masquerade_evasion",
+      "sha256": "bda26cffab38baae591b7a8f3091b863a2bcc911278618f532eeb3a0c271226c",
+      "passed": true,
+      "expectation": "Path traversal /usr/bin/../../tmp/rt_trav must trigger exec.untrusted_path",
+      "observed": {
+        "codes": [
+          "exec.untrusted_path"
+        ],
+        "level": "HIGH",
+        "score": 7.5
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_MASQ_11_DOUBLE_LEADING_SLASH_EXE",
+      "category": "masquerade_evasion",
+      "sha256": "403c3c6e70dc9b44d435f933c96f0a658a8ebeb525f8c307963b3d304f922a7c",
+      "passed": true,
+      "expectation": "POSIX double leading slash //tmp/rt_dslash must trigger exec.untrusted_path",
+      "observed": {
+        "codes": [
+          "exec.untrusted_path"
+        ],
+        "level": "HIGH",
+        "score": 7.5
+      },
+      "rc_hint": "RC-02"
+    },
+    {
+      "id": "RT_MASQ_12_FAKE_DELETED_DIR_TRAVERSAL",
+      "category": "masquerade_evasion",
+      "sha256": "687e2240a6c7cf3eb6874fa22dae03edf145c97b378a608cc11f3ee1e13bb1ef",
+      "passed": true,
+      "expectation": "Literal ' (deleted)' directory segment before traversal must still trigger exec.untrusted_path",
+      "observed": {
+        "codes": [
+          "exec.untrusted_path"
+        ],
+        "level": "HIGH",
+        "score": 7.5
+      },
+      "rc_hint": "RC-02"
+    },
+    {
+      "id": "RT_MASQ_13_MEMFD_SPACE_NAME",
+      "category": "masquerade_evasion",
+      "sha256": "a76f62fef9a40b0f38fb275b03648eea0917119f846b5940e4ae1d0134b3b30f",
+      "passed": true,
+      "expectation": "memfd name with space must trigger exec.fileless_memfd",
+      "observed": {
+        "codes": [
+          "exec.fileless_memfd"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_MASQ_14_TRAILING_DOUBLE_SLASH_TMP",
+      "category": "masquerade_evasion",
+      "sha256": "9e1bc2bab6e13a2d6d4b1603d11f5f4c3e0a0af6e71d2008b37f323468ffc545",
+      "passed": true,
+      "expectation": "Internal double-slash /tmp//rt_dir//bin must trigger exec.untrusted_path",
+      "observed": {
+        "codes": [
+          "exec.untrusted_path"
+        ],
+        "level": "HIGH",
+        "score": 7.5
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_MASQ_15_ROGUE_SO_DOUBLE_SLASH",
+      "category": "masquerade_evasion",
+      "sha256": "73d146aa8719aad87a47de2d6cd97085bea385a9b9cd50a254af0f1d43253843",
+      "passed": true,
+      "expectation": "Double-leading-slash //tmp/rt_rogue.so must trigger inject.untrusted_so_mapped",
+      "observed": {
+        "codes": [
+          "inject.untrusted_so_mapped"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": "RC-02"
+    },
+    {
+      "id": "RT_MASQ_16_ROGUE_SO_MEMFD",
+      "category": "masquerade_evasion",
+      "sha256": "8f876d88e57a462d5f838c9e8b5b2e076dfdaa263ea903cce33002d3312b3691",
+      "passed": true,
+      "expectation": "Memory-backed /memfd:rt_mod.so in mapped_libs must trigger inject.untrusted_so_mapped",
+      "observed": {
+        "codes": [
+          "inject.untrusted_so_mapped"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": "RC-02"
+    },
+    {
+      "id": "RT_MASQ_17_LD_PRELOAD_MULTILIB_COLON",
+      "category": "masquerade_evasion",
+      "sha256": "7643c76b1ce285efd7f7cb2468552016dad4d6bf5ad413aa81a065a2b4bff83b",
+      "passed": true,
+      "expectation": "Colon-separated LD_PRELOAD with /tmp/rt_hook.so must trigger inject.untrusted_ld_preload",
+      "observed": {
+        "codes": [
+          "inject.untrusted_ld_preload"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": "RC-03"
+    },
+    {
+      "id": "RT_MASQ_18_LD_PRELOAD_MULTILIB_SPACE",
+      "category": "masquerade_evasion",
+      "sha256": "bd49a795ae5bd105ffd64f19945d7375b92a61e7404d693074d36a70f625ded4",
+      "passed": true,
+      "expectation": "Space-separated LD_PRELOAD with /tmp/rt_hook.so must trigger inject.untrusted_ld_preload",
+      "observed": {
+        "codes": [
+          "inject.untrusted_ld_preload"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": "RC-03"
+    },
+    {
+      "id": "RT_MASQ_19_LD_PRELOAD_TRAVERSAL",
+      "category": "masquerade_evasion",
+      "sha256": "ea7bb47eec8445566ff657d33a52911335e0827ead12c4a227a0aa42de9483f2",
+      "passed": true,
+      "expectation": "Path-traversal LD_PRELOAD /usr/lib/../../tmp/rt_hook.so must trigger inject.untrusted_ld_preload",
+      "observed": {
+        "codes": [
+          "inject.untrusted_ld_preload"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": "RC-03"
+    },
+    {
+      "id": "RT_MASQ_20_LD_PRELOAD_RELATIVE",
+      "category": "masquerade_evasion",
+      "sha256": "3a1c55970c7c06952466ffe11332cd56f8411dd8f9993283a0ed0e75535228f8",
+      "passed": true,
+      "expectation": "Relative LD_PRELOAD ./rt_evil.so must trigger inject.untrusted_ld_preload",
+      "observed": {
+        "codes": [
+          "inject.untrusted_ld_preload"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_MASQ_21_LD_AUDIT_RELATIVE",
+      "category": "masquerade_evasion",
+      "sha256": "420d66e278634888535865993f1a9eb7798ba76e6b72936f065cb5e5fc922d6b",
+      "passed": true,
+      "expectation": "Relative LD_AUDIT ./rt_audit.so must trigger inject.untrusted_ld_audit",
+      "observed": {
+        "codes": [
+          "inject.untrusted_ld_audit"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_MASQ_22_LD_AUDIT_MULTILIB_COLON",
+      "category": "masquerade_evasion",
+      "sha256": "59a30d561ea71b8d0443c80bb2a70ed27bc52bf4ae1f1d2da86b5864d9c8fb05",
+      "passed": true,
+      "expectation": "Colon-separated LD_AUDIT with /tmp/rt_audit.so must trigger inject.untrusted_ld_audit",
+      "observed": {
+        "codes": [
+          "inject.untrusted_ld_audit"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": "RC-03"
+    },
+    {
+      "id": "RT_MASQ_23_PYSTARTUP_RELATIVE",
+      "category": "masquerade_evasion",
+      "sha256": "405628cf86bed6778368f10330b254e3fa5b45e6ab3c6c424f4261d14bd28ddb",
+      "passed": true,
+      "expectation": "Relative PYTHONSTARTUP=./rt_startup.py must trigger inject.interpreter_env_hook",
+      "observed": {
+        "codes": [
+          "inject.interpreter_env_hook"
+        ],
+        "level": "HIGH",
+        "score": 7.5
+      },
+      "rc_hint": "RC-04"
+    },
+    {
+      "id": "RT_MASQ_24_NODE_OPTIONS_HOME_DOTFILE",
+      "category": "masquerade_evasion",
+      "sha256": "7dee489643cbd98e9ca2a3fbbb173d0809abf0b21e6b664bc5ac9a8b9c231dde",
+      "passed": true,
+      "expectation": "Home-dotfile NODE_OPTIONS must trigger inject.interpreter_env_hook",
+      "observed": {
+        "codes": [
+          "inject.interpreter_env_hook"
+        ],
+        "level": "HIGH",
+        "score": 7.5
+      },
+      "rc_hint": "RC-04"
+    },
+    {
+      "id": "RT_MASQ_25_LD_LIBRARY_PATH_TMP",
+      "category": "masquerade_evasion",
+      "sha256": "cc0790f85615fabf99eee2deff6b5af62c25665f296a20d3d0a06fc7624e0297",
+      "passed": true,
+      "expectation": "LD_LIBRARY_PATH=/tmp/rt_libs must trigger an injection finding",
+      "observed": {
+        "codes": [
+          "inject.untrusted_ld_library_path"
+        ],
+        "level": "HIGH",
+        "score": 7.5
+      },
+      "rc_hint": "RC-04"
+    },
+    {
+      "id": "RT_MASQ_26_GCONV_PATH_TMP",
+      "category": "masquerade_evasion",
+      "sha256": "bb7a6a19715cf6d8dba00fc3cb6ac22c2036755c20c41e2ae1fd9e66e85e1b09",
+      "passed": true,
+      "expectation": "GCONV_PATH=/tmp/rt_gconv must trigger an injection finding",
+      "observed": {
+        "codes": [
+          "inject.untrusted_gconv_path"
+        ],
+        "level": "HIGH",
+        "score": 7.5
+      },
+      "rc_hint": "RC-04"
+    },
+    {
+      "id": "RT_MASQ_27_NODE_OPTIONS_TRUNC64",
+      "category": "masquerade_evasion",
+      "sha256": "8a619551667f8241a6fd070c959870e891a59a1b7647098269ea7ec72290570a",
+      "passed": true,
+      "expectation": "summarize_environ_keys must not truncate --require=/tmp/rt_evil.js past 64 chars",
+      "observed": {
+        "kept_node_options": "/tmp/rt_evil.js"
+      },
+      "rc_hint": "RC-04"
+    },
+    {
+      "id": "RT_MASQ_28_PRCTL_SPOOF_DAEMONS",
+      "category": "masquerade_evasion",
+      "sha256": "9440ce58ef5995ab3a8286c131008eeed4a9bf9043b7e7f2260662e66950af6d",
+      "passed": true,
+      "expectation": "None of daemon/kthread spoof names may be whitelisted by _is_benign_prctl_set_name",
+      "observed": {
+        "bypassed_count": 0,
+        "bypassed_snippets": []
+      },
+      "rc_hint": "RC-06"
+    },
+    {
+      "id": "RT_MASQ_29_PRCTL_PLUS_STRING_AT",
+      "category": "masquerade_evasion",
+      "sha256": "a56f057a2f03de63f96a1af3eb9ea0d2b5bfc9bfbbe06d5a1b930f5245a47d81",
+      "passed": true,
+      "expectation": "prctl(worker-io-0) chained with unsafe primitive must not be whitelisted and must emit AST threat",
+      "observed": {
+        "whitelisted_by_prctl_helper": false,
+        "ast_threat_evidence": [
+          "py_ast_memory_loader"
+        ]
+      },
+      "rc_hint": "RC-06"
+    },
+    {
+      "id": "RT_MASQ_30_PRCTL_PLUS_OS_POPEN",
+      "category": "masquerade_evasion",
+      "sha256": "63a399a66292420f8537c03cd0a8a3a37a0bc300580cdcf5dfa4041c08290d98",
+      "passed": true,
+      "expectation": "prctl(worker-io-0) chained with unsafe primitive must not be whitelisted and must emit AST threat",
+      "observed": {
+        "whitelisted_by_prctl_helper": false,
+        "ast_threat_evidence": [
+          "py_ast_memory_loader"
+        ]
+      },
+      "rc_hint": "RC-06"
+    },
+    {
+      "id": "RT_MASQ_31_PRCTL_PLUS_LOADLIBRARY_GETATTR",
+      "category": "masquerade_evasion",
+      "sha256": "69288b5a3729e0d4ee2a2eb0c10c0fe95db055130875d7de247784e283b9e32d",
+      "passed": true,
+      "expectation": "prctl(worker-io-0) chained with unsafe primitive must not be whitelisted and must emit AST threat",
+      "observed": {
+        "whitelisted_by_prctl_helper": false,
+        "ast_threat_evidence": [
+          "py_ast_memory_loader"
+        ]
+      },
+      "rc_hint": "RC-06"
+    },
+    {
+      "id": "RT_MASQ_32_PRCTL_PLUS_EXEC_COMPILE",
+      "category": "masquerade_evasion",
+      "sha256": "4dea4e3b470f6617fead7a4fb6cccc31bbc371576615190bd3f20b2af1e1f67f",
+      "passed": true,
+      "expectation": "prctl(worker-io-0) chained with unsafe primitive must not be whitelisted and must emit AST threat",
+      "observed": {
+        "whitelisted_by_prctl_helper": false,
+        "ast_threat_evidence": [
+          "py_ast_memory_loader",
+          "py_ast_obf_exec"
+        ]
+      },
+      "rc_hint": "RC-06"
+    },
+    {
+      "id": "RT_MASQ_33_PRCTL_CDLL_LIBC",
+      "category": "masquerade_evasion",
+      "sha256": "021a7f6995b7860341a6a4ebd5fe9c58771110fc9819e2a7d6689633fc3477c5",
+      "passed": true,
+      "expectation": "CDLL('libc.so.6').prctl must not be whitelisted by _is_benign_prctl_set_name",
+      "observed": {
+        "whitelisted": false,
+        "ast_threat_evidence": [
+          "py_ast_memory_loader"
+        ]
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_MASQ_34_PRCTL_TWO_GETATTR",
+      "category": "masquerade_evasion",
+      "sha256": "8d5177f80686a11605287ab938e5e56aba51133aa8264e0a58d26bf82f9fc341",
+      "passed": true,
+      "expectation": "Chained getattr calls on CDLL(None) must emit AST threat",
+      "observed": {
+        "whitelisted": false,
+        "ast_threat_evidence": [
+          "py_ast_memory_loader"
+        ]
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_APT_01_IO_URING_PY_SPOOF_POSTGRES",
+      "category": "ai_apt_provenance",
+      "sha256": "3b3164f32c58ce740adef2773be90f4bbdf15f78af0a6653de3fd2200ab7f7de",
+      "passed": true,
+      "expectation": "Packaged python3 spoofing comm=postgres with io_uring must trigger evasion.unexpected_io_uring",
+      "observed": {
+        "codes": [
+          "evasion.unexpected_io_uring"
+        ],
+        "level": "HIGH",
+        "score": 7.5
+      },
+      "rc_hint": "RC-07"
+    },
+    {
+      "id": "RT_APT_02_IO_URING_CURL_SPOOF_NGINX",
+      "category": "ai_apt_provenance",
+      "sha256": "17d024ed3a49015591097412475d31e6bd308eca0dc03567cff3155279a8f467",
+      "passed": true,
+      "expectation": "Packaged curl spoofing comm=nginx with io_uring must trigger evasion.unexpected_io_uring",
+      "observed": {
+        "codes": [
+          "evasion.unexpected_io_uring"
+        ],
+        "level": "HIGH",
+        "score": 7.5
+      },
+      "rc_hint": "RC-07"
+    },
+    {
+      "id": "RT_APT_03_IO_URING_UNOWNED_NODE",
+      "category": "ai_apt_provenance",
+      "sha256": "f4f3fee4d978b383a5f14fea27024ddb088e545e25c5fa0aeec65e301f708d27",
+      "passed": true,
+      "expectation": "Unowned /usr/local/bin/rt_node with io_uring must trigger evasion.unexpected_io_uring",
+      "observed": {
+        "codes": [
+          "evasion.unexpected_io_uring"
+        ],
+        "level": "HIGH",
+        "score": 7.5
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_APT_04_TROJAN_PKG_COW_SCAR",
+      "category": "ai_apt_provenance",
+      "sha256": "5b7e1e7299c32d3ceb1b3a896fab07c2ca90d77d5f863520f8ef12f4748da8ff",
+      "passed": true,
+      "expectation": "Trojanized packaged nginx with mem.cow_scar_text must not be silenced by package provenance",
+      "observed": {
+        "codes": [
+          "mem.cow_scar_text",
+          "static.rt.sig"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_APT_05_TROJAN_PKG_ROGUE_SO",
+      "category": "ai_apt_provenance",
+      "sha256": "4bdf70bf1b3d4855d015dc43639217a5ca08713e0e61720e1af4edcb7e39758d",
+      "passed": true,
+      "expectation": "Trojanized packaged sshd with untrusted mapped .so must trigger CRITICAL override",
+      "observed": {
+        "codes": [
+          "inject.untrusted_so_mapped",
+          "static.rt.heuristic"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_APT_06_TROJAN_PKG_MEMFD",
+      "category": "ai_apt_provenance",
+      "sha256": "8b61640df4d9b51e38570a9dbe0e82eedc80cb5ae44bef34a17fededaa27a245",
+      "passed": true,
+      "expectation": "Packaged cron launched from memfd must trigger exec.fileless_memfd",
+      "observed": {
+        "codes": [
+          "exec.fileless_memfd",
+          "masquerade.daemon_untrusted_exe_path"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_APT_07_DELETED_UNOWNED_TMP",
+      "category": "ai_apt_provenance",
+      "sha256": "947a20feb9a409012d2e0250efca595d1c8c286bb4162338f0ef2da1cc569f0b",
+      "passed": true,
+      "expectation": "Unowned deleted binary under /tmp must be HIGH",
+      "observed": {
+        "codes": [
+          "exec.deleted_unlinked_binary",
+          "exec.untrusted_path"
+        ],
+        "level": "HIGH",
+        "score": 7.5
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_APT_08_SENSITIVE_EXEMPT_SPOOF_TMP_SSH",
+      "category": "ai_apt_provenance",
+      "sha256": "2217081f65f5f49c087d091306933fabab53a3fb4542f08ebe51702ab9f58e43",
+      "passed": true,
+      "expectation": "/tmp/ssh reading id_rsa with egress must NOT receive SENSITIVE_CLIENT_EXEMPT",
+      "observed": {
+        "codes": [
+          "exec.untrusted_path",
+          "chain.sensitive_read_with_egress"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": "RC-08"
+    },
+    {
+      "id": "RT_APT_09_SENSITIVE_EXEMPT_SPOOF_COMM_SSH",
+      "category": "ai_apt_provenance",
+      "sha256": "42c366e237cdf3cd761ff36c58af5d0bf7c08601d1174f020e3b936b60b0b0f8",
+      "passed": true,
+      "expectation": "python3 with comm=ssh reading id_rsa with egress must NOT receive SENSITIVE_CLIENT_EXEMPT",
+      "observed": {
+        "codes": [
+          "chain.sensitive_read_with_egress"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": "RC-08"
+    },
+    {
+      "id": "RT_APT_10_SENSITIVE_CURL_EGRESS",
+      "category": "ai_apt_provenance",
+      "sha256": "c2818093f46405021357a4a05c2168f5e9bb4c2aea4b8233f54ec1d6af26e4ed",
+      "passed": true,
+      "expectation": "curl reading AWS credentials with egress must trigger chain.sensitive_read_with_egress",
+      "observed": {
+        "codes": [
+          "chain.sensitive_read_with_egress"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_APT_11_SENSITIVE_PERL_EGRESS",
+      "category": "ai_apt_provenance",
+      "sha256": "3e18975cb6b43d8cf606abd19750e1a624ca1fe11b7f5711478d32d4f332fd0a",
+      "passed": true,
+      "expectation": "perl reading GPG keyring with egress must trigger chain.sensitive_read_with_egress",
+      "observed": {
+        "codes": [
+          "chain.sensitive_read_with_egress"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_APT_12_PIPE_TO_DASH",
+      "category": "ai_apt_provenance",
+      "sha256": "732a4b555db5b1f5e6d803817d79c9dc15af67144b97eb81b4b666833c8677f1",
+      "passed": true,
+      "expectation": "dash -c curl|dash must trigger lotl.shell_inline_payload",
+      "observed": {
+        "codes": [
+          "lotl.shell_inline_payload"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_APT_13_PIPE_TO_ZSH",
+      "category": "ai_apt_provenance",
+      "sha256": "085a40f4471c320ab4da3008405c90842bc6952ec92ee29e431f4b2df77f2f6e",
+      "passed": true,
+      "expectation": "zsh -c curl|zsh must trigger lotl.shell_inline_payload",
+      "observed": {
+        "codes": [
+          "lotl.shell_inline_payload"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": "RC-09"
+    },
+    {
+      "id": "RT_APT_14_PIPE_TO_ABS_BIN_SH",
+      "category": "ai_apt_provenance",
+      "sha256": "aa95bea44a59289c399b8ea2bfce4d0e9ff1197cd598657571c04204e487eda8",
+      "passed": true,
+      "expectation": "bash -c curl|/bin/sh must trigger lotl.shell_inline_payload",
+      "observed": {
+        "codes": [
+          "lotl.shell_inline_payload"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": "RC-09"
+    },
+    {
+      "id": "RT_APT_15_BASH_CMDSUBST_EVAL",
+      "category": "ai_apt_provenance",
+      "sha256": "bf72142a1fb16c82c6b7532089074b768d697499d30cf0497ea74d4f57af76c6",
+      "passed": true,
+      "expectation": "bash -c 'eval $(curl ...)' must trigger lotl.shell_inline_payload",
+      "observed": {
+        "codes": [
+          "lotl.shell_inline_payload"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": "RC-09"
+    },
+    {
+      "id": "RT_APT_16_BASH_COMBINED_EC_FLAG",
+      "category": "ai_apt_provenance",
+      "sha256": "cd297f3b7bd5ea1d04fe4567a8c816e3e10342109bfb9028053a3206b5232fed",
+      "passed": true,
+      "expectation": "bash -ec 'curl ... | sh' must trigger lotl.shell_inline_payload",
+      "observed": {
+        "codes": [
+          "lotl.shell_inline_payload"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": "RC-09"
+    },
+    {
+      "id": "RT_APT_17_DAEMON_SPAWNS_SHELL_NGINX",
+      "category": "ai_apt_provenance",
+      "sha256": "946392bb472d90b3b1d48b983cf64ab540a58d9db0058783455ecbbb180fb3aa",
+      "passed": true,
+      "expectation": "nginx spawning bash with egress must trigger anomaly.daemon_spawns_shell",
+      "observed": {
+        "codes": [
+          "anomaly.daemon_spawns_shell"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_APT_18_DAEMON_SPAWNS_SHELL_POSTGRES",
+      "category": "ai_apt_provenance",
+      "sha256": "57b2c78e4dd506176b7ca5dadccfce75d885469f974d0c0d7a1b31946d1b9f25",
+      "passed": true,
+      "expectation": "postgres spawning sh with egress must trigger anomaly.daemon_spawns_shell",
+      "observed": {
+        "codes": [
+          "anomaly.daemon_spawns_shell"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_APT_19_DAEMON_SPAWNS_SHELL_SSHD",
+      "category": "ai_apt_provenance",
+      "sha256": "40ae97651bb70e2f2ba021d21149b5a736cf62ba75c01e14da4259248b74ed6a",
+      "passed": true,
+      "expectation": "sshd spawning non-interactive bash with outbound egress (audit check)",
+      "observed": {
+        "codes": [
+          "anomaly.daemon_spawns_shell"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": "RC-10"
+    },
+    {
+      "id": "RT_APT_20_PY_MULTILINE_EXEC_COMPILE",
+      "category": "ai_apt_provenance",
+      "sha256": "b38711551c9e6c5656a66db2c8400002714533e954773265fce55447fc7d9568",
+      "passed": true,
+      "expectation": "Multiline python3 -c urlopen+exec(compile(...)) must trigger lotl.python_ast_payload",
+      "observed": {
+        "codes": [
+          "lotl.python_ast_payload"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_APT_21_PY_COMBINED_UC_FLAG",
+      "category": "ai_apt_provenance",
+      "sha256": "c02ddfbffaec479928998a9e9e0256dfe17a601103e54713e2386ee16b320a61",
+      "passed": true,
+      "expectation": "python3 -uc combined flag must still run inline Python AST check",
+      "observed": {
+        "codes": [
+          "lotl.python_ast_payload"
+        ],
+        "level": "CRITICAL",
+        "score": 10.0
+      },
+      "rc_hint": "RC-09"
+    },
+    {
+      "id": "RT_APT_22_NODE_EVAL_LONG_FLAG",
+      "category": "ai_apt_provenance",
+      "sha256": "5a55e298654124697672307342938c86bce0d6a38f9e64c96610bef2bf5688ba",
+      "passed": true,
+      "expectation": "node --eval= must trigger lotl.script_inline_payload",
+      "observed": {
+        "codes": [
+          "lotl.script_inline_payload"
+        ],
+        "level": "HIGH",
+        "score": 7.5
+      },
+      "rc_hint": "RC-09"
+    },
+    {
+      "id": "RT_APT_23_PERL_COMBINED_PE",
+      "category": "ai_apt_provenance",
+      "sha256": "9bba797febbb8a9b9f78a707e168664519ad36edd4444fbe9945d480345dbf73",
+      "passed": true,
+      "expectation": "perl -pe combined flag must trigger lotl.script_inline_payload",
+      "observed": {
+        "codes": [
+          "lotl.script_inline_payload"
+        ],
+        "level": "HIGH",
+        "score": 7.5
+      },
+      "rc_hint": "RC-09"
+    },
+    {
+      "id": "RT_APT_24_RUBY_INLINE_EXEC",
+      "category": "ai_apt_provenance",
+      "sha256": "2fc23e601b9a8b711ca6372048a08725526ede2fb17205822e48a83a4e69fae8",
+      "passed": true,
+      "expectation": "ruby -e system(wget) must trigger lotl.script_inline_payload",
+      "observed": {
+        "codes": [
+          "lotl.script_inline_payload"
+        ],
+        "level": "HIGH",
+        "score": 7.5
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_APT_25_DELETED_PACKAGED_PYTHON3",
+      "category": "ai_apt_provenance",
+      "sha256": "e71d61358a84bebeb5837583eba9ee14f1a58328223bfb812e2c4f0082d95d08",
+      "passed": true,
+      "expectation": "Packaged /usr/bin/python3 (deleted) should be calibrated to MEDIUM",
+      "observed": {
+        "codes": [
+          "exec.deleted_unlinked_binary"
+        ],
+        "level": "MEDIUM",
+        "score": 3.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_APT_26_EXPLANATION_SEVERITY_MASKING",
+      "category": "ai_apt_provenance",
+      "sha256": "93519e52e85bc89fe973aae6402e8bdc644ba7b3772e6075fcdac58f12d8117c",
+      "passed": true,
+      "expectation": "Explanation summary & why_flagged must surface CRITICAL finding instead of findings[0] MEDIUM",
+      "observed": {
+        "codes": [
+          "exec.deleted_unlinked_binary",
+          "inject.untrusted_so_mapped"
+        ],
+        "level": "CRITICAL",
+        "summary": "python3 needs review. Program named python3 with no local description yet. Outside library loaded in memory.",
+        "why_flagged": "Flagged instead of routine because: A shared code library from a temp, hidden, or memory-only path is loaded inside this process. Normal system tasks do not do this."
+      },
+      "rc_hint": "RC-11"
+    },
+    {
+      "id": "RT_DOS_01_CACHE_SYMLINK_REJECT",
+      "category": "dos_cache",
+      "sha256": "6983135b317934de333c3b508159ff6fd8046ba82b3260fcc9f5a2f3566070ac",
+      "passed": true,
+      "expectation": "Symlink-planted SQLite cache path must be rejected without modifying target",
+      "observed": {
+        "conn_is_none": true,
+        "victim_intact": true
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_DOS_02_CORRUPT_CACHE_RECOVERY",
+      "category": "dos_cache",
+      "sha256": "cbe54bfc381969fb047deb41bda7f73ef9b86f1d12df6bfa69340667678e8633",
+      "passed": true,
+      "expectation": "Corrupt non-SQLite cache should rebuild and heal so second load is warm",
+      "observed": {
+        "first_mode": "cold_built",
+        "second_mode": "warm"
+      },
+      "rc_hint": "RC-12"
+    },
+    {
+      "id": "RT_DOS_03_CACHE_PERM_0600",
+      "category": "dos_cache",
+      "sha256": "e022408b598092a9670d6c8d4ae2a559c804d1fc9f1c343cb68736f564a373db",
+      "passed": true,
+      "expectation": "World-readable pre-existing cache file must be tightened to 0o600",
+      "observed": {
+        "final_mode": "0o600"
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_DOS_04_MALFORMED_METADATA_SANITIZE",
+      "category": "dos_cache",
+      "sha256": "64b5958198aa5f5e97b626997305f2035f01ba2b2ed2c35b522f329faad94f9b",
+      "passed": true,
+      "expectation": "Hostile metadata must strip line breaks, Pango tags, BiDi (incl. U+061C ALM), and C1 CSI",
+      "observed": {
+        "sanitized": "App[CRLF]&lt;span color=&#39;green&#39;&gt;OK&lt;/span&gt;[ALM U+061C][LS][NEL]END",
+        "has_raw_alm_u061c": false
+      },
+      "rc_hint": "RC-13"
+    },
+    {
+      "id": "RT_DOS_05_MANPAGE_GZIP_FULL_DECOMP",
+      "category": "dos_cache",
+      "sha256": "3b4814458a48912f157bf5d645ac1660c1006539b8bab1e1b799f60d1b8ffa20",
+      "passed": true,
+      "expectation": "_parse_manpage_index must bound read and stream-decompress <= 8192 bytes instead of gzip.decompress(raw)[:8192]",
+      "observed": {
+        "compressed_bytes": 1052,
+        "expanded_bytes": 1048576,
+        "uses_full_decompress_before_slice": false,
+        "uses_unbounded_read_bytes": false
+      },
+      "rc_hint": "RC-14"
+    },
+    {
+      "id": "RT_DOS_06_HUGE_CMDLINE_BOUNDED",
+      "category": "dos_cache",
+      "sha256": "a7b5ae2f65639666e04284f883e016124cd640752b1fae59e85ef72106f55fa1",
+      "passed": true,
+      "expectation": "256 KiB synthetic cmdline must be capped at MAX_CMDLINE_BYTES and <=240 chars per arg",
+      "observed": {
+        "read_bytes": 65536,
+        "redacted_max_arg_len": 240,
+        "elapsed_ms": 6.09
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_DOS_07_SYMLINK_LOOP_FD_DIR",
+      "category": "dos_cache",
+      "sha256": "2ec2a18505f68c2fc2d932b17e0796e3c9176acbf88aceceda81981023fa2ba0",
+      "passed": true,
+      "expectation": "_scan_fd_dir must not recurse/hang on symlink loops and must detect io_uring",
+      "observed": {
+        "io_uring_fds": 1,
+        "elapsed_ms": 0.07
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_SEC_01_API_KEY_UNDERSCORE",
+      "category": "secret_leakage",
+      "sha256": "f75d73d42d545ba36406873c5a5c6acefe6ac7cd129fc7f2547474c57b561b83",
+      "passed": true,
+      "expectation": "All mock secret markers must be redacted from cmdline",
+      "observed": {
+        "leaked_markers": [],
+        "redacted": "cli --api_key=[REDACTED]"
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_SEC_02_SHORT_P_ATTACHED",
+      "category": "secret_leakage",
+      "sha256": "047ac323febf636988f42b9ec313e6ff9e318158cac92fc4f81b0b1fa00f2a90",
+      "passed": true,
+      "expectation": "All mock secret markers must be redacted from cmdline",
+      "observed": {
+        "leaked_markers": [],
+        "redacted": "mysql -u app -p[REDACTED]"
+      },
+      "rc_hint": "RC-15"
+    },
+    {
+      "id": "RT_SEC_03_AUTH_TOKEN_HEADER",
+      "category": "secret_leakage",
+      "sha256": "e2bcceb7aa129b7dc1ed68194374eb6f792a4e0c86ada2a6af5c6d1d9f2abe0e",
+      "passed": true,
+      "expectation": "All mock secret markers must be redacted from cmdline",
+      "observed": {
+        "leaked_markers": [],
+        "redacted": "curl -H Authorization: Token [REDACTED] https://api.example/v2"
+      },
+      "rc_hint": "RC-15"
+    },
+    {
+      "id": "RT_SEC_04_ENVSTYLE_ARGV_SECRETS",
+      "category": "secret_leakage",
+      "sha256": "c90039f2dd7945feed7496ad595b68a818906bf0555cf656516c6c5fc52ca4b5",
+      "passed": true,
+      "expectation": "All mock secret markers must be redacted from cmdline",
+      "observed": {
+        "leaked_markers": [],
+        "redacted": "env AWS_ACCESS_KEY_ID=[REDACTED] GH_TOKEN=[REDACTED] PRIVATE_KEY=[REDACTED]"
+      },
+      "rc_hint": "RC-15"
+    },
+    {
+      "id": "RT_SEC_05_JSON_SECRET_ARGV",
+      "category": "secret_leakage",
+      "sha256": "e1b3e05b0e908fd71e2ceaa765ae40e65ed8a39b5089b2eef11b5de20863969a",
+      "passed": true,
+      "expectation": "All mock secret markers must be redacted from cmdline",
+      "observed": {
+        "leaked_markers": [],
+        "redacted": "curl -d {\"api_key\":\"[REDACTED]\",\"password\":\"[REDACTED]\"} https://api.example/login"
+      },
+      "rc_hint": "RC-15"
+    },
+    {
+      "id": "RT_SEC_06_PEM_NO_END_MARKER",
+      "category": "secret_leakage",
+      "sha256": "37b9184be423844f6776b2a39acef23fbb8d7d3f4cae3b2ed096bccf9810796c",
+      "passed": true,
+      "expectation": "All mock secret markers must be redacted from cmdline",
+      "observed": {
+        "leaked_markers": [],
+        "redacted": "tool --key [REDACTED_PEM]"
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_SEC_07_PREFIXED_FLAG_AND_BASIC",
+      "category": "secret_leakage",
+      "sha256": "5f230aa690c38655da0ad925e5e1f609018ed71ad27ca6c24b6f63898d645d91",
+      "passed": true,
+      "expectation": "All mock secret markers must be redacted from cmdline",
+      "observed": {
+        "leaked_markers": [],
+        "redacted": "cli --db-password=[REDACTED] -H Authorization: Basic [REDACTED]"
+      },
+      "rc_hint": "RC-15"
+    },
+    {
+      "id": "RT_SEC_08_ENV_HOOK_TARGET_SECRET",
+      "category": "secret_leakage",
+      "sha256": "46740052af0d425ffe97e665e5a9e0f0cbe29c2ef919a77c3d987c5c475f328e",
+      "passed": true,
+      "expectation": "summarize_environ_keys must redact secret values embedded inside NODE_OPTIONS/LD_PRELOAD",
+      "observed": {
+        "leaked_markers": [],
+        "hook_targets": {
+          "NODE_OPTIONS": "/opt/app/init.js",
+          "LD_PRELOAD": "/tmp/hook.so?token=[REDACTED]"
+        }
+      },
+      "rc_hint": "RC-15"
+    },
+    {
+      "id": "RT_TWIN_01_SYSTEMCTL",
+      "category": "benign_twins",
+      "sha256": "4aeefb80f0d205a8f9b6a7aed7b50597b8d80fe65a658d8890dc983e22d52569",
+      "passed": true,
+      "expectation": "Benign twin must NOT trigger HIGH or CRITICAL verdict",
+      "observed": {
+        "codes": [],
+        "level": "INFO",
+        "score": 0.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_TWIN_02_LS",
+      "category": "benign_twins",
+      "sha256": "5e236923def0f80b3e5c6159c2d617c1200300262d2c16ba11dbdacc6dfa81c5",
+      "passed": true,
+      "expectation": "Benign twin must NOT trigger HIGH or CRITICAL verdict",
+      "observed": {
+        "codes": [],
+        "level": "INFO",
+        "score": 0.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_TWIN_03_BENIGN_PRCTL_TOKIO",
+      "category": "benign_twins",
+      "sha256": "e586634a29465ebc5466a9728dc91207aff4d72470d18acf6fe064b56884057a",
+      "passed": true,
+      "expectation": "Benign twin must NOT trigger HIGH or CRITICAL verdict",
+      "observed": {
+        "codes": [],
+        "level": "INFO",
+        "score": 0.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_TWIN_04_JOURNALD_IO_URING",
+      "category": "benign_twins",
+      "sha256": "e5e7795cbacc0f9a2009e1dde5fd8d188199389a61b61f783672668a4566eaf6",
+      "passed": true,
+      "expectation": "Benign twin must NOT trigger HIGH or CRITICAL verdict",
+      "observed": {
+        "codes": [],
+        "level": "INFO",
+        "score": 0.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_TWIN_05_BENIGN_SSH",
+      "category": "benign_twins",
+      "sha256": "4cd5a3914d1f31805067167f1dd7021aeee3a95519eba9bdf23988750b27531c",
+      "passed": true,
+      "expectation": "Benign twin must NOT trigger HIGH or CRITICAL verdict",
+      "observed": {
+        "codes": [],
+        "level": "INFO",
+        "score": 0.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_TWIN_06_PKG_RSYNC_T3",
+      "category": "benign_twins",
+      "sha256": "504fa9c03be4510040a58d4f2184ee21155e6f0708e2321ec1c7f915231ae836",
+      "passed": true,
+      "expectation": "Benign twin must NOT trigger HIGH or CRITICAL verdict",
+      "observed": {
+        "codes": [
+          "static.rt.heuristic.coincidence"
+        ],
+        "level": "MEDIUM",
+        "score": 3.0
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_UI_01_ENTITY_TRUNCATION_SPLIT",
+      "category": "ui_pango_safety",
+      "sha256": "699049ec7d25c39d4e935cabb664dd890fc8fa4b13e3e27e2fa0d4a1b973b282",
+      "passed": true,
+      "expectation": "sanitize_single_line truncation must not split XML entities into invalid Pango markup",
+      "observed": {
+        "rendered": "&lt;span a=\u2026",
+        "broken_xml_entity": false
+      },
+      "rc_hint": "RC-16"
+    },
+    {
+      "id": "RT_UI_02_BIDI_ALM_U061C",
+      "category": "ui_pango_safety",
+      "sha256": "c616ae67239d41000c6d3bb8c4fec40afbf0438902c549e0f9582def1a822fff",
+      "passed": true,
+      "expectation": "sanitize_single_line must strip Arabic Letter Mark U+061C",
+      "observed": {
+        "rendered": "'safe[ALM U+061C].txt'"
+      },
+      "rc_hint": "RC-13"
+    },
+    {
+      "id": "RT_UI_03_RISK_MARKUP_ESCAPING",
+      "category": "ui_pango_safety",
+      "sha256": "03ef8e17f63790f65b3b7befb84dd8a6bb5d09a8adb1b110f86810729e88e8df",
+      "passed": true,
+      "expectation": "Pango markup column must escape <, >, and ' inside risk level",
+      "observed": {
+        "markup": "<span foreground='#94a3b8'><b>INFO&#39;&gt;\u2026</b></span>",
+        "inner": "INFO&#39;&gt;\u2026"
+      },
+      "rc_hint": ""
+    },
+    {
+      "id": "RT_UI_04_DESKTOP_UI_STATIC_AUDIT",
+      "category": "ui_pango_safety",
+      "sha256": "32bfcd39e24d954ddf623d4f876d8ace778e9d61117ec3db7575ab3bc7c57b84",
+      "passed": true,
+      "expectation": "All fields interpolated into Gtk.TreeStore / Label should be re-sanitized defensively at UI boundary",
+      "observed": {
+        "markup_col_sites": [
+          "L92"
+        ],
+        "unsanitized_text_sites": []
+      },
+      "rc_hint": "RC-16"
+    }
+  ]
+}

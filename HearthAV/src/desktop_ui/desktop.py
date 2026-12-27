@@ -30,6 +30,7 @@ import offline_ui
 import desktop_widgets
 import desktop_review
 import desktop_network
+import desktop_processes
 import desktop_settings
 
 
@@ -38,7 +39,7 @@ def _load_isolated_ui_modules():
     here = Path(__file__).resolve().parent
     loaded = {}
     saved = {}
-    names = ("desktop_widgets", "desktop_review", "desktop_network", "desktop_settings")
+    names = ("desktop_widgets", "desktop_review", "desktop_network", "desktop_processes", "desktop_settings")
     try:
         for name in names:
             saved[name] = sys.modules.get(name)
@@ -58,12 +59,13 @@ def _load_isolated_ui_modules():
         loaded["desktop_widgets"],
         loaded["desktop_review"],
         loaded["desktop_network"],
+        loaded["desktop_processes"],
         loaded["desktop_settings"],
     )
 
 
 if getattr(desktop_widgets, "Gtk", None) is not Gtk or getattr(desktop_widgets, "alloy", None) is not alloy:
-    desktop_widgets, desktop_review, desktop_network, desktop_settings = _load_isolated_ui_modules()
+    desktop_widgets, desktop_review, desktop_network, desktop_processes, desktop_settings = _load_isolated_ui_modules()
 
 ICON = desktop_widgets.ICON
 CSS = desktop_widgets.CSS
@@ -105,6 +107,7 @@ table_time = desktop_widgets.table_time
 class Window(
     desktop_review.ReviewAndActivityMixin,
     desktop_network.NetworkPageMixin,
+    desktop_processes.ProcessesPageMixin,
     desktop_settings.SettingsPageMixin,
     Gtk.Window,
 ):
@@ -177,6 +180,7 @@ class Window(
             ("Protection", "security-high-symbolic"),
             ("Offline scan", "drive-harddisk-symbolic"),
             ("Investigate", "system-search-symbolic"),
+            ("Processes", "utilities-system-monitor-symbolic"),
             ("Network", "network-wired-symbolic"),
             ("Advanced", "preferences-system-symbolic"),
             ("Appearance", "applications-graphics-symbolic"),
@@ -217,6 +221,7 @@ class Window(
                     "Activity": "View alerts, review warnings, and quarantine or restore files.",
                     "Protection": "Configure live monitoring, Bash inspector, and automatic actions.",
                     "Offline scan": "Run a pre-boot or Debian Live Rescue scan outside your OS.",
+                    "Processes": "Inspect running processes with plain-English explanations on request.",
                     "Network": "Inspect and control HearthWall firewall and network policy.",
                     "Advanced": "Power mode, scan schedule, and technical coverage details.",
                     "Appearance": "Choose a theme, customize sounds and preview event cues.",
@@ -231,6 +236,7 @@ class Window(
         self.overview()
         self.activity_page()
         self.review_page()
+        self.processes_page()
         self.network_page()
         self.options = {}
         self.settings_views = {}
@@ -1374,6 +1380,8 @@ class Window(
             self.inspector.disable()
             self.inspector.drawer.destroy()
         self.cancel_scan()
+        if hasattr(self, "_proc_cancel_scan"):
+            self._proc_cancel_scan()
         if self.watcher:
             self.watcher.terminate()
         GLib.source_remove(self.timer)
@@ -1386,11 +1394,13 @@ class Window(
             Gtk.main_quit()
 
 
-def run(*, activity=False):
+def run(*, activity=False, processes=False):
     GLib.set_prgname("hearthav")
     window = Window()
     # Gtk.Stack ignores a selection while the requested child is hidden.
     window.show_all()
-    if activity:
+    if processes:
+        window.show_page("Processes")
+    elif activity:
         window.show_page("Activity")
     Gtk.main()

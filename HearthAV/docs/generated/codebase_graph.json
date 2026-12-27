@@ -1769,7 +1769,7 @@
           },
           {
             "file": "src/desktop_ui/desktop.py",
-            "line": 800,
+            "line": 806,
             "symbol": "desktop.Window.apply_status"
           }
         ],
@@ -2281,6 +2281,10 @@
         "help": "create, verify or recover a copy of an offline Documents snapshot"
       },
       {
+        "command": "processes",
+        "help": "inspect running processes on request with plain-English explanations and threat checks"
+      },
+      {
         "command": "quarantine",
         "help": "move one hash-verified file into private storage"
       },
@@ -2385,15 +2389,15 @@
     "abi_static_asserts": 37,
     "bpf_hooks": 116,
     "python_docstrings": {
-      "mod_doc": 158,
-      "mod_total": 158,
-      "pub_cls_doc": 98,
-      "pub_cls_total": 206,
-      "pub_fn_doc": 753,
-      "pub_fn_total": 2007
+      "mod_doc": 162,
+      "mod_total": 162,
+      "pub_cls_doc": 101,
+      "pub_cls_total": 216,
+      "pub_fn_doc": 769,
+      "pub_fn_total": 2025
     },
-    "python_modules": 158,
-    "python_tests": 140,
+    "python_modules": 162,
+    "python_tests": 142,
     "rust_docstrings": {
       "pub_doc": 1129,
       "pub_total": 2143,
@@ -2407,7 +2411,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 491,
+    "root_import_pairs": 506,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -2514,6 +2518,7 @@
         "bash_drawer",
         "desktop",
         "desktop_appearance",
+        "desktop_processes",
         "desktop_review",
         "desktop_widgets",
         "notify",
@@ -3341,6 +3346,7 @@
         "core_alerts",
         "desktop_appearance",
         "desktop_network",
+        "desktop_processes",
         "desktop_review",
         "desktop_settings",
         "desktop_status",
@@ -3354,7 +3360,7 @@
         "voices",
         "web_reputation"
       ],
-      "loc": 1396,
+      "loc": 1406,
       "long_functions": [],
       "name": "desktop",
       "path": "HearthAV/src/desktop_ui/desktop.py",
@@ -3490,6 +3496,32 @@
       "uses_ctypes": false,
       "uses_subprocess": true
     },
+    "desktop_processes": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "desktop"
+      ],
+      "imports": [
+        "alloy",
+        "desktop_widgets",
+        "proc_inspect",
+        "proc_inspect_rules"
+      ],
+      "loc": 465,
+      "long_functions": [],
+      "name": "desktop_processes",
+      "path": "HearthAV/src/desktop_ui/desktop_processes.py",
+      "public_classes": 1,
+      "public_functions": 1,
+      "rel": "src/desktop_ui/desktop_processes.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "GTK 3 progressive-disclosure Processes inspection page (HearthProc v1).",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
     "desktop_review": {
       "ffi_mode": "none",
       "has_typed_ffi": false,
@@ -3613,6 +3645,7 @@
         "desktop_appearance",
         "desktop_authority",
         "desktop_network",
+        "desktop_processes",
         "desktop_review",
         "desktop_settings"
       ],
@@ -4270,6 +4303,7 @@
       "imported_by": [
         "hearthshell_probe_extract",
         "monitor",
+        "proc_inspect",
         "scanner"
       ],
       "imports": [
@@ -4715,7 +4749,8 @@
         "bash_inspector",
         "hearthshell_nlg",
         "hearthshell_sandbox_worker",
-        "hearthshell_translate"
+        "hearthshell_translate",
+        "proc_inspect_rules"
       ],
       "imports": [
         "hearthshell_lex"
@@ -4769,7 +4804,8 @@
         "hearthshell_pdg",
         "hearthshell_sandbox_worker",
         "hearthshell_translate_commands",
-        "hearthshell_translate_rules"
+        "hearthshell_translate_rules",
+        "proc_inspect_vocab"
       ],
       "imports": [],
       "loc": 948,
@@ -4799,7 +4835,8 @@
         "hearthshell_local_context",
         "hearthshell_probe_bridge",
         "hearthshell_provenance",
-        "hearthshell_sandbox_worker"
+        "hearthshell_sandbox_worker",
+        "proc_inspect_vocab"
       ],
       "imports": [
         "hearthprobe_binary",
@@ -5225,7 +5262,8 @@
         "hearthshell_sandbox_worker",
         "hearthshell_translate",
         "hearthshell_translate_rules",
-        "hearthshell_url_policy"
+        "hearthshell_url_policy",
+        "proc_inspect_rules"
       ],
       "imports": [],
       "loc": 411,
@@ -5581,13 +5619,14 @@
         "hearthshell_local_context",
         "hearthshell_sandbox_worker",
         "hearthshell_translate_commands",
-        "hearthshell_translate_tools"
+        "hearthshell_translate_tools",
+        "proc_inspect"
       ],
       "imports": [
         "hearthshell_deobf_env",
         "hearthshell_translate_rules"
       ],
-      "loc": 1530,
+      "loc": 1623,
       "long_functions": [],
       "name": "hearthshell_python_ast",
       "path": "HearthAV/src/hearthshell/hearthshell_python_ast.py",
@@ -5599,7 +5638,8 @@
       "summary": "Deep multi-layer Python AST static unfolder and threat explainer for HearthShell (H6).",
       "tests": [
         "tests/hearthshell/test_hearthshell_mir_sclh_tldc.py",
-        "tests/hearthshell/test_hearthshell_polyglot.py"
+        "tests/hearthshell/test_hearthshell_polyglot.py",
+        "tests/monitoring/test_proc_inspect.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": false
@@ -6296,7 +6336,8 @@
       "ffi_mode": "typed",
       "has_typed_ffi": true,
       "imported_by": [
-        "behavior"
+        "behavior",
+        "proc_inspect"
       ],
       "imports": [
         "hearthprobe_binary",
@@ -6818,6 +6859,99 @@
         "tests/monitoring/test_downloads_mount.py",
         "tests/monitoring/test_mountpolicy.py",
         "tests/monitoring/test_preservation.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "proc_inspect": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "desktop_processes"
+      ],
+      "imports": [
+        "hearthprobe",
+        "hearthshell_python_ast",
+        "mem_inspector",
+        "proc_inspect_rules",
+        "proc_inspect_vocab"
+      ],
+      "loc": 767,
+      "long_functions": [],
+      "name": "proc_inspect",
+      "path": "HearthAV/src/monitoring/proc_inspect.py",
+      "public_classes": 2,
+      "public_functions": 4,
+      "rel": "src/monitoring/proc_inspect.py",
+      "runtime_paths": [
+        "/run/hearthd/control.sock"
+      ],
+      "so_targets": [],
+      "summary": "HearthProc v1: On-request, battery-optimized two-pass live process inspector.",
+      "tests": [
+        "tests/monitoring/test_proc_inspect.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "proc_inspect_rules": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "desktop_processes",
+        "proc_inspect",
+        "proc_inspect_vocab"
+      ],
+      "imports": [
+        "hearthshell_actionable",
+        "hearthshell_lex"
+      ],
+      "loc": 975,
+      "long_functions": [],
+      "name": "proc_inspect_rules",
+      "path": "HearthAV/src/monitoring/proc_inspect_rules.py",
+      "public_classes": 6,
+      "public_functions": 8,
+      "rel": "src/monitoring/proc_inspect_rules.py",
+      "runtime_paths": [
+        "/run/shm/"
+      ],
+      "so_targets": [],
+      "summary": "Pure Layer-1 rules, NLG, sanitizer, redactor & risk calibration for HearthProc v1.",
+      "tests": [
+        "tests/desktop_ui/test_desktop_processes.py",
+        "tests/monitoring/test_proc_inspect.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "proc_inspect_vocab": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "proc_inspect"
+      ],
+      "imports": [
+        "hearthshell_atlas",
+        "hearthshell_binary_explain",
+        "proc_inspect_rules"
+      ],
+      "loc": 619,
+      "long_functions": [],
+      "name": "proc_inspect_vocab",
+      "path": "HearthAV/src/monitoring/proc_inspect_vocab.py",
+      "public_classes": 1,
+      "public_functions": 5,
+      "rel": "src/monitoring/proc_inspect_vocab.py",
+      "runtime_paths": [
+        "/var/lib/dpkg/info",
+        "/var/lib/dpkg/status",
+        "/var/lib/pacman/local"
+      ],
+      "so_targets": [],
+      "summary": "Stratified 5-tier offline process vocabulary & mtime-cached local OS oracle.",
+      "tests": [
+        "tests/monitoring/test_proc_inspect.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": false
@@ -7910,6 +8044,11 @@
       "portable": "desktop_network.py",
       "setup": "desktop_network.py"
     },
+    "src/desktop_ui/desktop_processes.py": {
+      "desktop": "/usr/lib/hearthav/desktop_processes.py",
+      "portable": "desktop_processes.py",
+      "setup": "desktop_processes.py"
+    },
     "src/desktop_ui/desktop_review.py": {
       "desktop": "/usr/lib/hearthav/desktop_review.py",
       "portable": "desktop_review.py",
@@ -8300,6 +8439,21 @@
       "portable": "preservation.py",
       "rescue": "/usr/lib/hearthav-rescue/preservation.py",
       "setup": "preservation.py"
+    },
+    "src/monitoring/proc_inspect.py": {
+      "desktop": "/usr/lib/hearthav/proc_inspect.py",
+      "portable": "proc_inspect.py",
+      "setup": "proc_inspect.py"
+    },
+    "src/monitoring/proc_inspect_rules.py": {
+      "desktop": "/usr/lib/hearthav/proc_inspect_rules.py",
+      "portable": "proc_inspect_rules.py",
+      "setup": "proc_inspect_rules.py"
+    },
+    "src/monitoring/proc_inspect_vocab.py": {
+      "desktop": "/usr/lib/hearthav/proc_inspect_vocab.py",
+      "portable": "proc_inspect_vocab.py",
+      "setup": "proc_inspect_vocab.py"
     },
     "src/monitoring/response.py": {
       "desktop": "/usr/lib/hearthav/response.py",
@@ -9154,27 +9308,32 @@
         },
         {
           "kind": "deferred",
-          "line": 814,
-          "target": "src/audit_policy/audit_mcp.py"
+          "line": 769,
+          "target": "src/monitoring/proc_inspect.py"
         },
         {
           "kind": "deferred",
           "line": 819,
+          "target": "src/audit_policy/audit_mcp.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 824,
           "target": "src/audit_policy/preferences.py"
         },
         {
           "kind": "deferred",
-          "line": 853,
+          "line": 858,
           "target": "src/monitoring/monitor.py"
         },
         {
           "kind": "deferred",
-          "line": 857,
+          "line": 862,
           "target": "src/desktop_ui/desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 883,
+          "line": 888,
           "target": "src/monitoring/vault.py"
         }
       ],
@@ -9845,16 +10004,21 @@
         {
           "kind": "module",
           "line": 33,
+          "target": "src/desktop_ui/desktop_processes.py"
+        },
+        {
+          "kind": "module",
+          "line": 34,
           "target": "src/desktop_ui/desktop_settings.py"
         },
         {
           "kind": "deferred",
-          "line": 125,
+          "line": 128,
           "target": "src/desktop_ui/desktop_appearance.py"
         },
         {
           "kind": "deferred",
-          "line": 667,
+          "line": 673,
           "target": "src/monitoring/web_reputation.py"
         }
       ],
@@ -9934,6 +10098,32 @@
           "kind": "module",
           "line": 16,
           "target": "src/desktop_ui/desktop_widgets.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/desktop_ui/desktop_processes.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "src/desktop_ui/alloy.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "src/desktop_ui/desktop_widgets.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "src/monitoring/proc_inspect.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "src/monitoring/proc_inspect_rules.py"
         }
       ],
       "role": "runtime"
@@ -12028,6 +12218,74 @@
       ],
       "role": "runtime"
     },
+    "src/monitoring/proc_inspect.py": {
+      "owner": "monitoring_response",
+      "references": [
+        {
+          "kind": "module",
+          "line": 30,
+          "target": "src/scanning/hearthprobe.py"
+        },
+        {
+          "kind": "module",
+          "line": 31,
+          "target": "src/hearthshell/hearthshell_python_ast.py"
+        },
+        {
+          "kind": "module",
+          "line": 32,
+          "target": "src/monitoring/mem_inspector.py"
+        },
+        {
+          "kind": "module",
+          "line": 33,
+          "target": "src/monitoring/proc_inspect_rules.py"
+        },
+        {
+          "kind": "module",
+          "line": 46,
+          "target": "src/monitoring/proc_inspect_vocab.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/monitoring/proc_inspect_rules.py": {
+      "owner": "monitoring_response",
+      "references": [
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "src/hearthshell/hearthshell_actionable.py"
+        },
+        {
+          "kind": "module",
+          "line": 28,
+          "target": "src/hearthshell/hearthshell_lex.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/monitoring/proc_inspect_vocab.py": {
+      "owner": "monitoring_response",
+      "references": [
+        {
+          "kind": "module",
+          "line": 30,
+          "target": "src/hearthshell/hearthshell_atlas.py"
+        },
+        {
+          "kind": "module",
+          "line": 31,
+          "target": "src/hearthshell/hearthshell_binary_explain.py"
+        },
+        {
+          "kind": "module",
+          "line": 32,
+          "target": "src/monitoring/proc_inspect_rules.py"
+        }
+      ],
+      "role": "runtime"
+    },
     "src/monitoring/response.py": {
       "owner": "monitoring_response",
       "references": [
@@ -14032,6 +14290,17 @@
       ],
       "role": "test"
     },
+    "tests/desktop_ui/test_desktop_processes.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "src/monitoring/proc_inspect_rules.py"
+        }
+      ],
+      "role": "test"
+    },
     "tests/desktop_ui/test_desktop_status.py": {
       "owner": null,
       "references": [
@@ -15857,6 +16126,32 @@
           "kind": "module",
           "line": 19,
           "target": "src/monitoring/preservation.py"
+        }
+      ],
+      "role": "test"
+    },
+    "tests/monitoring/test_proc_inspect.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "src/hearthshell/hearthshell_python_ast.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "src/monitoring/proc_inspect.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "src/monitoring/proc_inspect_rules.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "src/monitoring/proc_inspect_vocab.py"
         }
       ],
       "role": "test"
@@ -18527,6 +18822,12 @@
       "target": "research/personalization"
     },
     {
+      "reason": "Reusable KVM VM lab packs Session 11 HearthProc v1 (On-Request Process Inspector) corpus & benchmarks into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "status": "allowlisted",
+      "target": "research/process_inspector_v1"
+    },
+    {
       "reason": "Reusable KVM VM lab packs Session 9 Quiet Shield v1 (Phase 1 Zero-Friction Asymmetric AI-APT Closure) corpus & benchmarks into ephemeral read-only guest workspaces.",
       "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
       "status": "allowlisted",
@@ -19824,6 +20125,7 @@
         "desktop_authority",
         "desktop_choices",
         "desktop_network",
+        "desktop_processes",
         "desktop_review",
         "desktop_settings",
         "desktop_status",
@@ -19920,6 +20222,9 @@
         "monitor",
         "mountpolicy",
         "preservation",
+        "proc_inspect",
+        "proc_inspect_rules",
+        "proc_inspect_vocab",
         "response",
         "resume",
         "trap_alerts",
