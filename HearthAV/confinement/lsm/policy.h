@@ -105,14 +105,36 @@ static __always_inline int is_quarantine_path(const struct policy *rule, const c
 }
 
 static __always_inline int is_hearth_state_secret(const char *h) {
-    return TREE(h, "quarantine") || TREE(h, "immune") ||
-        EXACT(h, "decoy-inodes.json") || EXACT(h, "decoy-inodes.key") ||
-        EXACT(h, "decoy-pred.sock") ||
-        EXACT(h, "deception.json") || EXACT(h, "deception.key") ||
-        EXACT(h, "status.json") ||
-        EXACT(h, "history.sqlite") || EXACT(h, "history.sqlite-wal") ||
-        EXACT(h, "history.sqlite-shm") ||
-        EXACT(h, "baseline-v1.key") || EXACT(h, "preferences.json");
+    switch (h[0]) {
+    case 'q':
+        return TREE(h, "quarantine");
+    case 'i':
+        return TREE(h, "immune") || EXACT(h, "immune.key");
+    case 'd':
+        return EXACT(h, "decoy-inodes.json") || EXACT(h, "decoy-inodes.key") ||
+            EXACT(h, "decoy-pred.sock") || EXACT(h, "deception.json") ||
+            EXACT(h, "deception.key") || EXACT(h, "deception.ack");
+    case 's':
+        return EXACT(h, "status.json") || EXACT(h, "startup.json");
+    case 'h':
+        return EXACT(h, "history.sqlite") || EXACT(h, "history.sqlite-wal") ||
+            EXACT(h, "history.sqlite-shm") || EXACT(h, "history.sqlite-journal");
+    case 'b':
+        return EXACT(h, "baseline-v1.key") || EXACT(h, "baseline-v1.json") ||
+            EXACT(h, "baseline-v1.mac");
+    case 'p':
+        return EXACT(h, "preferences.json");
+    case 'r':
+        return EXACT(h, "relay.json") || EXACT(h, "responder.json");
+    case 'm':
+        return EXACT(h, "monitor.lock");
+    case 'l':
+        return EXACT(h, "ledger.db");
+    case 't':
+        return EXACT(h, "thaw.gen");
+    default:
+        return 0;
+    }
 }
 
 static __always_inline int classify_access(const struct policy *rule, const char *path,

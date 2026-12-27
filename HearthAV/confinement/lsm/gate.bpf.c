@@ -300,6 +300,10 @@ static __always_inline int deny(__u32 scope) {
     return -EACCES;
 }
 
+#ifndef STATE_SECRET_COMPONENT
+#define STATE_SECRET_COMPONENT 0x103
+#endif
+
 // A link source has no vfsmount argument. Check every ancestor name,
 // conservatively including matching components outside the account home.
 // For overlong paths also require the walk to reach the task's root mount.
@@ -337,18 +341,37 @@ static long ancestry_step(__u32 idx, void *data) {
     }
     const __u32 *zone = bpf_map_lookup_elem(&names, &name);
     if (zone) {
-        if (st->op == LINK) {
-            st->result = *zone;
-            return 1;
-        }
-        if ((st->op == EXECUTE || st->op == READER_ALIAS) && *zone == DOWNLOADS) {
-            st->result = DOWNLOADS;
-            return 1;
-        }
-        if ((st->op == READ_OPEN || st->op == WRITE_OPEN) && *zone != DOWNLOADS &&
-            (st->op == WRITE_OPEN || (*zone != DOCUMENTS && *zone != STARTUP))) {
-            st->result = *zone;
-            return 1;
+        if (*zone == STATE_SECRET_COMPONENT) {
+            struct component pname = {};
+#ifdef HEARTH_GATE_TEST
+            struct dentry *par = d->d_parent;
+            const unsigned char *pdname = par ? par->d_name.name : NULL;
+#else
+            struct dentry *par = BPF_CORE_READ(d, d_parent);
+            const unsigned char *pdname = par ? BPF_CORE_READ(par, d_name.name) : NULL;
+#endif
+            if (par && par != d && pdname &&
+                bpf_probe_read_kernel_str(&pname, sizeof(pname), pdname) >= 1 &&
+                EXACT(pname.name, "state")) {
+                if (st->op == LINK || st->op == READ_OPEN || st->op == WRITE_OPEN) {
+                    st->result = STARTUP;
+                    return 1;
+                }
+            }
+        } else {
+            if (st->op == LINK) {
+                st->result = *zone;
+                return 1;
+            }
+            if ((st->op == EXECUTE || st->op == READER_ALIAS) && *zone == DOWNLOADS) {
+                st->result = DOWNLOADS;
+                return 1;
+            }
+            if ((st->op == READ_OPEN || st->op == WRITE_OPEN) && *zone != DOWNLOADS &&
+                (st->op == WRITE_OPEN || (*zone != DOCUMENTS && *zone != STARTUP))) {
+                st->result = *zone;
+                return 1;
+            }
         }
     }
 #ifdef HEARTH_GATE_TEST
@@ -614,18 +637,37 @@ static long cross_mount_step(__u32 idx, void *data) {
     }
     const __u32 *zone = bpf_map_lookup_elem(&names, &name);
     if (zone) {
-        if (st->op == LINK) {
-            st->result = *zone;
-            return 1;
-        }
-        if (st->op == EXECUTE && *zone == DOWNLOADS) {
-            st->result = DOWNLOADS;
-            return 1;
-        }
-        if (st->op != EXECUTE && *zone != DOWNLOADS &&
-            (st->op == WRITE_OPEN || (*zone != DOCUMENTS && *zone != STARTUP))) {
-            st->result = *zone;
-            return 1;
+        if (*zone == STATE_SECRET_COMPONENT) {
+            struct component pname = {};
+#ifdef HEARTH_GATE_TEST
+            struct dentry *par = d->d_parent;
+            const unsigned char *pdname = par ? par->d_name.name : NULL;
+#else
+            struct dentry *par = BPF_CORE_READ(d, d_parent);
+            const unsigned char *pdname = par ? BPF_CORE_READ(par, d_name.name) : NULL;
+#endif
+            if (par && par != d && pdname &&
+                bpf_probe_read_kernel_str(&pname, sizeof(pname), pdname) >= 1 &&
+                EXACT(pname.name, "state")) {
+                if (st->op == LINK || st->op == READ_OPEN || st->op == WRITE_OPEN) {
+                    st->result = STARTUP;
+                    return 1;
+                }
+            }
+        } else {
+            if (st->op == LINK) {
+                st->result = *zone;
+                return 1;
+            }
+            if (st->op == EXECUTE && *zone == DOWNLOADS) {
+                st->result = DOWNLOADS;
+                return 1;
+            }
+            if (st->op != EXECUTE && *zone != DOWNLOADS &&
+                (st->op == WRITE_OPEN || (*zone != DOCUMENTS && *zone != STARTUP))) {
+                st->result = *zone;
+                return 1;
+            }
         }
     }
     if (d == st->root_dentry && cur_mnt == st->root_mnt) {

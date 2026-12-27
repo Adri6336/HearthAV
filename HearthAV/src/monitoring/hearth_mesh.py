@@ -26,11 +26,15 @@ from __future__ import annotations
 from collections import OrderedDict, deque
 from dataclasses import dataclass, field
 import hashlib
+import json
 import math
 import os
 from pathlib import Path
+import pwd
 import re
+import socket
 import stat
+import struct
 import threading
 import time
 from typing import Any
@@ -1613,6 +1617,30 @@ def observation_from_alert(
             tactic=TAC_DEFENSE_EVASION, e_value=4.8, pid=pid, start_ns=start_ns, lineage_id=lineage_id, benign_role=role,
             cause_key=keyed_token_u64("mem", f"{rule_id}:{pid}:{now // 1_000_000_000}"),
         )
+    if rule_id in (
+        CUE_MEM_INSPECT,
+        CUE_PROBE_SCAN,
+        CUE_IMMUNE_PRE_SHADOW,
+        CUE_DECEPTION_ARM_LURE,
+    ):
+        cue_map = {
+            CUE_MEM_INSPECT: (PLANE_MEMORY, TAC_DEFENSE_EVASION),
+            CUE_PROBE_SCAN: (PLANE_STATIC, TAC_EXECUTION),
+            CUE_IMMUNE_PRE_SHADOW: (PLANE_IMMUNE, TAC_IMPACT),
+            CUE_DECEPTION_ARM_LURE: (PLANE_DECEPTION, TAC_CREDENTIAL),
+        }
+        plane, tactic = cue_map[rule_id]
+        return MeshObservation(
+            ts_ns=now,
+            plane=plane,
+            tactic=tactic,
+            e_value=3.2,
+            pid=pid,
+            start_ns=start_ns,
+            lineage_id=lineage_id,
+            benign_role=role,
+            cause_key=keyed_token_u64("cue", f"{rule_id}:{pid}:{now // 1_000_000_000}"),
+        )
     if rule_id.startswith("immune."):
         is_refresh = "refresh" in rule_id
         ev = 1.6 if is_refresh else (5.8 if ("frozen" in rule_id or "persist" in rule_id or "stasis" in rule_id) else 4.0)
@@ -1636,24 +1664,116 @@ def sync_learning_state(mesh: HearthMeshEngine | None, paused: bool) -> bool:
     return bool(paused or mesh.learning_frozen)
 
 
+_WALL_CUE_MAX_BYTES = 512
+_DESKTOP_CUES = frozenset({
+    CUE_MEM_INSPECT,
+    CUE_PROBE_SCAN,
+    CUE_IMMUNE_PRE_SHADOW,
+    CUE_DECEPTION_ARM_LURE,
+})
+
+
+def send_wall_cue_ipc(
+    cue: CueCommand,
+    *,
+    uid: int | None = None,
+    sock_path: Path | None = None,
+    verify_owner: bool = True,
+) -> bool:
+    """Send a bounded <=512B JSON wall cue over authenticated `/run/hearthd/uid-<uid>/wall-cues`."""
+    target_uid = os.getuid() if uid is None else int(uid)
+    path = Path(f"/run/hearthd/uid-{target_uid}/wall-cues") if sock_path is None else Path(sock_path)
+    expected_owner: int | None = None
+    if verify_owner:
+        try:
+            owner = pwd.getpwnam("hearthd").pw_uid
+            base = path.parent.parent
+            folder = path.parent
+            pstat = base.lstat()
+            fstat = folder.lstat()
+            sstat = path.lstat()
+            if (
+                not owner
+                or owner == target_uid
+                or not stat.S_ISDIR(pstat.st_mode)
+                or pstat.st_uid != owner
+                or (pstat.st_mode & 0o022)
+                or not stat.S_ISDIR(fstat.st_mode)
+                or fstat.st_uid != owner
+                or not stat.S_ISSOCK(sstat.st_mode)
+                or sstat.st_uid != owner
+            ):
+                return False
+            expected_owner = owner
+        except (KeyError, OSError):
+            return False
+    elif not path.exists():
+        return False
+
+    lineage_val = getattr(cue, "lineage_token", getattr(cue, "target_lineage", 0))
+    ioc_val = getattr(cue, "target_ioc", getattr(cue, "target_peer", 0))
+    ttl_val = getattr(cue, "ttl_seconds", 120 if cue.cue_kind == CUE_WALL_WATCH_IOC else 60)
+    try:
+        frame = json.dumps(
+            {
+                "kind": str(cue.cue_kind)[:48],
+                "pid": max(0, int(getattr(cue, "target_pid", 0) or 0)),
+                "lineage": max(0, int(lineage_val or 0)),
+                "ioc": max(0, int(ioc_val or 0)),
+                "ttl_s": max(1, min(300, int(ttl_val or 60))),
+            },
+            separators=(",", ":"),
+        ).encode("ascii")
+    except (TypeError, ValueError, UnicodeEncodeError):
+        return False
+    if len(frame) > _WALL_CUE_MAX_BYTES:
+        return False
+    try:
+        sock_type = socket.SOCK_SEQPACKET | getattr(socket, "SOCK_NONBLOCK", 0) | getattr(socket, "SOCK_CLOEXEC", 0)
+        with socket.socket(socket.AF_UNIX, sock_type) as client:
+            client.setblocking(False)
+            client.connect(str(path))
+            if expected_owner is not None:
+                raw_cred = client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+                _, peer_uid_val, _ = struct.unpack("3i", raw_cred)
+                if peer_uid_val != expected_owner:
+                    return False
+            flags = getattr(socket, "MSG_DONTWAIT", 0) | getattr(socket, "MSG_NOSIGNAL", 0)
+            return client.send(frame, flags) == len(frame)
+    except OSError:
+        return False
+
+
 def configure_monitor_mesh(
-    mesh: HearthMeshEngine | None,
+    mesh: HearthMeshEngine | Any | None,
     settings: dict[str, Any] | None,
     *,
     verifier: bool = False,
     economy: bool = False,
-) -> None:
-    """Sync live HearthMesh mode and battery/AC power profile with monitor preferences."""
-    if mesh is None:
-        return
+    monitor: Any = None,
+) -> Any:
+    """Sync live HearthMesh mode, battery/AC power profile, and default authenticated wall_cue_sink."""
+    target_monitor = monitor
+    engine = mesh
+    if mesh is not None and not isinstance(mesh, HearthMeshEngine) and hasattr(mesh, "mesh"):
+        target_monitor = mesh
+        engine = getattr(mesh, "mesh", None)
+    if target_monitor is not None and getattr(target_monitor, "wall_cue_sink", None) is None:
+        try:
+            target_monitor.wall_cue_sink = send_wall_cue_ipc
+        except (AttributeError, TypeError):
+            pass
+    if engine is None:
+        return send_wall_cue_ipc
     _ = verifier
     if settings is None or (isinstance(settings, dict) and str(settings.get("mesh_mode", "")).lower() == "shadow"):
         mode = "shadow"
     else:
         sens = str(settings.get("sensitivity", "") if isinstance(settings, dict) else "").lower()
         mode = "strict" if sens in ("sensitive", "high") else "adaptive"
-    mesh.set_mode(mode)
-    mesh.set_power("battery" if economy else detect_mesh_power_profile())
+    engine.set_mode(mode)
+    engine.set_power("battery" if economy else detect_mesh_power_profile())
+    return send_wall_cue_ipc
 
 
 def _path_is_writable_mount(path: Path, *, statvfs_fn: Any = os.statvfs) -> bool:
@@ -1661,6 +1781,14 @@ def _path_is_writable_mount(path: Path, *, statvfs_fn: Any = os.statvfs) -> bool
     probe = path
     while not probe.exists() and probe.parent != probe:
         probe = probe.parent
+    try:
+        lst = probe.lstat()
+    except OSError:
+        return False
+    if stat.S_ISLNK(lst.st_mode):
+        return False
+    if stat.S_ISREG(lst.st_mode) and lst.st_nlink != 1:
+        return False
     try:
         st = statvfs_fn(str(probe))
     except OSError:
@@ -1676,7 +1804,7 @@ def scoped_heal_writable(
     *,
     statvfs_fn: Any = os.statvfs,
 ) -> bool:
-    """True when immune state and >=1 scoped heal target are writable even if home_root is ST_RDONLY."""
+    """True when immune state and >=1 scoped heal target are genuinely healable even if home_root is ST_RDONLY."""
     state_candidates = [p for p in (
         state_dir,
         home_root / ".local/state/hearthav",
@@ -1687,6 +1815,8 @@ def scoped_heal_writable(
     heal_targets = (
         home_root / ".config/autostart",
         home_root / ".config/systemd/user",
+        home_root / ".config/fish",
+        home_root / ".ssh",
         home_root / "Documents",
         home_root / ".bashrc",
     )
@@ -1703,6 +1833,34 @@ def strip_volatile_status(status_key: dict[str, Any]) -> dict[str, Any]:
             if k not in ("total_events", "fastpath_skipped", "cues_emitted", "coalesced_wake_bursts", "cues_clamped")
         }
     return status_key
+
+
+def _execute_desktop_cue(monitor: Any, cue_kind: str, target_pid: int) -> None:
+    """Execute one surgical desktop cue action on the live monitor."""
+    if cue_kind == CUE_MEM_INSPECT and target_pid > 1:
+        procs = getattr(monitor, "processes", None)
+        if procs is not None and hasattr(procs, "cue_pid"):
+            procs.cue_pid(target_pid)
+    elif cue_kind == CUE_PROBE_SCAN and target_pid > 1:
+        tasks = getattr(monitor, "tasks", None)
+        if tasks is not None and hasattr(tasks, "submit"):
+            proc_exe = _read_proc_exe(target_pid)
+            if proc_exe and os.path.isfile(proc_exe):
+                try:
+                    tasks.submit(Path(proc_exe))
+                except (OSError, ValueError, RuntimeError):
+                    pass
+    elif cue_kind == CUE_IMMUNE_PRE_SHADOW:
+        if hasattr(monitor, "_preserve_bulk_dir_clean"):
+            for bdir in getattr(monitor, "bulk", ())[:2]:
+                monitor._preserve_bulk_dir_clean(bdir)
+    elif cue_kind == CUE_DECEPTION_ARM_LURE:
+        decep = getattr(monitor, "deception", None)
+        if decep is not None and hasattr(decep, "poll"):
+            try:
+                decep.poll(time.monotonic())
+            except (OSError, ValueError, RuntimeError):
+                pass
 
 
 def dispatch_monitor_signal(
@@ -1738,6 +1896,10 @@ def dispatch_monitor_signal(
     obs = observation_from_alert(rule_id, str(reason or ""), pid=trusted_pid, exe=exe_str)
     if obs is None:
         return None
+    executed: set[tuple[str, int]] = set()
+    if rule_id in _DESKTOP_CUES:
+        _execute_desktop_cue(monitor, rule_id, obs.pid)
+        executed.add((rule_id, obs.pid))
     verdict = mesh.ingest(obs)
     should_freeze = obs.telemetry_loss or (obs.hard_invariant and obs.plane == PLANE_INTEGRITY) or any(
         c.cue_kind == CUE_FREEZE_LEARNERS for c in verdict.cues
@@ -1745,30 +1907,11 @@ def dispatch_monitor_signal(
     if should_freeze and hasattr(monitor, "lost_evidence"):
         monitor.lost_evidence()
     for cue in verdict.cues:
-        if cue.cue_kind == CUE_MEM_INSPECT and cue.target_pid > 1:
-            procs = getattr(monitor, "processes", None)
-            if procs is not None and hasattr(procs, "cue_pid"):
-                procs.cue_pid(cue.target_pid)
-        elif cue.cue_kind == CUE_PROBE_SCAN and cue.target_pid > 1:
-            tasks = getattr(monitor, "tasks", None)
-            if tasks is not None and hasattr(tasks, "submit"):
-                proc_exe = _read_proc_exe(cue.target_pid)
-                if proc_exe and os.path.isfile(proc_exe):
-                    try:
-                        tasks.submit(Path(proc_exe))
-                    except (OSError, ValueError, RuntimeError):
-                        pass
-        elif cue.cue_kind == CUE_IMMUNE_PRE_SHADOW:
-            if hasattr(monitor, "_preserve_bulk_dir_clean"):
-                for bdir in getattr(monitor, "bulk", ())[:2]:
-                    monitor._preserve_bulk_dir_clean(bdir)
-        elif cue.cue_kind == CUE_DECEPTION_ARM_LURE:
-            decep = getattr(monitor, "deception", None)
-            if decep is not None and hasattr(decep, "poll"):
-                try:
-                    decep.poll(time.monotonic())
-                except (OSError, ValueError, RuntimeError):
-                    pass
+        if cue.cue_kind in _DESKTOP_CUES:
+            ckey = (cue.cue_kind, cue.target_pid)
+            if ckey not in executed:
+                _execute_desktop_cue(monitor, cue.cue_kind, cue.target_pid)
+                executed.add(ckey)
         elif cue.cue_kind in (CUE_WALL_EGRESS_SCRUTINY, CUE_WALL_EGRESS_HOLD, CUE_WALL_WATCH_IOC):
             wall_cues = getattr(monitor, "_wall_cues", None)
             if wall_cues is None:
@@ -1822,6 +1965,7 @@ __all__ = [
     "parse_proc_start",
     "observation_from_alert",
     "sync_learning_state",
+    "send_wall_cue_ipc",
     "configure_monitor_mesh",
     "scoped_heal_writable",
     "strip_volatile_status",

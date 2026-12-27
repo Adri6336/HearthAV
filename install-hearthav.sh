@@ -4076,10 +4076,15 @@ if ! cache_bundle >>"$LOG_FILE" 2>&1; then
 fi
 seal_desktop_generation >>"$LOG_FILE" 2>&1 || post_install_warning "Could not seal desktop runtime manifest and generation receipt."
 if [[ $CORE_BUILT -eq 1 && $WANT_SYSCTL -eq 1 && -f "$HEARTH_DIR/system/90-hearthav-quiet-shield.conf" && -d /etc/sysctl.d ]]; then
-    if [[ ! -f /etc/sysctl.d/90-hearthav-quiet-shield.conf ]]; then
+    if [[ ! -e /etc/sysctl.d/90-hearthav-quiet-shield.conf ]] || (
+        [[ -f /etc/sysctl.d/90-hearthav-quiet-shield.conf && ! -L /etc/sysctl.d/90-hearthav-quiet-shield.conf ]] &&
+        grep -qE '^# (Managed by HearthAV Quiet Shield|HearthAV Quiet Shield \(Phase 1\))' /etc/sysctl.d/90-hearthav-quiet-shield.conf 2>/dev/null
+    ); then
         run_priv /bin/bash -c '
             src=$1 dst=/etc/sysctl.d/90-hearthav-quiet-shield.conf
             [ -f "$src" ] && [ ! -L "$src" ] && [ -d /etc/sysctl.d ] && [ ! -L /etc/sysctl.d ] || exit 1
+            [ ! -L "$dst" ] || exit 1
+            if [ -f "$dst" ] && cmp -s -- "$src" "$dst"; then exit 0; fi
             install -o 0 -g 0 -m 0644 -- "$src" "$dst" || exit 1
             if command -v sysctl >/dev/null 2>&1; then
                 sysctl -p "$dst" >/dev/null 2>&1 || true

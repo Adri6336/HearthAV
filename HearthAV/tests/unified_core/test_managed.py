@@ -154,7 +154,7 @@ class Rosters(unittest.TestCase):
     def test_all_interactive_accounts_and_limits(self):
         self.assertEqual(guard.desktop_accounts(USERS), ACCOUNTS)
         for row in ("alex:x:1200:0::/home/alex:/bin/sh", "ali:x:1000:0::/home/ali:/bin/sh",
-                    "low:x:501:0::/home/low:/bin/sh", "hi:x:60000:0::/home/hi:/bin/sh",
+                    "low:x:501:0::/home/low:/bin/sh", "hi:x:65534:0::/home/hi:/bin/sh",
                     "ali:x:2010:0::/mnt/ali:/bin/bash", "invalid"):
             with self.assertRaises(ValueError):
                 guard.desktop_accounts(USERS+row)

@@ -1406,7 +1406,7 @@ class Monitor:
         self.burst.threshold = p["burst_count"]
         self.startup.developer = p["developer_watch"] and self.startup.roots == bh.STARTUP
         if self.deception is not None: self.deception.set_sensitivity(p["sensitivity"])
-        hearth_mesh.configure_monitor_mesh(self.mesh, p, verifier=bool(self.verifier), economy=bool(self.power["economy"]))
+        self.wall_cue_sink = getattr(self, "wall_cue_sink", None) or hearth_mesh.configure_monitor_mesh(self.mesh, p, verifier=bool(self.verifier), economy=bool(self.power["economy"]))
         self._sync_immune()
         if self.watch_profile:
             if guard.LSM:

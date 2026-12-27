@@ -349,9 +349,11 @@ class Correlation(unittest.TestCase):
                                 event("connect", 102 + c.PROCESS_IDLE, "tcp")))
 
     def test_invalid_records_rejected_before_state_changes(self):
-        for uid in (0, 999, 60000, -1, True, 1000.0):
+        for uid in (0, 999, 65534, 65535, -1, True, 1000.0):
             with self.assertRaises(ValueError):
                 c.Correlator(uid)
+        for uid in (1000, 60513, 65533):
+            self.assertEqual(c.Correlator(uid).uid, uid)
         bad = [[], None, {}, dict(v=1, kind="loss", ts=101, uid=1000, count=-1),
                dict(NETWORK, external=1), dict(SECRET, path="private"), dict(PACKAGE, kind=[])]
         for key, value in (("uid", 1001), ("v", True), ("pid", 0), ("ppid", -1), ("start", 0),

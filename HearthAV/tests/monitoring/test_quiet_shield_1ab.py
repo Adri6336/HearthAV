@@ -547,8 +547,53 @@ class Workstream1BImmuneAndServiceTests(unittest.TestCase):
             "-/home/%i/.zshrc",
             "-/home/%i/.bash_profile",
             "-/home/%i/Documents",
+            "-/home/%i/.ssh",
+            "-/home/%i/.local/share",
+            "-/home/%i/.config/fish",
+            "-/home/%i/.local/lib",
+            "-/home/%i/.gitconfig",
+            "-/home/%i/.mcp.json",
+            "-/home/%i/.claude",
+            "-/home/%i/.cursor",
+            "-/home/%i/.bash_login",
+            "-/home/%i/.zshenv",
+            "-/home/%i/.zprofile",
         ):
             self.assertIn(expected, rw)
+
+    def test_firefox_microvm_canary_is_randomized_rfc4122_v4(self):
+        c1 = hs_det.create_honey_canaries()
+        c2 = hs_det.create_honey_canaries()
+        l1 = json.loads(c1.guest_files()[c1.paths[3]])["logins"][0]
+        l2 = json.loads(c2.guest_files()[c2.paths[3]])["logins"][0]
+        self.assertNotEqual(l1["hostname"], "https://git.internal.local")
+        self.assertNotEqual(l1["hostname"], l2["hostname"])
+        self.assertNotEqual(l1["guid"], l2["guid"])
+        self.assertFalse(l1["guid"].endswith("-4b8e-91c2-a7d0-0f1e2d3c4b5a}"))
+        self.assertTrue(3 <= l1["timesUsed"] <= 42)
+        self.assertTrue(3 <= l2["timesUsed"] <= 42)
+
+    def test_rc04_ttl_cap_and_isolated_peer_check(self):
+        import hashlib as _hl
+        import hmac as _hm
+        key = b"\x66" * 32
+        bid = hi_ipc.read_boot_id() or "boot-test"
+        claims = {
+            "v": 1, "boot_id": bid, "incident_id": "inc-over", "false_positive": True,
+            "nonce": "f" * 32, "exp_boot_ns": hi_ipc._boottime_ns() + 99_999 * 1_000_000_000,
+        }
+        over_tok = {
+            **claims,
+            "mac": _hm.new(key, hi_ipc.canonical_json(claims).encode("ascii"), _hl.sha256).hexdigest(),
+        }
+        self.assertFalse(hi_ipc.verify_thaw_token(key, over_tok, "inc-over", True, boot_id=bid))
+        # Non-isolated python3 invocation (no -I) must be rejected.
+        self.assertFalse(
+            hi_ipc.is_verified_control_peer(
+                exe_override="/usr/bin/python3",
+                cmdline_override=["/usr/bin/python3", "/usr/lib/hearthav/hearthav", "immune", "thaw", "x"],
+            )
+        )
 
 
 if __name__ == "__main__":

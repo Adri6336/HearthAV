@@ -52,7 +52,7 @@ def trusted(path, *, executable=False):
 def account():
     uid = os.getuid()
     gid = os.getgid()
-    require(1000 <= uid < 60000 and os.getresuid() == (uid,)*3 and
+    require(1000 <= uid < 65534 and os.getresuid() == (uid,)*3 and
             gid != 0 and os.getresgid() == (gid,)*3,
             "ordinary user required")
     status = Path("/proc/self/status").read_text(encoding="ascii", errors="replace")

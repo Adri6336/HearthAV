@@ -535,16 +535,17 @@ def protection_plan(options, args):
     can_immune = platform.machine() in ("x86_64", "aarch64", "ppc64le", "riscv64")
     manual = getattr(args, "scanner_only", False) or getattr(args, "no_autostart", False)
 
-    def choice(flag, previous):
+    qs = getattr(args, "quiet_shield", False)
+    def choice(flag, previous, fresh=None):
         value = getattr(args, flag, None)
         if value is not None:
             return value
         if manual:
             return False
-        return previous if saved else options.watch
+        return previous if saved else (options.watch if fresh is None else fresh)
 
-    enhanced = choice("enhanced", False if getattr(args, "quiet_shield", False) else all(current[key] == v for key, v in preferences.ENHANCED.items()))
-    immune_heal = can_immune and choice("immune_heal", True if getattr(args, "quiet_shield", False) else current["immune_heal"])
+    enhanced = choice("enhanced", all(current[key] == v for key, v in preferences.ENHANCED.items()), False if qs else None)
+    immune_heal = can_immune and choice("immune_heal", current["immune_heal"], True if qs else None)
     return Protection(current, root, enhanced, can_inspect and choice("inspector", current["bash_inspector"]),
                       bool(root and choice("auto_quarantine", current["auto_quarantine"])),
                       bool(root and choice("pause_process", current["pause_process"])),
@@ -1730,7 +1731,7 @@ def main(guide, args):
             if mode != "off" and not options.unified:
                 raise ValueError("HearthWall and HearthGate need the unified core. Choose --unified.")
             setattr(options, key, mode)
-    setup_plan.apply_quiet_shield_args(options, args, available=available, wall_options_fn=wall_options, gate_eligible_fn=gate_dir_eligible)
+    setup_plan.apply_quiet_shield_args(options, args, available=available, wall_options_fn=wall_options, gate_eligible_fn=gate_dir_eligible, installed=installed)
     if getattr(args, "autostart", False):
         options.watch = kind != "steam"
     if getattr(args, "no_autostart", False):
