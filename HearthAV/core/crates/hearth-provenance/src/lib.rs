@@ -6,9 +6,17 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
 
+pub mod apt_anchor;
 pub mod dpkg;
 pub mod elf;
 pub mod md5;
+
+pub use apt_anchor::{
+    bounded_gzip_decompress, extract_deb_md5sums, parse_openpgp_keyring, parse_packages_stanzas,
+    parse_release_sha256_entries, verify_apt_anchor_dir, verify_cleartext_signed_message,
+    verify_detached_signature, verify_signed_v_pkg_manifest, AnchorFileRecord, AptAnchorError,
+    AptPackageRecord, OpenPgpKeyring, OpenPgpPublicKey, ReleaseFileHash, VerifiedAptAnchor,
+};
 
 pub use dpkg::{
     DpkgLookup, DpkgOracle, ProvenanceError, ProvenanceReport, ProvenanceVerdict, RiskLevel,

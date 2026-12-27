@@ -2358,21 +2358,21 @@
     "abi_static_asserts": 37,
     "bpf_hooks": 116,
     "python_docstrings": {
-      "mod_doc": 154,
-      "mod_total": 154,
-      "pub_cls_doc": 89,
-      "pub_cls_total": 197,
-      "pub_fn_doc": 699,
-      "pub_fn_total": 1942
+      "mod_doc": 155,
+      "mod_total": 155,
+      "pub_cls_doc": 93,
+      "pub_cls_total": 201,
+      "pub_fn_doc": 710,
+      "pub_fn_total": 1955
     },
-    "python_modules": 154,
-    "python_tests": 137,
+    "python_modules": 155,
+    "python_tests": 138,
     "rust_docstrings": {
-      "pub_doc": 951,
-      "pub_total": 1904,
-      "rs_files": 199,
-      "rs_loc": 129142,
-      "rs_mod_doc": 179
+      "pub_doc": 1055,
+      "pub_total": 2059,
+      "rs_files": 207,
+      "rs_loc": 138256,
+      "rs_mod_doc": 187
     },
     "rust_members": 24,
     "subsystems": 10,
@@ -2380,7 +2380,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 481,
+    "root_import_pairs": 482,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -3081,21 +3081,25 @@
       "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [],
-      "imports": [],
-      "loc": 1313,
+      "imports": [
+        "tpm2_lsk"
+      ],
+      "loc": 1420,
       "long_functions": [],
       "name": "crossview_snap",
       "path": "HearthAV/src/offline_rescue/crossview_snap.py",
       "public_classes": 0,
-      "public_functions": 17,
+      "public_functions": 18,
       "rel": "src/offline_rescue/crossview_snap.py",
       "runtime_paths": [
+        "/var/lib/dpkg/",
         "/var/lib/systemd/random-seed"
       ],
       "so_targets": [],
       "summary": "HearthAV Live-to-Offline Cross-View Snapshot Bridge (`hearthboot-live-snap-v1`).",
       "tests": [
-        "tests/offline_rescue/test_crossview_snap.py"
+        "tests/offline_rescue/test_crossview_snap.py",
+        "tests/offline_rescue/test_tpm2_lsk.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": false
@@ -7474,6 +7478,29 @@
       "uses_ctypes": false,
       "uses_subprocess": true
     },
+    "tpm2_lsk": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "crossview_snap"
+      ],
+      "imports": [],
+      "loc": 389,
+      "long_functions": [],
+      "name": "tpm2_lsk",
+      "path": "HearthAV/src/offline_rescue/tpm2_lsk.py",
+      "public_classes": 4,
+      "public_functions": 12,
+      "rel": "src/offline_rescue/tpm2_lsk.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Pure-stdlib TPM 2.0 Live Snapshot Key (LSK) wire-protocol client for HearthAV.",
+      "tests": [
+        "tests/offline_rescue/test_tpm2_lsk.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
     "trap_alerts": {
       "ffi_mode": "none",
       "has_typed_ffi": false,
@@ -8177,6 +8204,13 @@
     },
     "src/offline_rescue/rescue_iso.py": {
       "setup": "rescue_iso.py"
+    },
+    "src/offline_rescue/tpm2_lsk.py": {
+      "desktop": "/usr/lib/hearthav/tpm2_lsk.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/tpm2_lsk.py",
+      "portable": "tpm2_lsk.py",
+      "rescue": "/usr/lib/hearthav-rescue/tpm2_lsk.py",
+      "setup": "tpm2_lsk.py"
     },
     "src/scanning/freshclam_status.py": {
       "setup": "freshclam_status.py"
@@ -11921,7 +11955,13 @@
     },
     "src/offline_rescue/crossview_snap.py": {
       "owner": "offline_boot_rescue",
-      "references": [],
+      "references": [
+        {
+          "kind": "module",
+          "line": 38,
+          "target": "src/offline_rescue/tpm2_lsk.py"
+        }
+      ],
       "role": "other"
     },
     "src/offline_rescue/offline.py": {
@@ -11946,6 +11986,11 @@
       "role": "runtime"
     },
     "src/offline_rescue/rescue_iso.py": {
+      "owner": "offline_boot_rescue",
+      "references": [],
+      "role": "runtime"
+    },
+    "src/offline_rescue/tpm2_lsk.py": {
       "owner": "offline_boot_rescue",
       "references": [],
       "role": "runtime"
@@ -16024,6 +16069,22 @@
       ],
       "role": "test"
     },
+    "tests/offline_rescue/test_tpm2_lsk.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "src/offline_rescue/crossview_snap.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "src/offline_rescue/tpm2_lsk.py"
+        }
+      ],
+      "role": "test"
+    },
     "tests/scanning/__init__.py": {
       "owner": null,
       "references": [],
@@ -18352,7 +18413,7 @@
           "path": "HearthAV/core/crates/hearth-crossview/examples/crossview_cli.rs"
         },
         {
-          "loc": 936,
+          "loc": 1080,
           "path": "HearthAV/core/crates/hearth-crossview/src/lib.rs"
         },
         {
@@ -18380,16 +18441,16 @@
           "path": "HearthAV/core/crates/hearth-crossview/src/snapshot.rs"
         },
         {
-          "loc": 1384,
+          "loc": 1616,
           "path": "HearthAV/core/crates/hearth-crossview/src/triangulate.rs"
         },
         {
-          "loc": 373,
+          "loc": 374,
           "path": "HearthAV/core/crates/hearth-crossview/src/types.rs"
         }
       ],
       "kind": "crate",
-      "loc": 8382,
+      "loc": 8759,
       "name": "hearth-crossview",
       "path": "HearthAV/core/crates/hearth-crossview",
       "summary": "`hearth-crossview` \u2014 Production `#![forbid(unsafe_code)]` HearthBoot Cross-View Truth"
@@ -18928,6 +18989,10 @@
       "deps": [],
       "files": [
         {
+          "loc": 1791,
+          "path": "HearthAV/core/crates/hearth-provenance/src/apt_anchor.rs"
+        },
+        {
           "loc": 1270,
           "path": "HearthAV/core/crates/hearth-provenance/src/dpkg/mod.rs"
         },
@@ -18944,7 +19009,7 @@
           "path": "HearthAV/core/crates/hearth-provenance/src/elf.rs"
         },
         {
-          "loc": 25,
+          "loc": 33,
           "path": "HearthAV/core/crates/hearth-provenance/src/lib.rs"
         },
         {
@@ -18953,7 +19018,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 4348,
+      "loc": 6147,
       "name": "hearth-provenance",
       "path": "HearthAV/core/crates/hearth-provenance",
       "summary": "`hearth-provenance` \u2014 Offline `dpkg` provenance oracle and bounds-checked ELF provenance note inspector."
@@ -18974,6 +19039,10 @@
           "path": "HearthAV/core/crates/hearth-rawfs/src/bootcfg.rs"
         },
         {
+          "loc": 1124,
+          "path": "HearthAV/core/crates/hearth-rawfs/src/btrfs.rs"
+        },
+        {
           "loc": 741,
           "path": "HearthAV/core/crates/hearth-rawfs/src/ext4/forensics.rs"
         },
@@ -18990,12 +19059,16 @@
           "path": "HearthAV/core/crates/hearth-rawfs/src/fat32.rs"
         },
         {
-          "loc": 1509,
+          "loc": 1528,
           "path": "HearthAV/core/crates/hearth-rawfs/src/gpt.rs"
         },
         {
-          "loc": 471,
+          "loc": 535,
           "path": "HearthAV/core/crates/hearth-rawfs/src/lib.rs"
+        },
+        {
+          "loc": 752,
+          "path": "HearthAV/core/crates/hearth-rawfs/src/luks.rs"
         },
         {
           "loc": 329,
@@ -19006,12 +19079,16 @@
           "path": "HearthAV/core/crates/hearth-rawfs/src/pe32.rs"
         },
         {
-          "loc": 631,
+          "loc": 692,
           "path": "HearthAV/core/crates/hearth-rawfs/src/reader.rs"
         },
         {
-          "loc": 717,
+          "loc": 740,
           "path": "HearthAV/core/crates/hearth-rawfs/src/types.rs"
+        },
+        {
+          "loc": 1141,
+          "path": "HearthAV/core/crates/hearth-rawfs/src/xfs.rs"
         },
         {
           "loc": 804,
@@ -19019,7 +19096,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 10825,
+      "loc": 14009,
       "name": "hearth-rawfs",
       "path": "HearthAV/core/crates/hearth-rawfs",
       "summary": "`hearth-rawfs` \u2014 HearthBoot Production Zero-Unsafe, Zero-Mount, Read-Only Raw-Disk &"
@@ -19078,11 +19155,27 @@
           "path": "HearthAV/core/crates/hearth-tpm-attest/examples/tpm_attest_cli.rs"
         },
         {
-          "loc": 945,
-          "path": "HearthAV/core/crates/hearth-tpm-attest/src/hw.rs"
+          "loc": 629,
+          "path": "HearthAV/core/crates/hearth-tpm-attest/src/hw/attest.rs"
         },
         {
-          "loc": 568,
+          "loc": 1032,
+          "path": "HearthAV/core/crates/hearth-tpm-attest/src/hw/commands.rs"
+        },
+        {
+          "loc": 513,
+          "path": "HearthAV/core/crates/hearth-tpm-attest/src/hw/mod.rs"
+        },
+        {
+          "loc": 720,
+          "path": "HearthAV/core/crates/hearth-tpm-attest/src/hw/session.rs"
+        },
+        {
+          "loc": 1407,
+          "path": "HearthAV/core/crates/hearth-tpm-attest/src/hw/tests.rs"
+        },
+        {
+          "loc": 571,
           "path": "HearthAV/core/crates/hearth-tpm-attest/src/lib.rs"
         },
         {
@@ -19111,7 +19204,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 7745,
+      "loc": 11104,
       "name": "hearth-tpm-attest",
       "path": "HearthAV/core/crates/hearth-tpm-attest",
       "summary": "HearthBoot Pillar A (`H1`): Zero-Unsafe Measured-Boot TPM 2.0 Policy Engine,"
@@ -19255,15 +19348,15 @@
       ],
       "files": [
         {
-          "loc": 383,
+          "loc": 653,
           "path": "HearthAV/core/bins/hearthboot-guardian/src/lib.rs"
         },
         {
-          "loc": 223,
+          "loc": 239,
           "path": "HearthAV/core/bins/hearthboot-guardian/src/main.rs"
         },
         {
-          "loc": 438,
+          "loc": 471,
           "path": "HearthAV/core/bins/hearthboot-guardian/src/stage0.rs"
         },
         {
@@ -19275,7 +19368,7 @@
           "path": "HearthAV/core/bins/hearthboot-guardian/src/stage2.rs"
         },
         {
-          "loc": 261,
+          "loc": 337,
           "path": "HearthAV/core/bins/hearthboot-guardian/src/stage3.rs"
         },
         {
@@ -19288,7 +19381,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 4627,
+      "loc": 5022,
       "name": "hearthboot-guardian",
       "path": "HearthAV/core/bins/hearthboot-guardian",
       "summary": "CLI entrypoint for `hearthboot-guardian`."
@@ -19764,7 +19857,8 @@
         "offline",
         "offline_report",
         "recovery",
-        "rescue_iso"
+        "rescue_iso",
+        "tpm2_lsk"
       ],
       "rust_bins": [
         "hearthboot-guardian"

@@ -195,6 +195,27 @@ pub fn read_u32_be(buf: &[u8], off: usize) -> Option<u32> {
     Some(u32::from_be_bytes(arr))
 }
 
+#[must_use]
+pub fn read_i32_be(buf: &[u8], off: usize) -> Option<i32> {
+    let end = off.checked_add(4)?;
+    let arr: [u8; 4] = buf.get(off..end)?.try_into().ok()?;
+    Some(i32::from_be_bytes(arr))
+}
+
+#[must_use]
+pub fn read_u64_be(buf: &[u8], off: usize) -> Option<u64> {
+    let end = off.checked_add(8)?;
+    let arr: [u8; 8] = buf.get(off..end)?.try_into().ok()?;
+    Some(u64::from_be_bytes(arr))
+}
+
+#[must_use]
+pub fn read_i64_be(buf: &[u8], off: usize) -> Option<i64> {
+    let end = off.checked_add(8)?;
+    let arr: [u8; 8] = buf.get(off..end)?.try_into().ok()?;
+    Some(i64::from_be_bytes(arr))
+}
+
 // =============================================================================
 // Cycle-Proof Visited BitSet (Hybrid Dense BitSet + Sparse HashSet Fallback)
 // =============================================================================
@@ -265,6 +286,46 @@ impl VisitedBitSet {
 #[must_use]
 pub fn crc32(data: &[u8]) -> u32 {
     crc32fast::hash(data)
+}
+
+/// Update a running raw Castagnoli CRC-32C state (uninverted, polynomial `0x82F6_3B78`).
+#[must_use]
+pub fn crc32c_update(mut crc: u32, data: &[u8]) -> u32 {
+    for &b in data {
+        crc ^= u32::from(b);
+        for _ in 0..8 {
+            if (crc & 1) != 0 {
+                crc = (crc >> 1) ^ 0x82F6_3B78;
+            } else {
+                crc >>= 1;
+            }
+        }
+    }
+    crc
+}
+
+/// Compute Castagnoli CRC-32C (RFC 3720 / iSCSI / Btrfs / XFS, check `"123456789"` -> `0xE306_9283`).
+#[must_use]
+pub fn crc32c(data: &[u8]) -> u32 {
+    !crc32c_update(0xFFFF_FFFF, data)
+}
+
+/// Compute Castagnoli CRC-32C over `data` treating `[field_off..field_off + field_len]` as zero bytes.
+#[must_use]
+pub fn crc32c_with_zeroed_field(data: &[u8], field_off: usize, field_len: usize) -> u32 {
+    let start = field_off.min(data.len());
+    let end = field_off.saturating_add(field_len).min(data.len());
+    let mut state = 0xFFFF_FFFFu32;
+    if let Some(head) = data.get(..start) {
+        state = crc32c_update(state, head);
+    }
+    for _ in start..end {
+        state = crc32c_update(state, &[0u8]);
+    }
+    if let Some(tail) = data.get(end..) {
+        state = crc32c_update(state, tail);
+    }
+    !state
 }
 
 /// Compute lowercase SHA-256 hex digest.

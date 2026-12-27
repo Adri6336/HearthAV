@@ -6,10 +6,11 @@
 //! and `DpkgOracle` / raw `V_pkg`.
 
 use hearth_crossview::{
-    is_tier_a_path, triangulate_crossview, verify_live_snapshot, OfflineView, PkgSource, PkgView,
-    PrevSnapshotMeta, PrioritizedFindingQueue, SeverityTier, Verdict as CvVerdict,
+    is_tier_a_path, pkg_view_from_verified_anchor, triangulate_crossview, verify_live_snapshot,
+    OfflineView, PkgSource, PkgTrustLevel, PkgView, PrevSnapshotMeta, PrioritizedFindingQueue,
+    SeverityTier, Verdict as CvVerdict,
 };
-use hearth_provenance::DpkgOracle;
+use hearth_provenance::{verify_apt_anchor_dir, DpkgOracle};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::path::Path;
@@ -47,6 +48,9 @@ pub fn execute_stage3(
     prev_baseline_path: Option<&Path>,
     live_verify_key: Option<&[u8]>,
     require_live_snapshot: bool,
+    offline_firmware_state: Option<&Map<String, Value>>,
+    apt_anchor_dir: Option<&Path>,
+    apt_keyring_path: Option<&Path>,
     queue: &mut PrioritizedFindingQueue,
 ) -> Stage3Summary {
     let Some(off) = v_off else {
@@ -193,7 +197,79 @@ pub fn execute_stage3(
         }
     }
 
-    let pkg_src = if !v_pkg.is_empty() {
+    let mut external_pkg_view: Option<PkgView> = None;
+    let mut external_anchor_failed = false;
+    match (apt_anchor_dir, apt_keyring_path) {
+        (Some(anchor_dir), Some(kr_path)) => match std::fs::read(kr_path) {
+            Ok(kr_bytes) => match verify_apt_anchor_dir(anchor_dir, &kr_bytes) {
+                Ok(verified) => {
+                    external_pkg_view = Some(pkg_view_from_verified_anchor(&verified, off.usrmerge));
+                }
+                Err(err) => {
+                    external_anchor_failed = true;
+                    let mut ev = Map::new();
+                    ev.insert(
+                        "anchor_dir".to_string(),
+                        Value::String(anchor_dir.to_string_lossy().into_owned()),
+                    );
+                    ev.insert("error".to_string(), Value::String(err.to_string()));
+                    queue.add(
+                        "CV_DPKG_FORGERY_DETECTED",
+                        SeverityTier::CriticalCompromise,
+                        "cross_view",
+                        "apt_anchor://external",
+                        format!("External OpenPGP APT provenance anchor verification failed: {err}"),
+                        ev,
+                        &[],
+                        Some("stage3:apt_anchor_verify_err"),
+                    );
+                }
+            },
+            Err(err) => {
+                external_anchor_failed = true;
+                let mut ev = Map::new();
+                ev.insert("error".to_string(), Value::String(err.to_string()));
+                queue.add(
+                    "CV_DPKG_FORGERY_DETECTED",
+                    SeverityTier::CriticalCompromise,
+                    "cross_view",
+                    "apt_anchor://keyring",
+                    format!("Failed to read external APT OpenPGP keyring: {err}"),
+                    ev,
+                    &[],
+                    Some("stage3:apt_keyring_read_err"),
+                );
+            }
+        },
+        (Some(_), None) | (None, Some(_)) => {
+            external_anchor_failed = true;
+            queue.add(
+                "CV_DPKG_FORGERY_DETECTED",
+                SeverityTier::CriticalCompromise,
+                "cross_view",
+                "apt_anchor://config",
+                "Both --apt-anchor-dir and --apt-keyring must be supplied together".to_string(),
+                Map::new(),
+                &[],
+                Some("stage3:apt_anchor_incomplete_cfg"),
+            );
+        }
+        (None, None) => {}
+    }
+
+    let empty_pkg_view = PkgView::new();
+    let pkg_src = if let Some(ref ext_view) = external_pkg_view {
+        Some(PkgSource::Anchored {
+            view: ext_view,
+            trust: PkgTrustLevel::ExternalVerified,
+        })
+    } else if external_anchor_failed {
+        // Fail closed: do NOT fall back to untrusted on-disk dpkg after external anchor failure!
+        Some(PkgSource::Anchored {
+            view: &empty_pkg_view,
+            trust: PkgTrustLevel::ExternalVerified,
+        })
+    } else if !v_pkg.is_empty() {
         Some(PkgSource::Map(v_pkg))
     } else {
         dpkg_oracle.map(PkgSource::Oracle)
@@ -204,7 +280,7 @@ pub fn execute_stage3(
         off,
         v_prev_val.as_ref(),
         pkg_src,
-        None,
+        offline_firmware_state,
         true,
     );
 

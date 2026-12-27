@@ -41,6 +41,7 @@ pub const TIER_A_PREFIXES: &[&str] = &[
     "/etc/cron.weekly/",
     "/etc/cron.monthly/",
     "/var/spool/cron/",
+    "/var/lib/dpkg/",
     "/etc/modules-load.d/",
     "/etc/modprobe.d/",
     "/etc/udev/rules.d/",

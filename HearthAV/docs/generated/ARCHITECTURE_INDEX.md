@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **154** (128,757 LOC) / **137** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (129,142 LOC across 199 `.rs` files) |
+| Root Python Modules (non-test / test) | **155** (129,253 LOC) / **138** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (138,256 LOC across 207 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **116** `SEC(...)` hooks / **37** ABI static asserts |
 | Python `ctypes` FFI Bridges | **15** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **154/154** (100%) / **36.0%** / **49.9%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **155/155** (100%) / **36.3%** / **51.2%** |
 
 ## 3. Subsystem Context Graph
 
@@ -141,7 +141,7 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
   - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,999` LOC)
   - Python functions/methods: `< 300` LOC (**6** grandfathered legacy caps; strictly non-growing ratchet)
   - Rust workspace `.rs` files: `<= 2,500` LOC (**0** over budget; largest: `2,431` LOC)
-  - Python module docstrings: **100% required** (`154/154`)
+  - Python module docstrings: **100% required** (`155/155`)
 
 ### Largest Python Modules & Grandfathered Functions (>= 300 LOC)
 
@@ -171,7 +171,7 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | [`crates/hearth-probe/src/lib.rs`](../../core/crates/hearth-probe/src/lib.rs) | **2,004** | `hearth-probe` | `scanning_engines` |
 | [`crates/hearth-probe/src/stage1/codecs_xor.rs`](../../core/crates/hearth-probe/src/stage1/codecs_xor.rs) | **1,868** | `hearth-probe` | `scanning_engines` |
 | [`crates/hearth-probe/src/stage2/rules.rs`](../../core/crates/hearth-probe/src/stage2/rules.rs) | **1,818** | `hearth-probe` | `scanning_engines` |
-| [`crates/hearth-crossview/src/persistence/auditors.rs`](../../core/crates/hearth-crossview/src/persistence/auditors.rs) | **1,748** | `hearth-crossview` | `offline_boot_rescue` |
+| [`crates/hearth-provenance/src/apt_anchor.rs`](../../core/crates/hearth-provenance/src/apt_anchor.rs) | **1,791** | `hearth-provenance` | `offline_boot_rescue` |
 
 ## 7. Canonical Verification & Doc Commands
 

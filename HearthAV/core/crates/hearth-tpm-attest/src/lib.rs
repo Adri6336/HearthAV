@@ -12,8 +12,11 @@ pub mod types;
 pub mod uki;
 
 pub use hw::{
-    probe_hardware_tpm, probe_hardware_tpm_with_client, HardwareTpmAttestation, HardwareTpmClient,
-    DEFAULT_TPM_DEVICE,
+    attest_hardware_tpm, attest_hardware_tpm_with_client, parse_tpms_attest, probe_hardware_tpm,
+    probe_hardware_tpm_with_client, verify_tpm_quote, HardwareEnrollmentPolicy,
+    HardwareTpmAttestation, HardwareTpmClient, NvPublicInfo, ParsedTpmsAttest, RawTpmQuote,
+    TpmAuthSession, TpmClockInfo, TpmPublicInfo, TpmPublicKey, TpmSignature, TpmTransport,
+    TpmtTkVerified, DEFAULT_TPM_DEVICE,
 };
 
 pub use supervisor::{

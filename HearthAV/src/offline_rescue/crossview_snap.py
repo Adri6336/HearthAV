@@ -29,10 +29,13 @@ import os
 from pathlib import Path
 import re
 import stat
+import struct
 import sys
 import tempfile
 import time
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple, Union
+
+import tpm2_lsk
 
 
 # =============================================================================
@@ -54,6 +57,7 @@ MAX_ENTRIES = 120_000
 MAX_DIR_DEPTH = 128
 
 EFI_GLOBAL_GUID = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
+EFI_IMAGE_SECURITY_DB_GUID = "d719b2cb-3d3a-4596-a3bc-dad00e67656f"
 
 # Tier A high-value system, boot, and persistence prefixes/exact paths
 TIER_A_PREFIXES: Tuple[str, ...] = (
@@ -75,6 +79,7 @@ TIER_A_PREFIXES: Tuple[str, ...] = (
     "/etc/cron.weekly/",
     "/etc/cron.monthly/",
     "/var/spool/cron/",
+    "/var/lib/dpkg/",
     "/etc/modules-load.d/",
     "/etc/modprobe.d/",
     "/etc/udev/rules.d/",
@@ -449,6 +454,41 @@ def _collect_default_live_claims(root_fd: int) -> Dict[str, Any]:
     if sb_raw is not None and len(sb_raw) == 5 and sb_raw[4] in (0, 1):
         claims["efi_secure_boot"] = int(sb_raw[4])
 
+    pk_raw = _read_virtual_small_under_root(
+        root_fd,
+        f"sys/firmware/efi/efivars/PK-{EFI_GLOBAL_GUID}",
+        max_bytes=262144,
+    )
+    if pk_raw is not None and len(pk_raw) > 4:
+        claims["efi_pk_sha256"] = hashlib.sha256(pk_raw[4:]).hexdigest()
+
+    db_raw = _read_virtual_small_under_root(
+        root_fd,
+        f"sys/firmware/efi/efivars/db-{EFI_IMAGE_SECURITY_DB_GUID}",
+        max_bytes=262144,
+    )
+    if db_raw is None:
+        db_raw = _read_virtual_small_under_root(
+            root_fd,
+            f"sys/firmware/efi/efivars/db-{EFI_GLOBAL_GUID}",
+            max_bytes=262144,
+        )
+    if db_raw is not None and len(db_raw) > 4:
+        claims["efi_db_sha256"] = hashlib.sha256(db_raw[4:]).hexdigest()
+
+    bo_raw = _read_virtual_small_under_root(
+        root_fd,
+        f"sys/firmware/efi/efivars/BootOrder-{EFI_GLOBAL_GUID}",
+        max_bytes=4096,
+    )
+    if bo_raw is not None and len(bo_raw) > 4:
+        bo_payload = bo_raw[4:]
+        if len(bo_payload) >= 2 and (len(bo_payload) % 2) == 0:
+            claims["efi_boot_order"] = [
+                f"{struct.unpack_from('<H', bo_payload, i)[0]:04X}"
+                for i in range(0, len(bo_payload), 2)
+            ]
+
     return claims
 
 
@@ -735,6 +775,44 @@ def sign_live_snapshot(
     signed["signature"] = {
         "alg": alg,
         "key_handle": str(key_handle),
+        "sig_hex": sig_hex,
+    }
+    return signed
+
+
+def sign_live_snapshot_tpm2(
+    snapshot_body: Dict[str, Any],
+    *,
+    alg: str = DEFAULT_SIG_ALG,
+    tpm_device: str = tpm2_lsk.DEFAULT_TPM_DEVICE,
+    tpm_handle: int = tpm2_lsk.LSK_HANDLE,
+    tpm_auth: bytes = b"",
+    tpm_transport: Optional[tpm2_lsk.TpmTransport] = None,
+) -> Dict[str, Any]:
+    """
+    Sign a `hearthboot-live-snap-v1` document inside TPM 2.0 hardware using
+    `TPM2_HMAC_Start`/`SequenceUpdate`/`SequenceComplete` on `tpm_handle`.
+    Sets `tpm_backed=True` and `signature.key_handle=f"0x{tpm_handle:08x}"`.
+    """
+    if alg not in ("HMAC-SHA256-LSK", "HMAC-SHA256"):
+        raise ValueError(f"Unsupported signing algorithm: {alg}")
+    body = {k: v for k, v in snapshot_body.items() if k != "signature"}
+    body["sig_alg"] = alg
+    body["tpm_backed"] = True
+    payload = canonical_json_bytes(body)
+    sig_hex, err = tpm2_lsk.try_sign_hmac_tpm2(
+        payload,
+        device_path=tpm_device,
+        handle=tpm_handle,
+        auth=tpm_auth,
+        transport=tpm_transport,
+    )
+    if sig_hex is None:
+        raise tpm2_lsk.Tpm2Error(err or "TPM2 HMAC signing failed")
+    signed = dict(body)
+    signed["signature"] = {
+        "alg": alg,
+        "key_handle": f"0x{tpm_handle:08x}",
         "sig_hex": sig_hex,
     }
     return signed
@@ -1111,6 +1189,10 @@ def collect_live_snapshot(
     sig_alg: str = DEFAULT_SIG_ALG,
     key_handle: str = DEFAULT_KEY_HANDLE,
     tpm_backed: bool = False,
+    require_tpm: bool = False,
+    tpm_device: str = tpm2_lsk.DEFAULT_TPM_DEVICE,
+    tpm_handle: int = tpm2_lsk.LSK_HANDLE,
+    tpm_transport: Optional[tpm2_lsk.TpmTransport] = None,
     tier_a_only: bool = True,
     extra_prefixes: Optional[Sequence[str]] = None,
     extra_exact_paths: Optional[Sequence[str]] = None,
@@ -1229,7 +1311,24 @@ def collect_live_snapshot(
         "tier_a_inventory": inventory,
     }
 
+    # Auto-activate hardware TPM 2.0 LSK signing whenever /dev/tpmrm0 (or an injected
+    # transport) is available and provisioned; gracefully fall back to software LSK
+    # unless require_tpm=True (fail-closed).
+    if require_tpm or tpm_transport is not None or signing_key is not None:
+        try:
+            return sign_live_snapshot_tpm2(
+                doc,
+                alg=sig_alg,
+                tpm_device=tpm_device,
+                tpm_handle=tpm_handle,
+                tpm_transport=tpm_transport,
+            )
+        except tpm2_lsk.Tpm2Error as exc:
+            if require_tpm:
+                raise RuntimeError(f"TPM2 LSK signing required (--require-tpm) but unavailable: {exc}") from exc
+
     if signing_key is not None:
+        doc["tpm_backed"] = False
         return sign_live_snapshot(doc, signing_key, alg=sig_alg, key_handle=key_handle)
     return doc
 
@@ -1251,11 +1350,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--ring-dir", help="Optional directory for rotated snap_XXXXXXXX.json archive ring")
     parser.add_argument("--keep-ring", type=int, default=8, help="Number of rotated snapshots to keep in --ring-dir")
     parser.add_argument("--key-handle", default=DEFAULT_KEY_HANDLE, help="Key handle label stored in signature")
+    parser.add_argument("--require-tpm", action="store_true", help="Fail closed unless hardware TPM 2.0 LSK signs the snapshot")
+    parser.add_argument("--tpm-device", default=tpm2_lsk.DEFAULT_TPM_DEVICE, help="TPM 2.0 device path (default: /dev/tpmrm0)")
+    parser.add_argument("--tpm-handle", default=f"0x{tpm2_lsk.LSK_HANDLE:08x}", help="Provisioned TPM 2.0 LSK persistent handle (default: 0x81000042)")
     parser.add_argument("--all-files", action="store_true", help="Walk entire --root instead of Tier A paths only")
     parser.add_argument("--verify", metavar="FILE", help="Verify an existing snapshot JSON file and print JSON report")
     args = parser.parse_args(argv)
 
     key_bytes = load_lsk_key(args.key_file) if args.key_file else None
+    tpm_handle_int = int(str(args.tpm_handle), 0)
 
     if args.verify:
         prev_meta = load_previous_snapshot_meta(args.prev, verify_key=key_bytes) if args.prev else None
@@ -1274,8 +1377,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     if not args.out:
         parser.error("--out is required unless --verify is specified")
-    if key_bytes is None:
-        parser.error("--key-file is required to sign a live snapshot")
+    if key_bytes is None and not args.require_tpm:
+        # Allow TPM2-only signing when --key-file is omitted by failing closed if TPM2 is unavailable
+        args.require_tpm = True
 
     prev_source: Optional[Path] = None
     if args.prev:
@@ -1290,6 +1394,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         sync_fs=args.sync,
         prev_snapshot=prev_source,
         key_handle=args.key_handle,
+        require_tpm=args.require_tpm,
+        tpm_device=args.tpm_device,
+        tpm_handle=tpm_handle_int,
         tier_a_only=not args.all_files,
     )
 
@@ -1308,6 +1415,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RuntimeError) as exc:
         print(f"crossview_snap error: {sanitize_str_rfc8259(str(exc))}", file=sys.stderr)
         sys.exit(2)

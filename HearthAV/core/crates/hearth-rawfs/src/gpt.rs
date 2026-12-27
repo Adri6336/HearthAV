@@ -1,7 +1,10 @@
 //! Whole-disk GPT & MBR partition-table forensics, gap payload carving, and filesystem auto-detection.
 
+use crate::btrfs::scan_btrfs_partition;
 use crate::ext4::scan_ext4_partition;
 use crate::fat32::scan_fat32_partition;
+use crate::luks::scan_luks_partition;
+use crate::xfs::scan_xfs_partition;
 use crate::reader::{
     count_nonzero, crc32, decode_flags_list, find_nonzero_runs, inspect_bootcode, is_all_zero,
     mem_diff_count, read_u16_le, read_u32_le, read_u64_le, read_u8, sha256_hex, shannon_entropy,
@@ -986,6 +989,11 @@ pub fn scan_gpt_disk(ctx: &mut ScanContext, reader: &RawImageReader, sector_size
         match fs_kind {
             "fat32" => scan_fat32_partition(ctx, pslice, &label),
             "ext4" => scan_ext4_partition(ctx, pslice, &label),
+            "btrfs" => scan_btrfs_partition(ctx, pslice, &label),
+            "xfs" => scan_xfs_partition(ctx, pslice, &label),
+            "luks" => {
+                let _ = scan_luks_partition(ctx, &pslice, &label, &type_guid);
+            }
             other => emit_unsupported_partition_gap(ctx, &pslice, &label, other, &type_guid, part_size),
         }
     }
@@ -1110,6 +1118,11 @@ pub fn scan_mbr_disk(ctx: &mut ScanContext, reader: &RawImageReader, sector_size
         match fs_kind {
             "fat32" => scan_fat32_partition(ctx, pslice, &label),
             "ext4" => scan_ext4_partition(ctx, pslice, &label),
+            "btrfs" => scan_btrfs_partition(ctx, pslice, &label),
+            "xfs" => scan_xfs_partition(ctx, pslice, &label),
+            "luks" => {
+                let _ = scan_luks_partition(ctx, &pslice, &label, &type_guid);
+            }
             other => emit_unsupported_partition_gap(ctx, &pslice, &label, other, &type_guid, part_size),
         }
     }
@@ -1482,6 +1495,10 @@ pub fn discover_partition_slices(reader: &RawImageReader) -> Vec<(String, &'stat
         out.push(("ext4_root".to_string(), "ext4", 0, reader.size()));
     } else if looks_like_fat32_vbr(&sec0) {
         out.push(("fat32_root".to_string(), "fat32", 0, reader.size()));
+    } else if sec0.get(0..6) == Some(b"LUKS\xba\xbe".as_slice()) {
+        out.push(("luks_root".to_string(), "luks", 0, reader.size()));
+    } else if sec0.get(0..4) == Some(b"XFSB".as_slice()) {
+        out.push(("xfs_root".to_string(), "xfs", 0, reader.size()));
     } else if looks_like_mbr_partition_table(&sec0, reader.size()) {
         let total_lbas = reader.size() / 512;
         for idx in 0..4usize {
@@ -1504,6 +1521,8 @@ pub fn discover_partition_slices(reader: &RawImageReader) -> Vec<(String, &'stat
             let fs_kind = detect_partition_fs(&pslice);
             out.push((label, fs_kind, base_off, size_bytes));
         }
+    } else if reader.pread(65536 + 64, 8).as_slice() == b"_BHRfS_M" {
+        out.push(("btrfs_root".to_string(), "btrfs", 0, reader.size()));
     }
     out
 }

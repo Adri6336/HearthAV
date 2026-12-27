@@ -11,21 +11,27 @@
 #![deny(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
 
 pub mod bootcfg;
+pub mod btrfs;
 pub mod ext4;
 pub mod fat32;
 pub mod gpt;
+pub mod luks;
 pub mod macb;
 pub mod pe32;
 pub mod reader;
 pub mod types;
+pub mod xfs;
 
+use crate::btrfs::{scan_btrfs_partition, BtrfsVolume};
 use crate::ext4::{scan_ext4_partition, Ext4Volume};
 use crate::fat32::{scan_fat32_partition, Fat32Volume};
 use crate::gpt::{
     detect_gpt_sector_size, discover_partition_slices, looks_like_fat32_vbr,
     looks_like_mbr_partition_table, scan_gpt_disk, scan_mbr_disk,
 };
+use crate::luks::scan_luks_partition;
 use crate::pe32::analyze_pe32_efi;
+use crate::xfs::{scan_xfs_partition, XfsVolume};
 use crate::reader::{read_u16_le, read_u8, PartitionSlice, RawImageReader};
 use crate::types::{
     hex_encode, sanitize_bytes_name, Ext4Snapshot, RawFsError, RawFsReport, ScanContext,
@@ -88,9 +94,24 @@ pub fn scan_image(path: &Path) -> Result<RawFsReport, RawFsError> {
         ctx.image_type = "fat32_partition".to_string();
         let pslice = PartitionSlice::new(&reader, 0, reader.size(), "fat32_root");
         scan_fat32_partition(&mut ctx, pslice, "fat32_root");
+    // Priority 3b: Standalone LUKS1/LUKS2 Container
+    } else if sec0.get(0..6) == Some(b"LUKS\xba\xbe".as_slice()) {
+        ctx.image_type = "luks_container".to_string();
+        let pslice = PartitionSlice::new(&reader, 0, reader.size(), "luks_root");
+        let _ = scan_luks_partition(&mut ctx, &pslice, "luks_root", "standalone");
+    // Priority 3c: Standalone XFS Partition
+    } else if sec0.get(0..4) == Some(b"XFSB".as_slice()) {
+        ctx.image_type = "xfs_partition".to_string();
+        let pslice = PartitionSlice::new(&reader, 0, reader.size(), "xfs_root");
+        scan_xfs_partition(&mut ctx, pslice, "xfs_root");
     // Priority 4: Legacy MBR Disk
     } else if looks_like_mbr_partition_table(&sec0, reader.size()) {
         scan_mbr_disk(&mut ctx, &reader, SECTOR_SIZE_DEFAULT);
+    // Priority 4b: Standalone Btrfs Partition
+    } else if reader.pread(65536 + 64, 8).as_slice() == b"_BHRfS_M" {
+        ctx.image_type = "btrfs_partition".to_string();
+        let pslice = PartitionSlice::new(&reader, 0, reader.size(), "btrfs_root");
+        scan_btrfs_partition(&mut ctx, pslice, "btrfs_root");
     // Priority 5: Standalone UEFI PE32+ (.efi) binary
     } else if sec0.get(0..2) == Some(b"MZ") {
         ctx.image_type = "pe32_efi".to_string();
@@ -168,6 +189,48 @@ pub fn read_ext4_file_bytes(
             let mut vol = Ext4Volume::new(pslice, &label);
             if let Some(bytes) = vol.read_path_bytes(target_path, max_bytes) {
                 return Ok(Some(bytes));
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// Zero-mount bounded file-byte reader for any path on a Btrfs partition inside `image_path`.
+pub fn read_btrfs_file_bytes(
+    image_path: &Path,
+    target_path: &str,
+    max_bytes: usize,
+) -> Result<Option<Vec<u8>>, RawFsError> {
+    let reader = RawImageReader::open(image_path)?;
+    let slices = discover_partition_slices(&reader);
+    for (label, fs_kind, base_off, size_bytes) in slices {
+        if fs_kind == "btrfs" {
+            let pslice = PartitionSlice::new(&reader, base_off, size_bytes, label.clone());
+            if let Some(mut vol) = BtrfsVolume::open(pslice, &label) {
+                if let Some(bytes) = vol.read_path_bytes(target_path, max_bytes) {
+                    return Ok(Some(bytes));
+                }
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// Zero-mount bounded file-byte reader for any path on an XFS partition inside `image_path`.
+pub fn read_xfs_file_bytes(
+    image_path: &Path,
+    target_path: &str,
+    max_bytes: usize,
+) -> Result<Option<Vec<u8>>, RawFsError> {
+    let reader = RawImageReader::open(image_path)?;
+    let slices = discover_partition_slices(&reader);
+    for (label, fs_kind, base_off, size_bytes) in slices {
+        if fs_kind == "xfs" {
+            let pslice = PartitionSlice::new(&reader, base_off, size_bytes, label.clone());
+            if let Some(mut vol) = XfsVolume::open(pslice, &label) {
+                if let Some(bytes) = vol.read_path_bytes(target_path, max_bytes) {
+                    return Ok(Some(bytes));
+                }
             }
         }
     }
@@ -279,6 +342,7 @@ mod tests {
         assert_eq!(runs.len(), 1);
         assert_eq!(runs.first().map(|r| (r.offset, r.length)), Some((512, 512)));
         assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
+        assert_eq!(crate::reader::crc32c(b"123456789"), 0xE306_9283);
 
         let mut b2 = buf.clone();
         if let Some(byte) = b2.get_mut(600) {

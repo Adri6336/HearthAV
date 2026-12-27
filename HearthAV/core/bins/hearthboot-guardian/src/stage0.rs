@@ -112,6 +112,27 @@ pub fn summarize_hardware_probe(
         indicators.push("TPM_HW_NV_READ_ERROR".to_string());
     }
 
+    if att.baseline_verified && att.status == Some(Phase0Status::AttestedAndLatched) {
+        return Stage0Summary {
+            status: "ATTESTED_AND_LATCHED".to_string(),
+            scenario_id: None,
+            verdict: Some("CLEAN".to_string()),
+            profile: Some(format!("hardware:{}", att.device_path)),
+            uki_svn: None,
+            nv_min_ver: att.nv_min_ver,
+            scan_epoch: att.nv_scan_epoch,
+            epoch_hotp: att.epoch_hotp,
+            rtc_totp: None,
+            pcr11_post_latch_hex: Some(att.pcr11_after_latch_hex),
+            phase0_latched: att.phase0_latched,
+            proof_seed_zeroized: att.proof_seed_zeroized.unwrap_or(false),
+            bus_plaintext_leaks: 0,
+            luks_prompt_allowed: att.luks_prompt_allowed.unwrap_or(false),
+            disk_bytes_read_before_latch: 0,
+            indicators,
+        };
+    }
+
     Stage0Summary {
         status: "HW_PROBED_UNVERIFIED".to_string(),
         scenario_id: None,
@@ -394,6 +415,18 @@ mod tests {
             nv_scan_epoch_error: Some("NV_SCAN_EPOCH read failed: TPM_RC 0x0000018b".to_string()),
             hw_nonce_hex: "a5".repeat(16),
             baseline_verified: false,
+            status: None,
+            quote_verified: None,
+            ak_pub_sha256: None,
+            pcr_digest_hex: None,
+            policy_digest_hex: None,
+            proof_seed_zeroized: None,
+            luks_prompt_allowed: None,
+            epoch_hotp: None,
+            personal_canary: None,
+            sas_words: None,
+            identicon_5x5: None,
+            clock_reset_count: None,
         };
         let mut queue = PrioritizedFindingQueue::default();
         let summary = summarize_hardware_probe(att, &mut queue);
