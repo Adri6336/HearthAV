@@ -58,7 +58,7 @@ def _default_state_dir() -> Path:
     return self_identity.state_directories()[0]
 
 
-def _trusted_root_exe(path: Path) -> bool:
+def _is_verified_root_exe(path: Path) -> bool:
     try:
         st = path.stat()
     except OSError:
@@ -270,7 +270,7 @@ def preflight(
 
     helper_path: str | None = None
     for cand in sk_helper_candidates:
-        if _trusted_root_exe(Path(cand)):
+        if _is_verified_root_exe(Path(cand)):
             helper_path = str(cand)
             break
 

@@ -141,7 +141,7 @@ class SshSkMigrationDecoySafetyTests(unittest.TestCase):
                 return SimpleNamespace(returncode=0, stdout="ssh-ed25519\nsk-ssh-ed25519@openssh.com\n", stderr="")
             return SimpleNamespace(returncode=1, stdout="", stderr="")
 
-        with patch.object(mig, "_trusted_root_exe", return_value=True):
+        with patch.object(mig, "_is_verified_root_exe", return_value=True):
             pf = mig.preflight(
                 self.ssh_dir,
                 runner=fake_runner,

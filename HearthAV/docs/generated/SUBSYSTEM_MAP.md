@@ -245,7 +245,7 @@ flowchart LR
 | [`hearthshell_powershell_rules.py`](../../src/hearthshell/hearthshell_powershell_rules.py) | 627 | 2 | 0 | — | 0 | Static PowerShell-on-Linux catalogs, resource bounds, and O(n) regexes for HearthShell. |
 | [`hearthshell_probe_bridge.py`](../../src/hearthshell/hearthshell_probe_bridge.py) | 1189 | 1 | 4 | — | 3 | Check recovered commands and embedded data with HearthProbe in memory. |
 | [`hearthshell_probe_extract.py`](../../src/hearthshell/hearthshell_probe_extract.py) | 1442 | 2 | 4 | — | 0 | HearthShell Pillar D synthetic filename inference, pipeline emulation, and view extraction. |
-| [`hearthshell_provenance.py`](../../src/hearthshell/hearthshell_provenance.py) | 917 | 3 | 6 | `subproc` | 3 | HearthShell v2 Certified Provider & Supply-Chain Provenance Engine (P0-P5). |
+| [`hearthshell_provenance.py`](../../src/hearthshell/hearthshell_provenance.py) | 920 | 3 | 6 | `subproc` | 3 | HearthShell v2 Certified Provider & Supply-Chain Provenance Engine (P0-P5). |
 | [`hearthshell_python_ast.py`](../../src/hearthshell/hearthshell_python_ast.py) | 1642 | 7 | 2 | — | 4 | Deep multi-layer Python AST static unfolder and threat explainer for HearthShell (H6). |
 | [`hearthshell_rating.py`](../../src/hearthshell/hearthshell_rating.py) | 240 | 5 | 0 | — | 2 | HearthShell v2 5-Axis Non-Compensatory Holistic Rating & Trust Fusion Engine. |
 | [`hearthshell_sandbox.py`](../../src/hearthshell/hearthshell_sandbox.py) | 1517 | 3 | 0 | `subproc` | 3 | Launch and verify a confined HearthShell worker before sending any clipboard data. |

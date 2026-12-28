@@ -734,24 +734,32 @@ class TestCertifiedProvenanceAndPinning(unittest.TestCase):
             expected_issuer="https://token.actions.githubusercontent.com",
             expected_san_prefix="https://github.com/rust-lang/rustup/",
             require_crypto_sig=True,
-            trusted_ca_pem=ca_pem,
+            root_ca_pem=ca_pem,
         )
         self.assertTrue(ok_res["verified"])
         self.assertTrue(ok_res["crypto_verified"])
         self.assertEqual(ok_res["tier"], "P5")
 
+        # Fail closed when private key material is passed as root_ca_pem
+        priv_in_ca = hs_prov.verify_sigstore_bundle(
+            digest,
+            bundle,
+            root_ca_pem=ca_pem + b"\n-----BEGIN PRIVATE KEY-----\nfake\n-----END PRIVATE KEY-----\n",
+        )
+        self.assertFalse(priv_in_ca["verified"])
+
         # Fail closed on wrong repo, wrong digest, or Rekor timestamp outside cert window
         bad_repo = hs_prov.verify_sigstore_bundle(
             digest, bundle, expected_san_prefix="https://github.com/other-org/tool/",
-            trusted_ca_pem=ca_pem,
+            root_ca_pem=ca_pem,
         )
         self.assertFalse(bad_repo["verified"])
 
-        bad_digest = hs_prov.verify_sigstore_bundle("0" * 64, bundle, trusted_ca_pem=ca_pem)
+        bad_digest = hs_prov.verify_sigstore_bundle("0" * 64, bundle, root_ca_pem=ca_pem)
         self.assertFalse(bad_digest["verified"])
 
         bundle["verificationMaterial"]["tlogEntries"] = [{"integratedTime": "1800000000"}]
-        bad_time = hs_prov.verify_sigstore_bundle(digest, bundle, trusted_ca_pem=ca_pem)
+        bad_time = hs_prov.verify_sigstore_bundle(digest, bundle, root_ca_pem=ca_pem)
         self.assertFalse(bad_time["verified"])
 
     def test_sha256sums_and_materialize_pinning(self):

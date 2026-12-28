@@ -5784,7 +5784,7 @@
         "hearthshell_translate",
         "hearthshell_url_policy"
       ],
-      "loc": 917,
+      "loc": 920,
       "long_functions": [],
       "name": "hearthshell_provenance",
       "path": "HearthAV/src/hearthshell/hearthshell_provenance.py",
@@ -11665,12 +11665,12 @@
         },
         {
           "kind": "deferred",
-          "line": 633,
+          "line": 636,
           "target": "src/audit_policy/generation.py"
         },
         {
           "kind": "deferred",
-          "line": 854,
+          "line": 857,
           "target": "src/hearthshell/hearthshell_translate.py"
         }
       ],
@@ -15899,17 +15899,17 @@
         },
         {
           "kind": "subprocess",
-          "line": 975,
+          "line": 983,
           "target": "hearthav"
         },
         {
           "kind": "subprocess",
-          "line": 984,
+          "line": 992,
           "target": "hearthav"
         },
         {
           "kind": "deferred",
-          "line": 1078,
+          "line": 1086,
           "target": "src/hearthshell/hearthshell_translate.py"
         }
       ],

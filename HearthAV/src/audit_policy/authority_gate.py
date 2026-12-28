@@ -666,7 +666,7 @@ def _has_local_console_session(env: Mapping[str, str]) -> tuple[bool, str]:
     return False, "no_local_console_session"
 
 
-def _trusted_system_binary(path: Path) -> bool:
+def _is_verified_system_binary(path: Path) -> bool:
     try:
         st = path.stat()
     except OSError:
@@ -720,7 +720,7 @@ def verify_polkit_local_console(
     if target_pid <= 0 or ticks is None or ticks < 0 or target_uid < 0:
         return GateResult(False, "polkit", "process_identity_unavailable", domain, action)
 
-    if runner is None and not _trusted_system_binary(pkcheck_path):
+    if runner is None and not _is_verified_system_binary(pkcheck_path):
         return GateResult(False, "polkit", "pkcheck_unavailable", domain, action)
 
     cmd = [
@@ -1049,7 +1049,7 @@ class AuthorityGate:
             "last_counter": last_counter,
             "fido2_devices": devices,
             "polkit_policy_installed": POLKIT_POLICY_PATH.is_file(),
-            "pkcheck_available": _trusted_system_binary(PKCHECK_PATH),
+            "pkcheck_available": _is_verified_system_binary(PKCHECK_PATH),
         }
 
     def create_challenge(

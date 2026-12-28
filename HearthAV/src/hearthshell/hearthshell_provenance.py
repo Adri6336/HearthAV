@@ -394,12 +394,15 @@ def _extract_x509_claims(cert_pem: bytes, tdir: Path) -> dict[str, Any]:
 
 
 def _resolve_fulcio_ca_pem(
-    trusted_ca_pem: bytes | None,
+    root_ca_pem: bytes | None,
     ca_bundle_path: Path | None,
 ) -> bytes | None:
     """Resolve an explicit or pinned Fulcio root CA bundle; never trust self-signed certs."""
-    if trusted_ca_pem:
-        return bytes(trusted_ca_pem)
+    if root_ca_pem:
+        raw = bytes(root_ca_pem)
+        if b"-----BEGIN CERTIFICATE-----" in raw and b"PRIVATE KEY-----" not in raw:
+            return raw
+        return None
     candidates: list[Path] = []
     if ca_bundle_path is not None:
         candidates.append(ca_bundle_path)
@@ -411,7 +414,7 @@ def _resolve_fulcio_ca_pem(
         try:
             if p.is_file():
                 data = p.read_bytes()
-                if b"-----BEGIN CERTIFICATE-----" in data:
+                if b"-----BEGIN CERTIFICATE-----" in data and b"PRIVATE KEY-----" not in data:
                     return data
         except OSError:
             continue
@@ -494,7 +497,7 @@ def verify_sigstore_bundle(
     expected_issuer: str | None = None,
     expected_san_prefix: str | None = None,
     require_crypto_sig: bool = True,
-    trusted_ca_pem: bytes | None = None,
+    root_ca_pem: bytes | None = None,
     ca_bundle_path: Path | None = None,
 ) -> dict[str, Any]:
     """Validate a Sigstore / GitHub Artifact Attestation / PEP 740 DSSE bundle (fail-closed)."""
@@ -549,7 +552,7 @@ def verify_sigstore_bundle(
     raw_cert_b64 = cert_obj.get("rawBytes")
     sigs = dsse.get("signatures") if isinstance(dsse.get("signatures"), list) else []
 
-    ca_pem = _resolve_fulcio_ca_pem(trusted_ca_pem, ca_bundle_path)
+    ca_pem = _resolve_fulcio_ca_pem(root_ca_pem, ca_bundle_path)
     if not (raw_cert_b64 and sigs and isinstance(sigs[0], dict) and sigs[0].get("sig")):
         if require_crypto_sig:
             return {"verified": False, "tier": "P1", "reason": "Sigstore bundle missing verifiable certificate/signature bytes."}
