@@ -491,9 +491,8 @@ pub(super) fn prepare(config: &Config) -> Result<(Monitor, Vec<Group>, BTreeSet<
             for dir in &root_dirs {
                 collect_subdirs(dir, uid, &mut monitor, &mut directories, &mut remaining_host);
             }
-            directories.extend(root_dirs);
             let mut marked_ok = true;
-            for directory in directories {
+            for directory in directories.iter().chain(root_dirs.iter()) {
                 // SAFETY: a null pathname binds the mark to the pinned directory.
                 if unsafe {
                     libc::fanotify_mark(

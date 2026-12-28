@@ -812,13 +812,14 @@ _SPECIFIC_ERR_RE = re.compile(
     r"dpkg:\s+error\b|"
     r"Setup stopped\b|"
     r"CMake Error\b|"
+    r"error\[E\d+\]:\s|"
     r"thread\s+'[^']*'.*\bpanicked at\b|"
     r"[^\s:]+:\d+(?::\d+)?:\s*(?:fatal\s+)?error:"
     r")",
     re.IGNORECASE,
 )
 _SUMMARY_ERR_RE = re.compile(
-    r"^(?:error(?:\[E\d+\])?:\s|fatal(?:\s+error)?:\s|failed to\b)",
+    r"^(?:error:\s|fatal(?:\s+error)?:\s|failed to\b)",
     re.IGNORECASE,
 )
 _WRAPPER_ERR_RE = re.compile(

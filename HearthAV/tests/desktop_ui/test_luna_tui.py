@@ -734,6 +734,7 @@ class BlueHardeningRegressionTests(unittest.TestCase):
 
     def test_error_root_cause_classifier_install2_replay(self):
         self.assertEqual(term.classify_error_line("./gate.bpf.c:705:23: error: defined with too many args"), "specific")
+        self.assertEqual(term.classify_error_line("error[E0382]: borrow of moved value: `root_dirs`"), "specific")
         self.assertEqual(term.classify_error_line("sudo: a password is required"), "specific")
         self.assertEqual(term.classify_error_line("error: failed to run custom build command for `hearth-bpf v0.1.0`"), "summary")
         self.assertEqual(term.classify_error_line("subprocess.CalledProcessError: Command '['cargo']' returned non-zero exit status 101."), "wrapper")

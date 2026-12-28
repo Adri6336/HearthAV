@@ -2427,7 +2427,7 @@
       "pub_doc": 1280,
       "pub_total": 2298,
       "rs_files": 221,
-      "rs_loc": 155317,
+      "rs_loc": 155316,
       "rs_mod_doc": 201
     },
     "rust_members": 24,
@@ -6433,7 +6433,7 @@
         "setup_ui"
       ],
       "imports": [],
-      "loc": 868,
+      "loc": 869,
       "long_functions": [],
       "name": "installer_tui_term",
       "path": "HearthAV/src/desktop_ui/installer_tui_term.py",
@@ -21453,7 +21453,7 @@
           "path": "HearthAV/core/bins/hearthd/src/gate/policy.rs"
         },
         {
-          "loc": 1081,
+          "loc": 1080,
           "path": "HearthAV/core/bins/hearthd/src/gate/scope.rs"
         },
         {
@@ -21510,7 +21510,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 13305,
+      "loc": 13304,
       "name": "hearthd",
       "path": "HearthAV/core/bins/hearthd",
       "summary": "Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI."
