@@ -93,6 +93,9 @@ static __always_inline int guard_request(int cmd,union bpf_attr *attr,int ret) {
         if (daemon_task(task)) return ret;
         __u32 type=attr->prog_type;
         if (task->tgid==1 && is_cgroup_bpf_prog(type)) return ret;
+        // Root container runtimes (runc/crun/Docker/Podman) require cgroup v2
+        // device-filter BPF programs; these cannot inspect or tamper with hearthd.
+        if ((__u32)bpf_get_current_uid_gid()==0 && type==BPF_PROG_TYPE_CGROUP_DEVICE) return ret;
         if (is_audited_bpf_prog(type)) {
             struct frame e={};
             current(&e,MODULE);
@@ -120,6 +123,9 @@ static __always_inline int guard_request(int cmd,union bpf_attr *attr,int ret) {
     if (cmd==BPF_LINK_UPDATE || cmd==BPF_LINK_DETACH ||
         cmd==BPF_PROG_ATTACH || cmd==BPF_PROG_DETACH || cmd==BPF_OBJ_GET) {
         if (task->tgid==1) return 0;
+        if ((cmd==BPF_PROG_ATTACH || cmd==BPF_PROG_DETACH) &&
+            (__u32)bpf_get_current_uid_gid()==0 && attr->attach_type==BPF_CGROUP_DEVICE)
+            return 0;
         if (self_guard_active(task)) {
             return refuse(WRITE,SELF_DEFENSE);
         }

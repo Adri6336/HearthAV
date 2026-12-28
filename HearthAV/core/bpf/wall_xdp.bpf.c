@@ -194,23 +194,41 @@ static __noinline void hw_xdp_emit(struct xdp_md *ctx, const struct hw_xdp_meta 
     ev->family = m->family;
     ev->tcp_flags = m->tcp_flags;
     ev->ipv6_ext_headers = m->ipv6_ext_headers;
+    __builtin_memset(ev->payload, 0, HW_XDP_CAPTURE);
     __u16 cap = 0;
-    const __u8 *base = (void *)(long)ctx->data;
-    const __u8 *end = (void *)(long)ctx->data_end;
-    __u32 off = m->pay_off & 0x3fffU;
-    __u32 plen = capture_payload ? m->payload_len : 0;
-#pragma clang loop unroll(disable)
-    for (int i = 0; i < HW_XDP_CAPTURE; i++) {
-        if ((__u32)i < plen) {
-            const __u8 *p = base + off + i;
-            if (p + 1 <= end) {
-                ev->payload[i] = *p;
-                cap = (__u16)(i + 1);
-                continue;
+    if (capture_payload && m->payload_len > 0) {
+        const __u8 *base = (void *)(long)ctx->data;
+        const __u8 *end = (void *)(long)ctx->data_end;
+        __u32 off = m->pay_off & 0x3fffU;
+        __u32 plen = m->payload_len > HW_XDP_CAPTURE ? HW_XDP_CAPTURE : m->payload_len;
+        if (bpf_core_enum_value_exists(enum bpf_func_id___hearth, BPF_FUNC_xdp_load_bytes___hearth)) {
+            __u64 pkt_len = (end > base) ? (__u64)((long)end - (long)base) : 0;
+            if (pkt_len > off) {
+                __u64 avail = pkt_len - off;
+                __u64 n = avail < (__u64)plen ? avail : (__u64)plen;
+                // Use 64-bit `n` with separate bounds checks so Clang compares `n`
+                // directly without 32-bit copy/shift or `(n - 1) <= 127` folding,
+                // proving `1 <= r4 <= 128` for bpf_xdp_load_bytes (ARG_CONST_SIZE).
+                if (n >= 1ULL) {
+                    barrier_var(n);
+                    if (n <= HW_XDP_CAPTURE &&
+                        bpf_xdp_load_bytes(ctx, off, ev->payload, (__u32)n) == 0) {
+                        cap = (__u16)n;
+                    }
+                }
             }
-            plen = 0;
+        } else {
+            // Pre-5.18 bounded fallback (8-byte chunks only, O(16) verifier states).
+#pragma clang loop unroll(disable)
+            for (__u32 i = 0; i < HW_XDP_CAPTURE / 8U; i++) {
+                __u32 pos = i * 8U;
+                if (pos + 8U > plen) break;
+                const __u8 *p = base + off + pos;
+                if (p + 8 > end) break;
+                __builtin_memcpy(&ev->payload[pos], p, 8);
+                cap = (__u16)(pos + 8U);
+            }
         }
-        ev->payload[i] = 0;
     }
     ev->captured = cap;
     bpf_ringbuf_submit(ev, 0);
@@ -549,34 +567,119 @@ __noinline int hw_ndp(struct xdp_md *ctx, __u64 ip_off, __u64 icmp_off, __u64 le
     return hw_ndp_opts(ctx, icmp_off + hdr, len - hdr, check_kind, expected_mac);
 }
 
-static __always_inline int hw_tcp_valid(const __u8 *tcp, const __u8 *end, __u32 len,
-                                        __u16 *opt_anom, __u32 *peer_tsval, __u8 *has_peer_ts) {
-    if (tcp+20 > end || len < 20) return 0;
-    __u32 header = (tcp[12] >> 4)*4;
+struct hw_tcp_opt_ctx {
+    __u8 opts[40];
+    __u32 opt_end;
+    __u32 pos;
+    __u32 peer_tsval;
+    __u8 has_peer_ts;
+    __u8 invalid;
+    __u16 pad;
+};
+
+static long hw_tcp_opt_step(__u32 idx, void *arg) {
+    (void)idx;
+    struct hw_tcp_opt_ctx *st = arg;
+    __u32 pos = st->pos;
+    if (pos >= 40U || pos >= st->opt_end) return 1;
+    __u8 kind = st->opts[pos];
+    if (!kind) return 1;
+    if (kind == 1) {
+        st->pos = pos + 1U;
+        return 0;
+    }
+    if (pos + 1U >= 40U || pos + 1U >= st->opt_end) {
+        st->invalid = 1;
+        return 1;
+    }
+    __u32 opt_len = st->opts[pos + 1U];
+    if (opt_len < 2U || opt_len > 40U || pos + opt_len > st->opt_end) {
+        st->invalid = 1;
+        return 1;
+    }
+    if (kind == 8 && opt_len == 10U && pos <= 30U) {
+        st->peer_tsval = hw_word(&st->opts[pos + 2U]);
+        st->has_peer_ts = 1;
+    }
+    st->pos = pos + opt_len;
+    return 0;
+}
+
+// Walk the complete bounded 40-byte TCP option area in a dedicated subprogram
+// using bpf_loop (Linux 5.17+) so verifier complexity stays O(1) instead of
+// multiplying across IPv4/IPv6/VLAN/extension-header paths (RC-13).
+// Returns the validated TCP header length (20..=60), or 0 if invalid.
+static __noinline __u32 hw_tcp_valid(struct xdp_md *ctx, __u32 tcp_off, __u32 len,
+                                     struct hw_xdp_meta *meta) {
+    const __u8 *data = (void *)(long)ctx->data;
+    const __u8 *end = (void *)(long)ctx->data_end;
+    tcp_off &= 0x3ffU;
+    const __u8 *tcp = data + tcp_off;
+    if (tcp + 20 > end || len < 20) return 0;
+    __u32 header = ((__u32)(tcp[12] >> 4)) * 4U;
     __u8 flags = tcp[13];
     // Reject RFC 9293 unconditionally illegal TCP flag probes (SYN+FIN, SYN+RST,
     // FIN+RST, NULL scan flags==0, and XMAS scan FIN|PSH|URG == 0x29).
-    if (header < 20 || header > len) return 0;
-    if (!flags || ((flags & 2) && (flags & 5)) || ((flags & 5) == 5) || ((flags & 0x29) == 0x29))
+    if (header < 20 || header > 60 || header > len) {
+        meta->src_port = hw_short(tcp);
+        meta->dst_port = hw_short(tcp + 2);
+        meta->tcp_flags = flags;
         return 0;
-    __u32 pos = 20;
-    // Walk the complete bounded 40-byte TCP option area so >5 NOPs cannot hide
-    // a malformed len==0 or truncated option (RC-13), extracting TSval in-pass.
-#pragma clang loop unroll(disable)
-    for (int i=0; i<40; i++) {
-        if (pos >= header) break;
-        const __u8 *p = tcp + pos;
-        if (p+1 > end) { *opt_anom = HW_XDP_TCP_OPT_ANOM; return 0; }
-        if (!p[0]) break;
-        if (p[0] == 1) { pos++; continue; }
-        if (p+2 > end || p[1] < 2 || pos+p[1] > header) { *opt_anom = HW_XDP_TCP_OPT_ANOM; return 0; }
-        if (p[0] == 8 && p[1] == 10 && p + 10 <= end) {
-            *peer_tsval = hw_word(p + 2);
-            *has_peer_ts = 1;
-        }
-        pos += p[1];
     }
-    return 1;
+    if (!flags || ((flags & 2) && (flags & 5)) || ((flags & 5) == 5) || ((flags & 0x29) == 0x29)) {
+        meta->src_port = hw_short(tcp);
+        meta->dst_port = hw_short(tcp + 2);
+        meta->tcp_flags = flags;
+        return 0;
+    }
+    __u32 opt_end = header - 20U;
+    if (opt_end > 40U) return 0;
+    if (opt_end > 0U) {
+        struct hw_tcp_opt_ctx st = {.opt_end = opt_end};
+        if (tcp + 20 + opt_end > end) {
+            meta->src_port = hw_short(tcp);
+            meta->dst_port = hw_short(tcp + 2);
+            meta->tcp_flags = flags;
+            meta->xdp_flags = HW_XDP_TCP_OPT_ANOM;
+            return 0;
+        }
+#pragma clang loop unroll(disable)
+        for (__u32 i = 0; i < 40U; i++) {
+            if (i >= opt_end) break;
+            const __u8 *b = tcp + 20 + i;
+            if (b + 1 > end) {
+                meta->src_port = hw_short(tcp);
+                meta->dst_port = hw_short(tcp + 2);
+                meta->tcp_flags = flags;
+                meta->xdp_flags = HW_XDP_TCP_OPT_ANOM;
+                return 0;
+            }
+            st.opts[i] = *b;
+        }
+        if (bpf_core_enum_value_exists(enum bpf_func_id___hearth, BPF_FUNC_loop___hearth)) {
+            bpf_loop(40, hw_tcp_opt_step, &st, 0);
+        } else {
+#pragma clang loop unroll(disable)
+            for (__u32 i = 0; i < 16U; i++) {
+                if (hw_tcp_opt_step(i, &st)) break;
+            }
+        }
+        if (st.invalid) {
+            meta->src_port = hw_short(tcp);
+            meta->dst_port = hw_short(tcp + 2);
+            meta->tcp_flags = flags;
+            meta->xdp_flags = HW_XDP_TCP_OPT_ANOM;
+            return 0;
+        }
+        if (st.has_peer_ts) {
+            meta->peer_tsval = st.peer_tsval;
+            meta->has_peer_ts = 1;
+        }
+    }
+    meta->tcp_seq = hw_word(tcp + 4);
+    meta->tcp_ack = hw_word(tcp + 8);
+    meta->tcp_flags = flags;
+    return header;
 }
 
 static __always_inline int hw_mapped(const __u8 *addr) {
@@ -788,22 +891,12 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
     if (t+8 > end || len < 8) return HW_INVALID;
 
     __u32 thdr = 8;
-    __u16 opt_anom = 0;
     if (key.protocol == 6) {
-        if (!hw_tcp_valid(t, end, len, &opt_anom, &meta.peer_tsval, &meta.has_peer_ts)) {
-            if (t + 20 <= end) {
-                meta.src_port = hw_short(t);
-                meta.dst_port = hw_short(t + 2);
-                meta.tcp_flags = t[13];
-            }
-            meta.xdp_flags = opt_anom;
+        thdr = hw_tcp_valid(ctx, t_off, len, &meta);
+        if (!thdr) {
             hw_xdp_emit(ctx, &meta, 0);
             return HW_INVALID;
         }
-        thdr = (t[12] >> 4) * 4;
-        meta.tcp_seq = hw_word(t + 4);
-        meta.tcp_ack = hw_word(t + 8);
-        meta.tcp_flags = t[13];
     }
     if (key.protocol == 17 && !is_more_frags && (hw_short(t+4) < 8 || hw_short(t+4) > len))
         return HW_INVALID;

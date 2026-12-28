@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Build Debian Live Rescue in an unprivileged container, without handling a disk."""
 import argparse
+import hashlib
 from importlib.util import module_from_spec, spec_from_file_location
 import json
 import os
@@ -10,12 +11,60 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 _HERE = Path(__file__).resolve().parent
 ROOT = _HERE.parent if _HERE.name == "packaging" and (_HERE.parent / "hearthav").is_file() else _HERE
 LIVE = ROOT / "boot_rescue/rescue" if (ROOT / "boot_rescue/rescue").is_dir() else ROOT / "rescue"
 BASE = "hearthav-debian-live:compact"
+BASE_LABEL = "org.hearthav.distro_sha256"
 CLAMAV_CERT = Path("/etc/clamav/certs/clamav.crt")
+
+
+def _distro_digest(distro: Path) -> str:
+    h = hashlib.sha256()
+    for name in ("Dockerfile", "medium", "base.sh"):
+        data = (distro / name).read_bytes()
+        h.update(f"{name}\0{len(data)}\0".encode("ascii"))
+        h.update(data)
+    return h.hexdigest()
+
+
+def _base_image_matches(digest: str) -> bool:
+    try:
+        res = subprocess.run(
+            ["docker", "image", "inspect", "-f", f'{{{{index .Config.Labels "{BASE_LABEL}"}}}}', BASE],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return False
+    return res.returncode == 0 and res.stdout.strip() == digest
+
+
+def _ensure_base_image(distro: Path, refresh: bool) -> None:
+    digest = _distro_digest(distro)
+    if not refresh and _base_image_matches(digest):
+        return
+    cmd = [
+        "docker",
+        "build",
+        *(["--pull", "--no-cache"] if refresh else []),
+        "--label",
+        f"{BASE_LABEL}={digest}",
+        "-t",
+        BASE,
+        str(distro),
+    ]
+    for attempt in range(2):
+        res = subprocess.run(cmd, check=False)
+        if res.returncode == 0:
+            return
+        if attempt == 0:
+            time.sleep(2)
+            continue
+        raise subprocess.CalledProcessError(res.returncode, cmd)
 
 
 def _staging_parent():
@@ -122,8 +171,7 @@ def build(dest, definitions, refresh=False, core=None, github_parts=False, deb_o
         stage(kit, definitions, core)
         for name in ("Dockerfile", "medium", "base.sh"):
             shutil.copyfile(LIVE / name, distro / name)
-        subprocess.run(["docker", "build", *(["--pull", "--no-cache"] if refresh else []),
-                        "-t", BASE, str(distro)], check=True)
+        _ensure_base_image(distro, refresh)
         run_args = [str(os.getuid()), str(os.getgid())]
         if deb_only:
             run_args.append("--deb-only")

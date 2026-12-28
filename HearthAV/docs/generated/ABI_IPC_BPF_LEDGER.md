@@ -74,27 +74,27 @@ Static inventory of eBPF declarations, C `_Static_assert` sites, named Rust sock
 | `lsm/socket_sendmsg` | `check_send` | [`HearthAV/core/bpf/net_lsm.bpf.c:326`](../../core/bpf/net_lsm.bpf.c#L326) |
 | `lsm/socket_bind` | `check_bind` | [`HearthAV/core/bpf/net_lsm.bpf.c:344`](../../core/bpf/net_lsm.bpf.c#L344) |
 | `lsm/bpf_map` | `guard_map` | [`HearthAV/core/bpf/self.bpf.c:36`](../../core/bpf/self.bpf.c#L36) |
-| `lsm/file_open` | `guard_open` | [`HearthAV/core/bpf/self.bpf.c:147`](../../core/bpf/self.bpf.c#L147) |
-| `lsm/path_unlink` | `guard_unlink` | [`HearthAV/core/bpf/self.bpf.c:154`](../../core/bpf/self.bpf.c#L154) |
-| `lsm/path_rename` | `guard_rename` | [`HearthAV/core/bpf/self.bpf.c:159`](../../core/bpf/self.bpf.c#L159) |
-| `lsm/path_truncate` | `guard_truncate` | [`HearthAV/core/bpf/self.bpf.c:166`](../../core/bpf/self.bpf.c#L166) |
-| `lsm/file_truncate` | `guard_file_truncate` | [`HearthAV/core/bpf/self.bpf.c:171`](../../core/bpf/self.bpf.c#L171) |
-| `lsm/path_rmdir` | `guard_rmdir` | [`HearthAV/core/bpf/self.bpf.c:176`](../../core/bpf/self.bpf.c#L176) |
-| `lsm/path_link` | `guard_link` | [`HearthAV/core/bpf/self.bpf.c:181`](../../core/bpf/self.bpf.c#L181) |
-| `lsm/inode_create` | `guard_create` | [`HearthAV/core/bpf/self.bpf.c:187`](../../core/bpf/self.bpf.c#L187) |
-| `lsm/inode_symlink` | `guard_symlink` | [`HearthAV/core/bpf/self.bpf.c:193`](../../core/bpf/self.bpf.c#L193) |
-| `lsm/inode_mkdir` | `guard_mkdir3` | [`HearthAV/core/bpf/self.bpf.c:199`](../../core/bpf/self.bpf.c#L199) |
-| `lsm/inode_mknod` | `guard_mknod4` | [`HearthAV/core/bpf/self.bpf.c:205`](../../core/bpf/self.bpf.c#L205) |
-| `lsm/inode_setattr` | `guard_setattr3` | [`HearthAV/core/bpf/self.bpf.c:211`](../../core/bpf/self.bpf.c#L211) |
-| `lsm/inode_setattr` | `guard_setattr2` | [`HearthAV/core/bpf/self.bpf.c:217`](../../core/bpf/self.bpf.c#L217) |
-| `lsm/inode_setxattr` | `guard_setxattr6` | [`HearthAV/core/bpf/self.bpf.c:223`](../../core/bpf/self.bpf.c#L223) |
-| `lsm/inode_setxattr` | `guard_setxattr5` | [`HearthAV/core/bpf/self.bpf.c:228`](../../core/bpf/self.bpf.c#L228) |
-| `lsm/inode_removexattr` | `guard_removexattr3` | [`HearthAV/core/bpf/self.bpf.c:233`](../../core/bpf/self.bpf.c#L233) |
-| `lsm/inode_removexattr` | `guard_removexattr2` | [`HearthAV/core/bpf/self.bpf.c:238`](../../core/bpf/self.bpf.c#L238) |
-| `lsm/bpf` | `guard_bpf4` | [`HearthAV/core/bpf/self.bpf.c:244`](../../core/bpf/self.bpf.c#L244) |
-| `lsm/bpf` | `guard_bpf3` | [`HearthAV/core/bpf/self.bpf.c:249`](../../core/bpf/self.bpf.c#L249) |
-| `lsm/task_kill` | `guard_signal` | [`HearthAV/core/bpf/self.bpf.c:255`](../../core/bpf/self.bpf.c#L255) |
-| `lsm/ptrace_access_check` | `guard_trace` | [`HearthAV/core/bpf/self.bpf.c:262`](../../core/bpf/self.bpf.c#L262) |
+| `lsm/file_open` | `guard_open` | [`HearthAV/core/bpf/self.bpf.c:153`](../../core/bpf/self.bpf.c#L153) |
+| `lsm/path_unlink` | `guard_unlink` | [`HearthAV/core/bpf/self.bpf.c:160`](../../core/bpf/self.bpf.c#L160) |
+| `lsm/path_rename` | `guard_rename` | [`HearthAV/core/bpf/self.bpf.c:165`](../../core/bpf/self.bpf.c#L165) |
+| `lsm/path_truncate` | `guard_truncate` | [`HearthAV/core/bpf/self.bpf.c:172`](../../core/bpf/self.bpf.c#L172) |
+| `lsm/file_truncate` | `guard_file_truncate` | [`HearthAV/core/bpf/self.bpf.c:177`](../../core/bpf/self.bpf.c#L177) |
+| `lsm/path_rmdir` | `guard_rmdir` | [`HearthAV/core/bpf/self.bpf.c:182`](../../core/bpf/self.bpf.c#L182) |
+| `lsm/path_link` | `guard_link` | [`HearthAV/core/bpf/self.bpf.c:187`](../../core/bpf/self.bpf.c#L187) |
+| `lsm/inode_create` | `guard_create` | [`HearthAV/core/bpf/self.bpf.c:193`](../../core/bpf/self.bpf.c#L193) |
+| `lsm/inode_symlink` | `guard_symlink` | [`HearthAV/core/bpf/self.bpf.c:199`](../../core/bpf/self.bpf.c#L199) |
+| `lsm/inode_mkdir` | `guard_mkdir3` | [`HearthAV/core/bpf/self.bpf.c:205`](../../core/bpf/self.bpf.c#L205) |
+| `lsm/inode_mknod` | `guard_mknod4` | [`HearthAV/core/bpf/self.bpf.c:211`](../../core/bpf/self.bpf.c#L211) |
+| `lsm/inode_setattr` | `guard_setattr3` | [`HearthAV/core/bpf/self.bpf.c:217`](../../core/bpf/self.bpf.c#L217) |
+| `lsm/inode_setattr` | `guard_setattr2` | [`HearthAV/core/bpf/self.bpf.c:223`](../../core/bpf/self.bpf.c#L223) |
+| `lsm/inode_setxattr` | `guard_setxattr6` | [`HearthAV/core/bpf/self.bpf.c:229`](../../core/bpf/self.bpf.c#L229) |
+| `lsm/inode_setxattr` | `guard_setxattr5` | [`HearthAV/core/bpf/self.bpf.c:234`](../../core/bpf/self.bpf.c#L234) |
+| `lsm/inode_removexattr` | `guard_removexattr3` | [`HearthAV/core/bpf/self.bpf.c:239`](../../core/bpf/self.bpf.c#L239) |
+| `lsm/inode_removexattr` | `guard_removexattr2` | [`HearthAV/core/bpf/self.bpf.c:244`](../../core/bpf/self.bpf.c#L244) |
+| `lsm/bpf` | `guard_bpf4` | [`HearthAV/core/bpf/self.bpf.c:250`](../../core/bpf/self.bpf.c#L250) |
+| `lsm/bpf` | `guard_bpf3` | [`HearthAV/core/bpf/self.bpf.c:255`](../../core/bpf/self.bpf.c#L255) |
+| `lsm/task_kill` | `guard_signal` | [`HearthAV/core/bpf/self.bpf.c:261`](../../core/bpf/self.bpf.c#L261) |
+| `lsm/ptrace_access_check` | `guard_trace` | [`HearthAV/core/bpf/self.bpf.c:268`](../../core/bpf/self.bpf.c#L268) |
 | `tp_btf/sched_process_fork` | `on_fork` | [`HearthAV/core/bpf/sensor.bpf.c:613`](../../core/bpf/sensor.bpf.c#L613) |
 | `tp_btf/sched_process_exec` | `on_exec` | [`HearthAV/core/bpf/sensor.bpf.c:631`](../../core/bpf/sensor.bpf.c#L631) |
 | `tp_btf/sched_process_exit` | `on_exit_group` | [`HearthAV/core/bpf/sensor.bpf.c:665`](../../core/bpf/sensor.bpf.c#L665) |
@@ -127,7 +127,7 @@ Static inventory of eBPF declarations, C `_Static_assert` sites, named Rust sock
 | `cgroup_skb/egress` | `wall_egress` | [`HearthAV/core/bpf/wall_packets.bpf.c:344`](../../core/bpf/wall_packets.bpf.c#L344) |
 | `cgroup_skb/ingress` | `wall_ingress` | [`HearthAV/core/bpf/wall_packets.bpf.c:346`](../../core/bpf/wall_packets.bpf.c#L346) |
 | `sockops` | `wall_sockops` | [`HearthAV/core/bpf/wall_packets.bpf.c:349`](../../core/bpf/wall_packets.bpf.c#L349) |
-| `xdp` | `wall_xdp` | [`HearthAV/core/bpf/wall_xdp.bpf.c:924`](../../core/bpf/wall_xdp.bpf.c#L924) |
+| `xdp` | `wall_xdp` | [`HearthAV/core/bpf/wall_xdp.bpf.c:1017`](../../core/bpf/wall_xdp.bpf.c#L1017) |
 
 ## 2. eBPF Maps
 

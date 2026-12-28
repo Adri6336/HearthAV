@@ -439,147 +439,147 @@
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_open",
-        "line": 147,
+        "line": 153,
         "section": "lsm/file_open"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_unlink",
-        "line": 154,
+        "line": 160,
         "section": "lsm/path_unlink"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_rename",
-        "line": 159,
+        "line": 165,
         "section": "lsm/path_rename"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_truncate",
-        "line": 166,
+        "line": 172,
         "section": "lsm/path_truncate"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_file_truncate",
-        "line": 171,
+        "line": 177,
         "section": "lsm/file_truncate"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_rmdir",
-        "line": 176,
+        "line": 182,
         "section": "lsm/path_rmdir"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_link",
-        "line": 181,
+        "line": 187,
         "section": "lsm/path_link"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_create",
-        "line": 187,
+        "line": 193,
         "section": "lsm/inode_create"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_symlink",
-        "line": 193,
+        "line": 199,
         "section": "lsm/inode_symlink"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_mkdir3",
-        "line": 199,
+        "line": 205,
         "section": "lsm/inode_mkdir"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_mknod4",
-        "line": 205,
+        "line": 211,
         "section": "lsm/inode_mknod"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_setattr3",
-        "line": 211,
-        "section": "lsm/inode_setattr"
-      },
-      {
-        "family": "lsm",
-        "file": "HearthAV/core/bpf/self.bpf.c",
-        "function": "guard_setattr2",
         "line": 217,
         "section": "lsm/inode_setattr"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
-        "function": "guard_setxattr6",
+        "function": "guard_setattr2",
         "line": 223,
+        "section": "lsm/inode_setattr"
+      },
+      {
+        "family": "lsm",
+        "file": "HearthAV/core/bpf/self.bpf.c",
+        "function": "guard_setxattr6",
+        "line": 229,
         "section": "lsm/inode_setxattr"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_setxattr5",
-        "line": 228,
+        "line": 234,
         "section": "lsm/inode_setxattr"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_removexattr3",
-        "line": 233,
+        "line": 239,
         "section": "lsm/inode_removexattr"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_removexattr2",
-        "line": 238,
+        "line": 244,
         "section": "lsm/inode_removexattr"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_bpf4",
-        "line": 244,
+        "line": 250,
         "section": "lsm/bpf"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_bpf3",
-        "line": 249,
+        "line": 255,
         "section": "lsm/bpf"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_signal",
-        "line": 255,
+        "line": 261,
         "section": "lsm/task_kill"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_trace",
-        "line": 262,
+        "line": 268,
         "section": "lsm/ptrace_access_check"
       },
       {
@@ -810,7 +810,7 @@
         "family": "xdp",
         "file": "HearthAV/core/bpf/wall_xdp.bpf.c",
         "function": "wall_xdp",
-        "line": 924,
+        "line": 1017,
         "section": "xdp"
       }
     ],
@@ -2427,7 +2427,7 @@
       "pub_doc": 1280,
       "pub_total": 2298,
       "rs_files": 221,
-      "rs_loc": 155317,
+      "rs_loc": 155321,
       "rs_mod_doc": 201
     },
     "rust_members": 24,
@@ -3009,7 +3009,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 175,
+      "loc": 223,
       "long_functions": [],
       "name": "build-rescue",
       "path": "HearthAV/packaging/build-rescue.py",
@@ -6683,7 +6683,7 @@
         "hearthprobe_binary_cpu",
         "hearthprobe_binary_defs"
       ],
-      "loc": 715,
+      "loc": 716,
       "long_functions": [],
       "name": "mem_inspector_rules",
       "path": "HearthAV/src/monitoring/mem_inspector_rules.py",
@@ -21493,7 +21493,7 @@
           "path": "HearthAV/core/bins/hearthd/src/applications.rs"
         },
         {
-          "loc": 1008,
+          "loc": 1012,
           "path": "HearthAV/core/bins/hearthd/src/defenses.rs"
         },
         {
@@ -21562,7 +21562,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 13305,
+      "loc": 13309,
       "name": "hearthd",
       "path": "HearthAV/core/bins/hearthd",
       "summary": "Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI."
@@ -22270,8 +22270,8 @@
         "unit": "core/system/hearth-recovery.service"
       },
       {
-        "ambient_caps": "CAP_BPF CAP_PERFMON CAP_NET_ADMIN",
-        "bounding_caps": "CAP_BPF CAP_PERFMON CAP_NET_ADMIN",
+        "ambient_caps": "CAP_BPF CAP_PERFMON CAP_NET_ADMIN CAP_SYS_PTRACE CAP_DAC_READ_SEARCH",
+        "bounding_caps": "CAP_BPF CAP_PERFMON CAP_NET_ADMIN CAP_SYS_PTRACE CAP_DAC_READ_SEARCH",
         "description": "HearthAV unified protection (novel defense core)",
         "exec": "/usr/lib/hearthav-core/hearthd serve",
         "exec_pre": [],

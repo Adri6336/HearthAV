@@ -45,9 +45,16 @@ UMask=0077
 LimitCORE=0
 LimitMEMLOCK=128M
 TasksMax=64
-MemoryMax=512M
-CapabilityBoundingSet=CAP_BPF CAP_PERFMON CAP_NET_ADMIN
-AmbientCapabilities=CAP_BPF CAP_PERFMON CAP_NET_ADMIN
+# Allow transient BPF verifier + dual-generation FDSTORE handover peaks while
+# keeping steady-state RSS well below MemoryHigh.
+MemoryHigh=512M
+MemoryMax=1G
+# CAP_SYS_PTRACE and CAP_DAC_READ_SEARCH are required solely for read-only
+# /proc/<pid>/{exe,environ,maps,ns/user} and ~/.local/share/hearthav-desktop
+# SO_PEERCRED verification on non-root desktop/CLI sockets; ProtectHome=read-only,
+# ProtectSystem=strict, and SystemCallFilter block writes, ptrace, and process_vm_*.
+CapabilityBoundingSet=CAP_BPF CAP_PERFMON CAP_NET_ADMIN CAP_SYS_PTRACE CAP_DAC_READ_SEARCH
+AmbientCapabilities=CAP_BPF CAP_PERFMON CAP_NET_ADMIN CAP_SYS_PTRACE CAP_DAC_READ_SEARCH
 NoNewPrivileges=yes
 ProtectHome=read-only
 PrivateDevices=yes
@@ -69,7 +76,7 @@ RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
 # is absent). Deny multicast while allowing unicast upstream DNS egress.
 IPAddressDeny=multicast
 SystemCallArchitectures=native
-SystemCallFilter=~@mount @module @swap @reboot @raw-io @obsolete ptrace process_vm_writev
+SystemCallFilter=~@mount @module @swap @reboot @raw-io @obsolete ptrace process_vm_readv process_vm_writev
 SystemCallErrorNumber=EPERM
 
 [Install]

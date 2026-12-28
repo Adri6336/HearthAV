@@ -93,6 +93,7 @@ _Static_assert(sizeof(struct btrfs_layout) == 16, "btrfs layout ABI");
 
 enum bpf_func_id___hearth {
     BPF_FUNC_loop___hearth = 181,
+    BPF_FUNC_xdp_load_bytes___hearth = 189,
 };
 
 // Resolve the userspace-visible device ID for a Btrfs inode. On Btrfs, stat(2)

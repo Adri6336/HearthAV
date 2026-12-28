@@ -472,8 +472,10 @@ fn verified_desktop_user_dir(script: &str, uid: u32) -> Option<String> {
 /// `alerts-v2`, `alerts-v3`, `apps`). Confirms canonical `/proc/<pid>/exe`
 /// inode ownership, fail-closed `/proc/<pid>/environ` (no `PYTHON*`/`LD_*`
 /// and `<= 64 KiB`), `TracerPid == 0`, trusted executable `/proc/<pid>/maps`,
-/// strict `-I` NUL-gap-free `cmdline`, and HearthAV systemd cgroup membership
-/// for non-root Python peers.
+/// and strict `-I` NUL-gap-free `cmdline` with a verified HearthAV entrypoint.
+/// Desktop GUI (`hearthav gui`) and CLI (`hearthav status`) run in user
+/// desktop/terminal scopes rather than `hearthav-desktop.service`, so systemd
+/// unit cgroup membership is enforced only on mutable `wall-cues` ingress.
 pub(super) fn is_verified_alerts_peer(pid: u32, uid: u32) -> bool {
     verify_peer_impl(pid, uid, true)
 }
@@ -552,14 +554,16 @@ fn verify_peer_impl(pid: u32, uid: u32, allow_native: bool) -> bool {
     if !is_verified_python_launcher(exe_str) {
         return false;
     }
-    let Some(cg_bytes) = read_proc_bounded(&format!("/proc/{pid}/cgroup"), 4096) else {
-        return false;
-    };
-    let Ok(cg_text) = std::str::from_utf8(&cg_bytes) else {
-        return false;
-    };
-    if !is_hearthav_cgroup(cg_text) {
-        return false;
+    if !allow_native {
+        let Some(cg_bytes) = read_proc_bounded(&format!("/proc/{pid}/cgroup"), 4096) else {
+            return false;
+        };
+        let Ok(cg_text) = std::str::from_utf8(&cg_bytes) else {
+            return false;
+        };
+        if !is_hearthav_cgroup(cg_text) {
+            return false;
+        }
     }
     let exe_ok = if allow_native {
         is_verified_alerts_exe(exe_str, &cmdline, uid)

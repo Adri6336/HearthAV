@@ -36,6 +36,7 @@ MAX_PROC_READ_BYTES: int = 1024 * 1024
 SYS_LIB_PREFIXES: tuple[str, ...] = (
     "/usr/lib/",
     "/usr/lib64/",
+    "/usr/libexec/",
     "/lib/",
     "/lib64/",
     "/usr/bin/",
