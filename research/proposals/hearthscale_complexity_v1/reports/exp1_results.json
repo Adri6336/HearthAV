@@ -1,0 +1,2018 @@
+{
+  "python_root_dsm": {
+    "nodes": 173,
+    "direct_edges": 529,
+    "density": 0.0178,
+    "avg_fan_out": 3.06,
+    "propagation_cost_pct": 12.24,
+    "decoupling_level": {
+      "dl_mo_2016": 0.1359,
+      "dr_space_size": 9,
+      "dr_nodes": [
+        "events",
+        "guard",
+        "hearthshell_atlas",
+        "hearthshell_lex",
+        "hearthshell_parser",
+        "ledger",
+        "scanner",
+        "self_identity",
+        "voices"
+      ],
+      "indep_group_count": 7,
+      "largest_indep_group_size": 158,
+      "largest_indep_group_share": 0.9133,
+      "singleton_indep_groups": 6
+    },
+    "spearman_fanin_vs_blast": 0.6761,
+    "hidden_blast_bombs_count": 19,
+    "hidden_blast_bombs": [
+      {
+        "module": "hearthprobe_container_common",
+        "direct_fan_in": 5,
+        "transitive_dependents": 58,
+        "share_pct": 33.53,
+        "amplification_ratio": 11.6
+      },
+      {
+        "module": "hearthprobe_binary_defs",
+        "direct_fan_in": 5,
+        "transitive_dependents": 56,
+        "share_pct": 32.37,
+        "amplification_ratio": 11.2
+      },
+      {
+        "module": "hearthprobe_binary_cpu",
+        "direct_fan_in": 4,
+        "transitive_dependents": 55,
+        "share_pct": 31.79,
+        "amplification_ratio": 13.75
+      },
+      {
+        "module": "hearthprobe_binary_bytecode",
+        "direct_fan_in": 1,
+        "transitive_dependents": 52,
+        "share_pct": 30.06,
+        "amplification_ratio": 52.0
+      },
+      {
+        "module": "hearthprobe_binary_elf",
+        "direct_fan_in": 1,
+        "transitive_dependents": 52,
+        "share_pct": 30.06,
+        "amplification_ratio": 52.0
+      },
+      {
+        "module": "hearthprobe_binary",
+        "direct_fan_in": 3,
+        "transitive_dependents": 51,
+        "share_pct": 29.48,
+        "amplification_ratio": 17.0
+      },
+      {
+        "module": "hearthshell_ast",
+        "direct_fan_in": 3,
+        "transitive_dependents": 51,
+        "share_pct": 29.48,
+        "amplification_ratio": 17.0
+      },
+      {
+        "module": "hearthshell_words",
+        "direct_fan_in": 3,
+        "transitive_dependents": 50,
+        "share_pct": 28.9,
+        "amplification_ratio": 16.67
+      },
+      {
+        "module": "hearthprobe_archive_formats",
+        "direct_fan_in": 2,
+        "transitive_dependents": 47,
+        "share_pct": 27.17,
+        "amplification_ratio": 23.5
+      },
+      {
+        "module": "scan_files",
+        "direct_fan_in": 3,
+        "transitive_dependents": 47,
+        "share_pct": 27.17,
+        "amplification_ratio": 15.67
+      },
+      {
+        "module": "hearthprobe_acg_rules",
+        "direct_fan_in": 1,
+        "transitive_dependents": 46,
+        "share_pct": 26.59,
+        "amplification_ratio": 46.0
+      },
+      {
+        "module": "hearthprobe_deobf_codecs",
+        "direct_fan_in": 1,
+        "transitive_dependents": 46,
+        "share_pct": 26.59,
+        "amplification_ratio": 46.0
+      },
+      {
+        "module": "hearthprobe_explain",
+        "direct_fan_in": 3,
+        "transitive_dependents": 46,
+        "share_pct": 26.59,
+        "amplification_ratio": 15.33
+      },
+      {
+        "module": "hearthprobe_polyglot",
+        "direct_fan_in": 1,
+        "transitive_dependents": 46,
+        "share_pct": 26.59,
+        "amplification_ratio": 46.0
+      },
+      {
+        "module": "hearthprobe_acg",
+        "direct_fan_in": 1,
+        "transitive_dependents": 45,
+        "share_pct": 26.01,
+        "amplification_ratio": 45.0
+      }
+    ],
+    "top_transitive_fanout": [
+      {
+        "module": "desktop",
+        "transitive_deps": 114,
+        "direct_fan_out": 19,
+        "share_pct": 65.9
+      },
+      {
+        "module": "build-setup",
+        "transitive_deps": 112,
+        "direct_fan_out": 4,
+        "share_pct": 64.74
+      },
+      {
+        "module": "setup_desktop",
+        "transitive_deps": 110,
+        "direct_fan_out": 20,
+        "share_pct": 63.58
+      },
+      {
+        "module": "desktop_review",
+        "transitive_deps": 107,
+        "direct_fan_out": 9,
+        "share_pct": 61.85
+      },
+      {
+        "module": "monitor",
+        "transitive_deps": 107,
+        "direct_fan_out": 17,
+        "share_pct": 61.85
+      },
+      {
+        "module": "installer",
+        "transitive_deps": 106,
+        "direct_fan_out": 7,
+        "share_pct": 61.27
+      },
+      {
+        "module": "desktop_processes",
+        "transitive_deps": 104,
+        "direct_fan_out": 4,
+        "share_pct": 60.12
+      },
+      {
+        "module": "desktop_settings",
+        "transitive_deps": 101,
+        "direct_fan_out": 9,
+        "share_pct": 58.38
+      },
+      {
+        "module": "desktop_authority",
+        "transitive_deps": 100,
+        "direct_fan_out": 4,
+        "share_pct": 57.8
+      },
+      {
+        "module": "setup_deb",
+        "transitive_deps": 100,
+        "direct_fan_out": 2,
+        "share_pct": 57.8
+      },
+      {
+        "module": "setup_ui",
+        "transitive_deps": 100,
+        "direct_fan_out": 5,
+        "share_pct": 57.8
+      },
+      {
+        "module": "desktop_appearance",
+        "transitive_deps": 99,
+        "direct_fan_out": 5,
+        "share_pct": 57.23
+      },
+      {
+        "module": "desktop_network",
+        "transitive_deps": 99,
+        "direct_fan_out": 2,
+        "share_pct": 57.23
+      },
+      {
+        "module": "setup_plan",
+        "transitive_deps": 99,
+        "direct_fan_out": 14,
+        "share_pct": 57.23
+      },
+      {
+        "module": "desktop_widgets",
+        "transitive_deps": 98,
+        "direct_fan_out": 7,
+        "share_pct": 56.65
+      }
+    ],
+    "top_transitive_blast_radius": [
+      {
+        "module": "guard",
+        "transitive_dependents": 61,
+        "direct_fan_in": 29,
+        "amplification_ratio": 2.1,
+        "share_pct": 35.26
+      },
+      {
+        "module": "hearthprobe_container_common",
+        "transitive_dependents": 58,
+        "direct_fan_in": 5,
+        "amplification_ratio": 11.6,
+        "share_pct": 33.53
+      },
+      {
+        "module": "hearthprobe_binary_defs",
+        "transitive_dependents": 56,
+        "direct_fan_in": 5,
+        "amplification_ratio": 11.2,
+        "share_pct": 32.37
+      },
+      {
+        "module": "hearthprobe_binary_cpu",
+        "transitive_dependents": 55,
+        "direct_fan_in": 4,
+        "amplification_ratio": 13.75,
+        "share_pct": 31.79
+      },
+      {
+        "module": "hearthshell_lex",
+        "transitive_dependents": 55,
+        "direct_fan_in": 16,
+        "amplification_ratio": 3.44,
+        "share_pct": 31.79
+      },
+      {
+        "module": "hearthprobe_binary_bytecode",
+        "transitive_dependents": 52,
+        "direct_fan_in": 1,
+        "amplification_ratio": 52.0,
+        "share_pct": 30.06
+      },
+      {
+        "module": "hearthprobe_binary_elf",
+        "transitive_dependents": 52,
+        "direct_fan_in": 1,
+        "amplification_ratio": 52.0,
+        "share_pct": 30.06
+      },
+      {
+        "module": "inspection",
+        "transitive_dependents": 52,
+        "direct_fan_in": 7,
+        "amplification_ratio": 7.43,
+        "share_pct": 30.06
+      },
+      {
+        "module": "hearthprobe_binary",
+        "transitive_dependents": 51,
+        "direct_fan_in": 3,
+        "amplification_ratio": 17.0,
+        "share_pct": 29.48
+      },
+      {
+        "module": "hearthshell_ast",
+        "transitive_dependents": 51,
+        "direct_fan_in": 3,
+        "amplification_ratio": 17.0,
+        "share_pct": 29.48
+      },
+      {
+        "module": "self_identity",
+        "transitive_dependents": 51,
+        "direct_fan_in": 10,
+        "amplification_ratio": 5.1,
+        "share_pct": 29.48
+      },
+      {
+        "module": "hearthshell_words",
+        "transitive_dependents": 50,
+        "direct_fan_in": 3,
+        "amplification_ratio": 16.67,
+        "share_pct": 28.9
+      },
+      {
+        "module": "hearthshell_parser",
+        "transitive_dependents": 49,
+        "direct_fan_in": 11,
+        "amplification_ratio": 4.45,
+        "share_pct": 28.32
+      },
+      {
+        "module": "hearthprobe_archive_formats",
+        "transitive_dependents": 47,
+        "direct_fan_in": 2,
+        "amplification_ratio": 23.5,
+        "share_pct": 27.17
+      },
+      {
+        "module": "scan_files",
+        "transitive_dependents": 47,
+        "direct_fan_in": 3,
+        "amplification_ratio": 15.67,
+        "share_pct": 27.17
+      }
+    ]
+  },
+  "rust_workspace_dsm": {
+    "nodes": 24,
+    "direct_edges": 42,
+    "density": 0.0761,
+    "avg_fan_out": 1.75,
+    "propagation_cost_pct": 11.98,
+    "decoupling_level": {
+      "dl_mo_2016": 0.5035,
+      "dr_space_size": 2,
+      "dr_nodes": [
+        "hearth-ipc",
+        "hearth-policy"
+      ],
+      "indep_group_count": 2,
+      "largest_indep_group_size": 14,
+      "largest_indep_group_share": 0.5833,
+      "singleton_indep_groups": 0
+    },
+    "top_transitive_blast_radius": [
+      {
+        "crate": "hearth-policy",
+        "direct_fan_in": 7,
+        "transitive_dependents": 9,
+        "share_pct": 37.5
+      },
+      {
+        "crate": "hearth-ipc",
+        "direct_fan_in": 5,
+        "transitive_dependents": 5,
+        "share_pct": 20.83
+      },
+      {
+        "crate": "hearth-netlink",
+        "direct_fan_in": 4,
+        "transitive_dependents": 5,
+        "share_pct": 20.83
+      },
+      {
+        "crate": "hearth-abi",
+        "direct_fan_in": 4,
+        "transitive_dependents": 4,
+        "share_pct": 16.67
+      },
+      {
+        "crate": "hearth-feed",
+        "direct_fan_in": 3,
+        "transitive_dependents": 3,
+        "share_pct": 12.5
+      },
+      {
+        "crate": "hearth-contain",
+        "direct_fan_in": 2,
+        "transitive_dependents": 2,
+        "share_pct": 8.33
+      },
+      {
+        "crate": "hearth-probe",
+        "direct_fan_in": 2,
+        "transitive_dependents": 2,
+        "share_pct": 8.33
+      },
+      {
+        "crate": "hearth-provenance",
+        "direct_fan_in": 2,
+        "transitive_dependents": 2,
+        "share_pct": 8.33
+      },
+      {
+        "crate": "hearth-rawfs",
+        "direct_fan_in": 2,
+        "transitive_dependents": 2,
+        "share_pct": 8.33
+      },
+      {
+        "crate": "hearth-trust",
+        "direct_fan_in": 2,
+        "transitive_dependents": 2,
+        "share_pct": 8.33
+      }
+    ]
+  },
+  "subsystem_python_dsm": {
+    "subsystems": 10,
+    "intra_edges": 349,
+    "inter_edges": 180,
+    "cross_subsystem_pct": 34.03,
+    "subsystem_propagation_cost_pct": 91.0,
+    "scc_count": 2,
+    "max_scc_size": 9,
+    "sccs": [
+      [
+        "audit_policy_integrity",
+        "bash_inspector",
+        "build_release_qa",
+        "desktop_ux",
+        "hearth_immune",
+        "monitoring_response",
+        "offline_boot_rescue",
+        "scanning_engines",
+        "unified_core_bpf"
+      ],
+      [
+        "legacy_kernel_confinement"
+      ]
+    ],
+    "bidirectional_pair_count": 12,
+    "bidirectional_pairs": [
+      {
+        "sub_a": "audit_policy_integrity",
+        "sub_b": "bash_inspector",
+        "a_to_b_count": 1,
+        "b_to_a_count": 5,
+        "a_to_b_edges": [
+          [
+            "preferences",
+            "bash_inspector"
+          ]
+        ],
+        "b_to_a_edges": [
+          [
+            "bash_gnome",
+            "guard"
+          ],
+          [
+            "bash_inspector",
+            "events"
+          ],
+          [
+            "bash_inspector",
+            "guard"
+          ],
+          [
+            "bash_inspector",
+            "preferences_store"
+          ],
+          [
+            "hearthshell_provenance",
+            "generation"
+          ]
+        ]
+      },
+      {
+        "sub_a": "audit_policy_integrity",
+        "sub_b": "desktop_ux",
+        "a_to_b_count": 3,
+        "b_to_a_count": 31,
+        "a_to_b_edges": [
+          [
+            "audit",
+            "notify"
+          ],
+          [
+            "events",
+            "notify"
+          ],
+          [
+            "events",
+            "voices"
+          ]
+        ],
+        "b_to_a_edges": [
+          [
+            "desktop",
+            "audit"
+          ],
+          [
+            "desktop",
+            "core_alerts"
+          ],
+          [
+            "desktop",
+            "events"
+          ],
+          [
+            "desktop",
+            "guard"
+          ],
+          [
+            "desktop",
+            "preferences"
+          ],
+          [
+            "desktop_authority",
+            "authority_gate"
+          ],
+          [
+            "desktop_authority",
+            "events"
+          ],
+          [
+            "desktop_authority",
+            "ssh_sk_migrate"
+          ],
+          [
+            "desktop_network",
+            "core_alerts"
+          ],
+          [
+            "desktop_review",
+            "audit"
+          ],
+          [
+            "desktop_review",
+            "events"
+          ],
+          [
+            "desktop_review",
+            "investigation"
+          ],
+          [
+            "desktop_settings",
+            "events"
+          ],
+          [
+            "desktop_settings",
+            "preferences"
+          ],
+          [
+            "desktop_status",
+            "core_alerts"
+          ],
+          [
+            "desktop_status",
+            "guard"
+          ],
+          [
+            "desktop_widgets",
+            "audit"
+          ],
+          [
+            "desktop_widgets",
+            "events"
+          ],
+          [
+            "desktop_widgets",
+            "investigation"
+          ],
+          [
+            "desktop_widgets",
+            "preferences"
+          ],
+          [
+            "gate_eligibility",
+            "guard"
+          ],
+          [
+            "notify",
+            "guard"
+          ],
+          [
+            "setup_deb",
+            "guard"
+          ],
+          [
+            "setup_desktop",
+            "guard"
+          ],
+          [
+            "setup_desktop",
+            "preferences"
+          ],
+          [
+            "setup_plan",
+            "core_alerts"
+          ],
+          [
+            "setup_plan",
+            "events"
+          ],
+          [
+            "setup_plan",
+            "guard"
+          ],
+          [
+            "setup_plan",
+            "preferences"
+          ],
+          [
+            "setup_plan",
+            "preferences_store"
+          ],
+          [
+            "setup_ui",
+            "guard"
+          ]
+        ]
+      },
+      {
+        "sub_a": "audit_policy_integrity",
+        "sub_b": "hearth_immune",
+        "a_to_b_count": 1,
+        "b_to_a_count": 5,
+        "a_to_b_edges": [
+          [
+            "preferences",
+            "hearth_immune"
+          ]
+        ],
+        "b_to_a_edges": [
+          [
+            "hearth_immune",
+            "authority_gate"
+          ],
+          [
+            "hearth_immune",
+            "events"
+          ],
+          [
+            "hearth_immune",
+            "preferences_store"
+          ],
+          [
+            "hearth_immune_ipc",
+            "authority_gate"
+          ],
+          [
+            "hearth_immune_ipc",
+            "self_identity"
+          ]
+        ]
+      },
+      {
+        "sub_a": "audit_policy_integrity",
+        "sub_b": "monitoring_response",
+        "a_to_b_count": 5,
+        "b_to_a_count": 32,
+        "a_to_b_edges": [
+          [
+            "alert_rules",
+            "trap_alerts"
+          ],
+          [
+            "audit",
+            "mountpolicy"
+          ],
+          [
+            "audit",
+            "preservation"
+          ],
+          [
+            "audit_records",
+            "trap_alerts"
+          ],
+          [
+            "core_alerts",
+            "hearth_mesh_rules"
+          ]
+        ],
+        "b_to_a_edges": [
+          [
+            "adaptive",
+            "events"
+          ],
+          [
+            "behavior",
+            "decisions"
+          ],
+          [
+            "behavior",
+            "events"
+          ],
+          [
+            "behavior",
+            "self_identity"
+          ],
+          [
+            "browser",
+            "events"
+          ],
+          [
+            "browser",
+            "preferences"
+          ],
+          [
+            "deception",
+            "events"
+          ],
+          [
+            "deception",
+            "self_identity"
+          ],
+          [
+            "deception_attribution",
+            "self_identity"
+          ],
+          [
+            "deception_decoys",
+            "guard"
+          ],
+          [
+            "deception_decoys",
+            "self_identity"
+          ],
+          [
+            "intake",
+            "events"
+          ],
+          [
+            "intake",
+            "guard"
+          ],
+          [
+            "intake",
+            "ledger"
+          ],
+          [
+            "intake_policy",
+            "guard"
+          ],
+          [
+            "intake_policy",
+            "ledger"
+          ],
+          [
+            "monitor",
+            "core_alerts"
+          ],
+          [
+            "monitor",
+            "events"
+          ],
+          [
+            "monitor",
+            "guard"
+          ],
+          [
+            "monitor",
+            "preferences"
+          ],
+          [
+            "monitor",
+            "self_identity"
+          ],
+          [
+            "preservation",
+            "self_identity"
+          ],
+          [
+            "response",
+            "decisions"
+          ],
+          [
+            "response",
+            "events"
+          ],
+          [
+            "response",
+            "guard"
+          ],
+          [
+            "response",
+            "ledger"
+          ],
+          [
+            "response",
+            "preferences"
+          ],
+          [
+            "vault",
+            "events"
+          ],
+          [
+            "vault",
+            "guard"
+          ],
+          [
+            "vault",
+            "ledger"
+          ],
+          [
+            "web_reputation",
+            "generation"
+          ],
+          [
+            "web_reputation",
+            "guard"
+          ]
+        ]
+      },
+      {
+        "sub_a": "audit_policy_integrity",
+        "sub_b": "scanning_engines",
+        "a_to_b_count": 9,
+        "b_to_a_count": 3,
+        "a_to_b_edges": [
+          [
+            "alert_rules",
+            "inspection"
+          ],
+          [
+            "audit",
+            "scanner"
+          ],
+          [
+            "audit_records",
+            "scanner"
+          ],
+          [
+            "decisions",
+            "inspection"
+          ],
+          [
+            "events",
+            "scan_preflight"
+          ],
+          [
+            "events",
+            "scanner"
+          ],
+          [
+            "investigation",
+            "scanner"
+          ],
+          [
+            "preferences",
+            "scanner"
+          ],
+          [
+            "preferences_store",
+            "scanner"
+          ]
+        ],
+        "b_to_a_edges": [
+          [
+            "scan_files",
+            "self_identity"
+          ],
+          [
+            "scan_preflight",
+            "guard"
+          ],
+          [
+            "scanner",
+            "self_identity"
+          ]
+        ]
+      },
+      {
+        "sub_a": "audit_policy_integrity",
+        "sub_b": "unified_core_bpf",
+        "a_to_b_count": 2,
+        "b_to_a_count": 2,
+        "a_to_b_edges": [
+          [
+            "core_alerts",
+            "correlation"
+          ],
+          [
+            "core_alerts",
+            "firewall_adaptive"
+          ]
+        ],
+        "b_to_a_edges": [
+          [
+            "managed",
+            "generation"
+          ],
+          [
+            "managed",
+            "guard"
+          ]
+        ]
+      },
+      {
+        "sub_a": "bash_inspector",
+        "sub_b": "desktop_ux",
+        "a_to_b_count": 3,
+        "b_to_a_count": 6,
+        "a_to_b_edges": [
+          [
+            "bash_drawer",
+            "alloy"
+          ],
+          [
+            "bash_drawer",
+            "desktop_choices"
+          ],
+          [
+            "bash_drawer",
+            "desktop_themes"
+          ]
+        ],
+        "b_to_a_edges": [
+          [
+            "desktop",
+            "bash_inspector"
+          ],
+          [
+            "desktop_settings",
+            "bash_gnome"
+          ],
+          [
+            "desktop_settings",
+            "bash_inspector"
+          ],
+          [
+            "desktop_settings",
+            "bash_wayland"
+          ],
+          [
+            "setup_desktop",
+            "bash_gnome"
+          ],
+          [
+            "setup_desktop",
+            "bash_inspector"
+          ]
+        ]
+      },
+      {
+        "sub_a": "bash_inspector",
+        "sub_b": "monitoring_response",
+        "a_to_b_count": 1,
+        "b_to_a_count": 5,
+        "a_to_b_edges": [
+          [
+            "hearthshell_url_policy",
+            "web_reputation"
+          ]
+        ],
+        "b_to_a_edges": [
+          [
+            "proc_inspect",
+            "hearthshell_python_ast"
+          ],
+          [
+            "proc_inspect_rules",
+            "hearthshell_actionable"
+          ],
+          [
+            "proc_inspect_rules",
+            "hearthshell_lex"
+          ],
+          [
+            "proc_inspect_vocab",
+            "hearthshell_atlas"
+          ],
+          [
+            "proc_inspect_vocab",
+            "hearthshell_binary_explain"
+          ]
+        ]
+      },
+      {
+        "sub_a": "build_release_qa",
+        "sub_b": "desktop_ux",
+        "a_to_b_count": 4,
+        "b_to_a_count": 1,
+        "a_to_b_edges": [
+          [
+            "build-setup",
+            "setup_core"
+          ],
+          [
+            "build-setup",
+            "setup_desktop"
+          ],
+          [
+            "installer",
+            "setup_plan"
+          ],
+          [
+            "installer",
+            "voices"
+          ]
+        ],
+        "b_to_a_edges": [
+          [
+            "setup_desktop",
+            "portable"
+          ]
+        ]
+      },
+      {
+        "sub_a": "build_release_qa",
+        "sub_b": "offline_boot_rescue",
+        "a_to_b_count": 1,
+        "b_to_a_count": 1,
+        "a_to_b_edges": [
+          [
+            "build-setup",
+            "recovery"
+          ]
+        ],
+        "b_to_a_edges": [
+          [
+            "build-offline",
+            "portable"
+          ]
+        ]
+      },
+      {
+        "sub_a": "desktop_ux",
+        "sub_b": "monitoring_response",
+        "a_to_b_count": 6,
+        "b_to_a_count": 2,
+        "a_to_b_edges": [
+          [
+            "desktop",
+            "web_reputation"
+          ],
+          [
+            "desktop_processes",
+            "proc_inspect"
+          ],
+          [
+            "desktop_processes",
+            "proc_inspect_rules"
+          ],
+          [
+            "desktop_review",
+            "vault"
+          ],
+          [
+            "notify",
+            "trap_alerts"
+          ],
+          [
+            "setup_desktop",
+            "deception"
+          ]
+        ],
+        "b_to_a_edges": [
+          [
+            "monitor",
+            "notify"
+          ],
+          [
+            "response",
+            "notify"
+          ]
+        ]
+      },
+      {
+        "sub_a": "monitoring_response",
+        "sub_b": "scanning_engines",
+        "a_to_b_count": 19,
+        "b_to_a_count": 1,
+        "a_to_b_edges": [
+          [
+            "adaptive",
+            "scanner"
+          ],
+          [
+            "behavior",
+            "inspection"
+          ],
+          [
+            "behavior",
+            "scanner"
+          ],
+          [
+            "browser",
+            "scanner"
+          ],
+          [
+            "deception",
+            "scanner"
+          ],
+          [
+            "deception_decoys",
+            "scanner"
+          ],
+          [
+            "intake",
+            "scanner"
+          ],
+          [
+            "intake_policy",
+            "scanner"
+          ],
+          [
+            "mem_inspector",
+            "hearthprobe_binary"
+          ],
+          [
+            "mem_inspector_rules",
+            "hearthprobe_binary_cpu"
+          ],
+          [
+            "mem_inspector_rules",
+            "hearthprobe_binary_defs"
+          ],
+          [
+            "monitor",
+            "hearthprobe"
+          ],
+          [
+            "monitor",
+            "inspection"
+          ],
+          [
+            "monitor",
+            "scanner"
+          ],
+          [
+            "preservation",
+            "scan_files"
+          ],
+          [
+            "proc_inspect",
+            "hearthprobe"
+          ],
+          [
+            "response",
+            "scan_preflight"
+          ],
+          [
+            "response",
+            "scanner"
+          ],
+          [
+            "vault",
+            "scanner"
+          ]
+        ],
+        "b_to_a_edges": [
+          [
+            "scanner",
+            "mountpolicy"
+          ]
+        ]
+      }
+    ],
+    "declared_newman_q": 0.4623,
+    "greedy_upper_newman_q": 0.5462,
+    "greedy_upper_communities": 16,
+    "modularity_gap": 0.0839
+  },
+  "untested_runtime_modules": {
+    "count": 31,
+    "total_modules": 173,
+    "pct_modules": 17.92,
+    "total_loc": 28878,
+    "by_subsystem": {
+      "bash_inspector": {
+        "count": 16,
+        "loc": 18630
+      },
+      "scanning_engines": {
+        "count": 5,
+        "loc": 4986
+      },
+      "desktop_ux": {
+        "count": 6,
+        "loc": 3434
+      },
+      "monitoring_response": {
+        "count": 2,
+        "loc": 1090
+      },
+      "build_release_qa": {
+        "count": 2,
+        "loc": 738
+      }
+    },
+    "top_20": [
+      {
+        "module": "hearthshell_translate_commands",
+        "rel": "src/hearthshell/hearthshell_translate_commands.py",
+        "subsystem": "bash_inspector",
+        "loc": 1962
+      },
+      {
+        "module": "hearthprobe_binary_elf",
+        "rel": "src/scanning/hearthprobe_binary_elf.py",
+        "subsystem": "scanning_engines",
+        "loc": 1802
+      },
+      {
+        "module": "hearthshell_translate_tools",
+        "rel": "src/hearthshell/hearthshell_translate_tools.py",
+        "subsystem": "bash_inspector",
+        "loc": 1747
+      },
+      {
+        "module": "hearthshell_deobf_env",
+        "rel": "src/hearthshell/hearthshell_deobf_env.py",
+        "subsystem": "bash_inspector",
+        "loc": 1663
+      },
+      {
+        "module": "hearthshell_translate_rules",
+        "rel": "src/hearthshell/hearthshell_translate_rules.py",
+        "subsystem": "bash_inspector",
+        "loc": 1526
+      },
+      {
+        "module": "hearthshell_probe_extract",
+        "rel": "src/hearthshell/hearthshell_probe_extract.py",
+        "subsystem": "bash_inspector",
+        "loc": 1442
+      },
+      {
+        "module": "hearthshell_deobf_expand",
+        "rel": "src/hearthshell/hearthshell_deobf_expand.py",
+        "subsystem": "bash_inspector",
+        "loc": 1416
+      },
+      {
+        "module": "hearthshell_translate_net",
+        "rel": "src/hearthshell/hearthshell_translate_net.py",
+        "subsystem": "bash_inspector",
+        "loc": 1336
+      },
+      {
+        "module": "hearthshell_deobf_builtins",
+        "rel": "src/hearthshell/hearthshell_deobf_builtins.py",
+        "subsystem": "bash_inspector",
+        "loc": 1329
+      },
+      {
+        "module": "hearthshell_pdg",
+        "rel": "src/hearthshell/hearthshell_pdg.py",
+        "subsystem": "bash_inspector",
+        "loc": 1241
+      },
+      {
+        "module": "hearthprobe_archive_formats",
+        "rel": "src/scanning/hearthprobe_archive_formats.py",
+        "subsystem": "scanning_engines",
+        "loc": 1193
+      },
+      {
+        "module": "hearthshell_words",
+        "rel": "src/hearthshell/hearthshell_words.py",
+        "subsystem": "bash_inspector",
+        "loc": 1099
+      },
+      {
+        "module": "desktop_review",
+        "rel": "src/desktop_ui/desktop_review.py",
+        "subsystem": "desktop_ux",
+        "loc": 1009
+      },
+      {
+        "module": "hearthprobe_polyglot",
+        "rel": "src/scanning/hearthprobe_polyglot.py",
+        "subsystem": "scanning_engines",
+        "loc": 953
+      },
+      {
+        "module": "hearthshell_deobf_cmds",
+        "rel": "src/hearthshell/hearthshell_deobf_cmds.py",
+        "subsystem": "bash_inspector",
+        "loc": 920
+      },
+      {
+        "module": "desktop_processes",
+        "rel": "src/desktop_ui/desktop_processes.py",
+        "subsystem": "desktop_ux",
+        "loc": 755
+      },
+      {
+        "module": "hearthshell_polyglot_rules",
+        "rel": "src/hearthshell/hearthshell_polyglot_rules.py",
+        "subsystem": "bash_inspector",
+        "loc": 647
+      },
+      {
+        "module": "deception_attribution",
+        "rel": "src/monitoring/deception_attribution.py",
+        "subsystem": "monitoring_response",
+        "loc": 641
+      },
+      {
+        "module": "desktop_network",
+        "rel": "src/desktop_ui/desktop_network.py",
+        "subsystem": "desktop_ux",
+        "loc": 636
+      },
+      {
+        "module": "hearthshell_ast",
+        "rel": "src/hearthshell/hearthshell_ast.py",
+        "subsystem": "bash_inspector",
+        "loc": 635
+      }
+    ]
+  },
+  "counterfactual_4stratum_dag_surgery": {
+    "strata": {
+      "audit_policy_integrity": 0,
+      "scanning_engines": 1,
+      "unified_core_bpf": 1,
+      "legacy_kernel_confinement": 1,
+      "bash_inspector": 2,
+      "hearth_immune": 2,
+      "monitoring_response": 2,
+      "offline_boot_rescue": 2,
+      "desktop_ux": 3,
+      "build_release_qa": 3
+    },
+    "total_removed_import_edges": 36,
+    "total_removed_pct_of_all_edges": 6.81,
+    "stratum_violation_edges": [
+      {
+        "from_mod": "preferences",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "bash_inspector",
+        "to_sub": "bash_inspector",
+        "to_stratum": 2
+      },
+      {
+        "from_mod": "audit",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "notify",
+        "to_sub": "desktop_ux",
+        "to_stratum": 3
+      },
+      {
+        "from_mod": "events",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "voices",
+        "to_sub": "desktop_ux",
+        "to_stratum": 3
+      },
+      {
+        "from_mod": "events",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "notify",
+        "to_sub": "desktop_ux",
+        "to_stratum": 3
+      },
+      {
+        "from_mod": "preferences",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "hearth_immune",
+        "to_sub": "hearth_immune",
+        "to_stratum": 2
+      },
+      {
+        "from_mod": "alert_rules",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "trap_alerts",
+        "to_sub": "monitoring_response",
+        "to_stratum": 2
+      },
+      {
+        "from_mod": "audit",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "mountpolicy",
+        "to_sub": "monitoring_response",
+        "to_stratum": 2
+      },
+      {
+        "from_mod": "audit",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "preservation",
+        "to_sub": "monitoring_response",
+        "to_stratum": 2
+      },
+      {
+        "from_mod": "audit_records",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "trap_alerts",
+        "to_sub": "monitoring_response",
+        "to_stratum": 2
+      },
+      {
+        "from_mod": "core_alerts",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "hearth_mesh_rules",
+        "to_sub": "monitoring_response",
+        "to_stratum": 2
+      },
+      {
+        "from_mod": "alert_rules",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "inspection",
+        "to_sub": "scanning_engines",
+        "to_stratum": 1
+      },
+      {
+        "from_mod": "audit",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "scanner",
+        "to_sub": "scanning_engines",
+        "to_stratum": 1
+      },
+      {
+        "from_mod": "audit_records",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "scanner",
+        "to_sub": "scanning_engines",
+        "to_stratum": 1
+      },
+      {
+        "from_mod": "decisions",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "inspection",
+        "to_sub": "scanning_engines",
+        "to_stratum": 1
+      },
+      {
+        "from_mod": "events",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "scan_preflight",
+        "to_sub": "scanning_engines",
+        "to_stratum": 1
+      },
+      {
+        "from_mod": "events",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "scanner",
+        "to_sub": "scanning_engines",
+        "to_stratum": 1
+      },
+      {
+        "from_mod": "investigation",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "scanner",
+        "to_sub": "scanning_engines",
+        "to_stratum": 1
+      },
+      {
+        "from_mod": "preferences",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "scanner",
+        "to_sub": "scanning_engines",
+        "to_stratum": 1
+      },
+      {
+        "from_mod": "preferences_store",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "scanner",
+        "to_sub": "scanning_engines",
+        "to_stratum": 1
+      },
+      {
+        "from_mod": "core_alerts",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "firewall_adaptive",
+        "to_sub": "unified_core_bpf",
+        "to_stratum": 1
+      },
+      {
+        "from_mod": "core_alerts",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "correlation",
+        "to_sub": "unified_core_bpf",
+        "to_stratum": 1
+      },
+      {
+        "from_mod": "bash_drawer",
+        "from_sub": "bash_inspector",
+        "from_stratum": 2,
+        "to_mod": "alloy",
+        "to_sub": "desktop_ux",
+        "to_stratum": 3
+      },
+      {
+        "from_mod": "bash_drawer",
+        "from_sub": "bash_inspector",
+        "from_stratum": 2,
+        "to_mod": "desktop_themes",
+        "to_sub": "desktop_ux",
+        "to_stratum": 3
+      },
+      {
+        "from_mod": "bash_drawer",
+        "from_sub": "bash_inspector",
+        "from_stratum": 2,
+        "to_mod": "desktop_choices",
+        "to_sub": "desktop_ux",
+        "to_stratum": 3
+      },
+      {
+        "from_mod": "script_guest",
+        "from_sub": "legacy_kernel_confinement",
+        "from_stratum": 1,
+        "to_mod": "preservation",
+        "to_sub": "monitoring_response",
+        "to_stratum": 2
+      },
+      {
+        "from_mod": "monitor",
+        "from_sub": "monitoring_response",
+        "from_stratum": 2,
+        "to_mod": "notify",
+        "to_sub": "desktop_ux",
+        "to_stratum": 3
+      },
+      {
+        "from_mod": "response",
+        "from_sub": "monitoring_response",
+        "from_stratum": 2,
+        "to_mod": "notify",
+        "to_sub": "desktop_ux",
+        "to_stratum": 3
+      },
+      {
+        "from_mod": "build-offline",
+        "from_sub": "offline_boot_rescue",
+        "from_stratum": 2,
+        "to_mod": "portable",
+        "to_sub": "build_release_qa",
+        "to_stratum": 3
+      },
+      {
+        "from_mod": "scanner",
+        "from_sub": "scanning_engines",
+        "from_stratum": 1,
+        "to_mod": "mountpolicy",
+        "to_sub": "monitoring_response",
+        "to_stratum": 2
+      }
+    ],
+    "same_stratum_removed_edges": [
+      {
+        "from_mod": "hearthshell_url_policy",
+        "from_sub": "bash_inspector",
+        "to_mod": "web_reputation",
+        "to_sub": "monitoring_response"
+      },
+      {
+        "from_mod": "proc_inspect",
+        "from_sub": "monitoring_response",
+        "to_mod": "hearthshell_python_ast",
+        "to_sub": "bash_inspector"
+      },
+      {
+        "from_mod": "proc_inspect_rules",
+        "from_sub": "monitoring_response",
+        "to_mod": "hearthshell_actionable",
+        "to_sub": "bash_inspector"
+      },
+      {
+        "from_mod": "proc_inspect_rules",
+        "from_sub": "monitoring_response",
+        "to_mod": "hearthshell_lex",
+        "to_sub": "bash_inspector"
+      },
+      {
+        "from_mod": "proc_inspect_vocab",
+        "from_sub": "monitoring_response",
+        "to_mod": "hearthshell_atlas",
+        "to_sub": "bash_inspector"
+      },
+      {
+        "from_mod": "proc_inspect_vocab",
+        "from_sub": "monitoring_response",
+        "to_mod": "hearthshell_binary_explain",
+        "to_sub": "bash_inspector"
+      },
+      {
+        "from_mod": "setup_desktop",
+        "from_sub": "desktop_ux",
+        "to_mod": "portable",
+        "to_sub": "build_release_qa"
+      }
+    ],
+    "before_subsystem_pc_pct": 91.0,
+    "after_subsystem_pc_pct": 36.0,
+    "pc_reduction_points": 55.0,
+    "before_scc_count": 2,
+    "after_scc_count": 10,
+    "after_max_scc_size": 1,
+    "after_bidirectional_pairs": 0,
+    "before_py_module_pc_pct": 12.24,
+    "after_py_module_pc_pct": 7.23,
+    "before_newman_q": 0.4623,
+    "after_newman_q": 0.5048,
+    "min_greedy_feedback_arc_cuts": {
+      "pair_cuts": 18,
+      "total_module_edges": 33,
+      "after_subsystem_pc_pct": 35.0,
+      "cuts": [
+        {
+          "from_sub": "audit_policy_integrity",
+          "to_sub": "bash_inspector",
+          "edge_count": 1,
+          "edges": [
+            [
+              "preferences",
+              "bash_inspector"
+            ]
+          ]
+        },
+        {
+          "from_sub": "audit_policy_integrity",
+          "to_sub": "hearth_immune",
+          "edge_count": 1,
+          "edges": [
+            [
+              "preferences",
+              "hearth_immune"
+            ]
+          ]
+        },
+        {
+          "from_sub": "bash_inspector",
+          "to_sub": "monitoring_response",
+          "edge_count": 1,
+          "edges": [
+            [
+              "hearthshell_url_policy",
+              "web_reputation"
+            ]
+          ]
+        },
+        {
+          "from_sub": "build_release_qa",
+          "to_sub": "monitoring_response",
+          "edge_count": 1,
+          "edges": [
+            [
+              "installer",
+              "deception"
+            ]
+          ]
+        },
+        {
+          "from_sub": "build_release_qa",
+          "to_sub": "offline_boot_rescue",
+          "edge_count": 1,
+          "edges": [
+            [
+              "build-setup",
+              "recovery"
+            ]
+          ]
+        },
+        {
+          "from_sub": "desktop_ux",
+          "to_sub": "build_release_qa",
+          "edge_count": 1,
+          "edges": [
+            [
+              "setup_desktop",
+              "portable"
+            ]
+          ]
+        },
+        {
+          "from_sub": "hearth_immune",
+          "to_sub": "scanning_engines",
+          "edge_count": 1,
+          "edges": [
+            [
+              "hearth_immune",
+              "scanner"
+            ]
+          ]
+        },
+        {
+          "from_sub": "offline_boot_rescue",
+          "to_sub": "build_release_qa",
+          "edge_count": 1,
+          "edges": [
+            [
+              "build-offline",
+              "portable"
+            ]
+          ]
+        },
+        {
+          "from_sub": "scanning_engines",
+          "to_sub": "monitoring_response",
+          "edge_count": 1,
+          "edges": [
+            [
+              "scanner",
+              "mountpolicy"
+            ]
+          ]
+        },
+        {
+          "from_sub": "audit_policy_integrity",
+          "to_sub": "unified_core_bpf",
+          "edge_count": 2,
+          "edges": [
+            [
+              "core_alerts",
+              "correlation"
+            ],
+            [
+              "core_alerts",
+              "firewall_adaptive"
+            ]
+          ]
+        },
+        {
+          "from_sub": "desktop_ux",
+          "to_sub": "hearth_immune",
+          "edge_count": 2,
+          "edges": [
+            [
+              "desktop",
+              "hearth_immune"
+            ],
+            [
+              "desktop_settings",
+              "hearth_immune"
+            ]
+          ]
+        },
+        {
+          "from_sub": "monitoring_response",
+          "to_sub": "desktop_ux",
+          "edge_count": 2,
+          "edges": [
+            [
+              "monitor",
+              "notify"
+            ],
+            [
+              "response",
+              "notify"
+            ]
+          ]
+        },
+        {
+          "from_sub": "monitoring_response",
+          "to_sub": "hearth_immune",
+          "edge_count": 2,
+          "edges": [
+            [
+              "monitor",
+              "hearth_immune"
+            ],
+            [
+              "monitor",
+              "hi_bindings"
+            ]
+          ]
+        },
+        {
+          "from_sub": "offline_boot_rescue",
+          "to_sub": "scanning_engines",
+          "edge_count": 2,
+          "edges": [
+            [
+              "build-offline",
+              "scanner"
+            ],
+            [
+              "recovery",
+              "scanner"
+            ]
+          ]
+        },
+        {
+          "from_sub": "audit_policy_integrity",
+          "to_sub": "desktop_ux",
+          "edge_count": 3,
+          "edges": [
+            [
+              "audit",
+              "notify"
+            ],
+            [
+              "events",
+              "notify"
+            ],
+            [
+              "events",
+              "voices"
+            ]
+          ]
+        },
+        {
+          "from_sub": "bash_inspector",
+          "to_sub": "desktop_ux",
+          "edge_count": 3,
+          "edges": [
+            [
+              "bash_drawer",
+              "alloy"
+            ],
+            [
+              "bash_drawer",
+              "desktop_choices"
+            ],
+            [
+              "bash_drawer",
+              "desktop_themes"
+            ]
+          ]
+        },
+        {
+          "from_sub": "scanning_engines",
+          "to_sub": "audit_policy_integrity",
+          "edge_count": 3,
+          "edges": [
+            [
+              "scan_files",
+              "self_identity"
+            ],
+            [
+              "scan_preflight",
+              "guard"
+            ],
+            [
+              "scanner",
+              "self_identity"
+            ]
+          ]
+        },
+        {
+          "from_sub": "audit_policy_integrity",
+          "to_sub": "monitoring_response",
+          "edge_count": 5,
+          "edges": [
+            [
+              "alert_rules",
+              "trap_alerts"
+            ],
+            [
+              "audit",
+              "mountpolicy"
+            ],
+            [
+              "audit",
+              "preservation"
+            ],
+            [
+              "audit_records",
+              "trap_alerts"
+            ],
+            [
+              "core_alerts",
+              "hearth_mesh_rules"
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  "counterfactual_repartitioned_12unit_dag": {
+    "units": 12,
+    "strata": {
+      "integrity_substrate": 0,
+      "ui_primitives": 0,
+      "scanning_engines": 1,
+      "unified_core_bpf": 1,
+      "legacy_kernel_confinement": 1,
+      "bash_inspector": 2,
+      "hearth_immune": 2,
+      "monitoring_response": 2,
+      "offline_boot_rescue": 2,
+      "audit_policy_orch": 2,
+      "desktop_ux": 3,
+      "build_release_qa": 3
+    },
+    "relocated_or_reassigned_modules": 23,
+    "before_relocation_only_scc_count": 4,
+    "before_relocation_only_max_scc": 8,
+    "before_relocation_only_sub_pc_pct": 72.22,
+    "before_relocation_only_newman_q": 0.4258,
+    "upward_stratum_violation_edges": [
+      {
+        "from_mod": "mountpolicy",
+        "from_sub": "integrity_substrate",
+        "from_stratum": 0,
+        "to_mod": "preservation",
+        "to_sub": "monitoring_response",
+        "to_stratum": 2
+      },
+      {
+        "from_mod": "notify",
+        "from_sub": "ui_primitives",
+        "from_stratum": 0,
+        "to_mod": "trap_alerts",
+        "to_sub": "monitoring_response",
+        "to_stratum": 2
+      },
+      {
+        "from_mod": "preferences_store",
+        "from_sub": "integrity_substrate",
+        "from_stratum": 0,
+        "to_mod": "events",
+        "to_sub": "audit_policy_orch",
+        "to_stratum": 2
+      },
+      {
+        "from_mod": "preferences_store",
+        "from_sub": "integrity_substrate",
+        "from_stratum": 0,
+        "to_mod": "scanner",
+        "to_sub": "scanning_engines",
+        "to_stratum": 1
+      },
+      {
+        "from_mod": "script_guest",
+        "from_sub": "legacy_kernel_confinement",
+        "from_stratum": 1,
+        "to_mod": "preservation",
+        "to_sub": "monitoring_response",
+        "to_stratum": 2
+      }
+    ],
+    "same_stratum_cycle_edges_removed": [
+      {
+        "from_mod": "preferences",
+        "from_sub": "audit_policy_orch",
+        "to_mod": "bash_inspector",
+        "to_sub": "bash_inspector"
+      },
+      {
+        "from_mod": "preferences",
+        "from_sub": "audit_policy_orch",
+        "to_mod": "hearth_immune",
+        "to_sub": "hearth_immune"
+      },
+      {
+        "from_mod": "bash_inspector",
+        "from_sub": "bash_inspector",
+        "to_mod": "events",
+        "to_sub": "audit_policy_orch"
+      },
+      {
+        "from_mod": "hearthshell_url_policy",
+        "from_sub": "bash_inspector",
+        "to_mod": "web_reputation",
+        "to_sub": "monitoring_response"
+      },
+      {
+        "from_mod": "hearth_immune",
+        "from_sub": "hearth_immune",
+        "to_mod": "events",
+        "to_sub": "audit_policy_orch"
+      },
+      {
+        "from_mod": "alert_rules",
+        "from_sub": "audit_policy_orch",
+        "to_mod": "trap_alerts",
+        "to_sub": "monitoring_response"
+      },
+      {
+        "from_mod": "audit",
+        "from_sub": "audit_policy_orch",
+        "to_mod": "preservation",
+        "to_sub": "monitoring_response"
+      },
+      {
+        "from_mod": "audit_records",
+        "from_sub": "audit_policy_orch",
+        "to_mod": "trap_alerts",
+        "to_sub": "monitoring_response"
+      },
+      {
+        "from_mod": "core_alerts",
+        "from_sub": "audit_policy_orch",
+        "to_mod": "hearth_mesh_rules",
+        "to_sub": "monitoring_response"
+      },
+      {
+        "from_mod": "setup_desktop",
+        "from_sub": "desktop_ux",
+        "to_mod": "portable",
+        "to_sub": "build_release_qa"
+      }
+    ],
+    "total_removed_import_edges": 15,
+    "total_removed_pct_of_all_edges": 2.84,
+    "after_subsystem_pc_pct": 37.5,
+    "after_scc_count": 12,
+    "after_max_scc_size": 1,
+    "after_py_module_pc_pct": 8.83,
+    "after_newman_q": 0.4398
+  }
+}

@@ -1,0 +1,345 @@
+{
+  "shipping_closure_sim": {
+    "editions": {
+      "desktop": {
+        "seed_count": 12,
+        "actual_shipped": 139,
+        "derived_closure": 136,
+        "overlap": 136,
+        "recall_pct": 97.84,
+        "precision_pct": 100.0,
+        "manual_only_count": 3,
+        "manual_only_sample": [
+          "src/offline_rescue/tpm2_lsk.py",
+          "src/scanning/hearthprobe_deep_rules.py",
+          "src/scanning/hearthprobe_deep_stream.py"
+        ],
+        "extra_in_derived_count": 0,
+        "extra_in_derived_sample": []
+      },
+      "portable": {
+        "seed_count": 7,
+        "actual_shipped": 140,
+        "derived_closure": 135,
+        "overlap": 135,
+        "recall_pct": 96.43,
+        "precision_pct": 100.0,
+        "manual_only_count": 5,
+        "manual_only_sample": [
+          "src/offline_rescue/tpm2_lsk.py",
+          "src/scanning/hearthprobe_deep_rules.py",
+          "src/scanning/hearthprobe_deep_stream.py",
+          "src/unified_core/managed.py",
+          "src/unified_core/script_guest.py"
+        ],
+        "extra_in_derived_count": 0,
+        "extra_in_derived_sample": []
+      },
+      "setup": {
+        "seed_count": 10,
+        "actual_shipped": 162,
+        "derived_closure": 153,
+        "overlap": 150,
+        "recall_pct": 92.59,
+        "precision_pct": 98.04,
+        "manual_only_count": 12,
+        "manual_only_sample": [
+          "boot_rescue/offline_boot/host.py",
+          "boot_rescue/offline_boot/premount.py",
+          "packaging/build-offline.py",
+          "src/offline_rescue/crossview_snap.py",
+          "src/offline_rescue/rescue_pipeline.py",
+          "src/offline_rescue/rescue_provenance.py",
+          "src/offline_rescue/tpm2_lsk.py",
+          "src/scanning/hearthprobe_deep_rules.py"
+        ],
+        "extra_in_derived_count": 3,
+        "extra_in_derived_sample": [
+          "packaging/build-setup.py",
+          "packaging/installer.py",
+          "packaging/package.py"
+        ]
+      },
+      "offline": {
+        "seed_count": 2,
+        "actual_shipped": 34,
+        "derived_closure": 27,
+        "overlap": 27,
+        "recall_pct": 79.41,
+        "precision_pct": 100.0,
+        "manual_only_count": 7,
+        "manual_only_sample": [
+          "boot_rescue/offline_boot/premount.py",
+          "src/offline_rescue/rescue_pipeline.py",
+          "src/offline_rescue/rescue_power_therm.py",
+          "src/offline_rescue/rescue_provenance.py",
+          "src/scanning/hearthprobe_deep.py",
+          "src/scanning/hearthprobe_deep_rules.py",
+          "src/scanning/hearthprobe_deep_stream.py"
+        ],
+        "extra_in_derived_count": 0,
+        "extra_in_derived_sample": []
+      },
+      "rescue": {
+        "seed_count": 2,
+        "actual_shipped": 39,
+        "derived_closure": 28,
+        "overlap": 28,
+        "recall_pct": 71.79,
+        "precision_pct": 100.0,
+        "manual_only_count": 11,
+        "manual_only_sample": [
+          "boot_rescue/offline_boot/premount.py",
+          "boot_rescue/rescue/controller.py",
+          "boot_rescue/rescue/unlock_ui.py",
+          "src/offline_rescue/crossview_snap.py",
+          "src/offline_rescue/rescue_pipeline.py",
+          "src/offline_rescue/rescue_power_therm.py",
+          "src/offline_rescue/rescue_provenance.py",
+          "src/offline_rescue/tpm2_lsk.py"
+        ],
+        "extra_in_derived_count": 0,
+        "extra_in_derived_sample": []
+      }
+    },
+    "manual_registration_files_before": 11,
+    "declarative_manifest_files_after": 1,
+    "registration_reduction_factor": 11.0
+  },
+  "fitness_suite_benchmark": {
+    "run1_ms": 4545.37,
+    "run2_ms": 4568.4,
+    "deterministic_exact_match": true,
+    "sha256_run1": "73d8d254c2b6dcb66952ca832096dadcf9a2d717450dcdb013fc61e3cac0c4e8",
+    "sha256_run2": "73d8d254c2b6dcb66952ca832096dadcf9a2d717450dcdb013fc61e3cac0c4e8",
+    "measured_vector": {
+      "py_modules": 173,
+      "py_functions": 4335,
+      "py_pc_pct": 12.2423,
+      "py_dl": 0.1359,
+      "sub_pc_pct": 91.0,
+      "max_scc": 9,
+      "py_cog50_fns": 281,
+      "py_cc25_fns": 481,
+      "rust_fn_ge_300": 47,
+      "rust_unsafe_tokens": 217
+    }
+  },
+  "router_and_sentinel_backtest": {
+    "train_commits": 581,
+    "test_commits": 249,
+    "train_date_range": [
+      "2026-12-15",
+      "2026-12-24"
+    ],
+    "test_date_range": [
+      "2026-12-24",
+      "2026-12-27"
+    ],
+    "router_tier_distribution": {
+      "tier_0": 17,
+      "tier_1": 64,
+      "tier_2": 19,
+      "tier_3": 149
+    },
+    "router_tier_pct": {
+      "tier_0": 6.83,
+      "tier_1": 25.7,
+      "tier_2": 7.63,
+      "tier_3": 59.84
+    },
+    "router_tier23_recall_on_high_risk_pct": 91.73,
+    "router_tier23_recall_on_cross_lang_pct": 100.0,
+    "sentinel_top3": {
+      "train_rule_files": 150,
+      "test_opportunities": 47,
+      "hit_rate_at_3_pct": 36.17,
+      "precision_at_3_pct": 23.17,
+      "total_predictions": 82,
+      "true_positives": 19
+    }
+  },
+  "ai_context_pack_slicer": {
+    "sampled_modules": 19,
+    "total_py_runtime_loc": 149161,
+    "total_py_plus_rust_loc": 304434,
+    "mean_pack_loc": 9662.1,
+    "mean_reduction_vs_py_pct": 93.52,
+    "mean_reduction_vs_full_prod_pct": 96.83,
+    "mean_compression_factor_vs_prod": 31.5,
+    "direct_contract_coverage_pct": 100.0,
+    "samples": [
+      {
+        "module": "setup_ui",
+        "subsystem": "desktop_ux",
+        "pack_modules": 7,
+        "pack_loc": 7260,
+        "reduction_vs_py_pct": 95.13,
+        "reduction_vs_full_prod_pct": 97.62,
+        "direct_contract_coverage_pct": 100.0
+      },
+      {
+        "module": "setup_desktop",
+        "subsystem": "desktop_ux",
+        "pack_modules": 22,
+        "pack_loc": 16198,
+        "reduction_vs_py_pct": 89.14,
+        "reduction_vs_full_prod_pct": 94.68,
+        "direct_contract_coverage_pct": 100.0
+      },
+      {
+        "module": "inspection",
+        "subsystem": "scanning_engines",
+        "pack_modules": 8,
+        "pack_loc": 8237,
+        "reduction_vs_py_pct": 94.48,
+        "reduction_vs_full_prod_pct": 97.29,
+        "direct_contract_coverage_pct": 100.0
+      },
+      {
+        "module": "scanner",
+        "subsystem": "scanning_engines",
+        "pack_modules": 35,
+        "pack_loc": 28499,
+        "reduction_vs_py_pct": 80.89,
+        "reduction_vs_full_prod_pct": 90.64,
+        "direct_contract_coverage_pct": 100.0
+      },
+      {
+        "module": "adaptive",
+        "subsystem": "monitoring_response",
+        "pack_modules": 5,
+        "pack_loc": 6938,
+        "reduction_vs_py_pct": 95.35,
+        "reduction_vs_full_prod_pct": 97.72,
+        "direct_contract_coverage_pct": 100.0
+      },
+      {
+        "module": "monitor",
+        "subsystem": "monitoring_response",
+        "pack_modules": 18,
+        "pack_loc": 20963,
+        "reduction_vs_py_pct": 85.95,
+        "reduction_vs_full_prod_pct": 93.11,
+        "direct_contract_coverage_pct": 100.0
+      },
+      {
+        "module": "hearthshell_chain_expand",
+        "subsystem": "bash_inspector",
+        "pack_modules": 10,
+        "pack_loc": 9657,
+        "reduction_vs_py_pct": 93.53,
+        "reduction_vs_full_prod_pct": 96.83,
+        "direct_contract_coverage_pct": 100.0
+      },
+      {
+        "module": "hearthshell_translate_commands",
+        "subsystem": "bash_inspector",
+        "pack_modules": 7,
+        "pack_loc": 10554,
+        "reduction_vs_py_pct": 92.92,
+        "reduction_vs_full_prod_pct": 96.53,
+        "direct_contract_coverage_pct": 100.0
+      },
+      {
+        "module": "hearth_immune_ipc",
+        "subsystem": "hearth_immune",
+        "pack_modules": 5,
+        "pack_loc": 6739,
+        "reduction_vs_py_pct": 95.48,
+        "reduction_vs_full_prod_pct": 97.79,
+        "direct_contract_coverage_pct": 100.0
+      },
+      {
+        "module": "hearth_immune",
+        "subsystem": "hearth_immune",
+        "pack_modules": 16,
+        "pack_loc": 18372,
+        "reduction_vs_py_pct": 87.68,
+        "reduction_vs_full_prod_pct": 93.97,
+        "direct_contract_coverage_pct": 100.0
+      },
+      {
+        "module": "core_alerts",
+        "subsystem": "audit_policy_integrity",
+        "pack_modules": 13,
+        "pack_loc": 10012,
+        "reduction_vs_py_pct": 93.29,
+        "reduction_vs_full_prod_pct": 96.71,
+        "direct_contract_coverage_pct": 100.0
+      },
+      {
+        "module": "guard",
+        "subsystem": "audit_policy_integrity",
+        "pack_modules": 30,
+        "pack_loc": 21065,
+        "reduction_vs_py_pct": 85.88,
+        "reduction_vs_full_prod_pct": 93.08,
+        "direct_contract_coverage_pct": 100.0
+      },
+      {
+        "module": "firewall_adaptive",
+        "subsystem": "unified_core_bpf",
+        "pack_modules": 2,
+        "pack_loc": 966,
+        "reduction_vs_py_pct": 99.35,
+        "reduction_vs_full_prod_pct": 99.68,
+        "direct_contract_coverage_pct": 100.0
+      },
+      {
+        "module": "managed",
+        "subsystem": "unified_core_bpf",
+        "pack_modules": 3,
+        "pack_loc": 3018,
+        "reduction_vs_py_pct": 97.98,
+        "reduction_vs_full_prod_pct": 99.01,
+        "direct_contract_coverage_pct": 100.0
+      },
+      {
+        "module": "script_guest",
+        "subsystem": "legacy_kernel_confinement",
+        "pack_modules": 3,
+        "pack_loc": 2516,
+        "reduction_vs_py_pct": 98.31,
+        "reduction_vs_full_prod_pct": 99.17,
+        "direct_contract_coverage_pct": 100.0
+      },
+      {
+        "module": "offline",
+        "subsystem": "offline_boot_rescue",
+        "pack_modules": 1,
+        "pack_loc": 480,
+        "reduction_vs_py_pct": 99.68,
+        "reduction_vs_full_prod_pct": 99.84,
+        "direct_contract_coverage_pct": 100.0
+      },
+      {
+        "module": "crossview_snap",
+        "subsystem": "offline_boot_rescue",
+        "pack_modules": 3,
+        "pack_loc": 3258,
+        "reduction_vs_py_pct": 97.82,
+        "reduction_vs_full_prod_pct": 98.93,
+        "direct_contract_coverage_pct": 100.0
+      },
+      {
+        "module": "package",
+        "subsystem": "build_release_qa",
+        "pack_modules": 3,
+        "pack_loc": 2985,
+        "reduction_vs_py_pct": 98.0,
+        "reduction_vs_full_prod_pct": 99.02,
+        "direct_contract_coverage_pct": 100.0
+      },
+      {
+        "module": "installer",
+        "subsystem": "build_release_qa",
+        "pack_modules": 8,
+        "pack_loc": 5862,
+        "reduction_vs_py_pct": 96.07,
+        "reduction_vs_full_prod_pct": 98.07,
+        "direct_contract_coverage_pct": 100.0
+      }
+    ]
+  }
+}

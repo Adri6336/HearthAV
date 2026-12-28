@@ -1,0 +1,772 @@
+{
+  "python_runtime": {
+    "modules": 173,
+    "total_loc": 149161,
+    "functions": 4335,
+    "loc_histogram_200": {
+      "0000-0199": 21,
+      "0200-0399": 21,
+      "0400-0599": 23,
+      "0600-0799": 25,
+      "0800-0999": 20,
+      "1000-1199": 14,
+      "1200-1399": 12,
+      "1400-1599": 15,
+      "1600-1799": 10,
+      "1800-1999": 12
+    },
+    "max_module_cap": 2000,
+    "max_function_cap": 300,
+    "legacy_function_caps_count": 6,
+    "ceiling_hugging": {
+      "modules_over_2000": 0,
+      "modules_ge_1800": 12,
+      "modules_ge_1800_pct": 6.94,
+      "modules_ge_1900": 8,
+      "functions_250_to_299": 12,
+      "functions_ge_300": 6,
+      "largest_modules": [
+        {
+          "rel": "src/setup/setup_desktop.py",
+          "loc": 1997,
+          "cog_c": 854
+        },
+        {
+          "rel": "src/monitoring/monitor.py",
+          "loc": 1990,
+          "cog_c": 899
+        },
+        {
+          "rel": "src/audit_policy/guard.py",
+          "loc": 1980,
+          "cog_c": 931
+        },
+        {
+          "rel": "src/immune/hearth_immune.py",
+          "loc": 1966,
+          "cog_c": 378
+        },
+        {
+          "rel": "src/hearthshell/hearthshell_translate_commands.py",
+          "loc": 1962,
+          "cog_c": 1082
+        },
+        {
+          "rel": "src/immune/hearth_immune_persist.py",
+          "loc": 1929,
+          "cog_c": 691
+        },
+        {
+          "rel": "src/scanning/scanner.py",
+          "loc": 1920,
+          "cog_c": 880
+        },
+        {
+          "rel": "src/scanning/hearthprobe_binary_cpu.py",
+          "loc": 1902,
+          "cog_c": 1342
+        },
+        {
+          "rel": "src/monitoring/hearth_mesh.py",
+          "loc": 1897,
+          "cog_c": 725
+        },
+        {
+          "rel": "src/hearthshell/hearthshell_translate.py",
+          "loc": 1875,
+          "cog_c": 736
+        },
+        {
+          "rel": "src/desktop_ui/installer_tui.py",
+          "loc": 1868,
+          "cog_c": 1086
+        },
+        {
+          "rel": "src/scanning/hearthprobe_binary_elf.py",
+          "loc": 1802,
+          "cog_c": 873
+        }
+      ]
+    },
+    "complexity_distribution": {
+      "cc_gt_15": 943,
+      "cc_gt_15_pct": 21.75,
+      "cc_gt_25": 481,
+      "cc_gt_25_pct": 11.1,
+      "cog_c_gt_15": 1108,
+      "cog_c_gt_15_pct": 25.56,
+      "cog_c_gt_25": 709,
+      "cog_c_gt_25_pct": 16.36,
+      "cog_c_gt_50": 281,
+      "cog_c_gt_50_pct": 6.48,
+      "cog_c_gt_100": 87,
+      "cog_c_gt_100_pct": 2.01,
+      "max_nesting_ge_6": 60
+    },
+    "loc_gate_blind_spots": {
+      "cog50_total": 281,
+      "cog50_passing_loc_cap": 276,
+      "cog50_fnr_pct": 98.22,
+      "cog25_total": 709,
+      "cog25_passing_loc_cap": 703,
+      "cog25_fnr_pct": 99.15,
+      "cc25_total": 481,
+      "cc25_passing_loc_cap": 475,
+      "cc25_fnr_pct": 98.75,
+      "pearson_loc_vs_cogc": 0.8502,
+      "spearman_loc_vs_cogc": 0.876,
+      "pearson_loc_vs_cc": 0.8602,
+      "spearman_loc_vs_cc": 0.8722
+    },
+    "top_15_functions_by_cog_c": [
+      {
+        "module": "hearthshell_pdg",
+        "rel": "src/hearthshell/hearthshell_pdg.py",
+        "function": "rewrite_idioms",
+        "line": 900,
+        "loc": 328,
+        "cc": 142,
+        "cog_c": 311,
+        "max_nesting": 8
+      },
+      {
+        "module": "hearthshell_words",
+        "rel": "src/hearthshell/hearthshell_words.py",
+        "function": "_decompose_word",
+        "line": 850,
+        "loc": 249,
+        "cc": 114,
+        "cog_c": 302,
+        "max_nesting": 6
+      },
+      {
+        "module": "hearthshell_deobf_emulators",
+        "rel": "src/hearthshell/hearthshell_deobf_emulators.py",
+        "function": "_eval_call",
+        "line": 1448,
+        "loc": 183,
+        "cc": 148,
+        "cog_c": 248,
+        "max_nesting": 5
+      },
+      {
+        "module": "hearthshell_translate_commands",
+        "rel": "src/hearthshell/hearthshell_translate_commands.py",
+        "function": "_lower_pipelines",
+        "line": 142,
+        "loc": 256,
+        "cc": 110,
+        "cog_c": 248,
+        "max_nesting": 6
+      },
+      {
+        "module": "hearthprobe_acg",
+        "rel": "src/scanning/hearthprobe_acg.py",
+        "function": "_extract_persist_crypto_mem_net",
+        "line": 691,
+        "loc": 226,
+        "cc": 200,
+        "cog_c": 222,
+        "max_nesting": 5
+      },
+      {
+        "module": "hearthshell_parser",
+        "rel": "src/hearthshell/hearthshell_parser.py",
+        "function": "_read_next_token",
+        "line": 170,
+        "loc": 200,
+        "cc": 87,
+        "cog_c": 216,
+        "max_nesting": 6
+      },
+      {
+        "module": "hearthshell_words",
+        "rel": "src/hearthshell/hearthshell_words.py",
+        "function": "_scan_balanced_paren",
+        "line": 187,
+        "loc": 210,
+        "cc": 95,
+        "cog_c": 212,
+        "max_nesting": 6
+      },
+      {
+        "module": "hearthshell_probe_extract",
+        "rel": "src/hearthshell/hearthshell_probe_extract.py",
+        "function": "_walk_ast_heredocs_and_vars",
+        "line": 768,
+        "loc": 202,
+        "cc": 71,
+        "cog_c": 211,
+        "max_nesting": 7
+      },
+      {
+        "module": "hearthprobe_acg",
+        "rel": "src/scanning/hearthprobe_acg.py",
+        "function": "_extract_cred_fetch_decode_exec_egress",
+        "line": 426,
+        "loc": 206,
+        "cc": 171,
+        "cog_c": 207,
+        "max_nesting": 4
+      },
+      {
+        "module": "hearthshell_deobf_emulators",
+        "rel": "src/hearthshell/hearthshell_deobf_emulators.py",
+        "function": "_emulate_sed",
+        "line": 736,
+        "loc": 201,
+        "cc": 77,
+        "cog_c": 206,
+        "max_nesting": 9
+      },
+      {
+        "module": "hearthshell_binary_explain",
+        "rel": "src/hearthshell/hearthshell_binary_explain.py",
+        "function": "_inspect_elf_deep",
+        "line": 361,
+        "loc": 305,
+        "cc": 150,
+        "cog_c": 198,
+        "max_nesting": 4
+      },
+      {
+        "module": "hearthshell_local_context",
+        "rel": "src/hearthshell/hearthshell_local_context.py",
+        "function": "inspect_local_context",
+        "line": 702,
+        "loc": 288,
+        "cc": 114,
+        "cog_c": 195,
+        "max_nesting": 6
+      },
+      {
+        "module": "hearth_immune_verify",
+        "rel": "src/immune/hearth_immune_verify.py",
+        "function": "verify",
+        "line": 322,
+        "loc": 443,
+        "cc": 98,
+        "cog_c": 195,
+        "max_nesting": 5
+      },
+      {
+        "module": "hearthprobe_binary_cpu",
+        "rel": "src/scanning/hearthprobe_binary_cpu.py",
+        "function": "_step_x64_alu_and_mov",
+        "line": 447,
+        "loc": 220,
+        "cc": 94,
+        "cog_c": 188,
+        "max_nesting": 4
+      },
+      {
+        "module": "hearthprobe_containers",
+        "rel": "src/scanning/hearthprobe_containers.py",
+        "function": "_inspect_recursive",
+        "line": 433,
+        "loc": 220,
+        "cc": 74,
+        "cog_c": 187,
+        "max_nesting": 7
+      }
+    ],
+    "top_12_modules_by_cog_c": [
+      {
+        "module": "hearthshell_deobf_emulators",
+        "rel": "src/hearthshell/hearthshell_deobf_emulators.py",
+        "loc": 1749,
+        "functions": 33,
+        "total_cc": 847,
+        "total_cog_c": 1611,
+        "max_nesting": 9,
+        "globals_declared": 0,
+        "dynamic_reflect_calls": 0
+      },
+      {
+        "module": "hearthprobe_binary_cpu",
+        "rel": "src/scanning/hearthprobe_binary_cpu.py",
+        "loc": 1902,
+        "functions": 32,
+        "total_cc": 667,
+        "total_cog_c": 1342,
+        "max_nesting": 9,
+        "globals_declared": 0,
+        "dynamic_reflect_calls": 0
+      },
+      {
+        "module": "installer_tui",
+        "rel": "src/desktop_ui/installer_tui.py",
+        "loc": 1868,
+        "functions": 77,
+        "total_cc": 822,
+        "total_cog_c": 1086,
+        "max_nesting": 6,
+        "globals_declared": 0,
+        "dynamic_reflect_calls": 22
+      },
+      {
+        "module": "hearthshell_translate_commands",
+        "rel": "src/hearthshell/hearthshell_translate_commands.py",
+        "loc": 1962,
+        "functions": 12,
+        "total_cc": 589,
+        "total_cog_c": 1082,
+        "max_nesting": 6,
+        "globals_declared": 0,
+        "dynamic_reflect_calls": 1
+      },
+      {
+        "module": "hearthshell_parser",
+        "rel": "src/hearthshell/hearthshell_parser.py",
+        "loc": 1753,
+        "functions": 43,
+        "total_cc": 604,
+        "total_cog_c": 1019,
+        "max_nesting": 7,
+        "globals_declared": 0,
+        "dynamic_reflect_calls": 0
+      },
+      {
+        "module": "hearthshell_polyglot_rt",
+        "rel": "src/hearthshell/hearthshell_polyglot_rt.py",
+        "loc": 1795,
+        "functions": 26,
+        "total_cc": 641,
+        "total_cog_c": 1010,
+        "max_nesting": 5,
+        "globals_declared": 0,
+        "dynamic_reflect_calls": 0
+      },
+      {
+        "module": "hearthshell_gate",
+        "rel": "src/hearthshell/hearthshell_gate.py",
+        "loc": 1492,
+        "functions": 42,
+        "total_cc": 791,
+        "total_cog_c": 993,
+        "max_nesting": 5,
+        "globals_declared": 0,
+        "dynamic_reflect_calls": 0
+      },
+      {
+        "module": "hearthshell_python_ast",
+        "rel": "src/hearthshell/hearthshell_python_ast.py",
+        "loc": 1642,
+        "functions": 32,
+        "total_cc": 762,
+        "total_cog_c": 991,
+        "max_nesting": 4,
+        "globals_declared": 0,
+        "dynamic_reflect_calls": 4
+      },
+      {
+        "module": "hearthshell_words",
+        "rel": "src/hearthshell/hearthshell_words.py",
+        "loc": 1099,
+        "functions": 15,
+        "total_cc": 456,
+        "total_cog_c": 973,
+        "max_nesting": 7,
+        "globals_declared": 0,
+        "dynamic_reflect_calls": 0
+      },
+      {
+        "module": "hearthshell_probe_extract",
+        "rel": "src/hearthshell/hearthshell_probe_extract.py",
+        "loc": 1442,
+        "functions": 28,
+        "total_cc": 565,
+        "total_cog_c": 944,
+        "max_nesting": 7,
+        "globals_declared": 0,
+        "dynamic_reflect_calls": 0
+      },
+      {
+        "module": "hearthshell_deobf_expand",
+        "rel": "src/hearthshell/hearthshell_deobf_expand.py",
+        "loc": 1416,
+        "functions": 29,
+        "total_cc": 526,
+        "total_cog_c": 935,
+        "max_nesting": 8,
+        "globals_declared": 0,
+        "dynamic_reflect_calls": 1
+      },
+      {
+        "module": "guard",
+        "rel": "src/audit_policy/guard.py",
+        "loc": 1980,
+        "functions": 70,
+        "total_cc": 913,
+        "total_cog_c": 931,
+        "max_nesting": 5,
+        "globals_declared": 0,
+        "dynamic_reflect_calls": 1
+      }
+    ]
+  },
+  "rust_workspace": {
+    "files": 221,
+    "total_loc": 155273,
+    "total_functions": 3568,
+    "max_file_cap": 2500,
+    "files_over_2500": 0,
+    "files_ge_2250": 5,
+    "files_ge_2250_pct": 2.26,
+    "files_ge_2000": 10,
+    "unsafe_token_occurrences": 217,
+    "files_with_unsafe_token": 60,
+    "files_with_forbid_unsafe": 44,
+    "unwrap_occurrences": 853,
+    "long_functions_ge_200": 83,
+    "long_functions_ge_300": 47,
+    "top_15_long_functions": [
+      {
+        "file": "core/crates/hearth-probe/src/stage2/extract.rs",
+        "function": "extract_view_capabilities",
+        "line": 9,
+        "loc": 1318
+      },
+      {
+        "file": "core/crates/hearth-probe/src/lib.rs",
+        "function": "content_only_empty_hint_detects_supply_chain_and_agent_threats",
+        "line": 740,
+        "loc": 1267
+      },
+      {
+        "file": "core/crates/hearth-probe/src/stage3/elf.rs",
+        "function": "analyze_elf",
+        "line": 386,
+        "loc": 1266
+      },
+      {
+        "file": "core/crates/hearth-crossview/src/persistence/mod.rs",
+        "function": "rules",
+        "line": 66,
+        "loc": 1165
+      },
+      {
+        "file": "core/crates/hearth-probe/src/stage2/rules.rs",
+        "function": "s2",
+        "line": 432,
+        "loc": 932
+      },
+      {
+        "file": "core/crates/hearth-crossview/src/triangulate.rs",
+        "function": "triangulate_crossview",
+        "line": 829,
+        "loc": 877
+      },
+      {
+        "file": "core/crates/hearth-kernel-forensics/src/lkm.rs",
+        "function": "analyze_lkm_bytes_with_trust",
+        "line": 663,
+        "loc": 869
+      },
+      {
+        "file": "core/crates/hearth-probe/src/stage3/slicers.rs",
+        "function": "eval_x64_slice_reg",
+        "line": 223,
+        "loc": 844
+      },
+      {
+        "file": "core/bins/hearthd/src/service.rs",
+        "function": "run",
+        "line": 1333,
+        "loc": 785
+      },
+      {
+        "file": "core/crates/hearth-rawfs/src/pe32.rs",
+        "function": "analyze_pe32_efi",
+        "line": 519,
+        "loc": 781
+      },
+      {
+        "file": "core/crates/hearth-rawfs/src/gpt.rs",
+        "function": "scan_gpt_disk",
+        "line": 252,
+        "loc": 749
+      },
+      {
+        "file": "core/crates/hearth-kernel-forensics/src/initramfs.rs",
+        "function": "audit_virtual_root",
+        "line": 1567,
+        "loc": 651
+      },
+      {
+        "file": "core/crates/hearth-probe/src/stage1/codecs_xor.rs",
+        "function": "cryptanalyze_raw_buffer",
+        "line": 1242,
+        "loc": 635
+      },
+      {
+        "file": "core/crates/hearth-rawfs/src/ext4/scan.rs",
+        "function": "scan",
+        "line": 8,
+        "loc": 620
+      },
+      {
+        "file": "core/crates/hearth-netlink/src/compile.rs",
+        "function": "set",
+        "line": 6,
+        "loc": 619
+      }
+    ],
+    "top_10_largest_files": [
+      {
+        "file": "core/bins/hearthd/src/service.rs",
+        "loc": 2468,
+        "unsafe_tokens": 3,
+        "unwrap_calls": 0,
+        "forbid_unsafe": false,
+        "fn_count": 60
+      },
+      {
+        "file": "core/crates/hearth-provenance/src/apt_anchor.rs",
+        "loc": 2442,
+        "unsafe_tokens": 2,
+        "unwrap_calls": 0,
+        "forbid_unsafe": true,
+        "fn_count": 50
+      },
+      {
+        "file": "core/crates/hearth-probe/src/codecs.rs",
+        "loc": 2431,
+        "unsafe_tokens": 3,
+        "unwrap_calls": 1,
+        "forbid_unsafe": false,
+        "fn_count": 44
+      },
+      {
+        "file": "core/crates/hearth-bpf/src/live.rs",
+        "loc": 2320,
+        "unsafe_tokens": 7,
+        "unwrap_calls": 13,
+        "forbid_unsafe": false,
+        "fn_count": 90
+      },
+      {
+        "file": "core/crates/hearth-kernel-forensics/src/initramfs.rs",
+        "loc": 2267,
+        "unsafe_tokens": 0,
+        "unwrap_calls": 0,
+        "forbid_unsafe": false,
+        "fn_count": 27
+      },
+      {
+        "file": "core/crates/hearth-netlink/src/tests.rs",
+        "loc": 2205,
+        "unsafe_tokens": 3,
+        "unwrap_calls": 0,
+        "forbid_unsafe": false,
+        "fn_count": 33
+      },
+      {
+        "file": "core/crates/hearth-fusion/src/mesh/mod.rs",
+        "loc": 2193,
+        "unsafe_tokens": 3,
+        "unwrap_calls": 0,
+        "forbid_unsafe": false,
+        "fn_count": 53
+      },
+      {
+        "file": "core/crates/hearth-probe/src/stage3/slicers.rs",
+        "loc": 2167,
+        "unsafe_tokens": 0,
+        "unwrap_calls": 0,
+        "forbid_unsafe": false,
+        "fn_count": 27
+      },
+      {
+        "file": "core/crates/hearth-probe/src/lib.rs",
+        "loc": 2005,
+        "unsafe_tokens": 1,
+        "unwrap_calls": 0,
+        "forbid_unsafe": true,
+        "fn_count": 28
+      },
+      {
+        "file": "core/bins/hearthd/src/wall.rs",
+        "loc": 2003,
+        "unsafe_tokens": 0,
+        "unwrap_calls": 0,
+        "forbid_unsafe": true,
+        "fn_count": 72
+      }
+    ]
+  },
+  "c11_and_ebpf": {
+    "files": 66,
+    "total_loc": 23228,
+    "bpf_files": 30,
+    "bpf_loc": 8892,
+    "c_files_gt_2000": 2,
+    "c_files_gt_2500": 2,
+    "top_15_files": [
+      {
+        "file": "native/hearthshell/hs_lex_core.c",
+        "loc": 2697,
+        "is_bpf": false,
+        "sec_hooks": 0
+      },
+      {
+        "file": "native/immune/hi_core.c",
+        "loc": 2507,
+        "is_bpf": false,
+        "sec_hooks": 0
+      },
+      {
+        "file": "core/bpf/gate.bpf.c",
+        "loc": 1190,
+        "is_bpf": true,
+        "sec_hooks": 16
+      },
+      {
+        "file": "core/bpf/sensor.bpf.c",
+        "loc": 1172,
+        "is_bpf": true,
+        "sec_hooks": 16
+      },
+      {
+        "file": "confinement/lsm/gate.bpf.c",
+        "loc": 1110,
+        "is_bpf": true,
+        "sec_hooks": 20
+      },
+      {
+        "file": "confinement/lsm/test_gate.c",
+        "loc": 991,
+        "is_bpf": false,
+        "sec_hooks": 1
+      },
+      {
+        "file": "core/bpf/wall_xdp.bpf.c",
+        "loc": 982,
+        "is_bpf": true,
+        "sec_hooks": 3
+      },
+      {
+        "file": "core/bpf/tests/desktop.c",
+        "loc": 872,
+        "is_bpf": true,
+        "sec_hooks": 0
+      },
+      {
+        "file": "native/shield/shield.c",
+        "loc": 846,
+        "is_bpf": false,
+        "sec_hooks": 0
+      },
+      {
+        "file": "confinement/lsm/test_managed.c",
+        "loc": 819,
+        "is_bpf": false,
+        "sec_hooks": 1
+      },
+      {
+        "file": "confinement/sensor/sensor.bpf.c",
+        "loc": 724,
+        "is_bpf": true,
+        "sec_hooks": 24
+      },
+      {
+        "file": "native/hearthshell/hs_confinement.c",
+        "loc": 706,
+        "is_bpf": false,
+        "sec_hooks": 0
+      },
+      {
+        "file": "native/scanner/engine.c",
+        "loc": 541,
+        "is_bpf": false,
+        "sec_hooks": 0
+      },
+      {
+        "file": "confinement/lsm/policy.h",
+        "loc": 425,
+        "is_bpf": false,
+        "sec_hooks": 0
+      },
+      {
+        "file": "native/hearthshell/hs_sandbox_launcher.c",
+        "loc": 398,
+        "is_bpf": false,
+        "sec_hooks": 0
+      }
+    ]
+  },
+  "shell_and_governance_tooling": {
+    "root_install_hearthav_sh_loc": 4292,
+    "hearthav_sh_count": 21,
+    "hearthav_sh_total_loc": 1358,
+    "top_5_hearthav_sh": [
+      {
+        "file": "tests/vm/hearthshell_vm_lab/build_guest_artifacts.sh",
+        "loc": 153
+      },
+      {
+        "file": "boot_rescue/offline_boot/test-vm.sh",
+        "loc": 148
+      },
+      {
+        "file": "tests/vm/hearthshell_vm_lab/guest_init.sh",
+        "loc": 138
+      },
+      {
+        "file": "boot_rescue/rescue/base.sh",
+        "loc": 126
+      },
+      {
+        "file": "boot_rescue/rescue/assemble.sh",
+        "loc": 113
+      }
+    ],
+    "governance_tools": [
+      {
+        "file": "HearthAV/tools/build_hs_atlas.py",
+        "loc": 242,
+        "functions": 7,
+        "total_cog_c": 17,
+        "total_cc": 20,
+        "max_fn_cog_c": 12,
+        "max_fn_name": "build_atlas_bytes"
+      },
+      {
+        "file": "HearthAV/tools/gen_docs.py",
+        "loc": 1679,
+        "functions": 30,
+        "total_cog_c": 888,
+        "total_cc": 539,
+        "max_fn_cog_c": 145,
+        "max_fn_name": "extract_python_modules"
+      },
+      {
+        "file": "HearthAV/tools/python_graph.py",
+        "loc": 421,
+        "functions": 19,
+        "total_cog_c": 347,
+        "total_cc": 246,
+        "max_fn_cog_c": 49,
+        "max_fn_name": "source_index"
+      },
+      {
+        "file": "HearthAV/tools/shipments.py",
+        "loc": 153,
+        "functions": 7,
+        "total_cog_c": 109,
+        "total_cc": 78,
+        "max_fn_cog_c": 35,
+        "max_fn_name": "_payload"
+      },
+      {
+        "file": "HearthAV/packaging/check-source.py",
+        "loc": 141,
+        "functions": 2,
+        "total_cog_c": 34,
+        "total_cc": 30,
+        "max_fn_cog_c": 34,
+        "max_fn_name": "main"
+      }
+    ]
+  }
+}

@@ -1,0 +1,749 @@
+{
+  "privilege_tier_tcb": {
+    "total_runtime_loc": 325789,
+    "tiers": {
+      "privileged-kernel": {
+        "python_loc": 9883,
+        "rust_loc": 126651,
+        "c_bpf_loc": 13363,
+        "total_loc": 149897,
+        "share_pct": 46.01
+      },
+      "service-sandboxed": {
+        "python_loc": 60841,
+        "rust_loc": 0,
+        "c_bpf_loc": 5332,
+        "total_loc": 66173,
+        "share_pct": 20.31
+      },
+      "unprivileged-user": {
+        "python_loc": 75806,
+        "rust_loc": 28622,
+        "c_bpf_loc": 2660,
+        "total_loc": 107088,
+        "share_pct": 32.87
+      },
+      "build-release": {
+        "python_loc": 2631,
+        "rust_loc": 0,
+        "c_bpf_loc": 0,
+        "total_loc": 2631,
+        "share_pct": 0.81
+      }
+    },
+    "systemd_units_total": 27,
+    "systemd_units_privileged_caps": 12,
+    "systemd_units_legacy_confinement": 6,
+    "polkit_actions": 4,
+    "apparmor_profiles": 2,
+    "ebpf_hooks": 116,
+    "ebpf_maps": 80
+  },
+  "dual_engine_mirrors": [
+    {
+      "component": "HearthProbe (Static Scanner)",
+      "python_files": 19,
+      "python_loc": 20250,
+      "native_rust_bpf_files": 26,
+      "native_rust_bpf_loc": 25899
+    },
+    {
+      "component": "HearthMesh (Causal Fusion/VoI)",
+      "python_files": 3,
+      "python_loc": 4591,
+      "native_rust_bpf_files": 7,
+      "native_rust_bpf_loc": 8040
+    },
+    {
+      "component": "HearthWall / Firewall",
+      "python_files": 1,
+      "python_loc": 636,
+      "native_rust_bpf_files": 28,
+      "native_rust_bpf_loc": 16078
+    },
+    {
+      "component": "Offline Forensics / Provenance / CrossView",
+      "python_files": 9,
+      "python_loc": 7724,
+      "native_rust_bpf_files": 52,
+      "native_rust_bpf_loc": 51015
+    },
+    {
+      "component": "HearthShell (Python + C11)",
+      "python_files": 44,
+      "python_loc": 49949,
+      "native_rust_bpf_files": 7,
+      "native_rust_bpf_loc": 4791
+    },
+    {
+      "component": "HearthImmune (Python + C11)",
+      "python_files": 8,
+      "python_loc": 9947,
+      "native_rust_bpf_files": 2,
+      "native_rust_bpf_loc": 2660
+    }
+  ],
+  "legacy_bpf_duplication": [
+    {
+      "legacy_file": "confinement/lsm/gate.bpf.c",
+      "legacy_loc": 1110,
+      "unified_file": "core/bpf/gate.bpf.c",
+      "unified_loc": 1190,
+      "sequence_similarity": 0.512
+    },
+    {
+      "legacy_file": "confinement/sensor/sensor.bpf.c",
+      "legacy_loc": 724,
+      "unified_file": "core/bpf/sensor.bpf.c",
+      "unified_loc": 1172,
+      "sequence_similarity": 0.502
+    }
+  ],
+  "abi_ipc_ffi_audit": {
+    "c_static_asserts": 38,
+    "c_asserts_with_cross_lang_match": 2,
+    "c_asserts_unverified_cross_lang": 36,
+    "unverified_pct": 94.74,
+    "rust_size_of_or_offset_asserts": 2,
+    "python_ctypes_sizeof_checks": 1,
+    "rust_ipc_sockets": 8,
+    "python_ctypes_modules": 15,
+    "details": [
+      {
+        "label": "reader count",
+        "source": "HearthAV/confinement/lsm/config.c",
+        "structs": [
+          "paths"
+        ],
+        "sizes": [],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "btrfs layout ABI",
+        "source": "HearthAV/confinement/lsm/gate.h",
+        "structs": [
+          "btrfs_layout"
+        ],
+        "sizes": [
+          "16"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "legacy policy ABI",
+        "source": "HearthAV/confinement/lsm/gate.h",
+        "structs": [
+          "policy"
+        ],
+        "sizes": [
+          "384",
+          "640",
+          "656"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "binary stream ABI",
+        "source": "HearthAV/confinement/sensor/event.h",
+        "structs": [
+          "event"
+        ],
+        "sizes": [
+          "88"
+        ],
+        "has_rust_size_assert": true,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "btrfs layout ABI",
+        "source": "HearthAV/confinement/sensor/policy.h",
+        "structs": [
+          "btrfs_layout"
+        ],
+        "sizes": [
+          "16"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "component map capacity",
+        "source": "HearthAV/confinement/sensor/sensor.c",
+        "structs": [
+          "labels"
+        ],
+        "sizes": [],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "file policy ABI",
+        "source": "HearthAV/core/bpf/gate.bpf.c",
+        "structs": [
+          "policy"
+        ],
+        "sizes": [
+          "1040",
+          "1056",
+          "1072",
+          "784"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "reader ABI",
+        "source": "HearthAV/core/bpf/gate.bpf.c",
+        "structs": [
+          "identity"
+        ],
+        "sizes": [
+          "144",
+          "80"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "app endpoint ABI",
+        "source": "HearthAV/core/bpf/include/app_permissions.h",
+        "structs": [
+          "app_endpoint"
+        ],
+        "sizes": [
+          "32"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "btrfs layout ABI",
+        "source": "HearthAV/core/bpf/include/core_types.h",
+        "structs": [
+          "btrfs_layout"
+        ],
+        "sizes": [
+          "16"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "v1 prefix",
+        "source": "HearthAV/core/bpf/include/hearth_abi.h",
+        "structs": [
+          "event"
+        ],
+        "sizes": [],
+        "has_rust_size_assert": true,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "v2 wire size",
+        "source": "HearthAV/core/bpf/include/hearth_abi.h",
+        "structs": [
+          "frame"
+        ],
+        "sizes": [
+          "128"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "enrollment ABI",
+        "source": "HearthAV/core/bpf/include/hearth_abi.h",
+        "structs": [
+          "settings"
+        ],
+        "sizes": [
+          "120"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "lineage ABI",
+        "source": "HearthAV/core/bpf/include/hearth_abi.h",
+        "structs": [
+          "proc_lineage"
+        ],
+        "sizes": [
+          "72"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "DNS key ABI",
+        "source": "HearthAV/core/bpf/include/hearth_abi.h",
+        "structs": [
+          "dns_key"
+        ],
+        "sizes": [
+          "24"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "wake_state ABI",
+        "source": "HearthAV/core/bpf/include/hearth_maps.h",
+        "structs": [
+          "wake_state"
+        ],
+        "sizes": [
+          "8"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "rate bucket cache-line layout",
+        "source": "HearthAV/core/bpf/include/hearth_maps.h",
+        "structs": [
+          "rate_bucket"
+        ],
+        "sizes": [
+          "24"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "outbound service ABI",
+        "source": "HearthAV/core/bpf/include/hearth_maps.h",
+        "structs": [
+          "outgoing_key"
+        ],
+        "sizes": [
+          "24"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "HearthWall response ABI",
+        "source": "HearthAV/core/bpf/include/wall.h",
+        "structs": [
+          "hw_rule"
+        ],
+        "sizes": [
+          "48"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "HearthWall sample ABI",
+        "source": "HearthAV/core/bpf/include/wall.h",
+        "structs": [
+          "hw_header"
+        ],
+        "sizes": [
+          "112",
+          "120",
+          "128",
+          "72"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "HearthWall XDP v2 ABI",
+        "source": "HearthAV/core/bpf/include/wall.h",
+        "structs": [
+          "hw_addr",
+          "hw_ban",
+          "hw_mirage_cfg",
+          "hw_mirage_peer",
+          "hw_port_key",
+          "hw_xdp_event"
+        ],
+        "sizes": [
+          "16",
+          "20",
+          "200",
+          "24",
+          "32",
+          "4",
+          "72"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "HearthWall flow ABI",
+        "source": "HearthAV/core/bpf/include/wall.h",
+        "structs": [
+          "hw_flow",
+          "hw_peer"
+        ],
+        "sizes": [
+          "32",
+          "72",
+          "88"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "sibling task record ABI",
+        "source": "HearthAV/core/bpf/sock_kill.bpf.c",
+        "structs": [
+          "sibling_task_rec"
+        ],
+        "sizes": [
+          "16"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "HearthWall task ABI",
+        "source": "HearthAV/core/bpf/sock_kill.bpf.c",
+        "structs": [
+          "hw_task_record"
+        ],
+        "sizes": [
+          "24"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "HearthWall neighbor ABI",
+        "source": "HearthAV/core/bpf/wall_xdp.bpf.c",
+        "structs": [
+          "hw_link_addr",
+          "hw_neighbor"
+        ],
+        "sizes": [
+          "24",
+          "8"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "hs_atlas_header wire ABI must be 64 bytes",
+        "source": "HearthAV/native/hearthshell/hs_atlas.h",
+        "structs": [
+          "hs_atlas_header"
+        ],
+        "sizes": [
+          "64"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "hs_atlas_cmd_rec wire ABI must be 32 bytes",
+        "source": "HearthAV/native/hearthshell/hs_atlas.h",
+        "structs": [
+          "hs_atlas_cmd_rec"
+        ],
+        "sizes": [
+          "32"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "hs_atlas_flag_rec wire ABI must be 24 bytes",
+        "source": "HearthAV/native/hearthshell/hs_atlas.h",
+        "structs": [
+          "hs_atlas_flag_rec"
+        ],
+        "sizes": [
+          "24"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "hs_atlas_cap_rec wire ABI must be 24 bytes",
+        "source": "HearthAV/native/hearthshell/hs_atlas.h",
+        "structs": [
+          "hs_atlas_cap_rec"
+        ],
+        "sizes": [
+          "24"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "hs_landlock_ruleset_attr ABI size mismatch",
+        "source": "HearthAV/native/hearthshell/hs_confinement.h",
+        "structs": [
+          "hs_landlock_ruleset_attr"
+        ],
+        "sizes": [
+          "48"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "hs_landlock_path_beneath_attr ABI size mismatch",
+        "source": "HearthAV/native/hearthshell/hs_confinement.h",
+        "structs": [
+          "hs_landlock_path_beneath_attr"
+        ],
+        "sizes": [
+          "12"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "hs_confinement_status ABI size mismatch",
+        "source": "HearthAV/native/hearthshell/hs_confinement.h",
+        "structs": [
+          "hs_confinement_status"
+        ],
+        "sizes": [
+          "56"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "hs_finding_t ABI size mismatch",
+        "source": "HearthAV/native/hearthshell/hs_lex_core.h",
+        "structs": [
+          "hs_finding_t"
+        ],
+        "sizes": [
+          "24"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "hs_scan_result_t ABI size mismatch",
+        "source": "HearthAV/native/hearthshell/hs_lex_core.h",
+        "structs": [
+          "hs_scan_result_t"
+        ],
+        "sizes": [
+          "3480"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "hs_bench_result_t ABI size mismatch",
+        "source": "HearthAV/native/hearthshell/hs_lex_core.h",
+        "structs": [
+          "hs_bench_result_t"
+        ],
+        "sizes": [
+          "56"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "hi_file_id_t ABI",
+        "source": "HearthAV/native/immune/hi_core.h",
+        "structs": [
+          "hi_file_id_t"
+        ],
+        "sizes": [
+          "72"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "hi_copy_result_t ABI",
+        "source": "HearthAV/native/immune/hi_core.h",
+        "structs": [
+          "hi_copy_result_t"
+        ],
+        "sizes": [
+          "160"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      },
+      {
+        "label": "hi_kill_result_t ABI",
+        "source": "HearthAV/native/immune/hi_core.h",
+        "structs": [
+          "hi_kill_result_t"
+        ],
+        "sizes": [
+          "24"
+        ],
+        "has_rust_size_assert": false,
+        "has_py_sizeof_assert": false
+      }
+    ]
+  },
+  "manual_inventory_fanout": {
+    "site_count": 11,
+    "sites": [
+      {
+        "file": "HearthAV/docs/subsystems.json",
+        "loc": 889,
+        "py_string_refs": 0,
+        "note": "173 declared py_modules"
+      },
+      {
+        "file": "HearthAV/src/audit_policy/guard.py",
+        "loc": 1980,
+        "py_string_refs": 86,
+        "note": ""
+      },
+      {
+        "file": "HearthAV/src/hearthshell/hearthshell_sandbox_worker.py",
+        "loc": 806,
+        "py_string_refs": 0,
+        "note": "37 preloaded shell/probe imports"
+      },
+      {
+        "file": "HearthAV/src/offline_rescue/recovery.py",
+        "loc": 1138,
+        "py_string_refs": 30,
+        "note": ""
+      },
+      {
+        "file": "HearthAV/packaging/build-setup.py",
+        "loc": 424,
+        "py_string_refs": 24,
+        "note": ""
+      },
+      {
+        "file": "HearthAV/packaging/portable.py",
+        "loc": 342,
+        "py_string_refs": 1,
+        "note": ""
+      },
+      {
+        "file": "HearthAV/packaging/build-offline.py",
+        "loc": 173,
+        "py_string_refs": 6,
+        "note": ""
+      },
+      {
+        "file": "HearthAV/packaging/build-rescue.py",
+        "loc": 175,
+        "py_string_refs": 12,
+        "note": ""
+      },
+      {
+        "file": "HearthAV/packaging/release-sign.py",
+        "loc": 122,
+        "py_string_refs": 0,
+        "note": ""
+      },
+      {
+        "file": "HearthAV/tests/setup/test_source_bundle.py",
+        "loc": 265,
+        "py_string_refs": 45,
+        "note": ""
+      },
+      {
+        "file": "install-hearthav.sh",
+        "loc": 4292,
+        "py_string_refs": 8,
+        "note": ""
+      }
+    ]
+  },
+  "state_space_combinatorics": {
+    "preference_keys": 16,
+    "preference_cartesian_product": 2359296,
+    "environment_factors": {
+      "firewall_profiles": 6,
+      "wall_rollout_modes": 3,
+      "editions": 5,
+      "kernel_net_modes": 2,
+      "tpm2_profiles": 3,
+      "display_backends": 3
+    },
+    "environment_cartesian_product": 1620,
+    "total_config_x_env_states": 3822059520,
+    "log10_total_states": 9.58,
+    "preference_breakdown": [
+      {
+        "key": "auto_quarantine",
+        "cardinality": 2
+      },
+      {
+        "key": "bash_inspector",
+        "cardinality": 2
+      },
+      {
+        "key": "batch_size",
+        "cardinality": 4
+      },
+      {
+        "key": "browser_watch",
+        "cardinality": 2
+      },
+      {
+        "key": "burst_count",
+        "cardinality": 4
+      },
+      {
+        "key": "deep_review",
+        "cardinality": 2
+      },
+      {
+        "key": "developer_watch",
+        "cardinality": 2
+      },
+      {
+        "key": "energy",
+        "cardinality": 3
+      },
+      {
+        "key": "immune_heal",
+        "cardinality": 2
+      },
+      {
+        "key": "inspect_maps",
+        "cardinality": 2
+      },
+      {
+        "key": "learn",
+        "cardinality": 2
+      },
+      {
+        "key": "pause_process",
+        "cardinality": 2
+      },
+      {
+        "key": "process_seconds",
+        "cardinality": 4
+      },
+      {
+        "key": "sensitivity",
+        "cardinality": 3
+      },
+      {
+        "key": "sweep_minutes",
+        "cardinality": 4
+      },
+      {
+        "key": "watch_processes",
+        "cardinality": 2
+      }
+    ]
+  },
+  "research_vs_production": {
+    "production_loc_py_rs_cbpf": 325789,
+    "research_py_loc": 593487,
+    "research_json_loc": 1419862,
+    "research_other_loc": 96802,
+    "research_total_loc": 2110151,
+    "research_to_prod_ratio": 6.48
+  }
+}

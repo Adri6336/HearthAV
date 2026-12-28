@@ -1,0 +1,706 @@
+{
+  "git_history": {
+    "total_commits": 1490,
+    "non_merge_commits": 1260,
+    "hearthav_non_merge_commits": 830,
+    "active_days": 12,
+    "first_date": "2026-12-15",
+    "last_date": "2026-12-27",
+    "commits_by_date": {
+      "2026-12-15": 18,
+      "2026-12-16": 38,
+      "2026-12-17": 9,
+      "2026-12-18": 7,
+      "2026-12-19": 14,
+      "2026-12-20": 729,
+      "2026-12-21": 60,
+      "2026-12-22": 13,
+      "2026-12-24": 66,
+      "2026-12-25": 124,
+      "2026-12-26": 52,
+      "2026-12-27": 130
+    },
+    "commit_size_hearthav": {
+      "median": 3,
+      "p90": 14,
+      "p99": 72,
+      "max": 225
+    },
+    "cross_language_commits": 153,
+    "cross_language_pct": 18.43,
+    "multi_subsystem_commits": 103,
+    "multi_subsystem_pct": 12.41
+  },
+  "top_20_live_churn": [
+    {
+      "file": "HearthAV/docs/subsystems.json",
+      "commits": 98
+    },
+    {
+      "file": "HearthAV/README.md",
+      "commits": 73
+    },
+    {
+      "file": "HearthAV/hearthav",
+      "commits": 54
+    },
+    {
+      "file": "HearthAV/src/audit_policy/guard.py",
+      "commits": 39
+    },
+    {
+      "file": "HearthAV/core/bins/hearthd/src/service.rs",
+      "commits": 36
+    },
+    {
+      "file": "HearthAV/core/crates/hearth-bpf/src/live.rs",
+      "commits": 25
+    },
+    {
+      "file": "HearthAV/tools/gen_docs.py",
+      "commits": 24
+    },
+    {
+      "file": "HearthAV/src/monitoring/hearth_mesh.py",
+      "commits": 23
+    },
+    {
+      "file": "HearthAV/core/bins/hearthd/src/wall.rs",
+      "commits": 19
+    },
+    {
+      "file": "HearthAV/core/bpf/gate.bpf.c",
+      "commits": 17
+    },
+    {
+      "file": "HearthAV/core/bpf/sensor.bpf.c",
+      "commits": 17
+    },
+    {
+      "file": "HearthAV/src/hearthshell/hearthshell_sandbox_worker.py",
+      "commits": 17
+    },
+    {
+      "file": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "commits": 17
+    },
+    {
+      "file": "HearthAV/core/bpf/tests/guest.py",
+      "commits": 17
+    },
+    {
+      "file": "HearthAV/core/tests/desktop.py",
+      "commits": 17
+    },
+    {
+      "file": "HearthAV/core/crates/hearth-wall/src/lib.rs",
+      "commits": 16
+    },
+    {
+      "file": "HearthAV/src/setup/setup_plan.py",
+      "commits": 15
+    },
+    {
+      "file": "HearthAV/core/bpf/net_lsm.bpf.c",
+      "commits": 15
+    },
+    {
+      "file": "HearthAV/src/hearthshell/hearthshell_translate.py",
+      "commits": 15
+    },
+    {
+      "file": "HearthAV/src/immune/hearth_immune.py",
+      "commits": 15
+    }
+  ],
+  "top_15_python_hotspots_churn_x_cogc": [
+    {
+      "file": "HearthAV/src/audit_policy/guard.py",
+      "commits": 39,
+      "cog_c": 931,
+      "loc": 1980,
+      "hotspot_score": 57.79
+    },
+    {
+      "file": "HearthAV/src/monitoring/hearth_mesh.py",
+      "commits": 23,
+      "cog_c": 725,
+      "loc": 1897,
+      "hotspot_score": 26.54
+    },
+    {
+      "file": "HearthAV/src/setup/setup_desktop.py",
+      "commits": 13,
+      "cog_c": 854,
+      "loc": 1997,
+      "hotspot_score": 17.67
+    },
+    {
+      "file": "HearthAV/src/hearthshell/hearthshell_translate.py",
+      "commits": 15,
+      "cog_c": 736,
+      "loc": 1875,
+      "hotspot_score": 17.57
+    },
+    {
+      "file": "HearthAV/src/hearthshell/hearthshell_translate_commands.py",
+      "commits": 10,
+      "cog_c": 1082,
+      "loc": 1962,
+      "hotspot_score": 17.22
+    },
+    {
+      "file": "HearthAV/src/hearthshell/hearthshell_python_ast.py",
+      "commits": 10,
+      "cog_c": 991,
+      "loc": 1642,
+      "hotspot_score": 15.77
+    },
+    {
+      "file": "HearthAV/src/monitoring/monitor.py",
+      "commits": 11,
+      "cog_c": 899,
+      "loc": 1990,
+      "hotspot_score": 15.74
+    },
+    {
+      "file": "HearthAV/src/setup/setup_core.py",
+      "commits": 14,
+      "cog_c": 704,
+      "loc": 1559,
+      "hotspot_score": 15.69
+    },
+    {
+      "file": "HearthAV/src/hearthshell/hearthshell_translate_tools.py",
+      "commits": 9,
+      "cog_c": 924,
+      "loc": 1747,
+      "hotspot_score": 13.24
+    },
+    {
+      "file": "HearthAV/src/desktop_ui/installer_tui.py",
+      "commits": 7,
+      "cog_c": 1086,
+      "loc": 1868,
+      "hotspot_score": 12.1
+    },
+    {
+      "file": "HearthAV/src/hearthshell/bash_inspector.py",
+      "commits": 9,
+      "cog_c": 832,
+      "loc": 1647,
+      "hotspot_score": 11.92
+    },
+    {
+      "file": "HearthAV/src/monitoring/behavior.py",
+      "commits": 10,
+      "cog_c": 712,
+      "loc": 1435,
+      "hotspot_score": 11.33
+    },
+    {
+      "file": "HearthAV/src/hearthshell/hearthshell_gate.py",
+      "commits": 7,
+      "cog_c": 993,
+      "loc": 1492,
+      "hotspot_score": 11.06
+    },
+    {
+      "file": "HearthAV/src/hearthshell/hearthshell_translate_rules.py",
+      "commits": 7,
+      "cog_c": 898,
+      "loc": 1526,
+      "hotspot_score": 10.0
+    },
+    {
+      "file": "HearthAV/src/scanning/hearthprobe_acg.py",
+      "commits": 7,
+      "cog_c": 879,
+      "loc": 1517,
+      "hotspot_score": 9.79
+    }
+  ],
+  "hidden_temporal_coupling": {
+    "threshold_co_changes": 6,
+    "threshold_strength": 0.35,
+    "inventory_tax_count": 5,
+    "parity_tax_count": 8,
+    "hidden_logic_count": 17,
+    "inventory_tax_top": [
+      {
+        "file_a": "HearthAV/docs/subsystems.json",
+        "file_b": "HearthAV/src/audit_policy/guard.py",
+        "co_changes": 31,
+        "churn_a": 98,
+        "churn_b": 39,
+        "strength": 0.795,
+        "lang_a": null,
+        "lang_b": "py"
+      },
+      {
+        "file_a": "HearthAV/docs/subsystems.json",
+        "file_b": "HearthAV/src/hearthshell/hearthshell_sandbox_worker.py",
+        "co_changes": 15,
+        "churn_a": 98,
+        "churn_b": 17,
+        "strength": 0.882,
+        "lang_a": null,
+        "lang_b": "py"
+      },
+      {
+        "file_a": "HearthAV/src/audit_policy/guard.py",
+        "file_b": "HearthAV/src/hearthshell/hearthshell_sandbox_worker.py",
+        "co_changes": 15,
+        "churn_a": 39,
+        "churn_b": 17,
+        "strength": 0.882,
+        "lang_a": "py",
+        "lang_b": "py"
+      },
+      {
+        "file_a": "HearthAV/docs/subsystems.json",
+        "file_b": "HearthAV/src/hearthshell/hearthshell_translate.py",
+        "co_changes": 9,
+        "churn_a": 98,
+        "churn_b": 15,
+        "strength": 0.6,
+        "lang_a": null,
+        "lang_b": "py"
+      },
+      {
+        "file_a": "HearthAV/src/audit_policy/guard.py",
+        "file_b": "HearthAV/src/hearthshell/hearthshell_translate.py",
+        "co_changes": 9,
+        "churn_a": 39,
+        "churn_b": 15,
+        "strength": 0.6,
+        "lang_a": "py",
+        "lang_b": "py"
+      }
+    ],
+    "parity_tax_top": [
+      {
+        "file_a": "HearthAV/core/crates/hearth-fusion/src/mesh/efuse.rs",
+        "file_b": "HearthAV/src/monitoring/hearth_mesh.py",
+        "co_changes": 10,
+        "churn_a": 12,
+        "churn_b": 23,
+        "strength": 0.833,
+        "lang_a": "rs",
+        "lang_b": "py"
+      },
+      {
+        "file_a": "HearthAV/core/crates/hearth-fusion/src/mesh/mod.rs",
+        "file_b": "HearthAV/src/monitoring/hearth_mesh.py",
+        "co_changes": 10,
+        "churn_a": 13,
+        "churn_b": 23,
+        "strength": 0.769,
+        "lang_a": "rs",
+        "lang_b": "py"
+      },
+      {
+        "file_a": "HearthAV/core/bins/hearthd/src/service.rs",
+        "file_b": "HearthAV/src/monitoring/hearth_mesh.py",
+        "co_changes": 10,
+        "churn_a": 36,
+        "churn_b": 23,
+        "strength": 0.435,
+        "lang_a": "rs",
+        "lang_b": "py"
+      },
+      {
+        "file_a": "HearthAV/core/crates/hearth-fusion/src/mesh/efuse.rs",
+        "file_b": "HearthAV/src/monitoring/hearth_mesh_rules.py",
+        "co_changes": 7,
+        "churn_a": 12,
+        "churn_b": 10,
+        "strength": 0.7,
+        "lang_a": "rs",
+        "lang_b": "py"
+      },
+      {
+        "file_a": "HearthAV/core/crates/hearth-fusion/src/mesh/mod.rs",
+        "file_b": "HearthAV/src/monitoring/hearth_mesh_rules.py",
+        "co_changes": 7,
+        "churn_a": 13,
+        "churn_b": 10,
+        "strength": 0.7,
+        "lang_a": "rs",
+        "lang_b": "py"
+      },
+      {
+        "file_a": "HearthAV/core/crates/hearth-fusion/src/mesh/voi.rs",
+        "file_b": "HearthAV/src/monitoring/hearth_mesh.py",
+        "co_changes": 6,
+        "churn_a": 8,
+        "churn_b": 23,
+        "strength": 0.75,
+        "lang_a": "rs",
+        "lang_b": "py"
+      },
+      {
+        "file_a": "HearthAV/core/crates/hearth-fusion/src/mesh/voi.rs",
+        "file_b": "HearthAV/src/monitoring/hearth_mesh_rules.py",
+        "co_changes": 6,
+        "churn_a": 8,
+        "churn_b": 10,
+        "strength": 0.75,
+        "lang_a": "rs",
+        "lang_b": "py"
+      },
+      {
+        "file_a": "HearthAV/core/bpf/include/hearth_maps.h",
+        "file_b": "HearthAV/core/bpf/sensor.bpf.c",
+        "co_changes": 6,
+        "churn_a": 15,
+        "churn_b": 17,
+        "strength": 0.4,
+        "lang_a": "c",
+        "lang_b": "bpf"
+      }
+    ],
+    "hidden_logic_top": [
+      {
+        "file_a": "HearthAV/core/crates/hearth-fusion/src/mesh/efuse.rs",
+        "file_b": "HearthAV/core/crates/hearth-fusion/src/mesh/mod.rs",
+        "co_changes": 9,
+        "churn_a": 12,
+        "churn_b": 13,
+        "strength": 0.75,
+        "lang_a": "rs",
+        "lang_b": "rs"
+      },
+      {
+        "file_a": "HearthAV/core/bins/hearthd/src/service.rs",
+        "file_b": "HearthAV/core/crates/hearth-fusion/src/mesh/mod.rs",
+        "co_changes": 9,
+        "churn_a": 36,
+        "churn_b": 13,
+        "strength": 0.692,
+        "lang_a": "rs",
+        "lang_b": "rs"
+      },
+      {
+        "file_a": "HearthAV/src/setup/setup_bootloader.py",
+        "file_b": "HearthAV/src/setup/setup_plan.py",
+        "co_changes": 8,
+        "churn_a": 10,
+        "churn_b": 15,
+        "strength": 0.8,
+        "lang_a": "py",
+        "lang_b": "py"
+      },
+      {
+        "file_a": "HearthAV/core/bins/hearthd/src/service.rs",
+        "file_b": "HearthAV/core/bins/hearthd/src/wall.rs",
+        "co_changes": 8,
+        "churn_a": 36,
+        "churn_b": 19,
+        "strength": 0.421,
+        "lang_a": "rs",
+        "lang_b": "rs"
+      },
+      {
+        "file_a": "HearthAV/core/crates/hearth-fusion/src/mesh/efuse.rs",
+        "file_b": "HearthAV/core/crates/hearth-fusion/src/mesh/voi.rs",
+        "co_changes": 7,
+        "churn_a": 12,
+        "churn_b": 8,
+        "strength": 0.875,
+        "lang_a": "rs",
+        "lang_b": "rs"
+      },
+      {
+        "file_a": "HearthAV/core/crates/hearth-fusion/src/mesh/mod.rs",
+        "file_b": "HearthAV/core/crates/hearth-fusion/src/mesh/voi.rs",
+        "co_changes": 7,
+        "churn_a": 13,
+        "churn_b": 8,
+        "strength": 0.875,
+        "lang_a": "rs",
+        "lang_b": "rs"
+      },
+      {
+        "file_a": "HearthAV/src/hearthshell/hearthshell_translate_commands.py",
+        "file_b": "HearthAV/src/hearthshell/hearthshell_translate_tools.py",
+        "co_changes": 7,
+        "churn_a": 10,
+        "churn_b": 9,
+        "strength": 0.778,
+        "lang_a": "py",
+        "lang_b": "py"
+      },
+      {
+        "file_a": "HearthAV/core/bins/hearthd/src/service.rs",
+        "file_b": "HearthAV/core/crates/hearth-fusion/src/mesh/efuse.rs",
+        "co_changes": 7,
+        "churn_a": 36,
+        "churn_b": 12,
+        "strength": 0.583,
+        "lang_a": "rs",
+        "lang_b": "rs"
+      },
+      {
+        "file_a": "HearthAV/src/setup/setup_bootloader.py",
+        "file_b": "HearthAV/src/setup/setup_selfprotect.py",
+        "co_changes": 6,
+        "churn_a": 10,
+        "churn_b": 6,
+        "strength": 1.0,
+        "lang_a": "py",
+        "lang_b": "py"
+      },
+      {
+        "file_a": "HearthAV/src/setup/setup_core.py",
+        "file_b": "HearthAV/src/setup/setup_selfprotect.py",
+        "co_changes": 6,
+        "churn_a": 14,
+        "churn_b": 6,
+        "strength": 1.0,
+        "lang_a": "py",
+        "lang_b": "py"
+      },
+      {
+        "file_a": "HearthAV/README.md",
+        "file_b": "HearthAV/packaging/release-sign.py",
+        "co_changes": 6,
+        "churn_a": 73,
+        "churn_b": 8,
+        "strength": 0.75,
+        "lang_a": null,
+        "lang_b": "py"
+      },
+      {
+        "file_a": "HearthAV/core/crates/hearth-bpf/examples/wall-probe.rs",
+        "file_b": "HearthAV/core/crates/hearth-bpf/src/live/wall.rs",
+        "co_changes": 6,
+        "churn_a": 9,
+        "churn_b": 9,
+        "strength": 0.667,
+        "lang_a": "rs",
+        "lang_b": "rs"
+      }
+    ]
+  },
+  "branch_entropy": {
+    "total_branches_incl_remote": 58,
+    "subagent_branches": 29,
+    "research_branches": 20
+  },
+  "redteam_convergence": {
+    "sessions_parsed": 15,
+    "sessions_with_round_and_rc": 8,
+    "total_redteam_rounds": 37,
+    "total_rcs_closed": 224,
+    "mean_rounds_per_session": 4.62,
+    "mean_rcs_per_session": 28.0,
+    "sessions": [
+      {
+        "session": 1,
+        "dir": "research/hearthshell_v3/",
+        "status": "graduated",
+        "subsystem_count": 1,
+        "subsystems": [
+          "bash_inspector"
+        ],
+        "redteam_rounds": null,
+        "rc_closed": null
+      },
+      {
+        "session": 2,
+        "dir": "research/hearthshell_v4/",
+        "status": "graduated",
+        "subsystem_count": 1,
+        "subsystems": [
+          "bash_inspector"
+        ],
+        "redteam_rounds": null,
+        "rc_closed": null
+      },
+      {
+        "session": 3,
+        "dir": "research/scanner_v5/",
+        "status": "graduated",
+        "subsystem_count": 3,
+        "subsystems": [
+          "scanning_engines",
+          "audit_policy_integrity",
+          "desktop_ux"
+        ],
+        "redteam_rounds": null,
+        "rc_closed": null
+      },
+      {
+        "session": 4,
+        "dir": "research/immune_ml_v2/",
+        "status": "graduated",
+        "subsystem_count": 4,
+        "subsystems": [
+          "hearth_immune",
+          "monitoring_response",
+          "audit_policy_integrity",
+          "desktop_ux"
+        ],
+        "redteam_rounds": 8,
+        "rc_closed": null
+      },
+      {
+        "session": 5,
+        "dir": "research/memory_inspector_v1/",
+        "status": "graduated",
+        "subsystem_count": 3,
+        "subsystems": [
+          "monitoring_response",
+          "scanning_engines",
+          "hearth_immune"
+        ],
+        "redteam_rounds": 4,
+        "rc_closed": 19
+      },
+      {
+        "session": 7,
+        "dir": "research/hearthmesh_v1/",
+        "status": "graduated",
+        "subsystem_count": 4,
+        "subsystems": [
+          "unified_core_bpf",
+          "monitoring_response",
+          "hearth_immune",
+          "audit_policy_integrity"
+        ],
+        "redteam_rounds": 6,
+        "rc_closed": 36
+      },
+      {
+        "session": 8,
+        "dir": "research/hearthsetup_v1/",
+        "status": "graduated",
+        "subsystem_count": 3,
+        "subsystems": [
+          "desktop_ux",
+          "unified_core_bpf",
+          "build_release_qa"
+        ],
+        "redteam_rounds": 9,
+        "rc_closed": 62
+      },
+      {
+        "session": 8,
+        "dir": "research/personalization/",
+        "status": "candidate",
+        "subsystem_count": 1,
+        "subsystems": [
+          "desktop_ux"
+        ],
+        "redteam_rounds": null,
+        "rc_closed": null
+      },
+      {
+        "session": 9,
+        "dir": "research/quiet_shield_v1/",
+        "status": "graduated",
+        "subsystem_count": 8,
+        "subsystems": [
+          "monitoring_response",
+          "hearth_immune",
+          "unified_core_bpf",
+          "legacy_kernel_confinement",
+          "audit_policy_integrity",
+          "desktop_ux",
+          "bash_inspector",
+          "build_release_qa"
+        ],
+        "redteam_rounds": 7,
+        "rc_closed": 27
+      },
+      {
+        "session": 10,
+        "dir": "research/silent_silicon_v1/",
+        "status": "graduated",
+        "subsystem_count": 8,
+        "subsystems": [
+          "offline_boot_rescue",
+          "unified_core_bpf",
+          "legacy_kernel_confinement",
+          "audit_policy_integrity",
+          "monitoring_response",
+          "hearth_immune",
+          "desktop_ux",
+          "build_release_qa"
+        ],
+        "redteam_rounds": null,
+        "rc_closed": null
+      },
+      {
+        "session": 11,
+        "dir": "research/process_inspector_v1/",
+        "status": "graduated-branch",
+        "subsystem_count": 3,
+        "subsystems": [
+          "monitoring_response",
+          "desktop_ux",
+          "bash_inspector"
+        ],
+        "redteam_rounds": 3,
+        "rc_closed": null
+      },
+      {
+        "session": 12,
+        "dir": "research/offline_rescue_v2/",
+        "status": "graduated",
+        "subsystem_count": 3,
+        "subsystems": [
+          "offline_boot_rescue",
+          "desktop_ux",
+          "audit_policy_integrity"
+        ],
+        "redteam_rounds": 4,
+        "rc_closed": 27
+      },
+      {
+        "session": 13,
+        "dir": "research/hearthprobe_deep_v1/",
+        "status": "graduated",
+        "subsystem_count": 6,
+        "subsystems": [
+          "scanning_engines",
+          "monitoring_response",
+          "unified_core_bpf",
+          "desktop_ux",
+          "audit_policy_integrity",
+          "offline_boot_rescue"
+        ],
+        "redteam_rounds": 2,
+        "rc_closed": 12
+      },
+      {
+        "session": 14,
+        "dir": "research/hearthmesh_v2/",
+        "status": "graduated",
+        "subsystem_count": 6,
+        "subsystems": [
+          "unified_core_bpf",
+          "monitoring_response",
+          "hearth_immune",
+          "audit_policy_integrity",
+          "bash_inspector",
+          "scanning_engines"
+        ],
+        "redteam_rounds": 3,
+        "rc_closed": 23
+      },
+      {
+        "session": 15,
+        "dir": "research/luna_tui_installer_v1/",
+        "status": "graduated",
+        "subsystem_count": 1,
+        "subsystems": [
+          "desktop_ux"
+        ],
+        "redteam_rounds": 2,
+        "rc_closed": 18
+      }
+    ]
+  }
+}
