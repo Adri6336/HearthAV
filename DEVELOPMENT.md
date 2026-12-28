@@ -28,7 +28,21 @@ Always consult sources in this strict order of authority:
 
 ## 2. Auto-Documentation & Drift-Prevention System
 
-HearthAV uses a **zero-dependency, offline Python `stdlib` generator** ([HearthAV/tools/gen_docs.py](HearthAV/tools/gen_docs.py)) driven by the ownership manifest ([HearthAV/docs/subsystems.json](HearthAV/docs/subsystems.json)). It parses code statically (Python `ast`, `Cargo.toml`, C/eBPF headers, systemd INI, Polkit XML, AppArmor profiles) and **never imports or executes AV runtime modules**.
+HearthAV uses a **zero-dependency, offline Python `stdlib` generator** ([HearthAV/tools/gen_docs.py](HearthAV/tools/gen_docs.py)) driven by decentralized per-unit manifests under `HearthAV/docs/subsystems/*.json` plus [_governance.json](HearthAV/docs/subsystems/_governance.json), compiled deterministically into [HearthAV/docs/subsystems.json](HearthAV/docs/subsystems.json). It parses code statically (Python `ast`, `Cargo.toml`, C/eBPF headers, systemd INI, Polkit XML, AppArmor profiles) with a content-SHA-256 `O_NOFOLLOW` incremental cache and **never imports or executes AV runtime modules**.
+
+### HearthScale v1 Operating Model (12-Unit DAG, Contracts, CLI & ADRs)
+
+- **12-Unit 4-Stratum Acyclic DAG ([ADR-0001](HearthAV/docs/adr/0001-hearthscale-12-unit-4-stratum-dag.md)):** Subsystems sit on strata `0–3` with strictly downward-only edges (`max_SCC == 1`, `0` upward edges, `PC_sub <= 37.50%`).
+- **Auto-Derived Shipping Closure ([ADR-0003](HearthAV/docs/adr/0003-decentralized-manifests-and-abi-contracts.md)):** Register a new Python module once in `HearthAV/docs/subsystems/<id>.json`; `gen_docs.py` derives [shipping_manifest.json](HearthAV/src/audit_policy/shipping_manifest.json) (5 editions + `worker_preloads`, SHA-256 self-checked), while [guard.py](HearthAV/src/audit_policy/guard.py) reads it via stdlib `json` + `O_NOFOLLOW` with zero local imports.
+- **Single-Source Wire/FFI Contracts:** LP64 specs in `HearthAV/contracts/*.json` compile and check via [hearth_contracts.py](HearthAV/tools/hearth_contracts.py) (`--check`).
+- **Closed-Loop Governance CLI ([hearthscale.py](HearthAV/tools/hearthscale.py)):**
+  - `route --files ...` / `--diff <rev>` — CIRS Tier `0–3` change-impact routing
+  - `sentinel --files ...` — **strictly advisory** (always exit `0`) temporal-coupling & Regime-3 parity warnings
+  - `context <targets...>` — task-scoped context pack (`>= 30x` compression vs Py+Rust, `100%` direct contract coverage)
+  - `thermostat` — `Churn * CogC * (1 + BlastShare)` hotspots, cap-drain counts, static-untested/orphan queues & refactor ratio
+  - `rc-compile`, `hygiene` (read-only merged-branch audit), `audit`, and `backtest`
+- **Consolidation Cadence (`3:1`):** Balance every three feature milestones with one consolidation cycle draining legacy caps, static-untested/orphan queues, and open divergences tracked by `thermostat` and `rc-compile`.
+- **Mandatory ADR Triggers ([ADR Index](HearthAV/docs/adr/README.md)):** Write a numbered ADR before merging any CIRS Tier 3 change, `>= 3`-subsystem change, privilege-boundary edit, new dual-language/ABI contract, or budget exception ([ADR-0002](HearthAV/docs/adr/0002-polyglot-three-regime-parity-and-tcb-freeze.md) covers three-regime parity, TCB freeze, and legacy BPF sunset).
 
 ### Required Workflow After Code Changes
 
