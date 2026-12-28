@@ -112,7 +112,7 @@ flowchart LR
 | [`offline_ui.py`](../../src/desktop_ui/offline_ui.py) | 981 | 2 | 4 | `subproc` | 4 | Unprivileged offline Rescue controls and report viewer. All scans run outside GTK. |
 | [`setup_apt.py`](../../src/setup/setup_apt.py) | 198 | 2 | 0 | `subproc` | 2 | Select a distribution-only APT command for the source and bundled installers. |
 | [`setup_bootloader.py`](../../src/setup/setup_bootloader.py) | 664 | 1 | 1 | — | 1 | GRUB, kernel-cmdline BPF LSM configuration, HearthWall mode checks, and user autostart cleanup. |
-| [`setup_core.py`](../../src/setup/setup_core.py) | 1559 | 4 | 0 | `subproc` | 8 | One isolated administrator transaction for the desktop edition of the unified core. |
+| [`setup_core.py`](../../src/setup/setup_core.py) | 1611 | 4 | 0 | `subproc` | 8 | One isolated administrator transaction for the desktop edition of the unified core. |
 | [`setup_deb.py`](../../src/setup/setup_deb.py) | 550 | 1 | 2 | `subproc` | 0 | Strict bounded .deb archive verification and offline/Rescue package staging helpers. |
 | [`setup_desktop.py`](../../src/setup/setup_desktop.py) | 1997 | 1 | 20 | `subproc` | 18 | Install, update or remove HearthAV for your desktop account. |
 | [`setup_plan.py`](../../src/setup/setup_plan.py) | 955 | 4 | 14 | `subproc` | 4 | Installer option models, distro/package planning, progress Guide, and completion summaries. |

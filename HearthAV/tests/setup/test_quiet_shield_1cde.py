@@ -302,6 +302,55 @@ class QuietShield1ESetupTests(unittest.TestCase):
             lines = len((REPO_ROOT / rel).read_text(encoding="utf-8").splitlines())
             self.assertLessEqual(lines, limit, f"{rel} exceeded LOC budget ({lines} > {limit})")
 
+    def test_setup_core_exec_without_dunder_file_polkit_and_sysctl(self):
+        import ast
+
+        core_path = REPO_ROOT / "HearthAV" / "src" / "setup" / "setup_core.py"
+        core_src = core_path.read_text(encoding="utf-8")
+
+        # 1. Zero bare __file__ Name nodes so `python3 -IBS -c <script>` never hits NameError.
+        tree = ast.parse(core_src, filename="<string>")
+        bare_file_refs = [n.lineno for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == "__file__"]
+        self.assertEqual(bare_file_refs, [], f"Bare __file__ references in setup_core.py: {bare_file_refs}")
+
+        # 2. Execute setup_core.py as <string> without __file__ (mirroring setup_desktop.py:866).
+        ns = {"__name__": "setup_core_inline"}
+        exec(compile(core_src, "<string>", "exec"), ns)
+        self.assertNotIn("__file__", ns)
+
+        polkit_disk = (REPO_ROOT / "HearthAV" / "system" / "org.hearthav.authority.policy").read_bytes()
+        sysctl_disk = (REPO_ROOT / "HearthAV" / "system" / "90-hearthav-quiet-shield.conf").read_bytes()
+        self.assertEqual(ns["quiet_shield_sysctl_bytes"](), sysctl_disk)
+        self.assertEqual(ns["_authority_polkit_policy_bytes"](), polkit_disk)
+
+        # 3. Install & remove both files via the inline <string> namespace.
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            os.chmod(d, 0o755)
+            tmp_polkit = d / "org.hearthav.authority.policy"
+            tmp_sysctl = d / "90-hearthav-quiet-shield.conf"
+            self.assertTrue(ns["install_authority_polkit_policy"](target=tmp_polkit))
+            self.assertIsNone(ns["install_quiet_shield_sysctl"](target=tmp_sysctl, apply=False))
+            self.assertEqual(tmp_polkit.read_bytes(), polkit_disk)
+            self.assertEqual(tmp_sysctl.read_bytes(), sysctl_disk)
+            self.assertEqual(tmp_polkit.stat().st_mode & 0o777, 0o644)
+            self.assertEqual(tmp_sysctl.stat().st_mode & 0o777, 0o644)
+            self.assertTrue(ns["remove_authority_polkit_policy"](target=tmp_polkit))
+            self.assertTrue(ns["remove_quiet_shield_sysctl"](target=tmp_sysctl))
+            self.assertFalse(tmp_polkit.exists())
+            self.assertFalse(tmp_sysctl.exists())
+
+        # 4. Fresh-install rollback in switch() removes both authority policy and quiet-shield sysctl.
+        removed = []
+        with patch.object(setup_core, "remove_authority_polkit_policy", side_effect=lambda: removed.append("polkit")), \
+                patch.object(setup_core, "remove_quiet_shield_sysctl", side_effect=lambda: removed.append("sysctl")), \
+                patch.object(setup_core, "archive_state"), \
+                patch.object(setup_core, "system"):
+            with self.assertRaisesRegex(RuntimeError, "boom"):
+                setup_core.switch({}, {}, lambda _files: (_ for _ in ()).throw(RuntimeError("boom")))
+        self.assertIn("polkit", removed)
+        self.assertIn("sysctl", removed)
+
 
 if __name__ == "__main__":
     unittest.main()

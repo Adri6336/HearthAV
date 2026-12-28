@@ -7827,7 +7827,7 @@
         "setup_plan"
       ],
       "imports": [],
-      "loc": 1559,
+      "loc": 1611,
       "long_functions": [],
       "name": "setup_core",
       "path": "HearthAV/src/setup/setup_core.py",

@@ -55,6 +55,50 @@ _QUIET_SHIELD_SYSCTL_DEFAULT = (
     b"kernel.dmesg_restrict = 1\n"
     b"kernel.unprivileged_bpf_disabled = 1\n"
 )
+_AUTHORITY_POLKIT_POLICY_DEFAULT = (
+    b'<?xml version="1.0" encoding="UTF-8"?>\n'
+    b"<!DOCTYPE policyconfig PUBLIC\n"
+    b' "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"\n'
+    b' "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">\n'
+    b"<!-- SPDX-License-Identifier: GPL-2.0-only -->\n"
+    b"<policyconfig>\n"
+    b"  <vendor>HearthAV</vendor>\n"
+    b"  <vendor_url>https://github.com/Adri6336/HearthAV</vendor_url>\n"
+    b"\n"
+    b'  <action id="org.hearthav.authority.decision">\n'
+    b"    <description>Authorize a HearthAV audit safe-decision change</description>\n"
+    b"    <message>Local confirmation is required to mark or unmark a HearthAV finding as safe.</message>\n"
+    b"    <icon_name>security-high</icon_name>\n"
+    b"    <defaults>\n"
+    b"      <allow_any>no</allow_any>\n"
+    b"      <allow_inactive>no</allow_inactive>\n"
+    b"      <allow_active>auth_self</allow_active>\n"
+    b"    </defaults>\n"
+    b"  </action>\n"
+    b"\n"
+    b'  <action id="org.hearthav.authority.immune">\n'
+    b"    <description>Authorize a HearthImmune containment or circuit-breaker action</description>\n"
+    b"    <message>Local confirmation is required to thaw, undo, or reset HearthImmune containment.</message>\n"
+    b"    <icon_name>security-high</icon_name>\n"
+    b"    <defaults>\n"
+    b"      <allow_any>no</allow_any>\n"
+    b"      <allow_inactive>no</allow_inactive>\n"
+    b"      <allow_active>auth_self</allow_active>\n"
+    b"    </defaults>\n"
+    b"  </action>\n"
+    b"\n"
+    b'  <action id="org.hearthav.authority.unlock">\n'
+    b"    <description>Authorize a HearthAV unified core unlock window</description>\n"
+    b"    <message>Administrator confirmation is required to unlock HearthAV unified core protections.</message>\n"
+    b"    <icon_name>security-high</icon_name>\n"
+    b"    <defaults>\n"
+    b"      <allow_any>no</allow_any>\n"
+    b"      <allow_inactive>no</allow_inactive>\n"
+    b"      <allow_active>auth_admin</allow_active>\n"
+    b"    </defaults>\n"
+    b"  </action>\n"
+    b"</policyconfig>\n"
+)
 SYSTEM = Path("/usr/lib/systemd/system")
 USERS = Path("/usr/lib/sysusers.d/hearthd.conf")
 PROGRAMS = (BIN/"hearthd", BIN/"hearth-recovery", BIN/"hearth-scan-worker", Path("/usr/bin/hearth-ctl"))
@@ -551,12 +595,14 @@ def _fsync_dir(folder):
 
 def quiet_shield_sysctl_bytes():
     """Return canonical bytes for 90-hearthav-quiet-shield.conf (source file or embedded fallback)."""
-    with suppress(OSError, IndexError):
-        src = Path(__file__).resolve().parents[2] / "system" / "90-hearthav-quiet-shield.conf"
-        if src.is_file() and not src.is_symlink():
-            data = src.read_bytes()
-            if 0 < len(data) <= 8192:
-                return data
+    file_path = globals().get("__file__")
+    if file_path:
+        with suppress(OSError, IndexError):
+            src = Path(file_path).resolve().parents[2] / "system" / "90-hearthav-quiet-shield.conf"
+            if src.is_file() and not src.is_symlink():
+                data = src.read_bytes()
+                if 0 < len(data) <= 8192:
+                    return data
     return _QUIET_SHIELD_SYSCTL_DEFAULT
 
 
@@ -636,18 +682,23 @@ def remove_quiet_shield_sysctl(*, target=None):
 
 
 def _authority_polkit_policy_bytes():
-    """Return canonical bytes for org.hearthav.authority.policy from source or staged layout."""
-    for candidate in (
-        Path(__file__).resolve().parents[2] / "system" / "org.hearthav.authority.policy",
-        Path(__file__).resolve().parent / "system" / "org.hearthav.authority.policy",
-        Path(__file__).resolve().parent / "org.hearthav.authority.policy",
-    ):
+    """Return canonical bytes for org.hearthav.authority.policy (source file or embedded fallback)."""
+    file_path = globals().get("__file__")
+    if file_path:
         with suppress(OSError, IndexError):
-            if candidate.is_file() and not candidate.is_symlink():
-                data = candidate.read_bytes()
-                if 0 < len(data) <= 32768 and b"org.hearthav.authority." in data:
-                    return data
-    return None
+            resolved = Path(file_path).resolve()
+            candidates = [
+                resolved.parent / "system" / "org.hearthav.authority.policy",
+                resolved.parent / "org.hearthav.authority.policy",
+            ]
+            if len(resolved.parents) > 2:
+                candidates.insert(0, resolved.parents[2] / "system" / "org.hearthav.authority.policy")
+            for candidate in candidates:
+                if candidate.is_file() and not candidate.is_symlink():
+                    data = candidate.read_bytes()
+                    if 0 < len(data) <= 32768 and b"org.hearthav.authority." in data:
+                        return data
+    return _AUTHORITY_POLKIT_POLICY_DEFAULT
 
 
 def install_authority_polkit_policy(*, target=None):
@@ -1161,6 +1212,7 @@ def switch(files, previous, apply, *, before_remove=None, undo_fresh=None):
             if previous:
                 cleanup.callback(apply, previous, **restore)
             else:
+                cleanup.callback(remove_authority_polkit_policy)
                 cleanup.callback(remove_quiet_shield_sysctl)
                 cleanup.callback(archive_state)
                 cleanup.callback(system, "daemon-reload")
