@@ -24,7 +24,7 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **12** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **175** (150,537 LOC) / **170** test suites |
+| Root Python Modules (non-test / test) | **175** (150,534 LOC) / **170** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (156,275 LOC across 222 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **116** `SEC(...)` hooks / **464** ABI static asserts |
@@ -164,7 +164,7 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 - **Privilege-tier alignment:** Any systemd unit holding Linux capabilities (`PRIVILEGED_CAPS`) must belong to a `privileged-kernel` subsystem.
 - **Shipment closure:** Every shipped Python module's imports are statically verified across `desktop`, `portable`, `setup`, `offline`, and `rescue` editions.
 - **Modularity & size ratchets (`size_budgets` in [`subsystems.json`](../subsystems.json)):**
-  - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,997` LOC)
+  - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,994` LOC)
   - Python functions/methods: `< 300` LOC (**6** grandfathered legacy caps; strictly non-growing ratchet)
   - Rust workspace `.rs` files: `<= 2,500` LOC (**0** over budget; largest: `2,468` LOC)
   - Python module docstrings: **100% required** (`175/175`)
@@ -173,7 +173,7 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 
 | Module | LOC | Subsystem | Longest Functions (>= 300 LOC) |
 | :--- | :---: | :--- | :--- |
-| [`guard.py`](../../src/audit_policy/guard.py) | **1,997** | `integrity_substrate` | — |
+| [`guard.py`](../../src/audit_policy/guard.py) | **1,994** | `integrity_substrate` | — |
 | [`monitor.py`](../../src/monitoring/monitor.py) | **1,990** | `monitoring_response` | — |
 | [`hearth_immune.py`](../../src/immune/hearth_immune.py) | **1,986** | `hearth_immune` | [`handle_signal`](../../src/immune/hearth_immune.py#L999-L1345) (347) |
 | [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,981** | `desktop_ux` | — |

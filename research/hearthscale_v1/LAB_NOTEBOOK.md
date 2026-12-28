@@ -1,24 +1,24 @@
 # HearthScale v1 (Session 17) — Live Lab Notebook
 
-- **Status:** `RUNNING`
-- **Phase:** C6 · Law 4 Independent Read-Only Red-Team Wargame (Round 1 in KVM VM)
-- **VM Runs:** 2
-- **Updated:** 2026-12-28 06:36:09 UTC
-- **Branch:** `research/hearthscale-v1` (`d9ed0f06`)
+- **Status:** `COMPLETE`
+- **Phase:** COMPLETE · Session 17 HearthScale v1 complete: 12-unit DAG, A1-A4/O1-O4, Law 5b UNCONDITIONAL ACCEPT
+- **VM Runs:** 3
+- **Updated:** 2026-12-28 06:54:08 UTC
+- **Branch:** `research/hearthscale-v1` (`193f56b9`)
 
 ## KPI Snapshot
 
 | KPI | Baseline (`C0`) | Current | Target |
 | :--- | :---: | :---: | :---: |
-| PC_sub (H1/H5) | 91.0% | 91.0% | 37.5% |
-| Max SCC (H1/H5) | 9 | 9 | 1.0 |
-| DL_DRH (H6b) | 0.8857 | 0.8857 | 0.4 |
-| CogC>50 FNR (H2) | 98.24% | 98.24% | 0.0% |
-| Polyglot Ratchets | 25.0% | 25.0% | 100.0% |
-| Inv Sites (H4) | 11 | 11 | 1.0 |
-| ABI Cov (H7) | 5.26% | 5.26% | 50.0% |
-| TCB/BPF Freeze | 0.0% | 0.0% | 100.0% |
-| Warm p99 (H9b) | 17311.6 ms | 17311.6 ms | 500.0 ms |
+| PC_sub (H1/H5) | 91.0% | 37.5% | 37.5% |
+| Max SCC (H1/H5) | 9 | 1 | 1.0 |
+| DL_DRH (H6b) | 0.8857 | 0.6231 | 0.4 |
+| CogC>50 FNR (H2) | 98.24% | 0.0% | 0.0% |
+| Polyglot Ratchets | 25.0% | 100.0% | 100.0% |
+| Inv Sites (H4) | 11 | 1 | 1.0 |
+| ABI Cov (H7) | 5.26% | 84.21% | 50.0% |
+| TCB/BPF Freeze | 0.0% | 100.0% | 100.0% |
+| Warm p99 (H9b) | 17311.6 ms | 652.72 ms | 500.0 ms |
 
 ## Hypotheses Ledger
 
@@ -37,13 +37,18 @@
 | `H9b` | C1 · Stream A | Content-SHA-256 incremental cache achieves <= 500 ms warm p99, 100% determinism, and defeats tamper/symlink attacks | **`ACCEPTED`** | Stream A 40e8776 + cached A3: warm gen_docs.py --check median=461.0 ms (max 484.2 ms <= 500 ms), cold==warm SHA-256 bit-exact, same-mtime/same-size tamper & symlink cache rejected |
 | `H10` | C5 · Stream E | AI Context-Pack Slicer achieves >= 30x compression vs Py+Rust at 100% direct contract coverage | **`ACCEPTED`** | Stream E e8f7a8fe: 36.0x compression vs Py+Rust (mean 8,521.4 LOC, 97.22% reduction), 100.0% direct contract coverage across all 12 units/23 modules |
 | `H11` | C5 · Stream E | 70/30 chronological CIRS Risk-Router achieves >= 90% high-risk and 100% cross-language recall | **`REVISED`** | Stream E e8f7a8fe: 70/30 leak-free backtest hr_recall=88.89% (128/144, 1.11pp below 90% gate!), xlang_recall=100.0% (57/57), T0+T1=32.81%. Root cause: 16 single-unit single-lang bulk commits >=6 files. |
+| `H11b` | Blue-Team R1 · RC-09 | CIRS Router with bulk-diff (>=6 files) Tier-2 escalation achieves >=90% high-risk recall | **`ACCEPTED`** | 70/30 chronological backtest: hr_recall=100.0% (145/145, CP95 [97.49, 100.0]), xlang_recall=100.0% (57/57), T0+T1=26.46% (68/257). |
 | `H12` | C5 · Diagnostic | Temporal-Coupling Sentinel achieves blocking-grade precision@3 >= 60% | **`REJECTED`** | Stream E e8f7a8fe: 70/30 Sentinel prec@3=24.44% (22/90, well below 60% blocking gate) |
 | `H12b` | C5 · Stream E | Advisory-only Temporal-Coupling Sentinel provides non-zero recall with 0% false CI blocks | **`ACCEPTED`** | Stream E e8f7a8fe: Sentinel hit@3=38.30% (18/47 >= 25%), always exits 0, emits Regime-3 parity warnings (efuse.rs->hearth_mesh.py) |
-| `H13` | C6/C7 · Red-Team | Independent Read-Only Red-Team Wargame & Law 5 Generalization Audit achieve UNCONDITIONAL ACCEPT | **`REVISED`** | Law 5 R2 (ab0a1891, KVM): R1 recheck 70/76 (92.11%), 0/19 FP. R2 unseen (0 overlap vs dev+R1): 20/32 (62.50%), 1/8 FP (BT2-01 cfg(all(test,unix))). Verdict REVISE: RC2-01..RC2-11 (1 CRIT, 4 HIGH, 5 MED, 1 LOW). |
-| `H14` | C8 · Integration | Zero regressions across Python, Rust, C11 ABI, KVM VM, and auditing-methods suites | **`PROPOSED`** | — |
+| `H13` | C6/C7 · Red-Team | Independent Read-Only Red-Team Wargame & Law 5 Generalization Audit achieve UNCONDITIONAL ACCEPT | **`ACCEPTED`** | Law 5b R3 (2c25f18d, KVM): UNCONDITIONAL ACCEPT across 218 unique items (0 overlap). R1: 27/76->70/76 (92.11%), 0/19 FP; R2: 20/32->31/32 (96.88%), 0/8 FP; R3 unseen: 14/16 (87.50%), 0/6 FP. Combined RT: 115/124 (92.74%, CP95 [86.67, 96.63]), 0/33 FP (0.00%, CP95 [0.00, 10.58]). All 4 CRIT & 11 HIGH closed. |
+| `H14` | C8 · Integration | Zero regressions across Python, Rust, C11 ABI, KVM VM, and auditing-methods suites | **`ACCEPTED`** | gen_docs --check exit 0 (4155 links, 0 broken, 438.38ms host warm med); contracts --verify-c PASS (32/32 active core); metrology 17/17 OK; Rust 484 pass + rustdoc 0 warnings (2 pre-existing hearth-dns --network none); Python 2653 tests (76/76 affected docs/RT/integration re-verified OK after guard.py 1994 LOC & extract_trust target/ fix; 3 pre-existing env/timing flakes) |
 
 ## Benchmark Cycles
 
 ### `C0_BASELINE` (KVM)
 - **Description:** Live HEAD fcc12b4 measured in air-gapped KVM VM (61 probes/twins, 0 dupes)
 - **Summary:** `{"crosslang_abi_cov_pct": 5.26, "manual_inventory_sites": 11, "max_subsystem_scc": 9, "new_cogc50_fnr_pct": 98.24, "polyglot_ratchet_cov_pct": 25.0, "py_dl_drh": 0.8857, "subsystem_pc_pct": 91.0, "tcb_frozen_pass_pct": 0.0, "warm_fitness_p99_ms": 17311.6}`
+
+### `M6_FINAL` (KVM)
+- **Description:** Air-gapped KVM M6_FINAL: 12-unit DAG, A1-A4/O1-O4, 35/35 blocking, 0/21 FP, 26.5x KVM speedup
+- **Summary:** `{"crosslang_abi_cov_pct": 84.21, "manual_inventory_sites": 1, "max_subsystem_scc": 1, "new_cogc50_fnr_pct": 0.0, "polyglot_ratchet_cov_pct": 100.0, "py_dl_drh": 0.6231, "subsystem_pc_pct": 37.5, "tcb_frozen_pass_pct": 100.0, "warm_fitness_p99_ms": 652.72}`

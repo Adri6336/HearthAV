@@ -752,6 +752,34 @@ def compute_abi(graph: dict[str, Any]) -> dict[str, Any]:
     for p in (HEARTH_ROOT / "src").rglob("*.py"):
         py_corpus += p.read_text(encoding="utf-8", errors="replace") + "\n"
 
+    # Use authoritative hearth_contracts.py coverage when present (excludes generated abi_check.c)
+    hc_tool = HEARTH_ROOT / "tools" / "hearth_contracts.py"
+    if hc_tool.is_file() and (HEARTH_ROOT / "contracts").is_dir():
+        if str(HEARTH_ROOT / "tools") not in sys.path:
+            sys.path.insert(0, str(HEARTH_ROOT / "tools"))
+        import hearth_contracts as _hc  # type: ignore[import-not-found]
+        hc_res = _hc.check_all(REPO_ROOT, verify_c=False)
+        cov = hc_res["coverage"]
+        total = int(cov["overall_total"])
+        matched_total = int(cov["overall_covered"])
+        active_total = int(cov["active_core_total"])
+        active_matched = int(cov["active_core_covered"])
+        ci_all = audit_stats.clopper_pearson_ci(matched_total, max(1, total))
+        ci_active = audit_stats.clopper_pearson_ci(active_matched, max(1, active_total))
+        return {
+            "c_static_asserts_total": total,
+            "c_static_asserts_matched": matched_total,
+            "crosslang_abi_cov_pct": round(matched_total / max(1, total) * 100.0, 2),
+            "crosslang_abi_cov_ci95_pct": [round(x * 100, 2) for x in ci_all],
+            "active_core_asserts_total": active_total,
+            "active_core_asserts_matched": active_matched,
+            "active_core_abi_cov_pct": round(active_matched / max(1, active_total) * 100.0, 2),
+            "active_core_abi_cov_ci95_pct": [round(x * 100, 2) for x in ci_active],
+            "contracts_tool_present": True,
+            "contracts_dir_present": True,
+            "details": [],
+        }
+
     total = len(static_asserts)
     matched_total = 0
     active_total = 0
@@ -861,10 +889,17 @@ def compute_tcb_and_legacy_bpf(graph: dict[str, Any], manifest: dict[str, Any]) 
 
     # Check whether privileged-kernel freeze policy exists in governance manifest
     arch_budgets = manifest.get("architecture_budgets", {})
-    freeze_cfg = arch_budgets.get("tcb_freeze") or arch_budgets.get("legacy_bpf_freeze") or {}
-    has_freeze_gate = bool(freeze_cfg)
-    tcb_loc = tiers["privileged-kernel"]["total_loc"]
-    tcb_cap = freeze_cfg.get("max_privileged_kernel_loc") if isinstance(freeze_cfg, dict) else None
+    has_freeze_gate = bool(
+        arch_budgets.get("max_privileged_kernel_loc")
+        or arch_budgets.get("legacy_bpf_freeze_caps")
+        or arch_budgets.get("legacy_bpf_freeze_sha256")
+        or arch_budgets.get("tcb_freeze")
+    )
+    tcb_loc = int(
+        graph.get("architecture_health", {}).get("tcb", {}).get("privileged_kernel_total_loc")
+        or tiers["privileged-kernel"]["total_loc"]
+    )
+    tcb_cap = arch_budgets.get("max_privileged_kernel_loc")
     loc_ok = True if tcb_cap is None else (tcb_loc <= int(tcb_cap))
 
     # Check for PRIVILEGED_CAPS units mapped to unprivileged subsystems
@@ -933,6 +968,10 @@ def benchmark_fitness_suite() -> dict[str, Any]:
     c_proc = subprocess.run(cold_cmd, cwd=REPO_ROOT, capture_output=True, text=True, check=False)
     cold_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     digest1 = hashlib.sha256((c_proc.stdout + c_proc.stderr + _hash_generated_docs()).encode("utf-8")).hexdigest()
+
+    if supports_no_cache:
+        # Warm-up pass populates content-SHA-256 cache before measuring warm runs
+        subprocess.run(warm_cmd, cwd=REPO_ROOT, capture_output=True, text=True, check=False)
 
     warm_runs: list[float] = []
     digest2 = ""

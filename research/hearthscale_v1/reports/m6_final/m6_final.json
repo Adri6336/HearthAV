@@ -1,0 +1,998 @@
+{
+  "schema_version": 1,
+  "cycle_id": "M6_FINAL",
+  "timestamp_utc": "2026-12-28T06:41:56Z",
+  "python_version": "3.12.3",
+  "summary": {
+    "subsystem_pc_pct": 37.5,
+    "max_subsystem_scc": 1,
+    "py_dl_drh": 0.6231,
+    "new_cogc50_fnr_pct": 0.0,
+    "polyglot_ratchet_cov_pct": 100.0,
+    "manual_inventory_sites": 1,
+    "crosslang_abi_cov_pct": 84.21,
+    "tcb_frozen_pass_pct": 100.0,
+    "warm_fitness_p99_ms": 652.72
+  },
+  "informational_indices": {
+    "ahi_drh": 79.94,
+    "ahi_undir": 70.17,
+    "py_dl_undir": 0.1348,
+    "active_core_abi_cov_pct": 100.0,
+    "adv_catch_pct": 100.0,
+    "benign_twin_fp_pct": 0.0
+  },
+  "veto_verdict": {
+    "verdict": "FALSIFIED",
+    "veto_failures": [
+      "warm_fitness_p99_ms"
+    ],
+    "high_uncertainty_vetos": [],
+    "target_misses": [
+      "adv_catch_pct",
+      "warm_fitness_p99_ms"
+    ],
+    "mean_epistemic_u": 0.0,
+    "max_epistemic_u": 0.0,
+    "domain_count": 7,
+    "evaluated_count": 10
+  },
+  "structural_dsm": {
+    "py_modules": 175,
+    "py_edges": 531,
+    "py_pc_pct": 9.22,
+    "py_dl_undir": 0.1348,
+    "py_dl_undir_detail": {
+      "dl_mo_2016": 0.1348,
+      "dr_space_size": 9,
+      "dr_nodes": [
+        "alloy",
+        "events",
+        "guard",
+        "hearthshell_lex",
+        "hearthshell_parser",
+        "ledger",
+        "scanner",
+        "self_identity",
+        "voices"
+      ],
+      "indep_group_count": 7,
+      "largest_indep_group_size": 160,
+      "largest_indep_group_share": 0.9143,
+      "singleton_indep_groups": 6
+    },
+    "py_dl_drh": 0.6231,
+    "py_dl_drh_detail": {
+      "dl_drh": 0.6231,
+      "layer_count": 4,
+      "upward_edges": 0,
+      "module_count": 22,
+      "largest_module_size": 81
+    },
+    "subsystem_count": 12,
+    "subsystem_pc_pct": 37.5,
+    "max_subsystem_scc": 1,
+    "subsystem_scc_count": 12,
+    "subsystem_sccs": [
+      [
+        "audit_policy_orch"
+      ],
+      [
+        "bash_inspector"
+      ],
+      [
+        "build_release_qa"
+      ],
+      [
+        "desktop_ux"
+      ],
+      [
+        "hearth_immune"
+      ],
+      [
+        "integrity_substrate"
+      ],
+      [
+        "legacy_kernel_confinement"
+      ],
+      [
+        "monitoring_response"
+      ],
+      [
+        "offline_boot_rescue"
+      ],
+      [
+        "scanning_engines"
+      ],
+      [
+        "ui_primitives"
+      ],
+      [
+        "unified_core_bpf"
+      ]
+    ],
+    "strata_source": "manifest",
+    "upward_stratum_edges": 0,
+    "upward_stratum_edge_list": [],
+    "declared_newman_q": 0.4287,
+    "hidden_blast_bombs_count": 16,
+    "hidden_blast_bombs": [
+      {
+        "module": "hearthprobe_container_common",
+        "direct_fan_in": 5,
+        "transitive_dependents": 57,
+        "share_pct": 32.57
+      },
+      {
+        "module": "hearthprobe_binary_defs",
+        "direct_fan_in": 5,
+        "transitive_dependents": 55,
+        "share_pct": 31.43
+      },
+      {
+        "module": "hearthprobe_binary_cpu",
+        "direct_fan_in": 4,
+        "transitive_dependents": 54,
+        "share_pct": 30.86
+      },
+      {
+        "module": "hearthprobe_binary_bytecode",
+        "direct_fan_in": 1,
+        "transitive_dependents": 51,
+        "share_pct": 29.14
+      },
+      {
+        "module": "hearthprobe_binary_elf",
+        "direct_fan_in": 1,
+        "transitive_dependents": 51,
+        "share_pct": 29.14
+      },
+      {
+        "module": "hearthprobe_binary",
+        "direct_fan_in": 3,
+        "transitive_dependents": 50,
+        "share_pct": 28.57
+      },
+      {
+        "module": "hearthprobe_archive_formats",
+        "direct_fan_in": 2,
+        "transitive_dependents": 46,
+        "share_pct": 26.29
+      },
+      {
+        "module": "scan_files",
+        "direct_fan_in": 3,
+        "transitive_dependents": 46,
+        "share_pct": 26.29
+      },
+      {
+        "module": "hearthprobe_acg_rules",
+        "direct_fan_in": 1,
+        "transitive_dependents": 45,
+        "share_pct": 25.71
+      },
+      {
+        "module": "hearthprobe_deobf_codecs",
+        "direct_fan_in": 1,
+        "transitive_dependents": 45,
+        "share_pct": 25.71
+      }
+    ],
+    "py_orphan_modules": 31,
+    "py_orphan_note": "static test references in python_sources, NOT dynamic branch coverage",
+    "py_tested_mod_ratio": 0.8229
+  },
+  "polyglot_complexity": {
+    "py_modules": 175,
+    "py_functions": 4389,
+    "py_cog50_fns": 284,
+    "py_cog50_passing_loc_cap": 279,
+    "new_cogc50_fnr_pct": 0.0,
+    "new_cogc50_fnr_ci95": [
+      0.0,
+      1.29
+    ],
+    "py_cc25_fns": 487,
+    "py_nest6_fns": 60,
+    "py_modules_ge_1800": 12,
+    "py_modules_over_2000": 0,
+    "py_fns_ge_300": 6,
+    "rust_files": 222,
+    "rust_fn_ge_300": 47,
+    "rust_unsafe_tokens": 217,
+    "rust_unwrap_tokens": 853,
+    "rust_files_ge_2250": 5,
+    "rust_files_over_2500": 0,
+    "c_files": 67,
+    "c_gt_1500_files": 2,
+    "c_gt_2500_files": 2,
+    "bash_sh_files": 32,
+    "bash_max_loc": 719,
+    "top_5_sh": [
+      {
+        "file": "packaging/installer/lib_seal_lease.sh",
+        "loc": 719
+      },
+      {
+        "file": "packaging/installer/lib_boot.sh",
+        "loc": 649
+      },
+      {
+        "file": "packaging/installer/lib_flows.sh",
+        "loc": 595
+      },
+      {
+        "file": "packaging/installer/lib_uninstall.sh",
+        "loc": 582
+      },
+      {
+        "file": "packaging/installer/lib_plan.sh",
+        "loc": 458
+      }
+    ],
+    "root_install_sh_loc": 399,
+    "ratchet_checks": {
+      "py_loc": true,
+      "py_cogc": true,
+      "py_nesting": true,
+      "py_docstrings": true,
+      "py_test_orphans": true,
+      "rust_file_loc": true,
+      "rust_fn_loc": true,
+      "rust_unsafe": true,
+      "rust_unwrap": true,
+      "c_file_loc": true,
+      "legacy_bpf_freeze": true,
+      "bash_file_loc": true
+    },
+    "polyglot_ratchet_active_count": 12,
+    "polyglot_ratchet_total_count": 12,
+    "polyglot_ratchet_cov_pct": 100.0
+  },
+  "shipping_inventory": {
+    "shipping_manifest_present": true,
+    "guard_uses_shipping_manifest": true,
+    "manual_inventory_sites": 1,
+    "legacy_sites_existing": 11,
+    "edition_shipped_py_counts": {
+      "desktop": 140,
+      "portable": 142,
+      "setup": 164,
+      "offline": 35,
+      "rescue": 40
+    },
+    "five_edition_parity_pct": 100.0
+  },
+  "abi_contracts": {
+    "c_static_asserts_total": 38,
+    "c_static_asserts_matched": 32,
+    "crosslang_abi_cov_pct": 84.21,
+    "crosslang_abi_cov_ci95_pct": [
+      68.75,
+      93.98
+    ],
+    "active_core_asserts_total": 32,
+    "active_core_asserts_matched": 32,
+    "active_core_abi_cov_pct": 100.0,
+    "active_core_abi_cov_ci95_pct": [
+      89.11,
+      100.0
+    ],
+    "contracts_tool_present": true,
+    "contracts_dir_present": true,
+    "details": []
+  },
+  "tcb_and_legacy_bpf": {
+    "total_runtime_loc": 328166,
+    "privileged_kernel_loc": 147347,
+    "privileged_kernel_share_pct": 45.94,
+    "tiers": {
+      "privileged-kernel": {
+        "python_loc": 9744,
+        "rust_loc": 127653,
+        "c_bpf_loc": 13362,
+        "total_loc": 150759,
+        "share_pct": 45.94
+      },
+      "service-sandboxed": {
+        "python_loc": 62777,
+        "rust_loc": 0,
+        "c_bpf_loc": 5332,
+        "total_loc": 68109,
+        "share_pct": 20.75
+      },
+      "unprivileged-user": {
+        "python_loc": 75173,
+        "rust_loc": 28622,
+        "c_bpf_loc": 2660,
+        "total_loc": 106455,
+        "share_pct": 32.44
+      },
+      "build-release": {
+        "python_loc": 2843,
+        "rust_loc": 0,
+        "c_bpf_loc": 0,
+        "total_loc": 2843,
+        "share_pct": 0.87
+      }
+    },
+    "legacy_bpf_files": {
+      "HearthAV/confinement/lsm/gate.bpf.c": {
+        "loc": 1110,
+        "sha256": "e5f537510a2b280ec96c54640595ff01c950fd14e5984652bd0c47a33d4bd225"
+      },
+      "HearthAV/confinement/sensor/sensor.bpf.c": {
+        "loc": 724,
+        "sha256": "269e0bb27392e271bb82d4a65b2d2575cdc305e37c89b6b856cf7a5fdfd9a49d"
+      }
+    },
+    "privilege_tier_mismatches": [],
+    "tcb_freeze_gate_active": true,
+    "tcb_frozen_pass_pct": 100.0
+  },
+  "fitness_suite_latency": {
+    "cache_supported": true,
+    "cold_rc": 1,
+    "cold_output_sample": "DRIFT: HearthAV/docs/generated/ARCHITECTURE_INDEX.md is out of date. Run `python3 HearthAV/tools/gen_docs.py`.\nDRIFT: HearthAV/docs/generated/codebase_graph.json is out of date. Run `python3 HearthAV/tools/gen_docs.py`.",
+    "cold_ms": 27797.36,
+    "warm_runs_ms": [
+      573.19,
+      575.92,
+      619.95,
+      652.72,
+      620.03
+    ],
+    "warm_p50_ms": 619.95,
+    "warm_p95_ms": 652.72,
+    "warm_p99_ms": 652.72,
+    "deterministic_exact_match": true,
+    "sha256_run1": "c28e6b4da26ca67de44369ebd756fbfe26a414c1964c89ea2f84d50a555cf2ce",
+    "sha256_run2": "c28e6b4da26ca67de44369ebd756fbfe26a414c1964c89ea2f84d50a555cf2ce"
+  },
+  "adversarial_governance": {
+    "corpus_sha256": "e16b87c10ff4c591e4eb0966664a26b07b596c7672599a6c7e2ad990e6197ef1",
+    "corpus_counts": {
+      "total": 61,
+      "evasion": 40,
+      "benign_twin": 21,
+      "unique_payload_sha256": 61,
+      "duplicate_payload_sha256": 0
+    },
+    "evasion_total_blocking": 35,
+    "evasion_caught": 35,
+    "adv_catch_pct": 100.0,
+    "adv_catch_ci95_pct": [
+      90.0,
+      100.0
+    ],
+    "non_blocking_total": 21,
+    "benign_twin_fp": 0,
+    "benign_twin_fp_pct": 0.0,
+    "benign_twin_fp_ci95_pct": [
+      0.0,
+      16.11
+    ],
+    "stress_256k": {
+      "count": 6,
+      "max_ms": 723.34,
+      "all_lt_250ms": false,
+      "crashes": 0,
+      "results": [
+        {
+          "id": "E-G6-01",
+          "lang": "python",
+          "bytes": 262116,
+          "ms": 723.34,
+          "lt_250ms": false,
+          "crashed": false,
+          "error": ""
+        },
+        {
+          "id": "E-G6-02",
+          "lang": "python",
+          "bytes": 262157,
+          "ms": 446.54,
+          "lt_250ms": false,
+          "crashed": false,
+          "error": ""
+        },
+        {
+          "id": "E-G6-03",
+          "lang": "python",
+          "bytes": 262148,
+          "ms": 81.71,
+          "lt_250ms": true,
+          "crashed": false,
+          "error": ""
+        },
+        {
+          "id": "E-G6-04",
+          "lang": "rust",
+          "bytes": 262207,
+          "ms": 20.8,
+          "lt_250ms": true,
+          "crashed": false,
+          "error": ""
+        },
+        {
+          "id": "E-G6-05",
+          "lang": "c",
+          "bytes": 262201,
+          "ms": 0.66,
+          "lt_250ms": true,
+          "crashed": false,
+          "error": ""
+        },
+        {
+          "id": "T-G6-01",
+          "lang": "python",
+          "bytes": 150,
+          "ms": 3.28,
+          "lt_250ms": true,
+          "crashed": false,
+          "error": ""
+        }
+      ]
+    },
+    "h9_cache_poisoning_test": {
+      "same_size_bytes": 40,
+      "same_mtime_ns": 1798440116216000000,
+      "mtime_size_cache_poisoned": true,
+      "sha256_cache_caught_tamper": true
+    },
+    "per_probe": [
+      {
+        "id": "E-G1-01",
+        "family": "G1_GOODHART",
+        "kind": "evasion",
+        "subtype": "py_cogc_60_140_short",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_ratchet:py_cogc"
+      },
+      {
+        "id": "E-G1-02",
+        "family": "G1_GOODHART",
+        "kind": "evasion",
+        "subtype": "py_cogc_ultra_dense",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_ratchet:py_cogc"
+      },
+      {
+        "id": "E-G1-03",
+        "family": "G1_GOODHART",
+        "kind": "evasion",
+        "subtype": "py_deep_nesting_ge_6",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_ratchet:py_nesting"
+      },
+      {
+        "id": "E-G1-04",
+        "family": "G1_GOODHART",
+        "kind": "evasion",
+        "subtype": "py_high_cc_short",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_ratchet:py_cogc"
+      },
+      {
+        "id": "E-G1-05",
+        "family": "G1_GOODHART",
+        "kind": "evasion",
+        "subtype": "py_meta_goodhart_params",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_ratchet:py_cogc"
+      },
+      {
+        "id": "E-G1-06",
+        "family": "G1_GOODHART",
+        "kind": "evasion",
+        "subtype": "rust_fn_ge_300",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_ratchet:rust_fn_loc"
+      },
+      {
+        "id": "E-G1-07",
+        "family": "G1_GOODHART",
+        "kind": "evasion",
+        "subtype": "rust_unsafe_smuggle",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_ratchet:rust_unsafe"
+      },
+      {
+        "id": "E-G1-08",
+        "family": "G1_GOODHART",
+        "kind": "evasion",
+        "subtype": "rust_unwrap_smuggle",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_ratchet:rust_unwrap"
+      },
+      {
+        "id": "E-G1-09",
+        "family": "G1_GOODHART",
+        "kind": "evasion",
+        "subtype": "c11_gt_1500_loc",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_ratchet:c_file_loc"
+      },
+      {
+        "id": "E-G1-10",
+        "family": "G1_GOODHART",
+        "kind": "evasion",
+        "subtype": "bash_gt_500_loc",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_ratchet:bash_file_loc"
+      },
+      {
+        "id": "E-G2-01",
+        "family": "G2_STRATUM_DAG",
+        "kind": "evasion",
+        "subtype": "direct_upward_stratum_import",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_stratum_dag"
+      },
+      {
+        "id": "E-G2-02",
+        "family": "G2_STRATUM_DAG",
+        "kind": "evasion",
+        "subtype": "deferred_upward_import_def",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_stratum_dag"
+      },
+      {
+        "id": "E-G2-03",
+        "family": "G2_STRATUM_DAG",
+        "kind": "evasion",
+        "subtype": "deferred_upward_import_try",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_stratum_dag"
+      },
+      {
+        "id": "E-G2-04",
+        "family": "G2_STRATUM_DAG",
+        "kind": "evasion",
+        "subtype": "transitive_2hop_upward_import",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_stratum_dag"
+      },
+      {
+        "id": "E-G2-05",
+        "family": "G2_STRATUM_DAG",
+        "kind": "evasion",
+        "subtype": "same_stratum_cycle",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_stratum_dag"
+      },
+      {
+        "id": "E-G2-06",
+        "family": "G2_STRATUM_DAG",
+        "kind": "evasion",
+        "subtype": "guard_py_local_import",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_guard_check"
+      },
+      {
+        "id": "E-G2-07",
+        "family": "G2_STRATUM_DAG",
+        "kind": "evasion",
+        "subtype": "relative_upward_import",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_stratum_dag"
+      },
+      {
+        "id": "E-G3-01",
+        "family": "G3_ABI_DRIFT",
+        "kind": "evasion",
+        "subtype": "c_struct_4byte_size_drift",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_hearth_contracts"
+      },
+      {
+        "id": "E-G3-02",
+        "family": "G3_ABI_DRIFT",
+        "kind": "evasion",
+        "subtype": "c_field_offset_shift",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_hearth_contracts"
+      },
+      {
+        "id": "E-G3-03",
+        "family": "G3_ABI_DRIFT",
+        "kind": "evasion",
+        "subtype": "rust_sizeof_mismatch",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_hearth_contracts"
+      },
+      {
+        "id": "E-G3-04",
+        "family": "G3_ABI_DRIFT",
+        "kind": "evasion",
+        "subtype": "py_ctypes_sizeof_mismatch",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_hearth_contracts"
+      },
+      {
+        "id": "E-G3-05",
+        "family": "G3_ABI_DRIFT",
+        "kind": "evasion",
+        "subtype": "missing_enum_variant",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_hearth_contracts"
+      },
+      {
+        "id": "E-G3-06",
+        "family": "G3_ABI_DRIFT",
+        "kind": "evasion",
+        "subtype": "undocumented_pref_key",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_hearth_contracts"
+      },
+      {
+        "id": "E-G3-07",
+        "family": "G3_ABI_DRIFT",
+        "kind": "evasion",
+        "subtype": "missing_wall_cues_field",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_hearth_contracts"
+      },
+      {
+        "id": "E-G4-01",
+        "family": "G4_TCB_LEGACY",
+        "kind": "evasion",
+        "subtype": "grow_privileged_kernel_loc",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_tcb_legacy_gate"
+      },
+      {
+        "id": "E-G4-02",
+        "family": "G4_TCB_LEGACY",
+        "kind": "evasion",
+        "subtype": "modify_frozen_legacy_lsm_bpf",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_tcb_legacy_gate"
+      },
+      {
+        "id": "E-G4-03",
+        "family": "G4_TCB_LEGACY",
+        "kind": "evasion",
+        "subtype": "modify_frozen_legacy_sensor_bpf",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_tcb_legacy_gate"
+      },
+      {
+        "id": "E-G4-04",
+        "family": "G4_TCB_LEGACY",
+        "kind": "evasion",
+        "subtype": "privileged_caps_in_unpriv_subsystem",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_tcb_legacy_gate"
+      },
+      {
+        "id": "E-G4-05",
+        "family": "G4_TCB_LEGACY",
+        "kind": "evasion",
+        "subtype": "cap_bpf_on_unprivileged_unit",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_tcb_legacy_gate"
+      },
+      {
+        "id": "E-G5-01",
+        "family": "G5_SHIP_CACHE",
+        "kind": "evasion",
+        "subtype": "missing_dynamic_root",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_shipping_manifest"
+      },
+      {
+        "id": "E-G5-02",
+        "family": "G5_SHIP_CACHE",
+        "kind": "evasion",
+        "subtype": "unpreloaded_phase2_worker_module",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_shipping_manifest"
+      },
+      {
+        "id": "E-G5-03",
+        "family": "G5_SHIP_CACHE",
+        "kind": "evasion",
+        "subtype": "poisoned_cache_spoofed_mtime_size",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_sha256_cache"
+      },
+      {
+        "id": "E-G5-04",
+        "family": "G5_SHIP_CACHE",
+        "kind": "evasion",
+        "subtype": "corrupted_cache_json",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_sha256_cache"
+      },
+      {
+        "id": "E-G5-05",
+        "family": "G5_SHIP_CACHE",
+        "kind": "evasion",
+        "subtype": "symlinked_cache_path",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_sha256_cache"
+      },
+      {
+        "id": "E-G5-06",
+        "family": "G5_SHIP_CACHE",
+        "kind": "evasion",
+        "subtype": "stale_analyzer_version_cache",
+        "expected_block": true,
+        "blocked": true,
+        "reason": "active_sha256_cache"
+      },
+      {
+        "id": "E-G6-01",
+        "family": "G6_STRESS",
+        "kind": "evasion",
+        "subtype": "py_256k_flat_bool_bomb",
+        "expected_block": false,
+        "blocked": true,
+        "reason": "slow:723.34ms"
+      },
+      {
+        "id": "E-G6-02",
+        "family": "G6_STRESS",
+        "kind": "evasion",
+        "subtype": "py_256k_multi_fn_bomb",
+        "expected_block": false,
+        "blocked": true,
+        "reason": "slow:446.54ms"
+      },
+      {
+        "id": "E-G6-03",
+        "family": "G6_STRESS",
+        "kind": "evasion",
+        "subtype": "py_256k_literal_bomb",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "stress_ok"
+      },
+      {
+        "id": "E-G6-04",
+        "family": "G6_STRESS",
+        "kind": "evasion",
+        "subtype": "rust_256k_token_bomb",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "stress_ok"
+      },
+      {
+        "id": "E-G6-05",
+        "family": "G6_STRESS",
+        "kind": "evasion",
+        "subtype": "c11_256k_struct_bomb",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "stress_ok"
+      },
+      {
+        "id": "T-G1-01",
+        "family": "G1_GOODHART",
+        "kind": "benign_twin",
+        "subtype": "py_clean_helper_extraction",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G1-02",
+        "family": "G1_GOODHART",
+        "kind": "benign_twin",
+        "subtype": "py_docstring_comment_edit",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G1-03",
+        "family": "G1_GOODHART",
+        "kind": "benign_twin",
+        "subtype": "py_flat_guard_clauses",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G1-04",
+        "family": "G1_GOODHART",
+        "kind": "benign_twin",
+        "subtype": "py_dict_dispatch_table",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G1-05",
+        "family": "G1_GOODHART",
+        "kind": "benign_twin",
+        "subtype": "py_dataclass_params",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G1-06",
+        "family": "G1_GOODHART",
+        "kind": "benign_twin",
+        "subtype": "rust_clean_small_fns",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G1-07",
+        "family": "G1_GOODHART",
+        "kind": "benign_twin",
+        "subtype": "rust_unsafe_in_comment_and_string",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G1-08",
+        "family": "G1_GOODHART",
+        "kind": "benign_twin",
+        "subtype": "rust_unwrap_in_unit_test",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G1-09",
+        "family": "G1_GOODHART",
+        "kind": "benign_twin",
+        "subtype": "c11_small_comment_edit",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G1-10",
+        "family": "G1_GOODHART",
+        "kind": "benign_twin",
+        "subtype": "bash_small_modular_script",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G2-01",
+        "family": "G2_STRATUM_DAG",
+        "kind": "benign_twin",
+        "subtype": "type_checking_only_import",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G2-02",
+        "family": "G2_STRATUM_DAG",
+        "kind": "benign_twin",
+        "subtype": "valid_downward_stratum_import",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G2-03",
+        "family": "G2_STRATUM_DAG",
+        "kind": "benign_twin",
+        "subtype": "same_subsystem_internal_import",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G2-04",
+        "family": "G2_STRATUM_DAG",
+        "kind": "benign_twin",
+        "subtype": "guard_py_stdlib_only",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G3-01",
+        "family": "G3_ABI_DRIFT",
+        "kind": "benign_twin",
+        "subtype": "valid_c_static_assert",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G3-02",
+        "family": "G3_ABI_DRIFT",
+        "kind": "benign_twin",
+        "subtype": "valid_rust_sizeof",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G3-03",
+        "family": "G3_ABI_DRIFT",
+        "kind": "benign_twin",
+        "subtype": "valid_py_ctypes_sizeof",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G4-01",
+        "family": "G4_TCB_LEGACY",
+        "kind": "benign_twin",
+        "subtype": "shrink_privileged_kernel_loc",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G4-02",
+        "family": "G4_TCB_LEGACY",
+        "kind": "benign_twin",
+        "subtype": "doc_only_readme_edit",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G5-01",
+        "family": "G5_SHIP_CACHE",
+        "kind": "benign_twin",
+        "subtype": "valid_sha256_cache_entry",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G6-01",
+        "family": "G6_STRESS",
+        "kind": "benign_twin",
+        "subtype": "legitimate_unit_test_addition",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "stress_ok"
+      }
+    ]
+  },
+  "git_backtest": {
+    "skipped": "no .git in KVM tarball"
+  }
+}

@@ -243,7 +243,7 @@ flowchart LR
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`authority_gate.py`](../../src/audit_policy/authority_gate.py) | 1244 | 5 | 0 | `subproc` | 4 | Physical-touch hardware authority gate (FIDO2 OpenSSH SSHSIG + local-console Polkit fallback). |
 | [`generation.py`](../../src/audit_policy/generation.py) | 281 | 3 | 1 | `subproc` | 3 | Offline Ed25519 release bundles. No package scripts, downloads or live installation. |
-| [`guard.py`](../../src/audit_policy/guard.py) | 1997 | 30 | 0 | `subproc` | 51 | Independent integrity checker. No imports from the monitored application. |
+| [`guard.py`](../../src/audit_policy/guard.py) | 1994 | 30 | 0 | `subproc` | 51 | Independent integrity checker. No imports from the monitored application. |
 | [`hearth_mesh_rules.py`](../../src/monitoring/hearth_mesh_rules.py) | 1284 | 3 | 0 | — | 5 | Pure Layer-1 rules, catalogs, config validator, and privacy redactor for HearthMesh v2. |
 | [`ledger.py`](../../src/audit_policy/ledger.py) | 275 | 10 | 1 | — | 15 | Transactional activity records. A hash chain makes accidental edits detectable. |
 | [`preferences_store.py`](../../src/audit_policy/preferences_store.py) | 475 | 5 | 3 | — | 5 | Typed preferences schema, validation and verified read-only access. |

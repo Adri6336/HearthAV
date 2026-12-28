@@ -4435,9 +4435,9 @@
         },
         "service-sandboxed": {
           "c_loc": 4791,
-          "py_loc": 62777,
+          "py_loc": 62774,
           "rust_loc": 0,
-          "total_loc": 67568
+          "total_loc": 67565
         },
         "unprivileged-user": {
           "c_loc": 3201,
@@ -7594,8 +7594,8 @@
     "guard": {
       "deep_nest_fns": [
         {
-          "end_line": 1713,
-          "line": 1624,
+          "end_line": 1710,
+          "line": 1621,
           "max_nesting": 5,
           "name": "system_files",
           "qualname": "system_files"
@@ -7608,8 +7608,8 @@
         {
           "cc": 104,
           "cog_c": 168,
-          "end_line": 1353,
-          "line": 1228,
+          "end_line": 1350,
+          "line": 1225,
           "loc": 126,
           "max_nesting": 4,
           "name": "units",
@@ -7618,8 +7618,8 @@
         {
           "cc": 30,
           "cog_c": 57,
-          "end_line": 1713,
-          "line": 1624,
+          "end_line": 1710,
+          "line": 1621,
           "loc": 90,
           "max_nesting": 5,
           "name": "system_files",
@@ -7628,8 +7628,8 @@
         {
           "cc": 42,
           "cog_c": 55,
-          "end_line": 365,
-          "line": 303,
+          "end_line": 362,
+          "line": 300,
           "loc": 63,
           "max_nesting": 3,
           "name": "verify",
@@ -7638,8 +7638,8 @@
         {
           "cc": 36,
           "cog_c": 52,
-          "end_line": 1912,
-          "line": 1840,
+          "end_line": 1909,
+          "line": 1837,
           "loc": 73,
           "max_nesting": 3,
           "name": "watch",
@@ -7680,7 +7680,7 @@
         "web_reputation"
       ],
       "imports": [],
-      "loc": 1997,
+      "loc": 1994,
       "long_functions": [],
       "max_cog_c": 168,
       "max_nesting": 5,
@@ -32541,7 +32541,7 @@
   },
   "schema_version": 1,
   "size_budgets": {
-    "largest_py_module_loc": 1997,
+    "largest_py_module_loc": 1994,
     "largest_rust_file_loc": 2468,
     "legacy_py_function_caps": {
       "hearth_immune.py:ImmuneEngine.handle_signal": 347,

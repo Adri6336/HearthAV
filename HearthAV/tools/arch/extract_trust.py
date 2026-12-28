@@ -154,14 +154,16 @@ def parse_systemd_unit(path: Path, user_units: set[str], hearth_root: Path) -> d
 
 def extract_trust_boundaries(hearth_root: Path, repo_root: Path, cache: CacheStore | None = None) -> dict[str, Any]:
     """Extract systemd units, Polkit XML policies, and AppArmor confinement profiles."""
-    unit_suffixes = {".service", ".socket", ".timer", ".slice", ".target"}
+    unit_suffixes = (".service", ".socket", ".timer", ".slice", ".target")
     unit_files: list[Path] = []
+    policy_files: list[Path] = []
     for root, dirs, files in os.walk(hearth_root):
         dirs[:] = [d for d in dirs if d not in {"target", "__pycache__", "docs"}]
         for f in files:
-            p = Path(root) / f
-            if p.suffix in unit_suffixes:
-                unit_files.append(p)
+            if f.endswith(unit_suffixes):
+                unit_files.append(Path(root) / f)
+            elif f.endswith(".policy"):
+                policy_files.append(Path(root) / f)
     unit_files.sort()
     user_units = packaged_user_units(hearth_root, cache=cache)
     units: list[dict[str, Any]] = []
@@ -178,7 +180,7 @@ def extract_trust_boundaries(hearth_root: Path, repo_root: Path, cache: CacheSto
             units.append(parse_systemd_unit(p, user_units, hearth_root))
 
     polkit_actions: list[dict[str, Any]] = []
-    for pf in sorted(hearth_root.rglob("*.policy")):
+    for pf in sorted(policy_files):
         tree = ET.parse(pf)
         for act in tree.findall(".//action"):
             defaults = act.find("defaults")

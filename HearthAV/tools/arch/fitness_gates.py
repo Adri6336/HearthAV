@@ -384,8 +384,11 @@ def audit_markdown_links(
     broken: list[tuple[str, str]] = []
     active_keys: set[str] = set()
     exists_memo: dict[str, bool] = {}
+    repo_root_str = str(repo_root)
     for mf in sorted(md_files):
-        rel = os.path.relpath(mf, repo_root).replace(os.sep, "/")
+        mf_str = str(mf)
+        rel = os.path.relpath(mf_str, repo_root_str).replace(os.sep, "/")
+        parent_str = os.path.dirname(mf_str)
         key = f"md:{rel}"
         active_keys.add(key)
         if cache:
@@ -401,7 +404,7 @@ def audit_markdown_links(
             targets = [t for m in _LINK_RE.finditer(txt) if (t := m.group(1).split("#")[0].strip()) and not t.startswith(("http://", "https://", "mailto:"))]
         for target in targets:
             checked += 1
-            resolved = os.path.normpath(mf.parent / target)
+            resolved = os.path.normpath(os.path.join(parent_str, target))
             ok = exists_memo.get(resolved)
             if ok is None:
                 ok = os.path.exists(resolved)

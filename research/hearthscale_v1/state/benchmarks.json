@@ -16,6 +16,23 @@
         "tcb_frozen_pass_pct": 0.0,
         "warm_fitness_p99_ms": 17311.6
       }
+    },
+    {
+      "cycle_id": "M6_FINAL",
+      "recorded_at": "2026-12-28 06:54:08 UTC",
+      "env": "KVM",
+      "description": "Air-gapped KVM M6_FINAL: 12-unit DAG, A1-A4/O1-O4, 35/35 blocking, 0/21 FP, 26.5x KVM speedup",
+      "summary": {
+        "subsystem_pc_pct": 37.5,
+        "max_subsystem_scc": 1,
+        "py_dl_drh": 0.6231,
+        "new_cogc50_fnr_pct": 0.0,
+        "polyglot_ratchet_cov_pct": 100.0,
+        "manual_inventory_sites": 1,
+        "crosslang_abi_cov_pct": 84.21,
+        "tcb_frozen_pass_pct": 100.0,
+        "warm_fitness_p99_ms": 652.72
+      }
     }
   ]
 }

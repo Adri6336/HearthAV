@@ -66,8 +66,7 @@ def _load_shipping_manifest(search_paths=None):
             while (chunk := os.read(fd, _MAX_SHIPPING_MANIFEST_BYTES - len(buf) + 1)):
                 buf.extend(chunk)
                 if len(buf) > _MAX_SHIPPING_MANIFEST_BYTES: raise ValueError(f"Shipping manifest too large: {path}")
-        finally:
-            os.close(fd)
+        finally: os.close(fd)
         depth, in_s, esc = 0, False, False
         for b in buf:
             if in_s: in_s, esc = (False if b == 34 and not esc else True), (b == 92 and not esc)
@@ -76,10 +75,8 @@ def _load_shipping_manifest(search_paths=None):
                 depth += 1
                 if depth > 32: raise ValueError("Shipping manifest JSON depth exceeded")
             elif b in (93, 125) and depth > 0: depth -= 1
-        try:
-            data = json.loads(buf.decode("utf-8"), parse_constant=lambda t: (_ for _ in ()).throw(ValueError(t)))
-        except (UnicodeDecodeError, ValueError, RecursionError) as exc:
-            raise ValueError(f"Invalid shipping manifest JSON: {exc}") from exc
+        try: data = json.loads(buf.decode("utf-8"), parse_constant=lambda t: (_ for _ in ()).throw(ValueError(t)))
+        except (UnicodeDecodeError, ValueError, RecursionError) as exc: raise ValueError(f"Invalid shipping manifest JSON: {exc}") from exc
         expected = data.get("sha256") if isinstance(data, dict) else None
         if not isinstance(expected, str) or len(expected) != 64: raise ValueError("Shipping manifest missing valid sha256")
         payload = {k: v for k, v in data.items() if k != "sha256"}

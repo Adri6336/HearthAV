@@ -28,3 +28,8 @@
 {"ts": "2026-12-28 06:24:29 UTC", "kind": "BLUE_DONE", "actor": "Blue-Team", "message": "Merged b745f787: all RC-01..RC-17 fixed, R1 KVM 27/76 -> 70/76 (92.11%), 0/19 FP, H11b hr_recall=100.0%"}
 {"ts": "2026-12-28 06:29:20 UTC", "kind": "VERDICT", "actor": "Coordinator", "message": "H13 -> REVISED: Law 5 R2 (ab0a1891, KVM): R1 recheck 70/76 (92.11%), 0/19 FP. R2 unseen (0 overlap vs dev+R1): 20/32 (62.50%), 1/8 FP (BT2-01 cfg(all(test,u"}
 {"ts": "2026-12-28 06:36:09 UTC", "kind": "BLUE_R2_DONE", "actor": "Blue-Team", "message": "Merged 641a48b9: all RC2-01..RC2-11 fixed, R2 KVM 20/32 -> 31/32 (96.88%), 0/8 FP, R1 KVM 70/76 (92.11%), 0/19 FP"}
+{"ts": "2026-12-28 06:38:09 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "C8 \u00b7 Final M6\u2605 Verification Suite, 300-DPI Figures & Monograph"}
+{"ts": "2026-12-28 06:38:09 UTC", "kind": "VERDICT", "actor": "Coordinator", "message": "H13 -> ACCEPTED: Law 5b R3 (2c25f18d, KVM): UNCONDITIONAL ACCEPT across 218 unique items (0 overlap). R1: 27/76->70/76 (92.11%), 0/19 FP; R2: 20/32->31/32 (9"}
+{"ts": "2026-12-28 06:54:08 UTC", "kind": "BENCHMARK_VM", "actor": "Coordinator", "message": "Recorded M6_FINAL: Air-gapped KVM M6_FINAL: 12-unit DAG, A1-A4/O1-O4, 35/35 blocking, 0/21 FP, 26.5x KVM speedup"}
+{"ts": "2026-12-28 06:54:08 UTC", "kind": "VERDICT", "actor": "Coordinator", "message": "H14 -> ACCEPTED: gen_docs --check exit 0 (4155 links, 0 broken, 438.38ms host warm med); contracts --verify-c PASS (32/32 active core); metrology 17/17 OK; R"}
+{"ts": "2026-12-28 06:54:08 UTC", "kind": "COMPLETE", "actor": "Coordinator", "message": "Session 17 HearthScale v1 complete: 12-unit DAG, A1-A4/O1-O4, Law 5b UNCONDITIONAL ACCEPT"}
