@@ -5191,7 +5191,7 @@
       "pub_fn_total": 2242
     },
     "python_modules": 175,
-    "python_tests": 167,
+    "python_tests": 168,
     "rust_docstrings": {
       "pub_doc": 1310,
       "pub_total": 2328,
@@ -25657,7 +25657,7 @@
         },
         {
           "kind": "deferred",
-          "line": 231,
+          "line": 233,
           "target": "boot_rescue/rescue/unlock_ui.py"
         }
       ],
@@ -28068,6 +28068,44 @@
       ],
       "role": "build"
     },
+    "tools/arch/cirs_router.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "tools/arch/dsm_metrics.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "tools/arch/manifest_loader.py"
+        }
+      ],
+      "role": "build"
+    },
+    "tools/arch/context_slicer.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "tools/arch/cirs_router.py"
+        }
+      ],
+      "role": "build"
+    },
+    "tools/arch/debt_thermostat.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "tools/arch/cirs_router.py"
+        }
+      ],
+      "role": "build"
+    },
     "tools/arch/dsm_metrics.py": {
       "owner": "build_release_qa",
       "references": [],
@@ -28151,6 +28189,17 @@
     "tools/arch/manifest_loader.py": {
       "owner": "build_release_qa",
       "references": [],
+      "role": "build"
+    },
+    "tools/arch/rc_compiler.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "tools/arch/cirs_router.py"
+        }
+      ],
       "role": "build"
     },
     "tools/arch/render_docs.py": {
@@ -28428,6 +28477,62 @@
     "tools/hearth_contracts.py": {
       "owner": "build_release_qa",
       "references": [],
+      "role": "build"
+    },
+    "tools/hearthscale.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "conditional",
+          "line": 20,
+          "target": "tools/arch/__init__.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 20,
+          "target": "tools/arch/cirs_router.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 20,
+          "target": "tools/arch/context_slicer.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 20,
+          "target": "tools/arch/debt_thermostat.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 20,
+          "target": "tools/arch/rc_compiler.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 23,
+          "target": "tools/arch/__init__.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 23,
+          "target": "tools/arch/cirs_router.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 23,
+          "target": "tools/arch/context_slicer.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 23,
+          "target": "tools/arch/debt_thermostat.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 23,
+          "target": "tools/arch/rc_compiler.py"
+        }
+      ],
       "role": "build"
     },
     "tools/python_graph.py": {

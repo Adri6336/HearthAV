@@ -7,13 +7,14 @@ HearthAV is a polyglot Linux antivirus organized under `HearthAV/` into speciali
 Follow the engineering contract in [DEVELOPMENT.md](DEVELOPMENT.md) alongside this authority order:
 
 1. **Live code** in `HearthAV/`.
-2. **Auto-generated, drift-checked ledgers** in `HearthAV/docs/generated/`:
-   - [ARCHITECTURE_INDEX.md](HearthAV/docs/generated/ARCHITECTURE_INDEX.md) — Start here: subsystem graph, high fan-in contract modules, boundary rules, and verification commands.
+2. **Auto-generated, drift-checked ledgers** in `HearthAV/docs/generated/` and ADRs in [HearthAV/docs/adr/](HearthAV/docs/adr/README.md):
+   - [ARCHITECTURE_INDEX.md](HearthAV/docs/generated/ARCHITECTURE_INDEX.md) — Start here: 12-unit 4-stratum DAG, high fan-in contract modules, boundary rules, and verification commands.
    - [TRUST_BOUNDARIES.md](HearthAV/docs/generated/TRUST_BOUNDARIES.md) — Complete systemd privilege/capability matrix, Polkit actions, and AppArmor confinement profiles.
    - [ABI_IPC_BPF_LEDGER.md](HearthAV/docs/generated/ABI_IPC_BPF_LEDGER.md) — All eBPF `SEC(...)` kernel hooks, C `_Static_assert` wire contracts, Rust `hearth-ipc` sockets, and Python `ctypes` FFI bridges.
    - [SUBSYSTEM_MAP.md](HearthAV/docs/generated/SUBSYSTEM_MAP.md) — Every Python module, Rust crate/binary, C unit, and systemd unit mapped to its subsystem.
    - [CLI_AND_POLICY_SURFACE.md](HearthAV/docs/generated/CLI_AND_POLICY_SURFACE.md) — Live `hearthav` and `hearth-ctl` subcommands, `preferences.py` keys, and `research*/` graduation status.
    - [codebase_graph.json](HearthAV/docs/generated/codebase_graph.json) — Machine-readable JSON index for programmatic queries.
+   - [ADR Index](HearthAV/docs/adr/README.md) — Immutable records for the [12-unit 4-stratum DAG](HearthAV/docs/adr/0001-hearthscale-12-unit-4-stratum-dag.md), [three-regime parity & TCB freeze](HearthAV/docs/adr/0002-polyglot-three-regime-parity-and-tcb-freeze.md), and [decentralized manifests & ABI contracts](HearthAV/docs/adr/0003-decentralized-manifests-and-abi-contracts.md).
 3. **Do NOT rely on archived or R&D prose for current production invariants:**
    - [HearthAV/docs/archive/](HearthAV/docs/archive/README.md) contains 37 historical point-in-time VM logs, legacy `0.1` core notes, and older design notes.
    - Top-level `research*/` directories hold R&D corpora, scorecards, and standalone prototypes (~1.5M LOC).
@@ -31,21 +32,20 @@ Follow Section 4 of [DEVELOPMENT.md](DEVELOPMENT.md) on every edit — enforced 
   - Zero import cycles (`python_graph.py`). Never reverse-import a coordinator from a helper; inject callbacks or state objects instead of mutating coordinator globals.
   - Keep Python modules flat inside their `HearthAV/src/<domain>/` folder (no nested subpackages inside `src/<domain>/`) because staged/installed runtime bundles are flat.
 
-## Required Workflow After Code Changes
+## Required Workflow After Code Changes (HearthScale v1)
 
 Whenever you add, rename, split, or modify a module, Rust crate/binary, C/eBPF hook, ABI `_Static_assert`, systemd unit, Polkit policy, CLI subcommand, or preference key:
 
-1. Register any new file/crate/unit under its owning subsystem in [HearthAV/docs/subsystems.json](HearthAV/docs/subsystems.json).
-2. For any new or split Python module, register it in every applicable runtime shipping inventory:
-   - Desktop/portable: `SOURCES` (or `SHELL_MODULES` / `IMMUNE_MODULES`) in [guard.py](HearthAV/src/audit_policy/guard.py).
-   - HearthShell: `SHELL_MODULES` in `guard.py` **and** pre-import in [hearthshell_sandbox_worker.py](HearthAV/src/hearthshell/hearthshell_sandbox_worker.py) *before* Phase-2 Landlock/seccomp lockdown.
-   - Offline/Rescue: `RUNTIME` in [recovery.py](HearthAV/src/offline_rescue/recovery.py).
-   - Setup/installer: `desktop_sources()` in [build-setup.py](HearthAV/packaging/build-setup.py) (and [test_source_bundle.py](HearthAV/tests/setup/test_source_bundle.py) when applicable).
-3. Regenerate the documentation suite:
+1. **Register once** in the owning unit file under `HearthAV/docs/subsystems/<id>.json` (governance budgets and parity regimes live in [_governance.json](HearthAV/docs/subsystems/_governance.json)). [gen_docs.py](HearthAV/tools/gen_docs.py) deterministically compiles [subsystems.json](HearthAV/docs/subsystems.json) and auto-derives the 5-edition flat closure + `worker_preloads` into [shipping_manifest.json](HearthAV/src/audit_policy/shipping_manifest.json) (loaded by [guard.py](HearthAV/src/audit_policy/guard.py) with `O_NOFOLLOW` and zero local Python imports).
+2. **Cross-language wire/FFI contracts:** If touching C/Rust/Python wire structs or IPC schemas, update `HearthAV/contracts/*.json` and verify with `python3 HearthAV/tools/hearth_contracts.py --check`.
+3. **Closed-loop governance CLI ([hearthscale.py](HearthAV/tools/hearthscale.py)):**
+   - Risk routing: `python3 HearthAV/tools/hearthscale.py route --files <paths...>` (Tier `0–3`)
+   - Advisory coupling & Regime-3 parity hints (always exit `0`): `python3 HearthAV/tools/hearthscale.py sentinel --files <paths...>`
+   - Task-scoped AI context pack: `python3 HearthAV/tools/hearthscale.py context <targets...>`
+   - Debt thermostat & `3:1` feature-to-consolidation cadence: `python3 HearthAV/tools/hearthscale.py thermostat`
+   - Red-Team invariant compiler, read-only branch hygiene & audit: `rc-compile`, `hygiene`, `audit`, `backtest`
+4. **Mandatory ADR triggers:** Author a new ADR in [HearthAV/docs/adr/](HearthAV/docs/adr/README.md) before merging any CIRS Tier 3 change, `>= 3`-subsystem change, privilege-boundary edit, dual-impl/ABI contract change, or budget exception.
+5. **Regenerate & verify zero drift:**
    ```sh
-   python3 HearthAV/tools/gen_docs.py
-   ```
-4. Verify zero drift, zero unclassified files, zero cycles, modularity budget compliance, and zero broken links:
-   ```sh
-   python3 HearthAV/tools/gen_docs.py --check
+   python3 HearthAV/tools/gen_docs.py && python3 HearthAV/tools/gen_docs.py --check
    ```
