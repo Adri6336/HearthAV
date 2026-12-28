@@ -1643,5 +1643,23 @@ def run():
         Gtk.main()
 
 
+def _register_preferences_hooks():
+    """Register Bash inspector hooks with preferences without creating a cycle."""
+    try:
+        import preferences
+    except ImportError:
+        return
+    preferences.register_feature_hooks(
+        "bash_inspector",
+        available=lambda: available(),
+        preview_startup=lambda app, enabled: preview_startup(app, enabled),
+        session_watcher=lambda: session_watcher(),
+        launch=lambda: launch(),
+    )
+
+
+_register_preferences_hooks()
+
+
 if __name__ == "__main__":
     run()

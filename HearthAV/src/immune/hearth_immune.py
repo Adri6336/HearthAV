@@ -1964,3 +1964,22 @@ def cli(argv: list[str]) -> int:
     finally:
         eng.close(save_checkpoint=(args.subcommand != "verify"))
     return 2
+
+
+def _register_preferences_hooks() -> None:
+    """Register HearthImmune hooks with preferences without creating a cycle."""
+    try:
+        import preferences  # type: ignore[import-not-found]
+    except ImportError:
+        return
+    preferences.register_feature_hooks(
+        "immune_heal",
+        available=lambda: available(),
+        initialize_baseline=lambda home=None, state_dir=None, sys_root=None: initialize_baseline(
+            home=home, state_dir=state_dir, sys_root=sys_root
+        ),
+        error_types=(HIError,),
+    )
+
+
+_register_preferences_hooks()

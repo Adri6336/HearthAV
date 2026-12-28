@@ -21,6 +21,16 @@ _SNAPSHOT_CACHE = store._SNAPSHOT_CACHE
 _power_value = store._power_value
 battery = store.battery
 schedule = store.schedule
+_FEATURE_HOOKS: dict[str, dict] = {}
+
+
+def register_feature_hooks(name, **hooks):
+    """Register optional feature callbacks without upward imports from audit_policy_orch."""
+    _FEATURE_HOOKS[name] = dict(hooks)
+
+
+def _feature_hook(name):
+    return _FEATURE_HOOKS.get(name) or {}
 
 
 def validate(data):
@@ -140,16 +150,15 @@ def save(changes, log, *, reset=False, expected=None, approved_root=None, initia
                     not current.get("immune_heal")
                     or not (STATE / "immune" / "baseline" / "baseline_manifest.json").is_file()
                 ):
-                    import hearth_immune
-
-                    if not hearth_immune.available():
+                    hooks = _feature_hook("immune_heal")
+                    avail_fn = hooks.get("available")
+                    init_fn = hooks.get("initialize_baseline")
+                    if avail_fn is None or init_fn is None or not avail_fn():
                         raise ValueError("Active immune healing helpers are unavailable")
+                    err_types = (OSError, ValueError, *hooks.get("error_types", ()))
                     try:
-                        hearth_immune.initialize_baseline(
-                            home=scanner.HOME,
-                            state_dir=STATE / "immune",
-                        )
-                    except (OSError, ValueError, hearth_immune.HIError) as exc:
+                        init_fn(home=scanner.HOME, state_dir=STATE / "immune")
+                    except err_types as exc:
                         raise ValueError(
                             f"Active immune healing baseline could not be initialized: {exc}"
                         ) from exc
@@ -181,17 +190,21 @@ def save(changes, log, *, reset=False, expected=None, approved_root=None, initia
 
 def apply_setup(expected, changes, root):
     """Called after a guided install has committed, in its own interpreter."""
-    import bash_inspector
     import events
-    import hearth_immune
 
     if not scanner.DESKTOP_INSTALL or scanner.HERE != Path.home() / ".local/share/hearthav-desktop":
         raise ValueError("Only the installed desktop can apply setup choices")
     selected = validate(expected | changes)
-    if selected["bash_inspector"] and not bash_inspector.available():
-        raise ValueError("Bash inspection helpers are unavailable")
-    if selected["immune_heal"] and not hearth_immune.available():
-        raise ValueError("Active immune healing helpers are unavailable")
+    bash_hooks = _feature_hook("bash_inspector")
+    immune_hooks = _feature_hook("immune_heal")
+    if selected["bash_inspector"]:
+        bash_avail = bash_hooks.get("available")
+        if bash_avail is None or not bash_avail():
+            raise ValueError("Bash inspection helpers are unavailable")
+    if selected["immune_heal"]:
+        immune_avail = immune_hooks.get("available")
+        if immune_avail is None or not immune_avail():
+            raise ValueError("Active immune healing helpers are unavailable")
     if (selected["auto_quarantine"] or selected["pause_process"]) and not root:
         raise ValueError("No approved Downloads folder")
     with closing(events.Log()) as log:
@@ -199,9 +212,23 @@ def apply_setup(expected, changes, root):
                      initialize=True)
         if read(log) != saved:
             raise ValueError("Protection choices changed while saving")
-    bash_inspector.preview_startup(scanner.HERE, saved["bash_inspector"])
+    preview_fn = bash_hooks.get("preview_startup")
+    if preview_fn is not None:
+        preview_fn(scanner.HERE, saved["bash_inspector"])
     if saved["immune_heal"] and not (STATE / "immune" / "baseline" / "baseline_manifest.json").is_file():
-        hearth_immune.initialize_baseline(home=scanner.HOME, state_dir=STATE / "immune")
+        immune_hooks["initialize_baseline"](home=scanner.HOME, state_dir=STATE / "immune")
+
+
+def _apply_bash_inspector_cli(enabled):
+    bash_hooks = _feature_hook("bash_inspector")
+    preview_fn = bash_hooks.get("preview_startup")
+    if scanner.HERE == Path.home() / ".local/share/hearthav-desktop" and preview_fn is not None:
+        preview_fn(scanner.HERE, enabled)
+    watcher_fn = bash_hooks.get("session_watcher")
+    launch_fn = bash_hooks.get("launch")
+    has_display = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    if enabled and has_display and watcher_fn is not None and launch_fn is not None and watcher_fn():
+        launch_fn()
 
 
 def cli(changes):
@@ -221,12 +248,7 @@ def cli(changes):
         finally:
             log.close()
         if reset or "bash_inspector" in updates:
-            import bash_inspector
-            enabled = result["bash_inspector"]
-            if scanner.HERE == Path.home()/".local/share/hearthav-desktop":
-                bash_inspector.preview_startup(scanner.HERE, enabled)
-            if enabled and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) and bash_inspector.session_watcher():
-                bash_inspector.launch()
+            _apply_bash_inspector_cli(result["bash_inspector"])
     else:
         result = read()
     print(json.dumps(result, sort_keys=True, indent=2))

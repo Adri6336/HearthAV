@@ -554,6 +554,8 @@ def protection_plan(options, args):
 APPLY = """import json, os, sys
 os.umask(0o077)
 sys.path.insert(0, sys.argv[1])
+import bash_inspector
+import hearth_immune
 import preferences
 preferences.apply_setup(**json.load(sys.stdin))
 """
