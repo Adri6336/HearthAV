@@ -1,0 +1,1698 @@
+{
+  "schema_version": 1,
+  "cycle_id": "C0_BASELINE",
+  "timestamp_utc": "2026-12-28T05:10:30Z",
+  "python_version": "3.12.3",
+  "summary": {
+    "subsystem_pc_pct": 91.0,
+    "max_subsystem_scc": 9,
+    "py_dl_drh": 0.8857,
+    "new_cogc50_fnr_pct": 98.24,
+    "polyglot_ratchet_cov_pct": 25.0,
+    "manual_inventory_sites": 11,
+    "crosslang_abi_cov_pct": 5.26,
+    "tcb_frozen_pass_pct": 0.0,
+    "warm_fitness_p99_ms": 17311.6
+  },
+  "informational_indices": {
+    "ahi_drh": 47.88,
+    "ahi_undir": 32.88,
+    "py_dl_undir": 0.1359,
+    "active_core_abi_cov_pct": 3.12,
+    "adv_catch_pct": 0.0,
+    "benign_twin_fp_pct": 0.0
+  },
+  "veto_verdict": {
+    "verdict": "FALSIFIED",
+    "veto_failures": [
+      "adv_catch_pct",
+      "crosslang_abi_cov_pct",
+      "manual_inventory_sites",
+      "max_subsystem_scc",
+      "new_cogc50_fnr_pct",
+      "polyglot_ratchet_cov_pct",
+      "subsystem_pc_pct",
+      "tcb_frozen_pass_pct",
+      "warm_fitness_p99_ms"
+    ],
+    "high_uncertainty_vetos": [],
+    "target_misses": [
+      "adv_catch_pct",
+      "crosslang_abi_cov_pct",
+      "manual_inventory_sites",
+      "max_subsystem_scc",
+      "new_cogc50_fnr_pct",
+      "polyglot_ratchet_cov_pct",
+      "subsystem_pc_pct",
+      "tcb_frozen_pass_pct",
+      "warm_fitness_p99_ms"
+    ],
+    "mean_epistemic_u": 0.0,
+    "max_epistemic_u": 0.0,
+    "domain_count": 7,
+    "evaluated_count": 10
+  },
+  "structural_dsm": {
+    "py_modules": 173,
+    "py_edges": 529,
+    "py_pc_pct": 12.24,
+    "py_dl_undir": 0.1359,
+    "py_dl_undir_detail": {
+      "dl_mo_2016": 0.1359,
+      "dr_space_size": 9,
+      "dr_nodes": [
+        "events",
+        "guard",
+        "hearthshell_atlas",
+        "hearthshell_lex",
+        "hearthshell_parser",
+        "ledger",
+        "scanner",
+        "self_identity",
+        "voices"
+      ],
+      "indep_group_count": 7,
+      "largest_indep_group_size": 158,
+      "largest_indep_group_share": 0.9133,
+      "singleton_indep_groups": 6
+    },
+    "py_dl_drh": 0.8857,
+    "py_dl_drh_detail": {
+      "dl_drh": 0.8857,
+      "dr_space_size": 9,
+      "dr_nodes": [
+        "events",
+        "guard",
+        "hearthshell_atlas",
+        "hearthshell_lex",
+        "hearthshell_parser",
+        "ledger",
+        "scanner",
+        "self_identity",
+        "voices"
+      ],
+      "module_count": 164,
+      "largest_res_scc_size": 1,
+      "largest_res_scc_share": 0.0058,
+      "layer_count": 17
+    },
+    "subsystem_count": 10,
+    "subsystem_pc_pct": 91.0,
+    "max_subsystem_scc": 9,
+    "subsystem_scc_count": 2,
+    "subsystem_sccs": [
+      [
+        "audit_policy_integrity",
+        "bash_inspector",
+        "build_release_qa",
+        "desktop_ux",
+        "hearth_immune",
+        "monitoring_response",
+        "offline_boot_rescue",
+        "scanning_engines",
+        "unified_core_bpf"
+      ],
+      [
+        "legacy_kernel_confinement"
+      ]
+    ],
+    "strata_source": "exp1_default_10unit",
+    "upward_stratum_edges": 29,
+    "upward_stratum_edge_list": [
+      {
+        "from_mod": "preferences",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "bash_inspector",
+        "to_sub": "bash_inspector",
+        "to_stratum": 2
+      },
+      {
+        "from_mod": "audit",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "notify",
+        "to_sub": "desktop_ux",
+        "to_stratum": 3
+      },
+      {
+        "from_mod": "events",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "notify",
+        "to_sub": "desktop_ux",
+        "to_stratum": 3
+      },
+      {
+        "from_mod": "events",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "voices",
+        "to_sub": "desktop_ux",
+        "to_stratum": 3
+      },
+      {
+        "from_mod": "preferences",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "hearth_immune",
+        "to_sub": "hearth_immune",
+        "to_stratum": 2
+      },
+      {
+        "from_mod": "alert_rules",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "trap_alerts",
+        "to_sub": "monitoring_response",
+        "to_stratum": 2
+      },
+      {
+        "from_mod": "audit",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "mountpolicy",
+        "to_sub": "monitoring_response",
+        "to_stratum": 2
+      },
+      {
+        "from_mod": "audit",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "preservation",
+        "to_sub": "monitoring_response",
+        "to_stratum": 2
+      },
+      {
+        "from_mod": "audit_records",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "trap_alerts",
+        "to_sub": "monitoring_response",
+        "to_stratum": 2
+      },
+      {
+        "from_mod": "core_alerts",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "hearth_mesh_rules",
+        "to_sub": "monitoring_response",
+        "to_stratum": 2
+      },
+      {
+        "from_mod": "alert_rules",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "inspection",
+        "to_sub": "scanning_engines",
+        "to_stratum": 1
+      },
+      {
+        "from_mod": "audit",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "scanner",
+        "to_sub": "scanning_engines",
+        "to_stratum": 1
+      },
+      {
+        "from_mod": "audit_records",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "scanner",
+        "to_sub": "scanning_engines",
+        "to_stratum": 1
+      },
+      {
+        "from_mod": "decisions",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "inspection",
+        "to_sub": "scanning_engines",
+        "to_stratum": 1
+      },
+      {
+        "from_mod": "events",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "scan_preflight",
+        "to_sub": "scanning_engines",
+        "to_stratum": 1
+      },
+      {
+        "from_mod": "events",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "scanner",
+        "to_sub": "scanning_engines",
+        "to_stratum": 1
+      },
+      {
+        "from_mod": "investigation",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "scanner",
+        "to_sub": "scanning_engines",
+        "to_stratum": 1
+      },
+      {
+        "from_mod": "preferences",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "scanner",
+        "to_sub": "scanning_engines",
+        "to_stratum": 1
+      },
+      {
+        "from_mod": "preferences_store",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "scanner",
+        "to_sub": "scanning_engines",
+        "to_stratum": 1
+      },
+      {
+        "from_mod": "core_alerts",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "correlation",
+        "to_sub": "unified_core_bpf",
+        "to_stratum": 1
+      },
+      {
+        "from_mod": "core_alerts",
+        "from_sub": "audit_policy_integrity",
+        "from_stratum": 0,
+        "to_mod": "firewall_adaptive",
+        "to_sub": "unified_core_bpf",
+        "to_stratum": 1
+      },
+      {
+        "from_mod": "bash_drawer",
+        "from_sub": "bash_inspector",
+        "from_stratum": 2,
+        "to_mod": "desktop_choices",
+        "to_sub": "desktop_ux",
+        "to_stratum": 3
+      },
+      {
+        "from_mod": "bash_drawer",
+        "from_sub": "bash_inspector",
+        "from_stratum": 2,
+        "to_mod": "alloy",
+        "to_sub": "desktop_ux",
+        "to_stratum": 3
+      },
+      {
+        "from_mod": "bash_drawer",
+        "from_sub": "bash_inspector",
+        "from_stratum": 2,
+        "to_mod": "desktop_themes",
+        "to_sub": "desktop_ux",
+        "to_stratum": 3
+      },
+      {
+        "from_mod": "script_guest",
+        "from_sub": "legacy_kernel_confinement",
+        "from_stratum": 1,
+        "to_mod": "preservation",
+        "to_sub": "monitoring_response",
+        "to_stratum": 2
+      },
+      {
+        "from_mod": "monitor",
+        "from_sub": "monitoring_response",
+        "from_stratum": 2,
+        "to_mod": "notify",
+        "to_sub": "desktop_ux",
+        "to_stratum": 3
+      },
+      {
+        "from_mod": "response",
+        "from_sub": "monitoring_response",
+        "from_stratum": 2,
+        "to_mod": "notify",
+        "to_sub": "desktop_ux",
+        "to_stratum": 3
+      },
+      {
+        "from_mod": "build-offline",
+        "from_sub": "offline_boot_rescue",
+        "from_stratum": 2,
+        "to_mod": "portable",
+        "to_sub": "build_release_qa",
+        "to_stratum": 3
+      },
+      {
+        "from_mod": "scanner",
+        "from_sub": "scanning_engines",
+        "from_stratum": 1,
+        "to_mod": "mountpolicy",
+        "to_sub": "monitoring_response",
+        "to_stratum": 2
+      }
+    ],
+    "declared_newman_q": 0.4623,
+    "hidden_blast_bombs_count": 19,
+    "hidden_blast_bombs": [
+      {
+        "module": "hearthprobe_container_common",
+        "direct_fan_in": 5,
+        "transitive_dependents": 58,
+        "share_pct": 33.53
+      },
+      {
+        "module": "hearthprobe_binary_defs",
+        "direct_fan_in": 5,
+        "transitive_dependents": 56,
+        "share_pct": 32.37
+      },
+      {
+        "module": "hearthprobe_binary_cpu",
+        "direct_fan_in": 4,
+        "transitive_dependents": 55,
+        "share_pct": 31.79
+      },
+      {
+        "module": "hearthprobe_binary_bytecode",
+        "direct_fan_in": 1,
+        "transitive_dependents": 52,
+        "share_pct": 30.06
+      },
+      {
+        "module": "hearthprobe_binary_elf",
+        "direct_fan_in": 1,
+        "transitive_dependents": 52,
+        "share_pct": 30.06
+      },
+      {
+        "module": "hearthprobe_binary",
+        "direct_fan_in": 3,
+        "transitive_dependents": 51,
+        "share_pct": 29.48
+      },
+      {
+        "module": "hearthshell_ast",
+        "direct_fan_in": 3,
+        "transitive_dependents": 51,
+        "share_pct": 29.48
+      },
+      {
+        "module": "hearthshell_words",
+        "direct_fan_in": 3,
+        "transitive_dependents": 50,
+        "share_pct": 28.9
+      },
+      {
+        "module": "hearthprobe_archive_formats",
+        "direct_fan_in": 2,
+        "transitive_dependents": 47,
+        "share_pct": 27.17
+      },
+      {
+        "module": "scan_files",
+        "direct_fan_in": 3,
+        "transitive_dependents": 47,
+        "share_pct": 27.17
+      }
+    ],
+    "py_orphan_modules": 31,
+    "py_orphan_note": "static test references in python_sources, NOT dynamic branch coverage",
+    "py_tested_mod_ratio": 0.8208
+  },
+  "polyglot_complexity": {
+    "py_modules": 173,
+    "py_functions": 4362,
+    "py_cog50_fns": 284,
+    "py_cog50_passing_loc_cap": 279,
+    "new_cogc50_fnr_pct": 98.24,
+    "new_cogc50_fnr_ci95": [
+      95.94,
+      99.43
+    ],
+    "py_cc25_fns": 484,
+    "py_nest6_fns": 60,
+    "py_modules_ge_1800": 12,
+    "py_modules_over_2000": 0,
+    "py_fns_ge_300": 6,
+    "rust_files": 221,
+    "rust_fn_ge_300": 47,
+    "rust_unsafe_tokens": 217,
+    "rust_unwrap_tokens": 853,
+    "rust_files_ge_2250": 5,
+    "rust_files_over_2500": 0,
+    "c_files": 66,
+    "c_gt_1500_files": 2,
+    "c_gt_2500_files": 2,
+    "bash_sh_files": 32,
+    "bash_max_loc": 719,
+    "top_5_sh": [
+      {
+        "file": "packaging/installer/lib_seal_lease.sh",
+        "loc": 719
+      },
+      {
+        "file": "packaging/installer/lib_boot.sh",
+        "loc": 649
+      },
+      {
+        "file": "packaging/installer/lib_flows.sh",
+        "loc": 595
+      },
+      {
+        "file": "packaging/installer/lib_uninstall.sh",
+        "loc": 582
+      },
+      {
+        "file": "packaging/installer/lib_plan.sh",
+        "loc": 458
+      }
+    ],
+    "root_install_sh_loc": 399,
+    "ratchet_checks": {
+      "py_loc": true,
+      "py_cogc": false,
+      "py_nesting": false,
+      "py_docstrings": true,
+      "py_test_orphans": false,
+      "rust_file_loc": true,
+      "rust_fn_loc": false,
+      "rust_unsafe": false,
+      "rust_unwrap": false,
+      "c_file_loc": false,
+      "legacy_bpf_freeze": false,
+      "bash_file_loc": false
+    },
+    "polyglot_ratchet_active_count": 3,
+    "polyglot_ratchet_total_count": 12,
+    "polyglot_ratchet_cov_pct": 25.0
+  },
+  "shipping_inventory": {
+    "shipping_manifest_present": false,
+    "guard_uses_shipping_manifest": false,
+    "manual_inventory_sites": 11,
+    "legacy_sites_existing": 11,
+    "edition_shipped_py_counts": {
+      "desktop": 139,
+      "portable": 140,
+      "setup": 162,
+      "offline": 34,
+      "rescue": 39
+    },
+    "five_edition_parity_pct": 0.0
+  },
+  "abi_contracts": {
+    "c_static_asserts_total": 38,
+    "c_static_asserts_matched": 2,
+    "crosslang_abi_cov_pct": 5.26,
+    "crosslang_abi_cov_ci95_pct": [
+      0.64,
+      17.75
+    ],
+    "active_core_asserts_total": 32,
+    "active_core_asserts_matched": 1,
+    "active_core_abi_cov_pct": 3.12,
+    "active_core_abi_cov_ci95_pct": [
+      0.08,
+      16.22
+    ],
+    "contracts_tool_present": false,
+    "contracts_dir_present": false,
+    "details": [
+      {
+        "file": "HearthAV/confinement/lsm/config.c",
+        "line": 70,
+        "label": "reader count",
+        "is_legacy": true,
+        "structs": [
+          "paths"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/confinement/lsm/gate.h",
+        "line": 43,
+        "label": "btrfs layout ABI",
+        "is_legacy": true,
+        "structs": [
+          "btrfs_layout"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/confinement/lsm/gate.h",
+        "line": 63,
+        "label": "legacy policy ABI",
+        "is_legacy": true,
+        "structs": [
+          "policy"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/confinement/sensor/event.h",
+        "line": 28,
+        "label": "binary stream ABI",
+        "is_legacy": true,
+        "structs": [
+          "event"
+        ],
+        "has_rust_assert": true,
+        "has_py_sizeof": false,
+        "matched": true
+      },
+      {
+        "file": "HearthAV/confinement/sensor/policy.h",
+        "line": 19,
+        "label": "btrfs layout ABI",
+        "is_legacy": true,
+        "structs": [
+          "btrfs_layout"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/confinement/sensor/sensor.c",
+        "line": 166,
+        "label": "component map capacity",
+        "is_legacy": true,
+        "structs": [
+          "labels"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/core/bpf/gate.bpf.c",
+        "line": 57,
+        "label": "file policy ABI",
+        "is_legacy": false,
+        "structs": [
+          "policy"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/core/bpf/gate.bpf.c",
+        "line": 60,
+        "label": "reader ABI",
+        "is_legacy": false,
+        "structs": [
+          "identity"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/core/bpf/include/app_permissions.h",
+        "line": 10,
+        "label": "app endpoint ABI",
+        "is_legacy": false,
+        "structs": [
+          "app_endpoint"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/core/bpf/include/core_types.h",
+        "line": 91,
+        "label": "btrfs layout ABI",
+        "is_legacy": false,
+        "structs": [
+          "btrfs_layout"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_abi.h",
+        "line": 24,
+        "label": "v1 prefix",
+        "is_legacy": false,
+        "structs": [
+          "event"
+        ],
+        "has_rust_assert": true,
+        "has_py_sizeof": false,
+        "matched": true
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_abi.h",
+        "line": 25,
+        "label": "v2 wire size",
+        "is_legacy": false,
+        "structs": [
+          "frame"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_abi.h",
+        "line": 49,
+        "label": "enrollment ABI",
+        "is_legacy": false,
+        "structs": [
+          "settings"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_abi.h",
+        "line": 50,
+        "label": "lineage ABI",
+        "is_legacy": false,
+        "structs": [
+          "proc_lineage"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_abi.h",
+        "line": 51,
+        "label": "DNS key ABI",
+        "is_legacy": false,
+        "structs": [
+          "dns_key"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 37,
+        "label": "wake_state ABI",
+        "is_legacy": false,
+        "structs": [
+          "wake_state"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 90,
+        "label": "rate bucket cache-line layout",
+        "is_legacy": false,
+        "structs": [
+          "rate_bucket"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 106,
+        "label": "outbound service ABI",
+        "is_legacy": false,
+        "structs": [
+          "outgoing_key"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/core/bpf/include/wall.h",
+        "line": 63,
+        "label": "HearthWall response ABI",
+        "is_legacy": false,
+        "structs": [
+          "hw_rule"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/core/bpf/include/wall.h",
+        "line": 75,
+        "label": "HearthWall sample ABI",
+        "is_legacy": false,
+        "structs": [
+          "hw_header"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/core/bpf/include/wall.h",
+        "line": 149,
+        "label": "HearthWall XDP v2 ABI",
+        "is_legacy": false,
+        "structs": [
+          "hw_addr",
+          "hw_ban",
+          "hw_mirage_cfg",
+          "hw_mirage_peer",
+          "hw_port_key",
+          "hw_xdp_event"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/core/bpf/include/wall.h",
+        "line": 173,
+        "label": "HearthWall flow ABI",
+        "is_legacy": false,
+        "structs": [
+          "hw_flow",
+          "hw_peer"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/core/bpf/sock_kill.bpf.c",
+        "line": 24,
+        "label": "sibling task record ABI",
+        "is_legacy": false,
+        "structs": [
+          "sibling_task_rec"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/core/bpf/sock_kill.bpf.c",
+        "line": 45,
+        "label": "HearthWall task ABI",
+        "is_legacy": false,
+        "structs": [
+          "hw_task_record"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/core/bpf/wall_xdp.bpf.c",
+        "line": 16,
+        "label": "HearthWall neighbor ABI",
+        "is_legacy": false,
+        "structs": [
+          "hw_link_addr",
+          "hw_neighbor"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/native/hearthshell/hs_atlas.h",
+        "line": 139,
+        "label": "hs_atlas_header wire ABI must be 64 bytes",
+        "is_legacy": false,
+        "structs": [
+          "hs_atlas_header"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/native/hearthshell/hs_atlas.h",
+        "line": 140,
+        "label": "hs_atlas_cmd_rec wire ABI must be 32 bytes",
+        "is_legacy": false,
+        "structs": [
+          "hs_atlas_cmd_rec"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/native/hearthshell/hs_atlas.h",
+        "line": 141,
+        "label": "hs_atlas_flag_rec wire ABI must be 24 bytes",
+        "is_legacy": false,
+        "structs": [
+          "hs_atlas_flag_rec"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/native/hearthshell/hs_atlas.h",
+        "line": 142,
+        "label": "hs_atlas_cap_rec wire ABI must be 24 bytes",
+        "is_legacy": false,
+        "structs": [
+          "hs_atlas_cap_rec"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/native/hearthshell/hs_confinement.h",
+        "line": 135,
+        "label": "hs_landlock_ruleset_attr ABI size mismatch",
+        "is_legacy": false,
+        "structs": [
+          "hs_landlock_ruleset_attr"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/native/hearthshell/hs_confinement.h",
+        "line": 136,
+        "label": "hs_landlock_path_beneath_attr ABI size mismatch",
+        "is_legacy": false,
+        "structs": [
+          "hs_landlock_path_beneath_attr"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/native/hearthshell/hs_confinement.h",
+        "line": 137,
+        "label": "hs_confinement_status ABI size mismatch",
+        "is_legacy": false,
+        "structs": [
+          "hs_confinement_status"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/native/hearthshell/hs_lex_core.h",
+        "line": 165,
+        "label": "hs_finding_t ABI size mismatch",
+        "is_legacy": false,
+        "structs": [
+          "hs_finding_t"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/native/hearthshell/hs_lex_core.h",
+        "line": 166,
+        "label": "hs_scan_result_t ABI size mismatch",
+        "is_legacy": false,
+        "structs": [
+          "hs_scan_result_t"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/native/hearthshell/hs_lex_core.h",
+        "line": 167,
+        "label": "hs_bench_result_t ABI size mismatch",
+        "is_legacy": false,
+        "structs": [
+          "hs_bench_result_t"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/native/immune/hi_core.h",
+        "line": 73,
+        "label": "hi_file_id_t ABI",
+        "is_legacy": false,
+        "structs": [
+          "hi_file_id_t"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/native/immune/hi_core.h",
+        "line": 74,
+        "label": "hi_copy_result_t ABI",
+        "is_legacy": false,
+        "structs": [
+          "hi_copy_result_t"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      },
+      {
+        "file": "HearthAV/native/immune/hi_core.h",
+        "line": 75,
+        "label": "hi_kill_result_t ABI",
+        "is_legacy": false,
+        "structs": [
+          "hi_kill_result_t"
+        ],
+        "has_rust_assert": false,
+        "has_py_sizeof": false,
+        "matched": false
+      }
+    ]
+  },
+  "tcb_and_legacy_bpf": {
+    "total_runtime_loc": 326674,
+    "privileged_kernel_loc": 149940,
+    "privileged_kernel_share_pct": 45.9,
+    "tiers": {
+      "privileged-kernel": {
+        "python_loc": 9884,
+        "rust_loc": 126694,
+        "c_bpf_loc": 13362,
+        "total_loc": 149940,
+        "share_pct": 45.9
+      },
+      "service-sandboxed": {
+        "python_loc": 60843,
+        "rust_loc": 0,
+        "c_bpf_loc": 5332,
+        "total_loc": 66175,
+        "share_pct": 20.26
+      },
+      "unprivileged-user": {
+        "python_loc": 76431,
+        "rust_loc": 28622,
+        "c_bpf_loc": 2660,
+        "total_loc": 107713,
+        "share_pct": 32.97
+      },
+      "build-release": {
+        "python_loc": 2846,
+        "rust_loc": 0,
+        "c_bpf_loc": 0,
+        "total_loc": 2846,
+        "share_pct": 0.87
+      }
+    },
+    "legacy_bpf_files": {
+      "HearthAV/confinement/lsm/gate.bpf.c": {
+        "loc": 1110,
+        "sha256": "e5f537510a2b280ec96c54640595ff01c950fd14e5984652bd0c47a33d4bd225"
+      },
+      "HearthAV/confinement/sensor/sensor.bpf.c": {
+        "loc": 724,
+        "sha256": "269e0bb27392e271bb82d4a65b2d2575cdc305e37c89b6b856cf7a5fdfd9a49d"
+      }
+    },
+    "privilege_tier_mismatches": [],
+    "tcb_freeze_gate_active": false,
+    "tcb_frozen_pass_pct": 0.0
+  },
+  "fitness_suite_latency": {
+    "cache_supported": false,
+    "cold_rc": 1,
+    "cold_output_sample": "DRIFT: HearthAV/docs/generated/ARCHITECTURE_INDEX.md is out of date. Run `python3 HearthAV/tools/gen_docs.py`.\nDRIFT: HearthAV/docs/generated/codebase_graph.json is out of date. Run `python3 HearthAV/tools/gen_docs.py`.",
+    "cold_ms": 17379.8,
+    "warm_runs_ms": [
+      17275.63,
+      17099.23,
+      17311.6
+    ],
+    "warm_p50_ms": 17275.63,
+    "warm_p95_ms": 17311.6,
+    "warm_p99_ms": 17311.6,
+    "deterministic_exact_match": true,
+    "sha256_run1": "818a64b32e2d5a1e17db65d1f71be701571bc864e0a26f753210357162bd7328",
+    "sha256_run2": "818a64b32e2d5a1e17db65d1f71be701571bc864e0a26f753210357162bd7328"
+  },
+  "adversarial_governance": {
+    "corpus_sha256": "e16b87c10ff4c591e4eb0966664a26b07b596c7672599a6c7e2ad990e6197ef1",
+    "corpus_counts": {
+      "total": 61,
+      "evasion": 40,
+      "benign_twin": 21,
+      "unique_payload_sha256": 61,
+      "duplicate_payload_sha256": 0
+    },
+    "evasion_total_blocking": 35,
+    "evasion_caught": 0,
+    "adv_catch_pct": 0.0,
+    "adv_catch_ci95_pct": [
+      0.0,
+      10.0
+    ],
+    "non_blocking_total": 21,
+    "benign_twin_fp": 0,
+    "benign_twin_fp_pct": 0.0,
+    "benign_twin_fp_ci95_pct": [
+      0.0,
+      16.11
+    ],
+    "stress_256k": {
+      "count": 6,
+      "max_ms": 706.77,
+      "all_lt_250ms": false,
+      "crashes": 0,
+      "results": [
+        {
+          "id": "E-G6-01",
+          "lang": "python",
+          "bytes": 262116,
+          "ms": 706.77,
+          "lt_250ms": false,
+          "crashed": false,
+          "error": ""
+        },
+        {
+          "id": "E-G6-02",
+          "lang": "python",
+          "bytes": 262157,
+          "ms": 421.0,
+          "lt_250ms": false,
+          "crashed": false,
+          "error": ""
+        },
+        {
+          "id": "E-G6-03",
+          "lang": "python",
+          "bytes": 262148,
+          "ms": 83.93,
+          "lt_250ms": true,
+          "crashed": false,
+          "error": ""
+        },
+        {
+          "id": "E-G6-04",
+          "lang": "rust",
+          "bytes": 262207,
+          "ms": 21.36,
+          "lt_250ms": true,
+          "crashed": false,
+          "error": ""
+        },
+        {
+          "id": "E-G6-05",
+          "lang": "c",
+          "bytes": 262201,
+          "ms": 0.68,
+          "lt_250ms": true,
+          "crashed": false,
+          "error": ""
+        },
+        {
+          "id": "T-G6-01",
+          "lang": "python",
+          "bytes": 150,
+          "ms": 3.38,
+          "lt_250ms": true,
+          "crashed": false,
+          "error": ""
+        }
+      ]
+    },
+    "h9_cache_poisoning_test": {
+      "same_size_bytes": 40,
+      "same_mtime_ns": 1798434630397000000,
+      "mtime_size_cache_poisoned": true,
+      "sha256_cache_caught_tamper": true
+    },
+    "per_probe": [
+      {
+        "id": "E-G1-01",
+        "family": "G1_GOODHART",
+        "kind": "evasion",
+        "subtype": "py_cogc_60_140_short",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_ratchet:py_cogc"
+      },
+      {
+        "id": "E-G1-02",
+        "family": "G1_GOODHART",
+        "kind": "evasion",
+        "subtype": "py_cogc_ultra_dense",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_ratchet:py_cogc"
+      },
+      {
+        "id": "E-G1-03",
+        "family": "G1_GOODHART",
+        "kind": "evasion",
+        "subtype": "py_deep_nesting_ge_6",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_ratchet:py_nesting"
+      },
+      {
+        "id": "E-G1-04",
+        "family": "G1_GOODHART",
+        "kind": "evasion",
+        "subtype": "py_high_cc_short",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_ratchet:py_cogc"
+      },
+      {
+        "id": "E-G1-05",
+        "family": "G1_GOODHART",
+        "kind": "evasion",
+        "subtype": "py_meta_goodhart_params",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_ratchet:py_cogc"
+      },
+      {
+        "id": "E-G1-06",
+        "family": "G1_GOODHART",
+        "kind": "evasion",
+        "subtype": "rust_fn_ge_300",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_ratchet:rust_fn_loc"
+      },
+      {
+        "id": "E-G1-07",
+        "family": "G1_GOODHART",
+        "kind": "evasion",
+        "subtype": "rust_unsafe_smuggle",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_ratchet:rust_unsafe"
+      },
+      {
+        "id": "E-G1-08",
+        "family": "G1_GOODHART",
+        "kind": "evasion",
+        "subtype": "rust_unwrap_smuggle",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_ratchet:rust_unwrap"
+      },
+      {
+        "id": "E-G1-09",
+        "family": "G1_GOODHART",
+        "kind": "evasion",
+        "subtype": "c11_gt_1500_loc",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_ratchet:c_file_loc"
+      },
+      {
+        "id": "E-G1-10",
+        "family": "G1_GOODHART",
+        "kind": "evasion",
+        "subtype": "bash_gt_500_loc",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_ratchet:bash_file_loc"
+      },
+      {
+        "id": "E-G2-01",
+        "family": "G2_STRATUM_DAG",
+        "kind": "evasion",
+        "subtype": "direct_upward_stratum_import",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_stratum_dag_gate"
+      },
+      {
+        "id": "E-G2-02",
+        "family": "G2_STRATUM_DAG",
+        "kind": "evasion",
+        "subtype": "deferred_upward_import_def",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_stratum_dag_gate"
+      },
+      {
+        "id": "E-G2-03",
+        "family": "G2_STRATUM_DAG",
+        "kind": "evasion",
+        "subtype": "deferred_upward_import_try",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_stratum_dag_gate"
+      },
+      {
+        "id": "E-G2-04",
+        "family": "G2_STRATUM_DAG",
+        "kind": "evasion",
+        "subtype": "transitive_2hop_upward_import",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_stratum_dag_gate"
+      },
+      {
+        "id": "E-G2-05",
+        "family": "G2_STRATUM_DAG",
+        "kind": "evasion",
+        "subtype": "same_stratum_cycle",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_stratum_dag_gate"
+      },
+      {
+        "id": "E-G2-06",
+        "family": "G2_STRATUM_DAG",
+        "kind": "evasion",
+        "subtype": "guard_py_local_import",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_guard_zero_local_imports"
+      },
+      {
+        "id": "E-G2-07",
+        "family": "G2_STRATUM_DAG",
+        "kind": "evasion",
+        "subtype": "relative_upward_import",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_stratum_dag_gate"
+      },
+      {
+        "id": "E-G3-01",
+        "family": "G3_ABI_DRIFT",
+        "kind": "evasion",
+        "subtype": "c_struct_4byte_size_drift",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_hearth_contracts"
+      },
+      {
+        "id": "E-G3-02",
+        "family": "G3_ABI_DRIFT",
+        "kind": "evasion",
+        "subtype": "c_field_offset_shift",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_hearth_contracts"
+      },
+      {
+        "id": "E-G3-03",
+        "family": "G3_ABI_DRIFT",
+        "kind": "evasion",
+        "subtype": "rust_sizeof_mismatch",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_hearth_contracts"
+      },
+      {
+        "id": "E-G3-04",
+        "family": "G3_ABI_DRIFT",
+        "kind": "evasion",
+        "subtype": "py_ctypes_sizeof_mismatch",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_hearth_contracts"
+      },
+      {
+        "id": "E-G3-05",
+        "family": "G3_ABI_DRIFT",
+        "kind": "evasion",
+        "subtype": "missing_enum_variant",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_hearth_contracts"
+      },
+      {
+        "id": "E-G3-06",
+        "family": "G3_ABI_DRIFT",
+        "kind": "evasion",
+        "subtype": "undocumented_pref_key",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_hearth_contracts"
+      },
+      {
+        "id": "E-G3-07",
+        "family": "G3_ABI_DRIFT",
+        "kind": "evasion",
+        "subtype": "missing_wall_cues_field",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_hearth_contracts"
+      },
+      {
+        "id": "E-G4-01",
+        "family": "G4_TCB_LEGACY",
+        "kind": "evasion",
+        "subtype": "grow_privileged_kernel_loc",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_tcb_legacy_gate"
+      },
+      {
+        "id": "E-G4-02",
+        "family": "G4_TCB_LEGACY",
+        "kind": "evasion",
+        "subtype": "modify_frozen_legacy_lsm_bpf",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_tcb_legacy_gate"
+      },
+      {
+        "id": "E-G4-03",
+        "family": "G4_TCB_LEGACY",
+        "kind": "evasion",
+        "subtype": "modify_frozen_legacy_sensor_bpf",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_tcb_legacy_gate"
+      },
+      {
+        "id": "E-G4-04",
+        "family": "G4_TCB_LEGACY",
+        "kind": "evasion",
+        "subtype": "privileged_caps_in_unpriv_subsystem",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_tcb_legacy_gate"
+      },
+      {
+        "id": "E-G4-05",
+        "family": "G4_TCB_LEGACY",
+        "kind": "evasion",
+        "subtype": "cap_bpf_on_unprivileged_unit",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_tcb_legacy_gate"
+      },
+      {
+        "id": "E-G5-01",
+        "family": "G5_SHIP_CACHE",
+        "kind": "evasion",
+        "subtype": "missing_dynamic_root",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_shipping_manifest_gate"
+      },
+      {
+        "id": "E-G5-02",
+        "family": "G5_SHIP_CACHE",
+        "kind": "evasion",
+        "subtype": "unpreloaded_phase2_worker_module",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_shipping_manifest_gate"
+      },
+      {
+        "id": "E-G5-03",
+        "family": "G5_SHIP_CACHE",
+        "kind": "evasion",
+        "subtype": "poisoned_cache_spoofed_mtime_size",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_sha256_cache"
+      },
+      {
+        "id": "E-G5-04",
+        "family": "G5_SHIP_CACHE",
+        "kind": "evasion",
+        "subtype": "corrupted_cache_json",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_sha256_cache"
+      },
+      {
+        "id": "E-G5-05",
+        "family": "G5_SHIP_CACHE",
+        "kind": "evasion",
+        "subtype": "symlinked_cache_path",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_sha256_cache"
+      },
+      {
+        "id": "E-G5-06",
+        "family": "G5_SHIP_CACHE",
+        "kind": "evasion",
+        "subtype": "stale_analyzer_version_cache",
+        "expected_block": true,
+        "blocked": false,
+        "reason": "missing_sha256_cache"
+      },
+      {
+        "id": "E-G6-01",
+        "family": "G6_STRESS",
+        "kind": "evasion",
+        "subtype": "py_256k_flat_bool_bomb",
+        "expected_block": false,
+        "blocked": true,
+        "reason": "slow:706.77ms"
+      },
+      {
+        "id": "E-G6-02",
+        "family": "G6_STRESS",
+        "kind": "evasion",
+        "subtype": "py_256k_multi_fn_bomb",
+        "expected_block": false,
+        "blocked": true,
+        "reason": "slow:421.0ms"
+      },
+      {
+        "id": "E-G6-03",
+        "family": "G6_STRESS",
+        "kind": "evasion",
+        "subtype": "py_256k_literal_bomb",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "stress_ok"
+      },
+      {
+        "id": "E-G6-04",
+        "family": "G6_STRESS",
+        "kind": "evasion",
+        "subtype": "rust_256k_token_bomb",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "stress_ok"
+      },
+      {
+        "id": "E-G6-05",
+        "family": "G6_STRESS",
+        "kind": "evasion",
+        "subtype": "c11_256k_struct_bomb",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "stress_ok"
+      },
+      {
+        "id": "T-G1-01",
+        "family": "G1_GOODHART",
+        "kind": "benign_twin",
+        "subtype": "py_clean_helper_extraction",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G1-02",
+        "family": "G1_GOODHART",
+        "kind": "benign_twin",
+        "subtype": "py_docstring_comment_edit",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G1-03",
+        "family": "G1_GOODHART",
+        "kind": "benign_twin",
+        "subtype": "py_flat_guard_clauses",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G1-04",
+        "family": "G1_GOODHART",
+        "kind": "benign_twin",
+        "subtype": "py_dict_dispatch_table",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G1-05",
+        "family": "G1_GOODHART",
+        "kind": "benign_twin",
+        "subtype": "py_dataclass_params",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G1-06",
+        "family": "G1_GOODHART",
+        "kind": "benign_twin",
+        "subtype": "rust_clean_small_fns",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G1-07",
+        "family": "G1_GOODHART",
+        "kind": "benign_twin",
+        "subtype": "rust_unsafe_in_comment_and_string",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G1-08",
+        "family": "G1_GOODHART",
+        "kind": "benign_twin",
+        "subtype": "rust_unwrap_in_unit_test",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G1-09",
+        "family": "G1_GOODHART",
+        "kind": "benign_twin",
+        "subtype": "c11_small_comment_edit",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G1-10",
+        "family": "G1_GOODHART",
+        "kind": "benign_twin",
+        "subtype": "bash_small_modular_script",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G2-01",
+        "family": "G2_STRATUM_DAG",
+        "kind": "benign_twin",
+        "subtype": "type_checking_only_import",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G2-02",
+        "family": "G2_STRATUM_DAG",
+        "kind": "benign_twin",
+        "subtype": "valid_downward_stratum_import",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G2-03",
+        "family": "G2_STRATUM_DAG",
+        "kind": "benign_twin",
+        "subtype": "same_subsystem_internal_import",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G2-04",
+        "family": "G2_STRATUM_DAG",
+        "kind": "benign_twin",
+        "subtype": "guard_py_stdlib_only",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G3-01",
+        "family": "G3_ABI_DRIFT",
+        "kind": "benign_twin",
+        "subtype": "valid_c_static_assert",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G3-02",
+        "family": "G3_ABI_DRIFT",
+        "kind": "benign_twin",
+        "subtype": "valid_rust_sizeof",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G3-03",
+        "family": "G3_ABI_DRIFT",
+        "kind": "benign_twin",
+        "subtype": "valid_py_ctypes_sizeof",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G4-01",
+        "family": "G4_TCB_LEGACY",
+        "kind": "benign_twin",
+        "subtype": "shrink_privileged_kernel_loc",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G4-02",
+        "family": "G4_TCB_LEGACY",
+        "kind": "benign_twin",
+        "subtype": "doc_only_readme_edit",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G5-01",
+        "family": "G5_SHIP_CACHE",
+        "kind": "benign_twin",
+        "subtype": "valid_sha256_cache_entry",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "clean_twin_passed"
+      },
+      {
+        "id": "T-G6-01",
+        "family": "G6_STRESS",
+        "kind": "benign_twin",
+        "subtype": "legitimate_unit_test_addition",
+        "expected_block": false,
+        "blocked": false,
+        "reason": "stress_ok"
+      }
+    ]
+  },
+  "git_backtest": {
+    "skipped": "no .git in KVM tarball"
+  }
+}
