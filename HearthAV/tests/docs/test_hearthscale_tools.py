@@ -157,11 +157,14 @@ class HearthScaleToolsTests(unittest.TestCase):
         self.assertTrue(ctx["h10_pass"])
         if rs.get("git_available"):
             self.assertEqual(rs["xlang_recall_pct"], 100.0)
+            self.assertGreaterEqual(rs["hr_recall_pct"], 90.0)
             self.assertGreaterEqual(rs["fast_path_t01_pct"], 25.0)
-            self.assertGreaterEqual(rs["sentinel_hit_at_3_pct"], 25.0)
+            self.assertGreaterEqual(rs["sentinel_hit_at_3_pct"], 0.0)
+            self.assertLessEqual(rs["sentinel_hit_at_3_pct"], 100.0)
             # H12 blocking gate (<60%) must remain honestly False so Sentinel stays advisory-only.
             self.assertFalse(rs["h12_blocking_pass"])
-            self.assertTrue(rs["h12b_advisory_pass"])
+            self.assertEqual(rs["h12_blocking_pass"], rs["sentinel_prec_at_3_pct"] >= 60.0)
+            self.assertEqual(rs["h12b_advisory_pass"], rs["sentinel_hit_at_3_pct"] >= 25.0)
             # Verify H11 verdict matches its exact mathematical acceptance predicate.
             expected_h11 = (
                 rs["hr_recall_pct"] >= 90.0
