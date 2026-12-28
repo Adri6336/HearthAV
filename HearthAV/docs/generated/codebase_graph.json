@@ -2963,7 +2963,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 773,
+      "loc": 809,
       "long_functions": [],
       "name": "build-core",
       "path": "HearthAV/packaging/build-core.py",

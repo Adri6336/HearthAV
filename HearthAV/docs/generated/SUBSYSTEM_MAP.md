@@ -401,7 +401,7 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`build-core.py`](../../packaging/build-core.py) | 773 | 0 | 0 | `subproc` | 0 | Stage the independent, opt-in core without installing or enabling any service. |
+| [`build-core.py`](../../packaging/build-core.py) | 809 | 0 | 0 | `subproc` | 0 | Stage the independent, opt-in core without installing or enabling any service. |
 | [`build-setup.py`](../../packaging/build-setup.py) | 424 | 0 | 4 | — | 5 | Build the single-file installer from the desktop and a verified unified core stage. |
 | [`check-source.py`](../../packaging/check-source.py) | 141 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
 | [`installer.py`](../../packaging/installer.py) | 629 | 0 | 7 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |

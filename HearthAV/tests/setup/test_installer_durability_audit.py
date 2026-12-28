@@ -883,6 +883,83 @@ refresh_priv_ticket
             deps.unlink()
             real_deps.rename(deps)
 
+    # ── install5.log: Cargo 1.100+ Layout v2 (build-dir-new-layout) Hard Links ─
+    def test_14_build_core_copy_regular_nofollow_cargo_layout_v2(self) -> None:
+        bc = _load_build_core()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rel = root / "release"
+            rel_build_unit = rel / "build" / "hearthd" / "0123456789abcdef" / "out"
+            top_build_unit = root / "build" / "hearth-ctl" / "deadbeefcafebabe" / "out"
+            out = root / "stage"
+            for d in (rel, rel / "build", rel / "build" / "hearthd", rel_build_unit.parent, rel_build_unit,
+                      root / "build", root / "build" / "hearth-ctl", top_build_unit.parent, top_build_unit, out):
+                d.mkdir(parents=True, mode=0o755, exist_ok=True)
+                os.chmod(d, 0o755)
+
+            # 1. Accept 2-link hardlink release/hearthd <-> release/build/hearthd/<hash>/out/hearthd.
+            b_hd = rel_build_unit / "hearthd"
+            b_hd.write_bytes(b"\x7fELFhdaemon-v2")
+            b_hd.chmod(0o755)
+            hd = rel / "hearthd"
+            os.link(b_hd, hd)
+            bc._copy_regular_nofollow(hd, out / "hearthd")
+            self.assertEqual((out / "hearthd").read_bytes(), b"\x7fELFhdaemon-v2")
+
+            # 2. Accept 2-link hardlink release/hearth-ctl <-> build/hearth-ctl/<hash>/out/hearth-ctl.
+            b_ctl = top_build_unit / "hearth-ctl"
+            b_ctl.write_bytes(b"\x7fELFctl-v2")
+            b_ctl.chmod(0o755)
+            ctl = rel / "hearth-ctl"
+            os.link(b_ctl, ctl)
+            bc._copy_regular_nofollow(ctl, out / "hearth-ctl")
+            self.assertEqual((out / "hearth-ctl").read_bytes(), b"\x7fELFctl-v2")
+
+            # 3. Reject st_nlink == 3 (release/build/... + external hardlink) with diagnostic metadata.
+            extra = root / "extra-v2"
+            os.link(hd, extra)
+            with self.assertRaises(PermissionError) as ctx:
+                bc._copy_regular_nofollow(hd, out / "bad-nlink3")
+            err_msg = str(ctx.exception)
+            self.assertIn("mode=", err_msg)
+            self.assertIn("uid=", err_msg)
+            self.assertIn("nlink=3", err_msg)
+            extra.unlink()
+
+            # 4. Reject wrong filename inside release/build/.../out/other_bin.
+            wrong_out = rel_build_unit / "other_bin"
+            wrong_out.write_bytes(b"\x7fELFwrong")
+            wrong_out.chmod(0o755)
+            wrong_bin = rel / "wrongname"
+            os.link(wrong_out, wrong_bin)
+            with self.assertRaises(PermissionError):
+                bc._copy_regular_nofollow(wrong_bin, out / "bad-wrongname")
+
+            # 5. Reject symlinked release/build/ directory and symlinked nested unit directory.
+            real_unit = rel_build_unit.parent
+            sym_unit_bak = root / "unit-bak"
+            real_unit.rename(sym_unit_bak)
+            real_unit.symlink_to(sym_unit_bak)
+            with self.assertRaises(PermissionError):
+                bc._copy_regular_nofollow(hd, out / "bad-symunit")
+            real_unit.unlink()
+            sym_unit_bak.rename(real_unit)
+
+            real_build = rel / "build"
+            sym_build_bak = root / "build-bak"
+            real_build.rename(sym_build_bak)
+            real_build.symlink_to(sym_build_bak)
+            with self.assertRaises(PermissionError):
+                bc._copy_regular_nofollow(hd, out / "bad-symbuild")
+            real_build.unlink()
+            sym_build_bak.rename(real_build)
+
+            # 6. Reject group-writable 0o775 intermediate directory inside release/build/.
+            os.chmod(rel / "build" / "hearthd", 0o775)
+            with self.assertRaises(PermissionError):
+                bc._copy_regular_nofollow(hd, out / "bad-gwdir")
+            os.chmod(rel / "build" / "hearthd", 0o755)
+
 
 if __name__ == "__main__":
     unittest.main()

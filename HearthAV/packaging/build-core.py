@@ -466,43 +466,75 @@ def _verified_cargo_cache(raw_path):
         os.close(fd)
 
 
-def _is_cargo_deps_hardlink(src_path, st):
-    """True only when a 2-link release binary matches its own Cargo deps/<crate>-<hex> sibling."""
-    if st.st_nlink != 2:
-        return False
-    uid = os.getuid()
-    deps_dir = src_path.parent / "deps"
+def _find_matching_hardlink_in_tree(root_dir, st, uid, name_pattern, *, max_depth, max_entries=16384):
+    """Bounded, non-symlink tree walk matching a verified same-inode sibling hard link."""
     try:
-        deps_st = os.lstat(deps_dir)
+        root_st = os.lstat(root_dir)
     except OSError:
         return False
     if (
-        _stat.S_ISLNK(deps_st.st_mode)
-        or not _stat.S_ISDIR(deps_st.st_mode)
-        or deps_st.st_uid != uid
-        or (deps_st.st_mode & 0o022) != 0
+        _stat.S_ISLNK(root_st.st_mode)
+        or not _stat.S_ISDIR(root_st.st_mode)
+        or root_st.st_uid != uid
+        or (root_st.st_mode & 0o022) != 0
     ):
         return False
-    pattern = re.compile(rf"{re.escape(src_path.name.replace('-', '_'))}-[0-9a-f]+")
-    try:
-        with os.scandir(deps_dir) as entries:
-            for entry in entries:
-                if not pattern.fullmatch(entry.name):
-                    continue
-                try:
-                    sib_st = os.lstat(entry.path)
-                except OSError:
-                    continue
-                if (
-                    not _stat.S_ISLNK(sib_st.st_mode)
-                    and _stat.S_ISREG(sib_st.st_mode)
-                    and sib_st.st_uid == uid
-                    and (sib_st.st_mode & 0o022) == 0
-                    and (sib_st.st_dev, sib_st.st_ino) == (st.st_dev, st.st_ino)
-                ):
-                    return True
-    except OSError:
+    queue = [(root_dir, 0)]
+    seen = 0
+    while queue:
+        cur_dir, depth = queue.pop(0)
+        try:
+            with os.scandir(cur_dir) as entries:
+                for entry in entries:
+                    seen += 1
+                    if seen > max_entries:
+                        return False
+                    try:
+                        ent_st = os.lstat(entry.path)
+                    except OSError:
+                        continue
+                    if _stat.S_ISLNK(ent_st.st_mode):
+                        continue
+                    if _stat.S_ISDIR(ent_st.st_mode):
+                        if (
+                            depth < max_depth
+                            and ent_st.st_uid == uid
+                            and (ent_st.st_mode & 0o022) == 0
+                        ):
+                            queue.append((entry.path, depth + 1))
+                        continue
+                    if (
+                        _stat.S_ISREG(ent_st.st_mode)
+                        and name_pattern.fullmatch(entry.name)
+                        and ent_st.st_uid == uid
+                        and (ent_st.st_mode & 0o022) == 0
+                        and (ent_st.st_dev, ent_st.st_ino) == (st.st_dev, st.st_ino)
+                    ):
+                        return True
+        except OSError:
+            continue
+    return False
+
+
+def _is_cargo_deps_hardlink(src_path, st):
+    """True only when a 2-link release binary matches its Cargo Layout v1 deps/ or v2 build/ sibling."""
+    if st.st_nlink != 2:
         return False
+    uid = os.getuid()
+    crate = src_path.name.replace("-", "_")
+    v1_pattern = re.compile(rf"{re.escape(crate)}-[0-9a-f]+")
+    if _find_matching_hardlink_in_tree(
+        src_path.parent / "deps", st, uid, v1_pattern, max_depth=0
+    ):
+        return True
+    v2_pattern = re.compile(
+        rf"(?:{re.escape(src_path.name)}|{re.escape(crate)})(?:-[0-9a-f]+)?"
+    )
+    for build_root in (src_path.parent / "build", src_path.parent.parent / "build"):
+        if _find_matching_hardlink_in_tree(
+            build_root, st, uid, v2_pattern, max_depth=6
+        ):
+            return True
     return False
 
 
@@ -519,7 +551,10 @@ def _copy_regular_nofollow(src, dst):
             or (st.st_mode & 0o022) != 0
             or not (st.st_nlink == 1 or _is_cargo_deps_hardlink(src_path, st))
         ):
-            raise PermissionError(f"Refused non-regular or symlinked build artifact: {src}")
+            raise PermissionError(
+                f"Refused non-regular or symlinked build artifact: {src} "
+                f"(mode={oct(st.st_mode)}, uid={st.st_uid}, nlink={st.st_nlink})"
+            )
         with os.fdopen(fd, "rb") as src_stream:
             fd = -1
             with open(dst, "wb") as dst_stream:
@@ -740,6 +775,7 @@ def main():
     args = parser.parse_args()
     if not os.getuid() or os.getuid() != os.geteuid() or sys.version_info < (3, 10):
         parser.error("Use an unprivileged build account with Python 3.10 or newer")
+    os.umask(0o022)
     if args.fetch_only:
         fetch_workspace(args.target)
         return
