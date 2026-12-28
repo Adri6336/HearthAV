@@ -88,7 +88,7 @@ def tools_iso(dest, scanner):
     """Use the same offline scanner as the companion on the supplemental data disc."""
     with tempfile.TemporaryDirectory() as work:
         folder = Path(work)
-        for name in (*RUNTIME, "hearth-engine"):
+        for name in (*RUNTIME, "shipping_manifest.json", "hearth-engine"):
             shutil.copy(scanner / name, folder / name)
         for name in ("offline.py", "hearthav-offline-reader"):
             shutil.copy(_source_path(name), folder / name)
@@ -131,6 +131,7 @@ def build(dest, headers=None, core=None, iso=None):
             (scanner / "hearth-engine").chmod(0o755)
             for name in RUNTIME:
                 shutil.copyfile(_source_path(name), scanner / name)
+            shutil.copyfile(_source_path("shipping_manifest.json"), scanner / "shipping_manifest.json")
             shutil.copyfile(BOOT / "premount.py", scanner / "premount.py")
             shutil.copyfile(BOOT / "reference.json", scanner / "reference.json")
 

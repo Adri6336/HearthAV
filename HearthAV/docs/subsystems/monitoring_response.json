@@ -1,0 +1,44 @@
+{
+  "c_files": [],
+  "id": "monitoring_response",
+  "name": "Session Monitoring, Deception, Web & Containment",
+  "privilege": "unprivileged-user",
+  "purpose": "Live filesystem/process/browser monitoring, adaptive anomaly learning, decoy traps, Firefox reputation checks, quarantine vault, and bounded pause/response.",
+  "py_modules": [
+    "adaptive",
+    "behavior",
+    "browser",
+    "deception",
+    "deception_attribution",
+    "deception_decoys",
+    "deception_evidence",
+    "hearth_mesh",
+    "hearth_mesh_bridge",
+    "hearth_mesh_rules",
+    "intake",
+    "intake_policy",
+    "mem_inspector",
+    "mem_inspector_rules",
+    "monitor",
+    "mountpolicy",
+    "preservation",
+    "proc_inspect",
+    "proc_inspect_rules",
+    "proc_inspect_vocab",
+    "response",
+    "resume",
+    "trap_alerts",
+    "vault",
+    "web_reputation"
+  ],
+  "rust_bins": [],
+  "rust_crates": [],
+  "subdirs": [
+    "system/firefox"
+  ],
+  "systemd_units": [
+    "system/hearthav-monitor@.service",
+    "system/hearthav-verify@.service",
+    "system/hearthav-verify@.timer"
+  ]
+}

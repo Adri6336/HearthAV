@@ -1,0 +1,26 @@
+{
+  "c_files": [],
+  "id": "build_release_qa",
+  "name": "Packaging, Release Signing, Installers & VM QA",
+  "privilege": "build-release",
+  "purpose": "Hermetic verification harness, unprivileged Debian/portable/single-file builders, Ed25519/OpenSSL release signing, and VM/QA automation.",
+  "py_modules": [
+    "build-core",
+    "build-setup",
+    "check-source",
+    "installer",
+    "package",
+    "portable",
+    "release-sign"
+  ],
+  "rust_bins": [],
+  "rust_crates": [],
+  "subdirs": [
+    "contracts",
+    "packaging/installer",
+    "tests/qa",
+    "tests/vm",
+    "tools"
+  ],
+  "systemd_units": []
+}

@@ -1,0 +1,24 @@
+{
+  "c_files": [
+    "native/immune/hi_core.c",
+    "native/immune/hi_core.h"
+  ],
+  "id": "hearth_immune",
+  "name": "HearthImmune Active Healing & Persistence",
+  "privilege": "unprivileged-user",
+  "purpose": "Active homeostatic healing, 16-vector Linux persistence monitoring/reversion, pre-write shadow micro-journal, post-heal cross-view verification, and C11 core bindings.",
+  "py_modules": [
+    "hearth_immune",
+    "hearth_immune_ipc",
+    "hearth_immune_ml",
+    "hearth_immune_persist",
+    "hearth_immune_reflex",
+    "hearth_immune_shadow",
+    "hearth_immune_verify",
+    "hi_bindings"
+  ],
+  "rust_bins": [],
+  "rust_crates": [],
+  "subdirs": [],
+  "systemd_units": []
+}

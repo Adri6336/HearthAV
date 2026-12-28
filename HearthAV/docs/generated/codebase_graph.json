@@ -4555,21 +4555,21 @@
       "by_privilege_tier": {
         "build-release": {
           "c_loc": 0,
-          "py_loc": 2859,
+          "py_loc": 2844,
           "rust_loc": 0,
-          "total_loc": 2859
+          "total_loc": 2844
         },
         "privileged-kernel": {
           "c_loc": 9950,
-          "py_loc": 9884,
+          "py_loc": 9927,
           "rust_loc": 127653,
-          "total_loc": 147487
+          "total_loc": 147530
         },
         "service-sandboxed": {
           "c_loc": 4791,
-          "py_loc": 60886,
+          "py_loc": 60900,
           "rust_loc": 0,
-          "total_loc": 65677
+          "total_loc": 65691
         },
         "unprivileged-user": {
           "c_loc": 3201,
@@ -4579,9 +4579,9 @@
         }
       },
       "privileged_kernel_c_loc": 9950,
-      "privileged_kernel_py_loc": 9884,
+      "privileged_kernel_py_loc": 9927,
       "privileged_kernel_rust_loc": 127653,
-      "privileged_kernel_total_loc": 147487
+      "privileged_kernel_total_loc": 147530
     }
   },
   "audit_flows": {
@@ -5402,7 +5402,7 @@
       "pub_fn_total": 2227
     },
     "python_modules": 173,
-    "python_tests": 164,
+    "python_tests": 165,
     "rust_docstrings": {
       "pub_doc": 1310,
       "pub_total": 2328,
@@ -6267,7 +6267,7 @@
         "recovery",
         "scanner"
       ],
-      "loc": 174,
+      "loc": 175,
       "long_functions": [],
       "max_cog_c": 39,
       "max_nesting": 4,
@@ -6297,7 +6297,7 @@
       "high_param_fns": [],
       "imported_by": [],
       "imports": [],
-      "loc": 175,
+      "loc": 176,
       "long_functions": [],
       "max_cog_c": 31,
       "max_nesting": 4,
@@ -6334,7 +6334,7 @@
         "setup_core",
         "setup_desktop"
       ],
-      "loc": 425,
+      "loc": 409,
       "long_functions": [],
       "max_cog_c": 46,
       "max_nesting": 4,
@@ -7642,14 +7642,14 @@
     "guard": {
       "deep_nest_fns": [],
       "ffi_mode": "none",
-      "function_count": 70,
+      "function_count": 71,
       "has_typed_ffi": false,
       "high_cog_fns": [
         {
           "cc": 104,
           "cog_c": 165,
-          "end_line": 1337,
-          "line": 1212,
+          "end_line": 1351,
+          "line": 1226,
           "loc": 126,
           "max_nesting": 4,
           "name": "units"
@@ -7657,8 +7657,8 @@
         {
           "cc": 30,
           "cog_c": 57,
-          "end_line": 1697,
-          "line": 1608,
+          "end_line": 1711,
+          "line": 1622,
           "loc": 90,
           "max_nesting": 5,
           "name": "system_files"
@@ -7666,8 +7666,8 @@
         {
           "cc": 42,
           "cog_c": 55,
-          "end_line": 349,
-          "line": 287,
+          "end_line": 363,
+          "line": 301,
           "loc": 63,
           "max_nesting": 3,
           "name": "verify"
@@ -7675,8 +7675,8 @@
         {
           "cc": 36,
           "cog_c": 52,
-          "end_line": 1896,
-          "line": 1824,
+          "end_line": 1910,
+          "line": 1838,
           "loc": 73,
           "max_nesting": 3,
           "name": "watch"
@@ -7715,7 +7715,7 @@
         "web_reputation"
       ],
       "imports": [],
-      "loc": 1981,
+      "loc": 1995,
       "long_functions": [],
       "max_cog_c": 165,
       "max_nesting": 5,
@@ -7810,8 +7810,8 @@
         "tests/vm/check-admission.py",
         "tests/vm/quarantine.py"
       ],
-      "total_cc": 913,
-      "total_cog_c": 931,
+      "total_cc": 928,
+      "total_cog_c": 956,
       "uses_ctypes": false,
       "uses_subprocess": true
     },
@@ -14388,7 +14388,7 @@
         "guard",
         "scanner"
       ],
-      "loc": 343,
+      "loc": 344,
       "long_functions": [],
       "max_cog_c": 28,
       "max_nesting": 5,
@@ -14413,8 +14413,8 @@
         "tests/setup/test_source_bundle.py",
         "tests/setup/test_v2_installer_lifecycle.py"
       ],
-      "total_cc": 102,
-      "total_cog_c": 108,
+      "total_cc": 98,
+      "total_cog_c": 104,
       "uses_ctypes": true,
       "uses_subprocess": true
     },
@@ -14764,7 +14764,7 @@
     "recovery": {
       "deep_nest_fns": [],
       "ffi_mode": "typed",
-      "function_count": 61,
+      "function_count": 63,
       "has_typed_ffi": true,
       "high_cog_fns": [],
       "high_param_fns": [],
@@ -14775,7 +14775,7 @@
       "imports": [
         "scanner"
       ],
-      "loc": 1138,
+      "loc": 1179,
       "long_functions": [],
       "max_cog_c": 33,
       "max_nesting": 4,
@@ -14803,8 +14803,8 @@
         "tests/setup/test_source_bundle.py",
         "tests/setup/test_v2_installer_lifecycle.py"
       ],
-      "total_cc": 404,
-      "total_cog_c": 354,
+      "total_cc": 421,
+      "total_cog_c": 379,
       "uses_ctypes": true,
       "uses_subprocess": true
     },
@@ -17932,12 +17932,12 @@
         },
         {
           "kind": "deferred",
-          "line": 213,
+          "line": 196,
           "target": "src/setup/setup_desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 237,
+          "line": 221,
           "target": "src/offline_rescue/recovery.py"
         }
       ],
@@ -21091,7 +21091,7 @@
       "references": [
         {
           "kind": "deferred",
-          "line": 646,
+          "line": 687,
           "target": "src/scanning/scanner.py"
         }
       ],
@@ -28205,6 +28205,11 @@
       "references": [],
       "role": "build"
     },
+    "tools/arch/shipping_closure.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "build"
+    },
     "tools/atlas_catalog/__init__.py": {
       "owner": "build_release_qa",
       "references": [],
@@ -28357,91 +28362,111 @@
         {
           "kind": "conditional",
           "line": 22,
+          "target": "tools/arch/__init__.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 22,
+          "target": "tools/arch/shipping_closure.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 23,
           "target": "tools/shipments.py"
         },
         {
           "kind": "conditional",
-          "line": 25,
+          "line": 26,
           "target": "tools/python_graph.py"
         },
         {
           "kind": "conditional",
-          "line": 26,
+          "line": 27,
           "target": "tools/arch/__init__.py"
         },
         {
           "kind": "conditional",
-          "line": 26,
+          "line": 27,
           "target": "tools/arch/cache_store.py"
         },
         {
           "kind": "conditional",
-          "line": 26,
+          "line": 27,
           "target": "tools/arch/cached_graph.py"
         },
         {
           "kind": "conditional",
-          "line": 26,
+          "line": 27,
           "target": "tools/arch/dsm_metrics.py"
         },
         {
           "kind": "conditional",
-          "line": 27,
+          "line": 28,
           "target": "tools/arch/__init__.py"
         },
         {
           "kind": "conditional",
-          "line": 27,
+          "line": 28,
           "target": "tools/arch/extract_c_bpf.py"
         },
         {
           "kind": "conditional",
-          "line": 27,
+          "line": 28,
           "target": "tools/arch/extract_py.py"
         },
         {
           "kind": "conditional",
-          "line": 27,
+          "line": 28,
           "target": "tools/arch/extract_rust.py"
         },
         {
           "kind": "conditional",
-          "line": 28,
+          "line": 29,
           "target": "tools/arch/__init__.py"
         },
         {
           "kind": "conditional",
-          "line": 28,
+          "line": 29,
           "target": "tools/arch/extract_trust.py"
         },
         {
           "kind": "conditional",
-          "line": 28,
+          "line": 29,
           "target": "tools/arch/fitness_gates.py"
         },
         {
           "kind": "conditional",
-          "line": 29,
+          "line": 30,
           "target": "tools/arch/__init__.py"
         },
         {
           "kind": "conditional",
-          "line": 29,
+          "line": 30,
           "target": "tools/arch/manifest_loader.py"
         },
         {
           "kind": "conditional",
-          "line": 29,
+          "line": 30,
           "target": "tools/arch/render_docs.py"
         },
         {
           "kind": "conditional",
-          "line": 30,
+          "line": 31,
+          "target": "tools/arch/__init__.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 31,
+          "target": "tools/arch/shipping_closure.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 32,
           "target": "tools/shipments.py"
         },
         {
           "kind": "deferred",
-          "line": 182,
+          "line": 209,
           "target": "tools/hearth_contracts.py"
         }
       ],
@@ -30967,7 +30992,7 @@
   },
   "schema_version": 1,
   "size_budgets": {
-    "largest_py_module_loc": 1990,
+    "largest_py_module_loc": 1995,
     "largest_rust_file_loc": 2468,
     "legacy_py_function_caps": {
       "hearth_immune.py:handle_signal": 347,
@@ -30990,143 +31015,35 @@
   "subsystems": [
     {
       "c_files": [],
-      "id": "desktop_ux",
-      "name": "Desktop Console, Setup & Audio UX",
-      "privilege": "unprivileged-user",
-      "purpose": "GTK 3 desktop UI, guided graphical installer, desktop alert relay, SteamOS launcher, and notification sound synthesis.",
-      "py_entrypoints": [
-        "hearthav"
-      ],
+      "id": "audit_policy_integrity",
+      "name": "Audit Ledger, MCP Server, Preferences & Guard",
+      "privilege": "service-sandboxed",
+      "purpose": "Hash-chained event journal, typed preferences, reversible safe decisions, read-only/scoped MCP audit server, and independent installation integrity watcher.",
       "py_modules": [
-        "alloy",
-        "desktop",
-        "desktop_appearance",
-        "desktop_authority",
-        "desktop_choices",
-        "desktop_network",
-        "desktop_processes",
-        "desktop_review",
-        "desktop_settings",
-        "desktop_status",
-        "desktop_themes",
-        "desktop_widgets",
-        "gate_eligibility",
-        "installer_tui",
-        "installer_tui_compositor",
-        "installer_tui_luna",
-        "installer_tui_session",
-        "installer_tui_term",
-        "installer_tui_wm",
-        "notify",
-        "offline_ui",
-        "setup_apt",
-        "setup_bootloader",
-        "setup_core",
-        "setup_deb",
-        "setup_desktop",
-        "setup_plan",
-        "setup_platform",
-        "setup_rollback",
-        "setup_selfprotect",
-        "setup_ui",
-        "steam",
-        "voices"
+        "alert_rules",
+        "audit",
+        "audit_mcp",
+        "audit_records",
+        "authority_gate",
+        "core_alerts",
+        "decisions",
+        "events",
+        "generation",
+        "guard",
+        "investigation",
+        "ledger",
+        "preferences",
+        "preferences_store",
+        "self_identity",
+        "ssh_sk_migrate"
       ],
       "rust_bins": [],
       "rust_crates": [],
       "subdirs": [
-        "system/sound_design",
-        "system/theme_design"
+        "docs/example-report"
       ],
       "systemd_units": [
-        "system/hearthav-notify.service"
-      ]
-    },
-    {
-      "c_files": [
-        "native/scanner/engine.c"
-      ],
-      "id": "scanning_engines",
-      "name": "Static Scanning Engines (HearthProbe, ClamAV & ML)",
-      "privilege": "unprivileged-user",
-      "purpose": "Multi-stage static threat inspection (HearthProbe-Py v4 stages 0-4B, ClamAV C11 engine, FreshClam status, and Rust scan worker).",
-      "py_modules": [
-        "freshclam_status",
-        "hearthprobe",
-        "hearthprobe_acg",
-        "hearthprobe_acg_rules",
-        "hearthprobe_archive_formats",
-        "hearthprobe_binary",
-        "hearthprobe_binary_bytecode",
-        "hearthprobe_binary_cpu",
-        "hearthprobe_binary_defs",
-        "hearthprobe_binary_elf",
-        "hearthprobe_container_common",
-        "hearthprobe_containers",
-        "hearthprobe_deep",
-        "hearthprobe_deep_rules",
-        "hearthprobe_deep_stream",
-        "hearthprobe_deobf_codecs",
-        "hearthprobe_deobfuscate",
-        "hearthprobe_explain",
-        "hearthprobe_ml",
-        "hearthprobe_polyglot",
-        "inspection",
-        "scan_files",
-        "scan_preflight",
-        "scanner"
-      ],
-      "rust_bins": [
-        "hearth-scan-worker"
-      ],
-      "rust_crates": [
-        "hearth-probe"
-      ],
-      "subdirs": [],
-      "systemd_units": []
-    },
-    {
-      "c_files": [],
-      "id": "monitoring_response",
-      "name": "Session Monitoring, Deception, Web & Containment",
-      "privilege": "unprivileged-user",
-      "purpose": "Live filesystem/process/browser monitoring, adaptive anomaly learning, decoy traps, Firefox reputation checks, quarantine vault, and bounded pause/response.",
-      "py_modules": [
-        "adaptive",
-        "behavior",
-        "browser",
-        "deception",
-        "deception_attribution",
-        "deception_decoys",
-        "deception_evidence",
-        "hearth_mesh",
-        "hearth_mesh_bridge",
-        "hearth_mesh_rules",
-        "intake",
-        "intake_policy",
-        "mem_inspector",
-        "mem_inspector_rules",
-        "monitor",
-        "mountpolicy",
-        "preservation",
-        "proc_inspect",
-        "proc_inspect_rules",
-        "proc_inspect_vocab",
-        "response",
-        "resume",
-        "trap_alerts",
-        "vault",
-        "web_reputation"
-      ],
-      "rust_bins": [],
-      "rust_crates": [],
-      "subdirs": [
-        "system/firefox"
-      ],
-      "systemd_units": [
-        "system/hearthav-monitor@.service",
-        "system/hearthav-verify@.service",
-        "system/hearthav-verify@.timer"
+        "system/hearthav-guard.service"
       ]
     },
     {
@@ -31197,6 +31114,86 @@
       ]
     },
     {
+      "c_files": [],
+      "id": "build_release_qa",
+      "name": "Packaging, Release Signing, Installers & VM QA",
+      "privilege": "build-release",
+      "purpose": "Hermetic verification harness, unprivileged Debian/portable/single-file builders, Ed25519/OpenSSL release signing, and VM/QA automation.",
+      "py_modules": [
+        "build-core",
+        "build-setup",
+        "check-source",
+        "installer",
+        "package",
+        "portable",
+        "release-sign"
+      ],
+      "rust_bins": [],
+      "rust_crates": [],
+      "subdirs": [
+        "contracts",
+        "packaging/installer",
+        "tests/qa",
+        "tests/vm",
+        "tools"
+      ],
+      "systemd_units": []
+    },
+    {
+      "c_files": [],
+      "id": "desktop_ux",
+      "name": "Desktop Console, Setup & Audio UX",
+      "privilege": "unprivileged-user",
+      "purpose": "GTK 3 desktop UI, guided graphical installer, desktop alert relay, SteamOS launcher, and notification sound synthesis.",
+      "py_entrypoints": [
+        "hearthav"
+      ],
+      "py_modules": [
+        "alloy",
+        "desktop",
+        "desktop_appearance",
+        "desktop_authority",
+        "desktop_choices",
+        "desktop_network",
+        "desktop_processes",
+        "desktop_review",
+        "desktop_settings",
+        "desktop_status",
+        "desktop_themes",
+        "desktop_widgets",
+        "gate_eligibility",
+        "installer_tui",
+        "installer_tui_compositor",
+        "installer_tui_luna",
+        "installer_tui_session",
+        "installer_tui_term",
+        "installer_tui_wm",
+        "notify",
+        "offline_ui",
+        "setup_apt",
+        "setup_bootloader",
+        "setup_core",
+        "setup_deb",
+        "setup_desktop",
+        "setup_plan",
+        "setup_platform",
+        "setup_rollback",
+        "setup_selfprotect",
+        "setup_ui",
+        "steam",
+        "voices"
+      ],
+      "rust_bins": [],
+      "rust_crates": [],
+      "subdirs": [
+        "system/sound_design",
+        "system/theme_design"
+      ],
+      "systemd_units": [
+        "system/hearthav-notify.service"
+      ]
+    },
+    {
       "c_files": [
         "native/immune/hi_core.c",
         "native/immune/hi_core.h"
@@ -31221,37 +31218,165 @@
       "systemd_units": []
     },
     {
-      "c_files": [],
-      "id": "audit_policy_integrity",
-      "name": "Audit Ledger, MCP Server, Preferences & Guard",
-      "privilege": "service-sandboxed",
-      "purpose": "Hash-chained event journal, typed preferences, reversible safe decisions, read-only/scoped MCP audit server, and independent installation integrity watcher.",
+      "c_files": [
+        "native/shield/shield.c"
+      ],
+      "id": "legacy_kernel_confinement",
+      "name": "Legacy Shield, LSM Gate, AppArmor & Sandbox",
+      "privilege": "privileged-kernel",
+      "purpose": "Legacy C/eBPF execution and Downloads LSM gates, sensor v1, AppArmor session confinement, seccomp job sandbox, and voluntary CPython input restriction.",
+      "py_entrypoints": [
+        "confinement/apparmor/hearthav-session"
+      ],
       "py_modules": [
-        "alert_rules",
-        "audit",
-        "audit_mcp",
-        "audit_records",
-        "authority_gate",
-        "core_alerts",
-        "decisions",
-        "events",
-        "generation",
-        "guard",
-        "investigation",
-        "ledger",
-        "preferences",
-        "preferences_store",
-        "self_identity",
-        "ssh_sk_migrate"
+        "script_guest"
       ],
       "rust_bins": [],
       "rust_crates": [],
       "subdirs": [
-        "docs/example-report"
+        "confinement/apparmor",
+        "confinement/exec-gate",
+        "confinement/lsm",
+        "confinement/python-policy",
+        "confinement/sandbox",
+        "confinement/sensor"
       ],
       "systemd_units": [
-        "system/hearthav-guard.service"
+        "confinement/exec-gate/hearthav-exec-gate.service",
+        "system/hearthav-input@.service",
+        "system/hearthav-job@.service",
+        "system/hearthav-lsm@.service",
+        "system/hearthav-protect@.service",
+        "system/hearthav-sensor@.service",
+        "system/hearthav-shield@.service"
       ]
+    },
+    {
+      "c_files": [],
+      "id": "monitoring_response",
+      "name": "Session Monitoring, Deception, Web & Containment",
+      "privilege": "unprivileged-user",
+      "purpose": "Live filesystem/process/browser monitoring, adaptive anomaly learning, decoy traps, Firefox reputation checks, quarantine vault, and bounded pause/response.",
+      "py_modules": [
+        "adaptive",
+        "behavior",
+        "browser",
+        "deception",
+        "deception_attribution",
+        "deception_decoys",
+        "deception_evidence",
+        "hearth_mesh",
+        "hearth_mesh_bridge",
+        "hearth_mesh_rules",
+        "intake",
+        "intake_policy",
+        "mem_inspector",
+        "mem_inspector_rules",
+        "monitor",
+        "mountpolicy",
+        "preservation",
+        "proc_inspect",
+        "proc_inspect_rules",
+        "proc_inspect_vocab",
+        "response",
+        "resume",
+        "trap_alerts",
+        "vault",
+        "web_reputation"
+      ],
+      "rust_bins": [],
+      "rust_crates": [],
+      "subdirs": [
+        "system/firefox"
+      ],
+      "systemd_units": [
+        "system/hearthav-monitor@.service",
+        "system/hearthav-verify@.service",
+        "system/hearthav-verify@.timer"
+      ]
+    },
+    {
+      "c_files": [
+        "native/offline/offline-reader.c"
+      ],
+      "id": "offline_boot_rescue",
+      "name": "Offline Startup, Cross-View Forensics & Rescue Live",
+      "privilege": "privileged-kernel",
+      "purpose": "Pre-mount ext4 offline scanning, HearthRescue v2 read-only ext4/btrfs/xfs Forensic-First / ClamAV-Last pipeline, live-to-offline cross-view forensics, tri-domain thermal/battery governor (H10b), TPM/UKI attestation, rawfs reader, compact Debian Live Rescue image builder/UI and verified multipart distribution (boot_rescue/rescue/parts.py).",
+      "py_modules": [
+        "build-offline",
+        "build-rescue",
+        "crossview_snap",
+        "offline",
+        "offline_report",
+        "recovery",
+        "rescue_iso",
+        "rescue_pipeline",
+        "rescue_power_therm",
+        "rescue_provenance",
+        "tpm2_lsk"
+      ],
+      "rust_bins": [
+        "hearthboot-guardian"
+      ],
+      "rust_crates": [
+        "hearth-crossview",
+        "hearth-kernel-forensics",
+        "hearth-provenance",
+        "hearth-rawfs",
+        "hearth-tpm-attest"
+      ],
+      "subdirs": [
+        "boot_rescue/offline_boot",
+        "boot_rescue/rescue"
+      ],
+      "systemd_units": [
+        "boot_rescue/offline_boot/hearthav-offline.service",
+        "boot_rescue/rescue/hearth-rescue.service"
+      ]
+    },
+    {
+      "c_files": [
+        "native/scanner/engine.c"
+      ],
+      "id": "scanning_engines",
+      "name": "Static Scanning Engines (HearthProbe, ClamAV & ML)",
+      "privilege": "unprivileged-user",
+      "purpose": "Multi-stage static threat inspection (HearthProbe-Py v4 stages 0-4B, ClamAV C11 engine, FreshClam status, and Rust scan worker).",
+      "py_modules": [
+        "freshclam_status",
+        "hearthprobe",
+        "hearthprobe_acg",
+        "hearthprobe_acg_rules",
+        "hearthprobe_archive_formats",
+        "hearthprobe_binary",
+        "hearthprobe_binary_bytecode",
+        "hearthprobe_binary_cpu",
+        "hearthprobe_binary_defs",
+        "hearthprobe_binary_elf",
+        "hearthprobe_container_common",
+        "hearthprobe_containers",
+        "hearthprobe_deep",
+        "hearthprobe_deep_rules",
+        "hearthprobe_deep_stream",
+        "hearthprobe_deobf_codecs",
+        "hearthprobe_deobfuscate",
+        "hearthprobe_explain",
+        "hearthprobe_ml",
+        "hearthprobe_polyglot",
+        "inspection",
+        "scan_files",
+        "scan_preflight",
+        "scanner"
+      ],
+      "rust_bins": [
+        "hearth-scan-worker"
+      ],
+      "rust_crates": [
+        "hearth-probe"
+      ],
+      "subdirs": [],
+      "systemd_units": []
     },
     {
       "c_files": [],
@@ -31304,106 +31429,6 @@
         "system/hearth-managed-recovery.target",
         "system/hearth-managed.service"
       ]
-    },
-    {
-      "c_files": [
-        "native/shield/shield.c"
-      ],
-      "id": "legacy_kernel_confinement",
-      "name": "Legacy Shield, LSM Gate, AppArmor & Sandbox",
-      "privilege": "privileged-kernel",
-      "purpose": "Legacy C/eBPF execution and Downloads LSM gates, sensor v1, AppArmor session confinement, seccomp job sandbox, and voluntary CPython input restriction.",
-      "py_entrypoints": [
-        "confinement/apparmor/hearthav-session"
-      ],
-      "py_modules": [
-        "script_guest"
-      ],
-      "rust_bins": [],
-      "rust_crates": [],
-      "subdirs": [
-        "confinement/apparmor",
-        "confinement/exec-gate",
-        "confinement/lsm",
-        "confinement/python-policy",
-        "confinement/sandbox",
-        "confinement/sensor"
-      ],
-      "systemd_units": [
-        "confinement/exec-gate/hearthav-exec-gate.service",
-        "system/hearthav-input@.service",
-        "system/hearthav-job@.service",
-        "system/hearthav-lsm@.service",
-        "system/hearthav-protect@.service",
-        "system/hearthav-sensor@.service",
-        "system/hearthav-shield@.service"
-      ]
-    },
-    {
-      "c_files": [
-        "native/offline/offline-reader.c"
-      ],
-      "id": "offline_boot_rescue",
-      "name": "Offline Startup, Cross-View Forensics & Rescue Live",
-      "privilege": "privileged-kernel",
-      "purpose": "Pre-mount ext4 offline scanning, HearthRescue v2 read-only ext4/btrfs/xfs Forensic-First / ClamAV-Last pipeline, live-to-offline cross-view forensics, tri-domain thermal/battery governor (H10b), TPM/UKI attestation, rawfs reader, compact Debian Live Rescue image builder/UI and verified multipart distribution (boot_rescue/rescue/parts.py).",
-      "py_modules": [
-        "build-offline",
-        "build-rescue",
-        "crossview_snap",
-        "offline",
-        "offline_report",
-        "recovery",
-        "rescue_iso",
-        "rescue_pipeline",
-        "rescue_power_therm",
-        "rescue_provenance",
-        "tpm2_lsk"
-      ],
-      "rust_bins": [
-        "hearthboot-guardian"
-      ],
-      "rust_crates": [
-        "hearth-crossview",
-        "hearth-kernel-forensics",
-        "hearth-provenance",
-        "hearth-rawfs",
-        "hearth-tpm-attest"
-      ],
-      "subdirs": [
-        "boot_rescue/offline_boot",
-        "boot_rescue/rescue"
-      ],
-      "systemd_units": [
-        "boot_rescue/offline_boot/hearthav-offline.service",
-        "boot_rescue/rescue/hearth-rescue.service"
-      ]
-    },
-    {
-      "c_files": [],
-      "id": "build_release_qa",
-      "name": "Packaging, Release Signing, Installers & VM QA",
-      "privilege": "build-release",
-      "purpose": "Hermetic verification harness, unprivileged Debian/portable/single-file builders, Ed25519/OpenSSL release signing, and VM/QA automation.",
-      "py_modules": [
-        "build-core",
-        "build-setup",
-        "check-source",
-        "installer",
-        "package",
-        "portable",
-        "release-sign"
-      ],
-      "rust_bins": [],
-      "rust_crates": [],
-      "subdirs": [
-        "contracts",
-        "packaging/installer",
-        "tests/qa",
-        "tests/vm",
-        "tools"
-      ],
-      "systemd_units": []
     }
   ],
   "trust_boundaries": {

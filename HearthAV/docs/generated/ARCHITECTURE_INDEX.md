@@ -24,7 +24,7 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **173** (150,072 LOC) / **164** test suites |
+| Root Python Modules (non-test / test) | **173** (150,114 LOC) / **165** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (156,275 LOC across 222 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **116** `SEC(...)` hooks / **464** ABI static asserts |
@@ -42,22 +42,22 @@ When orienting in this repository, follow this strict authority order:
 | Python Complexity (`CogC > 50` / nest `>= 6` / params `> 7` / orphans) | **284** / **60** / **112** / **2** |
 | Rust Hygiene (`fn >= 300` / `unsafe` tokens / non-test `.unwrap(`) | **42** / **165** / **249** |
 | C11/eBPF & Shell LOC (`C/H` total / `> 2500` / `.sh` total / largest `.sh`) | **23,931** / **2** / **6,412** / **719** |
-| Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,884** / **127,653** / **9,950** / **147,487** |
+| Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,927** / **127,653** / **9,950** / **147,530** |
 
 ## 3. Subsystem Context Graph
 
 ```mermaid
 flowchart LR
-    desktop_ux["Desktop Console, Setup & Audio UX<br/>[unprivileged-user]"]
-    scanning_engines["Static Scanning Engines (HearthProbe, ClamAV & ML)<br/>[unprivileged-user]"]
-    monitoring_response["Session Monitoring, Deception, Web & Containment<br/>[unprivileged-user]"]
-    bash_inspector["HearthShell Bash Clipboard Inspector<br/>[service-sandboxed]"]
-    hearth_immune["HearthImmune Active Healing & Persistence<br/>[unprivileged-user]"]
     audit_policy_integrity["Audit Ledger, MCP Server, Preferences & Guard<br/>[service-sandboxed]"]
-    unified_core_bpf["Unified Rust & eBPF Defense Core<br/>[privileged-kernel]"]
-    legacy_kernel_confinement["Legacy Shield, LSM Gate, AppArmor & Sandbox<br/>[privileged-kernel]"]
-    offline_boot_rescue["Offline Startup, Cross-View Forensics & Rescue Live<br/>[privileged-kernel]"]
+    bash_inspector["HearthShell Bash Clipboard Inspector<br/>[service-sandboxed]"]
     build_release_qa["Packaging, Release Signing, Installers & VM QA<br/>[build-release]"]
+    desktop_ux["Desktop Console, Setup & Audio UX<br/>[unprivileged-user]"]
+    hearth_immune["HearthImmune Active Healing & Persistence<br/>[unprivileged-user]"]
+    legacy_kernel_confinement["Legacy Shield, LSM Gate, AppArmor & Sandbox<br/>[privileged-kernel]"]
+    monitoring_response["Session Monitoring, Deception, Web & Containment<br/>[unprivileged-user]"]
+    offline_boot_rescue["Offline Startup, Cross-View Forensics & Rescue Live<br/>[privileged-kernel]"]
+    scanning_engines["Static Scanning Engines (HearthProbe, ClamAV & ML)<br/>[unprivileged-user]"]
+    unified_core_bpf["Unified Rust & eBPF Defense Core<br/>[privileged-kernel]"]
     audit_policy_integrity -->|1 py imports| bash_inspector
     audit_policy_integrity -->|3 py imports| desktop_ux
     audit_policy_integrity -->|1 py imports| hearth_immune
@@ -164,7 +164,7 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 - **Privilege-tier alignment:** Any systemd unit holding Linux capabilities (`PRIVILEGED_CAPS`) must belong to a `privileged-kernel` subsystem.
 - **Shipment closure:** Every shipped Python module's imports are statically verified across `desktop`, `portable`, `setup`, `offline`, and `rescue` editions.
 - **Modularity & size ratchets (`size_budgets` in [`subsystems.json`](../subsystems.json)):**
-  - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,990` LOC)
+  - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,995` LOC)
   - Python functions/methods: `< 300` LOC (**6** grandfathered legacy caps; strictly non-growing ratchet)
   - Rust workspace `.rs` files: `<= 2,500` LOC (**0** over budget; largest: `2,468` LOC)
   - Python module docstrings: **100% required** (`173/173`)
@@ -173,8 +173,8 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 
 | Module | LOC | Subsystem | Longest Functions (>= 300 LOC) |
 | :--- | :---: | :--- | :--- |
+| [`guard.py`](../../src/audit_policy/guard.py) | **1,995** | `audit_policy_integrity` | — |
 | [`monitor.py`](../../src/monitoring/monitor.py) | **1,990** | `monitoring_response` | — |
-| [`guard.py`](../../src/audit_policy/guard.py) | **1,981** | `audit_policy_integrity` | — |
 | [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,979** | `desktop_ux` | — |
 | [`hearth_immune.py`](../../src/immune/hearth_immune.py) | **1,966** | `hearth_immune` | [`handle_signal`](../../src/immune/hearth_immune.py#L999-L1345) (347) |
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | **1,962** | `bash_inspector` | — |

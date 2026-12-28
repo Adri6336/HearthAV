@@ -53,6 +53,7 @@ class Packages(Temporary):
         self.stage = self.root / "installed"
         self.flag = self.source / guard.LSM_FLAG
         shutil.copyfile(_paths.source_path("guard.py"), self.source / "guard.py")
+        shutil.copyfile(_paths.source_path("shipping_manifest.json"), self.source / "shipping_manifest.json")
         shutil.copyfile(ROOT / "packaging/package.py", self.source / "package.py")
 
     def build_inputs(self, optional):
