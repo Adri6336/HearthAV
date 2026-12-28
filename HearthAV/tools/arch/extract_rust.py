@@ -11,6 +11,7 @@ comment/string-safe scanning for:
 """
 from __future__ import annotations
 
+from bisect import bisect_left
 from pathlib import Path
 import os
 import re
@@ -20,7 +21,7 @@ from .cache_store import CacheStore, read_and_hash
 
 _PUB_RE = re.compile(r"^\s*pub(?:\([^)]+\))?\s+(?:async\s+)?(?:fn|struct|enum|trait|type|const)\b")
 _UNSAFE_RE = re.compile(r"\bunsafe\b")
-_UNWRAP_RE = re.compile(r"\.unwrap\s*\(")
+_UNWRAP_RE = re.compile(r"(?:\.unwrap\s*\(|\b(?:Option|Result)::unwrap\s*\(|\.expect\s*\()")
 _FORBID_UNSAFE_RE = re.compile(r"#!?\[\s*forbid\s*\(\s*unsafe_code\s*\)\s*\]")
 _FN_DECL_RE = re.compile(
     r"\b(?:pub(?:\s*\([^)]*\))?\s+)?(?:default\s+)?(?:const\s+)?(?:async\s+)?"
@@ -29,6 +30,7 @@ _FN_DECL_RE = re.compile(
 _CFG_TEST_RE = re.compile(r"#\[\s*cfg\s*\(\s*test\s*\)\s*\]")
 _CONST_STR_RE = re.compile(r'^\s*const (\w+): &str = "([^"]+)";', re.M)
 _LET_JOIN_RE = re.compile(r'^\s*let (\w+) = (\w+\.join\([^\n;]+\));', re.M)
+_CRATE_TESTS_RE = re.compile(r"(?:^|/)core/(?:crates|bins)/[^/]+/tests/")
 
 
 def _match_raw_string(src: str, pos: int, n: int) -> int:
@@ -79,11 +81,12 @@ def _skip_char_literal(src: str, pos: int, n: int) -> int:
     return -1
 
 
-def strip_rust_comments_and_strings(src: str) -> str:
-    """Blank comments and string/char literals in O(n) while preserving newlines & indices."""
+def _strip_rust_with_status(src: str) -> tuple[str, str | None]:
+    """Blank comments and string/char literals in O(n); never erase tail on unclosed ``/*``."""
     n = len(src)
     out: list[str] = []
     i = 0
+    parse_error: str | None = None
     while i < n:
         ch = src[i]
         if ch == "/" and i + 1 < n and src[i + 1] == "/":
@@ -109,8 +112,14 @@ def strip_rust_comments_and_strings(src: str) -> str:
                     if src[j] == "\n":
                         newlines += 1
                     j += 1
-            span = j - i
-            out.append("\n" * newlines + " " * (span - newlines))
+            if depth > 0:
+                # Fail-closed: preserve unclosed tail tokens so prod unsafe/unwrap stay visible.
+                parse_error = "unclosed_block_comment"
+                out.append("  ")
+                out.append(src[i + 2:j])
+            else:
+                span = j - i
+                out.append("\n" * newlines + " " * (span - newlines))
             i = j
             continue
         if ch in ("r", "b"):
@@ -149,7 +158,13 @@ def strip_rust_comments_and_strings(src: str) -> str:
                 continue
         out.append(ch)
         i += 1
-    return "".join(out)
+    return "".join(out), parse_error
+
+
+def strip_rust_comments_and_strings(src: str) -> str:
+    """Blank comments and string/char literals in O(n) while preserving newlines & indices."""
+    code, _err = _strip_rust_with_status(src)
+    return code
 
 
 def _build_brace_map(code: str) -> dict[int, int]:
@@ -164,34 +179,100 @@ def _build_brace_map(code: str) -> dict[int, int]:
     return pairs
 
 
-def _mask_cfg_test_items(code: str, brace_map: dict[int, int] | None = None) -> str:
-    """Blank out items annotated with ``#[cfg(test)]`` while preserving line count."""
+def _mask_cfg_test_with_status(
+    code: str, brace_map: dict[int, int] | None = None,
+) -> tuple[str, str | None]:
+    """Blank items annotated with ``#[cfg(test)]`` in strict O(n); never erase past unclosed ``{``."""
     matches = list(_CFG_TEST_RE.finditer(code))
     if not matches:
-        return code
+        return code, None
     bmap = brace_map if brace_map is not None else _build_brace_map(code)
+    delims = [i for i, ch in enumerate(code) if ch in ("{", ";")]
+    if not delims:
+        return code, None
     chars = list(code)
-    n = len(chars)
+    masked_until = -1
+    parse_error: str | None = None
     for m in matches:
-        idx = m.end()
-        while idx < n:
-            ch = chars[idx]
-            if ch == "{":
-                end = bmap.get(idx, n - 1)
-                for k in range(idx, end + 1):
-                    if chars[k] != "\n":
-                        chars[k] = " "
-                break
-            if ch == ";":
-                break
-            idx += 1
-    return "".join(chars)
+        if m.start() < masked_until:
+            continue
+        pos = bisect_left(delims, m.end())
+        if pos >= len(delims):
+            break
+        d_idx = delims[pos]
+        if d_idx < masked_until:
+            continue
+        if chars[d_idx] != "{":
+            continue
+        end = bmap.get(d_idx)
+        if end is None:
+            # Fail-closed: do NOT blank to EOF on unclosed brace after #[cfg(test)].
+            parse_error = "unclosed_cfg_test_brace"
+            continue
+        for k in range(d_idx, end + 1):
+            if chars[k] != "\n":
+                chars[k] = " "
+        masked_until = end + 1
+    return "".join(chars), parse_error
 
 
-def _is_test_rust_path(rel: str) -> bool:
-    parts = rel.replace("\\", "/").split("/")
-    fname = parts[-1]
-    return fname == "tests.rs" or fname.endswith("_test.rs") or "tests" in parts
+def _mask_cfg_test_items(code: str, brace_map: dict[int, int] | None = None) -> str:
+    """Blank out items annotated with ``#[cfg(test)]`` while preserving line count."""
+    masked, _err = _mask_cfg_test_with_status(code, brace_map=brace_map)
+    return masked
+
+
+def _is_test_rust_path(rel: str, member_rel: str | None = None) -> bool:
+    norm = rel.replace("\\", "/")
+    fname = norm.rsplit("/", 1)[-1]
+    if fname == "tests.rs":
+        return True
+    if member_rel is not None:
+        return member_rel.replace("\\", "/").startswith("tests/")
+    return norm.startswith("tests/") or bool(_CRATE_TESTS_RE.search(norm))
+
+
+def _skip_generic_params(code: str, j: int, limit: int, bmap: dict[int, int]) -> int:
+    """Advance past balanced ``<...>`` generics, jumping over ``const { ... }`` blocks."""
+    angle_depth = 0
+    while j < limit:
+        ch = code[j]
+        if ch == "<":
+            angle_depth += 1
+        elif ch == ">":
+            angle_depth -= 1
+            if angle_depth == 0:
+                return j + 1
+        elif ch == "{" and j in bmap:
+            j = bmap[j] + 1
+            continue
+        elif ch == ";" and angle_depth == 0:
+            return j
+        j += 1
+    return j
+
+
+def _find_fn_body_brace(code: str, start: int, limit: int, bmap: dict[int, int]) -> int:
+    """Find the opening ``{`` of a Rust function body strictly within ``[start, limit)``."""
+    n = len(code)
+    j = start
+    while j < limit and code[j] in " \t\r\n":
+        j += 1
+    if j < limit and code[j] == "<":
+        j = _skip_generic_params(code, j, n, bmap)
+    paren_depth = 0
+    while j < limit:
+        ch = code[j]
+        if ch == "(":
+            paren_depth += 1
+        elif ch == ")":
+            paren_depth = max(0, paren_depth - 1)
+        elif paren_depth == 0 and ch == ";":
+            return -1
+        elif paren_depth == 0 and ch == "{":
+            return j
+        j += 1
+    return -1
 
 
 def _scan_rust_long_functions(
@@ -208,36 +289,16 @@ def _scan_rust_long_functions(
         pos = code.find("\n", pos + 1)
 
     def line_of(offset: int) -> int:
-        lo, hi = 0, len(line_starts) - 1
-        while lo <= hi:
-            mid = (lo + hi) // 2
-            if line_starts[mid] <= offset:
-                lo = mid + 1
-            else:
-                hi = mid - 1
-        return hi + 1
+        return bisect_left(line_starts, offset + 1)
 
-    for m in _FN_DECL_RE.finditer(code):
-        start = m.start()
-        j = m.end()
-        paren_depth = 0
-        open_brace = -1
-        while j < n:
-            ch = code[j]
-            if ch == "(":
-                paren_depth += 1
-            elif ch == ")":
-                paren_depth = max(0, paren_depth - 1)
-            elif paren_depth == 0 and ch == ";":
-                break
-            elif paren_depth == 0 and ch == "{":
-                open_brace = j
-                break
-            j += 1
+    fn_matches = list(_FN_DECL_RE.finditer(code))
+    for k, m in enumerate(fn_matches):
+        limit = fn_matches[k + 1].start() if k + 1 < len(fn_matches) else n
+        open_brace = _find_fn_body_brace(code, m.end(), limit, bmap)
         if open_brace == -1:
             continue
         end_brace = bmap.get(open_brace, n - 1)
-        start_line = line_of(start)
+        start_line = line_of(m.start())
         end_line = line_of(end_brace)
         span = end_line - start_line + 1
         if span >= threshold:
@@ -246,8 +307,8 @@ def _scan_rust_long_functions(
     return out
 
 
-def analyze_rust_source(src: str, rel: str = "<snippet>") -> dict[str, Any]:
-    """Extract docstring, function-LOC, unsafe, and non-test unwrap metrics for one Rust file."""
+def analyze_rust_source(src: str, rel: str = "<snippet>", member_rel: str | None = None) -> dict[str, Any]:
+    """Extract docstring, function-LOC, unsafe, and non-test unwrap/expect metrics for one Rust file."""
     lines = src.splitlines()
     file_loc = len(lines)
     has_mod_doc = any(ln.strip().startswith("//!") for ln in lines[:30])
@@ -259,14 +320,16 @@ def analyze_rust_source(src: str, rel: str = "<snippet>") -> dict[str, Any]:
             if "///" in prev or "#[doc" in prev:
                 pub_doc += 1
 
-    code = strip_rust_comments_and_strings(src)
+    code, parse_error = _strip_rust_with_status(src)
     bmap = _build_brace_map(code)
     unsafe_tokens = len(_UNSAFE_RE.findall(code))
     forbid_unsafe = bool(_FORBID_UNSAFE_RE.search(code))
-    if _is_test_rust_path(rel):
+    if _is_test_rust_path(rel, member_rel=member_rel):
         unwrap_tokens = 0
     else:
-        non_test_code = _mask_cfg_test_items(code, brace_map=bmap)
+        non_test_code, mask_error = _mask_cfg_test_with_status(code, brace_map=bmap)
+        if parse_error is None:
+            parse_error = mask_error
         unwrap_tokens = len(_UNWRAP_RE.findall(non_test_code))
     long_fns = _scan_rust_long_functions(code, rel, threshold=300, brace_map=bmap)
     return {
@@ -278,6 +341,7 @@ def analyze_rust_source(src: str, rel: str = "<snippet>") -> dict[str, Any]:
         "unwrap_tokens": unwrap_tokens,
         "forbid_unsafe": forbid_unsafe,
         "long_functions": long_fns,
+        "parse_error": parse_error,
     }
 
 
@@ -337,8 +401,10 @@ def extract_rust_workspace(
             member_files: list[dict[str, Any]] = []
             member_long_fns: list[dict[str, Any]] = []
             for rs in sorted(member.rglob("*.rs")):
-                if "target" in rs.parts:
+                member_rel_path = rs.relative_to(member)
+                if member_rel_path.parts[0] == "target":
                     continue
+                member_rel = member_rel_path.as_posix()
                 rel = os.path.relpath(rs, repo_root).replace(os.sep, "/")
                 cache_key = f"rs:{rel}"
                 active_keys.add(cache_key)
@@ -346,11 +412,11 @@ def extract_rust_workspace(
                     metrics, size, digest = cache.lookup_file(cache_key, rs)
                     if metrics is None:
                         raw, size, digest = cache.read_and_hash(rs)
-                        metrics = analyze_rust_source(raw.decode("utf-8", errors="replace"), rel)
+                        metrics = analyze_rust_source(raw.decode("utf-8", errors="replace"), rel, member_rel=member_rel)
                         cache.put(cache_key, size, digest, metrics)
                 else:
                     raw, size, digest = read_and_hash(rs)
-                    metrics = analyze_rust_source(raw.decode("utf-8", errors="replace"), rel)
+                    metrics = analyze_rust_source(raw.decode("utf-8", errors="replace"), rel, member_rel=member_rel)
 
                 doc_stats["rs_files"] += 1
                 doc_stats["rs_loc"] += metrics["loc"]

@@ -21,8 +21,31 @@ from typing import Any
 
 EDITION_ORDER = ("desktop", "portable", "setup", "offline", "rescue")
 MAX_MANIFEST_BYTES = 262_144
+MAX_MANIFEST_JSON_DEPTH = 32
 MANIFEST_REL = Path("src/audit_policy/shipping_manifest.json")
 WORKER_REL = Path("src/hearthshell/hearthshell_sandbox_worker.py")
+
+
+def _check_json_depth(raw: bytes, max_depth: int = MAX_MANIFEST_JSON_DEPTH) -> None:
+    """Reject deeply nested JSON bombs iteratively before calling ``json.loads``."""
+    depth = 0
+    in_str = escaped = False
+    for b in raw:
+        if in_str:
+            if escaped:
+                escaped = False
+            elif b == 92:
+                escaped = True
+            elif b == 34:
+                in_str = False
+        elif b == 34:
+            in_str = True
+        elif b in (91, 123):
+            depth += 1
+            if depth > max_depth:
+                raise ValueError(f"Shipping manifest JSON nesting depth exceeds {max_depth}")
+        elif b in (93, 125) and depth > 0:
+            depth -= 1
 
 
 def canonical_json(value: Any) -> str:
@@ -86,10 +109,16 @@ def load_shipping_manifest_file(path: Path) -> dict[str, Any]:
     finally:
         os.close(fd)
 
+    raw = b"".join(chunks)
+    _check_json_depth(raw, MAX_MANIFEST_JSON_DEPTH)
+
     def _reject_const(tok: str) -> Any:
         raise ValueError(f"Non-standard JSON constant rejected: {tok!r}")
 
-    data = json.loads(b"".join(chunks).decode("utf-8"), parse_constant=_reject_const)
+    try:
+        data = json.loads(raw.decode("utf-8"), parse_constant=_reject_const)
+    except (UnicodeDecodeError, ValueError, RecursionError) as exc:
+        raise ValueError(f"Invalid shipping manifest JSON: {exc}") from exc
     return verify_shipping_manifest(data)
 
 
@@ -240,16 +269,61 @@ def render_shipping_manifest(payload: dict[str, Any]) -> str:
     return json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=True) + "\n"
 
 
-def _extract_imports_from_node(node: ast.AST) -> set[str]:
-    """Collect bare imported module names within an AST subtree."""
+def _is_statically_false(test: ast.expr) -> bool:
+    """Return True for obviously unreachable conditions like ``if False:``, ``if 0:``, ``if not True:``."""
+    if isinstance(test, ast.Constant):
+        return not bool(test.value)
+    if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not) and isinstance(test.operand, ast.Constant):
+        return bool(test.operand.value)
+    return False
+
+
+def _is_statically_true(test: ast.expr) -> bool:
+    """Return True for always-true conditions like ``if True:``, ``if 1:``, ``if not False:``."""
+    if isinstance(test, ast.Constant):
+        return bool(test.value)
+    if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not) and isinstance(test.operand, ast.Constant):
+        return not bool(test.operand.value)
+    return False
+
+
+def _iter_unconditional_stmts(stmts: list[ast.stmt]) -> list[ast.stmt]:
+    """Yield statements guaranteed to execute at top-level of a function body (no dead/guarded branches)."""
+    out: list[ast.stmt] = []
+    for stmt in stmts:
+        if isinstance(stmt, ast.If):
+            if _is_statically_true(stmt.test):
+                out.extend(_iter_unconditional_stmts(stmt.body))
+            elif _is_statically_false(stmt.test):
+                out.extend(_iter_unconditional_stmts(stmt.orelse))
+            # Conditional `if cond:` is NOT guaranteed to execute; do not count preloads/calls inside it.
+            continue
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Try)):
+            continue
+        out.append(stmt)
+    return out
+
+
+def _extract_unconditional_imports(stmts: list[ast.stmt]) -> set[str]:
+    """Collect bare imported module names from unconditionally executed statements only."""
     names: set[str] = set()
-    for item in ast.walk(node):
-        if isinstance(item, ast.Import):
-            for alias in item.names:
+    for stmt in _iter_unconditional_stmts(stmts):
+        if isinstance(stmt, ast.Import):
+            for alias in stmt.names:
                 names.add(alias.name.split(".", 1)[0])
-        elif isinstance(item, ast.ImportFrom) and item.module:
-            names.add(item.module.split(".", 1)[0])
+        elif isinstance(stmt, ast.ImportFrom) and stmt.module:
+            names.add(stmt.module.split(".", 1)[0])
     return names
+
+
+def _find_call_line_unconditional(stmts: list[ast.stmt], predicate: Any) -> int | None:
+    """Return earliest line number of a matching call inside unconditional statements."""
+    best: int | None = None
+    for stmt in _iter_unconditional_stmts(stmts):
+        for node in ast.walk(stmt):
+            if isinstance(node, ast.Call) and predicate(node):
+                best = node.lineno if best is None else min(best, node.lineno)
+    return best
 
 
 def verify_worker_preloads(worker_path: Path, worker_preloads: list[str]) -> list[str]:
@@ -271,30 +345,27 @@ def verify_worker_preloads(worker_path: Path, worker_preloads: list[str]) -> lis
     if main_fn is None:
         return [f"{worker_path.name}: missing _main()"]
 
-    preload_call_line: int | None = None
-    phase2_call_line: int | None = None
-    for node in ast.walk(main_fn):
-        if not isinstance(node, ast.Call):
-            continue
-        if isinstance(node.func, ast.Name) and node.func.id == "_preload_hearthshell_modules":
-            preload_call_line = node.lineno if preload_call_line is None else min(preload_call_line, node.lineno)
-        elif isinstance(node.func, ast.Attribute) and node.func.attr == "hs_engage_phase2_confinement":
-            phase2_call_line = node.lineno if phase2_call_line is None else min(phase2_call_line, node.lineno)
+    preload_call_line = _find_call_line_unconditional(
+        main_fn.body,
+        lambda n: isinstance(n.func, ast.Name) and n.func.id == "_preload_hearthshell_modules",
+    )
+    phase2_call_line = _find_call_line_unconditional(
+        main_fn.body,
+        lambda n: isinstance(n.func, ast.Attribute) and n.func.attr == "hs_engage_phase2_confinement",
+    )
 
     if preload_call_line is None:
-        errors.append(f"{worker_path.name}: _main() never calls _preload_hearthshell_modules()")
+        errors.append(f"{worker_path.name}: _main() never unconditionally calls _preload_hearthshell_modules()")
     if phase2_call_line is None:
-        errors.append(f"{worker_path.name}: _main() never calls hs_engage_phase2_confinement()")
+        errors.append(f"{worker_path.name}: _main() never unconditionally calls hs_engage_phase2_confinement()")
     if preload_call_line is not None and phase2_call_line is not None and preload_call_line >= phase2_call_line:
         errors.append(
             f"{worker_path.name}: _preload_hearthshell_modules() (L{preload_call_line}) "
             f"must execute before hs_engage_phase2_confinement() (L{phase2_call_line})"
         )
 
-    preloaded = _extract_imports_from_node(preload_fn)
-    for node in tree.body:
-        if isinstance(node, (ast.Import, ast.ImportFrom)):
-            preloaded.update(_extract_imports_from_node(node))
+    preloaded = _extract_unconditional_imports(preload_fn.body)
+    preloaded.update(_extract_unconditional_imports(tree.body))
 
     missing = sorted(set(worker_preloads) - preloaded)
     if missing:

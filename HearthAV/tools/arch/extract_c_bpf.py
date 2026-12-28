@@ -17,11 +17,70 @@ from .extract_rust import extract_ipc_sites_text
 
 _C_STRING = r'"(?:\\.|[^"\\])*"'
 _C_LITERAL = _C_STRING + r"|'(?:\\.|[^'\\])*'"
-_C_COMMENT_OR_LITERAL = re.compile(_C_LITERAL + r"|//[^\n]*|/\*.*?\*/", re.S)
 _C_DIRECTIVE = re.compile(r"^[ \t]*#(?:\\\n|[^\n])*", re.M)
 _C_TOKEN = re.compile(_C_LITERAL + r"|\w+|\S", re.S)
 _MAP_ARITY = {"CONFIG": 4, "MAP": 6, "RING": 2, "SLOTS": 2, "STATE": 2, "TRACK": 4}
 _SEC_RE = re.compile(r"\bSEC\s*\(")
+_SH_SHEBANG_RE = re.compile(rb"^#!.*(?:/|\s)(?:ba|da|a)?sh(?:\s|$)")
+
+
+def _strip_c_comments_linear(source: str) -> tuple[str, str | None]:
+    """Strip C line/block comments in O(n) while keeping literals and newlines."""
+    n = len(source)
+    out: list[str] = []
+    i = 0
+    parse_error: str | None = None
+    while i < n:
+        ch = source[i]
+        if ch in ('"', "'"):
+            j = i + 1
+            while j < n:
+                if source[j] == "\\":
+                    j += 2
+                    continue
+                if source[j] == ch:
+                    j += 1
+                    break
+                j += 1
+            out.append(source[i:j])
+            i = j
+            continue
+        if ch == "/" and i + 1 < n and source[i + 1] == "/":
+            end = source.find("\n", i + 2)
+            if end == -1:
+                out.append(" " * (n - i))
+                break
+            out.append(" " * (end - i))
+            i = end
+            continue
+        if ch == "/" and i + 1 < n and source[i + 1] == "*":
+            end = source.find("*/", i + 2)
+            if end == -1:
+                parse_error = "unclosed_block_comment"
+                seg = source[i:]
+                out.append(" " + "\n" * seg.count("\n"))
+                break
+            seg = source[i:end + 2]
+            out.append(" " + "\n" * seg.count("\n"))
+            i = end + 2
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out), parse_error
+
+
+def _is_shell_script(path: Path, filename: str) -> bool:
+    """Detect ``.sh`` files and extensionless POSIX/Bash scripts by shebang."""
+    if filename.endswith(".sh"):
+        return True
+    if path.suffix or path.is_symlink() or not path.is_file():
+        return False
+    try:
+        with path.open("rb") as fh:
+            first = fh.readline(128)
+    except OSError:
+        return False
+    return bool(_SH_SHEBANG_RE.match(first))
 
 
 def _c_arguments(source: str, tokens: list[re.Match[str]], start: int, where: str) -> tuple[list[str], int]:
@@ -55,7 +114,7 @@ def _c_contracts(source: str, rel: str):
     def blank(match: re.Match[str]) -> str:
         return " " + "\n" * match[0].count("\n")
 
-    source = _C_COMMENT_OR_LITERAL.sub(lambda m: blank(m) if m[0].startswith("/") else m[0], source)
+    source, _parse_error = _strip_c_comments_linear(source)
     hook = re.search(
         r'^[ \t]*#define\s+HOOK\([^)]*\)\s+SEC\("([^"]+)"\s*#name\)\s+int\s+(\w+)##name\(',
         source.replace("\\\n", " "),
@@ -189,7 +248,7 @@ def extract_abi_bpf_ipc(
     for root, dirs, files in os.walk(hearth_root):
         dirs[:] = [d for d in dirs if d not in {"target", "__pycache__", "docs"}]
         for f in files:
-            if f.endswith((".c", ".h")) and not f.startswith("test_"):
+            if f.endswith(".bpf.c") or (f.endswith((".c", ".h")) and not f.startswith("test_")):
                 c_files.append(Path(root) / f)
     active_keys: set[str] = set()
     for cf in sorted(c_files):
@@ -220,8 +279,16 @@ def analyze_c_source(src: str, rel: str = "<snippet>") -> dict[str, Any]:
         loc += 1
     fname = Path(rel).name
     is_bpf = ".bpf.c" in fname or "/bpf/" in rel or rel.startswith("bpf/")
-    sec_hooks = len(_SEC_RE.findall(src))
-    return {"file": rel, "loc": loc, "is_bpf": is_bpf, "sec_hooks": sec_hooks, "is_test": fname.startswith("test_")}
+    stripped, parse_error = _strip_c_comments_linear(src)
+    sec_hooks = len(_SEC_RE.findall(stripped))
+    return {
+        "file": rel,
+        "loc": loc,
+        "is_bpf": is_bpf,
+        "sec_hooks": sec_hooks,
+        "is_test": fname.startswith("test_") and not is_bpf,
+        "parse_error": parse_error,
+    }
 
 
 def extract_c_and_bash_metrics(
@@ -248,12 +315,16 @@ def extract_c_and_bash_metrics(
                     if row is None:
                         raw, size, digest = cache.read_and_hash(p)
                         row = analyze_c_source(raw.decode("utf-8", errors="replace"), rel)
+                        row["sha256"] = digest
                         cache.put(key, size, digest, row)
+                    elif "sha256" not in row:
+                        row = {**row, "sha256": digest}
                 else:
                     raw, size, digest = read_and_hash(p)
                     row = analyze_c_source(raw.decode("utf-8", errors="replace"), rel)
+                    row["sha256"] = digest
                 c_rows.append(row)
-            elif f.endswith(".sh"):
+            elif _is_shell_script(p, f):
                 rel = p.relative_to(hearth_root).as_posix()
                 key = f"sh_met:{rel}"
                 sh_active.add(key)

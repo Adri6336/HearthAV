@@ -9,8 +9,15 @@ without importing or executing product code.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
+import re
+import stat
 from typing import Any
+
+MAX_MANIFEST_JSON_BYTES = 2 * 1024 * 1024
+MAX_MANIFEST_JSON_DEPTH = 32
+_SUBSYSTEM_ID_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 
 REQUIRED_SUBSYSTEM_KEYS = (
     "id",
@@ -66,11 +73,62 @@ def write_compiled_manifest(manifest: dict[str, Any], out_path: Path) -> str:
     return text
 
 
+def _json_depth_ok(raw: bytes, max_depth: int = MAX_MANIFEST_JSON_DEPTH) -> bool:
+    """Reject deeply nested JSON bombs iteratively before calling ``json.loads``."""
+    depth = 0
+    in_str = escaped = False
+    for b in raw:
+        if in_str:
+            if escaped:
+                escaped = False
+            elif b == 92:
+                escaped = True
+            elif b == 34:
+                in_str = False
+        elif b == 34:
+            in_str = True
+        elif b in (91, 123):
+            depth += 1
+            if depth > max_depth:
+                return False
+        elif b in (93, 125) and depth > 0:
+            depth -= 1
+    return True
+
+
 def _read_json_object(path: Path) -> dict[str, Any]:
-    """Read a UTF-8 JSON file and require its top-level value to be an object."""
+    """Read a bounded regular UTF-8 JSON file (O_NOFOLLOW) as a top-level object."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        fd = os.open(str(path), flags)
+    except OSError as exc:
+        raise ValueError(f"Refusing to open manifest JSON {path}: {exc}") from exc
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_size <= 0 or st.st_size > MAX_MANIFEST_JSON_BYTES:
+            raise ValueError(f"Manifest JSON is not a bounded regular file: {path}")
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            chunk = os.read(fd, MAX_MANIFEST_JSON_BYTES - total + 1)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > MAX_MANIFEST_JSON_BYTES:
+                raise ValueError(f"Manifest JSON exceeds {MAX_MANIFEST_JSON_BYTES} bytes: {path}")
+            chunks.append(chunk)
+    finally:
+        os.close(fd)
+    raw = b"".join(chunks)
+    if not _json_depth_ok(raw, MAX_MANIFEST_JSON_DEPTH):
+        raise ValueError(f"Manifest JSON nesting depth exceeds {MAX_MANIFEST_JSON_DEPTH}: {path}")
+
+    def _reject_const(tok: str) -> Any:
+        raise ValueError(f"Non-standard JSON constant rejected: {tok!r}")
+
+    try:
+        data = json.loads(raw.decode("utf-8"), parse_constant=_reject_const)
+    except (UnicodeDecodeError, ValueError, RecursionError) as exc:
         raise ValueError(f"Failed to parse manifest JSON {path}: {exc}") from exc
     if not isinstance(data, dict):
         raise ValueError(f"Manifest JSON {path} must contain a top-level object")
@@ -130,8 +188,8 @@ def _validate_subsystem(sub: Any, idx: int, seen_ids: set[str]) -> list[str]:
         if key not in sub:
             errors.append(f"subsystems[{idx}] missing required key '{key}'")
     sid = sub.get("id")
-    if not isinstance(sid, str) or not sid:
-        errors.append(f"subsystems[{idx}].id must be a non-empty string")
+    if not isinstance(sid, str) or not _SUBSYSTEM_ID_RE.match(sid):
+        errors.append(f"subsystems[{idx}].id must match ^[a-z][a-z0-9_]*$: {sid!r}")
     elif sid in seen_ids:
         errors.append(f"Duplicate subsystem id: '{sid}'")
     else:

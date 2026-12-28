@@ -45,6 +45,19 @@ def _resolve_py(hearth_root: Path, name: str) -> Path:
 
 
 _TRY_TYPES = (ast.Try, ast.TryStar) if hasattr(ast, "TryStar") else (ast.Try,)
+_MATCH_TYPE = getattr(ast, "Match", None)
+_MATCH_AS_TYPE = getattr(ast, "MatchAs", None)
+
+
+def _is_wildcard_case(case_node: ast.AST) -> bool:
+    pat = getattr(case_node, "pattern", None)
+    return (
+        _MATCH_AS_TYPE is not None
+        and isinstance(pat, _MATCH_AS_TYPE)
+        and pat.pattern is None
+        and pat.name is None
+        and getattr(case_node, "guard", None) is None
+    )
 
 
 def cyclomatic(fn_node: ast.AST) -> int:
@@ -58,6 +71,12 @@ def cyclomatic(fn_node: ast.AST) -> int:
             (ast.If, ast.While, ast.For, ast.AsyncFor, ast.ExceptHandler, ast.With, ast.AsyncWith, ast.IfExp),
         ):
             cc += 1
+        elif _MATCH_TYPE is not None and isinstance(n, _MATCH_TYPE):
+            for case in n.cases:
+                if not _is_wildcard_case(case):
+                    cc += 1
+                if case.guard is not None:
+                    cc += 1
         elif isinstance(n, ast.BoolOp):
             cc += len(n.values) - 1
         elif isinstance(n, ast.comprehension):
@@ -93,19 +112,28 @@ def cognitive_and_nesting(fn_node: ast.AST) -> tuple[int, int]:
             elif isinstance(node, ast.Lambda):
                 stack.append(("expr", node.body, depth + 1))
             elif isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)):
-                for gen in reversed(node.generators):
-                    score += 1 + depth
-                    if depth + 1 > best_nest:
-                        best_nest = depth + 1
+                inner_depth = depth + len(node.generators)
+                if isinstance(node, ast.DictComp):
+                    stack.append(("expr", node.value, inner_depth))
+                    stack.append(("expr", node.key, inner_depth))
+                else:
+                    stack.append(("expr", node.elt, inner_depth))
+                for idx in range(len(node.generators) - 1, -1, -1):
+                    gen = node.generators[idx]
+                    gen_depth = depth + idx
+                    score += 1 + gen_depth
+                    if gen_depth + 1 > best_nest:
+                        best_nest = gen_depth + 1
                     for ifc in reversed(gen.ifs):
                         score += 1
-                        stack.append(("expr", ifc, depth + 1))
+                        stack.append(("expr", ifc, gen_depth + 1))
+                    stack.append(("expr", gen.iter, gen_depth + 1))
             else:
                 for c in reversed(list(ast.iter_child_nodes(node))):
                     stack.append(("expr", c, depth))
             continue
 
-        # Statement handling matching exp2_cognitive_goodhart_polyglot.py exactly.
+        # Statement handling matching exp2_cognitive_goodhart_polyglot.py + Python 3.10 match/case.
         if isinstance(node, ast.If):
             score += 1 + depth
             if depth + 1 > best_nest:
@@ -124,6 +152,18 @@ def cognitive_and_nesting(fn_node: ast.AST) -> tuple[int, int]:
             if orelse:
                 score += 1
                 for s in orelse:
+                    pending.append(("stmt", s, depth + 1))
+            stack.extend(reversed(pending))
+        elif _MATCH_TYPE is not None and isinstance(node, _MATCH_TYPE):
+            score += 1 + depth
+            if depth + 1 > best_nest:
+                best_nest = depth + 1
+            pending = [("expr", node.subject, depth)]
+            for case in node.cases:
+                if case.guard is not None:
+                    score += 1
+                    pending.append(("expr", case.guard, depth + 1))
+                for s in case.body:
                     pending.append(("stmt", s, depth + 1))
             stack.extend(reversed(pending))
         elif isinstance(node, (ast.For, ast.AsyncFor, ast.While)):
@@ -167,15 +207,20 @@ def cognitive_and_nesting(fn_node: ast.AST) -> tuple[int, int]:
 
 
 def _param_count(fn_node: ast.FunctionDef | ast.AsyncFunctionDef, in_class: bool) -> int:
-    """Count declared formal parameters, excluding leading self/cls on class methods."""
+    """Count declared formal parameters (incl. *args/**kwargs), excluding leading self/cls."""
     pos = list(fn_node.args.posonlyargs) + list(fn_node.args.args)
-    count = len(pos) + len(fn_node.args.kwonlyargs)
+    count = (
+        len(pos)
+        + len(fn_node.args.kwonlyargs)
+        + int(fn_node.args.vararg is not None)
+        + int(fn_node.args.kwarg is not None)
+    )
     if in_class and pos and pos[0].arg in {"self", "cls"}:
         count -= 1
     return max(0, count)
 
 
-_PARENT_TRACKED = (ast.Call, ast.FunctionDef, ast.AsyncFunctionDef)
+_PARENT_TRACKED = (ast.Call, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 _LEAF_SKIP = (ast.Name, ast.Constant, ast.Load, ast.Store, ast.Del, ast.And, ast.Or)
 
 
@@ -257,6 +302,17 @@ def _fallback_metrics(raw: bytes, error_kind: str) -> dict[str, Any]:
     }
 
 
+def _qualname(node: ast.FunctionDef | ast.AsyncFunctionDef, parents: dict[ast.AST, ast.AST]) -> str:
+    """Build dotted qualname (e.g. ``Class.method``) from tracked AST parent links."""
+    parts = [node.name]
+    cur: ast.AST | None = parents.get(node)
+    while cur is not None:
+        if isinstance(cur, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            parts.append(cur.name)
+        cur = parents.get(cur)
+    return ".".join(reversed(parts))
+
+
 def _collect_fn_metrics(
     nodes: list[ast.AST],
     parents: dict[ast.AST, ast.AST],
@@ -272,6 +328,7 @@ def _collect_fn_metrics(
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             end_line = getattr(node, "end_lineno", None) or node.lineno
             span = end_line - node.lineno + 1
+            qname = _qualname(node, parents)
             fn_count += 1
             cc = cyclomatic(node)
             cog, nest = cognitive_and_nesting(node)
@@ -280,17 +337,17 @@ def _collect_fn_metrics(
             max_cog = max(max_cog, cog)
             max_nest = max(max_nest, nest)
             if span >= 300:
-                long_fns.append({"name": node.name, "line": node.lineno, "end_line": end_line, "loc": span})
+                long_fns.append({"name": node.name, "qualname": qname, "line": node.lineno, "end_line": end_line, "loc": span})
             if cog > 50:
                 high_cog_fns.append({
-                    "name": node.name, "line": node.lineno, "end_line": end_line,
+                    "name": node.name, "qualname": qname, "line": node.lineno, "end_line": end_line,
                     "loc": span, "cog_c": cog, "cc": cc, "max_nesting": nest,
                 })
-            if nest >= 6:
-                deep_nest_fns.append({"name": node.name, "line": node.lineno, "end_line": end_line, "max_nesting": nest})
+            if nest >= 5:
+                deep_nest_fns.append({"name": node.name, "qualname": qname, "line": node.lineno, "end_line": end_line, "max_nesting": nest})
             pcount = _param_count(node, isinstance(parents.get(node), ast.ClassDef))
             if pcount > 7:
-                high_param_fns.append({"name": node.name, "line": node.lineno, "params": pcount})
+                high_param_fns.append({"name": node.name, "qualname": qname, "line": node.lineno, "params": pcount})
             if not node.name.startswith("_"):
                 pub_fns += 1
                 pub_fn_doc += int(bool(ast.get_docstring(node)))
@@ -431,16 +488,28 @@ def extract_python_modules(
             src = raw.decode("utf-8", errors="replace")
             metrics = analyze_python_source(src, filename=str(path), raw_bytes=raw)
             if sources is not None:
-                imports = sorted({rel_to_mod[ref["target"]] for ref in sources[rel]["references"] if ref["target"] in rel_to_mod})
+                imports = sorted({
+                    rel_to_mod[ref["target"]]
+                    for ref in sources[rel]["references"]
+                    if ref["target"] in rel_to_mod and ref.get("kind") not in {"dynamic", "runpy", "loader"}
+                })
             else:
                 tree = ast.parse(src, filename=str(path))
                 refs = python_graph_mod.references(tree, rel, root_paths, {}, flat_idx)
-                imports = sorted({rel_to_mod[ref["target"]] for ref in refs if ref["target"] in rel_to_mod})
+                imports = sorted({
+                    rel_to_mod[ref["target"]]
+                    for ref in refs
+                    if ref["target"] in rel_to_mod and ref.get("kind") not in {"dynamic", "runpy", "loader"}
+                })
             if cache:
                 cache.put(cache_key, size, digest, {"metrics": metrics, "imports": imports}, ctx_hash)
 
         if sources is not None:
-            imports = sorted({rel_to_mod[ref["target"]] for ref in sources[rel]["references"] if ref["target"] in rel_to_mod})
+            imports = sorted({
+                rel_to_mod[ref["target"]]
+                for ref in sources[rel]["references"]
+                if ref["target"] in rel_to_mod and ref.get("kind") not in {"dynamic", "runpy", "loader"}
+            })
 
         doc_stats["mod_total"] += 1
         doc_stats["mod_doc"] += int(bool(metrics["has_doc"]))

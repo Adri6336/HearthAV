@@ -7,6 +7,7 @@ that enforce them across Pillars A1-A4 and O1-O4. Pure stdlib, zero side effects
 """
 from __future__ import annotations
 
+import ast
 import json
 from pathlib import Path
 from typing import Any
@@ -21,7 +22,8 @@ RC_REGISTRY: tuple[dict[str, Any], ...] = (
         "enforcement": "blocking",
         "enforcer_file": "HearthAV/tools/arch/extract_py.py",
         "budget_key": "max_py_cog_c",
-        "check_mode": "budget_present",
+        "symbol": "cognitive_and_nesting",
+        "check_mode": "budget_and_symbol",
     },
     {
         "id": "RC-HS1-02",
@@ -30,7 +32,8 @@ RC_REGISTRY: tuple[dict[str, Any], ...] = (
         "enforcement": "blocking",
         "enforcer_file": "HearthAV/tools/arch/extract_rust.py",
         "budget_key": "max_rust_unsafe_tokens",
-        "check_mode": "budget_present",
+        "symbol": "analyze_rust_source",
+        "check_mode": "budget_and_symbol",
     },
     {
         "id": "RC-HS1-03",
@@ -38,8 +41,8 @@ RC_REGISTRY: tuple[dict[str, Any], ...] = (
         "pillar": "A1",
         "enforcement": "blocking",
         "enforcer_file": "HearthAV/tools/arch/cache_store.py",
-        "needle": "sha256",
-        "check_mode": "file_contains",
+        "symbol": "CacheStore.lookup_file",
+        "check_mode": "ast_symbol",
     },
     {
         "id": "RC-HS1-04",
@@ -47,8 +50,9 @@ RC_REGISTRY: tuple[dict[str, Any], ...] = (
         "pillar": "A1/A2",
         "enforcement": "blocking",
         "enforcer_file": "HearthAV/tools/arch/cache_store.py",
-        "needle": "O_NOFOLLOW",
-        "check_mode": "file_contains",
+        "symbol": "_read_bounded_regular",
+        "attr_name": "O_NOFOLLOW",
+        "check_mode": "ast_symbol",
     },
     {
         "id": "RC-HS1-05",
@@ -56,8 +60,8 @@ RC_REGISTRY: tuple[dict[str, Any], ...] = (
         "pillar": "A2",
         "enforcement": "blocking",
         "enforcer_file": "HearthAV/tools/arch/shipping_closure.py",
-        "needle": "verify_worker_preloads",
-        "check_mode": "file_contains",
+        "symbol": "verify_worker_preloads",
+        "check_mode": "ast_symbol",
     },
     {
         "id": "RC-HS1-06",
@@ -65,8 +69,8 @@ RC_REGISTRY: tuple[dict[str, Any], ...] = (
         "pillar": "A3",
         "enforcement": "blocking",
         "enforcer_file": "HearthAV/tools/hearth_contracts.py",
-        "needle": "check_all",
-        "check_mode": "file_contains",
+        "symbol": "check_all",
+        "check_mode": "ast_symbol",
     },
     {
         "id": "RC-HS1-07",
@@ -92,7 +96,8 @@ RC_REGISTRY: tuple[dict[str, Any], ...] = (
         "enforcement": "blocking",
         "enforcer_file": "HearthAV/tools/arch/fitness_gates.py",
         "budget_key": "max_privileged_kernel_loc",
-        "check_mode": "budget_present",
+        "symbol": "audit_classification",
+        "check_mode": "budget_and_symbol",
     },
     {
         "id": "RC-HS1-10",
@@ -101,7 +106,8 @@ RC_REGISTRY: tuple[dict[str, Any], ...] = (
         "enforcement": "blocking",
         "enforcer_file": "HearthAV/tools/arch/fitness_gates.py",
         "budget_key": "legacy_bpf_freeze_caps",
-        "check_mode": "budget_present",
+        "symbol": "_audit_rust_c_sh_dsm",
+        "check_mode": "budget_and_symbol",
     },
     {
         "id": "RC-HS1-11",
@@ -109,8 +115,8 @@ RC_REGISTRY: tuple[dict[str, Any], ...] = (
         "pillar": "A1",
         "enforcement": "blocking",
         "enforcer_file": "HearthAV/tools/arch/fitness_gates.py",
-        "needle": "audit_research_boundary",
-        "check_mode": "file_contains",
+        "symbol": "audit_research_boundary",
+        "check_mode": "ast_symbol",
     },
     {
         "id": "RC-HS1-12",
@@ -118,31 +124,57 @@ RC_REGISTRY: tuple[dict[str, Any], ...] = (
         "pillar": "A4",
         "enforcement": "advisory-safe",
         "enforcer_file": "HearthAV/tools/arch/cirs_router.py",
-        "needle": '"exit_code": 0',
-        "check_mode": "file_contains",
+        "symbol": "sentinel_advise",
+        "check_mode": "ast_symbol",
     },
 )
+
+
+def _has_executable_symbol(target: Path, qualname: str, attr_name: str | None = None) -> tuple[bool, str]:
+    """Verify via AST (comments ignored) that *qualname* is a real callable/class definition."""
+    try:
+        tree = ast.parse(target.read_text(encoding="utf-8", errors="replace"), filename=str(target))
+    except SyntaxError as exc:
+        return False, f"SyntaxError parsing {target.name}: {exc}"
+    parts = qualname.split(".")
+    scope: list[ast.stmt] = tree.body
+    found: ast.AST | None = None
+    for part in parts:
+        found = next(
+            (n for n in scope if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and n.name == part),
+            None,
+        )
+        if found is None:
+            return False, f"Missing executable symbol '{qualname}' in {target.name}"
+        scope = getattr(found, "body", [])
+    if attr_name is not None:
+        has_attr = any(isinstance(n, ast.Attribute) and n.attr == attr_name for n in ast.walk(found))
+        if not has_attr:
+            return False, f"Symbol '{qualname}' in {target.name} does not reference attribute '{attr_name}'"
+    return True, f"Verified AST symbol '{qualname}'" + (f" (uses {attr_name})" if attr_name else "")
 
 
 def _eval_rule(
     rule: dict[str, Any], repo_root: Path, graph: dict[str, Any], budgets: dict[str, Any],
 ) -> tuple[str, str]:
-    """Evaluate a single RC-* registry entry against live repository state."""
+    """Evaluate a single RC-* registry entry against live repository state (comment-proof AST checks)."""
     target = repo_root / rule["enforcer_file"]
     if not target.is_file():
         return "failed", f"Missing enforcer file: {rule['enforcer_file']}"
     mode = rule["check_mode"]
-    if mode == "budget_present":
+    if mode in ("budget_present", "budget_and_symbol"):
         key = rule["budget_key"]
-        if key in budgets:
-            return "enforced", f"Budget key '{key}' armed ({budgets[key] if not isinstance(budgets[key], dict) else len(budgets[key])})"
-        return "failed", f"Budget key '{key}' missing from governance manifest"
-    if mode == "file_contains":
-        text = target.read_text(encoding="utf-8", errors="replace")
-        needle = rule["needle"]
-        if needle in text:
-            return "enforced", f"Found invariant marker '{needle}' in {rule['enforcer_file']}"
-        return "failed", f"Missing invariant marker '{needle}' in {rule['enforcer_file']}"
+        if key not in budgets:
+            return "failed", f"Budget key '{key}' missing from governance manifest"
+        if mode == "budget_and_symbol" and rule.get("symbol"):
+            ok, msg = _has_executable_symbol(target, rule["symbol"], rule.get("attr_name"))
+            if not ok:
+                return "failed", msg
+            return "enforced", f"Budget '{key}' armed; {msg}"
+        return "enforced", f"Budget key '{key}' armed ({budgets[key] if not isinstance(budgets[key], dict) else len(budgets[key])})"
+    if mode == "ast_symbol":
+        ok, msg = _has_executable_symbol(target, rule["symbol"], rule.get("attr_name"))
+        return ("enforced" if ok else "failed"), f"{msg} in {rule['enforcer_file']}"
     if mode == "dag_clean":
         sub = graph.get("architecture_health", {}).get("dsm", {}).get("subsystem_python", {})
         max_scc = int(sub.get("max_scc_size", 99))

@@ -396,8 +396,24 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entrypoint."""
-    args = build_parser().parse_args(argv)
+    """CLI entrypoint (``sentinel`` ALWAYS exits 0 even on malformed CLI flags)."""
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    is_sentinel = bool(raw_argv) and raw_argv[0] == "sentinel"
+    parser = build_parser()
+    if is_sentinel:
+        try:
+            args = parser.parse_args(raw_argv)
+        except SystemExit as exc:
+            if exc.code in (0, None):
+                return 0
+            msg = f"Sentinel argument advisory (exit 0): invalid arguments {raw_argv[1:]!r}"
+            if "--json" in raw_argv:
+                _emit_json({"advisory_only": True, "exit_code": 0, "parity_warnings": [], "coupling_warnings": [], "error": msg})
+            else:
+                print(msg, file=sys.stderr)
+            return 0
+        return 0 if _cmd_sentinel(args) is None else 0
+    args = parser.parse_args(raw_argv)
     return int(args.func(args))
 
 

@@ -296,14 +296,17 @@ def newman_modularity(adj: dict[str, set[str]], partition: dict[str, str]) -> fl
 
 
 def _resolve_strata(manifest: dict[str, Any], sub_ids: list[str]) -> dict[str, int] | None:
-    """Read declared subsystem strata from manifest, falling back to DEFAULT_STRATA."""
+    """Read declared subsystem strata from manifest; fail closed (None) if any sub lacks one."""
     declared: dict[str, int] = {}
     for sub in manifest.get("subsystems", []):
         sid = sub.get("id")
-        if isinstance(sid, str) and "stratum" in sub and isinstance(sub["stratum"], int):
-            declared[sid] = sub["stratum"]
-    if declared and all(sid in declared for sid in sub_ids):
-        return {sid: declared[sid] for sid in sub_ids}
+        val = sub.get("stratum")
+        if isinstance(sid, str) and isinstance(val, int) and not isinstance(val, bool):
+            declared[sid] = val
+    if declared:
+        if all(sid in declared for sid in sub_ids):
+            return {sid: declared[sid] for sid in sub_ids}
+        return None
     if all(sid in DEFAULT_STRATA for sid in sub_ids):
         return {sid: DEFAULT_STRATA[sid] for sid in sub_ids}
     return None
@@ -346,6 +349,7 @@ def _compute_subsystem_dsm(
     sub_dl_drh = decoupling_level_drh(sub_adj, strata_map=strata)
     sub_dl_undir = decoupling_level_undir(sub_adj, dr_percentile=0.1)
     upward: list[dict[str, Any]] = []
+    missing_strata: list[str] = []
     if strata is not None:
         for u, vs in sorted(py_adj.items()):
             su = owner_of.get(u)
@@ -356,12 +360,22 @@ def _compute_subsystem_dsm(
                         "from_mod": u, "from_sub": su, "from_stratum": strata[su],
                         "to_mod": v, "to_sub": sv, "to_stratum": strata[sv],
                     })
+    else:
+        declared_ids = {
+            sub.get("id")
+            for sub in manifest.get("subsystems", [])
+            if isinstance(sub.get("id"), str) and isinstance(sub.get("stratum"), int) and not isinstance(sub.get("stratum"), bool)
+        }
+        missing_strata = [sid for sid in sub_ids if sid not in declared_ids and sid not in DEFAULT_STRATA]
+        if not missing_strata:
+            missing_strata = [sid for sid in sub_ids if sid not in declared_ids]
     data = {
         "subsystems": len(sub_ids), "intra_edges": intra_edges, "inter_edges": inter_edges,
         "propagation_cost_pct": round(sub_pc * 100, 2), "scc_count": len(sub_sccs),
         "max_scc_size": max_scc, "sccs": sub_sccs, "declared_newman_q": round(declared_q, 4),
         "decoupling_level_drh": sub_dl_drh["dl_drh"], "decoupling_level_undir": sub_dl_undir["dl_mo_2016"],
         "upward_stratum_violations_count": len(upward), "upward_stratum_violations": upward[:50],
+        "missing_strata": missing_strata,
     }
     return data, sub_pc, max_scc, len(sub_ids)
 
@@ -404,8 +418,34 @@ def compute_dsm_report(
     rs_set = set(rs_names)
     rs_adj = {c: set(rust_items[c].get("deps", [])) & rs_set for c in rs_names}
     rs_pc, _ = propagation_cost(rs_adj)
+    rs_sccs = tarjan_sccs(rs_adj)
+    rs_max_scc = max((len(c) for c in rs_sccs), default=0)
+    rs_owner = {
+        rc: sub["id"]
+        for sub in manifest.get("subsystems", [])
+        for rc in list(sub.get("rust_crates", [])) + list(sub.get("rust_bins", []))
+    }
+    rs_strata = (
+        {c: strata[rs_owner[c]] for c in rs_names if c in rs_owner and rs_owner[c] in strata}
+        if strata is not None
+        else None
+    )
+    rs_upward: list[dict[str, Any]] = []
+    if strata is not None:
+        for u, vs in sorted(rs_adj.items()):
+            su = rs_owner.get(u)
+            for v in sorted(vs):
+                sv = rs_owner.get(v)
+                if su and sv and su != sv and strata[su] < strata[sv]:
+                    rs_upward.append({
+                        "from_crate": u, "from_sub": su, "from_stratum": strata[su],
+                        "to_crate": v, "to_sub": sv, "to_stratum": strata[sv],
+                    })
     rs_dl_undir = decoupling_level_undir(rs_adj, dr_percentile=0.08)
-    rs_dl_drh = decoupling_level_drh(rs_adj)
+    rs_dl_drh = decoupling_level_drh(
+        rs_adj,
+        strata_map=rs_strata if rs_strata and len(rs_strata) == len(rs_names) else None,
+    )
     sub_data, sub_pc, max_scc, n_subs = _compute_subsystem_dsm(manifest, py_adj)
     return {
         "python_root": {
@@ -422,6 +462,11 @@ def compute_dsm_report(
             "propagation_cost_pct": round(rs_pc * 100, 2),
             "decoupling_level_undir": rs_dl_undir["dl_mo_2016"],
             "decoupling_level_drh": rs_dl_drh["dl_drh"],
+            "scc_count": len(rs_sccs),
+            "max_scc_size": rs_max_scc,
+            "sccs": rs_sccs,
+            "upward_stratum_violations_count": len(rs_upward),
+            "upward_stratum_violations": rs_upward[:50],
         },
         "subsystem_python": sub_data,
         "ahi_drh": _compute_ahi(sub_pc, sub_data["decoupling_level_drh"], sub_data["declared_newman_q"], max_scc, n_subs),
