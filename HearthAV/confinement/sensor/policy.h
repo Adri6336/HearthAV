@@ -60,8 +60,8 @@ static inline __u32 local_class(__u32 third, __u32 fourth) {
             (third == GNOME_SHELL && fourth == EXTENSIONS_DIR)) ? SENSITIVE_PERSISTENCE : OTHER;
 }
 
-static inline __u32 home_class_ex(__u32 top, __u32 second, __u32 third,
-                                  __u32 fourth, __u32 leaf, int depth) {
+static __attribute__((always_inline)) inline __u32 home_class_ex(__u32 top, __u32 second, __u32 third,
+                                                                 __u32 fourth, __u32 leaf, int depth) {
     switch (top) {
     case DOCS: return DOCUMENT;
     case INBOX: return DOWNLOAD;

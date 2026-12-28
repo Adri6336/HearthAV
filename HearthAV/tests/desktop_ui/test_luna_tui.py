@@ -656,6 +656,98 @@ class BlueHardeningRegressionTests(unittest.TestCase):
                 if ch in ("#", ">", ":") and fg >= 0 and bg >= 0:
                     self.assertGreaterEqual(luna.wcag_contrast_ratio(fg, bg), 5.05, (x, y, ch, hex(fg), hex(bg)))
 
+    def test_luna_callout_rendering_wcag_and_no_alloy_fallback(self):
+        caps_tc = term.TerminalCaps(color_tier="truecolor", unicode_ok=True, interactive=True,
+                                    term="xterm-256color", colorterm="truecolor")
+        for tone, expected_badge in (
+            ("fail", "ERROR"),
+            ("warn", "CHECK STATUS"),
+            ("ok", "COMPLETE"),
+            ("preview", "PREVIEW"),
+        ):
+            st = _sample_state("/home/self/.local/state/hearthav-desktop/install.log")
+            st["mode"] = "preview" if tone == "preview" else "install"
+            st["callout"] = {
+                "title": f"Step 3 {tone} notice",
+                "tone": tone,
+                "lines": [
+                    "./gate.bpf.c:705:23: error: defined with too many args",
+                    "Install clang 14+ and re-run ./install-hearthav.sh.",
+                    f"Full log: {st['log_path']}",
+                ],
+            }
+            if tone == "fail":
+                st["steps"][1]["status"] = "fail"
+            g = comp.CellGrid(104, 30)
+            comp.paint_luna_frame(g, st, caps=caps_tc, focused=True, on_ac=True)
+            flat = "\n".join("".join(g.get_cell(x, y)[0] for x in range(104)) for y in range(30))
+            self.assertIn(expected_badge, flat)
+            self.assertIn(st["log_path"], flat)
+            self.assertIn("defined with too many args", flat)
+            self.assertNotIn("Ar Lorg Dóchais", flat)
+            # Every rendered text cell in callout panel must satisfy WCAG >= 5.05:1 and never leak green on fail/warn.
+            for y in range(30):
+                for x in range(104):
+                    ch, fg, bg, _ = g.get_cell(x, y)
+                    if ch not in (" ", "▀", "▄", "▌", "▐", "╭", "╮", "╰", "╯", "─", "│", "◢", "░") and fg >= 0 and bg >= 0:
+                        if x >= 27 and 2 <= y <= 27:
+                            ratio = luna.wcag_contrast_ratio(fg, bg)
+                            self.assertGreaterEqual(ratio, 5.05, (tone, x, y, ch, hex(fg), hex(bg), ratio))
+                            if tone in ("fail", "warn"):
+                                self.assertFalse(_is_green_dominant(bg), (tone, x, y, ch, hex(bg)))
+
+        # Verify T0 plain fallback keeps title, root cause, and log path.
+        caps_t0 = term.TerminalCaps(color_tier="none", unicode_ok=False, interactive=True, term="dumb", colorterm="")
+        g0 = comp.CellGrid(60, 6)
+        st_fail = _sample_state("/tmp/t0-install.log")
+        st_fail["callout"] = {
+            "title": "Step 3 stopped (exit 1)",
+            "tone": "fail",
+            "lines": ["./gate.bpf.c:705:23: error: defined with too many args", "Full log: /tmp/t0-install.log"],
+        }
+        comp.paint_luna_frame(g0, st_fail, caps=caps_t0)
+        flat0 = "\n".join("".join(g0.get_cell(x, y)[0] for x in range(60)) for y in range(6))
+        self.assertIn("Step 3 stopped (exit 1)", flat0)
+        self.assertIn("defined with too many args", flat0)
+        self.assertIn("/tmp/t0-install.log", flat0)
+
+        # Verify _finish_run_output stays in Luna XP (never passes use_luna=False) on fail callout.
+        with tempfile.TemporaryDirectory() as tmp:
+            sp = Path(tmp) / "state.json"
+            st = _sample_state(str(Path(tmp) / "install.log"))
+            sp.write_text(json.dumps(st), encoding="utf-8")
+            args = argparse.Namespace(state=str(sp), pct_end=52, allow_warn=False, verbose=False)
+            seen_luna = []
+            def fake_draw(state, caps, use_luna, **kw):
+                seen_luna.append((use_luna, kw.get("move_cursor_bottom"), state["callout"]["tone"]))
+                return None
+            with patch.object(tui, "_draw_run_frame", side_effect=fake_draw):
+                tui._finish_run_output(
+                    st, st["steps"], 1, 1, "00:05", args, Path(st["log_path"]),
+                    "error: failed to run custom build command",
+                    "./gate.bpf.c:705:23: error: defined with too many args",
+                    ["subprocess.CalledProcessError: Command failed"],
+                    "", True, caps_tc, True, None, True, 0,
+                    specific_error="./gate.bpf.c:705:23: error: defined with too many args",
+                )
+            self.assertEqual(seen_luna, [(True, True, "fail")])
+
+    def test_error_root_cause_classifier_install2_replay(self):
+        self.assertEqual(term.classify_error_line("./gate.bpf.c:705:23: error: defined with too many args"), "specific")
+        self.assertEqual(term.classify_error_line("sudo: a password is required"), "specific")
+        self.assertEqual(term.classify_error_line("error: failed to run custom build command for `hearth-bpf v0.1.0`"), "summary")
+        self.assertEqual(term.classify_error_line("subprocess.CalledProcessError: Command '['cargo']' returned non-zero exit status 101."), "wrapper")
+        lines = term.build_failure_callout_lines(
+            "./gate.bpf.c:705:23: error: defined with too many args",
+            "error: failed to run custom build command for `hearth-bpf v0.1.0`",
+            "./gate.bpf.c:1066:23: error: too many args to @alias_unresolved_scope",
+            ["subprocess.CalledProcessError: Command '['cargo']' returned non-zero exit status 101."],
+            "/home/self/.local/state/hearthav-desktop/install.log",
+        )
+        self.assertEqual(lines[0], "./gate.bpf.c:705:23: error: defined with too many args")
+        self.assertTrue(all("CalledProcessError" not in ln for ln in lines))
+        self.assertEqual(lines[-1], "Full log: /home/self/.local/state/hearthav-desktop/install.log")
+
 
 if __name__ == "__main__":
     unittest.main()

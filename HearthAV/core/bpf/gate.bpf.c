@@ -704,7 +704,9 @@ static __noinline int ancestry_cross_mount(struct dentry *d, struct vfsmount *cu
 
 static __noinline int alias_unresolved_scope(const struct policy *rule, const struct path *path,
                                               struct dentry *target_d, struct inode *inode,
-                                              int op, struct buffer *buf) {
+                                              int op) {
+    __u32 key = 0;
+    struct buffer *buf = bpf_map_lookup_elem(&scratch, &key);
     if (!rule || !path || !target_d || !buf) return UNRESOLVED;
     if (!inode) {
 #ifdef __bpf__
@@ -730,11 +732,11 @@ static __noinline int alias_unresolved_scope(const struct policy *rule, const st
 
 static __always_inline int unresolved_path(const struct policy *rule, const struct path *path,
                                           struct dentry *leaf, int op, int managed,
-                                          struct buffer *buf, struct inode *inode) {
+                                          struct inode *inode) {
     struct task_struct *task = bpf_get_current_task_btf();
     if (!task->fs) return deny(UNRESOLVED);
     struct dentry *target_d = leaf ? leaf : path->dentry;
-    int scope = alias_unresolved_scope(rule, path, target_d, inode, op, buf);
+    int scope = alias_unresolved_scope(rule, path, target_d, inode, op);
     if (scope != OTHER) return deny(scope);
     if (task->fs->root.mnt == path->mnt) {
         scope = ancestry(target_d, op, managed);
@@ -865,7 +867,7 @@ static __always_inline int restrict_path(struct file *file, int exec, __u32 prob
     int scope = UNRESOLVED;
     if (n == -ENAMETOOLONG && (rule->core || exec == PROTECT)) {
         int op = exec ? EXECUTE : writing ? WRITE_OPEN : READ_OPEN;
-        int result = unresolved_path(rule, &file->f_path, NULL, op, managed, buf, target);
+        int result = unresolved_path(rule, &file->f_path, NULL, op, managed, target);
         if (result || !reading || !rule->readers[0].ino) return result;
     } else if (n < 1) {
         if (exec || rule->core) return deny(UNRESOLVED);
@@ -982,7 +984,7 @@ static __noinline int gate_mutation(const struct path *path, struct dentry *leaf
         if (op >= MUT_RENAME_SRC && managed &&
             ancestry(path->dentry, READER_ALIAS, 1) != OTHER)
             return deny(DOWNLOADS);
-        return unresolved_path(rule, path, leaf, WRITE_OPEN, managed, buf, NULL);
+        return unresolved_path(rule, path, leaf, WRITE_OPEN, managed, NULL);
     }
     if (n < 1 || n > PATH_BYTES) return deny(UNRESOLVED);
     if (leaf) {
@@ -1060,11 +1062,8 @@ static __noinline int file_truncate_blocked(struct file *file) {
     struct task_struct *task = bpf_get_current_task_btf();
     if (!task->fs) return deny(UNRESOLVED) != 0;
     int managed = managed_readers(rule);
-    __u32 key = 0;
-    struct buffer *buf = bpf_map_lookup_elem(&scratch, &key);
-    if (!buf) return deny(UNRESOLVED) != 0;
     int alias_scope = alias_unresolved_scope(rule, &file->f_path, file->f_path.dentry,
-                                             file->f_inode, WRITE_OPEN, buf);
+                                             file->f_inode, WRITE_OPEN);
     if (alias_scope == UNRESOLVED) return deny(UNRESOLVED) != 0;
     if (alias_scope == DOWNLOADS) return deny(DOWNLOADS) != 0;
     if (alias_scope != OTHER) return enforce_scope(rule, alias_scope) != 0;

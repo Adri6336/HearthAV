@@ -97,7 +97,25 @@ else
     C_BOLD="" C_GREEN="" C_YELLOW="" C_RED="" C_RESET=""
 fi
 
-fail() { printf '%s✗ %s%s\n' "$C_RED" "$*" "$C_RESET" >&2; exit 1; }
+TUI_ACTIVE=0
+TUI_ERROR_RENDERED=0
+fail() {
+    local msg="$*"
+    if [[ ${TUI_ACTIVE:-0} -eq 1 && ${VERBOSE:-0} -eq 0 && -t 1 && ${TERM:-} != dumb && -f ${TUI_STATE:-} && ! -L ${TUI_STATE:-} ]]; then
+        printf '%s\n' "ERROR: $msg" >>"${LOG_FILE:-/dev/null}" 2>/dev/null || true
+        local callout_json=""
+        callout_json=$("${PY_BIN:-python3}" -IB -c '
+import json, sys
+print(json.dumps({"title": "Installation stopped", "tone": "fail", "lines": [sys.argv[1], "Full log: " + sys.argv[2]]}))
+' "$msg" "${LOG_FILE:-}" 2>/dev/null || true)
+        if [[ -n $callout_json ]] && tui_update --headline "Installation stopped" --callout-json "$callout_json" --draw --in-place 2>/dev/null; then
+            TUI_ERROR_RENDERED=1
+            exit 1
+        fi
+    fi
+    printf '%s✗ %s%s\n' "$C_RED" "$msg" "$C_RESET" >&2
+    exit 1
+}
 warn() { printf '%s! %s%s\n' "$C_YELLOW" "$*" "$C_RESET" >&2; }
 
 usage() {
@@ -285,17 +303,33 @@ cleanup() {
         if [[ -s "$WORK_DIR/installed" ]]; then
             warn "HearthAV was installed before the interruption. Check $LOG_FILE for details."
         else
-            warn "Installation stopped (exit $rc). Cleaning up this attempt. Log: $LOG_FILE"
+            local has_tui_error=0
+            if [[ ${TUI_ERROR_RENDERED:-0} -eq 1 ]]; then
+                has_tui_error=1
+            elif [[ ${TUI_ACTIVE:-0} -eq 1 && -f ${TUI_STATE:-} && ! -L ${TUI_STATE:-} ]] &&
+                 grep -q '"tone": "fail"' -- "$TUI_STATE" 2>/dev/null; then
+                has_tui_error=1
+            fi
+            if [[ $has_tui_error -eq 1 ]]; then
+                printf '%s\n' "Installation stopped (exit $rc). Cleaning up this attempt. Log: $LOG_FILE" >>"$LOG_FILE" 2>/dev/null || true
+                warn "Cleaned up this attempt (exit $rc). Full log: $LOG_FILE"
+            else
+                warn "Installation stopped (exit $rc). Cleaning up this attempt. Log: $LOG_FILE"
+            fi
             if [[ -n $SERVICE_SNAPSHOT ]]; then
                 "$PY_BIN" -IB "$HEARTH_DIR/src/setup/setup_rollback.py" restore <<<"$SERVICE_SNAPSHOT" >>"$LOG_FILE" 2>&1 ||
-                    warn "Could not restore every service. Check $LOG_FILE."
+                    { printf '%s\n' "Warning: could not restore every service." >>"$LOG_FILE" 2>/dev/null || true
+                      [[ $has_tui_error -eq 0 ]] && warn "Could not restore every service. Check $LOG_FILE."; }
             fi
             if [[ -n $DOWNLOADS_CREATED && ! -L $HOME/Downloads &&
                   $(stat -c '%d:%i' -- "$HOME/Downloads" 2>/dev/null) == "$DOWNLOADS_CREATED" ]]; then
-                rmdir -- "$HOME/Downloads" 2>/dev/null || warn "Kept ~/Downloads because it is in use or no longer empty."
+                rmdir -- "$HOME/Downloads" 2>/dev/null ||
+                    { printf '%s\n' "Warning: kept ~/Downloads because it is in use or no longer empty." >>"$LOG_FILE" 2>/dev/null || true
+                      [[ $has_tui_error -eq 0 ]] && warn "Kept ~/Downloads because it is in use or no longer empty."; }
             fi
             if [[ $PACKAGES_ATTEMPTED == 1 ]]; then
-                warn "Shared system packages, threat databases and build caches may have been updated."
+                printf '%s\n' "Note: shared system packages, threat databases and build caches may have been updated." >>"$LOG_FILE" 2>/dev/null || true
+                [[ $has_tui_error -eq 0 ]] && warn "Shared system packages, threat databases and build caches may have been updated."
             fi
         fi
     fi
@@ -3851,6 +3885,7 @@ else
 fi
 
 # Switch into the live dashboard
+TUI_ACTIVE=1
 start_tui_session || true
 if [[ -t 1 && ${TERM:-} != dumb && $VERBOSE -eq 0 ]]; then
     printf '\033[2J\033[H'

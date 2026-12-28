@@ -5,42 +5,42 @@
         "family": "lsm",
         "file": "HearthAV/confinement/lsm/gate.bpf.c",
         "function": "hearth_open",
-        "line": 891,
+        "line": 893,
         "section": "lsm/file_open"
       },
       {
         "family": "lsm",
         "file": "HearthAV/confinement/lsm/gate.bpf.c",
         "function": "hearth_exec",
-        "line": 898,
+        "line": 900,
         "section": "lsm/bprm_check_security"
       },
       {
         "family": "lsm",
         "file": "HearthAV/confinement/lsm/gate.bpf.c",
         "function": "hearth_mmap",
-        "line": 905,
+        "line": 907,
         "section": "lsm/mmap_file"
       },
       {
         "family": "lsm",
         "file": "HearthAV/confinement/lsm/gate.bpf.c",
         "function": "hearth_mprotect",
-        "line": 913,
+        "line": 915,
         "section": "lsm/file_mprotect"
       },
       {
         "family": "lsm",
         "file": "HearthAV/confinement/lsm/gate.bpf.c",
         "function": "hearth_ptrace",
-        "line": 921,
+        "line": 923,
         "section": "lsm/ptrace_access_check"
       },
       {
         "family": "lsm",
         "file": "HearthAV/confinement/lsm/gate.bpf.c",
         "function": "hearth_truncate",
-        "line": 981,
+        "line": 983,
         "section": "lsm/path_truncate"
       },
       {
@@ -208,91 +208,91 @@
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_open",
-        "line": 921,
+        "line": 923,
         "section": "lsm/file_open"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_exec",
-        "line": 930,
+        "line": 932,
         "section": "lsm/bprm_check_security"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_mmap",
-        "line": 938,
+        "line": 940,
         "section": "lsm/mmap_file"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_mprotect",
-        "line": 946,
+        "line": 948,
         "section": "lsm/file_mprotect"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_ptrace",
-        "line": 954,
+        "line": 956,
         "section": "lsm/ptrace_access_check"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_truncate",
-        "line": 1046,
+        "line": 1048,
         "section": "lsm/path_truncate"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_file_truncate",
-        "line": 1079,
+        "line": 1078,
         "section": "lsm/file_truncate"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_unlink",
-        "line": 1086,
+        "line": 1085,
         "section": "lsm/path_unlink"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_rmdir",
-        "line": 1093,
+        "line": 1092,
         "section": "lsm/path_rmdir"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_rename",
-        "line": 1100,
+        "line": 1099,
         "section": "lsm/path_rename"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_link",
-        "line": 1111,
+        "line": 1110,
         "section": "lsm/path_link"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_sb_mount",
-        "line": 1125,
+        "line": 1124,
         "section": "lsm/sb_mount"
       },
       {
         "family": "?lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_move_mount",
-        "line": 1158,
+        "line": 1157,
         "section": "?lsm/move_mount"
       },
       {
@@ -2418,16 +2418,16 @@
       "mod_total": 173,
       "pub_cls_doc": 132,
       "pub_cls_total": 247,
-      "pub_fn_doc": 927,
-      "pub_fn_total": 2219
+      "pub_fn_doc": 929,
+      "pub_fn_total": 2221
     },
     "python_modules": 173,
-    "python_tests": 159,
+    "python_tests": 160,
     "rust_docstrings": {
       "pub_doc": 1280,
       "pub_total": 2298,
       "rs_files": 221,
-      "rs_loc": 155273,
+      "rs_loc": 155317,
       "rs_mod_doc": 201
     },
     "rust_members": 24,
@@ -2963,7 +2963,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 597,
+      "loc": 670,
       "long_functions": [],
       "name": "build-core",
       "path": "HearthAV/packaging/build-core.py",
@@ -6325,7 +6325,7 @@
         "installer_tui_wm",
         "setup_platform"
       ],
-      "loc": 1868,
+      "loc": 1884,
       "long_functions": [],
       "name": "installer_tui",
       "path": "HearthAV/src/desktop_ui/installer_tui.py",
@@ -6356,7 +6356,7 @@
         "installer_tui_luna",
         "installer_tui_term"
       ],
-      "loc": 872,
+      "loc": 1092,
       "long_functions": [],
       "name": "installer_tui_compositor",
       "path": "HearthAV/src/desktop_ui/installer_tui_compositor.py",
@@ -6433,12 +6433,12 @@
         "setup_ui"
       ],
       "imports": [],
-      "loc": 805,
+      "loc": 868,
       "long_functions": [],
       "name": "installer_tui_term",
       "path": "HearthAV/src/desktop_ui/installer_tui_term.py",
       "public_classes": 2,
-      "public_functions": 15,
+      "public_functions": 17,
       "rel": "src/desktop_ui/installer_tui_term.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -14814,6 +14814,11 @@
       "references": [],
       "role": "test"
     },
+    "tests/confinement/test_bpf_portability.py": {
+      "owner": null,
+      "references": [],
+      "role": "test"
+    },
     "tests/confinement/test_input_service.py": {
       "owner": null,
       "references": [
@@ -20173,6 +20178,12 @@
       "target": "research/immune_ml_v2"
     },
     {
+      "reason": "Reusable KVM VM lab packs Session 16 Installer Durability v1 (eBPF 5-arg ABI remediation, fast Clang BPF preflight, consistent Luna XP callout/error rendering & root-cause extraction) artifacts into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "status": "allowlisted",
+      "target": "research/installer_durability_v1"
+    },
+    {
       "reason": "Reusable KVM VM lab packs Session 15 LunaTUI v1 (Dynamic Windowed Luna XP Terminal Installer, DA1-sentinel probing, cell-diff Mode 2026 compositor, Bliss rendering, 0 Hz SIGWINCH reflow, ?1002h battery mouse physics & Trojan Source hygiene) corpus & benchmarks into ephemeral read-only guest workspaces.",
       "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
       "status": "allowlisted",
@@ -20275,7 +20286,7 @@
       ],
       "files": [
         {
-          "loc": 58,
+          "loc": 102,
           "path": "HearthAV/core/crates/hearth-bpf/build.rs"
         },
         {
@@ -20336,7 +20347,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 7649,
+      "loc": 7693,
       "name": "hearth-bpf",
       "path": "HearthAV/core/crates/hearth-bpf",
       "summary": "The live feature embeds one CO-RE object. Nothing loads on import."

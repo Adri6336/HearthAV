@@ -34,8 +34,28 @@ elif [ ! -f "$archive" ]; then
 fi
 test -f "$archive"
 test -f "$libbpf/include/bpf/libbpf_version.h"
-clang="${CLANG:-$tools/usr/bin/clang}"
-if [ ! -x "$clang" ]; then clang="$tools/usr/bin/clang-14"; fi
+clang="${CLANG:-}"
+if [ -z "$clang" ] || [ ! -x "$clang" ]; then
+    clang=""
+    for cand in clang clang-20 clang-19 clang-18 clang-17 clang-16 clang-15 clang-14; do
+        if [ -n "$tools" ] && [ -x "$tools/usr/bin/$cand" ]; then
+            clang="$tools/usr/bin/$cand"
+            break
+        fi
+    done
+fi
+if [ -z "$clang" ]; then
+    for cand in clang clang-20 clang-19 clang-18 clang-17 clang-16 clang-15 clang-14; do
+        if resolved=$(command -v "$cand" 2>/dev/null) && [ -x "$resolved" ]; then
+            clang="$resolved"
+            break
+        fi
+    done
+fi
+if [ -z "$clang" ]; then
+    echo "error: no clang compiler found (probed clang, clang-20..clang-14)" >&2
+    exit 1
+fi
 "$clang" -O2 -g -target bpf -D__TARGET_ARCH_x86 -Wall -Wextra -Werror \
     -fdebug-prefix-map="$PWD"=/src/hearthav/$component -fdebug-prefix-map="$libbpf"=/src/libbpf \
     -I"$libbpf/include" -I"/usr/include/$triple" -c "$src.bpf.c" -o "$work/program.o"

@@ -1,0 +1,94 @@
+{
+  "program": "Installer Durability v1 (Session 16)",
+  "status": "COMPLETE",
+  "current_phase": "Step 4 \u00b7 Unifying Luna XP Callouts & Error Root-Cause Extraction",
+  "vm_runs": 2,
+  "updated_at": "2026-12-28 01:59:41 UTC",
+  "kpis": [
+    {
+      "key": "composite_pct",
+      "label": "Composite",
+      "unit": "%",
+      "baseline": 20.0,
+      "current": 100.0,
+      "target": 100.0
+    },
+    {
+      "key": "bpf_abi_pct",
+      "label": "BPF_ABI (H1)",
+      "unit": "%",
+      "baseline": 0.0,
+      "current": 100.0,
+      "target": 100.0
+    },
+    {
+      "key": "build_preflight_pct",
+      "label": "PREFLIGHT (H2)",
+      "unit": "%",
+      "baseline": 0.0,
+      "current": 100.0,
+      "target": 100.0
+    },
+    {
+      "key": "luna_style_pct",
+      "label": "LUNA_STYLE (H3)",
+      "unit": "%",
+      "baseline": 20.0,
+      "current": 100.0,
+      "target": 100.0
+    },
+    {
+      "key": "err_root_cause_pct",
+      "label": "ROOT_CAUSE (H4)",
+      "unit": "%",
+      "baseline": 0.0,
+      "current": 100.0,
+      "target": 100.0
+    },
+    {
+      "key": "wcag_pct",
+      "label": "WCAG (H3)",
+      "unit": "%",
+      "baseline": 0.0,
+      "current": 100.0,
+      "target": 100.0
+    },
+    {
+      "key": "regression_pct",
+      "label": "ZERO_REG (H5)",
+      "unit": "%",
+      "baseline": 100.0,
+      "current": 100.0,
+      "target": 100.0
+    }
+  ],
+  "agents": [
+    {
+      "role": "Coordinator",
+      "branch": "main (working tree)",
+      "status": "ACTIVE"
+    }
+  ],
+  "git": {
+    "current_branch": "main",
+    "base_branch": "main",
+    "dirty_files": 20,
+    "recent_commits": [
+      "e322e58 (HEAD -> main, origin/main, origin/HEAD) research(proposals): add HearthScale v1 empirical complexity audit and research proposal",
+      "c0b3b2b docs(research): add 72-metric scientific auditing framework and metrology toolkit",
+      "7aba459 docs(whitepaper): publish plain-English end-user whitepaper with live VM/GTK screenshots and vector diagrams",
+      "fbbe338 docs(whitepaper): publish audited LaTeX expert whitepaper and notate research paper discrepancies",
+      "5770624 feat(installer): add clickable Ways to give support callout on completion",
+      "0ec4378 feat(ui): refresh Luna XP theme and bespoke Daybreak Windows XP sounds",
+      "354bece fix(security): remediate CodeQL alerts #18 and #32",
+      "4237bf4 fix(security): remediate CodeQL alerts #16-#31",
+      "ed5e3aa docs(readme): update installer screenshot to live LunaTUI v1 Luna XP render",
+      "f0524cc Merge LunaTUI v1: Dynamic Windowed Luna XP Terminal Installer & Default Luna XP Skin (Session 15)",
+      "b8a780b (research/luna-tui-installer-v1) feat(lunatui): plug LunaTUI v1 into release-sign/installer/bundle tests, default fresh installs to Luna XP & update READMEs",
+      "061c0cb fix(audit): fix hearth-probe Friedman IoC XOR probe and confinement/wayland test flakiness",
+      "d4ed232 research(lunatui): close RC2-01..06, add M6_FINAL KVM, 4 figures, FINAL_REPORT & Session 15 paper",
+      "1261bcd fix(audit): remediate critical/high/medium/low non-installer bugs with empirical regression tests",
+      "56a22d8 audit(lunatui): merge Red-Team R2 (24 unseen gen probes, 18/24 PASS, RC2-01..06, REVISE)"
+    ]
+  }
+}

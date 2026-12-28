@@ -380,6 +380,190 @@ def _paint_options(grid: CellGrid, x: int, y: int, w: int, max_rows: int, option
     return min(max_rows, len(options))
 
 
+def _wrap_cell_text(text: object, max_w: int, *, unicode_ok: bool) -> list[str]:
+    """Word-wrap sanitized text strictly within `max_w` display columns without dropping paths."""
+    limit = max(1, int(max_w))
+    raw = sanitize_terminal_text(text, unicode_ok=unicode_ok, max_len=4096).strip()
+    if not raw:
+        return [""]
+    lines: list[str] = []
+    rem = raw
+    while rem:
+        used = 0
+        pos = 0
+        while pos < len(rem):
+            cw = _char_width(rem[pos])
+            if used + cw > limit:
+                break
+            used += cw
+            pos += 1
+        if pos == 0:
+            lines.append("?")
+            rem = rem[1:]
+            continue
+        if pos < len(rem) and rem[pos] != " ":
+            space = rem.rfind(" ", 0, pos)
+            if space > 0:
+                pos = space
+        lines.append(rem[:pos].rstrip())
+        rem = rem[pos:].lstrip()
+    return lines or [""]
+
+
+def _callout_palette(tone: str, is_t0: bool) -> tuple[str, int, int, int, int]:
+    """Return `(badge, hdr_fg, hdr_bg, band_fg, band_bg)` with WCAG >= 5.05:1 and zero green on fail/warn."""
+    t = str(tone or "warn").lower()
+    if t == "fail":
+        badge = "ERROR"
+        hpal, bfg, bbg = button_palette("danger"), _RGB["danger_fg"], _RGB["danger_bg"]
+        hfg, hbg = hpal["fg"], hpal["bg"]
+    elif t == "ok":
+        badge = "COMPLETE"
+        hpal, bfg, bbg = button_palette("primary_cta"), _RGB["safe_fg"], _RGB["safe_bg"]
+        hfg, hbg = hpal["fg"], hpal["bg"]
+    elif t == "preview":
+        badge = "PREVIEW"
+        hfg, hbg = _RGB["side_cap_fg"], _RGB["side_cap_bot"]
+        bfg, bbg = _RGB["ink"], _RGB["side_top"]
+    else:
+        badge = "CHECK STATUS"
+        hpal, bfg, bbg = button_palette("warning_recovery"), _RGB["caution_fg"], _RGB["caution_bg"]
+        hfg, hbg = hpal["fg"], hpal["bg"]
+    if is_t0:
+        return badge, _DEFAULT_COLOR, _DEFAULT_COLOR, _DEFAULT_COLOR, _DEFAULT_COLOR
+    return badge, hfg, hbg, bfg, bbg
+
+
+def _is_diagnostic_line(line: str) -> bool:
+    """True when a callout line looks like a compiler, Cargo, or shell diagnostic."""
+    s = line.strip()
+    if not s:
+        return False
+    low = s.lower()
+    return (
+        low.startswith(("error:", "error[", "fatal:", "sudo:", "e: ", "dpkg:", "subprocess.", "caused by:", "traceback "))
+        or ": error:" in low
+        or "panicked at" in low
+        or s.startswith("./")
+        or s.startswith("/home/")
+        or s.startswith("```")
+    )
+
+
+def _paint_callout_panel(
+    grid: CellGrid, x: int, y: int, w: int, h: int, view: dict[str, Any], callout: dict[str, Any],
+    *, tier: str, unicode_ok: bool,
+) -> None:
+    """Render fail/warn/ok/preview callouts natively inside the Luna XP paper pane."""
+    if w < 4 or h < 1:
+        return
+    is_t0 = tier == "T0"
+    paper = _DEFAULT_COLOR if is_t0 else _RGB["paper"]
+    ink = _DEFAULT_COLOR if is_t0 else _RGB["ink"]
+    tone = str(callout.get("tone") or "warn").lower()
+    if view.get("mode") == "preview":
+        tone = "preview"
+    badge, hfg, hbg, bfg, bbg = _callout_palette(tone, is_t0)
+    raw_lines = [str(ln) for ln in (callout.get("lines") or [])]
+    footer_msg = ""
+    if raw_lines and raw_lines[-1].startswith("Full log: "):
+        footer_msg = raw_lines.pop()
+    title = str(callout.get("title") or "Notice")
+
+    cy = y
+    bot = y + h
+    inner_x = x + (1 if w >= 12 else 0)
+    inner_w = max(1, w - (2 if w >= 12 else 0))
+
+    # Header status bar (matches Luna XP section chrome with strict semantic tone).
+    if cy < bot:
+        grid.fill_rect(x, cy, w, 1, " ", hfg, hbg, ATTR_BOLD)
+        hdr_text = f" / {badge}" if w >= 16 else badge
+        grid.put_text(x, cy, hdr_text, hfg, hbg, ATTR_BOLD, max_w=w, unicode_ok=unicode_ok)
+        cy += 1
+
+    # Reserve pinned log footer row so the log path stays visible on short terminals.
+    footer_rows: list[str] = []
+    if footer_msg and cy < bot:
+        f_limit = max(1, (bot - cy) // 3) if (bot - cy) >= 3 else 1
+        footer_rows = _wrap_cell_text(footer_msg, inner_w, unicode_ok=unicode_ok)[-f_limit:]
+    c_bot = max(cy, bot - len(footer_rows))
+
+    # Highlighted callout title band.
+    title_rows = _wrap_cell_text(title, inner_w, unicode_ok=unicode_ok)
+    for row_txt in title_rows:
+        if cy >= c_bot:
+            break
+        grid.fill_rect(x, cy, w, 1, " ", bfg, bbg, ATTR_BOLD)
+        grid.put_text(inner_x, cy, row_txt, bfg, bbg, ATTR_BOLD, max_w=inner_w, unicode_ok=unicode_ok)
+        cy += 1
+
+    if cy < c_bot and (c_bot - cy) >= 2:
+        cy += 1
+
+    # Optional preview specs.
+    if tone == "preview":
+        for item in (view.get("specs") or []):
+            if cy >= c_bot:
+                break
+            spec_line = f"{item.get('label', ''):<9} {item.get('value', '')}"
+            for row_txt in _wrap_cell_text(spec_line, inner_w, unicode_ok=unicode_ok):
+                if cy >= c_bot:
+                    break
+                grid.put_text(inner_x, cy, row_txt, ink, paper, 0, max_w=inner_w, unicode_ok=unicode_ok)
+                cy += 1
+
+    # Separate diagnostic lines into recessed dark-blue Luna console and guidance onto cream paper.
+    diag_lines: list[str] = []
+    guide_lines: list[str] = []
+    for ln in raw_lines:
+        if tone == "fail" and _is_diagnostic_line(ln):
+            diag_lines.append(ln)
+        else:
+            guide_lines.append(ln)
+
+    if diag_lines and cy < c_bot:
+        wrapped_diag: list[str] = []
+        for ln in diag_lines:
+            wrapped_diag.extend(_wrap_cell_text(ln, max(1, inner_w - 2), unicode_ok=unicode_ok))
+        reserve_guide = min(len(guide_lines), max(0, (c_bot - cy) // 3)) if guide_lines else 0
+        box_h = min(len(wrapped_diag), max(1, c_bot - cy - reserve_guide))
+        cbg, cfg = (_DEFAULT_COLOR, _DEFAULT_COLOR) if is_t0 else (_RGB["console_bg"], _LOG_FG_RGB)
+        grid.fill_rect(inner_x, cy, inner_w, box_h, " ", cfg, cbg, 0)
+        pad = 1 if inner_w >= 6 else 0
+        for row_txt in wrapped_diag[:box_h]:
+            grid.put_text(inner_x + pad, cy, row_txt, cfg, cbg, 0, max_w=max(1, inner_w - 2 * pad), unicode_ok=unicode_ok)
+            cy += 1
+        if guide_lines and cy < c_bot:
+            cy += 1
+
+    for ln in guide_lines:
+        for row_txt in _wrap_cell_text(ln, inner_w, unicode_ok=unicode_ok):
+            if cy >= c_bot:
+                break
+            grid.put_text(inner_x, cy, row_txt, ink, paper, 0, max_w=inner_w, unicode_ok=unicode_ok)
+            cy += 1
+
+    warn_msg = str(view.get("setup_warning") or "").strip()
+    if warn_msg and cy < c_bot:
+        wfg, wbg = (_DEFAULT_COLOR, _DEFAULT_COLOR) if is_t0 else (_RGB["caution_fg"], _RGB["caution_bg"])
+        for row_txt in _wrap_cell_text("WARNING: " + warn_msg, inner_w, unicode_ok=unicode_ok):
+            if cy >= c_bot:
+                break
+            grid.fill_rect(x, cy, w, 1, " ", wfg, wbg, ATTR_BOLD)
+            grid.put_text(inner_x, cy, row_txt, wfg, wbg, ATTR_BOLD, max_w=inner_w, unicode_ok=unicode_ok)
+            cy += 1
+
+    # Pinned footer strip for the full log path.
+    if footer_rows:
+        fbg = _DEFAULT_COLOR if is_t0 else _RGB["tab_paper"]
+        ffg = _DEFAULT_COLOR if is_t0 else _RGB["ink"]
+        fy = bot - len(footer_rows)
+        grid.fill_rect(x, fy, w, len(footer_rows), " ", ffg, fbg, 0)
+        for idx, row_txt in enumerate(footer_rows):
+            grid.put_text(inner_x, fy + idx, row_txt, ffg, fbg, ATTR_BOLD if idx == 0 else 0, max_w=inner_w, unicode_ok=unicode_ok)
+
+
 def _paint_body(grid: CellGrid, x: int, y: int, w: int, h: int, view: dict[str, Any], *,
                 tier: str, unicode_ok: bool, on_ac: bool, spin_idx: int,
                 sheen_pos: float | None, hits: list[HitRegion]) -> None:
@@ -391,6 +575,14 @@ def _paint_body(grid: CellGrid, x: int, y: int, w: int, h: int, view: dict[str, 
         _paint_left_pane(grid, x, y, pw, h, view, tier=tier, unicode_ok=unicode_ok, spin_idx=spin_idx)
     bx, bw = x + pw + (1 if use_pane else 0), w - pw - (1 if use_pane else 0)
     if bw < 2:
+        return
+    callout = view.get("callout")
+    if isinstance(callout, dict) and callout:
+        _paint_callout_panel(grid, bx, y, bw, h, view, callout, tier=tier, unicode_ok=unicode_ok)
+        gx, gy = x + w, y + h
+        if gx < grid.cols and gy < grid.rows and w >= 16 and h >= 6:
+            grid.set_cell(gx, gy, "◢" if (unicode_ok and tier not in ("T1", "T0")) else "/", _RGB["ink"] if tier in ("T0", "T1") else _RGB["title_spec"], _DEFAULT_COLOR if tier == "T0" else _RGB["frame_outer"], ATTR_BOLD)
+            hits.append(HitRegion(gx, gy, gx, gy, "resize_grip", "resize_grip"))
         return
     paper, ink = (_DEFAULT_COLOR, _DEFAULT_COLOR) if tier == "T0" else (_RGB["paper"], _RGB["ink"])
     mode, foc_id, cy, bot = str(view.get("mode", "install")).lower(), str(view.get("focused_id", "")), y, y + h
@@ -583,24 +775,52 @@ def _paint_taskbar(grid: CellGrid, view: dict[str, Any], *, tier: str, unicode_o
     if y < 0 or w <= 0:
         return
     pct, pwr = max(0, min(100, int(view.get("percent", 0) or 0))), ("AC" if on_ac else "DC")
+    callout = view.get("callout") if isinstance(view.get("callout"), dict) else None
+    tone = str(callout.get("tone") or "warn").lower() if callout else ""
     if tier == "T0":
-        grid.put_text(0, y, f"HearthAV {pct}% | Tab Space Enter | {pwr} {_format_elapsed(view.get('started_at'))}", _DEFAULT_COLOR, _DEFAULT_COLOR, 0, max_w=w, unicode_ok=False)
+        tag = f"Stopped" if tone == "fail" else ("Complete" if tone == "ok" else ("Attention" if tone == "warn" else f"{pct}%"))
+        grid.put_text(0, y, f"HearthAV {tag} | Tab Space Enter | {pwr} {_format_elapsed(view.get('started_at'))}", _DEFAULT_COLOR, _DEFAULT_COLOR, 0, max_w=w, unicode_ok=False)
         return
     t_bg, t_fg = _RGB["footer_mid"], _RGB["footer_fg"]
     for rx in range(w):
         grid.set_cell(rx, y, " ", t_fg, _dither(_lerp_rgb(_RGB["footer_top"], _RGB["footer_bot"], rx / max(1, w - 1)) if tier != "T1" else t_bg, rx, y, tier), 0)
-    pill, tray = f" HearthAV {pct}% ", f" {pwr} {_format_elapsed(view.get('started_at'))} "
-    grid.put_text(1 if w > len(pill) + 1 else 0, y, pill, t_fg, _RGB["footer_edge"], ATTR_BOLD, max_w=max(1, w - 1), unicode_ok=unicode_ok)
+    if tone == "fail":
+        pill, ppal = " HearthAV Stopped ", button_palette("danger")
+        pill_fg, pill_bg = ppal["fg"], ppal["bg"]
+        hint_uni, hint_asc = "See error details & full log above", "See error details above"
+    elif tone == "ok":
+        pill, ppal = " HearthAV Complete ", button_palette("primary_cta")
+        pill_fg, pill_bg = ppal["fg"], ppal["bg"]
+        hint_uni, hint_asc = "Installation finished", "Installation finished"
+    elif tone == "warn":
+        pill, ppal = " HearthAV Attention ", button_palette("warning_recovery")
+        pill_fg, pill_bg = ppal["fg"], ppal["bg"]
+        hint_uni, hint_asc = "Review status details above", "Review status above"
+    else:
+        pill, pill_fg, pill_bg = f" HearthAV {pct}% ", t_fg, _RGB["footer_edge"]
+        hint_uni, hint_asc = "Tab · Space · Enter · Mouse", "Tab Space Enter Mouse"
+    tray = f" {pwr} {_format_elapsed(view.get('started_at'))} "
+    grid.put_text(1 if w > len(pill) + 1 else 0, y, pill, pill_fg, pill_bg, ATTR_BOLD, max_w=max(1, w - 1), unicode_ok=unicode_ok)
     if w >= len(pill) + len(tray) + 4:
         grid.put_text(w - len(tray), y, tray, t_fg if tier == "T1" else _RGB["footer_spec"], _RGB["footer_bot"], ATTR_BOLD, max_w=len(tray), unicode_ok=unicode_ok)
     mid_x, mid_w = len(pill) + 3, w - len(tray) - len(pill) - 5
     if mid_w >= 12:
-        grid.put_text(mid_x, y, "Tab · Space · Enter · Mouse" if unicode_ok else "Tab Space Enter Mouse", _RGB["console_muted"], t_bg, 0, max_w=mid_w, unicode_ok=unicode_ok)
+        grid.put_text(mid_x, y, hint_uni if unicode_ok else hint_asc, _RGB["console_muted"], t_bg, 0, max_w=mid_w, unicode_ok=unicode_ok)
 
 
 def _paint_plain_t0(grid: CellGrid, view: dict[str, Any], modal: dict[str, Any] | None) -> list[HitRegion]:
     grid.clear(" ", _DEFAULT_COLOR, _DEFAULT_COLOR, 0)
     hits: list[HitRegion] = []
+    callout = view.get("callout") if isinstance(view.get("callout"), dict) else None
+    if callout and not modal:
+        title = str(callout.get("title") or "Notice")
+        lines = [str(x) for x in (callout.get("lines") or [])]
+        if grid.rows >= 1:
+            grid.put_text(0, 0, title, _DEFAULT_COLOR, _DEFAULT_COLOR, 0, max_w=grid.cols, unicode_ok=False)
+        for r in range(1, grid.rows):
+            if r - 1 < len(lines):
+                grid.put_text(0, r, lines[r - 1], _DEFAULT_COLOR, _DEFAULT_COLOR, 0, max_w=grid.cols, unicode_ok=False)
+        return hits
     headline = str(modal.get("title") if modal else (view.get("headline") or "HearthAV"))
     pct = max(0, min(100, int(view.get("percent", 0) or 0)))
     if grid.rows >= 1:

@@ -102,11 +102,11 @@ flowchart LR
 | [`desktop_themes.py`](../../src/desktop_ui/desktop_themes.py) | 485 | 2 | 0 | — | 5 | Closed desktop theme catalogue and GTK 3 rules. No file access, policy or GTK imports. |
 | [`desktop_widgets.py`](../../src/desktop_ui/desktop_widgets.py) | 462 | 7 | 7 | — | 1 | GTK widget constructors, formatting helpers, and display metadata for HearthAV desktop. |
 | [`gate_eligibility.py`](../../src/setup/gate_eligibility.py) | 98 | 1 | 1 | — | 1 | Import-safe ordinary-user HearthGate ~/Downloads directory eligibility checks. |
-| [`installer_tui.py`](../../src/desktop_ui/installer_tui.py) | 1868 | 0 | 5 | `subproc` | 6 | HearthAV source installer. A terminal counterpart to the GTK setup wizard. |
-| [`installer_tui_compositor.py`](../../src/desktop_ui/installer_tui_compositor.py) | 872 | 1 | 2 | — | 2 | Layer-2 CellGrid compositor, 6-layer Luna XP painter, RLE diff renderer & LIFO TTY lifecycle. |
+| [`installer_tui.py`](../../src/desktop_ui/installer_tui.py) | 1884 | 0 | 5 | `subproc` | 6 | HearthAV source installer. A terminal counterpart to the GTK setup wizard. |
+| [`installer_tui_compositor.py`](../../src/desktop_ui/installer_tui_compositor.py) | 1092 | 1 | 2 | — | 2 | Layer-2 CellGrid compositor, 6-layer Luna XP painter, RLE diff renderer & LIFO TTY lifecycle. |
 | [`installer_tui_luna.py`](../../src/desktop_ui/installer_tui_luna.py) | 505 | 1 | 0 | — | 1 | Pure Layer-1 Luna XP palette, WCAG contrast guard, cached Bliss meadow & media encoders. |
 | [`installer_tui_session.py`](../../src/desktop_ui/installer_tui_session.py) | 352 | 1 | 1 | — | 1 | Persistent unprivileged SO_PEERCRED Unix socket session server for LunaTUI. |
-| [`installer_tui_term.py`](../../src/desktop_ui/installer_tui_term.py) | 805 | 6 | 0 | — | 3 | Terminal capability negotiation, perceptual palette degradation, ECMA-48/Bidi sanitization & zero-poll SIGWINCH. |
+| [`installer_tui_term.py`](../../src/desktop_ui/installer_tui_term.py) | 868 | 6 | 0 | — | 3 | Terminal capability negotiation, perceptual palette degradation, ECMA-48/Bidi sanitization & zero-poll SIGWINCH. |
 | [`installer_tui_wm.py`](../../src/desktop_ui/installer_tui_wm.py) | 633 | 1 | 1 | — | 2 | Layer-2 responsive window manager, hit-testing, FocusRing, SGR 1006 input decoder & XTWINOPS sizer. |
 | [`notify.py`](../../src/desktop_ui/notify.py) | 924 | 4 | 4 | `FFI` `subproc` | 28 | Desktop relay. Independent of scanner modules and its decision API. |
 | [`offline_ui.py`](../../src/desktop_ui/offline_ui.py) | 981 | 2 | 4 | `subproc` | 4 | Unprivileged offline Rescue controls and report viewer. All scans run outside GTK. |
@@ -330,7 +330,7 @@ flowchart LR
 | [`hearth-recovery`](../../core/bins/hearth-recovery) | `bin` | 330 | `hearth-netlink` | Early-boot firewall recovery helper (`CAP_NET_ADMIN`, `#![forbid(unsafe_code)]`). |
 | [`hearthd`](../../core/bins/hearthd) | `bin` | 13305 | `hearth-abi`, `hearth-bpf`, `hearth-contain`, `hearth-dns`, `hearth-feed`, `hearth-fusion`, `hearth-ipc`, `hearth-ledger`, `hearth-netlink`, `hearth-policy`, `hearth-trust`, `hearth-wall` | Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI. |
 | [`hearth-abi`](../../core/crates/hearth-abi) | `crate` | 966 | — | Decode already normalized ring records or dev3 replay frames. All fields are |
-| [`hearth-bpf`](../../core/crates/hearth-bpf) | `crate` | 7649 | `hearth-abi`, `hearth-policy`, `hearth-wall` | The live feature embeds one CO-RE object. Nothing loads on import. |
+| [`hearth-bpf`](../../core/crates/hearth-bpf) | `crate` | 7693 | `hearth-abi`, `hearth-policy`, `hearth-wall` | The live feature embeds one CO-RE object. Nothing loads on import. |
 | [`hearth-contain`](../../core/crates/hearth-contain) | `crate` | 2301 | `hearth-ipc` | A dedicated empty delegation must be provisioned before attaching a zone. |
 | [`hearth-dns`](../../core/crates/hearth-dns) | `crate` | 1995 | `hearth-policy` | One loopback socket pair per admin-created scope. Only reconstruct an exact, |
 | [`hearth-feed`](../../core/crates/hearth-feed) | `crate` | 304 | `hearth-policy` | The signature covers the canonical binary list, its source and expiry. |
@@ -401,7 +401,7 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`build-core.py`](../../packaging/build-core.py) | 597 | 0 | 0 | `subproc` | 0 | Stage the independent, opt-in core without installing or enabling any service. |
+| [`build-core.py`](../../packaging/build-core.py) | 670 | 0 | 0 | `subproc` | 0 | Stage the independent, opt-in core without installing or enabling any service. |
 | [`build-setup.py`](../../packaging/build-setup.py) | 424 | 0 | 4 | — | 5 | Build the single-file installer from the desktop and a verified unified core stage. |
 | [`check-source.py`](../../packaging/check-source.py) | 141 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
 | [`installer.py`](../../packaging/installer.py) | 629 | 0 | 7 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |

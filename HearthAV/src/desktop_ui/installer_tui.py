@@ -673,13 +673,15 @@ def _full_term_size():
 
 
 def _paint_and_write_luna(view, caps, *, front=None, rect=None, modal=None, focused=True,
-                          on_ac=True, spin_idx=0, fd_out=None):
+                          on_ac=True, spin_idx=0, fd_out=None, move_cursor_bottom=False):
     cols, rows = _full_term_size()
     grid = _comp.CellGrid(cols, rows)
     hits = _comp.paint_luna_frame(grid, view, caps=caps, focused=focused, on_ac=on_ac,
                                   spin_idx=spin_idx, rect=rect, modal=modal)
     payload = _comp.diff_frames(front, grid, tier=caps.render_tier or caps.color_tier,
                                 sync_output=bool(getattr(caps, "sync_output", False)))
+    if move_cursor_bottom:
+        payload += f"\x1b[{rows};1H\r\n".encode("ascii")
     _comp.write_frame(sys.stdout.fileno() if fd_out is None else fd_out, payload)
     return grid, hits
 
@@ -785,10 +787,10 @@ def cmd_update(args):
             print(_clean(message, not args.ascii), flush=True)
     elif args.draw:
         caps = _probe_caps_once(args, args.state)
-        if _use_luna_xp(args, caps) and args.in_place and not args.verbose and not state.get("callout"):
+        if _use_luna_xp(args, caps) and args.in_place and not args.verbose:
             on_ac, _ = _read_power_policy()
             view = {**state, "mode": state.get("mode", "install"), "activity": [] if args.no_activity else (state.get("activity") or [])}
-            _paint_and_write_luna(view, caps, on_ac=on_ac)
+            _paint_and_write_luna(view, caps, on_ac=on_ac, move_cursor_bottom=bool(state.get("callout")))
         else:
             cols, rows = _term_size()
             lines = render_dashboard(
@@ -843,10 +845,11 @@ def _reap_child_proc(proc, stopping):
             proc.wait(timeout=5.0)
 
 
-def _draw_run_frame(state, caps, use_luna, *, front, on_ac, spin_idx):
+def _draw_run_frame(state, caps, use_luna, *, front, on_ac, spin_idx, move_cursor_bottom=False):
     if use_luna:
         view = {**state, "mode": state.get("mode", "install")}
-        grid, _hits = _paint_and_write_luna(view, caps, front=front, on_ac=on_ac, spin_idx=spin_idx)
+        grid, _hits = _paint_and_write_luna(view, caps, front=front, on_ac=on_ac,
+                                            spin_idx=spin_idx, move_cursor_bottom=move_cursor_bottom)
         return grid
     cols, rows = _term_size()
     frame = render_dashboard(state, color=caps.color_tier != "none", color_tier=caps.color_tier,
@@ -857,7 +860,8 @@ def _draw_run_frame(state, caps, use_luna, *, front, on_ac, spin_idx):
 
 def _finish_run_output(state, steps, step_idx, returncode, dur, args, log_path,
                        first_error, last_error, recent_raw, setup_warning,
-                       interactive, caps, use_luna, front, on_ac, spin_idx):
+                       interactive, caps, use_luna, front, on_ac, spin_idx,
+                       specific_error=""):
     if 0 <= step_idx < len(steps):
         steps[step_idx]["elapsed"] = dur
         if returncode == 0:
@@ -870,18 +874,18 @@ def _finish_run_output(state, steps, step_idx, returncode, dur, args, log_path,
             state["percent"] = max(state.get("percent", 0), args.pct_end)
         else:
             steps[step_idx]["status"] = "fail"
-            details = [first_error, last_error, recent_raw[-1]] if first_error else recent_raw
             state["callout"] = {
                 "title": f"Step {step_idx + 1} stopped (exit {returncode})",
                 "tone": "fail",
-                "lines": [*dict.fromkeys(details), f"Full log: {log_path}"],
+                "lines": _term.build_failure_callout_lines(
+                    specific_error, first_error, last_error, recent_raw, log_path
+                ),
             }
     _save_state(args.state, state)
     if interactive:
-        if use_luna and state.get("callout"):
-            _draw_run_frame(state, caps, False, front=None, on_ac=on_ac, spin_idx=spin_idx)
-        else:
-            _draw_run_frame(state, caps, use_luna, front=front, on_ac=on_ac, spin_idx=spin_idx)
+        has_callout = bool(state.get("callout"))
+        _draw_run_frame(state, caps, use_luna, front=None if has_callout else front,
+                        on_ac=on_ac, spin_idx=spin_idx, move_cursor_bottom=has_callout)
     elif not args.verbose:
         badge = ("WARN" if setup_warning else "OK") if returncode == 0 else ("WARN" if getattr(args, "allow_warn", False) else "FAIL")
         title = steps[step_idx]["title"] if 0 <= step_idx < len(steps) else "Step"
@@ -934,7 +938,7 @@ def cmd_run(args):
         sys.stdout.flush()
 
     tail, recent_raw = collections.deque(state.get("activity") or [], maxlen=4), collections.deque(maxlen=4)
-    first_error = last_error = setup_warning = ""
+    specific_error = first_error = last_error = setup_warning = ""
     lines_seen = spin_idx = cancelled = 0
     last_draw, last_osc_pct, returncode, front = 0.0, -1, 1, None
     proc = sel = stopping = None
@@ -971,24 +975,35 @@ def cmd_run(args):
             buf = bytearray()
 
             def _ingest_line(raw_line):
-                nonlocal lines_seen, first_error, last_error, setup_warning
+                nonlocal lines_seen, specific_error, first_error, last_error, setup_warning
                 safe_line = _clean(raw_line, unicode_ok)
                 log_file.write(safe_line + "\n")
                 log_file.flush()
                 if args.verbose:
                     sys.stdout.write(safe_line + "\n")
                     sys.stdout.flush()
-                err_re = r"^(?:sudo: |E: |error\b|fatal\b|Setup stopped\b|dpkg: error)"
                 for seg in raw_line.split("\r"):
                     sc = _clean(seg, unicode_ok).strip()
-                    if sc and re.match(err_re, sc, re.I):
+                    kind = _term.classify_error_line(sc)
+                    if kind == "specific":
+                        specific_error = specific_error or sc
                         first_error, last_error = first_error or sc, sc
+                    elif kind == "summary":
+                        first_error = first_error or sc
+                        if not specific_error:
+                            last_error = sc
                 clean = _sanitize_activity_line(raw_line)
                 if not clean:
                     return
                 lines_seen += 1
-                if re.match(err_re, clean, re.I):
+                kind = _term.classify_error_line(clean)
+                if kind == "specific":
+                    specific_error = specific_error or clean
                     first_error, last_error = first_error or clean, clean
+                elif kind == "summary":
+                    first_error = first_error or clean
+                    if not specific_error:
+                        last_error = clean
                 if recent_raw and recent_raw[-1] == "WARNING":
                     setup_warning = clean
                 recent_raw.append(clean)
@@ -1083,7 +1098,8 @@ def cmd_run(args):
     state["activity"] = list(tail)
     _finish_run_output(state, steps, step_idx, returncode, _fmt_elapsed(time.monotonic() - step_started),
                        args, log_path, first_error, last_error, recent_raw, setup_warning,
-                       interactive, caps, use_luna, front, on_ac, spin_idx)
+                       interactive, caps, use_luna, front, on_ac, spin_idx,
+                       specific_error=specific_error)
     return returncode
 
 

@@ -275,7 +275,10 @@ def _sanitized_cargo_env(raw_env, *, offline=True):
                 out[k] = s
             continue
         if k == "CLANG":
-            if v in ("clang", "clang-18", "clang-17", "clang-16", "clang-15", "clang-14") or (
+            if v in (
+                "clang", "clang-20", "clang-19", "clang-18",
+                "clang-17", "clang-16", "clang-15", "clang-14",
+            ) or (
                 v.startswith("/usr/bin/clang") and ".." not in v
             ):
                 out[k] = v
@@ -452,10 +455,72 @@ def fetch_workspace(target_triple=None):
     subprocess.run(cmd, cwd=workspace, env=env, check=True)
 
 
+_CLANG_CANDIDATES = (
+    "clang",
+    "clang-20",
+    "clang-19",
+    "clang-18",
+    "clang-17",
+    "clang-16",
+    "clang-15",
+    "clang-14",
+)
+
+
+def _preflight_unified_toolchain(env):
+    """Fail fast before cargo build if cargo, rustc, cmake, or BPF-capable clang is missing."""
+    search_path = env.get("PATH", "")
+    missing = [tool for tool in ("cargo", "rustc", "cmake") if shutil.which(tool, path=search_path) is None]
+    if missing:
+        raise RuntimeError(
+            f"Setup stopped: missing required build tool(s): {', '.join(missing)}. "
+            "Install them and re-run ./install-hearthav.sh."
+        )
+    explicit = env.get("CLANG")
+    candidates = (explicit,) if explicit else _CLANG_CANDIDATES
+    clang_bin = None
+    for cand in candidates:
+        if not cand:
+            continue
+        found = cand if os.path.isabs(cand) and os.access(cand, os.X_OK) else shutil.which(cand, path=search_path)
+        if found:
+            clang_bin = found
+            break
+    if not clang_bin:
+        raise RuntimeError(
+            f"Setup stopped: no clang compiler found (probed: {', '.join(c for c in candidates if c)}). "
+            "Install clang (14+) or set CLANG=/usr/bin/clang-<ver>."
+        )
+    probe = b"int hearth_bpf_preflight(void) { return 0; }\n"
+    try:
+        proc = subprocess.run(
+            [clang_bin, "-target", "bpf", "-O2", "-c", "-x", "c", "-", "-o", "/dev/null"],
+            input=probe,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=15,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError(
+            f"Setup stopped: clang BPF preflight failed using {clang_bin}: {exc}"
+        ) from exc
+    if proc.returncode != 0:
+        detail = proc.stderr.decode("utf-8", "replace").strip().splitlines()
+        msg = detail[0] if detail else f"exit {proc.returncode}"
+        raise RuntimeError(
+            f"Setup stopped: {clang_bin} cannot compile eBPF (-target bpf): {msg}. "
+            "Install a clang package with LLVM BPF target support."
+        )
+    return clang_bin
+
+
 def unified_stage(dest, lib, units, commands, *, cargo_cache=None):
     workspace = ROOT/"core"
     _assert_no_ancestor_cargo_configs(workspace)
     env = _sanitized_cargo_env(os.environ)
+    _preflight_unified_toolchain(env)
     # Pin the scanner to fixed entry points, separate from the general
     # interpreter that the managed policy denies access to intake folders.
     subprocess.run([ROOT/"confinement/lsm/build-desk.sh", "--unified", lib/"hearth-desk"], env=env, check=True)
@@ -594,4 +659,12 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except subprocess.CalledProcessError as exc:
+        cmd_str = " ".join(str(x) for x in exc.cmd) if isinstance(exc.cmd, (list, tuple)) else str(exc.cmd)
+        print(f"error: build command failed (exit {exc.returncode}): {cmd_str}", file=sys.stderr)
+        sys.exit(exc.returncode or 1)
+    except (RuntimeError, PermissionError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(1)

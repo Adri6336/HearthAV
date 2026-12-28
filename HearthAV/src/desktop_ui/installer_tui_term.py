@@ -803,3 +803,66 @@ class SigwinchWakeup:
 
     def __exit__(self, *_exc: object) -> None:
         self._cleanup()
+
+
+_SPECIFIC_ERR_RE = re.compile(
+    r"^(?:"
+    r"sudo:\s|"
+    r"E:\s|"
+    r"dpkg:\s+error\b|"
+    r"Setup stopped\b|"
+    r"CMake Error\b|"
+    r"thread\s+'[^']*'.*\bpanicked at\b|"
+    r"[^\s:]+:\d+(?::\d+)?:\s*(?:fatal\s+)?error:"
+    r")",
+    re.IGNORECASE,
+)
+_SUMMARY_ERR_RE = re.compile(
+    r"^(?:error(?:\[E\d+\])?:\s|fatal(?:\s+error)?:\s|failed to\b)",
+    re.IGNORECASE,
+)
+_WRAPPER_ERR_RE = re.compile(
+    r"^(?:subprocess\.CalledProcessError:|Traceback \(most recent call last\):|Caused by:|warning:\s+build failed)",
+    re.IGNORECASE,
+)
+
+
+def classify_error_line(text: object) -> str:
+    """Classify one sanitized build/installer line as `specific`, `summary`, `wrapper`, or ``."""
+    clean = str(text or "").strip()
+    if not clean:
+        return ""
+    if _WRAPPER_ERR_RE.match(clean):
+        return "wrapper"
+    if _SPECIFIC_ERR_RE.match(clean):
+        return "specific"
+    if _SUMMARY_ERR_RE.match(clean):
+        return "summary"
+    return ""
+
+
+def build_failure_callout_lines(
+    specific_error: str,
+    first_error: str,
+    last_error: str,
+    recent_raw: Sequence[str],
+    log_path: object,
+) -> list[str]:
+    """Order failure callout lines with root-cause diagnostics before wrapper noise."""
+    ordered: list[str] = []
+    for cand in (specific_error, first_error, last_error):
+        val = str(cand or "").strip()
+        if val and val not in ordered:
+            ordered.append(val)
+    if not ordered:
+        for cand in recent_raw:
+            val = str(cand or "").strip()
+            if val and val not in ordered:
+                ordered.append(val)
+    elif recent_raw:
+        tail = str(recent_raw[-1] or "").strip()
+        if tail and tail not in ordered and classify_error_line(tail) != "wrapper":
+            ordered.append(tail)
+    ordered.append(f"Full log: {log_path}")
+    return ordered
+

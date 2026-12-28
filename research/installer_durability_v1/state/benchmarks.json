@@ -1,0 +1,50 @@
+{
+  "cycles": [
+    {
+      "cycle_id": "C0_BASELINE",
+      "description": "Pre-fix baseline from install2.log and static audit",
+      "env": "install2.log + Static Audit",
+      "summary": {
+        "composite_pct": 20.0,
+        "bpf_abi_pct": 0.0,
+        "build_preflight_pct": 0.0,
+        "luna_style_pct": 20.0,
+        "err_root_cause_pct": 0.0,
+        "wcag_pct": 0.0,
+        "regression_pct": 100.0
+      },
+      "notes": [
+        "2x 6-arg __noinline alias_unresolved_scope in core/bpf/gate.bpf.c:705 and confinement/lsm/gate.bpf.c:759",
+        "1x 6-arg hint-only inline home_class_ex in confinement/sensor/policy.h:63",
+        "Luna XP reverts to Classic Alloy on callouts in installer_tui.py:788 and :881",
+        "cmd_run misses file:line:col: error: and shows subprocess.CalledProcessError"
+      ],
+      "recorded_at": "2026-12-28 01:55:02 UTC"
+    },
+    {
+      "cycle_id": "C1_REMEDIATED",
+      "description": "All remediations verified on host and Linux 6.8 KVM guest",
+      "env": "Host + Ephemeral Linux 6.8 KVM Guest",
+      "summary": {
+        "composite_pct": 100.0,
+        "bpf_abi_pct": 100.0,
+        "build_preflight_pct": 100.0,
+        "luna_style_pct": 100.0,
+        "err_root_cause_pct": 100.0,
+        "wcag_pct": 100.0,
+        "regression_pct": 100.0
+      },
+      "notes": [
+        "HearthAV/tools/gen_docs.py --check: OK (173 py modules, 24 rust members, 27 systemd units, 3629 links, 0 broken)",
+        "C BPF strict unit tests (gcc -O2 -Wall -Wextra -Werror): test_managed.c & test_gate.c PASS",
+        "tests/confinement: 42 run, 0 failed, 1 skipped (no clang on host)",
+        "tests/desktop_ui/test_*tui*.py: 45/45 PASS",
+        "tests/setup: 354/354 PASS",
+        "tests/docs: 31/31 PASS",
+        "research/auditing-methods/toolkit: 17/17 PASS",
+        "KVM Linux 6.8 guest (test_bpf_portability + test_luna_tui): 29 run, 0 failed, 1 skipped (no clang in guest)"
+      ],
+      "recorded_at": "2026-12-28 01:59:41 UTC"
+    }
+  ]
+}

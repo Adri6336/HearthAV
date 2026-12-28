@@ -229,6 +229,11 @@
       "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
       "target": "research/luna_tui_installer_v1",
       "reason": "Reusable KVM VM lab packs Session 15 LunaTUI v1 (Dynamic Windowed Luna XP Terminal Installer, DA1-sentinel probing, cell-diff Mode 2026 compositor, Bliss rendering, 0 Hz SIGWINCH reflow, ?1002h battery mouse physics & Trojan Source hygiene) corpus & benchmarks into ephemeral read-only guest workspaces."
+    },
+    {
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/installer_durability_v1",
+      "reason": "Reusable KVM VM lab packs Session 16 Installer Durability v1 (eBPF 5-arg ABI remediation, fast Clang BPF preflight, consistent Luna XP callout/error rendering & root-cause extraction) artifacts into ephemeral read-only guest workspaces."
     }
   ],
   "subsystems": [
