@@ -852,12 +852,21 @@ class SupportCalloutTests(unittest.TestCase):
 
     def test_install_shell_support_callout_preserves_cash_app_url(self):
         repo_root = Path(__file__).resolve().parents[3]
-        script = repo_root / "install-hearthav.sh"
-        syntax = subprocess.run(["/bin/bash", "-n", str(script)], capture_output=True, text=True)
-        self.assertEqual(syntax.returncode, 0, syntax.stderr)
-        text = script.read_text(encoding="utf-8")
+        for p in _paths.installer_script_paths(repo_root):
+            syntax = subprocess.run(["/bin/bash", "-n", str(p)], capture_output=True, text=True)
+            self.assertEqual(syntax.returncode, 0, f"{p}: {syntax.stderr}")
+        text = _paths.read_installer_lib("lib_tui.sh", repo_root)
         start = text.index("print_support_callout() {")
-        end = text.index("\ntui_update --step 5", start)
+        depth = 0
+        end = len(text)
+        for idx in range(text.index("{", start), len(text)):
+            if text[idx] == "{":
+                depth += 1
+            elif text[idx] == "}":
+                depth -= 1
+                if depth == 0:
+                    end = idx + 1
+                    break
         fn_body = text[start:end]
         run = subprocess.run(
             ["/bin/bash", "-eu", "-c", fn_body + "\nprint_support_callout\n"],

@@ -287,7 +287,7 @@ class TestRVA01InstallerCacheSealAndBundleSourceCheck(unittest.TestCase):
                 build_setup["check_source"](_make_with_deb("extra-off.run", _make_deb_bytes("hearthav-offline", extra_entries)))
 
     def test_install_script_root_seal_rejects_unsealed_and_nonroot_seal(self):
-        script_text = (REPO / "install-hearthav.sh").read_text(encoding="utf-8")
+        script_text = _paths.read_installer_source(REPO)
         # SEAL_DIR must be hardcoded (not env-overridable) and root-verified
         self.assertIn('SEAL_DIR="/var/lib/hearthav-installer-seal"', script_text)
         self.assertIn('write_root_seal "setup_bundle"', script_text)
@@ -803,7 +803,7 @@ class TestRVA11InstallerPathAndSteamOSCheck(unittest.TestCase):
     """RV-A-11: /usr/sbin:/sbin PATH normalization and reachable SteamOS --check delegation."""
 
     def test_path_normalization_and_steamos_check_order(self):
-        script = (REPO / "install-hearthav.sh").read_text(encoding="utf-8")
+        script = _paths.read_installer_source(REPO)
         self.assertIn("/usr/sbin", script[:800])
         self.assertIn("/sbin", script[:800])
         steam_idx = script.index('if [[ $PKG_FAMILY == "steam" ]]; then')

@@ -395,7 +395,7 @@ flowchart LR
 
 - **Privilege Tier:** `build-release`
 - **Purpose:** Hermetic verification harness, unprivileged Debian/portable/single-file builders, Ed25519/OpenSSL release signing, and VM/QA automation.
-- **Subdirectories:** [`HearthAV/tests/qa`](../../tests/qa), [`HearthAV/tests/vm`](../../tests/vm), [`HearthAV/tools`](../../tools)
+- **Subdirectories:** [`HearthAV/packaging/installer`](../../packaging/installer), [`HearthAV/tests/qa`](../../tests/qa), [`HearthAV/tests/vm`](../../tests/vm), [`HearthAV/tools`](../../tools)
 
 ### Python Modules
 

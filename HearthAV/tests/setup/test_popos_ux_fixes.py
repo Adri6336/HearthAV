@@ -338,8 +338,9 @@ class SourceInstallerScriptTests(unittest.TestCase):
         script = ROOT.parent / "install-hearthav.sh"
         self.assertTrue(script.is_file())
         self.assertTrue(os.access(script, os.X_OK))
-        syntax = subprocess.run(["/bin/bash", "-n", str(script)], capture_output=True, text=True)
-        self.assertEqual(syntax.returncode, 0, syntax.stderr)
+        for p in _paths.installer_script_paths(ROOT.parent):
+            syntax = subprocess.run(["/bin/bash", "-n", str(p)], capture_output=True, text=True)
+            self.assertEqual(syntax.returncode, 0, f"{p}: {syntax.stderr}")
         help_res = subprocess.run([str(script), "--help"], capture_output=True, text=True, timeout=15)
         self.assertEqual(help_res.returncode, 0, help_res.stderr)
         self.assertIn("--check", help_res.stdout)

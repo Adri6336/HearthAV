@@ -302,8 +302,9 @@ class CmdRunSigwinchAndCLITests(unittest.TestCase):
         self.assertIn("/usr/bin/env -i", head)
         self.assertIn("[[ ! -o privileged ]]", head)
         self.assertNotIn("LD_PRELOAD", head)
-        res = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True, check=False)
-        self.assertEqual(res.returncode, 0, res.stderr)
+        for p in _paths.installer_script_paths(REPO_ROOT):
+            res = subprocess.run(["bash", "-n", str(p)], capture_output=True, text=True, check=False)
+            self.assertEqual(res.returncode, 0, f"{p}: {res.stderr}")
 
 
 class SessionServerTests(unittest.TestCase):
@@ -551,7 +552,7 @@ class BlueHardeningRegressionTests(unittest.TestCase):
 
     def test_rc09_shell_tui_sock_call_json_parse(self):
         import re
-        text = (REPO_ROOT / "install-hearthav.sh").read_text(encoding="utf-8")
+        text = _paths.read_installer_lib("lib_tui.sh", REPO_ROOT)
         m = re.search(r"^tui_sock_call\(\)\s*\{.*?^\}", text, re.M | re.S)
         self.assertIsNotNone(m)
         fn = m.group(0)

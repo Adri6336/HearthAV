@@ -1979,7 +1979,7 @@
         "tests": [
           {
             "file": "tests/setup/test_v2_installer_lifecycle.py",
-            "line": 547,
+            "line": 548,
             "symbol": "test_v2_installer_lifecycle.TestV2002AndV2006BootloaderAndPostReboot.test_shared_gate_predicate_parity_across_pure_desktop_and_shell"
           },
           {
@@ -2422,7 +2422,7 @@
       "pub_fn_total": 2221
     },
     "python_modules": 173,
-    "python_tests": 161,
+    "python_tests": 162,
     "rust_docstrings": {
       "pub_doc": 1280,
       "pub_total": 2298,
@@ -18691,22 +18691,22 @@
         },
         {
           "kind": "deferred",
-          "line": 876,
+          "line": 885,
           "target": "src/desktop_ui/installer_tui.py"
         },
         {
           "kind": "deferred",
-          "line": 877,
+          "line": 886,
           "target": "src/desktop_ui/installer_tui_compositor.py"
         },
         {
           "kind": "deferred",
-          "line": 878,
+          "line": 887,
           "target": "src/desktop_ui/installer_tui_term.py"
         },
         {
           "kind": "deferred",
-          "line": 879,
+          "line": 888,
           "target": "src/desktop_ui/installer_tui_wm.py"
         }
       ],
@@ -18752,112 +18752,112 @@
         },
         {
           "kind": "subprocess",
-          "line": 309,
+          "line": 308,
           "target": "src/setup/setup_selfprotect.py"
         },
         {
           "kind": "subprocess",
-          "line": 315,
+          "line": 314,
           "target": "src/setup/setup_selfprotect.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 465,
+          "target": "src/setup/setup_core.py"
         },
         {
           "kind": "deferred",
           "line": 466,
-          "target": "src/setup/setup_core.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 467,
           "target": "src/setup/setup_plan.py"
         },
         {
           "kind": "subprocess",
-          "line": 503,
+          "line": 501,
           "target": "src/setup/setup_selfprotect.py"
         },
         {
           "kind": "subprocess",
-          "line": 509,
+          "line": 507,
           "target": "src/setup/setup_selfprotect.py"
         },
         {
           "kind": "subprocess",
-          "line": 515,
+          "line": 513,
           "target": "src/setup/setup_selfprotect.py"
         },
         {
           "kind": "deferred",
-          "line": 603,
+          "line": 601,
           "target": "src/setup/setup_bootloader.py"
         },
         {
           "kind": "deferred",
-          "line": 604,
+          "line": 602,
           "target": "src/setup/setup_core.py"
         },
         {
           "kind": "deferred",
-          "line": 776,
+          "line": 774,
           "target": "src/setup/setup_bootloader.py"
         },
         {
           "kind": "deferred",
-          "line": 777,
+          "line": 775,
           "target": "src/setup/setup_core.py"
         },
         {
           "kind": "deferred",
-          "line": 892,
+          "line": 889,
           "target": "src/setup/setup_bootloader.py"
         },
         {
           "kind": "deferred",
-          "line": 893,
+          "line": 890,
           "target": "src/setup/setup_core.py"
         },
         {
           "kind": "deferred",
-          "line": 894,
+          "line": 891,
           "target": "src/setup/setup_plan.py"
         },
         {
           "kind": "deferred",
-          "line": 986,
+          "line": 983,
           "target": "src/setup/setup_bootloader.py"
         },
         {
           "kind": "deferred",
-          "line": 987,
+          "line": 984,
           "target": "src/setup/setup_core.py"
         },
         {
           "kind": "deferred",
-          "line": 1051,
+          "line": 1048,
           "target": "src/setup/setup_bootloader.py"
         },
         {
           "kind": "deferred",
-          "line": 1052,
+          "line": 1049,
           "target": "src/setup/setup_core.py"
         },
         {
           "kind": "deferred",
-          "line": 1053,
+          "line": 1050,
           "target": "src/setup/setup_desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 1054,
+          "line": 1051,
           "target": "src/setup/setup_plan.py"
         },
         {
           "kind": "deferred",
-          "line": 1137,
+          "line": 1134,
           "target": "src/desktop_ui/installer_tui_term.py"
         },
         {
           "kind": "deferred",
-          "line": 1151,
+          "line": 1148,
           "target": "src/setup/setup_ui.py"
         }
       ],
@@ -18919,6 +18919,11 @@
           "target": "src/setup/setup_platform.py"
         }
       ],
+      "role": "test"
+    },
+    "tests/setup/test_installer_modular_audit.py": {
+      "owner": null,
+      "references": [],
       "role": "test"
     },
     "tests/setup/test_popos_ux_fixes.py": {
@@ -18991,22 +18996,22 @@
         },
         {
           "kind": "deferred",
-          "line": 368,
+          "line": 369,
           "target": "src/desktop_ui/installer_tui.py"
         },
         {
           "kind": "deferred",
-          "line": 400,
+          "line": 401,
           "target": "src/desktop_ui/desktop.py"
         },
         {
           "kind": "subprocess",
-          "line": 415,
+          "line": 416,
           "target": "src/setup/setup_desktop.py"
         },
         {
           "kind": "loader",
-          "line": 427,
+          "line": 428,
           "target": "packaging/build-rescue.py"
         }
       ],
@@ -19359,47 +19364,47 @@
         },
         {
           "kind": "deferred",
-          "line": 538,
+          "line": 539,
           "target": "src/audit_policy/guard.py"
         },
         {
           "kind": "deferred",
-          "line": 548,
+          "line": 549,
           "target": "src/setup/gate_eligibility.py"
         },
         {
           "kind": "deferred",
-          "line": 549,
+          "line": 550,
           "target": "src/setup/setup_desktop.py"
         },
         {
           "kind": "subprocess",
-          "line": 803,
+          "line": 804,
           "target": "src/desktop_ui/installer_tui.py"
         },
         {
           "kind": "runpy",
-          "line": 979,
+          "line": 980,
           "target": "confinement/apparmor/hearthav-session"
         },
         {
           "kind": "deferred",
-          "line": 1080,
+          "line": 1081,
           "target": "boot_rescue/rescue/unlock_ui.py"
         },
         {
           "kind": "deferred",
-          "line": 1236,
+          "line": 1237,
           "target": "src/setup/setup_desktop.py"
         },
         {
           "kind": "runpy",
-          "line": 1241,
+          "line": 1242,
           "target": "packaging/build-setup.py"
         },
         {
           "kind": "deferred",
-          "line": 1255,
+          "line": 1256,
           "target": "src/setup/setup_core.py"
         }
       ],
@@ -21966,6 +21971,7 @@
       "rust_bins": [],
       "rust_crates": [],
       "subdirs": [
+        "packaging/installer",
         "tests/qa",
         "tests/vm",
         "tools"

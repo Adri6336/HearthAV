@@ -333,7 +333,7 @@ class TestV2002AndV2006BootloaderAndPostReboot(unittest.TestCase):
         self.assertEqual(rev_pre, ed_pre)
 
     def test_install_script_boot_deferral_and_post_reboot_flags(self):
-        script = (REPO / "install-hearthav.sh").read_text(encoding="utf-8")
+        script = _paths.read_installer_source(REPO)
         # Core build runs before enable_bpf_lsm_boot in installation flow
         self.assertIn("CORE_BUILT=1", script)
         self.assertIn("run_as_root test -f /boot/grub2/grub.cfg", script)
@@ -356,11 +356,12 @@ class TestV2002AndV2006BootloaderAndPostReboot(unittest.TestCase):
         self.assertIn('TARGET_LSM="$LIVE_LSMS"', script)
         self.assertIn("_kernelstub_esp_has_bpf", script)
         self.assertIn("os.sync()", script)
-        res = subprocess.run(["/bin/bash", "-n", str(REPO / "install-hearthav.sh")], capture_output=True)
-        self.assertEqual(res.returncode, 0, res.stderr.decode(errors="replace"))
+        for p in _paths.installer_script_paths(REPO):
+            res = subprocess.run(["/bin/bash", "-n", str(p)], capture_output=True)
+            self.assertEqual(res.returncode, 0, f"{p}: {res.stderr.decode(errors='replace')}")
 
     def test_kernelstub_bpf_lsm_persistence_verifies_esp_sync_and_fails_closed_on_noop(self):
-        script = (REPO / "install-hearthav.sh").read_text(encoding="utf-8")
+        script = _paths.read_installer_source(REPO)
         m = re.search(
             r'_change_bpf_lsm_boot\(\) \{.*?<<\'PYEOF\'\n(.*?)\nPYEOF',
             script,
@@ -490,7 +491,7 @@ class TestV2002AndV2006BootloaderAndPostReboot(unittest.TestCase):
             self.assertEqual(marker_path.read_text(encoding="utf-8"), "ADD\nlsm=other,bpf\n")
 
     def test_install_script_gate_dir_eligible_upg_warnings_and_shadow_preservation(self):
-        script = (REPO / "install-hearthav.sh").read_text(encoding="utf-8")
+        script = _paths.read_installer_source(REPO)
         # Verify visible warnings and shadow-mode handoff are wired in install-hearthav.sh.
         self.assertIn("GATE_SKIPPED_WARNING=", script)
         self.assertIn('post_install_warning "$GATE_SKIPPED_WARNING"', script)
@@ -576,7 +577,7 @@ class TestV2002AndV2006BootloaderAndPostReboot(unittest.TestCase):
             self.assertEqual(gate_eligibility.evaluate_gate_dir(ev, allow_missing_downloads=False), exp_strict)
 
         # Filesystem parity between setup_desktop.gate_dir_eligible and install-hearthav.sh gate_dir_eligible.
-        script = (REPO / "install-hearthav.sh").read_text(encoding="utf-8")
+        script = _paths.read_installer_source(REPO)
         m = re.search(r'(gate_dir_eligible\(\) \{.*?\n\})', script, re.DOTALL)
         self.assertIsNotNone(m)
         fn_src = m.group(1)
@@ -613,7 +614,7 @@ class TestV2002AndV2006BootloaderAndPostReboot(unittest.TestCase):
             assert_parity("world_write_0777")
 
     def test_post_reboot_helper_uses_finish_activation_and_preserves_trigger_on_cancel(self):
-        script = (REPO / "install-hearthav.sh").read_text(encoding="utf-8")
+        script = _paths.read_installer_source(REPO)
         self.assertIn('--terminal --finish-activation --unified --wall "\\$wall_mode"', script)
         self.assertIn('--finish-activation --unified --wall "\\$wall_mode"', script)
         self.assertIn('DESKTOP_JSON=/etc/hearthd/desktop.json', script)
@@ -846,7 +847,7 @@ class TestV2003ToV2005AndV2012ToV2013LifecycleAndTui(unittest.TestCase):
         inst_src = (ROOT / "packaging/installer.py").read_text(encoding="utf-8")
         self.assertIn("require(installed is not None and not args.sha256", inst_src)
         self.assertNotIn("installed == guard.RELEASE", inst_src)
-        script = (REPO / "install-hearthav.sh").read_text(encoding="utf-8")
+        script = _paths.read_installer_source(REPO)
         self.assertIn("BUILD_WORK_DIR", script)
         self.assertIn("rescue_tree_hash", script)
         self.assertIn("has_root_hearthav_components", script)
@@ -905,7 +906,7 @@ class TestV2007ToV2009AndV2011AndV2015AndV2016MultiDistro(unittest.TestCase):
         self.assertIn("aarch64", build_core)
         self.assertIn("arm64", build_core)
 
-        script = (REPO / "install-hearthav.sh").read_text(encoding="utf-8")
+        script = _paths.read_installer_source(REPO)
         for token in (
             "/run/ostree-booted",
             "python3.12-devel",
@@ -1168,7 +1169,7 @@ class TestInstallScriptAuditFixes(unittest.TestCase):
     """Offline regression tests covering C1-C4, H1-H6, M1-M10, and L1 from install_script_audit.md."""
 
     def test_c1_uninstall_dpkg_query_quoting_and_ast_esp_extraction(self):
-        script = (REPO / "install-hearthav.sh").read_text(encoding="utf-8")
+        script = _paths.read_installer_source(REPO)
         # Must NOT contain broken double-quoted ${Status} inside single-quoted bash -c
         self.assertNotIn('dpkg-query -W -f="${Status}\\n"', script)
         # Step 3 passes literal '${Status}\n' as $4 and extracts _CLEANUP_ESP_PY via ast without root import
@@ -1285,7 +1286,7 @@ class TestInstallScriptAuditFixes(unittest.TestCase):
                     build_setup["build"](root / "mixed.run", stage=stage)
 
     def test_c4_conflicting_flags_rejected_and_no_unsealed_dist_autodiscovery(self):
-        script = (REPO / "install-hearthav.sh").read_text(encoding="utf-8")
+        script = _paths.read_installer_source(REPO)
         self.assertNotIn("dist-all-in-one/HearthAV-Rescue-amd64.deb", script)
         self.assertIn("--rescue-deb", script)
 
@@ -1300,7 +1301,7 @@ class TestInstallScriptAuditFixes(unittest.TestCase):
             self.assertEqual(res.returncode, 2, (argv, res.stdout, res.stderr))
 
     def test_h1_no_bare_sudo_or_unisolated_python_and_trusted_docker_only(self):
-        script = (REPO / "install-hearthav.sh").read_text(encoding="utf-8")
+        script = _paths.read_installer_source(REPO)
         for lineno, line in enumerate(script.splitlines(), 1):
             stripped = line.lstrip()
             if stripped.startswith("#"):
@@ -1323,7 +1324,7 @@ class TestInstallScriptAuditFixes(unittest.TestCase):
         self.assertIn("st.st_uid == 0", m.group(1))
 
     def test_h2_tree_hashes_cover_sensor_and_rescue_runtime_sources(self):
-        script = (REPO / "install-hearthav.sh").read_text(encoding="utf-8")
+        script = _paths.read_installer_source(REPO)
         core_fn = script[script.index("core_tree_hash() {"):script.index("rescue_tree_hash() {")]
         rescue_fn = script[script.index("rescue_tree_hash() {"):script.index("cached_rescue_is_fresh() {")]
 
@@ -1366,13 +1367,13 @@ class TestInstallScriptAuditFixes(unittest.TestCase):
             self.assertNotEqual(r1, r2, "rescue_tree_hash must change when portable.sources() changes")
 
     def test_h4_h5_h6_m3_m6_m8_m9_m10_static_invariants(self):
-        script = (REPO / "install-hearthav.sh").read_text(encoding="utf-8")
+        script = _paths.read_installer_source(REPO)
         # H4: notify service, --plain list-units, private guard dir, root nullglob, guarded boot revert
         self.assertIn("hearthav-notify.service", script)
         self.assertIn("--no-pager --no-legend --full --plain list-units", script)
         self.assertIn("/var/lib/private/hearthav-guard", script)
         self.assertIn("shopt -s nullglob", script)
-        self.assertIn("if ! revert_bpf_lsm_boot; then", script)
+        self.assertIn("! revert_bpf_lsm_boot; then", script)
         # H5: 2000 MiB core disk budget and TMPDIR isolation for build-core.py
         self.assertIn("local_need_mib=$((local_need_mib + 2000))", script)
         self.assertIn('env TMPDIR="$BUILD_TMP"', script)

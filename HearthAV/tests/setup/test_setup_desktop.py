@@ -1921,7 +1921,7 @@ class LifecycleHardening(unittest.TestCase):
             self.assertEqual((cfg / "package.index").read_bytes(), data)
 
     def test_install_hearthav_script_calm_defaults_and_hardening_guards(self):
-        script = (ROOT.parent / "install-hearthav.sh").read_text(encoding="utf-8")
+        script = _paths.read_installer_source(ROOT.parent)
         # Calm defaults (balanced sensitivity, opt-in immune healing)
         self.assertIn("OPT_ENHANCED=0", script)
         self.assertIn("OPT_IMMUNE=0", script)

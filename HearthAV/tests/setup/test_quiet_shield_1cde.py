@@ -276,10 +276,10 @@ class QuietShield1ESetupTests(unittest.TestCase):
         self.assertIn("Quiet Shield", prot.describe())
 
     def test_install_hearthav_sh_syntax_and_quiet_shield_defaults(self):
-        script = REPO_ROOT / "install-hearthav.sh"
-        res = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
-        self.assertEqual(res.returncode, 0, res.stderr)
-        text = script.read_text(encoding="utf-8")
+        for p in _paths.installer_script_paths(REPO_ROOT):
+            res = subprocess.run(["bash", "-n", str(p)], capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, f"{p}: {res.stderr}")
+        text = _paths.read_installer_source(REPO_ROOT)
         self.assertIn("WANT_IMMUNE=1", text)
         self.assertIn("--no-immune-heal", text)
         self.assertIn("--no-gate", text)

@@ -287,8 +287,7 @@ class TestHearthSetupTerminalAndPlatform(unittest.TestCase):
         import setup_plan
 
         # RC-21: #!/bin/bash -p + builtin compgen/unset defeat exported compgen/unset hijack and BASH_ENV.
-        install_sh = ROOT.parent / "install-hearthav.sh"
-        sh_text = install_sh.read_text(encoding="utf-8")
+        sh_text = _paths.read_installer_source(ROOT.parent)
         self.assertEqual(sh_text.splitlines()[0], "#!/bin/bash -p")
         self.assertIn("builtin compgen", sh_text)
         self.assertIn("builtin unset", sh_text)
@@ -466,14 +465,13 @@ class TestHearthSetupTerminalAndPlatform(unittest.TestCase):
         import setup_core
         import setup_plan
 
-        install_sh = ROOT.parent / "install-hearthav.sh"
-        sh_text = install_sh.read_text(encoding="utf-8")
+        sh_text = _paths.read_installer_source(ROOT.parent)
 
         # RC-36: execute_receipt_removal allowed_prefixes blocks non-HearthAV $HOME targets;
         # install-hearthav.sh defers root-seal unlink until AFTER Step 4 receipt removal.
         self.assertLess(
             sh_text.index("sp.execute_receipt_removal("),
-            sh_text.index('rm -f "/var/lib/hearthav-installer-seal/uid-$1.sha256"'),
+            sh_text.index('rm -f -- "/var/lib/hearthav-installer-seal/uid-$1.sha256"'),
         )
         with tempfile.TemporaryDirectory() as tmp:
             fake_home = Path(tmp) / "home"
@@ -604,7 +602,7 @@ class TestHearthSetupTerminalAndPlatform(unittest.TestCase):
         import setup_core
 
         sh_path = ROOT.parent / "install-hearthav.sh"
-        sh_text = sh_path.read_text(encoding="utf-8")
+        sh_text = _paths.read_installer_source(ROOT.parent)
 
         # RC-44: build-core.py blocks ancestor .cargo/config{.toml}, overrides rustc/wrappers,
         # rejects non-bin bootstrap PATH dirs & config-poisoned bootstrap cargo/bin, and quarantines cargo fetch.
@@ -776,15 +774,14 @@ class TestHearthSetupTerminalAndPlatform(unittest.TestCase):
         import setup_bootloader
         import setup_core
 
-        sh_text = (ROOT.parent / "install-hearthav.sh").read_text(encoding="utf-8")
+        sh_text = _paths.read_installer_lib("lib_seal_lease.sh", ROOT.parent)
 
         # RC-51: root lease issue/verify use pure stdlib (zero root $HEARTH_DIR imports and
         # zero root os.chmod/os.chown writes inside user-owned $WORK_DIR) and fail closed when WORK_DIR missing.
         iss_start = sh_text.index("issue_installer_maintenance_lease() {")
         ver_start = sh_text.index("verify_installer_maintenance_lease() {")
-        gate_start = sh_text.index("gate_dir_eligible() {")
         iss_body = sh_text[iss_start:ver_start]
-        ver_body = sh_text[ver_start:gate_start]
+        ver_body = sh_text[ver_start:]
         self.assertIn("|| return 1", iss_body.splitlines()[3])
         self.assertNotIn("os.chown(", iss_body)
         self.assertNotIn("os.chmod(", iss_body)
@@ -857,7 +854,7 @@ class TestHearthSetupTerminalAndPlatform(unittest.TestCase):
         finally:
             os.umask(old_umask)
             shutil.rmtree(pdir, ignore_errors=True)
-        self.assertIn('mkdir -p -m 0700 -- "$BUILD_WORK_DIR/rustup" "$BUILD_WORK_DIR/cargo"', sh_text)
+        self.assertIn('mkdir -p -m 0700 -- "$BUILD_WORK_DIR/rustup" "$BUILD_WORK_DIR/cargo"', _paths.read_installer_source(ROOT.parent))
 
         # RC-54: multiline & #-comment /etc/kernel/cmdline and self-referencing GRUB_CMDLINE_LINUX preserve SELinux.
         ml = "# systemd-boot options\nroot=UUID=1234-5678\nlsm=lockdown,yama,selinux\n"
@@ -923,9 +920,9 @@ class TestHearthSetupTerminalAndPlatform(unittest.TestCase):
 
         # RC-56: headless --gui fallback in install-hearthav.sh issues CORE_UPDATE_LEASE inside the
         # terminal else branch, and setup_plan.maybe_mint_standalone_lease handles standalone terminal install/remove.
-        sh_text = (ROOT.parent / "install-hearthav.sh").read_text(encoding="utf-8")
+        sh_text = _paths.read_installer_source(ROOT.parent)
         gui_branch_idx = sh_text.index('if [[ $USE_GUI -eq 1 && ( -n ${DISPLAY:-} || -n ${WAYLAND_DISPLAY:-} ) ]]; then')
-        else_idx = sh_text.index("\nelse\n", gui_branch_idx)
+        else_idx = sh_text.index("\n    else\n", gui_branch_idx)
         lease_idx = sh_text.index('CORE_UPDATE_LEASE="$WORK_DIR/core-maintenance.lease"', gui_branch_idx)
         self.assertGreater(lease_idx, else_idx)
 
@@ -1101,7 +1098,7 @@ class TestHearthSetupTerminalAndPlatform(unittest.TestCase):
                     )
                 )
         self.assertIn("/proc/sys/kernel/random/boot_id", setup_plan._MINT_LEASE_PY)
-        self.assertIn("/proc/sys/kernel/random/boot_id", (ROOT.parent / "install-hearthav.sh").read_text(encoding="utf-8"))
+        self.assertIn("/proc/sys/kernel/random/boot_id", _paths.read_installer_source(ROOT.parent))
 
         # RC-61: setup_desktop._remove_offline_companions uses POSIX shlex.quote (no list2cmdline) & _authorization(guide).
         sd_text = (ROOT / "src/setup/setup_desktop.py").read_text(encoding="utf-8")

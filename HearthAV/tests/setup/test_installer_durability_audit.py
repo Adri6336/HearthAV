@@ -109,7 +109,7 @@ class TestInstallerDurabilityAudit(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.sh_text = INSTALL_SH.read_text(encoding="utf-8")
+        cls.sh_text = _paths.read_installer_source(REPO_ROOT)
         cls.sh_lines = cls.sh_text.splitlines()
         cls.build_core = _load_build_core()
 
@@ -266,9 +266,10 @@ bootstrap_python_bin
     # ── Fix 4: verify_all_requirements_ready ordering & behavior ─────────────
     def test_04_verify_all_requirements_ready_order_and_checks(self) -> None:
         func_src = _extract_bash_func(self.sh_text, "verify_all_requirements_ready")
-        step1_pos = self.sh_text.find("if [[ ${#MISSING_PKGS[@]} -gt 0 ]]; then\n    if [[ $PKG_FAMILY == \"apt\" ]]; then")
-        verify_call_pos = self.sh_text.find("\nverify_all_requirements_ready\n")
-        step2_pos = self.sh_text.find("# ── Steps 2–4: Build or reuse verified cache")
+        main_src = _extract_bash_func(self.sh_text, "run_main_install")
+        step1_pos = main_src.find('if [[ ${#MISSING_PKGS[@]} -gt 0 ]]; then\n        if [[ $PKG_FAMILY == "apt" ]]; then')
+        verify_call_pos = main_src.find("verify_all_requirements_ready\n")
+        step2_pos = main_src.find("ensure_rust_toolchain\n")
         self.assertGreater(step1_pos, 0)
         self.assertGreater(verify_call_pos, step1_pos)
         self.assertGreater(step2_pos, verify_call_pos)
@@ -522,7 +523,7 @@ _run_priv /usr/bin/true arg1
     def test_08_refresh_priv_ticket_wired_and_handles_expiry(self) -> None:
         func_src = _extract_bash_func(self.sh_text, "refresh_priv_ticket")
         step5_idx = self.sh_text.find("# ── Step 5:")
-        refresh_call = self.sh_text.find("\n    refresh_priv_ticket\n", step5_idx)
+        refresh_call = self.sh_text.find("\n        refresh_priv_ticket\n", step5_idx)
         tui_run_step4 = self.sh_text.find("tui_run --step 4", step5_idx)
         self.assertGreater(step5_idx, 0)
         self.assertGreater(refresh_call, step5_idx)

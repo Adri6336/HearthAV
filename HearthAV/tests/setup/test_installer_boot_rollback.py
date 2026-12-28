@@ -7,9 +7,11 @@ import sys
 import tempfile
 import unittest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import _paths  # noqa: F401,E402
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = (ROOT.parent / "install-hearthav.sh").read_text()
+SCRIPT = _paths.read_installer_lib("lib_boot.sh", ROOT.parent)
 HELPER = SCRIPT.split("_change_bpf_lsm_boot() {", 1)[1].split("<<'PYEOF'\n", 1)[1].split("\nPYEOF", 1)[0]
 FAKE = r"""
 import json, pathlib, sys

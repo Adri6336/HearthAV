@@ -16,7 +16,7 @@ import _paths  # noqa: F401
 import setup_rollback as rollback
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = (ROOT.parent / "install-hearthav.sh").read_text(encoding="utf-8")
+SCRIPT = _paths.read_installer_source(ROOT.parent)
 
 
 class Services(unittest.TestCase):
@@ -118,7 +118,8 @@ class SourceInstaller(unittest.TestCase):
         # Run the actual trap and step runner without executing any host probes.
         self.body = """set -euo pipefail
 warn() { echo "$*" >&2; }
-""" + SCRIPT[SCRIPT.index('WORK_DIR=""'):SCRIPT.index('# ── Detect Linux distribution')] + """
+""" + SCRIPT[SCRIPT.index('WORK_DIR=""'):SCRIPT.index('# ── Private mode-0700 workspace')] + """
+register_cleanup_traps
 cd "$HOME"
 WORK_DIR="$HOME/work"
 BUILD_WORK_DIR="$HOME/build"
@@ -221,7 +222,11 @@ time.sleep(20)
         self.assertNotIn("--allow-warn", SCRIPT[SCRIPT.index('CORE_BUILT=0'):])
 
     def test_committed_cache_tightens_legacy_mode_and_seal_failure_preserves_previous(self):
-        helpers = SCRIPT[SCRIPT.index("_xdg_abs_dir() {"):SCRIPT.index("gate_dir_eligible() {")]
+        helpers = (
+            _paths.read_installer_lib("lib_cache.sh", ROOT.parent)
+            + "\n"
+            + _paths.read_installer_lib("lib_seal_lease.sh", ROOT.parent)
+        )
         cache = self.home / ".cache/hearthav-installer"
         cache.mkdir(parents=True, mode=0o755)
         cache.chmod(0o755)
