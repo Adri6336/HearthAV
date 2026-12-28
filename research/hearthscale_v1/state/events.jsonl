@@ -26,3 +26,4 @@
 {"ts": "2026-12-28 06:03:06 UTC", "kind": "VERDICT", "actor": "Coordinator", "message": "H12b -> ACCEPTED: Stream E e8f7a8fe: Sentinel hit@3=38.30% (18/47 >= 25%), always exits 0, emits Regime-3 parity warnings (efuse.rs->hearth_mesh.py)"}
 {"ts": "2026-12-28 06:10:43 UTC", "kind": "VERDICT", "actor": "Coordinator", "message": "H13 -> REVISED: Law 4 R1 (cc4593d8, KVM): 27/76 evasion caught (35.53%, CP95 [24.88, 47.34]), 0/19 benign FP (0.00%, CP95 [0.00, 17.65]), 0 SHA-256 overlap."}
 {"ts": "2026-12-28 06:24:29 UTC", "kind": "BLUE_DONE", "actor": "Blue-Team", "message": "Merged b745f787: all RC-01..RC-17 fixed, R1 KVM 27/76 -> 70/76 (92.11%), 0/19 FP, H11b hr_recall=100.0%"}
+{"ts": "2026-12-28 06:29:20 UTC", "kind": "VERDICT", "actor": "Coordinator", "message": "H13 -> REVISED: Law 5 R2 (ab0a1891, KVM): R1 recheck 70/76 (92.11%), 0/19 FP. R2 unseen (0 overlap vs dev+R1): 20/32 (62.50%), 1/8 FP (BT2-01 cfg(all(test,u"}
