@@ -185,6 +185,68 @@ def print_status(text, *, error=False):
     print(text, file=stream, flush=True)
 
 
+SUPPORT_HEADING = "Ways to give"
+SUPPORT_CTA = (
+    "HearthAV is free, open-source Linux security built for everyone. "
+    "If it helps protect your computer, please consider giving back:"
+)
+SUPPORT_LINKS = (
+    ("GitHub Sponsors", "https://github.com/sponsors/Adri6336"),
+    ("Buy Me a Coffee", "https://buymeacoffee.com/spacecowgoesmoo"),
+    ("Cash App ($TechPriest49)", "https://cash.app/$TechPriest49"),
+    ("Donate directly to RAINN", "https://give.rainn.org/donate"),
+)
+
+
+def terminal_links_ok(stream=None):
+    """Return True when the output stream is an interactive terminal supporting OSC 8 links."""
+    target = sys.stdout if stream is None else stream
+    isatty = getattr(target, "isatty", None)
+    try:
+        if not callable(isatty) or not isatty():
+            return False
+    except (OSError, ValueError):
+        return False
+    term = (os.environ.get("TERM") or "").strip().lower()
+    if term in ("", "dumb", "linux") or os.environ.get("NO_COLOR"):
+        return False
+    return True
+
+
+def _osc8_link(text, url, *, clickable=False):
+    return f"\x1b]8;;{url}\x1b\\{text}\x1b]8;;\x1b\\" if clickable else text
+
+
+def support_text(*, clickable=False):
+    """Format the Ways to give callout in plain ASCII or OSC 8 clickable terminal links."""
+    def fmt_entry(label, url):
+        return f"      {_osc8_link(label, url, clickable=clickable)}: {_osc8_link(url, url, clickable=clickable)}"
+
+    dev_links = [fmt_entry(label, url) for label, url in SUPPORT_LINKS[:3]]
+    rainn_label, rainn_url = SUPPORT_LINKS[3]
+    lines = [
+        SUPPORT_HEADING,
+        SUPPORT_CTA,
+        "  - Support HearthAV development:",
+        *dev_links,
+        "  - Support victims of abuse and violation:",
+        fmt_entry(rainn_label, rainn_url),
+    ]
+    return "\n".join(lines)
+
+
+def support_pango_lines():
+    """Return static Pango markup bullet lines with clickable links for GTK 3."""
+    return (
+        '• Support <b>HearthAV development</b> via '
+        '<a href="https://github.com/sponsors/Adri6336">GitHub Sponsors</a>, '
+        '<a href="https://buymeacoffee.com/spacecowgoesmoo">Buy Me a Coffee</a>, or '
+        '<a href="https://cash.app/$TechPriest49">Cash App ($TechPriest49)</a>.',
+        '• Support <b>victims of abuse and violation</b> by '
+        '<a href="https://give.rainn.org/donate">donating directly to RAINN</a>.',
+    )
+
+
 class Guide:
     def __init__(self, terminal):
         self.ui = None
@@ -192,13 +254,28 @@ class Guide:
         if not terminal and (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
             self.ui = shutil.which("zenity", path=PATH) or shutil.which("kdialog", path=PATH)
 
-    def message(self, text, *, action=None, error=False, attention=False, fresh_install=False):
+    def message(self, text, *, action=None, error=False, attention=False, fresh_install=False, support=False):
         self.finish()
         print_status(text, error=error)
+        show_support = bool(support and not error)
+        if show_support:
+            print_status("\n" + support_text(clickable=terminal_links_ok(sys.stdout)))
         if fresh_install and not (error or attention):
             voices.play("install-ready")
         if self.ui:
             text = "\n".join(textwrap.fill(line, width=65) for line in dialog_text(text).splitlines())
+            if show_support:
+                wrapped_support = "\n".join(
+                    textwrap.fill(
+                        line,
+                        width=65,
+                        subsequent_indent="        " if line.startswith("      ") else "    " if line.startswith("  ") else "",
+                        break_long_words=False,
+                        break_on_hyphens=False,
+                    )
+                    for line in dialog_text(support_text(clickable=False)).splitlines()
+                )
+                text += "\n\n" + wrapped_support
             if self.ui.endswith("zenity"):
                 args = ["--question" if action else "--error" if error else "--info",
                         "--no-markup", "--width=460", "--text", text]

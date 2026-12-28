@@ -1894,7 +1894,7 @@ def _report_completion(guide, options, installed, steam_os, *, activation_only=F
     if fresh and not guide.ui and _defer_install_chime():
         fresh = False
     if guide.message(success, action="Open HearthAV" if guide.ui else None, attention=attention,
-                     fresh_install=fresh) and guide.ui:
+                     fresh_install=fresh, support=True) and guide.ui:
         launch = ([PYTHON, "-IB", APP/"steam.py"] if steam_os else
                   [PYTHON, "-IB", APP/"hearthav", "gui"] if PYTHON != "/usr/bin/python3" else [APP/"hearthav", "gui"])
         try:

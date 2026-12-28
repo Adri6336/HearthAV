@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Desktop setup. GTK stays on the main thread, including during downloads."""
+import sys
 import threading
 
 import gi
@@ -10,6 +11,7 @@ from gi.repository import Gdk, GLib, Gtk, Pango
 import alloy
 import guard
 import installer_tui_term
+import setup_plan
 import voices
 
 CSS = alloy.STYLE
@@ -22,6 +24,25 @@ def label(text, css="", width=50):
     item.set_line_wrap_mode(Pango.WrapMode.WORD if css == "title" else Pango.WrapMode.WORD_CHAR)
     item.set_max_width_chars(width)
     return style(item, css) if css else item
+
+
+def _markup_label(markup, width=58):
+    item = Gtk.Label(xalign=0)
+    item.set_markup(markup)
+    item.set_line_wrap(True)
+    item.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+    item.set_max_width_chars(width)
+    item.set_track_visited_links(False)
+    return item
+
+
+def _support_card():
+    card = style(column(6), "support")
+    card.add(label(setup_plan.SUPPORT_HEADING.upper(), "eyebrow", 58))
+    card.add(label(setup_plan.SUPPORT_CTA, "smallhead", 58))
+    for line in setup_plan.support_pango_lines():
+        card.add(_markup_label(line, 58))
+    return card
 
 
 def column(space=10):
@@ -482,11 +503,14 @@ class Wizard:
             self.step("Checking what needs to be installed…", 5)
         return result
 
-    def message(self, text, action=None, error=False, attention=False, fresh_install=False):
+    def message(self, text, action=None, error=False, attention=False, fresh_install=False, support=False):
+        remove = action == "Remove HearthAV"
+        show_support = bool((support or action == "Open HearthAV") and not error and not remove)
         print(text, flush=True)
+        if show_support:
+            print("\n" + setup_plan.support_text(clickable=setup_plan.terminal_links_ok(sys.stdout)), flush=True)
 
         def draw():
-            remove = action == "Remove HearthAV"
             if attention:
                 voices.play("incomplete")
                 self.page("HearthAV is installed", "CHECK STATUS")
@@ -501,6 +525,8 @@ class Wizard:
             else:
                 self.page("HearthAV was removed", "COMPLETE")
             self.body.add(label(text.removeprefix("Setup stopped. "), width=58))
+            if show_support:
+                self.body.add(_support_card())
             lines = getattr(self, "log_lines", None)
             if isinstance(lines, list) and lines and not remove:
                 exp = Gtk.Expander(label=f"Installation log ({len(lines)} lines)")

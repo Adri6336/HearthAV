@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **173** (148,867 LOC) / **159** test suites |
+| Root Python Modules (non-test / test) | **173** (149,161 LOC) / **159** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (155,273 LOC across 221 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **116** `SEC(...)` hooks / **38** ABI static asserts |
 | Python `ctypes` FFI Bridges | **15** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **173/173** (100%) / **41.7%** / **55.7%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **173/173** (100%) / **41.8%** / **55.7%** |
 
 ## 3. Subsystem Context Graph
 
@@ -56,7 +56,7 @@ flowchart LR
     bash_inspector -->|1 py imports| monitoring_response
     bash_inspector -->|4 py imports| scanning_engines
     build_release_qa -->|3 py imports| audit_policy_integrity
-    build_release_qa -->|3 py imports| desktop_ux
+    build_release_qa -->|4 py imports| desktop_ux
     build_release_qa -->|1 py imports| monitoring_response
     build_release_qa -->|1 py imports| offline_boot_rescue
     build_release_qa -->|2 py imports| scanning_engines

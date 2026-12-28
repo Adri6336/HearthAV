@@ -89,7 +89,7 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`alloy.py`](../../src/desktop_ui/alloy.py) | 645 | 9 | 1 | — | 2 | Shared chrome for GTK 3 and the unprivileged installer. |
+| [`alloy.py`](../../src/desktop_ui/alloy.py) | 652 | 9 | 1 | — | 2 | Shared chrome for GTK 3 and the unprivileged installer. |
 | [`desktop.py`](../../src/desktop_ui/desktop.py) | 1406 | 0 | 19 | `subproc` | 15 | GTK desktop console. Heavy reads and scanning stay out of the GTK event loop. |
 | [`desktop_appearance.py`](../../src/desktop_ui/desktop_appearance.py) | 430 | 1 | 5 | — | 1 | Per-user desktop appearance and sound controls, independent of protection drafts. |
 | [`desktop_authority.py`](../../src/desktop_ui/desktop_authority.py) | 79 | 1 | 4 | — | 0 | Thin GTK 3 Hardware Authority & SSH-SK Readiness card for the Advanced settings page. |
@@ -102,12 +102,12 @@ flowchart LR
 | [`desktop_themes.py`](../../src/desktop_ui/desktop_themes.py) | 485 | 2 | 0 | — | 5 | Closed desktop theme catalogue and GTK 3 rules. No file access, policy or GTK imports. |
 | [`desktop_widgets.py`](../../src/desktop_ui/desktop_widgets.py) | 462 | 7 | 7 | — | 1 | GTK widget constructors, formatting helpers, and display metadata for HearthAV desktop. |
 | [`gate_eligibility.py`](../../src/setup/gate_eligibility.py) | 98 | 1 | 1 | — | 1 | Import-safe ordinary-user HearthGate ~/Downloads directory eligibility checks. |
-| [`installer_tui.py`](../../src/desktop_ui/installer_tui.py) | 1810 | 0 | 5 | `subproc` | 5 | HearthAV source installer. A terminal counterpart to the GTK setup wizard. |
-| [`installer_tui_compositor.py`](../../src/desktop_ui/installer_tui_compositor.py) | 754 | 1 | 2 | — | 1 | Layer-2 CellGrid compositor, 6-layer Luna XP painter, RLE diff renderer & LIFO TTY lifecycle. |
+| [`installer_tui.py`](../../src/desktop_ui/installer_tui.py) | 1868 | 0 | 5 | `subproc` | 6 | HearthAV source installer. A terminal counterpart to the GTK setup wizard. |
+| [`installer_tui_compositor.py`](../../src/desktop_ui/installer_tui_compositor.py) | 872 | 1 | 2 | — | 2 | Layer-2 CellGrid compositor, 6-layer Luna XP painter, RLE diff renderer & LIFO TTY lifecycle. |
 | [`installer_tui_luna.py`](../../src/desktop_ui/installer_tui_luna.py) | 505 | 1 | 0 | — | 1 | Pure Layer-1 Luna XP palette, WCAG contrast guard, cached Bliss meadow & media encoders. |
 | [`installer_tui_session.py`](../../src/desktop_ui/installer_tui_session.py) | 352 | 1 | 1 | — | 1 | Persistent unprivileged SO_PEERCRED Unix socket session server for LunaTUI. |
-| [`installer_tui_term.py`](../../src/desktop_ui/installer_tui_term.py) | 805 | 6 | 0 | — | 2 | Terminal capability negotiation, perceptual palette degradation, ECMA-48/Bidi sanitization & zero-poll SIGWINCH. |
-| [`installer_tui_wm.py`](../../src/desktop_ui/installer_tui_wm.py) | 630 | 1 | 1 | — | 1 | Layer-2 responsive window manager, hit-testing, FocusRing, SGR 1006 input decoder & XTWINOPS sizer. |
+| [`installer_tui_term.py`](../../src/desktop_ui/installer_tui_term.py) | 805 | 6 | 0 | — | 3 | Terminal capability negotiation, perceptual palette degradation, ECMA-48/Bidi sanitization & zero-poll SIGWINCH. |
+| [`installer_tui_wm.py`](../../src/desktop_ui/installer_tui_wm.py) | 633 | 1 | 1 | — | 2 | Layer-2 responsive window manager, hit-testing, FocusRing, SGR 1006 input decoder & XTWINOPS sizer. |
 | [`notify.py`](../../src/desktop_ui/notify.py) | 924 | 4 | 4 | `FFI` `subproc` | 28 | Desktop relay. Independent of scanner modules and its decision API. |
 | [`offline_ui.py`](../../src/desktop_ui/offline_ui.py) | 981 | 2 | 4 | `subproc` | 4 | Unprivileged offline Rescue controls and report viewer. All scans run outside GTK. |
 | [`setup_apt.py`](../../src/setup/setup_apt.py) | 145 | 2 | 0 | `subproc` | 1 | Select a distribution-only APT command for the source and bundled installers. |
@@ -115,11 +115,11 @@ flowchart LR
 | [`setup_core.py`](../../src/setup/setup_core.py) | 1559 | 4 | 0 | `subproc` | 8 | One isolated administrator transaction for the desktop edition of the unified core. |
 | [`setup_deb.py`](../../src/setup/setup_deb.py) | 550 | 1 | 2 | `subproc` | 0 | Strict bounded .deb archive verification and offline/Rescue package staging helpers. |
 | [`setup_desktop.py`](../../src/setup/setup_desktop.py) | 1997 | 1 | 20 | `subproc` | 18 | Install, update or remove HearthAV for your desktop account. |
-| [`setup_plan.py`](../../src/setup/setup_plan.py) | 878 | 2 | 14 | `subproc` | 3 | Installer option models, distro/package planning, progress Guide, and completion summaries. |
+| [`setup_plan.py`](../../src/setup/setup_plan.py) | 955 | 4 | 14 | `subproc` | 4 | Installer option models, distro/package planning, progress Guide, and completion summaries. |
 | [`setup_platform.py`](../../src/setup/setup_platform.py) | 555 | 3 | 0 | `subproc` | 1 | Universal Linux distro/bootloader/privilege matrix and battery-aware build governor. |
 | [`setup_rollback.py`](../../src/setup/setup_rollback.py) | 137 | 2 | 1 | `subproc` | 1 | Compensating actions for the source and desktop installers. Run as the desktop user. |
 | [`setup_selfprotect.py`](../../src/setup/setup_selfprotect.py) | 1553 | 0 | 0 | — | 1 | Progressive P0-P5 self-protection ratchet, anti-APT disarm auth, crash-safe fsync commits & zero-orphan receipts. |
-| [`setup_ui.py`](../../src/setup/setup_ui.py) | 550 | 1 | 4 | — | 5 | Desktop setup. GTK stays on the main thread, including during downloads. |
+| [`setup_ui.py`](../../src/setup/setup_ui.py) | 576 | 1 | 5 | — | 5 | Desktop setup. GTK stays on the main thread, including during downloads. |
 | [`steam.py`](../../src/desktop_ui/steam.py) | 182 | 2 | 0 | `subproc` | 4 | SteamOS desktop launcher. Only the separate updater runs with networking. |
 | [`voices.py`](../../src/desktop_ui/voices.py) | 295 | 11 | 1 | `subproc` | 7 | Desktop and setup audio. No audio dependencies in the scanner. |
 
@@ -404,7 +404,7 @@ flowchart LR
 | [`build-core.py`](../../packaging/build-core.py) | 597 | 0 | 0 | `subproc` | 0 | Stage the independent, opt-in core without installing or enabling any service. |
 | [`build-setup.py`](../../packaging/build-setup.py) | 424 | 0 | 4 | — | 5 | Build the single-file installer from the desktop and a verified unified core stage. |
 | [`check-source.py`](../../packaging/check-source.py) | 141 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
-| [`installer.py`](../../packaging/installer.py) | 624 | 0 | 6 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |
+| [`installer.py`](../../packaging/installer.py) | 629 | 0 | 7 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |
 | [`package.py`](../../packaging/package.py) | 376 | 1 | 1 | `subproc` | 6 | Build an unprivileged, script-free Debian package for one audited inventory. |
 | [`portable.py`](../../packaging/portable.py) | 342 | 4 | 2 | `FFI` `subproc` | 9 | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
 | [`release-sign.py`](../../packaging/release-sign.py) | 122 | 0 | 0 | `subproc` | 2 | Sign or verify this release's SHA256SUMS using OpenSSL 3 and an independent public-key pin. |

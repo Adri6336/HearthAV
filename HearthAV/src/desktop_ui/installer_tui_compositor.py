@@ -418,32 +418,150 @@ def _paint_body(grid: CellGrid, x: int, y: int, w: int, h: int, view: dict[str, 
         hits.append(HitRegion(gx, gy, gx, gy, "resize_grip", "resize_grip"))
 
 
+def _paint_modal_links_card(
+    grid: CellGrid, mx: int, my: int, mw: int, btn_y: int, modal: dict[str, Any],
+    *, is_t0: bool, unicode_ok: bool, hits: list[HitRegion],
+) -> int:
+    """Paint the recessed Ways to give card with clickable `modal_link` HitRegions."""
+    paper = _DEFAULT_COLOR if is_t0 else _RGB["paper"]
+    ink = _DEFAULT_COLOR if is_t0 else _RGB["ink"]
+    card_bg = _DEFAULT_COLOR if is_t0 else _RGB["tab_paper"]
+    accent_fg = _DEFAULT_COLOR if is_t0 else _RGB["tab_gold"]
+    eyebrow_fg = _DEFAULT_COLOR if is_t0 else _RGB["caution_fg"]
+    link_fg = _DEFAULT_COLOR if is_t0 else _RGB["focus"]
+    muted_fg = _DEFAULT_COLOR if is_t0 else _RGB["muted"]
+    safe_fg = _DEFAULT_COLOR if is_t0 else _RGB["safe_fg"]
+    links = list(modal.get("links") or [])
+    cta_heading = str(modal.get("cta_heading") or "")
+    cta_lines = list(modal.get("cta_lines") or [])
+    cy = my + 2
+    for idx, line in enumerate(modal.get("lines") or []):
+        if cy >= btn_y - 1:
+            break
+        grid.put_text(mx + 2, cy, line, ink, paper, ATTR_BOLD if idx == 0 else 0, max_w=max(1, mw - 4), unicode_ok=unicode_ok)
+        cy += 1
+    if cy + 1 < btn_y - 1:
+        cy += 1
+    cx0, cw = mx + 2, max(4, mw - 4)
+    # Build ordered rows inside the recessed card
+    card_rows: list[tuple[str, Any]] = []
+    if cta_heading:
+        card_rows.append(("eyebrow", cta_heading))
+    for line in cta_lines:
+        card_rows.append(("cta", str(line)))
+    seen_groups: set[str] = set()
+    group_titles = {
+        "dev": "Support HearthAV development:",
+        "rainn": "Support victims of abuse and violation:",
+    }
+    for item in links:
+        grp = str(item.get("group") or "")
+        if grp in group_titles and grp not in seen_groups:
+            seen_groups.add(grp)
+            card_rows.append(("group", group_titles[grp]))
+        card_rows.append(("link", item))
+    avail_card_h = max(0, btn_y - 2 - cy)
+    draw_rows = card_rows[:avail_card_h]
+    if draw_rows:
+        grid.fill_rect(cx0, cy, cw, len(draw_rows), " ", ink, card_bg, 0)
+        accent_ch = "▌" if (unicode_ok and not is_t0) else "|"
+        inner_x = cx0 + 2
+        inner_w = max(1, cw - 3)
+        for kind, payload in draw_rows:
+            if cy >= btn_y - 1:
+                break
+            grid.set_cell(cx0, cy, accent_ch, accent_fg, card_bg, 0)
+            if kind == "eyebrow":
+                grid.put_text(inner_x, cy, payload, eyebrow_fg, card_bg, ATTR_BOLD, max_w=inner_w, unicode_ok=unicode_ok)
+            elif kind == "cta":
+                grid.put_text(inner_x, cy, payload, ink, card_bg, 0, max_w=inner_w, unicode_ok=unicode_ok)
+            elif kind == "group":
+                grid.put_text(inner_x, cy, payload, ink, card_bg, ATTR_BOLD, max_w=inner_w, unicode_ok=unicode_ok)
+            elif kind == "link":
+                key = str(payload.get("key") or "")
+                lbl = str(payload.get("label") or "")
+                url = str(payload.get("url") or "")
+                prefix = f"[{key}] " if key else ""
+                px = inner_x
+                if prefix:
+                    used = grid.put_text(px, cy, prefix, eyebrow_fg, card_bg, ATTR_BOLD, max_w=inner_w, unicode_ok=unicode_ok)
+                    px += used
+                rem = max(0, (inner_x + inner_w) - px)
+                if lbl and url and len(lbl) + 2 + len(url) <= rem:
+                    gap = max(2, min(26 - len(lbl), rem - len(lbl) - len(url)))
+                    lused = grid.put_text(px, cy, lbl, link_fg, card_bg, ATTR_UNDERLINE | ATTR_BOLD, max_w=rem, unicode_ok=unicode_ok)
+                    gap_used = grid.put_text(px + lused, cy, " " * gap, link_fg, card_bg, 0, max_w=max(0, rem - lused), unicode_ok=unicode_ok)
+                    uused = grid.put_text(px + lused + gap_used, cy, url, link_fg, card_bg, ATTR_UNDERLINE, max_w=max(0, rem - lused - gap_used), unicode_ok=unicode_ok)
+                    span = lused + gap_used + uused
+                    if span > 0 and url:
+                        hits.append(HitRegion(px, cy, min(cx0 + cw - 1, px + span - 1), cy, "modal_link", url))
+                else:
+                    display = lbl if (len(lbl) <= rem and rem < len(url)) else (url or lbl)
+                    used = grid.put_text(px, cy, display, link_fg, card_bg, ATTR_UNDERLINE, max_w=rem, unicode_ok=unicode_ok)
+                    if used > 0 and url:
+                        hits.append(HitRegion(px, cy, min(cx0 + cw - 1, px + used - 1), cy, "modal_link", url))
+            cy += 1
+    status = str(modal.get("status") or "")
+    if cy < btn_y:
+        hint_y = btn_y - 1
+        msg = status or "Click any link (or press 1-4) to open in your browser."
+        grid.put_text(mx + 2, hint_y, msg, safe_fg if status else muted_fg, paper, ATTR_BOLD if status else 0, max_w=max(1, mw - 4), unicode_ok=unicode_ok)
+    return cy
+
+
 def _paint_modal(grid: CellGrid, modal: dict[str, Any], *, tier: str, unicode_ok: bool, hits: list[HitRegion]) -> None:
     if tier in ("T2", "T3", "T4"):
         grid.blend_bg_rect(0, 0, grid.cols, grid.rows, _SCRIM_RGB, 0.35)
     # Full-viewport hit-blocking scrim prevents clicking underlying controls behind an open modal.
     hits.append(HitRegion(0, 0, max(0, grid.cols - 1), max(0, grid.rows - 1), "modal_scrim", "modal_scrim"))
     cols, rows, is_t0 = grid.cols, grid.rows, (tier == "T0")
-    mw = min(cols - 2 if cols >= 6 else cols, max(20, min(64, cols - 8)))
+    links = list(modal.get("links") or [])
+    tone = str(modal.get("tone", "info")).lower()
+    danger = tone in ("danger", "error", "purge", "uninstall")
+    hpal = button_palette("danger" if danger else ("primary_cta" if tone in ("ok", "success") else "warning_recovery"))
+    paper, ink = (_DEFAULT_COLOR if is_t0 else _RGB["paper"]), (_DEFAULT_COLOR if is_t0 else _RGB["ink"])
     lines, has_ch = list(modal.get("lines") or []), bool(modal.get("challenge_prompt"))
-    mh = min(rows - 1 if rows >= 4 else rows, max(5, 5 + len(lines) + (2 if has_ch else 0)))
-    mx, my, danger = max(0, (cols - mw) // 2), max(0, (rows - 1 - mh) // 2), str(modal.get("tone", "info")).lower() in ("danger", "error", "purge", "uninstall")
-    hpal, paper, ink = button_palette("danger" if danger else "warning_recovery"), (_DEFAULT_COLOR if is_t0 else _RGB["paper"]), (_DEFAULT_COLOR if is_t0 else _RGB["ink"])
-    grid.fill_rect(mx, my, mw, mh, " ", ink, paper, 0)
-    if mw >= 2 and mh >= 1:
-        hbg, hfg = (_DEFAULT_COLOR, _DEFAULT_COLOR) if is_t0 else (hpal["bg"], hpal["fg"])
-        grid.fill_rect(mx, my, mw, 1, " ", hfg, hbg, ATTR_BOLD)
-        grid.put_text(mx + 2, my, str(modal.get("title") or "Confirm"), hfg, hbg, ATTR_BOLD, max_w=max(1, mw - 4), unicode_ok=unicode_ok)
-    cy = my + 1
-    for line in lines[: max(0, mh - (4 if has_ch else 2))]:
-        grid.put_text(mx + 2, cy, line, ink, paper, 0, max_w=max(1, mw - 4), unicode_ok=unicode_ok)
-        cy += 1
-    if has_ch and cy + 1 < my + mh - 1:
-        grid.put_text(mx + 2, cy, str(modal["challenge_prompt"]), ink if is_t0 else _RGB["danger_fg"], paper, ATTR_BOLD, max_w=max(1, mw - 4), unicode_ok=unicode_ok)
-        cbg, cfg = (_DEFAULT_COLOR, ink) if is_t0 else (_RGB["console_bg"], _LOG_FG_RGB)
-        grid.fill_rect(mx + 2, cy + 1, max(4, mw - 4), 1, " ", cfg, cbg, 0)
-        grid.put_text(mx + 2, cy + 1, str(modal.get("typed", "")), cfg, cbg, 0, max_w=max(1, mw - 4), unicode_ok=unicode_ok)
-    by = my + mh - 1
+    if links:
+        mw = min(cols - 2 if cols >= 6 else cols, max(20, min(78, cols - 6)))
+        card_count = (1 if modal.get("cta_heading") else 0) + len(modal.get("cta_lines") or []) + len({str(i.get("group") or "") for i in links if i.get("group") in ("dev", "rainn")}) + len(links)
+        desired_h = 2 + len(lines) + 1 + card_count + 5
+        mh = min(rows - 1 if rows >= 4 else rows, max(7, desired_h))
+        mx, my = max(0, (cols - mw) // 2), max(0, (rows - 1 - mh) // 2)
+        if not is_t0 and tier in ("T2", "T3", "T4"):
+            grid.fill_rect(mx + 1, my + 1, mw, mh, " ", _SHADOW_RGB, _SHADOW_RGB, 0)
+        grid.fill_rect(mx, my, mw, mh, " ", ink, paper, 0)
+        if not is_t0 and mw >= 4 and mh >= 4:
+            edge_fg = _RGB["cta_edge"] if tone in ("ok", "success") else _RGB["frame_border"]
+            for rx in range(mx, mx + mw):
+                grid.set_cell(rx, my + mh - 1, "▀", paper, edge_fg, 0)
+            for ry in range(my + 1, my + mh):
+                grid.set_cell(mx, ry, "▌", edge_fg, paper, 0)
+                grid.set_cell(mx + mw - 1, ry, "▐", edge_fg, paper, 0)
+        if mw >= 2 and mh >= 1:
+            hbg, hfg = (_DEFAULT_COLOR, _DEFAULT_COLOR) if is_t0 else (hpal["bg"], hpal["fg"])
+            grid.fill_rect(mx, my, mw, 1, " ", hfg, hbg, ATTR_BOLD)
+            grid.put_text(mx + 2, my, str(modal.get("title") or "HearthAV"), hfg, hbg, ATTR_BOLD, max_w=max(1, mw - 4), unicode_ok=unicode_ok)
+        by = my + mh - 2 if mh >= 8 else my + mh - 1
+        _paint_modal_links_card(grid, mx, my, mw, by, modal, is_t0=is_t0, unicode_ok=unicode_ok, hits=hits)
+    else:
+        mw = min(cols - 2 if cols >= 6 else cols, max(20, min(64, cols - 8)))
+        mh = min(rows - 1 if rows >= 4 else rows, max(5, 5 + len(lines) + (2 if has_ch else 0)))
+        mx, my = max(0, (cols - mw) // 2), max(0, (rows - 1 - mh) // 2)
+        grid.fill_rect(mx, my, mw, mh, " ", ink, paper, 0)
+        if mw >= 2 and mh >= 1:
+            hbg, hfg = (_DEFAULT_COLOR, _DEFAULT_COLOR) if is_t0 else (hpal["bg"], hpal["fg"])
+            grid.fill_rect(mx, my, mw, 1, " ", hfg, hbg, ATTR_BOLD)
+            grid.put_text(mx + 2, my, str(modal.get("title") or "Confirm"), hfg, hbg, ATTR_BOLD, max_w=max(1, mw - 4), unicode_ok=unicode_ok)
+        cy = my + 1
+        for line in lines[: max(0, mh - (4 if has_ch else 2))]:
+            grid.put_text(mx + 2, cy, line, ink, paper, 0, max_w=max(1, mw - 4), unicode_ok=unicode_ok)
+            cy += 1
+        if has_ch and cy + 1 < my + mh - 1:
+            grid.put_text(mx + 2, cy, str(modal["challenge_prompt"]), ink if is_t0 else _RGB["danger_fg"], paper, ATTR_BOLD, max_w=max(1, mw - 4), unicode_ok=unicode_ok)
+            cbg, cfg = (_DEFAULT_COLOR, ink) if is_t0 else (_RGB["console_bg"], _LOG_FG_RGB)
+            grid.fill_rect(mx + 2, cy + 1, max(4, mw - 4), 1, " ", cfg, cbg, 0)
+            grid.put_text(mx + 2, cy + 1, str(modal.get("typed", "")), cfg, cbg, 0, max_w=max(1, mw - 4), unicode_ok=unicode_ok)
+        by = my + mh - 1
     if by > my and mw >= 16:
         btns = modal.get("buttons") or ("Confirm", "Cancel")
         if mw < 22:

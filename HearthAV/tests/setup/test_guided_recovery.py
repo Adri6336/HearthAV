@@ -730,3 +730,195 @@ class GuidedRecovery(unittest.TestCase):
                 self.assertNotIn("HearthAV was installed", text)
                 self.assertFalse(self.commands)
                 self.previous_intact()
+
+
+class SupportCalloutTests(unittest.TestCase):
+    URLS = (
+        "https://github.com/sponsors/Adri6336",
+        "https://buymeacoffee.com/spacecowgoesmoo",
+        "https://cash.app/$TechPriest49",
+        "https://give.rainn.org/donate",
+    )
+
+    def test_support_text_plain_and_osc8(self):
+        import setup_plan
+
+        plain = setup_plan.support_text(clickable=False)
+        self.assertTrue(plain.isascii())
+        self.assertIn(setup_plan.SUPPORT_HEADING, plain)
+        self.assertIn(setup_plan.SUPPORT_CTA, plain)
+        for url in self.URLS:
+            self.assertIn(url, plain)
+            self.assertNotIn(url + ".", plain)
+            self.assertNotIn("\x1b]", plain)
+
+        osc8 = setup_plan.support_text(clickable=True)
+        for label, url in setup_plan.SUPPORT_LINKS:
+            self.assertIn(f"\x1b]8;;{url}\x1b\\{label}\x1b]8;;\x1b\\", osc8)
+            self.assertIn(f"\x1b]8;;{url}\x1b\\{url}\x1b]8;;\x1b\\", osc8)
+
+    def test_support_pango_lines_and_alloy_css(self):
+        # Run real PyGObject checks in a clean interpreter because earlier tests mock sys.modules["gi"].
+        check = (
+            "import re, sys, xml.etree.ElementTree as ET\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "import _paths, alloy, setup_plan, gi\n"
+            "gi.require_version('Gtk', '3.0')\n"
+            "gi.require_version('Pango', '1.0')\n"
+            "from gi.repository import Gtk, Pango\n"
+            "lines = setup_plan.support_pango_lines()\n"
+            "assert len(lines) == 2, lines\n"
+            "hrefs = []\n"
+            "for line in lines:\n"
+            "    root = ET.fromstring(f'<r>{line}</r>')\n"
+            "    hrefs.extend(el.attrib['href'] for el in root.iter('a'))\n"
+            "    stripped = re.sub(r'</?a(?:\\s+[^>]*)?>', '', line)\n"
+            "    ok, _a, _t, _c = Pango.parse_markup(stripped, -1, '\\x00')\n"
+            "    assert ok, line\n"
+            "expected = (\n"
+            "    'https://github.com/sponsors/Adri6336',\n"
+            "    'https://buymeacoffee.com/spacecowgoesmoo',\n"
+            "    'https://cash.app/$TechPriest49',\n"
+            "    'https://give.rainn.org/donate',\n"
+            ")\n"
+            "assert tuple(hrefs) == expected, hrefs\n"
+            "provider = Gtk.CssProvider()\n"
+            "errors = []\n"
+            "provider.connect('parsing-error', lambda _p, _s, err: errors.append(str(err)))\n"
+            "provider.load_from_data(alloy.STYLE)\n"
+            "assert errors == [], errors\n"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-IB", "-c", check, str(Path(__file__).resolve().parents[1])],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def test_wizard_message_shows_support_card_only_on_success(self):
+        import setup_plan
+
+        libs = {"gi": Mock(), "gi.repository": Mock(), "alloy": Mock(), "voices": Mock()}
+        with patch.dict(sys.modules, libs):
+            ns = runpy.run_path(str(_paths.source_path("setup_ui.py")))
+            page = ns["Wizard"]
+            sentinel_card = object()
+            ns["_support_card"].__globals__["_support_card"] = lambda: sentinel_card
+            cases = (
+                (dict(action="Open HearthAV", error=False, attention=False), True),
+                (dict(action="Open HearthAV", error=False, attention=True), True),
+                (dict(action="Open HearthAV", error=True, attention=False), False),
+                (dict(action="Remove HearthAV", error=False, attention=False), False),
+                (dict(action=None, error=False, attention=False), False),
+                (dict(action=None, error=False, attention=False, support=True), True),
+            )
+            for kwargs, expected in cases:
+                with self.subTest(kwargs=kwargs):
+                    wizard = Mock()
+                    wizard.ask.side_effect = lambda draw: draw()
+                    wizard.log_lines = []
+                    buf = io.StringIO()
+                    with redirect_stdout(buf):
+                        page.message(wizard, "Done.", **kwargs)
+                    added = [call.args[0] for call in wizard.body.add.call_args_list]
+                    self.assertEqual(sentinel_card in added, expected)
+                    self.assertEqual(setup_plan.SUPPORT_HEADING in buf.getvalue(), expected)
+
+    def test_guide_message_support_in_terminal_and_fallback_dialogs(self):
+        import setup_plan
+
+        for support, error, expected in ((True, False, True), (False, False, False), (True, True, False)):
+            with self.subTest(support=support, error=error):
+                guide = setup_plan.Guide(True)
+                out, err = io.StringIO(), io.StringIO()
+                with redirect_stdout(out), redirect_stderr(err):
+                    guide.message("Installed.", error=error, support=support)
+                combined = out.getvalue() + err.getvalue()
+                self.assertEqual(setup_plan.SUPPORT_HEADING in combined, expected)
+                for url in self.URLS:
+                    self.assertEqual(url in combined, expected)
+
+        for binary in ("/usr/bin/zenity", "/usr/bin/kdialog"):
+            guide = setup_plan.Guide(True)
+            guide.ui = binary
+            with patch.object(subprocess, "run", return_value=Mock(returncode=0)) as mock_run, \
+                    redirect_stdout(io.StringIO()):
+                guide.message("Installed.", support=True)
+            cmd = mock_run.call_args.args[0]
+            dialog_body = next(part for part in cmd if "Installed." in part)
+            for url in self.URLS:
+                self.assertIn(url, dialog_body)
+
+    def test_install_shell_support_callout_preserves_cash_app_url(self):
+        repo_root = Path(__file__).resolve().parents[3]
+        script = repo_root / "install-hearthav.sh"
+        syntax = subprocess.run(["/bin/bash", "-n", str(script)], capture_output=True, text=True)
+        self.assertEqual(syntax.returncode, 0, syntax.stderr)
+        text = script.read_text(encoding="utf-8")
+        start = text.index("print_support_callout() {")
+        end = text.index("\ntui_update --step 5", start)
+        fn_body = text[start:end]
+        run = subprocess.run(
+            ["/bin/bash", "-eu", "-c", fn_body + "\nprint_support_callout\n"],
+            capture_output=True,
+            text=True,
+            env={"PATH": "/usr/bin:/bin", "TERM": "dumb"},
+        )
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("Ways to give", run.stdout)
+        self.assertIn("Cash App ($TechPriest49)", run.stdout)
+        for url in self.URLS:
+            self.assertIn(url, run.stdout)
+        self.assertNotIn("\x1b]", run.stdout)
+
+    def test_luna_open_modal_and_deb_installer_include_support_notice(self):
+        import installer_tui
+        import installer_tui_compositor as comp
+        import installer_tui_term as term
+        import installer_tui_wm as wm
+
+        modal = installer_tui._build_confirm_modal("open", "")
+        self.assertEqual(modal["buttons"], ("Open HearthAV", "Later"))
+        self.assertEqual(modal["tone"], "ok")
+        self.assertEqual(tuple(i["url"] for i in modal["links"]), self.URLS)
+        self.assertIn("free, open-source Linux security", " ".join(modal["cta_lines"]))
+
+        grid = comp.CellGrid(116, 34)
+        caps = term.TerminalCaps(
+            interactive=True,
+            term="xterm-256color",
+            colorterm="truecolor",
+            color_tier="truecolor",
+            unicode_ok=True,
+            render_tier="T4",
+        )
+        view = {"mode": "install", "percent": 100, "headline": "HearthAV installation complete",
+                "steps": [{"title": f"Step {n}", "status": "ok"} for n in range(1, 7)]}
+        hits = comp.paint_luna_frame(grid, view, caps=caps, modal=modal)
+        link_hits = [h for h in hits if h.kind == "modal_link"]
+        self.assertEqual(tuple(h.target for h in link_hits), self.URLS)
+        self.assertIn("modal_ok", {h.kind for h in hits})
+        self.assertIn("modal_cancel", {h.kind for h in hits})
+
+        mgr = wm.WindowManager()
+        mgr.hit_regions = hits
+        first = link_hits[0]
+        ev = wm.InputEvent(kind="mouse", button=0, x=first.x0, y=first.y0, pressed=True)
+        self.assertEqual(mgr.handle_mouse(ev, cols=116, rows=34), ("modal_link", self.URLS[0]))
+
+        with patch.object(installer_tui.subprocess, "Popen") as popen:
+            ok, msg = installer_tui._open_support_url("https://evil.example/phish")
+            self.assertFalse(ok)
+            popen.assert_not_called()
+            with patch.dict(os.environ, {"DISPLAY": ":0"}), \
+                    patch.object(installer_tui.shutil, "which", return_value="/usr/bin/xdg-open"):
+                ok, msg = installer_tui._open_support_url(self.URLS[0])
+            self.assertTrue(ok)
+            self.assertIn("GitHub Sponsors", msg)
+            popen.assert_called_once()
+            self.assertEqual(popen.call_args.args[0], ["/usr/bin/xdg-open", self.URLS[0]])
+
+        inst_path = Path(__file__).resolve().parents[2] / "packaging" / "installer.py"
+        inst_src = inst_path.read_text(encoding="utf-8")
+        self.assertIn("setup_plan.support_text(clickable=setup_plan.terminal_links_ok(sys.stdout))", inst_src)

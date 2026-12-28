@@ -277,6 +277,13 @@ STYLE = Template("""
  outline-color:#fff6d9;
 }
 #setup .hint {background:#f5eadd; padding:8px 11px; border-left:3px solid @hearth_copper;}
+#setup .support {
+ background:#f5eadd; border:1px solid #c9b5a6; border-left:4px solid @hearth_copper;
+ border-radius:4px; padding:10px 12px;
+}
+#setup .support label.eyebrow {color:@hearth_copper;}
+#setup .support label:link, #setup label:link {color:@hearth_copper;}
+#setup .support label:visited, #setup label:visited {color:#514858;}
 #setup .medallion {
  background:radial-gradient(ellipse at 45% 35%,#645366,#292530 70%);
  padding:10px; border-radius:50%; border:2px solid #655a68;

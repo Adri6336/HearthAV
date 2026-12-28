@@ -609,6 +609,11 @@ def main():
                                stdout=subprocess.DEVNULL, timeout=15).returncode == 0):
             receipt("health_checked", manifest=status["manifest"])
             print("HearthAV is running. Inspect /usr/bin/hearthav audit security and review any alerts.")
+            try:
+                import setup_plan
+                print("\n" + setup_plan.support_text(clickable=setup_plan.terminal_links_ok(sys.stdout)), flush=True)
+            except ImportError:
+                pass
             if installed is None:
                 voices.play("install-ready")
             return

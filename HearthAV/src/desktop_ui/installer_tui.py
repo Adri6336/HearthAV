@@ -1357,11 +1357,63 @@ def _toggle_option_by_id(options, oid):
     return f"{opt['label']}: {'ON' if new_val else 'OFF'}"
 
 
-def _build_confirm_modal(action, challenge, typed=""):
+_SUPPORT_MODAL_LINKS = (
+    ("1", "dev", "GitHub Sponsors", "https://github.com/sponsors/Adri6336"),
+    ("2", "dev", "Buy Me a Coffee", "https://buymeacoffee.com/spacecowgoesmoo"),
+    ("3", "dev", "Cash App ($TechPriest49)", "https://cash.app/$TechPriest49"),
+    ("4", "rainn", "Donate directly to RAINN", "https://give.rainn.org/donate"),
+)
+_SUPPORT_LINK_BY_KEY = {k: (lbl, url) for k, _g, lbl, url in _SUPPORT_MODAL_LINKS}
+_SUPPORT_LABEL_BY_URL = {url: lbl for _k, _g, lbl, url in _SUPPORT_MODAL_LINKS}
+
+
+def _open_support_url(url):
+    """Open one allowlisted Ways to give URL in the desktop browser (unprivileged only)."""
+    label = _SUPPORT_LABEL_BY_URL.get(url)
+    if label is None or os.geteuid() == 0:
+        return False, "Unsupported link."
+    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        return False, f"Open in browser: {url}"
+    opener = shutil.which("xdg-open", path="/usr/bin:/bin")
+    cmd = [opener, url] if opener else None
+    if cmd is None:
+        gio = shutil.which("gio", path="/usr/bin:/bin")
+        cmd = [gio, "open", url] if gio else None
+    if cmd is None:
+        return False, f"Open in browser: {url}"
+    try:
+        subprocess.Popen(
+            cmd,
+            cwd="/",
+            start_new_session=True,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        return True, f"Opened {label} in your browser."
+    except OSError:
+        return False, f"Open in browser: {url}"
+
+
+def _build_confirm_modal(action, challenge, typed="", status=""):
     purge = action == "purge"
     if action == "open":
-        return {"title": "Open HearthAV", "tone": "info", "lines": ["Installation finished. Open HearthAV now?"],
-                "buttons": ("Open", "Later")}
+        return {
+            "title": "HearthAV Ready — Installation Complete",
+            "tone": "ok",
+            "lines": ["HearthAV is installed and ready. Open HearthAV now?"],
+            "cta_heading": "WAYS TO GIVE",
+            "cta_lines": [
+                "HearthAV is free, open-source Linux security built for everyone.",
+                "If it helps protect your computer, please consider giving back:",
+            ],
+            "links": [
+                {"key": k, "group": g, "label": lbl, "url": url}
+                for k, g, lbl, url in _SUPPORT_MODAL_LINKS
+            ],
+            "status": status,
+            "buttons": ("Open HearthAV", "Later"),
+        }
     if purge:
         expected = f"PURGE {challenge}" if challenge else "PURGE"
         return {"title": "Confirm Full Uninstall (Purge)", "tone": "purge",
@@ -1388,8 +1440,8 @@ def _luna_confirm_modal(state, action, caps, *, challenge="", fd_in=None, fd_out
     wfd = sys.stdout.fileno() if fd_out is None else fd_out
     wm = wm or _wm.WindowManager()
     dec = dec or _wm.InputDecoder()
-    typed, front, dirty = "", None, True
-    view = base_view or {**state, "mode": "menu"}
+    typed, status, front, dirty = "", "", None, True
+    view = base_view or {**state, "mode": "install" if action == "open" else "menu"}
     with _term.SigwinchWakeup() if winch is None else suppress() as own_winch:
         active_w = winch if winch is not None else own_winch
         watch = [rfd, active_w.fd] if (active_w is not None and active_w.fd >= 0) else [rfd]
@@ -1398,9 +1450,9 @@ def _luna_confirm_modal(state, action, caps, *, challenge="", fd_in=None, fd_out
             is_fg_tty = os.tcgetpgrp(rfd) == os.getpgrp()
         while True:
             cols, rows = _full_term_size()
-            rect, _bp = wm.resolve_rect("menu", cols, rows)
+            rect, _bp = wm.resolve_rect("install" if action == "open" else "menu", cols, rows)
             if dirty:
-                modal = _build_confirm_modal(action, ch, typed)
+                modal = _build_confirm_modal(action, ch, typed, status=status)
                 front, hits = _paint_and_write_luna(view, caps, front=front, rect=(rect.x, rect.y, rect.w, rect.h),
                                                     modal=modal, focused=wm.focused, on_ac=on_ac, fd_out=wfd)
                 wm.hit_regions = hits
@@ -1429,9 +1481,12 @@ def _luna_confirm_modal(state, action, caps, *, challenge="", fd_in=None, fd_out
                     wm.focused, dirty = (ev.value == "in"), True
                 elif ev.kind == "mouse":
                     act = wm.handle_mouse(ev, cols=cols, rows=rows)
-                    if act and act[0] == "modal_cancel":
+                    if act and act[0] == "modal_link":
+                        _ok, status = _open_support_url(act[1])
+                        dirty = True
+                    elif act and act[0] == "modal_cancel":
                         return False
-                    if act and act[0] == "modal_ok":
+                    elif act and act[0] == "modal_ok":
                         if not expected or typed.strip().upper() == expected:
                             return True
                         dirty = True
@@ -1443,7 +1498,10 @@ def _luna_confirm_modal(state, action, caps, *, challenge="", fd_in=None, fd_out
                         if expected:
                             return typed.strip().upper() == expected
                         return action == "open"
-                    if v == "Backspace":
+                    if action == "open" and v in _SUPPORT_LINK_BY_KEY:
+                        _ok, status = _open_support_url(_SUPPORT_LINK_BY_KEY[v][1])
+                        dirty = True
+                    elif v == "Backspace":
                         typed, dirty = typed[:-1], True
                     elif v == "Ctrl+U":
                         typed, dirty = "", True

@@ -4257,6 +4257,30 @@ if [[ $USE_GUI -eq 0 && $NO_LAUNCH -eq 0 && $AUTO_YES -eq 0 && -x $APP_BIN &&
 else
     FINISH_DRAW+=("${CHIME_FLAGS[@]}")
 fi
+print_support_callout() {
+    local osc8=0 b="${C_BOLD:-}" r="${C_RESET:-}"
+    if [[ -t 1 && -n ${TERM:-} && ${TERM:-} != dumb && ${TERM:-} != linux && -z ${NO_COLOR:-} && ${ASCII_ONLY:-0} -eq 0 ]]; then
+        osc8=1
+    fi
+    _osc8_pair() {
+        local label=$1 url=$2
+        if [[ $osc8 -eq 1 ]]; then
+            printf '      \033]8;;%s\033\\%s\033]8;;\033\\: \033]8;;%s\033\\%s\033]8;;\033\\\n' "$url" "$label" "$url" "$url"
+        else
+            printf '      %s: %s\n' "$label" "$url"
+        fi
+    }
+    printf '\n%sWays to give%s\n' "$b" "$r"
+    printf '%s\n' 'HearthAV is free, open-source Linux security built for everyone. If it helps protect your computer, please consider giving back:'
+    printf '%s\n' '  - Support HearthAV development:'
+    _osc8_pair 'GitHub Sponsors' 'https://github.com/sponsors/Adri6336'
+    _osc8_pair 'Buy Me a Coffee' 'https://buymeacoffee.com/spacecowgoesmoo'
+    _osc8_pair 'Cash App ($TechPriest49)' 'https://cash.app/$TechPriest49'
+    printf '%s\n' '  - Support victims of abuse and violation:'
+    _osc8_pair 'Donate directly to RAINN' 'https://give.rainn.org/donate'
+    printf '\n'
+}
+
 tui_update --step 5 --status "$STEP6_STATUS" --detail "$STEP6_DETAIL" --percent 100 \
     --headline "HearthAV installation complete" \
     --callout-json "$CALLOUT_JSON" "${FINISH_DRAW[@]}" || warn "HearthAV installed. Could not display the final summary."
@@ -4265,3 +4289,4 @@ if [[ ${#FINISH_DRAW[@]} -eq 0 ]] && tui_confirm open "${CONFIRM_CHIME[@]}"; the
     nohup "$PY_BIN" -IB "$APP_BIN" gui </dev/null >/dev/null 2>&1 &
     printf '  %s✓ HearthAV is opening!%s\n' "$C_GREEN" "$C_RESET"
 fi
+print_support_callout

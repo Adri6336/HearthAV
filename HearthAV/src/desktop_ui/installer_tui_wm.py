@@ -142,6 +142,7 @@ class WindowManager:
         "btn_uninstall": "uninstall", "uninstall": "uninstall",
         "btn_purge": "purge", "purge": "purge",
         "modal_ok": "modal_ok", "modal_cancel": "modal_cancel",
+        "modal_link": "modal_link",
         "titlebar": "titlebar",
         "resize_grip": "resize", "resize": "resize",
     }
@@ -252,6 +253,8 @@ class WindowManager:
             return None
         if canon == "toggle":
             return ("toggle", hit.target)
+        if canon == "modal_link":
+            return ("modal_link", hit.target)
         if canon in ("minimize", "maximize", "close", "install", "max_all", "uninstall", "purge", "modal_ok", "modal_cancel"):
             if canon == "maximize":
                 self.toggle_maximize("menu", vc, vr)
