@@ -10,3 +10,7 @@
 {"ts": "2026-12-28 05:25:16 UTC", "kind": "VERDICT", "actor": "Coordinator", "message": "H9b -> ACCEPTED: Stream A 40e8776 + cached A3: warm gen_docs.py --check median=461.0 ms (max 484.2 ms <= 500 ms), cold==warm SHA-256 bit-exact, same-mtime/sa"}
 {"ts": "2026-12-28 05:25:16 UTC", "kind": "VERDICT", "actor": "Coordinator", "message": "H2 -> TESTING: CogC+nesting gates implemented & unit-tested (57/57 docs tests OK); populating live one-way ratchets in C2"}
 {"ts": "2026-12-28 05:25:16 UTC", "kind": "VERDICT", "actor": "Coordinator", "message": "H3 -> TESTING: Polyglot Py/Rust/C11/BPF/Bash gates implemented & unit-tested; populating live one-way ratchets in C2"}
+{"ts": "2026-12-28 05:32:47 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "C4 \u00b7 Stream D: 12-Unit 4-Stratum DAG (H5c), TCB/BPF Freeze & O3 Regimes"}
+{"ts": "2026-12-28 05:32:47 UTC", "kind": "VERDICT", "actor": "Coordinator", "message": "H2 -> ACCEPTED: Stream A+B: max_py_cog_c=50 (284 legacy caps) + max_py_nesting=5 (60 legacy caps) live & enforced; 0% FNR on new CogC>50"}
+{"ts": "2026-12-28 05:32:47 UTC", "kind": "VERDICT", "actor": "Coordinator", "message": "H3 -> ACCEPTED: Stream A+B: 100% live polyglot ratchets across Py (CogC/nest/orphan/untested), Rust (42 fn>=300, 165 unsafe, 249 unwrap), C11 (2>1500), Bash"}
+{"ts": "2026-12-28 05:32:47 UTC", "kind": "VERDICT", "actor": "Coordinator", "message": "H4 -> ACCEPTED: Stream B e5799a9: decentralized docs/subsystems/*.json + static_closure U dynamic_roots shipping_manifest.json, 100% 5-edition parity (139/1"}

@@ -1,10 +1,10 @@
 # HearthScale v1 (Session 17) — Live Lab Notebook
 
 - **Status:** `RUNNING`
-- **Phase:** C2 · Stream B: Decentralized Manifests, Live Ratchets & Auto-Derived Shipping (A2)
+- **Phase:** C4 · Stream D: 12-Unit 4-Stratum DAG (H5c), TCB/BPF Freeze & O3 Regimes
 - **VM Runs:** 2
-- **Updated:** 2026-12-28 05:25:15 UTC
-- **Branch:** `research/hearthscale-v1` (`49af7d2`)
+- **Updated:** 2026-12-28 05:32:47 UTC
+- **Branch:** `research/hearthscale-v1` (`1ed5eb9`)
 
 ## KPI Snapshot
 
@@ -25,9 +25,9 @@
 | ID | Cycle | Title | Status | Evidence |
 | :---: | :--- | :--- | :---: | :--- |
 | `H1` | C0/C4 · Stream D | Existing 10-subsystem graph is weakly coupled (baseline falsification) | **`REJECTED`** | C0 KVM fcc12b4: max_SCC=9/10 (>2), PC_sub=91.0% (>50%), 29 upward stratum edges |
-| `H2` | C0/C1 · Stream A | Exact Campbell CogC + nesting ratchets close the LOC-gate Goodhart blind spot | **`TESTING`** | CogC+nesting gates implemented & unit-tested (57/57 docs tests OK); populating live one-way ratchets in C2 |
-| `H3` | C1 · Stream A | Polyglot ratchets cover Rust, C11, Bash, and static-orphan Python modules | **`TESTING`** | Polyglot Py/Rust/C11/BPF/Bash gates implemented & unit-tested; populating live one-way ratchets in C2 |
-| `H4` | C2 · Stream B | Decentralized manifests + static closure reduce manual registration from 11 to 1 | **`PROPOSED`** | — |
+| `H2` | C0/C1 · Stream A | Exact Campbell CogC + nesting ratchets close the LOC-gate Goodhart blind spot | **`ACCEPTED`** | Stream A+B: max_py_cog_c=50 (284 legacy caps) + max_py_nesting=5 (60 legacy caps) live & enforced; 0% FNR on new CogC>50 |
+| `H3` | C1 · Stream A | Polyglot ratchets cover Rust, C11, Bash, and static-orphan Python modules | **`ACCEPTED`** | Stream A+B: 100% live polyglot ratchets across Py (CogC/nest/orphan/untested), Rust (42 fn>=300, 165 unsafe, 249 unwrap), C11 (2>1500), Bash (4>500 incl lib_seal_lease.sh) |
+| `H4` | C2 · Stream B | Decentralized manifests + static closure reduce manual registration from 11 to 1 | **`ACCEPTED`** | Stream B e5799a9: decentralized docs/subsystems/*.json + static_closure U dynamic_roots shipping_manifest.json, 100% 5-edition parity (139/140/162/34/39), 37/37 worker preloads, guard.py 0 local imports, 11->1 registration, warm gen_docs --check 444.6ms med |
 | `H5` | C4 · Stream D | Refined H5c 12-unit 4-stratum DAG eliminates all subsystem cycles with <= 7 edge inversions | **`PROPOSED`** | — |
 | `H6` | C4 · Diagnostic | Unmodified exp1 undirected V\DR Decoupling Level (DL_undir) crosses >= 0.25 after O1 | **`PROPOSED`** | — |
 | `H6b` | C4 · Stream D | Directed Design Rule Hierarchy DL (DL_DRH, Mo et al. ICSE 2016 / Wong et al. 2009) exceeds >= 0.40 post-O1 | **`PROPOSED`** | — |

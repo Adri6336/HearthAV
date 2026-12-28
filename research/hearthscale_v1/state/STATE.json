@@ -1,9 +1,9 @@
 {
   "program": "HearthScale v1 (Session 17)",
   "status": "RUNNING",
-  "current_phase": "C2 \u00b7 Stream B: Decentralized Manifests, Live Ratchets & Auto-Derived Shipping (A2)",
+  "current_phase": "C4 \u00b7 Stream D: 12-Unit 4-Stratum DAG (H5c), TCB/BPF Freeze & O3 Regimes",
   "vm_runs": 2,
-  "updated_at": "2026-12-28 05:25:15 UTC",
+  "updated_at": "2026-12-28 05:32:47 UTC",
   "kpis": [
     {
       "key": "subsystem_pc_pct",
@@ -111,12 +111,12 @@
     {
       "role": "Stream B \u2014 Manifests/Ship (A2)",
       "branch": "research/hs1/stream-b",
-      "status": "ACTIVE"
+      "status": "DONE"
     },
     {
       "role": "Stream D \u2014 12-Unit DAG (O1/O4)",
       "branch": "research/hs1/stream-d",
-      "status": "PLANNED"
+      "status": "ACTIVE"
     },
     {
       "role": "Stream E \u2014 CLI/ADRs/Docs (A4/O2)",
@@ -131,9 +131,12 @@
   ],
   "git": {
     "current_branch": "research/hearthscale-v1",
-    "head_sha": "49af7d2",
-    "commits_ahead_of_main": 7,
+    "head_sha": "1ed5eb9",
+    "commits_ahead_of_main": 10,
     "recent_commits": [
+      "1ed5eb9 Merge research/hs1/stream-b: Pillar A2 decentralized manifests, live ratchets & auto-derived shipping",
+      "e5799a9 HearthScale A2: decentralize manifests, live polyglot ratchets, and auto-derived flat shipping",
+      "1ae9e3e hearthscale-v1: wire cached A3 check into gen_docs, refine DRH DL, guard HsConfinementStatus",
       "49af7d2 Merge research/hs1/stream-a: Pillar A1 modular polyglot fitness engine & SHA-256 cache",
       "40e8776 HearthScale v1 (Stream A): polyglot fitness engine & cached gen_docs facade",
       "f482740 Merge research/hs1/stream-c: Pillar A3 single-source ABI & wire-protocol contracts",
