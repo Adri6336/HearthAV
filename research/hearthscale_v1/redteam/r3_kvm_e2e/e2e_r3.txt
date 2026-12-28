@@ -1,0 +1,2 @@
+CONTRACT ERROR: Active-core BPF SEC(...) hook coverage mismatch: unregistered=['HearthAV/core/bpf/sub/rogue.bpf.c:lsm/file_open'], stale=[]
+SUBDIR_BPF_RC=1
