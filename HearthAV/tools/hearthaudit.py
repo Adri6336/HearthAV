@@ -124,7 +124,17 @@ def _cmd_run(args: argparse.Namespace) -> int:
             combined.extend(str(f) for f in args.files if str(f).strip())
         diff_files = combined
 
-    domains = [d.strip() for d in args.domains.split(",") if d.strip()] if args.domains else None
+    domains: list[str] | None = None
+    if args.domains is not None:
+        parsed = [d.strip().upper() for d in args.domains.split(",") if d.strip()]
+        if not parsed:
+            raise ValueError("--domains must specify at least one valid domain ID (D1..D12)")
+        invalid = [d for d in parsed if d not in runner.ALL_DOMAINS]
+        if invalid:
+            raise ValueError(
+                f"Unknown domain ID(s): {', '.join(invalid)} (valid: {', '.join(runner.ALL_DOMAINS)})"
+            )
+        domains = parsed
     sessions_root = Path(args.sessions_root) if args.sessions_root else None
 
     bundle = runner.run_audit(
@@ -358,7 +368,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def _check_diff_flag_arg(argv: Sequence[str]) -> str | None:
-    """Reject leading-dash or missing value for '--diff' with exit 1 instead of argparse exit 2."""
+    """Reject leading-dash or missing value on every '--diff' occurrence with exit 1."""
     for idx, tok in enumerate(argv):
         if tok == "--":
             break
@@ -368,7 +378,10 @@ def _check_diff_flag_arg(argv: Sequence[str]) -> str | None:
             nxt = argv[idx + 1]
             if not nxt or nxt.startswith("-"):
                 return f"Invalid git revision: {nxt!r}"
-            break
+        elif tok.startswith("--diff="):
+            val = tok.split("=", 1)[1]
+            if not val or val.startswith("-"):
+                return f"Invalid git revision: {val!r}"
     return None
 
 

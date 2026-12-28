@@ -238,21 +238,21 @@ def load_catalog(path: Path | None = None) -> dict[str, Any]:
 
 
 def _is_clean_ascii_str(value: Any) -> bool:
-    """True iff value is a non-empty printable ASCII str with no control chars anywhere."""
-    if not isinstance(value, str) or not value or not value.strip():
+    """True iff value is a non-empty stripped printable ASCII str with no control chars."""
+    if not isinstance(value, str) or not value or value != value.strip():
         return False
     return all(32 <= ord(ch) <= 126 for ch in value)
 
 
 def _is_iso_date(value: Any) -> bool:
-    """True iff value is a strict YYYY-MM-DD calendar date."""
+    """True iff value is a strict non-future YYYY-MM-DD calendar date (UTC)."""
     if not _is_clean_ascii_str(value) or len(value) != 10:
         return False
     try:
-        _dt.date.fromisoformat(value)
+        dt = _dt.date.fromisoformat(value)
     except ValueError:
         return False
-    return True
+    return dt <= _dt.datetime.now(_dt.timezone.utc).date()
 
 
 def _is_hex64(value: Any) -> bool:
@@ -389,7 +389,7 @@ def _check_veto_contradiction(
         errs.append(
             f"{mid}: veto_pass=True contradicts floor == {floor} (value={val}, ci_low={lo})"
         )
-    elif op == "point_zero" and val > tol:
+    elif op == "point_zero" and val > 0.0:
         errs.append(
             f"{mid}: veto_pass=True contradicts zero observed rate (value={val})"
         )

@@ -202,26 +202,42 @@ def _parse_utc_ts(value: Any) -> _dt.datetime | None:
     return dt
 
 
-def _unit_scale_metric_ids() -> frozenset[str]:
-    """Derive unit-scale [0, 1] metric IDs from canonical catalog units."""
+def _is_valid_git_sha(value: Any) -> bool:
+    """True iff value is empty or lowercase hex (1..64 chars, no control/whitespace chars)."""
+    return isinstance(value, str) and (
+        value == "" or (1 <= len(value) <= 64 and all(ch in _LOWER_HEX for ch in value))
+    )
+
+
+def _load_catalog_map() -> dict[str, Mapping[str, Any]]:
+    """Load canonical catalog metrics keyed by ID; empty mapping if unreadable."""
     try:
         catalog = schema.load_catalog()
     except (OSError, ValueError):
-        return frozenset()
+        return {}
+    return {
+        str(m["id"]): m
+        for m in catalog.get("metrics", [])
+        if isinstance(m, Mapping) and isinstance(m.get("id"), str)
+    }
+
+
+def _unit_scale_metric_ids() -> frozenset[str]:
+    """Derive unit-scale [0, 1] metric IDs from canonical catalog units."""
+    cat_map = _load_catalog_map()
     out: set[str] = set()
-    for m in catalog.get("metrics", []):
-        if not isinstance(m, Mapping):
-            continue
-        mid = m.get("id")
+    for mid, m in cat_map.items():
         units = str(m.get("units", "")).lower()
-        if isinstance(mid, str) and any(
+        if any(
             tok in units for tok in ("[0,1]", "fraction", "probability", "auc", "scalar [0,1]")
         ):
             out.add(mid)
     return frozenset(out)
 
 
-def _validate_record_shape(rec: Any, idx: int) -> list[str]:
+def _validate_record_shape(
+    rec: Any, idx: int, known_ids: frozenset[str] | None = None
+) -> list[str]:
     if not isinstance(rec, Mapping):
         return [f"line {idx}: ledger record must be a JSON object"]
     errs: list[str] = []
@@ -235,20 +251,21 @@ def _validate_record_shape(rec: Any, idx: int) -> list[str]:
         errs.append(f"line {idx}: expected seq={idx}, got {seq!r}")
     if _parse_utc_ts(rec["ts_utc"]) is None:
         errs.append(f"line {idx}: invalid UTC ISO-8601 ts_utc {rec['ts_utc']!r}")
-    if not isinstance(rec["git_sha"], str):
+    if not _is_valid_git_sha(rec["git_sha"]):
         errs.append(f"line {idx}: invalid git_sha")
-    if not isinstance(rec["bundle_id"], str) or not rec["bundle_id"].strip():
+    if not schema._is_clean_ascii_str(rec["bundle_id"]):
         errs.append(f"line {idx}: invalid bundle_id")
     if not _is_lower_hex64(rec["bundle_sha256"]):
         errs.append(f"line {idx}: invalid bundle_sha256")
-    if not isinstance(rec["tier"], str):
+    if not schema._is_clean_ascii_str(rec["tier"]):
         errs.append(f"line {idx}: invalid tier")
     snap = rec["metrics_snapshot"]
     if not isinstance(snap, Mapping):
         errs.append(f"line {idx}: metrics_snapshot must be an object")
     else:
+        valid_ids = frozenset(_load_catalog_map()) if known_ids is None else known_ids
         for mk, mv in snap.items():
-            if not isinstance(mk, str) or not _is_finite_real(mv):
+            if not isinstance(mk, str) or mk not in valid_ids or not _is_finite_real(mv):
                 errs.append(f"line {idx}: invalid snapshot entry {mk!r}={mv!r}")
     for hkey in ("prev_hash", "entry_hash", "merkle_root"):
         if not _is_lower_hex64(rec[hkey]):
@@ -283,6 +300,7 @@ def _load_and_verify_lines(
     expected_prev = GENESIS_HASH
     prev_ts: _dt.datetime | None = None
     prev_ts_raw = ""
+    known_ids = frozenset(_load_catalog_map())
 
     for idx, line in enumerate(lines):
         if not line.strip():
@@ -293,7 +311,7 @@ def _load_and_verify_lines(
         except (ValueError, json.JSONDecodeError) as exc:
             errors.append(f"line {idx}: invalid JSON ({exc})")
             continue
-        shape_errs = _validate_record_shape(rec, idx)
+        shape_errs = _validate_record_shape(rec, idx, known_ids)
         if shape_errs:
             errors.extend(shape_errs)
             continue
@@ -346,6 +364,60 @@ def verify_ledger(
     }
 
 
+def _validate_partial_metric_entry(entry: Mapping[str, Any], cat_metric: Mapping[str, Any]) -> None:
+    """Enforce semantic invariants on minimal/partial bundle metric entries."""
+    mid = str(cat_metric["id"])
+    raw_u, raw_val = entry.get("epistemic_u"), entry.get("value")
+    if not _is_finite_real(raw_u) or not _is_finite_real(raw_val):
+        raise ValueError(f"{mid}: non-finite or boolean numeric value in bundle")
+    u, val = float(raw_u), float(raw_val)
+    if not (0.0 <= u <= 1.0):
+        raise ValueError(f"{mid}: epistemic_u={u} outside [0, 1]")
+
+    lo = hi = val
+    has_lo, has_hi = "ci_low" in entry, "ci_high" in entry
+    if has_lo:
+        if not _is_finite_real(entry["ci_low"]):
+            raise ValueError(f"{mid}: ci_low must be a finite real number (not bool)")
+        lo = float(entry["ci_low"])
+    if has_hi:
+        if not _is_finite_real(entry["ci_high"]):
+            raise ValueError(f"{mid}: ci_high must be a finite real number (not bool)")
+        hi = float(entry["ci_high"])
+    if has_lo and has_hi and not (lo <= val <= hi):
+        raise ValueError(f"{mid}: CI ordering violated ({lo} <= {val} <= {hi})")
+    if (has_lo and lo > val) or (has_hi and val > hi):
+        raise ValueError(f"{mid}: CI ordering violated ({lo} <= {val} <= {hi})")
+
+    n_val: int | None = None
+    if "sample_size" in entry:
+        raw_n = entry["sample_size"]
+        if isinstance(raw_n, bool) or not isinstance(raw_n, int) or raw_n < 0:
+            raise ValueError(f"{mid}: sample_size must be a non-negative integer (not bool)")
+        n_val = raw_n
+        if n_val == 0 and u < 1.0:
+            raise ValueError(f"{mid}: sample_size=0 cannot claim epistemic_u < 1.0 (got {u})")
+
+    if "is_veto" in entry:
+        if not isinstance(entry["is_veto"], bool):
+            raise ValueError(f"{mid}: is_veto must be a boolean")
+        if entry["is_veto"] != bool(cat_metric.get("is_veto")):
+            raise ValueError(
+                f"{mid}: is_veto flag ({entry['is_veto']}) contradicts catalog ({cat_metric.get('is_veto')})"
+            )
+    if "veto_pass" in entry:
+        if not isinstance(entry["veto_pass"], bool):
+            raise ValueError(f"{mid}: veto_pass must be a boolean")
+        if (
+            entry["veto_pass"] is True
+            and bool(cat_metric.get("is_veto"))
+            and (u < 1.0 or (n_val is not None and n_val > 0))
+        ):
+            contra = schema._check_veto_contradiction(mid, cat_metric, val, lo, hi)
+            if contra:
+                raise ValueError("; ".join(contra))
+
+
 def _validate_bundle_for_append(bundle: Mapping[str, Any]) -> tuple[str, str, dict[str, float]]:
     """Validate required schema invariants before appending a bundle via API."""
     if not isinstance(bundle, Mapping):
@@ -367,18 +439,25 @@ def _validate_bundle_for_append(bundle: Mapping[str, Any]) -> tuple[str, str, di
 
     snapshot = _extract_metrics_snapshot(bundle)
     catalog = schema.load_catalog()
-    known_ids = {
-        str(m["id"])
+    cat_map = {
+        str(m["id"]): m
         for m in catalog.get("metrics", [])
         if isinstance(m, Mapping) and isinstance(m.get("id"), str)
     }
-    for entry in bundle.get("metrics", []):
+    entries = bundle.get("metrics", [])
+    req_keys = set(schema.REQUIRED_EVIDENCE_KEYS)
+    if entries and all(isinstance(e, Mapping) and req_keys.issubset(e.keys()) for e in entries):
+        errs = schema.validate_evidence_bundle(bundle, catalog, strict_external=True)
+        if errs:
+            raise ValueError(f"Bundle failed schema validation: {'; '.join(errs[:5])}")
+        return str(bundle_id), str(raw_tier), snapshot
+
+    for entry in entries:
         mid = entry.get("id")
-        if mid not in known_ids:
+        cat_metric = cat_map.get(mid)
+        if cat_metric is None:
             raise ValueError(f"unknown metric ID not in catalog: {mid!r}")
-        u = float(entry["epistemic_u"])
-        if not (0.0 <= u <= 1.0):
-            raise ValueError(f"{mid}: epistemic_u={u} outside [0, 1]")
+        _validate_partial_metric_entry(entry, cat_metric)
     return str(bundle_id), str(raw_tier), snapshot
 
 
@@ -389,9 +468,13 @@ def append_entry(
     path = Path(ledger_path)
     if path.is_symlink():
         raise ValueError(f"Refusing to append to symlink ledger: {path}")
+    if not _is_valid_git_sha(git_sha):
+        raise ValueError(f"Invalid git_sha for ledger entry: {git_sha!r}")
     bundle_id, tier, snapshot = _validate_bundle_for_append(bundle)
     bundle_sha = _sha256_hex(_canonical_json(bundle).encode("utf-8"))
 
+    ts_str = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    now_ts = _parse_utc_ts(ts_str)
     existing_bytes = b""
     existing_leaves: list[str] = []
     prev_hash = GENESIS_HASH
@@ -403,6 +486,11 @@ def append_entry(
         )
         if errs:
             raise ValueError(f"Cannot append to invalid ledger: {'; '.join(errs[:3])}")
+        last_ts = _parse_utc_ts(records[-1]["ts_utc"]) if records else None
+        if last_ts is not None and now_ts is not None and now_ts < last_ts:
+            raise ValueError(
+                f"Cannot append: existing ledger last ts_utc ({records[-1]['ts_utc']}) is in the future relative to {ts_str}"
+            )
         existing_bytes = _read_ledger_bytes(path, 16 * 1024 * 1024)
         if existing_bytes and not existing_bytes.endswith(b"\n"):
             existing_bytes += b"\n"
@@ -412,7 +500,7 @@ def append_entry(
 
     entry: dict[str, Any] = {
         "seq": seq,
-        "ts_utc": _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "ts_utc": ts_str,
         "git_sha": str(git_sha),
         "bundle_id": bundle_id,
         "bundle_sha256": bundle_sha,
@@ -447,6 +535,7 @@ def sav_audit_status(
             "errors": errors,
         }
 
+    known_ids = frozenset(_load_catalog_map())
     unit_scale_ids = _unit_scale_metric_ids()
     series_by_metric: dict[str, list[float]] = {}
     for rec in records:
@@ -456,6 +545,10 @@ def sav_audit_status(
     per_metric: dict[str, dict[str, Any]] = {}
     alerts: list[str] = []
     for mid, values in sorted(series_by_metric.items()):
+        if mid not in known_ids:
+            per_metric[mid] = {"status": "unknown_metric_id", "n": len(values)}
+            alerts.append(mid)
+            continue
         anomalies = [
             {"index": i, "value": v}
             for i, v in enumerate(values)
