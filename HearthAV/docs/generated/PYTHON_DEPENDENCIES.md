@@ -275,6 +275,17 @@ Links lead to the first reference in each file. Test references include direct i
 | [`system/theme_design/tangerine.py`](../../system/theme_design/tangerine.py) | `desktop_ux` | other | [`system/theme_design/render.py`](../../system/theme_design/render.py#L141) | — |
 | [`system/theme_design/xp.py`](../../system/theme_design/xp.py) | `desktop_ux` | other | [`system/theme_design/render.py`](../../system/theme_design/render.py#L147) | — |
 | [`system/theme_design/y2k.py`](../../system/theme_design/y2k.py) | `desktop_ux` | other | [`system/theme_design/render.py`](../../system/theme_design/render.py#L132) | — |
+| [`tools/arch/__init__.py`](../../tools/arch/__init__.py) | `build_release_qa` | build | [`tools/gen_docs.py`](../../tools/gen_docs.py#L18) | — |
+| [`tools/arch/cache_store.py`](../../tools/arch/cache_store.py) | `build_release_qa` | build | [`tools/arch/cached_graph.py`](../../tools/arch/cached_graph.py#L15), [`tools/arch/extract_c_bpf.py`](../../tools/arch/extract_c_bpf.py#L15), [`tools/arch/extract_py.py`](../../tools/arch/extract_py.py#L18), [`tools/arch/extract_rust.py`](../../tools/arch/extract_rust.py#L19), [`tools/arch/extract_trust.py`](../../tools/arch/extract_trust.py#L17), [`tools/arch/fitness_gates.py`](../../tools/arch/fitness_gates.py#L17), [`tools/gen_docs.py`](../../tools/gen_docs.py#L18) | — |
+| [`tools/arch/cached_graph.py`](../../tools/arch/cached_graph.py) | `build_release_qa` | build | [`tools/gen_docs.py`](../../tools/gen_docs.py#L18) | — |
+| [`tools/arch/dsm_metrics.py`](../../tools/arch/dsm_metrics.py) | `build_release_qa` | build | [`tools/gen_docs.py`](../../tools/gen_docs.py#L18) | — |
+| [`tools/arch/extract_c_bpf.py`](../../tools/arch/extract_c_bpf.py) | `build_release_qa` | build | [`tools/arch/fitness_gates.py`](../../tools/arch/fitness_gates.py#L18), [`tools/gen_docs.py`](../../tools/gen_docs.py#L19) | — |
+| [`tools/arch/extract_py.py`](../../tools/arch/extract_py.py) | `build_release_qa` | build | [`tools/arch/cached_graph.py`](../../tools/arch/cached_graph.py#L16), [`tools/arch/fitness_gates.py`](../../tools/arch/fitness_gates.py#L19), [`tools/gen_docs.py`](../../tools/gen_docs.py#L19) | — |
+| [`tools/arch/extract_rust.py`](../../tools/arch/extract_rust.py) | `build_release_qa` | build | [`tools/arch/extract_c_bpf.py`](../../tools/arch/extract_c_bpf.py#L16), [`tools/arch/fitness_gates.py`](../../tools/arch/fitness_gates.py#L20), [`tools/gen_docs.py`](../../tools/gen_docs.py#L19) | — |
+| [`tools/arch/extract_trust.py`](../../tools/arch/extract_trust.py) | `build_release_qa` | build | [`tools/gen_docs.py`](../../tools/gen_docs.py#L20) | — |
+| [`tools/arch/fitness_gates.py`](../../tools/arch/fitness_gates.py) | `build_release_qa` | build | [`tools/gen_docs.py`](../../tools/gen_docs.py#L20) | — |
+| [`tools/arch/manifest_loader.py`](../../tools/arch/manifest_loader.py) | `build_release_qa` | build | [`tools/gen_docs.py`](../../tools/gen_docs.py#L21) | — |
+| [`tools/arch/render_docs.py`](../../tools/arch/render_docs.py) | `build_release_qa` | build | [`tools/gen_docs.py`](../../tools/gen_docs.py#L21) | — |
 | [`tools/atlas_catalog/__init__.py`](../../tools/atlas_catalog/__init__.py) | `build_release_qa` | build | [`tools/build_hs_atlas.py`](../../tools/build_hs_atlas.py#L22) | — |
 | [`tools/atlas_catalog/capabilities.py`](../../tools/atlas_catalog/capabilities.py) | `build_release_qa` | build | — | — |
 | [`tools/atlas_catalog/constants.py`](../../tools/atlas_catalog/constants.py) | `build_release_qa` | build | — | — |
@@ -289,5 +300,5 @@ Links lead to the first reference in each file. Test references include direct i
 | [`tools/atlas_catalog/system_kernel_boot.py`](../../tools/atlas_catalog/system_kernel_boot.py) | `build_release_qa` | build | — | — |
 | [`tools/build_hs_atlas.py`](../../tools/build_hs_atlas.py) | `build_release_qa` | build | — | — |
 | [`tools/gen_docs.py`](../../tools/gen_docs.py) | `build_release_qa` | build | — | — |
-| [`tools/python_graph.py`](../../tools/python_graph.py) | `build_release_qa` | build | [`tools/gen_docs.py`](../../tools/gen_docs.py#L27) | — |
-| [`tools/shipments.py`](../../tools/shipments.py) | `build_release_qa` | build | [`tools/gen_docs.py`](../../tools/gen_docs.py#L28) | — |
+| [`tools/python_graph.py`](../../tools/python_graph.py) | `build_release_qa` | build | [`tools/gen_docs.py`](../../tools/gen_docs.py#L17) | — |
+| [`tools/shipments.py`](../../tools/shipments.py) | `build_release_qa` | build | [`tools/gen_docs.py`](../../tools/gen_docs.py#L22) | — |
