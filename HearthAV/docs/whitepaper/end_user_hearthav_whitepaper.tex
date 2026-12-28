@@ -36,7 +36,7 @@
 \begin{tcolorbox}[colback=white,colframe=hearthnavy,boxrule=0pt,leftrule=4pt,arc=0pt,left=12pt,right=10pt,top=8pt,bottom=8pt]
 {\small\bfseries\color{hearthnavy}HEARTHAV END-USER GUIDE \textperiodcentered{} PLAIN-ENGLISH EDITION}\\[6pt]
 {\huge\bfseries\color{hearthnavy} HearthAV: A Plain-English Guide to Everyday Linux Protection}\\[8pt]
-{\normalsize\color{hearthsub} How local shields, isolated file checks, and offline rescue keep your computer safer in the era of AI-assisted scams, without uploading your files or draining your battery.}\\[10pt]
+{\normalsize\color{hearthsub} How local shields, isolated file checks, and offline rescue keep your computer safer in the era of AI-assisted hacking and malware, without uploading your files or draining your battery.}\\[10pt]
 {\footnotesize\bfseries\color{hearthink} Desktop 4.1.0\textasciitilde{}rc2\textasciitilde{}dev6.4.5  ·  Unified Core 0.2.0 \quad|\quad Free \& Open Source (GPL-2.0-only) \quad|\quad December 2026}\\[2pt]
 {\footnotesize\color{hearthsub} Authoritative companion to the HearthAV Expert Technical Whitepaper (commit fbbe3381)}
 \end{tcolorbox}
@@ -51,16 +51,16 @@ Every number in this guide states where it comes from: code-enforced limits, vir
 \section{Why Linux Needs Practical Protection Today}
 Two moments happen every week on an ordinary Linux laptop. First, an email arrives with a PDF invoice attached, and you double-click it to pay a bill. Second, your printer stops working, so you search online and copy a one-line terminal command that promises a quick fix.
 
-Most days, both moments are harmless. Yet look closely at how modern scams abuse the exact same habits. An invoice named \texttt{Invoice\_Q4.pdf.sh} can hide a runnable script behind a familiar document label. A helpful-looking support post can hide a command that quietly downloads an unverified program and asks for your administrator password. You do not have to be careless to run into either trick.
+Most days, both moments are harmless. Yet look closely at how modern malware and hacking lures abuse the exact same habits. An invoice named \texttt{Invoice\_Q4.pdf.sh} can hide a runnable script behind a familiar document label. A helpful-looking support post can hide a command that quietly downloads an unverified program and asks for your administrator password. You do not have to be careless to run into either trick.
 
-\textbf{And} millions of people pick Linux because it runs fast, respects privacy, and avoids constant pop-ups. \textbf{But} low-cost AI tools now let scammers rewrite harmful scripts and disguised attachments in seconds, changing each file's fingerprint faster than classic bad-file lists can keep up. \textbf{Therefore}, HearthAV combines readable local rules, isolated inspection workers, and an offline rescue drive so you stay protected without giving up speed or privacy.
+\textbf{And} millions of people pick Linux because it runs fast, respects privacy, and avoids constant pop-ups. \textbf{But} low-cost AI tools now let hackers rewrite harmful scripts and disguised attachments in seconds, changing each file's fingerprint faster than classic bad-file lists can keep up. \textbf{Therefore}, HearthAV combines readable local rules, isolated inspection workers, and an offline rescue drive so you stay protected without giving up speed or privacy.
 
 \begin{tcolorbox}[breakable=false,colback=white,colframe=hearthrust,boxrule=0.6pt,leftrule=3.5pt,arc=2pt,left=10pt,right=10pt,top=7pt,bottom=7pt]
 {\footnotesize\bfseries\color{hearthrust}MYTH VS. REALITY  ·  1 OF 3}\\[2pt]
 \textbf{Common belief: "Linux does not need an antivirus; only Windows gets viruses."}\\[4pt]
 That belief made more sense twenty years ago, when home users ran fewer browsers, extensions, and copied terminal fixes. In contrast, modern attackers care far more about what sits inside your account than which desktop icon you click. Your browser holds saved passwords and banking sessions. Developers keep server keys in \texttt{\textasciitilde{}/.ssh} and cloud login tokens in plain folders. One disguised script, compromised package, or rigged terminal paste can steal all of them on Linux just as easily as on Windows. Linux cuts down certain automated worms, yet it cannot block a trap that you accidentally run inside your own account.
 \end{tcolorbox}
-Traditional antivirus tools relied heavily on a single trick: checking whether a file's unique digital ID matched a published list of known malware. When scammers hand-built a few viruses a week, that list worked well. Today, a scammer can change one harmless line inside a script and produce a brand-new digital ID in less than a second. Figure 1 shows why checking what is inside a file beats relying on a fixed list alone.
+Traditional antivirus tools relied heavily on a single trick: checking whether a file's unique digital ID matched a published list of known malware. When attackers wrote a few new viruses a week by hand, that list worked well. Today, a hacker can change one harmless line inside malware or a script and produce a brand-new digital ID in less than a second. Figure 1 shows why checking what is inside a file beats relying on a fixed list alone.
 
 \begin{figure}[htbp]\centering
 \includegraphics[width=0.98\linewidth]{user_figures/ufig1_why_signatures_miss.pdf}
@@ -132,7 +132,7 @@ Figure 7 captures the live Processes page displaying real data collected inside 
 \subsection*{3.3  Quiet Guardrails, Decoy Files, and Safer Recovery}
 Behind those interactive views, three quiet shields help prevent sudden damage while you work. \textbf{HearthWall} watches program launches and blocks risky shortcuts at the operating-system level when your Linux kernel supports it (Linux 6.8 or newer recommended). \textbf{HearthGate} guards key download paths before files execute. \textbf{HearthImmune} keeps harmless decoy canary files tucked alongside monitored folders and uses a tiny 804-byte sentinel to spot rapid, ransomware-style file edits so HearthAV can pause the culprit and help restore touched items quickly.
 
-If you experiment with coding assistants or untrusted project scripts, HearthAV's optional isolated workspace zones hide sensitive folders such as \texttt{\textasciitilde{}/.ssh} and cloud credentials from that tool while restricting outbound addresses to domains you allow. That way, a helpful developer helper can still build your app without reading your personal keys.
+If you experiment with coding assistants or untrusted project scripts, HearthAV's optional isolated workspace zones hide sensitive folders such as \texttt{\textasciitilde{}/.ssh} and cloud credentials from that tool while restricting outbound addresses to domains you allow. That way, a coding assistant can still build your app without reading your personal keys.
 
 \section{What "0 Threats Found" Really Means}
 Most antivirus apps train users to chase one comforting green message: \emph{"Scan complete. 0 threats found."} Yet imagine checking a suitcase with an airport baggage X-ray and finding a locked steel box inside that the X-ray beam cannot pierce. Calling the whole suitcase "completely clean" would mislead the traveler. The honest answer is: nothing suspicious appeared in the items the beam could actually read, and one locked box was not checked.
@@ -140,12 +140,12 @@ Most antivirus apps train users to chase one comforting green message: \emph{"Sc
 \begin{tcolorbox}[breakable=false,colback=white,colframe=hearthrust,boxrule=0.6pt,leftrule=3.5pt,arc=2pt,left=10pt,right=10pt,top=7pt,bottom=7pt]
 {\footnotesize\bfseries\color{hearthrust}MYTH VS. REALITY  ·  3 OF 3}\\[2pt]
 \textbf{Common belief: "If a scan says 0 threats found, my computer is guaranteed 100\% clean."}\\[4pt]
-No scanner on earth can prove a negative across every encrypted file, brand-new attack, or human scam. In contrast, HearthAV refuses to hide unreadable items behind a green badge. Password-protected archives, damaged downloads, oversized files, and folders blocked by permissions are labeled \textbf{Not checked} or \textbf{Incomplete} instead of clean. You always know the difference between "inspected and found nothing" and "could not open."
+No scanner on earth can prove a negative across every encrypted file, brand-new malware, or phishing attack. In contrast, HearthAV refuses to hide unreadable items behind a green badge. Password-protected archives, damaged downloads, oversized files, and folders blocked by permissions are labeled \textbf{Not checked} or \textbf{Incomplete} instead of clean. You always know the difference between "inspected and found nothing" and "could not open."
 \end{tcolorbox}
 \begin{tcolorbox}[breakable=false,colback=white,colframe=hearthamber,boxrule=0.6pt,leftrule=3.5pt,arc=2pt,left=10pt,right=10pt,top=7pt,bottom=7pt]
 {\footnotesize\bfseries\color{hearthamber}WHERE THIS COMPARISON STOPS}\\[2pt]
 \textbf{What the airport X-ray analogy explains, and where it breaks}\\[4pt]
-Like an airport X-ray, HearthAV inspects items passing through your computer for hidden tools and disguised shapes, and flags opaque locked containers it cannot see inside. This comparison stops working when a scammer bypasses your computer completely: for instance, a convincing phishing email or phone call where you willingly type a bank code into a fake website. No local file scanner can stop a password you type directly into a look-alike form.
+Like an airport X-ray, HearthAV inspects items passing through your computer for hidden tools and disguised shapes, and flags opaque locked containers it cannot see inside. This comparison stops working when a hacker bypasses your files completely: for instance, a convincing phishing email or phone call where you willingly type a password or bank code into a fake website. No local file scanner can stop a password you type directly into a look-alike form.
 \end{tcolorbox}
 Table 1 translates every status label you will see in Activity and Scan Reports into plain next steps. Keep it handy whenever a scan ends with a yellow tag instead of green.
 
@@ -216,7 +216,7 @@ One honest hardware caveat matters for older laptops: while the basic scanner wo
 Software shields handle a huge share of modern digital traps, yet calm daily habits close the gaps that no scanner can ever see inside. Five short practices keep almost every Linux laptop resilient without turning everyday work into a chore:
 
 \begin{itemize}
-\item \textbf{Keep regular Linux updates turned on.} Security updates patch browser and operating-system flaws before scammers can mass-produce exploits.
+\item \textbf{Keep regular Linux updates turned on.} Security updates patch browser and operating-system flaws before hackers can mass-produce exploits.
 \item \textbf{Pause before pasting terminal commands.} Copy unfamiliar commands through Bash Inspector first, and save web scripts to read before running them.
 \item \textbf{Test your HearthRescue USB drive once before an emergency.} Make sure you know which key opens your computer's boot menu so you are not guessing under stress.
 \item \textbf{Read yellow "Not checked" labels seriously.} Treat password-protected attachments and incomplete scans as unverified until you confirm the sender.
