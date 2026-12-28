@@ -1438,7 +1438,7 @@ def cli(argv):
 
 def preview_startup(app, enabled):
     """Manage only our own fixed desktop entry in the per-user preview."""
-    import events
+    import state_fs
     entry = Path.home() / ".config/autostart/hearthav-bash-inspector.desktop"
     try:
         path = os.fsencode(app).decode("utf-8")
@@ -1451,7 +1451,7 @@ def preview_startup(app, enabled):
     if not enabled and not os.path.lexists(entry):
         return
     for parent in (entry.parent.parent, entry.parent):
-        if os.path.lexists(parent) and not events.safe_state_path(parent, Path.home()):
+        if os.path.lexists(parent) and not state_fs.safe_state_path(parent, Path.home()):
             raise ValueError("Check permissions on the autostart folder.")
     if os.path.lexists(entry):
         if (entry.is_symlink() or not entry.is_file() or entry.stat().st_uid != os.getuid()
@@ -1608,8 +1608,8 @@ def run():
             return
     elif gnome:
         return
-    import events
-    events.prepare()
+    import state_fs
+    state_fs.ensure_state_dir(scanner.STATE, scanner.HOME)
     with open(scanner.STATE / "bash-inspector.lock", "a", opener=lambda path, flags:
             os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)) as lock:
         # A listener from the previous version releases the session lock

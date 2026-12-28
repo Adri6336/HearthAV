@@ -1765,9 +1765,10 @@ def initialize_baseline(
 def _live_monitor_immune_status() -> dict[str, Any] | None:
     """Read live HearthImmune status reported by the active session monitor, if running."""
     try:
-        import events  # type: ignore[import-not-found]
+        import scan_preflight  # type: ignore[import-not-found]
+        import state_fs  # type: ignore[import-not-found]
 
-        snap = events.status()
+        snap = scan_preflight.monitor_status(state_fs.STATE)
     except Exception:
         return None
     if isinstance(snap, dict) and snap.get("active") is True and isinstance(snap.get("immune"), dict):
