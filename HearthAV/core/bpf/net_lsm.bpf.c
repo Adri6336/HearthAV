@@ -183,13 +183,8 @@ static __always_inline int check_socket(struct socket *s, void *name, int len, _
             return refuse(kind, ZONE_DENY);
         if (is_covert_family((__u16)k.family) && (kind == CONNECT || kind == SENDMSG) &&
             monitored() && telemetry_allow(kind == CONNECT ? RATE_CONNECT : RATE_SEND, 64)) {
-            struct frame e = {};
-            current(&e, kind);
-            e.category = UDP;
-            e.family = (__u8)k.family;
-            e.port = 0;
-            e.protocol = 0;
-            emit(&e);
+            __u8 zero_ip[16] = {};
+            emit_network_frame(zero_ip, 0, kind, UDP, ((__u32)k.family << 8));
         }
         return 0;
     }

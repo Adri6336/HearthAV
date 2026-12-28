@@ -25,7 +25,7 @@ When orienting in this repository, follow this strict authority order:
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
 | Root Python Modules (non-test / test) | **173** (150,004 LOC) / **162** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (155,316 LOC across 221 `.rs` files) |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (155,317 LOC across 221 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **116** `SEC(...)` hooks / **38** ABI static asserts |
 | Python `ctypes` FFI Bridges | **15** modules |
@@ -115,11 +115,8 @@ Production code in `HearthAV/` must remain self-contained. Any reference to top-
 
 | Source | Research Target | Status | Justification |
 | :--- | :--- | :--- | :--- |
-| `HearthAV/tests/offline_rescue/test_crossview_snap.py` | `research/old/offline_boot/blue` | `allowlisted` | Unit test validates live-to-offline snapshot compatibility against the reference reader. |
-| `HearthAV/tests/offline_rescue/test_rescue_v2_integration.py` | `research/offline_rescue_v2/corpus/rescue_v2_corpus.json` | `allowlisted` | Integration test validates offline_report.sanitize_untrusted_text against Session 12 UI spoof corpus payloads. |
-| `HearthAV/tests/offline_rescue/test_rescue_provenance.py` | `research/offline_rescue_v2` | `allowlisted` | Unit test evaluates multi-distro provenance oracle against Session 12 corpus fixtures. |
-| `HearthAV/tests/offline_rescue/test_rescue_pipeline.py` | `research/offline_rescue_v2` | `allowlisted` | Unit test evaluates 8-stage Forensic-First pipeline against Session 12 corpus fixtures. |
-| `HearthAV/tests/offline_rescue/test_rescue_power_therm.py` | `research/offline_rescue_v2` | `allowlisted` | Unit test evaluates HearthThermPower H10b governor against Session 12 telemetry fuzz and thermal profile fixtures. |
+| `HearthAV/core/tests/worker_controls.py` | `research/old/core_hearthprobe/benchmarks` | `allowlisted` | Integration test harness reads benchmark fixtures from research/old/core_hearthprobe/benchmarks. |
+| `HearthAV/packaging/check-source.py` | `research/old/offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Cross-view interoperability test suite imports the reference snapshot reader during offline verification. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/hearthmesh_v1` | `allowlisted` | Reusable KVM VM lab packs Session 7 HearthMesh v1 cross-subsystem cohesion, causal e-fusion & VoI cueing corpus & benchmarks into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/hearthmesh_v2` | `allowlisted` | Reusable KVM VM lab packs Session 14 HearthMesh v2 (CTEG-2 Swarms, OP-eFuse v2, EVSI-Cue v2, Push-Wake Coalescing, Cut-the-Fuse Orchestration & HMAC Continuity) corpus & benchmarks into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/hearthprobe_deep_v1` | `allowlisted` | Reusable KVM VM lab packs Session 13 HearthProbe Deep v1 (Size-Invariant Streaming, Info-Theory, ML Supply-Chain, Subjective Logic & VoI Deep File Probe) corpus & benchmarks into ephemeral read-only guest workspaces. |
@@ -137,9 +134,12 @@ Production code in `HearthAV/` must remain self-contained. Any reference to top-
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/quiet_shield_v1` | `allowlisted` | Reusable KVM VM lab packs Session 9 Quiet Shield v1 (Phase 1 Zero-Friction Asymmetric AI-APT Closure) corpus & benchmarks into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/scanner_v5` | `allowlisted` | Reusable KVM VM lab packs Session 3 Custom Scanner v5 adversarial corpus & benchmarks into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/silent_silicon_v1` | `allowlisted` | Reusable KVM VM lab packs Session 10 Silent Silicon v1 (Phase 2 Silent Silicon & Surgical Isolation) corpus & benchmarks into ephemeral read-only guest workspaces. |
-| `HearthAV/packaging/check-source.py` | `research/old/offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Cross-view interoperability test suite imports the reference snapshot reader during offline verification. |
+| `HearthAV/tests/offline_rescue/test_crossview_snap.py` | `research/old/offline_boot/blue` | `allowlisted` | Unit test validates live-to-offline snapshot compatibility against the reference reader. |
+| `HearthAV/tests/offline_rescue/test_rescue_v2_integration.py` | `research/offline_rescue_v2/corpus/rescue_v2_corpus.json` | `allowlisted` | Integration test validates offline_report.sanitize_untrusted_text against Session 12 UI spoof corpus payloads. |
+| `HearthAV/tests/offline_rescue/test_rescue_pipeline.py` | `research/offline_rescue_v2` | `allowlisted` | Unit test evaluates 8-stage Forensic-First pipeline against Session 12 corpus fixtures. |
+| `HearthAV/tests/offline_rescue/test_rescue_provenance.py` | `research/offline_rescue_v2` | `allowlisted` | Unit test evaluates multi-distro provenance oracle against Session 12 corpus fixtures. |
+| `HearthAV/tests/offline_rescue/test_rescue_power_therm.py` | `research/offline_rescue_v2` | `allowlisted` | Unit test evaluates HearthThermPower H10b governor against Session 12 telemetry fuzz and thermal profile fixtures. |
 | `HearthAV/src/offline_rescue/crossview_snap.py` | `research/old/offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Module docstring cites the cross-view reference verifier specification (not imported at runtime). |
-| `HearthAV/core/tests/worker_controls.py` | `research/old/core_hearthprobe/benchmarks` | `allowlisted` | Integration test harness reads benchmark fixtures from research/old/core_hearthprobe/benchmarks. |
 
 ## 6. Enforced Isolation Boundaries & Modularity Budgets
 

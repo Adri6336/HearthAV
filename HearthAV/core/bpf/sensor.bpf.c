@@ -93,28 +93,26 @@ __noinline int bump_cred_epoch(__u64 start, __u32 pid, __u32 uid) {
 // clear `ino`/`dev`/`pid`/`start` so userspace heavy-hitter attribution identifies
 // the real flooders instead of framing the next innocent task.
 static __noinline void emit_saturation(__u32 uid, __u64 now, int is_uid_bucket) {
-    struct frame sat = {};
+    struct frame *sat = bpf_ringbuf_reserve(&rb_priority, sizeof(*sat), 0);
+    if (!sat) return;
+    __builtin_memset(sat, 0, sizeof(*sat));
     if (is_uid_bucket) {
-        sat.ts = now ? now : bpf_ktime_get_ns();
-        sat.uid = uid;
-        sat.kind = LOSS;
-        sat.reason = TELEMETRY_SATURATION;
-        sat.ino = 0;
-        sat.dev = 0;
-        sat.pid = 0;
-        sat.start = 0;
-        bpf_ringbuf_output(&rb_priority, &sat, sizeof(sat), BPF_RB_FORCE_WAKEUP);
+        sat->ts = now ? now : bpf_ktime_get_ns();
+        sat->uid = uid;
+        sat->kind = LOSS;
+        sat->reason = TELEMETRY_SATURATION;
+        bpf_ringbuf_submit(sat, BPF_RB_FORCE_WAKEUP);
         return;
     }
     struct task_struct *task = bpf_get_current_task_btf();
-    process(&sat, LOSS, task, task->real_parent);
-    if (now) sat.ts = now;
-    sat.uid = uid;
-    sat.reason = TELEMETRY_SATURATION;
-    struct process_key key = {sat.start, sat.pid, 0};
+    process(sat, LOSS, task, task->real_parent);
+    if (now) sat->ts = now;
+    sat->uid = uid;
+    sat->reason = TELEMETRY_SATURATION;
+    struct process_key key = {sat->start, sat->pid, 0};
     struct proc_lineage *p = bpf_map_lookup_elem(&proc_lineage_map, &key);
-    sat.ino = (p && p->uid == uid && p->root) ? p->root : (sat.start ^ ((__u64)sat.pid << 32));
-    bpf_ringbuf_output(&rb_priority, &sat, sizeof(sat), BPF_RB_FORCE_WAKEUP);
+    sat->ino = (p && p->uid == uid && p->root) ? p->root : (sat->start ^ ((__u64)sat->pid << 32));
+    bpf_ringbuf_submit(sat, BPF_RB_FORCE_WAKEUP);
 }
 
 static __always_inline int rate_bucket_allow(void *map, const void *key, __u64 now,
@@ -205,7 +203,6 @@ static __noinline void lineage(struct frame *e) {
 
 static __noinline int emit(struct frame *e) {
     if (e->uid >= 1000) {
-        if (!e->reason && (e->kind == FORK || e->kind == EXEC)) lineage(e);
         enrich(e);
     }
     // A system UID can never name one of the reserved counters. Host-level
@@ -625,6 +622,7 @@ int BPF_PROG(on_fork, struct task_struct *parent, struct task_struct *child) {
             __u64 ts = *input;
             bpf_map_update_elem(&inputs, &to, &ts, BPF_ANY);
         }
+        lineage(&e);
         emit(&e);
     }
     return 0;
@@ -647,6 +645,7 @@ int BPF_PROG(on_exec, struct task_struct *task, int old_pid, struct linux_binprm
             if (e.category == OTHER && interpreter(file->f_path.dentry))
                 e.category = INTERPRETER;
         }
+        lineage(&e);
         emit(&e);
     } else if (privileged_audit()) {
         struct file *file = bprm->file;
@@ -836,6 +835,18 @@ static __always_inline int is_covert_family(__u16 family) {
     return family == AF_PACKET || family == AF_VSOCK || family == AF_XDP;
 }
 
+static __noinline void emit_network_frame(const __u8 *ip, __u16 host_port, __u32 kind,
+                                          int category, __u32 family_proto) {
+    struct frame e = {};
+    current(&e, kind);
+    e.category = category;
+    e.family = (__u8)(family_proto >> 8);
+    e.port = host_port;
+    e.protocol = (__u8)(family_proto & 0xff);
+    __builtin_memcpy(e.ip, ip, sizeof(e.ip));
+    emit(&e);
+}
+
 static __always_inline int is_covert_protocol(__u16 stype, __u16 sk_proto) {
     if (stype == 3) return 1; // SOCK_RAW
     return sk_proto == 1 || sk_proto == 58 || sk_proto == 47 || sk_proto == 132 ||
@@ -851,13 +862,8 @@ static __always_inline int network(struct socket *sock, void *name, int len, __u
     if (is_covert_family(family)) {
         __u32 bucket = (kind == CONNECT) ? RATE_CONNECT : RATE_SEND;
         if (!telemetry_allow(bucket, 64)) return 0;
-        struct frame e = {};
-        current(&e, kind);
-        e.category = UDP;
-        e.family = (__u8)family;
-        e.port = 0;
-        e.protocol = 0;
-        emit(&e);
+        __u8 zero_ip[16] = {};
+        emit_network_frame(zero_ip, 0, kind, UDP, ((__u32)family << 8));
         return 0;
     }
     __u16 stype = (__u16)(sock->type & 15);
@@ -947,14 +953,7 @@ static __always_inline int network(struct socket *sock, void *name, int len, __u
             bpf_map_update_elem(&send_rate_cache, &sk_key, &init, BPF_ANY);
         }
     }
-    struct frame e = {};
-    current(&e, kind);
-    e.category = category;
-    e.family = family;
-    e.port = host_port;
-    e.protocol = wire_proto;
-    __builtin_memcpy(e.ip, a, sizeof(a));
-    emit(&e);
+    emit_network_frame(a, host_port, kind, category, ((__u32)family << 8) | wire_proto);
     return 0;
 }
 

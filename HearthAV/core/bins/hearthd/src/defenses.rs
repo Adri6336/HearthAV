@@ -691,6 +691,7 @@ impl Notices {
         Some(seen)
     }
 
+    #[cfg(test)]
     fn summary(&self, cursor: u64) -> Value {
         let rows = self
             .rows

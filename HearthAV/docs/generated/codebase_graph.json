@@ -411,21 +411,21 @@
         "family": "lsm",
         "file": "HearthAV/core/bpf/net_lsm.bpf.c",
         "function": "check_connect",
-        "line": 322,
+        "line": 317,
         "section": "lsm/socket_connect"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/net_lsm.bpf.c",
         "function": "check_send",
-        "line": 331,
+        "line": 326,
         "section": "lsm/socket_sendmsg"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/net_lsm.bpf.c",
         "function": "check_bind",
-        "line": 349,
+        "line": 344,
         "section": "lsm/socket_bind"
       },
       {
@@ -586,112 +586,112 @@
         "family": "tp_btf",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_fork",
-        "line": 616,
+        "line": 613,
         "section": "tp_btf/sched_process_fork"
       },
       {
         "family": "tp_btf",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_exec",
-        "line": 633,
+        "line": 631,
         "section": "tp_btf/sched_process_exec"
       },
       {
         "family": "tp_btf",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_exit_group",
-        "line": 666,
+        "line": 665,
         "section": "tp_btf/sched_process_exit"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_open",
-        "line": 681,
+        "line": 680,
         "section": "fentry/security_file_open"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_path_unlink",
-        "line": 761,
+        "line": 760,
         "section": "fentry/security_path_unlink"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_path_rename",
-        "line": 768,
+        "line": 767,
         "section": "fentry/security_path_rename"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_path_truncate",
-        "line": 776,
+        "line": 775,
         "section": "fentry/security_path_truncate"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_file_truncate",
-        "line": 783,
+        "line": 782,
         "section": "fentry/security_file_truncate"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_inode_unlink",
-        "line": 792,
+        "line": 791,
         "section": "fentry/security_inode_unlink"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_inode_rename",
-        "line": 799,
+        "line": 798,
         "section": "fentry/security_inode_rename"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_setattr",
-        "line": 813,
+        "line": 812,
         "section": "fentry/security_inode_setattr"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_old_setattr",
-        "line": 819,
+        "line": 818,
         "section": "fentry/security_inode_setattr"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_connect",
-        "line": 961,
+        "line": 960,
         "section": "fentry/security_socket_connect"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_sendmsg",
-        "line": 967,
+        "line": 966,
         "section": "fentry/security_socket_sendmsg"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_clone",
-        "line": 975,
+        "line": 974,
         "section": "fentry/kernel_clone"
       },
       {
         "family": "tp_btf",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_syscall",
-        "line": 1011,
+        "line": 1010,
         "section": "tp_btf/sys_enter"
       },
       {
@@ -810,7 +810,7 @@
         "family": "xdp",
         "file": "HearthAV/core/bpf/wall_xdp.bpf.c",
         "function": "wall_xdp",
-        "line": 955,
+        "line": 924,
         "section": "xdp"
       }
     ],
@@ -2427,7 +2427,7 @@
       "pub_doc": 1280,
       "pub_total": 2298,
       "rs_files": 221,
-      "rs_loc": 155316,
+      "rs_loc": 155317,
       "rs_mod_doc": 201
     },
     "rust_members": 24,
@@ -20152,34 +20152,16 @@
   },
   "research_refs": [
     {
-      "reason": "Unit test validates live-to-offline snapshot compatibility against the reference reader.",
-      "source": "HearthAV/tests/offline_rescue/test_crossview_snap.py",
+      "reason": "Integration test harness reads benchmark fixtures from research/old/core_hearthprobe/benchmarks.",
+      "source": "HearthAV/core/tests/worker_controls.py",
       "status": "allowlisted",
-      "target": "research/old/offline_boot/blue"
+      "target": "research/old/core_hearthprobe/benchmarks"
     },
     {
-      "reason": "Integration test validates offline_report.sanitize_untrusted_text against Session 12 UI spoof corpus payloads.",
-      "source": "HearthAV/tests/offline_rescue/test_rescue_v2_integration.py",
+      "reason": "Cross-view interoperability test suite imports the reference snapshot reader during offline verification.",
+      "source": "HearthAV/packaging/check-source.py",
       "status": "allowlisted",
-      "target": "research/offline_rescue_v2/corpus/rescue_v2_corpus.json"
-    },
-    {
-      "reason": "Unit test evaluates multi-distro provenance oracle against Session 12 corpus fixtures.",
-      "source": "HearthAV/tests/offline_rescue/test_rescue_provenance.py",
-      "status": "allowlisted",
-      "target": "research/offline_rescue_v2"
-    },
-    {
-      "reason": "Unit test evaluates 8-stage Forensic-First pipeline against Session 12 corpus fixtures.",
-      "source": "HearthAV/tests/offline_rescue/test_rescue_pipeline.py",
-      "status": "allowlisted",
-      "target": "research/offline_rescue_v2"
-    },
-    {
-      "reason": "Unit test evaluates HearthThermPower H10b governor against Session 12 telemetry fuzz and thermal profile fixtures.",
-      "source": "HearthAV/tests/offline_rescue/test_rescue_power_therm.py",
-      "status": "allowlisted",
-      "target": "research/offline_rescue_v2"
+      "target": "research/old/offline_boot/blue/hearthboot_crossview.py"
     },
     {
       "reason": "Reusable KVM VM lab packs Session 7 HearthMesh v1 cross-subsystem cohesion, causal e-fusion & VoI cueing corpus & benchmarks into ephemeral read-only guest workspaces.",
@@ -20284,22 +20266,40 @@
       "target": "research/silent_silicon_v1"
     },
     {
-      "reason": "Cross-view interoperability test suite imports the reference snapshot reader during offline verification.",
-      "source": "HearthAV/packaging/check-source.py",
+      "reason": "Unit test validates live-to-offline snapshot compatibility against the reference reader.",
+      "source": "HearthAV/tests/offline_rescue/test_crossview_snap.py",
       "status": "allowlisted",
-      "target": "research/old/offline_boot/blue/hearthboot_crossview.py"
+      "target": "research/old/offline_boot/blue"
+    },
+    {
+      "reason": "Integration test validates offline_report.sanitize_untrusted_text against Session 12 UI spoof corpus payloads.",
+      "source": "HearthAV/tests/offline_rescue/test_rescue_v2_integration.py",
+      "status": "allowlisted",
+      "target": "research/offline_rescue_v2/corpus/rescue_v2_corpus.json"
+    },
+    {
+      "reason": "Unit test evaluates 8-stage Forensic-First pipeline against Session 12 corpus fixtures.",
+      "source": "HearthAV/tests/offline_rescue/test_rescue_pipeline.py",
+      "status": "allowlisted",
+      "target": "research/offline_rescue_v2"
+    },
+    {
+      "reason": "Unit test evaluates multi-distro provenance oracle against Session 12 corpus fixtures.",
+      "source": "HearthAV/tests/offline_rescue/test_rescue_provenance.py",
+      "status": "allowlisted",
+      "target": "research/offline_rescue_v2"
+    },
+    {
+      "reason": "Unit test evaluates HearthThermPower H10b governor against Session 12 telemetry fuzz and thermal profile fixtures.",
+      "source": "HearthAV/tests/offline_rescue/test_rescue_power_therm.py",
+      "status": "allowlisted",
+      "target": "research/offline_rescue_v2"
     },
     {
       "reason": "Module docstring cites the cross-view reference verifier specification (not imported at runtime).",
       "source": "HearthAV/src/offline_rescue/crossview_snap.py",
       "status": "allowlisted",
       "target": "research/old/offline_boot/blue/hearthboot_crossview.py"
-    },
-    {
-      "reason": "Integration test harness reads benchmark fixtures from research/old/core_hearthprobe/benchmarks.",
-      "source": "HearthAV/core/tests/worker_controls.py",
-      "status": "allowlisted",
-      "target": "research/old/core_hearthprobe/benchmarks"
     }
   ],
   "rust_workspace": {
@@ -21493,7 +21493,7 @@
           "path": "HearthAV/core/bins/hearthd/src/applications.rs"
         },
         {
-          "loc": 1007,
+          "loc": 1008,
           "path": "HearthAV/core/bins/hearthd/src/defenses.rs"
         },
         {
@@ -21562,7 +21562,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 13304,
+      "loc": 13305,
       "name": "hearthd",
       "path": "HearthAV/core/bins/hearthd",
       "summary": "Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI."

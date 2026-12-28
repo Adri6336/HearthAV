@@ -57,19 +57,6 @@ struct hw_xdp_meta {
     __u8 pad[3];
 };
 
-struct hw_mirage_in {
-    __u64 key0;
-    __u64 key1;
-    __u64 full_epoch;
-    __u8 src[16];
-    __u8 dst[16];
-    __u16 src_port;
-    __u16 dst_port;
-    __u8 family;
-    __u8 persona_id;
-    __u16 pad;
-};
-
 static __always_inline __u16 hw_short(const __u8 *b) {
     return ((__u16)b[0] << 8) | b[1];
 }
@@ -108,40 +95,42 @@ static __always_inline __u64 hw_le64(const __u8 *p) {
 
 // Exact SipHash-2-4 stateless SYN-cookie ISN matching hearth_wall::inbound::mirage::compute_isn
 // byte-for-byte (47-byte canonical input + full 64-bit epoch MAC, RC-10).
-static __noinline __u32 hw_mirage_isn(const struct hw_mirage_in *in) {
+static __noinline __u32 hw_mirage_isn(const struct hw_mirage_cfg *cfg,
+                                      const struct hw_xdp_meta *m,
+                                      __u64 full_epoch, __u8 persona_id) {
     __u8 buf[47] = {};
-    if (in->family == 2) {
+    if (m->family == 2) {
         buf[0] = 4;
-        buf[1] = in->src[0]; buf[2] = in->src[1]; buf[3] = in->src[2]; buf[4] = in->src[3];
+        buf[1] = m->remote[0]; buf[2] = m->remote[1]; buf[3] = m->remote[2]; buf[4] = m->remote[3];
         buf[17] = 4;
-        buf[18] = in->dst[0]; buf[19] = in->dst[1]; buf[20] = in->dst[2]; buf[21] = in->dst[3];
+        buf[18] = m->local[0]; buf[19] = m->local[1]; buf[20] = m->local[2]; buf[21] = m->local[3];
     } else {
         buf[0] = 6;
-        __builtin_memcpy(buf + 1, in->src, 16);
+        __builtin_memcpy(buf + 1, m->remote, 16);
         buf[17] = 6;
-        __builtin_memcpy(buf + 18, in->dst, 16);
+        __builtin_memcpy(buf + 18, m->local, 16);
     }
-    buf[34] = (__u8)(in->src_port & 0xff);
-    buf[35] = (__u8)(in->src_port >> 8);
-    buf[36] = (__u8)(in->dst_port & 0xff);
-    buf[37] = (__u8)(in->dst_port >> 8);
-    __u64 ep = in->full_epoch;
+    buf[34] = (__u8)(m->src_port & 0xff);
+    buf[35] = (__u8)(m->src_port >> 8);
+    buf[36] = (__u8)(m->dst_port & 0xff);
+    buf[37] = (__u8)(m->dst_port >> 8);
+    __u64 ep = full_epoch;
 #pragma unroll
     for (int i = 0; i < 8; i++) buf[38 + i] = (__u8)((ep >> (i * 8)) & 0xff);
-    buf[46] = in->persona_id & 0x07;
+    buf[46] = persona_id & 0x07;
 
-    __u64 v0 = 0x736f6d6570736575ULL ^ in->key0;
-    __u64 v1 = 0x646f72616e646f6dULL ^ in->key1;
-    __u64 v2 = 0x6c7967656e657261ULL ^ in->key0;
-    __u64 v3 = 0x7465646279746573ULL ^ in->key1;
+    __u64 v0 = 0x736f6d6570736575ULL ^ cfg->key0;
+    __u64 v1 = 0x646f72616e646f6dULL ^ cfg->key1;
+    __u64 v2 = 0x6c7967656e657261ULL ^ cfg->key0;
+    __u64 v3 = 0x7465646279746573ULL ^ cfg->key1;
 
 #pragma unroll
     for (int blk = 0; blk < 5; blk++) {
-        __u64 m = hw_le64(buf + blk * 8);
-        v3 ^= m;
+        __u64 w = hw_le64(buf + blk * 8);
+        v3 ^= w;
         HW_SIPROUND(v0, v1, v2, v3);
         HW_SIPROUND(v0, v1, v2, v3);
-        v0 ^= m;
+        v0 ^= w;
     }
     __u64 b = (47ULL << 56) |
               ((__u64)buf[40])       | ((__u64)buf[41] << 8)  | ((__u64)buf[42] << 16) |
@@ -159,8 +148,8 @@ static __noinline __u32 hw_mirage_isn(const struct hw_mirage_in *in) {
     HW_SIPROUND(v0, v1, v2, v3);
 
     __u32 mac24 = ((__u32)(v0 ^ v1 ^ v2 ^ v3)) & 0x00ffffffU;
-    __u32 ep_low5 = (__u32)(in->full_epoch & 0x1fULL);
-    return (ep_low5 << 27) | (((__u32)(in->persona_id & 0x07)) << 24) | mac24;
+    __u32 ep_low5 = (__u32)(full_epoch & 0x1fULL);
+    return (ep_low5 << 27) | (((__u32)(persona_id & 0x07)) << 24) | mac24;
 }
 
 static __always_inline int hw_mirage_verify_ack(const struct hw_mirage_cfg *cfg,
@@ -179,18 +168,7 @@ static __always_inline int hw_mirage_verify_ack(const struct hw_mirage_cfg *cfg,
     } else {
         return 0;
     }
-    struct hw_mirage_in in = {
-        .key0 = cfg->key0,
-        .key1 = cfg->key1,
-        .full_epoch = cand_full,
-        .src_port = m->src_port,
-        .dst_port = m->dst_port,
-        .family = m->family,
-        .persona_id = persona_id,
-    };
-    __builtin_memcpy(in.src, m->remote, 16);
-    __builtin_memcpy(in.dst, m->local, 16);
-    __u32 expected = hw_mirage_isn(&in);
+    __u32 expected = hw_mirage_isn(cfg, m, cand_full, persona_id);
     __u32 diff = seq_cand ^ expected;
     __u32 collapsed = diff | (0U - diff);
     return (collapsed >> 31) == 0;
@@ -868,6 +846,7 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
             __builtin_memcpy(paddr.ip, key.remote, 16);
             __u64 boot_ns = bpf_ktime_get_boot_ns();
             __u64 mono_ns = bpf_ktime_get_ns();
+            struct hw_rewrite_args r = {};
 
             // 1. Stateless cryptographic Mirage ACK verification (0 B per-port state!)
             // Strictly gate ZWP replies to pure ACK / PSH-ACK (never RST/FIN/SYN).
@@ -884,7 +863,7 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
                     __u32 mix = (meta.tcp_ack - 1U) ^ (prev_zwp * 0x9e37U);
                     __u16 ip_id = (__u16)((mix ^ (mix >> 16) ^ meta.src_port ^ meta.dst_port) & 0xffffU);
                     if (!ip_id) ip_id = 1U;
-                    struct hw_rewrite_args r = {
+                    r = (struct hw_rewrite_args){
                         .reply_seq = meta.tcp_ack,
                         .reply_ack = meta.tcp_seq + meta.payload_len,
                         .peer_tsval = meta.peer_tsval,
@@ -909,21 +888,11 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
                     peer->expires_boot > boot_ns &&
                     peer->synack_sent < (__u32)peer->synack_max) {
                     __sync_fetch_and_add(&peer->synack_sent, 1);
-                    struct hw_mirage_in min = {
-                        .key0 = cfg->key0,
-                        .key1 = cfg->key1,
-                        .full_epoch = mono_ns / 60000000000ULL,
-                        .src_port = meta.src_port,
-                        .dst_port = meta.dst_port,
-                        .family = key.family,
-                        .persona_id = peer->persona_id,
-                    };
-                    __builtin_memcpy(min.src, key.remote, 16);
-                    __builtin_memcpy(min.dst, key.local, 16);
-                    __u32 isn = hw_mirage_isn(&min);
+                    __u32 isn = hw_mirage_isn(cfg, &meta, mono_ns / 60000000000ULL,
+                                              peer->persona_id);
                     __u16 ip_id = (__u16)((isn ^ (isn >> 16) ^ meta.src_port ^ meta.dst_port) & 0xffffU);
                     if (!ip_id) ip_id = 1U;
-                    struct hw_rewrite_args r = {
+                    r = (struct hw_rewrite_args){
                         .reply_seq = isn,
                         .reply_ack = meta.tcp_seq + 1U,
                         .peer_tsval = meta.peer_tsval,
