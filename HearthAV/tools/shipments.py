@@ -1,135 +1,66 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Read the Python source inventories of HearthAV's package builders without importing them."""
-import ast
+"""Read HearthAV's verified shipping manifest and audit Python import completeness."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
 from pathlib import Path
-import re
+import stat
+from typing import Any
+
+MAX_MANIFEST_BYTES = 262_144
+MANIFEST_REL = Path("src/audit_policy/shipping_manifest.json")
 
 
-def _definitions(path: Path) -> dict[str, ast.AST]:
-    result = {}
-    for node in ast.parse(path.read_text(encoding="utf-8"), filename=str(path)).body:
-        if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
-            result[node.targets[0].id] = node.value
-        elif isinstance(node, ast.FunctionDef):
-            result[node.name] = node
-    return result
+def _load_shipping_manifest(root: Path) -> dict[str, Any]:
+    """Read and SHA-256-verify ``src/audit_policy/shipping_manifest.json`` safely."""
+    path = root / MANIFEST_REL
+    if not os.path.lexists(path):
+        raise ValueError(f"Missing shipping manifest: {path}")
+    fd = os.open(str(path), os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_size <= 0 or st.st_size > MAX_MANIFEST_BYTES:
+            raise ValueError(f"Invalid shipping manifest file: {path}")
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            chunk = os.read(fd, MAX_MANIFEST_BYTES - total + 1)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > MAX_MANIFEST_BYTES:
+                raise ValueError(f"Shipping manifest exceeds {MAX_MANIFEST_BYTES} bytes: {path}")
+            chunks.append(chunk)
+    finally:
+        os.close(fd)
 
+    def _reject_const(tok: str) -> Any:
+        raise ValueError(f"Non-standard JSON constant in shipping manifest: {tok!r}")
 
-def _string(node: ast.AST) -> str:
-    if isinstance(node, ast.Constant) and isinstance(node.value, str):
-        return node.value
-    raise ValueError(f"Expected a literal in package inventory at line {node.lineno}")
-
-
-def _names(node: ast.AST, runtime=()) -> list[str]:
-    if isinstance(node, ast.Name) and node.id == "RUNTIME":
-        return list(runtime)
-    if not isinstance(node, (ast.Tuple, ast.Set)):
-        raise ValueError(f"Unsupported package inventory at line {node.lineno}")
-    names = []
-    for item in node.elts:
-        if isinstance(item, ast.Starred) and ast.unparse(item.value) == "companion.RUNTIME":
-            names.extend(runtime)
-        else:
-            names.append(_string(item))
-    return names
-
-
-def _resolve_source(root: Path, name: str) -> str:
-    """Resolve a flat shipped filename to its repo-relative path under HearthAV/."""
-    if (root / name).is_file():
-        return name
-    for prefix in ("packaging", "boot_rescue"):
-        if (root / prefix / name).is_file():
-            return f"{prefix}/{name}"
-    src_dir = root / "src"
-    if src_dir.is_dir():
-        for sub in sorted(src_dir.iterdir()):
-            if sub.is_dir() and (sub / name).is_file():
-                return f"src/{sub.name}/{name}"
-    return name
-
-
-def _payload(root: Path, builder, destinations, runtime):
-    """Read literal copyfile calls and the builders' 'for name in ...' copies."""
-    roots = {
-        "ROOT": "",
-        "BOOT": "boot_rescue/offline_boot/",
-        "boot": "boot_rescue/offline_boot/",
-        "LIVE": "boot_rescue/rescue/",
-    }
-    loops = {call: loop.iter for loop in ast.walk(builder) if isinstance(loop, ast.For)
-             for call in ast.walk(loop) if isinstance(call, ast.Call)}
-    for call in ast.walk(builder):
-        if not isinstance(call, ast.Call) or ast.unparse(call.func) != "shutil.copyfile":
-            continue
-        src, dst = call.args
-        if not isinstance(dst, ast.BinOp) or ast.unparse(dst.left) not in destinations:
-            continue
-        folder = destinations[ast.unparse(dst.left)]
-        if isinstance(dst.right, ast.Name):
-            if isinstance(src, ast.Call) and isinstance(src.func, ast.Name) and src.func.id in {"_source_path", "source_path"}:
-                prefix = ""
-            else:
-                source = src.left
-                prefix = _string(source.right) + "/" if isinstance(source, ast.BinOp) else roots[source.id]
-            for name in _names(loops[call], runtime):
-                if name.endswith(".py"):
-                    yield _resolve_source(root, prefix + name), folder / name
-        elif _string(dst.right).endswith(".py"):
-            if isinstance(src, ast.Call) and isinstance(src.func, ast.Name) and src.func.id in {"_source_path", "source_path"}:
-                yield _resolve_source(root, _string(src.args[0])), folder / dst.right.value
-            else:
-                yield _resolve_source(root, roots[src.left.id] + _string(src.right)), folder / dst.right.value
+    data = json.loads(b"".join(chunks).decode("utf-8"), parse_constant=_reject_const)
+    if not isinstance(data, dict):
+        raise ValueError("Shipping manifest must be a JSON object")
+    expected_sha = data.get("sha256")
+    if not isinstance(expected_sha, str) or len(expected_sha) != 64:
+        raise ValueError("Shipping manifest missing valid sha256")
+    payload = {k: v for k, v in data.items() if k != "sha256"}
+    actual_sha = hashlib.sha256(
+        json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")
+    ).hexdigest()
+    if actual_sha != expected_sha:
+        raise ValueError(f"Shipping manifest SHA-256 mismatch: expected {expected_sha}, got {actual_sha}")
+    return data
 
 
 def python_shipments(root: Path) -> dict[str, dict[str, str]]:
     """Map Python sources to desktop, portable, setup bundle, offline companion and Rescue."""
-    guard = _definitions(root / _resolve_source(root, "guard.py"))
-    lib = Path("/") / _string(guard["LIB"])
-    files = _names(guard["SOURCES"].generators[0].iter)
-    for group in ("SHELL_MODULES", "IMMUNE_MODULES"):
-        files.extend(name + ".py" for name in _names(guard[group]))
-    result = {_resolve_source(root, name): {"desktop": str(lib / name), "portable": name} for name in files
-              if name.endswith(".py") or name == "hearthav"}
-
-    sources = _definitions(root / _resolve_source(root, "portable.py"))["sources"]
-    returned, = (node.value for node in sources.body if isinstance(node, ast.Return))
-    for name in _names(returned.right):
-        if name.endswith(".py"):
-            result.setdefault(_resolve_source(root, name), {})["portable"] = name
-
-    for name, editions in list(result.items()):
-        if "portable" in editions:
-            editions["setup"] = editions["portable"]
-    setup = _definitions(root / _resolve_source(root, "build-setup.py"))
-    setup_fn = setup["desktop_sources"]
-    setup_extra = next(
-        node.value.right for node in setup_fn.body
-        if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
-        and node.targets[0].id == "files" and isinstance(node.value, ast.BinOp)
-    )
-    for name in _names(setup_extra) + _names(setup["OFFLINE_BUILD_FILES"]):
-        if name.endswith(".py"):
-            result.setdefault(_resolve_source(root, name), {})["setup"] = name
-
-    runtime = _names(_definitions(root / _resolve_source(root, "recovery.py"))["RUNTIME"])
-    offline = _definitions(root / _resolve_source(root, "build-offline.py"))["build"]
-    dirs = {}
-    for node in ast.walk(offline):
-        if isinstance(node, ast.Assign) and isinstance(node.value, ast.BinOp):
-            key = ast.unparse(node.targets[0])
-            if key == "lib":
-                dirs[key] = Path("/") / _string(node.value.right)
-            elif key == "scanner":
-                dirs[key] = dirs["lib"] / _string(node.value.right)
-    rescue = _definitions(root / _resolve_source(root, "build-rescue.py"))["stage"]
-    script = (root / "boot_rescue/rescue/assemble.sh").read_text(encoding="utf-8")
-    app, = re.findall(r"^app=payload(/\S+)$", script, re.M)
-    for edition, builder, targets in (("offline", offline, dirs), ("rescue", rescue, {"app": Path(app)})):
-        for name, path in _payload(root, builder, targets, runtime):
-            result.setdefault(name, {})[edition] = str(path)
-    return result
+    data = _load_shipping_manifest(root)
+    editions = data.get("editions")
+    if not isinstance(editions, dict):
+        raise ValueError("Shipping manifest missing 'editions' mapping")
+    return {str(src): {str(ed): str(dst) for ed, dst in mapping.items()} for src, mapping in editions.items()}
 
 
 def audit_shipments(sources, shipments):

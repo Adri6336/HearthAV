@@ -243,8 +243,9 @@ def database_report(info):
 def sources():
     # Only the desktop sources. Optional system policies and release binaries
     # belong to separate installers and must never enter the portable build.
-    return {name for path, name in guard.SOURCES.items()
-            if path.startswith(guard.LIB + "/") and (name.endswith(".py") or name == "hearthav")} | {
+    manifest = guard._SHIPPING_MANIFEST
+    return set(manifest["portable_py"]) | {
+        "shipping_manifest.json",
         "system/hearthav.svg", "system/voices.zip", "system/alloy.svg", "build.sh", "engine.c", "portable.py", "LICENSE", "AUDIT.md", "PORTABLE.md",
         "system/scene-classic.jpg", "system/scene-aero.jpg", "system/scene-y2k.jpg",
         "system/scene-desk98.jpg", "system/scene-tangerine.jpg", "system/scene-hifi.jpg", "system/scene-xp.jpg",

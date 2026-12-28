@@ -19,6 +19,7 @@ if __package__:
     from .arch import extract_c_bpf as _c_mod, extract_py as _py_mod, extract_rust as _rs_mod
     from .arch import extract_trust as _trust_mod, fitness_gates as _gates
     from .arch import manifest_loader as _manifest_mod, render_docs as _render
+    from .arch import shipping_closure as _ship_mod
     from .shipments import audit_shipments, python_shipments
 else:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -27,6 +28,7 @@ else:
     from arch import extract_c_bpf as _c_mod, extract_py as _py_mod, extract_rust as _rs_mod
     from arch import extract_trust as _trust_mod, fitness_gates as _gates
     from arch import manifest_loader as _manifest_mod, render_docs as _render
+    from arch import shipping_closure as _ship_mod
     from shipments import audit_shipments, python_shipments
 
 HEARTH_ROOT = Path(__file__).resolve().parent.parent
@@ -42,12 +44,37 @@ def rel_repo(path: Path) -> str:
     return path.resolve().relative_to(REPO_ROOT).as_posix()
 
 
+def _has_split_manifest() -> bool:
+    sub_dir = HEARTH_ROOT / "docs" / "subsystems"
+    return sub_dir.is_dir() and any(
+        p.is_file() and p.suffix == ".json" and not p.name.startswith(".") for p in sub_dir.iterdir()
+    )
+
+
 def load_manifest() -> dict:
     """Load split ``docs/subsystems/`` manifest if present, else ``MANIFEST_PATH``."""
-    sub_dir = HEARTH_ROOT / "docs" / "subsystems"
-    if sub_dir.is_dir() and any(p.is_file() and p.suffix == ".json" and not p.name.startswith(".") for p in sub_dir.iterdir()):
+    if _has_split_manifest():
         return _manifest_mod.load_manifest(HEARTH_ROOT)
     return json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+
+
+def _verify_worker_preloads_cached(worker_path: Path, worker_preloads: list[str], cache) -> list[str]:
+    """Run Phase-2 worker preload verification keyed on content SHA-256."""
+    import hashlib
+
+    key = "ship:worker_preloads"
+    preload_sig = hashlib.sha256("\n".join(sorted(worker_preloads)).encode("utf-8")).hexdigest()[:16]
+    if cache and cache.enabled:
+        cached, size, digest = cache.lookup_file(key, worker_path, preload_sig)
+        if cached is not None:
+            return list(cached)
+        size, digest = cache.hash_file(worker_path)
+    else:
+        size, digest = 0, ""
+    errs = _ship_mod.verify_worker_preloads(worker_path, worker_preloads)
+    if cache and cache.enabled:
+        cache.put(key, size, digest, errs, preload_sig)
+    return errs
 
 
 def extract_python_modules(sources=None, cache=None):
@@ -206,12 +233,33 @@ def main() -> int:
             print(f"ERROR: manifest schema: {e}", file=sys.stderr)
         return 1
 
+    split_active = _has_split_manifest()
+    compiled_manifest_text = _manifest_mod.render_compiled_manifest(manifest) if split_active else None
+    ship_path = HEARTH_ROOT / _ship_mod.MANIFEST_REL
+
     rust_items, rs_doc_stats = extract_rust_workspace(cache=cache)
     trust = extract_trust_boundaries(cache=cache)
+    ship_text: str | None = None
     try:
         abi = extract_abi_bpf_ipc(cache=cache)
-        shipments = cached_graph.cached_shipments(HEARTH_ROOT, python_shipments, cache)
-        sources = cached_graph.cached_source_index(HEARTH_ROOT, manifest, shipments, python_graph, cache=cache)
+        if "shipping_editions" in manifest:
+            initial_shipments = _ship_mod.load_shipping_manifest_file(ship_path)["editions"] if ship_path.is_file() else {}
+            sources = cached_graph.cached_source_index(HEARTH_ROOT, manifest, initial_shipments, python_graph, cache=cache)
+            ship_payload = _ship_mod.compute_shipping_manifest(manifest, sources)
+            preload_errors = _verify_worker_preloads_cached(
+                HEARTH_ROOT / _ship_mod.WORKER_REL, ship_payload["worker_preloads"], cache
+            )
+            if preload_errors:
+                for e in preload_errors:
+                    print(f"ERROR: {e}", file=sys.stderr)
+                return 1
+            shipments = ship_payload["editions"]
+            if shipments != initial_shipments:
+                sources = cached_graph.cached_source_index(HEARTH_ROOT, manifest, shipments, python_graph, cache=cache)
+            ship_text = _ship_mod.render_shipping_manifest(ship_payload)
+        else:
+            shipments = cached_graph.cached_shipments(HEARTH_ROOT, python_shipments, cache)
+            sources = cached_graph.cached_source_index(HEARTH_ROOT, manifest, shipments, python_graph, cache=cache)
         audit_shipments(sources, shipments)
         runtime_groups = python_graph.audit_dependencies(sources, manifest)
         flows = cached_graph.cached_audit_flows(HEARTH_ROOT, manifest, python_graph, cache=cache)
@@ -246,6 +294,10 @@ def main() -> int:
 
     if args.check:
         stale = [rel_repo(OUT_DIR / f) for f, exp in outputs.items() if not (OUT_DIR / f).is_file() or (OUT_DIR / f).read_text(encoding="utf-8") != exp]
+        if compiled_manifest_text is not None and (not MANIFEST_PATH.is_file() or MANIFEST_PATH.read_text(encoding="utf-8") != compiled_manifest_text):
+            stale.append(rel_repo(MANIFEST_PATH))
+        if ship_text is not None and (not ship_path.is_file() or ship_path.read_text(encoding="utf-8") != ship_text):
+            stale.append(rel_repo(ship_path))
         if stale:
             for s in stale:
                 print(f"DRIFT: {s} is out of date. Run `python3 HearthAV/tools/gen_docs.py`.", file=sys.stderr)
@@ -257,6 +309,10 @@ def main() -> int:
         print(f"OK: {len(outputs)} generated docs up to date; {len(py_mods)} py modules, {len(rust_items)} rust members, {len(trust['units'])} systemd units classified; {checked_links} local markdown links verified (0 broken).")
         return 0
 
+    if compiled_manifest_text is not None:
+        MANIFEST_PATH.write_text(compiled_manifest_text, encoding="utf-8")
+    if ship_text is not None:
+        ship_path.write_text(ship_text, encoding="utf-8")
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     for fname, content in outputs.items():
         (OUT_DIR / fname).write_text(content, encoding="utf-8")

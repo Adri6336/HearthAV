@@ -1,0 +1,54 @@
+{
+  "c_files": [],
+  "id": "desktop_ux",
+  "name": "Desktop Console, Setup & Audio UX",
+  "privilege": "unprivileged-user",
+  "purpose": "GTK 3 desktop UI, guided graphical installer, desktop alert relay, SteamOS launcher, and notification sound synthesis.",
+  "py_entrypoints": [
+    "hearthav"
+  ],
+  "py_modules": [
+    "alloy",
+    "desktop",
+    "desktop_appearance",
+    "desktop_authority",
+    "desktop_choices",
+    "desktop_network",
+    "desktop_processes",
+    "desktop_review",
+    "desktop_settings",
+    "desktop_status",
+    "desktop_themes",
+    "desktop_widgets",
+    "gate_eligibility",
+    "installer_tui",
+    "installer_tui_compositor",
+    "installer_tui_luna",
+    "installer_tui_session",
+    "installer_tui_term",
+    "installer_tui_wm",
+    "notify",
+    "offline_ui",
+    "setup_apt",
+    "setup_bootloader",
+    "setup_core",
+    "setup_deb",
+    "setup_desktop",
+    "setup_plan",
+    "setup_platform",
+    "setup_rollback",
+    "setup_selfprotect",
+    "setup_ui",
+    "steam",
+    "voices"
+  ],
+  "rust_bins": [],
+  "rust_crates": [],
+  "subdirs": [
+    "system/sound_design",
+    "system/theme_design"
+  ],
+  "systemd_units": [
+    "system/hearthav-notify.service"
+  ]
+}

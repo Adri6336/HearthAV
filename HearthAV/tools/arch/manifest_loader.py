@@ -42,11 +42,28 @@ BUDGET_DICT_KEYS = (
     "legacy_py_cog_c_caps",
     "legacy_py_nesting_caps",
     "legacy_py_orphan_modules",
+    "legacy_py_untested_modules",
     "legacy_rust_fn_caps",
     "legacy_c_file_caps",
     "legacy_bpf_freeze_caps",
     "legacy_sh_file_caps",
 )
+
+
+def render_compiled_manifest(manifest: dict[str, Any]) -> str:
+    """Deterministically serialize a compiled manifest dict to canonical JSON text."""
+    ordered = dict(manifest)
+    if isinstance(ordered.get("subsystems"), list):
+        ordered["subsystems"] = sorted(ordered["subsystems"], key=lambda s: str(s.get("id", "")))
+    return json.dumps(ordered, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+def write_compiled_manifest(manifest: dict[str, Any], out_path: Path) -> str:
+    """Write the deterministically compiled monolithic ``subsystems.json`` file."""
+    text = render_compiled_manifest(manifest)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(text, encoding="utf-8")
+    return text
 
 
 def _read_json_object(path: Path) -> dict[str, Any]:
@@ -140,7 +157,7 @@ def _validate_budgets(section_name: str, obj: Any) -> list[str]:
     for key in BUDGET_DICT_KEYS:
         if key in obj:
             val = obj[key]
-            if key == "legacy_py_orphan_modules":
+            if key in ("legacy_py_orphan_modules", "legacy_py_untested_modules"):
                 if not isinstance(val, (list, dict)):
                     errors.append(f"'{section_name}.{key}' must be a list or object")
             elif not isinstance(val, dict):
