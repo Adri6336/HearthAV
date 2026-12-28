@@ -1,0 +1,1421 @@
+{
+  "schema_version": 1,
+  "domain": "bpf_abi",
+  "abi": "LP64-x86_64",
+  "description": "Single-source wire-protocol contract for all HearthAV active-core eBPF/Rust structs across core/bpf/.",
+  "legacy_excluded_static_asserts": [
+    "HearthAV/confinement/lsm/config.c:70",
+    "HearthAV/confinement/lsm/gate.h:43",
+    "HearthAV/confinement/lsm/gate.h:63",
+    "HearthAV/confinement/sensor/event.h:28",
+    "HearthAV/confinement/sensor/policy.h:19",
+    "HearthAV/confinement/sensor/sensor.c:166"
+  ],
+  "static_assert_sources": [
+    {
+      "id": "gate.bpf.c:57",
+      "file": "HearthAV/core/bpf/gate.bpf.c",
+      "line": 57,
+      "structs": [
+        "policy"
+      ]
+    },
+    {
+      "id": "gate.bpf.c:60",
+      "file": "HearthAV/core/bpf/gate.bpf.c",
+      "line": 60,
+      "structs": [
+        "identity",
+        "policy"
+      ]
+    },
+    {
+      "id": "app_permissions.h:10",
+      "file": "HearthAV/core/bpf/include/app_permissions.h",
+      "line": 10,
+      "structs": [
+        "app_endpoint"
+      ]
+    },
+    {
+      "id": "core_types.h:91",
+      "file": "HearthAV/core/bpf/include/core_types.h",
+      "line": 91,
+      "structs": [
+        "btrfs_layout"
+      ]
+    },
+    {
+      "id": "hearth_abi.h:24",
+      "file": "HearthAV/core/bpf/include/hearth_abi.h",
+      "line": 24,
+      "structs": [
+        "frame",
+        "event"
+      ]
+    },
+    {
+      "id": "hearth_abi.h:25",
+      "file": "HearthAV/core/bpf/include/hearth_abi.h",
+      "line": 25,
+      "structs": [
+        "frame"
+      ]
+    },
+    {
+      "id": "hearth_abi.h:49",
+      "file": "HearthAV/core/bpf/include/hearth_abi.h",
+      "line": 49,
+      "structs": [
+        "settings"
+      ]
+    },
+    {
+      "id": "hearth_abi.h:50",
+      "file": "HearthAV/core/bpf/include/hearth_abi.h",
+      "line": 50,
+      "structs": [
+        "proc_lineage"
+      ]
+    },
+    {
+      "id": "hearth_abi.h:51",
+      "file": "HearthAV/core/bpf/include/hearth_abi.h",
+      "line": 51,
+      "structs": [
+        "dns_key"
+      ]
+    },
+    {
+      "id": "hearth_maps.h:37",
+      "file": "HearthAV/core/bpf/include/hearth_maps.h",
+      "line": 37,
+      "structs": [
+        "wake_state"
+      ]
+    },
+    {
+      "id": "hearth_maps.h:90",
+      "file": "HearthAV/core/bpf/include/hearth_maps.h",
+      "line": 90,
+      "structs": [
+        "rate_bucket"
+      ]
+    },
+    {
+      "id": "hearth_maps.h:106",
+      "file": "HearthAV/core/bpf/include/hearth_maps.h",
+      "line": 106,
+      "structs": [
+        "outgoing_key"
+      ]
+    },
+    {
+      "id": "wall.h:63",
+      "file": "HearthAV/core/bpf/include/wall.h",
+      "line": 63,
+      "structs": [
+        "hw_rule"
+      ]
+    },
+    {
+      "id": "wall.h:75",
+      "file": "HearthAV/core/bpf/include/wall.h",
+      "line": 75,
+      "structs": [
+        "hw_header"
+      ]
+    },
+    {
+      "id": "wall.h:149",
+      "file": "HearthAV/core/bpf/include/wall.h",
+      "line": 149,
+      "structs": [
+        "hw_addr",
+        "hw_ban",
+        "hw_port_key",
+        "hw_mirage_cfg",
+        "hw_mirage_peer",
+        "hw_xdp_event"
+      ]
+    },
+    {
+      "id": "wall.h:173",
+      "file": "HearthAV/core/bpf/include/wall.h",
+      "line": 173,
+      "structs": [
+        "hw_peer",
+        "hw_flow"
+      ]
+    },
+    {
+      "id": "sock_kill.bpf.c:24",
+      "file": "HearthAV/core/bpf/sock_kill.bpf.c",
+      "line": 24,
+      "structs": [
+        "sibling_task_rec"
+      ]
+    },
+    {
+      "id": "sock_kill.bpf.c:45",
+      "file": "HearthAV/core/bpf/sock_kill.bpf.c",
+      "line": 45,
+      "structs": [
+        "hw_task_record"
+      ]
+    },
+    {
+      "id": "wall_xdp.bpf.c:16",
+      "file": "HearthAV/core/bpf/wall_xdp.bpf.c",
+      "line": 16,
+      "structs": [
+        "hw_neighbor",
+        "hw_link_addr"
+      ]
+    }
+  ],
+  "structs": [
+    {
+      "name": "anchor",
+      "c_type": "struct anchor",
+      "rust_name": "Anchor",
+      "header": "HearthAV/confinement/sensor/policy.h",
+      "doc": "Inode/device anchor identifying an enrolled user directory.",
+      "expected_size": 16,
+      "packed": false,
+      "fields": [
+        {
+          "name": "ino",
+          "type": "u64"
+        },
+        {
+          "name": "dev",
+          "type": "u32"
+        },
+        {
+          "name": "reserved",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "event",
+      "c_type": "struct event",
+      "rust_name": "SensorEvent",
+      "header": "HearthAV/confinement/sensor/event.h",
+      "doc": "Legacy v1 88-byte sensor ring record prefix shared by struct frame.",
+      "expected_size": 88,
+      "packed": false,
+      "fields": [
+        {
+          "name": "ts",
+          "type": "u64"
+        },
+        {
+          "name": "start",
+          "type": "u64"
+        },
+        {
+          "name": "pstart",
+          "type": "u64"
+        },
+        {
+          "name": "cgroup",
+          "type": "u64"
+        },
+        {
+          "name": "ino",
+          "type": "u64"
+        },
+        {
+          "name": "dropped",
+          "type": "u64"
+        },
+        {
+          "name": "pid",
+          "type": "u32"
+        },
+        {
+          "name": "ppid",
+          "type": "u32"
+        },
+        {
+          "name": "dev",
+          "type": "u32"
+        },
+        {
+          "name": "kind",
+          "type": "u32"
+        },
+        {
+          "name": "category",
+          "type": "u32"
+        },
+        {
+          "name": "uid",
+          "type": "u32"
+        },
+        {
+          "name": "comm",
+          "type": "char",
+          "count": 16
+        }
+      ]
+    },
+    {
+      "name": "file_key",
+      "c_type": "struct file_key",
+      "rust_name": "FileKey",
+      "header": "HearthAV/core/bpf/include/hearth_abi.h",
+      "doc": "Generation-stamped inode/device key identifying a file object.",
+      "expected_size": 16,
+      "packed": false,
+      "fields": [
+        {
+          "name": "ino",
+          "type": "u64"
+        },
+        {
+          "name": "dev",
+          "type": "u32"
+        },
+        {
+          "name": "generation",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "frame",
+      "c_type": "struct frame",
+      "rust_name": "Frame",
+      "header": "HearthAV/core/bpf/include/hearth_abi.h",
+      "doc": "Unified v2 128-byte kernel telemetry ring frame.",
+      "expected_size": 128,
+      "packed": false,
+      "fields": [
+        {
+          "name": "ts",
+          "type": "u64"
+        },
+        {
+          "name": "start",
+          "type": "u64"
+        },
+        {
+          "name": "pstart",
+          "type": "u64"
+        },
+        {
+          "name": "cgroup",
+          "type": "u64"
+        },
+        {
+          "name": "ino",
+          "type": "u64"
+        },
+        {
+          "name": "dropped",
+          "type": "u64"
+        },
+        {
+          "name": "pid",
+          "type": "u32"
+        },
+        {
+          "name": "ppid",
+          "type": "u32"
+        },
+        {
+          "name": "dev",
+          "type": "u32"
+        },
+        {
+          "name": "kind",
+          "type": "u32"
+        },
+        {
+          "name": "category",
+          "type": "u32"
+        },
+        {
+          "name": "uid",
+          "type": "u32"
+        },
+        {
+          "name": "comm",
+          "type": "char",
+          "count": 16
+        },
+        {
+          "name": "generation",
+          "type": "u32"
+        },
+        {
+          "name": "agent_zone_id",
+          "type": "u32"
+        },
+        {
+          "name": "taint_flags",
+          "type": "u32"
+        },
+        {
+          "name": "reserved",
+          "type": "u32"
+        },
+        {
+          "name": "ip",
+          "type": "u8",
+          "count": 16
+        },
+        {
+          "name": "port",
+          "type": "u16"
+        },
+        {
+          "name": "family",
+          "type": "u8"
+        },
+        {
+          "name": "protocol",
+          "type": "u8"
+        },
+        {
+          "name": "reason",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "settings",
+      "c_type": "struct settings",
+      "rust_name": "Settings",
+      "header": "HearthAV/confinement/sensor/policy.h",
+      "doc": "Per-UID directory anchors and enrollment configuration.",
+      "expected_size": 120,
+      "packed": false,
+      "fields": [
+        {
+          "name": "home",
+          "type": "anchor"
+        },
+        {
+          "name": "etc",
+          "type": "anchor"
+        },
+        {
+          "name": "spool",
+          "type": "anchor"
+        },
+        {
+          "name": "usr",
+          "type": "anchor"
+        },
+        {
+          "name": "documents",
+          "type": "anchor"
+        },
+        {
+          "name": "downloads",
+          "type": "anchor"
+        },
+        {
+          "name": "dedicated",
+          "type": "anchor"
+        },
+        {
+          "name": "uid",
+          "type": "u32"
+        },
+        {
+          "name": "reserved",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "proc_lineage",
+      "c_type": "struct proc_lineage",
+      "rust_name": "ProcLineage",
+      "header": "HearthAV/core/bpf/include/hearth_abi.h",
+      "doc": "Tracked kernel process lineage record stored in proc_lineage_map.",
+      "expected_size": 72,
+      "packed": false,
+      "fields": [
+        {
+          "name": "tgid",
+          "type": "u32"
+        },
+        {
+          "name": "ppid",
+          "type": "u32"
+        },
+        {
+          "name": "start",
+          "type": "u64"
+        },
+        {
+          "name": "pstart",
+          "type": "u64"
+        },
+        {
+          "name": "cgroup",
+          "type": "u64"
+        },
+        {
+          "name": "root",
+          "type": "u64"
+        },
+        {
+          "name": "exe",
+          "type": "file_key"
+        },
+        {
+          "name": "uid",
+          "type": "u32"
+        },
+        {
+          "name": "zone",
+          "type": "u32"
+        },
+        {
+          "name": "flags",
+          "type": "u32"
+        },
+        {
+          "name": "reserved",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "dns_key",
+      "c_type": "struct dns_key",
+      "rust_name": "DnsKey",
+      "header": "HearthAV/core/bpf/include/hearth_abi.h",
+      "doc": "Zone-scoped DNS allowlist lookup key.",
+      "expected_size": 24,
+      "packed": false,
+      "fields": [
+        {
+          "name": "zone",
+          "type": "u32"
+        },
+        {
+          "name": "family",
+          "type": "u32"
+        },
+        {
+          "name": "ip",
+          "type": "u8",
+          "count": 16
+        }
+      ]
+    },
+    {
+      "name": "btrfs_layout",
+      "c_type": "struct btrfs_layout",
+      "rust_name": "BtrfsLayout",
+      "header": "HearthAV/core/bpf/include/core_types.h",
+      "doc": "Userspace-supplied BTF field offsets for Btrfs anon_dev resolution.",
+      "expected_size": 16,
+      "packed": false,
+      "fields": [
+        {
+          "name": "vfs_inode_off",
+          "type": "u32"
+        },
+        {
+          "name": "root_off",
+          "type": "u32"
+        },
+        {
+          "name": "anon_dev_off",
+          "type": "u32"
+        },
+        {
+          "name": "valid",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "wake_state",
+      "c_type": "struct wake_state",
+      "rust_name": "WakeState",
+      "header": "HearthAV/core/bpf/include/hearth_maps.h",
+      "doc": "Per-CPU ringbuffer wakeup coalescing timestamp.",
+      "expected_size": 8,
+      "packed": false,
+      "fields": [
+        {
+          "name": "last_wake_ns",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "rate_bucket",
+      "c_type": "struct rate_bucket",
+      "rust_name": "RateBucket",
+      "header": "HearthAV/core/bpf/include/hearth_maps.h",
+      "doc": "Per-task and per-UID 1-second telemetry flood limiter state.",
+      "expected_size": 24,
+      "packed": false,
+      "fields": [
+        {
+          "name": "win_ts",
+          "type": "u64"
+        },
+        {
+          "name": "count",
+          "type": "u32"
+        },
+        {
+          "name": "suppressed",
+          "type": "u32"
+        },
+        {
+          "name": "notified",
+          "type": "u32"
+        },
+        {
+          "name": "pad",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "outgoing_key",
+      "c_type": "struct outgoing_key",
+      "rust_name": "OutgoingKey",
+      "header": "HearthAV/core/bpf/include/hearth_maps.h",
+      "doc": "LPM trie key for outbound service policy rules.",
+      "expected_size": 24,
+      "packed": false,
+      "fields": [
+        {
+          "name": "bits",
+          "type": "u32"
+        },
+        {
+          "name": "family",
+          "type": "u8"
+        },
+        {
+          "name": "protocol",
+          "type": "u8"
+        },
+        {
+          "name": "port",
+          "type": "be16"
+        },
+        {
+          "name": "ip",
+          "type": "u8",
+          "count": 16
+        }
+      ]
+    },
+    {
+      "name": "app_endpoint",
+      "c_type": "struct app_endpoint",
+      "rust_name": "AppEndpoint",
+      "header": "HearthAV/core/bpf/include/app_permissions.h",
+      "doc": "Per-cgroup/UID temporary endpoint retry key.",
+      "expected_size": 32,
+      "packed": false,
+      "fields": [
+        {
+          "name": "cgroup",
+          "type": "u64"
+        },
+        {
+          "name": "uid",
+          "type": "u32"
+        },
+        {
+          "name": "port",
+          "type": "u16"
+        },
+        {
+          "name": "family",
+          "type": "u8"
+        },
+        {
+          "name": "reserved",
+          "type": "u8"
+        },
+        {
+          "name": "ip",
+          "type": "u8",
+          "count": 16
+        }
+      ]
+    },
+    {
+      "name": "hw_rule",
+      "c_type": "struct hw_rule",
+      "rust_name": "HwRule",
+      "header": "HearthAV/core/bpf/include/wall.h",
+      "doc": "HearthWall per-socket temporary enforcement rule.",
+      "expected_size": 48,
+      "packed": false,
+      "fields": [
+        {
+          "name": "expires_boot",
+          "type": "u64"
+        },
+        {
+          "name": "start",
+          "type": "u64"
+        },
+        {
+          "name": "uid",
+          "type": "u32"
+        },
+        {
+          "name": "revision",
+          "type": "u32"
+        },
+        {
+          "name": "remote",
+          "type": "u8",
+          "count": 16
+        },
+        {
+          "name": "port",
+          "type": "u16"
+        },
+        {
+          "name": "protocol",
+          "type": "u8"
+        },
+        {
+          "name": "family",
+          "type": "u8"
+        },
+        {
+          "name": "action",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "hw_header",
+      "c_type": "struct hw_header",
+      "rust_name": "HwHeader",
+      "header": "HearthAV/core/bpf/include/wall.h",
+      "doc": "HearthWall private 128-byte packet sample header.",
+      "expected_size": 128,
+      "packed": false,
+      "fields": [
+        {
+          "name": "ts",
+          "type": "u64"
+        },
+        {
+          "name": "start",
+          "type": "u64"
+        },
+        {
+          "name": "cgroup",
+          "type": "u64"
+        },
+        {
+          "name": "cookie",
+          "type": "u64"
+        },
+        {
+          "name": "lineage",
+          "type": "u64"
+        },
+        {
+          "name": "exe",
+          "type": "file_key"
+        },
+        {
+          "name": "uid",
+          "type": "u32"
+        },
+        {
+          "name": "pid",
+          "type": "u32"
+        },
+        {
+          "name": "taint_flags",
+          "type": "u32"
+        },
+        {
+          "name": "zone_id",
+          "type": "u32"
+        },
+        {
+          "name": "remote",
+          "type": "u8",
+          "count": 16
+        },
+        {
+          "name": "local",
+          "type": "u8",
+          "count": 16
+        },
+        {
+          "name": "port",
+          "type": "u16"
+        },
+        {
+          "name": "local_port",
+          "type": "u16"
+        },
+        {
+          "name": "protocol",
+          "type": "u8"
+        },
+        {
+          "name": "ingress",
+          "type": "u8"
+        },
+        {
+          "name": "tcp_flags",
+          "type": "u8"
+        },
+        {
+          "name": "family",
+          "type": "u8"
+        },
+        {
+          "name": "seq",
+          "type": "u32"
+        },
+        {
+          "name": "payload_len",
+          "type": "u32"
+        },
+        {
+          "name": "captured",
+          "type": "u16"
+        },
+        {
+          "name": "version",
+          "type": "u16"
+        },
+        {
+          "name": "reserved",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "hw_addr",
+      "c_type": "struct hw_addr",
+      "rust_name": "HwAddr",
+      "header": "HearthAV/core/bpf/include/wall.h",
+      "doc": "Family-tagged IPv4/IPv6 peer address key for XDP maps.",
+      "expected_size": 20,
+      "packed": false,
+      "fields": [
+        {
+          "name": "family",
+          "type": "u8"
+        },
+        {
+          "name": "pad",
+          "type": "u8",
+          "count": 3
+        },
+        {
+          "name": "ip",
+          "type": "u8",
+          "count": 16
+        }
+      ]
+    },
+    {
+      "name": "hw_ban",
+      "c_type": "struct hw_ban",
+      "rust_name": "HwBan",
+      "header": "HearthAV/core/bpf/include/wall.h",
+      "doc": "Line-rate XDP quarantine expiration record.",
+      "expected_size": 16,
+      "packed": false,
+      "fields": [
+        {
+          "name": "expires_boot",
+          "type": "u64"
+        },
+        {
+          "name": "revision",
+          "type": "u32"
+        },
+        {
+          "name": "pad",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "hw_port_key",
+      "c_type": "struct hw_port_key",
+      "rust_name": "HwPortKey",
+      "header": "HearthAV/core/bpf/include/wall.h",
+      "doc": "Transport port and protocol lookup key for hw_open_ports.",
+      "expected_size": 4,
+      "packed": false,
+      "fields": [
+        {
+          "name": "port",
+          "type": "u16"
+        },
+        {
+          "name": "protocol",
+          "type": "u8"
+        },
+        {
+          "name": "pad",
+          "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "hw_mirage_cfg",
+      "c_type": "struct hw_mirage_cfg",
+      "rust_name": "HwMirageCfg",
+      "header": "HearthAV/core/bpf/include/wall.h",
+      "doc": "SipHash-2-4 stateless XDP Mirage configuration.",
+      "expected_size": 24,
+      "packed": false,
+      "fields": [
+        {
+          "name": "key0",
+          "type": "u64"
+        },
+        {
+          "name": "key1",
+          "type": "u64"
+        },
+        {
+          "name": "revision",
+          "type": "u32"
+        },
+        {
+          "name": "enabled",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "hw_mirage_peer",
+      "c_type": "struct hw_mirage_peer",
+      "rust_name": "HwMiragePeer",
+      "header": "HearthAV/core/bpf/include/wall.h",
+      "doc": "Per-peer budget and persona state for XDP Mirage responses.",
+      "expected_size": 32,
+      "packed": false,
+      "fields": [
+        {
+          "name": "expires_boot",
+          "type": "u64"
+        },
+        {
+          "name": "revision",
+          "type": "u32"
+        },
+        {
+          "name": "synack_sent",
+          "type": "u32"
+        },
+        {
+          "name": "zwp_sent",
+          "type": "u32"
+        },
+        {
+          "name": "window",
+          "type": "u16"
+        },
+        {
+          "name": "synack_max",
+          "type": "u8"
+        },
+        {
+          "name": "zwp_max",
+          "type": "u8"
+        },
+        {
+          "name": "persona_id",
+          "type": "u8"
+        },
+        {
+          "name": "ttl",
+          "type": "u8"
+        },
+        {
+          "name": "pad",
+          "type": "u8",
+          "count": 6
+        }
+      ]
+    },
+    {
+      "name": "hw_xdp_event",
+      "c_type": "struct hw_xdp_event",
+      "rust_name": "HwXdpEvent",
+      "header": "HearthAV/core/bpf/include/wall.h",
+      "doc": "Unsolicited XDP ingress event record (72-byte header + 128-byte payload).",
+      "expected_size": 200,
+      "packed": false,
+      "fields": [
+        {
+          "name": "ts",
+          "type": "u64"
+        },
+        {
+          "name": "remote",
+          "type": "u8",
+          "count": 16
+        },
+        {
+          "name": "local",
+          "type": "u8",
+          "count": 16
+        },
+        {
+          "name": "ifindex",
+          "type": "u32"
+        },
+        {
+          "name": "tcp_seq",
+          "type": "u32"
+        },
+        {
+          "name": "tcp_ack",
+          "type": "u32"
+        },
+        {
+          "name": "payload_len",
+          "type": "u32"
+        },
+        {
+          "name": "src_port",
+          "type": "u16"
+        },
+        {
+          "name": "dst_port",
+          "type": "u16"
+        },
+        {
+          "name": "wire_len",
+          "type": "u16"
+        },
+        {
+          "name": "captured",
+          "type": "u16"
+        },
+        {
+          "name": "xdp_flags",
+          "type": "u16"
+        },
+        {
+          "name": "version",
+          "type": "u16"
+        },
+        {
+          "name": "protocol",
+          "type": "u8"
+        },
+        {
+          "name": "family",
+          "type": "u8"
+        },
+        {
+          "name": "tcp_flags",
+          "type": "u8"
+        },
+        {
+          "name": "ipv6_ext_headers",
+          "type": "u8"
+        },
+        {
+          "name": "payload",
+          "type": "u8",
+          "count": 128
+        }
+      ]
+    },
+    {
+      "name": "hw_peer",
+      "c_type": "struct hw_peer",
+      "rust_name": "HwPeer",
+      "header": "HearthAV/core/bpf/include/wall.h",
+      "doc": "Socket-cookie and remote-endpoint flow table key.",
+      "expected_size": 32,
+      "packed": false,
+      "fields": [
+        {
+          "name": "cookie",
+          "type": "u64"
+        },
+        {
+          "name": "remote",
+          "type": "u8",
+          "count": 16
+        },
+        {
+          "name": "port",
+          "type": "u16"
+        },
+        {
+          "name": "protocol",
+          "type": "u8"
+        },
+        {
+          "name": "family",
+          "type": "u8"
+        },
+        {
+          "name": "reserved",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "hw_dir",
+      "c_type": "struct hw_dir",
+      "rust_name": "HwDir",
+      "header": "HearthAV/core/bpf/include/wall.h",
+      "doc": "Per-direction HearthWall flow counters.",
+      "expected_size": 32,
+      "packed": false,
+      "fields": [
+        {
+          "name": "packets",
+          "type": "u64"
+        },
+        {
+          "name": "bytes",
+          "type": "u64"
+        },
+        {
+          "name": "sampled_at",
+          "type": "u64"
+        },
+        {
+          "name": "reserved",
+          "type": "u32"
+        },
+        {
+          "name": "kind",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "hw_flow",
+      "c_type": "struct hw_flow",
+      "rust_name": "HwFlow",
+      "header": "HearthAV/core/bpf/include/wall.h",
+      "doc": "Bidirectional HearthWall per-peer flow state.",
+      "expected_size": 88,
+      "packed": false,
+      "fields": [
+        {
+          "name": "tx",
+          "type": "hw_dir"
+        },
+        {
+          "name": "rx",
+          "type": "hw_dir"
+        },
+        {
+          "name": "next_send",
+          "type": "u64"
+        },
+        {
+          "name": "owner_start",
+          "type": "u64"
+        },
+        {
+          "name": "revision",
+          "type": "u32"
+        },
+        {
+          "name": "uid",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "identity",
+      "c_type": "struct identity",
+      "rust_name": "GateIdentity",
+      "header": "HearthAV/confinement/lsm/gate.h",
+      "doc": "Pinned interpreter identity entry in struct policy.",
+      "expected_size": 80,
+      "packed": false,
+      "fields": [
+        {
+          "name": "ino",
+          "type": "u64"
+        },
+        {
+          "name": "dev",
+          "type": "u32"
+        },
+        {
+          "name": "name",
+          "type": "char",
+          "count": 64
+        }
+      ]
+    },
+    {
+      "name": "grant",
+      "c_type": "struct grant",
+      "rust_name": "GateGrant",
+      "header": "HearthAV/confinement/lsm/gate.h",
+      "doc": "Per-executable scope bitmask grant entry in struct policy.",
+      "expected_size": 16,
+      "packed": false,
+      "fields": [
+        {
+          "name": "ino",
+          "type": "u64"
+        },
+        {
+          "name": "dev",
+          "type": "u32"
+        },
+        {
+          "name": "rights",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "policy",
+      "c_type": "struct policy",
+      "rust_name": "GatePolicy",
+      "header": "HearthAV/confinement/lsm/gate.h",
+      "doc": "Unified gate file-policy record compiled with HEARTH_UNIFIED_GATE (INTERPRETERS=8).",
+      "expected_size": 1072,
+      "packed": false,
+      "fields": [
+        {
+          "name": "uid",
+          "type": "u32"
+        },
+        {
+          "name": "loader",
+          "type": "u32"
+        },
+        {
+          "name": "core",
+          "type": "u32"
+        },
+        {
+          "name": "home_len",
+          "type": "u32"
+        },
+        {
+          "name": "home",
+          "type": "char",
+          "count": 128
+        },
+        {
+          "name": "readers",
+          "type": "identity",
+          "count": 8
+        },
+        {
+          "name": "grants",
+          "type": "grant",
+          "count": 16
+        },
+        {
+          "name": "restorer",
+          "type": "grant"
+        },
+        {
+          "name": "home_ino",
+          "type": "u64"
+        },
+        {
+          "name": "home_dev",
+          "type": "u32"
+        },
+        {
+          "name": "home_reserved",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "sibling_task_rec",
+      "c_type": "struct sibling_task_rec",
+      "rust_name": "SiblingTaskRec",
+      "header": "HearthAV/core/bpf/sock_kill.bpf.c",
+      "doc": "Kernel task iterator record emitted by audit_task_starts.",
+      "expected_size": 16,
+      "packed": false,
+      "fields": [
+        {
+          "name": "start",
+          "type": "u64"
+        },
+        {
+          "name": "pid",
+          "type": "u32"
+        },
+        {
+          "name": "uid",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "hw_task_record",
+      "c_type": "struct hw_task_record",
+      "rust_name": "HwTaskRecord",
+      "header": "HearthAV/core/bpf/sock_kill.bpf.c",
+      "doc": "Kernel task iterator record emitted by hw_verify_task.",
+      "expected_size": 24,
+      "packed": false,
+      "fields": [
+        {
+          "name": "start",
+          "type": "u64"
+        },
+        {
+          "name": "cgroup",
+          "type": "u64"
+        },
+        {
+          "name": "uid",
+          "type": "u32"
+        },
+        {
+          "name": "pid",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "hw_neighbor",
+      "c_type": "struct hw_neighbor",
+      "rust_name": "HwNeighbor",
+      "header": "HearthAV/core/bpf/wall_xdp.bpf.c",
+      "doc": "Pinned neighbor table lookup key for XDP ingress verification.",
+      "expected_size": 24,
+      "packed": false,
+      "fields": [
+        {
+          "name": "ifindex",
+          "type": "u32"
+        },
+        {
+          "name": "family",
+          "type": "u32"
+        },
+        {
+          "name": "ip",
+          "type": "u8",
+          "count": 16
+        }
+      ]
+    },
+    {
+      "name": "hw_link_addr",
+      "c_type": "struct hw_link_addr",
+      "rust_name": "HwLinkAddr",
+      "header": "HearthAV/core/bpf/wall_xdp.bpf.c",
+      "doc": "Pinned Ethernet MAC address value in hw_neighbors.",
+      "expected_size": 8,
+      "packed": false,
+      "fields": [
+        {
+          "name": "bytes",
+          "type": "u8",
+          "count": 6
+        },
+        {
+          "name": "pad",
+          "type": "u16"
+        }
+      ]
+    }
+  ],
+  "registered_bpf_hooks": [
+    "HearthAV/core/bpf/gate.bpf.c:?lsm/move_mount",
+    "HearthAV/core/bpf/gate.bpf.c:lsm/bprm_check_security",
+    "HearthAV/core/bpf/gate.bpf.c:lsm/file_mprotect",
+    "HearthAV/core/bpf/gate.bpf.c:lsm/file_open",
+    "HearthAV/core/bpf/gate.bpf.c:lsm/file_truncate",
+    "HearthAV/core/bpf/gate.bpf.c:lsm/mmap_file",
+    "HearthAV/core/bpf/gate.bpf.c:lsm/path_link",
+    "HearthAV/core/bpf/gate.bpf.c:lsm/path_rename",
+    "HearthAV/core/bpf/gate.bpf.c:lsm/path_rmdir",
+    "HearthAV/core/bpf/gate.bpf.c:lsm/path_truncate",
+    "HearthAV/core/bpf/gate.bpf.c:lsm/path_unlink",
+    "HearthAV/core/bpf/gate.bpf.c:lsm/ptrace_access_check",
+    "HearthAV/core/bpf/gate.bpf.c:lsm/sb_mount",
+    "HearthAV/core/bpf/net_cgroup_fallback.bpf.c:cgroup/connect4",
+    "HearthAV/core/bpf/net_cgroup_fallback.bpf.c:cgroup/connect6",
+    "HearthAV/core/bpf/net_cgroup_fallback.bpf.c:cgroup/getpeername4",
+    "HearthAV/core/bpf/net_cgroup_fallback.bpf.c:cgroup/getpeername6",
+    "HearthAV/core/bpf/net_cgroup_fallback.bpf.c:cgroup/recvmsg4",
+    "HearthAV/core/bpf/net_cgroup_fallback.bpf.c:cgroup/recvmsg6",
+    "HearthAV/core/bpf/net_cgroup_fallback.bpf.c:cgroup/sendmsg4",
+    "HearthAV/core/bpf/net_cgroup_fallback.bpf.c:cgroup/sendmsg6",
+    "HearthAV/core/bpf/net_lsm.bpf.c:lsm/socket_bind",
+    "HearthAV/core/bpf/net_lsm.bpf.c:lsm/socket_connect",
+    "HearthAV/core/bpf/net_lsm.bpf.c:lsm/socket_sendmsg",
+    "HearthAV/core/bpf/self.bpf.c:lsm/bpf",
+    "HearthAV/core/bpf/self.bpf.c:lsm/bpf_map",
+    "HearthAV/core/bpf/self.bpf.c:lsm/file_open",
+    "HearthAV/core/bpf/self.bpf.c:lsm/file_truncate",
+    "HearthAV/core/bpf/self.bpf.c:lsm/inode_create",
+    "HearthAV/core/bpf/self.bpf.c:lsm/inode_mkdir",
+    "HearthAV/core/bpf/self.bpf.c:lsm/inode_mknod",
+    "HearthAV/core/bpf/self.bpf.c:lsm/inode_removexattr",
+    "HearthAV/core/bpf/self.bpf.c:lsm/inode_setattr",
+    "HearthAV/core/bpf/self.bpf.c:lsm/inode_setxattr",
+    "HearthAV/core/bpf/self.bpf.c:lsm/inode_symlink",
+    "HearthAV/core/bpf/self.bpf.c:lsm/path_link",
+    "HearthAV/core/bpf/self.bpf.c:lsm/path_rename",
+    "HearthAV/core/bpf/self.bpf.c:lsm/path_rmdir",
+    "HearthAV/core/bpf/self.bpf.c:lsm/path_truncate",
+    "HearthAV/core/bpf/self.bpf.c:lsm/path_unlink",
+    "HearthAV/core/bpf/self.bpf.c:lsm/ptrace_access_check",
+    "HearthAV/core/bpf/self.bpf.c:lsm/task_kill",
+    "HearthAV/core/bpf/sensor.bpf.c:fentry/kernel_clone",
+    "HearthAV/core/bpf/sensor.bpf.c:fentry/security_file_open",
+    "HearthAV/core/bpf/sensor.bpf.c:fentry/security_file_truncate",
+    "HearthAV/core/bpf/sensor.bpf.c:fentry/security_inode_rename",
+    "HearthAV/core/bpf/sensor.bpf.c:fentry/security_inode_setattr",
+    "HearthAV/core/bpf/sensor.bpf.c:fentry/security_inode_unlink",
+    "HearthAV/core/bpf/sensor.bpf.c:fentry/security_path_rename",
+    "HearthAV/core/bpf/sensor.bpf.c:fentry/security_path_truncate",
+    "HearthAV/core/bpf/sensor.bpf.c:fentry/security_path_unlink",
+    "HearthAV/core/bpf/sensor.bpf.c:fentry/security_socket_connect",
+    "HearthAV/core/bpf/sensor.bpf.c:fentry/security_socket_sendmsg",
+    "HearthAV/core/bpf/sensor.bpf.c:tp_btf/sched_process_exec",
+    "HearthAV/core/bpf/sensor.bpf.c:tp_btf/sched_process_exit",
+    "HearthAV/core/bpf/sensor.bpf.c:tp_btf/sched_process_fork",
+    "HearthAV/core/bpf/sensor.bpf.c:tp_btf/sys_enter",
+    "HearthAV/core/bpf/sock_kill.bpf.c:iter/bpf_prog",
+    "HearthAV/core/bpf/sock_kill.bpf.c:iter/task",
+    "HearthAV/core/bpf/sock_kill.bpf.c:iter/tcp",
+    "HearthAV/core/bpf/sock_kill.bpf.c:iter/udp",
+    "HearthAV/core/bpf/wall_identity.bpf.c:lsm/file_mprotect",
+    "HearthAV/core/bpf/wall_identity.bpf.c:lsm/file_receive",
+    "HearthAV/core/bpf/wall_identity.bpf.c:lsm/mmap_file",
+    "HearthAV/core/bpf/wall_identity.bpf.c:lsm/socket_connect",
+    "HearthAV/core/bpf/wall_identity.bpf.c:lsm/socket_create",
+    "HearthAV/core/bpf/wall_identity.bpf.c:lsm/socket_sendmsg",
+    "HearthAV/core/bpf/wall_identity.bpf.c:lsm/task_fix_setuid",
+    "HearthAV/core/bpf/wall_packets.bpf.c:cgroup_skb/egress",
+    "HearthAV/core/bpf/wall_packets.bpf.c:cgroup_skb/ingress",
+    "HearthAV/core/bpf/wall_packets.bpf.c:sockops",
+    "HearthAV/core/bpf/wall_xdp.bpf.c:xdp"
+  ]
+}

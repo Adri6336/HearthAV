@@ -1,0 +1,9 @@
+E2E_R2_BPF_SHA256 rc= 1 err= ERROR: Frozen legacy BPF file confinement/lsm/gate.bpf.c content modified (sha256 28b932d1d937 != e5f537510a2b)
+E2E_R2_C_DRIFT_GEN_DOCS rc= 1 err= ERROR: C11 ABI compilation failed:
+
+In file included from /tmp/rt_r2/HearthAV/contracts/generated/abi_check.c:8:
+/tmp/rt_r2/HearthAV/contracts/generated/../../native/hearthshell/hs_confinement.h:137:1: error: static asse
+E2E_R2_CACHE_BOMB_100K rc= 1 has_traceback= False
+E2E_R2_SHIP_BOMB_100K rc= 1 err= ERROR: Shipping manifest JSON nesting depth exceeds 32 has_traceback= False
+E2E_R2_BPF_SUBDIR rc= 0 out= contracts OK: bpf_structs=30 native_structs=17 py_bindings=15 active_core=32/32 overall=32/38 c_verified=True err= 
+E2E_R2_FOR_CALL_ONLY errs= []

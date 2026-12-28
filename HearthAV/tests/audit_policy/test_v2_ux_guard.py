@@ -859,7 +859,7 @@ class TestV2065GenDocsAstCtypesDetection(unittest.TestCase):
 
         self.assertFalse(mods["hearthprobe_acg"]["uses_ctypes"])
         self.assertFalse(mods["hearthshell_translate"]["uses_ctypes"])
-        for real_ffi in ("hi_bindings", "managed", "notify", "portable", "recovery", "script_guest", "vault"):
+        for real_ffi in ("hi_bindings", "managed", "notify", "recovery", "script_guest", "setup_stage", "vault"):
             self.assertTrue(mods[real_ffi]["uses_ctypes"], f"Missed real ctypes FFI module: {real_ffi}")
 
 

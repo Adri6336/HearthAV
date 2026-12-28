@@ -50,6 +50,8 @@ DEFAULT_PACK_ROOTS: tuple[str, ...] = (
     "research/hearthmesh_v2",
     "research/luna_tui_installer_v1",
     "research/installer_durability_v1",
+    "research/auditing-methods",
+    "research/hearthscale_v1",
 )
 
 _EXCLUDED_DIR_NAMES = frozenset({

@@ -28,30 +28,44 @@ Always consult sources in this strict order of authority:
 
 ## 2. Auto-Documentation & Drift-Prevention System
 
-HearthAV uses a **zero-dependency, offline Python `stdlib` generator** ([HearthAV/tools/gen_docs.py](HearthAV/tools/gen_docs.py)) driven by the ownership manifest ([HearthAV/docs/subsystems.json](HearthAV/docs/subsystems.json)). It parses code statically (Python `ast`, `Cargo.toml`, C/eBPF headers, systemd INI, Polkit XML, AppArmor profiles) and **never imports or executes AV runtime modules**.
+HearthAV uses a **zero-dependency, offline Python `stdlib` generator** ([HearthAV/tools/gen_docs.py](HearthAV/tools/gen_docs.py)) driven by decentralized per-unit manifests under `HearthAV/docs/subsystems/*.json` plus [_governance.json](HearthAV/docs/subsystems/_governance.json), compiled deterministically into [HearthAV/docs/subsystems.json](HearthAV/docs/subsystems.json). It parses code statically (Python `ast`, `Cargo.toml`, C/eBPF headers, systemd INI, Polkit XML, AppArmor profiles) with a content-SHA-256 `O_NOFOLLOW` incremental cache and **never imports or executes AV runtime modules**.
+
+### HearthScale v1 Operating Model (12-Unit DAG, Contracts, CLI & ADRs)
+
+- **12-Unit 4-Stratum Acyclic DAG ([ADR-0001](HearthAV/docs/adr/0001-hearthscale-12-unit-4-stratum-dag.md)):** Subsystems sit on strata `0–3` with strictly downward-only edges (`max_SCC == 1`, `0` upward edges, `PC_sub <= 37.50%`).
+- **Auto-Derived Shipping Closure ([ADR-0003](HearthAV/docs/adr/0003-decentralized-manifests-and-abi-contracts.md)):** Register a new Python module once in `HearthAV/docs/subsystems/<id>.json`; `gen_docs.py` derives [shipping_manifest.json](HearthAV/src/audit_policy/shipping_manifest.json) (5 editions + `worker_preloads`, SHA-256 self-checked), while [guard.py](HearthAV/src/audit_policy/guard.py) reads it via stdlib `json` + `O_NOFOLLOW` with zero local imports.
+- **Single-Source Wire/FFI Contracts:** LP64 specs in `HearthAV/contracts/*.json` compile and check via [hearth_contracts.py](HearthAV/tools/hearth_contracts.py) (`--check`).
+- **Closed-Loop Governance CLI ([hearthscale.py](HearthAV/tools/hearthscale.py)):**
+  - `route --files ...` / `--diff <rev>` — CIRS Tier `0–3` change-impact routing
+  - `sentinel --files ...` — **strictly advisory** (always exit `0`) temporal-coupling & Regime-3 parity warnings
+  - `context <targets...>` — task-scoped context pack (`>= 30x` compression vs Py+Rust, `100%` direct contract coverage)
+  - `thermostat` — `Churn * CogC * (1 + BlastShare)` hotspots, cap-drain counts, static-untested/orphan queues & refactor ratio
+  - `rc-compile`, `hygiene` (read-only merged-branch audit), `audit`, and `backtest`
+- **Consolidation Cadence (`3:1`):** Balance every three feature milestones with one consolidation cycle draining legacy caps, static-untested/orphan queues, and open divergences tracked by `thermostat` and `rc-compile`.
+- **Mandatory ADR Triggers ([ADR Index](HearthAV/docs/adr/README.md)):** Write a numbered ADR before merging any CIRS Tier 3 change, `>= 3`-subsystem change, privilege-boundary edit, new dual-language/ABI contract, or budget exception ([ADR-0002](HearthAV/docs/adr/0002-polyglot-three-regime-parity-and-tcb-freeze.md) covers three-regime parity, TCB freeze, and legacy BPF sunset).
 
 ### Required Workflow After Code Changes
 
 Whenever you add, rename, delete, or modify a Python module, Rust crate/binary, C/eBPF file or `_Static_assert`, systemd unit, Polkit policy, AppArmor profile, CLI subcommand, or preference key:
 
-1. **Classify new components:** Register any new non-test Python module, Rust crate/binary, root C/H file, or systemd unit under its owning subsystem in [HearthAV/docs/subsystems.json](HearthAV/docs/subsystems.json). Unclassified files fail verification.
-2. **Regenerate ledgers:**
+1. **Classify new components:** Register any new non-test Python module, Rust crate/binary, root C/H file, or systemd unit once under its owning unit file in `HearthAV/docs/subsystems/<id>.json` (governance budgets and parity regimes live in [_governance.json](HearthAV/docs/subsystems/_governance.json)). Unclassified files fail verification.
+2. **Regenerate ledgers (also compiles `subsystems.json` and `shipping_manifest.json`):**
    ```sh
    python3 HearthAV/tools/gen_docs.py
    ```
-3. **Verify zero drift, zero unclassified files, and zero broken links:**
+3. **Verify zero drift, zero unclassified files, ABI contract parity, and zero broken links:**
    ```sh
-   python3 HearthAV/tools/gen_docs.py --check
+   python3 HearthAV/tools/gen_docs.py --check && python3 HearthAV/tools/hearth_contracts.py --check
    ```
 
-This `--check` gate is automatically enforced by [HearthAV/packaging/check-source.py](HearthAV/packaging/check-source.py) and [HearthAV/tests/docs/test_doc_generation.py](HearthAV/tests/docs/test_doc_generation.py). Never edit files inside `HearthAV/docs/generated/` by hand.
+This `--check` gate (along with `hearth_contracts.py --check --verify-c`, `hearthscale.py audit`, and `hearthscale.py rc-compile`) is automatically enforced by [HearthAV/packaging/check-source.py](HearthAV/packaging/check-source.py) and [HearthAV/tests/docs/test_doc_generation.py](HearthAV/tests/docs/test_doc_generation.py). Never edit files inside `HearthAV/docs/generated/`, `HearthAV/docs/subsystems.json`, or `HearthAV/src/audit_policy/shipping_manifest.json` by hand.
 
 ### Reviewing a Python change
 
 1. Find the source in [Python dependencies](HearthAV/docs/generated/PYTHON_DEPENDENCIES.md). Follow the caller links to the first reference in each file. For all sites, use `python_sources` in [the graph](HearthAV/docs/generated/codebase_graph.json). Import sites include their line number and context. The root-only summary includes type-only imports, deferred imports and build scripts for historical comparisons.
 2. Follow a decision through its effects and recovery. The [automatic quarantine walkthrough](HearthAV/docs/generated/PYTHON_DEPENDENCIES.md#automatic-download-quarantine-and-restore) links to both the implementation and the tests. Update `audit_flows` in the manifest when a reviewed symbol changes. Test links aid discovery. Check the assertions and run the relevant tests.
 3. Check the [shipment table](HearthAV/docs/generated/SUBSYSTEM_MAP.md#python-payloads-and-service-entrypoints) for affected editions and service entrypoints. Keep the package inventories explicit. The gate checks local dependencies per edition, and `test_doc_shipments.py` compares inventories against staged files.
-4. Resolve dependency violations at their source. The gate rejects module-level cycles, runtime imports of build or test code and broken isolation of guard, scan preflight, scanner or notification relay. It compares individual imports on cycles involving deferred code with `reviewed_cyclic_imports` in [subsystems.json](HearthAV/docs/subsystems.json). Remove stale entries when breaking cycles. Review any new cyclic edge explicitly.
+4. Resolve dependency violations at their source. The gate rejects module-level cycles, upward stratum edges, runtime imports of build or test code, and broken isolation of guard, scan preflight, scanner or notification relay. It compares individual imports on cycles involving deferred code with `reviewed_cyclic_imports` in [_governance.json](HearthAV/docs/subsystems/_governance.json) (compiled into [subsystems.json](HearthAV/docs/subsystems.json)). Remove stale entries when breaking cycles. Review any new cyclic edge explicitly.
 
 The static graph recognizes local imports, selected literal script launches and reviewed test associations. Register extensionless Python launchers under `py_entrypoints` and use `python_test_links` for tests with dynamically constructed targets. Verify dynamic behavior with isolated imports and workflow tests.
 
@@ -99,14 +113,14 @@ Every contribution to HearthAV is governed by four binding pillars.
    - [voices.py](HearthAV/src/desktop_ui/voices.py) must never become a scanner dependency.
    - GTK frontends (`desktop.py`, `setup_ui.py`, `offline_ui.py`) must keep heavy I/O and scanning off the main GTK event loop.
 3. **Keep Production `HearthAV/` Decoupled from `research*/`**
-   - Do not introduce runtime imports or file dependencies from `HearthAV/` into `research*/`. Graduate R&D components cleanly into `HearthAV/` with unit tests; any intentional verification-only reference must be explicitly allowlisted in [subsystems.json](HearthAV/docs/subsystems.json).
+   - Do not introduce runtime imports or file dependencies from `HearthAV/` into `research*/`. Graduate R&D components cleanly into `HearthAV/` with unit tests; any intentional verification-only reference must be explicitly allowlisted in [_governance.json](HearthAV/docs/subsystems/_governance.json) (compiled into [subsystems.json](HearthAV/docs/subsystems.json)).
 4. **Opt-In, Reversible Containment**
    - Automatic quarantine, process pausing, clipboard inspection, active healing (`immune_heal`), and live firewall changes (`hearth-ctl ... --confirm 30s`) must never activate silently on missing/invalid config and must provide a safe rollback or undo path.
 
 ### C. Effective Development (Verification & Anti-Sprawl Discipline)
 
 1. **Zero-Sprawl Onboarding Rule**
-   - Every new module/crate/unit must have a single owning subsystem in [subsystems.json](HearthAV/docs/subsystems.json), a concise top-level docstring (`"""..."""` or `//!`), and paired unit tests.
+   - Every new module/crate/unit must have a single owning subsystem in `HearthAV/docs/subsystems/<id>.json`, a concise top-level docstring (`"""..."""` or `//!`), and paired unit tests.
 2. **Adversarial & Regression Testing**
    - Every feature or bugfix must add offline, deterministic tests covering both normal paths and hostile edge cases (symlink races, oversized inputs, malformed IPC/JSON, missing permissions, non-UTF8 filenames).
 3. **Honest Technical Claims**
@@ -154,7 +168,7 @@ Place every source and test file in its specialized domain directory under `Hear
 
 ### B. Automated Modularity & Size Ratchet Budgets
 
-[gen_docs.py](HearthAV/tools/gen_docs.py) (`--check`) automatically enforces the `size_budgets` block in [subsystems.json](HearthAV/docs/subsystems.json):
+[gen_docs.py](HearthAV/tools/gen_docs.py) (`--check`) automatically enforces the `size_budgets` and `architecture_budgets` blocks in [_governance.json](HearthAV/docs/subsystems/_governance.json) (compiled into [subsystems.json](HearthAV/docs/subsystems.json)):
 
 - **Python runtime modules:** Hard ceiling `<= 2,000` LOC (preferred target `300–1,200` LOC). Do not add new `legacy_py_module_caps` entries; split cohesive concerns before a file crosses the limit.
 - **Python functions & methods:** Hard ceiling `< 300` LOC (preferred target `< 100` LOC). Decompose long dispatchers, state machines, or multi-stage pipelines into named phase helpers. Existing entries in `legacy_py_function_caps` are a strict **one-way ratchet**: they may never grow, must have their cap lowered whenever shrunk, and must be removed once refactored below `300` LOC.
@@ -180,14 +194,13 @@ Structure every subsystem as a strict downward-only directed acyclic graph (DAG)
 
 ### D. Flat-Shipping & Confinement Registration Checklist
 
-Whenever you add or split a Python runtime module, register it in **all** applicable inventories in the same commit:
+Whenever you add or split a Python runtime module, register it once in its owning manifest and let `gen_docs.py` derive the 5-edition closure automatically:
 
-1. **Subsystem ownership:** Add the module to its single owning subsystem in [HearthAV/docs/subsystems.json](HearthAV/docs/subsystems.json).
-2. **Desktop & portable shipping:** Add to `SOURCES` (or `SHELL_MODULES` / `IMMUNE_MODULES`) in [HearthAV/src/audit_policy/guard.py](HearthAV/src/audit_policy/guard.py).
-3. **HearthShell Phase-2 worker preloading:** Any module imported by HearthShell MUST be listed in `SHELL_MODULES` in `guard.py` **and** pre-imported in [hearthshell_sandbox_worker.py](HearthAV/src/hearthshell/hearthshell_sandbox_worker.py) *before* Phase-2 Landlock + seccomp lockdown (the confined worker cannot open new `.py` files after lockdown).
-4. **Offline & Rescue editions:** Add scanner/recovery modules to `RUNTIME` in [HearthAV/src/offline_rescue/recovery.py](HearthAV/src/offline_rescue/recovery.py).
-5. **Installer bundle:** Add setup modules to `desktop_sources()` in [HearthAV/packaging/build-setup.py](HearthAV/packaging/build-setup.py) and update [HearthAV/tests/setup/test_source_bundle.py](HearthAV/tests/setup/test_source_bundle.py) when appropriate.
-6. **Verify closure:** Run `python3 HearthAV/tools/gen_docs.py && python3 HearthAV/tools/gen_docs.py --check` and `python3 -B -m unittest discover -s HearthAV/tests/docs -p 'test_*.py'`.
+1. **Subsystem ownership (single source of truth):** Add the module to its owning unit file under `HearthAV/docs/subsystems/<id>.json`.
+2. **Auto-derived shipping & integrity inventories:** `python3 HearthAV/tools/gen_docs.py` deterministically compiles [subsystems.json](HearthAV/docs/subsystems.json) and derives [shipping_manifest.json](HearthAV/src/audit_policy/shipping_manifest.json) (desktop, portable, setup, offline, rescue, and `worker_preloads`, SHA-256 self-checked), which [guard.py](HearthAV/src/audit_policy/guard.py) and [recovery.py](HearthAV/src/offline_rescue/recovery.py) load with `O_NOFOLLOW` and zero local Python imports.
+3. **HearthShell Phase-2 worker preloading:** Any module imported by HearthShell must be pre-imported in [hearthshell_sandbox_worker.py](HearthAV/src/hearthshell/hearthshell_sandbox_worker.py) *before* Phase-2 Landlock + seccomp lockdown; `gen_docs.py --check` verifies the preload closure automatically.
+4. **Cross-language wire/FFI contracts & governance CLI:** If touching C/Rust/Python wire structs or IPC schemas, update `HearthAV/contracts/*.json` and verify with `python3 HearthAV/tools/hearth_contracts.py --check --verify-c`; use `hearthscale.py` (`route`, `sentinel`, `context`, `thermostat`, `audit`, `rc-compile`) during review.
+5. **Verify closure:** Run `python3 HearthAV/tools/gen_docs.py && python3 HearthAV/tools/gen_docs.py --check` and `python3 -B -m unittest discover -s HearthAV/tests/docs -p 'test_*.py'`.
 
 ### E. Idiomatic Python, Rust & C11 Best Practices
 
@@ -230,8 +243,8 @@ python3 HearthAV/packaging/check-source.py
 ```
 
 ### Pre-Commit Sign-Off
-- [ ] All new files/crates/units classified in [HearthAV/docs/subsystems.json](HearthAV/docs/subsystems.json) and registered in shipping/confinement inventories (`guard.py`, `recovery.py`, `build-setup.py`, `hearthshell_sandbox_worker.py`)
-- [ ] `python3 HearthAV/tools/gen_docs.py --check` exits `0` (0 drift, 0 cycles, modularity budgets green, `0 broken` links)
+- [ ] All new files/crates/units registered once in `HearthAV/docs/subsystems/<id>.json` (`gen_docs.py` auto-derives `subsystems.json` and `shipping_manifest.json` with 5-edition parity and `worker_preloads`)
+- [ ] `python3 HearthAV/tools/gen_docs.py --check`, `hearth_contracts.py --check`, and `hearthscale.py audit` exit `0` (0 drift, 0 cycles, modularity budgets green, `0 broken` links)
 - [ ] New or modified security boundaries reflected in [TRUST_BOUNDARIES.md](HearthAV/docs/generated/TRUST_BOUNDARIES.md) / [ABI_IPC_BPF_LEDGER.md](HearthAV/docs/generated/ABI_IPC_BPF_LEDGER.md)
 - [ ] Relevant unit/adversarial tests added and passing
 - [ ] No unintended edits to signed release artifacts or `research*/` trees

@@ -1,0 +1,53 @@
+{
+  "c_files": [],
+  "id": "unified_core_bpf",
+  "name": "Unified Rust & eBPF Defense Core",
+  "privilege": "privileged-kernel",
+  "purpose": "Unified Rust daemon (hearthd), eBPF LSM/sensor/network programs, netlink firewall control, DNS/feed/policy/fusion/containment crates, and hearth-ctl admin CLI.",
+  "py_modules": [
+    "core",
+    "correlation",
+    "firewall_adaptive",
+    "managed"
+  ],
+  "rust_bins": [
+    "hearth-ctl",
+    "hearth-feedd",
+    "hearth-recovery",
+    "hearthd"
+  ],
+  "rust_crates": [
+    "hearth-abi",
+    "hearth-bpf",
+    "hearth-contain",
+    "hearth-dns",
+    "hearth-feed",
+    "hearth-fusion",
+    "hearth-ipc",
+    "hearth-ledger",
+    "hearth-netlink",
+    "hearth-policy",
+    "hearth-trust",
+    "hearth-wall"
+  ],
+  "stratum": 1,
+  "subdirs": [
+    "core/bpf",
+    "core/system",
+    "core/tests"
+  ],
+  "systemd_units": [
+    "core/system/hearth-agent.slice",
+    "core/system/hearth-feedd.service",
+    "core/system/hearth-feedd.timer",
+    "core/system/hearth-gate.service",
+    "core/system/hearth-journal.socket",
+    "core/system/hearth-journal@.service",
+    "core/system/hearth-online@.service",
+    "core/system/hearth-recovery.service",
+    "core/system/hearthd.service",
+    "system/hearth-managed-early.service",
+    "system/hearth-managed-recovery.target",
+    "system/hearth-managed.service"
+  ]
+}

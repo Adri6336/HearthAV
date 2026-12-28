@@ -1,0 +1,27 @@
+E2E_CLEAN_GEN_DOCS rc= 1 out=  err= DRIFT: HearthAV/docs/generated/ARCHITECTURE_INDEX.md is out of date. Run `python3 HearthAV/tools/gen_docs.py`.
+DRIFT: HearthAV/docs/generated/codebase_graph.json is out of date. Ru
+E2E_LEGACY_BPF_REWRITE rc= 1 out=  err= DRIFT: HearthAV/docs/generated/ARCHITECTURE_INDEX.md is out of date. Run `python3 HearthAV/tools/gen_docs.py`.
+DRIFT: HearthAV/docs/generated/ABI_IPC_BPF_LEDGER.md is out of date. Run `python3 HearthAV/tools/gen_docs.py`.
+DRIFT: HearthAV/do
+E2E_C_DRIFT_GEN_DOCS rc= 1 out=  err= DRIFT: HearthAV/docs/generated/ARCHITECTURE_INDEX.md is out of date. Run `python3 HearthAV/tools/gen_docs.py`.
+DRIFT: HearthAV/docs/generated/codebase_graph.json is out of date. Ru
+E2E_C_DRIFT_VERIFY_C rc= 1 err= CONTRACT ERROR: C11 ABI compilation failed:
+
+In file included from /tmp/rt_repo/HearthAV/contracts/generated/abi_check.c:8:
+/tmp/rt_repo/HearthAV/contracts/generated/../../native/hearthshell/hs_confinement.h:137:1: error
+E2E_CACHE_BOMB_100K rc= 1 out=  err= Traceback (most recent call last):
+  File "/tmp/rt_repo/HearthAV/tools/gen_docs.py", line 328, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/tmp/rt_repo/HearthAV/tools/gen_docs.py", line 228, in main
+    
+E2E_CACHE_MTIME_TAMPER rc= 1 out=  err= DRIFT: HearthAV/docs/generated/ARCHITECTURE_INDEX.md is out of date. Run `python3 HearthAV/tools/gen_docs.py`.
+DRIFT: HearthAV/docs/generated/SUBSYSTEM_MAP.md is out of date. Run `python3 HearthAV/tools/gen_docs.py`.
+DRI
+E2E_SHIP_TAMPER rc= 1 err= ERROR: Shipping manifest SHA-256 mismatch: expected 6ace432c028f89c688763fb71a6d53c721ec0d34b9d50e9260b15a1968a973ee, computed f161c1ed1fbe64a9bfa85f8e470e8d45cd87be7844f1865a84a4d4ce84996cfd
+E2E_SHIP_BOMB_100K rc= 1 err= Traceback (most recent call last):
+  File "/tmp/rt_repo/HearthAV/tools/gen_docs.py", line 328, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/tmp/rt_repo/HearthAV/tools/gen_docs.py", line 246, in main
+    

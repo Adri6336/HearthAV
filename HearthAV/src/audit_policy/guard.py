@@ -47,20 +47,48 @@ CORE_ROLES = {"sensor": ("sensor", "all", "Kernel event stream connected"),
 USER_UID_MIN = 1000
 USER_UID_MAX = 65533
 CORE_UID = re.compile(r"(?:[1-9]\d{3}|[1-5]\d{4}|6[0-4]\d{3}|65[0-4]\d{2}|655[0-2]\d|6553[0-3])", re.ASCII)
-SOURCES = {f"{LIB}/{name}": name for name in (
-    "guard.py", "notify.py", "hearthav", "decisions.py", "audit_records.py", "audit.py",
-    "audit_mcp.py", "authority_gate.py", "ssh_sk_migrate.py", "alert_rules.py", "events.py", "behavior.py", "hearth_mesh_rules.py", "hearth_mesh_bridge.py", "hearth_mesh.py", "mem_inspector_rules.py", "mem_inspector.py", "proc_inspect_rules.py", "proc_inspect_vocab.py", "proc_inspect.py", "monitor.py", "scanner.py",
-    "scan_files.py", "scan_preflight.py", "vault.py", "self_identity.py",
-    "inspection.py", "investigation.py", "browser.py", "preservation.py",
-    "desktop_appearance.py", "desktop_authority.py", "desktop_choices.py", "desktop_themes.py",
-    "desktop_status.py", "desktop_widgets.py", "desktop_review.py", "desktop_network.py", "desktop_processes.py", "desktop_settings.py", "desktop.py", "alloy.py", "voices.py", "offline_ui.py", "offline_report.py", "ledger.py", "adaptive.py", "preferences_store.py", "preferences.py", "response.py", "resume.py", "mountpolicy.py",
-    "script_guest.py", "core_alerts.py", "correlation.py", "firewall_adaptive.py", "intake_policy.py", "intake.py", "web_reputation.py",
-    "managed.py", "generation.py", "deception_evidence.py", "deception_decoys.py", "deception_attribution.py", "deception.py", "trap_alerts.py", "hearthprobe.py",
-    "hearthprobe_container_common.py", "hearthprobe_archive_formats.py", "hearthprobe_polyglot.py", "hearthprobe_containers.py",
-    "hearthprobe_deobf_codecs.py", "hearthprobe_deobfuscate.py",
-    "hearthprobe_acg_rules.py", "hearthprobe_acg.py",
-    "hearthprobe_binary_defs.py", "hearthprobe_binary_cpu.py", "hearthprobe_binary_elf.py", "hearthprobe_binary_bytecode.py", "hearthprobe_binary.py",
-    "hearthprobe_ml.py", "hearthprobe_explain.py", "hearthprobe_deep.py", "hearthprobe_deep_rules.py", "hearthprobe_deep_stream.py", "tpm2_lsk.py", "rescue_power_therm.py")}
+_HERE = Path(__file__).resolve().parent
+_APP_ROOT = _HERE.parents[1] if _HERE.parent.name == "src" and (_HERE.parents[1] / "hearthav").is_file() else _HERE
+_MAX_SHIPPING_MANIFEST_BYTES = 262144
+
+
+def _load_shipping_manifest(search_paths=None):
+    """Load and SHA-256-verify shipping_manifest.json via O_NOFOLLOW and bounded read."""
+    for path in (search_paths if search_paths is not None else (
+        Path(__file__).with_name("shipping_manifest.json"), _APP_ROOT / "src" / "audit_policy" / "shipping_manifest.json")):
+        if not os.path.lexists(path): continue
+        fd = os.open(str(path), os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode) or not 0 < st.st_size <= _MAX_SHIPPING_MANIFEST_BYTES:
+                raise ValueError(f"Invalid shipping manifest file: {path}")
+            buf = bytearray()
+            while (chunk := os.read(fd, _MAX_SHIPPING_MANIFEST_BYTES - len(buf) + 1)):
+                buf.extend(chunk)
+                if len(buf) > _MAX_SHIPPING_MANIFEST_BYTES: raise ValueError(f"Shipping manifest too large: {path}")
+        finally: os.close(fd)
+        depth, in_s, esc = 0, False, False
+        for b in buf:
+            if in_s: in_s, esc = (False if b == 34 and not esc else True), (b == 92 and not esc)
+            elif b == 34: in_s = True
+            elif b in (91, 123):
+                depth += 1
+                if depth > 32: raise ValueError("Shipping manifest JSON depth exceeded")
+            elif b in (93, 125) and depth > 0: depth -= 1
+        try: data = json.loads(buf.decode("utf-8"), parse_constant=lambda t: (_ for _ in ()).throw(ValueError(t)))
+        except (UnicodeDecodeError, ValueError, RecursionError) as exc: raise ValueError(f"Invalid shipping manifest JSON: {exc}") from exc
+        expected = data.get("sha256") if isinstance(data, dict) else None
+        if not isinstance(expected, str) or len(expected) != 64: raise ValueError("Shipping manifest missing valid sha256")
+        payload = {k: v for k, v in data.items() if k != "sha256"}
+        digest = hashlib.sha256(json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")).hexdigest()
+        if digest != expected: raise ValueError("Shipping manifest SHA-256 integrity mismatch")
+        return data
+    raise ValueError("Missing shipping_manifest.json")
+
+
+_SHIPPING_MANIFEST = _load_shipping_manifest()
+SOURCES = {f"{LIB}/{name}": name for name in _SHIPPING_MANIFEST["desktop_py"]}
+SOURCES[f"{LIB}/shipping_manifest.json"] = "shipping_manifest.json"
 SOURCES[LIB+"/hearth-engine"] = "prebuilt/hearth-engine"
 SOURCES[LIB+"/hearth-shield"] = "prebuilt/hearth-shield"
 SOURCES[LIB+"/alloy.svg"] = "system/alloy.svg"
@@ -84,8 +112,6 @@ LSM_FLAG = "hearth-lsm.enabled"
 LSM_MARKER = b"1\n"
 DESK = "/" + LSM_LIB + "/hearth-desk"
 UNIFIED_DESK = "/" + CORE_LIB + "/hearth-desk"
-_HERE = Path(__file__).resolve().parent
-_APP_ROOT = _HERE.parents[1] if _HERE.parent.name == "src" and (_HERE.parents[1] / "hearthav").is_file() else _HERE
 # The opt-in build stages this flag alongside guard.py. Removing or adding
 # the flag after packaging causes an inventory mismatch on verification.
 LSM = os.path.lexists(Path(__file__).with_name(LSM_FLAG)) or os.path.lexists(_APP_ROOT / LSM_FLAG)
@@ -120,19 +146,7 @@ LINKS = {"usr/bin/hearthav": "../lib/hearthav/hearthav",
          "usr/lib/systemd/user/graphical-session.target.wants/hearthav-notify.service":
              "../hearthav-notify.service"}
 EXEC = {LIB+"/hearthav", LIB+"/hearth-engine", LIB+"/hearth-shield"}
-SHELL_MODULES = ("bash_inspector", "bash_drawer", "bash_wayland", "bash_gnome",
-                 "hearthshell_gate_rules", "hearthshell_gate",
-                 "hearthshell_lex", "hearthshell_ast", "hearthshell_words", "hearthshell_parser",
-                 "hearthshell_deobf_env", "hearthshell_deobf_emulators", "hearthshell_deobf_expand",
-                 "hearthshell_deobf_builtins", "hearthshell_deobf_cmds", "hearthshell_deobf",
-                 "hearthshell_atlas", "hearthshell_dsl", "hearthshell_pdg",
-                 "hearthshell_actionable", "hearthshell_nlg", "hearthshell_rating", "hearthshell_binary_explain",
-                 "hearthshell_cert", "hearthshell_chain_expand", "hearthshell_detonate", "hearthshell_local_context", "hearthshell_provenance",
-                 "hearthshell_translate_rules", "hearthshell_translate_commands",
-                 "hearthshell_translate_net", "hearthshell_translate_tools", "hearthshell_translate",
-                 "hearthshell_powershell_rules", "hearthshell_powershell", "hearthshell_python_ast", "hearthshell_polyglot_rules", "hearthshell_polyglot_rt", "hearthshell_killchain", "hearthshell_url_policy",
-                 "hearthshell_probe_extract", "hearthshell_probe_bridge", "hearthshell_sandbox",
-                 "hearthshell_sandbox_worker")
+SHELL_MODULES = tuple(_SHIPPING_MANIFEST["shell_modules"])
 SHELL_NATIVE = ("libhs_lex_core.so", "libhs_confinement.so", "libhs_atlas.so", "hs_sandbox_launcher")
 for module in SHELL_MODULES:
     SOURCES[f"{LIB}/{module}.py"] = module+".py"
@@ -141,8 +155,7 @@ if os.uname().machine in ("x86_64", "aarch64", "ppc64le", "riscv64"):
     for helper in SHELL_NATIVE:
         SOURCES[LIB+"/"+helper] = "prebuilt/"+helper
         EXEC.add(LIB+"/"+helper)
-IMMUNE_MODULES = ("hi_bindings", "hearth_immune_ipc", "hearth_immune_ml", "hearth_immune_reflex",
-                  "hearth_immune_shadow", "hearth_immune_persist", "hearth_immune_verify", "hearth_immune")
+IMMUNE_MODULES = tuple(_SHIPPING_MANIFEST["immune_modules"])
 IMMUNE_NATIVE = ("libhi_core.so",)
 for module in IMMUNE_MODULES:
     SOURCES[f"{LIB}/{module}.py"] = module+".py"

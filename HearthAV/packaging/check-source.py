@@ -13,6 +13,38 @@ _HERE = Path(__file__).resolve().parent
 ROOT = _HERE.parent if _HERE.name == "packaging" and (_HERE.parent / "hearthav").is_file() else _HERE
 
 
+def _verify_and_stage_tools(work: Path, env: dict[str, str]) -> None:
+    """Verify generated docs, ABI contracts, and governance gates, then stage tools into work."""
+    gen_docs = ROOT / "tools" / "gen_docs.py"
+    if not gen_docs.is_file():
+        return
+    subprocess.run([sys.executable, "-IB", str(gen_docs), "--check"], cwd=ROOT.parent, env=env, check=True)
+    hearth_contracts = ROOT / "tools" / "hearth_contracts.py"
+    if hearth_contracts.is_file():
+        subprocess.run([sys.executable, "-IB", str(hearth_contracts), "--check", "--verify-c"], cwd=ROOT.parent, env=env, check=True)
+    hearthscale = ROOT / "tools" / "hearthscale.py"
+    if hearthscale.is_file():
+        for gate_args in (("audit", "--json"), ("rc-compile", "--json")):
+            subprocess.run([sys.executable, "-IB", str(hearthscale), *gate_args], cwd=ROOT.parent, env=env, check=True, stdout=subprocess.DEVNULL)
+    # The AST regression test also imports the generator from its temporary checkout.
+    (work / "tools").mkdir()
+    for helper in ("gen_docs.py", "shipments.py", "python_graph.py"):
+        shutil.copy(ROOT / "tools" / helper, work / "tools" / helper)
+    if (ROOT / "tools" / "arch").is_dir():
+        shutil.copytree(
+            ROOT / "tools" / "arch",
+            work / "tools" / "arch",
+            ignore=shutil.ignore_patterns("__pycache__", ".arch_cache.json"),
+        )
+    for opt_helper in ("hearth_contracts.py", "hearthscale.py"):
+        if (ROOT / "tools" / opt_helper).is_file():
+            shutil.copy(ROOT / "tools" / opt_helper, work / "tools" / opt_helper)
+    if (ROOT / "contracts").is_dir():
+        shutil.copytree(ROOT / "contracts", work / "contracts", ignore=shutil.ignore_patterns("__pycache__"))
+    if (ROOT / "docs" / "subsystems").is_dir():
+        shutil.copytree(ROOT / "docs" / "subsystems", work / "docs" / "subsystems")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("headers", nargs="?", type=Path, help="unpacked development headers")
@@ -58,11 +90,11 @@ def main():
                 destination = work / source.relative_to(ROOT)
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(source, destination)
-        for source in (ROOT / "core" / "bpf").glob("*.c"):
+        for source in (ROOT / "core" / "bpf").rglob("*.c"):
             destination = work / source.relative_to(ROOT)
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, destination)
-        for source in (ROOT / "core" / "bpf" / "include").glob("*.h"):
+        for source in (ROOT / "core" / "bpf").rglob("*.h"):
             destination = work / source.relative_to(ROOT)
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, destination)
@@ -82,14 +114,7 @@ def main():
         def run(*args):
             subprocess.run(args, cwd=work, env=env, check=True)
 
-        # Verify generated architecture/trust-boundary docs and local Markdown links have zero drift.
-        gen_docs = ROOT / "tools" / "gen_docs.py"
-        if gen_docs.is_file():
-            subprocess.run([sys.executable, "-IB", str(gen_docs), "--check"], cwd=ROOT.parent, env=env, check=True)
-            # The AST regression test also imports the generator from its temporary checkout.
-            (work/"tools").mkdir()
-            for helper in ("gen_docs.py", "shipments.py", "python_graph.py"):
-                shutil.copy(ROOT/"tools"/helper, work/"tools"/helper)
+        _verify_and_stage_tools(work, env)
 
         run("./packaging/build.sh", *headers)
         flags = ["-I"+headers[0]+"/usr/include", "-I"+headers[0]+"/usr/include/"+

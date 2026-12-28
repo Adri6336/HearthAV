@@ -1,0 +1,1512 @@
+{
+  "allowlisted_research_refs": [
+    {
+      "reason": "Cross-view interoperability test suite imports the reference snapshot reader during offline verification.",
+      "source": "HearthAV/packaging/check-source.py",
+      "target": "research/old/offline_boot/blue/hearthboot_crossview.py"
+    },
+    {
+      "reason": "Unit test validates live-to-offline snapshot compatibility against the reference reader.",
+      "source": "HearthAV/tests/offline_rescue/test_crossview_snap.py",
+      "target": "research/old/offline_boot/blue"
+    },
+    {
+      "reason": "Unit test evaluates HearthThermPower H10b governor against Session 12 telemetry fuzz and thermal profile fixtures.",
+      "source": "HearthAV/tests/offline_rescue/test_rescue_power_therm.py",
+      "target": "research/offline_rescue_v2"
+    },
+    {
+      "reason": "Unit test evaluates multi-distro provenance oracle against Session 12 corpus fixtures.",
+      "source": "HearthAV/tests/offline_rescue/test_rescue_provenance.py",
+      "target": "research/offline_rescue_v2"
+    },
+    {
+      "reason": "Unit test evaluates 8-stage Forensic-First pipeline against Session 12 corpus fixtures.",
+      "source": "HearthAV/tests/offline_rescue/test_rescue_pipeline.py",
+      "target": "research/offline_rescue_v2"
+    },
+    {
+      "reason": "Integration test validates offline_report.sanitize_untrusted_text against Session 12 UI spoof corpus payloads.",
+      "source": "HearthAV/tests/offline_rescue/test_rescue_v2_integration.py",
+      "target": "research/offline_rescue_v2/corpus/rescue_v2_corpus.json"
+    },
+    {
+      "reason": "Module docstring cites the cross-view reference verifier specification (not imported at runtime).",
+      "source": "HearthAV/src/offline_rescue/crossview_snap.py",
+      "target": "research/old/offline_boot/blue/hearthboot_crossview.py"
+    },
+    {
+      "reason": "Integration test harness reads benchmark fixtures from research/old/core_hearthprobe/benchmarks.",
+      "source": "HearthAV/core/tests/worker_controls.py",
+      "target": "research/old/core_hearthprobe/benchmarks"
+    },
+    {
+      "reason": "Reusable KVM VM lab packs Session 1 HearthShell v3 regression corpus into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/hearthshell_v3"
+    },
+    {
+      "reason": "Reusable KVM VM lab packs Session 2 HearthShell v4 moved-goalpost defense corpus into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/hearthshell_v4"
+    },
+    {
+      "reason": "Reusable KVM VM lab packs Session 3 Custom Scanner v5 adversarial corpus & benchmarks into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/scanner_v5"
+    },
+    {
+      "reason": "Reusable KVM VM lab packs Session 4 HearthImmune ML & battery-efficient healing corpus & benchmarks into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/immune_ml_v2"
+    },
+    {
+      "reason": "Reusable KVM VM lab packs Session 5 HearthMem live process memory inspection corpus & benchmarks into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/memory_inspector_v1"
+    },
+    {
+      "reason": "Reusable KVM VM lab packs Session 6 HearthWall v2 adaptive deceptive stateful firewall corpus & benchmarks into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/hearthwall_v2"
+    },
+    {
+      "reason": "Reusable KVM VM lab packs Session 7 HearthMesh v1 cross-subsystem cohesion, causal e-fusion & VoI cueing corpus & benchmarks into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/hearthmesh_v1"
+    },
+    {
+      "reason": "Reusable KVM VM lab packs Session 8 HearthSetup v1 progressive self-protection, crash-safe lifecycle, terminal/OS & battery corpus & benchmarks into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/hearthsetup_v1"
+    },
+    {
+      "reason": "Session 8 measures theme coverage, cue integrity and preference isolation in the offline test guest.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/personalization"
+    },
+    {
+      "reason": "Reusable KVM VM lab packs Session 9 Quiet Shield v1 (Phase 1 Zero-Friction Asymmetric AI-APT Closure) corpus & benchmarks into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/quiet_shield_v1"
+    },
+    {
+      "reason": "Reusable KVM VM lab packs Session 10 Silent Silicon v1 (Phase 2 Silent Silicon & Surgical Isolation) corpus & benchmarks into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/silent_silicon_v1"
+    },
+    {
+      "reason": "Reusable KVM VM lab packs Session 11 HearthProc v1 (On-Request Process Inspector) corpus & benchmarks into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/process_inspector_v1"
+    },
+    {
+      "reason": "Reusable KVM VM lab packs Session 12 HearthRescue v2 (Offline Forensic-First, Cross-View, Tri-Domain Thermal & Battery-Optimized Rescue) corpus & benchmarks into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/offline_rescue_v2"
+    },
+    {
+      "reason": "Reusable KVM VM lab packs Session 13 HearthProbe Deep v1 (Size-Invariant Streaming, Info-Theory, ML Supply-Chain, Subjective Logic & VoI Deep File Probe) corpus & benchmarks into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/hearthprobe_deep_v1"
+    },
+    {
+      "reason": "Reusable KVM VM lab packs Session 14 HearthMesh v2 (CTEG-2 Swarms, OP-eFuse v2, EVSI-Cue v2, Push-Wake Coalescing, Cut-the-Fuse Orchestration & HMAC Continuity) corpus & benchmarks into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/hearthmesh_v2"
+    },
+    {
+      "reason": "Reusable KVM VM lab packs Session 15 LunaTUI v1 (Dynamic Windowed Luna XP Terminal Installer, DA1-sentinel probing, cell-diff Mode 2026 compositor, Bliss rendering, 0 Hz SIGWINCH reflow, ?1002h battery mouse physics & Trojan Source hygiene) corpus & benchmarks into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/luna_tui_installer_v1"
+    },
+    {
+      "reason": "Reusable KVM VM lab packs Session 16 Installer Durability v1 (eBPF 5-arg ABI remediation, fast Clang BPF preflight, consistent Luna XP callout/error rendering & root-cause extraction) artifacts into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/installer_durability_v1"
+    },
+    {
+      "reason": "Reusable KVM VM lab packs the zero-dependency statistical metrology toolkit (exact Clopper-Pearson CIs, order-stat quantiles, veto aggregation) into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/auditing-methods"
+    },
+    {
+      "reason": "Reusable KVM VM lab packs Session 17 HearthScale v1 (complexity governance corpus, benchmarks, Red-Team wargame probes & metrology) into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/hearthscale_v1"
+    }
+  ],
+  "architecture_budgets": {
+    "forbid_new_py_orphans": true,
+    "forbid_new_py_untested": true,
+    "forbid_upward_stratum_edges": true,
+    "legacy_bpf_freeze_caps": {
+      "confinement/lsm/gate.bpf.c": 1110,
+      "confinement/sensor/sensor.bpf.c": 724
+    },
+    "legacy_bpf_freeze_sha256": {
+      "confinement/lsm/gate.bpf.c": "e5f537510a2b280ec96c54640595ff01c950fd14e5984652bd0c47a33d4bd225",
+      "confinement/sensor/sensor.bpf.c": "269e0bb27392e271bb82d4a65b2d2575cdc305e37c89b6b856cf7a5fdfd9a49d"
+    },
+    "legacy_py_orphan_modules": [
+      "build-core.py",
+      "check-source.py"
+    ],
+    "legacy_py_untested_modules": [
+      "build-core.py",
+      "check-source.py",
+      "deception_attribution.py",
+      "deception_evidence.py",
+      "desktop_authority.py",
+      "desktop_network.py",
+      "desktop_processes.py",
+      "desktop_review.py",
+      "desktop_settings.py",
+      "hearthprobe_archive_formats.py",
+      "hearthprobe_binary_bytecode.py",
+      "hearthprobe_binary_defs.py",
+      "hearthprobe_binary_elf.py",
+      "hearthprobe_polyglot.py",
+      "hearthshell_ast.py",
+      "hearthshell_deobf_builtins.py",
+      "hearthshell_deobf_cmds.py",
+      "hearthshell_deobf_env.py",
+      "hearthshell_deobf_expand.py",
+      "hearthshell_gate_rules.py",
+      "hearthshell_nlg.py",
+      "hearthshell_pdg.py",
+      "hearthshell_polyglot_rules.py",
+      "hearthshell_powershell_rules.py",
+      "hearthshell_probe_extract.py",
+      "hearthshell_translate_commands.py",
+      "hearthshell_translate_net.py",
+      "hearthshell_translate_rules.py",
+      "hearthshell_translate_tools.py",
+      "hearthshell_words.py",
+      "setup_deb.py"
+    ],
+    "max_privileged_kernel_loc": 147463,
+    "max_rust_scc": 1,
+    "max_subsystem_pc_pct": 37.5,
+    "max_subsystem_scc": 1
+  },
+  "audit_flows": {
+    "Automatic download quarantine and restore": [
+      {
+        "code": [
+          "scanner.FileInspection",
+          "scanner.inspect_file",
+          "monitor.should_request_response",
+          "monitor.Scans.check",
+          "events.Log.emit"
+        ],
+        "step": "Retain matches but withhold automatic action on incomplete coverage",
+        "tests": [
+          "test_scan_decisions.ScanDecisionComparison.test_comparison_table_across_scanner_cli_and_monitor",
+          "test_scan_decisions.MonitorRequestPredicateTests.test_request_predicate_requires_every_explicit_fact",
+          "test_response.CachedResponse.test_cached_coverage_cannot_replace_independent_verification"
+        ]
+      },
+      {
+        "code": [
+          "response.is_eligible_for_root",
+          "response.request",
+          "preferences_store.verified_response"
+        ],
+        "step": "Check eligibility, consent, file identity and verified history before queuing",
+        "tests": [
+          "test_response.Responses.test_is_eligible_for_root_is_pure_and_unavailable_root_fails_closed",
+          "test_response.Responses.test_renewal_requires_current_binding_and_journal",
+          "test_response.Responses.test_policy_disabled"
+        ]
+      },
+      {
+        "code": [
+          "response.confirms_exact_match",
+          "response.handle",
+          "response.confirm",
+          "response.confirm_scan"
+        ],
+        "step": "Independently rescan and recheck authority before acting",
+        "tests": [
+          "test_response.Responses.test_confirms_exact_match_rejects_partial_wrong_rule_or_missing_stamp",
+          "test_response.Responses.test_incomplete_independent_result_prevents_actions",
+          "test_response.Responses.test_authority_expiry_after_proof_prep_prevents_pause_and_second_claim",
+          "test_response.DesktopResponse.test_confirmation_requires_independent_matching_scan"
+        ]
+      },
+      {
+        "code": [
+          "vault.isolate",
+          "vault._isolate",
+          "vault.restore"
+        ],
+        "step": "Bind the move to the digest and preserve recovery proof",
+        "tests": [
+          "test_response.Responses.test_quarantine_and_restore",
+          "test_response.Responses.test_handle_preserves_restorable_proof_when_final_audit_commit_fails",
+          "test_vault_safety.VaultSafety.test_failed_parent_sync_keeps_evidence_in_both_directions",
+          "test_vault_restart.Restart.test_explicit_restore_with_a_prepared_or_final_proof"
+        ]
+      }
+    ],
+    "Dashboard status and redacted audit export": [
+      {
+        "code": [
+          "desktop_status.select_dashboard_status",
+          "desktop.Window.apply_status"
+        ],
+        "step": "Select dashboard headline, advice and crisis flags from sanitized snapshots without GTK",
+        "tests": [
+          "test_desktop_status.DashboardStatusSelectionTests.test_boot_alert_invalid_history_and_major_trap_precedence",
+          "test_desktop_status.DashboardStatusSelectionTests.test_delayed_refresh_after_filter_change_or_close_does_not_paint_stale_data"
+        ]
+      },
+      {
+        "code": [
+          "audit_records.snapshot",
+          "audit.query",
+          "audit.invoke"
+        ],
+        "step": "Serve redacted triage and timeline projections to MCP without importing private export code",
+        "tests": [
+          "test_investigation.Investigation.test_mcp_always_redacted_no_export",
+          "test_investigation.Investigation.test_audit_records_redacted_projection_is_isolated_from_local_export"
+        ]
+      },
+      {
+        "code": [
+          "investigation.local_view",
+          "investigation.write_report",
+          "investigation.export"
+        ],
+        "step": "Enrich displayed rows locally and write owner-only reports with destination checks",
+        "tests": [
+          "test_evidence_review.Evidence.test_activity_export_no_selection_cancel_and_replaced_record",
+          "test_investigation.Investigation.test_private_export_details_and_content_boundaries"
+        ]
+      }
+    ],
+    "Held file assessment and release": [
+      {
+        "code": [
+          "intake.hold",
+          "vault.isolate"
+        ],
+        "step": "Stage the pinned file into the private vault under a valid managed lease",
+        "tests": [
+          "test_intake.HeldFiles.test_direct_restore_of_text_needs_fresh_scan"
+        ]
+      },
+      {
+        "code": [
+          "intake_policy.classify_findings",
+          "intake_policy.classify_format",
+          "intake_policy.assess"
+        ],
+        "step": "Classify inspection findings and bounded content without granting release",
+        "tests": [
+          "test_intake.IntakePolicyClassificationTests.test_pure_findings_and_format_classification",
+          "test_intake.HeldFiles.test_unknown_or_late_verdict_never_releases"
+        ]
+      },
+      {
+        "code": [
+          "vault.restore",
+          "intake_policy.Decision.authorize"
+        ],
+        "step": "Reassess and recheck proof, lease, definitions and grant inside the final restore transaction",
+        "tests": [
+          "test_intake.HeldFiles.test_native_or_executable_text_requires_independent_approval",
+          "test_intake.HeldRestoreBoundaryTests.test_replacement_destination_refuses_restore_and_keeps_hold"
+        ]
+      }
+    ],
+    "Installer gate eligibility and offline URL policy": [
+      {
+        "code": [
+          "gate_eligibility.observe_gate_dirs",
+          "gate_eligibility.evaluate_gate_dir",
+          "gate_eligibility.gate_dir_eligible"
+        ],
+        "step": "Evaluate literal home and Downloads metadata consistently across shell and desktop setup",
+        "tests": [
+          "test_v2_installer_lifecycle.TestV2002AndV2006BootloaderAndPostReboot.test_shared_gate_predicate_parity_across_pure_desktop_and_shell",
+          "test_source_bundle.SourceBundle.test_gate_eligibility_helper_is_bundled_without_portable_shipping"
+        ]
+      },
+      {
+        "code": [
+          "hearthshell_url_policy.classify_url_offline",
+          "hearthshell_url_policy.summarize_url_provenance"
+        ],
+        "step": "Classify parsed URLs offline with bounded cardinality and Phase-2 worker preloading",
+        "tests": [
+          "test_hearthshell_v2.TestCertifiedProvenanceAndPinning.test_url_policy_pure_aggregation_cap_and_fallback",
+          "test_hearthshell_v2.TestCertifiedProvenanceAndPinning.test_confined_worker_preloads_url_policy_under_phase2_lockdown"
+        ]
+      }
+    ],
+    "Settings validation and activation": [
+      {
+        "code": [
+          "preferences_store.validate",
+          "preferences_store._current"
+        ],
+        "step": "Validate typed settings and cross-field constraints fail-closed",
+        "tests": [
+          "test_policy.Policy.test_preferences_store_schema_validation_rules",
+          "test_hearth_immune.TestHearthImmuneProduction.test_preferences_fail_closed_validation_and_legacy_migration"
+        ]
+      },
+      {
+        "code": [
+          "preferences.save",
+          "preferences._stage_preferences",
+          "preferences._publish_staged"
+        ],
+        "step": "Stage, commit SQLite binding, then atomically publish preferences.json",
+        "tests": [
+          "test_policy.Policy.test_save_commits_sqlite_before_atomic_rename",
+          "test_policy.Policy.test_preferences_synced_before_commit_but_not_heartbeats",
+          "test_setup_protection.Protection.test_stale_settings_or_downloads_cannot_authorize_new_actions"
+        ]
+      },
+      {
+        "code": [
+          "preferences_store.read",
+          "bash_inspector.watch_consent",
+          "hearth_immune.ImmuneEngine.authorize_preferences"
+        ],
+        "step": "Verify saved consent in long-running clipboard and immune consumers",
+        "tests": [
+          "test_bash_wayland.Gnome.test_console_reuses_log_for_opt_out_check",
+          "test_bash_wayland.Gnome.test_unavailable_consent_monitor_or_thread_stops_listener",
+          "test_setup_protection.Protection.test_tampered_choices_are_not_reauthorized_by_setup"
+        ]
+      }
+    ]
+  },
+  "description": "Authoritative subsystem ownership manifest for HearthAV auto-documentation and drift gates. Every non-test Python module, Rust crate/binary, C/eBPF unit, and systemd unit in HearthAV/ must belong to one subsystem.",
+  "polyglot_parity_regimes": {
+    "regime_1_single_canonical_core": {
+      "components": [
+        "hearth-abi / contracts (wire ABI & structs)",
+        "hearth-ipc (Unix SEQPACKET protocol)",
+        "hearth-policy & core/bpf (kernel enforcement)",
+        "native/immune/hi_core.c (active healing C11 core)",
+        "native/hearthshell/hs_lex_core.c & hs_atlas.c (shell lexer & mmap atlas)",
+        "audit_policy/state_fs.py (state path & O_NOFOLLOW leaf)"
+      ],
+      "policy": "Single canonical implementation per contract; cross-language callers consume via FFI, IPC, or subprocess rather than duplicating logic."
+    },
+    "regime_2_generated_schema_and_golden_vectors": {
+      "components": [
+        "HearthAV/contracts/hearthav_abi.json (C/Rust/Python ABI offsets & sizes)",
+        "HearthAV/src/audit_policy/shipping_manifest.json (5-edition closure + SHA-256)",
+        "HearthAV/docs/subsystems.json (compiled 12-unit manifest)",
+        "HearthAV/tests/docs/test_contracts.py (golden contract vector suite)"
+      ],
+      "policy": "Schema generated from one source of truth with SHA-256 self-integrity and cross-language golden vector tests verified in CI."
+    },
+    "regime_3_grandfathered_dual_impl_with_differential_parity": {
+      "components": [
+        {
+          "component": "HearthProbe",
+          "implementations": [
+            "HearthAV/src/scanning/hearthprobe*.py",
+            "HearthAV/core/crates/hearth-probe/"
+          ],
+          "parity_suite": "HearthAV/tests/scanning/test_hearthprobe_deep_integration.py"
+        },
+        {
+          "component": "HearthMesh",
+          "implementations": [
+            "HearthAV/src/monitoring/hearth_mesh*.py",
+            "HearthAV/core/crates/hearth-fusion/src/mesh/"
+          ],
+          "parity_suite": "HearthAV/tests/monitoring/test_hearth_mesh_v2.py"
+        }
+      ],
+      "policy": "Grandfathered dual implementations frozen to zero new unmirrored rule branches; mandatory differential parity suites required before merging any change."
+    }
+  },
+  "python_test_links": {
+    "tests/audit_policy/test_evidence_review.py": [
+      "hearthav"
+    ],
+    "tests/audit_policy/test_storage_reliability.py": [
+      "hearthav"
+    ]
+  },
+  "research_programs": [
+    {
+      "dir": "research/hearthscale_v1",
+      "name": "HearthScale v1 Complexity Governance, 12-Unit DAG, ABI Contracts & AI-Era Operating Model (Session 17)",
+      "notes": "Implements Proposal hearthscale_complexity_v1 (O1-O4, A1-A4; H1-H14 incl. H6b/H9b/H11b/H12b; 52 peer-reviewed citations): 12-unit 4-stratum H5c DAG (max_SCC 9->1, PC_sub 91.0%->37.5%, upward edges 29->0, 7 inversions, directed DL_DRH 0.1001->0.6231 [6.22x] vs DL_undir 0.1359->0.1348 falsifying H6), modular HearthAV/tools/arch/ fitness engine (CogC>50 FNR 98.24%->0.00%, 12/12 polyglot ratchets, content-SHA-256 O_NOFOLLOW cache), decentralized docs/subsystems/*.json + auto-derived shipping_manifest.json (11->1 registration site, 100% 5-edition parity, guard.py 0 local imports & 1,994 LOC), single-source HearthAV/contracts/*.json compiler (ABI coverage 5.26%->84.21% overall, 32/32 active core, caught real A3-DIV-001 mesh-obs Rust/Python IPC mismatch), privileged-kernel TCB freeze (147,347<=147,355 LOC) + SHA-256 frozen legacy BPF, hearthscale.py CLI & ADRs 0001-0003 (36.0x context-pack compression, 100% CIRS HR recall, advisory-only Sentinel), and 3-round read-only Law 4/5/5b Red-Team UNCONDITIONAL ACCEPT (218 unique items, 0 overlap, 115/124 RT catch, 0/33 benign FP).",
+      "report": "research/papers/2026-12-27_HEARTHSCALE_V1_COMPLEXITY_GOVERNANCE_PAPER.md",
+      "status": "graduated",
+      "target_subsystems": [
+        "audit_policy_orch",
+        "build_release_qa",
+        "desktop_ux",
+        "integrity_substrate",
+        "legacy_kernel_confinement",
+        "ui_primitives",
+        "unified_core_bpf"
+      ]
+    },
+    {
+      "dir": "research/luna_tui_installer_v1",
+      "name": "LunaTUI v1 Dynamic Windowed Luna XP Terminal Installer (Session 15)",
+      "notes": "Implements Proposal luna_tui_installer_v1 (H1-H7, 31 peer-reviewed citations & normative standards): env-quarantine-proof DA1-sentinel probing (0600 O_NOFOLLOW tui-caps.json, single-pass ECMA-48 nested-string stripper, tmux/screen priority), five-tier T4->T0 rendering with analytical LUT Bliss meadow (0.782 ms median at 120x36), Porter-Duff SrcOver shadows, deterministic 4x4 Bayer T2 dithering, exact LUNA token parity & >=5.05:1 WCAG contrast (min 5.86:1; active rendered cells >=5.13:1; 0 green on warning/uninstall/purge), wide-char-safe CellGrid differential SGR emitter (19.31x byte reduction, DEC ?2026h..l, 1 os.write()/frame), 5-breakpoint fit_page() WM with live cmd_run() SIGWINCH reflow (1,500 -> 5.406 ms p99, 277.5x), ?1002h button+drag battery mouse (0 idle wakes/hr, 0 DC hover wakes/1,000 sweeps), P1+ armed challenge preservation across mouse UI, and hardened 0600 SO_PEERCRED <=64 KiB installer_tui_session.py (strict RFC-8259 JSON, 2.0 s total deadline, umask 0177 bind, suspend_tty/resume_tty). KVM C0->M6*: 15.9%->100.0% across all 8 KPIs; 2-round Law 4/5 Independent Red-Team (72 unique disjoint probes across 161 total items, RC-01..12 + RC2-01..06 closed). Candidate on branch research/luna-tui-installer-v1.",
+      "report": "research/papers/2026-12-27_HEARTHAV_LUNATUI_V1_DYNAMIC_WINDOWED_INSTALLER_PAPER.md",
+      "status": "graduated",
+      "target_subsystems": [
+        "desktop_ux"
+      ]
+    },
+    {
+      "dir": "research/hearthmesh_v2",
+      "name": "HearthMesh v2 Battery-Optimal, Anytime-Valid Cross-Subsystem Orchestration Against Autonomous AI APTs & Confused-Deputy Agents R&D (Session 14)",
+      "notes": "Implements Proposal hearthmesh_v2 (H1-H14, 34 citations + Pawlick et al. 2019): CTEG-2 two-tier SessionCluster (64+64 slots, per-PID cap 2.0, 24h TAU_SLOW decay, priority eviction protecting escalated clusters), OP-eFuse v2 directional betting e-detector + convex subset mixture (alpha_hat_20=0.0051<=0.05, 72h Deception slow horizon, R3=2.65/Strict 2.30, +-15% anchor calibrator frozen on loss), EVSI-Cue v2 with real (b,d,u)/dissonance/C0-piggyback (70/70 exact Py-Rs matrix, 0.000000 diff), Confused-Deputy BenignRole envelope revocation, BPF_RB_NO_WAKEUP watermark batching + <1ms MeshPushWake + bounded DeepProbeWorker + hearthd/mesh_orch.rs Cut-the-Fuse containment, and zero-PII <=32 KiB HMAC-SHA256 CLOCK_BOOTTIME checkpoints (cold+hot, packed esys_protected & primary_tactic bits, RFC 4231 TC2). KVM M0->M6*: 34.37%->98.44%, SwarmR 4.17%->95.83% (T2_15 honest @ R3=2.65), BTFR 11.11%->0.00%, FlashTTD 12,500->1.04ms (12,019x), IdleWakes 5,400->240/hr (22.5x), Ville 100%, Orch 100%, BEEP 100% (0.732 J/hr KVM = 35.25x vs M1; 1.142 J/hr Rust = 22.59x vs M1), Rust p50=0.024us / p99=1.849us (5k storm p99=3.34us), 603,392 B (589.25 KiB <= 640 KiB), 100% EQ parity (42/42 corpus + 70/70 EVSI + 34/34 R1), and 3-round+sign-off Law 4/5 UNCONDITIONAL ACCEPT (74 disjoint probes, 0 overlap, RC-01..14, RC2-01..07, RC3-01..02 closed). Graduated across HearthAV/, release-sign.py, test_source_bundle.py, and install-hearthav.sh.",
+      "report": "research/papers/2026-12-27_HEARTHMESH_V2_AUTONOMOUS_AI_APT_BATTERY_ORCHESTRATION_PAPER.md",
+      "status": "graduated",
+      "target_subsystems": [
+        "unified_core_bpf",
+        "monitoring_response",
+        "hearth_immune",
+        "audit_policy_integrity",
+        "bash_inspector",
+        "scanning_engines"
+      ]
+    },
+    {
+      "dir": "research/hearthprobe_deep_v1",
+      "name": "HearthProbe Deep v1 Size-Invariant Streaming, Dual-Gated XOR, PickleBall ML VM, Subjective Logic & VoI Deep File Probe R&D (Session 13)",
+      "notes": "Implements & advances Proposal hearthprobe_deep_v1 (P1-P8) with 50 peer-reviewed citations: SEEK_DATA/SEEK_HOLE + O_NOFOLLOW/O_NONBLOCK/S_ISREG + fsync-guarded POSIX_FADV_DONTNEED + exact O(n) PELT + Haar entropy wavelets + nonparametric sequential e-detector early-exit + priority/diversity anchor carving (hearthprobe_deep_stream.py: LOC_ERR 0.01 KiB, heap 2.621 MiB); Renyi/MM-MI/NCD + Mantovani low-entropy + dual-gated Friedman IoC blind XOR (ASCII + ELF recovery, 0.00% benign-twin FPR) + Aghakhani-safe opaque labeling + PickleBall-inspired stack VM (fail-closed memo cap, non-.pkl PyTorch ZIP, safetensors trailing-data, O(n) GGUF v2/v3 Jinja SSTI) + 3-window JS-div Chameleon + monotone Subjective Logic (b,d,u,a) + 6-Q plain-English realizer (hearthprobe_deep_rules.py: 5.18 ms 256 KiB ReDoS); HearthShell AST/PS/PDG/bin + multi-distro provenance + live pidfd linkage + opt-in MicroVM (hearthprobe_deep.py); CueKind::DeepProbe (energy=4.50, token=1.50, 9.79x energy cut, <=1 wake/min) + zero-unsafe Rust mirror (efuse.rs [u64;9], voi.rs, hearth-probe/src/deep/) + hearthav deep-probe CLI + GTK 3 UX. KVM M0->M6*: 46.33% -> 98.52% (Host 99.52%, DER 100%, XOR_BTFR 0.00%, NAT 95.24% w/ 4 headerless CSPRNG Shannon-limit probes, LOC 0.01 KiB, MONO 0, FRR 0.00%, DISS_AUC 1.00, VOI 100%, RQ 100%, Host PARITY 100%); 2-round Law 4/5 UNCONDITIONAL ACCEPT (116/116 adv, 24/24 twins = 0.00% FP, 0 overlap, RC-01..12 closed). Graduated across HearthAV/, release-sign.py, test_source_bundle.py, and install-hearthav.sh.",
+      "report": "research/papers/2026-12-27_HEARTHPROBE_DEEP_V1_RESEARCH_PAPER.md",
+      "status": "graduated",
+      "target_subsystems": [
+        "scanning_engines",
+        "monitoring_response",
+        "unified_core_bpf",
+        "desktop_ux",
+        "audit_policy_integrity",
+        "offline_boot_rescue"
+      ]
+    },
+    {
+      "dir": "research/offline_rescue_v2",
+      "name": "HearthRescue v2 Forensic-First, Live-Instantiated Cross-View, Tri-Domain Thermal/Battery & ClamAV-Last Offline Rescue R&D (Session 12)",
+      "notes": "Implements Proposal offline_rescue_v1 (P1-P8) plus live-instantiated V_live<->V_off handoff (host.py/controller.py), Tri-Domain Thermal/Battery Governor H10b (rescue_power_therm.py: 0s HW throttle/overshoot, 5.29x Full / 413.86x Quick energy savings, low-batt auto-checkpoint, peripheral battery exclusion), anchored multi-distro provenance (rescue_provenance.py), 8-stage Forensic-First / AI-APT persistence / ClamAV-Last pipeline (rescue_pipeline.py), NFKC/combining-mark UI sanitization, and btrfs/xfs Rescue retention. KVM VM M0->M6*: 9/9 primary KPIs PASS (STR 100%, BTFR 0.00%, CVR 86.5%, TTFCF 2.50s, BEEP 100%, THERM 100%, SENT 100%, UI/FRR 100%, XVIEW 100%; 98.92% raw / 100.00% gate-norm), 4-round Law 4/5/5b/5c UNCONDITIONAL ACCEPT (173/173 adv + 29/29 twins = 202/202 probes, 0 overlap across 294 items, RC-01..27 closed). Graduated across HearthAV/ and install-hearthav.sh.",
+      "report": "research/papers/2026-12-27_HEARTHRESCUE_V2_OFFLINE_FORENSICS_BATTERY_PAPER.md",
+      "status": "graduated",
+      "target_subsystems": [
+        "offline_boot_rescue",
+        "desktop_ux",
+        "audit_policy_integrity"
+      ]
+    },
+    {
+      "dir": "research/silent_silicon_v1",
+      "name": "Silent Silicon v1 Phase 2 Hardware TPM 2.0 (incl. No-Secure-Boot ProfileC), Surgical Zones, Physical-Touch Authority & Encrypted Agentic C2 R&D (Session 10)",
+      "notes": "Extended scientific R&D (H1-H17*): M6*+NoSB Silent Silicon v1 across Phase 2 Workstreams 2A-2D plus No-Secure-Boot TPM 2.0 compatibility (2A: zero-unsafe SRK-salted AES-128-CFB128 TPM2 Unseal/Quote/PolicyAuthorize across ProfileA/ProfileB and ProfileC MeasuredNoSecureBoot for UEFI-SB-off and Legacy BIOS + TPM 2.0, hearthboot-guardian --tpm-policy Stage 0 + bounded O_NOFOLLOW/O_NONBLOCK 256 KiB loader, live offline_firmware_state with Legacy BIOS & exact 5-byte SecureBoot efivar checks, external OpenPGP v4 V_pkg anchor + /var/lib/dpkg/ Tier-A, stdlib /dev/tpmrm0 TPM2_HMAC_Start crossview_snap.py, zero-unsafe Btrfs/XFS/LUKS1+2 RawFS; 2B: unprivileged Landlock + DNS-suffix hearth-ctl run --zone dev|agent, 0 B RAM monotonic BenignRole revocation + E_sys anti-hijack, O(1) policy.h STARTUP & authority*.json protection; 2C: pure-stdlib + zero-unsafe Rust FIDO2 sk-ssh-ed25519 SSHSIG + non-cached local Polkit org.hearthav.authority.policy across MCP/CLI/unlock/immune + decoy-safe SSH-SK migration; 2D: 64 KiB L2-resident 2-tier anti-eviction TLS 1.3 + QUIC Agentic C2 turn-taking FSM wired into unified Rust+Python HearthMesh): 22.19% -> 100.00% composite, STTR/SZPR/PTAG/ACTD/SILO/BEEP all 100.0%, BTFR 0.00% (0/40 KVM + 0/34 RT benign twins), 0 idle wakes/hr, 0.115 J/hr (146.4x below naive M2), 545/545 offline Rust/Clang 18 eBPF PASS (10/10 flags, 0 warnings), and 6-round Law 4/5/5b/5c UNCONDITIONAL ACCEPT (146 disjoint RT probes, 418 total unique items, RC-01..30 closed). Graduated across HearthAV/ and install-hearthav.sh.",
+      "report": "research/papers/2026-12-27_HEARTHAV_SILENT_SILICON_PHASE2_RESEARCH_PAPER.md",
+      "status": "graduated",
+      "target_subsystems": [
+        "offline_boot_rescue",
+        "unified_core_bpf",
+        "legacy_kernel_confinement",
+        "audit_policy_integrity",
+        "monitoring_response",
+        "hearth_immune",
+        "desktop_ux",
+        "build_release_qa"
+      ]
+    },
+    {
+      "dir": "research/quiet_shield_v1",
+      "name": "Quiet Shield v1 Phase 1 Zero-Friction APT Closure (Workstreams 1A-1E) & Battery-Optimal Kernel Hardening R&D (Session 9)",
+      "notes": "Extended scientific R&D (H1-H12*): M6 Quiet Shield v1 across Phase 1 Workstreams 1A-1E (1A: anti-fingerprinting decoy PDFs 7.965 b/B, host-salted Mirage tar-pit, 0x103 LSM decoy labels, fail-closed exact (dev,ino,nlink==1) desktop lib & user-ns binding; 1B: ProtectHome=read-only + 24 surgical ReadWritePaths + IPAddressDeny=any, fd-pinned O_NOFOLLOW healing, CLOCK_BOOTTIME single-use HMAC thaw/undo tokens & SQLite consumed_thaw_nonces; 1C: bidirectional authenticated /run/hearthd/uid-<uid>/wall-cues across all 8 CueKind paths, watch_iocs, eviction-proof hold_lineages, non-MEMFD corroborated outbound exfil severing; 1D: <=2 KiB Space-Saving FloodAttributor preserving benign workflows, 18+ BPF prog type self-protection, FUSE userns/move_mount closure, unified 1000..=65533 desktop UIDs; 1E: 90-hearthav-quiet-shield.conf yama=1/io_uring=1/memfd_noexec=1 with managed-header preservation & --no-sysctl opt-out): 21.90% -> 100.00% composite, OZCR 20.8% -> 100%, KSIR 3.1% -> 100%, MWER 11.1% -> 100%, TKCR 0% -> 100%, QSDP 10.7% -> 100%, BEEP 40% -> 100%, BTFR 0.00%, 0 idle wakes/hr, 0.022 J/hr (837x below naive 10 Hz M2), pred_p99=0.0591 ms, 486/486 offline Rust/eBPF PASS, and 7-round Law 5 R7 UNCONDITIONAL ACCEPT (138 disjoint probes, 378 total unique items, RC-01..27 closed). Graduated across 96 files in HearthAV/ and install-hearthav.sh.",
+      "report": "research/papers/2026-12-27_HEARTHAV_QUIET_SHIELD_PHASE1_RESEARCH_PAPER.md",
+      "status": "graduated",
+      "target_subsystems": [
+        "monitoring_response",
+        "hearth_immune",
+        "unified_core_bpf",
+        "legacy_kernel_confinement",
+        "audit_policy_integrity",
+        "desktop_ux",
+        "bash_inspector",
+        "build_release_qa"
+      ]
+    },
+    {
+      "dir": "research/hearthsetup_v1",
+      "name": "HearthSetup v1 Progressive Self-Protecting, Crash-Safe, Cross-Distro & Battery-Optimal Installer/Lifecycle R&D (Session 8)",
+      "notes": "Extended scientific R&D (H1-H16*): M6 HearthSetup v1 across 5 pillars (progressive monotonic P0-P5 ratchet with 3-axis (wall, gate, kernel) anti-downgrade, boot_id-bound HMAC maintenance leases & flock expiry-only nonce store, 18-hook self.bpf.c + iter/task sock_kill.bpf.c + 512-slot protected_disk & HearthMesh Plane::Integrity coupling; Pillai fsync(file+dir) & dual-gate zero-orphan receipt purge; capability-tiered TrueColor->Mono TUI with full C1/DCS/Bidi/Zalgo sanitizer & 0 Hz SIGWINCH; universal apt/dnf/pacman/zypper/SteamOS/atomic & GRUB2/kernelstub/Arch BLS + run0/doas/sudo/pkexec matrix; root-sealed incremental Cargo cache & USB-C PD battery concurrency governor): 52.72% -> 100.00% composite, STPR 12.5% -> 100.0%, BTFR 50.0% -> 0.00%, update energy 8,117.1 -> 10.9 J (742.3x), steady self-protection 14.63 -> 0.01936 J/hr (755.8x vs M0, 27,024.1x vs M1), idle TUI wakes 24,000 -> 0/hr, op_p99=0.897 ms, and 9-round Law 5h UNCONDITIONAL ACCEPT (204 disjoint probes, 538 unique items, RC-01..62 closed). Graduated into setup_selfprotect.py, setup_platform.py, installer_tui_term.py, installer_tui.py, setup_ui.py, setup_bootloader.py, setup_core.py, setup_desktop.py, setup_plan.py, build-core.py, build-setup.py, self.bpf.c, sock_kill.bpf.c, anchors.rs, live.rs, service.rs, and install-hearthav.sh.",
+      "report": "research/papers/2026-12-26_HEARTHSETUP_V1_FORTRESS_INSTALLER_PAPER.md",
+      "status": "graduated",
+      "target_subsystems": [
+        "desktop_ux",
+        "unified_core_bpf",
+        "build_release_qa"
+      ]
+    },
+    {
+      "dir": "research/personalization",
+      "name": "Desktop appearance, event sounds and warning legibility (Session 8)",
+      "notes": "Seven GTK themes and 168 desktop cues, including Neon and Luna XP with Daybreak. KVM checked media and local choices. GTK checks covered 56 audible pairings, seven silent choices, 770 console label backgrounds and all 42 inspector theme and verdict combinations. Window pictures are opt-in. Independent review and participant outcomes remain open.",
+      "report": "research/papers/2026-12-26_HEARTHAV_DESKTOP_PERSONALIZATION.md",
+      "status": "candidate",
+      "target_subsystems": [
+        "desktop_ux"
+      ]
+    },
+    {
+      "dir": "research/hearthmesh_v1",
+      "name": "HearthMesh v1 Cross-Subsystem Causal Cohesion, OP-eFuse & VoI Battery-Optimal APT Defense R&D (Session 7)",
+      "notes": "Extended scientific R&D (H1-H13*): M6 HearthMesh v1 uniting all 8 HearthAV defense planes via 4-key CTEG, unified exact-f64 cause-sourced OP-eFuse, dormant-until-cued VoI-Cue (25ms Race-to-Idle, 0 idle wakes/hr, unified <=21/min Battery pool + crisis floor), and CRC-Mesh R0-R5 (dedicated 64-slot E_sys exec provenance + anti-laundering exact-PID revocation): 67.80% -> 100.00% composite, CPDR 21.43% -> 100.00%, BTFR 0.00%, CUEE 0% -> 100% (23.0x faster TTD), energy 1.670 -> 0.07346 J/hr (22.7x below M0 silos, 1,314.9x below M1 eager EDR), p50=0.020us / p99=0.890us, 502.5 KiB (<=512 KiB L2 cap), and 6-round Law 5e UNCONDITIONAL ACCEPT (100 disjoint probes, 100/100 Rust<->Python EQ parity, RC-01..36 closed). Graduated into HearthAV/core/crates/hearth-fusion/src/mesh/{mod,efuse,voi,tests}.rs, hearthd/src/service.rs, and HearthAV/src/monitoring/{hearth_mesh_rules,hearth_mesh,monitor,behavior}.py + core_alerts.py.",
+      "report": "research/papers/2026-12-26_HEARTHMESH_V1_COHESIVE_APT_DEFENSE_PAPER.md",
+      "status": "graduated",
+      "target_subsystems": [
+        "unified_core_bpf",
+        "monitoring_response",
+        "hearth_immune",
+        "audit_policy_integrity"
+      ]
+    },
+    {
+      "dir": "research/memory_inspector_v1",
+      "name": "HearthMem v1 Live Process Memory Inspection & Battery Physics R&D (Session 5)",
+      "notes": "Extended scientific R&D (H1-H9c): 62.18% -> 99.72% across 8 live-memory & battery metrics (IMTR 100%, BTFR 0.0%, EVSR 100%, CIFA 100%, NDPS 100%, FRLA 100% at 9.92ms p99, BEEP 97.7% at 14.63 J/hr = 174.1x below brute-force M1 & 2.12x below M0 baseline) + 4-round Law 5c unconditional ACCEPT (44/44 disjoint KVM probes, RC-1..19 closed). Graduated into HearthAV/src/monitoring/{mem_inspector_rules.py, mem_inspector.py, behavior.py} and HearthAV/src/scanning/hearthprobe_binary_cpu.py.",
+      "report": "research/papers/2026-12-25_HEARTHAV_MEMORY_INSPECTOR_V1_RESEARCH_PAPER.md",
+      "status": "graduated",
+      "target_subsystems": [
+        "monitoring_response",
+        "scanning_engines",
+        "hearth_immune"
+      ]
+    },
+    {
+      "dir": "research/immune_ml_v2",
+      "name": "HearthImmune ML v2 Battery-Efficient Liquid Sentinel R&D (Session 4)",
+      "notes": "Extended scientific R&D (H1-H7h): M10f Zero-Equilibrium Dual-Scale Exact Bateman 4-Pillar Sparse Monotone NCP Liquid Sentinel (150 UINT8 NNZ, 81.48% sparse, 804 B L1d SRAM, 99.21% KVM composite, 100% TKCR/IDTR, 0.00% corpus BTFR, 17.21 uJ/hr with 92.30% Delta-LIF quiescent skip, 67.22 us p99) + 8-round Law 5h unconditional ACCEPT (200 probes, 0 safety breaks). Graduated and wired live across hearth_immune_ml.py, hearth_immune.py, behavior.py (16-channel + HearthMem delta bridge), monitor.py, alert_rules.py, audit_records.py, hearthav CLI, and desktop.py.",
+      "report": "research/papers/2026-12-25_HEARTHIMMUNE_ML_V2_LIQUID_BATTERY_PAPER.md",
+      "status": "graduated",
+      "target_subsystems": [
+        "hearth_immune",
+        "monitoring_response",
+        "audit_policy_integrity",
+        "desktop_ux"
+      ]
+    },
+    {
+      "dir": "research/scanner_v5",
+      "name": "HearthAV Custom Scanner v5 Detection, Reliability & Context R&D (Session 3)",
+      "notes": "Extended scientific R&D strictly excluding ClamAV (H1-H11b): 75.68% -> 100.00% across 8 custom-scanner metrics (DCFI 100%, PRCF 100%, DTR 100%, Twin/OS FPR 0%, KVM static_p99 37.99ms, PYRS 100% w/ 0 panics) + unconditional Red-Team Law 5 ACCEPT (603/603 verified).",
+      "report": "research/papers/2026-12-25_HEARTHAV_CUSTOM_SCANNER_V5_RESEARCH_PAPER.md",
+      "status": "graduated",
+      "target_subsystems": [
+        "scanning_engines",
+        "audit_policy_integrity",
+        "desktop_ux"
+      ]
+    },
+    {
+      "dir": "research/process_inspector_v1",
+      "name": "HearthProc v1 On-Request Process Inspector R&D (Session 11)",
+      "notes": "On-request (0.0 J/hr idle) plain-English Process Inspector (H1-H10): 43.16% -> 99.40% (M0->M6*), VCR 100% (CP95<=0.49%, 2.11ms warm SQLite), MDR 100%, BTFR 0.00%, FRR 0.00%, SLR 0.00%, BEEP 95% (TTFT_250=66.15ms, TTDC_4w=140.67ms live), RQ 100% (FKGL 6.68, 0.00 acronyms/100w), UIINJ 100% + 3-round Law 4/5/5b UNCONDITIONAL ACCEPT (140/140 disjoint probes, 21/21 RCs closed, 14/14 benign twins clean). Branch candidate on research/process-inspector-v1.",
+      "report": "research/papers/2026-12-27_HEARTHPROC_V1_PROCESS_INSPECTOR_RESEARCH_PAPER.md",
+      "status": "graduated-branch",
+      "target_subsystems": [
+        "monitoring_response",
+        "desktop_ux",
+        "bash_inspector"
+      ]
+    },
+    {
+      "dir": "research/hearthshell_v4",
+      "name": "HearthShell v4 Moved-Goalpost Defense Indicators R&D (Session 2)",
+      "notes": "Actionable defense/anti-flooding disclosure, polyglot/cloud/supply-chain decoding, kill-chain correlation, metamorphic invariance, streaming PKI/local-context hardening, and 10.3x p99 speedup graduated into HearthAV/src/hearthshell/.",
+      "report": "research/papers/2026-12-25_HEARTHSHELL_V4_MOVED_GOALPOST_DEFENSE_PAPER.md",
+      "status": "graduated",
+      "target_subsystems": [
+        "bash_inspector"
+      ]
+    },
+    {
+      "dir": "research/hearthshell_v3",
+      "name": "HearthShell v3 Bash Inspector Upgrade R&D (Session 1)",
+      "notes": "4-stage O(n) CLI gate, 2,171-cmd C11 mmap atlas, PowerShell-on-Linux + Python AST engines, and opt-in TLS cert grading/chain expansion graduated into HearthAV/src/hearthshell/.",
+      "report": "research/papers/2026-12-25_HEARTHSHELL_V3_BASH_INSPECTOR_RESEARCH_PAPER.md",
+      "status": "graduated",
+      "target_subsystems": [
+        "bash_inspector"
+      ]
+    },
+    {
+      "dir": "research/old/core_hearthprobe",
+      "name": "Core HearthProbe & Multi-Round R&D (Rounds 0-5)",
+      "notes": "HearthProbe-Py v4 stages 0-4B and Rust hearth-probe graduated into HearthAV/; historical validation corpora and benchmarks archived under research/old/.",
+      "report": "research/old/core_hearthprobe/RESEARCH_REPORT.md",
+      "status": "graduated-partial",
+      "target_subsystems": [
+        "scanning_engines"
+      ]
+    },
+    {
+      "dir": "research/old/bash_inspector_v1_v2",
+      "name": "HearthShell v1/v2 Clipboard Bash Inspector R&D",
+      "notes": "C11 lexer/confinement, symbolic deobfuscator, parser, translator, and HearthProbe bridge graduated into HearthAV/.",
+      "report": "research/old/bash_inspector_v1_v2/docs/FINAL_RESEARCH_REPORT.md",
+      "status": "graduated",
+      "target_subsystems": [
+        "bash_inspector"
+      ]
+    },
+    {
+      "dir": "research/old/immune",
+      "name": "HearthImmune Active Healing R&D",
+      "notes": "Integrated as guided-install default (hearth_immune*.py, hi_core.c, hi_bindings.py, hearthav immune CLI).",
+      "report": "research/old/immune/reports/FINAL_MASTER_REPORT.md",
+      "status": "graduated",
+      "target_subsystems": [
+        "hearth_immune"
+      ]
+    },
+    {
+      "dir": "research/old/offline_boot",
+      "name": "HearthBoot Offline Cross-View & Forensics R&D",
+      "notes": "Rust crates (hearth-rawfs, hearth-crossview, hearth-kernel-forensics, hearth-tpm-attest, hearthboot-guardian) graduated; check-source.py still imports blue/hearthboot_crossview.py for interop testing.",
+      "report": "research/old/offline_boot/docs/FINAL_RESEARCH_REPORT.md",
+      "status": "graduated-with-shared-ref",
+      "target_subsystems": [
+        "offline_boot_rescue"
+      ]
+    },
+    {
+      "dir": "research/old/firewall",
+      "name": "HearthWall Stateful Firewall & DPI R&D",
+      "notes": "HearthWall graduated into HearthAV/core/crates/hearth-wall, unified BPF/XDP hooks, and hearthd alongside HearthGate (core/system/hearth-gate.service).",
+      "report": "research/old/firewall/docs/FINAL_RESEARCH_REPORT.md",
+      "status": "graduated",
+      "target_subsystems": [
+        "unified_core_bpf"
+      ]
+    }
+  ],
+  "reviewed_cyclic_imports": {},
+  "reviewed_dynamic_imports": {
+    "src/desktop_ui/desktop_processes.py": [
+      "src/scanning/hearthprobe_deep.py"
+    ],
+    "src/hearthshell/bash_inspector.py": [
+      "src/monitoring/hearth_mesh_bridge.py"
+    ],
+    "src/monitoring/hearth_mesh_bridge.py": [
+      "src/audit_policy/self_identity.py",
+      "src/immune/hearth_immune.py",
+      "src/immune/hi_bindings.py",
+      "src/scanning/hearthprobe_deep.py"
+    ],
+    "src/monitoring/hearth_mesh_rules.py": [
+      "src/scanning/hearthprobe_deep.py"
+    ]
+  },
+  "schema_version": 1,
+  "shipping_editions": {
+    "editions": {
+      "desktop": {
+        "dest_prefix": "/usr/lib/hearthav/",
+        "dynamic_roots": [
+          "src/hearthshell/hearthshell_probe_bridge.py",
+          "src/hearthshell/hearthshell_probe_extract.py",
+          "src/hearthshell/hearthshell_sandbox_worker.py",
+          "src/offline_rescue/tpm2_lsk.py",
+          "src/scanning/hearthprobe_deep_rules.py",
+          "src/scanning/hearthprobe_deep_stream.py",
+          "src/unified_core/managed.py",
+          "src/unified_core/script_guest.py"
+        ],
+        "seeds": [
+          "hearthav",
+          "src/audit_policy/guard.py"
+        ]
+      },
+      "offline": {
+        "dest_overrides": {
+          "boot_rescue/offline_boot/host.py": "/usr/lib/hearthav-offline/host.py",
+          "src/offline_rescue/crossview_snap.py": "/usr/lib/hearthav-offline/crossview_snap.py",
+          "src/offline_rescue/offline_report.py": "/usr/lib/hearthav-offline/offline_report.py",
+          "src/offline_rescue/tpm2_lsk.py": "/usr/lib/hearthav-offline/tpm2_lsk.py"
+        },
+        "dest_prefix": "/usr/lib/hearthav-offline/runtime/",
+        "dynamic_roots": [
+          "src/offline_rescue/rescue_pipeline.py",
+          "src/offline_rescue/rescue_power_therm.py",
+          "src/offline_rescue/rescue_provenance.py",
+          "src/scanning/hearthprobe_deep.py",
+          "src/scanning/hearthprobe_deep_rules.py",
+          "src/scanning/hearthprobe_deep_stream.py"
+        ],
+        "runtime_list_excludes": [
+          "boot_rescue/offline_boot/premount.py"
+        ],
+        "seeds": [
+          "boot_rescue/offline_boot/host.py",
+          "boot_rescue/offline_boot/premount.py",
+          "src/offline_rescue/crossview_snap.py",
+          "src/offline_rescue/offline_report.py",
+          "src/offline_rescue/recovery.py",
+          "src/offline_rescue/tpm2_lsk.py"
+        ],
+        "skip_edges": [
+          [
+            "src/scanning/scanner.py",
+            "src/scanning/scan_preflight.py",
+            "deferred"
+          ]
+        ]
+      },
+      "portable": {
+        "dest_prefix": "",
+        "dynamic_roots": [],
+        "extends": [
+          "desktop"
+        ],
+        "seeds": [
+          "packaging/portable.py"
+        ]
+      },
+      "rescue": {
+        "dest_prefix": "/usr/lib/hearthav-rescue/",
+        "dynamic_roots": [
+          "src/scanning/hearthprobe_deep.py",
+          "src/scanning/hearthprobe_deep_rules.py",
+          "src/scanning/hearthprobe_deep_stream.py"
+        ],
+        "seeds": [
+          "boot_rescue/offline_boot/premount.py",
+          "boot_rescue/rescue/app.py",
+          "boot_rescue/rescue/controller.py",
+          "boot_rescue/rescue/unlock_ui.py",
+          "src/desktop_ui/alloy.py",
+          "src/desktop_ui/desktop_choices.py",
+          "src/desktop_ui/voices.py",
+          "src/offline_rescue/crossview_snap.py",
+          "src/offline_rescue/offline_report.py",
+          "src/offline_rescue/recovery.py",
+          "src/offline_rescue/tpm2_lsk.py"
+        ],
+        "skip_edges": [
+          [
+            "src/scanning/scanner.py",
+            "src/scanning/scan_preflight.py",
+            "deferred"
+          ]
+        ]
+      },
+      "setup": {
+        "always_in_setup_extra": [
+          "crossview_snap.py"
+        ],
+        "dest_overrides": {
+          "boot_rescue/offline_boot/host.py": "offline_boot/host.py",
+          "boot_rescue/offline_boot/premount.py": "offline_boot/premount.py"
+        },
+        "dest_prefix": "",
+        "dynamic_roots": [],
+        "extends": [
+          "portable"
+        ],
+        "seeds": [
+          "src/setup/setup_desktop.py",
+          "src/setup/setup_bootloader.py",
+          "src/setup/setup_deb.py",
+          "src/setup/setup_plan.py",
+          "src/setup/setup_ui.py",
+          "src/setup/setup_core.py",
+          "src/setup/setup_apt.py",
+          "src/setup/setup_rollback.py",
+          "src/setup/setup_platform.py",
+          "src/setup/setup_selfprotect.py",
+          "src/desktop_ui/installer_tui_term.py",
+          "src/setup/gate_eligibility.py",
+          "src/desktop_ui/steam.py",
+          "src/scanning/freshclam_status.py",
+          "src/offline_rescue/rescue_iso.py",
+          "src/offline_rescue/crossview_snap.py",
+          "packaging/build-offline.py",
+          "src/offline_rescue/recovery.py",
+          "src/offline_rescue/rescue_pipeline.py",
+          "src/offline_rescue/rescue_provenance.py",
+          "boot_rescue/offline_boot/host.py",
+          "boot_rescue/offline_boot/premount.py"
+        ]
+      }
+    },
+    "immune_modules": [
+      "hi_bindings",
+      "hearth_immune_ipc",
+      "hearth_immune_ml",
+      "hearth_immune_reflex",
+      "hearth_immune_shadow",
+      "hearth_immune_persist",
+      "hearth_immune_verify",
+      "hearth_immune"
+    ],
+    "offline_build_files": [
+      "build-offline.py",
+      "recovery.py",
+      "offline_report.py",
+      "crossview_snap.py",
+      "tpm2_lsk.py",
+      "rescue_power_therm.py",
+      "rescue_provenance.py",
+      "rescue_pipeline.py",
+      "offline_boot/hook",
+      "offline_boot/premount",
+      "offline_boot/unlock-banner",
+      "offline_boot/host.py",
+      "offline_boot/premount.py",
+      "offline_boot/reference.json",
+      "offline_boot/rescue-options",
+      "offline_boot/hearthav-offline.service"
+    ],
+    "schema_version": 1,
+    "shell_modules": [
+      "bash_inspector",
+      "bash_drawer",
+      "bash_wayland",
+      "bash_gnome",
+      "hearthshell_gate_rules",
+      "hearthshell_gate",
+      "hearthshell_lex",
+      "hearthshell_ast",
+      "hearthshell_words",
+      "hearthshell_parser",
+      "hearthshell_deobf_env",
+      "hearthshell_deobf_emulators",
+      "hearthshell_deobf_expand",
+      "hearthshell_deobf_builtins",
+      "hearthshell_deobf_cmds",
+      "hearthshell_deobf",
+      "hearthshell_atlas",
+      "hearthshell_dsl",
+      "hearthshell_pdg",
+      "hearthshell_actionable",
+      "hearthshell_nlg",
+      "hearthshell_rating",
+      "hearthshell_binary_explain",
+      "hearthshell_cert",
+      "hearthshell_chain_expand",
+      "hearthshell_detonate",
+      "hearthshell_local_context",
+      "hearthshell_provenance",
+      "hearthshell_translate_rules",
+      "hearthshell_translate_commands",
+      "hearthshell_translate_net",
+      "hearthshell_translate_tools",
+      "hearthshell_translate",
+      "hearthshell_powershell_rules",
+      "hearthshell_powershell",
+      "hearthshell_python_ast",
+      "hearthshell_polyglot_rules",
+      "hearthshell_polyglot_rt",
+      "hearthshell_killchain",
+      "hearthshell_url_policy",
+      "hearthshell_probe_extract",
+      "hearthshell_probe_bridge",
+      "hearthshell_sandbox",
+      "hearthshell_sandbox_worker"
+    ],
+    "worker_preloads": [
+      "hearthprobe_explain",
+      "hearthshell_actionable",
+      "hearthshell_ast",
+      "hearthshell_atlas",
+      "hearthshell_binary_explain",
+      "hearthshell_cert",
+      "hearthshell_chain_expand",
+      "hearthshell_deobf",
+      "hearthshell_deobf_builtins",
+      "hearthshell_deobf_cmds",
+      "hearthshell_deobf_emulators",
+      "hearthshell_deobf_env",
+      "hearthshell_deobf_expand",
+      "hearthshell_dsl",
+      "hearthshell_gate",
+      "hearthshell_gate_rules",
+      "hearthshell_killchain",
+      "hearthshell_lex",
+      "hearthshell_nlg",
+      "hearthshell_parser",
+      "hearthshell_pdg",
+      "hearthshell_polyglot_rt",
+      "hearthshell_polyglot_rules",
+      "hearthshell_powershell",
+      "hearthshell_powershell_rules",
+      "hearthshell_probe_bridge",
+      "hearthshell_probe_extract",
+      "hearthshell_provenance",
+      "hearthshell_python_ast",
+      "hearthshell_rating",
+      "hearthshell_translate",
+      "hearthshell_translate_commands",
+      "hearthshell_translate_net",
+      "hearthshell_translate_rules",
+      "hearthshell_translate_tools",
+      "hearthshell_url_policy",
+      "hearthshell_words"
+    ]
+  },
+  "size_budgets": {
+    "legacy_c_file_caps": {
+      "native/hearthshell/hs_lex_core.c": 2697,
+      "native/immune/hi_core.c": 2507
+    },
+    "legacy_py_cog_c_caps": {
+      "adaptive.py:Model.observe": 83,
+      "alert_rules.py:classify": 95,
+      "audit.py:query": 54,
+      "audit_mcp.py:Server.handle": 51,
+      "bash_inspector.py:Inspector.read": 78,
+      "bash_inspector.py:_fuse_inspect_full_rating": 71,
+      "bash_inspector.py:format_cli_report": 148,
+      "bash_inspector.py:inspect_full": 67,
+      "behavior.py:Processes.dynamic": 68,
+      "behavior.py:Processes.inspect_mappings": 56,
+      "behavior.py:Startup.check": 52,
+      "behavior.py:process_rules": 74,
+      "browser.py:Browser.check": 89,
+      "build-core.py:_sanitized_cargo_env": 86,
+      "core_alerts.py:Unified.poll": 73,
+      "crossview_snap.py:_LiveTierACollector._inspect_entry": 52,
+      "crossview_snap.py:verify_live_snapshot": 61,
+      "deception.py:DeceptionManager._handle_inotify_event": 51,
+      "deception.py:DeceptionManager.inspect_process_recon": 102,
+      "deception_attribution.py:_attribute_open_path": 71,
+      "deception_evidence.py:EvidenceEngine.record": 52,
+      "desktop.py:Window.apply_status": 106,
+      "desktop.py:Window.coverage_status": 55,
+      "desktop.py:Window.done": 73,
+      "desktop_network.py:NetworkPageMixin.network_status": 79,
+      "desktop_network.py:NetworkPageMixin.policy_table": 65,
+      "desktop_settings.py:SettingsPageMixin.settings_page": 66,
+      "desktop_status.py:select_dashboard_status": 144,
+      "guard.py:system_files": 57,
+      "guard.py:units": 168,
+      "guard.py:verify": 55,
+      "guard.py:watch": 52,
+      "hearth_immune.py:cli": 64,
+      "hearth_immune_ipc.py:ImmuneControlServer.poll": 108,
+      "hearth_immune_ipc.py:is_verified_control_peer": 68,
+      "hearth_immune_persist.py:PersistenceHealer._scan_bind_mounts": 53,
+      "hearth_immune_persist.py:PersistenceHealer._surgical_merge_text": 82,
+      "hearth_immune_persist.py:PersistenceHealer.heal": 80,
+      "hearth_immune_persist.py:PersistenceHealer.scan_diffs": 96,
+      "hearth_immune_reflex.py:HomeostaticReflex.snapshot_evidence": 51,
+      "hearth_immune_reflex.py:HomeostaticReflex.throttle_m1": 66,
+      "hearth_immune_shadow.py:ShadowJournal.record_pre_write": 82,
+      "hearth_immune_shadow.py:ShadowJournal.rollback_lineage": 59,
+      "hearth_immune_verify.py:PostHealVerifier.verify": 195,
+      "hearth_mesh.py:HearthMeshEngine._resolve_entity_key": 56,
+      "hearth_mesh.py:HearthMeshEngine.ingest": 53,
+      "hearth_mesh_bridge.py:dispatch_monitor_signal": 88,
+      "hearth_mesh_bridge.py:observation_from_alert": 67,
+      "hearth_mesh_bridge.py:verify_and_decode_checkpoint": 68,
+      "hearth_mesh_rules.py:read_power_telemetry": 59,
+      "hearthprobe.py:scan_bytes": 51,
+      "hearthprobe_acg.py:_document_context": 81,
+      "hearthprobe_acg.py:_extract_cred_fetch_decode_exec_egress": 207,
+      "hearthprobe_acg.py:_extract_persist_crypto_mem_net": 222,
+      "hearthprobe_acg.py:_extract_supply_chain_and_agent": 164,
+      "hearthprobe_acg.py:_synthesize_signals": 84,
+      "hearthprobe_acg_rules.py:_strip_python_docstrings": 68,
+      "hearthprobe_acg_rules.py:detect_language_hint": 62,
+      "hearthprobe_archive_formats.py:inspect_ar_bytes": 66,
+      "hearthprobe_archive_formats.py:inspect_tar_bytes": 92,
+      "hearthprobe_binary_bytecode.py:_analyze_jvm_class": 57,
+      "hearthprobe_binary_bytecode.py:_analyze_wasm": 115,
+      "hearthprobe_binary_bytecode.py:_walk_pyc_marshal_strings": 119,
+      "hearthprobe_binary_bytecode.py:_walk_pyc_marshal_strings._visit": 78,
+      "hearthprobe_binary_cpu.py:_eval_arm64_slice": 157,
+      "hearthprobe_binary_cpu.py:_recover_xor_rodata": 152,
+      "hearthprobe_binary_cpu.py:_step_x64_alu_and_mov": 188,
+      "hearthprobe_binary_cpu.py:_step_x64_flow_stack_imm": 95,
+      "hearthprobe_binary_cpu.py:_step_x64_lea_shift_unary": 119,
+      "hearthprobe_binary_cpu.py:_step_x64_two_byte_and_misc": 92,
+      "hearthprobe_binary_cpu.py:slice_x64_trampoline_and_tables": 159,
+      "hearthprobe_binary_elf.py:_analyze_elf_entropy_and_packers": 102,
+      "hearthprobe_binary_elf.py:_analyze_elf_go_rust_runtimes": 77,
+      "hearthprobe_binary_elf.py:_analyze_elf_nim_zig_nodejs_runtimes": 76,
+      "hearthprobe_binary_elf.py:_analyze_elf_syscalls_and_xor": 69,
+      "hearthprobe_binary_elf.py:_apply_rvc_16bit": 64,
+      "hearthprobe_binary_elf.py:_check_elf_dynamic_hooks": 105,
+      "hearthprobe_binary_elf.py:_eval_riscv_window": 59,
+      "hearthprobe_binary_elf.py:_parse_elf_dynamic_table": 75,
+      "hearthprobe_container_common.py:_verified_elf_trailer_end": 99,
+      "hearthprobe_containers.py:_inspect_recursive": 187,
+      "hearthprobe_containers.py:safe_decompress_stream": 101,
+      "hearthprobe_deep.py:_run_deep_rules_on_bytes": 52,
+      "hearthprobe_deep.py:run_hearthshell_specialists": 80,
+      "hearthprobe_deep_rules.py:audit_pickle_bytes": 101,
+      "hearthprobe_deep_stream.py:_inspect_carved_region": 78,
+      "hearthprobe_deep_stream.py:stream_deep_scan": 58,
+      "hearthprobe_deobf_codecs.py:_cryptanalyze_xor_blob": 135,
+      "hearthprobe_deobf_codecs.py:_extract_codec_candidates": 136,
+      "hearthprobe_deobf_codecs.py:_extract_shifted_strings": 72,
+      "hearthprobe_deobfuscate.py:_build_gapless_windows": 51,
+      "hearthprobe_deobfuscate.py:_fold_literals_and_charcodes": 112,
+      "hearthprobe_deobfuscate.py:deobfuscate_views": 87,
+      "hearthprobe_ml.py:score_unknown_script_obfuscation": 106,
+      "hearthprobe_polyglot.py:_carve_non_zero_magics": 97,
+      "hearthprobe_polyglot.py:_inspect_gif_polyglot": 72,
+      "hearthprobe_polyglot.py:_inspect_png_text_chunks": 72,
+      "hearthshell_actionable.py:_extract_actionable_context": 89,
+      "hearthshell_actionable.py:compute_blast_radius": 52,
+      "hearthshell_actionable.py:map_mitre_techniques": 82,
+      "hearthshell_actionable.py:prioritize_and_fold_steps": 68,
+      "hearthshell_actionable.py:synthesize_verdict_consistent_tldr": 56,
+      "hearthshell_atlas.py:_infer_linux_family": 70,
+      "hearthshell_atlas.py:parse_manpage_bytes": 150,
+      "hearthshell_binary_explain.py:_decompress_bounded": 84,
+      "hearthshell_binary_explain.py:_inspect_archive_or_package": 92,
+      "hearthshell_binary_explain.py:_inspect_elf_deep": 199,
+      "hearthshell_cert.py:analyze_command_tls_posture": 55,
+      "hearthshell_chain_expand.py:expand_command_chain": 56,
+      "hearthshell_deobf.py:_SymbolicEvaluator._dispatch_command": 175,
+      "hearthshell_deobf.py:_SymbolicEvaluator._eval_simple_command": 133,
+      "hearthshell_deobf_builtins.py:_BuiltinsAndWrappersMixin._builtin_mapfile": 101,
+      "hearthshell_deobf_builtins.py:_BuiltinsAndWrappersMixin._builtin_read": 80,
+      "hearthshell_deobf_builtins.py:_BuiltinsAndWrappersMixin._dispatch_wrapper": 137,
+      "hearthshell_deobf_builtins.py:_BuiltinsAndWrappersMixin._sink_shell": 69,
+      "hearthshell_deobf_builtins.py:_BuiltinsAndWrappersMixin._skip_simple_wrapper_flags": 134,
+      "hearthshell_deobf_cmds.py:_CommandHandlersMixin._cmd_embedded_interpreter": 77,
+      "hearthshell_deobf_cmds.py:_CommandHandlersMixin._cmd_remote_fetch": 78,
+      "hearthshell_deobf_emulators.py:_SafePythonStaticEval._eval_call": 253,
+      "hearthshell_deobf_emulators.py:_SafePythonStaticEval._eval_expr": 112,
+      "hearthshell_deobf_emulators.py:_emulate_awk": 92,
+      "hearthshell_deobf_emulators.py:_emulate_cut": 58,
+      "hearthshell_deobf_emulators.py:_emulate_other_interpreter": 98,
+      "hearthshell_deobf_emulators.py:_emulate_printf": 169,
+      "hearthshell_deobf_emulators.py:_emulate_sed": 206,
+      "hearthshell_deobf_emulators.py:_emulate_tr": 51,
+      "hearthshell_deobf_emulators.py:_extract_expect_shell_cmds": 61,
+      "hearthshell_deobf_emulators.py:_is_safe_sed_regex": 156,
+      "hearthshell_deobf_env.py:AbsEnv.get_var": 51,
+      "hearthshell_deobf_env.py:_compile_bash_glob": 61,
+      "hearthshell_deobf_env.py:_safe_decompress_stream": 56,
+      "hearthshell_deobf_expand.py:_ExpansionMixin._detect_word_obfuscation": 57,
+      "hearthshell_deobf_expand.py:_ExpansionMixin._eval_part": 93,
+      "hearthshell_deobf_expand.py:_ExpansionMixin._eval_var_expansion": 147,
+      "hearthshell_deobf_expand.py:_ExpansionMixin._eval_word_multi": 139,
+      "hearthshell_deobf_expand.py:_ExpansionMixin._expand_brace_items": 70,
+      "hearthshell_deobf_expand.py:_ExpansionMixin.eval_node": 61,
+      "hearthshell_detonate.py:analyze_detonation_trace": 94,
+      "hearthshell_dsl.py:explain_awk": 52,
+      "hearthshell_dsl.py:explain_find": 54,
+      "hearthshell_dsl.py:explain_firewall": 52,
+      "hearthshell_dsl.py:explain_inline_interpreter": 58,
+      "hearthshell_dsl.py:explain_sed": 68,
+      "hearthshell_dsl.py:explain_transfer": 142,
+      "hearthshell_gate.py:_ambiguous_has_cli_args": 53,
+      "hearthshell_gate.py:_check_config_and_log_vetoes": 79,
+      "hearthshell_gate.py:_extract_first_shell_word": 51,
+      "hearthshell_gate.py:_line_matches_bash": 97,
+      "hearthshell_gate.py:_line_matches_powershell": 72,
+      "hearthshell_gate.py:_scan_filtered_lines": 55,
+      "hearthshell_gate.py:normalize_broken_paste": 51,
+      "hearthshell_killchain.py:_extract_signals_from_commands": 172,
+      "hearthshell_killchain.py:_extract_signals_from_effects": 105,
+      "hearthshell_local_context.py:_extract_invoked_local_targets": 73,
+      "hearthshell_local_context.py:inspect_local_context": 204,
+      "hearthshell_local_context.py:read_local_manpage_summary": 54,
+      "hearthshell_local_context.py:resolve_command_path": 80,
+      "hearthshell_nlg.py:_realize_single_node": 105,
+      "hearthshell_parser.py:_BashLexer._read_next_token": 216,
+      "hearthshell_parser.py:_BashParser._parse_cond_expr": 53,
+      "hearthshell_parser.py:_BashParser._parse_simple_command": 80,
+      "hearthshell_parser.py:_iter_simple_commands": 72,
+      "hearthshell_parser.py:_sgr_updates_conceal": 58,
+      "hearthshell_parser.py:analyze_pillar_a": 57,
+      "hearthshell_parser.py:simulate_virtual_terminal": 106,
+      "hearthshell_pdg.py:_PdgBuilder._walk": 72,
+      "hearthshell_pdg.py:_PdgBuilder.build_command_node": 87,
+      "hearthshell_pdg.py:_extract_delegated_subcommand": 157,
+      "hearthshell_pdg.py:rewrite_idioms": 316,
+      "hearthshell_pdg.py:unify_command_args": 117,
+      "hearthshell_polyglot_rt.py:_analyze_kubectl": 71,
+      "hearthshell_polyglot_rt.py:_classify_polyglot_code": 86,
+      "hearthshell_polyglot_rt.py:analyze_build_iac_command": 182,
+      "hearthshell_polyglot_rt.py:analyze_container_or_k8s": 56,
+      "hearthshell_polyglot_rt.py:analyze_supply_chain_pkg": 172,
+      "hearthshell_polyglot_rt.py:decode_polyglot_payloads": 143,
+      "hearthshell_polyglot_rt.py:extract_iocs_from_text": 76,
+      "hearthshell_polyglot_rules.py:extract_awk_exec_commands": 51,
+      "hearthshell_powershell.py:_detect_ps_dotnet_file_io": 65,
+      "hearthshell_powershell.py:deobfuscate_powershell": 83,
+      "hearthshell_powershell.py:unwrap_pwsh_invocation": 72,
+      "hearthshell_powershell_rules.py:_collect_ps_staged_downloads": 60,
+      "hearthshell_powershell_rules.py:_match_ps_exec_target": 59,
+      "hearthshell_probe_bridge.py:_enrich_pillar_d_narrative": 61,
+      "hearthshell_probe_bridge.py:_fuse_pillar_d_evidence": 73,
+      "hearthshell_probe_bridge.py:_scan_views_and_binaries": 83,
+      "hearthshell_probe_extract.py:_apply_pipeline_stage": 116,
+      "hearthshell_probe_extract.py:_extract_inline_interpreter_decoded_blobs": 66,
+      "hearthshell_probe_extract.py:_walk_ast_heredocs_and_vars": 211,
+      "hearthshell_probe_extract.py:_walk_ast_heredocs_and_vars._process_pipeline": 114,
+      "hearthshell_probe_extract.py:extract_heredoc_and_inline_blobs": 167,
+      "hearthshell_provenance.py:inspect_remote_url": 81,
+      "hearthshell_provenance.py:verify_sigstore_bundle": 54,
+      "hearthshell_python_ast.py:_LayerAnalyzer._eval_call": 88,
+      "hearthshell_python_ast.py:_LayerAnalyzer._eval_decoder_call": 72,
+      "hearthshell_python_ast.py:_LayerAnalyzer._eval_expr": 106,
+      "hearthshell_python_ast.py:_LayerAnalyzer._eval_method_call": 52,
+      "hearthshell_python_ast.py:_LayerAnalyzer._record_behavioral_call": 54,
+      "hearthshell_python_ast.py:_LayerAnalyzer._visit_stmt": 112,
+      "hearthshell_python_ast.py:_extract_exec_spawn_payloads": 60,
+      "hearthshell_python_ast.py:_synthesize_python_effects": 63,
+      "hearthshell_sandbox.py:_fuse_rust_verdicts_into_report": 137,
+      "hearthshell_sandbox_worker.py:_main": 152,
+      "hearthshell_translate.py:_SemanticTranslator._finalize_explanation": 111,
+      "hearthshell_translate.py:_SemanticTranslator._lower_ast_structures": 54,
+      "hearthshell_translate.py:_SemanticTranslator._lower_opaque_and_obfuscation": 90,
+      "hearthshell_translate.py:_SemanticTranslator._scan_text_for_iocs": 78,
+      "hearthshell_translate.py:_SemanticTranslator.run": 63,
+      "hearthshell_translate_commands.py:_CommandsLoweringMixin._dispatch_evasion_persist_and_tools": 126,
+      "hearthshell_translate_commands.py:_CommandsLoweringMixin._inspect_redirections": 154,
+      "hearthshell_translate_commands.py:_CommandsLoweringMixin._lower_atlas_specialized": 109,
+      "hearthshell_translate_commands.py:_CommandsLoweringMixin._lower_benign_or_fallback_command": 51,
+      "hearthshell_translate_commands.py:_CommandsLoweringMixin._lower_commands": 173,
+      "hearthshell_translate_commands.py:_CommandsLoweringMixin._lower_pipelines": 252,
+      "hearthshell_translate_commands.py:_CommandsLoweringMixin._lower_single_command": 69,
+      "hearthshell_translate_net.py:_NetAndDestructiveMixin._lower_download_or_exfil_cmd": 111,
+      "hearthshell_translate_net.py:_NetAndDestructiveMixin._lower_ssh_scp_rsync": 72,
+      "hearthshell_translate_rules.py:_ast_walk_features": 164,
+      "hearthshell_translate_rules.py:_ast_walk_features._visit": 60,
+      "hearthshell_translate_rules.py:_ast_walk_features_live": 136,
+      "hearthshell_translate_tools.py:_ToolsAndExecMixin._lower_file_write_tool": 117,
+      "hearthshell_translate_tools.py:_ToolsAndExecMixin._lower_git": 70,
+      "hearthshell_translate_tools.py:_ToolsAndExecMixin._lower_interpreter": 111,
+      "hearthshell_translate_tools.py:_ToolsAndExecMixin._lower_linux_sysadmin_ops": 121,
+      "hearthshell_translate_tools.py:_ToolsAndExecMixin._lower_package_manager": 98,
+      "hearthshell_translate_tools.py:_ToolsAndExecMixin._lower_proxy_exec_wrapper": 147,
+      "hearthshell_words.py:_decompose_double_quoted_parts": 103,
+      "hearthshell_words.py:_decompose_word": 302,
+      "hearthshell_words.py:_parse_param_expansion": 55,
+      "hearthshell_words.py:_scan_arith_embedded_substs": 75,
+      "hearthshell_words.py:_scan_balanced_paren": 212,
+      "inspection.py:archive_inventory": 90,
+      "inspection.py:literals": 65,
+      "inspection.py:strip_python_docstrings_bytes": 68,
+      "installer_tui.py:_confirm": 62,
+      "installer_tui.py:_luna_confirm_modal": 114,
+      "installer_tui.py:_luna_menu_loop": 79,
+      "installer_tui.py:cmd_menu": 83,
+      "installer_tui.py:cmd_run": 148,
+      "installer_tui.py:render_menu": 55,
+      "installer_tui_compositor.py:_paint_body": 60,
+      "installer_tui_compositor.py:_paint_callout_panel": 84,
+      "installer_tui_compositor.py:_paint_frame_and_titlebar": 58,
+      "installer_tui_compositor.py:_paint_left_pane": 92,
+      "installer_tui_compositor.py:_paint_modal": 94,
+      "installer_tui_compositor.py:_paint_modal_links_card": 82,
+      "installer_tui_luna.py:render_bliss_canvas": 60,
+      "installer_tui_session.py:_handle_session_request": 53,
+      "installer_tui_term.py:_parse_top_level_sequences": 59,
+      "investigation.py:coverage": 51,
+      "mem_inspector.py:LiveMemoryInspector._inspect_interpreter_ram": 56,
+      "mem_inspector.py:LiveMemoryInspector._track_sleep_transitions": 91,
+      "mem_inspector.py:LiveMemoryInspector.inspect_pid": 72,
+      "monitor.py:Monitor.handle": 63,
+      "monitor.py:Monitor.run": 159,
+      "notify.py:WarmRelay.check": 63,
+      "notify.py:finding_categories": 65,
+      "offline_report.py:_validate_v2_sections": 121,
+      "offline_ui.py:Offline.results": 71,
+      "offline_ui.py:Offline.run": 145,
+      "offline_ui.py:Offline.run.work": 104,
+      "package.py:files": 76,
+      "preferences_store.py:snapshot": 60,
+      "preservation.py:Inventory.walk": 53,
+      "proc_inspect.py:ProcessInspector.snapshot_tree": 86,
+      "proc_inspect_rules.py:detect_identity_anomalies": 99,
+      "proc_inspect_vocab.py:_parse_manpage_index": 52,
+      "rescue_pipeline.py:scan_initramfs_bytes": 57,
+      "rescue_power_therm.py:sample_hwmon_sensors": 61,
+      "rescue_provenance.py:parse_elf_fdo_package_note": 64,
+      "rescue_provenance.py:verify_artifact": 65,
+      "scanner.py:_inspect_file": 57,
+      "scanner.py:_script_rules": 88,
+      "scanner.py:_static": 87,
+      "scanner.py:walk": 126,
+      "self_identity.py:_load_sdir_decoy_records": 57,
+      "setup_bootloader.py:_revert_bls_entry_bpf_lsm": 55,
+      "setup_bootloader.py:_revert_cmdline_bpf_lsm": 67,
+      "setup_bootloader.py:_revert_grub_bpf_lsm": 59,
+      "setup_core.py:_invoking_uid": 53,
+      "setup_core.py:build_package_index": 83,
+      "setup_core.py:change": 67,
+      "setup_desktop.py:main": 116,
+      "setup_desktop.py:publish": 98,
+      "setup_desktop.py:run": 94,
+      "setup_desktop.py:watch": 53,
+      "setup_selfprotect.py:_main": 102,
+      "setup_ui.py:Wizard.configure": 120,
+      "setup_ui.py:Wizard.configure.draw": 88,
+      "vault.py:_isolate": 52
+    },
+    "legacy_py_function_caps": {
+      "hearth_immune.py:ImmuneEngine.handle_signal": 347,
+      "hearth_immune_persist.py:PersistenceHealer.heal": 304,
+      "hearth_immune_verify.py:PostHealVerifier.verify": 443,
+      "hearthshell_binary_explain.py:_inspect_elf_deep": 305,
+      "hearthshell_pdg.py:rewrite_idioms": 328,
+      "hearthshell_sandbox_worker.py:_main": 514
+    },
+    "legacy_py_module_caps": {},
+    "legacy_py_nesting_caps": {
+      "alert_rules.py:classify": 10,
+      "bash_inspector.py:Inspector.changed": 5,
+      "bash_inspector.py:format_cli_report": 6,
+      "behavior.py:Startup.check": 5,
+      "behavior.py:process_rules": 5,
+      "browser.py:Browser.check": 6,
+      "crossview_snap.py:_LiveTierACollector._inspect_entry": 5,
+      "deception_attribution.py:_attribute_open_path": 7,
+      "desktop_review.py:ReviewAndActivityMixin.dismiss_major_alert": 5,
+      "desktop_widgets.py:finding": 7,
+      "guard.py:system_files": 5,
+      "hearth_immune_ipc.py:verify_thaw_ledger_mac": 5,
+      "hearth_immune_ml.py:sanitize_telemetry": 5,
+      "hearth_immune_persist.py:PersistenceHealer._surgical_merge_text": 5,
+      "hearth_immune_persist.py:PersistenceHealer._walk_dir_safe": 5,
+      "hearth_immune_persist.py:PersistenceHealer.capture_baseline": 5,
+      "hearth_immune_reflex.py:HomeostaticReflex.throttle_m1": 5,
+      "hearth_immune_verify.py:PostHealVerifier.verify": 5,
+      "hearth_mesh.py:HearthMeshEngine._resolve_entity_key": 6,
+      "hearth_mesh_bridge.py:dispatch_monitor_signal": 5,
+      "hearth_mesh_rules.py:execute_deep_probe_cue": 5,
+      "hearthprobe_acg.py:_document_context": 5,
+      "hearthprobe_acg.py:_extract_persist_crypto_mem_net": 5,
+      "hearthprobe_acg.py:_extract_supply_chain_and_agent": 6,
+      "hearthprobe_acg_rules.py:_strip_python_docstrings": 7,
+      "hearthprobe_binary_bytecode.py:_analyze_wasm": 7,
+      "hearthprobe_binary_cpu.py:_detect_rc4_ksa_sbox": 5,
+      "hearthprobe_binary_cpu.py:_eval_arm64_slice": 5,
+      "hearthprobe_binary_cpu.py:_extract_rodata_syscall_table_clusters": 7,
+      "hearthprobe_binary_cpu.py:_recover_xor_rodata": 5,
+      "hearthprobe_binary_cpu.py:slice_ia32_syscalls": 5,
+      "hearthprobe_binary_cpu.py:slice_x64_syscalls": 5,
+      "hearthprobe_binary_cpu.py:slice_x64_trampoline_and_tables": 9,
+      "hearthprobe_binary_elf.py:_analyze_ebpf": 5,
+      "hearthprobe_binary_elf.py:_analyze_elf_entropy_and_packers": 6,
+      "hearthprobe_binary_elf.py:_analyze_elf_syscalls_and_xor": 5,
+      "hearthprobe_binary_elf.py:_check_elf_dynamic_hooks": 5,
+      "hearthprobe_container_common.py:_classify_cred_families": 5,
+      "hearthprobe_container_common.py:_verified_elf_trailer_end": 5,
+      "hearthprobe_containers.py:_inspect_recursive": 7,
+      "hearthprobe_containers.py:safe_decompress_stream": 5,
+      "hearthprobe_deep.py:run_hearthshell_specialists": 5,
+      "hearthprobe_deep_rules.py:_gguf_skip_value": 5,
+      "hearthprobe_deep_stream.py:_scan_extents": 6,
+      "hearthprobe_deobf_codecs.py:_cryptanalyze_xor_blob": 7,
+      "hearthprobe_deobf_codecs.py:_extract_shifted_strings": 5,
+      "hearthprobe_deobfuscate.py:_eval_printf_v_value": 5,
+      "hearthprobe_deobfuscate.py:_strip_zero_width_and_escapes": 5,
+      "hearthprobe_polyglot.py:_check_elf_outer_polyglot": 5,
+      "hearthprobe_polyglot.py:_inspect_png_text_chunks": 6,
+      "hearthshell_atlas.py:parse_manpage_bytes": 7,
+      "hearthshell_binary_explain.py:_decompress_bounded": 5,
+      "hearthshell_binary_explain.py:_extract_go_buildinfo": 5,
+      "hearthshell_chain_expand.py:expand_command_chain": 5,
+      "hearthshell_deobf.py:_SymbolicEvaluator._eval_simple_command": 5,
+      "hearthshell_deobf_builtins.py:_BuiltinsAndWrappersMixin._builtin_declare": 5,
+      "hearthshell_deobf_builtins.py:_BuiltinsAndWrappersMixin._builtin_mapfile": 6,
+      "hearthshell_deobf_builtins.py:_BuiltinsAndWrappersMixin._builtin_read": 5,
+      "hearthshell_deobf_builtins.py:_BuiltinsAndWrappersMixin._dispatch_find": 5,
+      "hearthshell_deobf_builtins.py:_BuiltinsAndWrappersMixin._dispatch_wrapper": 5,
+      "hearthshell_deobf_emulators.py:_SafePythonStaticEval._eval_call": 5,
+      "hearthshell_deobf_emulators.py:_SafePythonStaticEval._eval_expr": 7,
+      "hearthshell_deobf_emulators.py:_SafePythonStaticEval._exec_stmt": 5,
+      "hearthshell_deobf_emulators.py:_emulate_awk": 8,
+      "hearthshell_deobf_emulators.py:_emulate_printf": 7,
+      "hearthshell_deobf_emulators.py:_emulate_sed": 9,
+      "hearthshell_deobf_emulators.py:_is_safe_sed_regex": 5,
+      "hearthshell_deobf_emulators.py:_make_rep": 5,
+      "hearthshell_deobf_env.py:_ArithEvaluator._parse_unary": 5,
+      "hearthshell_deobf_env.py:_compile_bash_glob": 5,
+      "hearthshell_deobf_env.py:_safe_decompress_stream": 5,
+      "hearthshell_deobf_env.py:bash_pattern_subst": 5,
+      "hearthshell_deobf_expand.py:_ExpansionMixin._eval_for": 5,
+      "hearthshell_deobf_expand.py:_ExpansionMixin._eval_part": 8,
+      "hearthshell_deobf_expand.py:_ExpansionMixin._eval_var_expansion": 5,
+      "hearthshell_deobf_expand.py:_ExpansionMixin._eval_word_multi": 7,
+      "hearthshell_deobf_expand.py:_ExpansionMixin._expand_brace_items": 5,
+      "hearthshell_deobf_expand.py:_ExpansionMixin._expand_word_braces": 5,
+      "hearthshell_deobf_expand.py:_ExpansionMixin._inspect_env_hook": 5,
+      "hearthshell_deobf_expand.py:_ExpansionMixin.eval_node": 5,
+      "hearthshell_dsl.py:explain_inline_interpreter": 5,
+      "hearthshell_dsl.py:explain_transfer": 5,
+      "hearthshell_gate.py:_extract_first_shell_word": 5,
+      "hearthshell_gate.py:_scan_filtered_lines": 5,
+      "hearthshell_killchain.py:_extract_signals_from_commands": 5,
+      "hearthshell_local_context.py:_extract_invoked_local_targets": 5,
+      "hearthshell_local_context.py:inspect_local_context": 6,
+      "hearthshell_local_context.py:read_local_manpage_summary": 6,
+      "hearthshell_parser.py:_BashLexer._read_next_token": 6,
+      "hearthshell_parser.py:_BashParser._parse_cond_expr": 5,
+      "hearthshell_parser.py:_BashParser._parse_simple_command": 7,
+      "hearthshell_parser.py:_sgr_updates_conceal": 5,
+      "hearthshell_parser.py:simulate_virtual_terminal": 6,
+      "hearthshell_pdg.py:_summarize_condition_node": 5,
+      "hearthshell_pdg.py:_word_text": 5,
+      "hearthshell_pdg.py:rewrite_idioms": 8,
+      "hearthshell_pdg.py:unify_command_args": 7,
+      "hearthshell_polyglot_rt.py:_walk_k8s_json": 5,
+      "hearthshell_polyglot_rt.py:analyze_supply_chain_pkg": 5,
+      "hearthshell_polyglot_rt.py:decode_polyglot_payloads": 5,
+      "hearthshell_polyglot_rt.py:extract_iocs_from_text": 5,
+      "hearthshell_powershell.py:_decode_ps_b64_and_streams": 5,
+      "hearthshell_powershell.py:_render_ps_hashtable_splat": 5,
+      "hearthshell_powershell.py:deobfuscate_powershell": 5,
+      "hearthshell_powershell_rules.py:_collect_ps_staged_downloads": 6,
+      "hearthshell_probe_bridge.py:_scan_views_and_binaries": 6,
+      "hearthshell_probe_extract.py:_emulate_safe_sed_strip": 5,
+      "hearthshell_probe_extract.py:_walk_ast_heredocs_and_vars": 7,
+      "hearthshell_probe_extract.py:_walk_ast_heredocs_and_vars._process_pipeline": 6,
+      "hearthshell_probe_extract.py:extract_heredoc_and_inline_blobs": 6,
+      "hearthshell_provenance.py:inspect_remote_url": 5,
+      "hearthshell_translate.py:_SemanticTranslator._finalize_explanation": 5,
+      "hearthshell_translate_commands.py:_CommandsLoweringMixin._dispatch_evasion_persist_and_tools": 5,
+      "hearthshell_translate_commands.py:_CommandsLoweringMixin._inspect_redirections": 6,
+      "hearthshell_translate_commands.py:_CommandsLoweringMixin._lower_atlas_specialized": 5,
+      "hearthshell_translate_commands.py:_CommandsLoweringMixin._lower_commands": 6,
+      "hearthshell_translate_commands.py:_CommandsLoweringMixin._lower_pipelines": 6,
+      "hearthshell_translate_commands.py:_CommandsLoweringMixin._lower_single_command": 5,
+      "hearthshell_translate_net.py:_NetAndDestructiveMixin._lower_crontab": 5,
+      "hearthshell_translate_rules.py:_ast_walk_features": 6,
+      "hearthshell_translate_rules.py:_ast_walk_features._visit": 5,
+      "hearthshell_translate_rules.py:_ast_walk_features_live": 6,
+      "hearthshell_translate_rules.py:_ast_walk_features_live._word_static": 5,
+      "hearthshell_translate_tools.py:_ToolsAndExecMixin._lower_file_write_tool": 5,
+      "hearthshell_translate_tools.py:_ToolsAndExecMixin._lower_interpreter": 5,
+      "hearthshell_translate_tools.py:_ToolsAndExecMixin._lower_proxy_exec_wrapper": 5,
+      "hearthshell_words.py:_decompose_double_quoted_parts": 6,
+      "hearthshell_words.py:_decompose_word": 6,
+      "hearthshell_words.py:_scan_arith_embedded_substs": 7,
+      "hearthshell_words.py:_scan_balanced_paren": 6,
+      "hearthshell_words.py:_try_parse_brace_expansion": 5,
+      "inspection.py:_elf_exec_sample": 5,
+      "inspection.py:literals": 5,
+      "inspection.py:strip_python_docstrings_bytes": 7,
+      "installer_tui.py:_confirm": 5,
+      "installer_tui.py:_luna_confirm_modal": 5,
+      "installer_tui.py:_luna_menu_loop": 5,
+      "installer_tui.py:cmd_menu": 6,
+      "installer_tui.py:cmd_run": 6,
+      "installer_tui_compositor.py:_paint_left_pane": 5,
+      "installer_tui_compositor.py:_paint_modal_links_card": 5,
+      "installer_tui_luna.py:_stamp_clouds": 5,
+      "installer_tui_luna.py:render_shield_medallion": 5,
+      "installer_tui_term.py:_parse_top_level_sequences": 6,
+      "investigation.py:coverage": 5,
+      "mem_inspector.py:LiveMemoryInspector._inspect_anon_exec_vmas": 5,
+      "mem_inspector.py:LiveMemoryInspector._inspect_cow_text_vmas": 6,
+      "mem_inspector.py:LiveMemoryInspector._scan_padded_large_elf": 5,
+      "mem_inspector.py:LiveMemoryInspector._track_sleep_transitions": 5,
+      "monitor.py:Monitor.handle": 5,
+      "monitor.py:Monitor.run": 6,
+      "monitor.py:Scans.run": 5,
+      "notify.py:finding_categories": 5,
+      "offline_report.py:_validate_v2_sections": 5,
+      "offline_report.py:verdict": 6,
+      "offline_ui.py:Offline.run": 6,
+      "offline_ui.py:Offline.run.work": 5,
+      "package.py:files": 6,
+      "preferences_store.py:snapshot": 5,
+      "proc_inspect.py:ProcessInspector._scan_unique_exe": 6,
+      "rescue_pipeline.py:scan_initramfs_bytes": 5,
+      "rescue_power_therm.py:sample_hwmon_sensors": 5,
+      "rescue_provenance.py:parse_elf_fdo_package_note": 5,
+      "rescue_provenance.py:verify_artifact": 5,
+      "response.py:drain": 5,
+      "scan_preflight.py:memory_headroom": 6,
+      "scanner.py:_inspect_file": 6,
+      "scanner.py:test_engine": 5,
+      "self_identity.py:_load_sdir_decoy_records": 6,
+      "setup_bootloader.py:_revert_bls_entry_bpf_lsm": 5,
+      "setup_bootloader.py:_revert_cmdline_bpf_lsm": 6,
+      "setup_core.py:build_package_index": 5,
+      "setup_desktop.py:run": 6,
+      "setup_plan.py:Guide.message": 5,
+      "setup_selfprotect.py:_main": 5,
+      "setup_ui.py:Wizard.configure": 5
+    },
+    "legacy_rust_file_caps": {},
+    "legacy_rust_fn_caps": {
+      "HearthAV/core/bins/hearthboot-guardian/src/lib.rs:test_offline_firmware_state_clean_without_secure_boot_uefi_off_and_legacy_bios": 306,
+      "HearthAV/core/bins/hearthboot-guardian/src/stage2.rs:execute_stage2": 479,
+      "HearthAV/core/bins/hearthboot-guardian/src/stage3.rs:execute_stage3": 380,
+      "HearthAV/core/bins/hearthboot-guardian/src/stage4.rs:correlate_kill_chains": 464,
+      "HearthAV/core/bins/hearthd/src/service.rs:run": 785,
+      "HearthAV/core/crates/hearth-bpf/examples/wall-probe.rs:xdp_v2_mirage_and_quarantine_checks": 338,
+      "HearthAV/core/crates/hearth-crossview/src/snapshot.rs:verify_live_snapshot": 411,
+      "HearthAV/core/crates/hearth-crossview/src/triangulate.rs:triangulate_crossview": 877,
+      "HearthAV/core/crates/hearth-fusion/src/lib.rs:feed_observed": 320,
+      "HearthAV/core/crates/hearth-fusion/src/mesh/mod.rs:ingest": 360,
+      "HearthAV/core/crates/hearth-fusion/src/mesh/tests.rs:h8_wave_c_rc02_rc03_rc04_regressions": 363,
+      "HearthAV/core/crates/hearth-kernel-forensics/src/codecs/zstd.rs:zstd_decode_compressed_block": 343,
+      "HearthAV/core/crates/hearth-kernel-forensics/src/ebpf.rs:carve_embedded_ebpf_bytes": 334,
+      "HearthAV/core/crates/hearth-kernel-forensics/src/initramfs.rs:analyze_initramfs_bytes": 344,
+      "HearthAV/core/crates/hearth-kernel-forensics/src/initramfs.rs:audit_virtual_root": 651,
+      "HearthAV/core/crates/hearth-kernel-forensics/src/lkm.rs:analyze_lkm_bytes_with_trust": 869,
+      "HearthAV/core/crates/hearth-netlink/src/tests.rs:openvpn_guest": 302,
+      "HearthAV/core/crates/hearth-probe/src/codecs.rs:decode_bz2_bounded": 317,
+      "HearthAV/core/crates/hearth-probe/src/codecs.rs:zstd_decode_compressed_block": 389,
+      "HearthAV/core/crates/hearth-probe/src/lib.rs:h8b_structural_evasion_hardening_and_benign_non_fp": 334,
+      "HearthAV/core/crates/hearth-probe/src/stage0/polyglot.rs:check_outer_masquerades_and_polyglots": 381,
+      "HearthAV/core/crates/hearth-probe/src/stage1/codecs_xor.rs:cryptanalyze_raw_buffer": 635,
+      "HearthAV/core/crates/hearth-probe/src/stage1/mod.rs:deobfuscate_views": 507,
+      "HearthAV/core/crates/hearth-probe/src/stage1/normalize.rs:normalize_and_fold": 301,
+      "HearthAV/core/crates/hearth-probe/src/stage2/extract.rs:extract_supply_chain_and_agent": 353,
+      "HearthAV/core/crates/hearth-probe/src/stage2/extract.rs:extract_view_capabilities": 1241,
+      "HearthAV/core/crates/hearth-probe/src/stage2/mod.rs:synthesize_signals": 318,
+      "HearthAV/core/crates/hearth-probe/src/stage3/elf.rs:analyze_elf": 1266,
+      "HearthAV/core/crates/hearth-probe/src/stage3/slicers.rs:eval_x64_slice_reg": 844,
+      "HearthAV/core/crates/hearth-provenance/src/dpkg/oracle.rs:from_rootfs": 388,
+      "HearthAV/core/crates/hearth-provenance/src/elf.rs:inspect_elf_provenance": 311,
+      "HearthAV/core/crates/hearth-rawfs/src/ext4/mod.rs:get_extents_or_blocks": 440,
+      "HearthAV/core/crates/hearth-rawfs/src/ext4/scan.rs:scan": 620,
+      "HearthAV/core/crates/hearth-rawfs/src/fat32.rs:scan": 569,
+      "HearthAV/core/crates/hearth-rawfs/src/gpt.rs:scan_gpt_disk": 749,
+      "HearthAV/core/crates/hearth-rawfs/src/luks.rs:parse_luks2": 408,
+      "HearthAV/core/crates/hearth-rawfs/src/pe32.rs:analyze_pe32_efi": 781,
+      "HearthAV/core/crates/hearth-tpm-attest/src/hw/tests.rs:write": 551,
+      "HearthAV/core/crates/hearth-tpm-attest/src/supervisor/mod.rs:run_phase0": 403,
+      "HearthAV/core/crates/hearth-tpm-attest/src/supervisor/scenarios_extra.rs:eval_byp5_01": 319,
+      "HearthAV/core/crates/hearth-tpm-attest/src/supervisor/scenarios_extra.rs:eval_generic_tpm_ctx": 400,
+      "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs:inspect": 482
+    },
+    "legacy_sh_file_caps": {
+      "packaging/installer/lib_boot.sh": 649,
+      "packaging/installer/lib_flows.sh": 595,
+      "packaging/installer/lib_seal_lease.sh": 719,
+      "packaging/installer/lib_uninstall.sh": 582
+    },
+    "max_c_file_loc": 1500,
+    "max_py_cog_c": 50,
+    "max_py_function_loc": 300,
+    "max_py_module_loc": 2000,
+    "max_py_nesting": 5,
+    "max_rust_file_loc": 2500,
+    "max_rust_fn_loc": 300,
+    "max_rust_unsafe_tokens": 165,
+    "max_rust_unwrap_tokens": 280,
+    "max_sh_file_loc": 500,
+    "require_py_module_docstrings": true
+  }
+}

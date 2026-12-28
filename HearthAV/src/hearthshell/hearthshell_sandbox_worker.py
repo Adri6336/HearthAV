@@ -90,6 +90,12 @@ class HsConfinementStatus(ctypes.Structure):
     ]
 
 
+if ctypes.sizeof(HsConfinementStatus) != 56:
+    raise ImportError(
+        f"HsConfinementStatus ABI mismatch: got {ctypes.sizeof(HsConfinementStatus)}, expected 56"
+    )
+
+
 MAX_IPC_JSON_DEPTH = 64
 MAX_IPC_OUT_DEPTH = 32  # Keep worker responses safely under Ring-1's strict 64-depth DoS cap
 

@@ -323,6 +323,7 @@ HearthAV spans Python (`HearthAV/src/`), Rust (`HearthAV/core/`), C11 (`HearthAV
 | [ABI_IPC_BPF_LEDGER.md](HearthAV/docs/generated/ABI_IPC_BPF_LEDGER.md) | Kernel hooks, C wire contracts, IPC sockets, and FFI bridges |
 | [SUBSYSTEM_MAP.md](HearthAV/docs/generated/SUBSYSTEM_MAP.md) | Full module, crate, binary, and systemd unit inventory |
 | [CLI_AND_POLICY_SURFACE.md](HearthAV/docs/generated/CLI_AND_POLICY_SURFACE.md) | Live `hearthav` / `hearth-ctl` commands and preference schema |
+| [ADR Index](HearthAV/docs/adr/README.md) | Architecture Decision Records for the 12-unit DAG, parity regimes, TCB freeze, and ABI contracts |
 | [HearthAV Research Hub](research/README.md) | Corpora, scorecards, and historical R&amp;D papers (see note below) |
 
 <details>
@@ -338,5 +339,6 @@ For current production invariants, prefer live code, `HearthAV/docs/generated/`,
 * [HearthSetup v1](research/papers/2026-12-26_HEARTHSETUP_V1_FORTRESS_INSTALLER_PAPER.md) &middot; [LunaTUI v1](research/papers/2026-12-27_HEARTHAV_LUNATUI_V1_DYNAMIC_WINDOWED_INSTALLER_PAPER.md)
 * [Quiet Shield v1](research/papers/2026-12-27_HEARTHAV_QUIET_SHIELD_PHASE1_RESEARCH_PAPER.md) &middot; [Silent Silicon v1](research/papers/2026-12-27_HEARTHAV_SILENT_SILICON_PHASE2_RESEARCH_PAPER.md)
 * [HearthRescue v2](research/papers/2026-12-27_HEARTHRESCUE_V2_OFFLINE_FORENSICS_BATTERY_PAPER.md) &middot; [Desktop Personalization](research/papers/2026-12-26_HEARTHAV_DESKTOP_PERSONALIZATION.md)
+* [HearthScale v1](research/papers/2026-12-27_HEARTHSCALE_V1_COMPLEXITY_GOVERNANCE_PAPER.md) (12-unit DAG, polyglot fitness ratchets, ABI contracts, and AI-era operating model)
 
 </details>

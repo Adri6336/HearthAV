@@ -1,0 +1,35 @@
+{
+  "c_files": [
+    "native/shield/shield.c"
+  ],
+  "id": "legacy_kernel_confinement",
+  "name": "Legacy Shield, LSM Gate, AppArmor & Sandbox",
+  "privilege": "privileged-kernel",
+  "purpose": "Legacy C/eBPF execution and Downloads LSM gates, sensor v1, AppArmor session confinement, seccomp job sandbox, and voluntary CPython input restriction.",
+  "py_entrypoints": [
+    "confinement/apparmor/hearthav-session"
+  ],
+  "py_modules": [
+    "script_guest"
+  ],
+  "rust_bins": [],
+  "rust_crates": [],
+  "stratum": 1,
+  "subdirs": [
+    "confinement/apparmor",
+    "confinement/exec-gate",
+    "confinement/lsm",
+    "confinement/python-policy",
+    "confinement/sandbox",
+    "confinement/sensor"
+  ],
+  "systemd_units": [
+    "confinement/exec-gate/hearthav-exec-gate.service",
+    "system/hearthav-input@.service",
+    "system/hearthav-job@.service",
+    "system/hearthav-lsm@.service",
+    "system/hearthav-protect@.service",
+    "system/hearthav-sensor@.service",
+    "system/hearthav-shield@.service"
+  ]
+}

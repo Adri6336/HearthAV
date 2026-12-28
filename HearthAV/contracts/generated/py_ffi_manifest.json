@@ -1,0 +1,249 @@
+{
+  "schema_version": 1,
+  "generated_by": "HearthAV/tools/hearth_contracts.py --generate",
+  "abi": "LP64-x86_64",
+  "modules": {
+    "HearthAV/src/hearthshell/hearthshell_atlas.py": {
+      "ctypes_structures": {
+        "_HsAtlasStruct": {
+          "c_struct": "hs_atlas_t",
+          "expected_size": 96,
+          "required_guard": true,
+          "offsets": {
+            "base": 0,
+            "mapped_len": 8,
+            "cmd_count": 16,
+            "flag_count": 20,
+            "cap_count": 24,
+            "str_pool_bytes": 28,
+            "cmd_hash_buckets": 32,
+            "cap_hash_buckets": 36,
+            "cmds": 40,
+            "flags": 48,
+            "caps": 56,
+            "cmd_hash": 64,
+            "cap_hash": 72,
+            "str_pool": 80,
+            "owns_mmap": 88
+          }
+        },
+        "_HsAtlasCmdView": {
+          "c_struct": "hs_atlas_cmd_view_t",
+          "expected_size": 48,
+          "required_guard": true,
+          "offsets": {
+            "name": 0,
+            "summary": 8,
+            "category": 16,
+            "verb": 24,
+            "role_mask": 32,
+            "flag_start": 36,
+            "flag_count": 40,
+            "base_impact": 42,
+            "dsl_kind": 43
+          }
+        },
+        "_HsAtlasFlagView": {
+          "c_struct": "hs_atlas_flag_view_t",
+          "expected_size": 32,
+          "required_guard": true,
+          "offsets": {
+            "token": 0,
+            "desc": 8,
+            "value_slot": 16,
+            "role_mask": 24,
+            "impact_delta": 28,
+            "arity": 29,
+            "reserved": 30
+          }
+        },
+        "_HsAtlasCapView": {
+          "c_struct": "hs_atlas_cap_view_t",
+          "expected_size": 40,
+          "required_guard": true,
+          "offsets": {
+            "symbol": 0,
+            "domain": 8,
+            "desc": 16,
+            "mitre": 24,
+            "risk_level": 32,
+            "kind": 33,
+            "reserved": 34,
+            "flags": 36
+          }
+        }
+      },
+      "struct_formats": {
+        "_HEADER_FMT": {
+          "c_struct": "hs_atlas_header",
+          "expected_size": 64,
+          "required_guard": true
+        },
+        "_CMD_FMT": {
+          "c_struct": "hs_atlas_cmd_rec",
+          "expected_size": 32,
+          "required_guard": true
+        },
+        "_FLAG_FMT": {
+          "c_struct": "hs_atlas_flag_rec",
+          "expected_size": 24,
+          "required_guard": true
+        },
+        "_CAP_FMT": {
+          "c_struct": "hs_atlas_cap_rec",
+          "expected_size": 24,
+          "required_guard": true
+        }
+      }
+    },
+    "HearthAV/src/hearthshell/hearthshell_lex.py": {
+      "ctypes_structures": {
+        "HsFinding": {
+          "c_struct": "hs_finding_t",
+          "expected_size": 24,
+          "required_guard": true,
+          "offsets": {
+            "kind": 0,
+            "severity": 4,
+            "offset": 8,
+            "length": 12,
+            "codepoint": 16,
+            "detail": 20
+          }
+        },
+        "HsScanResult": {
+          "c_struct": "hs_scan_result_t",
+          "expected_size": 3480,
+          "required_guard": true,
+          "offsets": {
+            "flags": 0,
+            "input_len": 8,
+            "scanned_len": 12,
+            "line_count": 16,
+            "max_line_len": 20,
+            "total_codepoints": 24,
+            "trailing_lf_only": 28,
+            "embedded_lf_count": 32,
+            "total_lf_count": 36,
+            "crlf_count": 40,
+            "raw_cr_count": 44,
+            "cr_overwrite_detected": 48,
+            "nonstandard_newline_count": 52,
+            "bracketed_paste_count": 56,
+            "ansi_csi_count": 60,
+            "ansi_cursor_erase_count": 64,
+            "ansi_conceal_count": 68,
+            "ansi_osc_count": 72,
+            "osc52_count": 76,
+            "osc8_count": 80,
+            "osc_title_count": 84,
+            "ansi_dcs_apc_count": 88,
+            "bidi_count": 92,
+            "unicode_tag_count": 96,
+            "zero_width_count": 100,
+            "nul_count": 104,
+            "c0_control_count": 108,
+            "invalid_utf8_count": 112,
+            "combining_mark_count": 116,
+            "max_combining_run": 120,
+            "homoglyph_count": 124,
+            "horizontal_padding_count": 128,
+            "max_horizontal_pad": 132,
+            "tag_payload_len": 136,
+            "tag_payload": 140,
+            "finding_count": 396,
+            "total_findings_seen": 400,
+            "findings": 404
+          }
+        },
+        "HsBenchResult": {
+          "c_struct": "hs_bench_result_t",
+          "expected_size": 56,
+          "required_guard": true,
+          "offsets": {
+            "iterations": 0,
+            "payload_bytes": 4,
+            "p50_ns": 8,
+            "p95_ns": 16,
+            "p99_ns": 24,
+            "min_ns": 32,
+            "max_ns": 40,
+            "mean_ns": 48
+          }
+        }
+      },
+      "struct_formats": {}
+    },
+    "HearthAV/src/hearthshell/hearthshell_sandbox_worker.py": {
+      "ctypes_structures": {
+        "HsConfinementStatus": {
+          "c_struct": "hs_confinement_status",
+          "expected_size": 56,
+          "required_guard": true,
+          "offsets": {
+            "landlock_abi": 0,
+            "landlock_active": 4,
+            "seccomp_active": 8,
+            "mdwe_active": 12,
+            "no_new_privs": 16,
+            "stdout_devnull": 20,
+            "bpf_insn_count": 24,
+            "err_code": 28,
+            "handled_access_fs": 32,
+            "handled_access_net": 40,
+            "handled_scoped": 48
+          }
+        }
+      },
+      "struct_formats": {}
+    },
+    "HearthAV/src/immune/hi_bindings.py": {
+      "ctypes_structures": {
+        "HIFileId": {
+          "c_struct": "hi_file_id_t",
+          "expected_size": 72,
+          "required_guard": true,
+          "offsets": {
+            "dev": 0,
+            "ino": 8,
+            "size": 16,
+            "ctime_sec": 24,
+            "ctime_nsec": 32,
+            "mtime_sec": 40,
+            "mtime_nsec": 48,
+            "mode": 56,
+            "uid": 60,
+            "gid": 64,
+            "nlink": 68
+          }
+        },
+        "HICopyResult": {
+          "c_struct": "hi_copy_result_t",
+          "expected_size": 160,
+          "required_guard": true,
+          "offsets": {
+            "bytes_copied": 0,
+            "backend_used": 8,
+            "reserved": 12,
+            "sha256_hex": 16,
+            "src_id": 88
+          }
+        },
+        "HIKillResult": {
+          "c_struct": "hi_kill_result_t",
+          "expected_size": 24,
+          "required_guard": true,
+          "offsets": {
+            "stopped_count": 0,
+            "killed_count": 4,
+            "skipped_esys_count": 8,
+            "survivor_count": 12,
+            "rounds_used": 16,
+            "reserved": 20
+          }
+        }
+      },
+      "struct_formats": {}
+    }
+  }
+}

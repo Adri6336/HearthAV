@@ -1,0 +1,151 @@
+{
+  "program": "HearthScale v1 (Session 17)",
+  "status": "COMPLETE",
+  "current_phase": "COMPLETE \u00b7 Session 17 HearthScale v1 complete: 12-unit DAG, A1-A4/O1-O4, Law 5b UNCONDITIONAL ACCEPT",
+  "vm_runs": 3,
+  "updated_at": "2026-12-28 06:54:08 UTC",
+  "kpis": [
+    {
+      "key": "subsystem_pc_pct",
+      "label": "PC_sub (H1/H5)",
+      "unit": "%",
+      "baseline": 91.0,
+      "current": 37.5,
+      "target": 37.5,
+      "lower_is_better": true
+    },
+    {
+      "key": "max_subsystem_scc",
+      "label": "Max SCC (H1/H5)",
+      "unit": "",
+      "baseline": 9,
+      "current": 1,
+      "target": 1.0,
+      "lower_is_better": true
+    },
+    {
+      "key": "py_dl_drh",
+      "label": "DL_DRH (H6b)",
+      "unit": "",
+      "baseline": 0.8857,
+      "current": 0.6231,
+      "target": 0.4,
+      "lower_is_better": false
+    },
+    {
+      "key": "new_cogc50_fnr_pct",
+      "label": "CogC>50 FNR (H2)",
+      "unit": "%",
+      "baseline": 98.24,
+      "current": 0.0,
+      "target": 0.0,
+      "lower_is_better": true
+    },
+    {
+      "key": "polyglot_ratchet_cov_pct",
+      "label": "Polyglot Ratchets",
+      "unit": "%",
+      "baseline": 25.0,
+      "current": 100.0,
+      "target": 100.0,
+      "lower_is_better": false
+    },
+    {
+      "key": "manual_inventory_sites",
+      "label": "Inv Sites (H4)",
+      "unit": "",
+      "baseline": 11,
+      "current": 1,
+      "target": 1.0,
+      "lower_is_better": true
+    },
+    {
+      "key": "crosslang_abi_cov_pct",
+      "label": "ABI Cov (H7)",
+      "unit": "%",
+      "baseline": 5.26,
+      "current": 84.21,
+      "target": 50.0,
+      "lower_is_better": false
+    },
+    {
+      "key": "tcb_frozen_pass_pct",
+      "label": "TCB/BPF Freeze",
+      "unit": "%",
+      "baseline": 0.0,
+      "current": 100.0,
+      "target": 100.0,
+      "lower_is_better": false
+    },
+    {
+      "key": "warm_fitness_p99_ms",
+      "label": "Warm p99 (H9b)",
+      "unit": " ms",
+      "baseline": 17311.6,
+      "current": 652.72,
+      "target": 500.0,
+      "lower_is_better": true
+    }
+  ],
+  "agents": [
+    {
+      "role": "Coordinator (Session 17)",
+      "branch": "research/hearthscale-v1",
+      "status": "ACTIVE"
+    },
+    {
+      "role": "Corpus & Metrics Scientist (C0)",
+      "branch": "research/hs1/corpus",
+      "status": "DONE"
+    },
+    {
+      "role": "Stream A \u2014 Fitness Engine (A1)",
+      "branch": "research/hs1/stream-a",
+      "status": "DONE"
+    },
+    {
+      "role": "Stream C \u2014 ABI Contracts (A3)",
+      "branch": "research/hs1/stream-c",
+      "status": "DONE"
+    },
+    {
+      "role": "Stream B \u2014 Manifests/Ship (A2)",
+      "branch": "research/hs1/stream-b",
+      "status": "DONE"
+    },
+    {
+      "role": "Stream D \u2014 12-Unit DAG (O1/O4)",
+      "branch": "research/hs1/stream-d",
+      "status": "DONE"
+    },
+    {
+      "role": "Stream E \u2014 CLI/ADRs/Docs (A4/O2)",
+      "branch": "research/hs1/stream-e",
+      "status": "DONE"
+    },
+    {
+      "role": "Independent Red-Team (Law 4/5)",
+      "branch": "research/hs1/redteam",
+      "status": "DONE"
+    }
+  ],
+  "git": {
+    "current_branch": "research/hearthscale-v1",
+    "head_sha": "193f56b9",
+    "commits_ahead_of_main": 37,
+    "recent_commits": [
+      "193f56b9 Merge research/hs1/redteam-r3: Law 5b UNCONDITIONAL ACCEPT (218 unique items, 0 overlap, 0/33 FP)",
+      "2c25f18d redteam(hs1): Law 5b Round 3 final audit \u2014 218 unique probes, 0/33 FP, UNCONDITIONAL ACCEPT",
+      "06d26667 research(hearthscale-v1): record Blue-Team R2 merge",
+      "d9ed0f06 Merge research/hs1/blue-hardening-r2: fix RC2-01..RC2-11 (R2 KVM 20/32 -> 31/32, 0/8 FP)",
+      "641a48b9 HearthScale v1: close Red-Team R2 RC2-01..RC2-11 root causes",
+      "05877336 research(hearthscale-v1): record Red-Team R2 REVISE verdict (RC2-01..RC2-11)",
+      "b3df8ec1 Merge research/hs1/redteam-r2: Law 5 Round 2 generalization audit (40 unseen probes, RC2-01..RC2-11)",
+      "ab0a1891 redteam(hs1): Law 5 Round 2 audit \u2014 40 unseen disjoint probes, RC2-01..RC2-11, verdict REVISE",
+      "a13cb5af research(hearthscale-v1): record Blue-Team R1 hardening merge",
+      "3e0e370c Merge research/hs1/blue-hardening: root-cause fixes for RC-01..RC-17 (R1 KVM 27/76 -> 70/76, 0/19 FP)",
+      "b745f787 HearthScale v1: close Red-Team R1 RC-01..RC-17 root causes",
+      "87b6dd7b research(hearthscale-v1): record Red-Team R1 REVISE verdict (RC-01..RC-17)"
+    ]
+  }
+}

@@ -265,3 +265,28 @@ class SourceBundle(unittest.TestCase):
                 bundle.read("installer_tui_term.py"),
                 portable.source_path("installer_tui_term.py").read_bytes(),
             )
+
+    def test_hearthscale_v1_artifacts_ship_in_all_layouts(self):
+        import recovery
+        import runpy
+
+        inventory = runpy.run_path(str(ROOT / "packaging/release-sign.py"))["inventory"]()
+        lib_cache = (ROOT / "packaging/installer/lib_cache.sh").read_text(encoding="utf-8")
+        installer_sh = (ROOT.parent / "install-hearthav.sh").read_text(encoding="utf-8")
+        with zipfile.ZipFile(self.bundle) as bundle:
+            for rel, name in (
+                ("src/audit_policy/shipping_manifest.json", "shipping_manifest.json"),
+                ("src/audit_policy/state_fs.py", "state_fs.py"),
+            ):
+                self.assertEqual(guard.SOURCES[f"{guard.LIB}/{name}"], name)
+                self.assertIn(name, portable.sources())
+                self.assertIn(f"HearthAV/{rel}", inventory)
+                self.assertIn(rel, lib_cache)
+                self.assertIn(rel, installer_sh)
+                self.assertEqual(bundle.read(name), portable.source_path(name).read_bytes())
+            self.assertIn("state_fs.py", recovery.RUNTIME)
+            self.assertIn("setup_stage.py", portable.sources())
+            self.assertIn("HearthAV/src/setup/setup_stage.py", inventory)
+            self.assertIn("src/setup/setup_stage.py", lib_cache)
+            self.assertIn("src/setup/setup_stage.py", installer_sh)
+            self.assertEqual(bundle.read("setup_stage.py"), portable.source_path("setup_stage.py").read_bytes())

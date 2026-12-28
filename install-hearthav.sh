@@ -270,6 +270,8 @@ if [[ $EUID -eq 0 ]]; then
 fi
 
 if [[ ! -d "$INSTALLER_LIB_DIR" || -L "$INSTALLER_LIB_DIR" ||
+      ! -f "$HEARTH_DIR/src/audit_policy/shipping_manifest.json" || ! -f "$HEARTH_DIR/src/audit_policy/state_fs.py" ||
+      ! -f "$HEARTH_DIR/src/setup/setup_stage.py" ||
       ! -f "$HEARTH_DIR/src/setup/setup_desktop.py" || ! -f "$HEARTH_DIR/src/setup/setup_apt.py" || ! -f "$HEARTH_DIR/src/setup/setup_rollback.py" ||
       ! -f "$HEARTH_DIR/src/setup/gate_eligibility.py" || ! -f "$HEARTH_DIR/packaging/build-setup.py" || ! -f "$HEARTH_DIR/src/offline_rescue/rescue_iso.py" ||
       ! -f "$HEARTH_DIR/src/desktop_ui/installer_tui_term.py" || ! -f "$HEARTH_DIR/src/desktop_ui/installer_tui_luna.py" ||

@@ -1,0 +1,1352 @@
+{
+  "desktop_py": [
+    "adaptive.py",
+    "alert_rules.py",
+    "alloy.py",
+    "audit.py",
+    "audit_mcp.py",
+    "audit_records.py",
+    "authority_gate.py",
+    "bash_drawer.py",
+    "bash_gnome.py",
+    "bash_inspector.py",
+    "bash_wayland.py",
+    "behavior.py",
+    "browser.py",
+    "core_alerts.py",
+    "correlation.py",
+    "deception.py",
+    "deception_attribution.py",
+    "deception_decoys.py",
+    "deception_evidence.py",
+    "decisions.py",
+    "desktop.py",
+    "desktop_appearance.py",
+    "desktop_authority.py",
+    "desktop_choices.py",
+    "desktop_network.py",
+    "desktop_processes.py",
+    "desktop_review.py",
+    "desktop_settings.py",
+    "desktop_status.py",
+    "desktop_themes.py",
+    "desktop_widgets.py",
+    "events.py",
+    "firewall_adaptive.py",
+    "generation.py",
+    "guard.py",
+    "hearth_immune.py",
+    "hearth_immune_ipc.py",
+    "hearth_immune_ml.py",
+    "hearth_immune_persist.py",
+    "hearth_immune_reflex.py",
+    "hearth_immune_shadow.py",
+    "hearth_immune_verify.py",
+    "hearth_mesh.py",
+    "hearth_mesh_bridge.py",
+    "hearth_mesh_rules.py",
+    "hearthav",
+    "hearthprobe.py",
+    "hearthprobe_acg.py",
+    "hearthprobe_acg_rules.py",
+    "hearthprobe_archive_formats.py",
+    "hearthprobe_binary.py",
+    "hearthprobe_binary_bytecode.py",
+    "hearthprobe_binary_cpu.py",
+    "hearthprobe_binary_defs.py",
+    "hearthprobe_binary_elf.py",
+    "hearthprobe_container_common.py",
+    "hearthprobe_containers.py",
+    "hearthprobe_deep.py",
+    "hearthprobe_deep_rules.py",
+    "hearthprobe_deep_stream.py",
+    "hearthprobe_deobf_codecs.py",
+    "hearthprobe_deobfuscate.py",
+    "hearthprobe_explain.py",
+    "hearthprobe_ml.py",
+    "hearthprobe_polyglot.py",
+    "hearthshell_actionable.py",
+    "hearthshell_ast.py",
+    "hearthshell_atlas.py",
+    "hearthshell_binary_explain.py",
+    "hearthshell_cert.py",
+    "hearthshell_chain_expand.py",
+    "hearthshell_deobf.py",
+    "hearthshell_deobf_builtins.py",
+    "hearthshell_deobf_cmds.py",
+    "hearthshell_deobf_emulators.py",
+    "hearthshell_deobf_env.py",
+    "hearthshell_deobf_expand.py",
+    "hearthshell_detonate.py",
+    "hearthshell_dsl.py",
+    "hearthshell_gate.py",
+    "hearthshell_gate_rules.py",
+    "hearthshell_killchain.py",
+    "hearthshell_lex.py",
+    "hearthshell_local_context.py",
+    "hearthshell_nlg.py",
+    "hearthshell_parser.py",
+    "hearthshell_pdg.py",
+    "hearthshell_polyglot_rt.py",
+    "hearthshell_polyglot_rules.py",
+    "hearthshell_powershell.py",
+    "hearthshell_powershell_rules.py",
+    "hearthshell_probe_bridge.py",
+    "hearthshell_probe_extract.py",
+    "hearthshell_provenance.py",
+    "hearthshell_python_ast.py",
+    "hearthshell_rating.py",
+    "hearthshell_sandbox.py",
+    "hearthshell_sandbox_worker.py",
+    "hearthshell_translate.py",
+    "hearthshell_translate_commands.py",
+    "hearthshell_translate_net.py",
+    "hearthshell_translate_rules.py",
+    "hearthshell_translate_tools.py",
+    "hearthshell_url_policy.py",
+    "hearthshell_words.py",
+    "hi_bindings.py",
+    "inspection.py",
+    "intake.py",
+    "intake_policy.py",
+    "investigation.py",
+    "ledger.py",
+    "managed.py",
+    "mem_inspector.py",
+    "mem_inspector_rules.py",
+    "monitor.py",
+    "mountpolicy.py",
+    "notify.py",
+    "offline_report.py",
+    "offline_ui.py",
+    "preferences.py",
+    "preferences_store.py",
+    "preservation.py",
+    "proc_inspect.py",
+    "proc_inspect_rules.py",
+    "proc_inspect_vocab.py",
+    "rescue_power_therm.py",
+    "response.py",
+    "resume.py",
+    "scan_files.py",
+    "scan_preflight.py",
+    "scanner.py",
+    "script_guest.py",
+    "self_identity.py",
+    "ssh_sk_migrate.py",
+    "state_fs.py",
+    "tpm2_lsk.py",
+    "trap_alerts.py",
+    "vault.py",
+    "voices.py",
+    "web_reputation.py"
+  ],
+  "editions": {
+    "boot_rescue/offline_boot/host.py": {
+      "offline": "/usr/lib/hearthav-offline/host.py",
+      "setup": "offline_boot/host.py"
+    },
+    "boot_rescue/offline_boot/premount.py": {
+      "offline": "/usr/lib/hearthav-offline/runtime/premount.py",
+      "rescue": "/usr/lib/hearthav-rescue/premount.py",
+      "setup": "offline_boot/premount.py"
+    },
+    "boot_rescue/rescue/app.py": {
+      "rescue": "/usr/lib/hearthav-rescue/app.py"
+    },
+    "boot_rescue/rescue/controller.py": {
+      "rescue": "/usr/lib/hearthav-rescue/controller.py"
+    },
+    "boot_rescue/rescue/unlock_ui.py": {
+      "rescue": "/usr/lib/hearthav-rescue/unlock_ui.py"
+    },
+    "hearthav": {
+      "desktop": "/usr/lib/hearthav/hearthav",
+      "portable": "hearthav",
+      "setup": "hearthav"
+    },
+    "packaging/build-offline.py": {
+      "setup": "build-offline.py"
+    },
+    "packaging/portable.py": {
+      "portable": "portable.py",
+      "setup": "portable.py"
+    },
+    "src/audit_policy/alert_rules.py": {
+      "desktop": "/usr/lib/hearthav/alert_rules.py",
+      "portable": "alert_rules.py",
+      "setup": "alert_rules.py"
+    },
+    "src/audit_policy/audit.py": {
+      "desktop": "/usr/lib/hearthav/audit.py",
+      "portable": "audit.py",
+      "setup": "audit.py"
+    },
+    "src/audit_policy/audit_mcp.py": {
+      "desktop": "/usr/lib/hearthav/audit_mcp.py",
+      "portable": "audit_mcp.py",
+      "setup": "audit_mcp.py"
+    },
+    "src/audit_policy/audit_records.py": {
+      "desktop": "/usr/lib/hearthav/audit_records.py",
+      "portable": "audit_records.py",
+      "setup": "audit_records.py"
+    },
+    "src/audit_policy/authority_gate.py": {
+      "desktop": "/usr/lib/hearthav/authority_gate.py",
+      "portable": "authority_gate.py",
+      "setup": "authority_gate.py"
+    },
+    "src/audit_policy/core_alerts.py": {
+      "desktop": "/usr/lib/hearthav/core_alerts.py",
+      "portable": "core_alerts.py",
+      "setup": "core_alerts.py"
+    },
+    "src/audit_policy/decisions.py": {
+      "desktop": "/usr/lib/hearthav/decisions.py",
+      "portable": "decisions.py",
+      "setup": "decisions.py"
+    },
+    "src/audit_policy/events.py": {
+      "desktop": "/usr/lib/hearthav/events.py",
+      "portable": "events.py",
+      "setup": "events.py"
+    },
+    "src/audit_policy/generation.py": {
+      "desktop": "/usr/lib/hearthav/generation.py",
+      "portable": "generation.py",
+      "setup": "generation.py"
+    },
+    "src/audit_policy/guard.py": {
+      "desktop": "/usr/lib/hearthav/guard.py",
+      "portable": "guard.py",
+      "setup": "guard.py"
+    },
+    "src/audit_policy/investigation.py": {
+      "desktop": "/usr/lib/hearthav/investigation.py",
+      "portable": "investigation.py",
+      "setup": "investigation.py"
+    },
+    "src/audit_policy/ledger.py": {
+      "desktop": "/usr/lib/hearthav/ledger.py",
+      "portable": "ledger.py",
+      "setup": "ledger.py"
+    },
+    "src/audit_policy/preferences.py": {
+      "desktop": "/usr/lib/hearthav/preferences.py",
+      "portable": "preferences.py",
+      "setup": "preferences.py"
+    },
+    "src/audit_policy/preferences_store.py": {
+      "desktop": "/usr/lib/hearthav/preferences_store.py",
+      "portable": "preferences_store.py",
+      "setup": "preferences_store.py"
+    },
+    "src/audit_policy/self_identity.py": {
+      "desktop": "/usr/lib/hearthav/self_identity.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/self_identity.py",
+      "portable": "self_identity.py",
+      "rescue": "/usr/lib/hearthav-rescue/self_identity.py",
+      "setup": "self_identity.py"
+    },
+    "src/audit_policy/ssh_sk_migrate.py": {
+      "desktop": "/usr/lib/hearthav/ssh_sk_migrate.py",
+      "portable": "ssh_sk_migrate.py",
+      "setup": "ssh_sk_migrate.py"
+    },
+    "src/audit_policy/state_fs.py": {
+      "desktop": "/usr/lib/hearthav/state_fs.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/state_fs.py",
+      "portable": "state_fs.py",
+      "rescue": "/usr/lib/hearthav-rescue/state_fs.py",
+      "setup": "state_fs.py"
+    },
+    "src/desktop_ui/alloy.py": {
+      "desktop": "/usr/lib/hearthav/alloy.py",
+      "portable": "alloy.py",
+      "rescue": "/usr/lib/hearthav-rescue/alloy.py",
+      "setup": "alloy.py"
+    },
+    "src/desktop_ui/desktop.py": {
+      "desktop": "/usr/lib/hearthav/desktop.py",
+      "portable": "desktop.py",
+      "setup": "desktop.py"
+    },
+    "src/desktop_ui/desktop_appearance.py": {
+      "desktop": "/usr/lib/hearthav/desktop_appearance.py",
+      "portable": "desktop_appearance.py",
+      "setup": "desktop_appearance.py"
+    },
+    "src/desktop_ui/desktop_authority.py": {
+      "desktop": "/usr/lib/hearthav/desktop_authority.py",
+      "portable": "desktop_authority.py",
+      "setup": "desktop_authority.py"
+    },
+    "src/desktop_ui/desktop_choices.py": {
+      "desktop": "/usr/lib/hearthav/desktop_choices.py",
+      "portable": "desktop_choices.py",
+      "rescue": "/usr/lib/hearthav-rescue/desktop_choices.py",
+      "setup": "desktop_choices.py"
+    },
+    "src/desktop_ui/desktop_network.py": {
+      "desktop": "/usr/lib/hearthav/desktop_network.py",
+      "portable": "desktop_network.py",
+      "setup": "desktop_network.py"
+    },
+    "src/desktop_ui/desktop_processes.py": {
+      "desktop": "/usr/lib/hearthav/desktop_processes.py",
+      "portable": "desktop_processes.py",
+      "setup": "desktop_processes.py"
+    },
+    "src/desktop_ui/desktop_review.py": {
+      "desktop": "/usr/lib/hearthav/desktop_review.py",
+      "portable": "desktop_review.py",
+      "setup": "desktop_review.py"
+    },
+    "src/desktop_ui/desktop_settings.py": {
+      "desktop": "/usr/lib/hearthav/desktop_settings.py",
+      "portable": "desktop_settings.py",
+      "setup": "desktop_settings.py"
+    },
+    "src/desktop_ui/desktop_status.py": {
+      "desktop": "/usr/lib/hearthav/desktop_status.py",
+      "portable": "desktop_status.py",
+      "setup": "desktop_status.py"
+    },
+    "src/desktop_ui/desktop_themes.py": {
+      "desktop": "/usr/lib/hearthav/desktop_themes.py",
+      "portable": "desktop_themes.py",
+      "setup": "desktop_themes.py"
+    },
+    "src/desktop_ui/desktop_widgets.py": {
+      "desktop": "/usr/lib/hearthav/desktop_widgets.py",
+      "portable": "desktop_widgets.py",
+      "setup": "desktop_widgets.py"
+    },
+    "src/desktop_ui/installer_tui_term.py": {
+      "setup": "installer_tui_term.py"
+    },
+    "src/desktop_ui/notify.py": {
+      "desktop": "/usr/lib/hearthav/notify.py",
+      "portable": "notify.py",
+      "setup": "notify.py"
+    },
+    "src/desktop_ui/offline_ui.py": {
+      "desktop": "/usr/lib/hearthav/offline_ui.py",
+      "portable": "offline_ui.py",
+      "setup": "offline_ui.py"
+    },
+    "src/desktop_ui/steam.py": {
+      "setup": "steam.py"
+    },
+    "src/desktop_ui/voices.py": {
+      "desktop": "/usr/lib/hearthav/voices.py",
+      "portable": "voices.py",
+      "rescue": "/usr/lib/hearthav-rescue/voices.py",
+      "setup": "voices.py"
+    },
+    "src/hearthshell/bash_drawer.py": {
+      "desktop": "/usr/lib/hearthav/bash_drawer.py",
+      "portable": "bash_drawer.py",
+      "setup": "bash_drawer.py"
+    },
+    "src/hearthshell/bash_gnome.py": {
+      "desktop": "/usr/lib/hearthav/bash_gnome.py",
+      "portable": "bash_gnome.py",
+      "setup": "bash_gnome.py"
+    },
+    "src/hearthshell/bash_inspector.py": {
+      "desktop": "/usr/lib/hearthav/bash_inspector.py",
+      "portable": "bash_inspector.py",
+      "setup": "bash_inspector.py"
+    },
+    "src/hearthshell/bash_wayland.py": {
+      "desktop": "/usr/lib/hearthav/bash_wayland.py",
+      "portable": "bash_wayland.py",
+      "setup": "bash_wayland.py"
+    },
+    "src/hearthshell/hearthshell_actionable.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_actionable.py",
+      "portable": "hearthshell_actionable.py",
+      "setup": "hearthshell_actionable.py"
+    },
+    "src/hearthshell/hearthshell_ast.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_ast.py",
+      "portable": "hearthshell_ast.py",
+      "setup": "hearthshell_ast.py"
+    },
+    "src/hearthshell/hearthshell_atlas.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_atlas.py",
+      "portable": "hearthshell_atlas.py",
+      "setup": "hearthshell_atlas.py"
+    },
+    "src/hearthshell/hearthshell_binary_explain.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_binary_explain.py",
+      "portable": "hearthshell_binary_explain.py",
+      "setup": "hearthshell_binary_explain.py"
+    },
+    "src/hearthshell/hearthshell_cert.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_cert.py",
+      "portable": "hearthshell_cert.py",
+      "setup": "hearthshell_cert.py"
+    },
+    "src/hearthshell/hearthshell_chain_expand.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_chain_expand.py",
+      "portable": "hearthshell_chain_expand.py",
+      "setup": "hearthshell_chain_expand.py"
+    },
+    "src/hearthshell/hearthshell_deobf.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_deobf.py",
+      "portable": "hearthshell_deobf.py",
+      "setup": "hearthshell_deobf.py"
+    },
+    "src/hearthshell/hearthshell_deobf_builtins.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_deobf_builtins.py",
+      "portable": "hearthshell_deobf_builtins.py",
+      "setup": "hearthshell_deobf_builtins.py"
+    },
+    "src/hearthshell/hearthshell_deobf_cmds.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_deobf_cmds.py",
+      "portable": "hearthshell_deobf_cmds.py",
+      "setup": "hearthshell_deobf_cmds.py"
+    },
+    "src/hearthshell/hearthshell_deobf_emulators.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_deobf_emulators.py",
+      "portable": "hearthshell_deobf_emulators.py",
+      "setup": "hearthshell_deobf_emulators.py"
+    },
+    "src/hearthshell/hearthshell_deobf_env.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_deobf_env.py",
+      "portable": "hearthshell_deobf_env.py",
+      "setup": "hearthshell_deobf_env.py"
+    },
+    "src/hearthshell/hearthshell_deobf_expand.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_deobf_expand.py",
+      "portable": "hearthshell_deobf_expand.py",
+      "setup": "hearthshell_deobf_expand.py"
+    },
+    "src/hearthshell/hearthshell_detonate.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_detonate.py",
+      "portable": "hearthshell_detonate.py",
+      "setup": "hearthshell_detonate.py"
+    },
+    "src/hearthshell/hearthshell_dsl.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_dsl.py",
+      "portable": "hearthshell_dsl.py",
+      "setup": "hearthshell_dsl.py"
+    },
+    "src/hearthshell/hearthshell_gate.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_gate.py",
+      "portable": "hearthshell_gate.py",
+      "setup": "hearthshell_gate.py"
+    },
+    "src/hearthshell/hearthshell_gate_rules.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_gate_rules.py",
+      "portable": "hearthshell_gate_rules.py",
+      "setup": "hearthshell_gate_rules.py"
+    },
+    "src/hearthshell/hearthshell_killchain.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_killchain.py",
+      "portable": "hearthshell_killchain.py",
+      "setup": "hearthshell_killchain.py"
+    },
+    "src/hearthshell/hearthshell_lex.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_lex.py",
+      "portable": "hearthshell_lex.py",
+      "setup": "hearthshell_lex.py"
+    },
+    "src/hearthshell/hearthshell_local_context.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_local_context.py",
+      "portable": "hearthshell_local_context.py",
+      "setup": "hearthshell_local_context.py"
+    },
+    "src/hearthshell/hearthshell_nlg.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_nlg.py",
+      "portable": "hearthshell_nlg.py",
+      "setup": "hearthshell_nlg.py"
+    },
+    "src/hearthshell/hearthshell_parser.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_parser.py",
+      "portable": "hearthshell_parser.py",
+      "setup": "hearthshell_parser.py"
+    },
+    "src/hearthshell/hearthshell_pdg.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_pdg.py",
+      "portable": "hearthshell_pdg.py",
+      "setup": "hearthshell_pdg.py"
+    },
+    "src/hearthshell/hearthshell_polyglot_rt.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_polyglot_rt.py",
+      "portable": "hearthshell_polyglot_rt.py",
+      "setup": "hearthshell_polyglot_rt.py"
+    },
+    "src/hearthshell/hearthshell_polyglot_rules.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_polyglot_rules.py",
+      "portable": "hearthshell_polyglot_rules.py",
+      "setup": "hearthshell_polyglot_rules.py"
+    },
+    "src/hearthshell/hearthshell_powershell.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_powershell.py",
+      "portable": "hearthshell_powershell.py",
+      "setup": "hearthshell_powershell.py"
+    },
+    "src/hearthshell/hearthshell_powershell_rules.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_powershell_rules.py",
+      "portable": "hearthshell_powershell_rules.py",
+      "setup": "hearthshell_powershell_rules.py"
+    },
+    "src/hearthshell/hearthshell_probe_bridge.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_probe_bridge.py",
+      "portable": "hearthshell_probe_bridge.py",
+      "setup": "hearthshell_probe_bridge.py"
+    },
+    "src/hearthshell/hearthshell_probe_extract.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_probe_extract.py",
+      "portable": "hearthshell_probe_extract.py",
+      "setup": "hearthshell_probe_extract.py"
+    },
+    "src/hearthshell/hearthshell_provenance.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_provenance.py",
+      "portable": "hearthshell_provenance.py",
+      "setup": "hearthshell_provenance.py"
+    },
+    "src/hearthshell/hearthshell_python_ast.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_python_ast.py",
+      "portable": "hearthshell_python_ast.py",
+      "setup": "hearthshell_python_ast.py"
+    },
+    "src/hearthshell/hearthshell_rating.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_rating.py",
+      "portable": "hearthshell_rating.py",
+      "setup": "hearthshell_rating.py"
+    },
+    "src/hearthshell/hearthshell_sandbox.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_sandbox.py",
+      "portable": "hearthshell_sandbox.py",
+      "setup": "hearthshell_sandbox.py"
+    },
+    "src/hearthshell/hearthshell_sandbox_worker.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_sandbox_worker.py",
+      "portable": "hearthshell_sandbox_worker.py",
+      "setup": "hearthshell_sandbox_worker.py"
+    },
+    "src/hearthshell/hearthshell_translate.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_translate.py",
+      "portable": "hearthshell_translate.py",
+      "setup": "hearthshell_translate.py"
+    },
+    "src/hearthshell/hearthshell_translate_commands.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_translate_commands.py",
+      "portable": "hearthshell_translate_commands.py",
+      "setup": "hearthshell_translate_commands.py"
+    },
+    "src/hearthshell/hearthshell_translate_net.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_translate_net.py",
+      "portable": "hearthshell_translate_net.py",
+      "setup": "hearthshell_translate_net.py"
+    },
+    "src/hearthshell/hearthshell_translate_rules.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_translate_rules.py",
+      "portable": "hearthshell_translate_rules.py",
+      "setup": "hearthshell_translate_rules.py"
+    },
+    "src/hearthshell/hearthshell_translate_tools.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_translate_tools.py",
+      "portable": "hearthshell_translate_tools.py",
+      "setup": "hearthshell_translate_tools.py"
+    },
+    "src/hearthshell/hearthshell_url_policy.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_url_policy.py",
+      "portable": "hearthshell_url_policy.py",
+      "setup": "hearthshell_url_policy.py"
+    },
+    "src/hearthshell/hearthshell_words.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_words.py",
+      "portable": "hearthshell_words.py",
+      "setup": "hearthshell_words.py"
+    },
+    "src/immune/hearth_immune.py": {
+      "desktop": "/usr/lib/hearthav/hearth_immune.py",
+      "portable": "hearth_immune.py",
+      "setup": "hearth_immune.py"
+    },
+    "src/immune/hearth_immune_ipc.py": {
+      "desktop": "/usr/lib/hearthav/hearth_immune_ipc.py",
+      "portable": "hearth_immune_ipc.py",
+      "setup": "hearth_immune_ipc.py"
+    },
+    "src/immune/hearth_immune_ml.py": {
+      "desktop": "/usr/lib/hearthav/hearth_immune_ml.py",
+      "portable": "hearth_immune_ml.py",
+      "setup": "hearth_immune_ml.py"
+    },
+    "src/immune/hearth_immune_persist.py": {
+      "desktop": "/usr/lib/hearthav/hearth_immune_persist.py",
+      "portable": "hearth_immune_persist.py",
+      "setup": "hearth_immune_persist.py"
+    },
+    "src/immune/hearth_immune_reflex.py": {
+      "desktop": "/usr/lib/hearthav/hearth_immune_reflex.py",
+      "portable": "hearth_immune_reflex.py",
+      "setup": "hearth_immune_reflex.py"
+    },
+    "src/immune/hearth_immune_shadow.py": {
+      "desktop": "/usr/lib/hearthav/hearth_immune_shadow.py",
+      "portable": "hearth_immune_shadow.py",
+      "setup": "hearth_immune_shadow.py"
+    },
+    "src/immune/hearth_immune_verify.py": {
+      "desktop": "/usr/lib/hearthav/hearth_immune_verify.py",
+      "portable": "hearth_immune_verify.py",
+      "setup": "hearth_immune_verify.py"
+    },
+    "src/immune/hi_bindings.py": {
+      "desktop": "/usr/lib/hearthav/hi_bindings.py",
+      "portable": "hi_bindings.py",
+      "setup": "hi_bindings.py"
+    },
+    "src/monitoring/adaptive.py": {
+      "desktop": "/usr/lib/hearthav/adaptive.py",
+      "portable": "adaptive.py",
+      "setup": "adaptive.py"
+    },
+    "src/monitoring/behavior.py": {
+      "desktop": "/usr/lib/hearthav/behavior.py",
+      "portable": "behavior.py",
+      "setup": "behavior.py"
+    },
+    "src/monitoring/browser.py": {
+      "desktop": "/usr/lib/hearthav/browser.py",
+      "portable": "browser.py",
+      "setup": "browser.py"
+    },
+    "src/monitoring/deception.py": {
+      "desktop": "/usr/lib/hearthav/deception.py",
+      "portable": "deception.py",
+      "setup": "deception.py"
+    },
+    "src/monitoring/deception_attribution.py": {
+      "desktop": "/usr/lib/hearthav/deception_attribution.py",
+      "portable": "deception_attribution.py",
+      "setup": "deception_attribution.py"
+    },
+    "src/monitoring/deception_decoys.py": {
+      "desktop": "/usr/lib/hearthav/deception_decoys.py",
+      "portable": "deception_decoys.py",
+      "setup": "deception_decoys.py"
+    },
+    "src/monitoring/deception_evidence.py": {
+      "desktop": "/usr/lib/hearthav/deception_evidence.py",
+      "portable": "deception_evidence.py",
+      "setup": "deception_evidence.py"
+    },
+    "src/monitoring/hearth_mesh.py": {
+      "desktop": "/usr/lib/hearthav/hearth_mesh.py",
+      "portable": "hearth_mesh.py",
+      "setup": "hearth_mesh.py"
+    },
+    "src/monitoring/hearth_mesh_bridge.py": {
+      "desktop": "/usr/lib/hearthav/hearth_mesh_bridge.py",
+      "portable": "hearth_mesh_bridge.py",
+      "setup": "hearth_mesh_bridge.py"
+    },
+    "src/monitoring/hearth_mesh_rules.py": {
+      "desktop": "/usr/lib/hearthav/hearth_mesh_rules.py",
+      "portable": "hearth_mesh_rules.py",
+      "setup": "hearth_mesh_rules.py"
+    },
+    "src/monitoring/intake.py": {
+      "desktop": "/usr/lib/hearthav/intake.py",
+      "portable": "intake.py",
+      "setup": "intake.py"
+    },
+    "src/monitoring/intake_policy.py": {
+      "desktop": "/usr/lib/hearthav/intake_policy.py",
+      "portable": "intake_policy.py",
+      "setup": "intake_policy.py"
+    },
+    "src/monitoring/mem_inspector.py": {
+      "desktop": "/usr/lib/hearthav/mem_inspector.py",
+      "portable": "mem_inspector.py",
+      "setup": "mem_inspector.py"
+    },
+    "src/monitoring/mem_inspector_rules.py": {
+      "desktop": "/usr/lib/hearthav/mem_inspector_rules.py",
+      "portable": "mem_inspector_rules.py",
+      "setup": "mem_inspector_rules.py"
+    },
+    "src/monitoring/monitor.py": {
+      "desktop": "/usr/lib/hearthav/monitor.py",
+      "portable": "monitor.py",
+      "setup": "monitor.py"
+    },
+    "src/monitoring/mountpolicy.py": {
+      "desktop": "/usr/lib/hearthav/mountpolicy.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/mountpolicy.py",
+      "portable": "mountpolicy.py",
+      "rescue": "/usr/lib/hearthav-rescue/mountpolicy.py",
+      "setup": "mountpolicy.py"
+    },
+    "src/monitoring/preservation.py": {
+      "desktop": "/usr/lib/hearthav/preservation.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/preservation.py",
+      "portable": "preservation.py",
+      "rescue": "/usr/lib/hearthav-rescue/preservation.py",
+      "setup": "preservation.py"
+    },
+    "src/monitoring/proc_inspect.py": {
+      "desktop": "/usr/lib/hearthav/proc_inspect.py",
+      "portable": "proc_inspect.py",
+      "setup": "proc_inspect.py"
+    },
+    "src/monitoring/proc_inspect_rules.py": {
+      "desktop": "/usr/lib/hearthav/proc_inspect_rules.py",
+      "portable": "proc_inspect_rules.py",
+      "setup": "proc_inspect_rules.py"
+    },
+    "src/monitoring/proc_inspect_vocab.py": {
+      "desktop": "/usr/lib/hearthav/proc_inspect_vocab.py",
+      "portable": "proc_inspect_vocab.py",
+      "setup": "proc_inspect_vocab.py"
+    },
+    "src/monitoring/response.py": {
+      "desktop": "/usr/lib/hearthav/response.py",
+      "portable": "response.py",
+      "setup": "response.py"
+    },
+    "src/monitoring/resume.py": {
+      "desktop": "/usr/lib/hearthav/resume.py",
+      "portable": "resume.py",
+      "setup": "resume.py"
+    },
+    "src/monitoring/trap_alerts.py": {
+      "desktop": "/usr/lib/hearthav/trap_alerts.py",
+      "portable": "trap_alerts.py",
+      "setup": "trap_alerts.py"
+    },
+    "src/monitoring/vault.py": {
+      "desktop": "/usr/lib/hearthav/vault.py",
+      "portable": "vault.py",
+      "setup": "vault.py"
+    },
+    "src/monitoring/web_reputation.py": {
+      "desktop": "/usr/lib/hearthav/web_reputation.py",
+      "portable": "web_reputation.py",
+      "setup": "web_reputation.py"
+    },
+    "src/offline_rescue/crossview_snap.py": {
+      "offline": "/usr/lib/hearthav-offline/crossview_snap.py",
+      "rescue": "/usr/lib/hearthav-rescue/crossview_snap.py",
+      "setup": "crossview_snap.py"
+    },
+    "src/offline_rescue/offline_report.py": {
+      "desktop": "/usr/lib/hearthav/offline_report.py",
+      "offline": "/usr/lib/hearthav-offline/offline_report.py",
+      "portable": "offline_report.py",
+      "rescue": "/usr/lib/hearthav-rescue/offline_report.py",
+      "setup": "offline_report.py"
+    },
+    "src/offline_rescue/recovery.py": {
+      "offline": "/usr/lib/hearthav-offline/runtime/recovery.py",
+      "rescue": "/usr/lib/hearthav-rescue/recovery.py",
+      "setup": "recovery.py"
+    },
+    "src/offline_rescue/rescue_iso.py": {
+      "setup": "rescue_iso.py"
+    },
+    "src/offline_rescue/rescue_pipeline.py": {
+      "offline": "/usr/lib/hearthav-offline/runtime/rescue_pipeline.py",
+      "rescue": "/usr/lib/hearthav-rescue/rescue_pipeline.py",
+      "setup": "rescue_pipeline.py"
+    },
+    "src/offline_rescue/rescue_power_therm.py": {
+      "desktop": "/usr/lib/hearthav/rescue_power_therm.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/rescue_power_therm.py",
+      "portable": "rescue_power_therm.py",
+      "rescue": "/usr/lib/hearthav-rescue/rescue_power_therm.py",
+      "setup": "rescue_power_therm.py"
+    },
+    "src/offline_rescue/rescue_provenance.py": {
+      "offline": "/usr/lib/hearthav-offline/runtime/rescue_provenance.py",
+      "rescue": "/usr/lib/hearthav-rescue/rescue_provenance.py",
+      "setup": "rescue_provenance.py"
+    },
+    "src/offline_rescue/tpm2_lsk.py": {
+      "desktop": "/usr/lib/hearthav/tpm2_lsk.py",
+      "offline": "/usr/lib/hearthav-offline/tpm2_lsk.py",
+      "portable": "tpm2_lsk.py",
+      "rescue": "/usr/lib/hearthav-rescue/tpm2_lsk.py",
+      "setup": "tpm2_lsk.py"
+    },
+    "src/scanning/freshclam_status.py": {
+      "setup": "freshclam_status.py"
+    },
+    "src/scanning/hearthprobe.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe.py",
+      "portable": "hearthprobe.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe.py",
+      "setup": "hearthprobe.py"
+    },
+    "src/scanning/hearthprobe_acg.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_acg.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_acg.py",
+      "portable": "hearthprobe_acg.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_acg.py",
+      "setup": "hearthprobe_acg.py"
+    },
+    "src/scanning/hearthprobe_acg_rules.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_acg_rules.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_acg_rules.py",
+      "portable": "hearthprobe_acg_rules.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_acg_rules.py",
+      "setup": "hearthprobe_acg_rules.py"
+    },
+    "src/scanning/hearthprobe_archive_formats.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_archive_formats.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_archive_formats.py",
+      "portable": "hearthprobe_archive_formats.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_archive_formats.py",
+      "setup": "hearthprobe_archive_formats.py"
+    },
+    "src/scanning/hearthprobe_binary.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_binary.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_binary.py",
+      "portable": "hearthprobe_binary.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_binary.py",
+      "setup": "hearthprobe_binary.py"
+    },
+    "src/scanning/hearthprobe_binary_bytecode.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_binary_bytecode.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_binary_bytecode.py",
+      "portable": "hearthprobe_binary_bytecode.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_binary_bytecode.py",
+      "setup": "hearthprobe_binary_bytecode.py"
+    },
+    "src/scanning/hearthprobe_binary_cpu.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_binary_cpu.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_binary_cpu.py",
+      "portable": "hearthprobe_binary_cpu.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_binary_cpu.py",
+      "setup": "hearthprobe_binary_cpu.py"
+    },
+    "src/scanning/hearthprobe_binary_defs.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_binary_defs.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_binary_defs.py",
+      "portable": "hearthprobe_binary_defs.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_binary_defs.py",
+      "setup": "hearthprobe_binary_defs.py"
+    },
+    "src/scanning/hearthprobe_binary_elf.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_binary_elf.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_binary_elf.py",
+      "portable": "hearthprobe_binary_elf.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_binary_elf.py",
+      "setup": "hearthprobe_binary_elf.py"
+    },
+    "src/scanning/hearthprobe_container_common.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_container_common.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_container_common.py",
+      "portable": "hearthprobe_container_common.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_container_common.py",
+      "setup": "hearthprobe_container_common.py"
+    },
+    "src/scanning/hearthprobe_containers.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_containers.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_containers.py",
+      "portable": "hearthprobe_containers.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_containers.py",
+      "setup": "hearthprobe_containers.py"
+    },
+    "src/scanning/hearthprobe_deep.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_deep.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_deep.py",
+      "portable": "hearthprobe_deep.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_deep.py",
+      "setup": "hearthprobe_deep.py"
+    },
+    "src/scanning/hearthprobe_deep_rules.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_deep_rules.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_deep_rules.py",
+      "portable": "hearthprobe_deep_rules.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_deep_rules.py",
+      "setup": "hearthprobe_deep_rules.py"
+    },
+    "src/scanning/hearthprobe_deep_stream.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_deep_stream.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_deep_stream.py",
+      "portable": "hearthprobe_deep_stream.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_deep_stream.py",
+      "setup": "hearthprobe_deep_stream.py"
+    },
+    "src/scanning/hearthprobe_deobf_codecs.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_deobf_codecs.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_deobf_codecs.py",
+      "portable": "hearthprobe_deobf_codecs.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_deobf_codecs.py",
+      "setup": "hearthprobe_deobf_codecs.py"
+    },
+    "src/scanning/hearthprobe_deobfuscate.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_deobfuscate.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_deobfuscate.py",
+      "portable": "hearthprobe_deobfuscate.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_deobfuscate.py",
+      "setup": "hearthprobe_deobfuscate.py"
+    },
+    "src/scanning/hearthprobe_explain.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_explain.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_explain.py",
+      "portable": "hearthprobe_explain.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_explain.py",
+      "setup": "hearthprobe_explain.py"
+    },
+    "src/scanning/hearthprobe_ml.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_ml.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_ml.py",
+      "portable": "hearthprobe_ml.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_ml.py",
+      "setup": "hearthprobe_ml.py"
+    },
+    "src/scanning/hearthprobe_polyglot.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_polyglot.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_polyglot.py",
+      "portable": "hearthprobe_polyglot.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_polyglot.py",
+      "setup": "hearthprobe_polyglot.py"
+    },
+    "src/scanning/inspection.py": {
+      "desktop": "/usr/lib/hearthav/inspection.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/inspection.py",
+      "portable": "inspection.py",
+      "rescue": "/usr/lib/hearthav-rescue/inspection.py",
+      "setup": "inspection.py"
+    },
+    "src/scanning/scan_files.py": {
+      "desktop": "/usr/lib/hearthav/scan_files.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/scan_files.py",
+      "portable": "scan_files.py",
+      "rescue": "/usr/lib/hearthav-rescue/scan_files.py",
+      "setup": "scan_files.py"
+    },
+    "src/scanning/scan_preflight.py": {
+      "desktop": "/usr/lib/hearthav/scan_preflight.py",
+      "portable": "scan_preflight.py",
+      "setup": "scan_preflight.py"
+    },
+    "src/scanning/scanner.py": {
+      "desktop": "/usr/lib/hearthav/scanner.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/scanner.py",
+      "portable": "scanner.py",
+      "rescue": "/usr/lib/hearthav-rescue/scanner.py",
+      "setup": "scanner.py"
+    },
+    "src/setup/gate_eligibility.py": {
+      "setup": "gate_eligibility.py"
+    },
+    "src/setup/setup_apt.py": {
+      "setup": "setup_apt.py"
+    },
+    "src/setup/setup_bootloader.py": {
+      "setup": "setup_bootloader.py"
+    },
+    "src/setup/setup_core.py": {
+      "setup": "setup_core.py"
+    },
+    "src/setup/setup_deb.py": {
+      "setup": "setup_deb.py"
+    },
+    "src/setup/setup_desktop.py": {
+      "setup": "setup_desktop.py"
+    },
+    "src/setup/setup_plan.py": {
+      "setup": "setup_plan.py"
+    },
+    "src/setup/setup_platform.py": {
+      "setup": "setup_platform.py"
+    },
+    "src/setup/setup_rollback.py": {
+      "setup": "setup_rollback.py"
+    },
+    "src/setup/setup_selfprotect.py": {
+      "setup": "setup_selfprotect.py"
+    },
+    "src/setup/setup_stage.py": {
+      "portable": "setup_stage.py",
+      "setup": "setup_stage.py"
+    },
+    "src/setup/setup_ui.py": {
+      "setup": "setup_ui.py"
+    },
+    "src/unified_core/correlation.py": {
+      "desktop": "/usr/lib/hearthav/correlation.py",
+      "portable": "correlation.py",
+      "setup": "correlation.py"
+    },
+    "src/unified_core/firewall_adaptive.py": {
+      "desktop": "/usr/lib/hearthav/firewall_adaptive.py",
+      "portable": "firewall_adaptive.py",
+      "setup": "firewall_adaptive.py"
+    },
+    "src/unified_core/managed.py": {
+      "desktop": "/usr/lib/hearthav/managed.py",
+      "portable": "managed.py",
+      "setup": "managed.py"
+    },
+    "src/unified_core/script_guest.py": {
+      "desktop": "/usr/lib/hearthav/script_guest.py",
+      "portable": "script_guest.py",
+      "setup": "script_guest.py"
+    }
+  },
+  "immune_modules": [
+    "hi_bindings",
+    "hearth_immune_ipc",
+    "hearth_immune_ml",
+    "hearth_immune_reflex",
+    "hearth_immune_shadow",
+    "hearth_immune_persist",
+    "hearth_immune_verify",
+    "hearth_immune"
+  ],
+  "offline_build_files": [
+    "build-offline.py",
+    "recovery.py",
+    "offline_report.py",
+    "crossview_snap.py",
+    "tpm2_lsk.py",
+    "rescue_power_therm.py",
+    "rescue_provenance.py",
+    "rescue_pipeline.py",
+    "offline_boot/hook",
+    "offline_boot/premount",
+    "offline_boot/unlock-banner",
+    "offline_boot/host.py",
+    "offline_boot/premount.py",
+    "offline_boot/reference.json",
+    "offline_boot/rescue-options",
+    "offline_boot/hearthav-offline.service"
+  ],
+  "offline_runtime_py": [
+    "hearthprobe.py",
+    "hearthprobe_acg.py",
+    "hearthprobe_acg_rules.py",
+    "hearthprobe_archive_formats.py",
+    "hearthprobe_binary.py",
+    "hearthprobe_binary_bytecode.py",
+    "hearthprobe_binary_cpu.py",
+    "hearthprobe_binary_defs.py",
+    "hearthprobe_binary_elf.py",
+    "hearthprobe_container_common.py",
+    "hearthprobe_containers.py",
+    "hearthprobe_deep.py",
+    "hearthprobe_deep_rules.py",
+    "hearthprobe_deep_stream.py",
+    "hearthprobe_deobf_codecs.py",
+    "hearthprobe_deobfuscate.py",
+    "hearthprobe_explain.py",
+    "hearthprobe_ml.py",
+    "hearthprobe_polyglot.py",
+    "inspection.py",
+    "mountpolicy.py",
+    "preservation.py",
+    "recovery.py",
+    "rescue_pipeline.py",
+    "rescue_power_therm.py",
+    "rescue_provenance.py",
+    "scan_files.py",
+    "scanner.py",
+    "self_identity.py",
+    "state_fs.py"
+  ],
+  "portable_py": [
+    "adaptive.py",
+    "alert_rules.py",
+    "alloy.py",
+    "audit.py",
+    "audit_mcp.py",
+    "audit_records.py",
+    "authority_gate.py",
+    "bash_drawer.py",
+    "bash_gnome.py",
+    "bash_inspector.py",
+    "bash_wayland.py",
+    "behavior.py",
+    "browser.py",
+    "core_alerts.py",
+    "correlation.py",
+    "deception.py",
+    "deception_attribution.py",
+    "deception_decoys.py",
+    "deception_evidence.py",
+    "decisions.py",
+    "desktop.py",
+    "desktop_appearance.py",
+    "desktop_authority.py",
+    "desktop_choices.py",
+    "desktop_network.py",
+    "desktop_processes.py",
+    "desktop_review.py",
+    "desktop_settings.py",
+    "desktop_status.py",
+    "desktop_themes.py",
+    "desktop_widgets.py",
+    "events.py",
+    "firewall_adaptive.py",
+    "generation.py",
+    "guard.py",
+    "hearth_immune.py",
+    "hearth_immune_ipc.py",
+    "hearth_immune_ml.py",
+    "hearth_immune_persist.py",
+    "hearth_immune_reflex.py",
+    "hearth_immune_shadow.py",
+    "hearth_immune_verify.py",
+    "hearth_mesh.py",
+    "hearth_mesh_bridge.py",
+    "hearth_mesh_rules.py",
+    "hearthav",
+    "hearthprobe.py",
+    "hearthprobe_acg.py",
+    "hearthprobe_acg_rules.py",
+    "hearthprobe_archive_formats.py",
+    "hearthprobe_binary.py",
+    "hearthprobe_binary_bytecode.py",
+    "hearthprobe_binary_cpu.py",
+    "hearthprobe_binary_defs.py",
+    "hearthprobe_binary_elf.py",
+    "hearthprobe_container_common.py",
+    "hearthprobe_containers.py",
+    "hearthprobe_deep.py",
+    "hearthprobe_deep_rules.py",
+    "hearthprobe_deep_stream.py",
+    "hearthprobe_deobf_codecs.py",
+    "hearthprobe_deobfuscate.py",
+    "hearthprobe_explain.py",
+    "hearthprobe_ml.py",
+    "hearthprobe_polyglot.py",
+    "hearthshell_actionable.py",
+    "hearthshell_ast.py",
+    "hearthshell_atlas.py",
+    "hearthshell_binary_explain.py",
+    "hearthshell_cert.py",
+    "hearthshell_chain_expand.py",
+    "hearthshell_deobf.py",
+    "hearthshell_deobf_builtins.py",
+    "hearthshell_deobf_cmds.py",
+    "hearthshell_deobf_emulators.py",
+    "hearthshell_deobf_env.py",
+    "hearthshell_deobf_expand.py",
+    "hearthshell_detonate.py",
+    "hearthshell_dsl.py",
+    "hearthshell_gate.py",
+    "hearthshell_gate_rules.py",
+    "hearthshell_killchain.py",
+    "hearthshell_lex.py",
+    "hearthshell_local_context.py",
+    "hearthshell_nlg.py",
+    "hearthshell_parser.py",
+    "hearthshell_pdg.py",
+    "hearthshell_polyglot_rt.py",
+    "hearthshell_polyglot_rules.py",
+    "hearthshell_powershell.py",
+    "hearthshell_powershell_rules.py",
+    "hearthshell_probe_bridge.py",
+    "hearthshell_probe_extract.py",
+    "hearthshell_provenance.py",
+    "hearthshell_python_ast.py",
+    "hearthshell_rating.py",
+    "hearthshell_sandbox.py",
+    "hearthshell_sandbox_worker.py",
+    "hearthshell_translate.py",
+    "hearthshell_translate_commands.py",
+    "hearthshell_translate_net.py",
+    "hearthshell_translate_rules.py",
+    "hearthshell_translate_tools.py",
+    "hearthshell_url_policy.py",
+    "hearthshell_words.py",
+    "hi_bindings.py",
+    "inspection.py",
+    "intake.py",
+    "intake_policy.py",
+    "investigation.py",
+    "ledger.py",
+    "managed.py",
+    "mem_inspector.py",
+    "mem_inspector_rules.py",
+    "monitor.py",
+    "mountpolicy.py",
+    "notify.py",
+    "offline_report.py",
+    "offline_ui.py",
+    "portable.py",
+    "preferences.py",
+    "preferences_store.py",
+    "preservation.py",
+    "proc_inspect.py",
+    "proc_inspect_rules.py",
+    "proc_inspect_vocab.py",
+    "rescue_power_therm.py",
+    "response.py",
+    "resume.py",
+    "scan_files.py",
+    "scan_preflight.py",
+    "scanner.py",
+    "script_guest.py",
+    "self_identity.py",
+    "setup_stage.py",
+    "ssh_sk_migrate.py",
+    "state_fs.py",
+    "tpm2_lsk.py",
+    "trap_alerts.py",
+    "vault.py",
+    "voices.py",
+    "web_reputation.py"
+  ],
+  "rescue_py": [
+    "alloy.py",
+    "app.py",
+    "controller.py",
+    "crossview_snap.py",
+    "desktop_choices.py",
+    "hearthprobe.py",
+    "hearthprobe_acg.py",
+    "hearthprobe_acg_rules.py",
+    "hearthprobe_archive_formats.py",
+    "hearthprobe_binary.py",
+    "hearthprobe_binary_bytecode.py",
+    "hearthprobe_binary_cpu.py",
+    "hearthprobe_binary_defs.py",
+    "hearthprobe_binary_elf.py",
+    "hearthprobe_container_common.py",
+    "hearthprobe_containers.py",
+    "hearthprobe_deep.py",
+    "hearthprobe_deep_rules.py",
+    "hearthprobe_deep_stream.py",
+    "hearthprobe_deobf_codecs.py",
+    "hearthprobe_deobfuscate.py",
+    "hearthprobe_explain.py",
+    "hearthprobe_ml.py",
+    "hearthprobe_polyglot.py",
+    "inspection.py",
+    "mountpolicy.py",
+    "offline_report.py",
+    "premount.py",
+    "preservation.py",
+    "recovery.py",
+    "rescue_pipeline.py",
+    "rescue_power_therm.py",
+    "rescue_provenance.py",
+    "scan_files.py",
+    "scanner.py",
+    "self_identity.py",
+    "state_fs.py",
+    "tpm2_lsk.py",
+    "unlock_ui.py",
+    "voices.py"
+  ],
+  "schema_version": 1,
+  "setup_extra_py": [
+    "crossview_snap.py",
+    "freshclam_status.py",
+    "gate_eligibility.py",
+    "installer_tui_term.py",
+    "rescue_iso.py",
+    "setup_apt.py",
+    "setup_bootloader.py",
+    "setup_core.py",
+    "setup_deb.py",
+    "setup_desktop.py",
+    "setup_plan.py",
+    "setup_platform.py",
+    "setup_rollback.py",
+    "setup_selfprotect.py",
+    "setup_ui.py",
+    "steam.py"
+  ],
+  "sha256": "6ace432c028f89c688763fb71a6d53c721ec0d34b9d50e9260b15a1968a973ee",
+  "shell_modules": [
+    "bash_inspector",
+    "bash_drawer",
+    "bash_wayland",
+    "bash_gnome",
+    "hearthshell_gate_rules",
+    "hearthshell_gate",
+    "hearthshell_lex",
+    "hearthshell_ast",
+    "hearthshell_words",
+    "hearthshell_parser",
+    "hearthshell_deobf_env",
+    "hearthshell_deobf_emulators",
+    "hearthshell_deobf_expand",
+    "hearthshell_deobf_builtins",
+    "hearthshell_deobf_cmds",
+    "hearthshell_deobf",
+    "hearthshell_atlas",
+    "hearthshell_dsl",
+    "hearthshell_pdg",
+    "hearthshell_actionable",
+    "hearthshell_nlg",
+    "hearthshell_rating",
+    "hearthshell_binary_explain",
+    "hearthshell_cert",
+    "hearthshell_chain_expand",
+    "hearthshell_detonate",
+    "hearthshell_local_context",
+    "hearthshell_provenance",
+    "hearthshell_translate_rules",
+    "hearthshell_translate_commands",
+    "hearthshell_translate_net",
+    "hearthshell_translate_tools",
+    "hearthshell_translate",
+    "hearthshell_powershell_rules",
+    "hearthshell_powershell",
+    "hearthshell_python_ast",
+    "hearthshell_polyglot_rules",
+    "hearthshell_polyglot_rt",
+    "hearthshell_killchain",
+    "hearthshell_url_policy",
+    "hearthshell_probe_extract",
+    "hearthshell_probe_bridge",
+    "hearthshell_sandbox",
+    "hearthshell_sandbox_worker"
+  ],
+  "worker_preloads": [
+    "hearthprobe_explain",
+    "hearthshell_actionable",
+    "hearthshell_ast",
+    "hearthshell_atlas",
+    "hearthshell_binary_explain",
+    "hearthshell_cert",
+    "hearthshell_chain_expand",
+    "hearthshell_deobf",
+    "hearthshell_deobf_builtins",
+    "hearthshell_deobf_cmds",
+    "hearthshell_deobf_emulators",
+    "hearthshell_deobf_env",
+    "hearthshell_deobf_expand",
+    "hearthshell_dsl",
+    "hearthshell_gate",
+    "hearthshell_gate_rules",
+    "hearthshell_killchain",
+    "hearthshell_lex",
+    "hearthshell_nlg",
+    "hearthshell_parser",
+    "hearthshell_pdg",
+    "hearthshell_polyglot_rt",
+    "hearthshell_polyglot_rules",
+    "hearthshell_powershell",
+    "hearthshell_powershell_rules",
+    "hearthshell_probe_bridge",
+    "hearthshell_probe_extract",
+    "hearthshell_provenance",
+    "hearthshell_python_ast",
+    "hearthshell_rating",
+    "hearthshell_translate",
+    "hearthshell_translate_commands",
+    "hearthshell_translate_net",
+    "hearthshell_translate_rules",
+    "hearthshell_translate_tools",
+    "hearthshell_url_policy",
+    "hearthshell_words"
+  ]
+}

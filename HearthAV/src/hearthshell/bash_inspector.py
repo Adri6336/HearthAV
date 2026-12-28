@@ -1438,7 +1438,7 @@ def cli(argv):
 
 def preview_startup(app, enabled):
     """Manage only our own fixed desktop entry in the per-user preview."""
-    import events
+    import state_fs
     entry = Path.home() / ".config/autostart/hearthav-bash-inspector.desktop"
     try:
         path = os.fsencode(app).decode("utf-8")
@@ -1451,7 +1451,7 @@ def preview_startup(app, enabled):
     if not enabled and not os.path.lexists(entry):
         return
     for parent in (entry.parent.parent, entry.parent):
-        if os.path.lexists(parent) and not events.safe_state_path(parent, Path.home()):
+        if os.path.lexists(parent) and not state_fs.safe_state_path(parent, Path.home()):
             raise ValueError("Check permissions on the autostart folder.")
     if os.path.lexists(entry):
         if (entry.is_symlink() or not entry.is_file() or entry.stat().st_uid != os.getuid()
@@ -1608,8 +1608,8 @@ def run():
             return
     elif gnome:
         return
-    import events
-    events.prepare()
+    import state_fs
+    state_fs.ensure_state_dir(scanner.STATE, scanner.HOME)
     with open(scanner.STATE / "bash-inspector.lock", "a", opener=lambda path, flags:
             os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)) as lock:
         # A listener from the previous version releases the session lock
@@ -1641,6 +1641,24 @@ def run():
         watch_consent(inspector, Gtk.main_quit)
         watch_source(GLib, inspector, Gtk.main_quit)
         Gtk.main()
+
+
+def _register_preferences_hooks():
+    """Register Bash inspector hooks via S0 preferences_store (zero S2 coupling)."""
+    try:
+        import preferences_store
+    except ImportError:
+        return
+    preferences_store.register_feature_hooks(
+        "bash_inspector",
+        available=lambda: available(),
+        preview_startup=lambda app, enabled: preview_startup(app, enabled),
+        session_watcher=lambda: session_watcher(),
+        launch=lambda: launch(),
+    )
+
+
+_register_preferences_hooks()
 
 
 if __name__ == "__main__":

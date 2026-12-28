@@ -491,7 +491,7 @@ class Install(unittest.TestCase):
                         # This desktop fixture must not discover the host's EFI variables
                         # or probe real release packages beside the checkout.
                         patch.object(setup, "offline_capable", return_value=False),
-                        patch.object(setup.portable, "runtime_snapshot",
+                        patch.object(setup.setup_stage, "runtime_snapshot",
                                      return_value=dict(proc_self_fd=True, seccomp_mode=2, memory={
                                          "available_mib": 4096, "visible_cgroup_max_mib": None})),
                         patch.object(setup, "executable", return_value=True),
@@ -1280,7 +1280,7 @@ class Bundle(unittest.TestCase):
             self.skipTest("GTK 3 is required for the guided desktop")
         with tempfile.TemporaryDirectory() as temp:
             app = Path(temp)/"new"
-            setup.portable.stage(app)
+            setup.setup_stage.stage(app)
             # Use the real setup script and GTK loader in an isolated interpreter.
             # Only the native engine is absent in this uncompiled stage.
             probe = """import sys
@@ -1485,7 +1485,7 @@ class LifecycleHardening(unittest.TestCase):
                     patch.object(setup._ACTIVE_GUIDE, "current", self.guide, create=True), \
                     patch.object(setup, "watch_state", return_value=(enabled, active)), \
                     patch.object(setup, "running_watch", return_value=dict(pid=1, signatures=2, database=3)), \
-                    patch.object(setup.portable, "stage", side_effect=self.stage_fixture), \
+                    patch.object(setup.setup_stage, "stage", side_effect=self.stage_fixture), \
                     patch.object(setup, "prepare_native"), patch.object(subprocess, "run", side_effect=execute), \
                     self.assertRaisesRegex(ValueError, "cancelled"):
                 setup.install(self.guide, "apt", [], setup.Options(watch=True), setup.Options())
@@ -1516,7 +1516,7 @@ class LifecycleHardening(unittest.TestCase):
                 transaction.commit.side_effect = ValueError("commit failure")
             with self.subTest(failed=failed), patch.object(setup.core, "begin_transaction", return_value=transaction), \
                     patch.object(setup, "run", side_effect=run), patch.object(setup, "prepare_native"), \
-                    patch.object(setup.portable, "stage", side_effect=self.stage_fixture), \
+                    patch.object(setup.setup_stage, "stage", side_effect=self.stage_fixture), \
                     patch.object(setup, "enable_watch"), patch.object(setup, "apply_protection") as apply, \
                     patch("deception.provision"), self.assertRaisesRegex(ValueError, "inactive service|commit failure"):
                 setup.install(self.guide, "apt", [], setup.Options(unified=True),
@@ -1545,7 +1545,7 @@ class LifecycleHardening(unittest.TestCase):
             raise ValueError("declined")
 
         with patch.object(setup, "run") as run, patch.object(setup, "prepare_native"), \
-                patch.object(setup.portable, "stage", side_effect=self.stage_fixture), \
+                patch.object(setup.setup_stage, "stage", side_effect=self.stage_fixture), \
                 patch.object(setup.core, "begin_transaction", side_effect=failure), patch("deception.provision"), \
                 self.assertRaisesRegex(ValueError, "declined.*shortcut.*preserved for recovery"):
             setup.install(self.guide, "apt", [], setup.Options(),

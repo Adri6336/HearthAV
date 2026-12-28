@@ -147,6 +147,10 @@ class HIFileId(ctypes.Structure):
     ]
 
 
+if ctypes.sizeof(HIFileId) != 72:
+    raise ImportError("HIFileId ABI size mismatch (expected 72 bytes)")
+
+
 class HICopyResult(ctypes.Structure):
     _fields_ = [
         ("bytes_copied", ctypes.c_uint64),
@@ -155,6 +159,10 @@ class HICopyResult(ctypes.Structure):
         ("sha256_hex", ctypes.c_char * HI_SHA256_HEX_LEN),
         ("src_id", HIFileId),
     ]
+
+
+if ctypes.sizeof(HICopyResult) != 160:
+    raise ImportError("HICopyResult ABI size mismatch (expected 160 bytes)")
 
 
 class HIKillResult(ctypes.Structure):
@@ -166,6 +174,10 @@ class HIKillResult(ctypes.Structure):
         ("rounds_used", ctypes.c_uint32),
         ("reserved", ctypes.c_uint32),
     ]
+
+
+if ctypes.sizeof(HIKillResult) != 24:
+    raise ImportError("HIKillResult ABI size mismatch (expected 24 bytes)")
 
 
 # ---------------------------------------------------------------------------

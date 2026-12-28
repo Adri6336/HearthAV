@@ -39,7 +39,7 @@ if os.path.isdir(ROOT / "src"):
 import gate_eligibility
 import guard
 from guard import check_folder
-import portable
+import setup_stage
 import rescue_iso
 import steam
 import setup_apt
@@ -127,7 +127,7 @@ def installed_files():
     check_folder(SHORTCUT.parent)
     if not os.path.lexists(APP) and not os.path.lexists(SHORTCUT):
         return {}
-    allowed = portable.sources() | {"hearth-engine", "steam.py", "image.id", "system", MARKER,
+    allowed = setup_stage.sources() | {"hearth-engine", "steam.py", "image.id", "system", MARKER,
                                     *guard.SHELL_NATIVE, *guard.IMMUNE_NATIVE}
     problem = "There are other files in HearthAV’s place. Ask for help checking the app folder and shortcut."
     if not APP.is_dir():
@@ -169,7 +169,7 @@ def preflight():
             ("/usr/lib/hearthav", "/usr/bin/hearthav", Path.home()/".local/lib/hearthav")):
         raise ValueError(f"Another HearthAV installation is already on {name}. "
                          "Keep using that copy or ask its administrator.")
-    if problem := portable.platform_problem(portable.scanner_platform()):
+    if problem := setup_stage.platform_problem(setup_stage.scanner_platform()):
         raise ValueError(problem)
     shortcut(kind == "steam")
     if kind == "steam":
@@ -475,7 +475,7 @@ def prepare_steam(guide, work, app):
     except (OSError, ValueError) as exc:
         raise ValueError("Setup couldn’t read a valid scanner image ID from Podman. "
                          "Check free space and SteamOS updates, then try again.") from exc
-    shutil.copyfile(portable.source_path("steam.py"), app/"steam.py")
+    shutil.copyfile(setup_stage.source_path("steam.py"), app/"steam.py")
     guide.step("Checking for updates to the threat list…", 50)
     steam.DATABASE.mkdir(mode=0o700, exist_ok=True)
     run(update, "The threat list couldn’t be downloaded. Check your internet connection and try again later.")
@@ -554,6 +554,8 @@ def protection_plan(options, args):
 APPLY = """import json, os, sys
 os.umask(0o077)
 sys.path.insert(0, sys.argv[1])
+import bash_inspector
+import hearth_immune
 import preferences
 preferences.apply_setup(**json.load(sys.stdin))
 """
@@ -846,7 +848,7 @@ def admin_core(guide, enable, wall="off", gate="off", start=True, *, transaction
                        90 if enable else 60)
         _guide_log(guide, f"Running privileged unified core transaction: action={action} wall={wall} gate={gate} start={start}")
     auth = _authorization(guide)
-    script = portable.source_path("setup_core.py").read_text()
+    script = setup_stage.source_path("setup_core.py").read_text()
     lease_env = os.environ.get("HEARTH_MAINTENANCE_LEASE", "").strip()
     minted_lease = None
     if not lease_env and subprocess.run is _REAL_SUBPROCESS_RUN:
@@ -1370,7 +1372,7 @@ def install(guide, kind, commands, before, after, offline_info=None):
         with _staging_area(after) as work, native:
             _check_cancelled(guide)
             app = work/"new"
-            portable.stage(app)
+            setup_stage.stage(app)
             (app/MARKER).write_text(STAMP)
             if kind == "steam":
                 image = prepare_steam(guide, work, app)
@@ -1773,7 +1775,7 @@ def main(guide, args):
     if desktop_flag is not None:
         options.desktop = bool(desktop_flag and can_pin)
     graphical = getattr(guide, "wizard", False) is True
-    notes = portable.runtime_advice(portable.runtime_snapshot())
+    notes = setup_stage.runtime_advice(setup_stage.runtime_snapshot())
     if kind in ("dnf-el9", "dnf-el10"):
         notes.append("Check that ClamAV development files and FreshClam are available, "
                      "for example through EPEL. HearthAV doesn’t add software sources.")

@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "domain": "ipc_protocols",
+  "description": "Single-source Rust/Python IPC enum, frame-key, and preference-key parity contract.",
+  "enums": {
+    "CueKind": {
+      "rust_source": "HearthAV/core/crates/hearth-fusion/src/mesh/voi.rs",
+      "python_source": "HearthAV/src/monitoring/hearth_mesh_rules.py",
+      "python_constant": "MESH_CUE_CATALOG",
+      "variants": [
+        {"rust": "MemInspect", "wire": "cue.mem_inspect", "value": 0},
+        {"rust": "ProbeScan", "wire": "cue.probe_scan", "value": 1},
+        {"rust": "WallEgressScrutiny", "wire": "cue.wall_egress_scrutiny", "value": 2},
+        {"rust": "WallEgressHold", "wire": "cue.wall_egress_hold", "value": 3},
+        {"rust": "WallWatchIoc", "wire": "cue.wall_watch_ioc", "value": 4},
+        {"rust": "ImmunePreShadow", "wire": "cue.immune_pre_shadow", "value": 5},
+        {"rust": "DeceptionArmLure", "wire": "cue.deception_arm_lure", "value": 6},
+        {"rust": "FreezeLearners", "wire": "cue.freeze_learners", "value": 7},
+        {"rust": "DeepProbe", "wire": "cue.deep_probe", "value": 8}
+      ]
+    },
+    "Plane": {
+      "rust_source": "HearthAV/core/crates/hearth-fusion/src/mesh/efuse.rs",
+      "python_source": "HearthAV/src/monitoring/hearth_mesh_rules.py",
+      "python_constant": "ORTHOGONAL_PLANES",
+      "variants": [
+        {"rust": "Static", "wire": "static", "value": 0},
+        {"rust": "Kernel", "wire": "kernel", "value": 1},
+        {"rust": "Memory", "wire": "memory", "value": 2},
+        {"rust": "Network", "wire": "network", "value": 3},
+        {"rust": "Deception", "wire": "deception", "value": 4},
+        {"rust": "Intent", "wire": "intent", "value": 5},
+        {"rust": "Immune", "wire": "immune", "value": 6},
+        {"rust": "Integrity", "wire": "integrity", "value": 7}
+      ]
+    },
+    "Tactic": {
+      "rust_source": "HearthAV/core/crates/hearth-fusion/src/mesh/efuse.rs",
+      "python_source": "HearthAV/src/monitoring/hearth_mesh_rules.py",
+      "python_constant": "VALID_TACTICS",
+      "variants": [
+        {"rust": "Recon", "wire": "recon", "value": 0},
+        {"rust": "InitialAccess", "wire": "initial_access", "value": 1},
+        {"rust": "Execution", "wire": "execution", "value": 2},
+        {"rust": "Persistence", "wire": "persistence", "value": 3},
+        {"rust": "PrivEsc", "wire": "priv_esc", "value": 4},
+        {"rust": "DefenseEvasion", "wire": "defense_evasion", "value": 5},
+        {"rust": "Credential", "wire": "credential", "value": 6},
+        {"rust": "Lateral", "wire": "lateral", "value": 7},
+        {"rust": "ExfilC2", "wire": "exfil_c2", "value": 8},
+        {"rust": "Impact", "wire": "impact", "value": 9}
+      ]
+    }
+  },
+  "protocols": {
+    "alerts-v3": {
+      "socket_pattern": "/run/hearthd/uid-<uid>/alerts-v3",
+      "packet_length": 12,
+      "max_bytes": 65536,
+      "defense_report_keys": ["wall", "gate", "notices"],
+      "notices_keys": ["missed", "rows"],
+      "wall_required_keys": [
+        "mode",
+        "configured",
+        "active",
+        "healthy",
+        "reviews",
+        "throttled",
+        "blocked",
+        "isolated"
+      ],
+      "wall_modes": ["off", "shadow", "autonomous", "strict"],
+      "gate_required_keys": [
+        "mode",
+        "configured",
+        "active",
+        "healthy",
+        "scopes",
+        "checked",
+        "denied",
+        "reviews",
+        "incomplete",
+        "timeouts"
+      ],
+      "gate_modes": ["off", "shadow", "enforce"],
+      "python_source": "HearthAV/src/audit_policy/core_alerts.py",
+      "rust_sources": [
+        "HearthAV/core/bins/hearthd/src/defenses.rs",
+        "HearthAV/core/bins/hearthd/src/wall.rs",
+        "HearthAV/core/bins/hearthd/src/gate.rs"
+      ]
+    },
+    "wall-cues": {
+      "socket_pattern": "/run/hearthd/uid-<uid>/wall-cues",
+      "max_bytes": 512,
+      "frame_keys": ["kind", "pid", "lineage", "ioc", "peer_hash", "ttl_s"],
+      "required_keys": ["kind"],
+      "accepted_kinds": [
+        "wall_egress_scrutiny",
+        "wall_egress_hold",
+        "wall_watch_ioc"
+      ],
+      "python_source": "HearthAV/src/monitoring/hearth_mesh_bridge.py",
+      "rust_source": "HearthAV/core/bins/hearthd/src/wall.rs"
+    }
+  },
+  "known_divergences": [
+    {
+      "id": "A3-DIV-001",
+      "severity": "medium",
+      "status": "open-documented",
+      "discovered_by": "HearthScale v1 Stream C (Pillar A3 contract audit)",
+      "rust_site": "HearthAV/core/bins/hearthd/src/mesh_orch.rs::parse_mesh_obs",
+      "python_site": "HearthAV/src/monitoring/hearth_mesh_bridge.py::send_mesh_obs_ipc",
+      "summary": "Rust expects type_tag='mesh-obs' with numeric plane/tactic and fields e_value/artifact_ino; Python emits kind='mesh.obs' with string plane/tactic and fields e/ino. Kept untouched during Session 17 to preserve HearthMesh v2 out-of-scope behavior."
+    }
+  ],
+  "preferences_store": {
+    "source": "HearthAV/src/audit_policy/preferences_store.py",
+    "default_keys": [
+      "energy",
+      "sensitivity",
+      "learn",
+      "watch_processes",
+      "inspect_maps",
+      "developer_watch",
+      "browser_watch",
+      "bash_inspector",
+      "pause_process",
+      "auto_quarantine",
+      "immune_heal",
+      "sweep_minutes",
+      "process_seconds",
+      "batch_size",
+      "burst_count",
+      "deep_review"
+    ],
+    "choice_keys": {
+      "energy": ["adaptive", "performance", "economy"],
+      "sensitivity": ["cautious", "balanced", "sensitive"],
+      "sweep_minutes": [5, 15, 30, 60],
+      "process_seconds": [2, 3, 5, 10],
+      "batch_size": [50, 150, 300, 600],
+      "burst_count": [15, 30, 60, 120]
+    }
+  }
+}

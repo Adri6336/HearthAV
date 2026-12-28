@@ -106,6 +106,7 @@ def stage(target, definitions, core=None):
     for name in (*companion.RUNTIME, "offline_report.py", "crossview_snap.py", "tpm2_lsk.py",
                  "alloy.py", "voices.py", "desktop_choices.py"):
         shutil.copyfile(_source_path(name), app / name)
+    shutil.copyfile(_source_path("shipping_manifest.json"), app / "shipping_manifest.json")
     if core:
         for bin_name in ("hearthboot-guardian", "hearth-scan-worker"):
             for cand in (Path(core) / "usr/lib/hearthav-core" / bin_name,

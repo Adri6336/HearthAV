@@ -23,16 +23,49 @@ import tempfile
 import time
 
 HERE = Path(__file__).resolve().parent
-RUNTIME = ("recovery.py", "scanner.py", "scan_files.py", "inspection.py", "mountpolicy.py", "preservation.py",
-           "self_identity.py",
-           "hearthprobe.py",
-           "hearthprobe_container_common.py", "hearthprobe_archive_formats.py", "hearthprobe_polyglot.py",
-           "hearthprobe_containers.py", "hearthprobe_deobf_codecs.py", "hearthprobe_deobfuscate.py",
-           "hearthprobe_acg_rules.py", "hearthprobe_acg.py",
-           "hearthprobe_binary_defs.py", "hearthprobe_binary_cpu.py", "hearthprobe_binary_elf.py",
-           "hearthprobe_binary_bytecode.py", "hearthprobe_binary.py", "hearthprobe_ml.py", "hearthprobe_explain.py",
-           "hearthprobe_deep.py", "hearthprobe_deep_rules.py", "hearthprobe_deep_stream.py",
-           "rescue_power_therm.py", "rescue_provenance.py", "rescue_pipeline.py")
+_APP_ROOT = HERE.parents[1] if HERE.parent.name == "src" and (HERE.parents[1] / "hearthav").is_file() else HERE
+_MAX_SHIPPING_MANIFEST_BYTES = 262144
+
+
+def _load_shipping_manifest(search_paths=None):
+    """Load and SHA-256-verify shipping_manifest.json via O_NOFOLLOW and bounded read."""
+    for path in (search_paths if search_paths is not None else (
+        Path(__file__).with_name("shipping_manifest.json"), _APP_ROOT / "src" / "audit_policy" / "shipping_manifest.json")):
+        if not os.path.lexists(path): continue
+        fd = os.open(str(path), os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode) or not 0 < st.st_size <= _MAX_SHIPPING_MANIFEST_BYTES:
+                raise ValueError(f"Invalid shipping manifest file: {path}")
+            buf = bytearray()
+            while (chunk := os.read(fd, _MAX_SHIPPING_MANIFEST_BYTES - len(buf) + 1)):
+                buf.extend(chunk)
+                if len(buf) > _MAX_SHIPPING_MANIFEST_BYTES: raise ValueError(f"Shipping manifest too large: {path}")
+        finally:
+            os.close(fd)
+        depth, in_s, esc = 0, False, False
+        for b in buf:
+            if in_s: in_s, esc = (False if b == 34 and not esc else True), (b == 92 and not esc)
+            elif b == 34: in_s = True
+            elif b in (91, 123):
+                depth += 1
+                if depth > 32: raise ValueError("Shipping manifest JSON nesting depth exceeded")
+            elif b in (93, 125) and depth > 0: depth -= 1
+        try:
+            data = json.loads(buf.decode("utf-8"), parse_constant=lambda t: (_ for _ in ()).throw(ValueError(t)))
+        except (UnicodeDecodeError, ValueError, RecursionError) as exc:
+            raise ValueError(f"Invalid shipping manifest JSON: {exc}") from exc
+        if not isinstance(data, dict): raise ValueError("Shipping manifest must be a JSON object")
+        expected_sha = data.get("sha256")
+        if not isinstance(expected_sha, str) or len(expected_sha) != 64: raise ValueError("Shipping manifest missing valid sha256")
+        payload = {k: v for k, v in data.items() if k != "sha256"}
+        digest = hashlib.sha256(json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")).hexdigest()
+        if digest != expected_sha: raise ValueError("Shipping manifest SHA-256 integrity mismatch")
+        return data
+    raise ValueError("Missing shipping_manifest.json")
+
+
+RUNTIME = tuple(_load_shipping_manifest()["offline_runtime_py"])
 SCRIPT = HERE / "recovery.py"
 ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C", "HOME": "/"}
 PYTHON = ["/usr/bin/python3", "-I", "-B", "-S", str(SCRIPT)]
