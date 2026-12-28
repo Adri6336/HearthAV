@@ -461,13 +461,27 @@ def _validate_bundle_for_append(bundle: Mapping[str, Any]) -> tuple[str, str, di
     return str(bundle_id), str(raw_tier), snapshot
 
 
+def _has_symlink_component(path: Path) -> bool:
+    """Return True if ``path`` or any user-space ancestor directory is a symlink."""
+    abs_path = Path(os.path.abspath(path))
+    skip = (Path("/var/run"), Path("/bin"), Path("/sbin"), Path("/lib"), Path("/lib64"))
+    if path.is_symlink() or abs_path.is_symlink():
+        return True
+    for parent in abs_path.parents:
+        if parent in skip or parent == Path("/"):
+            continue
+        if parent.is_symlink():
+            return True
+    return False
+
+
 def append_entry(
     ledger_path: Path, bundle: Mapping[str, Any], *, git_sha: str = ""
 ) -> dict[str, Any]:
     """Validate and atomically append a hash-chained Merkle record to ledger_path."""
     path = Path(ledger_path)
-    if path.is_symlink():
-        raise ValueError(f"Refusing to append to symlink ledger: {path}")
+    if _has_symlink_component(path):
+        raise ValueError(f"Refusing to append to symlink ledger path: {path}")
     if not _is_valid_git_sha(git_sha):
         raise ValueError(f"Invalid git_sha for ledger entry: {git_sha!r}")
     bundle_id, tier, snapshot = _validate_bundle_for_append(bundle)

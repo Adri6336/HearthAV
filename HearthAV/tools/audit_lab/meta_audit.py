@@ -59,7 +59,8 @@ _HOMOGLYPH_MAP = str.maketrans({
 })
 
 _COLON_NOOP_RE = re.compile(
-    r"(?:^|(?<=[;\n]))[ \t]*:(?:[ \t]+[^\n;&|]*)?(?=[;\n]|$)"
+    r"&&[ \t]*:(?:[ \t]+[^\n;&|]*)?(?=[ \t]*(?:&&|;|\n|$))"
+    r"|(?:^|(?<=[;\n]))[ \t]*:(?:[ \t]+[^\n;&|]*)?(?=[;\n]|$)"
 )
 
 _TOOL_FLAG_CANON: dict[str, dict[str, str]] = {

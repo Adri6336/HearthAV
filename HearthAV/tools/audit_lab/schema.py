@@ -367,9 +367,9 @@ def _check_veto_contradiction(
 ) -> list[str]:
     """Detect veto_pass=True claims that contradict exact_zero or numeric floors."""
     errs: list[str] = []
-    if cat_metric.get("direction") == "exact_zero" and (hi > 0.0 or val > 0.0):
+    if cat_metric.get("direction") == "exact_zero" and (hi > 0.0 or val > 0.0 or lo < 0.0 or val < 0.0):
         errs.append(
-            f"{mid}: veto_pass=True contradicts exact_zero (value={val}, ci_high={hi})"
+            f"{mid}: veto_pass=True contradicts exact_zero (value={val}, ci_low={lo}, ci_high={hi})"
         )
         return errs
     rule = _EXACT_NUMERIC_VETO_FLOORS.get(mid)
@@ -389,9 +389,9 @@ def _check_veto_contradiction(
         errs.append(
             f"{mid}: veto_pass=True contradicts floor == {floor} (value={val}, ci_low={lo})"
         )
-    elif op == "point_zero" and val > 0.0:
+    elif op == "point_zero" and (val != 0.0 or lo < 0.0):
         errs.append(
-            f"{mid}: veto_pass=True contradicts zero observed rate (value={val})"
+            f"{mid}: veto_pass=True contradicts zero observed rate (value={val}, ci_low={lo})"
         )
     return errs
 
