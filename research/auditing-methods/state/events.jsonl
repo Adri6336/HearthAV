@@ -1,0 +1,3 @@
+{"ts": "2026-12-28 13:46:10 UTC", "kind": "INIT", "actor": "Coordinator", "message": "Initialized Session 18 HearthAudit v1 tracker on research/auditing-methods-v1"}
+{"ts": "2026-12-28 13:46:10 UTC", "kind": "HYPOTHESES", "actor": "Coordinator", "message": "Pre-registered 12 falsifiable hypotheses (H1-H12)"}
+{"ts": "2026-12-28 13:46:10 UTC", "kind": "KVM_SMOKE", "actor": "Coordinator", "message": "PASS: Guest 6.8.0-163-generic, Landlock ABI v4, network isolation & ephemeral reset verified"}
