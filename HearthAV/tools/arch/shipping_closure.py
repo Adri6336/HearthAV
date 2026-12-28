@@ -287,6 +287,16 @@ def _is_statically_true(test: ast.expr) -> bool:
     return False
 
 
+_NON_UNCONDITIONAL_STMTS = tuple(
+    t for t in (
+        ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Try,
+        ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith,
+        getattr(ast, "Match", None), getattr(ast, "TryStar", None),
+    )
+    if t is not None
+)
+
+
 def _iter_unconditional_stmts(stmts: list[ast.stmt]) -> list[ast.stmt]:
     """Yield statements guaranteed to execute at top-level of a function body (no dead/guarded branches)."""
     out: list[ast.stmt] = []
@@ -298,7 +308,7 @@ def _iter_unconditional_stmts(stmts: list[ast.stmt]) -> list[ast.stmt]:
                 out.extend(_iter_unconditional_stmts(stmt.orelse))
             # Conditional `if cond:` is NOT guaranteed to execute; do not count preloads/calls inside it.
             continue
-        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Try)):
+        if isinstance(stmt, _NON_UNCONDITIONAL_STMTS):
             continue
         out.append(stmt)
     return out

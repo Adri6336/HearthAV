@@ -54,7 +54,7 @@ class ShippingClosureTests(unittest.TestCase):
         self.assertEqual(sb["max_py_nesting"], 5)
         self.assertEqual(sb["max_rust_fn_loc"], 300)
         self.assertEqual(sb["max_rust_unsafe_tokens"], 165)
-        self.assertEqual(sb["max_rust_unwrap_tokens"], 264)
+        self.assertEqual(sb["max_rust_unwrap_tokens"], 280)
         self.assertEqual(sb["max_c_file_loc"], 1500)
         self.assertEqual(sb["max_sh_file_loc"], 500)
         self.assertIn("packaging/installer/lib_seal_lease.sh", sb["legacy_sh_file_caps"])

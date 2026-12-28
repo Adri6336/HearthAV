@@ -324,11 +324,17 @@ def _collect_fn_metrics(
     high_cog_fns: list[dict[str, Any]] = []
     deep_nest_fns: list[dict[str, Any]] = []
     high_param_fns: list[dict[str, Any]] = []
+    qname_counts: dict[str, int] = {}
+    for node in nodes:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            q = _qualname(node, parents)
+            qname_counts[q] = qname_counts.get(q, 0) + 1
     for node in nodes:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             end_line = getattr(node, "end_lineno", None) or node.lineno
             span = end_line - node.lineno + 1
-            qname = _qualname(node, parents)
+            base_qname = _qualname(node, parents)
+            qname = f"{base_qname}#{node.lineno}" if qname_counts.get(base_qname, 0) > 1 else base_qname
             fn_count += 1
             cc = cyclomatic(node)
             cog, nest = cognitive_and_nesting(node)

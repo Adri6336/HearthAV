@@ -806,17 +806,59 @@ def _py_string_literals(text: str) -> set[str]:
     return lits
 
 
-def _rust_string_literals(text: str) -> set[str]:
-    """Collect double-quoted string literal contents from Rust source, ignoring comments."""
-    lits: set[str] = set()
-    n = len(text)
+def _strip_c_comments_keep_strings(text: str) -> str:
+    """Strip C line/block comments in O(n) while keeping string and char literals intact."""
+    out: list[str] = []
     i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
+        if ch in ('"', "'"):
+            j = i + 1
+            while j < n:
+                if text[j] == "\\" and j + 1 < n:
+                    j += 2
+                    continue
+                if text[j] == ch:
+                    j += 1
+                    break
+                j += 1
+            out.append(text[i:j])
+            i = j
+            continue
+        if ch == "/" and nxt == "/":
+            end = text.find("\n", i + 2)
+            if end == -1:
+                break
+            out.append("\n")
+            i = end + 1
+            continue
+        if ch == "/" and nxt == "*":
+            end = text.find("*/", i + 2)
+            if end == -1:
+                out.append("\n" * text[i:].count("\n"))
+                break
+            out.append("\n" * text[i:end + 2].count("\n"))
+            i = end + 2
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _strip_rust_comments_only(text: str) -> str:
+    """Strip Rust line/block comments while preserving string literals and code structure."""
+    out: list[str] = []
+    i = 0
+    n = len(text)
     while i < n:
         ch = text[i]
         if ch == "/" and i + 1 < n and text[i + 1] == "/":
             end = text.find("\n", i + 2)
             if end == -1:
                 break
+            out.append("\n")
             i = end + 1
             continue
         if ch == "/" and i + 1 < n and text[i + 1] == "*":
@@ -830,33 +872,60 @@ def _rust_string_literals(text: str) -> set[str]:
                     depth -= 1
                     j += 2
                 else:
+                    if text[j] == "\n":
+                        out.append("\n")
                     j += 1
             i = j
             continue
         if ch == '"':
             j = i + 1
             while j < n:
-                if text[j] == "\\":
+                if text[j] == "\\" and j + 1 < n:
                     j += 2
                     continue
                 if text[j] == '"':
-                    lits.add(text[i + 1:j])
                     j += 1
                     break
                 j += 1
+            out.append(text[i:j])
             i = j
             continue
         if ch == "'":
             if i + 2 < n and text[i + 1] == "\\":
                 end = text.find("'", i + 2)
                 if end != -1 and end - i <= 10:
+                    out.append(text[i:end + 1])
                     i = end + 1
                     continue
             elif i + 2 < n and text[i + 2] == "'":
+                out.append(text[i:i + 3])
                 i += 3
                 continue
+        out.append(ch)
         i += 1
-    return lits
+    return "".join(out)
+
+
+def _rust_string_literals(text: str) -> set[str]:
+    """Collect active string literal contents from Rust source (ignoring comments & dead const _*)."""
+    clean = _strip_rust_comments_only(text)
+    clean = re.sub(
+        r'(?:#\[[^\]]*allow\s*\([^)]*dead_code[^)]*\)[^\]]*\]\s*)?(?:pub(?:\([^)]*\))?\s+)?const\s+_[A-Za-z0-9_]*\s*:[^=]+=\s*"[^"]*"\s*;',
+        "",
+        clean,
+    )
+    return set(re.findall(r'"((?:\\.|[^"\\])*)"', clean))
+
+
+def _rust_json_key_literals(text: str) -> set[str]:
+    """Collect Rust wire key literals used in serialization context (``"key":`` or active calls)."""
+    clean = _strip_rust_comments_only(text)
+    clean = re.sub(
+        r'(?:#\[[^\]]*allow\s*\([^)]*dead_code[^)]*\)[^\]]*\]\s*)?(?:pub(?:\([^)]*\))?\s+)?const\s+_[A-Za-z0-9_]*\s*:[^=]+=\s*"[^"]*"\s*;',
+        "",
+        clean,
+    )
+    return set(re.findall(r'"((?:\\.|[^"\\])*)"\s*:', clean))
 
 
 def check_ipc_protocols(repo_root: Path, ipc_spec: dict[str, Any]) -> None:
@@ -885,22 +954,23 @@ def check_ipc_protocols(repo_root: Path, ipc_spec: dict[str, Any]) -> None:
                 f"Python {es['python_constant']} drift for {enum_name}: live={sorted(py_wires)}, spec={sorted(spec_wires)}"
             )
 
-    # 2. alerts-v3 keys (comment-stripped string literal sets)
+    # 2. alerts-v3 keys (comment-stripped string literal sets / Rust serialization keys)
     av3 = ipc_spec["protocols"]["alerts-v3"]
     py_alerts_lits = _py_string_literals((repo_root / av3["python_source"]).read_text(encoding="utf-8"))
     for k in av3["defense_report_keys"] + av3["notices_keys"] + av3["wall_required_keys"] + av3["gate_required_keys"]:
         if k not in py_alerts_lits:
             raise ContractError(f"alerts-v3 key '{k}' missing in {av3['python_source']}")
-    defenses_lits = _rust_string_literals((repo_root / "HearthAV/core/bins/hearthd/src/defenses.rs").read_text(encoding="utf-8"))
+    defenses_lits = _rust_json_key_literals((repo_root / "HearthAV/core/bins/hearthd/src/defenses.rs").read_text(encoding="utf-8"))
     for k in av3["defense_report_keys"] + av3["notices_keys"]:
         if k not in defenses_lits:
             raise ContractError(f"alerts-v3 key '{k}' missing in defenses.rs")
     wall_rs = (repo_root / "HearthAV/core/bins/hearthd/src/wall.rs").read_text(encoding="utf-8")
+    wall_keys = _rust_json_key_literals(wall_rs)
     wall_lits = _rust_string_literals(wall_rs)
     for k in av3["wall_required_keys"]:
-        if k not in wall_lits:
+        if k not in wall_keys:
             raise ContractError(f"alerts-v3 wall key '{k}' missing in wall.rs")
-    gate_lits = _rust_string_literals((repo_root / "HearthAV/core/bins/hearthd/src/gate.rs").read_text(encoding="utf-8"))
+    gate_lits = _rust_json_key_literals((repo_root / "HearthAV/core/bins/hearthd/src/gate.rs").read_text(encoding="utf-8"))
     for k in av3["gate_required_keys"]:
         if k not in gate_lits:
             raise ContractError(f"alerts-v3 gate key '{k}' missing in gate.rs")
@@ -994,13 +1064,12 @@ def check_bpf_hook_coverage(repo_root: Path, bpf_spec: dict[str, Any]) -> None:
         return
     live: set[str] = set()
     sec_re = re.compile(r'\bSEC\s*\(\s*"([^"]+)"\s*\)')
-    for cpath in sorted(base.glob("*.bpf.c")):
+    for cpath in sorted(base.rglob("*.bpf.c")):
         if not cpath.is_file():
             continue
         rel = cpath.relative_to(repo_root).as_posix()
         txt = cpath.read_text(encoding="utf-8", errors="replace")
-        # Strip comments only (keep string literals so SEC("...") remains visible).
-        no_comments = re.sub(r"//[^\n]*|/\*[\s\S]*?\*/", lambda m: "\n" * m.group(0).count("\n"), txt)
+        no_comments = _strip_c_comments_keep_strings(txt)
         for m in sec_re.finditer(no_comments):
             sec = m.group(1)
             if sec in {".maps", "license"}:

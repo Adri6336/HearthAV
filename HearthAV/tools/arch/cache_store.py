@@ -25,8 +25,9 @@ _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 def _json_depth_exceeds(raw: bytes, max_depth: int = MAX_CACHE_JSON_DEPTH) -> bool:
-    """Fast-reject contiguous JSON nesting bombs before json.loads (RecursionError also caught)."""
-    return b"[" * (max_depth + 1) in raw or b"{" * (max_depth + 1) in raw
+    """Fast-reject contiguous or whitespace-spaced JSON nesting bombs in C before json.loads."""
+    compact = raw.translate(None, b" \t\r\n")
+    return b"[" * (max_depth + 1) in compact or b"{" * (max_depth + 1) in compact
 
 
 def default_cache_path(hearth_root: Path) -> Path:
