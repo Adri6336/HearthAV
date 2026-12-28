@@ -1,9 +1,9 @@
 {
   "program": "HearthScale v1 (Session 17)",
   "status": "RUNNING",
-  "current_phase": "C5 \u00b7 Stream E: HearthScale CLI (A4), ADRs & Operating Model (O2)",
+  "current_phase": "C6 \u00b7 Law 4 Independent Read-Only Red-Team Wargame (Round 1 in KVM VM)",
   "vm_runs": 2,
-  "updated_at": "2026-12-28 05:57:41 UTC",
+  "updated_at": "2026-12-28 06:03:06 UTC",
   "kpis": [
     {
       "key": "subsystem_pc_pct",
@@ -121,19 +121,22 @@
     {
       "role": "Stream E \u2014 CLI/ADRs/Docs (A4/O2)",
       "branch": "research/hs1/stream-e",
-      "status": "ACTIVE"
+      "status": "DONE"
     },
     {
       "role": "Independent Red-Team (Law 4/5)",
       "branch": "research/hs1/redteam",
-      "status": "PLANNED"
+      "status": "ACTIVE"
     }
   ],
   "git": {
     "current_branch": "research/hearthscale-v1",
-    "head_sha": "78360dc5",
-    "commits_ahead_of_main": 19,
+    "head_sha": "3226ee1f",
+    "commits_ahead_of_main": 22,
     "recent_commits": [
+      "3226ee1f Merge research/hs1/stream-e: Pillar A4/O2 hearthscale CLI, arch governance, ADRs & operating model",
+      "e8f7a8fe hs1(stream-e): add hearthscale CLI, arch governance modules, ADRs, and operating model docs",
+      "43c42bde hearthscale-v1: fix test_recovery manifest copy and log C4 verdicts (H5/H6b/H8 ACCEPTED, H6 REJECTED)",
       "78360dc5 Merge research/hs1/stream-d: Pillar O1/O3/O4 12-unit H5c DAG (PC 91->37.5%, SCC 9->1), TCB/BPF freeze & parity regimes",
       "249070b2 hs1(stream-d): point ctypes FFI test checks from portable to setup_stage",
       "e6420608 hs1(stream-d): repartition 12-unit 4-stratum DAG, arm freeze gates, add O3 regimes, and move hooks to S0",
@@ -142,10 +145,7 @@
       "d7acf4ad hs1(stream-d): invert preferences -> bash_inspector and hearth_immune via fail-closed hooks",
       "9e1f7d21 hs1(stream-d): invert preferences_store -> events via log factory and ro fallback",
       "c24be8fc hs1(stream-d): extract state_fs S0 leaf and invert preferences_store -> scanner",
-      "24c3c41b research(hearthscale-v1): record C2 merge and H2/H3/H4 ACCEPTED verdicts",
-      "1ed5eb96 Merge research/hs1/stream-b: Pillar A2 decentralized manifests, live ratchets & auto-derived shipping",
-      "e5799a9f HearthScale A2: decentralize manifests, live polyglot ratchets, and auto-derived flat shipping",
-      "1ae9e3ec hearthscale-v1: wire cached A3 check into gen_docs, refine DRH DL, guard HsConfinementStatus"
+      "24c3c41b research(hearthscale-v1): record C2 merge and H2/H3/H4 ACCEPTED verdicts"
     ]
   }
 }

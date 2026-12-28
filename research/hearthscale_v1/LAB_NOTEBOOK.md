@@ -1,10 +1,10 @@
 # HearthScale v1 (Session 17) — Live Lab Notebook
 
 - **Status:** `RUNNING`
-- **Phase:** C5 · Stream E: HearthScale CLI (A4), ADRs & Operating Model (O2)
+- **Phase:** C6 · Law 4 Independent Read-Only Red-Team Wargame (Round 1 in KVM VM)
 - **VM Runs:** 2
-- **Updated:** 2026-12-28 05:57:41 UTC
-- **Branch:** `research/hearthscale-v1` (`78360dc5`)
+- **Updated:** 2026-12-28 06:03:06 UTC
+- **Branch:** `research/hearthscale-v1` (`3226ee1f`)
 
 ## KPI Snapshot
 
@@ -35,10 +35,10 @@
 | `H8` | C4 · Stream D | TCB freeze and legacy BPF sunset gate prevent privileged-kernel drift with 0 false blocks | **`ACCEPTED`** | Stream D 249070b2: max_privileged_kernel_loc=147355 (-175 LOC), legacy BPF frozen (gate=1110, sensor=724), O3 parity regimes declared, 0 privilege-tier mismatches |
 | `H9` | C1 · Security Diagnostic | An mtime+size-only incremental cache resists same-mtime/same-size tamper attacks | **`REJECTED`** | C0 E-G5-03: mtime+size-only mock cache served stale hit on same-byte-length tampered file |
 | `H9b` | C1 · Stream A | Content-SHA-256 incremental cache achieves <= 500 ms warm p99, 100% determinism, and defeats tamper/symlink attacks | **`ACCEPTED`** | Stream A 40e8776 + cached A3: warm gen_docs.py --check median=461.0 ms (max 484.2 ms <= 500 ms), cold==warm SHA-256 bit-exact, same-mtime/same-size tamper & symlink cache rejected |
-| `H10` | C5 · Stream E | AI Context-Pack Slicer achieves >= 30x compression vs Py+Rust at 100% direct contract coverage | **`PROPOSED`** | — |
-| `H11` | C5 · Stream E | 70/30 chronological CIRS Risk-Router achieves >= 90% high-risk and 100% cross-language recall | **`PROPOSED`** | — |
-| `H12` | C5 · Diagnostic | Temporal-Coupling Sentinel achieves blocking-grade precision@3 >= 60% | **`PROPOSED`** | — |
-| `H12b` | C5 · Stream E | Advisory-only Temporal-Coupling Sentinel provides non-zero recall with 0% false CI blocks | **`PROPOSED`** | — |
+| `H10` | C5 · Stream E | AI Context-Pack Slicer achieves >= 30x compression vs Py+Rust at 100% direct contract coverage | **`ACCEPTED`** | Stream E e8f7a8fe: 36.0x compression vs Py+Rust (mean 8,521.4 LOC, 97.22% reduction), 100.0% direct contract coverage across all 12 units/23 modules |
+| `H11` | C5 · Stream E | 70/30 chronological CIRS Risk-Router achieves >= 90% high-risk and 100% cross-language recall | **`REVISED`** | Stream E e8f7a8fe: 70/30 leak-free backtest hr_recall=88.89% (128/144, 1.11pp below 90% gate!), xlang_recall=100.0% (57/57), T0+T1=32.81%. Root cause: 16 single-unit single-lang bulk commits >=6 files. |
+| `H12` | C5 · Diagnostic | Temporal-Coupling Sentinel achieves blocking-grade precision@3 >= 60% | **`REJECTED`** | Stream E e8f7a8fe: 70/30 Sentinel prec@3=24.44% (22/90, well below 60% blocking gate) |
+| `H12b` | C5 · Stream E | Advisory-only Temporal-Coupling Sentinel provides non-zero recall with 0% false CI blocks | **`ACCEPTED`** | Stream E e8f7a8fe: Sentinel hit@3=38.30% (18/47 >= 25%), always exits 0, emits Regime-3 parity warnings (efuse.rs->hearth_mesh.py) |
 | `H13` | C6/C7 · Red-Team | Independent Read-Only Red-Team Wargame & Law 5 Generalization Audit achieve UNCONDITIONAL ACCEPT | **`PROPOSED`** | — |
 | `H14` | C8 · Integration | Zero regressions across Python, Rust, C11 ABI, KVM VM, and auditing-methods suites | **`PROPOSED`** | — |
 
