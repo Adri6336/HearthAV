@@ -22,6 +22,8 @@ import stat
 from typing import Any, Mapping, Sequence
 import unicodedata
 
+from . import schema
+
 _MINHASH_PRIME = (1 << 61) - 1
 _MASK64 = (1 << 64) - 1
 _MAX_SCAN_FILE_BYTES = 2 * 1024 * 1024
@@ -56,6 +58,8 @@ _LOCAL_FILE_STEM_RE = re.compile(
 _URL_PATH_SEG_RE = re.compile(
     r"(<EXAMPLE_DOMAIN>)(/[A-Za-z0-9_./-]+)"
 )
+_DOT_WS_RE = re.compile(r"(?<=[a-zA-Z0-9_])\s*\.\s*(?=[a-zA-Z_])")
+_SHELL_FAMILY = frozenset({"sh", "bash", "dash", "ash", "ksh"})
 _TOKEN_RE = re.compile(
     r"\|\||&&|>>|<<|\$\(|--?[a-zA-Z0-9][a-zA-Z0-9_=-]*|"
     r"[a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)+|"
@@ -199,6 +203,7 @@ def canonicalize_tokens(text: str) -> list[str]:
     cleaned = _URL_PATH_SEG_RE.sub(
         lambda m: f"{m.group(1)} {_canonicalize_path_ext(m, '<URL_PATH>')}", cleaned
     )
+    cleaned = _DOT_WS_RE.sub(".", cleaned)
     rename_map = _collect_rename_map(cleaned)
 
     tokens: list[str] = []
@@ -235,6 +240,7 @@ def _security_token_signature(tokens: Sequence[str]) -> Counter[str]:
     for tok in tokens:
         if (
             tok in _SECURITY_SINKS
+            or tok == "<SHELL>"
             or tok in _SECURITY_OPERATORS
             or (tok.startswith("-") and len(tok) >= 2)
             or bool(_OCTAL_MODE_RE.match(tok))
@@ -271,6 +277,38 @@ def _build_minhash_coeffs(num_perm: int) -> list[tuple[int, int]]:
     return coeffs
 
 
+def _normalize_tokens_for_shingling(tokens: Sequence[str]) -> list[str]:
+    """Strip idempotent shell no-op clauses and fold POSIX shell aliases for MinHash."""
+    out: list[str] = []
+    n = len(tokens)
+    i = 0
+    while i < n:
+        tok = tokens[i]
+        prev = out[-1] if out else None
+        # Skip leading standalone `true;` or `:;` no-op statements.
+        if i == 0 and tok == "true" and i + 1 < n and tokens[i + 1] == ";":
+            i += 2
+            continue
+        # Collapse trailing `;` and idempotent `; true` clauses (unless inside -exec).
+        if tok == ";" and prev not in ("-exec", "--exec"):
+            while i + 1 < n and tokens[i + 1] == "true" and (i + 2 >= n or tokens[i + 2] == ";"):
+                i += 2
+            if i + 1 >= n:
+                i += 1
+                continue
+            if prev == ";":
+                i += 1
+                continue
+        if tok in _SHELL_FAMILY:
+            out.append("<SHELL>")
+        else:
+            out.append(tok)
+        i += 1
+    while out and out[-1] == ";":
+        out.pop()
+    return out
+
+
 def _token_shingles(tokens: Sequence[str]) -> list[int]:
     """Hash canonical token unigrams (order-tolerant multiset) into 61-bit integers.
 
@@ -279,11 +317,12 @@ def _token_shingles(tokens: Sequence[str]) -> list[int]:
     duplicate-token signals; paired with ``_security_token_signature`` to
     prevent minimal-pair benign-twin false positives.
     """
-    if not tokens:
+    norm_tokens = _normalize_tokens_for_shingling(tokens)
+    if not norm_tokens:
         return []
     seen_counts: Counter[str] = Counter()
     shingles: set[str] = set()
-    for tok in tokens:
+    for tok in norm_tokens:
         occ = seen_counts[tok]
         seen_counts[tok] += 1
         shingles.add(tok if occ == 0 else f"{tok}#{occ}")
@@ -377,11 +416,11 @@ def audit_corpus_disjointness(
     else:
         dev_pre = []
         for dev_id, dev_text in dev_parsed:
-            toks = canonicalize_tokens(dev_text)
+            toks = _normalize_tokens_for_shingling(canonicalize_tokens(dev_text))
             dev_pre.append((dev_id, toks, _security_token_signature(toks), minhash_signature(toks, num_perm)))
         rt_pre = []
         for rt_id, rt_text in rt_parsed:
-            toks = canonicalize_tokens(rt_text)
+            toks = _normalize_tokens_for_shingling(canonicalize_tokens(rt_text))
             rt_pre.append((rt_id, toks, _security_token_signature(toks), minhash_signature(toks, num_perm)))
         for dev_id, dev_toks, dev_sec, dev_sig in dev_pre:
             for rt_id, rt_toks, rt_sec, rt_sig in rt_pre:
@@ -560,8 +599,8 @@ def _tally_hypotheses(hyp_path: Path) -> tuple[Counter[str], str | None]:
     if raw is None:
         return Counter(), f"unreadable:{hyp_path.name}"
     try:
-        data = json.loads(raw)
-    except ValueError as exc:
+        data = schema.parse_bounded_json_text(raw, max_depth=32)
+    except (ValueError, RecursionError) as exc:
         return Counter(), f"invalid_json:{hyp_path.name}:{exc}"
     items = data.get("hypotheses", []) if isinstance(data, Mapping) else data
     if not isinstance(items, list):
@@ -582,13 +621,14 @@ def _tally_hypotheses(hyp_path: Path) -> tuple[Counter[str], str | None]:
     return tally, None
 
 
-def _extract_session_rc_and_pairs(session_dir: Path) -> tuple[Counter[str], list[dict[str, Any]]]:
+def _extract_session_rc_and_pairs(session_dir: Path) -> tuple[Counter[str], list[dict[str, Any]], list[str]]:
     """Extract ``RC-*`` class counts and any explicit score pairs from ``redteam/``."""
     rt_dir = session_dir / "redteam"
     rc_counts: Counter[str] = Counter()
     pairs: list[dict[str, Any]] = []
+    warns: list[str] = []
     if not rt_dir.is_dir():
-        return rc_counts, pairs
+        return rc_counts, pairs, warns
     for entry in sorted(rt_dir.iterdir()):
         if not entry.is_file() or entry.suffix not in (".md", ".json"):
             continue
@@ -599,8 +639,9 @@ def _extract_session_rc_and_pairs(session_dir: Path) -> tuple[Counter[str], list
             rc_counts[f"{session_dir.name}:{rc_id}"] += 1
         if entry.suffix == ".json":
             try:
-                payload = json.loads(text)
-            except ValueError:
+                payload = schema.parse_bounded_json_text(text, max_depth=32)
+            except (ValueError, RecursionError) as exc:
+                warns.append(f"{session_dir.name}:invalid_json:{entry.name}:{exc}")
                 continue
             if isinstance(payload, Mapping):
                 iv = payload.get("internal_score")
@@ -611,7 +652,7 @@ def _extract_session_rc_and_pairs(session_dir: Path) -> tuple[Counter[str], list
                         "internal": float(iv),
                         "redteam": float(rv),
                     })
-    return rc_counts, pairs
+    return rc_counts, pairs, warns
 
 
 def scan_research_sessions(sessions_root: Path) -> dict[str, Any]:
@@ -643,9 +684,10 @@ def scan_research_sessions(sessions_root: Path) -> dict[str, Any]:
                 warnings.append(f"{child.name}:{warn}")
             total_tally.update(s_tally)
 
-        rc_counts, s_pairs = _extract_session_rc_and_pairs(child)
+        rc_counts, s_pairs, s_warns = _extract_session_rc_and_pairs(child)
         total_rc_counts.update(rc_counts)
         divergence_pairs.extend(s_pairs)
+        warnings.extend(s_warns)
 
         report_count = sum(1 for _ in (child / "reports").iterdir()) if has_reports else 0
         redteam_count = sum(1 for _ in (child / "redteam").iterdir()) if has_redteam else 0

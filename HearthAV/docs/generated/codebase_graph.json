@@ -29835,7 +29835,13 @@
     },
     "tools/audit_lab/meta_audit.py": {
       "owner": "build_release_qa",
-      "references": [],
+      "references": [
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "tools/audit_lab/schema.py"
+        }
+      ],
       "role": "build"
     },
     "tools/audit_lab/probes_detection.py": {

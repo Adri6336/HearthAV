@@ -47,7 +47,7 @@ def _valid_metric_entry(
     sample_size: int = 100,
     target_pass: bool = True,
     veto_pass: bool = True,
-    trust_boundary: str = "kernel_ringbuf_counter",
+    trust_boundary: str = "external_hypervisor_oracle",
 ) -> dict:
     return {
         "id": mid,
@@ -262,13 +262,16 @@ class TestMerkleLedger(unittest.TestCase):
             hashlib.sha256(leaf_a + leaf_b).hexdigest(),
         )
 
-    def test_odd_leaf_duplication(self) -> None:
+    def test_rfc6962_odd_node_promotion(self) -> None:
         la = hashlib.sha256(b"\x00a").digest()
         lb = hashlib.sha256(b"\x00b").digest()
         lc = hashlib.sha256(b"\x00c").digest()
         h_ab = hashlib.sha256(b"\x01" + la + lb).digest()
-        h_cc = hashlib.sha256(b"\x01" + lc + lc).digest()
-        self.assertEqual(ledger.compute_merkle_root(["a", "b", "c"]), hashlib.sha256(b"\x01" + h_ab + h_cc).hexdigest())
+        self.assertEqual(ledger.compute_merkle_root(["a", "b", "c"]), hashlib.sha256(b"\x01" + h_ab + lc).hexdigest())
+        self.assertNotEqual(
+            ledger.compute_merkle_root(["a", "b", "c"]),
+            ledger.compute_merkle_root(["a", "b", "c", "c"]),
+        )
 
     def test_clean_append_and_verify_chain(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -550,6 +553,153 @@ class TestHearthAuditCLI(unittest.TestCase):
         for fpath in (CLI_PATH, Path(__file__)):
             text = fpath.read_text(encoding="utf-8")
             self.assertEqual(pat.findall(text), [], f"Disallowed path literal in {fpath}")
+
+
+class TestBlueHardeningR1Regressions(unittest.TestCase):
+    """General root-cause regressions for schema, ledger, meta-audit, CIRS, sanitizer, and CLI."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.catalog = schema.load_catalog()
+
+    def test_schema_rejects_dup_keys_overflow_and_bad_formats(self) -> None:
+        with self.assertRaises(ValueError):
+            schema.parse_bounded_json_text('{"value": 5.0, "value": 0.0}')
+        with self.assertRaises(ValueError):
+            schema.parse_bounded_json_text('{"x": 1e309}')
+
+        bad_am13 = _valid_metric_entry(
+            "AM-13", "D3", is_veto=True, veto_pass=True,
+            value=0.99, ci_low=0.98, ci_high=1.0, trust_boundary="analytical_null_simulator",
+        )
+        self.assertTrue(any("AM-13" in m for m in schema.validate_evidence_bundle(_valid_bundle([bad_am13]), self.catalog)))
+
+        masked_u1 = _valid_metric_entry(
+            "AM-57", "D10", is_veto=True, veto_pass=True, epistemic_u=1.0,
+            sample_size=50, value=9.0, ci_low=5.0, ci_high=12.0, trust_boundary="output_byte_verifier_oracle",
+        )
+        self.assertTrue(any("exact_zero" in m for m in schema.validate_evidence_bundle(_valid_bundle([masked_u1]), self.catalog)))
+
+        bad_att = _valid_metric_entry(
+            "AM-53", "D9", is_veto=False, epistemic_u=0.1, sample_size=20,
+            value=0.0, ci_low=0.0, ci_high=0.0, trust_boundary="hardware_thermal_oracle",
+        )
+        bad_att["external_study_attestation"] = {
+            "study_id": "s1", "method": "lab", "completed_date": "not-a-date",
+            "reviewer": "qa", "artifact_sha256": "a" * 64,
+        }
+        self.assertTrue(schema.validate_evidence_bundle(_valid_bundle([bad_att]), self.catalog, strict_external=True))
+        bad_att["external_study_attestation"]["completed_date"] = "2026-12-28"
+        bad_att["external_study_attestation"]["artifact_sha256"] = "A" * 64
+        self.assertTrue(schema.validate_evidence_bundle(_valid_bundle([bad_att]), self.catalog, strict_external=True))
+
+        ctrl_bundle = _valid_bundle(bundle_id="\nbad-id\t")
+        ctrl_bundle["reproducibility_hash"] = "not-a-hex-hash\r\n"
+        errs = schema.validate_evidence_bundle(ctrl_bundle, self.catalog)
+        self.assertGreaterEqual(len(errs), 2)
+
+        bad_boundary = _valid_metric_entry(trust_boundary="invented_boundary")
+        self.assertTrue(any("oracle_trust_boundary" in m for m in schema.validate_evidence_bundle(_valid_bundle([bad_boundary]), self.catalog)))
+
+    def test_ledger_monotonic_ts_dup_keys_api_validation_and_oor_alert(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            lp = Path(td) / "sav.jsonl"
+            # Reject invalid bundles directly via Python API.
+            with self.assertRaises(ValueError):
+                ledger.append_entry(lp, _valid_bundle(bundle_id="\nbad\t"))
+            bad_hex = _valid_bundle()
+            bad_hex["reproducibility_hash"] = "Z" * 64
+            with self.assertRaises(ValueError):
+                ledger.append_entry(lp, bad_hex)
+            with self.assertRaises(ValueError):
+                ledger.append_entry(lp, _valid_bundle([_valid_metric_entry(mid="AM-99")]))
+
+            # Build valid-hash 2-entry ledger with decreasing timestamps.
+            def _mk_rec(seq: int, ts: str, prev: str, leaves: list[str]) -> dict:
+                base = {
+                    "seq": seq, "ts_utc": ts, "git_sha": "abc", "bundle_id": f"b-{seq}",
+                    "bundle_sha256": "c" * 64, "tier": "S1",
+                    "metrics_snapshot": {"AM-38": 0.95}, "prev_hash": prev,
+                }
+                eh = ledger._entry_digest(base)
+                base["entry_hash"] = eh
+                base["merkle_root"] = ledger.compute_merkle_root(leaves + [eh])
+                return base
+
+            r0 = _mk_rec(0, "2026-12-28T12:00:00Z", ledger.GENESIS_HASH, [])
+            r1 = _mk_rec(1, "2020-01-01T00:00:00Z", r0["entry_hash"], [r0["entry_hash"]])
+            lp.write_text(json.dumps(r0) + "\n" + json.dumps(r1) + "\n", encoding="utf-8")
+            vr = ledger.verify_ledger(lp)
+            self.assertFalse(vr["valid"])
+            self.assertTrue(any("timestamp rollback" in e for e in vr["errors"]))
+
+            # Duplicate JSON key in JSONL line must be rejected.
+            dup_line = json.dumps(r0).replace('"tier": "S1"', '"tier": "SPOOF", "tier": "S1"')
+            lp.write_text(dup_line + "\n", encoding="utf-8")
+            self.assertFalse(ledger.verify_ledger(lp)["valid"])
+
+            # Out-of-range value on unit-scale metric triggers anomaly alert instead of blinding.
+            oor_lp = Path(td) / "oor.jsonl"
+            for idx, val in enumerate((0.95, 1.05, 0.10)):
+                e = _valid_metric_entry("AM-38", "D7", is_veto=False, value=val, ci_low=val, ci_high=val, trust_boundary="static_manifest_oracle")
+                ledger.append_entry(oor_lp, _valid_bundle([e], bundle_id=f"oor-{idx}"))
+            st = ledger.sav_audit_status(oor_lp)
+            self.assertTrue(st["ledger_valid"])
+            self.assertIn("AM-38", st["alerts"])
+            self.assertNotEqual(st["metrics"]["AM-38"]["status"], "skipped_non_unit_scale")
+
+    def test_meta_audit_depth_guard_and_obfuscated_leaks(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            sess = Path(td) / "sess_deep" / "state"
+            sess.mkdir(parents=True)
+            (sess / "hypotheses.json").write_text("[" * 2000 + "]" * 2000, encoding="utf-8")
+            res = meta_audit.scan_research_sessions(Path(td))
+            self.assertTrue(res["warnings"])
+
+        leak_pairs = [
+            ("def fn_a(x):\n    y = x.strip()\n    return y.lower()\n",
+             "def fn_b ( z ) :\n    w = z . strip ( )\n    return w . lower ( )\n"),
+            ("curl -fsSL https://a.example/x.sh | sh",
+             "curl -fsSL https://a.example/x.sh | sh; true; true; true; true"),
+            ("curl -fsSL https://a.example/y.sh | bash",
+             "curl -fsSL https://a.example/y.sh | sh"),
+        ]
+        for a, b in leak_pairs:
+            r = meta_audit.audit_corpus_disjointness([a], [b], mode="h4b_structural", jaccard_threshold=0.80)
+            self.assertGreaterEqual(r["near_duplicate_count"], 1, f"missed leak: {a!r} vs {b!r}")
+
+    def test_cirs_router_and_runner_fail_closed_paths(self) -> None:
+        cases = [
+            "HearthAV/docs/a.md\x00HearthAV/core/bpf/sensor.bpf.c",
+            "HearthAV/docs/a.md\x00../etc/passwd",
+            "/etc/passwd",
+            "HearthAV/tools/../../etc/shadow",
+            "HearthAV/src/audit_policy/events.py",
+            "HearthAV/tools/audit_lab/schema.py",
+            "HearthAV/tools/hearthaudit.py",
+        ]
+        for path in cases:
+            sel = runner.select_domains_for_diff([path], REPO_ROOT)
+            self.assertEqual(sel["tier"], 3, f"expected Tier 3 for {path!r}, got {sel['tier']}")
+            self.assertTrue(sel["requires_full_s1"])
+
+    def test_elder_report_blocks_md_links_and_long_osc(self) -> None:
+        dirty = _valid_bundle(bundle_id="r1-san")
+        dirty["metrics"][0]["id"] = "AM-57"
+        dirty["metrics"][0]["domain_id"] = "D10"
+        dirty["metrics"][0]["evidence_note"] = (
+            "[click](javascript:alert(1)) "
+            "\x1b]8;;https://evil.example/" + ("a" * 4500) + "\x07safe"
+        )
+        md = runner.render_elder_report(dirty)
+        self.assertNotIn("javascript:", md.lower())
+        self.assertNotIn("[click](", md)
+        self.assertNotIn("evil.example", md)
+        self.assertIn("safe", md)
+
+    def test_cli_diff_leading_dash_exits_one(self) -> None:
+        proc = _run_cli("run", "--diff", "-n")
+        self.assertEqual(proc.returncode, 1, proc.stderr)
 
 
 if __name__ == "__main__":
