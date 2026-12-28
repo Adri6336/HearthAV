@@ -102,7 +102,7 @@ flowchart LR
 | [`desktop_themes.py`](../../src/desktop_ui/desktop_themes.py) | 485 | 2 | 0 | — | 5 | Closed desktop theme catalogue and GTK 3 rules. No file access, policy or GTK imports. |
 | [`desktop_widgets.py`](../../src/desktop_ui/desktop_widgets.py) | 462 | 7 | 7 | — | 1 | GTK widget constructors, formatting helpers, and display metadata for HearthAV desktop. |
 | [`gate_eligibility.py`](../../src/setup/gate_eligibility.py) | 98 | 1 | 1 | — | 1 | Import-safe ordinary-user HearthGate ~/Downloads directory eligibility checks. |
-| [`installer_tui.py`](../../src/desktop_ui/installer_tui.py) | 1884 | 0 | 5 | `subproc` | 6 | HearthAV source installer. A terminal counterpart to the GTK setup wizard. |
+| [`installer_tui.py`](../../src/desktop_ui/installer_tui.py) | 1886 | 0 | 5 | `subproc` | 6 | HearthAV source installer. A terminal counterpart to the GTK setup wizard. |
 | [`installer_tui_compositor.py`](../../src/desktop_ui/installer_tui_compositor.py) | 1092 | 1 | 2 | — | 2 | Layer-2 CellGrid compositor, 6-layer Luna XP painter, RLE diff renderer & LIFO TTY lifecycle. |
 | [`installer_tui_luna.py`](../../src/desktop_ui/installer_tui_luna.py) | 505 | 1 | 0 | — | 1 | Pure Layer-1 Luna XP palette, WCAG contrast guard, cached Bliss meadow & media encoders. |
 | [`installer_tui_session.py`](../../src/desktop_ui/installer_tui_session.py) | 352 | 1 | 1 | — | 1 | Persistent unprivileged SO_PEERCRED Unix socket session server for LunaTUI. |
@@ -112,10 +112,10 @@ flowchart LR
 | [`offline_ui.py`](../../src/desktop_ui/offline_ui.py) | 981 | 2 | 4 | `subproc` | 4 | Unprivileged offline Rescue controls and report viewer. All scans run outside GTK. |
 | [`setup_apt.py`](../../src/setup/setup_apt.py) | 198 | 2 | 0 | `subproc` | 2 | Select a distribution-only APT command for the source and bundled installers. |
 | [`setup_bootloader.py`](../../src/setup/setup_bootloader.py) | 664 | 1 | 1 | — | 1 | GRUB, kernel-cmdline BPF LSM configuration, HearthWall mode checks, and user autostart cleanup. |
-| [`setup_core.py`](../../src/setup/setup_core.py) | 1611 | 4 | 0 | `subproc` | 8 | One isolated administrator transaction for the desktop edition of the unified core. |
+| [`setup_core.py`](../../src/setup/setup_core.py) | 1766 | 4 | 0 | `subproc` | 8 | One isolated administrator transaction for the desktop edition of the unified core. |
 | [`setup_deb.py`](../../src/setup/setup_deb.py) | 550 | 1 | 2 | `subproc` | 0 | Strict bounded .deb archive verification and offline/Rescue package staging helpers. |
-| [`setup_desktop.py`](../../src/setup/setup_desktop.py) | 1997 | 1 | 20 | `subproc` | 18 | Install, update or remove HearthAV for your desktop account. |
-| [`setup_plan.py`](../../src/setup/setup_plan.py) | 955 | 4 | 14 | `subproc` | 4 | Installer option models, distro/package planning, progress Guide, and completion summaries. |
+| [`setup_desktop.py`](../../src/setup/setup_desktop.py) | 1979 | 1 | 20 | `subproc` | 18 | Install, update or remove HearthAV for your desktop account. |
+| [`setup_plan.py`](../../src/setup/setup_plan.py) | 1036 | 4 | 14 | `subproc` | 4 | Installer option models, distro/package planning, progress Guide, and completion summaries. |
 | [`setup_platform.py`](../../src/setup/setup_platform.py) | 555 | 3 | 0 | `subproc` | 2 | Universal Linux distro/bootloader/privilege matrix and battery-aware build governor. |
 | [`setup_rollback.py`](../../src/setup/setup_rollback.py) | 137 | 2 | 1 | `subproc` | 1 | Compensating actions for the source and desktop installers. Run as the desktop user. |
 | [`setup_selfprotect.py`](../../src/setup/setup_selfprotect.py) | 1553 | 0 | 0 | — | 1 | Progressive P0-P5 self-protection ratchet, anti-APT disarm auth, crash-safe fsync commits & zero-orphan receipts. |
@@ -297,7 +297,7 @@ flowchart LR
 | [`decisions.py`](../../src/audit_policy/decisions.py) | 311 | 5 | 3 | — | 6 | One local, reversible decision per exact finding. No caller-supplied exclusion patterns. |
 | [`events.py`](../../src/audit_policy/events.py) | 884 | 19 | 9 | `subproc` | 48 | Local user-only event history. Keep content and command lines out of the log. |
 | [`generation.py`](../../src/audit_policy/generation.py) | 281 | 3 | 1 | `subproc` | 3 | Offline Ed25519 release bundles. No package scripts, downloads or live installation. |
-| [`guard.py`](../../src/audit_policy/guard.py) | 1980 | 29 | 0 | `subproc` | 51 | Independent integrity checker. No imports from the monitored application. |
+| [`guard.py`](../../src/audit_policy/guard.py) | 1981 | 29 | 0 | `subproc` | 51 | Independent integrity checker. No imports from the monitored application. |
 | [`investigation.py`](../../src/audit_policy/investigation.py) | 335 | 2 | 4 | — | 5 | Local-only case enrichment, service coverage snapshot and private text export. |
 | [`ledger.py`](../../src/audit_policy/ledger.py) | 275 | 10 | 1 | — | 15 | Transactional activity records. A hash chain makes accidental edits detectable. |
 | [`preferences.py`](../../src/audit_policy/preferences.py) | 232 | 9 | 6 | — | 26 | Preferences save, setup activation and CLI coordination over preferences_store. |
@@ -406,8 +406,8 @@ flowchart LR
 | [`check-source.py`](../../packaging/check-source.py) | 141 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
 | [`installer.py`](../../packaging/installer.py) | 629 | 0 | 7 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |
 | [`package.py`](../../packaging/package.py) | 376 | 1 | 1 | `subproc` | 6 | Build an unprivileged, script-free Debian package for one audited inventory. |
-| [`portable.py`](../../packaging/portable.py) | 342 | 4 | 2 | `FFI` `subproc` | 9 | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
-| [`release-sign.py`](../../packaging/release-sign.py) | 122 | 0 | 0 | `subproc` | 2 | Sign or verify this release's SHA256SUMS using OpenSSL 3 and an independent public-key pin. |
+| [`portable.py`](../../packaging/portable.py) | 343 | 4 | 2 | `FFI` `subproc` | 9 | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
+| [`release-sign.py`](../../packaging/release-sign.py) | 123 | 0 | 0 | `subproc` | 2 | Sign or verify this release's SHA256SUMS using OpenSSL 3 and an independent public-key pin. |
 
 ## Python payloads and service entrypoints
 

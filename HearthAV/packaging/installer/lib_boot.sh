@@ -444,7 +444,33 @@ AUTOSTART_FINISH="$XDG_CONFIG_SAFE/autostart/hearthav-activate-bpf-lsm.desktop"
 AUTOSTART_SCRIPT="$CACHE_DIR/activate-bpf-lsm.sh"
 
 clear_post_reboot_helper() {
-    rm -f -- "$AUTOSTART_FINISH" "$AUTOSTART_SCRIPT"
+    rm -f -- "$AUTOSTART_FINISH" || return 1
+    if [[ -e $AUTOSTART_SCRIPT || -L $AUTOSTART_SCRIPT ]]; then
+        if ! rm -f -- "$AUTOSTART_SCRIPT" 2>/dev/null; then
+            # In guarded BPF LSM mode, protected_disk pins activate-bpf-lsm.sh
+            # against non-root unlink; fall back to root unlink only after
+            # verifying owner-only regular file and parent directory.
+            if [[ ${SUDO_AUTHED:-0} -eq 1 && -n ${PY_BIN:-} ]]; then
+                run_as_root "$PY_BIN" -IBS -c '
+import os, pathlib, stat, sys
+target = pathlib.Path(sys.argv[1])
+uid = int(sys.argv[2])
+try:
+    pst = os.lstat(target.parent)
+    if not stat.S_ISDIR(pst.st_mode) or pst.st_uid != uid or (pst.st_mode & 0o022) != 0:
+        raise SystemExit(1)
+    st = os.lstat(target)
+    if not stat.S_ISREG(st.st_mode) or st.st_uid != uid or st.st_nlink != 1:
+        raise SystemExit(1)
+    os.unlink(target)
+except FileNotFoundError:
+    pass
+' "$AUTOSTART_SCRIPT" "$(id -u)" || return 1
+            else
+                return 1
+            fi
+        fi
+    fi
 }
 
 schedule_post_reboot_hearthwall() {
@@ -593,7 +619,10 @@ if [[ \$OPT_IMMUNE -eq 1 && -f "\$APP_DIR/hearth_immune.py" ]]; then
     "\$PY_BIN" -IB -c 'import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import hearth_immune; hearth_immune.initialize_baseline(home=Path.home(), state_dir=Path.home() / ".local/state/hearthav-desktop/immune")' "\$APP_DIR" 2>/dev/null || true
 fi
 # Remove the one-shot trigger ONLY after activation succeeds cleanly.
-rm -f -- "\$FINISH" "\$SELF"
+rm -f -- "\$FINISH"
+# When hearthd just armed guarded BPF LSM mode, protected_disk pins \$SELF
+# against non-root unlink; removing \$FINISH already disarms autostart.
+rm -f -- "\$SELF" 2>/dev/null || true
 EOF
     chmod 0700 "$script_tmp" && mv -fT -- "$script_tmp" "$AUTOSTART_SCRIPT" ||
         { rm -f -- "$script_tmp"; return 1; }

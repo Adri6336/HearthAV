@@ -185,12 +185,16 @@ run_uninstall() {
                         fi
                     fi
                 fi
-                for unit in hearthd.service hearth-gate.service hearth-recovery.service \
+                for unit in hearthd.service hearth-anchor.service hearth-gate.service hearth-recovery.service \
                             hearth-feedd.timer hearth-feedd.service hearthav-offline.service \
                             hearth-journal.socket hearthav-guard.service hearthav-exec-gate.service \
                             hearth-managed.service hearth-managed-early.service; do
                     systemctl disable --now "$unit" 2>/dev/null || true
                     systemctl reset-failed "$unit" 2>/dev/null || true
+                done
+                for _w in 1 2 3 4 5 6 7 8 9 10; do
+                    systemctl is-active --quiet hearthd.service 2>/dev/null || break
+                    sleep 0.2
                 done
                 while IFS= read -r munit; do
                     [ -n "$munit" ] || continue
@@ -263,6 +267,7 @@ run_uninstall() {
             ' _ "$HEARTH_DIR" "$(id -u)" "$purge" "$PY_BIN" "$core_lease"
 
         # Step 3: Clean staged ESP Rescue artifacts FIRST, stop .deb units, then purge packages
+        refresh_priv_ticket --soft || true
         tui_run --step 2 --pct-start 55 --pct-end 75 --allow-warn \
             --headline "Cleaning staged UEFI Rescue files & removing Offline/Rescue packages…" \
             -- /bin/bash -c '
@@ -431,6 +436,9 @@ RCPTEOF
 
     # Step 5 (Purge only): Remove ALL records, state, quarantine, cache, /etc/hearthd, BPF LSM boot opt
     if [[ $purge -eq 1 ]]; then
+        if [[ $need_sudo -eq 1 ]]; then
+            refresh_priv_ticket --soft || true
+        fi
         tui_run --step 4 --pct-start 85 --pct-end 100 --allow-warn \
             --headline "Purging all history, quarantine, cache, /etc/hearthd & boot entry…" \
             -- /bin/bash -c '
@@ -474,6 +482,10 @@ RCPTEOF
                            grep -q \"org.hearthav.authority.\" /usr/share/polkit-1/actions/org.hearthav.authority.policy 2>/dev/null; then
                             rm -f -- /usr/share/polkit-1/actions/org.hearthav.authority.policy
                         fi
+                        if [ -f /usr/share/polkit-1/actions/org.hearthav.control.policy ] && [ ! -L /usr/share/polkit-1/actions/org.hearthav.control.policy ] &&
+                           grep -q \"org.hearthav.control\" /usr/share/polkit-1/actions/org.hearthav.control.policy 2>/dev/null; then
+                            rm -f -- /usr/share/polkit-1/actions/org.hearthav.control.policy
+                        fi
                         rm -f -- \"/var/lib/hearthav-installer-seal/uid-\$1.sha256\"
                         rem_seals=(/var/lib/hearthav-installer-seal/uid-*.sha256)
                         if [ \"\${#rem_seals[@]}\" -eq 0 ]; then
@@ -503,25 +515,68 @@ RCPTEOF
                 )
             fi
         fi
+        local residual=() _rp
+        for _rp in "$APP_DIR" "$XDG_CONFIG_SAFE/systemd/user/hearthav-desktop.service" \
+                   "$HOME/.config/systemd/user/hearthav-desktop.service" \
+                   "$XDG_STATE_SAFE/hearthav-desktop" "$HOME/.local/state/hearthav-desktop"; do
+            [[ -e $_rp || -L $_rp ]] && residual+=("$_rp")
+        done
+        if [[ $need_sudo -eq 1 ]]; then
+            for _rp in /etc/hearthd /usr/lib/hearthav-core /usr/bin/hearth-ctl /usr/lib/hearthav \
+                       /var/lib/hearthd /var/lib/hearthav-installer-seal; do
+                [[ -e $_rp || -L $_rp ]] && residual+=("$_rp")
+            done
+        fi
+        local exit_rc=0
+        if [[ ${#residual[@]} -gt 0 ]]; then
+            purge_tone="warn"
+            purge_title="Full Uninstall Incomplete — Some Files Remain"
+            purge_lines=(
+                "Some HearthAV components could not be removed: ${residual[*]}"
+                "Check $LOG_FILE and re-run ./install-hearthav.sh --purge."
+            )
+            exit_rc=1
+        fi
         DONE_JSON=$("$PY_BIN" -IB -c '
 import json, sys
 print(json.dumps({"title": sys.argv[1], "tone": sys.argv[2], "lines": sys.argv[3:]}))
 ' "$purge_title" "$purge_tone" "${purge_lines[@]}")
     else
+        local uninst_tone="ok"
+        local uninst_title="HearthAV Uninstalled"
+        local uninst_lines=(
+            "Removed HearthAV app, Unified Core, firewall rules, Offline Scanner, Rescue, and decoys."
+            "Preserved your history & quarantine in ~/.local/state/hearthav-desktop/."
+            "To wipe all saved records too, run: ./install-hearthav.sh --purge"
+        )
+        local residual=() _rp
+        for _rp in "$APP_DIR" "$XDG_CONFIG_SAFE/systemd/user/hearthav-desktop.service" \
+                   "$HOME/.config/systemd/user/hearthav-desktop.service"; do
+            [[ -e $_rp || -L $_rp ]] && residual+=("$_rp")
+        done
+        if [[ $need_sudo -eq 1 ]]; then
+            for _rp in /etc/hearthd/desktop.json /usr/lib/hearthav-core /usr/bin/hearth-ctl /usr/lib/hearthav; do
+                [[ -e $_rp || -L $_rp ]] && residual+=("$_rp")
+            done
+        fi
+        local exit_rc=0
+        if [[ ${#residual[@]} -gt 0 ]]; then
+            uninst_tone="warn"
+            uninst_title="Uninstall Incomplete — Some Files Remain"
+            uninst_lines=(
+                "Some HearthAV components could not be removed: ${residual[*]}"
+                "Check $LOG_FILE and re-run ./install-hearthav.sh --uninstall."
+            )
+            exit_rc=1
+        fi
         DONE_JSON=$("$PY_BIN" -IB -c '
-import json
-print(json.dumps({
-    "title": "HearthAV Uninstalled",
-    "tone": "ok",
-    "lines": [
-        "Removed HearthAV app, Unified Core, firewall rules, Offline Scanner, Rescue, and decoys.",
-        "Preserved your history & quarantine in ~/.local/state/hearthav-desktop/.",
-        "To wipe all saved records too, run: ./install-hearthav.sh --purge",
-    ]
-}))
-')
+import json, sys
+print(json.dumps({"title": sys.argv[1], "tone": sys.argv[2], "lines": sys.argv[3:]}))
+' "$uninst_title" "$uninst_tone" "${uninst_lines[@]}")
     fi
 
-    tui_update --percent 100 --headline "Removal complete." --callout-json "$DONE_JSON" --draw --in-place
-    exit 0
+    local final_headline="Removal complete."
+    [[ ${exit_rc:-0} -ne 0 ]] && final_headline="Removal finished with warnings."
+    tui_update --percent 100 --headline "$final_headline" --callout-json "$DONE_JSON" --draw --in-place
+    exit "${exit_rc:-0}"
 }

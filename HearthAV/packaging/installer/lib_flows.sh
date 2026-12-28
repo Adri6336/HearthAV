@@ -389,6 +389,17 @@ finalize_post_install() {
         ' _ "$HEARTH_DIR/system/org.hearthav.authority.policy" >>"$LOG_FILE" 2>&1 ||
             post_install_warning "Could not install Silent Silicon Polkit authority policy (/usr/share/polkit-1/actions/org.hearthav.authority.policy)."
     fi
+    if [[ $CORE_BUILT -eq 1 && -f "$HEARTH_DIR/system/org.hearthav.control.policy" && ! -L "$HEARTH_DIR/system/org.hearthav.control.policy" && -d /usr/share/polkit-1/actions ]]; then
+        run_as_root /bin/bash -c '
+            export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+            src=$1 dst=/usr/share/polkit-1/actions/org.hearthav.control.policy
+            [ -f "$src" ] && [ ! -L "$src" ] && [ -d /usr/share/polkit-1/actions ] && [ ! -L /usr/share/polkit-1/actions ] || exit 1
+            [ ! -L "$dst" ] || exit 1
+            if [ -f "$dst" ] && cmp -s -- "$src" "$dst"; then exit 0; fi
+            install -o 0 -g 0 -m 0644 -- "$src" "$dst" || exit 1
+        ' _ "$HEARTH_DIR/system/org.hearthav.control.policy" >>"$LOG_FILE" 2>&1 ||
+            post_install_warning "Could not install HearthAV Polkit control policy (/usr/share/polkit-1/actions/org.hearthav.control.policy)."
+    fi
     clear_post_reboot_helper || post_install_warning "Could not remove the earlier activation helper."
     if [[ $WILL_ACTIVATE_BPF_LSM -eq 1 && $CORE_BUILT -eq 1 ]]; then
         enable_bpf_lsm_boot || true

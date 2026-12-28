@@ -464,6 +464,113 @@ class Upgrade(unittest.TestCase):
             path.chmod(0o644)
             self.assertIn("manifest_invalid", json.dumps(guard.verify_core(root, os.getuid())["failures"]))
 
+    def test_guarded_core_remove_and_publish_disarm_before_unlinking_or_renaming(self):
+        """Regression: remove() and publish() must not hit EPERM on BPF LSM protected_disk paths."""
+        import errno as _errno
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            home = base / "home"
+            home.mkdir(mode=0o700)
+            cfg = base / "etc-hearthd"
+            cfg.mkdir(mode=0o755)
+            (cfg / "kernel").write_bytes(b"guarded\n")
+            app = home / ".local/share/hearthav-desktop"
+            shortcut = app.parent / "applications/hearthav-desktop.desktop"
+            unit = home / ".config/systemd/user" / setup.UNIT
+
+            def seed_install():
+                app.mkdir(parents=True, exist_ok=True)
+                (app / setup.MARKER).write_text(setup.STAMP)
+                (app / "hearthav").write_text("#!/bin/sh\n")
+                shortcut.parent.mkdir(parents=True, exist_ok=True)
+                shortcut.write_text(setup.shortcut(False))
+                unit.parent.mkdir(parents=True, exist_ok=True)
+                unit.write_text(setup.WATCH)
+
+            guarded = {"armed": True}
+            real_unlink = Path.unlink
+            real_rename = Path.rename
+
+            def guarded_unlink(self_path, *a, **kw):
+                if guarded["armed"] and self_path == unit:
+                    raise PermissionError(_errno.EPERM, "Operation not permitted", str(self_path))
+                return real_unlink(self_path, *a, **kw)
+
+            def guarded_rename(self_path, target):
+                if guarded["armed"] and self_path == app:
+                    raise PermissionError(_errno.EPERM, "Operation not permitted", str(self_path))
+                return real_rename(self_path, target)
+
+            guide = Mock(ui=None)
+            guide.message.return_value = True
+            before = setup.Options(unified=True, watch=True)
+
+            with patch.dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home / ".config")), \
+                    patch.multiple(setup, APP=app, SHORTCUT=shortcut), \
+                    patch.object(core, "CONFIG", cfg), \
+                    patch.object(setup, "watch_state", return_value=(True, True)), \
+                    patch.object(setup, "enable_watch"), \
+                    patch.object(setup, "check_monitor_idle"), \
+                    patch.object(setup, "run"), \
+                    patch.object(Path, "unlink", new=guarded_unlink), \
+                    patch.object(Path, "rename", new=guarded_rename), \
+                    patch.dict(sys.modules, {"bash_inspector": Mock(), "bash_gnome": Mock(), "deception": Mock()}):
+                # 1. remove() rollback while guard stays armed (admin_core cancelled) must restore without EPERM.
+                seed_install()
+                guarded["armed"] = True
+                with patch.object(setup, "admin_core", side_effect=ValueError("cancelled")), \
+                        self.assertRaisesRegex(ValueError, "cancelled"):
+                    setup.remove(guide, before)
+                self.assertTrue(unit.exists())
+                self.assertTrue(app.exists())
+
+                # 2. remove() succeeds: suspend_watch keeps unit until admin_core disarms guard, then unlinks it.
+                def disarm_on_remove(g, enable, *a, **kw):
+                    self.assertFalse(enable)
+                    self.assertTrue(unit.exists(), "unit must stay on disk until hearthd stops")
+                    guarded["armed"] = False
+
+                with patch.object(setup, "admin_core", side_effect=disarm_on_remove):
+                    setup.remove(guide, before)
+                self.assertFalse(unit.exists())
+                self.assertFalse(app.exists())
+
+                # 3. publish() upgrade opens core_tx (disarming guard) BEFORE unlinking unit or renaming APP.
+                seed_install()
+                guarded["armed"] = True
+                work = base / "work"
+                work.mkdir(mode=0o700)
+                staged = work / "new"
+                staged.mkdir()
+                (staged / setup.MARKER).write_text(setup.STAMP)
+                (staged / "hearthav").write_text("#!/bin/sh\n# v2\n")
+                events = []
+
+                class _FakeTx:
+                    def start(self):
+                        events.append("tx.start")
+                        guarded["armed"] = True
+                    def commit(self):
+                        events.append("tx.commit")
+                    def rollback(self):
+                        events.append("tx.rollback")
+                        guarded["armed"] = True
+
+                def fake_begin(args, source_path):
+                    events.append("tx.begin")
+                    self.assertTrue(unit.exists())
+                    self.assertTrue(app.exists())
+                    guarded["armed"] = False
+                    return _FakeTx()
+
+                with patch.object(core, "begin_transaction", side_effect=fake_begin), \
+                        patch.object(setup, "_wait_core_runtime"):
+                    setup.publish(guide, work, staged, False, before, setup.Options(unified=True, watch=True))
+                self.assertEqual(events, ["tx.begin", "tx.start", "tx.commit"])
+                self.assertIn("# v2", (app / "hearthav").read_text())
+                self.assertTrue(unit.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -502,7 +502,7 @@ body["mac"] = hmac.new(key, canonical, hashlib.sha256).hexdigest()
 print(json.dumps(body, sort_keys=True))
 PYEOF
         ) || return 1
-        printf '%s\n' "$lease_json" | "$PY_BIN" -IB - "$HEARTH_DIR" "$out_lease" <<'PYEOF'
+        printf '%s\n' "$lease_json" | "$PY_BIN" -IB -c '
 import json, pathlib, sys
 sys.path.insert(0, sys.argv[1] + "/src/setup")
 import setup_selfprotect as sp
@@ -513,7 +513,7 @@ try:
 except ValueError:
     raise SystemExit(1)
 sp.atomic_write_durable(pathlib.Path(sys.argv[2]), (raw + "\n").encode("utf-8"), mode=0o600)
-PYEOF
+' "$HEARTH_DIR" "$out_lease"
         return $?
     fi
     "$PY_BIN" -IB - "$HEARTH_DIR" "$action" "$WORK_DIR/lease.key" "$out_lease" <<'PYEOF'

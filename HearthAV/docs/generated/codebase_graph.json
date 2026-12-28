@@ -2418,8 +2418,8 @@
       "mod_total": 173,
       "pub_cls_doc": 132,
       "pub_cls_total": 247,
-      "pub_fn_doc": 929,
-      "pub_fn_total": 2221
+      "pub_fn_doc": 935,
+      "pub_fn_total": 2227
     },
     "python_modules": 173,
     "python_tests": 162,
@@ -3966,7 +3966,7 @@
         "web_reputation"
       ],
       "imports": [],
-      "loc": 1980,
+      "loc": 1981,
       "long_functions": [],
       "name": "guard",
       "path": "HearthAV/src/audit_policy/guard.py",
@@ -6327,7 +6327,7 @@
         "installer_tui_wm",
         "setup_platform"
       ],
-      "loc": 1884,
+      "loc": 1886,
       "long_functions": [],
       "name": "installer_tui",
       "path": "HearthAV/src/desktop_ui/installer_tui.py",
@@ -7028,7 +7028,7 @@
         "guard",
         "scanner"
       ],
-      "loc": 342,
+      "loc": 343,
       "long_functions": [],
       "name": "portable",
       "path": "HearthAV/packaging/portable.py",
@@ -7325,7 +7325,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 122,
+      "loc": 123,
       "long_functions": [],
       "name": "release-sign",
       "path": "HearthAV/packaging/release-sign.py",
@@ -7827,17 +7827,18 @@
         "setup_plan"
       ],
       "imports": [],
-      "loc": 1611,
+      "loc": 1766,
       "long_functions": [],
       "name": "setup_core",
       "path": "HearthAV/src/setup/setup_core.py",
       "public_classes": 0,
-      "public_functions": 42,
+      "public_functions": 45,
       "rel": "src/setup/setup_core.py",
       "runtime_paths": [
         "/run/hearthav-desktop.lock",
         "/run/hearthav-lease-nonces",
         "/run/hearthd",
+        "/run/hearthd/control",
         "/run/systemd/system",
         "/var/lib/hearthav-installer-seal/lease.key",
         "/var/lib/hearthd"
@@ -7909,7 +7910,7 @@
         "steam",
         "voices"
       ],
-      "loc": 1997,
+      "loc": 1979,
       "long_functions": [],
       "name": "setup_desktop",
       "path": "HearthAV/src/setup/setup_desktop.py",
@@ -7972,12 +7973,12 @@
         "steam",
         "voices"
       ],
-      "loc": 955,
+      "loc": 1036,
       "long_functions": [],
       "name": "setup_plan",
       "path": "HearthAV/src/setup/setup_plan.py",
       "public_classes": 4,
-      "public_functions": 36,
+      "public_functions": 39,
       "rel": "src/setup/setup_plan.py",
       "runtime_paths": [
         "/var/lib/clamav",
@@ -13480,58 +13481,73 @@
       "references": [
         {
           "kind": "module",
-          "line": 42,
+          "line": 39,
           "target": "src/setup/gate_eligibility.py"
         },
         {
           "kind": "module",
-          "line": 43,
+          "line": 40,
           "target": "src/audit_policy/guard.py"
         },
         {
           "kind": "module",
-          "line": 44,
+          "line": 41,
           "target": "src/audit_policy/guard.py"
         },
         {
           "kind": "module",
-          "line": 45,
+          "line": 42,
           "target": "packaging/portable.py"
         },
         {
           "kind": "module",
-          "line": 46,
+          "line": 43,
           "target": "src/offline_rescue/rescue_iso.py"
         },
         {
           "kind": "module",
-          "line": 47,
+          "line": 44,
           "target": "src/desktop_ui/steam.py"
         },
         {
           "kind": "module",
-          "line": 48,
+          "line": 45,
           "target": "src/setup/setup_apt.py"
         },
         {
           "kind": "module",
-          "line": 49,
+          "line": 46,
           "target": "src/setup/setup_rollback.py"
         },
         {
           "kind": "module",
-          "line": 50,
+          "line": 47,
           "target": "src/setup/setup_core.py"
         },
         {
           "kind": "module",
-          "line": 51,
+          "line": 48,
           "target": "src/desktop_ui/voices.py"
         },
         {
           "kind": "module",
-          "line": 52,
+          "line": 49,
           "target": "src/scanning/freshclam_status.py"
+        },
+        {
+          "kind": "module",
+          "line": 50,
+          "target": "src/setup/setup_bootloader.py"
+        },
+        {
+          "kind": "module",
+          "line": 51,
+          "target": "src/setup/setup_deb.py"
+        },
+        {
+          "kind": "module",
+          "line": 52,
+          "target": "src/setup/setup_plan.py"
         },
         {
           "kind": "module",
@@ -13540,82 +13556,67 @@
         },
         {
           "kind": "module",
-          "line": 54,
+          "line": 58,
           "target": "src/setup/setup_deb.py"
         },
         {
           "kind": "module",
-          "line": 55,
+          "line": 65,
           "target": "src/setup/setup_plan.py"
         },
         {
           "kind": "module",
-          "line": 56,
-          "target": "src/setup/setup_bootloader.py"
-        },
-        {
-          "kind": "module",
-          "line": 61,
-          "target": "src/setup/setup_deb.py"
-        },
-        {
-          "kind": "module",
-          "line": 68,
-          "target": "src/setup/setup_plan.py"
-        },
-        {
-          "kind": "module",
-          "line": 99,
+          "line": 96,
           "target": "src/setup/setup_platform.py"
         },
         {
           "kind": "deferred",
-          "line": 522,
+          "line": 519,
           "target": "src/audit_policy/preferences.py"
         },
         {
           "kind": "deferred",
-          "line": 523,
+          "line": 520,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 599,
+          "line": 596,
           "target": "src/hearthshell/bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 985,
+          "line": 982,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1125,
+          "line": 1146,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "deferred",
-          "line": 1228,
+          "line": 1256,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "deferred",
-          "line": 1534,
+          "line": 1561,
           "target": "src/hearthshell/bash_inspector.py"
         },
         {
           "kind": "deferred",
-          "line": 1586,
+          "line": 1614,
           "target": "src/hearthshell/bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 1591,
+          "line": 1619,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "conditional",
-          "line": 1985,
+          "line": 1967,
           "target": "src/setup/setup_ui.py"
         }
       ],
@@ -13626,13 +13627,8 @@
       "references": [
         {
           "kind": "module",
-          "line": 18,
-          "target": "src/desktop_ui/desktop_choices.py"
-        },
-        {
-          "kind": "module",
           "line": 19,
-          "target": "src/audit_policy/guard.py"
+          "target": "src/desktop_ui/desktop_choices.py"
         },
         {
           "kind": "module",
@@ -13642,66 +13638,71 @@
         {
           "kind": "module",
           "line": 21,
-          "target": "src/desktop_ui/installer_tui_term.py"
+          "target": "src/audit_policy/guard.py"
         },
         {
           "kind": "module",
           "line": 22,
-          "target": "src/setup/setup_apt.py"
+          "target": "src/desktop_ui/installer_tui_term.py"
         },
         {
           "kind": "module",
           "line": 23,
-          "target": "src/setup/setup_core.py"
+          "target": "src/setup/setup_apt.py"
         },
         {
           "kind": "module",
           "line": 24,
-          "target": "src/setup/setup_platform.py"
+          "target": "src/setup/setup_core.py"
         },
         {
           "kind": "module",
           "line": 25,
-          "target": "src/setup/setup_rollback.py"
+          "target": "src/setup/setup_platform.py"
         },
         {
           "kind": "module",
           "line": 26,
-          "target": "src/desktop_ui/steam.py"
+          "target": "src/setup/setup_rollback.py"
         },
         {
           "kind": "module",
           "line": 27,
-          "target": "src/desktop_ui/voices.py"
+          "target": "src/desktop_ui/steam.py"
         },
         {
           "kind": "module",
           "line": 28,
+          "target": "src/desktop_ui/voices.py"
+        },
+        {
+          "kind": "module",
+          "line": 29,
           "target": "src/scanning/freshclam_status.py"
         },
         {
           "kind": "deferred",
-          "line": 602,
+          "line": 603,
           "target": "src/audit_policy/preferences.py"
         },
         {
           "kind": "deferred",
-          "line": 603,
+          "line": 604,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 831,
+          "line": 892,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 852,
+          "line": 913,
           "target": "src/audit_policy/core_alerts.py"
         },
         {
           "kind": "deferred",
-          "line": 941,
+          "line": 1022,
           "target": "src/audit_policy/core_alerts.py"
         }
       ],
@@ -15250,6 +15251,16 @@
           "kind": "module",
           "line": 32,
           "target": "src/desktop_ui/installer_tui_wm.py"
+        },
+        {
+          "kind": "subprocess",
+          "line": 771,
+          "target": "src/desktop_ui/installer_tui.py"
+        },
+        {
+          "kind": "subprocess",
+          "line": 787,
+          "target": "src/desktop_ui/installer_tui.py"
         }
       ],
       "role": "test"
@@ -19296,42 +19307,42 @@
         },
         {
           "kind": "deferred",
-          "line": 173,
+          "line": 175,
           "target": "src/offline_rescue/recovery.py"
         },
         {
           "kind": "runpy",
-          "line": 176,
+          "line": 178,
           "target": "packaging/release-sign.py"
         },
         {
           "kind": "loader",
-          "line": 177,
+          "line": 179,
           "target": "packaging/build-setup.py"
         },
         {
           "kind": "loader",
-          "line": 201,
+          "line": 203,
           "target": "packaging/build-offline.py"
         },
         {
           "kind": "deferred",
-          "line": 215,
+          "line": 217,
           "target": "src/offline_rescue/recovery.py"
         },
         {
           "kind": "runpy",
-          "line": 218,
+          "line": 220,
           "target": "packaging/release-sign.py"
         },
         {
           "kind": "runpy",
-          "line": 234,
+          "line": 236,
           "target": "packaging/release-sign.py"
         },
         {
           "kind": "runpy",
-          "line": 251,
+          "line": 253,
           "target": "packaging/release-sign.py"
         }
       ],
@@ -21559,7 +21570,7 @@
   },
   "schema_version": 1,
   "size_budgets": {
-    "largest_py_module_loc": 1997,
+    "largest_py_module_loc": 1990,
     "largest_rust_file_loc": 2468,
     "legacy_py_function_caps": {
       "hearth_immune.py:handle_signal": 347,

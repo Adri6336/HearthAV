@@ -1100,6 +1100,8 @@ def cmd_run(args):
                        args, log_path, first_error, last_error, recent_raw, setup_warning,
                        interactive, caps, use_luna, front, on_ac, spin_idx,
                        specific_error=specific_error)
+    if getattr(args, "allow_warn", False) and not cancelled:
+        return 0
     return returncode
 
 

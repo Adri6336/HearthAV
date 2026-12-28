@@ -72,6 +72,7 @@ for voice in ("dew", "flash", "dial", "jelly", "disc", "daybreak"):
 SOURCES[LIB+"/bash-extension.js"] = "system/bash-extension.js"
 SOURCES[f"{LIB}/90-hearthav-quiet-shield.conf"] = "system/90-hearthav-quiet-shield.conf"
 SOURCES[f"{LIB}/org.hearthav.authority.policy"] = "system/org.hearthav.authority.policy"
+SOURCES[f"{LIB}/org.hearthav.control.policy"] = "system/org.hearthav.control.policy"
 FIREFOX = "usr/share/hearthav/firefox"
 for asset in ("manifest.json", "background.js", "blocked.html", "hearth-web", "hearthav.web.json"):
     SOURCES[FIREFOX+"/"+asset] = "system/firefox/"+asset

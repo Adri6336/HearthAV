@@ -319,37 +319,129 @@ class QuietShield1ESetupTests(unittest.TestCase):
         self.assertNotIn("__file__", ns)
 
         polkit_disk = (REPO_ROOT / "HearthAV" / "system" / "org.hearthav.authority.policy").read_bytes()
+        ctrl_polkit_disk = (REPO_ROOT / "HearthAV" / "system" / "org.hearthav.control.policy").read_bytes()
         sysctl_disk = (REPO_ROOT / "HearthAV" / "system" / "90-hearthav-quiet-shield.conf").read_bytes()
         self.assertEqual(ns["quiet_shield_sysctl_bytes"](), sysctl_disk)
         self.assertEqual(ns["_authority_polkit_policy_bytes"](), polkit_disk)
+        self.assertEqual(ns["_control_polkit_policy_bytes"](), ctrl_polkit_disk)
 
-        # 3. Install & remove both files via the inline <string> namespace.
+        # 3. Install & remove both policies and sysctl via the inline <string> namespace.
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
             os.chmod(d, 0o755)
             tmp_polkit = d / "org.hearthav.authority.policy"
+            tmp_ctrl = d / "org.hearthav.control.policy"
             tmp_sysctl = d / "90-hearthav-quiet-shield.conf"
             self.assertTrue(ns["install_authority_polkit_policy"](target=tmp_polkit))
+            self.assertTrue(ns["install_control_polkit_policy"](target=tmp_ctrl))
             self.assertIsNone(ns["install_quiet_shield_sysctl"](target=tmp_sysctl, apply=False))
             self.assertEqual(tmp_polkit.read_bytes(), polkit_disk)
+            self.assertEqual(tmp_ctrl.read_bytes(), ctrl_polkit_disk)
             self.assertEqual(tmp_sysctl.read_bytes(), sysctl_disk)
             self.assertEqual(tmp_polkit.stat().st_mode & 0o777, 0o644)
+            self.assertEqual(tmp_ctrl.stat().st_mode & 0o777, 0o644)
             self.assertEqual(tmp_sysctl.stat().st_mode & 0o777, 0o644)
             self.assertTrue(ns["remove_authority_polkit_policy"](target=tmp_polkit))
+            self.assertTrue(ns["remove_control_polkit_policy"](target=tmp_ctrl))
             self.assertTrue(ns["remove_quiet_shield_sysctl"](target=tmp_sysctl))
             self.assertFalse(tmp_polkit.exists())
+            self.assertFalse(tmp_ctrl.exists())
             self.assertFalse(tmp_sysctl.exists())
 
-        # 4. Fresh-install rollback in switch() removes both authority policy and quiet-shield sysctl.
+        # 4. Fresh-install rollback in switch() removes both policies and quiet-shield sysctl.
         removed = []
         with patch.object(setup_core, "remove_authority_polkit_policy", side_effect=lambda: removed.append("polkit")), \
+                patch.object(setup_core, "remove_control_polkit_policy", side_effect=lambda: removed.append("ctrl_polkit")), \
                 patch.object(setup_core, "remove_quiet_shield_sysctl", side_effect=lambda: removed.append("sysctl")), \
                 patch.object(setup_core, "archive_state"), \
                 patch.object(setup_core, "system"):
             with self.assertRaisesRegex(RuntimeError, "boom"):
                 setup_core.switch({}, {}, lambda _files: (_ for _ in ()).throw(RuntimeError("boom")))
         self.assertIn("polkit", removed)
+        self.assertIn("ctrl_polkit", removed)
         self.assertIn("sysctl", removed)
+
+    def test_setup_core_default_balanced_firewall_activation(self):
+        """Fresh install activates and confirms Balanced firewall; existing/disabled/refused stay safe."""
+        import socket as _socket
+
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            cfg = d / "etc"
+            cfg.mkdir(mode=0o755)
+            state = d / "state"
+            state.mkdir(mode=0o700)
+            cli = d / "hearth-ctl"
+            cli.write_text("#!/bin/sh\n", encoding="utf-8")
+            cli.chmod(0o755)
+            sock_path = d / "control"
+            srv = _socket.socket(_socket.AF_UNIX, _socket.SOCK_STREAM)
+            srv.bind(str(sock_path))
+            self.addCleanup(srv.close)
+
+            tok = "a" * 64
+            files_en = {cfg / "firewall": b"enabled\n"}
+            files_dis = {cfg / "firewall": b"disabled\n"}
+
+            with patch.object(setup_core, "CONFIG", cfg):
+                # 1. Fresh install: applies balanced and confirms pending token.
+                calls = []
+                def fake_ok(argv, **kw):
+                    calls.append(argv)
+                    if argv[1:4] == ["profile", "balanced", "--confirm"]:
+                        return SimpleNamespace(returncode=0, stdout=f"pending {tok}\n", stderr="")
+                    if argv[1:3] == ["confirm", tok]:
+                        return SimpleNamespace(returncode=0, stdout="confirmed\n", stderr="")
+                    raise AssertionError(f"Unexpected argv: {argv}")
+
+                with patch.object(setup_core.subprocess, "run", side_effect=fake_ok):
+                    self.assertTrue(setup_core.activate_default_firewall(
+                        files_en, state_dir=state, control_socket=sock_path, cli=cli, enforce_live_root=False,
+                    ))
+                self.assertEqual(calls, [
+                    [str(cli), "profile", "balanced", "--confirm", "30s"],
+                    [str(cli), "confirm", tok],
+                ])
+
+                # 2. Existing confirmed checkpoint: never overwritten.
+                (state / "fw-confirmed.toml").write_text('profile = "strict"\n', encoding="utf-8")
+                with patch.object(setup_core.subprocess, "run") as m_run:
+                    self.assertFalse(setup_core.activate_default_firewall(
+                        files_en, state_dir=state, control_socket=sock_path, cli=cli, enforce_live_root=False,
+                    ))
+                    m_run.assert_not_called()
+                (state / "fw-confirmed.toml").unlink()
+
+                # 3. Firewall disabled (e.g., SELinux enforcing / no nft): skipped cleanly.
+                with patch.object(setup_core.subprocess, "run") as m_run:
+                    self.assertFalse(setup_core.activate_default_firewall(
+                        files_dis, state_dir=state, control_socket=sock_path, cli=cli, enforce_live_root=False,
+                    ))
+                    m_run.assert_not_called()
+
+                # 4. Preflight refusal (e.g., active SSH session): non-fatal False without confirm.
+                with patch.object(setup_core.subprocess, "run",
+                                  return_value=SimpleNamespace(returncode=1, stdout="", stderr="refused")) as m_run:
+                    self.assertFalse(setup_core.activate_default_firewall(
+                        files_en, state_dir=state, control_socket=sock_path, cli=cli, enforce_live_root=False,
+                    ))
+                    self.assertEqual(m_run.call_count, 1)
+
+                # 5. Confirm failure rolls back pending token cleanly.
+                rb_calls = []
+                def fake_confirm_fail(argv, **kw):
+                    rb_calls.append(argv)
+                    if argv[1] == "profile":
+                        return SimpleNamespace(returncode=0, stdout=f"pending {tok}\n", stderr="")
+                    if argv[1] == "confirm":
+                        return SimpleNamespace(returncode=1, stdout="refused\n", stderr="")
+                    return SimpleNamespace(returncode=0, stdout="restored\n", stderr="")
+
+                with patch.object(setup_core.subprocess, "run", side_effect=fake_confirm_fail):
+                    self.assertFalse(setup_core.activate_default_firewall(
+                        files_en, state_dir=state, control_socket=sock_path, cli=cli, enforce_live_root=False,
+                    ))
+                self.assertEqual(rb_calls[-1], [str(cli), "rollback", tok])
 
 
 if __name__ == "__main__":

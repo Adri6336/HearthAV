@@ -144,9 +144,11 @@ class SourceBundle(unittest.TestCase):
         import runpy
         inventory = runpy.run_path(str(ROOT / "packaging/release-sign.py"))["inventory"]()
         self.assertIn("HearthAV/system/org.hearthav.authority.policy", inventory)
+        self.assertIn("HearthAV/system/org.hearthav.control.policy", inventory)
         with zipfile.ZipFile(self.bundle) as bundle:
             for name in (
                 "system/org.hearthav.authority.policy",
+                "system/org.hearthav.control.policy",
                 "authority_gate.py",
                 "ssh_sk_migrate.py",
                 "desktop_authority.py",

@@ -38,6 +38,7 @@ QUIET_SHIELD_WALL = "autonomous"
 QUIET_SHIELD_GATE = "enforce"
 QUIET_SHIELD_SYSCTL = Path("/etc/sysctl.d/90-hearthav-quiet-shield.conf")
 AUTHORITY_POLKIT_POLICY = Path("/usr/share/polkit-1/actions/org.hearthav.authority.policy")
+CONTROL_POLKIT_POLICY = Path("/usr/share/polkit-1/actions/org.hearthav.control.policy")
 _QUIET_SHIELD_SYSCTL_DEFAULT = (
     b"# SPDX-License-Identifier: GPL-2.0-only\n"
     b"# Managed by HearthAV Quiet Shield\n"
@@ -96,6 +97,30 @@ _AUTHORITY_POLKIT_POLICY_DEFAULT = (
     b"      <allow_inactive>no</allow_inactive>\n"
     b"      <allow_active>auth_admin</allow_active>\n"
     b"    </defaults>\n"
+    b"  </action>\n"
+    b"</policyconfig>\n"
+)
+_CONTROL_POLKIT_POLICY_DEFAULT = (
+    b'<?xml version="1.0" encoding="UTF-8"?>\n'
+    b"<!DOCTYPE policyconfig PUBLIC\n"
+    b' "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"\n'
+    b' "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">\n'
+    b"<!-- SPDX-License-Identifier: GPL-2.0-only -->\n"
+    b"<policyconfig>\n"
+    b"  <vendor>HearthAV</vendor>\n"
+    b"  <vendor_url>https://github.com/Adri6336/HearthAV</vendor_url>\n"
+    b"\n"
+    b'  <action id="org.hearthav.control">\n'
+    b"    <description>Manage HearthAV firewall and kernel protection settings</description>\n"
+    b"    <message>Authentication is required to inspect or modify HearthAV system protection settings.</message>\n"
+    b"    <icon_name>security-high</icon_name>\n"
+    b"    <defaults>\n"
+    b"      <allow_any>no</allow_any>\n"
+    b"      <allow_inactive>no</allow_inactive>\n"
+    b"      <allow_active>auth_admin</allow_active>\n"
+    b"    </defaults>\n"
+    b'    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/hearth-ctl</annotate>\n'
+    b'    <annotate key="org.freedesktop.policykit.exec.allow_gui">false</annotate>\n'
     b"  </action>\n"
     b"</policyconfig>\n"
 )
@@ -681,33 +706,32 @@ def remove_quiet_shield_sysctl(*, target=None):
     return True
 
 
-def _authority_polkit_policy_bytes():
-    """Return canonical bytes for org.hearthav.authority.policy (source file or embedded fallback)."""
+def _polkit_policy_bytes(filename, marker, default_bytes):
+    """Return canonical bytes for a HearthAV Polkit policy (source file or embedded fallback)."""
     file_path = globals().get("__file__")
     if file_path:
         with suppress(OSError, IndexError):
             resolved = Path(file_path).resolve()
             candidates = [
-                resolved.parent / "system" / "org.hearthav.authority.policy",
-                resolved.parent / "org.hearthav.authority.policy",
+                resolved.parent / "system" / filename,
+                resolved.parent / filename,
             ]
             if len(resolved.parents) > 2:
-                candidates.insert(0, resolved.parents[2] / "system" / "org.hearthav.authority.policy")
+                candidates.insert(0, resolved.parents[2] / "system" / filename)
             for candidate in candidates:
                 if candidate.is_file() and not candidate.is_symlink():
                     data = candidate.read_bytes()
-                    if 0 < len(data) <= 32768 and b"org.hearthav.authority." in data:
+                    if 0 < len(data) <= 32768 and marker in data:
                         return data
-    return _AUTHORITY_POLKIT_POLICY_DEFAULT
+    return default_bytes
 
 
-def install_authority_polkit_policy(*, target=None):
-    """Atomically install HearthAV's non-cached Silent Silicon Polkit authority policy."""
-    dest = AUTHORITY_POLKIT_POLICY if target is None else Path(target)
-    is_default = dest == AUTHORITY_POLKIT_POLICY
+def _install_polkit_policy(default_dest, data, prefix, *, target=None):
+    """Atomically install a root-owned HearthAV Polkit policy file."""
+    dest = default_dest if target is None else Path(target)
+    is_default = dest == default_dest
     if is_default and os.geteuid() != 0:
         return False
-    data = _authority_polkit_policy_bytes()
     if data is None:
         return False
     parent = dest.parent
@@ -721,10 +745,10 @@ def install_authority_polkit_policy(*, target=None):
     if os.path.lexists(dest):
         dinfo = dest.lstat()
         if not stat.S_ISREG(dinfo.st_mode) or dinfo.st_nlink != 1:
-            raise ValueError("Unsafe existing org.hearthav.authority.policy")
+            raise ValueError(f"Unsafe existing {default_dest.name}")
         if dest.read_bytes() == data:
             return True
-    fd, tmp_name = tempfile.mkstemp(dir=str(parent), prefix=".org.hearthav.authority.")
+    fd, tmp_name = tempfile.mkstemp(dir=str(parent), prefix=prefix)
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
@@ -740,21 +764,145 @@ def install_authority_polkit_policy(*, target=None):
     return True
 
 
-def remove_authority_polkit_policy(*, target=None):
-    """Safely remove org.hearthav.authority.policy if installed as a regular HearthAV policy file."""
-    dest = AUTHORITY_POLKIT_POLICY if target is None else Path(target)
-    if dest == AUTHORITY_POLKIT_POLICY and os.geteuid() != 0:
+def _remove_polkit_policy(default_dest, marker, *, target=None):
+    """Safely remove a HearthAV Polkit policy only if present as a regular file containing marker."""
+    dest = default_dest if target is None else Path(target)
+    if dest == default_dest and os.geteuid() != 0:
         return False
     if not os.path.lexists(dest):
         return False
     dinfo = dest.lstat()
     if not stat.S_ISREG(dinfo.st_mode) or dinfo.st_nlink != 1:
         return False
-    if b"org.hearthav.authority." not in dest.read_bytes():
+    if marker not in dest.read_bytes():
         return False
     dest.unlink()
     _fsync_dir(dest.parent)
     return True
+
+
+def _authority_polkit_policy_bytes():
+    """Return canonical bytes for org.hearthav.authority.policy (source file or embedded fallback)."""
+    return _polkit_policy_bytes(
+        "org.hearthav.authority.policy", b"org.hearthav.authority.", _AUTHORITY_POLKIT_POLICY_DEFAULT,
+    )
+
+
+def install_authority_polkit_policy(*, target=None):
+    """Atomically install HearthAV's non-cached Silent Silicon Polkit authority policy."""
+    return _install_polkit_policy(
+        AUTHORITY_POLKIT_POLICY, _authority_polkit_policy_bytes(), ".org.hearthav.authority.", target=target,
+    )
+
+
+def remove_authority_polkit_policy(*, target=None):
+    """Safely remove org.hearthav.authority.policy if installed as a regular HearthAV policy file."""
+    return _remove_polkit_policy(AUTHORITY_POLKIT_POLICY, b"org.hearthav.authority.", target=target)
+
+
+def _control_polkit_policy_bytes():
+    """Return canonical bytes for org.hearthav.control.policy (source file or embedded fallback)."""
+    return _polkit_policy_bytes(
+        "org.hearthav.control.policy", b'action id="org.hearthav.control"', _CONTROL_POLKIT_POLICY_DEFAULT,
+    )
+
+
+def install_control_polkit_policy(*, target=None):
+    """Atomically install HearthAV's Polkit control policy for /usr/bin/hearth-ctl."""
+    return _install_polkit_policy(
+        CONTROL_POLKIT_POLICY, _control_polkit_policy_bytes(), ".org.hearthav.control.", target=target,
+    )
+
+
+def remove_control_polkit_policy(*, target=None):
+    """Safely remove org.hearthav.control.policy if installed as a regular HearthAV policy file."""
+    return _remove_polkit_policy(CONTROL_POLKIT_POLICY, b'action id="org.hearthav.control"', target=target)
+
+
+def activate_default_firewall(
+    files=None,
+    *,
+    state_dir=None,
+    control_socket=None,
+    cli=None,
+    enforce_live_root=True,
+):
+    """Apply and confirm the desktop-safe 'balanced' profile on first firewall activation.
+
+    Preserves any existing confirmed firewall checkpoint and respects hearth-netlink's
+    live SSH/DNS/route lockout guards (never failing installation if preflight declines).
+    """
+    if enforce_live_root and (
+        os.geteuid() != 0
+        or CONFIG != Path("/etc/hearthd")
+        or STATE != Path("/var/lib/hearthd")
+        or Path("/usr/bin/hearth-ctl") not in PROGRAMS
+    ):
+        return False
+    if files is not None:
+        if files.get(CONFIG / "firewall") != b"enabled\n":
+            return False
+    else:
+        try:
+            fd = os.open(CONFIG / "firewall", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+            try:
+                if os.read(fd, 32) != b"enabled\n":
+                    return False
+            finally:
+                os.close(fd)
+        except OSError:
+            return False
+    if os.path.lexists(CONFIG / "managed"):
+        return False
+    target_state = STATE if state_dir is None else Path(state_dir)
+    if os.path.lexists(target_state / "fw-confirmed.toml") or os.path.lexists(target_state / "fw-candidate.toml"):
+        return False
+    cli_path = Path("/usr/bin/hearth-ctl") if cli is None else Path(cli)
+    if not cli_path.is_file():
+        return False
+    sock = Path("/run/hearthd/control") if control_socket is None else Path(control_socket)
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline:
+        with suppress(OSError):
+            if stat.S_ISSOCK(sock.lstat().st_mode):
+                break
+        time.sleep(0.05)
+    else:
+        return False
+    try:
+        trial = subprocess.run(
+            [str(cli_path), "profile", "balanced", "--confirm", "30s"],
+            cwd="/", stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20, check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        print("Note: default Balanced firewall profile was not auto-activated; choose a profile in HearthAV -> Network.",
+              file=sys.stderr, flush=True)
+        return False
+    match = re.fullmatch(r"pending ([0-9a-f]{64})", trial.stdout.strip()) if trial.returncode == 0 else None
+    if not match:
+        print("Note: default Balanced firewall profile was not auto-activated; choose a profile in HearthAV -> Network.",
+              file=sys.stderr, flush=True)
+        return False
+    token = match.group(1)
+    try:
+        confirmed = subprocess.run(
+            [str(cli_path), "confirm", token],
+            cwd="/", stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20, check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        confirmed = None
+    if confirmed is not None and confirmed.returncode == 0 and confirmed.stdout.strip() == "confirmed":
+        print("Activated default HearthAV firewall profile: balanced.", file=sys.stderr, flush=True)
+        return True
+    with suppress(OSError, subprocess.SubprocessError):
+        subprocess.run(
+            [str(cli_path), "rollback", token],
+            cwd="/", stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            timeout=15, check=False,
+        )
+    print("Note: default Balanced firewall profile could not be confirmed; choose a profile in HearthAV -> Network.",
+          file=sys.stderr, flush=True)
+    return False
 
 
 def publish_ready(files, *, enabled=True, active=True, gate_active=None, quiet_shield_sysctl=False):
@@ -791,12 +939,14 @@ def publish_ready(files, *, enabled=True, active=True, gate_active=None, quiet_s
                 command(chcon, "-t", "bin_t", *core_bins, check=False)
         command("/usr/bin/systemd-sysusers", USERS)
         install_authority_polkit_policy()
+        install_control_polkit_policy()
         if quiet_shield_sysctl:
             install_quiet_shield_sysctl(apply=True)
     else:
         for path in (*FILES, *SETTINGS, RECEIPT, package_index_path()):
             path.unlink(missing_ok=True)
         remove_authority_polkit_policy()
+        remove_control_polkit_policy()
         remove_quiet_shield_sysctl()
         for folder in (BIN, CONFIG):
             if folder.exists():
@@ -806,6 +956,8 @@ def publish_ready(files, *, enabled=True, active=True, gate_active=None, quiet_s
     system("daemon-reload")
     if files:
         activate(enabled, active, gate_active=gate_active)
+        if active:
+            activate_default_firewall()
 
 
 def publish(files, *, enabled=True, active=True, gate_active=None, quiet_shield_sysctl=False):
@@ -1043,6 +1195,7 @@ def _start(files):
         if restorecon:
             command(restorecon, pkg_path, check=False)
     activate(True, True)
+    activate_default_firewall(files)
 
 
 def change(action, uid, wall="off", gate="off", *, start=True, control=None, quiet_shield_sysctl=False):
@@ -1102,6 +1255,7 @@ def change(action, uid, wall="off", gate="off", *, start=True, control=None, qui
             start = False
         if start and files == previous and not system("is-active", "--quiet", SERVICE, check=False).returncode:
             activate(True, True)
+            activate_default_firewall(files)
             return
     if not files:
         if control is not None and sys.stdin.buffer.read(1) != b"P":
@@ -1213,6 +1367,7 @@ def switch(files, previous, apply, *, before_remove=None, undo_fresh=None):
                 cleanup.callback(apply, previous, **restore)
             else:
                 cleanup.callback(remove_authority_polkit_policy)
+                cleanup.callback(remove_control_polkit_policy)
                 cleanup.callback(remove_quiet_shield_sysctl)
                 cleanup.callback(archive_state)
                 cleanup.callback(system, "daemon-reload")

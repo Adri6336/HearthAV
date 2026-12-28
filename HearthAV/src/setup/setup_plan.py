@@ -8,6 +8,7 @@ from itertools import chain
 import os
 from pathlib import Path
 import platform
+import pwd
 import re
 import shutil
 import stat
@@ -667,6 +668,66 @@ def quiet_shield_options(available, *, can_gate=True, wall_allowed=None, desktop
     return Options(True, True, desktop, wall, gate)
 
 
+def build_desktop_parser(description):
+    """Build the command-line parser for setup_desktop.py."""
+    import argparse
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument("--version", action="version", version=f"HearthAV {guard.RELEASE}")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="preview the plan without making changes")
+    mode.add_argument("--remove", action="store_true", help="remove this account’s desktop installation")
+    mode.add_argument("--finish-activation", action="store_true",
+                      help="finish enabling BPF LSM and HearthWall after rebooting")
+    edition = parser.add_mutually_exclusive_group()
+    edition.add_argument("--scanner-only", action="store_true", help="choose manual file scans")
+    edition.add_argument("--no-unified", action="store_true", help="keep the file scanner without the unified core")
+    edition.add_argument("--unified", action="store_true", help="choose the unified core and background checks")
+    parser.add_argument("--wall", choices=core.WALL_MODES, help="HearthWall network checks for the unified core")
+    parser.add_argument("--gate", choices=core.GATE_MODES, help="HearthGate direct launch checks in ~/Downloads")
+    autostart = parser.add_mutually_exclusive_group()
+    autostart.add_argument("--autostart", action="store_true", help="enable background file checks at sign-in")
+    autostart.add_argument("--no-autostart", action="store_true", help="keep file checks off at sign-in")
+    parser.add_argument("--offline", action=argparse.BooleanOptionalAction,
+                        help="install or update Debian Live Offline Recovery (requires HearthAV Rescue)")
+    parser.add_argument("--rescue", action=argparse.BooleanOptionalAction,
+                        help="install or update the Debian Live Rescue offline recovery image")
+    parser.add_argument("--desktop-shortcut", action=argparse.BooleanOptionalAction,
+                        help="add or remove a ~/Desktop/HearthAV.desktop shortcut when supported")
+    add_protection_args(parser)
+    parser.add_argument("--terminal", action="store_true", help="use text prompts instead of windows")
+    parser.add_argument("-y", "--yes", action="store_true",
+                        help="accept the installation plan without prompting (only with --terminal)")
+    return parser
+
+
+def describe_native_plan(kind, before, options, packages, plans, *, check=False, graphical=False):
+    """Build the human-readable native installation plan summary."""
+    details = ("Unified core and file scanner." if options.unified else "File scanner only.")
+    details += (" Setup will request background checks at sign-in." if options.watch else
+                " Setup will turn off sign-in checks." if before.watch else " Sign-in checks will stay off.")
+    sources = "the distribution archives only" if kind == "apt" else "your configured Linux software sources"
+    details += (f" Setup will update ClamAV and FreshClam from {sources}, "
+                "rebuild the scanner and check automatic threat updates.")
+    details += " Setup refreshes existing HearthAV GNOME extensions for this account."
+    if options.protection and (selection := options.protection.describe()):
+        details += "\n" + selection
+    if options.unified and (options.wall != "off" or before.wall != "off"):
+        details += "\nHearthWall · " + {"off": "Off.", "shadow": "Observe network activity.",
+            "autonomous": "Limit high-risk connections after a blocking firewall profile is confirmed."}[options.wall]
+    if options.unified and (options.gate != "off" or before.gate != "off"):
+        details += "\nHearthGate · " + {"off": "Off.", "shadow": "Review direct launches from ~/Downloads.",
+            "enforce": "Check direct launches from ~/Downloads and block high-confidence findings."}[options.gate]
+    if before.unified and not options.unified:
+        details += " Setup will remove the unified core and any HearthAV firewall rules."
+    if plans or before.unified or options.unified or options.offline or options.rescue:
+        details += "\n" + approval_route(preview=check, graphical=graphical)
+    if options.offline or options.rescue:
+        details += "\nHearthAV Rescue installs automatically and saves a bootable ISO in ~/HearthAV-Rescue/."
+    if packages:
+        details += "\nSoftware to install, plus any required extras\n" + ", ".join(packages) + "."
+    return details
+
+
 def add_protection_args(parser):
     """Register boolean protection toggles and --quiet-shield on setup_desktop's parser."""
     import argparse
@@ -925,6 +986,26 @@ def _defer_install_chime():
         return True
     except (OSError, ValueError):
         return False
+
+
+def core_guard_active(*, kernel_cfg=None):
+    """Return True when hearthd is configured in guarded BPF LSM mode (protected_disk active)."""
+    cfg = (core.CONFIG / "kernel") if kernel_cfg is None else Path(kernel_cfg)
+    if kernel_cfg is None and core.CONFIG == Path("/etc/hearthd"):
+        try:
+            if str(Path.home()) != pwd.getpwuid(os.getuid()).pw_dir:
+                return False
+        except KeyError:
+            return False
+    try:
+        fd = os.open(cfg, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        try:
+            raw = os.read(fd, 32)
+        finally:
+            os.close(fd)
+    except OSError:
+        return False
+    return raw.strip() == b"guarded"
 
 
 def _core_already_activated(before, wall, gate):

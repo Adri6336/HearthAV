@@ -472,6 +472,61 @@ printf '%s|%s|%s|%s|%s' \\
         self.assertIn('read -ra _like_words <<< "$OS_ID_LIKE"', os_fn)
         self.assertNotIn("for _w in $OS_ID_LIKE", os_fn)
 
+    def test_14_root_maintenance_lease_pipe_and_uninstall_hardening(self) -> None:
+        """Regression: SUDO_AUTHED=1 lease issuance must pipe lease_json without heredoc stdin collision."""
+        import json as _json
+        seal_lib = _paths.read_installer_lib("lib_seal_lease.sh", REPO_ROOT)
+        iss_fn = _extract_bash_func(seal_lib, "issue_installer_maintenance_lease")
+        self.assertNotIn('"$PY_BIN" -IB - "$HEARTH_DIR" "$out_lease" <<', iss_fn)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            work = td / "work"
+            work.mkdir(mode=0o700)
+            seal_dir = td / "seal"
+            seal_dir.mkdir(mode=0o755)
+            out_lease = work / "purge.lease"
+            # Mock run_as_root to emit a valid signed lease JSON on stdout (mirroring root PYEOF).
+            script = f"""
+set -euo pipefail
+PY_BIN="{sys.executable}"
+HEARTH_DIR="{_paths.HEARTH_ROOT}"
+WORK_DIR="{work}"
+SEAL_DIR="{seal_dir}"
+SUDO_AUTHED=1
+ensure_root_lease_key() {{ return 0; }}
+run_as_root() {{
+    cat >/dev/null
+    printf '{{"action":"purge","boot_id":"11111111-2222-3333-4444-555555555555","expires_boot_ns":2000,"issued_boot_ns":1000,"mac":"%064d","nonce":"%032d","uid":%s}}\\n' 0 1 "$(id -u)"
+}}
+{iss_fn}
+issue_installer_maintenance_lease "purge" "{out_lease}"
+"""
+            res = _run_bash(script)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertTrue(out_lease.is_file())
+            self.assertEqual(out_lease.stat().st_mode & 0o777, 0o600)
+            parsed = _json.loads(out_lease.read_text(encoding="utf-8"))
+            self.assertEqual(parsed["action"], "purge")
+            self.assertEqual(parsed["uid"], os.getuid())
+
+        # Verify guarded-mode post-reboot cleanup and uninstall residual/polkit checks.
+        boot = _paths.read_installer_lib("lib_boot.sh", REPO_ROOT)
+        self.assertIn('rm -f -- "\\$FINISH"\n', boot)
+        self.assertIn('rm -f -- "\\$SELF" 2>/dev/null || true', boot)
+        clear_fn = _extract_bash_func(boot, "clear_post_reboot_helper")
+        self.assertIn("run_as_root", clear_fn)
+
+        uninst = _paths.read_installer_lib("lib_uninstall.sh", REPO_ROOT)
+        self.assertIn("hearth-anchor.service", uninst)
+        self.assertIn("systemctl is-active --quiet hearthd.service", uninst)
+        self.assertIn("Full Uninstall Incomplete — Some Files Remain", uninst)
+        self.assertIn("Uninstall Incomplete — Some Files Remain", uninst)
+        self.assertIn("org.hearthav.control.policy", uninst[uninst.index("# Step 5"):])
+
+        flows = _paths.read_installer_lib("lib_flows.sh", REPO_ROOT)
+        self.assertIn("/usr/share/polkit-1/actions/org.hearthav.control.policy", flows)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -750,6 +750,57 @@ class BlueHardeningRegressionTests(unittest.TestCase):
         self.assertTrue(all("CalledProcessError" not in ln for ln in lines))
         self.assertEqual(lines[-1], "Full log: /home/self/.local/state/hearthav-desktop/install.log")
 
+    def test_cmd_run_allow_warn_returns_zero_on_child_error_and_nonzero_on_cancel(self):
+        import signal
+        import subprocess
+        import time
+
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            state_path = d / "state.json"
+            log_path = d / "purge.log"
+            state_path.write_text(json.dumps({
+                "mode": "purge",
+                "log_path": str(log_path),
+                "percent": 0,
+                "steps": [{"title": "Step 1", "status": "pending", "detail": ""}],
+            }), encoding="utf-8")
+
+            # Child exits non-zero under --allow-warn: step marked "warn" and cmd_run exits 0
+            # so `set -euo pipefail` in lib_uninstall.sh continues to remaining steps.
+            res = subprocess.run(
+                [
+                    sys.executable, "-B", str(_paths.source_path("installer_tui.py")), "run",
+                    "--state", str(state_path), "--step", "0", "--pct-start", "0", "--pct-end", "25",
+                    "--allow-warn", "--ascii", "--",
+                    sys.executable, "-c", "import sys; print('soft warning'); sys.exit(1)",
+                ],
+                capture_output=True, text=True, timeout=15, check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            st = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual(st["steps"][0]["status"], "warn")
+            self.assertEqual(st["percent"], 25)
+
+            # Cancellation (SIGTERM) must still return non-zero even with --allow-warn.
+            pid_file = d / "child.pid"
+            proc = subprocess.Popen(
+                [
+                    sys.executable, "-B", str(_paths.source_path("installer_tui.py")), "run",
+                    "--state", str(state_path), "--step", "0", "--allow-warn", "--ascii", "--",
+                    sys.executable, "-c",
+                    f"import os, pathlib, time; pathlib.Path({str(pid_file)!r}).write_text(str(os.getpid())); time.sleep(30)",
+                ],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            deadline = time.monotonic() + 5.0
+            while not pid_file.exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertTrue(pid_file.exists())
+            proc.send_signal(signal.SIGTERM)
+            rc = proc.wait(timeout=5)
+            self.assertEqual(rc, 128 + signal.SIGTERM)
+
 
 if __name__ == "__main__":
     unittest.main()

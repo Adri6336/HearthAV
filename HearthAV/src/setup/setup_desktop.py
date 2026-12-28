@@ -8,7 +8,6 @@ import fcntl
 import hashlib
 import io
 import json
-from dataclasses import dataclass, field
 from itertools import chain
 import os
 from pathlib import Path
@@ -21,11 +20,9 @@ import signal
 import stat
 import subprocess
 import sys
-import tarfile
 import tempfile
 import threading
 import time
-import textwrap
 import zipfile
 
 if sys.version_info < (3, 10):
@@ -1037,7 +1034,7 @@ def _stop_new_watch(created, *, activated=True):
         run([SYSTEMCTL, "--user", "daemon-reload"], "Check the background service manager.")
 
 
-def watch(enable, *, version=None, state=(True, True), folders=None):
+def watch(enable, *, version=None, state=(True, True), folders=None, defer_unlink=False):
     unit = unit_path()
     problem = "Couldn’t change background checks. Check Advanced and run setup again from your desktop."
     if version is not None and version not in WATCH_VERSIONS:
@@ -1068,11 +1065,18 @@ def watch(enable, *, version=None, state=(True, True), folders=None):
             raise ValueError("Couldn’t verify the background service state. Check it before continuing.")
         if option_identity(unit, expected) != original:
             raise ValueError("The background service changed. Review it before continuing.")
+        unlinked = False
         try:
             run([SYSTEMCTL, "--user", "disable", "--now", UNIT], problem)
             if option_identity(unit, expected) != original:
                 raise ValueError("The background service changed. Review it before continuing.")
-            unit.unlink()
+            if not defer_unlink:
+                try:
+                    unit.unlink()
+                    unlinked = True
+                except PermissionError as exc:
+                    if exc.errno != errno.EPERM or not setup_plan.core_guard_active():
+                        raise
         except BaseException as exc:
             # --now can fail after changing both states. Never recreate a file
             # that disappeared independently or start a service on partial evidence.
@@ -1084,6 +1088,8 @@ def watch(enable, *, version=None, state=(True, True), folders=None):
                 if previous == (True, True):
                     raise ValueError("The service change failed. The previous background checks restarted.") from exc
             raise
+        if not unlinked:
+            return previous
         try:
             run([SYSTEMCTL, "--user", "daemon-reload"], problem)
         except BaseException as exc:
@@ -1113,12 +1119,27 @@ def suspend_watch():
     if not os.path.lexists(unit_path()):
         raise ValueError("The background service changed. Review it before continuing.")
     _, previous = option_snapshot(unit_path(), WATCH_VERSIONS)
-    return previous, watch(False, version=previous)
+    return previous, watch(False, version=previous, defer_unlink=setup_plan.core_guard_active())
 
 
 def restore_watch(snapshot):
     version, state = snapshot
-    watch(True, version=version, state=state)
+    unit = unit_path()
+    if os.path.lexists(unit):
+        option_identity(unit, (version,))
+        _resume_watch(state, "Couldn’t restore background checks. Check Advanced and run setup again.")
+    else:
+        watch(True, version=version, state=state)
+
+
+def _unlink_deferred_watch(snapshot):
+    unit = unit_path()
+    if snapshot is None or not os.path.lexists(unit):
+        return
+    option_identity(unit, (snapshot[0],))
+    unit.unlink()
+    run([SYSTEMCTL, "--user", "daemon-reload"],
+        "Couldn’t change background checks. Check Advanced and run setup again from your desktop.")
 
 
 def check_monitor_idle():
@@ -1153,7 +1174,7 @@ def publish(guide, work, app, steam_os, before, after, *, offline_info=None,
     old = work/"previous"
     entry = work/"shortcut"
     published = icon_added = launcher_added = installed_watch = None
-    app_published = icon_removed = False
+    app_published = icon_removed = core_started = False
     core_tx = None
     state = Path.home() / ".local/state/hearthav-desktop"
     created = set()
@@ -1200,6 +1221,13 @@ def publish(guide, work, app, steam_os, before, after, *, offline_info=None,
         check_monitor_idle()
         if before.watch and not watch_suspended and installed_files() != installed:
             raise ValueError("The app changed during setup. Review the app folder before retrying.")
+        two_phase_core = _supports_two_phase_core(admin_core)
+        # Disarm guarded BPF LSM protected_disk before modifying APP or unit_path().
+        if before.unified and admin_core is _REAL_ADMIN_CORE and setup_plan.core_guard_active():
+            _check_cancelled(guide)
+            core_tx = admin_core(guide, after.unified, after.wall, after.gate, False, transactional=True,
+                                 quiet_shield_sysctl=bool(getattr(after, "quiet_shield_sysctl", False)))
+            _unlink_deferred_watch(previous_watch)
         # Phase 1: Stage & swap user files, shortcuts, CLI launcher, and decoys while monitors are stopped.
         _clean_pycache(app)
         app_id = identity(app.lstat())[:2]
@@ -1243,16 +1271,14 @@ def publish(guide, work, app, steam_os, before, after, *, offline_info=None,
 
         # Keep the privileged transaction open through companion and monitor checks.
         _check_cancelled(guide)
-        two_phase_core = _supports_two_phase_core(admin_core)
-        if admin_core is _REAL_ADMIN_CORE and (after.unified or before.unified):
-            core_tx = admin_core(guide, after.unified, after.wall, after.gate, False, transactional=True, quiet_shield_sysctl=bool(getattr(after, "quiet_shield_sysctl", False)))
-        elif after.unified:
-            if two_phase_core:
-                admin_core(guide, True, after.wall, after.gate, False)
-            else:
-                admin_core(guide, True, after.wall, after.gate)
-        elif before.unified:
-            admin_core(guide, False)
+        if core_tx is None:
+            if admin_core is _REAL_ADMIN_CORE and (after.unified or before.unified):
+                core_tx = admin_core(guide, after.unified, after.wall, after.gate, False, transactional=True,
+                                     quiet_shield_sysctl=bool(getattr(after, "quiet_shield_sysctl", False)))
+            elif after.unified:
+                admin_core(guide, True, after.wall, after.gate, False) if two_phase_core else admin_core(guide, True, after.wall, after.gate)
+            elif before.unified:
+                admin_core(guide, False)
 
         if run_post_steps and not steam_os and offline_info and (after.offline or after.rescue):
             _check_cancelled(guide)
@@ -1262,6 +1288,7 @@ def publish(guide, work, app, steam_os, before, after, *, offline_info=None,
         if after.unified and two_phase_core:
             if core_tx is not None:
                 guide.step("Starting the Unified protection core…", 94)
+                core_started = True
                 core_tx.start()
             else:
                 admin_core(guide, "start")
@@ -1277,7 +1304,7 @@ def publish(guide, work, app, steam_os, before, after, *, offline_info=None,
         with _rollback(exc) as undo:
             if installed_watch is not None:
                 undo("the new background service", _stop_new_watch, installed_watch)
-            if core_tx is not None:
+            if core_tx is not None and core_started:
                 undo("the unified core", core_tx.rollback)
             undo("the app", restore_app)
             if created:
@@ -1290,10 +1317,10 @@ def publish(guide, work, app, steam_os, before, after, *, offline_info=None,
                 undo("the previous desktop shortcut", change_icon, True, old_steam)
             if published is not None:
                 undo("the application menu", restore_menu)
-            if previous_watch is not None:
-                # A failed restore may leave an unrelated app at the old ExecStart path.
-                if not old.exists():
-                    undo("previous background checks", restore_watch, previous_watch)
+            if previous_watch is not None and not old.exists():
+                undo("previous background checks", restore_watch, previous_watch)
+            if core_tx is not None and not core_started:
+                undo("the unified core", core_tx.rollback)
         raise
 
     # The locked .desktop-install marker keeps automatic response disabled.
@@ -1543,6 +1570,7 @@ def remove(guide, before):
         check_monitor_idle()
         if before.unified:
             admin_core(guide, False)
+        _unlink_deferred_watch(previous_watch)
         recheck()
     except BaseException as exc:
         with _rollback(exc) as undo:
@@ -1832,29 +1860,9 @@ def main(guide, args):
     else:
         packages, plans = native_plan(kind, options.unified)
         _guide_log(guide, "Missing base packages: " + (", ".join(packages) if packages else "none"))
-        details = ("Unified core and file scanner." if options.unified else "File scanner only.")
-        details += (" Setup will request background checks at sign-in." if options.watch else
-                    " Setup will turn off sign-in checks." if before.watch else " Sign-in checks will stay off.")
-        sources = "the distribution archives only" if kind == "apt" else "your configured Linux software sources"
-        details += (f" Setup will update ClamAV and FreshClam from {sources}, "
-                    "rebuild the scanner and check automatic threat updates.")
-        details += " Setup refreshes existing HearthAV GNOME extensions for this account."
-        if options.protection and (selection := options.protection.describe()):
-            details += "\n" + selection
-        if options.unified and (options.wall != "off" or before.wall != "off"):
-            details += "\nHearthWall · "+{"off": "Off.", "shadow": "Observe network activity.",
-                "autonomous": "Limit high-risk connections after a blocking firewall profile is confirmed."}[options.wall]
-        if options.unified and (options.gate != "off" or before.gate != "off"):
-            details += "\nHearthGate · "+{"off": "Off.", "shadow": "Review direct launches from ~/Downloads.",
-                "enforce": "Check direct launches from ~/Downloads and block high-confidence findings."}[options.gate]
-        if before.unified and not options.unified:
-            details += " Setup will remove the unified core and any HearthAV firewall rules."
-        if plans or before.unified or options.unified or options.offline or options.rescue:
-            details += "\n" + approval_route(preview=args.check, graphical=bool(guide.ui))
-        if options.offline or options.rescue:
-            details += "\nHearthAV Rescue installs automatically and saves a bootable ISO in ~/HearthAV-Rescue/."
-        if packages:
-            details += "\nSoftware to install, plus any required extras\n" + ", ".join(packages) + "."
+        details = setup_plan.describe_native_plan(
+            kind, before, options, packages, plans, check=args.check, graphical=bool(guide.ui),
+        )
     text = (f"HearthAV {guard.RELEASE} for {name}\n\n"
             "Setup adds HearthAV to your applications menu for this account.\n\n" + details)
     if advice:
@@ -1944,33 +1952,7 @@ if __name__ == "__main__":
         sys.stdout.reconfigure(errors="backslashreplace")
     os.umask(0o077)
     os.environ["PATH"] = PATH
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", action="version", version=f"HearthAV {guard.RELEASE}")
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--check", action="store_true", help="preview the plan without making changes")
-    mode.add_argument("--remove", action="store_true", help="remove this account’s desktop installation")
-    mode.add_argument("--finish-activation", action="store_true",
-                      help="finish enabling BPF LSM and HearthWall after rebooting")
-    edition = parser.add_mutually_exclusive_group()
-    edition.add_argument("--scanner-only", action="store_true", help="choose manual file scans")
-    edition.add_argument("--no-unified", action="store_true", help="keep the file scanner without the unified core")
-    edition.add_argument("--unified", action="store_true", help="choose the unified core and background checks")
-    parser.add_argument("--wall", choices=core.WALL_MODES, help="HearthWall network checks for the unified core")
-    parser.add_argument("--gate", choices=core.GATE_MODES, help="HearthGate direct launch checks in ~/Downloads")
-    autostart = parser.add_mutually_exclusive_group()
-    autostart.add_argument("--autostart", action="store_true", help="enable background file checks at sign-in")
-    autostart.add_argument("--no-autostart", action="store_true", help="keep file checks off at sign-in")
-    parser.add_argument("--offline", action=argparse.BooleanOptionalAction,
-                        help="install or update Debian Live Offline Recovery (requires HearthAV Rescue)")
-    parser.add_argument("--rescue", action=argparse.BooleanOptionalAction,
-                        help="install or update the Debian Live Rescue offline recovery image")
-    parser.add_argument("--desktop-shortcut", action=argparse.BooleanOptionalAction,
-                        help="add or remove a ~/Desktop/HearthAV.desktop shortcut when supported")
-    setup_plan.add_protection_args(parser)
-    parser.add_argument("--terminal", action="store_true", help="use text prompts instead of windows")
-    parser.add_argument("-y", "--yes", action="store_true",
-                        help="accept the installation plan without prompting (only with --terminal)")
-    args = parser.parse_args()
+    args = setup_plan.build_desktop_parser(__doc__).parse_args()
     if not args.check and not args.remove:
         for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
             if sig == signal.SIGINT and args.terminal and not args.yes:
