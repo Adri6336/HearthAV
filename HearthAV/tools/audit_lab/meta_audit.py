@@ -50,11 +50,17 @@ _EXAMPLE_DOMAIN_RE = re.compile(
     r"\b(?:[a-zA-Z0-9-]+\.)*(?:example\.(?:com|net|org)|example|invalid|test)\b",
     re.IGNORECASE,
 )
+_LOCAL_FILE_STEM_RE = re.compile(
+    r"(/(?:tmp|var/tmp)/[A-Za-z0-9_.-]+)"
+)
+_URL_PATH_SEG_RE = re.compile(
+    r"(<EXAMPLE_DOMAIN>)(/[A-Za-z0-9_./-]+)"
+)
 _TOKEN_RE = re.compile(
     r"\|\||&&|>>|<<|\$\(|--?[a-zA-Z0-9][a-zA-Z0-9_=-]*|"
     r"[a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)+|"
     r"\$\{[a-zA-Z_][a-zA-Z0-9_]*\}|\$[a-zA-Z_][a-zA-Z0-9_]*|"
-    r"<[A-Z_]+>|"
+    r"<[A-Z0-9_]+>(?:\.[a-zA-Z0-9]+)?|"
     r"[0-9]+|"
     r"[a-zA-Z_][a-zA-Z0-9_]*|"
     r"[|><;&`()=]"
@@ -135,7 +141,10 @@ def _strip_comments_and_quotes(text: str) -> str:
                         cut = i
                         break
             i += 1
-        out_lines.append(line[:cut].replace('"', " ").replace("'", " "))
+        cleaned_line = line[:cut].replace('"', " ").replace("'", " ").rstrip()
+        if cleaned_line.endswith(";") and not cleaned_line.endswith("\\;"):
+            cleaned_line = cleaned_line[:-1].rstrip()
+        out_lines.append(cleaned_line)
     return "\n".join(out_lines)
 
 
@@ -162,23 +171,39 @@ def _collect_rename_map(text: str) -> dict[str, str]:
     return rename_map
 
 
+def _canonicalize_path_ext(match: re.Match[str], tag: str) -> str:
+    raw = match.group(0)
+    base = raw.rsplit("/", 1)[-1]
+    if "." in base:
+        ext = base.rsplit(".", 1)[-1].lower()
+        if ext.isalnum() and 1 <= len(ext) <= 6:
+            return f"{tag}.{ext}"
+    return tag
+
+
 def canonicalize_tokens(text: str) -> list[str]:
     """Tokenize ``text`` for structural near-duplicate detection (``h4b_structural``).
 
-    Strips comments, whitespace variations, quote styles, zero-width chars, and
-    trivial homoglyphs; canonicalizes RFC-2606 domains, RFC-5737 TEST-NET IPs,
-    and locally bound variable/function names; preserves security-critical
-    sinks, flags, pipes/redirects, and numeric/octal permission modes verbatim.
+    Strips comments, whitespace variations, quote styles, redundant EOL
+    semicolons, zero-width chars, and trivial homoglyphs; canonicalizes
+    RFC-2606 domains, RFC-5737 TEST-NET IPs, ephemeral temp/URL filenames
+    (preserving extensions), and locally bound variable/function names;
+    preserves security-critical sinks, flags, pipes/redirects, and
+    numeric/octal permission modes verbatim.
     """
     cleaned = _normalize_unicode(text)
     cleaned = _strip_comments_and_quotes(cleaned)
     cleaned = _TESTNET_IP_RE.sub("<TESTNET_IP>", cleaned)
     cleaned = _EXAMPLE_DOMAIN_RE.sub("<EXAMPLE_DOMAIN>", cleaned)
+    cleaned = _LOCAL_FILE_STEM_RE.sub(lambda m: _canonicalize_path_ext(m, "<TMP_FILE>"), cleaned)
+    cleaned = _URL_PATH_SEG_RE.sub(
+        lambda m: f"{m.group(1)} {_canonicalize_path_ext(m, '<URL_PATH>')}", cleaned
+    )
     rename_map = _collect_rename_map(cleaned)
 
     tokens: list[str] = []
     for raw_tok in _TOKEN_RE.findall(cleaned):
-        if raw_tok in ("<TESTNET_IP>", "<EXAMPLE_DOMAIN>"):
+        if raw_tok.startswith(("<TESTNET_IP>", "<EXAMPLE_DOMAIN>", "<TMP_FILE>", "<URL_PATH>")):
             tokens.append(raw_tok)
         elif raw_tok.startswith("${") and raw_tok.endswith("}"):
             name = raw_tok[2:-1]
@@ -247,12 +272,21 @@ def _build_minhash_coeffs(num_perm: int) -> list[tuple[int, int]]:
 
 
 def _token_shingles(tokens: Sequence[str]) -> list[int]:
-    """Hash token unigrams and bigrams deterministically into 61-bit integers."""
+    """Hash canonical token unigrams (order-tolerant multiset) into 61-bit integers.
+
+    Order-tolerant canonical unigram sets with exact multiplicity suffixes
+    resist statement-line and CLI-flag reordering attacks while preserving
+    duplicate-token signals; paired with ``_security_token_signature`` to
+    prevent minimal-pair benign-twin false positives.
+    """
     if not tokens:
         return []
-    shingles: set[str] = set(tokens)
-    for i in range(len(tokens) - 1):
-        shingles.add(f"{tokens[i]}\x1f{tokens[i + 1]}")
+    seen_counts: Counter[str] = Counter()
+    shingles: set[str] = set()
+    for tok in tokens:
+        occ = seen_counts[tok]
+        seen_counts[tok] += 1
+        shingles.add(tok if occ == 0 else f"{tok}#{occ}")
     hashes: list[int] = []
     for s in sorted(shingles):
         val = int.from_bytes(

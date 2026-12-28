@@ -432,6 +432,14 @@ def _validate_single_entry(
         errors.append(f"{mid}: same_process_self_report oracle must carry epistemic_u >= 0.50")
     if n_valid == 0 and u < 1.0:
         errors.append(f"{mid}: sample_size=0 cannot claim epistemic_u < 1.0 (got {u})")
+    if (
+        entry.get("is_veto") is True
+        and entry.get("veto_pass") is False
+        and u >= 1.0
+    ):
+        errors.append(
+            f"{mid}: cannot hide veto_pass=False failure behind epistemic_u=1.0"
+        )
 
     if strict_external:
         if raw_id in EXTERNAL_REQUIRED_METRICS and u < 0.50 and not _has_valid_external_attestation(entry):

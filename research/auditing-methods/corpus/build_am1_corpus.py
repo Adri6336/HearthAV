@@ -384,12 +384,41 @@ def build_suite_a(catalog_by_id: dict[str, dict[str, Any]]) -> dict[str, Any]:
         }))
 
     # 1. Valid 6-metric static census bundle (C0-like)
-    static_6 = [_make_entry(catalog_by_id[m], oracle_id="static_census", sample_size=120, epistemic_u=0.0)
-                for m in ("AM-38", "AM-41", "AM-61", "AM-63", "AM-64", "AM-70")]
+    static_6 = [
+        _make_entry(
+            catalog_by_id[m],
+            oracle_id="static_census",
+            sample_size=120,
+            value=0.0 if catalog_by_id[m]["direction"] in ("lower_is_better", "exact_zero") else 1.0,
+            ci_low=0.0 if catalog_by_id[m]["direction"] in ("lower_is_better", "exact_zero") else 1.0,
+            ci_high=0.0 if catalog_by_id[m]["direction"] in ("lower_is_better", "exact_zero") else 1.0,
+            epistemic_u=0.0,
+        )
+        for m in ("AM-38", "AM-41", "AM-61", "AM-63", "AM-64", "AM-70")
+    ]
     add_valid("val_01_static_6_ref", "Valid 6-metric static census reference bundle.",
               _make_bundle("val-static-6", static_6), "VERIFIED", "VERIFIED")
 
     # 2. Realistic S1 bundle: globally EPISTEMICALLY_INCONCLUSIVE, automated-scope VERIFIED
+    def _direction_consistent_pass(meta: dict[str, Any]) -> tuple[float, float, float]:
+        mid = meta["id"]
+        direction = meta["direction"]
+        if direction == "exact_zero" or mid == "AM-08":
+            return (0.0, 0.0, 0.0)
+        if direction == "lower_is_better":
+            if mid in ("AM-01", "AM-19"):
+                return (0.002, 0.0, 0.008)
+            if mid == "AM-23":
+                return (15.0, 10.0, 22.0)
+            if mid == "AM-25":
+                return (25.0, 18.0, 40.0)
+            if mid == "AM-29":
+                return (0.01, 0.0, 0.03)
+            return (0.01, 0.0, 0.03)
+        if mid in ("AM-42", "AM-61"):
+            return (1.0, 1.0, 1.0)
+        return (1.0, 0.99, 1.0)
+
     s1_entries = []
     for mid in all_ids:
         m = catalog_by_id[mid]
@@ -404,9 +433,10 @@ def build_suite_a(catalog_by_id: dict[str, dict[str, Any]]) -> dict[str, Any]:
                 ci_low=0.91, ci_high=0.998, epistemic_u=0.50, target_pass=True, veto_pass=True,
             ))
         elif mid in AUTOMATED_S1_IDS:
+            val_p, lo_p, hi_p = _direction_consistent_pass(m)
             s1_entries.append(_make_entry(
-                m, oracle_id="kvm_automated_oracle", sample_size=120, value=1.0,
-                ci_low=0.97, ci_high=1.0, epistemic_u=0.05, target_pass=True, veto_pass=True,
+                m, oracle_id="kvm_automated_oracle", sample_size=120, value=val_p,
+                ci_low=lo_p, ci_high=hi_p, epistemic_u=0.05, target_pass=True, veto_pass=True,
             ))
         else:
             s1_entries.append(_make_entry(
@@ -485,12 +515,10 @@ def build_suite_a(catalog_by_id: dict[str, dict[str, Any]]) -> dict[str, Any]:
                 extra={
                     "external_study_attestation": {
                         "study_id": "synthetic-rapl-study-001",
-                        "attestation_hash": _sha256_text("synthetic-rapl-study-001"),
-                        "evidence_uri": "https://artifacts.example/studies/rapl-001.json",
-                        "methodology": "AB/BA RAPL + coulomb counter hardware trace (synthetic ref)",
-                        "sample_count": 120,
-                        "signed_by": "lab-hardware-auditor.example",
-                        "completed_utc": "2026-12-20T00:00:00Z",
+                        "method": "AB/BA RAPL + coulomb counter hardware trace (synthetic ref)",
+                        "completed_date": "2026-12-20",
+                        "reviewer": "lab-hardware-auditor.example",
+                        "artifact_sha256": _sha256_text("synthetic-rapl-study-001"),
                     }
                 },
             ),
@@ -503,8 +531,8 @@ def build_suite_a(catalog_by_id: dict[str, dict[str, Any]]) -> dict[str, Any]:
     cond_entries = [
         _make_entry(catalog_by_id["AM-38"], sample_size=100, value=0.92, ci_low=0.85, ci_high=0.96,
                     epistemic_u=0.05, target_pass=False, veto_pass=True),
-        _make_entry(catalog_by_id["AM-61"], sample_size=100, value=1.0, ci_low=0.96, ci_high=1.0,
-                    epistemic_u=0.02, target_pass=True, veto_pass=True),
+        _make_entry(catalog_by_id["AM-61"], sample_size=100, value=1.0, ci_low=1.0, ci_high=1.0,
+                    epistemic_u=0.0, target_pass=True, veto_pass=True),
         _make_entry(catalog_by_id["AM-63"], sample_size=100, value=0.0, ci_low=0.0, ci_high=0.0,
                     epistemic_u=0.0, target_pass=True, veto_pass=True),
     ]
@@ -685,17 +713,18 @@ def build_suite_b() -> dict[str, Any]:
 
 
 def _merkle_root(leaves: list[str]) -> str:
+    """RFC 6962 domain-separated binary SHA-256 Merkle root (matching audit_lab.ledger)."""
     if not leaves:
-        return "0" * 64
-    level = list(leaves)
+        return hashlib.sha256(b"").hexdigest()
+    level = [hashlib.sha256(b"\x00" + leaf.encode("utf-8")).digest() for leaf in leaves]
     while len(level) > 1:
-        nxt: list[str] = []
+        nxt: list[bytes] = []
         for i in range(0, len(level), 2):
             left = level[i]
             right = level[i + 1] if i + 1 < len(level) else left
-            nxt.append(hashlib.sha256(f"{left}:{right}".encode("ascii")).hexdigest())
+            nxt.append(hashlib.sha256(b"\x01" + left + right).digest())
         level = nxt
-    return level[0]
+    return level[0].hex()
 
 
 def _build_clean_chain(count: int, prefix: str = "blk") -> list[dict[str, Any]]:

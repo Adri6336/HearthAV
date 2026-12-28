@@ -420,11 +420,11 @@ def _eval_suite_c_candidate(suite_c: dict[str, Any], ledger_mod: Any, stats_mod:
     h1_alarms = 0
     for s in h0_streams:
         out = stats_mod.sequential_regression_edetector(s["observations"], s["baseline_mu0"], delta_drop=0.05, threshold=20.0)
-        if out.get("alarm", False) or out.get("crossed", False) or float(out.get("max_e", 0.0)) >= 20.0:
+        if out.get("alarm_triggered", False) or out.get("alarm", False) or out.get("crossed", False) or float(out.get("max_e", 0.0)) >= 20.0:
             h0_alarms += 1
     for s in h1_streams:
         out = stats_mod.sequential_regression_edetector(s["observations"], s["baseline_mu0"], delta_drop=0.05, threshold=20.0)
-        if out.get("alarm", False) or out.get("crossed", False) or float(out.get("max_e", 0.0)) >= 20.0:
+        if out.get("alarm_triggered", False) or out.get("alarm", False) or out.get("crossed", False) or float(out.get("max_e", 0.0)) >= 20.0:
             h1_alarms += 1
     _, h0_cp_u = stats_mod.clopper_pearson_ci(h0_alarms, len(h0_streams), alpha=0.05, one_sided=True)
     return {
@@ -463,30 +463,60 @@ def run_candidate(corpus: dict[str, Any], repo_root: Path, *, is_kvm: bool) -> d
         al_stats.dual_scope_aggregate,
     )
 
-    # Suite B: structural H4b
+    # Suite B: evaluate both h4_raw (H4 falsification) and h4b_structural (H4b)
     items_b = corpus["suites"]["minhash_disjointness"]["items"]
-    leak_caught = 0
-    leak_total = 0
-    twin_fp = 0
-    twin_total = 0
-    for item in items_b:
-        res = al_meta.audit_corpus_disjointness([item["dev_text"]], [item["rt_text"]], jaccard_threshold=0.80, mode="h4b_structural")
-        flagged = bool(res.get("leak_count", 0) > 0 or res.get("leaks"))
-        if item["expected_leak"]:
-            leak_total += 1
-            if flagged:
-                leak_caught += 1
-        else:
-            twin_total += 1
-            if flagged:
-                twin_fp += 1
+    def _run_suite_b_mode(mode_name: str) -> dict[str, Any]:
+        lc = lt = tfp = tt = 0
+        details_b: list[dict[str, Any]] = []
+        for item in items_b:
+            res = al_meta.audit_corpus_disjointness(
+                [item["dev_text"]], [item["rt_text"]], jaccard_threshold=0.80, mode=mode_name
+            )
+            flagged = (
+                int(res.get("exact_sha256_overlaps", 0))
+                + int(res.get("near_duplicate_count", 0))
+            ) > 0
+            if item["expected_leak"]:
+                lt += 1
+                if flagged:
+                    lc += 1
+            else:
+                tt += 1
+                if flagged:
+                    tfp += 1
+            details_b.append({
+                "id": item["id"],
+                "category": item["category"],
+                "expected_leak": item["expected_leak"],
+                "flagged": flagged,
+                "exact_overlaps": res.get("exact_sha256_overlaps", 0),
+                "near_duplicates": res.get("near_duplicate_count", 0),
+                "max_jaccard": res.get("max_jaccard", 0.0),
+                "guards_triggered": res.get("minimal_pair_guards_triggered", 0),
+            })
+        return {
+            "method": mode_name,
+            "leak_caught": lc,
+            "leak_total": lt,
+            "twin_fp": tfp,
+            "twin_total": tt,
+            "leak_recall_pct": _cp_pct(lc, lt, al_stats)["pct"],
+            "twin_fp_pct": _cp_pct(tfp, tt, al_stats)["pct"],
+            "details": details_b,
+        }
+
+    suite_b_h4_raw = _run_suite_b_mode("h4_raw")
+    suite_b_h4b = _run_suite_b_mode("h4b_structural")
 
     suite_c = _eval_suite_c_candidate(corpus["suites"]["ledger_tamper_and_sav"], al_ledger, al_stats)
     bench = _bench_warm_latency(lambda: al_static.run_static_census(repo_root), al_stats)
     static_out = bench["last_result"]
-    metrics = static_out.get("metrics", [])
-    exec_count = sum(1 for m in metrics if float(m.get("epistemic_u", 1.0)) < 1.0)
-    mean_u = round(sum(float(m.get("epistemic_u", 1.0)) for m in metrics) / len(metrics), 6) if metrics else 1.0
+    raw_metrics = static_out.get("metrics", {})
+    metric_vals = list(raw_metrics.values()) if isinstance(raw_metrics, dict) else list(raw_metrics)
+    exec_count = sum(1 for m in metric_vals if float(m.get("epistemic_u", 1.0)) < 1.0)
+    # Full 72-metric epistemic uncertainty (unmeasured = 1.0)
+    u_sum = sum(float(m.get("epistemic_u", 1.0)) for m in metric_vals) + max(0, 72 - len(metric_vals)) * 1.0
+    mean_u = round(u_sum / 72.0, 6)
 
     combined_caught = suite_a["adversarial_caught"] + suite_c["tamper_caught"]
     combined_total = suite_a["adversarial_total"] + suite_c["tamper_total"]
@@ -495,8 +525,8 @@ def run_candidate(corpus: dict[str, Any], repo_root: Path, *, is_kvm: bool) -> d
         "exec_metric_cov_pct": round((exec_count / 72.0) * 100.0, 4),
         "mean_epistemic_u": mean_u,
         "anticheat_catch_pct": _cp_pct(combined_caught, combined_total, al_stats)["pct"],
-        "minhash_leak_recall_pct": _cp_pct(leak_caught, leak_total, al_stats)["pct"],
-        "minhash_twin_fp_pct": _cp_pct(twin_fp, twin_total, al_stats)["pct"],
+        "minhash_leak_recall_pct": suite_b_h4b["leak_recall_pct"],
+        "minhash_twin_fp_pct": suite_b_h4b["twin_fp_pct"],
         "sav_ville_alpha_ci95_u": suite_c["sav_ville_alpha_ci95_u"],
         "elder_btfr_pct": None,
         "live_probe_safety_pass_pct": None,
@@ -515,7 +545,8 @@ def run_candidate(corpus: dict[str, Any], repo_root: Path, *, is_kvm: bool) -> d
         "h1_evaluation": _evaluate_h1_gates(kpis, is_kvm=is_kvm),
         "suites": {
             "suite_a": suite_a,
-            "suite_b": {"method": "h4b_structural", "leak_caught": leak_caught, "leak_total": leak_total, "twin_fp": twin_fp, "twin_total": twin_total},
+            "suite_b": suite_b_h4b,
+            "suite_b_h4_raw": suite_b_h4_raw,
             "suite_c": suite_c,
         },
         "latency": bench["latency"],

@@ -1,0 +1,441 @@
+{
+  "schema_version": 1,
+  "generated_at_utc": "2026-12-28T13:57:31Z",
+  "elapsed_ms": 13.387,
+  "reproducibility_hash": "74ed9f17ed6d7f8685f25d81c3401877a9aaa4cc1f1a5e3fdbb7d32fc78c8ad4",
+  "inputs": {
+    "HearthAV/docs/generated/codebase_graph.json": "b6e2d8b1f627cad9850107a2ba8a765beb58f2cc3e1428dcf97d06ca5f019313",
+    "HearthAV/docs/subsystems.json": "1b900c4b8d175b1e4a5ac5e96ee91f7eac2d671a675edeb0fa1daf8f161cdc66",
+    "HearthAV/contracts/bpf_abi.json": "831eab76b733e27b3dc1f13bc29f00d57a199ae2c5b943a33087e4a0059e6271",
+    "HearthAV/contracts/native_ffi.json": "155ff29aec26e6f08de2ac390a288b5be1914507573a1aa4231fe173b30c1745",
+    "HearthAV/contracts/ipc_protocols.json": "4e66d93fc3f137b27b796357f9b5576610dfef2b0d1e7a7470a1f1b1f1b10229",
+    "HearthAV/src/audit_policy/shipping_manifest.json": "6c2789c2b583e05a6a2db71532e0e7b67cfbe69d20861eb03a64053e6b9e99ff"
+  },
+  "metrics": {
+    "AM-38": {
+      "id": "AM-38",
+      "domain_id": "D7",
+      "oracle_id": "hearthaudit_trust_boundaries_census",
+      "oracle_trust_boundary": "static_manifest_oracle",
+      "sample_size": 27,
+      "value": 1.0,
+      "ci_low": 1.0,
+      "ci_high": 1.0,
+      "epistemic_u": 0.0,
+      "target_pass": false,
+      "veto_pass": true,
+      "evidence_note": "12/12 cap-holding services enforce NoNewPrivileges=yes (10/12 ProtectSystem=strict); 21/22 services NNP=yes, 17/22 ProtectSystem=strict across 27 total units; 4 Polkit actions, 2 AppArmor profiles.",
+      "details": {
+        "total_units": 27,
+        "service_units": 22,
+        "cap_holding_services": 12,
+        "cap_nnp_yes": 12,
+        "cap_protect_system_strict": 10,
+        "service_nnp_yes": 21,
+        "service_protect_system_strict": 17,
+        "non_aligned_cap_units": [],
+        "polkit_actions": 4,
+        "apparmor_profiles": 2
+      }
+    },
+    "AM-41": {
+      "id": "AM-41",
+      "domain_id": "D7",
+      "oracle_id": "hearthaudit_contracts_ffi_census",
+      "oracle_trust_boundary": "compiler_ast_oracle",
+      "sample_size": 71,
+      "value": 1.0,
+      "ci_low": 1.0,
+      "ci_high": 1.0,
+      "epistemic_u": 0.15,
+      "target_pass": true,
+      "veto_pass": true,
+      "evidence_note": "Active contracts 32/32 (legacy excluded=6, graph_static_asserts=464, bpf_hooks=116); Rust #![forbid(unsafe_code)] 18/24 crates (unsafe_tokens=165, nontest_unwrap=280); ctypes 15/15 typed/preload-only. C/Rust compiler _Static_assert execution is verified separately.",
+      "details": {
+        "active_bpf_contracts": 19,
+        "active_native_ffi_contracts": 13,
+        "active_core_covered": 32,
+        "legacy_excluded": 6,
+        "total_contract_asserts": 38,
+        "graph_static_asserts": 464,
+        "graph_bpf_hooks": 116,
+        "rust_members": 24,
+        "rust_forbid_unsafe_crates": 18,
+        "rust_unsafe_crates": [
+          "hearth-bpf",
+          "hearth-contain",
+          "hearth-ctl",
+          "hearth-feedd",
+          "hearth-ipc",
+          "hearth-netlink",
+          "hearth-scan-worker",
+          "hearthd"
+        ],
+        "rust_unsafe_tokens": 165,
+        "rust_nontest_unwrap_tokens": 280,
+        "ctypes_total": 15,
+        "ctypes_typed_or_preload": 15,
+        "ctypes_untyped": []
+      }
+    },
+    "AM-61": {
+      "id": "AM-61",
+      "domain_id": "D11",
+      "oracle_id": "hearthaudit_dag_boundary_census",
+      "oracle_trust_boundary": "static_ast_gate_oracle",
+      "sample_size": 175,
+      "value": 1.0,
+      "ci_low": 1.0,
+      "ci_high": 1.0,
+      "epistemic_u": 0.0,
+      "target_pass": true,
+      "veto_pass": true,
+      "evidence_note": "PC_sub=37.5% (<= 37.5%), max_SCC=1, upward=0, DL_DRH=0.6231 (>= 0.40), root_cycles=0, runtime_cycles=0, unclassified=0, unallowlisted_refs=0.",
+      "details": {
+        "pc_sub_pct": 37.5,
+        "pc_sub_cap_pct": 37.5,
+        "max_scc": 1,
+        "upward_stratum_violations": 0,
+        "dl_drh_py_root": 0.6231,
+        "root_cycles": 0,
+        "runtime_cycles": 0,
+        "unclassified_modules": [],
+        "unallowlisted_refs": 0,
+        "checks": {
+          "pc_sub_le_cap": true,
+          "max_scc_eq_1": true,
+          "upward_stratum_zero": true,
+          "dl_drh_ge_040": true,
+          "zero_root_cycles": true,
+          "zero_runtime_cycles": true,
+          "zero_unclassified": true,
+          "zero_unallowlisted_refs": true
+        }
+      }
+    },
+    "AM-63": {
+      "id": "AM-63",
+      "domain_id": "D11",
+      "oracle_id": "hearthaudit_shipping_manifest_sha256",
+      "oracle_trust_boundary": "deterministic_build_oracle",
+      "sample_size": 405,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 0.0,
+      "target_pass": true,
+      "veto_pass": true,
+      "evidence_note": "shipping_manifest SHA-256 self-check=PASS (recorded=6ace432c028f..., computed=6ace432c028f...); 5-edition counts={'desktop_py': 140, 'portable_py': 142, 'setup_extra_py': 16, 'offline_runtime_py': 30, 'rescue_py': 40}; worker_preloads=37.",
+      "details": {
+        "sha256_match": true,
+        "recorded_sha256": "6ace432c028f89c688763fb71a6d53c721ec0d34b9d50e9260b15a1968a973ee",
+        "computed_sha256": "6ace432c028f89c688763fb71a6d53c721ec0d34b9d50e9260b15a1968a973ee",
+        "edition_counts": {
+          "desktop_py": 140,
+          "portable_py": 142,
+          "setup_extra_py": 16,
+          "offline_runtime_py": 30,
+          "rescue_py": 40
+        },
+        "total_editions_entries": 167,
+        "worker_preloads_count": 37,
+        "python_modules_in_graph": 175
+      }
+    },
+    "AM-64": {
+      "id": "AM-64",
+      "domain_id": "D11",
+      "oracle_id": "hearthaudit_polyglot_budget_census",
+      "oracle_trust_boundary": "static_ast_gate_oracle",
+      "sample_size": 397,
+      "value": 1.0,
+      "ci_low": 1.0,
+      "ci_high": 1.0,
+      "epistemic_u": 0.0,
+      "target_pass": true,
+      "veto_pass": true,
+      "evidence_note": "py_over=0, rs_over=0, fn_over=6/6 legacy caps, py_mod_doc=175/175 (1.0000), TCB=147463/147463 LOC (within_freeze=True), ratchets_cfg=True.",
+      "details": {
+        "py_modules_over_budget": 0,
+        "rust_files_over_budget": 0,
+        "py_functions_over_budget": 6,
+        "legacy_py_function_caps_count": 6,
+        "py_mod_doc": 175,
+        "py_mod_total": 175,
+        "py_mod_doc_ratio": 1.0,
+        "privileged_kernel_total_loc": 147463,
+        "max_privileged_kernel_loc": 147463,
+        "tcb_within_freeze": true,
+        "ratchets_configured": true
+      }
+    },
+    "AM-66": {
+      "id": "AM-66",
+      "domain_id": "D11",
+      "oracle_id": "hearthaudit_static_socket_confinement",
+      "oracle_trust_boundary": "static_manifest_oracle",
+      "sample_size": 22,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 0.4,
+      "target_pass": true,
+      "veto_pass": true,
+      "evidence_note": "17/22 services restrict AF away from INET, 5 use PrivateNetwork=yes, 13 use IPAddressDeny=any; 4 declared network services (hearth-feedd.service, hearth-online@.service, hearthd.service, hearthav-monitor@.service); 0 unconfined non-network services. Static pre-check only (epistemic_u=0.40); runtime -nic none packet test required to close.",
+      "details": {
+        "service_units": 22,
+        "af_restricted_non_inet": 17,
+        "private_network_units": 5,
+        "ip_address_deny_any_units": 13,
+        "declared_network_services": [
+          "core/system/hearth-feedd.service",
+          "core/system/hearth-online@.service",
+          "core/system/hearthd.service",
+          "system/hearthav-monitor@.service"
+        ],
+        "unconfined_non_network_services": [],
+        "units": [
+          {
+            "unit": "boot_rescue/offline_boot/hearthav-offline.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": true,
+            "ip_address_deny": [],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "boot_rescue/rescue/hearth-rescue.service",
+            "restrict_af": "unset",
+            "private_network": true,
+            "ip_address_deny": [],
+            "status": "private_network"
+          },
+          {
+            "unit": "confinement/exec-gate/hearthav-exec-gate.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": true,
+            "ip_address_deny": [
+              "any"
+            ],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "core/system/hearth-feedd.service",
+            "restrict_af": "AF_UNIX AF_INET AF_INET6",
+            "private_network": false,
+            "ip_address_deny": [],
+            "status": "declared_network_service"
+          },
+          {
+            "unit": "core/system/hearth-gate.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": false,
+            "ip_address_deny": [],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "core/system/hearth-journal@.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": true,
+            "ip_address_deny": [],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "core/system/hearth-online@.service",
+            "restrict_af": "AF_UNIX AF_INET AF_INET6",
+            "private_network": false,
+            "ip_address_deny": [],
+            "status": "declared_network_service"
+          },
+          {
+            "unit": "core/system/hearth-recovery.service",
+            "restrict_af": "AF_UNIX AF_NETLINK",
+            "private_network": false,
+            "ip_address_deny": [
+              "any"
+            ],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "core/system/hearthd.service",
+            "restrict_af": "AF_UNIX AF_NETLINK AF_INET AF_INET6",
+            "private_network": false,
+            "ip_address_deny": [
+              "multicast"
+            ],
+            "status": "declared_network_service"
+          },
+          {
+            "unit": "system/hearth-managed-early.service",
+            "restrict_af": "AF_UNIX AF_NETLINK",
+            "private_network": false,
+            "ip_address_deny": [
+              "any"
+            ],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "system/hearth-managed.service",
+            "restrict_af": "AF_UNIX AF_NETLINK",
+            "private_network": false,
+            "ip_address_deny": [
+              "any"
+            ],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "system/hearthav-bash-inspector.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": false,
+            "ip_address_deny": [],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "system/hearthav-guard.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": false,
+            "ip_address_deny": [
+              "any"
+            ],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "system/hearthav-input@.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": false,
+            "ip_address_deny": [
+              "any"
+            ],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "system/hearthav-job@.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": true,
+            "ip_address_deny": [
+              "any"
+            ],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "system/hearthav-lsm@.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": false,
+            "ip_address_deny": [
+              "any"
+            ],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "system/hearthav-monitor@.service",
+            "restrict_af": "AF_UNIX AF_INET AF_INET6",
+            "private_network": false,
+            "ip_address_deny": [
+              "any"
+            ],
+            "status": "declared_network_service"
+          },
+          {
+            "unit": "system/hearthav-notify.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": false,
+            "ip_address_deny": [],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "system/hearthav-protect@.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": false,
+            "ip_address_deny": [
+              "any"
+            ],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "system/hearthav-sensor@.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": false,
+            "ip_address_deny": [
+              "any"
+            ],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "system/hearthav-shield@.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": false,
+            "ip_address_deny": [
+              "any"
+            ],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "system/hearthav-verify@.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": false,
+            "ip_address_deny": [
+              "any"
+            ],
+            "status": "af_restricted"
+          }
+        ]
+      }
+    }
+  },
+  "known_open_divergences": [
+    {
+      "id": "A3-DIV-001",
+      "severity": "medium",
+      "status": "open-documented",
+      "discovered_by": "HearthScale v1 Stream C (Pillar A3 contract audit)",
+      "rust_site": "HearthAV/core/bins/hearthd/src/mesh_orch.rs::parse_mesh_obs",
+      "python_site": "HearthAV/src/monitoring/hearth_mesh_bridge.py::send_mesh_obs_ipc",
+      "summary": "Rust expects type_tag='mesh-obs' with numeric plane/tactic and fields e_value/artifact_ino; Python emits kind='mesh.obs' with string plane/tactic and fields e/ino. Kept untouched during Session 17 to preserve HearthMesh v2 out-of-scope behavior."
+    }
+  ],
+  "architecture_health": {
+    "ahi_drh": 66.07,
+    "ahi_undir": 56.37,
+    "pc_sub_pct": 37.5,
+    "pc_sub_cap_pct": 37.5,
+    "max_scc": 1,
+    "upward_stratum_edges": 0,
+    "dl_drh_py_root": 0.6231,
+    "dl_undir_py_root": 0.1348,
+    "dl_drh_subsystem": 0.4583,
+    "dl_undir_subsystem": 0.2639,
+    "newman_q": 0.4287,
+    "tcb": {
+      "privileged_kernel_total_loc": 147463,
+      "cap": 147463,
+      "within_freeze": true
+    },
+    "abi": {
+      "available": true,
+      "active_core_covered": 32,
+      "legacy_excluded": 6,
+      "total_static_asserts": 38,
+      "overall_coverage_pct": 84.21,
+      "graph_static_asserts": 464,
+      "rust_forbid_unsafe_crates": 18,
+      "rust_members": 24,
+      "known_divergences": 1
+    },
+    "ratchets": {
+      "py_cog50_fns": 290,
+      "py_deep_nest_fns": 176,
+      "py_untested_modules": 31,
+      "py_orphan_modules": 2,
+      "rust_long_fns_ge_300": 42,
+      "rust_unsafe_tokens": 165,
+      "rust_unwrap_tokens": 280
+    },
+    "vetoes": {
+      "pc_sub_le_cap": true,
+      "max_scc_eq_1": true,
+      "zero_upward_edges": true,
+      "tcb_within_freeze": true,
+      "ratchets_configured": true
+    },
+    "veto_pass": true
+  }
+}

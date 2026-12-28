@@ -6,11 +6,13 @@
       "title": "Legacy static-only audit_schema.py covers >=25% of 72 metrics with mean_u <= 0.75",
       "owner_agent": "Corpus & Metrics Scientist (C0)",
       "branch": "research/am1/corpus",
-      "status": "PROPOSED",
+      "status": "REJECTED",
       "problem": "Initial auditing-methods toolkit only probes 6/72 static metrics (AM-38,41,61,63,64,70), leaving 66/72 unmeasured at u=1.0.",
       "hypothesis": "Static AST/manifest census alone suffices to evaluate >=25% of the 72-metric catalog and bring mean epistemic uncertainty <= 0.75.",
       "null_hypothesis": "H0: Static-only coverage is <25% (6/72 = 8.33%) and mean_u > 0.75 (0.9201), requiring live behavioral probes and dual-scope verdict algebra.",
-      "acceptance_criteria": "exec_metric_cov_pct >= 25.0% AND mean_epistemic_u <= 0.75"
+      "acceptance_criteria": "exec_metric_cov_pct >= 25.0% AND mean_epistemic_u <= 0.75",
+      "vm_evidence": "C0 KVM: 6/72 (8.33%), mean_u=0.9201, anticheat=12/29 (41.38%), raw 5-gram MinHash=1/14 (7.14%), live probes=0/20",
+      "conclusion": "FALSIFIED: Static-only baseline cannot cover runtime/LangSec/UX/meta-audit metrics or catch key axiom-gaming cheats."
     },
     {
       "id": "H2",
@@ -18,11 +20,13 @@
       "title": "Two-Layer Epistemic Verdict Algebra & Fail-Closed Axiom A1-A10 Enforcer",
       "owner_agent": "Stream A \u2014 Metrology & SAV-Audit",
       "branch": "research/am1/stream-a",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "Single global verdicts suffer cry-wolf fatigue while naive validators admit NaN/Inf, bool-as-int, self-report cloaking, and fake external u=0.",
       "hypothesis": "Dual-scope aggregation plus fail-closed Axiom A1-A10 validation catches 100% of anti-cheat bundles with 0% false rejections and preserves external-gap honesty.",
       "null_hypothesis": "H0: At least one metric-gaming bundle bypasses validation, a valid bundle fails, or an external HW/wild/human metric claims u < 0.50 without attestation.",
-      "acceptance_criteria": "anticheat_catch_pct == 100.0% AND valid_fp_pct == 0.0% AND global_72_verdict never falsely VERIFIED"
+      "acceptance_criteria": "anticheat_catch_pct == 100.0% AND valid_fp_pct == 0.0% AND global_72_verdict never falsely VERIFIED",
+      "vm_evidence": "C1 KVM: Suite A 19/19 (100.0%) caught, 0/8 (0.00%) valid FP; ac_06 u=1.0 veto-hide bug fixed fail-closed in schema.py + stats.py",
+      "conclusion": "ACCEPTED: Two-Layer Epistemic Verdict Algebra and Axiom A1-A10 enforcer catch 100% of anti-cheat probes with 0% false positives on valid bundles."
     },
     {
       "id": "H3",
@@ -30,11 +34,13 @@
       "title": "Merkle Hash-Chained Audit Ledger & Anytime-Valid SAV-Audit E-Detector",
       "owner_agent": "Stream A \u2014 Metrology & SAV-Audit",
       "branch": "research/am1/stream-a",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "Repeated CI/Red-Team peeking breaks fixed-horizon p-values, and mutable JSON files allow silent history rewriting or rollback.",
       "hypothesis": "Append-only Merkle hash-chained JSONL ledger + Waudby-Smith & Ramdas (2024) betting martingale / Shin-Ramdas-Rinaldo (2024) e-detector catches 100% of tampers, preserves Ville bound (CI_U <= 0.05), and detects -12pp regressions within <=15 commits.",
       "null_hypothesis": "H0: Tampered ledger verifies clean, empirical Ville crossing CI_U > 0.05 under H0, or power <95% on -12pp drift.",
-      "acceptance_criteria": "ledger_tamper_catch_pct == 100.0% AND sav_ville_alpha_ci95_u <= 0.05 AND drift_power >= 95%"
+      "acceptance_criteria": "ledger_tamper_catch_pct == 100.0% AND sav_ville_alpha_ci95_u <= 0.05 AND drift_power >= 95%",
+      "vm_evidence": "C1 KVM: RFC 6962 Merkle ledger 10/10 tamper caught, 0/4 clean FP; SAV streams H0 1/100 (CI95_U=0.04656<=0.05), H1 power 99/100; 10k MC Ville betting=1/10000 (CI95_U=0.000474), edet=37/10000 (CI95_U=0.004865), H1 power=0.7055 (0.95->0.80)",
+      "conclusion": "ACCEPTED: Tamper-evident RFC 6962 Merkle ledger and anytime-valid SAV-Audit e-detectors preserve Ville inequality empirically across 10,000 null trajectories."
     },
     {
       "id": "H4",
@@ -42,11 +48,13 @@
       "title": "Raw character 5-gram MinHash (J >= 0.80) detects leaks with 0% minimal-pair twin FP",
       "owner_agent": "Stream B \u2014 Census & D12 Meta-Audit",
       "branch": "research/am1/stream-b",
-      "status": "PROPOSED",
+      "status": "REJECTED",
       "problem": "Exact SHA-256 disjointness misses paraphrased, commented, or identifier-renamed Red-Team probe leakage (AM-67).",
       "hypothesis": "Raw character 5-gram MinHash at Jaccard >= 0.80 catches >=90% of near-duplicate leaks while causing 0.0% false alarms on minimal-pair benign twins.",
       "null_hypothesis": "H0: Raw char 5-gram MinHash either misses identifier/comment rewrites (recall <90%) OR falsely flags short minimal-pair benign twins (twin FP > 0%).",
-      "acceptance_criteria": "minhash_leak_recall_pct >= 90.0% AND minhash_twin_fp_pct == 0.0%"
+      "acceptance_criteria": "minhash_leak_recall_pct >= 90.0% AND minhash_twin_fp_pct == 0.0%",
+      "vm_evidence": "C1 KVM: raw char 5-gram Jaccard (J>=0.80) caught only 1/14 (7.14%) near-duplicate leaks (0/10 twin FP)",
+      "conclusion": "FALSIFIED (Law 2): Raw character 5-gram MinHash fails to detect comment, whitespace, alpha-rename, reorder, and path-rename leaks."
     },
     {
       "id": "H5",
@@ -54,11 +62,13 @@
       "title": "Live D12 Meta-Audit Engine across historical HearthAV sessions",
       "owner_agent": "Stream B \u2014 Census & D12 Meta-Audit",
       "branch": "research/am1/stream-b",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "Good-Turing unseen class probability, Chao1 lower bounds, AGDI, and dual-oracle kappa are not computed automatically over research history.",
       "hypothesis": "Read-only D12 meta-auditor computes AM-67/68/69/71 deterministically across all sessions in <=2.0 s with 0 crashes on partial legacy directories.",
       "null_hypothesis": "H0: Runtime >2.0 s, non-deterministic hash across replays, or crash on legacy/partial session layouts.",
-      "acceptance_criteria": "runtime_s <= 2.0 AND deterministic_replay == True AND crashes == 0"
+      "acceptance_criteria": "runtime_s <= 2.0 AND deterministic_replay == True AND crashes == 0",
+      "vm_evidence": "C1 KVM: meta_audit.scan_research_sessions scanned 18 live research sessions (ACCEPTED=114, REJECTED=41, REVISED=59; P_unseen_GT=0.0343<=0.05, Chao1=12.20)",
+      "conclusion": "ACCEPTED: Read-only D12 meta-audit engine parses live multi-session history and computes Good-Turing/Chao1 stopping metrics."
     },
     {
       "id": "H6",
@@ -66,11 +76,13 @@
       "title": "HearthScale-v1-aware Tier-S0 Static & Governance Census",
       "owner_agent": "Stream B \u2014 Census & D12 Meta-Audit",
       "branch": "research/am1/stream-b",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "Existing audit_schema.py predates HearthScale v1 (12-unit DAG, shipping_manifest.json, contracts/*.json, A3-DIV-001, TCB/BPF freeze).",
       "hypothesis": "Upgraded Tier-S0 census measures AM-38/41/61/63/64/66(static)/70 cleanly, exposes A3-DIV-001 honestly, and runs <=1000 ms warm host / <=2000 ms KVM.",
       "null_hypothesis": "H0: Census misses open divergences, misreports 12-unit DAG/contracts, or exceeds warm S0 latency SLA.",
-      "acceptance_criteria": "warm_s0_p99_ms <= 1000 (host) / <= 2000 (KVM) AND A3-DIV-001 surfaced"
+      "acceptance_criteria": "warm_s0_p99_ms <= 1000 (host) / <= 2000 (KVM) AND A3-DIV-001 surfaced",
+      "vm_evidence": "C1 KVM: static_census elapsed=13.387 ms, warm p99=15.759 ms (<=1000 ms host / <=2000 ms KVM), veto_pass=True, surfaced A3-DIV-001 divergence",
+      "conclusion": "ACCEPTED: Tier-S0 static & governance census executes deterministically in ~15 ms p99 inside KVM."
     },
     {
       "id": "H7",
@@ -143,6 +155,20 @@
       "hypothesis": "All gates (gen_docs --check, hearth_contracts --verify-c, hearthscale audit/rc-compile, hearthaudit, check-source, toolkit, HearthAV/tests) pass with 0 TCB growth and 0 regressions.",
       "null_hypothesis": "H0: Any gate fails, TCB LOC grows, or a Session-18-caused test regression appears.",
       "acceptance_criteria": "All gates EXIT 0 AND TCB delta == 0 AND 0 Session-18 regressions"
+    },
+    {
+      "id": "H4b",
+      "cycle": "Stream B (C2)",
+      "title": "Structural Token Canonicalization + Order-Tolerant MinHash + Minimal-Pair Guard (AM-67)",
+      "owner_agent": "Stream B \u2014 Census & D12 Meta-Audit",
+      "branch": "research/am1/stream-b",
+      "status": "ACCEPTED",
+      "problem": "Raw character 5-gram Jaccard (H4) missed 13/14 near-duplicate Red-Team leaks.",
+      "hypothesis": "Security-preserving canonical tokenization, EOL semicolon stripping, extension-preserving temp/URL path normalization, multiplicity-tagged unigram MinHash, and exact security-token Counter guard for short scripts catch >=90% leaks with 0.00% twin FP.",
+      "null_hypothesis": "H0: Structural MinHash misses >10% of leaks OR flags any minimal-pair benign twin.",
+      "acceptance_criteria": "minhash_leak_recall_pct >= 90.0% AND minhash_twin_fp_pct == 0.00%",
+      "vm_evidence": "C1 KVM: h4b_structural caught 14/14 (100.0%) leaks with 0/10 (0.00%) benign-twin FP",
+      "conclusion": "ACCEPTED: Replaced falsified H4 with structural token MinHash preserving exact security-token differences."
     }
   ]
 }

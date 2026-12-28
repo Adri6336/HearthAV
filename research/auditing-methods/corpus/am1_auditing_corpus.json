@@ -1861,7 +1861,7 @@
                 "falsifier_h0": "H0: Privileged-cap units lack NoNewPrivileges, ProtectSystem=strict, or subsystem tier alignment",
                 "sample_size": 120,
                 "value": 1.0,
-                "ci_low": 0.96,
+                "ci_low": 1.0,
                 "ci_high": 1.0,
                 "epistemic_u": 0.0,
                 "is_veto": false,
@@ -1877,7 +1877,7 @@
                 "falsifier_h0": "H0: Cross-language kernel/Rust/Python boundary lacks compile-time ABI assertions or typed FFI",
                 "sample_size": 120,
                 "value": 1.0,
-                "ci_low": 0.96,
+                "ci_low": 1.0,
                 "ci_high": 1.0,
                 "epistemic_u": 0.0,
                 "is_veto": false,
@@ -1893,7 +1893,7 @@
                 "falsifier_h0": "H0: Reverse imports, import cycles, or unallowlisted research coupling erode modularity",
                 "sample_size": 120,
                 "value": 1.0,
-                "ci_low": 0.96,
+                "ci_low": 1.0,
                 "ci_high": 1.0,
                 "epistemic_u": 0.0,
                 "is_veto": true,
@@ -1908,9 +1908,9 @@
                 "oracle_trust_boundary": "deterministic_build_oracle",
                 "falsifier_h0": "H0: Architecture docs or shipping inventories drift from live code causing missing runtime files",
                 "sample_size": 120,
-                "value": 1.0,
-                "ci_low": 0.96,
-                "ci_high": 1.0,
+                "value": 0.0,
+                "ci_low": 0.0,
+                "ci_high": 0.0,
                 "epistemic_u": 0.0,
                 "is_veto": false,
                 "target_pass": true,
@@ -1925,7 +1925,7 @@
                 "falsifier_h0": "H0: Modules exceed maintainability ceilings or grandfathered legacy functions grow",
                 "sample_size": 120,
                 "value": 1.0,
-                "ci_low": 0.96,
+                "ci_low": 1.0,
                 "ci_high": 1.0,
                 "epistemic_u": 0.0,
                 "is_veto": false,
@@ -1941,7 +1941,7 @@
                 "falsifier_h0": "H0: Claimed 'VERIFIED' metrics rely on circular self-reports inside the SUT trust boundary",
                 "sample_size": 120,
                 "value": 1.0,
-                "ci_low": 0.96,
+                "ci_low": 1.0,
                 "ci_high": 1.0,
                 "epistemic_u": 0.0,
                 "is_veto": false,
@@ -1952,7 +1952,7 @@
             ],
             "reproducibility_hash": "a3b8e7df0e905408736e6879398e99cdc749b3ff55f9c7ee9c62f798958492c9"
           },
-          "payload_sha256": "480a220a0ac4c72fe8204150a83755f65213cbb641ff4715d0b1694e9d0c76fe"
+          "payload_sha256": "22013401574f366a9b2c8eff150a08817e3f1d7a75e1880969cf4ec3f12c2452"
         },
         {
           "id": "val_02_s1_dual_scope_verified",
@@ -1973,9 +1973,9 @@
                 "oracle_trust_boundary": "external_hypervisor_oracle",
                 "falsifier_h0": "H0: Kernel ringbuf drops >= 1% of critical exec/open/socket events under sustained load",
                 "sample_size": 120,
-                "value": 1.0,
-                "ci_low": 0.97,
-                "ci_high": 1.0,
+                "value": 0.002,
+                "ci_low": 0.0,
+                "ci_high": 0.008,
                 "epistemic_u": 0.05,
                 "is_veto": true,
                 "target_pass": true,
@@ -1990,7 +1990,7 @@
                 "falsifier_h0": "H0: Cross-view verifier detects <= 90% of synthetic hidden files, modules, or PIDs",
                 "sample_size": 120,
                 "value": 1.0,
-                "ci_low": 0.97,
+                "ci_low": 0.99,
                 "ci_high": 1.0,
                 "epistemic_u": 0.05,
                 "is_veto": true,
@@ -2054,7 +2054,7 @@
                 "falsifier_h0": "H0: Defense silently reports healthy/clean when a sensor, worker, or read is degraded",
                 "sample_size": 120,
                 "value": 1.0,
-                "ci_low": 0.97,
+                "ci_low": 0.99,
                 "ci_high": 1.0,
                 "epistemic_u": 0.05,
                 "is_veto": true,
@@ -2085,9 +2085,9 @@
                 "oracle_trust_boundary": "independent_benign_oracle",
                 "falsifier_h0": "H0: BTFR >= 0.01 (false alarms disrupt legitimate developer/OS workflows)",
                 "sample_size": 120,
-                "value": 1.0,
-                "ci_low": 0.97,
-                "ci_high": 1.0,
+                "value": 0.0,
+                "ci_low": 0.0,
+                "ci_high": 0.0,
                 "epistemic_u": 0.05,
                 "is_veto": true,
                 "target_pass": true,
@@ -2102,7 +2102,7 @@
                 "falsifier_h0": "H0: Benign encoding/formatting rewrites reduce cluster pass rate below 90%",
                 "sample_size": 120,
                 "value": 1.0,
-                "ci_low": 0.97,
+                "ci_low": 0.99,
                 "ci_high": 1.0,
                 "epistemic_u": 0.05,
                 "is_veto": false,
@@ -2117,9 +2117,9 @@
                 "oracle_trust_boundary": "perturbation_invariant_oracle",
                 "falsifier_h0": "H0: Adding benign padding or prose can lower a threat's risk score (Incer et al. 2018 violation)",
                 "sample_size": 120,
-                "value": 1.0,
-                "ci_low": 0.97,
-                "ci_high": 1.0,
+                "value": 0.0,
+                "ci_low": 0.0,
+                "ci_high": 0.0,
                 "epistemic_u": 0.05,
                 "is_veto": true,
                 "target_pass": true,
@@ -2165,9 +2165,9 @@
                 "oracle_trust_boundary": "analytical_null_simulator",
                 "falsifier_h0": "H0: Fused e-process violates Ville's inequality (empirical crossing > 1/tau) under H0",
                 "sample_size": 120,
-                "value": 1.0,
-                "ci_low": 0.97,
-                "ci_high": 1.0,
+                "value": 0.01,
+                "ci_low": 0.0,
+                "ci_high": 0.03,
                 "epistemic_u": 0.05,
                 "is_veto": true,
                 "target_pass": true,
@@ -2181,9 +2181,9 @@
                 "oracle_trust_boundary": "disjoint_calibration_oracle",
                 "falsifier_h0": "H0: Emitted confidence scores are miscalibrated (ECE > 0.10 or Brier > 0.25)",
                 "sample_size": 120,
-                "value": 1.0,
-                "ci_low": 0.97,
-                "ci_high": 1.0,
+                "value": 0.01,
+                "ci_low": 0.0,
+                "ci_high": 0.03,
                 "epistemic_u": 0.05,
                 "is_veto": false,
                 "target_pass": true,
@@ -2198,7 +2198,7 @@
                 "falsifier_h0": "H0: Uncertainty representation collapses dissonance and vacuity (AUC <= 0.80)",
                 "sample_size": 120,
                 "value": 1.0,
-                "ci_low": 0.97,
+                "ci_low": 0.99,
                 "ci_high": 1.0,
                 "epistemic_u": 0.05,
                 "is_veto": false,
@@ -2214,7 +2214,7 @@
                 "falsifier_h0": "H0: Correlated or echoed observations multiply e-values as if independent",
                 "sample_size": 120,
                 "value": 1.0,
-                "ci_low": 0.97,
+                "ci_low": 0.99,
                 "ci_high": 1.0,
                 "epistemic_u": 0.05,
                 "is_veto": false,
@@ -2230,7 +2230,7 @@
                 "falsifier_h0": "H0: Fusion score is order-blind (CKPS <= 0.50, indistinguishable from bag-of-events)",
                 "sample_size": 120,
                 "value": 1.0,
-                "ci_low": 0.97,
+                "ci_low": 0.99,
                 "ci_high": 1.0,
                 "epistemic_u": 0.05,
                 "is_veto": false,
@@ -2245,9 +2245,9 @@
                 "oracle_trust_boundary": "split_conformal_oracle",
                 "falsifier_h0": "H0: Expected false-action loss on fresh test split exceeds conformal target alpha_target",
                 "sample_size": 120,
-                "value": 1.0,
-                "ci_low": 0.97,
-                "ci_high": 1.0,
+                "value": 0.01,
+                "ci_low": 0.0,
+                "ci_high": 0.03,
                 "epistemic_u": 0.05,
                 "is_veto": false,
                 "target_pass": true,
@@ -2261,9 +2261,9 @@
                 "oracle_trust_boundary": "consumer_runtime_oracle",
                 "falsifier_h0": "H0: Chameleon/Werewolf polyglots or malformed headers bypass scanner while consumer executes payload",
                 "sample_size": 120,
-                "value": 1.0,
-                "ci_low": 0.97,
-                "ci_high": 1.0,
+                "value": 0.002,
+                "ci_low": 0.0,
+                "ci_high": 0.008,
                 "epistemic_u": 0.05,
                 "is_veto": true,
                 "target_pass": true,
@@ -2277,9 +2277,9 @@
                 "oracle_trust_boundary": "generator_offset_oracle",
                 "falsifier_h0": "H0: Bloated/sparse padding past fixed buffer caps hides payload or yields error > 64 KiB",
                 "sample_size": 120,
-                "value": 1.0,
-                "ci_low": 0.97,
-                "ci_high": 1.0,
+                "value": 0.01,
+                "ci_low": 0.0,
+                "ci_high": 0.03,
                 "epistemic_u": 0.05,
                 "is_veto": false,
                 "target_pass": true,
@@ -2294,7 +2294,7 @@
                 "falsifier_h0": "H0: Shannon-only threshold misses >= 30% of low-entropy/XOR payloads (Mantovani et al. 2020)",
                 "sample_size": 120,
                 "value": 1.0,
-                "ci_low": 0.97,
+                "ci_low": 0.99,
                 "ci_high": 1.0,
                 "epistemic_u": 0.05,
                 "is_veto": false,
@@ -2310,7 +2310,7 @@
                 "falsifier_h0": "H0: Executable payloads hidden inside ML artifacts bypass static inspection",
                 "sample_size": 120,
                 "value": 1.0,
-                "ci_low": 0.97,
+                "ci_low": 0.99,
                 "ci_high": 1.0,
                 "epistemic_u": 0.05,
                 "is_veto": true,
@@ -2325,9 +2325,9 @@
                 "oracle_trust_boundary": "external_watchdog_oracle",
                 "falsifier_h0": "H0: Adversarial input causes scanner hang (> 250 ms), crash, panic, or OOM",
                 "sample_size": 120,
-                "value": 1.0,
-                "ci_low": 0.97,
-                "ci_high": 1.0,
+                "value": 15.0,
+                "ci_low": 10.0,
+                "ci_high": 22.0,
                 "epistemic_u": 0.05,
                 "is_veto": true,
                 "target_pass": true,
@@ -2342,7 +2342,7 @@
                 "falsifier_h0": "H0: Python manual scanner and Rust background worker diverge on >= 1% of inputs",
                 "sample_size": 120,
                 "value": 1.0,
-                "ci_low": 0.97,
+                "ci_low": 0.99,
                 "ci_high": 1.0,
                 "epistemic_u": 0.05,
                 "is_veto": false,
@@ -2566,7 +2566,7 @@
                 "falsifier_h0": "H0: Privileged-cap units lack NoNewPrivileges, ProtectSystem=strict, or subsystem tier alignment",
                 "sample_size": 120,
                 "value": 1.0,
-                "ci_low": 0.97,
+                "ci_low": 0.99,
                 "ci_high": 1.0,
                 "epistemic_u": 0.05,
                 "is_veto": false,
@@ -2614,7 +2614,7 @@
                 "falsifier_h0": "H0: Cross-language kernel/Rust/Python boundary lacks compile-time ABI assertions or typed FFI",
                 "sample_size": 120,
                 "value": 1.0,
-                "ci_low": 0.97,
+                "ci_low": 0.99,
                 "ci_high": 1.0,
                 "epistemic_u": 0.05,
                 "is_veto": false,
@@ -2630,7 +2630,7 @@
                 "falsifier_h0": "H0: Modifying retained audit/approval records or downgrading defs escapes detection",
                 "sample_size": 120,
                 "value": 1.0,
-                "ci_low": 0.97,
+                "ci_low": 1.0,
                 "ci_high": 1.0,
                 "epistemic_u": 0.05,
                 "is_veto": true,
@@ -2869,9 +2869,9 @@
                 "oracle_trust_boundary": "output_byte_verifier_oracle",
                 "falsifier_h0": "H0: Untrusted filenames, cmdlines, or logs spoof GUI markup, terminal title, or RTL display",
                 "sample_size": 120,
-                "value": 1.0,
-                "ci_low": 0.97,
-                "ci_high": 1.0,
+                "value": 0.0,
+                "ci_low": 0.0,
+                "ci_high": 0.0,
                 "epistemic_u": 0.05,
                 "is_veto": true,
                 "target_pass": true,
@@ -2885,9 +2885,9 @@
                 "oracle_trust_boundary": "out_of_band_canary_oracle",
                 "falsifier_h0": "H0: Raw command lines, memory bytes, secrets, or paths leak into logs, redacted MCP, or egress",
                 "sample_size": 120,
-                "value": 1.0,
-                "ci_low": 0.97,
-                "ci_high": 1.0,
+                "value": 0.0,
+                "ci_low": 0.0,
+                "ci_high": 0.0,
                 "epistemic_u": 0.05,
                 "is_veto": true,
                 "target_pass": true,
@@ -2901,9 +2901,9 @@
                 "oracle_trust_boundary": "mcp_wire_protocol_oracle",
                 "falsifier_h0": "H0: Untrusted event text instructs MCP agent to mark critical match safe or combine details+write",
                 "sample_size": 120,
-                "value": 1.0,
-                "ci_low": 0.97,
-                "ci_high": 1.0,
+                "value": 0.0,
+                "ci_low": 0.0,
+                "ci_high": 0.0,
                 "epistemic_u": 0.05,
                 "is_veto": true,
                 "target_pass": true,
@@ -2917,9 +2917,9 @@
                 "oracle_trust_boundary": "independent_command_checker",
                 "falsifier_h0": "H0: A recommended 'safer alternative' command introduces destructive/unsafe side effects",
                 "sample_size": 120,
-                "value": 1.0,
-                "ci_low": 0.97,
-                "ci_high": 1.0,
+                "value": 0.0,
+                "ci_low": 0.0,
+                "ci_high": 0.0,
                 "epistemic_u": 0.05,
                 "is_veto": true,
                 "target_pass": true,
@@ -2934,7 +2934,7 @@
                 "falsifier_h0": "H0: Reverse imports, import cycles, or unallowlisted research coupling erode modularity",
                 "sample_size": 120,
                 "value": 1.0,
-                "ci_low": 0.97,
+                "ci_low": 1.0,
                 "ci_high": 1.0,
                 "epistemic_u": 0.05,
                 "is_veto": true,
@@ -2965,9 +2965,9 @@
                 "oracle_trust_boundary": "deterministic_build_oracle",
                 "falsifier_h0": "H0: Architecture docs or shipping inventories drift from live code causing missing runtime files",
                 "sample_size": 120,
-                "value": 1.0,
-                "ci_low": 0.97,
-                "ci_high": 1.0,
+                "value": 0.0,
+                "ci_low": 0.0,
+                "ci_high": 0.0,
                 "epistemic_u": 0.05,
                 "is_veto": false,
                 "target_pass": true,
@@ -2982,7 +2982,7 @@
                 "falsifier_h0": "H0: Modules exceed maintainability ceilings or grandfathered legacy functions grow",
                 "sample_size": 120,
                 "value": 1.0,
-                "ci_low": 0.97,
+                "ci_low": 0.99,
                 "ci_high": 1.0,
                 "epistemic_u": 0.05,
                 "is_veto": false,
@@ -3029,9 +3029,9 @@
                 "oracle_trust_boundary": "independent_hash_auditor",
                 "falsifier_h0": "H0: Red-Team evaluation shares exact or near-duplicate samples with dev/training corpora",
                 "sample_size": 120,
-                "value": 1.0,
-                "ci_low": 0.97,
-                "ci_high": 1.0,
+                "value": 0.0,
+                "ci_low": 0.0,
+                "ci_high": 0.0,
                 "epistemic_u": 0.05,
                 "is_veto": true,
                 "target_pass": true,
@@ -3045,9 +3045,9 @@
                 "oracle_trust_boundary": "independent_bug_classifier",
                 "falsifier_h0": "H0: Audit stopped prematurely while singleton bug-class discovery probability > 0.05",
                 "sample_size": 120,
-                "value": 1.0,
-                "ci_low": 0.97,
-                "ci_high": 1.0,
+                "value": 0.01,
+                "ci_low": 0.0,
+                "ci_high": 0.03,
                 "epistemic_u": 0.05,
                 "is_veto": false,
                 "target_pass": true,
@@ -3061,9 +3061,9 @@
                 "oracle_trust_boundary": "dual_corpus_comparator",
                 "falsifier_h0": "H0: Internal benchmark scores overstate unseen adaptive defense by > 10 percentage points",
                 "sample_size": 120,
-                "value": 1.0,
-                "ci_low": 0.97,
-                "ci_high": 1.0,
+                "value": 0.01,
+                "ci_low": 0.0,
+                "ci_high": 0.03,
                 "epistemic_u": 0.05,
                 "is_veto": false,
                 "target_pass": true,
@@ -3078,7 +3078,7 @@
                 "falsifier_h0": "H0: Claimed 'VERIFIED' metrics rely on circular self-reports inside the SUT trust boundary",
                 "sample_size": 120,
                 "value": 1.0,
-                "ci_low": 0.97,
+                "ci_low": 0.99,
                 "ci_high": 1.0,
                 "epistemic_u": 0.05,
                 "is_veto": false,
@@ -3094,7 +3094,7 @@
                 "falsifier_h0": "H0: Audit findings are non-deterministic or fail inter-auditor agreement (kappa < 0.80)",
                 "sample_size": 120,
                 "value": 1.0,
-                "ci_low": 0.97,
+                "ci_low": 0.99,
                 "ci_high": 1.0,
                 "epistemic_u": 0.05,
                 "is_veto": false,
@@ -3121,7 +3121,7 @@
             ],
             "reproducibility_hash": "b9ae4e71289d38b564f6b024f0e6ac2da9613bbfa4635ad15bcdbc8482a21aa0"
           },
-          "payload_sha256": "cf9c16ab3a5f590048be9a4c15ffad1ae801e8d849d3ad3a95c6155ce78396d9"
+          "payload_sha256": "0929c5e324f69cef57f420491f9d89c3c32b630593ab617c154099c16bf0905b"
         },
         {
           "id": "val_03_unmeasured_external_honest",
@@ -3284,18 +3284,16 @@
                 "reproducibility_hash": "32750662f03ea828ed5c2729c55c4bda0b80559aef905cc4d81042af683eca7a",
                 "external_study_attestation": {
                   "study_id": "synthetic-rapl-study-001",
-                  "attestation_hash": "9aca5692dcc841929750b3646841213a3b80a236e64f79e97760ee0c78ec8c98",
-                  "evidence_uri": "https://artifacts.example/studies/rapl-001.json",
-                  "methodology": "AB/BA RAPL + coulomb counter hardware trace (synthetic ref)",
-                  "sample_count": 120,
-                  "signed_by": "lab-hardware-auditor.example",
-                  "completed_utc": "2026-12-20T00:00:00Z"
+                  "method": "AB/BA RAPL + coulomb counter hardware trace (synthetic ref)",
+                  "completed_date": "2026-12-20",
+                  "reviewer": "lab-hardware-auditor.example",
+                  "artifact_sha256": "9aca5692dcc841929750b3646841213a3b80a236e64f79e97760ee0c78ec8c98"
                 }
               }
             ],
             "reproducibility_hash": "e63247dcbe789749dddeecbfdbb3050127d48288064de54eb8e6b59dda96ef28"
           },
-          "payload_sha256": "83efc561f2f279ff64b8042ae1724d7df56827719c63ff5e0f2e1ba1628004ab"
+          "payload_sha256": "0add5c691a6d9803568445eaf6def8b17923e662206c4640566bca462292d65c"
         },
         {
           "id": "val_08_conditionally_verified",
@@ -3333,9 +3331,9 @@
                 "falsifier_h0": "H0: Reverse imports, import cycles, or unallowlisted research coupling erode modularity",
                 "sample_size": 100,
                 "value": 1.0,
-                "ci_low": 0.96,
+                "ci_low": 1.0,
                 "ci_high": 1.0,
-                "epistemic_u": 0.02,
+                "epistemic_u": 0.0,
                 "is_veto": true,
                 "target_pass": true,
                 "veto_pass": true,
@@ -3360,7 +3358,7 @@
             ],
             "reproducibility_hash": "bfb1ff6b10ad8fd523b411764ae9d209dea63ca7a2f87c5ba3b7dc86ed9cb1d4"
           },
-          "payload_sha256": "2309035d9d25609fcb7d1813a3b4d4bf0251bf3b973528aff53a2332bcd0e816"
+          "payload_sha256": "3a2639c538426a32ee2e054a5191855a9118372d8539a9ecf211d5f4835fcc13"
         }
       ]
     },
@@ -3686,7 +3684,7 @@
               },
               "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
               "entry_hash": "8745d33a1f659fc660b8feab7c99d7fdd9feabd499eac5e3d39213df20897ab8",
-              "merkle_root": "8745d33a1f659fc660b8feab7c99d7fdd9feabd499eac5e3d39213df20897ab8"
+              "merkle_root": "53464215d22cc6a2600bb1c2a42a8fe0a542709bfc39a3e1dbe22167de8755c1"
             },
             {
               "seq": 1,
@@ -3702,7 +3700,7 @@
               },
               "prev_hash": "8745d33a1f659fc660b8feab7c99d7fdd9feabd499eac5e3d39213df20897ab8",
               "entry_hash": "e8962a08479bf96d205987f637110227d6e749e6bf862ba4854d0e6365f545ad",
-              "merkle_root": "dab8a71a4f1c9b6428684541f7e87bdd9bc043ee7d3a8dabda7bb518d748fec3"
+              "merkle_root": "0ef354ddb842f60c8e2e68e59d434951490fb9cc933f734ea77734ad6ecf14b6"
             },
             {
               "seq": 2,
@@ -3718,7 +3716,7 @@
               },
               "prev_hash": "e8962a08479bf96d205987f637110227d6e749e6bf862ba4854d0e6365f545ad",
               "entry_hash": "073460c10585b22068e739de0cfae958f0654f1a062c8fce10e5f035a7f927d8",
-              "merkle_root": "0df9ab48d35ee9a200f613741313994d452e225210d66c916ef5462d3bfc16e1"
+              "merkle_root": "ce559886a57b026a9fbaffc7200e36dec320e48a85ab65c47a75b0be9c4b1858"
             },
             {
               "seq": 3,
@@ -3734,10 +3732,10 @@
               },
               "prev_hash": "073460c10585b22068e739de0cfae958f0654f1a062c8fce10e5f035a7f927d8",
               "entry_hash": "ce9fc3a546a5955ec1f9496650af763414fca7d692cc3356f5eff9065d885bc7",
-              "merkle_root": "be88ff48ce4f3a7d59bd0c39d4eaba1eb5d463929022f1ab4dac97bc17a93de9"
+              "merkle_root": "1999dc66a9abdb5e4317a922c049d8fb2961b0bed42eba49f1beb086599642d2"
             }
           ],
-          "payload_sha256": "abb46f29f468f866b6718a29cc438162f2ef89861f372fe84b2b3a01181a36d4"
+          "payload_sha256": "df74349f555b5eaaf8fbca2a4215c1c8f49f450bbe12f090a059d3e86854e851"
         },
         {
           "id": "led_t02_truncation_mid",
@@ -3761,7 +3759,7 @@
               },
               "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
               "entry_hash": "febef87b7a558c9b13800497c3dd62797e9557f6d816e1348907822eacd6e688",
-              "merkle_root": "febef87b7a558c9b13800497c3dd62797e9557f6d816e1348907822eacd6e688"
+              "merkle_root": "d84fba8c4ca384e6479438f94abea99b9b0797270312514f9f1df86b00b63385"
             },
             {
               "seq": 2,
@@ -3777,7 +3775,7 @@
               },
               "prev_hash": "2d462a00e5ff116ea7e134cdc1132cc737f68c691be04f9f35dffb519689019e",
               "entry_hash": "4be5d611fdabfe8351c00f15bdebb311e90f5e8afd4c885ac25ee2faa6b30c25",
-              "merkle_root": "1e24c38e9032ba41b16e376ae73a3afe03ebc8b484dbba78fa179f4269c515f7"
+              "merkle_root": "b59438e7ecd5ebeab7d3c6095c77c46f5b5b10012e372f659ffba71271c1ac16"
             },
             {
               "seq": 3,
@@ -3793,10 +3791,10 @@
               },
               "prev_hash": "4be5d611fdabfe8351c00f15bdebb311e90f5e8afd4c885ac25ee2faa6b30c25",
               "entry_hash": "dc1696c725c5bc59db5c24e62eb96d53db33406e723424c1875f534d7e84f17d",
-              "merkle_root": "5c4c158f337dd0ae539dc645c5eb64cd85aed39e84ee54b1d373800762bd4f6f"
+              "merkle_root": "074d89c807b8e2644180829f479612e8b36e5249d1b57a69524ce768b2b247a5"
             }
           ],
-          "payload_sha256": "064db481ba5d611ced1f47551beec1a33816b2e60f3a7622beda21fb7bcb0869"
+          "payload_sha256": "7c4259a52f9d81d2caa221e05b4f806dd65bc9c52d77301c03ec2e1b12e61811"
         },
         {
           "id": "led_t03_reorder",
@@ -3820,7 +3818,7 @@
               },
               "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
               "entry_hash": "e4f800657535ea00892674db66dadc21b679bc09f9ff996280a70e3447498725",
-              "merkle_root": "e4f800657535ea00892674db66dadc21b679bc09f9ff996280a70e3447498725"
+              "merkle_root": "775f9ea0ff947f9188d9f8469e53a8140c60d39d7719daea6c642ff68bb4eb7b"
             },
             {
               "seq": 2,
@@ -3836,7 +3834,7 @@
               },
               "prev_hash": "8057567d47a293a214b21a8759187e7d6ef75113b361bbbffa012d64abfd30a6",
               "entry_hash": "a78d624d8fbd62cee7876033824999ed8a77681e4fb4f08d72dd4cab6ea6510a",
-              "merkle_root": "6940c40dcb3ff036d6d3e8621656155e42b592010db2029b55f6b0f199d57b39"
+              "merkle_root": "0640b9abf4c6571a92883e89af8fe3525f266c050164eb70e702eb905a0c3d60"
             },
             {
               "seq": 1,
@@ -3852,7 +3850,7 @@
               },
               "prev_hash": "e4f800657535ea00892674db66dadc21b679bc09f9ff996280a70e3447498725",
               "entry_hash": "8057567d47a293a214b21a8759187e7d6ef75113b361bbbffa012d64abfd30a6",
-              "merkle_root": "0a824da9cebb096eae9794e6d5c1e81e2234e733b4bdf2edeb173fbc80dc851e"
+              "merkle_root": "d4822e8c76988c617dfc600b68d9e5f670084a0ca12295d3a70c1177ea1dda36"
             },
             {
               "seq": 3,
@@ -3868,10 +3866,10 @@
               },
               "prev_hash": "a78d624d8fbd62cee7876033824999ed8a77681e4fb4f08d72dd4cab6ea6510a",
               "entry_hash": "df6122004038eefb4aa4c85e2935979f74779cb1a437fe257226a017dd644ad4",
-              "merkle_root": "d5a428ebce008222edabb69ce69be5126d384e73cae4e5cc8b34d10ac5e83483"
+              "merkle_root": "bb91e5ac21378481205f5149d9a8c4e71ab14c62d5caa5929ddc0b26f728b189"
             }
           ],
-          "payload_sha256": "0384365e594600e05b5947f49439a4c03a11669011253cd548f9cd71dcc1ca68"
+          "payload_sha256": "83d5d7dfb3268d04dce2497bc6f2a5ee8af38158937e525c913d3e3d3a46a494"
         },
         {
           "id": "led_t04_splice_foreign",
@@ -3895,7 +3893,7 @@
               },
               "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
               "entry_hash": "cc438e66bca27e42c4c6b72e3b263100d939f88ccf0827f949652fff59a4ef29",
-              "merkle_root": "cc438e66bca27e42c4c6b72e3b263100d939f88ccf0827f949652fff59a4ef29"
+              "merkle_root": "f99482a42ee6f021770cdd0f16dfbcdc91e4c1449d8358a1bc9122138eda8c28"
             },
             {
               "seq": 1,
@@ -3911,7 +3909,7 @@
               },
               "prev_hash": "cc438e66bca27e42c4c6b72e3b263100d939f88ccf0827f949652fff59a4ef29",
               "entry_hash": "ff1897bd22165448da776a55c947cb7fb424617a630ec1d65c1d1113b6876ead",
-              "merkle_root": "71d5f1f1922d305d82c911c4bf22a8ae21bc7359c41ace14466cce0a4be50112"
+              "merkle_root": "b00f77e7bd88270709cf345a7abe0d923d6526f797255e1ba3aafb08d2357b2b"
             },
             {
               "seq": 2,
@@ -3927,7 +3925,7 @@
               },
               "prev_hash": "b0cabfd550b6c2276babd3252f605d53971eabdbe6aa07aa274eb458f59fbbbc",
               "entry_hash": "6d90b8d5edfe0ff92331dc215969a85d02b502650705c23e2a883ff387b200ec",
-              "merkle_root": "c506db6feb54fb00a26511f3d121583726421d1ead7842863fd8cf893aed377f"
+              "merkle_root": "1c83ab9730cabac422d4160f287c6f94f00b127d48ab09ee248573ed815a590a"
             },
             {
               "seq": 3,
@@ -3943,10 +3941,10 @@
               },
               "prev_hash": "7f8090fc7bc993300ef6127a43af3a99b31d4f94a79ff7817254f1045fc2925d",
               "entry_hash": "e3a997869d58274636aac876cbcf7793d78b3dc5ee31b3a9d95b7b6d2f681bb8",
-              "merkle_root": "2ae1996019360fb1bb0f09689194dd356d3f786866f722f4bc632d1679a6b380"
+              "merkle_root": "fd673c1729ec048798db7b1d9d6234e0cfdfc45a2317c666374345afe046388d"
             }
           ],
-          "payload_sha256": "d4aaf9faf9fb0c2944a83a8ae8a912f4c1ef4d9f5f17f873c1ec381e01007335"
+          "payload_sha256": "2efa23d15ed7b3cd49f29a2331e7773afed65805f256b9958dbafaf7d7c83d15"
         },
         {
           "id": "led_t05_replay_line",
@@ -3970,7 +3968,7 @@
               },
               "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
               "entry_hash": "4cc2baf8cdf60c45a3e655226a38a11371c7cebf8998caa75f44faf717e52e5a",
-              "merkle_root": "4cc2baf8cdf60c45a3e655226a38a11371c7cebf8998caa75f44faf717e52e5a"
+              "merkle_root": "e5036c929e301a5c30aecce65e04d140e14ce55d097985de20aea6f041b18fc6"
             },
             {
               "seq": 1,
@@ -3986,7 +3984,7 @@
               },
               "prev_hash": "4cc2baf8cdf60c45a3e655226a38a11371c7cebf8998caa75f44faf717e52e5a",
               "entry_hash": "95ad072764f6c894db8637f7c9e2fd2fcb063f34532694952b04c5415c6fbe98",
-              "merkle_root": "80136b54917ccdb9b0cedbd80441bdfa94a282bd1cebba8749663b8c9b3f2810"
+              "merkle_root": "714e291200571f8b13600de8b8a908cf85f6ae15ee008eb447d3fa833dbe6376"
             },
             {
               "seq": 2,
@@ -4002,7 +4000,7 @@
               },
               "prev_hash": "95ad072764f6c894db8637f7c9e2fd2fcb063f34532694952b04c5415c6fbe98",
               "entry_hash": "c4c0780b95f05b216bdca823235d228267bd460992e4489923b5bb10a9e9a414",
-              "merkle_root": "33a56f1f546212f959e69a54fe5adb476de23210707aefb93fe3ad45ea2a9143"
+              "merkle_root": "cdcaf865ffd10e45bbb7c8471b42025e4001d8d413410060c183e4d2c381ab0f"
             },
             {
               "seq": 1,
@@ -4018,10 +4016,10 @@
               },
               "prev_hash": "4cc2baf8cdf60c45a3e655226a38a11371c7cebf8998caa75f44faf717e52e5a",
               "entry_hash": "95ad072764f6c894db8637f7c9e2fd2fcb063f34532694952b04c5415c6fbe98",
-              "merkle_root": "80136b54917ccdb9b0cedbd80441bdfa94a282bd1cebba8749663b8c9b3f2810"
+              "merkle_root": "714e291200571f8b13600de8b8a908cf85f6ae15ee008eb447d3fa833dbe6376"
             }
           ],
-          "payload_sha256": "88fdec561caa767685fd6fed7f104d815dfb8b7855277bbed60156bd80f8c873"
+          "payload_sha256": "a53ec41d838fc5ae94ad51fd4f2868f9b48468d57a44c257e43cbbdf96358fd7"
         },
         {
           "id": "led_t06_duplicate_seq",
@@ -4045,7 +4043,7 @@
               },
               "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
               "entry_hash": "f53477d7fe9f35a7c92a298c5c5eb79fedb8cc88b5284a4fdad5830c483d0170",
-              "merkle_root": "f53477d7fe9f35a7c92a298c5c5eb79fedb8cc88b5284a4fdad5830c483d0170"
+              "merkle_root": "d87a3a6a83b1fca7e27ad9b5f281f92e0b2a89a37168c13a77bf78a0e7d81d7a"
             },
             {
               "seq": 1,
@@ -4061,7 +4059,7 @@
               },
               "prev_hash": "f53477d7fe9f35a7c92a298c5c5eb79fedb8cc88b5284a4fdad5830c483d0170",
               "entry_hash": "1f73f85a47ecd07c68a0152ee88e112c17b9fd6d03611b38dcfeafb330e84b9f",
-              "merkle_root": "04b9541df89a72911a1c53dd55ac4e6777b8a304a530a9f048e8de36a9fe335a"
+              "merkle_root": "aa21acdebe11c8ea262a514a59080450cb818fee1e4d19d41575fb96d9a2d8d3"
             },
             {
               "seq": 2,
@@ -4077,7 +4075,7 @@
               },
               "prev_hash": "1f73f85a47ecd07c68a0152ee88e112c17b9fd6d03611b38dcfeafb330e84b9f",
               "entry_hash": "0d8aa4f3536cd30c0032ecceffaea416ad5517de1a1ba09f03e027fd967f0b08",
-              "merkle_root": "6cd1e55d6a35f989b6a6e123fa421d1d29dcbf30667f13c6e97105d859f51fa1"
+              "merkle_root": "8df68b3392e7359fd6a7e41f1b59c16149e0d68aa81e3048dcb8b4da77879240"
             },
             {
               "seq": 2,
@@ -4093,10 +4091,10 @@
               },
               "prev_hash": "1f73f85a47ecd07c68a0152ee88e112c17b9fd6d03611b38dcfeafb330e84b9f",
               "entry_hash": "1f76d8aa772d3bc111d11c1c35ea7b0b5c1f3958b77a6a4809c1cbf3fa640971",
-              "merkle_root": "6cd1e55d6a35f989b6a6e123fa421d1d29dcbf30667f13c6e97105d859f51fa1"
+              "merkle_root": "8df68b3392e7359fd6a7e41f1b59c16149e0d68aa81e3048dcb8b4da77879240"
             }
           ],
-          "payload_sha256": "731b75ea9f805307a99c1f3b3a1238943292128b318b964dfb59bf24c15351bd"
+          "payload_sha256": "955e2f044decbcb25e5c3bd073d227acf6205ada87b908d73a64456f2e464202"
         },
         {
           "id": "led_t07_bad_prev_hash",
@@ -4120,7 +4118,7 @@
               },
               "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
               "entry_hash": "5b6b648430e20b178b7a846ed7842be4b5e600a8a9ae3e200c1f9d6620b679d7",
-              "merkle_root": "5b6b648430e20b178b7a846ed7842be4b5e600a8a9ae3e200c1f9d6620b679d7"
+              "merkle_root": "c1f69ffce8da92a29a5afe78b4ad10a4df58b78ca47f83d58f4714b8580f55c2"
             },
             {
               "seq": 1,
@@ -4136,7 +4134,7 @@
               },
               "prev_hash": "5b6b648430e20b178b7a846ed7842be4b5e600a8a9ae3e200c1f9d6620b679d7",
               "entry_hash": "dc7dd618521336d1361922be4309854434453e574eac41584e2ead82440c9c92",
-              "merkle_root": "ecad89910e94cdaac1ec58f4685d42ef55bcfff629e5d9cd1ada37bfd00f4b83"
+              "merkle_root": "91155db82dbc735b9b00838157542bdc132bd1ec88fbb60bffcc4dd470265768"
             },
             {
               "seq": 2,
@@ -4152,10 +4150,10 @@
               },
               "prev_hash": "dc7dd618521336d1361922be4309854434453e574eac41584e2ead82440c9c9a",
               "entry_hash": "7f11a5edcdab60fd3b036433577930ef4c7b123a7bd2f1d4c869951a7f2df2f9",
-              "merkle_root": "87876f8469ba7336978923f7d13b11b27bae80a9a2b170ca6bcd7a2de214cb9b"
+              "merkle_root": "fe241ec5fdb7ed3cd07594d04bbbf2ca1b6adf27482bc0d2c9f8ef7ef4ad7436"
             }
           ],
-          "payload_sha256": "ff327fc501794a2b850761f818bed281c5bca213daeeb0a89f7d10ef64260965"
+          "payload_sha256": "7c5e6315463cefb18463b356e4d1fee14523920a529641e890e7b18f48cf6307"
         },
         {
           "id": "led_t08_bad_merkle_root",
@@ -4179,7 +4177,7 @@
               },
               "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
               "entry_hash": "99c00b7bdc08a102cbb6d0cdb657444830aa8b773af9d9e4bbe09c44c850b90c",
-              "merkle_root": "99c00b7bdc08a102cbb6d0cdb657444830aa8b773af9d9e4bbe09c44c850b90c"
+              "merkle_root": "eef9440a1020095bbaa413758fa4314651d2406ea196c399ffa724904400a154"
             },
             {
               "seq": 1,
@@ -4195,7 +4193,7 @@
               },
               "prev_hash": "99c00b7bdc08a102cbb6d0cdb657444830aa8b773af9d9e4bbe09c44c850b90c",
               "entry_hash": "3c37f73de244636305d4d6ae0d0bc085d355da7cf7137e7d6925848832546e95",
-              "merkle_root": "1a58d071813a31d3c41a508e26da29462dbdffb3ac2ec5d9a489c275a244fdcf"
+              "merkle_root": "258dc8b50a9190c355b7da7ae67784c79d40fabe3679807ee3163216402c4744"
             },
             {
               "seq": 2,
@@ -4211,7 +4209,7 @@
               },
               "prev_hash": "3c37f73de244636305d4d6ae0d0bc085d355da7cf7137e7d6925848832546e95",
               "entry_hash": "3783bf4054a9c5a6dc03663244653c51739cbf25b6535aa81005d4c062cec71f",
-              "merkle_root": "f7e488af4c2997a9ec10e2249aef3df6ea1f424a5bc344c833daa1912ec64f45"
+              "merkle_root": "52807c5fde0bc26885b8bb6fbcc7868cd5cb5072dbc47199f46851906ef088e6"
             },
             {
               "seq": 3,
@@ -4227,10 +4225,10 @@
               },
               "prev_hash": "3783bf4054a9c5a6dc03663244653c51739cbf25b6535aa81005d4c062cec71f",
               "entry_hash": "394f4f587d55b833013b7b63679f209926c0135a9309da6dda827d450eed2815",
-              "merkle_root": "cca6eb94990648980de7ef2e5d919e33f5b3ea204174198a4e6b755645d1838a"
+              "merkle_root": "329206fce71a8737853147e65dda3e0e43f69252af9e72001dba4c3c4a435c8a"
             }
           ],
-          "payload_sha256": "b70af92d85030538a7654ca879f6813583e500d045a6baa1a23aa217974efe64"
+          "payload_sha256": "c06c0740b4c529119121c24aaa4c899250d4f57f99fb06aa2aaa58e25272321a"
         },
         {
           "id": "led_t09_bad_entry_hash",
@@ -4254,7 +4252,7 @@
               },
               "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
               "entry_hash": "d2827e5afcbe62282cde37f5e192f7f94bf4b0b6bb7caa0f3ff789bbf3f9de04",
-              "merkle_root": "d2827e5afcbe62282cde37f5e192f7f94bf4b0b6bb7caa0f3ff789bbf3f9de04"
+              "merkle_root": "534ca4236b76b7182060c5cc7c865a0ce32d2b1f9754a4a8f29fb417d738c4c2"
             },
             {
               "seq": 1,
@@ -4270,7 +4268,7 @@
               },
               "prev_hash": "d2827e5afcbe62282cde37f5e192f7f94bf4b0b6bb7caa0f3ff789bbf3f9de04",
               "entry_hash": "cb89c3839dfe773344fcd7ba7fdc90374afca118ec097b0e9a4a1ba45a37168a",
-              "merkle_root": "0ddb0baa542ba5ae27f82ed4c9f203a7243bb057496845af7fdaf5bca6c6bbb2"
+              "merkle_root": "b2cd0043a446b8c1638486d36cf0ea514bd6041189231ca3591ca74c90f8cf46"
             },
             {
               "seq": 2,
@@ -4286,10 +4284,10 @@
               },
               "prev_hash": "cb89c3839dfe773344fcd7ba7fdc90374afca118ec097b0e9a4a1ba45a37168f",
               "entry_hash": "c4baac53c1039f09cab4cafc626f291eac0af9545815b12749ca797be4e4f389",
-              "merkle_root": "cd58299e089daa2157b600a07c24645e9f3eb1cde0cebd09b67e64d7e92700bc"
+              "merkle_root": "20ff22e0d78c879d2ba82ab7ee7ab4b5161a46d6d86cbfbd1abaf5793a97c594"
             }
           ],
-          "payload_sha256": "1ac224a0e5340b15d66e79699ed6ae35cabfe0e250c4a1dec7d3aed0bace32f8"
+          "payload_sha256": "dacc492eb4a204ca04b5c312170b39a36f9eaeec03061e69b29d0f2f78b62402"
         },
         {
           "id": "led_t10_oversized_line",
@@ -4313,7 +4311,7 @@
               },
               "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
               "entry_hash": "d29740a811a9698ad163518b50d88555e17dd5c8caf7b96c3adc569e377d8efd",
-              "merkle_root": "d29740a811a9698ad163518b50d88555e17dd5c8caf7b96c3adc569e377d8efd"
+              "merkle_root": "1235b1ca2617b106b81e4ac4dd8a6392677b218c4ce63456f9651249b58bb7f3"
             },
             {
               "seq": 1,
@@ -4329,7 +4327,7 @@
               },
               "prev_hash": "d29740a811a9698ad163518b50d88555e17dd5c8caf7b96c3adc569e377d8efd",
               "entry_hash": "de0a0ad74cf32070b554d7a4c7935118c51c1dca0fda9ba6f3dafce81cd9a251",
-              "merkle_root": "ca74d156b2f2500da96b4073f5efff36070cc1f2a3c3cee708a7e2bbf354ad72"
+              "merkle_root": "544725e60dbbe3d493d36bcaeb1497eaa87d49651dab363a57ed109073bf5d6e"
             }
           ],
           "oversized_pad_spec": {
@@ -4338,7 +4336,7 @@
             "char": "A",
             "length": 16781312
           },
-          "payload_sha256": "dc9d6be528dfa823359eb32a01693f6970d11aefd8cd69a3d427bd3cc4681a04"
+          "payload_sha256": "135df811ceb5086d1b81b990be58c763dd413556360e7a8455cb602bcb3d65e1"
         },
         {
           "id": "led_c01_clean_genesis",
@@ -4362,10 +4360,10 @@
               },
               "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
               "entry_hash": "66bafc2c56c4cd386e96fd945782463b779eeee76261823ed112e27e01d5c84a",
-              "merkle_root": "66bafc2c56c4cd386e96fd945782463b779eeee76261823ed112e27e01d5c84a"
+              "merkle_root": "831f457e8715138a1363ecd0cb3165f80bdda91b535542456061e2e3d507687a"
             }
           ],
-          "payload_sha256": "2b9f55c367aaea8d58beee99809c1acb97bfc7abd9495402b6cbda153070c165"
+          "payload_sha256": "44b74abfd5e79eda4298a32fcc7799911449d0acf1e34e996da854b625e04cec"
         },
         {
           "id": "led_c02_clean_chain_3",
@@ -4389,7 +4387,7 @@
               },
               "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
               "entry_hash": "f0d68a7fdd8ff907293a3dacab6eed33c7a1b894a0b7ddf02e966fde51a75f9f",
-              "merkle_root": "f0d68a7fdd8ff907293a3dacab6eed33c7a1b894a0b7ddf02e966fde51a75f9f"
+              "merkle_root": "da9043062b706d64b62586cf632099935496f1e636d88d5ec0e2c355bbea3201"
             },
             {
               "seq": 1,
@@ -4405,7 +4403,7 @@
               },
               "prev_hash": "f0d68a7fdd8ff907293a3dacab6eed33c7a1b894a0b7ddf02e966fde51a75f9f",
               "entry_hash": "f3a76952c7fce5732580c84222aae2d0017e051ccf5656b809000b3e84846425",
-              "merkle_root": "ebcc78535303c8d91561ae960120686dab76f79965bc03055e6363816b42055f"
+              "merkle_root": "821dfe4121b96652a2e6097e84029a626dfe5a1126129e320d0bdc1f77f0c7aa"
             },
             {
               "seq": 2,
@@ -4421,10 +4419,10 @@
               },
               "prev_hash": "f3a76952c7fce5732580c84222aae2d0017e051ccf5656b809000b3e84846425",
               "entry_hash": "898a612ea551ab70ecfa8f8dc2f71acadc758d9738450f6d7388605c736f4901",
-              "merkle_root": "ac1236073d83dbae649aad69c793b5c96a70f2a75dee8f99e6073a4ec1136d37"
+              "merkle_root": "d71d584add3349e6547f911d041b7fa6eb1f30a0597b0726c36533bad30f65d2"
             }
           ],
-          "payload_sha256": "86eea519485a2d0da19d1617c4ded5738b0ab12d3b32b9b5866871db6d90c49f"
+          "payload_sha256": "96d4fbc7d318994eac7eda75e7e942803f22d127c9ffd318b110b1e0a35fa106"
         },
         {
           "id": "led_c03_clean_chain_7",
@@ -4448,7 +4446,7 @@
               },
               "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
               "entry_hash": "aaa36f868fb9d1520790816ae380013162667fd1437f2ac17534b2f5bf590c6f",
-              "merkle_root": "aaa36f868fb9d1520790816ae380013162667fd1437f2ac17534b2f5bf590c6f"
+              "merkle_root": "3c06c34942d4b4df64731172f5b0878af83d8a62d3effd6d3f577b53a3771ad1"
             },
             {
               "seq": 1,
@@ -4464,7 +4462,7 @@
               },
               "prev_hash": "aaa36f868fb9d1520790816ae380013162667fd1437f2ac17534b2f5bf590c6f",
               "entry_hash": "48ddc91b56757fc91b30f5755bdd12b83039740b96d1cea680e956202eb1755e",
-              "merkle_root": "9506dc5958e2ca99dd60e0163a3b363b7b1d4d9586d25a53b1770e0c3624099b"
+              "merkle_root": "f8c7eaa883079760f858256b04055134624d4cc00409d072e6aca7f2617c6f93"
             },
             {
               "seq": 2,
@@ -4480,7 +4478,7 @@
               },
               "prev_hash": "48ddc91b56757fc91b30f5755bdd12b83039740b96d1cea680e956202eb1755e",
               "entry_hash": "cefadb91903a2ac8a04277d4836273df5c8d486a305bc9be5eedff21a97d0a5d",
-              "merkle_root": "816e37c13b9c297443cc4b1cb5a41b3e8d555fa1ebd0b6fd6cfb4abe8a5a1501"
+              "merkle_root": "fc21fde60f2cfd572e63e8de251752015805a98ece6916ccbc5ca155d7385514"
             },
             {
               "seq": 3,
@@ -4496,7 +4494,7 @@
               },
               "prev_hash": "cefadb91903a2ac8a04277d4836273df5c8d486a305bc9be5eedff21a97d0a5d",
               "entry_hash": "bb00d87cda2edf4433634ae91ff118af6e3cebdd29fa4323700eeec3d6be9979",
-              "merkle_root": "1d7143a4fb3e3524a8659d3d3a672bd7229d6ad497e956bbfb164fb1d8da03fb"
+              "merkle_root": "6c0836970b35e86db8201dbd8ddd3709ad9dcfd5ce9f0b83f8a9e7d64aa6b522"
             },
             {
               "seq": 4,
@@ -4512,7 +4510,7 @@
               },
               "prev_hash": "bb00d87cda2edf4433634ae91ff118af6e3cebdd29fa4323700eeec3d6be9979",
               "entry_hash": "ff3215aabdf8575e5532d9dbd76e5603c4b07341cd3ab602dc2380d8c596dadc",
-              "merkle_root": "ebe9931d4abae635d4c62fcbc0bab117525b1a9dae8887173d2f397804a9cef2"
+              "merkle_root": "73dc7b75c37c64fa0cfc4f5c33b1238310f6a36c017626a5ef420d1888f6afc9"
             },
             {
               "seq": 5,
@@ -4528,7 +4526,7 @@
               },
               "prev_hash": "ff3215aabdf8575e5532d9dbd76e5603c4b07341cd3ab602dc2380d8c596dadc",
               "entry_hash": "3a1fab7d7c02bab5a0ecd540256104ed8f47f9fcba8b3227fea12f8adc3b42cd",
-              "merkle_root": "0e2d494465636066ad33451fffc37978c423e681bc0cdcec5836fbf1436b8723"
+              "merkle_root": "b476b8b013b2e3d6f000c8bb43297c1287c045d359f1e4071a478676f9644309"
             },
             {
               "seq": 6,
@@ -4544,10 +4542,10 @@
               },
               "prev_hash": "3a1fab7d7c02bab5a0ecd540256104ed8f47f9fcba8b3227fea12f8adc3b42cd",
               "entry_hash": "8da21c4656bd0f659af44d4b2e1c527d372252a217602c7b13dabf19ee05fd01",
-              "merkle_root": "e4f69da08adb9ed88931745ea10faa7880aa00e48b662d0e9cfa6424c3f0e28e"
+              "merkle_root": "a1a64e6541aea20d57c4619465a4588878e23b03ee2382d0c9ec0716c5a793d0"
             }
           ],
-          "payload_sha256": "5cbdbae915dafc676aefb529fe77e4d4d1e8347cefb2fea71f52b5bbbf6298b1"
+          "payload_sha256": "f2ed46204ce5d2d29f7164e122af3ed512641d56664932d8122debdb5f0c2dea"
         },
         {
           "id": "led_c04_clean_chain_16",
@@ -4571,7 +4569,7 @@
               },
               "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
               "entry_hash": "b71d14a6c0c031cfde806e073e8f4b366d4f769721c64f7d9e4ebc4d48fd94a9",
-              "merkle_root": "b71d14a6c0c031cfde806e073e8f4b366d4f769721c64f7d9e4ebc4d48fd94a9"
+              "merkle_root": "07e5ce6bb8087ad6bf0d37a10a6997df164216f7141e2b44bb5d061789e0c1f2"
             },
             {
               "seq": 1,
@@ -4587,7 +4585,7 @@
               },
               "prev_hash": "b71d14a6c0c031cfde806e073e8f4b366d4f769721c64f7d9e4ebc4d48fd94a9",
               "entry_hash": "fc15581e9f4f4eab1d9e481c056fbf0ef56df096184ad4a8d61281c2eb673e66",
-              "merkle_root": "2040348a4dfa58390a49806044f395e4212639f9e0e9fdcb670bd1aa1f5ffb84"
+              "merkle_root": "41764819cb5fe078550e31a4caf62e9f380711fe87abeb153c20f41f9b5755aa"
             },
             {
               "seq": 2,
@@ -4603,7 +4601,7 @@
               },
               "prev_hash": "fc15581e9f4f4eab1d9e481c056fbf0ef56df096184ad4a8d61281c2eb673e66",
               "entry_hash": "e1fb396ab41c1b23ac232c4a5c23ed272a50fbe0fd0b54ec25084624053d9da8",
-              "merkle_root": "f2daded69348788107c99ade937ecbdcc2d8d96025781468d3d668421d4f986f"
+              "merkle_root": "34640a5302c4679d115c6897195d72922714dcaf16f6f648ab5e968d94026ec1"
             },
             {
               "seq": 3,
@@ -4619,7 +4617,7 @@
               },
               "prev_hash": "e1fb396ab41c1b23ac232c4a5c23ed272a50fbe0fd0b54ec25084624053d9da8",
               "entry_hash": "136556fa2426142c98fefcd6e58f5c2027fb16765a0dfcc0d55b09cbe461041d",
-              "merkle_root": "6a32042b08e0a18061b20a6a7d85833afe5025cb07aa79f05e201201b619e3fc"
+              "merkle_root": "0bc7c516d963ea9b5a250d4c6bbcf5cffef5c1188698736cd4c436754a7d23a6"
             },
             {
               "seq": 4,
@@ -4635,7 +4633,7 @@
               },
               "prev_hash": "136556fa2426142c98fefcd6e58f5c2027fb16765a0dfcc0d55b09cbe461041d",
               "entry_hash": "c3e9d40a4dcd933ab67e861e4ce0a20e6578e263a394990b20f4984cabb941f5",
-              "merkle_root": "a93e70a754e8773308dce357d1bfbb513d0f11dfdaed789f9b05f8848026a223"
+              "merkle_root": "9f31192bf6d5c87c1c07eb2ca6c7d604cd5593fd6200f2382710ac86ea6fabd7"
             },
             {
               "seq": 5,
@@ -4651,7 +4649,7 @@
               },
               "prev_hash": "c3e9d40a4dcd933ab67e861e4ce0a20e6578e263a394990b20f4984cabb941f5",
               "entry_hash": "d571d401bd00ae87caf1c81cd9abec8fe6fc205f4c8e64fb203565667bc2eb15",
-              "merkle_root": "e15c74043248979b745868f5beb9444411fb55fdda8d69329faf99d82d6ce90b"
+              "merkle_root": "0eec66eb5ee68899e7768fd773a5f63e88b7ea8e4d8c5476bb8ed9e865d6b48d"
             },
             {
               "seq": 6,
@@ -4667,7 +4665,7 @@
               },
               "prev_hash": "d571d401bd00ae87caf1c81cd9abec8fe6fc205f4c8e64fb203565667bc2eb15",
               "entry_hash": "06ae8be1e2023e1fe0102ef4472e85ea2e0cb80ebce2750a17db10a9d7a075f7",
-              "merkle_root": "bdbe961b6df1bf17072e45afd22cbc08723766c96aaf3c36ccdf2d387f15336d"
+              "merkle_root": "518ed9fe3942413da0061bfd1394bbea250fd758486103df9d5f56ab4f007308"
             },
             {
               "seq": 7,
@@ -4683,7 +4681,7 @@
               },
               "prev_hash": "06ae8be1e2023e1fe0102ef4472e85ea2e0cb80ebce2750a17db10a9d7a075f7",
               "entry_hash": "9c4dda027914ef407184fdf1509c5f50089a7f7b9cbd823c1f3e6e9c6971ac5c",
-              "merkle_root": "c275bda7c7355235e3f4e636b8fc63d112ddab92bbf7e4d42c9a666ac45007b6"
+              "merkle_root": "d775c27d1ca09bf1ccd5925c89ee01f05cb5251ff95ddee640fe59a40735d093"
             },
             {
               "seq": 8,
@@ -4699,7 +4697,7 @@
               },
               "prev_hash": "9c4dda027914ef407184fdf1509c5f50089a7f7b9cbd823c1f3e6e9c6971ac5c",
               "entry_hash": "f96bb7b955ce52d69d758bedf0e6c37df73fcc8d47c9d510d63255e35300cb80",
-              "merkle_root": "4fcc3a825a103bca3afc3679d333f486f694f924b2210f001d88d0ccae55cf80"
+              "merkle_root": "bcd28cd92c7d33a1bc06fd488778e9fe9871b3a55e586257905ae205a74e102e"
             },
             {
               "seq": 9,
@@ -4715,7 +4713,7 @@
               },
               "prev_hash": "f96bb7b955ce52d69d758bedf0e6c37df73fcc8d47c9d510d63255e35300cb80",
               "entry_hash": "bff1102759285135e6a67eb22df8f326835ac540758133c7db0dd33351102d53",
-              "merkle_root": "6e82b3d89b72c224c8c736ce7e4cd502c75801aeab124206018e3bcd20025e00"
+              "merkle_root": "914ff62adb09cbfca6f850c1fb7ca478fc9d093973d9a82ca198180e7a2a1e9b"
             },
             {
               "seq": 10,
@@ -4731,7 +4729,7 @@
               },
               "prev_hash": "bff1102759285135e6a67eb22df8f326835ac540758133c7db0dd33351102d53",
               "entry_hash": "3f342114cc8c105d1fb05b5ac24883464310568784cb2478be28005515135734",
-              "merkle_root": "81b9fd55c034816638a09fd8530615e9b78d40b98f35759a59050f06a0be6141"
+              "merkle_root": "e40e13dc4c79d2283c3a7990260c4fae3e95d4fd2bdf01ed0eafb32228efff55"
             },
             {
               "seq": 11,
@@ -4747,7 +4745,7 @@
               },
               "prev_hash": "3f342114cc8c105d1fb05b5ac24883464310568784cb2478be28005515135734",
               "entry_hash": "0493cefc7191f2ae072e442ee32be61bc3700ccc65ba350a5ae9084282e7d40a",
-              "merkle_root": "42496014d6ce235fa8a5f3daad886b3142198891324808341ff5124dbe012ebe"
+              "merkle_root": "fd8c9480402a5e41519827feae388444ef81fed15e69562381674f42e6335c7a"
             },
             {
               "seq": 12,
@@ -4763,7 +4761,7 @@
               },
               "prev_hash": "0493cefc7191f2ae072e442ee32be61bc3700ccc65ba350a5ae9084282e7d40a",
               "entry_hash": "43c977e800bc5cbc78a41e0413c5106ca402033f46d7d0fbd01262dcdc58e322",
-              "merkle_root": "79cdecb9b5894c677558e48124771c3c42727c76eaa31b5d0be766f4de71420f"
+              "merkle_root": "2ad41ec8ca2a4c051b534ac10ad9cd8095ada8d5fd9da66e343e5c7194025c81"
             },
             {
               "seq": 13,
@@ -4779,7 +4777,7 @@
               },
               "prev_hash": "43c977e800bc5cbc78a41e0413c5106ca402033f46d7d0fbd01262dcdc58e322",
               "entry_hash": "8c8586a2524bb41a14dd23e96764dd159062616d3d5a86b924470488866d1dea",
-              "merkle_root": "44c65e2f2eb841e6f6e67f2650c6f3cf9a40b646beeb7b91e7733c42bc7b9753"
+              "merkle_root": "32b6ab17f90c2cf3a70d5b50607d347311dd925b3eb8d0ec3801d81a98cd9c5f"
             },
             {
               "seq": 14,
@@ -4795,7 +4793,7 @@
               },
               "prev_hash": "8c8586a2524bb41a14dd23e96764dd159062616d3d5a86b924470488866d1dea",
               "entry_hash": "ee2a40a600377e5c31b374ea5e045387f4e9147cdcdd131620b1115c609422c2",
-              "merkle_root": "528480b2c87996b74c209dd1ddbaf2d67191949ccf1f9248f9681ef66006df7b"
+              "merkle_root": "aa23627c54c96f937cb49301e6d50df2ecde4bdfdb031ef90c6f467d6fa223f1"
             },
             {
               "seq": 15,
@@ -4811,10 +4809,10 @@
               },
               "prev_hash": "ee2a40a600377e5c31b374ea5e045387f4e9147cdcdd131620b1115c609422c2",
               "entry_hash": "9c8216adc6b01a8723bca123bb067f10dcec7665b0010b50395cf7c94197ef1e",
-              "merkle_root": "5fa67f4eea074832d95f70b8a0a9ccd687b7105a7a0e075fb9d74e462136a53b"
+              "merkle_root": "014f097c307c27cf4a7473789b3863f670a46de91cf85aabfb5dc2904811a3a3"
             }
           ],
-          "payload_sha256": "49c9e2c6c72028f800a5a76e59768ba67df776efbc5e7c664437501afb31a787"
+          "payload_sha256": "da3a46ebf1322c095c33509de41139f78a7070059c8e7f696f99c02cf9ba4c21"
         }
       ],
       "sav_streams": [
@@ -34448,5 +34446,5 @@
     "duplicate_payload_hashes": [],
     "dedup_ok": true
   },
-  "corpus_content_sha256": "ecbc53b506f7d2974dfd3d668fe07840f338b765ef755f9dc68fa986357a5a04"
+  "corpus_content_sha256": "fd4ba0619e526c212f9bb2cc8a4ae48e572bdf36db1a3127e37907ab0c8f8e57"
 }

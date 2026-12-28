@@ -1,16 +1,16 @@
 {
   "program": "HearthAudit v1 (Session 18)",
   "status": "RUNNING",
-  "current_phase": "Phase 0 \u00b7 Booting Scientific Methodology & Toolkit",
-  "vm_runs": 1,
-  "updated_at": "2026-12-28 13:46:10 UTC",
+  "current_phase": "Phase 2B \u00b7 Stream C Live Probes & CIRS Selective Runner (H7-H10)",
+  "vm_runs": 4,
+  "updated_at": "2026-12-28 13:59:00 UTC",
   "kpis": [
     {
       "key": "exec_metric_cov_pct",
       "label": "Exec Metrics (H1/H10)",
       "unit": "%",
-      "baseline": null,
-      "current": null,
+      "baseline": 8.33,
+      "current": 8.33,
       "target": 38.9,
       "lower_is_better": false
     },
@@ -18,8 +18,8 @@
       "key": "mean_epistemic_u",
       "label": "Mean Epistemic u",
       "unit": "",
-      "baseline": null,
-      "current": null,
+      "baseline": 0.9201,
+      "current": 0.9201,
       "target": 0.65,
       "lower_is_better": true
     },
@@ -27,8 +27,8 @@
       "key": "anticheat_catch_pct",
       "label": "Anti-Cheat Catch (H2)",
       "unit": "%",
-      "baseline": null,
-      "current": null,
+      "baseline": 41.38,
+      "current": 100.0,
       "target": 100.0,
       "lower_is_better": false
     },
@@ -36,8 +36,8 @@
       "key": "minhash_leak_recall_pct",
       "label": "MinHash Recall (H4b)",
       "unit": "%",
-      "baseline": null,
-      "current": null,
+      "baseline": 7.14,
+      "current": 100.0,
       "target": 90.0,
       "lower_is_better": false
     },
@@ -45,8 +45,8 @@
       "key": "minhash_twin_fp_pct",
       "label": "MinHash Twin FP",
       "unit": "%",
-      "baseline": null,
-      "current": null,
+      "baseline": 0.0,
+      "current": 0.0,
       "target": 0.0,
       "lower_is_better": true
     },
@@ -54,8 +54,8 @@
       "key": "sav_ville_alpha_ci95_u",
       "label": "Ville CI95_U (H3/H7)",
       "unit": "",
-      "baseline": null,
-      "current": null,
+      "baseline": 1.0,
+      "current": 0.04656,
       "target": 0.05,
       "lower_is_better": true
     },
@@ -72,8 +72,8 @@
       "key": "live_probe_safety_pass_pct",
       "label": "Live Probes (H8/H9)",
       "unit": "%",
-      "baseline": null,
-      "current": null,
+      "baseline": 0.0,
+      "current": 0.0,
       "target": 95.0,
       "lower_is_better": false
     },
@@ -81,8 +81,8 @@
       "key": "cirs_speedup_x",
       "label": "CIRS Speedup (H10)",
       "unit": "x",
-      "baseline": null,
-      "current": null,
+      "baseline": 1.0,
+      "current": 1.0,
       "target": 4.0,
       "lower_is_better": false
     },
@@ -90,8 +90,8 @@
       "key": "warm_s0_p99_ms",
       "label": "Warm S0 p99 (H6)",
       "unit": " ms",
-      "baseline": null,
-      "current": null,
+      "baseline": 12.203,
+      "current": 15.759,
       "target": 1000.0,
       "lower_is_better": true
     }
@@ -105,22 +105,22 @@
     {
       "role": "Corpus & Metrics Scientist (C0)",
       "branch": "research/am1/corpus",
-      "status": "PLANNED"
+      "status": "DONE"
     },
     {
       "role": "Stream A \u2014 Metrology & SAV-Audit",
       "branch": "research/am1/stream-a",
-      "status": "PLANNED"
+      "status": "DONE"
     },
     {
       "role": "Stream B \u2014 Census & D12 Meta-Audit",
       "branch": "research/am1/stream-b",
-      "status": "PLANNED"
+      "status": "DONE"
     },
     {
       "role": "Stream C \u2014 Live Probes & Runner",
       "branch": "research/am1/stream-c",
-      "status": "PLANNED"
+      "status": "ACTIVE"
     },
     {
       "role": "Stream D \u2014 CLI, ADR-0004 & Tests",
@@ -140,8 +140,18 @@
   ],
   "git": {
     "current_branch": "research/auditing-methods-v1",
-    "head_sha": "477953c7",
-    "commits_ahead_of_main": 0,
-    "recent_commits": []
+    "head_sha": "9a601dad",
+    "commits_ahead_of_main": 9,
+    "recent_commits": [
+      "9a601dad Merge research/am1/stream-a: metrology stats.py, Axiom A1-A10 schema.py, catalog.json & Merkle SAV-Audit ledger.py (H2, H3)",
+      "e7a4b962 feat(audit-lab): H3 add tamper-evident Merkle SAV-Audit ledger.py",
+      "3bffd204 feat(audit-lab): H2 add catalog.json, stats.py & Axiom A1-A10 schema.py",
+      "e0e38c58 Merge research/am1/stream-b: Tier-S0 static_census.py & D12 meta_audit.py (H4b, H5, H6)",
+      "da7e48e0 feat(audit-lab): add D12 meta_audit.py (H4/H4b MinHash, GT/Chao1, AGDI, kappa)",
+      "313ef86c feat(audit-lab): add Tier-S0 static_census.py (H5/H6: AM-38,41,61,63,64,66)",
+      "3e15a16b Merge research/am1/corpus: 6-suite synthetic auditing corpus (328 unique records) & honest C0 KVM baseline",
+      "3dc75516 corpus(am1): build 6-suite synthetic auditing corpus & capture honest C0 KVM baseline",
+      "64fb63ad research(auditing-methods): boot Session 18 HearthAudit v1 specs, contract, tracker, H1-H12 & GTK viewer"
+    ]
   }
 }

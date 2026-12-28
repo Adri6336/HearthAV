@@ -1,3 +1,11 @@
 {"ts": "2026-12-28 13:46:10 UTC", "kind": "INIT", "actor": "Coordinator", "message": "Initialized Session 18 HearthAudit v1 tracker on research/auditing-methods-v1"}
 {"ts": "2026-12-28 13:46:10 UTC", "kind": "HYPOTHESES", "actor": "Coordinator", "message": "Pre-registered 12 falsifiable hypotheses (H1-H12)"}
 {"ts": "2026-12-28 13:46:10 UTC", "kind": "KVM_SMOKE", "actor": "Coordinator", "message": "PASS: Guest 6.8.0-163-generic, Landlock ABI v4, network isolation & ephemeral reset verified"}
+{"ts": "2026-12-28 13:46:51 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 1 & 2A \u00b7 Parallel C0 Corpus/KVM Baseline + Stream A + Stream B"}
+{"ts": "2026-12-28 13:49:59 UTC", "kind": "BENCHMARK_VM", "actor": "Coordinator", "message": "Recorded benchmark cycle C0_BASELINE"}
+{"ts": "2026-12-28 13:50:13 UTC", "kind": "MERGE", "actor": "Coordinator", "message": "Merged research/am1/stream-b (static_census.py 636 LOC, meta_audit.py 649 LOC)"}
+{"ts": "2026-12-28 13:59:00 UTC", "kind": "BENCHMARK_VM", "actor": "Coordinator", "message": "Recorded benchmark cycle C1_STREAM_AB"}
+{"ts": "2026-12-28 13:59:00 UTC", "kind": "STATUS", "actor": "Coordinator", "message": "Status -> RUNNING"}
+{"ts": "2026-12-28 13:59:00 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 2B \u00b7 Stream C Live Probes & CIRS Selective Runner (H7-H10)"}
+{"ts": "2026-12-28 13:59:00 UTC", "kind": "MERGE", "actor": "Coordinator", "message": "Merged research/am1/stream-a (stats.py, schema.py, catalog.json, ledger.py)"}
+{"ts": "2026-12-28 13:59:00 UTC", "kind": "BENCHMARK_VM", "actor": "Coordinator", "message": "C1_STREAM_AB KVM: AC=19/19 (100%), H4 raw=1/14 (REJECTED), H4b=14/14 (0% FP), Ledger=10/10, Ville 10k CI95_U<=0.0049, S0 p99=15.759ms"}

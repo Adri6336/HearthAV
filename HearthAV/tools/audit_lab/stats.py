@@ -869,7 +869,11 @@ def non_compensatory_aggregate(
         if "domain_id" in item:
             domains.add(str(item["domain_id"]))
         is_veto = bool(item.get("is_veto", False))
-        if is_veto and u < 1.0 and not bool(item.get("veto_pass", False)):
+        n_raw = item.get("sample_size", 0)
+        measured = u < 1.0 or (
+            not isinstance(n_raw, bool) and isinstance(n_raw, int) and n_raw > 0
+        )
+        if is_veto and measured and not bool(item.get("veto_pass", False)):
             veto_failures.append(mid)
         if is_veto and u > max_veto_uncertainty:
             high_u_vetos.append(mid)
