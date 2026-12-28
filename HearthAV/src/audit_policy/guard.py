@@ -33,7 +33,7 @@ CORE_FILES = CORE_COMMANDS | {CORE_LIB+"/core.py", CORE_LIB+"/correlation.py",
                               CORE_DOC+"/README", CORE_DOC+"/copyright"} | {
     f"usr/lib/systemd/system/hearthav-{role}@.service" for role in ("sensor", "protect", "job")}
 UNIFIED_COMMANDS = {"usr/bin/hearth-sandbox", "usr/bin/hearth-ctl"} | {
-    CORE_LIB+"/"+name for name in ("hearthd", "hearth-recovery", "hearth-feedd", "hearth-scan-worker", "hearth-desk")}
+    CORE_LIB+"/"+name for name in ("hearthd", "hearth-recovery", "hearth-feedd", "hearth-scan-worker", "hearth-desk", "hearthboot-guardian")}
 UNIFIED_FILES = UNIFIED_COMMANDS | {CORE_DOC+"/README", CORE_DOC+"/copyright",
     "usr/lib/sysusers.d/hearthd.conf"} | {"usr/lib/systemd/system/"+name for name in (
     "hearthav-job@.service", "hearthd.service", "hearth-recovery.service", "hearth-gate.service", "hearth-feedd.service",
@@ -374,7 +374,7 @@ def verify_core(root=Path("/"), owner=0):
         inventory = UNIFIED_FILES if CORE_LIB+"/hearthd" in expected else CORE_FILES
         if (inventory == UNIFIED_FILES and GATE_UNIT not in expected
                 and expected.get("usr/lib/systemd/system/hearthd.service") == PRE_GATE_UNIT_SHA):
-            inventory = UNIFIED_FILES - {GATE_UNIT}
+            inventory = UNIFIED_FILES - {GATE_UNIT, CORE_LIB+"/hearthboot-guardian"}
         if expected.keys() != inventory:
             raise ValueError("incomplete inventory")
     except (ValueError, OSError):

@@ -67,7 +67,8 @@ def source_index(core=None):
     if core:
         report = portable.guard.verify_core(core, os.getuid())
         if not report.get("unified") or report["failures"]:
-            raise ValueError("Use the same clean unified core stage as build-setup.py.")
+            detail = ", ".join(f"{f.get('path')}:{f.get('cause')}" for f in report["failures"]) or "not unified"
+            raise ValueError(f"Use the same clean unified core stage as build-setup.py. ({detail})")
         sources["core"] = {}
         for name in CORE_PROGRAMS:
             relative = Path("usr/lib/hearthav-core") / name

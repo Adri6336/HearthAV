@@ -69,7 +69,7 @@ ensure_rust_toolchain() {
     if [[ $use_persistent_rust -eq 1 && -d "$rust_cache_cargo/bin" && ! -L "$rust_cache_cargo/bin" && -O "$rust_cache_cargo/bin" ]]; then
         local _cb_mode
         _cb_mode=$(stat -c '%a' -- "$rust_cache_cargo/bin" 2>/dev/null || true)
-        if [[ $_cb_mode == "700" && -x "$rust_cache_cargo/bin/cargo" && -x "$rust_cache_cargo/bin/rustc" ]]; then
+        if [[ $_cb_mode =~ ^7[0145][0145]$ && -x "$rust_cache_cargo/bin/cargo" && -x "$rust_cache_cargo/bin/rustc" ]]; then
             local _saved_path=$PATH
             export PATH="$rust_cache_cargo/bin:$PATH"
             if cargo_is_modern; then

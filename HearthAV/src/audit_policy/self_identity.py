@@ -37,6 +37,7 @@ SYSTEM_EXECUTABLES = frozenset({
     "/usr/lib/hearthav-core/hearth-recovery",
     "/usr/lib/hearthav-core/hearth-feedd",
     "/usr/lib/hearthav-core/hearth-desk",
+    "/usr/lib/hearthav-core/hearthboot-guardian",
     "/usr/lib/hearthav/hearth-engine",
     "/usr/lib/hearthav/hearth-shield",
     "/usr/lib/hearthav/hearth-exec-gate",

@@ -362,7 +362,8 @@ def build(output, stage=None, offline_deb=None, rescue_deb=None):
     if stage:
         report = portable.guard.verify_core(stage, os.getuid())
         if not report.get("unified") or report["failures"]:
-            raise ValueError("Build a clean unified core with build-core.py --unified first")
+            detail = ", ".join(f"{f.get('path')}:{f.get('cause')}" for f in report["failures"]) or "not unified"
+            raise ValueError(f"Build a clean unified core with build-core.py --unified first ({detail})")
         pieces = [(stage/path.relative_to("/")).read_bytes() for path in core.FILES]
         for path, data in zip(core.FILES, pieces, strict=True):
             if path.parent == core.SYSTEM and data != (portable.ROOT/"core/system"/path.name).read_bytes():

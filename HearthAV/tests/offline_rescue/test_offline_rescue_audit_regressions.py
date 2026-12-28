@@ -306,6 +306,117 @@ class TestAuditRegressions(unittest.TestCase):
         self.assertIn('"hearthboot-guardian"', text)
         self.assertIn('("hearthd", "hearth-ctl", "hearth-recovery", "hearth-scan-worker", "hearth-feedd", "hearthboot-guardian")', text)
 
+    def test_install6_unified_stage_matches_guard_and_build_offline(self) -> None:
+        import ast
+        import os
+
+        import guard
+        import self_identity
+
+        # 1. Verify build-core.py unified_stage binaries + hearth-desk + hearth-sandbox == guard.UNIFIED_COMMANDS.
+        bc_path = ROOT / "packaging" / "build-core.py"
+        bc_tree = ast.parse(bc_path.read_text(encoding="utf-8"), filename=str(bc_path))
+        staged_names: set[str] = set()
+        for node in ast.walk(bc_tree):
+            if isinstance(node, ast.FunctionDef) and node.name == "unified_stage":
+                for sub in ast.walk(node):
+                    if isinstance(sub, ast.For) and isinstance(sub.target, ast.Name) and sub.target.id == "name":
+                        if isinstance(sub.iter, ast.Tuple) and all(isinstance(e, ast.Constant) for e in sub.iter.elts):
+                            vals = [e.value for e in sub.iter.elts]
+                            if "hearthd" in vals:
+                                staged_names.update(vals)
+        expected_cmds = {"usr/bin/hearth-sandbox"} | {
+            ("usr/bin/" if n == "hearth-ctl" else f"{guard.CORE_LIB}/") + n
+            for n in staged_names | {"hearth-desk"}
+        }
+        self.assertEqual(expected_cmds, guard.UNIFIED_COMMANDS)
+        self.assertIn("/usr/lib/hearthav-core/hearthboot-guardian", self_identity.SYSTEM_EXECUTABLES)
+
+        # 2. A realistic unified core-stage (0700 root, 0755 subdirs/cmds, 0644 units/docs/SHA256SUMS)
+        #    passes guard.verify_core and build-offline.source_index.
+        spec = importlib.util.spec_from_file_location("build_offline_install6", ROOT / "packaging" / "build-offline.py")
+        assert spec is not None and spec.loader is not None
+        build_offline = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(build_offline)
+
+        uid = os.getuid()
+        core_stage = self.tmp / "core-stage"
+        core_stage.mkdir(mode=0o700)
+        os.chmod(core_stage, 0o700)
+        lines = []
+        for item in sorted(guard.UNIFIED_FILES):
+            fpath = core_stage / item
+            fpath.parent.mkdir(parents=True, exist_ok=True)
+            fpath.write_bytes(b"fixture-" + item.encode("ascii"))
+            lines.append(f"{hashlib.sha256(fpath.read_bytes()).hexdigest()}  {item}\n")
+        for p in sorted(core_stage.rglob("*")):
+            if p.is_dir():
+                p.chmod(0o755)
+            else:
+                rel = str(p.relative_to(core_stage))
+                p.chmod(0o755 if rel in guard.UNIFIED_COMMANDS else 0o644)
+        manifest = core_stage / guard.CORE_MANIFEST
+        manifest.write_text("".join(lines), encoding="ascii")
+        manifest.chmod(0o644)
+
+        rep = guard.verify_core(core_stage, uid)
+        self.assertTrue(rep.get("unified"))
+        self.assertEqual(rep["failures"], [])
+        idx = build_offline.source_index(core_stage)
+        self.assertIn("core", idx)
+
+        # 3. Current manifest omitting hearthboot-guardian fails with manifest_invalid
+        #    and build-offline surfaces the failure detail.
+        cur_bad = self.tmp / "core-missing-guardian"
+        cur_bad.mkdir(mode=0o700)
+        os.chmod(cur_bad, 0o700)
+        bad_lines = []
+        for item in sorted(guard.UNIFIED_FILES - {f"{guard.CORE_LIB}/hearthboot-guardian"}):
+            fpath = cur_bad / item
+            fpath.parent.mkdir(parents=True, exist_ok=True)
+            fpath.write_bytes(b"fixture")
+            bad_lines.append(f"{hashlib.sha256(fpath.read_bytes()).hexdigest()}  {item}\n")
+        for p in sorted(cur_bad.rglob("*")):
+            p.chmod(0o755 if p.is_dir() or str(p.relative_to(cur_bad)) in guard.UNIFIED_COMMANDS else 0o644)
+        bad_manifest = cur_bad / guard.CORE_MANIFEST
+        bad_manifest.write_text("".join(bad_lines), encoding="ascii")
+        bad_manifest.chmod(0o644)
+        bad_rep = guard.verify_core(cur_bad, uid)
+        self.assertEqual(bad_rep["failures"], [{"path": guard.CORE_MANIFEST, "cause": "manifest_invalid"}])
+        with self.assertRaisesRegex(
+            ValueError,
+            r"Use the same clean unified core stage as build-setup\.py\. \(usr/share/doc/hearthav-core/SHA256SUMS:manifest_invalid\)",
+        ):
+            build_offline.source_index(cur_bad)
+
+        # 4. Signed dev6.1 legacy manifest (PRE_GATE_UNIT_SHA, omitting GATE_UNIT and hearthboot-guardian) passes.
+        legacy = self.tmp / "core-dev61"
+        legacy.mkdir(mode=0o700)
+        os.chmod(legacy, 0o700)
+        leg_lines = []
+        for item in sorted(guard.UNIFIED_FILES - {guard.GATE_UNIT, f"{guard.CORE_LIB}/hearthboot-guardian"}):
+            fpath = legacy / item
+            fpath.parent.mkdir(parents=True, exist_ok=True)
+            fpath.write_bytes(b"legacy")
+            digest = (
+                guard.PRE_GATE_UNIT_SHA
+                if item == "usr/lib/systemd/system/hearthd.service"
+                else hashlib.sha256(fpath.read_bytes()).hexdigest()
+            )
+            leg_lines.append(f"{digest}  {item}\n")
+        for p in sorted(legacy.rglob("*")):
+            p.chmod(0o755 if p.is_dir() or str(p.relative_to(legacy)) in guard.UNIFIED_COMMANDS else 0o644)
+        leg_manifest = legacy / guard.CORE_MANIFEST
+        leg_manifest.write_text("".join(leg_lines), encoding="ascii")
+        leg_manifest.chmod(0o644)
+        leg_rep = guard.verify_core(legacy, uid)
+        self.assertTrue(leg_rep.get("unified"))
+        # Only hearthd.service content differs because we pinned PRE_GATE_UNIT_SHA without the real file bytes.
+        self.assertEqual(
+            leg_rep["failures"],
+            [{"path": "usr/lib/systemd/system/hearthd.service", "cause": "content"}],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

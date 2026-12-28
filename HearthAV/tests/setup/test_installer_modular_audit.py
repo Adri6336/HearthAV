@@ -259,6 +259,8 @@ echo "IDEMPOTENT_OK"
             for d in (cache_dir, cache_dir / "rust-toolchain", cache_dir / "rust-toolchain" / "cargo", bin_dir, up_dir, build_dir):
                 d.mkdir(parents=True, mode=0o700, exist_ok=True)
                 os.chmod(d, 0o700)
+            # rustup-init.sh creates cargo/bin as 0755 under umask 022 while parents stay 0700.
+            os.chmod(bin_dir, 0o755)
             rustc = bin_dir / "rustc"
             rustc.write_text("#!/bin/sh\necho 'rustc 1.86.0 (test)'\n", encoding="utf-8")
             rustc.chmod(0o755)
@@ -272,8 +274,7 @@ echo "IDEMPOTENT_OK"
                 src = shutil.which(tool)
                 if src:
                     (empty_path / tool).symlink_to(src)
-            res = _run_bash(
-                f"""
+            script = f"""
 set -euo pipefail
 fail() {{ echo "FAIL:$1" >&2; exit 45; }}
 tui_update() {{ echo "TUI:$*"; }}
@@ -284,12 +285,18 @@ RUST_TARGET="x86_64-unknown-linux-gnu"; LOG_FILE="{td}/log"; PY_BIN="{sys.execut
 {cargo_fn}
 {rust_src}
 ensure_rust_toolchain
-""",
-                env={"PATH": str(empty_path), "HOME": str(td)},
-            )
+"""
+            res = _run_bash(script, env={"PATH": str(empty_path), "HOME": str(td)})
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertIn("Reusing verified cached Rust toolchain", res.stdout)
             self.assertNotIn("SHOULD_NOT_DOWNLOAD", res.stderr)
+
+            # Group-writable cargo/bin (0775) must still be refused.
+            os.chmod(bin_dir, 0o775)
+            res_gw = _run_bash(script, env={"PATH": str(empty_path), "HOME": str(td)})
+            self.assertEqual(res_gw.returncode, 46, res_gw.stdout + res_gw.stderr)
+            self.assertIn("SHOULD_NOT_DOWNLOAD", res_gw.stderr)
+            self.assertNotIn("Reusing verified cached Rust toolchain", res_gw.stdout)
 
     def test_08_fix_f_incremental_cargo_cache_hardening(self) -> None:
         flows = _paths.read_installer_lib("lib_flows.sh", REPO_ROOT)

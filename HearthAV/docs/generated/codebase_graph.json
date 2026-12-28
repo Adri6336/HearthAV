@@ -2987,7 +2987,7 @@
         "recovery",
         "scanner"
       ],
-      "loc": 173,
+      "loc": 174,
       "long_functions": [],
       "name": "build-offline",
       "path": "HearthAV/packaging/build-offline.py",
@@ -2998,6 +2998,7 @@
       "so_targets": [],
       "summary": "Build the root-owned Debian Live Rescue host companion. Never edit the active boot loader.",
       "tests": [
+        "tests/offline_rescue/test_offline_rescue_audit_regressions.py",
         "tests/setup/test_source_bundle.py"
       ],
       "uses_ctypes": false,
@@ -3037,7 +3038,7 @@
         "setup_core",
         "setup_desktop"
       ],
-      "loc": 424,
+      "loc": 425,
       "long_functions": [],
       "name": "build-setup",
       "path": "HearthAV/packaging/build-setup.py",
@@ -4039,6 +4040,7 @@
         "tests/monitoring/test_warm_response.py",
         "tests/monitoring/test_watchdog.py",
         "tests/offline_rescue/test_crossview_snap.py",
+        "tests/offline_rescue/test_offline_rescue_audit_regressions.py",
         "tests/offline_rescue/test_platform.py",
         "tests/scanning/test_hearthprobe.py",
         "tests/scanning/test_hearthprobe_deep_integration.py",
@@ -7737,7 +7739,7 @@
         "ssh_sk_migrate"
       ],
       "imports": [],
-      "loc": 1459,
+      "loc": 1460,
       "long_functions": [],
       "name": "self_identity",
       "path": "HearthAV/src/audit_policy/self_identity.py",
@@ -7758,6 +7760,7 @@
         "tests/immune/test_immune_audit_regressions.py",
         "tests/immune/test_v2_runtime_immune.py",
         "tests/monitoring/test_quiet_shield_1ab.py",
+        "tests/offline_rescue/test_offline_rescue_audit_regressions.py",
         "tests/scanning/test_scanner_contract.py",
         "tests/setup/test_v2_reverify_py.py"
       ],
@@ -17558,6 +17561,21 @@
           "kind": "module",
           "line": 36,
           "target": "tests/offline_rescue/test_tpm2_lsk.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 313,
+          "target": "src/audit_policy/guard.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 314,
+          "target": "src/audit_policy/self_identity.py"
+        },
+        {
+          "kind": "loader",
+          "line": 337,
+          "target": "packaging/build-offline.py"
         }
       ],
       "role": "test"
