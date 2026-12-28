@@ -417,7 +417,7 @@ class TestAud030And040SystemdAndFfi(unittest.TestCase):
             (ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong),
         )
         self.assertIs(script_guest.LIBC.prctl.restype, ctypes.c_int)
-        for mod_name in ("portable.py", "recovery.py", "notify.py", "script_guest.py", "managed.py"):
+        for mod_name in ("setup_stage.py", "recovery.py", "notify.py", "script_guest.py", "managed.py"):
             src = _paths.source_path(mod_name).read_text(encoding="utf-8")
             self.assertIn("use_errno=True", src, mod_name)
             self.assertIn("argtypes", src, mod_name)
