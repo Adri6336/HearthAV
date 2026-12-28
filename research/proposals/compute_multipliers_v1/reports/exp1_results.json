@@ -1,0 +1,3908 @@
+{
+  "schema_version": "1.0",
+  "experiment": "exp1_system_baseline_audit",
+  "elapsed_s": 21.65439563797554,
+  "host": {
+    "kernel": "7.2.15-76070215-generic",
+    "machine": "x86_64",
+    "python": "3.10.12",
+    "cpu_count_logical": 12,
+    "rapl_readable": false,
+    "energy_model": {
+      "source_note": "Analytical physics-grounded model (intel-rapl energy_uj unreadable as non-root). Op energies from Horowitz ISSCC 2014 (45nm baseline, scaled conservatively to 14nm++ with explicit note that SRAM/DRAM wire energy dominates); C-state wakeup cost from Le Sueur & Heiser USENIX ATC 2011 + Intel desktop package transition envelope.",
+      "op_energy_pj_45nm": {
+        "int8_add": 0.03,
+        "int32_add": 0.1,
+        "fp32_fma": 4.6,
+        "l1_sram_64b": 10.0,
+        "dram_64b": 1300.0
+      },
+      "cpu_active_core_w_est": 8.0,
+      "syscall_energy_uj_est": 1.2,
+      "dram_byte_energy_pj": 162.5,
+      "wakeup_pc10_to_c0_mj_est": 2.5
+    }
+  },
+  "static_telemetry": {
+    "loc_summary": {
+      "python_src": {
+        "files": 164,
+        "loc": 146182,
+        "by_domain": {
+          "audit_policy": {
+            "files": 16,
+            "loc": 10892,
+            "re_compile": 32
+          },
+          "desktop_ui": {
+            "files": 22,
+            "loc": 14153,
+            "re_compile": 11
+          },
+          "hearthshell": {
+            "files": 44,
+            "loc": 49949,
+            "re_compile": 376
+          },
+          "immune": {
+            "files": 8,
+            "loc": 9947,
+            "re_compile": 11
+          },
+          "monitoring": {
+            "files": 25,
+            "loc": 19492,
+            "re_compile": 62
+          },
+          "offline_rescue": {
+            "files": 9,
+            "loc": 7724,
+            "re_compile": 33
+          },
+          "scanning": {
+            "files": 24,
+            "loc": 23425,
+            "re_compile": 545
+          },
+          "setup": {
+            "files": 11,
+            "loc": 8789,
+            "re_compile": 18
+          },
+          "unified_core": {
+            "files": 5,
+            "loc": 1811,
+            "re_compile": 4
+          }
+        }
+      },
+      "python_tests": {
+        "files": 195,
+        "loc": 71196
+      },
+      "rust_workspace": {
+        "files": 221,
+        "loc": 155273,
+        "crates": {
+          "hearth-abi": {
+            "files": 2,
+            "loc": 966
+          },
+          "hearth-bpf": {
+            "files": 15,
+            "loc": 7649
+          },
+          "hearth-contain": {
+            "files": 3,
+            "loc": 2301
+          },
+          "hearth-crossview": {
+            "files": 10,
+            "loc": 9053
+          },
+          "hearth-dns": {
+            "files": 3,
+            "loc": 1995
+          },
+          "hearth-feed": {
+            "files": 2,
+            "loc": 304
+          },
+          "hearth-fusion": {
+            "files": 31,
+            "loc": 15690
+          },
+          "hearth-ipc": {
+            "files": 2,
+            "loc": 751
+          },
+          "hearth-kernel-forensics": {
+            "files": 11,
+            "loc": 10317
+          },
+          "hearth-ledger": {
+            "files": 1,
+            "loc": 377
+          },
+          "hearth-netlink": {
+            "files": 12,
+            "loc": 6725
+          },
+          "hearth-policy": {
+            "files": 3,
+            "loc": 1517
+          },
+          "hearth-probe": {
+            "files": 27,
+            "loc": 26313
+          },
+          "hearth-provenance": {
+            "files": 7,
+            "loc": 6798
+          },
+          "hearth-rawfs": {
+            "files": 16,
+            "loc": 14869
+          },
+          "hearth-tpm-attest": {
+            "files": 13,
+            "loc": 11781
+          },
+          "hearth-trust": {
+            "files": 1,
+            "loc": 1700
+          },
+          "hearth-wall": {
+            "files": 24,
+            "loc": 12498
+          }
+        },
+        "bins": {
+          "hearth-ctl": {
+            "files": 5,
+            "loc": 1554
+          },
+          "hearth-feedd": {
+            "files": 2,
+            "loc": 173
+          },
+          "hearth-recovery": {
+            "files": 1,
+            "loc": 330
+          },
+          "hearth-scan-worker": {
+            "files": 3,
+            "loc": 2309
+          },
+          "hearthboot-guardian": {
+            "files": 8,
+            "loc": 5998
+          },
+          "hearthd": {
+            "files": 19,
+            "loc": 13305
+          }
+        }
+      },
+      "c_native": {
+        "c_files": 8,
+        "h_files": 4,
+        "c_loc": 8272,
+        "h_loc": 779
+      },
+      "c_confinement": {
+        "c_files": 15,
+        "h_files": 8,
+        "c_loc": 5961,
+        "h_loc": 896
+      },
+      "ebpf_core": {
+        "bpf_c_files": 10,
+        "bpf_c_loc": 4790,
+        "header_files": 10,
+        "header_loc": 870
+      },
+      "ebpf_confinement": {
+        "bpf_c_files": 2,
+        "bpf_c_loc": 1834
+      }
+    },
+    "regex_telemetry": {
+      "total_re_compile": 1092,
+      "total_re_inline": 510,
+      "modules_with_re_compile": 74,
+      "top_re_compile_modules": [
+        {
+          "module": "hearthprobe_acg_rules",
+          "domain": "scanning",
+          "path": "HearthAV/src/scanning/hearthprobe_acg_rules.py",
+          "loc": 1555,
+          "re_compile": 341,
+          "re_inline": 3
+        },
+        {
+          "module": "hearthshell_translate_rules",
+          "domain": "hearthshell",
+          "path": "HearthAV/src/hearthshell/hearthshell_translate_rules.py",
+          "loc": 1526,
+          "re_compile": 91,
+          "re_inline": 2
+        },
+        {
+          "module": "hearthshell_gate_rules",
+          "domain": "hearthshell",
+          "path": "HearthAV/src/hearthshell/hearthshell_gate_rules.py",
+          "loc": 416,
+          "re_compile": 74,
+          "re_inline": 0
+        },
+        {
+          "module": "proc_inspect_rules",
+          "domain": "monitoring",
+          "path": "HearthAV/src/monitoring/proc_inspect_rules.py",
+          "loc": 985,
+          "re_compile": 52,
+          "re_inline": 11
+        },
+        {
+          "module": "hearthprobe_deobf_codecs",
+          "domain": "scanning",
+          "path": "HearthAV/src/scanning/hearthprobe_deobf_codecs.py",
+          "loc": 1254,
+          "re_compile": 43,
+          "re_inline": 4
+        },
+        {
+          "module": "hearthshell_powershell_rules",
+          "domain": "hearthshell",
+          "path": "HearthAV/src/hearthshell/hearthshell_powershell_rules.py",
+          "loc": 627,
+          "re_compile": 40,
+          "re_inline": 5
+        },
+        {
+          "module": "hearthshell_polyglot_rules",
+          "domain": "hearthshell",
+          "path": "HearthAV/src/hearthshell/hearthshell_polyglot_rules.py",
+          "loc": 647,
+          "re_compile": 36,
+          "re_inline": 2
+        },
+        {
+          "module": "hearthshell_actionable",
+          "domain": "hearthshell",
+          "path": "HearthAV/src/hearthshell/hearthshell_actionable.py",
+          "loc": 1704,
+          "re_compile": 30,
+          "re_inline": 5
+        },
+        {
+          "module": "scanner",
+          "domain": "scanning",
+          "path": "HearthAV/src/scanning/scanner.py",
+          "loc": 1920,
+          "re_compile": 29,
+          "re_inline": 11
+        },
+        {
+          "module": "hearthshell_cert",
+          "domain": "hearthshell",
+          "path": "HearthAV/src/hearthshell/hearthshell_cert.py",
+          "loc": 1030,
+          "re_compile": 28,
+          "re_inline": 10
+        },
+        {
+          "module": "inspection",
+          "domain": "scanning",
+          "path": "HearthAV/src/scanning/inspection.py",
+          "loc": 958,
+          "re_compile": 27,
+          "re_inline": 1
+        },
+        {
+          "module": "hearthprobe_deep",
+          "domain": "scanning",
+          "path": "HearthAV/src/scanning/hearthprobe_deep.py",
+          "loc": 1194,
+          "re_compile": 23,
+          "re_inline": 2
+        },
+        {
+          "module": "hearthprobe_ml",
+          "domain": "scanning",
+          "path": "HearthAV/src/scanning/hearthprobe_ml.py",
+          "loc": 476,
+          "re_compile": 21,
+          "re_inline": 2
+        },
+        {
+          "module": "hearthprobe_container_common",
+          "domain": "scanning",
+          "path": "HearthAV/src/scanning/hearthprobe_container_common.py",
+          "loc": 626,
+          "re_compile": 19,
+          "re_inline": 0
+        },
+        {
+          "module": "rescue_pipeline",
+          "domain": "offline_rescue",
+          "path": "HearthAV/src/offline_rescue/rescue_pipeline.py",
+          "loc": 1255,
+          "re_compile": 13,
+          "re_inline": 0
+        },
+        {
+          "module": "hearthprobe_explain",
+          "domain": "scanning",
+          "path": "HearthAV/src/scanning/hearthprobe_explain.py",
+          "loc": 1360,
+          "re_compile": 13,
+          "re_inline": 0
+        },
+        {
+          "module": "hearthprobe_binary_bytecode",
+          "domain": "scanning",
+          "path": "HearthAV/src/scanning/hearthprobe_binary_bytecode.py",
+          "loc": 623,
+          "re_compile": 11,
+          "re_inline": 0
+        },
+        {
+          "module": "hearthprobe_deep_rules",
+          "domain": "scanning",
+          "path": "HearthAV/src/scanning/hearthprobe_deep_rules.py",
+          "loc": 1553,
+          "re_compile": 11,
+          "re_inline": 2
+        },
+        {
+          "module": "installer_tui_term",
+          "domain": "desktop_ui",
+          "path": "HearthAV/src/desktop_ui/installer_tui_term.py",
+          "loc": 805,
+          "re_compile": 10,
+          "re_inline": 3
+        },
+        {
+          "module": "hearthshell_deobf",
+          "domain": "hearthshell",
+          "path": "HearthAV/src/hearthshell/hearthshell_deobf.py",
+          "loc": 1429,
+          "re_compile": 10,
+          "re_inline": 7
+        },
+        {
+          "module": "self_identity",
+          "domain": "audit_policy",
+          "path": "HearthAV/src/audit_policy/self_identity.py",
+          "loc": 1459,
+          "re_compile": 9,
+          "re_inline": 0
+        },
+        {
+          "module": "hearthshell_atlas",
+          "domain": "hearthshell",
+          "path": "HearthAV/src/hearthshell/hearthshell_atlas.py",
+          "loc": 948,
+          "re_compile": 8,
+          "re_inline": 2
+        },
+        {
+          "module": "hearth_immune_persist",
+          "domain": "immune",
+          "path": "HearthAV/src/immune/hearth_immune_persist.py",
+          "loc": 1929,
+          "re_compile": 8,
+          "re_inline": 0
+        },
+        {
+          "module": "audit_records",
+          "domain": "audit_policy",
+          "path": "HearthAV/src/audit_policy/audit_records.py",
+          "loc": 1045,
+          "re_compile": 7,
+          "re_inline": 0
+        },
+        {
+          "module": "hearthshell_polyglot_rt",
+          "domain": "hearthshell",
+          "path": "HearthAV/src/hearthshell/hearthshell_polyglot_rt.py",
+          "loc": 1795,
+          "re_compile": 7,
+          "re_inline": 59
+        }
+      ],
+      "top_re_inline_modules": [
+        {
+          "module": "hearthshell_polyglot_rt",
+          "domain": "hearthshell",
+          "re_inline": 59
+        },
+        {
+          "module": "hearthshell_powershell",
+          "domain": "hearthshell",
+          "re_inline": 44
+        },
+        {
+          "module": "hearthshell_gate",
+          "domain": "hearthshell",
+          "re_inline": 40
+        },
+        {
+          "module": "hearthshell_deobf_emulators",
+          "domain": "hearthshell",
+          "re_inline": 39
+        },
+        {
+          "module": "hearthshell_translate_tools",
+          "domain": "hearthshell",
+          "re_inline": 32
+        },
+        {
+          "module": "hearthshell_probe_extract",
+          "domain": "hearthshell",
+          "re_inline": 25
+        },
+        {
+          "module": "guard",
+          "domain": "audit_policy",
+          "re_inline": 24
+        },
+        {
+          "module": "hearthshell_python_ast",
+          "domain": "hearthshell",
+          "re_inline": 13
+        },
+        {
+          "module": "hearthshell_translate_net",
+          "domain": "hearthshell",
+          "re_inline": 12
+        },
+        {
+          "module": "hearthshell_dsl",
+          "domain": "hearthshell",
+          "re_inline": 11
+        },
+        {
+          "module": "proc_inspect_rules",
+          "domain": "monitoring",
+          "re_inline": 11
+        },
+        {
+          "module": "scanner",
+          "domain": "scanning",
+          "re_inline": 11
+        },
+        {
+          "module": "hearthshell_cert",
+          "domain": "hearthshell",
+          "re_inline": 10
+        },
+        {
+          "module": "recovery",
+          "domain": "offline_rescue",
+          "re_inline": 9
+        },
+        {
+          "module": "setup_core",
+          "domain": "setup",
+          "re_inline": 9
+        }
+      ]
+    },
+    "subprocess_telemetry": {
+      "total_call_sites": 86,
+      "modules_count": 29,
+      "by_module": [
+        {
+          "module": "setup_desktop",
+          "domain": "setup",
+          "path": "HearthAV/src/setup/setup_desktop.py",
+          "total": 11,
+          "calls": {
+            "subprocess.run": 6,
+            "subprocess.Popen": 3,
+            "subprocess.check_output": 2
+          }
+        },
+        {
+          "module": "recovery",
+          "domain": "offline_rescue",
+          "path": "HearthAV/src/offline_rescue/recovery.py",
+          "total": 8,
+          "calls": {
+            "subprocess.run": 6,
+            "subprocess.Popen": 2
+          }
+        },
+        {
+          "module": "setup_plan",
+          "domain": "setup",
+          "path": "HearthAV/src/setup/setup_plan.py",
+          "total": 7,
+          "calls": {
+            "subprocess.run": 6,
+            "subprocess.Popen": 1
+          }
+        },
+        {
+          "module": "guard",
+          "domain": "audit_policy",
+          "path": "HearthAV/src/audit_policy/guard.py",
+          "total": 5,
+          "calls": {
+            "subprocess.run": 5
+          }
+        },
+        {
+          "module": "hearthshell_provenance",
+          "domain": "hearthshell",
+          "path": "HearthAV/src/hearthshell/hearthshell_provenance.py",
+          "total": 5,
+          "calls": {
+            "subprocess.run": 5
+          }
+        },
+        {
+          "module": "setup_core",
+          "domain": "setup",
+          "path": "HearthAV/src/setup/setup_core.py",
+          "total": 5,
+          "calls": {
+            "subprocess.run": 1,
+            "subprocess.check_output": 3,
+            "subprocess.Popen": 1
+          }
+        },
+        {
+          "module": "desktop",
+          "domain": "desktop_ui",
+          "path": "HearthAV/src/desktop_ui/desktop.py",
+          "total": 4,
+          "calls": {
+            "subprocess.run": 2,
+            "subprocess.Popen": 2
+          }
+        },
+        {
+          "module": "steam",
+          "domain": "desktop_ui",
+          "path": "HearthAV/src/desktop_ui/steam.py",
+          "total": 4,
+          "calls": {
+            "subprocess.run": 3,
+            "subprocess.Popen": 1
+          }
+        },
+        {
+          "module": "installer_tui",
+          "domain": "desktop_ui",
+          "path": "HearthAV/src/desktop_ui/installer_tui.py",
+          "total": 3,
+          "calls": {
+            "subprocess.Popen": 3
+          }
+        },
+        {
+          "module": "notify",
+          "domain": "desktop_ui",
+          "path": "HearthAV/src/desktop_ui/notify.py",
+          "total": 3,
+          "calls": {
+            "subprocess.Popen": 2,
+            "subprocess.run": 1
+          }
+        },
+        {
+          "module": "offline_ui",
+          "domain": "desktop_ui",
+          "path": "HearthAV/src/desktop_ui/offline_ui.py",
+          "total": 3,
+          "calls": {
+            "subprocess.check_output": 2,
+            "subprocess.Popen": 1
+          }
+        },
+        {
+          "module": "setup_deb",
+          "domain": "setup",
+          "path": "HearthAV/src/setup/setup_deb.py",
+          "total": 3,
+          "calls": {
+            "subprocess.Popen": 1,
+            "subprocess.check_output": 2
+          }
+        },
+        {
+          "module": "generation",
+          "domain": "audit_policy",
+          "path": "HearthAV/src/audit_policy/generation.py",
+          "total": 2,
+          "calls": {
+            "subprocess.run": 2
+          }
+        },
+        {
+          "module": "desktop_network",
+          "domain": "desktop_ui",
+          "path": "HearthAV/src/desktop_ui/desktop_network.py",
+          "total": 2,
+          "calls": {
+            "subprocess.check_output": 2
+          }
+        },
+        {
+          "module": "bash_gnome",
+          "domain": "hearthshell",
+          "path": "HearthAV/src/hearthshell/bash_gnome.py",
+          "total": 2,
+          "calls": {
+            "subprocess.check_output": 1,
+            "subprocess.run": 1
+          }
+        },
+        {
+          "module": "hearthshell_sandbox",
+          "domain": "hearthshell",
+          "path": "HearthAV/src/hearthshell/hearthshell_sandbox.py",
+          "total": 2,
+          "calls": {
+            "subprocess.Popen": 2
+          }
+        },
+        {
+          "module": "response",
+          "domain": "monitoring",
+          "path": "HearthAV/src/monitoring/response.py",
+          "total": 2,
+          "calls": {
+            "subprocess.Popen": 2
+          }
+        },
+        {
+          "module": "scanner",
+          "domain": "scanning",
+          "path": "HearthAV/src/scanning/scanner.py",
+          "total": 2,
+          "calls": {
+            "subprocess.check_output": 1,
+            "subprocess.Popen": 1
+          }
+        },
+        {
+          "module": "setup_rollback",
+          "domain": "setup",
+          "path": "HearthAV/src/setup/setup_rollback.py",
+          "total": 2,
+          "calls": {
+            "subprocess.run": 2
+          }
+        },
+        {
+          "module": "managed",
+          "domain": "unified_core",
+          "path": "HearthAV/src/unified_core/managed.py",
+          "total": 2,
+          "calls": {
+            "subprocess.run": 2
+          }
+        },
+        {
+          "module": "events",
+          "domain": "audit_policy",
+          "path": "HearthAV/src/audit_policy/events.py",
+          "total": 1,
+          "calls": {
+            "subprocess.run": 1
+          }
+        },
+        {
+          "module": "voices",
+          "domain": "desktop_ui",
+          "path": "HearthAV/src/desktop_ui/voices.py",
+          "total": 1,
+          "calls": {
+            "subprocess.Popen": 1
+          }
+        },
+        {
+          "module": "hearthshell_cert",
+          "domain": "hearthshell",
+          "path": "HearthAV/src/hearthshell/hearthshell_cert.py",
+          "total": 1,
+          "calls": {
+            "subprocess.run": 1
+          }
+        },
+        {
+          "module": "monitor",
+          "domain": "monitoring",
+          "path": "HearthAV/src/monitoring/monitor.py",
+          "total": 1,
+          "calls": {
+            "subprocess.Popen": 1
+          }
+        },
+        {
+          "module": "offline",
+          "domain": "offline_rescue",
+          "path": "HearthAV/src/offline_rescue/offline.py",
+          "total": 1,
+          "calls": {
+            "subprocess.run": 1
+          }
+        },
+        {
+          "module": "rescue_pipeline",
+          "domain": "offline_rescue",
+          "path": "HearthAV/src/offline_rescue/rescue_pipeline.py",
+          "total": 1,
+          "calls": {
+            "subprocess.run": 1
+          }
+        },
+        {
+          "module": "freshclam_status",
+          "domain": "scanning",
+          "path": "HearthAV/src/scanning/freshclam_status.py",
+          "total": 1,
+          "calls": {
+            "subprocess.run": 1
+          }
+        },
+        {
+          "module": "setup_apt",
+          "domain": "setup",
+          "path": "HearthAV/src/setup/setup_apt.py",
+          "total": 1,
+          "calls": {
+            "subprocess.run": 1
+          }
+        },
+        {
+          "module": "setup_platform",
+          "domain": "setup",
+          "path": "HearthAV/src/setup/setup_platform.py",
+          "total": 1,
+          "calls": {
+            "subprocess.run": 1
+          }
+        }
+      ]
+    },
+    "timer_poll_telemetry": {
+      "python_total_call_sites": 123,
+      "python_by_module": [
+        {
+          "module": "notify",
+          "domain": "desktop_ui",
+          "path": "HearthAV/src/desktop_ui/notify.py",
+          "total": 16,
+          "calls": {
+            "select.poll": 1,
+            "time.sleep": 8,
+            "previous.poll": 2,
+            "GLib.timeout_add_seconds": 1,
+            "worker.poll": 1,
+            "job.poll": 1,
+            "poll.poll": 1,
+            "select.select": 1
+          }
+        },
+        {
+          "module": "desktop",
+          "domain": "desktop_ui",
+          "path": "HearthAV/src/desktop_ui/desktop.py",
+          "total": 15,
+          "calls": {
+            "GLib.timeout_add_seconds": 1,
+            "GLib.idle_add": 13,
+            "GLib.timeout_add": 1
+          }
+        },
+        {
+          "module": "offline_ui",
+          "domain": "desktop_ui",
+          "path": "HearthAV/src/desktop_ui/offline_ui.py",
+          "total": 9,
+          "calls": {
+            "GLib.idle_add": 8,
+            "select.select": 1
+          }
+        },
+        {
+          "module": "bash_inspector",
+          "domain": "hearthshell",
+          "path": "HearthAV/src/hearthshell/bash_inspector.py",
+          "total": 8,
+          "calls": {
+            "loop.timeout_add_seconds": 1,
+            "threading.Timer": 1,
+            "GLib.idle_add": 3,
+            "self.loop.timeout_add": 1,
+            "time.sleep": 1,
+            "self.loop.idle_add": 1
+          }
+        },
+        {
+          "module": "setup_ui",
+          "domain": "setup",
+          "path": "HearthAV/src/setup/setup_ui.py",
+          "total": 7,
+          "calls": {
+            "GLib.idle_add": 7
+          }
+        },
+        {
+          "module": "desktop_processes",
+          "domain": "desktop_ui",
+          "path": "HearthAV/src/desktop_ui/desktop_processes.py",
+          "total": 6,
+          "calls": {
+            "GLib.idle_add": 6
+          }
+        },
+        {
+          "module": "setup_desktop",
+          "domain": "setup",
+          "path": "HearthAV/src/setup/setup_desktop.py",
+          "total": 6,
+          "calls": {
+            "time.sleep": 5,
+            "select.select": 1
+          }
+        },
+        {
+          "module": "desktop_review",
+          "domain": "desktop_ui",
+          "path": "HearthAV/src/desktop_ui/desktop_review.py",
+          "total": 5,
+          "calls": {
+            "GLib.idle_add": 5
+          }
+        },
+        {
+          "module": "installer_tui",
+          "domain": "desktop_ui",
+          "path": "HearthAV/src/desktop_ui/installer_tui.py",
+          "total": 5,
+          "calls": {
+            "select.select": 4,
+            "selectors.DefaultSelector": 1
+          }
+        },
+        {
+          "module": "response",
+          "domain": "monitoring",
+          "path": "HearthAV/src/monitoring/response.py",
+          "total": 5,
+          "calls": {
+            "select.poll": 1,
+            "time.sleep": 1,
+            "poll.poll": 2,
+            "select.select": 1
+          }
+        },
+        {
+          "module": "desktop_network",
+          "domain": "desktop_ui",
+          "path": "HearthAV/src/desktop_ui/desktop_network.py",
+          "total": 4,
+          "calls": {
+            "GLib.idle_add": 3,
+            "GLib.timeout_add": 1
+          }
+        },
+        {
+          "module": "hearth_immune_reflex",
+          "domain": "immune",
+          "path": "HearthAV/src/immune/hearth_immune_reflex.py",
+          "total": 4,
+          "calls": {
+            "event_or_cond.wait": 2,
+            "time.sleep": 2
+          }
+        },
+        {
+          "module": "recovery",
+          "domain": "offline_rescue",
+          "path": "HearthAV/src/offline_rescue/recovery.py",
+          "total": 4,
+          "calls": {
+            "time.sleep": 2,
+            "select.select": 2
+          }
+        },
+        {
+          "module": "setup_core",
+          "domain": "setup",
+          "path": "HearthAV/src/setup/setup_core.py",
+          "total": 4,
+          "calls": {
+            "select.poll": 2,
+            "poll.poll": 2
+          }
+        },
+        {
+          "module": "alloy",
+          "domain": "desktop_ui",
+          "path": "HearthAV/src/desktop_ui/alloy.py",
+          "total": 3,
+          "calls": {
+            "GLib.idle_add": 2,
+            "GLib.timeout_add": 1
+          }
+        },
+        {
+          "module": "hearth_mesh_bridge",
+          "domain": "monitoring",
+          "path": "HearthAV/src/monitoring/hearth_mesh_bridge.py",
+          "total": 3,
+          "calls": {
+            "event_or_cond.wait": 1,
+            "select.select": 1,
+            "decep.poll": 1
+          }
+        },
+        {
+          "module": "desktop_settings",
+          "domain": "desktop_ui",
+          "path": "HearthAV/src/desktop_ui/desktop_settings.py",
+          "total": 2,
+          "calls": {
+            "GLib.idle_add": 2
+          }
+        },
+        {
+          "module": "installer_tui_compositor",
+          "domain": "desktop_ui",
+          "path": "HearthAV/src/desktop_ui/installer_tui_compositor.py",
+          "total": 2,
+          "calls": {
+            "select.select": 2
+          }
+        },
+        {
+          "module": "bash_wayland",
+          "domain": "hearthshell",
+          "path": "HearthAV/src/hearthshell/bash_wayland.py",
+          "total": 2,
+          "calls": {
+            "GLib.timeout_add": 2
+          }
+        },
+        {
+          "module": "hearthshell_sandbox",
+          "domain": "hearthshell",
+          "path": "HearthAV/src/hearthshell/hearthshell_sandbox.py",
+          "total": 2,
+          "calls": {
+            "select.select": 2
+          }
+        },
+        {
+          "module": "guard",
+          "domain": "audit_policy",
+          "path": "HearthAV/src/audit_policy/guard.py",
+          "total": 1,
+          "calls": {
+            "time.sleep": 1
+          }
+        },
+        {
+          "module": "desktop_authority",
+          "domain": "desktop_ui",
+          "path": "HearthAV/src/desktop_ui/desktop_authority.py",
+          "total": 1,
+          "calls": {
+            "GLib.idle_add": 1
+          }
+        },
+        {
+          "module": "installer_tui_term",
+          "domain": "desktop_ui",
+          "path": "HearthAV/src/desktop_ui/installer_tui_term.py",
+          "total": 1,
+          "calls": {
+            "select.select": 1
+          }
+        },
+        {
+          "module": "installer_tui_wm",
+          "domain": "desktop_ui",
+          "path": "HearthAV/src/desktop_ui/installer_tui_wm.py",
+          "total": 1,
+          "calls": {
+            "time.sleep": 1
+          }
+        },
+        {
+          "module": "bash_gnome",
+          "domain": "hearthshell",
+          "path": "HearthAV/src/hearthshell/bash_gnome.py",
+          "total": 1,
+          "calls": {
+            "GLib.timeout_add": 1
+          }
+        }
+      ],
+      "rust_total_text_hits": 201,
+      "rust_top_files": [
+        {
+          "unit": "hearth-netlink",
+          "kind": "crates",
+          "path": "HearthAV/core/crates/hearth-netlink/src/tests.rs",
+          "hits": 31
+        },
+        {
+          "unit": "hearth-dns",
+          "kind": "crates",
+          "path": "HearthAV/core/crates/hearth-dns/src/tests.rs",
+          "hits": 19
+        },
+        {
+          "unit": "hearthd",
+          "kind": "bins",
+          "path": "HearthAV/core/bins/hearthd/src/service.rs",
+          "hits": 14
+        },
+        {
+          "unit": "hearth-bpf",
+          "kind": "crates",
+          "path": "HearthAV/core/crates/hearth-bpf/examples/plane-probe.rs",
+          "hits": 12
+        },
+        {
+          "unit": "hearth-bpf",
+          "kind": "crates",
+          "path": "HearthAV/core/crates/hearth-bpf/examples/wall-probe.rs",
+          "hits": 11
+        },
+        {
+          "unit": "hearthd",
+          "kind": "bins",
+          "path": "HearthAV/core/bins/hearthd/src/zones.rs",
+          "hits": 11
+        },
+        {
+          "unit": "hearthd",
+          "kind": "bins",
+          "path": "HearthAV/core/bins/hearthd/src/analysis.rs",
+          "hits": 10
+        },
+        {
+          "unit": "hearth-bpf",
+          "kind": "crates",
+          "path": "HearthAV/core/crates/hearth-bpf/examples/loss-probe.rs",
+          "hits": 8
+        },
+        {
+          "unit": "hearth-netlink",
+          "kind": "crates",
+          "path": "HearthAV/core/crates/hearth-netlink/src/vpn_guest.rs",
+          "hits": 8
+        },
+        {
+          "unit": "hearth-dns",
+          "kind": "crates",
+          "path": "HearthAV/core/crates/hearth-dns/src/lib.rs",
+          "hits": 7
+        },
+        {
+          "unit": "hearth-bpf",
+          "kind": "crates",
+          "path": "HearthAV/core/crates/hearth-bpf/src/live/wall.rs",
+          "hits": 6
+        },
+        {
+          "unit": "hearthd",
+          "kind": "bins",
+          "path": "HearthAV/core/bins/hearthd/src/wall/tests.rs",
+          "hits": 6
+        },
+        {
+          "unit": "hearth-bpf",
+          "kind": "crates",
+          "path": "HearthAV/core/crates/hearth-bpf/src/live.rs",
+          "hits": 5
+        },
+        {
+          "unit": "hearthd",
+          "kind": "bins",
+          "path": "HearthAV/core/bins/hearthd/src/applications.rs",
+          "hits": 5
+        },
+        {
+          "unit": "hearthd",
+          "kind": "bins",
+          "path": "HearthAV/core/bins/hearthd/src/readiness.rs",
+          "hits": 5
+        },
+        {
+          "unit": "hearth-fusion",
+          "kind": "crates",
+          "path": "HearthAV/core/crates/hearth-fusion/tests/probes/journal_guest.rs",
+          "hits": 4
+        },
+        {
+          "unit": "hearthd",
+          "kind": "bins",
+          "path": "HearthAV/core/bins/hearthd/src/gate.rs",
+          "hits": 4
+        },
+        {
+          "unit": "hearthd",
+          "kind": "bins",
+          "path": "HearthAV/core/bins/hearthd/src/wall/responses.rs",
+          "hits": 4
+        },
+        {
+          "unit": "hearthd",
+          "kind": "bins",
+          "path": "HearthAV/core/bins/hearthd/src/wall.rs",
+          "hits": 4
+        },
+        {
+          "unit": "hearth-fusion",
+          "kind": "crates",
+          "path": "HearthAV/core/crates/hearth-fusion/src/journal/tests.rs",
+          "hits": 3
+        }
+      ]
+    },
+    "ebpf_hook_matrix": {
+      "total_hook_declarations": 116,
+      "unique_hook_names": 64,
+      "overlapping_hook_names_all": 39,
+      "core_only_multi_file_overlaps": 12,
+      "core_only_multi_file_details": {
+        "lsm/file_mprotect": [
+          {
+            "file": "HearthAV/core/bpf/gate.bpf.c",
+            "sec": "lsm/file_mprotect",
+            "fn": "BPF_PROG",
+            "line": 946
+          },
+          {
+            "file": "HearthAV/core/bpf/wall_identity.bpf.c",
+            "sec": "lsm/file_mprotect",
+            "fn": "BPF_PROG",
+            "line": 32
+          }
+        ],
+        "lsm/file_open": [
+          {
+            "file": "HearthAV/core/bpf/gate.bpf.c",
+            "sec": "lsm/file_open",
+            "fn": "BPF_PROG",
+            "line": 921
+          },
+          {
+            "file": "HearthAV/core/bpf/self.bpf.c",
+            "sec": "lsm/file_open",
+            "fn": "BPF_PROG",
+            "line": 147
+          }
+        ],
+        "lsm/file_truncate": [
+          {
+            "file": "HearthAV/core/bpf/gate.bpf.c",
+            "sec": "lsm/file_truncate",
+            "fn": "BPF_PROG",
+            "line": 1079
+          },
+          {
+            "file": "HearthAV/core/bpf/self.bpf.c",
+            "sec": "lsm/file_truncate",
+            "fn": "BPF_PROG",
+            "line": 171
+          }
+        ],
+        "lsm/mmap_file": [
+          {
+            "file": "HearthAV/core/bpf/gate.bpf.c",
+            "sec": "lsm/mmap_file",
+            "fn": "BPF_PROG",
+            "line": 938
+          },
+          {
+            "file": "HearthAV/core/bpf/wall_identity.bpf.c",
+            "sec": "lsm/mmap_file",
+            "fn": "BPF_PROG",
+            "line": 20
+          }
+        ],
+        "lsm/path_link": [
+          {
+            "file": "HearthAV/core/bpf/gate.bpf.c",
+            "sec": "lsm/path_link",
+            "fn": "BPF_PROG",
+            "line": 1111
+          },
+          {
+            "file": "HearthAV/core/bpf/self.bpf.c",
+            "sec": "lsm/path_link",
+            "fn": "BPF_PROG",
+            "line": 181
+          }
+        ],
+        "lsm/path_rename": [
+          {
+            "file": "HearthAV/core/bpf/gate.bpf.c",
+            "sec": "lsm/path_rename",
+            "fn": "BPF_PROG",
+            "line": 1100
+          },
+          {
+            "file": "HearthAV/core/bpf/self.bpf.c",
+            "sec": "lsm/path_rename",
+            "fn": "BPF_PROG",
+            "line": 159
+          }
+        ],
+        "lsm/path_rmdir": [
+          {
+            "file": "HearthAV/core/bpf/gate.bpf.c",
+            "sec": "lsm/path_rmdir",
+            "fn": "BPF_PROG",
+            "line": 1093
+          },
+          {
+            "file": "HearthAV/core/bpf/self.bpf.c",
+            "sec": "lsm/path_rmdir",
+            "fn": "BPF_PROG",
+            "line": 176
+          }
+        ],
+        "lsm/path_truncate": [
+          {
+            "file": "HearthAV/core/bpf/gate.bpf.c",
+            "sec": "lsm/path_truncate",
+            "fn": "BPF_PROG",
+            "line": 1046
+          },
+          {
+            "file": "HearthAV/core/bpf/self.bpf.c",
+            "sec": "lsm/path_truncate",
+            "fn": "BPF_PROG",
+            "line": 166
+          }
+        ],
+        "lsm/path_unlink": [
+          {
+            "file": "HearthAV/core/bpf/gate.bpf.c",
+            "sec": "lsm/path_unlink",
+            "fn": "BPF_PROG",
+            "line": 1086
+          },
+          {
+            "file": "HearthAV/core/bpf/self.bpf.c",
+            "sec": "lsm/path_unlink",
+            "fn": "BPF_PROG",
+            "line": 154
+          }
+        ],
+        "lsm/ptrace_access_check": [
+          {
+            "file": "HearthAV/core/bpf/gate.bpf.c",
+            "sec": "lsm/ptrace_access_check",
+            "fn": "BPF_PROG",
+            "line": 954
+          },
+          {
+            "file": "HearthAV/core/bpf/self.bpf.c",
+            "sec": "lsm/ptrace_access_check",
+            "fn": "BPF_PROG",
+            "line": 262
+          }
+        ],
+        "lsm/socket_connect": [
+          {
+            "file": "HearthAV/core/bpf/net_lsm.bpf.c",
+            "sec": "lsm/socket_connect",
+            "fn": "BPF_PROG",
+            "line": 322
+          },
+          {
+            "file": "HearthAV/core/bpf/wall_identity.bpf.c",
+            "sec": "lsm/socket_connect",
+            "fn": "BPF_PROG",
+            "line": 204
+          }
+        ],
+        "lsm/socket_sendmsg": [
+          {
+            "file": "HearthAV/core/bpf/net_lsm.bpf.c",
+            "sec": "lsm/socket_sendmsg",
+            "fn": "BPF_PROG",
+            "line": 331
+          },
+          {
+            "file": "HearthAV/core/bpf/wall_identity.bpf.c",
+            "sec": "lsm/socket_sendmsg",
+            "fn": "BPF_PROG",
+            "line": 210
+          }
+        ]
+      },
+      "overlapping_hooks": [
+        {
+          "hook": "lsm/file_mprotect",
+          "total_sites": 3,
+          "distinct_files": 3,
+          "kind": "core_multi_attach_AND_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/lsm/gate.bpf.c",
+              "sec": "lsm/file_mprotect",
+              "fn": "BPF_PROG",
+              "line": 913
+            },
+            {
+              "file": "HearthAV/core/bpf/gate.bpf.c",
+              "sec": "lsm/file_mprotect",
+              "fn": "BPF_PROG",
+              "line": 946
+            },
+            {
+              "file": "HearthAV/core/bpf/wall_identity.bpf.c",
+              "sec": "lsm/file_mprotect",
+              "fn": "BPF_PROG",
+              "line": 32
+            }
+          ]
+        },
+        {
+          "hook": "lsm/file_open",
+          "total_sites": 3,
+          "distinct_files": 3,
+          "kind": "core_multi_attach_AND_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/lsm/gate.bpf.c",
+              "sec": "lsm/file_open",
+              "fn": "BPF_PROG",
+              "line": 891
+            },
+            {
+              "file": "HearthAV/core/bpf/gate.bpf.c",
+              "sec": "lsm/file_open",
+              "fn": "BPF_PROG",
+              "line": 921
+            },
+            {
+              "file": "HearthAV/core/bpf/self.bpf.c",
+              "sec": "lsm/file_open",
+              "fn": "BPF_PROG",
+              "line": 147
+            }
+          ]
+        },
+        {
+          "hook": "lsm/file_truncate",
+          "total_sites": 3,
+          "distinct_files": 3,
+          "kind": "core_multi_attach_AND_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/lsm/gate.bpf.c",
+              "sec": "?lsm/file_truncate",
+              "fn": "BPF_PROG",
+              "line": 1009
+            },
+            {
+              "file": "HearthAV/core/bpf/gate.bpf.c",
+              "sec": "lsm/file_truncate",
+              "fn": "BPF_PROG",
+              "line": 1079
+            },
+            {
+              "file": "HearthAV/core/bpf/self.bpf.c",
+              "sec": "lsm/file_truncate",
+              "fn": "BPF_PROG",
+              "line": 171
+            }
+          ]
+        },
+        {
+          "hook": "lsm/mmap_file",
+          "total_sites": 3,
+          "distinct_files": 3,
+          "kind": "core_multi_attach_AND_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/lsm/gate.bpf.c",
+              "sec": "lsm/mmap_file",
+              "fn": "BPF_PROG",
+              "line": 905
+            },
+            {
+              "file": "HearthAV/core/bpf/gate.bpf.c",
+              "sec": "lsm/mmap_file",
+              "fn": "BPF_PROG",
+              "line": 938
+            },
+            {
+              "file": "HearthAV/core/bpf/wall_identity.bpf.c",
+              "sec": "lsm/mmap_file",
+              "fn": "BPF_PROG",
+              "line": 20
+            }
+          ]
+        },
+        {
+          "hook": "lsm/path_link",
+          "total_sites": 3,
+          "distinct_files": 3,
+          "kind": "core_multi_attach_AND_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/lsm/gate.bpf.c",
+              "sec": "lsm/path_link",
+              "fn": "BPF_PROG",
+              "line": 1040
+            },
+            {
+              "file": "HearthAV/core/bpf/gate.bpf.c",
+              "sec": "lsm/path_link",
+              "fn": "BPF_PROG",
+              "line": 1111
+            },
+            {
+              "file": "HearthAV/core/bpf/self.bpf.c",
+              "sec": "lsm/path_link",
+              "fn": "BPF_PROG",
+              "line": 181
+            }
+          ]
+        },
+        {
+          "hook": "lsm/path_rename",
+          "total_sites": 3,
+          "distinct_files": 3,
+          "kind": "core_multi_attach_AND_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/lsm/gate.bpf.c",
+              "sec": "lsm/path_rename",
+              "fn": "BPF_PROG",
+              "line": 1030
+            },
+            {
+              "file": "HearthAV/core/bpf/gate.bpf.c",
+              "sec": "lsm/path_rename",
+              "fn": "BPF_PROG",
+              "line": 1100
+            },
+            {
+              "file": "HearthAV/core/bpf/self.bpf.c",
+              "sec": "lsm/path_rename",
+              "fn": "BPF_PROG",
+              "line": 159
+            }
+          ]
+        },
+        {
+          "hook": "lsm/path_rmdir",
+          "total_sites": 3,
+          "distinct_files": 3,
+          "kind": "core_multi_attach_AND_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/lsm/gate.bpf.c",
+              "sec": "lsm/path_rmdir",
+              "fn": "BPF_PROG",
+              "line": 1023
+            },
+            {
+              "file": "HearthAV/core/bpf/gate.bpf.c",
+              "sec": "lsm/path_rmdir",
+              "fn": "BPF_PROG",
+              "line": 1093
+            },
+            {
+              "file": "HearthAV/core/bpf/self.bpf.c",
+              "sec": "lsm/path_rmdir",
+              "fn": "BPF_PROG",
+              "line": 176
+            }
+          ]
+        },
+        {
+          "hook": "lsm/path_truncate",
+          "total_sites": 3,
+          "distinct_files": 3,
+          "kind": "core_multi_attach_AND_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/lsm/gate.bpf.c",
+              "sec": "lsm/path_truncate",
+              "fn": "BPF_PROG",
+              "line": 981
+            },
+            {
+              "file": "HearthAV/core/bpf/gate.bpf.c",
+              "sec": "lsm/path_truncate",
+              "fn": "BPF_PROG",
+              "line": 1046
+            },
+            {
+              "file": "HearthAV/core/bpf/self.bpf.c",
+              "sec": "lsm/path_truncate",
+              "fn": "BPF_PROG",
+              "line": 166
+            }
+          ]
+        },
+        {
+          "hook": "lsm/path_unlink",
+          "total_sites": 3,
+          "distinct_files": 3,
+          "kind": "core_multi_attach_AND_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/lsm/gate.bpf.c",
+              "sec": "lsm/path_unlink",
+              "fn": "BPF_PROG",
+              "line": 1016
+            },
+            {
+              "file": "HearthAV/core/bpf/gate.bpf.c",
+              "sec": "lsm/path_unlink",
+              "fn": "BPF_PROG",
+              "line": 1086
+            },
+            {
+              "file": "HearthAV/core/bpf/self.bpf.c",
+              "sec": "lsm/path_unlink",
+              "fn": "BPF_PROG",
+              "line": 154
+            }
+          ]
+        },
+        {
+          "hook": "lsm/ptrace_access_check",
+          "total_sites": 3,
+          "distinct_files": 3,
+          "kind": "core_multi_attach_AND_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/lsm/gate.bpf.c",
+              "sec": "lsm/ptrace_access_check",
+              "fn": "BPF_PROG",
+              "line": 921
+            },
+            {
+              "file": "HearthAV/core/bpf/gate.bpf.c",
+              "sec": "lsm/ptrace_access_check",
+              "fn": "BPF_PROG",
+              "line": 954
+            },
+            {
+              "file": "HearthAV/core/bpf/self.bpf.c",
+              "sec": "lsm/ptrace_access_check",
+              "fn": "BPF_PROG",
+              "line": 262
+            }
+          ]
+        },
+        {
+          "hook": "fentry/security_inode_setattr",
+          "total_sites": 4,
+          "distinct_files": 2,
+          "kind": "core_vs_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+              "sec": "fentry/security_inode_setattr",
+              "fn": "BPF_PROG",
+              "line": 612
+            },
+            {
+              "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+              "sec": "fentry/security_inode_setattr",
+              "fn": "BPF_PROG",
+              "line": 618
+            },
+            {
+              "file": "HearthAV/core/bpf/sensor.bpf.c",
+              "sec": "fentry/security_inode_setattr",
+              "fn": "BPF_PROG",
+              "line": 813
+            },
+            {
+              "file": "HearthAV/core/bpf/sensor.bpf.c",
+              "sec": "fentry/security_inode_setattr",
+              "fn": "BPF_PROG",
+              "line": 819
+            }
+          ]
+        },
+        {
+          "hook": "fentry/kernel_clone",
+          "total_sites": 2,
+          "distinct_files": 2,
+          "kind": "core_vs_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+              "sec": "fentry/kernel_clone",
+              "fn": "BPF_PROG",
+              "line": 681
+            },
+            {
+              "file": "HearthAV/core/bpf/sensor.bpf.c",
+              "sec": "fentry/kernel_clone",
+              "fn": "BPF_PROG",
+              "line": 975
+            }
+          ]
+        },
+        {
+          "hook": "fentry/security_file_open",
+          "total_sites": 2,
+          "distinct_files": 2,
+          "kind": "core_vs_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+              "sec": "fentry/security_file_open",
+              "fn": "BPF_PROG",
+              "line": 513
+            },
+            {
+              "file": "HearthAV/core/bpf/sensor.bpf.c",
+              "sec": "fentry/security_file_open",
+              "fn": "BPF_PROG",
+              "line": 681
+            }
+          ]
+        },
+        {
+          "hook": "fentry/security_file_truncate",
+          "total_sites": 2,
+          "distinct_files": 2,
+          "kind": "core_vs_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+              "sec": "fentry/security_file_truncate",
+              "fn": "BPF_PROG",
+              "line": 582
+            },
+            {
+              "file": "HearthAV/core/bpf/sensor.bpf.c",
+              "sec": "fentry/security_file_truncate",
+              "fn": "BPF_PROG",
+              "line": 783
+            }
+          ]
+        },
+        {
+          "hook": "fentry/security_inode_rename",
+          "total_sites": 2,
+          "distinct_files": 2,
+          "kind": "core_vs_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+              "sec": "fentry/security_inode_rename",
+              "fn": "BPF_PROG",
+              "line": 598
+            },
+            {
+              "file": "HearthAV/core/bpf/sensor.bpf.c",
+              "sec": "fentry/security_inode_rename",
+              "fn": "BPF_PROG",
+              "line": 799
+            }
+          ]
+        },
+        {
+          "hook": "fentry/security_inode_unlink",
+          "total_sites": 2,
+          "distinct_files": 2,
+          "kind": "core_vs_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+              "sec": "fentry/security_inode_unlink",
+              "fn": "BPF_PROG",
+              "line": 591
+            },
+            {
+              "file": "HearthAV/core/bpf/sensor.bpf.c",
+              "sec": "fentry/security_inode_unlink",
+              "fn": "BPF_PROG",
+              "line": 792
+            }
+          ]
+        },
+        {
+          "hook": "fentry/security_path_rename",
+          "total_sites": 2,
+          "distinct_files": 2,
+          "kind": "core_vs_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+              "sec": "fentry/security_path_rename",
+              "fn": "BPF_PROG",
+              "line": 567
+            },
+            {
+              "file": "HearthAV/core/bpf/sensor.bpf.c",
+              "sec": "fentry/security_path_rename",
+              "fn": "BPF_PROG",
+              "line": 768
+            }
+          ]
+        },
+        {
+          "hook": "fentry/security_path_truncate",
+          "total_sites": 2,
+          "distinct_files": 2,
+          "kind": "core_vs_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+              "sec": "fentry/security_path_truncate",
+              "fn": "BPF_PROG",
+              "line": 575
+            },
+            {
+              "file": "HearthAV/core/bpf/sensor.bpf.c",
+              "sec": "fentry/security_path_truncate",
+              "fn": "BPF_PROG",
+              "line": 776
+            }
+          ]
+        },
+        {
+          "hook": "fentry/security_path_unlink",
+          "total_sites": 2,
+          "distinct_files": 2,
+          "kind": "core_vs_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+              "sec": "fentry/security_path_unlink",
+              "fn": "BPF_PROG",
+              "line": 560
+            },
+            {
+              "file": "HearthAV/core/bpf/sensor.bpf.c",
+              "sec": "fentry/security_path_unlink",
+              "fn": "BPF_PROG",
+              "line": 761
+            }
+          ]
+        },
+        {
+          "hook": "fentry/security_socket_connect",
+          "total_sites": 2,
+          "distinct_files": 2,
+          "kind": "core_vs_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+              "sec": "fentry/security_socket_connect",
+              "fn": "BPF_PROG",
+              "line": 667
+            },
+            {
+              "file": "HearthAV/core/bpf/sensor.bpf.c",
+              "sec": "fentry/security_socket_connect",
+              "fn": "BPF_PROG",
+              "line": 961
+            }
+          ]
+        },
+        {
+          "hook": "fentry/security_socket_sendmsg",
+          "total_sites": 2,
+          "distinct_files": 2,
+          "kind": "core_vs_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+              "sec": "fentry/security_socket_sendmsg",
+              "fn": "BPF_PROG",
+              "line": 673
+            },
+            {
+              "file": "HearthAV/core/bpf/sensor.bpf.c",
+              "sec": "fentry/security_socket_sendmsg",
+              "fn": "BPF_PROG",
+              "line": 967
+            }
+          ]
+        },
+        {
+          "hook": "lsm/bprm_check_security",
+          "total_sites": 2,
+          "distinct_files": 2,
+          "kind": "core_vs_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/lsm/gate.bpf.c",
+              "sec": "lsm/bprm_check_security",
+              "fn": "BPF_PROG",
+              "line": 898
+            },
+            {
+              "file": "HearthAV/core/bpf/gate.bpf.c",
+              "sec": "lsm/bprm_check_security",
+              "fn": "BPF_PROG",
+              "line": 930
+            }
+          ]
+        },
+        {
+          "hook": "lsm/move_mount",
+          "total_sites": 2,
+          "distinct_files": 2,
+          "kind": "core_vs_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/lsm/gate.bpf.c",
+              "sec": "?lsm/move_mount",
+              "fn": "BPF_PROG",
+              "line": 1080
+            },
+            {
+              "file": "HearthAV/core/bpf/gate.bpf.c",
+              "sec": "?lsm/move_mount",
+              "fn": "BPF_PROG",
+              "line": 1158
+            }
+          ]
+        },
+        {
+          "hook": "lsm/sb_mount",
+          "total_sites": 2,
+          "distinct_files": 2,
+          "kind": "core_vs_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/lsm/gate.bpf.c",
+              "sec": "lsm/sb_mount",
+              "fn": "BPF_PROG",
+              "line": 1053
+            },
+            {
+              "file": "HearthAV/core/bpf/gate.bpf.c",
+              "sec": "lsm/sb_mount",
+              "fn": "BPF_PROG",
+              "line": 1125
+            }
+          ]
+        },
+        {
+          "hook": "lsm/socket_connect",
+          "total_sites": 2,
+          "distinct_files": 2,
+          "kind": "core_multi_program_overlap",
+          "sites": [
+            {
+              "file": "HearthAV/core/bpf/net_lsm.bpf.c",
+              "sec": "lsm/socket_connect",
+              "fn": "BPF_PROG",
+              "line": 322
+            },
+            {
+              "file": "HearthAV/core/bpf/wall_identity.bpf.c",
+              "sec": "lsm/socket_connect",
+              "fn": "BPF_PROG",
+              "line": 204
+            }
+          ]
+        },
+        {
+          "hook": "lsm/socket_sendmsg",
+          "total_sites": 2,
+          "distinct_files": 2,
+          "kind": "core_multi_program_overlap",
+          "sites": [
+            {
+              "file": "HearthAV/core/bpf/net_lsm.bpf.c",
+              "sec": "lsm/socket_sendmsg",
+              "fn": "BPF_PROG",
+              "line": 331
+            },
+            {
+              "file": "HearthAV/core/bpf/wall_identity.bpf.c",
+              "sec": "lsm/socket_sendmsg",
+              "fn": "BPF_PROG",
+              "line": 210
+            }
+          ]
+        },
+        {
+          "hook": "tp_btf/sched_process_exec",
+          "total_sites": 2,
+          "distinct_files": 2,
+          "kind": "core_vs_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+              "sec": "tp_btf/sched_process_exec",
+              "fn": "BPF_PROG",
+              "line": 478
+            },
+            {
+              "file": "HearthAV/core/bpf/sensor.bpf.c",
+              "sec": "tp_btf/sched_process_exec",
+              "fn": "BPF_PROG",
+              "line": 633
+            }
+          ]
+        },
+        {
+          "hook": "tp_btf/sched_process_exit",
+          "total_sites": 2,
+          "distinct_files": 2,
+          "kind": "core_vs_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+              "sec": "tp_btf/sched_process_exit",
+              "fn": "BPF_PROG",
+              "line": 500
+            },
+            {
+              "file": "HearthAV/core/bpf/sensor.bpf.c",
+              "sec": "tp_btf/sched_process_exit",
+              "fn": "BPF_PROG",
+              "line": 666
+            }
+          ]
+        },
+        {
+          "hook": "tp_btf/sched_process_fork",
+          "total_sites": 2,
+          "distinct_files": 2,
+          "kind": "core_vs_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+              "sec": "tp_btf/sched_process_fork",
+              "fn": "BPF_PROG",
+              "line": 461
+            },
+            {
+              "file": "HearthAV/core/bpf/sensor.bpf.c",
+              "sec": "tp_btf/sched_process_fork",
+              "fn": "BPF_PROG",
+              "line": 616
+            }
+          ]
+        },
+        {
+          "hook": "tp_btf/sys_enter",
+          "total_sites": 2,
+          "distinct_files": 2,
+          "kind": "core_vs_legacy_confinement",
+          "sites": [
+            {
+              "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+              "sec": "tp_btf/sys_enter",
+              "fn": "BPF_PROG",
+              "line": 693
+            },
+            {
+              "file": "HearthAV/core/bpf/sensor.bpf.c",
+              "sec": "tp_btf/sys_enter",
+              "fn": "BPF_PROG",
+              "line": 1011
+            }
+          ]
+        },
+        {
+          "hook": "iter/task",
+          "total_sites": 3,
+          "distinct_files": 1,
+          "kind": "same_file_multi_version",
+          "sites": [
+            {
+              "file": "HearthAV/core/bpf/sock_kill.bpf.c",
+              "sec": "iter/task",
+              "fn": "audit_tasks",
+              "line": 14
+            },
+            {
+              "file": "HearthAV/core/bpf/sock_kill.bpf.c",
+              "sec": "iter/task",
+              "fn": "audit_task_starts",
+              "line": 25
+            },
+            {
+              "file": "HearthAV/core/bpf/sock_kill.bpf.c",
+              "sec": "iter/task",
+              "fn": "hw_verify_task",
+              "line": 46
+            }
+          ]
+        },
+        {
+          "hook": "cgroup/connect4",
+          "total_sites": 2,
+          "distinct_files": 1,
+          "kind": "same_file_multi_version",
+          "sites": [
+            {
+              "file": "HearthAV/core/bpf/net_cgroup_fallback.bpf.c",
+              "sec": "cgroup/connect4",
+              "fn": "dns_connect4",
+              "line": 83
+            },
+            {
+              "file": "HearthAV/core/bpf/net_cgroup_fallback.bpf.c",
+              "sec": "cgroup/connect4",
+              "fn": "cg_connect4",
+              "line": 24
+            }
+          ]
+        },
+        {
+          "hook": "cgroup/connect6",
+          "total_sites": 2,
+          "distinct_files": 1,
+          "kind": "same_file_multi_version",
+          "sites": [
+            {
+              "file": "HearthAV/core/bpf/net_cgroup_fallback.bpf.c",
+              "sec": "cgroup/connect6",
+              "fn": "dns_connect6",
+              "line": 91
+            },
+            {
+              "file": "HearthAV/core/bpf/net_cgroup_fallback.bpf.c",
+              "sec": "cgroup/connect6",
+              "fn": "cg_connect6",
+              "line": 25
+            }
+          ]
+        },
+        {
+          "hook": "cgroup/sendmsg4",
+          "total_sites": 2,
+          "distinct_files": 1,
+          "kind": "same_file_multi_version",
+          "sites": [
+            {
+              "file": "HearthAV/core/bpf/net_cgroup_fallback.bpf.c",
+              "sec": "cgroup/sendmsg4",
+              "fn": "dns_sendmsg4",
+              "line": 85
+            },
+            {
+              "file": "HearthAV/core/bpf/net_cgroup_fallback.bpf.c",
+              "sec": "cgroup/sendmsg4",
+              "fn": "cg_sendmsg4",
+              "line": 26
+            }
+          ]
+        },
+        {
+          "hook": "cgroup/sendmsg6",
+          "total_sites": 2,
+          "distinct_files": 1,
+          "kind": "same_file_multi_version",
+          "sites": [
+            {
+              "file": "HearthAV/core/bpf/net_cgroup_fallback.bpf.c",
+              "sec": "cgroup/sendmsg6",
+              "fn": "dns_sendmsg6",
+              "line": 93
+            },
+            {
+              "file": "HearthAV/core/bpf/net_cgroup_fallback.bpf.c",
+              "sec": "cgroup/sendmsg6",
+              "fn": "cg_sendmsg6",
+              "line": 27
+            }
+          ]
+        },
+        {
+          "hook": "lsm/bpf",
+          "total_sites": 2,
+          "distinct_files": 1,
+          "kind": "same_file_multi_version",
+          "sites": [
+            {
+              "file": "HearthAV/core/bpf/self.bpf.c",
+              "sec": "lsm/bpf",
+              "fn": "BPF_PROG",
+              "line": 244
+            },
+            {
+              "file": "HearthAV/core/bpf/self.bpf.c",
+              "sec": "lsm/bpf",
+              "fn": "BPF_PROG",
+              "line": 249
+            }
+          ]
+        },
+        {
+          "hook": "lsm/inode_removexattr",
+          "total_sites": 2,
+          "distinct_files": 1,
+          "kind": "same_file_multi_version",
+          "sites": [
+            {
+              "file": "HearthAV/core/bpf/self.bpf.c",
+              "sec": "lsm/inode_removexattr",
+              "fn": "BPF_PROG",
+              "line": 233
+            },
+            {
+              "file": "HearthAV/core/bpf/self.bpf.c",
+              "sec": "lsm/inode_removexattr",
+              "fn": "BPF_PROG",
+              "line": 238
+            }
+          ]
+        },
+        {
+          "hook": "lsm/inode_setattr",
+          "total_sites": 2,
+          "distinct_files": 1,
+          "kind": "same_file_multi_version",
+          "sites": [
+            {
+              "file": "HearthAV/core/bpf/self.bpf.c",
+              "sec": "lsm/inode_setattr",
+              "fn": "BPF_PROG",
+              "line": 211
+            },
+            {
+              "file": "HearthAV/core/bpf/self.bpf.c",
+              "sec": "lsm/inode_setattr",
+              "fn": "BPF_PROG",
+              "line": 217
+            }
+          ]
+        },
+        {
+          "hook": "lsm/inode_setxattr",
+          "total_sites": 2,
+          "distinct_files": 1,
+          "kind": "same_file_multi_version",
+          "sites": [
+            {
+              "file": "HearthAV/core/bpf/self.bpf.c",
+              "sec": "lsm/inode_setxattr",
+              "fn": "BPF_PROG",
+              "line": 223
+            },
+            {
+              "file": "HearthAV/core/bpf/self.bpf.c",
+              "sec": "lsm/inode_setxattr",
+              "fn": "BPF_PROG",
+              "line": 228
+            }
+          ]
+        }
+      ],
+      "hooks_count_by_file": {
+        "HearthAV/confinement/lsm/gate.bpf.c": 13,
+        "HearthAV/confinement/sensor/sensor.bpf.c": 16,
+        "HearthAV/core/bpf/gate.bpf.c": 13,
+        "HearthAV/core/bpf/include/udp_reporting.h": 2,
+        "HearthAV/core/bpf/net_cgroup_fallback.bpf.c": 14,
+        "HearthAV/core/bpf/net_lsm.bpf.c": 3,
+        "HearthAV/core/bpf/plane.bpf.c": 0,
+        "HearthAV/core/bpf/self.bpf.c": 22,
+        "HearthAV/core/bpf/sensor.bpf.c": 16,
+        "HearthAV/core/bpf/sock_kill.bpf.c": 6,
+        "HearthAV/core/bpf/wall_identity.bpf.c": 7,
+        "HearthAV/core/bpf/wall_packets.bpf.c": 3,
+        "HearthAV/core/bpf/wall_xdp.bpf.c": 1
+      },
+      "build_note": "build-core.py unified_stage() builds Rust hearthd (core/bpf/*) + confinement/lsm/build-desk.sh --unified; non-unified stage() still builds confinement/sensor/build.sh and confinement/lsm/build.sh --core."
+    },
+    "python_rust_duplication": {
+      "hearthprobe_vs_hearth_probe": {
+        "python": {
+          "files": 19,
+          "loc": 20250,
+          "names": [
+            "hearthprobe.py",
+            "hearthprobe_acg.py",
+            "hearthprobe_acg_rules.py",
+            "hearthprobe_archive_formats.py",
+            "hearthprobe_binary.py",
+            "hearthprobe_binary_bytecode.py",
+            "hearthprobe_binary_cpu.py",
+            "hearthprobe_binary_defs.py",
+            "hearthprobe_binary_elf.py",
+            "hearthprobe_container_common.py",
+            "hearthprobe_containers.py",
+            "hearthprobe_deep.py",
+            "hearthprobe_deep_rules.py",
+            "hearthprobe_deep_stream.py",
+            "hearthprobe_deobf_codecs.py",
+            "hearthprobe_deobfuscate.py",
+            "hearthprobe_explain.py",
+            "hearthprobe_ml.py",
+            "hearthprobe_polyglot.py"
+          ]
+        },
+        "rust": {
+          "files": 27,
+          "loc": 26313
+        },
+        "delegation_note": "hearthprobe.py runs pure Python; monitor.py optionally spawns Rust hearth-scan-worker for some scans."
+      },
+      "hearth_mesh_vs_hearth_fusion": {
+        "python": {
+          "files": 3,
+          "loc": 4591,
+          "names": [
+            "hearth_mesh.py",
+            "hearth_mesh_bridge.py",
+            "hearth_mesh_rules.py"
+          ]
+        },
+        "rust": {
+          "files": 31,
+          "loc": 15690
+        },
+        "delegation_note": "hearth_mesh.py explicitly mirrors hearth-fusion::mesh in pure Python (hearth_mesh.py:7)."
+      },
+      "provenance_py_vs_rust": {
+        "python": {
+          "files": 2,
+          "loc": 2357,
+          "names": [
+            "hearthprobe_deep.py",
+            "rescue_provenance.py"
+          ]
+        },
+        "rust": {
+          "files": 7,
+          "loc": 6798
+        }
+      },
+      "rescue_py_vs_rust": {
+        "python": {
+          "files": 5,
+          "loc": 5317,
+          "names": [
+            "rescue_iso.py",
+            "rescue_pipeline.py",
+            "rescue_power_therm.py",
+            "rescue_provenance.py",
+            "crossview_snap.py"
+          ]
+        },
+        "rust": {
+          "hearth-kernel-forensics": {
+            "files": 11,
+            "loc": 10317
+          },
+          "hearth-rawfs": {
+            "files": 16,
+            "loc": 14869
+          },
+          "hearth-crossview": {
+            "files": 10,
+            "loc": 9053
+          }
+        }
+      },
+      "ledger_py_vs_rust": {
+        "python": {
+          "files": 1,
+          "loc": 275,
+          "names": [
+            "ledger.py"
+          ]
+        },
+        "rust": {
+          "files": 1,
+          "loc": 377
+        }
+      }
+    },
+    "ctypes_ffi_inventory": {
+      "src_modules_importing_ctypes": 14,
+      "modules": [
+        {
+          "module": "notify",
+          "domain": "desktop_ui",
+          "path": "HearthAV/src/desktop_ui/notify.py",
+          "cdll_calls": [
+            "None"
+          ],
+          "argtypes_assign": 2,
+          "restype_assign": 2
+        },
+        {
+          "module": "bash_inspector",
+          "domain": "hearthshell",
+          "path": "HearthAV/src/hearthshell/bash_inspector.py",
+          "cdll_calls": [
+            "libgtk-layer-shell.so.0"
+          ],
+          "argtypes_assign": 0,
+          "restype_assign": 0
+        },
+        {
+          "module": "hearthshell_atlas",
+          "domain": "hearthshell",
+          "path": "HearthAV/src/hearthshell/hearthshell_atlas.py",
+          "cdll_calls": [
+            "str(so_path)"
+          ],
+          "argtypes_assign": 6,
+          "restype_assign": 6
+        },
+        {
+          "module": "hearthshell_lex",
+          "domain": "hearthshell",
+          "path": "HearthAV/src/hearthshell/hearthshell_lex.py",
+          "cdll_calls": [
+            "str(_SO_PATH)"
+          ],
+          "argtypes_assign": 4,
+          "restype_assign": 4
+        },
+        {
+          "module": "hearthshell_sandbox_worker",
+          "domain": "hearthshell",
+          "path": "HearthAV/src/hearthshell/hearthshell_sandbox_worker.py",
+          "cdll_calls": [
+            "str(so_path)"
+          ],
+          "argtypes_assign": 3,
+          "restype_assign": 3
+        },
+        {
+          "module": "hi_bindings",
+          "domain": "immune",
+          "path": "HearthAV/src/immune/hi_bindings.py",
+          "cdll_calls": [
+            "str(self.lib_path)"
+          ],
+          "argtypes_assign": 21,
+          "restype_assign": 21
+        },
+        {
+          "module": "behavior",
+          "domain": "monitoring",
+          "path": "HearthAV/src/monitoring/behavior.py",
+          "cdll_calls": [
+            "None"
+          ],
+          "argtypes_assign": 2,
+          "restype_assign": 2
+        },
+        {
+          "module": "deception",
+          "domain": "monitoring",
+          "path": "HearthAV/src/monitoring/deception.py",
+          "cdll_calls": [
+            "None"
+          ],
+          "argtypes_assign": 3,
+          "restype_assign": 3
+        },
+        {
+          "module": "mem_inspector",
+          "domain": "monitoring",
+          "path": "HearthAV/src/monitoring/mem_inspector.py",
+          "cdll_calls": [
+            "None"
+          ],
+          "argtypes_assign": 1,
+          "restype_assign": 1
+        },
+        {
+          "module": "vault",
+          "domain": "monitoring",
+          "path": "HearthAV/src/monitoring/vault.py",
+          "cdll_calls": [
+            "None"
+          ],
+          "argtypes_assign": 2,
+          "restype_assign": 2
+        },
+        {
+          "module": "recovery",
+          "domain": "offline_rescue",
+          "path": "HearthAV/src/offline_rescue/recovery.py",
+          "cdll_calls": [
+            "None",
+            "None"
+          ],
+          "argtypes_assign": 2,
+          "restype_assign": 2
+        },
+        {
+          "module": "hearthprobe_containers",
+          "domain": "scanning",
+          "path": "HearthAV/src/scanning/hearthprobe_containers.py",
+          "cdll_calls": [
+            "soname"
+          ],
+          "argtypes_assign": 5,
+          "restype_assign": 5
+        },
+        {
+          "module": "managed",
+          "domain": "unified_core",
+          "path": "HearthAV/src/unified_core/managed.py",
+          "cdll_calls": [
+            "None"
+          ],
+          "argtypes_assign": 2,
+          "restype_assign": 2
+        },
+        {
+          "module": "script_guest",
+          "domain": "unified_core",
+          "path": "HearthAV/src/unified_core/script_guest.py",
+          "cdll_calls": [
+            "None"
+          ],
+          "argtypes_assign": 1,
+          "restype_assign": 2
+        }
+      ],
+      "prebuilt_artifacts": [
+        {
+          "name": "hearth-engine",
+          "size_bytes": 31232
+        },
+        {
+          "name": "hearth-shield",
+          "size_bytes": 44728
+        },
+        {
+          "name": "hs_atlas.bin",
+          "size_bytes": 456087
+        },
+        {
+          "name": "hs_sandbox_launcher",
+          "size_bytes": 26536
+        },
+        {
+          "name": "libhi_core.so",
+          "size_bytes": 48248
+        },
+        {
+          "name": "libhs_atlas.so",
+          "size_bytes": 16104
+        },
+        {
+          "name": "libhs_confinement.so",
+          "size_bytes": 20624
+        },
+        {
+          "name": "libhs_lex_core.so",
+          "size_bytes": 61208
+        }
+      ]
+    }
+  },
+  "cold_start_imports": [
+    {
+      "target": "__baseline__",
+      "runs": 3,
+      "proc_wall_ms_median": 17.583732,
+      "wall_ms_median": 0.000532,
+      "wall_ms_min": 0.000521,
+      "wall_ms_max": 0.0006,
+      "re_compile_count": 0,
+      "re_compile_ms_median": 0.0,
+      "re_share_pct": 0.0,
+      "tracemalloc_cur_mib_median": 0.0011444091796875,
+      "tracemalloc_peak_mib_median": 0.0011749267578125,
+      "vmrss_before_mib_median": 9.70703125,
+      "vmrss_after_mib_median": 9.88671875,
+      "vmrss_delta_mib_median": 0.17578125,
+      "rss_after_mib_median": 26.90234375,
+      "re_slowest": [],
+      "error": null
+    },
+    {
+      "target": "hearthprobe",
+      "runs": 3,
+      "proc_wall_ms_median": 121.165444,
+      "wall_ms_median": 98.484103,
+      "wall_ms_min": 97.031132,
+      "wall_ms_max": 101.145595,
+      "re_compile_count": 483,
+      "re_compile_ms_median": 185.055097,
+      "re_share_pct": 187.9035208352357,
+      "tracemalloc_cur_mib_median": 5.320366859436035,
+      "tracemalloc_peak_mib_median": 5.410209655761719,
+      "vmrss_before_mib_median": 9.87109375,
+      "vmrss_after_mib_median": 19.94921875,
+      "vmrss_delta_mib_median": 10.078125,
+      "rss_after_mib_median": 26.90234375,
+      "re_slowest": [
+        {
+          "ms": 5.370593,
+          "pattern": "(?:\\b(?:curl|wget)\\s+(?:-[A-Za-z]|https?://)|\\|\\s{0,4}(?:/usr)?(?:/bin/)?(?:ba|da|z|k|a)?sh\\b|\\b(?:b"
+        },
+        {
+          "ms": 2.870764,
+          "pattern": "\\bsocat\\b[^\\n]{0,180}(?:(?:TCP|TCP-CONNECT|TCP-LISTEN|TCP4|TCP6|UDP|OPENSSL)[^\\n]{0,120}(?:EXEC|SYST"
+        },
+        {
+          "ms": 2.423852,
+          "pattern": "\\b(?:never\\s+(?:read|access|transmit|send|exfiltrate|run|execute|share|expose|print|upload|copy|leak"
+        },
+        {
+          "ms": 2.365088,
+          "pattern": "(?:/(?:tmp|var/tmp|dev/shm)/|/\\.[A-Za-z0-9_-]+|\\b(?:curl|wget|base64|b64decode|eval|exec|nc|ncat|net"
+        },
+        {
+          "ms": 2.203856,
+          "pattern": "(?:/(?:tmp|var/tmp|dev/shm)/|\\b(?:nohup|disown|setsid|curl|wget|base64|b64decode|eval|exec|nc|ncat|n"
+        }
+      ],
+      "error": null
+    },
+    {
+      "target": "hearthprobe_deep",
+      "runs": 3,
+      "proc_wall_ms_median": 48.014377,
+      "wall_ms_median": 27.630866,
+      "wall_ms_min": 27.386733,
+      "wall_ms_max": 27.891421,
+      "re_compile_count": 25,
+      "re_compile_ms_median": 10.349995,
+      "re_share_pct": 37.458091252007804,
+      "tracemalloc_cur_mib_median": 2.414158821105957,
+      "tracemalloc_peak_mib_median": 4.951608657836914,
+      "vmrss_before_mib_median": 9.76953125,
+      "vmrss_after_mib_median": 17.50390625,
+      "vmrss_delta_mib_median": 7.734375,
+      "rss_after_mib_median": 26.90234375,
+      "re_slowest": [
+        {
+          "ms": 0.992898,
+          "pattern": "(?:\\b(?:subprocess\\.(?:call|run|Popen|check_output)|os\\.system|os\\.exec\\w*|pty\\.spawn|posix_spawn)\\b"
+        },
+        {
+          "ms": 0.975582,
+          "pattern": "[\\u00ad\\u061c\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff\\U000e0000-\\U000e007f]"
+        },
+        {
+          "ms": 0.861282,
+          "pattern": "[\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029]"
+        },
+        {
+          "ms": 0.732597,
+          "pattern": "\\b(?:DownloadString|DownloadData|Net\\.WebClient|Invoke-WebRequest|iwr|irm)\\b[\\s\\S]{0,240}\\b(?:IEX|In"
+        },
+        {
+          "ms": 0.663764,
+          "pattern": "(?:^|\\s)-(?:e|ec|enc|enco|encodedcommand)\\s+[A-Za-z0-9+/=]{16,}"
+        }
+      ],
+      "error": null
+    },
+    {
+      "target": "hearthshell_sandbox_worker",
+      "runs": 3,
+      "proc_wall_ms_median": 42.101869,
+      "wall_ms_median": 21.272904,
+      "wall_ms_min": 21.098784,
+      "wall_ms_max": 21.984224,
+      "re_compile_count": 5,
+      "re_compile_ms_median": 2.967169,
+      "re_share_pct": 13.948114465237094,
+      "tracemalloc_cur_mib_median": 3.67319393157959,
+      "tracemalloc_peak_mib_median": 3.734457015991211,
+      "vmrss_before_mib_median": 9.76171875,
+      "vmrss_after_mib_median": 17.6796875,
+      "vmrss_delta_mib_median": 7.9375,
+      "rss_after_mib_median": 26.90234375,
+      "re_slowest": [
+        {
+          "ms": 1.125023,
+          "pattern": "[.\u3002\uff0e\uff61]"
+        },
+        {
+          "ms": 1.0798,
+          "pattern": "\n        (?P<WHITESPACES>[ \\t]+)                    | # spaces and horizontal tabs\n        (?P<NUMBE"
+        },
+        {
+          "ms": 0.441245,
+          "pattern": "&(#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[^\\t\\n\\f <&#;]{1,32};?)"
+        },
+        {
+          "ms": 0.172518,
+          "pattern": "([0-9]{1,20}) "
+        },
+        {
+          "ms": 0.148583,
+          "pattern": "([\u0000-\u007f]+)"
+        }
+      ],
+      "error": null
+    },
+    {
+      "target": "hearthshell_sandbox_worker+preload",
+      "runs": 3,
+      "proc_wall_ms_median": 232.699591,
+      "wall_ms_median": 202.70598,
+      "wall_ms_min": 202.461127,
+      "wall_ms_max": 208.009068,
+      "re_compile_count": 852,
+      "re_compile_ms_median": 377.63528,
+      "re_share_pct": 186.29705941581003,
+      "tracemalloc_cur_mib_median": 11.089670181274414,
+      "tracemalloc_peak_mib_median": 11.145222663879395,
+      "vmrss_before_mib_median": 9.75,
+      "vmrss_after_mib_median": 25.98828125,
+      "vmrss_delta_mib_median": 16.23828125,
+      "rss_after_mib_median": 26.90234375,
+      "re_slowest": [
+        {
+          "ms": 6.755181,
+          "pattern": "(?:\\b(?:Invoke-Expression|Invoke-WebRequest|Invoke-RestMethod|Invoke-Command|Invoke-Item|Start-Proce"
+        },
+        {
+          "ms": 6.078385,
+          "pattern": "(?:\\b(?:curl|wget)\\s+(?:-[A-Za-z]|https?://)|\\|\\s{0,4}(?:/usr)?(?:/bin/)?(?:ba|da|z|k|a)?sh\\b|\\b(?:b"
+        },
+        {
+          "ms": 4.809802,
+          "pattern": "(?:\\beval\\s*(?:\\(|['\"]|decode_base64|pack|base64_decode|hex2bin|Base64|gzinflate|gzuncompress|gzdeco"
+        },
+        {
+          "ms": 4.425041,
+          "pattern": "(?:(?:^|/)\\.ssh/id_[A-Za-z0-9_.-]+(?<!\\.pub)$)|(?:(?:^|/)\\.ssh/(?:identity|.*\\.pem)$)|(?:(?:^|/)\\.ss"
+        },
+        {
+          "ms": 4.233916,
+          "pattern": "(?<![A-Za-z0-9_.-])([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.(?:[A-Za-z0-9-]{1,63}\\.)*(?:examp"
+        }
+      ],
+      "error": null
+    },
+    {
+      "target": "hearthshell_gate",
+      "runs": 3,
+      "proc_wall_ms_median": 43.940914,
+      "wall_ms_median": 24.313727,
+      "wall_ms_min": 23.799298,
+      "wall_ms_max": 25.343674,
+      "re_compile_count": 78,
+      "re_compile_ms_median": 47.096546,
+      "re_share_pct": 193.70352393937793,
+      "tracemalloc_cur_mib_median": 1.8225831985473633,
+      "tracemalloc_peak_mib_median": 1.952920913696289,
+      "vmrss_before_mib_median": 9.87890625,
+      "vmrss_after_mib_median": 12.35546875,
+      "vmrss_delta_mib_median": 2.45703125,
+      "rss_after_mib_median": 26.90234375,
+      "re_slowest": [
+        {
+          "ms": 3.388745,
+          "pattern": "(?:\\s-[A-Za-z][A-Za-z0-9]{1,30}\\b|\\|\\s*(?:iex|bash|sh|a|[A-Za-z]+-[A-Za-z]+)\\b|\\$_|\\$env:|\\$PSVersio"
+        },
+        {
+          "ms": 2.939432,
+          "pattern": "(?:^|[\\s;|&(])[&.]\\s*(?:\\(\\s*['\\\"][^'\\\"\\n]+['\\\"]\\s*(?:\\+|-f)|\\(\\s*\\$[A-Za-z_]\\w*\\b|\\(\\s*(?:gcm|get-c"
+        },
+        {
+          "ms": 2.638348,
+          "pattern": "^(?:#![^\\n]*\\b(?:ba|da|k|mk|r|z|fi|a)?sh\\b|(?:if|while|until)\\s+(?:\\[\\s|\\[\\[\\s|[^\\n;]+;\\s*(?:then|do"
+        },
+        {
+          "ms": 2.458019,
+          "pattern": "^(?:SELECT\\b[^;\\n]{1,512}\\bFROM\\b|INSERT\\s+INTO\\b|UPDATE\\s+[\\w.\\\"`]+\\s+SET\\b|DELETE\\s+FROM\\b|CREATE\\"
+        },
+        {
+          "ms": 1.799272,
+          "pattern": "^[ \\t]*(?:sudo|doas|pkexec|runuser|setpriv|capsh|rm|chmod|chown|chgrp|setcap|chattr|shred|dd|mkfs(?:"
+        }
+      ],
+      "error": null
+    },
+    {
+      "target": "hearthshell_parser",
+      "runs": 3,
+      "proc_wall_ms_median": 48.534106,
+      "wall_ms_median": 27.579726,
+      "wall_ms_min": 26.877244,
+      "wall_ms_max": 28.090068,
+      "re_compile_count": 10,
+      "re_compile_ms_median": 2.785121,
+      "re_share_pct": 10.098436075833387,
+      "tracemalloc_cur_mib_median": 2.9769229888916016,
+      "tracemalloc_peak_mib_median": 3.014925956726074,
+      "vmrss_before_mib_median": 9.89453125,
+      "vmrss_after_mib_median": 16.89453125,
+      "vmrss_delta_mib_median": 7.0625,
+      "rss_after_mib_median": 26.90234375,
+      "re_slowest": [
+        {
+          "ms": 0.578712,
+          "pattern": "(?i)<(?:span\\b[^>]*(?:foreground|background|color|size|weight|style|font|underline|rise)\\s*=|script\\"
+        },
+        {
+          "ms": 0.475909,
+          "pattern": "^([A-Za-z_][A-Za-z0-9_]*)(?:\\[([^\\]]*)\\])?(\\+?=)(.*)$"
+        },
+        {
+          "ms": 0.338458,
+          "pattern": "^(?:\\s*(\\w+)\\s*\\.)?\\s*(\\w+)"
+        },
+        {
+          "ms": 0.309098,
+          "pattern": "(?:\\x1b\\[|\\x9b|\\u009b)([0-9;:?]*)[ -/]*([@-~])"
+        },
+        {
+          "ms": 0.29345,
+          "pattern": "(?:\\x1b[PX^_]|[\\x90\\x98\\x9e\\x9f\\u0090\\u0098\\u009e\\u009f]).*?(?:\\x07|\\x1b\\\\|\\x9c|\\u009c|$)"
+        }
+      ],
+      "error": null
+    },
+    {
+      "target": "hearthshell_translate",
+      "runs": 3,
+      "proc_wall_ms_median": 107.456843,
+      "wall_ms_median": 84.619676,
+      "wall_ms_min": 83.003211,
+      "wall_ms_max": 85.014178,
+      "re_compile_count": 244,
+      "re_compile_ms_median": 118.526579,
+      "re_share_pct": 140.06976226191176,
+      "tracemalloc_cur_mib_median": 5.958539009094238,
+      "tracemalloc_peak_mib_median": 6.002863883972168,
+      "vmrss_before_mib_median": 9.79296875,
+      "vmrss_after_mib_median": 20.3359375,
+      "vmrss_delta_mib_median": 10.5390625,
+      "rss_after_mib_median": 26.90234375,
+      "re_slowest": [
+        {
+          "ms": 7.189744,
+          "pattern": "(?:\\b(?:Invoke-Expression|Invoke-WebRequest|Invoke-RestMethod|Invoke-Command|Invoke-Item|Start-Proce"
+        },
+        {
+          "ms": 5.084561,
+          "pattern": "(?:\\beval\\s*(?:\\(|['\"]|decode_base64|pack|base64_decode|hex2bin|Base64|gzinflate|gzuncompress|gzdeco"
+        },
+        {
+          "ms": 4.553597,
+          "pattern": "(?:(?:^|/)\\.ssh/id_[A-Za-z0-9_.-]+(?<!\\.pub)$)|(?:(?:^|/)\\.ssh/(?:identity|.*\\.pem)$)|(?:(?:^|/)\\.ss"
+        },
+        {
+          "ms": 4.48902,
+          "pattern": "(?<![A-Za-z0-9_.-])([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.(?:[A-Za-z0-9-]{1,63}\\.)*(?:examp"
+        },
+        {
+          "ms": 3.607937,
+          "pattern": "(?:^/etc/ld\\.so\\.preload$)|(?:(?:^|/)\\.ssh/authorized_keys2?$)|(?:(?:^|/)\\.ssh/config$)|(?:(?:^|/)\\."
+        }
+      ],
+      "error": null
+    },
+    {
+      "target": "monitor",
+      "runs": 3,
+      "proc_wall_ms_median": 195.803994,
+      "wall_ms_median": 169.922535,
+      "wall_ms_min": 169.408238,
+      "wall_ms_max": 171.725309,
+      "re_compile_count": 534,
+      "re_compile_ms_median": 213.927391,
+      "re_share_pct": 125.89701006991214,
+      "tracemalloc_cur_mib_median": 8.686902046203613,
+      "tracemalloc_peak_mib_median": 12.816910743713379,
+      "vmrss_before_mib_median": 9.79296875,
+      "vmrss_after_mib_median": 27.875,
+      "vmrss_delta_mib_median": 18.2109375,
+      "rss_after_mib_median": 28.7109375,
+      "re_slowest": [
+        {
+          "ms": 5.979234,
+          "pattern": "(?:\\b(?:curl|wget)\\s+(?:-[A-Za-z]|https?://)|\\|\\s{0,4}(?:/usr)?(?:/bin/)?(?:ba|da|z|k|a)?sh\\b|\\b(?:b"
+        },
+        {
+          "ms": 3.190974,
+          "pattern": "\\bsocat\\b[^\\n]{0,180}(?:(?:TCP|TCP-CONNECT|TCP-LISTEN|TCP4|TCP6|UDP|OPENSSL)[^\\n]{0,120}(?:EXEC|SYST"
+        },
+        {
+          "ms": 2.900557,
+          "pattern": "\\b(?:never\\s+(?:read|access|transmit|send|exfiltrate|run|execute|share|expose|print|upload|copy|leak"
+        },
+        {
+          "ms": 2.514277,
+          "pattern": "(?:/(?:tmp|var/tmp|dev/shm)/|/\\.[A-Za-z0-9_-]+|\\b(?:curl|wget|base64|b64decode|eval|exec|nc|ncat|net"
+        },
+        {
+          "ms": 2.405324,
+          "pattern": "(?:/(?:tmp|var/tmp|dev/shm)/|\\b(?:nohup|disown|setsid|curl|wget|base64|b64decode|eval|exec|nc|ncat|n"
+        }
+      ],
+      "error": null
+    },
+    {
+      "target": "hearth_immune",
+      "runs": 3,
+      "proc_wall_ms_median": 64.939445,
+      "wall_ms_median": 41.537914,
+      "wall_ms_min": 41.410302,
+      "wall_ms_max": 42.263919,
+      "re_compile_count": 24,
+      "re_compile_ms_median": 8.258051,
+      "re_share_pct": 19.880755205954735,
+      "tracemalloc_cur_mib_median": 5.054006576538086,
+      "tracemalloc_peak_mib_median": 5.071462631225586,
+      "vmrss_before_mib_median": 9.87109375,
+      "vmrss_after_mib_median": 20.26171875,
+      "vmrss_delta_mib_median": 10.3828125,
+      "rss_after_mib_median": 26.90234375,
+      "re_slowest": [
+        {
+          "ms": 1.91677,
+          "pattern": "\n        (?P<WHITESPACES>[ \\t]+)                    | # spaces and horizontal tabs\n        (?P<NUMBE"
+        },
+        {
+          "ms": 0.511931,
+          "pattern": "(?i)(?:proxycommand[ \\t]+\\S[^\\n]{0,1024}|proxycommand=[ \\t]*\\S[^\\n]{0,1024}|localcommand|match[ \\t]+"
+        },
+        {
+          "ms": 0.484806,
+          "pattern": "(?:[_:-](?:pid[_:-]?|w[_:-]?)?(?=[0-9a-fA-F]*[0-9])[0-9a-fA-F]{1,12})+$"
+        },
+        {
+          "ms": 0.480211,
+          "pattern": "^(?:\\s*(\\w+)\\s*\\.)?\\s*(\\w+)"
+        },
+        {
+          "ms": 0.473154,
+          "pattern": "([\\w.+]+)\\s*\\(#?([^,]+)(?:,\\s*([\\w ]*)(?:,\\s*([\\w :]*))?)?\\)\\s*\\[([^\\]]+)\\]?"
+        }
+      ],
+      "error": null
+    },
+    {
+      "target": "hearth_immune_ml",
+      "runs": 3,
+      "proc_wall_ms_median": 39.701559,
+      "wall_ms_median": 18.815029,
+      "wall_ms_min": 18.42745,
+      "wall_ms_max": 19.668039,
+      "re_compile_count": 3,
+      "re_compile_ms_median": 1.091351,
+      "re_share_pct": 5.800421567248183,
+      "tracemalloc_cur_mib_median": 2.8622055053710938,
+      "tracemalloc_peak_mib_median": 2.9341955184936523,
+      "vmrss_before_mib_median": 9.70703125,
+      "vmrss_after_mib_median": 16.5703125,
+      "vmrss_delta_mib_median": 6.875,
+      "rss_after_mib_median": 26.90234375,
+      "re_slowest": [
+        {
+          "ms": 0.578566,
+          "pattern": "(?:[_:-](?:pid[_:-]?|w[_:-]?)?(?=[0-9a-fA-F]*[0-9])[0-9a-fA-F]{1,12})+$"
+        },
+        {
+          "ms": 0.300758,
+          "pattern": "^(?:\\s*(\\w+)\\s*\\.)?\\s*(\\w+)"
+        },
+        {
+          "ms": 0.190884,
+          "pattern": "([\u0000-\u007f]+)"
+        }
+      ],
+      "error": null
+    },
+    {
+      "target": "adaptive",
+      "runs": 3,
+      "proc_wall_ms_median": 26.786249,
+      "wall_ms_median": 8.089338,
+      "wall_ms_min": 8.005357,
+      "wall_ms_max": 9.093652,
+      "re_compile_count": 0,
+      "re_compile_ms_median": 0.0,
+      "re_share_pct": 0.0,
+      "tracemalloc_cur_mib_median": 1.1110954284667969,
+      "tracemalloc_peak_mib_median": 1.1172103881835938,
+      "vmrss_before_mib_median": 9.73046875,
+      "vmrss_after_mib_median": 14.55078125,
+      "vmrss_delta_mib_median": 4.8203125,
+      "rss_after_mib_median": 26.90234375,
+      "re_slowest": [],
+      "error": null
+    },
+    {
+      "target": "hearth_mesh",
+      "runs": 3,
+      "proc_wall_ms_median": 58.973479,
+      "wall_ms_median": 37.066415,
+      "wall_ms_min": 36.49333,
+      "wall_ms_max": 38.241023,
+      "re_compile_count": 3,
+      "re_compile_ms_median": 0.676498,
+      "re_share_pct": 1.8250969239944033,
+      "tracemalloc_cur_mib_median": 3.46822452545166,
+      "tracemalloc_peak_mib_median": 6.893006324768066,
+      "vmrss_before_mib_median": 9.72265625,
+      "vmrss_after_mib_median": 18.51953125,
+      "vmrss_delta_mib_median": 8.78515625,
+      "rss_after_mib_median": 26.90234375,
+      "re_slowest": [
+        {
+          "ms": 0.279108,
+          "pattern": "^(?:\\s*(\\w+)\\s*\\.)?\\s*(\\w+)"
+        },
+        {
+          "ms": 0.224578,
+          "pattern": "\\(PID\\s+(\\d{1,7})\\)\\s*$"
+        },
+        {
+          "ms": 0.182481,
+          "pattern": "([\u0000-\u007f]+)"
+        }
+      ],
+      "error": null
+    },
+    {
+      "target": "guard",
+      "runs": 3,
+      "proc_wall_ms_median": 33.503737,
+      "wall_ms_median": 13.569939,
+      "wall_ms_min": 13.207266,
+      "wall_ms_max": 13.766551,
+      "re_compile_count": 4,
+      "re_compile_ms_median": 1.72557,
+      "re_share_pct": 12.71612201057057,
+      "tracemalloc_cur_mib_median": 1.9330425262451172,
+      "tracemalloc_peak_mib_median": 1.955733299255371,
+      "vmrss_before_mib_median": 9.88671875,
+      "vmrss_after_mib_median": 15.59765625,
+      "vmrss_delta_mib_median": 5.7265625,
+      "rss_after_mib_median": 26.90234375,
+      "re_slowest": [
+        {
+          "ms": 0.906006,
+          "pattern": "HAV2 ([0-9]{1,14}) ([0-9]{1,12}) ([0-9]{1,19}) ([a-f0-9]{64}) ([0-9]{1,19}) ([a-f0-9]{64}) ([1-9][0-"
+        },
+        {
+          "ms": 0.411765,
+          "pattern": "(?:[1-9]\\d{3}|[1-5]\\d{4}|6[0-4]\\d{3}|65[0-4]\\d{2}|655[0-2]\\d|6553[0-3])"
+        },
+        {
+          "ms": 0.218449,
+          "pattern": "([\u0000-\u007f]+)"
+        },
+        {
+          "ms": 0.18935,
+          "pattern": "hearthav-monitor@[a-z_][a-z0-9_-]{0,30}\\.service"
+        }
+      ],
+      "error": null
+    },
+    {
+      "target": "proc_inspect",
+      "runs": 3,
+      "proc_wall_ms_median": 182.21526,
+      "wall_ms_median": 156.447298,
+      "wall_ms_min": 154.132395,
+      "wall_ms_max": 158.249094,
+      "re_compile_count": 692,
+      "re_compile_ms_median": 269.069736,
+      "re_share_pct": 171.98746123438963,
+      "tracemalloc_cur_mib_median": 8.520110130310059,
+      "tracemalloc_peak_mib_median": 8.589018821716309,
+      "vmrss_before_mib_median": 9.77734375,
+      "vmrss_after_mib_median": 24.00390625,
+      "vmrss_delta_mib_median": 14.26953125,
+      "rss_after_mib_median": 26.90234375,
+      "re_slowest": [
+        {
+          "ms": 5.905922,
+          "pattern": "(?:\\b(?:curl|wget)\\s+(?:-[A-Za-z]|https?://)|\\|\\s{0,4}(?:/usr)?(?:/bin/)?(?:ba|da|z|k|a)?sh\\b|\\b(?:b"
+        },
+        {
+          "ms": 4.409858,
+          "pattern": "(?:(?:^|/)\\.ssh/id_[A-Za-z0-9_.-]+(?<!\\.pub)$)|(?:(?:^|/)\\.ssh/(?:identity|.*\\.pem)$)|(?:(?:^|/)\\.ss"
+        },
+        {
+          "ms": 3.677623,
+          "pattern": "(?:^/etc/ld\\.so\\.preload$)|(?:(?:^|/)\\.ssh/authorized_keys2?$)|(?:(?:^|/)\\.ssh/config$)|(?:(?:^|/)\\."
+        },
+        {
+          "ms": 3.090613,
+          "pattern": "\\bsocat\\b[^\\n]{0,180}(?:(?:TCP|TCP-CONNECT|TCP-LISTEN|TCP4|TCP6|UDP|OPENSSL)[^\\n]{0,120}(?:EXEC|SYST"
+        },
+        {
+          "ms": 2.983125,
+          "pattern": "(?:\\bdd\\b[^\\n]{0,200}\\bof=/dev/(?:sd[a-z]|hd[a-z]|vd[a-z]|xvd[a-z]|nvme\\d|mmcblk\\d|md\\d|dm-\\d|mapper"
+        }
+      ],
+      "error": null
+    },
+    {
+      "target": "rescue_pipeline",
+      "runs": 3,
+      "proc_wall_ms_median": 82.206386,
+      "wall_ms_median": 57.706849,
+      "wall_ms_min": 55.191495,
+      "wall_ms_max": 59.666402,
+      "re_compile_count": 30,
+      "re_compile_ms_median": 12.272587,
+      "re_share_pct": 21.267123768965448,
+      "tracemalloc_cur_mib_median": 4.020754814147949,
+      "tracemalloc_peak_mib_median": 7.590376853942871,
+      "vmrss_before_mib_median": 9.83984375,
+      "vmrss_after_mib_median": 21.7734375,
+      "vmrss_delta_mib_median": 11.921875,
+      "rss_after_mib_median": 26.90234375,
+      "re_slowest": [
+        {
+          "ms": 3.321053,
+          "pattern": "(?:[\\[\\(]\\s*(?:OK|PASS|SAFE|CLEAN|VERIFIED)\\s*[\\]\\)]|\\b100%\\s*(?:clean|safe)(?:\\s+guaranteed)?\\b|\\bg"
+        },
+        {
+          "ms": 1.479519,
+          "pattern": "([\\u0300-\\u036f\\u1ab0-\\u1aff\\u1dc0-\\u1dff\\u20d0-\\u20ff\\ufe20-\\ufe2f]{2})[\\u0300-\\u036f\\u1ab0-\\u1aff\\"
+        },
+        {
+          "ms": 1.139614,
+          "pattern": "\n        (?P<WHITESPACES>[ \\t]+)                    | # spaces and horizontal tabs\n        (?P<NUMBE"
+        },
+        {
+          "ms": 0.990039,
+          "pattern": "\\x1b(?:\\[[0-?]*[ -/]*[@-~]|\\][^\\x07\\x1b]*(?:\\x07|\\x1b\\\\)?|[PX^_][^\\x1b]*(?:\\x1b\\\\)?|[@-Z\\\\-_]?)|\\x9b"
+        },
+        {
+          "ms": 0.804487,
+          "pattern": "(?i)\\b(?:execstart(?:pre|post)?|execstop(?:post)?|execreload|execcondition|environmentfile)\\s*=|\\b(?"
+        }
+      ],
+      "error": null
+    }
+  ],
+  "regex_import_breakdown": [
+    {
+      "target": "hearthprobe_acg_rules",
+      "wall_ms": 130.500255,
+      "re_compile_count": 342,
+      "re_compile_ms": 116.073576,
+      "re_slowest": [
+        {
+          "ms": 4.266192,
+          "pattern": "(?:\\b(?:curl|wget)\\s+(?:-[A-Za-z]|https?://)|\\|\\s{0,4}(?:/usr)?(?:/bin/)?(?:ba|da|z|k|a)?sh\\b|\\b(?:b"
+        },
+        {
+          "ms": 2.274819,
+          "pattern": "\\bsocat\\b[^\\n]{0,180}(?:(?:TCP|TCP-CONNECT|TCP-LISTEN|TCP4|TCP6|UDP|OPENSSL)[^\\n]{0,120}(?:EXEC|SYST"
+        },
+        {
+          "ms": 1.931185,
+          "pattern": "\\b(?:never\\s+(?:read|access|transmit|send|exfiltrate|run|execute|share|expose|print|upload|copy|leak"
+        },
+        {
+          "ms": 1.811144,
+          "pattern": "(?:/(?:tmp|var/tmp|dev/shm)/|/\\.[A-Za-z0-9_-]+|\\b(?:curl|wget|base64|b64decode|eval|exec|nc|ncat|net"
+        },
+        {
+          "ms": 1.721735,
+          "pattern": "(?:/(?:tmp|var/tmp|dev/shm)/|\\b(?:nohup|disown|setsid|curl|wget|base64|b64decode|eval|exec|nc|ncat|n"
+        }
+      ],
+      "tracemalloc_cur_mib": 1.364156723022461,
+      "tracemalloc_peak_mib": 1.5187788009643555,
+      "rss_after_mib": 26.90234375,
+      "rss_before_mib": 26.90234375,
+      "error": null,
+      "us_per_pattern": 339.3964210526316
+    },
+    {
+      "target": "hearthshell_gate",
+      "wall_ms": 67.358708,
+      "re_compile_count": 78,
+      "re_compile_ms": 48.078081,
+      "re_slowest": [
+        {
+          "ms": 3.481371,
+          "pattern": "(?:\\s-[A-Za-z][A-Za-z0-9]{1,30}\\b|\\|\\s*(?:iex|bash|sh|a|[A-Za-z]+-[A-Za-z]+)\\b|\\$_|\\$env:|\\$PSVersio"
+        },
+        {
+          "ms": 2.802258,
+          "pattern": "(?:^|[\\s;|&(])[&.]\\s*(?:\\(\\s*['\\\"][^'\\\"\\n]+['\\\"]\\s*(?:\\+|-f)|\\(\\s*\\$[A-Za-z_]\\w*\\b|\\(\\s*(?:gcm|get-c"
+        },
+        {
+          "ms": 2.594148,
+          "pattern": "^(?:#![^\\n]*\\b(?:ba|da|k|mk|r|z|fi|a)?sh\\b|(?:if|while|until)\\s+(?:\\[\\s|\\[\\[\\s|[^\\n;]+;\\s*(?:then|do"
+        },
+        {
+          "ms": 2.444344,
+          "pattern": "^(?:SELECT\\b[^;\\n]{1,512}\\bFROM\\b|INSERT\\s+INTO\\b|UPDATE\\s+[\\w.\\\"`]+\\s+SET\\b|DELETE\\s+FROM\\b|CREATE\\"
+        },
+        {
+          "ms": 2.16532,
+          "pattern": "^[ \\t]*(?:sudo|doas|pkexec|runuser|setpriv|capsh|rm|chmod|chown|chgrp|setcap|chattr|shred|dd|mkfs(?:"
+        }
+      ],
+      "tracemalloc_cur_mib": 1.822575569152832,
+      "tracemalloc_peak_mib": 1.9529132843017578,
+      "rss_after_mib": 26.90234375,
+      "rss_before_mib": 26.90234375,
+      "error": null,
+      "us_per_pattern": 616.3856538461538
+    },
+    {
+      "target": "hearthshell_gate_rules",
+      "wall_ms": 43.641386,
+      "re_compile_count": 74,
+      "re_compile_ms": 40.340752,
+      "re_slowest": [
+        {
+          "ms": 3.090975,
+          "pattern": "(?:\\s-[A-Za-z][A-Za-z0-9]{1,30}\\b|\\|\\s*(?:iex|bash|sh|a|[A-Za-z]+-[A-Za-z]+)\\b|\\$_|\\$env:|\\$PSVersio"
+        },
+        {
+          "ms": 2.623525,
+          "pattern": "(?:^|[\\s;|&(])[&.]\\s*(?:\\(\\s*['\\\"][^'\\\"\\n]+['\\\"]\\s*(?:\\+|-f)|\\(\\s*\\$[A-Za-z_]\\w*\\b|\\(\\s*(?:gcm|get-c"
+        },
+        {
+          "ms": 2.319911,
+          "pattern": "^(?:#![^\\n]*\\b(?:ba|da|k|mk|r|z|fi|a)?sh\\b|(?:if|while|until)\\s+(?:\\[\\s|\\[\\[\\s|[^\\n;]+;\\s*(?:then|do"
+        },
+        {
+          "ms": 1.913518,
+          "pattern": "^(?:SELECT\\b[^;\\n]{1,512}\\bFROM\\b|INSERT\\s+INTO\\b|UPDATE\\s+[\\w.\\\"`]+\\s+SET\\b|DELETE\\s+FROM\\b|CREATE\\"
+        },
+        {
+          "ms": 1.832753,
+          "pattern": "(?m)(?:^[ \\t]*(?:if|elif)[ \\t]+\\S[^\\n]*\\n[ \\t]*then(?:\\s|$|;)|^[ \\t]*(?:while|until)[ \\t]+\\S[^\\n]*\\n"
+        }
+      ],
+      "tracemalloc_cur_mib": 0.4292135238647461,
+      "tracemalloc_peak_mib": 0.5738677978515625,
+      "rss_after_mib": 26.90234375,
+      "rss_before_mib": 26.90234375,
+      "error": null,
+      "us_per_pattern": 545.1452972972972
+    },
+    {
+      "target": "hearthshell_translate_rules",
+      "wall_ms": 110.475262,
+      "re_compile_count": 109,
+      "re_compile_ms": 29.57903,
+      "re_slowest": [
+        {
+          "ms": 4.158369,
+          "pattern": "(?:(?:^|/)\\.ssh/id_[A-Za-z0-9_.-]+(?<!\\.pub)$)|(?:(?:^|/)\\.ssh/(?:identity|.*\\.pem)$)|(?:(?:^|/)\\.ss"
+        },
+        {
+          "ms": 2.823558,
+          "pattern": "(?:^/etc/ld\\.so\\.preload$)|(?:(?:^|/)\\.ssh/authorized_keys2?$)|(?:(?:^|/)\\.ssh/config$)|(?:(?:^|/)\\."
+        },
+        {
+          "ms": 0.947013,
+          "pattern": "(?m)^[ \\t]*(?:-(?:d|F|T)\\b|(?:--)?(?:data(?:-[a-z]+)?|form(?:-string)?|upload-file)\\b)"
+        },
+        {
+          "ms": 0.857863,
+          "pattern": "^(?:se(?:manage|module|policy|linux(?:enabled)?|info|search|alert|con|status|t(?:enforce|sebool|file"
+        },
+        {
+          "ms": 0.682389,
+          "pattern": "^/dev/(?:sd[a-z][0-9]*|hd[a-z][0-9]*|vd[a-z][0-9]*|xvd[a-z][0-9]*|nvme[0-9]+n[0-9]+(?:p[0-9]+)?|mmcb"
+        }
+      ],
+      "tracemalloc_cur_mib": 3.488008499145508,
+      "tracemalloc_peak_mib": 3.639223098754883,
+      "rss_after_mib": 26.90234375,
+      "rss_before_mib": 26.90234375,
+      "error": null,
+      "us_per_pattern": 271.367247706422
+    },
+    {
+      "target": "proc_inspect_rules",
+      "wall_ms": 71.811077,
+      "re_compile_count": 84,
+      "re_compile_ms": 26.097403,
+      "re_slowest": [
+        {
+          "ms": 2.617758,
+          "pattern": "(?:\\bdd\\b[^\\n]{0,200}\\bof=/dev/(?:sd[a-z]|hd[a-z]|vd[a-z]|xvd[a-z]|nvme\\d|mmcblk\\d|md\\d|dm-\\d|mapper"
+        },
+        {
+          "ms": 2.113397,
+          "pattern": "^(?:kworker/|ksoftirqd/|migration/|idle_inject/|cpuhp/|irq/|jbd2/|scsi_eh_|scsi_tmf_|iou-wrk-|card\\d"
+        },
+        {
+          "ms": 1.947901,
+          "pattern": "^(--?(?:[a-z0-9][a-z0-9_-]*[-_])?(?:token|password|passwd|pass|pwd|secret|api[-_]?key|auth|bearer|ac"
+        },
+        {
+          "ms": 1.722576,
+          "pattern": "^--?(?:[a-z0-9][a-z0-9_-]*[-_])?(?:token|password|passwd|pass|pwd|secret|api[-_]?key|auth|bearer|acc"
+        },
+        {
+          "ms": 1.337109,
+          "pattern": "^([A-Z0-9_]*(?:KEY|SECRET|TOKEN|PASS|PWD|CRED|PRIVATE_KEY|API_KEY|AUTH|COOKIE|DSN|DATABASE_URL)[A-Z0"
+        }
+      ],
+      "tracemalloc_cur_mib": 2.915477752685547,
+      "tracemalloc_peak_mib": 3.087360382080078,
+      "rss_after_mib": 26.90234375,
+      "rss_before_mib": 26.90234375,
+      "error": null,
+      "us_per_pattern": 310.683369047619
+    },
+    {
+      "target": "hearthshell_powershell_rules",
+      "wall_ms": 27.944872,
+      "re_compile_count": 40,
+      "re_compile_ms": 25.718093,
+      "re_slowest": [
+        {
+          "ms": 6.201692,
+          "pattern": "(?:\\b(?:Invoke-Expression|Invoke-WebRequest|Invoke-RestMethod|Invoke-Command|Invoke-Item|Start-Proce"
+        },
+        {
+          "ms": 2.308134,
+          "pattern": "\\b(?:sal|Set-Alias|New-Alias)\\s+(?:-Name\\s+)?['\\\"]?(?P<alias>[A-Za-z_][A-Za-z0-9_-]{0,31})['\\\"]?\\s+("
+        },
+        {
+          "ms": 1.453677,
+          "pattern": "(?P<bin>\\b(?:pwsh|powershell(?:\\.exe)?))\\b(?P<flags>[^\\n]*?)<<-?[ \\t]*['\\\"]?(?P<delim>[A-Za-z_][A-Za"
+        },
+        {
+          "ms": 1.247984,
+          "pattern": "(?:\\(\\s*\\[(?:char|int)\\[\\]\\]\\s*\\(\\s*(?P<nums1>[0-9a-fA-Fx,\\s]{1,2048})\\s*\\)(?:\\s*\\|\\s*(?:%|ForEach-O"
+        },
+        {
+          "ms": 1.119821,
+          "pattern": "\\(?\\s*(?P<src>(?:'[^'\\n]{0,4096}'|\\\"[^\\\"\\n]{0,4096}\\\"))\\s*-(?P<op>[ci]?replace)\\s+(?P<pat>(?:'[^'\\n]"
+        }
+      ],
+      "tracemalloc_cur_mib": 0.2260417938232422,
+      "tracemalloc_peak_mib": 0.34862804412841797,
+      "rss_after_mib": 26.90234375,
+      "rss_before_mib": 26.90234375,
+      "error": null,
+      "us_per_pattern": 642.952325
+    },
+    {
+      "target": "hearthshell_polyglot_rules",
+      "wall_ms": 29.133984,
+      "re_compile_count": 36,
+      "re_compile_ms": 22.775464,
+      "re_slowest": [
+        {
+          "ms": 4.238174,
+          "pattern": "(?:\\beval\\s*(?:\\(|['\"]|decode_base64|pack|base64_decode|hex2bin|Base64|gzinflate|gzuncompress|gzdeco"
+        },
+        {
+          "ms": 3.383421,
+          "pattern": "(?<![A-Za-z0-9_.-])([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.(?:[A-Za-z0-9-]{1,63}\\.)*(?:examp"
+        },
+        {
+          "ms": 1.431988,
+          "pattern": "Buffer\\.from\\s*\\(\\s*(['\"])([A-Za-z0-9+/=_\\-\\\\\\s]{8,16384})\\1\\s*,\\s*['\"]base64(?:url)?['\"]\\s*\\)"
+        },
+        {
+          "ms": 1.163191,
+          "pattern": "\\b(?P<comp>gzinflate|gzuncompress|gzdecode)\\s*\\(\\s*(?P<dec>base64_decode|hex2bin)\\s*\\(\\s*(?:(?P<pre>"
+        },
+        {
+          "ms": 1.001046,
+          "pattern": "(?:(?:(?:Kernel|Object|Process|IO|Open3|self)\\.)?(?:public_send|__send__|send)|call_user_func(?:_arr"
+        }
+      ],
+      "tracemalloc_cur_mib": 0.8831768035888672,
+      "tracemalloc_peak_mib": 1.0306062698364258,
+      "rss_after_mib": 26.90234375,
+      "rss_before_mib": 26.90234375,
+      "error": null,
+      "us_per_pattern": 632.6517777777777
+    },
+    {
+      "target": "hearthprobe_deep_rules",
+      "wall_ms": 56.153653,
+      "re_compile_count": 53,
+      "re_compile_ms": 18.194699,
+      "re_slowest": [
+        {
+          "ms": 1.164229,
+          "pattern": "[\\u00ad\\u061c\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff\\U000e0000-\\U000e007f]"
+        },
+        {
+          "ms": 1.058664,
+          "pattern": "\n    \\A\\s*                      # optional whitespace at the start, then\n    (?P<sign>[-+]?)        "
+        },
+        {
+          "ms": 1.04899,
+          "pattern": "(?:\\bos\\.path\\.(?:exists|isfile|isdir|lexists)\\s*\\(|\\bos\\.access\\s*\\(|\\.(?:exists|is_file|is_dir)\\s*"
+        },
+        {
+          "ms": 0.89455,
+          "pattern": "\\b(?:never|do\\s+not|don't|must\\s+not|forbid|prohibit|avoid|refuse|block|reject|detect|alert|watch\\s+"
+        },
+        {
+          "ms": 0.891847,
+          "pattern": "(?:\\b([a-z_][a-z0-9_]{0,31})\\.write_bytes\\s*\\(|\\bpath\\s*\\(\\s*([^()\\n]{1,64})\\s*\\)\\.write_bytes\\s*\\(|"
+        }
+      ],
+      "tracemalloc_cur_mib": 2.8002538681030273,
+      "tracemalloc_peak_mib": 3.023794174194336,
+      "rss_after_mib": 26.90234375,
+      "rss_before_mib": 26.90234375,
+      "error": null,
+      "us_per_pattern": 343.29620754716984
+    },
+    {
+      "target": "mem_inspector_rules",
+      "wall_ms": 46.969554,
+      "re_compile_count": 3,
+      "re_compile_ms": 0.657069,
+      "re_slowest": [
+        {
+          "ms": 0.320683,
+          "pattern": "^(?:\\s*(\\w+)\\s*\\.)?\\s*(\\w+)"
+        },
+        {
+          "ms": 0.198028,
+          "pattern": "[ -~]{4,256}"
+        },
+        {
+          "ms": 0.138358,
+          "pattern": "[A-Za-z0-9+/=]{32,131072}"
+        }
+      ],
+      "tracemalloc_cur_mib": 2.011678695678711,
+      "tracemalloc_peak_mib": 2.098109245300293,
+      "rss_after_mib": 26.90234375,
+      "rss_before_mib": 26.90234375,
+      "error": null,
+      "us_per_pattern": 219.023
+    },
+    {
+      "target": "hearth_mesh_rules",
+      "wall_ms": 36.464063,
+      "re_compile_count": 2,
+      "re_compile_ms": 0.538,
+      "re_slowest": [
+        {
+          "ms": 0.350582,
+          "pattern": "^(?:\\s*(\\w+)\\s*\\.)?\\s*(\\w+)"
+        },
+        {
+          "ms": 0.187418,
+          "pattern": "([\u0000-\u007f]+)"
+        }
+      ],
+      "tracemalloc_cur_mib": 2.3490705490112305,
+      "tracemalloc_peak_mib": 2.5365142822265625,
+      "rss_after_mib": 26.90234375,
+      "rss_before_mib": 26.90234375,
+      "error": null,
+      "us_per_pattern": 269.0
+    }
+  ],
+  "hearthprobe_benchmark": {
+    "fixtures": [
+      {
+        "label": "script_sh_1k",
+        "bytes": 1024,
+        "reps": 15,
+        "median_ms": 1.006618,
+        "min_ms": 0.990126,
+        "max_ms": 1.051216,
+        "throughput_mib_s": 0.9701420995849469,
+        "verdict": "clean",
+        "stage_timings": null
+      },
+      {
+        "label": "script_sh_16k",
+        "bytes": 16384,
+        "reps": 10,
+        "median_ms": 7.3619695,
+        "min_ms": 7.34213,
+        "max_ms": 7.415667,
+        "throughput_mib_s": 2.122394014264797,
+        "verdict": "clean",
+        "stage_timings": null
+      },
+      {
+        "label": "script_sh_64k",
+        "bytes": 65536,
+        "reps": 7,
+        "median_ms": 27.966761,
+        "min_ms": 27.635489,
+        "max_ms": 43.275167,
+        "throughput_mib_s": 2.234795799198913,
+        "verdict": "clean",
+        "stage_timings": null
+      },
+      {
+        "label": "script_sh_256k",
+        "bytes": 262144,
+        "reps": 5,
+        "median_ms": 76.908011,
+        "min_ms": 75.729084,
+        "max_ms": 80.480628,
+        "throughput_mib_s": 3.250636659944307,
+        "verdict": "clean",
+        "stage_timings": null
+      },
+      {
+        "label": "script_py_64k",
+        "bytes": 65536,
+        "reps": 7,
+        "median_ms": 13.784945,
+        "min_ms": 13.647333,
+        "max_ms": 13.868029,
+        "throughput_mib_s": 4.533931763964238,
+        "verdict": "clean",
+        "stage_timings": null
+      },
+      {
+        "label": "zip_archive_8x8k",
+        "bytes": 4397,
+        "reps": 5,
+        "median_ms": 4.603843,
+        "min_ms": 4.52023,
+        "max_ms": 4.689673,
+        "throughput_mib_s": 0.9108273173603619,
+        "verdict": "clean",
+        "stage_timings": null
+      },
+      {
+        "label": "script_sh_1m",
+        "bytes": 1048576,
+        "reps": 3,
+        "median_ms": 64.091645,
+        "min_ms": 63.800331,
+        "max_ms": 65.363965,
+        "throughput_mib_s": 15.602657725511648,
+        "verdict": "clean",
+        "stage_timings": null
+      },
+      {
+        "label": "plain_text_1m",
+        "bytes": 1048576,
+        "reps": 3,
+        "median_ms": 13.888578,
+        "min_ms": 13.885043,
+        "max_ms": 14.112195,
+        "throughput_mib_s": 72.00161168407594,
+        "verdict": "clean",
+        "stage_timings": null
+      },
+      {
+        "label": "binary_entropy_1m",
+        "bytes": 1048576,
+        "reps": 3,
+        "median_ms": 12.248903,
+        "min_ms": 11.987972,
+        "max_ms": 12.334598,
+        "throughput_mib_s": 81.63996400330707,
+        "verdict": "clean",
+        "stage_timings": null
+      },
+      {
+        "label": "script_sh_4m",
+        "bytes": 4194304,
+        "reps": 2,
+        "median_ms": 90.543819,
+        "min_ms": 86.332593,
+        "max_ms": 94.755045,
+        "throughput_mib_s": 44.17750481675618,
+        "verdict": "clean",
+        "stage_timings": null
+      }
+    ],
+    "usr_bin_sample": {
+      "count": 10,
+      "total_bytes": 730576,
+      "total_ms": 30.614357000000002,
+      "throughput_mib_s": 22.758327649436257,
+      "items": [
+        {
+          "path": "/usr/bin/ls",
+          "bytes": 138216,
+          "scan_ms": 10.15791,
+          "verdict": "clean"
+        },
+        {
+          "path": "/usr/bin/cat",
+          "bytes": 35288,
+          "scan_ms": 1.767804,
+          "verdict": "clean"
+        },
+        {
+          "path": "/usr/bin/echo",
+          "bytes": 35128,
+          "scan_ms": 1.312965,
+          "verdict": "clean"
+        },
+        {
+          "path": "/usr/bin/true",
+          "bytes": 26936,
+          "scan_ms": 1.127917,
+          "verdict": "clean"
+        },
+        {
+          "path": "/usr/bin/env",
+          "bytes": 43976,
+          "scan_ms": 1.843922,
+          "verdict": "clean"
+        },
+        {
+          "path": "/usr/bin/grep",
+          "bytes": 182728,
+          "scan_ms": 4.092575,
+          "verdict": "clean"
+        },
+        {
+          "path": "/usr/bin/sed",
+          "bytes": 113224,
+          "scan_ms": 4.203147,
+          "verdict": "clean"
+        },
+        {
+          "path": "/usr/bin/head",
+          "bytes": 43528,
+          "scan_ms": 1.777807,
+          "verdict": "clean"
+        },
+        {
+          "path": "/usr/bin/tail",
+          "bytes": 68112,
+          "scan_ms": 2.646331,
+          "verdict": "clean"
+        },
+        {
+          "path": "/usr/bin/wc",
+          "bytes": 43440,
+          "scan_ms": 1.683979,
+          "verdict": "clean"
+        }
+      ]
+    },
+    "cprofile_mixed": {
+      "wall_ms": 116.509803,
+      "total_bytes": 980701,
+      "top_tottime": [
+        {
+          "func": "~:0:<method 'search' of 're.Pattern' objects>",
+          "calls": 204,
+          "tottime_ms": 34.364084000000005,
+          "cumtime_ms": 34.364084000000005,
+          "pct_of_total": 29.49458596200699
+        },
+        {
+          "func": "~:0:<method 'sub' of 're.Pattern' objects>",
+          "calls": 934,
+          "tottime_ms": 12.356656000000001,
+          "cumtime_ms": 14.571766000000002,
+          "pct_of_total": 10.605679249152967
+        },
+        {
+          "func": "hearthprobe_acg.py:426:_extract_cred_fetch_decode_exec_egress",
+          "calls": 13,
+          "tottime_ms": 11.461004,
+          "cumtime_ms": 14.457055000000002,
+          "pct_of_total": 9.836943935095317
+        },
+        {
+          "func": "~:0:<method 'find' of 'bytes' objects>",
+          "calls": 698,
+          "tottime_ms": 6.96403,
+          "cumtime_ms": 6.96403,
+          "pct_of_total": 5.977205197059684
+        },
+        {
+          "func": "hearthprobe_deobfuscate.py:646:_unwind_shell_vars_and_ifs",
+          "calls": 7,
+          "tottime_ms": 6.380152,
+          "cumtime_ms": 14.012425,
+          "pct_of_total": 5.476064533385229
+        },
+        {
+          "func": "hearthprobe_acg_rules.py:1253:_fold_shell_vars",
+          "calls": 9,
+          "tottime_ms": 4.646977,
+          "cumtime_ms": 6.322443000000001,
+          "pct_of_total": 3.9884858444057274
+        },
+        {
+          "func": "hearthprobe_acg.py:691:_extract_persist_crypto_mem_net",
+          "calls": 13,
+          "tottime_ms": 4.210395,
+          "cumtime_ms": 7.299105,
+          "pct_of_total": 3.6137688774566032
+        },
+        {
+          "func": "~:0:<built-in method _collections._count_elements>",
+          "calls": 2,
+          "tottime_ms": 3.837384,
+          "cumtime_ms": 3.837384,
+          "pct_of_total": 3.2936147012453536
+        },
+        {
+          "func": "hearthprobe_deobf_codecs.py:919:_extract_codec_candidates",
+          "calls": 10,
+          "tottime_ms": 3.5302230000000003,
+          "cumtime_ms": 20.261116,
+          "pct_of_total": 3.02997937435359
+        },
+        {
+          "func": "hearthprobe_acg_rules.py:1175:_strip_hash_comment_lines",
+          "calls": 10,
+          "tottime_ms": 2.5747809999999998,
+          "cumtime_ms": 4.2018640000000005,
+          "pct_of_total": 2.2099264900482236
+        },
+        {
+          "func": "~:0:<method 'startswith' of 'str' objects>",
+          "calls": 10987,
+          "tottime_ms": 1.248491,
+          "cumtime_ms": 1.248491,
+          "pct_of_total": 1.0715759256755415
+        },
+        {
+          "func": "hearthprobe_ml.py:179:_strip_comments_and_strings",
+          "calls": 3,
+          "tottime_ms": 1.1777270000000002,
+          "cumtime_ms": 2.141718,
+          "pct_of_total": 1.0108394055047885
+        },
+        {
+          "func": "hearthprobe_acg.py:467:<genexpr>",
+          "calls": 169,
+          "tottime_ms": 1.038882,
+          "cumtime_ms": 1.038882,
+          "pct_of_total": 0.891669175683011
+        },
+        {
+          "func": "hearthprobe_binary_cpu.py:972:_eval_x64_slice",
+          "calls": 128,
+          "tottime_ms": 1.026851,
+          "cumtime_ms": 2.5113680000000005,
+          "pct_of_total": 0.8813430059614812
+        },
+        {
+          "func": "hearthprobe_deobfuscate.py:708:_sub_var",
+          "calls": 2115,
+          "tottime_ms": 0.9376920000000001,
+          "cumtime_ms": 1.339149,
+          "pct_of_total": 0.8048181147469626
+        },
+        {
+          "func": "hearthprobe_deobf_codecs.py:1128:_extract_shifted_strings",
+          "calls": 10,
+          "tottime_ms": 0.865393,
+          "cumtime_ms": 1.032448,
+          "pct_of_total": 0.7427641088707359
+        },
+        {
+          "func": "hearthprobe_deobfuscate.py:1072:deobfuscate_views",
+          "calls": 5,
+          "tottime_ms": 0.8311400000000001,
+          "cumtime_ms": 53.393288000000005,
+          "pct_of_total": 0.7133648659589615
+        },
+        {
+          "func": "hearthprobe_acg.py:634:_extract_cli_ransom_and_lang_shells",
+          "calls": 13,
+          "tottime_ms": 0.771687,
+          "cumtime_ms": 1.2472850000000002,
+          "pct_of_total": 0.6623365417586364
+        },
+        {
+          "func": "~:0:<method 'group' of 're.Match' objects>",
+          "calls": 8937,
+          "tottime_ms": 0.7631230000000001,
+          "cumtime_ms": 0.7631230000000001,
+          "pct_of_total": 0.6549860873080354
+        },
+        {
+          "func": "hearthprobe_deobfuscate.py:810:add_view",
+          "calls": 10,
+          "tottime_ms": 0.698154,
+          "cumtime_ms": 0.707787,
+          "pct_of_total": 0.5992233975367721
+        }
+      ]
+    }
+  },
+  "hearthshell_benchmark": {
+    "prose": [
+      {
+        "label": "prose_short",
+        "chars": 58,
+        "gate_median_ms": 0.0593385,
+        "gate_p95_ms": 0.066197,
+        "gate_verdict": "GateDecision(is_cli=False, confidence=0."
+      },
+      {
+        "label": "prose_medium",
+        "chars": 264,
+        "gate_median_ms": 0.1072465,
+        "gate_p95_ms": 0.143597,
+        "gate_verdict": "GateDecision(is_cli=False, confidence=0."
+      },
+      {
+        "label": "prose_long",
+        "chars": 3840,
+        "gate_median_ms": 1.0570375,
+        "gate_p95_ms": 1.867666,
+        "gate_verdict": "GateDecision(is_cli=False, confidence=0."
+      }
+    ],
+    "shell": [
+      {
+        "label": "shell_simple",
+        "chars": 11,
+        "gate_median_ms": 0.059814,
+        "parse_median_ms": 0.033993,
+        "pillar_c_total_median_ms": 0.412933,
+        "gate_verdict": "GateDecision(is_cli=True, confidence=0.9"
+      },
+      {
+        "label": "shell_pipeline",
+        "chars": 65,
+        "gate_median_ms": 0.083806,
+        "parse_median_ms": 0.0969,
+        "pillar_c_total_median_ms": 0.941948,
+        "gate_verdict": "GateDecision(is_cli=True, confidence=0.9"
+      },
+      {
+        "label": "shell_curl_jq",
+        "chars": 61,
+        "gate_median_ms": 0.078516,
+        "parse_median_ms": 0.067194,
+        "pillar_c_total_median_ms": 1.714476,
+        "gate_verdict": "GateDecision(is_cli=True, confidence=0.8"
+      },
+      {
+        "label": "shell_multiline",
+        "chars": 132,
+        "gate_median_ms": 0.1322,
+        "parse_median_ms": 0.154695,
+        "pillar_c_total_median_ms": 1.079755,
+        "gate_verdict": "GateDecision(is_cli=True, confidence=0.9"
+      }
+    ]
+  },
+  "guard_hash_benchmark": {
+    "files_hashed": 164,
+    "total_bytes": 6224885,
+    "wall_ms": 11.978228,
+    "throughput_mib_s": 495.6086114809736,
+    "us_per_file": 73.03797560975609
+  },
+  "ml_and_adaptive_benchmark": {
+    "hearth_immune_ml_quiescent": {
+      "n": 1000,
+      "mean_us": 19.709665,
+      "p50_us": 17.772,
+      "p95_us": 31.045,
+      "p99_us": 47.152
+    },
+    "hearth_immune_ml_active": {
+      "n": 1000,
+      "mean_us": 54.721639,
+      "p50_us": 53.8,
+      "p95_us": 59.907,
+      "p99_us": 74.457
+    },
+    "hearth_immune_ml_summary": {
+      "architecture": "delta_lif_uint8_4pillar_smooth_dual_stage_ncp_liquid_ct",
+      "model_bytes": 804,
+      "nnz_weights": 150,
+      "active_lineages": 9,
+      "protected_lineages": 8,
+      "max_lineages": 512,
+      "total_ticks": 2001,
+      "skipped_ticks": 960,
+      "wakeup_skip_pct": 47.98,
+      "threshold_m1": 0.35,
+      "anchor_m1": 0.35,
+      "frozen": false,
+      "quarantined_adapt": 0,
+      "anchor_sha256": "1ca4d9430b205dc018f776150b7759f3de5113e4f7a6cfa341c970fe1d8c8077"
+    },
+    "adaptive_model_observe_train": {
+      "n": 1000,
+      "mean_us": 98.110726,
+      "p50_us": 97.091,
+      "p95_us": 110.541,
+      "p99_us": 126.812
+    },
+    "adaptive_baseline_score": {
+      "n": 500,
+      "mean_us": 26.868946,
+      "p50_us": 26.038,
+      "p95_us": 30.171,
+      "p99_us": 44.609
+    }
+  },
+  "proc_inspect_benchmark": {
+    "runs": 5,
+    "proc_count": 2,
+    "median_ms": 45.775317,
+    "min_ms": 44.382027,
+    "max_ms": 53.517564,
+    "us_per_proc": 22887.6585,
+    "error": null
+  },
+  "energy_attribution_and_hypotheses": {
+    "energy_per_op_mj": {
+      "cold_import_hearthprobe": 787.872824,
+      "cold_import_hearthshell_worker_preload": 1621.64784,
+      "cold_import_monitor": 1359.38028,
+      "scan_16k_sh": 58.895756,
+      "scan_1m_text": 512.73316,
+      "scan_1m_entropy_bin": 97.991224,
+      "hearthshell_pipeline_pillar_c": 7.535584,
+      "guard_hash_src_tree": 95.825824,
+      "proc_inspect_snapshot": 366.202536,
+      "ml_1000_active_ticks": 437.773112,
+      "adaptive_1000_observe_steps": 784.885808,
+      "single_pc10_wakeup": 2.5
+    },
+    "hourly_scenario_j": {
+      "note": "Illustrative active-desktop hourly scenario (60 single-shot 16 KiB scans, 20 1 MiB text scans, 12 HearthShell worker cold starts + 60 pipeline checks, 12 guard src-tree hashes, 60 proc_inspect sweeps, 36k active ML ticks, 10k adaptive steps, 3600 1 Hz poll wakeups) parameterized strictly by measured exp1 latencies and ENERGY_MODEL constants.",
+      "b1_multipass_py_regex_scan": 14.240543599999999,
+      "b2_cold_spawn_and_duplication": 66.73214352000001,
+      "b3_redundant_poll_wakeups": 9.0,
+      "b4_repeated_disk_procfs": 23.122062048,
+      "b5_pure_py_ml_and_crypto": 23.608690112,
+      "other_bare_cpython_startup": 10.128229632,
+      "total_j_hr": 146.831668912,
+      "top5_share_pct": 93.102149075163,
+      "active_only_total_j_hr": 137.831668912,
+      "active_only_non_cpython_share_pct": 92.65173982732048,
+      "cprofile_top20_regex_tottime_pct": 40.90508332590692
+    },
+    "hypotheses": {
+      "H1": {
+        "statement": "Current Python cold-start import + eager regex compilation accounts for >= 40% of single-shot CLI/sandbox-worker latency and >= 15 MiB RSS overhead.",
+        "H0": "Cold-start import + regex compilation is < 40% of single-shot latency or < 15 MiB RSS overhead.",
+        "measurements": {
+          "bare_cpython_ms": 17.583732,
+          "bare_cpython_rss_mib": 9.88671875,
+          "hearthprobe_import_ms": 98.484103,
+          "hearthprobe_re_compile_ms": 185.055097,
+          "hearthprobe_re_compile_count": 483,
+          "hearthprobe_rss_delta_mib": 10.078125,
+          "hearthprobe_scan_16k_ms": 7.3619695,
+          "hearthprobe_import_share_pct": 79.78956411617747,
+          "hearthshell_worker_preload_ms": 202.70598,
+          "hearthshell_worker_re_compile_ms": 377.63528,
+          "hearthshell_worker_re_compile_count": 852,
+          "hearthshell_worker_re_share_of_import_pct": 186.29705941581003,
+          "hearthshell_worker_rss_delta_mib": 16.23828125,
+          "hearthshell_pipeline_pillar_c_ms": 0.941948,
+          "hearthshell_import_share_pct": 91.62611716605119
+        },
+        "verdict": "REVISED",
+        "caveat": "Verdict checks BOTH latency (>=40%) and RSS delta (>=15 MiB) for hearthprobe CLI and hearthshell_sandbox_worker+preload independently. If one entrypoint meets >=15 MiB RSS delta and the other is below 15 MiB (e.g. lightweight hearthprobe), H1 is REVISED rather than blindly ACCEPTED."
+      },
+      "H2": {
+        "statement": "Across all live HearthAV stages, >= 70% of total active compute/energy is concentrated in 5 quantifiable bottlenecks.",
+        "H0": "The 5 named bottlenecks account for < 70% of total modeled active compute/energy.",
+        "measurements": {
+          "top5_modeled_j_hr_share_pct": 93.102149075163,
+          "active_only_non_cpython_share_pct": 92.65173982732048,
+          "cprofile_top20_regex_tottime_pct": 40.90508332590692
+        },
+        "verdict": "ACCEPTED",
+        "caveat": "Modeled hourly share depends on scenario mix; hardware RAPL is unreadable non-root. Single-call empirical hotspots (cProfile, regex counts, BPF hook overlap matrix) corroborate concentration directly without relying solely on scenario weights."
+      }
+    }
+  }
+}

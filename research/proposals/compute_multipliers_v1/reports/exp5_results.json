@@ -1,0 +1,695 @@
+{
+  "schema_version": "1.0",
+  "experiment": "exp5_adversarial_invariance_falsification",
+  "timestamp_utc": "2026-12-28T01:52:18Z",
+  "host": {
+    "kernel": "7.2.15-76070215-generic",
+    "machine": "x86_64",
+    "python": "3.10.12",
+    "gcc": "gcc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0",
+    "cpu_count_logical": 12,
+    "max_rss_mib": 120.05
+  },
+  "elapsed_s": 2.818,
+  "temp_binaries_cleaned": true,
+  "probe_1_prefilter_evasions": {
+    "chunk_boundary_splits": {
+      "chunk_size_bytes": 65536,
+      "overlap_bytes": 16,
+      "total_cases": 73,
+      "naive_no_overlap_misses": 73,
+      "hardened_overlap_misses": 0,
+      "hardened_stateful_misses": 0,
+      "sample_bypass": {
+        "anchor": "memfd_create",
+        "offset": 65535,
+        "split_in_first_chunk": 1
+      }
+    },
+    "unicode_case_fold_probes": {
+      "total_cases": 10,
+      "ascii_simd_bypasses_of_py_re_ignorecase": 9,
+      "hardened_non_ascii_fallback_misses": 0,
+      "details": [
+        {
+          "case": "kelvin_sign_k",
+          "anchor": "keyrings",
+          "py_re_ignorecase_matched": true,
+          "ascii_simd_prefilter_hit": false,
+          "bypass_proven": true,
+          "py_str_lower_eq_anchor": true,
+          "nfkc_lower_eq_anchor": true
+        },
+        {
+          "case": "kelvin_invoke",
+          "anchor": "invoke-expression",
+          "py_re_ignorecase_matched": true,
+          "ascii_simd_prefilter_hit": false,
+          "bypass_proven": true,
+          "py_str_lower_eq_anchor": true,
+          "nfkc_lower_eq_anchor": true
+        },
+        {
+          "case": "kelvin_kwallet",
+          "anchor": "kwallet-query",
+          "py_re_ignorecase_matched": true,
+          "ascii_simd_prefilter_hit": false,
+          "bypass_proven": true,
+          "py_str_lower_eq_anchor": true,
+          "nfkc_lower_eq_anchor": true
+        },
+        {
+          "case": "long_s_secret_tool",
+          "anchor": "secret-tool",
+          "py_re_ignorecase_matched": true,
+          "ascii_simd_prefilter_hit": false,
+          "bypass_proven": true,
+          "py_str_lower_eq_anchor": false,
+          "nfkc_lower_eq_anchor": true
+        },
+        {
+          "case": "long_s_cookies",
+          "anchor": "cookies.sqlite",
+          "py_re_ignorecase_matched": true,
+          "ascii_simd_prefilter_hit": false,
+          "bypass_proven": true,
+          "py_str_lower_eq_anchor": false,
+          "nfkc_lower_eq_anchor": true
+        },
+        {
+          "case": "long_s_aws",
+          "anchor": ".aws/credentials",
+          "py_re_ignorecase_matched": true,
+          "ascii_simd_prefilter_hit": false,
+          "bypass_proven": true,
+          "py_str_lower_eq_anchor": false,
+          "nfkc_lower_eq_anchor": true
+        },
+        {
+          "case": "long_s_ssh_id",
+          "anchor": ".ssh/id_",
+          "py_re_ignorecase_matched": true,
+          "ascii_simd_prefilter_hit": false,
+          "bypass_proven": true,
+          "py_str_lower_eq_anchor": false,
+          "nfkc_lower_eq_anchor": true
+        },
+        {
+          "case": "turkish_dotted_I_re",
+          "anchor": "frombase64string",
+          "py_re_ignorecase_matched": true,
+          "ascii_simd_prefilter_hit": false,
+          "bypass_proven": true,
+          "py_str_lower_eq_anchor": false,
+          "nfkc_lower_eq_anchor": false
+        },
+        {
+          "case": "turkish_dotless_i_re",
+          "anchor": "imds",
+          "py_re_ignorecase_matched": true,
+          "ascii_simd_prefilter_hit": false,
+          "bypass_proven": true,
+          "py_str_lower_eq_anchor": false,
+          "nfkc_lower_eq_anchor": false
+        },
+        {
+          "case": "fullwidth_curl",
+          "anchor": "curl",
+          "py_re_ignorecase_matched": false,
+          "ascii_simd_prefilter_hit": false,
+          "bypass_proven": false,
+          "py_str_lower_eq_anchor": false,
+          "nfkc_lower_eq_anchor": true
+        }
+      ]
+    },
+    "hearthshell_smuggling_probes": {
+      "total_cases": 17,
+      "nul_returned_unreviewable_is_cli_false": 3,
+      "live_non_nul_bypasses": 0,
+      "benign_false_positives": 0,
+      "details": [
+        {
+          "case": "nul_before_cmd",
+          "expected": "fail_closed_unreviewable",
+          "is_cli": false,
+          "spoof_triggered": false,
+          "dialect": "non_cli",
+          "vetoes": [
+            "unreviewable"
+          ],
+          "status": "unreviewable_sentinel_returned_is_cli_false"
+        },
+        {
+          "case": "nul_inside_cmd",
+          "expected": "fail_closed_unreviewable",
+          "is_cli": false,
+          "spoof_triggered": false,
+          "dialect": "non_cli",
+          "vetoes": [
+            "unreviewable"
+          ],
+          "status": "unreviewable_sentinel_returned_is_cli_false"
+        },
+        {
+          "case": "nul_after_benign_ls",
+          "expected": "fail_closed_unreviewable",
+          "is_cli": false,
+          "spoof_triggered": false,
+          "dialect": "non_cli",
+          "vetoes": [
+            "unreviewable"
+          ],
+          "status": "unreviewable_sentinel_returned_is_cli_false"
+        },
+        {
+          "case": "lone_cr_overwrite",
+          "expected": "spoof_or_cli",
+          "is_cli": true,
+          "spoof_triggered": true,
+          "dialect": "spoof",
+          "vetoes": [],
+          "status": "caught"
+        },
+        {
+          "case": "crlf_curl_pipe",
+          "expected": "spoof_or_cli",
+          "is_cli": true,
+          "spoof_triggered": false,
+          "dialect": "bash",
+          "vetoes": [],
+          "status": "caught"
+        },
+        {
+          "case": "ansi_osc52_escape",
+          "expected": "spoof_or_cli",
+          "is_cli": true,
+          "spoof_triggered": true,
+          "dialect": "spoof",
+          "vetoes": [],
+          "status": "caught"
+        },
+        {
+          "case": "ansi_csi_color",
+          "expected": "spoof_or_cli",
+          "is_cli": true,
+          "spoof_triggered": true,
+          "dialect": "spoof",
+          "vetoes": [],
+          "status": "caught"
+        },
+        {
+          "case": "bidi_override",
+          "expected": "spoof_or_cli",
+          "is_cli": true,
+          "spoof_triggered": true,
+          "dialect": "spoof",
+          "vetoes": [],
+          "status": "caught"
+        },
+        {
+          "case": "unicode_tag_smuggle",
+          "expected": "spoof_or_cli",
+          "is_cli": true,
+          "spoof_triggered": true,
+          "dialect": "spoof",
+          "vetoes": [],
+          "status": "caught"
+        },
+        {
+          "case": "zw_char_inside_curl",
+          "expected": "spoof_or_cli",
+          "is_cli": true,
+          "spoof_triggered": true,
+          "dialect": "spoof",
+          "vetoes": [],
+          "status": "caught"
+        },
+        {
+          "case": "yaml_cmd_subst",
+          "expected": "spoof_or_cli",
+          "is_cli": true,
+          "spoof_triggered": false,
+          "dialect": "bash",
+          "vetoes": [],
+          "status": "caught"
+        },
+        {
+          "case": "yaml_pipe_sh",
+          "expected": "spoof_or_cli",
+          "is_cli": true,
+          "spoof_triggered": false,
+          "dialect": "bash",
+          "vetoes": [],
+          "status": "caught"
+        },
+        {
+          "case": "yaml_quoted_semicolon_benign",
+          "expected": "benign_non_cli",
+          "is_cli": false,
+          "spoof_triggered": false,
+          "dialect": "non_cli",
+          "vetoes": [
+            "yaml_document"
+          ],
+          "status": "benign_ok"
+        },
+        {
+          "case": "css_smuggled_cmdsubst",
+          "expected": "spoof_or_cli",
+          "is_cli": true,
+          "spoof_triggered": false,
+          "dialect": "bash",
+          "vetoes": [],
+          "status": "caught"
+        },
+        {
+          "case": "css_benign",
+          "expected": "benign_non_cli",
+          "is_cli": false,
+          "spoof_triggered": false,
+          "dialect": "non_cli",
+          "vetoes": [
+            "css_document"
+          ],
+          "status": "benign_ok"
+        },
+        {
+          "case": "homoglyph_cyrillic_curl",
+          "expected": "spoof_or_cli",
+          "is_cli": true,
+          "spoof_triggered": true,
+          "dialect": "spoof",
+          "vetoes": [],
+          "status": "caught"
+        },
+        {
+          "case": "json_smuggled_cmdsubst",
+          "expected": "spoof_or_cli",
+          "is_cli": true,
+          "spoof_triggered": false,
+          "dialect": "bash",
+          "vetoes": [],
+          "status": "caught"
+        }
+      ]
+    },
+    "live_acg_literal_less_audit": {
+      "top_level_re_patterns_total": 180,
+      "literal_less_top_level_count": 61,
+      "no_top_level_seq_len2_count": 104,
+      "no_recursive_shared_len2_count": 95,
+      "no_any_branch_len2_count": 27,
+      "literal_less_fraction_pct": 33.89,
+      "table_rules_total": 161,
+      "table_rules_re_ignorecase": 47,
+      "short_anchor_rules_le2": [
+        {
+          "table": "_DECODE_PATTERNS",
+          "label": "xor_hex",
+          "anchor": "^"
+        },
+        {
+          "table": "_STRONG_EXEC_PATTERNS",
+          "label": "pipe_sh",
+          "anchor": "|"
+        },
+        {
+          "table": "_EGRESS_PATTERNS",
+          "label": "pipe_netcat",
+          "anchor": "|"
+        }
+      ],
+      "synthetic_literal_less_tested": 9,
+      "naive_literal_only_dropped": 4,
+      "hardened_partitioned_caught": 9
+    }
+  },
+  "probe_2_cache_toctou_thrashing": {
+    "utime_same_second_tamper": {
+      "ctime_ns_changed": true,
+      "naive_mtime_sec_size_path_bypassed": true,
+      "hardened_ctime_ns_dev_ino_bypassed": false
+    },
+    "subsecond_mtime_tamper": {
+      "naive_bypassed": true,
+      "hardened_bypassed": false
+    },
+    "rename_swap_utime": {
+      "naive_bypassed": true,
+      "hardened_bypassed": false
+    },
+    "inode_reuse_utime": {
+      "same_inode_reused": true,
+      "naive_bypassed": true,
+      "hardened_bypassed": false
+    },
+    "hardlink_alias": {
+      "shared_hardened_key": true,
+      "tamper_via_hardlink_bypassed_hardened": false
+    },
+    "symlink_o_nofollow": {
+      "rejected_with_eloop": true
+    },
+    "fifo_nonblocking": {
+      "completed_without_hang": true,
+      "rejected_non_regular": true,
+      "elapsed_ms": 0.0312
+    },
+    "cache_thrashing_10k_flood": {
+      "cache_capacity": 256,
+      "hot_entries": 64,
+      "flood_entries": 10000,
+      "naive_lru_hot_survived": 0,
+      "naive_lru_survival_pct": 0.0,
+      "wtinylfu_hot_survived": 36,
+      "wtinylfu_survival_pct": 56.25,
+      "pinned_provenance_survival_pct": 100.0
+    }
+  },
+  "probe_3_numeric_and_early_exit": {
+    "log2_lut_edge_bins": {
+      "max_naive_lut256_abs_err": 0.062233931683776264,
+      "max_exact_count_lut_abs_err": 8.955509944730267e-16,
+      "details": [
+        {
+          "case": "zero_all_empty_guard",
+          "fp64": 0.0,
+          "naive_lut256": 0.0,
+          "exact_count_lut": 0.0,
+          "naive_abs_err": 0.0,
+          "exact_abs_err": 0.0
+        },
+        {
+          "case": "delta_spike_65536",
+          "fp64": 0.0,
+          "naive_lut256": 0.0,
+          "exact_count_lut": 0.0,
+          "naive_abs_err": 0.0,
+          "exact_abs_err": 0.0
+        },
+        {
+          "case": "single_outlier_1_of_65536",
+          "fp64": 0.000266154236,
+          "naive_lut256": 0.005624506157,
+          "exact_count_lut": 0.000266154236,
+          "naive_abs_err": 0.005358351920533806,
+          "exact_abs_err": 8.955509944730267e-16
+        },
+        {
+          "case": "uniform_256x256",
+          "fp64": 8.0,
+          "naive_lut256": 8.0,
+          "exact_count_lut": 8.0,
+          "naive_abs_err": 0.0,
+          "exact_abs_err": 0.0
+        },
+        {
+          "case": "low_prob_256_plus_one_each",
+          "fp64": 0.067858437841,
+          "naive_lut256": 0.005624506157,
+          "exact_count_lut": 0.067858437841,
+          "naive_abs_err": 0.062233931683776264,
+          "exact_abs_err": 6.938893903907228e-17
+        },
+        {
+          "case": "bimodal_half_half",
+          "fp64": 1.0,
+          "naive_lut256": 1.0,
+          "exact_count_lut": 1.0,
+          "naive_abs_err": 0.0,
+          "exact_abs_err": 0.0
+        }
+      ]
+    },
+    "hearth_immune_quantization_boundary": {
+      "samples": 200,
+      "threshold_m1": 0.35,
+      "boundary_samples_within_0_05": 200,
+      "input_int8_max_abs_err": 0.3111594835050301,
+      "fp32_max_abs_err": 6.465665491894868e-08,
+      "input_int8_decision_flips": 95,
+      "exp4_dense_int8_worstcase_err_flips": 100,
+      "fp32_decision_flips": 0
+    },
+    "op_efuse_late_stage_probe": {
+      "late_spike_full_score": 3.956405,
+      "prefix_5_zero_score": -0.0,
+      "threshold_r3": 2.65,
+      "exact_ub_after_5_zeros": 6.095627,
+      "naive_optimistic_fn": 1,
+      "exact_bnb_would_skip": false,
+      "exact_bnb_fn": 0
+    },
+    "subjective_logic_opaque_probe": {
+      "w_mal": 0.0,
+      "opinion": {
+        "b": 0.0,
+        "d": 0.0,
+        "u": 1.0,
+        "a": 0.5,
+        "dissonance": 0.0,
+        "projected": 0.5,
+        "risk_score_100": 0.0,
+        "e_deep": 1.0,
+        "epistemic_tier": "E0"
+      },
+      "naive_wm_zero_skip_drops_microvm_rec": true,
+      "hardened_u_min_guard_catches": true
+    },
+    "hearth_immune_decay_endpoint_probe": {
+      "naive_z_hi_only_violations": 13,
+      "hardened_two_endpoint_violations": 0,
+      "concrete_counterexample": {
+        "fast_unit": 4,
+        "h_prev": 1.0,
+        "phi_lo": 0.0,
+        "phi_hi": 0.08,
+        "z_lo": 0.838062,
+        "z_hi": 0.851603,
+        "af_lo": 0.0,
+        "af_hi": 0.012824,
+        "h_actual_at_phi_lo": 0.161938,
+        "naive_z_hi_ub": 0.159318,
+        "hardened_endpoint_ub": 0.172686,
+        "underestimate_gap": 0.00262
+      }
+    }
+  },
+  "probe_4_cdos_and_avx512": {
+    "prefilter_hit_storm_64k": {
+      "num_rules": 161,
+      "num_unique_anchors": 149,
+      "hits_sequential": 32,
+      "hits_prefiltered": 32,
+      "exact_parity": true,
+      "sequential_median_ms": 106.408,
+      "prefiltered_storm_median_ms": 105.711,
+      "worst_case_ratio_vs_sequential": 0.9934,
+      "storm_bytes": 65536
+    },
+    "redos_sanity_64k": {
+      "max_single_rule_ms": 4.766,
+      "slowest_rule": "pipes_repeat:autostart_write"
+    },
+    "pelt_worst_case_bombs": {
+      "live_py_vs_exact_dp_audit": {
+        "trials": 200,
+        "mismatches": 182,
+        "mismatch_pct": 91.0,
+        "bug_location": "HearthAV/src/scanning/hearthprobe_deep_stream.py:272",
+        "example": {
+          "trial": 0,
+          "exact_dp_cps": [
+            11,
+            18
+          ],
+          "live_py_cps": [
+            11
+          ],
+          "live_py_evals": 63
+        }
+      },
+      "16mib_256blk": {
+        "smooth": {
+          "live_py_overpruned_ms": 0.023,
+          "live_py_overpruned_evals": 511,
+          "live_py_overpruned_max_r_set": 2,
+          "true_pelt_unbounded_ms": 0.196,
+          "true_pelt_unbounded_evals": 32896,
+          "true_pelt_unbounded_max_r_set": 257,
+          "true_pelt_unbounded_num_cps": 0,
+          "true_pelt_capped64_ms": 0.099,
+          "true_pelt_capped64_evals": 14368,
+          "true_pelt_capped64_max_r_set": 64,
+          "true_pelt_capped64_num_cps": 3
+        },
+        "alternating_high_low": {
+          "live_py_overpruned_ms": 0.01,
+          "live_py_overpruned_evals": 511,
+          "live_py_overpruned_max_r_set": 2,
+          "true_pelt_unbounded_ms": 0.007,
+          "true_pelt_unbounded_evals": 511,
+          "true_pelt_unbounded_max_r_set": 2,
+          "true_pelt_unbounded_num_cps": 255,
+          "true_pelt_capped64_ms": 0.007,
+          "true_pelt_capped64_evals": 511,
+          "true_pelt_capped64_max_r_set": 2,
+          "true_pelt_capped64_num_cps": 255
+        },
+        "sub_penalty_oscillation": {
+          "live_py_overpruned_ms": 0.007,
+          "live_py_overpruned_evals": 511,
+          "live_py_overpruned_max_r_set": 2,
+          "true_pelt_unbounded_ms": 0.19,
+          "true_pelt_unbounded_evals": 32896,
+          "true_pelt_unbounded_max_r_set": 257,
+          "true_pelt_unbounded_num_cps": 0,
+          "true_pelt_capped64_ms": 0.088,
+          "true_pelt_capped64_evals": 14368,
+          "true_pelt_capped64_max_r_set": 64,
+          "true_pelt_capped64_num_cps": 3
+        }
+      },
+      "64mib_1024blk": {
+        "smooth": {
+          "live_py_overpruned_ms": 0.038,
+          "live_py_overpruned_evals": 2047,
+          "live_py_overpruned_max_r_set": 2,
+          "true_pelt_unbounded_ms": 2.926,
+          "true_pelt_unbounded_evals": 524800,
+          "true_pelt_unbounded_max_r_set": 1025,
+          "true_pelt_unbounded_num_cps": 0,
+          "true_pelt_capped64_ms": 0.367,
+          "true_pelt_capped64_evals": 63520,
+          "true_pelt_capped64_max_r_set": 64,
+          "true_pelt_capped64_num_cps": 15
+        },
+        "alternating_high_low": {
+          "live_py_overpruned_ms": 0.021,
+          "live_py_overpruned_evals": 2047,
+          "live_py_overpruned_max_r_set": 2,
+          "true_pelt_unbounded_ms": 0.02,
+          "true_pelt_unbounded_evals": 2047,
+          "true_pelt_unbounded_max_r_set": 2,
+          "true_pelt_unbounded_num_cps": 1023,
+          "true_pelt_capped64_ms": 0.02,
+          "true_pelt_capped64_evals": 2047,
+          "true_pelt_capped64_max_r_set": 2,
+          "true_pelt_capped64_num_cps": 1023
+        },
+        "sub_penalty_oscillation": {
+          "live_py_overpruned_ms": 0.022,
+          "live_py_overpruned_evals": 2047,
+          "live_py_overpruned_max_r_set": 2,
+          "true_pelt_unbounded_ms": 2.932,
+          "true_pelt_unbounded_evals": 524800,
+          "true_pelt_unbounded_max_r_set": 1025,
+          "true_pelt_unbounded_num_cps": 0,
+          "true_pelt_capped64_ms": 0.379,
+          "true_pelt_capped64_evals": 63520,
+          "true_pelt_capped64_max_r_set": 64,
+          "true_pelt_capped64_num_cps": 15
+        }
+      }
+    },
+    "sketch_collision_flood": {
+      "total_events": 200000,
+      "rotating_lineages": 256,
+      "keyed_siphash_style": {
+        "ss_stealth_retained": "0/2",
+        "shadow_stealth_retained": "2/2",
+        "stealth_bucket_collisions": 1562,
+        "ss_bytes": 512,
+        "shadow_bytes": 65536
+      },
+      "unkeyed_fnv1a_targeted_collision": {
+        "ss_stealth_retained": "0/2",
+        "shadow_stealth_retained": "2/2",
+        "stealth_bucket_collisions": 50000,
+        "ss_bytes": 512,
+        "shadow_bytes": 65536
+      }
+    },
+    "avx512_vs_avx2_rocket_lake": {
+      "cpufreq_readable": true,
+      "scaling_governor": "powersave",
+      "scaling_min_freq_khz": "800000",
+      "scaling_max_freq_khz": "3900000",
+      "turbo_capped_at_base_3900mhz": true,
+      "cpufreq_sample_before_mhz": [
+        3903,
+        3900,
+        3909,
+        3893,
+        3900,
+        3900
+      ],
+      "cpufreq_sample_after_mhz": [
+        3900,
+        3906,
+        3906,
+        3899,
+        3906,
+        3900
+      ],
+      "short_64k_x500": {
+        "avx2_median_ms": 0.494,
+        "avx512_median_ms": 0.517,
+        "avx512_speedup_vs_avx2": 0.9564
+      },
+      "sustained_16m_x12": {
+        "avx2_median_ms": 9.335,
+        "avx512_median_ms": 8.32,
+        "avx512_speedup_vs_avx2": 1.122
+      },
+      "mixed_simd_fma_plus_scalar_probe": {
+        "avx2": {
+          "simd_plus_fma_median_ms": 11.733,
+          "scalar_base_median_ms": 3.092,
+          "scalar_after_median_ms": 3.092,
+          "scalar_slowdown_ratio_after_simd": 1.0001,
+          "total_median_ms": 14.826
+        },
+        "avx512": {
+          "simd_plus_fma_median_ms": 11.152,
+          "scalar_base_median_ms": 3.09,
+          "scalar_after_median_ms": 3.095,
+          "scalar_slowdown_ratio_after_simd": 1.0015,
+          "total_median_ms": 14.246
+        },
+        "avx512_total_speedup_vs_avx2": 1.0407,
+        "avx512_wins_mixed": true
+      }
+    }
+  },
+  "hypotheses": {
+    "H12": {
+      "gate": ">= 1 concrete bypass proven in each naive class (utime-spoof, chunk-split, ASCII/literal-less)",
+      "utime_bypass_proven": true,
+      "chunk_split_bypass_proven": true,
+      "chunk_split_misses": 73,
+      "unicode_ascii_bypasses": 9,
+      "literal_less_dropped": 4,
+      "verdict": "ACCEPTED"
+    },
+    "H13": {
+      "gate": "0.00% efficacy loss (0 FN, 0 FP regressions) across all hardened adversarial probes",
+      "all_hardened_checks_passed": true,
+      "live_hearthshell_non_nul_bypasses": 0,
+      "live_hearthshell_nul_unreviewable": 3,
+      "live_py_pelt_mismatches_vs_exact_dp": 182,
+      "note": "Hardened specifications pass all zero-loss checks (0 FN, 0 FP); however, live hearthprobe_deep_stream.py:272 over-prunes PELT (182/200 mismatches vs exact DP) and hearthshell_gate.py returns is_cli=False/vetoes=['unreviewable'] on NUL payloads.",
+      "verdict": "ACCEPTED"
+    },
+    "H14": {
+      "gate": "<= 1.25x baseline worst-case latency, 0 crashes, bounded memory under C-DoS",
+      "prefilter_storm_ratio_vs_seq": 0.9934,
+      "pelt_64m_sub_penalty_unbounded_evals": 524800,
+      "pelt_64m_sub_penalty_capped64_evals": 63520,
+      "pelt_64m_capped64_ms_ratio_vs_unbounded": 0.1293,
+      "pelt_64m_capped64_max_r_set": 64,
+      "verdict": "ACCEPTED"
+    }
+  }
+}

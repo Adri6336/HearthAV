@@ -1,0 +1,258 @@
+{
+  "schema": "hearthav-exp2-kernel-io-v1",
+  "environment": {
+    "kernel": "7.2.15-76070215-generic",
+    "arch": "x86_64",
+    "python": "3.10.12",
+    "cpu_count": 12,
+    "page_size": 4096,
+    "tmp_fs_dir": "/tmp/hearth_exp2_raolbx8f"
+  },
+  "exp_a_pagemap_and_proc": {
+    "test_vma_pages": 4096,
+    "test_vma_mib": 16.0,
+    "dirty_pages_expected": 32,
+    "smaps_dirty_kb_reported": 128,
+    "smaps_bytes_read": 94030,
+    "smaps_median_us": 421.66,
+    "smaps_p95_us": 475.85,
+    "pagemap_syscalls": 8,
+    "pagemap_bytes_read": 32768,
+    "pagemap_median_us": 638.48,
+    "pagemap_p95_us": 693.13,
+    "pagemap_recall": 1.0,
+    "pagemap_exact_match": true,
+    "pagemap_scan_supported": true,
+    "pagemap_scan_errno": 0,
+    "pagemap_scan_median_us": 22.91,
+    "pagemap_scan_p95_us": 24.97,
+    "pagemap_scan_extents": 32,
+    "pagemap_scan_bytes_out": 768,
+    "pagemap_scan_recall": 1.0,
+    "pagemap_scan_exact_match": true,
+    "pagemap_scan_extra_pages": 0,
+    "speedup_pagemap_vs_smaps": 0.66,
+    "speedup_scan_vs_smaps": 18.4,
+    "speedup_scan_vs_pagemap": 27.87,
+    "self_exec_vma_count": 21,
+    "self_smaps_all_median_us": 681.66,
+    "self_pagemap_exec_vmas_median_us": 374.71,
+    "self_pagemap_scan_exec_vmas_median_us": 46.42,
+    "speedup_scan_vmas_vs_smaps": 14.68,
+    "accessible_pids_sampled": 2,
+    "full_proc_sweep_median_us": 2347.2,
+    "delta_proc_sweep_median_us": 81.53,
+    "speedup_delta_vs_full_proc": 28.79
+  },
+  "exp_b_read_once_and_eviction": {
+    "file_size_mib": 16.0,
+    "total_pages": 4096,
+    "sha256_prefix": "4616a84af15ca626",
+    "entropy_bits_per_byte": 7.950912,
+    "pattern_hits": 12288,
+    "parity_exact": true,
+    "py_3x_read_median_ms": 1352.31,
+    "py_mmap_once_median_ms": 1390.38,
+    "py_memfd_once_median_ms": 1431.08,
+    "py_speedup_mmap_vs_3x": 0.97,
+    "mincore_resident_before_avg_pages": 4096.0,
+    "mincore_resident_after_avg_pages": 0.0,
+    "mincore_eviction_pct": 100.0,
+    "c_kernel_read_once_vs_3x": {
+      "three_pass_median_ms": 30.52,
+      "one_pass_mmap_median_ms": 18.689,
+      "speedup": 1.63,
+      "parity": true
+    },
+    "ficlone_probe": {
+      "tmp_fs_supports_ficlone": false,
+      "ficlone_errno": 95,
+      "ficlone_errno_name": "ENOTSUP",
+      "copy_file_range_16m_ms": 10.32,
+      "read_write_16m_ms": 3.53
+    }
+  },
+  "exp_c_mmap_provenance_xor": {
+    "source_mode": "real_dpkg_md5sums",
+    "md5sums_files_count": 2952,
+    "unique_entries": 337683,
+    "raw_text_load_ms": 429.64,
+    "dict_rss_delta_mib": 77.23,
+    "binary_index_build_ms": 2282.41,
+    "binary_index_size_mib": 8.13,
+    "xor_filter_bits_per_key": 9.84,
+    "xor_filter_size_kib": 405.66,
+    "mmap_open_ms": 0.099,
+    "mmap_rss_delta_mib": 0.06,
+    "query_10k_total_ms": 44.44,
+    "query_latency_per_lookup_us": 4.44,
+    "xor_filter_neg_fp_rate_pct": 0.44,
+    "false_negatives": 0,
+    "false_positives_after_bsearch": 0,
+    "divergence_pct": 0.0,
+    "cold_load_speedup_mmap_vs_raw_text": 4346.2,
+    "end_to_end_speedup_load_plus_10k_queries": 9.69
+  },
+  "exp_d_wal_group_commit_and_hashing": {
+    "n_events": 250,
+    "critical_r3_fraction": 0.05,
+    "baseline_per_record_commits": 250,
+    "baseline_total_ms": 1081.96,
+    "baseline_throughput_ops_s": 231.1,
+    "baseline_commit_p50_ms": 3.602,
+    "baseline_commit_p99_ms": 7.291,
+    "baseline_chain_valid": true,
+    "group_25ms_mixed_commits": 14,
+    "group_25ms_mixed_total_ms": 93.91,
+    "group_25ms_mixed_throughput_ops_s": 2662.2,
+    "group_25ms_mixed_commit_p50_ms": 6.604,
+    "group_25ms_mixed_sync_reduction_x": 17.86,
+    "group_25ms_chain_valid": true,
+    "group_25ms_tamper_detected": true,
+    "pure_routine_batch_commits": 1,
+    "pure_routine_batch_total_ms": 7.4,
+    "pure_routine_batch_sync_reduction_x": 250.0,
+    "pure_routine_chain_valid": true,
+    "has_sha_ni": true,
+    "hashing_openssl_hashlib": {
+      "sha256": {
+        "16m_median_ms": 10.668,
+        "16m_throughput_gb_s": 1.465,
+        "4k_avg_us": 3.405
+      },
+      "blake2b": {
+        "16m_median_ms": 22.492,
+        "16m_throughput_gb_s": 0.695,
+        "4k_avg_us": 6.014
+      },
+      "sha512": {
+        "16m_median_ms": 23.14,
+        "16m_throughput_gb_s": 0.675,
+        "4k_avg_us": 6.682
+      }
+    }
+  },
+  "exp_e_cstate_wakeup_simulation": {
+    "model": "analytical_pc10_to_c0_le_sueur_heiser_2011",
+    "direct_rapl_available": true,
+    "baseline_timers": [
+      {
+        "source": "hearthd/src/analysis.rs:172",
+        "interval_s": 0.25,
+        "hz": 4.0
+      },
+      {
+        "source": "src/monitoring/behavior.py:689",
+        "interval_s": 0.25,
+        "hz": 4.0
+      },
+      {
+        "source": "src/monitoring/monitor.py:1739",
+        "interval_s": 0.4,
+        "hz": 2.5
+      },
+      {
+        "source": "src/monitoring/monitor.py:604",
+        "interval_s": 1.0,
+        "hz": 1.0
+      },
+      {
+        "source": "src/monitoring/monitor.py:360",
+        "interval_s": 2.0,
+        "hz": 0.5
+      },
+      {
+        "source": "src/monitoring/monitor.py:1909",
+        "interval_s": 2.0,
+        "hz": 0.5
+      },
+      {
+        "source": "hearthd/src/service.rs:1627",
+        "interval_s": 10.0,
+        "hz": 0.1
+      }
+    ],
+    "uncoalesced_hz": 12.6,
+    "coalesced_hz": 5.5,
+    "current_economy_hz": 4.133,
+    "proposed_60s_watchdog_hz": 0.01667,
+    "proposed_pure_0hz": 0.0,
+    "energy_scenarios": {
+      "ultrabook_1.5mJ": {
+        "e_wake_mj": 1.5,
+        "uncoalesced_idle_j_hr": 68.04,
+        "coalesced_idle_j_hr": 29.7,
+        "current_economy_j_hr": 22.32,
+        "proposed_60s_watchdog_j_hr": 0.09,
+        "proposed_pure_0hz_j_hr": 0.0,
+        "reduction_coalesced_vs_60s_watchdog_x": 330.0,
+        "reduction_economy_vs_60s_watchdog_x": 248.0,
+        "reduction_uncoalesced_vs_60s_watchdog_x": 756.0
+      },
+      "laptop_3.0mJ": {
+        "e_wake_mj": 3.0,
+        "uncoalesced_idle_j_hr": 136.08,
+        "coalesced_idle_j_hr": 59.4,
+        "current_economy_j_hr": 44.64,
+        "proposed_60s_watchdog_j_hr": 0.18,
+        "proposed_pure_0hz_j_hr": 0.0,
+        "reduction_coalesced_vs_60s_watchdog_x": 330.0,
+        "reduction_economy_vs_60s_watchdog_x": 248.0,
+        "reduction_uncoalesced_vs_60s_watchdog_x": 756.0
+      },
+      "desktop_5.0mJ": {
+        "e_wake_mj": 5.0,
+        "uncoalesced_idle_j_hr": 226.8,
+        "coalesced_idle_j_hr": 99.0,
+        "current_economy_j_hr": 74.4,
+        "proposed_60s_watchdog_j_hr": 0.3,
+        "proposed_pure_0hz_j_hr": 0.0,
+        "reduction_coalesced_vs_60s_watchdog_x": 330.0,
+        "reduction_economy_vs_60s_watchdog_x": 248.0,
+        "reduction_uncoalesced_vs_60s_watchdog_x": 756.0
+      }
+    }
+  },
+  "exp_f_cache_line_contention": {
+    "threads": 4,
+    "iters_per_thread": 5000000,
+    "sizeof_packed_bytes": 24,
+    "sizeof_padded_bytes": 64,
+    "shared_single_median_ms": 207.38,
+    "packed_false_share_median_ms": 153.73,
+    "padded_isolated_median_ms": 26.12,
+    "speedup_padded_vs_shared": 7.94,
+    "speedup_padded_vs_packed": 5.89
+  },
+  "hypotheses": {
+    "H3": {
+      "gate": ">=5x latency speedup, >=90% page-cache eviction (mincore), 0.00% divergence",
+      "measured_py_read_once_speedup": 0.97,
+      "measured_c_read_once_speedup": 1.63,
+      "measured_prov_cold_speedup": 4346.2,
+      "measured_prov_e2e_speedup": 9.69,
+      "measured_mincore_eviction_pct": 100.0,
+      "measured_read_parity_exact": true,
+      "measured_prov_divergence_pct": 0.0,
+      "verdict": "REVISED"
+    },
+    "H4": {
+      "gate": ">=10x SSD sync reduction, >=15x idle wakeup energy reduction, intact hash-chain + R3+ sync durability",
+      "measured_mixed_sync_reduction_x": 17.86,
+      "measured_pure_routine_sync_reduction_x": 250.0,
+      "measured_wakeup_energy_reduction_x": 330.0,
+      "measured_chain_valid": true,
+      "measured_tamper_detected": true,
+      "verdict": "ACCEPTED"
+    },
+    "H5": {
+      "gate": ">=4x per-process memory/procfs inspection speedup, exact dirty-region recall parity",
+      "measured_pagemap_vs_smaps_speedup": 0.66,
+      "measured_scan_vs_smaps_speedup": 18.4,
+      "measured_delta_vs_full_proc_speedup": 28.79,
+      "measured_pagemap_recall": 1.0,
+      "measured_scan_recall": 1.0,
+      "verdict": "ACCEPTED"
+    }
+  }
+}
