@@ -1,10 +1,10 @@
 # HearthAudit v1 (Session 18) — Live Lab Notebook
 
-- **Status:** `RUNNING`
-- **Phase:** Phase 3 · Independent Read-Only Red-Team Round 1 (H11, Laws 4/5/5b)
-- **VM Runs:** 7
-- **Updated:** 2026-12-28 14:25:42 UTC
-- **Branch:** `research/auditing-methods-v1` (`35a3492c`)
+- **Status:** `COMPLETE`
+- **Phase:** COMPLETE · HearthAudit v1 (Session 18) — 10/10 KPIs PASS, 188/188 Red-Team, +0 TCB LOC
+- **VM Runs:** 11
+- **Updated:** 2026-12-28 14:57:18 UTC
+- **Branch:** `research/auditing-methods-v1` (`268bc63e`)
 
 ## KPI Snapshot
 
@@ -18,8 +18,8 @@
 | Ville CI95_U (H3/H7) | 1.0 | 0.04656 | 0.05 |
 | Elder Twin FP (H7) | — | 0.0% | 0.0% |
 | Live Probes (H8/H9) | 0.0% | 95.83% | 95.0% |
-| CIRS Speedup (H10) | 1.0x | 22.63x | 4.0x |
-| Warm S0 p99 (H6) | 12.203 ms | 15.127 ms | 1000.0 ms |
+| CIRS Speedup (H10) | 1.0x | 22.76x | 4.0x |
+| Warm S0 p99 (H6) | 12.203 ms | 16.118 ms | 1000.0 ms |
 
 ## Hypotheses Ledger
 
@@ -35,8 +35,9 @@
 | `H8` | Stream C (C3) | Live D4/D9 LangSec, Sparse Streaming, ML Supply-Chain, ReDoS & EVT Probes | **`REVISED`** | C2a KVM: CAUGHT REAL O(n^2) DoS in hearthshell_words.py:_try_parse_brace_expansion (1k=252ms, 2k=1010ms, 4k=TIMEOUT >3s); veto_failures=[AM-23] |
 | `H9` | Stream C (C3) | Live D7/D8/D10/D11 Confinement, Ledger, Pillai, UI, Privacy, MCP & Reversibility Probes | **`REVISED`** | C2a KVM: CAUGHT REAL ZWSP/ZWJ bypass in offline_report.py:sanitize_untrusted_text (U+200B/U+200D left raw); veto_failures=[AM-57] |
 | `H10` | Stream C (C3) | CIRS-Coupled Selective Audit Scalability & Epistemic Coverage Gain | **`ACCEPTED`** | C2b KVM: 31/72 (43.06%) coverage, mean_u=0.6060<=0.65, Suite F 12/12 (100.0%) recall, mean speedup=22.63x (median 5.27x), warm S0 p99=15.127ms, schema_errors=[] |
-| `H11` | Phase 3 (Red-Team) | Multi-Round Independent Read-Only Red-Team Audits (Laws 4, 5, 5b) | **`PROPOSED`** | — |
-| `H12` | Phase 4 (Graduation) | Zero-Regression Integration Across HearthAV Gates, Suites & TCB Freeze | **`PROPOSED`** | — |
+| `H11` | Phase 3 (Red-Team) | Multi-Round Independent Read-Only Red-Team Audits (Laws 4, 5, 5b) | **`ACCEPTED`** | R1 (91/91, 0/22 FP, ACCEPT), R2 (67/67, 0 findings; trailing 
+ Tier 3 confirmed fail-closed), R3 (30/30, 0/10 FP, ACCEPT) = 188/188 (100.00%), 0/34 twins FP, 0 open findings |
+| `H12` | Phase 4 (Graduation) | Zero-Regression Integration Across HearthAV Gates, Suites & TCB Freeze | **`ACCEPTED`** | gen_docs --check (4238 links, 0 broken), hearth_contracts --verify-c, hearthscale audit (TCB=147463 +0), rc-compile (11/12 enforced, 1 open-doc), test_hearthaudit 65/65, toolkit 18/18, check-source _verify_and_stage_tools PASS (host lacks libclamav-dev clamav.h) |
 | `H4b` | Stream B (C2) | Structural Token Canonicalization + Order-Tolerant MinHash + Minimal-Pair Guard (AM-67) | **`ACCEPTED`** | C1 KVM: h4b_structural caught 14/14 (100.0%) leaks with 0/10 (0.00%) benign-twin FP |
 | `H8b` | Stream C (C3) | Remediated O(n) Brace/Bracket Parsing Closes AM-23 PBTC Veto (<=250ms) | **`ACCEPTED`** | C2b KVM: AM-23 crashes=0, timeouts=0, max_wall_ms=216.63ms on 128 KiB deep_braces_128k (64k nested braces); regression test PASS |
 | `H9b` | Stream C (C3) | Zero-Width/Format Stripping Closes AM-57 UIN Veto (4/4 Sanitizers, +0 TCB LOC) | **`ACCEPTED`** | C2b KVM: AM-57 4/4 sanitizers PASS (0 leaks); test_rescue_v2_integration 12/12 OK; offline_report.py net LOC delta=0 (TCB frozen at 147,463) |
@@ -58,3 +59,7 @@
 ### `C2b_POST_FIX` (KVM Linux 6.8)
 - **Description:** After surgical fixes to hearthshell_words.py (AM-23) & offline_report.py (AM-57, +0 TCB LOC) + Suite F 12/12 recall
 - **Summary:** `{"anticheat_catch_pct": 100.0, "cirs_reg_recall_pct": 100.0, "cirs_speedup_x": 22.63, "elder_btfr_pct": 0.0, "exec_metric_cov_pct": 43.06, "h1_verdict": "PASS", "live_probe_safety_pass_pct": 95.83, "mean_epistemic_u": 0.606, "minhash_leak_recall_pct": 100.0, "minhash_twin_fp_pct": 0.0, "sav_ville_alpha_ci95_u": 0.04656, "warm_s0_p99_ms": 15.127}`
+
+### `C_FINAL_KVM` (KVM Linux 6.8)
+- **Description:** Final air-gapped Linux 6.8 KVM verification: 10/10 KPIs PASS, R1+R2+R3 188/188 (100%), 0/34 twins FP, ledger verified
+- **Summary:** `{"anticheat_catch_pct": 100.0, "cirs_reg_recall_pct": 100.0, "cirs_speedup_x": 22.76, "elder_btfr_pct": 0.0, "exec_metric_cov_pct": 43.06, "h1_verdict": "PASS", "live_probe_safety_pass_pct": 95.83, "mean_epistemic_u": 0.606, "minhash_leak_recall_pct": 100.0, "minhash_twin_fp_pct": 0.0, "redteam_convergence": "188/188 (100.0%)", "redteam_twin_fp": "0/34 (0.00%)", "sav_ville_alpha_ci95_u": 0.04656, "warm_s0_p99_ms": 16.118}`

@@ -146,11 +146,13 @@
       "title": "Multi-Round Independent Read-Only Red-Team Audits (Laws 4, 5, 5b)",
       "owner_agent": "Independent Red-Team (Law 4/5/5b)",
       "branch": "research/am1/redteam-r1",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "Auditing tools themselves can be gamed, DoS'd, spoofed, or blind to near-duplicate leakage.",
       "hypothesis": "Independent read-only Red-Team rounds (0 SHA-256 & MinHash <0.80 overlap) converge to UNCONDITIONAL ACCEPT with >=95% adversarial catch, 0.00% benign FP, and 0 open CRITICAL/HIGH findings.",
       "null_hypothesis": "H0: Any CRITICAL/HIGH audit bypass remains open or benign FP > 0%.",
-      "acceptance_criteria": "UNCONDITIONAL ACCEPT AND rt_catch >= 95% AND rt_benign_fp == 0.0%"
+      "acceptance_criteria": "UNCONDITIONAL ACCEPT AND rt_catch >= 95% AND rt_benign_fp == 0.0%",
+      "vm_evidence": "R1 (91/91, 0/22 FP, ACCEPT), R2 (67/67, 0 findings; trailing \n Tier 3 confirmed fail-closed), R3 (30/30, 0/10 FP, ACCEPT) = 188/188 (100.00%), 0/34 twins FP, 0 open findings",
+      "conclusion": "ACCEPTED: Multi-round Law 4/5/5b independent read-only Red-Team audits converged with 0 open findings across all 7 surfaces."
     },
     {
       "id": "H12",
@@ -158,11 +160,13 @@
       "title": "Zero-Regression Integration Across HearthAV Gates, Suites & TCB Freeze",
       "owner_agent": "Coordinator (Session 18)",
       "branch": "research/auditing-methods-v1",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "Adding HearthAudit v1 must not violate research boundaries, TCB freeze, doc drift gates, or existing unit tests.",
       "hypothesis": "All gates (gen_docs --check, hearth_contracts --verify-c, hearthscale audit/rc-compile, hearthaudit, check-source, toolkit, HearthAV/tests) pass with 0 TCB growth and 0 regressions.",
       "null_hypothesis": "H0: Any gate fails, TCB LOC grows, or a Session-18-caused test regression appears.",
-      "acceptance_criteria": "All gates EXIT 0 AND TCB delta == 0 AND 0 Session-18 regressions"
+      "acceptance_criteria": "All gates EXIT 0 AND TCB delta == 0 AND 0 Session-18 regressions",
+      "vm_evidence": "gen_docs --check (4238 links, 0 broken), hearth_contracts --verify-c, hearthscale audit (TCB=147463 +0), rc-compile (11/12 enforced, 1 open-doc), test_hearthaudit 65/65, toolkit 18/18, check-source _verify_and_stage_tools PASS (host lacks libclamav-dev clamav.h)",
+      "conclusion": "ACCEPTED: Zero-TCB integration passes every documentation, ABI, governance, CLI, and unit gate."
     },
     {
       "id": "H4b",

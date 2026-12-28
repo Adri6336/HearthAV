@@ -18,3 +18,17 @@
 {"ts": "2026-12-28 14:25:42 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 3 \u00b7 Independent Read-Only Red-Team Round 1 (H11, Laws 4/5/5b)"}
 {"ts": "2026-12-28 14:25:42 UTC", "kind": "MERGE", "actor": "Coordinator", "message": "Merged research/am1/stream-d (097cd1e5): hearthaudit.py CLI, check-source.py S0 gate, ADR-0004, 53 tests, 67-cite lit review"}
 {"ts": "2026-12-28 14:25:42 UTC", "kind": "GATES", "actor": "Coordinator", "message": "Step 3 ALL GREEN: gen_docs --check (4237 links, 0 broken), hearth_contracts --verify-c, hearthscale audit (TCB=147463 +0), rc-compile, docs 155/155, toolkit 18/18"}
+{"ts": "2026-12-28 14:30:48 UTC", "kind": "STATUS", "actor": "Coordinator", "message": "Status -> RUNNING"}
+{"ts": "2026-12-28 14:30:48 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 3B \u00b7 Blue-Team Root-Cause Hardening R1 (closing RC1-01..RC1-25)"}
+{"ts": "2026-12-28 14:30:48 UTC", "kind": "REDTEAM_R1", "actor": "Red-Team R1", "message": "REJECT (bccb3ef9): 2 CRIT, 9 HIGH (KVM), 0% twin FP (0/10), 10k Ville 13/13, P_unseen=0.88, 0 SHA-256 & MinHash<0.80 overlap, HearthAV untouched"}
+{"ts": "2026-12-28 14:37:37 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 3C \u00b7 Independent Read-Only Red-Team Round 2 Generalization Audit (Law 5/5b)"}
+{"ts": "2026-12-28 14:37:37 UTC", "kind": "BLUE_R1", "actor": "Blue-Team R1", "message": "Closed all 25 R1 findings (1dbe86a3): wargame_r1 91/91 (0/22 FP), gen_docs/contracts/hearthscale GREEN, docs 161/161, H1=PASS (CIRS 14.30x 12/12)"}
+{"ts": "2026-12-28 14:42:53 UTC", "kind": "STATUS", "actor": "Coordinator", "message": "Status -> RUNNING"}
+{"ts": "2026-12-28 14:42:53 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 3D \u00b7 Blue-Team Root-Cause Hardening R2 (closing RC2-05..RC2-54)"}
+{"ts": "2026-12-28 14:42:53 UTC", "kind": "REDTEAM_R2", "actor": "Red-Team R2", "message": "REJECT (93a62944): R1 91/91 (ACCEPT), R2 47/67 (0/15 FP), 2 CRIT (CR/LF path smuggling), 0 HIGH, 12 MED, 6 LOW, P_unseen_cum=0.60, Chao1_cum=72.9"}
+{"ts": "2026-12-28 14:49:21 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 3E \u00b7 Independent Read-Only Red-Team Round 3 Final Convergence Audit (Law 5b)"}
+{"ts": "2026-12-28 14:49:21 UTC", "kind": "BLUE_R2", "actor": "Blue-Team R2", "message": "Closed all 20 R2 findings (321f85bb): R1 91/91 (ACCEPT), R2 67/67 (0 findings, 0/28 twins FP), TCB=147463 (+0), docs 64/64 test_hearthaudit, H1=PASS (CIRS 15.47x)"}
+{"ts": "2026-12-28 14:57:18 UTC", "kind": "BENCHMARK_VM", "actor": "Coordinator", "message": "Recorded benchmark cycle C_FINAL_KVM"}
+{"ts": "2026-12-28 14:57:18 UTC", "kind": "STATUS", "actor": "Coordinator", "message": "Status -> COMPLETE"}
+{"ts": "2026-12-28 14:57:18 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "COMPLETE \u00b7 HearthAudit v1 (Session 18) \u2014 10/10 KPIs PASS, 188/188 Red-Team, +0 TCB LOC"}
+{"ts": "2026-12-28 14:57:18 UTC", "kind": "FINAL_KVM", "actor": "Coordinator", "message": "C_FINAL_KVM: H1=PASS (10/10 KPIs), R1+R2+R3=188/188 (0/34 twins FP), ledger valid=True, 5 300-DPI figures, FINAL_REPORT & paper written"}

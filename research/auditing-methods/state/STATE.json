@@ -1,9 +1,9 @@
 {
   "program": "HearthAudit v1 (Session 18)",
-  "status": "RUNNING",
-  "current_phase": "Phase 3 \u00b7 Independent Read-Only Red-Team Round 1 (H11, Laws 4/5/5b)",
-  "vm_runs": 7,
-  "updated_at": "2026-12-28 14:25:42 UTC",
+  "status": "COMPLETE",
+  "current_phase": "COMPLETE \u00b7 HearthAudit v1 (Session 18) \u2014 10/10 KPIs PASS, 188/188 Red-Team, +0 TCB LOC",
+  "vm_runs": 11,
+  "updated_at": "2026-12-28 14:57:18 UTC",
   "kpis": [
     {
       "key": "exec_metric_cov_pct",
@@ -82,7 +82,7 @@
       "label": "CIRS Speedup (H10)",
       "unit": "x",
       "baseline": 1.0,
-      "current": 22.63,
+      "current": 22.76,
       "target": 4.0,
       "lower_is_better": false
     },
@@ -91,7 +91,7 @@
       "label": "Warm S0 p99 (H6)",
       "unit": " ms",
       "baseline": 12.203,
-      "current": 15.127,
+      "current": 16.118,
       "target": 1000.0,
       "lower_is_better": true
     }
@@ -130,31 +130,31 @@
     {
       "role": "Independent Red-Team (Law 4/5/5b)",
       "branch": "research/am1/redteam-r1",
-      "status": "ACTIVE"
+      "status": "DONE"
     },
     {
       "role": "Blue-Team Hardening",
       "branch": "research/am1/blue-hardening-r1",
-      "status": "PLANNED"
+      "status": "DONE"
     }
   ],
   "git": {
     "current_branch": "research/auditing-methods-v1",
-    "head_sha": "35a3492c",
-    "commits_ahead_of_main": 18,
+    "head_sha": "268bc63e",
+    "commits_ahead_of_main": 30,
     "recent_commits": [
-      "35a3492c Merge research/am1/stream-d: hearthaudit.py CLI, check-source.py gate, ADR-0004, 53 tests & 67-cite lit review (H12)",
-      "097cd1e5 audit(stream-d): add hearthaudit CLI, check-source S0 gate, ADR-0004, 53 tests & 67-cite docs",
-      "9c5056db fix(security): remediate AM-23 O(n^2) brace/bracket DoS & AM-57 ZWSP/ZWJ leak (+0 TCB LOC); C2b KVM H1=PASS (10/10 KPIs)",
-      "577c9796 Merge research/am1/stream-c: live D2-D11 probes & CIRS scalable runner (H7-H10)",
-      "7e5c9ed2 audit-lab(h10): add unified S0/S1/S2 runner, CIRS selector, OICA & Elder report",
-      "392ae19d audit-lab(h9): add isolated D7/D8/D10/D11 sandbox, tamper, crash & UX probes",
-      "7aff1b5b audit-lab(h8): add D4/D9 live LangSec, ML zero-exec, SIGALRM PBTC & EVT tail probes",
-      "e072fb02 audit-lab(h7): add D2/D3 live detection, Ville, DVSA, CPIA, CKPS & CRC probes",
-      "f7fe7b5a audit-lab(c1): verify Streams A & B in KVM (AC 100%, H4b 14/14 0% FP, Ledger 10/10, Ville 10k PASS); fix ac_06 u=1.0 veto-hide & RFC 6962 corpus Merkle",
-      "9a601dad Merge research/am1/stream-a: metrology stats.py, Axiom A1-A10 schema.py, catalog.json & Merkle SAV-Audit ledger.py (H2, H3)",
-      "e7a4b962 feat(audit-lab): H3 add tamper-evident Merkle SAV-Audit ledger.py",
-      "3bffd204 feat(audit-lab): H2 add catalog.json, stats.py & Axiom A1-A10 schema.py"
+      "268bc63e fix(audit-lab): close final 3 R3 findings (RC3-06 neg AM-08, RC3-f3_l03 inline colon noop, RC3-13 ancestor symlink); 188/188 RT, 0/34 twins FP",
+      "135cb52c Merge research/am1/redteam-r3: Round 3 audit (0 CRIT/0 HIGH/2 MED/1 LOW, 185/188=98.40%, 0/34 twins FP)",
+      "3cc852ad audit(redteam-r3): independent read-only HearthAudit v1 Round 3 convergence audit (REVISE)",
+      "54b45016 Merge research/am1/blue-hardening-r2: close all 20 R2 findings (R1 91/91, R2 67/67, 0/28 twins, TCB=147463 +0)",
+      "321f85bb HearthAudit v1: Blue-Team R2 root-cause hardening (20/20 RC2 findings)",
+      "3b88ebef Merge research/am1/redteam-r2: Independent Read-Only Red-Team Round 2 audit (R1 91/91, R2 47/67, 0/15 FP, 2 CRIT/0 HIGH)",
+      "93a62944 audit(redteam-r2): independent read-only HearthAudit v1 Round 2 generalization audit (REJECT)",
+      "808c63ee Merge research/am1/blue-hardening-r1: close all 25 R1 Red-Team findings (91/91, 0/22 FP, TCB=147463 +0)",
+      "1dbe86a3 HearthAudit v1: Blue-Team Round 1 root-cause hardening",
+      "31a26e47 Merge research/am1/redteam-r1: Independent Read-Only Red-Team Round 1 audit (REJECT, 2 CRIT/9 HIGH, 10k Ville 13/13, 0% twin FP)",
+      "bccb3ef9 audit(redteam-r1): independent read-only HearthAudit v1 Round 1 wargame & report (REJECT)",
+      "fdef4bed chore(audit-lab): lower _decompose_word CogC cap 302->300, harden _STATEFUL_MODS & regenerate docs (Step 3 ALL GREEN)"
     ]
   }
 }

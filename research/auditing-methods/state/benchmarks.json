@@ -72,6 +72,27 @@
         "warm_s0_p99_ms": 15.127,
         "h1_verdict": "PASS"
       }
+    },
+    {
+      "cycle_id": "C_FINAL_KVM",
+      "env": "KVM Linux 6.8",
+      "description": "Final air-gapped Linux 6.8 KVM verification: 10/10 KPIs PASS, R1+R2+R3 188/188 (100%), 0/34 twins FP, ledger verified",
+      "summary": {
+        "exec_metric_cov_pct": 43.06,
+        "mean_epistemic_u": 0.606,
+        "anticheat_catch_pct": 100.0,
+        "minhash_leak_recall_pct": 100.0,
+        "minhash_twin_fp_pct": 0.0,
+        "sav_ville_alpha_ci95_u": 0.04656,
+        "elder_btfr_pct": 0.0,
+        "live_probe_safety_pass_pct": 95.83,
+        "cirs_speedup_x": 22.76,
+        "cirs_reg_recall_pct": 100.0,
+        "warm_s0_p99_ms": 16.118,
+        "redteam_convergence": "188/188 (100.0%)",
+        "redteam_twin_fp": "0/34 (0.00%)",
+        "h1_verdict": "PASS"
+      }
     }
   ]
 }
