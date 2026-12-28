@@ -9,8 +9,8 @@ import weakref
 
 import guard
 import ledger
-import scanner
-from scanner import regular, stamp
+import state_fs
+from state_fs import regular, stamp
 
 DEFAULTS = dict(
     energy="adaptive",
@@ -67,10 +67,37 @@ NAME = "preferences.json"
 MISMATCH = "Settings could not be verified. Review the activity log before using hearthav settings reset."
 PERIODIC_FULL_VERIFY_SECONDS = 60.0
 _SNAPSHOT_CACHE: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+_state_provider = None
+_home_provider = None
+_response_root_provider = None
+
+
+def register_scanner_hooks(*, state_provider=None, home_provider=None, response_root_provider=None):
+    """Register optional upward-free callbacks from scanner.py for monkeypatch compatibility."""
+    global _state_provider, _home_provider, _response_root_provider
+    if state_provider is not None:
+        _state_provider = state_provider
+    if home_provider is not None:
+        _home_provider = home_provider
+    if response_root_provider is not None:
+        _response_root_provider = response_root_provider
 
 
 def state_dir(state=None) -> Path:
-    return scanner.STATE if state is None else state
+    if state is not None:
+        return state
+    return state_fs.STATE if _state_provider is None else _state_provider()
+
+
+def home_dir() -> Path:
+    return state_fs.HOME if _home_provider is None else _home_provider()
+
+
+def _response_root():
+    # Fail closed if scanner.py has not registered response_root verification.
+    if _response_root_provider is None:
+        return None
+    return _response_root_provider()
 
 
 def validate(data, *, defaults=None, choices=None):
@@ -129,7 +156,7 @@ def _digest(values, root):
     if values["auto_quarantine"] or values["pause_process"]:
         if root is None:
             raise ValueError("Automatic response requires an eligible Downloads folder.")
-        if root != scanner.HOME / "Downloads":
+        if root != home_dir() / "Downloads":
             return ledger.digest([values, str(root)])
     return ledger.digest(values)
 
@@ -176,7 +203,7 @@ def allows_response(db, options, path, *, state=None, defaults=None, choices=Non
 def verified_response(db, options, path, *, state=None, defaults=None, choices=None, reader=None):
     """Use only inside the caller's verified writer transaction."""
     # Authorize this path and check the consent digest with the same root snapshot.
-    root = scanner.response_root()
+    root = _response_root()
     if root is None or root not in path.parents:
         return False
     try:
@@ -215,7 +242,7 @@ def snapshot(log, *, periodic=False, state=None, defaults=None, choices=None, re
                             "SELECT sequence, head FROM activity_meta WHERE id=1"
                         ).fetchone()
                         cur_stamp = _pref_stamp(state=state)
-                        cur_root = scanner.response_root()
+                        cur_root = _response_root()
                         if (
                             ver == c_ver
                             and meta is not None
@@ -254,7 +281,7 @@ def snapshot(log, *, periodic=False, state=None, defaults=None, choices=None, re
         check = log.begin_verified()
         if check["valid"]:
             try:
-                root = scanner.response_root()
+                root = _response_root()
                 before_stamp = _pref_stamp(state=state)
                 try:
                     values = _current(db, root, state=state, defaults=defaults, choices=choices, reader=reader)
