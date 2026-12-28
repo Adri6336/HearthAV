@@ -52,6 +52,11 @@ _STATEFUL_MODS: tuple[str, ...] = (
     "preservation",
     "mountpolicy",
     "intake_policy",
+    "state_fs",
+    "investigation",
+    "preferences",
+    "preferences_store",
+    "self_identity",
 )
 
 _BIDI_AND_ZW: tuple[str, ...] = (

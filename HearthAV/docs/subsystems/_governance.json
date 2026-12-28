@@ -1213,7 +1213,7 @@
       "hearthshell_translate_tools.py:_ToolsAndExecMixin._lower_package_manager": 98,
       "hearthshell_translate_tools.py:_ToolsAndExecMixin._lower_proxy_exec_wrapper": 147,
       "hearthshell_words.py:_decompose_double_quoted_parts": 103,
-      "hearthshell_words.py:_decompose_word": 302,
+      "hearthshell_words.py:_decompose_word": 300,
       "hearthshell_words.py:_parse_param_expansion": 55,
       "hearthshell_words.py:_scan_arith_embedded_substs": 75,
       "hearthshell_words.py:_scan_balanced_paren": 212,

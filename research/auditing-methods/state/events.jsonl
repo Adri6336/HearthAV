@@ -15,3 +15,6 @@
 {"ts": "2026-12-28 14:15:48 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 2C \u00b7 Stream D CLI, check-source.py, ADR-0004, Tests & Docs (H12)"}
 {"ts": "2026-12-28 14:15:48 UTC", "kind": "BUG_CAUGHT", "actor": "Stream C", "message": "C2a KVM caught 2 real production bugs: AM-23 O(n^2) brace DoS (hearthshell_words.py) & AM-57 ZWSP/ZWJ leak (offline_report.py)"}
 {"ts": "2026-12-28 14:15:48 UTC", "kind": "FIX", "actor": "Coordinator", "message": "Fixed AM-23 (O(n) brace/bracket) & AM-57 (+0 TCB LOC); C2b KVM H1=PASS (10/10 KPIs, 31/72=43.06%, u=0.606, BTFR=0%, CIRS=22.63x 12/12)"}
+{"ts": "2026-12-28 14:25:42 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 3 \u00b7 Independent Read-Only Red-Team Round 1 (H11, Laws 4/5/5b)"}
+{"ts": "2026-12-28 14:25:42 UTC", "kind": "MERGE", "actor": "Coordinator", "message": "Merged research/am1/stream-d (097cd1e5): hearthaudit.py CLI, check-source.py S0 gate, ADR-0004, 53 tests, 67-cite lit review"}
+{"ts": "2026-12-28 14:25:42 UTC", "kind": "GATES", "actor": "Coordinator", "message": "Step 3 ALL GREEN: gen_docs --check (4237 links, 0 broken), hearth_contracts --verify-c, hearthscale audit (TCB=147463 +0), rc-compile, docs 155/155, toolkit 18/18"}

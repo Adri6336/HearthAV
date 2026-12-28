@@ -876,6 +876,32 @@ def _precompute_valid_braces(raw: str) -> set[int]:
     return valid
 
 
+def _scan_brace_part(
+    raw: str, i: int, valid_braces: set[int] | None
+) -> tuple[BraceExpansionPart | None, int, set[int]]:
+    """Try parsing a Bash brace expansion at ``i`` using O(n)-precomputed candidates."""
+    if valid_braces is None:
+        valid_braces = _precompute_valid_braces(raw)
+    brace = _try_parse_brace_expansion(raw, i) if i in valid_braces else None
+    if brace is not None:
+        end_b, items = brace
+        return BraceExpansionPart(raw=raw[i : end_b + 1], items=items), end_b + 1, valid_braces
+    return None, i + 1, valid_braces
+
+
+def _scan_bracket_part(
+    raw: str, i: int, rbracket_exhausted: bool
+) -> tuple[GlobPart | None, int, bool]:
+    """Try parsing a bracket glob at ``i`` with O(1) short-circuit once ``]`` is absent."""
+    if not rbracket_exhausted:
+        end_br = raw.find("]", i + 1)
+        if end_br == -1:
+            return None, i + 1, True
+        if end_br > i + 1 and not any(c in raw[i + 1 : end_br] for c in " \t\n"):
+            return GlobPart(raw[i : end_br + 1]), end_br + 1, False
+    return None, i + 1, rbracket_exhausted
+
+
 _WORD_SPECIAL_RE = re.compile(r"""[\\'"$`<>=*?\[{]""")
 
 
@@ -1097,17 +1123,12 @@ def _decompose_word(raw: str, depth: int, ctx: _ParseContext) -> Word:
             i = close_i + 1 if closed else n
             continue
         if ch == "{":
-            if valid_braces is None:
-                valid_braces = _precompute_valid_braces(raw)
-            brace = _try_parse_brace_expansion(raw, i) if i in valid_braces else None
-            if brace is not None:
-                end_b, items = brace
+            bpart, i, valid_braces = _scan_brace_part(raw, i, valid_braces)
+            if bpart is not None:
                 flush_lit()
-                parts.append(BraceExpansionPart(raw=raw[i : end_b + 1], items=items))
-                i = end_b + 1
-                continue
-            lit.append(ch)
-            i += 1
+                parts.append(bpart)
+            else:
+                lit.append(ch)
             continue
         if ch in ("*", "?"):
             flush_lit()
@@ -1118,17 +1139,12 @@ def _decompose_word(raw: str, depth: int, ctx: _ParseContext) -> Word:
             i = j
             continue
         if ch == "[":
-            if not rbracket_exhausted:
-                end_br = raw.find("]", i + 1)
-                if end_br == -1:
-                    rbracket_exhausted = True
-                elif end_br > i + 1 and not any(c in raw[i + 1 : end_br] for c in " \t\n"):
-                    flush_lit()
-                    parts.append(GlobPart(raw[i : end_br + 1]))
-                    i = end_br + 1
-                    continue
-            lit.append(ch)
-            i += 1
+            gpart, i, rbracket_exhausted = _scan_bracket_part(raw, i, rbracket_exhausted)
+            if gpart is not None:
+                flush_lit()
+                parts.append(gpart)
+            else:
+                lit.append(ch)
             continue
         lit.append(ch)
         i += 1

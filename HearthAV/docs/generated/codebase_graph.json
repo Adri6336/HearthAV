@@ -4423,9 +4423,9 @@
       "by_privilege_tier": {
         "build-release": {
           "c_loc": 0,
-          "py_loc": 2858,
+          "py_loc": 2867,
           "rust_loc": 0,
-          "total_loc": 2858
+          "total_loc": 2867
         },
         "privileged-kernel": {
           "c_loc": 10013,
@@ -4435,9 +4435,9 @@
         },
         "service-sandboxed": {
           "c_loc": 4791,
-          "py_loc": 62774,
+          "py_loc": 62829,
           "rust_loc": 0,
-          "total_loc": 67565
+          "total_loc": 67620
         },
         "unprivileged-user": {
           "c_loc": 3201,
@@ -5270,7 +5270,7 @@
       "pub_fn_total": 2242
     },
     "python_modules": 175,
-    "python_tests": 170,
+    "python_tests": 171,
     "rust_docstrings": {
       "pub_doc": 1310,
       "pub_total": 2328,
@@ -6279,7 +6279,7 @@
       "high_param_fns": [],
       "imported_by": [],
       "imports": [],
-      "loc": 166,
+      "loc": 175,
       "long_functions": [],
       "max_cog_c": 31,
       "max_nesting": 2,
@@ -6294,8 +6294,8 @@
       ],
       "summary": "Build and test the working sources without replacing signed release artifacts.",
       "tests": [],
-      "total_cc": 39,
-      "total_cog_c": 43,
+      "total_cc": 42,
+      "total_cog_c": 46,
       "uses_ctypes": false,
       "uses_subprocess": true
     },
@@ -11968,7 +11968,8 @@
       "summary": "Bounded POSIX and Bash parser, including terminal display and hidden text checks.",
       "tests": [
         "tests/hearthshell/test_audit_static_shell.py",
-        "tests/hearthshell/test_hearthshell_audit_regressions.py"
+        "tests/hearthshell/test_hearthshell_audit_regressions.py",
+        "tests/hearthshell/test_hearthshell_h21_hardening.py"
       ],
       "total_cc": 604,
       "total_cog_c": 1019,
@@ -13690,8 +13691,8 @@
           "qualname": "_decompose_double_quoted_parts"
         },
         {
-          "end_line": 1098,
-          "line": 850,
+          "end_line": 1153,
+          "line": 908,
           "max_nesting": 6,
           "name": "_decompose_word",
           "qualname": "_decompose_word"
@@ -13705,15 +13706,15 @@
         }
       ],
       "ffi_mode": "none",
-      "function_count": 15,
+      "function_count": 18,
       "has_typed_ffi": false,
       "high_cog_fns": [
         {
-          "cc": 114,
-          "cog_c": 302,
-          "end_line": 1098,
-          "line": 850,
-          "loc": 249,
+          "cc": 111,
+          "cog_c": 300,
+          "end_line": 1153,
+          "line": 908,
+          "loc": 246,
           "max_nesting": 6,
           "name": "_decompose_word",
           "qualname": "_decompose_word"
@@ -13768,9 +13769,9 @@
       "imports": [
         "hearthshell_ast"
       ],
-      "loc": 1099,
+      "loc": 1154,
       "long_functions": [],
-      "max_cog_c": 302,
+      "max_cog_c": 300,
       "max_nesting": 7,
       "name": "hearthshell_words",
       "path": "HearthAV/src/hearthshell/hearthshell_words.py",
@@ -13781,8 +13782,8 @@
       "so_targets": [],
       "summary": "HearthShell Pillar A Bash word decomposition, quoting, ANSI-C, and expansion scanners.",
       "tests": [],
-      "total_cc": 456,
-      "total_cog_c": 973,
+      "total_cc": 481,
+      "total_cog_c": 1001,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -25249,6 +25250,11 @@
           "kind": "deferred",
           "line": 299,
           "target": "src/hearthshell/bash_inspector.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 325,
+          "target": "src/hearthshell/hearthshell_parser.py"
         }
       ],
       "role": "test"
@@ -29775,6 +29781,372 @@
       "references": [],
       "role": "build"
     },
+    "tools/audit_lab/__init__.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "module",
+          "line": 9,
+          "target": "tools/audit_lab/ledger.py"
+        },
+        {
+          "kind": "module",
+          "line": 9,
+          "target": "tools/audit_lab/schema.py"
+        },
+        {
+          "kind": "module",
+          "line": 9,
+          "target": "tools/audit_lab/stats.py"
+        },
+        {
+          "kind": "module",
+          "line": 10,
+          "target": "tools/audit_lab/ledger.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "tools/audit_lab/schema.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "tools/audit_lab/stats.py"
+        }
+      ],
+      "role": "build"
+    },
+    "tools/audit_lab/ledger.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "tools/audit_lab/schema.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "tools/audit_lab/stats.py"
+        }
+      ],
+      "role": "build"
+    },
+    "tools/audit_lab/meta_audit.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "build"
+    },
+    "tools/audit_lab/probes_detection.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "tools/audit_lab/schema.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "tools/audit_lab/stats.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 234,
+          "target": "src/immune/hearth_immune_ml.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 235,
+          "target": "src/scanning/hearthprobe_deep_rules.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 236,
+          "target": "src/hearthshell/hearthshell_gate.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 237,
+          "target": "src/hearthshell/hearthshell_sandbox.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 317,
+          "target": "src/hearthshell/hearthshell_gate.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 360,
+          "target": "src/immune/hearth_immune_ml.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 361,
+          "target": "src/scanning/hearthprobe_deep_rules.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 411,
+          "target": "src/monitoring/hearth_mesh.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 498,
+          "target": "src/scanning/hearthprobe_deep_rules.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 541,
+          "target": "src/monitoring/hearth_mesh.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 598,
+          "target": "src/monitoring/hearth_mesh.py"
+        }
+      ],
+      "role": "build"
+    },
+    "tools/audit_lab/probes_langsec.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "module",
+          "line": 28,
+          "target": "tools/audit_lab/schema.py"
+        },
+        {
+          "kind": "module",
+          "line": 28,
+          "target": "tools/audit_lab/stats.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 135,
+          "target": "src/scanning/hearthprobe.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 136,
+          "target": "src/scanning/hearthprobe_archive_formats.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 137,
+          "target": "src/scanning/hearthprobe_container_common.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 201,
+          "target": "src/scanning/hearthprobe_deep_stream.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 261,
+          "target": "src/scanning/hearthprobe_deep_rules.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 308,
+          "target": "src/scanning/hearthprobe_deep_rules.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 395,
+          "target": "src/scanning/hearthprobe_deep_rules.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 396,
+          "target": "src/hearthshell/hearthshell_gate.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 397,
+          "target": "src/hearthshell/hearthshell_parser.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 476,
+          "target": "src/hearthshell/hearthshell_gate.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 527,
+          "target": "src/monitoring/hearth_mesh.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 528,
+          "target": "src/scanning/hearthprobe_deep_stream.py"
+        }
+      ],
+      "role": "build"
+    },
+    "tools/audit_lab/probes_safety_ux.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "tools/audit_lab/ledger.py"
+        },
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "tools/audit_lab/schema.py"
+        },
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "tools/audit_lab/stats.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 170,
+          "target": "src/hearthshell/hearthshell_sandbox.py"
+        },
+        {
+          "kind": "dynamic",
+          "line": 280,
+          "target": "src/audit_policy/events.py"
+        },
+        {
+          "kind": "dynamic",
+          "line": 281,
+          "target": "tools/audit_lab/ledger.py"
+        },
+        {
+          "kind": "dynamic",
+          "line": 326,
+          "target": "src/audit_policy/events.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 392,
+          "target": "src/hearthshell/hearthshell_actionable.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 452,
+          "target": "src/hearthshell/hearthshell_actionable.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 453,
+          "target": "src/hearthshell/hearthshell_lex.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 454,
+          "target": "src/desktop_ui/installer_tui_term.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 455,
+          "target": "src/offline_rescue/offline_report.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 535,
+          "target": "src/monitoring/hearth_mesh.py"
+        },
+        {
+          "kind": "dynamic",
+          "line": 564,
+          "target": "src/audit_policy/events.py"
+        },
+        {
+          "kind": "dynamic",
+          "line": 565,
+          "target": "src/audit_policy/audit.py"
+        },
+        {
+          "kind": "dynamic",
+          "line": 609,
+          "target": "src/audit_policy/audit_mcp.py"
+        },
+        {
+          "kind": "dynamic",
+          "line": 610,
+          "target": "src/audit_policy/events.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 679,
+          "target": "src/hearthshell/hearthshell_actionable.py"
+        },
+        {
+          "kind": "dynamic",
+          "line": 721,
+          "target": "src/audit_policy/events.py"
+        },
+        {
+          "kind": "dynamic",
+          "line": 722,
+          "target": "src/monitoring/vault.py"
+        }
+      ],
+      "role": "build"
+    },
+    "tools/audit_lab/runner.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "tools/audit_lab/meta_audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "tools/audit_lab/probes_detection.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "tools/audit_lab/probes_langsec.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "tools/audit_lab/probes_safety_ux.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "tools/audit_lab/schema.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "tools/audit_lab/static_census.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "tools/audit_lab/stats.py"
+        }
+      ],
+      "role": "build"
+    },
+    "tools/audit_lab/schema.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "build"
+    },
+    "tools/audit_lab/static_census.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "build"
+    },
+    "tools/audit_lab/stats.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "build"
+    },
     "tools/build_hs_atlas.py": {
       "owner": "build_release_qa",
       "references": [
@@ -29980,6 +30352,42 @@
     "tools/hearth_contracts.py": {
       "owner": "build_release_qa",
       "references": [],
+      "role": "build"
+    },
+    "tools/hearthaudit.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "tools/audit_lab/__init__.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "tools/audit_lab/ledger.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "tools/audit_lab/meta_audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "tools/audit_lab/runner.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "tools/audit_lab/schema.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "tools/audit_lab/stats.py"
+        }
+      ],
       "role": "build"
     },
     "tools/hearthscale.py": {

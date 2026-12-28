@@ -1,10 +1,10 @@
 # HearthAudit v1 (Session 18) — Live Lab Notebook
 
 - **Status:** `RUNNING`
-- **Phase:** Phase 2C · Stream D CLI, check-source.py, ADR-0004, Tests & Docs (H12)
+- **Phase:** Phase 3 · Independent Read-Only Red-Team Round 1 (H11, Laws 4/5/5b)
 - **VM Runs:** 7
-- **Updated:** 2026-12-28 14:15:48 UTC
-- **Branch:** `research/auditing-methods-v1` (`577c9796`)
+- **Updated:** 2026-12-28 14:25:42 UTC
+- **Branch:** `research/auditing-methods-v1` (`35a3492c`)
 
 ## KPI Snapshot
 

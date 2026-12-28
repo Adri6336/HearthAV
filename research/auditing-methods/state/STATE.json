@@ -1,9 +1,9 @@
 {
   "program": "HearthAudit v1 (Session 18)",
   "status": "RUNNING",
-  "current_phase": "Phase 2C \u00b7 Stream D CLI, check-source.py, ADR-0004, Tests & Docs (H12)",
+  "current_phase": "Phase 3 \u00b7 Independent Read-Only Red-Team Round 1 (H11, Laws 4/5/5b)",
   "vm_runs": 7,
-  "updated_at": "2026-12-28 14:15:48 UTC",
+  "updated_at": "2026-12-28 14:25:42 UTC",
   "kpis": [
     {
       "key": "exec_metric_cov_pct",
@@ -125,12 +125,12 @@
     {
       "role": "Stream D \u2014 CLI, ADR-0004 & Tests",
       "branch": "research/am1/stream-d",
-      "status": "ACTIVE"
+      "status": "DONE"
     },
     {
       "role": "Independent Red-Team (Law 4/5/5b)",
       "branch": "research/am1/redteam-r1",
-      "status": "PLANNED"
+      "status": "ACTIVE"
     },
     {
       "role": "Blue-Team Hardening",
@@ -140,9 +140,12 @@
   ],
   "git": {
     "current_branch": "research/auditing-methods-v1",
-    "head_sha": "577c9796",
-    "commits_ahead_of_main": 15,
+    "head_sha": "35a3492c",
+    "commits_ahead_of_main": 18,
     "recent_commits": [
+      "35a3492c Merge research/am1/stream-d: hearthaudit.py CLI, check-source.py gate, ADR-0004, 53 tests & 67-cite lit review (H12)",
+      "097cd1e5 audit(stream-d): add hearthaudit CLI, check-source S0 gate, ADR-0004, 53 tests & 67-cite docs",
+      "9c5056db fix(security): remediate AM-23 O(n^2) brace/bracket DoS & AM-57 ZWSP/ZWJ leak (+0 TCB LOC); C2b KVM H1=PASS (10/10 KPIs)",
       "577c9796 Merge research/am1/stream-c: live D2-D11 probes & CIRS scalable runner (H7-H10)",
       "7e5c9ed2 audit-lab(h10): add unified S0/S1/S2 runner, CIRS selector, OICA & Elder report",
       "392ae19d audit-lab(h9): add isolated D7/D8/D10/D11 sandbox, tamper, crash & UX probes",
@@ -151,10 +154,7 @@
       "f7fe7b5a audit-lab(c1): verify Streams A & B in KVM (AC 100%, H4b 14/14 0% FP, Ledger 10/10, Ville 10k PASS); fix ac_06 u=1.0 veto-hide & RFC 6962 corpus Merkle",
       "9a601dad Merge research/am1/stream-a: metrology stats.py, Axiom A1-A10 schema.py, catalog.json & Merkle SAV-Audit ledger.py (H2, H3)",
       "e7a4b962 feat(audit-lab): H3 add tamper-evident Merkle SAV-Audit ledger.py",
-      "3bffd204 feat(audit-lab): H2 add catalog.json, stats.py & Axiom A1-A10 schema.py",
-      "e0e38c58 Merge research/am1/stream-b: Tier-S0 static_census.py & D12 meta_audit.py (H4b, H5, H6)",
-      "da7e48e0 feat(audit-lab): add D12 meta_audit.py (H4/H4b MinHash, GT/Chao1, AGDI, kappa)",
-      "313ef86c feat(audit-lab): add Tier-S0 static_census.py (H5/H6: AM-38,41,61,63,64,66)"
+      "3bffd204 feat(audit-lab): H2 add catalog.json, stats.py & Axiom A1-A10 schema.py"
     ]
   }
 }
