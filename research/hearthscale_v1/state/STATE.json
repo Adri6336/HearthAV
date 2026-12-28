@@ -1,9 +1,9 @@
 {
   "program": "HearthScale v1 (Session 17)",
   "status": "RUNNING",
-  "current_phase": "C4 \u00b7 Stream D: 12-Unit 4-Stratum DAG (H5c), TCB/BPF Freeze & O3 Regimes",
+  "current_phase": "C5 \u00b7 Stream E: HearthScale CLI (A4), ADRs & Operating Model (O2)",
   "vm_runs": 2,
-  "updated_at": "2026-12-28 05:32:47 UTC",
+  "updated_at": "2026-12-28 05:57:41 UTC",
   "kpis": [
     {
       "key": "subsystem_pc_pct",
@@ -116,12 +116,12 @@
     {
       "role": "Stream D \u2014 12-Unit DAG (O1/O4)",
       "branch": "research/hs1/stream-d",
-      "status": "ACTIVE"
+      "status": "DONE"
     },
     {
       "role": "Stream E \u2014 CLI/ADRs/Docs (A4/O2)",
       "branch": "research/hs1/stream-e",
-      "status": "PLANNED"
+      "status": "ACTIVE"
     },
     {
       "role": "Independent Red-Team (Law 4/5)",
@@ -131,19 +131,21 @@
   ],
   "git": {
     "current_branch": "research/hearthscale-v1",
-    "head_sha": "1ed5eb9",
-    "commits_ahead_of_main": 10,
+    "head_sha": "78360dc5",
+    "commits_ahead_of_main": 19,
     "recent_commits": [
-      "1ed5eb9 Merge research/hs1/stream-b: Pillar A2 decentralized manifests, live ratchets & auto-derived shipping",
-      "e5799a9 HearthScale A2: decentralize manifests, live polyglot ratchets, and auto-derived flat shipping",
-      "1ae9e3e hearthscale-v1: wire cached A3 check into gen_docs, refine DRH DL, guard HsConfinementStatus",
-      "49af7d2 Merge research/hs1/stream-a: Pillar A1 modular polyglot fitness engine & SHA-256 cache",
-      "40e8776 HearthScale v1 (Stream A): polyglot fitness engine & cached gen_docs facade",
-      "f482740 Merge research/hs1/stream-c: Pillar A3 single-source ABI & wire-protocol contracts",
-      "5096a55 Merge research/hs1/corpus: C0 governance corpus (61 unique probes) & KVM baseline",
-      "12212a1 research(hs1/c0): add SHA-256-deduped governance corpus, bench runner, and KVM C0_BASELINE",
-      "c975c03 HearthScale C3 (Stream C): single-source ABI and wire-protocol contracts",
-      "62e452e research(hearthscale-v1): boot Session 17 methodology, tracker, 17 hypotheses, and live viewer"
+      "78360dc5 Merge research/hs1/stream-d: Pillar O1/O3/O4 12-unit H5c DAG (PC 91->37.5%, SCC 9->1), TCB/BPF freeze & parity regimes",
+      "249070b2 hs1(stream-d): point ctypes FFI test checks from portable to setup_stage",
+      "e6420608 hs1(stream-d): repartition 12-unit 4-stratum DAG, arm freeze gates, add O3 regimes, and move hooks to S0",
+      "a96fbd50 hs1(stream-d): extract setup_stage and invert setup_desktop -> portable",
+      "0107e074 hs1(stream-d): remove bash_inspector and hearth_immune imports of events",
+      "d7acf4ad hs1(stream-d): invert preferences -> bash_inspector and hearth_immune via fail-closed hooks",
+      "9e1f7d21 hs1(stream-d): invert preferences_store -> events via log factory and ro fallback",
+      "c24be8fc hs1(stream-d): extract state_fs S0 leaf and invert preferences_store -> scanner",
+      "24c3c41b research(hearthscale-v1): record C2 merge and H2/H3/H4 ACCEPTED verdicts",
+      "1ed5eb96 Merge research/hs1/stream-b: Pillar A2 decentralized manifests, live ratchets & auto-derived shipping",
+      "e5799a9f HearthScale A2: decentralize manifests, live polyglot ratchets, and auto-derived flat shipping",
+      "1ae9e3ec hearthscale-v1: wire cached A3 check into gen_docs, refine DRH DL, guard HsConfinementStatus"
     ]
   }
 }

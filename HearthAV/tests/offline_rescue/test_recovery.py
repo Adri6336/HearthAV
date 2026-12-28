@@ -108,6 +108,8 @@ class OfflineVolume(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             for name in r.RUNTIME:
                 (Path(directory)/name).write_bytes(_paths.source_path(name).read_bytes())
+            manifest_src = Path(__file__).resolve().parents[2] / "src" / "audit_policy" / "shipping_manifest.json"
+            (Path(directory) / "shipping_manifest.json").write_bytes(manifest_src.read_bytes())
             subprocess.run([sys.executable, "-IBS", "-c",
                             'import sys; sys.path.insert(0, "."); import recovery, scanner'],
                            cwd=directory, check=True)

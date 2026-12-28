@@ -1,10 +1,10 @@
 # HearthScale v1 (Session 17) — Live Lab Notebook
 
 - **Status:** `RUNNING`
-- **Phase:** C4 · Stream D: 12-Unit 4-Stratum DAG (H5c), TCB/BPF Freeze & O3 Regimes
+- **Phase:** C5 · Stream E: HearthScale CLI (A4), ADRs & Operating Model (O2)
 - **VM Runs:** 2
-- **Updated:** 2026-12-28 05:32:47 UTC
-- **Branch:** `research/hearthscale-v1` (`1ed5eb9`)
+- **Updated:** 2026-12-28 05:57:41 UTC
+- **Branch:** `research/hearthscale-v1` (`78360dc5`)
 
 ## KPI Snapshot
 
@@ -28,11 +28,11 @@
 | `H2` | C0/C1 · Stream A | Exact Campbell CogC + nesting ratchets close the LOC-gate Goodhart blind spot | **`ACCEPTED`** | Stream A+B: max_py_cog_c=50 (284 legacy caps) + max_py_nesting=5 (60 legacy caps) live & enforced; 0% FNR on new CogC>50 |
 | `H3` | C1 · Stream A | Polyglot ratchets cover Rust, C11, Bash, and static-orphan Python modules | **`ACCEPTED`** | Stream A+B: 100% live polyglot ratchets across Py (CogC/nest/orphan/untested), Rust (42 fn>=300, 165 unsafe, 249 unwrap), C11 (2>1500), Bash (4>500 incl lib_seal_lease.sh) |
 | `H4` | C2 · Stream B | Decentralized manifests + static closure reduce manual registration from 11 to 1 | **`ACCEPTED`** | Stream B e5799a9: decentralized docs/subsystems/*.json + static_closure U dynamic_roots shipping_manifest.json, 100% 5-edition parity (139/140/162/34/39), 37/37 worker preloads, guard.py 0 local imports, 11->1 registration, warm gen_docs --check 444.6ms med |
-| `H5` | C4 · Stream D | Refined H5c 12-unit 4-stratum DAG eliminates all subsystem cycles with <= 7 edge inversions | **`PROPOSED`** | — |
-| `H6` | C4 · Diagnostic | Unmodified exp1 undirected V\DR Decoupling Level (DL_undir) crosses >= 0.25 after O1 | **`PROPOSED`** | — |
-| `H6b` | C4 · Stream D | Directed Design Rule Hierarchy DL (DL_DRH, Mo et al. ICSE 2016 / Wong et al. 2009) exceeds >= 0.40 post-O1 | **`PROPOSED`** | — |
+| `H5` | C4 · Stream D | Refined H5c 12-unit 4-stratum DAG eliminates all subsystem cycles with <= 7 edge inversions | **`ACCEPTED`** | Stream D 249070b2: 12-unit H5c 4-stratum DAG achieves max_SCC=1, 0 upward edges, PC_sub=37.50% (down from 91.00%, -53.50 pp), py_root PC 12.24->9.22%, guard.py 1,995 LOC untouched |
+| `H6` | C4 · Diagnostic | Unmodified exp1 undirected V\DR Decoupling Level (DL_undir) crosses >= 0.25 after O1 | **`REJECTED`** | Stream D 249070b2: unmodified exp1 undirected V\DR DL_undir=0.1348 (down -0.0011 from 0.1359, fails >=0.25) despite pure 12-unit acyclic DAG! |
+| `H6b` | C4 · Stream D | Directed Design Rule Hierarchy DL (DL_DRH, Mo et al. ICSE 2016 / Wong et al. 2009) exceeds >= 0.40 post-O1 | **`ACCEPTED`** | Stream D 249070b2: directed DRH DL jumped 0.1001 -> 0.6231 (6.22x!) on python_root and 0.0000 -> 0.4583 on subsystem_python; AHI_DRH 19.17 -> 66.07 (+46.90) |
 | `H7` | C3 · Stream C | Single-source contract compiler raises cross-language ABI coverage from 5.26% to >= 50% (100% active core) | **`ACCEPTED`** | Stream C c975c03 (merged f482740): 32/32 active-core ABI (32/38=84.2% overall), 100% live BPF clang -Werror parity, gcc/clang abi_check.c OK, hearth-abi 11/11 tests + 0 rustdoc warnings, caught real mesh-obs IPC drift |
-| `H8` | C4 · Stream D | TCB freeze and legacy BPF sunset gate prevent privileged-kernel drift with 0 false blocks | **`PROPOSED`** | — |
+| `H8` | C4 · Stream D | TCB freeze and legacy BPF sunset gate prevent privileged-kernel drift with 0 false blocks | **`ACCEPTED`** | Stream D 249070b2: max_privileged_kernel_loc=147355 (-175 LOC), legacy BPF frozen (gate=1110, sensor=724), O3 parity regimes declared, 0 privilege-tier mismatches |
 | `H9` | C1 · Security Diagnostic | An mtime+size-only incremental cache resists same-mtime/same-size tamper attacks | **`REJECTED`** | C0 E-G5-03: mtime+size-only mock cache served stale hit on same-byte-length tampered file |
 | `H9b` | C1 · Stream A | Content-SHA-256 incremental cache achieves <= 500 ms warm p99, 100% determinism, and defeats tamper/symlink attacks | **`ACCEPTED`** | Stream A 40e8776 + cached A3: warm gen_docs.py --check median=461.0 ms (max 484.2 ms <= 500 ms), cold==warm SHA-256 bit-exact, same-mtime/same-size tamper & symlink cache rejected |
 | `H10` | C5 · Stream E | AI Context-Pack Slicer achieves >= 30x compression vs Py+Rust at 100% direct contract coverage | **`PROPOSED`** | — |
