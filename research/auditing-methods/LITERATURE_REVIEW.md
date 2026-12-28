@@ -1,8 +1,8 @@
 # Literature Review: Scientific Security Auditing, Statistical Inference & Autonomous AI Defense
 
 **Program:** `research/auditing-methods/`  
-**Date:** December 27, 2026  
-**Scope:** Verified peer-reviewed foundations spanning eight thematic pillars (50+ references) supporting the 72-metric auditing framework ([`CORE_METRICS_CATALOG.md`](CORE_METRICS_CATALOG.md)) and its epistemology ([`SCIENTIFIC_FOUNDATIONS_AND_EPISTEMOLOGY.md`](SCIENTIFIC_FOUNDATIONS_AND_EPISTEMOLOGY.md)). Every citation below corresponds to an established, verifiable published work or standard; no unverified or fabricated entries are included.
+**Date:** December 28, 2026  
+**Scope:** Verified peer-reviewed foundations spanning nine thematic pillars (67 references) supporting the 72-metric auditing framework ([`CORE_METRICS_CATALOG.md`](CORE_METRICS_CATALOG.md)) and its epistemology ([`SCIENTIFIC_FOUNDATIONS_AND_EPISTEMOLOGY.md`](SCIENTIFIC_FOUNDATIONS_AND_EPISTEMOLOGY.md)). Every citation below corresponds to an established, verifiable published work or standard; no unverified or fabricated entries are included.
 
 ---
 
@@ -157,3 +157,28 @@
     — Large-scale field evidence on warning comprehension, click-through behavior, and alert-fatigue erosion (`AM-55`, `AM-56`).
 57. **Boucher, N., Shumailov, I., Anderson, R., & Papernot, N. (2022).** Trojan Source: Invisible Vulnerabilities. *2022 IEEE Symposium on Security and Privacy (S&P)*, pp. 1019–1034.  
     — Formalizes Unicode Bidi/invisible-character spoofing attacks against human code and alert reviewers (`AM-57`).
+
+---
+
+## Pillar 9: Anytime-Valid Betting, Tamper-Evident Logs, Near-Duplicate Guarding, Selective Testing & MCP Security
+
+58. **Waudby-Smith, I., & Ramdas, A. (2024).** Estimating means of bounded random variables by betting. *Journal of the Royal Statistical Society: Series B (Statistical Methodology)*, 86(1), 1–27. DOI: `10.1093/jrsssb/qkad009` (arXiv:2010.09686).  
+    — Derives predictable plug-in betting martingales yielding exact anytime-valid confidence sequences for bounded metrics (`stats.betting_martingale_eprocess`).
+59. **Crosby, S. A., & Wallach, D. S. (2009).** Efficient Data Structures for Tamper-Evident Logging. *18th USENIX Security Symposium (USENIX Security '09)*, pp. 317–334.  
+    — Grounds append-only history trees and Merkle audit logs detecting truncation, deletion, and retroactive mutation (`audit_lab/ledger.py`).
+60. **Broder, A. Z. (1997).** On the Resemblance and Containment of Documents. *Proceedings of the IEEE International Conference on Compression and Complexity of Sequences (SEQUENCES '97)*, pp. 21–29.  
+    — Introduces MinHash sketching for Jaccard similarity estimation, underpinning structural near-duplicate leakage detection (`AM-67`, `H4b`).
+61. **Allamanis, M. (2019).** The Adverse Effects of Code Duplication in Machine Learning Models of Code. *Proceedings of the 2019 ACM SIGPLAN International Symposium on New Ideas, New Paradigms, and Reflections on Programming and Software (Onward! 2019)*, pp. 143–153.  
+    — Demonstrates how near-duplicate train/test overlap inflates reported generalization scores, justifying structural corpus disjointness (`AM-67`).
+62. **Rothermel, G., & Harrold, M. J. (1997).** A Safe, Efficient Regression Test Selection Technique. *ACM Transactions on Software Engineering and Methodology (TOSEM)*, 6(2), 173–210.  
+    — Formalizes safe regression test selection guaranteeing recall of fault-revealing tests while skipping unaffected suites (`H10`).
+63. **Gligoric, M., Eloussi, L., & Marinov, D. (2015).** Practical Regression Test Selection with Dynamic File Dependencies (Ekstazi). *Proceedings of the 2015 International Symposium on Software Testing and Analysis (ISSTA 2015)*, pp. 211–222. DOI: `10.1145/2771783.2771784`.  
+    — Shows lightweight file-dependency regression selection achieves strong speedups without sacrificing safety (`runner.select_domains_for_diff`).
+64. **Machalica, M., Samylkin, A., Porth, M., & Chandra, S. (2019).** Predictive Test Selection. *Proceedings of the 41st International Conference on Software Engineering: Software Engineering in Practice (ICSE-SEIP 2019)*, pp. 91–100.  
+    — Motivates change-impact-driven selective execution under bounded CI compute budgets (`Suite F`, `22.63×` mean speedup).
+65. **Frik, A., Nurgalieva, L., Bernd, J., Lee, J. S., Schaub, F., & Egelman, S. (2019).** Privacy and Security Threat Models and Mitigation Strategies of Older Adults. *15th Symposium on Usable Privacy and Security (SOUPS 2019)*, USENIX Association.  
+    — Empirically characterizes older-adult threat models and warning comprehension needs motivating plain-English reporting (`AM-56`, `AM-65`, `render_elder_report`).
+66. **Wang, Z., Gao, Y., Wang, Y., Liu, S., Sun, H., Cheng, H., Shi, G., Du, H., & Li, X.-Y. (2026).** MCPTox: A Benchmark for Tool Poisoning Attack on Real-World MCP Servers. *Proceedings of the AAAI Conference on Artificial Intelligence (AAAI 2026)* (arXiv:2508.14925).  
+    — Benchmarks real-world MCP tool-poisoning attacks motivating adversarial indirect-prompt-injection testing (`AM-59`).
+67. **Li, X., & Gao, X. (2026).** A First Look at the Security Issues in the Model Context Protocol Ecosystem. *IEEE/IFIP International Conference on Dependable Systems and Networks (DSN 2026)* (arXiv:2510.16558).  
+    — Empirical taxonomy of security defects across the MCP ecosystem informing protocol-boundary auditing (`AM-58`, `AM-59`).
