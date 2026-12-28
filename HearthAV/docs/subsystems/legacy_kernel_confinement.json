@@ -14,6 +14,7 @@
   ],
   "rust_bins": [],
   "rust_crates": [],
+  "stratum": 1,
   "subdirs": [
     "confinement/apparmor",
     "confinement/exec-gate",

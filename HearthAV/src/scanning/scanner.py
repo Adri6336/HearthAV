@@ -25,7 +25,6 @@ import time
 from scan_files import (documents_target, identity_error as _identity_error, pinned, regular,
                         stamp, user_dirs as _user_dirs)
 from state_fs import DESKTOP_INSTALL, HERE, HOME, STATE, ensure_state_dir
-import preferences_store as _preferences_store
 LIMIT = 256 * 1024 * 1024
 SAMPLE = 512 * 1024
 STALE = 72 * 3600
@@ -66,13 +65,6 @@ def response_root(*, home=None, config_open=None):
     except (OSError, ValueError):
         pass
     return None
-
-
-_preferences_store.register_scanner_hooks(
-    state_provider=lambda: STATE,
-    home_provider=lambda: HOME,
-    response_root_provider=lambda: response_root(),
-)
 
 
 def xdg_dirs(*names, home=None):

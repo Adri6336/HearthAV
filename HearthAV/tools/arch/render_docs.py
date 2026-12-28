@@ -52,7 +52,7 @@ def _render_index_graph_and_hubs(
     lines.extend(f'    {s["id"]}["{s["name"]}<br/>[{s["privilege"]}]"]' for s in manifest["subsystems"])
     lines.extend(f"    {a} -->|{c} py imports| {b}" for (a, b), c in sorted(sub_edges.items()))
     lines += [
-        "    unified_core_bpf -->|IPC/sockets| audit_policy_integrity",
+        "    unified_core_bpf -->|IPC/sockets| audit_policy_orch",
         "    unified_core_bpf -->|hearth-probe| scanning_engines",
         "    offline_boot_rescue -->|hearth-probe| scanning_engines",
         "```", "",

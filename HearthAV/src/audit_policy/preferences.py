@@ -11,6 +11,8 @@ import preferences_store as store
 import scanner
 from scanner import STATE
 
+store.bind_scanner(scanner)
+
 DEFAULTS = store.DEFAULTS
 ENHANCED = store.ENHANCED
 CHOICES = store.CHOICES
@@ -21,16 +23,9 @@ _SNAPSHOT_CACHE = store._SNAPSHOT_CACHE
 _power_value = store._power_value
 battery = store.battery
 schedule = store.schedule
-_FEATURE_HOOKS: dict[str, dict] = {}
-
-
-def register_feature_hooks(name, **hooks):
-    """Register optional feature callbacks without upward imports from audit_policy_orch."""
-    _FEATURE_HOOKS[name] = dict(hooks)
-
-
-def _feature_hook(name):
-    return _FEATURE_HOOKS.get(name) or {}
+_FEATURE_HOOKS = store._FEATURE_HOOKS
+register_feature_hooks = store.register_feature_hooks
+_feature_hook = store.feature_hook
 
 
 def validate(data):

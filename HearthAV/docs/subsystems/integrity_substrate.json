@@ -1,0 +1,27 @@
+{
+  "c_files": [],
+  "id": "integrity_substrate",
+  "name": "Integrity Substrate, Guard, Ledger & State Primitives",
+  "privilege": "service-sandboxed",
+  "purpose": "Stratum-0 zero-upward-import foundation: independent guard integrity checker, self-identity verification, hash-chained ledger primitives, verified read-only preferences store, state directory helpers, authority gate, generation tracking, SSH-SK migration, decoy/mesh pure rules, and web reputation checks.",
+  "py_modules": [
+    "authority_gate",
+    "generation",
+    "guard",
+    "hearth_mesh_rules",
+    "ledger",
+    "preferences_store",
+    "self_identity",
+    "ssh_sk_migrate",
+    "state_fs",
+    "trap_alerts",
+    "web_reputation"
+  ],
+  "rust_bins": [],
+  "rust_crates": [],
+  "stratum": 0,
+  "subdirs": [],
+  "systemd_units": [
+    "system/hearthav-guard.service"
+  ]
+}

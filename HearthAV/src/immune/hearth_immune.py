@@ -1968,12 +1968,12 @@ def cli(argv: list[str]) -> int:
 
 
 def _register_preferences_hooks() -> None:
-    """Register HearthImmune hooks with preferences without creating a cycle."""
+    """Register HearthImmune hooks via S0 preferences_store (zero S2 coupling)."""
     try:
-        import preferences  # type: ignore[import-not-found]
+        import preferences_store  # type: ignore[import-not-found]
     except ImportError:
         return
-    preferences.register_feature_hooks(
+    preferences_store.register_feature_hooks(
         "immune_heal",
         available=lambda: available(),
         initialize_baseline=lambda home=None, state_dir=None, sys_root=None: initialize_baseline(

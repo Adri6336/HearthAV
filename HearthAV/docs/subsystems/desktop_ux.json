@@ -8,17 +8,14 @@
     "hearthav"
   ],
   "py_modules": [
-    "alloy",
     "desktop",
     "desktop_appearance",
     "desktop_authority",
-    "desktop_choices",
     "desktop_network",
     "desktop_processes",
     "desktop_review",
     "desktop_settings",
     "desktop_status",
-    "desktop_themes",
     "desktop_widgets",
     "gate_eligibility",
     "installer_tui",
@@ -27,7 +24,6 @@
     "installer_tui_session",
     "installer_tui_term",
     "installer_tui_wm",
-    "notify",
     "offline_ui",
     "setup_apt",
     "setup_bootloader",
@@ -38,17 +34,13 @@
     "setup_platform",
     "setup_rollback",
     "setup_selfprotect",
+    "setup_stage",
     "setup_ui",
-    "steam",
-    "voices"
+    "steam"
   ],
   "rust_bins": [],
   "rust_crates": [],
-  "subdirs": [
-    "system/sound_design",
-    "system/theme_design"
-  ],
-  "systemd_units": [
-    "system/hearthav-notify.service"
-  ]
+  "stratum": 3,
+  "subdirs": [],
+  "systemd_units": []
 }

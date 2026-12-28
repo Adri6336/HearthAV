@@ -14,25 +14,21 @@
     "deception_evidence",
     "hearth_mesh",
     "hearth_mesh_bridge",
-    "hearth_mesh_rules",
     "intake",
     "intake_policy",
     "mem_inspector",
     "mem_inspector_rules",
     "monitor",
-    "mountpolicy",
-    "preservation",
     "proc_inspect",
     "proc_inspect_rules",
     "proc_inspect_vocab",
     "response",
     "resume",
-    "trap_alerts",
-    "vault",
-    "web_reputation"
+    "vault"
   ],
   "rust_bins": [],
   "rust_crates": [],
+  "stratum": 2,
   "subdirs": [
     "system/firefox"
   ],

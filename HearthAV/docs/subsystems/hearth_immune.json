@@ -19,6 +19,7 @@
   ],
   "rust_bins": [],
   "rust_crates": [],
+  "stratum": 2,
   "subdirs": [],
   "systemd_units": []
 }

@@ -87,10 +87,32 @@ def register_scanner_hooks(*, state_provider=None, home_provider=None, response_
         _response_root_provider = response_root_provider
 
 
+def bind_scanner(mod):
+    """Bind scanner module globals lazily so scanner.py never imports preferences_store."""
+    register_scanner_hooks(
+        state_provider=lambda: mod.STATE,
+        home_provider=lambda: mod.HOME,
+        response_root_provider=lambda: mod.response_root(),
+    )
+
+
 def register_log_factory(factory):
     """Register an optional event-log constructor (supplied by events.py on import)."""
     global _log_factory
     _log_factory = factory
+
+
+_FEATURE_HOOKS: dict[str, dict] = {}
+
+
+def register_feature_hooks(name, **hooks):
+    """Register optional feature callbacks without coupling S2 subsystems together."""
+    _FEATURE_HOOKS[name] = dict(hooks)
+
+
+def feature_hook(name):
+    """Return the registered callback mapping for *name*, or an empty dict."""
+    return _FEATURE_HOOKS.get(name) or {}
 
 
 class _ReadOnlyLog:

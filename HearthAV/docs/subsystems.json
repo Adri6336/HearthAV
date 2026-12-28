@@ -139,6 +139,11 @@
   "architecture_budgets": {
     "forbid_new_py_orphans": true,
     "forbid_new_py_untested": true,
+    "forbid_upward_stratum_edges": true,
+    "legacy_bpf_freeze_caps": {
+      "confinement/lsm/gate.bpf.c": 1110,
+      "confinement/sensor/sensor.bpf.c": 724
+    },
     "legacy_py_orphan_modules": [
       "build-core.py",
       "check-source.py"
@@ -175,7 +180,10 @@
       "hearthshell_translate_tools.py",
       "hearthshell_words.py",
       "setup_deb.py"
-    ]
+    ],
+    "max_privileged_kernel_loc": 147355,
+    "max_subsystem_pc_pct": 37.5,
+    "max_subsystem_scc": 1
   },
   "audit_flows": {
     "Automatic download quarantine and restore": [
@@ -375,6 +383,49 @@
     ]
   },
   "description": "Authoritative subsystem ownership manifest for HearthAV auto-documentation and drift gates. Every non-test Python module, Rust crate/binary, C/eBPF unit, and systemd unit in HearthAV/ must belong to one subsystem.",
+  "polyglot_parity_regimes": {
+    "regime_1_single_canonical_core": {
+      "components": [
+        "hearth-abi / contracts (wire ABI & structs)",
+        "hearth-ipc (Unix SEQPACKET protocol)",
+        "hearth-policy & core/bpf (kernel enforcement)",
+        "native/immune/hi_core.c (active healing C11 core)",
+        "native/hearthshell/hs_lex_core.c & hs_atlas.c (shell lexer & mmap atlas)",
+        "audit_policy/state_fs.py (state path & O_NOFOLLOW leaf)"
+      ],
+      "policy": "Single canonical implementation per contract; cross-language callers consume via FFI, IPC, or subprocess rather than duplicating logic."
+    },
+    "regime_2_generated_schema_and_golden_vectors": {
+      "components": [
+        "HearthAV/contracts/hearthav_abi.json (C/Rust/Python ABI offsets & sizes)",
+        "HearthAV/src/audit_policy/shipping_manifest.json (5-edition closure + SHA-256)",
+        "HearthAV/docs/subsystems.json (compiled 12-unit manifest)",
+        "HearthAV/tests/docs/test_contracts.py (golden contract vector suite)"
+      ],
+      "policy": "Schema generated from one source of truth with SHA-256 self-integrity and cross-language golden vector tests verified in CI."
+    },
+    "regime_3_grandfathered_dual_impl_with_differential_parity": {
+      "components": [
+        {
+          "component": "HearthProbe",
+          "implementations": [
+            "HearthAV/src/scanning/hearthprobe*.py",
+            "HearthAV/core/crates/hearth-probe/"
+          ],
+          "parity_suite": "HearthAV/tests/scanning/test_hearthprobe_deep_integration.py"
+        },
+        {
+          "component": "HearthMesh",
+          "implementations": [
+            "HearthAV/src/monitoring/hearth_mesh*.py",
+            "HearthAV/core/crates/hearth-fusion/src/mesh/"
+          ],
+          "parity_suite": "HearthAV/tests/monitoring/test_hearth_mesh_v2.py"
+        }
+      ],
+      "policy": "Grandfathered dual implementations frozen to zero new unmirrored rule branches; mandatory differential parity suites required before merging any change."
+    }
+  },
   "python_test_links": {
     "tests/audit_policy/test_evidence_review.py": [
       "hearthav"
@@ -1301,36 +1352,28 @@
   "subsystems": [
     {
       "c_files": [],
-      "id": "audit_policy_integrity",
-      "name": "Audit Ledger, MCP Server, Preferences & Guard",
+      "id": "audit_policy_orch",
+      "name": "Audit Policy Orchestration, Events, MCP & Preferences",
       "privilege": "service-sandboxed",
-      "purpose": "Hash-chained event journal, typed preferences, reversible safe decisions, read-only/scoped MCP audit server, and independent installation integrity watcher.",
+      "purpose": "Stratum-2 orchestration layer over integrity_substrate: event journal writer, alert rule classification, reversible safe decisions, read-only/scoped MCP audit server, investigation/record views, unified core alert bridge, and preferences save/setup coordination.",
       "py_modules": [
         "alert_rules",
         "audit",
         "audit_mcp",
         "audit_records",
-        "authority_gate",
         "core_alerts",
         "decisions",
         "events",
-        "generation",
-        "guard",
         "investigation",
-        "ledger",
-        "preferences",
-        "preferences_store",
-        "self_identity",
-        "ssh_sk_migrate"
+        "preferences"
       ],
       "rust_bins": [],
       "rust_crates": [],
+      "stratum": 2,
       "subdirs": [
         "docs/example-report"
       ],
-      "systemd_units": [
-        "system/hearthav-guard.service"
-      ]
+      "systemd_units": []
     },
     {
       "c_files": [
@@ -1394,6 +1437,7 @@
       ],
       "rust_bins": [],
       "rust_crates": [],
+      "stratum": 2,
       "subdirs": [],
       "systemd_units": [
         "system/hearthav-bash-inspector.service"
@@ -1407,6 +1451,7 @@
       "purpose": "Hermetic verification harness, unprivileged Debian/portable/single-file builders, Ed25519/OpenSSL release signing, and VM/QA automation.",
       "py_modules": [
         "build-core",
+        "build-offline",
         "build-setup",
         "check-source",
         "installer",
@@ -1416,6 +1461,7 @@
       ],
       "rust_bins": [],
       "rust_crates": [],
+      "stratum": 3,
       "subdirs": [
         "contracts",
         "packaging/installer",
@@ -1435,17 +1481,14 @@
         "hearthav"
       ],
       "py_modules": [
-        "alloy",
         "desktop",
         "desktop_appearance",
         "desktop_authority",
-        "desktop_choices",
         "desktop_network",
         "desktop_processes",
         "desktop_review",
         "desktop_settings",
         "desktop_status",
-        "desktop_themes",
         "desktop_widgets",
         "gate_eligibility",
         "installer_tui",
@@ -1454,7 +1497,6 @@
         "installer_tui_session",
         "installer_tui_term",
         "installer_tui_wm",
-        "notify",
         "offline_ui",
         "setup_apt",
         "setup_bootloader",
@@ -1465,19 +1507,15 @@
         "setup_platform",
         "setup_rollback",
         "setup_selfprotect",
+        "setup_stage",
         "setup_ui",
-        "steam",
-        "voices"
+        "steam"
       ],
       "rust_bins": [],
       "rust_crates": [],
-      "subdirs": [
-        "system/sound_design",
-        "system/theme_design"
-      ],
-      "systemd_units": [
-        "system/hearthav-notify.service"
-      ]
+      "stratum": 3,
+      "subdirs": [],
+      "systemd_units": []
     },
     {
       "c_files": [
@@ -1500,8 +1538,36 @@
       ],
       "rust_bins": [],
       "rust_crates": [],
+      "stratum": 2,
       "subdirs": [],
       "systemd_units": []
+    },
+    {
+      "c_files": [],
+      "id": "integrity_substrate",
+      "name": "Integrity Substrate, Guard, Ledger & State Primitives",
+      "privilege": "service-sandboxed",
+      "purpose": "Stratum-0 zero-upward-import foundation: independent guard integrity checker, self-identity verification, hash-chained ledger primitives, verified read-only preferences store, state directory helpers, authority gate, generation tracking, SSH-SK migration, decoy/mesh pure rules, and web reputation checks.",
+      "py_modules": [
+        "authority_gate",
+        "generation",
+        "guard",
+        "hearth_mesh_rules",
+        "ledger",
+        "preferences_store",
+        "self_identity",
+        "ssh_sk_migrate",
+        "state_fs",
+        "trap_alerts",
+        "web_reputation"
+      ],
+      "rust_bins": [],
+      "rust_crates": [],
+      "stratum": 0,
+      "subdirs": [],
+      "systemd_units": [
+        "system/hearthav-guard.service"
+      ]
     },
     {
       "c_files": [
@@ -1519,6 +1585,7 @@
       ],
       "rust_bins": [],
       "rust_crates": [],
+      "stratum": 1,
       "subdirs": [
         "confinement/apparmor",
         "confinement/exec-gate",
@@ -1553,25 +1620,21 @@
         "deception_evidence",
         "hearth_mesh",
         "hearth_mesh_bridge",
-        "hearth_mesh_rules",
         "intake",
         "intake_policy",
         "mem_inspector",
         "mem_inspector_rules",
         "monitor",
-        "mountpolicy",
-        "preservation",
         "proc_inspect",
         "proc_inspect_rules",
         "proc_inspect_vocab",
         "response",
         "resume",
-        "trap_alerts",
-        "vault",
-        "web_reputation"
+        "vault"
       ],
       "rust_bins": [],
       "rust_crates": [],
+      "stratum": 2,
       "subdirs": [
         "system/firefox"
       ],
@@ -1590,7 +1653,6 @@
       "privilege": "privileged-kernel",
       "purpose": "Pre-mount ext4 offline scanning, HearthRescue v2 read-only ext4/btrfs/xfs Forensic-First / ClamAV-Last pipeline, live-to-offline cross-view forensics, tri-domain thermal/battery governor (H10b), TPM/UKI attestation, rawfs reader, compact Debian Live Rescue image builder/UI and verified multipart distribution (boot_rescue/rescue/parts.py).",
       "py_modules": [
-        "build-offline",
         "build-rescue",
         "crossview_snap",
         "offline",
@@ -1612,6 +1674,7 @@
         "hearth-rawfs",
         "hearth-tpm-attest"
       ],
+      "stratum": 2,
       "subdirs": [
         "boot_rescue/offline_boot",
         "boot_rescue/rescue"
@@ -1651,6 +1714,8 @@
         "hearthprobe_ml",
         "hearthprobe_polyglot",
         "inspection",
+        "mountpolicy",
+        "preservation",
         "scan_files",
         "scan_preflight",
         "scanner"
@@ -1661,8 +1726,33 @@
       "rust_crates": [
         "hearth-probe"
       ],
+      "stratum": 1,
       "subdirs": [],
       "systemd_units": []
+    },
+    {
+      "c_files": [],
+      "id": "ui_primitives",
+      "name": "Desktop Notifications, Voices, Alloy & Theme Primitives",
+      "privilege": "unprivileged-user",
+      "purpose": "Stratum-0 leaf presentation primitives shared by desktop UX and monitoring: desktop alert relay, audio voice cue synthesis, Alloy palette/rendering helpers, and user theme/choice catalogs.",
+      "py_modules": [
+        "alloy",
+        "desktop_choices",
+        "desktop_themes",
+        "notify",
+        "voices"
+      ],
+      "rust_bins": [],
+      "rust_crates": [],
+      "stratum": 0,
+      "subdirs": [
+        "system/sound_design",
+        "system/theme_design"
+      ],
+      "systemd_units": [
+        "system/hearthav-notify.service"
+      ]
     },
     {
       "c_files": [],
@@ -1696,6 +1786,7 @@
         "hearth-trust",
         "hearth-wall"
       ],
+      "stratum": 1,
       "subdirs": [
         "core/bpf",
         "core/system",

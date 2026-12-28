@@ -1,0 +1,24 @@
+{
+  "c_files": [],
+  "id": "ui_primitives",
+  "name": "Desktop Notifications, Voices, Alloy & Theme Primitives",
+  "privilege": "unprivileged-user",
+  "purpose": "Stratum-0 leaf presentation primitives shared by desktop UX and monitoring: desktop alert relay, audio voice cue synthesis, Alloy palette/rendering helpers, and user theme/choice catalogs.",
+  "py_modules": [
+    "alloy",
+    "desktop_choices",
+    "desktop_themes",
+    "notify",
+    "voices"
+  ],
+  "rust_bins": [],
+  "rust_crates": [],
+  "stratum": 0,
+  "subdirs": [
+    "system/sound_design",
+    "system/theme_design"
+  ],
+  "systemd_units": [
+    "system/hearthav-notify.service"
+  ]
+}

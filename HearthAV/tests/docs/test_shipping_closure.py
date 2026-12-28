@@ -62,15 +62,19 @@ class ShippingClosureTests(unittest.TestCase):
         self.assertTrue(ab["forbid_new_py_untested"])
         self.assertIsInstance(ab["legacy_py_orphan_modules"], list)
         self.assertIsInstance(ab["legacy_py_untested_modules"], list)
-        # Stream D enables these 4 flags after O1 stratification in C4.
-        for deferred in (
-            "max_subsystem_scc",
-            "max_subsystem_pc_pct",
-            "forbid_upward_stratum_edges",
-            "max_privileged_kernel_loc",
-        ):
-            self.assertNotIn(deferred, sb)
-            self.assertNotIn(deferred, ab)
+        # Stream D enabled these 4 DAG/TCB freeze gates in C4 (H5c 12-unit 4-stratum DAG).
+        self.assertEqual(ab["max_subsystem_scc"], 1)
+        self.assertEqual(ab["max_subsystem_pc_pct"], 37.5)
+        self.assertTrue(ab["forbid_upward_stratum_edges"])
+        self.assertIsInstance(ab["max_privileged_kernel_loc"], int)
+        self.assertGreater(ab["max_privileged_kernel_loc"], 0)
+        self.assertEqual(
+            ab["legacy_bpf_freeze_caps"],
+            {
+                "confinement/lsm/gate.bpf.c": 1110,
+                "confinement/sensor/sensor.bpf.c": 724,
+            },
+        )
 
     def test_five_edition_parity_and_sha256_integrity(self):
         computed = shipping_closure.compute_shipping_manifest(self.manifest, self.sources)
