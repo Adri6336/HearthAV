@@ -6,6 +6,7 @@
   "purpose": "Hermetic verification harness, unprivileged Debian/portable/single-file builders, Ed25519/OpenSSL release signing, and VM/QA automation.",
   "py_modules": [
     "build-core",
+    "build-offline",
     "build-setup",
     "check-source",
     "installer",
@@ -15,6 +16,7 @@
   ],
   "rust_bins": [],
   "rust_crates": [],
+  "stratum": 3,
   "subdirs": [
     "contracts",
     "packaging/installer",

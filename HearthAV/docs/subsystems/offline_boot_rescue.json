@@ -7,7 +7,6 @@
   "privilege": "privileged-kernel",
   "purpose": "Pre-mount ext4 offline scanning, HearthRescue v2 read-only ext4/btrfs/xfs Forensic-First / ClamAV-Last pipeline, live-to-offline cross-view forensics, tri-domain thermal/battery governor (H10b), TPM/UKI attestation, rawfs reader, compact Debian Live Rescue image builder/UI and verified multipart distribution (boot_rescue/rescue/parts.py).",
   "py_modules": [
-    "build-offline",
     "build-rescue",
     "crossview_snap",
     "offline",
@@ -29,6 +28,7 @@
     "hearth-rawfs",
     "hearth-tpm-attest"
   ],
+  "stratum": 2,
   "subdirs": [
     "boot_rescue/offline_boot",
     "boot_rescue/rescue"

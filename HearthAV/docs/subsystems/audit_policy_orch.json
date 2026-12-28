@@ -1,0 +1,25 @@
+{
+  "c_files": [],
+  "id": "audit_policy_orch",
+  "name": "Audit Policy Orchestration, Events, MCP & Preferences",
+  "privilege": "service-sandboxed",
+  "purpose": "Stratum-2 orchestration layer over integrity_substrate: event journal writer, alert rule classification, reversible safe decisions, read-only/scoped MCP audit server, investigation/record views, unified core alert bridge, and preferences save/setup coordination.",
+  "py_modules": [
+    "alert_rules",
+    "audit",
+    "audit_mcp",
+    "audit_records",
+    "core_alerts",
+    "decisions",
+    "events",
+    "investigation",
+    "preferences"
+  ],
+  "rust_bins": [],
+  "rust_crates": [],
+  "stratum": 2,
+  "subdirs": [
+    "docs/example-report"
+  ],
+  "systemd_units": []
+}

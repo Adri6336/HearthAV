@@ -10,11 +10,15 @@ import threading
 import time
 from pathlib import Path
 from scanner import STATE, safe
+import scanner as _scanner
 import decisions
 import ledger
 import guard
+import preferences_store
 import scan_preflight
 import stat
+
+preferences_store.bind_scanner(_scanner)
 
 
 def safe_state_path(path, home=None):
@@ -882,3 +886,6 @@ class Log:
         self.drain_notices()
         with self.lock:
             self.db.close()
+
+
+preferences_store.register_log_factory(lambda: Log())

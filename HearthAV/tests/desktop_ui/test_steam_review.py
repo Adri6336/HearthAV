@@ -280,7 +280,7 @@ class SteamSetup(unittest.TestCase):
             enter(patch.multiple(setup, preflight=preflight, supported=supported))
             info = dict(ID="steamos", ID_LIKE="arch", PRETTY_NAME="SteamOS fixture")
             enter(patch.object(setup.platform, "freedesktop_os_release", return_value=info))
-            enter(patch.object(setup.portable, "scanner_platform", return_value=dict(
+            enter(patch.object(setup.setup_stage, "scanner_platform", return_value=dict(
                 architecture=True, python_compatible=True, sqlite_compatible=True, landlock_abi=7)))
             enter(patch.object(setup.guard, "managed_generation", return_value=None))
             exists, lexists = Path.exists, os.path.lexists

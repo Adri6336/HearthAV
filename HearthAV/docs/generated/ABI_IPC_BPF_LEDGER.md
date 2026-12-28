@@ -724,8 +724,8 @@ Library names are source string hints. `yes` records assignments to both `argtyp
 | [`hi_bindings.py`](../../src/immune/hi_bindings.py) | `hearth_immune` | `libhi_core.so` | yes | Strict typed ctypes ABI wrapper for libhi_core.so (HI-ABI-001) and shared types. |
 | [`managed.py`](../../src/unified_core/managed.py) | `unified_core_bpf` | process / dynamic | yes | Administrator-only evaluation enrollment and independent boot admission checks. |
 | [`mem_inspector.py`](../../src/monitoring/mem_inspector.py) | `monitoring_response` | process / dynamic | yes | HearthMem v1: Battery-optimized 3-tier dual-plane live process memory inspector. |
-| [`notify.py`](../../src/desktop_ui/notify.py) | `desktop_ux` | process / dynamic | yes | Desktop relay. Independent of scanner modules and its decision API. |
-| [`portable.py`](../../packaging/portable.py) | `build_release_qa` | process / dynamic | yes | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
+| [`notify.py`](../../src/desktop_ui/notify.py) | `ui_primitives` | process / dynamic | yes | Desktop relay. Independent of scanner modules and its decision API. |
 | [`recovery.py`](../../src/offline_rescue/recovery.py) | `offline_boot_rescue` | process / dynamic | yes | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
 | [`script_guest.py`](../../src/unified_core/script_guest.py) | `legacy_kernel_confinement` | process / dynamic | yes | Voluntary Python input restriction for the managed desktop. Not a general sandbox. |
+| [`setup_stage.py`](../../src/setup/setup_stage.py) | `desktop_ux` | process / dynamic | yes | Shared source-staging, platform compatibility, and runtime-probe helpers. |
 | [`vault.py`](../../src/monitoring/vault.py) | `monitoring_response` | process / dynamic | yes | Explicit, hash-bound isolation of a single file on the same filesystem. |

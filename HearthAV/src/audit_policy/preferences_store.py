@@ -4,13 +4,16 @@ from contextlib import closing
 import json
 import os
 from pathlib import Path
+import sqlite3
+import threading
 import time
+from urllib.parse import quote
 import weakref
 
 import guard
 import ledger
-import scanner
-from scanner import regular, stamp
+import state_fs
+from state_fs import regular, stamp
 
 DEFAULTS = dict(
     energy="adaptive",
@@ -67,10 +70,124 @@ NAME = "preferences.json"
 MISMATCH = "Settings could not be verified. Review the activity log before using hearthav settings reset."
 PERIODIC_FULL_VERIFY_SECONDS = 60.0
 _SNAPSHOT_CACHE: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+_state_provider = None
+_home_provider = None
+_response_root_provider = None
+_log_factory = None
+
+
+def register_scanner_hooks(*, state_provider=None, home_provider=None, response_root_provider=None):
+    """Register optional upward-free callbacks from scanner.py for monkeypatch compatibility."""
+    global _state_provider, _home_provider, _response_root_provider
+    if state_provider is not None:
+        _state_provider = state_provider
+    if home_provider is not None:
+        _home_provider = home_provider
+    if response_root_provider is not None:
+        _response_root_provider = response_root_provider
+
+
+def bind_scanner(mod):
+    """Bind scanner module globals lazily so scanner.py never imports preferences_store."""
+    register_scanner_hooks(
+        state_provider=lambda: mod.STATE,
+        home_provider=lambda: mod.HOME,
+        response_root_provider=lambda: mod.response_root(),
+    )
+
+
+def register_log_factory(factory):
+    """Register an optional event-log constructor (supplied by events.py on import)."""
+    global _log_factory
+    _log_factory = factory
+
+
+_FEATURE_HOOKS: dict[str, dict] = {}
+
+
+def register_feature_hooks(name, **hooks):
+    """Register optional feature callbacks without coupling S2 subsystems together."""
+    _FEATURE_HOOKS[name] = dict(hooks)
+
+
+def feature_hook(name):
+    """Return the registered callback mapping for *name*, or an empty dict."""
+    return _FEATURE_HOOKS.get(name) or {}
+
+
+class _ReadOnlyLog:
+    """Minimal read-only SQLite verifier used when events.py has not registered a factory."""
+
+    read_only = True
+
+    def __init__(self, state):
+        folder = Path(state)
+        if not state_fs.safe_state_path(folder, home_dir()):
+            raise ValueError(MISMATCH)
+        self._folder = folder
+        self._folder_stat = folder.lstat()
+        db_path = folder / "history.sqlite"
+        fd = os.open(db_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        try:
+            self._db_stat = os.fstat(fd)
+            if not state_fs.is_private_file(self._db_stat):
+                raise ValueError(MISMATCH)
+        finally:
+            os.close(fd)
+        self.lock = threading.Lock()
+        self.db = sqlite3.connect(
+            f"file:{quote(str(db_path))}?mode=ro",
+            uri=True,
+            timeout=15,
+            check_same_thread=False,
+        )
+        try:
+            self.db.execute("PRAGMA busy_timeout=15000")
+            self.db.execute("PRAGMA trusted_schema=OFF")
+        except BaseException:
+            self.db.close()
+            raise
+
+    def history_current(self):
+        try:
+            parent = self._folder.lstat()
+            if (
+                not os.path.samestat(parent, self._folder_stat)
+                or parent.st_uid != os.getuid()
+                or (parent.st_mode & 0o077)
+            ):
+                return False
+            info = (self._folder / "history.sqlite").lstat()
+            return os.path.samestat(info, self._db_stat) and state_fs.is_private_file(info)
+        except OSError:
+            return False
+
+    def begin_verified(self):
+        self.db.execute("BEGIN")
+        check = ledger.verify(self.db)
+        if not self.history_current():
+            return {"valid": False, "issue": "history_replaced"}
+        return check
+
+    def close(self):
+        self.db.close()
 
 
 def state_dir(state=None) -> Path:
-    return scanner.STATE if state is None else state
+    if state is not None:
+        return state
+    return state_fs.STATE if _state_provider is None else _state_provider()
+
+
+def home_dir() -> Path:
+    return state_fs.HOME if _home_provider is None else _home_provider()
+
+
+def _response_root():
+    # Fail closed if scanner.py has not registered response_root verification.
+    if _response_root_provider is None:
+        return None
+    return _response_root_provider()
 
 
 def validate(data, *, defaults=None, choices=None):
@@ -129,12 +246,12 @@ def _digest(values, root):
     if values["auto_quarantine"] or values["pause_process"]:
         if root is None:
             raise ValueError("Automatic response requires an eligible Downloads folder.")
-        if root != scanner.HOME / "Downloads":
+        if root != home_dir() / "Downloads":
             return ledger.digest([values, str(root)])
     return ledger.digest(values)
 
 
-def _current(db, root, *, state=None, defaults=None, choices=None, reader=None):
+def _current(db, root, *, state=None, defaults=None, choices=None, reader=None, allow_migrate=True):
     """Called only after verifying the chain in this same writer transaction."""
     if not db.in_transaction:
         raise RuntimeError("Settings read outside transaction")
@@ -161,7 +278,7 @@ def _current(db, root, *, state=None, defaults=None, choices=None, reader=None):
                 break
         if not matched:
             raise ValueError(MISMATCH)
-    if not row:
+    if not row and allow_migrate:
         ledger.add(db, "preferences_migrated", "system", preferences=expected)
     return values
 
@@ -176,7 +293,7 @@ def allows_response(db, options, path, *, state=None, defaults=None, choices=Non
 def verified_response(db, options, path, *, state=None, defaults=None, choices=None, reader=None):
     """Use only inside the caller's verified writer transaction."""
     # Authorize this path and check the consent digest with the same root snapshot.
-    root = scanner.response_root()
+    root = _response_root()
     if root is None or root not in path.parents:
         return False
     try:
@@ -215,7 +332,7 @@ def snapshot(log, *, periodic=False, state=None, defaults=None, choices=None, re
                             "SELECT sequence, head FROM activity_meta WHERE id=1"
                         ).fetchone()
                         cur_stamp = _pref_stamp(state=state)
-                        cur_root = scanner.response_root()
+                        cur_root = _response_root()
                         if (
                             ver == c_ver
                             and meta is not None
@@ -254,15 +371,22 @@ def snapshot(log, *, periodic=False, state=None, defaults=None, choices=None, re
         check = log.begin_verified()
         if check["valid"]:
             try:
-                root = scanner.response_root()
+                root = _response_root()
                 before_stamp = _pref_stamp(state=state)
+                allow_migrate = not getattr(log, "read_only", False)
                 try:
-                    values = _current(db, root, state=state, defaults=defaults, choices=choices, reader=reader)
+                    values = _current(
+                        db, root, state=state, defaults=defaults, choices=choices,
+                        reader=reader, allow_migrate=allow_migrate,
+                    )
                 except ValueError:
                     # A concurrent save commits SQLite before renaming preferences.json;
                     # retry once only if the file actually rotated during our read.
                     if _pref_stamp(state=state) != before_stamp:
-                        values = _current(db, root, state=state, defaults=defaults, choices=choices, reader=reader)
+                        values = _current(
+                            db, root, state=state, defaults=defaults, choices=choices,
+                            reader=reader, allow_migrate=allow_migrate,
+                        )
                     else:
                         raise
             except (OSError, ValueError, RecursionError):
@@ -298,11 +422,18 @@ def snapshot(log, *, periodic=False, state=None, defaults=None, choices=None, re
 
 
 def read(log=None, *, state=None, defaults=None, choices=None, reader=None):
-    import events
-
     if log is None:
-        with closing(events.Log()) as log:
-            return read(log, state=state, defaults=defaults, choices=choices, reader=reader)
+        if _log_factory is not None:
+            with closing(_log_factory()) as opened:
+                return read(opened, state=state, defaults=defaults, choices=choices, reader=reader)
+        folder = state_dir(state)
+        base = DEFAULTS if defaults is None else defaults
+        if not (folder / "history.sqlite").exists():
+            if os.path.lexists(folder / NAME):
+                raise ValueError(MISMATCH)
+            return base.copy()
+        with closing(_ReadOnlyLog(folder)) as opened:
+            return read(opened, state=state, defaults=defaults, choices=choices, reader=reader)
     _, values = snapshot(log, state=state, defaults=defaults, choices=choices, reader=reader)
     if values is None:
         raise ValueError(MISMATCH)

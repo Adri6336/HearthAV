@@ -30,6 +30,7 @@
     "hearth-trust",
     "hearth-wall"
   ],
+  "stratum": 1,
   "subdirs": [
     "core/bpf",
     "core/system",

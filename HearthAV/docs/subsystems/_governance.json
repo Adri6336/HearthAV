@@ -139,6 +139,11 @@
   "architecture_budgets": {
     "forbid_new_py_orphans": true,
     "forbid_new_py_untested": true,
+    "forbid_upward_stratum_edges": true,
+    "legacy_bpf_freeze_caps": {
+      "confinement/lsm/gate.bpf.c": 1110,
+      "confinement/sensor/sensor.bpf.c": 724
+    },
     "legacy_py_orphan_modules": [
       "build-core.py",
       "check-source.py"
@@ -175,7 +180,10 @@
       "hearthshell_translate_tools.py",
       "hearthshell_words.py",
       "setup_deb.py"
-    ]
+    ],
+    "max_privileged_kernel_loc": 147355,
+    "max_subsystem_pc_pct": 37.5,
+    "max_subsystem_scc": 1
   },
   "audit_flows": {
     "Automatic download quarantine and restore": [
@@ -375,6 +383,49 @@
     ]
   },
   "description": "Authoritative subsystem ownership manifest for HearthAV auto-documentation and drift gates. Every non-test Python module, Rust crate/binary, C/eBPF unit, and systemd unit in HearthAV/ must belong to one subsystem.",
+  "polyglot_parity_regimes": {
+    "regime_1_single_canonical_core": {
+      "components": [
+        "hearth-abi / contracts (wire ABI & structs)",
+        "hearth-ipc (Unix SEQPACKET protocol)",
+        "hearth-policy & core/bpf (kernel enforcement)",
+        "native/immune/hi_core.c (active healing C11 core)",
+        "native/hearthshell/hs_lex_core.c & hs_atlas.c (shell lexer & mmap atlas)",
+        "audit_policy/state_fs.py (state path & O_NOFOLLOW leaf)"
+      ],
+      "policy": "Single canonical implementation per contract; cross-language callers consume via FFI, IPC, or subprocess rather than duplicating logic."
+    },
+    "regime_2_generated_schema_and_golden_vectors": {
+      "components": [
+        "HearthAV/contracts/hearthav_abi.json (C/Rust/Python ABI offsets & sizes)",
+        "HearthAV/src/audit_policy/shipping_manifest.json (5-edition closure + SHA-256)",
+        "HearthAV/docs/subsystems.json (compiled 12-unit manifest)",
+        "HearthAV/tests/docs/test_contracts.py (golden contract vector suite)"
+      ],
+      "policy": "Schema generated from one source of truth with SHA-256 self-integrity and cross-language golden vector tests verified in CI."
+    },
+    "regime_3_grandfathered_dual_impl_with_differential_parity": {
+      "components": [
+        {
+          "component": "HearthProbe",
+          "implementations": [
+            "HearthAV/src/scanning/hearthprobe*.py",
+            "HearthAV/core/crates/hearth-probe/"
+          ],
+          "parity_suite": "HearthAV/tests/scanning/test_hearthprobe_deep_integration.py"
+        },
+        {
+          "component": "HearthMesh",
+          "implementations": [
+            "HearthAV/src/monitoring/hearth_mesh*.py",
+            "HearthAV/core/crates/hearth-fusion/src/mesh/"
+          ],
+          "parity_suite": "HearthAV/tests/monitoring/test_hearth_mesh_v2.py"
+        }
+      ],
+      "policy": "Grandfathered dual implementations frozen to zero new unmirrored rule branches; mandatory differential parity suites required before merging any change."
+    }
+  },
   "python_test_links": {
     "tests/audit_policy/test_evidence_review.py": [
       "hearthav"

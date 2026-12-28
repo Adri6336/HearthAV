@@ -134,6 +134,7 @@
     "script_guest.py",
     "self_identity.py",
     "ssh_sk_migrate.py",
+    "state_fs.py",
     "tpm2_lsk.py",
     "trap_alerts.py",
     "vault.py",
@@ -252,6 +253,13 @@
       "desktop": "/usr/lib/hearthav/ssh_sk_migrate.py",
       "portable": "ssh_sk_migrate.py",
       "setup": "ssh_sk_migrate.py"
+    },
+    "src/audit_policy/state_fs.py": {
+      "desktop": "/usr/lib/hearthav/state_fs.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/state_fs.py",
+      "portable": "state_fs.py",
+      "rescue": "/usr/lib/hearthav-rescue/state_fs.py",
+      "setup": "state_fs.py"
     },
     "src/desktop_ui/alloy.py": {
       "desktop": "/usr/lib/hearthav/alloy.py",
@@ -962,6 +970,10 @@
     "src/setup/setup_selfprotect.py": {
       "setup": "setup_selfprotect.py"
     },
+    "src/setup/setup_stage.py": {
+      "portable": "setup_stage.py",
+      "setup": "setup_stage.py"
+    },
     "src/setup/setup_ui.py": {
       "setup": "setup_ui.py"
     },
@@ -1043,7 +1055,8 @@
     "rescue_provenance.py",
     "scan_files.py",
     "scanner.py",
-    "self_identity.py"
+    "self_identity.py",
+    "state_fs.py"
   ],
   "portable_py": [
     "adaptive.py",
@@ -1180,7 +1193,9 @@
     "scanner.py",
     "script_guest.py",
     "self_identity.py",
+    "setup_stage.py",
     "ssh_sk_migrate.py",
+    "state_fs.py",
     "tpm2_lsk.py",
     "trap_alerts.py",
     "vault.py",
@@ -1224,6 +1239,7 @@
     "scan_files.py",
     "scanner.py",
     "self_identity.py",
+    "state_fs.py",
     "tpm2_lsk.py",
     "unlock_ui.py",
     "voices.py"
@@ -1247,7 +1263,7 @@
     "setup_ui.py",
     "steam.py"
   ],
-  "sha256": "d4cedb1f96b5fe5c2b40e28a2f9a7df791354d0be26b027ba2e7feb8df2de4f0",
+  "sha256": "6ace432c028f89c688763fb71a6d53c721ec0d34b9d50e9260b15a1968a973ee",
   "shell_modules": [
     "bash_inspector",
     "bash_drawer",

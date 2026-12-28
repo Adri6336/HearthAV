@@ -4178,108 +4178,108 @@
       "sh_total_loc": 6412
     },
     "dsm": {
-      "ahi_drh": 19.17,
-      "ahi_undir": 23.25,
+      "ahi_drh": 66.07,
+      "ahi_undir": 56.37,
       "python_root": {
-        "decoupling_level_drh": 0.1001,
-        "decoupling_level_undir": 0.1359,
+        "decoupling_level_drh": 0.6231,
+        "decoupling_level_undir": 0.1348,
         "dr_space_size": 9,
-        "edges": 529,
+        "edges": 531,
         "hidden_blast_bombs": [
           {
             "direct_fan_in": 5,
             "module": "hearthprobe_container_common",
-            "share_pct": 33.53,
-            "transitive_dependents": 58
+            "share_pct": 32.57,
+            "transitive_dependents": 57
           },
           {
             "direct_fan_in": 5,
             "module": "hearthprobe_binary_defs",
-            "share_pct": 32.37,
-            "transitive_dependents": 56
+            "share_pct": 31.43,
+            "transitive_dependents": 55
           },
           {
             "direct_fan_in": 4,
             "module": "hearthprobe_binary_cpu",
-            "share_pct": 31.79,
-            "transitive_dependents": 55
+            "share_pct": 30.86,
+            "transitive_dependents": 54
           },
           {
             "direct_fan_in": 1,
             "module": "hearthprobe_binary_bytecode",
-            "share_pct": 30.06,
-            "transitive_dependents": 52
+            "share_pct": 29.14,
+            "transitive_dependents": 51
           },
           {
             "direct_fan_in": 1,
             "module": "hearthprobe_binary_elf",
-            "share_pct": 30.06,
-            "transitive_dependents": 52
+            "share_pct": 29.14,
+            "transitive_dependents": 51
           },
           {
             "direct_fan_in": 3,
             "module": "hearthprobe_binary",
-            "share_pct": 29.48,
-            "transitive_dependents": 51
-          },
-          {
-            "direct_fan_in": 3,
-            "module": "hearthshell_ast",
-            "share_pct": 29.48,
-            "transitive_dependents": 51
-          },
-          {
-            "direct_fan_in": 3,
-            "module": "hearthshell_words",
-            "share_pct": 28.9,
+            "share_pct": 28.57,
             "transitive_dependents": 50
           },
           {
             "direct_fan_in": 2,
             "module": "hearthprobe_archive_formats",
-            "share_pct": 27.17,
-            "transitive_dependents": 47
+            "share_pct": 26.29,
+            "transitive_dependents": 46
           },
           {
             "direct_fan_in": 3,
             "module": "scan_files",
-            "share_pct": 27.17,
-            "transitive_dependents": 47
+            "share_pct": 26.29,
+            "transitive_dependents": 46
           },
           {
             "direct_fan_in": 1,
             "module": "hearthprobe_acg_rules",
-            "share_pct": 26.59,
-            "transitive_dependents": 46
+            "share_pct": 25.71,
+            "transitive_dependents": 45
           },
           {
             "direct_fan_in": 1,
             "module": "hearthprobe_deobf_codecs",
-            "share_pct": 26.59,
-            "transitive_dependents": 46
+            "share_pct": 25.71,
+            "transitive_dependents": 45
           },
           {
             "direct_fan_in": 3,
             "module": "hearthprobe_explain",
-            "share_pct": 26.59,
-            "transitive_dependents": 46
+            "share_pct": 25.71,
+            "transitive_dependents": 45
           },
           {
             "direct_fan_in": 1,
             "module": "hearthprobe_polyglot",
-            "share_pct": 26.59,
-            "transitive_dependents": 46
+            "share_pct": 25.71,
+            "transitive_dependents": 45
           },
           {
             "direct_fan_in": 1,
             "module": "hearthprobe_acg",
-            "share_pct": 26.01,
-            "transitive_dependents": 45
+            "share_pct": 25.14,
+            "transitive_dependents": 44
+          },
+          {
+            "direct_fan_in": 1,
+            "module": "hearthprobe_containers",
+            "share_pct": 25.14,
+            "transitive_dependents": 44
+          },
+          {
+            "direct_fan_in": 1,
+            "module": "hearthprobe_deobfuscate",
+            "share_pct": 25.14,
+            "transitive_dependents": 44
           }
         ],
-        "hidden_blast_bombs_count": 19,
-        "nodes": 173,
-        "propagation_cost_pct": 12.24
+        "hidden_blast_bombs_count": 16,
+        "nodes": 175,
+        "propagation_cost_pct": 9.22
       },
       "rust_workspace": {
         "decoupling_level_drh": 0.8802,
@@ -4289,299 +4289,88 @@
         "propagation_cost_pct": 11.98
       },
       "subsystem_python": {
-        "declared_newman_q": 0.4623,
-        "decoupling_level_drh": 0.0,
-        "decoupling_level_undir": 0.09,
-        "inter_edges": 180,
-        "intra_edges": 349,
-        "max_scc_size": 9,
-        "propagation_cost_pct": 91.0,
-        "scc_count": 2,
+        "declared_newman_q": 0.4287,
+        "decoupling_level_drh": 0.4583,
+        "decoupling_level_undir": 0.2639,
+        "inter_edges": 212,
+        "intra_edges": 319,
+        "max_scc_size": 1,
+        "propagation_cost_pct": 37.5,
+        "scc_count": 12,
         "sccs": [
           [
-            "audit_policy_integrity",
-            "bash_inspector",
-            "build_release_qa",
-            "desktop_ux",
-            "hearth_immune",
-            "monitoring_response",
-            "offline_boot_rescue",
-            "scanning_engines",
-            "unified_core_bpf"
+            "audit_policy_orch"
+          ],
+          [
+            "bash_inspector"
+          ],
+          [
+            "build_release_qa"
+          ],
+          [
+            "desktop_ux"
+          ],
+          [
+            "hearth_immune"
+          ],
+          [
+            "integrity_substrate"
           ],
           [
             "legacy_kernel_confinement"
+          ],
+          [
+            "monitoring_response"
+          ],
+          [
+            "offline_boot_rescue"
+          ],
+          [
+            "scanning_engines"
+          ],
+          [
+            "ui_primitives"
+          ],
+          [
+            "unified_core_bpf"
           ]
         ],
-        "subsystems": 10,
-        "upward_stratum_violations": [
-          {
-            "from_mod": "alert_rules",
-            "from_stratum": 0,
-            "from_sub": "audit_policy_integrity",
-            "to_mod": "inspection",
-            "to_stratum": 1,
-            "to_sub": "scanning_engines"
-          },
-          {
-            "from_mod": "alert_rules",
-            "from_stratum": 0,
-            "from_sub": "audit_policy_integrity",
-            "to_mod": "trap_alerts",
-            "to_stratum": 2,
-            "to_sub": "monitoring_response"
-          },
-          {
-            "from_mod": "audit",
-            "from_stratum": 0,
-            "from_sub": "audit_policy_integrity",
-            "to_mod": "mountpolicy",
-            "to_stratum": 2,
-            "to_sub": "monitoring_response"
-          },
-          {
-            "from_mod": "audit",
-            "from_stratum": 0,
-            "from_sub": "audit_policy_integrity",
-            "to_mod": "notify",
-            "to_stratum": 3,
-            "to_sub": "desktop_ux"
-          },
-          {
-            "from_mod": "audit",
-            "from_stratum": 0,
-            "from_sub": "audit_policy_integrity",
-            "to_mod": "preservation",
-            "to_stratum": 2,
-            "to_sub": "monitoring_response"
-          },
-          {
-            "from_mod": "audit",
-            "from_stratum": 0,
-            "from_sub": "audit_policy_integrity",
-            "to_mod": "scanner",
-            "to_stratum": 1,
-            "to_sub": "scanning_engines"
-          },
-          {
-            "from_mod": "audit_records",
-            "from_stratum": 0,
-            "from_sub": "audit_policy_integrity",
-            "to_mod": "scanner",
-            "to_stratum": 1,
-            "to_sub": "scanning_engines"
-          },
-          {
-            "from_mod": "audit_records",
-            "from_stratum": 0,
-            "from_sub": "audit_policy_integrity",
-            "to_mod": "trap_alerts",
-            "to_stratum": 2,
-            "to_sub": "monitoring_response"
-          },
-          {
-            "from_mod": "bash_drawer",
-            "from_stratum": 2,
-            "from_sub": "bash_inspector",
-            "to_mod": "alloy",
-            "to_stratum": 3,
-            "to_sub": "desktop_ux"
-          },
-          {
-            "from_mod": "bash_drawer",
-            "from_stratum": 2,
-            "from_sub": "bash_inspector",
-            "to_mod": "desktop_choices",
-            "to_stratum": 3,
-            "to_sub": "desktop_ux"
-          },
-          {
-            "from_mod": "bash_drawer",
-            "from_stratum": 2,
-            "from_sub": "bash_inspector",
-            "to_mod": "desktop_themes",
-            "to_stratum": 3,
-            "to_sub": "desktop_ux"
-          },
-          {
-            "from_mod": "build-offline",
-            "from_stratum": 2,
-            "from_sub": "offline_boot_rescue",
-            "to_mod": "portable",
-            "to_stratum": 3,
-            "to_sub": "build_release_qa"
-          },
-          {
-            "from_mod": "core_alerts",
-            "from_stratum": 0,
-            "from_sub": "audit_policy_integrity",
-            "to_mod": "correlation",
-            "to_stratum": 1,
-            "to_sub": "unified_core_bpf"
-          },
-          {
-            "from_mod": "core_alerts",
-            "from_stratum": 0,
-            "from_sub": "audit_policy_integrity",
-            "to_mod": "firewall_adaptive",
-            "to_stratum": 1,
-            "to_sub": "unified_core_bpf"
-          },
-          {
-            "from_mod": "core_alerts",
-            "from_stratum": 0,
-            "from_sub": "audit_policy_integrity",
-            "to_mod": "hearth_mesh_rules",
-            "to_stratum": 2,
-            "to_sub": "monitoring_response"
-          },
-          {
-            "from_mod": "decisions",
-            "from_stratum": 0,
-            "from_sub": "audit_policy_integrity",
-            "to_mod": "inspection",
-            "to_stratum": 1,
-            "to_sub": "scanning_engines"
-          },
-          {
-            "from_mod": "events",
-            "from_stratum": 0,
-            "from_sub": "audit_policy_integrity",
-            "to_mod": "notify",
-            "to_stratum": 3,
-            "to_sub": "desktop_ux"
-          },
-          {
-            "from_mod": "events",
-            "from_stratum": 0,
-            "from_sub": "audit_policy_integrity",
-            "to_mod": "scan_preflight",
-            "to_stratum": 1,
-            "to_sub": "scanning_engines"
-          },
-          {
-            "from_mod": "events",
-            "from_stratum": 0,
-            "from_sub": "audit_policy_integrity",
-            "to_mod": "scanner",
-            "to_stratum": 1,
-            "to_sub": "scanning_engines"
-          },
-          {
-            "from_mod": "events",
-            "from_stratum": 0,
-            "from_sub": "audit_policy_integrity",
-            "to_mod": "voices",
-            "to_stratum": 3,
-            "to_sub": "desktop_ux"
-          },
-          {
-            "from_mod": "investigation",
-            "from_stratum": 0,
-            "from_sub": "audit_policy_integrity",
-            "to_mod": "scanner",
-            "to_stratum": 1,
-            "to_sub": "scanning_engines"
-          },
-          {
-            "from_mod": "monitor",
-            "from_stratum": 2,
-            "from_sub": "monitoring_response",
-            "to_mod": "notify",
-            "to_stratum": 3,
-            "to_sub": "desktop_ux"
-          },
-          {
-            "from_mod": "preferences",
-            "from_stratum": 0,
-            "from_sub": "audit_policy_integrity",
-            "to_mod": "bash_inspector",
-            "to_stratum": 2,
-            "to_sub": "bash_inspector"
-          },
-          {
-            "from_mod": "preferences",
-            "from_stratum": 0,
-            "from_sub": "audit_policy_integrity",
-            "to_mod": "hearth_immune",
-            "to_stratum": 2,
-            "to_sub": "hearth_immune"
-          },
-          {
-            "from_mod": "preferences",
-            "from_stratum": 0,
-            "from_sub": "audit_policy_integrity",
-            "to_mod": "scanner",
-            "to_stratum": 1,
-            "to_sub": "scanning_engines"
-          },
-          {
-            "from_mod": "preferences_store",
-            "from_stratum": 0,
-            "from_sub": "audit_policy_integrity",
-            "to_mod": "scanner",
-            "to_stratum": 1,
-            "to_sub": "scanning_engines"
-          },
-          {
-            "from_mod": "response",
-            "from_stratum": 2,
-            "from_sub": "monitoring_response",
-            "to_mod": "notify",
-            "to_stratum": 3,
-            "to_sub": "desktop_ux"
-          },
-          {
-            "from_mod": "scanner",
-            "from_stratum": 1,
-            "from_sub": "scanning_engines",
-            "to_mod": "mountpolicy",
-            "to_stratum": 2,
-            "to_sub": "monitoring_response"
-          },
-          {
-            "from_mod": "script_guest",
-            "from_stratum": 1,
-            "from_sub": "legacy_kernel_confinement",
-            "to_mod": "preservation",
-            "to_stratum": 2,
-            "to_sub": "monitoring_response"
-          }
-        ],
-        "upward_stratum_violations_count": 29
+        "subsystems": 12,
+        "upward_stratum_violations": [],
+        "upward_stratum_violations_count": 0
       }
     },
     "tcb": {
       "by_privilege_tier": {
         "build-release": {
           "c_loc": 0,
-          "py_loc": 2844,
+          "py_loc": 2843,
           "rust_loc": 0,
-          "total_loc": 2844
+          "total_loc": 2843
         },
         "privileged-kernel": {
           "c_loc": 9950,
-          "py_loc": 9927,
+          "py_loc": 9752,
           "rust_loc": 127653,
-          "total_loc": 147530
+          "total_loc": 147355
         },
         "service-sandboxed": {
           "c_loc": 4791,
-          "py_loc": 60900,
+          "py_loc": 62775,
           "rust_loc": 0,
-          "total_loc": 65691
+          "total_loc": 67566
         },
         "unprivileged-user": {
           "c_loc": 3201,
-          "py_loc": 76443,
+          "py_loc": 75173,
           "rust_loc": 28622,
-          "total_loc": 108266
+          "total_loc": 106996
         }
       },
       "privileged_kernel_c_loc": 9950,
-      "privileged_kernel_py_loc": 9927,
+      "privileged_kernel_py_loc": 9752,
       "privileged_kernel_rust_loc": 127653,
-      "privileged_kernel_total_loc": 147530
+      "privileged_kernel_total_loc": 147355
     }
   },
   "audit_flows": {
@@ -4590,12 +4379,12 @@
         "code": [
           {
             "file": "src/scanning/scanner.py",
-            "line": 1674,
+            "line": 1668,
             "symbol": "scanner.FileInspection"
           },
           {
             "file": "src/scanning/scanner.py",
-            "line": 1835,
+            "line": 1829,
             "symbol": "scanner.inspect_file"
           },
           {
@@ -4610,7 +4399,7 @@
           },
           {
             "file": "src/audit_policy/events.py",
-            "line": 461,
+            "line": 465,
             "symbol": "events.Log.emit"
           }
         ],
@@ -4647,7 +4436,7 @@
           },
           {
             "file": "src/audit_policy/preferences_store.py",
-            "line": 176,
+            "line": 293,
             "symbol": "preferences_store.verified_response"
           }
         ],
@@ -5002,12 +4791,12 @@
         "code": [
           {
             "file": "src/audit_policy/preferences_store.py",
-            "line": 76,
+            "line": 193,
             "symbol": "preferences_store.validate"
           },
           {
             "file": "src/audit_policy/preferences_store.py",
-            "line": 137,
+            "line": 254,
             "symbol": "preferences_store._current"
           }
         ],
@@ -5029,17 +4818,17 @@
         "code": [
           {
             "file": "src/audit_policy/preferences.py",
-            "line": 113,
+            "line": 118,
             "symbol": "preferences.save"
           },
           {
             "file": "src/audit_policy/preferences.py",
-            "line": 68,
+            "line": 73,
             "symbol": "preferences._stage_preferences"
           },
           {
             "file": "src/audit_policy/preferences.py",
-            "line": 93,
+            "line": 98,
             "symbol": "preferences._publish_staged"
           }
         ],
@@ -5066,7 +4855,7 @@
         "code": [
           {
             "file": "src/audit_policy/preferences_store.py",
-            "line": 300,
+            "line": 424,
             "symbol": "preferences_store.read"
           },
           {
@@ -5394,15 +5183,15 @@
     "abi_static_asserts": 464,
     "bpf_hooks": 116,
     "python_docstrings": {
-      "mod_doc": 173,
-      "mod_total": 173,
+      "mod_doc": 175,
+      "mod_total": 175,
       "pub_cls_doc": 132,
       "pub_cls_total": 247,
-      "pub_fn_doc": 935,
-      "pub_fn_total": 2227
+      "pub_fn_doc": 953,
+      "pub_fn_total": 2242
     },
-    "python_modules": 173,
-    "python_tests": 165,
+    "python_modules": 175,
+    "python_tests": 167,
     "rust_docstrings": {
       "pub_doc": 1310,
       "pub_total": 2328,
@@ -5411,12 +5200,12 @@
       "rs_mod_doc": 202
     },
     "rust_members": 24,
-    "subsystems": 10,
+    "subsystems": 12,
     "systemd_units": 27
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 529,
+    "root_import_pairs": 531,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -5441,7 +5230,8 @@
       "preservation",
       "scan_files",
       "scan_preflight",
-      "self_identity"
+      "self_identity",
+      "state_fs"
     ]
   },
   "python_modules": {
@@ -5921,7 +5711,7 @@
         }
       ],
       "ffi_mode": "preload-only",
-      "function_count": 70,
+      "function_count": 71,
       "has_typed_ffi": false,
       "high_cog_fns": [
         {
@@ -5976,14 +5766,12 @@
       "imported_by": [
         "desktop",
         "desktop_settings",
-        "preferences",
         "setup_desktop"
       ],
       "imports": [
         "bash_drawer",
         "bash_gnome",
         "bash_wayland",
-        "events",
         "guard",
         "hearthshell_actionable",
         "hearthshell_cert",
@@ -5995,9 +5783,10 @@
         "hearthshell_rating",
         "hearthshell_sandbox",
         "preferences_store",
-        "scanner"
+        "scanner",
+        "state_fs"
       ],
-      "loc": 1647,
+      "loc": 1665,
       "long_functions": [],
       "max_cog_c": 140,
       "max_nesting": 6,
@@ -6031,8 +5820,8 @@
         "tests/setup/test_setup_protection.py",
         "tests/setup/test_v2_reverify_py.py"
       ],
-      "total_cc": 723,
-      "total_cog_c": 832,
+      "total_cc": 725,
+      "total_cog_c": 833,
       "uses_ctypes": true,
       "uses_subprocess": false
     },
@@ -7380,17 +7169,17 @@
       "high_cog_fns": [],
       "high_param_fns": [
         {
-          "line": 260,
+          "line": 264,
           "name": "append_event",
           "params": 8
         },
         {
-          "line": 759,
+          "line": 763,
           "name": "_recent_tx",
           "params": 8
         },
         {
-          "line": 847,
+          "line": 851,
           "name": "dashboard_snapshot",
           "params": 8
         }
@@ -7398,7 +7187,6 @@
       "imported_by": [
         "adaptive",
         "audit",
-        "bash_inspector",
         "behavior",
         "browser",
         "deception",
@@ -7407,11 +7195,9 @@
         "desktop_review",
         "desktop_settings",
         "desktop_widgets",
-        "hearth_immune",
         "intake",
         "monitor",
         "preferences",
-        "preferences_store",
         "response",
         "setup_plan",
         "vault"
@@ -7423,11 +7209,12 @@
         "guard",
         "ledger",
         "notify",
+        "preferences_store",
         "scan_preflight",
         "scanner",
         "voices"
       ],
-      "loc": 884,
+      "loc": 891,
       "long_functions": [],
       "max_cog_c": 48,
       "max_nesting": 3,
@@ -7449,6 +7236,7 @@
         "tests/audit_policy/test_policy.py",
         "tests/audit_policy/test_resilience.py",
         "tests/audit_policy/test_security.py",
+        "tests/audit_policy/test_state_fs.py",
         "tests/audit_policy/test_storage_reliability.py",
         "tests/audit_policy/test_v2_ux_guard.py",
         "tests/audit_policy/test_verifier_status.py",
@@ -7710,6 +7498,7 @@
         "setup_deb",
         "setup_desktop",
         "setup_plan",
+        "setup_stage",
         "setup_ui",
         "vault",
         "web_reputation"
@@ -7818,14 +7607,14 @@
     "hearth_immune": {
       "deep_nest_fns": [],
       "ffi_mode": "none",
-      "function_count": 46,
+      "function_count": 47,
       "has_typed_ffi": false,
       "high_cog_fns": [
         {
           "cc": 40,
           "cog_c": 64,
-          "end_line": 1966,
-          "line": 1778,
+          "end_line": 1967,
+          "line": 1779,
           "loc": 189,
           "max_nesting": 3,
           "name": "cli"
@@ -7861,12 +7650,10 @@
       "imported_by": [
         "desktop",
         "desktop_settings",
-        "monitor",
-        "preferences"
+        "monitor"
       ],
       "imports": [
         "authority_gate",
-        "events",
         "hearth_immune_ipc",
         "hearth_immune_ml",
         "hearth_immune_persist",
@@ -7875,9 +7662,11 @@
         "hearth_immune_verify",
         "hi_bindings",
         "preferences_store",
-        "scanner"
+        "scan_preflight",
+        "scanner",
+        "state_fs"
       ],
-      "loc": 1966,
+      "loc": 1986,
       "long_functions": [
         {
           "end_line": 1345,
@@ -7909,8 +7698,8 @@
         "tests/monitoring/test_quiet_shield_1ab.py",
         "tests/setup/test_setup_protection.py"
       ],
-      "total_cc": 354,
-      "total_cog_c": 378,
+      "total_cc": 356,
+      "total_cog_c": 379,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -14373,29 +14162,29 @@
     },
     "portable": {
       "deep_nest_fns": [],
-      "ffi_mode": "typed",
-      "function_count": 16,
-      "has_typed_ffi": true,
+      "ffi_mode": "none",
+      "function_count": 5,
+      "has_typed_ffi": false,
       "high_cog_fns": [],
       "high_param_fns": [],
       "imported_by": [
         "build-offline",
         "build-setup",
-        "installer",
-        "setup_desktop"
+        "installer"
       ],
       "imports": [
         "guard",
-        "scanner"
+        "scanner",
+        "setup_stage"
       ],
-      "loc": 344,
+      "loc": 168,
       "long_functions": [],
-      "max_cog_c": 28,
-      "max_nesting": 5,
+      "max_cog_c": 8,
+      "max_nesting": 2,
       "name": "portable",
       "path": "HearthAV/packaging/portable.py",
       "public_classes": 0,
-      "public_functions": 16,
+      "public_functions": 5,
       "rel": "packaging/portable.py",
       "runtime_paths": [
         "/run/systemd/system"
@@ -14410,18 +14199,19 @@
         "tests/scanning/test_scan_preflight.py",
         "tests/setup/test_audit_distro_safety.py",
         "tests/setup/test_preflight.py",
+        "tests/setup/test_setup_stage.py",
         "tests/setup/test_source_bundle.py",
         "tests/setup/test_v2_installer_lifecycle.py"
       ],
-      "total_cc": 98,
-      "total_cog_c": 104,
-      "uses_ctypes": true,
+      "total_cc": 30,
+      "total_cog_c": 29,
+      "uses_ctypes": false,
       "uses_subprocess": true
     },
     "preferences": {
       "deep_nest_fns": [],
       "ffi_mode": "none",
-      "function_count": 16,
+      "function_count": 17,
       "has_typed_ffi": false,
       "high_cog_fns": [],
       "high_param_fns": [],
@@ -14437,17 +14227,15 @@
         "setup_plan"
       ],
       "imports": [
-        "bash_inspector",
         "events",
-        "hearth_immune",
         "ledger",
         "preferences_store",
         "scanner"
       ],
-      "loc": 232,
+      "loc": 249,
       "long_functions": [],
-      "max_cog_c": 29,
-      "max_nesting": 3,
+      "max_cog_c": 30,
+      "max_nesting": 2,
       "name": "preferences",
       "path": "HearthAV/src/audit_policy/preferences.py",
       "public_classes": 0,
@@ -14484,23 +14272,23 @@
         "tests/vm/desktop_lifecycle.py",
         "tests/vm/quarantine.py"
       ],
-      "total_cc": 80,
-      "total_cog_c": 72,
+      "total_cc": 89,
+      "total_cog_c": 75,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
     "preferences_store": {
       "deep_nest_fns": [],
       "ffi_mode": "none",
-      "function_count": 14,
+      "function_count": 25,
       "has_typed_ffi": false,
       "high_cog_fns": [
         {
           "cc": 25,
           "cog_c": 60,
-          "end_line": 297,
-          "line": 196,
-          "loc": 102,
+          "end_line": 421,
+          "line": 313,
+          "loc": 109,
           "max_nesting": 5,
           "name": "snapshot"
         }
@@ -14508,36 +14296,37 @@
       "high_param_fns": [],
       "imported_by": [
         "bash_inspector",
+        "events",
         "hearth_immune",
         "preferences",
         "setup_plan"
       ],
       "imports": [
-        "events",
         "guard",
         "ledger",
-        "scanner"
+        "state_fs"
       ],
-      "loc": 344,
+      "loc": 475,
       "long_functions": [],
       "max_cog_c": 60,
       "max_nesting": 5,
       "name": "preferences_store",
       "path": "HearthAV/src/audit_policy/preferences_store.py",
       "public_classes": 0,
-      "public_functions": 9,
+      "public_functions": 18,
       "rel": "src/audit_policy/preferences_store.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Typed preferences schema, validation and verified read-only access.",
       "tests": [
         "tests/audit_policy/test_policy.py",
+        "tests/audit_policy/test_state_fs.py",
         "tests/hearthshell/test_bash_inspector.py",
         "tests/hearthshell/test_bash_wayland.py",
         "tests/setup/test_quiet_shield_1cde.py"
       ],
-      "total_cc": 110,
-      "total_cog_c": 146,
+      "total_cc": 143,
+      "total_cog_c": 171,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -15172,6 +14961,7 @@
       "high_param_fns": [],
       "imported_by": [
         "events",
+        "hearth_immune",
         "response",
         "scanner"
       ],
@@ -15203,8 +14993,8 @@
     "scanner": {
       "deep_nest_fns": [
         {
-          "end_line": 1832,
-          "line": 1768,
+          "end_line": 1826,
+          "line": 1762,
           "max_nesting": 6,
           "name": "_inspect_file"
         }
@@ -15216,8 +15006,8 @@
         {
           "cc": 68,
           "cog_c": 126,
-          "end_line": 402,
-          "line": 207,
+          "end_line": 396,
+          "line": 201,
           "loc": 196,
           "max_nesting": 4,
           "name": "walk"
@@ -15225,8 +15015,8 @@
         {
           "cc": 113,
           "cog_c": 88,
-          "end_line": 1304,
-          "line": 1213,
+          "end_line": 1298,
+          "line": 1207,
           "loc": 92,
           "max_nesting": 3,
           "name": "_script_rules"
@@ -15234,8 +15024,8 @@
         {
           "cc": 55,
           "cog_c": 86,
-          "end_line": 1626,
-          "line": 1529,
+          "end_line": 1620,
+          "line": 1523,
           "loc": 98,
           "max_nesting": 4,
           "name": "_static"
@@ -15243,8 +15033,8 @@
         {
           "cc": 31,
           "cog_c": 56,
-          "end_line": 1832,
-          "line": 1768,
+          "end_line": 1826,
+          "line": 1762,
           "loc": 65,
           "max_nesting": 6,
           "name": "_inspect_file"
@@ -15274,7 +15064,6 @@
         "monitor",
         "portable",
         "preferences",
-        "preferences_store",
         "recovery",
         "response",
         "script_guest",
@@ -15287,9 +15076,10 @@
         "mountpolicy",
         "scan_files",
         "scan_preflight",
-        "self_identity"
+        "self_identity",
+        "state_fs"
       ],
-      "loc": 1920,
+      "loc": 1914,
       "long_functions": [],
       "max_cog_c": 126,
       "max_nesting": 6,
@@ -15313,6 +15103,7 @@
         "tests/audit_policy/test_policy.py",
         "tests/audit_policy/test_resilience.py",
         "tests/audit_policy/test_security.py",
+        "tests/audit_policy/test_state_fs.py",
         "tests/audit_policy/test_storage_reliability.py",
         "tests/audit_policy/test_verifier_status.py",
         "tests/confinement/test_shield.py",
@@ -15707,8 +15498,8 @@
         {
           "cc": 94,
           "cog_c": 116,
-          "end_line": 1896,
-          "line": 1720,
+          "end_line": 1898,
+          "line": 1722,
           "loc": 177,
           "max_nesting": 4,
           "name": "main"
@@ -15716,8 +15507,8 @@
         {
           "cc": 71,
           "cog_c": 98,
-          "end_line": 1334,
-          "line": 1162,
+          "end_line": 1336,
+          "line": 1164,
           "loc": 173,
           "max_nesting": 3,
           "name": "publish"
@@ -15734,8 +15525,8 @@
         {
           "cc": 33,
           "cog_c": 53,
-          "end_line": 1101,
-          "line": 1037,
+          "end_line": 1103,
+          "line": 1039,
           "loc": 65,
           "max_nesting": 4,
           "name": "watch"
@@ -15743,7 +15534,7 @@
       ],
       "high_param_fns": [
         {
-          "line": 1162,
+          "line": 1164,
           "name": "publish",
           "params": 11
         }
@@ -15758,7 +15549,6 @@
         "freshclam_status",
         "gate_eligibility",
         "guard",
-        "portable",
         "preferences",
         "rescue_iso",
         "scanner",
@@ -15769,11 +15559,12 @@
         "setup_plan",
         "setup_platform",
         "setup_rollback",
+        "setup_stage",
         "setup_ui",
         "steam",
         "voices"
       ],
-      "loc": 1979,
+      "loc": 1981,
       "long_functions": [],
       "max_cog_c": 116,
       "max_nesting": 6,
@@ -15996,6 +15787,40 @@
       "uses_ctypes": false,
       "uses_subprocess": false
     },
+    "setup_stage": {
+      "deep_nest_fns": [],
+      "ffi_mode": "typed",
+      "function_count": 14,
+      "has_typed_ffi": true,
+      "high_cog_fns": [],
+      "high_param_fns": [],
+      "imported_by": [
+        "portable",
+        "setup_desktop"
+      ],
+      "imports": [
+        "guard"
+      ],
+      "loc": 259,
+      "long_functions": [],
+      "max_cog_c": 14,
+      "max_nesting": 3,
+      "name": "setup_stage",
+      "path": "HearthAV/src/setup/setup_stage.py",
+      "public_classes": 0,
+      "public_functions": 11,
+      "rel": "src/setup/setup_stage.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Shared source-staging, platform compatibility, and runtime-probe helpers.",
+      "tests": [
+        "tests/setup/test_setup_stage.py"
+      ],
+      "total_cc": 71,
+      "total_cog_c": 64,
+      "uses_ctypes": true,
+      "uses_subprocess": false
+    },
     "setup_ui": {
       "deep_nest_fns": [],
       "ffi_mode": "none",
@@ -16102,6 +15927,40 @@
       "total_cog_c": 212,
       "uses_ctypes": false,
       "uses_subprocess": true
+    },
+    "state_fs": {
+      "deep_nest_fns": [],
+      "ffi_mode": "none",
+      "function_count": 8,
+      "has_typed_ffi": false,
+      "high_cog_fns": [],
+      "high_param_fns": [],
+      "imported_by": [
+        "bash_inspector",
+        "hearth_immune",
+        "preferences_store",
+        "scanner"
+      ],
+      "imports": [],
+      "loc": 157,
+      "long_functions": [],
+      "max_cog_c": 11,
+      "max_nesting": 3,
+      "name": "state_fs",
+      "path": "HearthAV/src/audit_policy/state_fs.py",
+      "public_classes": 0,
+      "public_functions": 6,
+      "rel": "src/audit_policy/state_fs.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Zero-dependency state path, pinned file-open, and private directory helpers.",
+      "tests": [
+        "tests/audit_policy/test_state_fs.py"
+      ],
+      "total_cc": 42,
+      "total_cog_c": 36,
+      "uses_ctypes": false,
+      "uses_subprocess": false
     },
     "steam": {
       "deep_nest_fns": [],
@@ -16485,6 +16344,13 @@
       "desktop": "/usr/lib/hearthav/ssh_sk_migrate.py",
       "portable": "ssh_sk_migrate.py",
       "setup": "ssh_sk_migrate.py"
+    },
+    "src/audit_policy/state_fs.py": {
+      "desktop": "/usr/lib/hearthav/state_fs.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/state_fs.py",
+      "portable": "state_fs.py",
+      "rescue": "/usr/lib/hearthav-rescue/state_fs.py",
+      "setup": "state_fs.py"
     },
     "src/desktop_ui/alloy.py": {
       "desktop": "/usr/lib/hearthav/alloy.py",
@@ -17195,6 +17061,10 @@
     "src/setup/setup_selfprotect.py": {
       "setup": "setup_selfprotect.py"
     },
+    "src/setup/setup_stage.py": {
+      "portable": "setup_stage.py",
+      "setup": "setup_stage.py"
+    },
     "src/setup/setup_ui.py": {
       "setup": "setup_ui.py"
     },
@@ -17865,17 +17735,27 @@
         },
         {
           "kind": "deferred",
-          "line": 1018,
-          "target": "src/monitoring/monitor.py"
+          "line": 986,
+          "target": "src/hearthshell/bash_inspector.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 988,
+          "target": "src/immune/hearth_immune.py"
         },
         {
           "kind": "deferred",
           "line": 1022,
+          "target": "src/monitoring/monitor.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1026,
           "target": "src/desktop_ui/desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 1048,
+          "line": 1052,
           "target": "src/monitoring/vault.py"
         }
       ],
@@ -17887,7 +17767,7 @@
       "role": "build"
     },
     "packaging/build-offline.py": {
-      "owner": "offline_boot_rescue",
+      "owner": "build_release_qa",
       "references": [
         {
           "kind": "module",
@@ -18019,8 +17899,18 @@
           "target": "src/audit_policy/guard.py"
         },
         {
+          "kind": "module",
+          "line": 27,
+          "target": "src/setup/setup_stage.py"
+        },
+        {
+          "kind": "module",
+          "line": 28,
+          "target": "src/setup/setup_stage.py"
+        },
+        {
           "kind": "deferred",
-          "line": 226,
+          "line": 109,
           "target": "src/scanning/scanner.py"
         }
       ],
@@ -18032,7 +17922,7 @@
       "role": "build"
     },
     "src/audit_policy/alert_rules.py": {
-      "owner": "audit_policy_integrity",
+      "owner": "audit_policy_orch",
       "references": [
         {
           "kind": "module",
@@ -18058,7 +17948,7 @@
       "role": "runtime"
     },
     "src/audit_policy/audit.py": {
-      "owner": "audit_policy_integrity",
+      "owner": "audit_policy_orch",
       "references": [
         {
           "kind": "module",
@@ -18139,7 +18029,7 @@
       "role": "runtime"
     },
     "src/audit_policy/audit_mcp.py": {
-      "owner": "audit_policy_integrity",
+      "owner": "audit_policy_orch",
       "references": [
         {
           "kind": "module",
@@ -18155,7 +18045,7 @@
       "role": "runtime"
     },
     "src/audit_policy/audit_records.py": {
-      "owner": "audit_policy_integrity",
+      "owner": "audit_policy_orch",
       "references": [
         {
           "kind": "module",
@@ -18186,12 +18076,12 @@
       "role": "runtime"
     },
     "src/audit_policy/authority_gate.py": {
-      "owner": "audit_policy_integrity",
+      "owner": "integrity_substrate",
       "references": [],
       "role": "runtime"
     },
     "src/audit_policy/core_alerts.py": {
-      "owner": "audit_policy_integrity",
+      "owner": "audit_policy_orch",
       "references": [
         {
           "kind": "module",
@@ -18212,7 +18102,7 @@
       "role": "runtime"
     },
     "src/audit_policy/decisions.py": {
-      "owner": "audit_policy_integrity",
+      "owner": "audit_policy_orch",
       "references": [
         {
           "kind": "module",
@@ -18233,7 +18123,7 @@
       "role": "runtime"
     },
     "src/audit_policy/events.py": {
-      "owner": "audit_policy_integrity",
+      "owner": "audit_policy_orch",
       "references": [
         {
           "kind": "module",
@@ -18243,53 +18133,63 @@
         {
           "kind": "module",
           "line": 13,
-          "target": "src/audit_policy/decisions.py"
+          "target": "src/scanning/scanner.py"
         },
         {
           "kind": "module",
           "line": 14,
-          "target": "src/audit_policy/ledger.py"
+          "target": "src/audit_policy/decisions.py"
         },
         {
           "kind": "module",
           "line": 15,
-          "target": "src/audit_policy/guard.py"
+          "target": "src/audit_policy/ledger.py"
         },
         {
           "kind": "module",
           "line": 16,
+          "target": "src/audit_policy/guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "src/audit_policy/preferences_store.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
           "target": "src/scanning/scan_preflight.py"
         },
         {
           "kind": "deferred",
-          "line": 28,
+          "line": 32,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 175,
+          "line": 179,
           "target": "src/audit_policy/core_alerts.py"
         },
         {
           "kind": "deferred",
-          "line": 256,
+          "line": 260,
           "target": "src/audit_policy/alert_rules.py"
         },
         {
           "kind": "deferred",
-          "line": 551,
+          "line": 555,
           "target": "src/desktop_ui/notify.py"
         },
         {
           "kind": "deferred",
-          "line": 558,
+          "line": 562,
           "target": "src/desktop_ui/voices.py"
         }
       ],
       "role": "runtime"
     },
     "src/audit_policy/generation.py": {
-      "owner": "audit_policy_integrity",
+      "owner": "integrity_substrate",
       "references": [
         {
           "kind": "module",
@@ -18300,12 +18200,12 @@
       "role": "runtime"
     },
     "src/audit_policy/guard.py": {
-      "owner": "audit_policy_integrity",
+      "owner": "integrity_substrate",
       "references": [],
       "role": "runtime"
     },
     "src/audit_policy/investigation.py": {
-      "owner": "audit_policy_integrity",
+      "owner": "audit_policy_orch",
       "references": [
         {
           "kind": "module",
@@ -18336,7 +18236,7 @@
       "role": "runtime"
     },
     "src/audit_policy/ledger.py": {
-      "owner": "audit_policy_integrity",
+      "owner": "integrity_substrate",
       "references": [
         {
           "kind": "module",
@@ -18347,7 +18247,7 @@
       "role": "runtime"
     },
     "src/audit_policy/preferences.py": {
-      "owner": "audit_policy_integrity",
+      "owner": "audit_policy_orch",
       "references": [
         {
           "kind": "module",
@@ -18371,80 +18271,55 @@
         },
         {
           "kind": "deferred",
-          "line": 114,
+          "line": 119,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 143,
-          "target": "src/immune/hearth_immune.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 184,
-          "target": "src/hearthshell/bash_inspector.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 185,
+          "line": 188,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 186,
-          "target": "src/immune/hearth_immune.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 208,
+          "line": 230,
           "target": "src/audit_policy/events.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 224,
-          "target": "src/hearthshell/bash_inspector.py"
         }
       ],
       "role": "runtime"
     },
     "src/audit_policy/preferences_store.py": {
-      "owner": "audit_policy_integrity",
+      "owner": "integrity_substrate",
       "references": [
         {
           "kind": "module",
-          "line": 10,
+          "line": 13,
           "target": "src/audit_policy/guard.py"
         },
         {
           "kind": "module",
-          "line": 11,
+          "line": 14,
           "target": "src/audit_policy/ledger.py"
         },
         {
           "kind": "module",
-          "line": 12,
-          "target": "src/scanning/scanner.py"
+          "line": 15,
+          "target": "src/audit_policy/state_fs.py"
         },
         {
           "kind": "module",
-          "line": 13,
-          "target": "src/scanning/scanner.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 301,
-          "target": "src/audit_policy/events.py"
+          "line": 16,
+          "target": "src/audit_policy/state_fs.py"
         }
       ],
       "role": "runtime"
     },
     "src/audit_policy/self_identity.py": {
-      "owner": "audit_policy_integrity",
+      "owner": "integrity_substrate",
       "references": [],
       "role": "runtime"
     },
     "src/audit_policy/ssh_sk_migrate.py": {
-      "owner": "audit_policy_integrity",
+      "owner": "integrity_substrate",
       "references": [
         {
           "kind": "module",
@@ -18459,8 +18334,13 @@
       ],
       "role": "runtime"
     },
+    "src/audit_policy/state_fs.py": {
+      "owner": "integrity_substrate",
+      "references": [],
+      "role": "runtime"
+    },
     "src/desktop_ui/alloy.py": {
-      "owner": "desktop_ux",
+      "owner": "ui_primitives",
       "references": [
         {
           "kind": "module",
@@ -18629,7 +18509,7 @@
       "role": "runtime"
     },
     "src/desktop_ui/desktop_choices.py": {
-      "owner": "desktop_ux",
+      "owner": "ui_primitives",
       "references": [],
       "role": "runtime"
     },
@@ -18819,7 +18699,7 @@
       "role": "runtime"
     },
     "src/desktop_ui/desktop_themes.py": {
-      "owner": "desktop_ux",
+      "owner": "ui_primitives",
       "references": [],
       "role": "runtime"
     },
@@ -18944,7 +18824,7 @@
       "role": "other"
     },
     "src/desktop_ui/notify.py": {
-      "owner": "desktop_ux",
+      "owner": "ui_primitives",
       "references": [
         {
           "kind": "module",
@@ -19006,7 +18886,7 @@
       "role": "runtime"
     },
     "src/desktop_ui/voices.py": {
-      "owner": "desktop_ux",
+      "owner": "ui_primitives",
       "references": [
         {
           "kind": "module",
@@ -19139,7 +19019,7 @@
         {
           "kind": "deferred",
           "line": 1441,
-          "target": "src/audit_policy/events.py"
+          "target": "src/audit_policy/state_fs.py"
         },
         {
           "kind": "deferred",
@@ -19169,12 +19049,17 @@
         {
           "kind": "deferred",
           "line": 1611,
-          "target": "src/audit_policy/events.py"
+          "target": "src/audit_policy/state_fs.py"
         },
         {
           "kind": "deferred",
           "line": 1636,
           "target": "src/hearthshell/bash_gnome.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1649,
+          "target": "src/audit_policy/preferences_store.py"
         }
       ],
       "role": "runtime"
@@ -20253,16 +20138,26 @@
         {
           "kind": "deferred",
           "line": 1768,
-          "target": "src/audit_policy/events.py"
+          "target": "src/scanning/scan_preflight.py"
         },
         {
           "kind": "deferred",
-          "line": 1805,
+          "line": 1769,
+          "target": "src/audit_policy/state_fs.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1806,
           "target": "src/audit_policy/authority_gate.py"
         },
         {
           "kind": "deferred",
-          "line": 1819,
+          "line": 1820,
+          "target": "src/audit_policy/preferences_store.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1973,
           "target": "src/audit_policy/preferences_store.py"
         }
       ],
@@ -20648,7 +20543,7 @@
       "role": "runtime"
     },
     "src/monitoring/hearth_mesh_rules.py": {
-      "owner": "monitoring_response",
+      "owner": "integrity_substrate",
       "references": [],
       "role": "runtime"
     },
@@ -20843,7 +20738,7 @@
       "role": "runtime"
     },
     "src/monitoring/mountpolicy.py": {
-      "owner": "monitoring_response",
+      "owner": "scanning_engines",
       "references": [
         {
           "kind": "module",
@@ -20854,7 +20749,7 @@
       "role": "runtime"
     },
     "src/monitoring/preservation.py": {
-      "owner": "monitoring_response",
+      "owner": "scanning_engines",
       "references": [
         {
           "kind": "module",
@@ -20999,7 +20894,7 @@
       "role": "runtime"
     },
     "src/monitoring/trap_alerts.py": {
-      "owner": "monitoring_response",
+      "owner": "integrity_substrate",
       "references": [],
       "role": "runtime"
     },
@@ -21050,7 +20945,7 @@
       "role": "runtime"
     },
     "src/monitoring/web_reputation.py": {
-      "owner": "monitoring_response",
+      "owner": "integrity_substrate",
       "references": [
         {
           "kind": "module",
@@ -21463,13 +21358,18 @@
           "target": "src/scanning/scan_files.py"
         },
         {
+          "kind": "module",
+          "line": 27,
+          "target": "src/audit_policy/state_fs.py"
+        },
+        {
           "kind": "deferred",
-          "line": 466,
+          "line": 460,
           "target": "src/scanning/hearthprobe.py"
         },
         {
           "kind": "deferred",
-          "line": 1849,
+          "line": 1843,
           "target": "src/scanning/scan_preflight.py"
         }
       ],
@@ -21544,7 +21444,7 @@
         {
           "kind": "module",
           "line": 42,
-          "target": "packaging/portable.py"
+          "target": "src/setup/setup_stage.py"
         },
         {
           "kind": "module",
@@ -21628,42 +21528,42 @@
         },
         {
           "kind": "deferred",
-          "line": 596,
+          "line": 598,
           "target": "src/hearthshell/bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 982,
+          "line": 984,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1146,
+          "line": 1148,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "deferred",
-          "line": 1256,
+          "line": 1258,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "deferred",
-          "line": 1561,
+          "line": 1563,
           "target": "src/hearthshell/bash_inspector.py"
         },
         {
           "kind": "deferred",
-          "line": 1614,
+          "line": 1616,
           "target": "src/hearthshell/bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 1619,
+          "line": 1621,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "conditional",
-          "line": 1967,
+          "line": 1969,
           "target": "src/setup/setup_ui.py"
         }
       ],
@@ -21776,6 +21676,17 @@
       "references": [],
       "role": "runtime"
     },
+    "src/setup/setup_stage.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "src/audit_policy/guard.py"
+        }
+      ],
+      "role": "runtime"
+    },
     "src/setup/setup_ui.py": {
       "owner": "desktop_ux",
       "references": [
@@ -21866,7 +21777,7 @@
       "role": "runtime"
     },
     "system/sound_design/earcons.py": {
-      "owner": "desktop_ux",
+      "owner": "ui_primitives",
       "references": [
         {
           "kind": "module",
@@ -21877,7 +21788,7 @@
       "role": "build"
     },
     "system/sound_design/orbit.py": {
-      "owner": "desktop_ux",
+      "owner": "ui_primitives",
       "references": [
         {
           "kind": "module",
@@ -21888,7 +21799,7 @@
       "role": "build"
     },
     "system/sound_design/render.py": {
-      "owner": "desktop_ux",
+      "owner": "ui_primitives",
       "references": [
         {
           "kind": "module",
@@ -21909,12 +21820,12 @@
       "role": "build"
     },
     "system/sound_design/score.py": {
-      "owner": "desktop_ux",
+      "owner": "ui_primitives",
       "references": [],
       "role": "build"
     },
     "system/sound_design/synthesize.py": {
-      "owner": "desktop_ux",
+      "owner": "ui_primitives",
       "references": [
         {
           "kind": "module",
@@ -21925,7 +21836,7 @@
       "role": "build"
     },
     "system/theme_design/aero.py": {
-      "owner": "desktop_ux",
+      "owner": "ui_primitives",
       "references": [
         {
           "kind": "module",
@@ -21936,7 +21847,7 @@
       "role": "other"
     },
     "system/theme_design/classic.py": {
-      "owner": "desktop_ux",
+      "owner": "ui_primitives",
       "references": [
         {
           "kind": "module",
@@ -21947,7 +21858,7 @@
       "role": "other"
     },
     "system/theme_design/desk98.py": {
-      "owner": "desktop_ux",
+      "owner": "ui_primitives",
       "references": [
         {
           "kind": "module",
@@ -21958,7 +21869,7 @@
       "role": "other"
     },
     "system/theme_design/hifi.py": {
-      "owner": "desktop_ux",
+      "owner": "ui_primitives",
       "references": [
         {
           "kind": "module",
@@ -21969,7 +21880,7 @@
       "role": "other"
     },
     "system/theme_design/render.py": {
-      "owner": "desktop_ux",
+      "owner": "ui_primitives",
       "references": [
         {
           "kind": "deferred",
@@ -22010,12 +21921,12 @@
       "role": "other"
     },
     "system/theme_design/studio.py": {
-      "owner": "desktop_ux",
+      "owner": "ui_primitives",
       "references": [],
       "role": "other"
     },
     "system/theme_design/tangerine.py": {
-      "owner": "desktop_ux",
+      "owner": "ui_primitives",
       "references": [
         {
           "kind": "module",
@@ -22026,7 +21937,7 @@
       "role": "other"
     },
     "system/theme_design/xp.py": {
-      "owner": "desktop_ux",
+      "owner": "ui_primitives",
       "references": [
         {
           "kind": "module",
@@ -22037,7 +21948,7 @@
       "role": "other"
     },
     "system/theme_design/y2k.py": {
-      "owner": "desktop_ux",
+      "owner": "ui_primitives",
       "references": [
         {
           "kind": "module",
@@ -22666,6 +22577,32 @@
           "kind": "module",
           "line": 26,
           "target": "tests/audit_policy/test_authority_gate.py"
+        }
+      ],
+      "role": "test"
+    },
+    "tests/audit_policy/test_state_fs.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "src/audit_policy/state_fs.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 74,
+          "target": "src/audit_policy/events.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 75,
+          "target": "src/audit_policy/preferences_store.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 76,
+          "target": "src/scanning/scanner.py"
         }
       ],
       "role": "test"
@@ -27314,6 +27251,22 @@
       ],
       "role": "test"
     },
+    "tests/setup/test_setup_stage.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 10,
+          "target": "packaging/portable.py"
+        },
+        {
+          "kind": "module",
+          "line": 11,
+          "target": "src/setup/setup_stage.py"
+        }
+      ],
+      "role": "test"
+    },
     "tests/setup/test_source_bundle.py": {
       "owner": null,
       "references": [
@@ -31015,36 +30968,28 @@
   "subsystems": [
     {
       "c_files": [],
-      "id": "audit_policy_integrity",
-      "name": "Audit Ledger, MCP Server, Preferences & Guard",
+      "id": "audit_policy_orch",
+      "name": "Audit Policy Orchestration, Events, MCP & Preferences",
       "privilege": "service-sandboxed",
-      "purpose": "Hash-chained event journal, typed preferences, reversible safe decisions, read-only/scoped MCP audit server, and independent installation integrity watcher.",
+      "purpose": "Stratum-2 orchestration layer over integrity_substrate: event journal writer, alert rule classification, reversible safe decisions, read-only/scoped MCP audit server, investigation/record views, unified core alert bridge, and preferences save/setup coordination.",
       "py_modules": [
         "alert_rules",
         "audit",
         "audit_mcp",
         "audit_records",
-        "authority_gate",
         "core_alerts",
         "decisions",
         "events",
-        "generation",
-        "guard",
         "investigation",
-        "ledger",
-        "preferences",
-        "preferences_store",
-        "self_identity",
-        "ssh_sk_migrate"
+        "preferences"
       ],
       "rust_bins": [],
       "rust_crates": [],
+      "stratum": 2,
       "subdirs": [
         "docs/example-report"
       ],
-      "systemd_units": [
-        "system/hearthav-guard.service"
-      ]
+      "systemd_units": []
     },
     {
       "c_files": [
@@ -31108,6 +31053,7 @@
       ],
       "rust_bins": [],
       "rust_crates": [],
+      "stratum": 2,
       "subdirs": [],
       "systemd_units": [
         "system/hearthav-bash-inspector.service"
@@ -31121,6 +31067,7 @@
       "purpose": "Hermetic verification harness, unprivileged Debian/portable/single-file builders, Ed25519/OpenSSL release signing, and VM/QA automation.",
       "py_modules": [
         "build-core",
+        "build-offline",
         "build-setup",
         "check-source",
         "installer",
@@ -31130,6 +31077,7 @@
       ],
       "rust_bins": [],
       "rust_crates": [],
+      "stratum": 3,
       "subdirs": [
         "contracts",
         "packaging/installer",
@@ -31149,17 +31097,14 @@
         "hearthav"
       ],
       "py_modules": [
-        "alloy",
         "desktop",
         "desktop_appearance",
         "desktop_authority",
-        "desktop_choices",
         "desktop_network",
         "desktop_processes",
         "desktop_review",
         "desktop_settings",
         "desktop_status",
-        "desktop_themes",
         "desktop_widgets",
         "gate_eligibility",
         "installer_tui",
@@ -31168,7 +31113,6 @@
         "installer_tui_session",
         "installer_tui_term",
         "installer_tui_wm",
-        "notify",
         "offline_ui",
         "setup_apt",
         "setup_bootloader",
@@ -31179,19 +31123,15 @@
         "setup_platform",
         "setup_rollback",
         "setup_selfprotect",
+        "setup_stage",
         "setup_ui",
-        "steam",
-        "voices"
+        "steam"
       ],
       "rust_bins": [],
       "rust_crates": [],
-      "subdirs": [
-        "system/sound_design",
-        "system/theme_design"
-      ],
-      "systemd_units": [
-        "system/hearthav-notify.service"
-      ]
+      "stratum": 3,
+      "subdirs": [],
+      "systemd_units": []
     },
     {
       "c_files": [
@@ -31214,8 +31154,36 @@
       ],
       "rust_bins": [],
       "rust_crates": [],
+      "stratum": 2,
       "subdirs": [],
       "systemd_units": []
+    },
+    {
+      "c_files": [],
+      "id": "integrity_substrate",
+      "name": "Integrity Substrate, Guard, Ledger & State Primitives",
+      "privilege": "service-sandboxed",
+      "purpose": "Stratum-0 zero-upward-import foundation: independent guard integrity checker, self-identity verification, hash-chained ledger primitives, verified read-only preferences store, state directory helpers, authority gate, generation tracking, SSH-SK migration, decoy/mesh pure rules, and web reputation checks.",
+      "py_modules": [
+        "authority_gate",
+        "generation",
+        "guard",
+        "hearth_mesh_rules",
+        "ledger",
+        "preferences_store",
+        "self_identity",
+        "ssh_sk_migrate",
+        "state_fs",
+        "trap_alerts",
+        "web_reputation"
+      ],
+      "rust_bins": [],
+      "rust_crates": [],
+      "stratum": 0,
+      "subdirs": [],
+      "systemd_units": [
+        "system/hearthav-guard.service"
+      ]
     },
     {
       "c_files": [
@@ -31233,6 +31201,7 @@
       ],
       "rust_bins": [],
       "rust_crates": [],
+      "stratum": 1,
       "subdirs": [
         "confinement/apparmor",
         "confinement/exec-gate",
@@ -31267,25 +31236,21 @@
         "deception_evidence",
         "hearth_mesh",
         "hearth_mesh_bridge",
-        "hearth_mesh_rules",
         "intake",
         "intake_policy",
         "mem_inspector",
         "mem_inspector_rules",
         "monitor",
-        "mountpolicy",
-        "preservation",
         "proc_inspect",
         "proc_inspect_rules",
         "proc_inspect_vocab",
         "response",
         "resume",
-        "trap_alerts",
-        "vault",
-        "web_reputation"
+        "vault"
       ],
       "rust_bins": [],
       "rust_crates": [],
+      "stratum": 2,
       "subdirs": [
         "system/firefox"
       ],
@@ -31304,7 +31269,6 @@
       "privilege": "privileged-kernel",
       "purpose": "Pre-mount ext4 offline scanning, HearthRescue v2 read-only ext4/btrfs/xfs Forensic-First / ClamAV-Last pipeline, live-to-offline cross-view forensics, tri-domain thermal/battery governor (H10b), TPM/UKI attestation, rawfs reader, compact Debian Live Rescue image builder/UI and verified multipart distribution (boot_rescue/rescue/parts.py).",
       "py_modules": [
-        "build-offline",
         "build-rescue",
         "crossview_snap",
         "offline",
@@ -31326,6 +31290,7 @@
         "hearth-rawfs",
         "hearth-tpm-attest"
       ],
+      "stratum": 2,
       "subdirs": [
         "boot_rescue/offline_boot",
         "boot_rescue/rescue"
@@ -31365,6 +31330,8 @@
         "hearthprobe_ml",
         "hearthprobe_polyglot",
         "inspection",
+        "mountpolicy",
+        "preservation",
         "scan_files",
         "scan_preflight",
         "scanner"
@@ -31375,8 +31342,33 @@
       "rust_crates": [
         "hearth-probe"
       ],
+      "stratum": 1,
       "subdirs": [],
       "systemd_units": []
+    },
+    {
+      "c_files": [],
+      "id": "ui_primitives",
+      "name": "Desktop Notifications, Voices, Alloy & Theme Primitives",
+      "privilege": "unprivileged-user",
+      "purpose": "Stratum-0 leaf presentation primitives shared by desktop UX and monitoring: desktop alert relay, audio voice cue synthesis, Alloy palette/rendering helpers, and user theme/choice catalogs.",
+      "py_modules": [
+        "alloy",
+        "desktop_choices",
+        "desktop_themes",
+        "notify",
+        "voices"
+      ],
+      "rust_bins": [],
+      "rust_crates": [],
+      "stratum": 0,
+      "subdirs": [
+        "system/sound_design",
+        "system/theme_design"
+      ],
+      "systemd_units": [
+        "system/hearthav-notify.service"
+      ]
     },
     {
       "c_files": [],
@@ -31410,6 +31402,7 @@
         "hearth-trust",
         "hearth-wall"
       ],
+      "stratum": 1,
       "subdirs": [
         "core/bpf",
         "core/system",

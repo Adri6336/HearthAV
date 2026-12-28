@@ -1765,9 +1765,10 @@ def initialize_baseline(
 def _live_monitor_immune_status() -> dict[str, Any] | None:
     """Read live HearthImmune status reported by the active session monitor, if running."""
     try:
-        import events  # type: ignore[import-not-found]
+        import scan_preflight  # type: ignore[import-not-found]
+        import state_fs  # type: ignore[import-not-found]
 
-        snap = events.status()
+        snap = scan_preflight.monitor_status(state_fs.STATE)
     except Exception:
         return None
     if isinstance(snap, dict) and snap.get("active") is True and isinstance(snap.get("immune"), dict):
@@ -1964,3 +1965,22 @@ def cli(argv: list[str]) -> int:
     finally:
         eng.close(save_checkpoint=(args.subcommand != "verify"))
     return 2
+
+
+def _register_preferences_hooks() -> None:
+    """Register HearthImmune hooks via S0 preferences_store (zero S2 coupling)."""
+    try:
+        import preferences_store  # type: ignore[import-not-found]
+    except ImportError:
+        return
+    preferences_store.register_feature_hooks(
+        "immune_heal",
+        available=lambda: available(),
+        initialize_baseline=lambda home=None, state_dir=None, sys_root=None: initialize_baseline(
+            home=home, state_dir=state_dir, sys_root=sys_root
+        ),
+        error_types=(HIError,),
+    )
+
+
+_register_preferences_hooks()
