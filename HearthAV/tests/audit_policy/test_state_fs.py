@@ -69,6 +69,35 @@ class StateFsTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "unsafe state file"):
                 state_fs.ensure_state_dir(state, home)
 
+    def test_preferences_store_read_only_fallback_without_log_factory(self):
+        from unittest.mock import patch
+        import events
+        import preferences_store
+        import scanner
+
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            state = home / ".local/state/hearthav-desktop"
+            home.mkdir(mode=0o700)
+            with patch.multiple(scanner, HOME=home, STATE=state), \
+                    patch.object(events, "STATE", state), \
+                    patch.object(preferences_store, "_log_factory", None):
+                # Missing both history.sqlite and preferences.json returns defaults.
+                self.assertEqual(preferences_store.read(), preferences_store.DEFAULTS)
+                # Once history.sqlite exists, _ReadOnlyLog verifies it read-only.
+                state_fs.ensure_state_dir(state, home)
+                from contextlib import closing
+                with closing(events.Log()):
+                    pass
+                self.assertEqual(preferences_store.read(), preferences_store.DEFAULTS)
+                # Stray preferences.json without ledger binding must fail closed.
+                (state / "history.sqlite").unlink()
+                pref = state / preferences_store.NAME
+                pref.write_text("{}", encoding="utf-8")
+                os.chmod(pref, 0o600)
+                with self.assertRaisesRegex(ValueError, "could not be verified"):
+                    preferences_store.read()
+
 
 if __name__ == "__main__":
     unittest.main()

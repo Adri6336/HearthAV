@@ -13,6 +13,7 @@ from scanner import STATE, safe
 import decisions
 import ledger
 import guard
+import preferences_store
 import scan_preflight
 import stat
 
@@ -882,3 +883,6 @@ class Log:
         self.drain_notices()
         with self.lock:
             self.db.close()
+
+
+preferences_store.register_log_factory(lambda: Log())
