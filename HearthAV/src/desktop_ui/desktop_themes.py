@@ -125,18 +125,18 @@ HIFI = Theme(
     "linear-gradient(#a3ffe3, #67dabd)",
     "inset 0 1px #657378, inset 0 -1px #101618, 0 1px 1px #101517",
 )
-_LUNA_BLUE = "linear-gradient(#2368dd, #0956e3 12%, #0648cf 56%, #0d5fe1 90%, #0637a7)"
+_LUNA_BLUE = "linear-gradient(#1b65dc, #0054e3 14%, #0046c7 58%, #1260e0 88%, #0037a6)"
 LUNA = Theme(
     "Luna XP", "Windows XP colors and rolling green hills.", "daybreak",
-    Palette("#ece9d8", "#122349", "#36486b", "#59749f", "#e0ecff", "#0a389d",
-            "#064cca", "#ffffff", "#0a2661", "#d1efff"),
-    5,
-    "linear-gradient(125deg,#5e85df,#3369d0 38%,#194ca4)",
+    Palette("#ece9d8", "#0f2042", "#344a70", "#003c74", "#dceaff", "#0a3c9e",
+            "#1552b8", "#ffffff", "#0a2661", "#d1efff"),
+    4,
+    "linear-gradient(165deg, #7ba2e7, #6887de 46%, #506fd1)",
     _LUNA_BLUE, _LUNA_BLUE,
-    "linear-gradient(#123685,#2861d4 35%,#6499f3 80%,#95bfff)",
-    "linear-gradient(#ffffff, #faf9f4 42%, #f2f1e8 75%, #dedbd1)",
-    "linear-gradient(#297f21, #237419 34%, #16620f 56%, #21791a 85%, #195e10)",
-    "inset 1px 1px white, inset -1px -1px #c8c5b8, 0 1px 1px rgba(22,40,84,.18)",
+    "linear-gradient(to right, #003a9e, #e88424 18%, #ffbe52 50%, #e88424 82%, #003a9e)",
+    "linear-gradient(#ffffff, #f8f8f4 45%, #ecebe3 82%, #d8d4c8)",
+    "linear-gradient(#2f8225, #297a1f 36%, #1f6f16 58%, #2a7c20 86%, #1b6113)",
+    "inset 0 1px #ffffff, inset 0 -2px #d6d0c5, inset 1px 0 #f4f3ee, inset -1px 0 #e4e1d6, 0 1px 1px rgba(0,30,84,.16)",
 )
 THEMES = MappingProxyType({
     "classic": CLASSIC, "aero": AERO, "y2k": NEON,
@@ -264,50 +264,107 @@ def _controls(theme):
 
 
 def _luna():
-    """Glossy title bars, the blue task pane and softly raised buttons of the Luna era."""
+    """Glossy title bars, blue task panes, beveled controls and warm amber accents of Windows XP Luna."""
     yield "", 'font-family:Tahoma, "Liberation Sans", Sans;'
     yield ".chrome, .caption", (
-        "box-shadow:inset 0 1px #c7e6ff,inset 0 3px #4f9bf8,inset 0 7px 5px #327cf2,inset 0 -1px #00297b;")
+        "box-shadow:inset 0 1px #8bc6ff,inset 0 3px #3d95ff,inset 0 7px 6px #1f74f2,inset 0 -2px #002e96;")
     yield ".chrome label, .chrome .edition, .caption label", (
-        "color:white;text-shadow:1px 1px #002985;letter-spacing:0;")
+        "color:white;text-shadow:1px 1px #002078;letter-spacing:0;")
     yield ".chrome .product", "border-color:#8cb6fb;"
     yield ".chrome .brand", 'font-family:"Trebuchet MS","Liberation Sans",Sans;font-style:italic;'
-    yield ".rail", "min-height:4px;"
-    yield ".caption", "border-radius:7px 7px 0 0;"
-    yield ".caption label", 'font-family:Tahoma, "Liberation Sans", Sans;font-size:9pt;'
-    yield ".side, .hero.calm, .panel, .paper", (
-        "border:2px solid #134bc9;border-radius:8px;box-shadow:inset 0 1px white,0 2px 5px rgba(0,22,70,.36);")
-    yield ".side", "background:linear-gradient(115deg,#ecf3ff,#c6d8fc);"
-    yield ".side .caption", ("background:linear-gradient(to right,#ffffff,#d4e3ff);"
-                             "box-shadow:inset 0 -1px #97b3e6,inset 0 1px white;")
-    yield ".side .caption label, .side .caption .slash", "color:#174187;text-shadow:none;"
-    yield ".side button", "color:#184095;border-bottom-color:#a3bce6;"
-    yield ".side button:hover", "background:#f4f8ff;border-color:#6390d1;"
+    yield ".rail", "min-height:3px;box-shadow:inset 0 1px #002d8a,inset 0 -1px #3c7ee8;"
+    yield ".caption", "border-radius:8px 8px 0 0;min-height:30px;"
+    yield ".caption label", (
+        'font-family:"Trebuchet MS","Liberation Sans",Sans;font-size:9.5pt;font-weight:bold;'
+        "text-shadow:1px 1px #002078;")
+    yield ".hero.calm, .panel, .paper", (
+        "border:2px solid #0847c8;border-radius:8px 8px 4px 4px;"
+        "box-shadow:inset 0 1px #ffffff,inset 0 -1px #d4d0c4,0 3px 8px rgba(0,24,84,.32);")
+    yield ".side", (
+        "background:linear-gradient(180deg,#e3ecfd,#d6dff7);border:1px solid #ffffff;"
+        "border-radius:6px 6px 2px 2px;box-shadow:0 2px 6px rgba(0,22,74,.28);")
+    yield ".side .caption", (
+        "background:linear-gradient(to right,#ffffff 0%,#f1f5fe 45%,#c6d3f7 100%);"
+        "border-radius:5px 5px 0 0;min-height:27px;"
+        "box-shadow:inset 0 -1px #a6bce8,inset 0 1px #ffffff;")
+    yield ".side .caption label, .side .caption .slash", (
+        'font-family:Tahoma,"Liberation Sans",Sans;font-size:9pt;font-weight:bold;'
+        "color:#17469e;text-shadow:none;")
+    yield ".side button", "color:#144299;border-bottom-color:#c2d2f2;border-radius:3px;"
+    yield ".side button:hover", "background:#eef4ff;border-color:#7fa7e8;box-shadow:none;"
     yield ".side button.current label.tag", "text-shadow:none;"
-    yield "button:hover, button.posture:hover, combobox button:hover", (
-        "box-shadow:inset 0 0 0 2px #ffb33f,inset 0 0 0 3px #ffde98;")
+    yield ".card", "background:#faf9f4;border:1px solid #a6b7d4;border-radius:4px;box-shadow:inset 0 1px #ffffff;"
+    yield ".card:hover", "background:#eef5ff;border-color:#5f8fd4;"
+    yield ".card.selected", "background:#dce9ff;border-color:#316ac5;box-shadow:inset 4px 0 #316ac5;"
+    yield "button, button.posture, combobox button", "border-radius:3px;border-color:#003c74;"
+    yield ("button:not(.safe):not(.danger):not(.primary):not(.current):hover, "
+           "button.posture:hover, combobox button:hover"), (
+        "background:linear-gradient(#ffffff,#faf9f4 45%,#f1efe7 82%,#e3dfd4);border-color:#003c74;"
+        "box-shadow:inset 0 0 0 2px #f8b330,inset 0 0 0 3px #fee39a;")
+    yield ("button:not(.safe):not(.danger):not(.primary):not(.current):active:not(:disabled), "
+           "button.posture:active:not(:disabled)"), (
+        "background:linear-gradient(#e2e0d5,#eceae1 45%,#f5f4ee);border-color:#003c74;"
+        "box-shadow:inset 1px 1px 2px #9a988e;")
     yield "button.primary:not(:disabled), .side button.current", (
-        "border-color:#155512;box-shadow:inset 0 1px #ceff9f,inset 0 3px #83cf58,"
-        "inset 0 6px 4px #4c9c2c,inset 0 -3px 2px #13520c;")
-    yield "button.primary:not(:disabled):hover, .side button.current:hover", "box-shadow:inset 0 0 0 2px #ffbd4c;"
+        "border-color:#165912;border-radius:4px;"
+        "box-shadow:inset 0 1px #d8ffb0,inset 0 3px #7cd855,inset 0 7px 5px #42a62b,inset 0 -3px 2px #14540e;")
+    yield "button.primary:not(:disabled):hover, .side button.current:hover", (
+        "background:linear-gradient(#348e29,#2c8322 36%,#237719 58%,#2f8624 86%,#1d6815);border-color:#165912;"
+        "box-shadow:inset 0 0 0 2px #ffb838,inset 0 0 0 3px #ffe299;")
     yield "button.primary:not(:disabled) label, .side button.current label", "text-shadow:1px 1px #10420c;"
     # A green recovery control in the warning panel can look like a positive status.
     yield ".hero.caution button.primary:not(:disabled), .hero.critical button.primary:not(:disabled)", (
-        f"background:{_LUNA_BLUE};border-color:#062672;box-shadow:inset 0 1px #56a1ff;")
+        f"background:{_LUNA_BLUE};border-color:#062672;box-shadow:inset 0 1px #6db1ff;")
+    yield (".hero.caution button.primary:not(:disabled):hover, "
+           ".hero.critical button.primary:not(:disabled):hover"), (
+        f"background:{_LUNA_BLUE};border-color:#062672;"
+        "box-shadow:inset 0 0 0 2px #ffb838,inset 0 0 0 3px #ffe299;")
     yield ".hero.caution button.primary:not(:disabled) label, .hero.critical button.primary:not(:disabled) label", (
-        "text-shadow:1px 1px #002985;")
-    yield ".appearance .tab:checked", ("background:#fffcf4;border-color:#46649a;"
-                                      "box-shadow:inset 0 3px #ffab30,inset 0 4px #ffd277;")
+        "text-shadow:1px 1px #002078;")
+    yield "entry, treeview, textview, textview text", "background:#ffffff;border-color:#7f9db9;"
+    yield "treeview:hover, row:hover", "background:#eaf2ff;"
+    yield "treeview:selected, row:selected, entry selection, textview text selection", (
+        "background:#316ac5;color:#ffffff;")
+    yield "treeview header button", (
+        "background:linear-gradient(#ffffff,#f5f4ee 80%,#e3e0d4);"
+        "border-color:#ffffff #cbc7b8 #b5b1a2 transparent;border-radius:0;box-shadow:none;")
+    yield "treeview header button:hover", (
+        "background:linear-gradient(#ffffff,#faf9f4 80%,#eeeae0);box-shadow:inset 0 -2px #f9b119;")
+    yield ".appearance .tab", (
+        "border-radius:4px 4px 0 0;border-color:#919b9c;background:linear-gradient(#fcfcfa,#ece9de);")
+    yield ".appearance .tab:checked", (
+        "background:#ffffff;border-color:#919b9c;border-radius:4px 4px 0 0;"
+        "box-shadow:inset 0 2px #e68b2c,inset 0 4px #ffc73c;")
     yield ".appearance .tab:checked label", f"color:{LUNA.colors.ink};"
     yield ".appearance .tab:checked:focus", f"outline-color:{LUNA.colors.focus};"
-    yield ".bezel", "background:linear-gradient(#3167c7,#1343aa);border-color:#062672;box-shadow:inset 0 1px #a2c6ff;"
-    yield ".footer", ("background:linear-gradient(#225bd0, #0d44a8 20%, #103998 86%, #09318d);"
-                      "box-shadow:inset 0 2px #6098f5;border-color:#0c419f;")
-    yield "progressbar trough", "background:#fbfcf7;border-color:#5574a2;box-shadow:inset 0 1px 2px #b7b4a8;"
+    yield "separator, paned > separator", "background:#c5c2b2;"
+    yield "scrollbar, scrollbar trough", "background:#f3f2ec;border-color:#e2dfd6;"
+    yield "scrollbar slider", (
+        "background:linear-gradient(to right,#dce9fe,#bdd3fa 55%,#a2c1f6);"
+        "border:1px solid #89a8dc;box-shadow:inset 1px 1px #ffffff;")
+    yield "scrollbar slider:hover", (
+        "background:linear-gradient(to right,#e7f0ff,#cde0fd 55%,#b2cdf8);border-color:#5f8fd4;")
+    yield "check:checked, radio:checked", "background:#ffffff;border-color:#1c5180;color:#1f7c1b;"
+    yield ".bezel", (
+        "background:linear-gradient(#3882f0,#1655c7 52%,#0e3fa6);"
+        "border-color:#0b3691;box-shadow:inset 0 1px #a6ceff;")
+    yield ".footer", (
+        "background:linear-gradient(#245edb,#1f57d1 22%,#1b52c9 84%,#1440a8);"
+        "box-shadow:inset 0 1px #6db1ff,inset 0 2px #3f8cf3;border-color:#123991;")
+    yield "progressbar trough", "background:#ffffff;border-color:#7f9db9;border-radius:3px;box-shadow:inset 1px 1px 2px #c8c5b8;"
     yield "progressbar progress", (
-        "background:linear-gradient(rgba(255,255,255,.14),transparent 45%,rgba(15,76,8,.22)),"
-        "repeating-linear-gradient(to right,#338528 0px,#459223 7px,#f1f5ed 7px,#f1f5ed 9px);"
-        "border-color:#145e19;box-shadow:inset 0 1px rgba(255,255,255,.48);")
+        "background:linear-gradient(rgba(255,255,255,.28),transparent 45%,rgba(12,72,8,.22)),"
+        "repeating-linear-gradient(to right,#38a82e 0px,#2c8e22 8px,#ffffff 8px,#ffffff 10px);"
+        "border-color:#1c6e18;border-radius:2px;box-shadow:inset 0 1px rgba(255,255,255,.55);")
+
+
+def _luna_gallery():
+    """XP-styled theme gallery tiles and pairing divider (excluded from the inspector drawer)."""
+    yield ".theme-tile, .theme-tile:active", "border-color:#7f9db9;background:#faf9f4;"
+    yield ".theme-tile:hover", (
+        "border-color:#316ac5;background:#eef5ff;box-shadow:inset 0 0 0 2px #f8b330;")
+    yield ".theme-tile:checked", "background:#316ac5;border-color:#0a3c9e;box-shadow:none;"
+    yield ".pairing", "border-top-color:#c5c2b2;"
 
 
 def _semantics(theme):
@@ -413,6 +470,7 @@ def stylesheet():
         chunks.extend(_rules(key, _gallery(theme)))
         if key == "xp":
             chunks.extend(_rules(key, _luna()))
+            chunks.extend(_rules(key, _luna_gallery()))
     chunks.append("""
 #hearth .console.compact .workspace {margin:9px;}
 #hearth .console.compact .chrome {padding:3px 13px;min-height:46px;}

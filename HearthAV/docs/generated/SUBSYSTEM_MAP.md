@@ -99,7 +99,7 @@ flowchart LR
 | [`desktop_review.py`](../../src/desktop_ui/desktop_review.py) | 1009 | 1 | 9 | — | 0 | Activity table, investigation review, decision, quarantine, and restore views for desktop. |
 | [`desktop_settings.py`](../../src/desktop_ui/desktop_settings.py) | 405 | 1 | 9 | — | 0 | Protection settings and Bash inspector controls for the desktop. |
 | [`desktop_status.py`](../../src/desktop_ui/desktop_status.py) | 338 | 1 | 3 | — | 1 | GTK-free dashboard status selection from sanitized monitor, service and guard snapshots. |
-| [`desktop_themes.py`](../../src/desktop_ui/desktop_themes.py) | 427 | 2 | 0 | — | 5 | Closed desktop theme catalogue and GTK 3 rules. No file access, policy or GTK imports. |
+| [`desktop_themes.py`](../../src/desktop_ui/desktop_themes.py) | 485 | 2 | 0 | — | 5 | Closed desktop theme catalogue and GTK 3 rules. No file access, policy or GTK imports. |
 | [`desktop_widgets.py`](../../src/desktop_ui/desktop_widgets.py) | 462 | 7 | 7 | — | 1 | GTK widget constructors, formatting helpers, and display metadata for HearthAV desktop. |
 | [`gate_eligibility.py`](../../src/setup/gate_eligibility.py) | 98 | 1 | 1 | — | 1 | Import-safe ordinary-user HearthGate ~/Downloads directory eligibility checks. |
 | [`installer_tui.py`](../../src/desktop_ui/installer_tui.py) | 1810 | 0 | 5 | `subproc` | 5 | HearthAV source installer. A terminal counterpart to the GTK setup wizard. |

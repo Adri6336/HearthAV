@@ -44,7 +44,8 @@ class SoundDesign(unittest.TestCase):
                     if bank in ("light", "alloy"):
                         legacy.update(digest)
                         continue
-                    self.assertTrue(.12 <= duration <= 1.5)
+                    max_duration = 3.4 if (bank == "daybreak" and cue == "setup-ready") else 1.5
+                    self.assertTrue(.12 <= duration <= max_duration)
                     self.assertTrue(-28 <= peak <= -5)
                     self.assertLessEqual(len(data), 300000)
                     with wave.open(io.BytesIO(data)) as wav:

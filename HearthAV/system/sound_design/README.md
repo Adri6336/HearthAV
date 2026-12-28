@@ -8,10 +8,12 @@ piece, [Orbit](orbit.py), is unchanged.
 length and gain. It implements six new instruments with numerical oscillators,
 envelopes, hand-set harmonics, filters, short reflections and deterministic
 PCM conversion. No sound generator service, sample pack, recordings or
-third-party notification sounds were used. The strike times stay constant across the six
-instruments. Release lengths vary. Critical attacks stay near the stereo
-center with short gaps and reduced reflections. Listen for the same paired
-attacks on different speakers. Recognition and urgency still need listener tests.
+third-party notification sounds were used. The first five instruments share
+`GESTURES` strike times, while **Daybreak** carries its own bespoke Eb-major
+Windows XP multi-instrument score and voicings. Critical attacks stay near the
+stereo center with identical onset times, short gaps and reduced reflections.
+Listen for the same paired attacks on different speakers. Recognition and
+urgency still need listener tests.
 
 | Bank | Instrument | Desktop file |
 | --- | --- | --- |
@@ -20,13 +22,19 @@ attacks on different speakers. Recognition and urgency still need listener tests
 | Dial Tone | Stepped pulse waveform with a short second oscillator | `voices-dial.zip` |
 | Jelly Keys | Bending pitch and a rounded, spring-like onset | `voices-jelly.zip` |
 | Silver Disc | A short mechanical impact and a detuned electric tine | `voices-disc.zip` |
-| Daybreak | Soft electric keys, bell overtones and a stereo reed swell | `voices-daybreak.zip` |
+| Daybreak | Electric piano, harp, marimba, balloon pop, celesta and brass-bell alerts | `voices-daybreak.zip` |
 
-**Daybreak** evokes an early-2000s desktop with a short reflected key strike.
-Six welcome and completion cues add a slow reed layer and a longer room tail.
-Shorter effects use a 165 ms room. The three critical cues skip the sustained
-layer and diffuse reflections so their short gaps remain clear on a mono
-speaker. All of these sounds use HearthAV's own event score.
+**Daybreak** evokes early-2000s Windows XP Luna with five dedicated acoustic-digital
+voices (`_xp_epiano`, `_xp_harp`, `_xp_marimba`, `_xp_balloon`, and `_xp_brass_bell`)
+and its own Eb-major/Bb-major/C-minor score (`DAYBREAK_SCORE`). Seven welcome and
+completion fanfares add a mono-coherent warm pad and a 240–280 ms studio room tail
+(with `setup-ready` extended into a ~3.2 s Windows XP boot-up style EbMaj9 sunrise
+fanfare with a 480 ms hall tail). Everyday UI, device and file cues use a bright
+130–150 ms room without a sustained pad.
+The three critical alerts (`match`, `protection-lost`, `intrusion`) use dry,
+centered brass-bell chordal pulses preserving the shared critical onset timings and
+gaps so they remain unambiguous on mono speakers. All of these sounds use HearthAV's
+own original synthesis and scores.
 
 ## Reproduce the files
 

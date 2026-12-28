@@ -3662,7 +3662,7 @@
         "desktop_appearance"
       ],
       "imports": [],
-      "loc": 427,
+      "loc": 485,
       "long_functions": [],
       "name": "desktop_themes",
       "path": "HearthAV/src/desktop_ui/desktop_themes.py",
