@@ -1,0 +1,251 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Fail-closed incremental analysis cache for static architecture extractors.
+
+Entries are keyed by ``(entry_key, byte_size, sha256_bytes, analyzer_version,
+context_hash)`` so same-mtime/same-size tampering cannot produce stale cache hits.
+Cache files are opened with ``O_NOFOLLOW``, verified to be regular files under
+32 MiB, schema-validated strictly, and written atomically via ``mkstemp`` +
+``fsync`` + ``replace``. Any anomaly drops the cache and recomputes fresh.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import tempfile
+from typing import Any
+
+CACHE_SCHEMA_VERSION = 1
+MAX_CACHE_BYTES = 32 * 1024 * 1024
+_HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+def default_cache_path(hearth_root: Path) -> Path:
+    """Return the default incremental cache location under ``HearthAV/tools/``."""
+    return hearth_root / "tools" / ".arch_cache.json"
+
+
+def read_and_hash(path: Path) -> tuple[bytes, int, str]:
+    """Read a regular file safely (no symlink follow) and return ``(raw, size, sha256_hex)``."""
+    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+    fd = os.open(path, flags)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise OSError(f"Not a regular file: {path}")
+        if st.st_size <= 4 * 1024 * 1024:
+            raw = os.read(fd, st.st_size + 1)
+            if len(raw) > st.st_size:
+                chunks = [raw]
+                while True:
+                    chunk = os.read(fd, 65536)
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                raw = b"".join(chunks)
+        else:
+            chunks = []
+            while True:
+                chunk = os.read(fd, 262144)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+            raw = b"".join(chunks)
+    finally:
+        os.close(fd)
+    return raw, len(raw), hashlib.sha256(raw).hexdigest()
+
+
+def _is_valid_sha256(value: Any) -> bool:
+    return isinstance(value, str) and bool(_HEX64_RE.match(value))
+
+
+def _validate_cache_payload(payload: Any, expected_version: str) -> dict[str, dict[str, Any]] | None:
+    """Strictly validate the deserialized cache JSON schema."""
+    if not isinstance(payload, dict):
+        return None
+    if payload.get("schema_version") != CACHE_SCHEMA_VERSION:
+        return None
+    if payload.get("analyzer_version") != expected_version:
+        return None
+    entries = payload.get("entries")
+    if not isinstance(entries, dict):
+        return None
+    validated: dict[str, dict[str, Any]] = {}
+    for key, rec in entries.items():
+        if not isinstance(key, str) or not isinstance(rec, dict):
+            return None
+        size = rec.get("size")
+        digest = rec.get("sha256")
+        ctx = rec.get("ctx", "")
+        if isinstance(size, bool) or not isinstance(size, int) or size < 0:
+            return None
+        if not _is_valid_sha256(digest):
+            return None
+        if not isinstance(ctx, str):
+            return None
+        if "data" not in rec:
+            return None
+        validated[key] = {"size": size, "sha256": digest, "ctx": ctx, "data": rec["data"]}
+    return validated
+
+
+def _read_bounded_regular(path: Path, max_bytes: int) -> bytes | None:
+    """Open ``path`` with ``O_NOFOLLOW``, verify regular file & size bound, and read all bytes."""
+    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError:
+        return None
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_size > max_bytes:
+            return None
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                return None
+            chunks.append(chunk)
+        return b"".join(chunks)
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+
+
+class CacheStore:
+    """Content-addressed incremental cache with fail-closed validation."""
+
+    def __init__(self, path: Path | None, analyzer_version: str, enabled: bool = True) -> None:
+        self.path = path
+        self.analyzer_version = analyzer_version
+        self.enabled = bool(enabled and path is not None)
+        self.entries: dict[str, dict[str, Any]] = {}
+        self.dirty = False
+        self.dropped = False
+        self.hits = 0
+        self.misses = 0
+        self._hash_memo: dict[str, tuple[int, str]] = {}
+        if self.enabled and self.path is not None:
+            self._load()
+
+    def hash_file(self, path: Path) -> tuple[int, str]:
+        """Compute ``(byte_size, sha256_hex)`` once per file per process (never persisted)."""
+        pkey = str(path)
+        cached = self._hash_memo.get(pkey)
+        if cached is not None:
+            return cached
+        _, size, digest = read_and_hash(path)
+        self._hash_memo[pkey] = (size, digest)
+        return size, digest
+
+    def read_and_hash(self, path: Path) -> tuple[bytes, int, str]:
+        """Read a regular file safely and record its SHA-256 in the per-run memo."""
+        raw, size, digest = read_and_hash(path)
+        self._hash_memo[str(path)] = (size, digest)
+        return raw, size, digest
+
+    def lookup_file(self, key: str, path: Path, ctx: str = "") -> tuple[Any | None, int, str]:
+        """Return ``(cached_data_or_None, byte_size, sha256_hex)`` using per-run hash memo."""
+        size, digest = self.hash_file(path)
+        return self.get(key, size, digest, ctx), size, digest
+
+    def _load(self) -> None:
+        assert self.path is not None
+        if not os.path.lexists(self.path):
+            return
+        raw = _read_bounded_regular(self.path, MAX_CACHE_BYTES)
+        if raw is None:
+            self.dropped = True
+            return
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            self.dropped = True
+            return
+        validated = _validate_cache_payload(payload, self.analyzer_version)
+        if validated is None:
+            self.dropped = True
+            return
+        self.entries = validated
+
+    def get(self, key: str, size: int, sha256: str, ctx: str = "") -> Any | None:
+        """Return cached entry only on exact match of size, SHA-256, and context hash."""
+        if not self.enabled:
+            self.misses += 1
+            return None
+        rec = self.entries.get(key)
+        if rec is None:
+            self.misses += 1
+            return None
+        if rec["size"] == size and rec["sha256"] == sha256 and rec["ctx"] == ctx:
+            self.hits += 1
+            return rec["data"]
+        self.misses += 1
+        return None
+
+    def put(self, key: str, size: int, sha256: str, data: Any, ctx: str = "") -> None:
+        """Store an extracted payload keyed by its content hash and context."""
+        if not self.enabled:
+            return
+        self.entries[key] = {"size": int(size), "sha256": sha256, "ctx": ctx, "data": data}
+        self.dirty = True
+
+    def prune_prefix(self, prefix: str, active_keys: set[str]) -> None:
+        """Remove stale cache entries starting with ``prefix`` not in ``active_keys``."""
+        if not self.enabled:
+            return
+        stale = [k for k in self.entries if k.startswith(prefix) and k not in active_keys]
+        if stale:
+            for k in stale:
+                del self.entries[k]
+            self.dirty = True
+
+    def save(self) -> bool:
+        """Atomically persist cache if enabled and modified. Returns True if written."""
+        if not self.enabled or not self.dirty or self.path is None:
+            return False
+        payload = {
+            "schema_version": CACHE_SCHEMA_VERSION,
+            "analyzer_version": self.analyzer_version,
+            "entries": self.entries,
+        }
+        encoded = (json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+        if len(encoded) > MAX_CACHE_BYTES:
+            return False
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        # Refuse to replace a symlink target with cache data silently? No, os.replace replaces symlink itself atomically.
+        fd, tmp_name = tempfile.mkstemp(prefix=".arch_cache.", suffix=".tmp", dir=str(self.path.parent))
+        try:
+            view = memoryview(encoded)
+            written = 0
+            while written < len(view):
+                n = os.write(fd, view[written:])
+                if n <= 0:
+                    raise OSError("Short write to cache temp file")
+                written += n
+            os.fsync(fd)
+            os.close(fd)
+            fd = -1
+            os.replace(tmp_name, self.path)
+            self.dirty = False
+            return True
+        except OSError:
+            if fd >= 0:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+            return False

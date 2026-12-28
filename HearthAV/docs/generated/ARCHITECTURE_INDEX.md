@@ -24,12 +24,25 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **173** (150,004 LOC) / **162** test suites |
+| Root Python Modules (non-test / test) | **173** (150,017 LOC) / **163** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (155,316 LOC across 221 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **116** `SEC(...)` hooks / **38** ABI static asserts |
 | Python `ctypes` FFI Bridges | **15** modules |
 | Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **173/173** (100%) / **42.0%** / **55.7%** |
+
+### Architecture Health (HearthScale v1)
+
+| Indicator | Value |
+| :--- | :--- |
+| Composite AHI (`DL_DRH` / `DL_undir`) | **19.17** / **23.25** (0–100) |
+| Python Root DSM (`PC` / `DL_DRH` / `DL_undir`) | **12.24%** / **0.9942** / **0.1359** |
+| Subsystem Python DSM (`PC` / max SCC / `Q` / upward edges) | **91.00%** / **9** / **0.4623** / **29** |
+| Rust Workspace DSM (`PC` / `DL_DRH` / `DL_undir`) | **11.98%** / **0.9583** / **0.5035** |
+| Python Complexity (`CogC > 50` / nest `>= 6` / params `> 7` / orphans) | **284** / **60** / **112** / **2** |
+| Rust Hygiene (`fn >= 300` / `unsafe` tokens / non-test `.unwrap(`) | **42** / **165** / **249** |
+| C11/eBPF & Shell LOC (`C/H` total / `> 2500` / `.sh` total / largest `.sh`) | **23,227** / **2** / **6,412** / **719** |
+| Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,884** / **126,694** / **9,950** / **146,528** |
 
 ## 3. Subsystem Context Graph
 
@@ -116,10 +129,10 @@ Production code in `HearthAV/` must remain self-contained. Any reference to top-
 | Source | Research Target | Status | Justification |
 | :--- | :--- | :--- | :--- |
 | `HearthAV/tests/offline_rescue/test_crossview_snap.py` | `research/old/offline_boot/blue` | `allowlisted` | Unit test validates live-to-offline snapshot compatibility against the reference reader. |
-| `HearthAV/tests/offline_rescue/test_rescue_v2_integration.py` | `research/offline_rescue_v2/corpus/rescue_v2_corpus.json` | `allowlisted` | Integration test validates offline_report.sanitize_untrusted_text against Session 12 UI spoof corpus payloads. |
-| `HearthAV/tests/offline_rescue/test_rescue_provenance.py` | `research/offline_rescue_v2` | `allowlisted` | Unit test evaluates multi-distro provenance oracle against Session 12 corpus fixtures. |
 | `HearthAV/tests/offline_rescue/test_rescue_pipeline.py` | `research/offline_rescue_v2` | `allowlisted` | Unit test evaluates 8-stage Forensic-First pipeline against Session 12 corpus fixtures. |
 | `HearthAV/tests/offline_rescue/test_rescue_power_therm.py` | `research/offline_rescue_v2` | `allowlisted` | Unit test evaluates HearthThermPower H10b governor against Session 12 telemetry fuzz and thermal profile fixtures. |
+| `HearthAV/tests/offline_rescue/test_rescue_provenance.py` | `research/offline_rescue_v2` | `allowlisted` | Unit test evaluates multi-distro provenance oracle against Session 12 corpus fixtures. |
+| `HearthAV/tests/offline_rescue/test_rescue_v2_integration.py` | `research/offline_rescue_v2/corpus/rescue_v2_corpus.json` | `allowlisted` | Integration test validates offline_report.sanitize_untrusted_text against Session 12 UI spoof corpus payloads. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/auditing-methods` | `allowlisted` | Reusable KVM VM lab packs the zero-dependency statistical metrology toolkit (exact Clopper-Pearson CIs, order-stat quantiles, veto aggregation) into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/hearthmesh_v1` | `allowlisted` | Reusable KVM VM lab packs Session 7 HearthMesh v1 cross-subsystem cohesion, causal e-fusion & VoI cueing corpus & benchmarks into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/hearthmesh_v2` | `allowlisted` | Reusable KVM VM lab packs Session 14 HearthMesh v2 (CTEG-2 Swarms, OP-eFuse v2, EVSI-Cue v2, Push-Wake Coalescing, Cut-the-Fuse Orchestration & HMAC Continuity) corpus & benchmarks into ephemeral read-only guest workspaces. |

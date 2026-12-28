@@ -90,6 +90,19 @@ def main():
             (work/"tools").mkdir()
             for helper in ("gen_docs.py", "shipments.py", "python_graph.py"):
                 shutil.copy(ROOT/"tools"/helper, work/"tools"/helper)
+            if (ROOT / "tools" / "arch").is_dir():
+                shutil.copytree(
+                    ROOT / "tools" / "arch",
+                    work / "tools" / "arch",
+                    ignore=shutil.ignore_patterns("__pycache__", ".arch_cache.json"),
+                )
+            for opt_helper in ("hearth_contracts.py", "hearthscale.py"):
+                if (ROOT / "tools" / opt_helper).is_file():
+                    shutil.copy(ROOT / "tools" / opt_helper, work / "tools" / opt_helper)
+            if (ROOT / "contracts").is_dir():
+                shutil.copytree(ROOT / "contracts", work / "contracts", ignore=shutil.ignore_patterns("__pycache__"))
+            if (ROOT / "docs" / "subsystems").is_dir():
+                shutil.copytree(ROOT / "docs" / "subsystems", work / "docs" / "subsystems")
 
         run("./packaging/build.sh", *headers)
         flags = ["-I"+headers[0]+"/usr/include", "-I"+headers[0]+"/usr/include/"+
