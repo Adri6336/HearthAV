@@ -14,7 +14,7 @@ Follow the engineering contract in [DEVELOPMENT.md](DEVELOPMENT.md) alongside th
    - [SUBSYSTEM_MAP.md](HearthAV/docs/generated/SUBSYSTEM_MAP.md) — Every Python module, Rust crate/binary, C unit, and systemd unit mapped to its subsystem.
    - [CLI_AND_POLICY_SURFACE.md](HearthAV/docs/generated/CLI_AND_POLICY_SURFACE.md) — Live `hearthav` and `hearth-ctl` subcommands, `preferences.py` keys, and `research*/` graduation status.
    - [codebase_graph.json](HearthAV/docs/generated/codebase_graph.json) — Machine-readable JSON index for programmatic queries.
-   - [ADR Index](HearthAV/docs/adr/README.md) — Immutable records for the [12-unit 4-stratum DAG](HearthAV/docs/adr/0001-hearthscale-12-unit-4-stratum-dag.md), [three-regime parity & TCB freeze](HearthAV/docs/adr/0002-polyglot-three-regime-parity-and-tcb-freeze.md), and [decentralized manifests & ABI contracts](HearthAV/docs/adr/0003-decentralized-manifests-and-abi-contracts.md).
+   - [ADR Index](HearthAV/docs/adr/README.md) — Immutable records for the [12-unit 4-stratum DAG](HearthAV/docs/adr/0001-hearthscale-12-unit-4-stratum-dag.md), [three-regime parity & TCB freeze](HearthAV/docs/adr/0002-polyglot-three-regime-parity-and-tcb-freeze.md), [decentralized manifests & ABI contracts](HearthAV/docs/adr/0003-decentralized-manifests-and-abi-contracts.md), and [HearthAudit v1 epistemic auditing](HearthAV/docs/adr/0004-hearthaudit-v1-epistemic-auditing.md).
 3. **Do NOT rely on archived or R&D prose for current production invariants:**
    - [HearthAV/docs/archive/](HearthAV/docs/archive/README.md) contains 37 historical point-in-time VM logs, legacy `0.1` core notes, and older design notes.
    - Top-level `research*/` directories hold R&D corpora, scorecards, and standalone prototypes (~1.5M LOC).
@@ -44,6 +44,7 @@ Whenever you add, rename, split, or modify a module, Rust crate/binary, C/eBPF h
    - Task-scoped AI context pack: `python3 HearthAV/tools/hearthscale.py context <targets...>`
    - Debt thermostat & `3:1` feature-to-consolidation cadence: `python3 HearthAV/tools/hearthscale.py thermostat`
    - Red-Team invariant compiler, read-only branch hygiene & audit: `rc-compile`, `hygiene`, `audit`, `backtest`
+   - Epistemic auditing CLI ([hearthaudit.py](HearthAV/tools/hearthaudit.py)): `run --tier S0|S1|S2`, `verify-bundle`, `meta-audit`, `ledger {append,verify,status}`, `elder-report`
 4. **Mandatory ADR triggers:** Author a new ADR in [HearthAV/docs/adr/](HearthAV/docs/adr/README.md) before merging any CIRS Tier 3 change, `>= 3`-subsystem change, privilege-boundary edit, dual-impl/ABI contract change, or budget exception.
 5. **Regenerate & verify zero drift:**
    ```sh

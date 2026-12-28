@@ -26,6 +26,9 @@ def _verify_and_stage_tools(work: Path, env: dict[str, str]) -> None:
     if hearthscale.is_file():
         for gate_args in (("audit", "--json"), ("rc-compile", "--json")):
             subprocess.run([sys.executable, "-IB", str(hearthscale), *gate_args], cwd=ROOT.parent, env=env, check=True, stdout=subprocess.DEVNULL)
+    hearthaudit = ROOT / "tools" / "hearthaudit.py"
+    if hearthaudit.is_file() and (ROOT / "tools" / "audit_lab").is_dir():
+        subprocess.run([sys.executable, "-IB", str(hearthaudit), "run", "--tier", "S0", "--json"], cwd=ROOT.parent, env=env, check=True, stdout=subprocess.DEVNULL)
     # The AST regression test also imports the generator from its temporary checkout.
     (work / "tools").mkdir()
     for helper in ("gen_docs.py", "shipments.py", "python_graph.py"):
@@ -36,9 +39,15 @@ def _verify_and_stage_tools(work: Path, env: dict[str, str]) -> None:
             work / "tools" / "arch",
             ignore=shutil.ignore_patterns("__pycache__", ".arch_cache.json"),
         )
-    for opt_helper in ("hearth_contracts.py", "hearthscale.py"):
+    for opt_helper in ("hearth_contracts.py", "hearthscale.py", "hearthaudit.py"):
         if (ROOT / "tools" / opt_helper).is_file():
             shutil.copy(ROOT / "tools" / opt_helper, work / "tools" / opt_helper)
+    if (ROOT / "tools" / "audit_lab").is_dir():
+        shutil.copytree(
+            ROOT / "tools" / "audit_lab",
+            work / "tools" / "audit_lab",
+            ignore=shutil.ignore_patterns("__pycache__"),
+        )
     if (ROOT / "contracts").is_dir():
         shutil.copytree(ROOT / "contracts", work / "contracts", ignore=shutil.ignore_patterns("__pycache__"))
     if (ROOT / "docs" / "subsystems").is_dir():

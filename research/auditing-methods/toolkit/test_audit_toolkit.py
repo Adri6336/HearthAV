@@ -250,6 +250,15 @@ class TestCatalogSchemaAndLiveAudit(unittest.TestCase):
         for m in catalog["metrics"]:
             self.assertIn(f"### `{m['id']}` · `{m['symbol']}`", md_text)
 
+    def test_audit_lab_catalog_exact_parity(self) -> None:
+        import json
+
+        ref_path = AUDIT_ROOT / "metrics_catalog.json"
+        prod_path = REPO_ROOT / "HearthAV" / "tools" / "audit_lab" / "catalog.json"
+        ref_data = json.loads(ref_path.read_text(encoding="utf-8"))
+        prod_data = json.loads(prod_path.read_text(encoding="utf-8"))
+        self.assertEqual(prod_data, ref_data, "HearthAV/tools/audit_lab/catalog.json drifted from metrics_catalog.json")
+
 
 if __name__ == "__main__":
     unittest.main()

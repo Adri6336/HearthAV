@@ -2,11 +2,11 @@
   "schema_version": 1,
   "bundle_id": "hearthav-static-audit-baseline-v1",
   "audit_mode": "read_only_static_census",
-  "generated_at_utc": "2026-12-28T01:40:52Z",
-  "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+  "generated_at_utc": "2026-12-28T14:18:33Z",
+  "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
   "inputs": {
-    "codebase_graph_sha256": "34a0b2abf0fc59c52970e9f3aebb0f1bfc28d7450e637d1ee7880f6e316dbb7c",
-    "subsystems_json_sha256": "b8c5c31cfbc86ba7c3198f23545c04aa7feaa8fad207857908dbd637588bdf49"
+    "codebase_graph_sha256": "b6e2d8b1f627cad9850107a2ba8a765beb58f2cc3e1428dcf97d06ca5f019313",
+    "subsystems_json_sha256": "1b900c4b8d175b1e4a5ac5e96ee91f7eac2d671a675edeb0fa1daf8f161cdc66"
   },
   "summary": {
     "verdict": "EPISTEMICALLY_INCONCLUSIVE",
@@ -129,7 +129,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -146,7 +146,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -163,7 +163,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -180,7 +180,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -197,7 +197,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -214,7 +214,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -231,7 +231,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -248,7 +248,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -265,7 +265,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -282,7 +282,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -299,7 +299,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -316,7 +316,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -333,7 +333,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -350,7 +350,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -367,7 +367,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -384,7 +384,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -401,7 +401,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -418,7 +418,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -435,7 +435,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -452,7 +452,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -469,7 +469,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -486,7 +486,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -503,7 +503,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -520,7 +520,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -537,7 +537,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -554,7 +554,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -571,7 +571,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -588,7 +588,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -605,7 +605,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -622,7 +622,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -639,7 +639,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -656,7 +656,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -673,7 +673,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -690,7 +690,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -707,7 +707,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -724,7 +724,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -741,7 +741,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -758,7 +758,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": false,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "0/0 capability-holding systemd units enforce NoNewPrivileges=yes (out of 27 total units)."
     },
     {
@@ -775,7 +775,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -792,7 +792,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -801,7 +801,7 @@
       "oracle_id": "gen_docs_abi_ffi_census",
       "oracle_trust_boundary": "compiler_ast_oracle",
       "falsifier_h0": "H0: Cross-language kernel/Rust/Python boundary lacks compile-time ABI assertions or typed FFI",
-      "sample_size": 53,
+      "sample_size": 479,
       "value": 1.0,
       "ci_low": 1.0,
       "ci_high": 1.0,
@@ -809,8 +809,8 @@
       "is_veto": false,
       "target_pass": true,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
-      "evidence_note": "15/15 ctypes modules typed/preload-only; 38 C _Static_assert ABI checks; 116 eBPF SEC(...) hooks."
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
+      "evidence_note": "15/15 ctypes modules typed/preload-only; 464 C _Static_assert ABI checks; 116 eBPF SEC(...) hooks."
     },
     {
       "id": "AM-42",
@@ -826,7 +826,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -843,7 +843,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -860,7 +860,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -877,7 +877,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -894,7 +894,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -911,7 +911,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -928,7 +928,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -945,7 +945,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -962,7 +962,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -979,7 +979,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -996,7 +996,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -1013,7 +1013,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -1030,7 +1030,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -1047,7 +1047,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -1064,7 +1064,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -1081,7 +1081,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -1098,7 +1098,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -1115,7 +1115,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -1132,7 +1132,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -1141,7 +1141,7 @@
       "oracle_id": "gen_docs_boundary_cycle_census",
       "oracle_trust_boundary": "static_ast_gate_oracle",
       "falsifier_h0": "H0: Reverse imports, import cycles, or unallowlisted research coupling erode modularity",
-      "sample_size": 173,
+      "sample_size": 175,
       "value": 1.0,
       "ci_low": 1.0,
       "ci_high": 1.0,
@@ -1149,7 +1149,7 @@
       "is_veto": true,
       "target_pass": true,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "root_cycles=0, runtime_cycles=0, unallowlisted_research_refs=0."
     },
     {
@@ -1166,7 +1166,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -1175,7 +1175,7 @@
       "oracle_id": "gen_docs_drift_census",
       "oracle_trust_boundary": "deterministic_build_oracle",
       "falsifier_h0": "H0: Architecture docs or shipping inventories drift from live code causing missing runtime files",
-      "sample_size": 173,
+      "sample_size": 175,
       "value": 0.0,
       "ci_low": 0.0,
       "ci_high": 0.0,
@@ -1183,7 +1183,7 @@
       "is_veto": false,
       "target_pass": true,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "Verified by HearthAV/tools/gen_docs.py --check (0 drift, 0 broken links)."
     },
     {
@@ -1192,7 +1192,7 @@
       "oracle_id": "gen_docs_size_ratchet_census",
       "oracle_trust_boundary": "static_ast_gate_oracle",
       "falsifier_h0": "H0: Modules exceed maintainability ceilings or grandfathered legacy functions grow",
-      "sample_size": 394,
+      "sample_size": 397,
       "value": 1.0,
       "ci_low": 1.0,
       "ci_high": 1.0,
@@ -1200,7 +1200,7 @@
       "is_veto": false,
       "target_pass": true,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "py_over=0, rs_over=0, fn_over=6 (legacy_caps=6), py_mod_doc=1.0000."
     },
     {
@@ -1217,7 +1217,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -1234,7 +1234,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -1251,7 +1251,7 @@
       "is_veto": true,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -1268,7 +1268,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -1285,7 +1285,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -1302,7 +1302,7 @@
       "is_veto": false,
       "target_pass": true,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "5 static measurements use external AST/manifest oracles; 66 runtime/HW/human metrics explicitly marked u=1.0."
     },
     {
@@ -1319,7 +1319,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     },
     {
@@ -1336,7 +1336,7 @@
       "is_veto": false,
       "target_pass": false,
       "veto_pass": true,
-      "reproducibility_hash": "a0242dea98a95f8c1f9f9e0fe381634169e6d570dc9f0e5284b1d7e010195c59",
+      "reproducibility_hash": "31af2d199a010d423cef653216706a4679719524610c10b4758f3e69d73ac584",
       "evidence_note": "NOT_MEASURED_STATICALLY: requires KVM, bare-metal hardware, isolated corpus, or human trial."
     }
   ]

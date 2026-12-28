@@ -41,6 +41,9 @@ HearthAV uses a **zero-dependency, offline Python `stdlib` generator** ([HearthA
   - `context <targets...>` — task-scoped context pack (`>= 30x` compression vs Py+Rust, `100%` direct contract coverage)
   - `thermostat` — `Churn * CogC * (1 + BlastShare)` hotspots, cap-drain counts, static-untested/orphan queues & refactor ratio
   - `rc-compile`, `hygiene` (read-only merged-branch audit), `audit`, and `backtest`
+- **Epistemic Auditing CLI ([hearthaudit.py](HearthAV/tools/hearthaudit.py), [ADR-0004](HearthAV/docs/adr/0004-hearthaudit-v1-epistemic-auditing.md)):**
+  - Zero-TCB `HearthAV/tools/audit_lab/` engine enforcing Axiom A1–A10 external-evidence locks, RFC 6962 Merkle SAV-Audit ledger, `AM-67` structural MinHash near-duplicate guard, CIRS-coupled `S0`/`S1`/`S2` probes, and sanitized `elder-report` output.
+  - Subcommands: `run`, `verify-bundle`, `meta-audit`, `ledger {append,verify,status}`, and `elder-report`. `check-source.py` enforces `run --tier S0 --json`.
 - **Consolidation Cadence (`3:1`):** Balance every three feature milestones with one consolidation cycle draining legacy caps, static-untested/orphan queues, and open divergences tracked by `thermostat` and `rc-compile`.
 - **Mandatory ADR Triggers ([ADR Index](HearthAV/docs/adr/README.md)):** Write a numbered ADR before merging any CIRS Tier 3 change, `>= 3`-subsystem change, privilege-boundary edit, new dual-language/ABI contract, or budget exception ([ADR-0002](HearthAV/docs/adr/0002-polyglot-three-regime-parity-and-tcb-freeze.md) covers three-regime parity, TCB freeze, and legacy BPF sunset).
 
