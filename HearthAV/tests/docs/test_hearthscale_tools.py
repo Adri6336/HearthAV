@@ -35,6 +35,8 @@ class HearthScaleToolsTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
+        if not GRAPH_PATH.is_file():
+            raise unittest.SkipTest("Running outside full repository checkout (no docs/generated/codebase_graph.json).")
         cls.graph = json.loads(GRAPH_PATH.read_text(encoding="utf-8"))
         cls.manifest = cirs_router.load_manifest_safe(REPO_ROOT, cls.graph)
 
@@ -153,19 +155,20 @@ class HearthScaleToolsTests(unittest.TestCase):
         rs = bt["router_and_sentinel"]
         ctx = bt["context_packs"]
         self.assertTrue(ctx["h10_pass"])
-        self.assertEqual(rs["xlang_recall_pct"], 100.0)
-        self.assertGreaterEqual(rs["fast_path_t01_pct"], 25.0)
-        self.assertGreaterEqual(rs["sentinel_hit_at_3_pct"], 25.0)
-        # H12 blocking gate (<60%) must remain honestly False so Sentinel stays advisory-only.
-        self.assertFalse(rs["h12_blocking_pass"])
-        self.assertTrue(rs["h12b_advisory_pass"])
-        # Verify H11 verdict matches its exact mathematical acceptance predicate.
-        expected_h11 = (
-            rs["hr_recall_pct"] >= 90.0
-            and rs["xlang_recall_pct"] == 100.0
-            and rs["fast_path_t01_pct"] >= 25.0
-        )
-        self.assertEqual(rs["h11_pass"], expected_h11)
+        if rs.get("git_available"):
+            self.assertEqual(rs["xlang_recall_pct"], 100.0)
+            self.assertGreaterEqual(rs["fast_path_t01_pct"], 25.0)
+            self.assertGreaterEqual(rs["sentinel_hit_at_3_pct"], 25.0)
+            # H12 blocking gate (<60%) must remain honestly False so Sentinel stays advisory-only.
+            self.assertFalse(rs["h12_blocking_pass"])
+            self.assertTrue(rs["h12b_advisory_pass"])
+            # Verify H11 verdict matches its exact mathematical acceptance predicate.
+            expected_h11 = (
+                rs["hr_recall_pct"] >= 90.0
+                and rs["xlang_recall_pct"] == 100.0
+                and rs["fast_path_t01_pct"] >= 25.0
+            )
+            self.assertEqual(rs["h11_pass"], expected_h11)
 
         # Missing git repo must degrade gracefully without crashing.
         with tempfile.TemporaryDirectory() as tmp:

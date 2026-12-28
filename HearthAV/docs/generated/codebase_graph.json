@@ -4175,7 +4175,7 @@
       "rust_long_fns_ge_300": 42,
       "rust_nontest_unwrap_tokens": 280,
       "rust_unsafe_tokens": 165,
-      "sh_total_loc": 6629
+      "sh_total_loc": 6631
     },
     "dsm": {
       "ahi_drh": 66.07,
@@ -4423,9 +4423,9 @@
       "by_privilege_tier": {
         "build-release": {
           "c_loc": 0,
-          "py_loc": 2843,
+          "py_loc": 2858,
           "rust_loc": 0,
-          "total_loc": 2843
+          "total_loc": 2858
         },
         "privileged-kernel": {
           "c_loc": 9950,
@@ -6273,16 +6273,16 @@
     "check-source": {
       "deep_nest_fns": [],
       "ffi_mode": "none",
-      "function_count": 2,
+      "function_count": 3,
       "has_typed_ffi": false,
       "high_cog_fns": [],
       "high_param_fns": [],
       "imported_by": [],
       "imports": [],
-      "loc": 154,
+      "loc": 166,
       "long_functions": [],
-      "max_cog_c": 45,
-      "max_nesting": 3,
+      "max_cog_c": 31,
+      "max_nesting": 2,
       "name": "check-source",
       "path": "HearthAV/packaging/check-source.py",
       "public_classes": 0,
@@ -6294,8 +6294,8 @@
       ],
       "summary": "Build and test the working sources without replacing signed release artifacts.",
       "tests": [],
-      "total_cc": 35,
-      "total_cog_c": 45,
+      "total_cc": 39,
+      "total_cog_c": 43,
       "uses_ctypes": false,
       "uses_subprocess": true
     },
@@ -15935,7 +15935,7 @@
       "high_param_fns": [],
       "imported_by": [],
       "imports": [],
-      "loc": 123,
+      "loc": 126,
       "long_functions": [],
       "max_cog_c": 9,
       "max_nesting": 2,
@@ -28834,6 +28834,16 @@
         {
           "kind": "runpy",
           "line": 253,
+          "target": "packaging/release-sign.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 270,
+          "target": "src/offline_rescue/recovery.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 273,
           "target": "packaging/release-sign.py"
         }
       ],

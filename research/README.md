@@ -276,6 +276,10 @@ research/
 # 1. Verify the reusable air-gapped KVM VM lab (~5 s)
 python3 HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py smoke
 
+# 1b. Launch the Session 17 (HearthScale v1) Live GTK 3 Scientific Research Viewer & audit CLI
+python3 research/hearthscale_v1/gui/research_viewer_hs1.py
+python3 HearthAV/tools/hearthscale.py audit
+
 # 2. Launch the Session 14 (HearthMesh v2) Live GTK 3 Scientific Research Viewer
 python3 research/hearthmesh_v2/gui/research_viewer_hm2.py
 

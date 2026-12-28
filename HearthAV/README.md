@@ -355,4 +355,8 @@ python3 -B -m unittest tests/audit_policy/test_security.py
 
 For a separate system core build, follow the [Unified core guide](docs/guides/UNIFIED.md#build-and-check-without-installing).
 
+### Architecture & complexity governance (`HearthScale v1`)
+
+Contributors and auditors can verify the 12-unit 4-stratum DAG, decentralized subsystem manifests, auto-derived 5-edition shipping closure (`shipping_manifest.json`), single-source C/Rust/Python ABI contracts, and TCB freeze directly from the repository root with `python3 HearthAV/tools/gen_docs.py --check`, `python3 HearthAV/tools/hearth_contracts.py --check --verify-c`, and `python3 HearthAV/tools/hearthscale.py audit` (`route`, `sentinel`, `context`, `thermostat`, `rc-compile`). See the [ADR Index](docs/adr/README.md) and the [HearthScale v1 Research Paper](../research/papers/2026-12-27_HEARTHSCALE_V1_COMPLEXITY_GOVERNANCE_PAPER.md).
+
 The package builder uses a fixed timestamp for repeatable archives. Compiler and distribution differences can change package hashes. Verify rebuilt artifacts independently. This project is distributed under GPL version 2. The source and license are in this folder. ClamAV comes from the operating system.
