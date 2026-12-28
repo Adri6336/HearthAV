@@ -1,0 +1,1024 @@
+[
+  {
+    "num": 1,
+    "key": "cozzi2018linux",
+    "domain": "Linux Malware & Binary Analysis",
+    "text": "Cozzi, E., Graziano, M., Fratantonio, Y., & Balzarotti, D. (2018). Understanding Linux Malware. IEEE Symposium on Security and Privacy (IEEE S&P 2018), pp. 161-175. DOI: 10.1109/SP.2018.00054.",
+    "modules": "hearthprobe_binary_elf.py, hearthprobe_binary_cpu.py, mem_inspector.py, proc_inspect.py, rescue_pipeline.py"
+  },
+  {
+    "num": 2,
+    "key": "hsu2024fileless",
+    "domain": "Linux Malware & Binary Analysis",
+    "text": "Hsu, F.-H., et al. (2024). Enhancing Linux System Security: A Kernel-Based Approach to Fileless Malware Detection and Mitigation. Electronics, 13(17), 3569.",
+    "modules": "mem_inspector.py, proc_inspect.py, gate.bpf.c"
+  },
+  {
+    "num": 3,
+    "key": "jary2024so",
+    "domain": "Linux Malware & Binary Analysis",
+    "text": "Jary, D. (2024). SO That Looks Suspicious: Leveraging Process Memory and Kernel/Usermode Probes to Detect Shared Object Injection at Scale on Linux. Virus Bulletin Conference (VB2024).",
+    "modules": "mem_inspector.py, mem_inspector_rules.py, proc_inspect.py"
+  },
+  {
+    "num": 4,
+    "key": "armo2025curing",
+    "domain": "Linux Malware & Binary Analysis",
+    "text": "ARMO Security Research (2025). Curing: Proof-of-Concept Linux Rootkit Using io_uring to Bypass Syscall-Based eBPF Monitors. Technical Security Disclosure (2025); paired with Linux Kernel io_uring(7) & MFD_NOEXEC_SEAL Documentation (kernel.org).",
+    "modules": "proc_inspect_rules.py, sensor.bpf.c, 90-hearthav-quiet-shield.conf"
+  },
+  {
+    "num": 5,
+    "key": "mantovani2020lowentropy",
+    "domain": "Static Inspection & Information Theory",
+    "text": "Mantovani, A., Aonzo, S., Ugarte-Pedrero, X., Merlo, A., & Balzarotti, D. (2020). Prevalence and Impact of Low-Entropy Packing Schemes in the Malware Ecosystem. Proc. NDSS 2020.",
+    "modules": "hearthprobe_deep_rules.py, hearth-probe/src/deep/"
+  },
+  {
+    "num": 6,
+    "key": "aghakhani2020packin",
+    "domain": "Static Inspection & Information Theory",
+    "text": "Aghakhani, H., Gritti, F., Mecca, F., Lindorfer, M., Ortolani, S., Balzarotti, D., Vigna, G., & Kruegel, C. (2020). When Malware is Packin' Heat: Limits of Machine Learning Classifiers Based on Static Analysis Features. Proc. NDSS 2020.",
+    "modules": "hearthprobe_deep_rules.py, hearthprobe_deep.py"
+  },
+  {
+    "num": 7,
+    "key": "shannon1948math",
+    "domain": "Static Inspection & Information Theory",
+    "text": "Shannon, C. E. (1948). A Mathematical Theory of Communication. Bell System Technical Journal, 27(3-4), 379-423, 623-656.",
+    "modules": "hearthprobe_binary_cpu.py, hearthprobe_deep_rules.py, hearthprobe_ml.py"
+  },
+  {
+    "num": 8,
+    "key": "renyi1961entropy",
+    "domain": "Static Inspection & Information Theory",
+    "text": "R\u00e9nyi, A. (1961). On Measures of Entropy and Information. Proc. Fourth Berkeley Symp. Math. Stat. Prob., Vol. 1, pp. 547-561.",
+    "modules": "hearthprobe_deep_rules.py"
+  },
+  {
+    "num": 9,
+    "key": "sorokin2011structural",
+    "domain": "Static Inspection & Information Theory",
+    "text": "Sorokin, I. (2011). Comparing Files Using Structural Entropy. Journal in Computer Virology, 7(4), 259-265.",
+    "modules": "hearthprobe_deep_stream.py"
+  },
+  {
+    "num": 10,
+    "key": "baysa2013structural",
+    "domain": "Static Inspection & Information Theory",
+    "text": "Baysa, D., Low, R. M., & Stamp, M. (2013). Structural Entropy and Metamorphic Malware. Journal of Computer Virology and Hacking Techniques, 9(4), 179-192.",
+    "modules": "hearthprobe_deep_stream.py"
+  },
+  {
+    "num": 11,
+    "key": "lyda2007entropy",
+    "domain": "Static Inspection & Information Theory",
+    "text": "Lyda, R., & Hamrock, J. (2007). Using Entropy Analysis to Find Encrypted and Packed Malware. IEEE Security & Privacy, 5(2), 40-45.",
+    "modules": "hearthprobe_binary_cpu.py, hearthprobe_deep_stream.py"
+  },
+  {
+    "num": 12,
+    "key": "cilibrasi2005ncd",
+    "domain": "Static Inspection & Information Theory",
+    "text": "Cilibrasi, R., & Vit\u00e1nyi, P. M. B. (2005). Clustering by Compression. IEEE Trans. Information Theory, 51(4), 1523-1545.",
+    "modules": "hearthprobe_deep_rules.py"
+  },
+  {
+    "num": 13,
+    "key": "miller1955bias",
+    "domain": "Static Inspection & Information Theory",
+    "text": "Miller, G. A. (1955). Note on the Bias of Information Estimates. Information Theory in Psychology, pp. 95-100.",
+    "modules": "hearthprobe_deep_rules.py"
+  },
+  {
+    "num": 14,
+    "key": "paninski2003entropy",
+    "domain": "Static Inspection & Information Theory",
+    "text": "Paninski, L. (2003). Estimation of Entropy and Mutual Information. Neural Computation, 15(6), 1191-1253.",
+    "modules": "hearthprobe_deep_rules.py"
+  },
+  {
+    "num": 15,
+    "key": "friedman1922ioc",
+    "domain": "Static Inspection & Information Theory",
+    "text": "Friedman, W. F. (1922). The Index of Coincidence and Its Applications in Cryptography. Riverbank Publications No. 22.",
+    "modules": "hearthprobe_deep_rules.py, hearth-probe/src/stage1.rs"
+  },
+  {
+    "num": 16,
+    "key": "lin1991jsd",
+    "domain": "Static Inspection & Information Theory",
+    "text": "Lin, J. (1991). Divergence Measures Based on the Shannon Entropy. IEEE Trans. Information Theory, 37(1), 145-151.",
+    "modules": "hearthprobe_deep_rules.py"
+  },
+  {
+    "num": 17,
+    "key": "killick2012pelt",
+    "domain": "Streaming, Change-Point & Sketches",
+    "text": "Killick, R., Fearnhead, P., & Eckley, I. A. (2012). Optimal Detection of Changepoints with a Linear Computational Cost. JASA, 107(500), 1590-1598.",
+    "modules": "hearthprobe_deep_stream.py"
+  },
+  {
+    "num": 18,
+    "key": "truong2020cpd",
+    "domain": "Streaming, Change-Point & Sketches",
+    "text": "Truong, C., Oudre, L., & Vayatis, N. (2020). Selective Review of Offline Change Point Detection Methods. Signal Processing, 167, 107299.",
+    "modules": "hearthprobe_deep_stream.py"
+  },
+  {
+    "num": 19,
+    "key": "page1954cusum",
+    "domain": "Streaming, Change-Point & Sketches",
+    "text": "Page, E. S. (1954). Continuous Inspection Schemes. Biometrika, 41(1-2), 100-115.",
+    "modules": "hearthprobe_deep_stream.py, hearth-wall"
+  },
+  {
+    "num": 20,
+    "key": "cormode2005cms",
+    "domain": "Streaming, Change-Point & Sketches",
+    "text": "Cormode, G., & Muthukrishnan, S. (2005). An Improved Data Stream Summary: The Count-Min Sketch. J. Algorithms, 55(1), 58-75.",
+    "modules": "hearthprobe_deep_stream.py, hearth-wall/src/inbound/"
+  },
+  {
+    "num": 21,
+    "key": "metwally2005spacesaving",
+    "domain": "Streaming, Change-Point & Sketches",
+    "text": "A. Metwally, D. Agrawal, and A. El Abbadi, \"Efficient Computation of Frequent and Top-k Elements in Data Streams (Space-Saving),\" ICDT, 2005.",
+    "modules": "hearth-wall/src/flood.rs"
+  },
+  {
+    "num": 22,
+    "key": "aho1975ac",
+    "domain": "Streaming, Change-Point & Sketches",
+    "text": "Aho, A. V., & Corasick, M. J. (1975). Efficient String Matching: An Aid to Bibliographic Search. CACM, 18(6), 333-340.",
+    "modules": "hearthprobe_deep_stream.py, hearth-probe/src/stage1.rs"
+  },
+  {
+    "num": 23,
+    "key": "cochran1977sampling",
+    "domain": "Streaming, Change-Point & Sketches",
+    "text": "Cochran, W. G. (1977). Sampling Techniques (3rd ed.). Wiley.",
+    "modules": "hearthprobe_deep_stream.py"
+  },
+  {
+    "num": 24,
+    "key": "flajolet2007hll",
+    "domain": "Streaming, Change-Point & Sketches",
+    "text": "P. Flajolet, E. Fusy, O. Gandouet, and F. Meunier, \"HyperLogLog: The Analysis of a Near-Optimal Cardinality Estimation Algorithm,\" AOFA, 2007.",
+    "modules": "hearth-wall/src/inbound/"
+  },
+  {
+    "num": 25,
+    "key": "cohen2003decay",
+    "domain": "Streaming, Change-Point & Sketches",
+    "text": "E. Cohen and M. J. Strauss, \"Maintaining Time-Decaying Stream Aggregates,\" ACM PODS, 2003.",
+    "modules": "hearth-wall/src/inbound/, hearth-fusion/src/mesh/"
+  },
+  {
+    "num": 26,
+    "key": "jana2012chameleon",
+    "domain": "LangSec, Parsers & ML Supply Chain",
+    "text": "Jana, S., & Shmatikov, V. (2012). Abusing File Processing in Malware Detectors for Fun and Profit. IEEE S&P 2012, pp. 80-94.",
+    "modules": "hearthprobe_polyglot.py, hearthprobe_deep_rules.py"
+  },
+  {
+    "num": 27,
+    "key": "sassaman2013langsec",
+    "domain": "LangSec, Parsers & ML Supply Chain",
+    "text": "Sassaman, L., Patterson, M. L., Bratus, S., & Locasto, M. E. (2013). Security Applications of Formal Language Theory. IEEE Systems Journal, 7(3), 489-500.",
+    "modules": "hearthprobe_archive_formats.py, hearthshell_parser.py, hearth-rawfs"
+  },
+  {
+    "num": 28,
+    "key": "fratantonio2025magika",
+    "domain": "LangSec, Parsers & ML Supply Chain",
+    "text": "Fratantonio, Y., Invernizzi, L., Bursztein, E., & Albertini, A. (2024/2025). Magika: AI-Powered Content-Type Detection. arXiv:2409.13768 / IEEE/ACM ICSE 2025.",
+    "modules": "hearthprobe_deep_rules.py"
+  },
+  {
+    "num": 29,
+    "key": "kellass2025pickleball",
+    "domain": "LangSec, Parsers & ML Supply Chain",
+    "text": "Kellass, A. D., Christou, N., Jiang, W., Li, P., Simon, L., David, Y., Kemerlis, V. P., Davis, J. C., & Yang, J. (2025). PickleBall: Secure Deserialization of Pickle-based Machine Learning Models. ACM CCS 2025 (arXiv:2508.15987).",
+    "modules": "hearthprobe_deep_rules.py, hearth-probe/src/deep/"
+  },
+  {
+    "num": 30,
+    "key": "trailofbits2024fickling",
+    "domain": "LangSec, Parsers & ML Supply Chain",
+    "text": "Trail of Bits (2023-2025). Fickling: A Python Pickling Decompiler and Static Analyzer & Sleepy Pickle (mid-2024).",
+    "modules": "hearthprobe_deep_rules.py"
+  },
+  {
+    "num": 31,
+    "key": "incer2018monotone",
+    "domain": "LangSec, Parsers & ML Supply Chain",
+    "text": "Incer, I., Theodorides, M., Afroz, S., & Wagner, D. (2018). Adversarially Robust Malware Detection Using Monotonic Classification. ACM IWSPA 2018, pp. 54-61.",
+    "modules": "hearthprobe_deep_rules.py, hearth_immune_ml.py"
+  },
+  {
+    "num": 32,
+    "key": "boucher2023trojansource",
+    "domain": "LangSec, Parsers & ML Supply Chain",
+    "text": "Boucher, N., & Anderson, R. (2023). Trojan Source: Invisible Vulnerabilities. 32nd USENIX Security Symposium, pp. 6507-6524.",
+    "modules": "hs_lex_core.c, installer_tui_term.py, offline_report.py"
+  },
+  {
+    "num": 33,
+    "key": "garfinkel2007carving",
+    "domain": "LangSec, Parsers & ML Supply Chain",
+    "text": "Garfinkel, S. L. (2007). Carving Contiguous and Fragmented Files with Fast Object Validation. Digital Investigation, 4(S), S2-S12 (DFRWS 2007).",
+    "modules": "hearthprobe_polyglot.py, hearthprobe_deep_stream.py, hearth-rawfs"
+  },
+  {
+    "num": 34,
+    "key": "josang2016subjective",
+    "domain": "Anytime-Valid Statistics & Subjective Logic",
+    "text": "J\u00f8sang, A. (2016). Subjective Logic: A Formalism for Reasoning Under Uncertainty. Springer.",
+    "modules": "hearthprobe_deep_rules.py, hearth-fusion/src/mesh/voi.rs"
+  },
+  {
+    "num": 35,
+    "key": "josang2018uncertainty",
+    "domain": "Anytime-Valid Statistics & Subjective Logic",
+    "text": "J\u00f8sang, A., Cho, J.-H., & Chen, F. (2018). Uncertainty Characteristics of Subjective Opinions. IEEE FUSION 2018, pp. 1998-2005.",
+    "modules": "hearthprobe_deep_rules.py, hearth_mesh_rules.py"
+  },
+  {
+    "num": 36,
+    "key": "vovk2021evalues",
+    "domain": "Anytime-Valid Statistics & Subjective Logic",
+    "text": "Vovk, V., & Wang, R. (2021). E-values: Calibration, combination and applications. Annals of Statistics, 49(3):1736-1754.",
+    "modules": "hearth-fusion/src/mesh/efuse.rs, hearth_mesh_rules.py, hearth-wall"
+  },
+  {
+    "num": 37,
+    "key": "wang2022fdr",
+    "domain": "Anytime-Valid Statistics & Subjective Logic",
+    "text": "Wang, R., & Ramdas, A. (2022). False discovery rate control with e-values. JRSS-B, 84(3):822-852.",
+    "modules": "hearth-fusion/src/mesh/efuse.rs"
+  },
+  {
+    "num": 38,
+    "key": "ramdas2023savi",
+    "domain": "Anytime-Valid Statistics & Subjective Logic",
+    "text": "Ramdas, A., Gr\u00fcnwald, P., Vovk, V., & Shafer, G. (2023). Game-Theoretic Statistics and Safe Anytime-Valid Inference. Statistical Science, 38(4):576-601.",
+    "modules": "hearth-fusion/src/mesh/efuse.rs, hearth-wall, hearth_immune_ml.py"
+  },
+  {
+    "num": 39,
+    "key": "shin2024edetectors",
+    "domain": "Anytime-Valid Statistics & Subjective Logic",
+    "text": "Shin, J., Ramdas, A., & Rinaldo, A. (2024). E-detectors: A Nonparametric Framework for Sequential Change Detection. NEJSDS (arXiv:2203.03532).",
+    "modules": "hearthprobe_deep_stream.py, hearth-fusion/src/mesh/efuse.rs"
+  },
+  {
+    "num": 40,
+    "key": "waudbysmith2024betting",
+    "domain": "Anytime-Valid Statistics & Subjective Logic",
+    "text": "Waudby-Smith, I., & Ramdas, A. (2024). Estimating means of bounded random variables by betting. JRSS-B, 86(1):1-45.",
+    "modules": "hearth-fusion/src/mesh/efuse.rs"
+  },
+  {
+    "num": 41,
+    "key": "angelopoulos2024crc",
+    "domain": "Anytime-Valid Statistics & Subjective Logic",
+    "text": "Angelopoulos, A. N., Bates, S., Fisch, A., Lei, L., & Schuster, T. (2024). Conformal Risk Control. ICLR 2024.",
+    "modules": "hearth-fusion/src/mesh/efuse.rs, hearthprobe_deep_rules.py"
+  },
+  {
+    "num": 42,
+    "key": "shafer2021betting",
+    "domain": "Anytime-Valid Statistics & Subjective Logic",
+    "text": "Shafer, G. (2021). Testing by betting. JRSS-A, 184(2):407-431.",
+    "modules": "hearth-fusion/src/mesh/efuse.rs"
+  },
+  {
+    "num": 43,
+    "key": "grunwald2024safe",
+    "domain": "Anytime-Valid Statistics & Subjective Logic",
+    "text": "Grunwald, P., de Heide, R., & Koolen, W. (2024). Safe Testing. Journal of the Royal Statistical Society Series B, 86(5):1091-1128.",
+    "modules": "hearth-fusion/src/mesh/efuse.rs, hearth-wall"
+  },
+  {
+    "num": 44,
+    "key": "good1953turing",
+    "domain": "Anytime-Valid Statistics & Subjective Logic",
+    "text": "Good, I. J. (1953). The Population Frequencies of Species and the Estimation of Population Parameters. Biometrika, 40(3/4), 237-264.",
+    "modules": "proc_inspect_vocab.py"
+  },
+  {
+    "num": 45,
+    "key": "chao2012coverage",
+    "domain": "Anytime-Valid Statistics & Subjective Logic",
+    "text": "Chao, A., & Jost, L. (2012). Coverage-Based Rarefaction and Extrapolation: Standardizing Samples by Completeness Rather Than Size. Ecology, 93(12), 2533-2547.",
+    "modules": "proc_inspect_vocab.py"
+  },
+  {
+    "num": 46,
+    "key": "clopper1934binomial",
+    "domain": "Anytime-Valid Statistics & Subjective Logic",
+    "text": "Clopper, C. J., & Pearson, E. S. (1934). The Use of Confidence or Fiducial Limits Illustrated in the Case of the Binomial. Biometrika, 26(4), 404-413.",
+    "modules": "proc_inspect_rules.py, benchmark reports"
+  },
+  {
+    "num": 47,
+    "key": "hasani2021ltc",
+    "domain": "Continuous-Time Neural & Monotone Models",
+    "text": "Hasani, R., Lechner, M., Amini, A., Rus, D., & Grosu, R. (2021). Liquid Time-Constant Networks. AAAI 2021 (arXiv:2006.04439).",
+    "modules": "hearth_immune_ml.py (ablated M2 baseline)"
+  },
+  {
+    "num": 48,
+    "key": "hasani2022cfc",
+    "domain": "Continuous-Time Neural & Monotone Models",
+    "text": "Hasani, R., Lechner, M., Amini, A., Liebenwein, L., Ray, A., Tschaikowski, M., Teschl, G., & Rus, D. (2022). Closed-Form Continuous-Time Neural Networks. Nature Machine Intelligence, 4(11), 992-1003.",
+    "modules": "hearth_immune_ml.py"
+  },
+  {
+    "num": 49,
+    "key": "lechner2020ncp",
+    "domain": "Continuous-Time Neural & Monotone Models",
+    "text": "Lechner, M., Hasani, R., Amini, A., Henzinger, T. A., Rus, D., & Grosu, R. (2020). Neural Circuit Policies Enabling Auditable Autonomy. Nature Machine Intelligence, 2(10), 642-652.",
+    "modules": "hearth_immune_ml.py"
+  },
+  {
+    "num": 50,
+    "key": "neil2017delta",
+    "domain": "Continuous-Time Neural & Monotone Models",
+    "text": "Neil, D., Lee, J. H., Delbruck, T., & Liu, S.-C. (2017). Delta Networks for Optimized Recurrent Network Computation. ICML 2017, pp. 2584-2593.",
+    "modules": "hearth_immune_ml.py, mem_inspector.py"
+  },
+  {
+    "num": 51,
+    "key": "you2017lattice",
+    "domain": "Continuous-Time Neural & Monotone Models",
+    "text": "You, S., Ding, D., Canini, K., Pfeifer, J., & Gupta, M. (2017). Deep Lattice Networks and Partial Monotonic Functions. NeurIPS 2017.",
+    "modules": "hearth_immune_ml.py"
+  },
+  {
+    "num": 52,
+    "key": "feng2024mingru",
+    "domain": "Continuous-Time Neural & Monotone Models",
+    "text": "Feng, L., Tung, F., Ahmed, M. O., Bengio, Y., & Hajimirsadeghi, H. (2024). Were RNNs All We Needed? (minGRU). arXiv:2410.01201.",
+    "modules": "hearth_immune_ml.py (ablated M3/M4 baselines)"
+  },
+  {
+    "num": 53,
+    "key": "block2017heap",
+    "domain": "Live Memory Forensics & PTEs",
+    "text": "Block, F., & Dewald, A. (2017). Linux Memory Forensics: Dissecting the User Space Process Heap. Digital Investigation, 22(S), S66-S75 (DFRWS USA 2017).",
+    "modules": "mem_inspector.py, mem_inspector_rules.py"
+  },
+  {
+    "num": 54,
+    "key": "block2019pte",
+    "domain": "Live Memory Forensics & PTEs",
+    "text": "Block, F., & Dewald, A. (2019). Windows Memory Forensics: Detecting (Un)Intentionally Hidden Injected Code by Examining Page Table Entries. Digital Investigation, 29(S), S3-S12 (DFRWS USA 2019 Best Paper). DOI: 10.1016/j.diin.2019.04.008.",
+    "modules": "mem_inspector.py, proc_inspect.py"
+  },
+  {
+    "num": 55,
+    "key": "palutke2020hiding",
+    "domain": "Live Memory Forensics & PTEs",
+    "text": "Palutke, R., Block, F., Reichenberger, P., & Stripeika, D. (2020). Hiding Process Memory via Anti-Forensic Techniques. FSI: Digital Investigation, 33(S), 301012 (DFRWS USA 2020).",
+    "modules": "mem_inspector.py, mem_inspector_rules.py"
+  },
+  {
+    "num": 56,
+    "key": "pagani2019whiteboard",
+    "domain": "Live Memory Forensics & PTEs",
+    "text": "Pagani, F., & Balzarotti, D. (2019). Back to the Whiteboard: A Principled Approach for the Assessment and Design of Memory Forensic Techniques. USENIX Security 2019, pp. 1751-1768.",
+    "modules": "mem_inspector.py, proc_inspect.py"
+  },
+  {
+    "num": 57,
+    "key": "pagani2019temporal",
+    "domain": "Live Memory Forensics & PTEs",
+    "text": "Pagani, F., Fedorov, O., & Balzarotti, D. (2019). Introducing the Temporal Dimension to Memory Forensics. ACM TOPS, 22(2), Article 9.",
+    "modules": "mem_inspector.py, proc_inspect.py"
+  },
+  {
+    "num": 58,
+    "key": "milajerdi2019holmes",
+    "domain": "Provenance Graphs, Orchestration & AI Agents",
+    "text": "Milajerdi, S. M., et al. (2019). HOLMES: Real-time APT Detection through Correlation of Suspicious Information Flows. IEEE S&P 2019.",
+    "modules": "hearth-fusion/src/rules.rs, hearth-fusion/src/mesh/"
+  },
+  {
+    "num": 59,
+    "key": "hassan2019nodoze",
+    "domain": "Provenance Graphs, Orchestration & AI Agents",
+    "text": "Hassan, W. U., et al. (2019). NoDoze: Combatting Threat Alert Fatigue with Automated Provenance Triage. NDSS 2019.",
+    "modules": "hearth-fusion/src/mesh/, proc_inspect.py"
+  },
+  {
+    "num": 60,
+    "key": "hassan2020rapsheet",
+    "domain": "Provenance Graphs, Orchestration & AI Agents",
+    "text": "Hassan, W. U., Bates, A., & Marino, D. (2020). RapSheet: Tactical Provenance Analysis for EDR Systems. IEEE S&P 2020.",
+    "modules": "hearth-fusion/src/mesh/"
+  },
+  {
+    "num": 61,
+    "key": "han2020unicorn",
+    "domain": "Provenance Graphs, Orchestration & AI Agents",
+    "text": "Han, X., et al. (2020). UNICORN: Runtime Provenance-Based Detector for APTs. NDSS 2020.",
+    "modules": "hearth-fusion/src/mesh/"
+  },
+  {
+    "num": 62,
+    "key": "goyal2023mimicry",
+    "domain": "Provenance Graphs, Orchestration & AI Agents",
+    "text": "Goyal, A., Han, X., Wang, G., & Bates, A. (2023). Sometimes, You Aren't What You Do: Mimicry Attacks against Provenance Graph HIDS. NDSS 2023.",
+    "modules": "hearth-fusion/src/mesh/cluster.rs"
+  },
+  {
+    "num": 63,
+    "key": "li2024nodlink",
+    "domain": "Provenance Graphs, Orchestration & AI Agents",
+    "text": "Li, S., et al. (2024). NODLINK: An Online System for Fine-Grained APT Attack Detection and Investigation. NDSS 2024.",
+    "modules": "hearth-fusion/src/mesh/mod.rs, proc_inspect.py"
+  },
+  {
+    "num": 64,
+    "key": "cheng2024kairos",
+    "domain": "Provenance Graphs, Orchestration & AI Agents",
+    "text": "Cheng, Z., et al. (2024). KAIROS: Practical Intrusion Detection and Investigation using Whole-system Provenance. IEEE S&P 2024.",
+    "modules": "hearth-fusion/src/mesh/, proc_inspect.py"
+  },
+  {
+    "num": 65,
+    "key": "bates2015lpm",
+    "domain": "Provenance Graphs, Orchestration & AI Agents",
+    "text": "Bates, A., Tian, D. J., Butler, K. R. B., & Moyer, T. (2015). Trustworthy Whole-System Provenance for the Linux Kernel. USENIX Security 2015, pp. 319-334.",
+    "modules": "sensor.bpf.c, hearth-fusion"
+  },
+  {
+    "num": 66,
+    "key": "pasquier2017camflow",
+    "domain": "Provenance Graphs, Orchestration & AI Agents",
+    "text": "Pasquier, T., Han, X., Goldstein, M., Moyer, T., Eyers, D., Seltzer, M., & Bacon, J. (2017). Practical Whole-System Provenance Capture (CamFlow). ACM CCS 2017, pp. 405-419.",
+    "modules": "sensor.bpf.c, hearth-fusion"
+  },
+  {
+    "num": 67,
+    "key": "jia2024magic",
+    "domain": "Provenance Graphs, Orchestration & AI Agents",
+    "text": "Jia, Z., Xiong, Y., Nan, Y., Zhang, Y., Zhao, J., & Wen, M. (2024). MAGIC: Detecting Advanced Persistent Threats via Masked Graph Representation Learning. USENIX Security 2024.",
+    "modules": "proc_inspect_rules.py"
+  },
+  {
+    "num": 68,
+    "key": "rehman2024flash",
+    "domain": "Provenance Graphs, Orchestration & AI Agents",
+    "text": "Rehman, M. U., Ahmadi, H., & Hassan, W. U. (2024). FLASH: A Comprehensive Approach to Intrusion Detection via Provenance Graph Representation Learning. IEEE Symposium on Security and Privacy (IEEE S&P 2024).",
+    "modules": "proc_inspect.py"
+  },
+  {
+    "num": 69,
+    "key": "hardy1988deputy",
+    "domain": "Provenance Graphs, Orchestration & AI Agents",
+    "text": "Hardy, N. (1988). The Confused Deputy. ACM SIGOPS OSR, 22(4):36-38.",
+    "modules": "hearth-fusion/src/mesh/mod.rs, authority_gate.py"
+  },
+  {
+    "num": 70,
+    "key": "greshake2023ipi",
+    "domain": "Provenance Graphs, Orchestration & AI Agents",
+    "text": "Greshake, K., et al. (2023). Compromising Real-World LLM-Integrated Applications with Indirect Prompt Injection. ACM AISec 2023.",
+    "modules": "audit_mcp.py, authority_gate.py, hearth-fusion/src/mesh/"
+  },
+  {
+    "num": 71,
+    "key": "debenedetti2025camel",
+    "domain": "Provenance Graphs, Orchestration & AI Agents",
+    "text": "Debenedetti, E., et al. (2025). CaMeL: Defeating Prompt Injections by Design. IEEE SaTML 2025 (arXiv:2503.18813).",
+    "modules": "hearth-contain, authority_gate.py, hearth-fusion/src/mesh/"
+  },
+  {
+    "num": 72,
+    "key": "deng2024pentestgpt",
+    "domain": "Provenance Graphs, Orchestration & AI Agents",
+    "text": "Deng, G., et al. (2024). PentestGPT: Evaluating and Harnessing Large Language Models for Automated Penetration Testing. USENIX Security 2024.",
+    "modules": "hearth-wall, hearth-fusion/src/mesh/, setup_selfprotect.py"
+  },
+  {
+    "num": 73,
+    "key": "fang2024llmagents",
+    "domain": "Provenance Graphs, Orchestration & AI Agents",
+    "text": "Fang, R., et al. (2024). LLM Agents Can Autonomously Exploit One-day Vulnerabilities. arXiv:2404.08144.",
+    "modules": "hearth-wall, hearth-fusion/src/mesh/"
+  },
+  {
+    "num": 74,
+    "key": "jung2004trw",
+    "domain": "Network Defense, Deception & Encrypted C2",
+    "text": "J. Jung, V. Paxson, A. W. Berger, and H. Balakrishnan, \"Fast Portscan Detection Using Sequential Hypothesis Testing,\" IEEE Symposium on Security and Privacy (S&P), 2004.",
+    "modules": "hearth-wall/src/inbound/"
+  },
+  {
+    "num": 75,
+    "key": "staniford2002spice",
+    "domain": "Network Defense, Deception & Encrypted C2",
+    "text": "S. Staniford, J. A. Hoagland, and J. M. McAlerney, \"Practical Automated Detection of Stealthy Portscans\" (SPICE), Journal of Computer Security, vol. 10, no. 1-2, 2002 (orig. ACM CCS IDS Workshop 2000).",
+    "modules": "hearth-wall/src/inbound/"
+  },
+  {
+    "num": 76,
+    "key": "smart2000fp",
+    "domain": "Network Defense, Deception & Encrypted C2",
+    "text": "M. Smart, G. R. Malan, and F. Jahanian, \"Defeating TCP/IP Stack Fingerprinting,\" USENIX Security Symposium, 2000.",
+    "modules": "wall_xdp.bpf.c, hearth-wall/src/inbound/"
+  },
+  {
+    "num": 77,
+    "key": "provos2004honeyd",
+    "domain": "Network Defense, Deception & Encrypted C2",
+    "text": "N. Provos, \"A Virtual Honeypot Framework\" (Honeyd), USENIX Security Symposium, 2004.",
+    "modules": "wall_xdp.bpf.c, deception.py"
+  },
+  {
+    "num": 78,
+    "key": "pawlick2019deception",
+    "domain": "Network Defense, Deception & Encrypted C2",
+    "text": "Pawlick, J., Colbert, E., & Zhu, Q. (2019). A Game-Theoretic Taxonomy and Survey of Defensive Deception for Cybersecurity and Privacy. ACM CSUR, 52(4):1-28.",
+    "modules": "deception_decoys.py, wall_xdp.bpf.c, hearth-fusion/src/mesh/efuse.rs"
+  },
+  {
+    "num": 79,
+    "key": "aumasson2012siphash",
+    "domain": "Network Defense, Deception & Encrypted C2",
+    "text": "J.-P. Aumasson and D. J. Bernstein, \"SipHash: A Fast Short-Input PRF,\" INDOCRYPT, LNCS 7668, pp. 489-508, 2012.",
+    "modules": "wall_xdp.bpf.c, hearth-wall/src/inbound/"
+  },
+  {
+    "num": 80,
+    "key": "hoiland2018xdp",
+    "domain": "Network Defense, Deception & Encrypted C2",
+    "text": "T. H\u00f8iland-J\u00f8rgensen, J. D. Brouer, D. Borkmann, J. Fastabend, T. Herbert, D. Ahern, and D. Miller, \"The eXpress Data Path: Fast Programmable Packet Processing in the Operating System Kernel,\" ACM CoNEXT, 2018.",
+    "modules": "wall_xdp.bpf.c, hearth-bpf/src/live/wall.rs"
+  },
+  {
+    "num": 81,
+    "key": "handley2001nids",
+    "domain": "Network Defense, Deception & Encrypted C2",
+    "text": "M. Handley, V. Paxson, and C. Kreibich, \"Network Intrusion Detection: Evasion, Traffic Normalization, and End-to-End Protocol Semantics,\" USENIX Security Symposium, 2001 (building on T. Ptacek & T. Newsham, Secure Networks TR, 1998).",
+    "modules": "wall_xdp.bpf.c, wall_packets.bpf.c"
+  },
+  {
+    "num": 82,
+    "key": "anderson2017tls",
+    "domain": "Network Defense, Deception & Encrypted C2",
+    "text": "B. Anderson and D. McGrew, \"Identifying Encrypted Malware Traffic with Contextual Flow Data\" & \"Deciphering Malware's Use of TLS (without Decryption),\" ACM AISec / CCS, 2016-2017.",
+    "modules": "hearth-wall/src/protocol/"
+  },
+  {
+    "num": 83,
+    "key": "weiss2024prompt",
+    "domain": "Network Defense, Deception & Encrypted C2",
+    "text": "Weiss, R., Ayzenshteyn, D., Amit, G., & Mirsky, Y. (2024). What Was Your Prompt? A Remote Keylogging Attack on AI Assistants. USENIX Security '24 / arXiv:2403.09751.",
+    "modules": "hearth-wall (agentic C2 FSM)"
+  },
+  {
+    "num": 84,
+    "key": "mcdonald2025whisper",
+    "domain": "Network Defense, Deception & Encrypted C2",
+    "text": "McDonald, G., & Bar Or, J. (2025). Whisper Leak: A Side-Channel Attack on Large Language Models. Microsoft Defender Security Research / arXiv:2511.03675.",
+    "modules": "hearth-wall (agentic C2 FSM)"
+  },
+  {
+    "num": 85,
+    "key": "zhang2000stepping",
+    "domain": "Network Defense, Deception & Encrypted C2",
+    "text": "Zhang, Y., & Paxson, V. (2000). Detecting Stepping Stones. USENIX Security '00, pp. 171-184; Paxson, V., & Floyd, S. (1995). Wide-Area Traffic: The Failure of Poisson Modeling. IEEE/ACM ToN, 3(3), pp. 226-244.",
+    "modules": "hearth-wall/src/behavior/"
+  },
+  {
+    "num": 86,
+    "key": "juels2013honeywords",
+    "domain": "Network Defense, Deception & Encrypted C2",
+    "text": "A. Juels and R. L. Rivest, \"Honeywords: Making Password-Cracking Detectable,\" ACM CCS, 2013.",
+    "modules": "deception_decoys.py"
+  },
+  {
+    "num": 87,
+    "key": "singh2020krsi",
+    "domain": "Kernel Confinement, Supply Chain & Authority",
+    "text": "Singh, K. P. (2020). KRSI: Kernel Runtime Security Instrumentation (BPF_PROG_TYPE_LSM). Linux Security Summit / Linux Kernel 5.7+.",
+    "modules": "gate.bpf.c, self.bpf.c, net_lsm.bpf.c, wall_identity.bpf.c"
+  },
+  {
+    "num": 88,
+    "key": "salaun2021landlock",
+    "domain": "Kernel Confinement, Supply Chain & Authority",
+    "text": "Sala\u00fcn, M. (2021). Landlock LSM: Unprivileged Access Control. Linux Kernel 5.13+ (Documentation/userspace-api/landlock.rst).",
+    "modules": "hs_confinement.c, hearth-scan-worker, hearth-contain, hearth-dns"
+  },
+  {
+    "num": 89,
+    "key": "saltzer1975protection",
+    "domain": "Kernel Confinement, Supply Chain & Authority",
+    "text": "Saltzer, J. H., & Schroeder, M. D. (1975). The Protection of Information in Computer Systems. Proc. IEEE, 63(9), pp. 1278-1308.",
+    "modules": "systemd units, hearth-ipc, authority_gate.py"
+  },
+  {
+    "num": 90,
+    "key": "pillai2014crash",
+    "domain": "Kernel Confinement, Supply Chain & Authority",
+    "text": "Pillai, T. S., Chidambaram, V., Alagappan, R., Al-Kiswany, S., Arpaci-Dusseau, A. C., & Arpaci-Dusseau, R. H. (2014). All File Systems Are Not Created Equal: On the Complexity of Crafting Crash-Consistent Applications. 11th USENIX OSDI 2014, pp. 433-448.",
+    "modules": "setup_selfprotect.py, vault.py, ledger.py, hearth-ledger"
+  },
+  {
+    "num": 91,
+    "key": "wei2005tocttou",
+    "domain": "Kernel Confinement, Supply Chain & Authority",
+    "text": "Wei, J., & Pu, C. (2005). TOCTTOU Vulnerabilities in UNIX-Style File Systems: An Anatomical Study. 4th USENIX FAST 2005, pp. 155-167.",
+    "modules": "vault.py, hi_core.c, hearth_immune_persist.py"
+  },
+  {
+    "num": 92,
+    "key": "samuel2010tuf",
+    "domain": "Kernel Confinement, Supply Chain & Authority",
+    "text": "Samuel, J., Mathewson, N., Cappos, J., & Dingledine, R. (2010). Survivable Key Compromise in Software Update Systems. ACM CCS 2010, pp. 61-72.",
+    "modules": "generation.py, hearth-feed, hearth-provenance/src/apt_anchor.rs"
+  },
+  {
+    "num": 93,
+    "key": "torresarias2019intoto",
+    "domain": "Kernel Confinement, Supply Chain & Authority",
+    "text": "Torres-Arias, S., Afzali, H., Kuppusamy, T. K., Curtmola, R., & Cappos, J. (2019). in-toto: Providing farm-to-table guarantees for bits and bytes. 28th USENIX Security Symposium, pp. 1393-1410.",
+    "modules": "hearthshell_provenance.py"
+  },
+  {
+    "num": 94,
+    "key": "newman2022sigstore",
+    "domain": "Kernel Confinement, Supply Chain & Authority",
+    "text": "Newman, Z., Meyers, J. S., & Torres-Arias, S. (2022). Sigstore: Software Signing for Everybody. ACM CCS 2022, pp. 2353-2367.",
+    "modules": "hearthshell_provenance.py"
+  },
+  {
+    "num": 95,
+    "key": "lamb2022repro",
+    "domain": "Kernel Confinement, Supply Chain & Authority",
+    "text": "Lamb, C., & Zacchiroli, S. (2022). Reproducible Builds: Increasing the Integrity of Software Supply Chains. IEEE Software, 39(2), pp. 62-70.",
+    "modules": "build-release.sh, release-sign.py, build_hs_atlas.py"
+  },
+  {
+    "num": 96,
+    "key": "ladisa2023supplychain",
+    "domain": "Kernel Confinement, Supply Chain & Authority",
+    "text": "Ladisa, P., Plate, H., Martinez, M., & Barais, O. (2023). SoK: Taxonomy of Attacks on Open-Source Software Supply Chains. IEEE S&P 2023, pp. 1509-1526.",
+    "modules": "hearthshell_provenance.py, rescue_provenance.py"
+  },
+  {
+    "num": 97,
+    "key": "barbosa2021fido2",
+    "domain": "Kernel Confinement, Supply Chain & Authority",
+    "text": "Barbosa, M., Boldyreva, A., Chen, S., & Warinschi, B. (2021). Provable Security Analysis of FIDO2. CRYPTO 2021, LNCS 12826, pp. 125-156.",
+    "modules": "authority_gate.py, hearth-trust, ssh_sk_migrate.py"
+  },
+  {
+    "num": 98,
+    "key": "bindel2023fido2",
+    "domain": "Kernel Confinement, Supply Chain & Authority",
+    "text": "Bindel, N., Cremers, C., & Zhao, M. (2023). FIDO2, CTAP 2.1, and WebAuthn 2: Provable Security and Post-Quantum Instantiation. IEEE S&P 2023, pp. 1190-1207.",
+    "modules": "authority_gate.py, hearth-trust"
+  },
+  {
+    "num": 99,
+    "key": "garfinkel2003vmi",
+    "domain": "Offline Forensics, TPM & Cross-View",
+    "text": "Garfinkel, T., & Rosenblum, M. (2003). A Virtual Machine Introspection Based Architecture for Intrusion Detection. NDSS 2003, pp. 191-206.",
+    "modules": "hearthboot-guardian, hearth-crossview, rescue_pipeline.py"
+  },
+  {
+    "num": 100,
+    "key": "wang2005ghostbuster",
+    "domain": "Offline Forensics, TPM & Cross-View",
+    "text": "Wang, Y.-M., Beck, D., Vo, B., Roussev, R., & Verbowski, C. (2005). Detecting Stealth Software with Strider GhostBuster. IEEE/IFIP DSN 2005, pp. 368-377 (MSR-TR-2004-127).",
+    "modules": "crossview_snap.py, hearth-crossview, proc_inspect.py, hearthprobe_deep.py"
+  },
+  {
+    "num": 101,
+    "key": "petroni2004copilot",
+    "domain": "Offline Forensics, TPM & Cross-View",
+    "text": "Petroni, N. L., Jr., Fraser, T., Molina, J., & Arbaugh, W. A. (2004). Copilot: A Coprocessor-based Kernel Runtime Integrity Monitor. 13th USENIX Security Symposium, pp. 179-194.",
+    "modules": "hearthboot-guardian, hearth_rescue, proc_inspect.py"
+  },
+  {
+    "num": 102,
+    "key": "parno2010boot",
+    "domain": "Offline Forensics, TPM & Cross-View",
+    "text": "Parno, B., McCune, J. M., & Perrig, A. (2010). Bootstrapping Trust in Modern Computers. IEEE S&P 2010 / Springer Synthesis Lectures on Information Security, Privacy, and Trust.",
+    "modules": "hearth-tpm-attest, tpm2_lsk.py, hearthboot-guardian"
+  },
+  {
+    "num": 103,
+    "key": "sailer2004ima",
+    "domain": "Offline Forensics, TPM & Cross-View",
+    "text": "Sailer, R., Zhang, X., Jaeger, T., & van Doorn, L. (2004). Design and Implementation of a TCG-based Integrity Measurement Architecture. 13th USENIX Security Symposium, pp. 223-238.",
+    "modules": "hearth-tpm-attest, tpm2_lsk.py"
+  },
+  {
+    "num": 104,
+    "key": "boone2018tpmgenie",
+    "domain": "Offline Forensics, TPM & Cross-View",
+    "text": "Boone, J. (2018). TPM Genie: Interposer Attacks Against the Trusted Platform Module Serial Bus. CanSecWest 2018 / NCC Group.",
+    "modules": "hearth-tpm-attest/src/hw.rs (SRK-salted CFB128)"
+  },
+  {
+    "num": 105,
+    "key": "carrier2005fs",
+    "domain": "Offline Forensics, TPM & Cross-View",
+    "text": "Carrier, B. (2005). File System Forensic Analysis. Addison-Wesley Professional.",
+    "modules": "hearth-rawfs/{gpt,ext4,fat32,btrfs,xfs}.rs"
+  },
+  {
+    "num": 106,
+    "key": "fairbanks2012ext4",
+    "domain": "Offline Forensics, TPM & Cross-View",
+    "text": "Fairbanks, K. D. (2012). An Analysis of Ext4 for Digital Forensics. Digital Investigation, 9(S), S118-S130 (DFRWS 2012).",
+    "modules": "hearth-rawfs/src/ext4.rs, recovery.py"
+  },
+  {
+    "num": 107,
+    "key": "rodeh2013btrfs",
+    "domain": "Offline Forensics, TPM & Cross-View",
+    "text": "Rodeh, O., Bacik, J., & Mason, C. (2013). BTRFS: The Linux B-Tree Filesystem. ACM TOS, 9(3), Article 9.",
+    "modules": "hearth-rawfs/src/btrfs.rs, boot_rescue/rescue/"
+  },
+  {
+    "num": 108,
+    "key": "sweeney1996xfs",
+    "domain": "Offline Forensics, TPM & Cross-View",
+    "text": "Sweeney, A., Doucette, D., Hu, W., Anderson, C., Nishimoto, M., & Peck, G. (1996). Scalability in the XFS File System. USENIX ATC 1996, pp. 1-14.",
+    "modules": "hearth-rawfs/src/xfs.rs, boot_rescue/rescue/"
+  },
+  {
+    "num": 109,
+    "key": "thierry2022macb",
+    "domain": "Offline Forensics, TPM & Cross-View",
+    "text": "Thierry, A., & M\u00fcller, T. (2022). A Systematic Approach to Understanding MACB Timestamps on Unix-like Systems. FSI: Digital Investigation, 40(S), 301338 (DFRWS EU 2022).",
+    "modules": "hearth-rawfs/src/macb.rs"
+  },
+  {
+    "num": 110,
+    "key": "kim1994tripwire",
+    "domain": "Offline Forensics, TPM & Cross-View",
+    "text": "Kim, G. H., & Spafford, E. H. (1994). The Design and Implementation of Tripwire: A File System Integrity Checker. 2nd ACM Conference on Computer and Communications Security (CCS 1994), pp. 18-29.",
+    "modules": "hearth-provenance/src/apt_anchor.rs, rescue_provenance.py"
+  },
+  {
+    "num": 111,
+    "key": "horowitz2014energy",
+    "domain": "Energy, Thermal Physics & Battery Control",
+    "text": "Horowitz, M. (2014). Computing's Energy Problem (and what we can do about it). IEEE ISSCC 2014, pp. 10-14.",
+    "modules": "hearth_immune_ml.py, mem_inspector.py, hearth-wall, hearth-fusion/src/mesh/voi.rs"
+  },
+  {
+    "num": 112,
+    "key": "lesueur2011race",
+    "domain": "Energy, Thermal Physics & Battery Control",
+    "text": "Le Sueur, E., & Heiser, G. (2011). Slow Down or Sleep, That Is the Question. USENIX ATC 2011, pp. 295-308.",
+    "modules": "hearth-fusion/src/mesh/voi.rs, rescue_power_therm.py, installer_tui_compositor.py"
+  },
+  {
+    "num": 113,
+    "key": "carroll2010power",
+    "domain": "Energy, Thermal Physics & Battery Control",
+    "text": "Carroll, A., & Heiser, G. (2010). An Analysis of Power Consumption in a Smartphone. USENIX ATC 2010, pp. 271-284.",
+    "modules": "rescue_power_therm.py, proc_inspect.py, setup_platform.py"
+  },
+  {
+    "num": 114,
+    "key": "miyoshi2002cps",
+    "domain": "Energy, Thermal Physics & Battery Control",
+    "text": "Miyoshi, A., Lefurgy, C., Van Hensbergen, E., Rajamony, R., & Rajkumar, R. (2002). Critical Power Slope: Understanding the Runtime Effects of Frequency Scaling. 16th ACM International Conference on Supercomputing (ICS 2002), pp. 35-44.",
+    "modules": "rescue_power_therm.py, setup_platform.py"
+  },
+  {
+    "num": 115,
+    "key": "skadron2004hotspot",
+    "domain": "Energy, Thermal Physics & Battery Control",
+    "text": "Skadron, K., Stan, M. R., Sankaranarayanan, K., Huang, W., Velusamy, S., & Tarjan, D. (2004). Temperature-Aware Microarchitecture: Modeling and Implementation (HotSpot). ACM TACO, 1(1), 94-125.",
+    "modules": "rescue_power_therm.py (H10b PID governor)"
+  },
+  {
+    "num": 116,
+    "key": "waldmann2014liion",
+    "domain": "Energy, Thermal Physics & Battery Control",
+    "text": "Waldmann, T. A., Wilka, M. D., Kasper, M., Fleischhammer, M., & Wohlfahrt-Mehrens, M. (2014). Temperature dependent ageing mechanisms in Lithium-ion batteries",
+    "modules": "rescue_power_therm.py (42/45 C battery cap)"
+  },
+  {
+    "num": 117,
+    "key": "birkl2017degradation",
+    "domain": "Energy, Thermal Physics & Battery Control",
+    "text": "Birkl, C. R., Roberts, M. R., McTurk, E., Bruce, P. G., & Howey, D. A. (2017). Degradation diagnostics for lithium ion cells. Journal of Power Sources, 341, 373-386.",
+    "modules": "rescue_power_therm.py (15% SoC auto-checkpoint)"
+  },
+  {
+    "num": 118,
+    "key": "howard1966voi",
+    "domain": "Energy, Thermal Physics & Battery Control",
+    "text": "Howard, R. A. (1966). Information Value Theory. IEEE Trans. SSC, 2(1):22-26.",
+    "modules": "hearth-fusion/src/mesh/voi.rs, hearthprobe_deep.py"
+  },
+  {
+    "num": 119,
+    "key": "krause2009voi",
+    "domain": "Energy, Thermal Physics & Battery Control",
+    "text": "Krause, A., & Guestrin, C. (2009). Optimal Value of Information in Graphical Models. JAIR, 35:557-591.",
+    "modules": "hearth-fusion/src/mesh/voi.rs, hearthprobe_deep.py"
+  },
+  {
+    "num": 120,
+    "key": "miller2019explain",
+    "domain": "Usable Security, NLG & Terminal UI",
+    "text": "Miller, T. (2019). Explanation in Artificial Intelligence: Insights from the Social Sciences. Artificial Intelligence, 267, 1-38.",
+    "modules": "hearthshell_nlg.py, proc_inspect_rules.py, hearthprobe_explain.py"
+  },
+  {
+    "num": 121,
+    "key": "reiter2000nlg",
+    "domain": "Usable Security, NLG & Terminal UI",
+    "text": "Reiter, E., & Dale, R. (2000). Building Natural Language Generation Systems. Cambridge University Press.",
+    "modules": "hearthshell_nlg.py, proc_inspect_rules.py, hearthprobe_explain.py"
+  },
+  {
+    "num": 122,
+    "key": "sunshine2009crying",
+    "domain": "Usable Security, NLG & Terminal UI",
+    "text": "Sunshine, J., Egelman, S., Almuhimedi, H., Atri, N., & Cranor, L. F. (2009). Crying Wolf: An Empirical Study of SSL Warning Effectiveness. 18th USENIX Security Symposium, pp. 399-416.",
+    "modules": "proc_inspect_rules.py, hearthprobe_deep_rules.py, desktop_widgets.py"
+  },
+  {
+    "num": 123,
+    "key": "herley2009rational",
+    "domain": "Usable Security, NLG & Terminal UI",
+    "text": "Herley, C. (2009). So Long, and No Thanks for the Externalities: The Rational Rejection of Security Advice by Users. ACM NSPW 2009, pp. 133-144.",
+    "modules": "proc_inspect.py, quiet_shield defaults, hearth-wall"
+  },
+  {
+    "num": 124,
+    "key": "akhawe2013alice",
+    "domain": "Usable Security, NLG & Terminal UI",
+    "text": "Akhawe, D., & Felt, A. P. (2013). Alice in Warningland: A Large-Scale Field Study of Browser Security Warning Effectiveness. 22nd USENIX Security Symposium, pp. 257-272.",
+    "modules": "bash_drawer.py, installer_tui_wm.py, desktop_review.py"
+  },
+  {
+    "num": 125,
+    "key": "bayer1973dither",
+    "domain": "Usable Security, NLG & Terminal UI",
+    "text": "Bayer, B. E. (1973). An Optimum Method for Two-Level Rendition of Continuous-Tone Pictures. IEEE ICC, pp. 26.11-26.15.",
+    "modules": "installer_tui_luna.py (T2 4x4 dithering)"
+  },
+  {
+    "num": 126,
+    "key": "porter1984compositing",
+    "domain": "Usable Security, NLG & Terminal UI",
+    "text": "Porter, T., & Duff, T. (1984). Compositing Digital Images. ACM SIGGRAPH, 18(3):253-259.",
+    "modules": "installer_tui_compositor.py (SrcOver shadows)"
+  },
+  {
+    "num": 127,
+    "key": "rfc793",
+    "domain": "Standards, RFCs & Kernel Interfaces",
+    "text": "Postel, J. (1981). Transmission Control Protocol. IETF RFC 793 / RFC 9293 (2022).",
+    "modules": "wall_xdp.bpf.c, hearth-wall"
+  },
+  {
+    "num": 128,
+    "key": "rfc1858",
+    "domain": "Standards, RFCs & Kernel Interfaces",
+    "text": "Ziemba, G., Reed, D., & Traina, P. (1995). Security Considerations for IP Fragment Filtering. IETF RFC 1858.",
+    "modules": "wall_xdp.bpf.c"
+  },
+  {
+    "num": 129,
+    "key": "rfc2606",
+    "domain": "Standards, RFCs & Kernel Interfaces",
+    "text": "Eastlake, D., & Panitz, A. (1999). Reserved Top Level DNS Names. IETF RFC 2606.",
+    "modules": "test fixtures & docs"
+  },
+  {
+    "num": 130,
+    "key": "rfc3629",
+    "domain": "Standards, RFCs & Kernel Interfaces",
+    "text": "Yergeau, F. (2003). UTF-8, a transformation format of ISO 10646. IETF RFC 3629.",
+    "modules": "hs_lex_core.c"
+  },
+  {
+    "num": 131,
+    "key": "rfc4231",
+    "domain": "Standards, RFCs & Kernel Interfaces",
+    "text": "Nystrom, M. (2005). Identifiers and Test Vectors for HMAC-SHA-224/256/384/512. IETF RFC 4231.",
+    "modules": "hearth-fusion/src/mesh/checkpoint.rs"
+  },
+  {
+    "num": 132,
+    "key": "rfc4302",
+    "domain": "Standards, RFCs & Kernel Interfaces",
+    "text": "Kent, S. (2005). IP Authentication Header. IETF RFC 4302.",
+    "modules": "wall_xdp.bpf.c"
+  },
+  {
+    "num": 133,
+    "key": "rfc5737",
+    "domain": "Standards, RFCs & Kernel Interfaces",
+    "text": "Arkko, J., Cotton, M., & Vegoda, L. (2010). IPv4 Address Blocks Reserved for Documentation. IETF RFC 5737.",
+    "modules": "test fixtures & docs"
+  },
+  {
+    "num": 134,
+    "key": "rfc6980",
+    "domain": "Standards, RFCs & Kernel Interfaces",
+    "text": "Gont, F. (2013). Security Implications of IPv6 Fragmentation with Neighbor Discovery. IETF RFC 6980.",
+    "modules": "wall_xdp.bpf.c"
+  },
+  {
+    "num": 135,
+    "key": "rfc7112",
+    "domain": "Standards, RFCs & Kernel Interfaces",
+    "text": "Gont, F., Manral, V., & Bonica, R. (2014). Implications of Oversized IPv6 Header Chains. IETF RFC 7112.",
+    "modules": "wall_xdp.bpf.c"
+  },
+  {
+    "num": 136,
+    "key": "rfc8032",
+    "domain": "Standards, RFCs & Kernel Interfaces",
+    "text": "Josefsson, S., & Liusvaara, I. (2017). Edwards-Curve Digital Signature Algorithm (EdDSA). IETF RFC 8032.",
+    "modules": "authority_gate.py, deception_decoys.py, hearth-trust"
+  },
+  {
+    "num": 137,
+    "key": "rfc8259",
+    "domain": "Standards, RFCs & Kernel Interfaces",
+    "text": "Bray, T. (2017). The JavaScript Object Notation (JSON) Data Interchange Format. IETF RFC 8259.",
+    "modules": "installer_tui_session.py, audit_mcp.py"
+  },
+  {
+    "num": 138,
+    "key": "rfc8878",
+    "domain": "Standards, RFCs & Kernel Interfaces",
+    "text": "Collet, Y., & Kucherawy, M. (2021). Zstandard Compression and the application/zstd Media Type. IETF RFC 8878.",
+    "modules": "hearth-probe/src/codecs.rs"
+  },
+  {
+    "num": 139,
+    "key": "tcgtpm20",
+    "domain": "Standards, RFCs & Kernel Interfaces",
+    "text": "Trusted Computing Group (2019-2024). TPM 2.0 Library Specification, Rev. 01.59 (ISO/IEC 11889).",
+    "modules": "hearth-tpm-attest, tpm2_lsk.py"
+  },
+  {
+    "num": 140,
+    "key": "luks2spec",
+    "domain": "Standards, RFCs & Kernel Interfaces",
+    "text": "Broz, M. (2018-2024). LUKS2 On-Disk Format Specification. cryptsetup / Linux dm-crypt.",
+    "modules": "hearth-rawfs/src/luks.rs"
+  },
+  {
+    "num": 141,
+    "key": "jedec218b",
+    "domain": "Standards, RFCs & Kernel Interfaces",
+    "text": "JEDEC Solid State Technology Association. JESD218B: SSD Requirements and Endurance Test Method.",
+    "modules": "rescue_power_therm.py"
+  },
+  {
+    "num": 142,
+    "key": "nvme20",
+    "domain": "Standards, RFCs & Kernel Interfaces",
+    "text": "NVM Express, Inc. NVM Express Base Specification 2.0 (HCTM and SMART Log Page 0x02).",
+    "modules": "rescue_power_therm.py"
+  },
+  {
+    "num": 143,
+    "key": "ecma48",
+    "domain": "Standards, RFCs & Kernel Interfaces",
+    "text": "Ecma International (1991). ECMA-48 (ISO/IEC 6429, 5th ed.): Control Functions for Coded Character Sets.",
+    "modules": "hs_lex_core.c, installer_tui_term.py"
+  },
+  {
+    "num": 144,
+    "key": "wcag22",
+    "domain": "Standards, RFCs & Kernel Interfaces",
+    "text": "W3C (2023). Web Content Accessibility Guidelines (WCAG) 2.2, SC 1.4.3 Contrast (Minimum).",
+    "modules": "installer_tui_luna.py, desktop_themes.py"
+  },
+  {
+    "num": 145,
+    "key": "linuxringbuf",
+    "domain": "Standards, RFCs & Kernel Interfaces",
+    "text": "Linux Kernel Documentation. eBPF Ring Buffer (BPF_RB_NO_WAKEUP, BPF_RB_FORCE_WAKEUP), kernel/bpf/ringbuf.c.",
+    "modules": "sensor.bpf.c, hearth-bpf"
+  },
+  {
+    "num": 146,
+    "key": "mitreattack",
+    "domain": "Standards, RFCs & Kernel Interfaces",
+    "text": "MITRE Corporation. ATT&CK Enterprise Matrix for Linux (v15).",
+    "modules": "hearthprobe_explain.py, proc_inspect_rules.py, rescue_pipeline.py"
+  }
+]

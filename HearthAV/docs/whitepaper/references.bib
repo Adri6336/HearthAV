@@ -1,0 +1,1024 @@
+% Master bibliography for HearthAV Expert Technical Whitepaper
+% Verified at commit 4237bf49 (Desktop 4.1.0~rc2~dev6.4.5, Unified Core 0.2.0)
+
+@misc{cozzi2018linux,
+  author       = {Various},
+  year         = {2018},
+  howpublished = {Cozzi, E., Graziano, M., Fratantonio, Y., \& Balzarotti, D. (2018). Understanding Linux Malware. IEEE Symposium on Security and Privacy (IEEE S\&P 2018), pp. 161-175. DOI: 10.1109/SP.2018.00054.},
+  note         = {Implemented in: hearthprobe\_binary\_elf.py, hearthprobe\_binary\_cpu.py, mem\_inspector.py, proc\_inspect.py, rescue\_pipeline.py}
+}
+
+@misc{hsu2024fileless,
+  author       = {Various},
+  year         = {2024},
+  howpublished = {Hsu, F.-H., et al. (2024). Enhancing Linux System Security: A Kernel-Based Approach to Fileless Malware Detection and Mitigation. Electronics, 13(17), 3569.},
+  note         = {Implemented in: mem\_inspector.py, proc\_inspect.py, gate.bpf.c}
+}
+
+@misc{jary2024so,
+  author       = {Jary, D},
+  year         = {2024},
+  howpublished = {Jary, D. (2024). SO That Looks Suspicious: Leveraging Process Memory and Kernel/Usermode Probes to Detect Shared Object Injection at Scale on Linux. Virus Bulletin Conference (VB2024).},
+  note         = {Implemented in: mem\_inspector.py, mem\_inspector\_rules.py, proc\_inspect.py}
+}
+
+@misc{armo2025curing,
+  author       = {ARMO Security Research},
+  year         = {2025},
+  howpublished = {ARMO Security Research (2025). Curing: Proof-of-Concept Linux Rootkit Using io\_uring to Bypass Syscall-Based eBPF Monitors. Technical Security Disclosure (2025); paired with Linux Kernel io\_uring(7) \& MFD\_NOEXEC\_SEAL Documentation (kernel.org).},
+  note         = {Implemented in: proc\_inspect\_rules.py, sensor.bpf.c, 90-hearthav-quiet-shield.conf}
+}
+
+@misc{mantovani2020lowentropy,
+  author       = {Various},
+  year         = {2020},
+  howpublished = {Mantovani, A., Aonzo, S., Ugarte-Pedrero, X., Merlo, A., \& Balzarotti, D. (2020). Prevalence and Impact of Low-Entropy Packing Schemes in the Malware Ecosystem. Proc. NDSS 2020.},
+  note         = {Implemented in: hearthprobe\_deep\_rules.py, hearth-probe/src/deep/}
+}
+
+@misc{aghakhani2020packin,
+  author       = {Various},
+  year         = {2020},
+  howpublished = {Aghakhani, H., Gritti, F., Mecca, F., Lindorfer, M., Ortolani, S., Balzarotti, D., Vigna, G., \& Kruegel, C. (2020). When Malware is Packin' Heat: Limits of Machine Learning Classifiers Based on Static Analysis Features. Proc. NDSS 2020.},
+  note         = {Implemented in: hearthprobe\_deep\_rules.py, hearthprobe\_deep.py}
+}
+
+@misc{shannon1948math,
+  author       = {Shannon, C},
+  year         = {1948},
+  howpublished = {Shannon, C. E. (1948). A Mathematical Theory of Communication. Bell System Technical Journal, 27(3-4), 379-423, 623-656.},
+  note         = {Implemented in: hearthprobe\_binary\_cpu.py, hearthprobe\_deep\_rules.py, hearthprobe\_ml.py}
+}
+
+@misc{renyi1961entropy,
+  author       = {Rényi, A},
+  year         = {1961},
+  howpublished = {Rényi, A. (1961). On Measures of Entropy and Information. Proc. Fourth Berkeley Symp. Math. Stat. Prob., Vol. 1, pp. 547-561.},
+  note         = {Implemented in: hearthprobe\_deep\_rules.py}
+}
+
+@misc{sorokin2011structural,
+  author       = {Sorokin, I},
+  year         = {2011},
+  howpublished = {Sorokin, I. (2011). Comparing Files Using Structural Entropy. Journal in Computer Virology, 7(4), 259-265.},
+  note         = {Implemented in: hearthprobe\_deep\_stream.py}
+}
+
+@misc{baysa2013structural,
+  author       = {Various},
+  year         = {2013},
+  howpublished = {Baysa, D., Low, R. M., \& Stamp, M. (2013). Structural Entropy and Metamorphic Malware. Journal of Computer Virology and Hacking Techniques, 9(4), 179-192.},
+  note         = {Implemented in: hearthprobe\_deep\_stream.py}
+}
+
+@misc{lyda2007entropy,
+  author       = {Various},
+  year         = {2007},
+  howpublished = {Lyda, R., \& Hamrock, J. (2007). Using Entropy Analysis to Find Encrypted and Packed Malware. IEEE Security \& Privacy, 5(2), 40-45.},
+  note         = {Implemented in: hearthprobe\_binary\_cpu.py, hearthprobe\_deep\_stream.py}
+}
+
+@misc{cilibrasi2005ncd,
+  author       = {Various},
+  year         = {2005},
+  howpublished = {Cilibrasi, R., \& Vitányi, P. M. B. (2005). Clustering by Compression. IEEE Trans. Information Theory, 51(4), 1523-1545.},
+  note         = {Implemented in: hearthprobe\_deep\_rules.py}
+}
+
+@misc{miller1955bias,
+  author       = {Miller, G},
+  year         = {1955},
+  howpublished = {Miller, G. A. (1955). Note on the Bias of Information Estimates. Information Theory in Psychology, pp. 95-100.},
+  note         = {Implemented in: hearthprobe\_deep\_rules.py}
+}
+
+@misc{paninski2003entropy,
+  author       = {Paninski, L},
+  year         = {2003},
+  howpublished = {Paninski, L. (2003). Estimation of Entropy and Mutual Information. Neural Computation, 15(6), 1191-1253.},
+  note         = {Implemented in: hearthprobe\_deep\_rules.py}
+}
+
+@misc{friedman1922ioc,
+  author       = {Friedman, W},
+  year         = {1922},
+  howpublished = {Friedman, W. F. (1922). The Index of Coincidence and Its Applications in Cryptography. Riverbank Publications No. 22.},
+  note         = {Implemented in: hearthprobe\_deep\_rules.py, hearth-probe/src/stage1.rs}
+}
+
+@misc{lin1991jsd,
+  author       = {Lin, J},
+  year         = {1991},
+  howpublished = {Lin, J. (1991). Divergence Measures Based on the Shannon Entropy. IEEE Trans. Information Theory, 37(1), 145-151.},
+  note         = {Implemented in: hearthprobe\_deep\_rules.py}
+}
+
+@misc{killick2012pelt,
+  author       = {Various},
+  year         = {2012},
+  howpublished = {Killick, R., Fearnhead, P., \& Eckley, I. A. (2012). Optimal Detection of Changepoints with a Linear Computational Cost. JASA, 107(500), 1590-1598.},
+  note         = {Implemented in: hearthprobe\_deep\_stream.py}
+}
+
+@misc{truong2020cpd,
+  author       = {Various},
+  year         = {2020},
+  howpublished = {Truong, C., Oudre, L., \& Vayatis, N. (2020). Selective Review of Offline Change Point Detection Methods. Signal Processing, 167, 107299.},
+  note         = {Implemented in: hearthprobe\_deep\_stream.py}
+}
+
+@misc{page1954cusum,
+  author       = {Page, E},
+  year         = {1954},
+  howpublished = {Page, E. S. (1954). Continuous Inspection Schemes. Biometrika, 41(1-2), 100-115.},
+  note         = {Implemented in: hearthprobe\_deep\_stream.py, hearth-wall}
+}
+
+@misc{cormode2005cms,
+  author       = {Various},
+  year         = {2005},
+  howpublished = {Cormode, G., \& Muthukrishnan, S. (2005). An Improved Data Stream Summary: The Count-Min Sketch. J. Algorithms, 55(1), 58-75.},
+  note         = {Implemented in: hearthprobe\_deep\_stream.py, hearth-wall/src/inbound/}
+}
+
+@misc{metwally2005spacesaving,
+  author       = {A},
+  year         = {2005},
+  howpublished = {A. Metwally, D. Agrawal, and A. El Abbadi, "Efficient Computation of Frequent and Top-k Elements in Data Streams (Space-Saving)," ICDT, 2005.},
+  note         = {Implemented in: hearth-wall/src/flood.rs}
+}
+
+@misc{aho1975ac,
+  author       = {Aho, A},
+  year         = {1975},
+  howpublished = {Aho, A. V., \& Corasick, M. J. (1975). Efficient String Matching: An Aid to Bibliographic Search. CACM, 18(6), 333-340.},
+  note         = {Implemented in: hearthprobe\_deep\_stream.py, hearth-probe/src/stage1.rs}
+}
+
+@misc{cochran1977sampling,
+  author       = {Cochran, W},
+  year         = {1977},
+  howpublished = {Cochran, W. G. (1977). Sampling Techniques (3rd ed.). Wiley.},
+  note         = {Implemented in: hearthprobe\_deep\_stream.py}
+}
+
+@misc{flajolet2007hll,
+  author       = {P},
+  year         = {2007},
+  howpublished = {P. Flajolet, E. Fusy, O. Gandouet, and F. Meunier, "HyperLogLog: The Analysis of a Near-Optimal Cardinality Estimation Algorithm," AOFA, 2007.},
+  note         = {Implemented in: hearth-wall/src/inbound/}
+}
+
+@misc{cohen2003decay,
+  author       = {E},
+  year         = {2003},
+  howpublished = {E. Cohen and M. J. Strauss, "Maintaining Time-Decaying Stream Aggregates," ACM PODS, 2003.},
+  note         = {Implemented in: hearth-wall/src/inbound/, hearth-fusion/src/mesh/}
+}
+
+@misc{jana2012chameleon,
+  author       = {Various},
+  year         = {2012},
+  howpublished = {Jana, S., \& Shmatikov, V. (2012). Abusing File Processing in Malware Detectors for Fun and Profit. IEEE S\&P 2012, pp. 80-94.},
+  note         = {Implemented in: hearthprobe\_polyglot.py, hearthprobe\_deep\_rules.py}
+}
+
+@misc{sassaman2013langsec,
+  author       = {Various},
+  year         = {2013},
+  howpublished = {Sassaman, L., Patterson, M. L., Bratus, S., \& Locasto, M. E. (2013). Security Applications of Formal Language Theory. IEEE Systems Journal, 7(3), 489-500.},
+  note         = {Implemented in: hearthprobe\_archive\_formats.py, hearthshell\_parser.py, hearth-rawfs}
+}
+
+@misc{fratantonio2025magika,
+  author       = {Various},
+  year         = {2024},
+  howpublished = {Fratantonio, Y., Invernizzi, L., Bursztein, E., \& Albertini, A. (2024/2025). Magika: AI-Powered Content-Type Detection. arXiv:2409.13768 / IEEE/ACM ICSE 2025.},
+  note         = {Implemented in: hearthprobe\_deep\_rules.py}
+}
+
+@misc{kellass2025pickleball,
+  author       = {Kellass, A},
+  year         = {2025},
+  howpublished = {Kellass, A. D., Christou, N., Jiang, W., Li, P., Simon, L., David, Y., Kemerlis, V. P., Davis, J. C., \& Yang, J. (2025). PickleBall: Secure Deserialization of Pickle-based Machine Learning Models. ACM CCS 2025 (arXiv:2508.15987).},
+  note         = {Implemented in: hearthprobe\_deep\_rules.py, hearth-probe/src/deep/}
+}
+
+@misc{trailofbits2024fickling,
+  author       = {Trail of Bits},
+  year         = {2023},
+  howpublished = {Trail of Bits (2023-2025). Fickling: A Python Pickling Decompiler and Static Analyzer \& Sleepy Pickle (mid-2024).},
+  note         = {Implemented in: hearthprobe\_deep\_rules.py}
+}
+
+@misc{incer2018monotone,
+  author       = {Various},
+  year         = {2018},
+  howpublished = {Incer, I., Theodorides, M., Afroz, S., \& Wagner, D. (2018). Adversarially Robust Malware Detection Using Monotonic Classification. ACM IWSPA 2018, pp. 54-61.},
+  note         = {Implemented in: hearthprobe\_deep\_rules.py, hearth\_immune\_ml.py}
+}
+
+@misc{boucher2023trojansource,
+  author       = {Various},
+  year         = {2023},
+  howpublished = {Boucher, N., \& Anderson, R. (2023). Trojan Source: Invisible Vulnerabilities. 32nd USENIX Security Symposium, pp. 6507-6524.},
+  note         = {Implemented in: hs\_lex\_core.c, installer\_tui\_term.py, offline\_report.py}
+}
+
+@misc{garfinkel2007carving,
+  author       = {Garfinkel, S},
+  year         = {2007},
+  howpublished = {Garfinkel, S. L. (2007). Carving Contiguous and Fragmented Files with Fast Object Validation. Digital Investigation, 4(S), S2-S12 (DFRWS 2007).},
+  note         = {Implemented in: hearthprobe\_polyglot.py, hearthprobe\_deep\_stream.py, hearth-rawfs}
+}
+
+@misc{josang2016subjective,
+  author       = {Jøsang, A},
+  year         = {2016},
+  howpublished = {Jøsang, A. (2016). Subjective Logic: A Formalism for Reasoning Under Uncertainty. Springer.},
+  note         = {Implemented in: hearthprobe\_deep\_rules.py, hearth-fusion/src/mesh/voi.rs}
+}
+
+@misc{josang2018uncertainty,
+  author       = {Various},
+  year         = {2018},
+  howpublished = {Jøsang, A., Cho, J.-H., \& Chen, F. (2018). Uncertainty Characteristics of Subjective Opinions. IEEE FUSION 2018, pp. 1998-2005.},
+  note         = {Implemented in: hearthprobe\_deep\_rules.py, hearth\_mesh\_rules.py}
+}
+
+@misc{vovk2021evalues,
+  author       = {Various},
+  year         = {2021},
+  howpublished = {Vovk, V., \& Wang, R. (2021). E-values: Calibration, combination and applications. Annals of Statistics, 49(3):1736-1754.},
+  note         = {Implemented in: hearth-fusion/src/mesh/efuse.rs, hearth\_mesh\_rules.py, hearth-wall}
+}
+
+@misc{wang2022fdr,
+  author       = {Various},
+  year         = {2022},
+  howpublished = {Wang, R., \& Ramdas, A. (2022). False discovery rate control with e-values. JRSS-B, 84(3):822-852.},
+  note         = {Implemented in: hearth-fusion/src/mesh/efuse.rs}
+}
+
+@misc{ramdas2023savi,
+  author       = {Various},
+  year         = {2023},
+  howpublished = {Ramdas, A., Grünwald, P., Vovk, V., \& Shafer, G. (2023). Game-Theoretic Statistics and Safe Anytime-Valid Inference. Statistical Science, 38(4):576-601.},
+  note         = {Implemented in: hearth-fusion/src/mesh/efuse.rs, hearth-wall, hearth\_immune\_ml.py}
+}
+
+@misc{shin2024edetectors,
+  author       = {Various},
+  year         = {2024},
+  howpublished = {Shin, J., Ramdas, A., \& Rinaldo, A. (2024). E-detectors: A Nonparametric Framework for Sequential Change Detection. NEJSDS (arXiv:2203.03532).},
+  note         = {Implemented in: hearthprobe\_deep\_stream.py, hearth-fusion/src/mesh/efuse.rs}
+}
+
+@misc{waudbysmith2024betting,
+  author       = {Various},
+  year         = {2024},
+  howpublished = {Waudby-Smith, I., \& Ramdas, A. (2024). Estimating means of bounded random variables by betting. JRSS-B, 86(1):1-45.},
+  note         = {Implemented in: hearth-fusion/src/mesh/efuse.rs}
+}
+
+@misc{angelopoulos2024crc,
+  author       = {Angelopoulos, A},
+  year         = {2024},
+  howpublished = {Angelopoulos, A. N., Bates, S., Fisch, A., Lei, L., \& Schuster, T. (2024). Conformal Risk Control. ICLR 2024.},
+  note         = {Implemented in: hearth-fusion/src/mesh/efuse.rs, hearthprobe\_deep\_rules.py}
+}
+
+@misc{shafer2021betting,
+  author       = {Shafer, G},
+  year         = {2021},
+  howpublished = {Shafer, G. (2021). Testing by betting. JRSS-A, 184(2):407-431.},
+  note         = {Implemented in: hearth-fusion/src/mesh/efuse.rs}
+}
+
+@misc{grunwald2024safe,
+  author       = {Various},
+  year         = {2024},
+  howpublished = {Grunwald, P., de Heide, R., \& Koolen, W. (2024). Safe Testing. Journal of the Royal Statistical Society Series B, 86(5):1091-1128.},
+  note         = {Implemented in: hearth-fusion/src/mesh/efuse.rs, hearth-wall}
+}
+
+@misc{good1953turing,
+  author       = {Good, I},
+  year         = {1953},
+  howpublished = {Good, I. J. (1953). The Population Frequencies of Species and the Estimation of Population Parameters. Biometrika, 40(3/4), 237-264.},
+  note         = {Implemented in: proc\_inspect\_vocab.py}
+}
+
+@misc{chao2012coverage,
+  author       = {Various},
+  year         = {2012},
+  howpublished = {Chao, A., \& Jost, L. (2012). Coverage-Based Rarefaction and Extrapolation: Standardizing Samples by Completeness Rather Than Size. Ecology, 93(12), 2533-2547.},
+  note         = {Implemented in: proc\_inspect\_vocab.py}
+}
+
+@misc{clopper1934binomial,
+  author       = {Clopper, C},
+  year         = {1934},
+  howpublished = {Clopper, C. J., \& Pearson, E. S. (1934). The Use of Confidence or Fiducial Limits Illustrated in the Case of the Binomial. Biometrika, 26(4), 404-413.},
+  note         = {Implemented in: proc\_inspect\_rules.py, benchmark reports}
+}
+
+@misc{hasani2021ltc,
+  author       = {Various},
+  year         = {2021},
+  howpublished = {Hasani, R., Lechner, M., Amini, A., Rus, D., \& Grosu, R. (2021). Liquid Time-Constant Networks. AAAI 2021 (arXiv:2006.04439).},
+  note         = {Implemented in: hearth\_immune\_ml.py (ablated M2 baseline)}
+}
+
+@misc{hasani2022cfc,
+  author       = {Various},
+  year         = {2022},
+  howpublished = {Hasani, R., Lechner, M., Amini, A., Liebenwein, L., Ray, A., Tschaikowski, M., Teschl, G., \& Rus, D. (2022). Closed-Form Continuous-Time Neural Networks. Nature Machine Intelligence, 4(11), 992-1003.},
+  note         = {Implemented in: hearth\_immune\_ml.py}
+}
+
+@misc{lechner2020ncp,
+  author       = {Various},
+  year         = {2020},
+  howpublished = {Lechner, M., Hasani, R., Amini, A., Henzinger, T. A., Rus, D., \& Grosu, R. (2020). Neural Circuit Policies Enabling Auditable Autonomy. Nature Machine Intelligence, 2(10), 642-652.},
+  note         = {Implemented in: hearth\_immune\_ml.py}
+}
+
+@misc{neil2017delta,
+  author       = {Various},
+  year         = {2017},
+  howpublished = {Neil, D., Lee, J. H., Delbruck, T., \& Liu, S.-C. (2017). Delta Networks for Optimized Recurrent Network Computation. ICML 2017, pp. 2584-2593.},
+  note         = {Implemented in: hearth\_immune\_ml.py, mem\_inspector.py}
+}
+
+@misc{you2017lattice,
+  author       = {Various},
+  year         = {2017},
+  howpublished = {You, S., Ding, D., Canini, K., Pfeifer, J., \& Gupta, M. (2017). Deep Lattice Networks and Partial Monotonic Functions. NeurIPS 2017.},
+  note         = {Implemented in: hearth\_immune\_ml.py}
+}
+
+@misc{feng2024mingru,
+  author       = {Various},
+  year         = {2024},
+  howpublished = {Feng, L., Tung, F., Ahmed, M. O., Bengio, Y., \& Hajimirsadeghi, H. (2024). Were RNNs All We Needed? (minGRU). arXiv:2410.01201.},
+  note         = {Implemented in: hearth\_immune\_ml.py (ablated M3/M4 baselines)}
+}
+
+@misc{block2017heap,
+  author       = {Various},
+  year         = {2017},
+  howpublished = {Block, F., \& Dewald, A. (2017). Linux Memory Forensics: Dissecting the User Space Process Heap. Digital Investigation, 22(S), S66-S75 (DFRWS USA 2017).},
+  note         = {Implemented in: mem\_inspector.py, mem\_inspector\_rules.py}
+}
+
+@misc{block2019pte,
+  author       = {Various},
+  year         = {2019},
+  howpublished = {Block, F., \& Dewald, A. (2019). Windows Memory Forensics: Detecting (Un)Intentionally Hidden Injected Code by Examining Page Table Entries. Digital Investigation, 29(S), S3-S12 (DFRWS USA 2019 Best Paper). DOI: 10.1016/j.diin.2019.04.008.},
+  note         = {Implemented in: mem\_inspector.py, proc\_inspect.py}
+}
+
+@misc{palutke2020hiding,
+  author       = {Various},
+  year         = {2020},
+  howpublished = {Palutke, R., Block, F., Reichenberger, P., \& Stripeika, D. (2020). Hiding Process Memory via Anti-Forensic Techniques. FSI: Digital Investigation, 33(S), 301012 (DFRWS USA 2020).},
+  note         = {Implemented in: mem\_inspector.py, mem\_inspector\_rules.py}
+}
+
+@misc{pagani2019whiteboard,
+  author       = {Various},
+  year         = {2019},
+  howpublished = {Pagani, F., \& Balzarotti, D. (2019). Back to the Whiteboard: A Principled Approach for the Assessment and Design of Memory Forensic Techniques. USENIX Security 2019, pp. 1751-1768.},
+  note         = {Implemented in: mem\_inspector.py, proc\_inspect.py}
+}
+
+@misc{pagani2019temporal,
+  author       = {Various},
+  year         = {2019},
+  howpublished = {Pagani, F., Fedorov, O., \& Balzarotti, D. (2019). Introducing the Temporal Dimension to Memory Forensics. ACM TOPS, 22(2), Article 9.},
+  note         = {Implemented in: mem\_inspector.py, proc\_inspect.py}
+}
+
+@misc{milajerdi2019holmes,
+  author       = {Milajerdi, S},
+  year         = {2019},
+  howpublished = {Milajerdi, S. M., et al. (2019). HOLMES: Real-time APT Detection through Correlation of Suspicious Information Flows. IEEE S\&P 2019.},
+  note         = {Implemented in: hearth-fusion/src/rules.rs, hearth-fusion/src/mesh/}
+}
+
+@misc{hassan2019nodoze,
+  author       = {Hassan, W},
+  year         = {2019},
+  howpublished = {Hassan, W. U., et al. (2019). NoDoze: Combatting Threat Alert Fatigue with Automated Provenance Triage. NDSS 2019.},
+  note         = {Implemented in: hearth-fusion/src/mesh/, proc\_inspect.py}
+}
+
+@misc{hassan2020rapsheet,
+  author       = {Hassan, W},
+  year         = {2020},
+  howpublished = {Hassan, W. U., Bates, A., \& Marino, D. (2020). RapSheet: Tactical Provenance Analysis for EDR Systems. IEEE S\&P 2020.},
+  note         = {Implemented in: hearth-fusion/src/mesh/}
+}
+
+@misc{han2020unicorn,
+  author       = {Various},
+  year         = {2020},
+  howpublished = {Han, X., et al. (2020). UNICORN: Runtime Provenance-Based Detector for APTs. NDSS 2020.},
+  note         = {Implemented in: hearth-fusion/src/mesh/}
+}
+
+@misc{goyal2023mimicry,
+  author       = {Various},
+  year         = {2023},
+  howpublished = {Goyal, A., Han, X., Wang, G., \& Bates, A. (2023). Sometimes, You Aren't What You Do: Mimicry Attacks against Provenance Graph HIDS. NDSS 2023.},
+  note         = {Implemented in: hearth-fusion/src/mesh/cluster.rs}
+}
+
+@misc{li2024nodlink,
+  author       = {Various},
+  year         = {2024},
+  howpublished = {Li, S., et al. (2024). NODLINK: An Online System for Fine-Grained APT Attack Detection and Investigation. NDSS 2024.},
+  note         = {Implemented in: hearth-fusion/src/mesh/mod.rs, proc\_inspect.py}
+}
+
+@misc{cheng2024kairos,
+  author       = {Various},
+  year         = {2024},
+  howpublished = {Cheng, Z., et al. (2024). KAIROS: Practical Intrusion Detection and Investigation using Whole-system Provenance. IEEE S\&P 2024.},
+  note         = {Implemented in: hearth-fusion/src/mesh/, proc\_inspect.py}
+}
+
+@misc{bates2015lpm,
+  author       = {Various},
+  year         = {2015},
+  howpublished = {Bates, A., Tian, D. J., Butler, K. R. B., \& Moyer, T. (2015). Trustworthy Whole-System Provenance for the Linux Kernel. USENIX Security 2015, pp. 319-334.},
+  note         = {Implemented in: sensor.bpf.c, hearth-fusion}
+}
+
+@misc{pasquier2017camflow,
+  author       = {Various},
+  year         = {2017},
+  howpublished = {Pasquier, T., Han, X., Goldstein, M., Moyer, T., Eyers, D., Seltzer, M., \& Bacon, J. (2017). Practical Whole-System Provenance Capture (CamFlow). ACM CCS 2017, pp. 405-419.},
+  note         = {Implemented in: sensor.bpf.c, hearth-fusion}
+}
+
+@misc{jia2024magic,
+  author       = {Various},
+  year         = {2024},
+  howpublished = {Jia, Z., Xiong, Y., Nan, Y., Zhang, Y., Zhao, J., \& Wen, M. (2024). MAGIC: Detecting Advanced Persistent Threats via Masked Graph Representation Learning. USENIX Security 2024.},
+  note         = {Implemented in: proc\_inspect\_rules.py}
+}
+
+@misc{rehman2024flash,
+  author       = {Rehman, M},
+  year         = {2024},
+  howpublished = {Rehman, M. U., Ahmadi, H., \& Hassan, W. U. (2024). FLASH: A Comprehensive Approach to Intrusion Detection via Provenance Graph Representation Learning. IEEE Symposium on Security and Privacy (IEEE S\&P 2024).},
+  note         = {Implemented in: proc\_inspect.py}
+}
+
+@misc{hardy1988deputy,
+  author       = {Hardy, N},
+  year         = {1988},
+  howpublished = {Hardy, N. (1988). The Confused Deputy. ACM SIGOPS OSR, 22(4):36-38.},
+  note         = {Implemented in: hearth-fusion/src/mesh/mod.rs, authority\_gate.py}
+}
+
+@misc{greshake2023ipi,
+  author       = {Various},
+  year         = {2023},
+  howpublished = {Greshake, K., et al. (2023). Compromising Real-World LLM-Integrated Applications with Indirect Prompt Injection. ACM AISec 2023.},
+  note         = {Implemented in: audit\_mcp.py, authority\_gate.py, hearth-fusion/src/mesh/}
+}
+
+@misc{debenedetti2025camel,
+  author       = {Various},
+  year         = {2025},
+  howpublished = {Debenedetti, E., et al. (2025). CaMeL: Defeating Prompt Injections by Design. IEEE SaTML 2025 (arXiv:2503.18813).},
+  note         = {Implemented in: hearth-contain, authority\_gate.py, hearth-fusion/src/mesh/}
+}
+
+@misc{deng2024pentestgpt,
+  author       = {Various},
+  year         = {2024},
+  howpublished = {Deng, G., et al. (2024). PentestGPT: Evaluating and Harnessing Large Language Models for Automated Penetration Testing. USENIX Security 2024.},
+  note         = {Implemented in: hearth-wall, hearth-fusion/src/mesh/, setup\_selfprotect.py}
+}
+
+@misc{fang2024llmagents,
+  author       = {Various},
+  year         = {2024},
+  howpublished = {Fang, R., et al. (2024). LLM Agents Can Autonomously Exploit One-day Vulnerabilities. arXiv:2404.08144.},
+  note         = {Implemented in: hearth-wall, hearth-fusion/src/mesh/}
+}
+
+@misc{jung2004trw,
+  author       = {J},
+  year         = {2004},
+  howpublished = {J. Jung, V. Paxson, A. W. Berger, and H. Balakrishnan, "Fast Portscan Detection Using Sequential Hypothesis Testing," IEEE Symposium on Security and Privacy (S\&P), 2004.},
+  note         = {Implemented in: hearth-wall/src/inbound/}
+}
+
+@misc{staniford2002spice,
+  author       = {S},
+  year         = {2002},
+  howpublished = {S. Staniford, J. A. Hoagland, and J. M. McAlerney, "Practical Automated Detection of Stealthy Portscans" (SPICE), Journal of Computer Security, vol. 10, no. 1-2, 2002 (orig. ACM CCS IDS Workshop 2000).},
+  note         = {Implemented in: hearth-wall/src/inbound/}
+}
+
+@misc{smart2000fp,
+  author       = {M},
+  year         = {2000},
+  howpublished = {M. Smart, G. R. Malan, and F. Jahanian, "Defeating TCP/IP Stack Fingerprinting," USENIX Security Symposium, 2000.},
+  note         = {Implemented in: wall\_xdp.bpf.c, hearth-wall/src/inbound/}
+}
+
+@misc{provos2004honeyd,
+  author       = {N},
+  year         = {2004},
+  howpublished = {N. Provos, "A Virtual Honeypot Framework" (Honeyd), USENIX Security Symposium, 2004.},
+  note         = {Implemented in: wall\_xdp.bpf.c, deception.py}
+}
+
+@misc{pawlick2019deception,
+  author       = {Various},
+  year         = {2019},
+  howpublished = {Pawlick, J., Colbert, E., \& Zhu, Q. (2019). A Game-Theoretic Taxonomy and Survey of Defensive Deception for Cybersecurity and Privacy. ACM CSUR, 52(4):1-28.},
+  note         = {Implemented in: deception\_decoys.py, wall\_xdp.bpf.c, hearth-fusion/src/mesh/efuse.rs}
+}
+
+@misc{aumasson2012siphash,
+  author       = {Various},
+  year         = {2012},
+  howpublished = {J.-P. Aumasson and D. J. Bernstein, "SipHash: A Fast Short-Input PRF," INDOCRYPT, LNCS 7668, pp. 489-508, 2012.},
+  note         = {Implemented in: wall\_xdp.bpf.c, hearth-wall/src/inbound/}
+}
+
+@misc{hoiland2018xdp,
+  author       = {T},
+  year         = {2018},
+  howpublished = {T. Høiland-Jørgensen, J. D. Brouer, D. Borkmann, J. Fastabend, T. Herbert, D. Ahern, and D. Miller, "The eXpress Data Path: Fast Programmable Packet Processing in the Operating System Kernel," ACM CoNEXT, 2018.},
+  note         = {Implemented in: wall\_xdp.bpf.c, hearth-bpf/src/live/wall.rs}
+}
+
+@misc{handley2001nids,
+  author       = {M},
+  year         = {2001},
+  howpublished = {M. Handley, V. Paxson, and C. Kreibich, "Network Intrusion Detection: Evasion, Traffic Normalization, and End-to-End Protocol Semantics," USENIX Security Symposium, 2001 (building on T. Ptacek \& T. Newsham, Secure Networks TR, 1998).},
+  note         = {Implemented in: wall\_xdp.bpf.c, wall\_packets.bpf.c}
+}
+
+@misc{anderson2017tls,
+  author       = {B},
+  year         = {2016},
+  howpublished = {B. Anderson and D. McGrew, "Identifying Encrypted Malware Traffic with Contextual Flow Data" \& "Deciphering Malware's Use of TLS (without Decryption)," ACM AISec / CCS, 2016-2017.},
+  note         = {Implemented in: hearth-wall/src/protocol/}
+}
+
+@misc{weiss2024prompt,
+  author       = {Various},
+  year         = {2024},
+  howpublished = {Weiss, R., Ayzenshteyn, D., Amit, G., \& Mirsky, Y. (2024). What Was Your Prompt? A Remote Keylogging Attack on AI Assistants. USENIX Security '24 / arXiv:2403.09751.},
+  note         = {Implemented in: hearth-wall (agentic C2 FSM)}
+}
+
+@misc{mcdonald2025whisper,
+  author       = {Various},
+  year         = {2025},
+  howpublished = {McDonald, G., \& Bar Or, J. (2025). Whisper Leak: A Side-Channel Attack on Large Language Models. Microsoft Defender Security Research / arXiv:2511.03675.},
+  note         = {Implemented in: hearth-wall (agentic C2 FSM)}
+}
+
+@misc{zhang2000stepping,
+  author       = {Various},
+  year         = {2000},
+  howpublished = {Zhang, Y., \& Paxson, V. (2000). Detecting Stepping Stones. USENIX Security '00, pp. 171-184; Paxson, V., \& Floyd, S. (1995). Wide-Area Traffic: The Failure of Poisson Modeling. IEEE/ACM ToN, 3(3), pp. 226-244.},
+  note         = {Implemented in: hearth-wall/src/behavior/}
+}
+
+@misc{juels2013honeywords,
+  author       = {A},
+  year         = {2013},
+  howpublished = {A. Juels and R. L. Rivest, "Honeywords: Making Password-Cracking Detectable," ACM CCS, 2013.},
+  note         = {Implemented in: deception\_decoys.py}
+}
+
+@misc{singh2020krsi,
+  author       = {Singh, K},
+  year         = {2020},
+  howpublished = {Singh, K. P. (2020). KRSI: Kernel Runtime Security Instrumentation (BPF\_PROG\_TYPE\_LSM). Linux Security Summit / Linux Kernel 5.7+.},
+  note         = {Implemented in: gate.bpf.c, self.bpf.c, net\_lsm.bpf.c, wall\_identity.bpf.c}
+}
+
+@misc{salaun2021landlock,
+  author       = {Salaün, M},
+  year         = {2021},
+  howpublished = {Salaün, M. (2021). Landlock LSM: Unprivileged Access Control. Linux Kernel 5.13+ (Documentation/userspace-api/landlock.rst).},
+  note         = {Implemented in: hs\_confinement.c, hearth-scan-worker, hearth-contain, hearth-dns}
+}
+
+@misc{saltzer1975protection,
+  author       = {Saltzer, J},
+  year         = {1975},
+  howpublished = {Saltzer, J. H., \& Schroeder, M. D. (1975). The Protection of Information in Computer Systems. Proc. IEEE, 63(9), pp. 1278-1308.},
+  note         = {Implemented in: systemd units, hearth-ipc, authority\_gate.py}
+}
+
+@misc{pillai2014crash,
+  author       = {Pillai, T},
+  year         = {2014},
+  howpublished = {Pillai, T. S., Chidambaram, V., Alagappan, R., Al-Kiswany, S., Arpaci-Dusseau, A. C., \& Arpaci-Dusseau, R. H. (2014). All File Systems Are Not Created Equal: On the Complexity of Crafting Crash-Consistent Applications. 11th USENIX OSDI 2014, pp. 433-448.},
+  note         = {Implemented in: setup\_selfprotect.py, vault.py, ledger.py, hearth-ledger}
+}
+
+@misc{wei2005tocttou,
+  author       = {Various},
+  year         = {2005},
+  howpublished = {Wei, J., \& Pu, C. (2005). TOCTTOU Vulnerabilities in UNIX-Style File Systems: An Anatomical Study. 4th USENIX FAST 2005, pp. 155-167.},
+  note         = {Implemented in: vault.py, hi\_core.c, hearth\_immune\_persist.py}
+}
+
+@misc{samuel2010tuf,
+  author       = {Various},
+  year         = {2010},
+  howpublished = {Samuel, J., Mathewson, N., Cappos, J., \& Dingledine, R. (2010). Survivable Key Compromise in Software Update Systems. ACM CCS 2010, pp. 61-72.},
+  note         = {Implemented in: generation.py, hearth-feed, hearth-provenance/src/apt\_anchor.rs}
+}
+
+@misc{torresarias2019intoto,
+  author       = {Various},
+  year         = {2019},
+  howpublished = {Torres-Arias, S., Afzali, H., Kuppusamy, T. K., Curtmola, R., \& Cappos, J. (2019). in-toto: Providing farm-to-table guarantees for bits and bytes. 28th USENIX Security Symposium, pp. 1393-1410.},
+  note         = {Implemented in: hearthshell\_provenance.py}
+}
+
+@misc{newman2022sigstore,
+  author       = {Various},
+  year         = {2022},
+  howpublished = {Newman, Z., Meyers, J. S., \& Torres-Arias, S. (2022). Sigstore: Software Signing for Everybody. ACM CCS 2022, pp. 2353-2367.},
+  note         = {Implemented in: hearthshell\_provenance.py}
+}
+
+@misc{lamb2022repro,
+  author       = {Various},
+  year         = {2022},
+  howpublished = {Lamb, C., \& Zacchiroli, S. (2022). Reproducible Builds: Increasing the Integrity of Software Supply Chains. IEEE Software, 39(2), pp. 62-70.},
+  note         = {Implemented in: build-release.sh, release-sign.py, build\_hs\_atlas.py}
+}
+
+@misc{ladisa2023supplychain,
+  author       = {Various},
+  year         = {2023},
+  howpublished = {Ladisa, P., Plate, H., Martinez, M., \& Barais, O. (2023). SoK: Taxonomy of Attacks on Open-Source Software Supply Chains. IEEE S\&P 2023, pp. 1509-1526.},
+  note         = {Implemented in: hearthshell\_provenance.py, rescue\_provenance.py}
+}
+
+@misc{barbosa2021fido2,
+  author       = {Various},
+  year         = {2021},
+  howpublished = {Barbosa, M., Boldyreva, A., Chen, S., \& Warinschi, B. (2021). Provable Security Analysis of FIDO2. CRYPTO 2021, LNCS 12826, pp. 125-156.},
+  note         = {Implemented in: authority\_gate.py, hearth-trust, ssh\_sk\_migrate.py}
+}
+
+@misc{bindel2023fido2,
+  author       = {Various},
+  year         = {2023},
+  howpublished = {Bindel, N., Cremers, C., \& Zhao, M. (2023). FIDO2, CTAP 2.1, and WebAuthn 2: Provable Security and Post-Quantum Instantiation. IEEE S\&P 2023, pp. 1190-1207.},
+  note         = {Implemented in: authority\_gate.py, hearth-trust}
+}
+
+@misc{garfinkel2003vmi,
+  author       = {Various},
+  year         = {2003},
+  howpublished = {Garfinkel, T., \& Rosenblum, M. (2003). A Virtual Machine Introspection Based Architecture for Intrusion Detection. NDSS 2003, pp. 191-206.},
+  note         = {Implemented in: hearthboot-guardian, hearth-crossview, rescue\_pipeline.py}
+}
+
+@misc{wang2005ghostbuster,
+  author       = {Various},
+  year         = {2005},
+  howpublished = {Wang, Y.-M., Beck, D., Vo, B., Roussev, R., \& Verbowski, C. (2005). Detecting Stealth Software with Strider GhostBuster. IEEE/IFIP DSN 2005, pp. 368-377 (MSR-TR-2004-127).},
+  note         = {Implemented in: crossview\_snap.py, hearth-crossview, proc\_inspect.py, hearthprobe\_deep.py}
+}
+
+@misc{petroni2004copilot,
+  author       = {Petroni, N},
+  year         = {2004},
+  howpublished = {Petroni, N. L., Jr., Fraser, T., Molina, J., \& Arbaugh, W. A. (2004). Copilot: A Coprocessor-based Kernel Runtime Integrity Monitor. 13th USENIX Security Symposium, pp. 179-194.},
+  note         = {Implemented in: hearthboot-guardian, hearth\_rescue, proc\_inspect.py}
+}
+
+@misc{parno2010boot,
+  author       = {Various},
+  year         = {2010},
+  howpublished = {Parno, B., McCune, J. M., \& Perrig, A. (2010). Bootstrapping Trust in Modern Computers. IEEE S\&P 2010 / Springer Synthesis Lectures on Information Security, Privacy, and Trust.},
+  note         = {Implemented in: hearth-tpm-attest, tpm2\_lsk.py, hearthboot-guardian}
+}
+
+@misc{sailer2004ima,
+  author       = {Various},
+  year         = {2004},
+  howpublished = {Sailer, R., Zhang, X., Jaeger, T., \& van Doorn, L. (2004). Design and Implementation of a TCG-based Integrity Measurement Architecture. 13th USENIX Security Symposium, pp. 223-238.},
+  note         = {Implemented in: hearth-tpm-attest, tpm2\_lsk.py}
+}
+
+@misc{boone2018tpmgenie,
+  author       = {Boone, J},
+  year         = {2018},
+  howpublished = {Boone, J. (2018). TPM Genie: Interposer Attacks Against the Trusted Platform Module Serial Bus. CanSecWest 2018 / NCC Group.},
+  note         = {Implemented in: hearth-tpm-attest/src/hw.rs (SRK-salted CFB128)}
+}
+
+@misc{carrier2005fs,
+  author       = {Carrier, B},
+  year         = {2005},
+  howpublished = {Carrier, B. (2005). File System Forensic Analysis. Addison-Wesley Professional.},
+  note         = {Implemented in: hearth-rawfs/gpt,ext4,fat32,btrfs,xfs.rs}
+}
+
+@misc{fairbanks2012ext4,
+  author       = {Fairbanks, K},
+  year         = {2012},
+  howpublished = {Fairbanks, K. D. (2012). An Analysis of Ext4 for Digital Forensics. Digital Investigation, 9(S), S118-S130 (DFRWS 2012).},
+  note         = {Implemented in: hearth-rawfs/src/ext4.rs, recovery.py}
+}
+
+@misc{rodeh2013btrfs,
+  author       = {Various},
+  year         = {2013},
+  howpublished = {Rodeh, O., Bacik, J., \& Mason, C. (2013). BTRFS: The Linux B-Tree Filesystem. ACM TOS, 9(3), Article 9.},
+  note         = {Implemented in: hearth-rawfs/src/btrfs.rs, boot\_rescue/rescue/}
+}
+
+@misc{sweeney1996xfs,
+  author       = {Various},
+  year         = {1996},
+  howpublished = {Sweeney, A., Doucette, D., Hu, W., Anderson, C., Nishimoto, M., \& Peck, G. (1996). Scalability in the XFS File System. USENIX ATC 1996, pp. 1-14.},
+  note         = {Implemented in: hearth-rawfs/src/xfs.rs, boot\_rescue/rescue/}
+}
+
+@misc{thierry2022macb,
+  author       = {Various},
+  year         = {2022},
+  howpublished = {Thierry, A., \& Müller, T. (2022). A Systematic Approach to Understanding MACB Timestamps on Unix-like Systems. FSI: Digital Investigation, 40(S), 301338 (DFRWS EU 2022).},
+  note         = {Implemented in: hearth-rawfs/src/macb.rs}
+}
+
+@misc{kim1994tripwire,
+  author       = {Kim, G},
+  year         = {1994},
+  howpublished = {Kim, G. H., \& Spafford, E. H. (1994). The Design and Implementation of Tripwire: A File System Integrity Checker. 2nd ACM Conference on Computer and Communications Security (CCS 1994), pp. 18-29.},
+  note         = {Implemented in: hearth-provenance/src/apt\_anchor.rs, rescue\_provenance.py}
+}
+
+@misc{horowitz2014energy,
+  author       = {Horowitz, M},
+  year         = {2014},
+  howpublished = {Horowitz, M. (2014). Computing's Energy Problem (and what we can do about it). IEEE ISSCC 2014, pp. 10-14.},
+  note         = {Implemented in: hearth\_immune\_ml.py, mem\_inspector.py, hearth-wall, hearth-fusion/src/mesh/voi.rs}
+}
+
+@misc{lesueur2011race,
+  author       = {Various},
+  year         = {2011},
+  howpublished = {Le Sueur, E., \& Heiser, G. (2011). Slow Down or Sleep, That Is the Question. USENIX ATC 2011, pp. 295-308.},
+  note         = {Implemented in: hearth-fusion/src/mesh/voi.rs, rescue\_power\_therm.py, installer\_tui\_compositor.py}
+}
+
+@misc{carroll2010power,
+  author       = {Various},
+  year         = {2010},
+  howpublished = {Carroll, A., \& Heiser, G. (2010). An Analysis of Power Consumption in a Smartphone. USENIX ATC 2010, pp. 271-284.},
+  note         = {Implemented in: rescue\_power\_therm.py, proc\_inspect.py, setup\_platform.py}
+}
+
+@misc{miyoshi2002cps,
+  author       = {Various},
+  year         = {2002},
+  howpublished = {Miyoshi, A., Lefurgy, C., Van Hensbergen, E., Rajamony, R., \& Rajkumar, R. (2002). Critical Power Slope: Understanding the Runtime Effects of Frequency Scaling. 16th ACM International Conference on Supercomputing (ICS 2002), pp. 35-44.},
+  note         = {Implemented in: rescue\_power\_therm.py, setup\_platform.py}
+}
+
+@misc{skadron2004hotspot,
+  author       = {Various},
+  year         = {2004},
+  howpublished = {Skadron, K., Stan, M. R., Sankaranarayanan, K., Huang, W., Velusamy, S., \& Tarjan, D. (2004). Temperature-Aware Microarchitecture: Modeling and Implementation (HotSpot). ACM TACO, 1(1), 94-125.},
+  note         = {Implemented in: rescue\_power\_therm.py (H10b PID governor)}
+}
+
+@misc{waldmann2014liion,
+  author       = {Waldmann, T},
+  year         = {2014},
+  howpublished = {Waldmann, T. A., Wilka, M. D., Kasper, M., Fleischhammer, M., \& Wohlfahrt-Mehrens, M. (2014). Temperature dependent ageing mechanisms in Lithium-ion batteries},
+  note         = {Implemented in: rescue\_power\_therm.py (42/45 C battery cap)}
+}
+
+@misc{birkl2017degradation,
+  author       = {Birkl, C},
+  year         = {2017},
+  howpublished = {Birkl, C. R., Roberts, M. R., McTurk, E., Bruce, P. G., \& Howey, D. A. (2017). Degradation diagnostics for lithium ion cells. Journal of Power Sources, 341, 373-386.},
+  note         = {Implemented in: rescue\_power\_therm.py (15\% SoC auto-checkpoint)}
+}
+
+@misc{howard1966voi,
+  author       = {Howard, R},
+  year         = {1966},
+  howpublished = {Howard, R. A. (1966). Information Value Theory. IEEE Trans. SSC, 2(1):22-26.},
+  note         = {Implemented in: hearth-fusion/src/mesh/voi.rs, hearthprobe\_deep.py}
+}
+
+@misc{krause2009voi,
+  author       = {Various},
+  year         = {2009},
+  howpublished = {Krause, A., \& Guestrin, C. (2009). Optimal Value of Information in Graphical Models. JAIR, 35:557-591.},
+  note         = {Implemented in: hearth-fusion/src/mesh/voi.rs, hearthprobe\_deep.py}
+}
+
+@misc{miller2019explain,
+  author       = {Miller, T},
+  year         = {2019},
+  howpublished = {Miller, T. (2019). Explanation in Artificial Intelligence: Insights from the Social Sciences. Artificial Intelligence, 267, 1-38.},
+  note         = {Implemented in: hearthshell\_nlg.py, proc\_inspect\_rules.py, hearthprobe\_explain.py}
+}
+
+@misc{reiter2000nlg,
+  author       = {Various},
+  year         = {2000},
+  howpublished = {Reiter, E., \& Dale, R. (2000). Building Natural Language Generation Systems. Cambridge University Press.},
+  note         = {Implemented in: hearthshell\_nlg.py, proc\_inspect\_rules.py, hearthprobe\_explain.py}
+}
+
+@misc{sunshine2009crying,
+  author       = {Various},
+  year         = {2009},
+  howpublished = {Sunshine, J., Egelman, S., Almuhimedi, H., Atri, N., \& Cranor, L. F. (2009). Crying Wolf: An Empirical Study of SSL Warning Effectiveness. 18th USENIX Security Symposium, pp. 399-416.},
+  note         = {Implemented in: proc\_inspect\_rules.py, hearthprobe\_deep\_rules.py, desktop\_widgets.py}
+}
+
+@misc{herley2009rational,
+  author       = {Herley, C},
+  year         = {2009},
+  howpublished = {Herley, C. (2009). So Long, and No Thanks for the Externalities: The Rational Rejection of Security Advice by Users. ACM NSPW 2009, pp. 133-144.},
+  note         = {Implemented in: proc\_inspect.py, quiet\_shield defaults, hearth-wall}
+}
+
+@misc{akhawe2013alice,
+  author       = {Various},
+  year         = {2013},
+  howpublished = {Akhawe, D., \& Felt, A. P. (2013). Alice in Warningland: A Large-Scale Field Study of Browser Security Warning Effectiveness. 22nd USENIX Security Symposium, pp. 257-272.},
+  note         = {Implemented in: bash\_drawer.py, installer\_tui\_wm.py, desktop\_review.py}
+}
+
+@misc{bayer1973dither,
+  author       = {Bayer, B},
+  year         = {1973},
+  howpublished = {Bayer, B. E. (1973). An Optimum Method for Two-Level Rendition of Continuous-Tone Pictures. IEEE ICC, pp. 26.11-26.15.},
+  note         = {Implemented in: installer\_tui\_luna.py (T2 4x4 dithering)}
+}
+
+@misc{porter1984compositing,
+  author       = {Various},
+  year         = {1984},
+  howpublished = {Porter, T., \& Duff, T. (1984). Compositing Digital Images. ACM SIGGRAPH, 18(3):253-259.},
+  note         = {Implemented in: installer\_tui\_compositor.py (SrcOver shadows)}
+}
+
+@misc{rfc793,
+  author       = {Postel, J},
+  year         = {1981},
+  howpublished = {Postel, J. (1981). Transmission Control Protocol. IETF RFC 793 / RFC 9293 (2022).},
+  note         = {Implemented in: wall\_xdp.bpf.c, hearth-wall}
+}
+
+@misc{rfc1858,
+  author       = {Various},
+  year         = {1995},
+  howpublished = {Ziemba, G., Reed, D., \& Traina, P. (1995). Security Considerations for IP Fragment Filtering. IETF RFC 1858.},
+  note         = {Implemented in: wall\_xdp.bpf.c}
+}
+
+@misc{rfc2606,
+  author       = {Various},
+  year         = {1999},
+  howpublished = {Eastlake, D., \& Panitz, A. (1999). Reserved Top Level DNS Names. IETF RFC 2606.},
+  note         = {Implemented in: test fixtures \& docs}
+}
+
+@misc{rfc3629,
+  author       = {Yergeau, F},
+  year         = {2003},
+  howpublished = {Yergeau, F. (2003). UTF-8, a transformation format of ISO 10646. IETF RFC 3629.},
+  note         = {Implemented in: hs\_lex\_core.c}
+}
+
+@misc{rfc4231,
+  author       = {Nystrom, M},
+  year         = {2005},
+  howpublished = {Nystrom, M. (2005). Identifiers and Test Vectors for HMAC-SHA-224/256/384/512. IETF RFC 4231.},
+  note         = {Implemented in: hearth-fusion/src/mesh/checkpoint.rs}
+}
+
+@misc{rfc4302,
+  author       = {Kent, S},
+  year         = {2005},
+  howpublished = {Kent, S. (2005). IP Authentication Header. IETF RFC 4302.},
+  note         = {Implemented in: wall\_xdp.bpf.c}
+}
+
+@misc{rfc5737,
+  author       = {Various},
+  year         = {2010},
+  howpublished = {Arkko, J., Cotton, M., \& Vegoda, L. (2010). IPv4 Address Blocks Reserved for Documentation. IETF RFC 5737.},
+  note         = {Implemented in: test fixtures \& docs}
+}
+
+@misc{rfc6980,
+  author       = {Gont, F},
+  year         = {2013},
+  howpublished = {Gont, F. (2013). Security Implications of IPv6 Fragmentation with Neighbor Discovery. IETF RFC 6980.},
+  note         = {Implemented in: wall\_xdp.bpf.c}
+}
+
+@misc{rfc7112,
+  author       = {Various},
+  year         = {2014},
+  howpublished = {Gont, F., Manral, V., \& Bonica, R. (2014). Implications of Oversized IPv6 Header Chains. IETF RFC 7112.},
+  note         = {Implemented in: wall\_xdp.bpf.c}
+}
+
+@misc{rfc8032,
+  author       = {Various},
+  year         = {2017},
+  howpublished = {Josefsson, S., \& Liusvaara, I. (2017). Edwards-Curve Digital Signature Algorithm (EdDSA). IETF RFC 8032.},
+  note         = {Implemented in: authority\_gate.py, deception\_decoys.py, hearth-trust}
+}
+
+@misc{rfc8259,
+  author       = {Bray, T},
+  year         = {2017},
+  howpublished = {Bray, T. (2017). The JavaScript Object Notation (JSON) Data Interchange Format. IETF RFC 8259.},
+  note         = {Implemented in: installer\_tui\_session.py, audit\_mcp.py}
+}
+
+@misc{rfc8878,
+  author       = {Various},
+  year         = {2021},
+  howpublished = {Collet, Y., \& Kucherawy, M. (2021). Zstandard Compression and the application/zstd Media Type. IETF RFC 8878.},
+  note         = {Implemented in: hearth-probe/src/codecs.rs}
+}
+
+@misc{tcgtpm20,
+  author       = {Trusted Computing Group},
+  year         = {2019},
+  howpublished = {Trusted Computing Group (2019-2024). TPM 2.0 Library Specification, Rev. 01.59 (ISO/IEC 11889).},
+  note         = {Implemented in: hearth-tpm-attest, tpm2\_lsk.py}
+}
+
+@misc{luks2spec,
+  author       = {Broz, M},
+  year         = {2018},
+  howpublished = {Broz, M. (2018-2024). LUKS2 On-Disk Format Specification. cryptsetup / Linux dm-crypt.},
+  note         = {Implemented in: hearth-rawfs/src/luks.rs}
+}
+
+@misc{jedec218b,
+  author       = {JEDEC Solid State Technology Association},
+  year         = {2026},
+  howpublished = {JEDEC Solid State Technology Association. JESD218B: SSD Requirements and Endurance Test Method.},
+  note         = {Implemented in: rescue\_power\_therm.py}
+}
+
+@misc{nvme20,
+  author       = {NVM Express, Inc},
+  year         = {2026},
+  howpublished = {NVM Express, Inc. NVM Express Base Specification 2.0 (HCTM and SMART Log Page 0x02).},
+  note         = {Implemented in: rescue\_power\_therm.py}
+}
+
+@misc{ecma48,
+  author       = {Ecma International},
+  year         = {1991},
+  howpublished = {Ecma International (1991). ECMA-48 (ISO/IEC 6429, 5th ed.): Control Functions for Coded Character Sets.},
+  note         = {Implemented in: hs\_lex\_core.c, installer\_tui\_term.py}
+}
+
+@misc{wcag22,
+  author       = {W3C},
+  year         = {2023},
+  howpublished = {W3C (2023). Web Content Accessibility Guidelines (WCAG) 2.2, SC 1.4.3 Contrast (Minimum).},
+  note         = {Implemented in: installer\_tui\_luna.py, desktop\_themes.py}
+}
+
+@misc{linuxringbuf,
+  author       = {Linux Kernel Documentation},
+  year         = {2026},
+  howpublished = {Linux Kernel Documentation. eBPF Ring Buffer (BPF\_RB\_NO\_WAKEUP, BPF\_RB\_FORCE\_WAKEUP), kernel/bpf/ringbuf.c.},
+  note         = {Implemented in: sensor.bpf.c, hearth-bpf}
+}
+
+@misc{mitreattack,
+  author       = {MITRE Corporation},
+  year         = {2026},
+  howpublished = {MITRE Corporation. ATT\&CK Enterprise Matrix for Linux (v15).},
+  note         = {Implemented in: hearthprobe\_explain.py, proc\_inspect\_rules.py, rescue\_pipeline.py}
+}

@@ -6,6 +6,11 @@
 **Graduated Reference Commit:** `974b575` (`H16★`, branch `research/hearthsetup-v1`; `main` untouched at `a30a885`)  
 **Companion Artifact Bundle:** [`research/hearthsetup_v1/`](../hearthsetup_v1/)
 
+> [!NOTE]
+> **Post-Audit Discrepancy Note (verified against live `main`):**
+> - **Missing script path:** Line 198 cites `research/hearthsetup_v1/corpus/setup_ablation_runner.py`, which does not exist in the repository; the actual runner script is `research/hearthsetup_v1/corpus/setup_benchmark_runner.py`.
+> - **Branch status:** Line 6 states `main` is untouched at `a30a885`; this work has since graduated into `main`.
+
 ---
 
 ## Abstract

@@ -6,6 +6,11 @@
 **Graduated Production Module:** [`HearthAV/src/immune/hearth_immune_ml.py`](../../HearthAV/src/immune/hearth_immune_ml.py) (`M10f`, `150` non-zero UINT8 synapses, `81.48%` sparse, `804 B` L1d SRAM, zero third-party dependencies)  
 **Independent Red-Team Audit Status:** **UNCONDITIONAL `ACCEPT`** (Law 5h Final Re-Audit, `200` cumulative adversarial probes across 8 independent read-only audit rounds, `0` safety invariant breaks, `0 / 560` corpus benign false positives)
 
+> [!NOTE]
+> **Post-Audit Discrepancy Note (verified against live `main`):**
+> - **Bateman time constant:** Lines 19 and 121 report `tau_mid = 196.0 s` (`tau_9 = 108.9 s`, `tau_u = 44,388 s`). Live production code in `HearthAV/src/immune/hearth_immune_ml.py` (`_TAU_S`, lines 176–179 and 762–766) uses `_TAU_S[1] = 189.80 s` (`_TAU_S[9] = 108.91 s`, `_TAU_S[2] = 44,387.68 s`).
+> - **Branch status:** Line 5 states `main` is untouched at `30ef008`; this work has since graduated into `main`.
+
 ---
 
 ## Abstract

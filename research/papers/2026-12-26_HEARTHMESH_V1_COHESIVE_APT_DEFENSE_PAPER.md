@@ -6,6 +6,11 @@
 **Graduated Reference Commit:** `7ff2b2f` (`H13★`, branch `research/hearthmesh-v1`; `main` untouched at `0dae494`)  
 **Companion Artifact Bundle:** [`research/hearthmesh_v1/`](../hearthmesh_v1/)
 
+> [!NOTE]
+> **Post-Audit Discrepancy Note (verified against live `main`):**
+> - **Superseded in production by HearthMesh v2:** Live `main` runs **HearthMesh v2** (Session 14; see `research/papers/2026-12-27_HEARTHMESH_V2_AUTONOMOUS_AI_APT_BATTERY_ORCHESTRATION_PAPER.md`). Production code (`HearthAV/core/crates/hearth-fusion/src/mesh/` and `HearthAV/src/monitoring/hearth_mesh*.py`) uses `603,392 B` (`589.25 KiB <= 640 KiB`) fixed RAM rather than v1's `502.5 KiB`, `OP-eFuse v2` directional betting with a convex subset mixture, and calibrated thresholds `R1=1.05`, `R2=1.95`, `R3=2.65` (`Strict: 2.30`), `R4=3.95` (`Strict: 3.45`) rather than v1's `R3 >= 3.65` / `3.15`.
+> - **Branch status:** Line 6 states `main` is untouched at `0dae494`; this work was graduated and superseded on `main`.
+
 ---
 
 ## Abstract

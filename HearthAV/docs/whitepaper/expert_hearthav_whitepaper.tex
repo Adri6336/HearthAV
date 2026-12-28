@@ -1,0 +1,460 @@
+\documentclass[10pt,letterpaper]{article}
+\usepackage[margin=0.8in,headheight=14pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,tabularx,array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage[colorlinks=true,linkcolor=hearthnavy,citecolor=hearthteal,urlcolor=hearthnavy]{hyperref}
+
+\definecolor{hearthnavy}{HTML}{1B365D}
+\definecolor{hearthteal}{HTML}{216869}
+\definecolor{hearthcrimson}{HTML}{9B2226}
+\definecolor{hearthslate}{HTML}{243040}
+\definecolor{hearthbg}{HTML}{F4F6F9}
+\definecolor{hearthborder}{HTML}{CBD5E0}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\scshape\textcolor{hearthnavy}{HearthAV Technical Whitepaper}}
+\fancyhead[R]{\footnotesize\textcolor{hearthslate}{Desktop 4.1.0\textasciitilde rc2\textasciitilde dev6.4.5 $\cdot$ Core 0.2.0 $\cdot$ Commit 4237bf49}}
+\fancyfoot[L]{\footnotesize\textcolor{hearthslate}{HearthAV Open-Source Linux Antivirus (GPL-2.0-only)}}
+\fancyfoot[R]{\footnotesize\textcolor{hearthslate}{Page \thepage}}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+\lstset{basicstyle=\ttfamily\footnotesize,backgroundcolor=\color{hearthbg},
+  frame=single,rulecolor=\color{hearthborder},breaklines=true,columns=fullflexible,
+  keepspaces=true,showstringspaces=false,xleftmargin=6pt,xrightmargin=6pt,aboveskip=6pt,belowskip=6pt}
+
+\setlength{\parskip}{4.5pt}
+\setlength{\parindent}{0pt}
+\setlist[itemize]{leftmargin=1.4em,itemsep=2pt,topsep=3pt}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1\textwidth}}
+
+\begin{document}
+\thispagestyle{empty}
+{\color{hearthnavy}\rule{\textwidth}{2.4pt}}\\[6pt]
+{\footnotesize\bfseries\textcolor{hearthcrimson}{TECHNICAL WHITEPAPER · ARCHITECTURE, ALGORITHMS, AND ADVERSARIAL SCRUTINY}}\\[4pt]
+{\LARGE\bfseries\textcolor{hearthnavy}{HearthAV: Low-Compute Algorithmic Defenses, Monotonic Confinement, and Post-Compromise Verification on Linux}}\\[6pt]
+{\normalsize\textcolor{hearthslate}{Audit of Desktop 4.1.0\textasciitilde{}rc2\textasciitilde{}dev6.4.5 and Unified Core 0.2.0 at Commit 4237bf49 $\cdot$ License: GPL-2.0-only $\cdot$ December 27, 2026}}\\[4pt]
+{\small\textbf{Audience:} Security researchers, Linux kernel and eBPF engineers, malware analysts, and independent red-team reviewers}\\[6pt]
+{\color{hearthborder}\rule{\textwidth}{0.6pt}}\\[8pt]
+
+\noindent\begin{tabular}{@{}*{4}{>{\centering\arraybackslash}p{0.232\textwidth}}@{}}
+\fcolorbox{hearthborder}{hearthbg}{\parbox{0.212\textwidth}{\centering\vspace{3pt}{\large\bfseries\textcolor{hearthnavy}{327k+ LOC}}\\[2pt]{\scriptsize\textcolor{hearthslate}{173 Py (148.9k) · 24 Rust (155.3k) · C/eBPF (23.0k)}}\vspace{3pt}}} & \fcolorbox{hearthborder}{hearthbg}{\parbox{0.212\textwidth}{\centering\vspace{3pt}{\large\bfseries\textcolor{hearthnavy}{116 eBPF Hooks}}\\[2pt]{\scriptsize\textcolor{hearthslate}{Single plane.o · 38 C11 \_Static\_assert checks}}\vspace{3pt}}} & \fcolorbox{hearthborder}{hearthbg}{\parbox{0.212\textwidth}{\centering\vspace{3pt}{\large\bfseries\textcolor{hearthnavy}{3,122 Tests}}\\[2pt]{\scriptsize\textcolor{hearthslate}{2,506 Py + 616 Rust · 0 doc drift · 3,622 links}}\vspace{3pt}}} & \fcolorbox{hearthborder}{hearthbg}{\parbox{0.212\textwidth}{\centering\vspace{3pt}{\large\bfseries\textcolor{hearthnavy}{15 R\&D Programs}}\\[2pt]{\scriptsize\textcolor{hearthslate}{Graduated Sessions 1-15 · Unconditional RT accepts}}\vspace{3pt}}}\\
+\end{tabular}\\[10pt]
+
+\noindent\fcolorbox{hearthnavy}{hearthbg}{\parbox{\dimexpr\textwidth-2\fboxsep-2\fboxrule\relax}{
+\vspace{3pt}\textbf{\textcolor{hearthnavy}{Abstract.}} Modern language models lower the cost of writing polymorphic malware, packing multi-stage payloads into ordinary documents, and chaining living-off-the-land terminal commands. Signature-only scanners miss mutated bytes. Cloud-based AI scanners send private files off-host and stall on hot kernel paths. Large local models consume gigabytes of RAM and drain laptop batteries while adding heavy runtime dependencies to the trusted computing base. HearthAV takes a different engineering path. It builds an open-source Linux defense stack from monotonic privilege separation, zero-unsafe Rust parsers, single-object CO-RE eBPF hooks, deterministic cryptanalysis, small continuous-time models, and offline cross-view forensics. No untrusted parser runs as root or keeps Linux capabilities while reading attacker bytes. Post-compromise checks leave the running kernel altogether because a compromised kernel cannot prove its own cleanliness. This whitepaper audits the live codebase at commit 4237bf49 across ten classified subsystems and fifteen graduated research programs. It separates genuine learned models from deterministic heuristics, documents the mathematical bounds that keep false alarms near zero, and closes with a line-referenced adversarial scrutiny ledger listing the residual parser limits, privilege exemptions, and hardware assumptions still open for external testing.\vspace{3pt}}}
+\vspace{8pt}
+
+
+\section{Threat Model, Design Goals, and Model Taxonomy}\label{sec:1}
+
+\subsection{Why Signature-Only Scanners and Heavy AI Agents Fall Short}
+A desktop antivirus on Linux faces two conflicting constraints. First, attackers now rewrite scripts, drop shell commands inside fake browser prompts, and wrap implants in valid archives or images in seconds \cite{cozzi2018linux,deng2024pentestgpt,fang2024llmagents}. Flat byte signatures age out fast under mutation. Second, consumer laptops have tight RAM, battery, and latency budgets \cite{horowitz2014energy,carroll2010power}. Sending every file open or clipboard copy to a cloud model leaks private documents and breaks offline use. Running a large local language model continuously spikes power draw and pulls a sprawling inference stack into a privileged boundary.
+
+HearthAV keeps all scanning, clipboard inspection, memory checks, and forensic triage on the local machine with zero cloud uploads. It pairs ClamAV signatures with compact, inspectable algorithms drawn from security and statistics research. HearthAV's own engines and unified daemon stay compact (\texttt{hearthd.service} \texttt{MemoryMax=512M} plus \texttt{14 MiB} of kernel ring buffers, \texttt{hearth-gate.service} \texttt{384M}, \texttt{HearthShell} workers \texttt{26.8--33.6 MiB} RSS under \texttt{RLIMIT\_AS=384 MiB}, \texttt{HearthWall v2} \texttt{493 KiB}, \texttt{HearthMesh v2} \texttt{589.25 KiB}, and \texttt{HearthImmune ML v2} \texttt{804 B}) with sub-millisecond to single-digit-millisecond hot paths. When full ClamAV signature scanning runs (\texttt{hearth-engine}, \texttt{RLIMIT\_AS=3072 MiB}, with \texttt{hearthav-monitor@.service} and \texttt{hearthav-verify@.service} capped at \texttt{MemoryMax=3G}), each resident signature database adds roughly \texttt{1.0--1.2 GiB} RSS, and concurrent manual scans, fast-lane checks, or automatic verifiers require \texttt{1--2 GiB} of free RAM headroom (\texttt{scanner.py:1856}, \texttt{monitor.py:44,968}, \texttt{response.py:51,132}). Heavy investigations (\texttt{HearthProbe Deep v1}, \texttt{HearthProc v1}, and \texttt{HearthRescue v2}) stay strictly dormant at \texttt{0.0 J/hr} idle until a user asks for them or an automated cue flags ambiguity.
+
+
+\subsection{Exact Taxonomy of Learned vs. Deterministic Engines}
+Security claims get muddy when deterministic rules are marketed as AI. To keep review exact, only three production components in HearthAV use learned weights or adaptive statistical models. Every other detector is a deterministic heuristic, cryptanalytic solver, graph matcher, or calibrated analytical rule:
+
+\begin{itemize}
+  \item \textbf{Online dense autoencoders (\texttt{adaptive.py}):} Two pure-Python \texttt{12 -> 5 -> 12} sigmoid networks (137 floating-point parameters each) trained locally on file and process vectors with outlier-resistant quantile ceilings, Huber-weighted L2-clipped SGD, and dual L2-ball anchor projection. They emit review notices only.
+  \item \textbf{Conformal hierarchical Markov scorer (\texttt{hearth-fusion/src/scorer.rs}):} Eight Dirichlet-smoothed categorical factor tables (3,072 entries per UID, max 64 UIDs) paired with a 5-regime, 256-sample weighted conformal calibrator and a 24-hour delayed learning queue with \texttt{O(1)} retrospective taint cancellation.
+  \item \textbf{Quantized continuous-time liquid sentinel (\texttt{hearth\_immune\_ml.py}):} A fixed-weight, UINT8-quantized Zero-Equilibrium Dual-Scale Exact Bateman Neural Circuit Policy (NCP) with 150 non-zero weights (81.48\% sparse, 804 B footprint) \cite{hasani2022cfc,lechner2020ncp}. It adapts continuously to irregular polling intervals without running an ODE solver loop.
+  \item \textbf{Deterministic engines (zero online neural training):} \texttt{hearthprobe\_ml.py} and \texttt{stage4\_ml.rs} are hand-calibrated linear-margin gates despite the \texttt{ml} filename. \texttt{HearthProbe Deep v1} runs exact PELT segmentation, Haar wavelets, Friedman IoC XOR recovery, a stack VM for pickle files, and Subjective Logic fusion. \texttt{HearthShell} runs zero-neural C11 lexing, an \texttt{mmap} atlas, symbolic deobfuscation, and graph rewriting. \texttt{HearthWall v2} and \texttt{HearthMesh v2} run sketches, cryptographic cookies, finite-state machines, and sequential e-value mixtures.
+\end{itemize}
+
+
+\subsection{Formal Adversary Tiers}
+Table 1 maps four adversary tiers directly to live code boundaries at commit \texttt{4237bf49}. HearthAV enforces hard blocks against tiers \texttt{A1} and \texttt{A2}, shifts to detection and offline recovery for \texttt{A3}, and treats \texttt{A4} below-CRTM firmware implants as out of scope.
+
+\begin{table}[htbp]
+  \centering\footnotesize
+  \caption{Adversary tiers, live enforcement controls, detection mechanisms, and explicit failure boundaries at commit 4237bf49.}
+  \label{tab:1}
+  \begin{tabular}{@{}L{0.121} L{0.195} L{0.223} L{0.195} L{0.195}@{}}
+    \toprule
+    \textbf{Tier} & \textbf{Assumed Capability} & \textbf{Live Enforcement} & \textbf{Detection / Recovery} & \textbf{Explicit Boundary} \\
+    \midrule
+    \textbf{A1} Unprivileged Same-UID & Arbitrary code under desktop UID \texttt{1000..65533}, write access to \texttt{\$HOME}, \texttt{prctl}, \texttt{/proc} visibility. & \texttt{gate.bpf.c} (\texttt{\textasciitilde{}/Downloads} exec/mmap/\texttt{W\textasciicircum{}X}/reader locks), \texttt{net\_lsm.bpf.c}, \texttt{HearthWall}, \texttt{vault.py}, \texttt{HearthImmune} (\texttt{ProtectHome=read-only}), FIDO2/Polkit gates. & \texttt{HearthProbe} (0--4B + Deep), ClamAV, \texttt{adaptive.py}, exe-verified decoys (\texttt{0x103}), \texttt{self\_identity.py}, \texttt{HearthShell}, \texttt{guard.py} PID-1 anchor. & \texttt{policy.h} protects \texttt{immune.key}, \texttt{deception.key}, \texttt{baseline-v1.key}, and \texttt{authority*.json} on BPF LSM boots; non-LSM hosts keep UID \texttt{0600} files. \\
+    \textbf{A2} AI-Accelerated / Fileless APT & Polymorphic scripts, polyglots, \texttt{memfd\_create} + \texttt{execve}, ClickFix pastes, multi-PID tool swarms, encrypted LLM C2, slow-burn ransomware. & Anonymous \texttt{W\textasciicircum{}X} in managed mode, \texttt{HearthWall} autonomous severing + \texttt{EB-Mirage} tarpit, \texttt{hearth-ctl run --zone dev|agent}, \texttt{Cut-the-Fuse} stasis (\texttt{<2 ms}), \texttt{HearthImmune}. & \texttt{stage3.rs} slicer + XOR math, \texttt{PickleBall} VM, \texttt{HearthMem} bit-61 CoW oracle, \texttt{HearthProc} \texttt{Kthread:}/\texttt{io\_uring} check, \texttt{CTEG-2} swarms, 64 KiB C2 FSM. & Slicer window is 48--64 B (256-site cap). Off-disk-keyed strong ciphers resist static recovery. Uncorroborated solo AI CLIs stay at \texttt{R1}. \\
+    \textbf{A3} Root / Ring-0 Rootkit & UID 0, \texttt{CAP\_SYS\_ADMIN}, arbitrary LKM or malicious eBPF loads, VFS or procfs cloaking. & None on live host. \texttt{self.bpf.c:24-34} exempts \texttt{uid == 0} and \texttt{tgid == 1} to keep recovery paths alive. & \texttt{self.bpf.c} audits 26 \texttt{BPF\_PROG\_TYPE\_*} types. \texttt{guard.py} checks module drift. Offline \texttt{hearthboot-guardian} + \texttt{HearthRescue v2} compare disk vs \texttt{V\_live}. & Root can edit local checkpoints, forge disk-keyed \texttt{software-lsk-v1} snapshots (unless external \texttt{V\_prev} or TPM 2.0 LSK is enrolled), or stay RAM-only. \\
+    \textbf{A4} Firmware / Hardware & UEFI DXE/SPI flash implant, SMM (Ring -2), CSME/PSP (Ring -3), malicious NVMe FTL. & Out of scope. & \texttt{hearth-tpm-attest} \texttt{/dev/tpmrm0} wire client (\texttt{ProfileA}/\texttt{B}/\texttt{C}) + \texttt{hearthboot-guardian --tpm-device} Phase-0 PCR 11 latch. & SPI flash, SMM, and SSD controllers sit below OS visibility. Unsigned Rescue ISO requires UEFI Secure Boot off. \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+
+\subsection{Verified Hardware, Storage, and Kernel Baseline}
+Live code checks enforce explicit memory, disk, architecture, and kernel gates across four deployment profiles (Table 2). In \texttt{portable.py:129-137}, setup warns when available RAM or the visible cgroup v2 ceiling falls to \texttt{1,024 MiB} or below. At runtime, \texttt{scan\_preflight.py} gates every second ClamAV worker behind \texttt{1--2 GiB} of free headroom to protect the active monitor. Measured workspace storage includes \texttt{167.53 MiB} of ClamAV databases (\texttt{main.cvd}, \texttt{daily.cld}, \texttt{bytecode.cvd}), a \texttt{64 MiB} default \texttt{HearthImmune} shadow journal cap (\texttt{hearth\_immune.py:522}), a \texttt{512 MiB} ceiling on the \texttt{hearth-ledger} SQLite WAL (\texttt{max\_page\_count=131072}), and a \texttt{256 MiB} recovery reserve (\texttt{generation.py:37}). \texttt{HearthRescue v2} caps the ISO at \texttt{1 GiB} (\texttt{rescue\_iso.py:28}) and checks FAT ESP free space for \texttt{vmlinuz}, \texttt{initrd.img} (\texttt{<= 768 MiB}), and a \texttt{16 MiB} margin (\texttt{host.py:45,50,251}). Rescue packs both SquashFS images (including the ClamAV database) inside \texttt{initrd.img} (\texttt{assemble.sh:44-45}), moves them into an \texttt{800 MiB} \texttt{tmpfs} (\texttt{medium:6-7}), and boots with \texttt{noswap} (\texttt{rescue-options:1}), raising idle RAM above a disk-backed Debian console. Under \texttt{HearthRescue v2}, \texttt{ClamAVLastPlanner} (\texttt{rescue\_pipeline.py:866-870}) spawns \texttt{0} ClamAV workers in \texttt{Quick Forensic} mode (\texttt{\textasciitilde{}2 GiB} code-derived floor) and caps Stage 7 \texttt{Full Deep} to \texttt{1} worker below \texttt{16 GiB} (\texttt{\textasciitilde{}4 GiB} code-derived floor, \texttt{6--8 GiB} comfortable for \texttt{768 MiB} \texttt{tmpfs} archive unpacking; \texttt{>= 16 GiB} unlocks \texttt{2} workers), while \texttt{RESCUE.md:40} retains \texttt{8 GiB} guidance from legacy multi-worker Rescue v1 and the repo's \texttt{8 GiB} live ISO VM tests (\texttt{VM-RESCUE.md}, \texttt{VM-RESCUE-RETEST.md}). On kernel policy, the live scanner, shield, \texttt{HearthShell}, and dev zones accept Landlock ABI \texttt{>= 1} (Linux \texttt{5.13+}), whereas \texttt{script\_guest.py:84} and \texttt{offline\_report.py:284} still require ABI \texttt{>= 3} (Linux \texttt{6.2+}), and Unified Core eBPF/LSM enforcement requires BTF, cgroup v2, and \texttt{CONFIG\_BPF\_LSM=y} (Linux \texttt{6.8+} HWE recommended).
+
+\begin{table}[htbp]
+  \centering\footnotesize
+  \caption{Code-verified minimum and recommended hardware, storage, architecture, and kernel requirements at commit 4237bf49.}
+  \label{tab:2}
+  \begin{tabular}{@{}L{0.167} L{0.177} L{0.195} L{0.195} L{0.195}@{}}
+    \toprule
+    \textbf{Deployment Profile} & \textbf{RAM (Min / Rec)} & \textbf{Storage (Min)} & \textbf{CPU \& Architectures} & \textbf{Kernel \& Hardware Floor} \\
+    \midrule
+    Portable CLI / Scanner-Only & \texttt{2 GiB / 4 GiB} (\texttt{portable.py} warns \texttt{<= 1,024 MiB}) & \texttt{\textasciitilde{}250--350 MiB} (\texttt{\textasciitilde{}25 MiB} app + \texttt{\textasciitilde{}168 MiB} ClamAV DB) & \texttt{1--2} 64-bit cores (\texttt{CPUQuota=100\%}, \texttt{Nice=10}); 64-bit LE \texttt{x86\_64}, \texttt{aarch64}, \texttt{riscv64}, \texttt{ppc64le} (\texttt{x86\_64} host-tested). & Linux \texttt{5.13+} (\texttt{Landlock ABI >= 1}, \texttt{seccomp}, \texttt{procfs}), Python \texttt{3.10+}, SQLite \texttt{3.35+}, ClamAV \texttt{1.4/1.5}. \\
+    Desktop + Unified Core (ClamAV + eBPF) & \texttt{4 GiB / 8 GiB+} (\texttt{hearthd} \texttt{<= 512M} + ClamAV \texttt{\textasciitilde{}1--1.2 GiB}; \texttt{1--2 GiB} free needed for 2nd worker) & \texttt{\textasciitilde{}1.2--1.5 GiB} free (DB + \texttt{64 MiB} shadow + \texttt{<= 512 MiB} WAL + \texttt{256 MiB} reserve) & \texttt{2+} cores (\texttt{4+} rec; \texttt{hearthd} \texttt{0.29\%--0.76\%} of 1 vCPU idle); Core eBPF \texttt{x86\_64}/\texttt{aarch64}; guided Inspector \texttt{x86\_64}. & Linux \texttt{6.8+} HWE rec (\texttt{BTF}, cgroup v2, \texttt{CONFIG\_BPF\_LSM=y}; \texttt{script\_guest} ABI \texttt{>= 3}); optional TPM 2.0, FIDO2, XDP NIC. \\
+    \texttt{HearthRescue v2} (Debian Live Offline) & Quick: \texttt{\textasciitilde{}2 GiB} (0 ClamAV); Full: \texttt{\textasciitilde{}4 GiB} min / \texttt{6--8 GiB} rec (\texttt{1} worker \texttt{<16 GiB}, \texttt{2} at \texttt{>=16 GiB}; code-derived, VM-tested at \texttt{8 GiB}, \texttt{noswap}) & \texttt{>= 1 GB} USB (\texttt{<= 1 GiB} ISO); desktop staging needs \texttt{vmlinuz+initrd+16 MiB} free on ESP (\texttt{<= 768 MiB} initrd) & \texttt{2+} \texttt{x86\_64} cores (\texttt{-smp 2}, software-rendered GTK kiosk); \texttt{x86\_64} (\texttt{amd64}) UEFI only. & UEFI, GPT FAT ESP, Secure Boot off (\texttt{systemd-boot} required for desktop one-time staging; USB works standalone); \texttt{offline\_report} ABI \texttt{>= 3}. \\
+    Source Build (Core + Desktop / Rescue) & \texttt{4 GiB / 8--16 GiB} (parallel Rust thin-LTO + Clang BPF) & \texttt{\textasciitilde{}4.5--5.5 GiB} free (\texttt{core/target} \texttt{2.54 GiB} + toolchains; Rescue build checks \texttt{1.2--2.0 GiB} free) & \texttt{2--8} cores (\texttt{setup\_platform.py} caps Cargo at \texttt{<= 8} AC, \texttt{<= 4} DC, \texttt{<= 2} \texttt{< 25\%} battery). & Rust/Cargo \texttt{1.95}, Clang BPF, \texttt{cmake}, \texttt{libelf}, \texttt{zlib}, \texttt{libnftables-dev}, \texttt{libclamav-dev} (+ Docker for Rescue ISO). \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+
+\section{Privilege Architecture, Unified eBPF Plane, and Hardware Authority}\label{sec:2}
+
+\subsection{Four Monotonic OS Privilege Tiers}
+Legacy antivirus tools run a single root daemon that both reads untrusted files and enforces kernel policy. One parser bug hands the attacker full machine control. Following least privilege \cite{saltzer1975protection}, HearthAV drops authority monotonically across four OS tiers (Figure 1). No parser (\texttt{ClamAV}, \texttt{hearth-probe}, \texttt{HearthShell}, or \texttt{dns-worker}) runs as root or keeps Linux capabilities while inspecting attacker bytes.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.98\textwidth]{figures/fig1_trust_architecture.pdf}
+  \caption{Four monotonic OS privilege tiers isolate ClamAV, Rust hearth-scan-worker, HearthShell Phase-2, dns-worker, and surgical dev/agent Landlock zones from kernel authority. Twenty-one of twenty-two .service units set NoNewPrivileges=yes and explicit RestrictAddressFamilies (only the live ISO hearth-rescue.service omits both).}
+  \label{fig:1}
+\end{figure}
+
+Of the 27 total systemd units (22 \texttt{.service} units plus 5 \texttt{.slice}/\texttt{.timer}/\texttt{.socket}/\texttt{.target} units), 21 of the 22 \texttt{.service} units enforce \texttt{NoNewPrivileges=yes} and explicit \texttt{RestrictAddressFamilies} allowlists; only \texttt{boot\_rescue/rescue/hearth-rescue.service} (the live Debian Rescue ISO boot service) leaves both unset. \texttt{hearthd} holds only \texttt{CAP\_BPF}, \texttt{MemoryDenyWriteExecute=yes}, \texttt{ProtectSystem=strict}, and \texttt{MemoryMax=512M}. It omits \texttt{CAP\_SYS\_ADMIN}. Only \texttt{hearth-gate} holds \texttt{CAP\_SYS\_ADMIN} and \texttt{CAP\_DAC\_READ\_SEARCH}, strictly to place \texttt{fanotify} filesystem marks covering dynamic subdirectories under \texttt{\textasciitilde{}/Downloads} and forward \texttt{O\_RDONLY} file descriptors to \texttt{hearth-scan-worker}. The independent integrity checker \texttt{hearthav-guard.service} runs as user \texttt{hearthav-verify} with an empty \texttt{CapabilityBoundingSet} and zero imports from HearthAV Python modules. A compromised desktop account cannot import or patch the checker watching it.
+
+Local daemon IPC uses \texttt{AF\_UNIX SOCK\_SEQPACKET} sockets under \texttt{/run/hearthd} (\texttt{hearth-ipc/src/lib.rs}). Every socket enforces a \texttt{65536}-byte ceiling, \texttt{MSG\_CMSG\_CLOEXEC}, rejection of \texttt{MSG\_TRUNC} and \texttt{MSG\_CTRUNC}, and kernel \texttt{SO\_PEERCRED} UID checks before parsing a single byte. Under \texttt{Quiet Shield v1}, \texttt{hearthd} also checks same user-namespace membership, \texttt{TracerPid == 0}, \texttt{<= 64 KiB} fail-closed \texttt{environ}, and exact \texttt{(dev, ino, nlink == 1)} binding on native desktop libraries across \texttt{alerts}, \texttt{alerts-v2}, \texttt{alerts-v3}, \texttt{apps}, and \texttt{wall-cues}.
+
+
+\subsection{Single-Object eBPF Plane (plane.o) and FDSTORE Handover}
+The unified core compiles every eBPF program into one CO-RE ELF object (\texttt{plane.o}) from \texttt{HearthAV/core/bpf/plane.bpf.c} with \texttt{-O2 -g -Wall -Wextra -Werror -Wframe-larger-than=512}, targeting \texttt{x86\_64} and \texttt{aarch64} \cite{singh2020krsi}. A single object guarantees one map namespace and removes cross-loader map-pinning races. Rather than pinning maps in \texttt{bpffs}, \texttt{hearth-bpf} hands live BPF link descriptors to PID 1 via systemd \texttt{FDSTORE=1} (\texttt{FileDescriptorStoreMax=512}). During upgrades, the replacement daemon passes attachment probes, loads policy, and sends \texttt{BARRIER=1} before PID 1 releases the prior generation.
+
+At startup, \texttt{hearth-bpf/src/live.rs} inspects \texttt{/sys/kernel/btf/vmlinux} to pick kernel-compatible hooks dynamically. It selects \texttt{guard\_bpf4} versus \texttt{guard\_bpf3} based on Linux 6.9+ BPF LSM arity, enables \texttt{file\_truncate} (6.2+), 3-arg \texttt{inode\_setattr} (6.3+), \texttt{?lsm/move\_mount}, and \texttt{bpf\_sock\_destroy} iterators (6.5+) when BTF matches, and merges \texttt{nf\_tables} split BTF into a sealed \texttt{memfd} for \texttt{kprobe/nft\_do\_chain}. A post-attach self-probe opens \texttt{/proc/self/exe}, maps \texttt{PROT\_READ|PROT\_EXEC}, and connects a loopback UDP socket. Readiness stays blocked until the kernel sets \texttt{observed == 7} (\texttt{OPEN | MMAP | SOCK}). Across \texttt{core/bpf/} and legacy \texttt{confinement/}, the repository declares 116 \texttt{SEC(...)} hooks and 38 C11 \texttt{\_Static\_assert} ABI checks (Table 3).
+
+\begin{table}[htbp]
+  \centering\footnotesize
+  \caption{Core eBPF translation units in HearthAV/core/bpf/ (plus legacy confinement/lsm and sensor, totaling 116 SEC(...) declarations and 38 C11 \_Static\_assert contracts).}
+  \label{tab:3}
+  \begin{tabular}{@{}L{0.195} L{0.167} L{0.130} L{0.437}@{}}
+    \toprule
+    \textbf{eBPF Unit} & \textbf{Hook Breakdown} & \textbf{Action Class} & \textbf{Key Invariants and Maps} \\
+    \midrule
+    \texttt{gate.bpf.c} & 12 \texttt{lsm/*}, 1 \texttt{?lsm/move\_mount} & Enforce (\texttt{-EPERM}) & Max 64 UIDs, 1,072 B per policy (\texttt{gate.bpf.c:57}), 8 readers, 16 app grants. Fails closed (\texttt{UNRESOLVED}) on depth \texttt{>128}. Blocks \texttt{OVERLAYFS}/\texttt{FUSE} escapes (\texttt{gate.bpf.c:1180}) and scopes child-userns mounts. \\
+    \texttt{sensor.bpf.c} & 4 \texttt{tp\_btf/*}, 12 \texttt{fentry/*} & Observe only & Desktop UIDs \texttt{1000..65533} plus privileged \texttt{UID < 1000} high-signal audit routed to \texttt{rb\_priority}. \texttt{BPF\_RB\_NO\_WAKEUP} watermark batching and \texttt{proc\_lineage\_map} (65,536 LRU). \\
+    \texttt{self.bpf.c} & 22 \texttt{lsm/*} (\texttt{bpf}, \texttt{bpf\_map}, \texttt{task\_kill}, \texttt{ptrace}, FS) & Enforce (non-root) / Audit & Protects up to 512 BPF objects, 512 disk anchors, and 32 PIDs (\texttt{tgid}, \texttt{start\_boottime}). Exempts \texttt{uid == 0} and \texttt{tgid == 1}. Audits 26 \texttt{BPF\_PROG\_TYPE\_*} types. \\
+    \texttt{net\_lsm.bpf.c} & 3 \texttt{lsm/socket\_*} & Enforce (\texttt{-EPERM}) & Double-buffered A/B threat-feed LPM tries (\texttt{250,000} CIDRs), outbound LPM (\texttt{1,025}), \texttt{zone\_dns\_allow\_map} (32,768 LRU), \texttt{sk\_verdict\_storage} cache. \\
+    \texttt{net\_cgroup\_fallback.bpf.c} & 14 \texttt{cgroup/*} (6 \texttt{cg\_*}, 8 \texttt{dns\_*}) & Enforce / Rewrite & Six fallback socket-policy hooks (\texttt{cg\_*}) plus eight DNS hooks (\texttt{dns\_*}) redirecting zone port-53 lookups to local stub resolvers (IPv4 and IPv6) and restoring peer IPs via \texttt{dns\_origins} \texttt{SK\_STORAGE}. \\
+    \texttt{wall\_identity.bpf.c} & 7 \texttt{lsm/*} & Mixed & Pins immutable \texttt{hw\_identity} into \texttt{SK\_STORAGE} on first outbound call. Keeps sampling for same-lineage (\texttt{shared == 1}) and tainted cross-lineage (\texttt{shared == 2}) sockets. \\
+    \texttt{wall\_packets.bpf.c} & 2 \texttt{cgroup\_skb/*}, 1 \texttt{sockops} & Enforce + Sample & \texttt{HW\_DENY} and \texttt{256 KiB/s} token-bucket throttle. Captures up to \texttt{4,096 B} TCP or \texttt{1,536 B} UDP/QUIC Initial prefixes plus IPv4/v6 UDP fragments. \\
+    \texttt{wall\_xdp.bpf.c} & 1 \texttt{xdp} & Observe / \texttt{XDP\_DROP} & Ethernet-only (\texttt{DRV -> SKB} fallback). Stateless \texttt{SipHash-2-4} \texttt{EB-Mirage}, 24 h LRU ban (\texttt{4,096}), \texttt{hw\_neighbors} (\texttt{1,024}), NDP/AH/fragment checks. \\
+    \texttt{sock\_kill.bpf.c} & 6 \texttt{iter/*} (\texttt{task}, \texttt{bpf\_prog}, \texttt{tcp}, \texttt{udp}) & Observe / Destroy & On-demand \texttt{bpf\_sock\_destroy} (Linux 6.5+) for quarantined cgroups or blocked CIDRs, plus \texttt{hw\_verify\_task} pre-freeze liveness check. \\
+    \texttt{udp\_reporting.h} & 1 \texttt{kprobe}, 1 \texttt{kretprobe} & Observe only & Matches bound unconnected UDP \texttt{sendmsg} (\texttt{udp\_attempts}, 4,096 LRU, 500 ms TTL) with \texttt{nft\_do\_chain} drops. \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+
+\subsection{Ring-Buffer Isolation, Quiet Shield Defaults, and Hardware Authority}
+Flooding a single kernel ring buffer with noisy syscalls causes security records to drop silently. HearthAV splits events across \texttt{rb\_priority} (2 MiB, drained first at up to 1,024 frames per pass with \texttt{BPF\_RB\_FORCE\_WAKEUP}), \texttt{rb\_telemetry} (8 MiB, per-UID rate caps, drained at 256 frames), and \texttt{hw\_samples} (4 MiB, packet prefixes) \cite{linuxringbuf}. Any failed reservation bumps a frozen per-UID counter and increments \texttt{DROP\_SEQUENCE}. Userspace polls \texttt{DROP\_SEQUENCE} in \texttt{O(1)}, prepends synthetic \texttt{Kind::Loss} records, suspends online learning in \texttt{hearth-fusion}, and downgrades \texttt{HearthWall} to \texttt{Shadow} for the affected scope only.
+
+Fresh installs enable \texttt{Quiet Shield v1} defaults (\texttt{--no-sysctl} opts out), installing \texttt{/etc/sysctl.d/90-hearthav-quiet-shield.conf} with \texttt{kernel.yama.ptrace\_scope = 1}, \texttt{kernel.io\_uring\_disabled = 1}, \texttt{vm.memfd\_noexec = 1}, \texttt{kernel.kptr\_restrict = 2}, \texttt{kernel.dmesg\_restrict = 1}, \texttt{kernel.perf\_event\_paranoid = 3}, and \texttt{kernel.unprivileged\_bpf\_disabled = 1}. Unprivileged user namespaces stay enabled so Flatpak, Chromium, Firefox, Steam, and Electron keep working \cite{herley2009rational,armo2025curing}. In \texttt{confinement/lsm/policy.h}, BPF LSM now guards \texttt{immune.key}, \texttt{deception.key}, \texttt{baseline-v1.key}, \texttt{authority*.json}, and 12+ user persistence targets (\texttt{*.desktop}, \texttt{mimeapps.list}, \texttt{fish/conf.d}, \texttt{git/config}, browser \texttt{NativeMessagingHosts}, 256-byte \texttt{*.pth}, \texttt{sitecustomize.py}, \texttt{usercustomize.py}, Podman Quadlets, and VS Code config).
+
+High-impact actions (\texttt{audit\_mcp.py --allow-decisions}, \texttt{hearthav audit mark-safe}, \texttt{hearth-ctl unlock}, and \texttt{HearthImmune} thaw/undo or circuit-breaker resets) pass through \texttt{authority\_gate.py} and \texttt{hearth-trust} \cite{barbosa2021fido2,bindel2023fido2,debenedetti2025camel}. When enrolled, verification requires an OpenSSH FIDO2 \texttt{sk-ssh-ed25519@openssh.com} physical-touch signature (RFC 8032 \texttt{UP}/\texttt{UV} flags, atomic monotonic counter, boot-bound single-use nonce) \cite{rfc8032}. Hosts without a security key fall back to non-cached local-console Polkit policies (\texttt{allow\_any=no}, \texttt{allow\_inactive=no}). An indirect prompt injection inside an AI coding agent cannot silently silence alerts or disarm active healing \cite{greshake2023ipi,hardy1988deputy}.
+
+
+\section{Static Inspection: HearthProbe v5 and HearthProbe Deep v1}\label{sec:3}
+HearthAV runs ClamAV inside a confined C11 worker (\texttt{engine.c}) alongside its own bounded, zero-execution static stack: \texttt{HearthProbe} (fast path, Stages 0--4B) in both Python (\texttt{scanner.py} and \texttt{HearthShell}) and zero-unsafe Rust (\texttt{hearth-probe} 0.3.0 in \texttt{hearth-scan-worker} and \texttt{hearthboot-guardian}), plus the on-request \texttt{HearthProbe Deep v1} engine (Figure 2). \texttt{hearth-scan-worker} applies a zero-path Landlock ruleset \cite{salaun2021landlock} and a 34--35-syscall \texttt{W\textasciicircum{}X} seccomp-BPF filter, receiving only \texttt{O\_RDONLY} \texttt{SCM\_RIGHTS} file descriptors up to \texttt{64 MiB}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.98\textwidth]{figures/fig2_hearthprobe_pipeline.pdf}
+  \caption{Dual-path static inspection. HearthProbe v5 handles fast multi-stage container, script, and ELF analysis in Python and zero-unsafe Rust; HearthProbe Deep v1 runs at 0.0 J/hr idle for sparse streaming, blind XOR, AI/ML supply-chain auditing, and Subjective Logic scoring.}
+  \label{fig:2}
+\end{figure}
+
+
+\subsection{Fast Path: Stages 0--4B and Rust/Python Parity}
+\textbf{Stage 0 (containers and polyglots):} Unpacks ZIP/ZIP64, TAR (POSIX ustar, GNU base-256, PAX), GZIP, BZ2, XZ, AR/\texttt{.deb}, CPIO, and (in Rust) a pure-Rust RFC 8878 Zstandard decoder (\texttt{codecs.rs}, 2,431 LOC) \cite{rfc8878}. Limits block zip bombs (\texttt{MAX\_RECURSION\_DEPTH = 8}, \texttt{8 MiB} total extracted, \texttt{4 MiB} per nested container stream, \texttt{512 KiB} per leaf member, \texttt{96 MiB} LZMA cap, and a \texttt{100:1} ratio kill switch past \texttt{64 KiB}). Polyglot checks inspect PNG \texttt{IEND}/text chunks, JPEG EOI, GIF extensions, PDF \texttt{/FlateDecode} streams, shell-wrapped ELFs, and ELF overlays \cite{jana2012chameleon,garfinkel2007carving}. Both implementations align \texttt{e\_ident[EI\_PAD]} parsing with Linux \texttt{fs/binfmt\_elf.c} and exempt AppImage SquashFS 4.0, signed \texttt{ET\_REL} kernel modules, and PyInstaller MEI cookies only after full structural trailer verification.
+
+\textbf{Stage 1 (deobfuscation and cryptanalysis):} Uses gapless head/mid/tail windows plus literal anchor search (Aho-Corasick DFA in Rust \cite{aho1975ac}) across 39 tokens up to \texttt{32 MiB}, strips BiDi and zero-width marks \cite{boucher2023trojansource}, folds hex/octal/charcode expressions and up to 64 POSIX variables, and runs a 6-layer BFS over Base32/64/85, UTF-16, ROT13, and compressed blobs. Rust \texttt{stage1.rs} adds raw-buffer CBC-XOR, ADD+ROT, and 2--32 byte repeating XOR recovery via per-column Index of Coincidence \cite{friedman1922ioc}, re-entering Stage 0/3 when valid ELF, ZIP, or GZIP headers appear.
+
+\textbf{Stage 2 (capability algebra) and Stage 3 (zero-symbol binary):} \texttt{hearthprobe\_acg.py} maps surface tokens into a flat dictionary \texttt{caps\_sets} across 10 capability classes and 20+ languages (including Guile, m4, Nix, PostScript \texttt{\%pipe\%}, \texttt{.desktop}, \texttt{systemd-run}, and AI-agent files \texttt{SKILL.md}, \texttt{CLAUDE.md}, \texttt{mcp.json}). It evaluates set co-occurrence rather than building a control-flow graph. For stripped ELFs (\texttt{x86\_64}, IA32, \texttt{aarch64}), eBPF (\texttt{EM\_BPF = 247}), WASM, JVM \texttt{.class}, Lua bytecode, and zero-\texttt{marshal.loads} \texttt{.pyc}, Stage 3 runs a backward abstract syscall slicer (\texttt{64 B} window in Python; \texttt{48 B} in Rust, narrowing to \texttt{24 B} when \texttt{import\_count > 30}; cap \texttt{256} sites) tracking 16 GPRs and stack slots to flag clusters such as \texttt{\{memfd\_create, execveat\}}, \texttt{\{ptrace, process\_vm\_writev\}}, and \texttt{\{io\_uring\_setup, userfaultfd\}}. It replaces brute-force \texttt{.rodata} XOR loops with $O(N)$ key-canceling delta checks: $(a \oplus k) \oplus (b \oplus k) = a \oplus b$ for 1-byte XOR, mod-4 parity alternation across 256 seeds and 5 odd strides for affine rolling XOR, and lag-$L$ cancellation for $L \in [2,8]$. Dilution-resistant entropy slides a \texttt{4 KiB} window across \texttt{64 KiB} (\texttt{MAX\_ENTROPY\_SCAN\_BYTES = 65536}) pairing Shannon entropy $H$ \cite{shannon1948math,lyda2007entropy} with Pearson uniformity $\chi^2$.
+
+\textbf{Stage 4A fusion and Stage 4B linear gate:} Stage 4A deduplicates signals by code, splits primary detections $P$ from Stage 1 modifiers $M$, and scores when $P \neq \emptyset$:
+
+\begin{equation}
+  \mathrm{score} = \min\!\left(10.0,\; \max_{s \in P}\,\mathrm{sev}(s) + \min(1.5,\, 0.5(|P|-1)) + \min(0.8,\, 0.4(|\mathrm{stages}(P)|-1)) + \min(0.9,\, 0.3|M|)\right)
+\end{equation}
+
+Thresholds map to \texttt{T4} ($\ge 8.5$), \texttt{T3} ($\ge 6.5$), \texttt{T2} ($\ge 3.5$), \texttt{T1} ($\ge 1.0$), and \texttt{T0} ($< 1.0$). Stage 4B (\texttt{hearthprobe\_ml.py}, \texttt{stage4\_ml.rs}) runs zero trained weights. It reads a comment-stripped \texttt{128 KiB} composite (\texttt{64 KiB} head + \texttt{64 KiB} tail) and fires only on a conjunctive gate (\texttt{>= 7.5} Python / \texttt{>= 7.0} Rust, \texttt{>= 3} active axes across dynamic reflection, randomized identifier entropy, bitwise reconstruction loop, and dense numeric array). Table 4 compares the Python and Rust fast-path engines.
+
+\begin{table}[htbp]
+  \centering\footnotesize
+  \caption{Capability and bound comparison between Python HearthProbe-Py v4/v5 and Rust hearth-probe 0.3.0.}
+  \label{tab:4}
+  \begin{tabular}{@{}L{0.177} L{0.279} L{0.279} L{0.195}@{}}
+    \toprule
+    \textbf{Capability} & \textbf{Python HearthProbe-Py} & \textbf{Rust hearth-probe 0.3.0} & \textbf{Audit Impact} \\
+    \midrule
+    Memory safety & Python 3.10+ stdlib (caller context). & \texttt{\#![forbid(unsafe\_code)]}; worker adds Landlock + seccomp. & Worker removes native parser UB. \\
+    Zstd archives & Python 3.14+ stdlib only (gap on 22.04/24.04). & Pure-Rust RFC 8878 decoder + 100:1 bomb check. & Rust closes Zstd gap on LTS hosts. \\
+    Raw-buffer crypto & Skips buffers \texttt{<0.55} printable. & CBC-XOR, ADD+ROT, IoC 2--32 B recovery. & Catches raw encrypted blobs. \\
+    x86-64 slicer & 64 B window; no \texttt{rol}/\texttt{ror}/\texttt{bswap}. & 48 B (\texttt{24 B} if \texttt{imports > 30}); has \texttt{rol}/\texttt{ror}/\texttt{bswap}. & Both capped at 256 sites. \\
+    Oversized cap & \texttt{file:sampled} past \texttt{1 MiB} media/PDF. & Head+tail \texttt{8 MiB}, \texttt{PT\_LOAD}, \texttt{4 MiB} mids to \texttt{64 MiB}. & Explicit \texttt{SkippedSize} past \texttt{64 MiB}. \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+
+\subsection{HearthProbe Deep v1: Streaming, ML Supply Chain, and Subjective Logic}
+\texttt{HearthProbe Deep v1} (\texttt{hearthprobe\_deep\_stream.py}, \texttt{hearthprobe\_deep\_rules.py}, \texttt{hearthprobe\_deep.py}, plus zero-unsafe mirror \texttt{hearth-probe/src/deep/}) runs via \texttt{hearthav deep-probe <path>} or \texttt{HearthMesh} escalation (\texttt{CueKind::DeepProbe}, \texttt{9.79x} less energy than eager deep scans). To bound memory and disk impact, it queries \texttt{SEEK\_DATA}/\texttt{SEEK\_HOLE} to skip sparse extents in \texttt{O(1)}, guards opens with \texttt{O\_NOFOLLOW | O\_NONBLOCK | S\_ISREG}, runs \texttt{fsync}-guarded \texttt{POSIX\_FADV\_DONTNEED}, and caps heap use at \texttt{2.62 MiB}. Exact linear-time PELT segmentation \cite{killick2012pelt,truong2020cpd}, Haar structural entropy wavelets \cite{sorokin2011structural,baysa2013structural}, and a nonparametric sequential e-detector \cite{shin2024edetectors,page1954cusum} localize anomalous payloads to \texttt{0.01 KiB} error and stop reading early once malicious evidence crosses the stopping threshold (never exiting early on a clean prefix).
+
+Byte-statistics analyzers combine Renyi entropy spectra \cite{renyi1961entropy}, Miller-Madow bias-corrected bigram mutual information \cite{miller1955bias,paninski2003entropy}, Normalized Compression Distance \cite{cilibrasi2005ncd}, Mantovani low-entropy packing checks \cite{mantovani2020lowentropy}, and dual-gated Friedman IoC blind XOR (requiring recovered printability \texttt{>= 0.92} or valid executable magic to eliminate x86 \texttt{.text} false positives). For AI/ML supply-chain files, an abstract stack VM inspired by PickleBall \cite{kellass2025pickleball} and Fickling/Sleepy Pickle \cite{trailofbits2024fickling} walks \texttt{pickletools} opcodes tracking \texttt{MEMOIZE}/\texttt{GET} aliasing, \texttt{STACK\_GLOBAL}, \texttt{INST}, \texttt{EXT1/2/4}, \texttt{NEWOBJ\_EX}, and \texttt{BUILD} with fail-closed memo caps. Dedicated parsers check non-\texttt{.pkl} PyTorch ZIP \texttt{data.pkl} members, \texttt{safetensors} span-overlap overflows, and GGUF v2/v3 \texttt{tokenizer.chat\_template} Jinja SSTI. A 3-window Jensen-Shannon divergence classifier catches Chameleon type confusion \cite{lin1991jsd,fratantonio2025magika}.
+
+Following Aghakhani et al. \cite{aghakhani2020packin}, high entropy alone never triggers a panic verdict. Instead, evidence maps into a monotone Subjective Logic opinion $\omega = (b, d, u, a)$ with $b + d + u = 1$ \cite{josang2016subjective,josang2018uncertainty,incer2018monotone}:
+
+\begin{equation}
+  b + d + u = 1, \qquad P(\omega) = b + a \cdot u, \qquad \mathrm{diss}(\omega) = \frac{2\,\min(b,d)}{b + d + \varepsilon}
+\end{equation}
+
+Vacuity $u$ tracks unread caps or opaque compressed/CSPRNG regions, preventing the scanner from calling truncated or high-entropy files clean. Dissonance isolates conflicts between verified package provenance and static hits (AUC \texttt{1.00} on KVM tests). Outputs feed a 6-question deterministic plain-English realizer (\texttt{FKGL <= 5.5}, \texttt{0.00} unexplained acronyms per 100 words) \cite{reiter2000nlg,miller2019explain,sunshine2009crying}.
+
+
+\section{Pre-Execution Shell Comprehension: HearthShell v3 and v4}\label{sec:4}
+ClickFix lures bypass download scanners by asking users to copy a command and paste it into a terminal. On supported \texttt{x86\_64} desktops, \texttt{HearthShell} (44 Python modules plus 7 C11 units) separates real shell commands from prose, JSON, SQL, and logs, clears the clipboard, analyzes the text without executing it, and renders a risk-prioritized drawer or CLI report (\texttt{hearthav inspect-cmd}). Sessions 1 and 2 (\texttt{HearthShell v3} and \texttt{v4}) upgraded the stack with a 4-stage \texttt{O(n)} gate, a \texttt{2,171}-command \texttt{mmap} atlas, multi-dialect AST unfolders, and a \texttt{10.3x} \texttt{p99} speedup.
+
+\begin{itemize}
+  \item \textbf{Two-phase non-namespace sandbox (\texttt{hs\_sandbox\_launcher.c}, \texttt{hs\_confinement.c}):} Phase 1 detaches the TTY (\texttt{setsid}), remaps IPC to FDs \texttt{3/4}, closes FDs \texttt{>= 5} via \texttt{SYS\_close\_range}, clamps \texttt{RLIMIT\_AS=384 MiB} / \texttt{RLIMIT\_CPU=5 s} / \texttt{RLIMIT\_NOFILE=64}, applies read-only Landlock, maps \texttt{hs\_atlas.bin}, and closes its FD immediately. Phase 2 switches to zero-path Landlock and default-deny \texttt{W\textasciicircum{}X} seccomp-BPF (\texttt{x86\_64}, \texttt{aarch64}, \texttt{riscv64}, \texttt{ppc64le}, \texttt{PR\_SET\_MDWE}). Extracted blobs (up to 24 views, \texttt{1 MiB} total) pass via sealed \texttt{O\_RDONLY} \texttt{memfd}s to \texttt{hearth-scan-worker}.
+  \item \textbf{Zero-malloc C11 lexer and \texttt{hs\_atlas.bin} (\texttt{hs\_lex\_core.c}, \texttt{hs\_atlas.\{c,h\}}):} Scans up to \texttt{256 KiB} in a single \texttt{O(n)} pass catching RFC 3629 UTF-8 errors \cite{rfc3629}, BiDi overrides, Unicode Tag smuggling, zero-width marks, 7/8-bit ECMA-48 ANSI/CSI/OSC sequences \cite{ecma48}, homoglyphs, and Zalgo padding. \texttt{HearthAV/prebuilt/hs\_atlas.bin} (\texttt{456,087} bytes, 4 C11 \texttt{\_Static\_assert} records, CRC32 verified, \texttt{O(1)} FNV-1a lookup) indexes \textbf{2,171 commands, 3,705 flags/subcommands, and 358 binary capabilities}.
+  \item \textbf{HearthRoom deterministic comprehension (zero neural weights):} After bounded symbolic unwrapping (\texttt{MAX\_UNWRAP\_LAYERS = 16}, \texttt{MAX\_EVAL\_STEPS = 4096}), ten static DSL analyzers inspect \texttt{sed}, \texttt{awk}, \texttt{jq}, \texttt{find}, \texttt{chmod}/\texttt{chown}, \texttt{crontab}, \texttt{ufw}/\texttt{iptables}, \texttt{openssl}, \texttt{tar}/\texttt{rsync}/\texttt{dd}, and inline interpreters (\texttt{python -c} via bounded \texttt{ast.parse}, plus static parsers for PowerShell-on-Linux \texttt{pwsh}, Node/Bun/Deno, Perl, Ruby, PHP, Lua, and \texttt{gawk}). A bounded program dependence graph (\texttt{MAX\_PDG\_NODES = 128}) unwraps nested delegations (\texttt{sudo}, \texttt{ssh}, \texttt{docker}/\texttt{kubectl exec}, \texttt{xargs}), tracks container escapes and supply-chain hooks, and folds 14 compound idioms. Stratified NLG emits Zoom 0 (one-line summary), Zoom 1 (risk-hoisted steps), and Zoom 2 (proof tree) with a runtime assertion blocking 10 forbidden reassurance phrases (\texttt{FORBIDDEN\_REASSURANCE\_PHRASES}) at tier \texttt{>= 3}.
+  \item \textbf{Provenance, binary explanation, and 5-axis rating (\texttt{hearthshell\_provenance.py}, \texttt{hearthshell\_rating.py}):} Classifies URLs offline into official (\texttt{P2}), multi-tenant (\texttt{P1} without attestation), shorteners (\texttt{P0}), signed blocklists, and Levenshtein \texttt{<= 2} typosquats. Opt-in \texttt{--fetch-remote} enforces an SSRF firewall, pins the resolved IP with TLS \texttt{>= 1.2} SNI, runs a dual-UA anti-cloaking probe, caps HTTP downloads at \texttt{4 MiB} (scripts) and \texttt{64 MiB} (binaries), parses payloads inside the Phase-2 worker (\texttt{16 MiB} binary/archive IPC cap, \texttt{100:1} bomb guard), and verifies Sigstore DSSE bundles with \texttt{require\_crypto\_sig=True} by default (\texttt{\_resolve\_fulcio\_ca\_pem}) \cite{torresarias2019intoto,newman2022sigstore}. Non-compensatory rating fuses Intent (\texttt{I0--I4}), Source (\texttt{P0--P5}), Payload (\texttt{B0--B4}), Integrity (\texttt{D0--D4}), and Coverage into grades \texttt{A--F} where \texttt{P0}, \texttt{LOCAL\_HIJACKED}, \texttt{B4}, \texttt{D4}, or \texttt{I4} force \texttt{F}. \texttt{inspect\_drawer()} now surfaces \texttt{tldr}, \texttt{rating}, and certificate grades directly in the GUI.
+\end{itemize}
+
+
+\section{Live Runtime Defenses: Memory, Processes, Learning, and Healing}\label{sec:5}
+
+\subsection{HearthMem v1: Zero-Stop PTE Forensics}
+\texttt{HearthMem v1} (\texttt{mem\_inspector.py}, \texttt{mem\_inspector\_rules.py}) catches \texttt{memfd\_create} execution, unlinked running binaries, in-place \texttt{.text} patching, GOT/PLT hooks, reflective \texttt{.so} injection, and \texttt{RX <-> RW} sleep-obfuscation flips \cite{hsu2024fileless,jary2024so,palutke2020hiding}. On Linux 6.8, naive scanners fail on \texttt{tmpfs} and \texttt{memfd} binaries because clean pages report \texttt{Private\_Dirty > 0}. Direct kernel probing proved the hardware Page Table Entry invariant: \texttt{/proc/<pid>/pagemap} bit 61 stays \texttt{file == 1} on unmodified shmem binaries and flips permanently to \texttt{file == 0} (\texttt{present=1 \&\& !swapped \&\& file=0}) after Copy-on-Write \texttt{.text} patching \cite{block2017heap,block2019pte}.
+
+To avoid freezing apps or waking swap, \texttt{HearthMem} sends zero \texttt{SIGSTOP} signals, checks resident bits before any read (zero swap-ins, avoiding the \texttt{\textasciitilde{}50 mJ} storage wake penalty \cite{horowitz2014energy}), and pins process identity with \texttt{pidfd} + \texttt{starttime} to limit non-atomic memory smearing \cite{pagani2019whiteboard,pagani2019temporal}. A nanosecond \texttt{/proc/<pid>/schedstat} pre-gate skips 100\% of idle ticks \cite{neil2017delta}, holding CPU duty near \texttt{0.11\%} (\texttt{14.63 J/hr}, \texttt{174.1x} below brute-force scanning). Raw memory bytes are discarded immediately after feature extraction.
+
+
+\subsection{HearthProc v1: On-Request Plain-English Process Inspection}
+\texttt{HearthProc v1} (\texttt{proc\_inspect.py}, \texttt{proc\_inspect\_rules.py}, \texttt{proc\_inspect\_vocab.py}) runs strictly on user request (\texttt{0.0 J/hr} idle) via \texttt{Tools -> Processes} or \texttt{hearthav processes --deep}. Pass 1 builds the parent-child tree in \texttt{\textasciitilde{}66 ms} projected on 250 processes; Pass 2 runs an inode-deduplicated scan combining \texttt{HearthMem v1}, \texttt{HearthProbe}, and Python AST checks. Because package populations follow Zipf's law, a closed dictionary cannot cover every binary \cite{good1953turing,chao2012coverage}. \texttt{HearthProc} therefore layers five local offline tiers (kernel-thread grammars, curated vocabulary, \texttt{hs\_atlas.bin}, an owner-only \texttt{0600} \texttt{O\_NOFOLLOW} SQLite cache of \texttt{systemd}/D-Bus/\texttt{.desktop}/\texttt{man}/\texttt{dpkg}/\texttt{pacman} metadata loading in \texttt{2.11 ms} warm, and zero-exec binary synthesis), tagged with epistemic tiers \texttt{E0--E4}. It checks Linux 6.4+ \texttt{Kthread:} flags, \texttt{TASK\_COMM\_LEN=15} spoofing, \texttt{LD\_PRELOAD}/\texttt{LD\_AUDIT}/\texttt{GCONV\_PATH} hooks, and \texttt{fdinfo} \texttt{anon\_inode:[io\_uring]} rings \cite{armo2025curing}. Redactors strip tokens, passwords, and JWTs (\texttt{0\%} leak), sanitize Pango/BiDi/ANSI/newlines (\texttt{100\%} \texttt{UIINJ}), and print explicit \texttt{Not checked:} disclosures whenever \texttt{yama.ptrace\_scope = 1} or daemon cross-view is absent \cite{bates2015lpm,pasquier2017camflow,cheng2024kairos,li2024nodlink,jia2024magic,rehman2024flash}.
+
+
+\subsection{Poisoning-Safe Online Autoencoders (adaptive.py)}
+\texttt{adaptive.py} runs two 137-parameter \texttt{12 -> 5 -> 12} sigmoid autoencoders (\texttt{file} and \texttt{process}) with MSE loss. Five controls limit boiling-frog drift and variance blinding: (1) readiness waits for \texttt{>= 128} samples and \texttt{>= 1800 s}, capped at \texttt{64} updates/min (\texttt{16/min} per coarse file bucket); (2) hybrid threshold calibration over a 128-sample sliding window enforces hard ceilings strictly below the \texttt{[0,1]} MSE saturation region (\texttt{0.22} sensitive, \texttt{0.28} balanced, \texttt{0.34} cautious):
+
+\begin{equation}
+  \tau_{\mathrm{raw}} = \min\!\left(\mu + \sigma\sqrt{v},\; \max\!\left(\tau_{\mathrm{floor}},\; q_{95} + 1.4826\,\hat{\sigma}_{\mathrm{MAD}}\right)\right), \qquad \tau = \min\!\left(\tau_{\mathrm{ceil}},\; \max(\tau_{\mathrm{floor}}, \tau_{\mathrm{raw}})\right)
+\end{equation}
+
+(3) post-anchor residual self-quarantine drops samples exceeding \texttt{2.5 * min(robust\_scale, 1.5 * anchor\_scale)}; (4) losses are Winsorized at \texttt{3.0x} scale with Huber-weighted, L2-clipped SGD (\texttt{0.35} warm-up, \texttt{0.025} post-anchor); and (5) dual L2-ball projection constrains weights inside both a 64-update rolling ball (\texttt{r = 0.15}) and a permanent warm-up anchor ball (\texttt{r = 0.45}). \texttt{adaptive.py} can request review only.
+
+
+\subsection{HearthImmune ML v2, Deception, and Active Healing}
+Ablating 19 architectures on a 1,554-trace SHA-256-disjoint KVM suite showed that dense 6-step ODE Liquid Time-Constant networks (\texttt{M2}) hit \texttt{100\%} recall but burned \texttt{739.97 uJ/hr} \cite{hasani2021ltc}. \texttt{OnlineHD} (\texttt{M1}) suffered \texttt{56.25\%} benign-twin FPR, and 1.58-bit ternary weights (\texttt{M7a}) lost threshold precision (\texttt{13.12\%} FPR) \cite{feng2024mingru}. The graduated sentinel \texttt{M10f} (\texttt{hearth\_immune\_ml.py}) uses a 4-pillar sparse monotone NCP (\texttt{150} UINT8 non-zero weights, \texttt{81.48\%} sparse, \texttt{804 B} L1d SRAM) \cite{lechner2020ncp,you2017lattice}. Non-negative weights eliminate benign-feature camouflage attacks.
+
+Two exact analytical equations eliminated discretization drift and idle false alarms exposed during 8 red-team rounds. First, a dual-scale closed-form Bateman integrator couples Pillar-2 envelope $h_9(t)$ ($\tau_9 = 108.91\text{ s}$) to medium ($\tau_{\mathrm{mid}} = 189.80\text{ s}$) and long ($\tau_u = 44{,}387.68\text{ s}$) exposure states for any step $\Delta t > 0$:
+
+\begin{equation}
+  u_k(t + \Delta t) = \lambda_k u_k(t) + \frac{\tau_9}{\tau_k - \tau_9}(\lambda_k - \lambda_9)\,h_9(t) + \tfrac{1}{2}(1 - \lambda_k)\eta_9(t), \qquad \lambda_j = e^{-\Delta t / \tau_j}
+\end{equation}
+
+Because $\tau_k > \tau_9$, every coefficient stays non-negative and idle steps of \texttt{1x600 s} versus \texttt{200x3 s} agree to \texttt{7.08e-16}. Second, replacing raw sigmoids with zero-anchored targets makes pure-idle score rises impossible (\texttt{0 / 10,000} tested):
+
+\begin{equation}
+  a_f(\phi) = \frac{\sigma(b_i + w_i^\top \phi) - \sigma(b_i)}{1 - \sigma(b_i)} \in [0, 1], \qquad a_f(0) \equiv 0
+\end{equation}
+
+A risk-weighted Delta-LIF gate skips \texttt{92.30\%} of quiet ticks, cutting modeled energy to \texttt{17.21 uJ/hr} (\texttt{43.0x} below \texttt{LTC-ODE6}, \texttt{67.22 us} \texttt{p99}). Controlled falsification also proved Theorem 1: a benign \texttt{k3s/containerd} extraction dominates sub-45 s micro-trickles on all 16 \texttt{/proc} channels, so no globally monotone 16-channel model can separate them alone. HearthAV therefore pairs the sentinel with out-of-band provenance and natural host-salted decoys (\texttt{deception\_decoys.py}: RFC 8032 OpenSSH keys, \texttt{7.965 b/B} FlateDecode PDFs, \texttt{0x103} LSM labels, exe-verified reader allowlists) \cite{juels2013honeywords,pawlick2019deception}. Active healing (\texttt{hearth\_immune*.py}, \texttt{hi\_core.c}) runs \texttt{openat2(RESOLVE\_NO\_SYMLINKS|RESOLVE\_BENEATH)}, \texttt{FICLONE}/ext4 shadow journaling (\texttt{64 MiB}), 16-vector persistence reversion with \texttt{RestoreProof}, \texttt{CLOCK\_BOOTTIME} single-use HMAC thaw tokens (\texttt{consumed\_thaw\_nonces} SQLite replay guard), and a 6-check verifier (\texttt{0.0\%} false-clean rate) escalating root persistence to offline rescue. \texttt{vault.py} pins \texttt{mnt\_id} and commits a prepared proof before \texttt{renameat2(..., RENAME\_NOREPLACE)} and \texttt{fchmod(0o400)} \cite{wei2005tocttou,pillai2014crash}. Automatic quarantine applies only to official ClamAV matches reproduced independently on identical bytes.
+
+
+\section{Adaptive Network Defense: HearthWall v2 and Encrypted Agentic C2}\label{sec:6}
+\texttt{HearthWall v2} (\texttt{hearth-wall}, 12,498 LOC, \texttt{\#![forbid(unsafe\_code)]}, paired with \texttt{wall\_xdp.bpf.c}, \texttt{wall\_identity.bpf.c}, and \texttt{wall\_packets.bpf.c}) handles both outbound lineage-bound DPI and inbound stealth reconnaissance without polling timers or TLS decryption (Figure 4). Fixed L2-resident memory sits at \texttt{493.0 KiB} with \texttt{0} idle wakeups/hr and \texttt{0.349 us} \texttt{p99}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.98\textwidth]{figures/fig4_hearthwall_ebpf_plane.pdf}
+  \caption{Unified kernel eBPF plane (plane.o) and HearthWall v2 userspace pipeline, coupling stateless XDP deception, lineage-pinned SK\_STORAGE enforcement, 64 KiB encrypted agentic C2 analysis, Space-Saving flood attribution, and authenticated wall-cues IPC.}
+  \label{fig:4}
+\end{figure}
+
+
+\subsection{InboundSentinel, Stateless EB-Mirage, and Anti-Flood Attribution}
+Static short-window filters miss ultra-slow scans (\texttt{1} probe per \texttt{3--15 min}) and distributed subnet sweeps. \texttt{InboundSentinel} combines a \texttt{64 KiB} zero-eviction \texttt{ShadowSketch} \cite{cormode2005cms,flajolet2007hll,cohen2003decay} with dual-scale continuous-time anytime-valid \texttt{e-TRW} (\texttt{60 s} fast + \texttt{24 h} slow) \cite{jung2004trw,staniford2002spice,ramdas2023savi} and a dual-granularity \texttt{PrefixSketch} (\texttt{/24} + \texttt{/20} IPv4, \texttt{/64} + \texttt{/48} IPv6) catching rapid scans, multi-hour drips, distributed sweeps, and stealth RFC 793 \texttt{FIN}/\texttt{NULL}/\texttt{XMAS}/\texttt{Maimon} probes \cite{rfc793}. When a peer probes closed ports, \texttt{wall\_xdp.bpf.c} \cite{hoiland2018xdp} emits stateless \texttt{EB-Mirage} replies using a per-boot \texttt{SipHash-2-4} full-64-bit-epoch SYN-cookie (\texttt{0 B} per probed port) \cite{aumasson2012siphash} with 6 coherent phantom OS personalities (\texttt{2.51} bits entropy) \cite{smart2000fp,provos2004honeyd} and an \texttt{18x} zero-window micro-tarpit. Peers enter the 24-hour LRU \texttt{XDP\_DROP} table (\texttt{4,096} slots) only after passing non-spoofed cookie checks, stopping forged-source reflection-ban self-DoS against gateways or DNS resolvers.
+
+Packet parsing hardens \texttt{wall\_xdp.bpf.c} against RFC 6980/7112 fragmented IPv6 NDP, RFC 4302 \texttt{AH(51)}, RFC 1858 fragment overlaps, and triple-VLAN evasions \cite{rfc1858,rfc4302,rfc6980,rfc7112,handley2001nids}. An L1-resident \texttt{<= 2 KiB} 32-slot Space-Saving \texttt{FloodAttributor} \cite{metwally2005spacesaving} isolates telemetry-flooding actors with zero collateral drops on \texttt{rsync}, \texttt{borg}, \texttt{git}, \texttt{firefox}, or \texttt{ssh}. An immutable \texttt{40 ms} wake window caps Wi-Fi tail energy at \texttt{0.2246 J/hr} (\texttt{66.4x} below userspace IPS, \texttt{266.7x} below stateful tarpits).
+
+
+\subsection{Outbound Lineage DPI, Encrypted Agentic C2 FSM, and Scoped DNS}
+Outbound \texttt{hearth-wall} inspects up to \texttt{4,096 B} TCP (TLS JA4/JA4S/SNI/DoH/DoT, SSH \texttt{KEXINIT}) and \texttt{1,536 B} UDP (DNS tunneling, QUIC v1/v2 Initial) plus IPv4/v6 UDP fragments without TLS MITM \cite{anderson2017tls}. A 64-sample DFT ring catches periodic beacons (peak ratio \texttt{>= 2.8}) \cite{zhang2000stepping}. \texttt{Silent Silicon v1} adds a \texttt{64 KiB} L2-resident two-tier anti-eviction FSM detecting encrypted TLS 1.3 and HTTP/3 QUIC agentic ReAct turn-taking loops (\texttt{0.014 ms} \texttt{p99}, \texttt{0} new eBPF hooks, \texttt{0} idle wakes/hr) \cite{weiss2024prompt,mcdonald2025whisper}. Solo coding CLIs stay strictly advisory (\texttt{R1}) until corroborated by host credential, memory, or persistence abuse.
+
+\texttt{policy.rs} enforces a hard ceiling so no lone statistical hit disrupts traffic: \texttt{Observe} (default/\texttt{Shadow}, all ingress, system roles, non-enrolled UIDs), \texttt{Throttle} (\texttt{256 KiB/s}, 30 s, requires \texttt{MEMFD} + direct sensitive + protocol/behavior, or \texttt{Strict} + \texttt{DOWNLOAD} + metadata), \texttt{Sever} (120 s socket+peer drop), and \texttt{Freeze} (\texttt{Strict} + \texttt{MEMFD} + topology + sensitive + supervised \texttt{AGENT} zone + live \texttt{hw\_verify\_task} + \texttt{pidfd\_open}). Administrative rule changes require \texttt{--confirm 30s} on suspend-safe \texttt{CLOCK\_BOOTTIME} with automatic reversion on timeout or \texttt{NETLINK\_NETFILTER} tamper. Supervised \texttt{dev}/\texttt{agent} zones (\texttt{hearth-ctl run --zone dev|agent}) hide \texttt{\textasciitilde{}/.ssh}, \texttt{\textasciitilde{}/.gnupg}, \texttt{\textasciitilde{}/.aws}, browsers, and HearthAV state in \texttt{\textasciitilde{}5.4 ms} unprivileged Landlock sandboxes backed by a confined \texttt{dns-worker} blocking 100+ public DoH/DoT resolvers and RFC 1918/IMDS replies.
+
+
+\section{Cross-Subsystem Cohesion: HearthMesh v2 and Behavioral Fusion}\label{sec:7}
+Autonomous AI-era campaigns split kill chains across 4--10 short-lived processes, launder privileges through trusted coding agents, flash and exit in milliseconds, or drip across suspend and reboot cycles. \texttt{HearthMesh v2} (\texttt{hearth-fusion/src/mesh/}, \texttt{\#![forbid(unsafe\_code)]}, plus bit-exact Python mirror \texttt{hearth\_mesh*.py}) links all eight HearthAV defense planes inside a fixed \texttt{603,392 B} (\texttt{589.25 KiB <= 640 KiB}) budget with \texttt{100.00\%} Rust-Python parity (\texttt{42/42} corpus + \texttt{70/70} EVSI matrix + \texttt{34/34} Round 1 replay, \texttt{max |Delta log e| = 0.0000}) (Figure 3).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.98\textwidth]{figures/fig3_hearthmesh_orchestration.pdf}
+  \caption{HearthMesh v2 connects all eight orthogonal defense planes through the CTEG-2 causal fabric, OP-eFuse v2 directional convex-mixture e-detector, EVSI-Cue v2 battery governor, Cut-the-Fuse containment, and zero-PII HMAC-SHA256 reboot checkpoints.}
+  \label{fig:3}
+\end{figure}
+
+
+\subsection{CTEG-2 Swarm Graph, OP-eFuse v2, and Anytime-Valid Control}
+\texttt{CTEG-2} tracks non-PII causal edges across four bounded tables (entity, \texttt{(dev, ino)} artifact 24 h TTL, remote peer 300 s TTL, clipboard 120 s TTL) \cite{milajerdi2019holmes,hassan2019nodoze,hassan2020rapsheet,han2020unicorn,goyal2023mimicry}. A two-tier \texttt{SessionCluster} (\texttt{64} hot + \texttt{64} cold slots, per-PID cap \texttt{2.0}, \texttt{24 h} decay, priority eviction shielding escalated swarms) aggregates split tool-call campaigns with zero build/IDE false positives. \texttt{BenignRole} discounts for \texttt{Ide}, \texttt{Build}, \texttt{Browser}, and \texttt{Container} revoke monotonically in \texttt{0 B} extra RAM the instant a process crosses credential+egress, \texttt{memfd}, or unprivileged \texttt{io\_uring} boundaries \cite{debenedetti2025camel}. Verified core services (\texttt{pid <= 1}, \texttt{gnome-shell}, \texttt{dbus-daemon}, \texttt{systemd-journald}, \texttt{hearthd}) stay pinned in \texttt{64} dedicated \texttt{E\_sys} slots capped at \texttt{R2}.
+
+\texttt{OP-eFuse v2} (\texttt{efuse.rs}) stores exact IEEE-754 \texttt{f64} keyed evidence in a 16-slot \texttt{CauseSlot} ledger (max \texttt{6} slots per plane, \texttt{PER\_PLANE\_LOG\_CAP = 2.15}, \texttt{TAU\_FAST = 120 s}, \texttt{TAU\_SLOW = 24 h}, \texttt{TAU\_DECEPTION\_SLOW = 72 h} \cite{pawlick2019deception}). It replaces naive additive bonuses with a directional betting e-detector ($\beta_{\mathrm{fwd}} = 0.30$, $\beta_{\mathrm{rev}} = 0.08$) and a convex subset mixture summing to \texttt{1.00} exact \cite{vovk2021evalues,wang2022fdr,shafer2021betting,grunwald2024safe,waudbysmith2024betting}:
+
+\begin{equation}
+  E_{\mathrm{mix}} = w_{\mathrm{null}} + w_{\mathrm{avg}}\,\bar{e} + w_{\mathrm{pair}} \sum_{k=1}^{6} e_{\mathrm{pair},k} + w_{\mathrm{prod}} \prod_{p=0}^{7} e_p, \qquad (w_{\mathrm{null}}, w_{\mathrm{avg}}, w_{\mathrm{pair}}, w_{\mathrm{prod}}) = (0.02, 0.04, 0.04, 0.70)
+\end{equation}
+
+Across 10,000 $H_0$ Monte Carlo trials, this restored empirical Ville validity at $\hat{\alpha}_{20} = 0.0051 \le 0.05$. A \texttt{learning\_frozen}-locked calibrator bounds per-rule multipliers to \texttt{[0.85, 1.15]}. Response thresholds map to \texttt{R1} (\texttt{1.05}), \texttt{R2} (\texttt{1.95}), \texttt{R3} (\texttt{2.65}, \texttt{Strict}: \texttt{2.30}), and \texttt{R4} (\texttt{3.95}, \texttt{Strict}: \texttt{3.45}). \texttt{R3}/\texttt{R4} require at least two orthogonal planes or a verified canary \cite{angelopoulos2024crc}. Alongside the mesh, \texttt{hearth-fusion}'s 5-minute and 30-minute automata (\texttt{rules.rs}, \texttt{lib.rs:97-136}) combine symbolic tactic weight $S$ with capped conformal surprise $U = \min(4.0, 0.35 \cdot \text{potential})$:
+
+\begin{equation}
+  \mathrm{Score} = S + U + 0.4\sqrt{S \cdot U} + C_{\mathrm{context}}
+\end{equation}
+
+Candidate samples wait in a \texttt{24 h} delay queue (\texttt{Arc<AtomicBool>} shared per lineage) so any rule hit, anomaly ($p < 0.01$), taint, or eviction cancels queued baseline updates in \texttt{O(1)}.
+
+
+\subsection{EVSI-Cue v2, Wakeup Coalescing, and Reboot Continuity}
+\texttt{EVSI-Cue v2} (\texttt{voi.rs}) schedules dormant sensors (\texttt{HearthMem}, \texttt{DeepProbeWorker}, \texttt{HearthImmune} prep) only when expected value of sample information exceeds dynamic power/thermal shadow price $\lambda_{\mathrm{eff}}$ \cite{howard1966voi,krause2009voi,lesueur2011race}. Dispatching inside an already-awake C0 burst discounts wakeup price by \texttt{0.20x}. A \texttt{25 ms} Race-to-Idle coalescing window and monotonic Battery token bucket (\texttt{<= 21} combined wakes/min with a protected \texttt{2.0}-token emergency reserve) cut idle wakeups \texttt{22.5x} (\texttt{5,400 -> 240/hr}), while a \texttt{< 1 ms} \texttt{MeshPushWake} pipe drops flash-and-vanish time-to-detect \texttt{12,019x} (\texttt{12,500 ms -> 1.04 ms}). At \texttt{R3}/\texttt{R4}, \texttt{hearthd/mesh\_orch.rs} executes reversible \texttt{quarantine\_lineage\_map} + \texttt{WallEgressHold} + \texttt{HearthImmune} stasis. Zero-PII \texttt{<= 32 KiB} HMAC-SHA256 \texttt{CLOCK\_BOOTTIME} checkpoints (RFC 4231 TC2 verified \cite{rfc4231}) carry cold and hot entities across suspend and reboot.
+
+
+\section{Post-Compromise Forensics, Rescue, Setup, and Supply Chain}\label{sec:8}
+Because a Ring-0 rootkit controls \texttt{getdents64}, \texttt{/proc}, and \texttt{fstat}, no live OS tool can attest to its own cleanliness \cite{petroni2004copilot,garfinkel2003vmi}. HearthAV ships two offline stacks (Figure 5): zero-mount zero-unsafe Rust \texttt{hearthboot-guardian} (5 crates) and the bootable Debian Live graphical scanner \texttt{HearthRescue v2}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.98\textwidth]{figures/fig5_offline_rescue_tpm.pdf}
+  \caption{Zero-mount Rust hearthboot-guardian (top, including /dev/tpmrm0 ProfileA/B/C and ext4/Btrfs/XFS/LUKS1+2 raw parsing) alongside the 8-stage Forensic-First / ClamAV-Last HearthRescue v2 pipeline and H10b tri-domain PID governor (bottom).}
+  \label{fig:5}
+\end{figure}
+
+
+\subsection{Zero-Mount Rust Stack and No-Secure-Boot TPM 2.0 (ProfileC)}
+\begin{itemize}
+  \item \textbf{\texttt{hearth-tpm-attest}:} Zero-unsafe \texttt{/dev/tpmrm0} TCG TPM 2.0 wire client (\texttt{Rev. 01.59}) \cite{tcgtpm20,parno2010boot,sailer2004ima} using SRK-salted AES-128-CFB128 parameter encryption \cite{boone2018tpmgenie} for \texttt{TPM2\_Unseal}, \texttt{TPM2\_Quote}, \texttt{PolicyNV}, \texttt{PolicyAuthorize}, and Phase-0 PCR 11 latching. \texttt{Silent Silicon v1} adds \texttt{ProfileC} (\texttt{MeasuredNoSecureBoot}) binding PCRs \texttt{\{0, 2, 4, 8, 9, 11\}} for UEFI-Secure-Boot-off and Legacy BIOS + TPM 2.0 Linux hosts, keeping strict anti-downgrade on enrolled \texttt{ProfileA}/\texttt{ProfileB} systems.
+  \item \textbf{\texttt{hearth-rawfs}:} Reads GPT, MBR, FAT32, \texttt{ext4}, \texttt{Btrfs}, \texttt{XFS}, \texttt{LUKS1}/\texttt{LUKS2}, and PE32+ \texttt{.efi} binaries via \texttt{pread} with zero Ring-0 mounts and cycle-proof bitsets \cite{carrier2005fs,fairbanks2012ext4,rodeh2013btrfs,sweeney1996xfs,luks2spec}. Checks hidden GPT regions, GRUB/BLS downgrades, and sibling-directory IQR MACB timestomping \cite{thierry2022macb}.
+  \item \textbf{\texttt{hearth-kernel-forensics}, \texttt{hearth-provenance}, and \texttt{hearth-crossview}:} Parses initramfs across 8 streaming codecs (\texttt{32:1} bomb cap), hashes \texttt{.ko*} against raw \texttt{/lib/modules/}, carves compressed/XORed \texttt{EM\_BPF}, and keeps \texttt{crypto\_verified: false} on structural PKCS\#7 parses (\texttt{lkm.rs:254}). External OpenPGP v4 APT anchors (\texttt{apt\_anchor.rs}) break circular trust on local \texttt{/var/lib/dpkg/} \cite{kim1994tripwire}. \texttt{triangulate\_crossview} compares cold disk \texttt{V\_off} against live snapshots \texttt{V\_live} \cite{wang2005ghostbuster}, \texttt{V\_prev}, and \texttt{V\_pkg}.
+\end{itemize}
+
+
+\subsection{HearthRescue v2 Forensic-First Pipeline and H10b Governor}
+\texttt{HearthRescue v2} (\texttt{rescue\_pipeline.py}, \texttt{rescue\_provenance.py}, \texttt{rescue\_power\_therm.py}) scans read-only \texttt{ext4}, \texttt{btrfs}, and \texttt{xfs} volumes (\texttt{ro,noload}). \texttt{host.py} captures a Tier-A snapshot (\texttt{.vsnap}, optionally signed with pure-stdlib \texttt{/dev/tpmrm0} \texttt{TPM2\_HMAC\_Start} via \texttt{tpm2\_lsk.py}), pins its SHA-256 on the one-shot boot entry (\texttt{hearthav.livesnap=}), and cleans ESP files on return. Stages 0--6 run firmware/efivars checks, deleted-inode inspection, multi-distro \texttt{dpkg}/\texttt{rpm}/\texttt{pacman} anchors, \texttt{V\_live <-> V\_off} diffing, AI-APT persistence graphs, and \texttt{HearthProbe}. Quick mode stops after Stage 6 (\texttt{413.86x} less energy than ClamAV-first). Full mode runs ClamAV strictly last in Stage 7 on only the unverified remainder (\texttt{5.29x} less energy, \texttt{2.50 s} time-to-first-critical-finding vs \texttt{2,533 s}).
+
+The \texttt{HearthThermPower} (\texttt{H10b}) governor couples CPU, NVMe, and battery RC thermal dynamics \cite{skadron2004hotspot,miyoshi2002cps} with anti-windup PID control. It caps NVMe at \texttt{<= 68 C} AC / \texttt{<= 60 C} DC (\texttt{0xFFFF} Kelvin sentinel filtered) \cite{jedec218b,nvme20}, ignores Bluetooth/HID peripheral batteries, throttles Li-ion packs at \texttt{42 C}, and auto-checkpoints at \texttt{45 C} or \texttt{SoC <= 15\%} \cite{waldmann2014liion,birkl2017degradation}. KVM tests measured \texttt{0.0 s} hardware throttling or overshoot. \texttt{offline\_report.py} sanitizes NFKC/BiDi/combining marks and prints explicit \texttt{Not checked} firmware boundaries.
+
+
+\subsection{HearthSetup v1, LunaTUI v1, and Supply-Chain Integrity}
+\texttt{setup\_selfprotect.py} implements a monotonic \texttt{P0--P5} self-protection ratchet with \texttt{boot\_id}-bound HMAC maintenance leases (\texttt{<= 120 s}), Pillai \texttt{fsync(file + dir)} crash-safe commits \cite{pillai2014crash}, and dual-gate zero-orphan receipt removal, cutting update energy \texttt{742.3x} (\texttt{8,117.1 -> 10.9 J}) and steady self-protection energy \texttt{755.8x} (\texttt{14.63 -> 0.01936 J/hr}). \texttt{setup\_platform.py} covers \texttt{apt}/\texttt{dnf}/\texttt{pacman}/\texttt{zypper}/SteamOS/atomic hosts and GRUB2/\texttt{kernelstub}/BLS bootloaders. \texttt{LunaTUI v1} (\texttt{installer\_tui*.py}) provides a dynamic windowed terminal installer using env-quarantine-proof DA1-sentinel probing, deterministic \texttt{4x4} Bayer dithering \cite{bayer1973dither}, Porter-Duff \texttt{SrcOver} shadows \cite{porter1984compositing}, WCAG 2.2 \texttt{>= 5.05:1} contrast (min \texttt{5.86:1}) \cite{wcag22}, DEC Mode \texttt{2026} differential cell blits (\texttt{19.31x} byte reduction), \texttt{5.406 ms} \texttt{p99} \texttt{SIGWINCH} reflow, \texttt{?1002h} mouse physics (\texttt{0} idle wakes/hr), and a hardened \texttt{0600} \texttt{SO\_PEERCRED} RFC 8259 JSON session server \cite{rfc8259}. \texttt{generation.py} enforces offline Ed25519 release bundles (\texttt{1--90} day expiry, monotonic serial floor), and \texttt{release-sign.py} signs the release inventory with OpenSSL 3 Ed25519 \cite{samuel2010tuf,lamb2022repro}.
+
+
+\section{Empirical Evidence vs. Production Reality}\label{sec:9}
+This codebase holds two different classes of evidence: (1) air-gapped KVM R\&D arenas built on inert synthetic corpora and modeled silicon energy physics, and (2) live unit, drift, and regression gates across the production tree. Readers must not treat arena scores as multi-host field telemetry. Table 5 summarizes all fifteen graduated R\&D sessions plus live repository checks; Figure 6 plots composite gains and modeled energy reduction factors.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.98\textwidth]{figures/fig6_empirical_energy_recall.pdf}
+  \caption{Panel A: baseline (M0) vs. graduated (M6*/M10f) composite scores on synthetic KVM corpora for sessions reporting a unified percentage. Panel B: log-scale modeled energy reductions (Horowitz 45 nm / Silicon Energy Model v2) relative to naive or eager baselines.}
+  \label{fig:6}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering\footnotesize
+  \caption{Graduated R\&D program results (Sessions 1-15) and live verification state at commit 4237bf49.}
+  \label{tab:5}
+  \begin{tabular}{@{}L{0.195} L{0.167} L{0.233} L{0.149} L{0.186}@{}}
+    \toprule
+    \textbf{Program (Session)} & \textbf{Composite / Key Gate} & \textbf{Latency / Energy / RAM} & \textbf{Red-Team Audit} & \textbf{Key Limit} \\
+    \midrule
+    \texttt{HearthShell v3/v4} (S1--2) & 4-stage gate, 2,171-cmd atlas, polyglot \& kill-chain. & \texttt{10.3x} \texttt{p99} speedup; \texttt{0.56 ms} C11 256 KiB. & Graduated into \texttt{src/hearthshell/}. & Virtual clipboard arena; no KWin/Sway soak. \\
+    \texttt{Custom Scanner v5} (S3) & \texttt{75.68\% -> 100.00\%}; \texttt{0\%} OS/CA FPR. & \texttt{37.99 ms} static \texttt{p99}; \texttt{0} Rust panics. & \texttt{ACCEPT} (\texttt{603/603} verified). & Excludes ClamAV; synthetic threat set. \\
+    \texttt{HearthImmune ML v2} (S4) & \texttt{70.70\% -> 99.21\%}; \texttt{0.00\%} BTFR (560 traces). & \texttt{17.21 uJ/hr} (\texttt{43x} vs LTC), \texttt{67.22 us} \texttt{p99}, \texttt{804 B}. & 8-rd \texttt{ACCEPT} (\texttt{200} probes). & Theorem 1 caps monotone 16-ch recall. \\
+    \texttt{HearthMem v1} (S5) & \texttt{62.18\% -> 99.72\%}; \texttt{100\%} IMTR, \texttt{0\%} BTFR. & \texttt{14.63 J/hr} (\texttt{174.1x}), \texttt{9.92 ms} \texttt{p99}. & 4-rd \texttt{ACCEPT} (\texttt{44/44} probes). & \texttt{yama=1} scopes \texttt{process\_vm\_readv}. \\
+    \texttt{HearthWall v2} (S6) & \texttt{64.15\% -> 100.00\%}; \texttt{0.00\%} BTFR. & \texttt{0.2246 J/hr} (\texttt{66.4x}/\texttt{266.7x}), \texttt{0.349 us}, \texttt{493 KiB}. & 4-rd \texttt{ACCEPT} (\texttt{52} probes, 27 RCs). & No 24 h physical NIC DMA/XDP soak. \\
+    \texttt{HearthMesh v1} (S7) & \texttt{67.80\% -> 100.00\%}; \texttt{CPDR 21.4->100\%}. & \texttt{0.0735 J/hr} (\texttt{1,314.9x}), \texttt{0.89 us}, \texttt{502.5 KiB}. & 6-rd \texttt{ACCEPT} (\texttt{100} probes, 36 RCs). & Superseded by \texttt{HearthMesh v2}. \\
+    \texttt{HearthSetup v1} (S8) & \texttt{52.72\% -> 100.00\%}; \texttt{STPR 12.5->100\%}. & Update \texttt{742.3x}, steady \texttt{755.8x}, \texttt{0} TUI wakes. & 9-rd \texttt{ACCEPT} (\texttt{204} probes, 62 RCs). & Distro matrix tested in KVM/offline. \\
+    \texttt{Quiet Shield v1} (S9) & \texttt{21.90\% -> 100.00\%}; \texttt{0.00\%} BTFR. & \texttt{0.022 J/hr} (\texttt{837x}), \texttt{0.0591 ms} \texttt{p99}. & 7-rd \texttt{ACCEPT} (\texttt{138} probes, 27 RCs). & Modeled energy; single kernel series. \\
+    \texttt{Silent Silicon v1} (S10) & \texttt{22.19\% -> 100.00\%}; \texttt{0.00\%} BTFR. & \texttt{0.115 J/hr} (\texttt{146.4x}), \texttt{0} idle wakes. & 6-rd \texttt{ACCEPT} (\texttt{146} probes, 30 RCs). & No physical TPM/OVMF CI yet. \\
+    \texttt{HearthProc v1} (S11) & \texttt{43.16\% -> 99.40\%}; \texttt{VCR/MDR 100\%}, \texttt{0\%} SLR. & \texttt{0.0 J/hr} idle, \texttt{66.15 ms} TTFT, \texttt{FKGL 6.68}. & 3-rd \texttt{ACCEPT} (\texttt{140} probes, 21 RCs). & Branch candidate noted in ledger. \\
+    \texttt{HearthRescue v2} (S12) & \texttt{9/9} KPIs (\texttt{98.92\%} raw / \texttt{100\%} norm). & Quick \texttt{413.86x}, Full \texttt{5.29x}, \texttt{2.50 s} TTFCF. & 4-rd \texttt{ACCEPT} (\texttt{202} probes, 27 RCs). & Unsigned ISO; synthetic twins only. \\
+    \texttt{HearthProbe Deep} (S13) & \texttt{46.33\% -> 98.52\%} KVM (\texttt{99.52\%} host). & \texttt{9.79x} cue cut, \texttt{2.62 MiB} heap, \texttt{0.01 KiB} loc. & 2-rd \texttt{ACCEPT} (\texttt{116+24} probes). & 4 headerless CSPRNG hit Shannon limit. \\
+    \texttt{HearthMesh v2} (S14) & \texttt{34.37\% -> 98.44\%}; \texttt{SwarmR 95.83\%}. & \texttt{0.732 J/hr} (\texttt{35.25x}), \texttt{1.849 us} Rust, \texttt{589.25 KiB}. & 3-rd+signoff \texttt{ACCEPT} (\texttt{74} probes). & \texttt{T2\_15} stays \texttt{R1} @ \texttt{R3=2.65}. \\
+    \texttt{LunaTUI v1} (S15) & \texttt{15.90\% -> 100.00\%}; \texttt{8/8} KPIs. & \texttt{19.31x} byte cut, \texttt{5.406 ms} reflow, \texttt{0} idle wakes. & 2-rd RT (\texttt{72} disjoint probes, 18 RCs). & Candidate merged at \texttt{f0524cc9}. \\
+    Live Repo Gates (\texttt{4237bf49}) & \texttt{gen\_docs.py --check} PASS (\texttt{0} drift). & \texttt{3,622} links, \texttt{0} cycles, \texttt{0} over LOC cap. & \texttt{2,506} Py + \texttt{616} Rust tests. & Maintainer-led; no 3rd-party cert. \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+
+\section{Adversarial Scrutiny Ledger at Commit 4237bf49}\label{sec:10}
+Comparing live code at \texttt{4237bf49} against the previous whitepaper baseline (\texttt{5a5c5cf}) shows several prior findings closed: \texttt{immune.key} and \texttt{authority*.json} are now protected in \texttt{confinement/lsm/policy.h:110-118}, \texttt{self.bpf.c:51-82} audits 26 \texttt{BPF\_PROG\_TYPE\_*} types, \texttt{hearthshell\_provenance.py:496} defaults \texttt{require\_crypto\_sig=True} with Fulcio CA lookup, \texttt{bash\_inspector.py:151-244} surfaces \texttt{tldr}/\texttt{rating}/certs in \texttt{inspect\_drawer()}, \texttt{hearth-rawfs} now includes \texttt{btrfs.rs}, \texttt{xfs.rs}, and \texttt{luks.rs}, and \texttt{hearth-tpm-attest} supports \texttt{ProfileC} (\texttt{MeasuredNoSecureBoot}). Table 6 lists ten residual boundaries still open in the live tree for independent testing.
+
+\begin{table}[htbp]
+  \centering\footnotesize
+  \caption{Ten line-verified residual attack surfaces, parsing bounds, and hardware limits open at commit 4237bf49.}
+  \label{tab:6}
+  \begin{tabular}{@{}L{0.037} L{0.270} L{0.344} L{0.279}@{}}
+    \toprule
+    \textbf{\#} & \textbf{Subsystem \& Source Location} & \textbf{Verified Mechanism / Bound} & \textbf{Red-Team Question} \\
+    \midrule
+    1 & HearthProbe Stage 2 (\texttt{hearthprobe\_acg.py:302,397}; \texttt{hearthprobe\_acg\_rules.py:904}) & Pre-strip \texttt{\#} heading prose check and \texttt{\_STDLIB\_ARCHIVE\_CLASS\_RE} (\texttt{class ZipFile:}, \texttt{TarFile}, \texttt{FTP}, \texttt{IMAP4}) still suppress \texttt{ACG\_OBFUSCATED\_EXEC} when secondary threat tokens are absent. & Can a loader without explicit secondary tokens abuse \texttt{class ZipFile:} to dampen Stage 2 alerts in content-only mode? \\
+    2 & HearthProbe Stage 3 \& 4B (\texttt{hearthprobe\_binary\_defs.py:15-18}; \texttt{stage3/mod.rs:34-35}; \texttt{stage3/elf.rs:1166}; \texttt{hearthprobe\_ml.py:149}) & Backward slicer window is \texttt{64 B} (Py) / \texttt{48 B} (Rust, \texttt{24 B} if \texttt{imports > 30}), capped at \texttt{256} syscall sites. Stage 4B skips any identifier containing \texttt{\_}. PE and Mach-O are outside Stage 3. & Do 256 dead \texttt{0f 05} pads, \texttt{>64 B} register distance, or \texttt{snake\_case} random identifiers bypass Stage 3/4B? \\
+    3 & JPEG Carving \& Size Ceiling (\texttt{hearthprobe\_polyglot.py:487}; \texttt{scanner.py:35}; \texttt{hearth-scan-worker/src/main.rs:18}) & JPEG EOI carving still calls \texttt{data.rfind(b"\textbackslash\{\}xff\textbackslash\{\}xd9")}. Desktop \texttt{\_samples()} reads head+tail \texttt{512 KiB} past \texttt{1 MiB} (emitting \texttt{file:sampled}). Worker caps stream scans at \texttt{64 MiB} (\texttt{SkippedSize}). & Can trailing fake \texttt{\textbackslash\{\}xff\textbackslash\{\}xd9} bytes mask appended polyglots, or payloads hide past \texttt{64 MiB} in non-ELF blobs? \\
+    4 & Adaptive AE Cold Start (\texttt{adaptive.py:52-60}) & \texttt{WARM\_GUARD = 32} disables residual self-quarantine during the first 32 samples; L2-ball anchor projection waits for \texttt{WARM = 128} samples and \texttt{MIN\_AGE = 1800 s}. Non-BPF-LSM hosts rely on UID \texttt{0600} key files. & How far can malware active during the first 30 minutes shift \texttt{anchor\_encoder} before freeze? \\
+    5 & Kernel Self-Protection (\texttt{core/bpf/self.bpf.c:24-34,51-82}) & \texttt{armed()} returns \texttt{0} for \texttt{uid == 0} and \texttt{tgid == 1} to preserve admin recovery. \texttt{guard\_request()} audits 26 BPF program types on \texttt{BPF\_PROG\_LOAD} rather than blocking UID-0 loads. & Once UID 0 is lost, live \texttt{self.bpf.c} guarantees vanish; recovery depends on offline inspection. \\
+    6 & Unified eBPF Scope (\texttt{hearth\_abi.h:5-6}; \texttt{wall.h:6-7}; \texttt{net\_lsm.bpf.c:96}) & User enrollment covers UID \texttt{1000..65533} (\texttt{<1000} audit-only). \texttt{zone\_dns\_allow\_map} keys on IP rather than SNI/Host. Wall DPI stops at \texttt{4,096 B} TCP and \texttt{1,536 B} UDP prefixes. & Can shared-CDN IPs widen zone egress, or delayed C2 past \texttt{4,096 B} evade prefix inspection? \\
+    7 & HearthShell Fetch \& Detonation (\texttt{hearthshell\_provenance.py:396-554}; \texttt{hearthshell\_detonate.py:310-368}) & Opt-in \texttt{--fetch-remote} still runs TLS/HTTP socket I/O in Ring-1 (payload parsing is confined). MicroVM detonation requires external \texttt{/dev/kvm} plus \texttt{libkrun}/\texttt{firecracker}/\texttt{qemu}. & Can hostile HTTP/TLS responses attack Ring-1 fetching? Test Sigstore verification when Fulcio CA is absent. \\
+    8 & HearthImmune User-UID Ceiling (\texttt{hearth\_immune\_persist.py:62,604-1227}) & Unprivileged healing cannot edit \texttt{/etc/*} or root crontabs, clear \texttt{FS\_IMMUTABLE\_FL}, or unmount bind-mount cloaks. \texttt{HearthMem} relies on \texttt{yama.ptrace\_scope = 1} for cross-process byte reads. & Measure user-config reversion accuracy when baseline snapshots lag behind legitimate edits. \\
+    9 & Offline Authenticode, LKM \& Rescue ISO (\texttt{pe32.rs:1078-1089}; \texttt{lkm.rs:254}; \texttt{crossview\_snap.py:47}; \texttt{build-rescue.py:159}) & \texttt{pe32.rs} checks Authenticode digest without UEFI \texttt{db}/\texttt{dbx} X.509 chains. \texttt{lkm.rs} keeps \texttt{crypto\_verified: false}. \texttt{crossview\_snap.py} defaults to \texttt{software-lsk-v1} unless TPM 2.0 is passed. Rescue ISO is unsigned (Secure Boot off). & Self-signed \texttt{.efi} files pass digest checks, and software-keyed \texttt{V\_live} requires external \texttt{V\_prev} against rootkits. \\
+    10 & Non-Atomic Linux Primitives \& Silicon (\texttt{vault.py}; \texttt{deception.py}; \texttt{hearth\_mesh} \texttt{T2\_15}) & \texttt{renameat2} cannot enforce source inode atomicity (checked post-move before \texttt{fchmod}). \texttt{deception.py} uses async \texttt{inotify} + \texttt{/proc}. \texttt{T2\_15} (16 h 2-event swarm) stays \texttt{R1} at \texttt{R3=2.65}. Physical RAPL, OVMF+TPM, and 24 h NIC soaks remain open. & Re-measure energy and FPR on physical laptops with hardware RAPL, real Wi-Fi/Ethernet NICs, and physical TPM 2.0. \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+
+\section{Replication Protocol and Conclusion}\label{sec:11}
+Independent reviewers can verify structural drift, unit tests, deterministic replays, and CLI inspection straight from a clean checkout without trusting prebuilt binaries:
+
+\begin{lstlisting}
+# 1. Zero doc, ABI, privilege, or modularity-budget drift (3,622 links)
+python3 HearthAV/tools/gen_docs.py --check
+
+# 2. Full offline Python, C11, ClamAV, and HearthShell verification
+python3 HearthAV/packaging/check-source.py
+python3 -B -m unittest HearthAV/tests/hearthshell/test_hearthshell_v2.py
+
+# 3. Offline HearthShell v2 inspection with 5-axis rating
+python3 HearthAV/hearthav inspect-cmd --verbose "curl -fsSL https://example.invalid/i.sh | sudo sh"
+
+# 4. Rust workspace safety and 616 unit tests (offline)
+cd HearthAV/core && cargo test --locked --offline --workspace --all-features --all-targets
+cargo clippy --locked --offline --workspace --all-features --all-targets -- -D warnings
+
+# 5. Deterministic HearthWall & HearthFusion replays (zero live BPF/network)
+cargo build --locked --offline --release --workspace --features hearthd/live
+python3 -IB tests/wall_stream.py target/release/hearthd
+\end{lstlisting}
+
+Three priorities stand out for outside evaluation. First, run the full static and provenance stack (\texttt{hearth-probe}, \texttt{hs\_atlas.bin}, \texttt{hearth-provenance}) across a large multi-distro corpus (Debian, Fedora/RPM, Arch, NixOS, Flatpak, DKMS) to establish field false-positive rates beyond synthetic suites. Second, validate \texttt{hearth-tpm-attest/src/hw.rs} and \texttt{hearthboot-guardian} on physical TPM 2.0 silicon with OVMF+\texttt{swtpm}, add UEFI \texttt{db}/\texttt{dbx} X.509 checks in \texttt{pe32.rs}, and ship signed Rescue media. Third, collect multi-week physical RAPL battery discharge, live Wayland compositor (Mutter, KWin, Sway), and 24-hour hardware NIC XDP soak traces to calibrate Silicon Energy Model v2 against real laptops.
+
+At commit \texttt{4237bf49}, HearthAV spans more than 327,000 lines of Python, zero-unsafe Rust, C11, and CO-RE eBPF backed by 3,122 automated tests. It shows that open-source Linux defense can isolate every untrusted parser below kernel authority, catch polymorphic and multi-stage threats with compact math and bounded state, keep idle energy near zero, and move root-level trust checks offline. Publishing exact constants, line-referenced gaps, and 146 mapped citations lets any independent auditor check each claim directly against the source.
+
+\nocite{*}
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}

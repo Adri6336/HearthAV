@@ -6,6 +6,11 @@
 **Environment:** Air-gapped Linux `6.8.0-163-generic` KVM guest (`-nic none`, Landlock ABI v4, unprivileged `uid=1000`)  
 **Independent Red-Team Sign-Off:** **`UNCONDITIONAL ACCEPT`** (`173/173` adversarial, `29/29` benign twins, `0` SHA-256 overlap across `294` unique items, `27/27` defects closed)
 
+> [!NOTE]
+> **Post-Audit Discrepancy Note (verified against live `main`):**
+> - **Rust toolchain availability:** Line 69 notes `cargo`/`rustc` were absent on the Session 12 research host so `HearthAV/core/` Rust binaries were not recompiled during that session; on current `main`, the Rust workspace builds offline under Rust `1.95` and passes all `616` unit tests.
+> - **Debian Live RAM requirements:** Live code (`HearthAV/boot_rescue/rescue/{assemble.sh,medium,controller.py}` and `HearthAV/src/offline_rescue/rescue_pipeline.py`) concatenates both SquashFS images plus the ClamAV database inside `initrd.img` (`<= 768 MiB`), moves them into an `800 MiB` `tmpfs`, and boots with `noswap`. Under `ClamAVLastPlanner`, `Quick Forensic` spawns `0` ClamAV workers (`~2 GiB` code-derived floor), while `Full Deep` spawns `1` worker below `16 GiB` (`~4 GiB` code-derived floor, `6–8 GiB` comfortable for `768 MiB` `tmpfs` archive unpacking) and `2` workers at `>= 16 GiB`. `HearthAV/docs/guides/RESCUE.md:40` still lists legacy `8 GiB+` guidance from multi-worker Rescue v1, and end-to-end Debian Live VM tests (`VM-RESCUE.md`, `VM-RESCUE-RETEST.md`) ran at `8 GiB`.
+
 ---
 
 ## Abstract

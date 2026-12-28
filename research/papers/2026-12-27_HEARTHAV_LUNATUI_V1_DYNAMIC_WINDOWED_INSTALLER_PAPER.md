@@ -6,6 +6,11 @@
 - **Empirical Harness:** Air-gapped QEMU/KVM Linux `6.8.0-163-generic` guest (Landlock ABI v4, `-nic none`, unprivileged `uid=1000`)
 - **Companion Artifacts:** [`../luna_tui_installer_v1/FINAL_REPORT.md`](../luna_tui_installer_v1/FINAL_REPORT.md), [`../luna_tui_installer_v1/LITERATURE_REVIEW.md`](../luna_tui_installer_v1/LITERATURE_REVIEW.md), [`../luna_tui_installer_v1/DEFENSE_METRICS_SPEC.md`](../luna_tui_installer_v1/DEFENSE_METRICS_SPEC.md)
 
+> [!NOTE]
+> **Post-Audit Discrepancy Note (verified against live `main`):**
+> - **Branch status:** Line 5 lists `Status: Branch candidate (main untouched at 3feecd63f6400bcc1f3838ad80f6f86a6cd3886f)`; LunaTUI v1 has since graduated into `main` (with subsequent theme and completion-screen updates in commits `0ec4378c` and `5770624c`).
+> - **Live module LOC drift:** Pre-merge sizes in lines 37–41 differ from current `HearthAV/src/desktop_ui/`: `installer_tui_compositor.py` is `872` LOC (paper: `754`), `installer_tui_wm.py` is `633` LOC (paper: `628`), and `installer_tui.py` is `1,868` LOC (paper: `1,810`).
+
 ---
 
 ## Abstract
