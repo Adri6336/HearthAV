@@ -24,138 +24,21 @@ if (ROOT / "src").is_dir():
         if _sub.is_dir() and str(_sub) not in sys.path:
             sys.path.insert(0, str(_sub))
 import guard
-
-UNCONFIRMED_ABI = ("Couldn’t confirm Landlock ABI 1 or later. Check the running kernel and its security policy. "
-                   "Keep security features enabled.")
-
-
-def scanner_platform():
-    """Observe the caller only. The worker still has to install and test its sandbox."""
-    machine = platform.machine()
-    architecture = (sys.platform == "linux" and sys.byteorder == "little" and sys.maxsize > 2**32
-                    and machine in ("x86_64", "aarch64", "ppc64le", "riscv64"))
-    abi = None
-    if architecture:
-        try:
-            import ctypes
-
-            libc = ctypes.CDLL(None, use_errno=True)
-            syscall = libc.syscall
-            syscall.argtypes = (ctypes.c_long, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_uint32)
-            syscall.restype = ctypes.c_long
-            # landlock_create_ruleset(NULL, 0, LANDLOCK_CREATE_RULESET_VERSION)
-            version = syscall(444, 0, 0, 1)
-            if version > 0:
-                abi = version
-        except (ImportError, AttributeError, OSError):
-            pass
-    try:
-        import sqlite3
-
-        sqlite = sqlite3.sqlite_version_info
-    except ImportError:
-        sqlite = None
-    return dict(machine=machine, architecture=architecture, python=platform.python_version(),
-                python_compatible=sys.version_info >= (3, 10),
-                sqlite=".".join(map(str, sqlite)) if sqlite else None,
-                sqlite_compatible=bool(sqlite and sqlite >= (3, 35)), landlock_abi=abi)
-
-
-def platform_problem(info, *, require_probe=True):
-    if not info["architecture"]:
-        return "The scanner needs 64-bit Linux on x86-64, arm64, ppc64le or riscv64."
-    if not info["python_compatible"]:
-        return "The scanner needs Python 3.10 or newer."
-    if not info["sqlite_compatible"]:
-        return "The scanner needs Python with SQLite 3.35 or newer. Check your Linux Python packages."
-    abi = info["landlock_abi"]
-    if abi is None:
-        return UNCONFIRMED_ABI if require_probe else None
-    if abi < 1:
-        return (f"The running kernel reports Landlock ABI {abi}. The scanner needs ABI 1 or later. "
-                "Choose a supported kernel update from your Linux distributor and restart.")
-    return None
-
-
-def seccomp_mode():
-    """A process status hint only. Even mode 2 cannot prove that more filters are allowed."""
-    try:
-        fields = [line.split() for line in Path("/proc/self/status").read_text().splitlines()
-                  if line.startswith("Seccomp:")]
-        if len(fields) == 1 and len(fields[0]) == 2 and fields[0][1] in ("0", "1", "2"):
-            return int(fields[0][1])
-    except (OSError, ValueError):
-        pass
-    return None
-
-
-def memory_snapshot():
-    """Observe available RAM and visible v2 ceilings separately. Neither reserves memory."""
-    available = ceiling = None
-    try:
-        rows = [row.split() for row in Path("/proc/meminfo").read_text().splitlines()
-                if row.startswith("MemAvailable:")]
-        if (len(rows) == 1 and len(rows[0]) == 3 and rows[0][2] == "kB"
-                and re.fullmatch("[0-9]{1,20}", rows[0][1])):
-            available = int(rows[0][1]) // 1024
-    except (OSError, ValueError):
-        pass
-    try:
-        groups = [line[3:] for line in Path("/proc/self/cgroup").read_text().splitlines()
-                  if line.startswith("0::/")]
-        if len(groups) == 1:
-            relative = Path(groups[0]).relative_to("/")
-            if ".." not in relative.parts and len(relative.parts) <= 64:
-                # The root may itself be inside a namespace. Missing or
-                # unreadable levels cannot establish an unlimited allowance.
-                for part in (relative, *relative.parents):
-                    try:
-                        value = (Path("/sys/fs/cgroup") / part / "memory.max").read_text().strip()
-                    except (OSError, ValueError):
-                        continue
-                    if re.fullmatch("[0-9]{1,20}", value):
-                        mib = int(value) // 1024**2
-                        ceiling = mib if ceiling is None else min(ceiling, mib)
-    except (OSError, ValueError):
-        pass
-    return {"available_mib": available, "visible_cgroup_max_mib": ceiling}
-
-
-def memory_advice(snapshot):
-    # An advisory threshold for small systems. Neither a minimum nor a promise
-    # that the worker, desktop or service will have the caller's allowance.
-    ceiling = snapshot["visible_cgroup_max_mib"]
-    available = snapshot["available_mib"]
-    if ceiling is not None and ceiling <= 1024:
-        observed = f"This process shares a memory limit of about {ceiling} MiB."
-    elif available is None:
-        return "Available RAM is unknown. Check memory and process limits before loading signatures."
-    elif available <= 1024:
-        observed = f"Linux reports about {available} MiB of RAM available."
-    else:
-        return None
-    return observed + " Loading signatures may run out of memory. Close other apps or test with more RAM."
-
-
-def directory_observation(path):
-    try:
-        return Path(path).is_dir()
-    except OSError:
-        return None
-
-
-def runtime_snapshot():
-    return dict(proc_self_fd=directory_observation("/proc/self/fd"), seccomp_mode=seccomp_mode(),
-                memory=memory_snapshot())
-
-
-def runtime_advice(info):
-    notes = []
-    if not info["proc_self_fd"] or info["seccomp_mode"] is None:
-        notes.append("Couldn’t confirm procfs or read the process seccomp mode. Check Linux sandbox support.")
-    if advice := memory_advice(info["memory"]):
-        notes.append(advice)
-    return notes
+import setup_stage
+from setup_stage import (
+    UNCONFIRMED_ABI,
+    directory_observation,
+    memory_advice,
+    memory_snapshot,
+    platform_problem,
+    runtime_advice,
+    runtime_snapshot,
+    scanner_platform,
+    seccomp_mode,
+    source_path,
+    sources,
+    stage,
+)
 
 
 def clamav_metadata():
@@ -238,65 +121,6 @@ def database_report(info):
     missing = scanner.missing_definitions(stamps)
     if missing:
         info["guidance"].append("Check FreshClam for missing or unusable signature files (" + ", ".join(missing) + ").")
-
-
-def sources():
-    # Only the desktop sources. Optional system policies and release binaries
-    # belong to separate installers and must never enter the portable build.
-    manifest = guard._SHIPPING_MANIFEST
-    return set(manifest["portable_py"]) | {
-        "shipping_manifest.json",
-        "system/hearthav.svg", "system/voices.zip", "system/alloy.svg", "build.sh", "engine.c", "portable.py", "LICENSE", "AUDIT.md", "PORTABLE.md",
-        "system/scene-classic.jpg", "system/scene-aero.jpg", "system/scene-y2k.jpg",
-        "system/scene-desk98.jpg", "system/scene-tangerine.jpg", "system/scene-hifi.jpg", "system/scene-xp.jpg",
-        "system/voices-dew.zip", "system/voices-flash.zip", "system/voices-dial.zip",
-        "system/voices-jelly.zip", "system/voices-disc.zip", "system/voices-daybreak.zip",
-        "build-hearthshell.sh", "hs_lex_core.c", "hs_lex_core.h", "system/bash-extension.js",
-        "system/90-hearthav-quiet-shield.conf",
-        "system/org.hearthav.authority.policy",
-        "system/org.hearthav.control.policy",
-        "hs_confinement.c", "hs_confinement.h", "hs_atlas.c", "hs_atlas.h", "hs_atlas.bin",
-        "hs_sandbox_launcher.c",
-        "build-immune.sh", "hi_core.c", "hi_core.h",
-    }
-
-
-def source_path(name):
-    """Locate a staged file in a flat runtime tree or the organized source checkout."""
-    direct = ROOT / name
-    if os.path.isfile(direct):
-        return direct
-    for subdir in (
-        "docs/guides",
-        "native/scanner",
-        "native/shield",
-        "native/offline",
-        "native/immune",
-        "native/hearthshell",
-        "packaging",
-        "prebuilt",
-        "boot_rescue",
-    ):
-        candidate = ROOT / subdir / name
-        if os.path.isfile(candidate):
-            return candidate
-    src_dir = ROOT / "src"
-    if os.path.isdir(src_dir):
-        for sub in sorted(src_dir.iterdir()):
-            candidate = sub / name
-            if os.path.isdir(sub) and os.path.isfile(candidate):
-                return candidate
-    return direct
-
-
-def stage(folder):
-    (folder / "system").mkdir(parents=True)
-    for name in sorted(sources()):
-        dest = folder / name
-        shutil.copyfile(source_path(name), dest)
-        if name.endswith(".py") or name == "hearthav":
-            compile(dest.read_bytes(), name, "exec")
-        dest.chmod(0o755 if name in ("hearthav", "portable.py", "build.sh") else 0o644)
 
 
 def build(dest):

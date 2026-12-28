@@ -66,8 +66,8 @@ class GuidedRecovery(unittest.TestCase):
                                  BIN=home / "bin", CONFIG=home / "etc", FILES=()))
             enter(patch.object(setup.platform, "machine", return_value="x86_64"))
             enter(patch.object(setup.steam, "DATABASE", home / "definitions"))
-            enter(patch.object(setup.portable, "stage", side_effect=self.stage))
-            enter(patch.object(setup.portable, "runtime_snapshot", return_value=dict(
+            enter(patch.object(setup.setup_stage, "stage", side_effect=self.stage))
+            enter(patch.object(setup.setup_stage, "runtime_snapshot", return_value=dict(
                 proc_self_fd=True, seccomp_mode=2, memory=dict(available_mib=4096, visible_cgroup_max_mib=None))))
             enter(patch.object(setup.guard, "definitions", return_value=[]))
             enter(patch.object(setup.setup_apt, "command", return_value=[setup.setup_apt.APT, "-o", "Dir::Etc::sourceparts=-"]))

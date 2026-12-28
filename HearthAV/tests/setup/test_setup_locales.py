@@ -101,7 +101,7 @@ def invalid_case():
     info = dict(architecture=True, python_compatible=True, sqlite_compatible=True, landlock_abi=4)
     with patch.object(setup, "install") as install, patch.object(setup.guard, "managed_generation", return_value=None), \
             patch.object(setup.platform, "freedesktop_os_release", return_value={"ID": "ubuntu"}), \
-            patch.object(setup.portable, "scanner_platform", return_value=info), \
+            patch.object(setup.setup_stage, "scanner_platform", return_value=info), \
             patch.object(os.path, "lexists", return_value=False), patch.object(Path, "exists", return_value=False), \
             patch.object(subprocess, "run", side_effect=AssertionError("Unexpected command")):
         with case.assertRaisesRegex(ValueError, "UTF-8"):
@@ -134,8 +134,8 @@ def output_case():
     with patch.object(sys, "argv", ["setup_desktop.py", "--check"]), \
             patch.object(setup.platform, "freedesktop_os_release", return_value=release), \
             patch.object(setup.guard, "managed_generation", return_value=None), \
-            patch.object(setup.portable, "scanner_platform", return_value=platform), \
-            patch.object(setup.portable, "runtime_snapshot", return_value=snapshot), \
+            patch.object(setup.setup_stage, "scanner_platform", return_value=platform), \
+            patch.object(setup.setup_stage, "runtime_snapshot", return_value=snapshot), \
             patch.object(os.path, "lexists", return_value=False), patch.object(Path, "exists", return_value=False), \
             patch.object(Path, "is_file", new=lambda path: str(path) == setup.steam.PODMAN), \
             patch.object(os, "access", return_value=True), \
