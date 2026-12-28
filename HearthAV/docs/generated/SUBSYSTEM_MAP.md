@@ -110,13 +110,13 @@ flowchart LR
 | [`installer_tui_wm.py`](../../src/desktop_ui/installer_tui_wm.py) | 633 | 1 | 1 | — | 2 | Layer-2 responsive window manager, hit-testing, FocusRing, SGR 1006 input decoder & XTWINOPS sizer. |
 | [`notify.py`](../../src/desktop_ui/notify.py) | 924 | 4 | 4 | `FFI` `subproc` | 28 | Desktop relay. Independent of scanner modules and its decision API. |
 | [`offline_ui.py`](../../src/desktop_ui/offline_ui.py) | 981 | 2 | 4 | `subproc` | 4 | Unprivileged offline Rescue controls and report viewer. All scans run outside GTK. |
-| [`setup_apt.py`](../../src/setup/setup_apt.py) | 145 | 2 | 0 | `subproc` | 1 | Select a distribution-only APT command for the source and bundled installers. |
+| [`setup_apt.py`](../../src/setup/setup_apt.py) | 198 | 2 | 0 | `subproc` | 2 | Select a distribution-only APT command for the source and bundled installers. |
 | [`setup_bootloader.py`](../../src/setup/setup_bootloader.py) | 664 | 1 | 1 | — | 1 | GRUB, kernel-cmdline BPF LSM configuration, HearthWall mode checks, and user autostart cleanup. |
 | [`setup_core.py`](../../src/setup/setup_core.py) | 1559 | 4 | 0 | `subproc` | 8 | One isolated administrator transaction for the desktop edition of the unified core. |
 | [`setup_deb.py`](../../src/setup/setup_deb.py) | 550 | 1 | 2 | `subproc` | 0 | Strict bounded .deb archive verification and offline/Rescue package staging helpers. |
 | [`setup_desktop.py`](../../src/setup/setup_desktop.py) | 1997 | 1 | 20 | `subproc` | 18 | Install, update or remove HearthAV for your desktop account. |
 | [`setup_plan.py`](../../src/setup/setup_plan.py) | 955 | 4 | 14 | `subproc` | 4 | Installer option models, distro/package planning, progress Guide, and completion summaries. |
-| [`setup_platform.py`](../../src/setup/setup_platform.py) | 555 | 3 | 0 | `subproc` | 1 | Universal Linux distro/bootloader/privilege matrix and battery-aware build governor. |
+| [`setup_platform.py`](../../src/setup/setup_platform.py) | 555 | 3 | 0 | `subproc` | 2 | Universal Linux distro/bootloader/privilege matrix and battery-aware build governor. |
 | [`setup_rollback.py`](../../src/setup/setup_rollback.py) | 137 | 2 | 1 | `subproc` | 1 | Compensating actions for the source and desktop installers. Run as the desktop user. |
 | [`setup_selfprotect.py`](../../src/setup/setup_selfprotect.py) | 1553 | 0 | 0 | — | 1 | Progressive P0-P5 self-protection ratchet, anti-APT disarm auth, crash-safe fsync commits & zero-orphan receipts. |
 | [`setup_ui.py`](../../src/setup/setup_ui.py) | 576 | 1 | 5 | — | 5 | Desktop setup. GTK stays on the main thread, including during downloads. |
@@ -401,7 +401,7 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`build-core.py`](../../packaging/build-core.py) | 670 | 0 | 0 | `subproc` | 0 | Stage the independent, opt-in core without installing or enabling any service. |
+| [`build-core.py`](../../packaging/build-core.py) | 773 | 0 | 0 | `subproc` | 0 | Stage the independent, opt-in core without installing or enabling any service. |
 | [`build-setup.py`](../../packaging/build-setup.py) | 424 | 0 | 4 | — | 5 | Build the single-file installer from the desktop and a verified unified core stage. |
 | [`check-source.py`](../../packaging/check-source.py) | 141 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
 | [`installer.py`](../../packaging/installer.py) | 629 | 0 | 7 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |

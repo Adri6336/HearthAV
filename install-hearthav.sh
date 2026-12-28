@@ -487,6 +487,95 @@ if [[ $PKG_FAMILY != "steam" && $ACTION != "uninstall" && $ACTION != "purge" ]];
     fi
 fi
 
+_is_trusted_priv_bin() {
+    local bin=$1 allow_run0_link=${2:-0} target="" st_info="" uid="" mode=""
+    if [[ -L $bin ]]; then
+        [[ $allow_run0_link -eq 1 && $bin == "/usr/bin/run0" ]] || return 1
+        target=$(readlink -f -- "$bin" 2>/dev/null || true)
+        [[ $target == "/usr/bin/systemd-run" || $target == /usr/lib/systemd/* ]] || return 1
+    else
+        target=$bin
+    fi
+    [[ -f $target && -x $target && ! -L $target ]] || return 1
+    st_info=$(stat -c '%u:%a' -- "$target" 2>/dev/null || true)
+    uid=${st_info%%:*}; mode=${st_info#*:}
+    [[ $uid == "0" && $mode =~ ^[0-7]*[0145][0145]$ ]]
+}
+PRIV_TOOL=""
+PRIV_PREFIX=()
+PRIV_OPT=""
+detect_priv_tool() {
+    PRIV_TOOL=""; PRIV_PREFIX=(); PRIV_OPT=""
+    if _is_trusted_priv_bin /usr/bin/sudo; then
+        PRIV_TOOL="/usr/bin/sudo"; PRIV_PREFIX=(/usr/bin/sudo -n --); PRIV_OPT="-n"
+    elif _is_trusted_priv_bin /usr/bin/run0 1; then
+        PRIV_TOOL="/usr/bin/run0"; PRIV_PREFIX=(/usr/bin/run0 "--setenv=HEARTH_RUN0_UID=$(id -u)" --)
+    elif _is_trusted_priv_bin /usr/bin/doas; then
+        PRIV_TOOL="/usr/bin/doas"; PRIV_PREFIX=(/usr/bin/doas --)
+    elif _is_trusted_priv_bin /usr/sbin/doas; then
+        PRIV_TOOL="/usr/sbin/doas"; PRIV_PREFIX=(/usr/sbin/doas --)
+    fi
+}
+_priv_is_sudo() { [[ $PRIV_TOOL == "/usr/bin/sudo" ]]; }
+_priv_exec_interactive() { if _priv_is_sudo; then /usr/bin/sudo -- "$@"; else "${PRIV_PREFIX[@]}" "$@"; fi; }
+_priv_revoke_now() { if _priv_is_sudo; then /usr/bin/sudo -k 2>/dev/null || true; fi; }
+_priv_sudo_check_n() { /usr/bin/sudo -n /usr/bin/true 2>/dev/null; }
+_priv_sudo_v() { if [[ -t 0 ]]; then /usr/bin/sudo -v; else /usr/bin/sudo -v </dev/tty; fi; }
+_priv_sudo_keepalive_tick() { /usr/bin/sudo -n -v 2>/dev/null; }
+run_as_root() {
+    [[ -n $PRIV_TOOL && ${#PRIV_PREFIX[@]} -gt 0 ]] || detect_priv_tool
+    [[ ${#PRIV_PREFIX[@]} -gt 0 ]] || fail "Administrator permission requires '/usr/bin/sudo', '/usr/bin/run0', or 'doas', none of which are installed."
+    "${PRIV_PREFIX[@]}" "$@"
+}
+revoke_priv_ticket() {
+    [[ $SUDO_AUTHED == 1 ]] && _priv_revoke_now
+}
+refresh_priv_ticket() {
+    [[ ${SUDO_AUTHED:-0} -eq 1 && -n ${PRIV_TOOL:-} ]] || return 0
+    if _priv_is_sudo; then
+        _priv_sudo_check_n && return 0
+    else
+        "${PRIV_PREFIX[@]}" /usr/bin/true 2>/dev/null && return 0
+    fi
+    if [[ -t 0 ]] || { : </dev/tty; } 2>/dev/null; then
+        tui_sock_call '{"cmd":"suspend_tty","banner":"Approve administrator permission to continue installation."}' || true
+        printf '\n  %sApprove administrator permission to continue.%s\n' "$C_BOLD" "$C_RESET"
+        if _priv_is_sudo; then
+            _priv_sudo_v || { tui_sock_call '{"cmd":"resume_tty"}' || true; fail "Administrator permission is required to finish installation."; }
+        elif [[ -t 0 ]]; then
+            "${PRIV_PREFIX[@]}" /usr/bin/true || { tui_sock_call '{"cmd":"resume_tty"}' || true; fail "Administrator permission via ${PRIV_TOOL##*/} is required to finish installation."; }
+        else
+            "${PRIV_PREFIX[@]}" /usr/bin/true </dev/tty || { tui_sock_call '{"cmd":"resume_tty"}' || true; fail "Administrator permission via ${PRIV_TOOL##*/} is required to finish installation."; }
+        fi
+        tui_sock_call '{"cmd":"resume_tty"}' || true
+    else
+        fail "Administrator session expired or cannot be refreshed in non-interactive mode. Re-run ./install-hearthav.sh in a terminal."
+    fi
+}
+start_sudo_keepalive() {
+    detect_priv_tool
+    [[ -n $PRIV_TOOL ]] || fail "Administrator permission is required (no trusted privilege tool installed)."
+    printf '\n  %sApprove system packages and services if prompted.%s\n' "$C_BOLD" "$C_RESET"
+    tui_sock_call '{"cmd":"suspend_tty","banner":"Approve system packages and services if prompted."}' || true
+    if _priv_is_sudo; then
+        _priv_sudo_v || { tui_sock_call '{"cmd":"resume_tty"}' || true; fail "Administrator permission is required."; }
+        SUDO_AUTHED=1
+        (
+            sp=""
+            trap '[[ -n $sp ]] && kill "$sp" 2>/dev/null || true; exit 0' TERM INT HUP EXIT
+            while kill -0 "$$" 2>/dev/null; do
+                _priv_sudo_keepalive_tick || exit 0
+                sleep 50 & sp=$!; wait "$sp" 2>/dev/null || true; sp=""
+            done
+        ) </dev/null >/dev/null 2>&1 &
+        SUDO_KEEPALIVE_PID=$!
+    else
+        "${PRIV_PREFIX[@]}" /usr/bin/true || { tui_sock_call '{"cmd":"resume_tty"}' || true; fail "Administrator permission via ${PRIV_TOOL##*/} is required."; }
+        SUDO_AUTHED=1
+    fi
+    tui_sock_call '{"cmd":"resume_tty"}' || true
+}
+
 # Probe active root-owned Python >= 3.10 (handles EL9 python3.12 alongside system 3.9).
 find_python_bin() {
     local root_uid cand uid mode
@@ -507,7 +596,76 @@ find_python_bin() {
     done
     return 1
 }
+bootstrap_python_bin() {
+    detect_priv_tool
+    if [[ -z $PRIV_TOOL ]]; then
+        if [[ $IS_RHEL_FAMILY -eq 1 && $OS_MAJOR == "9" ]]; then
+            fail "HearthAV requires Python 3.10 or newer, and no trusted privilege tool is available to install it. On $OS_PRETTY, run: sudo dnf install -y python3.12 python3.12-devel && ./install-hearthav.sh"
+        fi
+        fail "HearthAV requires Python 3.10 or newer under /usr/bin, and no trusted privilege tool is available to install it."
+    fi
+    if [[ ! -t 0 ]] && ! { : </dev/tty; } 2>/dev/null; then
+        if [[ $IS_RHEL_FAMILY -eq 1 && $OS_MAJOR == "9" ]]; then
+            fail "HearthAV requires Python 3.10 or newer (non-interactive session cannot bootstrap it). On $OS_PRETTY, run: sudo dnf install -y python3.12 python3.12-devel && ./install-hearthav.sh"
+        fi
+        fail "HearthAV requires Python 3.10 or newer under /usr/bin (non-interactive session cannot bootstrap it)."
+    fi
+    local _boot_ok=0
+    printf '  %sPython 3.10+ not found; attempting to install it via %s…%s\n' "$C_YELLOW" "$PKG_FAMILY" "$C_RESET" >&2
+    if [[ $PKG_FAMILY == "dnf" ]]; then
+        if [[ $IS_RHEL_FAMILY -eq 1 && $OS_MAJOR == "9" ]]; then
+            _priv_exec_interactive /usr/bin/dnf install -y python3.12 python3.12-devel && _boot_ok=1 || true
+        else
+            _priv_exec_interactive /usr/bin/dnf install -y python3 python3-devel && _boot_ok=1 || true
+        fi
+    elif [[ $PKG_FAMILY == "apt" ]]; then
+        local _apt_cmd=() _apt_out="" _apt_c _apt_src="" _apt_matches=() _st _u _m
+        if _is_trusted_priv_bin /usr/bin/python3 && [[ -f "$HEARTH_DIR/src/setup/setup_apt.py" && ! -L "$HEARTH_DIR/src/setup/setup_apt.py" ]]; then
+            if _apt_out=$(/usr/bin/python3 -IB "$HEARTH_DIR/src/setup/setup_apt.py" 2>/dev/null); then
+                mapfile -t _apt_cmd <<< "$_apt_out"
+                if [[ ${#_apt_cmd[@]} -lt 3 || ${_apt_cmd[0]} != "/usr/bin/apt-get" || ${_apt_cmd[2]:-} != Dir::Etc::sourcelist=/etc/apt/* ]]; then
+                    _apt_cmd=()
+                fi
+            fi
+        fi
+        if [[ ${#_apt_cmd[@]} -eq 0 ]]; then
+            for _apt_c in "/etc/apt/sources.list.d/${OS_ID}.sources" "/etc/apt/sources.list.d/${OS_ID}.list" \
+                          "/etc/apt/sources.list.d/ubuntu.sources" "/etc/apt/sources.list.d/debian.sources" \
+                          "/etc/apt/sources.list.d/system.sources" "/etc/apt/sources.list"; do
+                if [[ -f $_apt_c && ! -L $_apt_c && -s $_apt_c ]]; then
+                    _st=$(stat -c '%u:%a' -- "$_apt_c" 2>/dev/null || true)
+                    _u=${_st%%:*}; _m=${_st#*:}
+                    if [[ $_u == "0" && $_m =~ ^[0-7]*[0145][0145]$ ]]; then
+                        _apt_matches+=("$_apt_c")
+                    fi
+                fi
+            done
+            if [[ ${#_apt_matches[@]} -eq 1 ]]; then
+                _apt_src=${_apt_matches[0]}
+                _apt_cmd=(/usr/bin/apt-get -o "Dir::Etc::sourcelist=$_apt_src" -o "Dir::Etc::sourceparts=-")
+            else
+                fail "HearthAV requires Python 3.10 or newer under /usr/bin, and could not isolate a single verified distribution APT source for automatic bootstrap. Install python3 (>= 3.10) and python3-dev manually, then re-run ./install-hearthav.sh."
+            fi
+        fi
+        if _priv_exec_interactive "${_apt_cmd[@]}" update &&
+           _priv_exec_interactive /usr/bin/env DEBIAN_FRONTEND=noninteractive "${_apt_cmd[@]}" -y --no-remove install -- python3 python3-dev; then
+            _boot_ok=1
+        fi
+    elif [[ $PKG_FAMILY == "pacman" ]]; then
+        _priv_exec_interactive /usr/bin/pacman -Sy --needed --noconfirm python && _boot_ok=1 || true
+    elif [[ $PKG_FAMILY == "zypper" ]]; then
+        _priv_exec_interactive /usr/bin/zypper --non-interactive install --no-recommends python3 python3-devel && _boot_ok=1 || true
+    fi
+    if [[ $_boot_ok -eq 0 ]]; then
+        _priv_revoke_now
+    fi
+}
 PY_BIN=$(find_python_bin || true)
+if [[ -z $PY_BIN && $CHECK_ONLY -eq 0 && $ACTION != "uninstall" && $ACTION != "purge" ]]; then
+    bootstrap_python_bin
+    PY_BIN=$(find_python_bin || true)
+    [[ -n $PY_BIN ]] || _priv_revoke_now
+fi
 if [[ -z $PY_BIN ]]; then
     if [[ $IS_RHEL_FAMILY -eq 1 && $OS_MAJOR == "9" ]]; then
         fail "HearthAV requires Python 3.10 or newer. On $OS_PRETTY, run: sudo dnf install -y python3.12 python3.12-devel && ./install-hearthav.sh"
@@ -712,9 +870,15 @@ make_private_build_workdir() {
 
 check_free_space_mib() {
     local target_dir=$1 min_mib=$2 label=${3:-build workspace}
-    local avail_mib
-    avail_mib=$(df -Pm -- "$target_dir" 2>/dev/null | awk 'NR==2 {print $(NF-2)}')
-    if [[ $avail_mib =~ ^[0-9]+$ && $avail_mib -lt $min_mib ]]; then
+    local avail_mib=""
+    avail_mib=$(LC_ALL=C df -B1 --output=avail -- "$target_dir" 2>/dev/null | awk 'NR==2 && $1 ~ /^[0-9]+$/ {print int($1 / 1048576); exit}' || true)
+    if [[ ! $avail_mib =~ ^[0-9]+$ ]]; then
+        avail_mib=$(LC_ALL=C df -Pm -- "$target_dir" 2>/dev/null | awk 'NR==2 {for (i=5; i<=NF; i++) if ($i ~ /^[0-9]+%$/ && $(i-1) ~ /^[0-9]+$/ && $(i-2) ~ /^[0-9]+$/ && $(i-3) ~ /^[0-9]+$/) {print $(i-1); exit}}' || true)
+    fi
+    if [[ ! $avail_mib =~ ^[0-9]+$ ]]; then
+        avail_mib=$(LC_ALL=C df -Pm -- "$target_dir" 2>/dev/null | awk 'NR==2 {print $(NF-2)}' || true)
+    fi
+    if [[ $avail_mib =~ ^[0-9]+$ ]] && (( 10#$avail_mib < 10#$min_mib )); then
         fail "Not enough free disk space in $target_dir for $label (need at least ${min_mib} MiB, only ${avail_mib} MiB available)."
     fi
 }
@@ -808,13 +972,14 @@ select_apt_sources() {
 }
 
 install_apt_prerequisites() {
+    [[ ${#APT_GET[@]} -gt 0 ]] || select_apt_sources
     PACKAGES_ATTEMPTED=1
     tui_run --step 0 --pct-start 5 --pct-end 9 \
         --headline "Refreshing distribution package lists…" \
         -- "${PRIV_PREFIX[@]}" "${APT_GET[@]}" update
     tui_run --step 0 --pct-start 9 --pct-end 18 \
         --headline "Installing $# Linux build and security packages…" \
-        -- "${PRIV_PREFIX[@]}" /usr/bin/env DEBIAN_FRONTEND=noninteractive "${APT_GET[@]}" -y --no-remove install "$@"
+        -- "${PRIV_PREFIX[@]}" /usr/bin/env DEBIAN_FRONTEND=noninteractive "${APT_GET[@]}" -y --no-remove install -- "$@"
 }
 
 prepare_log() {
@@ -828,75 +993,15 @@ prepare_log() {
     mv -fT -- "$new_log" "$LOG_FILE"
 }
 
-PRIV_TOOL=""
-PRIV_PREFIX=()
-PRIV_OPT=""
-detect_priv_tool() {
-    if [[ -x /usr/bin/sudo ]]; then
-        PRIV_TOOL="/usr/bin/sudo"
-        PRIV_PREFIX=(/usr/bin/sudo -n --)
-        PRIV_OPT="-n"
-    elif [[ -x /usr/bin/run0 ]]; then
-        PRIV_TOOL="/usr/bin/run0"
-        PRIV_PREFIX=(/usr/bin/run0 "--setenv=HEARTH_RUN0_UID=$(id -u)" --)
-        PRIV_OPT=""
-    elif [[ -x /usr/bin/doas ]]; then
-        PRIV_TOOL="/usr/bin/doas"
-        PRIV_PREFIX=(/usr/bin/doas --)
-        PRIV_OPT=""
-    elif [[ -x /usr/sbin/doas ]]; then
-        PRIV_TOOL="/usr/sbin/doas"
-        PRIV_PREFIX=(/usr/sbin/doas --)
-        PRIV_OPT=""
-    else
-        PRIV_TOOL=""
-        PRIV_PREFIX=()
-        PRIV_OPT=""
-    fi
-}
-
-run_as_root() {
-    [[ -n $PRIV_TOOL && ${#PRIV_PREFIX[@]} -gt 0 ]] || detect_priv_tool
-    [[ ${#PRIV_PREFIX[@]} -gt 0 ]] || fail "Administrator permission requires '/usr/bin/sudo', '/usr/bin/run0', or 'doas', none of which are installed."
-    "${PRIV_PREFIX[@]}" "$@"
-}
-
-revoke_priv_ticket() {
-    if [[ $SUDO_AUTHED == 1 && $PRIV_TOOL == "/usr/bin/sudo" ]]; then
-        /usr/bin/sudo -k 2>/dev/null || true
-    fi
-}
-
-start_sudo_keepalive() {
-    detect_priv_tool
-    if [[ -z $PRIV_TOOL ]]; then
-        fail "Administrator permission requires '/usr/bin/sudo', '/usr/bin/run0', or 'doas', none of which are installed."
-    fi
-    printf '\n  %sApprove system packages and services if prompted.%s\n' "$C_BOLD" "$C_RESET"
-    tui_sock_call '{"cmd":"suspend_tty","banner":"Approve system packages and services if prompted."}' || true
-    if [[ $PRIV_TOOL == "/usr/bin/sudo" ]]; then
-        /usr/bin/sudo -v || { tui_sock_call '{"cmd":"resume_tty"}' || true; fail "Administrator permission is required."; }
-        SUDO_AUTHED=1
-        (
-            sp=""
-            trap '[[ -n $sp ]] && kill "$sp" 2>/dev/null || true; exit 0' TERM INT HUP EXIT
-            while kill -0 "$$" 2>/dev/null; do
-                /usr/bin/sudo -n -v 2>/dev/null || exit 0
-                sleep 50 &
-                sp=$!
-                wait "$sp" 2>/dev/null || true
-                sp=""
-            done
-        ) </dev/null >/dev/null 2>&1 &
-        SUDO_KEEPALIVE_PID=$!
-    elif [[ $PRIV_TOOL == "/usr/bin/run0" ]]; then
-        "${PRIV_PREFIX[@]}" /usr/bin/true || { tui_sock_call '{"cmd":"resume_tty"}' || true; fail "Administrator permission via run0 is required."; }
-        SUDO_AUTHED=1
-    else
-        "${PRIV_PREFIX[@]}" /usr/bin/true || { tui_sock_call '{"cmd":"resume_tty"}' || true; fail "Administrator permission via doas is required."; }
-        SUDO_AUTHED=1
-    fi
-    tui_sock_call '{"cmd":"resume_tty"}' || true
+_existing_parent_dir() {
+    local d
+    for d in "$@"; do
+        if [[ -d $d ]]; then
+            printf '%s' "$d"
+            return 0
+        fi
+    done
+    printf '/'
 }
 
 # ── Hardened cache & companion .deb verification helpers (V2-001) ────────────
@@ -1877,51 +1982,95 @@ recompute_plan() {
         fi
     fi
 
-    APT_PKGS=(
-        gcc g++ libc6-dev linux-libc-dev
-        libclamav-dev libssl-dev clamav-freshclam
-        python3 python3-dev python3-gi gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1
-        librsvg2-common libnotify-bin nftables
-        curl ca-certificates dpkg-dev make pkg-config
-    )
-    [[ $OPT_UNIFIED -eq 1 ]] && APT_PKGS+=(clang cmake libelf-dev zlib1g-dev libnftables-dev)
-    if [[ $OPT_RESCUE -eq 1 && -z $LOCAL_RESCUE_DEB ]] && ! _trusted_docker_bin >/dev/null 2>&1; then
-        APT_PKGS+=(docker.io)
+    USE_CACHED_BUNDLE=0
+    if [[ -z $EXPLICIT_RESCUE_DEB ]] && cached_bundle_is_valid; then
+        USE_CACHED_BUNDLE=1
     fi
 
-    DNF_PKGS=(
-        gcc gcc-c++ glibc-devel kernel-headers
-        clamav-devel openssl-devel clamav-freshclam
-        python3-gobject gtk3 librsvg2 libnotify nftables
-        curl ca-certificates make pkgconf-pkg-config
-    )
-    if [[ $IS_RHEL_FAMILY -eq 1 && $OS_MAJOR == "9" ]]; then
-        DNF_PKGS+=(python3.12 python3.12-devel)
+    if [[ $USE_CACHED_BUNDLE -eq 1 ]]; then
+        APT_PKGS=(
+            clamav-freshclam
+            python3 python3-gi gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1
+            librsvg2-common libnotify-bin nftables
+            curl ca-certificates
+        )
+
+        DNF_PKGS=(
+            clamav-freshclam
+            python3-gobject gtk3 librsvg2 libnotify nftables
+            curl ca-certificates
+        )
+        if [[ $IS_RHEL_FAMILY -eq 1 && $OS_MAJOR == "9" ]]; then
+            DNF_PKGS+=(python3.12)
+        else
+            DNF_PKGS+=(python3)
+        fi
+        if ! [[ $IS_RHEL_FAMILY -eq 1 && $OS_MAJOR == "10" ]]; then
+            DNF_PKGS+=(gtk-layer-shell)
+        fi
+        [[ $OPT_UNIFIED -eq 1 ]] && DNF_PKGS+=(elfutils-libelf)
+
+        PACMAN_PKGS=(
+            clamav openssl
+            python python-gobject gtk3 gtk-layer-shell
+            librsvg libnotify nftables
+            curl ca-certificates
+        )
+        [[ $OPT_UNIFIED -eq 1 ]] && PACMAN_PKGS+=(libelf)
+
+        ZYPPER_PKGS=(
+            clamav
+            python3 python3-gobject gtk3 libgtk-layer-shell0
+            librsvg-2-2 libnotify-tools nftables
+            curl ca-certificates
+        )
     else
-        DNF_PKGS+=(python3 python3-devel)
-    fi
-    if ! [[ $IS_RHEL_FAMILY -eq 1 && $OS_MAJOR == "10" ]]; then
-        DNF_PKGS+=(gtk-layer-shell)
-    fi
-    [[ $OPT_UNIFIED -eq 1 ]] && DNF_PKGS+=(clang cmake elfutils-libelf elfutils-libelf-devel zlib-devel nftables-devel)
+        APT_PKGS=(
+            gcc g++ libc6-dev linux-libc-dev
+            libclamav-dev libssl-dev clamav-freshclam
+            python3 python3-dev python3-gi gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1
+            librsvg2-common libnotify-bin nftables
+            curl ca-certificates dpkg-dev make pkg-config
+        )
+        [[ $OPT_UNIFIED -eq 1 ]] && APT_PKGS+=(clang cmake libelf-dev zlib1g-dev libnftables-dev)
+        if [[ $OPT_RESCUE -eq 1 && -z $LOCAL_RESCUE_DEB ]] && ! _trusted_docker_bin >/dev/null 2>&1; then
+            APT_PKGS+=(docker.io)
+        fi
 
-    PACMAN_PKGS=(
-        gcc glibc linux-api-headers
-        clamav openssl
-        python python-gobject gtk3 gtk-layer-shell
-        librsvg libnotify nftables
-        curl ca-certificates make pkgconf
-    )
-    [[ $OPT_UNIFIED -eq 1 ]] && PACMAN_PKGS+=(clang cmake libelf zlib)
+        DNF_PKGS=(
+            gcc gcc-c++ glibc-devel kernel-headers
+            clamav-devel openssl-devel clamav-freshclam
+            python3-gobject gtk3 librsvg2 libnotify nftables
+            curl ca-certificates make pkgconf-pkg-config
+        )
+        if [[ $IS_RHEL_FAMILY -eq 1 && $OS_MAJOR == "9" ]]; then
+            DNF_PKGS+=(python3.12 python3.12-devel)
+        else
+            DNF_PKGS+=(python3 python3-devel)
+        fi
+        if ! [[ $IS_RHEL_FAMILY -eq 1 && $OS_MAJOR == "10" ]]; then
+            DNF_PKGS+=(gtk-layer-shell)
+        fi
+        [[ $OPT_UNIFIED -eq 1 ]] && DNF_PKGS+=(clang cmake elfutils-libelf elfutils-libelf-devel zlib-devel nftables-devel)
 
-    ZYPPER_PKGS=(
-        gcc gcc-c++ glibc-devel linux-glibc-devel
-        clamav-devel libopenssl-devel clamav
-        python3 python3-devel python3-gobject gtk3 libgtk-layer-shell0
-        librsvg-2-2 libnotify-tools nftables
-        curl ca-certificates make pkg-config
-    )
-    [[ $OPT_UNIFIED -eq 1 ]] && ZYPPER_PKGS+=(clang cmake libelf-devel zlib-devel nftables-devel)
+        PACMAN_PKGS=(
+            gcc binutils glibc linux-api-headers
+            clamav openssl
+            python python-gobject gtk3 gtk-layer-shell
+            librsvg libnotify nftables
+            curl ca-certificates make pkgconf
+        )
+        [[ $OPT_UNIFIED -eq 1 ]] && PACMAN_PKGS+=(clang cmake libelf zlib)
+
+        ZYPPER_PKGS=(
+            gcc gcc-c++ glibc-devel linux-glibc-devel
+            clamav-devel libopenssl-devel clamav
+            python3 python3-devel python3-gobject gtk3 libgtk-layer-shell0
+            librsvg-2-2 libnotify-tools nftables
+            curl ca-certificates make pkg-config
+        )
+        [[ $OPT_UNIFIED -eq 1 ]] && ZYPPER_PKGS+=(clang cmake libelf-devel zlib-devel nftables-devel)
+    fi
 
     MISSING_PKGS=()
     local pkg
@@ -1954,11 +2103,6 @@ recompute_plan() {
                 MISSING_PKGS+=("$pkg")
             fi
         done
-    fi
-
-    USE_CACHED_BUNDLE=0
-    if [[ -z $EXPLICIT_RESCUE_DEB ]] && cached_bundle_is_valid; then
-        USE_CACHED_BUNDLE=1
     fi
 }
 
@@ -3073,6 +3217,7 @@ run_uninstall() {
             fail "Could not establish verified CLOCK_BOOTTIME maintenance lease for $mode."
     fi
 
+    TUI_ACTIVE=1
     if [[ -t 1 && ${TERM:-} != dumb && $VERBOSE -eq 0 ]]; then
         printf '\033[2J\033[H'
     fi
@@ -3208,7 +3353,15 @@ run_uninstall() {
                 dpkg_fmt="$4"
                 priv_bin="$5"
                 priv_opt="$6"
-                _run_priv() { if [ -n "$priv_opt" ]; then "$priv_bin" "$priv_opt" -- "$@"; else "$priv_bin" -- "$@"; fi; }
+                _run_priv() {
+                    if [ "$priv_bin" = "/usr/bin/run0" ]; then
+                        "$priv_bin" "--setenv=HEARTH_RUN0_UID=$(id -u)" -- "$@"
+                    elif [ -n "$priv_opt" ]; then
+                        "$priv_bin" "$priv_opt" -- "$@"
+                    else
+                        "$priv_bin" -- "$@"
+                    fi
+                }
                 if [ -f "$hearth_dir/src/setup/setup_desktop.py" ]; then
                     esp_script=$("$py_bin" -IB -c "import ast, pathlib, sys
 tree = ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding=\"utf-8\"))
@@ -3367,7 +3520,15 @@ RCPTEOF
                 user_uid="$6"
                 priv_bin="$7"
                 priv_opt="$8"
-                _run_priv() { if [ -n "$priv_opt" ]; then "$priv_bin" "$priv_opt" -- "$@"; else "$priv_bin" -- "$@"; fi; }
+                _run_priv() {
+                    if [ "$priv_bin" = "/usr/bin/run0" ]; then
+                        "$priv_bin" "--setenv=HEARTH_RUN0_UID=$(id -u)" -- "$@"
+                    elif [ -n "$priv_opt" ]; then
+                        "$priv_bin" "$priv_opt" -- "$@"
+                    else
+                        "$priv_bin" -- "$@"
+                    fi
+                }
                 for st_base in "$xdg_state" "$HOME/.local/state"; do
                     rm -rf "$st_base/hearthav-desktop" "$st_base/hearthav"
                 done
@@ -3476,6 +3637,7 @@ SHIM
 }
 
 start_freshclam_updater() {
+    command -v systemctl >/dev/null 2>&1 || return 0
     if systemctl list-unit-files clamav-freshclam-once.timer 2>/dev/null | grep -q 'clamav-freshclam-once\.timer' &&
        systemctl is-enabled clamav-freshclam-once.timer >/dev/null 2>&1; then
         if ! systemctl is-active --quiet clamav-freshclam-once.service 2>/dev/null; then
@@ -3486,10 +3648,106 @@ start_freshclam_updater() {
     fi
 }
 
+RESCUE_PATH=""
+verify_all_requirements_ready() {
+    # Verify compilers, BPF clang target, Docker daemon, and FreshClam readiness
+    # immediately after Step 1 and before starting Step 2/Step 3 builds.
+    local missing_reqs=() _c _pycfg clang_bin="" probe_out=""
+    start_freshclam_updater
+
+    if [[ $USE_CACHED_BUNDLE -eq 1 ]]; then
+        return 0
+    fi
+
+    command -v cc >/dev/null 2>&1 || missing_reqs+=("cc (C compiler)")
+    command -v make >/dev/null 2>&1 || missing_reqs+=("make")
+    if ! command -v pkg-config >/dev/null 2>&1 && ! command -v pkgconf >/dev/null 2>&1; then
+        missing_reqs+=("pkg-config (or pkgconf)")
+    fi
+
+    if [[ $OPT_UNIFIED -eq 1 ]]; then
+        if ! command -v g++ >/dev/null 2>&1 && ! command -v c++ >/dev/null 2>&1; then
+            missing_reqs+=("g++ (or c++ compiler)")
+        fi
+        command -v cmake >/dev/null 2>&1 || missing_reqs+=("cmake")
+
+        _pycfg=""
+        for _c in "${PY_BIN}-config" python3-config python3.14-config python3.13-config python3.12-config python3.11-config python3.10-config; do
+            if [[ $_c == /* ]]; then
+                [[ -x $_c ]] && { _pycfg=$_c; break; }
+            elif command -v "$_c" >/dev/null 2>&1; then
+                _pycfg=$_c
+                break
+            fi
+        done
+        [[ -n $_pycfg ]] || missing_reqs+=("python3-config / python3-dev headers")
+
+        for _c in clang clang-20 clang-19 clang-18 clang-17 clang-16 clang-15 clang-14; do
+            if command -v "$_c" >/dev/null 2>&1; then
+                clang_bin=$_c
+                break
+            fi
+        done
+        if [[ -z $clang_bin ]]; then
+            missing_reqs+=("clang (14+ with -target bpf)")
+        else
+            probe_out="$BUILD_WORK_DIR/.bpf-probe.o"
+            rm -f -- "$probe_out"
+            if ! printf 'int hearth_bpf_probe(void) { return 0; }\n' | "$clang_bin" -O2 -target bpf -x c -c - -o "$probe_out" >>"$LOG_FILE" 2>&1; then
+                missing_reqs+=("$clang_bin (-target bpf compile probe failed)")
+            fi
+            rm -f -- "$probe_out"
+        fi
+    fi
+
+    if [[ $OPT_RESCUE -eq 1 && -z $STAGED_RESCUE_DEB ]]; then
+        if systemctl list-unit-files docker.service >/dev/null 2>&1; then
+            run_as_root /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin systemctl enable --now docker.socket docker.service >>"$LOG_FILE" 2>&1 || true
+        fi
+        if ! _trusted_docker_bin >/dev/null 2>&1; then
+            fail "Debian Live Offline Recovery requires Docker (docker.io), but a trusted docker binary is not available. Install docker.io and re-run ./install-hearthav.sh. Full log: $LOG_FILE"
+        fi
+        if ! RESCUE_PATH=$(prepare_docker_path); then
+            fail "Docker daemon did not become ready for Debian Live Rescue. Check 'sudo systemctl status docker' and $LOG_FILE."
+        fi
+        local _db_ready=0 _s _e
+        for _s in main daily bytecode; do
+            for _e in .cld .cvd; do
+                if [[ -f "/var/lib/clamav/${_s}${_e}" && -s "/var/lib/clamav/${_s}${_e}" && ! -L "/var/lib/clamav/${_s}${_e}" ]]; then
+                    _db_ready=$((_db_ready + 1))
+                    break
+                fi
+            done
+        done
+        if [[ $_db_ready -lt 3 ]] &&
+           ! command -v freshclam >/dev/null 2>&1 &&
+           ! systemctl list-unit-files clamav-freshclam.service 2>/dev/null | grep -q 'clamav-freshclam\.service' &&
+           ! systemctl list-unit-files clamav-freshclam-once.timer 2>/dev/null | grep -q 'clamav-freshclam-once\.timer'; then
+            missing_reqs+=("clamav-freshclam (needed to fetch 3/3 ClamAV threat databases for Rescue)")
+        fi
+    fi
+
+    if [[ ${#missing_reqs[@]} -gt 0 ]]; then
+        local _joined="" _r
+        for _r in "${missing_reqs[@]}"; do
+            _joined="${_joined:+$_joined, }$_r"
+        done
+        fail "Missing required build prerequisites after Step 1: ${_joined}. Check $LOG_FILE."
+    fi
+}
+
 wait_clamav_dbs_cmd='
     priv_bin="$1"
     priv_opt="$2"
-    _run_priv() { if [ -n "$priv_opt" ]; then "$priv_bin" "$priv_opt" -- "$@"; else "$priv_bin" -- "$@"; fi; }
+    _run_priv() {
+        if [ "$priv_bin" = "/usr/bin/run0" ]; then
+            "$priv_bin" "--setenv=HEARTH_RUN0_UID=$(id -u)" -- "$@"
+        elif [ -n "$priv_opt" ]; then
+            "$priv_bin" "$priv_opt" -- "$@"
+        else
+            "$priv_bin" -- "$@"
+        fi
+    }
     db_dir=/var/lib/clamav
     start=$(date +%s)
     ran_manual=0
@@ -3608,7 +3866,6 @@ run_install_rescue_only() {
     if [[ $CAN_OFFLINE -eq 0 ]]; then
         fail "Debian Live Rescue requires an x86_64 Debian/Ubuntu/Pop!_OS UEFI systemd-boot system (${OFFLINE_REASON:-unsupported})."
     fi
-    select_apt_sources
     prepare_log
     write_tui_state "install-rescue"
 
@@ -3621,14 +3878,15 @@ run_install_rescue_only() {
         begin_install
     fi
 
+    TUI_ACTIVE=1
     if [[ -t 1 && ${TERM:-} != dumb && $VERBOSE -eq 0 ]]; then
         printf '\033[2J\033[H'
     fi
     tui_update --percent 5 --draw --in-place
 
-    # Step 1: Ensure Docker (when building), libclamav-dev, and ClamAV threat databases are ready
+    # Step 1: Ensure Docker (when building), build tools, libclamav-dev, and ClamAV threat databases are ready
     local need_pkgs=()
-    for p in gcc libc6-dev libclamav-dev libssl-dev clamav-freshclam dpkg-dev docker.io; do
+    for p in gcc libc6-dev libclamav-dev libssl-dev clamav-freshclam dpkg-dev make pkg-config python3-dev docker.io; do
         if [[ $p == docker.io ]] && { [[ -n $STAGED_RESCUE_DEB ]] || _trusted_docker_bin >/dev/null 2>&1; }; then
             continue
         fi
@@ -3637,10 +3895,19 @@ run_install_rescue_only() {
         fi
     done
     if [[ ${#need_pkgs[@]} -gt 0 ]]; then
+        check_free_space_mib "$(_existing_parent_dir /var/cache /)" 500 "system package downloads"
         install_apt_prerequisites "${need_pkgs[@]}"
     fi
+    local rescue_path=""
     if [[ -z $STAGED_RESCUE_DEB ]]; then
+        check_free_space_mib "$(_existing_parent_dir /var/lib/docker /var/lib /)" 2000 "Debian Live Rescue Docker image"
         run_as_root /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin systemctl enable --now docker.socket docker.service >>"$LOG_FILE" 2>&1 || true
+        if ! _trusted_docker_bin >/dev/null 2>&1; then
+            fail "Debian Live Rescue requires Docker (docker.io), but a trusted docker binary is not available. Install docker.io and re-run ./install-hearthav.sh --install-rescue."
+        fi
+        if ! rescue_path=$(prepare_docker_path); then
+            fail "Docker daemon did not become ready. Check 'sudo systemctl status docker' and $LOG_FILE."
+        fi
     fi
     start_freshclam_updater
     if [[ -z $STAGED_RESCUE_DEB ]]; then
@@ -3671,16 +3938,17 @@ raise SystemExit(0 if rep.get("unified") and not rep.get("failures") else 1)
     [[ -n $existing_core_stage ]] && off_args+=(--core "$existing_core_stage")
     tui_run --step 1 --pct-start 25 --pct-end 35 \
         --headline "Building host-matched Offline Boot Scanner companion…" \
-        -- env HEARTH_VERBOSE=1 "$PY_BIN" -IB "$HEARTH_DIR/packaging/build-offline.py" "${off_args[@]}" "$off_deb"
+        -- /usr/bin/env HEARTH_VERBOSE=1 "$PY_BIN" -IB "$HEARTH_DIR/packaging/build-offline.py" "${off_args[@]}" "$off_deb"
 
     # Step 3: Build (or reuse verified staged) HearthAV-Rescue-amd64.deb
     local rescue_deb="$STAGED_RESCUE_DEB"
     if [[ -n $rescue_deb ]]; then
         tui_update --step 2 --status ok --detail "using verified $(basename "$rescue_deb")" --percent 80 --draw --in-place
     else
-        local rescue_path
-        if ! rescue_path=$(prepare_docker_path); then
-            fail "Docker daemon did not become ready. Check 'sudo systemctl status docker' and $LOG_FILE."
+        if [[ -z $rescue_path ]]; then
+            if ! rescue_path=$(prepare_docker_path); then
+                fail "Docker daemon did not become ready. Check 'sudo systemctl status docker' and $LOG_FILE."
+            fi
         fi
         local rescue_out="$BUILD_WORK_DIR/rescue-out"
         local rescue_args=(--deb-only)
@@ -3688,7 +3956,7 @@ raise SystemExit(0 if rep.get("unified") and not rep.get("failures") else 1)
         [[ $FORCE_REBUILD -eq 1 ]] && rescue_args+=(--refresh)
         tui_run --step 2 --pct-start 35 --pct-end 82 \
             --headline "Building Debian Live Rescue image in Docker (~5 min on first run)…" \
-            -- env PATH="$rescue_path" "$PY_BIN" -IB "$HEARTH_DIR/packaging/build-rescue.py" "${rescue_args[@]}" "$rescue_out"
+            -- /usr/bin/env PATH="$rescue_path" "$PY_BIN" -IB "$HEARTH_DIR/packaging/build-rescue.py" "${rescue_args[@]}" "$rescue_out"
         rescue_deb="$rescue_out/HearthAV-Rescue-amd64.deb"
         verify_companion_deb "$rescue_deb" "hearthav-rescue" || \
             fail "build-rescue.py output failed strict script-free .deb verification. See $LOG_FILE."
@@ -3701,10 +3969,11 @@ raise SystemExit(0 if rep.get("unified") and not rep.get("failures") else 1)
         fail "HearthAV-Rescue-amd64.deb failed strict script-free .deb verification. See $LOG_FILE."
 
     # The bundled and source-only paths share one APT + ISO transaction.
+    refresh_priv_ticket
     PACKAGES_ATTEMPTED=1
     tui_run --step 3 --pct-start 82 --pct-end 99 \
         --headline "Installing HearthAV Rescue and verifying the bootable ISO…" \
-        -- env HEARTH_NONINTERACTIVE_SUDO=1 HEARTH_VERBOSE=1 "$PY_BIN" -IB -c '
+        -- /usr/bin/env HEARTH_NONINTERACTIVE_SUDO=1 HEARTH_VERBOSE=1 "$PY_BIN" -IB -c '
 import subprocess, sys
 sys.path.insert(0, sys.argv[1] + "/src/setup")
 sys.path.insert(0, sys.argv[1])
@@ -3751,7 +4020,7 @@ if [[ $CHECK_ONLY -eq 1 ]]; then
     if [[ ! -d /run/systemd/system ]]; then
         CHECK_LINES+=("Warning: systemd is not active on this host/container; live installation requires systemd.")
     fi
-    if [[ $PKG_FAMILY == apt ]]; then
+    if [[ $PKG_FAMILY == apt && ${#MISSING_PKGS[@]} -gt 0 ]]; then
         select_apt_sources
         CHECK_LINES+=("APT distribution archives only (${APT_GET[2]#*=}).")
     fi
@@ -3849,10 +4118,6 @@ print(" ".join("1" if opts.get(k, bool(d)) else "0" for k, d in zip(keys, defaul
     esac
 fi
 
-if [[ $PKG_FAMILY == apt ]]; then
-    select_apt_sources
-fi
-
 prepare_log
 
 make_private_build_workdir
@@ -3877,6 +4142,12 @@ if [[ $USE_CACHED_BUNDLE -eq 0 ]]; then
 else
     check_free_space_mib "$BUILD_WORK_DIR" 600 "cached HearthAV bundle copy"
 fi
+if [[ ${#MISSING_PKGS[@]} -gt 0 ]]; then
+    check_free_space_mib "$(_existing_parent_dir /var/cache /)" 500 "system package downloads"
+fi
+if [[ $OPT_RESCUE -eq 1 && $USE_CACHED_BUNDLE -eq 0 && -z $STAGED_RESCUE_DEB ]]; then
+    check_free_space_mib "$(_existing_parent_dir /var/lib/docker /var/lib /)" 2000 "Debian Live Rescue Docker image"
+fi
 
 if [[ $OPT_RESCUE -eq 1 && $USE_CACHED_BUNDLE -eq 0 && -z $STAGED_RESCUE_DEB ]]; then
     begin_install --docker
@@ -3886,7 +4157,9 @@ fi
 
 # Switch into the live dashboard
 TUI_ACTIVE=1
-start_tui_session || true
+if [[ ${TUI_ALT_SCREEN:-0} -eq 1 ]]; then
+    start_tui_session || true
+fi
 if [[ -t 1 && ${TERM:-} != dumb && $VERBOSE -eq 0 ]]; then
     printf '\033[2J\033[H'
 fi
@@ -3901,7 +4174,7 @@ if [[ ${#MISSING_PKGS[@]} -gt 0 ]]; then
         PACKAGES_ATTEMPTED=1
         tui_run --step 0 --pct-start 5 --pct-end 18 \
             --headline "Installing ${#MISSING_PKGS[@]} Linux build & security packages (pacman)…" \
-            -- "${PRIV_PREFIX[@]}" /usr/bin/pacman -S --needed --noconfirm "${MISSING_PKGS[@]}"
+            -- "${PRIV_PREFIX[@]}" /usr/bin/pacman -Sy --needed --noconfirm "${MISSING_PKGS[@]}"
     elif [[ $PKG_FAMILY == "zypper" ]]; then
         PACKAGES_ATTEMPTED=1
         tui_run --step 0 --pct-start 5 --pct-end 18 \
@@ -3918,13 +4191,7 @@ else
         --activity "All required Linux build and runtime packages are already installed." --draw --in-place
 fi
 
-start_freshclam_updater
-
-if [[ $OPT_RESCUE -eq 1 && $USE_CACHED_BUNDLE -eq 0 && -z $STAGED_RESCUE_DEB ]]; then
-    if systemctl list-unit-files docker.service >/dev/null 2>&1; then
-        run_as_root /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin systemctl enable --now docker.socket docker.service >>"$LOG_FILE" 2>&1 || true
-    fi
-fi
+verify_all_requirements_ready
 
 # ── Steps 2–4: Build or reuse verified cache ───────────────────────────────
 CORE_BUILT=0
@@ -3965,17 +4232,59 @@ else
             tui_update --step 1 --status ok --detail "$(rustc --version | awk '{print $1" "$2}') ready" \
                 --percent 28 --activity "Using existing Rust toolchain: $(rustc --version)" --draw --in-place
         else
-            # Keep bootstrap downloads and the default compiler selection local
-            # to this build. Do not modify ~/.cargo, shell profiles or rustup defaults.
-            mkdir -p -m 0700 -- "$BUILD_WORK_DIR/rustup" "$BUILD_WORK_DIR/cargo"
-            export RUSTUP_HOME="$BUILD_WORK_DIR/rustup" CARGO_HOME="$BUILD_WORK_DIR/cargo"
+            # Keep bootstrap downloads and the default compiler selection out of
+            # ~/.cargo, shell profiles, or global rustup defaults. Reuse a private
+            # 0700 cache under $CACHE_DIR/rust-toolchain only when no Cargo config
+            # files exist and all directories pass symlink/ownership/mode checks.
+            use_persistent_rust=0
+            rust_cache_root="$CACHE_DIR/rust-toolchain"
+            rust_cache_up="$rust_cache_root/rustup"
+            rust_cache_cargo="$rust_cache_root/cargo"
+            if [[ $FORCE_REBUILD -eq 0 ]] && ensure_private_cache_dir; then
+                _safe_rust_cache=1
+                for _rc_d in "$rust_cache_root" "$rust_cache_up" "$rust_cache_cargo"; do
+                    if [[ -e $_rc_d || -L $_rc_d ]]; then
+                        _rc_m=$(stat -c '%a' -- "$_rc_d" 2>/dev/null || true)
+                        if [[ ! -d $_rc_d || -L $_rc_d || ! -O $_rc_d || $_rc_m != "700" ]]; then
+                            _safe_rust_cache=0
+                            break
+                        fi
+                    fi
+                done
+                if [[ $_safe_rust_cache -eq 1 ]] &&
+                   [[ ! -e "$rust_cache_cargo/config" && ! -L "$rust_cache_cargo/config" &&
+                      ! -e "$rust_cache_cargo/config.toml" && ! -L "$rust_cache_cargo/config.toml" ]]; then
+                    if mkdir -p -m 0700 -- "$rust_cache_root" "$rust_cache_up" "$rust_cache_cargo" 2>/dev/null; then
+                        _post_ok=1
+                        for _rc_d in "$rust_cache_root" "$rust_cache_up" "$rust_cache_cargo"; do
+                            _rc_m=$(stat -c '%a' -- "$_rc_d" 2>/dev/null || true)
+                            if [[ ! -d $_rc_d || -L $_rc_d || ! -O $_rc_d || $_rc_m != "700" ]]; then
+                                _post_ok=0
+                                break
+                            fi
+                        done
+                        if [[ $_post_ok -eq 1 ]]; then
+                            export RUSTUP_HOME="$rust_cache_up" CARGO_HOME="$rust_cache_cargo"
+                            use_persistent_rust=1
+                        fi
+                    fi
+                fi
+            fi
+            if [[ $use_persistent_rust -eq 0 ]]; then
+                mkdir -p -m 0700 -- "$BUILD_WORK_DIR/rustup" "$BUILD_WORK_DIR/cargo"
+                export RUSTUP_HOME="$BUILD_WORK_DIR/rustup" CARGO_HOME="$BUILD_WORK_DIR/cargo"
+            fi
             export RUSTUP_TOOLCHAIN=stable
             if command -v rustup >/dev/null 2>&1; then
                 tui_run --step 1 --pct-start 21 --pct-end 28 \
                     --headline "Preparing a temporary Rust toolchain…" \
                     -- rustup toolchain install stable --profile minimal --no-self-update
-                rust_bin_dir=$(dirname -- "$(rustup which rustc 2>/dev/null || true)")
-                if [[ -n $rust_bin_dir && -d $rust_bin_dir ]]; then
+                _rustc_path=$(rustup which rustc 2>/dev/null || true)
+                rust_bin_dir=""
+                if [[ -n $_rustc_path && $_rustc_path == /* ]]; then
+                    rust_bin_dir=$(dirname -- "$_rustc_path")
+                fi
+                if [[ -n $rust_bin_dir && $rust_bin_dir == /* && -d $rust_bin_dir && ! -L $rust_bin_dir ]]; then
                     export PATH="$rust_bin_dir:$PATH"
                 else
                     export PATH="$RUSTUP_HOME/toolchains/stable-$RUST_TARGET/bin:$PATH"
@@ -4013,6 +4322,8 @@ else
             "$PY_BIN" -IB "$HEARTH_DIR/src/setup/setup_platform.py" battery 2>/dev/null | \
             "$PY_BIN" -IB -c 'import json, sys; d = json.load(sys.stdin); print(d.get("cargo_jobs", 4), d.get("nice", 0))' 2>/dev/null || echo "4 0"
         )
+        [[ $BAT_JOBS =~ ^[0-9]+$ ]] && (( 10#$BAT_JOBS >= 1 )) || BAT_JOBS=4
+        [[ $BAT_NICE =~ ^[0-9]+$ ]] || BAT_NICE=0
         INC_CARGO_CACHE=""
         if [[ $FORCE_REBUILD -eq 0 && -d $CACHE_DIR && ! -L $CACHE_DIR && -O $CACHE_DIR ]]; then
             mkdir -p -m 0700 -- "$CACHE_DIR/cargo-target" 2>/dev/null && INC_CARGO_CACHE="$CACHE_DIR/cargo-target"
@@ -4021,7 +4332,7 @@ else
         # with a scanner-only installation. Keep Cargo's temp target on disk via TMPDIR.
         tui_run --step 2 --pct-start 29 --pct-end 52 \
             --headline "Compiling Unified eBPF/Rust Defense Core (battery-paced, -j$BAT_JOBS)…" \
-            -- env TMPDIR="$BUILD_TMP" CARGO_BUILD_JOBS="$BAT_JOBS" HEARTH_CARGO_CACHE="$INC_CARGO_CACHE" \
+            -- /usr/bin/env TMPDIR="$BUILD_TMP" CARGO_BUILD_JOBS="$BAT_JOBS" HEARTH_CARGO_CACHE="$INC_CARGO_CACHE" \
                /usr/bin/nice -n "$BAT_NICE" /bin/bash -c '"$4" -IB "$1/packaging/build-core.py" --fetch-only --target "$3" && "$4" -IB "$1/packaging/build-core.py" --unified "$2"' _ "$HEARTH_DIR" "$CORE_STAGE" "$RUST_TARGET" "$PY_BIN"
         CORE_BUILT=1
         tui_update --step 2 --status ok --detail "hearthd + hearth-ctl + scan worker" --percent 52 --draw --in-place
@@ -4036,7 +4347,7 @@ else
         [[ $CORE_BUILT -eq 1 ]] && OFFLINE_ARGS+=(--core "$CORE_STAGE")
         tui_run --step 3 --pct-start 53 --pct-end 58 \
             --headline "Building host-matched Offline Boot Scanner companion…" \
-            -- env HEARTH_VERBOSE=1 "$PY_BIN" -IB "$HEARTH_DIR/packaging/build-offline.py" "${OFFLINE_ARGS[@]}" "$OFFLINE_TARGET"
+            -- /usr/bin/env HEARTH_VERBOSE=1 "$PY_BIN" -IB "$HEARTH_DIR/packaging/build-offline.py" "${OFFLINE_ARGS[@]}" "$OFFLINE_TARGET"
         OFFLINE_DEB=$OFFLINE_TARGET
         verify_companion_deb "$OFFLINE_DEB" "hearthav-offline" || \
             fail "HearthAV-Offline-amd64.deb failed strict script-free .deb verification. Check $LOG_FILE."
@@ -4054,11 +4365,13 @@ else
             RESCUE_ARGS=(--deb-only)
             [[ $CORE_BUILT -eq 1 ]] && RESCUE_ARGS+=(--core "$CORE_STAGE")
             [[ $FORCE_REBUILD -eq 1 ]] && RESCUE_ARGS+=(--refresh)
-            RESCUE_PATH=$(prepare_docker_path) || \
-                fail "Docker daemon did not become ready for Debian Live Rescue. Check 'sudo systemctl status docker' and $LOG_FILE."
+            if [[ -z $RESCUE_PATH ]]; then
+                RESCUE_PATH=$(prepare_docker_path) || \
+                    fail "Docker daemon did not become ready for Debian Live Rescue. Check 'sudo systemctl status docker' and $LOG_FILE."
+            fi
             tui_run --step 3 --pct-start 60 --pct-end 68 \
                 --headline "Building Debian Live Rescue image in Docker (~5 min on first run)…" \
-                -- env PATH="$RESCUE_PATH" "$PY_BIN" -IB "$HEARTH_DIR/packaging/build-rescue.py" "${RESCUE_ARGS[@]}" "$RESCUE_OUT"
+                -- /usr/bin/env PATH="$RESCUE_PATH" "$PY_BIN" -IB "$HEARTH_DIR/packaging/build-rescue.py" "${RESCUE_ARGS[@]}" "$RESCUE_OUT"
             [[ -f "$RESCUE_OUT/HearthAV-Rescue-amd64.deb" ]] || \
                 fail "build-rescue.py finished without producing HearthAV-Rescue-amd64.deb. Check $LOG_FILE."
             RESCUE_DEB="$RESCUE_OUT/HearthAV-Rescue-amd64.deb"
@@ -4142,8 +4455,9 @@ fi
 # right before setup_core runs.
 if [[ $USE_GUI -eq 1 && ( -n ${DISPLAY:-} || -n ${WAYLAND_DISPLAY:-} ) ]]; then
     tui_update --step 4 --status running --headline "Opening graphical HearthAV setup window…" --percent 75 --draw --in-place
-    run_install_step env "${SETUP_ENV[@]}" /bin/sh "$SETUP_BUNDLE" "${SETUP_ARGS[@]}" >>"$LOG_FILE" 2>&1
+    run_install_step /usr/bin/env "${SETUP_ENV[@]}" /bin/sh "$SETUP_BUNDLE" "${SETUP_ARGS[@]}" >>"$LOG_FILE" 2>&1
 else
+    refresh_priv_ticket
     if [[ $SUDO_AUTHED -eq 1 && -e "$SEAL_DIR/lease.key" ]] &&
        [[ $IS_INSTALLED -eq 1 || -e /etc/hearthd/desktop.json ]]; then
         CORE_UPDATE_LEASE="$WORK_DIR/core-maintenance.lease"
@@ -4153,7 +4467,7 @@ else
     fi
     tui_run --step 4 --pct-start 72 --pct-end 94 \
         --headline "Installing and verifying HearthAV, services and selected protections…" \
-        -- env "${SETUP_ENV[@]}" HEARTH_NONINTERACTIVE_SUDO=1 "HEARTH_CHIME_FILE=$WORK_DIR/chime" /bin/sh "$SETUP_BUNDLE" --terminal --yes "${SETUP_ARGS[@]}"
+        -- /usr/bin/env "${SETUP_ENV[@]}" HEARTH_NONINTERACTIVE_SUDO=1 "HEARTH_CHIME_FILE=$WORK_DIR/chime" /bin/sh "$SETUP_BUNDLE" --terminal --yes "${SETUP_ARGS[@]}"
 fi
 
 # ── Step 6: The bundle verifies the selected services and files before it
@@ -4202,7 +4516,7 @@ if [[ $CORE_BUILT -eq 1 && $WANT_SYSCTL -eq 1 && -f "$HEARTH_DIR/system/90-heart
         [[ -f /etc/sysctl.d/90-hearthav-quiet-shield.conf && ! -L /etc/sysctl.d/90-hearthav-quiet-shield.conf ]] &&
         grep -qE '^# (Managed by HearthAV Quiet Shield|HearthAV Quiet Shield \(Phase 1\))' /etc/sysctl.d/90-hearthav-quiet-shield.conf 2>/dev/null
     ); then
-        run_priv /bin/bash -c '
+        run_as_root /bin/bash -c '
             src=$1 dst=/etc/sysctl.d/90-hearthav-quiet-shield.conf
             [ -f "$src" ] && [ ! -L "$src" ] && [ -d /etc/sysctl.d ] && [ ! -L /etc/sysctl.d ] || exit 1
             [ ! -L "$dst" ] || exit 1
@@ -4216,10 +4530,10 @@ if [[ $CORE_BUILT -eq 1 && $WANT_SYSCTL -eq 1 && -f "$HEARTH_DIR/system/90-heart
     fi
 elif [[ $CORE_BUILT -eq 1 && $WANT_SYSCTL -eq 0 && -f /etc/sysctl.d/90-hearthav-quiet-shield.conf && ! -L /etc/sysctl.d/90-hearthav-quiet-shield.conf ]] &&
     grep -qE '^# (Managed by HearthAV Quiet Shield|HearthAV Quiet Shield \(Phase 1\))' /etc/sysctl.d/90-hearthav-quiet-shield.conf 2>/dev/null; then
-    run_priv rm -f -- /etc/sysctl.d/90-hearthav-quiet-shield.conf >>"$LOG_FILE" 2>&1 || true
+    run_as_root rm -f -- /etc/sysctl.d/90-hearthav-quiet-shield.conf >>"$LOG_FILE" 2>&1 || true
 fi
 if [[ -f "$HEARTH_DIR/system/org.hearthav.authority.policy" && ! -L "$HEARTH_DIR/system/org.hearthav.authority.policy" && -d /usr/share/polkit-1/actions ]]; then
-    run_priv /bin/bash -c '
+    run_as_root /bin/bash -c '
         src=$1 dst=/usr/share/polkit-1/actions/org.hearthav.authority.policy
         [ -f "$src" ] && [ ! -L "$src" ] && [ -d /usr/share/polkit-1/actions ] && [ ! -L /usr/share/polkit-1/actions ] || exit 1
         [ ! -L "$dst" ] || exit 1

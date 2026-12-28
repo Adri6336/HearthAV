@@ -2422,7 +2422,7 @@
       "pub_fn_total": 2221
     },
     "python_modules": 173,
-    "python_tests": 160,
+    "python_tests": 161,
     "rust_docstrings": {
       "pub_doc": 1280,
       "pub_total": 2298,
@@ -2963,7 +2963,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 670,
+      "loc": 773,
       "long_functions": [],
       "name": "build-core",
       "path": "HearthAV/packaging/build-core.py",
@@ -7772,7 +7772,7 @@
         "setup_plan"
       ],
       "imports": [],
-      "loc": 145,
+      "loc": 198,
       "long_functions": [],
       "name": "setup_apt",
       "path": "HearthAV/src/setup/setup_apt.py",
@@ -7783,6 +7783,7 @@
       "so_targets": [],
       "summary": "Select a distribution-only APT command for the source and bundled installers.",
       "tests": [
+        "tests/setup/test_installer_durability_audit.py",
         "tests/setup/test_setup_apt.py"
       ],
       "uses_ctypes": false,
@@ -8012,7 +8013,8 @@
       "so_targets": [],
       "summary": "Universal Linux distro/bootloader/privilege matrix and battery-aware build governor.",
       "tests": [
-        "tests/setup/test_hearthsetup_v1.py"
+        "tests/setup/test_hearthsetup_v1.py",
+        "tests/setup/test_installer_durability_audit.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": true
@@ -18903,6 +18905,22 @@
       "references": [],
       "role": "test"
     },
+    "tests/setup/test_installer_durability_audit.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "src/setup/setup_apt.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "src/setup/setup_platform.py"
+        }
+      ],
+      "role": "test"
+    },
     "tests/setup/test_popos_ux_fixes.py": {
       "owner": null,
       "references": [
@@ -19076,12 +19094,12 @@
       "references": [
         {
           "kind": "module",
-          "line": 15,
+          "line": 16,
           "target": "src/setup/setup_apt.py"
         },
         {
           "kind": "module",
-          "line": 16,
+          "line": 17,
           "target": "src/setup/setup_desktop.py"
         }
       ],

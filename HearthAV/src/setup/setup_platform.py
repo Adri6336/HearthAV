@@ -56,7 +56,7 @@ PACKAGES_BY_FAMILY: dict[str, tuple[str, ...]] = {
         "curl", "ca-certificates", "make", "pkgconf-pkg-config",
     ),
     "pacman": (
-        "gcc", "glibc", "linux-api-headers",
+        "gcc", "binutils", "glibc", "linux-api-headers",
         "clamav", "openssl",
         "python", "python-gobject", "gtk3", "gtk-layer-shell",
         "librsvg", "libnotify", "nftables",

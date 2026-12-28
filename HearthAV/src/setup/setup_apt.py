@@ -16,21 +16,48 @@ SOURCES = {
     "ubuntu": ("ubuntu.sources", _UBUNTU),
     "debian": ("debian.sources", ("debian.org",)),
     "linuxmint": ("official-package-repositories.list", ("linuxmint.com", *_UBUNTU, "debian.org")),
+    "elementary": (("elementary.list", "ubuntu.sources"), ("elementary.io", *_UBUNTU)),
+    "zorin": (("zorin.list", "ubuntu.sources"), ("zorinos.com", *_UBUNTU)),
+    "kali": (("kali.list",), ("kali.org",)),
+    "mx": (("mx.list", "debian.sources"), ("mxrepo.com", "debian.org")),
 }
-# Match a complete archive hostname, including regional Ubuntu/Debian mirrors.
-_ARCHIVE = re.compile(r"^'https?://([a-z0-9.-]+)(?::[0-9]+)?/[^'\s]*' ", re.ASCII | re.IGNORECASE)
+# Match a strict RFC-style archive hostname (no leading/trailing/consecutive dots or label hyphens).
+_HOSTNAME = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*"
+_ARCHIVE = re.compile(rf"^'https?://({_HOSTNAME})(?::[0-9]+)?/[^'\s]*' ", re.ASCII | re.IGNORECASE)
 # Debian cloud images use root-owned deb822 mirror+file lists under /etc/apt/mirrors/.
 _MIRROR_FILE = re.compile(
     r"^'mirror\+file:(/etc/apt/mirrors/[A-Za-z0-9._-]+)/dists/[^'\s]*' ",
     re.ASCII,
 )
-_MIRROR_URL = re.compile(r"^https?://([a-z0-9.-]+)(?::[0-9]+)?(?:/[^\s]*)?$", re.ASCII | re.IGNORECASE)
+_MIRROR_URL = re.compile(rf"^https?://({_HOSTNAME})(?::[0-9]+)?(?:/[^\s]*)?$", re.ASCII | re.IGNORECASE)
 _MIRRORS_DIR = Path("/etc/apt/mirrors")
 
 
 def _domain_allowed(host, domains):
     lowered = host.lower()
     return any(("." + lowered).endswith("." + d) for d in domains)
+
+
+def _trusted_root_dir(path, root_uid):
+    try:
+        meta = path.lstat()
+    except OSError:
+        return False
+    return (
+        stat.S_ISDIR(meta.st_mode)
+        and meta.st_uid == root_uid
+        and meta.st_uid != os.getuid()
+        and not (meta.st_mode & 0o022)
+    )
+
+
+def _trusted_root_parents(path, root_uid):
+    parents = []
+    cur = path.parent
+    while cur != cur.parent:
+        parents.append(cur)
+        cur = cur.parent
+    return bool(parents) and all(_trusted_root_dir(parent, root_uid) for parent in reversed(parents))
 
 
 def _trusted_root_file(path, *, max_bytes):
@@ -48,32 +75,60 @@ def _trusted_root_file(path, *, max_bytes):
     )
 
 
+def _read_trusted_root_file(path, *, max_bytes):
+    root_uid = os.stat(APT).st_uid
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+    fd = os.open(path, flags)
+    try:
+        meta = os.fstat(fd)
+        if (
+            not stat.S_ISREG(meta.st_mode)
+            or meta.st_uid != root_uid
+            or meta.st_uid == os.getuid()
+            or (meta.st_mode & 0o022)
+            or not 0 < meta.st_size <= max_bytes
+        ):
+            return None
+        chunks = []
+        total = 0
+        while total <= max_bytes:
+            chunk = os.read(fd, min(65536, max_bytes - total + 1))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+        if total == 0 or total > max_bytes:
+            return None
+        return b"".join(chunks).decode("utf-8", errors="strict")
+    finally:
+        os.close(fd)
+
+
 def _mirror_list_allowed(mirror_path, domains, cache):
     if mirror_path in cache:
         return cache[mirror_path]
     ok = False
     try:
-        dir_meta = _MIRRORS_DIR.lstat()
         root_uid = os.stat(APT).st_uid
         path = Path(mirror_path)
         if (
-            stat.S_ISDIR(dir_meta.st_mode)
-            and dir_meta.st_uid == root_uid
-            and dir_meta.st_uid != os.getuid()
-            and not (dir_meta.st_mode & 0o022)
+            _trusted_root_parents(path, root_uid)
+            and _trusted_root_dir(_MIRRORS_DIR, root_uid)
             and _trusted_root_file(path, max_bytes=64 * 1024)
         ):
+            content = _read_trusted_root_file(path, max_bytes=64 * 1024)
             urls = []
-            for raw in path.read_text(encoding="utf-8", errors="strict").splitlines():
-                stripped = raw.strip()
-                if not stripped or stripped.startswith("#"):
-                    continue
-                first = stripped.split()[0]
-                match = _MIRROR_URL.match(first)
-                if not match or not _domain_allowed(match[1], domains):
-                    urls = []
-                    break
-                urls.append(first)
+            if content is not None:
+                for raw in content.splitlines():
+                    stripped = raw.strip()
+                    if not stripped or stripped.startswith("#"):
+                        continue
+                    first = stripped.split()[0]
+                    match = _MIRROR_URL.match(first)
+                    if not match or not _domain_allowed(match[1], domains):
+                        urls = []
+                        break
+                    urls.append(first)
             ok = bool(urls)
     except (OSError, UnicodeError):
         ok = False
@@ -114,15 +169,13 @@ def command():
     distro = next((name for name in names if name in SOURCES), None)
     if not distro:
         raise ValueError("Could not identify this distribution's APT archive.")
-    filename, domains = SOURCES[distro]
-    candidates = (Path("/etc/apt/sources.list.d") / filename, Path("/etc/apt/sources.list"))
+    filenames, domains = SOURCES[distro]
+    if isinstance(filenames, str):
+        filenames = (filenames,)
+    candidates = (*(Path("/etc/apt/sources.list.d") / name for name in filenames), Path("/etc/apt/sources.list"))
+    root_uid = os.stat(APT).st_uid
     for path in candidates:
-        try:
-            meta = path.lstat()
-        except FileNotFoundError:
-            continue
-        if (not stat.S_ISREG(meta.st_mode) or meta.st_uid != os.stat(APT).st_uid
-                or meta.st_uid == os.getuid() or meta.st_mode & 0o022 or not 0 < meta.st_size <= 256 * 1024):
+        if not _trusted_root_parents(path, root_uid) or not _trusted_root_file(path, max_bytes=256 * 1024):
             continue
         # Keep the original Signed-By settings. Do not delete other lists or
         # read/write a binary package cache shared with the full system plan.
