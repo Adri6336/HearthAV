@@ -29,13 +29,12 @@ TIER3_PREFIXES = (
     "HearthAV/core/bpf/", "HearthAV/confinement/", "HearthAV/native/",
     "HearthAV/contracts/", "HearthAV/docs/subsystems/",
     "HearthAV/tools/arch/", "HearthAV/tools/audit_lab/",
+    "HearthAV/core/crates/hearth-ipc/", "HearthAV/core/crates/hearth-policy/", "HearthAV/core/crates/hearth-abi/",
 )
 TIER3_SUFFIXES = (
-    "guard.py", "events.py", "hearth_abi.h", "subsystems.json",
-    "shipping_manifest.json", "hearthshell_sandbox_worker.py",
-    "hearth-abi/src/contracts.rs", "HearthAV/tools/hearth_contracts.py",
-    "HearthAV/tools/gen_docs.py", "HearthAV/tools/hearthaudit.py",
-    "HearthAV/src/offline_rescue/recovery.py", ".policy",
+    "guard.py", "events.py", "hearth_abi.h", "subsystems.json", "shipping_manifest.json",
+    "hearthshell_sandbox_worker.py", "hearth-abi/src/contracts.rs", "HearthAV/tools/hearth_contracts.py",
+    "HearthAV/tools/gen_docs.py", "HearthAV/tools/hearthaudit.py", "HearthAV/src/offline_rescue/recovery.py", ".policy",
 )
 _FAIL_CLOSED_PREFIX = "__FAIL_CLOSED__:"
 BULK_DIFF_THRESHOLD = 6
@@ -125,26 +124,26 @@ def _escapes_via_dotdot(posix_rel: str) -> bool:
     return False
 
 
+def _has_ctrl_char(raw: str) -> bool:
+    """Return True if raw string contains any ASCII control character (< 32 or DEL)."""
+    return any(ord(c) < 32 or ord(c) == 127 for c in raw)
+
+
 def normalize_repo_path(raw: str, repo_root: Path | None = None) -> str:
-    """Normalize a user- or git-supplied path, returning fail-closed markers on escapes/NUL."""
-    if "\x00" in raw:
-        return f"{_FAIL_CLOSED_PREFIX}null_byte:{raw.replace(chr(0), '<NUL>').strip()}"
+    """Normalize a user- or git-supplied path, returning fail-closed markers on escapes/ctrl chars."""
+    if _has_ctrl_char(raw):
+        safe = "".join(c if 32 <= ord(c) <= 126 else f"<0x{ord(c):02x}>" for c in raw).strip()
+        return f"{_FAIL_CLOSED_PREFIX}ctrl_char:{safe}"
     text = raw.strip().replace("\\", "/")
-    if not text:
-        return ""
+    if not text: return ""
     if Path(text).is_absolute():
-        if repo_root is None:
-            return f"{_FAIL_CLOSED_PREFIX}abs_outside:{text}"
-        try:
-            text = Path(text).resolve().relative_to(repo_root.resolve()).as_posix()
-        except ValueError:
-            return f"{_FAIL_CLOSED_PREFIX}abs_outside:{text}"
+        if repo_root is None: return f"{_FAIL_CLOSED_PREFIX}abs_outside:{text}"
+        try: text = Path(text).resolve().relative_to(repo_root.resolve()).as_posix()
+        except ValueError: return f"{_FAIL_CLOSED_PREFIX}abs_outside:{text}"
     else:
-        if _escapes_via_dotdot(text):
-            return f"{_FAIL_CLOSED_PREFIX}traversal:{text}"
+        if _escapes_via_dotdot(text): return f"{_FAIL_CLOSED_PREFIX}traversal:{text}"
         text = posixpath.normpath(text.removeprefix("./"))
-    if text == ".." or text.startswith("../"):
-        return text
+    if text == ".." or text.startswith("../"): return text
     return f"HearthAV/{text}" if text.startswith(HEARTH_SUBDIRS) else text
 
 
@@ -270,7 +269,7 @@ def route_files(
     eff = manifest if manifest is not None else (
         load_manifest_safe(repo_root, graph) if repo_root else {"subsystems": graph.get("subsystems", [])}
     )
-    norm_files = sorted({normalize_repo_path(f, repo_root) for f in files if f and ("\x00" in f or f.strip())})
+    norm_files = sorted({normalize_repo_path(f, repo_root) for f in files if f and (_has_ctrl_char(f) or f.strip())})
     blast_map = compute_py_blast_map(graph)
     py_owner, rs_owner = _build_owner_maps(graph, eff)
     r3_comps = _regime3_components(eff)

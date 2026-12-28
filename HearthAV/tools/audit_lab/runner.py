@@ -137,11 +137,16 @@ def _load_graph_safe(repo_root: Path) -> dict[str, Any]:
         return {}
 
 
+def _has_ctrl_char(raw: str) -> bool:
+    """Return True if raw string contains any ASCII control character (< 32 or DEL)."""
+    return any(ord(c) < 32 or ord(c) == 127 for c in raw)
+
+
 def _has_unsafe_diff_path(raw_files: Sequence[str], root: Path) -> bool:
-    """Detect NUL bytes, absolute paths outside repo root, or escaping '..' traversals."""
+    """Detect ASCII control chars, absolute paths outside repo root, or escaping '..' traversals."""
     resolved_root = root.resolve()
     for raw in raw_files:
-        if "\x00" in raw:
+        if _has_ctrl_char(raw):
             return True
         norm = raw.strip().replace("\\", "/")
         if not norm:
@@ -165,7 +170,7 @@ def _has_unsafe_diff_path(raw_files: Sequence[str], root: Path) -> bool:
 def select_domains_for_diff(files: Sequence[str], repo_root: Path) -> dict[str, Any]:
     """Select minimal live probe domains for a changed file list via CIRS Tier 0-3."""
     root = Path(repo_root).resolve()
-    raw_files = [str(f) for f in files if f and ("\x00" in str(f) or str(f).strip())]
+    raw_files = [str(f) for f in files if f and (_has_ctrl_char(str(f)) or str(f).strip())]
     if _has_unsafe_diff_path(raw_files, root):
         return {
             "tier": 3,
@@ -364,7 +369,14 @@ def _resolve_active_domains(
         routing = select_domains_for_diff(diff_files, repo_root)
         active = set(routing["selected_domains"])
     elif domains is not None:
-        active = {str(d).upper() for d in domains}
+        active = {str(d).strip().upper() for d in domains if str(d).strip()}
+        if not active:
+            raise ValueError("domains must contain at least one valid domain ID (D1..D12)")
+        invalid = sorted(active - set(ALL_DOMAINS))
+        if invalid:
+            raise ValueError(
+                f"Unknown domain ID(s): {', '.join(invalid)} (valid: {', '.join(ALL_DOMAINS)})"
+            )
     elif tier.upper() == "S0":
         active = {"D11"}
     else:

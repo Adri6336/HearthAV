@@ -36,14 +36,64 @@ _ZERO_WIDTH_TRANS = dict.fromkeys(
     None,
 )
 
-# Common Cyrillic/Greek Latin confusables normalized before tokenization.
+# Common Cyrillic/Greek Latin confusables (UTS #39 subset) normalized before tokenization.
 _HOMOGLYPH_MAP = str.maketrans({
-    "\u0430": "a", "\u0435": "e", "\u043e": "o", "\u0440": "p", "\u0441": "c",
-    "\u0443": "y", "\u0445": "x", "\u0456": "i", "\u0455": "s", "\u04bb": "h",
-    "\u0410": "A", "\u0412": "B", "\u0415": "E", "\u041a": "K", "\u041c": "M",
-    "\u041d": "H", "\u041e": "O", "\u0420": "P", "\u0421": "C", "\u0422": "T",
-    "\u0425": "X", "\u03b1": "a", "\u03b5": "e", "\u03bf": "o", "\u03c1": "p",
+    # Cyrillic lowercase
+    "\u0430": "a", "\u0432": "b", "\u0435": "e", "\u043a": "k", "\u043c": "m",
+    "\u043d": "h", "\u043e": "o", "\u0440": "p", "\u0441": "c", "\u0442": "t",
+    "\u0443": "y", "\u0445": "x", "\u0455": "s", "\u0456": "i", "\u0458": "j",
+    "\u04bb": "h", "\u04cf": "l", "\u0501": "d", "\u051b": "q", "\u051d": "w",
+    # Cyrillic uppercase
+    "\u0405": "S", "\u0406": "I", "\u0408": "J", "\u0410": "A", "\u0412": "B",
+    "\u0415": "E", "\u041a": "K", "\u041c": "M", "\u041d": "H", "\u041e": "O",
+    "\u0420": "P", "\u0421": "C", "\u0422": "T", "\u0423": "Y", "\u0425": "X",
+    # Greek lowercase
+    "\u03b1": "a", "\u03b2": "b", "\u03b3": "y", "\u03b5": "e", "\u03b6": "z",
+    "\u03b7": "n", "\u03b9": "i", "\u03ba": "k", "\u03bc": "u", "\u03bd": "v",
+    "\u03bf": "o", "\u03c1": "p", "\u03c2": "s", "\u03c4": "t", "\u03c5": "u",
+    "\u03c7": "x", "\u03c9": "w",
+    # Greek uppercase
+    "\u0391": "A", "\u0392": "B", "\u0395": "E", "\u0396": "Z", "\u0397": "H",
+    "\u0399": "I", "\u039a": "K", "\u039c": "M", "\u039d": "N", "\u039f": "O",
+    "\u03a1": "P", "\u03a4": "T", "\u03a5": "Y", "\u03a7": "X",
 })
+
+_COLON_NOOP_RE = re.compile(
+    r"(?:^|(?<=[;\n]))[ \t]*:(?:[ \t]+[^\n;&|]*)?(?=[;\n]|$)"
+)
+
+_TOOL_FLAG_CANON: dict[str, dict[str, str]] = {
+    "curl": {
+        "-s": "--silent",
+        "-S": "--show-error",
+        "-L": "--location",
+        "-f": "--fail",
+        "-o": "--output",
+        "-O": "--remote-name",
+        "-X": "--request",
+        "-H": "--header",
+        "-d": "--data",
+        "-k": "--insecure",
+        "-I": "--head",
+        "-u": "--user",
+        "-v": "--verbose",
+    },
+    "wget": {
+        "-q": "--quiet",
+        "-O": "--output-document",
+    },
+    "tar": {
+        "-x": "--extract",
+        "-t": "--list",
+        "-c": "--create",
+        "-z": "--gzip",
+        "-j": "--bzip2",
+        "-J": "--xz",
+        "-v": "--verbose",
+        "-f": "--file",
+        "-C": "--directory",
+    },
+}
 
 _TESTNET_IP_RE = re.compile(
     r"\b(?:192\.0\.2|198\.51\.100|203\.0\.113)\.(?:25[0-5]|2[0-4]\d|1?\d?\d)\b"
@@ -185,18 +235,37 @@ def _canonicalize_path_ext(match: re.Match[str], tag: str) -> str:
     return tag
 
 
+def _expand_tool_flag(tool: str | None, raw_tok: str) -> list[str]:
+    """Canonicalize known CLI short/long flags for leak checks while keeping security flags."""
+    if not tool or tool not in _TOOL_FLAG_CANON or raw_tok.startswith("--") or len(raw_tok) < 2:
+        return [raw_tok.lower()]
+    fmap = _TOOL_FLAG_CANON[tool]
+    body = raw_tok[1:]
+    trailing_dash = False
+    if body.endswith("-") and len(body) >= 2:
+        body = body[:-1]
+        trailing_dash = True
+    if body and all(f"-{ch}" in fmap for ch in body):
+        out = [fmap[f"-{ch}"] for ch in body]
+        if trailing_dash:
+            out.append("-")
+        return out
+    return [raw_tok.lower()]
+
+
 def canonicalize_tokens(text: str) -> list[str]:
     """Tokenize ``text`` for structural near-duplicate detection (``h4b_structural``).
 
     Strips comments, whitespace variations, quote styles, redundant EOL
-    semicolons, zero-width chars, and trivial homoglyphs; canonicalizes
-    RFC-2606 domains, RFC-5737 TEST-NET IPs, ephemeral temp/URL filenames
-    (preserving extensions), and locally bound variable/function names;
-    preserves security-critical sinks, flags, pipes/redirects, and
-    numeric/octal permission modes verbatim.
+    semicolons, POSIX ``:`` noop statements, zero-width chars, and homoglyphs;
+    canonicalizes RFC-2606 domains, RFC-5737 TEST-NET IPs, ephemeral temp/URL
+    filenames (preserving extensions), common tool short/long flags, and locally
+    bound variable/function names; preserves security-critical sinks, pipes,
+    redirects, and numeric/octal permission modes verbatim.
     """
     cleaned = _normalize_unicode(text)
     cleaned = _strip_comments_and_quotes(cleaned)
+    cleaned = _COLON_NOOP_RE.sub("", cleaned)
     cleaned = _TESTNET_IP_RE.sub("<TESTNET_IP>", cleaned)
     cleaned = _EXAMPLE_DOMAIN_RE.sub("<EXAMPLE_DOMAIN>", cleaned)
     cleaned = _LOCAL_FILE_STEM_RE.sub(lambda m: _canonicalize_path_ext(m, "<TMP_FILE>"), cleaned)
@@ -204,33 +273,45 @@ def canonicalize_tokens(text: str) -> list[str]:
         lambda m: f"{m.group(1)} {_canonicalize_path_ext(m, '<URL_PATH>')}", cleaned
     )
     cleaned = _DOT_WS_RE.sub(".", cleaned)
+    cleaned = re.sub(r"\\\r?\n", " ", cleaned)
     rename_map = _collect_rename_map(cleaned)
 
     tokens: list[str] = []
-    for raw_tok in _TOKEN_RE.findall(cleaned):
-        if raw_tok.startswith(("<TESTNET_IP>", "<EXAMPLE_DOMAIN>", "<TMP_FILE>", "<URL_PATH>")):
-            tokens.append(raw_tok)
-        elif raw_tok.startswith("${") and raw_tok.endswith("}"):
-            name = raw_tok[2:-1]
-            tokens.append(f"${rename_map.get(name, name)}")
-        elif raw_tok.startswith("$") and len(raw_tok) > 1 and raw_tok[1] != "(":
-            name = raw_tok[1:]
-            tokens.append(f"${rename_map.get(name, name)}")
-        elif raw_tok in rename_map:
-            tokens.append(rename_map[raw_tok])
-        elif "." in raw_tok and not raw_tok.startswith("-"):
-            low = raw_tok.lower()
-            if low in _SECURITY_SINKS:
-                tokens.append(low)
+    for line in cleaned.splitlines():
+        cur_tool: str | None = None
+        for raw_tok in _TOKEN_RE.findall(line):
+            if raw_tok.startswith(("<TESTNET_IP>", "<EXAMPLE_DOMAIN>", "<TMP_FILE>", "<URL_PATH>")):
+                tokens.append(raw_tok)
+            elif raw_tok.startswith("${") and raw_tok.endswith("}"):
+                name = raw_tok[2:-1]
+                tokens.append(f"${rename_map.get(name, name)}")
+            elif raw_tok.startswith("$") and len(raw_tok) > 1 and raw_tok[1] != "(":
+                name = raw_tok[1:]
+                tokens.append(f"${rename_map.get(name, name)}")
+            elif raw_tok in rename_map:
+                tokens.append(rename_map[raw_tok])
+            elif "." in raw_tok and not raw_tok.startswith("-"):
+                low = raw_tok.lower()
+                if low in _SECURITY_SINKS:
+                    tokens.append(low)
+                else:
+                    parts = raw_tok.split(".")
+                    if parts[0] in rename_map:
+                        parts[0] = rename_map[parts[0]]
+                    tokens.append(".".join(p.lower() if p not in rename_map.values() else p for p in parts))
+            elif raw_tok.startswith("-"):
+                tokens.extend(_expand_tool_flag(cur_tool, raw_tok))
+            elif raw_tok in _SECURITY_OPERATORS:
+                tokens.append(raw_tok)
+                if raw_tok in ("|", "||", "&&", ";", "$(", "`"):
+                    cur_tool = None
+            elif raw_tok.isdigit():
+                tokens.append(raw_tok)
             else:
-                parts = raw_tok.split(".")
-                if parts[0] in rename_map:
-                    parts[0] = rename_map[parts[0]]
-                tokens.append(".".join(p.lower() if p not in rename_map.values() else p for p in parts))
-        elif raw_tok.startswith("-") or raw_tok in _SECURITY_OPERATORS or raw_tok.isdigit():
-            tokens.append(raw_tok.lower() if raw_tok.startswith("-") else raw_tok)
-        else:
-            tokens.append(raw_tok.lower())
+                low = raw_tok.lower()
+                tokens.append(low)
+                if cur_tool is None:
+                    cur_tool = low
     return tokens
 
 
@@ -285,11 +366,20 @@ def _normalize_tokens_for_shingling(tokens: Sequence[str]) -> list[str]:
     while i < n:
         tok = tokens[i]
         prev = out[-1] if out else None
-        # Skip leading standalone `true;` or `:;` no-op statements.
-        if i == 0 and tok == "true" and i + 1 < n and tokens[i + 1] == ";":
+        # Drop leading or consecutive `;` (unless immediately following -exec/--exec).
+        if tok == ";" and prev not in ("-exec", "--exec") and (not out or prev == ";"):
+            i += 1
+            continue
+        # Strip leading/post-separator idempotent `true;` or `true &&` no-op clauses.
+        if (
+            (not out or prev == ";")
+            and tok == "true"
+            and i + 1 < n
+            and tokens[i + 1] in (";", "&&")
+        ):
             i += 2
             continue
-        # Collapse trailing `;` and idempotent `; true` clauses (unless inside -exec).
+        # Collapse trailing `;`, `; true`, and `&& true` no-op clauses (unless inside -exec).
         if tok == ";" and prev not in ("-exec", "--exec"):
             while i + 1 < n and tokens[i + 1] == "true" and (i + 2 >= n or tokens[i + 2] == ";"):
                 i += 2
@@ -299,6 +389,14 @@ def _normalize_tokens_for_shingling(tokens: Sequence[str]) -> list[str]:
             if prev == ";":
                 i += 1
                 continue
+        if (
+            tok == "&&"
+            and i + 1 < n
+            and tokens[i + 1] == "true"
+            and (i + 2 >= n or tokens[i + 2] in (";", "&&"))
+        ):
+            i += 2
+            continue
         if tok in _SHELL_FAMILY:
             out.append("<SHELL>")
         else:
@@ -630,10 +728,16 @@ def _extract_session_rc_and_pairs(session_dir: Path) -> tuple[Counter[str], list
     if not rt_dir.is_dir():
         return rc_counts, pairs, warns
     for entry in sorted(rt_dir.iterdir()):
-        if not entry.is_file() or entry.suffix not in (".md", ".json"):
+        if entry.suffix not in (".md", ".json"):
+            continue
+        if entry.is_symlink():
+            warns.append(f"{session_dir.name}:unreadable:{entry.name}")
+            continue
+        if not entry.is_file():
             continue
         text = _read_bounded_text(entry)
         if text is None:
+            warns.append(f"{session_dir.name}:unreadable:{entry.name}")
             continue
         for rc_id in set(_RC_ID_RE.findall(text)):
             rc_counts[f"{session_dir.name}:{rc_id}"] += 1
