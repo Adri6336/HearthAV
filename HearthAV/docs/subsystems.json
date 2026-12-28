@@ -234,6 +234,16 @@
       "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
       "target": "research/installer_durability_v1",
       "reason": "Reusable KVM VM lab packs Session 16 Installer Durability v1 (eBPF 5-arg ABI remediation, fast Clang BPF preflight, consistent Luna XP callout/error rendering & root-cause extraction) artifacts into ephemeral read-only guest workspaces."
+    },
+    {
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/auditing-methods",
+      "reason": "Reusable KVM VM lab packs the zero-dependency statistical metrology toolkit (exact Clopper-Pearson CIs, order-stat quantiles, veto aggregation) into ephemeral read-only guest workspaces."
+    },
+    {
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/hearthscale_v1",
+      "reason": "Reusable KVM VM lab packs Session 17 HearthScale v1 (complexity governance corpus, benchmarks, Red-Team wargame probes & metrology) into ephemeral read-only guest workspaces."
     }
   ],
   "subsystems": [

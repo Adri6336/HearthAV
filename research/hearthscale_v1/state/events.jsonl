@@ -1,0 +1,2 @@
+{"ts": "2026-12-28 05:03:35 UTC", "kind": "INIT", "actor": "Coordinator", "message": "Initialized Session 17 HearthScale v1 scientific state tracker on research/hearthscale-v1"}
+{"ts": "2026-12-28 05:03:35 UTC", "kind": "HYPOTHESES", "actor": "Coordinator", "message": "Pre-registered 17 falsifiable hypotheses (H1-H14 incl. H6b/H9b/H12b)"}
