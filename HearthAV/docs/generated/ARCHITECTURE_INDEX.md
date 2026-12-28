@@ -24,25 +24,25 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **173** (150,017 LOC) / **163** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (155,316 LOC across 221 `.rs` files) |
+| Root Python Modules (non-test / test) | **173** (150,072 LOC) / **164** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (156,275 LOC across 222 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
-| eBPF Kernel Hooks / C `_Static_assert` Contracts | **116** `SEC(...)` hooks / **38** ABI static asserts |
+| eBPF Kernel Hooks / C `_Static_assert` Contracts | **116** `SEC(...)` hooks / **464** ABI static asserts |
 | Python `ctypes` FFI Bridges | **15** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **173/173** (100%) / **42.0%** / **55.7%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **173/173** (100%) / **42.0%** / **56.3%** |
 
 ### Architecture Health (HearthScale v1)
 
 | Indicator | Value |
 | :--- | :--- |
 | Composite AHI (`DL_DRH` / `DL_undir`) | **19.17** / **23.25** (0–100) |
-| Python Root DSM (`PC` / `DL_DRH` / `DL_undir`) | **12.24%** / **0.9942** / **0.1359** |
+| Python Root DSM (`PC` / `DL_DRH` / `DL_undir`) | **12.24%** / **0.1001** / **0.1359** |
 | Subsystem Python DSM (`PC` / max SCC / `Q` / upward edges) | **91.00%** / **9** / **0.4623** / **29** |
-| Rust Workspace DSM (`PC` / `DL_DRH` / `DL_undir`) | **11.98%** / **0.9583** / **0.5035** |
+| Rust Workspace DSM (`PC` / `DL_DRH` / `DL_undir`) | **11.98%** / **0.8802** / **0.5035** |
 | Python Complexity (`CogC > 50` / nest `>= 6` / params `> 7` / orphans) | **284** / **60** / **112** / **2** |
 | Rust Hygiene (`fn >= 300` / `unsafe` tokens / non-test `.unwrap(`) | **42** / **165** / **249** |
-| C11/eBPF & Shell LOC (`C/H` total / `> 2500` / `.sh` total / largest `.sh`) | **23,227** / **2** / **6,412** / **719** |
-| Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,884** / **126,694** / **9,950** / **146,528** |
+| C11/eBPF & Shell LOC (`C/H` total / `> 2500` / `.sh` total / largest `.sh`) | **23,931** / **2** / **6,412** / **719** |
+| Privileged-Kernel TCB LOC (Py / Rust / C / Total) | **9,884** / **127,653** / **9,950** / **147,487** |
 
 ## 3. Subsystem Context Graph
 

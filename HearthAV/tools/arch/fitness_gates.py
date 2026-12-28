@@ -243,6 +243,7 @@ def _audit_py_cognitive_and_orphans(
     nest_obs: dict[str, int] = {}
     high_param_count = high_mod_cog_count = 0
     orphans: list[str] = []
+    untested: list[str] = []
 
     for mod_name, info in sorted(py_mods.items()):
         for fn in info.get("high_cog_fns", []):
@@ -257,8 +258,10 @@ def _audit_py_cognitive_and_orphans(
         if int(info.get("total_cog_c", 0)) > 250:
             high_mod_cog_count += 1
             advisories.append(f"Meta-Goodhart advisory: {mod_name}.py has total CogC={info['total_cog_c']} (> 250)")
-        if not info.get("imported_by") and not info.get("tests"):
-            orphans.append(f"{mod_name}.py")
+        if not info.get("tests"):
+            untested.append(f"{mod_name}.py")
+            if not info.get("imported_by"):
+                orphans.append(f"{mod_name}.py")
 
     if "max_py_cog_c" in budgets:
         errors.extend(_check_one_way_ratchet("Python function CogC", "legacy_py_cog_c_caps", cog_obs, int(budgets["max_py_cog_c"]), dict(budgets.get("legacy_py_cog_c_caps", {}))))
@@ -268,11 +271,15 @@ def _audit_py_cognitive_and_orphans(
         legacy_orph = set(budgets.get("legacy_py_orphan_modules", []))
         errors.extend(f"New orphan Python module (0 fan-in, 0 tests): {o}" for o in orphans if o not in legacy_orph)
         errors.extend(f"Stale legacy_py_orphan_modules entry: {o} is no longer orphaned — remove it" for o in sorted(legacy_orph - set(orphans)))
+    if budgets.get("forbid_new_py_untested"):
+        legacy_unt = set(budgets.get("legacy_py_untested_modules", []))
+        errors.extend(f"New untested Python module (0 static test refs): {u}" for u in untested if u not in legacy_unt)
+        errors.extend(f"Stale legacy_py_untested_modules entry: {u} now has test references — remove it" for u in sorted(legacy_unt - set(untested)))
 
     return errors, advisories, {
         "py_high_cog_fns_gt_50": len(cog_obs), "py_deep_nest_fns_ge_6": len(nest_obs),
         "py_high_param_fns_gt_7": high_param_count, "py_high_total_cog_modules": high_mod_cog_count,
-        "py_orphan_modules": len(orphans),
+        "py_orphan_modules": len(orphans), "py_untested_modules": len(untested),
     }
 
 

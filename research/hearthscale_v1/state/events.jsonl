@@ -1,2 +1,12 @@
 {"ts": "2026-12-28 05:03:35 UTC", "kind": "INIT", "actor": "Coordinator", "message": "Initialized Session 17 HearthScale v1 scientific state tracker on research/hearthscale-v1"}
 {"ts": "2026-12-28 05:03:35 UTC", "kind": "HYPOTHESES", "actor": "Coordinator", "message": "Pre-registered 17 falsifiable hypotheses (H1-H14 incl. H6b/H9b/H12b)"}
+{"ts": "2026-12-28 05:04:17 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "C0/C1/C3 \u00b7 Parallel Corpus + A1 Fitness Engine + A3 ABI Contracts"}
+{"ts": "2026-12-28 05:09:13 UTC", "kind": "STREAM_DONE", "actor": "Stream C", "message": "Committed c975c03 on research/hs1/stream-c: 32/32 active-core ABI (32/38=84.2%), 100% live BPF clang parity, caught real mesh-obs IPC schema drift!"}
+{"ts": "2026-12-28 05:10:53 UTC", "kind": "BENCHMARK_VM", "actor": "Coordinator", "message": "Recorded C0_BASELINE: Live HEAD fcc12b4 measured in air-gapped KVM VM (61 probes/twins, 0 dupes)"}
+{"ts": "2026-12-28 05:10:53 UTC", "kind": "VERDICT", "actor": "Coordinator", "message": "H1 -> REJECTED: C0 KVM fcc12b4: max_SCC=9/10 (>2), PC_sub=91.0% (>50%), 29 upward stratum edges"}
+{"ts": "2026-12-28 05:10:53 UTC", "kind": "VERDICT", "actor": "Coordinator", "message": "H9 -> REJECTED: C0 E-G5-03: mtime+size-only mock cache served stale hit on same-byte-length tampered file"}
+{"ts": "2026-12-28 05:11:01 UTC", "kind": "VERDICT", "actor": "Coordinator", "message": "H7 -> ACCEPTED: Stream C c975c03 (merged f482740): 32/32 active-core ABI (32/38=84.2% overall), 100% live BPF clang -Werror parity, gcc/clang abi_check.c OK"}
+{"ts": "2026-12-28 05:25:15 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "C2 \u00b7 Stream B: Decentralized Manifests, Live Ratchets & Auto-Derived Shipping (A2)"}
+{"ts": "2026-12-28 05:25:16 UTC", "kind": "VERDICT", "actor": "Coordinator", "message": "H9b -> ACCEPTED: Stream A 40e8776 + cached A3: warm gen_docs.py --check median=461.0 ms (max 484.2 ms <= 500 ms), cold==warm SHA-256 bit-exact, same-mtime/sa"}
+{"ts": "2026-12-28 05:25:16 UTC", "kind": "VERDICT", "actor": "Coordinator", "message": "H2 -> TESTING: CogC+nesting gates implemented & unit-tested (57/57 docs tests OK); populating live one-way ratchets in C2"}
+{"ts": "2026-12-28 05:25:16 UTC", "kind": "VERDICT", "actor": "Coordinator", "message": "H3 -> TESTING: Polyglot Py/Rust/C11/BPF/Bash gates implemented & unit-tested; populating live one-way ratchets in C2"}

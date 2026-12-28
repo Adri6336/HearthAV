@@ -453,7 +453,21 @@ def compute_dsm(graph: dict[str, Any], manifest: dict[str, Any]) -> dict[str, An
     py_rev = reverse_graph(py_adj)
     py_rev_reach = transitive_closure(py_rev)
     py_dl_undir = decoupling_level_undir_exp1(py_adj, dr_percentile=0.05)
-    py_dl_drh = decoupling_level_drh(py_adj, dr_percentile=0.05)
+    dsm_mod_path = HEARTH_ROOT / "tools" / "arch" / "dsm_metrics.py"
+    if dsm_mod_path.is_file():
+        if str(HEARTH_ROOT / "tools") not in sys.path:
+            sys.path.insert(0, str(HEARTH_ROOT / "tools"))
+        from arch import dsm_metrics as _dm  # type: ignore[import-not-found]
+        _owner = {m: s["id"] for s in manifest.get("subsystems", []) for m in s.get("py_modules", [])}
+        _sub_ids = sorted(s["id"] for s in manifest.get("subsystems", []))
+        _strata = _dm._resolve_strata(manifest, _sub_ids)
+        _mod_strata = ({m: _strata[_owner[m]] for m in mod_names if m in _owner and _owner[m] in _strata}
+                       if _strata is not None else None)
+        if _mod_strata is not None and len(_mod_strata) != n_py:
+            _mod_strata = None
+        py_dl_drh = _dm.decoupling_level_drh(py_adj, strata_map=_mod_strata)
+    else:
+        py_dl_drh = decoupling_level_drh(py_adj, dr_percentile=0.05)
 
     hidden_bombs = [
         {

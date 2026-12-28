@@ -126,6 +126,69 @@ def render_cli_and_policy(cli: dict, manifest: dict) -> str:
     return _render.render_cli_and_policy(cli, manifest, REPO_ROOT, OUT_DIR)
 
 
+def _check_contracts_cached(cache) -> list[str]:
+    """Run hearth_contracts.check_all() keyed on content SHA-256 of every inspected file."""
+    cdir = HEARTH_ROOT / "contracts"
+    tool = HEARTH_ROOT / "tools" / "hearth_contracts.py"
+    if not cdir.is_dir() or not tool.is_file():
+        return []
+    import hashlib
+
+    paths: list[Path] = [tool]
+    for p in sorted(cdir.rglob("*")):
+        if p.is_file() and p.suffix in (".json", ".c", ".h"):
+            paths.append(p)
+    for rel in (
+        "HearthAV/core/crates/hearth-abi/src/contracts.rs",
+        "HearthAV/core/crates/hearth-fusion/src/mesh/mod.rs",
+        "HearthAV/core/bins/hearthd/src/defenses.rs",
+        "HearthAV/core/bins/hearthd/src/wall.rs",
+        "HearthAV/core/bins/hearthd/src/gate.rs",
+        "HearthAV/src/monitoring/hearth_mesh_rules.py",
+        "HearthAV/src/monitoring/hearth_mesh_bridge.py",
+        "HearthAV/src/audit_policy/core_alerts.py",
+        "HearthAV/src/audit_policy/preferences_store.py",
+        "HearthAV/src/hearthshell/hearthshell_lex.py",
+        "HearthAV/src/hearthshell/hearthshell_atlas.py",
+        "HearthAV/src/hearthshell/hearthshell_sandbox_worker.py",
+        "HearthAV/src/immune/hi_bindings.py",
+    ):
+        fp = REPO_ROOT / rel
+        if fp.is_file():
+            paths.append(fp)
+    for rel_root in ("HearthAV/core/bpf", "HearthAV/native", "HearthAV/confinement"):
+        base = REPO_ROOT / rel_root
+        if base.is_dir():
+            for fp in sorted(base.rglob("*")):
+                if fp.is_file() and fp.suffix in (".c", ".h"):
+                    paths.append(fp)
+    h = hashlib.sha256()
+    seen: set[Path] = set()
+    for fp in sorted(paths):
+        if fp in seen or not fp.is_file():
+            continue
+        seen.add(fp)
+        h.update(fp.relative_to(REPO_ROOT).as_posix().encode("utf-8"))
+        h.update(b"\0")
+        _sz, digest = cache.hash_file(fp) if cache else (0, hashlib.sha256(fp.read_bytes()).hexdigest())
+        h.update(digest.encode("ascii"))
+        h.update(b"\n")
+    bundle_digest = h.hexdigest()
+    key = "contracts:check_all"
+    if cache:
+        cached = cache.get(key, len(seen), bundle_digest)
+        if cached is not None and cached.get("ok") is True:
+            return []
+    import hearth_contracts as _hc
+    try:
+        _hc.check_all(REPO_ROOT)
+    except _hc.ContractError as exc:
+        return [str(exc)]
+    if cache and hasattr(cache, "put"):
+        cache.put(key, len(seen), bundle_digest, {"ok": True})
+    return []
+
+
 def main() -> int:
     """CLI entrypoint for documentation generation and drift/fitness checking."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -166,7 +229,8 @@ def main() -> int:
     research_refs, boundary_errors = audit_research_boundary(manifest, cache=cache)
     size_summary, budget_errors = audit_size_budgets(manifest, py_mods, rust_items)
     health, fitness_errors, _advisories = _gates.audit_polyglot_fitness(manifest, py_mods, rust_items, c_bash, dsm, tcb)
-    all_errors = class_errors + boundary_errors + budget_errors + fitness_errors
+    contract_errors = _check_contracts_cached(cache)
+    all_errors = class_errors + boundary_errors + budget_errors + fitness_errors + contract_errors
     if all_errors:
         for e in all_errors:
             print(f"ERROR: {e}", file=sys.stderr)

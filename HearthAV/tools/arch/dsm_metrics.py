@@ -253,21 +253,16 @@ def decoupling_level_drh(
                 undir[v].add(u)
     modules = _connected_components(sorted(adj), undir)
 
+    rev_reach = transitive_closure(rev)
     dl = 0.0
     for mod in modules:
-        mod_set = set(mod)
-        mod_layer = max(layers[u] for u in mod)
-        # Penalize external dependents that are NOT strictly in higher layers (lateral/upward violations)
-        # plus internal size share (self-coupling inside cyclic/lateral clumps).
-        bad_ext: set[str] = set()
+        dep_union: set[str] = set()
         for u in mod:
-            for caller in rev[u]:
-                if caller not in mod_set and layers[caller] <= mod_layer:
-                    bad_ext.add(caller)
-        dl += (len(mod) / n) * max(0.0, 1.0 - (len(mod) + len(bad_ext)) / n)
+            dep_union.update(rev_reach[u])
+        dl += (len(mod) / n) * max(0.0, 1.0 - len(dep_union) / n)
     # Apply explicit upward-edge penalty factor when declared strata exist.
     total_edges = sum(len(vs) for vs in adj.values())
-    if upward_edges and total_edges:
+    if strata_map is not None and upward_edges and total_edges:
         dl *= max(0.0, 1.0 - upward_edges / total_edges)
     return {
         "dl_drh": round(dl, 4),
@@ -385,7 +380,17 @@ def compute_dsm_report(
     py_rev = reverse_graph(py_adj)
     py_rev_reach = transitive_closure(py_rev)
     py_dl_undir = decoupling_level_undir(py_adj, dr_percentile=0.05)
-    py_dl_drh = decoupling_level_drh(py_adj)
+    sub_ids = sorted(sub["id"] for sub in manifest.get("subsystems", []))
+    strata = _resolve_strata(manifest, sub_ids)
+    owner_of = {m: sub["id"] for sub in manifest.get("subsystems", []) for m in sub.get("py_modules", [])}
+    mod_strata = (
+        {m: strata[owner_of[m]] for m in mod_names if m in owner_of and owner_of[m] in strata}
+        if strata is not None
+        else None
+    )
+    if mod_strata is not None and len(mod_strata) != n_py:
+        mod_strata = None
+    py_dl_drh = decoupling_level_drh(py_adj, strata_map=mod_strata)
     hidden_bombs = [
         {
             "module": m, "direct_fan_in": len(py_rev[m]),

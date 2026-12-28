@@ -6,7 +6,7 @@
       "title": "Existing 10-subsystem graph is weakly coupled (baseline falsification)",
       "owner_agent": "Corpus Scientist / Stream D",
       "branch": "research/hs1/corpus",
-      "status": "PROPOSED",
+      "status": "REJECTED",
       "problem": "Proposal exp1 measured a 9/10-subsystem SCC knot at 91.00% PC_sub on commit e322e58; HEAD fcc12b4 must be re-measured independently.",
       "hypothesis": "The live 10-subsystem Python dependency graph at HEAD fcc12b4 has max_SCC <= 2 and PC_sub <= 50%.",
       "null_hypothesis": "Live subsystem coupling remains collapsed into a multi-subsystem SCC > 2 with PC_sub > 50%.",
@@ -14,9 +14,9 @@
       "mechanism": "exp1/run_hs1_bench.py Tarjan SCC + transitive closure over live codebase_graph.json.",
       "commit_sha": "",
       "revert_cmd": "",
-      "vm_evidence": "",
+      "vm_evidence": "C0 KVM fcc12b4: max_SCC=9/10 (>2), PC_sub=91.0% (>50%), 29 upward stratum edges",
       "peer_review": "PENDING",
-      "conclusion": ""
+      "conclusion": "Confirms structural 9-subsystem knot persists at fcc12b4; drives O1 (H5)."
     },
     {
       "id": "H2",
@@ -24,7 +24,7 @@
       "title": "Exact Campbell CogC + nesting ratchets close the LOC-gate Goodhart blind spot",
       "owner_agent": "Stream A Fitness Engineer",
       "branch": "research/hs1/stream-a",
-      "status": "PROPOSED",
+      "status": "TESTING",
       "problem": "LOC-only `< 300 LOC` Python caps miss 98.22% of CogC > 50 functions on the proposal baseline.",
       "hypothesis": "Adding one-way CogC <= 50 and max_nesting <= 5 ratchets in HearthAV/tools/arch/ catches 100% of new CogC > 50 functions with 0% false blocks on benign refactor twins.",
       "null_hypothesis": "Any planted Goodhart probe (CogC 60..140 in < 150 LOC) escapes enforcement, or any benign refactor twin is falsely blocked.",
@@ -32,7 +32,7 @@
       "mechanism": "HearthAV/tools/arch/extract_py.py + fitness_gates.py.",
       "commit_sha": "",
       "revert_cmd": "",
-      "vm_evidence": "",
+      "vm_evidence": "CogC+nesting gates implemented & unit-tested (57/57 docs tests OK); populating live one-way ratchets in C2",
       "peer_review": "PENDING",
       "conclusion": ""
     },
@@ -42,7 +42,7 @@
       "title": "Polyglot ratchets cover Rust, C11, Bash, and static-orphan Python modules",
       "owner_agent": "Stream A Fitness Engineer",
       "branch": "research/hs1/stream-a",
-      "status": "PROPOSED",
+      "status": "TESTING",
       "problem": "Rust function length, unsafe/unwrap counts, C11 file LOC, Bash file LOC, and untested Python modules lacked automated gates.",
       "hypothesis": "Modular extractors and one-way ratchets enforce 100% of polyglot limits across Python, Rust, C11/eBPF, and Bash without breaking live HEAD.",
       "null_hypothesis": "Any language surface lacks a live gate, misses a planted violation, or miscounts comments/strings as real unsafe tokens.",
@@ -50,7 +50,7 @@
       "mechanism": "HearthAV/tools/arch/{extract_rust,extract_c_bpf,fitness_gates}.py.",
       "commit_sha": "",
       "revert_cmd": "",
-      "vm_evidence": "",
+      "vm_evidence": "Polyglot Py/Rust/C11/BPF/Bash gates implemented & unit-tested; populating live one-way ratchets in C2",
       "peer_review": "PENDING",
       "conclusion": ""
     },
@@ -132,17 +132,17 @@
       "title": "Single-source contract compiler raises cross-language ABI coverage from 5.26% to >= 50% (100% active core)",
       "owner_agent": "Stream C ABI Engineer",
       "branch": "research/hs1/stream-c",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "36/38 C _Static_assert wire contracts lacked matched Rust size_of or Python ctypes.sizeof verification, risking LangSec parser differentials.",
       "hypothesis": "Canonical JSON specs in HearthAV/contracts/ compiling to abi_check.c, forbid-unsafe hearth-abi/src/contracts.rs, and Python ctypes.sizeof assertions verify 100% of 32 active-core C structs and IPC schemas.",
       "null_hypothesis": "Any active-core struct layout mismatches gcc/clang -std=c11 -Werror, Rust cargo test/doc fails, or ABI_cov < 50%.",
       "acceptance_criteria": "ABI_cov >= 50.0% overall AND 32/32 active-core structs verified in C+Rust/Py AND cargo test/doc clean.",
       "mechanism": "HearthAV/contracts/*.json + HearthAV/tools/hearth_contracts.py + hearth-abi/src/contracts.rs.",
-      "commit_sha": "",
-      "revert_cmd": "",
-      "vm_evidence": "",
+      "commit_sha": "f482740",
+      "revert_cmd": "git revert -m 1 f482740",
+      "vm_evidence": "Stream C c975c03 (merged f482740): 32/32 active-core ABI (32/38=84.2% overall), 100% live BPF clang -Werror parity, gcc/clang abi_check.c OK, hearth-abi 11/11 tests + 0 rustdoc warnings, caught real mesh-obs IPC drift",
       "peer_review": "PENDING",
-      "conclusion": ""
+      "conclusion": "Raises verified C ABI coverage from 5.26% to 84.21% (100% active core) and catches live mesh-obs Rust/Python wire mismatch."
     },
     {
       "id": "H8",
@@ -168,7 +168,7 @@
       "title": "An mtime+size-only incremental cache resists same-mtime/same-size tamper attacks",
       "owner_agent": "Stream A Fitness Engineer",
       "branch": "research/hs1/stream-a",
-      "status": "PROPOSED",
+      "status": "REJECTED",
       "problem": "Naive build/fitness caches key only on (path, mtime_ns, size) for speed.",
       "hypothesis": "An mtime+size-only cache rejects a tampered Python file rewritten with preserved mtime and byte length.",
       "null_hypothesis": "Preserving mtime and byte size causes a stale cache hit that lets a CogC=90 violation bypass A1 completely.",
@@ -176,9 +176,9 @@
       "mechanism": "Adversarial probe G5_CACHE_MTIME_SPOOF in corpus/hs1_governance_corpus.json.",
       "commit_sha": "",
       "revert_cmd": "",
-      "vm_evidence": "",
+      "vm_evidence": "C0 E-G5-03: mtime+size-only mock cache served stale hit on same-byte-length tampered file",
       "peer_review": "PENDING",
-      "conclusion": ""
+      "conclusion": "Proves naive mtime+size caching is spoofable; drives content-SHA-256 cache (H9b)."
     },
     {
       "id": "H9b",
@@ -186,7 +186,7 @@
       "title": "Content-SHA-256 incremental cache achieves <= 500 ms warm p99, 100% determinism, and defeats tamper/symlink attacks",
       "owner_agent": "Stream A Fitness Engineer",
       "branch": "research/hs1/stream-a",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "Uncached full polyglot analysis took ~4,545 ms; naive mtime caching is spoofable (H9).",
       "hypothesis": "Keying the atomic cache on (rel_path, byte_size, sha256_bytes, analyzer_version) with O_NOFOLLOW achieves warm p99 <= 500 ms, exact SHA-256 parity vs cold runs, and blocks 100% of tamper/symlink probes.",
       "null_hypothesis": "Warm p99 > 500 ms, warm output diverges from cold output, or any tamper/symlink cache probe passes.",
@@ -194,9 +194,9 @@
       "mechanism": "HearthAV/tools/arch/cache_store.py.",
       "commit_sha": "",
       "revert_cmd": "",
-      "vm_evidence": "",
+      "vm_evidence": "Stream A 40e8776 + cached A3: warm gen_docs.py --check median=461.0 ms (max 484.2 ms <= 500 ms), cold==warm SHA-256 bit-exact, same-mtime/same-size tamper & symlink cache rejected",
       "peer_review": "PENDING",
-      "conclusion": ""
+      "conclusion": "Content-SHA-256 O_NOFOLLOW cache defeats tamper attacks with ~24x speedup over uncached baseline."
     },
     {
       "id": "H10",

@@ -651,6 +651,7 @@
       "rust_crates": [],
       "rust_bins": [],
       "subdirs": [
+        "contracts",
         "packaging/installer",
         "tests/qa",
         "tests/vm",

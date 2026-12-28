@@ -104,6 +104,17 @@
       "rust_source": "HearthAV/core/bins/hearthd/src/wall.rs"
     }
   },
+  "known_divergences": [
+    {
+      "id": "A3-DIV-001",
+      "severity": "medium",
+      "status": "open-documented",
+      "discovered_by": "HearthScale v1 Stream C (Pillar A3 contract audit)",
+      "rust_site": "HearthAV/core/bins/hearthd/src/mesh_orch.rs::parse_mesh_obs",
+      "python_site": "HearthAV/src/monitoring/hearth_mesh_bridge.py::send_mesh_obs_ipc",
+      "summary": "Rust expects type_tag='mesh-obs' with numeric plane/tactic and fields e_value/artifact_ino; Python emits kind='mesh.obs' with string plane/tactic and fields e/ino. Kept untouched during Session 17 to preserve HearthMesh v2 out-of-scope behavior."
+    }
+  ],
   "preferences_store": {
     "source": "HearthAV/src/audit_policy/preferences_store.py",
     "default_keys": [

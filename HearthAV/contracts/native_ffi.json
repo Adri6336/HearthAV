@@ -259,8 +259,8 @@
       "py_binding": {
         "module": "HearthAV/src/hearthshell/hearthshell_sandbox_worker.py",
         "class": "HsConfinementStatus",
-        "required_guard": false,
-        "note": "Read-only layout check: hearthshell_sandbox_worker.py is outside Stream C strict file ownership."
+        "required_guard": true,
+        "note": "Fail-closed ctypes.sizeof guard verified at import time."
       },
       "fields": [
         {"name": "landlock_abi", "type": "i32"},

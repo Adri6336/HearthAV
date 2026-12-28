@@ -179,7 +179,7 @@
         "HsConfinementStatus": {
           "c_struct": "hs_confinement_status",
           "expected_size": 56,
-          "required_guard": false,
+          "required_guard": true,
           "offsets": {
             "landlock_abi": 0,
             "landlock_active": 4,

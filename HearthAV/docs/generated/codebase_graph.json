@@ -1411,6 +1411,2562 @@
         "line": 166
       },
       {
+        "assertion": "sizeof(struct hs_atlas_header) == 64U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_header size mismatch",
+        "line": 13
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_header, magic) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_header.magic offset mismatch",
+        "line": 14
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_header, version) == 4U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_header.version offset mismatch",
+        "line": 15
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_header, header_size) == 6U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_header.header_size offset mismatch",
+        "line": 16
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_header, total_bytes) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_header.total_bytes offset mismatch",
+        "line": 17
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_header, cmd_count) == 12U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_header.cmd_count offset mismatch",
+        "line": 18
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_header, flag_count) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_header.flag_count offset mismatch",
+        "line": 19
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_header, cap_count) == 20U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_header.cap_count offset mismatch",
+        "line": 20
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_header, str_pool_bytes) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_header.str_pool_bytes offset mismatch",
+        "line": 21
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_header, cmd_hash_buckets) == 28U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_header.cmd_hash_buckets offset mismatch",
+        "line": 22
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_header, cap_hash_buckets) == 32U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_header.cap_hash_buckets offset mismatch",
+        "line": 23
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_header, cmd_table_off) == 36U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_header.cmd_table_off offset mismatch",
+        "line": 24
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_header, flag_table_off) == 40U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_header.flag_table_off offset mismatch",
+        "line": 25
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_header, cap_table_off) == 44U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_header.cap_table_off offset mismatch",
+        "line": 26
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_header, cmd_hash_off) == 48U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_header.cmd_hash_off offset mismatch",
+        "line": 27
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_header, cap_hash_off) == 52U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_header.cap_hash_off offset mismatch",
+        "line": 28
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_header, str_pool_off) == 56U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_header.str_pool_off offset mismatch",
+        "line": 29
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_header, checksum_crc32) == 60U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_header.checksum_crc32 offset mismatch",
+        "line": 30
+      },
+      {
+        "assertion": "sizeof(struct hs_atlas_cmd_rec) == 32U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cmd_rec size mismatch",
+        "line": 31
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_cmd_rec, name_off) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cmd_rec.name_off offset mismatch",
+        "line": 32
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_cmd_rec, summary_off) == 4U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cmd_rec.summary_off offset mismatch",
+        "line": 33
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_cmd_rec, category_off) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cmd_rec.category_off offset mismatch",
+        "line": 34
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_cmd_rec, verb_off) == 12U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cmd_rec.verb_off offset mismatch",
+        "line": 35
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_cmd_rec, role_mask) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cmd_rec.role_mask offset mismatch",
+        "line": 36
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_cmd_rec, flag_start) == 20U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cmd_rec.flag_start offset mismatch",
+        "line": 37
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_cmd_rec, flag_count) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cmd_rec.flag_count offset mismatch",
+        "line": 38
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_cmd_rec, base_impact) == 26U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cmd_rec.base_impact offset mismatch",
+        "line": 39
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_cmd_rec, dsl_kind) == 27U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cmd_rec.dsl_kind offset mismatch",
+        "line": 40
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_cmd_rec, reserved) == 28U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cmd_rec.reserved offset mismatch",
+        "line": 41
+      },
+      {
+        "assertion": "sizeof(struct hs_atlas_flag_rec) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_flag_rec size mismatch",
+        "line": 42
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_flag_rec, token_off) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_flag_rec.token_off offset mismatch",
+        "line": 43
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_flag_rec, desc_off) == 4U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_flag_rec.desc_off offset mismatch",
+        "line": 44
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_flag_rec, role_mask) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_flag_rec.role_mask offset mismatch",
+        "line": 45
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_flag_rec, impact_delta) == 12U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_flag_rec.impact_delta offset mismatch",
+        "line": 46
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_flag_rec, arity) == 13U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_flag_rec.arity offset mismatch",
+        "line": 47
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_flag_rec, reserved1) == 14U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_flag_rec.reserved1 offset mismatch",
+        "line": 48
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_flag_rec, value_slot_off) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_flag_rec.value_slot_off offset mismatch",
+        "line": 49
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_flag_rec, reserved2) == 20U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_flag_rec.reserved2 offset mismatch",
+        "line": 50
+      },
+      {
+        "assertion": "sizeof(struct hs_atlas_cap_rec) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cap_rec size mismatch",
+        "line": 51
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_cap_rec, symbol_off) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cap_rec.symbol_off offset mismatch",
+        "line": 52
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_cap_rec, domain_off) == 4U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cap_rec.domain_off offset mismatch",
+        "line": 53
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_cap_rec, desc_off) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cap_rec.desc_off offset mismatch",
+        "line": 54
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_cap_rec, mitre_off) == 12U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cap_rec.mitre_off offset mismatch",
+        "line": 55
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_cap_rec, risk_level) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cap_rec.risk_level offset mismatch",
+        "line": 56
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_cap_rec, kind) == 17U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cap_rec.kind offset mismatch",
+        "line": 57
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_cap_rec, reserved) == 18U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cap_rec.reserved offset mismatch",
+        "line": 58
+      },
+      {
+        "assertion": "offsetof(struct hs_atlas_cap_rec, flags) == 20U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cap_rec.flags offset mismatch",
+        "line": 59
+      },
+      {
+        "assertion": "sizeof(hs_atlas_t) == 96U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_t size mismatch",
+        "line": 60
+      },
+      {
+        "assertion": "offsetof(hs_atlas_t, base) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_t.base offset mismatch",
+        "line": 61
+      },
+      {
+        "assertion": "offsetof(hs_atlas_t, mapped_len) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_t.mapped_len offset mismatch",
+        "line": 62
+      },
+      {
+        "assertion": "offsetof(hs_atlas_t, cmd_count) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_t.cmd_count offset mismatch",
+        "line": 63
+      },
+      {
+        "assertion": "offsetof(hs_atlas_t, flag_count) == 20U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_t.flag_count offset mismatch",
+        "line": 64
+      },
+      {
+        "assertion": "offsetof(hs_atlas_t, cap_count) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_t.cap_count offset mismatch",
+        "line": 65
+      },
+      {
+        "assertion": "offsetof(hs_atlas_t, str_pool_bytes) == 28U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_t.str_pool_bytes offset mismatch",
+        "line": 66
+      },
+      {
+        "assertion": "offsetof(hs_atlas_t, cmd_hash_buckets) == 32U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_t.cmd_hash_buckets offset mismatch",
+        "line": 67
+      },
+      {
+        "assertion": "offsetof(hs_atlas_t, cap_hash_buckets) == 36U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_t.cap_hash_buckets offset mismatch",
+        "line": 68
+      },
+      {
+        "assertion": "offsetof(hs_atlas_t, cmds) == 40U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_t.cmds offset mismatch",
+        "line": 69
+      },
+      {
+        "assertion": "offsetof(hs_atlas_t, flags) == 48U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_t.flags offset mismatch",
+        "line": 70
+      },
+      {
+        "assertion": "offsetof(hs_atlas_t, caps) == 56U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_t.caps offset mismatch",
+        "line": 71
+      },
+      {
+        "assertion": "offsetof(hs_atlas_t, cmd_hash) == 64U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_t.cmd_hash offset mismatch",
+        "line": 72
+      },
+      {
+        "assertion": "offsetof(hs_atlas_t, cap_hash) == 72U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_t.cap_hash offset mismatch",
+        "line": 73
+      },
+      {
+        "assertion": "offsetof(hs_atlas_t, str_pool) == 80U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_t.str_pool offset mismatch",
+        "line": 74
+      },
+      {
+        "assertion": "offsetof(hs_atlas_t, owns_mmap) == 88U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_t.owns_mmap offset mismatch",
+        "line": 75
+      },
+      {
+        "assertion": "sizeof(hs_atlas_cmd_view_t) == 48U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cmd_view_t size mismatch",
+        "line": 76
+      },
+      {
+        "assertion": "offsetof(hs_atlas_cmd_view_t, name) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cmd_view_t.name offset mismatch",
+        "line": 77
+      },
+      {
+        "assertion": "offsetof(hs_atlas_cmd_view_t, summary) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cmd_view_t.summary offset mismatch",
+        "line": 78
+      },
+      {
+        "assertion": "offsetof(hs_atlas_cmd_view_t, category) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cmd_view_t.category offset mismatch",
+        "line": 79
+      },
+      {
+        "assertion": "offsetof(hs_atlas_cmd_view_t, verb) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cmd_view_t.verb offset mismatch",
+        "line": 80
+      },
+      {
+        "assertion": "offsetof(hs_atlas_cmd_view_t, role_mask) == 32U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cmd_view_t.role_mask offset mismatch",
+        "line": 81
+      },
+      {
+        "assertion": "offsetof(hs_atlas_cmd_view_t, flag_start) == 36U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cmd_view_t.flag_start offset mismatch",
+        "line": 82
+      },
+      {
+        "assertion": "offsetof(hs_atlas_cmd_view_t, flag_count) == 40U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cmd_view_t.flag_count offset mismatch",
+        "line": 83
+      },
+      {
+        "assertion": "offsetof(hs_atlas_cmd_view_t, base_impact) == 42U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cmd_view_t.base_impact offset mismatch",
+        "line": 84
+      },
+      {
+        "assertion": "offsetof(hs_atlas_cmd_view_t, dsl_kind) == 43U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cmd_view_t.dsl_kind offset mismatch",
+        "line": 85
+      },
+      {
+        "assertion": "sizeof(hs_atlas_flag_view_t) == 32U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_flag_view_t size mismatch",
+        "line": 86
+      },
+      {
+        "assertion": "offsetof(hs_atlas_flag_view_t, token) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_flag_view_t.token offset mismatch",
+        "line": 87
+      },
+      {
+        "assertion": "offsetof(hs_atlas_flag_view_t, desc) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_flag_view_t.desc offset mismatch",
+        "line": 88
+      },
+      {
+        "assertion": "offsetof(hs_atlas_flag_view_t, value_slot) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_flag_view_t.value_slot offset mismatch",
+        "line": 89
+      },
+      {
+        "assertion": "offsetof(hs_atlas_flag_view_t, role_mask) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_flag_view_t.role_mask offset mismatch",
+        "line": 90
+      },
+      {
+        "assertion": "offsetof(hs_atlas_flag_view_t, impact_delta) == 28U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_flag_view_t.impact_delta offset mismatch",
+        "line": 91
+      },
+      {
+        "assertion": "offsetof(hs_atlas_flag_view_t, arity) == 29U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_flag_view_t.arity offset mismatch",
+        "line": 92
+      },
+      {
+        "assertion": "offsetof(hs_atlas_flag_view_t, reserved) == 30U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_flag_view_t.reserved offset mismatch",
+        "line": 93
+      },
+      {
+        "assertion": "sizeof(hs_atlas_cap_view_t) == 40U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cap_view_t size mismatch",
+        "line": 94
+      },
+      {
+        "assertion": "offsetof(hs_atlas_cap_view_t, symbol) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cap_view_t.symbol offset mismatch",
+        "line": 95
+      },
+      {
+        "assertion": "offsetof(hs_atlas_cap_view_t, domain) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cap_view_t.domain offset mismatch",
+        "line": 96
+      },
+      {
+        "assertion": "offsetof(hs_atlas_cap_view_t, desc) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cap_view_t.desc offset mismatch",
+        "line": 97
+      },
+      {
+        "assertion": "offsetof(hs_atlas_cap_view_t, mitre) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cap_view_t.mitre offset mismatch",
+        "line": 98
+      },
+      {
+        "assertion": "offsetof(hs_atlas_cap_view_t, risk_level) == 32U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cap_view_t.risk_level offset mismatch",
+        "line": 99
+      },
+      {
+        "assertion": "offsetof(hs_atlas_cap_view_t, kind) == 33U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cap_view_t.kind offset mismatch",
+        "line": 100
+      },
+      {
+        "assertion": "offsetof(hs_atlas_cap_view_t, reserved) == 34U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cap_view_t.reserved offset mismatch",
+        "line": 101
+      },
+      {
+        "assertion": "offsetof(hs_atlas_cap_view_t, flags) == 36U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_atlas_cap_view_t.flags offset mismatch",
+        "line": 102
+      },
+      {
+        "assertion": "sizeof(struct hs_landlock_ruleset_attr) == 48U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_landlock_ruleset_attr size mismatch",
+        "line": 103
+      },
+      {
+        "assertion": "offsetof(struct hs_landlock_ruleset_attr, handled_access_fs) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_landlock_ruleset_attr.handled_access_fs offset mismatch",
+        "line": 104
+      },
+      {
+        "assertion": "offsetof(struct hs_landlock_ruleset_attr, handled_access_net) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_landlock_ruleset_attr.handled_access_net offset mismatch",
+        "line": 105
+      },
+      {
+        "assertion": "offsetof(struct hs_landlock_ruleset_attr, scoped) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_landlock_ruleset_attr.scoped offset mismatch",
+        "line": 106
+      },
+      {
+        "assertion": "offsetof(struct hs_landlock_ruleset_attr, quiet_access_fs) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_landlock_ruleset_attr.quiet_access_fs offset mismatch",
+        "line": 107
+      },
+      {
+        "assertion": "offsetof(struct hs_landlock_ruleset_attr, quiet_access_net) == 32U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_landlock_ruleset_attr.quiet_access_net offset mismatch",
+        "line": 108
+      },
+      {
+        "assertion": "offsetof(struct hs_landlock_ruleset_attr, quiet_scoped) == 40U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_landlock_ruleset_attr.quiet_scoped offset mismatch",
+        "line": 109
+      },
+      {
+        "assertion": "sizeof(struct hs_landlock_path_beneath_attr) == 12U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_landlock_path_beneath_attr size mismatch",
+        "line": 110
+      },
+      {
+        "assertion": "offsetof(struct hs_landlock_path_beneath_attr, allowed_access) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_landlock_path_beneath_attr.allowed_access offset mismatch",
+        "line": 111
+      },
+      {
+        "assertion": "offsetof(struct hs_landlock_path_beneath_attr, parent_fd) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_landlock_path_beneath_attr.parent_fd offset mismatch",
+        "line": 112
+      },
+      {
+        "assertion": "sizeof(struct hs_confinement_status) == 56U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_confinement_status size mismatch",
+        "line": 113
+      },
+      {
+        "assertion": "offsetof(struct hs_confinement_status, landlock_abi) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_confinement_status.landlock_abi offset mismatch",
+        "line": 114
+      },
+      {
+        "assertion": "offsetof(struct hs_confinement_status, landlock_active) == 4U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_confinement_status.landlock_active offset mismatch",
+        "line": 115
+      },
+      {
+        "assertion": "offsetof(struct hs_confinement_status, seccomp_active) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_confinement_status.seccomp_active offset mismatch",
+        "line": 116
+      },
+      {
+        "assertion": "offsetof(struct hs_confinement_status, mdwe_active) == 12U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_confinement_status.mdwe_active offset mismatch",
+        "line": 117
+      },
+      {
+        "assertion": "offsetof(struct hs_confinement_status, no_new_privs) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_confinement_status.no_new_privs offset mismatch",
+        "line": 118
+      },
+      {
+        "assertion": "offsetof(struct hs_confinement_status, stdout_devnull) == 20U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_confinement_status.stdout_devnull offset mismatch",
+        "line": 119
+      },
+      {
+        "assertion": "offsetof(struct hs_confinement_status, bpf_insn_count) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_confinement_status.bpf_insn_count offset mismatch",
+        "line": 120
+      },
+      {
+        "assertion": "offsetof(struct hs_confinement_status, err_code) == 28U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_confinement_status.err_code offset mismatch",
+        "line": 121
+      },
+      {
+        "assertion": "offsetof(struct hs_confinement_status, handled_access_fs) == 32U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_confinement_status.handled_access_fs offset mismatch",
+        "line": 122
+      },
+      {
+        "assertion": "offsetof(struct hs_confinement_status, handled_access_net) == 40U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_confinement_status.handled_access_net offset mismatch",
+        "line": 123
+      },
+      {
+        "assertion": "offsetof(struct hs_confinement_status, handled_scoped) == 48U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_confinement_status.handled_scoped offset mismatch",
+        "line": 124
+      },
+      {
+        "assertion": "sizeof(hs_finding_t) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_finding_t size mismatch",
+        "line": 125
+      },
+      {
+        "assertion": "offsetof(hs_finding_t, kind) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_finding_t.kind offset mismatch",
+        "line": 126
+      },
+      {
+        "assertion": "offsetof(hs_finding_t, severity) == 4U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_finding_t.severity offset mismatch",
+        "line": 127
+      },
+      {
+        "assertion": "offsetof(hs_finding_t, offset) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_finding_t.offset offset mismatch",
+        "line": 128
+      },
+      {
+        "assertion": "offsetof(hs_finding_t, length) == 12U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_finding_t.length offset mismatch",
+        "line": 129
+      },
+      {
+        "assertion": "offsetof(hs_finding_t, codepoint) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_finding_t.codepoint offset mismatch",
+        "line": 130
+      },
+      {
+        "assertion": "offsetof(hs_finding_t, detail) == 20U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_finding_t.detail offset mismatch",
+        "line": 131
+      },
+      {
+        "assertion": "sizeof(hs_scan_result_t) == 3480U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t size mismatch",
+        "line": 132
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, flags) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.flags offset mismatch",
+        "line": 133
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, input_len) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.input_len offset mismatch",
+        "line": 134
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, scanned_len) == 12U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.scanned_len offset mismatch",
+        "line": 135
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, line_count) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.line_count offset mismatch",
+        "line": 136
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, max_line_len) == 20U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.max_line_len offset mismatch",
+        "line": 137
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, total_codepoints) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.total_codepoints offset mismatch",
+        "line": 138
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, trailing_lf_only) == 28U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.trailing_lf_only offset mismatch",
+        "line": 139
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, embedded_lf_count) == 32U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.embedded_lf_count offset mismatch",
+        "line": 140
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, total_lf_count) == 36U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.total_lf_count offset mismatch",
+        "line": 141
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, crlf_count) == 40U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.crlf_count offset mismatch",
+        "line": 142
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, raw_cr_count) == 44U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.raw_cr_count offset mismatch",
+        "line": 143
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, cr_overwrite_detected) == 48U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.cr_overwrite_detected offset mismatch",
+        "line": 144
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, nonstandard_newline_count) == 52U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.nonstandard_newline_count offset mismatch",
+        "line": 145
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, bracketed_paste_count) == 56U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.bracketed_paste_count offset mismatch",
+        "line": 146
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, ansi_csi_count) == 60U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.ansi_csi_count offset mismatch",
+        "line": 147
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, ansi_cursor_erase_count) == 64U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.ansi_cursor_erase_count offset mismatch",
+        "line": 148
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, ansi_conceal_count) == 68U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.ansi_conceal_count offset mismatch",
+        "line": 149
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, ansi_osc_count) == 72U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.ansi_osc_count offset mismatch",
+        "line": 150
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, osc52_count) == 76U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.osc52_count offset mismatch",
+        "line": 151
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, osc8_count) == 80U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.osc8_count offset mismatch",
+        "line": 152
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, osc_title_count) == 84U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.osc_title_count offset mismatch",
+        "line": 153
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, ansi_dcs_apc_count) == 88U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.ansi_dcs_apc_count offset mismatch",
+        "line": 154
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, bidi_count) == 92U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.bidi_count offset mismatch",
+        "line": 155
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, unicode_tag_count) == 96U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.unicode_tag_count offset mismatch",
+        "line": 156
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, zero_width_count) == 100U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.zero_width_count offset mismatch",
+        "line": 157
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, nul_count) == 104U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.nul_count offset mismatch",
+        "line": 158
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, c0_control_count) == 108U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.c0_control_count offset mismatch",
+        "line": 159
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, invalid_utf8_count) == 112U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.invalid_utf8_count offset mismatch",
+        "line": 160
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, combining_mark_count) == 116U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.combining_mark_count offset mismatch",
+        "line": 161
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, max_combining_run) == 120U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.max_combining_run offset mismatch",
+        "line": 162
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, homoglyph_count) == 124U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.homoglyph_count offset mismatch",
+        "line": 163
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, horizontal_padding_count) == 128U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.horizontal_padding_count offset mismatch",
+        "line": 164
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, max_horizontal_pad) == 132U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.max_horizontal_pad offset mismatch",
+        "line": 165
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, tag_payload_len) == 136U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.tag_payload_len offset mismatch",
+        "line": 166
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, tag_payload) == 140U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.tag_payload offset mismatch",
+        "line": 167
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, finding_count) == 396U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.finding_count offset mismatch",
+        "line": 168
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, total_findings_seen) == 400U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.total_findings_seen offset mismatch",
+        "line": 169
+      },
+      {
+        "assertion": "offsetof(hs_scan_result_t, findings) == 404U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_scan_result_t.findings offset mismatch",
+        "line": 170
+      },
+      {
+        "assertion": "sizeof(hs_bench_result_t) == 56U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_bench_result_t size mismatch",
+        "line": 171
+      },
+      {
+        "assertion": "offsetof(hs_bench_result_t, iterations) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_bench_result_t.iterations offset mismatch",
+        "line": 172
+      },
+      {
+        "assertion": "offsetof(hs_bench_result_t, payload_bytes) == 4U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_bench_result_t.payload_bytes offset mismatch",
+        "line": 173
+      },
+      {
+        "assertion": "offsetof(hs_bench_result_t, p50_ns) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_bench_result_t.p50_ns offset mismatch",
+        "line": 174
+      },
+      {
+        "assertion": "offsetof(hs_bench_result_t, p95_ns) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_bench_result_t.p95_ns offset mismatch",
+        "line": 175
+      },
+      {
+        "assertion": "offsetof(hs_bench_result_t, p99_ns) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_bench_result_t.p99_ns offset mismatch",
+        "line": 176
+      },
+      {
+        "assertion": "offsetof(hs_bench_result_t, min_ns) == 32U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_bench_result_t.min_ns offset mismatch",
+        "line": 177
+      },
+      {
+        "assertion": "offsetof(hs_bench_result_t, max_ns) == 40U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_bench_result_t.max_ns offset mismatch",
+        "line": 178
+      },
+      {
+        "assertion": "offsetof(hs_bench_result_t, mean_ns) == 48U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hs_bench_result_t.mean_ns offset mismatch",
+        "line": 179
+      },
+      {
+        "assertion": "sizeof(hi_file_id_t) == 72U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hi_file_id_t size mismatch",
+        "line": 180
+      },
+      {
+        "assertion": "offsetof(hi_file_id_t, dev) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hi_file_id_t.dev offset mismatch",
+        "line": 181
+      },
+      {
+        "assertion": "offsetof(hi_file_id_t, ino) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hi_file_id_t.ino offset mismatch",
+        "line": 182
+      },
+      {
+        "assertion": "offsetof(hi_file_id_t, size) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hi_file_id_t.size offset mismatch",
+        "line": 183
+      },
+      {
+        "assertion": "offsetof(hi_file_id_t, ctime_sec) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hi_file_id_t.ctime_sec offset mismatch",
+        "line": 184
+      },
+      {
+        "assertion": "offsetof(hi_file_id_t, ctime_nsec) == 32U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hi_file_id_t.ctime_nsec offset mismatch",
+        "line": 185
+      },
+      {
+        "assertion": "offsetof(hi_file_id_t, mtime_sec) == 40U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hi_file_id_t.mtime_sec offset mismatch",
+        "line": 186
+      },
+      {
+        "assertion": "offsetof(hi_file_id_t, mtime_nsec) == 48U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hi_file_id_t.mtime_nsec offset mismatch",
+        "line": 187
+      },
+      {
+        "assertion": "offsetof(hi_file_id_t, mode) == 56U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hi_file_id_t.mode offset mismatch",
+        "line": 188
+      },
+      {
+        "assertion": "offsetof(hi_file_id_t, uid) == 60U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hi_file_id_t.uid offset mismatch",
+        "line": 189
+      },
+      {
+        "assertion": "offsetof(hi_file_id_t, gid) == 64U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hi_file_id_t.gid offset mismatch",
+        "line": 190
+      },
+      {
+        "assertion": "offsetof(hi_file_id_t, nlink) == 68U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hi_file_id_t.nlink offset mismatch",
+        "line": 191
+      },
+      {
+        "assertion": "sizeof(hi_copy_result_t) == 160U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hi_copy_result_t size mismatch",
+        "line": 192
+      },
+      {
+        "assertion": "offsetof(hi_copy_result_t, bytes_copied) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hi_copy_result_t.bytes_copied offset mismatch",
+        "line": 193
+      },
+      {
+        "assertion": "offsetof(hi_copy_result_t, backend_used) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hi_copy_result_t.backend_used offset mismatch",
+        "line": 194
+      },
+      {
+        "assertion": "offsetof(hi_copy_result_t, reserved) == 12U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hi_copy_result_t.reserved offset mismatch",
+        "line": 195
+      },
+      {
+        "assertion": "offsetof(hi_copy_result_t, sha256_hex) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hi_copy_result_t.sha256_hex offset mismatch",
+        "line": 196
+      },
+      {
+        "assertion": "offsetof(hi_copy_result_t, src_id) == 88U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hi_copy_result_t.src_id offset mismatch",
+        "line": 197
+      },
+      {
+        "assertion": "sizeof(hi_kill_result_t) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hi_kill_result_t size mismatch",
+        "line": 198
+      },
+      {
+        "assertion": "offsetof(hi_kill_result_t, stopped_count) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hi_kill_result_t.stopped_count offset mismatch",
+        "line": 199
+      },
+      {
+        "assertion": "offsetof(hi_kill_result_t, killed_count) == 4U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hi_kill_result_t.killed_count offset mismatch",
+        "line": 200
+      },
+      {
+        "assertion": "offsetof(hi_kill_result_t, skipped_esys_count) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hi_kill_result_t.skipped_esys_count offset mismatch",
+        "line": 201
+      },
+      {
+        "assertion": "offsetof(hi_kill_result_t, survivor_count) == 12U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hi_kill_result_t.survivor_count offset mismatch",
+        "line": 202
+      },
+      {
+        "assertion": "offsetof(hi_kill_result_t, rounds_used) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hi_kill_result_t.rounds_used offset mismatch",
+        "line": 203
+      },
+      {
+        "assertion": "offsetof(hi_kill_result_t, reserved) == 20U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hi_kill_result_t.reserved offset mismatch",
+        "line": 204
+      },
+      {
+        "assertion": "sizeof(struct hc_anchor) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "anchor contract size mismatch",
+        "line": 212
+      },
+      {
+        "assertion": "offsetof(struct hc_anchor, ino) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "anchor.ino contract offset mismatch",
+        "line": 213
+      },
+      {
+        "assertion": "offsetof(struct hc_anchor, dev) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "anchor.dev contract offset mismatch",
+        "line": 214
+      },
+      {
+        "assertion": "offsetof(struct hc_anchor, reserved) == 12U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "anchor.reserved contract offset mismatch",
+        "line": 215
+      },
+      {
+        "assertion": "sizeof(struct hc_event) == 88U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "event contract size mismatch",
+        "line": 231
+      },
+      {
+        "assertion": "offsetof(struct hc_event, ts) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "event.ts contract offset mismatch",
+        "line": 232
+      },
+      {
+        "assertion": "offsetof(struct hc_event, start) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "event.start contract offset mismatch",
+        "line": 233
+      },
+      {
+        "assertion": "offsetof(struct hc_event, pstart) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "event.pstart contract offset mismatch",
+        "line": 234
+      },
+      {
+        "assertion": "offsetof(struct hc_event, cgroup) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "event.cgroup contract offset mismatch",
+        "line": 235
+      },
+      {
+        "assertion": "offsetof(struct hc_event, ino) == 32U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "event.ino contract offset mismatch",
+        "line": 236
+      },
+      {
+        "assertion": "offsetof(struct hc_event, dropped) == 40U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "event.dropped contract offset mismatch",
+        "line": 237
+      },
+      {
+        "assertion": "offsetof(struct hc_event, pid) == 48U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "event.pid contract offset mismatch",
+        "line": 238
+      },
+      {
+        "assertion": "offsetof(struct hc_event, ppid) == 52U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "event.ppid contract offset mismatch",
+        "line": 239
+      },
+      {
+        "assertion": "offsetof(struct hc_event, dev) == 56U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "event.dev contract offset mismatch",
+        "line": 240
+      },
+      {
+        "assertion": "offsetof(struct hc_event, kind) == 60U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "event.kind contract offset mismatch",
+        "line": 241
+      },
+      {
+        "assertion": "offsetof(struct hc_event, category) == 64U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "event.category contract offset mismatch",
+        "line": 242
+      },
+      {
+        "assertion": "offsetof(struct hc_event, uid) == 68U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "event.uid contract offset mismatch",
+        "line": 243
+      },
+      {
+        "assertion": "offsetof(struct hc_event, comm) == 72U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "event.comm contract offset mismatch",
+        "line": 244
+      },
+      {
+        "assertion": "sizeof(struct hc_file_key) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "file_key contract size mismatch",
+        "line": 250
+      },
+      {
+        "assertion": "offsetof(struct hc_file_key, ino) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "file_key.ino contract offset mismatch",
+        "line": 251
+      },
+      {
+        "assertion": "offsetof(struct hc_file_key, dev) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "file_key.dev contract offset mismatch",
+        "line": 252
+      },
+      {
+        "assertion": "offsetof(struct hc_file_key, generation) == 12U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "file_key.generation contract offset mismatch",
+        "line": 253
+      },
+      {
+        "assertion": "sizeof(struct hc_frame) == 128U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "frame contract size mismatch",
+        "line": 278
+      },
+      {
+        "assertion": "offsetof(struct hc_frame, ts) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "frame.ts contract offset mismatch",
+        "line": 279
+      },
+      {
+        "assertion": "offsetof(struct hc_frame, start) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "frame.start contract offset mismatch",
+        "line": 280
+      },
+      {
+        "assertion": "offsetof(struct hc_frame, pstart) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "frame.pstart contract offset mismatch",
+        "line": 281
+      },
+      {
+        "assertion": "offsetof(struct hc_frame, cgroup) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "frame.cgroup contract offset mismatch",
+        "line": 282
+      },
+      {
+        "assertion": "offsetof(struct hc_frame, ino) == 32U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "frame.ino contract offset mismatch",
+        "line": 283
+      },
+      {
+        "assertion": "offsetof(struct hc_frame, dropped) == 40U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "frame.dropped contract offset mismatch",
+        "line": 284
+      },
+      {
+        "assertion": "offsetof(struct hc_frame, pid) == 48U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "frame.pid contract offset mismatch",
+        "line": 285
+      },
+      {
+        "assertion": "offsetof(struct hc_frame, ppid) == 52U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "frame.ppid contract offset mismatch",
+        "line": 286
+      },
+      {
+        "assertion": "offsetof(struct hc_frame, dev) == 56U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "frame.dev contract offset mismatch",
+        "line": 287
+      },
+      {
+        "assertion": "offsetof(struct hc_frame, kind) == 60U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "frame.kind contract offset mismatch",
+        "line": 288
+      },
+      {
+        "assertion": "offsetof(struct hc_frame, category) == 64U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "frame.category contract offset mismatch",
+        "line": 289
+      },
+      {
+        "assertion": "offsetof(struct hc_frame, uid) == 68U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "frame.uid contract offset mismatch",
+        "line": 290
+      },
+      {
+        "assertion": "offsetof(struct hc_frame, comm) == 72U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "frame.comm contract offset mismatch",
+        "line": 291
+      },
+      {
+        "assertion": "offsetof(struct hc_frame, generation) == 88U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "frame.generation contract offset mismatch",
+        "line": 292
+      },
+      {
+        "assertion": "offsetof(struct hc_frame, agent_zone_id) == 92U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "frame.agent_zone_id contract offset mismatch",
+        "line": 293
+      },
+      {
+        "assertion": "offsetof(struct hc_frame, taint_flags) == 96U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "frame.taint_flags contract offset mismatch",
+        "line": 294
+      },
+      {
+        "assertion": "offsetof(struct hc_frame, reserved) == 100U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "frame.reserved contract offset mismatch",
+        "line": 295
+      },
+      {
+        "assertion": "offsetof(struct hc_frame, ip) == 104U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "frame.ip contract offset mismatch",
+        "line": 296
+      },
+      {
+        "assertion": "offsetof(struct hc_frame, port) == 120U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "frame.port contract offset mismatch",
+        "line": 297
+      },
+      {
+        "assertion": "offsetof(struct hc_frame, family) == 122U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "frame.family contract offset mismatch",
+        "line": 298
+      },
+      {
+        "assertion": "offsetof(struct hc_frame, protocol) == 123U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "frame.protocol contract offset mismatch",
+        "line": 299
+      },
+      {
+        "assertion": "offsetof(struct hc_frame, reason) == 124U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "frame.reason contract offset mismatch",
+        "line": 300
+      },
+      {
+        "assertion": "sizeof(struct hc_settings) == 120U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "settings contract size mismatch",
+        "line": 312
+      },
+      {
+        "assertion": "offsetof(struct hc_settings, home) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "settings.home contract offset mismatch",
+        "line": 313
+      },
+      {
+        "assertion": "offsetof(struct hc_settings, etc) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "settings.etc contract offset mismatch",
+        "line": 314
+      },
+      {
+        "assertion": "offsetof(struct hc_settings, spool) == 32U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "settings.spool contract offset mismatch",
+        "line": 315
+      },
+      {
+        "assertion": "offsetof(struct hc_settings, usr) == 48U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "settings.usr contract offset mismatch",
+        "line": 316
+      },
+      {
+        "assertion": "offsetof(struct hc_settings, documents) == 64U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "settings.documents contract offset mismatch",
+        "line": 317
+      },
+      {
+        "assertion": "offsetof(struct hc_settings, downloads) == 80U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "settings.downloads contract offset mismatch",
+        "line": 318
+      },
+      {
+        "assertion": "offsetof(struct hc_settings, dedicated) == 96U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "settings.dedicated contract offset mismatch",
+        "line": 319
+      },
+      {
+        "assertion": "offsetof(struct hc_settings, uid) == 112U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "settings.uid contract offset mismatch",
+        "line": 320
+      },
+      {
+        "assertion": "offsetof(struct hc_settings, reserved) == 116U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "settings.reserved contract offset mismatch",
+        "line": 321
+      },
+      {
+        "assertion": "sizeof(struct hc_proc_lineage) == 72U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "proc_lineage contract size mismatch",
+        "line": 335
+      },
+      {
+        "assertion": "offsetof(struct hc_proc_lineage, tgid) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "proc_lineage.tgid contract offset mismatch",
+        "line": 336
+      },
+      {
+        "assertion": "offsetof(struct hc_proc_lineage, ppid) == 4U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "proc_lineage.ppid contract offset mismatch",
+        "line": 337
+      },
+      {
+        "assertion": "offsetof(struct hc_proc_lineage, start) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "proc_lineage.start contract offset mismatch",
+        "line": 338
+      },
+      {
+        "assertion": "offsetof(struct hc_proc_lineage, pstart) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "proc_lineage.pstart contract offset mismatch",
+        "line": 339
+      },
+      {
+        "assertion": "offsetof(struct hc_proc_lineage, cgroup) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "proc_lineage.cgroup contract offset mismatch",
+        "line": 340
+      },
+      {
+        "assertion": "offsetof(struct hc_proc_lineage, root) == 32U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "proc_lineage.root contract offset mismatch",
+        "line": 341
+      },
+      {
+        "assertion": "offsetof(struct hc_proc_lineage, exe) == 40U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "proc_lineage.exe contract offset mismatch",
+        "line": 342
+      },
+      {
+        "assertion": "offsetof(struct hc_proc_lineage, uid) == 56U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "proc_lineage.uid contract offset mismatch",
+        "line": 343
+      },
+      {
+        "assertion": "offsetof(struct hc_proc_lineage, zone) == 60U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "proc_lineage.zone contract offset mismatch",
+        "line": 344
+      },
+      {
+        "assertion": "offsetof(struct hc_proc_lineage, flags) == 64U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "proc_lineage.flags contract offset mismatch",
+        "line": 345
+      },
+      {
+        "assertion": "offsetof(struct hc_proc_lineage, reserved) == 68U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "proc_lineage.reserved contract offset mismatch",
+        "line": 346
+      },
+      {
+        "assertion": "sizeof(struct hc_dns_key) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "dns_key contract size mismatch",
+        "line": 352
+      },
+      {
+        "assertion": "offsetof(struct hc_dns_key, zone) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "dns_key.zone contract offset mismatch",
+        "line": 353
+      },
+      {
+        "assertion": "offsetof(struct hc_dns_key, family) == 4U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "dns_key.family contract offset mismatch",
+        "line": 354
+      },
+      {
+        "assertion": "offsetof(struct hc_dns_key, ip) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "dns_key.ip contract offset mismatch",
+        "line": 355
+      },
+      {
+        "assertion": "sizeof(struct hc_btrfs_layout) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "btrfs_layout contract size mismatch",
+        "line": 362
+      },
+      {
+        "assertion": "offsetof(struct hc_btrfs_layout, vfs_inode_off) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "btrfs_layout.vfs_inode_off contract offset mismatch",
+        "line": 363
+      },
+      {
+        "assertion": "offsetof(struct hc_btrfs_layout, root_off) == 4U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "btrfs_layout.root_off contract offset mismatch",
+        "line": 364
+      },
+      {
+        "assertion": "offsetof(struct hc_btrfs_layout, anon_dev_off) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "btrfs_layout.anon_dev_off contract offset mismatch",
+        "line": 365
+      },
+      {
+        "assertion": "offsetof(struct hc_btrfs_layout, valid) == 12U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "btrfs_layout.valid contract offset mismatch",
+        "line": 366
+      },
+      {
+        "assertion": "sizeof(struct hc_wake_state) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "wake_state contract size mismatch",
+        "line": 370
+      },
+      {
+        "assertion": "offsetof(struct hc_wake_state, last_wake_ns) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "wake_state.last_wake_ns contract offset mismatch",
+        "line": 371
+      },
+      {
+        "assertion": "sizeof(struct hc_rate_bucket) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "rate_bucket contract size mismatch",
+        "line": 379
+      },
+      {
+        "assertion": "offsetof(struct hc_rate_bucket, win_ts) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "rate_bucket.win_ts contract offset mismatch",
+        "line": 380
+      },
+      {
+        "assertion": "offsetof(struct hc_rate_bucket, count) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "rate_bucket.count contract offset mismatch",
+        "line": 381
+      },
+      {
+        "assertion": "offsetof(struct hc_rate_bucket, suppressed) == 12U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "rate_bucket.suppressed contract offset mismatch",
+        "line": 382
+      },
+      {
+        "assertion": "offsetof(struct hc_rate_bucket, notified) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "rate_bucket.notified contract offset mismatch",
+        "line": 383
+      },
+      {
+        "assertion": "offsetof(struct hc_rate_bucket, pad) == 20U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "rate_bucket.pad contract offset mismatch",
+        "line": 384
+      },
+      {
+        "assertion": "sizeof(struct hc_outgoing_key) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "outgoing_key contract size mismatch",
+        "line": 392
+      },
+      {
+        "assertion": "offsetof(struct hc_outgoing_key, bits) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "outgoing_key.bits contract offset mismatch",
+        "line": 393
+      },
+      {
+        "assertion": "offsetof(struct hc_outgoing_key, family) == 4U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "outgoing_key.family contract offset mismatch",
+        "line": 394
+      },
+      {
+        "assertion": "offsetof(struct hc_outgoing_key, protocol) == 5U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "outgoing_key.protocol contract offset mismatch",
+        "line": 395
+      },
+      {
+        "assertion": "offsetof(struct hc_outgoing_key, port) == 6U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "outgoing_key.port contract offset mismatch",
+        "line": 396
+      },
+      {
+        "assertion": "offsetof(struct hc_outgoing_key, ip) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "outgoing_key.ip contract offset mismatch",
+        "line": 397
+      },
+      {
+        "assertion": "sizeof(struct hc_app_endpoint) == 32U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "app_endpoint contract size mismatch",
+        "line": 406
+      },
+      {
+        "assertion": "offsetof(struct hc_app_endpoint, cgroup) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "app_endpoint.cgroup contract offset mismatch",
+        "line": 407
+      },
+      {
+        "assertion": "offsetof(struct hc_app_endpoint, uid) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "app_endpoint.uid contract offset mismatch",
+        "line": 408
+      },
+      {
+        "assertion": "offsetof(struct hc_app_endpoint, port) == 12U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "app_endpoint.port contract offset mismatch",
+        "line": 409
+      },
+      {
+        "assertion": "offsetof(struct hc_app_endpoint, family) == 14U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "app_endpoint.family contract offset mismatch",
+        "line": 410
+      },
+      {
+        "assertion": "offsetof(struct hc_app_endpoint, reserved) == 15U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "app_endpoint.reserved contract offset mismatch",
+        "line": 411
+      },
+      {
+        "assertion": "offsetof(struct hc_app_endpoint, ip) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "app_endpoint.ip contract offset mismatch",
+        "line": 412
+      },
+      {
+        "assertion": "sizeof(struct hc_hw_rule) == 48U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_rule contract size mismatch",
+        "line": 424
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_rule, expires_boot) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_rule.expires_boot contract offset mismatch",
+        "line": 425
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_rule, start) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_rule.start contract offset mismatch",
+        "line": 426
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_rule, uid) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_rule.uid contract offset mismatch",
+        "line": 427
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_rule, revision) == 20U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_rule.revision contract offset mismatch",
+        "line": 428
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_rule, remote) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_rule.remote contract offset mismatch",
+        "line": 429
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_rule, port) == 40U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_rule.port contract offset mismatch",
+        "line": 430
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_rule, protocol) == 42U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_rule.protocol contract offset mismatch",
+        "line": 431
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_rule, family) == 43U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_rule.family contract offset mismatch",
+        "line": 432
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_rule, action) == 44U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_rule.action contract offset mismatch",
+        "line": 433
+      },
+      {
+        "assertion": "sizeof(struct hc_hw_header) == 128U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_header contract size mismatch",
+        "line": 459
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_header, ts) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_header.ts contract offset mismatch",
+        "line": 460
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_header, start) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_header.start contract offset mismatch",
+        "line": 461
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_header, cgroup) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_header.cgroup contract offset mismatch",
+        "line": 462
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_header, cookie) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_header.cookie contract offset mismatch",
+        "line": 463
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_header, lineage) == 32U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_header.lineage contract offset mismatch",
+        "line": 464
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_header, exe) == 40U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_header.exe contract offset mismatch",
+        "line": 465
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_header, uid) == 56U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_header.uid contract offset mismatch",
+        "line": 466
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_header, pid) == 60U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_header.pid contract offset mismatch",
+        "line": 467
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_header, taint_flags) == 64U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_header.taint_flags contract offset mismatch",
+        "line": 468
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_header, zone_id) == 68U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_header.zone_id contract offset mismatch",
+        "line": 469
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_header, remote) == 72U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_header.remote contract offset mismatch",
+        "line": 470
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_header, local) == 88U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_header.local contract offset mismatch",
+        "line": 471
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_header, port) == 104U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_header.port contract offset mismatch",
+        "line": 472
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_header, local_port) == 106U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_header.local_port contract offset mismatch",
+        "line": 473
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_header, protocol) == 108U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_header.protocol contract offset mismatch",
+        "line": 474
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_header, ingress) == 109U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_header.ingress contract offset mismatch",
+        "line": 475
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_header, tcp_flags) == 110U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_header.tcp_flags contract offset mismatch",
+        "line": 476
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_header, family) == 111U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_header.family contract offset mismatch",
+        "line": 477
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_header, seq) == 112U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_header.seq contract offset mismatch",
+        "line": 478
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_header, payload_len) == 116U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_header.payload_len contract offset mismatch",
+        "line": 479
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_header, captured) == 120U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_header.captured contract offset mismatch",
+        "line": 480
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_header, version) == 122U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_header.version contract offset mismatch",
+        "line": 481
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_header, reserved) == 124U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_header.reserved contract offset mismatch",
+        "line": 482
+      },
+      {
+        "assertion": "sizeof(struct hc_hw_addr) == 20U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_addr contract size mismatch",
+        "line": 488
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_addr, family) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_addr.family contract offset mismatch",
+        "line": 489
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_addr, pad) == 1U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_addr.pad contract offset mismatch",
+        "line": 490
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_addr, ip) == 4U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_addr.ip contract offset mismatch",
+        "line": 491
+      },
+      {
+        "assertion": "sizeof(struct hc_hw_ban) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_ban contract size mismatch",
+        "line": 497
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_ban, expires_boot) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_ban.expires_boot contract offset mismatch",
+        "line": 498
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_ban, revision) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_ban.revision contract offset mismatch",
+        "line": 499
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_ban, pad) == 12U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_ban.pad contract offset mismatch",
+        "line": 500
+      },
+      {
+        "assertion": "sizeof(struct hc_hw_port_key) == 4U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_port_key contract size mismatch",
+        "line": 506
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_port_key, port) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_port_key.port contract offset mismatch",
+        "line": 507
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_port_key, protocol) == 2U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_port_key.protocol contract offset mismatch",
+        "line": 508
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_port_key, pad) == 3U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_port_key.pad contract offset mismatch",
+        "line": 509
+      },
+      {
+        "assertion": "sizeof(struct hc_hw_mirage_cfg) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_mirage_cfg contract size mismatch",
+        "line": 516
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_mirage_cfg, key0) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_mirage_cfg.key0 contract offset mismatch",
+        "line": 517
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_mirage_cfg, key1) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_mirage_cfg.key1 contract offset mismatch",
+        "line": 518
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_mirage_cfg, revision) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_mirage_cfg.revision contract offset mismatch",
+        "line": 519
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_mirage_cfg, enabled) == 20U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_mirage_cfg.enabled contract offset mismatch",
+        "line": 520
+      },
+      {
+        "assertion": "sizeof(struct hc_hw_mirage_peer) == 32U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_mirage_peer contract size mismatch",
+        "line": 533
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_mirage_peer, expires_boot) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_mirage_peer.expires_boot contract offset mismatch",
+        "line": 534
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_mirage_peer, revision) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_mirage_peer.revision contract offset mismatch",
+        "line": 535
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_mirage_peer, synack_sent) == 12U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_mirage_peer.synack_sent contract offset mismatch",
+        "line": 536
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_mirage_peer, zwp_sent) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_mirage_peer.zwp_sent contract offset mismatch",
+        "line": 537
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_mirage_peer, window) == 20U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_mirage_peer.window contract offset mismatch",
+        "line": 538
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_mirage_peer, synack_max) == 22U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_mirage_peer.synack_max contract offset mismatch",
+        "line": 539
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_mirage_peer, zwp_max) == 23U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_mirage_peer.zwp_max contract offset mismatch",
+        "line": 540
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_mirage_peer, persona_id) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_mirage_peer.persona_id contract offset mismatch",
+        "line": 541
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_mirage_peer, ttl) == 25U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_mirage_peer.ttl contract offset mismatch",
+        "line": 542
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_mirage_peer, pad) == 26U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_mirage_peer.pad contract offset mismatch",
+        "line": 543
+      },
+      {
+        "assertion": "sizeof(struct hc_hw_xdp_event) == 200U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_xdp_event contract size mismatch",
+        "line": 564
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_xdp_event, ts) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_xdp_event.ts contract offset mismatch",
+        "line": 565
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_xdp_event, remote) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_xdp_event.remote contract offset mismatch",
+        "line": 566
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_xdp_event, local) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_xdp_event.local contract offset mismatch",
+        "line": 567
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_xdp_event, ifindex) == 40U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_xdp_event.ifindex contract offset mismatch",
+        "line": 568
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_xdp_event, tcp_seq) == 44U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_xdp_event.tcp_seq contract offset mismatch",
+        "line": 569
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_xdp_event, tcp_ack) == 48U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_xdp_event.tcp_ack contract offset mismatch",
+        "line": 570
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_xdp_event, payload_len) == 52U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_xdp_event.payload_len contract offset mismatch",
+        "line": 571
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_xdp_event, src_port) == 56U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_xdp_event.src_port contract offset mismatch",
+        "line": 572
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_xdp_event, dst_port) == 58U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_xdp_event.dst_port contract offset mismatch",
+        "line": 573
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_xdp_event, wire_len) == 60U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_xdp_event.wire_len contract offset mismatch",
+        "line": 574
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_xdp_event, captured) == 62U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_xdp_event.captured contract offset mismatch",
+        "line": 575
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_xdp_event, xdp_flags) == 64U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_xdp_event.xdp_flags contract offset mismatch",
+        "line": 576
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_xdp_event, version) == 66U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_xdp_event.version contract offset mismatch",
+        "line": 577
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_xdp_event, protocol) == 68U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_xdp_event.protocol contract offset mismatch",
+        "line": 578
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_xdp_event, family) == 69U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_xdp_event.family contract offset mismatch",
+        "line": 579
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_xdp_event, tcp_flags) == 70U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_xdp_event.tcp_flags contract offset mismatch",
+        "line": 580
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_xdp_event, ipv6_ext_headers) == 71U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_xdp_event.ipv6_ext_headers contract offset mismatch",
+        "line": 581
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_xdp_event, payload) == 72U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_xdp_event.payload contract offset mismatch",
+        "line": 582
+      },
+      {
+        "assertion": "sizeof(struct hc_hw_peer) == 32U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_peer contract size mismatch",
+        "line": 591
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_peer, cookie) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_peer.cookie contract offset mismatch",
+        "line": 592
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_peer, remote) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_peer.remote contract offset mismatch",
+        "line": 593
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_peer, port) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_peer.port contract offset mismatch",
+        "line": 594
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_peer, protocol) == 26U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_peer.protocol contract offset mismatch",
+        "line": 595
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_peer, family) == 27U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_peer.family contract offset mismatch",
+        "line": 596
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_peer, reserved) == 28U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_peer.reserved contract offset mismatch",
+        "line": 597
+      },
+      {
+        "assertion": "sizeof(struct hc_hw_dir) == 32U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_dir contract size mismatch",
+        "line": 605
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_dir, packets) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_dir.packets contract offset mismatch",
+        "line": 606
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_dir, bytes) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_dir.bytes contract offset mismatch",
+        "line": 607
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_dir, sampled_at) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_dir.sampled_at contract offset mismatch",
+        "line": 608
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_dir, reserved) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_dir.reserved contract offset mismatch",
+        "line": 609
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_dir, kind) == 28U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_dir.kind contract offset mismatch",
+        "line": 610
+      },
+      {
+        "assertion": "sizeof(struct hc_hw_flow) == 88U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_flow contract size mismatch",
+        "line": 619
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_flow, tx) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_flow.tx contract offset mismatch",
+        "line": 620
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_flow, rx) == 32U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_flow.rx contract offset mismatch",
+        "line": 621
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_flow, next_send) == 64U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_flow.next_send contract offset mismatch",
+        "line": 622
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_flow, owner_start) == 72U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_flow.owner_start contract offset mismatch",
+        "line": 623
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_flow, revision) == 80U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_flow.revision contract offset mismatch",
+        "line": 624
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_flow, uid) == 84U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_flow.uid contract offset mismatch",
+        "line": 625
+      },
+      {
+        "assertion": "sizeof(struct hc_identity) == 80U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "identity contract size mismatch",
+        "line": 631
+      },
+      {
+        "assertion": "offsetof(struct hc_identity, ino) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "identity.ino contract offset mismatch",
+        "line": 632
+      },
+      {
+        "assertion": "offsetof(struct hc_identity, dev) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "identity.dev contract offset mismatch",
+        "line": 633
+      },
+      {
+        "assertion": "offsetof(struct hc_identity, name) == 12U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "identity.name contract offset mismatch",
+        "line": 634
+      },
+      {
+        "assertion": "sizeof(struct hc_grant) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "grant contract size mismatch",
+        "line": 640
+      },
+      {
+        "assertion": "offsetof(struct hc_grant, ino) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "grant.ino contract offset mismatch",
+        "line": 641
+      },
+      {
+        "assertion": "offsetof(struct hc_grant, dev) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "grant.dev contract offset mismatch",
+        "line": 642
+      },
+      {
+        "assertion": "offsetof(struct hc_grant, rights) == 12U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "grant.rights contract offset mismatch",
+        "line": 643
+      },
+      {
+        "assertion": "sizeof(struct hc_policy) == 1072U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "policy contract size mismatch",
+        "line": 657
+      },
+      {
+        "assertion": "offsetof(struct hc_policy, uid) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "policy.uid contract offset mismatch",
+        "line": 658
+      },
+      {
+        "assertion": "offsetof(struct hc_policy, loader) == 4U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "policy.loader contract offset mismatch",
+        "line": 659
+      },
+      {
+        "assertion": "offsetof(struct hc_policy, core) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "policy.core contract offset mismatch",
+        "line": 660
+      },
+      {
+        "assertion": "offsetof(struct hc_policy, home_len) == 12U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "policy.home_len contract offset mismatch",
+        "line": 661
+      },
+      {
+        "assertion": "offsetof(struct hc_policy, home) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "policy.home contract offset mismatch",
+        "line": 662
+      },
+      {
+        "assertion": "offsetof(struct hc_policy, readers) == 144U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "policy.readers contract offset mismatch",
+        "line": 663
+      },
+      {
+        "assertion": "offsetof(struct hc_policy, grants) == 784U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "policy.grants contract offset mismatch",
+        "line": 664
+      },
+      {
+        "assertion": "offsetof(struct hc_policy, restorer) == 1040U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "policy.restorer contract offset mismatch",
+        "line": 665
+      },
+      {
+        "assertion": "offsetof(struct hc_policy, home_ino) == 1056U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "policy.home_ino contract offset mismatch",
+        "line": 666
+      },
+      {
+        "assertion": "offsetof(struct hc_policy, home_dev) == 1064U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "policy.home_dev contract offset mismatch",
+        "line": 667
+      },
+      {
+        "assertion": "offsetof(struct hc_policy, home_reserved) == 1068U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "policy.home_reserved contract offset mismatch",
+        "line": 668
+      },
+      {
+        "assertion": "sizeof(struct hc_sibling_task_rec) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "sibling_task_rec contract size mismatch",
+        "line": 674
+      },
+      {
+        "assertion": "offsetof(struct hc_sibling_task_rec, start) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "sibling_task_rec.start contract offset mismatch",
+        "line": 675
+      },
+      {
+        "assertion": "offsetof(struct hc_sibling_task_rec, pid) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "sibling_task_rec.pid contract offset mismatch",
+        "line": 676
+      },
+      {
+        "assertion": "offsetof(struct hc_sibling_task_rec, uid) == 12U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "sibling_task_rec.uid contract offset mismatch",
+        "line": 677
+      },
+      {
+        "assertion": "sizeof(struct hc_hw_task_record) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_task_record contract size mismatch",
+        "line": 684
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_task_record, start) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_task_record.start contract offset mismatch",
+        "line": 685
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_task_record, cgroup) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_task_record.cgroup contract offset mismatch",
+        "line": 686
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_task_record, uid) == 16U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_task_record.uid contract offset mismatch",
+        "line": 687
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_task_record, pid) == 20U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_task_record.pid contract offset mismatch",
+        "line": 688
+      },
+      {
+        "assertion": "sizeof(struct hc_hw_neighbor) == 24U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_neighbor contract size mismatch",
+        "line": 694
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_neighbor, ifindex) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_neighbor.ifindex contract offset mismatch",
+        "line": 695
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_neighbor, family) == 4U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_neighbor.family contract offset mismatch",
+        "line": 696
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_neighbor, ip) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_neighbor.ip contract offset mismatch",
+        "line": 697
+      },
+      {
+        "assertion": "sizeof(struct hc_hw_link_addr) == 8U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_link_addr contract size mismatch",
+        "line": 702
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_link_addr, bytes) == 0U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_link_addr.bytes contract offset mismatch",
+        "line": 703
+      },
+      {
+        "assertion": "offsetof(struct hc_hw_link_addr, pad) == 6U",
+        "file": "HearthAV/contracts/generated/abi_check.c",
+        "label": "hw_link_addr.pad contract offset mismatch",
+        "line": 704
+      },
+      {
         "assertion": "sizeof(struct policy)==1072 && __builtin_offsetof(struct policy,grants)==784 && __builtin_offsetof(struct policy,restorer)==1040 && __builtin_offsetof(struct policy,home_ino)==1056",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "label": "file policy ABI",
@@ -1608,13 +4164,14 @@
     "advisory_count": 204,
     "counts": {
       "c_files_gt_2500": 2,
-      "c_total_loc": 23227,
+      "c_total_loc": 23931,
       "largest_sh_loc": 719,
       "py_deep_nest_fns_ge_6": 60,
       "py_high_cog_fns_gt_50": 284,
       "py_high_param_fns_gt_7": 112,
       "py_high_total_cog_modules": 92,
       "py_orphan_modules": 2,
+      "py_untested_modules": 31,
       "rust_long_fns_ge_300": 42,
       "rust_nontest_unwrap_tokens": 249,
       "rust_unsafe_tokens": 165,
@@ -1624,7 +4181,7 @@
       "ahi_drh": 19.17,
       "ahi_undir": 23.25,
       "python_root": {
-        "decoupling_level_drh": 0.9942,
+        "decoupling_level_drh": 0.1001,
         "decoupling_level_undir": 0.1359,
         "dr_space_size": 9,
         "edges": 529,
@@ -1725,7 +4282,7 @@
         "propagation_cost_pct": 12.24
       },
       "rust_workspace": {
-        "decoupling_level_drh": 0.9583,
+        "decoupling_level_drh": 0.8802,
         "decoupling_level_undir": 0.5035,
         "edges": 42,
         "nodes": 24,
@@ -2005,26 +4562,26 @@
         "privileged-kernel": {
           "c_loc": 9950,
           "py_loc": 9884,
-          "rust_loc": 126694,
-          "total_loc": 146528
+          "rust_loc": 127653,
+          "total_loc": 147487
         },
         "service-sandboxed": {
           "c_loc": 4791,
-          "py_loc": 60843,
+          "py_loc": 60886,
           "rust_loc": 0,
-          "total_loc": 65634
+          "total_loc": 65677
         },
         "unprivileged-user": {
           "c_loc": 3201,
-          "py_loc": 76431,
+          "py_loc": 76443,
           "rust_loc": 28622,
-          "total_loc": 108254
+          "total_loc": 108266
         }
       },
       "privileged_kernel_c_loc": 9950,
       "privileged_kernel_py_loc": 9884,
-      "privileged_kernel_rust_loc": 126694,
-      "privileged_kernel_total_loc": 146528
+      "privileged_kernel_rust_loc": 127653,
+      "privileged_kernel_total_loc": 147487
     }
   },
   "audit_flows": {
@@ -2834,7 +5391,7 @@
     "preferences_rel": "src/audit_policy/preferences_store.py"
   },
   "metrics": {
-    "abi_static_asserts": 38,
+    "abi_static_asserts": 464,
     "bpf_hooks": 116,
     "python_docstrings": {
       "mod_doc": 173,
@@ -2845,13 +5402,13 @@
       "pub_fn_total": 2227
     },
     "python_modules": 173,
-    "python_tests": 163,
+    "python_tests": 164,
     "rust_docstrings": {
-      "pub_doc": 1280,
-      "pub_total": 2298,
-      "rs_files": 221,
-      "rs_loc": 155316,
-      "rs_mod_doc": 201
+      "pub_doc": 1310,
+      "pub_total": 2328,
+      "rs_files": 222,
+      "rs_loc": 156275,
+      "rs_mod_doc": 202
     },
     "rust_members": 24,
     "subsystems": 10,
@@ -7314,8 +9871,8 @@
     "hearthshell_atlas": {
       "deep_nest_fns": [
         {
-          "end_line": 707,
-          "line": 585,
+          "end_line": 732,
+          "line": 610,
           "max_nesting": 7,
           "name": "parse_manpage_bytes"
         }
@@ -7327,8 +9884,8 @@
         {
           "cc": 46,
           "cog_c": 150,
-          "end_line": 707,
-          "line": 585,
+          "end_line": 732,
+          "line": 610,
           "loc": 123,
           "max_nesting": 7,
           "name": "parse_manpage_bytes"
@@ -7336,8 +9893,8 @@
         {
           "cc": 52,
           "cog_c": 70,
-          "end_line": 903,
-          "line": 826,
+          "end_line": 928,
+          "line": 851,
           "loc": 78,
           "max_nesting": 2,
           "name": "_infer_linux_family"
@@ -7356,7 +9913,7 @@
         "proc_inspect_vocab"
       ],
       "imports": [],
-      "loc": 948,
+      "loc": 973,
       "long_functions": [],
       "max_cog_c": 150,
       "max_nesting": 7,
@@ -8480,7 +11037,7 @@
         "proc_inspect_rules"
       ],
       "imports": [],
-      "loc": 411,
+      "loc": 423,
       "long_functions": [],
       "max_cog_c": 6,
       "max_nesting": 2,
@@ -9634,8 +12191,8 @@
         {
           "cc": 75,
           "cog_c": 150,
-          "end_line": 802,
-          "line": 289,
+          "end_line": 808,
+          "line": 295,
           "loc": 514,
           "max_nesting": 4,
           "name": "_main"
@@ -9682,11 +12239,11 @@
         "hearthshell_url_policy",
         "hearthshell_words"
       ],
-      "loc": 806,
+      "loc": 812,
       "long_functions": [
         {
-          "end_line": 802,
-          "line": 289,
+          "end_line": 808,
+          "line": 295,
           "loc": 514,
           "name": "_main"
         }
@@ -10329,7 +12886,7 @@
       "high_cog_fns": [],
       "high_param_fns": [
         {
-          "line": 377,
+          "line": 389,
           "name": "compute_proof_binding",
           "params": 9
         }
@@ -10344,7 +12901,7 @@
         "monitor"
       ],
       "imports": [],
-      "loc": 868,
+      "loc": 880,
       "long_functions": [],
       "max_cog_c": 5,
       "max_nesting": 2,
@@ -17217,187 +19774,187 @@
       "references": [
         {
           "kind": "deferred",
-          "line": 248,
+          "line": 254,
           "target": "src/scanning/hearthprobe_explain.py"
         },
         {
           "kind": "deferred",
-          "line": 249,
+          "line": 255,
           "target": "src/hearthshell/hearthshell_actionable.py"
         },
         {
           "kind": "deferred",
-          "line": 250,
+          "line": 256,
           "target": "src/hearthshell/hearthshell_ast.py"
         },
         {
           "kind": "deferred",
-          "line": 251,
+          "line": 257,
           "target": "src/hearthshell/hearthshell_atlas.py"
         },
         {
           "kind": "deferred",
-          "line": 252,
+          "line": 258,
           "target": "src/hearthshell/hearthshell_binary_explain.py"
         },
         {
           "kind": "deferred",
-          "line": 253,
+          "line": 259,
           "target": "src/hearthshell/hearthshell_cert.py"
         },
         {
           "kind": "deferred",
-          "line": 254,
+          "line": 260,
           "target": "src/hearthshell/hearthshell_chain_expand.py"
         },
         {
           "kind": "deferred",
-          "line": 255,
+          "line": 261,
           "target": "src/hearthshell/hearthshell_deobf.py"
         },
         {
           "kind": "deferred",
-          "line": 256,
+          "line": 262,
           "target": "src/hearthshell/hearthshell_deobf_builtins.py"
         },
         {
           "kind": "deferred",
-          "line": 257,
+          "line": 263,
           "target": "src/hearthshell/hearthshell_deobf_cmds.py"
         },
         {
           "kind": "deferred",
-          "line": 258,
+          "line": 264,
           "target": "src/hearthshell/hearthshell_deobf_emulators.py"
         },
         {
           "kind": "deferred",
-          "line": 259,
+          "line": 265,
           "target": "src/hearthshell/hearthshell_deobf_env.py"
         },
         {
           "kind": "deferred",
-          "line": 260,
+          "line": 266,
           "target": "src/hearthshell/hearthshell_deobf_expand.py"
         },
         {
           "kind": "deferred",
-          "line": 261,
+          "line": 267,
           "target": "src/hearthshell/hearthshell_dsl.py"
         },
         {
           "kind": "deferred",
-          "line": 262,
+          "line": 268,
           "target": "src/hearthshell/hearthshell_gate.py"
         },
         {
           "kind": "deferred",
-          "line": 263,
+          "line": 269,
           "target": "src/hearthshell/hearthshell_gate_rules.py"
         },
         {
           "kind": "deferred",
-          "line": 264,
+          "line": 270,
           "target": "src/hearthshell/hearthshell_killchain.py"
         },
         {
           "kind": "deferred",
-          "line": 265,
+          "line": 271,
           "target": "src/hearthshell/hearthshell_lex.py"
         },
         {
           "kind": "deferred",
-          "line": 266,
+          "line": 272,
           "target": "src/hearthshell/hearthshell_nlg.py"
         },
         {
           "kind": "deferred",
-          "line": 267,
+          "line": 273,
           "target": "src/hearthshell/hearthshell_parser.py"
         },
         {
           "kind": "deferred",
-          "line": 268,
+          "line": 274,
           "target": "src/hearthshell/hearthshell_pdg.py"
         },
         {
           "kind": "deferred",
-          "line": 269,
+          "line": 275,
           "target": "src/hearthshell/hearthshell_polyglot_rules.py"
         },
         {
           "kind": "deferred",
-          "line": 270,
+          "line": 276,
           "target": "src/hearthshell/hearthshell_polyglot_rt.py"
         },
         {
           "kind": "deferred",
-          "line": 271,
+          "line": 277,
           "target": "src/hearthshell/hearthshell_powershell.py"
         },
         {
           "kind": "deferred",
-          "line": 272,
+          "line": 278,
           "target": "src/hearthshell/hearthshell_powershell_rules.py"
         },
         {
           "kind": "deferred",
-          "line": 273,
+          "line": 279,
           "target": "src/hearthshell/hearthshell_probe_bridge.py"
         },
         {
           "kind": "deferred",
-          "line": 274,
+          "line": 280,
           "target": "src/hearthshell/hearthshell_probe_extract.py"
         },
         {
           "kind": "deferred",
-          "line": 275,
+          "line": 281,
           "target": "src/hearthshell/hearthshell_provenance.py"
         },
         {
           "kind": "deferred",
-          "line": 276,
+          "line": 282,
           "target": "src/hearthshell/hearthshell_python_ast.py"
         },
         {
           "kind": "deferred",
-          "line": 277,
+          "line": 283,
           "target": "src/hearthshell/hearthshell_rating.py"
         },
         {
           "kind": "deferred",
-          "line": 278,
+          "line": 284,
           "target": "src/hearthshell/hearthshell_translate.py"
         },
         {
           "kind": "deferred",
-          "line": 279,
+          "line": 285,
           "target": "src/hearthshell/hearthshell_translate_commands.py"
         },
         {
           "kind": "deferred",
-          "line": 280,
+          "line": 286,
           "target": "src/hearthshell/hearthshell_translate_net.py"
         },
         {
           "kind": "deferred",
-          "line": 281,
+          "line": 287,
           "target": "src/hearthshell/hearthshell_translate_rules.py"
         },
         {
           "kind": "deferred",
-          "line": 282,
+          "line": 288,
           "target": "src/hearthshell/hearthshell_translate_tools.py"
         },
         {
           "kind": "deferred",
-          "line": 283,
+          "line": 289,
           "target": "src/hearthshell/hearthshell_url_policy.py"
         },
         {
           "kind": "deferred",
-          "line": 284,
+          "line": 290,
           "target": "src/hearthshell/hearthshell_words.py"
         }
       ],
@@ -25881,8 +28438,18 @@
           "kind": "conditional",
           "line": 30,
           "target": "tools/shipments.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 182,
+          "target": "tools/hearth_contracts.py"
         }
       ],
+      "role": "build"
+    },
+    "tools/hearth_contracts.py": {
+      "owner": "build_release_qa",
+      "references": [],
       "role": "build"
     },
     "tools/python_graph.py": {
@@ -26071,8 +28638,15 @@
       "deps": [],
       "files": [
         {
+          "forbid_unsafe": false,
+          "loc": 958,
+          "path": "HearthAV/core/crates/hearth-abi/src/contracts.rs",
+          "unsafe_tokens": 0,
+          "unwrap_tokens": 0
+        },
+        {
           "forbid_unsafe": true,
-          "loc": 451,
+          "loc": 452,
           "path": "HearthAV/core/crates/hearth-abi/src/lib.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -26087,7 +28661,7 @@
       ],
       "forbid_unsafe": true,
       "kind": "crate",
-      "loc": 966,
+      "loc": 1925,
       "long_functions": [],
       "name": "hearth-abi",
       "path": "HearthAV/core/crates/hearth-abi",
@@ -28823,6 +31397,7 @@
       "rust_bins": [],
       "rust_crates": [],
       "subdirs": [
+        "contracts",
         "packaging/installer",
         "tests/qa",
         "tests/vm",

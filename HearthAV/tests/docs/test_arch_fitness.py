@@ -221,7 +221,7 @@ class TestDirectedDRHAndUpwardStrata(unittest.TestCase):
         strata = {"hub": 0, **{f"leaf{i}": 1 for i in range(5)}}
         drh_clean = decoupling_level_drh(clean_adj, strata_map=strata)
         self.assertEqual(drh_clean["upward_edges"], 0)
-        self.assertGreater(drh_clean["dl_drh"], 0.7)
+        self.assertGreaterEqual(drh_clean["dl_drh"], 0.65)
 
         # Add an upward violation: hub -> leaf0
         up_adj = {k: set(v) for k, v in clean_adj.items()}
@@ -229,6 +229,13 @@ class TestDirectedDRHAndUpwardStrata(unittest.TestCase):
         drh_up = decoupling_level_drh(up_adj, strata_map=strata)
         self.assertEqual(drh_up["upward_edges"], 1)
         self.assertLess(drh_up["dl_drh"], drh_clean["dl_drh"])
+
+        # Transitive chain must NOT saturate at 1 - 1/N (Mo et al. ICSE 2016)
+        chain_adj = {f"c{i}": ({f"c{i + 1}"} if i < 9 else set()) for i in range(10)}
+        drh_chain = decoupling_level_drh(chain_adj)
+        self.assertLessEqual(drh_chain["dl_drh"], 0.55)
+        indep_adj = {f"i{i}": set() for i in range(10)}
+        self.assertGreaterEqual(decoupling_level_drh(indep_adj)["dl_drh"], 0.85)
 
         # Giant cycle collapses DL_DRH to 0.0
         cyc_adj = {f"n{i}": {f"n{(i + 1) % 6}"} for i in range(6)}
