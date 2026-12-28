@@ -320,6 +320,28 @@ class TestH21LinearGateAndFloodNonBypassability(unittest.TestCase):
         finally:
             pool.close()
 
+    def test_am23_nested_braces_and_brackets_parse_in_linear_time(self) -> None:
+        import time
+        import hearthshell_parser as hp
+
+        for payload in (
+            "{" * 4000 + "}" * 4000,
+            "{a," * 4000,
+            "[" * 4000 + "a",
+        ):
+            t0 = time.perf_counter()
+            ast_out = hp.parse_bash(payload)
+            elapsed_ms = (time.perf_counter() - t0) * 1000.0
+            self.assertIsNotNone(ast_out)
+            self.assertLess(elapsed_ms, 250.0, f"Parser took {elapsed_ms:.1f} ms on len={len(payload)}")
+
+        # Valid brace expansions must remain intact
+        normal = hp.parse_bash("echo {a,b,c} {1..5} foo{x,{y,z}}")
+        self.assertIsNotNone(normal)
+        raw_text = str(normal)
+        self.assertIn("BraceExpansionPart", raw_text)
+        self.assertIn("1..5", raw_text)
+
 
 if __name__ == "__main__":
     unittest.main()

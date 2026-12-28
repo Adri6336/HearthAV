@@ -29,13 +29,14 @@ from . import (
     stats,
 )
 
+ALL_DOMAINS: tuple[str, ...] = tuple(f"D{i}" for i in range(1, 13))
 AUTOMATED_DOMAINS: tuple[str, ...] = (
     "D2", "D3", "D4", "D7", "D8", "D9", "D10", "D11", "D12",
 )
 
 SUBSYSTEM_DOMAIN_MAP: dict[str, tuple[str, ...]] = {
     "bash_inspector": ("D2", "D10"),
-    "scanning_engines": ("D4", "D9"),
+    "scanning_engines": ("D2", "D4", "D9"),
     "monitoring_response": ("D2", "D3", "D10"),
     "audit_policy_orch": ("D7", "D10"),
     "integrity_substrate": ("D7", "D8", "D10"),
@@ -43,8 +44,8 @@ SUBSYSTEM_DOMAIN_MAP: dict[str, tuple[str, ...]] = {
     "ui_primitives": ("D10",),
     "offline_boot_rescue": ("D8", "D10"),
     "hearth_immune": ("D2", "D8"),
-    "legacy_kernel_confinement": AUTOMATED_DOMAINS,
-    "unified_core_bpf": AUTOMATED_DOMAINS,
+    "legacy_kernel_confinement": ALL_DOMAINS,
+    "unified_core_bpf": ALL_DOMAINS,
     "build_release_qa": ("D11",),
 }
 
@@ -100,7 +101,7 @@ def select_domains_for_diff(files: Sequence[str], repo_root: Path) -> dict[str, 
             "tier": 3,
             "tier_label": "Tier 3 (Critical: Escaping path fail-closed)",
             "subsystems": [],
-            "selected_domains": list(AUTOMATED_DOMAINS),
+            "selected_domains": sorted(ALL_DOMAINS),
             "run_s0_only": False,
             "fast_selective": False,
             "requires_full_s1": True,
@@ -113,9 +114,10 @@ def select_domains_for_diff(files: Sequence[str], repo_root: Path) -> dict[str, 
     route = cirs_router.route_files(raw_files, graph, manifest=manifest, repo_root=root)
     tier = int(route["tier"])
     subs = list(route.get("subsystems", []))
+    has_ui_asset = any("system/ui/" in f.replace("\\", "/") for f in raw_files)
 
     if tier >= 3:
-        selected = list(AUTOMATED_DOMAINS)
+        selected = sorted(ALL_DOMAINS)
         return {
             "tier": tier,
             "tier_label": route.get("tier_label", "Tier 3"),
@@ -155,6 +157,17 @@ def select_domains_for_diff(files: Sequence[str], repo_root: Path) -> dict[str, 
             "fast_selective": True,
             "requires_full_s1": False,
             "reasons": list(route.get("reasons", [])),
+        }
+    if has_ui_asset:
+        return {
+            "tier": max(1, tier),
+            "tier_label": route.get("tier_label", "Tier 1 (UI Asset)"),
+            "subsystems": subs or ["ui_primitives"],
+            "selected_domains": ["D10", "D11"],
+            "run_s0_only": False,
+            "fast_selective": True,
+            "requires_full_s1": False,
+            "reasons": list(route.get("reasons", [])) + ["UI asset change triggers D10 display checks"],
         }
     return {
         "tier": tier,
@@ -317,7 +330,8 @@ def _collect_live_probes(
             if entry["domain_id"] in active_domains:
                 measured[mid] = entry
 
-    if active_domains & {"D7", "D8", "D10", "D11"}:
+    run_safety_ux = bool(active_domains & {"D7", "D8", "D10"})
+    if run_safety_ux:
         sx = probes_safety_ux.run_safety_ux_probes(root)
         probe_pass += int(sx["probe_pass"])
         probe_total += int(sx["probe_total"])
@@ -358,9 +372,10 @@ def run_audit(
         if mid in cat_map:
             measured[mid] = _normalize_static_entry(raw, cat_map[mid])
 
+    run_live = eff_tier in ("S1", "S2") and not bool(routing and routing.get("run_s0_only"))
     probe_pass, probe_total, elder_btfr = (
         _collect_live_probes(root, active_domains, eff_mc, eff_tail, measured)
-        if eff_tier in ("S1", "S2")
+        if run_live
         else (0, 0, None)
     )
     meta_summary = (

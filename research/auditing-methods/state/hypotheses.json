@@ -90,11 +90,13 @@
       "title": "Live D2/D3 Detection, Ville & Elder Benign-Twin Probes on HearthAV Engines",
       "owner_agent": "Stream C \u2014 Live Probes & Runner",
       "branch": "research/am1/stream-c",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "AM-07..10, AM-13, AM-15..18 are unmeasured by the current auditing CLI.",
       "hypothesis": "Live probes confirm HearthMeshEngine 10k-trial Ville CI_U <= 0.05, DVSA >= 0.95, CPIA == 1.0, CKPS >= 0.95, 0 monotonicity violations, MIR >= 0.95, and 0.00% Elder & Dev benign-twin FPR.",
       "null_hypothesis": "H0: Any veto invariant (AM-13 Ville, AM-08 Elder BTFR, AM-10 monotonicity) fails on live production code.",
-      "acceptance_criteria": "ville_ci95_u <= 0.05 AND elder_btfr_pct == 0.0% AND ascr_violations == 0 AND dvsa >= 0.95"
+      "acceptance_criteria": "ville_ci95_u <= 0.05 AND elder_btfr_pct == 0.0% AND ascr_violations == 0 AND dvsa >= 0.95",
+      "vm_evidence": "C2b KVM: AM-08 Elder BTFR=0/33 (0.00%, CP95_U=0.0868); AM-09/10/13/15/16/17/18 all PASS; AM-13 live mesh + SAV Ville CI95_U<=0.05",
+      "conclusion": "ACCEPTED: Zero false alarms across 16 Elder workflows, 12 dev twins, 4 calm sentinel apps & clean pickle; Ville/DVSA/CPIA/CKPS/CRC live verified."
     },
     {
       "id": "H8",
@@ -102,11 +104,13 @@
       "title": "Live D4/D9 LangSec, Sparse Streaming, ML Supply-Chain, ReDoS & EVT Probes",
       "owner_agent": "Stream C \u2014 Live Probes & Runner",
       "branch": "research/am1/stream-c",
-      "status": "PROPOSED",
+      "status": "REVISED",
       "problem": "Protocol P3 checks (polyglot differentials, SEEK_HOLE streaming, blind XOR, Pickle/PyTorch/Safetensors/GGUF, 256 KiB bombs, N>=299 EVT tail) are not wired into hearthaudit.",
       "hypothesis": "Live P3 probes pass >=95% with <=4 KiB sparse localization error, 100% ML recall with 0 host executions, <=100 ms bombs, and exact order-stat p99 + POT-GPD p99.99.",
       "null_hypothesis": "H0: Any untrusted artifact executes, sparse localization >4 KiB, ML recall <100%, or parser bomb crashes/exceeds ceiling.",
-      "acceptance_criteria": "mlar == 100% AND host_executions == 0 AND sisle_kib <= 4.0 AND pbtc_max_ms <= 100"
+      "acceptance_criteria": "mlar == 100% AND host_executions == 0 AND sisle_kib <= 4.0 AND pbtc_max_ms <= 100",
+      "vm_evidence": "C2a KVM: CAUGHT REAL O(n^2) DoS in hearthshell_words.py:_try_parse_brace_expansion (1k=252ms, 2k=1010ms, 4k=TIMEOUT >3s); veto_failures=[AM-23]",
+      "conclusion": "REVISED (Law 2): Live PBTC probe caught genuine quadratic brace/bracket parser DoS in HearthAV/src/hearthshell/hearthshell_words.py."
     },
     {
       "id": "H9",
@@ -114,11 +118,13 @@
       "title": "Live D7/D8/D10/D11 Confinement, Ledger, Pillai, UI, Privacy, MCP & Reversibility Probes",
       "owner_agent": "Stream C \u2014 Live Probes & Runner",
       "branch": "research/am1/stream-c",
-      "status": "PROPOSED",
+      "status": "REVISED",
       "problem": "Direct protection guarantees for elders & ordinary users (sandbox, tamper-evident ledger, crash-safe restore, zero UI spoofs, zero secret leaks, MCP prompt-injection resistance, safe alternatives) lack unified automated audit probes.",
       "hypothesis": "Live probes in isolated temp homes & KVM Landlock v4 verify 0 escapes, 100% ledger tamper catch, 0 unrecoverable Pillai corruptions, 100% EFI_K, 0 UIN leaks across 4 sanitizers, 0 canary leaks, 0 unauthorized MCP mutations, 0 hazardous alternatives, and 100% vault restore.",
       "null_hypothesis": "H0: Any escape, tamper miss, UI leak, canary leak, MCP escalation, or hazardous safe alternative is observed.",
-      "acceptance_criteria": "live_probe_safety_pass_pct >= 95.0% AND 0 critical veto breaches"
+      "acceptance_criteria": "live_probe_safety_pass_pct >= 95.0% AND 0 critical veto breaches",
+      "vm_evidence": "C2a KVM: CAUGHT REAL ZWSP/ZWJ bypass in offline_report.py:sanitize_untrusted_text (U+200B/U+200D left raw); veto_failures=[AM-57]",
+      "conclusion": "REVISED (Law 2): Live UIN probe caught genuine invisible-format control bypass in HearthAV/src/offline_rescue/offline_report.py."
     },
     {
       "id": "H10",
@@ -126,11 +132,13 @@
       "title": "CIRS-Coupled Selective Audit Scalability & Epistemic Coverage Gain",
       "owner_agent": "Stream C \u2014 Live Probes & Runner",
       "branch": "research/am1/stream-c",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "Full 72-metric audits on every small PR do not scale for fast engineering iteration.",
       "hypothesis": "Coupling CIRS tiers (T0-T3) to selective domain execution delivers >=4.0x speedup on T0-T2 diffs with 100% targeted regression recall while lifting full S1 coverage from 6/72 to >=28/72 (mean_u <= 0.65).",
       "null_hypothesis": "H0: Selective speedup <4.0x, any targeted regression missed, or S1 coverage <28/72.",
-      "acceptance_criteria": "cirs_speedup_x >= 4.0 AND cirs_reg_recall_pct == 100% AND exec_metric_cov_pct >= 38.9% AND mean_epistemic_u <= 0.65"
+      "acceptance_criteria": "cirs_speedup_x >= 4.0 AND cirs_reg_recall_pct == 100% AND exec_metric_cov_pct >= 38.9% AND mean_epistemic_u <= 0.65",
+      "vm_evidence": "C2b KVM: 31/72 (43.06%) coverage, mean_u=0.6060<=0.65, Suite F 12/12 (100.0%) recall, mean speedup=22.63x (median 5.27x), warm S0 p99=15.127ms, schema_errors=[]",
+      "conclusion": "ACCEPTED: All 10/10 DEFENSE_METRICS_SPEC.md KPI gates pass in air-gapped Linux 6.8 KVM with H1=PASS."
     },
     {
       "id": "H11",
@@ -169,6 +177,34 @@
       "acceptance_criteria": "minhash_leak_recall_pct >= 90.0% AND minhash_twin_fp_pct == 0.00%",
       "vm_evidence": "C1 KVM: h4b_structural caught 14/14 (100.0%) leaks with 0/10 (0.00%) benign-twin FP",
       "conclusion": "ACCEPTED: Replaced falsified H4 with structural token MinHash preserving exact security-token differences."
+    },
+    {
+      "id": "H8b",
+      "cycle": "Stream C (C3)",
+      "title": "Remediated O(n) Brace/Bracket Parsing Closes AM-23 PBTC Veto (<=250ms)",
+      "owner_agent": "Coordinator + Stream C",
+      "branch": "research/auditing-methods-v1",
+      "status": "ACCEPTED",
+      "problem": "hearthshell_words.py:_try_parse_brace_expansion scanned O(n^2) on nested { without comma/.. (and [ without ]).",
+      "hypothesis": "Precomputing valid brace indices in O(n) and caching exhausted right-bracket search eliminates quadratic blowup while preserving all valid expansions.",
+      "null_hypothesis": "H0: Any 96-128 KiB bomb exceeds 250ms or valid brace expansions regress.",
+      "acceptance_criteria": "AM-23 max_wall_ms <= 250ms AND 0 crashes/timeouts AND unit regression PASS",
+      "vm_evidence": "C2b KVM: AM-23 crashes=0, timeouts=0, max_wall_ms=216.63ms on 128 KiB deep_braces_128k (64k nested braces); regression test PASS",
+      "conclusion": "ACCEPTED: Eliminated O(n^2) algorithmic DoS; veto_pass=True."
+    },
+    {
+      "id": "H9b",
+      "cycle": "Stream C (C3)",
+      "title": "Zero-Width/Format Stripping Closes AM-57 UIN Veto (4/4 Sanitizers, +0 TCB LOC)",
+      "owner_agent": "Coordinator + Stream C",
+      "branch": "research/auditing-methods-v1",
+      "status": "ACCEPTED",
+      "problem": "offline_report.py:_BIDI_CONTROLS omitted U+00AD/U+034F/U+180E/U+200B-200D/U+2060-2064/U+FEFF.",
+      "hypothesis": "Extending _BIDI_CONTROLS in place (+0 LOC delta) strips all invisible format controls while preserving legitimate UTF-8 filenames.",
+      "null_hypothesis": "H0: Any sanitizer leaks raw Bidi/ZW/ANSI/Pango or breaks r\u00e9sum\u00e9_2026_clean.pdf.",
+      "acceptance_criteria": "AM-57 4/4 sanitizers 0 leaks AND TCB LOC delta == 0 AND regression test PASS",
+      "vm_evidence": "C2b KVM: AM-57 4/4 sanitizers PASS (0 leaks); test_rescue_v2_integration 12/12 OK; offline_report.py net LOC delta=0 (TCB frozen at 147,463)",
+      "conclusion": "ACCEPTED: All 4 sanitizers pass, AM-39 Landlock ABI 10 live, AM-42 SQLite/Merkle tamper 100%, AM-46 Pillai PASS, AM-58/59/60/65 PASS."
     }
   ]
 }

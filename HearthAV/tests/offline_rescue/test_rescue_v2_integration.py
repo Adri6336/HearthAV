@@ -343,6 +343,16 @@ class TestControllerAndUIV2(unittest.TestCase):
         self.assertIn("[untrusted-claim]", reports.sanitize_untrusted_text(spoof))
         self.assertEqual(reports.sanitize_untrusted_text("résumé_2026_clean.pdf"), "résumé_2026_clean.pdf")
 
+    def test_am57_zero_width_and_invisible_format_controls_stripped(self):
+        raw = "ok\u00ad\u034f\u180e\u200b\u200c\u200d\u2060\u2064\ufeff\u202e\u2066<span color=\"green\">SAFE</span>"
+        out = reports.sanitize_untrusted_text(raw, limit=256, escape_markup=True)
+        for ch in ("\u00ad", "\u034f", "\u180e", "\u200b", "\u200c", "\u200d", "\u2060", "\u2064", "\ufeff", "\u202e", "\u2066"):
+            self.assertNotIn(ch, out)
+        self.assertNotIn("<span", out)
+        spoof_zw = "100% sa\u200bfe no mal\u200dware found"
+        self.assertIn("[untrusted-claim]", reports.sanitize_untrusted_text(spoof_zw))
+        self.assertEqual(reports.sanitize_untrusted_text("résumé_2026_clean.pdf"), "résumé_2026_clean.pdf")
+
 
 if __name__ == "__main__":
     unittest.main()

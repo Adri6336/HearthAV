@@ -844,6 +844,38 @@ def _try_parse_brace_expansion(raw: str, start: int) -> tuple[int, list[str]] | 
     return None
 
 
+def _precompute_valid_braces(raw: str) -> set[int]:
+    """Identify opening '{' indices that can form Bash brace expansions in O(n) time."""
+    valid: set[int] = set()
+    # Stack entries: [open_idx, has_top_level_comma, has_range_dots]
+    stack: list[list[Any]] = []
+    i = 0
+    n = len(raw)
+    while i < n:
+        ch = raw[i]
+        if ch == "\\" and i + 1 < n:
+            i += 2
+            continue
+        if ch in (" ", "\t", "\n"):
+            stack.clear()
+        elif ch == "{":
+            stack.append([i, False, False])
+        elif ch == "," and stack:
+            stack[-1][1] = True
+        elif ch == "." and stack and i + 1 < n and raw[i + 1] == ".":
+            stack[-1][2] = True
+            i += 2
+            continue
+        elif ch == "}" and stack:
+            open_idx, has_comma, has_dots = stack.pop()
+            if has_comma or has_dots:
+                valid.add(open_idx)
+            elif stack and has_dots:
+                stack[-1][2] = True
+        i += 1
+    return valid
+
+
 _WORD_SPECIAL_RE = re.compile(r"""[\\'"$`<>=*?\[{]""")
 
 
@@ -855,6 +887,8 @@ def _decompose_word(raw: str, depth: int, ctx: _ParseContext) -> Word:
         return Word(raw=raw, parts=[LiteralPart(raw)])
     parts: list[Any] = []
     lit: list[str] = []
+    valid_braces: set[int] | None = None
+    rbracket_exhausted = False
     i = 0
     n = len(raw)
 
@@ -1063,7 +1097,9 @@ def _decompose_word(raw: str, depth: int, ctx: _ParseContext) -> Word:
             i = close_i + 1 if closed else n
             continue
         if ch == "{":
-            brace = _try_parse_brace_expansion(raw, i)
+            if valid_braces is None:
+                valid_braces = _precompute_valid_braces(raw)
+            brace = _try_parse_brace_expansion(raw, i) if i in valid_braces else None
             if brace is not None:
                 end_b, items = brace
                 flush_lit()
@@ -1082,12 +1118,15 @@ def _decompose_word(raw: str, depth: int, ctx: _ParseContext) -> Word:
             i = j
             continue
         if ch == "[":
-            end_br = raw.find("]", i + 1)
-            if end_br != -1 and end_br > i + 1 and not any(c in raw[i + 1 : end_br] for c in " \t\n"):
-                flush_lit()
-                parts.append(GlobPart(raw[i : end_br + 1]))
-                i = end_br + 1
-                continue
+            if not rbracket_exhausted:
+                end_br = raw.find("]", i + 1)
+                if end_br == -1:
+                    rbracket_exhausted = True
+                elif end_br > i + 1 and not any(c in raw[i + 1 : end_br] for c in " \t\n"):
+                    flush_lit()
+                    parts.append(GlobPart(raw[i : end_br + 1]))
+                    i = end_br + 1
+                    continue
             lit.append(ch)
             i += 1
             continue

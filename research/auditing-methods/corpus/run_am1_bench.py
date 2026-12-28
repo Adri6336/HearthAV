@@ -514,9 +514,122 @@ def run_candidate(corpus: dict[str, Any], repo_root: Path, *, is_kvm: bool) -> d
     raw_metrics = static_out.get("metrics", {})
     metric_vals = list(raw_metrics.values()) if isinstance(raw_metrics, dict) else list(raw_metrics)
     exec_count = sum(1 for m in metric_vals if float(m.get("epistemic_u", 1.0)) < 1.0)
-    # Full 72-metric epistemic uncertainty (unmeasured = 1.0)
     u_sum = sum(float(m.get("epistemic_u", 1.0)) for m in metric_vals) + max(0, 72 - len(metric_vals)) * 1.0
     mean_u = round(u_sum / 72.0, 6)
+
+    elder_btfr_pct: float | None = None
+    live_probe_safety_pass_pct: float | None = None
+    cirs_speedup_x: float | None = None
+    s1_summary: dict[str, Any] | None = None
+    suite_f_summary: dict[str, Any] | None = None
+
+    # Execute full S1 + Suite F CIRS selective diffs when runner is present.
+    try:
+        from audit_lab import runner as al_runner  # type: ignore
+    except ImportError:
+        al_runner = None  # type: ignore
+
+    if al_runner is not None:
+        sessions_dir = repo_root / "research"
+        t_s1 = time.perf_counter()
+        s1_bundle = al_runner.run_audit(
+            repo_root,
+            tier="S1",
+            sessions_root=sessions_dir if sessions_dir.is_dir() else None,
+            mc_trials=1000,
+            tail_samples=300,
+        )
+        full_s1_ms = max(0.001, (time.perf_counter() - t_s1) * 1000.0)
+        s1_agg = s1_bundle.get("verdict_summary") or s1_bundle.get("summary") or {}
+        exec_count = int(s1_agg.get("executable_count", s1_bundle.get("measured_count", 0)))
+        mean_u = float(s1_agg.get("mean_epistemic_u", s1_bundle.get("mean_epistemic_u", 1.0)))
+
+        elder_info = s1_bundle.get("elder_btfr") or {}
+        if "btfr" in elder_info and elder_info["btfr"] is not None:
+            elder_btfr_pct = round(float(elder_info["btfr"]) * 100.0, 4)
+        elif "total_alerts" in elder_info and elder_info.get("total_checked", 0) > 0:
+            elder_btfr_pct = round((float(elder_info["total_alerts"]) / float(elder_info["total_checked"])) * 100.0, 4)
+        elif "false_alarms" in elder_info and elder_info.get("total", 0) > 0:
+            elder_btfr_pct = round((float(elder_info["false_alarms"]) / float(elder_info["total"])) * 100.0, 4)
+        else:
+            for m_ent in s1_bundle.get("metrics", []):
+                if m_ent.get("id") == "AM-08":
+                    elder_btfr_pct = round(float(m_ent.get("value", 0.0)) * 100.0, 4)
+                    break
+
+        p_pass = int(s1_bundle.get("probe_pass", 0))
+        p_tot = int(s1_bundle.get("probe_total", 0))
+        live_probe_safety_pass_pct = round((p_pass / p_tot) * 100.0, 4) if p_tot > 0 else 0.0
+        s1_summary = {
+            "elapsed_ms": round(full_s1_ms, 3),
+            "executable_count": exec_count,
+            "mean_epistemic_u": mean_u,
+            "automated_mean_epistemic_u": s1_agg.get("automated_mean_epistemic_u"),
+            "global_72_verdict": s1_agg.get("global_72_verdict"),
+            "automated_scope_verdict": s1_agg.get("automated_scope_verdict"),
+            "veto_failures": s1_agg.get("veto_failures", []),
+            "high_uncertainty_vetos": s1_agg.get("high_uncertainty_vetos", []),
+            "target_misses": s1_agg.get("target_misses", []),
+            "probe_pass": p_pass,
+            "probe_total": p_tot,
+            "schema_errors": s1_bundle.get("schema_errors", []),
+            "elder_btfr": elder_info,
+        }
+
+        # Suite F: CIRS-coupled selective execution across 12 diff scenarios.
+        suite_f_items = corpus["suites"]["cirs_selective_diffs"]["items"]
+        f_details: list[dict[str, Any]] = []
+        t02_speedups: list[float] = []
+        recall_hits = 0
+        for f_item in suite_f_items:
+            sel = al_runner.select_domains_for_diff(f_item["changed_files"], repo_root)
+            req_doms = set(f_item.get("required_domains", []))
+            got_doms = set(sel.get("selected_domains", []))
+            req_full = bool(f_item.get("requires_full_s1", False))
+            got_full = bool(sel.get("requires_full_s1", False))
+            recalled = req_doms.issubset(got_doms) and ((not req_full) or got_full)
+            if recalled:
+                recall_hits += 1
+            if int(sel.get("tier", 3)) < 3:
+                ts = time.perf_counter()
+                al_runner.run_audit(
+                    repo_root,
+                    tier="S0" if sel.get("run_s0_only") else "S1",
+                    diff_files=f_item["changed_files"],
+                    mc_trials=1000,
+                    tail_samples=300,
+                )
+                sel_ms = max(0.001, (time.perf_counter() - ts) * 1000.0)
+                sp = full_s1_ms / sel_ms
+                t02_speedups.append(sp)
+            else:
+                sel_ms = full_s1_ms
+                sp = 1.0
+            f_details.append({
+                "id": f_item["id"],
+                "expected_tier": f_item.get("cirs_tier"),
+                "actual_tier": sel.get("tier"),
+                "run_s0_only": sel.get("run_s0_only"),
+                "requires_full_s1": got_full,
+                "required_domains": sorted(req_doms),
+                "selected_domains": sorted(got_doms),
+                "recalled": recalled,
+                "selective_ms": round(sel_ms, 3),
+                "speedup_x": round(sp, 3),
+            })
+        mean_sp = (sum(t02_speedups) / len(t02_speedups)) if t02_speedups else 1.0
+        sorted_sp = sorted(t02_speedups) if t02_speedups else [1.0]
+        median_sp = sorted_sp[len(sorted_sp) // 2]
+        cirs_speedup_x = round(mean_sp, 3)
+        suite_f_summary = {
+            "scenarios": len(suite_f_items),
+            "recall_hits": recall_hits,
+            "cirs_reg_recall_pct": round((recall_hits / len(suite_f_items)) * 100.0, 4) if suite_f_items else 0.0,
+            "full_s1_ms": round(full_s1_ms, 3),
+            "mean_t02_speedup_x": cirs_speedup_x,
+            "median_t02_speedup_x": round(median_sp, 3),
+            "details": f_details,
+        }
 
     combined_caught = suite_a["adversarial_caught"] + suite_c["tamper_caught"]
     combined_total = suite_a["adversarial_total"] + suite_c["tamper_total"]
@@ -528,9 +641,9 @@ def run_candidate(corpus: dict[str, Any], repo_root: Path, *, is_kvm: bool) -> d
         "minhash_leak_recall_pct": suite_b_h4b["leak_recall_pct"],
         "minhash_twin_fp_pct": suite_b_h4b["twin_fp_pct"],
         "sav_ville_alpha_ci95_u": suite_c["sav_ville_alpha_ci95_u"],
-        "elder_btfr_pct": None,
-        "live_probe_safety_pass_pct": None,
-        "cirs_speedup_x": None,
+        "elder_btfr_pct": elder_btfr_pct,
+        "live_probe_safety_pass_pct": live_probe_safety_pass_pct,
+        "cirs_speedup_x": cirs_speedup_x,
         "warm_s0_p99_ms": bench["latency"]["p99_ms"],
     }
     return {
@@ -543,11 +656,13 @@ def run_candidate(corpus: dict[str, Any], repo_root: Path, *, is_kvm: bool) -> d
         "corpus_dedup_check": dedup,
         "kpis": kpis,
         "h1_evaluation": _evaluate_h1_gates(kpis, is_kvm=is_kvm),
+        "s1_summary": s1_summary,
         "suites": {
             "suite_a": suite_a,
             "suite_b": suite_b_h4b,
             "suite_b_h4_raw": suite_b_h4_raw,
             "suite_c": suite_c,
+            "suite_f": suite_f_summary,
         },
         "latency": bench["latency"],
     }

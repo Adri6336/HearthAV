@@ -9,3 +9,9 @@
 {"ts": "2026-12-28 13:59:00 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 2B \u00b7 Stream C Live Probes & CIRS Selective Runner (H7-H10)"}
 {"ts": "2026-12-28 13:59:00 UTC", "kind": "MERGE", "actor": "Coordinator", "message": "Merged research/am1/stream-a (stats.py, schema.py, catalog.json, ledger.py)"}
 {"ts": "2026-12-28 13:59:00 UTC", "kind": "BENCHMARK_VM", "actor": "Coordinator", "message": "C1_STREAM_AB KVM: AC=19/19 (100%), H4 raw=1/14 (REJECTED), H4b=14/14 (0% FP), Ledger=10/10, Ville 10k CI95_U<=0.0049, S0 p99=15.759ms"}
+{"ts": "2026-12-28 14:15:48 UTC", "kind": "BENCHMARK_VM", "actor": "Coordinator", "message": "Recorded benchmark cycle C2a_PRE_FIX"}
+{"ts": "2026-12-28 14:15:48 UTC", "kind": "BENCHMARK_VM", "actor": "Coordinator", "message": "Recorded benchmark cycle C2b_POST_FIX"}
+{"ts": "2026-12-28 14:15:48 UTC", "kind": "STATUS", "actor": "Coordinator", "message": "Status -> RUNNING"}
+{"ts": "2026-12-28 14:15:48 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 2C \u00b7 Stream D CLI, check-source.py, ADR-0004, Tests & Docs (H12)"}
+{"ts": "2026-12-28 14:15:48 UTC", "kind": "BUG_CAUGHT", "actor": "Stream C", "message": "C2a KVM caught 2 real production bugs: AM-23 O(n^2) brace DoS (hearthshell_words.py) & AM-57 ZWSP/ZWJ leak (offline_report.py)"}
+{"ts": "2026-12-28 14:15:48 UTC", "kind": "FIX", "actor": "Coordinator", "message": "Fixed AM-23 (O(n) brace/bracket) & AM-57 (+0 TCB LOC); C2b KVM H1=PASS (10/10 KPIs, 31/72=43.06%, u=0.606, BTFR=0%, CIRS=22.63x 12/12)"}
