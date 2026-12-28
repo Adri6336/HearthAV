@@ -234,6 +234,41 @@ class TestHearthProcVocabAndEngine(unittest.TestCase):
         # RC-20: mapped_libs covers /.local/tmp/
         f20 = pir.detect_identity_anomalies(comm="app", exe_path="/usr/bin/ls", mapped_libs=["/home/u/.local/tmp/r2.so"])
         self.assertTrue(any(f.code == "inject.untrusted_so_mapped" for f in f20))
+
+    def test_unreadable_system_daemon_exe_not_flagged_as_masquerade_and_hearthd_sock_path(self) -> None:
+        for comm in ("avahi-daemon", "cron", "systemd-journal", "systemd-resolve", "polkitd"):
+            findings = pir.detect_identity_anomalies(comm=comm, exe_path="", kthread_flag=0)
+            self.assertFalse(
+                any(f.code == "masquerade.daemon_untrusted_exe_path" for f in findings),
+                f"unreadable exe_path for {comm} must not trigger masquerade FP: {findings}",
+            )
+        self.assertEqual(pi._HEARTHD_SOCK, Path("/run/hearthd/control"))
+
+    def test_packaged_firefox_own_profile_and_mozsandbox_exempt_but_ssh_and_untrusted_still_flagged(self) -> None:
+        # Packaged Firefox reading its own key4.db/logins.json + using libmozsandbox.so is benign.
+        ok_main = pir.detect_identity_anomalies(
+            comm="firefox-bin", exe_path="/usr/lib/firefox/firefox-bin", package="firefox",
+            open_buckets={"Sensitive": ["/home/u/.mozilla/firefox/abc/key4.db"]},
+            net_outbound=["140.82.114.25:443"],
+        )
+        self.assertFalse(any(f.code == "chain.sensitive_read_with_egress" for f in ok_main))
+        ok_child = pir.detect_identity_anomalies(
+            comm="Isolated Web Co", exe_path="/usr/lib/firefox/firefox-bin", package="firefox",
+            env_hooks={"LD_LIBRARY_PATH": "/usr/lib/firefox", "LD_PRELOAD": "libmozsandbox.so"},
+        )
+        self.assertFalse(any(f.code == "inject.untrusted_ld_preload" for f in ok_child))
+        # Packaged Firefox touching ~/.ssh/id_rsa or using untrusted LD_LIBRARY_PATH must STILL alert!
+        bad_ssh = pir.detect_identity_anomalies(
+            comm="firefox-bin", exe_path="/usr/lib/firefox/firefox-bin", package="firefox",
+            open_buckets={"Sensitive": ["/home/u/.ssh/id_rsa"]},
+            net_outbound=["198.51.100.1:443"],
+        )
+        self.assertTrue(any(f.code == "chain.sensitive_read_with_egress" for f in bad_ssh))
+        bad_ld = pir.detect_identity_anomalies(
+            comm="Isolated Web Co", exe_path="/usr/lib/firefox/firefox-bin", package="firefox",
+            env_hooks={"LD_LIBRARY_PATH": "/tmp/evil", "LD_PRELOAD": "libmozsandbox.so"},
+        )
+        self.assertTrue(any(f.code == "inject.untrusted_ld_preload" for f in bad_ld))
         # RC-21: -psecretR2_33 redacted
         self.assertNotIn("secretR2_33", " ".join(pir.redact_cmdline(["mysql", "-psecretR2_33"])))
 

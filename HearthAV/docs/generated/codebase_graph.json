@@ -7198,7 +7198,7 @@
         "proc_inspect_rules",
         "proc_inspect_vocab"
       ],
-      "loc": 799,
+      "loc": 803,
       "long_functions": [],
       "name": "proc_inspect",
       "path": "HearthAV/src/monitoring/proc_inspect.py",
@@ -7206,7 +7206,7 @@
       "public_functions": 4,
       "rel": "src/monitoring/proc_inspect.py",
       "runtime_paths": [
-        "/run/hearthd/control.sock"
+        "/run/hearthd/control"
       ],
       "so_targets": [],
       "summary": "HearthProc v1: On-request, battery-optimized two-pass live process inspector.",
@@ -7229,7 +7229,7 @@
         "hearthshell_actionable",
         "hearthshell_lex"
       ],
-      "loc": 985,
+      "loc": 1020,
       "long_functions": [],
       "name": "proc_inspect_rules",
       "path": "HearthAV/src/monitoring/proc_inspect_rules.py",
@@ -7239,7 +7239,9 @@
       "runtime_paths": [
         "/run/shm/"
       ],
-      "so_targets": [],
+      "so_targets": [
+        "libmozsandbox.so"
+      ],
       "summary": "Pure Layer-1 rules, NLG, sanitizer, redactor & risk calibration for HearthProc v1.",
       "tests": [
         "tests/desktop_ui/test_desktop_processes.py",

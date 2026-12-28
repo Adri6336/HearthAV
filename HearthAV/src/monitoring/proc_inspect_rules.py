@@ -93,6 +93,20 @@ SENSITIVE_CLIENT_EXEMPT: frozenset[str] = frozenset({
     "hearthd", "hearthav", "curl-ca-bundle",
 })
 
+BROWSER_PROFILE_EXEMPT: frozenset[str] = frozenset({
+    "firefox", "firefox-bin", "firefox-esr", "librewolf", "librewolf-bin",
+    "waterfox", "waterfox-bin", "thunderbird", "thunderbird-bin",
+    "chrome", "chromium", "chromium-browser", "brave", "vivaldi-bin",
+    "msedge", "opera", "epiphany",
+})
+_BROWSER_OWN_SENSITIVE_MARKERS: tuple[str, ...] = (
+    "/.mozilla/firefox/", "/.config/google-chrome/", "key4.db", "logins.json",
+)
+_MOZILLA_SANDBOX_BINARIES: frozenset[str] = frozenset({
+    "firefox", "firefox-bin", "firefox-esr", "librewolf", "librewolf-bin",
+    "waterfox", "waterfox-bin", "thunderbird", "thunderbird-bin",
+})
+
 SENSITIVE_ENV_HOOK_KEYS: frozenset[str] = frozenset({
     "LD_PRELOAD", "LD_AUDIT", "LD_LIBRARY_PATH", "GCONV_PATH",
     "PYTHONSTARTUP", "PYTHONPATH", "NODE_OPTIONS", "RUBYOPT", "PERL5OPT",
@@ -657,8 +671,10 @@ def detect_identity_anomalies(
             "T1070.004", sanitize_single_line(exe_path, max_len=120),
         ))
 
-    # 5. System daemon name masquerading (catches untrusted, /opt unowned, case-variant & NUL-trunc, RC-01/RC-17/RC-18)
-    spoof_daemon = _matches_daemon_name(stripped_comm, exe_path)
+    # 5. System daemon name masquerading (catches untrusted, /opt unowned, case-variant & NUL-trunc, RC-01/RC-17/RC-18).
+    # Require a readable exe_path; unprivileged procfs inspection gets EACCES (exe_path == "")
+    # on legitimate root/system daemons and must not flag them as spoofed identities.
+    spoof_daemon = _matches_daemon_name(stripped_comm, exe_path) if exe_path else None
     name_mismatch = bool(spoof_daemon and exe_base and exe_base.lower() != spoof_daemon.lower() and exe_base[:15].lower() != spoof_daemon[:15].lower())
     daemon_path_ok = _is_trusted_path(exe_path) and (norm_exe.startswith(_SYSTEM_DAEMON_DIRS) or bool(package))
     if spoof_daemon and kthread_flag == 0 and (name_mismatch or not daemon_path_ok or _is_untrusted_path(exe_path)):
@@ -677,8 +693,16 @@ def detect_identity_anomalies(
         ))
 
     # 6. Environment loader hooks (multi-lib ':', whitespace, '..' traversal, LD_LIBRARY_PATH, GCONV_PATH, RC-02/RC-07)
+    is_trusted_mozilla_sandbox = (
+        exe_base in _MOZILLA_SANDBOX_BINARIES
+        and _is_trusted_path(exe_path)
+        and bool(package)
+        and not _has_untrusted_ld_entry(env_hooks.get("LD_LIBRARY_PATH", ""))
+    )
     for hk, val in env_hooks.items():
         if hk == "LD_PRELOAD" and val and _has_untrusted_ld_entry(val):
+            if is_trusted_mozilla_sandbox and val.strip() == "libmozsandbox.so":
+                continue
             findings.append(ThreatFinding(
                 "inject.untrusted_ld_preload", "CRITICAL",
                 "Forced extra code library loaded",
@@ -802,6 +826,17 @@ def detect_identity_anomalies(
         and _is_trusted_path(exe_path)
         and bool(package)
     )
+    if (
+        sens_files
+        and not is_exempt_sens
+        and exe_base in BROWSER_PROFILE_EXEMPT
+        and _is_trusted_path(exe_path)
+        and bool(package)
+    ):
+        sens_files = [
+            p for p in sens_files
+            if not any(m in p for m in _BROWSER_OWN_SENSITIVE_MARKERS)
+        ]
     if sens_files and net_outbound and not is_exempt_sens:
         findings.append(ThreatFinding(
             "chain.sensitive_read_with_egress", "CRITICAL",

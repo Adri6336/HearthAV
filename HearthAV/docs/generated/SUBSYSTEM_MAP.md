@@ -193,8 +193,8 @@ flowchart LR
 | [`monitor.py`](../../src/monitoring/monitor.py) | 1990 | 0 | 17 | `subproc` | 33 | Unprivileged session monitor. Live file events take priority over scheduled scans. |
 | [`mountpolicy.py`](../../src/monitoring/mountpolicy.py) | 129 | 3 | 1 | — | 1 | Verify an optional, administrator-provisioned mount. Never mount or remount. |
 | [`preservation.py`](../../src/monitoring/preservation.py) | 400 | 4 | 2 | — | 6 | Create, verify or recover a detached Documents snapshot into a fresh review directory. |
-| [`proc_inspect.py`](../../src/monitoring/proc_inspect.py) | 799 | 1 | 5 | — | 2 | HearthProc v1: On-request, battery-optimized two-pass live process inspector. |
-| [`proc_inspect_rules.py`](../../src/monitoring/proc_inspect_rules.py) | 985 | 3 | 2 | — | 3 | Pure Layer-1 rules, NLG, sanitizer, redactor & risk calibration for HearthProc v1. |
+| [`proc_inspect.py`](../../src/monitoring/proc_inspect.py) | 803 | 1 | 5 | — | 2 | HearthProc v1: On-request, battery-optimized two-pass live process inspector. |
+| [`proc_inspect_rules.py`](../../src/monitoring/proc_inspect_rules.py) | 1020 | 3 | 2 | — | 3 | Pure Layer-1 rules, NLG, sanitizer, redactor & risk calibration for HearthProc v1. |
 | [`proc_inspect_vocab.py`](../../src/monitoring/proc_inspect_vocab.py) | 656 | 1 | 3 | — | 2 | Stratified 5-tier offline process vocabulary & mtime-cached local OS oracle. |
 | [`response.py`](../../src/monitoring/response.py) | 873 | 1 | 10 | `subproc` | 11 | Optional same-account containment for a freshly confirmed download. |
 | [`resume.py`](../../src/monitoring/resume.py) | 44 | 1 | 0 | — | 1 | Fail-safe for a bounded pause. Receives only inherited pidfds and a private pipe. |

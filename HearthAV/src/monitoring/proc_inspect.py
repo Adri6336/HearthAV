@@ -51,7 +51,7 @@ MAX_CMDLINE_BYTES = 65536
 MAX_ENV_BYTES = 65536
 MAX_MAPS_LINES = 512
 MAX_HASH_BYTES = 16 * 1024 * 1024
-_HEARTHD_SOCK = Path("/run/hearthd/control.sock")
+_HEARTHD_SOCK = Path("/run/hearthd/control")
 _SENSITIVE_PATH_MARKERS = (
     "/.ssh/", "/.gnupg/", "/.aws/", "/.kube/", "/etc/shadow", "/etc/gshadow",
     "key4.db", "logins.json", "/.config/google-chrome/", "/.mozilla/firefox/",
@@ -263,11 +263,15 @@ def _read_ptrace_scope_limited() -> bool:
 
 
 def _probe_hearthd_present() -> bool:
-    try:
-        st = os.lstat(str(_HEARTHD_SOCK))
-        return stat.S_ISSOCK(st.st_mode)
-    except OSError:
-        return False
+    uid_dir = _HEARTHD_SOCK.parent / f"uid-{os.getuid()}"
+    for cand in (_HEARTHD_SOCK, uid_dir / "alerts-v3", uid_dir / "alerts-v2", uid_dir / "alerts"):
+        try:
+            st = os.lstat(str(cand))
+            if stat.S_ISSOCK(st.st_mode):
+                return True
+        except OSError:
+            continue
+    return False
 
 
 def _pin_pidfd(pid: int) -> int | None:
