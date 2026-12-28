@@ -1,0 +1,444 @@
+{
+  "schema_version": 1,
+  "domain": "native_ffi",
+  "abi": "LP64-x86_64",
+  "description": "Single-source contract for all 13 active C11/Python FFI _Static_assert structs plus HearthAtlas ctypes view structs.",
+  "static_assert_sources": [
+    {"id": "hs_atlas.h:139", "file": "HearthAV/native/hearthshell/hs_atlas.h", "line": 139, "structs": ["hs_atlas_header"]},
+    {"id": "hs_atlas.h:140", "file": "HearthAV/native/hearthshell/hs_atlas.h", "line": 140, "structs": ["hs_atlas_cmd_rec"]},
+    {"id": "hs_atlas.h:141", "file": "HearthAV/native/hearthshell/hs_atlas.h", "line": 141, "structs": ["hs_atlas_flag_rec"]},
+    {"id": "hs_atlas.h:142", "file": "HearthAV/native/hearthshell/hs_atlas.h", "line": 142, "structs": ["hs_atlas_cap_rec"]},
+    {"id": "hs_confinement.h:135", "file": "HearthAV/native/hearthshell/hs_confinement.h", "line": 135, "structs": ["hs_landlock_ruleset_attr"]},
+    {"id": "hs_confinement.h:136", "file": "HearthAV/native/hearthshell/hs_confinement.h", "line": 136, "structs": ["hs_landlock_path_beneath_attr"]},
+    {"id": "hs_confinement.h:137", "file": "HearthAV/native/hearthshell/hs_confinement.h", "line": 137, "structs": ["hs_confinement_status"]},
+    {"id": "hs_lex_core.h:165", "file": "HearthAV/native/hearthshell/hs_lex_core.h", "line": 165, "structs": ["hs_finding_t"]},
+    {"id": "hs_lex_core.h:166", "file": "HearthAV/native/hearthshell/hs_lex_core.h", "line": 166, "structs": ["hs_scan_result_t"]},
+    {"id": "hs_lex_core.h:167", "file": "HearthAV/native/hearthshell/hs_lex_core.h", "line": 167, "structs": ["hs_bench_result_t"]},
+    {"id": "hi_core.h:73", "file": "HearthAV/native/immune/hi_core.h", "line": 73, "structs": ["hi_file_id_t"]},
+    {"id": "hi_core.h:74", "file": "HearthAV/native/immune/hi_core.h", "line": 74, "structs": ["hi_copy_result_t"]},
+    {"id": "hi_core.h:75", "file": "HearthAV/native/immune/hi_core.h", "line": 75, "structs": ["hi_kill_result_t"]}
+  ],
+  "structs": [
+    {
+      "name": "hs_atlas_header",
+      "c_type": "struct hs_atlas_header",
+      "header": "HearthAV/native/hearthshell/hs_atlas.h",
+      "has_c_static_assert": true,
+      "expected_size": 64,
+      "packed": false,
+      "py_struct_binding": {
+        "module": "HearthAV/src/hearthshell/hearthshell_atlas.py",
+        "format_const": "_HEADER_FMT",
+        "required_guard": true
+      },
+      "fields": [
+        {"name": "magic", "type": "u8", "count": 4},
+        {"name": "version", "type": "u16"},
+        {"name": "header_size", "type": "u16"},
+        {"name": "total_bytes", "type": "u32"},
+        {"name": "cmd_count", "type": "u32"},
+        {"name": "flag_count", "type": "u32"},
+        {"name": "cap_count", "type": "u32"},
+        {"name": "str_pool_bytes", "type": "u32"},
+        {"name": "cmd_hash_buckets", "type": "u32"},
+        {"name": "cap_hash_buckets", "type": "u32"},
+        {"name": "cmd_table_off", "type": "u32"},
+        {"name": "flag_table_off", "type": "u32"},
+        {"name": "cap_table_off", "type": "u32"},
+        {"name": "cmd_hash_off", "type": "u32"},
+        {"name": "cap_hash_off", "type": "u32"},
+        {"name": "str_pool_off", "type": "u32"},
+        {"name": "checksum_crc32", "type": "u32"}
+      ]
+    },
+    {
+      "name": "hs_atlas_cmd_rec",
+      "c_type": "struct hs_atlas_cmd_rec",
+      "header": "HearthAV/native/hearthshell/hs_atlas.h",
+      "has_c_static_assert": true,
+      "expected_size": 32,
+      "packed": false,
+      "py_struct_binding": {
+        "module": "HearthAV/src/hearthshell/hearthshell_atlas.py",
+        "format_const": "_CMD_FMT",
+        "required_guard": true
+      },
+      "fields": [
+        {"name": "name_off", "type": "u32"},
+        {"name": "summary_off", "type": "u32"},
+        {"name": "category_off", "type": "u32"},
+        {"name": "verb_off", "type": "u32"},
+        {"name": "role_mask", "type": "u32"},
+        {"name": "flag_start", "type": "u32"},
+        {"name": "flag_count", "type": "u16"},
+        {"name": "base_impact", "type": "u8"},
+        {"name": "dsl_kind", "type": "u8"},
+        {"name": "reserved", "type": "u32"}
+      ]
+    },
+    {
+      "name": "hs_atlas_flag_rec",
+      "c_type": "struct hs_atlas_flag_rec",
+      "header": "HearthAV/native/hearthshell/hs_atlas.h",
+      "has_c_static_assert": true,
+      "expected_size": 24,
+      "packed": false,
+      "py_struct_binding": {
+        "module": "HearthAV/src/hearthshell/hearthshell_atlas.py",
+        "format_const": "_FLAG_FMT",
+        "required_guard": true
+      },
+      "fields": [
+        {"name": "token_off", "type": "u32"},
+        {"name": "desc_off", "type": "u32"},
+        {"name": "role_mask", "type": "u32"},
+        {"name": "impact_delta", "type": "u8"},
+        {"name": "arity", "type": "u8"},
+        {"name": "reserved1", "type": "u16"},
+        {"name": "value_slot_off", "type": "u32"},
+        {"name": "reserved2", "type": "u32"}
+      ]
+    },
+    {
+      "name": "hs_atlas_cap_rec",
+      "c_type": "struct hs_atlas_cap_rec",
+      "header": "HearthAV/native/hearthshell/hs_atlas.h",
+      "has_c_static_assert": true,
+      "expected_size": 24,
+      "packed": false,
+      "py_struct_binding": {
+        "module": "HearthAV/src/hearthshell/hearthshell_atlas.py",
+        "format_const": "_CAP_FMT",
+        "required_guard": true
+      },
+      "fields": [
+        {"name": "symbol_off", "type": "u32"},
+        {"name": "domain_off", "type": "u32"},
+        {"name": "desc_off", "type": "u32"},
+        {"name": "mitre_off", "type": "u32"},
+        {"name": "risk_level", "type": "u8"},
+        {"name": "kind", "type": "u8"},
+        {"name": "reserved", "type": "u16"},
+        {"name": "flags", "type": "u32"}
+      ]
+    },
+    {
+      "name": "hs_atlas_t",
+      "c_type": "hs_atlas_t",
+      "header": "HearthAV/native/hearthshell/hs_atlas.h",
+      "has_c_static_assert": false,
+      "expected_size": 96,
+      "packed": false,
+      "py_binding": {
+        "module": "HearthAV/src/hearthshell/hearthshell_atlas.py",
+        "class": "_HsAtlasStruct",
+        "required_guard": true
+      },
+      "fields": [
+        {"name": "base", "type": "ptr"},
+        {"name": "mapped_len", "type": "usize"},
+        {"name": "cmd_count", "type": "u32"},
+        {"name": "flag_count", "type": "u32"},
+        {"name": "cap_count", "type": "u32"},
+        {"name": "str_pool_bytes", "type": "u32"},
+        {"name": "cmd_hash_buckets", "type": "u32"},
+        {"name": "cap_hash_buckets", "type": "u32"},
+        {"name": "cmds", "type": "ptr"},
+        {"name": "flags", "type": "ptr"},
+        {"name": "caps", "type": "ptr"},
+        {"name": "cmd_hash", "type": "ptr"},
+        {"name": "cap_hash", "type": "ptr"},
+        {"name": "str_pool", "type": "ptr"},
+        {"name": "owns_mmap", "type": "i32"}
+      ]
+    },
+    {
+      "name": "hs_atlas_cmd_view_t",
+      "c_type": "hs_atlas_cmd_view_t",
+      "header": "HearthAV/native/hearthshell/hs_atlas.h",
+      "has_c_static_assert": false,
+      "expected_size": 48,
+      "packed": false,
+      "py_binding": {
+        "module": "HearthAV/src/hearthshell/hearthshell_atlas.py",
+        "class": "_HsAtlasCmdView",
+        "required_guard": true
+      },
+      "fields": [
+        {"name": "name", "type": "ptr"},
+        {"name": "summary", "type": "ptr"},
+        {"name": "category", "type": "ptr"},
+        {"name": "verb", "type": "ptr"},
+        {"name": "role_mask", "type": "u32"},
+        {"name": "flag_start", "type": "u32"},
+        {"name": "flag_count", "type": "u16"},
+        {"name": "base_impact", "type": "u8"},
+        {"name": "dsl_kind", "type": "u8"}
+      ]
+    },
+    {
+      "name": "hs_atlas_flag_view_t",
+      "c_type": "hs_atlas_flag_view_t",
+      "header": "HearthAV/native/hearthshell/hs_atlas.h",
+      "has_c_static_assert": false,
+      "expected_size": 32,
+      "packed": false,
+      "py_binding": {
+        "module": "HearthAV/src/hearthshell/hearthshell_atlas.py",
+        "class": "_HsAtlasFlagView",
+        "required_guard": true
+      },
+      "fields": [
+        {"name": "token", "type": "ptr"},
+        {"name": "desc", "type": "ptr"},
+        {"name": "value_slot", "type": "ptr"},
+        {"name": "role_mask", "type": "u32"},
+        {"name": "impact_delta", "type": "u8"},
+        {"name": "arity", "type": "u8"},
+        {"name": "reserved", "type": "u16"}
+      ]
+    },
+    {
+      "name": "hs_atlas_cap_view_t",
+      "c_type": "hs_atlas_cap_view_t",
+      "header": "HearthAV/native/hearthshell/hs_atlas.h",
+      "has_c_static_assert": false,
+      "expected_size": 40,
+      "packed": false,
+      "py_binding": {
+        "module": "HearthAV/src/hearthshell/hearthshell_atlas.py",
+        "class": "_HsAtlasCapView",
+        "required_guard": true
+      },
+      "fields": [
+        {"name": "symbol", "type": "ptr"},
+        {"name": "domain", "type": "ptr"},
+        {"name": "desc", "type": "ptr"},
+        {"name": "mitre", "type": "ptr"},
+        {"name": "risk_level", "type": "u8"},
+        {"name": "kind", "type": "u8"},
+        {"name": "reserved", "type": "u16"},
+        {"name": "flags", "type": "u32"}
+      ]
+    },
+    {
+      "name": "hs_landlock_ruleset_attr",
+      "c_type": "struct hs_landlock_ruleset_attr",
+      "header": "HearthAV/native/hearthshell/hs_confinement.h",
+      "has_c_static_assert": true,
+      "expected_size": 48,
+      "packed": false,
+      "fields": [
+        {"name": "handled_access_fs", "type": "u64"},
+        {"name": "handled_access_net", "type": "u64"},
+        {"name": "scoped", "type": "u64"},
+        {"name": "quiet_access_fs", "type": "u64"},
+        {"name": "quiet_access_net", "type": "u64"},
+        {"name": "quiet_scoped", "type": "u64"}
+      ]
+    },
+    {
+      "name": "hs_landlock_path_beneath_attr",
+      "c_type": "struct hs_landlock_path_beneath_attr",
+      "header": "HearthAV/native/hearthshell/hs_confinement.h",
+      "has_c_static_assert": true,
+      "expected_size": 12,
+      "packed": true,
+      "fields": [
+        {"name": "allowed_access", "type": "u64"},
+        {"name": "parent_fd", "type": "i32"}
+      ]
+    },
+    {
+      "name": "hs_confinement_status",
+      "c_type": "struct hs_confinement_status",
+      "header": "HearthAV/native/hearthshell/hs_confinement.h",
+      "has_c_static_assert": true,
+      "expected_size": 56,
+      "packed": false,
+      "py_binding": {
+        "module": "HearthAV/src/hearthshell/hearthshell_sandbox_worker.py",
+        "class": "HsConfinementStatus",
+        "required_guard": false,
+        "note": "Read-only layout check: hearthshell_sandbox_worker.py is outside Stream C strict file ownership."
+      },
+      "fields": [
+        {"name": "landlock_abi", "type": "i32"},
+        {"name": "landlock_active", "type": "i32"},
+        {"name": "seccomp_active", "type": "i32"},
+        {"name": "mdwe_active", "type": "i32"},
+        {"name": "no_new_privs", "type": "i32"},
+        {"name": "stdout_devnull", "type": "i32"},
+        {"name": "bpf_insn_count", "type": "u32"},
+        {"name": "err_code", "type": "i32"},
+        {"name": "handled_access_fs", "type": "u64"},
+        {"name": "handled_access_net", "type": "u64"},
+        {"name": "handled_scoped", "type": "u64"}
+      ]
+    },
+    {
+      "name": "hs_finding_t",
+      "c_type": "hs_finding_t",
+      "header": "HearthAV/native/hearthshell/hs_lex_core.h",
+      "has_c_static_assert": true,
+      "expected_size": 24,
+      "packed": false,
+      "py_binding": {
+        "module": "HearthAV/src/hearthshell/hearthshell_lex.py",
+        "class": "HsFinding",
+        "required_guard": true
+      },
+      "fields": [
+        {"name": "kind", "type": "u32"},
+        {"name": "severity", "type": "u32"},
+        {"name": "offset", "type": "u32"},
+        {"name": "length", "type": "u32"},
+        {"name": "codepoint", "type": "u32"},
+        {"name": "detail", "type": "u32"}
+      ]
+    },
+    {
+      "name": "hs_scan_result_t",
+      "c_type": "hs_scan_result_t",
+      "header": "HearthAV/native/hearthshell/hs_lex_core.h",
+      "has_c_static_assert": true,
+      "expected_size": 3480,
+      "packed": false,
+      "py_binding": {
+        "module": "HearthAV/src/hearthshell/hearthshell_lex.py",
+        "class": "HsScanResult",
+        "required_guard": true
+      },
+      "fields": [
+        {"name": "flags", "type": "u64"},
+        {"name": "input_len", "type": "u32"},
+        {"name": "scanned_len", "type": "u32"},
+        {"name": "line_count", "type": "u32"},
+        {"name": "max_line_len", "type": "u32"},
+        {"name": "total_codepoints", "type": "u32"},
+        {"name": "trailing_lf_only", "type": "u32"},
+        {"name": "embedded_lf_count", "type": "u32"},
+        {"name": "total_lf_count", "type": "u32"},
+        {"name": "crlf_count", "type": "u32"},
+        {"name": "raw_cr_count", "type": "u32"},
+        {"name": "cr_overwrite_detected", "type": "u32"},
+        {"name": "nonstandard_newline_count", "type": "u32"},
+        {"name": "bracketed_paste_count", "type": "u32"},
+        {"name": "ansi_csi_count", "type": "u32"},
+        {"name": "ansi_cursor_erase_count", "type": "u32"},
+        {"name": "ansi_conceal_count", "type": "u32"},
+        {"name": "ansi_osc_count", "type": "u32"},
+        {"name": "osc52_count", "type": "u32"},
+        {"name": "osc8_count", "type": "u32"},
+        {"name": "osc_title_count", "type": "u32"},
+        {"name": "ansi_dcs_apc_count", "type": "u32"},
+        {"name": "bidi_count", "type": "u32"},
+        {"name": "unicode_tag_count", "type": "u32"},
+        {"name": "zero_width_count", "type": "u32"},
+        {"name": "nul_count", "type": "u32"},
+        {"name": "c0_control_count", "type": "u32"},
+        {"name": "invalid_utf8_count", "type": "u32"},
+        {"name": "combining_mark_count", "type": "u32"},
+        {"name": "max_combining_run", "type": "u32"},
+        {"name": "homoglyph_count", "type": "u32"},
+        {"name": "horizontal_padding_count", "type": "u32"},
+        {"name": "max_horizontal_pad", "type": "u32"},
+        {"name": "tag_payload_len", "type": "u32"},
+        {"name": "tag_payload", "type": "char", "count": 256},
+        {"name": "finding_count", "type": "u32"},
+        {"name": "total_findings_seen", "type": "u32"},
+        {"name": "findings", "type": "hs_finding_t", "count": 128}
+      ]
+    },
+    {
+      "name": "hs_bench_result_t",
+      "c_type": "hs_bench_result_t",
+      "header": "HearthAV/native/hearthshell/hs_lex_core.h",
+      "has_c_static_assert": true,
+      "expected_size": 56,
+      "packed": false,
+      "py_binding": {
+        "module": "HearthAV/src/hearthshell/hearthshell_lex.py",
+        "class": "HsBenchResult",
+        "required_guard": true
+      },
+      "fields": [
+        {"name": "iterations", "type": "u32"},
+        {"name": "payload_bytes", "type": "u32"},
+        {"name": "p50_ns", "type": "u64"},
+        {"name": "p95_ns", "type": "u64"},
+        {"name": "p99_ns", "type": "u64"},
+        {"name": "min_ns", "type": "u64"},
+        {"name": "max_ns", "type": "u64"},
+        {"name": "mean_ns", "type": "u64"}
+      ]
+    },
+    {
+      "name": "hi_file_id_t",
+      "c_type": "hi_file_id_t",
+      "header": "HearthAV/native/immune/hi_core.h",
+      "has_c_static_assert": true,
+      "expected_size": 72,
+      "packed": false,
+      "py_binding": {
+        "module": "HearthAV/src/immune/hi_bindings.py",
+        "class": "HIFileId",
+        "required_guard": true
+      },
+      "fields": [
+        {"name": "dev", "type": "u64"},
+        {"name": "ino", "type": "u64"},
+        {"name": "size", "type": "u64"},
+        {"name": "ctime_sec", "type": "i64"},
+        {"name": "ctime_nsec", "type": "i64"},
+        {"name": "mtime_sec", "type": "i64"},
+        {"name": "mtime_nsec", "type": "i64"},
+        {"name": "mode", "type": "u32"},
+        {"name": "uid", "type": "u32"},
+        {"name": "gid", "type": "u32"},
+        {"name": "nlink", "type": "u32"}
+      ]
+    },
+    {
+      "name": "hi_copy_result_t",
+      "c_type": "hi_copy_result_t",
+      "header": "HearthAV/native/immune/hi_core.h",
+      "has_c_static_assert": true,
+      "expected_size": 160,
+      "packed": false,
+      "py_binding": {
+        "module": "HearthAV/src/immune/hi_bindings.py",
+        "class": "HICopyResult",
+        "required_guard": true
+      },
+      "fields": [
+        {"name": "bytes_copied", "type": "u64"},
+        {"name": "backend_used", "type": "u32"},
+        {"name": "reserved", "type": "u32"},
+        {"name": "sha256_hex", "type": "char", "count": 65},
+        {"name": "src_id", "type": "hi_file_id_t"}
+      ]
+    },
+    {
+      "name": "hi_kill_result_t",
+      "c_type": "hi_kill_result_t",
+      "header": "HearthAV/native/immune/hi_core.h",
+      "has_c_static_assert": true,
+      "expected_size": 24,
+      "packed": false,
+      "py_binding": {
+        "module": "HearthAV/src/immune/hi_bindings.py",
+        "class": "HIKillResult",
+        "required_guard": true
+      },
+      "fields": [
+        {"name": "stopped_count", "type": "u32"},
+        {"name": "killed_count", "type": "u32"},
+        {"name": "skipped_esys_count", "type": "u32"},
+        {"name": "survivor_count", "type": "u32"},
+        {"name": "rounds_used", "type": "u32"},
+        {"name": "reserved", "type": "u32"}
+      ]
+    }
+  ]
+}

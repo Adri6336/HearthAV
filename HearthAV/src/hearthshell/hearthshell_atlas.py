@@ -81,6 +81,15 @@ _CMD_FMT = "<IIIIIIHBBI"
 _FLAG_FMT = "<IIIBBHII"
 _CAP_FMT = "<IIIIBBHI"
 
+if struct.calcsize(_HEADER_FMT) != 64:
+    raise ImportError("hs_atlas_header struct size mismatch (expected 64 bytes)")
+if struct.calcsize(_CMD_FMT) != 32:
+    raise ImportError("hs_atlas_cmd_rec struct size mismatch (expected 32 bytes)")
+if struct.calcsize(_FLAG_FMT) != 24:
+    raise ImportError("hs_atlas_flag_rec struct size mismatch (expected 24 bytes)")
+if struct.calcsize(_CAP_FMT) != 24:
+    raise ImportError("hs_atlas_cap_rec struct size mismatch (expected 24 bytes)")
+
 def _resolve_native(here: Path, name: str) -> Path:
     direct = here / name
     if direct.is_file():
@@ -120,6 +129,10 @@ class _HsAtlasStruct(ctypes.Structure):
     ]
 
 
+if ctypes.sizeof(_HsAtlasStruct) != 96:
+    raise ImportError("_HsAtlasStruct ABI size mismatch (expected 96 bytes)")
+
+
 class _HsAtlasCmdView(ctypes.Structure):
     _fields_ = [
         ("name", ctypes.c_char_p),
@@ -134,6 +147,10 @@ class _HsAtlasCmdView(ctypes.Structure):
     ]
 
 
+if ctypes.sizeof(_HsAtlasCmdView) != 48:
+    raise ImportError("_HsAtlasCmdView ABI size mismatch (expected 48 bytes)")
+
+
 class _HsAtlasFlagView(ctypes.Structure):
     _fields_ = [
         ("token", ctypes.c_char_p),
@@ -144,6 +161,10 @@ class _HsAtlasFlagView(ctypes.Structure):
         ("arity", ctypes.c_uint8),
         ("reserved", ctypes.c_uint16),
     ]
+
+
+if ctypes.sizeof(_HsAtlasFlagView) != 32:
+    raise ImportError("_HsAtlasFlagView ABI size mismatch (expected 32 bytes)")
 
 
 class _HsAtlasCapView(ctypes.Structure):
@@ -157,6 +178,10 @@ class _HsAtlasCapView(ctypes.Structure):
         ("reserved", ctypes.c_uint16),
         ("flags", ctypes.c_uint32),
     ]
+
+
+if ctypes.sizeof(_HsAtlasCapView) != 40:
+    raise ImportError("_HsAtlasCapView ABI size mismatch (expected 40 bytes)")
 
 
 @dataclass(frozen=True)
