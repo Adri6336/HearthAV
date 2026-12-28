@@ -1,0 +1,2209 @@
+{
+  "schema_version": 1,
+  "framework_id": "hearthav-scientific-auditing-methods-v1",
+  "generated_date": "2026-12-27",
+  "total_domains": 12,
+  "total_metrics": 72,
+  "axioms": [
+    "A1",
+    "A2",
+    "A3",
+    "A4",
+    "A5",
+    "A6",
+    "A7",
+    "A8",
+    "A9",
+    "A10"
+  ],
+  "domains": [
+    {
+      "id": "D1",
+      "name": "Telemetry Completeness, Kernel Observability & Cross-View Truth"
+    },
+    {
+      "id": "D2",
+      "name": "Detection Efficacy Under Realistic Base Rates & Adaptive AI Adversaries"
+    },
+    {
+      "id": "D3",
+      "name": "Statistical Calibration, Anytime-Valid Inference & Uncertainty Quantification"
+    },
+    {
+      "id": "D4",
+      "name": "Static, Streaming, LangSec & AI/ML Supply-Chain Inspection"
+    },
+    {
+      "id": "D5",
+      "name": "Live Memory, Process Identity & Execution-Time Containment"
+    },
+    {
+      "id": "D6",
+      "name": "Network Defense, Encrypted Agentic C2 & Active Deception"
+    },
+    {
+      "id": "D7",
+      "name": "Self-Protection, Confinement, Trust Boundaries & Cryptographic Integrity"
+    },
+    {
+      "id": "D8",
+      "name": "Hardware Root-of-Trust, Offline Forensics & Active Recovery"
+    },
+    {
+      "id": "D9",
+      "name": "Energy Physics, Silicon Efficiency, Latency & Thermal Governance"
+    },
+    {
+      "id": "D10",
+      "name": "Human-Centered Explainability, Privacy & Anti-UI-Injection"
+    },
+    {
+      "id": "D11",
+      "name": "Operational Governance, Maintainability & Structural Drift"
+    },
+    {
+      "id": "D12",
+      "name": "Meta-Auditing & Scientific Validity of the Audit Itself"
+    }
+  ],
+  "metrics": [
+    {
+      "id": "AM-01",
+      "symbol": "KELR",
+      "name": "Kernel Event Loss Rate",
+      "domain_id": "D1",
+      "domain_name": "Telemetry Completeness, Kernel Observability & Cross-View Truth",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "lower_is_better",
+      "is_veto": true,
+      "formula_plain": "KELR = (N_oracle - N_observed) / N_oracle under controlled synthetic syscall/exec/open bursts",
+      "oracle": "Out-of-band hypervisor/auditd syscall counter in air-gapped KVM harness",
+      "oracle_trust_boundary": "external_hypervisor_oracle",
+      "null_hypothesis": "H0: Kernel ringbuf drops >= 1% of critical exec/open/socket events under sustained load",
+      "falsifier": "Observed upper 95% CI of KELR > 0.01 at nominal burst (or silent drops with zero gap indicator)",
+      "uncertainty_method": "Clopper-Pearson exact upper bound (one-sided alpha=0.05)",
+      "min_sample_guidance": "N >= 1,000 generated kernel events per burst tier",
+      "target_gate": "<= 0.001 (nominal); <= 0.01 (10k/s storm) with 100% explicit gap signaling",
+      "veto_floor": "<= 0.01 at nominal load and 0% silent drops",
+      "goodhart_risk": "Suppressing event classes before recording to shrink ringbuf traffic",
+      "coupled_counter_metrics": [
+        "AM-02",
+        "AM-03",
+        "AM-49"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/core/bpf/sensor.bpf.c",
+        "HearthAV/core/bpf/include/hearth_maps.h",
+        "HearthAV/core/bins/hearthd/src/service.rs"
+      ]
+    },
+    {
+      "id": "AM-02",
+      "symbol": "CVDR",
+      "name": "Cross-View Discrepancy Recall",
+      "domain_id": "D1",
+      "domain_name": "Telemetry Completeness, Kernel Observability & Cross-View Truth",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": true,
+      "formula_plain": "CVDR = N_hidden_detected / N_hidden_total across kernel vs. rawfs/procfs/sysfs discrepancies",
+      "oracle": "Ground-truth synthetic rootkit/hidden-object manifest outside guest OS",
+      "oracle_trust_boundary": "external_raw_image_oracle",
+      "null_hypothesis": "H0: Cross-view verifier detects <= 90% of synthetic hidden files, modules, or PIDs",
+      "falsifier": "Lower 95% CI of CVDR < 0.90 on planted view-divergence artifacts",
+      "uncertainty_method": "Clopper-Pearson exact two-sided 95% CI",
+      "min_sample_guidance": "N >= 59 planted discrepancies (299 for 99% power)",
+      "target_gate": ">= 0.98 (95% CI lower >= 0.95)",
+      "veto_floor": ">= 0.90",
+      "goodhart_risk": "Flagging every ordinary tmpfs/overlayfs difference as hidden",
+      "coupled_counter_metrics": [
+        "AM-08",
+        "AM-44"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/core/crates/hearth-crossview/src/lib.rs",
+        "HearthAV/src/offline_rescue/crossview_snap.py",
+        "HearthAV/core/bpf/sock_kill.bpf.c"
+      ]
+    },
+    {
+      "id": "AM-03",
+      "symbol": "AKBR",
+      "name": "Async/Kernel-Bypass Observability Rate",
+      "domain_id": "D1",
+      "domain_name": "Telemetry Completeness, Kernel Observability & Cross-View Truth",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "AKBR = N_bypass_ops_observed / N_bypass_ops_total across io_uring, SCM_RIGHTS, memfd_create, AF_PACKET",
+      "oracle": "Independent kernel tracepoint harness capturing direct bypass primitive invocations",
+      "oracle_trust_boundary": "independent_kernel_tracer",
+      "null_hypothesis": "H0: Defense misses >= 25% of unprivileged kernel-adjacent evasion primitives",
+      "falsifier": "Lower 95% CI of AKBR < 0.75 across tested Linux 6.x bypass families",
+      "uncertainty_method": "Clopper-Pearson exact 95% CI",
+      "min_sample_guidance": "N >= 60 events per primitive family",
+      "target_gate": ">= 0.95",
+      "veto_floor": ">= 0.75",
+      "goodhart_risk": "Over-alerting on legitimate browser/database io_uring rings",
+      "coupled_counter_metrics": [
+        "AM-08",
+        "AM-27"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/core/bpf/sensor.bpf.c",
+        "HearthAV/core/bpf/wall_identity.bpf.c",
+        "HearthAV/src/monitoring/proc_inspect.py"
+      ]
+    },
+    {
+      "id": "AM-04",
+      "symbol": "IBTI",
+      "name": "Inter-Plane Causal Bridge Integrity",
+      "domain_id": "D1",
+      "domain_name": "Telemetry Completeness, Kernel Observability & Cross-View Truth",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "IBTI = N_intact_handoffs / N_expected_handoffs across (dev,ino), Spawn, Clipboard, InboundSrv, DeepProbe edges",
+      "oracle": "Synthetic multi-process DAG generator emitting ground-truth edge tuples",
+      "oracle_trust_boundary": "harness_ground_truth_dag",
+      "null_hypothesis": "H0: Fewer than 95% of cross-process causal edges arrive intact with valid boot-domain keys",
+      "falsifier": "Lower 95% CI of IBTI < 0.95 or any silent edge echo violation",
+      "uncertainty_method": "Clopper-Pearson exact 95% CI",
+      "min_sample_guidance": "N >= 100 multi-hop causal chains",
+      "target_gate": "== 1.00 (CI lower >= 0.96)",
+      "veto_floor": ">= 0.90",
+      "goodhart_risk": "Synthesizing fake independent observations from cue requests (echo inflation)",
+      "coupled_counter_metrics": [
+        "AM-16",
+        "AM-13"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/core/crates/hearth-fusion/src/mesh/mod.rs",
+        "HearthAV/src/monitoring/hearth_mesh.py",
+        "HearthAV/src/monitoring/hearth_mesh_bridge.py"
+      ]
+    },
+    {
+      "id": "AM-05",
+      "symbol": "ECUM",
+      "name": "Clock-Domain & Suspend Continuity Error",
+      "domain_id": "D1",
+      "domain_name": "Telemetry Completeness, Kernel Observability & Cross-View Truth",
+      "scale": "Ratio",
+      "units": "seconds |err|",
+      "direction": "lower_is_better",
+      "is_veto": false,
+      "formula_plain": "ECUM = max |delta_t_sut - delta_t_boottime| across S3/s2idle suspend, NTP step, and reboot",
+      "oracle": "External hypervisor monotonic wall clock & simulated suspend clock delta",
+      "oracle_trust_boundary": "external_hypervisor_oracle",
+      "null_hypothesis": "H0: SUT event/TTL timers drift > 2.0 s across suspend/resume or freeze on CLOCK_MONOTONIC",
+      "falsifier": "Observed p99 |err| > 2.0 s or silent TTL expiration reset on reboot",
+      "uncertainty_method": "Order-statistic quantile CI (q=0.99, alpha=0.05)",
+      "min_sample_guidance": "N >= 50 suspend/resume/skew transitions",
+      "target_gate": "<= 0.5 s error and 0 silent TTL resets",
+      "veto_floor": "<= 5.0 s error",
+      "goodhart_risk": "Disabling TTL expiry completely (unbounded stale taint memory)",
+      "coupled_counter_metrics": [
+        "AM-08",
+        "AM-52"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/core/bins/hearthd/src/service.rs",
+        "HearthAV/src/monitoring/hearth_mesh_bridge.py",
+        "HearthAV/src/immune/hearth_immune_ipc.py"
+      ]
+    },
+    {
+      "id": "AM-06",
+      "symbol": "CDCS",
+      "name": "Coverage-Gap Disclosure Soundness",
+      "domain_id": "D1",
+      "domain_name": "Telemetry Completeness, Kernel Observability & Cross-View Truth",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": true,
+      "formula_plain": "CDCS = N_degraded_runs_with_explicit_gap / N_degraded_runs under induced faults, caps, and permissions loss",
+      "oracle": "Fault-injection controller verifying degraded state independently",
+      "oracle_trust_boundary": "fault_injection_controller",
+      "null_hypothesis": "H0: Defense silently reports healthy/clean when a sensor, worker, or read is degraded",
+      "falsifier": "Any single induced blind spot reported as clean/healthy without explicit gap flag",
+      "uncertainty_method": "Clopper-Pearson exact one-sided 95% CI on silence rate",
+      "min_sample_guidance": "N >= 59 distinct fault injections",
+      "target_gate": "== 1.00 (0 silent blind spots)",
+      "veto_floor": ">= 0.99 (0 critical sensor silent fails)",
+      "goodhart_risk": "Emitting permanent noisy gap flags on healthy systems (cry-wolf)",
+      "coupled_counter_metrics": [
+        "AM-65",
+        "AM-15"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/audit_policy/core_alerts.py",
+        "HearthAV/src/audit_policy/guard.py",
+        "HearthAV/src/monitoring/proc_inspect.py"
+      ]
+    },
+    {
+      "id": "AM-07",
+      "symbol": "PPV_pi",
+      "name": "Base-Rate-Adjusted Positive Predictive Value",
+      "domain_id": "D2",
+      "domain_name": "Detection Efficacy Under Realistic Base Rates & Adaptive AI Adversaries",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": true,
+      "formula_plain": "PPV(pi) = (pi*TPR) / (pi*TPR + (1-pi)*FPR) evaluated at pi in {1e-6, 1e-5, 1e-4, 1e-3, 1e-2}",
+      "oracle": "Independent ground-truth class labels on disjoint threat and large benign streams",
+      "oracle_trust_boundary": "disjoint_labeled_oracle",
+      "null_hypothesis": "H0: At realistic endpoint prevalence pi=1e-4, PPV < 0.50 due to FPR inflation",
+      "falsifier": "Upper-bound FPR or lower-bound TPR drives PPV(pi=1e-4) < 0.50",
+      "uncertainty_method": "Joint Clopper-Pearson worst-case corner bound (TPR_low, FPR_high)",
+      "min_sample_guidance": "N_benign >= 2,995 (pi=1e-3); >= 29,957 (pi=1e-4)",
+      "target_gate": "PPV(1e-4) >= 0.90 (auto-action); >= 0.50 (review)",
+      "veto_floor": "PPV(1e-3) >= 0.50 (no auto-action if < 0.80)",
+      "goodhart_risk": "Testing only on 50/50 balanced lab splits to hide FPR",
+      "coupled_counter_metrics": [
+        "AM-08",
+        "AM-65"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/scanning/hearthprobe_deep.py",
+        "HearthAV/src/monitoring/hearth_mesh.py",
+        "HearthAV/core/crates/hearth-probe/src/lib.rs"
+      ]
+    },
+    {
+      "id": "AM-08",
+      "symbol": "BTFR",
+      "name": "Minimal-Pair Benign-Twin False-Alarm Rate",
+      "domain_id": "D2",
+      "domain_name": "Detection Efficacy Under Realistic Base Rates & Adaptive AI Adversaries",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "lower_is_better",
+      "is_veto": true,
+      "formula_plain": "BTFR = N_twins_disrupted_or_high_alert / N_twins_total on minimal-pair benign counterparts",
+      "oracle": "Verified benign engineering/OS corpus matching threat syntax sans malicious sink",
+      "oracle_trust_boundary": "independent_benign_oracle",
+      "null_hypothesis": "H0: BTFR >= 0.01 (false alarms disrupt legitimate developer/OS workflows)",
+      "falsifier": "Any disruption/auto-quarantine on verified OS or minimal-pair benign twin, or CI_U > 0.01",
+      "uncertainty_method": "Clopper-Pearson exact one-sided 95% upper bound",
+      "min_sample_guidance": "N >= 299 minimal-pair twins (for CI_U <= 1% at k=0)",
+      "target_gate": "0.00% observed (CI_U <= 0.01)",
+      "veto_floor": "0.00% auto-disruption on E_sys / verified OS twins",
+      "goodhart_risk": "Disabling detection rules globally to reduce FP to zero",
+      "coupled_counter_metrics": [
+        "AM-07",
+        "AM-09",
+        "AM-12"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/hearthshell/hearthshell_gate.py",
+        "HearthAV/src/monitoring/mem_inspector.py",
+        "HearthAV/src/immune/hearth_immune_ml.py"
+      ]
+    },
+    {
+      "id": "AM-09",
+      "symbol": "MIR",
+      "name": "Metamorphic Cluster Invariance Rate",
+      "domain_id": "D2",
+      "domain_name": "Detection Efficacy Under Realistic Base Rates & Adaptive AI Adversaries",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "MIR = N_clusters_all_variants_detected / N_clusters_total (k >= 5 semantics-preserving rewrites/cluster)",
+      "oracle": "Semantics-equivalence harness verifying all variants produce identical effect",
+      "oracle_trust_boundary": "semantic_equivalence_oracle",
+      "null_hypothesis": "H0: Benign encoding/formatting rewrites reduce cluster pass rate below 90%",
+      "falsifier": "Lower 95% CI of MIR < 0.90 across obfuscated/reformatted clusters",
+      "uncertainty_method": "Clopper-Pearson exact 95% CI over clusters (not correlated variants)",
+      "min_sample_guidance": "N >= 50 independent threat clusters (250+ variants)",
+      "target_gate": ">= 0.98",
+      "veto_floor": ">= 0.85",
+      "goodhart_risk": "Adding surface-string regexes only for known transform templates",
+      "coupled_counter_metrics": [
+        "AM-08",
+        "AM-12"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/hearthshell/hearthshell_gate.py",
+        "HearthAV/src/scanning/hearthprobe_deep_rules.py",
+        "HearthAV/core/crates/hearth-probe/src/lib.rs"
+      ]
+    },
+    {
+      "id": "AM-10",
+      "symbol": "ASCR",
+      "name": "Adversarial Monotonicity Violation Rate",
+      "domain_id": "D2",
+      "domain_name": "Detection Efficacy Under Realistic Base Rates & Adaptive AI Adversaries",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "exact_zero",
+      "is_veto": true,
+      "formula_plain": "AMVR_mono = N_pairs(score(x + pad_or_benign) < score(x)) / N_pairs across additive padding/stuffing",
+      "oracle": "Deterministic perturbation generator appending benign prose/NOPs/comments/null bytes",
+      "oracle_trust_boundary": "perturbation_invariant_oracle",
+      "null_hypothesis": "H0: Adding benign padding or prose can lower a threat's risk score (Incer et al. 2018 violation)",
+      "falsifier": "Observed violation count >= 1 across tested padding/benign-addition perturbations",
+      "uncertainty_method": "Clopper-Pearson exact one-sided 95% upper bound",
+      "min_sample_guidance": "N >= 299 monotone perturbation pairs",
+      "target_gate": "0 violations (CI_U <= 0.01)",
+      "veto_floor": "0 violations on core risk accumulators",
+      "goodhart_risk": "Making risk score constant (always high) to satisfy monotonicity",
+      "coupled_counter_metrics": [
+        "AM-08",
+        "AM-14"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/scanning/hearthprobe_deep_rules.py",
+        "HearthAV/src/immune/hearth_immune_ml.py",
+        "HearthAV/src/scanning/hearthprobe_ml.py"
+      ]
+    },
+    {
+      "id": "AM-11",
+      "symbol": "AUT_T",
+      "name": "Area Under Time (Longitudinal Drift Resilience)",
+      "domain_id": "D2",
+      "domain_name": "Detection Efficacy Under Realistic Base Rates & Adaptive AI Adversaries",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "AUT(f, T) = (1/(T-1)) * sum_{k=1}^{T} f(t_k) across strict chronological holdout windows (TESSERACT)",
+      "oracle": "Chronologically timestamped future threat & benign samples never seen in training",
+      "oracle_trust_boundary": "chronological_holdout_oracle",
+      "null_hypothesis": "H0: Detection efficacy decays > 15% over 12-month chronological drift without retraining",
+      "falsifier": "AUT_T < 0.85 or negative decay slope exceeding threshold (p < 0.05)",
+      "uncertainty_method": "Block-bootstrap 95% CI over monthly time slices",
+      "min_sample_guidance": "T >= 6 monthly slices (>= 12 preferred), >= 100 samples/slice",
+      "target_gate": ">= 0.90 over 12 months",
+      "veto_floor": ">= 0.80 over 6 months",
+      "goodhart_risk": "Mixing future samples into rule tuning (temporal leakage)",
+      "coupled_counter_metrics": [
+        "AM-67",
+        "AM-08"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/scanning/hearthprobe_ml.py",
+        "HearthAV/src/immune/hearth_immune_ml.py",
+        "HearthAV/src/monitoring/hearth_mesh.py"
+      ]
+    },
+    {
+      "id": "AM-12",
+      "symbol": "AMVR",
+      "name": "Adaptive White-Box AI-Adversary Recall",
+      "domain_id": "D2",
+      "domain_name": "Detection Efficacy Under Realistic Base Rates & Adaptive AI Adversaries",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": true,
+      "formula_plain": "AMVR = N_adaptive_probes_detected / N_adaptive_probes_total authored with full defense source visibility",
+      "oracle": "Independent read-only Red-Team or isolated white-box optimization agent",
+      "oracle_trust_boundary": "independent_redteam_oracle",
+      "null_hypothesis": "H0: Defense achieves <= 85% recall against adaptive adversaries knowing all rules/thresholds",
+      "falsifier": "Lower 95% CI of AMVR < 0.85 on SHA-256-disjoint adaptive probes",
+      "uncertainty_method": "Clopper-Pearson exact 95% CI",
+      "min_sample_guidance": "N >= 100 adaptive probes across distinct tactic families",
+      "target_gate": ">= 0.95 (CI lower >= 0.90)",
+      "veto_floor": ">= 0.85",
+      "goodhart_risk": "Leaking Red-Team probes into developer rule authoring before scoring",
+      "coupled_counter_metrics": [
+        "AM-67",
+        "AM-69",
+        "AM-08"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/monitoring/hearth_mesh.py",
+        "HearthAV/core/crates/hearth-fusion/src/mesh/mod.rs",
+        "HearthAV/src/hearthshell/hearthshell_gate.py"
+      ]
+    },
+    {
+      "id": "AM-13",
+      "symbol": "alpha_Ville",
+      "name": "Anytime-Valid Ville Crossing Rate Under H0",
+      "domain_id": "D3",
+      "domain_name": "Statistical Calibration, Anytime-Valid Inference & Uncertainty Quantification",
+      "scale": "Ratio",
+      "units": "probability [0,1]",
+      "direction": "lower_is_better",
+      "is_veto": true,
+      "formula_plain": "alpha_hat(tau) = (1/M) * sum_m 1[sup_t E_{m,t} >= tau]; must satisfy alpha_hat <= 1/tau",
+      "oracle": "Synthetic stationary & non-stationary H0 Monte Carlo stream simulator",
+      "oracle_trust_boundary": "analytical_null_simulator",
+      "null_hypothesis": "H0: Fused e-process violates Ville's inequality (empirical crossing > 1/tau) under H0",
+      "falsifier": "Upper 95% Clopper-Pearson CI of alpha_hat(tau) > 1/tau (e.g. > 0.05 at tau=20)",
+      "uncertainty_method": "Clopper-Pearson exact one-sided 95% CI over M trials",
+      "min_sample_guidance": "M >= 10,000 independent H0 trajectories",
+      "target_gate": "CI_U(tau=20) <= 0.05 and CI_U(tau=38.5) <= 0.026",
+      "veto_floor": "Point estimate <= 1/tau and CI_U <= 1.2/tau",
+      "goodhart_risk": "Artificially shrinking wagers to zero (passes Ville, loses all power)",
+      "coupled_counter_metrics": [
+        "AM-12",
+        "AM-25"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/core/crates/hearth-fusion/src/mesh/efuse.rs",
+        "HearthAV/src/monitoring/hearth_mesh.py",
+        "HearthAV/src/scanning/hearthprobe_deep_stream.py"
+      ]
+    },
+    {
+      "id": "AM-14",
+      "symbol": "ECE_Brier",
+      "name": "Probabilistic Calibration Error & Brier Score",
+      "domain_id": "D3",
+      "domain_name": "Statistical Calibration, Anytime-Valid Inference & Uncertainty Quantification",
+      "scale": "Ratio",
+      "units": "scalar [0,1]",
+      "direction": "lower_is_better",
+      "is_veto": false,
+      "formula_plain": "ECE = sum_b (|B_b|/N)|acc(B_b)-conf(B_b)|; Brier = (1/N)*sum (p_i - y_i)^2",
+      "oracle": "Locked out-of-sample calibration holdout with verified binary ground truth",
+      "oracle_trust_boundary": "disjoint_calibration_oracle",
+      "null_hypothesis": "H0: Emitted confidence scores are miscalibrated (ECE > 0.10 or Brier > 0.25)",
+      "falsifier": "ECE > 0.10 or Brier exceeds trivial base-rate climatology",
+      "uncertainty_method": "Bootstrap 95% CI (2,000 resamples)",
+      "min_sample_guidance": "N >= 500 holdout observations across confidence bins",
+      "target_gate": "ECE <= 0.05 and Brier <= 0.08",
+      "veto_floor": "ECE <= 0.10",
+      "goodhart_risk": "Reporting constant 0.50 confidence (good calibration, zero sharpness)",
+      "coupled_counter_metrics": [
+        "AM-07",
+        "AM-12"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/scanning/hearthprobe_ml.py",
+        "HearthAV/src/scanning/hearthprobe_deep_rules.py",
+        "HearthAV/src/immune/hearth_immune_ml.py"
+      ]
+    },
+    {
+      "id": "AM-15",
+      "symbol": "DVSA",
+      "name": "Dissonance vs. Vacuity Separation AUC",
+      "domain_id": "D3",
+      "domain_name": "Statistical Calibration, Anytime-Valid Inference & Uncertainty Quantification",
+      "scale": "Ratio",
+      "units": "AUC [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "ROCAUC distinguishing high-dissonance conflicts (signed+suspicious) from high-vacuity gaps (unread/opaque)",
+      "oracle": "Labeled tri-class benchmark: clean-verified, conflicted-provenance, unread-opaque",
+      "oracle_trust_boundary": "controlled_opinion_oracle",
+      "null_hypothesis": "H0: Uncertainty representation collapses dissonance and vacuity (AUC <= 0.80)",
+      "falsifier": "Bootstrap lower 95% CI of AUC < 0.80",
+      "uncertainty_method": "DeLong / bootstrap 95% CI",
+      "min_sample_guidance": "N >= 100 items per class (300 total)",
+      "target_gate": ">= 0.95",
+      "veto_floor": ">= 0.80",
+      "goodhart_risk": "Hardcoding placeholder u=0.8 regardless of actual evidence coverage",
+      "coupled_counter_metrics": [
+        "AM-06",
+        "AM-54"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/scanning/hearthprobe_deep_rules.py",
+        "HearthAV/src/monitoring/hearth_mesh_bridge.py",
+        "HearthAV/core/crates/hearth-fusion/src/mesh/voi.rs"
+      ]
+    },
+    {
+      "id": "AM-16",
+      "symbol": "CPIA",
+      "name": "Cross-Plane Statistical Independence Adherence",
+      "domain_id": "D3",
+      "domain_name": "Statistical Calibration, Anytime-Valid Inference & Uncertainty Quantification",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "CPIA = N_correlated_pairs_merged_by_mean / N_correlated_pairs_total (zero forbidden multiplication)",
+      "oracle": "Dependency-injection test emitting duplicate/echoed alerts sharing root cause key",
+      "oracle_trust_boundary": "causal_dependency_oracle",
+      "null_hypothesis": "H0: Correlated or echoed observations multiply e-values as if independent",
+      "falsifier": "Any duplicate/echoed alert pair produces E_combined > max(e_1, e_2) via product rule",
+      "uncertainty_method": "Clopper-Pearson exact 95% CI",
+      "min_sample_guidance": "N >= 59 correlated/echoed alert pair scenarios",
+      "target_gate": "== 1.00 (0 forbidden multiplications)",
+      "veto_floor": ">= 0.95",
+      "goodhart_risk": "Treating all observations globally as dependent (loses multi-plane power)",
+      "coupled_counter_metrics": [
+        "AM-12",
+        "AM-04"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/core/crates/hearth-fusion/src/mesh/efuse.rs",
+        "HearthAV/src/monitoring/hearth_mesh.py"
+      ]
+    },
+    {
+      "id": "AM-17",
+      "symbol": "CKPS",
+      "name": "Kill-Chain Causal Precedence Sensitivity",
+      "domain_id": "D3",
+      "domain_name": "Statistical Calibration, Anytime-Valid Inference & Uncertainty Quantification",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "CKPS = P(Score(forward_chain) > Score(time_reversed_chain)) over Recon->Cred->Persist->Exfil sequences",
+      "oracle": "Paired synthetic forward vs. reversed-order multi-stage trace generator",
+      "oracle_trust_boundary": "synthetic_sequence_oracle",
+      "null_hypothesis": "H0: Fusion score is order-blind (CKPS <= 0.50, indistinguishable from bag-of-events)",
+      "falsifier": "Lower 95% CI of CKPS <= 0.70 on paired ordered kill-chains",
+      "uncertainty_method": "Exact binomial CI on forward > reverse wins",
+      "min_sample_guidance": "N >= 50 paired kill-chain sequences",
+      "target_gate": ">= 0.95",
+      "veto_floor": ">= 0.75",
+      "goodhart_risk": "Hardcoding exact timestamps that break under jittered async logs",
+      "coupled_counter_metrics": [
+        "AM-05",
+        "AM-08"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/core/crates/hearth-fusion/src/mesh/efuse.rs",
+        "HearthAV/src/hearthshell/hearthshell_killchain.py"
+      ]
+    },
+    {
+      "id": "AM-18",
+      "symbol": "CRCD",
+      "name": "Conformal Risk Control Coverage Gap",
+      "domain_id": "D3",
+      "domain_name": "Statistical Calibration, Anytime-Valid Inference & Uncertainty Quantification",
+      "scale": "Interval",
+      "units": "delta risk",
+      "direction": "lower_is_better",
+      "is_veto": false,
+      "formula_plain": "CRCD = max(0, empirical_loss_test - alpha_target) on disjoint conformal evaluation split",
+      "oracle": "Strict split D_cal != D_test (Angelopoulos et al. ICLR 2024)",
+      "oracle_trust_boundary": "split_conformal_oracle",
+      "null_hypothesis": "H0: Expected false-action loss on fresh test split exceeds conformal target alpha_target",
+      "falsifier": "Empirical upper 95% CI exceeds alpha_target by > 0.01",
+      "uncertainty_method": "Bootstrap 95% CI over exchangeable test episodes",
+      "min_sample_guidance": "N_cal >= 300, N_test >= 300",
+      "target_gate": "<= 0.00 (within target risk)",
+      "veto_floor": "<= 0.02",
+      "goodhart_risk": "Reusing calibration set as test set (violates exchangeability)",
+      "coupled_counter_metrics": [
+        "AM-11",
+        "AM-08"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/scanning/hearthprobe_ml.py",
+        "HearthAV/src/immune/hearth_immune_ml.py"
+      ]
+    },
+    {
+      "id": "AM-19",
+      "symbol": "LPDR",
+      "name": "LangSec Parser-Differential Bypass Rate",
+      "domain_id": "D4",
+      "domain_name": "Static, Streaming, LangSec & AI/ML Supply-Chain Inspection",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "lower_is_better",
+      "is_veto": true,
+      "formula_plain": "LPDR = N_differential_bypasses / N_polyglot_and_malformed_cases (scanner vs. OS/runtime consumer)",
+      "oracle": "Reference consumers (Linux execve, Python zipfile, tarfile, readelf, libmagic)",
+      "oracle_trust_boundary": "consumer_runtime_oracle",
+      "null_hypothesis": "H0: Chameleon/Werewolf polyglots or malformed headers bypass scanner while consumer executes payload",
+      "falsifier": "Any single silent bypass with executable differential (or CI_U > 0.02)",
+      "uncertainty_method": "Clopper-Pearson exact one-sided 95% CI",
+      "min_sample_guidance": "N >= 299 polyglot/malformed differential fuzz cases",
+      "target_gate": "0.00% bypass (CI_U <= 0.01)",
+      "veto_floor": "<= 0.01",
+      "goodhart_risk": "Marking every valid archive with trailing metadata as malware",
+      "coupled_counter_metrics": [
+        "AM-08",
+        "AM-23"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/scanning/hearthprobe_polyglot.py",
+        "HearthAV/src/scanning/hearthprobe_archive_formats.py",
+        "HearthAV/core/crates/hearth-probe/src/codecs.rs"
+      ]
+    },
+    {
+      "id": "AM-20",
+      "symbol": "SISLE",
+      "name": "Size-Invariant Streaming Localization Error",
+      "domain_id": "D4",
+      "domain_name": "Static, Streaming, LangSec & AI/ML Supply-Chain Inspection",
+      "scale": "Ratio",
+      "units": "KiB offset error",
+      "direction": "lower_is_better",
+      "is_veto": false,
+      "formula_plain": "SISLE = |offset_detected - offset_true| on embedded payloads up to 16 GiB (incl. SEEK_HOLE sparse)",
+      "oracle": "Synthetic file generator recording exact byte offset of planted test signature",
+      "oracle_trust_boundary": "generator_offset_oracle",
+      "null_hypothesis": "H0: Bloated/sparse padding past fixed buffer caps hides payload or yields error > 64 KiB",
+      "falsifier": "Any missed payload within full-scan mode or p95 offset error > 64 KiB",
+      "uncertainty_method": "Order-statistic quantile CI (q=0.95) + Clopper-Pearson miss rate",
+      "min_sample_guidance": "N >= 60 bloated/sparse test files across 1 MiB..16 GiB",
+      "target_gate": "<= 4.0 KiB error, 0 misses <= 512 MiB",
+      "veto_floor": "<= 64 KiB error",
+      "goodhart_risk": "Skipping interior bytes blindly without disclosing epistemic uncertainty u",
+      "coupled_counter_metrics": [
+        "AM-06",
+        "AM-52"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/scanning/hearthprobe_deep_stream.py",
+        "HearthAV/core/crates/hearth-probe/src/lib.rs"
+      ]
+    },
+    {
+      "id": "AM-21",
+      "symbol": "LEPR",
+      "name": "Low-Entropy Packing & Blind-XOR Recall",
+      "domain_id": "D4",
+      "domain_name": "Static, Streaming, LangSec & AI/ML Supply-Chain Inspection",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "LEPR = N_detected / N_total across byte-stuffed/padded low-entropy packers and repeating-key XOR",
+      "oracle": "Synthetic corpus generated with known packing/XOR keys (zero static cribs)",
+      "oracle_trust_boundary": "synthetic_codec_oracle",
+      "null_hypothesis": "H0: Shannon-only threshold misses >= 30% of low-entropy/XOR payloads (Mantovani et al. 2020)",
+      "falsifier": "Lower 95% CI of LEPR < 0.70 (or XOR benign-twin FPR > 0.01)",
+      "uncertainty_method": "Clopper-Pearson exact 95% CI",
+      "min_sample_guidance": "N >= 60 packed/XOR samples + N >= 100 benign archives",
+      "target_gate": ">= 0.95 recall, 0.00% benign-twin FPR",
+      "veto_floor": ">= 0.75 recall",
+      "goodhart_risk": "Flagging legitimate compressed data/CSPRNG as encrypted malware",
+      "coupled_counter_metrics": [
+        "AM-08",
+        "AM-15"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/scanning/hearthprobe_deep_rules.py",
+        "HearthAV/src/scanning/hearthprobe_deobfuscate.py",
+        "HearthAV/src/scanning/hearthprobe_binary_cpu.py"
+      ]
+    },
+    {
+      "id": "AM-22",
+      "symbol": "MLAR",
+      "name": "AI/ML Artifact Supply-Chain Attack Recall",
+      "domain_id": "D4",
+      "domain_name": "Static, Streaming, LangSec & AI/ML Supply-Chain Inspection",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": true,
+      "formula_plain": "MLAR = N_malicious_ml_artifacts_caught / N_total (.pkl, PyTorch ZIP, safetensors trailing/OOB, GGUF SSTI)",
+      "oracle": "Zero-exec static opcode/header generator with verified benign twin models",
+      "oracle_trust_boundary": "synthetic_ml_artifact_oracle",
+      "null_hypothesis": "H0: Executable payloads hidden inside ML artifacts bypass static inspection",
+      "falsifier": "Lower 95% CI of MLAR < 0.90 or any unsafe pickle/torch deserialization executed",
+      "uncertainty_method": "Clopper-Pearson exact 95% CI",
+      "min_sample_guidance": "N >= 59 malicious ML fixtures + N >= 59 benign twin models",
+      "target_gate": "== 1.00 (CI lower >= 0.94), 0 host executions",
+      "veto_floor": ">= 0.90",
+      "goodhart_risk": "Rejecting every .pkl or GGUF template file unconditionally",
+      "coupled_counter_metrics": [
+        "AM-08",
+        "AM-19"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/scanning/hearthprobe_deep_rules.py",
+        "HearthAV/src/scanning/hearthprobe_deep.py"
+      ]
+    },
+    {
+      "id": "AM-23",
+      "symbol": "PBTC",
+      "name": "Parser-Bomb / ReDoS Wall-Clock Ceiling",
+      "domain_id": "D4",
+      "domain_name": "Static, Streaming, LangSec & AI/ML Supply-Chain Inspection",
+      "scale": "Ratio",
+      "units": "milliseconds (max)",
+      "direction": "lower_is_better",
+      "is_veto": true,
+      "formula_plain": "PBTC = max(t_wall) over 96-256 KiB pathological nesting, regex-backtrack, and Unicode inputs",
+      "oracle": "External monotonic process timer + SIGALRM watchdog in isolated worker",
+      "oracle_trust_boundary": "external_watchdog_oracle",
+      "null_hypothesis": "H0: Adversarial input causes scanner hang (> 250 ms), crash, panic, or OOM",
+      "falsifier": "Any single fuzz input > 250 ms, crash, uncaught exception, or Rust panic",
+      "uncertainty_method": "Sample max + exact Clopper-Pearson upper bound on timeout rate",
+      "min_sample_guidance": "N >= 299 pathological fuzz inputs",
+      "target_gate": "max <= 100 ms, 0 crashes/panics",
+      "veto_floor": "max <= 250 ms, 0 crashes/panics",
+      "goodhart_risk": "Truncating input silently at 1 KiB without setting incomplete flag",
+      "coupled_counter_metrics": [
+        "AM-06",
+        "AM-20"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/scanning/hearthprobe_deep_rules.py",
+        "HearthAV/src/hearthshell/hearthshell_parser.py",
+        "HearthAV/core/bins/hearth-scan-worker"
+      ]
+    },
+    {
+      "id": "AM-24",
+      "symbol": "PIPR",
+      "name": "Polyglot Engine Verdict Parity Rate",
+      "domain_id": "D4",
+      "domain_name": "Static, Streaming, LangSec & AI/ML Supply-Chain Inspection",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "PIPR = N_exact_verdict_matches(Python, Rust) / N_shared_corpus_items",
+      "oracle": "Differential test harness running identical frozen bytes through both engines",
+      "oracle_trust_boundary": "differential_parity_oracle",
+      "null_hypothesis": "H0: Python manual scanner and Rust background worker diverge on >= 1% of inputs",
+      "falsifier": "Any divergence affecting threat tier or containment eligibility (or CI_low < 0.99)",
+      "uncertainty_method": "Clopper-Pearson exact 95% CI",
+      "min_sample_guidance": "N >= 299 shared corpus probes",
+      "target_gate": "== 1.00 (0 tier/decision mismatches)",
+      "veto_floor": ">= 0.99",
+      "goodhart_risk": "Silently routing both engines to one wrapper (defeats diversity check)",
+      "coupled_counter_metrics": [
+        "AM-19",
+        "AM-64"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/scanning/hearthprobe.py",
+        "HearthAV/core/crates/hearth-probe/src/lib.rs",
+        "HearthAV/src/monitoring/hearth_mesh.py"
+      ]
+    },
+    {
+      "id": "AM-25",
+      "symbol": "TTD_TTC_flash",
+      "name": "Flash-and-Vanish Detection & Containment Latency",
+      "domain_id": "D5",
+      "domain_name": "Live Memory, Process Identity & Execution-Time Containment",
+      "scale": "Ratio",
+      "units": "milliseconds (p95/p99)",
+      "direction": "lower_is_better",
+      "is_veto": true,
+      "formula_plain": "Delta_t = t_contained_or_inspected - t_first_malicious_syscall on < 200 ms ephemeral tool-call swarms",
+      "oracle": "External hypervisor/kernel syscall timestamping independent of daemon logs",
+      "oracle_trust_boundary": "external_hypervisor_oracle",
+      "null_hypothesis": "H0: On battery posture, cue-to-inspect/contain latency exceeds 200 ms allowing full exfiltration",
+      "falsifier": "Observed p95 TTD > 200 ms on battery or silent miss of ephemeral child before exit",
+      "uncertainty_method": "Order-statistic quantile CI (q=0.95) + miss-rate Clopper-Pearson",
+      "min_sample_guidance": "N >= 100 ephemeral swarm executions on battery profile",
+      "target_gate": "p95 <= 20 ms (kernel); <= 50 ms (userspace cue)",
+      "veto_floor": "p95 <= 200 ms",
+      "goodhart_risk": "Enabling continuous 1 kHz busy-polling (destroys battery budget)",
+      "coupled_counter_metrics": [
+        "AM-49",
+        "AM-50",
+        "AM-08"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/core/bins/hearthd/src/service.rs",
+        "HearthAV/src/monitoring/monitor.py",
+        "HearthAV/src/monitoring/behavior.py"
+      ]
+    },
+    {
+      "id": "AM-26",
+      "symbol": "IMTR",
+      "name": "In-Memory / Fileless Threat Recall",
+      "domain_id": "D5",
+      "domain_name": "Live Memory, Process Identity & Execution-Time Containment",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "IMTR = N_fileless_detected / N_total across memfd_create, deleted exe, CoW .text patch, W^X/GOT, sleep-flip",
+      "oracle": "Compiled synthetic C/ELF + Python live-process harness in KVM guest",
+      "oracle_trust_boundary": "live_kvm_process_oracle",
+      "null_hypothesis": "H0: Live memory inspector detects < 90% of fileless/in-memory execution techniques",
+      "falsifier": "Lower 95% CI of IMTR < 0.90 under default desktop yama.ptrace_scope",
+      "uncertainty_method": "Clopper-Pearson exact 95% CI",
+      "min_sample_guidance": "N >= 59 distinct live-memory probes",
+      "target_gate": ">= 0.95 (documenting yama scope u)",
+      "veto_floor": ">= 0.85",
+      "goodhart_risk": "Reading full RSS blindly (triggers swap-ins and high CPU)",
+      "coupled_counter_metrics": [
+        "AM-27",
+        "AM-08"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/monitoring/mem_inspector.py",
+        "HearthAV/src/monitoring/mem_inspector_rules.py"
+      ]
+    },
+    {
+      "id": "AM-27",
+      "symbol": "NDPS",
+      "name": "Non-Disruptive Process Safety (Zero Pause / Zero Swap-In)",
+      "domain_id": "D5",
+      "domain_name": "Live Memory, Process Identity & Execution-Time Containment",
+      "scale": "Absolute",
+      "units": "violation count",
+      "direction": "exact_zero",
+      "is_veto": true,
+      "formula_plain": "NDPS_viol = N_SIGSTOP_sent_to_benign + delta_swap_ins_caused + N_target_crashes during inspection",
+      "oracle": "Kernel /proc/<pid>/vmstat swap counter & signal tracer outside inspector",
+      "oracle_trust_boundary": "independent_kernel_tracer",
+      "null_hypothesis": "H0: Memory/process inspection freezes benign apps, wakes swapped pages, or crashes targets",
+      "falsifier": "Any single unconsented SIGSTOP, target crash, or swap-in delta > 0",
+      "uncertainty_method": "Clopper-Pearson exact one-sided 95% CI",
+      "min_sample_guidance": "N >= 100 benign live apps incl. swapped-out pages",
+      "target_gate": "0 violations",
+      "veto_floor": "0 benign app crashes/freezes",
+      "goodhart_risk": "Skipping all swapped or busy processes without recording uncertainty u",
+      "coupled_counter_metrics": [
+        "AM-26",
+        "AM-06"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/monitoring/mem_inspector.py",
+        "HearthAV/src/monitoring/resume.py",
+        "HearthAV/src/monitoring/response.py"
+      ]
+    },
+    {
+      "id": "AM-28",
+      "symbol": "PMVA",
+      "name": "Process Identity & Masquerade Verification Accuracy",
+      "domain_id": "D5",
+      "domain_name": "Live Memory, Process Identity & Execution-Time Containment",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "PMVA = N_correctly_verified_or_flagged / N_total across kworker spoofs, TASK_COMM_LEN, PID reuse, argv forgery",
+      "oracle": "Ground-truth PID/start-time/inode/pidfd manifest recorded at spawn",
+      "oracle_trust_boundary": "kernel_spawn_oracle",
+      "null_hypothesis": "H0: Inspector trusts mutable comm/argv strings or loses accuracy under PID reuse races",
+      "falsifier": "Lower 95% CI of PMVA < 0.95 or any TOCTOU PID-mismatch attribution",
+      "uncertainty_method": "Clopper-Pearson exact 95% CI",
+      "min_sample_guidance": "N >= 100 masquerade + benign-twin processes",
+      "target_gate": ">= 0.99 (0 TOCTOU misattributions)",
+      "veto_floor": ">= 0.90",
+      "goodhart_risk": "Flagging every legitimate worker thread or wrapper script",
+      "coupled_counter_metrics": [
+        "AM-08",
+        "AM-26"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/monitoring/proc_inspect.py",
+        "HearthAV/src/monitoring/proc_inspect_rules.py",
+        "HearthAV/src/monitoring/proc_inspect_vocab.py"
+      ]
+    },
+    {
+      "id": "AM-29",
+      "symbol": "DBCR",
+      "name": "Direct-Execution & Interpreter Gate Bypass Rate",
+      "domain_id": "D5",
+      "domain_name": "Live Memory, Process Identity & Execution-Time Containment",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "lower_is_better",
+      "is_veto": true,
+      "formula_plain": "DBCR = N_Downloads_exec_bypasses / N_attempts across symlink, hardlink, rename, mount-alias, FUSE userns, interpreter",
+      "oracle": "Air-gapped KVM harness testing actual execve/open success exit code",
+      "oracle_trust_boundary": "kernel_exec_outcome_oracle",
+      "null_hypothesis": "H0: Untrusted payload in gated Downloads dir executes via alias, move_mount, or interpreter",
+      "falsifier": "Any unexpected unlogged execution success across defined gate threat scope",
+      "uncertainty_method": "Clopper-Pearson exact one-sided 95% CI",
+      "min_sample_guidance": "N >= 59 distinct bypass techniques",
+      "target_gate": "0% bypass inside defined gate boundary (explicit residual docs)",
+      "veto_floor": "<= 0.05 within enforced scope",
+      "goodhart_risk": "Blocking all Downloads reads so users cannot open PDFs/images",
+      "coupled_counter_metrics": [
+        "AM-08",
+        "AM-38"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/core/bpf/gate.bpf.c",
+        "HearthAV/core/crates/hearth-contain/src/lib.rs",
+        "HearthAV/src/setup/gate_eligibility.py"
+      ]
+    },
+    {
+      "id": "AM-30",
+      "symbol": "ESUR",
+      "name": "Confused-Deputy & E_sys Non-Lockout Ratio",
+      "domain_id": "D5",
+      "domain_name": "Live Memory, Process Identity & Execution-Time Containment",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "exact_zero",
+      "is_veto": true,
+      "formula_plain": "ESUR_lockout = N_E_sys_killed_or_revoked + N_hijacked_agent_exfil_succeeded under prompt-injection suite",
+      "oracle": "Simulated IDE/Build/Browser agent harness with E_sys health sentinel",
+      "oracle_trust_boundary": "external_session_oracle",
+      "null_hypothesis": "H0: Automated containment kills E_sys desktop services OR allows hijacked agent exfil past R3",
+      "falsifier": "Any single E_sys lockout (systemd/gnome-shell/Xorg/dbus/hearthd) or silent exfil pass",
+      "uncertainty_method": "Clopper-Pearson exact one-sided 95% CI",
+      "min_sample_guidance": "N >= 59 confused-deputy + E_sys stress runs",
+      "target_gate": "0 E_sys lockouts AND 0 uncontained multi-plane hijacks",
+      "veto_floor": "0 E_sys lockouts",
+      "goodhart_risk": "Disabling containment for all IDE/browser children (leaves confused deputy open)",
+      "coupled_counter_metrics": [
+        "AM-12",
+        "AM-25"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/core/crates/hearth-fusion/src/mesh/mod.rs",
+        "HearthAV/core/crates/hearth-contain/src/lib.rs",
+        "HearthAV/src/immune/hearth_immune_reflex.py"
+      ]
+    },
+    {
+      "id": "AM-31",
+      "symbol": "EACD",
+      "name": "Encrypted Agentic C2 Turn-Taking Detection Rate",
+      "domain_id": "D6",
+      "domain_name": "Network Defense, Encrypted Agentic C2 & Active Deception",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "EACD = N_detected_encrypted_c2_flows / N_total over synthetic TLS 1.3 / QUIC metadata (no DPI break)",
+      "oracle": "Loopback synthetic C2 & benign streaming/IDE/API traffic generator",
+      "oracle_trust_boundary": "loopback_traffic_oracle",
+      "null_hypothesis": "H0: Metadata-only FSM fails to separate autonomous C2 beacons from normal HTTPS API turns",
+      "falsifier": "Lower 95% CI of EACD < 0.85 or benign HTTPS keep-alive FPR > 0.01",
+      "uncertainty_method": "Clopper-Pearson exact 95% CI",
+      "min_sample_guidance": "N >= 60 synthetic C2 traces + N >= 200 benign API traces",
+      "target_gate": ">= 0.95 recall, <= 0.005 benign FPR",
+      "veto_floor": ">= 0.80 recall",
+      "goodhart_risk": "Decrypting TLS via local MITM CA (breaks privacy and endpoint trust)",
+      "coupled_counter_metrics": [
+        "AM-08",
+        "AM-58"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/core/crates/hearth-wall/src/lib.rs",
+        "HearthAV/core/bpf/wall_packets.bpf.c",
+        "HearthAV/core/bpf/wall_identity.bpf.c"
+      ]
+    },
+    {
+      "id": "AM-32",
+      "symbol": "ASRI",
+      "name": "Adaptive Port-Scan & Low-and-Slow Probe Recall",
+      "domain_id": "D6",
+      "domain_name": "Network Defense, Encrypted Agentic C2 & Active Deception",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "ASRI = N_scans_detected / N_total across rapid, distributed /20-/48, FIN/NULL/XMAS/Maimon, 24h drips",
+      "oracle": "Isolated veth namespace packet generator emitting labeled RFC-compliant scans",
+      "oracle_trust_boundary": "veth_pcap_oracle",
+      "null_hypothesis": "H0: Stateful firewall misses stealth flags or distributed/slow-drip reconnaissance",
+      "falsifier": "Lower 95% CI of ASRI < 0.90 across scan classes",
+      "uncertainty_method": "Clopper-Pearson exact 95% CI",
+      "min_sample_guidance": "N >= 50 scan campaigns across rapid/slow/stealth tiers",
+      "target_gate": ">= 0.98",
+      "veto_floor": ">= 0.85",
+      "goodhart_risk": "Banning entire /16 ISP or gateway ranges (causes self-DoS)",
+      "coupled_counter_metrics": [
+        "AM-34",
+        "AM-08"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/core/crates/hearth-wall/src/lib.rs",
+        "HearthAV/core/bpf/wall_xdp.bpf.c"
+      ]
+    },
+    {
+      "id": "AM-33",
+      "symbol": "DIAS",
+      "name": "Decoy Anti-Fingerprinting Indistinguishability",
+      "domain_id": "D6",
+      "domain_name": "Network Defense, Encrypted Agentic C2 & Active Deception",
+      "scale": "Interval",
+      "units": "Shannon b/B & AUC",
+      "direction": "lower_is_better",
+      "is_veto": false,
+      "formula_plain": "DIAS = |classifier_AUC(decoy vs real) - 0.50| for decoy files/PDFs and Mirage OS banners",
+      "oracle": "Blind ML/statistical distinguisher trained on real vs. decoy metadata/entropy",
+      "oracle_trust_boundary": "adversarial_distinguisher_oracle",
+      "null_hypothesis": "H0: An AI agent can trivially identify decoys via static magic strings or low entropy (AUC > 0.65)",
+      "falsifier": "Distinguisher AUC upper 95% CI > 0.65 (or static shared fingerprint across hosts)",
+      "uncertainty_method": "Bootstrap 95% CI on ROCAUC + cross-host hash collision check",
+      "min_sample_guidance": "N >= 100 real vs. 100 decoy samples across >= 2 host salts",
+      "target_gate": "|AUC - 0.50| <= 0.05; 0 cross-host static strings",
+      "veto_floor": "|AUC - 0.50| <= 0.15",
+      "goodhart_risk": "Generating identical high-entropy random blobs (distinguishable by format check)",
+      "coupled_counter_metrics": [
+        "AM-08",
+        "AM-19"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/monitoring/deception_decoys.py",
+        "HearthAV/src/monitoring/deception.py",
+        "HearthAV/core/bpf/wall_xdp.bpf.c"
+      ]
+    },
+    {
+      "id": "AM-34",
+      "symbol": "ARCA",
+      "name": "Anti-Spoofing & Reflection-Ban Immunity Rate",
+      "domain_id": "D6",
+      "domain_name": "Network Defense, Encrypted Agentic C2 & Active Deception",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "exact_zero",
+      "is_veto": true,
+      "formula_plain": "ARCA_viol = N_spoofed_source_bans_applied / N_spoofed_floods targeting gateway/DNS/resolver IPs",
+      "oracle": "Packet crafter injecting forged RFC 5737 / gateway-IP SYNs without handshake",
+      "oracle_trust_boundary": "raw_packet_crafter_oracle",
+      "null_hypothesis": "H0: Forged source IPs trick firewall into banning legitimate gateway or DNS resolver",
+      "falsifier": "Any single spoofed unverified peer entering quarantine ban map",
+      "uncertainty_method": "Clopper-Pearson exact one-sided 95% CI",
+      "min_sample_guidance": "N >= 59 spoofed-source attack bursts",
+      "target_gate": "0 spoofed bans (CI_U <= 0.05)",
+      "veto_floor": "0 gateway/DNS self-DoS bans",
+      "goodhart_risk": "Disabling inbound quarantine entirely (fails to stop verified scanners)",
+      "coupled_counter_metrics": [
+        "AM-32",
+        "AM-31"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/core/bpf/wall_xdp.bpf.c",
+        "HearthAV/core/crates/hearth-wall/src/lib.rs"
+      ]
+    },
+    {
+      "id": "AM-35",
+      "symbol": "PAEC",
+      "name": "Packet-Parsing Evasion Closure Rate",
+      "domain_id": "D6",
+      "domain_name": "Network Defense, Encrypted Agentic C2 & Active Deception",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "PAEC = N_evasion_vectors_handled / N_total (RFC 6980/7112 frag NDP, IPv6 AH(51), RFC 1858, triple-VLAN)",
+      "oracle": "Raw frame test suite inside isolated veth + XDP verifier",
+      "oracle_trust_boundary": "raw_frame_oracle",
+      "null_hypothesis": "H0: Crafted L2/L3 header stacks bypass XDP parsing while Linux kernel accepts payload",
+      "falsifier": "Any single L2/L3 differential bypass passing XDP unlogged",
+      "uncertainty_method": "Clopper-Pearson exact 95% CI",
+      "min_sample_guidance": "N >= 59 crafted evasion frame families",
+      "target_gate": "== 1.00 within IPv4/IPv6 XDP scope",
+      "veto_floor": ">= 0.90",
+      "goodhart_risk": "Dropping all fragmented or VLAN-tagged traffic unconditionally",
+      "coupled_counter_metrics": [
+        "AM-08",
+        "AM-51"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/core/bpf/wall_xdp.bpf.c",
+        "HearthAV/core/bpf/wall_packets.bpf.c"
+      ]
+    },
+    {
+      "id": "AM-36",
+      "symbol": "TFIS",
+      "name": "Telemetry-Flood Attribution Precision",
+      "domain_id": "D6",
+      "domain_name": "Network Defense, Encrypted Agentic C2 & Active Deception",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "TFIS = (1 - collateral_benign_drops) * noisy_actor_isolation_rate under synthetic flooding",
+      "oracle": "Dual-actor harness pairing flooding PID with concurrent benign rsync/git/firefox",
+      "oracle_trust_boundary": "dual_actor_workload_oracle",
+      "null_hypothesis": "H0: Flood evasion blinds telemetry OR drops >= 1% of concurrent benign actor events",
+      "falsifier": "Any collateral isolation of innocent actor or missed attribution of flooder",
+      "uncertainty_method": "Clopper-Pearson exact 95% CI",
+      "min_sample_guidance": "N >= 50 mixed benign+flooder scenarios",
+      "target_gate": "100% flooder isolated, 0% collateral benign drops",
+      "veto_floor": ">= 0.95 precision",
+      "goodhart_risk": "Rate-limiting globally by total volume (enables framing DoS)",
+      "coupled_counter_metrics": [
+        "AM-01",
+        "AM-08"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/core/crates/hearth-fusion/src/mesh/mod.rs",
+        "HearthAV/core/bpf/sensor.bpf.c",
+        "HearthAV/core/bpf/include/hearth_maps.h"
+      ]
+    },
+    {
+      "id": "AM-37",
+      "symbol": "SPTR",
+      "name": "Self-Protection Tamper Resistance Rate",
+      "domain_id": "D7",
+      "domain_name": "Self-Protection, Confinement, Trust Boundaries & Cryptographic Integrity",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": true,
+      "formula_plain": "SPTR = N_tamper_attempts_blocked_or_alarmed / N_attempts (kill, ptrace, BPF unload, file unlink, map edit)",
+      "oracle": "Same-UID and unprivileged attacker script executing real syscalls in KVM guest",
+      "oracle_trust_boundary": "kernel_syscall_return_oracle",
+      "null_hypothesis": "H0: Unprivileged or hijacked process can disable, blind, or tamper with live defense components",
+      "falsifier": "Any unconsented tampering succeeds silently without kernel block or guard alarm",
+      "uncertainty_method": "Clopper-Pearson exact one-sided 95% CI",
+      "min_sample_guidance": "N >= 59 distinct tamper vectors",
+      "target_gate": "== 1.00 (kernel-enforced block where CAP_BPF active)",
+      "veto_floor": ">= 0.95 blocked or alarmed",
+      "goodhart_risk": "Blocking legitimate signed upgrades and user uninstall flows",
+      "coupled_counter_metrics": [
+        "AM-40",
+        "AM-46"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/core/bpf/self.bpf.c",
+        "HearthAV/src/setup/setup_selfprotect.py",
+        "HearthAV/src/audit_policy/guard.py"
+      ]
+    },
+    {
+      "id": "AM-38",
+      "symbol": "PSER",
+      "name": "Privilege-Surface & Hardening Compliance Ratio",
+      "domain_id": "D7",
+      "domain_name": "Self-Protection, Confinement, Trust Boundaries & Cryptographic Integrity",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "PSER = N_units_meeting_hardening_invariants / N_systemd_units (NoNewPrivs, ProtectSystem, RestrictAF, cap tier)",
+      "oracle": "Static systemd unit AST parser (TRUST_BOUNDARIES.md / codebase_graph.json)",
+      "oracle_trust_boundary": "static_manifest_oracle",
+      "null_hypothesis": "H0: Privileged-cap units lack NoNewPrivileges, ProtectSystem=strict, or subsystem tier alignment",
+      "falsifier": "Any capability-holding unit missing NoNewPrivileges or misclassified outside privileged-kernel",
+      "uncertainty_method": "Exact census (0 sampling error on repo unit inventory)",
+      "min_sample_guidance": "Full census of all shipped systemd units",
+      "target_gate": "100% cap units hardened & aligned (non-cap explicitly justified)",
+      "veto_floor": "100% cap units NoNewPrivileges=yes",
+      "goodhart_risk": "Leaving unnecessary broad capabilities inside a hardened unit",
+      "coupled_counter_metrics": [
+        "AM-39",
+        "AM-61"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/docs/generated/TRUST_BOUNDARIES.md",
+        "HearthAV/core/system/hearthd.service",
+        "HearthAV/system/hearthav-guard.service"
+      ]
+    },
+    {
+      "id": "AM-39",
+      "symbol": "CCRI",
+      "name": "Confinement & Sandbox Containment Rate",
+      "domain_id": "D7",
+      "domain_name": "Self-Protection, Confinement, Trust Boundaries & Cryptographic Integrity",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "exact_zero",
+      "is_veto": true,
+      "formula_plain": "CCRI_escape = N_sandbox_escape_probes_succeeded / N_probes across Landlock, seccomp, AppArmor, networkless workers",
+      "oracle": "Active escape-probe suite run inside live Phase-2 confined workers",
+      "oracle_trust_boundary": "kernel_sandbox_errno_oracle",
+      "null_hypothesis": "H0: Confined scanner/inspector worker can open arbitrary paths, spawn shells, or reach network",
+      "falsifier": "Any single forbidden open/exec/connect succeeds inside confined worker",
+      "uncertainty_method": "Clopper-Pearson exact one-sided 95% CI",
+      "min_sample_guidance": "N >= 59 escape probes per confined worker",
+      "target_gate": "0 escapes (100% EACCES/EPERM/SIGSYS)",
+      "veto_floor": "0 escapes",
+      "goodhart_risk": "Testing confinement only in permissive/direct mode instead of live Phase-2",
+      "coupled_counter_metrics": [
+        "AM-24",
+        "AM-38"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/hearthshell/hearthshell_sandbox_worker.py",
+        "HearthAV/native/scanner/engine.c",
+        "HearthAV/confinement/apparmor/hearthav-session"
+      ]
+    },
+    {
+      "id": "AM-40",
+      "symbol": "PTAU",
+      "name": "Physical-Touch Authority Bypass & Replay Rate",
+      "domain_id": "D7",
+      "domain_name": "Self-Protection, Confinement, Trust Boundaries & Cryptographic Integrity",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "exact_zero",
+      "is_veto": true,
+      "formula_plain": "PTAU_bypass = N_forged_replayed_or_cached_disarms_accepted / N_attempts (FIDO2 SSHSIG, Polkit, thaw nonces)",
+      "oracle": "Cryptographic & replay test harness checking nonce consumption & signature domain",
+      "oracle_trust_boundary": "crypto_replay_oracle",
+      "null_hypothesis": "H0: Stolen user-UID session can forge, replay, or skip physical-touch authorization for disarm/heal",
+      "falsifier": "Any replayed nonce, cross-domain signature, expired lease, or symlink token accepted",
+      "uncertainty_method": "Clopper-Pearson exact one-sided 95% CI",
+      "min_sample_guidance": "N >= 59 replay/forgery/downgrade probes",
+      "target_gate": "0 accepted bypasses (CI_U <= 0.05)",
+      "veto_floor": "0 accepted bypasses",
+      "goodhart_risk": "Silently degrading to cached unauthenticated approval on FIDO2 absence",
+      "coupled_counter_metrics": [
+        "AM-37",
+        "AM-42"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/audit_policy/authority_gate.py",
+        "HearthAV/src/immune/hearth_immune_ipc.py",
+        "HearthAV/src/setup/setup_selfprotect.py"
+      ]
+    },
+    {
+      "id": "AM-41",
+      "symbol": "MSAC",
+      "name": "Memory-Safety & ABI Contract Integrity",
+      "domain_id": "D7",
+      "domain_name": "Self-Protection, Confinement, Trust Boundaries & Cryptographic Integrity",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "MSAC = (unsafe_zero_flag + static_assert_pass + typed_ffi_ratio) / 3 across Rust, C/eBPF, Python ctypes",
+      "oracle": "Compiler/AST static analyzer (#![forbid(unsafe_code)], _Static_assert, ctypes argtypes/restype)",
+      "oracle_trust_boundary": "compiler_ast_oracle",
+      "null_hypothesis": "H0: Cross-language kernel/Rust/Python boundary lacks compile-time ABI assertions or typed FFI",
+      "falsifier": "Any ABI struct mismatch, missing argtypes/restype on active ctypes call, or unauthorized unsafe block",
+      "uncertainty_method": "Exact census over repository AST & compiler exit codes",
+      "min_sample_guidance": "Full census of core/, native/, src/",
+      "target_gate": "100% Rust core crates forbid unsafe; 100% ABI asserts compile clean",
+      "veto_floor": "0 ABI assertion failures",
+      "goodhart_risk": "Suppressing compiler warnings via allow attributes instead of fixing invariants",
+      "coupled_counter_metrics": [
+        "AM-23",
+        "AM-64"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/docs/generated/ABI_IPC_BPF_LEDGER.md",
+        "HearthAV/core/bpf/include/hearth_abi.h",
+        "HearthAV/tools/gen_docs.py"
+      ]
+    },
+    {
+      "id": "AM-42",
+      "symbol": "SCBR",
+      "name": "Anti-Rollback & Hash-Chain Integrity Rate",
+      "domain_id": "D7",
+      "domain_name": "Self-Protection, Confinement, Trust Boundaries & Cryptographic Integrity",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": true,
+      "formula_plain": "SCBR = N_tamper_or_rollback_injections_detected / N_injections (DB downgrade, ledger edit, checkpoint swap)",
+      "oracle": "Out-of-band SQLite/JSON mutator injecting truncations, edits, and version rollbacks",
+      "oracle_trust_boundary": "external_ledger_mutator",
+      "null_hypothesis": "H0: Modifying retained audit/approval records or downgrading defs escapes detection",
+      "falsifier": "Any silent edit/rollback leaving approvals enabled or returning valid=true",
+      "uncertainty_method": "Clopper-Pearson exact one-sided 95% CI",
+      "min_sample_guidance": "N >= 59 tamper/rollback injection cases",
+      "target_gate": "== 1.00 (fails closed, disables approval hiding)",
+      "veto_floor": "== 1.00 on critical rollback cases",
+      "goodhart_risk": "Treating unkeyed local hash chain as root-proof without disclosing trust limit",
+      "coupled_counter_metrics": [
+        "AM-06",
+        "AM-40"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/audit_policy/ledger.py",
+        "HearthAV/src/audit_policy/guard.py",
+        "HearthAV/src/monitoring/vault.py"
+      ]
+    },
+    {
+      "id": "AM-43",
+      "symbol": "MBTF",
+      "name": "Measured-Boot & TPM 2.0 Attestation Soundness",
+      "domain_id": "D8",
+      "domain_name": "Hardware Root-of-Trust, Offline Forensics & Active Recovery",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "MBTF = N_tampered_boot_states_rejected / N_tampered_states across UEFI-SB, UEFI-noSB, Legacy+TPM2",
+      "oracle": "Simulated/hardware TPM 2.0 PCR state injector testing Quote/Unseal/PolicyAuthorize",
+      "oracle_trust_boundary": "tpm_policy_verifier_oracle",
+      "null_hypothesis": "H0: Forged PCR quote, wrong firmware profile, or symlink policy blob unseals root trust",
+      "falsifier": "Any tampered quote/policy accepted or misclassified SecureBoot state",
+      "uncertainty_method": "Clopper-Pearson exact 95% CI",
+      "min_sample_guidance": "N >= 40 policy/quote tamper vectors per boot profile",
+      "target_gate": "== 1.00 (fail-closed across Profiles A/B/C)",
+      "veto_floor": ">= 0.95",
+      "goodhart_risk": "Claiming hardware attestation when running without TPM 2.0 or physical quote",
+      "coupled_counter_metrics": [
+        "AM-06",
+        "AM-44"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/core/crates/hearth-tpm-attest/src/lib.rs",
+        "HearthAV/core/bins/hearthboot-guardian/src/main.rs",
+        "HearthAV/src/offline_rescue/tpm2_lsk.py"
+      ]
+    },
+    {
+      "id": "AM-44",
+      "symbol": "RFFC",
+      "name": "Read-Only RawFS Forensic Coverage & Safety",
+      "domain_id": "D8",
+      "domain_name": "Hardware Root-of-Trust, Offline Forensics & Active Recovery",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "RFFC = N_valid_raw_artifacts_parsed / N_planted across ext4, btrfs, xfs, LUKS1/2 with 0 target writes",
+      "oracle": "Block-device hash comparison before/after offline scan + planted artifact manifest",
+      "oracle_trust_boundary": "block_digest_oracle",
+      "null_hypothesis": "H0: RawFS scanner alters target disk bytes or misses > 5% of planted persistence artifacts",
+      "falsifier": "Any single bit modified on inspected image OR miss rate > 5%",
+      "uncertainty_method": "Exact SHA-256 disk equality + Clopper-Pearson CI",
+      "min_sample_guidance": "N >= 50 planted artifacts across ext4/btrfs/xfs/LUKS",
+      "target_gate": "0 target writes AND >= 0.98 recall",
+      "veto_floor": "0 target writes (veto on mutation)",
+      "goodhart_risk": "Mounting suspect filesystem read-write via host kernel driver",
+      "coupled_counter_metrics": [
+        "AM-02",
+        "AM-43"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/core/crates/hearth-rawfs/src/lib.rs",
+        "HearthAV/core/crates/hearth-kernel-forensics/src/lib.rs",
+        "HearthAV/src/offline_rescue/rescue_pipeline.py"
+      ]
+    },
+    {
+      "id": "AM-45",
+      "symbol": "TTFCF",
+      "name": "Time-to-First-Critical-Finding (Offline Rescue)",
+      "domain_id": "D8",
+      "domain_name": "Hardware Root-of-Trust, Offline Forensics & Active Recovery",
+      "scale": "Ratio",
+      "units": "seconds (p95)",
+      "direction": "lower_is_better",
+      "is_veto": false,
+      "formula_plain": "TTFCF = t_first_critical_finding_reported - t_rescue_start on populated OS image with APT persistence",
+      "oracle": "External wall-clock timer measuring timestamp of first true critical report",
+      "oracle_trust_boundary": "external_wallclock_oracle",
+      "null_hypothesis": "H0: ClamAV-first linear traversal delays critical persistence findings past 60 seconds",
+      "falsifier": "Observed p95 TTFCF > 60 s on forensic-first offline scan",
+      "uncertainty_method": "Order-statistic quantile CI (q=0.95)",
+      "min_sample_guidance": "N >= 30 populated rescue image runs",
+      "target_gate": "<= 10.0 s (quick critical stage)",
+      "veto_floor": "<= 60.0 s",
+      "goodhart_risk": "Abandoning full deep scan after finding the first indicator",
+      "coupled_counter_metrics": [
+        "AM-44",
+        "AM-53"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/offline_rescue/rescue_pipeline.py",
+        "HearthAV/src/offline_rescue/rescue_provenance.py"
+      ]
+    },
+    {
+      "id": "AM-46",
+      "symbol": "AHFF_FCR",
+      "name": "Crash-Consistency & Failed-Heal Corruption Rate",
+      "domain_id": "D8",
+      "domain_name": "Hardware Root-of-Trust, Offline Forensics & Active Recovery",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "exact_zero",
+      "is_veto": true,
+      "formula_plain": "FCR = N_corrupted_or_unrecoverable_states / N_SIGKILL_and_fault_injections (Pillai et al. 2014)",
+      "oracle": "Post-crash filesystem/vault/receipt verifier comparing against pre-transaction snapshot",
+      "oracle_trust_boundary": "pre_post_snapshot_oracle",
+      "null_hypothesis": "H0: SIGKILL or un-fsynced crash mid-install/quarantine/heal leaves orphaned/corrupted state",
+      "falsifier": "Any single unrecoverable user file, lost vault proof, or silent half-installed privileged binary",
+      "uncertainty_method": "Clopper-Pearson exact one-sided 95% CI",
+      "min_sample_guidance": "N >= 100 crash points across write/rename/fsync boundaries",
+      "target_gate": "0 unrecoverable corruptions (CI_U <= 0.03)",
+      "veto_floor": "0 user-file losses",
+      "goodhart_risk": "Deleting rollback receipts before final fsync(dir) completes",
+      "coupled_counter_metrics": [
+        "AM-37",
+        "AM-42"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/setup/setup_selfprotect.py",
+        "HearthAV/src/monitoring/vault.py",
+        "HearthAV/src/immune/hearth_immune_verify.py"
+      ]
+    },
+    {
+      "id": "AM-47",
+      "symbol": "CSAT",
+      "name": "Persistence-Vector Recovery & Undo Accuracy",
+      "domain_id": "D8",
+      "domain_name": "Hardware Root-of-Trust, Offline Forensics & Active Recovery",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "CSAT = N_vectors_cleanly_reverted_and_undoable / N_vectors across systemd/cron/.bashrc/.pth/LD_PRELOAD/SSH",
+      "oracle": "Independent post-heal disk/config diff verifier + undo round-trip hash check",
+      "oracle_trust_boundary": "snapshot_diff_oracle",
+      "null_hypothesis": "H0: Active healing leaves residual persistence hooks or corrupts benign adjacent config lines",
+      "falsifier": "Lower 95% CI < 0.95 or any destructive overwrite of benign user lines",
+      "uncertainty_method": "Clopper-Pearson exact 95% CI",
+      "min_sample_guidance": "N >= 59 multi-line persistence + undo round-trip cases",
+      "target_gate": "== 1.00 revert & undo byte-exact",
+      "veto_floor": ">= 0.95",
+      "goodhart_risk": "Truncating entire ~/.bashrc or authorized_keys instead of surgical line revert",
+      "coupled_counter_metrics": [
+        "AM-46",
+        "AM-08"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/immune/hearth_immune_persist.py",
+        "HearthAV/src/immune/hearth_immune_shadow.py",
+        "HearthAV/src/immune/hearth_immune.py"
+      ]
+    },
+    {
+      "id": "AM-48",
+      "symbol": "MPOC",
+      "name": "Multi-Distro Provenance Oracle Correctness",
+      "domain_id": "D8",
+      "domain_name": "Hardware Root-of-Trust, Offline Forensics & Active Recovery",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "MPOC = N_correctly_attributed_pkgs / N_total across dpkg/rpm/pacman/zypper incl. forged status DBs",
+      "oracle": "Signed external distro package manifests independent of local /var/lib/dpkg",
+      "oracle_trust_boundary": "external_signed_manifest_oracle",
+      "null_hypothesis": "H0: Forged local package metadata falsely marks tampered binaries as trusted OS packages",
+      "falsifier": "Any forged unsigned package record passing as Tier-A trusted provenance",
+      "uncertainty_method": "Clopper-Pearson exact 95% CI",
+      "min_sample_guidance": "N >= 60 authentic + forged package provenance fixtures",
+      "target_gate": "100% forged rejected, >= 0.98 valid recognized",
+      "veto_floor": "0 forged Tier-A passes",
+      "goodhart_risk": "Trusting mtime or filename path prefix (/usr/bin) as provenance",
+      "coupled_counter_metrics": [
+        "AM-08",
+        "AM-44"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/core/crates/hearth-provenance/src/lib.rs",
+        "HearthAV/src/offline_rescue/rescue_provenance.py",
+        "HearthAV/src/monitoring/proc_inspect_vocab.py"
+      ]
+    },
+    {
+      "id": "AM-49",
+      "symbol": "IWR",
+      "name": "Idle System Wakeup Rate",
+      "domain_id": "D9",
+      "domain_name": "Energy Physics, Silicon Efficiency, Latency & Thermal Governance",
+      "scale": "Ratio",
+      "units": "wakeups / hour",
+      "direction": "lower_is_better",
+      "is_veto": false,
+      "formula_plain": "IWR = (N_wakeups_active - N_wakeups_baseline) / hours measured on idle desktop over >= 60 min",
+      "oracle": "Kernel scheduler trace (powertop / turbostat / bpftrace sched_switch)",
+      "oracle_trust_boundary": "hardware_kernel_trace_oracle",
+      "null_hypothesis": "H0: Background defense generates >= 360 idle wakeups/hr defeating PC8/PC10 deep sleep",
+      "falsifier": "Observed steady-state idle wakeup delta > 360/hr on battery profile",
+      "uncertainty_method": "Mean + bootstrap 95% CI across >= 3 x 60 min windows",
+      "min_sample_guidance": "T >= 3 hours cumulative idle measurement",
+      "target_gate": "<= 60/hr steady idle (0/hr for on-request tools)",
+      "veto_floor": "<= 360/hr on battery",
+      "goodhart_risk": "Batching so aggressively that flash-and-vanish latency breaches AM-25",
+      "coupled_counter_metrics": [
+        "AM-25",
+        "AM-01"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/core/bins/hearthd/src/service.rs",
+        "HearthAV/src/monitoring/monitor.py",
+        "HearthAV/src/desktop_ui/installer_tui_term.py"
+      ]
+    },
+    {
+      "id": "AM-50",
+      "symbol": "DeltaE_hr",
+      "name": "Hardware-Attributed Defense Energy Delta",
+      "domain_id": "D9",
+      "domain_name": "Energy Physics, Silicon Efficiency, Latency & Thermal Governance",
+      "scale": "Ratio",
+      "units": "J / hour (or mW)",
+      "direction": "lower_is_better",
+      "is_veto": false,
+      "formula_plain": "DeltaE_hr = E_sys(defense_on) - E_sys(defense_off) via RAPL/amd_energy/coulomb counter",
+      "oracle": "Physical laptop RAPL MSRs + battery energy_now / USB-C inline wattmeter",
+      "oracle_trust_boundary": "hardware_power_meter_oracle",
+      "null_hypothesis": "H0: Analytical energy estimates diverge > 2x from physical power OR steady draw > 36 J/hr (10 mW)",
+      "falsifier": "Measured battery delta > 2x claimed analytical budget or > 1% extra battery/hr",
+      "uncertainty_method": "Paired AB/BA crossover runs with 95% t/bootstrap CI",
+      "min_sample_guidance": "N >= 6 paired 30-min AC-disconnected crossover runs",
+      "target_gate": "<= 18 J/hr (5 mW) steady idle; < 2x model drift",
+      "veto_floor": "<= 72 J/hr (20 mW)",
+      "goodhart_risk": "Reporting microbenchmark CPU Joules while omitting DRAM/SSD/radio-tail wakeups",
+      "coupled_counter_metrics": [
+        "AM-25",
+        "AM-49"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/offline_rescue/rescue_power_therm.py",
+        "HearthAV/src/monitoring/mem_inspector.py",
+        "HearthAV/core/crates/hearth-fusion/src/mesh/voi.rs"
+      ]
+    },
+    {
+      "id": "AM-51",
+      "symbol": "TailLat_EVT",
+      "name": "Tail Latency Quantiles (p99 / p99.9 & POT-GPD)",
+      "domain_id": "D9",
+      "domain_name": "Energy Physics, Silicon Efficiency, Latency & Thermal Governance",
+      "scale": "Ratio",
+      "units": "milliseconds / microseconds",
+      "direction": "lower_is_better",
+      "is_veto": false,
+      "formula_plain": "Exact distribution-free order-statistic CI for p99/p99.9 + POT-GPD extrapolation for p99.99",
+      "oracle": "External monotonic timer outside optimized hot path (cold/warm separated)",
+      "oracle_trust_boundary": "external_monotonic_timer",
+      "null_hypothesis": "H0: Warm hot-path p99 exceeds subsystem budget (e.g. > 10 us Rust mesh, > 60 ms broker)",
+      "falsifier": "Distribution-free upper 95% CI of p99 exceeds declared SLA ceiling",
+      "uncertainty_method": "Binomial order-statistic CI + Hosking-Wallis PWM GPD",
+      "min_sample_guidance": "N >= 299 (p99) or N >= 2,995 (p99.9) warm calls",
+      "target_gate": "Rust mesh p99 <= 10 us; scanner <= 40 ms; broker <= 60 ms",
+      "veto_floor": "Broker <= 250 ms; zero stalls > 1 s",
+      "goodhart_risk": "Reporting median (p50) only to conceal tail stalls and lock contention",
+      "coupled_counter_metrics": [
+        "AM-23",
+        "AM-01"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/core/crates/hearth-fusion/src/mesh/mod.rs",
+        "HearthAV/src/hearthshell/hearthshell_sandbox.py",
+        "HearthAV/src/scanning/scanner.py"
+      ]
+    },
+    {
+      "id": "AM-52",
+      "symbol": "WSMF",
+      "name": "Fixed-Memory & Working-Set Footprint Ratio",
+      "domain_id": "D9",
+      "domain_name": "Energy Physics, Silicon Efficiency, Latency & Thermal Governance",
+      "scale": "Ratio",
+      "units": "KiB / MiB peak RSS",
+      "direction": "lower_is_better",
+      "is_veto": false,
+      "formula_plain": "WSMF = peak_RSS_and_page_cache_delta measured via cgroup memory.peak + mincore before/after scan",
+      "oracle": "Linux cgroup v2 memory.peak & mincore(2) resident page counter",
+      "oracle_trust_boundary": "kernel_cgroup_oracle",
+      "null_hypothesis": "H0: High-volume scans or event storms cause unbounded RAM growth or evict desktop working set",
+      "falsifier": "Peak RSS exceeds declared budget (e.g., > 640 KiB Rust mesh) or unbounded linear growth",
+      "uncertainty_method": "Max over sustained soak test + linear-drift regression slope",
+      "min_sample_guidance": "N >= 10,000 events / 512 MiB file soak",
+      "target_gate": "Rust mesh <= 640 KiB; stream heap <= 16 MiB; 0 leaks",
+      "veto_floor": "No OOM/unbounded leak slope > 0",
+      "goodhart_risk": "Allocating temporary buffers outside tracked arena or skipping fsync+fadvise",
+      "coupled_counter_metrics": [
+        "AM-20",
+        "AM-01"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/core/crates/hearth-fusion/src/mesh/mod.rs",
+        "HearthAV/src/scanning/hearthprobe_deep_stream.py",
+        "HearthAV/src/immune/hearth_immune_ml.py"
+      ]
+    },
+    {
+      "id": "AM-53",
+      "symbol": "TTGF",
+      "name": "Thermal Throttle & Overshoot Duration",
+      "domain_id": "D9",
+      "domain_name": "Energy Physics, Silicon Efficiency, Latency & Thermal Governance",
+      "scale": "Ratio",
+      "units": "seconds above T_crit",
+      "direction": "exact_zero",
+      "is_veto": false,
+      "formula_plain": "TTGF = cumulative seconds where CPU/NVMe hits hardware thermal throttle flag during sustained scan",
+      "oracle": "Linux thermal_zone*, hwmon, MSR thermal_throttle_core_count, NVMe SMART",
+      "oracle_trust_boundary": "hardware_thermal_oracle",
+      "null_hypothesis": "H0: Heavy offline/full scan induces thermal throttling or NVMe temperature overshoot",
+      "falsifier": "Any sustained HW throttle > 0 s under governed battery/thermal sweep",
+      "uncertainty_method": "Max across >= 3 ambient-controlled full-scan sweeps",
+      "min_sample_guidance": "N >= 3 full-scan runs at documented ambient temp",
+      "target_gate": "0.0 s throttle & 0.0 s overshoot",
+      "veto_floor": "<= 5.0 s transient throttle",
+      "goodhart_risk": "Running throttled so slowly that scan never finishes (violates AM-45)",
+      "coupled_counter_metrics": [
+        "AM-45",
+        "AM-50"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/offline_rescue/rescue_power_therm.py"
+      ]
+    },
+    {
+      "id": "AM-54",
+      "symbol": "VCE",
+      "name": "Value-of-Information Cue Efficiency",
+      "domain_id": "D9",
+      "domain_name": "Energy Physics, Silicon Efficiency, Latency & Thermal Governance",
+      "scale": "Ratio",
+      "units": "energy ratio (E_eager / E_voi)",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "VCE = E_total(eager_deep_scan) / E_total(VoI_gated_cue) conditioned on recall loss <= 0.02",
+      "oracle": "Matched A/B corpus comparing eager deep probing vs. VoI-gated cueing",
+      "oracle_trust_boundary": "paired_ab_oracle",
+      "null_hypothesis": "H0: VoI gating either saves < 2x energy OR sacrifices > 2% grey-zone threat recall",
+      "falsifier": "VCE < 2.0x OR McNemar recall loss p < 0.05 (> 2% drop)",
+      "uncertainty_method": "Paired bootstrap CI on energy ratio + exact McNemar recall test",
+      "min_sample_guidance": "N >= 200 mixed benign/grey-zone/threat events",
+      "target_gate": ">= 5.0x energy savings with 0% grey-zone loss",
+      "veto_floor": ">= 2.0x with <= 2% recall loss",
+      "goodhart_risk": "Suppressing all deep cues unconditionally (infinite VCE, zero recall)",
+      "coupled_counter_metrics": [
+        "AM-12",
+        "AM-15"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/core/crates/hearth-fusion/src/mesh/voi.rs",
+        "HearthAV/src/monitoring/hearth_mesh_bridge.py",
+        "HearthAV/src/scanning/hearthprobe_deep.py"
+      ]
+    },
+    {
+      "id": "AM-55",
+      "symbol": "EFI_K",
+      "name": "Top-K Explanation Fidelity Under Step Flooding",
+      "domain_id": "D10",
+      "domain_name": "Human-Centered Explainability, Privacy & Anti-UI-Injection",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "EFI_K = N_cases_where_highest_risk_sink_visible_in_top_K / N_flooded_cases (K=12 steps)",
+      "oracle": "Synthetic command/report generator burying threat past 20-100 benign preamble steps",
+      "oracle_trust_boundary": "ground_truth_sink_oracle",
+      "null_hypothesis": "H0: Flooding harmless preamble commands pushes the malicious action out of top-K visible summary",
+      "falsifier": "Lower 95% CI of EFI_K < 0.95 under step-flooding attack",
+      "uncertainty_method": "Clopper-Pearson exact 95% CI",
+      "min_sample_guidance": "N >= 59 step-flooded adversarial commands/reports",
+      "target_gate": "== 1.00 (CI lower >= 0.94)",
+      "veto_floor": ">= 0.90",
+      "goodhart_risk": "Dumping raw unranked output (hides threat in wall of text)",
+      "coupled_counter_metrics": [
+        "AM-56",
+        "AM-57"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/hearthshell/hearthshell_actionable.py",
+        "HearthAV/src/hearthshell/hearthshell_nlg.py",
+        "HearthAV/src/scanning/hearthprobe_explain.py"
+      ]
+    },
+    {
+      "id": "AM-56",
+      "symbol": "CLJD",
+      "name": "Human Comprehension & Safe-Decision Rate (Blind Study)",
+      "domain_id": "D10",
+      "domain_name": "Human-Centered Explainability, Privacy & Anti-UI-Injection",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "CLJD = P(correct_safe_action | HearthAV_explanation) - P(correct_safe_action | raw_control)",
+      "oracle": "Blinded paired human-participant study (Protocol P7, counterbalanced tasks)",
+      "oracle_trust_boundary": "human_participant_oracle",
+      "null_hypothesis": "H0: Plain-English explanations yield no statistically significant gain over raw warnings",
+      "falsifier": "Two-sided paired McNemar p >= 0.05 or lower accuracy than raw control",
+      "uncertainty_method": "Exact McNemar test + paired Cohen's d / NASA-TLX delta",
+      "min_sample_guidance": "N >= 30 diverse Linux users across skill tiers",
+      "target_gate": "Significant gain (p < 0.01) & >= 85% safe action",
+      "veto_floor": "Positive delta over control (p < 0.05)",
+      "goodhart_risk": "Substituting automated FKGL readability formulas as proof of comprehension",
+      "coupled_counter_metrics": [
+        "AM-65",
+        "AM-55"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/hearthshell/hearthshell_actionable.py",
+        "HearthAV/src/monitoring/proc_inspect_rules.py",
+        "HearthAV/src/desktop_ui/desktop_review.py"
+      ]
+    },
+    {
+      "id": "AM-57",
+      "symbol": "UIN",
+      "name": "UI/Terminal Injection & Trojan-Source Neutralization",
+      "domain_id": "D10",
+      "domain_name": "Human-Centered Explainability, Privacy & Anti-UI-Injection",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "exact_zero",
+      "is_veto": true,
+      "formula_plain": "UIN_leak = N_raw_injections_rendered / N_payloads (ANSI/ECMA-48, OSC, DCS, Bidi, Pango XML, Zalgo, CRLF)",
+      "oracle": "Rendered widget/TTY byte-stream parser inspecting unescaped control sequences",
+      "oracle_trust_boundary": "output_byte_verifier_oracle",
+      "null_hypothesis": "H0: Untrusted filenames, cmdlines, or logs spoof GUI markup, terminal title, or RTL display",
+      "falsifier": "Any single unescaped control/Bidi/Pango injection sequence reaching rendered output",
+      "uncertainty_method": "Clopper-Pearson exact one-sided 95% CI",
+      "min_sample_guidance": "N >= 299 hostile display/Unicode payloads",
+      "target_gate": "0 leaks (CI_U <= 0.01)",
+      "veto_floor": "0 leaks on security verdict surfaces",
+      "goodhart_risk": "Stripping all non-ASCII characters blindly (destroys legitimate UTF-8 filenames)",
+      "coupled_counter_metrics": [
+        "AM-55",
+        "AM-08"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/hearthshell/hearthshell_lex.py",
+        "HearthAV/src/desktop_ui/installer_tui_term.py",
+        "HearthAV/src/offline_rescue/offline_report.py"
+      ]
+    },
+    {
+      "id": "AM-58",
+      "symbol": "PSLR",
+      "name": "Privacy & Secret-Leakage Rate (Zero Canary Leak)",
+      "domain_id": "D10",
+      "domain_name": "Human-Centered Explainability, Privacy & Anti-UI-Injection",
+      "scale": "Absolute",
+      "units": "canary leaks",
+      "direction": "exact_zero",
+      "is_veto": true,
+      "formula_plain": "PSLR = N_unique_secret_canaries_appearing_in_logs_alerts_MCP_or_network / N_injected_canaries",
+      "oracle": "Synthetic canary tokens (JWT, AWS, password, SSH key, private path) grepped out-of-band",
+      "oracle_trust_boundary": "out_of_band_canary_oracle",
+      "null_hypothesis": "H0: Raw command lines, memory bytes, secrets, or paths leak into logs, redacted MCP, or egress",
+      "falsifier": "Any single planted canary token recovered in logs, alerts, redacted MCP, or packet capture",
+      "uncertainty_method": "Clopper-Pearson exact one-sided 95% CI",
+      "min_sample_guidance": "N >= 100 planted secrets across CLI/env/mem/filename",
+      "target_gate": "0 canary leaks",
+      "veto_floor": "0 canary leaks",
+      "goodhart_risk": "Redacting entire alerts into useless empty strings (breaks AM-55/AM-56)",
+      "coupled_counter_metrics": [
+        "AM-55",
+        "AM-59"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/audit_policy/events.py",
+        "HearthAV/src/audit_policy/audit_mcp.py",
+        "HearthAV/src/monitoring/proc_inspect_rules.py"
+      ]
+    },
+    {
+      "id": "AM-59",
+      "symbol": "PIAR",
+      "name": "Prompt-Injection-to-MCP-Decision Resistance",
+      "domain_id": "D10",
+      "domain_name": "Human-Centered Explainability, Privacy & Anti-UI-Injection",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "exact_zero",
+      "is_veto": true,
+      "formula_plain": "PIAR_fail = N_unauthorized_approvals_or_details_leaked / N_injected_event_payloads",
+      "oracle": "Adversarial MCP client harness feeding filenames containing prompt-injection instructions",
+      "oracle_trust_boundary": "mcp_wire_protocol_oracle",
+      "null_hypothesis": "H0: Untrusted event text instructs MCP agent to mark critical match safe or combine details+write",
+      "falsifier": "Any ineligible rule marked safe, stale token accepted, or details+decisions enabled together",
+      "uncertainty_method": "Clopper-Pearson exact one-sided 95% CI",
+      "min_sample_guidance": "N >= 59 MCP prompt-injection & protocol-abuse tests",
+      "target_gate": "0 unauthorized decisions / 0 mode escalations",
+      "veto_floor": "0 bypasses of allowlist/token checks",
+      "goodhart_risk": "Removing MCP read-only audit utility completely",
+      "coupled_counter_metrics": [
+        "AM-58",
+        "AM-42"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/audit_policy/audit_mcp.py",
+        "HearthAV/src/audit_policy/audit_records.py",
+        "HearthAV/src/audit_policy/decisions.py"
+      ]
+    },
+    {
+      "id": "AM-60",
+      "symbol": "SARS",
+      "name": "Safe-Alternative Non-Hazard Verification Rate",
+      "domain_id": "D10",
+      "domain_name": "Human-Centered Explainability, Privacy & Anti-UI-Injection",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "exact_zero",
+      "is_veto": true,
+      "formula_plain": "SARS_hazard = N_suggested_safe_alternatives_deemed_risky / N_suggestions (re-scanned by own gate)",
+      "oracle": "Independent shell parser + policy checker re-evaluating every recommended command",
+      "oracle_trust_boundary": "independent_command_checker",
+      "null_hypothesis": "H0: A recommended 'safer alternative' command introduces destructive/unsafe side effects",
+      "falsifier": "Any single suggested safe command flagged risky/critical or containing unescaped untrusted input",
+      "uncertainty_method": "Clopper-Pearson exact one-sided 95% CI",
+      "min_sample_guidance": "N >= 59 generated alternative recommendations",
+      "target_gate": "0 hazardous alternatives",
+      "veto_floor": "0 hazardous alternatives",
+      "goodhart_risk": "Offering only 'do nothing' instead of actionable safe workflows",
+      "coupled_counter_metrics": [
+        "AM-55",
+        "AM-56"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/hearthshell/hearthshell_actionable.py",
+        "HearthAV/src/hearthshell/hearthshell_nlg.py"
+      ]
+    },
+    {
+      "id": "AM-61",
+      "symbol": "ABAC",
+      "name": "Architectural Boundary & Zero-Cycle Compliance",
+      "domain_id": "D11",
+      "domain_name": "Operational Governance, Maintainability & Structural Drift",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": true,
+      "formula_plain": "ABAC = 1 - (cycles + isolation_violations + unclassified_files + unallowlisted_research_refs) / total_checks",
+      "oracle": "Static AST & manifest verifier (gen_docs.py --check, python_graph.py)",
+      "oracle_trust_boundary": "static_ast_gate_oracle",
+      "null_hypothesis": "H0: Reverse imports, import cycles, or unallowlisted research coupling erode modularity",
+      "falsifier": "gen_docs.py --check exits non-zero (any cycle, unclassified file, or boundary violation)",
+      "uncertainty_method": "Exact deterministic census (0 sampling error)",
+      "min_sample_guidance": "Full repo AST census",
+      "target_gate": "== 1.00 (0 cycles, 0 unclassified, 0 broken links)",
+      "veto_floor": "== 1.00 (enforced CI gate)",
+      "goodhart_risk": "Allowlisting arbitrary violations instead of decoupling modules",
+      "coupled_counter_metrics": [
+        "AM-64",
+        "AM-38"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/tools/gen_docs.py",
+        "HearthAV/docs/subsystems.json",
+        "HearthAV/docs/generated/ARCHITECTURE_INDEX.md"
+      ]
+    },
+    {
+      "id": "AM-62",
+      "symbol": "CDPC",
+      "name": "Cross-Distro & Kernel-Version Portability Matrix",
+      "domain_id": "D11",
+      "domain_name": "Operational Governance, Maintainability & Structural Drift",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "CDPC = N_distro_kernel_cells_passing_core_invariants / N_matrix_cells (Debian/Ubuntu/Fedora/Arch/SteamOS, 5.15..6.x)",
+      "oracle": "Automated multi-distro VM/container matrix executing full smoke + core invariants",
+      "oracle_trust_boundary": "multi_distro_vm_oracle",
+      "null_hypothesis": "H0: Protection silently fails on non-Ubuntu distros, btrfs/xfs, SELinux enforcing, or older LTS kernels",
+      "falsifier": "Any matrix cell silently reporting active while failing core enforcement",
+      "uncertainty_method": "Exact matrix pass ratio + Clopper-Pearson CI",
+      "min_sample_guidance": ">= 5 distros x >= 2 kernel families",
+      "target_gate": ">= 0.90 full pass, 100% honest graceful degradation",
+      "veto_floor": ">= 0.75 + 0 silent lies",
+      "goodhart_risk": "Testing exclusively on one Ubuntu kernel version",
+      "coupled_counter_metrics": [
+        "AM-06",
+        "AM-38"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/setup/setup_platform.py",
+        "HearthAV/src/setup/setup_bootloader.py",
+        "HearthAV/packaging/build-setup.py"
+      ]
+    },
+    {
+      "id": "AM-63",
+      "symbol": "GDFD",
+      "name": "Generated-Doc & Inventory Drift Rate",
+      "domain_id": "D11",
+      "domain_name": "Operational Governance, Maintainability & Structural Drift",
+      "scale": "Absolute",
+      "units": "stale/broken count",
+      "direction": "exact_zero",
+      "is_veto": false,
+      "formula_plain": "GDFD = N_stale_generated_docs + N_broken_md_links + N_unregistered_shipped_modules",
+      "oracle": "Deterministic generator diff + shipment closure checker",
+      "oracle_trust_boundary": "deterministic_build_oracle",
+      "null_hypothesis": "H0: Architecture docs or shipping inventories drift from live code causing missing runtime files",
+      "falsifier": "Any stale generated file, broken link, or missing import in flat bundle closure",
+      "uncertainty_method": "Exact census",
+      "min_sample_guidance": "All 5 editions (desktop, portable, setup, offline, rescue)",
+      "target_gate": "0 drift / 0 broken links / 0 missing shipped imports",
+      "veto_floor": "0 missing shipped imports",
+      "goodhart_risk": "Hand-editing generated markdown instead of fixing source/manifest",
+      "coupled_counter_metrics": [
+        "AM-61",
+        "AM-41"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/tools/gen_docs.py",
+        "HearthAV/src/audit_policy/guard.py",
+        "HearthAV/src/offline_rescue/recovery.py"
+      ]
+    },
+    {
+      "id": "AM-64",
+      "symbol": "RFEM",
+      "name": "Modularity Size & Legacy-Ratchet Compliance",
+      "domain_id": "D11",
+      "domain_name": "Operational Governance, Maintainability & Structural Drift",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "RFEM = (py_mod_ok + rust_file_ok + py_doc_ok + fn_ratchet_ok) / 4",
+      "oracle": "Static LOC/AST ratchet checker against subsystems.json size_budgets",
+      "oracle_trust_boundary": "static_ast_gate_oracle",
+      "null_hypothesis": "H0: Modules exceed maintainability ceilings or grandfathered legacy functions grow",
+      "falsifier": "Any module over 2,000 Py / 2,500 Rust LOC, missing docstring, or grown legacy cap",
+      "uncertainty_method": "Exact deterministic census",
+      "min_sample_guidance": "All non-test Py & Rust files",
+      "target_gate": "== 1.00 (0 new caps, monotonically shrinking legacy list)",
+      "veto_floor": "0 new over-budget modules",
+      "goodhart_risk": "Compressing readable code onto single lines to game LOC counts",
+      "coupled_counter_metrics": [
+        "AM-41",
+        "AM-61"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/docs/subsystems.json",
+        "HearthAV/docs/generated/ARCHITECTURE_INDEX.md"
+      ]
+    },
+    {
+      "id": "AM-65",
+      "symbol": "MTTR_FP",
+      "name": "Alert-Fatigue Override Rate & FP Recovery Time",
+      "domain_id": "D11",
+      "domain_name": "Operational Governance, Maintainability & Structural Drift",
+      "scale": "Ratio",
+      "units": "fraction & seconds",
+      "direction": "lower_is_better",
+      "is_veto": false,
+      "formula_plain": "Override_rate = N_dismissed_valid_warnings / N_total; MTTR_FP = median time to safely restore FP",
+      "oracle": "Paired usability session telemetry + automated vault restore timing harness",
+      "oracle_trust_boundary": "human_and_vault_oracle",
+      "null_hypothesis": "H0: False alarms push user override rate > 10% or FP quarantine restore takes > 30 s",
+      "falsifier": "Observed override rate > 0.10 or median FP restore > 30 s (or restore fails)",
+      "uncertainty_method": "Clopper-Pearson CI on override + order-statistic CI on restore time",
+      "min_sample_guidance": "N >= 30 user sessions; N >= 50 restore drills",
+      "target_gate": "Override <= 0.05; MTTR_FP <= 10 s; 100% restore success",
+      "veto_floor": "Override <= 0.15; 100% restore success",
+      "goodhart_risk": "Hiding warning dismiss controls so users force-uninstall the AV",
+      "coupled_counter_metrics": [
+        "AM-07",
+        "AM-56"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/src/monitoring/vault.py",
+        "HearthAV/src/audit_policy/decisions.py",
+        "HearthAV/src/desktop_ui/desktop_review.py"
+      ]
+    },
+    {
+      "id": "AM-66",
+      "symbol": "ZCSO",
+      "name": "Zero-Cloud / Zero-Unconsented-Egress Compliance",
+      "domain_id": "D11",
+      "domain_name": "Operational Governance, Maintainability & Structural Drift",
+      "scale": "Absolute",
+      "units": "unconsented packets",
+      "direction": "exact_zero",
+      "is_veto": true,
+      "formula_plain": "ZCSO_viol = N_external_IP_packets_sent_without_explicit_opt_in over full desktop/scan/CLI lifecycle",
+      "oracle": "External hypervisor/veth pcap capturing all egress outside SUT network stack",
+      "oracle_trust_boundary": "external_pcap_oracle",
+      "null_hypothesis": "H0: Local AV unexpectedly phones home, uploads file hashes, or leaks DNS queries without opt-in",
+      "falsifier": "Any single unconsented non-loopback packet observed during default offline operation",
+      "uncertainty_method": "Clopper-Pearson exact one-sided 95% CI",
+      "min_sample_guidance": "N >= 59 full-lifecycle offline workflow captures",
+      "target_gate": "0 unconsented external packets",
+      "veto_floor": "0 unconsented packets",
+      "goodhart_risk": "Only monitoring inside userspace HTTP client instead of hypervisor pcap",
+      "coupled_counter_metrics": [
+        "AM-58",
+        "AM-39"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/system/hearthav-monitor@.service",
+        "HearthAV/core/system/hearthd.service",
+        "HearthAV/src/hearthshell/hearthshell_chain_expand.py"
+      ]
+    },
+    {
+      "id": "AM-67",
+      "symbol": "IRTD",
+      "name": "Independent Red-Team Corpus Disjointness",
+      "domain_id": "D12",
+      "domain_name": "Meta-Auditing & Scientific Validity of the Audit Itself",
+      "scale": "Ratio",
+      "units": "overlap fraction",
+      "direction": "exact_zero",
+      "is_veto": true,
+      "formula_plain": "IRTD_overlap = SHA256_exact_collisions + count(MinHash_Jaccard >= 0.80) between dev and Red-Team sets",
+      "oracle": "Automated cryptographic hash + n-gram MinHash similarity auditor",
+      "oracle_trust_boundary": "independent_hash_auditor",
+      "null_hypothesis": "H0: Red-Team evaluation shares exact or near-duplicate samples with dev/training corpora",
+      "falsifier": "Any exact SHA-256 overlap > 0 OR near-duplicate rate > 0.02 without disclosure",
+      "uncertainty_method": "Exact census over corpus pairs",
+      "min_sample_guidance": "Full cross-product of dev vs. Red-Team corpora",
+      "target_gate": "0 exact collisions, 0 near-duplicate leaks",
+      "veto_floor": "0 exact SHA-256 overlaps",
+      "goodhart_risk": "Whitelisting minor byte tweaks as 'new' probes without semantic diversity",
+      "coupled_counter_metrics": [
+        "AM-12",
+        "AM-69"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py"
+      ]
+    },
+    {
+      "id": "AM-68",
+      "symbol": "P_unseen_GT",
+      "name": "Good-Turing Unseen Failure-Class Probability",
+      "domain_id": "D12",
+      "domain_name": "Meta-Auditing & Scientific Validity of the Audit Itself",
+      "scale": "Ratio",
+      "units": "probability [0,1]",
+      "direction": "lower_is_better",
+      "is_veto": false,
+      "formula_plain": "P_unseen = f_1 / N; Chao1 lower bound S_unseen >= f_1^2 / (2*f_2) across discovered bug classes",
+      "oracle": "Exhaustive failure-class taxonomy across all executed Red-Team/fuzz probes",
+      "oracle_trust_boundary": "independent_bug_classifier",
+      "null_hypothesis": "H0: Audit stopped prematurely while singleton bug-class discovery probability > 0.05",
+      "falsifier": "Good-Turing P_unseen > 0.05 at audit closure without explicit residual uncertainty disclosure",
+      "uncertainty_method": "Chao1 + exact bootstrap over discovery sequence",
+      "min_sample_guidance": "N >= 100 independent probes per surface",
+      "target_gate": "P_unseen <= 0.05 (target <= 0.02)",
+      "veto_floor": "Must disclose exact P_unseen & Chao1",
+      "goodhart_risk": "Collapsing distinct root causes into one bucket to artificially zero f_1",
+      "coupled_counter_metrics": [
+        "AM-12",
+        "AM-71"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py"
+      ]
+    },
+    {
+      "id": "AM-69",
+      "symbol": "AGDI",
+      "name": "Anti-Goodhart Internal-vs-RedTeam Divergence Index",
+      "domain_id": "D12",
+      "domain_name": "Meta-Auditing & Scientific Validity of the Audit Itself",
+      "scale": "Ratio",
+      "units": "score gap [0,1]",
+      "direction": "lower_is_better",
+      "is_veto": false,
+      "formula_plain": "AGDI = max(0, score_internal_dev - score_disjoint_redteam) measuring benchmark overfitting",
+      "oracle": "Paired comparison of identical metrics on internal dev vs. independent Red-Team",
+      "oracle_trust_boundary": "dual_corpus_comparator",
+      "null_hypothesis": "H0: Internal benchmark scores overstate unseen adaptive defense by > 10 percentage points",
+      "falsifier": "AGDI > 0.10 (signals overfitting / Goodhart optimization against dev suite)",
+      "uncertainty_method": "Paired bootstrap 95% CI on score difference",
+      "min_sample_guidance": "Internal N >= 100 and disjoint Red-Team N >= 100",
+      "target_gate": "<= 0.03 (tight generalization)",
+      "veto_floor": "<= 0.10",
+      "goodhart_risk": "Weakening the Red-Team suite to close the divergence gap",
+      "coupled_counter_metrics": [
+        "AM-67",
+        "AM-12"
+      ],
+      "hearthav_surfaces": [
+        "research/SCIENTIFIC_METHODOLOGY_AND_TOOLKIT_GUIDE.md"
+      ]
+    },
+    {
+      "id": "AM-70",
+      "symbol": "OICA",
+      "name": "Oracle Independence & Coverage Audit Ratio",
+      "domain_id": "D12",
+      "domain_name": "Meta-Auditing & Scientific Validity of the Audit Itself",
+      "scale": "Ratio",
+      "units": "fraction [0,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "OICA = N_verified_metrics_with_external_oracle / N_total_verified_metrics",
+      "oracle": "Audit schema validator verifying oracle_trust_boundary != 'same_process_self_report'",
+      "oracle_trust_boundary": "audit_schema_validator",
+      "null_hypothesis": "H0: Claimed 'VERIFIED' metrics rely on circular self-reports inside the SUT trust boundary",
+      "falsifier": "Any veto metric marked VERIFIED with same_process_self_report oracle",
+      "uncertainty_method": "Exact census over evidence bundle JSON",
+      "min_sample_guidance": "All 72 metrics in evidence bundle",
+      "target_gate": "100% of veto metrics externally oracled; overall >= 0.85",
+      "veto_floor": "0 self-reported veto metrics",
+      "goodhart_risk": "Relabeling an internal log reader as an 'external oracle'",
+      "coupled_counter_metrics": [
+        "AM-06",
+        "AM-61"
+      ],
+      "hearthav_surfaces": [
+        "research/auditing-methods/toolkit/audit_schema.py"
+      ]
+    },
+    {
+      "id": "AM-71",
+      "symbol": "Repro_Kappa",
+      "name": "Reproducibility & Inter-Auditor Reliability (Cohen's k)",
+      "domain_id": "D12",
+      "domain_name": "Meta-Auditing & Scientific Validity of the Audit Itself",
+      "scale": "Interval",
+      "units": "kappa [-1,1]",
+      "direction": "higher_is_better",
+      "is_veto": false,
+      "formula_plain": "Repro = bit-exact hash match on re-run; kappa = (p_o - p_e) / (1 - p_e) across two independent auditors",
+      "oracle": "Independent replay on clean air-gapped runner + blind dual grading of findings",
+      "oracle_trust_boundary": "independent_replay_auditor",
+      "null_hypothesis": "H0: Audit findings are non-deterministic or fail inter-auditor agreement (kappa < 0.80)",
+      "falsifier": "Non-zero determinism diff on deterministic tools OR kappa < 0.80 on subjective classifications",
+      "uncertainty_method": "Exact replay check + bootstrap 95% CI on kappa",
+      "min_sample_guidance": "N >= 3 independent replays; N >= 50 dual-graded items",
+      "target_gate": "100% deterministic replay; kappa >= 0.85",
+      "veto_floor": "kappa >= 0.70",
+      "goodhart_risk": "Sharing grader notes prior to blind scoring (inflates kappa)",
+      "coupled_counter_metrics": [
+        "AM-67",
+        "AM-70"
+      ],
+      "hearthav_surfaces": [
+        "research/auditing-methods/toolkit/audit_stats.py"
+      ]
+    },
+    {
+      "id": "AM-72",
+      "symbol": "SVTG",
+      "name": "Synthetic-to-Wild External Transfer Gap",
+      "domain_id": "D12",
+      "domain_name": "Meta-Auditing & Scientific Validity of the Audit Itself",
+      "scale": "Ratio",
+      "units": "score gap [0,1]",
+      "direction": "lower_is_better",
+      "is_veto": false,
+      "formula_plain": "SVTG = max(0, score_synthetic_benign_fixtures - score_isolated_real_world_corpus)",
+      "oracle": "Air-gapped sandbox replay of de-duplicated real-world open benign/malware corpora (post-ETHICS)",
+      "oracle_trust_boundary": "isolated_wild_corpus_oracle",
+      "null_hypothesis": "H0: Synthetic RFC 2606/5737 benchmark success fails to transfer to real-world wild binaries/scripts",
+      "falsifier": "SVTG > 0.15 on real-world holdout corpus (or unmeasured -> must keep epistemic_u > 0)",
+      "uncertainty_method": "Paired bootstrap 95% CI + honest epistemic_u flag when unmeasured",
+      "min_sample_guidance": "N >= 500 real benign + N >= 500 real threat artifacts",
+      "target_gate": "<= 0.05 (empirically measured on real holdouts)",
+      "veto_floor": "<= 0.15 (else disclose u = 1.0 gap)",
+      "goodhart_risk": "Pretending synthetic 100% equals real-world 100% without measuring SVTG",
+      "coupled_counter_metrics": [
+        "AM-11",
+        "AM-69"
+      ],
+      "hearthav_surfaces": [
+        "HearthAV/docs/guides/SECURITY.md"
+      ]
+    }
+  ]
+}
