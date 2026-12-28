@@ -129,7 +129,7 @@ mod tests {
         metrics = analyze_rust_source(src, rel="HearthAV/core/crates/demo/src/lib.rs")
         self.assertEqual(metrics["unsafe_tokens"], 1)
         self.assertEqual(metrics["unwrap_tokens"], 1)
-        test_file_metrics = analyze_rust_source(src, rel="HearthAV/core/crates/demo/src/tests.rs")
+        test_file_metrics = analyze_rust_source(src, rel="HearthAV/core/crates/demo/src/tests.rs", is_gated_test=True)
         self.assertEqual(test_file_metrics["unwrap_tokens"], 0)
 
     def test_long_rust_fn_detected_and_trait_sig_skipped(self):

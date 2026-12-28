@@ -17,7 +17,7 @@ from typing import Any
 
 MAX_MANIFEST_JSON_BYTES = 2 * 1024 * 1024
 MAX_MANIFEST_JSON_DEPTH = 32
-_SUBSYSTEM_ID_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+_SUBSYSTEM_ID_RE = re.compile(r"\A[a-z][a-z0-9_]*\Z")
 
 REQUIRED_SUBSYSTEM_KEYS = (
     "id",
@@ -165,9 +165,21 @@ def _load_split_manifest(sub_dir: Path) -> dict[str, Any]:
     return merged
 
 
+def _assert_no_symlink_components(base: Path, rel_parts: tuple[str, ...]) -> None:
+    """Verify no directory component under *base* is a symlink (defense vs parent-dir swap)."""
+    cur = base
+    for part in rel_parts:
+        cur = cur / part
+        if os.path.islink(cur):
+            raise ValueError(f"Refusing to traverse symlinked manifest path component: {cur}")
+
+
 def load_manifest(hearth_root: Path) -> dict[str, Any]:
     """Load split ``docs/subsystems/`` when present with JSON files, else ``docs/subsystems.json``."""
+    _assert_no_symlink_components(hearth_root, ("docs",))
     sub_dir = hearth_root / "docs" / "subsystems"
+    if os.path.islink(sub_dir):
+        raise ValueError(f"Refusing to traverse symlinked manifest directory: {sub_dir}")
     if sub_dir.is_dir():
         has_json = any(
             p.is_file() and p.suffix == ".json" and not p.name.startswith(".")
@@ -188,7 +200,7 @@ def _validate_subsystem(sub: Any, idx: int, seen_ids: set[str]) -> list[str]:
         if key not in sub:
             errors.append(f"subsystems[{idx}] missing required key '{key}'")
     sid = sub.get("id")
-    if not isinstance(sid, str) or not _SUBSYSTEM_ID_RE.match(sid):
+    if not isinstance(sid, str) or not _SUBSYSTEM_ID_RE.fullmatch(sid):
         errors.append(f"subsystems[{idx}].id must match ^[a-z][a-z0-9_]*$: {sid!r}")
     elif sid in seen_ids:
         errors.append(f"Duplicate subsystem id: '{sid}'")

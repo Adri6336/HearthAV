@@ -4173,7 +4173,7 @@
       "py_orphan_modules": 2,
       "py_untested_modules": 31,
       "rust_long_fns_ge_300": 42,
-      "rust_nontest_unwrap_tokens": 264,
+      "rust_nontest_unwrap_tokens": 280,
       "rust_unsafe_tokens": 165,
       "sh_total_loc": 6629
     },
@@ -5270,7 +5270,7 @@
       "pub_fn_total": 2242
     },
     "python_modules": 175,
-    "python_tests": 169,
+    "python_tests": 170,
     "rust_docstrings": {
       "pub_doc": 1310,
       "pub_total": 2328,
@@ -31382,7 +31382,7 @@
           "loc": 1100,
           "path": "HearthAV/core/crates/hearth-probe/src/stage0/mod.rs",
           "unsafe_tokens": 0,
-          "unwrap_tokens": 0
+          "unwrap_tokens": 1
         },
         {
           "forbid_unsafe": false,
@@ -31410,7 +31410,7 @@
           "loc": 1676,
           "path": "HearthAV/core/crates/hearth-probe/src/stage1/mod.rs",
           "unsafe_tokens": 0,
-          "unwrap_tokens": 0
+          "unwrap_tokens": 5
         },
         {
           "forbid_unsafe": false,
@@ -31445,7 +31445,7 @@
           "loc": 1818,
           "path": "HearthAV/core/crates/hearth-probe/src/stage2/rules.rs",
           "unsafe_tokens": 0,
-          "unwrap_tokens": 0
+          "unwrap_tokens": 2
         },
         {
           "forbid_unsafe": false,
@@ -31466,7 +31466,7 @@
           "loc": 599,
           "path": "HearthAV/core/crates/hearth-probe/src/stage3/mod.rs",
           "unsafe_tokens": 0,
-          "unwrap_tokens": 0
+          "unwrap_tokens": 3
         },
         {
           "forbid_unsafe": false,
@@ -31480,7 +31480,7 @@
           "loc": 720,
           "path": "HearthAV/core/crates/hearth-probe/src/stage4_ml.rs",
           "unsafe_tokens": 0,
-          "unwrap_tokens": 0
+          "unwrap_tokens": 1
         },
         {
           "forbid_unsafe": false,
@@ -31583,7 +31583,7 @@
       "path": "HearthAV/core/crates/hearth-probe",
       "summary": "`hearth-probe` \u2014 HearthAV's zero-unsafe, zero-filesystem-I/O multi-stage",
       "unsafe_tokens": 0,
-      "unwrap_tokens": 0
+      "unwrap_tokens": 12
     },
     "hearth-provenance": {
       "depended_by": [
@@ -32157,7 +32157,7 @@
           "loc": 346,
           "path": "HearthAV/core/crates/hearth-wall/src/inbound/sketch.rs",
           "unsafe_tokens": 0,
-          "unwrap_tokens": 0
+          "unwrap_tokens": 4
         },
         {
           "forbid_unsafe": false,
@@ -32260,7 +32260,7 @@
       "path": "HearthAV/core/crates/hearth-wall",
       "summary": "In-memory HearthWall analysis of normalized kernel events. No socket or",
       "unsafe_tokens": 0,
-      "unwrap_tokens": 0
+      "unwrap_tokens": 4
     },
     "hearthboot-guardian": {
       "depended_by": [],

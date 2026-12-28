@@ -86,7 +86,8 @@ class TestRedTeamR1Fixes(unittest.TestCase):
         self.assertFalse(extract_rust._is_test_rust_path("src/foo_test.rs"))
         self.assertFalse(extract_rust._is_test_rust_path("HearthAV/core/crates/foo/src/tests/evil.rs"))
         self.assertTrue(extract_rust._is_test_rust_path("HearthAV/core/crates/foo/tests/integration.rs"))
-        self.assertTrue(extract_rust._is_test_rust_path("HearthAV/core/crates/foo/src/tests.rs"))
+        self.assertFalse(extract_rust._is_test_rust_path("HearthAV/core/crates/foo/src/tests.rs"))
+        self.assertTrue(extract_rust._is_test_rust_path("HearthAV/core/crates/foo/src/tests.rs", is_gated_test=True))
 
         with tempfile.TemporaryDirectory() as tmp:
             hr = Path(tmp) / "HearthAV"

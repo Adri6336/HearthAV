@@ -1489,7 +1489,7 @@
     "max_rust_file_loc": 2500,
     "max_rust_fn_loc": 300,
     "max_rust_unsafe_tokens": 165,
-    "max_rust_unwrap_tokens": 264,
+    "max_rust_unwrap_tokens": 280,
     "max_sh_file_loc": 500,
     "require_py_module_docstrings": true
   },

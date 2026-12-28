@@ -152,35 +152,106 @@ def launched_script(call, paths, folder=Path("."), flat=None):
         return flat[target], kind
 
 
-def _dynamic_import_target(call, paths, folder=Path("."), flat=None):
-    """Resolve literal ``importlib.import_module`` / ``__import__`` / ``runpy`` calls."""
+def _collect_dynamic_aliases(tree):
+    """Track simple local aliases of ``importlib``, ``import_module``, ``builtins``, and ``__import__``."""
+    il_mods = {"importlib"}
+    bi_mods = {"__builtins__", "builtins"}
+    dyn_fns = {"__import__"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                local = alias.asname or alias.name.split(".")[0]
+                if alias.name == "importlib":
+                    il_mods.add(local)
+                elif alias.name == "builtins":
+                    bi_mods.add(local)
+        elif isinstance(node, ast.ImportFrom) and node.module == "importlib":
+            for alias in node.names:
+                if alias.name == "import_module":
+                    dyn_fns.add(alias.asname or alias.name)
+    # Propagate simple variable aliases: `im = importlib.import_module` / `im = __import__`.
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.AST):
+            rhs = ast.unparse(node.value)
+            is_dyn_rhs = (
+                rhs in dyn_fns
+                or any(rhs == f"{m}.import_module" for m in il_mods)
+                or (
+                    isinstance(node.value, ast.Call)
+                    and ast.unparse(node.value.func) == "getattr"
+                    and len(node.value.args) >= 2
+                    and ast.unparse(node.value.args[0]) in bi_mods
+                    and isinstance(node.value.args[1], ast.Constant)
+                    and node.value.args[1].value == "__import__"
+                )
+            )
+            if is_dyn_rhs:
+                for tgt in node.targets:
+                    if isinstance(tgt, ast.Name):
+                        dyn_fns.add(tgt.id)
+    return il_mods, bi_mods, dyn_fns
+
+
+def _resolve_mod_literal(mod_name, paths, folder=Path("."), flat=None):
+    stem = mod_name.replace(".", "/")
+    for cand in (f"{stem}.py", (folder / f"{stem}.py").as_posix()):
+        if cand in paths:
+            return cand
+    if flat and f"{stem}.py" in flat:
+        return flat[f"{stem}.py"]
+    if flat and Path(stem).name + ".py" in flat:
+        return flat[Path(stem).name + ".py"]
+    return None
+
+
+def _dynamic_import_targets(call, paths, folder=Path("."), flat=None, aliases=None):
+    """Resolve literal dynamic imports incl. aliases, ``getattr(..., '__import__')``, and ``exec``/``eval``."""
     if not call.args:
-        return None
+        return []
+    il_mods, bi_mods, dyn_fns = aliases if aliases is not None else ({"importlib"}, {"__builtins__", "builtins"}, {"__import__"})
     name = ast.unparse(call.func)
-    if name in {"importlib.import_module", "import_module", "__import__"}:
-        kind = "dynamic"
-        arg = call.args[0]
+    arg = call.args[0]
+
+    # Direct or aliased import_module / __import__
+    is_dyn_call = name in dyn_fns or any(name == f"{m}.import_module" for m in il_mods)
+    # getattr(__builtins__|builtins, "__import__")("mod")
+    if not is_dyn_call and isinstance(call.func, ast.Call) and ast.unparse(call.func.func) == "getattr" and len(call.func.args) >= 2:
+        if ast.unparse(call.func.args[0]) in bi_mods and isinstance(call.func.args[1], ast.Constant) and call.func.args[1].value == "__import__":
+            is_dyn_call = True
+    if is_dyn_call:
         if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
-            stem = arg.value.replace(".", "/")
-            for cand in (f"{stem}.py", (folder / f"{stem}.py").as_posix()):
-                if cand in paths:
-                    return cand, kind
-            if flat and f"{stem}.py" in flat:
-                return flat[f"{stem}.py"], kind
-            if flat and Path(stem).name + ".py" in flat:
-                return flat[Path(stem).name + ".py"], kind
-        return None
+            res = _resolve_mod_literal(arg.value, paths, folder, flat)
+            return [(res, "dynamic")] if res else []
+        return []
+
+    # exec("import foo") / eval("__import__('foo')")
+    if name in {"exec", "eval"} and isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+        try:
+            inner = ast.parse(arg.value)
+        except SyntaxError:
+            return []
+        found = []
+        sub_aliases = _collect_dynamic_aliases(inner)
+        for node in ast.walk(inner):
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                for tgt in set(imported_paths(node, folder, paths, {}, flat)) - {None}:
+                    found.append((tgt, "dynamic"))
+            elif isinstance(node, ast.Call) and node is not call:
+                found.extend(_dynamic_import_targets(node, paths, folder, flat, sub_aliases))
+        return found
+
     if name in {"runpy.run_path", "run_path"} or name.endswith("spec_from_file_location"):
         launch = launched_script(call, paths, folder, flat)
         if launch:
-            return launch[0], launch[1]
-    return None
+            return [(launch[0], launch[1])]
+    return []
 
 
 def references(tree, source, paths, staged, flat=None):
     parents = {c: n for n in ast.walk(tree) for c in ast.iter_child_nodes(n)}
     src_path = Path(source)
     is_t = is_test(src_path)
+    aliases = _collect_dynamic_aliases(tree) if not is_t else None
     result = []
     for node in ast.walk(tree):
         if isinstance(node, (ast.Import, ast.ImportFrom)):
@@ -193,9 +264,9 @@ def references(tree, source, paths, staged, flat=None):
                 if launch:
                     result.append({"target": launch[0], "kind": launch[1], "line": node.lineno})
             else:
-                dyn = _dynamic_import_target(node, paths, src_path.parent, flat)
-                if dyn and dyn[0] != source:
-                    result.append({"target": dyn[0], "kind": dyn[1], "line": node.lineno})
+                for tgt, kind in _dynamic_import_targets(node, paths, src_path.parent, flat, aliases):
+                    if tgt != source:
+                        result.append({"target": tgt, "kind": kind, "line": node.lineno})
     return sorted(result, key=lambda ref: ref["line"])
 
 

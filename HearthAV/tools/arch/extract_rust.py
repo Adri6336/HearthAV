@@ -21,13 +21,22 @@ from .cache_store import CacheStore, read_and_hash
 
 _PUB_RE = re.compile(r"^\s*pub(?:\([^)]+\))?\s+(?:async\s+)?(?:fn|struct|enum|trait|type|const)\b")
 _UNSAFE_RE = re.compile(r"\bunsafe\b")
-_UNWRAP_RE = re.compile(r"(?:\.unwrap\s*\(|\b(?:Option|Result)::unwrap\s*\(|\.expect\s*\()")
+_UNWRAP_RE = re.compile(
+    r"(?:\.unwrap\s*\(|\b(?:Option|Result)::unwrap\s*\(|\.expect\s*\("
+    r"|\.unwrap_or_else\s*\([^;{]*\b(?:panic|unreachable)!\s*\()"
+)
 _FORBID_UNSAFE_RE = re.compile(r"#!?\[\s*forbid\s*\(\s*unsafe_code\s*\)\s*\]")
 _FN_DECL_RE = re.compile(
     r"\b(?:pub(?:\s*\([^)]*\))?\s+)?(?:default\s+)?(?:const\s+)?(?:async\s+)?"
     r"(?:unsafe\s+)?(?:extern\s+(?:\"[^\"]+\"\s+)?)?fn\s+([A-Za-z_][A-Za-z0-9_]*)\b"
 )
-_CFG_TEST_RE = re.compile(r"#\[\s*cfg\s*\(\s*test\s*\)\s*\]")
+_CFG_TEST_RE = re.compile(
+    r"#\[\s*cfg\s*\(\s*(?:test|all\s*\((?![^)]*\bnot\s*\(\s*test\b)[^)]*\btest\b[^)]*\))\s*\)\s*\]"
+)
+_MOD_TESTS_GATED_RE = re.compile(
+    r"#\[\s*cfg\s*\(\s*(?:test|all\s*\((?![^)]*\bnot\s*\(\s*test\b)[^)]*\btest\b[^)]*\))\s*\)\s*\]"
+    r"(?:\s*#\[[^\]]*\])*\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+tests\s*;"
+)
 _CONST_STR_RE = re.compile(r'^\s*const (\w+): &str = "([^"]+)";', re.M)
 _LET_JOIN_RE = re.compile(r'^\s*let (\w+) = (\w+\.join\([^\n;]+\));', re.M)
 _CRATE_TESTS_RE = re.compile(r"(?:^|/)core/(?:crates|bins)/[^/]+/tests/")
@@ -222,10 +231,25 @@ def _mask_cfg_test_items(code: str, brace_map: dict[int, int] | None = None) -> 
     return masked
 
 
-def _is_test_rust_path(rel: str, member_rel: str | None = None) -> bool:
+def _has_gated_mod_tests_decl(rs_path: Path) -> bool:
+    """Return True only when a sibling parent module gates ``mod tests;`` with ``#[cfg(test)]``."""
+    parent = rs_path.parent
+    candidates = [parent / "mod.rs", parent / "lib.rs", parent / "main.rs", parent.parent / f"{parent.name}.rs"]
+    for cand in candidates:
+        if not cand.is_file():
+            continue
+        try:
+            txt = cand.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if _MOD_TESTS_GATED_RE.search(txt):
+            return True
+    return False
+
+
+def _is_test_rust_path(rel: str, member_rel: str | None = None, *, is_gated_test: bool = False) -> bool:
     norm = rel.replace("\\", "/")
-    fname = norm.rsplit("/", 1)[-1]
-    if fname == "tests.rs":
+    if is_gated_test:
         return True
     if member_rel is not None:
         return member_rel.replace("\\", "/").startswith("tests/")
@@ -233,7 +257,7 @@ def _is_test_rust_path(rel: str, member_rel: str | None = None) -> bool:
 
 
 def _skip_generic_params(code: str, j: int, limit: int, bmap: dict[int, int]) -> int:
-    """Advance past balanced ``<...>`` generics, jumping over ``const { ... }`` blocks."""
+    """Advance past balanced ``<...>`` generics within ``[j, limit)``, jumping ``const { ... }`` blocks."""
     angle_depth = 0
     while j < limit:
         ch = code[j]
@@ -244,8 +268,11 @@ def _skip_generic_params(code: str, j: int, limit: int, bmap: dict[int, int]) ->
             if angle_depth == 0:
                 return j + 1
         elif ch == "{" and j in bmap:
-            j = bmap[j] + 1
-            continue
+            end = bmap[j]
+            if end < limit:
+                j = end + 1
+                continue
+            return limit
         elif ch == ";" and angle_depth == 0:
             return j
         j += 1
@@ -254,12 +281,11 @@ def _skip_generic_params(code: str, j: int, limit: int, bmap: dict[int, int]) ->
 
 def _find_fn_body_brace(code: str, start: int, limit: int, bmap: dict[int, int]) -> int:
     """Find the opening ``{`` of a Rust function body strictly within ``[start, limit)``."""
-    n = len(code)
     j = start
     while j < limit and code[j] in " \t\r\n":
         j += 1
     if j < limit and code[j] == "<":
-        j = _skip_generic_params(code, j, n, bmap)
+        j = _skip_generic_params(code, j, limit, bmap)
     paren_depth = 0
     while j < limit:
         ch = code[j]
@@ -267,6 +293,9 @@ def _find_fn_body_brace(code: str, start: int, limit: int, bmap: dict[int, int])
             paren_depth += 1
         elif ch == ")":
             paren_depth = max(0, paren_depth - 1)
+        elif paren_depth == 0 and ch == "<":
+            j = _skip_generic_params(code, j, limit, bmap)
+            continue
         elif paren_depth == 0 and ch == ";":
             return -1
         elif paren_depth == 0 and ch == "{":
@@ -307,7 +336,9 @@ def _scan_rust_long_functions(
     return out
 
 
-def analyze_rust_source(src: str, rel: str = "<snippet>", member_rel: str | None = None) -> dict[str, Any]:
+def analyze_rust_source(
+    src: str, rel: str = "<snippet>", member_rel: str | None = None, *, is_gated_test: bool = False,
+) -> dict[str, Any]:
     """Extract docstring, function-LOC, unsafe, and non-test unwrap/expect metrics for one Rust file."""
     lines = src.splitlines()
     file_loc = len(lines)
@@ -324,7 +355,7 @@ def analyze_rust_source(src: str, rel: str = "<snippet>", member_rel: str | None
     bmap = _build_brace_map(code)
     unsafe_tokens = len(_UNSAFE_RE.findall(code))
     forbid_unsafe = bool(_FORBID_UNSAFE_RE.search(code))
-    if _is_test_rust_path(rel, member_rel=member_rel):
+    if _is_test_rust_path(rel, member_rel=member_rel, is_gated_test=is_gated_test):
         unwrap_tokens = 0
     else:
         non_test_code, mask_error = _mask_cfg_test_with_status(code, brace_map=bmap)
@@ -406,17 +437,25 @@ def extract_rust_workspace(
                     continue
                 member_rel = member_rel_path.as_posix()
                 rel = os.path.relpath(rs, repo_root).replace(os.sep, "/")
+                gated_test = rs.name == "tests.rs" and _has_gated_mod_tests_decl(rs)
+                ctx_tag = "gt=1" if gated_test else "gt=0"
                 cache_key = f"rs:{rel}"
                 active_keys.add(cache_key)
                 if cache:
-                    metrics, size, digest = cache.lookup_file(cache_key, rs)
+                    metrics, size, digest = cache.lookup_file(cache_key, rs, ctx_tag)
                     if metrics is None:
                         raw, size, digest = cache.read_and_hash(rs)
-                        metrics = analyze_rust_source(raw.decode("utf-8", errors="replace"), rel, member_rel=member_rel)
-                        cache.put(cache_key, size, digest, metrics)
+                        metrics = analyze_rust_source(
+                            raw.decode("utf-8", errors="replace"), rel,
+                            member_rel=member_rel, is_gated_test=gated_test,
+                        )
+                        cache.put(cache_key, size, digest, metrics, ctx_tag)
                 else:
                     raw, size, digest = read_and_hash(rs)
-                    metrics = analyze_rust_source(raw.decode("utf-8", errors="replace"), rel, member_rel=member_rel)
+                    metrics = analyze_rust_source(
+                        raw.decode("utf-8", errors="replace"), rel,
+                        member_rel=member_rel, is_gated_test=gated_test,
+                    )
 
                 doc_stats["rs_files"] += 1
                 doc_stats["rs_loc"] += metrics["loc"]
