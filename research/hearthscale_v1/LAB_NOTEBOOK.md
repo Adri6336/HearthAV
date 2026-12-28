@@ -3,8 +3,8 @@
 - **Status:** `RUNNING`
 - **Phase:** C6 · Law 4 Independent Read-Only Red-Team Wargame (Round 1 in KVM VM)
 - **VM Runs:** 2
-- **Updated:** 2026-12-28 06:03:06 UTC
-- **Branch:** `research/hearthscale-v1` (`3226ee1f`)
+- **Updated:** 2026-12-28 06:24:29 UTC
+- **Branch:** `research/hearthscale-v1` (`3e0e370c`)
 
 ## KPI Snapshot
 

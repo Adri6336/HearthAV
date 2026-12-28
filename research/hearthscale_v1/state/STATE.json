@@ -3,7 +3,7 @@
   "status": "RUNNING",
   "current_phase": "C6 \u00b7 Law 4 Independent Read-Only Red-Team Wargame (Round 1 in KVM VM)",
   "vm_runs": 2,
-  "updated_at": "2026-12-28 06:03:06 UTC",
+  "updated_at": "2026-12-28 06:24:29 UTC",
   "kpis": [
     {
       "key": "subsystem_pc_pct",
@@ -131,21 +131,21 @@
   ],
   "git": {
     "current_branch": "research/hearthscale-v1",
-    "head_sha": "3226ee1f",
-    "commits_ahead_of_main": 22,
+    "head_sha": "3e0e370c",
+    "commits_ahead_of_main": 28,
     "recent_commits": [
+      "3e0e370c Merge research/hs1/blue-hardening: root-cause fixes for RC-01..RC-17 (R1 KVM 27/76 -> 70/76, 0/19 FP)",
+      "b745f787 HearthScale v1: close Red-Team R1 RC-01..RC-17 root causes",
+      "87b6dd7b research(hearthscale-v1): record Red-Team R1 REVISE verdict (RC-01..RC-17)",
+      "1d1bfcf7 Merge research/hs1/redteam: Law 4 Round 1 wargame (95 unique probes, verdict REVISE, RC-01..RC-17)",
+      "cc4593d8 redteam(hs1): Law 4 Round 1 audit \u2014 95 disjoint probes, RC-01..RC-17, verdict REVISE",
+      "c50d6e6d research(hearthscale-v1): record C5 merge and H10/H11/H12/H12b verdicts",
       "3226ee1f Merge research/hs1/stream-e: Pillar A4/O2 hearthscale CLI, arch governance, ADRs & operating model",
       "e8f7a8fe hs1(stream-e): add hearthscale CLI, arch governance modules, ADRs, and operating model docs",
       "43c42bde hearthscale-v1: fix test_recovery manifest copy and log C4 verdicts (H5/H6b/H8 ACCEPTED, H6 REJECTED)",
       "78360dc5 Merge research/hs1/stream-d: Pillar O1/O3/O4 12-unit H5c DAG (PC 91->37.5%, SCC 9->1), TCB/BPF freeze & parity regimes",
       "249070b2 hs1(stream-d): point ctypes FFI test checks from portable to setup_stage",
-      "e6420608 hs1(stream-d): repartition 12-unit 4-stratum DAG, arm freeze gates, add O3 regimes, and move hooks to S0",
-      "a96fbd50 hs1(stream-d): extract setup_stage and invert setup_desktop -> portable",
-      "0107e074 hs1(stream-d): remove bash_inspector and hearth_immune imports of events",
-      "d7acf4ad hs1(stream-d): invert preferences -> bash_inspector and hearth_immune via fail-closed hooks",
-      "9e1f7d21 hs1(stream-d): invert preferences_store -> events via log factory and ro fallback",
-      "c24be8fc hs1(stream-d): extract state_fs S0 leaf and invert preferences_store -> scanner",
-      "24c3c41b research(hearthscale-v1): record C2 merge and H2/H3/H4 ACCEPTED verdicts"
+      "e6420608 hs1(stream-d): repartition 12-unit 4-stratum DAG, arm freeze gates, add O3 regimes, and move hooks to S0"
     ]
   }
 }
