@@ -13,6 +13,7 @@ import datetime as _dt
 import fnmatch
 import math
 from pathlib import Path
+import posixpath
 import subprocess
 from typing import Any
 
@@ -26,12 +27,16 @@ TIER_LABELS = {
 }
 TIER3_PREFIXES = (
     "HearthAV/core/bpf/", "HearthAV/confinement/", "HearthAV/native/",
-    "HearthAV/contracts/", "HearthAV/docs/subsystems/",
+    "HearthAV/contracts/", "HearthAV/docs/subsystems/", "HearthAV/tools/arch/",
 )
 TIER3_SUFFIXES = (
     "guard.py", "hearth_abi.h", "subsystems.json",
     "shipping_manifest.json", "hearthshell_sandbox_worker.py",
+    "hearth-abi/src/contracts.rs", "HearthAV/tools/hearth_contracts.py",
+    "HearthAV/tools/gen_docs.py", "HearthAV/src/offline_rescue/recovery.py",
+    ".policy",
 )
+BULK_DIFF_THRESHOLD = 6
 HEARTH_SUBDIRS = (
     "src/", "core/", "native/", "confinement/", "contracts/", "docs/",
     "tools/", "tests/", "packaging/", "boot_rescue/", "system/",
@@ -108,13 +113,19 @@ def load_manifest_safe(repo_root: Path, graph: dict[str, Any] | None = None) -> 
 
 
 def normalize_repo_path(raw: str, repo_root: Path | None = None) -> str:
-    """Normalize a user- or git-supplied path to POSIX repo-relative form."""
-    text = raw.strip().replace("\\", "/").removeprefix("./")
+    """Normalize a user- or git-supplied path to POSIX repo-relative form (collapsing ``..``)."""
+    text = raw.replace("\x00", "").strip().replace("\\", "/")
+    if not text:
+        return ""
     if repo_root is not None and Path(text).is_absolute():
         try:
-            return Path(text).resolve().relative_to(repo_root.resolve()).as_posix()
+            text = Path(text).resolve().relative_to(repo_root.resolve()).as_posix()
         except ValueError:
-            return text
+            return posixpath.normpath(text)
+    else:
+        text = posixpath.normpath(text.removeprefix("./"))
+    if text == ".." or text.startswith("../"):
+        return text
     return f"HearthAV/{text}" if text.startswith(HEARTH_SUBDIRS) else text
 
 
@@ -214,13 +225,15 @@ def _inspect_file_for_route(
     blast_map: dict[str, dict[str, Any]], r3_comps: list[dict[str, Any]],
 ) -> tuple[bool, list[str], dict[str, Any] | None, list[str]]:
     """Extract routing triggers for a single normalized path."""
+    if rel == ".." or rel.startswith("../"):
+        return True, [f"Escaping relative path routed fail-closed to Tier 3: {rel}"], None, []
     t3, reasons, blast_hit, suites = False, [], None, []
     if rel.startswith(TIER3_PREFIXES):
-        t3 = True
-        reasons.append(f"Critical boundary path: {rel}")
+        t3, reasons = True, [f"Critical boundary path: {rel}"]
     elif rel.endswith(TIER3_SUFFIXES):
-        t3 = True
-        reasons.append(f"Critical contract/manifest file: {rel}")
+        t3, reasons = True, [f"Critical contract/manifest file: {rel}"]
+    elif rel.startswith("HearthAV/system/") and rel.endswith(".policy"):
+        t3, reasons = True, [f"Polkit policy boundary file: {rel}"]
     blast = blast_map.get(rel)
     if blast and blast["share"] >= BLAST_SHARE_THRESHOLD:
         t3 = True
@@ -267,12 +280,14 @@ def route_files(
 
     if tier3_hit:
         tier = 3
-    elif len(subsystems) >= 2 or len(languages) >= 2:
+    elif len(subsystems) >= 2 or len(languages) >= 2 or len(norm_files) >= BULK_DIFF_THRESHOLD:
         tier = 2
         if len(subsystems) >= 2:
             reasons.append(f"Spans {len(subsystems)} subsystems: {', '.join(sorted(subsystems))}")
         if len(languages) >= 2:
             reasons.append(f"Spans {len(languages)} languages: {', '.join(sorted(languages))}")
+        if len(norm_files) >= BULK_DIFF_THRESHOLD:
+            reasons.append(f"Bulk change set ({len(norm_files)} files >= {BULK_DIFF_THRESHOLD}, H11b)")
     elif any(_is_production_code(rel) for rel in norm_files):
         tier = 1
         reasons.append("Single-subsystem production code change")
@@ -291,17 +306,12 @@ def route_files(
 
 def _git_commits(repo_root: Path, since_days: int | None = None) -> tuple[bool, list[dict[str, Any]]]:
     """Read non-merge HearthAV/ commits via safe list-argv git log (no shell=True)."""
-    if not (repo_root / ".git").exists():
-        return False, []
+    if not (repo_root / ".git").exists(): return False, []
     cmd = ["git", "-C", str(repo_root), "log", "--no-merges", "--reverse", "--name-only", "--pretty=format:COMMIT|%H|%ad", "--date=short"]
-    if since_days and since_days > 0:
-        cmd.append(f"--since={(_dt.date.today() - _dt.timedelta(days=since_days)).isoformat()}")
-    try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=15, check=False)
-    except (OSError, subprocess.SubprocessError):
-        return False, []
-    if proc.returncode != 0:
-        return False, []
+    if since_days and since_days > 0: cmd.append(f"--since={(_dt.date.today() - _dt.timedelta(days=since_days)).isoformat()}")
+    try: proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=15, check=False)
+    except (OSError, subprocess.SubprocessError): return False, []
+    if proc.returncode != 0: return False, []
     commits: list[dict[str, Any]] = []
     cur: dict[str, Any] | None = None
     for line in proc.stdout.splitlines():

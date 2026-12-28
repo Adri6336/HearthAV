@@ -152,18 +152,50 @@ def launched_script(call, paths, folder=Path("."), flat=None):
         return flat[target], kind
 
 
+def _dynamic_import_target(call, paths, folder=Path("."), flat=None):
+    """Resolve literal ``importlib.import_module`` / ``__import__`` / ``runpy`` calls."""
+    if not call.args:
+        return None
+    name = ast.unparse(call.func)
+    if name in {"importlib.import_module", "import_module", "__import__"}:
+        kind = "dynamic"
+        arg = call.args[0]
+        if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+            stem = arg.value.replace(".", "/")
+            for cand in (f"{stem}.py", (folder / f"{stem}.py").as_posix()):
+                if cand in paths:
+                    return cand, kind
+            if flat and f"{stem}.py" in flat:
+                return flat[f"{stem}.py"], kind
+            if flat and Path(stem).name + ".py" in flat:
+                return flat[Path(stem).name + ".py"], kind
+        return None
+    if name in {"runpy.run_path", "run_path"} or name.endswith("spec_from_file_location"):
+        launch = launched_script(call, paths, folder, flat)
+        if launch:
+            return launch[0], launch[1]
+    return None
+
+
 def references(tree, source, paths, staged, flat=None):
     parents = {c: n for n in ast.walk(tree) for c in ast.iter_child_nodes(n)}
+    src_path = Path(source)
+    is_t = is_test(src_path)
     result = []
     for node in ast.walk(tree):
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             kind = import_context(node, parents)
-            for target in sorted(set(imported_paths(node, Path(source).parent, paths, staged, flat)) - {None, source}):
+            for target in sorted(set(imported_paths(node, src_path.parent, paths, staged, flat)) - {None, source}):
                 result.append({"target": target, "kind": kind, "line": node.lineno})
-        elif isinstance(node, ast.Call) and is_test(Path(source)):
-            launch = launched_script(node, paths, Path(source).parent, flat)
-            if launch:
-                result.append({"target": launch[0], "kind": launch[1], "line": node.lineno})
+        elif isinstance(node, ast.Call):
+            if is_t:
+                launch = launched_script(node, paths, src_path.parent, flat)
+                if launch:
+                    result.append({"target": launch[0], "kind": launch[1], "line": node.lineno})
+            else:
+                dyn = _dynamic_import_target(node, paths, src_path.parent, flat)
+                if dyn and dyn[0] != source:
+                    result.append({"target": dyn[0], "kind": dyn[1], "line": node.lineno})
     return sorted(result, key=lambda ref: ref["line"])
 
 
@@ -268,8 +300,26 @@ def audit_dependencies(sources, manifest):
             if target not in runtime:
                 raise ValueError(f"{path}:{ref['line']}: runtime imports build or test code {target}")
             edges[path].add(target)
-            if ref["kind"] != "deferred":
+            if ref["kind"] not in {"deferred", "dynamic", "runpy", "loader"}:
                 eager[path].add(target)
+
+    # Enforce one-way ratchet on dynamic runtime imports (importlib/runpy/spec_from_file_location).
+    actual_dyn = {
+        (path, ref["target"])
+        for path in sorted(runtime)
+        for ref in sources[path]["references"]
+        if ref["kind"] in {"dynamic", "runpy", "loader"}
+    }
+    reviewed_dyn = {
+        (p, q)
+        for p, targets in manifest.get("reviewed_dynamic_imports", {}).items()
+        for q in targets
+    }
+    if "reviewed_dynamic_imports" in manifest and actual_dyn != reviewed_dyn:
+        raise ValueError(
+            f"Dynamic runtime imports changed. New: {sorted(actual_dyn - reviewed_dyn)}. "
+            f"Stale: {sorted(reviewed_dyn - actual_dyn)}. Review docs/subsystems.json."
+        )
 
     scanning = {p for p in runtime if sources[p]["owner"] == "scanning_engines"}
     forbidden_by_name = {

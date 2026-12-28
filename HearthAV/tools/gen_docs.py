@@ -202,17 +202,20 @@ def _check_contracts_cached(cache) -> list[str]:
         h.update(b"\n")
     bundle_digest = h.hexdigest()
     key = "contracts:check_all"
+    import shutil
+    import hearth_contracts as _hc
+    has_cc = bool(shutil.which("gcc") or shutil.which("clang"))
+    cc_tag = "cc=1" if has_cc else "cc=0"
     if cache:
-        cached = cache.get(key, len(seen), bundle_digest)
+        cached = cache.get(key, len(seen), bundle_digest, cc_tag)
         if cached is not None and cached.get("ok") is True:
             return []
-    import hearth_contracts as _hc
     try:
-        _hc.check_all(REPO_ROOT)
+        summary = _hc.check_all(REPO_ROOT, verify_c=has_cc)
     except _hc.ContractError as exc:
         return [str(exc)]
     if cache and hasattr(cache, "put"):
-        cache.put(key, len(seen), bundle_digest, {"ok": True})
+        cache.put(key, len(seen), bundle_digest, {"ok": True, "c_verified": bool(summary.get("c_verified"))}, cc_tag)
     return []
 
 

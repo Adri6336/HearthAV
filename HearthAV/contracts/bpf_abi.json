@@ -12,25 +12,167 @@
     "HearthAV/confinement/sensor/sensor.c:166"
   ],
   "static_assert_sources": [
-    {"id": "gate.bpf.c:57", "file": "HearthAV/core/bpf/gate.bpf.c", "line": 57, "structs": ["policy"]},
-    {"id": "gate.bpf.c:60", "file": "HearthAV/core/bpf/gate.bpf.c", "line": 60, "structs": ["identity", "policy"]},
-    {"id": "app_permissions.h:10", "file": "HearthAV/core/bpf/include/app_permissions.h", "line": 10, "structs": ["app_endpoint"]},
-    {"id": "core_types.h:91", "file": "HearthAV/core/bpf/include/core_types.h", "line": 91, "structs": ["btrfs_layout"]},
-    {"id": "hearth_abi.h:24", "file": "HearthAV/core/bpf/include/hearth_abi.h", "line": 24, "structs": ["frame", "event"]},
-    {"id": "hearth_abi.h:25", "file": "HearthAV/core/bpf/include/hearth_abi.h", "line": 25, "structs": ["frame"]},
-    {"id": "hearth_abi.h:49", "file": "HearthAV/core/bpf/include/hearth_abi.h", "line": 49, "structs": ["settings"]},
-    {"id": "hearth_abi.h:50", "file": "HearthAV/core/bpf/include/hearth_abi.h", "line": 50, "structs": ["proc_lineage"]},
-    {"id": "hearth_abi.h:51", "file": "HearthAV/core/bpf/include/hearth_abi.h", "line": 51, "structs": ["dns_key"]},
-    {"id": "hearth_maps.h:37", "file": "HearthAV/core/bpf/include/hearth_maps.h", "line": 37, "structs": ["wake_state"]},
-    {"id": "hearth_maps.h:90", "file": "HearthAV/core/bpf/include/hearth_maps.h", "line": 90, "structs": ["rate_bucket"]},
-    {"id": "hearth_maps.h:106", "file": "HearthAV/core/bpf/include/hearth_maps.h", "line": 106, "structs": ["outgoing_key"]},
-    {"id": "wall.h:63", "file": "HearthAV/core/bpf/include/wall.h", "line": 63, "structs": ["hw_rule"]},
-    {"id": "wall.h:75", "file": "HearthAV/core/bpf/include/wall.h", "line": 75, "structs": ["hw_header"]},
-    {"id": "wall.h:149", "file": "HearthAV/core/bpf/include/wall.h", "line": 149, "structs": ["hw_addr", "hw_ban", "hw_port_key", "hw_mirage_cfg", "hw_mirage_peer", "hw_xdp_event"]},
-    {"id": "wall.h:173", "file": "HearthAV/core/bpf/include/wall.h", "line": 173, "structs": ["hw_peer", "hw_flow"]},
-    {"id": "sock_kill.bpf.c:24", "file": "HearthAV/core/bpf/sock_kill.bpf.c", "line": 24, "structs": ["sibling_task_rec"]},
-    {"id": "sock_kill.bpf.c:45", "file": "HearthAV/core/bpf/sock_kill.bpf.c", "line": 45, "structs": ["hw_task_record"]},
-    {"id": "wall_xdp.bpf.c:16", "file": "HearthAV/core/bpf/wall_xdp.bpf.c", "line": 16, "structs": ["hw_neighbor", "hw_link_addr"]}
+    {
+      "id": "gate.bpf.c:57",
+      "file": "HearthAV/core/bpf/gate.bpf.c",
+      "line": 57,
+      "structs": [
+        "policy"
+      ]
+    },
+    {
+      "id": "gate.bpf.c:60",
+      "file": "HearthAV/core/bpf/gate.bpf.c",
+      "line": 60,
+      "structs": [
+        "identity",
+        "policy"
+      ]
+    },
+    {
+      "id": "app_permissions.h:10",
+      "file": "HearthAV/core/bpf/include/app_permissions.h",
+      "line": 10,
+      "structs": [
+        "app_endpoint"
+      ]
+    },
+    {
+      "id": "core_types.h:91",
+      "file": "HearthAV/core/bpf/include/core_types.h",
+      "line": 91,
+      "structs": [
+        "btrfs_layout"
+      ]
+    },
+    {
+      "id": "hearth_abi.h:24",
+      "file": "HearthAV/core/bpf/include/hearth_abi.h",
+      "line": 24,
+      "structs": [
+        "frame",
+        "event"
+      ]
+    },
+    {
+      "id": "hearth_abi.h:25",
+      "file": "HearthAV/core/bpf/include/hearth_abi.h",
+      "line": 25,
+      "structs": [
+        "frame"
+      ]
+    },
+    {
+      "id": "hearth_abi.h:49",
+      "file": "HearthAV/core/bpf/include/hearth_abi.h",
+      "line": 49,
+      "structs": [
+        "settings"
+      ]
+    },
+    {
+      "id": "hearth_abi.h:50",
+      "file": "HearthAV/core/bpf/include/hearth_abi.h",
+      "line": 50,
+      "structs": [
+        "proc_lineage"
+      ]
+    },
+    {
+      "id": "hearth_abi.h:51",
+      "file": "HearthAV/core/bpf/include/hearth_abi.h",
+      "line": 51,
+      "structs": [
+        "dns_key"
+      ]
+    },
+    {
+      "id": "hearth_maps.h:37",
+      "file": "HearthAV/core/bpf/include/hearth_maps.h",
+      "line": 37,
+      "structs": [
+        "wake_state"
+      ]
+    },
+    {
+      "id": "hearth_maps.h:90",
+      "file": "HearthAV/core/bpf/include/hearth_maps.h",
+      "line": 90,
+      "structs": [
+        "rate_bucket"
+      ]
+    },
+    {
+      "id": "hearth_maps.h:106",
+      "file": "HearthAV/core/bpf/include/hearth_maps.h",
+      "line": 106,
+      "structs": [
+        "outgoing_key"
+      ]
+    },
+    {
+      "id": "wall.h:63",
+      "file": "HearthAV/core/bpf/include/wall.h",
+      "line": 63,
+      "structs": [
+        "hw_rule"
+      ]
+    },
+    {
+      "id": "wall.h:75",
+      "file": "HearthAV/core/bpf/include/wall.h",
+      "line": 75,
+      "structs": [
+        "hw_header"
+      ]
+    },
+    {
+      "id": "wall.h:149",
+      "file": "HearthAV/core/bpf/include/wall.h",
+      "line": 149,
+      "structs": [
+        "hw_addr",
+        "hw_ban",
+        "hw_port_key",
+        "hw_mirage_cfg",
+        "hw_mirage_peer",
+        "hw_xdp_event"
+      ]
+    },
+    {
+      "id": "wall.h:173",
+      "file": "HearthAV/core/bpf/include/wall.h",
+      "line": 173,
+      "structs": [
+        "hw_peer",
+        "hw_flow"
+      ]
+    },
+    {
+      "id": "sock_kill.bpf.c:24",
+      "file": "HearthAV/core/bpf/sock_kill.bpf.c",
+      "line": 24,
+      "structs": [
+        "sibling_task_rec"
+      ]
+    },
+    {
+      "id": "sock_kill.bpf.c:45",
+      "file": "HearthAV/core/bpf/sock_kill.bpf.c",
+      "line": 45,
+      "structs": [
+        "hw_task_record"
+      ]
+    },
+    {
+      "id": "wall_xdp.bpf.c:16",
+      "file": "HearthAV/core/bpf/wall_xdp.bpf.c",
+      "line": 16,
+      "structs": [
+        "hw_neighbor",
+        "hw_link_addr"
+      ]
+    }
   ],
   "structs": [
     {
@@ -42,9 +184,18 @@
       "expected_size": 16,
       "packed": false,
       "fields": [
-        {"name": "ino", "type": "u64"},
-        {"name": "dev", "type": "u32"},
-        {"name": "reserved", "type": "u32"}
+        {
+          "name": "ino",
+          "type": "u64"
+        },
+        {
+          "name": "dev",
+          "type": "u32"
+        },
+        {
+          "name": "reserved",
+          "type": "u32"
+        }
       ]
     },
     {
@@ -56,19 +207,59 @@
       "expected_size": 88,
       "packed": false,
       "fields": [
-        {"name": "ts", "type": "u64"},
-        {"name": "start", "type": "u64"},
-        {"name": "pstart", "type": "u64"},
-        {"name": "cgroup", "type": "u64"},
-        {"name": "ino", "type": "u64"},
-        {"name": "dropped", "type": "u64"},
-        {"name": "pid", "type": "u32"},
-        {"name": "ppid", "type": "u32"},
-        {"name": "dev", "type": "u32"},
-        {"name": "kind", "type": "u32"},
-        {"name": "category", "type": "u32"},
-        {"name": "uid", "type": "u32"},
-        {"name": "comm", "type": "char", "count": 16}
+        {
+          "name": "ts",
+          "type": "u64"
+        },
+        {
+          "name": "start",
+          "type": "u64"
+        },
+        {
+          "name": "pstart",
+          "type": "u64"
+        },
+        {
+          "name": "cgroup",
+          "type": "u64"
+        },
+        {
+          "name": "ino",
+          "type": "u64"
+        },
+        {
+          "name": "dropped",
+          "type": "u64"
+        },
+        {
+          "name": "pid",
+          "type": "u32"
+        },
+        {
+          "name": "ppid",
+          "type": "u32"
+        },
+        {
+          "name": "dev",
+          "type": "u32"
+        },
+        {
+          "name": "kind",
+          "type": "u32"
+        },
+        {
+          "name": "category",
+          "type": "u32"
+        },
+        {
+          "name": "uid",
+          "type": "u32"
+        },
+        {
+          "name": "comm",
+          "type": "char",
+          "count": 16
+        }
       ]
     },
     {
@@ -80,9 +271,18 @@
       "expected_size": 16,
       "packed": false,
       "fields": [
-        {"name": "ino", "type": "u64"},
-        {"name": "dev", "type": "u32"},
-        {"name": "generation", "type": "u32"}
+        {
+          "name": "ino",
+          "type": "u64"
+        },
+        {
+          "name": "dev",
+          "type": "u32"
+        },
+        {
+          "name": "generation",
+          "type": "u32"
+        }
       ]
     },
     {
@@ -94,28 +294,96 @@
       "expected_size": 128,
       "packed": false,
       "fields": [
-        {"name": "ts", "type": "u64"},
-        {"name": "start", "type": "u64"},
-        {"name": "pstart", "type": "u64"},
-        {"name": "cgroup", "type": "u64"},
-        {"name": "ino", "type": "u64"},
-        {"name": "dropped", "type": "u64"},
-        {"name": "pid", "type": "u32"},
-        {"name": "ppid", "type": "u32"},
-        {"name": "dev", "type": "u32"},
-        {"name": "kind", "type": "u32"},
-        {"name": "category", "type": "u32"},
-        {"name": "uid", "type": "u32"},
-        {"name": "comm", "type": "char", "count": 16},
-        {"name": "generation", "type": "u32"},
-        {"name": "agent_zone_id", "type": "u32"},
-        {"name": "taint_flags", "type": "u32"},
-        {"name": "reserved", "type": "u32"},
-        {"name": "ip", "type": "u8", "count": 16},
-        {"name": "port", "type": "u16"},
-        {"name": "family", "type": "u8"},
-        {"name": "protocol", "type": "u8"},
-        {"name": "reason", "type": "u32"}
+        {
+          "name": "ts",
+          "type": "u64"
+        },
+        {
+          "name": "start",
+          "type": "u64"
+        },
+        {
+          "name": "pstart",
+          "type": "u64"
+        },
+        {
+          "name": "cgroup",
+          "type": "u64"
+        },
+        {
+          "name": "ino",
+          "type": "u64"
+        },
+        {
+          "name": "dropped",
+          "type": "u64"
+        },
+        {
+          "name": "pid",
+          "type": "u32"
+        },
+        {
+          "name": "ppid",
+          "type": "u32"
+        },
+        {
+          "name": "dev",
+          "type": "u32"
+        },
+        {
+          "name": "kind",
+          "type": "u32"
+        },
+        {
+          "name": "category",
+          "type": "u32"
+        },
+        {
+          "name": "uid",
+          "type": "u32"
+        },
+        {
+          "name": "comm",
+          "type": "char",
+          "count": 16
+        },
+        {
+          "name": "generation",
+          "type": "u32"
+        },
+        {
+          "name": "agent_zone_id",
+          "type": "u32"
+        },
+        {
+          "name": "taint_flags",
+          "type": "u32"
+        },
+        {
+          "name": "reserved",
+          "type": "u32"
+        },
+        {
+          "name": "ip",
+          "type": "u8",
+          "count": 16
+        },
+        {
+          "name": "port",
+          "type": "u16"
+        },
+        {
+          "name": "family",
+          "type": "u8"
+        },
+        {
+          "name": "protocol",
+          "type": "u8"
+        },
+        {
+          "name": "reason",
+          "type": "u32"
+        }
       ]
     },
     {
@@ -127,15 +395,42 @@
       "expected_size": 120,
       "packed": false,
       "fields": [
-        {"name": "home", "type": "anchor"},
-        {"name": "etc", "type": "anchor"},
-        {"name": "spool", "type": "anchor"},
-        {"name": "usr", "type": "anchor"},
-        {"name": "documents", "type": "anchor"},
-        {"name": "downloads", "type": "anchor"},
-        {"name": "dedicated", "type": "anchor"},
-        {"name": "uid", "type": "u32"},
-        {"name": "reserved", "type": "u32"}
+        {
+          "name": "home",
+          "type": "anchor"
+        },
+        {
+          "name": "etc",
+          "type": "anchor"
+        },
+        {
+          "name": "spool",
+          "type": "anchor"
+        },
+        {
+          "name": "usr",
+          "type": "anchor"
+        },
+        {
+          "name": "documents",
+          "type": "anchor"
+        },
+        {
+          "name": "downloads",
+          "type": "anchor"
+        },
+        {
+          "name": "dedicated",
+          "type": "anchor"
+        },
+        {
+          "name": "uid",
+          "type": "u32"
+        },
+        {
+          "name": "reserved",
+          "type": "u32"
+        }
       ]
     },
     {
@@ -147,17 +442,50 @@
       "expected_size": 72,
       "packed": false,
       "fields": [
-        {"name": "tgid", "type": "u32"},
-        {"name": "ppid", "type": "u32"},
-        {"name": "start", "type": "u64"},
-        {"name": "pstart", "type": "u64"},
-        {"name": "cgroup", "type": "u64"},
-        {"name": "root", "type": "u64"},
-        {"name": "exe", "type": "file_key"},
-        {"name": "uid", "type": "u32"},
-        {"name": "zone", "type": "u32"},
-        {"name": "flags", "type": "u32"},
-        {"name": "reserved", "type": "u32"}
+        {
+          "name": "tgid",
+          "type": "u32"
+        },
+        {
+          "name": "ppid",
+          "type": "u32"
+        },
+        {
+          "name": "start",
+          "type": "u64"
+        },
+        {
+          "name": "pstart",
+          "type": "u64"
+        },
+        {
+          "name": "cgroup",
+          "type": "u64"
+        },
+        {
+          "name": "root",
+          "type": "u64"
+        },
+        {
+          "name": "exe",
+          "type": "file_key"
+        },
+        {
+          "name": "uid",
+          "type": "u32"
+        },
+        {
+          "name": "zone",
+          "type": "u32"
+        },
+        {
+          "name": "flags",
+          "type": "u32"
+        },
+        {
+          "name": "reserved",
+          "type": "u32"
+        }
       ]
     },
     {
@@ -169,9 +497,19 @@
       "expected_size": 24,
       "packed": false,
       "fields": [
-        {"name": "zone", "type": "u32"},
-        {"name": "family", "type": "u32"},
-        {"name": "ip", "type": "u8", "count": 16}
+        {
+          "name": "zone",
+          "type": "u32"
+        },
+        {
+          "name": "family",
+          "type": "u32"
+        },
+        {
+          "name": "ip",
+          "type": "u8",
+          "count": 16
+        }
       ]
     },
     {
@@ -183,10 +521,22 @@
       "expected_size": 16,
       "packed": false,
       "fields": [
-        {"name": "vfs_inode_off", "type": "u32"},
-        {"name": "root_off", "type": "u32"},
-        {"name": "anon_dev_off", "type": "u32"},
-        {"name": "valid", "type": "u32"}
+        {
+          "name": "vfs_inode_off",
+          "type": "u32"
+        },
+        {
+          "name": "root_off",
+          "type": "u32"
+        },
+        {
+          "name": "anon_dev_off",
+          "type": "u32"
+        },
+        {
+          "name": "valid",
+          "type": "u32"
+        }
       ]
     },
     {
@@ -198,7 +548,10 @@
       "expected_size": 8,
       "packed": false,
       "fields": [
-        {"name": "last_wake_ns", "type": "u64"}
+        {
+          "name": "last_wake_ns",
+          "type": "u64"
+        }
       ]
     },
     {
@@ -210,11 +563,26 @@
       "expected_size": 24,
       "packed": false,
       "fields": [
-        {"name": "win_ts", "type": "u64"},
-        {"name": "count", "type": "u32"},
-        {"name": "suppressed", "type": "u32"},
-        {"name": "notified", "type": "u32"},
-        {"name": "pad", "type": "u32"}
+        {
+          "name": "win_ts",
+          "type": "u64"
+        },
+        {
+          "name": "count",
+          "type": "u32"
+        },
+        {
+          "name": "suppressed",
+          "type": "u32"
+        },
+        {
+          "name": "notified",
+          "type": "u32"
+        },
+        {
+          "name": "pad",
+          "type": "u32"
+        }
       ]
     },
     {
@@ -226,11 +594,27 @@
       "expected_size": 24,
       "packed": false,
       "fields": [
-        {"name": "bits", "type": "u32"},
-        {"name": "family", "type": "u8"},
-        {"name": "protocol", "type": "u8"},
-        {"name": "port", "type": "be16"},
-        {"name": "ip", "type": "u8", "count": 16}
+        {
+          "name": "bits",
+          "type": "u32"
+        },
+        {
+          "name": "family",
+          "type": "u8"
+        },
+        {
+          "name": "protocol",
+          "type": "u8"
+        },
+        {
+          "name": "port",
+          "type": "be16"
+        },
+        {
+          "name": "ip",
+          "type": "u8",
+          "count": 16
+        }
       ]
     },
     {
@@ -242,12 +626,31 @@
       "expected_size": 32,
       "packed": false,
       "fields": [
-        {"name": "cgroup", "type": "u64"},
-        {"name": "uid", "type": "u32"},
-        {"name": "port", "type": "u16"},
-        {"name": "family", "type": "u8"},
-        {"name": "reserved", "type": "u8"},
-        {"name": "ip", "type": "u8", "count": 16}
+        {
+          "name": "cgroup",
+          "type": "u64"
+        },
+        {
+          "name": "uid",
+          "type": "u32"
+        },
+        {
+          "name": "port",
+          "type": "u16"
+        },
+        {
+          "name": "family",
+          "type": "u8"
+        },
+        {
+          "name": "reserved",
+          "type": "u8"
+        },
+        {
+          "name": "ip",
+          "type": "u8",
+          "count": 16
+        }
       ]
     },
     {
@@ -259,15 +662,43 @@
       "expected_size": 48,
       "packed": false,
       "fields": [
-        {"name": "expires_boot", "type": "u64"},
-        {"name": "start", "type": "u64"},
-        {"name": "uid", "type": "u32"},
-        {"name": "revision", "type": "u32"},
-        {"name": "remote", "type": "u8", "count": 16},
-        {"name": "port", "type": "u16"},
-        {"name": "protocol", "type": "u8"},
-        {"name": "family", "type": "u8"},
-        {"name": "action", "type": "u32"}
+        {
+          "name": "expires_boot",
+          "type": "u64"
+        },
+        {
+          "name": "start",
+          "type": "u64"
+        },
+        {
+          "name": "uid",
+          "type": "u32"
+        },
+        {
+          "name": "revision",
+          "type": "u32"
+        },
+        {
+          "name": "remote",
+          "type": "u8",
+          "count": 16
+        },
+        {
+          "name": "port",
+          "type": "u16"
+        },
+        {
+          "name": "protocol",
+          "type": "u8"
+        },
+        {
+          "name": "family",
+          "type": "u8"
+        },
+        {
+          "name": "action",
+          "type": "u32"
+        }
       ]
     },
     {
@@ -279,29 +710,100 @@
       "expected_size": 128,
       "packed": false,
       "fields": [
-        {"name": "ts", "type": "u64"},
-        {"name": "start", "type": "u64"},
-        {"name": "cgroup", "type": "u64"},
-        {"name": "cookie", "type": "u64"},
-        {"name": "lineage", "type": "u64"},
-        {"name": "exe", "type": "file_key"},
-        {"name": "uid", "type": "u32"},
-        {"name": "pid", "type": "u32"},
-        {"name": "taint_flags", "type": "u32"},
-        {"name": "zone_id", "type": "u32"},
-        {"name": "remote", "type": "u8", "count": 16},
-        {"name": "local", "type": "u8", "count": 16},
-        {"name": "port", "type": "u16"},
-        {"name": "local_port", "type": "u16"},
-        {"name": "protocol", "type": "u8"},
-        {"name": "ingress", "type": "u8"},
-        {"name": "tcp_flags", "type": "u8"},
-        {"name": "family", "type": "u8"},
-        {"name": "seq", "type": "u32"},
-        {"name": "payload_len", "type": "u32"},
-        {"name": "captured", "type": "u16"},
-        {"name": "version", "type": "u16"},
-        {"name": "reserved", "type": "u32"}
+        {
+          "name": "ts",
+          "type": "u64"
+        },
+        {
+          "name": "start",
+          "type": "u64"
+        },
+        {
+          "name": "cgroup",
+          "type": "u64"
+        },
+        {
+          "name": "cookie",
+          "type": "u64"
+        },
+        {
+          "name": "lineage",
+          "type": "u64"
+        },
+        {
+          "name": "exe",
+          "type": "file_key"
+        },
+        {
+          "name": "uid",
+          "type": "u32"
+        },
+        {
+          "name": "pid",
+          "type": "u32"
+        },
+        {
+          "name": "taint_flags",
+          "type": "u32"
+        },
+        {
+          "name": "zone_id",
+          "type": "u32"
+        },
+        {
+          "name": "remote",
+          "type": "u8",
+          "count": 16
+        },
+        {
+          "name": "local",
+          "type": "u8",
+          "count": 16
+        },
+        {
+          "name": "port",
+          "type": "u16"
+        },
+        {
+          "name": "local_port",
+          "type": "u16"
+        },
+        {
+          "name": "protocol",
+          "type": "u8"
+        },
+        {
+          "name": "ingress",
+          "type": "u8"
+        },
+        {
+          "name": "tcp_flags",
+          "type": "u8"
+        },
+        {
+          "name": "family",
+          "type": "u8"
+        },
+        {
+          "name": "seq",
+          "type": "u32"
+        },
+        {
+          "name": "payload_len",
+          "type": "u32"
+        },
+        {
+          "name": "captured",
+          "type": "u16"
+        },
+        {
+          "name": "version",
+          "type": "u16"
+        },
+        {
+          "name": "reserved",
+          "type": "u32"
+        }
       ]
     },
     {
@@ -313,9 +815,20 @@
       "expected_size": 20,
       "packed": false,
       "fields": [
-        {"name": "family", "type": "u8"},
-        {"name": "pad", "type": "u8", "count": 3},
-        {"name": "ip", "type": "u8", "count": 16}
+        {
+          "name": "family",
+          "type": "u8"
+        },
+        {
+          "name": "pad",
+          "type": "u8",
+          "count": 3
+        },
+        {
+          "name": "ip",
+          "type": "u8",
+          "count": 16
+        }
       ]
     },
     {
@@ -327,9 +840,18 @@
       "expected_size": 16,
       "packed": false,
       "fields": [
-        {"name": "expires_boot", "type": "u64"},
-        {"name": "revision", "type": "u32"},
-        {"name": "pad", "type": "u32"}
+        {
+          "name": "expires_boot",
+          "type": "u64"
+        },
+        {
+          "name": "revision",
+          "type": "u32"
+        },
+        {
+          "name": "pad",
+          "type": "u32"
+        }
       ]
     },
     {
@@ -341,9 +863,18 @@
       "expected_size": 4,
       "packed": false,
       "fields": [
-        {"name": "port", "type": "u16"},
-        {"name": "protocol", "type": "u8"},
-        {"name": "pad", "type": "u8"}
+        {
+          "name": "port",
+          "type": "u16"
+        },
+        {
+          "name": "protocol",
+          "type": "u8"
+        },
+        {
+          "name": "pad",
+          "type": "u8"
+        }
       ]
     },
     {
@@ -355,10 +886,22 @@
       "expected_size": 24,
       "packed": false,
       "fields": [
-        {"name": "key0", "type": "u64"},
-        {"name": "key1", "type": "u64"},
-        {"name": "revision", "type": "u32"},
-        {"name": "enabled", "type": "u32"}
+        {
+          "name": "key0",
+          "type": "u64"
+        },
+        {
+          "name": "key1",
+          "type": "u64"
+        },
+        {
+          "name": "revision",
+          "type": "u32"
+        },
+        {
+          "name": "enabled",
+          "type": "u32"
+        }
       ]
     },
     {
@@ -370,16 +913,47 @@
       "expected_size": 32,
       "packed": false,
       "fields": [
-        {"name": "expires_boot", "type": "u64"},
-        {"name": "revision", "type": "u32"},
-        {"name": "synack_sent", "type": "u32"},
-        {"name": "zwp_sent", "type": "u32"},
-        {"name": "window", "type": "u16"},
-        {"name": "synack_max", "type": "u8"},
-        {"name": "zwp_max", "type": "u8"},
-        {"name": "persona_id", "type": "u8"},
-        {"name": "ttl", "type": "u8"},
-        {"name": "pad", "type": "u8", "count": 6}
+        {
+          "name": "expires_boot",
+          "type": "u64"
+        },
+        {
+          "name": "revision",
+          "type": "u32"
+        },
+        {
+          "name": "synack_sent",
+          "type": "u32"
+        },
+        {
+          "name": "zwp_sent",
+          "type": "u32"
+        },
+        {
+          "name": "window",
+          "type": "u16"
+        },
+        {
+          "name": "synack_max",
+          "type": "u8"
+        },
+        {
+          "name": "zwp_max",
+          "type": "u8"
+        },
+        {
+          "name": "persona_id",
+          "type": "u8"
+        },
+        {
+          "name": "ttl",
+          "type": "u8"
+        },
+        {
+          "name": "pad",
+          "type": "u8",
+          "count": 6
+        }
       ]
     },
     {
@@ -391,24 +965,81 @@
       "expected_size": 200,
       "packed": false,
       "fields": [
-        {"name": "ts", "type": "u64"},
-        {"name": "remote", "type": "u8", "count": 16},
-        {"name": "local", "type": "u8", "count": 16},
-        {"name": "ifindex", "type": "u32"},
-        {"name": "tcp_seq", "type": "u32"},
-        {"name": "tcp_ack", "type": "u32"},
-        {"name": "payload_len", "type": "u32"},
-        {"name": "src_port", "type": "u16"},
-        {"name": "dst_port", "type": "u16"},
-        {"name": "wire_len", "type": "u16"},
-        {"name": "captured", "type": "u16"},
-        {"name": "xdp_flags", "type": "u16"},
-        {"name": "version", "type": "u16"},
-        {"name": "protocol", "type": "u8"},
-        {"name": "family", "type": "u8"},
-        {"name": "tcp_flags", "type": "u8"},
-        {"name": "ipv6_ext_headers", "type": "u8"},
-        {"name": "payload", "type": "u8", "count": 128}
+        {
+          "name": "ts",
+          "type": "u64"
+        },
+        {
+          "name": "remote",
+          "type": "u8",
+          "count": 16
+        },
+        {
+          "name": "local",
+          "type": "u8",
+          "count": 16
+        },
+        {
+          "name": "ifindex",
+          "type": "u32"
+        },
+        {
+          "name": "tcp_seq",
+          "type": "u32"
+        },
+        {
+          "name": "tcp_ack",
+          "type": "u32"
+        },
+        {
+          "name": "payload_len",
+          "type": "u32"
+        },
+        {
+          "name": "src_port",
+          "type": "u16"
+        },
+        {
+          "name": "dst_port",
+          "type": "u16"
+        },
+        {
+          "name": "wire_len",
+          "type": "u16"
+        },
+        {
+          "name": "captured",
+          "type": "u16"
+        },
+        {
+          "name": "xdp_flags",
+          "type": "u16"
+        },
+        {
+          "name": "version",
+          "type": "u16"
+        },
+        {
+          "name": "protocol",
+          "type": "u8"
+        },
+        {
+          "name": "family",
+          "type": "u8"
+        },
+        {
+          "name": "tcp_flags",
+          "type": "u8"
+        },
+        {
+          "name": "ipv6_ext_headers",
+          "type": "u8"
+        },
+        {
+          "name": "payload",
+          "type": "u8",
+          "count": 128
+        }
       ]
     },
     {
@@ -420,12 +1051,31 @@
       "expected_size": 32,
       "packed": false,
       "fields": [
-        {"name": "cookie", "type": "u64"},
-        {"name": "remote", "type": "u8", "count": 16},
-        {"name": "port", "type": "u16"},
-        {"name": "protocol", "type": "u8"},
-        {"name": "family", "type": "u8"},
-        {"name": "reserved", "type": "u32"}
+        {
+          "name": "cookie",
+          "type": "u64"
+        },
+        {
+          "name": "remote",
+          "type": "u8",
+          "count": 16
+        },
+        {
+          "name": "port",
+          "type": "u16"
+        },
+        {
+          "name": "protocol",
+          "type": "u8"
+        },
+        {
+          "name": "family",
+          "type": "u8"
+        },
+        {
+          "name": "reserved",
+          "type": "u32"
+        }
       ]
     },
     {
@@ -437,11 +1087,26 @@
       "expected_size": 32,
       "packed": false,
       "fields": [
-        {"name": "packets", "type": "u64"},
-        {"name": "bytes", "type": "u64"},
-        {"name": "sampled_at", "type": "u64"},
-        {"name": "reserved", "type": "u32"},
-        {"name": "kind", "type": "u32"}
+        {
+          "name": "packets",
+          "type": "u64"
+        },
+        {
+          "name": "bytes",
+          "type": "u64"
+        },
+        {
+          "name": "sampled_at",
+          "type": "u64"
+        },
+        {
+          "name": "reserved",
+          "type": "u32"
+        },
+        {
+          "name": "kind",
+          "type": "u32"
+        }
       ]
     },
     {
@@ -453,12 +1118,30 @@
       "expected_size": 88,
       "packed": false,
       "fields": [
-        {"name": "tx", "type": "hw_dir"},
-        {"name": "rx", "type": "hw_dir"},
-        {"name": "next_send", "type": "u64"},
-        {"name": "owner_start", "type": "u64"},
-        {"name": "revision", "type": "u32"},
-        {"name": "uid", "type": "u32"}
+        {
+          "name": "tx",
+          "type": "hw_dir"
+        },
+        {
+          "name": "rx",
+          "type": "hw_dir"
+        },
+        {
+          "name": "next_send",
+          "type": "u64"
+        },
+        {
+          "name": "owner_start",
+          "type": "u64"
+        },
+        {
+          "name": "revision",
+          "type": "u32"
+        },
+        {
+          "name": "uid",
+          "type": "u32"
+        }
       ]
     },
     {
@@ -470,9 +1153,19 @@
       "expected_size": 80,
       "packed": false,
       "fields": [
-        {"name": "ino", "type": "u64"},
-        {"name": "dev", "type": "u32"},
-        {"name": "name", "type": "char", "count": 64}
+        {
+          "name": "ino",
+          "type": "u64"
+        },
+        {
+          "name": "dev",
+          "type": "u32"
+        },
+        {
+          "name": "name",
+          "type": "char",
+          "count": 64
+        }
       ]
     },
     {
@@ -484,9 +1177,18 @@
       "expected_size": 16,
       "packed": false,
       "fields": [
-        {"name": "ino", "type": "u64"},
-        {"name": "dev", "type": "u32"},
-        {"name": "rights", "type": "u32"}
+        {
+          "name": "ino",
+          "type": "u64"
+        },
+        {
+          "name": "dev",
+          "type": "u32"
+        },
+        {
+          "name": "rights",
+          "type": "u32"
+        }
       ]
     },
     {
@@ -498,17 +1200,53 @@
       "expected_size": 1072,
       "packed": false,
       "fields": [
-        {"name": "uid", "type": "u32"},
-        {"name": "loader", "type": "u32"},
-        {"name": "core", "type": "u32"},
-        {"name": "home_len", "type": "u32"},
-        {"name": "home", "type": "char", "count": 128},
-        {"name": "readers", "type": "identity", "count": 8},
-        {"name": "grants", "type": "grant", "count": 16},
-        {"name": "restorer", "type": "grant"},
-        {"name": "home_ino", "type": "u64"},
-        {"name": "home_dev", "type": "u32"},
-        {"name": "home_reserved", "type": "u32"}
+        {
+          "name": "uid",
+          "type": "u32"
+        },
+        {
+          "name": "loader",
+          "type": "u32"
+        },
+        {
+          "name": "core",
+          "type": "u32"
+        },
+        {
+          "name": "home_len",
+          "type": "u32"
+        },
+        {
+          "name": "home",
+          "type": "char",
+          "count": 128
+        },
+        {
+          "name": "readers",
+          "type": "identity",
+          "count": 8
+        },
+        {
+          "name": "grants",
+          "type": "grant",
+          "count": 16
+        },
+        {
+          "name": "restorer",
+          "type": "grant"
+        },
+        {
+          "name": "home_ino",
+          "type": "u64"
+        },
+        {
+          "name": "home_dev",
+          "type": "u32"
+        },
+        {
+          "name": "home_reserved",
+          "type": "u32"
+        }
       ]
     },
     {
@@ -520,9 +1258,18 @@
       "expected_size": 16,
       "packed": false,
       "fields": [
-        {"name": "start", "type": "u64"},
-        {"name": "pid", "type": "u32"},
-        {"name": "uid", "type": "u32"}
+        {
+          "name": "start",
+          "type": "u64"
+        },
+        {
+          "name": "pid",
+          "type": "u32"
+        },
+        {
+          "name": "uid",
+          "type": "u32"
+        }
       ]
     },
     {
@@ -534,10 +1281,22 @@
       "expected_size": 24,
       "packed": false,
       "fields": [
-        {"name": "start", "type": "u64"},
-        {"name": "cgroup", "type": "u64"},
-        {"name": "uid", "type": "u32"},
-        {"name": "pid", "type": "u32"}
+        {
+          "name": "start",
+          "type": "u64"
+        },
+        {
+          "name": "cgroup",
+          "type": "u64"
+        },
+        {
+          "name": "uid",
+          "type": "u32"
+        },
+        {
+          "name": "pid",
+          "type": "u32"
+        }
       ]
     },
     {
@@ -549,9 +1308,19 @@
       "expected_size": 24,
       "packed": false,
       "fields": [
-        {"name": "ifindex", "type": "u32"},
-        {"name": "family", "type": "u32"},
-        {"name": "ip", "type": "u8", "count": 16}
+        {
+          "name": "ifindex",
+          "type": "u32"
+        },
+        {
+          "name": "family",
+          "type": "u32"
+        },
+        {
+          "name": "ip",
+          "type": "u8",
+          "count": 16
+        }
       ]
     },
     {
@@ -563,9 +1332,90 @@
       "expected_size": 8,
       "packed": false,
       "fields": [
-        {"name": "bytes", "type": "u8", "count": 6},
-        {"name": "pad", "type": "u16"}
+        {
+          "name": "bytes",
+          "type": "u8",
+          "count": 6
+        },
+        {
+          "name": "pad",
+          "type": "u16"
+        }
       ]
     }
+  ],
+  "registered_bpf_hooks": [
+    "HearthAV/core/bpf/gate.bpf.c:?lsm/move_mount",
+    "HearthAV/core/bpf/gate.bpf.c:lsm/bprm_check_security",
+    "HearthAV/core/bpf/gate.bpf.c:lsm/file_mprotect",
+    "HearthAV/core/bpf/gate.bpf.c:lsm/file_open",
+    "HearthAV/core/bpf/gate.bpf.c:lsm/file_truncate",
+    "HearthAV/core/bpf/gate.bpf.c:lsm/mmap_file",
+    "HearthAV/core/bpf/gate.bpf.c:lsm/path_link",
+    "HearthAV/core/bpf/gate.bpf.c:lsm/path_rename",
+    "HearthAV/core/bpf/gate.bpf.c:lsm/path_rmdir",
+    "HearthAV/core/bpf/gate.bpf.c:lsm/path_truncate",
+    "HearthAV/core/bpf/gate.bpf.c:lsm/path_unlink",
+    "HearthAV/core/bpf/gate.bpf.c:lsm/ptrace_access_check",
+    "HearthAV/core/bpf/gate.bpf.c:lsm/sb_mount",
+    "HearthAV/core/bpf/net_cgroup_fallback.bpf.c:cgroup/connect4",
+    "HearthAV/core/bpf/net_cgroup_fallback.bpf.c:cgroup/connect6",
+    "HearthAV/core/bpf/net_cgroup_fallback.bpf.c:cgroup/getpeername4",
+    "HearthAV/core/bpf/net_cgroup_fallback.bpf.c:cgroup/getpeername6",
+    "HearthAV/core/bpf/net_cgroup_fallback.bpf.c:cgroup/recvmsg4",
+    "HearthAV/core/bpf/net_cgroup_fallback.bpf.c:cgroup/recvmsg6",
+    "HearthAV/core/bpf/net_cgroup_fallback.bpf.c:cgroup/sendmsg4",
+    "HearthAV/core/bpf/net_cgroup_fallback.bpf.c:cgroup/sendmsg6",
+    "HearthAV/core/bpf/net_lsm.bpf.c:lsm/socket_bind",
+    "HearthAV/core/bpf/net_lsm.bpf.c:lsm/socket_connect",
+    "HearthAV/core/bpf/net_lsm.bpf.c:lsm/socket_sendmsg",
+    "HearthAV/core/bpf/self.bpf.c:lsm/bpf",
+    "HearthAV/core/bpf/self.bpf.c:lsm/bpf_map",
+    "HearthAV/core/bpf/self.bpf.c:lsm/file_open",
+    "HearthAV/core/bpf/self.bpf.c:lsm/file_truncate",
+    "HearthAV/core/bpf/self.bpf.c:lsm/inode_create",
+    "HearthAV/core/bpf/self.bpf.c:lsm/inode_mkdir",
+    "HearthAV/core/bpf/self.bpf.c:lsm/inode_mknod",
+    "HearthAV/core/bpf/self.bpf.c:lsm/inode_removexattr",
+    "HearthAV/core/bpf/self.bpf.c:lsm/inode_setattr",
+    "HearthAV/core/bpf/self.bpf.c:lsm/inode_setxattr",
+    "HearthAV/core/bpf/self.bpf.c:lsm/inode_symlink",
+    "HearthAV/core/bpf/self.bpf.c:lsm/path_link",
+    "HearthAV/core/bpf/self.bpf.c:lsm/path_rename",
+    "HearthAV/core/bpf/self.bpf.c:lsm/path_rmdir",
+    "HearthAV/core/bpf/self.bpf.c:lsm/path_truncate",
+    "HearthAV/core/bpf/self.bpf.c:lsm/path_unlink",
+    "HearthAV/core/bpf/self.bpf.c:lsm/ptrace_access_check",
+    "HearthAV/core/bpf/self.bpf.c:lsm/task_kill",
+    "HearthAV/core/bpf/sensor.bpf.c:fentry/kernel_clone",
+    "HearthAV/core/bpf/sensor.bpf.c:fentry/security_file_open",
+    "HearthAV/core/bpf/sensor.bpf.c:fentry/security_file_truncate",
+    "HearthAV/core/bpf/sensor.bpf.c:fentry/security_inode_rename",
+    "HearthAV/core/bpf/sensor.bpf.c:fentry/security_inode_setattr",
+    "HearthAV/core/bpf/sensor.bpf.c:fentry/security_inode_unlink",
+    "HearthAV/core/bpf/sensor.bpf.c:fentry/security_path_rename",
+    "HearthAV/core/bpf/sensor.bpf.c:fentry/security_path_truncate",
+    "HearthAV/core/bpf/sensor.bpf.c:fentry/security_path_unlink",
+    "HearthAV/core/bpf/sensor.bpf.c:fentry/security_socket_connect",
+    "HearthAV/core/bpf/sensor.bpf.c:fentry/security_socket_sendmsg",
+    "HearthAV/core/bpf/sensor.bpf.c:tp_btf/sched_process_exec",
+    "HearthAV/core/bpf/sensor.bpf.c:tp_btf/sched_process_exit",
+    "HearthAV/core/bpf/sensor.bpf.c:tp_btf/sched_process_fork",
+    "HearthAV/core/bpf/sensor.bpf.c:tp_btf/sys_enter",
+    "HearthAV/core/bpf/sock_kill.bpf.c:iter/bpf_prog",
+    "HearthAV/core/bpf/sock_kill.bpf.c:iter/task",
+    "HearthAV/core/bpf/sock_kill.bpf.c:iter/tcp",
+    "HearthAV/core/bpf/sock_kill.bpf.c:iter/udp",
+    "HearthAV/core/bpf/wall_identity.bpf.c:lsm/file_mprotect",
+    "HearthAV/core/bpf/wall_identity.bpf.c:lsm/file_receive",
+    "HearthAV/core/bpf/wall_identity.bpf.c:lsm/mmap_file",
+    "HearthAV/core/bpf/wall_identity.bpf.c:lsm/socket_connect",
+    "HearthAV/core/bpf/wall_identity.bpf.c:lsm/socket_create",
+    "HearthAV/core/bpf/wall_identity.bpf.c:lsm/socket_sendmsg",
+    "HearthAV/core/bpf/wall_identity.bpf.c:lsm/task_fix_setuid",
+    "HearthAV/core/bpf/wall_packets.bpf.c:cgroup_skb/egress",
+    "HearthAV/core/bpf/wall_packets.bpf.c:cgroup_skb/ingress",
+    "HearthAV/core/bpf/wall_packets.bpf.c:sockops",
+    "HearthAV/core/bpf/wall_xdp.bpf.c:xdp"
   ]
 }

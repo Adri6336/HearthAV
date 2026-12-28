@@ -310,7 +310,7 @@ def compute_tcb_loc(
     # Include BPF kernel C files under privileged-kernel if not listed in sub.c_files.
     listed_c = {cf for sub in manifest.get("subsystems", []) for cf in sub.get("c_files", [])}
     for row in c_metrics.get("c_files", []):
-        if row["is_bpf"] and not row.get("is_test") and row["file"] not in listed_c:
+        if row["is_bpf"] and row["file"] not in listed_c:
             tiers["privileged-kernel"]["c_loc"] += int(row["loc"])
 
     for bucket in tiers.values():

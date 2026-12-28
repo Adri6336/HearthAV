@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import ast
 from dataclasses import dataclass
+import io
 import json
 from pathlib import Path
 import re
@@ -31,6 +32,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import tokenize
 from typing import Any
 
 REPO_ROOT_DEFAULT = Path(__file__).resolve().parents[2]
@@ -439,31 +441,66 @@ def _extract_str_constants(tree: ast.Module) -> dict[str, str]:
     return consts
 
 
-def _eval_ctypes_field_type(
+_ALLOWED_CTYPES_FOR_PRIMITIVE: dict[str, set[str]] = {
+    "u8": {"c_uint8", "c_ubyte"},
+    "i8": {"c_int8", "c_byte"},
+    "char": {"c_char", "c_uint8", "c_ubyte", "c_int8", "c_byte"},
+    "u16": {"c_uint16"},
+    "be16": {"c_uint16"},
+    "i16": {"c_int16"},
+    "u32": {"c_uint32", "c_uint"},
+    "be32": {"c_uint32", "c_uint"},
+    "i32": {"c_int32", "c_int"},
+    "u64": {"c_uint64"},
+    "be64": {"c_uint64"},
+    "i64": {"c_int64"},
+    "usize": {"c_size_t"},
+    "ptr": {"c_void_p", "c_char_p"},
+}
+_ALLOWED_GUARD_EXCS = {"ImportError", "RuntimeError", "ValueError"}
+
+
+def _eval_ctypes_field_spec(
     node: ast.expr,
     int_consts: dict[str, int],
     struct_layouts: dict[str, tuple[int, int]],
-) -> tuple[int, int]:
+) -> tuple[int, int, str, int]:
+    """Return ``(size, align, base_type_name, count)`` for a ctypes ``_fields_`` type expression."""
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mult):
-        esize, ealign = _eval_ctypes_field_type(node.left, int_consts, struct_layouts)
+        esize, ealign, base_name, ecount = _eval_ctypes_field_spec(node.left, int_consts, struct_layouts)
+        if ecount != 1:
+            raise ContractError(f"Unsupported nested ctypes array expression: {ast.dump(node)}")
         if isinstance(node.right, ast.Constant) and type(node.right.value) is int:
             cnt = node.right.value
         elif isinstance(node.right, ast.Name) and node.right.id in int_consts:
             cnt = int_consts[node.right.id]
         else:
             raise ContractError(f"Unsupported ctypes array length expression: {ast.dump(node.right)}")
-        return esize * cnt, ealign
+        return esize * cnt, ealign, base_name, cnt
     if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "ctypes":
         if node.attr in CTYPES_SIZES:
-            return CTYPES_SIZES[node.attr]
+            sz, al = CTYPES_SIZES[node.attr]
+            return sz, al, node.attr, 1
         raise ContractError(f"Unsupported ctypes type: ctypes.{node.attr}")
     if isinstance(node, ast.Name) and node.id in struct_layouts:
-        return struct_layouts[node.id]
+        sz, al = struct_layouts[node.id]
+        return sz, al, node.id, 1
     raise ContractError(f"Unsupported ctypes field type expression: {ast.dump(node)}")
 
 
+def _is_valid_guard_raise(stmt: ast.If) -> bool:
+    """Require an explicit ``raise ImportError|RuntimeError|ValueError`` body (no ``pass``)."""
+    if not stmt.body or not isinstance(stmt.body[0], ast.Raise):
+        return False
+    exc = stmt.body[0].exc
+    if isinstance(exc, ast.Call):
+        fn = exc.func
+        return isinstance(fn, ast.Name) and fn.id in _ALLOWED_GUARD_EXCS
+    return isinstance(exc, ast.Name) and exc.id in _ALLOWED_GUARD_EXCS
+
+
 def _extract_ctypes_sizeof_guards(tree: ast.Module, target_kind: str) -> dict[str, list[int]]:
-    """Collect explicit sizeof/calcsize guard numbers from assert or if-raise statements."""
+    """Collect verified top-level ``if sizeof/calcsize != N: raise ...`` guards; reject ``assert``/no-op."""
     guards: dict[str, list[int]] = {}
 
     def _is_target_call(call: ast.expr) -> str | None:
@@ -480,9 +517,18 @@ def _extract_ctypes_sizeof_guards(tree: ast.Module, target_kind: str) -> dict[st
         return arg.id if isinstance(arg, ast.Name) else None
 
     for node in ast.walk(tree):
-        test: ast.expr | None = None
-        if isinstance(node, (ast.Assert, ast.If)):
-            test = node.test
+        if isinstance(node, ast.Assert) and isinstance(node.test, ast.Compare):
+            if _is_target_call(node.test.left) is not None or any(
+                _is_target_call(c) is not None for c in node.test.comparators
+            ):
+                raise ContractError(
+                    f"Insecure assert-based {target_kind} size guard rejected (stripped by python -O)"
+                )
+
+    for node in tree.body:
+        if not isinstance(node, ast.If):
+            continue
+        test = node.test
         if not isinstance(test, ast.Compare) or len(test.ops) != 1 or len(test.comparators) != 1:
             continue
         op = test.ops[0]
@@ -490,9 +536,105 @@ def _extract_ctypes_sizeof_guards(tree: ast.Module, target_kind: str) -> dict[st
             continue
         name = _is_target_call(test.left)
         comp = test.comparators[0]
-        if name is not None and isinstance(comp, ast.Constant) and type(comp.value) is int:
+        if name is None or not isinstance(comp, ast.Constant) or type(comp.value) is not int:
+            continue
+        if isinstance(op, ast.NotEq):
+            if not _is_valid_guard_raise(node):
+                raise ContractError(
+                    f"No-op or non-raising {target_kind} size guard for {name} (must raise ImportError/RuntimeError/ValueError)"
+                )
+            guards.setdefault(name, []).append(comp.value)
+        elif isinstance(op, ast.Eq):
+            if not node.orelse or not isinstance(node.orelse[0], ast.Raise):
+                raise ContractError(f"Ineffective == size guard for {name} (missing else: raise)")
             guards.setdefault(name, []).append(comp.value)
     return guards
+
+
+def _verify_ctypes_class(
+    cls_node: ast.ClassDef,
+    sl: StructLayout,
+    module_rel: str,
+    int_consts: dict[str, int],
+    local_classes: dict[str, tuple[int, int]],
+    class_to_c_name: dict[str, str],
+) -> tuple[int, int]:
+    """Validate ``_pack_``, field names, order, types, offsets, and total size of a ctypes class."""
+    fields_expr = None
+    pack_val: int | None = None
+    for stmt in cls_node.body:
+        if not isinstance(stmt, ast.Assign):
+            continue
+        for tgt in stmt.targets:
+            if not isinstance(tgt, ast.Name):
+                continue
+            if tgt.id == "_fields_":
+                fields_expr = stmt.value
+            elif tgt.id == "_pack_":
+                if not isinstance(stmt.value, ast.Constant) or type(stmt.value.value) is not int:
+                    raise ContractError(f"Non-literal _pack_ in {module_rel}:{cls_node.name}")
+                pack_val = stmt.value.value
+    if sl.packed:
+        if pack_val != 1:
+            raise ContractError(f"{module_rel}:{cls_node.name}: expected _pack_ = 1 for packed struct {sl.name}")
+    elif pack_val is not None:
+        raise ContractError(f"{module_rel}:{cls_node.name}: unexpected _pack_ = {pack_val} for unpacked struct {sl.name}")
+
+    if not isinstance(fields_expr, (ast.List, ast.Tuple)):
+        raise ContractError(f"{cls_node.name}._fields_ missing or non-literal in {module_rel}")
+    if len(fields_expr.elts) != len(sl.fields):
+        raise ContractError(
+            f"Python ctypes field count drift in {module_rel}:{cls_node.name}: "
+            f"got {len(fields_expr.elts)}, contract expects {len(sl.fields)}"
+        )
+
+    offset = 0
+    max_align = 1
+    for elt, fl in zip(fields_expr.elts, sl.fields):
+        if not isinstance(elt, (ast.Tuple, ast.List)) or len(elt.elts) != 2:
+            raise ContractError(f"Unsupported _fields_ entry in {cls_node.name}")
+        if not isinstance(elt.elts[0], ast.Constant) or not isinstance(elt.elts[0].value, str):
+            raise ContractError(f"Non-literal field name in {cls_node.name}")
+        py_name = elt.elts[0].value
+        if py_name != fl.name:
+            raise ContractError(
+                f"Python ctypes field order/name drift in {module_rel}:{cls_node.name}: "
+                f"got '{py_name}' at offset {fl.offset}, contract expects '{fl.name}'"
+            )
+        esize, ealign, base_type, cnt = _eval_ctypes_field_spec(elt.elts[1], int_consts, local_classes)
+        if cnt != fl.count:
+            raise ContractError(
+                f"Python ctypes array count drift in {module_rel}:{cls_node.name}.{py_name}: "
+                f"got {cnt}, contract expects {fl.count}"
+            )
+        if fl.type_name in _ALLOWED_CTYPES_FOR_PRIMITIVE:
+            if base_type not in _ALLOWED_CTYPES_FOR_PRIMITIVE[fl.type_name]:
+                raise ContractError(
+                    f"Python ctypes field type drift in {module_rel}:{cls_node.name}.{py_name}: "
+                    f"got {base_type}, contract expects {fl.type_name}"
+                )
+        elif class_to_c_name.get(base_type) != fl.type_name:
+            raise ContractError(
+                f"Python ctypes nested struct drift in {module_rel}:{cls_node.name}.{py_name}: "
+                f"got {base_type}, contract expects {fl.type_name}"
+            )
+        f_align = 1 if sl.packed else ealign
+        aligned_off = _align_up(offset, f_align)
+        if aligned_off != fl.offset or esize != fl.size:
+            raise ContractError(
+                f"Python ctypes offset/size drift in {module_rel}:{cls_node.name}.{py_name}: "
+                f"got off={aligned_off} sz={esize}, contract expects off={fl.offset} sz={fl.size}"
+            )
+        offset = aligned_off + esize
+        max_align = max(max_align, f_align)
+
+    size = _align_up(offset, 1 if sl.packed else max_align)
+    if size != sl.size:
+        raise ContractError(
+            f"Python ctypes layout drift in {module_rel}:{cls_node.name}: "
+            f"computed {size} bytes, contract expects {sl.size}"
+        )
+    return size, max_align
 
 
 def check_python_ffi(repo_root: Path, native_spec: dict[str, Any]) -> int:
@@ -501,6 +643,7 @@ def check_python_ffi(repo_root: Path, native_spec: dict[str, Any]) -> int:
     checked = 0
     file_cache: dict[Path, ast.Module] = {}
     computed_classes: dict[tuple[Path, str], tuple[int, int]] = {}
+    class_to_c_name: dict[str, str] = {}
 
     def _get_tree(rel: str) -> tuple[Path, ast.Module]:
         path = repo_root / rel
@@ -519,35 +662,17 @@ def check_python_ffi(repo_root: Path, native_spec: dict[str, Any]) -> int:
             cls_name = str(pb["class"])
             int_consts = _extract_int_constants(tree)
             local_classes = {k[1]: v for k, v in computed_classes.items() if k[0] == path}
-            cls_node = None
-            for node in tree.body:
-                if isinstance(node, ast.ClassDef) and node.name == cls_name:
-                    cls_node = node
-                    break
+            cls_node = next(
+                (n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == cls_name),
+                None,
+            )
             if cls_node is None:
                 raise ContractError(f"Missing ctypes.Structure class {cls_name} in {pb['module']}")
-            fields_expr = None
-            for stmt in cls_node.body:
-                if isinstance(stmt, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "_fields_" for t in stmt.targets):
-                    fields_expr = stmt.value
-                    break
-            if not isinstance(fields_expr, (ast.List, ast.Tuple)):
-                raise ContractError(f"{cls_name}._fields_ missing or non-literal in {pb['module']}")
-            offset = 0
-            max_align = 1
-            for elt in fields_expr.elts:
-                if not isinstance(elt, (ast.Tuple, ast.List)) or len(elt.elts) != 2:
-                    raise ContractError(f"Unsupported _fields_ entry in {cls_name}")
-                esize, ealign = _eval_ctypes_field_type(elt.elts[1], int_consts, local_classes)
-                offset = _align_up(offset, ealign) + esize
-                max_align = max(max_align, ealign)
-            size = _align_up(offset, max_align)
-            if size != sl.size:
-                raise ContractError(
-                    f"Python ctypes layout drift in {pb['module']}:{cls_name}: "
-                    f"computed {size} bytes, contract expects {sl.size}"
-                )
+            size, max_align = _verify_ctypes_class(
+                cls_node, sl, str(pb["module"]), int_consts, local_classes, class_to_c_name,
+            )
             computed_classes[(path, cls_name)] = (size, max_align)
+            class_to_c_name[cls_name] = name
             guards = _extract_ctypes_sizeof_guards(tree, "ctypes")
             cls_guards = guards.get(cls_name, [])
             for val in cls_guards:
@@ -558,7 +683,7 @@ def check_python_ffi(repo_root: Path, native_spec: dict[str, Any]) -> int:
                     )
             if bool(pb.get("required_guard", True)) and not cls_guards:
                 raise ContractError(
-                    f"Missing ctypes.sizeof({cls_name}) == {sl.size} guard in {pb['module']}"
+                    f"Missing ctypes.sizeof({cls_name}) != {sl.size} raise guard in {pb['module']}"
                 )
             checked += 1
 
@@ -663,6 +788,77 @@ def _extract_py_dict_keys(tree: ast.Module, var_name: str) -> dict[str, Any]:
     raise ContractError(f"Python dict constant {var_name} not found")
 
 
+def _py_string_literals(text: str) -> set[str]:
+    """Collect string literal values from Python source, ignoring comments completely."""
+    lits: set[str] = set()
+    try:
+        for tok in tokenize.generate_tokens(io.StringIO(text).readline):
+            if tok.type != tokenize.STRING:
+                continue
+            try:
+                val = ast.literal_eval(tok.string)
+            except (SyntaxError, ValueError):
+                continue
+            if isinstance(val, str):
+                lits.add(val)
+    except (tokenize.TokenError, IndentationError):
+        pass
+    return lits
+
+
+def _rust_string_literals(text: str) -> set[str]:
+    """Collect double-quoted string literal contents from Rust source, ignoring comments."""
+    lits: set[str] = set()
+    n = len(text)
+    i = 0
+    while i < n:
+        ch = text[i]
+        if ch == "/" and i + 1 < n and text[i + 1] == "/":
+            end = text.find("\n", i + 2)
+            if end == -1:
+                break
+            i = end + 1
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "*":
+            depth = 1
+            j = i + 2
+            while j < n and depth > 0:
+                if text[j] == "/" and j + 1 < n and text[j + 1] == "*":
+                    depth += 1
+                    j += 2
+                elif text[j] == "*" and j + 1 < n and text[j + 1] == "/":
+                    depth -= 1
+                    j += 2
+                else:
+                    j += 1
+            i = j
+            continue
+        if ch == '"':
+            j = i + 1
+            while j < n:
+                if text[j] == "\\":
+                    j += 2
+                    continue
+                if text[j] == '"':
+                    lits.add(text[i + 1:j])
+                    j += 1
+                    break
+                j += 1
+            i = j
+            continue
+        if ch == "'":
+            if i + 2 < n and text[i + 1] == "\\":
+                end = text.find("'", i + 2)
+                if end != -1 and end - i <= 10:
+                    i = end + 1
+                    continue
+            elif i + 2 < n and text[i + 2] == "'":
+                i += 3
+                continue
+        i += 1
+    return lits
+
+
 def check_ipc_protocols(repo_root: Path, ipc_spec: dict[str, Any]) -> None:
     """Verify Rust/Python IPC enum parity, alerts-v3 keys, wall-cues keys, and preferences keys."""
     # 1. Enum parity (CueKind, Plane, Tactic)
@@ -689,28 +885,29 @@ def check_ipc_protocols(repo_root: Path, ipc_spec: dict[str, Any]) -> None:
                 f"Python {es['python_constant']} drift for {enum_name}: live={sorted(py_wires)}, spec={sorted(spec_wires)}"
             )
 
-    # 2. alerts-v3 keys
+    # 2. alerts-v3 keys (comment-stripped string literal sets)
     av3 = ipc_spec["protocols"]["alerts-v3"]
-    py_alerts = (repo_root / av3["python_source"]).read_text(encoding="utf-8")
+    py_alerts_lits = _py_string_literals((repo_root / av3["python_source"]).read_text(encoding="utf-8"))
     for k in av3["defense_report_keys"] + av3["notices_keys"] + av3["wall_required_keys"] + av3["gate_required_keys"]:
-        if f'"{k}"' not in py_alerts:
+        if k not in py_alerts_lits:
             raise ContractError(f"alerts-v3 key '{k}' missing in {av3['python_source']}")
-    defenses_rs = (repo_root / "HearthAV/core/bins/hearthd/src/defenses.rs").read_text(encoding="utf-8")
+    defenses_lits = _rust_string_literals((repo_root / "HearthAV/core/bins/hearthd/src/defenses.rs").read_text(encoding="utf-8"))
     for k in av3["defense_report_keys"] + av3["notices_keys"]:
-        if f'"{k}"' not in defenses_rs:
+        if k not in defenses_lits:
             raise ContractError(f"alerts-v3 key '{k}' missing in defenses.rs")
     wall_rs = (repo_root / "HearthAV/core/bins/hearthd/src/wall.rs").read_text(encoding="utf-8")
+    wall_lits = _rust_string_literals(wall_rs)
     for k in av3["wall_required_keys"]:
-        if f'"{k}"' not in wall_rs:
+        if k not in wall_lits:
             raise ContractError(f"alerts-v3 wall key '{k}' missing in wall.rs")
-    gate_rs = (repo_root / "HearthAV/core/bins/hearthd/src/gate.rs").read_text(encoding="utf-8")
+    gate_lits = _rust_string_literals((repo_root / "HearthAV/core/bins/hearthd/src/gate.rs").read_text(encoding="utf-8"))
     for k in av3["gate_required_keys"]:
-        if f'"{k}"' not in gate_rs:
+        if k not in gate_lits:
             raise ContractError(f"alerts-v3 gate key '{k}' missing in gate.rs")
 
     # 3. wall-cues keys and kinds
     wc = ipc_spec["protocols"]["wall-cues"]
-    py_bridge = (repo_root / wc["python_source"]).read_text(encoding="utf-8")
+    py_bridge_lits = _py_string_literals((repo_root / wc["python_source"]).read_text(encoding="utf-8"))
     m_wc = re.search(r"struct\s+WallCueFrame\s*\{([^}]+)\}", wall_rs)
     if not m_wc:
         raise ContractError("Rust WallCueFrame struct not found in wall.rs")
@@ -721,10 +918,10 @@ def check_ipc_protocols(repo_root: Path, ipc_spec: dict[str, Any]) -> None:
             f"wall-cues Rust keys drift: live={sorted(rust_wc_keys)}, spec={sorted(spec_wc_keys)}"
         )
     for k in spec_wc_keys:
-        if f'"{k}"' not in py_bridge:
+        if k not in py_bridge_lits:
             raise ContractError(f"wall-cues key '{k}' missing in {wc['python_source']}")
     for kind in wc["accepted_kinds"]:
-        if f'"{kind}"' not in wall_rs:
+        if kind not in wall_lits:
             raise ContractError(f"wall-cues accepted kind '{kind}' missing in wall.rs")
 
     # 4. preferences_store keys and choice values
@@ -746,23 +943,13 @@ def check_ipc_protocols(repo_root: Path, ipc_spec: dict[str, Any]) -> None:
 
 
 def _strip_c_comments_keep_lines(text: str) -> str:
+    """Strip C comments and string/char literals in O(n) while keeping newlines & line numbers."""
     out: list[str] = []
     i = 0
     n = len(text)
-    in_str = False
     while i < n:
         ch = text[i]
         nxt = text[i + 1] if i + 1 < n else ""
-        if in_str:
-            if ch == "\\" and i + 1 < n:
-                out.append("  ")
-                i += 2
-                continue
-            if ch == '"':
-                in_str = False
-            out.append("\n" if ch == "\n" else " ")
-            i += 1
-            continue
         if ch == "/" and nxt == "/":
             while i < n and text[i] != "\n":
                 out.append(" ")
@@ -773,16 +960,58 @@ def _strip_c_comments_keep_lines(text: str) -> str:
             while i < n and not (text[i] == "*" and i + 1 < n and text[i + 1] == "/"):
                 out.append("\n" if text[i] == "\n" else " ")
                 i += 1
-            i += 2
+            if i < n:
+                out.append("  ")
+                i += 2
             continue
-        if ch == '"':
-            in_str = True
+        if ch in ('"', "'"):
+            quote = ch
             out.append(" ")
             i += 1
+            while i < n:
+                c = text[i]
+                if c == "\\" and i + 1 < n:
+                    out.append("\n" if text[i + 1] == "\n" else "  ")
+                    i += 2
+                    continue
+                out.append("\n" if c == "\n" else " ")
+                i += 1
+                if c == quote:
+                    break
             continue
         out.append(ch)
         i += 1
     return "".join(out)
+
+
+def check_bpf_hook_coverage(repo_root: Path, bpf_spec: dict[str, Any]) -> None:
+    """Verify every live ``SEC("...")`` hook in ``HearthAV/core/bpf/`` is registered in ``bpf_abi.json``."""
+    registered = set(bpf_spec.get("registered_bpf_hooks", []))
+    if not registered:
+        return
+    base = repo_root / "HearthAV" / "core" / "bpf"
+    if not base.is_dir():
+        return
+    live: set[str] = set()
+    sec_re = re.compile(r'\bSEC\s*\(\s*"([^"]+)"\s*\)')
+    for cpath in sorted(base.glob("*.bpf.c")):
+        if not cpath.is_file():
+            continue
+        rel = cpath.relative_to(repo_root).as_posix()
+        txt = cpath.read_text(encoding="utf-8", errors="replace")
+        # Strip comments only (keep string literals so SEC("...") remains visible).
+        no_comments = re.sub(r"//[^\n]*|/\*[\s\S]*?\*/", lambda m: "\n" * m.group(0).count("\n"), txt)
+        for m in sec_re.finditer(no_comments):
+            sec = m.group(1)
+            if sec in {".maps", "license"}:
+                continue
+            live.add(f"{rel}:{sec}")
+    missing = sorted(live - registered)
+    extra = sorted(registered - live)
+    if missing or extra:
+        raise ContractError(
+            f"Active-core BPF SEC(...) hook coverage mismatch: unregistered={missing}, stale={extra}"
+        )
 
 
 def check_static_assert_coverage(
@@ -875,6 +1104,7 @@ def check_all(repo_root: Path | None = None, *, verify_c: bool = False) -> dict[
     py_bindings_checked = check_python_ffi(root, native_spec)
     check_ipc_protocols(root, ipc_spec)
     coverage = check_static_assert_coverage(root, bpf_spec, native_spec)
+    check_bpf_hook_coverage(root, bpf_spec)
     if verify_c:
         verify_c_compile(root)
     return {

@@ -20,7 +20,13 @@ from typing import Any
 
 CACHE_SCHEMA_VERSION = 1
 MAX_CACHE_BYTES = 32 * 1024 * 1024
+MAX_CACHE_JSON_DEPTH = 32
 _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _json_depth_exceeds(raw: bytes, max_depth: int = MAX_CACHE_JSON_DEPTH) -> bool:
+    """Fast-reject contiguous JSON nesting bombs before json.loads (RecursionError also caught)."""
+    return b"[" * (max_depth + 1) in raw or b"{" * (max_depth + 1) in raw
 
 
 def default_cache_path(hearth_root: Path) -> Path:
@@ -166,9 +172,12 @@ class CacheStore:
         if raw is None:
             self.dropped = True
             return
+        if _json_depth_exceeds(raw, MAX_CACHE_JSON_DEPTH):
+            self.dropped = True
+            return
         try:
             payload = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
+        except (UnicodeDecodeError, ValueError, RecursionError):
             self.dropped = True
             return
         validated = _validate_cache_payload(payload, self.analyzer_version)

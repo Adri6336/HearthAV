@@ -101,10 +101,13 @@ def audit_classification(
 
     sub_priv = {sub["id"]: sub["privilege"] for sub in subs}
     for u in trust["units"]:
-        if "PRIVILEGED_CAPS" in u["flags"]:
+        is_priv_caps = "PRIVILEGED_CAPS" in u["flags"]
+        is_default_root = "DEFAULT_UID_CHECK" in u["flags"] and "ZERO_CAPS" not in u["flags"]
+        if is_priv_caps or is_default_root:
             owner = unit_to_sub.get(u["unit"])
             if owner and sub_priv.get(owner) != "privileged-kernel":
-                errors.append(f"Privilege-tier mismatch: HearthAV/{u['unit']} holds Linux capabilities but belongs to '{owner}' ({sub_priv.get(owner)}) instead of a privileged-kernel subsystem")
+                reason = "holds Linux capabilities" if is_priv_caps else "runs as root/default without empty CapabilityBoundingSet="
+                errors.append(f"Privilege-tier mismatch: HearthAV/{u['unit']} {reason} but belongs to '{owner}' ({sub_priv.get(owner)}) instead of a privileged-kernel subsystem")
     return {"mod_to_sub": mod_to_sub, "rust_to_sub": rust_to_sub, "unit_to_sub": unit_to_sub}, errors
 
 
@@ -210,7 +213,7 @@ def audit_size_budgets(
         for fn in info.get("long_functions", []):
             fn_loc = int(fn["loc"])
             if fn_loc >= max_py_fn:
-                key = f"{mod_name}.py:{fn['name']}"
+                key = f"{mod_name}.py:{fn.get('qualname') or fn['name']}"
                 obs_long_fns[key] = max(obs_long_fns.get(key, 0), fn_loc)
     errors.extend(_check_loc_map("Python function", "legacy_py_function_caps", obs_long_fns, max_py_fn, legacy_fn, f"is now < {max_py_fn} LOC or removed", strict_ge=True))
 
@@ -247,10 +250,10 @@ def _audit_py_cognitive_and_orphans(
 
     for mod_name, info in sorted(py_mods.items()):
         for fn in info.get("high_cog_fns", []):
-            key = f"{mod_name}.py:{fn['name']}"
+            key = f"{mod_name}.py:{fn.get('qualname') or fn['name']}"
             cog_obs[key] = max(cog_obs.get(key, 0), int(fn["cog_c"]))
         for fn in info.get("deep_nest_fns", []):
-            key = f"{mod_name}.py:{fn['name']}"
+            key = f"{mod_name}.py:{fn.get('qualname') or fn['name']}"
             nest_obs[key] = max(nest_obs.get(key, 0), int(fn["max_nesting"]))
         for fn in info.get("high_param_fns", []):
             high_param_count += 1
@@ -306,6 +309,7 @@ def _audit_rust_c_sh_dsm(
 
     c_obs = {r["file"]: int(r["loc"]) for r in c_bash.get("c_files", [])}
     bpf_obs = {r["file"]: int(r["loc"]) for r in c_bash.get("c_files", []) if r.get("is_bpf")}
+    bpf_sha = {r["file"]: str(r["sha256"]) for r in c_bash.get("c_files", []) if r.get("is_bpf") and r.get("sha256")}
     sh_obs = {r["file"]: int(r["loc"]) for r in c_bash.get("sh_files", [])}
     if "max_c_file_loc" in budgets:
         errors.extend(_check_one_way_ratchet("C/H file", "legacy_c_file_caps", c_obs, int(budgets["max_c_file_loc"]), dict(budgets.get("legacy_c_file_caps", {}))))
@@ -315,16 +319,32 @@ def _audit_rust_c_sh_dsm(
             errors.append(f"Stale legacy_bpf_freeze_caps entry: {path} does not exist")
         elif actual > int(cap):
             errors.append(f"Frozen legacy BPF file {path} grew ({actual} > {cap} LOC)")
+    for path, expected_sha in sorted(dict(budgets.get("legacy_bpf_freeze_sha256", {})).items()):
+        actual_sha = bpf_sha.get(path)
+        if actual_sha is None:
+            errors.append(f"Frozen legacy BPF file {path} missing SHA-256 digest (cannot verify freeze)")
+        elif actual_sha != str(expected_sha):
+            errors.append(f"Frozen legacy BPF file {path} content modified (sha256 {actual_sha[:12]} != {str(expected_sha)[:12]})")
     if "max_sh_file_loc" in budgets:
         errors.extend(_check_one_way_ratchet("Shell script", "legacy_sh_file_caps", sh_obs, int(budgets["max_sh_file_loc"]), dict(budgets.get("legacy_sh_file_caps", {}))))
 
     sub_dsm = dsm.get("subsystem_python", {})
+    rs_dsm = dsm.get("rust_workspace", {})
     if "max_subsystem_scc" in budgets and int(sub_dsm.get("max_scc_size", 0)) > int(budgets["max_subsystem_scc"]):
         errors.append(f"Subsystem SCC size {sub_dsm['max_scc_size']} exceeds cap {budgets['max_subsystem_scc']}")
     if "max_subsystem_pc_pct" in budgets and float(sub_dsm.get("propagation_cost_pct", 0.0)) > float(budgets["max_subsystem_pc_pct"]):
         errors.append(f"Subsystem PC {sub_dsm['propagation_cost_pct']}% exceeds cap {budgets['max_subsystem_pc_pct']}%")
-    if budgets.get("forbid_upward_stratum_edges") and int(sub_dsm.get("upward_stratum_violations_count", 0)) > 0:
-        errors.append(f"Found {sub_dsm['upward_stratum_violations_count']} upward stratum edge violations")
+    if budgets.get("forbid_upward_stratum_edges"):
+        missing_strata = sub_dsm.get("missing_strata") or []
+        if missing_strata:
+            errors.append(f"Missing subsystem stratum declaration(s) disable DAG audit: {', '.join(missing_strata)}")
+        if int(sub_dsm.get("upward_stratum_violations_count", 0)) > 0:
+            errors.append(f"Found {sub_dsm['upward_stratum_violations_count']} upward stratum edge violations")
+        if int(rs_dsm.get("upward_stratum_violations_count", 0)) > 0:
+            errors.append(f"Found {rs_dsm['upward_stratum_violations_count']} Rust upward stratum edge violations")
+    max_rs_scc = int(budgets.get("max_rust_scc", 1))
+    if ("max_rust_scc" in budgets or budgets.get("forbid_upward_stratum_edges")) and int(rs_dsm.get("max_scc_size", 0)) > max_rs_scc:
+        errors.append(f"Rust workspace SCC size {rs_dsm['max_scc_size']} exceeds cap {max_rs_scc}")
     priv_loc = int(tcb.get("privileged_kernel_total_loc", 0))
     if "max_privileged_kernel_loc" in budgets and priv_loc > int(budgets["max_privileged_kernel_loc"]):
         errors.append(f"Privileged-kernel TCB LOC {priv_loc} exceeds cap {budgets['max_privileged_kernel_loc']}")
@@ -398,6 +418,8 @@ def evaluate_snippet(code: str, lang: str, budgets: dict[str, Any] | None = None
     norm, cfg, errors, advisories = lang.lower().lstrip("."), (budgets or {}), [], []
     if norm in {"py", "python"}:
         metrics = analyze_python_source(code, filename="<snippet.py>")
+        if metrics.get("parse_error"):
+            errors.append(f"Python snippet parse error (fail-closed): {metrics['parse_error']}")
         if cfg.get("max_py_cog_c") is not None and metrics["max_cog_c"] > int(cfg["max_py_cog_c"]):
             errors.append(f"Python snippet max CogC {metrics['max_cog_c']} > {cfg['max_py_cog_c']}")
         if cfg.get("max_py_nesting") is not None and metrics["max_nesting"] >= int(cfg["max_py_nesting"]):
@@ -408,6 +430,8 @@ def evaluate_snippet(code: str, lang: str, budgets: dict[str, Any] | None = None
             advisories.append(f"Module total CogC {metrics['total_cog_c']} > 250")
     elif norm in {"rs", "rust"}:
         metrics = analyze_rust_source(code, rel="<snippet.rs>")
+        if metrics.get("parse_error"):
+            errors.append(f"Rust snippet parse error (fail-closed): {metrics['parse_error']}")
         if cfg.get("max_rust_fn_loc") is not None and any(f["loc"] >= int(cfg["max_rust_fn_loc"]) for f in metrics["long_functions"]):
             errors.append(f"Rust snippet function >= {cfg['max_rust_fn_loc']} LOC")
         if cfg.get("max_rust_unsafe_tokens") is not None and metrics["unsafe_tokens"] > int(cfg["max_rust_unsafe_tokens"]):
@@ -416,6 +440,8 @@ def evaluate_snippet(code: str, lang: str, budgets: dict[str, Any] | None = None
             errors.append(f"Rust snippet unwrap tokens {metrics['unwrap_tokens']} > {cfg['max_rust_unwrap_tokens']}")
     elif norm in {"c", "h"}:
         metrics = analyze_c_source(code, rel=f"<snippet.{norm}>")
+        if metrics.get("parse_error"):
+            errors.append(f"C/H snippet parse error (fail-closed): {metrics['parse_error']}")
         if cfg.get("max_c_file_loc") is not None and metrics["loc"] > int(cfg["max_c_file_loc"]):
             errors.append(f"C/H snippet LOC {metrics['loc']} > {cfg['max_c_file_loc']}")
     elif norm in {"sh", "bash"}:
