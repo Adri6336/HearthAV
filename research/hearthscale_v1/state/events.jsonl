@@ -24,3 +24,4 @@
 {"ts": "2026-12-28 06:03:06 UTC", "kind": "VERDICT", "actor": "Coordinator", "message": "H11 -> REVISED: Stream E e8f7a8fe: 70/30 leak-free backtest hr_recall=88.89% (128/144, 1.11pp below 90% gate!), xlang_recall=100.0% (57/57), T0+T1=32.81%. R"}
 {"ts": "2026-12-28 06:03:06 UTC", "kind": "VERDICT", "actor": "Coordinator", "message": "H12 -> REJECTED: Stream E e8f7a8fe: 70/30 Sentinel prec@3=24.44% (22/90, well below 60% blocking gate)"}
 {"ts": "2026-12-28 06:03:06 UTC", "kind": "VERDICT", "actor": "Coordinator", "message": "H12b -> ACCEPTED: Stream E e8f7a8fe: Sentinel hit@3=38.30% (18/47 >= 25%), always exits 0, emits Regime-3 parity warnings (efuse.rs->hearth_mesh.py)"}
+{"ts": "2026-12-28 06:10:43 UTC", "kind": "VERDICT", "actor": "Coordinator", "message": "H13 -> REVISED: Law 4 R1 (cc4593d8, KVM): 27/76 evasion caught (35.53%, CP95 [24.88, 47.34]), 0/19 benign FP (0.00%, CP95 [0.00, 17.65]), 0 SHA-256 overlap."}

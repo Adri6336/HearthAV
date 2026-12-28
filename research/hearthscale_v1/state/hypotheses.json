@@ -276,17 +276,17 @@
       "title": "Independent Read-Only Red-Team Wargame & Law 5 Generalization Audit achieve UNCONDITIONAL ACCEPT",
       "owner_agent": "Independent Red-Team Auditor",
       "branch": "research/hs1/redteam",
-      "status": "PROPOSED",
+      "status": "REVISED",
       "problem": "Confirmation bias allows engineers to test only evasion patterns they thought of while building the governance tools.",
       "hypothesis": "After Round 1 + root-cause hardening + Law 5 unseen generalization probes (0 SHA-256 overlap with dev corpus), all adversarial governance probes are caught with 0% benign-twin false blocks inside the KVM VM.",
       "null_hypothesis": "Any unseen evasion probe bypasses A1-A4/O1-O4 or any benign refactor twin is falsely blocked.",
       "acceptance_criteria": "100% Red-Team catch AND 0% benign-twin FP AND 0 SHA-256 overlap AND ZREG == 100%.",
       "mechanism": "research/hearthscale_v1/redteam/wargame_r1.py + Law 5 Round 2 unseen probes.",
-      "commit_sha": "",
-      "revert_cmd": "",
-      "vm_evidence": "",
-      "peer_review": "PENDING",
-      "conclusion": ""
+      "commit_sha": "cc4593d8",
+      "revert_cmd": "git revert -m 1 cc4593d8",
+      "vm_evidence": "Law 4 R1 (cc4593d8, KVM): 27/76 evasion caught (35.53%, CP95 [24.88, 47.34]), 0/19 benign FP (0.00%, CP95 [0.00, 17.65]), 0 SHA-256 overlap. Verdict REVISE: 3 CRITICAL, 7 HIGH, 6 MEDIUM, 1 LOW (RC-01..RC-17).",
+      "peer_review": "REVISE",
+      "conclusion": "Red-Team exposed real O(n^2) Rust DoS, cfg(test) masking, ABI/Python FFI gaps, Match/comp CogC blind spots, dynamic imports, .. path traversal, and RecursionError JSON bombs."
     },
     {
       "id": "H14",

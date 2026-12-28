@@ -39,7 +39,7 @@
 | `H11` | C5 · Stream E | 70/30 chronological CIRS Risk-Router achieves >= 90% high-risk and 100% cross-language recall | **`REVISED`** | Stream E e8f7a8fe: 70/30 leak-free backtest hr_recall=88.89% (128/144, 1.11pp below 90% gate!), xlang_recall=100.0% (57/57), T0+T1=32.81%. Root cause: 16 single-unit single-lang bulk commits >=6 files. |
 | `H12` | C5 · Diagnostic | Temporal-Coupling Sentinel achieves blocking-grade precision@3 >= 60% | **`REJECTED`** | Stream E e8f7a8fe: 70/30 Sentinel prec@3=24.44% (22/90, well below 60% blocking gate) |
 | `H12b` | C5 · Stream E | Advisory-only Temporal-Coupling Sentinel provides non-zero recall with 0% false CI blocks | **`ACCEPTED`** | Stream E e8f7a8fe: Sentinel hit@3=38.30% (18/47 >= 25%), always exits 0, emits Regime-3 parity warnings (efuse.rs->hearth_mesh.py) |
-| `H13` | C6/C7 · Red-Team | Independent Read-Only Red-Team Wargame & Law 5 Generalization Audit achieve UNCONDITIONAL ACCEPT | **`PROPOSED`** | — |
+| `H13` | C6/C7 · Red-Team | Independent Read-Only Red-Team Wargame & Law 5 Generalization Audit achieve UNCONDITIONAL ACCEPT | **`REVISED`** | Law 4 R1 (cc4593d8, KVM): 27/76 evasion caught (35.53%, CP95 [24.88, 47.34]), 0/19 benign FP (0.00%, CP95 [0.00, 17.65]), 0 SHA-256 overlap. Verdict REVISE: 3 CRITICAL, 7 HIGH, 6 MEDIUM, 1 LOW (RC-01..RC-17). |
 | `H14` | C8 · Integration | Zero regressions across Python, Rust, C11 ABI, KVM VM, and auditing-methods suites | **`PROPOSED`** | — |
 
 ## Benchmark Cycles
