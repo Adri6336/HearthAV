@@ -120,6 +120,10 @@ class HsFinding(ctypes.Structure):
     ]
 
 
+if ctypes.sizeof(HsFinding) != 24:
+    raise ImportError("HsFinding ABI size mismatch (expected 24 bytes)")
+
+
 class HsScanResult(ctypes.Structure):
     _fields_ = [
         ("flags", ctypes.c_uint64),
@@ -163,6 +167,10 @@ class HsScanResult(ctypes.Structure):
     ]
 
 
+if ctypes.sizeof(HsScanResult) != 3480:
+    raise ImportError("HsScanResult ABI size mismatch (expected 3480 bytes)")
+
+
 class HsBenchResult(ctypes.Structure):
     _fields_ = [
         ("iterations", ctypes.c_uint32),
@@ -174,6 +182,10 @@ class HsBenchResult(ctypes.Structure):
         ("max_ns", ctypes.c_uint64),
         ("mean_ns", ctypes.c_uint64),
     ]
+
+
+if ctypes.sizeof(HsBenchResult) != 56:
+    raise ImportError("HsBenchResult ABI size mismatch (expected 56 bytes)")
 
 
 def _resolve_native(here: Path, name: str) -> Path:
