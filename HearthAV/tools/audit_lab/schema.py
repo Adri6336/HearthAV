@@ -10,6 +10,7 @@ Pure Python 3 standard library — zero external dependencies.
 """
 from __future__ import annotations
 
+import datetime as _dt
 import json
 import math
 import os
@@ -92,6 +93,7 @@ _EXACT_NUMERIC_VETO_FLOORS: dict[str, tuple[str, float]] = {
     "AM-07": (">=", 0.50),
     "AM-08": ("point_zero", 0.0),
     "AM-12": (">=", 0.85),
+    "AM-13": ("<=", 0.05),
     "AM-19": ("<=", 0.01),
     "AM-22": (">=", 0.90),
     "AM-23": ("<=", 250.0),
@@ -102,7 +104,14 @@ _EXACT_NUMERIC_VETO_FLOORS: dict[str, tuple[str, float]] = {
     "AM-61": ("==", 1.00),
 }
 
-_HEX_CHARS = frozenset("0123456789abcdefABCDEF")
+_EXTRA_TRUST_BOUNDARIES: frozenset[str] = frozenset({
+    "same_process_self_report",
+    "kvm_automated_oracle",
+    "kvm_external_oracle",
+    "automated_partial_oracle",
+})
+
+_HEX_CHARS = frozenset("0123456789abcdef")
 
 __all__ = [
     "CATALOG_PATH",
@@ -121,6 +130,22 @@ __all__ = [
 
 def _reject_json_constant(token: str) -> Any:
     raise ValueError(f"Non-finite JSON constant rejected: {token}")
+
+
+def _reject_non_finite_float(token: str) -> float:
+    val = float(token)
+    if not math.isfinite(val):
+        raise ValueError(f"Non-finite JSON float rejected: {token}")
+    return val
+
+
+def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    obj: dict[str, Any] = {}
+    for key, val in pairs:
+        if key in obj:
+            raise ValueError(f"Duplicate JSON key: {key!r}")
+        obj[key] = val
+    return obj
 
 
 def _check_json_depth(text: str, max_depth: int) -> None:
@@ -180,11 +205,16 @@ def _read_regular_bytes(path: Path, max_bytes: int) -> bytes:
 
 
 def parse_bounded_json_text(text: str, *, max_depth: int = 32) -> Any:
-    """Validate depth and parse JSON rejecting NaN/Infinity constants."""
+    """Validate depth and parse JSON rejecting duplicate keys, NaN/Inf, and float overflow."""
     if max_depth < 1:
         raise ValueError("max_depth must be >= 1")
     _check_json_depth(text, max_depth)
-    return json.loads(text, parse_constant=_reject_json_constant)
+    return json.loads(
+        text,
+        object_pairs_hook=_reject_duplicate_keys,
+        parse_float=_reject_non_finite_float,
+        parse_constant=_reject_json_constant,
+    )
 
 
 def read_bounded_json(
@@ -208,13 +238,21 @@ def load_catalog(path: Path | None = None) -> dict[str, Any]:
 
 
 def _is_clean_ascii_str(value: Any) -> bool:
-    """True iff value is a non-empty printable ASCII str with no control chars."""
-    if not isinstance(value, str):
+    """True iff value is a non-empty printable ASCII str with no control chars anywhere."""
+    if not isinstance(value, str) or not value or not value.strip():
         return False
-    stripped = value.strip()
-    if not stripped:
+    return all(32 <= ord(ch) <= 126 for ch in value)
+
+
+def _is_iso_date(value: Any) -> bool:
+    """True iff value is a strict YYYY-MM-DD calendar date."""
+    if not _is_clean_ascii_str(value) or len(value) != 10:
         return False
-    return all(32 <= ord(ch) <= 126 for ch in stripped)
+    try:
+        _dt.date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
 
 
 def _is_hex64(value: Any) -> bool:
@@ -240,6 +278,8 @@ def _has_valid_external_attestation(entry: Mapping[str, Any]) -> bool:
     for key in _ATTESTATION_STR_KEYS:
         if not _is_clean_ascii_str(att.get(key)):
             return False
+    if not _is_iso_date(att.get("completed_date")):
+        return False
     return _is_hex64(att.get("artifact_sha256"))
 
 
@@ -360,6 +400,7 @@ def _validate_single_entry(
     idx: int,
     entry: Any,
     catalog_map: Mapping[str, Mapping[str, Any]],
+    valid_boundaries: frozenset[str],
     seen: set[str],
     *,
     strict_external: bool,
@@ -379,6 +420,16 @@ def _validate_single_entry(
     for key in str_keys:
         if key in entry and not _is_clean_ascii_str(entry[key]):
             errors.append(f"{mid}: invalid or non-ASCII/empty string for '{key}'")
+
+    if "reproducibility_hash" in entry and not _is_hex64(entry["reproducibility_hash"]):
+        errors.append(f"{mid}: 'reproducibility_hash' must be lowercase 64-char hex")
+
+    if (
+        "oracle_trust_boundary" in entry
+        and _is_clean_ascii_str(entry["oracle_trust_boundary"])
+        and entry["oracle_trust_boundary"] not in valid_boundaries
+    ):
+        errors.append(f"{mid}: unknown oracle_trust_boundary '{entry['oracle_trust_boundary']}'")
 
     if not _is_clean_ascii_str(raw_id):
         return errors
@@ -456,7 +507,7 @@ def _validate_single_entry(
         cat_metric is not None
         and entry.get("is_veto") is True
         and entry.get("veto_pass") is True
-        and u < 1.0
+        and (u < 1.0 or (n_valid is not None and n_valid > 0))
     ):
         errors.extend(_check_veto_contradiction(mid, cat_metric, val, lo, hi))
 
@@ -478,8 +529,8 @@ def validate_evidence_bundle(
     errors: list[str] = []
     if not _is_clean_ascii_str(bundle.get("bundle_id")):
         errors.append("Bundle missing non-empty ASCII 'bundle_id'")
-    if not _is_clean_ascii_str(bundle.get("reproducibility_hash")):
-        errors.append("Bundle missing non-empty ASCII 'reproducibility_hash'")
+    if not _is_clean_ascii_str(bundle.get("reproducibility_hash")) or not _is_hex64(bundle.get("reproducibility_hash")):
+        errors.append("Bundle 'reproducibility_hash' must be lowercase 64-char hex")
 
     entries = bundle.get("metrics")
     if not isinstance(entries, list) or not entries:
@@ -490,12 +541,17 @@ def validate_evidence_bundle(
     for m in catalog.get("metrics", []):
         if isinstance(m, Mapping) and isinstance(m.get("id"), str):
             catalog_map[m["id"]] = m
+    valid_boundaries = frozenset(
+        str(m.get("oracle_trust_boundary"))
+        for m in catalog_map.values()
+        if isinstance(m.get("oracle_trust_boundary"), str) and m.get("oracle_trust_boundary")
+    ) | _EXTRA_TRUST_BOUNDARIES
 
     seen: set[str] = set()
     for idx, entry in enumerate(entries):
         errors.extend(
             _validate_single_entry(
-                idx, entry, catalog_map, seen, strict_external=strict_external
+                idx, entry, catalog_map, valid_boundaries, seen, strict_external=strict_external
             )
         )
     return errors

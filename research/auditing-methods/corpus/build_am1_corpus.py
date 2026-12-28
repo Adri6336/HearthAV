@@ -713,16 +713,17 @@ def build_suite_b() -> dict[str, Any]:
 
 
 def _merkle_root(leaves: list[str]) -> str:
-    """RFC 6962 domain-separated binary SHA-256 Merkle root (matching audit_lab.ledger)."""
+    """RFC 6962 domain-separated binary SHA-256 Merkle root (odd-node promotion)."""
     if not leaves:
         return hashlib.sha256(b"").hexdigest()
     level = [hashlib.sha256(b"\x00" + leaf.encode("utf-8")).digest() for leaf in leaves]
     while len(level) > 1:
         nxt: list[bytes] = []
         for i in range(0, len(level), 2):
-            left = level[i]
-            right = level[i + 1] if i + 1 < len(level) else left
-            nxt.append(hashlib.sha256(b"\x01" + left + right).digest())
+            if i + 1 < len(level):
+                nxt.append(hashlib.sha256(b"\x01" + level[i] + level[i + 1]).digest())
+            else:
+                nxt.append(level[i])
         level = nxt
     return level[0].hex()
 

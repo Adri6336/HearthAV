@@ -357,9 +357,29 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _check_diff_flag_arg(argv: Sequence[str]) -> str | None:
+    """Reject leading-dash or missing value for '--diff' with exit 1 instead of argparse exit 2."""
+    for idx, tok in enumerate(argv):
+        if tok == "--":
+            break
+        if tok == "--diff":
+            if idx + 1 >= len(argv):
+                return "Missing git revision for --diff"
+            nxt = argv[idx + 1]
+            if not nxt or nxt.startswith("-"):
+                return f"Invalid git revision: {nxt!r}"
+            break
+    return None
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Parse CLI arguments and dispatch to the requested HearthAudit subcommand."""
-    args = _build_parser().parse_args(argv)
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    diff_err = _check_diff_flag_arg(raw_argv)
+    if diff_err is not None:
+        print(f"hearthaudit error: {diff_err}", file=sys.stderr)
+        return 1
+    args = _build_parser().parse_args(raw_argv)
     handlers = {
         "run": _cmd_run,
         "verify-bundle": _cmd_verify_bundle,

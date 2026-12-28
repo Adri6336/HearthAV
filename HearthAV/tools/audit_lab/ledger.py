@@ -79,7 +79,8 @@ def compute_merkle_root(leaves: Sequence[str]) -> str:
     """Compute domain-separated binary SHA-256 Merkle root over leaf strings.
 
     Leaf digest: H(0x00 || utf8(leaf))
-    Node digest: H(0x01 || left || right), duplicating the final odd node.
+    Node digest: H(0x01 || left || right), promoting an unpaired odd node
+    directly upward without duplicating it (RFC 6962 / CVE-2012-2459 safe).
     """
     if not leaves:
         return _sha256_hex(b"")
@@ -91,9 +92,12 @@ def compute_merkle_root(leaves: Sequence[str]) -> str:
     while len(level) > 1:
         next_level: list[bytes] = []
         for idx in range(0, len(level), 2):
-            left = level[idx]
-            right = level[idx + 1] if idx + 1 < len(level) else left
-            next_level.append(hashlib.sha256(b"\x01" + left + right).digest())
+            if idx + 1 < len(level):
+                next_level.append(
+                    hashlib.sha256(b"\x01" + level[idx] + level[idx + 1]).digest()
+                )
+            else:
+                next_level.append(level[idx])
         level = next_level
     return level[0].hex()
 
@@ -182,6 +186,41 @@ def _atomic_write_bytes(target: Path, data: bytes) -> None:
         raise
 
 
+def _parse_utc_ts(value: Any) -> _dt.datetime | None:
+    """Strictly parse an ISO-8601 UTC timestamp (YYYY-MM-DDTHH:MM:SSZ or +00:00)."""
+    if not isinstance(value, str) or not value or value != value.strip() or "T" not in value:
+        return None
+    norm = value[:-1] + "+00:00" if value.endswith("Z") else value
+    if not norm.endswith("+00:00"):
+        return None
+    try:
+        dt = _dt.datetime.fromisoformat(norm)
+    except ValueError:
+        return None
+    if dt.tzinfo is None or dt.utcoffset() != _dt.timedelta(0):
+        return None
+    return dt
+
+
+def _unit_scale_metric_ids() -> frozenset[str]:
+    """Derive unit-scale [0, 1] metric IDs from canonical catalog units."""
+    try:
+        catalog = schema.load_catalog()
+    except (OSError, ValueError):
+        return frozenset()
+    out: set[str] = set()
+    for m in catalog.get("metrics", []):
+        if not isinstance(m, Mapping):
+            continue
+        mid = m.get("id")
+        units = str(m.get("units", "")).lower()
+        if isinstance(mid, str) and any(
+            tok in units for tok in ("[0,1]", "fraction", "probability", "auc", "scalar [0,1]")
+        ):
+            out.add(mid)
+    return frozenset(out)
+
+
 def _validate_record_shape(rec: Any, idx: int) -> list[str]:
     if not isinstance(rec, Mapping):
         return [f"line {idx}: ledger record must be a JSON object"]
@@ -194,8 +233,8 @@ def _validate_record_shape(rec: Any, idx: int) -> list[str]:
     seq = rec["seq"]
     if isinstance(seq, bool) or not isinstance(seq, int) or seq != idx:
         errs.append(f"line {idx}: expected seq={idx}, got {seq!r}")
-    if not isinstance(rec["ts_utc"], str) or not rec["ts_utc"].strip():
-        errs.append(f"line {idx}: invalid ts_utc")
+    if _parse_utc_ts(rec["ts_utc"]) is None:
+        errs.append(f"line {idx}: invalid UTC ISO-8601 ts_utc {rec['ts_utc']!r}")
     if not isinstance(rec["git_sha"], str):
         errs.append(f"line {idx}: invalid git_sha")
     if not isinstance(rec["bundle_id"], str) or not rec["bundle_id"].strip():
@@ -242,6 +281,8 @@ def _load_and_verify_lines(
     leaves: list[str] = []
     errors: list[str] = []
     expected_prev = GENESIS_HASH
+    prev_ts: _dt.datetime | None = None
+    prev_ts_raw = ""
 
     for idx, line in enumerate(lines):
         if not line.strip():
@@ -256,6 +297,11 @@ def _load_and_verify_lines(
         if shape_errs:
             errors.extend(shape_errs)
             continue
+        cur_ts = _parse_utc_ts(rec["ts_utc"])
+        if cur_ts is not None and prev_ts is not None and cur_ts < prev_ts:
+            errors.append(
+                f"line {idx}: timestamp rollback ({rec['ts_utc']} < {prev_ts_raw})"
+            )
         if rec["prev_hash"] != expected_prev:
             errors.append(
                 f"line {idx}: prev_hash mismatch (got {rec['prev_hash']}, expected {expected_prev})"
@@ -272,6 +318,9 @@ def _load_and_verify_lines(
                 f"line {idx}: merkle_root mismatch (got {rec['merkle_root']}, expected {actual_root})"
             )
         expected_prev = rec["entry_hash"]
+        if cur_ts is not None:
+            prev_ts = cur_ts
+            prev_ts_raw = rec["ts_utc"]
         records.append(dict(rec))
 
     last_root = compute_merkle_root(leaves) if leaves else ""
@@ -297,6 +346,42 @@ def verify_ledger(
     }
 
 
+def _validate_bundle_for_append(bundle: Mapping[str, Any]) -> tuple[str, str, dict[str, float]]:
+    """Validate required schema invariants before appending a bundle via API."""
+    if not isinstance(bundle, Mapping):
+        raise ValueError("bundle must be a mapping")
+    bundle_id = bundle.get("bundle_id")
+    if not schema._is_clean_ascii_str(bundle_id):
+        raise ValueError("bundle missing valid printable-ASCII 'bundle_id'")
+    repro_hash = bundle.get("reproducibility_hash")
+    if not schema._is_hex64(repro_hash):
+        raise ValueError("bundle 'reproducibility_hash' must be lowercase 64-char hex")
+    if "tier" in bundle:
+        raw_tier = bundle["tier"]
+    elif "audit_mode" in bundle:
+        raw_tier = bundle["audit_mode"]
+    else:
+        raw_tier = "unspecified"
+    if not schema._is_clean_ascii_str(raw_tier):
+        raise ValueError("bundle 'tier' must be a non-empty printable-ASCII string")
+
+    snapshot = _extract_metrics_snapshot(bundle)
+    catalog = schema.load_catalog()
+    known_ids = {
+        str(m["id"])
+        for m in catalog.get("metrics", [])
+        if isinstance(m, Mapping) and isinstance(m.get("id"), str)
+    }
+    for entry in bundle.get("metrics", []):
+        mid = entry.get("id")
+        if mid not in known_ids:
+            raise ValueError(f"unknown metric ID not in catalog: {mid!r}")
+        u = float(entry["epistemic_u"])
+        if not (0.0 <= u <= 1.0):
+            raise ValueError(f"{mid}: epistemic_u={u} outside [0, 1]")
+    return str(bundle_id), str(raw_tier), snapshot
+
+
 def append_entry(
     ledger_path: Path, bundle: Mapping[str, Any], *, git_sha: str = ""
 ) -> dict[str, Any]:
@@ -304,18 +389,8 @@ def append_entry(
     path = Path(ledger_path)
     if path.is_symlink():
         raise ValueError(f"Refusing to append to symlink ledger: {path}")
-    if not isinstance(bundle, Mapping):
-        raise ValueError("bundle must be a mapping")
-    bundle_id = bundle.get("bundle_id")
-    if not isinstance(bundle_id, str) or not bundle_id.strip():
-        raise ValueError("bundle missing non-empty 'bundle_id'")
-    repro_hash = bundle.get("reproducibility_hash")
-    if not isinstance(repro_hash, str) or not repro_hash.strip():
-        raise ValueError("bundle missing non-empty 'reproducibility_hash'")
-
-    snapshot = _extract_metrics_snapshot(bundle)
+    bundle_id, tier, snapshot = _validate_bundle_for_append(bundle)
     bundle_sha = _sha256_hex(_canonical_json(bundle).encode("utf-8"))
-    tier = str(bundle.get("tier", bundle.get("audit_mode", "unspecified")))
 
     existing_bytes = b""
     existing_leaves: list[str] = []
@@ -339,7 +414,7 @@ def append_entry(
         "seq": seq,
         "ts_utc": _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "git_sha": str(git_sha),
-        "bundle_id": bundle_id.strip(),
+        "bundle_id": bundle_id,
         "bundle_sha256": bundle_sha,
         "tier": tier,
         "metrics_snapshot": snapshot,
@@ -372,6 +447,7 @@ def sav_audit_status(
             "errors": errors,
         }
 
+    unit_scale_ids = _unit_scale_metric_ids()
     series_by_metric: dict[str, list[float]] = {}
     for rec in records:
         for mid, val in rec["metrics_snapshot"].items():
@@ -380,22 +456,36 @@ def sav_audit_status(
     per_metric: dict[str, dict[str, Any]] = {}
     alerts: list[str] = []
     for mid, values in sorted(series_by_metric.items()):
-        if any(not (0.0 <= v <= 1.0) for v in values):
+        anomalies = [
+            {"index": i, "value": v}
+            for i, v in enumerate(values)
+            if not (0.0 <= v <= 1.0)
+        ]
+        if anomalies and mid not in unit_scale_ids:
             per_metric[mid] = {"status": "skipped_non_unit_scale", "n": len(values)}
             continue
-        mu0 = (
+        series = [max(0.0, min(1.0, v)) for v in values] if anomalies else values
+        raw_mu0 = (
             float(baselines[mid])
             if baselines is not None and mid in baselines
-            else values[0]
+            else series[0]
         )
+        mu0 = max(1e-6, min(1.0, raw_mu0)) if anomalies else raw_mu0
         if not (0.0 < mu0 <= 1.0):
             per_metric[mid] = {"status": "skipped_zero_baseline", "n": len(values)}
             continue
-        det = stats.sequential_regression_edetector(values, baseline_mu0=mu0)
-        det["status"] = "alarm" if det["alarm_triggered"] else "ok"
-        per_metric[mid] = det
-        if det["alarm_triggered"]:
+        det = stats.sequential_regression_edetector(series, baseline_mu0=mu0)
+        if anomalies:
+            det["anomalies"] = anomalies
+            det["anomaly_count"] = len(anomalies)
+            det["status"] = "alarm" if det["alarm_triggered"] else "out_of_range_anomaly"
+            per_metric[mid] = det
             alerts.append(mid)
+        else:
+            det["status"] = "alarm" if det["alarm_triggered"] else "ok"
+            per_metric[mid] = det
+            if det["alarm_triggered"]:
+                alerts.append(mid)
 
     return {
         "ledger_valid": True,

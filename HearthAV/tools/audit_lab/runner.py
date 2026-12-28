@@ -49,25 +49,70 @@ SUBSYSTEM_DOMAIN_MAP: dict[str, tuple[str, ...]] = {
     "build_release_qa": ("D11",),
 }
 
-_ANSI_RE = re.compile(
-    r"(?:\x1b[\]PX^_]|[\x90\x98\x9d\x9e\x9f])[^\x07\x1b\x9c]{0,4096}(?:\x07|\x1b\\|\x9c)"
-    r"|(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]?"
-    r"|\x1b[ -/]*[@-Z\\-_~]"
-)
+_DANGEROUS_URI_RE = re.compile(r"\b(?:javascript|vbscript|data)\s*:", re.IGNORECASE)
 _BIDI_ZW_RE = re.compile(
     r"[\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\U000e0000-\U000e007f]"
 )
 _CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
 
 
+def _strip_ansi_linear(text: str) -> str:
+    """Strip CSI, OSC, DCS, SOS, PM, APC, and C1 escape sequences in O(n) with no length cap."""
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
+        # String-terminated sequences: OSC/DCS/SOS/PM/APC (ESC ] P X ^ _ or C1 equivalents).
+        if (ch == "\x1b" and nxt in "]PX^_") or ch in "\x90\x98\x9d\x9e\x9f":
+            i += 2 if ch == "\x1b" else 1
+            while i < n:
+                c = text[i]
+                if c in "\x07\x9c":
+                    i += 1
+                    break
+                if c == "\x1b" and i + 1 < n and text[i + 1] == "\\":
+                    i += 2
+                    break
+                i += 1
+            continue
+        # CSI sequences: ESC [ or C1 0x9b.
+        if (ch == "\x1b" and nxt == "[") or ch == "\x9b":
+            i += 2 if ch == "\x1b" else 1
+            while i < n and 0x20 <= ord(text[i]) <= 0x3F:
+                i += 1
+            if i < n and 0x40 <= ord(text[i]) <= 0x7E:
+                i += 1
+            continue
+        # Two-byte / Fe ESC escapes.
+        if ch == "\x1b":
+            i += 1
+            while i < n and 0x20 <= ord(text[i]) <= 0x2F:
+                i += 1
+            if i < n and 0x40 <= ord(text[i]) <= 0x7E:
+                i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def _sanitize_md_text(value: Any, *, max_len: int = 240) -> str:
-    """Strip ANSI/OSC, Bidi/zero-width controls, and escape HTML/Pango markup."""
+    """Strip ANSI/OSC, Bidi/zero-width controls, HTML/Pango markup, and Markdown link spoofs."""
     text = "" if value is None else str(value)
-    text = _ANSI_RE.sub("", text).replace("\x1b", "")
+    text = _strip_ansi_linear(text).replace("\x1b", "")
     text = _BIDI_ZW_RE.sub("", text)
     text = text.replace("\r", " ").replace("\n", " ").replace("\t", " ")
     text = _CTRL_RE.sub("", text)
+    text = _DANGEROUS_URI_RE.sub("[blocked-scheme]:", text)
     text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    text = (
+        text.replace("[", "&#91;")
+        .replace("]", "&#93;")
+        .replace("(", "&#40;")
+        .replace(")", "&#41;")
+    )
     text = " ".join(text.split())
     if len(text) > max_len:
         text = text[: max_len - 3].rstrip() + "..."
@@ -92,20 +137,45 @@ def _load_graph_safe(repo_root: Path) -> dict[str, Any]:
         return {}
 
 
+def _has_unsafe_diff_path(raw_files: Sequence[str], root: Path) -> bool:
+    """Detect NUL bytes, absolute paths outside repo root, or escaping '..' traversals."""
+    resolved_root = root.resolve()
+    for raw in raw_files:
+        if "\x00" in raw:
+            return True
+        norm = raw.strip().replace("\\", "/")
+        if not norm:
+            continue
+        if Path(norm).is_absolute():
+            try:
+                Path(norm).resolve().relative_to(resolved_root)
+            except ValueError:
+                return True
+            continue
+        segs = [s for s in norm.split("/") if s and s != "."]
+        in_hearth = bool(segs and segs[0] == "HearthAV")
+        depth = 0
+        for seg in segs:
+            depth += -1 if seg == ".." else 1
+            if depth < 0 or (in_hearth and seg == ".." and depth == 0):
+                return True
+    return False
+
+
 def select_domains_for_diff(files: Sequence[str], repo_root: Path) -> dict[str, Any]:
     """Select minimal live probe domains for a changed file list via CIRS Tier 0-3."""
     root = Path(repo_root).resolve()
-    raw_files = [str(f) for f in files if f and str(f).strip()]
-    if any(f.replace("\\", "/").startswith("../") or f.replace("\\", "/") == ".." for f in raw_files):
+    raw_files = [str(f) for f in files if f and ("\x00" in str(f) or str(f).strip())]
+    if _has_unsafe_diff_path(raw_files, root):
         return {
             "tier": 3,
-            "tier_label": "Tier 3 (Critical: Escaping path fail-closed)",
+            "tier_label": "Tier 3 (Critical: Unsafe/escaping path fail-closed)",
             "subsystems": [],
             "selected_domains": sorted(ALL_DOMAINS),
             "run_s0_only": False,
             "fast_selective": False,
             "requires_full_s1": True,
-            "reasons": ["Escaping relative path routed fail-closed to full S1"],
+            "reasons": ["Unsafe or escaping path routed fail-closed to full S1"],
         }
 
     cirs_router = _load_cirs_router(root)
