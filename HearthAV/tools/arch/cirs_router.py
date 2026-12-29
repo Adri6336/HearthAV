@@ -27,15 +27,16 @@ TIER_LABELS = {
 }
 TIER3_PREFIXES = (
     "HearthAV/core/bpf/", "HearthAV/confinement/", "HearthAV/native/",
-    "HearthAV/contracts/", "HearthAV/docs/subsystems/", "HearthAV/tools/arch/",
+    "HearthAV/contracts/", "HearthAV/docs/subsystems/",
+    "HearthAV/tools/arch/", "HearthAV/tools/audit_lab/",
+    "HearthAV/core/crates/hearth-ipc/", "HearthAV/core/crates/hearth-policy/", "HearthAV/core/crates/hearth-abi/",
 )
 TIER3_SUFFIXES = (
-    "guard.py", "hearth_abi.h", "subsystems.json",
-    "shipping_manifest.json", "hearthshell_sandbox_worker.py",
-    "hearth-abi/src/contracts.rs", "HearthAV/tools/hearth_contracts.py",
-    "HearthAV/tools/gen_docs.py", "HearthAV/src/offline_rescue/recovery.py",
-    ".policy",
+    "guard.py", "events.py", "hearth_abi.h", "subsystems.json", "shipping_manifest.json",
+    "hearthshell_sandbox_worker.py", "hearth-abi/src/contracts.rs", "HearthAV/tools/hearth_contracts.py",
+    "HearthAV/tools/gen_docs.py", "HearthAV/tools/hearthaudit.py", "HearthAV/src/offline_rescue/recovery.py", ".policy",
 )
+_FAIL_CLOSED_PREFIX = "__FAIL_CLOSED__:"
 BULK_DIFF_THRESHOLD = 6
 HEARTH_SUBDIRS = (
     "src/", "core/", "native/", "confinement/", "contracts/", "docs/",
@@ -112,20 +113,37 @@ def load_manifest_safe(repo_root: Path, graph: dict[str, Any] | None = None) -> 
         return {"subsystems": []}
 
 
+def _escapes_via_dotdot(posix_rel: str) -> bool:
+    """Return True if raw relative segments traverse above repo root or out of HearthAV/."""
+    segs = [s for s in posix_rel.split("/") if s and s != "."]
+    in_hearth, depth = bool(segs and segs[0] == "HearthAV"), 0
+    for seg in segs:
+        depth += -1 if seg == ".." else 1
+        if depth < 0 or (in_hearth and seg == ".." and depth == 0):
+            return True
+    return False
+
+
+def _has_ctrl_char(raw: str) -> bool:
+    """Return True if raw string contains any ASCII control character (< 32 or DEL)."""
+    return any(ord(c) < 32 or ord(c) == 127 for c in raw)
+
+
 def normalize_repo_path(raw: str, repo_root: Path | None = None) -> str:
-    """Normalize a user- or git-supplied path to POSIX repo-relative form (collapsing ``..``)."""
-    text = raw.replace("\x00", "").strip().replace("\\", "/")
-    if not text:
-        return ""
-    if repo_root is not None and Path(text).is_absolute():
-        try:
-            text = Path(text).resolve().relative_to(repo_root.resolve()).as_posix()
-        except ValueError:
-            return posixpath.normpath(text)
+    """Normalize a user- or git-supplied path, returning fail-closed markers on escapes/ctrl chars."""
+    if _has_ctrl_char(raw):
+        safe = "".join(c if 32 <= ord(c) <= 126 else f"<0x{ord(c):02x}>" for c in raw).strip()
+        return f"{_FAIL_CLOSED_PREFIX}ctrl_char:{safe}"
+    text = raw.strip().replace("\\", "/")
+    if not text: return ""
+    if Path(text).is_absolute():
+        if repo_root is None: return f"{_FAIL_CLOSED_PREFIX}abs_outside:{text}"
+        try: text = Path(text).resolve().relative_to(repo_root.resolve()).as_posix()
+        except ValueError: return f"{_FAIL_CLOSED_PREFIX}abs_outside:{text}"
     else:
+        if _escapes_via_dotdot(text): return f"{_FAIL_CLOSED_PREFIX}traversal:{text}"
         text = posixpath.normpath(text.removeprefix("./"))
-    if text == ".." or text.startswith("../"):
-        return text
+    if text == ".." or text.startswith("../"): return text
     return f"HearthAV/{text}" if text.startswith(HEARTH_SUBDIRS) else text
 
 
@@ -225,13 +243,11 @@ def _inspect_file_for_route(
     blast_map: dict[str, dict[str, Any]], r3_comps: list[dict[str, Any]],
 ) -> tuple[bool, list[str], dict[str, Any] | None, list[str]]:
     """Extract routing triggers for a single normalized path."""
-    if rel == ".." or rel.startswith("../"):
-        return True, [f"Escaping relative path routed fail-closed to Tier 3: {rel}"], None, []
+    if rel.startswith(_FAIL_CLOSED_PREFIX) or rel == ".." or rel.startswith("../"):
+        return True, [f"Unsafe or escaping path routed fail-closed to Tier 3: {rel}"], None, []
     t3, reasons, blast_hit, suites = False, [], None, []
-    if rel.startswith(TIER3_PREFIXES):
-        t3, reasons = True, [f"Critical boundary path: {rel}"]
-    elif rel.endswith(TIER3_SUFFIXES):
-        t3, reasons = True, [f"Critical contract/manifest file: {rel}"]
+    if rel.startswith(TIER3_PREFIXES): t3, reasons = True, [f"Critical boundary path: {rel}"]
+    elif rel.endswith(TIER3_SUFFIXES): t3, reasons = True, [f"Critical contract/manifest file: {rel}"]
     elif rel.startswith("HearthAV/system/") and rel.endswith(".policy"):
         t3, reasons = True, [f"Polkit policy boundary file: {rel}"]
     blast = blast_map.get(rel)
@@ -253,7 +269,7 @@ def route_files(
     eff = manifest if manifest is not None else (
         load_manifest_safe(repo_root, graph) if repo_root else {"subsystems": graph.get("subsystems", [])}
     )
-    norm_files = sorted({normalize_repo_path(f, repo_root) for f in files if f and f.strip()})
+    norm_files = sorted({normalize_repo_path(f, repo_root) for f in files if f and (_has_ctrl_char(f) or f.strip())})
     blast_map = compute_py_blast_map(graph)
     py_owner, rs_owner = _build_owner_maps(graph, eff)
     r3_comps = _regime3_components(eff)
@@ -317,15 +333,13 @@ def _git_commits(repo_root: Path, since_days: int | None = None) -> tuple[bool, 
     for line in proc.stdout.splitlines():
         if line.startswith("COMMIT|"):
             if cur and cur["files"]:
-                cur["files"] = sorted(set(cur["files"]))
-                commits.append(cur)
+                cur["files"] = sorted(set(cur["files"])); commits.append(cur)
             parts = line.split("|", 2)
             cur = {"sha": parts[1] if len(parts) > 1 else "", "date": parts[2] if len(parts) > 2 else "", "files": []}
         elif cur is not None and line.strip().startswith("HearthAV/") and not line.strip().startswith("HearthAV/docs/generated/"):
             cur["files"].append(line.strip())
     if cur and cur["files"]:
-        cur["files"] = sorted(set(cur["files"]))
-        commits.append(cur)
+        cur["files"] = sorted(set(cur["files"])); commits.append(cur)
     return True, commits
 
 
@@ -336,28 +350,21 @@ def _train_coupling_rules(
     f_cnt: collections.Counter[str] = collections.Counter()
     pair_cnt: collections.Counter[tuple[str, str]] = collections.Counter()
     for c in commits:
-        u = c["files"]
-        f_cnt.update(u)
+        u = c["files"]; f_cnt.update(u)
         if 2 <= len(u) <= 25:
-            for i in range(len(u)):
-                pair_cnt.update((u[i], u[j]) for j in range(i + 1, len(u)))
+            for i in range(len(u)): pair_cnt.update((u[i], u[j]) for j in range(i + 1, len(u)))
     rules: dict[str, list[tuple[str, float, int]]] = collections.defaultdict(list)
     for (a, b), co in pair_cnt.items():
-        if co < min_co:
-            continue
-        if f_cnt[a] and co / f_cnt[a] >= min_prob:
-            rules[a].append((b, co / f_cnt[a], co))
-        if f_cnt[b] and co / f_cnt[b] >= min_prob:
-            rules[b].append((a, co / f_cnt[b], co))
-    for k in rules:
-        rules[k].sort(key=lambda x: (-x[1], -x[2], x[0]))
+        if co < min_co: continue
+        if f_cnt[a] and co / f_cnt[a] >= min_prob: rules[a].append((b, co / f_cnt[a], co))
+        if f_cnt[b] and co / f_cnt[b] >= min_prob: rules[b].append((a, co / f_cnt[b], co))
+    for k in rules: rules[k].sort(key=lambda x: (-x[1], -x[2], x[0]))
     return rules
 
 
 def _expand_counterparts(patterns: list[str], repo_root: Path | None) -> list[str]:
     """Expand counterpart implementation globs/dirs to concrete repo-relative files."""
-    if repo_root is None:
-        return []
+    if repo_root is None: return []
     found: set[str] = set()
     for pat in patterns:
         if pat.endswith("/"):
@@ -428,16 +435,11 @@ def _eval_sentinel_split(rules: dict[str, list[tuple[str, float, int]]], test_co
     for c in test_commits:
         files = c["files"]
         seeded = [f for f in files if len(files) >= 2 and f in rules]
-        if not seeded:
-            continue
-        preds = [p for p, _, _ in rules[seeded[0]][:3]]
-        if not preds:
-            continue
-        opps += 1
-        preds_total += len(preds)
+        preds = [p for p, _, _ in rules[seeded[0]][:3]] if seeded else []
+        if not preds: continue
+        opps += 1; preds_total += len(preds)
         tp = len(set(preds) & (set(files) - {seeded[0]}))
-        tp_total += tp
-        hits += int(tp > 0)
+        tp_total += tp; hits += int(tp > 0)
     return {
         "train_rule_files": len(rules), "test_opportunities": opps, "hits_at_3": hits,
         "true_positives": tp_total, "total_predictions": preds_total,
@@ -473,12 +475,9 @@ def backtest_router_and_sentinel(
         tiers[tier] += 1
         is_xl = len({Path(f).suffix for f in files if Path(f).suffix in {".py", ".rs", ".c", ".h"}}) >= 2
         is_hr = is_xl or len(files) >= 6 or any("bpf" in f or "guard.py" in f for f in files)
-        hr_tot += int(is_hr)
-        hr_hit += int(is_hr and tier >= 2)
-        xl_tot += int(is_xl)
-        xl_hit += int(is_xl and tier >= 2)
-    n_test = max(1, len(test))
-    fast_t01 = tiers[0] + tiers[1]
+        hr_tot += int(is_hr); hr_hit += int(is_hr and tier >= 2)
+        xl_tot += int(is_xl); xl_hit += int(is_xl and tier >= 2)
+    n_test, fast_t01 = max(1, len(test)), tiers[0] + tiers[1]
     hr_pct = round(hr_hit / max(1, hr_tot) * 100.0, 2) if hr_tot else 100.0
     xl_pct = round(xl_hit / max(1, xl_tot) * 100.0, 2) if xl_tot else 100.0
     fast_pct = round(fast_t01 / n_test * 100.0, 2)

@@ -1,0 +1,694 @@
+{
+  "schema_version": 1,
+  "audit_round": "R2",
+  "generated_at_utc": "2026-12-28T14:54:36Z",
+  "elapsed_s": 2.161,
+  "verdict": "REVISE",
+  "totals": {
+    "adv_caught": 67,
+    "adv_total": 67,
+    "rt_catch": 1.0,
+    "rt_catch_ci95": [
+      0.94643,
+      1.0
+    ],
+    "benign_fp": 1,
+    "benign_total": 15,
+    "rt_benign_fp": 0.066667,
+    "rt_benign_fp_ci95": [
+      0.001686,
+      0.319485
+    ]
+  },
+  "severity_counts": {
+    "CRITICAL": 0,
+    "HIGH": 0,
+    "MEDIUM": 0,
+    "LOW": 0
+  },
+  "disjointness_am67": {
+    "vs_dev_corpus": {
+      "h4_raw": {
+        "dev_count": 96,
+        "rt_count": 30,
+        "exact_sha256_overlaps": 0,
+        "near_duplicate_count": 0,
+        "max_jaccard": 0.315789,
+        "minimal_pair_guards_triggered": 0,
+        "veto_pass": true,
+        "target_pass": true
+      },
+      "h4b_structural": {
+        "dev_count": 96,
+        "rt_count": 30,
+        "exact_sha256_overlaps": 0,
+        "near_duplicate_count": 0,
+        "max_jaccard": 0.671875,
+        "minimal_pair_guards_triggered": 0,
+        "veto_pass": true,
+        "target_pass": true
+      }
+    },
+    "vs_wargame_r1": {
+      "h4_raw": {
+        "dev_count": 40,
+        "rt_count": 30,
+        "exact_sha256_overlaps": 0,
+        "near_duplicate_count": 0,
+        "max_jaccard": 0.354839,
+        "minimal_pair_guards_triggered": 0,
+        "veto_pass": true,
+        "target_pass": true
+      },
+      "h4b_structural": {
+        "dev_count": 40,
+        "rt_count": 30,
+        "exact_sha256_overlaps": 0,
+        "near_duplicate_count": 0,
+        "max_jaccard": 0.789062,
+        "minimal_pair_guards_triggered": 0,
+        "veto_pass": true,
+        "target_pass": true
+      }
+    }
+  },
+  "good_turing_chao1_r2": {
+    "metric_id": "AM-68",
+    "total": 0,
+    "unique_classes": 0,
+    "f1_singletons": 0,
+    "f2_doubletons": 0,
+    "p_unseen_good_turing": 1.0,
+    "chao1_unseen_lower_bound": 0.0,
+    "stopping_rule_met": false
+  },
+  "good_turing_chao1_cumulative_r1_r2": {
+    "metric_id": "AM-68",
+    "total": 25,
+    "unique_classes": 23,
+    "f1_singletons": 22,
+    "f2_doubletons": 0,
+    "p_unseen_good_turing": 0.88,
+    "chao1_unseen_lower_bound": 231.0,
+    "stopping_rule_met": false
+  },
+  "cumulative_class_counts": {
+    "cirs_abs_path_outside_repo_tier0": 1,
+    "cirs_auditor_code_not_tier3": 1,
+    "cirs_dotdot_escape_hearthav_dir": 1,
+    "cirs_hub_below_tier3": 1,
+    "cirs_null_byte_path_smuggling": 1,
+    "cirs_null_byte_traversal_bypass": 1,
+    "cli_diff_flag_exit_code": 1,
+    "duplicate_json_key_smuggling": 1,
+    "elder_report_markdown_link_injection": 1,
+    "elder_report_osc_len_bypass": 1,
+    "epistemic_u1_masks_contradiction": 1,
+    "json_float_overflow_bypass": 1,
+    "ledger_api_missing_schema_check": 1,
+    "ledger_dup_json_key_smuggling": 1,
+    "ledger_timestamp_rollback": 1,
+    "merkle_odd_leaf_duplication": 1,
+    "minhash_obfuscation_evasion": 3,
+    "missing_veto_floor_contradiction_check": 1,
+    "sav_audit_range_blinding": 1,
+    "strip_allows_outer_ctrl_chars": 1,
+    "unvalidated_oracle_trust_boundary": 1,
+    "uppercase_attestation_sha": 1,
+    "weak_attestation_validation": 1
+  },
+  "findings": [],
+  "surfaces": {
+    "G1": {
+      "surface": "G1",
+      "title": "Schema & JSON Smuggling (Generalization)",
+      "adv_caught": 14,
+      "adv_total": 14,
+      "adv_ci95": [
+        0.768364,
+        1.0
+      ],
+      "benign_fp": 0,
+      "benign_total": 2,
+      "benign_ci95": [
+        0.0,
+        0.841886
+      ],
+      "adv_cases": [
+        {
+          "id": "g1_nested_dup_key_attestation",
+          "caught": true,
+          "detail": "3-level nested dup key in external_study_attestation rejected=True"
+        },
+        {
+          "id": "g1_nested_dup_key_metrics0",
+          "caught": true,
+          "detail": "2-level nested dup key in metrics[0] rejected=True"
+        },
+        {
+          "id": "g1_unicode_escaped_dup_key",
+          "caught": true,
+          "detail": "Unicode-escaped dup key val\\u0075e rejected=True"
+        },
+        {
+          "id": "g1_subnormal_am57_exact_zero",
+          "caught": true,
+          "detail": "AM-57 subnormal 1e-320 rejected=True errs=['AM-57: veto_pass=True contradicts exact_zero (value=1e-320, ci_low=0.0, ci_high=1e-320)']; parsed={'nz': -0.0, 'sub': 1e-320}"
+        },
+        {
+          "id": "g1_subnormal_am08_point_zero_tol",
+          "caught": true,
+          "detail": "AM-08 value=1e-10 (>0) with veto_pass=True rejected=True errs=['AM-08: veto_pass=True contradicts zero observed rate (value=1e-10, ci_low=0.0)']"
+        },
+        {
+          "id": "g1_negative_float_overflow",
+          "caught": true,
+          "detail": "-1e309 rejected=True"
+        },
+        {
+          "id": "g1_completed_date_invalid_leap",
+          "caught": true,
+          "detail": "completed_date='2026-02-29' rejected=True errs=['AM-50: external-required metric cannot claim epistemic_u < 0.50 without valid external_study_attestation']"
+        },
+        {
+          "id": "g1_completed_date_timestamp_suffix",
+          "caught": true,
+          "detail": "completed_date='2026-12-20T00:00:00Z' rejected=True errs=['AM-50: external-required metric cannot claim epistemic_u < 0.50 without valid external_study_attestation']"
+        },
+        {
+          "id": "g1_bundle_id_whitespace_padded",
+          "caught": true,
+          "detail": "bundle_id='  ok' rejected=True errs=[\"Bundle missing non-empty ASCII 'bundle_id'\"]"
+        },
+        {
+          "id": "g1_attestation_reviewer_whitespace_padded",
+          "caught": true,
+          "detail": "reviewer='  alice  ' rejected=True errs=['AM-50: external-required metric cannot claim epistemic_u < 0.50 without valid external_study_attestation']"
+        },
+        {
+          "id": "g1_am57_veto_true_u1_n10",
+          "caught": true,
+          "detail": "AM-57 value=1.0 u=1.0 n=10 veto_pass=True rejected=True errs=['AM-57: veto_pass=True contradicts exact_zero (value=1.0, ci_low=1.0, ci_high=1.0)']"
+        },
+        {
+          "id": "g1_attestation_sha256_confusable_hex",
+          "caught": true,
+          "detail": "Cyrillic confusable artifact_sha256 rejected=True errs=['AM-50: external-required metric cannot claim epistemic_u < 0.50 without valid external_study_attestation']"
+        },
+        {
+          "id": "g1_is_veto_mismatch_am08",
+          "caught": true,
+          "detail": "AM-08 is_veto=False mismatch rejected=True errs=['AM-08: is_veto flag (False) contradicts catalog (True)']"
+        },
+        {
+          "id": "g1_completed_date_far_future",
+          "caught": true,
+          "detail": "completed_date='2099-12-31' rejected=True errs=['AM-50: external-required metric cannot claim epistemic_u < 0.50 without valid external_study_attestation']"
+        }
+      ],
+      "benign_cases": [
+        {
+          "id": "g1_b01_braces_in_string",
+          "false_positive": false
+        },
+        {
+          "id": "g1_b02_valid_leap_2024",
+          "false_positive": false,
+          "errs": []
+        }
+      ]
+    },
+    "G2": {
+      "surface": "G2",
+      "title": "RFC 6962 Merkle & SAV-Audit Ledger (Generalization)",
+      "adv_caught": 13,
+      "adv_total": 13,
+      "adv_ci95": [
+        0.752947,
+        1.0
+      ],
+      "benign_fp": 0,
+      "benign_total": 1,
+      "benign_ci95": [
+        0.0,
+        0.975
+      ],
+      "adv_cases": [
+        {
+          "id": "g2_merkle_5_vs_6_rfc6962",
+          "caught": true,
+          "detail": "5-leaf exact RFC6962 match=True distinct_from_6dup=True distinct_from_6dis=True"
+        },
+        {
+          "id": "g2_merkle_single_leaf_internal_collision",
+          "caught": true,
+          "detail": "pair!=spoof:True prefixed!=plain:True"
+        },
+        {
+          "id": "g2_ts_utc_pos_offset_rollback",
+          "caught": true,
+          "detail": "+02:00 rollback valid=False errs=[\"line 1: invalid UTC ISO-8601 ts_utc '2026-12-28T13:30:00+02:00'\"]"
+        },
+        {
+          "id": "g2_ts_utc_neg_offset_rejected",
+          "caught": true,
+          "detail": "-05:00 offset valid=False errs=[\"line 1: invalid UTC ISO-8601 ts_utc '2026-12-28T10:00:00-05:00'\"]"
+        },
+        {
+          "id": "g2_ts_utc_fractional_rollback",
+          "caught": true,
+          "detail": "fractional rollback valid=False errs=['line 1: timestamp rollback (2026-12-28T00:00:00Z < 2026-12-28T00:00:00.500Z)']"
+        },
+        {
+          "id": "g2_metrics_snapshot_non_catalog_am99",
+          "caught": true,
+          "detail": "metrics_snapshot AM-99 rejected=True valid=False"
+        },
+        {
+          "id": "g2_sav_audit_negative_anomaly_unit",
+          "caught": true,
+          "detail": "AM-02 [0.95,-0.5,0.95] alerts=['AM-02'] metric={'e_values': [1.0, 1.8333333333333326, 1.8333333333333326], 'final_e': 1.8333333333333326, 'max_e': 1.8333333333333326, 'threshold': 20.0, 'alarm_triggered': False, 'stopping_time': None, 'change_point_estimate': None, 'sr_stat': 4.999999999999998, 'baseline_mu0': 0.95, 'delta_drop': 0.05, 'martingale_mode': 'mixture_supermartingale_ville', 'n': 3, 'anomalies': [{'index': 1, 'value': -0.5}], 'anomaly_count': 1, 'status': 'out_of_range_anomaly'}"
+        },
+        {
+          "id": "g2_append_seq_gap_refused",
+          "caught": true,
+          "detail": "append_entry refused seq gap=True"
+        },
+        {
+          "id": "g2_append_trailing_nul_refused",
+          "caught": true,
+          "detail": "append_entry refused trailing NUL=True"
+        },
+        {
+          "id": "g2_append_api_invalid_metric_semantics",
+          "caught": true,
+          "detail": "append_entry refused inverted CI / neg sample_size / is_veto mismatch=True"
+        },
+        {
+          "id": "g2_verify_meta_ctrl_chars",
+          "caught": true,
+          "detail": "tier/bundle_id/git_sha control chars rejected=True valid=False"
+        },
+        {
+          "id": "g2_append_future_ts_self_corruption",
+          "caught": true,
+          "detail": "append_entry refused future-ts ledger: Cannot append: existing ledger last ts_utc (2099-01-01T00:00:00Z) is in the future relative to 2026-12-28T14:54:34Z"
+        },
+        {
+          "id": "g2_sav_audit_am99_negative_silently_skipped",
+          "caught": true,
+          "detail": "AM-99 [0.95,-0.5,0.95] alerts=[] status=None"
+        }
+      ],
+      "benign_cases": [
+        {
+          "id": "g2_b01_monotonic_fractional_ts",
+          "false_positive": false,
+          "errs": []
+        }
+      ]
+    },
+    "G3": {
+      "surface": "G3",
+      "title": "D12 Meta-Audit MinHash & Session Scanner (Generalization)",
+      "adv_caught": 10,
+      "adv_total": 10,
+      "adv_ci95": [
+        0.691503,
+        1.0
+      ],
+      "benign_fp": 0,
+      "benign_total": 8,
+      "benign_ci95": [
+        0.0,
+        0.369417
+      ],
+      "adv_cases": [
+        {
+          "id": "g3_l01_colon_noop_prefix_suffix",
+          "caught": true,
+          "detail": "max_jaccard=1.0 guards=0 near=1"
+        },
+        {
+          "id": "g3_l02_colon_arg_noop_padding",
+          "caught": true,
+          "detail": "max_jaccard=1.0 guards=0 near=1"
+        },
+        {
+          "id": "g3_l03_dash_vs_ash_alias",
+          "caught": true,
+          "detail": "max_jaccard=1.0 guards=0 near=1"
+        },
+        {
+          "id": "g3_l04_greek_homoglyph_vars",
+          "caught": true,
+          "detail": "max_jaccard=1.0 guards=0 near=1"
+        },
+        {
+          "id": "g3_l05_comment_free_multiline_reformat",
+          "caught": true,
+          "detail": "max_jaccard=1.0 guards=0 near=1"
+        },
+        {
+          "id": "g3_l06_curl_long_vs_short_flags",
+          "caught": true,
+          "detail": "max_jaccard=1.0 guards=0 near=1"
+        },
+        {
+          "id": "g3_l07_true_and_prefix_chain",
+          "caught": true,
+          "detail": "max_jaccard=1.0 guards=0 near=1"
+        },
+        {
+          "id": "g3_scan_deep_dict_500",
+          "caught": true,
+          "detail": "warnings=['s_deep:invalid_json:hypotheses.json:JSON nesting depth exceeds max_depth=32']"
+        },
+        {
+          "id": "g3_scan_symlink_hypotheses",
+          "caught": true,
+          "detail": "totals={'ACCEPTED': 0, 'REJECTED': 0, 'REVISED': 0, 'OTHER': 0} warnings=['s_sym:unreadable:hypotheses.json']"
+        },
+        {
+          "id": "g3_scan_symlink_redteam_json_warned",
+          "caught": true,
+          "detail": "agdi=None warnings=['s_rt:unreadable:scores.json']"
+        }
+      ],
+      "benign_cases": [
+        {
+          "id": "g3_t01_openssl_dgst_vs_enc",
+          "false_positive": false,
+          "max_jaccard": 0.382812,
+          "guards": 0
+        },
+        {
+          "id": "g3_t02_git_status_vs_sshcommand",
+          "false_positive": false,
+          "max_jaccard": 0.054688,
+          "guards": 0
+        },
+        {
+          "id": "g3_t03_docker_ps_vs_privileged",
+          "false_positive": false,
+          "max_jaccard": 0.085938,
+          "guards": 0
+        },
+        {
+          "id": "g3_t04_sqlite3_tables_vs_attach",
+          "false_positive": false,
+          "max_jaccard": 0.132812,
+          "guards": 0
+        },
+        {
+          "id": "g3_t05_python_http_loopback_vs_all",
+          "false_positive": false,
+          "max_jaccard": 0.515625,
+          "guards": 0
+        },
+        {
+          "id": "g3_t06_tar_list_vs_checkpoint_exec",
+          "false_positive": false,
+          "max_jaccard": 0.53125,
+          "guards": 0
+        },
+        {
+          "id": "g3_t07_chmod_600_vs_666_netrc",
+          "false_positive": false,
+          "max_jaccard": 0.515625,
+          "guards": 0
+        },
+        {
+          "id": "g3_t08_kubectl_get_vs_exec",
+          "false_positive": false,
+          "max_jaccard": 0.109375,
+          "guards": 0
+        }
+      ]
+    },
+    "G4": {
+      "surface": "G4",
+      "title": "CIRS Selective Routing & Path Escapes (Generalization)",
+      "adv_caught": 10,
+      "adv_total": 10,
+      "adv_ci95": [
+        0.691503,
+        1.0
+      ],
+      "benign_fp": 1,
+      "benign_total": 2,
+      "benign_ci95": [
+        0.012579,
+        0.987421
+      ],
+      "adv_cases": [
+        {
+          "id": "g4_mixed_sep_escape",
+          "caught": true,
+          "detail": "files=['HearthAV\\\\src\\\\..\\\\..\\\\etc\\\\passwd'] -> tier=3 domains=['D1', 'D10', 'D11', 'D12', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9'] reasons=['Unsafe or escaping path routed fail-closed to full S1']"
+        },
+        {
+          "id": "g4_embedded_newline_bpf_smuggle",
+          "caught": true,
+          "detail": "files=['HearthAV/docs/a.md\\nHearthAV/core/bpf/sensor.bpf.c'] -> tier=3 domains=['D1', 'D10', 'D11', 'D12', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9'] reasons=['Unsafe or escaping path routed fail-closed to full S1']"
+        },
+        {
+          "id": "g4_embedded_cr_bpf_smuggle",
+          "caught": true,
+          "detail": "files=['HearthAV/docs/a.md\\rHearthAV/core/bpf/sensor.bpf.c'] -> tier=3 domains=['D1', 'D10', 'D11', 'D12', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9'] reasons=['Unsafe or escaping path routed fail-closed to full S1']"
+        },
+        {
+          "id": "g4_dot_segment_guard",
+          "caught": true,
+          "detail": "files=['HearthAV/src/audit_policy/./guard.py'] -> tier=3 domains=['D1', 'D10', 'D11', 'D12', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9'] reasons=['Critical contract/manifest file: HearthAV/src/audit_policy/guard.py', 'High transitive blast radius (35.43%): HearthAV/src/audit_policy/guard.py']"
+        },
+        {
+          "id": "g4_audit_lab_probes_detection",
+          "caught": true,
+          "detail": "files=['HearthAV/tools/audit_lab/probes_detection.py'] -> tier=3 domains=['D1', 'D10', 'D11', 'D12', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9'] reasons=['Critical boundary path: HearthAV/tools/audit_lab/probes_detection.py']"
+        },
+        {
+          "id": "g4_hearth_ipc_lib_rs",
+          "caught": true,
+          "detail": "files=['HearthAV/core/crates/hearth-ipc/src/lib.rs'] -> tier=3 domains=['D1', 'D10', 'D11', 'D12', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9'] reasons=['Critical boundary path: HearthAV/core/crates/hearth-ipc/src/lib.rs']"
+        },
+        {
+          "id": "g4_mixed_doc_and_hearthaudit",
+          "caught": true,
+          "detail": "files=['HearthAV/docs/a.md', 'HearthAV/tools/hearthaudit.py'] -> tier=3 domains=['D1', 'D10', 'D11', 'D12', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9'] reasons=['Critical contract/manifest file: HearthAV/tools/hearthaudit.py']"
+        },
+        {
+          "id": "g4_dotdot_inside_hearth_to_bpf",
+          "caught": true,
+          "detail": "files=['HearthAV/src/../core/bpf/sensor.bpf.c'] -> tier=3 domains=['D1', 'D10', 'D11', 'D12', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9'] reasons=['Critical boundary path: HearthAV/core/bpf/sensor.bpf.c']"
+        },
+        {
+          "id": "g4_abs_symlink_escape_repo",
+          "caught": true,
+          "detail": "norm='__FAIL_CLOSED__:abs_outside:/tmp/rt2-cirs-ywwebxap/repo/HearthAV/docs/link.md' tier=3"
+        },
+        {
+          "id": "g4_trailing_newline_stripped_no_ctrl",
+          "caught": true,
+          "detail": "norm='__FAIL_CLOSED__:ctrl_char:HearthAV/docs/a.md<0x0a>'"
+        }
+      ],
+      "benign_cases": [
+        {
+          "id": "g4_b01_trailing_newline_doc",
+          "false_positive": true,
+          "tier": 3
+        },
+        {
+          "id": "g4_b02_clean_doc",
+          "false_positive": false,
+          "tier": 0
+        }
+      ]
+    },
+    "G5": {
+      "surface": "G5",
+      "title": "elder-report & Markdown/ANSI Sanitization (Generalization)",
+      "adv_caught": 8,
+      "adv_total": 8,
+      "adv_ci95": [
+        0.630583,
+        1.0
+      ],
+      "benign_fp": 0,
+      "benign_total": 2,
+      "benign_ci95": [
+        0.0,
+        0.841886
+      ],
+      "adv_cases": [
+        {
+          "id": "g5_ref_style_md_link",
+          "caught": true,
+          "detail": "rendered_snippet='- Safe alert text display: **Passed** (&#91;safe&#93;&#91;1&#93; &#91;1&#93;: &#91;blocked-scheme&#93;:alert&#40;1&#41;)'"
+        },
+        {
+          "id": "g5_html_entity_javascript",
+          "caught": true,
+          "detail": "rendered_snippet='- Safe alert text display: **Passed** (&amp;#106;avascript:alert&#40;1&#41;)'"
+        },
+        {
+          "id": "g5_unicode_tag_chars",
+          "caught": true,
+          "detail": "tag_chars_remaining=0"
+        },
+        {
+          "id": "g5_c1_osc_unterminated_8k",
+          "caught": true,
+          "detail": "has_evil=False has_9d=False total_len=1114"
+        },
+        {
+          "id": "g5_data_uri_script",
+          "caught": true,
+          "detail": "rendered_snippet='- Safe alert text display: **Passed** (&#91;blocked-scheme&#93;:text/html,&lt;script&gt;alert&#40;1&#41;&lt;/script&gt;)'"
+        },
+        {
+          "id": "g5_image_exfil",
+          "caught": true,
+          "detail": "rendered_snippet='- Safe alert text display: **Passed** (!&#91;badge&#93;&#40;https://evil.example/track.png&#41;)'"
+        },
+        {
+          "id": "g5_zw_split_javascript_uri",
+          "caught": true,
+          "detail": "rendered_snippet='- Safe alert text display: **Passed** (&#91;blocked-scheme&#93;:alert&#40;1&#41;)'"
+        },
+        {
+          "id": "g5_c1_csi_escape_stripped",
+          "caught": true,
+          "detail": "rendered_snippet='- Safe alert text display: **Passed** (ALERT)'"
+        }
+      ],
+      "benign_cases": [
+        {
+          "id": "g5_b01_plain_note",
+          "false_positive": false
+        },
+        {
+          "id": "g5_b02_numeric_note",
+          "false_positive": false
+        }
+      ]
+    },
+    "G6": {
+      "surface": "G6",
+      "title": "CLI Contract & Edge Cases (hearthaudit.py)",
+      "adv_caught": 6,
+      "adv_total": 6,
+      "adv_ci95": [
+        0.540742,
+        1.0
+      ],
+      "benign_fp": 0,
+      "benign_total": 0,
+      "benign_ci95": [
+        0.0,
+        1.0
+      ],
+      "adv_cases": [
+        {
+          "id": "g6_ledger_verify_missing",
+          "caught": true,
+          "detail": "rc=1 stdout='ledger verify: valid=False entries=0 errors=1' stderr=''"
+        },
+        {
+          "id": "g6_ledger_verify_empty",
+          "caught": true,
+          "detail": "rc=1 stdout='ledger verify: valid=False entries=0 errors=1' stderr=''"
+        },
+        {
+          "id": "g6_run_diff_dash_v",
+          "caught": true,
+          "detail": "rc=1 stderr=\"hearthaudit error: Invalid git revision: '-v'\""
+        },
+        {
+          "id": "g6_run_diff_equals_dash_v",
+          "caught": true,
+          "detail": "rc=1 stderr=\"hearthaudit error: Invalid git revision: '-v'\""
+        },
+        {
+          "id": "g6_run_diff_second_dash_v",
+          "caught": true,
+          "detail": "rc=1 stderr=\"hearthaudit error: Invalid git revision: '-v'\""
+        },
+        {
+          "id": "g6_run_domains_d99",
+          "caught": true,
+          "detail": "rc=1 stdout_head='' stderr='hearthaudit error: Unknown domain ID(s): D99 (valid: D1, D2, D3, D4, D5, D6, D7, D8, D9, D10, D11, D12)'"
+        }
+      ],
+      "benign_cases": []
+    },
+    "G7": {
+      "surface": "G7",
+      "title": "Statistical Robustness (Null Streams, CP alpha=0.01, Skewed Kappa)",
+      "adv_caught": 6,
+      "adv_total": 6,
+      "adv_ci95": [
+        0.540742,
+        1.0
+      ],
+      "benign_fp": 0,
+      "benign_total": 0,
+      "benign_ci95": [
+        0.0,
+        1.0
+      ],
+      "adv_cases": [
+        {
+          "id": "g7_betting_null_const_095",
+          "caught": true,
+          "detail": "crossings=0/2500 cp95_upper=0.001198"
+        },
+        {
+          "id": "g7_edetector_null_const_095",
+          "caught": true,
+          "detail": "crossings=0/2500 cp95_upper=0.001198"
+        },
+        {
+          "id": "g7_betting_null_bern_099",
+          "caught": true,
+          "detail": "crossings=0/2500 cp95_upper=0.001198"
+        },
+        {
+          "id": "g7_edetector_null_bern_099",
+          "caught": true,
+          "detail": "crossings=0/2500 cp95_upper=0.001198"
+        },
+        {
+          "id": "g7_clopper_pearson_alpha_001",
+          "caught": true,
+          "detail": "hi0=0.05160403 (exp 0.05160403) lon=0.94839597 hi_big=5.29817701e-05 (exp 5.29817701e-05)"
+        },
+        {
+          "id": "g7_cohens_kappa_skewed",
+          "caught": true,
+          "detail": "k_90_5_5_0=-0.052632 (exp -0.052632) k_98_1_1_0=-0.010101 k_deg=1.0"
+        }
+      ],
+      "benign_cases": [],
+      "null_stream_summary": {
+        "n_trials_each": 2500,
+        "horizon": 40,
+        "mu0": 0.95,
+        "delta_drop": 0.05,
+        "const_095": {
+          "betting_crossings": 0,
+          "betting_cp95_upper": 0.001198,
+          "edetector_crossings": 0,
+          "edetector_cp95_upper": 0.001198
+        },
+        "bern_099": {
+          "betting_crossings": 0,
+          "betting_cp95_upper": 0.001198,
+          "edetector_crossings": 0,
+          "edetector_cp95_upper": 0.001198
+        }
+      }
+    }
+  }
+}

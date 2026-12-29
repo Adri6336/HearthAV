@@ -1,0 +1,17 @@
+{
+  "n_trials": 10000,
+  "mu0": 0.95,
+  "betting_h0_crossings": 1,
+  "betting_alpha_hat": 0.0001,
+  "betting_ci95_u": 0.000474,
+  "betting_passes": true,
+  "edet_h0_crossings": 37,
+  "edet_alpha_hat": 0.0037,
+  "edet_ci95_u": 0.004865,
+  "edet_passes": true,
+  "edet_h1_power": 0.7055,
+  "edet_h1_power_ci95": [
+    0.685,
+    0.7254
+  ]
+}

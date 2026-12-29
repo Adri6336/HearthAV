@@ -1,0 +1,17 @@
+{
+  "_comment": "Copy to run_config.json and adjust as needed before running run_systemwide_efficacy.py --execute.",
+  "mc_trials": 1000,
+  "tail_samples": 300,
+  "enable_kvm": false,
+  "enable_rust": false,
+  "enable_check_source": false,
+  "full_unit_tests": false,
+  "append_ledger": true,
+  "kvm_memory_mb": 2048,
+  "kvm_cpus": 2,
+  "kvm_timeout_s": 300,
+  "stage_timeout_s": 900,
+  "sessions_root": "research",
+  "ledger_path": "benchmarks/systemwide-efficacy/ledger/audit_ledger.jsonl",
+  "output_root": "benchmarks/systemwide-efficacy/results"
+}

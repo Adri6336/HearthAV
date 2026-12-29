@@ -1,0 +1,1 @@
+run_id,machine_id,cpu_vendor_model,kernel_version,power_source,condition,block_order,duration_s,ambient_temp_c,cpu_pkg_temp_max_c,nvme_temp_max_c,rapl_pkg_joules,coulomb_wh,wattmeter_wh,wakeups_per_hr,cstate_deep_residency_pct,throttled_events,notes

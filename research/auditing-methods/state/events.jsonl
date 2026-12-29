@@ -1,0 +1,34 @@
+{"ts": "2026-12-28 13:46:10 UTC", "kind": "INIT", "actor": "Coordinator", "message": "Initialized Session 18 HearthAudit v1 tracker on research/auditing-methods-v1"}
+{"ts": "2026-12-28 13:46:10 UTC", "kind": "HYPOTHESES", "actor": "Coordinator", "message": "Pre-registered 12 falsifiable hypotheses (H1-H12)"}
+{"ts": "2026-12-28 13:46:10 UTC", "kind": "KVM_SMOKE", "actor": "Coordinator", "message": "PASS: Guest 6.8.0-163-generic, Landlock ABI v4, network isolation & ephemeral reset verified"}
+{"ts": "2026-12-28 13:46:51 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 1 & 2A \u00b7 Parallel C0 Corpus/KVM Baseline + Stream A + Stream B"}
+{"ts": "2026-12-28 13:49:59 UTC", "kind": "BENCHMARK_VM", "actor": "Coordinator", "message": "Recorded benchmark cycle C0_BASELINE"}
+{"ts": "2026-12-28 13:50:13 UTC", "kind": "MERGE", "actor": "Coordinator", "message": "Merged research/am1/stream-b (static_census.py 636 LOC, meta_audit.py 649 LOC)"}
+{"ts": "2026-12-28 13:59:00 UTC", "kind": "BENCHMARK_VM", "actor": "Coordinator", "message": "Recorded benchmark cycle C1_STREAM_AB"}
+{"ts": "2026-12-28 13:59:00 UTC", "kind": "STATUS", "actor": "Coordinator", "message": "Status -> RUNNING"}
+{"ts": "2026-12-28 13:59:00 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 2B \u00b7 Stream C Live Probes & CIRS Selective Runner (H7-H10)"}
+{"ts": "2026-12-28 13:59:00 UTC", "kind": "MERGE", "actor": "Coordinator", "message": "Merged research/am1/stream-a (stats.py, schema.py, catalog.json, ledger.py)"}
+{"ts": "2026-12-28 13:59:00 UTC", "kind": "BENCHMARK_VM", "actor": "Coordinator", "message": "C1_STREAM_AB KVM: AC=19/19 (100%), H4 raw=1/14 (REJECTED), H4b=14/14 (0% FP), Ledger=10/10, Ville 10k CI95_U<=0.0049, S0 p99=15.759ms"}
+{"ts": "2026-12-28 14:15:48 UTC", "kind": "BENCHMARK_VM", "actor": "Coordinator", "message": "Recorded benchmark cycle C2a_PRE_FIX"}
+{"ts": "2026-12-28 14:15:48 UTC", "kind": "BENCHMARK_VM", "actor": "Coordinator", "message": "Recorded benchmark cycle C2b_POST_FIX"}
+{"ts": "2026-12-28 14:15:48 UTC", "kind": "STATUS", "actor": "Coordinator", "message": "Status -> RUNNING"}
+{"ts": "2026-12-28 14:15:48 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 2C \u00b7 Stream D CLI, check-source.py, ADR-0004, Tests & Docs (H12)"}
+{"ts": "2026-12-28 14:15:48 UTC", "kind": "BUG_CAUGHT", "actor": "Stream C", "message": "C2a KVM caught 2 real production bugs: AM-23 O(n^2) brace DoS (hearthshell_words.py) & AM-57 ZWSP/ZWJ leak (offline_report.py)"}
+{"ts": "2026-12-28 14:15:48 UTC", "kind": "FIX", "actor": "Coordinator", "message": "Fixed AM-23 (O(n) brace/bracket) & AM-57 (+0 TCB LOC); C2b KVM H1=PASS (10/10 KPIs, 31/72=43.06%, u=0.606, BTFR=0%, CIRS=22.63x 12/12)"}
+{"ts": "2026-12-28 14:25:42 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 3 \u00b7 Independent Read-Only Red-Team Round 1 (H11, Laws 4/5/5b)"}
+{"ts": "2026-12-28 14:25:42 UTC", "kind": "MERGE", "actor": "Coordinator", "message": "Merged research/am1/stream-d (097cd1e5): hearthaudit.py CLI, check-source.py S0 gate, ADR-0004, 53 tests, 67-cite lit review"}
+{"ts": "2026-12-28 14:25:42 UTC", "kind": "GATES", "actor": "Coordinator", "message": "Step 3 ALL GREEN: gen_docs --check (4237 links, 0 broken), hearth_contracts --verify-c, hearthscale audit (TCB=147463 +0), rc-compile, docs 155/155, toolkit 18/18"}
+{"ts": "2026-12-28 14:30:48 UTC", "kind": "STATUS", "actor": "Coordinator", "message": "Status -> RUNNING"}
+{"ts": "2026-12-28 14:30:48 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 3B \u00b7 Blue-Team Root-Cause Hardening R1 (closing RC1-01..RC1-25)"}
+{"ts": "2026-12-28 14:30:48 UTC", "kind": "REDTEAM_R1", "actor": "Red-Team R1", "message": "REJECT (bccb3ef9): 2 CRIT, 9 HIGH (KVM), 0% twin FP (0/10), 10k Ville 13/13, P_unseen=0.88, 0 SHA-256 & MinHash<0.80 overlap, HearthAV untouched"}
+{"ts": "2026-12-28 14:37:37 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 3C \u00b7 Independent Read-Only Red-Team Round 2 Generalization Audit (Law 5/5b)"}
+{"ts": "2026-12-28 14:37:37 UTC", "kind": "BLUE_R1", "actor": "Blue-Team R1", "message": "Closed all 25 R1 findings (1dbe86a3): wargame_r1 91/91 (0/22 FP), gen_docs/contracts/hearthscale GREEN, docs 161/161, H1=PASS (CIRS 14.30x 12/12)"}
+{"ts": "2026-12-28 14:42:53 UTC", "kind": "STATUS", "actor": "Coordinator", "message": "Status -> RUNNING"}
+{"ts": "2026-12-28 14:42:53 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 3D \u00b7 Blue-Team Root-Cause Hardening R2 (closing RC2-05..RC2-54)"}
+{"ts": "2026-12-28 14:42:53 UTC", "kind": "REDTEAM_R2", "actor": "Red-Team R2", "message": "REJECT (93a62944): R1 91/91 (ACCEPT), R2 47/67 (0/15 FP), 2 CRIT (CR/LF path smuggling), 0 HIGH, 12 MED, 6 LOW, P_unseen_cum=0.60, Chao1_cum=72.9"}
+{"ts": "2026-12-28 14:49:21 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "Phase 3E \u00b7 Independent Read-Only Red-Team Round 3 Final Convergence Audit (Law 5b)"}
+{"ts": "2026-12-28 14:49:21 UTC", "kind": "BLUE_R2", "actor": "Blue-Team R2", "message": "Closed all 20 R2 findings (321f85bb): R1 91/91 (ACCEPT), R2 67/67 (0 findings, 0/28 twins FP), TCB=147463 (+0), docs 64/64 test_hearthaudit, H1=PASS (CIRS 15.47x)"}
+{"ts": "2026-12-28 14:57:18 UTC", "kind": "BENCHMARK_VM", "actor": "Coordinator", "message": "Recorded benchmark cycle C_FINAL_KVM"}
+{"ts": "2026-12-28 14:57:18 UTC", "kind": "STATUS", "actor": "Coordinator", "message": "Status -> COMPLETE"}
+{"ts": "2026-12-28 14:57:18 UTC", "kind": "PHASE", "actor": "Coordinator", "message": "COMPLETE \u00b7 HearthAudit v1 (Session 18) \u2014 10/10 KPIs PASS, 188/188 Red-Team, +0 TCB LOC"}
+{"ts": "2026-12-28 14:57:18 UTC", "kind": "FINAL_KVM", "actor": "Coordinator", "message": "C_FINAL_KVM: H1=PASS (10/10 KPIs), R1+R2+R3=188/188 (0/34 twins FP), ledger valid=True, 5 300-DPI figures, FINAL_REPORT & paper written"}

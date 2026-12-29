@@ -441,6 +441,24 @@
   },
   "research_programs": [
     {
+      "dir": "research/auditing-methods",
+      "name": "HearthAudit v1 Epistemic 72-Metric Auditing Engine, SAV-Audit Ledger & Live Probes (Session 18)",
+      "notes": "Implements HearthAudit v1 (H1-H12 incl. H4b/H8b/H9b, 67 peer-reviewed citations) in zero-TCB HearthAV/tools/audit_lab/ + HearthAV/tools/hearthaudit.py (+0 privileged-kernel TCB LOC, 147,463 LOC preserved): dual-scope Axiom A1-A10 validator with external-evidence locks (AM-11,50,53,56,72 at u=1.0; AM-07,65 at u>=0.50), RFC 6962 odd-node-promotion Merkle SAV-Audit ledger & anytime-valid e-detectors (10/10 tamper caught, H0 1/100 CP95_U=0.04656, H1 99/100, 40k adversarial Ville CP95_U<=0.005204), structural MinHash AM-67 guard (H4 raw 1/14 falsified -> H4b 14/14, 0/34 total twins FP), CIRS-coupled S0/S1/S2 runner (12/12 recall, 22.76x mean speedup, 16.12 ms warm S0 p99), and sanitized plain-English elder-report. C_FINAL_KVM H1=PASS (10/10 KPIs, coverage 8.33%->43.06%, mean_u 0.9201->0.6060, anti-cheat 41.38%->100%, Elder BTFR 0/33, live probes 23/24); caught & remediated real AM-23 O(n^2) brace/bracket DoS (hearthshell_words.py, CogC 302->300) and AM-57 zero-width format bypass (offline_report.py, +0 TCB LOC); 3-round Law 4/5/5b Red-Team converged to 188/188 (100.00%), 0/34 twins FP, 0 open findings. Plugged into check-source.py (S0 gate + opt-in --audit-s1), test_hearthaudit.py, test_source_bundle.py, and operational docs, with a turnkey ready-to-run 72-metric efficacy kit under benchmarks/systemwide-efficacy/ (P1-P8 protocols, safe-by-default orchestrator, Axiom A1-A10 evidence merger).",
+      "report": "research/auditing-methods/FINAL_REPORT.md",
+      "status": "graduated",
+      "target_subsystems": [
+        "audit_policy_orch",
+        "bash_inspector",
+        "build_release_qa",
+        "desktop_ux",
+        "hearth_immune",
+        "integrity_substrate",
+        "monitoring_response",
+        "offline_boot_rescue",
+        "scanning_engines"
+      ]
+    },
+    {
       "dir": "research/hearthscale_v1",
       "name": "HearthScale v1 Complexity Governance, 12-Unit DAG, ABI Contracts & AI-Era Operating Model (Session 17)",
       "notes": "Implements Proposal hearthscale_complexity_v1 (O1-O4, A1-A4; H1-H14 incl. H6b/H9b/H11b/H12b; 52 peer-reviewed citations): 12-unit 4-stratum H5c DAG (max_SCC 9->1, PC_sub 91.0%->37.5%, upward edges 29->0, 7 inversions, directed DL_DRH 0.1001->0.6231 [6.22x] vs DL_undir 0.1359->0.1348 falsifying H6), modular HearthAV/tools/arch/ fitness engine (CogC>50 FNR 98.24%->0.00%, 12/12 polyglot ratchets, content-SHA-256 O_NOFOLLOW cache), decentralized docs/subsystems/*.json + auto-derived shipping_manifest.json (11->1 registration site, 100% 5-edition parity, guard.py 0 local imports & 1,994 LOC), single-source HearthAV/contracts/*.json compiler (ABI coverage 5.26%->84.21% overall, 32/32 active core, caught real A3-DIV-001 mesh-obs Rust/Python IPC mismatch), privileged-kernel TCB freeze (147,347<=147,355 LOC) + SHA-256 frozen legacy BPF, hearthscale.py CLI & ADRs 0001-0003 (36.0x context-pack compression, 100% CIRS HR recall, advisory-only Sentinel), and 3-round read-only Law 4/5/5b Red-Team UNCONDITIONAL ACCEPT (218 unique items, 0 overlap, 115/124 RT catch, 0/33 benign FP).",
@@ -1195,7 +1213,7 @@
       "hearthshell_translate_tools.py:_ToolsAndExecMixin._lower_package_manager": 98,
       "hearthshell_translate_tools.py:_ToolsAndExecMixin._lower_proxy_exec_wrapper": 147,
       "hearthshell_words.py:_decompose_double_quoted_parts": 103,
-      "hearthshell_words.py:_decompose_word": 302,
+      "hearthshell_words.py:_decompose_word": 300,
       "hearthshell_words.py:_parse_param_expansion": 55,
       "hearthshell_words.py:_scan_arith_embedded_substs": 75,
       "hearthshell_words.py:_scan_balanced_paren": 212,

@@ -133,7 +133,7 @@ flowchart LR
 | [`hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | 423 | 16 | 0 | `FFI` | 2 | C11 visual-spoofing checks and display escaping for the confined worker. |
 | [`hearthshell_local_context.py`](../../src/hearthshell/hearthshell_local_context.py) | 989 | 1 | 6 | — | 3 | Ring-1 read-only local context resolver for HearthShell v2. |
 | [`hearthshell_nlg.py`](../../src/hearthshell/hearthshell_nlg.py) | 624 | 2 | 5 | — | 0 | HearthRoom Stage 4: 100% Deterministic Symbolic Natural-Language Realizer. |
-| [`hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | 1753 | 11 | 3 | — | 2 | Bounded POSIX and Bash parser, including terminal display and hidden text checks. |
+| [`hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | 1753 | 11 | 3 | — | 3 | Bounded POSIX and Bash parser, including terminal display and hidden text checks. |
 | [`hearthshell_pdg.py`](../../src/hearthshell/hearthshell_pdg.py) | 1241 | 3 | 3 | — | 0 | HearthRoom Stage 2-3: Interprocedural Shell PDG, Flag Unifier & E-Graph Idiom Rewriter. |
 | [`hearthshell_polyglot_rules.py`](../../src/hearthshell/hearthshell_polyglot_rules.py) | 647 | 3 | 0 | — | 0 | Static catalogs, O(n) regexes, and pure awk/polyglot folding helpers for HearthShell. |
 | [`hearthshell_polyglot_rt.py`](../../src/hearthshell/hearthshell_polyglot_rt.py) | 1795 | 4 | 2 | — | 2 | HearthShell Layer-2 static polyglot runtime decoder, cloud/container escape, and supply-chain analyzer. |
@@ -152,7 +152,7 @@ flowchart LR
 | [`hearthshell_translate_rules.py`](../../src/hearthshell/hearthshell_translate_rules.py) | 1526 | 9 | 3 | — | 0 | HearthShell Pillar C effect constants, path/regex matchers, AST walkers, and effect IR model. |
 | [`hearthshell_translate_tools.py`](../../src/hearthshell/hearthshell_translate_tools.py) | 1747 | 2 | 4 | — | 0 | HearthShell Pillar C proxy/wrapper, build tool, interpreter, file-write, and container lowerers. |
 | [`hearthshell_url_policy.py`](../../src/hearthshell/hearthshell_url_policy.py) | 545 | 5 | 2 | — | 3 | HearthShell offline URL provenance classification rules (`P0`-`P2`). |
-| [`hearthshell_words.py`](../../src/hearthshell/hearthshell_words.py) | 1099 | 3 | 1 | — | 0 | HearthShell Pillar A Bash word decomposition, quoting, ANSI-C, and expansion scanners. |
+| [`hearthshell_words.py`](../../src/hearthshell/hearthshell_words.py) | 1154 | 3 | 1 | — | 0 | HearthShell Pillar A Bash word decomposition, quoting, ANSI-C, and expansion scanners. |
 
 ## 4. Packaging, Release Signing, Installers & VM QA (`build_release_qa`)
 
@@ -167,7 +167,7 @@ flowchart LR
 | [`build-core.py`](../../packaging/build-core.py) | 809 | 0 | 0 | `subproc` | 0 | Stage the independent, opt-in core without installing or enabling any service. |
 | [`build-offline.py`](../../packaging/build-offline.py) | 175 | 0 | 4 | `subproc` | 2 | Build the root-owned Debian Live Rescue host companion. Never edit the active boot loader. |
 | [`build-setup.py`](../../packaging/build-setup.py) | 409 | 0 | 4 | — | 5 | Build the single-file installer from the desktop and a verified unified core stage. |
-| [`check-source.py`](../../packaging/check-source.py) | 166 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
+| [`check-source.py`](../../packaging/check-source.py) | 178 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
 | [`installer.py`](../../packaging/installer.py) | 629 | 0 | 7 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |
 | [`package.py`](../../packaging/package.py) | 376 | 1 | 1 | `subproc` | 6 | Build an unprivileged, script-free Debian package for one audited inventory. |
 | [`portable.py`](../../packaging/portable.py) | 168 | 3 | 3 | `subproc` | 10 | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |

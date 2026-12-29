@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""HearthAudit v1 metrology, Axiom A1-A10 schema & SAV-Audit ledger package.
+
+Exports the zero-dependency statistical engine, bounded JSON / catalog /
+evidence-bundle validator, and tamper-evident append-only Merkle ledger.
+"""
+from __future__ import annotations
+
+from . import ledger, schema, stats
+from .ledger import (
+    GENESIS_HASH,
+    append_entry,
+    compute_merkle_root,
+    sav_audit_status,
+    verify_ledger,
+)
+from .schema import (
+    CATALOG_PATH,
+    EXTERNAL_REQUIRED_METRICS,
+    PARTIAL_EXTERNAL_MIN_U,
+    load_catalog,
+    read_bounded_json,
+    validate_catalog,
+    validate_evidence_bundle,
+)
+from .stats import (
+    DEFAULT_EXTERNAL_ONLY_IDS,
+    anti_goodhart_divergence,
+    base_rate_ppv,
+    betting_martingale_eprocess,
+    brier_score,
+    chao1_unseen_lower_bound,
+    clopper_pearson_ci,
+    cohens_kappa,
+    conformal_risk_control_lambda,
+    dual_scope_aggregate,
+    elder_non_intrusiveness_utility,
+    expected_calibration_error,
+    expected_decision_utility,
+    good_turing_unseen_prob,
+    max_fpr_for_target_ppv,
+    mcnemar_exact_pvalue,
+    non_compensatory_aggregate,
+    order_statistic_quantile_ci,
+    pot_gpd_tail_quantile,
+    required_sample_size_proportion,
+    required_sample_size_zero_failures,
+    rule_of_three_upper,
+    sequential_regression_edetector,
+    subjective_logic_metrics,
+    verify_ville_bound,
+    wilson_ci,
+)
+
+__all__ = [
+    "CATALOG_PATH",
+    "DEFAULT_EXTERNAL_ONLY_IDS",
+    "EXTERNAL_REQUIRED_METRICS",
+    "GENESIS_HASH",
+    "PARTIAL_EXTERNAL_MIN_U",
+    "anti_goodhart_divergence",
+    "append_entry",
+    "base_rate_ppv",
+    "betting_martingale_eprocess",
+    "brier_score",
+    "chao1_unseen_lower_bound",
+    "clopper_pearson_ci",
+    "cohens_kappa",
+    "compute_merkle_root",
+    "conformal_risk_control_lambda",
+    "dual_scope_aggregate",
+    "elder_non_intrusiveness_utility",
+    "expected_calibration_error",
+    "expected_decision_utility",
+    "good_turing_unseen_prob",
+    "ledger",
+    "load_catalog",
+    "max_fpr_for_target_ppv",
+    "mcnemar_exact_pvalue",
+    "non_compensatory_aggregate",
+    "order_statistic_quantile_ci",
+    "pot_gpd_tail_quantile",
+    "read_bounded_json",
+    "required_sample_size_proportion",
+    "required_sample_size_zero_failures",
+    "rule_of_three_upper",
+    "sav_audit_status",
+    "schema",
+    "sequential_regression_edetector",
+    "stats",
+    "subjective_logic_metrics",
+    "validate_catalog",
+    "validate_evidence_bundle",
+    "verify_ledger",
+    "verify_ville_bound",
+    "wilson_ci",
+]

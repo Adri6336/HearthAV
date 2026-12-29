@@ -35,7 +35,7 @@ V2_FIELDS = (
     "stage_timings",
     "clamav_last",
 )
-_BIDI_CONTROLS = frozenset("\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+_BIDI_CONTROLS = frozenset("\u00ad\u034f\u061c\u180e\u200b\u200c\u200d\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2060\u2061\u2062\u2063\u2064\u2066\u2067\u2068\u2069\ufeff")
 _WHITESPACE_CTRLS = frozenset("\n\r\t\x0b\x0c\u0085\u2028\u2029")
 _XML_ESCAPE_TABLE = str.maketrans({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;"})
 _ANSI_C1_RE = re.compile(

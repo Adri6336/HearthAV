@@ -13,7 +13,7 @@ _HERE = Path(__file__).resolve().parent
 ROOT = _HERE.parent if _HERE.name == "packaging" and (_HERE.parent / "hearthav").is_file() else _HERE
 
 
-def _verify_and_stage_tools(work: Path, env: dict[str, str]) -> None:
+def _verify_and_stage_tools(work: Path, env: dict[str, str], *, audit_s1: bool = False) -> None:
     """Verify generated docs, ABI contracts, and governance gates, then stage tools into work."""
     gen_docs = ROOT / "tools" / "gen_docs.py"
     if not gen_docs.is_file():
@@ -26,6 +26,11 @@ def _verify_and_stage_tools(work: Path, env: dict[str, str]) -> None:
     if hearthscale.is_file():
         for gate_args in (("audit", "--json"), ("rc-compile", "--json")):
             subprocess.run([sys.executable, "-IB", str(hearthscale), *gate_args], cwd=ROOT.parent, env=env, check=True, stdout=subprocess.DEVNULL)
+    hearthaudit = ROOT / "tools" / "hearthaudit.py"
+    if hearthaudit.is_file() and (ROOT / "tools" / "audit_lab").is_dir():
+        subprocess.run([sys.executable, "-IB", str(hearthaudit), "run", "--tier", "S0", "--json"], cwd=ROOT.parent, env=env, check=True, stdout=subprocess.DEVNULL)
+        if audit_s1:
+            subprocess.run([sys.executable, "-IB", str(hearthaudit), "run", "--tier", "S1", "--json"], cwd=ROOT.parent, env=env, check=True, stdout=subprocess.DEVNULL)
     # The AST regression test also imports the generator from its temporary checkout.
     (work / "tools").mkdir()
     for helper in ("gen_docs.py", "shipments.py", "python_graph.py"):
@@ -36,9 +41,15 @@ def _verify_and_stage_tools(work: Path, env: dict[str, str]) -> None:
             work / "tools" / "arch",
             ignore=shutil.ignore_patterns("__pycache__", ".arch_cache.json"),
         )
-    for opt_helper in ("hearth_contracts.py", "hearthscale.py"):
+    for opt_helper in ("hearth_contracts.py", "hearthscale.py", "hearthaudit.py"):
         if (ROOT / "tools" / opt_helper).is_file():
             shutil.copy(ROOT / "tools" / opt_helper, work / "tools" / opt_helper)
+    if (ROOT / "tools" / "audit_lab").is_dir():
+        shutil.copytree(
+            ROOT / "tools" / "audit_lab",
+            work / "tools" / "audit_lab",
+            ignore=shutil.ignore_patterns("__pycache__"),
+        )
     if (ROOT / "contracts").is_dir():
         shutil.copytree(ROOT / "contracts", work / "contracts", ignore=shutil.ignore_patterns("__pycache__"))
     if (ROOT / "docs" / "subsystems").is_dir():
@@ -52,6 +63,7 @@ def main():
     parser.add_argument("--system-gate", action="store_true", help="also build and test both system gate packages offline")
     parser.add_argument("--core", action="store_true", help="also test the LSM policy offline and the project sandbox locally")
     parser.add_argument("--gtk", action="store_true", help="exercise desktop layouts on a private Xvfb display")
+    parser.add_argument("--audit-s1", action="store_true", help="also run live HearthAudit v1 Tier-S1 probes before building")
     args = parser.parse_args()
     if os.getuid() == 0 or os.geteuid() != os.getuid():
         parser.error("Run as an ordinary user.")
@@ -114,7 +126,7 @@ def main():
         def run(*args):
             subprocess.run(args, cwd=work, env=env, check=True)
 
-        _verify_and_stage_tools(work, env)
+        _verify_and_stage_tools(work, env, audit_s1=args.audit_s1)
 
         run("./packaging/build.sh", *headers)
         flags = ["-I"+headers[0]+"/usr/include", "-I"+headers[0]+"/usr/include/"+

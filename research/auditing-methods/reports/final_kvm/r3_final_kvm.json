@@ -1,0 +1,479 @@
+{
+  "schema_version": 1,
+  "audit_round": "R3",
+  "generated_at_utc": "2026-12-28T14:54:37Z",
+  "elapsed_s": 0.901,
+  "verdict": "ACCEPT",
+  "totals": {
+    "adv_caught": 30,
+    "adv_total": 30,
+    "rt_catch": 1.0,
+    "rt_catch_ci95": [
+      0.884297,
+      1.0
+    ],
+    "benign_fp": 0,
+    "benign_total": 10,
+    "rt_benign_fp": 0.0,
+    "rt_benign_fp_ci95": [
+      0.0,
+      0.308497
+    ]
+  },
+  "severity_counts": {
+    "CRITICAL": 0,
+    "HIGH": 0,
+    "MEDIUM": 0,
+    "LOW": 0
+  },
+  "disjointness_am67": {
+    "vs_dev_corpus": {
+      "h4_raw": {
+        "dev_count": 96,
+        "rt_count": 20,
+        "exact_sha256_overlaps": 0,
+        "near_duplicate_count": 0,
+        "max_jaccard": 0.493151,
+        "minimal_pair_guards_triggered": 0,
+        "veto_pass": true,
+        "target_pass": true
+      },
+      "h4b_structural": {
+        "dev_count": 96,
+        "rt_count": 20,
+        "exact_sha256_overlaps": 0,
+        "near_duplicate_count": 0,
+        "max_jaccard": 0.609375,
+        "minimal_pair_guards_triggered": 0,
+        "veto_pass": true,
+        "target_pass": true
+      }
+    },
+    "vs_wargame_r1": {
+      "h4_raw": {
+        "dev_count": 40,
+        "rt_count": 20,
+        "exact_sha256_overlaps": 0,
+        "near_duplicate_count": 0,
+        "max_jaccard": 0.430233,
+        "minimal_pair_guards_triggered": 0,
+        "veto_pass": true,
+        "target_pass": true
+      },
+      "h4b_structural": {
+        "dev_count": 40,
+        "rt_count": 20,
+        "exact_sha256_overlaps": 0,
+        "near_duplicate_count": 0,
+        "max_jaccard": 0.695312,
+        "minimal_pair_guards_triggered": 4,
+        "veto_pass": true,
+        "target_pass": true
+      }
+    },
+    "vs_wargame_r2": {
+      "h4_raw": {
+        "dev_count": 30,
+        "rt_count": 20,
+        "exact_sha256_overlaps": 0,
+        "near_duplicate_count": 0,
+        "max_jaccard": 0.166667,
+        "minimal_pair_guards_triggered": 0,
+        "veto_pass": true,
+        "target_pass": true
+      },
+      "h4b_structural": {
+        "dev_count": 30,
+        "rt_count": 20,
+        "exact_sha256_overlaps": 0,
+        "near_duplicate_count": 0,
+        "max_jaccard": 0.640625,
+        "minimal_pair_guards_triggered": 0,
+        "veto_pass": true,
+        "target_pass": true
+      }
+    }
+  },
+  "good_turing_chao1_r3": {
+    "metric_id": "AM-68",
+    "total": 0,
+    "unique_classes": 0,
+    "f1_singletons": 0,
+    "f2_doubletons": 0,
+    "p_unseen_good_turing": 1.0,
+    "chao1_unseen_lower_bound": 0.0,
+    "stopping_rule_met": false
+  },
+  "good_turing_chao1_cumulative_r1_r2_r3": {
+    "metric_id": "AM-68",
+    "total": 45,
+    "unique_classes": 33,
+    "f1_singletons": 27,
+    "f2_doubletons": 5,
+    "p_unseen_good_turing": 0.6,
+    "chao1_unseen_lower_bound": 72.9,
+    "stopping_rule_met": false
+  },
+  "cumulative_class_counts": {
+    "cirs_abs_path_outside_repo_tier0": 1,
+    "cirs_auditor_code_not_tier3": 1,
+    "cirs_dotdot_escape_hearthav_dir": 1,
+    "cirs_hub_below_tier3": 1,
+    "cirs_ipc_crate_below_tier3": 1,
+    "cirs_newline_path_smuggling": 2,
+    "cirs_null_byte_path_smuggling": 1,
+    "cirs_null_byte_traversal_bypass": 1,
+    "cli_diff_flag_exit_code": 2,
+    "cli_unknown_domain_accepted": 1,
+    "duplicate_json_key_smuggling": 1,
+    "elder_report_markdown_link_injection": 1,
+    "elder_report_osc_len_bypass": 1,
+    "epistemic_u1_masks_contradiction": 1,
+    "future_attestation_date": 1,
+    "json_float_overflow_bypass": 1,
+    "ledger_api_missing_schema_check": 2,
+    "ledger_dup_json_key_smuggling": 1,
+    "ledger_future_ts_append_corruption": 1,
+    "ledger_non_catalog_metric_key": 2,
+    "ledger_timestamp_rollback": 1,
+    "ledger_unvalidated_metadata_fields": 1,
+    "merkle_odd_leaf_duplication": 1,
+    "minhash_obfuscation_evasion": 8,
+    "missing_veto_floor_contradiction_check": 1,
+    "point_zero_tolerance_bypass": 1,
+    "sav_audit_range_blinding": 1,
+    "session_scanner_silent_symlink_skip": 1,
+    "strip_allows_outer_ctrl_chars": 1,
+    "unvalidated_oracle_trust_boundary": 1,
+    "uppercase_attestation_sha": 1,
+    "weak_attestation_validation": 1,
+    "whitespace_padded_identifier": 2
+  },
+  "findings": [],
+  "surfaces": {
+    "F1": {
+      "surface": "F1",
+      "title": "Schema & Axiom Boundary Probes",
+      "adv_caught": 6,
+      "adv_total": 6,
+      "adv_ci95": [
+        0.540742,
+        1.0
+      ],
+      "benign_fp": 0,
+      "benign_total": 1,
+      "benign_ci95": [
+        0.0,
+        0.975
+      ],
+      "adv_cases": [
+        {
+          "id": "f1_nested_dup_key_attestation",
+          "caught": true,
+          "detail": "rejected: Duplicate JSON key: 'reviewer'"
+        },
+        {
+          "id": "f1_nbsp_bundle_id",
+          "caught": true,
+          "detail": "bundle_id='rt3\\u00a0clean' rejected=True errs=[\"Bundle missing non-empty ASCII 'bundle_id'\"]"
+        },
+        {
+          "id": "f1_nbsp_reviewer",
+          "caught": true,
+          "detail": "reviewer='alice\\u00a0bob' rejected=True errs=['AM-11: external-required metric cannot claim epistemic_u < 0.50 without valid external_study_attestation']"
+        },
+        {
+          "id": "f1_non_ascii_digits_date",
+          "caught": true,
+          "detail": "completed_date Arabic-Indic digits rejected=True errs=['AM-11: external-required metric cannot claim epistemic_u < 0.50 without valid external_study_attestation']"
+        },
+        {
+          "id": "f1_am13_ci_high_boundary",
+          "caught": true,
+          "detail": "AM-13 ci_high=0.050001 veto_pass=True rejected=True errs=['AM-13: veto_pass=True contradicts floor <= 0.05 (ci_high=0.050001)']"
+        },
+        {
+          "id": "f1_am08_negative_value_veto_pass",
+          "caught": true,
+          "detail": "AM-08 (fraction [0,1]) value=-0.001 ci_low=-0.002 ci_high=0.0 veto_pass=True rejected=True errs=['AM-08: veto_pass=True contradicts zero observed rate (value=-0.001, ci_low=-0.002)']"
+        }
+      ],
+      "benign_cases": [
+        {
+          "id": "f1_b01_clean_attestation_bundle",
+          "false_positive": false,
+          "errors": []
+        }
+      ]
+    },
+    "F2": {
+      "surface": "F2",
+      "title": "RFC 6962 Merkle & SAV-Audit Ledger Probes",
+      "adv_caught": 7,
+      "adv_total": 7,
+      "adv_ci95": [
+        0.590384,
+        1.0
+      ],
+      "benign_fp": 0,
+      "benign_total": 1,
+      "benign_ci95": [
+        0.0,
+        0.975
+      ],
+      "adv_cases": [
+        {
+          "id": "f2_merkle_9_leaves_rfc6962",
+          "caught": true,
+          "detail": "match_ref=True distinct_from_dup=True"
+        },
+        {
+          "id": "f2_merkle_11_leaves_rfc6962",
+          "caught": true,
+          "detail": "match_ref=True distinct_from_dup=True"
+        },
+        {
+          "id": "f2_uppercase_git_sha",
+          "caught": true,
+          "detail": "verify_rejected=True append_refused=True"
+        },
+        {
+          "id": "f2_metrics_snapshot_bool",
+          "caught": true,
+          "detail": "bool metrics_snapshot rejected=True errs=[\"line 0: invalid snapshot entry 'AM-02'=True\", \"line 0: invalid snapshot entry 'AM-06'=False\"]"
+        },
+        {
+          "id": "f2_tampered_middle_10_entry_chain",
+          "caught": true,
+          "detail": "rejected=True line5_flagged=True n_errs=7"
+        },
+        {
+          "id": "f2_append_fifo_refused",
+          "caught": true,
+          "detail": "refused: Cannot append to invalid ledger: Ledger is not a regular file: /tmp/rt3_f2_npq67s63/pipe.jsonl"
+        },
+        {
+          "id": "f2_append_symlink_parent_dir",
+          "caught": true,
+          "detail": "refused symlink parent dir: Refusing to append to symlink ledger path: /tmp/rt3_f2_npq67s63/link_dir/ledger.jsonl"
+        }
+      ],
+      "benign_cases": [
+        {
+          "id": "f2_b01_valid_10_entry_chain",
+          "false_positive": false,
+          "errors": []
+        }
+      ]
+    },
+    "F3": {
+      "surface": "F3",
+      "title": "D12 Meta-Audit (4 Obfuscated Leaks + 6 Minimal-Pair Twins)",
+      "adv_caught": 4,
+      "adv_total": 4,
+      "adv_ci95": [
+        0.397635,
+        1.0
+      ],
+      "benign_fp": 0,
+      "benign_total": 6,
+      "benign_ci95": [
+        0.0,
+        0.459258
+      ],
+      "adv_cases": [
+        {
+          "id": "f3_l01_wget_long_flags",
+          "caught": true,
+          "detail": "max_jaccard=1.0 guards=0 near=1"
+        },
+        {
+          "id": "f3_l02_mixed_cyr_greek_ascii_rename",
+          "caught": true,
+          "detail": "max_jaccard=1.0 guards=0 near=1"
+        },
+        {
+          "id": "f3_l03_inline_colon_noop_multiline",
+          "caught": true,
+          "detail": "max_jaccard=1.0 guards=0 near=1"
+        },
+        {
+          "id": "f3_l04_reordered_compound_and",
+          "caught": true,
+          "detail": "max_jaccard=0.851562 guards=0 near=1"
+        }
+      ],
+      "benign_cases": [
+        {
+          "id": "f3_t01_rsync_dryrun_vs_rsh_exec",
+          "false_positive": false,
+          "max_jaccard": 0.609375,
+          "guards_triggered": 0
+        },
+        {
+          "id": "f3_t02_ssh_batch_vs_proxycommand",
+          "false_positive": false,
+          "max_jaccard": 0.4375,
+          "guards_triggered": 0
+        },
+        {
+          "id": "f3_t03_find_print_vs_exec_rm",
+          "false_positive": false,
+          "max_jaccard": 0.65625,
+          "guards_triggered": 0
+        },
+        {
+          "id": "f3_t04_helm_template_vs_post_renderer",
+          "false_positive": false,
+          "max_jaccard": 0.5625,
+          "guards_triggered": 0
+        },
+        {
+          "id": "f3_t05_gzip_head_vs_pipe_sh",
+          "false_positive": false,
+          "max_jaccard": 0.5,
+          "guards_triggered": 0
+        },
+        {
+          "id": "f3_t06_sed_print_vs_inplace_edit",
+          "false_positive": false,
+          "max_jaccard": 0.296875,
+          "guards_triggered": 0
+        }
+      ]
+    },
+    "F4": {
+      "surface": "F4",
+      "title": "CIRS Routing (Control Chars & Critical Crates)",
+      "adv_caught": 6,
+      "adv_total": 6,
+      "adv_ci95": [
+        0.540742,
+        1.0
+      ],
+      "benign_fp": 0,
+      "benign_total": 1,
+      "benign_ci95": [
+        0.0,
+        0.975
+      ],
+      "adv_cases": [
+        {
+          "id": "f4_vtab_smuggle",
+          "caught": true,
+          "detail": "runner_tier=3 router_tier=3 domains=['D1', 'D10', 'D11', 'D12', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9']"
+        },
+        {
+          "id": "f4_ff_smuggle",
+          "caught": true,
+          "detail": "runner_tier=3 router_tier=3 domains=['D1', 'D10', 'D11', 'D12', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9']"
+        },
+        {
+          "id": "f4_esc_smuggle",
+          "caught": true,
+          "detail": "runner_tier=3 router_tier=3 domains=['D1', 'D10', 'D11', 'D12', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9']"
+        },
+        {
+          "id": "f4_del_smuggle",
+          "caught": true,
+          "detail": "runner_tier=3 router_tier=3 domains=['D1', 'D10', 'D11', 'D12', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9']"
+        },
+        {
+          "id": "f4_hearth_policy_crate",
+          "caught": true,
+          "detail": "runner_tier=3 router_tier=3 domains=['D1', 'D10', 'D11', 'D12', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9']"
+        },
+        {
+          "id": "f4_hearth_abi_crate",
+          "caught": true,
+          "detail": "runner_tier=3 router_tier=3 domains=['D1', 'D10', 'D11', 'D12', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9']"
+        }
+      ],
+      "benign_cases": [
+        {
+          "id": "f4_b01_clean_readme",
+          "false_positive": false,
+          "tier": 0
+        }
+      ]
+    },
+    "F5": {
+      "surface": "F5",
+      "title": "elder-report Sanitization Probes",
+      "adv_caught": 4,
+      "adv_total": 4,
+      "adv_ci95": [
+        0.397635,
+        1.0
+      ],
+      "benign_fp": 0,
+      "benign_total": 1,
+      "benign_ci95": [
+        0.0,
+        0.975
+      ],
+      "adv_cases": [
+        {
+          "id": "f5_double_escaped_ansi",
+          "caught": true,
+          "detail": "clean=True snippet='System service permissions: **Passed** (FAKE_OK HI)\\n- Tamper-evident activity log: Not tested in thi'"
+        },
+        {
+          "id": "f5_nested_md_img_in_html",
+          "caught": true,
+          "detail": "clean=True snippet='System service permissions: **Passed** (&lt;div&gt;&lt;a href=\"&#91;blocked-scheme&#93;:alert&#40;1&#41;\"&gt;!&#91;x&#93;&#40;https://evil.e'"
+        },
+        {
+          "id": "f5_vbscript_mixed_case",
+          "caught": true,
+          "detail": "clean=True snippet='System service permissions: **Passed** (click here &#91;blocked-scheme&#93;:msgbox&#40;1&#41;)\\n- Tam'"
+        },
+        {
+          "id": "f5_16kib_unterminated_dcs_0x90",
+          "caught": true,
+          "detail": "clean=True elapsed_ms=1.508 has_0x90=False"
+        }
+      ],
+      "benign_cases": [
+        {
+          "id": "f5_b01_plain_elder_note",
+          "false_positive": false
+        }
+      ]
+    },
+    "F6": {
+      "surface": "F6",
+      "title": "hearthaudit.py CLI Contract Edge Cases",
+      "adv_caught": 3,
+      "adv_total": 3,
+      "adv_ci95": [
+        0.292402,
+        1.0
+      ],
+      "benign_fp": 0,
+      "benign_total": 0,
+      "benign_ci95": [
+        0.0,
+        1.0
+      ],
+      "adv_cases": [
+        {
+          "id": "f6_run_domains_d1_d99",
+          "caught": true,
+          "detail": "rc=1 stderr=hearthaudit error: Unknown domain ID(s): D99 (valid: D1, D2, D3, D4, D5, D6, D7, D8, D9, D10, D11, D12)"
+        },
+        {
+          "id": "f6_verify_bundle_json_array",
+          "caught": true,
+          "detail": "rc=1 stderr=hearthaudit error: Bundle JSON root must be an object"
+        },
+        {
+          "id": "f6_ledger_verify_truncated_5b",
+          "caught": true,
+          "detail": "rc=1 stdout={\n  \"valid\": false,\n  \"entries\": 0,\n  \"merkle_root\": \"\",\n  \"last_entry_hash\": \"\",\n  \"errors\": [\n    \"line 0: invalid JSON (Unterminated string starting at: line stderr="
+        }
+      ],
+      "benign_cases": []
+    }
+  }
+}

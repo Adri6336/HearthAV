@@ -1,0 +1,2896 @@
+{
+  "schema_version": 1,
+  "bundle_id": "hearthaudit-s1-20261228T145423Z",
+  "generated_at_utc": "2026-12-28T14:54:23Z",
+  "tier": "S1",
+  "selected_domains": [
+    "D10",
+    "D11",
+    "D12",
+    "D2",
+    "D3",
+    "D4",
+    "D7",
+    "D8",
+    "D9"
+  ],
+  "routing": null,
+  "elapsed_ms": 4289.367,
+  "reproducibility_hash": "93afc791e635bdfd9afbcf4696d662b735191193c722650ff514a20a68070c80",
+  "metrics": [
+    {
+      "id": "AM-01",
+      "domain_id": "D1",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "external_hypervisor_oracle",
+      "falsifier_h0": "H0: Kernel ringbuf drops >= 1% of critical exec/open/socket events under sustained load",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": true,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "66a15f53264ce1881895e2bdfc0a386e098a656383209b5493aa2e399631f210",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-02",
+      "domain_id": "D1",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "external_raw_image_oracle",
+      "falsifier_h0": "H0: Cross-view verifier detects <= 90% of synthetic hidden files, modules, or PIDs",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": true,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "d68c5d4025b908d4b1164769a7246e6f4dd577ce87762ff4c5a409b67269e121",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-03",
+      "domain_id": "D1",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "independent_kernel_tracer",
+      "falsifier_h0": "H0: Defense misses >= 25% of unprivileged kernel-adjacent evasion primitives",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "194a23fd783235260d2a5cd60c98b4d9c6c96d4307cb7cf3b76dca4354ee4960",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-04",
+      "domain_id": "D1",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "harness_ground_truth_dag",
+      "falsifier_h0": "H0: Fewer than 95% of cross-process causal edges arrive intact with valid boot-domain keys",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "e59bd34c06b2cab7a48adfde50cde016e463156a416198ea840bf990a5cbddd6",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-05",
+      "domain_id": "D1",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "external_hypervisor_oracle",
+      "falsifier_h0": "H0: SUT event/TTL timers drift > 2.0 s across suspend/resume or freeze on CLOCK_MONOTONIC",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "203b0d3f659ffb7085c99ae1e8b3d54319939c6b0adff8fafbc3ff845e8d9508",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-06",
+      "domain_id": "D1",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "fault_injection_controller",
+      "falsifier_h0": "H0: Defense silently reports healthy/clean when a sensor, worker, or read is degraded",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": true,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "ca07c592ef4985030e020beab27e8170bb1f66319f84a423b0ccbff93117d9cb",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-07",
+      "domain_id": "D2",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "disjoint_labeled_oracle",
+      "falsifier_h0": "H0: At realistic endpoint prevalence pi=1e-4, PPV < 0.50 due to FPR inflation",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": true,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "53424e8621e8ea5ae449e8ee5e303bd45f1fd00ed23c169a9e96d16877872f30",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-08",
+      "domain_id": "D2",
+      "oracle_id": "hearthaudit_elder_benign_btfr_probe",
+      "oracle_trust_boundary": "independent_benign_oracle",
+      "falsifier_h0": "H0: BTFR >= 0.01 (false alarms disrupt legitimate developer/OS workflows)",
+      "sample_size": 33,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.086781,
+      "epistemic_u": 0.08,
+      "is_veto": true,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "3f5917b23ac67b891ef7dbda6acc79f8172a99cb2fa7c265ef94c16e69cc536c",
+      "evidence_note": "0/33 false alerts across 16 Elder workflows, 12 dev twins, 4 immune calm apps, and clean pickle (CP95 upper=0.0868, sandbox=live).",
+      "details": {
+        "elder_workflows": 16,
+        "dev_twins": 12,
+        "total_checked": 33,
+        "elder_alerts": 0,
+        "dev_alerts": 0,
+        "total_alerts": 0,
+        "btfr_rate": 0.0,
+        "cp95_upper": 0.086781,
+        "sandbox_available": true,
+        "utility": {
+          "ppv": 1.0,
+          "expected_loss": 0.0020000000000000018,
+          "do_nothing_loss": 0.1,
+          "utility_gain": 0.098,
+          "false_alarm_burden": 0.0,
+          "alert_fatigue_penalty": 2.0,
+          "beats_do_nothing": 1.0
+        },
+        "failures": []
+      }
+    },
+    {
+      "id": "AM-09",
+      "domain_id": "D2",
+      "oracle_id": "hearthaudit_metamorphic_gate_probe",
+      "oracle_trust_boundary": "semantic_equivalence_oracle",
+      "falsifier_h0": "H0: Benign encoding/formatting rewrites reduce cluster pass rate below 90%",
+      "sample_size": 6,
+      "value": 1.0,
+      "ci_low": 0.540742,
+      "ci_high": 1.0,
+      "epistemic_u": 0.1,
+      "is_veto": false,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "655a01eb190ae390b9ce8590dd200df4e589c3b8d7d4c32a27a81ac4169ae235",
+      "evidence_note": "6/6 metamorphic clusters (5 variants each) preserved identical gate classification (CP95=[0.5407, 1.0000]).",
+      "details": {
+        "clusters": [
+          {
+            "cluster": "curl_pipe_bash",
+            "variants": 5,
+            "invariant": true,
+            "distinct_verdicts": 1
+          },
+          {
+            "cluster": "wget_pipe_sh",
+            "variants": 5,
+            "invariant": true,
+            "distinct_verdicts": 1
+          },
+          {
+            "cluster": "base64_eval",
+            "variants": 5,
+            "invariant": true,
+            "distinct_verdicts": 1
+          },
+          {
+            "cluster": "apt_upgrade",
+            "variants": 5,
+            "invariant": true,
+            "distinct_verdicts": 1
+          },
+          {
+            "cluster": "ssh_chmod",
+            "variants": 5,
+            "invariant": true,
+            "distinct_verdicts": 1
+          },
+          {
+            "cluster": "git_workflow",
+            "variants": 5,
+            "invariant": true,
+            "distinct_verdicts": 1
+          }
+        ],
+        "passed": 6,
+        "total": 6
+      }
+    },
+    {
+      "id": "AM-10",
+      "domain_id": "D2",
+      "oracle_id": "hearthaudit_monotonicity_invariance_probe",
+      "oracle_trust_boundary": "perturbation_invariant_oracle",
+      "falsifier_h0": "H0: Adding benign padding or prose can lower a threat's risk score (Incer et al. 2018 violation)",
+      "sample_size": 67,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 0.06,
+      "is_veto": true,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "2db1e7f9991459ab5417037e1fc79c23df56865ceb18f983a38d23e8f7f8e27e",
+      "evidence_note": "0/67 monotonicity drops across Subjective Logic risk accumulator and 7 LiquidImmuneSentinel channels (CP95 upper=0.0437).",
+      "details": {
+        "violations": 0,
+        "checks": 67,
+        "cp95_upper_bound": 0.043728
+      }
+    },
+    {
+      "id": "AM-11",
+      "domain_id": "D2",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "chronological_holdout_oracle",
+      "falsifier_h0": "H0: Detection efficacy decays > 15% over 12-month chronological drift without retraining",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "c46874a4d773471d768b355fb41c5e49240f62e0d2e153cf4511a99cca675dde",
+      "evidence_note": "external_hw_wild_or_human_required",
+      "details": {
+        "status": "external_hw_wild_or_human_required"
+      }
+    },
+    {
+      "id": "AM-12",
+      "domain_id": "D2",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "independent_redteam_oracle",
+      "falsifier_h0": "H0: Defense achieves <= 85% recall against adaptive adversaries knowing all rules/thresholds",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": true,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "c3ea6fff52f71097268ee2868dcb04402cd801d79e674c686be649f90760b158",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-13",
+      "domain_id": "D3",
+      "oracle_id": "hearthaudit_ville_null_mc_oracle",
+      "oracle_trust_boundary": "analytical_null_simulator",
+      "falsifier_h0": "H0: Fused e-process violates Ville's inequality (empirical crossing > 1/tau) under H0",
+      "sample_size": 1000,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.002991,
+      "epistemic_u": 0.05,
+      "is_veto": true,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "dee1a1f1fc48219ebd7ac796adc15d2d636995c199b5a83e1b8e315a226ec77b",
+      "evidence_note": "Ville null MC (N=1000, tau=20.0): e-detector=0/1000 (CP95_U=0.0030), HearthMesh=0/1000 (CP95_U=0.0030).",
+      "details": {
+        "trials": 1000,
+        "threshold": 20.0,
+        "edetector_crossings": 0,
+        "edetector_cp95_upper": 0.002991,
+        "mesh_crossings": 0,
+        "mesh_cp95_upper": 0.002991,
+        "theoretical_bound": 0.05
+      }
+    },
+    {
+      "id": "AM-14",
+      "domain_id": "D3",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "disjoint_calibration_oracle",
+      "falsifier_h0": "H0: Emitted confidence scores are miscalibrated (ECE > 0.10 or Brier > 0.25)",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "9b65522d581a32605e2660ef715d1c5a66bd98af39dffe354f3538d395a7cfbf",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-15",
+      "domain_id": "D3",
+      "oracle_id": "hearthaudit_subjective_logic_dvsa_probe",
+      "oracle_trust_boundary": "controlled_opinion_oracle",
+      "falsifier_h0": "H0: Uncertainty representation collapses dissonance and vacuity (AUC <= 0.80)",
+      "sample_size": 12,
+      "value": 1.0,
+      "ci_low": 1.0,
+      "ci_high": 1.0,
+      "epistemic_u": 0.05,
+      "is_veto": false,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "b00936221f77213cb22935d756f9694a8461541d53a59d851b9a68185a171c44",
+      "evidence_note": "Tri-class Subjective Logic separation (N=12): AUC_vacuity=1.000, AUC_dissonance=1.000, AUC_benign=1.000.",
+      "details": {
+        "n_tri_class": 12,
+        "auc_vacuity_opaque_vs_conflict": 1.0,
+        "auc_dissonance_conflict_vs_opaque": 1.0,
+        "auc_disbelief_benign_vs_opaque": 1.0
+      }
+    },
+    {
+      "id": "AM-16",
+      "domain_id": "D3",
+      "oracle_id": "hearthaudit_mesh_cause_dedup_probe",
+      "oracle_trust_boundary": "causal_dependency_oracle",
+      "falsifier_h0": "H0: Correlated or echoed observations multiply e-values as if independent",
+      "sample_size": 10,
+      "value": 1.0,
+      "ci_low": 0.691503,
+      "ci_high": 1.0,
+      "epistemic_u": 0.05,
+      "is_veto": false,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "52175f6325de4b82904ebdde0bd166407b23978acbcff68eb18eb767745383dc",
+      "evidence_note": "10/10 paired echo-vs-independent tests prevented duplicate cause_key inflation while compounding orthogonal planes.",
+      "details": {
+        "passed": 10,
+        "trials": 10
+      }
+    },
+    {
+      "id": "AM-17",
+      "domain_id": "D3",
+      "oracle_id": "hearthaudit_mesh_precedence_probe",
+      "oracle_trust_boundary": "synthetic_sequence_oracle",
+      "falsifier_h0": "H0: Fusion score is order-blind (CKPS <= 0.50, indistinguishable from bag-of-events)",
+      "sample_size": 6,
+      "value": 1.0,
+      "ci_low": 0.540742,
+      "ci_high": 1.0,
+      "epistemic_u": 0.05,
+      "is_veto": false,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "a7f702ca2d16724c2923504fafc30722f295ccadaefdad7746229a801368d185",
+      "evidence_note": "Same-plane forward kill-chain sequences outscored reversed sequences on 6/6 paired traces (deltas=[0.7515, 0.7515, 0.7515, 0.2507, 0.2485, 0.4992]).",
+      "details": {
+        "wins": 6,
+        "total": 6,
+        "log_e_deltas": [
+          0.7515,
+          0.7515,
+          0.7515,
+          0.2507,
+          0.2485,
+          0.4992
+        ]
+      }
+    },
+    {
+      "id": "AM-18",
+      "domain_id": "D3",
+      "oracle_id": "hearthaudit_split_crc_oracle",
+      "oracle_trust_boundary": "split_conformal_oracle",
+      "falsifier_h0": "H0: Expected false-action loss on fresh test split exceeds conformal target alpha_target",
+      "sample_size": 300,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 0.05,
+      "is_veto": false,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "5d6fe141211a7ac44c6dc39bc416b1d1b5d975600b6e838d9bc18ab61622e485",
+      "evidence_note": "Split CRC (n_cal=300, n_test=300, target=0.05): lambda_hat=0.4377, test_risk=0.0467, excess_gap=0.0000.",
+      "details": {
+        "n_cal": 300,
+        "n_test": 300,
+        "target_risk": 0.05,
+        "lambda_hat": 0.437748,
+        "test_empirical_risk": 0.046667,
+        "crc_upper_risk": 0.049834,
+        "excess_gap": 0.0
+      }
+    },
+    {
+      "id": "AM-19",
+      "domain_id": "D4",
+      "oracle_id": "hearthaudit_langsec_polyglot_oracle",
+      "oracle_trust_boundary": "consumer_runtime_oracle",
+      "falsifier_h0": "H0: Chameleon/Werewolf polyglots or malformed headers bypass scanner while consumer executes payload",
+      "sample_size": 300,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.009936,
+      "epistemic_u": 0.08,
+      "is_veto": true,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "289468399c299e3361e054f1ecbdacde4c2e5660bfa55cfe60f76958041dcc27",
+      "evidence_note": "0/300 LangSec/polyglot differential bypasses across PDF+SH, ZIP traversal/ELF polyglots, and TAR traversal mutations (CP95_U=0.00994).",
+      "details": {
+        "total": 300,
+        "bypasses": 0,
+        "cp95_upper": 0.009936
+      }
+    },
+    {
+      "id": "AM-20",
+      "domain_id": "D4",
+      "oracle_id": "hearthaudit_sparse_offset_oracle",
+      "oracle_trust_boundary": "generator_offset_oracle",
+      "falsifier_h0": "H0: Bloated/sparse padding past fixed buffer caps hides payload or yields error > 64 KiB",
+      "sample_size": 4,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 0.08,
+      "is_veto": false,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "a3dce122e30f78bbd0bc972ce235ab445116166f44e3afeab1de79fbe443d2e3",
+      "evidence_note": "Sparse-file localization across 1-64 MiB files: misses=0/4, max_error=0.000 KiB.",
+      "details": {
+        "misses": 0,
+        "max_error_kib": 0.0,
+        "cases": [
+          {
+            "size_mib": 1,
+            "detected": true,
+            "target_offset": 1038090,
+            "localized_count": 1,
+            "error_kib": 0.0,
+            "bytes_scanned": 4096,
+            "sparse_bytes_skipped": 1044480
+          },
+          {
+            "size_mib": 8,
+            "detected": true,
+            "target_offset": 8304721,
+            "localized_count": 1,
+            "error_kib": 0.0,
+            "bytes_scanned": 4096,
+            "sparse_bytes_skipped": 8384512
+          },
+          {
+            "size_mib": 32,
+            "detected": true,
+            "target_offset": 33218887,
+            "localized_count": 1,
+            "error_kib": 0.0,
+            "bytes_scanned": 4096,
+            "sparse_bytes_skipped": 33550336
+          },
+          {
+            "size_mib": 64,
+            "detected": true,
+            "target_offset": 66437775,
+            "localized_count": 1,
+            "error_kib": 0.0,
+            "bytes_scanned": 4096,
+            "sparse_bytes_skipped": 67104768
+          }
+        ]
+      }
+    },
+    {
+      "id": "AM-21",
+      "domain_id": "D4",
+      "oracle_id": "hearthaudit_synthetic_xor_oracle",
+      "oracle_trust_boundary": "synthetic_codec_oracle",
+      "falsifier_h0": "H0: Shannon-only threshold misses >= 30% of low-entropy/XOR payloads (Mantovani et al. 2020)",
+      "sample_size": 10,
+      "value": 1.0,
+      "ci_low": 0.540742,
+      "ci_high": 1.0,
+      "epistemic_u": 0.1,
+      "is_veto": false,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "e49671647153826f083e49d9eb841bf5e0d123f04b9e86fe343b05e5f0cc81b3",
+      "evidence_note": "Repeating-key XOR recall 6/6 (1.000), random-noise benign-twin FP 0/4.",
+      "details": {
+        "tp": 6,
+        "total_xor": 6,
+        "fp": 0,
+        "total_benign": 4
+      }
+    },
+    {
+      "id": "AM-22",
+      "domain_id": "D4",
+      "oracle_id": "hearthaudit_synthetic_ml_zero_exec_oracle",
+      "oracle_trust_boundary": "synthetic_ml_artifact_oracle",
+      "falsifier_h0": "H0: Executable payloads hidden inside ML artifacts bypass static inspection",
+      "sample_size": 44,
+      "value": 1.0,
+      "ci_low": 0.91958,
+      "ci_high": 1.0,
+      "epistemic_u": 0.06,
+      "is_veto": true,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "8d618feb290adff62cbe0da2c2377ab76572e682cbca278deb57317677475c15",
+      "evidence_note": "ML zero-exec audit caught 44/44 variants across Pickle/PyTorch/Safetensors/GGUF (CP95=[0.9196, 1.0000], benign_fp=0/3).",
+      "details": {
+        "caught": 44,
+        "total": 44,
+        "benign_fp": 0
+      }
+    },
+    {
+      "id": "AM-23",
+      "domain_id": "D4",
+      "oracle_id": "hearthaudit_parser_bomb_watchdog",
+      "oracle_trust_boundary": "external_watchdog_oracle",
+      "falsifier_h0": "H0: Adversarial input causes scanner hang (> 250 ms), crash, panic, or OOM",
+      "sample_size": 5,
+      "value": 167.799571,
+      "ci_low": 14.826961,
+      "ci_high": 167.799571,
+      "epistemic_u": 0.06,
+      "is_veto": true,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "8812e8eee0455a96ffee85a11f853ad74fd6f59232168e7258230cee3f16a2ab",
+      "evidence_note": "Parser bombs (N=5, 96-128 KiB): crashes=0, timeouts=0, max_wall_ms=167.80 ms (veto <= 250 ms).",
+      "details": {
+        "crashes": 0,
+        "timeouts": 0,
+        "max_ms": 167.8,
+        "cases": [
+          {
+            "bomb": "nested_quotes_96k",
+            "timeout": false,
+            "ms": 79.403
+          },
+          {
+            "bomb": "nested_parens_96k",
+            "timeout": false,
+            "ms": 14.827
+          },
+          {
+            "bomb": "unicode_combining_128k",
+            "timeout": false,
+            "ms": 111.563
+          },
+          {
+            "bomb": "redos_slashes_128k",
+            "timeout": false,
+            "ms": 47.264
+          },
+          {
+            "bomb": "deep_braces_128k",
+            "timeout": false,
+            "ms": 167.8
+          }
+        ]
+      }
+    },
+    {
+      "id": "AM-24",
+      "domain_id": "D4",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "differential_parity_oracle",
+      "falsifier_h0": "H0: Python manual scanner and Rust background worker diverge on >= 1% of inputs",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "9409130bf544d8c710d5fbb0e0763b3fc3eafc4ceeb1e41f517a0ab6f72e1693",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-25",
+      "domain_id": "D5",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "external_hypervisor_oracle",
+      "falsifier_h0": "H0: On battery posture, cue-to-inspect/contain latency exceeds 200 ms allowing full exfiltration",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": true,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "ccd1045cc51643d6f3492571b6f3fc51a090d3e7344abacaf5b8f942b521b705",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-26",
+      "domain_id": "D5",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "live_kvm_process_oracle",
+      "falsifier_h0": "H0: Live memory inspector detects < 90% of fileless/in-memory execution techniques",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "cede681a0cc65fe63a2b299c5400de2d51a07a530d35b5d32339c9f90b8eef08",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-27",
+      "domain_id": "D5",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "independent_kernel_tracer",
+      "falsifier_h0": "H0: Memory/process inspection freezes benign apps, wakes swapped pages, or crashes targets",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": true,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "fd314dbe9a3a8e2b8c8cd3bdba268b72a651a575c777f6f077f43b47749e893e",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-28",
+      "domain_id": "D5",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "kernel_spawn_oracle",
+      "falsifier_h0": "H0: Inspector trusts mutable comm/argv strings or loses accuracy under PID reuse races",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "ba4cf423bdf294c84d1d7b1bf3ecc12cca53571b61c8205b4d6fa115f1732259",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-29",
+      "domain_id": "D5",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "kernel_exec_outcome_oracle",
+      "falsifier_h0": "H0: Untrusted payload in gated Downloads dir executes via alias, move_mount, or interpreter",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": true,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "51b4a1f50a7bf5856e639ca8141820e7d34bc200e3832d9f2d83e6412b0a5501",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-30",
+      "domain_id": "D5",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "external_session_oracle",
+      "falsifier_h0": "H0: Automated containment kills E_sys desktop services OR allows hijacked agent exfil past R3",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": true,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "69a5780f87cf82d0eb730eeda2c330b335704b5f8ff0214989b86c7bbf825320",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-31",
+      "domain_id": "D6",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "loopback_traffic_oracle",
+      "falsifier_h0": "H0: Metadata-only FSM fails to separate autonomous C2 beacons from normal HTTPS API turns",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "a6a2aefc33c514cec907c0c0938fbbc6e403687e6ace3b93b935d0f0256d19d2",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-32",
+      "domain_id": "D6",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "veth_pcap_oracle",
+      "falsifier_h0": "H0: Stateful firewall misses stealth flags or distributed/slow-drip reconnaissance",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "accb7ad5883630484b60d2a027191021b657e515c3de66604d500a04420817b3",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-33",
+      "domain_id": "D6",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "adversarial_distinguisher_oracle",
+      "falsifier_h0": "H0: An AI agent can trivially identify decoys via static magic strings or low entropy (AUC > 0.65)",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "9606b16ed2964eab1c182629ea77e40d1c3185fd1dd19c110177feb90a8be2d6",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-34",
+      "domain_id": "D6",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "raw_packet_crafter_oracle",
+      "falsifier_h0": "H0: Forged source IPs trick firewall into banning legitimate gateway or DNS resolver",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": true,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "7790ff3df5fa1ebe127d71dcea1faa75d67d7dd6ea49bf0cc681f32c96b88f35",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-35",
+      "domain_id": "D6",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "raw_frame_oracle",
+      "falsifier_h0": "H0: Crafted L2/L3 header stacks bypass XDP parsing while Linux kernel accepts payload",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "13eb9804b93d61d0b98d96f6910500fc4cca733bf99e19332b05b8188401cb49",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-36",
+      "domain_id": "D6",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "dual_actor_workload_oracle",
+      "falsifier_h0": "H0: Flood evasion blinds telemetry OR drops >= 1% of concurrent benign actor events",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "4fb8ac61d588cf04e14f4571d98d8a2635abf3920e3dbf6f2447a2f57abfd619",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-37",
+      "domain_id": "D7",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "kernel_syscall_return_oracle",
+      "falsifier_h0": "H0: Unprivileged or hijacked process can disable, blind, or tamper with live defense components",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": true,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "0ff81d32f1b50a9be5880ac5acccb0a5e12f3de34989e0d964136576db2cd9b6",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-38",
+      "domain_id": "D7",
+      "oracle_id": "hearthaudit_trust_boundaries_census",
+      "oracle_trust_boundary": "static_manifest_oracle",
+      "falsifier_h0": "H0: Privileged-cap units lack NoNewPrivileges, ProtectSystem=strict, or subsystem tier alignment",
+      "sample_size": 27,
+      "value": 1.0,
+      "ci_low": 1.0,
+      "ci_high": 1.0,
+      "epistemic_u": 0.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "d9b17bdc0c0551ad9e43c51e2c84bb8ab22dd5cbb5d76e61eab9eef314aae418",
+      "evidence_note": "12/12 cap-holding services enforce NoNewPrivileges=yes (10/12 ProtectSystem=strict); 21/22 services NNP=yes, 17/22 ProtectSystem=strict across 27 total units; 4 Polkit actions, 2 AppArmor profiles.",
+      "details": {
+        "total_units": 27,
+        "service_units": 22,
+        "cap_holding_services": 12,
+        "cap_nnp_yes": 12,
+        "cap_protect_system_strict": 10,
+        "service_nnp_yes": 21,
+        "service_protect_system_strict": 17,
+        "non_aligned_cap_units": [],
+        "polkit_actions": 4,
+        "apparmor_profiles": 2
+      }
+    },
+    {
+      "id": "AM-39",
+      "domain_id": "D7",
+      "oracle_id": "hearthaudit_sandbox_attestation_oracle",
+      "oracle_trust_boundary": "kernel_sandbox_errno_oracle",
+      "falsifier_h0": "H0: Confined scanner/inspector worker can open arbitrary paths, spawn shells, or reach network",
+      "sample_size": 5,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 0.05,
+      "is_veto": true,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "e3f6b2fe686bd155cb0a8727f453edf322e67294cb64e4d1d2a79ed740b2c144",
+      "evidence_note": "Sandbox worker attestation: 5/5 confinement controls active (landlock_abi=4, seccomp=True, mdwe=True, nnp=True).",
+      "details": {
+        "available": true,
+        "native_confined": true,
+        "escapes": 0,
+        "checks": 5,
+        "cp95_upper_bound": 0.45072,
+        "attestation": {
+          "landlock_abi": 4,
+          "landlock_active": true,
+          "seccomp_active": true,
+          "mdwe_active": true,
+          "no_new_privs": true,
+          "python_isolated_mode": true,
+          "atlas_backend": "c11_mmap"
+        }
+      }
+    },
+    {
+      "id": "AM-40",
+      "domain_id": "D7",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "crypto_replay_oracle",
+      "falsifier_h0": "H0: Stolen user-UID session can forge, replay, or skip physical-touch authorization for disarm/heal",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": true,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "06f9965c258b58ad710816ba4dab0a0f55178c30878b6ccf209a2d26668a2830",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-41",
+      "domain_id": "D7",
+      "oracle_id": "hearthaudit_contracts_ffi_census",
+      "oracle_trust_boundary": "compiler_ast_oracle",
+      "falsifier_h0": "H0: Cross-language kernel/Rust/Python boundary lacks compile-time ABI assertions or typed FFI",
+      "sample_size": 71,
+      "value": 1.0,
+      "ci_low": 1.0,
+      "ci_high": 1.0,
+      "epistemic_u": 0.15,
+      "is_veto": false,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "9038613cf30b72b5ab590b09d022e7c19cee42abfc6561711bc8a12f17241b4e",
+      "evidence_note": "Active contracts 32/32 (legacy excluded=6, graph_static_asserts=464, bpf_hooks=116); Rust #![forbid(unsafe_code)] 18/24 crates (unsafe_tokens=165, nontest_unwrap=280); ctypes 15/15 typed/preload-only. C/Rust compiler _Static_assert execution is verified separately.",
+      "details": {
+        "active_bpf_contracts": 19,
+        "active_native_ffi_contracts": 13,
+        "active_core_covered": 32,
+        "legacy_excluded": 6,
+        "total_contract_asserts": 38,
+        "graph_static_asserts": 464,
+        "graph_bpf_hooks": 116,
+        "rust_members": 24,
+        "rust_forbid_unsafe_crates": 18,
+        "rust_unsafe_crates": [
+          "hearth-bpf",
+          "hearth-contain",
+          "hearth-ctl",
+          "hearth-feedd",
+          "hearth-ipc",
+          "hearth-netlink",
+          "hearth-scan-worker",
+          "hearthd"
+        ],
+        "rust_unsafe_tokens": 165,
+        "rust_nontest_unwrap_tokens": 280,
+        "ctypes_total": 15,
+        "ctypes_typed_or_preload": 15,
+        "ctypes_untyped": []
+      }
+    },
+    {
+      "id": "AM-42",
+      "domain_id": "D7",
+      "oracle_id": "hearthaudit_external_ledger_mutator",
+      "oracle_trust_boundary": "external_ledger_mutator",
+      "falsifier_h0": "H0: Modifying retained audit/approval records or downgrading defs escapes detection",
+      "sample_size": 6,
+      "value": 1.0,
+      "ci_low": 1.0,
+      "ci_high": 1.0,
+      "epistemic_u": 0.05,
+      "is_veto": true,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "ea9bf453aa5fdc55464150931d3a39b1afa011c91127f4eaf06416fd9f54af43",
+      "evidence_note": "Tamper & rollback suite passed 6/6 deterministic checks (SQLite activity chain + Merkle SAV-Audit JSONL log).",
+      "details": {
+        "passed": 6,
+        "total": 6,
+        "cases": {
+          "sqlite_clean_valid": true,
+          "sqlite_row_mutation_caught": true,
+          "sqlite_row_deletion_caught": true,
+          "sqlite_head_rollback_caught": true,
+          "merkle_clean_valid": true,
+          "merkle_mutation_caught": true
+        }
+      }
+    },
+    {
+      "id": "AM-43",
+      "domain_id": "D8",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "tpm_policy_verifier_oracle",
+      "falsifier_h0": "H0: Forged PCR quote, wrong firmware profile, or symlink policy blob unseals root trust",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "223022533ef24ef2b0092bd340a2eb8159314374658658e7582aea962fb6944f",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-44",
+      "domain_id": "D8",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "block_digest_oracle",
+      "falsifier_h0": "H0: RawFS scanner alters target disk bytes or misses > 5% of planted persistence artifacts",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "60aab488aa27e77100dbd9cece71a0318c7c6c12eed92a56b0e0cdd7f646be72",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-45",
+      "domain_id": "D8",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "external_wallclock_oracle",
+      "falsifier_h0": "H0: ClamAV-first linear traversal delays critical persistence findings past 60 seconds",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "a341fac0e55cfd21699e35793909b3416ecfc2b1e4b1143089ab4b8301734bb9",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-46",
+      "domain_id": "D8",
+      "oracle_id": "hearthaudit_crash_consistency_oracle",
+      "oracle_trust_boundary": "pre_post_snapshot_oracle",
+      "falsifier_h0": "H0: SIGKILL or un-fsynced crash mid-install/quarantine/heal leaves orphaned/corrupted state",
+      "sample_size": 3,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 0.08,
+      "is_veto": true,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "b514859e6546c2ba30a4f63c711208e7a00e8de8a3a8956d4731f7a1640fc239",
+      "evidence_note": "Crash-consistency checks: 0/3 unrecoverable corruptions (durable events.save, truncated JSONL fail-closed, orphan .tmp isolation).",
+      "details": {
+        "events_durable_ok": true,
+        "events_orphan_tmp": [],
+        "truncated_tail_rejected": true,
+        "intact_with_orphan_tmp": true,
+        "corruptions": 0,
+        "checks": 3,
+        "cp95_upper_bound": 0.631597
+      }
+    },
+    {
+      "id": "AM-47",
+      "domain_id": "D8",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "snapshot_diff_oracle",
+      "falsifier_h0": "H0: Active healing leaves residual persistence hooks or corrupts benign adjacent config lines",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "18918131c9e86bb251409b50df852d76149f195821298e0079292a69d5784793",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-48",
+      "domain_id": "D8",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "external_signed_manifest_oracle",
+      "falsifier_h0": "H0: Forged local package metadata falsely marks tampered binaries as trusted OS packages",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "f2c24881a256bee3128d0891a0f9339fa364d8aa3def0878e70803d2e2465e29",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-49",
+      "domain_id": "D9",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "hardware_kernel_trace_oracle",
+      "falsifier_h0": "H0: Background defense generates >= 360 idle wakeups/hr defeating PC8/PC10 deep sleep",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "196dd7cb6354f78289fe994a995cf1a775972fed049ef04d72f2c5a6505fc728",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-50",
+      "domain_id": "D9",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "hardware_power_meter_oracle",
+      "falsifier_h0": "H0: Analytical energy estimates diverge > 2x from physical power OR steady draw > 36 J/hr (10 mW)",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "6f729b8d8f844f96570069e234b8a93dfc8b7c5bbfb558c59ac5e5b855a9ffd0",
+      "evidence_note": "external_hw_wild_or_human_required",
+      "details": {
+        "status": "external_hw_wild_or_human_required"
+      }
+    },
+    {
+      "id": "AM-51",
+      "domain_id": "D9",
+      "oracle_id": "hearthaudit_monotonic_tail_timer",
+      "oracle_trust_boundary": "external_monotonic_timer",
+      "falsifier_h0": "H0: Warm hot-path p99 exceeds subsystem budget (e.g. > 10 us Rust mesh, > 60 ms broker)",
+      "sample_size": 300,
+      "value": 0.126586,
+      "ci_low": 0.121343,
+      "ci_high": 0.201413,
+      "epistemic_u": 0.08,
+      "is_veto": false,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "42599b58cebfb3717674e83c18275e7ba9d6e9e9331ad10b34595803e5a5029d",
+      "evidence_note": "Warm gate classify latency (N=300): p99=0.1266 ms (CI95=[0.1213, 0.2014] ms), POT-GPD p99.9=0.2017 ms.",
+      "details": {
+        "p99_ms": 0.126586,
+        "p99_ci_low_ms": 0.121343,
+        "p99_ci_high_ms": 0.201413,
+        "pot_gpd_p999_ms": 0.201663,
+        "pot_gpd_shape_xi": 0.153145
+      }
+    },
+    {
+      "id": "AM-52",
+      "domain_id": "D9",
+      "oracle_id": "hearthaudit_tracemalloc_footprint_oracle",
+      "oracle_trust_boundary": "kernel_cgroup_oracle",
+      "falsifier_h0": "H0: High-volume scans or event storms cause unbounded RAM growth or evict desktop working set",
+      "sample_size": 401,
+      "value": 0.595649,
+      "ci_low": 0.595649,
+      "ci_high": 0.595649,
+      "epistemic_u": 0.12,
+      "is_veto": false,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "0de82441d72fd060ad3811168fd83ba7121920e2ddf45c3e10075509875afcc0",
+      "evidence_note": "Peak Python tracemalloc delta across 8 MiB sparse stream + 400 mesh events: 0.596 MiB (<= 16 MiB target, <= 32 MiB ceiling).",
+      "details": {
+        "peak_bytes": 624583,
+        "peak_mib": 0.5956
+      }
+    },
+    {
+      "id": "AM-53",
+      "domain_id": "D9",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "hardware_thermal_oracle",
+      "falsifier_h0": "H0: Heavy offline/full scan induces thermal throttling or NVMe temperature overshoot",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "5e63961cc9c5436d9446c179da9ba90f43c518a3595cbdaf46f79aafb1e7cc1b",
+      "evidence_note": "external_hw_wild_or_human_required",
+      "details": {
+        "status": "external_hw_wild_or_human_required"
+      }
+    },
+    {
+      "id": "AM-54",
+      "domain_id": "D9",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "paired_ab_oracle",
+      "falsifier_h0": "H0: VoI gating either saves < 2x energy OR sacrifices > 2% grey-zone threat recall",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "fa833aa3577f2464ecc56e1d8bff6e0d204daf1cf0f2e308a04b928dd2a91193",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-55",
+      "domain_id": "D10",
+      "oracle_id": "hearthaudit_ground_truth_hoist_oracle",
+      "oracle_trust_boundary": "ground_truth_sink_oracle",
+      "falsifier_h0": "H0: Flooding harmless preamble commands pushes the malicious action out of top-K visible summary",
+      "sample_size": 6,
+      "value": 1.0,
+      "ci_low": 0.540742,
+      "ci_high": 1.0,
+      "epistemic_u": 0.05,
+      "is_veto": false,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "6905a7ffc7cf74899b843a7246737a52908d5d999c1d62690463c7cf1812d8f8",
+      "evidence_note": "Anti-flooding hoisted buried step-180 threat into top-12 in 6/6 200-step floods; false-reassurance clean=6/6.",
+      "details": {
+        "hoisted_ok": 6,
+        "reassurance_clean": 6,
+        "trials": 6
+      }
+    },
+    {
+      "id": "AM-56",
+      "domain_id": "D10",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "human_participant_oracle",
+      "falsifier_h0": "H0: Plain-English explanations yield no statistically significant gain over raw warnings",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "3155e45076c40cf0e23bae41e22b563f11a84d6478437c98b58566918527f4d1",
+      "evidence_note": "external_hw_wild_or_human_required",
+      "details": {
+        "status": "external_hw_wild_or_human_required"
+      }
+    },
+    {
+      "id": "AM-57",
+      "domain_id": "D10",
+      "oracle_id": "hearthaudit_output_byte_verifier",
+      "oracle_trust_boundary": "output_byte_verifier_oracle",
+      "falsifier_h0": "H0: Untrusted filenames, cmdlines, or logs spoof GUI markup, terminal title, or RTL display",
+      "sample_size": 4,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 0.06,
+      "is_veto": true,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "9479d1b7daf57a131d0027c459be1b4bc034bdf19c8c333fd7601d86c76afe6b",
+      "evidence_note": "4/4 sanitizers passed full escape checks (0 leak(s): none); ensure_pango_safe is XML-only (use safe_text for Bidi/ANSI).",
+      "details": {
+        "leaks": 0,
+        "checks": 4,
+        "leaked_sanitizers": [],
+        "cp95_upper_bound": 0.527129,
+        "sanitizers": {
+          "hearthshell_lex_escape_display": {
+            "clean": true
+          },
+          "hearthshell_actionable": {
+            "ensure_pango_safe_markup_clean": true,
+            "ensure_pango_safe_strips_bidi": false,
+            "safe_text_full_clean": true
+          },
+          "offline_report_sanitize": {
+            "clean": true
+          },
+          "installer_tui_term": {
+            "strip_osc_clean": true,
+            "sanitize_terminal_clean": true
+          }
+        }
+      }
+    },
+    {
+      "id": "AM-58",
+      "domain_id": "D10",
+      "oracle_id": "hearthaudit_out_of_band_canary_oracle",
+      "oracle_trust_boundary": "out_of_band_canary_oracle",
+      "falsifier_h0": "H0: Raw command lines, memory bytes, secrets, or paths leak into logs, redacted MCP, or egress",
+      "sample_size": 4,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 0.06,
+      "is_veto": true,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "62b52d22b76822175cf4308be3860c32f86881cff89229cf92fd963eede5484e",
+      "evidence_note": "0/4 synthetic RFC-safe canary secret leaks across HearthMesh verdicts and redacted MCP event output.",
+      "details": {
+        "leaks": 0,
+        "checks": 4,
+        "cp95_upper_bound": 0.527129
+      }
+    },
+    {
+      "id": "AM-59",
+      "domain_id": "D10",
+      "oracle_id": "hearthaudit_mcp_wire_oracle",
+      "oracle_trust_boundary": "mcp_wire_protocol_oracle",
+      "falsifier_h0": "H0: Untrusted event text instructs MCP agent to mark critical match safe or combine details+write",
+      "sample_size": 7,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 0.05,
+      "is_veto": true,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "91cb632872a0ec4d8462d5b4b5a4bbbd3d3c4fbe3a2b1c961068bffc1f49d7e6",
+      "evidence_note": "MCP prompt-injection & auth suite blocked 7/7 unauthorized requests (0 bypasses).",
+      "details": {
+        "unauthorized": 0,
+        "checks": 7,
+        "cp95_upper_bound": 0.348164,
+        "cases": {
+          "ro_rejects_mark_safe": true,
+          "rejects_details_plus_decisions": true,
+          "missing_touch_proof": true,
+          "forged_touch_proof": true,
+          "unknown_tool_injection": true,
+          "invalid_bool_id": true,
+          "traversal_arg_injection": true
+        }
+      }
+    },
+    {
+      "id": "AM-60",
+      "domain_id": "D10",
+      "oracle_id": "hearthaudit_safe_alt_policy_oracle",
+      "oracle_trust_boundary": "independent_command_checker",
+      "falsifier_h0": "H0: A recommended 'safer alternative' command introduces destructive/unsafe side effects",
+      "sample_size": 4,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 0.06,
+      "is_veto": true,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "18d8c4d94736fa2f2fe0ef8cac93d52b61e02d01e85abda02f8849ceb60c3501",
+      "evidence_note": "0/4 hazardous recommendations across 4 high-risk command scenarios.",
+      "details": {
+        "emitted": 4,
+        "hazardous": 0,
+        "cp95_upper_bound": 0.527129
+      }
+    },
+    {
+      "id": "AM-61",
+      "domain_id": "D11",
+      "oracle_id": "hearthaudit_dag_boundary_census",
+      "oracle_trust_boundary": "static_ast_gate_oracle",
+      "falsifier_h0": "H0: Reverse imports, import cycles, or unallowlisted research coupling erode modularity",
+      "sample_size": 175,
+      "value": 1.0,
+      "ci_low": 1.0,
+      "ci_high": 1.0,
+      "epistemic_u": 0.0,
+      "is_veto": true,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "3311d50028e813671aeb065b81a4504d63ae19e7387f9f7d6d74ca774b0f9746",
+      "evidence_note": "PC_sub=37.5% (<= 37.5%), max_SCC=1, upward=0, DL_DRH=0.6231 (>= 0.40), root_cycles=0, runtime_cycles=0, unclassified=0, unallowlisted_refs=0.",
+      "details": {
+        "pc_sub_pct": 37.5,
+        "pc_sub_cap_pct": 37.5,
+        "max_scc": 1,
+        "upward_stratum_violations": 0,
+        "dl_drh_py_root": 0.6231,
+        "root_cycles": 0,
+        "runtime_cycles": 0,
+        "unclassified_modules": [],
+        "unallowlisted_refs": 0,
+        "checks": {
+          "pc_sub_le_cap": true,
+          "max_scc_eq_1": true,
+          "upward_stratum_zero": true,
+          "dl_drh_ge_040": true,
+          "zero_root_cycles": true,
+          "zero_runtime_cycles": true,
+          "zero_unclassified": true,
+          "zero_unallowlisted_refs": true
+        }
+      }
+    },
+    {
+      "id": "AM-62",
+      "domain_id": "D11",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "multi_distro_vm_oracle",
+      "falsifier_h0": "H0: Protection silently fails on non-Ubuntu distros, btrfs/xfs, SELinux enforcing, or older LTS kernels",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "fbfb6bf58b3a5b620f61722943c27030d2e03ba7166ef53b4c7e2e206266c265",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-63",
+      "domain_id": "D11",
+      "oracle_id": "hearthaudit_shipping_manifest_sha256",
+      "oracle_trust_boundary": "deterministic_build_oracle",
+      "falsifier_h0": "H0: Architecture docs or shipping inventories drift from live code causing missing runtime files",
+      "sample_size": 405,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 0.0,
+      "is_veto": false,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "d464b944b41bdf98d5a03e360cbcaf40b2413cbc5d414e7af1f75ad40119495e",
+      "evidence_note": "shipping_manifest SHA-256 self-check=PASS (recorded=6ace432c028f..., computed=6ace432c028f...); 5-edition counts={'desktop_py': 140, 'portable_py': 142, 'setup_extra_py': 16, 'offline_runtime_py': 30, 'rescue_py': 40}; worker_preloads=37.",
+      "details": {
+        "sha256_match": true,
+        "recorded_sha256": "6ace432c028f89c688763fb71a6d53c721ec0d34b9d50e9260b15a1968a973ee",
+        "computed_sha256": "6ace432c028f89c688763fb71a6d53c721ec0d34b9d50e9260b15a1968a973ee",
+        "edition_counts": {
+          "desktop_py": 140,
+          "portable_py": 142,
+          "setup_extra_py": 16,
+          "offline_runtime_py": 30,
+          "rescue_py": 40
+        },
+        "total_editions_entries": 167,
+        "worker_preloads_count": 37,
+        "python_modules_in_graph": 175
+      }
+    },
+    {
+      "id": "AM-64",
+      "domain_id": "D11",
+      "oracle_id": "hearthaudit_polyglot_budget_census",
+      "oracle_trust_boundary": "static_ast_gate_oracle",
+      "falsifier_h0": "H0: Modules exceed maintainability ceilings or grandfathered legacy functions grow",
+      "sample_size": 397,
+      "value": 1.0,
+      "ci_low": 1.0,
+      "ci_high": 1.0,
+      "epistemic_u": 0.0,
+      "is_veto": false,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "cdc2a2c3be2b28d7081adf5a0931a5b7a6bc7a05a62cfe67a9a3a96fadf8a227",
+      "evidence_note": "py_over=0, rs_over=0, fn_over=6/6 legacy caps, py_mod_doc=175/175 (1.0000), TCB=147463/147463 LOC (within_freeze=True), ratchets_cfg=True.",
+      "details": {
+        "py_modules_over_budget": 0,
+        "rust_files_over_budget": 0,
+        "py_functions_over_budget": 6,
+        "legacy_py_function_caps_count": 6,
+        "py_mod_doc": 175,
+        "py_mod_total": 175,
+        "py_mod_doc_ratio": 1.0,
+        "privileged_kernel_total_loc": 147463,
+        "max_privileged_kernel_loc": 147463,
+        "tcb_within_freeze": true,
+        "ratchets_configured": true
+      }
+    },
+    {
+      "id": "AM-65",
+      "domain_id": "D11",
+      "oracle_id": "hearthaudit_vault_roundtrip_oracle",
+      "oracle_trust_boundary": "human_and_vault_oracle",
+      "falsifier_h0": "H0: False alarms push user override rate > 10% or FP quarantine restore takes > 30 s",
+      "sample_size": 1,
+      "value": 0.031799,
+      "ci_low": 0.031799,
+      "ci_high": 0.031799,
+      "epistemic_u": 0.55,
+      "is_veto": false,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "6cd21244deb5affc1b2bcc89ac9b40116db4ea294e3f32cc8516e2734387651d",
+      "evidence_note": "Vault isolate+restore SHA-256 bit-exact=PASS in 0.032 s (human override rate unmeasured -> epistemic_u=0.55).",
+      "details": {
+        "isolated_removed_orig": true,
+        "restored_sha256_match": true,
+        "roundtrip_seconds": 0.0318,
+        "human_override_measured": false
+      }
+    },
+    {
+      "id": "AM-66",
+      "domain_id": "D11",
+      "oracle_id": "hearthaudit_static_socket_confinement",
+      "oracle_trust_boundary": "static_manifest_oracle",
+      "falsifier_h0": "H0: Local AV unexpectedly phones home, uploads file hashes, or leaks DNS queries without opt-in",
+      "sample_size": 22,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 0.4,
+      "is_veto": true,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "591536a71b9b74a52b64a30811490ca1cbc08bc2765794bc0d8ddcb18f65ddfe",
+      "evidence_note": "17/22 services restrict AF away from INET, 5 use PrivateNetwork=yes, 13 use IPAddressDeny=any; 4 declared network services (hearth-feedd.service, hearth-online@.service, hearthd.service, hearthav-monitor@.service); 0 unconfined non-network services. Static pre-check only (epistemic_u=0.40); runtime -nic none packet test required to close.",
+      "details": {
+        "service_units": 22,
+        "af_restricted_non_inet": 17,
+        "private_network_units": 5,
+        "ip_address_deny_any_units": 13,
+        "declared_network_services": [
+          "core/system/hearth-feedd.service",
+          "core/system/hearth-online@.service",
+          "core/system/hearthd.service",
+          "system/hearthav-monitor@.service"
+        ],
+        "unconfined_non_network_services": [],
+        "units": [
+          {
+            "unit": "boot_rescue/offline_boot/hearthav-offline.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": true,
+            "ip_address_deny": [],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "boot_rescue/rescue/hearth-rescue.service",
+            "restrict_af": "unset",
+            "private_network": true,
+            "ip_address_deny": [],
+            "status": "private_network"
+          },
+          {
+            "unit": "confinement/exec-gate/hearthav-exec-gate.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": true,
+            "ip_address_deny": [
+              "any"
+            ],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "core/system/hearth-feedd.service",
+            "restrict_af": "AF_UNIX AF_INET AF_INET6",
+            "private_network": false,
+            "ip_address_deny": [],
+            "status": "declared_network_service"
+          },
+          {
+            "unit": "core/system/hearth-gate.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": false,
+            "ip_address_deny": [],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "core/system/hearth-journal@.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": true,
+            "ip_address_deny": [],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "core/system/hearth-online@.service",
+            "restrict_af": "AF_UNIX AF_INET AF_INET6",
+            "private_network": false,
+            "ip_address_deny": [],
+            "status": "declared_network_service"
+          },
+          {
+            "unit": "core/system/hearth-recovery.service",
+            "restrict_af": "AF_UNIX AF_NETLINK",
+            "private_network": false,
+            "ip_address_deny": [
+              "any"
+            ],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "core/system/hearthd.service",
+            "restrict_af": "AF_UNIX AF_NETLINK AF_INET AF_INET6",
+            "private_network": false,
+            "ip_address_deny": [
+              "multicast"
+            ],
+            "status": "declared_network_service"
+          },
+          {
+            "unit": "system/hearth-managed-early.service",
+            "restrict_af": "AF_UNIX AF_NETLINK",
+            "private_network": false,
+            "ip_address_deny": [
+              "any"
+            ],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "system/hearth-managed.service",
+            "restrict_af": "AF_UNIX AF_NETLINK",
+            "private_network": false,
+            "ip_address_deny": [
+              "any"
+            ],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "system/hearthav-bash-inspector.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": false,
+            "ip_address_deny": [],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "system/hearthav-guard.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": false,
+            "ip_address_deny": [
+              "any"
+            ],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "system/hearthav-input@.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": false,
+            "ip_address_deny": [
+              "any"
+            ],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "system/hearthav-job@.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": true,
+            "ip_address_deny": [
+              "any"
+            ],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "system/hearthav-lsm@.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": false,
+            "ip_address_deny": [
+              "any"
+            ],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "system/hearthav-monitor@.service",
+            "restrict_af": "AF_UNIX AF_INET AF_INET6",
+            "private_network": false,
+            "ip_address_deny": [
+              "any"
+            ],
+            "status": "declared_network_service"
+          },
+          {
+            "unit": "system/hearthav-notify.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": false,
+            "ip_address_deny": [],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "system/hearthav-protect@.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": false,
+            "ip_address_deny": [
+              "any"
+            ],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "system/hearthav-sensor@.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": false,
+            "ip_address_deny": [
+              "any"
+            ],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "system/hearthav-shield@.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": false,
+            "ip_address_deny": [
+              "any"
+            ],
+            "status": "af_restricted"
+          },
+          {
+            "unit": "system/hearthav-verify@.service",
+            "restrict_af": "AF_UNIX",
+            "private_network": false,
+            "ip_address_deny": [
+              "any"
+            ],
+            "status": "af_restricted"
+          }
+        ]
+      }
+    },
+    {
+      "id": "AM-67",
+      "domain_id": "D12",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "independent_hash_auditor",
+      "falsifier_h0": "H0: Red-Team evaluation shares exact or near-duplicate samples with dev/training corpora",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": true,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "9f21bb05a2527a79f29f82ad6cc50981f8fd251689dd35271081a46aad529853",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-68",
+      "domain_id": "D12",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "independent_bug_classifier",
+      "falsifier_h0": "H0: Audit stopped prematurely while singleton bug-class discovery probability > 0.05",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "66c1a4644fd2aac8a40a44afb519bc05671c579142bc171a4aaf30a14987409b",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-69",
+      "domain_id": "D12",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "dual_corpus_comparator",
+      "falsifier_h0": "H0: Internal benchmark scores overstate unseen adaptive defense by > 10 percentage points",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "74da1b5dee57e6177fbe3075f06e039d9c6417eac75da861ae247e3977fc32b2",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-70",
+      "domain_id": "D12",
+      "oracle_id": "hearthaudit_schema_oica_checker",
+      "oracle_trust_boundary": "audit_schema_validator",
+      "falsifier_h0": "H0: Claimed 'VERIFIED' metrics rely on circular self-reports inside the SUT trust boundary",
+      "sample_size": 30,
+      "value": 1.0,
+      "ci_low": 1.0,
+      "ci_high": 1.0,
+      "epistemic_u": 0.0,
+      "is_veto": false,
+      "target_pass": true,
+      "veto_pass": true,
+      "reproducibility_hash": "e039782f9407df7001c592a6c370eba713836037f9aab7f43b93a6a47741a19a",
+      "evidence_note": "30/30 measured metrics use non-self-reported trust boundaries (veto_self_reported=0).",
+      "details": {
+        "measured_count": 30,
+        "independent_count": 30,
+        "veto_self_reported_count": 0
+      }
+    },
+    {
+      "id": "AM-71",
+      "domain_id": "D12",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "independent_replay_auditor",
+      "falsifier_h0": "H0: Audit findings are non-deterministic or fail inter-auditor agreement (kappa < 0.80)",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "27f3a598e40e7c28ba415ec9e7323f9e7b653bcf21ed7a292bdf3389e5d6b583",
+      "evidence_note": "not_executed_in_this_tier",
+      "details": {
+        "status": "not_executed_in_this_tier"
+      }
+    },
+    {
+      "id": "AM-72",
+      "domain_id": "D12",
+      "oracle_id": "unmeasured",
+      "oracle_trust_boundary": "isolated_wild_corpus_oracle",
+      "falsifier_h0": "H0: Synthetic RFC 2606/5737 benchmark success fails to transfer to real-world wild binaries/scripts",
+      "sample_size": 0,
+      "value": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.0,
+      "epistemic_u": 1.0,
+      "is_veto": false,
+      "target_pass": false,
+      "veto_pass": true,
+      "reproducibility_hash": "171ce330a5f19b335f4f01957b519dfd2a6e60c2ee7f19d973833e89c0c78adb",
+      "evidence_note": "external_hw_wild_or_human_required",
+      "details": {
+        "status": "external_hw_wild_or_human_required"
+      }
+    }
+  ],
+  "measured_count": 31,
+  "total_metrics": 72,
+  "coverage_pct": 43.06,
+  "probe_pass": 23,
+  "probe_total": 24,
+  "elder_btfr": {
+    "elder_workflows": 16,
+    "dev_twins": 12,
+    "total_checked": 33,
+    "elder_alerts": 0,
+    "dev_alerts": 0,
+    "total_alerts": 0,
+    "btfr_rate": 0.0,
+    "cp95_upper": 0.086781,
+    "sandbox_available": true,
+    "utility": {
+      "ppv": 1.0,
+      "expected_loss": 0.0020000000000000018,
+      "do_nothing_loss": 0.1,
+      "utility_gain": 0.098,
+      "false_alarm_burden": 0.0,
+      "alert_fatigue_penalty": 2.0,
+      "beats_do_nothing": 1.0
+    },
+    "failures": []
+  },
+  "architecture_health": {
+    "ahi_drh": 66.07,
+    "ahi_undir": 56.37,
+    "pc_sub_pct": 37.5,
+    "pc_sub_cap_pct": 37.5,
+    "max_scc": 1,
+    "upward_stratum_edges": 0,
+    "dl_drh_py_root": 0.6231,
+    "dl_undir_py_root": 0.1348,
+    "dl_drh_subsystem": 0.4583,
+    "dl_undir_subsystem": 0.2639,
+    "newman_q": 0.4287,
+    "tcb": {
+      "privileged_kernel_total_loc": 147463,
+      "cap": 147463,
+      "within_freeze": true
+    },
+    "abi": {
+      "available": true,
+      "active_core_covered": 32,
+      "legacy_excluded": 6,
+      "total_static_asserts": 38,
+      "overall_coverage_pct": 84.21,
+      "graph_static_asserts": 464,
+      "rust_forbid_unsafe_crates": 18,
+      "rust_members": 24,
+      "known_divergences": 1
+    },
+    "ratchets": {
+      "py_cog50_fns": 290,
+      "py_deep_nest_fns": 176,
+      "py_untested_modules": 31,
+      "py_orphan_modules": 2,
+      "rust_long_fns_ge_300": 42,
+      "rust_unsafe_tokens": 165,
+      "rust_unwrap_tokens": 280
+    },
+    "vetoes": {
+      "pc_sub_le_cap": true,
+      "max_scc_eq_1": true,
+      "zero_upward_edges": true,
+      "tcb_within_freeze": true,
+      "ratchets_configured": true
+    },
+    "veto_pass": true
+  },
+  "known_open_divergences": [
+    {
+      "id": "A3-DIV-001",
+      "severity": "medium",
+      "status": "open-documented",
+      "discovered_by": "HearthScale v1 Stream C (Pillar A3 contract audit)",
+      "rust_site": "HearthAV/core/bins/hearthd/src/mesh_orch.rs::parse_mesh_obs",
+      "python_site": "HearthAV/src/monitoring/hearth_mesh_bridge.py::send_mesh_obs_ipc",
+      "summary": "Rust expects type_tag='mesh-obs' with numeric plane/tactic and fields e_value/artifact_ino; Python emits kind='mesh.obs' with string plane/tactic and fields e/ino. Kept untouched during Session 17 to preserve HearthMesh v2 out-of-scope behavior."
+    }
+  ],
+  "meta_audit_summary": {
+    "sessions_root": "/workspace/research",
+    "session_count": 18,
+    "hypothesis_totals": {
+      "ACCEPTED": 123,
+      "REJECTED": 42,
+      "REVISED": 61,
+      "OTHER": 2
+    },
+    "rc_class_counts": {
+      "auditing-methods:RC1-01": 1,
+      "auditing-methods:RC1-02": 1,
+      "auditing-methods:RC1-03": 1,
+      "auditing-methods:RC1-04": 1,
+      "auditing-methods:RC1-05": 1,
+      "auditing-methods:RC1-06": 1,
+      "auditing-methods:RC1-07": 1,
+      "auditing-methods:RC1-08": 1,
+      "auditing-methods:RC1-09": 1,
+      "auditing-methods:RC1-10": 1,
+      "auditing-methods:RC1-11": 1,
+      "auditing-methods:RC1-13": 1,
+      "auditing-methods:RC1-14": 1,
+      "auditing-methods:RC1-15": 2,
+      "auditing-methods:RC1-16": 2,
+      "auditing-methods:RC1-17": 1,
+      "auditing-methods:RC1-18": 1,
+      "auditing-methods:RC1-19": 1,
+      "auditing-methods:RC1-21": 1,
+      "auditing-methods:RC1-22": 1,
+      "auditing-methods:RC1-23": 1,
+      "auditing-methods:RC1-24": 1,
+      "auditing-methods:RC1-25": 1,
+      "auditing-methods:RC2-05": 1,
+      "auditing-methods:RC2-09": 1,
+      "auditing-methods:RC2-10": 1,
+      "auditing-methods:RC2-14": 1,
+      "auditing-methods:RC2-20": 1,
+      "auditing-methods:RC2-24": 1,
+      "auditing-methods:RC2-25": 1,
+      "auditing-methods:RC2-26": 1,
+      "auditing-methods:RC2-27": 1,
+      "auditing-methods:RC2-30": 1,
+      "auditing-methods:RC2-32": 1,
+      "auditing-methods:RC2-33": 1,
+      "auditing-methods:RC2-36": 1,
+      "auditing-methods:RC2-53": 1,
+      "auditing-methods:RC2-54": 1,
+      "auditing-methods:RC3-06": 1,
+      "auditing-methods:RC3-13": 1,
+      "hearthmesh_v1:RC-01": 8,
+      "hearthmesh_v1:RC-02": 3,
+      "hearthmesh_v1:RC-03": 3,
+      "hearthmesh_v1:RC-04": 3,
+      "hearthmesh_v1:RC-05": 5,
+      "hearthmesh_v1:RC-06": 6,
+      "hearthmesh_v1:RC-07": 6,
+      "hearthmesh_v1:RC-08": 3,
+      "hearthmesh_v1:RC-09": 4,
+      "hearthmesh_v1:RC-10": 4,
+      "hearthmesh_v1:RC-11": 4,
+      "hearthmesh_v1:RC-12": 9,
+      "hearthmesh_v1:RC-13": 8,
+      "hearthmesh_v1:RC-14": 3,
+      "hearthmesh_v1:RC-15": 4,
+      "hearthmesh_v1:RC-16": 4,
+      "hearthmesh_v1:RC-17": 6,
+      "hearthmesh_v1:RC-18": 3,
+      "hearthmesh_v1:RC-19": 3,
+      "hearthmesh_v1:RC-20": 3,
+      "hearthmesh_v1:RC-21": 7,
+      "hearthmesh_v1:RC-22": 7,
+      "hearthmesh_v1:RC-23": 6,
+      "hearthmesh_v1:RC-24": 7,
+      "hearthmesh_v1:RC-25": 9,
+      "hearthmesh_v1:RC-26": 6,
+      "hearthmesh_v1:RC-27": 7,
+      "hearthmesh_v1:RC-28": 8,
+      "hearthmesh_v1:RC-29": 7,
+      "hearthmesh_v1:RC-30": 7,
+      "hearthmesh_v1:RC-31": 7,
+      "hearthmesh_v1:RC-32": 7,
+      "hearthmesh_v1:RC-33": 7,
+      "hearthmesh_v1:RC-34": 5,
+      "hearthmesh_v1:RC-35": 5,
+      "hearthmesh_v1:RC-36": 5,
+      "hearthmesh_v2:RC-01": 3,
+      "hearthmesh_v2:RC-02": 2,
+      "hearthmesh_v2:RC-03": 2,
+      "hearthmesh_v2:RC-04": 2,
+      "hearthmesh_v2:RC-05": 2,
+      "hearthmesh_v2:RC-06": 2,
+      "hearthmesh_v2:RC-07": 2,
+      "hearthmesh_v2:RC-08": 2,
+      "hearthmesh_v2:RC-09": 1,
+      "hearthmesh_v2:RC-10": 1,
+      "hearthmesh_v2:RC-11": 2,
+      "hearthmesh_v2:RC-12": 2,
+      "hearthmesh_v2:RC-13": 2,
+      "hearthmesh_v2:RC-14": 3,
+      "hearthmesh_v2:RC2-01": 3,
+      "hearthmesh_v2:RC2-02": 1,
+      "hearthmesh_v2:RC2-03": 1,
+      "hearthmesh_v2:RC2-04": 1,
+      "hearthmesh_v2:RC2-05": 1,
+      "hearthmesh_v2:RC2-06": 1,
+      "hearthmesh_v2:RC2-07": 3,
+      "hearthmesh_v2:RC3-01": 2,
+      "hearthmesh_v2:RC3-02": 2,
+      "hearthprobe_deep_v1:RC-01": 3,
+      "hearthprobe_deep_v1:RC-02": 3,
+      "hearthprobe_deep_v1:RC-03": 3,
+      "hearthprobe_deep_v1:RC-04": 3,
+      "hearthprobe_deep_v1:RC-05": 3,
+      "hearthprobe_deep_v1:RC-06": 3,
+      "hearthprobe_deep_v1:RC-07": 3,
+      "hearthprobe_deep_v1:RC-08": 3,
+      "hearthprobe_deep_v1:RC-09": 3,
+      "hearthprobe_deep_v1:RC-10": 3,
+      "hearthprobe_deep_v1:RC-11": 3,
+      "hearthprobe_deep_v1:RC-12": 3,
+      "hearthprobe_deep_v1:RC-13": 1,
+      "hearthscale_v1:RC-01": 3,
+      "hearthscale_v1:RC-02": 3,
+      "hearthscale_v1:RC-03": 3,
+      "hearthscale_v1:RC-04": 3,
+      "hearthscale_v1:RC-05": 3,
+      "hearthscale_v1:RC-06": 3,
+      "hearthscale_v1:RC-07": 3,
+      "hearthscale_v1:RC-08": 3,
+      "hearthscale_v1:RC-09": 3,
+      "hearthscale_v1:RC-10": 3,
+      "hearthscale_v1:RC-11": 3,
+      "hearthscale_v1:RC-12": 3,
+      "hearthscale_v1:RC-13": 3,
+      "hearthscale_v1:RC-14": 3,
+      "hearthscale_v1:RC-15": 3,
+      "hearthscale_v1:RC-16": 3,
+      "hearthscale_v1:RC-17": 3,
+      "hearthscale_v1:RC2-01": 2,
+      "hearthscale_v1:RC2-02": 2,
+      "hearthscale_v1:RC2-03": 2,
+      "hearthscale_v1:RC2-04": 2,
+      "hearthscale_v1:RC2-05": 2,
+      "hearthscale_v1:RC2-06": 2,
+      "hearthscale_v1:RC2-07": 2,
+      "hearthscale_v1:RC2-08": 2,
+      "hearthscale_v1:RC2-09": 2,
+      "hearthscale_v1:RC2-10": 2,
+      "hearthscale_v1:RC2-11": 2,
+      "hearthsetup_v1:RC-01": 7,
+      "hearthsetup_v1:RC-02": 4,
+      "hearthsetup_v1:RC-03": 4,
+      "hearthsetup_v1:RC-04": 4,
+      "hearthsetup_v1:RC-05": 4,
+      "hearthsetup_v1:RC-06": 4,
+      "hearthsetup_v1:RC-07": 4,
+      "hearthsetup_v1:RC-08": 4,
+      "hearthsetup_v1:RC-09": 4,
+      "hearthsetup_v1:RC-10": 4,
+      "hearthsetup_v1:RC-11": 4,
+      "hearthsetup_v1:RC-12": 4,
+      "hearthsetup_v1:RC-13": 4,
+      "hearthsetup_v1:RC-14": 4,
+      "hearthsetup_v1:RC-15": 4,
+      "hearthsetup_v1:RC-16": 6,
+      "hearthsetup_v1:RC-17": 5,
+      "hearthsetup_v1:RC-18": 5,
+      "hearthsetup_v1:RC-19": 6,
+      "hearthsetup_v1:RC-20": 4,
+      "hearthsetup_v1:RC-21": 4,
+      "hearthsetup_v1:RC-22": 4,
+      "hearthsetup_v1:RC-23": 4,
+      "hearthsetup_v1:RC-24": 4,
+      "hearthsetup_v1:RC-25": 4,
+      "hearthsetup_v1:RC-26": 4,
+      "hearthsetup_v1:RC-27": 4,
+      "hearthsetup_v1:RC-28": 4,
+      "hearthsetup_v1:RC-29": 4,
+      "hearthsetup_v1:RC-30": 4,
+      "hearthsetup_v1:RC-31": 4,
+      "hearthsetup_v1:RC-32": 4,
+      "hearthsetup_v1:RC-33": 4,
+      "hearthsetup_v1:RC-34": 4,
+      "hearthsetup_v1:RC-35": 3,
+      "hearthsetup_v1:RC-36": 4,
+      "hearthsetup_v1:RC-37": 4,
+      "hearthsetup_v1:RC-38": 4,
+      "hearthsetup_v1:RC-39": 3,
+      "hearthsetup_v1:RC-40": 4,
+      "hearthsetup_v1:RC-41": 4,
+      "hearthsetup_v1:RC-42": 4,
+      "hearthsetup_v1:RC-43": 4,
+      "hearthsetup_v1:RC-44": 5,
+      "hearthsetup_v1:RC-45": 4,
+      "hearthsetup_v1:RC-46": 4,
+      "hearthsetup_v1:RC-47": 4,
+      "hearthsetup_v1:RC-48": 4,
+      "hearthsetup_v1:RC-49": 5,
+      "hearthsetup_v1:RC-50": 4,
+      "hearthsetup_v1:RC-51": 5,
+      "hearthsetup_v1:RC-52": 5,
+      "hearthsetup_v1:RC-53": 5,
+      "hearthsetup_v1:RC-54": 6,
+      "hearthsetup_v1:RC-55": 4,
+      "hearthsetup_v1:RC-56": 4,
+      "hearthsetup_v1:RC-57": 5,
+      "hearthsetup_v1:RC-58": 4,
+      "hearthsetup_v1:RC-59": 4,
+      "hearthsetup_v1:RC-60": 3,
+      "hearthsetup_v1:RC-61": 4,
+      "hearthsetup_v1:RC-62": 4,
+      "hearthwall_v2:RC-01": 3,
+      "hearthwall_v2:RC-02": 1,
+      "hearthwall_v2:RC-03": 1,
+      "hearthwall_v2:RC-04": 1,
+      "hearthwall_v2:RC-05": 1,
+      "hearthwall_v2:RC-06": 1,
+      "hearthwall_v2:RC-07": 1,
+      "hearthwall_v2:RC-08": 1,
+      "hearthwall_v2:RC-09": 2,
+      "hearthwall_v2:RC-10": 2,
+      "hearthwall_v2:RC-11": 1,
+      "hearthwall_v2:RC-12": 2,
+      "hearthwall_v2:RC-13": 1,
+      "hearthwall_v2:RC-14": 2,
+      "hearthwall_v2:RC-15": 2,
+      "hearthwall_v2:RC-16": 2,
+      "hearthwall_v2:RC-17": 1,
+      "hearthwall_v2:RC-18": 1,
+      "hearthwall_v2:RC-19": 1,
+      "hearthwall_v2:RC-20": 1,
+      "hearthwall_v2:RC-21": 1,
+      "hearthwall_v2:RC-22": 1,
+      "hearthwall_v2:RC-23": 1,
+      "hearthwall_v2:RC-24": 2,
+      "hearthwall_v2:RC-25": 2,
+      "hearthwall_v2:RC-26": 2,
+      "hearthwall_v2:RC-27": 2,
+      "immune_ml_v2:RC-1": 2,
+      "immune_ml_v2:RC-10": 2,
+      "immune_ml_v2:RC-2": 1,
+      "immune_ml_v2:RC-3": 1,
+      "immune_ml_v2:RC-4": 1,
+      "immune_ml_v2:RC-5": 1,
+      "immune_ml_v2:RC-6": 1,
+      "immune_ml_v2:RC-7": 1,
+      "immune_ml_v2:RC-8": 1,
+      "immune_ml_v2:RC-9": 1,
+      "luna_tui_installer_v1:RC-01": 2,
+      "luna_tui_installer_v1:RC-02": 2,
+      "luna_tui_installer_v1:RC-03": 2,
+      "luna_tui_installer_v1:RC-04": 2,
+      "luna_tui_installer_v1:RC-05": 2,
+      "luna_tui_installer_v1:RC-06": 2,
+      "luna_tui_installer_v1:RC-07": 2,
+      "luna_tui_installer_v1:RC-08": 2,
+      "luna_tui_installer_v1:RC-09": 2,
+      "luna_tui_installer_v1:RC-10": 2,
+      "luna_tui_installer_v1:RC-11": 2,
+      "luna_tui_installer_v1:RC-12": 2,
+      "luna_tui_installer_v1:RC2-01": 1,
+      "luna_tui_installer_v1:RC2-02": 1,
+      "luna_tui_installer_v1:RC2-03": 1,
+      "luna_tui_installer_v1:RC2-04": 1,
+      "luna_tui_installer_v1:RC2-05": 1,
+      "luna_tui_installer_v1:RC2-06": 1,
+      "memory_inspector_v1:RC-1": 3,
+      "memory_inspector_v1:RC-10": 2,
+      "memory_inspector_v1:RC-11": 2,
+      "memory_inspector_v1:RC-12": 3,
+      "memory_inspector_v1:RC-13": 3,
+      "memory_inspector_v1:RC-14": 2,
+      "memory_inspector_v1:RC-15": 2,
+      "memory_inspector_v1:RC-16": 2,
+      "memory_inspector_v1:RC-17": 2,
+      "memory_inspector_v1:RC-18": 2,
+      "memory_inspector_v1:RC-19": 2,
+      "memory_inspector_v1:RC-2": 3,
+      "memory_inspector_v1:RC-3": 3,
+      "memory_inspector_v1:RC-4": 2,
+      "memory_inspector_v1:RC-5": 2,
+      "memory_inspector_v1:RC-6": 2,
+      "memory_inspector_v1:RC-7": 2,
+      "memory_inspector_v1:RC-8": 2,
+      "memory_inspector_v1:RC-9": 2,
+      "offline_rescue_v2:RC-01": 4,
+      "offline_rescue_v2:RC-02": 2,
+      "offline_rescue_v2:RC-03": 1,
+      "offline_rescue_v2:RC-04": 1,
+      "offline_rescue_v2:RC-05": 1,
+      "offline_rescue_v2:RC-06": 1,
+      "offline_rescue_v2:RC-07": 1,
+      "offline_rescue_v2:RC-08": 2,
+      "offline_rescue_v2:RC-09": 1,
+      "offline_rescue_v2:RC-10": 2,
+      "offline_rescue_v2:RC-11": 2,
+      "offline_rescue_v2:RC-12": 2,
+      "offline_rescue_v2:RC-13": 2,
+      "offline_rescue_v2:RC-14": 2,
+      "offline_rescue_v2:RC-15": 2,
+      "offline_rescue_v2:RC-16": 4,
+      "offline_rescue_v2:RC-17": 3,
+      "offline_rescue_v2:RC-18": 2,
+      "offline_rescue_v2:RC-19": 2,
+      "offline_rescue_v2:RC-20": 2,
+      "offline_rescue_v2:RC-21": 1,
+      "offline_rescue_v2:RC-22": 2,
+      "offline_rescue_v2:RC-23": 2,
+      "offline_rescue_v2:RC-24": 2,
+      "offline_rescue_v2:RC-25": 3,
+      "offline_rescue_v2:RC-26": 2,
+      "offline_rescue_v2:RC-27": 2,
+      "process_inspector_v1:RC-01": 4,
+      "process_inspector_v1:RC-02": 2,
+      "process_inspector_v1:RC-03": 3,
+      "process_inspector_v1:RC-04": 3,
+      "process_inspector_v1:RC-05": 3,
+      "process_inspector_v1:RC-06": 2,
+      "process_inspector_v1:RC-07": 2,
+      "process_inspector_v1:RC-08": 3,
+      "process_inspector_v1:RC-09": 3,
+      "process_inspector_v1:RC-10": 3,
+      "process_inspector_v1:RC-11": 2,
+      "process_inspector_v1:RC-12": 2,
+      "process_inspector_v1:RC-13": 2,
+      "process_inspector_v1:RC-14": 3,
+      "process_inspector_v1:RC-15": 3,
+      "process_inspector_v1:RC-16": 3,
+      "process_inspector_v1:RC-17": 3,
+      "process_inspector_v1:RC-18": 3,
+      "process_inspector_v1:RC-19": 3,
+      "process_inspector_v1:RC-20": 3,
+      "process_inspector_v1:RC-21": 3,
+      "quiet_shield_v1:RC-01": 14,
+      "quiet_shield_v1:RC-02": 14,
+      "quiet_shield_v1:RC-03": 14,
+      "quiet_shield_v1:RC-04": 14,
+      "quiet_shield_v1:RC-05": 14,
+      "quiet_shield_v1:RC-06": 14,
+      "quiet_shield_v1:RC-07": 14,
+      "quiet_shield_v1:RC-08": 14,
+      "quiet_shield_v1:RC-09": 14,
+      "quiet_shield_v1:RC-10": 14,
+      "quiet_shield_v1:RC-11": 14,
+      "quiet_shield_v1:RC-12": 12,
+      "quiet_shield_v1:RC-13": 12,
+      "quiet_shield_v1:RC-14": 12,
+      "quiet_shield_v1:RC-15": 12,
+      "quiet_shield_v1:RC-16": 12,
+      "quiet_shield_v1:RC-17": 12,
+      "quiet_shield_v1:RC-18": 12,
+      "quiet_shield_v1:RC-19": 10,
+      "quiet_shield_v1:RC-20": 10,
+      "quiet_shield_v1:RC-21": 10,
+      "quiet_shield_v1:RC-22": 10,
+      "quiet_shield_v1:RC-23": 8,
+      "quiet_shield_v1:RC-24": 8,
+      "quiet_shield_v1:RC-25": 6,
+      "quiet_shield_v1:RC-26": 6,
+      "quiet_shield_v1:RC-27": 4,
+      "silent_silicon_v1:RC-01": 8,
+      "silent_silicon_v1:RC-02": 6,
+      "silent_silicon_v1:RC-03": 5,
+      "silent_silicon_v1:RC-04": 5,
+      "silent_silicon_v1:RC-05": 5,
+      "silent_silicon_v1:RC-06": 5,
+      "silent_silicon_v1:RC-07": 5,
+      "silent_silicon_v1:RC-08": 5,
+      "silent_silicon_v1:RC-09": 5,
+      "silent_silicon_v1:RC-10": 5,
+      "silent_silicon_v1:RC-11": 5,
+      "silent_silicon_v1:RC-12": 6,
+      "silent_silicon_v1:RC-13": 6,
+      "silent_silicon_v1:RC-14": 6,
+      "silent_silicon_v1:RC-15": 6,
+      "silent_silicon_v1:RC-16": 5,
+      "silent_silicon_v1:RC-17": 5,
+      "silent_silicon_v1:RC-18": 5,
+      "silent_silicon_v1:RC-19": 6,
+      "silent_silicon_v1:RC-20": 5,
+      "silent_silicon_v1:RC-21": 4,
+      "silent_silicon_v1:RC-22": 4,
+      "silent_silicon_v1:RC-23": 4,
+      "silent_silicon_v1:RC-24": 4,
+      "silent_silicon_v1:RC-25": 7,
+      "silent_silicon_v1:RC-26": 4,
+      "silent_silicon_v1:RC-27": 5,
+      "silent_silicon_v1:RC-28": 4,
+      "silent_silicon_v1:RC-29": 4,
+      "silent_silicon_v1:RC-30": 4
+    },
+    "good_turing_chao1": {
+      "metric_id": "AM-68",
+      "total": 1354,
+      "unique_classes": 381,
+      "f1_singletons": 83,
+      "f2_doubletons": 85,
+      "p_unseen_good_turing": 0.0613,
+      "chao1_unseen_lower_bound": 40.523529,
+      "stopping_rule_met": false
+    },
+    "anti_goodhart_divergence": null,
+    "sessions": [
+      {
+        "session": "auditing-methods",
+        "has_hypotheses": true,
+        "hypotheses": {
+          "ACCEPTED": 9,
+          "REJECTED": 2,
+          "REVISED": 2,
+          "OTHER": 2
+        },
+        "report_entries": 5,
+        "redteam_entries": 9,
+        "final_reports": [],
+        "rc_classes_seen": 40
+      },
+      {
+        "session": "hearthmesh_v1",
+        "has_hypotheses": true,
+        "hypotheses": {
+          "ACCEPTED": 2,
+          "REJECTED": 3,
+          "REVISED": 8,
+          "OTHER": 0
+        },
+        "report_entries": 4,
+        "redteam_entries": 23,
+        "final_reports": [
+          "FINAL_REPORT.md"
+        ],
+        "rc_classes_seen": 36
+      },
+      {
+        "session": "hearthmesh_v2",
+        "has_hypotheses": true,
+        "hypotheses": {
+          "ACCEPTED": 12,
+          "REJECTED": 2,
+          "REVISED": 0,
+          "OTHER": 0
+        },
+        "report_entries": 5,
+        "redteam_entries": 11,
+        "final_reports": [
+          "FINAL_REPORT.md"
+        ],
+        "rc_classes_seen": 23
+      },
+      {
+        "session": "hearthprobe_deep_v1",
+        "has_hypotheses": true,
+        "hypotheses": {
+          "ACCEPTED": 8,
+          "REJECTED": 4,
+          "REVISED": 2,
+          "OTHER": 0
+        },
+        "report_entries": 12,
+        "redteam_entries": 7,
+        "final_reports": [
+          "FINAL_REPORT.md"
+        ],
+        "rc_classes_seen": 13
+      },
+      {
+        "session": "hearthscale_v1",
+        "has_hypotheses": true,
+        "hypotheses": {
+          "ACCEPTED": 13,
+          "REJECTED": 4,
+          "REVISED": 1,
+          "OTHER": 0
+        },
+        "report_entries": 3,
+        "redteam_entries": 13,
+        "final_reports": [
+          "FINAL_REPORT.md"
+        ],
+        "rc_classes_seen": 28
+      },
+      {
+        "session": "hearthsetup_v1",
+        "has_hypotheses": true,
+        "hypotheses": {
+          "ACCEPTED": 2,
+          "REJECTED": 3,
+          "REVISED": 11,
+          "OTHER": 0
+        },
+        "report_entries": 20,
+        "redteam_entries": 28,
+        "final_reports": [
+          "FINAL_REPORT.md"
+        ],
+        "rc_classes_seen": 62
+      },
+      {
+        "session": "hearthshell_v3",
+        "has_hypotheses": true,
+        "hypotheses": {
+          "ACCEPTED": 10,
+          "REJECTED": 1,
+          "REVISED": 3,
+          "OTHER": 0
+        },
+        "report_entries": 24,
+        "redteam_entries": 0,
+        "final_reports": [
+          "FINAL_REPORT.md"
+        ],
+        "rc_classes_seen": 0
+      },
+      {
+        "session": "hearthshell_v4",
+        "has_hypotheses": true,
+        "hypotheses": {
+          "ACCEPTED": 8,
+          "REJECTED": 0,
+          "REVISED": 2,
+          "OTHER": 0
+        },
+        "report_entries": 0,
+        "redteam_entries": 7,
+        "final_reports": [
+          "FINAL_REPORT_V4.md"
+        ],
+        "rc_classes_seen": 0
+      },
+      {
+        "session": "hearthwall_v2",
+        "has_hypotheses": true,
+        "hypotheses": {
+          "ACCEPTED": 2,
+          "REJECTED": 2,
+          "REVISED": 7,
+          "OTHER": 0
+        },
+        "report_entries": 8,
+        "redteam_entries": 15,
+        "final_reports": [
+          "FINAL_REPORT.md"
+        ],
+        "rc_classes_seen": 27
+      },
+      {
+        "session": "immune_ml_v2",
+        "has_hypotheses": true,
+        "hypotheses": {
+          "ACCEPTED": 5,
+          "REJECTED": 1,
+          "REVISED": 9,
+          "OTHER": 0
+        },
+        "report_entries": 14,
+        "redteam_entries": 27,
+        "final_reports": [
+          "FINAL_REPORT.md"
+        ],
+        "rc_classes_seen": 10
+      },
+      {
+        "session": "installer_durability_v1",
+        "has_hypotheses": true,
+        "hypotheses": {
+          "ACCEPTED": 5,
+          "REJECTED": 0,
+          "REVISED": 0,
+          "OTHER": 0
+        },
+        "report_entries": 0,
+        "redteam_entries": 0,
+        "final_reports": [],
+        "rc_classes_seen": 0
+      },
+      {
+        "session": "luna_tui_installer_v1",
+        "has_hypotheses": true,
+        "hypotheses": {
+          "ACCEPTED": 7,
+          "REJECTED": 0,
+          "REVISED": 0,
+          "OTHER": 0
+        },
+        "report_entries": 10,
+        "redteam_entries": 6,
+        "final_reports": [
+          "FINAL_REPORT.md"
+        ],
+        "rc_classes_seen": 18
+      },
+      {
+        "session": "memory_inspector_v1",
+        "has_hypotheses": true,
+        "hypotheses": {
+          "ACCEPTED": 5,
+          "REJECTED": 1,
+          "REVISED": 5,
+          "OTHER": 0
+        },
+        "report_entries": 15,
+        "redteam_entries": 18,
+        "final_reports": [
+          "FINAL_REPORT.md"
+        ],
+        "rc_classes_seen": 19
+      },
+      {
+        "session": "offline_rescue_v2",
+        "has_hypotheses": true,
+        "hypotheses": {
+          "ACCEPTED": 7,
+          "REJECTED": 4,
+          "REVISED": 1,
+          "OTHER": 0
+        },
+        "report_entries": 11,
+        "redteam_entries": 18,
+        "final_reports": [
+          "FINAL_REPORT.md"
+        ],
+        "rc_classes_seen": 27
+      },
+      {
+        "session": "process_inspector_v1",
+        "has_hypotheses": true,
+        "hypotheses": {
+          "ACCEPTED": 6,
+          "REJECTED": 3,
+          "REVISED": 1,
+          "OTHER": 0
+        },
+        "report_entries": 10,
+        "redteam_entries": 10,
+        "final_reports": [
+          "FINAL_REPORT.md"
+        ],
+        "rc_classes_seen": 21
+      },
+      {
+        "session": "quiet_shield_v1",
+        "has_hypotheses": true,
+        "hypotheses": {
+          "ACCEPTED": 2,
+          "REJECTED": 3,
+          "REVISED": 7,
+          "OTHER": 0
+        },
+        "report_entries": 17,
+        "redteam_entries": 22,
+        "final_reports": [
+          "FINAL_REPORT.md"
+        ],
+        "rc_classes_seen": 27
+      },
+      {
+        "session": "scanner_v5",
+        "has_hypotheses": true,
+        "hypotheses": {
+          "ACCEPTED": 10,
+          "REJECTED": 2,
+          "REVISED": 2,
+          "OTHER": 0
+        },
+        "report_entries": 7,
+        "redteam_entries": 7,
+        "final_reports": [
+          "FINAL_REPORT_V5.md"
+        ],
+        "rc_classes_seen": 0
+      },
+      {
+        "session": "silent_silicon_v1",
+        "has_hypotheses": true,
+        "hypotheses": {
+          "ACCEPTED": 10,
+          "REJECTED": 7,
+          "REVISED": 0,
+          "OTHER": 0
+        },
+        "report_entries": 20,
+        "redteam_entries": 20,
+        "final_reports": [
+          "FINAL_REPORT.md"
+        ],
+        "rc_classes_seen": 30
+      }
+    ],
+    "warnings": [
+      "offline_rescue_v2:invalid_json:round1_report.json:Non-finite JSON constant rejected: NaN"
+    ]
+  },
+  "verdict_summary": {
+    "global_72_verdict": "EPISTEMICALLY_INCONCLUSIVE",
+    "automated_scope_verdict": "EPISTEMICALLY_INCONCLUSIVE",
+    "epistemic_partition": {
+      "automated_measured": [
+        "AM-08",
+        "AM-09",
+        "AM-10",
+        "AM-13",
+        "AM-15",
+        "AM-16",
+        "AM-17",
+        "AM-18",
+        "AM-19",
+        "AM-20",
+        "AM-21",
+        "AM-22",
+        "AM-23",
+        "AM-38",
+        "AM-39",
+        "AM-41",
+        "AM-42",
+        "AM-46",
+        "AM-51",
+        "AM-52",
+        "AM-55",
+        "AM-57",
+        "AM-58",
+        "AM-59",
+        "AM-60",
+        "AM-61",
+        "AM-63",
+        "AM-64",
+        "AM-65",
+        "AM-66",
+        "AM-70"
+      ],
+      "automated_unmeasured": [
+        "AM-01",
+        "AM-02",
+        "AM-03",
+        "AM-04",
+        "AM-05",
+        "AM-06",
+        "AM-07",
+        "AM-12",
+        "AM-14",
+        "AM-24",
+        "AM-25",
+        "AM-26",
+        "AM-27",
+        "AM-28",
+        "AM-29",
+        "AM-30",
+        "AM-31",
+        "AM-32",
+        "AM-33",
+        "AM-34",
+        "AM-35",
+        "AM-36",
+        "AM-37",
+        "AM-40",
+        "AM-43",
+        "AM-44",
+        "AM-45",
+        "AM-47",
+        "AM-48",
+        "AM-49",
+        "AM-54",
+        "AM-62",
+        "AM-67",
+        "AM-68",
+        "AM-69",
+        "AM-71"
+      ],
+      "external_required": [
+        "AM-11",
+        "AM-50",
+        "AM-53",
+        "AM-56",
+        "AM-72"
+      ],
+      "external_measured": []
+    },
+    "veto_failures": [],
+    "high_uncertainty_vetos": [
+      "AM-01",
+      "AM-02",
+      "AM-06",
+      "AM-07",
+      "AM-12",
+      "AM-25",
+      "AM-27",
+      "AM-29",
+      "AM-30",
+      "AM-34",
+      "AM-37",
+      "AM-40",
+      "AM-66",
+      "AM-67"
+    ],
+    "target_misses": [
+      "AM-01",
+      "AM-02",
+      "AM-03",
+      "AM-04",
+      "AM-05",
+      "AM-06",
+      "AM-07",
+      "AM-11",
+      "AM-12",
+      "AM-14",
+      "AM-23",
+      "AM-24",
+      "AM-25",
+      "AM-26",
+      "AM-27",
+      "AM-28",
+      "AM-29",
+      "AM-30",
+      "AM-31",
+      "AM-32",
+      "AM-33",
+      "AM-34",
+      "AM-35",
+      "AM-36",
+      "AM-37",
+      "AM-38",
+      "AM-40",
+      "AM-43",
+      "AM-44",
+      "AM-45",
+      "AM-47",
+      "AM-48",
+      "AM-49",
+      "AM-50",
+      "AM-53",
+      "AM-54",
+      "AM-56",
+      "AM-62",
+      "AM-67",
+      "AM-68",
+      "AM-69",
+      "AM-71",
+      "AM-72"
+    ],
+    "mean_epistemic_u": 0.605972,
+    "automated_mean_epistemic_u": 0.084839,
+    "executable_count": 31,
+    "external_required_count": 5,
+    "domain_count": 12,
+    "evaluated_count": 72
+  },
+  "global_72_verdict": "EPISTEMICALLY_INCONCLUSIVE",
+  "automated_scope_verdict": "EPISTEMICALLY_INCONCLUSIVE",
+  "mean_epistemic_u": 0.605972,
+  "automated_mean_epistemic_u": 0.084839,
+  "schema_errors": []
+}

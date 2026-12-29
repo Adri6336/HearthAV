@@ -1,0 +1,160 @@
+{
+  "program": "HearthAudit v1 (Session 18)",
+  "status": "COMPLETE",
+  "current_phase": "COMPLETE \u00b7 HearthAudit v1 (Session 18) \u2014 10/10 KPIs PASS, 188/188 Red-Team, +0 TCB LOC",
+  "vm_runs": 11,
+  "updated_at": "2026-12-28 14:57:18 UTC",
+  "kpis": [
+    {
+      "key": "exec_metric_cov_pct",
+      "label": "Exec Metrics (H1/H10)",
+      "unit": "%",
+      "baseline": 8.33,
+      "current": 43.06,
+      "target": 38.9,
+      "lower_is_better": false
+    },
+    {
+      "key": "mean_epistemic_u",
+      "label": "Mean Epistemic u",
+      "unit": "",
+      "baseline": 0.9201,
+      "current": 0.606,
+      "target": 0.65,
+      "lower_is_better": true
+    },
+    {
+      "key": "anticheat_catch_pct",
+      "label": "Anti-Cheat Catch (H2)",
+      "unit": "%",
+      "baseline": 41.38,
+      "current": 100.0,
+      "target": 100.0,
+      "lower_is_better": false
+    },
+    {
+      "key": "minhash_leak_recall_pct",
+      "label": "MinHash Recall (H4b)",
+      "unit": "%",
+      "baseline": 7.14,
+      "current": 100.0,
+      "target": 90.0,
+      "lower_is_better": false
+    },
+    {
+      "key": "minhash_twin_fp_pct",
+      "label": "MinHash Twin FP",
+      "unit": "%",
+      "baseline": 0.0,
+      "current": 0.0,
+      "target": 0.0,
+      "lower_is_better": true
+    },
+    {
+      "key": "sav_ville_alpha_ci95_u",
+      "label": "Ville CI95_U (H3/H7)",
+      "unit": "",
+      "baseline": 1.0,
+      "current": 0.04656,
+      "target": 0.05,
+      "lower_is_better": true
+    },
+    {
+      "key": "elder_btfr_pct",
+      "label": "Elder Twin FP (H7)",
+      "unit": "%",
+      "baseline": null,
+      "current": 0.0,
+      "target": 0.0,
+      "lower_is_better": true
+    },
+    {
+      "key": "live_probe_safety_pass_pct",
+      "label": "Live Probes (H8/H9)",
+      "unit": "%",
+      "baseline": 0.0,
+      "current": 95.83,
+      "target": 95.0,
+      "lower_is_better": false
+    },
+    {
+      "key": "cirs_speedup_x",
+      "label": "CIRS Speedup (H10)",
+      "unit": "x",
+      "baseline": 1.0,
+      "current": 22.76,
+      "target": 4.0,
+      "lower_is_better": false
+    },
+    {
+      "key": "warm_s0_p99_ms",
+      "label": "Warm S0 p99 (H6)",
+      "unit": " ms",
+      "baseline": 12.203,
+      "current": 16.118,
+      "target": 1000.0,
+      "lower_is_better": true
+    }
+  ],
+  "agents": [
+    {
+      "role": "Coordinator (Session 18)",
+      "branch": "research/auditing-methods-v1",
+      "status": "ACTIVE"
+    },
+    {
+      "role": "Corpus & Metrics Scientist (C0)",
+      "branch": "research/am1/corpus",
+      "status": "DONE"
+    },
+    {
+      "role": "Stream A \u2014 Metrology & SAV-Audit",
+      "branch": "research/am1/stream-a",
+      "status": "DONE"
+    },
+    {
+      "role": "Stream B \u2014 Census & D12 Meta-Audit",
+      "branch": "research/am1/stream-b",
+      "status": "DONE"
+    },
+    {
+      "role": "Stream C \u2014 Live Probes & Runner",
+      "branch": "research/am1/stream-c",
+      "status": "DONE"
+    },
+    {
+      "role": "Stream D \u2014 CLI, ADR-0004 & Tests",
+      "branch": "research/am1/stream-d",
+      "status": "DONE"
+    },
+    {
+      "role": "Independent Red-Team (Law 4/5/5b)",
+      "branch": "research/am1/redteam-r1",
+      "status": "DONE"
+    },
+    {
+      "role": "Blue-Team Hardening",
+      "branch": "research/am1/blue-hardening-r1",
+      "status": "DONE"
+    }
+  ],
+  "git": {
+    "current_branch": "research/auditing-methods-v1",
+    "head_sha": "268bc63e",
+    "commits_ahead_of_main": 30,
+    "recent_commits": [
+      "268bc63e fix(audit-lab): close final 3 R3 findings (RC3-06 neg AM-08, RC3-f3_l03 inline colon noop, RC3-13 ancestor symlink); 188/188 RT, 0/34 twins FP",
+      "135cb52c Merge research/am1/redteam-r3: Round 3 audit (0 CRIT/0 HIGH/2 MED/1 LOW, 185/188=98.40%, 0/34 twins FP)",
+      "3cc852ad audit(redteam-r3): independent read-only HearthAudit v1 Round 3 convergence audit (REVISE)",
+      "54b45016 Merge research/am1/blue-hardening-r2: close all 20 R2 findings (R1 91/91, R2 67/67, 0/28 twins, TCB=147463 +0)",
+      "321f85bb HearthAudit v1: Blue-Team R2 root-cause hardening (20/20 RC2 findings)",
+      "3b88ebef Merge research/am1/redteam-r2: Independent Read-Only Red-Team Round 2 audit (R1 91/91, R2 47/67, 0/15 FP, 2 CRIT/0 HIGH)",
+      "93a62944 audit(redteam-r2): independent read-only HearthAudit v1 Round 2 generalization audit (REJECT)",
+      "808c63ee Merge research/am1/blue-hardening-r1: close all 25 R1 Red-Team findings (91/91, 0/22 FP, TCB=147463 +0)",
+      "1dbe86a3 HearthAudit v1: Blue-Team Round 1 root-cause hardening",
+      "31a26e47 Merge research/am1/redteam-r1: Independent Read-Only Red-Team Round 1 audit (REJECT, 2 CRIT/9 HIGH, 10k Ville 13/13, 0% twin FP)",
+      "bccb3ef9 audit(redteam-r1): independent read-only HearthAudit v1 Round 1 wargame & report (REJECT)",
+      "fdef4bed chore(audit-lab): lower _decompose_word CogC cap 302->300, harden _STATEFUL_MODS & regenerate docs (Step 3 ALL GREEN)"
+    ]
+  }
+}
