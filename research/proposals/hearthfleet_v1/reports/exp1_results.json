@@ -1,0 +1,119 @@
+{
+  "bundle_files": [
+    "core.deb",
+    "desktop.deb",
+    "policy.json",
+    "recovery.iso"
+  ],
+  "python_gate": {
+    "/home/lab0/uploads": "accepted",
+    "/srv/uploads": "Use one HearthGate mode per enrolled account and only that account\u2019s home",
+    "/var/home/lab0/uploads": "Use one HearthGate mode per enrolled account and only that account\u2019s home"
+  },
+  "release": "4.1.0~rc2~dev6.4.5",
+  "rosters": {
+    "boundary_64": {
+      "account_unit_count": 128,
+      "selected_uids": [
+        1000,
+        1001,
+        1002,
+        1003,
+        1004,
+        1005,
+        1006,
+        1007,
+        1008,
+        1009,
+        1010,
+        1011,
+        1012,
+        1013,
+        1014,
+        1015,
+        1016,
+        1017,
+        1018,
+        1019,
+        1020,
+        1021,
+        1022,
+        1023,
+        1024,
+        1025,
+        1026,
+        1027,
+        1028,
+        1029,
+        1030,
+        1031,
+        1032,
+        1033,
+        1034,
+        1035,
+        1036,
+        1037,
+        1038,
+        1039,
+        1040,
+        1041,
+        1042,
+        1043,
+        1044,
+        1045,
+        1046,
+        1047,
+        1048,
+        1049,
+        1050,
+        1051,
+        1052,
+        1053,
+        1054,
+        1055,
+        1056,
+        1057,
+        1058,
+        1059,
+        1060,
+        1061,
+        1062,
+        1063
+      ]
+    },
+    "boundary_65": {
+      "error": "Expected 1 to 64 interactive local accounts"
+    },
+    "interactive": {
+      "account_unit_count": 2,
+      "selected_uids": [
+        1000
+      ]
+    },
+    "mixed": {
+      "account_unit_count": 2,
+      "selected_uids": [
+        1000
+      ]
+    },
+    "nonstandard_home": {
+      "error": "Interactive UID 1000 needs a supported ID, account name and local /home directory"
+    },
+    "root_only": {
+      "error": "Expected 1 to 64 interactive local accounts"
+    },
+    "service_high_uid": {
+      "error": "Expected 1 to 64 interactive local accounts"
+    },
+    "service_only": {
+      "error": "Expected 1 to 64 interactive local accounts"
+    }
+  },
+  "source_sha256": {
+    "HearthAV/src/audit_policy/generation.py": "79ef070c82137b2b0ce1693158ef3d0d79d9c158f2885dfbf3ac65092470aae5",
+    "HearthAV/src/audit_policy/guard.py": "9a5d4575873e18e238e740603e8b257730db768bdac866126f01cb3f725ec3c9",
+    "HearthAV/src/audit_policy/shipping_manifest.json": "6c2789c2b583e05a6a2db71532e0e7b67cfbe69d20861eb03a64053e6b9e99ff",
+    "HearthAV/src/unified_core/managed.py": "162ddc4c72034521381f7ac56d6e1133dc4490a25faef5e821e6de56c07b4cdb"
+  },
+  "type": "direct Python function calls, synthetic data, no service activation"
+}

@@ -1,0 +1,1495 @@
+{
+  "attempts_per_tick": 120,
+  "capacity": 1000,
+  "connected_ticks": 100,
+  "runs": [
+    {
+      "admission_order": [
+        "bulk",
+        "critical"
+      ],
+      "connected_ticks_to_empty": 1,
+      "generated": {
+        "bulk": 9000,
+        "critical": 200
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "outage_ticks": 0,
+      "peak": 92,
+      "policy": "shared",
+      "rates": {
+        "bulk": 90,
+        "critical": 2
+      },
+      "refused": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "retry_attempts": 836,
+      "unique_received": {
+        "bulk": 9000,
+        "critical": 200
+      }
+    },
+    {
+      "admission_order": [
+        "critical",
+        "bulk"
+      ],
+      "connected_ticks_to_empty": 1,
+      "generated": {
+        "bulk": 9000,
+        "critical": 200
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "outage_ticks": 0,
+      "peak": 92,
+      "policy": "shared",
+      "rates": {
+        "bulk": 90,
+        "critical": 2
+      },
+      "refused": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "retry_attempts": 836,
+      "unique_received": {
+        "bulk": 9000,
+        "critical": 200
+      }
+    },
+    {
+      "admission_order": [
+        "bulk",
+        "critical"
+      ],
+      "connected_ticks_to_empty": 1,
+      "generated": {
+        "bulk": 9000,
+        "critical": 200
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "outage_ticks": 0,
+      "peak": 92,
+      "policy": "fixed",
+      "rates": {
+        "bulk": 90,
+        "critical": 2
+      },
+      "refused": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "retry_attempts": 836,
+      "unique_received": {
+        "bulk": 9000,
+        "critical": 200
+      }
+    },
+    {
+      "admission_order": [
+        "critical",
+        "bulk"
+      ],
+      "connected_ticks_to_empty": 1,
+      "generated": {
+        "bulk": 9000,
+        "critical": 200
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "outage_ticks": 0,
+      "peak": 92,
+      "policy": "fixed",
+      "rates": {
+        "bulk": 90,
+        "critical": 2
+      },
+      "refused": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "retry_attempts": 836,
+      "unique_received": {
+        "bulk": 9000,
+        "critical": 200
+      }
+    },
+    {
+      "admission_order": [
+        "bulk",
+        "critical"
+      ],
+      "connected_ticks_to_empty": 1,
+      "generated": {
+        "bulk": 9000,
+        "critical": 200
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "outage_ticks": 0,
+      "peak": 92,
+      "policy": "reserve",
+      "rates": {
+        "bulk": 90,
+        "critical": 2
+      },
+      "refused": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "retry_attempts": 836,
+      "unique_received": {
+        "bulk": 9000,
+        "critical": 200
+      }
+    },
+    {
+      "admission_order": [
+        "critical",
+        "bulk"
+      ],
+      "connected_ticks_to_empty": 1,
+      "generated": {
+        "bulk": 9000,
+        "critical": 200
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "outage_ticks": 0,
+      "peak": 92,
+      "policy": "reserve",
+      "rates": {
+        "bulk": 90,
+        "critical": 2
+      },
+      "refused": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "retry_attempts": 836,
+      "unique_received": {
+        "bulk": 9000,
+        "critical": 200
+      }
+    },
+    {
+      "admission_order": [
+        "bulk",
+        "critical"
+      ],
+      "connected_ticks_to_empty": 51,
+      "generated": {
+        "bulk": 9900,
+        "critical": 220
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 10,
+        "critical": 10
+      },
+      "outage_ticks": 10,
+      "peak": 1000,
+      "policy": "shared",
+      "rates": {
+        "bulk": 90,
+        "critical": 2
+      },
+      "refused": {
+        "bulk": 10,
+        "critical": 2
+      },
+      "retry_attempts": 918,
+      "unique_received": {
+        "bulk": 9890,
+        "critical": 218
+      }
+    },
+    {
+      "admission_order": [
+        "critical",
+        "bulk"
+      ],
+      "connected_ticks_to_empty": 51,
+      "generated": {
+        "bulk": 9900,
+        "critical": 220
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 10,
+        "critical": 10
+      },
+      "outage_ticks": 10,
+      "peak": 1000,
+      "policy": "shared",
+      "rates": {
+        "bulk": 90,
+        "critical": 2
+      },
+      "refused": {
+        "bulk": 12,
+        "critical": 0
+      },
+      "retry_attempts": 918,
+      "unique_received": {
+        "bulk": 9888,
+        "critical": 220
+      }
+    },
+    {
+      "admission_order": [
+        "bulk",
+        "critical"
+      ],
+      "connected_ticks_to_empty": 47,
+      "generated": {
+        "bulk": 9900,
+        "critical": 220
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 10,
+        "critical": 10
+      },
+      "outage_ticks": 10,
+      "peak": 922,
+      "policy": "fixed",
+      "rates": {
+        "bulk": 90,
+        "critical": 2
+      },
+      "refused": {
+        "bulk": 90,
+        "critical": 0
+      },
+      "retry_attempts": 911,
+      "unique_received": {
+        "bulk": 9810,
+        "critical": 220
+      }
+    },
+    {
+      "admission_order": [
+        "critical",
+        "bulk"
+      ],
+      "connected_ticks_to_empty": 47,
+      "generated": {
+        "bulk": 9900,
+        "critical": 220
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 10,
+        "critical": 10
+      },
+      "outage_ticks": 10,
+      "peak": 922,
+      "policy": "fixed",
+      "rates": {
+        "bulk": 90,
+        "critical": 2
+      },
+      "refused": {
+        "bulk": 90,
+        "critical": 0
+      },
+      "retry_attempts": 911,
+      "unique_received": {
+        "bulk": 9810,
+        "critical": 220
+      }
+    },
+    {
+      "admission_order": [
+        "bulk",
+        "critical"
+      ],
+      "connected_ticks_to_empty": 47,
+      "generated": {
+        "bulk": 9900,
+        "critical": 220
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 10,
+        "critical": 10
+      },
+      "outage_ticks": 10,
+      "peak": 922,
+      "policy": "reserve",
+      "rates": {
+        "bulk": 90,
+        "critical": 2
+      },
+      "refused": {
+        "bulk": 90,
+        "critical": 0
+      },
+      "retry_attempts": 911,
+      "unique_received": {
+        "bulk": 9810,
+        "critical": 220
+      }
+    },
+    {
+      "admission_order": [
+        "critical",
+        "bulk"
+      ],
+      "connected_ticks_to_empty": 47,
+      "generated": {
+        "bulk": 9900,
+        "critical": 220
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 10,
+        "critical": 10
+      },
+      "outage_ticks": 10,
+      "peak": 922,
+      "policy": "reserve",
+      "rates": {
+        "bulk": 90,
+        "critical": 2
+      },
+      "refused": {
+        "bulk": 90,
+        "critical": 0
+      },
+      "retry_attempts": 911,
+      "unique_received": {
+        "bulk": 9810,
+        "critical": 220
+      }
+    },
+    {
+      "admission_order": [
+        "bulk",
+        "critical"
+      ],
+      "connected_ticks_to_empty": 51,
+      "generated": {
+        "bulk": 11700,
+        "critical": 260
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 30,
+        "critical": 30
+      },
+      "outage_ticks": 30,
+      "peak": 1000,
+      "policy": "shared",
+      "rates": {
+        "bulk": 90,
+        "critical": 2
+      },
+      "refused": {
+        "bulk": 1810,
+        "critical": 42
+      },
+      "retry_attempts": 918,
+      "unique_received": {
+        "bulk": 9890,
+        "critical": 218
+      }
+    },
+    {
+      "admission_order": [
+        "critical",
+        "bulk"
+      ],
+      "connected_ticks_to_empty": 51,
+      "generated": {
+        "bulk": 11700,
+        "critical": 260
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 30,
+        "critical": 30
+      },
+      "outage_ticks": 30,
+      "peak": 1000,
+      "policy": "shared",
+      "rates": {
+        "bulk": 90,
+        "critical": 2
+      },
+      "refused": {
+        "bulk": 1812,
+        "critical": 40
+      },
+      "retry_attempts": 918,
+      "unique_received": {
+        "bulk": 9888,
+        "critical": 220
+      }
+    },
+    {
+      "admission_order": [
+        "bulk",
+        "critical"
+      ],
+      "connected_ticks_to_empty": 49,
+      "generated": {
+        "bulk": 11700,
+        "critical": 260
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 30,
+        "critical": 30
+      },
+      "outage_ticks": 30,
+      "peak": 962,
+      "policy": "fixed",
+      "rates": {
+        "bulk": 90,
+        "critical": 2
+      },
+      "refused": {
+        "bulk": 1890,
+        "critical": 0
+      },
+      "retry_attempts": 914,
+      "unique_received": {
+        "bulk": 9810,
+        "critical": 260
+      }
+    },
+    {
+      "admission_order": [
+        "critical",
+        "bulk"
+      ],
+      "connected_ticks_to_empty": 49,
+      "generated": {
+        "bulk": 11700,
+        "critical": 260
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 30,
+        "critical": 30
+      },
+      "outage_ticks": 30,
+      "peak": 962,
+      "policy": "fixed",
+      "rates": {
+        "bulk": 90,
+        "critical": 2
+      },
+      "refused": {
+        "bulk": 1890,
+        "critical": 0
+      },
+      "retry_attempts": 914,
+      "unique_received": {
+        "bulk": 9810,
+        "critical": 260
+      }
+    },
+    {
+      "admission_order": [
+        "bulk",
+        "critical"
+      ],
+      "connected_ticks_to_empty": 49,
+      "generated": {
+        "bulk": 11700,
+        "critical": 260
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 30,
+        "critical": 30
+      },
+      "outage_ticks": 30,
+      "peak": 962,
+      "policy": "reserve",
+      "rates": {
+        "bulk": 90,
+        "critical": 2
+      },
+      "refused": {
+        "bulk": 1890,
+        "critical": 0
+      },
+      "retry_attempts": 914,
+      "unique_received": {
+        "bulk": 9810,
+        "critical": 260
+      }
+    },
+    {
+      "admission_order": [
+        "critical",
+        "bulk"
+      ],
+      "connected_ticks_to_empty": 49,
+      "generated": {
+        "bulk": 11700,
+        "critical": 260
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 30,
+        "critical": 30
+      },
+      "outage_ticks": 30,
+      "peak": 962,
+      "policy": "reserve",
+      "rates": {
+        "bulk": 90,
+        "critical": 2
+      },
+      "refused": {
+        "bulk": 1890,
+        "critical": 0
+      },
+      "retry_attempts": 914,
+      "unique_received": {
+        "bulk": 9810,
+        "critical": 260
+      }
+    },
+    {
+      "admission_order": [
+        "bulk",
+        "critical"
+      ],
+      "connected_ticks_to_empty": 51,
+      "generated": {
+        "bulk": 14400,
+        "critical": 320
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 60,
+        "critical": 60
+      },
+      "outage_ticks": 60,
+      "peak": 1000,
+      "policy": "shared",
+      "rates": {
+        "bulk": 90,
+        "critical": 2
+      },
+      "refused": {
+        "bulk": 4510,
+        "critical": 102
+      },
+      "retry_attempts": 918,
+      "unique_received": {
+        "bulk": 9890,
+        "critical": 218
+      }
+    },
+    {
+      "admission_order": [
+        "critical",
+        "bulk"
+      ],
+      "connected_ticks_to_empty": 51,
+      "generated": {
+        "bulk": 14400,
+        "critical": 320
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 60,
+        "critical": 60
+      },
+      "outage_ticks": 60,
+      "peak": 1000,
+      "policy": "shared",
+      "rates": {
+        "bulk": 90,
+        "critical": 2
+      },
+      "refused": {
+        "bulk": 4512,
+        "critical": 100
+      },
+      "retry_attempts": 918,
+      "unique_received": {
+        "bulk": 9888,
+        "critical": 220
+      }
+    },
+    {
+      "admission_order": [
+        "bulk",
+        "critical"
+      ],
+      "connected_ticks_to_empty": 51,
+      "generated": {
+        "bulk": 14400,
+        "critical": 320
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 60,
+        "critical": 60
+      },
+      "outage_ticks": 60,
+      "peak": 1000,
+      "policy": "fixed",
+      "rates": {
+        "bulk": 90,
+        "critical": 2
+      },
+      "refused": {
+        "bulk": 4590,
+        "critical": 22
+      },
+      "retry_attempts": 918,
+      "unique_received": {
+        "bulk": 9810,
+        "critical": 298
+      }
+    },
+    {
+      "admission_order": [
+        "critical",
+        "bulk"
+      ],
+      "connected_ticks_to_empty": 51,
+      "generated": {
+        "bulk": 14400,
+        "critical": 320
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 60,
+        "critical": 60
+      },
+      "outage_ticks": 60,
+      "peak": 1000,
+      "policy": "fixed",
+      "rates": {
+        "bulk": 90,
+        "critical": 2
+      },
+      "refused": {
+        "bulk": 4590,
+        "critical": 22
+      },
+      "retry_attempts": 918,
+      "unique_received": {
+        "bulk": 9810,
+        "critical": 298
+      }
+    },
+    {
+      "admission_order": [
+        "bulk",
+        "critical"
+      ],
+      "connected_ticks_to_empty": 51,
+      "generated": {
+        "bulk": 14400,
+        "critical": 320
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 60,
+        "critical": 60
+      },
+      "outage_ticks": 60,
+      "peak": 1000,
+      "policy": "reserve",
+      "rates": {
+        "bulk": 90,
+        "critical": 2
+      },
+      "refused": {
+        "bulk": 4590,
+        "critical": 22
+      },
+      "retry_attempts": 918,
+      "unique_received": {
+        "bulk": 9810,
+        "critical": 298
+      }
+    },
+    {
+      "admission_order": [
+        "critical",
+        "bulk"
+      ],
+      "connected_ticks_to_empty": 51,
+      "generated": {
+        "bulk": 14400,
+        "critical": 320
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 60,
+        "critical": 60
+      },
+      "outage_ticks": 60,
+      "peak": 1000,
+      "policy": "reserve",
+      "rates": {
+        "bulk": 90,
+        "critical": 2
+      },
+      "refused": {
+        "bulk": 4590,
+        "critical": 22
+      },
+      "retry_attempts": 918,
+      "unique_received": {
+        "bulk": 9810,
+        "critical": 298
+      }
+    },
+    {
+      "admission_order": [
+        "bulk",
+        "critical"
+      ],
+      "connected_ticks_to_empty": 1,
+      "generated": {
+        "bulk": 6000,
+        "critical": 2000
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "outage_ticks": 0,
+      "peak": 80,
+      "policy": "shared",
+      "rates": {
+        "bulk": 60,
+        "critical": 20
+      },
+      "refused": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "retry_attempts": 726,
+      "unique_received": {
+        "bulk": 6000,
+        "critical": 2000
+      }
+    },
+    {
+      "admission_order": [
+        "critical",
+        "bulk"
+      ],
+      "connected_ticks_to_empty": 1,
+      "generated": {
+        "bulk": 6000,
+        "critical": 2000
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "outage_ticks": 0,
+      "peak": 80,
+      "policy": "shared",
+      "rates": {
+        "bulk": 60,
+        "critical": 20
+      },
+      "refused": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "retry_attempts": 726,
+      "unique_received": {
+        "bulk": 6000,
+        "critical": 2000
+      }
+    },
+    {
+      "admission_order": [
+        "bulk",
+        "critical"
+      ],
+      "connected_ticks_to_empty": 1,
+      "generated": {
+        "bulk": 6000,
+        "critical": 2000
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "outage_ticks": 0,
+      "peak": 80,
+      "policy": "fixed",
+      "rates": {
+        "bulk": 60,
+        "critical": 20
+      },
+      "refused": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "retry_attempts": 726,
+      "unique_received": {
+        "bulk": 6000,
+        "critical": 2000
+      }
+    },
+    {
+      "admission_order": [
+        "critical",
+        "bulk"
+      ],
+      "connected_ticks_to_empty": 1,
+      "generated": {
+        "bulk": 6000,
+        "critical": 2000
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "outage_ticks": 0,
+      "peak": 80,
+      "policy": "fixed",
+      "rates": {
+        "bulk": 60,
+        "critical": 20
+      },
+      "refused": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "retry_attempts": 726,
+      "unique_received": {
+        "bulk": 6000,
+        "critical": 2000
+      }
+    },
+    {
+      "admission_order": [
+        "bulk",
+        "critical"
+      ],
+      "connected_ticks_to_empty": 1,
+      "generated": {
+        "bulk": 6000,
+        "critical": 2000
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "outage_ticks": 0,
+      "peak": 80,
+      "policy": "reserve",
+      "rates": {
+        "bulk": 60,
+        "critical": 20
+      },
+      "refused": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "retry_attempts": 726,
+      "unique_received": {
+        "bulk": 6000,
+        "critical": 2000
+      }
+    },
+    {
+      "admission_order": [
+        "critical",
+        "bulk"
+      ],
+      "connected_ticks_to_empty": 1,
+      "generated": {
+        "bulk": 6000,
+        "critical": 2000
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "outage_ticks": 0,
+      "peak": 80,
+      "policy": "reserve",
+      "rates": {
+        "bulk": 60,
+        "critical": 20
+      },
+      "refused": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "retry_attempts": 726,
+      "unique_received": {
+        "bulk": 6000,
+        "critical": 2000
+      }
+    },
+    {
+      "admission_order": [
+        "bulk",
+        "critical"
+      ],
+      "connected_ticks_to_empty": 27,
+      "generated": {
+        "bulk": 6600,
+        "critical": 2200
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 10,
+        "critical": 10
+      },
+      "outage_ticks": 10,
+      "peak": 880,
+      "policy": "shared",
+      "rates": {
+        "bulk": 60,
+        "critical": 20
+      },
+      "refused": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "retry_attempts": 800,
+      "unique_received": {
+        "bulk": 6600,
+        "critical": 2200
+      }
+    },
+    {
+      "admission_order": [
+        "critical",
+        "bulk"
+      ],
+      "connected_ticks_to_empty": 27,
+      "generated": {
+        "bulk": 6600,
+        "critical": 2200
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 10,
+        "critical": 10
+      },
+      "outage_ticks": 10,
+      "peak": 880,
+      "policy": "shared",
+      "rates": {
+        "bulk": 60,
+        "critical": 20
+      },
+      "refused": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "retry_attempts": 800,
+      "unique_received": {
+        "bulk": 6600,
+        "critical": 2200
+      }
+    },
+    {
+      "admission_order": [
+        "bulk",
+        "critical"
+      ],
+      "connected_ticks_to_empty": 22,
+      "generated": {
+        "bulk": 6600,
+        "critical": 2200
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 10,
+        "critical": 10
+      },
+      "outage_ticks": 10,
+      "peak": 760,
+      "policy": "fixed",
+      "rates": {
+        "bulk": 60,
+        "critical": 20
+      },
+      "refused": {
+        "bulk": 0,
+        "critical": 160
+      },
+      "retry_attempts": 786,
+      "unique_received": {
+        "bulk": 6600,
+        "critical": 2040
+      }
+    },
+    {
+      "admission_order": [
+        "critical",
+        "bulk"
+      ],
+      "connected_ticks_to_empty": 22,
+      "generated": {
+        "bulk": 6600,
+        "critical": 2200
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 10,
+        "critical": 10
+      },
+      "outage_ticks": 10,
+      "peak": 760,
+      "policy": "fixed",
+      "rates": {
+        "bulk": 60,
+        "critical": 20
+      },
+      "refused": {
+        "bulk": 0,
+        "critical": 160
+      },
+      "retry_attempts": 786,
+      "unique_received": {
+        "bulk": 6600,
+        "critical": 2040
+      }
+    },
+    {
+      "admission_order": [
+        "bulk",
+        "critical"
+      ],
+      "connected_ticks_to_empty": 27,
+      "generated": {
+        "bulk": 6600,
+        "critical": 2200
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 10,
+        "critical": 10
+      },
+      "outage_ticks": 10,
+      "peak": 880,
+      "policy": "reserve",
+      "rates": {
+        "bulk": 60,
+        "critical": 20
+      },
+      "refused": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "retry_attempts": 800,
+      "unique_received": {
+        "bulk": 6600,
+        "critical": 2200
+      }
+    },
+    {
+      "admission_order": [
+        "critical",
+        "bulk"
+      ],
+      "connected_ticks_to_empty": 27,
+      "generated": {
+        "bulk": 6600,
+        "critical": 2200
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 10,
+        "critical": 10
+      },
+      "outage_ticks": 10,
+      "peak": 880,
+      "policy": "reserve",
+      "rates": {
+        "bulk": 60,
+        "critical": 20
+      },
+      "refused": {
+        "bulk": 0,
+        "critical": 0
+      },
+      "retry_attempts": 800,
+      "unique_received": {
+        "bulk": 6600,
+        "critical": 2200
+      }
+    },
+    {
+      "admission_order": [
+        "bulk",
+        "critical"
+      ],
+      "connected_ticks_to_empty": 31,
+      "generated": {
+        "bulk": 7800,
+        "critical": 2600
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 30,
+        "critical": 30
+      },
+      "outage_ticks": 30,
+      "peak": 1000,
+      "policy": "shared",
+      "rates": {
+        "bulk": 60,
+        "critical": 20
+      },
+      "refused": {
+        "bulk": 1100,
+        "critical": 380
+      },
+      "retry_attempts": 810,
+      "unique_received": {
+        "bulk": 6700,
+        "critical": 2220
+      }
+    },
+    {
+      "admission_order": [
+        "critical",
+        "bulk"
+      ],
+      "connected_ticks_to_empty": 31,
+      "generated": {
+        "bulk": 7800,
+        "critical": 2600
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 30,
+        "critical": 30
+      },
+      "outage_ticks": 30,
+      "peak": 1000,
+      "policy": "shared",
+      "rates": {
+        "bulk": 60,
+        "critical": 20
+      },
+      "refused": {
+        "bulk": 1120,
+        "critical": 360
+      },
+      "retry_attempts": 810,
+      "unique_received": {
+        "bulk": 6680,
+        "critical": 2240
+      }
+    },
+    {
+      "admission_order": [
+        "bulk",
+        "critical"
+      ],
+      "connected_ticks_to_empty": 28,
+      "generated": {
+        "bulk": 7800,
+        "critical": 2600
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 30,
+        "critical": 30
+      },
+      "outage_ticks": 30,
+      "peak": 1000,
+      "policy": "fixed",
+      "rates": {
+        "bulk": 60,
+        "critical": 20
+      },
+      "refused": {
+        "bulk": 960,
+        "critical": 620
+      },
+      "retry_attempts": 801,
+      "unique_received": {
+        "bulk": 6840,
+        "critical": 1980
+      }
+    },
+    {
+      "admission_order": [
+        "critical",
+        "bulk"
+      ],
+      "connected_ticks_to_empty": 28,
+      "generated": {
+        "bulk": 7800,
+        "critical": 2600
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 30,
+        "critical": 30
+      },
+      "outage_ticks": 30,
+      "peak": 1000,
+      "policy": "fixed",
+      "rates": {
+        "bulk": 60,
+        "critical": 20
+      },
+      "refused": {
+        "bulk": 960,
+        "critical": 620
+      },
+      "retry_attempts": 801,
+      "unique_received": {
+        "bulk": 6840,
+        "critical": 1980
+      }
+    },
+    {
+      "admission_order": [
+        "bulk",
+        "critical"
+      ],
+      "connected_ticks_to_empty": 31,
+      "generated": {
+        "bulk": 7800,
+        "critical": 2600
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 30,
+        "critical": 30
+      },
+      "outage_ticks": 30,
+      "peak": 1000,
+      "policy": "reserve",
+      "rates": {
+        "bulk": 60,
+        "critical": 20
+      },
+      "refused": {
+        "bulk": 1100,
+        "critical": 380
+      },
+      "retry_attempts": 810,
+      "unique_received": {
+        "bulk": 6700,
+        "critical": 2220
+      }
+    },
+    {
+      "admission_order": [
+        "critical",
+        "bulk"
+      ],
+      "connected_ticks_to_empty": 31,
+      "generated": {
+        "bulk": 7800,
+        "critical": 2600
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 30,
+        "critical": 30
+      },
+      "outage_ticks": 30,
+      "peak": 1000,
+      "policy": "reserve",
+      "rates": {
+        "bulk": 60,
+        "critical": 20
+      },
+      "refused": {
+        "bulk": 1120,
+        "critical": 360
+      },
+      "retry_attempts": 810,
+      "unique_received": {
+        "bulk": 6680,
+        "critical": 2240
+      }
+    },
+    {
+      "admission_order": [
+        "bulk",
+        "critical"
+      ],
+      "connected_ticks_to_empty": 31,
+      "generated": {
+        "bulk": 9600,
+        "critical": 3200
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 60,
+        "critical": 60
+      },
+      "outage_ticks": 60,
+      "peak": 1000,
+      "policy": "shared",
+      "rates": {
+        "bulk": 60,
+        "critical": 20
+      },
+      "refused": {
+        "bulk": 2900,
+        "critical": 980
+      },
+      "retry_attempts": 810,
+      "unique_received": {
+        "bulk": 6700,
+        "critical": 2220
+      }
+    },
+    {
+      "admission_order": [
+        "critical",
+        "bulk"
+      ],
+      "connected_ticks_to_empty": 31,
+      "generated": {
+        "bulk": 9600,
+        "critical": 3200
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 60,
+        "critical": 60
+      },
+      "outage_ticks": 60,
+      "peak": 1000,
+      "policy": "shared",
+      "rates": {
+        "bulk": 60,
+        "critical": 20
+      },
+      "refused": {
+        "bulk": 2920,
+        "critical": 960
+      },
+      "retry_attempts": 810,
+      "unique_received": {
+        "bulk": 6680,
+        "critical": 2240
+      }
+    },
+    {
+      "admission_order": [
+        "bulk",
+        "critical"
+      ],
+      "connected_ticks_to_empty": 28,
+      "generated": {
+        "bulk": 9600,
+        "critical": 3200
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 60,
+        "critical": 60
+      },
+      "outage_ticks": 60,
+      "peak": 1000,
+      "policy": "fixed",
+      "rates": {
+        "bulk": 60,
+        "critical": 20
+      },
+      "refused": {
+        "bulk": 2760,
+        "critical": 1220
+      },
+      "retry_attempts": 801,
+      "unique_received": {
+        "bulk": 6840,
+        "critical": 1980
+      }
+    },
+    {
+      "admission_order": [
+        "critical",
+        "bulk"
+      ],
+      "connected_ticks_to_empty": 28,
+      "generated": {
+        "bulk": 9600,
+        "critical": 3200
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 60,
+        "critical": 60
+      },
+      "outage_ticks": 60,
+      "peak": 1000,
+      "policy": "fixed",
+      "rates": {
+        "bulk": 60,
+        "critical": 20
+      },
+      "refused": {
+        "bulk": 2760,
+        "critical": 1220
+      },
+      "retry_attempts": 801,
+      "unique_received": {
+        "bulk": 6840,
+        "critical": 1980
+      }
+    },
+    {
+      "admission_order": [
+        "bulk",
+        "critical"
+      ],
+      "connected_ticks_to_empty": 31,
+      "generated": {
+        "bulk": 9600,
+        "critical": 3200
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 60,
+        "critical": 60
+      },
+      "outage_ticks": 60,
+      "peak": 1000,
+      "policy": "reserve",
+      "rates": {
+        "bulk": 60,
+        "critical": 20
+      },
+      "refused": {
+        "bulk": 2900,
+        "critical": 980
+      },
+      "retry_attempts": 810,
+      "unique_received": {
+        "bulk": 6700,
+        "critical": 2220
+      }
+    },
+    {
+      "admission_order": [
+        "critical",
+        "bulk"
+      ],
+      "connected_ticks_to_empty": 31,
+      "generated": {
+        "bulk": 9600,
+        "critical": 3200
+      },
+      "max_first_receipt_age_ticks": {
+        "bulk": 60,
+        "critical": 60
+      },
+      "outage_ticks": 60,
+      "peak": 1000,
+      "policy": "reserve",
+      "rates": {
+        "bulk": 60,
+        "critical": 20
+      },
+      "refused": {
+        "bulk": 2920,
+        "critical": 960
+      },
+      "retry_attempts": 810,
+      "unique_received": {
+        "bulk": 6680,
+        "critical": 2240
+      }
+    }
+  ]
+}

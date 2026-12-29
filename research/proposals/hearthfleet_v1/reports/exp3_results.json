@@ -1,0 +1,140 @@
+{
+  "affected": {
+    "common_subset": [
+      100,
+      0,
+      0
+    ],
+    "middle_subset": [
+      0,
+      18,
+      0
+    ],
+    "mixed": [
+      98,
+      2,
+      1
+    ],
+    "rare_all": [
+      0,
+      0,
+      20
+    ],
+    "rare_subset": [
+      0,
+      0,
+      5
+    ]
+  },
+  "allocations": {
+    "minimum_representation": [
+      96,
+      2,
+      2
+    ],
+    "rare_heavy": [
+      80,
+      10,
+      10
+    ],
+    "uniform": null
+  },
+  "budget": 100,
+  "independent_zero_failure_planning": {
+    "one_sided_alpha": 0.05,
+    "required_n": {
+      "0.0001": 29956,
+      "0.001": 2995,
+      "0.01": 299
+    },
+    "upper_at_100": 0.029513049607039932
+  },
+  "p_at_least_one_signal": {
+    "partial": {
+      "common_subset": {
+        "minimum_representation": 0.546138475,
+        "rare_heavy": 0.48204628,
+        "uniform": 0.553547095
+      },
+      "middle_subset": {
+        "minimum_representation": 0.153921788,
+        "rare_heavy": 0.573160132,
+        "uniform": 0.134698861
+      },
+      "mixed": {
+        "minimum_representation": 0.583295939,
+        "rare_heavy": 0.712523677,
+        "uniform": 0.557147463
+      },
+      "rare_all": {
+        "minimum_representation": 0.96,
+        "rare_heavy": 0.999999898,
+        "uniform": 0.148508616
+      },
+      "rare_subset": {
+        "minimum_representation": 0.366315789,
+        "rare_heavy": 0.939716161,
+        "uniform": 0.039371286
+      }
+    },
+    "partial_shared_outage": {
+      "common_subset": {
+        "minimum_representation": 0.491524628,
+        "rare_heavy": 0.433841652,
+        "uniform": 0.498192385
+      },
+      "middle_subset": {
+        "minimum_representation": 0.138529609,
+        "rare_heavy": 0.515844119,
+        "uniform": 0.121228975
+      },
+      "mixed": {
+        "minimum_representation": 0.524966345,
+        "rare_heavy": 0.641271309,
+        "uniform": 0.501432717
+      },
+      "rare_all": {
+        "minimum_representation": 0.864,
+        "rare_heavy": 0.899999908,
+        "uniform": 0.133657754
+      },
+      "rare_subset": {
+        "minimum_representation": 0.329684211,
+        "rare_heavy": 0.845744545,
+        "uniform": 0.035434158
+      }
+    },
+    "perfect": {
+      "common_subset": {
+        "minimum_representation": 0.628219831,
+        "rare_heavy": 0.561266193,
+        "uniform": 0.635805485
+      },
+      "middle_subset": {
+        "minimum_representation": 0.190502793,
+        "rare_heavy": 0.661238728,
+        "uniform": 0.16561535
+      },
+      "mixed": {
+        "minimum_representation": 0.666240001,
+        "rare_heavy": 0.801128109,
+        "uniform": 0.639484217
+      },
+      "rare_all": {
+        "minimum_representation": 1.0,
+        "rare_heavy": 1.0,
+        "uniform": 0.182250225
+      },
+      "rare_subset": {
+        "minimum_representation": 0.447368421,
+        "rare_heavy": 0.98374613,
+        "uniform": 0.049019559
+      }
+    }
+  },
+  "sizes": [
+    9800,
+    180,
+    20
+  ]
+}

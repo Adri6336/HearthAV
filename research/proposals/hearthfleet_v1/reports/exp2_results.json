@@ -1,0 +1,108 @@
+{
+  "runs": [
+    {
+      "all_actually_met": 3,
+      "decisions": {
+        "complete_inventory": {
+          "false_green": 0,
+          "true_green": 1
+        },
+        "fresh_responders": {
+          "false_green": 0,
+          "true_green": 1
+        },
+        "last_available": {
+          "false_green": 1,
+          "true_green": 2
+        }
+      },
+      "expected_scopes": 1,
+      "faulty_fresh_report_counterexample": {
+        "actual_met": 0,
+        "complete_inventory_false_green": true,
+        "reported_met": 1
+      },
+      "patterns": 6
+    },
+    {
+      "all_actually_met": 27,
+      "decisions": {
+        "complete_inventory": {
+          "false_green": 0,
+          "true_green": 1
+        },
+        "fresh_responders": {
+          "false_green": 42,
+          "true_green": 19
+        },
+        "last_available": {
+          "false_green": 91,
+          "true_green": 26
+        }
+      },
+      "expected_scopes": 3,
+      "faulty_fresh_report_counterexample": {
+        "actual_met": 2,
+        "complete_inventory_false_green": true,
+        "reported_met": 3
+      },
+      "patterns": 216
+    },
+    {
+      "all_actually_met": 729,
+      "decisions": {
+        "complete_inventory": {
+          "false_green": 0,
+          "true_green": 1
+        },
+        "fresh_responders": {
+          "false_green": 10864,
+          "true_green": 665
+        },
+        "last_available": {
+          "false_green": 14833,
+          "true_green": 728
+        }
+      },
+      "expected_scopes": 6,
+      "faulty_fresh_report_counterexample": {
+        "actual_met": 5,
+        "complete_inventory_false_green": true,
+        "reported_met": 6
+      },
+      "patterns": 46656
+    }
+  ],
+  "states": {
+    "absent_bad": [
+      0,
+      null,
+      null
+    ],
+    "absent_good": [
+      1,
+      null,
+      null
+    ],
+    "bad": [
+      0,
+      0,
+      0
+    ],
+    "good": [
+      1,
+      1,
+      1
+    ],
+    "stale_bad": [
+      0,
+      null,
+      1
+    ],
+    "stale_good": [
+      1,
+      null,
+      1
+    ]
+  }
+}
