@@ -159,3 +159,14 @@ python3 -B -m unittest discover -s research/auditing-methods/toolkit -p 'test_*.
 python3 -B -m unittest HearthAV/tests/docs/test_hearthaudit.py
 python3 HearthAV/packaging/check-source.py
 ```
+
+---
+
+## 9. Plug-In Integration & Turnkey Systemwide Efficacy Test Kit
+
+Following the HearthScale v1 plug-in pattern (commit `148f7585`), HearthAudit v1 was plugged into HearthAV packaging, tests, and operational docs (commit `3fbdaa77`, `+0` privileged-kernel TCB LOC at `147,463`):
+
+- **Hermetic build gate:** `HearthAV/packaging/check-source.py` enforces `hearthaudit.py run --tier S0 --json`, stages `hearthaudit.py` + `tools/audit_lab/`, and exposes an opt-in `--audit-s1` flag for live Tier-`S1` probes.
+- **Test wiring & stripped-checkout safety:** `HearthAV/tests/docs/test_hearthaudit.py` adds `HAS_FULL_CHECKOUT` guards and `TestHearthAuditPlugInWiring`; `HearthAV/tests/setup/test_source_bundle.py` adds `test_hearthaudit_v1_artifacts_and_remediations_wired` confirming byte-exact bundling of `hearthshell_words.py` and `offline_report.py`.
+- **Operational & developer docs:** Updated `README.md`, `HearthAV/README.md`, `DEVELOPMENT.md`, `AGENTS.md`, `HearthAV/docs/guides/{AUDIT,SECURITY,VERIFY}.md`, `HearthAV/docs/subsystems/_governance.json`, and `research/README.md`.
+- **Turnkey Systemwide Efficacy Test Kit ([`benchmarks/systemwide-efficacy/`](../../benchmarks/systemwide-efficacy/README.md)):** Self-contained, ready-to-run 72-metric efficacy kit (**not executed during setup**) containing the zero-drift `hearthaudit_entry.py` launcher, safe-by-default 11-stage `run_systemwide_efficacy.py` orchestrator (`--plan` / `--dry-run` / `--execute`), fail-closed Axiom `A1`–`A10` `merge_external_evidence.py` merger, `EFFICACY_TEST_MATRIX.md`, `PREFLIGHT_CHECKLIST.md`, `P1`–`P8` external/bare-metal/human-study protocols, JSON/CSV templates (incl. `external_study_attestation` and `rollout_evidence.template.json`), and offline `test_kit_sanity.py` (`7/7 OK`).

@@ -44,7 +44,7 @@ Whenever you add, rename, split, or modify a module, Rust crate/binary, C/eBPF h
    - Task-scoped AI context pack: `python3 HearthAV/tools/hearthscale.py context <targets...>`
    - Debt thermostat & `3:1` feature-to-consolidation cadence: `python3 HearthAV/tools/hearthscale.py thermostat`
    - Red-Team invariant compiler, read-only branch hygiene & audit: `rc-compile`, `hygiene`, `audit`, `backtest`
-   - Epistemic auditing CLI ([hearthaudit.py](HearthAV/tools/hearthaudit.py)): `run --tier S0|S1|S2`, `verify-bundle`, `meta-audit`, `ledger {append,verify,status}`, `elder-report`
+   - Epistemic auditing CLI ([hearthaudit.py](HearthAV/tools/hearthaudit.py)): `run --tier S0|S1|S2`, `verify-bundle`, `meta-audit`, `ledger {append,verify,status}`, `elder-report`; turnkey 72-metric efficacy kit: [Systemwide Efficacy Test Kit](benchmarks/systemwide-efficacy/README.md) (`run_systemwide_efficacy.py --plan` / `--execute`)
 4. **Mandatory ADR triggers:** Author a new ADR in [HearthAV/docs/adr/](HearthAV/docs/adr/README.md) before merging any CIRS Tier 3 change, `>= 3`-subsystem change, privilege-boundary edit, dual-impl/ABI contract change, or budget exception.
 5. **Regenerate & verify zero drift:**
    ```sh
