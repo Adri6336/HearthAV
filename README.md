@@ -2,8 +2,8 @@
   <img src="HearthAV/system/hearthav.svg" width="92" alt="HearthAV flaming shield logo">
   <h1>HearthAV for Linux</h1>
   <p><em>Ar Lorg D&#243;chais</em></p>
-  <p><b>Free, open-source antivirus for everyday Linux security in the age of AI-assisted hacking and malware.</b><br>
-  Checks disguised files, explains copied terminal commands, inspects running programs in memory, guards folders and network traffic, and includes an offline rescue scan. Zero cloud uploads and zero giant local AI models.</p>
+  <p><b>Free, open-source antivirus for Linux.</b><br>
+  Checks disguised files, explains copied terminal commands, inspects running processes, watches network traffic, and includes an offline rescue scanner. Everything runs locally on your machine.</p>
 
   <p>
     <a href="#why-hearthav-exists"><img src="https://img.shields.io/badge/Privacy-100%25%20Local-1f6237?style=flat-square" height="20" alt="Privacy: 100% Local"></a>&nbsp;
@@ -28,16 +28,16 @@
 
 <p align="center">
   <img src="HearthAV/docs/whitepaper/user_screenshots/user_ss1_overview.png" alt="HearthAV Overview window in the refreshed Luna XP theme showing Background checks are on, six green status tiles (Watching, Active, Balanced, Current, Verified, Ready), 1,456 files checked, and one-click Quick scan, Scan a file, Scan a folder, and Offline scan controls" width="860"><br>
-  <sub>Live <b>HearthAV Overview</b> in the refreshed <a href="#personalize-hearthav">Luna XP theme</a> (Desktop <code>4.1.0~rc2~dev6.4.5</code>, Unified Core <code>0.2.0</code>): all six shields green, zero cloud uploads, and one-click scans.</sub>
+  <sub><b>HearthAV Overview</b> in the refreshed <a href="#personalize-hearthav">Luna XP theme</a> (Desktop <code>4.1.0~rc2~dev6.4.5</code>, Unified Core <code>0.2.0</code>), showing six active status tiles and one-click scan controls.</sub>
 </p>
 
 <br>
 
 <table align="center">
   <tr>
-    <td align="center" width="25%"><b>0 uploads</b><br><sub>Every file, command, and log check stays on your computer</sub></td>
-    <td align="center" width="25%"><b>~0.1 to 0.5 GB</b><br><sub>Own shield memory before loading ClamAV signatures</sub></td>
-    <td align="center" width="25%"><b>0.0 J/hr idle</b><br><sub>On-request inspectors sleep until you click them</sub></td>
+    <td align="center" width="25%"><b>0 uploads</b><br><sub>File, command, and log checks stay on your computer</sub></td>
+    <td align="center" width="25%"><b>~0.1 to 0.5 GB</b><br><sub>Memory for HearthAV's own shields, before loading ClamAV</sub></td>
+    <td align="center" width="25%"><b>0.0 J/hr idle</b><br><sub>On-request inspectors use no power until you click them</sub></td>
     <td align="center" width="25%"><b>GPL-2.0-only</b><br><sub>Free and open source with no account, ads, or subscription</sub></td>
   </tr>
 </table>
@@ -45,53 +45,55 @@
 <br>
 
 > [!WARNING]
-> **Pre-release build (`Desktop 4.1.0~rc2~dev6.4.5`, `Unified Core 0.2.0`):** Every result in this README comes from maintainer-led lab tests and isolated virtual machines. No independent third-party security firm has audited HearthAV yet, and no multi-week physical laptop battery study has been published. Keep Linux updated, use a password manager with two-factor authentication, and keep one unplugged backup of files you cannot replace.
+> **Active R&D, pre-release (`Desktop 4.1.0~rc2~dev6.4.5`, `Unified Core 0.2.0`):** No release has been published yet. Please treat installs as testing and review builds rather than daily-driver protection. Results in this README come from maintainer-run lab tests and isolated virtual machines (detailed datasets are in [HearthAV-Research-Data](https://github.com/Adri6336/HearthAV-Research-Data)). No independent third-party security firm has audited HearthAV yet, and no multi-week physical laptop battery study has been published. Keep Linux updated, use a password manager with two-factor authentication, and keep an unplugged backup of files you cannot lose.
 
 ---
 
 ## Why HearthAV exists
 
-**And** millions of people pick Linux because it runs fast, respects privacy, and stays quiet while you work. **But** low-cost AI tools now let hackers rewrite malware and harmful scripts in seconds, hide runnable code inside normal-looking PDFs or archives, and craft convincing copy-paste terminal lures. Classic fingerprint lists miss brand-new edits, cloud scanners upload your private files to outside servers, and giant local AI models drain laptop batteries. **Therefore**, HearthAV combines readable local rules, isolated inspection workers, and an offline rescue drive so you stay protected without giving up speed or privacy.
+Most people run Linux because it is fast, respects privacy, and stays out of the way. That gets harder when cheap AI tools let attackers churn out slightly tweaked malware scripts, tuck runnable code inside ordinary PDFs or archives, and write convincing copy-paste terminal lures. Classic signature lists miss fresh edits. Cloud scanners solve some of that by sending your private files to outside servers, and big local language models chew through RAM and laptop battery. HearthAV takes a middle path with readable local rules, isolated scan workers, and an offline rescue drive.
 
-Almost every check inside HearthAV uses deterministic rules and file-format math. Only three tiny local helpers adapt to patterns: an 804-byte rapid-tamper sentinel, small per-app behavior models (137 adjustable numbers each), and a lightweight score combiner. Zero user files go to any cloud server, and no giant language model runs in the background.
+Almost every check inside HearthAV is deterministic: pattern rules and file-format parsing. Only three small local helpers adapt over time. Those are an 804-byte rapid-tamper detector, per-app behavior models with 137 adjustable numbers each, and a lightweight score combiner. Nothing leaves your computer, and no large language model runs in the background.
+
+For deeper reading, two companion PDFs cover the project at different levels:
 
 | Companion Whitepaper | Best For |
 | :--- | :--- |
-| <a href="end-user%20HearthAV%20whitepaper.pdf"><b>Plain-English End-User Whitepaper (PDF)</b></a> | Everyday Linux users who want clear explanations, analogies with explicit limits, custom diagrams, and live screenshots. |
-| <a href="expert%20HearthAV%20whitepaper.pdf"><b>Expert Technical Whitepaper (PDF)</b></a> | Administrators, auditors, and researchers looking for architecture diagrams, formal proofs, verified hardware tables, and 146 citations. |
+| <a href="end-user%20HearthAV%20whitepaper.pdf"><b>Plain-English End-User Whitepaper (PDF)</b></a> | Everyday Linux users who want clear explanations, analogies with explicit limits, diagrams, and live screenshots. |
+| <a href="expert%20HearthAV%20whitepaper.pdf"><b>Expert Technical Whitepaper (PDF)</b></a> | Administrators, auditors, and researchers looking for architecture diagrams, formal proofs, hardware tables, and 146 citations. |
 
 ---
 
 ## How HearthAV protects you
 
-Five focused local shields watch different parts of your computer and pass short clues to each other right on your machine. One odd quirk rarely sets off a false alarm, while two matching warnings stop a threat before it spreads.
+HearthAV splits its work across five local shields that share short signals right on your machine. A single mild quirk rarely triggers a block, so false alarms stay low. When two independent checks agree on a threat, HearthAV can stop or quarantine it before it spreads.
 
 <p align="center">
   <img src="HearthAV/docs/whitepaper/user_figures/ufig3_five_everyday_shields.svg" alt="Diagram showing five local HearthAV shields feeding a plain-English clue combiner on your computer with zero cloud uploads and zero giant AI model" width="840"><br>
-  <sub>Five local shields share clues so small warnings add up without draining your battery. (<a href="HearthAV/docs/whitepaper/user_figures/ufig3_five_everyday_shields.pdf">Vector PDF</a>)</sub>
+  <sub>The five local shields pass clues to a score combiner on your computer. (<a href="HearthAV/docs/whitepaper/user_figures/ufig3_five_everyday_shields.pdf">Vector PDF</a>)</sub>
 </p>
 
-| Shield | What it guards | Plain-English job |
+| Shield | What it guards | What it does |
 | :--- | :--- | :--- |
-| **1. Downloads & files** (`HearthProbe` + optional ClamAV) | Downloads, attachments, archives, AI/ML model files | Checks true file types, unpacks nested archives safely in memory, and catches hidden scripts even when a file is renamed or slightly rewritten. |
-| **2. Terminal commands** (`Bash Inspector` / `HearthShell v4`) | Copy-pasted shell commands | Catches risky one-liners before you press Enter, clears the clipboard, breaks down every step in plain English, and offers safer alternatives. |
-| **3. Running apps & memory** (`HearthProc v1` + `HearthMem`) | Active processes and live memory | Explains what is running on your PC on request (`0.0 J/hr` when idle), spots disguised programs or altered memory, and says plainly what could not be read. |
-| **4. Network & startup guardrails** (`HearthWall v2` + `HearthGate`) | Outbound/inbound network, startup paths, AI coding zones | Adds quiet operating-system guardrails, spots slow probing scans, and hides sensitive folders like `~/.ssh` and cloud keys from confined tools. |
-| **5. Decoy files & offline rescue** (`HearthImmune` + `HearthRescue v2`) | Home folders, rollback, deep OS checks | Watches harmless canary files for rapid ransomware-style edits, helps restore safely, and boots a read-only USB/one-time rescue scanner outside your OS. |
+| **1. Downloads & files** (`HearthProbe` + optional ClamAV) | Downloads, attachments, archives, AI/ML model files | Verifies true file types, unpacks nested archives in memory, and catches hidden scripts even after a file is renamed or tweaked. |
+| **2. Terminal commands** (`Bash Inspector` / `HearthShell v4`) | Copy-pasted shell commands | Flags risky one-liners before you hit Enter, clears the clipboard, walks through each step, and suggests a safer command. |
+| **3. Running apps & memory** (`HearthProc v1` + `HearthMem`) | Active processes and live memory | Explains what is running when you ask (`0.0 J/hr` idle). Spots disguised binaries or modified memory and notes what could not be read. |
+| **4. Network & startup guardrails** (`HearthWall v2` + `HearthGate`) | Network traffic, startup paths, AI coding zones | Adds OS-level guardrails, spots slow probing scans, and hides sensitive folders like `~/.ssh` and cloud keys from confined tools. |
+| **5. Decoy files & offline rescue** (`HearthImmune` + `HearthRescue v2`) | Home folders, rollback, deep OS checks | Watches harmless canary files for rapid ransomware-style edits, helps restore touched files, and boots a read-only rescue scanner outside your OS. |
 
-### Locked glass booth isolation (and where that comparison stops)
+### How files are scanned safely
 
-Reading a rigged PDF, photo, or archive can itself be dangerous if a scanner opens it with administrator keys. HearthAV avoids that by handing a single read-only file handle into a locked, disposable worker with no network access, no folder browsing, a hard memory ceiling, and no ability to run newly written code. Only a short plain-English verdict comes back to your screen.
+A rigged PDF, photo, or archive can exploit a scanner that opens it with broad permissions. HearthAV avoids that by handing a single read-only file handle to a disposable worker. That worker has no network access, no directory browsing, a hard memory cap, and no ability to execute newly written code. It returns a short verdict and exits.
 
 > [!NOTE]
-> **Where this comparison stops:** A locked glass booth protects your files from hostile downloads and pasted scripts on a healthy Linux system. It stops working if someone tampered with your firmware or operating system before HearthAV booted. For that rarer case, use **HearthRescue** from a clean USB drive (see below).
+> Worker isolation protects a healthy Linux system against malicious downloads and pasted scripts. It cannot help if someone already compromised your firmware or OS before HearthAV started. For that case, boot **HearthRescue** from a clean USB drive (shown below).
 
 <details>
 <summary><b>CLI entry points, GNOME Wayland setup &amp; technical research papers</b></summary>
 
-* **GNOME Wayland clipboard setup:** Setup installs and turns on the HearthAV GNOME extension when you choose Bash Inspector. **Sign out and back in** after installing or updating so GNOME loads it.
+* **GNOME Wayland clipboard setup:** When you enable Bash Inspector, setup installs and turns on the HearthAV GNOME extension. Sign out and back in after installing or updating so GNOME loads it.
 * **Optional terminal commands:**
-  * `hearthav inspect-cmd "<command>"` explains a command safely without running it (strictly offline unless you pass opt-in flags like `--fetch-remote` or `--expand-chain`).
+  * `hearthav inspect-cmd "<command>"` explains a command without running it. It stays offline unless you pass opt-in flags like `--fetch-remote` or `--expand-chain`.
   * `hearthav processes` / `hearthav processes --deep` / `hearthav gui --processes` inspects running processes on request.
   * `hearthav deep-probe <path>` runs deep structural, XOR, and AI/ML artifact inspection on one file.
   * `hearthav decoy status` reports canary file coverage in your home folder.
@@ -104,38 +106,42 @@ Reading a rigged PDF, photo, or archive can itself be dangerous if a scanner ope
 
 ## Live screenshots
 
-Every image below was captured directly from live HearthAV code (`Desktop 4.1.0~rc2~dev6.4.5`, refreshed Luna XP theme), using real output from an air-gapped Linux `6.8.0-163-generic` QEMU/KVM virtual machine for the installer, Bash Inspector, and Processes views.
+All screenshots below come from live HearthAV code (`Desktop 4.1.0~rc2~dev6.4.5`, refreshed Luna XP theme). The Bash Inspector and Processes captures show real output from an air-gapped Linux `6.8.0-163-generic` QEMU/KVM virtual machine.
 
 ### Activity & Quarantine
-Flagged items explain in plain English why they paused, keep unreadable archives honestly marked **Not checked**, and put **Export**, **Mark safe**, and **Restore** one click away. Nothing gets deleted behind your back.
+
+Flagged items explain why they were held back, and unreadable or password-protected archives stay marked **Not checked**. Nothing is deleted automatically. **Export**, **Mark safe**, and **Restore** are right in the view if you want to share a report or recover a file.
 
 <p align="center">
   <img src="HearthAV/docs/whitepaper/user_screenshots/user_ss2_activity.png" alt="HearthAV Activity page in the refreshed Luna XP theme showing a quarantined disguised PDF script, a password-protected zip marked Not checked, and a flagged terminal command with Investigate, Deep Probe File, Export, Mark safe, Dismiss, and Restore buttons" width="840"><br>
-  <sub>Live <b>Activity</b> page with realistic local examples: automatic quarantine only triggers when independent checks agree, and Restore stays ready if you trust a file.</sub>
+  <sub><b>Activity</b> page showing local examples: automatic quarantine waits for independent checks to agree, and Restore stays available if you trust a file.</sub>
 </p>
 
 ### Bash Inspector (stopping copy-paste terminal traps)
-Copy an unfamiliar command from a forum and HearthAV opens a calm side drawer without stealing focus or running a single character of it. Here it inspects a live `curl -kfsSL ... | sudo bash` lure, flags the disabled certificate check and root execution, estimates the blast radius, and suggests a safer download-first command.
+
+When you copy an unfamiliar command from a forum or blog, HearthAV opens a side drawer without stealing focus or running a single character of it. Here it inspects a live `curl -kfsSL ... | sudo bash` lure, flags the disabled certificate check and root execution, estimates the blast radius, and offers a safer download-first command.
 
 <p align="center">
   <img src="HearthAV/docs/whitepaper/user_screenshots/user_ss3_bash_drawer.png" alt="HearthAV Bash Inspector drawer in the refreshed Luna XP blue theme flagging a critical remote-pipe-to-sudo command with blast radius, safer alternative, four numbered plain-English steps, Inspect remote chain button, and green Discard command button" width="380"><br>
-  <sub>Live <b>Bash Inspector</b> drawer (refreshed Luna XP blue) showing real <code>HearthShell v4</code> analysis from our air-gapped Linux 6.8 virtual machine.</sub>
+  <sub><b>Bash Inspector</b> drawer (Luna XP blue) running <code>HearthShell v4</code> analysis in an air-gapped Linux 6.8 virtual machine.</sub>
 </p>
 
 ### Processes (`HearthProc v1`, 0.0 J/hr idle)
-The **Processes** tab stays asleep until you click **Inspect processes**. Pass 1 builds the readable family tree in roughly 40 to 100 ms; Pass 2 checks unique binaries and live memory, spelling out why a row looks unusual instead of flashing a vague red dot.
+
+**Processes** uses no background power until you click **Inspect processes**. Pass 1 builds the process tree in roughly 40 to 100 ms. Pass 2 checks unique binaries and live memory, spelling out why any flagged row looks unusual.
 
 <p align="center">
   <img src="HearthAV/docs/whitepaper/user_screenshots/user_ss4_processes.png" alt="HearthAV Processes window in the refreshed Luna XP theme displaying 77 live guest processes from a Linux 6.8 virtual machine, Tree 43 ms, Deep 188 ms, 0.0 J/hr idle, and PID 132 highlighted High risk with a plain-English contrast reason" width="840"><br>
-  <sub>Live <b>Processes</b> view showing 77 processes from our Linux 6.8 virtual machine (tree in 43 ms, deep checks in 188 ms, <code>0.0 J/hr</code> idle).</sub>
+  <sub><b>Processes</b> view showing 77 processes from a Linux 6.8 virtual machine (tree in 43 ms, deep checks in 188 ms, <code>0.0 J/hr</code> idle).</sub>
 </p>
 
 ### Offline Rescue (`HearthRescue v2`)
-Checking a deeply infected operating system from inside is like testing whether a bathroom scale is rigged while standing on it. **HearthRescue** boots a clean, read-only Debian Live environment outside your main OS, keeps networking off, opens your drive strictly read-only, and watches CPU/drive temperatures and battery level so long scans pause safely.
+
+An already-compromised operating system cannot reliably scan itself. **HearthRescue** boots a clean, read-only Debian Live environment outside your main OS, keeps networking turned off, and mounts your drive read-only. It also monitors CPU, drive temperature, and battery level so long scans can pause safely.
 
 <p align="center">
   <img src="HearthAV/docs/whitepaper/user_screenshots/user_ss6_rescue.png" alt="HearthAV Rescue v2 offline kiosk showing the glowing shield logo, brushed metal backdrop, thermal and power telemetry strip, read-only ext4 volume selector, Full Deep mode selector, and Start read-only scan button" width="840"><br>
-  <sub>Live <b>HearthRescue v2</b> offline kiosk with read-only drive selection, <b>Full Deep</b> / <b>Quick Forensic</b> modes, and live CPU/NVMe/battery guardrails.</sub>
+  <sub><b>HearthRescue v2</b> offline kiosk with read-only drive selection, <b>Full Deep</b> / <b>Quick Forensic</b> modes, and CPU, NVMe, and battery monitoring.</sub>
 </p>
 
 ---
@@ -156,17 +162,17 @@ Checking a deeply infected operating system from inside is like testing whether 
 
    *No `git` installed?* Click **Code &rarr; Download ZIP** above, unzip it, open a terminal inside the folder, and run `bash -p install-hearthav.sh`.
 
-3. **Review your shields in `LunaTUI v1`.** Navigate with `Tab`, arrow keys, `Space`, and `Enter`, or click options with your mouse. Calm Quiet Shield defaults are pre-selected (Enhanced monitoring stays off to save battery). Fresh installs open in **Luna XP**; pass `--theme classic` to pick Hearth Classic. Upgrades preserve your saved theme and opt-outs.
-4. **Wait for the first self-test.** Downloading the initial threat database and building the scanner can take a few minutes. When the harmless built-in test scan passes, the [Orbit welcome chime](HearthAV/system/orbit.wav) plays once (unless muted) and **HearthAV** appears in your Applications menu.
+3. **Review your shields in `LunaTUI v1`.** Move around with `Tab`, arrow keys, `Space`, and `Enter`, or use your mouse. The default Quiet Shield options are pre-selected (Enhanced monitoring stays off to save battery). Fresh installs open in **Luna XP**; pass `--theme classic` for Hearth Classic. Upgrades keep your saved theme and opt-outs.
+4. **Wait for the first self-test.** Downloading the initial threat database and building the scanner takes a few minutes. Once the built-in test scan passes, the [Orbit welcome chime](HearthAV/system/orbit.wav) plays once (unless muted) and **HearthAV** shows up in your Applications menu.
 
 <p align="center">
   <img src="HearthAV/docs/whitepaper/user_screenshots/user_ss5_lunatui.png" alt="LunaTUI v1 terminal installer rendered inside a live KVM Linux 6.8 virtual machine showing the refreshed Luna XP protection options checklist on top and the Installation Complete dialog with clickable Ways to give support links on the bottom" width="760"><br>
-  <sub>Live <b>LunaTUI v1</b> frames captured inside our QEMU/KVM Linux 6.8 virtual machine: protection checklist (top) and completion dialog with optional <i>Ways to give</i> links (bottom).</sub>
+  <sub><b>LunaTUI v1</b> captured inside a QEMU/KVM Linux 6.8 virtual machine: protection checklist (top) and completion dialog with optional <i>Ways to give</i> links (bottom).</sub>
 </p>
 
 ### Will my computer run HearthAV?
 
-HearthAV's own shields stay tiny (roughly **0.1 to 0.5 GB** of RAM). Most of the memory requirement comes from the full **ClamAV** signature database (~**1.0 to 1.2 GB** per resident scanner worker, plus headroom when two checks overlap).
+HearthAV's own shields use little memory (roughly **0.1 to 0.5 GB** of RAM). Most of the RAM requirement comes from the full **ClamAV** signature database (~**1.0 to 1.2 GB** per resident scanner worker, plus headroom when two checks overlap).
 
 | Mode | Minimum RAM | Recommended RAM | Storage &amp; Linux requirements |
 | :--- | :--- | :--- | :--- |
@@ -177,7 +183,7 @@ HearthAV's own shields stay tiny (roughly **0.1 to 0.5 GB** of RAM). Most of the
 
 <p align="center">
   <img src="HearthAV/docs/whitepaper/user_figures/ufig5_memory_and_hardware_guide.svg" alt="Horizontal bar chart comparing memory needs across HearthAV modes from ~0.1 to 0.5 GB for HearthAV's own shields up to 4 GB min and 8 GB recommended with ClamAV enabled" width="820"><br>
-  <sub>Memory requirements depend on which mode you turn on. (<a href="HearthAV/docs/whitepaper/user_figures/ufig5_memory_and_hardware_guide.pdf">Vector PDF</a>)</sub>
+  <sub>Memory requirements by mode. (<a href="HearthAV/docs/whitepaper/user_figures/ufig5_memory_and_hardware_guide.pdf">Vector PDF</a>)</sub>
 </p>
 
 ### Supported Linux systems
@@ -189,7 +195,7 @@ HearthAV's own shields stay tiny (roughly **0.1 to 0.5 GB** of RAM). Most of the
 | **Arch Linux**, **EndeavourOS**, **CachyOS**, **Manjaro** | Full desktop app, background checks, and Unified protection (`pacman` + `systemd-boot` / Arch BLS / GRUB2). |
 | **openSUSE Tumbleweed / Slowroll / Leap** | Full desktop app, background checks, and Unified protection (`zypper` + GRUB2/BLS). |
 | **Steam Deck (SteamOS)** | Home-folder offline scanner inside a separate container in Desktop Mode. Leaves the SteamOS system image untouched. |
-| **Immutable / atomic Linux &amp; older kernels** | Fedora Silverblue / Kinoite / Bazzite and NixOS route cleanly to **Portable mode** ([`PORTABLE.md`](HearthAV/docs/guides/PORTABLE.md)). Older kernels (like stock Debian 12 / Linux 6.1) still run basic scans; updating to Linux 6.8+ unlocks full kernel guards. |
+| **Immutable / atomic Linux &amp; older kernels** | Fedora Silverblue / Kinoite / Bazzite and NixOS use **Portable mode** ([`PORTABLE.md`](HearthAV/docs/guides/PORTABLE.md)). Older kernels (like stock Debian 12 / Linux 6.1) still run basic scans; updating to Linux 6.8+ unlocks full kernel guards. |
 
 <details>
 <summary><b>What each installer option does</b></summary>
@@ -197,17 +203,17 @@ HearthAV's own shields stay tiny (roughly **0.1 to 0.5 GB** of RAM). Most of the
 | Option | What it does |
 | :--- | :--- |
 | **Unified protection** | Adds file scanning, extra checks for new programs, and the background system service (`hearthd`). |
-| **HearthWall / BPF LSM** | Enables kernel-level network and program guards in your bootloader when supported. |
-| **HearthGate blocking in `~/Downloads`** | Checks programs launched from `~/Downloads` and its subfolders before they execute. |
+| **HearthWall / BPF LSM** | Turns on kernel-level network and program guards in your bootloader when supported. |
+| **HearthGate blocking in `~/Downloads`** | Checks programs launched from `~/Downloads` and its subfolders before they run. |
 | **Check files in the background at sign-in** | Watches folders like `~/Downloads` even when the HearthAV window is closed. |
-| **Enhanced monitoring** *(off by default)* | Checks files and running apps more frequently using more CPU and battery. |
+| **Enhanced monitoring** *(off by default)* | Checks files and running apps more often, using more CPU and battery. |
 | **Bash clipboard inspector** | Reviews copied terminal commands locally on `x86_64` and clears the clipboard while you decide. |
 | **Quarantine confirmed downloads** | Moves a download to quarantine only after two independent checks agree. Restore anytime from **Activity**. |
 | **Pause matching apps for five seconds** | Briefly pauses a matching native program after the same two-check confirmation. Never deletes or permanently locks an app. |
-| **HearthImmune baseline and recovery** | Places decoy canary files, watches for rapid edits, and keeps safe shadow copies for rollback (`--no-immune-heal` to opt out). |
-| **Quiet Shield kernel hardening** | Installs desktop-safe kernel settings while keeping Flatpak, Chrome, Firefox, and Steam sandboxes working (`--no-sysctl` to opt out). |
-| **HearthAV Rescue (Debian Live)** | Saves a verified bootable ISO at `~/HearthAV-Rescue/HearthAV-Rescue-amd64.iso` without touching plugged-in USB drives (`--no-rescue` to skip). |
-| **Add a shortcut in `~/Desktop`** | Places a launcher on your Desktop when that folder exists. |
+| **HearthImmune baseline and recovery** | Places decoy canary files, watches for rapid edits, and keeps shadow copies for rollback (`--no-immune-heal` to opt out). |
+| **Quiet Shield kernel hardening** | Applies desktop-safe kernel settings while keeping Flatpak, Chrome, Firefox, and Steam sandboxes working (`--no-sysctl` to opt out). |
+| **HearthAV Rescue (Debian Live)** | Saves a bootable ISO at `~/HearthAV-Rescue/HearthAV-Rescue-amd64.iso` without touching plugged-in USB drives (`--no-rescue` to skip). |
+| **Add a shortcut in `~/Desktop`** | Adds a launcher on your Desktop if that folder exists. |
 
 </details>
 
@@ -228,7 +234,7 @@ HearthAV's own shields stay tiny (roughly **0.1 to 0.5 GB** of RAM). Most of the
 
 ---
 
-## Day-to-day use and what "0 threats found" really means
+## Everyday use
 
 You can run a **Quick scan**, **Scan a file**, or **Scan a folder** straight from **Overview** without changing any settings. The status symbol in the bottom bar matches **Overview**:
 
@@ -239,13 +245,13 @@ You can run a **Quick scan**, **Scan a file**, or **Scan a folder** straight fro
 | **&#9670;** | **Needs attention** | Something looked unusual, or a file was password-protected, oversized, or unreadable. Leave it closed and open **Activity**. |
 | **&#9650;** | **Action required** | A confirmed threat or high-priority alert. Leave the file closed and review **Activity** right away. |
 
-**Honest status rule:** A green "0 threats found" message never hides what a scanner could not read. Like an airport baggage X-ray that hits a locked steel box, HearthAV labels password-protected archives, damaged containers, and permission-blocked folders **Not checked** or **Incomplete** instead of calling them clean.
+A green "0 threats found" result only covers files HearthAV could actually read. Password-protected archives, damaged containers, and permission-blocked folders are labeled **Not checked** or **Incomplete** instead of clean.
 
 ---
 
 ## Personalize HearthAV
 
-Open **Tools &rarr; Appearance** to pick your look, artwork, and sounds. Changes save immediately for your account without touching protection settings.
+Open **Tools &rarr; Appearance** to pick your theme, artwork, and sounds. Changes apply right away for your account without touching protection settings.
 
 [![Bash Inspector showing the same photo-copy steps in Hearth Classic, Frutiger Aero, Neon, Desktop 98, Tangerine, Midnight Hi-Fi and Luna XP](HearthAV/docs/images/HearthAV-Inspector-Themes.png)](HearthAV/docs/images/HearthAV-Inspector-Themes.png)
 
@@ -274,27 +280,27 @@ Preview sounds anytime in **Appearance** (21 events, 8 sound banks, or **Silent*
 
 ## Honest limits
 
-No antivirus catches every attack. Software handles disguised files and risky commands well, while phishing messages and password safety still depend on everyday habits.
+No antivirus catches everything. HearthAV handles disguised files and risky commands well, while phishing pages and password habits still depend on you.
 
 | Threat or situation | How HearthAV helps | What it cannot guarantee |
 | :--- | :--- | :--- |
 | **Disguised downloads** *(PDFs, images, zips, scripts)* | Combines optional ClamAV signatures with `HearthProbe` structure checks inside an isolated worker. | Encrypted zips, damaged archives, and oversized files are marked **Not checked** instead of clean. |
-| **Copy-paste "ClickFix" hacking lures** | Bash Inspector clears your clipboard, reveals hidden characters, and explains steps in plain English. | A very fast paste can beat the drawer, and clipboard history apps may keep a copy. |
+| **Copy-paste "ClickFix" hacking lures** | Bash Inspector clears your clipboard, reveals hidden characters, and explains each step. | A very fast paste can beat the drawer, and clipboard history apps may keep a copy. |
 | **Fileless &amp; in-memory threats** | `HearthMem` and `HearthProc v1` check live executables, memory changes, and loaded libraries without pausing apps. | Under default Linux desktop privacy limits, byte-level reads of unrelated sibling apps are restricted. Deep rootkits require offline **HearthRescue**. |
-| **Ransomware &amp; folder prowlers** | Canary decoy files and `HearthImmune` flag rapid edits early and help roll back touched files. | Always keep an **unplugged backup** of irreplaceable photos and records. |
+| **Ransomware &amp; folder snooping** | Canary decoy files and `HearthImmune` flag rapid edits early and help roll back touched files. | Always keep an **unplugged backup** of irreplaceable photos and records. |
 | **Network scans &amp; probes** | `HearthWall v2` spots slow scans and suspicious probes with minimal battery cost and without decrypting HTTPS. | Default observe/auto behavior depends on kernel support and SELinux policy; brand-new websites can still look normal. |
 | **Phishing &amp; social engineering** | Can block known bad addresses when network guards are active. | Cannot stop you from typing a real password or bank code into a brand-new fake login page. Use a password manager and 2FA. |
-| **Admin password &amp; firmware tampering** | Flags odd system changes and offers offline **HearthRescue** from a clean USB drive. | Once you enter your password for an unfamiliar script, Linux obeys you. Hardware/firmware chip attacks sit outside software reach. |
+| **Admin password &amp; firmware tampering** | Flags odd system changes and offers offline **HearthRescue** from a clean USB drive. | Once you enter your password for an unfamiliar script, Linux obeys you. Hardware and firmware chip attacks are outside what OS software can stop. |
 
 <details>
 <summary><b>Common questions &amp; troubleshooting</b></summary>
 
-* **Why did Linux ask for my password?** Installing ClamAV packages and optional system services requires administrator approval. Linux hides typed password characters in a terminal; type it and press **Enter**.
+* **Why did Linux ask for my password?** Installing ClamAV packages and optional system services needs administrator approval. Linux hides typed password characters in a terminal, so type it and press **Enter**.
 * **Why does the first install take several minutes?** Downloading the initial threat database and compiling components depend on your internet speed and CPU. Keep the terminal open until the self-test finishes.
 * **How do I test that scanning works?** Open **Quick guide &rarr; Test scanner**. It uses harmless industry-standard test data and never touches personal files.
 * **Why does Rescue need Secure Boot off?** The current Debian Live Rescue ISO (`HearthAV-Rescue-amd64.iso`) is unsigned, so UEFI Secure Boot must be turned off temporarily when booting it from USB.
-* **Why are there decoy files in my home folder?** On native Linux (not SteamOS), HearthAV places harmless canary files to catch ransomware or prowling programs early. Check status with `hearthav decoy status`.
-* **Where do I ask for help?** Open **Quick guide** inside the app or file an issue on [GitHub Issues](https://github.com/Adri6336/HearthAV/issues) with your Linux version and a screenshot or exported report (checked for private paths first).
+* **Why are there decoy files in my home folder?** On native Linux (not SteamOS), HearthAV places harmless canary files to catch ransomware or credential stealers early. Check status with `hearthav decoy status`.
+* **Where do I ask for help?** Open **Quick guide** inside the app or file an issue on [GitHub Issues](https://github.com/Adri6336/HearthAV/issues) with your Linux version and a screenshot or exported report (check it for private paths first).
 
 </details>
 
@@ -302,7 +308,7 @@ No antivirus catches every attack. Software handles disguised files and risky co
 
 ## Ways to give
 
-HearthAV is free for everyone under GPL-2.0-only. If it helps protect your computer, please consider giving back:
+HearthAV is free under GPL-2.0-only. If it helps protect your computer, please consider giving back:
 
 * **Support HearthAV development:** [GitHub Sponsors](https://github.com/sponsors/Adri6336) &middot; [Buy Me a Coffee](https://buymeacoffee.com/spacecowgoesmoo) &middot; [Cash App ($TechPriest49)](https://cash.app/$TechPriest49)
 * **Support victims of abuse and violation:** [Donate directly to RAINN](https://give.rainn.org/donate)
@@ -311,12 +317,12 @@ HearthAV is free for everyone under GPL-2.0-only. If it helps protect your compu
 
 ## For administrators, auditors, and developers
 
-HearthAV spans Python (`HearthAV/src/`), Rust (`HearthAV/core/`), C11 (`HearthAV/native/`), and eBPF (`HearthAV/core/bpf/`, `HearthAV/confinement/`), paired with systemd units, Polkit policies, and AppArmor profiles under [GNU GPL v2.0](LICENSE).
+HearthAV is written in Python (`HearthAV/src/`), Rust (`HearthAV/core/`), C11 (`HearthAV/native/`), and eBPF (`HearthAV/core/bpf/`, `HearthAV/confinement/`), with systemd units, Polkit policies, and AppArmor profiles under [GNU GPL v2.0](LICENSE).
 
 | Resource | Purpose |
 | :--- | :--- |
-| <a href="end-user%20HearthAV%20whitepaper.pdf">End-User Whitepaper (PDF)</a> | Plain-English guide with diagrams and live screenshots |
-| <a href="expert%20HearthAV%20whitepaper.pdf">Expert Technical Whitepaper (PDF)</a> | Full architecture, equations, verified hardware table, and 146 citations |
+| <a href="end-user%20HearthAV%20whitepaper.pdf">End-User Whitepaper (PDF)</a> | End-user guide with diagrams and live screenshots |
+| <a href="expert%20HearthAV%20whitepaper.pdf">Expert Technical Whitepaper (PDF)</a> | Full architecture, equations, hardware table, and 146 citations |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | Engineering contract, security invariants, and verification commands |
 | [ARCHITECTURE_INDEX.md](HearthAV/docs/generated/ARCHITECTURE_INDEX.md) | Auto-generated subsystem graph and codebase metrics |
 | [TRUST_BOUNDARIES.md](HearthAV/docs/generated/TRUST_BOUNDARIES.md) | Systemd capabilities, Polkit actions, and AppArmor profiles |
