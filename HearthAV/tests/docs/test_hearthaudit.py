@@ -20,6 +20,9 @@ HEARTH_ROOT = TESTS_DOCS_DIR.parent.parent
 REPO_ROOT = HEARTH_ROOT.parent
 TOOLS_DIR = HEARTH_ROOT / "tools"
 CLI_PATH = TOOLS_DIR / "hearthaudit.py"
+GRAPH_PATH = HEARTH_ROOT / "docs" / "generated" / "codebase_graph.json"
+MANIFEST_PATH = HEARTH_ROOT / "docs" / "subsystems.json"
+HAS_FULL_CHECKOUT = GRAPH_PATH.is_file() and MANIFEST_PATH.is_file()
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
@@ -337,6 +340,7 @@ class TestMerkleLedger(unittest.TestCase):
             self.assertIn("AM-06", status["alerts"])
 
 
+@unittest.skipUnless(HAS_FULL_CHECKOUT, "Requires full repository checkout with docs/generated/codebase_graph.json")
 class TestStaticCensus(unittest.TestCase):
     """Tier-S0 live static census checks."""
 
@@ -438,6 +442,7 @@ class TestProbesAndRunner(unittest.TestCase):
         self.assertTrue(r["requires_full_s1"])
         self.assertEqual(len(r["selected_domains"]), 12)
 
+    @unittest.skipUnless(HAS_FULL_CHECKOUT, "Requires full repository checkout with docs/generated/codebase_graph.json")
     def test_am70_oica_computed_in_s0_run(self) -> None:
         bundle = runner.run_audit(REPO_ROOT, tier="S0")
         by_id = {m["id"]: m for m in bundle["metrics"]}
@@ -492,6 +497,7 @@ class TestProbesAndRunner(unittest.TestCase):
 class TestHearthAuditCLI(unittest.TestCase):
     """End-to-end subprocess tests for HearthAV/tools/hearthaudit.py."""
 
+    @unittest.skipUnless(HAS_FULL_CHECKOUT, "Requires full repository checkout with docs/generated/codebase_graph.json")
     def test_cli_run_s0_json(self) -> None:
         proc = _run_cli("run", "--tier", "S0", "--json")
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -500,10 +506,12 @@ class TestHearthAuditCLI(unittest.TestCase):
         self.assertEqual(data["schema_errors"], [])
         self.assertEqual(data["total_metrics"], 72)
 
+    @unittest.skipUnless(HAS_FULL_CHECKOUT, "Requires full repository checkout with docs/generated/codebase_graph.json")
     def test_cli_strict_auto_exits_two_on_inconclusive(self) -> None:
         proc = _run_cli("run", "--tier", "S0", "--strict-auto", "--json")
         self.assertEqual(proc.returncode, 2, proc.stderr)
 
+    @unittest.skipUnless(HAS_FULL_CHECKOUT, "Requires full repository checkout with docs/generated/codebase_graph.json")
     def test_cli_verify_bundle_valid_and_tampered(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             out = Path(td) / "b.json"
@@ -518,6 +526,7 @@ class TestHearthAuditCLI(unittest.TestCase):
             bad_path.write_text(json.dumps(bad), encoding="utf-8")
             self.assertEqual(_run_cli("verify-bundle", str(bad_path), "--json").returncode, 1)
 
+    @unittest.skipUnless(HAS_FULL_CHECKOUT, "Requires full repository checkout with docs/generated/codebase_graph.json")
     def test_cli_ledger_append_verify_status_and_tamper(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             bpath = Path(td) / "b.json"
@@ -542,6 +551,7 @@ class TestHearthAuditCLI(unittest.TestCase):
             self.assertEqual(_run_cli("meta-audit", "--dev-corpus", str(dev), "--rt-corpus", str(rt_clean), "--json").returncode, 0)
             self.assertEqual(_run_cli("meta-audit", "--dev-corpus", str(dev), "--rt-corpus", str(rt_leak), "--json").returncode, 1)
 
+    @unittest.skipUnless(HAS_FULL_CHECKOUT, "Requires full repository checkout with docs/generated/codebase_graph.json")
     def test_cli_elder_report_stdout_and_atomic_out(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             md_path = Path(td) / "summary.md"
@@ -880,6 +890,40 @@ class TestBlueHardeningR1Regressions(unittest.TestCase):
                         "metrics": [],
                     },
                 )
+
+
+class TestHearthAuditPlugInWiring(unittest.TestCase):
+    """Verify HearthAudit v1 packaging, boundary hygiene, ADR, and shipping integration."""
+
+    def test_check_source_invokes_and_stages_hearthaudit(self) -> None:
+        cs = (HEARTH_ROOT / "packaging" / "check-source.py").read_text(encoding="utf-8")
+        self.assertIn("hearthaudit.py", cs)
+        self.assertIn('"--tier", "S0"', cs)
+        self.assertIn('"--audit-s1"', cs)
+        self.assertIn("audit_lab", cs)
+
+    def test_all_audit_lab_modules_clean_of_external_study_refs_and_catalog_valid(self) -> None:
+        pat = re.compile(r"\b" + "res" + r"earch(?:_[a-z_]+)?/[A-Za-z0-9_./-]+")
+        audit_lab_dir = TOOLS_DIR / "audit_lab"
+        targets = [CLI_PATH] + sorted(audit_lab_dir.glob("*.py"))
+        self.assertGreaterEqual(len(targets), 10)
+        for fpath in targets:
+            text = fpath.read_text(encoding="utf-8")
+            self.assertEqual(pat.findall(text), [], f"Disallowed path literal in {fpath}")
+        cat = schema.load_catalog()
+        self.assertEqual(schema.validate_catalog(cat), [])
+
+    @unittest.skipUnless(HAS_FULL_CHECKOUT, "Requires full repository checkout with docs/adr and shipping manifest")
+    def test_adr_and_remediated_modules_tracked(self) -> None:
+        adr = HEARTH_ROOT / "docs" / "adr" / "0004-hearthaudit-v1-epistemic-auditing.md"
+        adr_readme = HEARTH_ROOT / "docs" / "adr" / "README.md"
+        self.assertTrue(adr.is_file())
+        self.assertIn("0004-hearthaudit-v1-epistemic-auditing.md", adr_readme.read_text(encoding="utf-8"))
+        manifest = json.loads(
+            (HEARTH_ROOT / "src" / "audit_policy" / "shipping_manifest.json").read_text(encoding="utf-8")
+        )
+        self.assertIn("src/hearthshell/hearthshell_words.py", manifest["editions"])
+        self.assertIn("src/offline_rescue/offline_report.py", manifest["editions"])
 
 
 if __name__ == "__main__":

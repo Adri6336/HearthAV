@@ -290,3 +290,17 @@ class SourceBundle(unittest.TestCase):
             self.assertIn("src/setup/setup_stage.py", lib_cache)
             self.assertIn("src/setup/setup_stage.py", installer_sh)
             self.assertEqual(bundle.read("setup_stage.py"), portable.source_path("setup_stage.py").read_bytes())
+
+    def test_hearthaudit_v1_artifacts_and_remediations_wired(self):
+        lib_cache = (ROOT / "packaging/installer/lib_cache.sh").read_text(encoding="utf-8")
+        check_source = (ROOT / "packaging/check-source.py").read_text(encoding="utf-8")
+        with zipfile.ZipFile(self.bundle) as bundle:
+            for name in ("hearthshell_words.py", "offline_report.py"):
+                self.assertEqual(guard.SOURCES[f"{guard.LIB}/{name}"], name)
+                self.assertIn(name, portable.sources())
+                self.assertEqual(bundle.read(name), portable.source_path(name).read_bytes())
+        self.assertIn("offline_report.py", lib_cache)
+        self.assertIn("hearthaudit.py", check_source)
+        self.assertIn("audit_lab", check_source)
+        self.assertTrue((ROOT / "tools/hearthaudit.py").is_file())
+        self.assertTrue((ROOT / "tools/audit_lab/catalog.json").is_file())

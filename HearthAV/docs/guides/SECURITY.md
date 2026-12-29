@@ -179,6 +179,7 @@ Full automated verification, drift-checked privilege/ABI ledgers ([TRUST_BOUNDAR
 
 ### Release verification checklist
 
-- Run `python3 HearthAV/tools/gen_docs.py --check` and `python3 HearthAV/packaging/check-source.py --core --session --system-gate`.
+- Run `python3 HearthAV/tools/gen_docs.py --check` and `python3 HearthAV/packaging/check-source.py --core --session --system-gate` (pass `--audit-s1` to include live HearthAudit v1 Tier-S1 probes).
+- Run `python3 HearthAV/tools/hearthaudit.py run --tier S1 --out /tmp/hearthaudit-s1.json --elder-report /tmp/hearthaudit-elder.md`, verify with `hearthaudit.py verify-bundle`, and check any longitudinal SAV-Audit ledger with `hearthaudit.py ledger verify`. For the full 72-metric efficacy suite and external protocols (`P1`–`P8`), use the [Systemwide Efficacy Test Kit](../../../benchmarks/systemwide-efficacy/README.md).
 - Run `cargo test --workspace --locked --offline` and `cargo clippy --workspace --all-targets -- -D warnings` (plus `--features hearth-bpf/live,hearthd/live`).
 - Verify `hearthd` inside QEMU guests across target kernel versions and exercise fresh install, update, and `--remove` uninstall of `HearthAV-Setup.run`.

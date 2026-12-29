@@ -1,0 +1,7 @@
+# Ignore run outputs and local append-only ledgers while keeping directory anchors.
+results/*
+!results/.gitkeep
+ledger/*.jsonl
+ledger/*.tmp
+__pycache__/
+*.pyc

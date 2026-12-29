@@ -359,4 +359,8 @@ For a separate system core build, follow the [Unified core guide](docs/guides/UN
 
 Contributors and auditors can verify the 12-unit 4-stratum DAG, decentralized subsystem manifests, auto-derived 5-edition shipping closure (`shipping_manifest.json`), single-source C/Rust/Python ABI contracts, and TCB freeze directly from the repository root with `python3 HearthAV/tools/gen_docs.py --check`, `python3 HearthAV/tools/hearth_contracts.py --check --verify-c`, and `python3 HearthAV/tools/hearthscale.py audit` (`route`, `sentinel`, `context`, `thermostat`, `rc-compile`). See the [ADR Index](docs/adr/README.md) and the [HearthScale v1 Research Paper](../research/papers/2026-12-27_HEARTHSCALE_V1_COMPLEXITY_GOVERNANCE_PAPER.md).
 
+### Epistemic efficacy auditing (`HearthAudit v1`)
+
+Auditors can run the zero-TCB epistemic auditing engine from the repository root with `python3 HearthAV/tools/hearthaudit.py run --tier S0|S1` (plus `verify-bundle`, `meta-audit`, `ledger {append,verify,status}`, and `elder-report`), enforcing Axiom `A1`–`A10` external-evidence locks, an RFC 6962 Merkle SAV-Audit ledger, structural MinHash disjointness (`AM-67`), and sanitized plain-English reporting. See [ADR-0004](docs/adr/0004-hearthaudit-v1-epistemic-auditing.md), the turnkey [Systemwide Efficacy Test Kit](../benchmarks/systemwide-efficacy/README.md), and the [HearthAudit v1 Research Paper](../research/papers/2026-12-28_HEARTHAUDIT_V1_EPISTEMIC_AUDITING_PAPER.md).
+
 The package builder uses a fixed timestamp for repeatable archives. Compiler and distribution differences can change package hashes. Verify rebuilt artifacts independently. This project is distributed under GPL version 2. The source and license are in this folder. ClamAV comes from the operating system.

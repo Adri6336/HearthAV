@@ -61,7 +61,7 @@ Whenever you add, rename, delete, or modify a Python module, Rust crate/binary, 
    python3 HearthAV/tools/gen_docs.py --check && python3 HearthAV/tools/hearth_contracts.py --check
    ```
 
-This `--check` gate (along with `hearth_contracts.py --check --verify-c`, `hearthscale.py audit`, and `hearthscale.py rc-compile`) is automatically enforced by [HearthAV/packaging/check-source.py](HearthAV/packaging/check-source.py) and [HearthAV/tests/docs/test_doc_generation.py](HearthAV/tests/docs/test_doc_generation.py). Never edit files inside `HearthAV/docs/generated/`, `HearthAV/docs/subsystems.json`, or `HearthAV/src/audit_policy/shipping_manifest.json` by hand.
+This `--check` gate (along with `hearth_contracts.py --check --verify-c`, `hearthscale.py audit`, `hearthscale.py rc-compile`, and `hearthaudit.py run --tier S0 --json`) is automatically enforced by [HearthAV/packaging/check-source.py](HearthAV/packaging/check-source.py) and [HearthAV/tests/docs/test_doc_generation.py](HearthAV/tests/docs/test_doc_generation.py). Never edit files inside `HearthAV/docs/generated/`, `HearthAV/docs/subsystems.json`, or `HearthAV/src/audit_policy/shipping_manifest.json` by hand.
 
 ### Reviewing a Python change
 
@@ -232,6 +232,9 @@ python3 HearthAV/tools/gen_docs.py
 # 2. Enforce zero doc drift, zero unclassified files, modularity budgets, and zero broken links
 python3 HearthAV/tools/gen_docs.py --check
 
+# 2b. Run HearthAudit v1 Tier-S0 static epistemic census (use --tier S1 or the Systemwide Efficacy Test Kit for full release audits)
+python3 HearthAV/tools/hearthaudit.py run --tier S0 --json
+
 # 3. Run targeted Python unit tests (fast iteration)
 python3 -B -m unittest HearthAV/tests/docs/test_doc_generation.py HearthAV/tests/setup/test_source_bundle.py HearthAV/tests/scanning/test_inspection.py -v
 
@@ -247,7 +250,8 @@ python3 HearthAV/packaging/check-source.py
 
 ### Pre-Commit Sign-Off
 - [ ] All new files/crates/units registered once in `HearthAV/docs/subsystems/<id>.json` (`gen_docs.py` auto-derives `subsystems.json` and `shipping_manifest.json` with 5-edition parity and `worker_preloads`)
-- [ ] `python3 HearthAV/tools/gen_docs.py --check`, `hearth_contracts.py --check`, and `hearthscale.py audit` exit `0` (0 drift, 0 cycles, modularity budgets green, `0 broken` links)
+- [ ] `python3 HearthAV/tools/gen_docs.py --check`, `hearth_contracts.py --check`, `hearthscale.py audit`, and `hearthaudit.py run --tier S0` exit `0` (0 drift, 0 cycles, modularity budgets green, `0 broken` links)
+- [ ] For full pre-release efficacy evaluations, review the turnkey [Systemwide Efficacy Test Kit](benchmarks/systemwide-efficacy/README.md)
 - [ ] New or modified security boundaries reflected in [TRUST_BOUNDARIES.md](HearthAV/docs/generated/TRUST_BOUNDARIES.md) / [ABI_IPC_BPF_LEDGER.md](HearthAV/docs/generated/ABI_IPC_BPF_LEDGER.md)
 - [ ] Relevant unit/adversarial tests added and passing
 - [ ] No unintended edits to signed release artifacts or `research*/` trees

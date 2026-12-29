@@ -323,7 +323,8 @@ HearthAV spans Python (`HearthAV/src/`), Rust (`HearthAV/core/`), C11 (`HearthAV
 | [ABI_IPC_BPF_LEDGER.md](HearthAV/docs/generated/ABI_IPC_BPF_LEDGER.md) | Kernel hooks, C wire contracts, IPC sockets, and FFI bridges |
 | [SUBSYSTEM_MAP.md](HearthAV/docs/generated/SUBSYSTEM_MAP.md) | Full module, crate, binary, and systemd unit inventory |
 | [CLI_AND_POLICY_SURFACE.md](HearthAV/docs/generated/CLI_AND_POLICY_SURFACE.md) | Live `hearthav` / `hearth-ctl` commands and preference schema |
-| [ADR Index](HearthAV/docs/adr/README.md) | Architecture Decision Records for the 12-unit DAG, parity regimes, TCB freeze, and ABI contracts |
+| [ADR Index](HearthAV/docs/adr/README.md) | Architecture Decision Records for the 12-unit DAG, parity regimes, TCB freeze, ABI contracts, and `HearthAudit v1` epistemic auditing (`ADR-0004`) |
+| [Systemwide Efficacy Test Kit](benchmarks/systemwide-efficacy/README.md) | Turnkey 72-metric efficacy & safety test suite (`HearthAudit v1`, KVM, Rust, benchmarks, and `P1`–`P8` protocols) |
 | [HearthAV Research Hub](research/README.md) | Corpora, scorecards, and historical R&amp;D papers (see note below) |
 
 <details>
@@ -340,5 +341,6 @@ For current production invariants, prefer live code, `HearthAV/docs/generated/`,
 * [Quiet Shield v1](research/papers/2026-12-27_HEARTHAV_QUIET_SHIELD_PHASE1_RESEARCH_PAPER.md) &middot; [Silent Silicon v1](research/papers/2026-12-27_HEARTHAV_SILENT_SILICON_PHASE2_RESEARCH_PAPER.md)
 * [HearthRescue v2](research/papers/2026-12-27_HEARTHRESCUE_V2_OFFLINE_FORENSICS_BATTERY_PAPER.md) &middot; [Desktop Personalization](research/papers/2026-12-26_HEARTHAV_DESKTOP_PERSONALIZATION.md)
 * [HearthScale v1](research/papers/2026-12-27_HEARTHSCALE_V1_COMPLEXITY_GOVERNANCE_PAPER.md) (12-unit DAG, polyglot fitness ratchets, ABI contracts, and AI-era operating model)
+* [HearthAudit v1](research/papers/2026-12-28_HEARTHAUDIT_V1_EPISTEMIC_AUDITING_PAPER.md) (72-metric epistemic auditing, RFC 6962 Merkle SAV-Audit ledger, structural MinHash, and CIRS-coupled live probes)
 
 </details>

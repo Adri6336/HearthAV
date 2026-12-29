@@ -4423,9 +4423,9 @@
       "by_privilege_tier": {
         "build-release": {
           "c_loc": 0,
-          "py_loc": 2867,
+          "py_loc": 2870,
           "rust_loc": 0,
-          "total_loc": 2867
+          "total_loc": 2870
         },
         "privileged-kernel": {
           "c_loc": 10013,
@@ -6279,7 +6279,7 @@
       "high_param_fns": [],
       "imported_by": [],
       "imports": [],
-      "loc": 175,
+      "loc": 178,
       "long_functions": [],
       "max_cog_c": 31,
       "max_nesting": 2,
@@ -6294,8 +6294,8 @@
       ],
       "summary": "Build and test the working sources without replacing signed release artifacts.",
       "tests": [],
-      "total_cc": 42,
-      "total_cog_c": 46,
+      "total_cc": 43,
+      "total_cog_c": 48,
       "uses_ctypes": false,
       "uses_subprocess": true
     },

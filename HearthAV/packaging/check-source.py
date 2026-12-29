@@ -13,7 +13,7 @@ _HERE = Path(__file__).resolve().parent
 ROOT = _HERE.parent if _HERE.name == "packaging" and (_HERE.parent / "hearthav").is_file() else _HERE
 
 
-def _verify_and_stage_tools(work: Path, env: dict[str, str]) -> None:
+def _verify_and_stage_tools(work: Path, env: dict[str, str], *, audit_s1: bool = False) -> None:
     """Verify generated docs, ABI contracts, and governance gates, then stage tools into work."""
     gen_docs = ROOT / "tools" / "gen_docs.py"
     if not gen_docs.is_file():
@@ -29,6 +29,8 @@ def _verify_and_stage_tools(work: Path, env: dict[str, str]) -> None:
     hearthaudit = ROOT / "tools" / "hearthaudit.py"
     if hearthaudit.is_file() and (ROOT / "tools" / "audit_lab").is_dir():
         subprocess.run([sys.executable, "-IB", str(hearthaudit), "run", "--tier", "S0", "--json"], cwd=ROOT.parent, env=env, check=True, stdout=subprocess.DEVNULL)
+        if audit_s1:
+            subprocess.run([sys.executable, "-IB", str(hearthaudit), "run", "--tier", "S1", "--json"], cwd=ROOT.parent, env=env, check=True, stdout=subprocess.DEVNULL)
     # The AST regression test also imports the generator from its temporary checkout.
     (work / "tools").mkdir()
     for helper in ("gen_docs.py", "shipments.py", "python_graph.py"):
@@ -61,6 +63,7 @@ def main():
     parser.add_argument("--system-gate", action="store_true", help="also build and test both system gate packages offline")
     parser.add_argument("--core", action="store_true", help="also test the LSM policy offline and the project sandbox locally")
     parser.add_argument("--gtk", action="store_true", help="exercise desktop layouts on a private Xvfb display")
+    parser.add_argument("--audit-s1", action="store_true", help="also run live HearthAudit v1 Tier-S1 probes before building")
     args = parser.parse_args()
     if os.getuid() == 0 or os.geteuid() != os.getuid():
         parser.error("Run as an ordinary user.")
@@ -123,7 +126,7 @@ def main():
         def run(*args):
             subprocess.run(args, cwd=work, env=env, check=True)
 
-        _verify_and_stage_tools(work, env)
+        _verify_and_stage_tools(work, env, audit_s1=args.audit_s1)
 
         run("./packaging/build.sh", *headers)
         flags = ["-I"+headers[0]+"/usr/include", "-I"+headers[0]+"/usr/include/"+

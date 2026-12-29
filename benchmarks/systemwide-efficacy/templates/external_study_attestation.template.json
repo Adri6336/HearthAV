@@ -1,0 +1,16 @@
+{
+  "_instructions": [
+    "Attach this object as 'external_study_attestation' on any COMPLETED external-locked metric.",
+    "Required fields enforced by HearthAV/tools/audit_lab/schema.py:",
+    "  - study_id: non-empty trimmed printable ASCII (no control chars)",
+    "  - method: non-empty trimmed printable ASCII describing protocol (e.g. 'P4_ABBA_RAPL_COULOMB')",
+    "  - completed_date: strict non-future UTC calendar date in YYYY-MM-DD format",
+    "  - reviewer: non-empty trimmed printable ASCII identifying independent reviewer",
+    "  - artifact_sha256: lowercase 64-char hex SHA-256 of the archived raw evidence artifact"
+  ],
+  "study_id": "REPLACE_WITH_UNIQUE_STUDY_ID",
+  "method": "REPLACE_WITH_PROTOCOL_AND_METHOD",
+  "completed_date": "YYYY-MM-DD",
+  "reviewer": "REPLACE_WITH_INDEPENDENT_REVIEWER_ID",
+  "artifact_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+}

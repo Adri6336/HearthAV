@@ -1,0 +1,148 @@
+{
+  "schema_version": 1,
+  "kit_name": "HearthAV Systemwide Efficacy Test Kit",
+  "stages": [
+    {
+      "id": "preflight",
+      "description": "Read-only environment probe, tool SHA-256 fingerprint, and 72-metric catalog validation/parity check.",
+      "prerequisites": ["Python 3.10+", "Clean or recorded git checkout"],
+      "default_enabled": true,
+      "estimated_runtime": "< 5 s",
+      "metrics_covered": ["catalog_integrity"],
+      "commands": [
+        "python3 -IB HearthAV/tools/hearthaudit.py --help (in-process catalog + SHA-256 check)"
+      ]
+    },
+    {
+      "id": "governance",
+      "description": "Zero-drift docs, C/Rust/Python ABI contract check, HearthScale DAG/TCB audit, and Red-Team invariant compiler.",
+      "prerequisites": ["Python 3.10+", "Optional C compiler for --verify-c"],
+      "default_enabled": true,
+      "estimated_runtime": "10-25 s",
+      "metrics_covered": ["AM-38", "AM-41", "AM-61", "AM-63", "AM-64"],
+      "commands": [
+        "python3 -IB HearthAV/tools/gen_docs.py --check",
+        "python3 -IB HearthAV/tools/hearth_contracts.py --check --verify-c",
+        "python3 -IB HearthAV/tools/hearthscale.py audit --json",
+        "python3 -IB HearthAV/tools/hearthscale.py rc-compile --json"
+      ]
+    },
+    {
+      "id": "audit_s0",
+      "description": "Fast Tier-S0 static epistemic census (AM-38, AM-41, AM-61, AM-63, AM-64, AM-66, AM-70) and bundle verification.",
+      "prerequisites": ["Python 3.10+", "Fresh generated codebase_graph.json"],
+      "default_enabled": true,
+      "estimated_runtime": "< 2 s",
+      "metrics_covered": ["AM-38", "AM-41", "AM-61", "AM-63", "AM-64", "AM-66", "AM-70"],
+      "commands": [
+        "python3 -IB HearthAV/tools/hearthaudit.py run --tier S0 --out <run>/s0_bundle.json --json",
+        "python3 -IB HearthAV/tools/hearthaudit.py verify-bundle <run>/s0_bundle.json --json"
+      ]
+    },
+    {
+      "id": "audit_s1",
+      "description": "Live Tier-S1 HearthAudit v1 probe run (31/72 metrics), D12 session scan, bundle check, and sanitized Elder report.",
+      "prerequisites": ["Python 3.10+", "Fresh generated docs"],
+      "default_enabled": true,
+      "estimated_runtime": "5-15 s",
+      "metrics_covered": [
+        "AM-08", "AM-09", "AM-10", "AM-13", "AM-15", "AM-16", "AM-17", "AM-18",
+        "AM-19", "AM-20", "AM-21", "AM-22", "AM-23", "AM-38", "AM-39", "AM-41",
+        "AM-42", "AM-46", "AM-51", "AM-52", "AM-55", "AM-57", "AM-58", "AM-59",
+        "AM-60", "AM-61", "AM-63", "AM-64", "AM-65", "AM-66", "AM-70"
+      ],
+      "commands": [
+        "python3 -IB HearthAV/tools/hearthaudit.py run --tier S1 --mc-trials <mc_trials> --tail-samples <tail_samples> --sessions-root <sessions_root> --out <run>/s1_bundle.json --elder-report <run>/elder_report_s1.md --json",
+        "python3 -IB HearthAV/tools/hearthaudit.py verify-bundle <run>/s1_bundle.json --json"
+      ]
+    },
+    {
+      "id": "unit_tests",
+      "description": "Core HearthAudit, docs drift, shipping closure, source bundle tests; optional full suite and check-source.py.",
+      "prerequisites": ["Python 3.10+", "Optional libclamav-dev for --allow-check-source"],
+      "default_enabled": true,
+      "estimated_runtime": "10-120 s",
+      "metrics_covered": ["AM-38", "AM-41", "AM-61", "AM-63", "AM-64", "AM-70"],
+      "commands": [
+        "python3 -B -m unittest HearthAV/tests/docs/test_hearthaudit.py HearthAV/tests/docs/test_doc_generation.py HearthAV/tests/docs/test_shipping_closure.py HearthAV/tests/setup/test_source_bundle.py -v",
+        "(optional --full-unit-tests) python3 -B -m unittest discover -s HearthAV/tests -p test_*.py",
+        "(optional --allow-check-source) python3 -IB HearthAV/packaging/check-source.py"
+      ]
+    },
+    {
+      "id": "rust_workspace",
+      "description": "Rust workspace unit tests and strict rustdoc warning-free build (opt-in via --allow-rust).",
+      "prerequisites": ["Rust/Cargo toolchain", "Locked offline vendor cache"],
+      "default_enabled": false,
+      "estimated_runtime": "1-5 min",
+      "metrics_covered": ["AM-24", "AM-41", "AM-64"],
+      "commands": [
+        "cargo test --workspace --locked --offline (cwd=HearthAV/core)",
+        "cargo doc --workspace --no-deps --locked --offline (RUSTDOCFLAGS=-D warnings, cwd=HearthAV/core)"
+      ]
+    },
+    {
+      "id": "benchmarks",
+      "description": "Existing deterministic replay, rapid process, EICAR response timing, and rollout gate unit tests.",
+      "prerequisites": ["Python 3.10+"],
+      "default_enabled": true,
+      "estimated_runtime": "15-60 s",
+      "metrics_covered": ["AM-04", "AM-25", "AM-27", "AM-51", "AM-65"],
+      "commands": [
+        "python3 -IBS benchmarks/core_replay.py",
+        "python3 -IB benchmarks/rapid_process.py",
+        "python3 -IB benchmarks/response_timing.py",
+        "python3 -IBS benchmarks/test_rollout.py -v"
+      ]
+    },
+    {
+      "id": "kvm_lab",
+      "description": "Air-gapped Linux 6.8 QEMU/KVM smoke test, guest S1 HearthAudit run, and optional AM-1 corpus benchmark (opt-in via --allow-kvm).",
+      "prerequisites": ["/dev/kvm", "Docker", "hearthav-kvm-testvm:v1 image"],
+      "default_enabled": false,
+      "estimated_runtime": "3-10 min",
+      "metrics_covered": ["AM-01", "AM-02", "AM-03", "AM-04", "AM-05", "AM-06", "AM-08", "AM-23", "AM-39", "AM-57", "AM-62"],
+      "commands": [
+        "python3 -IB HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py smoke --json",
+        "python3 -IB HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py exec --cmd 'python3 -IB HearthAV/tools/hearthaudit.py run --tier S1 --out /out/kvm_s1_bundle.json --elder-report /out/kvm_elder.md --json' --out-dir <run>/kvm_out",
+        "(if present) python3 -IB research/auditing-methods/corpus/run_am1_bench.py --mode kvm --out <run>/kvm_am1_bench.json"
+      ]
+    },
+    {
+      "id": "redteam_meta",
+      "description": "D12 session meta-audit and optional disjointness/replay check against existing Red-Team wargame suites.",
+      "prerequisites": ["Python 3.10+", "Optional research/auditing-methods/redteam/wargame_r{1,2,3}.py"],
+      "default_enabled": true,
+      "estimated_runtime": "5-30 s",
+      "metrics_covered": ["AM-12", "AM-67", "AM-68", "AM-69", "AM-71"],
+      "commands": [
+        "python3 -IB HearthAV/tools/hearthaudit.py meta-audit --sessions-root <sessions_root> --json",
+        "(if present) python3 -IB research/auditing-methods/redteam/wargame_r{1,2,3}.py"
+      ]
+    },
+    {
+      "id": "external_merge",
+      "description": "Merge COMPLETED P1-P8 external study results into the base bundle with strict Axiom A1-A10 validation.",
+      "prerequisites": ["--external-patch <filled_patch.json>", "Base S1/S0 bundle"],
+      "default_enabled": false,
+      "estimated_runtime": "< 2 s",
+      "metrics_covered": ["AM-07", "AM-11", "AM-14", "AM-40", "AM-43", "AM-50", "AM-53", "AM-56", "AM-62", "AM-65", "AM-66", "AM-72"],
+      "commands": [
+        "python3 -IB benchmarks/systemwide-efficacy/merge_external_evidence.py --base <run>/s1_bundle.json --external <external_patch> --out <run>/merged_72_bundle.json --elder-report <run>/elder_report_merged.md --json"
+      ]
+    },
+    {
+      "id": "report",
+      "description": "Optionally append the highest validated bundle to the RFC 6962 Merkle SAV-Audit ledger, verify chain integrity, and emit run_summary.json + Markdown report.",
+      "prerequisites": ["At least one completed audit bundle"],
+      "default_enabled": true,
+      "estimated_runtime": "< 2 s",
+      "metrics_covered": ["AM-42", "AM-70", "AM-71"],
+      "commands": [
+        "python3 -IB HearthAV/tools/hearthaudit.py ledger append --path <ledger_path> --bundle <best_bundle> --json",
+        "python3 -IB HearthAV/tools/hearthaudit.py ledger verify --path <ledger_path> --json",
+        "python3 -IB HearthAV/tools/hearthaudit.py ledger status --path <ledger_path> --json"
+      ]
+    }
+  ]
+}

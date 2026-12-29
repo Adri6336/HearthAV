@@ -1,0 +1,55 @@
+{
+  "opt_in_only": null,
+  "target": null,
+  "reviewed_cohorts": [],
+  "stops": {
+    "lost_recovery_routes": null,
+    "unauthorized_probe_accesses": null,
+    "material_reporting_regressions": null,
+    "signed_update_failures": null,
+    "irreversible_mistakes": null,
+    "lockouts": null,
+    "data_loss": null,
+    "required_decision_failures": null,
+    "unexplained_gaps": null,
+    "false_healthy_states": null,
+    "unreported_event_losses": null
+  },
+  "evidence": {
+    "matched_baseline_and_run_metadata": null,
+    "offline_upgrade_and_recovery": null,
+    "all_accounts_before_login_and_after_transitions": null,
+    "home_and_network_variants": null,
+    "packet_and_alert_counts_reconciled": null,
+    "independently_labeled_holdouts": null,
+    "outcomes_and_recovery_by_class": null,
+    "physical_resource_measurements": null,
+    "bounded_queues_retry_and_visible_degradation": null,
+    "user_failures_reviewed": null
+  },
+  "minimum_cycles": {
+    "boot": null,
+    "crash": null,
+    "suspend": null,
+    "rollback": null
+  },
+  "platform": {
+    "supported_combinations": null,
+    "tested_combinations": null,
+    "whole_system_cpu_basis_points": null
+  },
+  "pilot": {
+    "days": null,
+    "device_days": null,
+    "missing_device_days": null,
+    "devices": null,
+    "households": null,
+    "mistaken_automatic_containments": null,
+    "household_upper_95_per_million": null
+  },
+  "user_study": {
+    "participants": null,
+    "screen_reader_participants": null,
+    "unaided_both": null
+  }
+}

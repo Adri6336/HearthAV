@@ -2,6 +2,8 @@
 
 Save a detection report from the desktop or terminal. You can also query your local detection history through seven read-only tools. The same queries are available from a terminal as JSON. No API key, cloud account, network listener or additional runtime package is required.
 
+> **Note for developers & independent auditors:** This guide covers the end-user local detection history API (`hearthav audit` / MCP). For systemwide epistemic efficacy auditing across all 72 metrics, Axiom `A1`–`A10` locks, and the RFC 6962 Merkle SAV-Audit ledger, use [`hearthaudit.py`](../../tools/hearthaudit.py) ([ADR-0004](../adr/0004-hearthaudit-v1-epistemic-auditing.md)) and the turnkey [Systemwide Efficacy Test Kit](../../../benchmarks/systemwide-efficacy/README.md).
+
 ## Export a detection report
 
 1. In **Activity**, select a finding and click **Export…** next to **Investigate**.
