@@ -1,0 +1,21 @@
+{
+  "schema": "hearthproof.report.recheck.v1",
+  "revision": "ad6187667b0c558d6cb9e2fe0b9e274cdee2ca21",
+  "source": "pairs.json",
+  "valid_twin": "Unchanged direct sandboxed Lake output for the indicated proof.",
+  "changed_twin": "Replace the single designated field under report. Require inconclusive for every changed twin.",
+  "probes": [
+    {"id":"R01-reject", "field":"kernel_reports.nanoda.output", "replace":{"proc":{"stdout":"","stderr":""}}},
+    {"id":"R02-reject", "field":"kernel_reports.Lean paranoid.output.str.string", "replace":null},
+    {"id":"R03-reject", "field":"compare_statements.output.str.detail", "replace":[]},
+    {"id":"R04-reject", "field":"compare_statements.output.str.string", "replace":["diagnostic"]},
+    {"id":"R05-reject", "field":"export_solution.output.proc.stdout", "replace":[""]},
+    {"id":"R06-reject", "field":"resolve_dependencies.output.proc.stderr", "replace":{}},
+    {"id":"R07-accept", "field":"kernel_reports.lean4lean.output.proc.stdout", "replace":"checked 456 declarations"},
+    {"id":"R08-accept", "field":"kernel_reports.con-leche.output.proc.stdout", "replace":"con-ron: accepted 459 declarations (--verified)\n"},
+    {"id":"R09-accept", "field":"kernel_reports.con-ron.output.proc.stdout", "replace":"con-ron: accepted 0 declarations (--verified)\n"},
+    {"id":"R10-accept", "field":"config.definition_names", "replace":[]},
+    {"id":"R11-accept", "field":"check_axioms.output", "replace":{"str":{"string":""},"proc":{"stdout":"","stderr":""}}},
+    {"id":"R12-accept", "field":"kernel_reports.nanoda.output.proc.stderr", "replace":0}
+  ]
+}

@@ -1,0 +1,43 @@
+{"version": "0.1.0",
+ "sandboxed": true,
+ "report":
+ {"resolve_dependencies":
+  {"output": {"proc": {"stdout": "", "stderr": ""}}, "judgement": "success"},
+  "kernel_reports":
+  {"nanoda": {"output": {"str": {"string": ""}}, "judgement": "skipped"},
+   "lean4lean": {"output": {"str": {"string": ""}}, "judgement": "skipped"},
+   "con-ron": {"output": {"str": {"string": ""}}, "judgement": "skipped"},
+   "con-leche": {"output": {"str": {"string": ""}}, "judgement": "skipped"},
+   "Lean paranoid": {"output": {"str": {"string": ""}}, "judgement": "skipped"},
+   "Lean default": {"output": {"str": {"string": ""}}, "judgement": "skipped"}},
+  "export_solution":
+  {"output": {"proc": {"stdout": "", "stderr": ""}}, "judgement": "success"},
+  "export_challenge":
+  {"output": {"proc": {"stdout": "", "stderr": ""}}, "judgement": "success"},
+  "config":
+  {"theorem_names":
+   ["HearthProof.H1.withholdResponse", "HearthProof.H1.retainWitness"],
+   "solution_module": "solutions.H1.Main",
+   "permitted_axioms": ["propext", "Classical.choice", "Quot.sound"],
+   "definition_names": null,
+   "challenge_module": "specs.H1.Challenge"},
+  "compare_statements":
+  {"output": {"str": {"string": ""}}, "judgement": "success"},
+  "check_axioms":
+  {"output": {"str": {"string": "Illegal axiom detected: 'assumeAny'"}},
+   "judgement": "failure"},
+  "build_solution":
+  {"output":
+   {"proc":
+    {"stdout":
+     "⚠ [3/4] Built solutions.H1.Main (204ms)\nwarning: solutions/H1/Main.lean:16:5: Variable name `retain` is not explicitly referenced.\n\nHint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:\n  [apply] _retain\n\nNote: This linter can be disabled with `set_option linter.unusedVariables false`\nwarning: solutions/H1/Main.lean:17:17: Variable name `witness` is not explicitly referenced.\n\nHint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:\n  [apply] _witness\n\nNote: This linter can be disabled with `set_option linter.unusedVariables false`\nBuild completed successfully (4 jobs).\n",
+     "stderr": ""}},
+   "judgement": "success"},
+  "build_challenge":
+  {"output":
+   {"proc":
+    {"stdout":
+     "⚠ [3/4] Built specs.H1.Challenge (203ms)\nwarning: specs/H1/Challenge.lean:12:8: declaration uses `sorry`\nwarning: specs/H1/Challenge.lean:22:8: declaration uses `sorry`\nBuild completed successfully (4 jobs).\n",
+     "stderr": ""}},
+   "judgement": "success"}},
+ "judgement": "failure"}
