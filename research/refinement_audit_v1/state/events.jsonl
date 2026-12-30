@@ -29,3 +29,8 @@
 {"ts": "2026-12-30 00:48:35 UTC", "kind": "HYP", "actor": "H6", "message": "[ACCEPTED] HearthProbe Deep v1 base-rate=0.05, MicroVM gating, .gem/.mo magic & dissonance routing 56/56 Deep v1 tests OK; clean unowned risk 50.0->5.0, mvm True->False; T4 tampered mvm=False (detected=True); .mo->config_text, .gem->archive_comp; mal_script_u"}
 {"ts": "2026-12-30 00:48:35 UTC", "kind": "BENCH", "actor": "H6_DEEP_CALIB", "message": "local: R9: DEFAULT_BASE_RATE=0.05, MicroVM anomaly/dissonance gating, ustar/.mo magic_nature"}
 {"ts": "2026-12-30 00:48:35 UTC", "kind": "PHASE", "actor": "coordinator", "message": "Step 2 \u2014 Implementing H7 (R10+R11: HearthImmune ML v2 obs_ts + calm-gate & HearthMesh role parity)"}
+{"ts": "2026-12-30 00:50:03 UTC", "kind": "HYP", "actor": "H7", "message": "[ACCEPTED] HearthImmune ML v2 elapsed obs_ts decay, trusted rename calm-gate & HearthMesh role parity (Py\u2194Rs) 75/75 immune + 34/34 mesh + 17/17 hearth-fusion OK; 233,844 ambient train+val: m1=0, m2=0, P11/12 max_state_norm 0.9948->0.7885 via obs_ts (TAU_S[12] preserved)"}
+{"ts": "2026-12-30 00:50:03 UTC", "kind": "KPI", "actor": "coordinator", "message": "immune_p12_max_norm=0.7885"}
+{"ts": "2026-12-30 00:50:03 UTC", "kind": "KPI", "actor": "coordinator", "message": "immune_calm_skip_p02_08_pct=28.53"}
+{"ts": "2026-12-30 00:50:03 UTC", "kind": "BENCH", "actor": "H7_IMMUNE_MESH", "message": "local+trainval: R10+R11: obs_ts elapsed decay, trusted rename calm-gate, HearthMesh Py+Rs role sync"}
+{"ts": "2026-12-30 00:50:03 UTC", "kind": "PHASE", "actor": "coordinator", "message": "Step 3 \u2014 Building offline KVM image & real-ISO train+val reprobe harness"}

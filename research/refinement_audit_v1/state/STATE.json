@@ -1,9 +1,9 @@
 {
   "program": "refinement_audit_v1",
   "status": "RUNNING",
-  "current_phase": "Step 2 \u2014 Implementing H7 (R10+R11: HearthImmune ML v2 obs_ts + calm-gate & HearthMesh role parity)",
+  "current_phase": "Step 3 \u2014 Building offline KVM image & real-ISO train+val reprobe harness",
   "vm_runs": 0,
-  "updated_at": "2026-12-30 00:48:35 UTC",
+  "updated_at": "2026-12-30 00:50:03 UTC",
   "kpis": [
     {
       "key": "py_benign_fpr_pct",
@@ -73,7 +73,7 @@
       "label": "Calm-Skip P02/03/08",
       "unit": "%",
       "baseline": 28.53,
-      "current": null,
+      "current": 28.53,
       "target": 50.0,
       "lower_is_better": false
     },
@@ -82,7 +82,7 @@
       "label": "Immune P11/12 Norm",
       "unit": "",
       "baseline": 0.9948,
-      "current": null,
+      "current": 0.7885,
       "target": 0.45,
       "lower_is_better": true
     }
@@ -101,9 +101,10 @@
   ],
   "git": {
     "current_branch": "research/refinement-audit-v1",
-    "head_sha": "917845ec",
-    "commits_ahead_of_main": 6,
+    "head_sha": "7950e84a",
+    "commits_ahead_of_main": 7,
     "recent_commits": [
+      "7950e84a fix(scanning): calibrate Deep v1 base_rate, MicroVM gating, and .gem/.mo nature (H6)",
       "917845ec perf(scanning): harden klen<4 XOR, skip redundant Stage 1/archive work (H5)",
       "3c4e9693 fix(scanning,hearth-probe): declarative syntax gating, Stage 2 signal-name and Ruby/Perl parity (H4)",
       "e7e55e81 fix(scanning,hearth-probe): validated .mo gate, compressed vpath, troff/texinfo/changelog parity (H3)",

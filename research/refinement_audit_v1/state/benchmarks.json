@@ -98,6 +98,20 @@
         "gem_nature": "archive_comp",
         "mal_unowned_risk": 76.83
       }
+    },
+    {
+      "cycle_id": "H7_IMMUNE_MESH",
+      "ts": "2026-12-30 00:50:03 UTC",
+      "env": "local+trainval",
+      "description": "R10+R11: obs_ts elapsed decay, trusted rename calm-gate, HearthMesh Py+Rs role sync",
+      "summary": {
+        "m1": 0,
+        "m2": 0,
+        "p11_12_norm": 0.7885,
+        "calm_skip": 28.53,
+        "roles_synced": 7,
+        "spoofs_blocked": 2
+      }
     }
   ]
 }

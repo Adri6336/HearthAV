@@ -259,6 +259,7 @@ class _LineageState:
         "ticks_seen",
         "enc_ticks",
         "last_enc_ts",
+        "last_obs_ts",
     )
 
     def __init__(self, family: str) -> None:
@@ -276,6 +277,7 @@ class _LineageState:
         self.ticks_seen: int = 0
         self.enc_ticks: int = 0
         self.last_enc_ts: float = 0.0
+        self.last_obs_ts: float | None = None
 
 
 def _sigmoid(v: float) -> float:
@@ -684,10 +686,14 @@ class LiquidImmuneSentinel:
             return False
         if st.last_score >= 0.14 or st.e_val > 1.2:
             return False
+        # Widen rename_unlink_rate gate strictly for verified trusted-origin quiet ticks
+        # (prevents routine benign doc/SQLite renames from breaking calm-skip without dulling ransomware wake).
+        trusted_quiet = xv[0] <= 0.02 and xv[1] <= 0.02 and xv[2] <= 0.02 and xv[13] <= 0.030
+        ren_limit = 0.080 if trusted_quiet else 0.010
         if (
             xv[0] > 0.02 or xv[1] > 0.02 or xv[2] > 0.02 or xv[4] > 0.05
             or xv[6] > 0.04 or xv[9] > 0.25 or xv[11] > 0.05
-            or xv[12] > 0.010 or xv[13] > 0.030 or xv[14] > 0.010 or xv[15] > 0.010
+            or xv[12] > ren_limit or xv[13] > 0.030 or xv[14] > 0.010 or xv[15] > 0.010
         ):
             return False
         wl1 = 0.0
@@ -906,12 +912,17 @@ class LiquidImmuneSentinel:
         *,
         allow_adapt: bool = False,
         is_benign_hint: bool = False,
+        obs_ts: float | None = None,
     ) -> TelemetryAssessment:
         """Evaluate one continuous-time process observation (thread-safe, O(1) bounded)."""
         xv, dt_f = sanitize_telemetry(features, dt_seconds)
         key = _canonical_lineage_id(lineage_id)
         with self._lock:
             st = self._get_or_create_lineage(key)
+            if obs_ts is not None and math.isfinite(obs_ts):
+                if st.last_obs_ts is not None and obs_ts > st.last_obs_ts:
+                    dt_f = max(0.1, min(3600.0, float(obs_ts - st.last_obs_ts)))
+                st.last_obs_ts = float(obs_ts)
             st.ticks_seen += 1
             self._total_ticks += 1
 

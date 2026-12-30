@@ -468,11 +468,11 @@ impl BenignRole {
         match base {
             "systemd" | "gnome-shell" | "kwin_wayland" | "kwin_x11" | "sway" | "Xorg"
             | "pipewire" | "wireplumber" | "dbus-daemon" | "dbus-broker" | "hearthd" => Self::Esys,
-            "apt" | "apt-get" | "dpkg" | "flatpak" | "dnf" | "pacman" | "zypper" | "rpm" => {
-                Self::Pkg
-            }
-            "cargo" | "rustc" | "gcc" | "g++" | "clang" | "clang++" | "cc" | "ld" | "make"
-            | "ninja" | "git" | "cmake" => Self::Build,
+            "apt" | "apt-get" | "dpkg" | "dpkg-query" | "flatpak" | "dnf" | "pacman" | "zypper"
+            | "rpm" => Self::Pkg,
+            "cargo" | "rustc" | "gcc" | "g++" | "cc1" | "cc1plus" | "collect2" | "as" | "ar"
+            | "ranlib" | "clang" | "clang++" | "cc" | "ld" | "make" | "ninja" | "git"
+            | "cmake" => Self::Build,
             "firefox" | "firefox-esr" | "chromium" | "chromium-browser" | "google-chrome" => {
                 Self::Browser
             }

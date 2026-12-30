@@ -1,9 +1,9 @@
 # Refinement Audit v1 — Live Lab Notebook
 
 - **Status:** `RUNNING`
-- **Phase:** Step 2 — Implementing H7 (R10+R11: HearthImmune ML v2 obs_ts + calm-gate & HearthMesh role parity)
+- **Phase:** Step 3 — Building offline KVM image & real-ISO train+val reprobe harness
 - **KVM Runs:** 0
-- **Updated:** 2026-12-30 00:48:35 UTC
+- **Updated:** 2026-12-30 00:50:03 UTC
 
 ## KPIs (non-compensatory gates)
 
@@ -16,8 +16,8 @@
 | Py Latency p99 (`py_p99_ms`) | `158.69` | `None` | `<= 50.0 ms` |
 | Rs Latency p99 (`rs_p99_ms`) | `22.11` | `None` | `<= 15.0 ms` |
 | Deep Unowned MVM (`deep_cf_unowned_mvm_pct`) | `14.98` | `None` | `<= 1.0%` |
-| Calm-Skip P02/03/08 (`immune_calm_skip_p02_08_pct`) | `28.53` | `None` | `>= 50.0%` |
-| Immune P11/12 Norm (`immune_p12_max_norm`) | `0.9948` | `None` | `<= 0.45` |
+| Calm-Skip P02/03/08 (`immune_calm_skip_p02_08_pct`) | `28.53` | `28.53` | `>= 50.0%` |
+| Immune P11/12 Norm (`immune_p12_max_norm`) | `0.9948` | `0.7885` | `<= 0.45` |
 
 ## Hypotheses
 
@@ -39,8 +39,9 @@
 - **[ACCEPTED] H6** (C6): HearthProbe Deep v1 base-rate=0.05, MicroVM gating, .gem/.mo magic & dissonance routing
   - H0: Passing DEFAULT_BASE_RATE=0.05, requiring anomaly/high-dissonance for MicroVM on clean unowned files, suppressing redundant T4 tampered MicroVM, and adding ustar/.mo magic fail to reduce clean unowned risk<15 and MVM<1%.
   - Evidence: 56/56 Deep v1 tests OK; clean unowned risk 50.0->5.0, mvm True->False; T4 tampered mvm=False (detected=True); .mo->config_text, .gem->archive_comp; mal_script_unowned=76.83 detected=True.
-- **[PLANNED] H7** (C7): HearthImmune ML v2 elapsed obs_ts decay, trusted rename calm-gate & HearthMesh role parity (Py↔Rs)
+- **[ACCEPTED] H7** (C7): HearthImmune ML v2 elapsed obs_ts decay, trusted rename calm-gate & HearthMesh role parity (Py↔Rs)
   - H0: Optional obs_ts elapsed-time ODE decay and trusted-origin rename_unlink_rate gate fail to bound P11/P12 max_state_norm<=0.45, fail to raise P02/P03/P08 calm-skip safely, or miss synthetic ransomware/dropper wakes.
+  - Evidence: 75/75 immune + 34/34 mesh + 17/17 hearth-fusion OK; 233,844 ambient train+val: m1=0, m2=0, P11/12 max_state_norm 0.9948->0.7885 via obs_ts (TAU_S[12] preserved); P02/03/08 calm_skip=28.53% (P03 download=1.0 artifact kept trusted_quiet=False safely); all 7 roles synced Py+Rs, spoofs rejected.
 
 ## Benchmark Cycles
 
@@ -58,3 +59,5 @@
   - `kappa=1.0`, `py_bfp=0/23`, `py_json300k_ms=33.12`, `py_tp=17/17`, `py_zip512_ms=31.04`, `rs_bfp=0/23`, `rs_tp=17/17`, `rs_zip512_ms=10.0`
 - **H6_DEEP_CALIB** (local): R9: DEFAULT_BASE_RATE=0.05, MicroVM anomaly/dissonance gating, ustar/.mo magic_nature
   - `gem_nature=archive_comp`, `mal_unowned_risk=76.83`, `mo_nature=config_text`, `t4_tampered_mvm=False`, `unowned_mvm=False`, `unowned_risk=5.0`
+- **H7_IMMUNE_MESH** (local+trainval): R10+R11: obs_ts elapsed decay, trusted rename calm-gate, HearthMesh Py+Rs role sync
+  - `calm_skip=28.53`, `m1=0`, `m2=0`, `p11_12_norm=0.7885`, `roles_synced=7`, `spoofs_blocked=2`

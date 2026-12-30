@@ -595,8 +595,17 @@ fn h9_redteam_rc01_to_rc12_regressions() {
 
     // RC-08/10: Verified path classification rejects /tmp/ spoofing, accepts /usr/bin/dpkg
     assert_eq!(BenignRole::from_verified_path("/usr/bin/dpkg"), BenignRole::Pkg);
+    assert_eq!(BenignRole::from_verified_path("/usr/bin/dpkg-query"), BenignRole::Pkg);
+    assert_eq!(BenignRole::from_verified_path("/usr/lib/gcc/x86_64-linux-gnu/14/cc1"), BenignRole::Build);
+    assert_eq!(BenignRole::from_verified_path("/usr/lib/gcc/x86_64-linux-gnu/14/cc1plus"), BenignRole::Build);
+    assert_eq!(BenignRole::from_verified_path("/usr/lib/gcc/x86_64-linux-gnu/14/collect2"), BenignRole::Build);
+    assert_eq!(BenignRole::from_verified_path("/usr/bin/as"), BenignRole::Build);
+    assert_eq!(BenignRole::from_verified_path("/usr/bin/ar"), BenignRole::Build);
+    assert_eq!(BenignRole::from_verified_path("/usr/bin/ranlib"), BenignRole::Build);
     assert_eq!(BenignRole::from_verified_path("/usr/bin/gnome-shell"), BenignRole::Esys);
     assert_eq!(BenignRole::from_verified_path("/tmp/dpkg"), BenignRole::None);
+    assert_eq!(BenignRole::from_verified_path("/tmp/dpkg-query"), BenignRole::None);
+    assert_eq!(BenignRole::from_verified_path("/usr/bin/../tmp/cc1"), BenignRole::None);
     assert_eq!(BenignRole::from_verified_path("/usr/bin/../tmp/dpkg"), BenignRole::None);
     assert_eq!(BenignRole::from_verified_path("/usr/bin//dpkg"), BenignRole::None);
 }
