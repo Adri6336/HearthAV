@@ -1,0 +1,25 @@
+{
+  "challenge_module": "C1.Challenge",
+  "solution_module": "C1.Solution",
+  "theorem_names": [
+    "UTD.H8.reportExact",
+    "UTD.H8.noExtraReport",
+    "UTD.H8.generationSeparation",
+    "UTD.H8.metadataPreserved",
+    "UTD.H8.originsExact",
+    "UTD.H8.edgesExact",
+    "UTD.H8.pathsExact",
+    "UTD.H8.acyclicExact",
+    "UTD.H9.canExecute",
+    "UTD.H9.mayExact",
+    "UTD.H9.projectionExact",
+    "UTD.H9.occurrenceWitness",
+    "UTD.H9.effectInclusions",
+    "UTD.H9.branchPair"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ]
+}
