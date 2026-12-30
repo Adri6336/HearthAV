@@ -1,16 +1,72 @@
 {
   "program": "Unified Threat Detection v1",
-  "status": "RUNNING",
+  "status": "COMPLETE",
   "current_phase": "C0",
   "git": {
     "branch": "codex/hearthproof-unified-c0-h1",
-    "baseline": "68b4324a9787d6a86e5c2236fe0a1b555c6af09a"
+    "baseline": "68b4324a9787d6a86e5c2236fe0a1b555c6af09a",
+    "evidence_commit": "46dc22f28b10ecb5cec3bf050ba98f7c508a2347",
+    "registration": "8828eae44166da408782ca37aa6d7eadfffdc286"
   },
   "vm_lab": {
     "smoke": "PASS",
     "kernel": "6.8.0-163-generic",
-    "landlock_abi": 4
+    "landlock_abi": 4,
+    "counting_rule": "Retained scored boots only. Setup, diagnostics, retries and the shared smoke test are separate.",
+    "retained_boots": 2
   },
-  "kpis": {},
-  "agents": []
+  "kpis": [
+    {
+      "label": "Lab decisions",
+      "baseline": "12 cases",
+      "current": "8 / 12"
+    },
+    {
+      "label": "Transfer decisions",
+      "baseline": "12 cases",
+      "current": "0 / 12"
+    },
+    {
+      "label": "Matched prefixes",
+      "baseline": "305 compared",
+      "current": "305 / 305"
+    },
+    {
+      "label": "Frames parsed",
+      "baseline": "30 captured",
+      "current": "0 / 30"
+    }
+  ],
+  "agents": [
+    {
+      "role": "Integration and verification",
+      "branch": "codex/hearthproof-unified-c0-h1",
+      "revision": "46dc22f28b10ecb5cec3bf050ba98f7c508a2347",
+      "status": "COMPLETE"
+    },
+    {
+      "role": "Observation and transfer baseline",
+      "branch": "codex/unified-c0-baseline",
+      "revision": "9c1daca596115087132f44aa0cb31af41e8049bb",
+      "status": "COMPLETE"
+    },
+    {
+      "role": "Independent challenge and review",
+      "branch": "codex/hp-h1-challenge",
+      "revision": "379635305eb9f45ee401743b6ed68643b6fece91",
+      "status": "COMPLETE"
+    },
+    {
+      "role": "Independent replication",
+      "branch": "codex/hp-c0-replication",
+      "revision": "e83d0882a574431ae060f2cb768e6e30f68b74c1",
+      "status": "COMPLETE"
+    }
+  ],
+  "scope": "Only the public observation baseline and the independent challenge commitments are complete. All seven hypotheses remain proposed. No unseen data were scored.",
+  "sha256": {
+    "hypotheses.json": "b6ff1ba8d458e3ba24195fe845dc25d56d0db99c395c678fa7d38b4721f99018",
+    "benchmarks.json": "77cfc37eb1c07fb5e543cc225413e52d92edcaf36f17e84ecfe91c2585220006",
+    "events.jsonl": "6a569f8c9e2f3888db908bc2c7cb0c68d9074a717d5c0241a4d6073366285e19"
+  }
 }

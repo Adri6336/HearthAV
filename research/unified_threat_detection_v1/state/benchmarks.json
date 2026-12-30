@@ -1,3 +1,23 @@
 {
-  "cycles": []
+  "cycles": [
+    {
+      "cycle_id": "C0_BASELINE",
+      "description": "Eight-plane observation transfer",
+      "boots": 2,
+      "summary": "Two host runs and four guest processes agreed. Five decisions lost completion evidence first and three lost authority evidence first. Four were ambiguous in the laboratory.",
+      "vm_kernel": "6.8.0-163-generic",
+      "categories": {
+        "field_rows": 336,
+        "public_cases": 12,
+        "lab_decidable": 8,
+        "transferred": 0,
+        "unsupported_definite": 0,
+        "stress_samples": 3600,
+        "worst_ms": 109.543885
+      },
+      "evidence": "evidence/summary.json",
+      "failing_cases": [],
+      "limits": "Static and diagnostic captures. No live transport, ground-truth feedback or actions."
+    }
+  ]
 }

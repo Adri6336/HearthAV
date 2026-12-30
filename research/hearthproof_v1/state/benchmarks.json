@@ -1,3 +1,52 @@
 {
-  "cycles": []
+  "cycles": [
+    {
+      "cycle_id": "C0_BASELINE",
+      "description": "H5a finite replication",
+      "boots": 2,
+      "summary": "All six observed score columns agreed on 93 crossings at 20. Host and guest Python differed by one unit in the last place for 11 rows. No decision changed.",
+      "vm_kernel": "6.8.0-163-generic",
+      "categories": {
+        "masks": 256,
+        "live_crossings": 93,
+        "raw_crossings": 1,
+        "max_abs_error": 9.43600753089413e-14
+      },
+      "evidence": "replication/README.md",
+      "failing_cases": [],
+      "limits": "Exact finite law. No field error estimate."
+    },
+    {
+      "cycle_id": "C0_POLICY_AUDIT",
+      "description": "Policy and certificate controls",
+      "boots": 2,
+      "summary": "All 88 user-space policy outputs matched. Seven protected uncertainty reductions and three malformed deliveries were rejected. Ten metadata changes passed the current schema without interpretation.",
+      "vm_kernel": "6.8.0-163-generic",
+      "categories": {
+        "policy_pairs": 22,
+        "certificate_negatives": 20,
+        "certificate_controls": 15,
+        "metadata_unchecked": 10
+      },
+      "evidence": "redteam/pb/README.md",
+      "failing_cases": [],
+      "limits": "No CBMC or kernel result. No H7 pass."
+    },
+    {
+      "cycle_id": "C1_H1",
+      "description": "Verifier and independent replay",
+      "boots": 2,
+      "summary": "The host checked 32 negatives, 10 valid controls and an independent set of 16 pairs. Both guest boots replayed the same 11 complete streams. The host refused a genuine cached build.",
+      "vm_kernel": "6.8.0-163-generic",
+      "categories": {
+        "complete_exports": 11,
+        "prefix_controls": 2,
+        "independent_submissions": 75,
+        "inconclusive_submissions": 0
+      },
+      "evidence": "benchmarks/kvm.json",
+      "failing_cases": [],
+      "limits": "Only standalone replay ran in KVM. The sandboxed comparator ran on the host."
+    }
+  ]
 }

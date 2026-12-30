@@ -1,6 +1,6 @@
 {
   "program": "HearthProof v1",
-  "stage": "C0 baseline",
+  "stage": "C0 and H1",
   "baseline_revision": "68b4324a9787d6a86e5c2236fe0a1b555c6af09a",
   "scope": "Registered C0 baseline and H1 verification",
   "hypotheses": [
@@ -10,17 +10,25 @@
       "title": "Zero-TCB-growth Challenge/Comparator gate blocks proof smuggling",
       "owner_agent": "Verification engineering",
       "branch": "codex/hearthproof-unified-c0-h1",
-      "status": "PROPOSED",
+      "status": "ACCEPTED",
       "problem": "HearthAV enforces Laws 1-7 empirically, but mathematical theorems (e.g., HearthImmune Theorems 1-3, OP-eFuse supermartingales) are verified in prose and spot-checked numerically. AI-assisted proof generation introduces a new risk: plausible-looking proof artifacts that smuggle sorry, custom axioms, unsafe escapes, or weakened specifications.",
       "hypothesis": "Separating read-only Red-Team specifications (Challenge.lean) from Blue-Team proofs (Solution.lean) behind a fail-closed lake comparator + lean4lean replay gate in Stratum 3 (build_release_qa) will reject 100% of synthetic proof-smuggling vectors while adding +0 LOC to the frozen 147,463-LOC Privileged-Kernel TCB.",
       "null_hypothesis": "Any synthetic proof-smuggling vector (sorry, custom axiom, native_decide, definition shadowing, universe specialization, or type weakening) passes the gate, or the gate adds runtime TCB LOC or breaks gen_docs.py --check / hearthaudit.py --tier S0.",
       "acceptance_criteria": "100% rejection across >= 20 adversarial proof-smuggling vectors (0/20 escapes, CP95_L >= 83.2%); 0/10 false rejections on valid reference proofs; +0 LOC Privileged-Kernel TCB delta; gen_docs.py --check EXIT 0; warm S0 audit p99 <= 1,000 ms unaffected.",
       "mechanism": "Read-only Red-Team Challenge.lean + comparator.json restricting permitted_axioms to [propext, Classical.choice, Quot.sound], secondary kernel replay via lean4lean, and Stratum-3-only placement under HearthAV/proofs/ excluded from shipping_manifest.json.",
-      "commit_sha": "",
-      "revert_cmd": "",
-      "vm_evidence": [],
-      "peer_review": "Pending",
-      "conclusion": ""
+      "commit_sha": "683e7873f244f53a972753f374275610b0107ac3",
+      "revert_cmd": "git revert --no-commit 683e7873 ad618766 18f5f4b6",
+      "vm_evidence": [
+        "benchmarks/kvm.json",
+        "benchmarks/pa.json",
+        "redteam/review/683e7873.jsonl",
+        "benchmarks/before.json",
+        "benchmarks/after.json"
+      ],
+      "peer_review": "ACCEPT at 683e7873 for this H1 gate. Independent final review 8c058698 and ADR scope review 37963530. First decision REVISE at 890260c5.",
+      "conclusion": "32/32 P-A rejected and all ten valid accepted. The exact descriptive lower endpoint is 89.11%. The 16 additional pairs and the reference also passed. Zero privileged growth, identical shipping closure and 165.19 ms S0 p99. Two abstract implications have proofs. Detector correspondence remains untested.",
+      "verification_tier": "V0",
+      "challenge_ref": "redteam/pa/challenge.lock.json"
     },
     {
       "id": "H2",
@@ -100,17 +108,22 @@
       "title": "Reproduce and delimit the OP-eFuse v2 counterexample",
       "owner_agent": "Independent replication",
       "branch": "codex/hp-c0-replication",
-      "status": "RUNNING",
+      "status": "ACCEPTED",
       "problem": "The live mixture raises subunit inputs to one. Its test asserts bounds on another formula. Valid marginal e-values need not survive this transformation, maximum selection or products of dependent values.",
       "hypothesis": "Independent enumeration of the pinned Python helper will reproduce a failure of the claimed bound even with eight independent fair inputs in {0, 2}.",
       "null_hypothesis": "The exact calculation or runtime crossing count fails to reproduce, or the runner cannot distinguish the live and unfloored expressions.",
       "acceptance_criteria": "Match all 256 helper outputs to the rational reference within 1e-12 absolute error after exponentiation. At threshold 20 require 93/256 crossings and mean 237571/12800 for the live formula, 1/256 and mean 1 without the floor. Require 1/2 crossings for the unfloored, perfectly shared input and mean 3/2 for the two-input independent maximum. Archive all controls and the baseline digest.",
       "mechanism": "Run the exact finite experiment in STUDY_PROTOCOL.md before proofs. Report a counterexample to the helper guarantee separately from any endpoint outcome. Preserve the original test and its two estimands.",
-      "commit_sha": "",
-      "revert_cmd": "",
-      "vm_evidence": [],
-      "peer_review": "Pending",
-      "conclusion": ""
+      "commit_sha": "e9a1c8d0cb37de149923bb52f75cc49fc747bfbe",
+      "revert_cmd": "git revert -m 1 0672bb7a",
+      "vm_evidence": [
+        "replication/results.json",
+        "replication/observed.csv"
+      ],
+      "peer_review": "Replicated independently on both source pins. Integration rechecked the archived rational enumeration and control counts.",
+      "conclusion": "The floored mean is 237571/12800 with 93/256 crossings at 20. Raw independent inputs give mean one with 1/256 crossings. The shared-input crossing fraction is 1/2. The selected maximum has mean 3/2. Acceptance confirms this counterexample only.",
+      "verification_tier": "V0",
+      "challenge_ref": "replication/freeze.json"
     },
     {
       "id": "H5b",

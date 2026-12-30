@@ -1,16 +1,66 @@
 {
   "program": "HearthProof v1",
-  "status": "RUNNING",
-  "current_phase": "C0",
+  "status": "COMPLETE",
+  "current_phase": "C0 and H1",
   "git": {
     "branch": "codex/hearthproof-unified-c0-h1",
-    "baseline": "68b4324a9787d6a86e5c2236fe0a1b555c6af09a"
+    "baseline": "68b4324a9787d6a86e5c2236fe0a1b555c6af09a",
+    "evidence_commit": "46dc22f28b10ecb5cec3bf050ba98f7c508a2347",
+    "registration": "8828eae44166da408782ca37aa6d7eadfffdc286"
   },
   "vm_lab": {
     "smoke": "PASS",
     "kernel": "6.8.0-163-generic",
-    "landlock_abi": 4
+    "landlock_abi": 4,
+    "counting_rule": "Retained scored boots only. Setup, diagnostics, retries and the shared smoke test are separate.",
+    "retained_boots": 6
   },
-  "kpis": {},
-  "agents": []
+  "kpis": [
+    {
+      "label": "P-A rejections",
+      "baseline": "Unmeasured",
+      "current": "32 / 32"
+    },
+    {
+      "label": "Valid controls",
+      "baseline": "Unmeasured",
+      "current": "10 / 10"
+    },
+    {
+      "label": "Privileged lines",
+      "baseline": "147,461",
+      "current": "147,461"
+    },
+    {
+      "label": "Warm S0 p99",
+      "baseline": "168.91 ms",
+      "current": "165.19 ms"
+    }
+  ],
+  "agents": [
+    {
+      "role": "Integration and verification",
+      "branch": "codex/hearthproof-unified-c0-h1",
+      "revision": "46dc22f28b10ecb5cec3bf050ba98f7c508a2347",
+      "status": "COMPLETE"
+    },
+    {
+      "role": "Independent challenge and review",
+      "branch": "codex/hp-h1-challenge",
+      "revision": "379635305eb9f45ee401743b6ed68643b6fece91",
+      "status": "COMPLETE"
+    },
+    {
+      "role": "Independent replication",
+      "branch": "codex/hp-c0-replication",
+      "revision": "e83d0882a574431ae060f2cb768e6e30f68b74c1",
+      "status": "COMPLETE"
+    }
+  ],
+  "scope": "The recorded work covers C0 and the H1 part of C1. H2 and later studies remain open. No code has graduated to the endpoint.",
+  "sha256": {
+    "hypotheses.json": "d6e8739f83c31d6af3b0baf7b359d1c813987510088769e981a8d1616990a6d0",
+    "benchmarks.json": "1b5869d204f788c0c46f14d43465a24bceca0cb825b03aeb9cdc4d69fedf15d0",
+    "events.jsonl": "2bf7d6492444522400dbc913d7195793d9c39bcf637a670e152f9cbf000a99ed"
+  }
 }

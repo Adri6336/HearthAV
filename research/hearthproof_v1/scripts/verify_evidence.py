@@ -11,6 +11,9 @@ from pathlib import Path
 import subprocess
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import study_tracker
+
 HP = Path(__file__).resolve().parents[1]
 ROOT = HP.parents[1]
 UT = ROOT / "research/unified_threat_detection_v1"
@@ -152,10 +155,24 @@ def audit_cost():
                 and run["measured_count"] == 7, "audit or TCB regression")
 
 
+def registration(program):
+    state, registry, _, _ = study_tracker.load(program, check_notebook=True)
+    require(state["git"]["baseline"] == BASE and state["git"]["evidence_commit"] == BUNDLE,
+            "registration mismatch")
+    path = (program / "state/hypotheses.json").relative_to(ROOT)
+    original = json.loads(git("show", f"{REGISTER}:{path}"))
+    require(registry["proposal_revision"] == original["proposal_revision"], "proposal pin drift")
+    fields = ("id", "cycle", "title", "problem", "hypothesis", "null_hypothesis",
+              "acceptance_criteria", "mechanism")
+    for old, new in zip(original["hypotheses"], registry["hypotheses"], strict=True):
+        require(all(old[name] == new[name] for name in fields), "post-registration change")
+        status = "ACCEPTED" if old["id"] in {"H1", "H5a"} else old["status"]
+        require(new["status"] == status, f"unsupported conclusion for {old['id']}")
+
+
 def baselines():
     for program in (HP, UT):
-        require(read(program / "state/hypotheses.json")["baseline_revision"] == BASE,
-                "registration mismatch")
+        registration(program)
     for test in (HP / "redteam/pa/test_manifest.py", HP / "redteam/pb/test_policy.py",
                  HP / "redteam/pc/test_certificates.py", HP / "replication/test_replication.py",
                  UT / "fixtures/sealed/verify_commitments.py", UT / "c0/report.py"):

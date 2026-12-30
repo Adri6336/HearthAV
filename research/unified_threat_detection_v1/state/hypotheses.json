@@ -1,6 +1,6 @@
 {
   "program": "Unified Threat Detection v1",
-  "stage": "C0 baseline",
+  "stage": "C0 measured",
   "baseline_revision": "68b4324a9787d6a86e5c2236fe0a1b555c6af09a",
   "scope": "Registered C0 baseline. No production changes.",
   "hypotheses": [
