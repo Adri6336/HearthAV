@@ -4164,7 +4164,7 @@
     "advisory_count": 205,
     "counts": {
       "c_files_gt_2500": 2,
-      "c_total_loc": 23994,
+      "c_total_loc": 24019,
       "largest_sh_loc": 719,
       "py_deep_nest_fns_ge_6": 175,
       "py_high_cog_fns_gt_50": 287,
