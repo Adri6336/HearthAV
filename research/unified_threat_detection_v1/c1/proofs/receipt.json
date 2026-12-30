@@ -1,0 +1,64 @@
+{
+  "claims": {
+    "UTD.H8.acyclicExact": "UTD.H8.AcyclicExact",
+    "UTD.H8.edgesExact": "UTD.H8.EdgesExact",
+    "UTD.H8.generationSeparation": "UTD.H8.GenerationSeparation",
+    "UTD.H8.metadataPreserved": "UTD.H8.MetadataPreserved",
+    "UTD.H8.noExtraReport": "UTD.H8.NoExtraReport",
+    "UTD.H8.originsExact": "UTD.H8.OriginsExact",
+    "UTD.H8.pathsExact": "UTD.H8.PathsExact",
+    "UTD.H8.reportExact": "UTD.H8.ReportExact",
+    "UTD.H9.branchPair": "UTD.H9.BranchPair",
+    "UTD.H9.canExecute": "UTD.H9.CanExecute",
+    "UTD.H9.effectInclusions": "UTD.H9.EffectInclusions",
+    "UTD.H9.mayExact": "UTD.H9.MayExact",
+    "UTD.H9.occurrenceWitness": "UTD.H9.OccurrenceWitness",
+    "UTD.H9.projectionExact": "UTD.H9.ProjectionExact"
+  },
+  "claims_revision": "07454101f5d5551c5a41e11c09025e1ab67641d2",
+  "driver_sha256": "fc7b9f82f5a41902c44401fddd6fe76c9b47a742eb5c4fb557092d2bb9836296",
+  "export_bytes": 1917809,
+  "export_sha256": "8d089e466523a3af84ef0abe2b6215d780c72dfd4f79a35489bcfe0304300e7e",
+  "host_tool_sha256": "63f506ed52d0576452f9a5e55726a380b77e0280e6b725d65604adbd7af1ee94",
+  "kernels": {
+    "Lean default": "success",
+    "Lean paranoid": "success",
+    "con-leche": "success",
+    "con-ron": "success",
+    "lean4lean": "success",
+    "nanoda": "success"
+  },
+  "lean4lean_declarations": 769,
+  "lean_commit": "8ace68f13a4e75a6379035dc8cb6366221ca8c1d",
+  "permitted_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "proofs_revision": "74eb945a144e144341edc907df2650c431f8c791",
+  "sandboxed": true,
+  "schema": "utd.c1.proofs.v1",
+  "sha256": {
+    "C1/Challenge.lean": "3d190e01c32d5ae1f4336591baa4a438d43f65c53474f07f3219e8d6c1c89865",
+    "C1/H8.lean": "4876c5f95d83f30b6d84b68701effc4b474751efd94f931ceaf39d797073deb2",
+    "C1/H9.lean": "c98b626ec11683372531a27af14bb97d53ed281ebc78bc5bb7512af29d28d3a1",
+    "C1/Model.lean": "a05abc37dae560d00d9a60f3000da4351979afb9fc7b3b17746253e8f2b336fc",
+    "C1/Solution.lean": "4ce266ae4c790b53201b52cd59ac209ca1b7e088edacd71f4a03c878de39ddc0",
+    "C1/Statements.lean": "31b9474b9b5e81b20046cc0eb9aebc25ac6e7d4be694c040e0ef0553f041fea6",
+    "contract.json": "70215d8eba25cd89949409a0887b31b5e58e012b7940137bf956764b095c00bd",
+    "lake-manifest.json": "61af20a4c29cc6e8a6af061cd6d1446bf69f958b29d8b66a86311a04482b1e65",
+    "lakefile.toml": "4e243387dfc64527c980a84c401366e8f684559b1a6a79c14a89e0a50aef275b",
+    "lean-toolchain": "32041a819f6cae66777e74d0192fe085aca70cf6933c88130ce8a5a15166341e"
+  },
+  "standalone_replay": "success",
+  "steps": {
+    "build_challenge": "success",
+    "build_solution": "success",
+    "check_axioms": "success",
+    "compare_statements": "success",
+    "export_challenge": "success",
+    "export_solution": "success",
+    "resolve_dependencies": "success"
+  },
+  "verdict": "accepted"
+}
