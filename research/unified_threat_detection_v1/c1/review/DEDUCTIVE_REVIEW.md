@@ -56,3 +56,18 @@ distribution under the default Elan directory.
 ```sh
 python3 -IBS research/unified_threat_detection_v1/c1/review/lean_replay.py --output lean.json
 ```
+
+## Comparator cross-check
+
+The separate [sandboxed comparator receipt](../proofs/receipt.json) at
+`68cf0a96` records success for all six named kernels, statement comparison,
+axiom checks and standalone import. Its larger export explicitly requests
+the comparator's primitive inventory and **all three** permitted axioms.
+Requesting the same sequence of targets from the reviewer's independent
+`Check.lean` build produced 1,917,809 bytes, SHA-256
+`8d089e466523a3af84ef0abe2b6215d780c72dfd4f79a35489bcfe0304300e7e`,
+identical to the recorded comparator export. The standalone importer checked
+769 declarations. The 532-declaration joint review export above uses only
+the four quotient primitives and the 14 named theorems as roots. Its
+dependency analysis excludes unused permitted axioms. The reviewer did not
+rerun all six kernels. The separate checks agree on the same proof terms.
