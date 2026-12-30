@@ -39,7 +39,7 @@ p=research/unified_threat_detection_v1/c1/proofs
 work=$(mktemp -d)
 python3 -IB "$p/test_verify.py"
 python3 -IB "$p/verify.py" > "$work/receipt.json"
-cmp "$p/receipt.json" "$work/receipt.json"
+cmp "$p/receipt-v2.json" "$work/receipt.json"
 ```
 
 [verify.py](verify.py) takes no outside proof inputs. It checks the Git
@@ -69,3 +69,11 @@ entries and omitting three axioms happens to give the same total here.
 A kernel can also accept a smaller valid export with one target missing.
 The inventory and [negative tests](test_verify.py) therefore check the
 specific goal and proposition bindings independently of the total.
+
+The [second receipt](receipt-v2.json) preserves every field of the
+[original](receipt.json) except the research checker's digest. The
+additional H2 arithmetic proofs exposed an uncounted Lean library
+`opaque` declaration. The shared checker now requires a safe definition
+with both type and body in the export. Two new H8/H9 runs reproduced all
+14 targets and the original export digest. The H1 verification tool was
+unchanged.

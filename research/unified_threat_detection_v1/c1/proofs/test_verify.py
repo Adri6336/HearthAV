@@ -49,6 +49,18 @@ class TestInventory(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing"):
             self.parse(example()[:-1], 2)
 
+    def test_opaque_declaration_needs_a_safe_body_and_its_own_count(self):
+        item = {"isUnsafe": False, "name": 5, "type": 1, "value": 2}
+        rows = example() + [{"opaque": item}]
+        self.parse(rows, 4)
+        with self.assertRaisesRegex(ValueError, "counts"):
+            self.parse(rows, 3)
+        for change in ({"isUnsafe": True}, {"value": 99}, {"name": 7}, {"type": False}):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "opaque"):
+                self.parse(example() + [{"opaque": item | change}], 4)
+        with self.assertRaisesRegex(ValueError, "unrecognized"):
+            self.parse(example() + [{"newDeclaration": item}])
+
     def test_misdirected_duplicated_or_incomplete_target(self):
         for name, value in (("type", 2), ("value", 99), ("levelParams", [1])):
             rows = example()
@@ -74,7 +86,11 @@ class TestInventory(unittest.TestCase):
 
     def test_binds_all_source_bytes(self):
         files, cfg = verify.sources(self.hp, self.lock)
-        record = json.loads((verify.HERE / "receipt.json").read_bytes())
+        first = json.loads(verify.pinned(verify.HERE / "receipt.json",
+                                         "68cf0a96ba4382cc8b0f25b669a1f218d4087375"))
+        record = json.loads((verify.HERE / "receipt-v2.json").read_bytes())
+        self.assertEqual(first["driver_sha256"], "fc7b9f82f5a41902c44401fddd6fe76c9b47a742eb5c4fb557092d2bb9836296")
+        self.assertEqual(record, first | {"driver_sha256": record["driver_sha256"]})
         self.assertEqual(record["sha256"], {k: verify.sha(v) for k, v in files.items()})
         self.assertEqual(record["claims"], {t: verify.claim(t) for t in cfg["theorem_names"]})
         self.assertEqual(record["driver_sha256"], verify.sha(Path(verify.__file__).read_bytes()))

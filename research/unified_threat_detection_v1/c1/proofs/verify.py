@@ -124,6 +124,15 @@ def inventory(hp, data, cfg, commit, count):
         elif "quot" in row:
             q = row["quot"]
             quotients.append((q["kind"], names[q["name"]]))
+        elif "opaque" in row:
+            # The H2 arithmetic proof pulls in String.Internal.append. Its
+            # body is exported and checked as a declaration, never an axiom.
+            item = row["opaque"]
+            require(set(row) == {"opaque"} and item["isUnsafe"] is False and
+                    names[item["name"]] not in expected and
+                    all(type(item.get(field)) is int and item[field] in expressions
+                        for field in ("type", "value")), "incomplete or unsafe opaque definition")
+            declarations += 1
         elif row.keys() & {"def", "inductive", "thm"}:
             declarations += 1
             if "thm" not in row:
@@ -137,6 +146,8 @@ def inventory(hp, data, cfg, commit, count):
                     type(thm["value"]) is int and thm["value"] in expressions and
                     prop is not None and prop["us"] == [], "wrong or incomplete goal")
             goals[name] = names[prop["name"]]
+        elif "il" not in row:
+            raise ValueError("unrecognized export record")
     require(goals == expected, "missing, renamed or mistyped theorem")
     require(len(axioms) == len(set(axioms)) and set(axioms) == set(cfg["permitted_axioms"]),
             "invalid axiom inventory")
