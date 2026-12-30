@@ -1,0 +1,104 @@
+{
+  "schema": "hearthproof.h2.integration-check.v1",
+  "scope": "Supplementary source check after scanner and native test integration. Excluded from the five study runs.",
+  "source_revision": "b4bfd79c8ab74a6d2fe6f4657077467843626edb",
+  "grade": {
+    "attributed_arm_failures": 37,
+    "cbmc_gate": "PASS",
+    "clean_pairs": 22,
+    "detected_pairs": 22,
+    "inside_wall_limit": true,
+    "mutation_twin_checks_passed": 44,
+    "passed_jobs": 54,
+    "seeded_cases": 22,
+    "targets": {
+      "classify_access": true,
+      "hearth_streq": true,
+      "home_prefix_match": true,
+      "is_python_site_persist": true,
+      "is_quarantine_path": true,
+      "unsafe_managed_image": true
+    },
+    "wall_limit_seconds": 120
+  },
+  "comparisons": [
+    "h2/evidence/host",
+    "h2/evidence/regression/solver"
+  ],
+  "direct": {
+    "cc": "cc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0",
+    "checks": {
+      "bpf-debug": {
+        "options": [
+          "-D__bpf__",
+          "-Wno-unknown-pragmas",
+          "-O0",
+          "-fsanitize=undefined",
+          "-fno-sanitize-recover=all"
+        ],
+        "runs": 2,
+        "summary": "pairs=12 sweep=8193 observations=8217"
+      },
+      "bpf-release": {
+        "options": [
+          "-D__bpf__",
+          "-Wno-unknown-pragmas",
+          "-O2"
+        ],
+        "runs": 2,
+        "summary": "pairs=12 sweep=8193 observations=8217"
+      },
+      "host-debug": {
+        "options": [
+          "-O0",
+          "-fsanitize=undefined",
+          "-fno-sanitize-recover=all"
+        ],
+        "runs": 2,
+        "summary": "pairs=12 sweep=8193 observations=8217"
+      },
+      "host-release": {
+        "options": [
+          "-O2"
+        ],
+        "runs": 2,
+        "summary": "pairs=12 sweep=8193 observations=8217"
+      }
+    },
+    "source": "b54f9e0d462c3d906d2c72a643eb05313a05ba256ec8dd5a25f388af8b3c48ae"
+  },
+  "driver": "4cd80b133097476cbe153a07c6d96aba01ea3a4f",
+  "inventory": "e3dfa662b58f4aa3630a72199725a88f7743a5fdb570f5333740f4d59ca7cebc",
+  "report": {
+    "cpu_affinity": [
+      8,
+      9,
+      10,
+      11
+    ],
+    "date_utc": "2026-12-30T14:28:37+00:00",
+    "mutation_seconds": 8.604029,
+    "proof_seconds": 21.944893,
+    "property_totals": {
+      "clean": 13815,
+      "mutation": 13667,
+      "proof": 4356
+    },
+    "seeded_trace_count": 37,
+    "semantic_sha256": "8d784da0272e8ca44040888662a75af79f546ad0ee4086bdc8129b38fe234e17",
+    "sha256": {
+      "cbmc.zip": "50db497722a1f4072d6913ea74c241cbee089c4bd1679e6af016e372cc3593a0",
+      "results.json": "f05534dc8f606c576118a0b9144423e623cc6b0bf359dbcff1b59a7ba2b65484",
+      "traces.json": "8eab90b00876cbecee54543abaf4d1abc2a6a93f842cbe92151bda0019ed9b8e"
+    },
+    "tool": {
+      "gcc": "gcc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0",
+      "kernel": "7.2.15-76070215-generic",
+      "machine": "x86_64",
+      "python": "3.10.12",
+      "sha256": "01ae2ae74a9dc5673631e42256f780393081650f4a22d6f4220566c0deb1643a",
+      "version": "6.11.0 (cbmc-6.11.0)"
+    },
+    "wall_seconds": 30.601912
+  }
+}

@@ -1,6 +1,16 @@
-# HearthProof v1 · C0 and H1
+# HearthProof v1 · C0 and C1
 
-[Decision and limits](FINAL_REPORT.md) · [Validation results](VALIDATION.md) · [Joint research paper](../papers/2026-12-30_HEARTHPROOF_H1_AND_UNIFIED_C0.md)
+[H2 report](h2/README.md) · [C1 validation](C1_VALIDATION.md) · [Joint C1 paper](../papers/2026-12-30_HEARTHPROOF_H2_AND_UNIFIED_H8_H9.md) · [H1 report](FINAL_REPORT.md) · [H1 validation](VALIDATION.md)
+
+**H2 passed its bounded policy checks.** All six contracts passed within
+the four-core, 120-second budget and all 22 seeded cases were detected.
+The [independent solver review](h2/review/REPLAY.md) and
+[supplement](h2/review/SUPPLEMENT.md) cover the evidence and assumptions.
+[Eight Lean statements](h2/bridge/README.md) check conditional composition.
+[Four additional test guests](h2/kernel/README.md) exercised the live C
+core services. The results give no general claim about a deployed kernel.
+
+## H1 proof gate
 
 HearthProof checks whether a submitted proof establishes the precise mathematical claim a reviewer approved. The current gate covers **two logical implications about observations**. It runs on a build host. A successful run gives no detector, alert or audit metric additional authority.
 
@@ -12,7 +22,7 @@ HearthProof checks whether a submitted proof establishes the precise mathematica
 | What else was measured at C0? | [H5a exact replication](replication/README.md) · [P-B policy controls](redteam/pb/README.md) · [P-C certificate controls](redteam/pc/README.md) |
 | Where are the limits? | [Registration](DEFENSE_METRICS_SPEC.md) · [Proposal](../proposals/hearthproof_v1/STUDY_PROTOCOL.md) · [Decision record](../../HearthAV/docs/adr/0006-hearthproof-verification-boundary.md) · [Unified baseline](../unified_threat_detection_v1/README.md) |
 
-## What is proved
+## What H1 proves
 
 1. **Withhold response.** Suppose a response requires a current, supporting observation. If every current observation lacks support in a given state, that response is impossible there.
 2. **Retain a witness.** Suppose every earlier observation is still available later. Then an earlier witness to a fixed support predicate remains a witness later in that state.
@@ -55,7 +65,12 @@ python3 -IB research/hearthproof_v1/scripts/study_tracker.py
 python3 -IB research/hearthproof_v1/gui/study_viewer.py
 ```
 
-Use a new destination for each run. The scripts retain the checked-in results. The full suite takes longer than checking one proof. The KVM runner uses the pinned local image, hardware KVM and two fresh, loopback-only guests. It builds no image and sends only a small allowlist of kernel, export and driver files to the guest. The entire comparator runs on the host with its own sandbox. The guest repeats standalone kernel replay.
+Use a new destination for each run. The scripts retain the checked-in results.
+See [H2 reproduction](h2/README.md#reproduce) for the independent solver
+and guest workloads. The following H1 commands include two fresh,
+loopback-only KVM guests. The host runs the entire comparator in its
+sandbox. Each guest repeats standalone kernel replay from a limited set of
+kernel, export and driver files. The runner uses the pinned local image.
 
 ```sh
 out=$(mktemp -d)

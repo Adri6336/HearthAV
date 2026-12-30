@@ -1,10 +1,25 @@
-# Unified Threat Detection v1 · C0 baseline
+# Unified Threat Detection v1 · C0 and C1
 
-[C0 decision and proposed IPC repair](FINAL_REPORT.md) · [Joint research paper](../papers/2026-12-30_HEARTHPROOF_H1_AND_UNIFIED_C0.md)
+[H8 and H9 replay](c1/README.md) · [C1 paper](../papers/2026-12-30_HEARTHPROOF_H2_AND_UNIFIED_H8_H9.md) · [C0 decision and proposed IPC repair](FINAL_REPORT.md) · [C0 paper](../papers/2026-12-30_HEARTHPROOF_H1_AND_UNIFIED_C0.md)
+
+**All 10,371 public H8 and H9 replies matched their independent expectations.**
+This includes 1,397 expected unknowns and 512 invalid records. The
+[independent decision](c1/review/DECISION.md) separates the tested adapters
+from the [14 mathematical propositions](c1/proofs/README.md). The
+[scanner repeat](c1/postfix/README.md) reproduced the same results after
+RV-A-05, with a separate [review](c1/review/SUPPLEMENT.md). These are
+public, finite results. The sealed reserve remains closed. H10–H14,
+unseen generalization and production graduation remain open.
+
+The [additional public checks](validation/README.md) exercise all directed
+graphs on four labelled vertices and every visibility mask of the same
+finite H9 executions. Their results remain separate from the C1 scores.
+
+## C0 observation limits
 
 **The baseline justified 0 of 12 protected-change decisions.** The [public laboratory view](fixtures/discovery/transfer-v1.jsonl) justified eight. Every matched replay ended at the same R3 level for the target, including the grant and denial twins. R3 here is an observed recommendation. No action ran.
 
-This is a V0 observation on `68b4324a9787d6a86e5c2236fe0a1b555c6af09a`, using the [C0 registration](DEFENSE_METRICS_SPEC.md) and [unchanged study protocol](../proposals/unified_threat_detection_v1/STUDY_PROTOCOL.md#end-to-end-transfer-check). The results establish a reproducible comparison and identify missing evidence. H8–H14 remain proposed. Independent review, proofs and a separately controlled challenge are outside this public measurement. No field rate, endpoint effect or production policy change follows.
+This is a V0 observation on `68b4324a9787d6a86e5c2236fe0a1b555c6af09a`, using the [C0 registration](DEFENSE_METRICS_SPEC.md) and [unchanged study protocol](../proposals/unified_threat_detection_v1/STUDY_PROTOCOL.md#end-to-end-transfer-check). The results identify missing evidence. The C1 public adapter tests do not establish field rates, endpoint effects or recovery of these missing data.
 
 ## Which decisions transfer?
 
@@ -93,7 +108,7 @@ The [stress exercise](c0/stress.py) times JSON decoding, unwrapping and Python r
 
 ## Reproduce and audit
 
-The [C0 notebook](LAB_NOTEBOOK.md) records the public baseline. The independent [reserve commitments](fixtures/sealed/README.md) and [H12 mask schedule](challenge/contracts/h12-prefix-v1.json) remain separate from the measurements. Verify both programmes from their shared checkout and open the optional GTK 3 viewer with the following commands.
+The [lab notebook](LAB_NOTEBOOK.md) records both phases. The independent [reserve commitments](fixtures/sealed/README.md) and [H12 mask schedule](challenge/contracts/h12-prefix-v1.json) remain separate from the measurements. Verify both programmes from their shared checkout and open the optional GTK 3 viewer with the following commands.
 
 ```sh
 python3 -IB research/hearthproof_v1/scripts/verify_evidence.py

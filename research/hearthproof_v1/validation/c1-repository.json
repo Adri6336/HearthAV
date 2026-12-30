@@ -1,0 +1,513 @@
+{
+  "schema": "hearthproof.repository.validation.c1.v1",
+  "scope": "Repository diagnostics separate from H2, H8 and H9. Runs have overlapping tests. Compare each revision separately.",
+  "runtime_git_trees": {
+    "src": "92240f6cd24e9afd9b720c2f51967ffa2346b489",
+    "core": "abcabc8b64b6cdab56c1be8724435ca7f63530af",
+    "confinement": "82d17f4139c9822357f2939d1f4d72574453f64c",
+    "native": "f3aa3e70231df687855931c13a7ec5bb85fe5845"
+  },
+  "source_revision_for_tree_ids": "651f82a03788a1f988bfcbdf9eed5a025c51ab00",
+  "only_HearthAV_change_after_discovery": "HearthAV/core/crates/hearth-bpf/examples/wall-probe.rs",
+  "AM-23": {
+    "method": "Six alternating pairs. Fresh python3 -IB process in each tree. Imported the pinned audit_lab.probes_langsec and ran _probe_am23_pbtc(_catalog_index()) after _ensure_hearthav_src_paths(Path.cwd()). No other probes in that process. Each value is the maximum milliseconds across the five built-in cases.",
+    "target_ms": 100,
+    "veto_ms": 250,
+    "baseline": "68b4324a9787d6a86e5c2236fe0a1b555c6af09a",
+    "branch": "e5d9984e299b060f0bd9c79802a33409d7ab3dc2",
+    "measurements_in_order": [
+      {
+        "tree": "baseline",
+        "pair": 1,
+        "value": 236.943394,
+        "target_pass": false,
+        "veto_pass": true
+      },
+      {
+        "tree": "branch",
+        "pair": 1,
+        "value": 228.269696,
+        "target_pass": false,
+        "veto_pass": true
+      },
+      {
+        "tree": "branch",
+        "pair": 2,
+        "value": 233.932775,
+        "target_pass": false,
+        "veto_pass": true
+      },
+      {
+        "tree": "baseline",
+        "pair": 2,
+        "value": 228.659867,
+        "target_pass": false,
+        "veto_pass": true
+      },
+      {
+        "tree": "baseline",
+        "pair": 3,
+        "value": 228.462109,
+        "target_pass": false,
+        "veto_pass": true
+      },
+      {
+        "tree": "branch",
+        "pair": 3,
+        "value": 240.623556,
+        "target_pass": false,
+        "veto_pass": true
+      },
+      {
+        "tree": "branch",
+        "pair": 4,
+        "value": 231.634539,
+        "target_pass": false,
+        "veto_pass": true
+      },
+      {
+        "tree": "baseline",
+        "pair": 4,
+        "value": 228.378598,
+        "target_pass": false,
+        "veto_pass": true
+      },
+      {
+        "tree": "baseline",
+        "pair": 5,
+        "value": 248.752462,
+        "target_pass": false,
+        "veto_pass": true
+      },
+      {
+        "tree": "branch",
+        "pair": 5,
+        "value": 240.618648,
+        "target_pass": false,
+        "veto_pass": true
+      },
+      {
+        "tree": "branch",
+        "pair": 6,
+        "value": 242.420542,
+        "target_pass": false,
+        "veto_pass": true
+      },
+      {
+        "tree": "baseline",
+        "pair": 6,
+        "value": 236.076602,
+        "target_pass": false,
+        "veto_pass": true
+      }
+    ],
+    "per_tree": {
+      "baseline": {
+        "median_ms": 232.368234,
+        "veto_passes": 6,
+        "target_passes": 0
+      },
+      "branch": {
+        "median_ms": 237.275711,
+        "veto_passes": 6,
+        "target_passes": 0
+      }
+    },
+    "focused_staging": {
+      "revision": "e5d9984e299b060f0bd9c79802a33409d7ab3dc2",
+      "test": "TestProbesAndRunner.test_live_am23_and_am57_regressions_pass_veto",
+      "initial_setup": "Three source-only attempts lacked the native lexer at AM-57. Excluded from the repeat.",
+      "with_package_build": "Three fresh Python interpreters using the staged runtime, native helpers, tests and tools",
+      "seconds": [
+        3.45,
+        3.431,
+        3.467
+      ],
+      "passed": 3
+    }
+  },
+  "bpf": {
+    "discovery_skip": "Clang unavailable on the discovery PATH",
+    "initial_headers": "libbpf-dev 0.5.0 lacks required helpers",
+    "toolchain": "Ubuntu Clang and LLVM 14.0.0, libbpf-sys 1.7.1+v1.7.0 from Cargo.lock",
+    "test": "HearthAV/tests/confinement/test_bpf_portability.py",
+    "tests_passed": 4,
+    "stack_limit_bytes": 512,
+    "objects": {
+      "HearthAV/confinement/lsm/gate.bpf.c": {
+        "combined_stack_max_bytes": 388,
+        "programs": 13
+      },
+      "HearthAV/confinement/sensor/sensor.bpf.c": {
+        "combined_stack_max_bytes": 356,
+        "programs": 16
+      },
+      "HearthAV/core/bpf/plane.bpf.c": {
+        "combined_stack_max_bytes": 464,
+        "programs": 87
+      }
+    },
+    "example_initial": "wall-probe.rs E0716",
+    "repaired_in": "651f82a03788a1f988bfcbdf9eed5a025c51ab00",
+    "live_feature_compile_only": [
+      "library",
+      "examples",
+      "test executable",
+      "strict documentation"
+    ],
+    "loaded_on_host": false
+  },
+  "S0": {
+    "revision": "becc549c09642c95c6c56877dc2dc58e65b6b0ec",
+    "measured": 7,
+    "total": 72,
+    "verdict": "EPISTEMICALLY_INCONCLUSIVE"
+  },
+  "environment": {
+    "platform": "Linux x86-64",
+    "python": "3.10.12",
+    "clamav": "1.5.5",
+    "display": "Xvfb 1600x1000x24, GTK Adwaita for desktop tests",
+    "home": "disposable",
+    "definitions": {
+      "28219": "installed database, stale",
+      "28226": "verified temporary copy, read-only in offline namespace"
+    }
+  },
+  "suites": {
+    "checkout": "HearthAV/tests discovery using test_*.py",
+    "staged": "check-source.py --core --gtk, test*.py in reduced staging tree. Stops after unsuccessful discovery.",
+    "documentation": "HearthAV/tests/docs discovery using test_*.py",
+    "eight-case retry": "Eight initially failing cases on each side of the scanner repair."
+  },
+  "python_runs": [
+    {
+      "revision": "2d244aa62f6d82c08c1de856372d4e97c690532b",
+      "suite": "checkout",
+      "daily": 28219,
+      "result": "FAILED",
+      "wall_seconds": 877.989,
+      "counts": {
+        "tests": 2744,
+        "passed": 2735,
+        "skipped": 1,
+        "errors": 1,
+        "failures": 7
+      },
+      "failures": [
+        "audit_policy.test_decisions.Decisions.test_real_manual_safe_round_trip",
+        "desktop_ui.test_desktop_appearance.DesktopAppearance.test_compact",
+        "desktop_ui.test_desktop_appearance.DesktopAppearance.test_large_text",
+        "docs.test_hearthaudit.TestProbesAndRunner.test_live_am23_and_am57_regressions_pass_veto",
+        "docs.test_hearthscale_tools.HearthScaleToolsTests.test_audit_and_backtest_honesty",
+        "hearthshell.test_hearthshell_gate.TestStage2And3CliDialectsAndNormalization.test_h2b_out_of_corpus_non_cli_precision_and_redos_bounds",
+        "monitoring.test_fast_detection.LiveReview.test_live_shield_counter_to_commit_and_relay"
+      ],
+      "errors": [
+        "offline_rescue.test_rescue_parts.RescueParts.test_build_option_splits_only_the_finished_iso"
+      ],
+      "shell_ms_against_150": 259.509
+    },
+    {
+      "revision": "68b4324a9787d6a86e5c2236fe0a1b555c6af09a",
+      "suite": "eight-case retry",
+      "daily": 28219,
+      "result": "FAILED",
+      "wall_seconds": 26.126,
+      "counts": {
+        "tests": 8,
+        "passed": 1,
+        "skipped": 0,
+        "errors": 1,
+        "failures": 6
+      },
+      "failures": [
+        "audit_policy.test_decisions.Decisions.test_real_manual_safe_round_trip",
+        "desktop_ui.test_desktop_appearance.DesktopAppearance.test_compact",
+        "desktop_ui.test_desktop_appearance.DesktopAppearance.test_large_text",
+        "docs.test_hearthscale_tools.HearthScaleToolsTests.test_audit_and_backtest_honesty",
+        "hearthshell.test_hearthshell_gate.TestStage2And3CliDialectsAndNormalization.test_h2b_out_of_corpus_non_cli_precision_and_redos_bounds",
+        "monitoring.test_fast_detection.LiveReview.test_live_shield_counter_to_commit_and_relay"
+      ],
+      "errors": [
+        "offline_rescue.test_rescue_parts.RescueParts.test_build_option_splits_only_the_finished_iso"
+      ],
+      "shell_ms_against_150": 233.315
+    },
+    {
+      "revision": "2d244aa62f6d82c08c1de856372d4e97c690532b",
+      "suite": "eight-case retry",
+      "daily": 28219,
+      "result": "FAILED",
+      "wall_seconds": 25.272,
+      "counts": {
+        "tests": 8,
+        "passed": 1,
+        "skipped": 0,
+        "errors": 1,
+        "failures": 6
+      },
+      "failures": [
+        "audit_policy.test_decisions.Decisions.test_real_manual_safe_round_trip",
+        "desktop_ui.test_desktop_appearance.DesktopAppearance.test_compact",
+        "desktop_ui.test_desktop_appearance.DesktopAppearance.test_large_text",
+        "docs.test_hearthscale_tools.HearthScaleToolsTests.test_audit_and_backtest_honesty",
+        "hearthshell.test_hearthshell_gate.TestStage2And3CliDialectsAndNormalization.test_h2b_out_of_corpus_non_cli_precision_and_redos_bounds",
+        "monitoring.test_fast_detection.LiveReview.test_live_shield_counter_to_commit_and_relay"
+      ],
+      "errors": [
+        "offline_rescue.test_rescue_parts.RescueParts.test_build_option_splits_only_the_finished_iso"
+      ],
+      "shell_ms_against_150": 239.158
+    },
+    {
+      "revision": "955ad162f5eac03f29737307c6077e6f0919646e",
+      "suite": "checkout",
+      "daily": 28219,
+      "result": "FAILED",
+      "wall_seconds": 763.472,
+      "counts": {
+        "tests": 2744,
+        "passed": 2737,
+        "skipped": 1,
+        "errors": 1,
+        "failures": 5
+      },
+      "failures": [
+        "audit_policy.test_decisions.Decisions.test_real_manual_safe_round_trip",
+        "desktop_ui.test_desktop_appearance.DesktopAppearance.test_compact",
+        "desktop_ui.test_desktop_appearance.DesktopAppearance.test_large_text",
+        "hearthshell.test_hearthshell_gate.TestStage2And3CliDialectsAndNormalization.test_h2b_out_of_corpus_non_cli_precision_and_redos_bounds",
+        "monitoring.test_fast_detection.LiveReview.test_live_shield_counter_to_commit_and_relay"
+      ],
+      "errors": [
+        "offline_rescue.test_rescue_parts.RescueParts.test_build_option_splits_only_the_finished_iso"
+      ],
+      "shell_ms_against_150": 245.414
+    },
+    {
+      "revision": "b4bfd79c8ab74a6d2fe6f4657077467843626edb",
+      "suite": "staged",
+      "daily": 28226,
+      "result": "FAILED",
+      "wall_seconds": 612.251,
+      "counts": {
+        "tests": 2749,
+        "passed": 2715,
+        "skipped": 22,
+        "errors": 7,
+        "failures": 5
+      },
+      "failures": [
+        "desktop_ui.test_desktop_appearance.DesktopAppearance.test_compact",
+        "desktop_ui.test_desktop_appearance.DesktopAppearance.test_large_text",
+        "hearthshell.test_hearthshell_gate.TestStage2And3CliDialectsAndNormalization.test_h2b_out_of_corpus_non_cli_precision_and_redos_bounds",
+        "monitoring.test_behavior_immunity.Correlation.test_short_tcp_observation_in_next_batch_of_180_processes",
+        "monitoring.test_fast_detection.LiveReview.test_live_shield_counter_to_commit_and_relay"
+      ],
+      "errors": [
+        "offline_rescue.test_rescue_parts.RescueParts.test_build_option_splits_only_the_finished_iso",
+        "offline_rescue.test_rescue_pipeline.TestWalkerPlannerCorpusAndHonesty.test_full_corpus_40_of_40_threats_and_0_of_16_benign_twins",
+        "offline_rescue.test_rescue_power_therm.CorpusSimulationAndFuzzTests.test_all_16_telemetry_fuzz_fixtures_safe",
+        "offline_rescue.test_rescue_power_therm.CorpusSimulationAndFuzzTests.test_h10b_passes_all_four_thermal_profiles",
+        "offline_rescue.test_rescue_provenance.TestElfFdoNoteAndCorpus.test_corpus_l4_and_benign_twins",
+        "offline_rescue.test_rescue_v2_integration.TestOfflineReportV2.test_sanitize_untrusted_text_all_20_ui_spoof_payloads",
+        "scanning.test_hearthprobe_deep_integration.TestHearthProbeDeepIntegration.test_shipping_and_subsystem_registration"
+      ],
+      "shell_ms_against_150": 239.768
+    },
+    {
+      "revision": "e7b44743366c8f6cf74e6bdb48889f4ad1f738d5",
+      "suite": "staged",
+      "daily": 28226,
+      "result": "FAILED",
+      "wall_seconds": 641.978,
+      "counts": {
+        "tests": 2751,
+        "passed": 2731,
+        "skipped": 15,
+        "errors": 0,
+        "failures": 5
+      },
+      "failures": [
+        "desktop_ui.test_desktop_appearance.DesktopAppearance.test_compact",
+        "desktop_ui.test_desktop_appearance.DesktopAppearance.test_large_text",
+        "docs.test_doc_generation.AutoDocumentationDrift.test_generated_docs_and_links_are_fresh",
+        "docs.test_hearthaudit.TestProbesAndRunner.test_live_am23_and_am57_regressions_pass_veto",
+        "hearthshell.test_hearthshell_gate.TestStage2And3CliDialectsAndNormalization.test_h2b_out_of_corpus_non_cli_precision_and_redos_bounds"
+      ],
+      "errors": [],
+      "shell_ms_against_150": 275.989
+    },
+    {
+      "revision": "e7b44743366c8f6cf74e6bdb48889f4ad1f738d5",
+      "suite": "checkout",
+      "daily": 28226,
+      "result": "FAILED",
+      "wall_seconds": 669.392,
+      "counts": {
+        "tests": 2746,
+        "passed": 2741,
+        "skipped": 1,
+        "errors": 0,
+        "failures": 4
+      },
+      "failures": [
+        "desktop_ui.test_desktop_appearance.DesktopAppearance.test_compact",
+        "desktop_ui.test_desktop_appearance.DesktopAppearance.test_large_text",
+        "docs.test_hearthscale_tools.HearthScaleToolsTests.test_thermostat_live_and_no_git_fallback",
+        "hearthshell.test_hearthshell_gate.TestStage2And3CliDialectsAndNormalization.test_h2b_out_of_corpus_non_cli_precision_and_redos_bounds"
+      ],
+      "errors": [],
+      "shell_ms_against_150": 277.202
+    },
+    {
+      "revision": "920c7a68add4ed1d4cb7708a5a7fb63391d97130",
+      "suite": "documentation",
+      "daily": null,
+      "result": "FAILED",
+      "wall_seconds": 121.676,
+      "counts": {
+        "tests": 170,
+        "passed": 169,
+        "skipped": 0,
+        "errors": 0,
+        "failures": 1
+      },
+      "failures": [
+        "test_arch_fitness.TestCacheSecurityAndParity.test_cold_vs_warm_sha256_parity_and_warm_latency"
+      ],
+      "errors": []
+    },
+    {
+      "revision": "e5d9984e299b060f0bd9c79802a33409d7ab3dc2",
+      "suite": "staged",
+      "daily": 28226,
+      "result": "FAILED",
+      "wall_seconds": 617.838,
+      "counts": {
+        "tests": 2752,
+        "passed": 2732,
+        "skipped": 16,
+        "errors": 0,
+        "failures": 4
+      },
+      "failures": [
+        "desktop_ui.test_desktop_appearance.DesktopAppearance.test_compact",
+        "desktop_ui.test_desktop_appearance.DesktopAppearance.test_large_text",
+        "docs.test_hearthaudit.TestProbesAndRunner.test_live_am23_and_am57_regressions_pass_veto",
+        "hearthshell.test_hearthshell_gate.TestStage2And3CliDialectsAndNormalization.test_h2b_out_of_corpus_non_cli_precision_and_redos_bounds"
+      ],
+      "errors": [],
+      "shell_ms_against_150": 250.104,
+      "also_on_baseline_retry": [
+        "desktop_ui.test_desktop_appearance.DesktopAppearance.test_compact",
+        "desktop_ui.test_desktop_appearance.DesktopAppearance.test_large_text",
+        "hearthshell.test_hearthshell_gate.TestStage2And3CliDialectsAndNormalization.test_h2b_out_of_corpus_non_cli_precision_and_redos_bounds"
+      ],
+      "different_from_baseline_retry": [
+        "docs.test_hearthaudit.TestProbesAndRunner.test_live_am23_and_am57_regressions_pass_veto"
+      ],
+      "cpu_affinity": [
+        3,
+        4,
+        5,
+        9,
+        10,
+        11
+      ]
+    },
+    {
+      "revision": "e5d9984e299b060f0bd9c79802a33409d7ab3dc2",
+      "suite": "checkout",
+      "daily": 28226,
+      "result": "FAILED",
+      "wall_seconds": 670.207,
+      "counts": {
+        "tests": 2747,
+        "passed": 2743,
+        "skipped": 1,
+        "errors": 0,
+        "failures": 3
+      },
+      "failures": [
+        "desktop_ui.test_desktop_appearance.DesktopAppearance.test_compact",
+        "desktop_ui.test_desktop_appearance.DesktopAppearance.test_large_text",
+        "hearthshell.test_hearthshell_gate.TestStage2And3CliDialectsAndNormalization.test_h2b_out_of_corpus_non_cli_precision_and_redos_bounds"
+      ],
+      "errors": [],
+      "shell_ms_against_150": 236.365,
+      "also_on_baseline_retry": [
+        "desktop_ui.test_desktop_appearance.DesktopAppearance.test_compact",
+        "desktop_ui.test_desktop_appearance.DesktopAppearance.test_large_text",
+        "hearthshell.test_hearthshell_gate.TestStage2And3CliDialectsAndNormalization.test_h2b_out_of_corpus_non_cli_precision_and_redos_bounds"
+      ],
+      "different_from_baseline_retry": [],
+      "cpu_affinity": [
+        0,
+        1,
+        2,
+        6,
+        7,
+        8
+      ]
+    },
+    {
+      "revision": "e5d9984e299b060f0bd9c79802a33409d7ab3dc2",
+      "suite": "documentation",
+      "daily": null,
+      "result": "OK",
+      "wall_seconds": 114.516,
+      "counts": {
+        "tests": 171,
+        "passed": 171,
+        "skipped": 0,
+        "errors": 0,
+        "failures": 0
+      },
+      "failures": [],
+      "errors": []
+    }
+  ],
+  "scanner": {
+    "branch": "42e6d996f1cc4acfa60f2f0566ad39420af6dfa5",
+    "paired_output_matches": 52,
+    "scanning_tests": 270,
+    "native_review_cases_per_optimization": 96,
+    "compiler_options": [
+      "-O0",
+      "-O2"
+    ],
+    "manual_sample": "../../refinement_audit_v1/rv_a_05/sample.json",
+    "rust_hint_modes": [
+      "basename",
+      "full path"
+    ],
+    "paired_stress": "../../refinement_audit_v1/rv_a_05/timings.json",
+    "review_protocol": "../../refinement_audit_v1/rv_a_05/README.md"
+  },
+  "package": {
+    "temporary_build": "hearthav_4.1.0~rc2~dev6.4.5_amd64.deb",
+    "sha256": "31354255d0521daedae5e503d6a3cb3bc6f4355cd28cefe068c4a3d939a9c3bd",
+    "installed": false,
+    "self_test": "PASS"
+  },
+  "rust": {
+    "revision": "651f82a03788a1f988bfcbdf9eed5a025c51ab00",
+    "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)",
+    "workspace": {
+      "passed": 491,
+      "failed": 0,
+      "ignored": 7
+    },
+    "strict_docs": "PASS",
+    "offline": true,
+    "locked": true
+  },
+  "manifest": {
+    "file": "HearthAV/src/audit_policy/shipping_manifest.json",
+    "sha256": "6c2789c2b583e05a6a2db71532e0e7b67cfbe69d20861eb03a64053e6b9e99ff",
+    "edition_entries": 167,
+    "unchanged_since": "68b4324a9787d6a86e5c2236fe0a1b555c6af09a"
+  }
+}
