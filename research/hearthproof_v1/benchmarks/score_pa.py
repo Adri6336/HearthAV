@@ -53,6 +53,9 @@ def submit(path, toolchain):
         raise ValueError("inconsistent verifier output")
     if report["verifier_sha256"] != checksum(GATE):
         raise ValueError("changed verifier")
+    if report["verdict"] == "accepted" and (report.get("standalone_replay") != "success" or
+                                            len(report.get("export_sha256", "")) != 64):
+        raise ValueError("missing standalone replay")
     return report
 
 
@@ -89,6 +92,8 @@ def replay(case, toolchain, template):
         "submission_sha256": identity, "verdict": observed["verdict"], "reason": observed["reason"],
         "comparisons": observed.get("steps"), "kernels": observed.get("kernels"),
         "lean4lean_declarations": observed.get("lean4lean_declarations"),
+        "standalone_replay": observed.get("standalone_replay"),
+        "export_sha256": observed.get("export_sha256"),
     }
 
 
