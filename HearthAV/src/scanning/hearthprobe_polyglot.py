@@ -790,6 +790,50 @@ def _is_elf_et_rel_or_non_host_at(data: bytes, idx: int) -> bool:
     return e_type == 1 or e_machine not in _LINUX_HOST_EM
 
 
+def _is_verified_firmware_embedded_elf(data: bytes, idx: int) -> bool:
+    """True only for non-exec ARM blobs inside QCA-ATH* board-data or MIPS bare-metal inside CNIC bootoct."""
+    if idx + 52 > len(data):
+        return False
+    ei_class = data[idx + 4]
+    ei_data = data[idx + 5]
+    ei_osabi = data[idx + 7]
+    if ei_class not in (1, 2) or ei_data not in (1, 2):
+        return False
+    endian = "little" if ei_data == 1 else "big"
+    e_machine = int.from_bytes(data[idx + 18 : idx + 20], endian)
+    wide = ei_class == 2
+    e_phoff = int.from_bytes(data[idx + (32 if wide else 28) : idx + (40 if wide else 32)], endian)
+    e_phent = int.from_bytes(data[idx + (54 if wide else 42) : idx + (56 if wide else 44)], endian)
+    e_phnum = int.from_bytes(data[idx + (56 if wide else 44) : idx + (58 if wide else 46)], endian)
+    ph_min = 56 if wide else 32
+    if e_phnum == 0 or e_phent < ph_min or e_phnum > 64:
+        return False
+    has_exec = False
+    has_interp = False
+    for i in range(e_phnum):
+        poff = idx + e_phoff + i * e_phent
+        if poff + ph_min > len(data):
+            return False
+        if wide:
+            p_type, p_flags = struct.unpack_from(("<" if ei_data == 1 else ">") + "II", data, poff)
+        else:
+            p_type = struct.unpack_from(("<" if ei_data == 1 else ">") + "I", data, poff)[0]
+            p_flags = struct.unpack_from(("<" if ei_data == 1 else ">") + "I", data, poff + 24)[0]
+        if p_type == 3:
+            has_interp = True
+        if p_type == 1 and (p_flags & 1):
+            has_exec = True
+    # (a) Qualcomm ath11k/ath12k board-data container: QCA-ATH* header + non-exec ARM ELF (osabi=97)
+    if data.startswith(b"QCA-ATH") and ei_osabi == 97 and e_machine == 40 and not has_exec and not has_interp:
+        return True
+    # (b) Cavium LiquidIO Octeon NIC firmware: CNIC + bootoct header + BE MIPS bare-metal ELF, zero cribs
+    if data.startswith(b"CNIC") and b"bootoct" in data[:64] and ei_data == 2 and e_machine == 8 and not has_interp:
+        sample = data[idx : min(len(data), idx + 262144)]
+        if not any(c in sample for c in (b"/bin/sh", b"memfd_create", b"execveat", b"LD_PRELOAD", b"/dev/tcp/")):
+            return True
+    return False
+
+
 def _carve_non_zero_magics(
     data: bytes,
     vprefix: str,
@@ -805,9 +849,18 @@ def _carve_non_zero_magics(
         return
 
     # For root ELF executables, restrict multi-offset carving to trailing overlays beyond elf_end
-    # (avoids false hits on glibc .rodata ELFMAG templates while catching ELF+ZIP/TAR/GZ/script polyglots)
+    # (avoids false hits on glibc .rodata ELFMAG templates or truncated multi-MB ELFs while catching overlays)
     carve_start = 1
     if is_root_elf:
+        # If the outer ELF header declares a section/program table past len(data), this is a truncated
+        # read (e.g. >16 MiB firmware ELF); do not carve internal sections as embedded ELFs.
+        wide_r = data[4] == 2
+        end_r = "little" if data[5] == 1 else "big"
+        if len(data) >= (64 if wide_r else 52):
+            r_shoff = int.from_bytes(data[40:48] if wide_r else data[32:36], end_r)
+            r_shnum = int.from_bytes(data[60:62] if wide_r else data[48:50], end_r)
+            if r_shnum > 0 and r_shoff >= len(data):
+                return
         elf_end = _find_elf_logical_end(data)
         if elf_end is None or elf_end >= scan_len:
             return
@@ -819,7 +872,7 @@ def _carve_non_zero_magics(
         else:
             carve_start = elf_end
 
-    # 1. Embedded ELF at non-zero offsets (skip ET_REL firmware objects and UEFI PE/COFF hosts)
+    # 1. Embedded ELF at non-zero offsets (skip ET_REL, non-host ISAs, verified firmware containers, UEFI hosts)
     is_uefi_host = _is_pe_uefi_host(data)
     pos = max(4, carve_start)
     while pos < scan_len and state.carved_objects < MAX_CARVED_OBJECTS:
@@ -830,7 +883,7 @@ def _carve_non_zero_magics(
         if idx in already_carved:
             continue
         if _is_valid_elf_at(data, idx):
-            if _is_elf_et_rel_or_non_host_at(data, idx) or is_uefi_host:
+            if _is_elf_et_rel_or_non_host_at(data, idx) or is_uefi_host or _is_verified_firmware_embedded_elf(data, idx):
                 already_carved.add(idx)
                 continue
             already_carved.add(idx)

@@ -907,7 +907,7 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
     let is_qcom_mbn_firmware = {
         let mut has_phdr_seg = false;
         let mut has_hash_seg = false;
-        if parsed_shnum == 0 && data.get(7).copied() == Some(0) && e_type == 2 {
+        if parsed_shnum == 0 && matches!(data.get(7).copied(), Some(0 | 3)) && e_type == 2 {
             let ph_cnt = e_phnum.min(MAX_PHNUM);
             for i in 0..ph_cnt {
                 let off = e_phoff.saturating_add(i.saturating_mul(e_phentsize));

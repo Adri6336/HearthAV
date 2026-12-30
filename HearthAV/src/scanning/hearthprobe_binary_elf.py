@@ -151,7 +151,7 @@ def _is_verified_com32r_exempt(ctx: _ElfContext, *, packed: bool = False) -> boo
 
 def _is_verified_qcom_mbn_firmware(ctx: _ElfContext) -> bool:
     """True only for Qualcomm MBN bare-metal firmware ELFs (PT_NULL MI_PBT_* ABI)."""
-    if ctx.e_shnum != 0 or ctx.data[7] != 0 or ctx.e_type != 2:
+    if ctx.e_shnum != 0 or ctx.data[7] not in (0, 3) or ctx.e_type != 2:
         return False
     has_phdr_seg = False
     has_hash_seg = False
@@ -1369,11 +1369,37 @@ def _analyze_elf_syscalls_and_xor(ctx: _ElfContext) -> None:
             )
         )
 
+    is_legit_shared_lib = (
+        ctx.e_type == 3
+        and not ctx.anomalous_interp
+        and not ctx.anomalous_init_ptrs
+        and ctx.parsed_shnum >= 10
+        and (ctx.export_count >= 50 or ctx.is_std_versioned_so)
+        and not ctx.has_rwx
+        and not ctx.bad_rpaths
+    )
+    is_legit_dynamic_runtime = (
+        (
+            ctx.has_interp
+            and not ctx.anomalous_interp
+            and not ctx.anomalous_init_ptrs
+            and ctx.parsed_shnum >= 10
+            and ctx.import_count > 20
+            and not ctx.has_rwx
+            and not ctx.bad_rpaths
+        )
+        or is_legit_shared_lib
+    )
+    xor_cap = (
+        32768
+        if is_legit_dynamic_runtime and (ctx.import_count > 30 or ctx.export_count >= 50)
+        else MAX_RODATA_XOR_BYTES
+    )
     for sec_target in (".rodata", ".data"):
         if sec_target in ctx.sections:
             _, _, s_off, s_sz = ctx.sections[sec_target]
             if s_off < len(ctx.data) and s_sz >= 16:
-                sec_slice = ctx.data[s_off : min(len(ctx.data), s_off + min(s_sz, MAX_RODATA_XOR_BYTES))]
+                sec_slice = ctx.data[s_off : min(len(ctx.data), s_off + min(s_sz, xor_cap))]
                 xmode, xhits, xtext = _recover_xor_rodata(sec_slice, sec_target)
                 if xmode is not None and xhits:
                     ctx.xor_hit = True

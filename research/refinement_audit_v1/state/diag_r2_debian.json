@@ -1,0 +1,1051 @@
+[
+  {
+    "rel_path": "/usr/sbin/debootstrap",
+    "pkg": "debootstrap-udeb",
+    "sz": 25851,
+    "head_hex": "23212f62696e2f73680a736574202d650a0a56455253494f",
+    "head_ascii": "#!/bin/sh\\nset -e\\n\\nVERSION='1.0.141'\\n\\nunset TMP T",
+    "py_det": true,
+    "py_sigs": [
+      [
+        "ACG_STAGED_REMOTE_EXEC",
+        "stage2",
+        "Remote fetch and dynamic execution indicators in the same file: fetch=['wget'], exec=['eval_stmt']"
+      ]
+    ],
+    "rs_det": true,
+    "rs_sig": "ACG_STAGED_REMOTE_EXEC",
+    "rs_ms": 6.571,
+    "elf": null,
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/share/debootstrap/functions",
+    "pkg": "debootstrap-udeb",
+    "sz": 56445,
+    "head_hex": "23207368656c6c636865636b207368656c6c3d73680a2323",
+    "head_ascii": "# shellcheck shell=sh\\n##########################",
+    "py_det": true,
+    "py_sigs": [
+      [
+        "ACG_STAGED_REMOTE_EXEC",
+        "stage2",
+        "Remote fetch and dynamic execution indicators in the same file: fetch=['wget'], exec=['eval_stmt']"
+      ],
+      [
+        "obf.shell_var_concat",
+        "stage1",
+        "Expanded 304 static shell variable(s) and 1 IFS token(s)"
+      ]
+    ],
+    "rs_det": true,
+    "rs_sig": "ACG_STAGED_REMOTE_EXEC",
+    "rs_ms": 10.268,
+    "elf": null,
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/share/bug/cron/script",
+    "pkg": "cron",
+    "sz": 519,
+    "head_hex": "23212f62696e2f73680a23207265706f7274627567206f75",
+    "head_ascii": "#!/bin/sh\\n# reportbug output generator script fo",
+    "py_det": true,
+    "py_sigs": [
+      [
+        "ACG_PERSIST_CLASSIC",
+        "stage2",
+        "Write-gated OS persistence modification: ['cron_spool_write']"
+      ]
+    ],
+    "rs_det": true,
+    "rs_sig": "ACG_PERSIST_CLASSIC",
+    "rs_ms": 0.247,
+    "elf": null,
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/lib/tmpfiles.d/cron-daemon-common.conf",
+    "pkg": "cron-daemon-common",
+    "sz": 45,
+    "head_hex": "64202f7661722f73706f6f6c2f63726f6e2f63726f6e7461",
+    "head_ascii": "d /var/spool/cron/crontabs 1730 root crontab\\n",
+    "py_det": true,
+    "py_sigs": [
+      [
+        "ACG_PERSIST_CLASSIC",
+        "stage2",
+        "Write-gated OS persistence modification: ['cron_spool_write']"
+      ]
+    ],
+    "rs_det": true,
+    "rs_sig": "ACG_PERSIST_CLASSIC",
+    "rs_ms": 0.179,
+    "elf": null,
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/lib/finish-install.d/07speakup",
+    "pkg": "finish-install",
+    "sz": 3757,
+    "head_hex": "2321202f62696e2f73680a0a736574202d650a0a6966205b",
+    "head_ascii": "#! /bin/sh\\n\\nset -e\\n\\nif [ -n \"$(lsmod 2> /dev/nul",
+    "py_det": true,
+    "py_sigs": [
+      [
+        "ACG_PERSIST_CLASSIC",
+        "stage2",
+        "Write-gated OS persistence modification: ['autostart_write']"
+      ]
+    ],
+    "rs_det": true,
+    "rs_sig": "ACG_PERSIST_CLASSIC",
+    "rs_ms": 1.494,
+    "elf": null,
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/bin/ckbcomp",
+    "pkg": "console-setup",
+    "sz": 150678,
+    "head_hex": "23212f7573722f62696e2f7065726c0a0a23202020202063",
+    "head_ascii": "#!/usr/bin/perl\\n\\n#     ckbcomp -- translate XKB ",
+    "py_det": true,
+    "py_sigs": [
+      [
+        "ACG_OBFUSCATED_EXEC",
+        "stage2",
+        "Decoding and dynamic execution indicators in the same file: decode=['xor_hex'], exec=['system(']"
+      ]
+    ],
+    "rs_det": true,
+    "rs_sig": "ACG_OBFUSCATED_EXEC",
+    "rs_ms": 21.874,
+    "elf": null,
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/lib/firmware/ath11k/QCA2066/hw2.1/board-2.bin",
+    "pkg": "firmware-atheros",
+    "sz": 685144,
+    "head_hex": "5143412d41544831314b2d424f415244006d6d6d00000000",
+    "head_ascii": "QCA-ATH11K-BOARD\u0000mmm\u0000\u0000\u0000\u0000\u00bc\u00ea\u0000\u0000\u0000\u0000\u0000\u0000j\u0000\u0000\u0000bus=pci,vend",
+    "py_det": true,
+    "py_sigs": [
+      [
+        "carve.embedded_elf",
+        "stage0",
+        "Embedded ELF binary carved at non-zero offset 152"
+      ]
+    ],
+    "rs_det": true,
+    "rs_sig": "carve.embedded_elf",
+    "rs_ms": 31.413,
+    "elf": null,
+    "emb_elf": [
+      {
+        "off": 152,
+        "cls": 1,
+        "end": "<",
+        "osabi": 97,
+        "type": 2,
+        "mach": 40,
+        "phnum": 1,
+        "shnum": 6,
+        "ph": [
+          {
+            "t": 1,
+            "f": "0x6",
+            "off": 1024,
+            "va": "0x1000",
+            "fsz": 58180
+          }
+        ]
+      },
+      {
+        "off": 60252,
+        "cls": 1,
+        "end": "<",
+        "osabi": 97,
+        "type": 2,
+        "mach": 40,
+        "phnum": 1,
+        "shnum": 6,
+        "ph": [
+          {
+            "t": 1,
+            "f": "0x6",
+            "off": 1024,
+            "va": "0x1000",
+            "fsz": 58180
+          }
+        ]
+      },
+      {
+        "off": 120352,
+        "cls": 1,
+        "end": "<",
+        "osabi": 97,
+        "type": 2,
+        "mach": 40,
+        "phnum": 1,
+        "shnum": 6,
+        "ph": [
+          {
+            "t": 1,
+            "f": "0x6",
+            "off": 1024,
+            "va": "0x1000",
+            "fsz": 58180
+          }
+        ]
+      },
+      {
+        "off": 180456,
+        "cls": 1,
+        "end": "<",
+        "osabi": 97,
+        "type": 2,
+        "mach": 40,
+        "phnum": 1,
+        "shnum": 6,
+        "ph": [
+          {
+            "t": 1,
+            "f": "0x6",
+            "off": 1024,
+            "va": "0x1000",
+            "fsz": 58180
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "rel_path": "/usr/lib/firmware/ath12k/WCN7850/hw2.0/m3.bin",
+    "pkg": "firmware-atheros",
+    "sz": 299660,
+    "head_hex": "7f454c460101010000000000000000000200030001000000",
+    "head_ascii": "\u007fELF\u0001\u0001\u0001\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0002\u0000\u0003\u0000\u0001\u0000\u0000\u0000\u0000\u0000\u0000\u00004\u0000\u0000\u0000\u009c\u0091\u0004\u0000\u0000\u0000\u0000\u00004\u0000 \u0000\u0001\u0000(\u0000",
+    "py_det": true,
+    "py_sigs": [
+      [
+        "elf.rwx_segment_wx_violation",
+        "stage3",
+        "ELF violates W^X with simultaneous PF_W|PF_X PT_LOAD segment (stripped=False, imports=0)"
+      ]
+    ],
+    "rs_det": true,
+    "rs_sig": "elf.rwx_segment_wx_violation",
+    "rs_ms": 8.576,
+    "elf": {
+      "cls": 1,
+      "end": "<",
+      "osabi": 0,
+      "type": 2,
+      "mach": 3,
+      "phnum": 1,
+      "shnum": 6,
+      "ph": [
+        {
+          "t": 1,
+          "f": "0x7",
+          "off": 4096,
+          "va": "0x0",
+          "fsz": 294912
+        }
+      ]
+    },
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/lib/firmware/qca/msbtfw11.mbn",
+    "pkg": "firmware-atheros",
+    "sz": 205816,
+    "head_hex": "7f454c460101010300000000000000000200280001000000",
+    "head_ascii": "\u007fELF\u0001\u0001\u0001\u0003\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0002\u0000(\u0000\u0001\u0000\u0000\u0000QL\u0002\u00004\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u00054\u0000 \u0000\u0003\u0000(\u0000",
+    "py_det": true,
+    "py_sigs": [
+      [
+        "elf.rwx_segment_wx_violation",
+        "stage3",
+        "ELF violates W^X with simultaneous PF_W|PF_X PT_LOAD segment (stripped=True, imports=0)"
+      ]
+    ],
+    "rs_det": true,
+    "rs_sig": "elf.rwx_segment_wx_violation",
+    "rs_ms": 0.671,
+    "elf": {
+      "cls": 1,
+      "end": "<",
+      "osabi": 3,
+      "type": 2,
+      "mach": 40,
+      "phnum": 3,
+      "shnum": 0,
+      "ph": [
+        {
+          "t": 0,
+          "f": "0x7000000",
+          "off": 0,
+          "va": "0x0",
+          "fsz": 148
+        },
+        {
+          "t": 0,
+          "f": "0x2200000",
+          "off": 4096,
+          "va": "0x56000",
+          "fsz": 4616
+        },
+        {
+          "t": 1,
+          "f": "0x7",
+          "off": 12288,
+          "va": "0x24c50",
+          "fsz": 193528
+        }
+      ]
+    },
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/lib/firmware/ath11k/QCA2066/hw2.1/board-2.bin",
+    "pkg": "firmware-atheros",
+    "sz": 685144,
+    "head_hex": "5143412d41544831314b2d424f415244006d6d6d00000000",
+    "head_ascii": "QCA-ATH11K-BOARD\u0000mmm\u0000\u0000\u0000\u0000\u00bc\u00ea\u0000\u0000\u0000\u0000\u0000\u0000j\u0000\u0000\u0000bus=pci,vend",
+    "py_det": true,
+    "py_sigs": [
+      [
+        "carve.embedded_elf",
+        "stage0",
+        "Embedded ELF binary carved at non-zero offset 152"
+      ]
+    ],
+    "rs_det": true,
+    "rs_sig": "carve.embedded_elf",
+    "rs_ms": 31.307,
+    "elf": null,
+    "emb_elf": [
+      {
+        "off": 152,
+        "cls": 1,
+        "end": "<",
+        "osabi": 97,
+        "type": 2,
+        "mach": 40,
+        "phnum": 1,
+        "shnum": 6,
+        "ph": [
+          {
+            "t": 1,
+            "f": "0x6",
+            "off": 1024,
+            "va": "0x1000",
+            "fsz": 58180
+          }
+        ]
+      },
+      {
+        "off": 60252,
+        "cls": 1,
+        "end": "<",
+        "osabi": 97,
+        "type": 2,
+        "mach": 40,
+        "phnum": 1,
+        "shnum": 6,
+        "ph": [
+          {
+            "t": 1,
+            "f": "0x6",
+            "off": 1024,
+            "va": "0x1000",
+            "fsz": 58180
+          }
+        ]
+      },
+      {
+        "off": 120352,
+        "cls": 1,
+        "end": "<",
+        "osabi": 97,
+        "type": 2,
+        "mach": 40,
+        "phnum": 1,
+        "shnum": 6,
+        "ph": [
+          {
+            "t": 1,
+            "f": "0x6",
+            "off": 1024,
+            "va": "0x1000",
+            "fsz": 58180
+          }
+        ]
+      },
+      {
+        "off": 180456,
+        "cls": 1,
+        "end": "<",
+        "osabi": 97,
+        "type": 2,
+        "mach": 40,
+        "phnum": 1,
+        "shnum": 6,
+        "ph": [
+          {
+            "t": 1,
+            "f": "0x6",
+            "off": 1024,
+            "va": "0x1000",
+            "fsz": 58180
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "rel_path": "/usr/lib/firmware/ath12k/WCN7850/hw2.0/m3.bin",
+    "pkg": "firmware-atheros",
+    "sz": 299660,
+    "head_hex": "7f454c460101010000000000000000000200030001000000",
+    "head_ascii": "\u007fELF\u0001\u0001\u0001\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0002\u0000\u0003\u0000\u0001\u0000\u0000\u0000\u0000\u0000\u0000\u00004\u0000\u0000\u0000\u009c\u0091\u0004\u0000\u0000\u0000\u0000\u00004\u0000 \u0000\u0001\u0000(\u0000",
+    "py_det": true,
+    "py_sigs": [
+      [
+        "elf.rwx_segment_wx_violation",
+        "stage3",
+        "ELF violates W^X with simultaneous PF_W|PF_X PT_LOAD segment (stripped=False, imports=0)"
+      ]
+    ],
+    "rs_det": true,
+    "rs_sig": "elf.rwx_segment_wx_violation",
+    "rs_ms": 8.244,
+    "elf": {
+      "cls": 1,
+      "end": "<",
+      "osabi": 0,
+      "type": 2,
+      "mach": 3,
+      "phnum": 1,
+      "shnum": 6,
+      "ph": [
+        {
+          "t": 1,
+          "f": "0x7",
+          "off": 4096,
+          "va": "0x0",
+          "fsz": 294912
+        }
+      ]
+    },
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/lib/firmware/qca/msbtfw11.mbn",
+    "pkg": "firmware-atheros",
+    "sz": 205816,
+    "head_hex": "7f454c460101010300000000000000000200280001000000",
+    "head_ascii": "\u007fELF\u0001\u0001\u0001\u0003\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0002\u0000(\u0000\u0001\u0000\u0000\u0000QL\u0002\u00004\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u00054\u0000 \u0000\u0003\u0000(\u0000",
+    "py_det": true,
+    "py_sigs": [
+      [
+        "elf.rwx_segment_wx_violation",
+        "stage3",
+        "ELF violates W^X with simultaneous PF_W|PF_X PT_LOAD segment (stripped=True, imports=0)"
+      ]
+    ],
+    "rs_det": true,
+    "rs_sig": "elf.rwx_segment_wx_violation",
+    "rs_ms": 0.637,
+    "elf": {
+      "cls": 1,
+      "end": "<",
+      "osabi": 3,
+      "type": 2,
+      "mach": 40,
+      "phnum": 3,
+      "shnum": 0,
+      "ph": [
+        {
+          "t": 0,
+          "f": "0x7000000",
+          "off": 0,
+          "va": "0x0",
+          "fsz": 148
+        },
+        {
+          "t": 0,
+          "f": "0x2200000",
+          "off": 4096,
+          "va": "0x56000",
+          "fsz": 4616
+        },
+        {
+          "t": 1,
+          "f": "0x7",
+          "off": 12288,
+          "va": "0x24c50",
+          "fsz": 193528
+        }
+      ]
+    },
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/lib/firmware/liquidio/lio_210nv_nic.bin",
+    "pkg": "firmware-cavium",
+    "sz": 1281464,
+    "head_hex": "434e4943312e372e320000000000000000000000626f6f74",
+    "head_ascii": "CNIC1.7.2\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000bootoct 0x21000000 coremask=",
+    "py_det": true,
+    "py_sigs": [
+      [
+        "elf.exec_stack_rwx",
+        "stage3",
+        "[lio_210nv_nic.bin!carved_elf@1312] ELF requests executable stack via PT_GNU_STACK (PF_X) (stripped=True)"
+      ],
+      [
+        "carve.embedded_elf",
+        "stage0",
+        "Embedded ELF binary carved at non-zero offset 1312"
+      ]
+    ],
+    "rs_det": true,
+    "rs_sig": "elf.exec_stack_rwx",
+    "rs_ms": 8.094,
+    "elf": null,
+    "emb_elf": [
+      {
+        "off": 1312,
+        "cls": 1,
+        "end": ">",
+        "osabi": 0,
+        "type": 2,
+        "mach": 8,
+        "phnum": 4,
+        "shnum": 22,
+        "ph": [
+          {
+            "t": 1,
+            "f": "0x5",
+            "off": 256,
+            "va": "0x10000000",
+            "fsz": 1172564
+          },
+          {
+            "t": 1,
+            "f": "0x6",
+            "off": 1172824,
+            "va": "0x1211e458",
+            "fsz": 22616
+          },
+          {
+            "t": 1,
+            "f": "0x6",
+            "off": 1195520,
+            "va": "0x14000000",
+            "fsz": 19841
+          },
+          {
+            "t": 1685382481,
+            "f": "0x7",
+            "off": 0,
+            "va": "0x0",
+            "fsz": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "rel_path": "/usr/lib/firmware/liquidio/lio_210nv_nic.bin",
+    "pkg": "firmware-cavium",
+    "sz": 1281464,
+    "head_hex": "434e4943312e372e320000000000000000000000626f6f74",
+    "head_ascii": "CNIC1.7.2\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000bootoct 0x21000000 coremask=",
+    "py_det": true,
+    "py_sigs": [
+      [
+        "elf.exec_stack_rwx",
+        "stage3",
+        "[lio_210nv_nic.bin!carved_elf@1312] ELF requests executable stack via PT_GNU_STACK (PF_X) (stripped=True)"
+      ],
+      [
+        "carve.embedded_elf",
+        "stage0",
+        "Embedded ELF binary carved at non-zero offset 1312"
+      ]
+    ],
+    "rs_det": true,
+    "rs_sig": "elf.exec_stack_rwx",
+    "rs_ms": 7.621,
+    "elf": null,
+    "emb_elf": [
+      {
+        "off": 1312,
+        "cls": 1,
+        "end": ">",
+        "osabi": 0,
+        "type": 2,
+        "mach": 8,
+        "phnum": 4,
+        "shnum": 22,
+        "ph": [
+          {
+            "t": 1,
+            "f": "0x5",
+            "off": 256,
+            "va": "0x10000000",
+            "fsz": 1172564
+          },
+          {
+            "t": 1,
+            "f": "0x6",
+            "off": 1172824,
+            "va": "0x1211e458",
+            "fsz": 22616
+          },
+          {
+            "t": 1,
+            "f": "0x6",
+            "off": 1195520,
+            "va": "0x14000000",
+            "fsz": 19841
+          },
+          {
+            "t": 1685382481,
+            "f": "0x7",
+            "off": 0,
+            "va": "0x0",
+            "fsz": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "rel_path": "/usr/lib/firmware/nvidia/tu102/gsp/gsp-535.113.01.bin",
+    "pkg": "firmware-nvidia-graphics",
+    "sz": 23750944,
+    "head_hex": "7f454c460201010000000000000000000100f30001000000",
+    "head_ascii": "\u007fELF\u0002\u0001\u0001\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0001\u0000\u00f3\u0000\u0001\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u00e0fj\u0001\u0000\u0000\u0000\u0000",
+    "py_det": true,
+    "py_sigs": [
+      [
+        "elf.rwx_segment_wx_violation",
+        "stage3",
+        "[gsp-535.113.01.bin!carved_elf@64] ELF violates W^X with simultaneous PF_W|PF_X PT_LOAD segment (stripped=True, imports=0)"
+      ],
+      [
+        "carve.embedded_elf",
+        "stage0",
+        "Embedded ELF binary carved at non-zero offset 64"
+      ]
+    ],
+    "rs_det": false,
+    "rs_sig": "",
+    "rs_ms": 1.185,
+    "elf": {
+      "cls": 2,
+      "end": "<",
+      "osabi": 0,
+      "type": 1,
+      "mach": 243,
+      "phnum": 0,
+      "shnum": 9,
+      "ph": []
+    },
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/lib/firmware/nvidia/tu102/gsp/gsp-535.113.01.bin",
+    "pkg": "firmware-nvidia-graphics",
+    "sz": 23750944,
+    "head_hex": "7f454c460201010000000000000000000100f30001000000",
+    "head_ascii": "\u007fELF\u0002\u0001\u0001\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0001\u0000\u00f3\u0000\u0001\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u00e0fj\u0001\u0000\u0000\u0000\u0000",
+    "py_det": true,
+    "py_sigs": [
+      [
+        "elf.rwx_segment_wx_violation",
+        "stage3",
+        "[gsp-535.113.01.bin!carved_elf@64] ELF violates W^X with simultaneous PF_W|PF_X PT_LOAD segment (stripped=True, imports=0)"
+      ],
+      [
+        "carve.embedded_elf",
+        "stage0",
+        "Embedded ELF binary carved at non-zero offset 64"
+      ]
+    ],
+    "rs_det": false,
+    "rs_sig": "",
+    "rs_ms": 0.945,
+    "elf": {
+      "cls": 2,
+      "end": "<",
+      "osabi": 0,
+      "type": 1,
+      "mach": 243,
+      "phnum": 0,
+      "shnum": 9,
+      "ph": []
+    },
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/lib/x86_64-linux-gnu/perl/5.40.1/Data/Dumper.pm",
+    "pkg": "libperl5.40",
+    "sz": 46262,
+    "head_hex": "230a2320446174612f44756d7065722e706d0a230a232063",
+    "head_ascii": "#\\n# Data/Dumper.pm\\n#\\n# convert perl data structu",
+    "py_det": true,
+    "py_sigs": [
+      [
+        "ACG_OBFUSCATED_EXEC",
+        "stage2",
+        "Decoding and dynamic execution indicators in the same file: decode=['map_chr'], exec=['eval(', 'eval_stmt']"
+      ]
+    ],
+    "rs_det": false,
+    "rs_sig": "",
+    "rs_ms": 2.259,
+    "elf": null,
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/lib/x86_64-linux-gnu/perl/5.40.1/Encode/MIME/Header.pm",
+    "pkg": "libperl5.40",
+    "sz": 17019,
+    "head_hex": "7061636b61676520456e636f64653a3a4d494d453a3a4865",
+    "head_ascii": "package Encode::MIME::Header;\\nuse strict;\\nuse wa",
+    "py_det": false,
+    "py_sigs": [],
+    "rs_det": true,
+    "rs_sig": "obf.xor_single_byte_recovered",
+    "rs_ms": 3.37,
+    "elf": null,
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/share/perl/5.40.1/CPAN.pm",
+    "pkg": "perl-modules-5.40",
+    "sz": 147971,
+    "head_hex": "23202d2a2d204d6f64653a20637065726c3b20636f64696e",
+    "head_ascii": "# -*- Mode: cperl; coding: utf-8; cperl-indent-l",
+    "py_det": true,
+    "py_sigs": [
+      [
+        "ACG_NETWORK_SHELL",
+        "stage2",
+        "Network/reverse shell or exotic pipe-command primitive (perl): ['perl_socket_shell']"
+      ],
+      [
+        "ACG_STAGED_REMOTE_EXEC",
+        "stage2",
+        "Remote fetch and dynamic execution indicators in the same file: fetch=['curl', 'perl_http', 'perl_lwp_ua'], exec=['eval(', 'system(']"
+      ]
+    ],
+    "rs_det": true,
+    "rs_sig": "ACG_NETWORK_SHELL",
+    "rs_ms": 42.112,
+    "elf": null,
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/share/perl/5.40.1/JSON/PP.pm",
+    "pkg": "perl-modules-5.40",
+    "sz": 100523,
+    "head_hex": "7061636b616765204a534f4e3a3a50503b0a0a23204a534f",
+    "head_ascii": "package JSON::PP;\\n\\n# JSON-2.0\\n\\nuse 5.008;\\nuse st",
+    "py_det": true,
+    "py_sigs": [
+      [
+        "ACG_OBFUSCATED_EXEC",
+        "stage2",
+        "Decoding and dynamic execution indicators in the same file: decode=['pack_C*'], exec=['eval_stmt']"
+      ]
+    ],
+    "rs_det": false,
+    "rs_sig": "",
+    "rs_ms": 20.206,
+    "elf": null,
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/lib/python3.13/zipimport.py",
+    "pkg": "libpython3.13-minimal",
+    "sz": 32890,
+    "head_hex": "2222227a6970696d706f72742070726f7669646573207375",
+    "head_ascii": "\"\"\"zipimport provides support for importing Pyth",
+    "py_det": false,
+    "py_sigs": [],
+    "rs_det": true,
+    "rs_sig": "ACG_OBFUSCATED_EXEC",
+    "rs_ms": 4.889,
+    "elf": null,
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/lib/python3.13/http/server.py",
+    "pkg": "libpython3.13-stdlib",
+    "sz": 48992,
+    "head_hex": "222222485454502073657276657220636c61737365732e0a",
+    "head_ascii": "\"\"\"HTTP server classes.\\n\\nNote: BaseHTTPRequestHa",
+    "py_det": false,
+    "py_sigs": [],
+    "rs_det": true,
+    "rs_sig": "ACG_STAGED_REMOTE_EXEC",
+    "rs_ms": 4.267,
+    "elf": null,
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/lib/modules/6.12.117+deb13-amd64/kernel/net/dccp/dccp.ko.xz",
+    "pkg": "linux-image-6.12.117+deb13-amd64",
+    "sz": 62684,
+    "head_hex": "fd377a585a0000016922de3604c0a0e903bfbd1221011000",
+    "head_ascii": "\u00fd7zXZ\u0000\u0000\u0001i\"\u00de6\u0004\u00c0\u00a0\u00e9\u0003\u00bf\u00bd\u0012!\u0001\u0010\u0000\u0000\u0000\u0000\u0000\u00a3\u00b7C\t\u00e4\u0086p\u00ef\u00fe]\u0000?\u0091E\u0084h=\u0089\u00a6\u00da",
+    "py_det": false,
+    "py_sigs": [],
+    "rs_det": true,
+    "rs_sig": "ACG_OBFUSCATED_EXEC",
+    "rs_ms": 22.592,
+    "elf": null,
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/lib/systemd/system/grub-common.service",
+    "pkg": "grub-common",
+    "sz": 721,
+    "head_hex": "5b556e69745d0a4465736372697074696f6e3d5265636f72",
+    "head_ascii": "[Unit]\\nDescription=Record successful boot for GR",
+    "py_det": true,
+    "py_sigs": [
+      [
+        "ACG_PERSIST_SCHEDULED_LINK",
+        "stage2",
+        "Scheduled cron.d / systemd / APT hook persistence: ['systemd_unit_write']"
+      ]
+    ],
+    "rs_det": false,
+    "rs_sig": "",
+    "rs_ms": 1.127,
+    "elf": null,
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/lib/systemd/system/mdmonitor-oneshot.service",
+    "pkg": "mdadm",
+    "sz": 494,
+    "head_hex": "232020546869732066696c652069732070617274206f6620",
+    "head_ascii": "#  This file is part of mdadm.\\n#\\n#  mdadm is fre",
+    "py_det": true,
+    "py_sigs": [
+      [
+        "ACG_PERSIST_SCHEDULED_LINK",
+        "stage2",
+        "Scheduled cron.d / systemd / APT hook persistence: ['systemd_unit_write']"
+      ]
+    ],
+    "rs_det": false,
+    "rs_sig": "",
+    "rs_ms": 0.874,
+    "elf": null,
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/lib/openssh/ssh-keysign",
+    "pkg": "openssh-client",
+    "sz": 498240,
+    "head_hex": "7f454c4602010100000000000000000003003e0001000000",
+    "head_ascii": "\u007fELF\u0002\u0001\u0001\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0003\u0000>\u0000\u0001\u0000\u0000\u0000P\u00a1\u0000\u0000\u0000\u0000\u0000\u0000@\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u00c0\u0092\u0007\u0000\u0000\u0000\u0000\u0000",
+    "py_det": true,
+    "py_sigs": [
+      [
+        "elf.xor_rodata_iocs",
+        "stage3",
+        "Recovered mbxor_8b_5f4b17415d1a585d IOC strings in .rodata: ['.ssh/id_ed25519']"
+      ]
+    ],
+    "rs_det": false,
+    "rs_sig": "",
+    "rs_ms": 1.558,
+    "elf": {
+      "cls": 2,
+      "end": "<",
+      "osabi": 0,
+      "type": 3,
+      "mach": 62,
+      "phnum": 14,
+      "shnum": 30,
+      "ph": [
+        {
+          "t": 6,
+          "f": "0x4",
+          "off": 64,
+          "va": "0x40",
+          "fsz": 784
+        },
+        {
+          "t": 3,
+          "f": "0x4",
+          "off": 916,
+          "va": "0x394",
+          "fsz": 28
+        },
+        {
+          "t": 1,
+          "f": "0x4",
+          "off": 0,
+          "va": "0x0",
+          "fsz": 31896
+        },
+        {
+          "t": 1,
+          "f": "0x5",
+          "off": 32768,
+          "va": "0x8000",
+          "fsz": 258637
+        },
+        {
+          "t": 1,
+          "f": "0x4",
+          "off": 294912,
+          "va": "0x48000",
+          "fsz": 188132
+        },
+        {
+          "t": 1,
+          "f": "0x6",
+          "off": 484592,
+          "va": "0x764f0",
+          "fsz": 11296
+        },
+        {
+          "t": 2,
+          "f": "0x6",
+          "off": 492768,
+          "va": "0x784e0",
+          "fsz": 512
+        },
+        {
+          "t": 4,
+          "f": "0x4",
+          "off": 848,
+          "va": "0x350",
+          "fsz": 32
+        }
+      ]
+    },
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/share/doc/bash/CHANGES.gz",
+    "pkg": "bash",
+    "sz": 126824,
+    "head_hex": "1f8b0800000000000203dcbd6d7b1b479225fa5dbf02ad56",
+    "head_ascii": "\u001f\u008b\b\u0000\u0000\u0000\u0000\u0000\u0002\u0003\u00dc\u00bdm{\u001bG\u0092%\u00fa]\u00bf\u0002\u00adV7H7@\u00bd\u00b4gzV\u001e\u00f7\u0098\u0096h[w\u00f4\u00b6\u0014\u00d5\u00f6\u008c\u00ddM",
+    "py_det": false,
+    "py_sigs": [],
+    "rs_det": true,
+    "rs_sig": "ACG_NETWORK_SHELL",
+    "rs_ms": 30.909,
+    "elf": null,
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/share/doc/bash/NEWS.gz",
+    "pkg": "bash",
+    "sz": 35089,
+    "head_hex": "1f8b0800000000000203cd7d6b7bdbd695eee7fa572019b7",
+    "head_ascii": "\u001f\u008b\b\u0000\u0000\u0000\u0000\u0000\u0002\u0003\u00cd}k{\u00db\u00d6\u0095\u00ee\u00e7\u00faW \u0019\u00b7\u00a4\u0012B\u00be$\u00d3\u0099\u0091\u009bN\u0015Y\u00b6u*K\u001eIN\u00d2c\u00a7$H",
+    "py_det": true,
+    "py_sigs": [
+      [
+        "ACG_NETWORK_SHELL",
+        "stage2",
+        "[NEWS.gz!gzip] Network/reverse shell or exotic pipe-command primitive (text): ['/dev/tcp_or_udp']"
+      ],
+      [
+        "obf.shell_var_concat",
+        "stage1",
+        "[NEWS.gz!gzip] Expanded 0 static shell variable(s) and 1 IFS token(s)"
+      ]
+    ],
+    "rs_det": true,
+    "rs_sig": "ACG_NETWORK_SHELL",
+    "rs_ms": 20.583,
+    "elf": null,
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/share/doc/e2fsprogs/NEWS.gz",
+    "pkg": "e2fsprogs",
+    "sz": 135032,
+    "head_hex": "1f8b0800000000000203d45bdb721b39927dc75720340f16",
+    "head_ascii": "\u001f\u008b\b\u0000\u0000\u0000\u0000\u0000\u0002\u0003\u00d4[\u00dbr\u001b9\u0092}\u00c7W 4\u000f\u0016;(J\u00a4\u00ae\u00ee\u0018O\u0084-KnM\u00b4G\u000eK\u009e\u0099\u00dd\u0017\u0006X\u0005",
+    "py_det": false,
+    "py_sigs": [],
+    "rs_det": true,
+    "rs_sig": "ACG_PERSIST_LOADER_HIJACK",
+    "rs_ms": 36.042,
+    "elf": null,
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/share/doc/libc6/NEWS.gz",
+    "pkg": "libc6",
+    "sz": 139833,
+    "head_hex": "1f8b0800000000000203ec7deb72e35892deff0a3fc409ed",
+    "head_ascii": "\u001f\u008b\b\u0000\u0000\u0000\u0000\u0000\u0002\u0003\u00ec}\u00ebr\u00e3X\u0092\u00de\u00ff\\n?\u00c4\t\u00edN\u00944EP\u00e2E\u0014\u00a9\u00e9\u009a\u00b5\u009a\u00a2\u00aa\u0014VI\\nQ\u00d5]\u00b3\u001d",
+    "py_det": false,
+    "py_sigs": [],
+    "rs_det": true,
+    "rs_sig": "ACG_LD_PRELOAD_ROOTKIT",
+    "rs_ms": 45.605,
+    "elf": null,
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/share/doc/dahdi-firmware-nonfree/README.gz",
+    "pkg": "dahdi-firmware-nonfree",
+    "sz": 18401,
+    "head_hex": "1f8b08000000000002039c5b6d73db3892fece5f81f2a44a",
+    "head_ascii": "\u001f\u008b\b\u0000\u0000\u0000\u0000\u0000\u0002\u0003\u009c[ms\u00db8\u0092\u00fe\u00ce_\u0081\u00f2\u00a4J\u00f6\u008cD\u00c5\u008eg\u00d7\u00e7\u00dbl\u008dc+\u0013o\u009c8g)\u00b3\u0099\u00db\u009au",
+    "py_det": true,
+    "py_sigs": [
+      [
+        "ACG_STAGED_REMOTE_EXEC",
+        "stage2",
+        "[README.gz!gzip] Remote fetch and dynamic execution indicators in the same file: fetch=['wget'], exec=['system(']"
+      ]
+    ],
+    "rs_det": true,
+    "rs_sig": "ACG_STAGED_REMOTE_EXEC",
+    "rs_ms": 5.835,
+    "elf": null,
+    "emb_elf": []
+  },
+  {
+    "rel_path": "/usr/share/doc/dahdi-firmware-nonfree/README.gz",
+    "pkg": "dahdi-firmware-nonfree",
+    "sz": 18401,
+    "head_hex": "1f8b08000000000002039c5b6d73db3892fece5f81f2a44a",
+    "head_ascii": "\u001f\u008b\b\u0000\u0000\u0000\u0000\u0000\u0002\u0003\u009c[ms\u00db8\u0092\u00fe\u00ce_\u0081\u00f2\u00a4J\u00f6\u008cD\u00c5\u008eg\u00d7\u00e7\u00dbl\u008dc+\u0013o\u009c8g)\u00b3\u0099\u00db\u009au",
+    "py_det": true,
+    "py_sigs": [
+      [
+        "ACG_STAGED_REMOTE_EXEC",
+        "stage2",
+        "[README.gz!gzip] Remote fetch and dynamic execution indicators in the same file: fetch=['wget'], exec=['system(']"
+      ]
+    ],
+    "rs_det": true,
+    "rs_sig": "ACG_STAGED_REMOTE_EXEC",
+    "rs_ms": 6.053,
+    "elf": null,
+    "emb_elf": []
+  }
+]

@@ -1028,6 +1028,80 @@ fn is_elf_et_rel_or_non_host_at(data: &[u8], idx: usize) -> bool {
     e_type == 1 || !matches!(e_machine, 3 | 8 | 20 | 21 | 22 | 40 | 62 | 183 | 243 | 258)
 }
 
+fn is_verified_firmware_embedded_elf(data: &[u8], idx: usize) -> bool {
+    let Some(hdr) = data.get(idx..idx.saturating_add(52)) else {
+        return false;
+    };
+    let (Some(&ei_class), Some(&ei_data), Some(&ei_osabi)) = (hdr.get(4), hdr.get(5), hdr.get(7))
+    else {
+        return false;
+    };
+    if !matches!(ei_class, 1 | 2) || !matches!(ei_data, 1 | 2) {
+        return false;
+    }
+    let le = ei_data == 1;
+    let r16 = |off: usize| -> Option<u16> {
+        let a: [u8; 2] = data.get(off..off.checked_add(2)?)?.try_into().ok()?;
+        Some(if le { u16::from_le_bytes(a) } else { u16::from_be_bytes(a) })
+    };
+    let r32 = |off: usize| -> Option<u32> {
+        let a: [u8; 4] = data.get(off..off.checked_add(4)?)?.try_into().ok()?;
+        Some(if le { u32::from_le_bytes(a) } else { u32::from_be_bytes(a) })
+    };
+    let r64 = |off: usize| -> Option<u64> {
+        let a: [u8; 8] = data.get(off..off.checked_add(8)?)?.try_into().ok()?;
+        Some(if le { u64::from_le_bytes(a) } else { u64::from_be_bytes(a) })
+    };
+    let wide = ei_class == 2;
+    let (Some(e_machine), Some(e_phoff), Some(e_phent), Some(e_phnum)) = (
+        r16(idx + 18),
+        if wide { r64(idx + 32).map(|v| v as usize) } else { r32(idx + 28).map(|v| v as usize) },
+        r16(idx + if wide { 54 } else { 42 }).map(usize::from),
+        r16(idx + if wide { 56 } else { 44 }).map(usize::from),
+    ) else {
+        return false;
+    };
+    let ph_min = if wide { 56usize } else { 32usize };
+    if e_phnum == 0 || e_phent < ph_min || e_phnum > 64 {
+        return false;
+    }
+    let mut has_exec = false;
+    let mut has_interp = false;
+    for i in 0..e_phnum {
+        let poff = idx.saturating_add(e_phoff).saturating_add(i.saturating_mul(e_phent));
+        if poff.saturating_add(ph_min) > data.len() {
+            return false;
+        }
+        let (Some(p_type), Some(p_flags)) = (
+            r32(poff),
+            r32(poff + if wide { 4 } else { 24 }),
+        ) else {
+            return false;
+        };
+        if p_type == 3 {
+            has_interp = true;
+        }
+        if p_type == 1 && (p_flags & 1) != 0 {
+            has_exec = true;
+        }
+    }
+    if data.starts_with(b"QCA-ATH") && ei_osabi == 97 && e_machine == 40 && !has_exec && !has_interp {
+        return true;
+    }
+    let head64 = data.get(..data.len().min(64)).unwrap_or(&[]);
+    if data.starts_with(b"CNIC")
+        && memmem::find(head64, b"bootoct").is_some()
+        && ei_data == 2
+        && e_machine == 8
+        && !has_interp
+    {
+        let sample = data.get(idx..data.len().min(idx.saturating_add(262_144))).unwrap_or(&[]);
+        const CRIBS: &[&[u8]] = &[b"/bin/sh", b"memfd_create", b"execveat", b"LD_PRELOAD", b"/dev/tcp/"];
+        return !CRIBS.iter().any(|&c| memmem::find(sample, c).is_some());
+    }
+    false
+}
+
 pub(super) fn carve_non_zero_magics(
     data: &[u8],
     vprefix: &str,
@@ -1059,8 +1133,11 @@ pub(super) fn carve_non_zero_magics(
         }
         match mat.pattern().as_usize() {
             0 if idx >= 4 && is_valid_elf_at(data, idx) => {
-                // Embedded ELF (skip ET_REL, non-Linux DSP/MCU e_machine, and UEFI PE/COFF hosts)
-                if is_elf_et_rel_or_non_host_at(data, idx) || is_uefi_host {
+                // Embedded ELF (skip ET_REL, non-Linux DSP/MCU e_machine, verified firmware containers, and UEFI hosts)
+                if is_elf_et_rel_or_non_host_at(data, idx)
+                    || is_uefi_host
+                    || is_verified_firmware_embedded_elf(data, idx)
+                {
                     already_carved.insert(idx);
                     skip_until = idx + 52;
                     continue;

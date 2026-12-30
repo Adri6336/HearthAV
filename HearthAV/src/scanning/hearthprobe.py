@@ -263,21 +263,34 @@ def _fuse_evidence(
 # Unified Pipeline Helpers
 # ---------------------------------------------------------------------------
 _ARCHIVE_MEMBER_FAST_SKIP_ANCHORS: tuple[bytes, ...] = (
-    b"http", b"import", b"eval", b"exec", b"curl", b"wget", b"base64", b"b64", b"b85",
+    b"http://", b"https://", b"import ", b"import(", b"import{", b"__import__",
+    b"eval", b"exec", b"curl", b"wget", b"base64", b"b64", b"b85",
     b"fromhex", b"memfd", b"ptrace", b"systemd", b"ld_", b"gconv", b".ssh", b".aws",
     b".kube", b".gnupg", b"shadow", b"passwd", b"cron", b"autostart", b"proxycommand",
     b"child_process", b"socket", b"subprocess", b"powershell", b"invoke-", b"pwsh",
     b"rot13", b"atob", b"fromchar", b"decompress", b"gzinflate", b"urllib", b"requests",
     b"ctypes", b"net::", b"lwp::", b"uri.open", b"system(", b"popen", b"passthru",
     b"require", b"open(", b"unlink", b"encrypt", b"fernet", b"aes", b"ignore previous",
-    b"<script", b"<!--", b"#!/", b"^", b"|", b"`", b"$(", b"\xe2\x80\x8b", b"\xe2\x80\x8c",
-    b"\xe2\x80\x8d", b"\xef\xbb\xbf", b"\\x", b"\\u", b"0x", b"%",
+    b"<script", b"onload=", b"onerror=", b"javascript:", b"<!--", b"#!/", b"^", b"|",
+    b"`", b"$(", b"%pipe%", b"\\x", b"\\u", b"0x",
 )
 _ARCHIVE_MEMBER_ALWAYS_SCAN_EXTS = frozenset({
     ".sh", ".bash", ".dash", ".zsh", ".py", ".pyw", ".pl", ".pm", ".rb", ".php",
     ".js", ".mjs", ".cjs", ".ts", ".ps1", ".bat", ".cmd", ".vbs", ".lua", ".tcl",
     ".pth", ".service", ".timer", ".desktop", ".hook", ".rules", ".conf", ".preload",
 })
+_ARCHIVE_PURE_BINARY_ASSET_EXTS = frozenset({
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".woff", ".woff2", ".ttf", ".otf", ".mo",
+})
+_BENIGN_XML_NS_PREFIXES: tuple[bytes, ...] = (
+    b"http://www.w3.org/",
+    b"https://www.w3.org/",
+    b"http://www.mozilla.org/",
+    b"http://purl.org/",
+    b"http://ns.adobe.com/",
+    b"http://www.inkscape.org/",
+    b"http://sodipodi.sourceforge.net/",
+)
 
 
 import re as _re
@@ -292,15 +305,23 @@ _ZW_OR_BIDI_UTF8_BYTES: tuple[bytes, ...] = (
 )
 _ARCHIVE_LOW_RISK_ASSET_EXTS = frozenset({
     ".ftl", ".dtd", ".properties", ".svg", ".css", ".png", ".jpg", ".jpeg", ".gif",
-    ".webp", ".ico", ".woff", ".woff2", ".ttf", ".otf", ".mo", ".po", ".json", ".xml",
+    ".webp", ".ico", ".woff", ".woff2", ".ttf", ".otf", ".mo", ".po", ".json", ".xml", ".rdf",
 })
 
 
 def _archive_member_has_no_anchors(vpath: Path, vbytes: bytes) -> bool:
     """Fast O(n) pre-screen for extracted archive text members with zero threat anchors."""
     ext = vpath.suffix.lower()
-    max_len = 65536 if ext in _ARCHIVE_LOW_RISK_ASSET_EXTS else 8192
-    if len(vbytes) > max_len or ext in _ARCHIVE_MEMBER_ALWAYS_SCAN_EXTS:
+    if ext in _ARCHIVE_MEMBER_ALWAYS_SCAN_EXTS:
+        return False
+    # Pure binary media/font/locale members already passed Stage 0 polyglot/carve inspection;
+    # reject any embedded script/shebang markers before skipping text deobfuscation.
+    if ext in _ARCHIVE_PURE_BINARY_ASSET_EXTS and len(vbytes) <= 262144:
+        low_b = vbytes.lower()
+        if not any(m in low_b for m in (b"#!/", b"<script", b"<?php", b"curl ", b"wget ", b"eval(", b"exec(")):
+            return True
+    max_len = 131072 if ext in _ARCHIVE_LOW_RISK_ASSET_EXTS else 8192
+    if len(vbytes) > max_len:
         return False
     # Reject zero-width/BiDi smuggling bytes while allowing legitimate UTF-8 locale prose!
     if any(zw in vbytes for zw in _ZW_OR_BIDI_UTF8_BYTES):
@@ -311,6 +332,10 @@ def _archive_member_has_no_anchors(vpath: Path, vbytes: bytes) -> bool:
         except UnicodeDecodeError:
             return False
     low = vbytes.lower()
+    if ext in _ARCHIVE_LOW_RISK_ASSET_EXTS and (b"http://" in low or b"https://" in low):
+        for ns in _BENIGN_XML_NS_PREFIXES:
+            if ns in low:
+                low = low.replace(ns, b"")
     if any(tok in low for tok in _ARCHIVE_MEMBER_FAST_SKIP_ANCHORS):
         return False
     if any(rev in low for rev in (b"lruc", b"tegw", b"hsab", b"lave", b"cexe", b"46esab")):

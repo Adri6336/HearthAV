@@ -335,6 +335,7 @@ pub(super) struct Stage2Compiled {
     pub(super) re_rc_write: Regex,
     pub(super) re_crontab_write: Regex,
     pub(super) re_cron_dir_write: Regex,
+    pub(super) re_cron_spool_write: Regex,
     pub(super) re_systemctl_enable: Regex,
     pub(super) re_autostart_write: Regex,
     pub(super) re_git_hooks_write: Regex,
@@ -509,6 +510,9 @@ pub(super) fn s2() -> &'static Stage2Compiled {
             re_rc_write: c(r#"(?:>>?\s{0,4}[^\n]{0,60}|tee\s{1,4}(?:-a\s{1,4})?[^\n]{0,60}|open\s{0,4}\([^)\n]{0,60})['"]?[^\s'"]{0,40}\.(?:bashrc|bash_profile|profile|zshrc)\b"#),
             re_crontab_write: c(r"(?:\|\s{0,4}crontab(?:\s{1,4}-)?(?:\s|$|;)|\bcrontab\s{1,4}/(?:tmp|var|dev|home)/|\bcrontab\s{1,4}-[reui])"),
             re_cron_dir_write: c(r">>?\s{0,4}/etc/cron\."),
+            re_cron_spool_write: c(
+                r"(?:>>?\s{0,4}|\b(?:cp|mv|install|tee|cat|touch|ln|chmod|chown)\s[^\n]{0,120}|(?:open|File\.write|writeFile(?:Sync)?)\s*\([^\n]{0,120})/var/spool/cron/",
+            ),
             re_systemctl_enable: c(
                 r"\bsystemctl\s{1,4}(?:--user\s{1,4}(?:enable|link|mask)\b|(?:enable|link)\s{1,4}(?:--now\s{1,4})?(?:/tmp/|/var/tmp/|/dev/shm/|/home/|/root/|\.))",
             ),

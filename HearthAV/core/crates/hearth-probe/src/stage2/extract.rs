@@ -835,7 +835,7 @@ pub(super) fn extract_view_capabilities(
     if hits[95] && s2().re_cron_dir_write.is_match(txt) {
         add_cap(caps, meta, "PERSIST_SINK", "cron_dir_write", is_derived);
     }
-    if hits[96] {
+    if hits[96] && s2().re_cron_spool_write.is_match(txt) {
         add_cap(caps, meta, "PERSIST_SINK", "cron_spool_write", is_derived);
     }
     if hits[97] && s2().re_systemctl_enable.is_match(txt) {

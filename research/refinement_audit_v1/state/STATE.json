@@ -3,14 +3,14 @@
   "status": "RUNNING",
   "current_phase": "Step 3 \u2014 Building offline KVM image & real-ISO train+val reprobe harness",
   "vm_runs": 0,
-  "updated_at": "2026-12-30 00:50:03 UTC",
+  "updated_at": "2026-12-30 02:08:03 UTC",
   "kpis": [
     {
       "key": "py_benign_fpr_pct",
       "label": "Py Benign FPR",
       "unit": "%",
       "baseline": 0.4464,
-      "current": null,
+      "current": 0.0914,
       "target": 0.05,
       "lower_is_better": true
     },
@@ -19,7 +19,7 @@
       "label": "Rs Benign FPR",
       "unit": "%",
       "baseline": 0.4066,
-      "current": null,
+      "current": 0.1018,
       "target": 0.05,
       "lower_is_better": true
     },
@@ -37,7 +37,7 @@
       "label": "Py\u2194Rs Kappa",
       "unit": "",
       "baseline": 0.69,
-      "current": null,
+      "current": 0.6464,
       "target": 0.9,
       "lower_is_better": false
     },
@@ -64,7 +64,7 @@
       "label": "Deep Unowned MVM",
       "unit": "%",
       "baseline": 14.98,
-      "current": null,
+      "current": 6.54,
       "target": 1.0,
       "lower_is_better": true
     },
@@ -101,9 +101,12 @@
   ],
   "git": {
     "current_branch": "research/refinement-audit-v1",
-    "head_sha": "7950e84a",
-    "commits_ahead_of_main": 7,
+    "head_sha": "c5acb575",
+    "commits_ahead_of_main": 10,
     "recent_commits": [
+      "c5acb575 fix(scanning,hearth-probe): gate opaque MicroVM and harden project-doc anti-spoofing (H11-H12)",
+      "40b18fc4 fix(scanning,hearth-probe): COM32R ctors, Qcom MBN ABI, UTF-8 archive skip, project docs (H8-H10)",
+      "4f0e3572 fix(immune,mesh,hearth-fusion): add obs_ts decay, trusted calm-gate, and role parity (H7)",
       "7950e84a fix(scanning): calibrate Deep v1 base_rate, MicroVM gating, and .gem/.mo nature (H6)",
       "917845ec perf(scanning): harden klen<4 XOR, skip redundant Stage 1/archive work (H5)",
       "3c4e9693 fix(scanning,hearth-probe): declarative syntax gating, Stage 2 signal-name and Ruby/Perl parity (H4)",

@@ -223,15 +223,30 @@ def _summarize(all_rows: list[dict[str, Any]], totals_by_distro: dict[str, dict[
     deep_ben = [r["deep"] for r in strict_clean if r.get("deep")]
     deep_off = [r["deep"] for r in rt_rows if r.get("deep")]
 
-    # Residual FP clusters (top signal codes)
+    # Residual FP clusters (top signal codes, pkgs, exts, and parity pairs)
     py_res_sigs = collections.Counter()
     rs_res_sigs = collections.Counter()
+    py_res_pkgs = collections.Counter()
+    rs_res_pkgs = collections.Counter()
+    py_res_exts = collections.Counter()
+    rs_res_exts = collections.Counter()
+    parity_pairs = collections.Counter()
     for r in strict_bfp:
+        ext = Path(r["rel_path"]).suffix.lower() or "<none>"
         if r["new_py_det"]:
+            py_res_pkgs[r["package"] or "<unowned>"] += 1
+            py_res_exts[ext] += 1
             for s in r["new_py_sigs"]:
                 py_res_sigs[s] += 1
         if r["new_rs_det"]:
+            rs_res_pkgs[r["package"] or "<unowned>"] += 1
+            rs_res_exts[ext] += 1
             rs_res_sigs[r["new_rs_sig"] or "?"] += 1
+    for r in all_rows:
+        if r["new_py_det"] != r["new_rs_det"]:
+            pk = ",".join(r["new_py_sigs"][:2]) if r["new_py_det"] else "CLEAN"
+            rk = (r["new_rs_sig"] or "DET") if r["new_rs_det"] else "CLEAN"
+            parity_pairs[(pk, rk)] += 1
 
     # Extrapolated strict benign FPR (matched population)
     tot_sb_n = sum(t.get("strict_benign_n", 0) for t in totals_by_distro.values())
@@ -285,6 +300,13 @@ def _summarize(all_rows: list[dict[str, Any]], totals_by_distro: dict[str, dict[
         "deep_off_unowned_mean_risk": round(sum(d["unowned_risk"] for d in deep_off) / max(1, len(deep_off)), 2),
         "top_py_residual_sigs": py_res_sigs.most_common(12),
         "top_rs_residual_sigs": rs_res_sigs.most_common(12),
+        "top_py_residual_pkgs": py_res_pkgs.most_common(20),
+        "top_rs_residual_pkgs": rs_res_pkgs.most_common(20),
+        "top_py_residual_exts": py_res_exts.most_common(15),
+        "top_rs_residual_exts": rs_res_exts.most_common(15),
+        "top_parity_dis_pairs": [
+            {"py": k[0], "rs": k[1], "count": v} for k, v in parity_pairs.most_common(20)
+        ],
         "py_residual_sample": [
             {"rel_path": r["rel_path"], "pkg": r["package"], "sigs": r["new_py_sigs"]}
             for r in strict_bfp if r["new_py_det"]

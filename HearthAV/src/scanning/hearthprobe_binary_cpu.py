@@ -1891,8 +1891,11 @@ def _recover_xor_rodata(
         w1 = min(n, first_p + 1792)
         dec_win = bytes(sample[i] ^ best_key[i % L] for i in range(w0, w1))
         strict_bounds = (first_clen - L) <= 4
-        if len(hits) >= 2 or _is_printable_context(
-            dec_win, first_p - w0, first_clen, strict_both_bounds=strict_bounds
+        if len(hits) >= 2 or (
+            not (L >= 5 and any(h.encode("ascii") in sample for h in hits))
+            and _is_printable_context(
+                dec_win, first_p - w0, first_clen, strict_both_bounds=strict_bounds
+            )
         ):
             runs = _extract_ascii_runs(dec_win, min_len=4, max_runs=512)
             text_bytes = b"\n".join(runs)
