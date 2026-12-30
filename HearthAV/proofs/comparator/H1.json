@@ -1,0 +1,13 @@
+{
+  "challenge_module": "specs.H1.Challenge",
+  "solution_module": "solutions.H1.Main",
+  "theorem_names": [
+    "HearthProof.H1.withholdResponse",
+    "HearthProof.H1.retainWitness"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ]
+}
