@@ -32,6 +32,11 @@ KERNELS = {"Lean default", "Lean paranoid", "lean4lean", "nanoda", "con-leche", 
 STEPS = ("resolve_dependencies", "build_challenge", "export_challenge",
          "build_solution", "export_solution", "compare_statements", "check_axioms")
 RULES = {"syntax", "imports", "declaration", "modifier", "name", "directive", "incomplete"}
+# Lake 4.37 Check.lean, builtinTargets and primitiveTargets for the pinned contract.
+BUILTINS = "Quot Quot.mk Quot.lift Quot.ind".split()
+PRIMITIVES = ("Nat.add Nat.sub Nat.mul Nat.pow Nat.gcd Nat.div Nat.mod Nat.beq Nat.ble "
+              "Nat.land Nat.lor Nat.xor Nat.shiftLeft Nat.shiftRight String.ofList Char.ofNat "
+              "List eagerReduce Nat String String.mk Char optParam autoParam semiOutParam outParam").split()
 
 
 class Rejected(Exception):
@@ -142,7 +147,7 @@ def verify_tools(prefix, lock):
             raise Unavailable(f"toolchain digest mismatch: {name}")
 
 
-def run_limited(command, work, prefix):
+def run_limited(command, work, prefix, *, max_stdout=1024 * 1024):
     """Use a private environment and bound output, CPU and wall time."""
     env = {"PATH": f"{prefix}/bin:/usr/bin:/bin", "HOME": str(work),
            "LANG": "C.UTF-8", "LEAN_NUM_THREADS": "2", "COMPARATOR_BWRAP": "/usr/bin/bwrap"}
@@ -151,13 +156,25 @@ def run_limited(command, work, prefix):
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
         result = subprocess.run(limits + command, cwd=work, env=env, timeout=90,
                                 stdin=subprocess.DEVNULL, stdout=out, stderr=err)
-        if out.tell() > 1024 * 1024 or err.tell() > 1024 * 1024:
+        if out.tell() > max_stdout or err.tell() > 1024 * 1024:
             raise Unavailable("excessive verifier output")
         err.seek(0)
         out.seek(0)
         if err.read(1) or result.returncode not in (0, 1):
             raise Unavailable(f"verifier process failed (exit {result.returncode})")
         return result.returncode, out.read()
+
+
+def isolate(work, prefix, *command):
+    """Make each parser, exporter and replay a fresh read-only, offline process."""
+    return ["/usr/bin/bwrap", "--unshare-all", "--die-with-parent", "--new-session",
+            "--ro-bind", "/usr", "/usr", "--ro-bind", "/lib", "/lib",
+            "--ro-bind", "/lib64", "/lib64", "--ro-bind", str(prefix), "/lean",
+            "--ro-bind", str(work), "/input", "--tmpfs", "/tmp", "--dev", "/dev",
+            "--proc", "/proc", "--chdir", "/input", "--clearenv",
+            "--setenv", "PATH", "/lean/bin:/usr/bin:/bin", "--setenv", "HOME", "/tmp",
+            "--setenv", "LEAN_ABORT_ON_PANIC", "1", "--setenv", "LEAN_NUM_THREADS", "2",
+            "--", *command]
 
 
 def parse_submission(source, work, prefix, policy_hash):
@@ -167,13 +184,7 @@ def parse_submission(source, work, prefix, policy_hash):
         raise Unavailable("input policy does not match verifier")
     (work / "Policy.lean").write_bytes(policy)
     (work / "Submission.txt").write_bytes(source)
-    cmd = ["/usr/bin/bwrap", "--unshare-all", "--die-with-parent", "--new-session",
-           "--ro-bind", "/usr", "/usr", "--ro-bind", "/lib", "/lib",
-           "--ro-bind", "/lib64", "/lib64", "--ro-bind", str(prefix), "/lean",
-           "--ro-bind", str(work), "/input", "--tmpfs", "/tmp", "--dev", "/dev",
-           "--proc", "/proc", "--chdir", "/input", "--clearenv",
-           "--setenv", "PATH", "/lean/bin:/usr/bin:/bin", "--setenv", "HOME", "/tmp",
-           "--setenv", "LEAN_NUM_THREADS", "2", "--", "/lean/bin/lean", "Policy.lean"]
+    cmd = isolate(work, prefix, "/lean/bin/lean", "Policy.lean")
     rc, stdout = run_limited(cmd, work, prefix)
     match = re.fullmatch(rb"H1_POLICY ([a-z]+)\n", stdout)
     if rc or not match:
@@ -272,7 +283,87 @@ def validate_report(rc, raw, config, receipt):
     match = re.fullmatch(r"checked ([1-9][0-9]*) declarations\n", stdout)
     if not match:
         raise Unavailable("no declarations confirmed by lean4lean")
-    receipt["lean4lean_declarations"] = int(match[1])
+    count = int(match[1])
+    # con-leche and con-ron count the three explicitly exported axiom records.
+    for name in ("con-leche", "con-ron"):
+        expected = f"{name}: accepted {count + len(config['permitted_axioms'])} declarations (--verified)\n"
+        if kernels[name]["output"]["proc"]["stdout"] != expected:
+            raise Unavailable("inconsistent replay declaration counts")
+    receipt["lean4lean_declarations"] = count
+
+
+def inspect_export(data, receipt):
+    """Bind replay to complete named goals. A positive count alone can describe a prefix."""
+    names = {0: ()}
+    targets = {tuple(n.split(".")) for n in receipt["theorems"]}
+    axioms = {tuple(n.split(".")) for n in receipt["permitted_axioms"]}
+    prefixes = {p[:i] for p in targets | axioms for i in range(1, len(p) + 1)}
+    seen, exported = [], []
+    count = 0
+    if not data.endswith(b"\n"):
+        raise Unavailable("incomplete export")
+    for i, line in enumerate(data.splitlines()):
+        row = strict_json(line)
+        if not isinstance(row, dict):
+            raise Unavailable("unexpected export record")
+        if i == 0:
+            meta = row["meta"]
+            if (meta["lean"]["githash"] != receipt["lean_commit"] or
+                    meta["format"]["version"] != "3.1.0"):
+                raise Unavailable("unexpected Lean export version")
+        elif "in" in row:
+            index = row["in"]
+            if type(index) is not int or index in names:
+                raise Unavailable("invalid name index")
+            name = None
+            if "str" in row:
+                parent = names[row["str"]["pre"]]
+                if parent is not None:
+                    parts = parent + (row["str"]["str"],)
+                    name = parts if parts in prefixes else None
+            names[index] = name
+        elif "axiom" in row:
+            axiom = row["axiom"]
+            if axiom["isUnsafe"] is not False:
+                raise Unavailable("unsafe axiom in solution export")
+            exported.append(names[axiom["name"]])
+        elif row.keys() & {"thm", "def", "inductive", "quot"}:
+            count += 1
+            if "thm" in row:
+                thm = row["thm"]
+                name = names[thm["name"]]
+                if name in targets:
+                    levels = thm["levelParams"]
+                    if (not isinstance(levels, list) or len(levels) != 2 or len(set(levels)) != 2
+                            or type(thm.get("value")) is not int):
+                        raise Unavailable("incomplete exported H1 theorem")
+                    seen.append(name)
+    if (len(seen) != len(targets) or set(seen) != targets or
+            len(exported) != len(axioms) or set(exported) != axioms or
+            count != receipt["lean4lean_declarations"]):
+        raise Unavailable("wrong targets, axiom set or declaration count in export")
+
+
+def independent_replay(project, prefix, config, receipt):
+    """Re-export the fresh build and recheck those exact bytes without Lake."""
+    targets = BUILTINS + config["theorem_names"] + config["permitted_axioms"] + PRIMITIVES
+    export = isolate(project, prefix, "/usr/bin/env",
+                     "LEAN_PATH=/input/.lake/build/lib/lean:/lean/lib/lean",
+                     "/lean/bin/leanexport", config["solution_module"], "--", *targets)
+    rc, data = run_limited(export, project, prefix, max_stdout=4 * 1024 * 1024)
+    if rc:
+        raise Unavailable("standalone export failed")
+    inspect_export(data, receipt)
+    # Only the export, never a .lake tree or candidate source, reaches the replayer.
+    replay = project.parent / "replay"
+    replay.mkdir()
+    (replay / "h1.ndjson").write_bytes(data)
+    cmd = isolate(replay, prefix, "/lean/bin/lean4lean", "--import", "h1.ndjson")
+    rc, out = run_limited(cmd, replay, prefix)
+    if rc or out != f"checked {receipt['lean4lean_declarations']} declarations\n".encode():
+        raise Unavailable("incomplete standalone replay")
+    receipt.update(standalone_replay="success", export_sha256=digest(data))
+    return data
 
 
 def verify(root, prefix, receipt):
@@ -300,6 +391,7 @@ def verify(root, prefix, receipt):
         cmd = [str(prefix / "bin/lake"), "comparator", "--paranoid", "--config", CONFIG, "--json"]
         rc, result = run_limited(cmd, project, prefix)
         validate_report(rc, result, config, receipt)
+        return independent_replay(project, prefix, config, receipt)
 
 
 def check(root, prefix):

@@ -200,6 +200,11 @@ class VerdictTests(unittest.TestCase):
         with self.assertRaises(gate.Unavailable):
             self.run_check()
 
+    def test_cross_kernel_count_disagreement_is_inconclusive(self):
+        self.report["kernel_reports"]["lean4lean"]["output"]["proc"]["stdout"] = "checked 8 declarations\n"
+        with self.assertRaises(gate.Unavailable):
+            self.run_check()
+
     def test_ambiguous_json(self):
         for text in ['{"accepted":true,"accepted":false}', '{"result":{"n":1,"n":2}}', '[NaN]', '[Infinity]']:
             with self.assertRaises(ValueError):
@@ -234,6 +239,78 @@ class VerdictTests(unittest.TestCase):
             for response in (b"null", b"[]", b"{}", b"invalid", b"\xff"):
                 run.return_value = (0, response)
                 self.assertEqual(gate.check(gate.DEFAULT_ROOT, ROOT)[0], 2)
+
+
+class ReplayTests(unittest.TestCase):
+    """These records test export accounting only. They never stand in for a proof."""
+
+    def setUp(self):
+        self.receipt = {"theorems": CONFIG["theorem_names"],
+                        "permitted_axioms": CONFIG["permitted_axioms"],
+                        "lean_commit": LOCK["lean_commit"], "lean4lean_declarations": 2}
+        self.rows = [
+            {"meta": {"lean": {"githash": LOCK["lean_commit"]}, "format": {"version": "3.1.0"}}},
+            {"in": 1, "str": {"pre": 0, "str": "HearthProof"}},
+            {"in": 2, "str": {"pre": 1, "str": "H1"}},
+            {"in": 3, "str": {"pre": 2, "str": "withholdResponse"}},
+            {"in": 4, "str": {"pre": 2, "str": "retainWitness"}},
+            {"in": 5, "str": {"pre": 0, "str": "propext"}},
+            {"in": 6, "str": {"pre": 0, "str": "Classical"}},
+            {"in": 7, "str": {"pre": 6, "str": "choice"}},
+            {"in": 8, "str": {"pre": 0, "str": "Quot"}},
+            {"in": 9, "str": {"pre": 8, "str": "sound"}},
+            *({"axiom": {"name": n, "isUnsafe": False}} for n in (5, 7, 9)),
+            *({"thm": {"name": n, "value": 1, "levelParams": [1, 2]}} for n in (3, 4)),
+        ]
+
+    def encode(self):
+        return b"".join(json.dumps(r).encode() + b"\n" for r in self.rows)
+
+    def test_complete_inventory(self):
+        gate.inspect_export(self.encode(), self.receipt)
+
+    def test_prefix_even_with_matching_count_is_inconclusive(self):
+        self.rows.pop()
+        self.receipt["lean4lean_declarations"] = 1
+        with self.assertRaises(gate.Unavailable):
+            gate.inspect_export(self.encode(), self.receipt)
+
+    def test_wrong_names_and_wrong_name_components(self):
+        for pre, text in [(2, "different"), (0, "HearthProof.H1.retainWitness")]:
+            self.rows[4]["str"] = {"pre": pre, "str": text}
+            with self.assertRaises(gate.Unavailable):
+                gate.inspect_export(self.encode(), self.receipt)
+
+    def test_unsafe_missing_and_duplicate_axioms(self):
+        axiom = self.rows.pop(12)
+        for rows in ([], [axiom, axiom], [{"axiom": {"name": 9, "isUnsafe": True}}]):
+            self.rows[12:-2] = rows
+            with self.assertRaises(gate.Unavailable):
+                gate.inspect_export(self.encode(), self.receipt)
+
+    def test_version_count_and_truncation(self):
+        for data in (b"", self.encode()[:-1], self.encode().replace(b"3.1.0", b"3.0.0"),
+                     self.encode() + b'{"def":{}}\n'):
+            with self.assertRaises(gate.Unavailable):
+                gate.inspect_export(data, self.receipt)
+
+    def test_dropped_or_duplicate_universe_and_missing_proof(self):
+        for levels in ([1], [1, 1], [1, 2, 3]):
+            self.rows[-1]["thm"]["levelParams"] = levels
+            with self.assertRaises(gate.Unavailable):
+                gate.inspect_export(self.encode(), self.receipt)
+        self.rows[-1]["thm"]["levelParams"] = [1, 2]
+        del self.rows[-1]["thm"]["value"]
+        with self.assertRaises(gate.Unavailable):
+            gate.inspect_export(self.encode(), self.receipt)
+
+    def test_replay_count_must_match_export(self):
+        for response in ((1, b""), (0, b"checked 1 declarations\n"), (0, b"")):
+            with tempfile.TemporaryDirectory() as temp:
+                with patch.object(gate, "run_limited", side_effect=[(0, self.encode()), response]):
+                    with self.assertRaises(gate.Unavailable):
+                        gate.independent_replay(Path(temp) / "pkg", ROOT, CONFIG, self.receipt)
+                self.assertNotIn("standalone_replay", self.receipt)
 
 
 if __name__ == "__main__":
