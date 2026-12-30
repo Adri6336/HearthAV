@@ -1,9 +1,9 @@
 # Refinement Audit v1 — Live Lab Notebook
 
 - **Status:** `RUNNING`
-- **Phase:** Step 2 — Implementing H6 (R9: HearthProbe Deep v1 base-rate, MicroVM, .gem/.mo magic)
+- **Phase:** Step 2 — Implementing H7 (R10+R11: HearthImmune ML v2 obs_ts + calm-gate & HearthMesh role parity)
 - **KVM Runs:** 0
-- **Updated:** 2026-12-30 00:47:47 UTC
+- **Updated:** 2026-12-30 00:48:35 UTC
 
 ## KPIs (non-compensatory gates)
 
@@ -36,8 +36,9 @@
 - **[ACCEPTED] H5** (C5): Stage 1 XOR precision hardening & bounded-time latency tail optimization (Py↔Rs)
   - H0: Hardening klen<4 XOR cribs, prefix-filtering CPython XOR loops, and bounding large-text/archive Stage 1 fan-out fail to achieve Py p99<50ms / Rs p99<15ms or miss real XOR-obfuscated payloads.
   - Evidence: 274/274 scanning tests OK; 0/23 Py+Rs FP, 17/17 Py+Rs TP, kappa=1.0; Py S04_zip_512 92.9->31.04ms (3x faster, all stress <34ms); Rs all stress <=10.0ms.
-- **[PLANNED] H6** (C6): HearthProbe Deep v1 base-rate=0.05, MicroVM gating, .gem/.mo magic & dissonance routing
+- **[ACCEPTED] H6** (C6): HearthProbe Deep v1 base-rate=0.05, MicroVM gating, .gem/.mo magic & dissonance routing
   - H0: Passing DEFAULT_BASE_RATE=0.05, requiring anomaly/high-dissonance for MicroVM on clean unowned files, suppressing redundant T4 tampered MicroVM, and adding ustar/.mo magic fail to reduce clean unowned risk<15 and MVM<1%.
+  - Evidence: 56/56 Deep v1 tests OK; clean unowned risk 50.0->5.0, mvm True->False; T4 tampered mvm=False (detected=True); .mo->config_text, .gem->archive_comp; mal_script_unowned=76.83 detected=True.
 - **[PLANNED] H7** (C7): HearthImmune ML v2 elapsed obs_ts decay, trusted rename calm-gate & HearthMesh role parity (Py↔Rs)
   - H0: Optional obs_ts elapsed-time ODE decay and trusted-origin rename_unlink_rate gate fail to bound P11/P12 max_state_norm<=0.45, fail to raise P02/P03/P08 calm-skip safely, or miss synthetic ransomware/dropper wakes.
 
@@ -55,3 +56,5 @@
   - `kappa=1.0`, `py_bfp=0/23`, `py_tp=17/17`, `rs_bfp=0/23`, `rs_tp=17/17`
 - **H5_XOR_LATENCY** (local): R7: XOR klen<4 crib hardening, prefix prefilter, skip redundant norm/window work, zero-anchor tiny archive member fast-skip
   - `kappa=1.0`, `py_bfp=0/23`, `py_json300k_ms=33.12`, `py_tp=17/17`, `py_zip512_ms=31.04`, `rs_bfp=0/23`, `rs_tp=17/17`, `rs_zip512_ms=10.0`
+- **H6_DEEP_CALIB** (local): R9: DEFAULT_BASE_RATE=0.05, MicroVM anomaly/dissonance gating, ustar/.mo magic_nature
+  - `gem_nature=archive_comp`, `mal_unowned_risk=76.83`, `mo_nature=config_text`, `t4_tampered_mvm=False`, `unowned_mvm=False`, `unowned_risk=5.0`

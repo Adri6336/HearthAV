@@ -84,6 +84,20 @@
         "py_json300k_ms": 33.12,
         "rs_zip512_ms": 10.0
       }
+    },
+    {
+      "cycle_id": "H6_DEEP_CALIB",
+      "ts": "2026-12-30 00:48:35 UTC",
+      "env": "local",
+      "description": "R9: DEFAULT_BASE_RATE=0.05, MicroVM anomaly/dissonance gating, ustar/.mo magic_nature",
+      "summary": {
+        "unowned_risk": 5.0,
+        "unowned_mvm": false,
+        "t4_tampered_mvm": false,
+        "mo_nature": "config_text",
+        "gem_nature": "archive_comp",
+        "mal_unowned_risk": 76.83
+      }
     }
   ]
 }

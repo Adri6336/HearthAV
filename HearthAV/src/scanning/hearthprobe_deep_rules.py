@@ -803,6 +803,16 @@ def _magic_nature(head: bytes, combined: bytes, low_name: str) -> str | None:
         return "script"
     if head.startswith((b"\x1f\x8b", b"BZh", b"\xfd7zXZ", b"PK\x03\x04", b"\x28\xb5\x2f\xfd", b"Rar!", b"7z\xbc\xaf")):
         return "archive_comp"
+    if len(head) >= 263 and head[257:262] == b"ustar":
+        return "archive_comp"
+    if len(head) >= 28 and head[:4] in (b"\xde\x12\x04\x95", b"\x95\x04\x12\xde"):
+        _end = "little" if head[:4] == b"\xde\x12\x04\x95" else "big"
+        if int.from_bytes(head[4:8], _end) <= 1:
+            _n = int.from_bytes(head[8:12], _end)
+            _oo = int.from_bytes(head[12:16], _end)
+            _to = int.from_bytes(head[16:20], _end)
+            if _oo >= 28 and _to >= 28 and _n <= 1_000_000:
+                return "config_text"
     if head.startswith((b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"%PDF", b"OTTO", b"wOFF", b"wOF2", b"\x00\x01\x00\x00")):
         return "media_font"
     return None

@@ -1,9 +1,9 @@
 {
   "program": "refinement_audit_v1",
   "status": "RUNNING",
-  "current_phase": "Step 2 \u2014 Implementing H6 (R9: HearthProbe Deep v1 base-rate, MicroVM, .gem/.mo magic)",
+  "current_phase": "Step 2 \u2014 Implementing H7 (R10+R11: HearthImmune ML v2 obs_ts + calm-gate & HearthMesh role parity)",
   "vm_runs": 0,
-  "updated_at": "2026-12-30 00:47:47 UTC",
+  "updated_at": "2026-12-30 00:48:35 UTC",
   "kpis": [
     {
       "key": "py_benign_fpr_pct",
@@ -101,9 +101,10 @@
   ],
   "git": {
     "current_branch": "research/refinement-audit-v1",
-    "head_sha": "3c4e9693",
-    "commits_ahead_of_main": 5,
+    "head_sha": "917845ec",
+    "commits_ahead_of_main": 6,
     "recent_commits": [
+      "917845ec perf(scanning): harden klen<4 XOR, skip redundant Stage 1/archive work (H5)",
       "3c4e9693 fix(scanning,hearth-probe): declarative syntax gating, Stage 2 signal-name and Ruby/Perl parity (H4)",
       "e7e55e81 fix(scanning,hearth-probe): validated .mo gate, compressed vpath, troff/texinfo/changelog parity (H3)",
       "8f613b2a fix(scanning,hearth-probe): ELF SHT_NOBITS, host W^X, COM32R, UEFI/ET_REL carve, init_array parity (H2)",

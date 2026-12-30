@@ -45,8 +45,8 @@
       "title": "HearthProbe Deep v1 base-rate=0.05, MicroVM gating, .gem/.mo magic & dissonance routing",
       "null_hypothesis": "Passing DEFAULT_BASE_RATE=0.05, requiring anomaly/high-dissonance for MicroVM on clean unowned files, suppressing redundant T4 tampered MicroVM, and adding ustar/.mo magic fail to reduce clean unowned risk<15 and MVM<1%.",
       "cycle": "C6",
-      "status": "PLANNED",
-      "evidence": ""
+      "status": "ACCEPTED",
+      "evidence": "56/56 Deep v1 tests OK; clean unowned risk 50.0->5.0, mvm True->False; T4 tampered mvm=False (detected=True); .mo->config_text, .gem->archive_comp; mal_script_unowned=76.83 detected=True."
     },
     {
       "id": "H7",
