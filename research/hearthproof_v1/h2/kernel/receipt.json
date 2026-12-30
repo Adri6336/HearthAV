@@ -1,0 +1,86 @@
+{
+  "boots": [
+    {
+      "boot_id": "fb17f2aa-8058-495c-b71e-b705ccad44c3",
+      "kernel": "6.8.0-163-generic",
+      "log_sha256": "5dd57f89cff59eec90b8234a1c2e325fcb6b8f796d2190fe7ab6ec0f56215765",
+      "markers": [
+        "CORE_SENSOR_PASS",
+        "CORE_EXTENDED_PASS",
+        "CORE_LSM_PASS",
+        "CORE_DENIALS_PASS",
+        "CORE_JOB_PASS",
+        "CORE_WATCHDOG_PASS",
+        "HEARTH-VM-PASS",
+        "HEARTH-VM-EXIT 0"
+      ],
+      "mode": "active",
+      "returncode": 0,
+      "wall_ns": 35766627131
+    },
+    {
+      "boot_id": "06b83c5f-11be-433c-a006-0501ed1a5a1a",
+      "kernel": "6.8.0-163-generic",
+      "log_sha256": "ca1ce5e18e2fc3f8d1e70d0a6864c3cca9ee9c0517799608627864c5abfb02ff",
+      "markers": [
+        "CORE_SENSOR_PASS",
+        "CORE_EXTENDED_PASS",
+        "CORE_INACTIVE_PASS",
+        "CORE_JOB_PASS",
+        "CORE_WATCHDOG_PASS",
+        "HEARTH-VM-PASS",
+        "HEARTH-VM-EXIT 0"
+      ],
+      "mode": "unavailable",
+      "returncode": 0,
+      "wall_ns": 30707742324
+    },
+    {
+      "boot_id": "499e79a0-ae46-4a29-9fd0-66e6f0a58a0b",
+      "kernel": "6.8.0-163-generic",
+      "log_sha256": "ea5fd36e4479c96887f940ab41a4ece74ccb975ccbe052378913fd61443d2ed7",
+      "markers": [
+        "CORE_SENSOR_PASS",
+        "CORE_EXTENDED_PASS",
+        "CORE_LSM_PASS",
+        "CORE_DENIALS_PASS",
+        "CORE_JOB_PASS",
+        "CORE_WATCHDOG_PASS",
+        "HEARTH-VM-PASS",
+        "HEARTH-VM-EXIT 0"
+      ],
+      "mode": "active",
+      "returncode": 0,
+      "wall_ns": 36189673946
+    },
+    {
+      "boot_id": "3e8e33cd-4d00-4911-98e1-d7ed60a972f3",
+      "kernel": "6.8.0-163-generic",
+      "log_sha256": "becdec0358e1ec8c9cfce086c89f94811db6bce1073f22057aacc893a02cad62",
+      "markers": [
+        "CORE_SENSOR_PASS",
+        "CORE_EXTENDED_PASS",
+        "CORE_INACTIVE_PASS",
+        "CORE_JOB_PASS",
+        "CORE_WATCHDOG_PASS",
+        "HEARTH-VM-PASS",
+        "HEARTH-VM-EXIT 0"
+      ],
+      "mode": "unavailable",
+      "returncode": 0,
+      "wall_ns": 31080219628
+    }
+  ],
+  "driver_sha256": "98138dd5336817322d45a6d145e357f61eebf87dfb0c1646e3351744ca883255",
+  "image": "sha256:1d6c71de523086974926946e13191b3357f28d698e29dfa48790f44f74adc0e0",
+  "kernel_sha256": "fd1bce36d1f445baf7e5c93bf05c0eb33ae48889dddc099401f7c7f3a90ceb65",
+  "revision": "ab51cb486cecc1aaf083043abade0f5e3e725bf1",
+  "source_sha256": "945b66d13804d3bdbe5f3799f0a88030021914d61051d189774088f96ffdd3c9",
+  "support": {
+    "/usr/bin/xxd": "77c860a7486748805ed632735550864f2ddb784316da58e80db92a2264326d88",
+    "/usr/lib/systemd/system/dbus.service": "adde08ddc005ff1ef105d2d274ac7061a07294b6a441e8b78b3eadac2071f5c3",
+    "/usr/lib/systemd/system/dbus.socket": "12b7aaec8d1e007047ec12fc85b1cc6db78565dfb896850cd9148dee0455fe7e",
+    "/usr/share/dbus-1/system.conf": "feb423af18264b32b714be75cdf1ff3bdd4b24a052a17bdebb3f1fcc9e19c135",
+    "/usr/share/dbus-1/system.d/org.freedesktop.systemd1.conf": "6f711204f4e14642a5ac4bf4b29ce14e9ff5ae8173da2a086179962c254d9af7"
+  }
+}
