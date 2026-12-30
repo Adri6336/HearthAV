@@ -164,11 +164,30 @@ def _is_binary_or_bytecode(path: Path, data: bytes) -> bool:
     return False
 
 
+_STREAM_TRANSPORT_TAGS = frozenset({"gzip", "gz", "bz2", "bzip2", "xz", "lzma", "zstd", "zst"})
+_STREAM_COMP_EXTS = (".gz", ".bz2", ".xz", ".lzma", ".zst", ".zstd")
+
+
 def _virtual_path_from_view(vname: str, fallback: Path) -> Path:
     """Derive inner virtual filename/path from a Stage 0 view tag for language/manifest hints."""
     if not vname:
         return fallback
-    tail = vname.rsplit("!", 1)[-1]
+    parts = vname.split("!")
+    tail = parts[-1]
+    if tail.lower() in _STREAM_TRANSPORT_TAGS and len(parts) >= 2:
+        # e.g. "bash.1.gz!gzip" -> recover inner "bash.1"
+        base = parts[-2]
+        if ":" in base:
+            base = base.split(":", 1)[1]
+        if "@" in base:
+            base = base.split("@", 1)[0]
+        base_low = base.lower()
+        for ext in _STREAM_COMP_EXTS:
+            if base_low.endswith(ext) and len(base) > len(ext):
+                base = base[: -len(ext)]
+                break
+        base = base.strip("/")
+        return Path(base) if base else fallback
     if ":" in tail:
         tail = tail.split(":", 1)[1]
     if "@" in tail:

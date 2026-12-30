@@ -1,9 +1,9 @@
 # Refinement Audit v1 — Live Lab Notebook
 
 - **Status:** `RUNNING`
-- **Phase:** Step 2 — Implementing H3 (R4+R5: .mo gate, compressed vpath, troff/texinfo/changelog Py↔Rs)
+- **Phase:** Step 2 — Implementing H4 (R6+R8: Declarative syntax gating, Stage 2 signal names, Ruby/Perl parity)
 - **KVM Runs:** 0
-- **Updated:** 2026-12-30 00:40:18 UTC
+- **Updated:** 2026-12-30 00:42:40 UTC
 
 ## KPIs (non-compensatory gates)
 
@@ -27,8 +27,9 @@
 - **[ACCEPTED] H2** (C2): ELF SHT_NOBITS .debug, Linux-host W^X e_machine, COM32R ABI & carved-ELF precision (Py↔Rs)
   - H0: Structural ELF/COM32R/UEFI gating fails to suppress detached .debug, DSP/MCU firmware, SYSLINUX COM32R, and ET_REL/UEFI carve FPs or reduces recall on Linux-host RWX / SHT_PROGBITS init_array / polyglot ELF payloads.
   - Evidence: B02-B07 cleared in Py+Rs (17->11/23 FP), O03 init_array hijack caught in Rs too (17/17 Py+Rs TP), Tier-A kappa=1.0000, COM32R anti-spoofing verified, 42/42 cargo + 5/5 unittest OK.
-- **[PLANNED] H3** (C3): Validated .mo magic gate, compressed stream virtual-path preservation & troff/doc suppression (Py↔Rs)
+- **[ACCEPTED] H3** (C3): Validated .mo magic gate, compressed stream virtual-path preservation & troff/doc suppression (Py↔Rs)
   - H0: Adding structural GNU Gettext .mo gating, fixing !gzip/!bz2/!xz/!zstd virtual-path extraction, and syncing troff/texinfo/changelog doc suppression fails to drop .mo/.gz manpage FPs or allows spoofed-header script evasion.
+  - Evidence: B08-B13 (.mo LE/BE, .gz manpages, texinfo, changelog) ALL cleared in Py+Rs (11->5/23 FP), 17/17 Py+Rs TP, kappa=1.0000, spoofed .mo & shebang manpage caught, 42/42 cargo + 7/7 unittest OK.
 - **[PLANNED] H4** (C4): Declarative header/policy/packaging syntax gating + Stage 2 signal-name & Ruby/Perl parity (Py↔Rs)
   - H0: Call-syntax gating for memfd_create/fexecve/ptrace, write-verb gating for systemd_generator, declarative format guards, and Stage 2 signal-name/Ruby/Perl sync do not eliminate declarative FPs or diverge from offensive recall.
 - **[PLANNED] H5** (C5): Stage 1 XOR precision hardening & bounded-time latency tail optimization (Py↔Rs)
@@ -46,3 +47,5 @@
   - `kappa=0.8276`, `py_bfp=17/23`, `py_tp=17/17`, `rs_bfp=16/23`, `rs_tp=16/17`
 - **H2_ELF_CARVE** (local): R2+R3: SHT_NOBITS .debug, LINUX_HOST_EM, anti-spoofing COM32R, UEFI/ET_REL carve, O03 unmapped_segment parity
   - `kappa=1.0`, `py_bfp=11/23`, `py_tp=17/17`, `rs_bfp=11/23`, `rs_tp=17/17`
+- **H3_MO_DOCS** (local): R4+R5: Validated .mo magic, compressed vpath preservation, troff/texinfo/changelog doc suppression (Py↔Rs)
+  - `kappa=1.0`, `py_bfp=5/23`, `py_tp=17/17`, `rs_bfp=5/23`, `rs_tp=17/17`

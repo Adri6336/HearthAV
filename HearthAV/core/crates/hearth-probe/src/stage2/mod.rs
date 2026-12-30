@@ -564,6 +564,74 @@ fn is_defensive_documentation_prose(
     } else {
         raw_text
     };
+    // Standard non-executable system documentation manuals: strictly gated on man/help/info/changelog
+    // extensions AND absence of executable code syntax, shebangs, ZW, or decoded views.
+    let name_low = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    let is_man_ext = matches!(
+        ext.as_str(),
+        "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "man" | "txt" | "mdoc" | "info"
+    ) || name_low.starts_with("changelog")
+        || matches!(name_low.as_str(), "news" | "news.debian");
+    // (a) troff/groff man pages (optional comment/macro preamble + .TH/.SH within 80 lines)
+    let is_troff_preamble = trimmed.starts_with(".TH ")
+        || trimmed.starts_with(".\\\"")
+        || trimmed.starts_with("'\\\"")
+        || trimmed.starts_with(".ds ")
+        || trimmed.starts_with(".de ")
+        || trimmed.starts_with(".ig")
+        || trimmed.starts_with(".nh")
+        || trimmed.starts_with(".ad")
+        || trimmed.starts_with(".if ")
+        || trimmed.starts_with(".ie ")
+        || trimmed.starts_with(".nr ")
+        || trimmed.starts_with(".so ");
+    let is_troff_man = is_man_ext
+        && is_troff_preamble
+        && raw_text
+            .lines()
+            .take(80)
+            .any(|l| l.starts_with(".TH ") || l.starts_with(".SH "));
+    // (b) Vim help reference manuals (*<name>.txt*  For Vim version ...)
+    let is_vim_help_manual = is_man_ext
+        && raw_text
+            .lines()
+            .next()
+            .is_some_and(|l| l.starts_with('*') && l.contains(".txt*") && l.contains("For Vim version"));
+    // (c) GNU Texinfo manuals
+    let head_512 = raw_text.get(..raw_text.len().min(512)).unwrap_or(raw_text);
+    let head_1024 = raw_text.get(..raw_text.len().min(1024)).unwrap_or(raw_text);
+    let is_texinfo = is_man_ext
+        && ((head_512.contains("This is ") && head_512.contains("produced by makeinfo"))
+            || head_1024.contains("\x1f\nFile:"));
+    // (d) Debian changelogs (<pkg> (<ver>) <suite>; urgency=... + "\n -- ")
+    let is_deb_changelog = is_man_ext
+        && raw_text
+            .lines()
+            .take(8)
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .is_some_and(|l| l.contains(" (") && l.contains(") ") && l.contains("; urgency="))
+        && raw_text.contains("\n -- ");
+    let has_manual_script_decl = raw_text.lines().any(|line| {
+        let tl = line.trim_start().to_ascii_lowercase();
+        tl.starts_with("import ")
+            || (tl.starts_with("from ") && tl.contains(" import "))
+            || tl.starts_with("def ")
+            || tl.starts_with("class ")
+            || tl.starts_with("function ")
+            || tl.starts_with("[service]")
+            || tl.starts_with("[desktop entry]")
+    });
+    if (is_troff_man || is_vim_help_manual || is_texinfo || is_deb_changelog)
+        && !has_manual_script_decl
+    {
+        return true;
+    }
+
     let exec_low = exec_check_text.to_ascii_lowercase();
     // Reject concrete weaponized smuggling/exfil pipelines (even in Markdown/docs)
     if exec_low.contains("printenv |")
@@ -595,26 +663,6 @@ fn is_defensive_documentation_prose(
             || exec_low.contains("--upload-file"))
     {
         return false;
-    }
-
-    // Standard non-executable system documentation manuals: strictly gated on man/help
-    // extensions (.1..=.9, .man, .txt, .mdoc) AND absence of executable code syntax.
-    let is_man_ext = matches!(
-        ext.as_str(),
-        "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "man" | "txt" | "mdoc"
-    );
-    // (a) troff/groff man pages (.TH + .SH)
-    let is_troff_man = is_man_ext
-        && trimmed.starts_with(".TH ")
-        && raw_text.lines().take(40).any(|l| l.starts_with(".SH "));
-    // (b) Vim help reference manuals (*<name>.txt*  For Vim version ...)
-    let is_vim_help_manual = is_man_ext
-        && raw_text
-            .lines()
-            .next()
-            .is_some_and(|l| l.starts_with('*') && l.contains(".txt*") && l.contains("For Vim version"));
-    if (is_troff_man || is_vim_help_manual) && !has_executable_code_syntax(exec_check_text, true) {
-        return true;
     }
 
     // Reject any executable code statements; when ext == "" (content-only scan), require

@@ -42,6 +42,19 @@
         "rs_tp": "17/17",
         "kappa": 1.0
       }
+    },
+    {
+      "cycle_id": "H3_MO_DOCS",
+      "ts": "2026-12-30 00:42:40 UTC",
+      "env": "local",
+      "description": "R4+R5: Validated .mo magic, compressed vpath preservation, troff/texinfo/changelog doc suppression (Py\u2194Rs)",
+      "summary": {
+        "py_bfp": "5/23",
+        "rs_bfp": "5/23",
+        "py_tp": "17/17",
+        "rs_tp": "17/17",
+        "kappa": 1.0
+      }
     }
   ]
 }

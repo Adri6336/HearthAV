@@ -1,9 +1,9 @@
 {
   "program": "refinement_audit_v1",
   "status": "RUNNING",
-  "current_phase": "Step 2 \u2014 Implementing H3 (R4+R5: .mo gate, compressed vpath, troff/texinfo/changelog Py\u2194Rs)",
+  "current_phase": "Step 2 \u2014 Implementing H4 (R6+R8: Declarative syntax gating, Stage 2 signal names, Ruby/Perl parity)",
   "vm_runs": 0,
-  "updated_at": "2026-12-30 00:40:18 UTC",
+  "updated_at": "2026-12-30 00:42:40 UTC",
   "kpis": [
     {
       "key": "py_benign_fpr_pct",
@@ -101,9 +101,10 @@
   ],
   "git": {
     "current_branch": "research/refinement-audit-v1",
-    "head_sha": "7efca6c7",
-    "commits_ahead_of_main": 2,
+    "head_sha": "8f613b2a",
+    "commits_ahead_of_main": 3,
     "recent_commits": [
+      "8f613b2a fix(scanning,hearth-probe): ELF SHT_NOBITS, host W^X, COM32R, UEFI/ET_REL carve, init_array parity (H2)",
       "7efca6c7 fix(hearth-probe): parse GNU ar // long names and skip clean archive carving (H1)",
       "eb56733a research(ra1): scaffold toolkit, ADR-0005, and C0_BASELINE harness"
     ]

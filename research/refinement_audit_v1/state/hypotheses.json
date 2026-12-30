@@ -21,8 +21,8 @@
       "title": "Validated .mo magic gate, compressed stream virtual-path preservation & troff/doc suppression (Py\u2194Rs)",
       "null_hypothesis": "Adding structural GNU Gettext .mo gating, fixing !gzip/!bz2/!xz/!zstd virtual-path extraction, and syncing troff/texinfo/changelog doc suppression fails to drop .mo/.gz manpage FPs or allows spoofed-header script evasion.",
       "cycle": "C3",
-      "status": "PLANNED",
-      "evidence": ""
+      "status": "ACCEPTED",
+      "evidence": "B08-B13 (.mo LE/BE, .gz manpages, texinfo, changelog) ALL cleared in Py+Rs (11->5/23 FP), 17/17 Py+Rs TP, kappa=1.0000, spoofed .mo & shebang manpage caught, 42/42 cargo + 7/7 unittest OK."
     },
     {
       "id": "H4",

@@ -538,10 +538,41 @@ pub fn warmup() {
     let _ = rt_detect_ac();
 }
 
+/// Structurally validate a GNU Gettext `.mo` binary catalog (anti-spoofing).
+pub fn is_valid_gettext_mo(data: &[u8]) -> bool {
+    let n = data.len();
+    if n < 28 {
+        return false;
+    }
+    let le = match data.get(0..4) {
+        Some(b"\xde\x12\x04\x95") => true,
+        Some(b"\x95\x04\x12\xde") => false,
+        _ => return false,
+    };
+    let rev = r_u32(data, 4, le).unwrap_or(u32::MAX);
+    if rev > 1 {
+        return false;
+    }
+    let nstrings = r_u32(data, 8, le).unwrap_or(u32::MAX) as usize;
+    let orig_off = r_u32(data, 12, le).unwrap_or(0) as usize;
+    let trans_off = r_u32(data, 16, le).unwrap_or(0) as usize;
+    if orig_off < 28 || trans_off < 28 || nstrings > 1_000_000 {
+        return false;
+    }
+    let Some(tab_bytes) = nstrings.checked_mul(8) else {
+        return false;
+    };
+    orig_off.checked_add(tab_bytes).is_some_and(|e| e <= n)
+        && trans_off.checked_add(tab_bytes).is_some_and(|e| e <= n)
+}
+
 /// Fast O(1) binary/bytecode magic detector.
 pub fn is_binary_or_bytecode(path: &Path, data: &[u8]) -> bool {
     if data.len() < 4 {
         return false;
+    }
+    if is_valid_gettext_mo(data) {
+        return true;
     }
     if data.starts_with(b"\x7fELF") {
         return true;

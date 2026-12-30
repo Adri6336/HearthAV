@@ -229,6 +229,13 @@ from hearthprobe_acg_rules import (
     detect_language_hint,
 )
 
+_MANUAL_SCRIPT_DECL_RE = re.compile(
+    r"(?m)^\s*(?:import\s+[A-Za-z_]|from\s+[A-Za-z_][\w.]*\s+import\b"
+    r"|def\s+[A-Za-z_]|class\s+[A-Za-z_]|function\s+[A-Za-z_]"
+    r"|\[Service\]|\[Desktop Entry\])"
+)
+
+
 def _document_context(
     text: str, path: Path, lang: str, meta: dict[str, object], multiple_views: bool
 ) -> None:
@@ -290,14 +297,27 @@ def _document_context(
         exec_check_text = "\n".join(cleaned_lines)
     if _EXEC_CODE_SYNTAX_RE.search(exec_check_text):
         meta["has_exec_code_syntax"] = True
-    if _is_manual_doc_extension(path) and (head.startswith(".TH ") or text.startswith("*")):
+    if _is_manual_doc_extension(path):
         lines = text.splitlines()
-        if (
-            head.startswith(".TH ") and any(line.startswith(".SH ") for line in lines[:40])
-        ) or (
-            lines and lines[0].startswith("*") and ".txt*" in lines[0] and "For Vim version" in lines[0]
-        ):
+        head_lines = lines[:80]
+        is_troff_preamble = (
+            head.startswith((".TH ", '.\\"', "'\\\"", ".ds ", ".de ", ".ig", ".nh", ".ad", ".if ", ".ie ", ".nr ", ".so "))
+            and any(line.startswith((".TH ", ".SH ")) for line in head_lines)
+        )
+        is_vim_help = bool(lines) and lines[0].startswith("*") and ".txt*" in lines[0] and "For Vim version" in lines[0]
+        is_texinfo = (
+            ("This is " in text[:256] and "produced by makeinfo" in text[:512])
+            or "\x1f\nFile:" in text[:1024]
+        )
+        first_non_empty = next((ln.strip() for ln in head_lines[:8] if ln.strip()), "")
+        is_deb_changelog = bool(
+            re.match(r"^[A-Za-z0-9][A-Za-z0-9+._-]{0,63}\s+\([0-9][^)\n]{0,63}\)\s+[A-Za-z0-9._+-]{1,40};\s*urgency=", first_non_empty)
+            and "\n -- " in text
+        )
+        if is_troff_preamble or is_vim_help or is_texinfo or is_deb_changelog:
             meta["is_std_manual_doc"] = True
+            if not _MANUAL_SCRIPT_DECL_RE.search(text):
+                meta["manual_doc_clean_syntax"] = True
     if _prose_extension(path, lang):
         if "#" in text and _DOC_PROSE_HEADING_RE.search(text):
             meta["has_doc_headings"] = True
@@ -1180,8 +1200,9 @@ def _synthesize_signals(
     # may suppress selected raw script rules. Keep agent-specific reviews independent.
     is_doc_prose_ext = _prose_extension(path, lang)
     has_exec_syntax = bool(meta.get("has_exec_code_syntax"))
-    # Refuse suppression on manual docs OR any prose extension (.txt, .md, .rst, "") with executable code syntax.
-    manual_doc_ok = bool(meta.get("is_std_manual_doc")) and not has_exec_syntax
+    # Refuse suppression on prose extensions (.txt, .md, .rst, "") with executable code syntax;
+    # structurally verified man/texinfo/changelog manuals only reject real script/unit declarations.
+    manual_doc_ok = bool(meta.get("is_std_manual_doc")) and bool(meta.get("manual_doc_clean_syntax"))
     prose_doc_ok = (
         is_doc_prose_ext
         and not has_exec_syntax
@@ -1196,8 +1217,10 @@ def _synthesize_signals(
         and not meta.get("ai_agent_hijack")
         and not meta.get("has_html_smuggle")
         and not meta.get("has_decoded_stage1_layer")
-        and not meta.get("has_weaponized_doc_pipe")
-        and (manual_doc_ok or prose_doc_ok)
+        and (
+            manual_doc_ok
+            or (not meta.get("has_weaponized_doc_pipe") and prose_doc_ok)
+        )
     )
 
     # 1. Credential Exfiltration (CRED_SOURCE ∧ EGRESS_SINK)

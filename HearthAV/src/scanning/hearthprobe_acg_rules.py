@@ -1476,8 +1476,33 @@ _ACG_BINARY_NEEDLES: tuple[bytes, ...] = (
 )
 
 
+def _is_valid_gettext_mo_bytes(data: bytes) -> bool:
+    """Structurally validate a GNU Gettext .mo binary catalog (anti-spoofing)."""
+    n = len(data)
+    if n < 28:
+        return False
+    magic = data[:4]
+    if magic == b"\xde\x12\x04\x95":
+        endian = "little"
+    elif magic == b"\x95\x04\x12\xde":
+        endian = "big"
+    else:
+        return False
+    if int.from_bytes(data[4:8], endian) > 1:
+        return False
+    nstrings = int.from_bytes(data[8:12], endian)
+    orig_off = int.from_bytes(data[12:16], endian)
+    trans_off = int.from_bytes(data[16:20], endian)
+    if orig_off < 28 or trans_off < 28 or nstrings > 1_000_000:
+        return False
+    tab_bytes = nstrings * 8
+    return orig_off + tab_bytes <= n and trans_off + tab_bytes <= n
+
+
 def _is_opaque_binary_bytes(data: bytes) -> bool:
     """Fast O(1)-sampled check to skip Stage 2 regexes on opaque random/compressed binary blobs."""
+    if _is_valid_gettext_mo_bytes(data):
+        return True
     n = len(data)
     if n < 256 or data[:2] in (b"\xff\xfe", b"\xfe\xff"):
         return False
@@ -1525,8 +1550,11 @@ def _iter_html_comments(text: str, max_comments: int = 128, max_len: int = 2048)
 def _is_manual_doc_extension(path: Path | None) -> bool:
     if path is None:
         return False
+    name_low = path.name.lower()
+    if name_low.startswith("changelog") or name_low in ("news", "news.debian"):
+        return True
     suffix = path.suffix.lower()
-    return suffix in _MANUAL_DOC_EXTENSIONS or bool(_MANUAL_SECTION_EXT_RE.fullmatch(suffix))
+    return suffix in _MANUAL_DOC_EXTENSIONS or suffix == ".info" or bool(_MANUAL_SECTION_EXT_RE.fullmatch(suffix))
 
 
 def _prose_extension(path: Path | None, lang: str) -> bool:

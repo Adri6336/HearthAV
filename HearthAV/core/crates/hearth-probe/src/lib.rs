@@ -375,7 +375,34 @@ fn virtual_path_from_view(vname: &str, fallback: &Path) -> PathBuf {
     if vname.is_empty() {
         return fallback.to_path_buf();
     }
-    let mut tail = vname.rsplit('!').next().unwrap_or(vname);
+    let parts: Vec<&str> = vname.split('!').collect();
+    let mut tail = parts.last().copied().unwrap_or(vname);
+    let is_stream_tag = matches!(
+        tail.to_ascii_lowercase().as_str(),
+        "gzip" | "gz" | "bz2" | "bzip2" | "xz" | "lzma" | "zstd" | "zst"
+    );
+    if is_stream_tag && parts.len() >= 2 {
+        let mut base = parts.get(parts.len() - 2).copied().unwrap_or(tail);
+        if let Some((_, rhs)) = base.split_once(':') {
+            base = rhs;
+        }
+        if let Some((lhs, _)) = base.split_once('@') {
+            base = lhs;
+        }
+        let base_low = base.to_ascii_lowercase();
+        for ext in [".gz", ".bz2", ".xz", ".lzma", ".zst", ".zstd"] {
+            if base_low.ends_with(ext) && base.len() > ext.len() {
+                base = base.get(..base.len() - ext.len()).unwrap_or(base);
+                break;
+            }
+        }
+        let cleaned = base.trim_matches('/');
+        return if cleaned.is_empty() {
+            fallback.to_path_buf()
+        } else {
+            PathBuf::from(cleaned)
+        };
+    }
     if let Some((_, rhs)) = tail.split_once(':') {
         tail = rhs;
     }
