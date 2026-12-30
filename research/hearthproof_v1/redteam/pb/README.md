@@ -31,3 +31,46 @@ values. Named results are scopes from the pinned `gate.h` enum.
 Run `python3 -IBS research/hearthproof_v1/redteam/pb/test_policy.py -v`.
 H2 still requires formal bounds, the actual mutation runs with CBMC traces,
 resource accounting and regression checks. No detection rate is assigned here.
+
+## Baseline results
+
+Freeze `25df42b4` preceded the baseline. Both source arms matched all
+22 witness and 22 control expectations, giving 88 comparisons per environment.
+The [per-case host results](observed.csv) came from cc 11.4.0. Two fresh KVM
+boots repeated all checks with cc 13.3.0 and Python 3.12.3, as UID 1000 on
+6.8.0-163-generic with Landlock ABI 4 available. Both suites ran directly.
+The guest never loaded BPF. No seeded change was applied to production.
+The recorded H2 counterexample count remains **unmeasured**.
+
+### Joint KVM replay
+
+The following repository-root command replays the P-B and [P-C](../pc/README.md)
+tests together. Each boot returned exit code 0 and two successful three-test
+runs. Only these nine files enter the guest alongside the VM job wrapper.
+
+```sh
+python3 -IBS - <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0, "HearthAV/tests/vm/hearthshell_vm_lab")
+import vm_runner
+
+base = "research/hearthproof_v1/redteam/"
+roots = (
+    base + "pb/cases.json", base + "pb/test_policy.py", base + "pb/probe.c",
+    base + "pc/cases.json", base + "pc/test_certificates.py",
+    "HearthAV/confinement/lsm/gate.h", "HearthAV/confinement/lsm/policy.h",
+    "HearthAV/tools/audit_lab/catalog.json", "HearthAV/tools/audit_lab/schema.py",
+)
+cmd = ("set -eu; id -u; python3 --version; cc --version | head -n1; "
+       "python3 -IBS research/hearthproof_v1/redteam/pb/test_policy.py -v; "
+       "python3 -IBS research/hearthproof_v1/redteam/pc/test_certificates.py -v")
+for n in (1, 2):
+    run = vm_runner.run_in_vm(repo_root=Path.cwd(), command=cmd, pack_roots=roots,
+                               image_tag="sha256:1d6c71de523086974926946e13191b3357f28d698e29dfa48790f44f74adc0e0",
+                               auto_build=False, memory_mb=1024, cpus=2, timeout_s=90)
+    print(n, run)
+    if not run["ok"] or run["stdout"].count("Ran 3 tests") != 2:
+        raise SystemExit(1)
+PY
+```

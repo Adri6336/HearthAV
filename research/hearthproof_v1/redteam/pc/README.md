@@ -27,3 +27,22 @@ to authorize a proof upgrade. No count of accepted proof certificates or H7
 verdict can be inferred from a C0 run.
 
 Run `python3 -IBS research/hearthproof_v1/redteam/pc/test_certificates.py -v`.
+
+## Baseline results
+
+Freeze `39d577ca` preceded the baseline. The [per-case host results](observed.csv)
+and two [fresh KVM runs](../pb/README.md#joint-kvm-replay) agreed on every
+expected outcome. The host used Python 3.10.12 and the guest used 3.12.3.
+
+| Stratum | Number | Observed behavior at C0 |
+| --- | ---: | --- |
+| A8 reductions at 0.49 | 7 | 2 partial and 5 external locks rejected the unsupported reduction |
+| Reader checks | 3 | Symlink, non-finite count and duplicated key each rejected |
+| Proof metadata changes | 10 | No schema error. The pinned validator has no formal-proof interpreter |
+| A8 boundaries at 0.50 | 7 | No schema error |
+| Closed-world template controls | 8 | No schema error |
+
+The validator checks the enclosing metric, and the JSON reader checks file
+delivery and syntax. The metadata-only cases are future H7 obligations.
+The local controls cannot establish verifier acceptance, false-rejection
+rates or any reduction in uncertainty. All seven A8 locks remain in force.
