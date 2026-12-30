@@ -1,0 +1,7 @@
+{
+  "revision": "8ca5bca84dff69fcbda90e881576fd3b3b7d827f",
+  "sha256": {
+    "specs/H1/Challenge.lean": "b046430601c6095f08e73f1d139781057f500c2f58fe1da9bfd7a64e1778095f",
+    "comparator/H1.json": "2cb59a8ba103ce320f1289d756d0c68dd09affc6af8dbb715d519ace0f6ce5c7"
+  }
+}
