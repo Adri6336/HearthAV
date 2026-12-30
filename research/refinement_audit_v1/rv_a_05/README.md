@@ -39,6 +39,8 @@ python3 -IB HearthAV/tests/setup/test_v2_reverify_py.py TestRVA05ProseDocExecSyn
 python3 -B -m unittest discover -s HearthAV/tests/scanning
 (cd HearthAV/core && cargo test --locked --offline -p hearth-probe)
 python3 -IB "$qa/replay.py" "$work/fixed"
+python3 -IB "$qa/test_manifest.py"
+python3 -IB "$qa/test_timing.py"
 python3 -IB research/refinement_audit_v1/scripts/benchmark_ra1.py \
   --skip-ambient --probe-cli "$work/fixed" --out-json "$work/fixed.json"
 ```
@@ -46,6 +48,17 @@ python3 -IB research/refinement_audit_v1/scripts/benchmark_ra1.py \
 The 40-case refinement benchmark gave unchanged paired classifications,
 17/17 expected detections and **five existing flags on 23 benign cases** per
 engine. Agreement between engines does not establish correctness.
+
+### Name selection at the scanner interface
+
+The [CLI input](../../../HearthAV/core/crates/hearth-probe/examples/probe_cli.rs)
+accepts `hint`. It reports the selected value as `hint_name`. The initial
+review and the legacy benchmark sent the response key and therefore
+exercised the full-path default. The revised replay sends the input key
+and verifies the echo, file identity and byte counts, once with each
+basename and once with each full path. The denominator remains 52.
+[Protocol tests](test_manifest.py) reject a silent fallback, an unrelated
+path or an incomplete read. The legacy comparison is retained as recorded.
 
 ## Paired documentation sample
 
@@ -64,21 +77,73 @@ git worktree add --detach "$work/base" 68b4324a
 python3 -IB "$qa/manuals.py" "$work/base" "$work/baseline-target/release/examples/probe_cli" \
   > "$work/before.json"
 python3 -IB "$qa/manuals.py" . "$work/fixed" --compare "$work/before.json"
+taskset -c 1 python3 -IB "$qa/timing.py" "$work/base" \
+  "$work/baseline-target/release/examples/probe_cli" . "$work/fixed" \
+  > "$work/timings.json"
 git worktree remove "$work/base"
 ```
 
 The [paired receipt](sample.json) was byte-identical on both revisions.
+The original `rust` field covers full paths. The repeat also includes
+`rust_basename`. The original Python and full-path digests matched the
+earlier run. Removing only the echoed name from each Rust comparison
+left zero differences between the name conventions, on either revision.
 The measured input digest was
 `17d90b63d1c8034eaf5d29635dbfa84990c720bf46caa461bca98999373e8377`.
 
 | Scanner | Manuals per revision | Flagged before and after | Limited or incomplete | Changed outputs |
 | --- | ---: | ---: | ---: | ---: |
 | Python | 7,801 | 16 | 99 | 0 |
-| Rust | 7,801 | 21 | 39 | 0 |
+| Rust, full path | 7,801 | 21 | 39 | 0 |
+| Rust, basename | 7,801 | 21 | 39 | 0 |
 
 There were zero reported I/O errors. The sample is local and unlabelled.
 It cannot estimate population false-positive rates. A manual that actually
 contains code next to sensitive examples may still need review.
+
+### Additional timing experiment
+
+[timing.py](timing.py) is a post hoc comparison. Single runs under varying
+load and an exploratory pair motivated a separate repeated measurement.
+The first checkout and binary are A. The fixed pair are B. Use trusted
+inputs, the same locked release build options and an available logical
+CPU in the command above. Source revisions and executable digests are
+recorded separately. The operator supplies the matching executable.
+
+The schedule is ABBA, BAAB, ABBA, BAAB with a fresh process per run.
+Within each run the existing 23 benign and 17 positive cases warm each
+engine. The five stress fixtures follow. The last measurement sums the
+individual scan times for every 79th eligible system manual in the
+sorted list, starting at index zero. Gzip and ZIP times are fixed to
+1 January 2000 UTC. Both engines receive the same relative names.
+The measurements exclude file I/O and process startup.
+
+Input, output or metric differences stop the comparison. Python output
+includes detection, score, sorted signal codes and limits. Rust includes
+all fields except temporary file path and elapsed time. The two flag
+counts per engine use the refinement benchmark's predicate, with benign
+cases first. Report the eight observations per engine and revision, and
+their medians. There is no acceptance threshold or throughput claim.
+
+The [16 runs on CPU 1](timings.json) produced the same input and output
+digests. The 40 reference cases still yielded five benign flags and 17
+positive detections in each engine with explicit relative names. The
+following are medians in milliseconds rounded to two decimal places.
+
+| Workload | Python A | Python B | Rust A | Rust B |
+| --- | ---: | ---: | ---: | ---: |
+| Minified JavaScript | 23.04 | 23.15 | 5.56 | 5.59 |
+| JSON | 49.21 | 49.36 | 14.39 | 14.38 |
+| HTML | 21.89 | 21.87 | 5.03 | 5.03 |
+| ZIP with 512 entries | 67.40 | 67.73 | 13.55 | 13.96 |
+| Bzip2 tar with 256 entries | 1.29 | 1.29 | 0.62 | 0.62 |
+| Sum for 99 manuals | 2,625.99 | 2,628.98 | 76.31 | 76.40 |
+
+The median manual total rose by about 0.11% in both engines. The
+largest relative increase among the individual fixture medians was
+3.0% for the Rust ZIP scan. Times varied substantially within a revision.
+Baseline Python totals for the manuals ranged from 1.68 to 2.64 seconds.
+These differences cannot establish a speedup, a slowdown or equivalence.
 
 ## Repository checks on the fix
 

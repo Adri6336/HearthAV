@@ -28,20 +28,29 @@ def scan(path):
     }
 
 
-def rust(cli, paths):
-    requests = "".join(json.dumps({"path": str(p), "hint_name": p.name}) + "\n" for p in paths)
+def rust(cli, paths, *, full_path):
+    hints = [str(p) if full_path else p.name for p in paths]
+    requests = "".join(json.dumps({"path": str(p), "hint": hint}) + "\n"
+                       for p, hint in zip(paths, hints, strict=True))
     raw = subprocess.check_output(
         [str(cli.resolve(strict=True)), "--mode", "hinted", "--manifest-jsonl", "-"],
         input=requests, text=True, timeout=600,
     )
     results = []
-    for p, line in zip(paths, raw.splitlines(), strict=True):
+    for p, hint, line in zip(paths, hints, raw.splitlines(), strict=True):
         record = json.loads(line)
-        if record["path"] != str(p) or record.get("error") or record["size_bytes"] != p.stat().st_size:
+        if (record["path"] != str(p) or record["hint_name"] != hint or record.get("error")
+                or record["size_bytes"] != p.stat().st_size
+                or record["bytes_scanned"] != record["size_bytes"]):
             raise ValueError(f"invalid result for {p}")
         del record["elapsed_ms"]
         results.append(record)
     return results
+
+
+def rust_summary(records):
+    return {"flagged": sum(r["detected"] for r in records),
+            "limited": sum(r["incomplete"] for r in records), "sha256": digest(records)}
 
 
 def sample(checkout, cli, jobs):
@@ -52,7 +61,9 @@ def sample(checkout, cli, jobs):
     if not paths:
         raise ValueError("no eligible local manuals")
     before = [p.stat() for p in paths]
-    rs = rust(cli, paths)
+    rs = rust(cli, paths, full_path=True)
+    short = rust(cli, paths, full_path=False)
+    differences = sum(dict(a, hint_name=b["hint_name"]) != b for a, b in zip(rs, short, strict=True))
     with concurrent.futures.ProcessPoolExecutor(max_workers=jobs) as pool:
         py = list(pool.map(scan, paths, chunksize=16))
     for path, stamp, row, native in zip(paths, before, py, rs, strict=True):
@@ -65,8 +76,9 @@ def sample(checkout, cli, jobs):
         "count": len(py), "corpus_sha256": hashlib.sha256(corpus.encode()).hexdigest(),
         "python": {"flagged": sum(r["detected"] for r in py),
                    "limited": sum(bool(r["limits"]) for r in py), "sha256": digest(py)},
-        "rust": {"flagged": sum(r["detected"] for r in rs),
-                 "limited": sum(r["incomplete"] for r in rs), "sha256": digest(rs)},
+        "rust": rust_summary(rs),
+        "rust_basename": rust_summary(short),
+        "rust_hint_differences_excluding_echo": differences,
     }
 
 

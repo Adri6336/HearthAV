@@ -10,5 +10,11 @@
     "flagged": 21,
     "limited": 39,
     "sha256": "8afd8135e86caeedc698c26e47b50ca2786c17560fddde7e402dcdd44a2d74d8"
-  }
+  },
+  "rust_basename": {
+    "flagged": 21,
+    "limited": 39,
+    "sha256": "0c6f8dc51cb03820e29653a90f2a317068a8302ba6173ade4957724cafa3e991"
+  },
+  "rust_hint_differences_excluding_echo": 0
 }
