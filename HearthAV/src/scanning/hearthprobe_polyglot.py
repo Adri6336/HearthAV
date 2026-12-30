@@ -856,6 +856,57 @@ def _is_verified_firmware_embedded_elf(data: bytes, idx: int) -> bool:
     return False
 
 
+def _compute_root_elf_carve_start(data: bytes, scan_len: int) -> int | None:
+    """Return overlay carve start for root ELFs, or None when truncated/no overlay exists."""
+    wide_r = data[4] == 2
+    end_r = "little" if data[5] == 1 else "big"
+    if len(data) >= (64 if wide_r else 52):
+        r_shoff = int.from_bytes(data[40:48] if wide_r else data[32:36], end_r)
+        r_shnum = int.from_bytes(data[60:62] if wide_r else data[48:50], end_r)
+        if r_shnum > 0 and r_shoff >= len(data):
+            return None
+    elf_end = _find_elf_logical_end(data)
+    if elf_end is None or elf_end >= scan_len:
+        return None
+    trailer_end = _verified_elf_trailer_end(data, elf_end)
+    if trailer_end is not None:
+        return None if trailer_end >= scan_len else trailer_end
+    return elf_end
+
+
+def _carve_embedded_elfs(
+    data: bytes,
+    vprefix: str,
+    state: _ScanState,
+    already_carved: set[int],
+    carve_start: int,
+    scan_len: int,
+) -> None:
+    """Carve non-zero embedded ELF images, skipping ET_REL, non-host ISAs, firmware, and UEFI PE bodies."""
+    is_uefi_host = _is_pe_uefi_host(data)
+    uefi_pe_end = _pe_logical_end(data) if is_uefi_host else None
+    pos = max(4, carve_start)
+    while pos < scan_len and state.carved_objects < MAX_CARVED_OBJECTS:
+        idx = data.find(b"\x7fELF", pos, scan_len)
+        if idx == -1:
+            break
+        pos = idx + 4
+        if idx in already_carved or not _is_valid_elf_at(data, idx):
+            continue
+        skip_uefi = is_uefi_host and uefi_pe_end is not None and idx < uefi_pe_end
+        if _is_elf_et_rel_or_non_host_at(data, idx) or skip_uefi or _is_verified_firmware_embedded_elf(data, idx):
+            already_carved.add(idx)
+            continue
+        already_carved.add(idx)
+        state.carved_objects += 1
+        state.add_signal(
+            "carve.embedded_elf",
+            6.5,
+            f"Embedded ELF binary carved at non-zero offset {idx}",
+        )
+        state.add_view(f"{vprefix}!carved_elf@{idx}", data[idx : idx + state.max_member_bytes])
+
+
 def _carve_non_zero_magics(
     data: bytes,
     vprefix: str,
@@ -874,50 +925,13 @@ def _carve_non_zero_magics(
     # (avoids false hits on glibc .rodata ELFMAG templates or truncated multi-MB ELFs while catching overlays)
     carve_start = 1
     if is_root_elf:
-        # If the outer ELF header declares a section/program table past len(data), this is a truncated
-        # read (e.g. >16 MiB firmware ELF); do not carve internal sections as embedded ELFs.
-        wide_r = data[4] == 2
-        end_r = "little" if data[5] == 1 else "big"
-        if len(data) >= (64 if wide_r else 52):
-            r_shoff = int.from_bytes(data[40:48] if wide_r else data[32:36], end_r)
-            r_shnum = int.from_bytes(data[60:62] if wide_r else data[48:50], end_r)
-            if r_shnum > 0 and r_shoff >= len(data):
-                return
-        elf_end = _find_elf_logical_end(data)
-        if elf_end is None or elf_end >= scan_len:
+        resolved = _compute_root_elf_carve_start(data, scan_len)
+        if resolved is None:
             return
-        trailer_end = _verified_elf_trailer_end(data, elf_end)
-        if trailer_end is not None:
-            if trailer_end >= scan_len:
-                return
-            carve_start = trailer_end
-        else:
-            carve_start = elf_end
+        carve_start = resolved
 
     # 1. Embedded ELF at non-zero offsets (skip ET_REL, non-host ISAs, verified firmware containers, and inside UEFI PE body)
-    is_uefi_host = _is_pe_uefi_host(data)
-    uefi_pe_end = _pe_logical_end(data) if is_uefi_host else None
-    pos = max(4, carve_start)
-    while pos < scan_len and state.carved_objects < MAX_CARVED_OBJECTS:
-        idx = data.find(b"\x7fELF", pos, scan_len)
-        if idx == -1:
-            break
-        pos = idx + 4
-        if idx in already_carved:
-            continue
-        if _is_valid_elf_at(data, idx):
-            skip_uefi = is_uefi_host and uefi_pe_end is not None and idx < uefi_pe_end
-            if _is_elf_et_rel_or_non_host_at(data, idx) or skip_uefi or _is_verified_firmware_embedded_elf(data, idx):
-                already_carved.add(idx)
-                continue
-            already_carved.add(idx)
-            state.carved_objects += 1
-            state.add_signal(
-                "carve.embedded_elf",
-                6.5,
-                f"Embedded ELF binary carved at non-zero offset {idx}",
-            )
-            state.add_view(f"{vprefix}!carved_elf@{idx}", data[idx : idx + state.max_member_bytes])
+    _carve_embedded_elfs(data, vprefix, state, already_carved, carve_start, scan_len)
 
     # 2. Embedded WebAssembly (\x00asm\x01\x00\x00\x00)
     pos = carve_start

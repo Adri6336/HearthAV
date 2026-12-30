@@ -109,7 +109,7 @@ def _is_verified_com32r_exempt(ctx: _ElfContext, *, packed: bool = False) -> boo
     """True only for benign SYSLINUX COM32R modules (efi32/bios EM_386 or efi64 EM_X86_64, anti-spoofing verified)."""
     is_com32_32 = ctx.e_machine == EM_386 and not ctx.wide
     is_com32_64 = ctx.e_machine == EM_X86_64 and ctx.wide
-    if not (is_com32_32 or is_com32_64) or packed or ctx.e_type != 3:
+    if not (is_com32_32 or is_com32_64) or packed or ctx.e_type != 3 or ctx.has_interp:
         return False
     has_c32_needed = any(
         n.lower().endswith(".c32") and "/" not in n and ".." not in n
@@ -630,6 +630,31 @@ def _parse_elf_dynamic_table(
     )
 
 
+def _emit_exec_stack_rwx_signal(ctx: _ElfContext) -> None:
+    """Emit elf.exec_stack_rwx for non-exempt Linux-host PT_GNU_STACK (PF_X) binaries."""
+    if not (ctx.has_exec_stack and ctx.e_machine in _LINUX_HOST_EM and not _is_verified_com32r_exempt(ctx)):
+        return
+    sev = (
+        8.0
+        if (
+            ctx.dt_audits
+            or ctx.dt_auxiliaries
+            or ctx.anomalous_fini_ptrs
+            or ctx.anomalous_init_ptrs
+            or not ctx.has_symtab
+        )
+        else 6.5
+    )
+    ctx.signals.append(
+        (
+            "elf.exec_stack_rwx",
+            sev,
+            "T1027.002",
+            f"ELF requests executable stack via PT_GNU_STACK (PF_X) (stripped={not ctx.has_symtab})",
+        )
+    )
+
+
 def _check_elf_dynamic_hooks(
     ctx: _ElfContext,
     dynstr_slice: bytes,
@@ -781,26 +806,7 @@ def _check_elf_dynamic_hooks(
                 )
             )
 
-    if ctx.has_exec_stack and ctx.e_machine in _LINUX_HOST_EM and not _is_verified_com32r_exempt(ctx):
-        sev = (
-            8.0
-            if (
-                ctx.dt_audits
-                or ctx.dt_auxiliaries
-                or ctx.anomalous_fini_ptrs
-                or ctx.anomalous_init_ptrs
-                or not ctx.has_symtab
-            )
-            else 6.5
-        )
-        ctx.signals.append(
-            (
-                "elf.exec_stack_rwx",
-                sev,
-                "T1027.002",
-                f"ELF requests executable stack via PT_GNU_STACK (PF_X) (stripped={not ctx.has_symtab})",
-            )
-        )
+    _emit_exec_stack_rwx_signal(ctx)
 
 
 def _analyze_elf_sections_and_overlay(ctx: _ElfContext) -> None:
@@ -885,6 +891,34 @@ def _analyze_elf_sections_and_overlay(ctx: _ElfContext) -> None:
                     f"Trailing high-entropy ELF overlay ({ctx.overlay_len} B after elf_end={ctx.elf_end:#x}, H={ctx.overlay_entropy:.3f}, chi2={ctx.overlay_chi2:.1f})",
                 )
             )
+
+
+def _evaluate_rwx_and_wx_signals(ctx: _ElfContext, max_expansion_ratio: float) -> None:
+    """Emit RWX PT_LOAD packed / W^X violation signals scoped to Linux-host ISAs."""
+    if not (ctx.has_rwx and ctx.e_machine in _LINUX_HOST_EM and not _is_verified_qcom_mbn_firmware(ctx)):
+        return
+    is_packed = ctx.max_blk_ent > 7.3 or ctx.exec_entropy > 7.0 or max_expansion_ratio >= 4.0
+    if _is_verified_com32r_exempt(ctx, packed=is_packed):
+        return
+    if is_packed:
+        ctx.signals.append(
+            (
+                "elf.rwx_packed_morphology",
+                9.0,
+                "T1027.002",
+                f"RWX PT_LOAD segment with packed/high-entropy morphology (max_4k_H={ctx.max_blk_ent:.3f}, exec_H={ctx.exec_entropy:.3f}, mem_ratio={max_expansion_ratio:.2f})",
+            )
+        )
+    else:
+        sev = 7.0 if not ctx.has_symtab else 5.5
+        ctx.signals.append(
+            (
+                "elf.rwx_segment_wx_violation",
+                sev,
+                "T1027.002",
+                f"ELF violates W^X with simultaneous PF_W|PF_X PT_LOAD segment (stripped={not ctx.has_symtab}, imports={ctx.import_count})",
+            )
+        )
 
 
 def _analyze_elf_entropy_and_packers(ctx: _ElfContext) -> None:
@@ -1032,28 +1066,7 @@ def _analyze_elf_entropy_and_packers(ctx: _ElfContext) -> None:
         )
 
     # Rule B: RWX PT_LOAD Packed / W^X Violation (scoped to Linux-host ISAs & non-COM32R/non-Qcom-MBN)
-    if ctx.has_rwx and ctx.e_machine in _LINUX_HOST_EM and not _is_verified_qcom_mbn_firmware(ctx):
-        is_packed = ctx.max_blk_ent > 7.3 or ctx.exec_entropy > 7.0 or max_expansion_ratio >= 4.0
-        if not _is_verified_com32r_exempt(ctx, packed=is_packed):
-            if is_packed:
-                ctx.signals.append(
-                    (
-                        "elf.rwx_packed_morphology",
-                        9.0,
-                        "T1027.002",
-                        f"RWX PT_LOAD segment with packed/high-entropy morphology (max_4k_H={ctx.max_blk_ent:.3f}, exec_H={ctx.exec_entropy:.3f}, mem_ratio={max_expansion_ratio:.2f})",
-                    )
-                )
-            else:
-                sev = 7.0 if not ctx.has_symtab else 5.5
-                ctx.signals.append(
-                    (
-                        "elf.rwx_segment_wx_violation",
-                        sev,
-                        "T1027.002",
-                        f"ELF violates W^X with simultaneous PF_W|PF_X PT_LOAD segment (stripped={not ctx.has_symtab}, imports={ctx.import_count})",
-                    )
-                )
+    _evaluate_rwx_and_wx_signals(ctx, max_expansion_ratio)
 
     # Rule C: Explicit UPX magic
     head_128k = data[:131072]
@@ -1252,6 +1265,34 @@ def _has_dangerous_syscall_cluster(caps: set[str], *, starved_or_stripped: bool 
     )
 
 
+def _compute_xor_scan_cap(ctx: _ElfContext) -> int:
+    """Bound .rodata/.data XOR scan depth on structurally verified dynamic runtimes/shared libs."""
+    is_legit_shared_lib = (
+        ctx.e_type == 3
+        and not ctx.anomalous_interp
+        and not ctx.anomalous_init_ptrs
+        and ctx.parsed_shnum >= 10
+        and (ctx.export_count >= 50 or ctx.is_std_versioned_so)
+        and not ctx.has_rwx
+        and not ctx.bad_rpaths
+    )
+    is_legit_dynamic_runtime = (
+        (
+            ctx.has_interp
+            and not ctx.anomalous_interp
+            and not ctx.anomalous_init_ptrs
+            and ctx.parsed_shnum >= 10
+            and ctx.import_count > 20
+            and not ctx.has_rwx
+            and not ctx.bad_rpaths
+        )
+        or is_legit_shared_lib
+    )
+    if is_legit_dynamic_runtime and (ctx.import_count > 30 or ctx.export_count >= 50):
+        return 32768
+    return MAX_RODATA_XOR_BYTES
+
+
 def _analyze_elf_syscalls_and_xor(ctx: _ElfContext) -> None:
     """Phases 8-9: Multi-arch static raw-syscall slicing and .rodata/.data XOR IOC recovery."""
     syscalls: set[int] = set()
@@ -1387,32 +1428,7 @@ def _analyze_elf_syscalls_and_xor(ctx: _ElfContext) -> None:
             )
         )
 
-    is_legit_shared_lib = (
-        ctx.e_type == 3
-        and not ctx.anomalous_interp
-        and not ctx.anomalous_init_ptrs
-        and ctx.parsed_shnum >= 10
-        and (ctx.export_count >= 50 or ctx.is_std_versioned_so)
-        and not ctx.has_rwx
-        and not ctx.bad_rpaths
-    )
-    is_legit_dynamic_runtime = (
-        (
-            ctx.has_interp
-            and not ctx.anomalous_interp
-            and not ctx.anomalous_init_ptrs
-            and ctx.parsed_shnum >= 10
-            and ctx.import_count > 20
-            and not ctx.has_rwx
-            and not ctx.bad_rpaths
-        )
-        or is_legit_shared_lib
-    )
-    xor_cap = (
-        32768
-        if is_legit_dynamic_runtime and (ctx.import_count > 30 or ctx.export_count >= 50)
-        else MAX_RODATA_XOR_BYTES
-    )
+    xor_cap = _compute_xor_scan_cap(ctx)
     for sec_target in (".rodata", ".data"):
         if sec_target in ctx.sections:
             _, _, s_off, s_sz = ctx.sections[sec_target]

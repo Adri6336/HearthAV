@@ -297,7 +297,7 @@ _BENIGN_XML_NS_PREFIXES: tuple[bytes, ...] = (
 
 import re as _re
 
-_ARCHIVE_LONG_BLOB_RE = _re.compile(rb"[A-Za-z0-9+/=_-]{40}")
+_ARCHIVE_LONG_BLOB_RE = _re.compile(rb"[A-Za-z0-9+/=_-]{40,}")
 _ARCHIVE_SKIP_S4B_EXTS = frozenset({".ftl", ".properties", ".css", ".svg", ".dtd", ".po"})
 
 
@@ -496,6 +496,50 @@ def _run_binary_pipeline(
 # ---------------------------------------------------------------------------
 # Public Entry Point
 # ---------------------------------------------------------------------------
+def _primary_archive_skip_flags(
+    s0: dict[str, Any], data: bytes, limits: list[str]
+) -> tuple[bool, bool]:
+    """Return (pure_outer_archive, failed_comp_stream) for primary text-pipeline gating."""
+    has_comp_magic = (
+        data.startswith((b"PK\x03\x04", b"\x1f\x8b\x08", b"\xfd7zXZ\x00", b"\x28\xb5\x2f\xfd"))
+        or (len(data) >= 4 and data.startswith(b"BZh") and 49 <= data[3] <= 57)
+    )
+    has_views = bool(s0.get("extracted_views"))
+    pure_outer = has_views and (
+        has_comp_magic or data.startswith((b"!<arch>\n", b"070701", b"070702"))
+    )
+    failed_comp = (
+        not has_views
+        and has_comp_magic
+        and any(lim.startswith("archive:") for lim in limits)
+    )
+    return pure_outer, failed_comp
+
+
+def _maybe_add_archive_cred_signal(
+    s0: dict[str, Any], collected_signals: list[dict[str, Any]]
+) -> None:
+    """Corroborate 2+ archive private credential families paired with an active T3+ member threat."""
+    cred_fams = s0.get("cred_families") or ()
+    high_risk = ("ssh_key", "aws_creds", "firefox_creds", "chromium_creds", "gnupg_priv", "kube_config")
+    if (
+        len(cred_fams) >= 2
+        and any(f in cred_fams for f in high_risk)
+        and not any(sig["code"] == "archive.private_stores_v2" for sig in collected_signals)
+        and any(sig["stage"] in ("stage2", "stage3") and sig["severity"] >= 6.5 for sig in collected_signals)
+    ):
+        collected_signals.append({
+            "code": "archive.private_stores_v2",
+            "severity": 8.0,
+            "mitre": _map_mitre("archive.private_stores_v2"),
+            "detail": (
+                f"Archive combines {len(cred_fams)} private credential families "
+                f"({', '.join(cred_fams)}) alongside an active suspicious payload"
+            ),
+            "stage": "stage0",
+        })
+
+
 def scan_bytes(
     path: Path | str,
     data: bytes,
@@ -556,19 +600,7 @@ def scan_bytes(
     # already unpacked the archive members into extracted_views.
     stage3_runs = 0
     reentry_queue: list[tuple[str, bytes]] = []
-    _has_comp_magic = (
-        data.startswith((b"PK\x03\x04", b"\x1f\x8b\x08", b"\xfd7zXZ\x00", b"\x28\xb5\x2f\xfd"))
-        or (len(data) >= 4 and data.startswith(b"BZh") and 49 <= data[3] <= 57)
-    )
-    _pure_outer_archive = (
-        bool(s0.get("extracted_views"))
-        and (_has_comp_magic or data.startswith((b"!<arch>\n", b"070701", b"070702")))
-    )
-    _failed_comp_stream = (
-        not s0.get("extracted_views")
-        and _has_comp_magic
-        and any(lim.startswith("archive:") for lim in limits)
-    )
+    _pure_outer_archive, _failed_comp_stream = _primary_archive_skip_flags(s0, data, limits)
     if _is_binary_or_bytecode(p, data):
         stage3_runs += 1
         _run_binary_pipeline(p, data, collected_signals, add_limit=_add_limit)
@@ -647,23 +679,7 @@ def scan_bytes(
             _run_binary_pipeline(rpath, rbytes, collected_signals, add_limit=_add_limit, view_label=rname)
 
     # Corroborate 2+ archive private credential families when paired with an active T3+ member threat
-    cred_fams = s0.get("cred_families") or ()
-    if (
-        len(cred_fams) >= 2
-        and any(f in cred_fams for f in ("ssh_key", "aws_creds", "firefox_creds", "chromium_creds", "gnupg_priv", "kube_config"))
-        and not any(sig["code"] == "archive.private_stores_v2" for sig in collected_signals)
-        and any(sig["stage"] in ("stage2", "stage3") and sig["severity"] >= 6.5 for sig in collected_signals)
-    ):
-        collected_signals.append({
-            "code": "archive.private_stores_v2",
-            "severity": 8.0,
-            "mitre": _map_mitre("archive.private_stores_v2"),
-            "detail": (
-                f"Archive combines {len(cred_fams)} private credential families "
-                f"({', '.join(cred_fams)}) alongside an active suspicious payload"
-            ),
-            "stage": "stage0",
-        })
+    _maybe_add_archive_cred_signal(s0, collected_signals)
 
     # Stage 4: Calibrated Evidence Fusion
     verdict, tier, score, signals, detected = _fuse_evidence(collected_signals, limits)

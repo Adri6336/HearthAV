@@ -822,6 +822,25 @@ def _extract_short_key_literals(text: str) -> list[bytes]:
     return keys
 
 
+def _accept_crib_xor_candidate(
+    dec_full: bytes, clen: int, crib: bytes, klen: int
+) -> bool:
+    """Validate crib-assisted repeating-key XOR candidate against tail printability/crib gates."""
+    if dec_full[:clen] != crib:
+        return False
+    tail = dec_full[clen:]
+    return (
+        len(tail) >= 16
+        and _printable_ratio(dec_full) >= 0.88
+        and _printable_ratio(tail) >= 0.92
+        and _alpha_ratio(tail) >= 0.35
+        and (
+            _count_cribs(tail) >= 1
+            or (klen < 4 and clen >= 7 and _alpha_ratio(tail) >= 0.45)
+        )
+    )
+
+
 def _cryptanalyze_xor_blob(
     blob: bytes,
     candidate_keys: list[bytes],
@@ -886,19 +905,7 @@ def _cryptanalyze_xor_blob(
                     if len(set(dec_sample[:128])) < 12:
                         continue
                     dec_full = _xor_repeat(full_blob, cand_key)
-                    if dec_full[:clen] != crib:
-                        continue
-                    tail = dec_full[clen:]
-                    if (
-                        len(tail) >= 16
-                        and _printable_ratio(dec_full) >= 0.88
-                        and _printable_ratio(tail) >= 0.92
-                        and _alpha_ratio(tail) >= 0.35
-                        and (
-                            _count_cribs(tail) >= 1
-                            or (klen < 4 and clen >= 7 and _alpha_ratio(tail) >= 0.45)
-                        )
-                    ):
+                    if _accept_crib_xor_candidate(dec_full, clen, crib, klen):
                         return f"xor_crib_len{klen}", cand_key, dec_full
 
     # Fast Path 3(ii): Column-frequency repeating-key XOR (key lengths 2..8, early abort, >= 2 cribs)

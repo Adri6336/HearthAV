@@ -343,6 +343,38 @@ def _is_clean_named_project_doc_prose(text: str) -> bool:
     return non_empty >= 12 and prose_lines * 2 >= non_empty
 
 
+def _classify_manual_doc(text: str, head: str, path: Path | None) -> tuple[bool, bool]:
+    """Return (is_std_manual_doc, manual_doc_clean_syntax) for known manual/changelog formats."""
+    lines = text.splitlines()
+    head_lines = lines[:80]
+    is_troff_preamble = (
+        head.startswith((".TH ", '.\\"', "'\\\"", ".ds ", ".de ", ".ig", ".nh", ".ad", ".if ", ".ie ", ".nr ", ".so "))
+        and any(line.startswith((".TH ", ".SH ")) for line in head_lines)
+    )
+    is_vim_help = bool(lines) and lines[0].startswith("*") and ".txt*" in lines[0] and "For Vim version" in lines[0]
+    is_texinfo = (
+        ("This is " in text[:256] and "produced by makeinfo" in text[:512])
+        or "\x1f\nFile:" in text[:1024]
+    )
+    first_non_empty = next((ln.strip() for ln in head_lines[:8] if ln.strip()), "")
+    is_deb_changelog = bool(
+        re.match(r"^[A-Za-z0-9][A-Za-z0-9+._-]{0,63}\s+\([0-9][^)\n]{0,63}\)\s+[A-Za-z0-9._+-]{1,40};\s*urgency=", first_non_empty)
+        and "\n -- " in text
+    )
+    name_low = path.name.lower() if path is not None else ""
+    is_named_proj_doc = (
+        name_low.startswith(("changelog", "changes", "news", "readme", "faq", "spec.txt"))
+        and path is not None
+        and path.suffix.lower() in ("", ".txt", ".rst", ".debian", ".html", ".gz", ".xz")
+        and not _MANUAL_SCRIPT_DECL_RE.search(text)
+        and not any(t in text.lower() for t in ("memfd_create(", "fexecve(", "execveat(", "ptrace(", "chmod +x"))
+        and _is_clean_named_project_doc_prose(text)
+    )
+    if is_troff_preamble or is_vim_help or is_texinfo or is_deb_changelog or is_named_proj_doc:
+        return True, (not _MANUAL_SCRIPT_DECL_RE.search(text) and not _has_active_attack_syntax(text))
+    return False, False
+
+
 def _document_context(
     text: str, path: Path, lang: str, meta: dict[str, object], multiple_views: bool
 ) -> None:
@@ -405,34 +437,10 @@ def _document_context(
     if _EXEC_CODE_SYNTAX_RE.search(exec_check_text):
         meta["has_exec_code_syntax"] = True
     if _is_manual_doc_extension(path):
-        lines = text.splitlines()
-        head_lines = lines[:80]
-        is_troff_preamble = (
-            head.startswith((".TH ", '.\\"', "'\\\"", ".ds ", ".de ", ".ig", ".nh", ".ad", ".if ", ".ie ", ".nr ", ".so "))
-            and any(line.startswith((".TH ", ".SH ")) for line in head_lines)
-        )
-        is_vim_help = bool(lines) and lines[0].startswith("*") and ".txt*" in lines[0] and "For Vim version" in lines[0]
-        is_texinfo = (
-            ("This is " in text[:256] and "produced by makeinfo" in text[:512])
-            or "\x1f\nFile:" in text[:1024]
-        )
-        first_non_empty = next((ln.strip() for ln in head_lines[:8] if ln.strip()), "")
-        is_deb_changelog = bool(
-            re.match(r"^[A-Za-z0-9][A-Za-z0-9+._-]{0,63}\s+\([0-9][^)\n]{0,63}\)\s+[A-Za-z0-9._+-]{1,40};\s*urgency=", first_non_empty)
-            and "\n -- " in text
-        )
-        name_low = path.name.lower() if path is not None else ""
-        is_named_proj_doc = (
-            name_low.startswith(("changelog", "changes", "news", "readme", "faq", "spec.txt"))
-            and path is not None
-            and path.suffix.lower() in ("", ".txt", ".rst", ".debian", ".html", ".gz", ".xz")
-            and not _MANUAL_SCRIPT_DECL_RE.search(text)
-            and not any(t in text.lower() for t in ("memfd_create(", "fexecve(", "execveat(", "ptrace(", "chmod +x"))
-            and _is_clean_named_project_doc_prose(text)
-        )
-        if is_troff_preamble or is_vim_help or is_texinfo or is_deb_changelog or is_named_proj_doc:
+        is_manual, clean_syntax = _classify_manual_doc(text, head, path)
+        if is_manual:
             meta["is_std_manual_doc"] = True
-            if not _MANUAL_SCRIPT_DECL_RE.search(text) and not _has_active_attack_syntax(text):
+            if clean_syntax:
                 meta["manual_doc_clean_syntax"] = True
     if _prose_extension(path, lang):
         if "#" in text and _DOC_PROSE_HEADING_RE.search(text):
@@ -824,6 +832,33 @@ def _extract_extra_persist_sinks(
                 break
 
 
+def _extract_env_dropin_hijack(
+    txt: str,
+    txt_low: str,
+    path: Path,
+    lang: str,
+    rec: Callable[[str, str], None],
+) -> None:
+    """Detect systemd environment.d / dynamic-linker env hijack assignments."""
+    if not any(k in txt_low for k in ("ld_preload", "ld_audit", "bash_env", "pythonstartup", "pythonpath", "environment.d")):
+        return
+    env_matches = _ENV_HIJACK_ASSIGN_RE.findall(txt)
+    if not env_matches:
+        return
+    has_env_d = (
+        ("environment.d" in txt_low and bool(_ENV_D_PATH_RE.search(txt)))
+        or "environment.d" in path.as_posix().lower()
+    )
+    susp_vars = {var for var, val in env_matches if _SUSP_USER_TMP_PATH_RE.search(val)}
+    high_risk_susp = susp_vars & {"LD_PRELOAD", "LD_AUDIT", "BASH_ENV", "PYTHONSTARTUP"}
+    if (
+        (has_env_d and susp_vars)
+        or len(high_risk_susp) >= 2
+        or ("LD_PRELOAD" in high_risk_susp and lang in ("config", "systemd_unit", "text"))
+    ):
+        rec("PERSIST_SINK", "env_dropin_hijack")
+
+
 def _extract_persist_crypto_mem_net(
     txt: str,
     txt_low: str,
@@ -873,21 +908,7 @@ def _extract_persist_crypto_mem_net(
         if _APT_CONF_WRITE_RE.search(txt) or _SUSP_USER_TMP_PATH_RE.search(txt):
             rec("PERSIST_SINK", "apt_invoke_hook")
 
-    if any(k in txt_low for k in ("ld_preload", "ld_audit", "bash_env", "pythonstartup", "pythonpath", "environment.d")):
-        env_matches = _ENV_HIJACK_ASSIGN_RE.findall(txt)
-        if env_matches:
-            has_env_d = (
-                ("environment.d" in txt_low and bool(_ENV_D_PATH_RE.search(txt)))
-                or "environment.d" in path.as_posix().lower()
-            )
-            susp_vars = {var for var, val in env_matches if _SUSP_USER_TMP_PATH_RE.search(val)}
-            high_risk_susp = susp_vars & {"LD_PRELOAD", "LD_AUDIT", "BASH_ENV", "PYTHONSTARTUP"}
-            if (
-                (has_env_d and susp_vars)
-                or len(high_risk_susp) >= 2
-                or ("LD_PRELOAD" in high_risk_susp and lang in ("config", "systemd_unit", "text"))
-            ):
-                rec("PERSIST_SINK", "env_dropin_hijack")
+    _extract_env_dropin_hijack(txt, txt_low, path, lang, rec)
 
     if "/etc/cron." in txt_low and _CRON_D_INSTALL_RE.search(txt) and _PERSIST_SUSP_CONTEXT_RE.search(txt):
         rec("PERSIST_SINK", "cron_d_install")
@@ -1278,6 +1299,31 @@ def _extract_supply_chain_and_agent(
 # Compositional Semantic Taint Algebra (Zero-FP Signal Synthesis)
 # ---------------------------------------------------------------------------
 
+def _should_suppress_doc_prose(
+    meta: dict[str, object], lang: str, path: Path | None
+) -> bool:
+    """Return True when verified manual/defensive-prose docs may suppress script ACG rules."""
+    is_doc_prose_ext = _prose_extension(path, lang)
+    has_exec_syntax = bool(meta.get("has_exec_code_syntax"))
+    manual_doc_ok = bool(meta.get("is_std_manual_doc")) and bool(meta.get("manual_doc_clean_syntax"))
+    prose_doc_ok = (
+        is_doc_prose_ext
+        and not has_exec_syntax
+        and (
+            (bool(meta.get("has_doc_headings")) and bool(meta.get("has_doc_defensive_framing")))
+            or (bool(meta.get("has_doc_defensive_framing")) and bool(meta.get("has_doc_inline_backticks")))
+        )
+    )
+    return (
+        not meta.get("has_shebang")
+        and not meta.get("has_zw")
+        and not meta.get("ai_agent_hijack")
+        and not meta.get("has_html_smuggle")
+        and not meta.get("has_decoded_stage1_layer")
+        and (manual_doc_ok or (not meta.get("has_weaponized_doc_pipe") and prose_doc_ok))
+    )
+
+
 def _synthesize_signals(
     caps: dict[str, list[str]],
     meta: dict[str, object],
@@ -1315,30 +1361,7 @@ def _synthesize_signals(
     # backticks, and WITHOUT executable shebang, zero-width smuggling, HTML-comment
     # commands, prompt-injection override, decoded obfuscated layers, or concrete URLs)
     # may suppress selected raw script rules. Keep agent-specific reviews independent.
-    is_doc_prose_ext = _prose_extension(path, lang)
-    has_exec_syntax = bool(meta.get("has_exec_code_syntax"))
-    # Refuse suppression on prose extensions (.txt, .md, .rst, "") with executable code syntax;
-    # structurally verified man/texinfo/changelog manuals only reject real script/unit declarations.
-    manual_doc_ok = bool(meta.get("is_std_manual_doc")) and bool(meta.get("manual_doc_clean_syntax"))
-    prose_doc_ok = (
-        is_doc_prose_ext
-        and not has_exec_syntax
-        and (
-            (bool(meta.get("has_doc_headings")) and bool(meta.get("has_doc_defensive_framing")))
-            or (bool(meta.get("has_doc_defensive_framing")) and bool(meta.get("has_doc_inline_backticks")))
-        )
-    )
-    suppress_script_rules_for_doc_prose = (
-        not meta.get("has_shebang")
-        and not meta.get("has_zw")
-        and not meta.get("ai_agent_hijack")
-        and not meta.get("has_html_smuggle")
-        and not meta.get("has_decoded_stage1_layer")
-        and (
-            manual_doc_ok
-            or (not meta.get("has_weaponized_doc_pipe") and prose_doc_ok)
-        )
-    )
+    suppress_script_rules_for_doc_prose = _should_suppress_doc_prose(meta, lang, path)
 
     # 1. Credential Exfiltration (CRED_SOURCE ∧ EGRESS_SINK)
     if has_cred and has_egress and not suppress_script_rules_for_doc_prose:

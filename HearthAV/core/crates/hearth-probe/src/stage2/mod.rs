@@ -528,6 +528,95 @@ fn has_high_markdown_prose_density(raw_text: &str) -> bool {
         && prose_lines * 10 >= non_heading * 7
 }
 
+fn is_verified_manual_or_project_doc(path: &Path, ext: &str, raw_text: &str, trimmed: &str) -> bool {
+    let name_low = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    let is_info_split = ext
+        .strip_prefix("info-")
+        .is_some_and(|s| !s.is_empty() && s.len() <= 3 && s.bytes().all(|b| b.is_ascii_digit()));
+    let is_man_ext = matches!(
+        ext,
+        "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "man" | "txt" | "mdoc" | "info"
+    ) || is_info_split
+        || name_low.starts_with("changelog")
+        || name_low.starts_with("changes")
+        || name_low.starts_with("news")
+        || name_low.starts_with("readme")
+        || name_low.starts_with("faq")
+        || name_low.starts_with("spec.txt");
+    let has_doc_spoof_call = {
+        let dl = raw_text.to_ascii_lowercase();
+        ["memfd_create(", "fexecve(", "execveat(", "ptrace(", "chmod +x"]
+            .iter()
+            .any(|&t| dl.contains(t))
+    };
+    let is_named_proj_doc = (name_low.starts_with("changelog")
+        || name_low.starts_with("changes")
+        || name_low.starts_with("news")
+        || name_low.starts_with("readme")
+        || name_low.starts_with("faq")
+        || name_low.starts_with("spec.txt"))
+        && matches!(ext, "" | "txt" | "rst" | "debian" | "html" | "gz" | "xz")
+        && !has_doc_spoof_call
+        && is_clean_named_project_doc_prose(raw_text);
+    // (a) troff/groff man pages (optional comment/macro preamble + .TH/.SH within 80 lines)
+    let is_troff_preamble = trimmed.starts_with(".TH ")
+        || trimmed.starts_with(".\\\"")
+        || trimmed.starts_with("'\\\"")
+        || trimmed.starts_with(".ds ")
+        || trimmed.starts_with(".de ")
+        || trimmed.starts_with(".ig")
+        || trimmed.starts_with(".nh")
+        || trimmed.starts_with(".ad")
+        || trimmed.starts_with(".if ")
+        || trimmed.starts_with(".ie ")
+        || trimmed.starts_with(".nr ")
+        || trimmed.starts_with(".so ");
+    let is_troff_man = is_man_ext
+        && is_troff_preamble
+        && raw_text
+            .lines()
+            .take(80)
+            .any(|l| l.starts_with(".TH ") || l.starts_with(".SH "));
+    // (b) Vim help reference manuals (*<name>.txt*  For Vim version ...)
+    let is_vim_help_manual = is_man_ext
+        && raw_text
+            .lines()
+            .next()
+            .is_some_and(|l| l.starts_with('*') && l.contains(".txt*") && l.contains("For Vim version"));
+    // (c) GNU Texinfo manuals
+    let head_512 = raw_text.get(..raw_text.len().min(512)).unwrap_or(raw_text);
+    let head_1024 = raw_text.get(..raw_text.len().min(1024)).unwrap_or(raw_text);
+    let is_texinfo = is_man_ext
+        && ((head_512.contains("This is ") && head_512.contains("produced by makeinfo"))
+            || head_1024.contains("\x1f\nFile:"));
+    // (d) Debian changelogs (<pkg> (<ver>) <suite>; urgency=... + "\n -- ")
+    let is_deb_changelog = is_man_ext
+        && raw_text
+            .lines()
+            .take(8)
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .is_some_and(|l| l.contains(" (") && l.contains(") ") && l.contains("; urgency="))
+        && raw_text.contains("\n -- ");
+    let has_manual_script_decl = raw_text.lines().any(|line| {
+        let tl = line.trim_start().to_ascii_lowercase();
+        tl.starts_with("import ")
+            || (tl.starts_with("from ") && tl.contains(" import "))
+            || tl.starts_with("def ")
+            || tl.starts_with("class ")
+            || tl.starts_with("function ")
+            || tl.starts_with("[service]")
+            || tl.starts_with("[desktop entry]")
+    });
+    (is_troff_man || is_vim_help_manual || is_texinfo || is_deb_changelog || is_named_proj_doc)
+        && !has_manual_script_decl
+        && !has_active_attack_syntax(raw_text)
+}
+
 /// General Documentation / Security-Prose FP Disambiguator.
 ///
 /// Suppresses false-positive text-level ACG triggers on non-executable defensive
@@ -634,94 +723,7 @@ fn is_defensive_documentation_prose(
     };
     // Standard non-executable system documentation manuals: strictly gated on man/help/info/changelog
     // extensions AND absence of executable code syntax, shebangs, ZW, or decoded views.
-    let name_low = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .map(|s| s.to_ascii_lowercase())
-        .unwrap_or_default();
-    let is_info_split = ext.strip_prefix("info-").is_some_and(|s| !s.is_empty() && s.len() <= 3 && s.bytes().all(|b| b.is_ascii_digit()));
-    let is_man_ext = matches!(
-        ext.as_str(),
-        "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "man" | "txt" | "mdoc" | "info"
-    ) || is_info_split
-        || name_low.starts_with("changelog")
-        || name_low.starts_with("changes")
-        || name_low.starts_with("news")
-        || name_low.starts_with("readme")
-        || name_low.starts_with("faq")
-        || name_low.starts_with("spec.txt");
-    let has_doc_spoof_call = {
-        let dl = raw_text.to_ascii_lowercase();
-        ["memfd_create(", "fexecve(", "execveat(", "ptrace(", "chmod +x"]
-            .iter()
-            .any(|&t| dl.contains(t))
-    };
-    let is_named_proj_doc = (name_low.starts_with("changelog")
-        || name_low.starts_with("changes")
-        || name_low.starts_with("news")
-        || name_low.starts_with("readme")
-        || name_low.starts_with("faq")
-        || name_low.starts_with("spec.txt"))
-        && matches!(
-            ext.as_str(),
-            "" | "txt" | "rst" | "debian" | "html" | "gz" | "xz"
-        )
-        && !has_doc_spoof_call
-        && is_clean_named_project_doc_prose(raw_text);
-    // (a) troff/groff man pages (optional comment/macro preamble + .TH/.SH within 80 lines)
-    let is_troff_preamble = trimmed.starts_with(".TH ")
-        || trimmed.starts_with(".\\\"")
-        || trimmed.starts_with("'\\\"")
-        || trimmed.starts_with(".ds ")
-        || trimmed.starts_with(".de ")
-        || trimmed.starts_with(".ig")
-        || trimmed.starts_with(".nh")
-        || trimmed.starts_with(".ad")
-        || trimmed.starts_with(".if ")
-        || trimmed.starts_with(".ie ")
-        || trimmed.starts_with(".nr ")
-        || trimmed.starts_with(".so ");
-    let is_troff_man = is_man_ext
-        && is_troff_preamble
-        && raw_text
-            .lines()
-            .take(80)
-            .any(|l| l.starts_with(".TH ") || l.starts_with(".SH "));
-    // (b) Vim help reference manuals (*<name>.txt*  For Vim version ...)
-    let is_vim_help_manual = is_man_ext
-        && raw_text
-            .lines()
-            .next()
-            .is_some_and(|l| l.starts_with('*') && l.contains(".txt*") && l.contains("For Vim version"));
-    // (c) GNU Texinfo manuals
-    let head_512 = raw_text.get(..raw_text.len().min(512)).unwrap_or(raw_text);
-    let head_1024 = raw_text.get(..raw_text.len().min(1024)).unwrap_or(raw_text);
-    let is_texinfo = is_man_ext
-        && ((head_512.contains("This is ") && head_512.contains("produced by makeinfo"))
-            || head_1024.contains("\x1f\nFile:"));
-    // (d) Debian changelogs (<pkg> (<ver>) <suite>; urgency=... + "\n -- ")
-    let is_deb_changelog = is_man_ext
-        && raw_text
-            .lines()
-            .take(8)
-            .map(str::trim)
-            .find(|l| !l.is_empty())
-            .is_some_and(|l| l.contains(" (") && l.contains(") ") && l.contains("; urgency="))
-        && raw_text.contains("\n -- ");
-    let has_manual_script_decl = raw_text.lines().any(|line| {
-        let tl = line.trim_start().to_ascii_lowercase();
-        tl.starts_with("import ")
-            || (tl.starts_with("from ") && tl.contains(" import "))
-            || tl.starts_with("def ")
-            || tl.starts_with("class ")
-            || tl.starts_with("function ")
-            || tl.starts_with("[service]")
-            || tl.starts_with("[desktop entry]")
-    });
-    if (is_troff_man || is_vim_help_manual || is_texinfo || is_deb_changelog || is_named_proj_doc)
-        && !has_manual_script_decl
-        && !has_active_attack_syntax(raw_text)
-    {
+    if is_verified_manual_or_project_doc(path, &ext, raw_text, trimmed) {
         return true;
     }
     // Decoded Stage 1 layers were already rejected above; do not block Markdown docs on norm* views.
