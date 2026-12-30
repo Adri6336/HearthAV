@@ -223,6 +223,19 @@ Whenever you add or split a Python runtime module, register it once in its ownin
 
 ## 5. Standard Verification & Pre-Commit Checklist
 
+### Optional HearthProof H1 research gate
+
+Use a reviewed checkout on Linux x86-64 with the pinned Lean 4.37.0 release, `prlimit` and `bubblewrap`. Keep the candidate outside the trusted tool tree. Run as a regular user. The [study guide](research/hearthproof_v1/README.md) covers installation, input constraints, controls and [ADR-0006](HearthAV/docs/adr/0006-hearthproof-verification-boundary.md).
+
+```sh
+python3 -IB HearthAV/tests/qa/test_hearthproof.py
+python3 -IB HearthAV/tools/hearthproof.py check --full --lean4lean --json
+```
+
+Use `--proof-root <candidate-directory>` to check another solution. Exit 0 accepts the named obligations, 1 rejects a concrete violation and 2 leaves verification inconclusive. Treat any nonzero exit as a stop. Preserve both sandboxes and every named kernel. Keep builds out of `HearthAV/proofs/`. The verifier always creates a clean workspace. This research gate runs separately from the default build and from HearthAudit.
+
+### Main branch checks
+
 Run these checks before committing to `main`:
 
 ```sh

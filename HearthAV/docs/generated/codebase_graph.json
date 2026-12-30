@@ -5270,7 +5270,7 @@
       "pub_fn_total": 2242
     },
     "python_modules": 175,
-    "python_tests": 172,
+    "python_tests": 173,
     "rust_docstrings": {
       "pub_doc": 1311,
       "pub_total": 2330,
@@ -27302,6 +27302,17 @@
       ],
       "role": "test"
     },
+    "tests/qa/test_hearthproof.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "loader",
+          "line": 15,
+          "target": "tools/hearthproof.py"
+        }
+      ],
+      "role": "test"
+    },
     "tests/scanning/__init__.py": {
       "owner": null,
       "references": [],
@@ -30393,6 +30404,11 @@
       ],
       "role": "build"
     },
+    "tools/hearthproof.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "build"
+    },
     "tools/hearthscale.py": {
       "owner": "build_release_qa",
       "references": [
@@ -33083,7 +33099,7 @@
       "id": "build_release_qa",
       "name": "Packaging, Release Signing, Installers & VM QA",
       "privilege": "build-release",
-      "purpose": "Hermetic verification harness, unprivileged Debian/portable/single-file builders, Ed25519/OpenSSL release signing, and VM/QA automation.",
+      "purpose": "Hermetic verification harness, unprivileged Debian/portable/single-file builders, Ed25519/OpenSSL release signing, VM/QA automation and the opt-in HearthProof gate (tools/hearthproof.py).",
       "py_modules": [
         "build-core",
         "build-offline",
@@ -33100,6 +33116,7 @@
       "subdirs": [
         "contracts",
         "packaging/installer",
+        "proofs",
         "tests/qa",
         "tests/vm",
         "tools"

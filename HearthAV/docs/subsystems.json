@@ -441,6 +441,27 @@
   },
   "research_programs": [
     {
+      "dir": "research/hearthproof_v1",
+      "name": "HearthProof v1 · C0 and H1",
+      "notes": "Research branch only. Frozen proof, policy and audit cases, H5a replication and an opt-in build-time gate for two abstract Lean obligations. No endpoint proof or audit credit.",
+      "report": "research/hearthproof_v1/README.md",
+      "status": "candidate",
+      "target_subsystems": [
+        "build_release_qa"
+      ]
+    },
+    {
+      "dir": "research/unified_threat_detection_v1",
+      "name": "Unified Threat Detection v1 · C0",
+      "notes": "Read-only eight-plane transfer baseline and independent reserve commitments on 68b4324a. A3-DIV-001 reproduced. H8–H14 remain proposed.",
+      "report": "research/unified_threat_detection_v1/README.md",
+      "status": "candidate",
+      "target_subsystems": [
+        "monitoring_response",
+        "unified_core_bpf"
+      ]
+    },
+    {
       "dir": "research/refinement_audit_v1",
       "name": "HearthAV Refinement Audit v1 — Static FP/Parity/Latency, Deep v1 & Immune ML v2 Calibration (ADR-0005)",
       "notes": "Evidence-driven TESSERACT refinement audit (H1-H17, zero ClamAV, zero hardcoded distro package allowlists, frozen code 39088abb) grounded in HearthAV-Research-Data (121b5a3: scan-data v1 & ambient-data v1). Real-ISO KVM train+val R4: Py strict benign FP -76.22% (0.0742%, CP95 [73.93%, 78.41%]), Rs -70.59% (0.0890%, CP95 [68.11%, 72.98%]), Parrot RT 132/133 Py / 164/165 Rs, Kali OOD RT 429->457 Py (106.53%) / 405->401 Rs (99.01%), Deep benign unowned MVM 2/474 (0.42%). Frozen one-shot held-out test (N_strict=67,606, 4/4 RT retained): Py 0.0577% (68.91% cleared, CP95 [59.77%, 77.07%], PPV@1e-3=60.96%, PPV@1e-4=13.50%), Rs 0.0991% (37.50% cleared, CP95 [28.20%, 47.53%], McNemar p=1.065e-3 exposing APT RFC-822/coreutils.gz parity lag), 0/1,232 clean-slice FPs, Deep benign unowned MVM 0/437 (0.00%, 7.04 vs 75.52 risk separation), Ambient ML v2 0/47,424 M1+/M2+ alerts (CP95 [0.00000%, 0.00778%], LODO all zero, 71.17% calm-skip, P12 max_state_norm 0.9948->0.7562, synthetic wakes true/true). Independent Law 4/5 Red-Team: UNCONDITIONAL ACCEPT (F1-F14 closed, 34/34 probes, 100% Py-Rs parity). Three-tier overfixing verdict: low-to-moderate strictly localized overfixing (vendor firmware ABI matchers & stacked text-suppression complexity); zero package-allowlist overfitting.",
@@ -1637,7 +1658,7 @@
       "id": "build_release_qa",
       "name": "Packaging, Release Signing, Installers & VM QA",
       "privilege": "build-release",
-      "purpose": "Hermetic verification harness, unprivileged Debian/portable/single-file builders, Ed25519/OpenSSL release signing, and VM/QA automation.",
+      "purpose": "Hermetic verification harness, unprivileged Debian/portable/single-file builders, Ed25519/OpenSSL release signing, VM/QA automation and the opt-in HearthProof gate (tools/hearthproof.py).",
       "py_modules": [
         "build-core",
         "build-offline",
@@ -1654,6 +1675,7 @@
       "subdirs": [
         "contracts",
         "packaging/installer",
+        "proofs",
         "tests/qa",
         "tests/vm",
         "tools"

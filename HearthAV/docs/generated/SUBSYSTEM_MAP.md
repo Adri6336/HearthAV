@@ -157,8 +157,8 @@ flowchart LR
 ## 4. Packaging, Release Signing, Installers & VM QA (`build_release_qa`)
 
 - **Privilege Tier:** `build-release`
-- **Purpose:** Hermetic verification harness, unprivileged Debian/portable/single-file builders, Ed25519/OpenSSL release signing, and VM/QA automation.
-- **Subdirectories:** [`HearthAV/contracts`](../../contracts), [`HearthAV/packaging/installer`](../../packaging/installer), [`HearthAV/tests/qa`](../../tests/qa), [`HearthAV/tests/vm`](../../tests/vm), [`HearthAV/tools`](../../tools)
+- **Purpose:** Hermetic verification harness, unprivileged Debian/portable/single-file builders, Ed25519/OpenSSL release signing, VM/QA automation and the opt-in HearthProof gate (tools/hearthproof.py).
+- **Subdirectories:** [`HearthAV/contracts`](../../contracts), [`HearthAV/packaging/installer`](../../packaging/installer), [`HearthAV/proofs`](../../proofs), [`HearthAV/tests/qa`](../../tests/qa), [`HearthAV/tests/vm`](../../tests/vm), [`HearthAV/tools`](../../tools)
 
 ### Python Modules
 

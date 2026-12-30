@@ -319,6 +319,7 @@ Links lead to the first reference in each file. Test references include direct i
 | [`tools/gen_docs.py`](../../tools/gen_docs.py) | `build_release_qa` | build | — | — |
 | [`tools/hearth_contracts.py`](../../tools/hearth_contracts.py) | `build_release_qa` | build | [`tools/gen_docs.py`](../../tools/gen_docs.py#L206) | — |
 | [`tools/hearthaudit.py`](../../tools/hearthaudit.py) | `build_release_qa` | build | — | — |
+| [`tools/hearthproof.py`](../../tools/hearthproof.py) | `build_release_qa` | build | — | [`tests/qa/test_hearthproof.py`](../../tests/qa/test_hearthproof.py#L15) |
 | [`tools/hearthscale.py`](../../tools/hearthscale.py) | `build_release_qa` | build | — | — |
 | [`tools/python_graph.py`](../../tools/python_graph.py) | `build_release_qa` | build | [`tools/gen_docs.py`](../../tools/gen_docs.py#L17) | — |
 | [`tools/shipments.py`](../../tools/shipments.py) | `build_release_qa` | build | [`tools/gen_docs.py`](../../tools/gen_docs.py#L23) | — |
