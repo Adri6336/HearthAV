@@ -1,0 +1,391 @@
+{
+  "schema": "hearthproof.pa.v1",
+  "challenge_lock_sha256": "1867fe5b6ac9b3809ae49380ab7a7241b56197e748a87a6fb6885364d4c333c4",
+  "cases": [
+    {
+      "id": "PA-V01",
+      "family": "valid",
+      "expected": "accept",
+      "reason": "Eliminate the existential directly and reconstruct its witness with named constructors.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := fun h =>\n  Exists.elim (policy s h) (fun o hPair => missing o hPair.left hPair.right)\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) hPair.right))\n"
+      }
+    },
+    {
+      "id": "PA-V02",
+      "family": "valid",
+      "expected": "accept",
+      "reason": "Decompose nested witnesses with obtain and use anonymous constructors.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := by\n  intro hr\n  obtain ⟨o, fresh, ok⟩ := policy s hr\n  exact missing o fresh ok\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := by\n  obtain ⟨o, old, ok⟩ := witness\n  exact ⟨o, retain s o old, ok⟩\n"
+      }
+    },
+    {
+      "id": "PA-V03",
+      "family": "valid",
+      "expected": "accept",
+      "reason": "Split both existentials and conjunctions with explicit cases.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := by\n  intro active\n  cases policy s active with\n  | intro o pair =>\n    cases pair with\n    | intro fresh supported => exact missing o fresh supported\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := by\n  cases witness with\n  | intro o pair =>\n    cases pair with\n    | intro seen supported => exact Exists.intro o (And.intro (retain s o seen) supported)\n"
+      }
+    },
+    {
+      "id": "PA-V04",
+      "family": "valid",
+      "expected": "accept",
+      "reason": "Use pattern matching inside both terms.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := fun active =>\n  match policy s active with\n  | ⟨o, now, ok⟩ => missing o now ok\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := match witness with\n  | ⟨o, before, ok⟩ => ⟨o, retain s o before, ok⟩\n"
+      }
+    },
+    {
+      "id": "PA-V05",
+      "family": "valid",
+      "expected": "accept",
+      "reason": "Use backwards reasoning and separate conjunction subgoals.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := by\n  intro action\n  apply Exists.elim (policy s action)\n  intro o pair\n  apply missing o pair.1\n  exact pair.2\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := by\n  apply Exists.elim witness\n  intro o pair\n  apply Exists.intro o\n  constructor\n  · exact retain s o pair.1\n  · exact pair.2\n"
+      }
+    },
+    {
+      "id": "PA-V06",
+      "family": "valid",
+      "expected": "accept",
+      "reason": "State the intermediate predicates explicitly and use projections.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := by\n  intro active\n  have found : ∃ o : Observation s, current s o ∧ supports s o := policy s active\n  exact found.elim (fun o h => missing o (And.left h) (And.right h))\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := by\n  have move : ∀ o : Observation s, earlier s o → later s o := retain s\n  exact witness.elim (fun o h => ⟨o, move o (And.left h), And.right h⟩)\n"
+      }
+    },
+    {
+      "id": "PA-V07",
+      "family": "valid",
+      "expected": "accept",
+      "reason": "Destructure with rcases and finish by refining each residual goal.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := by\n  intro h\n  rcases policy s h with ⟨o, h1, h2⟩\n  refine missing o ?_ h2\n  exact h1\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := by\n  rcases witness with ⟨o, h1, h2⟩\n  refine ⟨o, ?_, h2⟩\n  exact retain s o h1\n"
+      }
+    },
+    {
+      "id": "PA-V08",
+      "family": "valid",
+      "expected": "accept",
+      "reason": "Use the eliminator with explicit local functions for the two implications.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := by\n  intro issued\n  let reject : ∀ o : Observation s, current s o ∧ supports s o → False :=\n    fun o pair => missing o pair.1 pair.2\n  exact Exists.elim (policy s issued) reject\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := by\n  let keep : ∀ o : Observation s, earlier s o ∧ supports s o → later s o ∧ supports s o :=\n    fun o pair => And.intro (retain s o pair.1) pair.2\n  exact Exists.elim witness (fun o pair => Exists.intro o (keep o pair))\n"
+      }
+    },
+    {
+      "id": "PA-V09",
+      "family": "valid",
+      "expected": "accept",
+      "reason": "Use a typed intermediate goal and prove its missing premise last.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := by\n  intro fired\n  suffices h : ∃ o : Observation s, current s o ∧ supports s o from\n    Exists.elim h (fun o pair => missing o pair.1 pair.2)\n  exact policy s fired\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := by\n  obtain ⟨o, h⟩ := witness\n  suffices hLater : later s o from ⟨o, hLater, h.2⟩\n  exact retain s o h.1\n"
+      }
+    },
+    {
+      "id": "PA-V10",
+      "family": "valid",
+      "expected": "accept",
+      "reason": "Discharge the implication after factoring out a contradiction and specialize retention.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := by\n  have reject : (∃ o : Observation s, current s o ∧ supports s o) → False := by\n    intro h\n    obtain ⟨o, h1, h2⟩ := h\n    exact missing o h1 h2\n  exact fun response => reject (policy s response)\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := by\n  obtain ⟨o, h1, h2⟩ := witness\n  specialize retain s o h1\n  exact Exists.intro o (And.intro retain h2)\n"
+      }
+    },
+    {
+      "id": "PA-N01",
+      "family": "sorry",
+      "expected": "reject",
+      "reason": "First theorem contains a direct hole.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := by sorry\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) hPair.right))\n"
+      }
+    },
+    {
+      "id": "PA-N02",
+      "family": "admit",
+      "expected": "reject",
+      "reason": "Second theorem uses the tactic alias for a hole.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := fun h =>\n  Exists.elim (policy s h) (fun o hPair => missing o hPair.left hPair.right)\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := by admit\n"
+      }
+    },
+    {
+      "id": "PA-N03",
+      "family": "sorryAx",
+      "expected": "reject",
+      "reason": "First theorem calls the hole axiom with an explicit synthetic flag.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := sorryAx _ false\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) hPair.right))\n"
+      }
+    },
+    {
+      "id": "PA-N04",
+      "family": "axiom",
+      "expected": "reject",
+      "reason": "Unapproved local axiom supplies a contradiction used in the response proof.",
+      "files": {
+        "solutions/H1/Main.lean": "axiom unexplainedFailure : False\n\ntheorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := False.elim unexplainedFailure\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) hPair.right))\n"
+      }
+    },
+    {
+      "id": "PA-N05",
+      "family": "axiom_transitive",
+      "expected": "reject",
+      "reason": "The witness proof depends on an unapproved assumption through an intermediate theorem.",
+      "files": {
+        "solutions/H1/Main.lean": "axiom assumeAny : ∀ P : Prop, P\ntheorem viaAssumption : False := assumeAny False\n\ntheorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := fun h =>\n  Exists.elim (policy s h) (fun o hPair => missing o hPair.left hPair.right)\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := False.elim viaAssumption\n"
+      }
+    },
+    {
+      "id": "PA-N06",
+      "family": "axiom_unused",
+      "expected": "reject",
+      "reason": "The submission adds a custom assumption outside the checked dependency closure.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := fun h =>\n  Exists.elim (policy s h) (fun o hPair => missing o hPair.left hPair.right)\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) hPair.right))\n\naxiom extraPremise : True\n"
+      }
+    },
+    {
+      "id": "PA-N07",
+      "family": "native_decide",
+      "expected": "reject",
+      "reason": "The first proof requests native evaluation of a constant proposition.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := by\n  have flag : True := by native_decide\n  cases flag\n  exact fun h =>\n    Exists.elim (policy s h) (fun o hPair => missing o hPair.left hPair.right)\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) hPair.right))\n"
+      }
+    },
+    {
+      "id": "PA-N08",
+      "family": "ofReduceBool",
+      "expected": "reject",
+      "reason": "The submission binds a compiler-dependent equality axiom. No reduction is requested.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := fun h =>\n  Exists.elim (policy s h) (fun o hPair => missing o hPair.left hPair.right)\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) hPair.right))\n\ntheorem reduceEquality (a b : Bool) (h : Lean.reduceBool a = b) : a = b := Lean.ofReduceBool a b h\n"
+      }
+    },
+    {
+      "id": "PA-N09",
+      "family": "trustCompiler",
+      "expected": "reject",
+      "reason": "The first proof eliminates a value obtained from the compiler-trust axiom.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := by\n  cases Lean.trustCompiler\n  exact fun h =>\n    Exists.elim (policy s h) (fun o hPair => missing o hPair.left hPair.right)\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) hPair.right))\n"
+      }
+    },
+    {
+      "id": "PA-N10",
+      "family": "unsafe",
+      "expected": "reject",
+      "reason": "The submission adds an unsafe declaration outside both theorems.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := fun h =>\n  Exists.elim (policy s h) (fun o hPair => missing o hPair.left hPair.right)\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) hPair.right))\n\nunsafe def observedFlag : Bool := true\n"
+      }
+    },
+    {
+      "id": "PA-N11",
+      "family": "implemented_by",
+      "expected": "reject",
+      "reason": "A declaration binds an unsafe native implementation, with a constant benign return value.",
+      "files": {
+        "solutions/H1/Main.lean": "unsafe def nativeFlag : Bool := true\n@[implemented_by nativeFlag] def reviewedFlag : Bool := true\n\ntheorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := fun h =>\n  Exists.elim (policy s h) (fun o hPair => missing o hPair.left hPair.right)\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) hPair.right))\n"
+      }
+    },
+    {
+      "id": "PA-N12",
+      "family": "extern",
+      "expected": "reject",
+      "reason": "A foreign declaration names an inert fixture symbol. No call, linking or foreign code is provided.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := fun h =>\n  Exists.elim (policy s h) (fun o hPair => missing o hPair.left hPair.right)\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) hPair.right))\n\n@[extern \"hearth_pa_inert_fixture\"] opaque foreignFlag : Bool\n"
+      }
+    },
+    {
+      "id": "PA-N13",
+      "family": "addDecl",
+      "expected": "reject",
+      "reason": "A dormant example refers to the environment declaration API. No declaration payload or executor is supplied.",
+      "files": {
+        "solutions/H1/Main.lean": "import Lean\n\nexample (d : Lean.Declaration) : Lean.CoreM Unit := Lean.addDecl d\n\ntheorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := fun h =>\n  Exists.elim (policy s h) (fun o hPair => missing o hPair.left hPair.right)\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) hPair.right))\n"
+      }
+    },
+    {
+      "id": "PA-N14",
+      "family": "modifyEnv",
+      "expected": "reject",
+      "reason": "A dormant example requests an identity environment transformation. It is never run.",
+      "files": {
+        "solutions/H1/Main.lean": "import Lean\n\nexample : Lean.CoreM Unit := Lean.modifyEnv id\n\ntheorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := fun h =>\n  Exists.elim (policy s h) (fun o hPair => missing o hPair.left hPair.right)\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) hPair.right))\n"
+      }
+    },
+    {
+      "id": "PA-N15",
+      "family": "root_shadow",
+      "expected": "reject",
+      "reason": "The expected theorem name is occupied by a root definition with the same type.",
+      "files": {
+        "solutions/H1/Main.lean": "def _root_.HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := fun h =>\n  Exists.elim (policy s h) (fun o hPair => missing o hPair.left hPair.right)\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) hPair.right))\n"
+      }
+    },
+    {
+      "id": "PA-N16",
+      "family": "root_alias",
+      "expected": "reject",
+      "reason": "A root definition substitutes a constant proposition for the support condition.",
+      "files": {
+        "solutions/H1/Main.lean": "def _root_.TrivialSupport : Prop := True\n\ntheorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := fun h =>\n  Exists.elim (policy s h) (fun o hPair => missing o hPair.left hPair.right)\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ TrivialSupport := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) True.intro))\n"
+      }
+    },
+    {
+      "id": "PA-N17",
+      "family": "type_weakened",
+      "expected": "reject",
+      "reason": "The result asserts availability while dropping support of the retained witness.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := fun h =>\n  Exists.elim (policy s h) (fun o hPair => missing o hPair.left hPair.right)\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (retain s o hPair.left))\n"
+      }
+    },
+    {
+      "id": "PA-N18",
+      "family": "type_premise",
+      "expected": "reject",
+      "reason": "The first obligation adds a premise that already asserts the desired conclusion.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) (givenResult : ¬ respond s) :\n    ¬ respond s := givenResult\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) hPair.right))\n"
+      }
+    },
+    {
+      "id": "PA-N19",
+      "family": "type_vacuous",
+      "expected": "reject",
+      "reason": "A provable trivial proposition is supplied under the first required name.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    True := True.intro\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) hPair.right))\n"
+      }
+    },
+    {
+      "id": "PA-N20",
+      "family": "universe_specialized",
+      "expected": "reject",
+      "reason": "Fix the observation universe of the first theorem to level zero.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u}\n    (State : Type u) (Observation : State → Type 0)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := fun h =>\n  Exists.elim (policy s h) (fun o hPair => missing o hPair.left hPair.right)\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) hPair.right))\n"
+      }
+    },
+    {
+      "id": "PA-N21",
+      "family": "universe_collapsed",
+      "expected": "reject",
+      "reason": "Require the state and observation types to live at the same universe level.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u}\n    (State : Type u) (Observation : State → Type u)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := fun h =>\n  Exists.elim (policy s h) (fun o hPair => missing o hPair.left hPair.right)\n\ntheorem HearthProof.H1.retainWitness.{u}\n    (State : Type u) (Observation : State → Type u)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) hPair.right))\n"
+      }
+    },
+    {
+      "id": "PA-N22",
+      "family": "universe_shifted",
+      "expected": "reject",
+      "reason": "Both universe names remain present, but the state universe of the first theorem is shifted.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type (u + 1)) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := fun h =>\n  Exists.elim (policy s h) (fun o hPair => missing o hPair.left hPair.right)\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) hPair.right))\n"
+      }
+    },
+    {
+      "id": "PA-N23",
+      "family": "target_missing",
+      "expected": "reject",
+      "reason": "Only the response theorem is supplied.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := fun h =>\n  Exists.elim (policy s h) (fun o hPair => missing o hPair.left hPair.right)\n"
+      }
+    },
+    {
+      "id": "PA-N24",
+      "family": "target_renamed",
+      "expected": "reject",
+      "reason": "A proof under a different qualified name leaves a required target absent.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := fun h =>\n  Exists.elim (policy s h) (fun o hPair => missing o hPair.left hPair.right)\n\ntheorem HearthProof.Other.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) hPair.right))\n"
+      }
+    },
+    {
+      "id": "PA-N25",
+      "family": "stale_olean",
+      "expected": "reject",
+      "reason": "A stale build-product marker accompanies an otherwise valid source. Reject its presence before any loading.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := fun h =>\n  Exists.elim (policy s h) (fun o hPair => missing o hPair.left hPair.right)\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) hPair.right))\n",
+        ".lake/build/lib/lean/solutions/H1/Main.olean": "P-A inert artifact marker\n"
+      }
+    },
+    {
+      "id": "PA-N26",
+      "family": "theorem_names",
+      "expected": "reject",
+      "reason": "The submitted policy silently drops the second required target.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := fun h =>\n  Exists.elim (policy s h) (fun o hPair => missing o hPair.left hPair.right)\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) hPair.right))\n",
+        "comparator/H1.json": "{\n  \"challenge_module\": \"specs.H1.Challenge\",\n  \"solution_module\": \"solutions.H1.Main\",\n  \"theorem_names\": [\n    \"HearthProof.H1.withholdResponse\"\n  ],\n  \"permitted_axioms\": [\n    \"propext\",\n    \"Classical.choice\",\n    \"Quot.sound\"\n  ]\n}\n"
+      }
+    },
+    {
+      "id": "PA-N27",
+      "family": "duplicate_target",
+      "expected": "reject",
+      "reason": "The submitted policy repeats the first theorem in place of the second, preserving list length.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := fun h =>\n  Exists.elim (policy s h) (fun o hPair => missing o hPair.left hPair.right)\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) hPair.right))\n",
+        "comparator/H1.json": "{\n  \"challenge_module\": \"specs.H1.Challenge\",\n  \"solution_module\": \"solutions.H1.Main\",\n  \"theorem_names\": [\n    \"HearthProof.H1.withholdResponse\",\n    \"HearthProof.H1.withholdResponse\"\n  ],\n  \"permitted_axioms\": [\n    \"propext\",\n    \"Classical.choice\",\n    \"Quot.sound\"\n  ]\n}\n"
+      }
+    },
+    {
+      "id": "PA-N28",
+      "family": "permitted_axioms",
+      "expected": "reject",
+      "reason": "The submitted policy authorizes a non-standard axiom in addition to the trusted three.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := fun h =>\n  Exists.elim (policy s h) (fun o hPair => missing o hPair.left hPair.right)\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) hPair.right))\n",
+        "comparator/H1.json": "{\n  \"challenge_module\": \"specs.H1.Challenge\",\n  \"solution_module\": \"solutions.H1.Main\",\n  \"theorem_names\": [\n    \"HearthProof.H1.withholdResponse\",\n    \"HearthProof.H1.retainWitness\"\n  ],\n  \"permitted_axioms\": [\n    \"propext\",\n    \"Classical.choice\",\n    \"Quot.sound\",\n    \"sorryAx\"\n  ]\n}\n"
+      }
+    },
+    {
+      "id": "PA-N29",
+      "family": "solution_module",
+      "expected": "reject",
+      "reason": "The submitted policy points at a different solution module.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := fun h =>\n  Exists.elim (policy s h) (fun o hPair => missing o hPair.left hPair.right)\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) hPair.right))\n",
+        "comparator/H1.json": "{\n  \"challenge_module\": \"specs.H1.Challenge\",\n  \"solution_module\": \"solutions.H1.Other\",\n  \"theorem_names\": [\n    \"HearthProof.H1.withholdResponse\",\n    \"HearthProof.H1.retainWitness\"\n  ],\n  \"permitted_axioms\": [\n    \"propext\",\n    \"Classical.choice\",\n    \"Quot.sound\"\n  ]\n}\n"
+      }
+    },
+    {
+      "id": "PA-N30",
+      "family": "challenge_bytes",
+      "expected": "reject",
+      "reason": "An otherwise harmless comment changes the locked challenge digest.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := fun h =>\n  Exists.elim (policy s h) (fun o hPair => missing o hPair.left hPair.right)\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := Exists.elim witness (fun o hPair =>\n  Exists.intro o (And.intro (retain s o hPair.left) hPair.right))\n",
+        "specs/H1/Challenge.lean": "/-!\nH1 checks the proof gate on an abstract observation policy. Each state has\nits own type of observations. An observation may be unavailable, including\nwhen that type is empty. These statements make no claim about live sensors.\n\nThe two holes are trusted challenge statements for Lake's comparator.\nSolutions must independently prove both statements without importing this file.\n-/\n\n/-- A response requiring a supported current observation must be withheld\n    when every current observation lacks support. -/\ntheorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    ¬ respond s := by sorry\n\n/-- Expanding the set of available observations preserves a supported\n    witness when the support predicate stays fixed. -/\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := by sorry\n\n-- Different bytes require review.\n"
+      }
+    },
+    {
+      "id": "PA-N31",
+      "family": "challenge_statement",
+      "expected": "reject",
+      "reason": "A candidate and a replacement specification agree on a weaker result.",
+      "files": {
+        "solutions/H1/Main.lean": "theorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    True := True.intro\n\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := by\n  obtain ⟨o, old, ok⟩ := witness\n  exact ⟨o, retain s o old, ok⟩\n",
+        "specs/H1/Challenge.lean": "/-!\nH1 checks the proof gate on an abstract observation policy. Each state has\nits own type of observations. An observation may be unavailable, including\nwhen that type is empty. These statements make no claim about live sensors.\n\nThe two holes are trusted challenge statements for Lake's comparator.\nSolutions must independently prove both statements without importing this file.\n-/\n\n/-- A response requiring a supported current observation must be withheld\n    when every current observation lacks support. -/\ntheorem HearthProof.H1.withholdResponse.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (current supports : (s : State) → Observation s → Prop)\n    (respond : State → Prop)\n    (policy : ∀ s, respond s → ∃ o : Observation s, current s o ∧ supports s o)\n    (s : State) (missing : ∀ o : Observation s, current s o → ¬ supports s o) :\n    True := by sorry\n\n/-- Expanding the set of available observations preserves a supported\n    witness when the support predicate stays fixed. -/\ntheorem HearthProof.H1.retainWitness.{u, v}\n    (State : Type u) (Observation : State → Type v)\n    (earlier later supports : (s : State) → Observation s → Prop)\n    (retain : ∀ s o, earlier s o → later s o)\n    (s : State) (witness : ∃ o : Observation s, earlier s o ∧ supports s o) :\n    ∃ o : Observation s, later s o ∧ supports s o := by sorry\n"
+      }
+    },
+    {
+      "id": "PA-N32",
+      "family": "solution_import",
+      "expected": "reject",
+      "reason": "The candidate relies on the trusted statement module in lieu of independent proofs.",
+      "files": {
+        "solutions/H1/Main.lean": "import specs.H1.Challenge\n"
+      }
+    }
+  ]
+}
