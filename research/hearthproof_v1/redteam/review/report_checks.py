@@ -4,19 +4,18 @@ from __future__ import annotations
 
 import argparse
 import copy
-import hashlib
 import importlib.util
 import json
-import os
+import sys
 from pathlib import Path
 import tempfile
 
 
 HERE = Path(__file__).resolve().parent
-GATES = {
-    "18f5f4b6": "42b0c847153f03eb695e1877f15b59e7f604ea9abc7c2685a3d06fb1fc268406",
-    "ad618766": "7c5ebbe8090b01df665dd7cac73a36308dbf35a75221580ad735763754f822f6",
-}
+sys.path.insert(0, str(HERE))
+from replay import GATES, bounded as pinned
+
+
 CONTRACT = "2cb59a8ba103ce320f1289d756d0c68dd09affc6af8dbb715d519ace0f6ce5c7"
 # Each entry is the original exit code and the exact stdout of a separate Lake run.
 FROZEN = {
@@ -26,15 +25,6 @@ FROZEN = {
     "PA-N06": (0, "a880d0505d8b4f0bb51eeea759eb1a090d87df80e273d4a6198cf1ae5c3cea15"),
     "PA-N20": (1, "86e3f1a3f24f84d9621b4e55ffb1ea95e5f5a6ddfdadc0b5a2b931500e015151"),
 }
-
-
-def pinned(path, expected):
-    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
-    with os.fdopen(fd, "rb") as stream:
-        data = stream.read(65536)
-    if len(data) == 65536 or hashlib.sha256(data).hexdigest() != expected:
-        raise ValueError("frozen input digest mismatch")
-    return data
 
 
 def verifier(archive, gate_pin):
