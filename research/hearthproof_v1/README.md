@@ -45,6 +45,14 @@ python3 -IB HearthAV/tools/hearthproof.py check --full --lean4lean --json --proo
 
 ## Repeat the experiments
 
+Start with the [HearthProof notebook](LAB_NOTEBOOK.md) and the [Unified notebook](../unified_threat_detection_v1/LAB_NOTEBOOK.md). The commands below check the archived results in a normal Git checkout with the study history, Python 3.10+ and a C11 compiler. They require no Lean installation or VM. The optional desktop viewer needs PyGObject and GTK 3. It reads both programmes locally and refreshes when their tracked snapshots change.
+
+```sh
+python3 -IB research/hearthproof_v1/scripts/verify_evidence.py
+python3 -IB research/hearthproof_v1/scripts/study_tracker.py
+python3 -IB research/hearthproof_v1/gui/study_viewer.py
+```
+
 Use a new destination for each run. The scripts retain the checked-in results. The full suite takes longer than checking one proof. The KVM runner uses the pinned local image, hardware KVM and two fresh, loopback-only guests. It builds no image and sends only a small allowlist of kernel, export and driver files to the guest. The entire comparator runs on the host with its own sandbox. The guest repeats standalone kernel replay.
 
 ```sh

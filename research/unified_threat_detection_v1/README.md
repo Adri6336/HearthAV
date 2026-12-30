@@ -91,6 +91,13 @@ The [stress exercise](c0/stress.py) times JSON decoding, unwrapping and Python r
 
 ## Reproduce and audit
 
+The [C0 notebook](LAB_NOTEBOOK.md) records the public baseline. The independent [reserve commitments](fixtures/sealed/README.md) and [H12 mask schedule](challenge/contracts/h12-prefix-v1.json) remain separate from the measurements. Verify both programmes from their shared checkout and open the optional GTK 3 viewer with the following commands.
+
+```sh
+python3 -IB research/hearthproof_v1/scripts/verify_evidence.py
+python3 -IB research/hearthproof_v1/gui/study_viewer.py --program unified
+```
+
 From the repository root, verify the existing evidence, run the research tests and reproduce the serializer comparison.
 
 ```sh
