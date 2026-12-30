@@ -26199,32 +26199,32 @@
       "references": [
         {
           "kind": "module",
-          "line": 21,
+          "line": 22,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "module",
-          "line": 22,
+          "line": 23,
           "target": "src/audit_policy/guard.py"
         },
         {
           "kind": "module",
-          "line": 23,
+          "line": 24,
           "target": "src/monitoring/monitor.py"
         },
         {
           "kind": "module",
-          "line": 24,
+          "line": 25,
           "target": "src/desktop_ui/notify.py"
         },
         {
           "kind": "module",
-          "line": 25,
+          "line": 26,
           "target": "src/audit_policy/preferences.py"
         },
         {
           "kind": "module",
-          "line": 26,
+          "line": 27,
           "target": "src/scanning/scanner.py"
         }
       ],
