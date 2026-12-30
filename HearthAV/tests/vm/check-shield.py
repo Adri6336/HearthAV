@@ -188,8 +188,13 @@ def stage(base, guest):
     shutil.copy(ROOT/"system"/UNIT, path("/usr/lib/systemd/system/"+UNIT))
     shutil.copy("/usr/bin/busybox", path("/usr/bin/busybox"))
     path("/usr/bin/sh").symlink_to("busybox")
-    for binary in ("/usr/bin/systemctl", "/usr/lib/systemd/systemd", "/usr/lib/systemd/systemd-shutdown",
-                   "/usr/bin/journalctl", "/usr/bin/setpriv", "/usr/lib/systemd/systemd-journald"):
+    binaries = ["/usr/bin/systemctl", "/usr/lib/systemd/systemd", "/usr/lib/systemd/systemd-shutdown",
+                "/usr/bin/journalctl", "/usr/bin/setpriv", "/usr/lib/systemd/systemd-journald"]
+    # Newer systemd releases delegate service execution to a separate binary.
+    executor = "/usr/lib/systemd/systemd-executor"
+    if Path(executor).is_file():
+        binaries.append(executor)
+    for binary in binaries:
         shutil.copy(binary, path(binary))
         deps = subprocess.check_output(["ldd", binary], text=True)
         if "not found" in deps:

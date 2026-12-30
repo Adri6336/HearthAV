@@ -16,7 +16,7 @@ if (Path(__file__).resolve() != Path("/sensor_guest.py") or os.getuid() != 1000
 sys.path.insert(0, "/usr/lib/hearthav-core")
 sys.path.insert(0, "/usr/lib/hearthav")
 import core_alerts
-from correlation import SUMMARIES
+from correlation import DOCUMENT_COUNT, SUMMARIES
 
 
 def check():
@@ -25,7 +25,7 @@ def check():
     # A project subdirectory with a familiar name is outside the policy.
     project = Path("project/Documents")
     project.mkdir(parents=True)
-    for index in range(5):
+    for index in range(DOCUMENT_COUNT):
         (project/str(index)).touch()
     child = os.fork()
     if not child:
@@ -40,11 +40,14 @@ def check():
         raise RuntimeError("Child failed")
     # Only mutations of pre-existing empty fixtures. No writable opens here.
     nested = Path("Documents/Downloads").joinpath(*(["sub"] * 80))
+    if {p.name for p in nested.iterdir()} != {str(i) for i in range(DOCUMENT_COUNT)}:
+        raise RuntimeError("Document fixtures no longer match the sensor threshold")
     (nested/"0").rename(nested/"moved")
     (nested/"1").rename("Documents/renamed")
     (nested/"2").unlink()
     (nested/"3").unlink()
-    os.truncate(nested/"4", 0)
+    for index in range(4, DOCUMENT_COUNT):
+        os.truncate(nested/str(index), 0)
     expected = [("review", "Kernel sensor", f"{SUMMARIES[rule]} (PID {pid})", "sensor." + rule)
                 for rule, pid in (("credential_egress", child), ("credential_local_dns", child),
                                   ("document_burst", os.getpid()))]
