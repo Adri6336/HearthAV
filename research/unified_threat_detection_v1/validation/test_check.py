@@ -1,5 +1,6 @@
 """Challenge the post-C1 grader with small known answers and incorrect implementations."""
 
+from collections import Counter
 from itertools import permutations
 from pathlib import Path
 import sys
@@ -7,6 +8,10 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check
+
+sys.path[:0] = [str(check.CANDIDATE), str(check.CANDIDATE / "review")]
+import h9
+import h9_truth
 
 
 class Boundaries(unittest.TestCase):
@@ -61,6 +66,37 @@ class Boundaries(unittest.TestCase):
         for a, b in ((True, 1), (1, 1.0), (None, []), (["write", "write"], ["write"])):
             with self.assertRaises(ValueError):
                 check.exact("type", a, b)
+
+    def test_repeated_masks_are_not_new_observer_inputs(self):
+        prior = set()
+        seen = Counter()
+
+        def observe(rows):
+            seen[tuple(r["effect"] for r in rows)] += 1
+            return h9.observe(rows)
+
+        for index, tree in enumerate(h9_truth.programs(2)):
+            runs = list(h9_truth.executions(tree))
+            for _, effects in runs:
+                prior.add(tuple(effects))
+                prior.add(tuple(e for e in effects if e != "write"))
+            check.check_tree(index, tree, runs, h9.realize, observe)
+        self.assertEqual(set(seen), prior)
+        self.assertEqual((len(seen), seen[()], sum(seen.values())), (31, 2163, 6125))
+
+    def test_unknown_choices_split_into_short_and_long(self):
+        counts = Counter()
+        for tree in h9_truth.programs(2):
+            paths = {tuple(bits) for bits, _ in h9_truth.executions(tree)}
+            for bits in check.CHOICES:
+                if bits in paths:
+                    counts["exact"] += 1
+                    continue
+                short = any(p[:len(bits)] == bits for p in paths)
+                long = any(bits[:len(p)] == p for p in paths)
+                self.assertNotEqual(short, long)
+                counts["missing" if short else "excess"] += 1
+        self.assertEqual(counts, {"exact": 2163, "missing": 1278, "excess": 9834})
 
 
 if __name__ == "__main__":

@@ -11,6 +11,13 @@ identical [receipt](receipt.json). All expected answers matched.
 | Every binary choice string up to length three for each depth-two program | 13,275 | 2,163 exact executions, 11,112 unknown |
 | Every subset of visible positions for every valid execution | 6,125 | 6,125 exact ordered lists |
 
+Of the unknown choices, 1,278 were incomplete and 9,834 supplied extra
+bits. The 6,125 position masks produced **31 distinct observer inputs**,
+all already present in C1. There were 2,163 empty observations, one per
+execution. The extra coverage concerns how each execution projects
+under different masks. The [control tests](test_check.py) check the
+distinct inputs and both kinds of invalid choice.
+
 One graph has two sources feeding a third vertex, which feeds a fourth.
 As operation dependencies, this gives two direct links into the third
 vertex and two **indirect** paths from the sources to the fourth. As
@@ -23,7 +30,10 @@ first differing case. It numbers vertices from zero. Bit `4*i+j` is
 the edge from `i` to `j`. H9 uses the original worklist's zero-based tree
 index. Bit `j` of a visibility mask keeps effect `j`. The [control tests](test_check.py)
 also recover all 543 acyclic graphs from the union of forward-edge
-subsets over all 24 topological orders.
+subsets over all 24 topological orders. Independent review compared
+the closure to paths of lengths one through four on every graph and
+recovered the H9 derivations by recursive products. Six faulty graph
+responses and four faulty choice or visibility responses were detected.
 
 Use Python 3.10 or later from a trusted repository root.
 
