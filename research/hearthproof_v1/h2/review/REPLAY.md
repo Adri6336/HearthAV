@@ -116,3 +116,37 @@ do
 done
 python3 -IBS "$h2/review/audit.py" /tmp/h2-review-1 /tmp/h2-review-2 --output /tmp/h2-audit.json
 ```
+
+## Independent disposition · 30 December 2026 UTC
+
+**ACCEPT H2 and P-B for the specified bounded source-level obligations
+and offline regressions.** The four-core measured wall times meet the
+120-second limit, including the clean and seeded controls. The result is
+conditional on the explicit immutable-map model, composition argument and
+toolchain above. This decision neither grants H3–H7 nor certifies a live
+kernel, deployed policy, arbitrary toolchain or adversarial submission service.
+
+The reviewer independently read both full archives from candidate evidence
+commit `9afd6fd30e3d692dd8cc06539697ea033be06b7c` and rechecked their raw
+property packets. The host measured 43.160406 s, the guest 36.166196 s.
+Both match the two reviewer runs. The [additional candidate receipt](../evidence/replays.json)
+reports another host run at 31.192684 s with the same semantic digest. Its
+raw archive was not part of the reviewed commit, so it is separate from
+the four fully regraded runs.
+
+The [regression record](../evidence/regression/regressions.json) binds two
+different boot identifiers. Both ran as UID 1000 with loopback only, exited
+successfully and preserved all 33 and 15 respective payload digests against
+the pinned sources, tool and oracle. Host and both guest runs passed the
+existing `test_gate` and `test_managed` executables plus all three P-B test
+methods. All 12 desk test methods passed on the host. The guest solver ran on
+the first boot. The reviewer verified the published guest evidence and did
+not independently boot those guests. These CPU tests exercise ordinary C
+source semantics without installing a BPF program or invoking a live LSM hook.
+
+From an integrated checkout, the independent raw read can be repeated with
+
+```sh
+python3 -IBS "$h2/review/audit.py" "$h2/evidence/host" \
+  "$h2/evidence/regression/solver" --output /tmp/h2-published-audit.json
+```
