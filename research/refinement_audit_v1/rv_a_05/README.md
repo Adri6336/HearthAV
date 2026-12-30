@@ -119,7 +119,13 @@ with `-O0` and `-O2`. All 16 daily pattern and hash tests passed.
 Production C and the Python receiver are unchanged.
 
 The source harness then built the package and passed the clean, EICAR,
-ZIP and nested review checks. The staged self-test still exited 2 because
-the local signature database was stale. The harness did not proceed to
-its later tests. The separate full Python run above remains applicable.
-Definition freshness was not overridden.
+ZIP and nested review checks. The staged self-test exited 2 with the
+workstation's stale daily database 28219. The harness stopped there.
+
+For a separate control, FreshClam updated and verified a temporary copy
+of the database. With daily 28226 mounted read-only in a network-isolated
+environment, both `hearthav self-test` and `test_real_manual_safe_round_trip`
+passed at `5f2ccb61`. The latter marks one disposable fixture safe, checks
+the suppressed observation, undoes the decision and rescans. No system
+database or service was changed. The original full-suite result above
+includes the freshness failure.
