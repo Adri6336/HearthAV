@@ -103,11 +103,19 @@ class RescueParts(unittest.TestCase):
         run = subprocess.run
 
         def simulate_docker(command, **options):
+            # Exercise a cold image cache without querying a local daemon.
+            if command[:3] == ["docker", "image", "inspect"]:
+                return subprocess.CompletedProcess(command, 1, stdout="", stderr="fixture cache miss")
+            if command[:2] == ["docker", "build"]:
+                self.assertIn("--label", command)
+                return subprocess.CompletedProcess(command, 0)
             if command[:2] == ["docker", "run"]:
                 self.assertIn("--network=none", command)
                 (folder / "HearthAV-Rescue-amd64.iso").write_bytes(self.source.read_bytes())
-            elif command[:2] != ["docker", "build"]:
-                run(command, capture_output=True, **options)
+                return subprocess.CompletedProcess(command, 0)
+            self.assertEqual(command[:4], [sys.executable, "-IB", builder.LIVE / "parts.py", "split"])
+            options.setdefault("capture_output", True)
+            return run(command, **options)
 
         with patch.object(builder, "_staging_parent", return_value=self.root), \
                 patch.object(builder, "stage"), patch.object(builder.subprocess, "run", simulate_docker), \

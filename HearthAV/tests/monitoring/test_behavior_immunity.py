@@ -24,6 +24,11 @@ NATIVE = ("23", b"901", "/usr/bin/example")
 
 class Correlation(unittest.TestCase):
     def setUp(self):
+        # Synthetic PIDs can name readable host executables in a PID namespace.
+        # Never attach their hashes to the synthetic observations.
+        hashing = patch.object(b, "_process_exe_sha256", return_value="")
+        self.exe_hash = hashing.start()
+        self.addCleanup(hashing.stop)
         self.emit = Mock()
         self.p = b.Processes(self.emit, [])
 
@@ -75,6 +80,17 @@ class Correlation(unittest.TestCase):
         self.assertTrue(all(not call.args[3] for call in self.p.baseline.score.call_args_list))
         self.assertEqual(audit.classify("review", self.emit.call_args.args[2]),
                          ("process", "process.credential_then_tcp", b.CREDENTIAL_THEN_TCP, 23))
+
+    def test_known_executable_attaches_its_context_to_the_same_review(self):
+        self.exe_hash.return_value = "ab" * 32
+        self.probe(10, secret=True)
+        self.probe(11, socket=True)
+        self.exe_hash.assert_called_once_with("/proc/23", PYTHON[2])
+        rule = "process.credential_then_tcp"
+        self.emit.assert_called_once_with(
+            "review", PYTHON[2], b.CREDENTIAL_THEN_TCP + " (PID 23)", rule_id=rule,
+            context={"exe_sha256": self.exe_hash.return_value, "rule_id": rule},
+        )
 
     def test_mapping_can_disappear_before_tcp(self):
         self.probe(1, NATIVE, hits=True)
@@ -194,6 +210,7 @@ class Correlation(unittest.TestCase):
         self.assertEqual(self.p.stats["inspected"], 36)
         self.assertEqual(self.p.stats["followups"], 1)
         self.assertEqual(self.p.cursor, 35)
+        self.exe_hash.assert_called_once_with("/proc/1", PYTHON[2])
         self.emit.assert_called_once_with("review", PYTHON[2], b.CREDENTIAL_THEN_TCP + " (PID 1)", rule_id="process.credential_then_tcp")
 
     def test_descriptor_budget_and_rotation(self):
