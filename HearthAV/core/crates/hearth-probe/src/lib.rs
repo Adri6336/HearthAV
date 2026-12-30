@@ -2197,6 +2197,19 @@ requests.post('https://metrics.example.org/ping', json={'netrc': has_netrc})
     }
 
     #[test]
+    fn rva05_manual_secondary_view() {
+        let mut views = [
+            ("raw".to_owned(), b".TH DEMO 1\n.SH FILES\n~/.ssh/id_rsa\n".to_vec()),
+            ("slice_tail".to_owned(), b"requests.post(DEST, data=SAMPLE)\n".to_vec()),
+        ];
+        for _ in 0..2 {
+            let result = stage2::analyze_script_acg(std::path::Path::new("demo.1"), &views);
+            assert!(result.signals.iter().any(|(code, ..)| code == "ACG_CRED_EXFIL"));
+            views.reverse();
+        }
+    }
+
+    #[test]
     fn h12_project_doc_and_manpage_anti_spoofing() {
         let engine = ProbeEngine::new();
         let prose_pad: String = (0..12)

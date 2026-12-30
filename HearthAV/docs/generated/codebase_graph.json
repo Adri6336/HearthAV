@@ -4166,8 +4166,8 @@
       "c_files_gt_2500": 2,
       "c_total_loc": 23994,
       "largest_sh_loc": 719,
-      "py_deep_nest_fns_ge_6": 176,
-      "py_high_cog_fns_gt_50": 288,
+      "py_deep_nest_fns_ge_6": 175,
+      "py_high_cog_fns_gt_50": 287,
       "py_high_param_fns_gt_7": 112,
       "py_high_total_cog_modules": 93,
       "py_orphan_modules": 2,
@@ -4441,9 +4441,9 @@
         },
         "unprivileged-user": {
           "c_loc": 3201,
-          "py_loc": 76028,
-          "rust_loc": 29635,
-          "total_loc": 108864
+          "py_loc": 76046,
+          "rust_loc": 29726,
+          "total_loc": 108973
         }
       },
       "privileged_kernel_c_loc": 10013,
@@ -5275,7 +5275,7 @@
       "pub_doc": 1311,
       "pub_total": 2330,
       "rs_files": 222,
-      "rs_loc": 157291,
+      "rs_loc": 157382,
       "rs_mod_doc": 202
     },
     "rust_members": 24,
@@ -8656,36 +8656,29 @@
     "hearthprobe_acg": {
       "deep_nest_fns": [
         {
-          "end_line": 1295,
-          "line": 1117,
+          "end_line": 1307,
+          "line": 1129,
           "max_nesting": 6,
           "name": "_extract_supply_chain_and_agent",
           "qualname": "_extract_supply_chain_and_agent"
         },
         {
-          "end_line": 467,
-          "line": 378,
-          "max_nesting": 5,
-          "name": "_document_context",
-          "qualname": "_document_context"
-        },
-        {
-          "end_line": 1074,
-          "line": 862,
+          "end_line": 1086,
+          "line": 874,
           "max_nesting": 5,
           "name": "_extract_persist_crypto_mem_net",
           "qualname": "_extract_persist_crypto_mem_net"
         }
       ],
       "ffi_mode": "none",
-      "function_count": 19,
+      "function_count": 20,
       "has_typed_ffi": false,
       "high_cog_fns": [
         {
           "cc": 190,
           "cog_c": 208,
-          "end_line": 1074,
-          "line": 862,
+          "end_line": 1086,
+          "line": 874,
           "loc": 213,
           "max_nesting": 5,
           "name": "_extract_persist_crypto_mem_net",
@@ -8694,8 +8687,8 @@
         {
           "cc": 171,
           "cog_c": 207,
-          "end_line": 775,
-          "line": 570,
+          "end_line": 787,
+          "line": 582,
           "loc": 206,
           "max_nesting": 4,
           "name": "_extract_cred_fetch_decode_exec_egress",
@@ -8704,28 +8697,18 @@
         {
           "cc": 108,
           "cog_c": 164,
-          "end_line": 1295,
-          "line": 1117,
+          "end_line": 1307,
+          "line": 1129,
           "loc": 179,
           "max_nesting": 6,
           "name": "_extract_supply_chain_and_agent",
           "qualname": "_extract_supply_chain_and_agent"
         },
         {
-          "cc": 45,
-          "cog_c": 77,
-          "end_line": 467,
-          "line": 378,
-          "loc": 90,
-          "max_nesting": 5,
-          "name": "_document_context",
-          "qualname": "_document_context"
-        },
-        {
           "cc": 70,
           "cog_c": 77,
-          "end_line": 1571,
-          "line": 1327,
+          "end_line": 1584,
+          "line": 1340,
           "loc": 245,
           "max_nesting": 3,
           "name": "_synthesize_signals",
@@ -8734,7 +8717,7 @@
       ],
       "high_param_fns": [
         {
-          "line": 570,
+          "line": 582,
           "name": "_extract_cred_fetch_decode_exec_egress",
           "params": 8,
           "qualname": "_extract_cred_fetch_decode_exec_egress"
@@ -8746,7 +8729,7 @@
       "imports": [
         "hearthprobe_acg_rules"
       ],
-      "loc": 1696,
+      "loc": 1709,
       "long_functions": [],
       "max_cog_c": 208,
       "max_nesting": 6,
@@ -8761,11 +8744,12 @@
       "tests": [
         "tests/hearthshell/test_audit_static_shell.py",
         "tests/hearthshell/test_v2_static_shell_self.py",
+        "tests/scanning/test_refinement_audit_regressions.py",
         "tests/scanning/test_scanner_contract.py",
         "tests/scanning/test_scanning_audit_regressions.py"
       ],
-      "total_cc": 803,
-      "total_cog_c": 948,
+      "total_cc": 807,
+      "total_cog_c": 941,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -8809,7 +8793,7 @@
         "hearthprobe_acg"
       ],
       "imports": [],
-      "loc": 1594,
+      "loc": 1599,
       "long_functions": [],
       "max_cog_c": 68,
       "max_nesting": 7,
@@ -27643,8 +27627,13 @@
           "target": "src/scanning/hearthprobe.py"
         },
         {
+          "kind": "module",
+          "line": 19,
+          "target": "src/scanning/hearthprobe_acg.py"
+        },
+        {
           "kind": "deferred",
-          "line": 339,
+          "line": 370,
           "target": "src/scanning/hearthprobe_deep.py"
         }
       ],
@@ -31788,7 +31777,7 @@
         },
         {
           "forbid_unsafe": true,
-          "loc": 2234,
+          "loc": 2280,
           "path": "HearthAV/core/crates/hearth-probe/src/lib.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
@@ -31851,21 +31840,21 @@
         },
         {
           "forbid_unsafe": false,
-          "loc": 1753,
+          "loc": 1769,
           "path": "HearthAV/core/crates/hearth-probe/src/stage2/extract.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
         },
         {
           "forbid_unsafe": false,
-          "loc": 1146,
+          "loc": 1167,
           "path": "HearthAV/core/crates/hearth-probe/src/stage2/mod.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 0
         },
         {
           "forbid_unsafe": false,
-          "loc": 1831,
+          "loc": 1839,
           "path": "HearthAV/core/crates/hearth-probe/src/stage2/rules.rs",
           "unsafe_tokens": 0,
           "unwrap_tokens": 2
@@ -31915,7 +31904,7 @@
       ],
       "forbid_unsafe": true,
       "kind": "crate",
-      "loc": 27326,
+      "loc": 27417,
       "long_functions": [
         {
           "end_line": 1877,
@@ -31925,10 +31914,10 @@
           "name": "analyze_elf"
         },
         {
-          "end_line": 1235,
+          "end_line": 1197,
           "file": "HearthAV/core/crates/hearth-probe/src/stage2/extract.rs",
           "line": 9,
-          "loc": 1227,
+          "loc": 1189,
           "name": "extract_view_capabilities"
         },
         {
@@ -31967,9 +31956,9 @@
           "name": "check_outer_masquerades_and_polyglots"
         },
         {
-          "end_line": 1752,
+          "end_line": 1768,
           "file": "HearthAV/core/crates/hearth-probe/src/stage2/extract.rs",
-          "line": 1400,
+          "line": 1416,
           "loc": 353,
           "name": "extract_supply_chain_and_agent"
         },

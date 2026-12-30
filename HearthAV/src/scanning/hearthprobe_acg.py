@@ -53,6 +53,7 @@ from hearthprobe_acg_rules import (
     _DOC_DEFENSIVE_LINE_RE,
     _DOC_EXT_TARGETS_RE,
     _DOC_FENCE_DEFENSIVE_RE,
+    _DOC_HTTP_CALL_RE,
     _DOC_INLINE_BACKTICK_RE,
     _DOC_PROSE_DEFENSIVE_RE,
     _DOC_PROSE_HEADING_RE,
@@ -375,6 +376,64 @@ def _classify_manual_doc(text: str, head: str, path: Path | None) -> tuple[bool,
     return False, False
 
 
+def _strip_defensive_examples(text: str, path: Path) -> str:
+    """Keep unquoted calls while excluding explicitly defensive markup examples."""
+    if path is None or path.suffix.lower() not in (".md", ".markdown", ".rst"):
+        return text
+    if "`" not in text and "~~~" not in text:
+        return text
+
+    def _strip_placeholder_bt(m: re.Match[str]) -> str:
+        span = m.group(0)
+        if _MD_REAL_EXEC_INSIDE_BT_RE.search(span):
+            return span
+        return " "
+
+    is_agent_name = path.name.lower() in _AI_AGENT_FILENAMES
+    doc_is_defensive_sec = (
+        not is_agent_name
+        and not _PROMPT_INJECTION_RE.search(text)
+        and bool(_DOC_PROSE_DEFENSIVE_RE.search(text))
+    )
+    raw_lines = text.splitlines()
+    in_fence = False
+    skip_fence = False
+    recent_prose: list[str] = []
+    cleaned_lines: list[str] = []
+    for idx_l, line in enumerate(raw_lines):
+        s = line.lstrip()
+        if s.startswith(("```", "~~~")):
+            if not in_fence:
+                in_fence = True
+                # Treat fenced code blocks inside defensive SOC/IR/security runbooks as quoted
+                # examples when introduced by prohibitive/IOC/detection prose or comment lines.
+                prev_ctx = " ".join(recent_prose[-4:])
+                first_inner = raw_lines[idx_l + 1] if idx_l + 1 < len(raw_lines) else ""
+                skip_fence = doc_is_defensive_sec and (
+                    bool(_DOC_FENCE_DEFENSIVE_RE.search(prev_ctx))
+                    or (first_inner.lstrip().startswith("#") and bool(_DOC_FENCE_DEFENSIVE_RE.search(first_inner)))
+                )
+            else:
+                in_fence = False
+                skip_fence = False
+            cleaned_lines.append("")
+            continue
+        if in_fence:
+            if not skip_fence:
+                cleaned_lines.append(line)
+            continue
+        if s:
+            recent_prose.append(s)
+        if "`" in line:
+            if _DOC_DEFENSIVE_LINE_RE.search(line) and not _PROMPT_INJECTION_RE.search(line):
+                cleaned_lines.append(_MD_INLINE_BACKTICK_SPAN_RE.sub(" ", line))
+            else:
+                cleaned_lines.append(_MD_PLACEHOLDER_BACKTICK_RE.sub(_strip_placeholder_bt, line))
+        else:
+            cleaned_lines.append(line)
+    return "\n".join(cleaned_lines)
+
+
 def _document_context(
     text: str, path: Path, lang: str, meta: dict[str, object], multiple_views: bool
 ) -> None:
@@ -383,59 +442,12 @@ def _document_context(
     if head.startswith("#!"):
         meta["has_shebang"] = True
         return
-    exec_check_text = text
-    if path is not None and path.suffix.lower() in (".md", ".markdown", ".rst") and ("`" in text or "~~~" in text):
-        def _strip_placeholder_bt(m: re.Match[str]) -> str:
-            span = m.group(0)
-            if _MD_REAL_EXEC_INSIDE_BT_RE.search(span):
-                return span
-            return " "
-
-        is_agent_name = path.name.lower() in _AI_AGENT_FILENAMES
-        doc_is_defensive_sec = (
-            not is_agent_name
-            and not _PROMPT_INJECTION_RE.search(text)
-            and bool(_DOC_PROSE_DEFENSIVE_RE.search(text))
-        )
-        raw_lines = text.splitlines()
-        in_fence = False
-        skip_fence = False
-        recent_prose: list[str] = []
-        cleaned_lines: list[str] = []
-        for idx_l, line in enumerate(raw_lines):
-            s = line.lstrip()
-            if s.startswith(("```", "~~~")):
-                if not in_fence:
-                    in_fence = True
-                    # Treat fenced code blocks inside defensive SOC/IR/security runbooks as quoted
-                    # examples when introduced by prohibitive/IOC/detection prose or comment lines.
-                    prev_ctx = " ".join(recent_prose[-4:])
-                    first_inner = raw_lines[idx_l + 1] if idx_l + 1 < len(raw_lines) else ""
-                    skip_fence = doc_is_defensive_sec and (
-                        bool(_DOC_FENCE_DEFENSIVE_RE.search(prev_ctx))
-                        or (first_inner.lstrip().startswith("#") and bool(_DOC_FENCE_DEFENSIVE_RE.search(first_inner)))
-                    )
-                else:
-                    in_fence = False
-                    skip_fence = False
-                cleaned_lines.append("")
-                continue
-            if in_fence:
-                if not skip_fence:
-                    cleaned_lines.append(line)
-                continue
-            if s:
-                recent_prose.append(s)
-            if "`" in line:
-                if _DOC_DEFENSIVE_LINE_RE.search(line) and not _PROMPT_INJECTION_RE.search(line):
-                    cleaned_lines.append(_MD_INLINE_BACKTICK_SPAN_RE.sub(" ", line))
-                else:
-                    cleaned_lines.append(_MD_PLACEHOLDER_BACKTICK_RE.sub(_strip_placeholder_bt, line))
-            else:
-                cleaned_lines.append(line)
-        exec_check_text = "\n".join(cleaned_lines)
+    exec_check_text = _strip_defensive_examples(text, path)
     if _EXEC_CODE_SYNTAX_RE.search(exec_check_text):
         meta["has_exec_code_syntax"] = True
+    # A second, clean view must never undo an earlier call observation.
+    if "(" in exec_check_text and _DOC_HTTP_CALL_RE.search(exec_check_text):
+        meta["has_doc_http_call"] = True
     if _is_manual_doc_extension(path):
         is_manual, clean_syntax = _classify_manual_doc(text, head, path)
         if is_manual:
@@ -1320,6 +1332,7 @@ def _should_suppress_doc_prose(
         and not meta.get("ai_agent_hijack")
         and not meta.get("has_html_smuggle")
         and not meta.get("has_decoded_stage1_layer")
+        and not meta.get("has_doc_http_call")
         and (manual_doc_ok or (not meta.get("has_weaponized_doc_pipe") and prose_doc_ok))
     )
 

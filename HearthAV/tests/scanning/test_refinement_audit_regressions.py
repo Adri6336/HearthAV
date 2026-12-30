@@ -16,6 +16,7 @@ for _d in ("scanning", "hearthshell", "immune", "monitoring", "audit_policy"):
         sys.path.insert(0, _p)
 
 import hearthprobe  # type: ignore[import-not-found]
+import hearthprobe_acg  # type: ignore[import-not-found]
 
 
 def _build_elf(
@@ -238,6 +239,15 @@ class TestH3MoAndDocsRefinements(unittest.TestCase):
                     self.assertEqual(expected, "ACG_CRED_EXFIL" in _sig_codes(result), result)
         isolated = b".TH EXAMPLE 1\n.SH EXAMPLES\nrequests.post(DEST, data=SAMPLE)\n"
         self.assertFalse(hearthprobe.scan_bytes("example.1", isolated)["detected"])
+
+    def test_rva05_manual_secondary_view(self) -> None:
+        """A clean header cannot override evidence in a second raw view."""
+        header = b".TH DEMO 1\n.SH FILES\n~/.ssh/id_rsa\n"
+        call = b"requests.post(DEST, data=SAMPLE)\n"
+        views = [("raw", header), ("slice_tail", call)]
+        for order in (views, views[::-1]):
+            result = hearthprobe_acg.analyze_script_acg(Path("demo.1"), order, len(header + call))
+            self.assertIn("ACG_CRED_EXFIL", {s[0] for s in result["signals"]}, result)
 
     def test_gzip_manpage_texinfo_changelog_clean_but_shebang_spoof_detected(self) -> None:
         man_gz = gzip.compress(b'.\\" FSF\n.TH BASH 1\n.SH EXAMPLES\nUse curl(1) with --help to inspect options.\n')

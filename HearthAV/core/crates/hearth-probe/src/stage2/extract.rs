@@ -688,45 +688,7 @@ pub(super) fn extract_view_capabilities(
     }
 
     // ----- 5. EGRESS_SINK -----
-    if hits[24] && (txt.contains("requests.post(") || txt.contains("requests.put(")) {
-        add_cap(caps, meta, "EGRESS_SINK", "requests.post", is_derived);
-    }
-    if hits[21] && s2().re_curl_upload.is_match(txt) {
-        add_cap(caps, meta, "EGRESS_SINK", "curl_upload", is_derived);
-    }
-    if hits[22] && s2().re_wget_upload.is_match(txt) {
-        add_cap(caps, meta, "EGRESS_SINK", "wget_upload", is_derived);
-    }
-    if hits[139] && (txt.contains("Soup.Message") || txt.contains("send_async") || txt.contains("send_and_read")) {
-        add_cap(caps, meta, "EGRESS_SINK", "gjs_soup_egress", is_derived);
-    }
-    if hits[81] && s2().re_urlopen_data.is_match(txt) && !txt.contains("def urlopen(") {
-        add_cap(caps, meta, "EGRESS_SINK", "urlopen_data", is_derived);
-    }
-    if hits[26] && s2().re_ruby_nethttp_post.is_match(txt) {
-        add_cap(caps, meta, "EGRESS_SINK", "Net::HTTP.post", is_derived);
-    }
-    if (hits[156] || hits[193]) && s2().re_perl_http_post.is_match(txt) {
-        add_cap(caps, meta, "EGRESS_SINK", "perl_http_post", is_derived);
-    }
-    if hits[155]
-        && (hits[194] || hits[195] || txt_low.contains("curlopt_customrequest"))
-        && s2().re_php_curl_post.is_match(txt)
-    {
-        add_cap(caps, meta, "EGRESS_SINK", "php_curl_post", is_derived);
-    }
-    if (hits[153] || hits[196]) && s2().re_lua_http_post.is_match(txt) {
-        add_cap(caps, meta, "EGRESS_SINK", "lua_http_post", is_derived);
-    }
-    if (hits[197] || hits[198] || hits[199]) && s2().re_py_httpclient_post.is_match(txt) {
-        add_cap(caps, meta, "EGRESS_SINK", "py_http_client_post", is_derived);
-    }
-    if (hits[200] || hits[201]) && (txt_low.contains(".post(") || txt_low.contains(".put(")) {
-        add_cap(caps, meta, "EGRESS_SINK", "py_async_http_post", is_derived);
-    }
-    if (hits[188] || hits[191] || hits[31]) && s2().re_pwsh_httpclient_post.is_match(txt) {
-        add_cap(caps, meta, "EGRESS_SINK", "pwsh_http_post", is_derived);
-    }
+    extract_http_uploads(txt, &txt_low, &hits, caps, meta, is_derived);
     if txt.contains('|') {
         if let Some(cap) = s2().re_pipe_nc_egress.captures(txt) {
             let args = cap.get(1).map(|m| m.as_str().trim()).unwrap_or("");
@@ -1232,6 +1194,60 @@ pub(super) fn extract_view_capabilities(
 
     // ----- 10. SUPPLY_CHAIN_OR_AGENT -----
     extract_supply_chain_and_agent(path, lang, &clean_zw, &code_text, has_zw, caps, meta);
+}
+
+/// Record outbound HTTP operations using the current view's shared anchor table.
+fn extract_http_uploads(
+    txt: &str,
+    txt_low: &str,
+    hits: &[bool; NUM_ANCHORS],
+    caps: &mut HashMap<&'static str, HashSet<String>>,
+    meta: &mut AcgMeta,
+    is_derived: bool,
+) {
+    if hits[24] && s2().re_requests_upload.is_match(txt) {
+        add_cap(caps, meta, "EGRESS_SINK", "requests.post", is_derived);
+    }
+    if hits[21] && s2().re_curl_upload.is_match(txt) {
+        add_cap(caps, meta, "EGRESS_SINK", "curl_upload", is_derived);
+    }
+    if hits[22] && s2().re_wget_upload.is_match(txt) {
+        add_cap(caps, meta, "EGRESS_SINK", "wget_upload", is_derived);
+    }
+    if hits[139] && (txt.contains("Soup.Message") || txt.contains("send_async") || txt.contains("send_and_read")) {
+        add_cap(caps, meta, "EGRESS_SINK", "gjs_soup_egress", is_derived);
+    }
+    if hits[81] && s2().re_urlopen_data.is_match(txt) && !txt.contains("def urlopen(") {
+        add_cap(caps, meta, "EGRESS_SINK", "urlopen_data", is_derived);
+    }
+    if hits[26] && s2().re_ruby_nethttp_post.is_match(txt) {
+        add_cap(caps, meta, "EGRESS_SINK", "Net::HTTP.post", is_derived);
+    }
+    if (hits[156] || hits[193]) && s2().re_perl_http_post.is_match(txt) {
+        add_cap(caps, meta, "EGRESS_SINK", "perl_http_post", is_derived);
+    }
+    if hits[155]
+        && (hits[194] || hits[195] || txt_low.contains("curlopt_customrequest"))
+        && s2().re_php_curl_post.is_match(txt)
+    {
+        add_cap(caps, meta, "EGRESS_SINK", "php_curl_post", is_derived);
+    }
+    if (hits[153] || hits[196]) && s2().re_lua_http_post.is_match(txt) {
+        add_cap(caps, meta, "EGRESS_SINK", "lua_http_post", is_derived);
+    }
+    if (hits[197] || hits[198] || hits[199]) && s2().re_py_httpclient_post.is_match(txt) {
+        add_cap(caps, meta, "EGRESS_SINK", "py_http_client_post", is_derived);
+    }
+    if (hits[200] || hits[201])
+        && (txt_low.contains(".post(")
+            || txt_low.contains(".put(")
+            || (hits[200] && s2().re_httpx_upload.is_match(txt)))
+    {
+        add_cap(caps, meta, "EGRESS_SINK", "py_async_http_post", is_derived);
+    }
+    if (hits[188] || hits[191] || hits[31]) && s2().re_pwsh_httpclient_post.is_match(txt) {
+        add_cap(caps, meta, "EGRESS_SINK", "pwsh_http_post", is_derived);
+    }
 }
 
 pub(super) fn has_systemd_generator_write_ctx(txt: &str) -> bool {
