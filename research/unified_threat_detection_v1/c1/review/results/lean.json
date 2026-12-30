@@ -1,0 +1,165 @@
+{
+  "axioms": {
+    "UTD.H8.acyclicExact": [],
+    "UTD.H8.edgesExact": [],
+    "UTD.H8.generationSeparation": [
+      "propext"
+    ],
+    "UTD.H8.metadataPreserved": [],
+    "UTD.H8.noExtraReport": [
+      "propext"
+    ],
+    "UTD.H8.originsExact": [
+      "Quot.sound",
+      "propext"
+    ],
+    "UTD.H8.pathsExact": [],
+    "UTD.H8.reportExact": [
+      "propext"
+    ],
+    "UTD.H9.branchPair": [],
+    "UTD.H9.canExecute": [],
+    "UTD.H9.effectInclusions": [
+      "Quot.sound",
+      "propext"
+    ],
+    "UTD.H9.mayExact": [
+      "propext"
+    ],
+    "UTD.H9.occurrenceWitness": [
+      "propext"
+    ],
+    "UTD.H9.projectionExact": [
+      "Quot.sound",
+      "propext"
+    ]
+  },
+  "candidate": "74eb945a144e144341edc907df2650c431f8c791",
+  "exports": {
+    "H8": {
+      "axioms": [
+        "Quot.sound",
+        "propext"
+      ],
+      "declarations": 359,
+      "groups": {
+        "axiom": 2,
+        "def": 209,
+        "inductive": 47,
+        "quot": 4,
+        "thm": 100
+      },
+      "importer": "checked 359 declarations",
+      "sha256": "b4bc8999f8187623d349434838093ff38b852c92849191264ebbe6b52eed25c7",
+      "types": {
+        "UTD.H8.acyclicExact": "UTD.H8.AcyclicExact",
+        "UTD.H8.edgesExact": "UTD.H8.EdgesExact",
+        "UTD.H8.generationSeparation": "UTD.H8.GenerationSeparation",
+        "UTD.H8.metadataPreserved": "UTD.H8.MetadataPreserved",
+        "UTD.H8.noExtraReport": "UTD.H8.NoExtraReport",
+        "UTD.H8.originsExact": "UTD.H8.OriginsExact",
+        "UTD.H8.pathsExact": "UTD.H8.PathsExact",
+        "UTD.H8.reportExact": "UTD.H8.ReportExact"
+      }
+    },
+    "H9": {
+      "axioms": [
+        "Quot.sound",
+        "propext"
+      ],
+      "declarations": 329,
+      "groups": {
+        "axiom": 2,
+        "def": 148,
+        "inductive": 29,
+        "quot": 4,
+        "thm": 149
+      },
+      "importer": "checked 329 declarations",
+      "sha256": "51a26111de7d13d37c456af06ae676c7ff12b420c02d66a200adfeeb66a6505c",
+      "types": {
+        "UTD.H9.branchPair": "UTD.H9.BranchPair",
+        "UTD.H9.canExecute": "UTD.H9.CanExecute",
+        "UTD.H9.effectInclusions": "UTD.H9.EffectInclusions",
+        "UTD.H9.mayExact": "UTD.H9.MayExact",
+        "UTD.H9.occurrenceWitness": "UTD.H9.OccurrenceWitness",
+        "UTD.H9.projectionExact": "UTD.H9.ProjectionExact"
+      }
+    },
+    "both": {
+      "axioms": [
+        "Quot.sound",
+        "propext"
+      ],
+      "declarations": 532,
+      "groups": {
+        "axiom": 2,
+        "def": 276,
+        "inductive": 53,
+        "quot": 4,
+        "thm": 200
+      },
+      "importer": "checked 532 declarations",
+      "sha256": "a8778061ca8e58d019fb86dcc5f880fecbe19199926e89a612f31e280c14512d",
+      "types": {
+        "UTD.H8.acyclicExact": "UTD.H8.AcyclicExact",
+        "UTD.H8.edgesExact": "UTD.H8.EdgesExact",
+        "UTD.H8.generationSeparation": "UTD.H8.GenerationSeparation",
+        "UTD.H8.metadataPreserved": "UTD.H8.MetadataPreserved",
+        "UTD.H8.noExtraReport": "UTD.H8.NoExtraReport",
+        "UTD.H8.originsExact": "UTD.H8.OriginsExact",
+        "UTD.H8.pathsExact": "UTD.H8.PathsExact",
+        "UTD.H8.reportExact": "UTD.H8.ReportExact",
+        "UTD.H9.branchPair": "UTD.H9.BranchPair",
+        "UTD.H9.canExecute": "UTD.H9.CanExecute",
+        "UTD.H9.effectInclusions": "UTD.H9.EffectInclusions",
+        "UTD.H9.mayExact": "UTD.H9.MayExact",
+        "UTD.H9.occurrenceWitness": "UTD.H9.OccurrenceWitness",
+        "UTD.H9.projectionExact": "UTD.H9.ProjectionExact"
+      }
+    },
+    "missing-last": {
+      "axioms": [
+        "Quot.sound",
+        "propext"
+      ],
+      "declarations": 530,
+      "full_claim": "rejected as missing theorem",
+      "groups": {
+        "axiom": 2,
+        "def": 275,
+        "inductive": 53,
+        "quot": 4,
+        "thm": 199
+      },
+      "importer": "checked 530 declarations",
+      "sha256": "4e35d376d2cf12a10d037dda322fe0d4bc9501697c1f4f6bb6154450c0e42f4f",
+      "types": {
+        "UTD.H8.acyclicExact": "UTD.H8.AcyclicExact",
+        "UTD.H8.edgesExact": "UTD.H8.EdgesExact",
+        "UTD.H8.generationSeparation": "UTD.H8.GenerationSeparation",
+        "UTD.H8.metadataPreserved": "UTD.H8.MetadataPreserved",
+        "UTD.H8.noExtraReport": "UTD.H8.NoExtraReport",
+        "UTD.H8.originsExact": "UTD.H8.OriginsExact",
+        "UTD.H8.pathsExact": "UTD.H8.PathsExact",
+        "UTD.H8.reportExact": "UTD.H8.ReportExact",
+        "UTD.H9.canExecute": "UTD.H9.CanExecute",
+        "UTD.H9.effectInclusions": "UTD.H9.EffectInclusions",
+        "UTD.H9.mayExact": "UTD.H9.MayExact",
+        "UTD.H9.occurrenceWitness": "UTD.H9.OccurrenceWitness",
+        "UTD.H9.projectionExact": "UTD.H9.ProjectionExact"
+      }
+    }
+  },
+  "identical_replays": 2,
+  "lean_commit": "8ace68f13a4e75a6379035dc8cb6366221ca8c1d",
+  "model": "07454101f5d5551c5a41e11c09025e1ab67641d2",
+  "source_pins": {
+    "C1/H8.lean": "4876c5f95d83f30b6d84b68701effc4b474751efd94f931ceaf39d797073deb2",
+    "C1/H9.lean": "c98b626ec11683372531a27af14bb97d53ed281ebc78bc5bb7512af29d28d3a1",
+    "C1/Model.lean": "a05abc37dae560d00d9a60f3000da4351979afb9fc7b3b17746253e8f2b336fc",
+    "C1/Statements.lean": "31b9474b9b5e81b20046cc0eb9aebc25ac6e7d4be694c040e0ef0553f041fea6",
+    "contract.json": "70215d8eba25cd89949409a0887b31b5e58e012b7940137bf956764b095c00bd"
+  },
+  "tool_registry": "777d421f5471de45674c32a4680d2734b6ef8a8e11ca99c119c48c44dfd05f5f"
+}

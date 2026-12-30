@@ -1,0 +1,18 @@
+{
+  "acg_public": "unsupported general effect-set query",
+  "bound_rows": 885,
+  "comparisons": {
+    "acg_predicates": {
+      "exact": 885,
+      "extra": 0,
+      "missing": 0
+    },
+    "shell": {
+      "exact": 885,
+      "extra": 0,
+      "missing": 0
+    }
+  },
+  "first_discrepancy_per_comparator": {},
+  "sha256": "a747463ec6ba52026505d5f9189aa62c601482acb65d7872df3c44a1c1b1c674"
+}

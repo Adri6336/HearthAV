@@ -1,0 +1,207 @@
+{
+  "candidate": "57e61fd8318c7ac8e0d8ac4ed7160233bb87a692",
+  "deterministic": true,
+  "diagnosis": "Reviewer v1 reversed the shared expected parent list. Candidate order was canonical.",
+  "input_sha256": "bb5496fd4a60c222ab69173539be7142258dcdf5fc2d16fbbb36247f3c115287",
+  "matched": 36,
+  "only_differences": [
+    {
+      "expected": [
+        "e906a01401ef5e24",
+        "af951ecef9adf1ea"
+      ],
+      "id": "f56f33b3fca56f53",
+      "key": [
+        "adapt",
+        "parent",
+        "complete"
+      ],
+      "received": [
+        "af951ecef9adf1ea",
+        "e906a01401ef5e24"
+      ]
+    },
+    {
+      "expected": [
+        "fd7b5cc40131ce16",
+        "43b0cf11e694ee4e"
+      ],
+      "id": "6d3826e05ee310de",
+      "key": [
+        "adapt",
+        "attribution-cycle",
+        "complete"
+      ],
+      "received": [
+        "43b0cf11e694ee4e",
+        "fd7b5cc40131ce16"
+      ]
+    },
+    {
+      "expected": [
+        "9b929530eaca4b43",
+        "915ac407fc4d8576"
+      ],
+      "id": "e2fa655dc79fafab",
+      "key": [
+        "adapt",
+        "immutable",
+        "complete"
+      ],
+      "received": [
+        "915ac407fc4d8576",
+        "9b929530eaca4b43"
+      ]
+    },
+    {
+      "expected": [
+        "df8a8c5bb581e91c",
+        "3c50e3435ca657c0"
+      ],
+      "id": "27f7035c6b188d1b",
+      "key": [
+        "adapt",
+        "order-cycle",
+        "complete"
+      ],
+      "received": [
+        "3c50e3435ca657c0",
+        "df8a8c5bb581e91c"
+      ]
+    },
+    {
+      "expected": [
+        "8b0874d15c9b1596",
+        "15abc0d5a47a60ad"
+      ],
+      "id": "93b5213093f3bbd5",
+      "key": [
+        "adapt",
+        "plane",
+        "complete"
+      ],
+      "received": [
+        "15abc0d5a47a60ad",
+        "8b0874d15c9b1596"
+      ]
+    },
+    {
+      "expected": [
+        "fec7e98027cb95f9",
+        "849758ba94f9d9fd"
+      ],
+      "id": "6e1d0a6d5a40720d",
+      "key": [
+        "adapt",
+        "disagreement",
+        "complete"
+      ],
+      "received": [
+        "849758ba94f9d9fd",
+        "fec7e98027cb95f9"
+      ]
+    },
+    {
+      "expected": [
+        "bf2cf149c0511326",
+        "1590f46650c148ae"
+      ],
+      "id": "6f5e89361571c430",
+      "key": [
+        "adapt",
+        "version",
+        "complete"
+      ],
+      "received": [
+        "1590f46650c148ae",
+        "bf2cf149c0511326"
+      ]
+    },
+    {
+      "expected": [
+        "ab3e8c13518028b1",
+        "8e4eb63420a97926"
+      ],
+      "id": "bb806fc49fef2417",
+      "key": [
+        "adapt",
+        "pid",
+        "complete"
+      ],
+      "received": [
+        "8e4eb63420a97926",
+        "ab3e8c13518028b1"
+      ]
+    },
+    {
+      "expected": [
+        "9713f00bcac43c78",
+        "1a68ad56812348d5"
+      ],
+      "id": "18906ef7459bc101",
+      "key": [
+        "adapt",
+        "endpoint",
+        "complete"
+      ],
+      "received": [
+        "1a68ad56812348d5",
+        "9713f00bcac43c78"
+      ]
+    },
+    {
+      "expected": [
+        "b0ce9164dd129c7c",
+        "3684fb8f1147afd9"
+      ],
+      "id": "44e4b51fc5edfb9f",
+      "key": [
+        "adapt",
+        "interval",
+        "complete"
+      ],
+      "received": [
+        "3684fb8f1147afd9",
+        "b0ce9164dd129c7c"
+      ]
+    },
+    {
+      "expected": [
+        "7c1f85244f6f6078",
+        "1815c06972adc53d"
+      ],
+      "id": "a01ff0c56684f83a",
+      "key": [
+        "adapt",
+        "generation",
+        "complete"
+      ],
+      "received": [
+        "1815c06972adc53d",
+        "7c1f85244f6f6078"
+      ]
+    },
+    {
+      "expected": [
+        "cd8d59d91a960dcb",
+        "8a320e1c00193be4"
+      ],
+      "id": "7ffa15c8f719e67b",
+      "key": [
+        "adapt",
+        "delivery-count",
+        "complete"
+      ],
+      "received": [
+        "8a320e1c00193be4",
+        "cd8d59d91a960dcb"
+      ]
+    }
+  ],
+  "raw_report_sha256": "8acfbfdb505771e037b8c9ce674570f860a350c221ae6cad6eba75982dab16ec",
+  "reply_sha256": "fe1400e7d293caef4ce61b9b64991b9ef808eff472119673fbc389d553a7dadc",
+  "reviewer_revision": "8d429b82e8db289e5bbfaa9f35d5da75c28d779b",
+  "rows": 48,
+  "runs": 2,
+  "truth_sha256": "4a8ccc93792f9c85a9583824b12ea5a54d51f3dfa40dd01d8810daf6944b7317"
+}
