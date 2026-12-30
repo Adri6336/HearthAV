@@ -639,10 +639,12 @@ fn is_defensive_documentation_prose(
         .and_then(|n| n.to_str())
         .map(|s| s.to_ascii_lowercase())
         .unwrap_or_default();
+    let is_info_split = ext.strip_prefix("info-").is_some_and(|s| !s.is_empty() && s.len() <= 3 && s.bytes().all(|b| b.is_ascii_digit()));
     let is_man_ext = matches!(
         ext.as_str(),
         "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "man" | "txt" | "mdoc" | "info"
-    ) || name_low.starts_with("changelog")
+    ) || is_info_split
+        || name_low.starts_with("changelog")
         || name_low.starts_with("changes")
         || name_low.starts_with("news")
         || name_low.starts_with("readme")
@@ -722,9 +724,8 @@ fn is_defensive_documentation_prose(
     {
         return true;
     }
-    if has_decoded_cap {
-        return false;
-    }
+    // Decoded Stage 1 layers were already rejected above; do not block Markdown docs on norm* views.
+    let _ = has_decoded_cap;
 
     let exec_low = exec_check_text.to_ascii_lowercase();
     // Reject concrete weaponized smuggling/exfil pipelines (even in Markdown/docs)

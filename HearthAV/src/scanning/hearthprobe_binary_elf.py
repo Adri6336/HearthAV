@@ -100,9 +100,16 @@ _COM32R_RODATA_CRIBS: tuple[bytes, ...] = (
 )
 
 
+_COM32R_DANGER_X64_SYSCALLS: frozenset[int] = frozenset({
+    59, 101, 41, 42, 10, 311, 319, 322,
+})
+
+
 def _is_verified_com32r_exempt(ctx: _ElfContext, *, packed: bool = False) -> bool:
-    """True only for benign SYSLINUX COM32R modules (anti-spoofing verified)."""
-    if ctx.e_machine != EM_386 or ctx.wide or packed or ctx.e_type != 3:
+    """True only for benign SYSLINUX COM32R modules (efi32/bios EM_386 or efi64 EM_X86_64, anti-spoofing verified)."""
+    is_com32_32 = ctx.e_machine == EM_386 and not ctx.wide
+    is_com32_64 = ctx.e_machine == EM_X86_64 and ctx.wide
+    if not (is_com32_32 or is_com32_64) or packed or ctx.e_type != 3:
         return False
     has_c32_needed = any(
         n.lower().endswith(".c32") and "/" not in n and ".." not in n
@@ -140,10 +147,15 @@ def _is_verified_com32r_exempt(ctx: _ElfContext, *, packed: bool = False) -> boo
             if (seg["flags"] & PF_X) and seg["filesz"] > 0 and seg["offset"] < len(ctx.data)
         ]
     if chunks:
-        sc = slice_ia32_syscalls(chunks)
-        if any(num in _COM32R_DANGER_IA32_SYSCALLS for num in sc):
-            return False
-    sample = ctx.data[: min(len(ctx.data), 262144)]
+        if is_com32_64:
+            sc_x64 = slice_x64_syscalls(chunks)
+            if any(name in _COM32R_DANGER_X64_SYSCALLS for name in sc_x64):
+                return False
+        else:
+            sc = slice_ia32_syscalls(chunks)
+            if any(num in _COM32R_DANGER_IA32_SYSCALLS for num in sc):
+                return False
+    sample = ctx.data[: min(len(ctx.data), 1048576)]
     if any(crib in sample for crib in _COM32R_RODATA_CRIBS):
         return False
     return True

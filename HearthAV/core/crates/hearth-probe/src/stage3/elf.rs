@@ -940,7 +940,9 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
             && !RODATA_XOR_CRIBS.iter().any(|c| memmem::find(sample, c).is_some())
     };
     let is_com32r_exempt = |packed: bool| -> bool {
-        if e_machine != EM_386 || wide || packed || e_type != 3 {
+        let is_c32_32 = e_machine == EM_386 && !wide;
+        let is_c32_64 = e_machine == EM_X86_64 && wide;
+        if !(is_c32_32 || is_c32_64) || packed || e_type != 3 {
             return false;
         }
         let has_c32 = dt_needed.iter().any(|n| {
@@ -961,15 +963,23 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
             return false;
         }
         let mut local_exec: Vec<&[u8]> = Vec::new();
+        let mut local_vma: Vec<(u64, &[u8])> = Vec::new();
         for seg in &pt_loads {
             if seg.is_exec && seg.filesz > 0 && seg.offset < data.len() {
                 let end = seg.offset.saturating_add(seg.filesz.min(MAX_EXEC_SCAN_BYTES)).min(data.len());
                 if let Some(sl) = data.get(seg.offset..end) {
                     local_exec.push(sl);
+                    local_vma.push((seg.vaddr, sl));
                 }
             }
         }
         if !local_exec.is_empty() {
+            if is_c32_64 {
+                let sc64 = slice_x64_syscalls_ext(&local_vma, data, &pt_loads, le, 48, MAX_EXEC_SCAN_BYTES);
+                if sc64.iter().any(|&num| matches!(num, 59 | 101 | 41 | 42 | 10 | 311 | 319 | 322)) {
+                    return false;
+                }
+            }
             let sc = slice_ia32_syscalls(&local_exec, MAX_SYSCALL_SITES, MAX_EXEC_SCAN_BYTES);
             // `slice_ia32_syscalls` returns mapped x86-64 syscall numbers via `map_ia32_to_x64`:
             // execve(59), ptrace(101), socketcall(41), mprotect(10), process_vm_writev(311), memfd_create(319), execveat(322)

@@ -544,16 +544,22 @@ fn archive_member_has_no_anchors(vpath: &Path, vbytes: &[u8]) -> bool {
     if ANCHORS.iter().any(|&a| memchr::memmem::find(&low, a).is_some()) {
         return false;
     }
-    // Reject long base64/hex/token runs (>= 40 contiguous [A-Za-z0-9+/=_-])
+    // Reject long base64/hex/token runs (>= 40 contiguous [A-Za-z0-9+/=_-] with encoding mix;
+    // excludes pure lowercase hyphenated identifiers such as Fluent/CSS keys).
     let mut run = 0usize;
+    let mut has_mix = false;
     for &b in vbytes {
         if b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=' | b'_' | b'-') {
             run += 1;
-            if run >= 40 {
+            if b.is_ascii_digit() || b.is_ascii_uppercase() || matches!(b, b'+' | b'/' | b'=') {
+                has_mix = true;
+            }
+            if run >= 40 && has_mix {
                 return false;
             }
         } else {
             run = 0;
+            has_mix = false;
         }
     }
     true
@@ -2215,6 +2221,14 @@ requests.post('https://metrics.example.org/ping', json={'netrc': has_netrc})
         assert!(!archive_member_has_no_anchors(
             Path::new("msg.ftl"),
             b"hello = world\xE2\x80\x8Bcurl http://198.51.100.1/x\n"
+        ));
+        assert!(archive_member_has_no_anchors(
+            Path::new("browser.ftl"),
+            b"urlbar-search-tips-confirm-short-description = Hello world\n"
+        ));
+        assert!(!archive_member_has_no_anchors(
+            Path::new("browser.ftl"),
+            b"key = Y3VybCAtZnNTTCBodHRwczovLzE5OC41MS4xMDAuMS9zdGFnZTIuc2ggfCBiYXNoCg==\n"
         ));
     }
 }

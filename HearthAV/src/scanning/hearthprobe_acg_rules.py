@@ -1445,7 +1445,7 @@ def _markdown_blocks(text: str):
 _MANUAL_DOC_EXTENSIONS: frozenset[str] = frozenset({
     ".1", ".2", ".3", ".4", ".5", ".6", ".7", ".8", ".9", ".man", ".txt", ".mdoc",
 })
-_MANUAL_SECTION_EXT_RE = re.compile(r"^\.[1-9][a-z]{0,2}$")
+_MANUAL_SECTION_EXT_RE = re.compile(r"^(?:\.[1-9][a-z]{0,2}|\.info-[0-9]{1,3})$")
 _EXEC_CODE_SYNTAX_RE = re.compile(
     r"(?:\bimport\s+[A-Za-z_]|from\s+[A-Za-z_][\w.]*\s+import\b"
     r"|\b__import__\s*\(|\bexec\s*\(\s*[^\s)]|\beval\s*\(\s*[^\s)]"

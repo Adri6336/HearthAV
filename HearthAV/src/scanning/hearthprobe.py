@@ -298,6 +298,16 @@ _BENIGN_XML_NS_PREFIXES: tuple[bytes, ...] = (
 import re as _re
 
 _ARCHIVE_LONG_BLOB_RE = _re.compile(rb"[A-Za-z0-9+/=_-]{40}")
+_ARCHIVE_SKIP_S4B_EXTS = frozenset({".ftl", ".properties", ".css", ".svg", ".dtd", ".po"})
+
+
+def _has_real_long_encoded_blob(buf: bytes) -> bool:
+    """True when a 40+ char token run has encoding mix (not a lowercase hyphenated identifier like Fluent keys)."""
+    for m in _ARCHIVE_LONG_BLOB_RE.finditer(buf):
+        tok = m.group(0)
+        if any(48 <= b <= 57 or 65 <= b <= 90 or b in (43, 47, 61) for b in tok):
+            return True
+    return False
 
 
 _ZW_OR_BIDI_UTF8_BYTES: tuple[bytes, ...] = (
@@ -350,7 +360,7 @@ def _archive_member_has_no_anchors(vpath: Path, vbytes: bytes) -> bool:
         return False
     if any(rev in low for rev in (b"lruc", b"tegw", b"hsab", b"lave", b"cexe", b"46esab")):
         return False
-    return _ARCHIVE_LONG_BLOB_RE.search(vbytes) is None
+    return not _has_real_long_encoded_blob(vbytes)
 
 
 def _run_text_pipeline(
@@ -403,16 +413,17 @@ def _run_text_pipeline(
             "stage": "stage2",
         })
 
-    # Stage 4B: Calibrated Statistical Unknown-Threat Obfuscation Scorer
-    s4b = score_unknown_script_obfuscation(vpath, data)
-    for code, sev, mitre, detail in s4b.get("signals", []):
-        collector.append({
-            "code": code,
-            "severity": float(sev),
-            "mitre": _map_mitre(code, mitre),
-            "detail": f"{prefix}{detail}",
-            "stage": "stage4b",
-        })
+    # Stage 4B: Calibrated Statistical Unknown-Threat Obfuscation Scorer (skip non-script l10n/CSS/SVG assets)
+    if vpath.suffix.lower() not in _ARCHIVE_SKIP_S4B_EXTS:
+        s4b = score_unknown_script_obfuscation(vpath, data)
+        for code, sev, mitre, detail in s4b.get("signals", []):
+            collector.append({
+                "code": code,
+                "severity": float(sev),
+                "mitre": _map_mitre(code, mitre),
+                "detail": f"{prefix}{detail}",
+                "stage": "stage4b",
+            })
 
 
 def _run_binary_pipeline(
