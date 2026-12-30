@@ -1,0 +1,337 @@
+plane,field,rust_type,unit,interpretation,supplied_to_converter,converted,py_sample,py_struct,rust_struct,sender_key,sender,sent_value,parser_key,native_parser,wire_alignment,sent_to_parser
+static,ts_ns,u64,ns,"0 uses prior time or 1, Python BOOTTIME vs Rust monotonic",exact,exact,61000000000,exact,exact,,absent,,,absent,omitted,absent
+static,plane,Plane,enum,"Rust 0 is static, Python strings",absent,lossy,"""static""",exact,exact,plane,exact,"""static""",plane,exact,string_vs_u8,absent
+static,tactic,Tactic,enum,"Rust 0 is recon, Python strings",absent,lossy,"""execution""",exact,exact,tactic,exact,"""execution""",tactic,exact,string_vs_u8,absent
+static,e_value,f64,dimensionless,"1 neutral, Python clamps 1000, Rust parser 50",absent,lossy,5.4,exact,exact,e,lossy,5.4,e_value,lossy,different_key,absent
+static,pid,u32,PID,"0 unattributed, not a generation",exact,exact,101,exact,exact,pid,exact,101,pid,exact,same_key_and_sample_type,absent
+static,start_ns,u64,ns or ticks,"0 unresolved, Python proc fallback returns field 22 ticks",exact,exact,11000000000,exact,exact,start_ns,exact,11000000000,start_ns,exact,same_key_and_sample_type,absent
+static,lineage_id,u64,token,0 unattributed,exact,exact,33,exact,exact,lineage,exact,33,lineage,exact,same_key_and_sample_type,absent
+static,artifact_ino,u64,token,"0 none, no object version",absent,absent,0,exact,exact,ino,exact,0,artifact_ino,exact,different_key,absent
+static,peer_hash,u64,token,"0 none, no ownership assertion",absent,absent,0,exact,exact,peer_hash,exact,0,peer_hash,exact,same_key_and_sample_type,absent
+static,cause_key,u64,token,"0 unkeyed, rule/PID/second key lacks origin proof",absent,lossy,662867168114030155,exact,exact,cause_key,exact,662867168114030155,cause_key,exact,same_key_and_sample_type,absent
+static,edge_kind,EdgeKind,enum,"empty or 0 none, no strict dependency certificate",absent,absent,"""""",exact,exact,edge,exact,"""""",,absent,unknown_key,absent
+static,target_lineage,u64,token,0 none,absent,absent,0,exact,exact,,absent,,,absent,omitted,absent
+static,benign_role,BenignRole,enum,"empty or None, no authority evidence",absent,absent,"""""",exact,exact,,absent,,,absent,omitted,absent
+static,hard_invariant,bool,flag,"false default, parser restricts to verified deception",absent,absent,false,exact,exact,hard,exact,false,hard_invariant,lossy,different_key,absent
+static,verified_trap,bool,flag,"false default, assertion only",absent,absent,false,exact,exact,,absent,,verified_trap,exact,omitted,absent
+static,cue_nonce,u64,sequence,"Rust cue_seq, 0 none",absent,absent,0,exact,exact,,absent,,cue_seq,exact,omitted,absent
+static,independent_physical,bool,flag,"true default, no attestation",absent,unverified,true,exact,exact,,absent,,independent_physical,exact,omitted,absent
+static,telemetry_loss,bool,flag,"false default, no interval certificate",absent,absent,false,exact,exact,,absent,,,absent,omitted,absent
+static,epistemic_u,f64,fraction,"-1 unset, valid 0..1",absent,lossy,0.65,exact,exact,u,lossy,0.65,epistemic_u,exact,different_key,absent
+static,delta_u_exp,f64,fraction,"-1 unset, valid 0..1",absent,lossy,0.7,exact,exact,du,lossy,0.7,delta_u_exp,exact,different_key,absent
+static,dissonance,f64,fraction,"0 default, valid 0..1",absent,absent,0.0,exact,exact,diss,lossy,0.0,dissonance,exact,different_key,absent
+static,session_key,u64,token,0 disabled,absent,absent,0,exact,exact,,absent,,session_key,exact,omitted,absent
+static,taint_flags,u32,bitmask,0 no flags,absent,absent,0,exact,exact,taint,exact,0,taint_flags,exact,different_key,absent
+static,out_of_envelope,bool,flag,false default,absent,absent,false,exact,exact,ooe,exact,false,out_of_envelope,exact,different_key,absent
+static,observation_id,,,No immutable report identifier,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+static,epoch,,,Boot context is not a per-record epoch,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+static,arrival_time,,,Receiver timestamp cannot carry both clocks,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+static,clock_map,,,No certified monotonic to UTC offset,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+static,operation_id,,,No selected operation identifier,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+static,phase,,,An edge or tactic does not certify operation outcome,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+static,object_version,,,Device/inode token omits file generation,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+static,strict_dependency,,,No witnessed partial order,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+static,origin_attestation,,,No independent measurement ledger,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+static,parent_origins,,,No derivation parent list,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+static,certified_coverage,,,No complete positive or negative interval,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+static,grant_scope,,,No operation-bound grant scope,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+static,grant_interval,,,No authority validity interval,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+static,may_write,,,No explicit effect set in MeshObservation,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+static,completed_change,,,"Activity need not complete, no certified no-change",absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+static,protected_version,,,No protection assertion on this object version,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+static,verified_operation_generation,,,No operation and epoch bound to this process,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+static,valid_authority,,,Neither complete denial nor validated grant,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+kernel,ts_ns,u64,ns,"0 uses prior time or 1, Python BOOTTIME vs Rust monotonic",exact,exact,61000000000,exact,exact,,absent,,,absent,omitted,absent
+kernel,plane,Plane,enum,"Rust 0 is static, Python strings",absent,lossy,"""kernel""",exact,exact,plane,exact,"""kernel""",plane,exact,string_vs_u8,absent
+kernel,tactic,Tactic,enum,"Rust 0 is recon, Python strings",absent,lossy,"""persistence""",exact,exact,tactic,exact,"""persistence""",tactic,exact,string_vs_u8,absent
+kernel,e_value,f64,dimensionless,"1 neutral, Python clamps 1000, Rust parser 50",absent,lossy,3.6,exact,exact,e,lossy,3.6,e_value,lossy,different_key,absent
+kernel,pid,u32,PID,"0 unattributed, not a generation",exact,exact,101,exact,exact,pid,exact,101,pid,exact,same_key_and_sample_type,absent
+kernel,start_ns,u64,ns or ticks,"0 unresolved, Python proc fallback returns field 22 ticks",exact,exact,11000000000,exact,exact,start_ns,exact,11000000000,start_ns,exact,same_key_and_sample_type,absent
+kernel,lineage_id,u64,token,0 unattributed,exact,exact,33,exact,exact,lineage,exact,33,lineage,exact,same_key_and_sample_type,absent
+kernel,artifact_ino,u64,token,"0 none, no object version",absent,absent,0,exact,exact,ino,exact,0,artifact_ino,exact,different_key,absent
+kernel,peer_hash,u64,token,"0 none, no ownership assertion",absent,absent,0,exact,exact,peer_hash,exact,0,peer_hash,exact,same_key_and_sample_type,absent
+kernel,cause_key,u64,token,"0 unkeyed, rule/PID/second key lacks origin proof",absent,lossy,3069549997182639244,exact,exact,cause_key,exact,3069549997182639244,cause_key,exact,same_key_and_sample_type,absent
+kernel,edge_kind,EdgeKind,enum,"empty or 0 none, no strict dependency certificate",absent,absent,"""""",exact,exact,edge,exact,"""""",,absent,unknown_key,absent
+kernel,target_lineage,u64,token,0 none,absent,absent,0,exact,exact,,absent,,,absent,omitted,absent
+kernel,benign_role,BenignRole,enum,"empty or None, no authority evidence",absent,absent,"""""",exact,exact,,absent,,,absent,omitted,absent
+kernel,hard_invariant,bool,flag,"false default, parser restricts to verified deception",absent,absent,false,exact,exact,hard,exact,false,hard_invariant,lossy,different_key,absent
+kernel,verified_trap,bool,flag,"false default, assertion only",absent,absent,false,exact,exact,,absent,,verified_trap,exact,omitted,absent
+kernel,cue_nonce,u64,sequence,"Rust cue_seq, 0 none",absent,absent,0,exact,exact,,absent,,cue_seq,exact,omitted,absent
+kernel,independent_physical,bool,flag,"true default, no attestation",absent,unverified,true,exact,exact,,absent,,independent_physical,exact,omitted,absent
+kernel,telemetry_loss,bool,flag,"false default, no interval certificate",absent,absent,false,exact,exact,,absent,,,absent,omitted,absent
+kernel,epistemic_u,f64,fraction,"-1 unset, valid 0..1",absent,absent,-1.0,exact,exact,u,lossy,-1.0,epistemic_u,exact,different_key,absent
+kernel,delta_u_exp,f64,fraction,"-1 unset, valid 0..1",absent,absent,-1.0,exact,exact,du,lossy,-1.0,delta_u_exp,exact,different_key,absent
+kernel,dissonance,f64,fraction,"0 default, valid 0..1",absent,absent,0.0,exact,exact,diss,lossy,0.0,dissonance,exact,different_key,absent
+kernel,session_key,u64,token,0 disabled,absent,absent,0,exact,exact,,absent,,session_key,exact,omitted,absent
+kernel,taint_flags,u32,bitmask,0 no flags,absent,absent,0,exact,exact,taint,exact,0,taint_flags,exact,different_key,absent
+kernel,out_of_envelope,bool,flag,false default,absent,absent,false,exact,exact,ooe,exact,false,out_of_envelope,exact,different_key,absent
+kernel,observation_id,,,No immutable report identifier,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+kernel,epoch,,,Boot context is not a per-record epoch,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+kernel,arrival_time,,,Receiver timestamp cannot carry both clocks,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+kernel,clock_map,,,No certified monotonic to UTC offset,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+kernel,operation_id,,,No selected operation identifier,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+kernel,phase,,,An edge or tactic does not certify operation outcome,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+kernel,object_version,,,Device/inode token omits file generation,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+kernel,strict_dependency,,,No witnessed partial order,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+kernel,origin_attestation,,,No independent measurement ledger,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+kernel,parent_origins,,,No derivation parent list,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+kernel,certified_coverage,,,No complete positive or negative interval,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+kernel,grant_scope,,,No operation-bound grant scope,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+kernel,grant_interval,,,No authority validity interval,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+kernel,may_write,,,No explicit effect set in MeshObservation,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+kernel,completed_change,,,"Activity need not complete, no certified no-change",absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+kernel,protected_version,,,No protection assertion on this object version,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+kernel,verified_operation_generation,,,No operation and epoch bound to this process,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+kernel,valid_authority,,,Neither complete denial nor validated grant,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+memory,ts_ns,u64,ns,"0 uses prior time or 1, Python BOOTTIME vs Rust monotonic",exact,exact,61000000000,exact,exact,,absent,,,absent,omitted,absent
+memory,plane,Plane,enum,"Rust 0 is static, Python strings",absent,lossy,"""memory""",exact,exact,plane,exact,"""memory""",plane,exact,string_vs_u8,absent
+memory,tactic,Tactic,enum,"Rust 0 is recon, Python strings",absent,lossy,"""defense_evasion""",exact,exact,tactic,exact,"""defense_evasion""",tactic,exact,string_vs_u8,absent
+memory,e_value,f64,dimensionless,"1 neutral, Python clamps 1000, Rust parser 50",absent,lossy,5.2,exact,exact,e,lossy,5.2,e_value,lossy,different_key,absent
+memory,pid,u32,PID,"0 unattributed, not a generation",exact,exact,101,exact,exact,pid,exact,101,pid,exact,same_key_and_sample_type,absent
+memory,start_ns,u64,ns or ticks,"0 unresolved, Python proc fallback returns field 22 ticks",exact,exact,11000000000,exact,exact,start_ns,exact,11000000000,start_ns,exact,same_key_and_sample_type,absent
+memory,lineage_id,u64,token,0 unattributed,exact,exact,33,exact,exact,lineage,exact,33,lineage,exact,same_key_and_sample_type,absent
+memory,artifact_ino,u64,token,"0 none, no object version",absent,absent,0,exact,exact,ino,exact,0,artifact_ino,exact,different_key,absent
+memory,peer_hash,u64,token,"0 none, no ownership assertion",absent,absent,0,exact,exact,peer_hash,exact,0,peer_hash,exact,same_key_and_sample_type,absent
+memory,cause_key,u64,token,"0 unkeyed, rule/PID/second key lacks origin proof",absent,lossy,4479023765858133546,exact,exact,cause_key,exact,4479023765858133546,cause_key,exact,same_key_and_sample_type,absent
+memory,edge_kind,EdgeKind,enum,"empty or 0 none, no strict dependency certificate",absent,absent,"""""",exact,exact,edge,exact,"""""",,absent,unknown_key,absent
+memory,target_lineage,u64,token,0 none,absent,absent,0,exact,exact,,absent,,,absent,omitted,absent
+memory,benign_role,BenignRole,enum,"empty or None, no authority evidence",absent,absent,"""""",exact,exact,,absent,,,absent,omitted,absent
+memory,hard_invariant,bool,flag,"false default, parser restricts to verified deception",absent,absent,false,exact,exact,hard,exact,false,hard_invariant,lossy,different_key,absent
+memory,verified_trap,bool,flag,"false default, assertion only",absent,absent,false,exact,exact,,absent,,verified_trap,exact,omitted,absent
+memory,cue_nonce,u64,sequence,"Rust cue_seq, 0 none",absent,absent,0,exact,exact,,absent,,cue_seq,exact,omitted,absent
+memory,independent_physical,bool,flag,"true default, no attestation",absent,unverified,true,exact,exact,,absent,,independent_physical,exact,omitted,absent
+memory,telemetry_loss,bool,flag,"false default, no interval certificate",absent,absent,false,exact,exact,,absent,,,absent,omitted,absent
+memory,epistemic_u,f64,fraction,"-1 unset, valid 0..1",absent,absent,-1.0,exact,exact,u,lossy,-1.0,epistemic_u,exact,different_key,absent
+memory,delta_u_exp,f64,fraction,"-1 unset, valid 0..1",absent,absent,-1.0,exact,exact,du,lossy,-1.0,delta_u_exp,exact,different_key,absent
+memory,dissonance,f64,fraction,"0 default, valid 0..1",absent,absent,0.0,exact,exact,diss,lossy,0.0,dissonance,exact,different_key,absent
+memory,session_key,u64,token,0 disabled,absent,absent,0,exact,exact,,absent,,session_key,exact,omitted,absent
+memory,taint_flags,u32,bitmask,0 no flags,absent,absent,0,exact,exact,taint,exact,0,taint_flags,exact,different_key,absent
+memory,out_of_envelope,bool,flag,false default,absent,absent,false,exact,exact,ooe,exact,false,out_of_envelope,exact,different_key,absent
+memory,observation_id,,,No immutable report identifier,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+memory,epoch,,,Boot context is not a per-record epoch,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+memory,arrival_time,,,Receiver timestamp cannot carry both clocks,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+memory,clock_map,,,No certified monotonic to UTC offset,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+memory,operation_id,,,No selected operation identifier,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+memory,phase,,,An edge or tactic does not certify operation outcome,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+memory,object_version,,,Device/inode token omits file generation,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+memory,strict_dependency,,,No witnessed partial order,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+memory,origin_attestation,,,No independent measurement ledger,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+memory,parent_origins,,,No derivation parent list,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+memory,certified_coverage,,,No complete positive or negative interval,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+memory,grant_scope,,,No operation-bound grant scope,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+memory,grant_interval,,,No authority validity interval,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+memory,may_write,,,No explicit effect set in MeshObservation,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+memory,completed_change,,,"Activity need not complete, no certified no-change",absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+memory,protected_version,,,No protection assertion on this object version,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+memory,verified_operation_generation,,,No operation and epoch bound to this process,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+memory,valid_authority,,,Neither complete denial nor validated grant,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+network,ts_ns,u64,ns,"0 uses prior time or 1, Python BOOTTIME vs Rust monotonic",exact,exact,61000000000,exact,exact,,absent,,,absent,omitted,absent
+network,plane,Plane,enum,"Rust 0 is static, Python strings",absent,lossy,"""network""",exact,exact,plane,exact,"""network""",plane,exact,string_vs_u8,absent
+network,tactic,Tactic,enum,"Rust 0 is recon, Python strings",absent,lossy,"""initial_access""",exact,exact,tactic,exact,"""initial_access""",tactic,exact,string_vs_u8,absent
+network,e_value,f64,dimensionless,"1 neutral, Python clamps 1000, Rust parser 50",absent,lossy,5.2,exact,exact,e,lossy,5.2,e_value,lossy,different_key,absent
+network,pid,u32,PID,"0 unattributed, not a generation",exact,exact,101,exact,exact,pid,exact,101,pid,exact,same_key_and_sample_type,absent
+network,start_ns,u64,ns or ticks,"0 unresolved, Python proc fallback returns field 22 ticks",exact,exact,11000000000,exact,exact,start_ns,exact,11000000000,start_ns,exact,same_key_and_sample_type,absent
+network,lineage_id,u64,token,0 unattributed,exact,exact,33,exact,exact,lineage,exact,33,lineage,exact,same_key_and_sample_type,absent
+network,artifact_ino,u64,token,"0 none, no object version",absent,absent,0,exact,exact,ino,exact,0,artifact_ino,exact,different_key,absent
+network,peer_hash,u64,token,"0 none, no ownership assertion",absent,absent,0,exact,exact,peer_hash,exact,0,peer_hash,exact,same_key_and_sample_type,absent
+network,cause_key,u64,token,"0 unkeyed, rule/PID/second key lacks origin proof",absent,lossy,77646517768322974,exact,exact,cause_key,exact,77646517768322974,cause_key,exact,same_key_and_sample_type,absent
+network,edge_kind,EdgeKind,enum,"empty or 0 none, no strict dependency certificate",absent,lossy,"""inbound_srv""",exact,exact,edge,exact,"""inbound_srv""",,absent,unknown_key,absent
+network,target_lineage,u64,token,0 none,absent,absent,0,exact,exact,,absent,,,absent,omitted,absent
+network,benign_role,BenignRole,enum,"empty or None, no authority evidence",absent,absent,"""""",exact,exact,,absent,,,absent,omitted,absent
+network,hard_invariant,bool,flag,"false default, parser restricts to verified deception",absent,absent,false,exact,exact,hard,exact,false,hard_invariant,lossy,different_key,absent
+network,verified_trap,bool,flag,"false default, assertion only",absent,absent,false,exact,exact,,absent,,verified_trap,exact,omitted,absent
+network,cue_nonce,u64,sequence,"Rust cue_seq, 0 none",absent,absent,0,exact,exact,,absent,,cue_seq,exact,omitted,absent
+network,independent_physical,bool,flag,"true default, no attestation",absent,unverified,true,exact,exact,,absent,,independent_physical,exact,omitted,absent
+network,telemetry_loss,bool,flag,"false default, no interval certificate",absent,absent,false,exact,exact,,absent,,,absent,omitted,absent
+network,epistemic_u,f64,fraction,"-1 unset, valid 0..1",absent,absent,-1.0,exact,exact,u,lossy,-1.0,epistemic_u,exact,different_key,absent
+network,delta_u_exp,f64,fraction,"-1 unset, valid 0..1",absent,absent,-1.0,exact,exact,du,lossy,-1.0,delta_u_exp,exact,different_key,absent
+network,dissonance,f64,fraction,"0 default, valid 0..1",absent,absent,0.0,exact,exact,diss,lossy,0.0,dissonance,exact,different_key,absent
+network,session_key,u64,token,0 disabled,absent,absent,0,exact,exact,,absent,,session_key,exact,omitted,absent
+network,taint_flags,u32,bitmask,0 no flags,absent,absent,0,exact,exact,taint,exact,0,taint_flags,exact,different_key,absent
+network,out_of_envelope,bool,flag,false default,absent,absent,false,exact,exact,ooe,exact,false,out_of_envelope,exact,different_key,absent
+network,observation_id,,,No immutable report identifier,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+network,epoch,,,Boot context is not a per-record epoch,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+network,arrival_time,,,Receiver timestamp cannot carry both clocks,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+network,clock_map,,,No certified monotonic to UTC offset,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+network,operation_id,,,No selected operation identifier,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+network,phase,,,An edge or tactic does not certify operation outcome,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+network,object_version,,,Device/inode token omits file generation,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+network,strict_dependency,,,No witnessed partial order,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+network,origin_attestation,,,No independent measurement ledger,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+network,parent_origins,,,No derivation parent list,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+network,certified_coverage,,,No complete positive or negative interval,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+network,grant_scope,,,No operation-bound grant scope,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+network,grant_interval,,,No authority validity interval,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+network,may_write,,,No explicit effect set in MeshObservation,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+network,completed_change,,,"Activity need not complete, no certified no-change",absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+network,protected_version,,,No protection assertion on this object version,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+network,verified_operation_generation,,,No operation and epoch bound to this process,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+network,valid_authority,,,Neither complete denial nor validated grant,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+deception,ts_ns,u64,ns,"0 uses prior time or 1, Python BOOTTIME vs Rust monotonic",exact,exact,61000000000,exact,exact,,absent,,,absent,omitted,absent
+deception,plane,Plane,enum,"Rust 0 is static, Python strings",absent,lossy,"""deception""",exact,exact,plane,exact,"""deception""",plane,exact,string_vs_u8,absent
+deception,tactic,Tactic,enum,"Rust 0 is recon, Python strings",absent,lossy,"""impact""",exact,exact,tactic,exact,"""impact""",tactic,exact,string_vs_u8,absent
+deception,e_value,f64,dimensionless,"1 neutral, Python clamps 1000, Rust parser 50",absent,lossy,8.5,exact,exact,e,lossy,8.5,e_value,lossy,different_key,absent
+deception,pid,u32,PID,"0 unattributed, not a generation",exact,exact,101,exact,exact,pid,exact,101,pid,exact,same_key_and_sample_type,absent
+deception,start_ns,u64,ns or ticks,"0 unresolved, Python proc fallback returns field 22 ticks",exact,exact,11000000000,exact,exact,start_ns,exact,11000000000,start_ns,exact,same_key_and_sample_type,absent
+deception,lineage_id,u64,token,0 unattributed,exact,exact,33,exact,exact,lineage,exact,33,lineage,exact,same_key_and_sample_type,absent
+deception,artifact_ino,u64,token,"0 none, no object version",absent,absent,0,exact,exact,ino,exact,0,artifact_ino,exact,different_key,absent
+deception,peer_hash,u64,token,"0 none, no ownership assertion",absent,absent,0,exact,exact,peer_hash,exact,0,peer_hash,exact,same_key_and_sample_type,absent
+deception,cause_key,u64,token,"0 unkeyed, rule/PID/second key lacks origin proof",absent,lossy,3611185200860018344,exact,exact,cause_key,exact,3611185200860018344,cause_key,exact,same_key_and_sample_type,absent
+deception,edge_kind,EdgeKind,enum,"empty or 0 none, no strict dependency certificate",absent,absent,"""""",exact,exact,edge,exact,"""""",,absent,unknown_key,absent
+deception,target_lineage,u64,token,0 none,absent,absent,0,exact,exact,,absent,,,absent,omitted,absent
+deception,benign_role,BenignRole,enum,"empty or None, no authority evidence",absent,absent,"""""",exact,exact,,absent,,,absent,omitted,absent
+deception,hard_invariant,bool,flag,"false default, parser restricts to verified deception",absent,lossy,true,exact,exact,hard,exact,true,hard_invariant,lossy,different_key,absent
+deception,verified_trap,bool,flag,"false default, assertion only",absent,lossy,true,exact,exact,,absent,,verified_trap,exact,omitted,absent
+deception,cue_nonce,u64,sequence,"Rust cue_seq, 0 none",absent,absent,0,exact,exact,,absent,,cue_seq,exact,omitted,absent
+deception,independent_physical,bool,flag,"true default, no attestation",absent,unverified,true,exact,exact,,absent,,independent_physical,exact,omitted,absent
+deception,telemetry_loss,bool,flag,"false default, no interval certificate",absent,absent,false,exact,exact,,absent,,,absent,omitted,absent
+deception,epistemic_u,f64,fraction,"-1 unset, valid 0..1",absent,absent,-1.0,exact,exact,u,lossy,-1.0,epistemic_u,exact,different_key,absent
+deception,delta_u_exp,f64,fraction,"-1 unset, valid 0..1",absent,absent,-1.0,exact,exact,du,lossy,-1.0,delta_u_exp,exact,different_key,absent
+deception,dissonance,f64,fraction,"0 default, valid 0..1",absent,absent,0.0,exact,exact,diss,lossy,0.0,dissonance,exact,different_key,absent
+deception,session_key,u64,token,0 disabled,absent,absent,0,exact,exact,,absent,,session_key,exact,omitted,absent
+deception,taint_flags,u32,bitmask,0 no flags,absent,absent,0,exact,exact,taint,exact,0,taint_flags,exact,different_key,absent
+deception,out_of_envelope,bool,flag,false default,absent,absent,false,exact,exact,ooe,exact,false,out_of_envelope,exact,different_key,absent
+deception,observation_id,,,No immutable report identifier,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+deception,epoch,,,Boot context is not a per-record epoch,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+deception,arrival_time,,,Receiver timestamp cannot carry both clocks,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+deception,clock_map,,,No certified monotonic to UTC offset,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+deception,operation_id,,,No selected operation identifier,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+deception,phase,,,An edge or tactic does not certify operation outcome,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+deception,object_version,,,Device/inode token omits file generation,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+deception,strict_dependency,,,No witnessed partial order,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+deception,origin_attestation,,,No independent measurement ledger,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+deception,parent_origins,,,No derivation parent list,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+deception,certified_coverage,,,No complete positive or negative interval,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+deception,grant_scope,,,No operation-bound grant scope,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+deception,grant_interval,,,No authority validity interval,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+deception,may_write,,,No explicit effect set in MeshObservation,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+deception,completed_change,,,"Activity need not complete, no certified no-change",absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+deception,protected_version,,,No protection assertion on this object version,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+deception,verified_operation_generation,,,No operation and epoch bound to this process,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+deception,valid_authority,,,Neither complete denial nor validated grant,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+intent,ts_ns,u64,ns,"0 uses prior time or 1, Python BOOTTIME vs Rust monotonic",exact,exact,61000000000,exact,exact,,absent,,,absent,omitted,absent
+intent,plane,Plane,enum,"Rust 0 is static, Python strings",absent,lossy,"""intent""",exact,exact,plane,exact,"""intent""",plane,exact,string_vs_u8,absent
+intent,tactic,Tactic,enum,"Rust 0 is recon, Python strings",absent,lossy,"""initial_access""",exact,exact,tactic,exact,"""initial_access""",tactic,exact,string_vs_u8,absent
+intent,e_value,f64,dimensionless,"1 neutral, Python clamps 1000, Rust parser 50",absent,lossy,4.2,exact,exact,e,lossy,4.2,e_value,lossy,different_key,absent
+intent,pid,u32,PID,"0 unattributed, not a generation",absent,absent,0,exact,exact,pid,exact,0,pid,exact,same_key_and_sample_type,absent
+intent,start_ns,u64,ns or ticks,"0 unresolved, Python proc fallback returns field 22 ticks",absent,absent,0,exact,exact,start_ns,exact,0,start_ns,exact,same_key_and_sample_type,absent
+intent,lineage_id,u64,token,0 unattributed,absent,absent,0,exact,exact,lineage,exact,0,lineage,exact,same_key_and_sample_type,absent
+intent,artifact_ino,u64,token,"0 none, no object version",absent,absent,0,exact,exact,ino,exact,0,artifact_ino,exact,different_key,absent
+intent,peer_hash,u64,token,"0 none, no ownership assertion",absent,lossy,2516999896246741601,exact,exact,peer_hash,exact,2516999896246741601,peer_hash,exact,same_key_and_sample_type,absent
+intent,cause_key,u64,token,"0 unkeyed, rule/PID/second key lacks origin proof",absent,lossy,561622124187125623,exact,exact,cause_key,exact,561622124187125623,cause_key,exact,same_key_and_sample_type,absent
+intent,edge_kind,EdgeKind,enum,"empty or 0 none, no strict dependency certificate",absent,lossy,"""clipboard""",exact,exact,edge,exact,"""clipboard""",,absent,unknown_key,absent
+intent,target_lineage,u64,token,0 none,absent,absent,0,exact,exact,,absent,,,absent,omitted,absent
+intent,benign_role,BenignRole,enum,"empty or None, no authority evidence",absent,absent,"""""",exact,exact,,absent,,,absent,omitted,absent
+intent,hard_invariant,bool,flag,"false default, parser restricts to verified deception",absent,absent,false,exact,exact,hard,exact,false,hard_invariant,lossy,different_key,absent
+intent,verified_trap,bool,flag,"false default, assertion only",absent,absent,false,exact,exact,,absent,,verified_trap,exact,omitted,absent
+intent,cue_nonce,u64,sequence,"Rust cue_seq, 0 none",absent,absent,0,exact,exact,,absent,,cue_seq,exact,omitted,absent
+intent,independent_physical,bool,flag,"true default, no attestation",absent,unverified,true,exact,exact,,absent,,independent_physical,exact,omitted,absent
+intent,telemetry_loss,bool,flag,"false default, no interval certificate",absent,absent,false,exact,exact,,absent,,,absent,omitted,absent
+intent,epistemic_u,f64,fraction,"-1 unset, valid 0..1",absent,absent,-1.0,exact,exact,u,lossy,-1.0,epistemic_u,exact,different_key,absent
+intent,delta_u_exp,f64,fraction,"-1 unset, valid 0..1",absent,absent,-1.0,exact,exact,du,lossy,-1.0,delta_u_exp,exact,different_key,absent
+intent,dissonance,f64,fraction,"0 default, valid 0..1",absent,absent,0.0,exact,exact,diss,lossy,0.0,dissonance,exact,different_key,absent
+intent,session_key,u64,token,0 disabled,absent,absent,0,exact,exact,,absent,,session_key,exact,omitted,absent
+intent,taint_flags,u32,bitmask,0 no flags,absent,absent,0,exact,exact,taint,exact,0,taint_flags,exact,different_key,absent
+intent,out_of_envelope,bool,flag,false default,absent,absent,false,exact,exact,ooe,exact,false,out_of_envelope,exact,different_key,absent
+intent,observation_id,,,No immutable report identifier,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+intent,epoch,,,Boot context is not a per-record epoch,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+intent,arrival_time,,,Receiver timestamp cannot carry both clocks,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+intent,clock_map,,,No certified monotonic to UTC offset,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+intent,operation_id,,,No selected operation identifier,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+intent,phase,,,An edge or tactic does not certify operation outcome,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+intent,object_version,,,Device/inode token omits file generation,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+intent,strict_dependency,,,No witnessed partial order,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+intent,origin_attestation,,,No independent measurement ledger,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+intent,parent_origins,,,No derivation parent list,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+intent,certified_coverage,,,No complete positive or negative interval,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+intent,grant_scope,,,No operation-bound grant scope,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+intent,grant_interval,,,No authority validity interval,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+intent,may_write,,,No explicit effect set in MeshObservation,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+intent,completed_change,,,"Activity need not complete, no certified no-change",absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+intent,protected_version,,,No protection assertion on this object version,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+intent,verified_operation_generation,,,No operation and epoch bound to this process,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+intent,valid_authority,,,Neither complete denial nor validated grant,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+immune,ts_ns,u64,ns,"0 uses prior time or 1, Python BOOTTIME vs Rust monotonic",exact,exact,61000000000,exact,exact,,absent,,,absent,omitted,absent
+immune,plane,Plane,enum,"Rust 0 is static, Python strings",absent,lossy,"""immune""",exact,exact,plane,exact,"""immune""",plane,exact,string_vs_u8,absent
+immune,tactic,Tactic,enum,"Rust 0 is recon, Python strings",absent,lossy,"""persistence""",exact,exact,tactic,exact,"""persistence""",tactic,exact,string_vs_u8,absent
+immune,e_value,f64,dimensionless,"1 neutral, Python clamps 1000, Rust parser 50",absent,lossy,5.8,exact,exact,e,lossy,5.8,e_value,lossy,different_key,absent
+immune,pid,u32,PID,"0 unattributed, not a generation",exact,exact,101,exact,exact,pid,exact,101,pid,exact,same_key_and_sample_type,absent
+immune,start_ns,u64,ns or ticks,"0 unresolved, Python proc fallback returns field 22 ticks",exact,exact,11000000000,exact,exact,start_ns,exact,11000000000,start_ns,exact,same_key_and_sample_type,absent
+immune,lineage_id,u64,token,0 unattributed,exact,exact,33,exact,exact,lineage,exact,33,lineage,exact,same_key_and_sample_type,absent
+immune,artifact_ino,u64,token,"0 none, no object version",absent,absent,0,exact,exact,ino,exact,0,artifact_ino,exact,different_key,absent
+immune,peer_hash,u64,token,"0 none, no ownership assertion",absent,absent,0,exact,exact,peer_hash,exact,0,peer_hash,exact,same_key_and_sample_type,absent
+immune,cause_key,u64,token,"0 unkeyed, rule/PID/second key lacks origin proof",absent,lossy,2244357468065145558,exact,exact,cause_key,exact,2244357468065145558,cause_key,exact,same_key_and_sample_type,absent
+immune,edge_kind,EdgeKind,enum,"empty or 0 none, no strict dependency certificate",absent,absent,"""""",exact,exact,edge,exact,"""""",,absent,unknown_key,absent
+immune,target_lineage,u64,token,0 none,absent,absent,0,exact,exact,,absent,,,absent,omitted,absent
+immune,benign_role,BenignRole,enum,"empty or None, no authority evidence",absent,absent,"""""",exact,exact,,absent,,,absent,omitted,absent
+immune,hard_invariant,bool,flag,"false default, parser restricts to verified deception",absent,absent,false,exact,exact,hard,exact,false,hard_invariant,lossy,different_key,absent
+immune,verified_trap,bool,flag,"false default, assertion only",absent,absent,false,exact,exact,,absent,,verified_trap,exact,omitted,absent
+immune,cue_nonce,u64,sequence,"Rust cue_seq, 0 none",absent,absent,0,exact,exact,,absent,,cue_seq,exact,omitted,absent
+immune,independent_physical,bool,flag,"true default, no attestation",absent,unverified,true,exact,exact,,absent,,independent_physical,exact,omitted,absent
+immune,telemetry_loss,bool,flag,"false default, no interval certificate",absent,absent,false,exact,exact,,absent,,,absent,omitted,absent
+immune,epistemic_u,f64,fraction,"-1 unset, valid 0..1",absent,absent,-1.0,exact,exact,u,lossy,-1.0,epistemic_u,exact,different_key,absent
+immune,delta_u_exp,f64,fraction,"-1 unset, valid 0..1",absent,absent,-1.0,exact,exact,du,lossy,-1.0,delta_u_exp,exact,different_key,absent
+immune,dissonance,f64,fraction,"0 default, valid 0..1",absent,absent,0.0,exact,exact,diss,lossy,0.0,dissonance,exact,different_key,absent
+immune,session_key,u64,token,0 disabled,absent,absent,0,exact,exact,,absent,,session_key,exact,omitted,absent
+immune,taint_flags,u32,bitmask,0 no flags,absent,absent,0,exact,exact,taint,exact,0,taint_flags,exact,different_key,absent
+immune,out_of_envelope,bool,flag,false default,absent,absent,false,exact,exact,ooe,exact,false,out_of_envelope,exact,different_key,absent
+immune,observation_id,,,No immutable report identifier,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+immune,epoch,,,Boot context is not a per-record epoch,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+immune,arrival_time,,,Receiver timestamp cannot carry both clocks,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+immune,clock_map,,,No certified monotonic to UTC offset,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+immune,operation_id,,,No selected operation identifier,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+immune,phase,,,An edge or tactic does not certify operation outcome,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+immune,object_version,,,Device/inode token omits file generation,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+immune,strict_dependency,,,No witnessed partial order,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+immune,origin_attestation,,,No independent measurement ledger,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+immune,parent_origins,,,No derivation parent list,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+immune,certified_coverage,,,No complete positive or negative interval,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+immune,grant_scope,,,No operation-bound grant scope,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+immune,grant_interval,,,No authority validity interval,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+immune,may_write,,,No explicit effect set in MeshObservation,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+immune,completed_change,,,"Activity need not complete, no certified no-change",absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+immune,protected_version,,,No protection assertion on this object version,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+immune,verified_operation_generation,,,No operation and epoch bound to this process,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+immune,valid_authority,,,Neither complete denial nor validated grant,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+integrity,ts_ns,u64,ns,"0 uses prior time or 1, Python BOOTTIME vs Rust monotonic",exact,exact,61000000000,exact,exact,,absent,,,absent,omitted,absent
+integrity,plane,Plane,enum,"Rust 0 is static, Python strings",absent,lossy,"""integrity""",exact,exact,plane,exact,"""integrity""",plane,exact,string_vs_u8,absent
+integrity,tactic,Tactic,enum,"Rust 0 is recon, Python strings",absent,lossy,"""defense_evasion""",exact,exact,tactic,exact,"""defense_evasion""",tactic,exact,string_vs_u8,absent
+integrity,e_value,f64,dimensionless,"1 neutral, Python clamps 1000, Rust parser 50",absent,lossy,15.0,exact,exact,e,lossy,15.0,e_value,lossy,different_key,absent
+integrity,pid,u32,PID,"0 unattributed, not a generation",exact,exact,101,exact,exact,pid,exact,101,pid,exact,same_key_and_sample_type,absent
+integrity,start_ns,u64,ns or ticks,"0 unresolved, Python proc fallback returns field 22 ticks",exact,exact,11000000000,exact,exact,start_ns,exact,11000000000,start_ns,exact,same_key_and_sample_type,absent
+integrity,lineage_id,u64,token,0 unattributed,exact,exact,33,exact,exact,lineage,exact,33,lineage,exact,same_key_and_sample_type,absent
+integrity,artifact_ino,u64,token,"0 none, no object version",absent,absent,0,exact,exact,ino,exact,0,artifact_ino,exact,different_key,absent
+integrity,peer_hash,u64,token,"0 none, no ownership assertion",absent,absent,0,exact,exact,peer_hash,exact,0,peer_hash,exact,same_key_and_sample_type,absent
+integrity,cause_key,u64,token,"0 unkeyed, rule/PID/second key lacks origin proof",absent,absent,0,exact,exact,cause_key,exact,0,cause_key,exact,same_key_and_sample_type,absent
+integrity,edge_kind,EdgeKind,enum,"empty or 0 none, no strict dependency certificate",absent,absent,"""""",exact,exact,edge,exact,"""""",,absent,unknown_key,absent
+integrity,target_lineage,u64,token,0 none,absent,absent,0,exact,exact,,absent,,,absent,omitted,absent
+integrity,benign_role,BenignRole,enum,"empty or None, no authority evidence",absent,absent,"""""",exact,exact,,absent,,,absent,omitted,absent
+integrity,hard_invariant,bool,flag,"false default, parser restricts to verified deception",absent,lossy,true,exact,exact,hard,exact,true,hard_invariant,lossy,different_key,absent
+integrity,verified_trap,bool,flag,"false default, assertion only",absent,absent,false,exact,exact,,absent,,verified_trap,exact,omitted,absent
+integrity,cue_nonce,u64,sequence,"Rust cue_seq, 0 none",absent,absent,0,exact,exact,,absent,,cue_seq,exact,omitted,absent
+integrity,independent_physical,bool,flag,"true default, no attestation",absent,unverified,true,exact,exact,,absent,,independent_physical,exact,omitted,absent
+integrity,telemetry_loss,bool,flag,"false default, no interval certificate",absent,lossy,true,exact,exact,,absent,,,absent,omitted,absent
+integrity,epistemic_u,f64,fraction,"-1 unset, valid 0..1",absent,absent,-1.0,exact,exact,u,lossy,-1.0,epistemic_u,exact,different_key,absent
+integrity,delta_u_exp,f64,fraction,"-1 unset, valid 0..1",absent,absent,-1.0,exact,exact,du,lossy,-1.0,delta_u_exp,exact,different_key,absent
+integrity,dissonance,f64,fraction,"0 default, valid 0..1",absent,absent,0.0,exact,exact,diss,lossy,0.0,dissonance,exact,different_key,absent
+integrity,session_key,u64,token,0 disabled,absent,absent,0,exact,exact,,absent,,session_key,exact,omitted,absent
+integrity,taint_flags,u32,bitmask,0 no flags,absent,absent,0,exact,exact,taint,exact,0,taint_flags,exact,different_key,absent
+integrity,out_of_envelope,bool,flag,false default,absent,absent,false,exact,exact,ooe,exact,false,out_of_envelope,exact,different_key,absent
+integrity,observation_id,,,No immutable report identifier,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+integrity,epoch,,,Boot context is not a per-record epoch,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+integrity,arrival_time,,,Receiver timestamp cannot carry both clocks,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+integrity,clock_map,,,No certified monotonic to UTC offset,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+integrity,operation_id,,,No selected operation identifier,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+integrity,phase,,,An edge or tactic does not certify operation outcome,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+integrity,object_version,,,Device/inode token omits file generation,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+integrity,strict_dependency,,,No witnessed partial order,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+integrity,origin_attestation,,,No independent measurement ledger,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+integrity,parent_origins,,,No derivation parent list,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+integrity,certified_coverage,,,No complete positive or negative interval,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+integrity,grant_scope,,,No operation-bound grant scope,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+integrity,grant_interval,,,No authority validity interval,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+integrity,may_write,,,No explicit effect set in MeshObservation,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+integrity,completed_change,,,"Activity need not complete, no certified no-change",absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+integrity,protected_version,,,No protection assertion on this object version,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+integrity,verified_operation_generation,,,No operation and epoch bound to this process,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
+integrity,valid_authority,,,Neither complete denial nor validated grant,absent,absent,,absent,absent,,absent,,,absent,omitted,absent
