@@ -19,6 +19,7 @@ H2 = HP / "h2"
 C1 = UT / "c1"
 PREVIOUS = "46fcaa8e293a316e6cc27fdb9e04b4a8e4c2beb2"
 EVIDENCE = "12a4d50ff7542e45f32a17c2aaac0453970adca7"
+PUBLISHED = "86322a156a94add605d48106d0bfdd0d6335bfba"
 INTEGRATED = "955ad162f5eac03f29737307c6077e6f0919646e"
 SEMANTICS = "8d784da0272e8ca44040888662a75af79f546ad0ee4086bdc8129b38fe234e17"
 TARGETS = {"hearth_streq", "home_prefix_match", "unsafe_managed_image",
@@ -47,12 +48,13 @@ def check_script(path, *args):
                                    cwd=ROOT, timeout=120)
 
 
-def archived(home, file):
-    return git("show", f"{PREVIOUS}:{(home / 'state' / file).relative_to(ROOT)}")
+def archived(home, file, revision=PREVIOUS):
+    return git("show", f"{revision}:{(home / 'state' / file).relative_to(ROOT)}")
 
 
 def freeze():
-    for parent, child in ((PREVIOUS, INTEGRATED), (INTEGRATED, EVIDENCE), (EVIDENCE, "HEAD")):
+    for parent, child in ((PREVIOUS, INTEGRATED), (INTEGRATED, EVIDENCE),
+                          (EVIDENCE, PUBLISHED), (PUBLISHED, "HEAD")):
         git("merge-base", "--is-ancestor", parent, child)
     paths = [str(p.relative_to(ROOT)) for p in (H2, C1)]
     git("diff", "--no-ext-diff", "--quiet", EVIDENCE, "--", *paths)
@@ -65,7 +67,7 @@ def freeze():
 
 def cards(home, data):
     """Verify all earlier observations and the precise limits on each new decision."""
-    state, registry, trials, _ = data
+    state, registry, trials, events = data
     require(state["git"]["c1_base"] == PREVIOUS and state["git"]["c1_evidence_commit"] == EVIDENCE
             and state["git"]["scanner_integration"] == INTEGRATED, "incorrect study revision")
     require((home / "state/events.jsonl").read_bytes().startswith(archived(home, "events.jsonl")),
@@ -93,6 +95,15 @@ def cards(home, data):
     require(trials["cycles"][:len(previous)] == previous, "rewritten earlier trials")
     current = trials["cycles"][len(previous):]
     require({row["cycle_id"]: row["boots"] for row in current} == TRIALS[home], "C1 boot accounting")
+    # Local digests alone permit a coordinated rewrite of a claim, its digest
+    # and the notebook. Anchor the interpretation separately from the raw data.
+    published = json.loads(archived(home, "STATE.json", PUBLISHED))
+    require(state == published, "changed published C1 scope or study metadata")
+    for filename, record in (("hypotheses.json", registry), ("benchmarks.json", trials)):
+        require(study_tracker.digest(study_tracker.encode(record)) == published["sha256"][filename],
+                f"changed published C1 record in {filename}")
+    require(events == [json.loads(line) for line in archived(home, "events.jsonl", PUBLISHED).splitlines()],
+            "changed published C1 history")
 
 
 def solver_summary(summary):
@@ -108,9 +119,12 @@ def repetitions(reports):
     require(len(reports) == 5, "expected five separate solver receipts")
     require(len({r["sha256"]["results.json"] for r in reports}) == 5, "duplicated solver receipt")
     for result in reports:
+        cores = result["cpu_affinity"]
+        proof, mutations = result["proof_seconds"], result["mutation_seconds"]
         require(result["semantic_sha256"] == SEMANTICS and result["seeded_trace_count"] == 37
                 and result["property_totals"] == {"clean": 13815, "mutation": 13667, "proof": 4356}
-                and 0 < result["wall_seconds"] <= 120 and len(set(result["cpu_affinity"])) == 4,
+                and 0 < proof and 0 < mutations and proof + mutations <= result["wall_seconds"] <= 120
+                and len(cores) == len(set(cores)) == 4,
                 "inconsistent replay or budget")
 
 

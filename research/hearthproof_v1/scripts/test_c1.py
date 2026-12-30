@@ -36,6 +36,9 @@ class ScopeTests(unittest.TestCase):
                      lambda data: data[2].update(data[1]),
                      lambda data: data[0].update(wall_seconds=120.000001),
                      lambda data: data[3].update(cpu_affinity=[1, 2, 3, 4, 5]),
+                     lambda data: data[3].update(cpu_affinity=[1, 2, 3, 4, 4]),
+                     lambda data: data[3].update(proof_seconds=data[3]["wall_seconds"]),
+                     lambda data: data[4].update(mutation_seconds=0),
                      lambda data: data[4].update(semantic_sha256="0" * 64))
 
     def test_public_positive_control_and_observer_counts_are_mandatory(self):
@@ -73,6 +76,21 @@ class ScopeTests(unittest.TestCase):
                          lambda row: row[2]["cycles"][-1].update(boots=4_000))
         self.invalid(lambda row: checks.cards(checks.UT, row), study_tracker.load(checks.UT),
                      lambda row: row[1]["hypotheses"][1].update(unseen_generalization="PASS"))
+
+    def test_decision_and_trial_text_are_bound_to_the_published_records(self):
+        for home, target in ((checks.HP, 1), (checks.UT, 0), (checks.UT, 1)):
+            data = study_tracker.load(home, check_notebook=True)
+
+            def card(snapshot):
+                return snapshot[1]["hypotheses"][target]
+
+            self.invalid(lambda row: checks.cards(home, row), data,
+                         lambda row: card(row).update(conclusion="all deployments covered"),
+                         lambda row: card(row).update(vm_evidence=[]),
+                         lambda row: card(row).update(peer_review="ACCEPT without limitations"),
+                         lambda row: row[2]["cycles"][-1].update(summary="unbounded"),
+                         lambda row: row[0].update(scope="production approved"),
+                         lambda row: row[3][-1].update(message="unseen examples verified"))
 
 
 if __name__ == "__main__":
