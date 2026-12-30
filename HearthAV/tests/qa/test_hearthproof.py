@@ -103,10 +103,19 @@ class SnapshotTests(unittest.TestCase):
 
 class VerdictTests(unittest.TestCase):
     def setUp(self):
-        self.report = {k: {"judgement": "success"} for k in gate.STEPS}
+        def success(name):
+            if name in ("compare_statements", "check_axioms"):
+                return {"judgement": "success", "output": {"str": {"string": ""}}}
+            text = ""
+            if name == "lean4lean":
+                text = "checked 456 declarations\n"
+            if name in ("con-ron", "con-leche"):
+                text = f"{name}: accepted 459 declarations (--verified)\n"
+            return {"judgement": "success", "output": {"proc": {"stdout": text, "stderr": ""}}}
+
+        self.report = {k: success(k) for k in gate.STEPS}
         self.report["config"] = dict(CONFIG, definition_names=None)
-        self.report["kernel_reports"] = {k: {"judgement": "success"} for k in gate.KERNELS}
-        self.report["kernel_reports"]["lean4lean"]["output"] = {"proc": {"stdout": "checked 456 declarations\n"}}
+        self.report["kernel_reports"] = {k: success(k) for k in gate.KERNELS}
         self.response = {"version": "0.1.0", "sandboxed": True, "judgement": "accepted", "report": self.report}
 
     def run_check(self, code=0):
@@ -116,6 +125,44 @@ class VerdictTests(unittest.TestCase):
 
     def test_complete_report(self):
         self.assertEqual(self.run_check()["lean4lean_declarations"], 456)
+
+    def test_every_step_and_kernel_requires_its_output(self):
+        for parent, names in [(self.report, gate.STEPS), (self.report["kernel_reports"], gate.KERNELS)]:
+            for field in names:
+                removed = parent[field].pop("output")
+                with self.subTest(name=field), self.assertRaises(gate.Unavailable):
+                    self.run_check()
+                parent[field]["output"] = removed
+
+    def test_unexpected_fields_at_every_level(self):
+        step = self.report["build_solution"]
+        for obj in (self.response, self.report, step, step["output"], step["output"]["proc"]):
+            obj["extra"] = 1
+            with self.assertRaises(gate.Unavailable):
+                self.run_check()
+            del obj["extra"]
+
+    def test_process_and_message_output_types(self):
+        for field, output in [
+                ("compare_statements", {"str": {"string": "mismatch"}}),
+                ("check_axioms", {"str": {"string": False}}),
+                ("build_solution", {"proc": {"stdout": 0, "stderr": ""}}),
+                ("build_challenge", {"proc": {"stdout": ""}}),
+                ("resolve_dependencies", {"str": {"string": ""}})]:
+            previous = self.report[field]["output"]
+            self.report[field]["output"] = output
+            with self.subTest(field=field), self.assertRaises(gate.Unavailable):
+                self.run_check()
+            self.report[field]["output"] = previous
+
+    def test_independent_verification_messages(self):
+        for kernel in ("con-ron", "con-leche"):
+            proc = self.report["kernel_reports"][kernel]["output"]["proc"]
+            orig = proc["stdout"]
+            proc["stdout"] = orig.replace("(--verified)", "")
+            with self.subTest(kernel=kernel), self.assertRaises(gate.Unavailable):
+                self.run_check()
+            proc["stdout"] = orig
 
     def test_version_sandbox_exit_and_verdict(self):
         for key, val in [("version", "0"), ("sandboxed", False), ("sandboxed", 1), ("judgement", "failure")]:
@@ -160,14 +207,19 @@ class VerdictTests(unittest.TestCase):
 
     def test_mismatch_requires_a_recognized_failure_and_consistent_sequence(self):
         self.response["judgement"] = "failure"
-        for value in self.report["kernel_reports"].values():
-            value["judgement"] = "skipped"
-        self.report["check_axioms"]["judgement"] = "skipped"
+        skipped = {"judgement": "skipped", "output": {"str": {"string": ""}}}
+        for key in gate.KERNELS:
+            self.report["kernel_reports"][key] = skipped
+        self.report["check_axioms"] = skipped
         self.report["compare_statements"] = {"judgement": "failure", "output": {
             "str": {"string": "Challenge and solution theorem statement do not match: 'test'"}}}
         with self.assertRaises(gate.Rejected):
             self.run_check(1)
-        self.report["build_challenge"]["judgement"] = "skipped"
+        self.report["check_axioms"] = {"judgement": "skipped", "output": {"str": {"string": "error"}}}
+        with self.assertRaises(gate.Unavailable):
+            self.run_check(1)
+        self.report["check_axioms"] = skipped
+        self.report["build_challenge"] = skipped
         with self.assertRaises(gate.Unavailable):
             self.run_check(1)
 

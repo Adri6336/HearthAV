@@ -204,19 +204,55 @@ def candidate_failure(step, output):
     raise Unavailable(f"no checkable proof verdict at {step}")
 
 
+def fields(obj, names):
+    """Freeze the exact record layout of the pinned Lake comparator."""
+    if not isinstance(obj, dict) or obj.keys() != set(names):
+        raise Unavailable("unexpected comparator report fields")
+
+
+def step_verdict(name, item):
+    """Reject missing or ill-typed evidence even when all flags say success."""
+    fields(item, ("judgement", "output"))
+    verdict, output = item["judgement"], item["output"]
+    if verdict == "skipped":
+        if output != {"str": {"string": ""}}:
+            raise Unavailable("nonempty evidence on a skipped step")
+        return verdict
+    if verdict not in ("success", "failure"):
+        raise Unavailable("unknown comparator step verdict")
+    if name in ("check_axioms", "compare_statements"):
+        fields(output, ("str",))
+        fields(output["str"], ("string",))
+        message = output["str"]["string"]
+        if not isinstance(message, str) or (verdict == "success" and message):
+            raise Unavailable("unexpected statement or axiom check output")
+    else:
+        fields(output, ("proc",))
+        proc = output["proc"]
+        fields(proc, ("stdout", "stderr"))
+        if not all(isinstance(text, str) for text in proc.values()):
+            raise Unavailable("malformed process output")
+        if name in ("con-leche", "con-ron") and verdict == "success":
+            pattern = rf"{name}: accepted [1-9][0-9]* declarations \(--verified\)\n"
+            if not re.fullmatch(pattern, proc["stdout"]):
+                raise Unavailable("kernel did not confirm verified replay")
+    return verdict
+
+
 def validate_report(rc, raw, config, receipt):
     """Require all Lake checks on the named declarations, including independent replay."""
     result = strict_json(raw)
+    fields(result, ("version", "sandboxed", "judgement", "report"))
     if result["version"] != "0.1.0" or result["sandboxed"] is not True:
         raise Unavailable("unexpected comparator version or sandbox status")
     report = result["report"]
+    fields(report, (*STEPS, "config", "kernel_reports"))
     if report["config"] != dict(config, definition_names=None):
         raise Unavailable("comparator checked a different contract")
     kernels = report["kernel_reports"]
-    if set(kernels) != KERNELS:
-        raise Unavailable("wrong set of kernels")
-    steps = {step: report[step]["judgement"] for step in STEPS}
-    checks = {key: item["judgement"] for key, item in kernels.items()}
+    fields(kernels, KERNELS)
+    steps = {step: step_verdict(step, report[step]) for step in STEPS}
+    checks = {key: step_verdict(key, item) for key, item in kernels.items()}
     receipt.update(sandboxed=True, steps=steps, kernels=checks)
     if rc == 1 and result["judgement"] == "failure":
         # The comparator short-circuits on failure. An inconsistent log
