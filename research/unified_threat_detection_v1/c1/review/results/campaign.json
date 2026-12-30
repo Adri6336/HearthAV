@@ -1,0 +1,54 @@
+{
+  "baseline": "46fcaa8e293a316e6cc27fdb9e04b4a8e4c2beb2",
+  "bindings": 20,
+  "candidate": "51d88c752f3ba0fc4f461e77205098f2a5411e75",
+  "challenge": "ab73af38432004ede5a0ec40ffbb57fc68e68ee5",
+  "commitment": "6805247c06e4234668459bbc14e639f5f653502a",
+  "digests": {
+    "corpus": "7dccc7b70ed266d0461c4a6099716f54a55e0abe65d476779eb6d336a06c76e9",
+    "replies": "6e3c96f283cf5ec71c890f36ac08c74d2a49f58a1620a8f892c8b32f98953719",
+    "static": "a747463ec6ba52026505d5f9189aa62c601482acb65d7872df3c44a1c1b1c674"
+  },
+  "harness": "57e61fd8318c7ac8e0d8ac4ed7160233bb87a692",
+  "independent_direct_full_replies": 2,
+  "public_sha256": "ca7b97691a96a147c8fb09b0d7f397ba60787860d593d5a51ceecb514da2222c",
+  "recorded_runs": {
+    "guest-direct-1": {
+      "max_batch_ns": 47376527,
+      "measured_batches": 1200,
+      "peak_kib": 42520,
+      "worker_wall_ns": 20302611084
+    },
+    "guest-direct-2": {
+      "max_batch_ns": 50493554,
+      "measured_batches": 1200,
+      "peak_kib": 42524,
+      "worker_wall_ns": 22715854524
+    },
+    "guest-phase2-1": {
+      "max_batch_ns": 37604775,
+      "measured_batches": 1200,
+      "peak_kib": 42744,
+      "worker_wall_ns": 20042501451
+    },
+    "guest-phase2-2": {
+      "max_batch_ns": 46100963,
+      "measured_batches": 1200,
+      "peak_kib": 42744,
+      "worker_wall_ns": 19826109674
+    },
+    "host-1": {
+      "max_batch_ns": 84133312,
+      "measured_batches": 1200,
+      "peak_kib": 41716,
+      "worker_wall_ns": 25911921165
+    },
+    "host-2": {
+      "max_batch_ns": 47447387,
+      "measured_batches": 1200,
+      "peak_kib": 41052,
+      "worker_wall_ns": 22738222429
+    }
+  },
+  "verified_public_rows": 10371
+}
