@@ -1,0 +1,21 @@
+{
+  "cycles": [
+    {
+      "cycle_id": "C0_BASELINE",
+      "ts": "2026-12-30 00:34:45 UTC",
+      "env": "local+trainval",
+      "description": "Baseline Tier-A twins + Deep v1 + ambient-data train+val (233,844 samples)",
+      "summary": {
+        "py_bfp": "17/23",
+        "rs_bfp": "17/23",
+        "py_tp": "17/17",
+        "rs_tp": "16/17",
+        "kappa": 0.7248,
+        "py_zip512_ms": 92.9,
+        "deep_unowned_risk": 50.0,
+        "calm_skip_p02_08": 28.53,
+        "p12_max_norm": 0.9948
+      }
+    }
+  ]
+}

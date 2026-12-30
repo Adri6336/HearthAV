@@ -1,0 +1,108 @@
+{
+  "program": "refinement_audit_v1",
+  "status": "RUNNING",
+  "current_phase": "Step 2 \u2014 Implementing H1 (R1: Rust GNU ar // string table)",
+  "vm_runs": 0,
+  "updated_at": "2026-12-30 00:34:45 UTC",
+  "kpis": [
+    {
+      "key": "py_benign_fpr_pct",
+      "label": "Py Benign FPR",
+      "unit": "%",
+      "baseline": 0.4464,
+      "current": null,
+      "target": 0.05,
+      "lower_is_better": true
+    },
+    {
+      "key": "rs_benign_fpr_pct",
+      "label": "Rs Benign FPR",
+      "unit": "%",
+      "baseline": 0.4066,
+      "current": null,
+      "target": 0.05,
+      "lower_is_better": true
+    },
+    {
+      "key": "redteam_recall_pct",
+      "label": "Red-Team Recall",
+      "unit": "%",
+      "baseline": 2.958,
+      "current": null,
+      "target": 2.8,
+      "lower_is_better": false
+    },
+    {
+      "key": "py_rs_kappa",
+      "label": "Py\u2194Rs Kappa",
+      "unit": "",
+      "baseline": 0.69,
+      "current": null,
+      "target": 0.9,
+      "lower_is_better": false
+    },
+    {
+      "key": "py_p99_ms",
+      "label": "Py Latency p99",
+      "unit": " ms",
+      "baseline": 158.69,
+      "current": null,
+      "target": 50.0,
+      "lower_is_better": true
+    },
+    {
+      "key": "rs_p99_ms",
+      "label": "Rs Latency p99",
+      "unit": " ms",
+      "baseline": 22.11,
+      "current": null,
+      "target": 15.0,
+      "lower_is_better": true
+    },
+    {
+      "key": "deep_cf_unowned_mvm_pct",
+      "label": "Deep Unowned MVM",
+      "unit": "%",
+      "baseline": 14.98,
+      "current": null,
+      "target": 1.0,
+      "lower_is_better": true
+    },
+    {
+      "key": "immune_calm_skip_p02_08_pct",
+      "label": "Calm-Skip P02/03/08",
+      "unit": "%",
+      "baseline": 28.53,
+      "current": null,
+      "target": 50.0,
+      "lower_is_better": false
+    },
+    {
+      "key": "immune_p12_max_norm",
+      "label": "Immune P11/12 Norm",
+      "unit": "",
+      "baseline": 0.9948,
+      "current": null,
+      "target": 0.45,
+      "lower_is_better": true
+    }
+  ],
+  "agents": [
+    {
+      "role": "Coordinator & Engineer",
+      "branch": "research/refinement-audit-v1",
+      "status": "ACTIVE"
+    },
+    {
+      "role": "Independent Red-Team (Law 4/5)",
+      "branch": "read-only subagent",
+      "status": "PLANNED"
+    }
+  ],
+  "git": {
+    "current_branch": "research/refinement-audit-v1",
+    "head_sha": "4128dcd0",
+    "commits_ahead_of_main": 0,
+    "recent_commits": []
+  }
+}

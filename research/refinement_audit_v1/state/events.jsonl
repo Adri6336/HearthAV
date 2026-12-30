@@ -1,0 +1,13 @@
+{"ts": "2026-12-30 00:32:10 UTC", "kind": "INIT", "actor": "coordinator", "message": "Refinement Audit v1 scientific tracker initialized."}
+{"ts": "2026-12-30 00:32:10 UTC", "kind": "HYP", "actor": "H1", "message": "[PLANNED] Rust GNU ar // string-table parsing removes archive.path_traversal & carve.embedded_elf cascade "}
+{"ts": "2026-12-30 00:32:10 UTC", "kind": "HYP", "actor": "H2", "message": "[PLANNED] ELF SHT_NOBITS .debug, Linux-host W^X e_machine, COM32R ABI & carved-ELF precision (Py\u2194Rs) "}
+{"ts": "2026-12-30 00:32:10 UTC", "kind": "HYP", "actor": "H3", "message": "[PLANNED] Validated .mo magic gate, compressed stream virtual-path preservation & troff/doc suppression (Py\u2194Rs) "}
+{"ts": "2026-12-30 00:32:10 UTC", "kind": "HYP", "actor": "H4", "message": "[PLANNED] Declarative header/policy/packaging syntax gating + Stage 2 signal-name & Ruby/Perl parity (Py\u2194Rs) "}
+{"ts": "2026-12-30 00:32:10 UTC", "kind": "HYP", "actor": "H5", "message": "[PLANNED] Stage 1 XOR precision hardening & bounded-time latency tail optimization (Py\u2194Rs) "}
+{"ts": "2026-12-30 00:32:10 UTC", "kind": "HYP", "actor": "H6", "message": "[PLANNED] HearthProbe Deep v1 base-rate=0.05, MicroVM gating, .gem/.mo magic & dissonance routing "}
+{"ts": "2026-12-30 00:32:10 UTC", "kind": "HYP", "actor": "H7", "message": "[PLANNED] HearthImmune ML v2 elapsed obs_ts decay, trusted rename calm-gate & HearthMesh role parity (Py\u2194Rs) "}
+{"ts": "2026-12-30 00:32:10 UTC", "kind": "ENV", "actor": "coordinator", "message": "DISPLAY is unset (headless session); GTK3 viewer research_viewer_ra1.py ready for GUI sessions; tracking live via LAB_NOTEBOOK.md and STATE.json."}
+{"ts": "2026-12-30 00:34:44 UTC", "kind": "KPI", "actor": "coordinator", "message": "immune_calm_skip_p02_08_pct=base:28.53"}
+{"ts": "2026-12-30 00:34:44 UTC", "kind": "KPI", "actor": "coordinator", "message": "immune_p12_max_norm=base:0.9948"}
+{"ts": "2026-12-30 00:34:45 UTC", "kind": "BENCH", "actor": "C0_BASELINE", "message": "local+trainval: Baseline Tier-A twins + Deep v1 + ambient-data train+val (233,844 samples)"}
+{"ts": "2026-12-30 00:34:45 UTC", "kind": "PHASE", "actor": "coordinator", "message": "Step 2 \u2014 Implementing H1 (R1: Rust GNU ar // string table)"}
