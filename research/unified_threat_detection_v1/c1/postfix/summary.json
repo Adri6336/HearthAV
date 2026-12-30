@@ -1,0 +1,65 @@
+{
+  "at_or_above_limit": 0,
+  "distinct_batches": 1320,
+  "limit_ns": 250000000,
+  "max_public_adapter_ns": 525296,
+  "max_public_static_ns": 710006,
+  "measured": 7200,
+  "outputs": {
+    "h8_statuses_with_boundary": {
+      "invalid": 512,
+      "ok": 1088,
+      "unknown": 512
+    },
+    "h9_lists": 7374,
+    "h9_null": 885,
+    "static": {
+      "empty_public_capabilities": 885,
+      "empty_public_signals": 885,
+      "predicate_agrees": 885,
+      "programs": 885,
+      "rows": 885,
+      "shell_agrees": 885,
+      "source_forms": 858
+    }
+  },
+  "processes": {
+    "guest-direct-1": {
+      "max_simple_ns": 25696753,
+      "max_stress_ns": 25514213,
+      "peak_kib": 42352,
+      "wall_ns": 15934013519
+    },
+    "guest-direct-2": {
+      "max_simple_ns": 26948799,
+      "max_stress_ns": 31956205,
+      "peak_kib": 42368,
+      "wall_ns": 16214976538
+    },
+    "guest-phase2-1": {
+      "max_simple_ns": 25764857,
+      "max_stress_ns": 24913091,
+      "peak_kib": 42204,
+      "wall_ns": 16252650129
+    },
+    "guest-phase2-2": {
+      "max_simple_ns": 27047625,
+      "max_stress_ns": 25727570,
+      "peak_kib": 42308,
+      "wall_ns": 16015027902
+    },
+    "host-1": {
+      "max_simple_ns": 29413448,
+      "max_stress_ns": 30933107,
+      "peak_kib": 41516,
+      "wall_ns": 17213804734
+    },
+    "host-2": {
+      "max_simple_ns": 30823244,
+      "max_stress_ns": 37682941,
+      "peak_kib": 41720,
+      "wall_ns": 17485101769
+    }
+  },
+  "warmups": 720
+}

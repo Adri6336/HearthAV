@@ -1,0 +1,1 @@
+{"cpus":2,"elapsed_s":33.656,"exit_code":0,"guest_kernel":"6.8.0-163-generic","image":"hearthav-kvm-testvm:v1","image_id":"sha256:1d6c71de523086974926946e13191b3357f28d698e29dfa48790f44f74adc0e0","landlock_abi":4,"memory_mib":2048}

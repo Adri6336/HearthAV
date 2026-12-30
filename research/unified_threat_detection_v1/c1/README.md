@@ -7,6 +7,11 @@ comparisons and benchmark results. Each boot used fresh Direct and confined
 Phase-2 workers. See the [measurement notes](NOTES.md) for denominators,
 timing, the reviewer correction and limits.
 
+The [14 Lean propositions](proofs/README.md) and the
+[post-repair replay](postfix/README.md) are separate results. The latter
+uses the corrected scanner. The original run files still refer to the
+pre-repair sources.
+
 | Question | Starting point |
 | --- | --- |
 | What was fixed before scoring? | [Protocol](PROTOCOL.md), [freeze](FREEZE.md), [commitment](evidence/commitment.json) |
@@ -21,16 +26,17 @@ coverage or policy eligibility. No fixture is executed.
 
 ## Verify the recorded evidence
 
-From the repository root, use a checkout with access to `46fcaa8e` and
-`51d88c75`. Python 3.10 or later and Git suffice for these checks. No VM,
+From the repository root, use a full Git checkout containing both C1
+histories and the integrated scanner. Python 3.10 or later and Git suffice for these checks. No VM,
 review inputs or network connection are required.
 
 ```sh
 c1=research/unified_threat_detection_v1/c1
 python3 -I -B "$c1/report.py"
+python3 -IB "$c1/postfix.py" --verify "$c1/postfix"
 (
     cd "$c1" && python3 -B -m unittest -v \
-        test_h8 test_h9 test_wire test_campaign test_stress test_report
+        test_h8 test_h9 test_wire test_campaign test_stress test_report test_history
 )
 ```
 
@@ -42,7 +48,18 @@ independent scoring are separate operations.
 
 ## Reproduce the public campaign
 
-Use the integrated review tree. The reviewer supplies the label-free export
+Use the last integrated review tree before the scanner merge. The
+[original harness](sources.py) rejects drift in the measured production
+inputs. In a separate shell, start at the repository root and enter that
+historical checkout first.
+
+```sh
+baseline=$(mktemp -d)
+git worktree add --detach "$baseline/original" 7b87c1f3558911ecbe3e24e243d810f6b72da3a2
+cd "$baseline/original"
+```
+
+The reviewer supplies the label-free export
 with the [locked digest](FREEZE.md). No hidden cases enter this procedure.
 Choose an empty temporary location and keep the same committed tree for the
 host and guest steps.
@@ -92,3 +109,6 @@ python3 -IBS "$review/static_score.py" --static "$ev/static.jsonl" \
 
 Only the public suite is reproducible with these commands. A proof of a
 mathematical model and a successful executable replay have separate scopes.
+After the historical run, return to your original checkout and remove
+the temporary worktree with `git worktree remove "$baseline/original"`.
+The separate `$work` directory retains the measurements.
