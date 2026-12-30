@@ -6,6 +6,8 @@
 
 **Accept H5a as a replication of a counterexample.** The unrestricted mean-one claim for the tested helper fails. The scanner revision preserved both helper bodies. The [exact result](replication/README.md) holds on both pins. H5b and H5c remain proposed. The architecture decision is [proposed ADR-0006](../../HearthAV/docs/adr/0006-hearthproof-verification-boundary.md). The scanner change already uses ADR-0005.
 
+**Release review remains open.** [RV-A-05](VALIDATION.md#scanner-handoff) passed on the pre-merge revision and failed on the scanner merge and this branch. The [wider checks](VALIDATION.md#wider-python-suite) describe all ten reproduced Python failures or errors and the separate native assertion. The study did not modify the scanner.
+
 ## H1 acceptance record
 
 | [Registered requirement](DEFENSE_METRICS_SPEC.md) | Outcome | Evidence |

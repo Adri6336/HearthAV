@@ -1,0 +1,239 @@
+{
+  "schema": "hearthproof.repository.validation.v1",
+  "scope": "Additional repository diagnostics. Outside the H1 denominators.",
+  "c0_repeat": {
+    "revision": "fdc72c70e1bed809a6052c27ad9367a9e0592d96",
+    "h5a_parsed_json_matches": true,
+    "unified_identical_bytes": [
+      "controls.json",
+      "diagnostics.jsonl",
+      "fields.csv",
+      "prefixes.jsonl",
+      "queries.jsonl"
+    ],
+    "unified_result_sha256": "f814adf05dffead1d09744e8bf92ddd5aabeebf4f26b97306ea6adbc936f4f9d",
+    "unified_runs": 6,
+    "timed_samples": 3600,
+    "at_or_above_250_ms": 0,
+    "max_ns": 71416349
+  },
+  "environment": {
+    "python": "3.10.12",
+    "display": "Xvfb 1600x1000x24, X11, Adwaita",
+    "home": "temporary, private",
+    "definition_status": "FreshClam stale or future-dated warning",
+    "libclamav": "1.5.5"
+  },
+  "full_python": {
+    "start_revision": "2d38ab7331241ba1ac67908a0811b22a9d2afc13",
+    "hearthav_tree_unchanged_through": "fdc72c70e1bed809a6052c27ad9367a9e0592d96",
+    "ran": 2742,
+    "skipped": 1,
+    "failed": 9,
+    "errors": 1,
+    "wall_seconds": 706.221,
+    "cases": {
+      "offline_rescue.test_rescue_parts.RescueParts.test_build_option_splits_only_the_finished_iso": "ERROR",
+      "audit_policy.test_decisions.Decisions.test_real_manual_safe_round_trip": "FAIL",
+      "desktop_ui.test_desktop_appearance.DesktopAppearance.test_compact": "FAIL",
+      "desktop_ui.test_desktop_appearance.DesktopAppearance.test_large_text": "FAIL",
+      "hearthshell.test_hearthshell_gate.TestStage2And3CliDialectsAndNormalization.test_h2b_out_of_corpus_non_cli_precision_and_redos_bounds": "FAIL",
+      "monitoring.test_fast_detection.LiveReview.test_live_shield_counter_to_commit_and_relay": "FAIL",
+      "setup.test_hearthsetup_v1.TestHearthSetupTerminalAndPlatform.test_h10_law5_redteam_regressions_rc17_to_rc35": "FAIL",
+      "setup.test_hearthsetup_v1.TestHearthSetupTerminalAndPlatform.test_h11_law5b_redteam_regressions_rc36_to_rc43": "FAIL",
+      "setup.test_hearthsetup_v1.TestHearthSetupTerminalAndPlatform.test_h13_law5d_redteam_regressions_rc51_to_rc54": "FAIL",
+      "setup.test_v2_reverify_py.TestRVA05ProseDocExecSyntaxGuard.test_runnable_scripts_with_prose_and_man_extensions_detected": "FAIL"
+    }
+  },
+  "baseline_recheck": {
+    "revision": "68b4324a9787d6a86e5c2236fe0a1b555c6af09a",
+    "ran": 10,
+    "failed": 9,
+    "errors": 1,
+    "all_case_ids_and_outcomes_match": true,
+    "wall_seconds": 21.531
+  },
+  "scanner_regression": {
+    "test": "setup.test_v2_reverify_py.TestRVA05ProseDocExecSyntaxGuard.test_runnable_scripts_with_prose_and_man_extensions_detected",
+    "method": "Three separate unittest processes per revision, clean Git exports of src, test files and packaging, temporary HOME. Synthetic static inspection only.",
+    "records": [
+      {
+        "revision": "5602fea935064216ba4d5fcbc07782e3b95f04d1",
+        "test_sha256": "1f2092f95499586d53105c1cd7a1225cba20c546967ef01dd326295eec8d2724",
+        "runs": [
+          "PASS",
+          "PASS",
+          "PASS"
+        ]
+      },
+      {
+        "revision": "68b4324a9787d6a86e5c2236fe0a1b555c6af09a",
+        "test_sha256": "1f2092f95499586d53105c1cd7a1225cba20c546967ef01dd326295eec8d2724",
+        "runs": [
+          "failed-assertion",
+          "failed-assertion",
+          "failed-assertion"
+        ]
+      },
+      {
+        "revision": "fdc72c70e1bed809a6052c27ad9367a9e0592d96",
+        "test_sha256": "1f2092f95499586d53105c1cd7a1225cba20c546967ef01dd326295eec8d2724",
+        "runs": [
+          "failed-assertion",
+          "failed-assertion",
+          "failed-assertion"
+        ]
+      }
+    ]
+  },
+  "home_control": {
+    "tests": [
+      "H10",
+      "H11",
+      "H13",
+      "live_shield_counter"
+    ],
+    "condition": "Temporary 0700 directories beneath the passwd home on both revisions. No changes to the default account environment.",
+    "baseline": {
+      "passed": 3,
+      "failed": [
+        "live_shield_counter"
+      ]
+    },
+    "branch": {
+      "passed": 3,
+      "failed": [
+        "live_shield_counter"
+      ]
+    }
+  },
+  "governance_runs": [
+    {
+      "target": "ecda48e3",
+      "source": "review archive in parallel",
+      "passed": 168,
+      "total": 170,
+      "failed": [
+        "warm validation",
+        "AM-23"
+      ]
+    },
+    {
+      "target": "ecda48e3",
+      "source": "integration checkout",
+      "passed": 170,
+      "total": 170,
+      "seconds": 118.178
+    },
+    {
+      "target": "fdc72c70",
+      "source": "focused timing repeat",
+      "passed": 1,
+      "total": 2,
+      "failed": [
+        "AM-23"
+      ],
+      "seconds": 53.93
+    },
+    {
+      "target": "fdc72c70",
+      "source": "sequential integration checkout",
+      "passed": 170,
+      "total": 170,
+      "seconds": 114.883
+    }
+  ],
+  "am23": {
+    "baseline": "68b4324a",
+    "branch": "fdc72c70",
+    "method": "Six alternating pairs. Fresh python3 -IB process in each tree. Imported the pinned audit_lab.probes_langsec and ran _probe_am23_pbtc(_catalog_index()) after _ensure_hearthav_src_paths(Path.cwd()). No other probes in that process. Each value is the maximum milliseconds across the five built-in cases.",
+    "target_ms": 100,
+    "veto_ms": 250,
+    "measurements_in_order": [
+      {
+        "tree": "baseline",
+        "pair": 1,
+        "value": 230.600526,
+        "target_pass": false,
+        "veto_pass": true
+      },
+      {
+        "tree": "branch",
+        "pair": 1,
+        "value": 232.011319,
+        "target_pass": false,
+        "veto_pass": true
+      },
+      {
+        "tree": "branch",
+        "pair": 2,
+        "value": 231.137159,
+        "target_pass": false,
+        "veto_pass": true
+      },
+      {
+        "tree": "baseline",
+        "pair": 2,
+        "value": 240.304373,
+        "target_pass": false,
+        "veto_pass": true
+      },
+      {
+        "tree": "baseline",
+        "pair": 3,
+        "value": 230.330267,
+        "target_pass": false,
+        "veto_pass": true
+      },
+      {
+        "tree": "branch",
+        "pair": 3,
+        "value": 229.714719,
+        "target_pass": false,
+        "veto_pass": true
+      },
+      {
+        "tree": "branch",
+        "pair": 4,
+        "value": 233.536527,
+        "target_pass": false,
+        "veto_pass": true
+      },
+      {
+        "tree": "baseline",
+        "pair": 4,
+        "value": 236.618056,
+        "target_pass": false,
+        "veto_pass": true
+      },
+      {
+        "tree": "baseline",
+        "pair": 5,
+        "value": 232.401662,
+        "target_pass": false,
+        "veto_pass": true
+      },
+      {
+        "tree": "branch",
+        "pair": 5,
+        "value": 231.173225,
+        "target_pass": false,
+        "veto_pass": true
+      },
+      {
+        "tree": "branch",
+        "pair": 6,
+        "value": 232.251539,
+        "target_pass": false,
+        "veto_pass": true
+      },
+      {
+        "tree": "baseline",
+        "pair": 6,
+        "value": 236.105,
+        "target_pass": false,
+        "veto_pass": true
+      }
+    ]
+  }
+}
