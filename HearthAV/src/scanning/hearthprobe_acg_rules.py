@@ -216,6 +216,7 @@ _REMOTE_FETCH_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     ("php_curl_exec", "curl_exec", re.compile(r"\bcurl_exec\s{0,4}\(")),
     ("perl_http", "http::tiny", re.compile(r"\bHTTP::Tiny\b")),
     ("perl_lwp", "lwp::simple", re.compile(r"\bLWP::Simple\b")),
+    ("perl_lwp_ua", "lwp::useragent", re.compile(r"\bLWP::UserAgent\b")),
     ("ruby_uri_open", "uri.open", re.compile(r"\bURI\.open\s{0,4}\(")),
     ("Net::HTTP", "net::http", re.compile(r"\bNet::HTTP\b")),
     ("HttpURLConnection", "httpurlconnection", re.compile(r"\bHttpURLConnection\b")),
@@ -483,7 +484,9 @@ _PERSIST_CLASSIC_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
         r"(?:\|\s{0,4}crontab(?:\s{1,4}-)?(?:\s|$|;)|\bcrontab\s{1,4}(?:-(?!l\b)[a-zA-Z]?|/(?:tmp|var|dev|home)/))"
     )),
     ("cron_dir_write", "/etc/cron.", re.compile(r">>?\s{0,4}/etc/cron\.")),
-    ("cron_spool_write", "/var/spool/cron/", re.compile(r"/var/spool/cron/")),
+    ("cron_spool_write", "/var/spool/cron/", re.compile(
+        r"""(?:>>?\s{0,4}|\b(?:cp|mv|install|tee|cat|touch|ln|chmod|chown|sed\s+[^\n]{0,40}-i)\s[^\n]{0,120}|\bdd\s+[^\n]{0,80}of=|(?:open|File\.write|writeFile(?:Sync)?|write_text|write_bytes)\s*\([^\n]{0,120})['"]?/var/spool/cron/"""
+    )),
     # Strictly exclude routine system-service `systemctl enable <pkg>.service` in OS installers;
     # flag user-level persistence (`--user enable|link|mask`) or enabling units from temp/home/hidden paths.
     ("systemctl_enable", "systemctl", re.compile(
@@ -501,7 +504,10 @@ _PERSIST_APT_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     ("git_hooks_write", ".git/hooks/", re.compile(
         r"(?:>>?|\btee\b|chmod\s{1,4}(?:\+x|7[0-7]{2})|\bopen\s{0,4}\(|\bwrite\b)[^\n]{0,120}\.git/hooks/(?:post-checkout|pre-commit|post-merge|pre-push|post-commit|post-rewrite)"
     )),
-    ("systemd_generator", "-generators", re.compile(r"systemd/(?:user|system)-generators")),
+    ("systemd_generator", "-generators", re.compile(
+        r"(?:>>?|\btee\b|\binstall\b|\bcp\b|\bmv\b|\bln\b|\bchmod\b|\bopen\s{0,4}\(|\bwrite|\bcat\b)[^\n]{0,160}systemd/(?:user|system)-generators"
+        r"|systemd/(?:user|system)-generators[^\n]{0,120}(?:chmod\s|\bwrite\b)"
+    )),
 )
 _UDEV_RUN_PLUS_RE = re.compile(r"RUN\s{0,4}\+=")
 _PAM_HOOK_RE = re.compile(r"\bpam_sm_[a-z_]+\b|/etc/pam\.d/")
@@ -584,8 +590,9 @@ _SYSTEMD_ENABLE_SUSP_CTX_RE = re.compile(
 )
 _SYSTEMD_EXEC_LINE_RE = re.compile(r"(?mi)^[ \t]*Exec(?:Start|StartPre|StartPost|Reload)[ \t]*=[ \t]*([^\n]{1,300})")
 _SYSTEMD_EXEC_SUSP_RE = re.compile(
-    r"(?:/(?:tmp|var/tmp|dev/shm)/|/\.[A-Za-z0-9_-]+|\b(?:curl|wget|base64|b64decode|eval|exec|nc|ncat|netcat)\b"
-    r"|/dev/(?:tcp|udp)/|\b(?:python3?|perl|ruby)\s+-[a-zA-Z]*[ce]\b|\b(?:ba|da|z)?sh\s+-c\b[^\n]{0,160}(?:https?://|/tmp/|/dev/shm/|\||base64))",
+    r"(?:/(?:tmp|var/tmp|dev/shm|run/shm)/|/\.[A-Za-z0-9_-]+|\b(?:curl|wget)\s+|\|\s*(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b"
+    r"|\b(?:base64|b64decode|nc|ncat|netcat|ld_preload|ld_audit)\b|/dev/(?:tcp|udp)/"
+    r"|\b(?:python3?|perl|ruby|node)\s+-[a-zA-Z]*[ce]\b|\bphp\s+-[a-zA-Z]*r\b)",
     re.IGNORECASE,
 )
 _BARE_PRELOAD_SO_RE = re.compile(r"^(?:/|\$ORIGIN/|\$\{ORIGIN\}/|\./)[^\s'\"#;]{1,180}\.so(?:\.[0-9]+)*$")
@@ -728,8 +735,8 @@ _DOC_EXT_TARGETS_RE = re.compile(
 )
 
 # 8. PRIV_MEM_LOADER
-_MEMFD_CREATE_RE = re.compile(r"\bmemfd_create\b")
-_FEXECVE_RE = re.compile(r"\bfexecve\b|\bexecveat\b")
+_MEMFD_CREATE_RE = re.compile(r"\bmemfd_create\s{0,4}\(")
+_FEXECVE_RE = re.compile(r"\b(?:fexecve|execveat)\s{0,4}\(")
 _PROC_SELF_FD_RE = re.compile(r"/proc/self/fd/")
 _LD_PRELOAD_SET_RE = re.compile(r"(?:export\s{1,4}|\b)LD_PRELOAD\s{0,4}=|/etc/ld\.so\.preload\b")
 _DLSYM_RE = re.compile(r"\bdlsym\s{0,4}\(")
@@ -741,6 +748,7 @@ _CTYPES_CDLL_RE = re.compile(
 _CTYPES_RWX_EXEC_RE = re.compile(r"\b(?:ctypes\.)?(?:CFUNCTYPE|WINFUNCTYPE|memmove|cast|addressof)\b")
 _BARE_MEMFD_SYSCALL_RE = re.compile(r"(?<![A-Za-z0-9_.])syscall\s{0,4}\(\s{0,4}(319|322|356|358|279|281)\b")
 _PTRACE_INJECT_RE = re.compile(r"\bPTRACE_(?:POKETEXT|POKEDATA|SETREGS|SETREGSET)\b")
+_PTRACE_CALL_RE = re.compile(r"(?:\.|\b)ptrace\s{0,4}\(")
 _PERL_SOCK_DUP_RE = re.compile(r"(?:\bopen\s{0,4}\(\s{0,4}(?:STDIN|STDOUT|STDERR)\s{0,4},\s{0,4}['\"]>&|\bSTDIN->fdopen\s{0,4}\()")
 _RUBY_TCPSOCKET_RE = re.compile(r"\bTCPSocket\.(?:new|open)\s{0,4}\(")
 _RUBY_SHELL_EXEC_RE = re.compile(
@@ -1437,7 +1445,7 @@ def _markdown_blocks(text: str):
 _MANUAL_DOC_EXTENSIONS: frozenset[str] = frozenset({
     ".1", ".2", ".3", ".4", ".5", ".6", ".7", ".8", ".9", ".man", ".txt", ".mdoc",
 })
-_MANUAL_SECTION_EXT_RE = re.compile(r"^\.[1-9][a-z]{0,2}$")
+_MANUAL_SECTION_EXT_RE = re.compile(r"^(?:\.[1-9][a-z]{0,2}|\.info-[0-9]{1,3})$")
 _EXEC_CODE_SYNTAX_RE = re.compile(
     r"(?:\bimport\s+[A-Za-z_]|from\s+[A-Za-z_][\w.]*\s+import\b"
     r"|\b__import__\s*\(|\bexec\s*\(\s*[^\s)]|\beval\s*\(\s*[^\s)]"
@@ -1476,8 +1484,33 @@ _ACG_BINARY_NEEDLES: tuple[bytes, ...] = (
 )
 
 
+def _is_valid_gettext_mo_bytes(data: bytes) -> bool:
+    """Structurally validate a GNU Gettext .mo binary catalog (anti-spoofing)."""
+    n = len(data)
+    if n < 28:
+        return False
+    magic = data[:4]
+    if magic == b"\xde\x12\x04\x95":
+        endian = "little"
+    elif magic == b"\x95\x04\x12\xde":
+        endian = "big"
+    else:
+        return False
+    if int.from_bytes(data[4:8], endian) > 1:
+        return False
+    nstrings = int.from_bytes(data[8:12], endian)
+    orig_off = int.from_bytes(data[12:16], endian)
+    trans_off = int.from_bytes(data[16:20], endian)
+    if orig_off < 28 or trans_off < 28 or nstrings > 1_000_000:
+        return False
+    tab_bytes = nstrings * 8
+    return orig_off + tab_bytes <= n and trans_off + tab_bytes <= n
+
+
 def _is_opaque_binary_bytes(data: bytes) -> bool:
     """Fast O(1)-sampled check to skip Stage 2 regexes on opaque random/compressed binary blobs."""
+    if _is_valid_gettext_mo_bytes(data):
+        return True
     n = len(data)
     if n < 256 or data[:2] in (b"\xff\xfe", b"\xfe\xff"):
         return False
@@ -1522,11 +1555,17 @@ def _iter_html_comments(text: str, max_comments: int = 128, max_len: int = 2048)
         pos = end + 3
 
 
+_DOC_BASENAME_PREFIXES = ("changelog", "changes", "news", "readme", "faq", "todo", "authors", "release", "spec.txt")
+
+
 def _is_manual_doc_extension(path: Path | None) -> bool:
     if path is None:
         return False
+    name_low = path.name.lower()
+    if name_low.startswith(_DOC_BASENAME_PREFIXES):
+        return True
     suffix = path.suffix.lower()
-    return suffix in _MANUAL_DOC_EXTENSIONS or bool(_MANUAL_SECTION_EXT_RE.fullmatch(suffix))
+    return suffix in _MANUAL_DOC_EXTENSIONS or suffix == ".info" or bool(_MANUAL_SECTION_EXT_RE.fullmatch(suffix))
 
 
 def _prose_extension(path: Path | None, lang: str) -> bool:

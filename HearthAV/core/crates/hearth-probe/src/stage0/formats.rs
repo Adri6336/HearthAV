@@ -1046,12 +1046,14 @@ pub(super) fn inspect_ar_bytes(data: &[u8], vprefix: &str, depth: usize, state: 
     let mut members_seen = 0usize;
     let mut raw_names: Vec<String> = Vec::new();
     let mut members: Vec<(String, usize, usize)> = Vec::new();
+    let mut gnu_strtab: &[u8] = &[];
 
     while members_seen < MAX_MEMBERS_INSPECTED {
         let Some(hdr) = data.get(pos..pos.saturating_add(60)) else {
             break;
         };
         if hdr.get(58..60) != Some(b"`\n".as_slice()) {
+            state.add_limit("archive:ar_record_truncated".to_string());
             break;
         }
         members_seen += 1;
@@ -1074,13 +1076,54 @@ pub(super) fn inspect_ar_bytes(data: &[u8], vprefix: &str, depth: usize, state: 
         parsed_any = true;
 
         let raw_name_slice = hdr.get(0..16).unwrap_or(&[]);
-        let name_str = String::from_utf8_lossy(raw_name_slice)
+        let name_trimmed = String::from_utf8_lossy(raw_name_slice)
             .trim_end_matches(' ')
-            .trim_end_matches('/')
             .to_string();
 
-        // Handle BSD `#1/<len>` extended member names safely
-        let (final_name, payload_start) = if let Some(rest) = name_str.strip_prefix("#1/") {
+        // Handle GNU SVR4 `//` string table, `/<offset>` long names, and BSD `#1/<len>` names safely
+        let (final_name, payload_start) = if name_trimmed == "//" {
+            let tab_cap = size.min(1_048_576);
+            let cap_end = data_start.saturating_add(tab_cap).min(data_end);
+            gnu_strtab = data.get(data_start..cap_end).unwrap_or(&[]);
+            if size > tab_cap {
+                if let Some(tail) = data.get(cap_end..data_end) {
+                    if memmem::find(tail, b"..").is_some() {
+                        state.add_limit("archive:path_traversal_rejected".to_string());
+                        state.add_signal(
+                            "archive.path_traversal",
+                            2.0,
+                            "AR GNU string table beyond 1 MiB contains path traversal".to_string(),
+                        );
+                    }
+                }
+            }
+            (String::new(), data_start)
+        } else if let Some(off_str) = name_trimmed.strip_prefix('/') {
+            if !off_str.is_empty() && off_str.bytes().all(|b| b.is_ascii_digit()) {
+                let resolved_opt = off_str
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|str_off| {
+                        let tail = gnu_strtab.get(str_off..)?;
+                        let end = memmem::find(tail, b"/\n")
+                            .or_else(|| tail.iter().position(|&b| b == b'\n'))
+                            .unwrap_or_else(|| tail.len().min(256));
+                        let name_bytes = tail.get(..end)?;
+                        let name_bytes = name_bytes.strip_suffix(b"/").unwrap_or(name_bytes);
+                        Some(String::from_utf8_lossy(name_bytes).into_owned())
+                    });
+                let resolved = match resolved_opt {
+                    Some(r) => r,
+                    None => {
+                        state.add_limit("archive:ar_strtab_oob".to_string());
+                        name_trimmed.trim_end_matches('/').to_string()
+                    }
+                };
+                (resolved, data_start)
+            } else {
+                (name_trimmed.trim_end_matches('/').to_string(), data_start)
+            }
+        } else if let Some(rest) = name_trimmed.trim_end_matches('/').strip_prefix("#1/") {
             if let Ok(ext_len) = rest.parse::<usize>() {
                 if ext_len > 0 && ext_len <= 512 && data_start.saturating_add(ext_len) <= data_end {
                     if let Some(ext_raw) = data.get(data_start..data_start.saturating_add(ext_len)) {
@@ -1091,21 +1134,22 @@ pub(super) fn inspect_ar_bytes(data: &[u8], vprefix: &str, depth: usize, state: 
                             data_start + ext_len,
                         )
                     } else {
-                        (name_str, data_start)
+                        (name_trimmed.trim_end_matches('/').to_string(), data_start)
                     }
                 } else {
-                    (name_str, data_start)
+                    (name_trimmed.trim_end_matches('/').to_string(), data_start)
                 }
             } else {
-                (name_str, data_start)
+                (name_trimmed.trim_end_matches('/').to_string(), data_start)
             }
         } else {
-            (name_str, data_start)
+            (name_trimmed.trim_end_matches('/').to_string(), data_start)
         };
 
         if !final_name.is_empty()
             && final_name != "/"
             && final_name != "//"
+            && final_name != "SYM64"
             && !final_name.starts_with("__.SYMDEF")
             && payload_start < data_end
         {

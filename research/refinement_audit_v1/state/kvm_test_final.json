@@ -1,0 +1,1027 @@
+{
+  "rows_reprobed": 1786,
+  "strict_bfp_reprobed": 141,
+  "old_py_bfp": 119,
+  "new_py_bfp": 37,
+  "py_fp_reduction_pct": 68.91,
+  "old_rs_bfp": 104,
+  "new_rs_bfp": 65,
+  "rs_fp_reduction_pct": 37.5,
+  "clean_sample_n": 1232,
+  "clean_sample_new_py_fp": 0,
+  "clean_sample_new_rs_fp": 0,
+  "est_py_fpr_pct": 0.0577,
+  "est_rs_fpr_pct": 0.0991,
+  "est_py_ppv_1e4": 13.5,
+  "est_rs_ppv_1e4": 8.33,
+  "rt_off_reprobed": 4,
+  "old_rt_py_tp": 4,
+  "new_rt_py_tp": 4,
+  "rt_py_retention_pct": 100.0,
+  "old_rt_rs_tp": 4,
+  "new_rt_rs_tp": 4,
+  "rt_rs_retention_pct": 100.0,
+  "slice_kappa_old": 0.5103,
+  "slice_kappa_new": 0.4704,
+  "slice_parity_matrix_new": {
+    "both": 59,
+    "py_only": 40,
+    "rs_only": 76,
+    "neither": 1611
+  },
+  "slow250_n": 334,
+  "old_py_slow_gt250": 330,
+  "new_py_slow_gt250": 253,
+  "old_py_slow_p50_p95_p99_max": [
+    350.572,
+    985.635,
+    1542.417,
+    3613.365
+  ],
+  "new_py_slow_p50_p95_p99_max": [
+    418.548,
+    1172.191,
+    1526.468,
+    3524.164
+  ],
+  "old_rs_slow_gt250": 29,
+  "new_rs_slow_gt250": 46,
+  "new_rs_slow_p50_p95_p99_max": [
+    16.204,
+    407.592,
+    588.969,
+    1446.65
+  ],
+  "deep_benign_n": 437,
+  "deep_benign_unowned_mean_risk": 7.04,
+  "deep_benign_unowned_mvm": 0,
+  "deep_off_n": 4,
+  "deep_off_unowned_mean_risk": 75.52,
+  "top_py_residual_sigs": [
+    [
+      "ACG_STAGED_REMOTE_EXEC",
+      14
+    ],
+    [
+      "ACG_PERSIST_SCHEDULED_LINK",
+      9
+    ],
+    [
+      "elf.suspicious_rpath",
+      4
+    ],
+    [
+      "ACG_COVERT_DNS_EXFIL",
+      2
+    ],
+    [
+      "elf.raw_syscall_fileless",
+      2
+    ],
+    [
+      "elf.rwx_segment_wx_violation",
+      2
+    ],
+    [
+      "ACG_CRED_EXFIL",
+      2
+    ],
+    [
+      "ACG_PERSIST_CLASSIC",
+      2
+    ],
+    [
+      "pyc.cred_egress_bytecode",
+      2
+    ],
+    [
+      "ACG_CRED_REMOTE_EXEC",
+      1
+    ],
+    [
+      "ACG_PERSIST_LOADER_HIJACK",
+      1
+    ],
+    [
+      "elf.go_implant_capabilities",
+      1
+    ]
+  ],
+  "top_rs_residual_sigs": [
+    [
+      "ACG_STAGED_REMOTE_EXEC",
+      25
+    ],
+    [
+      "ACG_OBFUSCATED_EXEC",
+      11
+    ],
+    [
+      "ACG_PERSIST_SCHEDULED_LINK",
+      11
+    ],
+    [
+      "elf.suspicious_rpath",
+      4
+    ],
+    [
+      "elf.raw_syscall_container_escape",
+      3
+    ],
+    [
+      "ACG_COVERT_DNS_EXFIL",
+      2
+    ],
+    [
+      "elf.rwx_segment_wx_violation",
+      2
+    ],
+    [
+      "pyc.suspicious_exec_bytecode",
+      2
+    ],
+    [
+      "ACG_CRED_EXFIL",
+      2
+    ],
+    [
+      "ACG_CRED_REMOTE_EXEC",
+      1
+    ],
+    [
+      "ACG_PERSIST_LOADER_HIJACK",
+      1
+    ],
+    [
+      "ACG_PERSIST_TRANSIENT_LOTL",
+      1
+    ]
+  ],
+  "top_py_residual_pkgs": [
+    [
+      "xfsprogs",
+      8
+    ],
+    [
+      "<unowned>",
+      8
+    ],
+    [
+      "libwww-perl",
+      3
+    ],
+    [
+      "libxml-twig-perl",
+      3
+    ],
+    [
+      "sudo-rs",
+      2
+    ],
+    [
+      "linux-firmware-qualcomm-wireless",
+      2
+    ],
+    [
+      "snapd",
+      2
+    ],
+    [
+      "busybox",
+      1
+    ],
+    [
+      "python3-reportbug",
+      1
+    ],
+    [
+      "python3-requests",
+      1
+    ],
+    [
+      "reportbug",
+      1
+    ],
+    [
+      "hypnotix",
+      1
+    ],
+    [
+      "remmina",
+      1
+    ],
+    [
+      "remmina-plugin-rdp",
+      1
+    ],
+    [
+      "remmina-plugin-secret",
+      1
+    ],
+    [
+      "remmina-plugin-vnc",
+      1
+    ]
+  ],
+  "top_rs_residual_pkgs": [
+    [
+      "<unowned>",
+      17
+    ],
+    [
+      "xfsprogs",
+      8
+    ],
+    [
+      "libgnutls30t64",
+      4
+    ],
+    [
+      "coreutils",
+      3
+    ],
+    [
+      "busybox-static",
+      3
+    ],
+    [
+      "libwww-perl",
+      3
+    ],
+    [
+      "gnu-coreutils",
+      3
+    ],
+    [
+      "libhttp-cookies-perl",
+      3
+    ],
+    [
+      "libxml-twig-perl",
+      3
+    ],
+    [
+      "casper",
+      2
+    ],
+    [
+      "linux-firmware-qualcomm-wireless",
+      2
+    ],
+    [
+      "busybox",
+      1
+    ],
+    [
+      "libgnutls-dane0t64",
+      1
+    ],
+    [
+      "libsodium23",
+      1
+    ],
+    [
+      "python3-reportbug",
+      1
+    ],
+    [
+      "python3-requests",
+      1
+    ],
+    [
+      "reportbug",
+      1
+    ],
+    [
+      "hypnotix",
+      1
+    ],
+    [
+      "python3-six",
+      1
+    ],
+    [
+      "remmina",
+      1
+    ]
+  ],
+  "top_py_residual_exts": [
+    [
+      "<none>",
+      9
+    ],
+    [
+      ".service",
+      8
+    ],
+    [
+      ".pyc",
+      5
+    ],
+    [
+      ".pm",
+      3
+    ],
+    [
+      ".so",
+      3
+    ],
+    [
+      ".gz",
+      2
+    ],
+    [
+      ".py",
+      2
+    ],
+    [
+      ".zst",
+      2
+    ],
+    [
+      ".com_ubuntu_dists_resolute-security_universe_i18n_translation-en",
+      1
+    ],
+    [
+      ".org_ubuntu_dists_resolute_universe_source_sources",
+      1
+    ],
+    [
+      ".real",
+      1
+    ]
+  ],
+  "top_rs_residual_exts": [
+    [
+      ".gz",
+      18
+    ],
+    [
+      "<none>",
+      11
+    ],
+    [
+      ".service",
+      8
+    ],
+    [
+      ".pyc",
+      5
+    ],
+    [
+      ".py",
+      3
+    ],
+    [
+      ".pm",
+      3
+    ],
+    [
+      ".so",
+      3
+    ],
+    [
+      ".com_ubuntu_dists_resolute_multiverse_binary-i386_packages",
+      2
+    ],
+    [
+      ".com_ubuntu_dists_resolute-security_universe_i18n_translation-en",
+      2
+    ],
+    [
+      ".zst",
+      2
+    ],
+    [
+      ".com_ubuntu_dists_resolute-updates_main_binary-i386_packages",
+      1
+    ],
+    [
+      ".com_ubuntu_dists_resolute-updates_universe_binary-amd64_packages",
+      1
+    ],
+    [
+      ".com_ubuntu_dists_resolute-security_main_binary-amd64_packages",
+      1
+    ],
+    [
+      ".com_ubuntu_dists_resolute-updates_main_binary-amd64_packages",
+      1
+    ],
+    [
+      ".org_ubuntu_dists_resolute_universe_source_sources",
+      1
+    ]
+  ],
+  "top_parity_dis_pairs": [
+    {
+      "py": "CLEAN",
+      "rs": "ACG_STAGED_REMOTE_EXEC",
+      "count": 39
+    },
+    {
+      "py": "CLEAN",
+      "rs": "ACG_OBFUSCATED_EXEC",
+      "count": 22
+    },
+    {
+      "py": "ACG_STAGED_REMOTE_EXEC",
+      "rs": "CLEAN",
+      "count": 8
+    },
+    {
+      "py": "CLEAN",
+      "rs": "pyc.suspicious_exec_bytecode",
+      "count": 6
+    },
+    {
+      "py": "elf.go_implant_capabilities",
+      "rs": "CLEAN",
+      "count": 4
+    },
+    {
+      "py": "ACG_PERSIST_CLASSIC",
+      "rs": "CLEAN",
+      "count": 4
+    },
+    {
+      "py": "CLEAN",
+      "rs": "elf.raw_syscall_container_escape",
+      "count": 3
+    },
+    {
+      "py": "polyglot.elf_embedded_archive_or_script",
+      "rs": "CLEAN",
+      "count": 3
+    },
+    {
+      "py": "ACG_OBFUSCATED_EXEC,obf.reversed_string",
+      "rs": "CLEAN",
+      "count": 3
+    },
+    {
+      "py": "CLEAN",
+      "rs": "ACG_PERSIST_SCHEDULED_LINK",
+      "count": 2
+    },
+    {
+      "py": "elf.raw_syscall_fileless",
+      "rs": "CLEAN",
+      "count": 2
+    },
+    {
+      "py": "obf.xor_multibyte_recovered",
+      "rs": "CLEAN",
+      "count": 2
+    },
+    {
+      "py": "ACG_OBFUSCATED_EXEC,obf.escaped_payload",
+      "rs": "CLEAN",
+      "count": 2
+    },
+    {
+      "py": "ACG_OBFUSCATED_EXEC",
+      "rs": "CLEAN",
+      "count": 2
+    },
+    {
+      "py": "CLEAN",
+      "rs": "obf.xor_single_byte_recovered",
+      "count": 2
+    },
+    {
+      "py": "ACG_STAGED_REMOTE_EXEC,obf.zero_width_chars",
+      "rs": "CLEAN",
+      "count": 2
+    },
+    {
+      "py": "CLEAN",
+      "rs": "ACG_PERSIST_TRANSIENT_LOTL",
+      "count": 1
+    },
+    {
+      "py": "ACG_PERSIST_CLASSIC,obf.zero_width_chars",
+      "rs": "CLEAN",
+      "count": 1
+    },
+    {
+      "py": "obf.compressed_encoded_payload,obf.xor_multibyte_recovered",
+      "rs": "CLEAN",
+      "count": 1
+    },
+    {
+      "py": "ACG_PERSIST_CLASSIC,ACG_STAGED_REMOTE_EXEC",
+      "rs": "CLEAN",
+      "count": 1
+    }
+  ],
+  "py_residual_sample": [
+    {
+      "rel_path": "/usr/share/man/man1/busybox.1.gz",
+      "pkg": "busybox",
+      "sigs": [
+        "ACG_COVERT_DNS_EXFIL"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/python3/dist-packages/reportbug/urlutils.py",
+      "pkg": "python3-reportbug",
+      "sigs": [
+        "ACG_STAGED_REMOTE_EXEC"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/doc/python3-requests/changelog.gz",
+      "pkg": "python3-requests",
+      "sigs": [
+        "ACG_CRED_REMOTE_EXEC",
+        "ACG_STAGED_REMOTE_EXEC"
+      ]
+    },
+    {
+      "rel_path": "/usr/bin/reportbug",
+      "pkg": "reportbug",
+      "sigs": [
+        "ACG_STAGED_REMOTE_EXEC"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/systemd/system/xfs_scrub@.service",
+      "pkg": "xfsprogs",
+      "sigs": [
+        "ACG_PERSIST_SCHEDULED_LINK"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/systemd/system/xfs_scrub_media@.service",
+      "pkg": "xfsprogs",
+      "sigs": [
+        "ACG_PERSIST_SCHEDULED_LINK"
+      ]
+    },
+    {
+      "rel_path": "/usr/bin/lwp-request",
+      "pkg": "libwww-perl",
+      "sigs": [
+        "ACG_STAGED_REMOTE_EXEC"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/hypnotix/common.py",
+      "pkg": "hypnotix",
+      "sigs": [
+        "ACG_STAGED_REMOTE_EXEC"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/systemd/system/xfs_scrub_media@.service",
+      "pkg": "xfsprogs",
+      "sigs": [
+        "ACG_PERSIST_SCHEDULED_LINK"
+      ]
+    },
+    {
+      "rel_path": "/var/lib/apt/lists/security.ubuntu.com_ubuntu_dists_resolute-security_universe_i18n_Translation-en",
+      "pkg": "",
+      "sigs": [
+        "ACG_STAGED_REMOTE_EXEC"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/cargo/bin/sudo",
+      "pkg": "sudo-rs",
+      "sigs": [
+        "elf.raw_syscall_fileless"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/firmware/ath12k/WCN7850/hw2.0/m3.bin.zst",
+      "pkg": "linux-firmware-qualcomm-wireless",
+      "sigs": [
+        "elf.rwx_segment_wx_violation"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/systemd/system/xfs_scrub@.service",
+      "pkg": "xfsprogs",
+      "sigs": [
+        "ACG_PERSIST_SCHEDULED_LINK"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/perl5/XML/Twig.pm",
+      "pkg": "libxml-twig-perl",
+      "sigs": [
+        "ACG_STAGED_REMOTE_EXEC"
+      ]
+    },
+    {
+      "rel_path": "/usr/bin/lwp-request",
+      "pkg": "libwww-perl",
+      "sigs": [
+        "ACG_STAGED_REMOTE_EXEC"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/systemd/system/xfs_scrub_media@.service",
+      "pkg": "xfsprogs",
+      "sigs": [
+        "ACG_PERSIST_SCHEDULED_LINK"
+      ]
+    },
+    {
+      "rel_path": "/var/lib/apt/lists/apt.pop-os.org_ubuntu_dists_resolute_universe_source_Sources",
+      "pkg": "",
+      "sigs": [
+        "ACG_STAGED_REMOTE_EXEC"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/cargo/bin/sudo",
+      "pkg": "sudo-rs",
+      "sigs": [
+        "elf.raw_syscall_fileless"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/python3/dist-packages/setuptools/__pycache__/package_index.cpython-314.pyc",
+      "pkg": "",
+      "sigs": [
+        "ACG_CRED_EXFIL",
+        "ACG_PERSIST_CLASSIC",
+        "pyc.cred_egress_bytecode"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/systemd/system/xfs_scrub@.service",
+      "pkg": "xfsprogs",
+      "sigs": [
+        "ACG_PERSIST_SCHEDULED_LINK"
+      ]
+    }
+  ],
+  "rs_residual_sample": [
+    {
+      "rel_path": "/usr/share/man/man1/busybox.1.gz",
+      "pkg": "busybox",
+      "sig": "ACG_COVERT_DNS_EXFIL"
+    },
+    {
+      "rel_path": "/usr/share/doc/coreutils/NEWS.gz",
+      "pkg": "coreutils",
+      "sig": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/doc/coreutils/changelog.gz",
+      "pkg": "coreutils",
+      "sig": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/info/coreutils.info.gz",
+      "pkg": "coreutils",
+      "sig": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/doc/libgnutls-dane0t64/changelog.gz",
+      "pkg": "libgnutls-dane0t64",
+      "sig": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/doc/libgnutls30t64/NEWS.gz",
+      "pkg": "libgnutls30t64",
+      "sig": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/doc/libsodium23/changelog.gz",
+      "pkg": "libsodium23",
+      "sig": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/lib/python3/dist-packages/reportbug/urlutils.py",
+      "pkg": "python3-reportbug",
+      "sig": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/doc/python3-requests/changelog.gz",
+      "pkg": "python3-requests",
+      "sig": "ACG_CRED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/bin/reportbug",
+      "pkg": "reportbug",
+      "sig": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/lib/systemd/system/xfs_scrub@.service",
+      "pkg": "xfsprogs",
+      "sig": "ACG_PERSIST_SCHEDULED_LINK"
+    },
+    {
+      "rel_path": "/usr/lib/systemd/system/xfs_scrub_media@.service",
+      "pkg": "xfsprogs",
+      "sig": "ACG_PERSIST_SCHEDULED_LINK"
+    },
+    {
+      "rel_path": "/usr/bin/busybox",
+      "pkg": "busybox-static",
+      "sig": "elf.raw_syscall_container_escape"
+    },
+    {
+      "rel_path": "/usr/share/doc/libgnutls30t64/NEWS.gz",
+      "pkg": "libgnutls30t64",
+      "sig": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/bin/lwp-request",
+      "pkg": "libwww-perl",
+      "sig": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/lib/hypnotix/common.py",
+      "pkg": "hypnotix",
+      "sig": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/lib/python3/dist-packages/six.py",
+      "pkg": "python3-six",
+      "sig": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/lib/systemd/system/xfs_scrub_media@.service",
+      "pkg": "xfsprogs",
+      "sig": "ACG_PERSIST_SCHEDULED_LINK"
+    },
+    {
+      "rel_path": "/usr/share/info/coreutils.info.gz",
+      "pkg": "gnu-coreutils",
+      "sig": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/initramfs-tools/scripts/casper-bottom/61desktop_canary_tweaks",
+      "pkg": "casper",
+      "sig": "ACG_PERSIST_SCHEDULED_LINK"
+    }
+  ],
+  "py_parity_dis_sample": [
+    {
+      "rel_path": "/usr/share/doc/coreutils/NEWS.gz",
+      "pkg": "coreutils",
+      "stratum": "benign_dev_docs",
+      "py": [],
+      "rs": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/doc/coreutils/changelog.gz",
+      "pkg": "coreutils",
+      "stratum": "benign_dev_docs",
+      "py": [],
+      "rs": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/info/coreutils.info.gz",
+      "pkg": "coreutils",
+      "stratum": "benign_dev_docs",
+      "py": [],
+      "rs": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/doc/libgnutls-dane0t64/changelog.gz",
+      "pkg": "libgnutls-dane0t64",
+      "stratum": "benign_dev_docs",
+      "py": [],
+      "rs": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/doc/libgnutls30t64/NEWS.gz",
+      "pkg": "libgnutls30t64",
+      "stratum": "benign_dev_docs",
+      "py": [],
+      "rs": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/doc/libsodium23/changelog.gz",
+      "pkg": "libsodium23",
+      "stratum": "benign_dev_docs",
+      "py": [],
+      "rs": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/bin/busybox",
+      "pkg": "busybox-static",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "elf.raw_syscall_container_escape"
+    },
+    {
+      "rel_path": "/usr/share/doc/libgnutls30t64/NEWS.gz",
+      "pkg": "libgnutls30t64",
+      "stratum": "benign_dev_docs",
+      "py": [],
+      "rs": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/lib/python3/dist-packages/six.py",
+      "pkg": "python3-six",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/info/coreutils.info.gz",
+      "pkg": "gnu-coreutils",
+      "stratum": "benign_dev_docs",
+      "py": [],
+      "rs": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/initramfs-tools/scripts/casper-bottom/61desktop_canary_tweaks",
+      "pkg": "casper",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "ACG_PERSIST_SCHEDULED_LINK"
+    },
+    {
+      "rel_path": "/var/lib/apt/lists/archive.ubuntu.com_ubuntu_dists_resolute-updates_main_binary-i386_Packages",
+      "pkg": "",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/var/lib/apt/lists/archive.ubuntu.com_ubuntu_dists_resolute_multiverse_binary-i386_Packages",
+      "pkg": "",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/var/lib/apt/lists/fi.archive.ubuntu.com_ubuntu_dists_resolute-updates_universe_binary-amd64_Packages",
+      "pkg": "",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/lib/cargo/bin/sudo",
+      "pkg": "sudo-rs",
+      "stratum": "benign_os_base",
+      "py": [
+        "elf.raw_syscall_fileless"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/share/man/man3/HTTP::Cookies.3pm.gz",
+      "pkg": "libhttp-cookies-perl",
+      "stratum": "benign_dev_docs",
+      "py": [],
+      "rs": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/var/lib/apt/lists/fi.archive.ubuntu.com_ubuntu_dists_resolute-security_main_binary-amd64_Packages",
+      "pkg": "",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/var/lib/apt/lists/fi.archive.ubuntu.com_ubuntu_dists_resolute-security_universe_i18n_Translation-en",
+      "pkg": "",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/var/lib/apt/lists/fi.archive.ubuntu.com_ubuntu_dists_resolute-updates_main_binary-amd64_Packages",
+      "pkg": "",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/bin/busybox",
+      "pkg": "busybox-static",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "elf.raw_syscall_container_escape"
+    }
+  ],
+  "slow_residual_sample": [
+    {
+      "rel_path": "/usr/share/dotnet/templates/6.0.8/microsoft.dotnet.web.projecttemplates.6.0.6.0.8.nupkg",
+      "pkg": "dotnet-sdk-6.0",
+      "sz": 5493486,
+      "py_ms": 3524.164,
+      "rs_ms": 305.996
+    },
+    {
+      "rel_path": "/usr/lib/dbeaver/plugins/org.eclipse.ui.ide.nls_3.23.100.v20260505-0615.jar",
+      "pkg": "dbeaver",
+      "sz": 381642,
+      "py_ms": 1921.268,
+      "rs_ms": 588.969
+    },
+    {
+      "rel_path": "/usr/share/zaproxy/plugin/client-alpha-0.20.0.zap",
+      "pkg": "zaproxy",
+      "sz": 2784989,
+      "py_ms": 1620.039,
+      "rs_ms": 288.122
+    },
+    {
+      "rel_path": "/usr/share/info/coreutils.info.gz",
+      "pkg": "gnu-coreutils",
+      "sz": 247915,
+      "py_ms": 1526.468,
+      "rs_ms": 377.625
+    },
+    {
+      "rel_path": "/usr/share/zaproxy/plugin/pscanrules-release-70.zap",
+      "pkg": "zaproxy",
+      "sz": 1993526,
+      "py_ms": 1524.155,
+      "rs_ms": 413.881
+    },
+    {
+      "rel_path": "/usr/share/info/coreutils.info.gz",
+      "pkg": "gnu-coreutils",
+      "sz": 247915,
+      "py_ms": 1517.423,
+      "rs_ms": 277.346
+    },
+    {
+      "rel_path": "/usr/bin/gowitness",
+      "pkg": "gowitness",
+      "sz": 54236960,
+      "py_ms": 1512.61,
+      "rs_ms": 2.554
+    },
+    {
+      "rel_path": "/usr/share/dotnet/templates/6.0.8/microsoft.dotnet.web.spa.projecttemplates.6.0.6.0.8.nupkg",
+      "pkg": "dotnet-sdk-6.0",
+      "sz": 649370,
+      "py_ms": 1487.657,
+      "rs_ms": 250.851
+    },
+    {
+      "rel_path": "/usr/share/info/coreutils.info.gz",
+      "pkg": "coreutils",
+      "sz": 247915,
+      "py_ms": 1459.121,
+      "rs_ms": 247.149
+    },
+    {
+      "rel_path": "/usr/share/android-framework-res/framework-res.apk",
+      "pkg": "android-framework-res",
+      "sz": 58828398,
+      "py_ms": 64.939,
+      "rs_ms": 1446.65
+    },
+    {
+      "rel_path": "/usr/share/info/coreutils.info.gz",
+      "pkg": "coreutils",
+      "sz": 247915,
+      "py_ms": 1444.486,
+      "rs_ms": 270.37
+    },
+    {
+      "rel_path": "/usr/share/info/coreutils.info.gz",
+      "pkg": "coreutils",
+      "sz": 266927,
+      "py_ms": 1432.857,
+      "rs_ms": 232.788
+    },
+    {
+      "rel_path": "/usr/share/info/coreutils.info.gz",
+      "pkg": "gnu-coreutils",
+      "sz": 247915,
+      "py_ms": 1428.508,
+      "rs_ms": 266.816
+    },
+    {
+      "rel_path": "/usr/lib/dbeaver/plugins/org.eclipse.ui.workbench.nls_3.139.0.v20260601-0955.jar",
+      "pkg": "dbeaver",
+      "sz": 286406,
+      "py_ms": 1408.939,
+      "rs_ms": 595.605
+    },
+    {
+      "rel_path": "/usr/share/zaproxy/plugin/hud-beta-0.19.0.zap",
+      "pkg": "zaproxy",
+      "sz": 1382692,
+      "py_ms": 1245.767,
+      "rs_ms": 204.715
+    }
+  ],
+  "rt_drop_sample": [],
+  "split": "test",
+  "distros": [
+    "debian-13.8-netinst",
+    "linuxmint-27-cinnamon",
+    "pop-os-26.04",
+    "ubuntu-26.04.1-desktop",
+    "kali-2026.4-everything",
+    "parrot-security-7.5"
+  ],
+  "wall_elapsed_s": 527.74
+}

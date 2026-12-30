@@ -89,6 +89,111 @@ from hearthprobe_container_common import _is_verified_elf_trailer
 # ---------------------------------------------------------------------------
 # ELF & eBPF Structural Analyzer
 # ---------------------------------------------------------------------------
+# Linux-host ELF e_machine IDs for W^X / exec-stack rules (keeps all Metasploit
+# Linux payload templates covered while exempting non-Linux DSP/MCU firmware).
+_LINUX_HOST_EM: frozenset[int] = frozenset({3, 8, 20, 21, 22, 40, 62, 183, 243, 258})
+_COM32R_DANGER_IA32_SYSCALLS: frozenset[int] = frozenset({11, 26, 102, 125, 348, 356, 358})
+_COM32R_RODATA_CRIBS: tuple[bytes, ...] = (
+    b"memfd_create", b"execveat", b"/proc/self/fd/", b".ssh/id_", b".aws/credentials",
+    b"curl_easy_perform", b"169.254.169.254", b"LD_PRELOAD", b"process_vm_writev",
+    b"/dev/tcp/", b"metadata.google.internal",
+)
+
+
+_COM32R_DANGER_X64_SYSCALLS: frozenset[int] = frozenset({
+    59, 101, 41, 42, 10, 311, 319, 322,
+})
+
+
+def _is_verified_com32r_exempt(ctx: _ElfContext, *, packed: bool = False) -> bool:
+    """True only for benign SYSLINUX COM32R modules (efi32/bios EM_386 or efi64 EM_X86_64, anti-spoofing verified)."""
+    is_com32_32 = ctx.e_machine == EM_386 and not ctx.wide
+    is_com32_64 = ctx.e_machine == EM_X86_64 and ctx.wide
+    if not (is_com32_32 or is_com32_64) or packed or ctx.e_type != 3 or ctx.has_interp:
+        return False
+    has_c32_needed = any(
+        n.lower().endswith(".c32") and "/" not in n and ".." not in n
+        for n in ctx.dt_needed
+    )
+    # Real SYSLINUX COM32R modules (e.g. cat.c32, chain.c32, menu.c32) frequently have NO DT_NEEDED;
+    # their structural ABI is ELF32 EM_386 ET_DYN with PT_LOAD(PF_RWX @ vaddr=0), PT_DYNAMIC(PF_W),
+    # and __ctors_start/__ctors_end/__dtors_start/__dtors_end (or __module_signature) in .dynstr.
+    has_rwx_v0 = any(
+        seg["vaddr"] == 0 and (seg["flags"] & (PF_W | PF_X)) == (PF_W | PF_X)
+        for seg in ctx.pt_loads
+    )
+    has_ctors_abi = False
+    if has_rwx_v0 and ".dynstr" in ctx.sections:
+        _st, _sf, ds_off, ds_sz = ctx.sections[".dynstr"]
+        if ds_off < len(ctx.data) and ds_sz > 0:
+            ds = ctx.data[ds_off : min(len(ctx.data), ds_off + min(ds_sz, 65536))]
+            has_ctors_abi = (
+                (b"__ctors_start\x00" in ds and b"__dtors_start\x00" in ds)
+                or b"__module_signature\x00" in ds
+            )
+    elif has_rwx_v0 and ctx.dyn_sz > 0:
+        sample_dyn = ctx.data[: min(len(ctx.data), 65536)]
+        has_ctors_abi = (
+            (b"__ctors_start\x00" in sample_dyn and b"__dtors_start\x00" in sample_dyn)
+            or b"__module_signature\x00" in sample_dyn
+        )
+    if not (has_c32_needed or has_ctors_abi):
+        return False
+    chunks = ctx.exec_chunks
+    if not chunks and ctx.pt_loads:
+        chunks = [
+            ctx.data[seg["offset"] : min(len(ctx.data), seg["offset"] + min(seg["filesz"], MAX_EXEC_SCAN_BYTES))]
+            for seg in ctx.pt_loads
+            if (seg["flags"] & PF_X) and seg["filesz"] > 0 and seg["offset"] < len(ctx.data)
+        ]
+    if chunks:
+        if is_com32_64:
+            sc_x64 = slice_x64_syscalls(chunks)
+            if any(name in _COM32R_DANGER_X64_SYSCALLS for name in sc_x64):
+                return False
+        else:
+            sc = slice_ia32_syscalls(chunks)
+            if any(num in _COM32R_DANGER_IA32_SYSCALLS for num in sc):
+                return False
+    sample = ctx.data[: min(len(ctx.data), 1048576)]
+    if any(crib in sample for crib in _COM32R_RODATA_CRIBS):
+        return False
+    return True
+
+
+def _is_verified_qcom_mbn_firmware(ctx: _ElfContext) -> bool:
+    """True only for Qualcomm MBN bare-metal firmware ELFs (ARM/ARM64/QDSP6, PT_NULL MI_PBT_* ABI)."""
+    if (
+        ctx.e_shnum != 0
+        or ctx.data[7] not in (0, 3)
+        or ctx.e_type != 2
+        or ctx.e_machine not in (40, 183, 164)
+        or ctx.has_interp
+    ):
+        return False
+    has_phdr_seg = False
+    has_hash_seg = False
+    ph_count = min(ctx.e_phnum, MAX_PHNUM)
+    for i in range(ph_count):
+        off = ctx.e_phoff + i * ctx.e_phentsize
+        if off + ctx.e_phentsize > len(ctx.data):
+            break
+        if ctx.wide:
+            p_type, p_flags = struct.unpack_from(ctx.endian + "II", ctx.data, off)
+        else:
+            p_type = struct.unpack_from(ctx.endian + "I", ctx.data, off)[0]
+            p_flags = struct.unpack_from(ctx.endian + "I", ctx.data, off + 24)[0]
+        if p_type == 0:
+            if p_flags == 0x07000000:
+                has_phdr_seg = True
+            elif (p_flags & 0x0FF00000) in (0x02200000, 0x02000000):
+                has_hash_seg = True
+    if not (has_phdr_seg and has_hash_seg):
+        return False
+    sample = ctx.data[: min(len(ctx.data), 1048576)]
+    return not any(crib in sample for crib in _COM32R_RODATA_CRIBS)
+
+
 _BENIGN_RPATH_DOT_SEGS: frozenset[str] = frozenset({
     ".local",
     ".venv",
@@ -525,6 +630,31 @@ def _parse_elf_dynamic_table(
     )
 
 
+def _emit_exec_stack_rwx_signal(ctx: _ElfContext) -> None:
+    """Emit elf.exec_stack_rwx for non-exempt Linux-host PT_GNU_STACK (PF_X) binaries."""
+    if not (ctx.has_exec_stack and ctx.e_machine in _LINUX_HOST_EM and not _is_verified_com32r_exempt(ctx)):
+        return
+    sev = (
+        8.0
+        if (
+            ctx.dt_audits
+            or ctx.dt_auxiliaries
+            or ctx.anomalous_fini_ptrs
+            or ctx.anomalous_init_ptrs
+            or not ctx.has_symtab
+        )
+        else 6.5
+    )
+    ctx.signals.append(
+        (
+            "elf.exec_stack_rwx",
+            sev,
+            "T1027.002",
+            f"ELF requests executable stack via PT_GNU_STACK (PF_X) (stripped={not ctx.has_symtab})",
+        )
+    )
+
+
 def _check_elf_dynamic_hooks(
     ctx: _ElfContext,
     dynstr_slice: bytes,
@@ -589,8 +719,8 @@ def _check_elf_dynamic_hooks(
         if arr_off is not None and sz >= ptr_size:
             init_sources.append((dt_tag, arr_off, sz, is_fini))
         elif sec_name in ctx.sections:
-            _, _, s_off, s_sz = ctx.sections[sec_name]
-            if s_off < len(data) and s_sz >= ptr_size:
+            s_type, _, s_off, s_sz = ctx.sections[sec_name]
+            if s_type != SHT_NOBITS and s_off < len(data) and s_sz >= ptr_size:
                 init_sources.append((sec_name, s_off, s_sz, is_fini))
 
     for src_tag, arr_off, arr_sz, is_fini in init_sources:
@@ -676,26 +806,7 @@ def _check_elf_dynamic_hooks(
                 )
             )
 
-    if ctx.has_exec_stack:
-        sev = (
-            8.0
-            if (
-                ctx.dt_audits
-                or ctx.dt_auxiliaries
-                or ctx.anomalous_fini_ptrs
-                or ctx.anomalous_init_ptrs
-                or not ctx.has_symtab
-            )
-            else 6.5
-        )
-        ctx.signals.append(
-            (
-                "elf.exec_stack_rwx",
-                sev,
-                "T1027.002",
-                f"ELF requests executable stack via PT_GNU_STACK (PF_X) (stripped={not ctx.has_symtab})",
-            )
-        )
+    _emit_exec_stack_rwx_signal(ctx)
 
 
 def _analyze_elf_sections_and_overlay(ctx: _ElfContext) -> None:
@@ -780,6 +891,34 @@ def _analyze_elf_sections_and_overlay(ctx: _ElfContext) -> None:
                     f"Trailing high-entropy ELF overlay ({ctx.overlay_len} B after elf_end={ctx.elf_end:#x}, H={ctx.overlay_entropy:.3f}, chi2={ctx.overlay_chi2:.1f})",
                 )
             )
+
+
+def _evaluate_rwx_and_wx_signals(ctx: _ElfContext, max_expansion_ratio: float) -> None:
+    """Emit RWX PT_LOAD packed / W^X violation signals scoped to Linux-host ISAs."""
+    if not (ctx.has_rwx and ctx.e_machine in _LINUX_HOST_EM and not _is_verified_qcom_mbn_firmware(ctx)):
+        return
+    is_packed = ctx.max_blk_ent > 7.3 or ctx.exec_entropy > 7.0 or max_expansion_ratio >= 4.0
+    if _is_verified_com32r_exempt(ctx, packed=is_packed):
+        return
+    if is_packed:
+        ctx.signals.append(
+            (
+                "elf.rwx_packed_morphology",
+                9.0,
+                "T1027.002",
+                f"RWX PT_LOAD segment with packed/high-entropy morphology (max_4k_H={ctx.max_blk_ent:.3f}, exec_H={ctx.exec_entropy:.3f}, mem_ratio={max_expansion_ratio:.2f})",
+            )
+        )
+    else:
+        sev = 7.0 if not ctx.has_symtab else 5.5
+        ctx.signals.append(
+            (
+                "elf.rwx_segment_wx_violation",
+                sev,
+                "T1027.002",
+                f"ELF violates W^X with simultaneous PF_W|PF_X PT_LOAD segment (stripped={not ctx.has_symtab}, imports={ctx.import_count})",
+            )
+        )
 
 
 def _analyze_elf_entropy_and_packers(ctx: _ElfContext) -> None:
@@ -926,27 +1065,8 @@ def _analyze_elf_entropy_and_packers(ctx: _ElfContext) -> None:
             )
         )
 
-    # Rule B: RWX PT_LOAD Packed / W^X Violation
-    if ctx.has_rwx:
-        if ctx.max_blk_ent > 7.3 or ctx.exec_entropy > 7.0 or max_expansion_ratio >= 4.0:
-            ctx.signals.append(
-                (
-                    "elf.rwx_packed_morphology",
-                    9.0,
-                    "T1027.002",
-                    f"RWX PT_LOAD segment with packed/high-entropy morphology (max_4k_H={ctx.max_blk_ent:.3f}, exec_H={ctx.exec_entropy:.3f}, mem_ratio={max_expansion_ratio:.2f})",
-                )
-            )
-        else:
-            sev = 7.0 if not ctx.has_symtab else 5.5
-            ctx.signals.append(
-                (
-                    "elf.rwx_segment_wx_violation",
-                    sev,
-                    "T1027.002",
-                    f"ELF violates W^X with simultaneous PF_W|PF_X PT_LOAD segment (stripped={not ctx.has_symtab}, imports={ctx.import_count})",
-                )
-            )
+    # Rule B: RWX PT_LOAD Packed / W^X Violation (scoped to Linux-host ISAs & non-COM32R/non-Qcom-MBN)
+    _evaluate_rwx_and_wx_signals(ctx, max_expansion_ratio)
 
     # Rule C: Explicit UPX magic
     head_128k = data[:131072]
@@ -1145,6 +1265,34 @@ def _has_dangerous_syscall_cluster(caps: set[str], *, starved_or_stripped: bool 
     )
 
 
+def _compute_xor_scan_cap(ctx: _ElfContext) -> int:
+    """Bound .rodata/.data XOR scan depth on structurally verified dynamic runtimes/shared libs."""
+    is_legit_shared_lib = (
+        ctx.e_type == 3
+        and not ctx.anomalous_interp
+        and not ctx.anomalous_init_ptrs
+        and ctx.parsed_shnum >= 10
+        and (ctx.export_count >= 50 or ctx.is_std_versioned_so)
+        and not ctx.has_rwx
+        and not ctx.bad_rpaths
+    )
+    is_legit_dynamic_runtime = (
+        (
+            ctx.has_interp
+            and not ctx.anomalous_interp
+            and not ctx.anomalous_init_ptrs
+            and ctx.parsed_shnum >= 10
+            and ctx.import_count > 20
+            and not ctx.has_rwx
+            and not ctx.bad_rpaths
+        )
+        or is_legit_shared_lib
+    )
+    if is_legit_dynamic_runtime and (ctx.import_count > 30 or ctx.export_count >= 50):
+        return 32768
+    return MAX_RODATA_XOR_BYTES
+
+
 def _analyze_elf_syscalls_and_xor(ctx: _ElfContext) -> None:
     """Phases 8-9: Multi-arch static raw-syscall slicing and .rodata/.data XOR IOC recovery."""
     syscalls: set[int] = set()
@@ -1280,11 +1428,12 @@ def _analyze_elf_syscalls_and_xor(ctx: _ElfContext) -> None:
             )
         )
 
+    xor_cap = _compute_xor_scan_cap(ctx)
     for sec_target in (".rodata", ".data"):
         if sec_target in ctx.sections:
             _, _, s_off, s_sz = ctx.sections[sec_target]
             if s_off < len(ctx.data) and s_sz >= 16:
-                sec_slice = ctx.data[s_off : min(len(ctx.data), s_off + min(s_sz, MAX_RODATA_XOR_BYTES))]
+                sec_slice = ctx.data[s_off : min(len(ctx.data), s_off + min(s_sz, xor_cap))]
                 xmode, xhits, xtext = _recover_xor_rodata(sec_slice, sec_target)
                 if xmode is not None and xhits:
                     ctx.xor_hit = True

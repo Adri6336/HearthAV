@@ -591,14 +591,12 @@ fn h9_redteam_rc01_to_rc12_regressions() {
         hard_invariant: true,
         ..Default::default()
     });
-    assert!(sh.response_level <= 2);
-
-    // RC-08/10: Verified path classification rejects /tmp/ spoofing, accepts /usr/bin/dpkg
-    assert_eq!(BenignRole::from_verified_path("/usr/bin/dpkg"), BenignRole::Pkg);
-    assert_eq!(BenignRole::from_verified_path("/usr/bin/gnome-shell"), BenignRole::Esys);
-    assert_eq!(BenignRole::from_verified_path("/tmp/dpkg"), BenignRole::None);
-    assert_eq!(BenignRole::from_verified_path("/usr/bin/../tmp/dpkg"), BenignRole::None);
-    assert_eq!(BenignRole::from_verified_path("/usr/bin//dpkg"), BenignRole::None);
+    assert!(sh.response_level <= 2); // RC-08/10: Verified path classification rejects /tmp/ spoofing, accepts /usr/bin/dpkg
+    for (p, role) in [
+        ("/usr/bin/dpkg", BenignRole::Pkg), ("/usr/bin/dpkg-query", BenignRole::Pkg), ("/usr/bin/gnome-shell", BenignRole::Esys),
+        ("/usr/lib/gcc/x86_64-linux-gnu/14/cc1", BenignRole::Build), ("/usr/lib/gcc/x86_64-linux-gnu/14/cc1plus", BenignRole::Build), ("/usr/lib/gcc/x86_64-linux-gnu/14/collect2", BenignRole::Build), ("/usr/bin/as", BenignRole::Build), ("/usr/bin/ar", BenignRole::Build), ("/usr/bin/ranlib", BenignRole::Build),
+        ("/tmp/dpkg", BenignRole::None), ("/tmp/dpkg-query", BenignRole::None), ("/usr/bin/../tmp/cc1", BenignRole::None), ("/usr/bin/../tmp/dpkg", BenignRole::None), ("/usr/bin//dpkg", BenignRole::None),
+    ] { assert_eq!(BenignRole::from_verified_path(p), role); }
 }
 
 #[test]

@@ -1,0 +1,483 @@
+{
+  "rows_reprobed": 1150,
+  "strict_bfp_reprobed": 0,
+  "old_py_bfp": 0,
+  "new_py_bfp": 0,
+  "py_fp_reduction_pct": 100.0,
+  "old_rs_bfp": 0,
+  "new_rs_bfp": 0,
+  "rs_fp_reduction_pct": 100.0,
+  "clean_sample_n": 0,
+  "clean_sample_new_py_fp": 0,
+  "clean_sample_new_rs_fp": 0,
+  "est_py_fpr_pct": 0.0,
+  "est_rs_fpr_pct": 0.0,
+  "est_py_ppv_1e4": 100.0,
+  "est_rs_ppv_1e4": 100.0,
+  "rt_off_reprobed": 500,
+  "old_rt_py_tp": 429,
+  "new_rt_py_tp": 457,
+  "rt_py_retention_pct": 106.53,
+  "old_rt_rs_tp": 405,
+  "new_rt_rs_tp": 401,
+  "rt_rs_retention_pct": 99.01,
+  "slice_kappa_old": -0.048,
+  "slice_kappa_new": 0.5799,
+  "slice_parity_matrix_new": {
+    "both": 408,
+    "py_only": 158,
+    "rs_only": 83,
+    "neither": 501
+  },
+  "slow250_n": 350,
+  "old_py_slow_gt250": 246,
+  "new_py_slow_gt250": 283,
+  "old_py_slow_p50_p95_p99_max": [
+    1182.705,
+    3096.508,
+    4669.354,
+    11559.045
+  ],
+  "new_py_slow_p50_p95_p99_max": [
+    1041.148,
+    2782.587,
+    3918.649,
+    13780.841
+  ],
+  "old_rs_slow_gt250": 231,
+  "new_rs_slow_gt250": 216,
+  "new_rs_slow_p50_p95_p99_max": [
+    406.829,
+    1645.848,
+    2125.991,
+    5865.062
+  ],
+  "deep_benign_n": 0,
+  "deep_benign_unowned_mean_risk": 0.0,
+  "deep_benign_unowned_mvm": 0,
+  "deep_off_n": 50,
+  "deep_off_unowned_mean_risk": 59.11,
+  "top_py_residual_sigs": [],
+  "top_rs_residual_sigs": [],
+  "top_py_residual_pkgs": [],
+  "top_rs_residual_pkgs": [],
+  "top_py_residual_exts": [],
+  "top_rs_residual_exts": [],
+  "top_parity_dis_pairs": [
+    {
+      "py": "obf.xor_multibyte_recovered",
+      "rs": "CLEAN",
+      "count": 53
+    },
+    {
+      "py": "ACG_STAGED_REMOTE_EXEC",
+      "rs": "CLEAN",
+      "count": 46
+    },
+    {
+      "py": "CLEAN",
+      "rs": "ACG_STAGED_REMOTE_EXEC",
+      "count": 33
+    },
+    {
+      "py": "CLEAN",
+      "rs": "ACG_OBFUSCATED_EXEC",
+      "count": 30
+    },
+    {
+      "py": "obf.escaped_payload,obf.xor_multibyte_recovered",
+      "rs": "CLEAN",
+      "count": 12
+    },
+    {
+      "py": "ACG_PERSIST_CLASSIC",
+      "rs": "CLEAN",
+      "count": 6
+    },
+    {
+      "py": "ACG_OBFUSCATED_EXEC",
+      "rs": "CLEAN",
+      "count": 6
+    },
+    {
+      "py": "CLEAN",
+      "rs": "obf.xor_single_byte_recovered",
+      "count": 5
+    },
+    {
+      "py": "ACG_OBFUSCATED_EXEC,obf.xor_multibyte_recovered",
+      "rs": "CLEAN",
+      "count": 4
+    },
+    {
+      "py": "ACG_OBFUSCATED_EXEC,ACG_STAGED_REMOTE_EXEC",
+      "rs": "CLEAN",
+      "count": 4
+    },
+    {
+      "py": "ACG_CRED_EXFIL",
+      "rs": "CLEAN",
+      "count": 4
+    },
+    {
+      "py": "CLEAN",
+      "rs": "elf.anomalous_pt_interp",
+      "count": 3
+    },
+    {
+      "py": "ACG_CRED_REMOTE_EXEC,ACG_STAGED_REMOTE_EXEC",
+      "rs": "CLEAN",
+      "count": 3
+    },
+    {
+      "py": "ACG_NETWORK_SHELL",
+      "rs": "CLEAN",
+      "count": 2
+    },
+    {
+      "py": "CLEAN",
+      "rs": "obf.xor_multibyte_recovered",
+      "count": 2
+    },
+    {
+      "py": "CLEAN",
+      "rs": "ACG_STEALTH_RANSOMWARE",
+      "count": 2
+    },
+    {
+      "py": "ACG_COVERT_DNS_EXFIL",
+      "rs": "CLEAN",
+      "count": 2
+    },
+    {
+      "py": "CLEAN",
+      "rs": "ACG_COVERT_DNS_EXFIL",
+      "count": 2
+    },
+    {
+      "py": "elf.go_implant_capabilities",
+      "rs": "CLEAN",
+      "count": 1
+    },
+    {
+      "py": "ACG_NETWORK_SHELL,ACG_OBFUSCATED_EXEC",
+      "rs": "CLEAN",
+      "count": 1
+    }
+  ],
+  "py_residual_sample": [],
+  "rs_residual_sample": [],
+  "py_parity_dis_sample": [
+    {
+      "rel_path": "/usr/share/doc/arp-scan/README.md",
+      "pkg": "arp-scan",
+      "stratum": "redteam_dev_docs",
+      "py": [],
+      "rs": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/bin/arsenal-ng",
+      "pkg": "arsenal-ng",
+      "stratum": "redteam_os_base",
+      "py": [
+        "elf.go_implant_capabilities"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/share/b374k/module/network.php",
+      "pkg": "b374k",
+      "stratum": "redteam_os_base",
+      "py": [
+        "ACG_NETWORK_SHELL",
+        "ACG_OBFUSCATED_EXEC",
+        "obf.compressed_encoded_payload"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/share/beef-xss/vendor/bundle/ruby/3.3.0/cache/erubis-2.7.0.gem",
+      "pkg": "beef-xss",
+      "stratum": "redteam_offensive_payload",
+      "py": [],
+      "rs": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/beef-xss/vendor/bundle/ruby/3.3.0/gems/sinatra-4.2.1/README.md",
+      "pkg": "beef-xss",
+      "stratum": "redteam_dev_docs",
+      "py": [
+        "ACG_PERSIST_CLASSIC"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/share/beef-xss/vendor/bundle/ruby/3.3.0/gems/erubis-2.7.0/contrib/erubis",
+      "pkg": "beef-xss",
+      "stratum": "redteam_offensive_payload",
+      "py": [],
+      "rs": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/beef-xss/vendor/bundle/ruby/3.3.0/gems/http_parser.rb-0.8.0/ext/ruby_http_parser/vendor/http-parser-java/src/test/http_parser/lolevel/Requests.java",
+      "pkg": "beef-xss",
+      "stratum": "redteam_offensive_payload",
+      "py": [],
+      "rs": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/bloodyad/lib/python3.14/site-packages/dns/__pycache__/dnssec.cpython-314.pyc",
+      "pkg": "bloodyad",
+      "stratum": "redteam_os_base",
+      "py": [],
+      "rs": "pyc.suspicious_exec_bytecode"
+    },
+    {
+      "rel_path": "/usr/share/chisel-common-binaries/chisel_1.13.0_openbsd_amd64",
+      "pkg": "chisel-common-binaries",
+      "stratum": "redteam_os_base",
+      "py": [],
+      "rs": "elf.anomalous_pt_interp"
+    },
+    {
+      "rel_path": "/usr/share/chisel-common-binaries/chisel_1.13.0_openbsd_arm64",
+      "pkg": "chisel-common-binaries",
+      "stratum": "redteam_os_base",
+      "py": [],
+      "rs": "elf.anomalous_pt_interp"
+    },
+    {
+      "rel_path": "/usr/share/chisel-common-binaries/chisel_1.13.0_openbsd_386",
+      "pkg": "chisel-common-binaries",
+      "stratum": "redteam_os_base",
+      "py": [],
+      "rs": "elf.anomalous_pt_interp"
+    },
+    {
+      "rel_path": "/usr/lib/dradis/ruby/3.3.0/cache/brakeman-8.1.1.gem",
+      "pkg": "dradis",
+      "stratum": "redteam_os_base",
+      "py": [],
+      "rs": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/lib/dradis/ruby/3.3.0/cache/rouge-5.1.0.gem",
+      "pkg": "dradis",
+      "stratum": "redteam_os_base",
+      "py": [
+        "ACG_PERSIST_CLASSIC"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/lib/dradis/ruby/3.3.0/cache/nokogiri-1.19.7-x86_64-linux-gnu.gem",
+      "pkg": "dradis",
+      "stratum": "redteam_os_base",
+      "py": [
+        "ACG_STAGED_REMOTE_EXEC"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/lib/dradis/ruby/3.3.0/gems/prism-2.1.0-x86_64-linux-gnu/lib/prism/node.rb",
+      "pkg": "dradis",
+      "stratum": "redteam_os_base",
+      "py": [
+        "ACG_OBFUSCATED_EXEC",
+        "obf.xor_multibyte_recovered"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/lib/dradis/ruby/3.3.0/gems/bundler-audit-0.9.3/lib/bundler/audit/database.rb",
+      "pkg": "dradis",
+      "stratum": "redteam_os_base",
+      "py": [],
+      "rs": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/lib/dradis/ruby/3.3.0/gems/diff-lcs-1.6.2/spec/ldiff_spec.rb",
+      "pkg": "dradis",
+      "stratum": "redteam_os_base",
+      "py": [],
+      "rs": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/lib/dradis/ruby/3.3.0/gems/rbs-4.2.0/core/file.rbs",
+      "pkg": "dradis",
+      "stratum": "redteam_os_base",
+      "py": [
+        "ACG_PERSIST_CLASSIC"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/lib/dradis/ruby/3.3.0/gems/websocket-1.2.11/lib/websocket/handshake/server.rb",
+      "pkg": "dradis",
+      "stratum": "redteam_os_base",
+      "py": [],
+      "rs": "obf.xor_single_byte_recovered"
+    },
+    {
+      "rel_path": "/usr/lib/dradis/ruby/3.3.0/gems/rbs-4.2.0/Rakefile",
+      "pkg": "dradis",
+      "stratum": "redteam_os_base",
+      "py": [],
+      "rs": "ACG_STAGED_REMOTE_EXEC"
+    }
+  ],
+  "slow_residual_sample": [
+    {
+      "rel_path": "/usr/share/exploitdb-bin-sploits/bin-sploits/5622.tar.bz2",
+      "pkg": "exploitdb-bin-sploits",
+      "sz": 50226987,
+      "py_ms": 13780.841,
+      "rs_ms": 5865.062
+    },
+    {
+      "rel_path": "/usr/share/exploitdb-bin-sploits/bin-sploits/5632.tar.bz2",
+      "pkg": "exploitdb-bin-sploits",
+      "sz": 30493326,
+      "py_ms": 11323.368,
+      "rs_ms": 4842.85
+    },
+    {
+      "rel_path": "/usr/share/gocode/src/github.com/klauspost/compress/flate/testdata/fuzz/FuzzEncoding.zip",
+      "pkg": "golang-github-klauspost-compress-dev",
+      "sz": 1213291,
+      "py_ms": 5000.535,
+      "rs_ms": 292.634
+    },
+    {
+      "rel_path": "/usr/share/gocode/src/github.com/klauspost/compress/zstd/testdata/fuzz/decode-corpus-encoded.zip",
+      "pkg": "golang-github-klauspost-compress-dev",
+      "sz": 2238358,
+      "py_ms": 3918.649,
+      "rs_ms": 887.341
+    },
+    {
+      "rel_path": "/usr/share/exploitdb-bin-sploits/bin-sploits/32225.zip",
+      "pkg": "exploitdb-bin-sploits",
+      "sz": 534743,
+      "py_ms": 3904.932,
+      "rs_ms": 457.118
+    },
+    {
+      "rel_path": "/usr/lib/monodoc/sources/netdocs.zip",
+      "pkg": "mono-devel",
+      "sz": 16723111,
+      "py_ms": 3689.657,
+      "rs_ms": 189.076
+    },
+    {
+      "rel_path": "/usr/lib/monodoc/sources/Mono.zip",
+      "pkg": "mono-devel",
+      "sz": 706737,
+      "py_ms": 3647.06,
+      "rs_ms": 231.735
+    },
+    {
+      "rel_path": "/usr/share/neo4j/lib/neo4j-browser-5.12.0.jar",
+      "pkg": "neo4j",
+      "sz": 7544368,
+      "py_ms": 3441.745,
+      "rs_ms": 601.374
+    },
+    {
+      "rel_path": "/usr/share/texlive/texmf-dist/scripts/minted/pygments-2.19.2-py3-none-any.whl",
+      "pkg": "texlive-latex-extra",
+      "sz": 1225217,
+      "py_ms": 3314.393,
+      "rs_ms": 389.676
+    },
+    {
+      "rel_path": "/usr/share/exploitdb-bin-sploits/bin-sploits/21596.tgz.tar",
+      "pkg": "exploitdb-bin-sploits",
+      "sz": 2400704,
+      "py_ms": 3293.782,
+      "rs_ms": 262.681
+    },
+    {
+      "rel_path": "/usr/share/gocode/src/github.com/klauspost/compress/s2/testdata/fuzz/FuzzLZ4Block.zip",
+      "pkg": "golang-github-klauspost-compress-dev",
+      "sz": 204205,
+      "py_ms": 3241.406,
+      "rs_ms": 479.681
+    },
+    {
+      "rel_path": "/usr/lib/dradis/ruby/3.3.0/cache/capybara-3.40.0.gem",
+      "pkg": "dradis",
+      "sz": 384000,
+      "py_ms": 3169.757,
+      "rs_ms": 335.293
+    },
+    {
+      "rel_path": "/usr/share/owasp-mantra-ff/Mantra/profile/extensions/{c45c406e-ab73-11d8-be73-000a95be3b12}.xpi",
+      "pkg": "owasp-mantra-ff",
+      "sz": 1268546,
+      "py_ms": 3035.779,
+      "rs_ms": 246.817
+    },
+    {
+      "rel_path": "/usr/lib/dradis/ruby/3.3.0/cache/jquery-rails-4.6.1.gem",
+      "pkg": "dradis",
+      "sz": 523776,
+      "py_ms": 2913.06,
+      "rs_ms": 209.928
+    },
+    {
+      "rel_path": "/usr/share/exploitdb-bin-sploits/bin-sploits/48231.zip",
+      "pkg": "exploitdb-bin-sploits",
+      "sz": 2965885,
+      "py_ms": 2849.482,
+      "rs_ms": 277.48
+    }
+  ],
+  "rt_drop_sample": [
+    {
+      "rel_path": "/usr/share/metasploit-framework/data/exploits/CVE-2017-7494/samba-root-findsock-linux-glibc-sparc64.so.gz",
+      "pkg": "metasploit-framework",
+      "old_py": "elf.rwx_segment_wx_violation",
+      "old_rs": "elf.rwx_segment_wx_violation",
+      "new_py": false,
+      "new_rs": false
+    },
+    {
+      "rel_path": "/usr/share/metasploit-framework/data/exploits/CVE-2017-7494/samba-root-shellcode-linux-glibc-sparc.so.gz",
+      "pkg": "metasploit-framework",
+      "old_py": "elf.rwx_segment_wx_violation",
+      "old_rs": "elf.rwx_segment_wx_violation",
+      "new_py": false,
+      "new_rs": false
+    },
+    {
+      "rel_path": "/usr/share/metasploit-framework/data/exploits/CVE-2017-17562/goahead-cgi-bind-linux-glibc-sparc.so.gz",
+      "pkg": "metasploit-framework",
+      "old_py": "elf.rwx_segment_wx_violation",
+      "old_rs": "elf.rwx_segment_wx_violation",
+      "new_py": false,
+      "new_rs": false
+    },
+    {
+      "rel_path": "/usr/share/metasploit-framework/data/exploits/CVE-2017-17562/goahead-cgi-system-linux-glibc-sparc64.so.gz",
+      "pkg": "metasploit-framework",
+      "old_py": "elf.rwx_segment_wx_violation",
+      "old_rs": "elf.rwx_segment_wx_violation",
+      "new_py": false,
+      "new_rs": false
+    },
+    {
+      "rel_path": "/usr/share/metasploit-framework/data/exploits/CVE-2018-8440/ALPC-TaskSched-LPE.lib",
+      "pkg": "metasploit-framework",
+      "old_py": "",
+      "old_rs": "archive.path_traversal",
+      "new_py": false,
+      "new_rs": false
+    }
+  ],
+  "split": "trainval",
+  "distros": [
+    "kali-2026.4-everything"
+  ],
+  "wall_elapsed_s": 1340.18
+}

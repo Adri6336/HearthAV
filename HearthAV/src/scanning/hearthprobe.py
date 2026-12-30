@@ -164,11 +164,30 @@ def _is_binary_or_bytecode(path: Path, data: bytes) -> bool:
     return False
 
 
+_STREAM_TRANSPORT_TAGS = frozenset({"gzip", "gz", "bz2", "bzip2", "xz", "lzma", "zstd", "zst"})
+_STREAM_COMP_EXTS = (".gz", ".bz2", ".xz", ".lzma", ".zst", ".zstd")
+
+
 def _virtual_path_from_view(vname: str, fallback: Path) -> Path:
     """Derive inner virtual filename/path from a Stage 0 view tag for language/manifest hints."""
     if not vname:
         return fallback
-    tail = vname.rsplit("!", 1)[-1]
+    parts = vname.split("!")
+    tail = parts[-1]
+    if tail.lower() in _STREAM_TRANSPORT_TAGS and len(parts) >= 2:
+        # e.g. "bash.1.gz!gzip" -> recover inner "bash.1"
+        base = parts[-2]
+        if ":" in base:
+            base = base.split(":", 1)[1]
+        if "@" in base:
+            base = base.split("@", 1)[0]
+        base_low = base.lower()
+        for ext in _STREAM_COMP_EXTS:
+            if base_low.endswith(ext) and len(base) > len(ext):
+                base = base[: -len(ext)]
+                break
+        base = base.strip("/")
+        return Path(base) if base else fallback
     if ":" in tail:
         tail = tail.split(":", 1)[1]
     if "@" in tail:
@@ -243,6 +262,107 @@ def _fuse_evidence(
 # ---------------------------------------------------------------------------
 # Unified Pipeline Helpers
 # ---------------------------------------------------------------------------
+_ARCHIVE_MEMBER_FAST_SKIP_ANCHORS: tuple[bytes, ...] = (
+    b"http://", b"https://", b"import ", b"import(", b"import{", b"__import__",
+    b"eval", b"exec", b"curl", b"wget", b"base64", b"b64", b"b85",
+    b"fromhex", b"memfd", b"ptrace", b"systemd", b"ld_", b"gconv", b".ssh", b".aws",
+    b".kube", b".gnupg", b"shadow", b"passwd", b"cron", b"autostart", b"proxycommand",
+    b"child_process", b"socket", b"subprocess", b"powershell", b"invoke-", b"pwsh",
+    b"rot13", b"atob", b"fromchar", b"decompress", b"gzinflate", b"urllib", b"requests",
+    b"ctypes", b"net::", b"lwp::", b"uri.open", b"system(", b"popen", b"passthru",
+    b"require", b"open(", b"unlink", b"encrypt", b"fernet", b"aes", b"ignore previous",
+    b"<script", b"onload=", b"onerror=", b"onclick=", b"onmouseover=",
+    b"<foreignobject", b"<?xml-stylesheet", b"data:text/html",
+    b"javascript:", b"<!--", b"#!/", b"^", b"|",
+    b"`", b"$(", b"%pipe%", b"\\x", b"\\u", b"0x",
+)
+_ARCHIVE_MEMBER_ALWAYS_SCAN_EXTS = frozenset({
+    ".sh", ".bash", ".dash", ".zsh", ".py", ".pyw", ".pl", ".pm", ".rb", ".php",
+    ".js", ".mjs", ".cjs", ".ts", ".ps1", ".bat", ".cmd", ".vbs", ".lua", ".tcl",
+    ".pth", ".service", ".timer", ".desktop", ".hook", ".rules", ".conf", ".preload",
+})
+_ARCHIVE_PURE_BINARY_ASSET_EXTS = frozenset({
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".woff", ".woff2", ".ttf", ".otf", ".mo",
+})
+_BENIGN_XML_NS_PREFIXES: tuple[bytes, ...] = (
+    b"http://www.w3.org/",
+    b"https://www.w3.org/",
+    b"http://www.mozilla.org/",
+    b"http://purl.org/",
+    b"http://ns.adobe.com/",
+    b"http://www.inkscape.org/",
+    b"http://sodipodi.sourceforge.net/",
+)
+
+
+import re as _re
+
+_ARCHIVE_LONG_BLOB_RE = _re.compile(rb"[A-Za-z0-9+/=_-]{40,}")
+_ARCHIVE_SKIP_S4B_EXTS = frozenset({".ftl", ".properties", ".css", ".svg", ".dtd", ".po"})
+
+
+def _has_real_long_encoded_blob(buf: bytes) -> bool:
+    """True when a 40+ char token run has encoding mix (not a lowercase hyphenated identifier like Fluent keys)."""
+    for m in _ARCHIVE_LONG_BLOB_RE.finditer(buf):
+        tok = m.group(0)
+        if any(48 <= b <= 57 or 65 <= b <= 90 or b in (43, 47, 61) for b in tok):
+            return True
+    return False
+
+
+_ZW_OR_BIDI_UTF8_BYTES: tuple[bytes, ...] = (
+    b"\xe2\x80\x8b", b"\xe2\x80\x8c", b"\xe2\x80\x8d", b"\xef\xbb\xbf", b"\xc2\xad",
+    b"\xe2\x80\xaa", b"\xe2\x80\xab", b"\xe2\x80\xac", b"\xe2\x80\xad", b"\xe2\x80\xae",
+    b"\xe2\x81\xa0", b"\xe2\x81\xa6", b"\xe2\x81\xa7", b"\xe2\x81\xa8", b"\xe2\x81\xa9",
+    b"\xef\xb8\x80", b"\xef\xb8\x81", b"\xef\xb8\x82", b"\xef\xb8\x83",
+    b"\xef\xb8\x84", b"\xef\xb8\x85", b"\xef\xb8\x86", b"\xef\xb8\x87",
+    b"\xef\xb8\x88", b"\xef\xb8\x89", b"\xef\xb8\x8a", b"\xef\xb8\x8b",
+    b"\xef\xb8\x8c", b"\xef\xb8\x8d", b"\xef\xb8\x8e", b"\xef\xb8\x8f",
+    b"\xf3\xa0\x80", b"\xf3\xa0\x81",
+)
+_ARCHIVE_LOW_RISK_ASSET_EXTS = frozenset({
+    ".ftl", ".dtd", ".properties", ".svg", ".css", ".png", ".jpg", ".jpeg", ".gif",
+    ".webp", ".ico", ".woff", ".woff2", ".ttf", ".otf", ".mo", ".po", ".json", ".xml", ".rdf",
+})
+
+
+def _archive_member_has_no_anchors(vpath: Path, vbytes: bytes) -> bool:
+    """Fast O(n) pre-screen for extracted archive text members with zero threat anchors."""
+    ext = vpath.suffix.lower()
+    if ext in _ARCHIVE_MEMBER_ALWAYS_SCAN_EXTS:
+        return False
+    # Pure binary media/font/locale members already passed Stage 0 polyglot/carve inspection;
+    # reject any embedded script/shebang markers before skipping text deobfuscation.
+    if ext in _ARCHIVE_PURE_BINARY_ASSET_EXTS and len(vbytes) <= 262144:
+        low_b = vbytes.lower()
+        if not any(m in low_b for m in (
+            b"#!/", b"<script", b"<?php", b"curl ", b"wget ", b"eval(", b"eval ",
+            b"exec(", b"exec ", b"python", b"base64", b"onload=", b"javascript:",
+        )):
+            return True
+    max_len = 131072 if ext in _ARCHIVE_LOW_RISK_ASSET_EXTS else 8192
+    if len(vbytes) > max_len:
+        return False
+    # Reject zero-width/BiDi smuggling bytes while allowing legitimate UTF-8 locale prose!
+    if any(zw in vbytes for zw in _ZW_OR_BIDI_UTF8_BYTES):
+        return False
+    if not vbytes.isascii():
+        try:
+            vbytes.decode("utf-8")
+        except UnicodeDecodeError:
+            return False
+    low = vbytes.lower()
+    if ext in _ARCHIVE_LOW_RISK_ASSET_EXTS and (b"http://" in low or b"https://" in low):
+        for ns in _BENIGN_XML_NS_PREFIXES:
+            if ns in low:
+                low = low.replace(ns, b"")
+    if any(tok in low for tok in _ARCHIVE_MEMBER_FAST_SKIP_ANCHORS):
+        return False
+    if any(rev in low for rev in (b"lruc", b"tegw", b"hsab", b"lave", b"cexe", b"46esab")):
+        return False
+    return not _has_real_long_encoded_blob(vbytes)
+
+
 def _run_text_pipeline(
     vpath: Path,
     data: bytes,
@@ -293,16 +413,17 @@ def _run_text_pipeline(
             "stage": "stage2",
         })
 
-    # Stage 4B: Calibrated Statistical Unknown-Threat Obfuscation Scorer
-    s4b = score_unknown_script_obfuscation(vpath, data)
-    for code, sev, mitre, detail in s4b.get("signals", []):
-        collector.append({
-            "code": code,
-            "severity": float(sev),
-            "mitre": _map_mitre(code, mitre),
-            "detail": f"{prefix}{detail}",
-            "stage": "stage4b",
-        })
+    # Stage 4B: Calibrated Statistical Unknown-Threat Obfuscation Scorer (skip non-script l10n/CSS/SVG assets)
+    if vpath.suffix.lower() not in _ARCHIVE_SKIP_S4B_EXTS:
+        s4b = score_unknown_script_obfuscation(vpath, data)
+        for code, sev, mitre, detail in s4b.get("signals", []):
+            collector.append({
+                "code": code,
+                "severity": float(sev),
+                "mitre": _map_mitre(code, mitre),
+                "detail": f"{prefix}{detail}",
+                "stage": "stage4b",
+            })
 
 
 def _run_binary_pipeline(
@@ -375,6 +496,50 @@ def _run_binary_pipeline(
 # ---------------------------------------------------------------------------
 # Public Entry Point
 # ---------------------------------------------------------------------------
+def _primary_archive_skip_flags(
+    s0: dict[str, Any], data: bytes, limits: list[str]
+) -> tuple[bool, bool]:
+    """Return (pure_outer_archive, failed_comp_stream) for primary text-pipeline gating."""
+    has_comp_magic = (
+        data.startswith((b"PK\x03\x04", b"\x1f\x8b\x08", b"\xfd7zXZ\x00", b"\x28\xb5\x2f\xfd"))
+        or (len(data) >= 4 and data.startswith(b"BZh") and 49 <= data[3] <= 57)
+    )
+    has_views = bool(s0.get("extracted_views"))
+    pure_outer = has_views and (
+        has_comp_magic or data.startswith((b"!<arch>\n", b"070701", b"070702"))
+    )
+    failed_comp = (
+        not has_views
+        and has_comp_magic
+        and any(lim.startswith("archive:") for lim in limits)
+    )
+    return pure_outer, failed_comp
+
+
+def _maybe_add_archive_cred_signal(
+    s0: dict[str, Any], collected_signals: list[dict[str, Any]]
+) -> None:
+    """Corroborate 2+ archive private credential families paired with an active T3+ member threat."""
+    cred_fams = s0.get("cred_families") or ()
+    high_risk = ("ssh_key", "aws_creds", "firefox_creds", "chromium_creds", "gnupg_priv", "kube_config")
+    if (
+        len(cred_fams) >= 2
+        and any(f in cred_fams for f in high_risk)
+        and not any(sig["code"] == "archive.private_stores_v2" for sig in collected_signals)
+        and any(sig["stage"] in ("stage2", "stage3") and sig["severity"] >= 6.5 for sig in collected_signals)
+    ):
+        collected_signals.append({
+            "code": "archive.private_stores_v2",
+            "severity": 8.0,
+            "mitre": _map_mitre("archive.private_stores_v2"),
+            "detail": (
+                f"Archive combines {len(cred_fams)} private credential families "
+                f"({', '.join(cred_fams)}) alongside an active suspicious payload"
+            ),
+            "stage": "stage0",
+        })
+
+
 def scan_bytes(
     path: Path | str,
     data: bytes,
@@ -435,17 +600,11 @@ def scan_bytes(
     # already unpacked the archive members into extracted_views.
     stage3_runs = 0
     reentry_queue: list[tuple[str, bytes]] = []
-    _pure_outer_archive = (
-        bool(s0.get("extracted_views"))
-        and data.startswith((
-            b"PK\x03\x04", b"\x1f\x8b\x08", b"BZh", b"\xfd7zXZ\x00",
-            b"\x28\xb5\x2f\xfd", b"!<arch>\n", b"070701", b"070702",
-        ))
-    )
+    _pure_outer_archive, _failed_comp_stream = _primary_archive_skip_flags(s0, data, limits)
     if _is_binary_or_bytecode(p, data):
         stage3_runs += 1
         _run_binary_pipeline(p, data, collected_signals, add_limit=_add_limit)
-    elif not _pure_outer_archive:
+    elif not _pure_outer_archive and not _failed_comp_stream:
         _run_text_pipeline(
             p,
             data,
@@ -483,9 +642,12 @@ def scan_bytes(
             if take < len(vbytes):
                 _add_limit(f"engine:max_stage1_budget:{MAX_STAGE1_BUDGET_BYTES}")
             stage1_budget -= take
+            sliced = vbytes[:take]
+            if _archive_member_has_no_anchors(vpath, sliced):
+                continue
             _run_text_pipeline(
                 vpath,
-                vbytes[:take],
+                sliced,
                 len(vbytes),
                 collected_signals,
                 add_limit=_add_limit,
@@ -517,23 +679,7 @@ def scan_bytes(
             _run_binary_pipeline(rpath, rbytes, collected_signals, add_limit=_add_limit, view_label=rname)
 
     # Corroborate 2+ archive private credential families when paired with an active T3+ member threat
-    cred_fams = s0.get("cred_families") or ()
-    if (
-        len(cred_fams) >= 2
-        and any(f in cred_fams for f in ("ssh_key", "aws_creds", "firefox_creds", "chromium_creds", "gnupg_priv", "kube_config"))
-        and not any(sig["code"] == "archive.private_stores_v2" for sig in collected_signals)
-        and any(sig["stage"] in ("stage2", "stage3") and sig["severity"] >= 6.5 for sig in collected_signals)
-    ):
-        collected_signals.append({
-            "code": "archive.private_stores_v2",
-            "severity": 8.0,
-            "mitre": _map_mitre("archive.private_stores_v2"),
-            "detail": (
-                f"Archive combines {len(cred_fams)} private credential families "
-                f"({', '.join(cred_fams)}) alongside an active suspicious payload"
-            ),
-            "stage": "stage0",
-        })
+    _maybe_add_archive_cred_signal(s0, collected_signals)
 
     # Stage 4: Calibrated Evidence Fusion
     verdict, tier, score, signals, detected = _fuse_evidence(collected_signals, limits)

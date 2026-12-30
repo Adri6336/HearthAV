@@ -972,6 +972,167 @@ pub(super) fn check_outer_masquerades_and_polyglots(
 // ---------------------------------------------------------------------------
 // Single-Pass SIMD Aho-Corasick Multi-Offset Carver (Zero-Unsafe, Carve-Storm Budgeted)
 // ---------------------------------------------------------------------------
+fn is_pe_uefi_host(data: &[u8]) -> bool {
+    if data.len() < 0x40 || !data.starts_with(b"MZ") {
+        return false;
+    }
+    let Some(pe_off) = data
+        .get(0x3c..0x40)
+        .and_then(|s| <[u8; 4]>::try_from(s).ok())
+        .map(|b| u32::from_le_bytes(b) as usize)
+    else {
+        return false;
+    };
+    if pe_off < 0x40 || pe_off.saturating_add(94) > data.len() {
+        return false;
+    }
+    if data.get(pe_off..pe_off + 4) != Some(b"PE\x00\x00".as_slice()) {
+        return false;
+    }
+    let opt_off = pe_off + 24;
+    let Some(opt_magic) = data
+        .get(opt_off..opt_off + 2)
+        .and_then(|s| <[u8; 2]>::try_from(s).ok())
+        .map(u16::from_le_bytes)
+    else {
+        return false;
+    };
+    if opt_magic != 0x010b && opt_magic != 0x020b {
+        return false;
+    }
+    let Some(subsystem) = data
+        .get(opt_off + 68..opt_off + 70)
+        .and_then(|s| <[u8; 2]>::try_from(s).ok())
+        .map(u16::from_le_bytes)
+    else {
+        return false;
+    };
+    matches!(subsystem, 10 | 11 | 12)
+}
+
+fn is_elf_et_rel_or_non_host_at(data: &[u8], idx: usize) -> bool {
+    let Some(&ei_data) = data.get(idx + 5) else {
+        return false;
+    };
+    let (Some(et_arr), Some(em_arr)) = (
+        data.get(idx + 16..idx + 18).and_then(|s| <[u8; 2]>::try_from(s).ok()),
+        data.get(idx + 18..idx + 20).and_then(|s| <[u8; 2]>::try_from(s).ok()),
+    ) else {
+        return false;
+    };
+    let (e_type, e_machine) = match ei_data {
+        1 => (u16::from_le_bytes(et_arr), u16::from_le_bytes(em_arr)),
+        2 => (u16::from_be_bytes(et_arr), u16::from_be_bytes(em_arr)),
+        _ => return false,
+    };
+    e_type == 1 || !matches!(e_machine, 3 | 8 | 20 | 21 | 22 | 40 | 62 | 183 | 243 | 258)
+}
+
+fn pe_logical_end(data: &[u8]) -> Option<usize> {
+    if data.len() < 0x40 || !data.starts_with(b"MZ") {
+        return None;
+    }
+    let pe_off = u32::from_le_bytes(data.get(0x3C..0x40)?.try_into().ok()?) as usize;
+    if data.get(pe_off..pe_off.checked_add(4)?) != Some(b"PE\x00\x00".as_slice()) {
+        return None;
+    }
+    let num_sec = u16::from_le_bytes(data.get(pe_off + 6..pe_off + 8)?.try_into().ok()?) as usize;
+    let opt_sz = u16::from_le_bytes(data.get(pe_off + 20..pe_off + 22)?.try_into().ok()?) as usize;
+    let sec_off = pe_off.checked_add(24)?.checked_add(opt_sz)?;
+    let mut max_end = sec_off.checked_add(num_sec.checked_mul(40)?)?;
+    if max_end > data.len() || num_sec > 96 {
+        return None;
+    }
+    for i in 0..num_sec {
+        let so = sec_off.saturating_add(i * 40);
+        let raw_sz = u32::from_le_bytes(data.get(so + 16..so + 20)?.try_into().ok()?) as usize;
+        let raw_ptr = u32::from_le_bytes(data.get(so + 20..so + 24)?.try_into().ok()?) as usize;
+        if raw_sz > 0 {
+            if let Some(end) = raw_ptr.checked_add(raw_sz) {
+                if end <= data.len() {
+                    max_end = max_end.max(end);
+                }
+            }
+        }
+    }
+    Some(max_end)
+}
+
+fn is_verified_firmware_embedded_elf(data: &[u8], idx: usize) -> bool {
+    let Some(hdr) = data.get(idx..idx.saturating_add(52)) else {
+        return false;
+    };
+    let (Some(&ei_class), Some(&ei_data), Some(&ei_osabi)) = (hdr.get(4), hdr.get(5), hdr.get(7))
+    else {
+        return false;
+    };
+    if !matches!(ei_class, 1 | 2) || !matches!(ei_data, 1 | 2) {
+        return false;
+    }
+    let le = ei_data == 1;
+    let r16 = |off: usize| -> Option<u16> {
+        let a: [u8; 2] = data.get(off..off.checked_add(2)?)?.try_into().ok()?;
+        Some(if le { u16::from_le_bytes(a) } else { u16::from_be_bytes(a) })
+    };
+    let r32 = |off: usize| -> Option<u32> {
+        let a: [u8; 4] = data.get(off..off.checked_add(4)?)?.try_into().ok()?;
+        Some(if le { u32::from_le_bytes(a) } else { u32::from_be_bytes(a) })
+    };
+    let r64 = |off: usize| -> Option<u64> {
+        let a: [u8; 8] = data.get(off..off.checked_add(8)?)?.try_into().ok()?;
+        Some(if le { u64::from_le_bytes(a) } else { u64::from_be_bytes(a) })
+    };
+    let wide = ei_class == 2;
+    let (Some(e_machine), Some(e_phoff), Some(e_phent), Some(e_phnum)) = (
+        r16(idx + 18),
+        if wide { r64(idx + 32).map(|v| v as usize) } else { r32(idx + 28).map(|v| v as usize) },
+        r16(idx + if wide { 54 } else { 42 }).map(usize::from),
+        r16(idx + if wide { 56 } else { 44 }).map(usize::from),
+    ) else {
+        return false;
+    };
+    let ph_min = if wide { 56usize } else { 32usize };
+    if e_phnum == 0 || e_phent < ph_min || e_phnum > 64 {
+        return false;
+    }
+    let mut has_exec = false;
+    let mut has_interp = false;
+    for i in 0..e_phnum {
+        let poff = idx.saturating_add(e_phoff).saturating_add(i.saturating_mul(e_phent));
+        if poff.saturating_add(ph_min) > data.len() {
+            return false;
+        }
+        let (Some(p_type), Some(p_flags)) = (
+            r32(poff),
+            r32(poff + if wide { 4 } else { 24 }),
+        ) else {
+            return false;
+        };
+        if p_type == 3 {
+            has_interp = true;
+        }
+        if p_type == 1 && (p_flags & 1) != 0 {
+            has_exec = true;
+        }
+    }
+    if data.starts_with(b"QCA-ATH") && ei_osabi == 97 && e_machine == 40 && !has_exec && !has_interp {
+        return true;
+    }
+    let head64 = data.get(..data.len().min(64)).unwrap_or(&[]);
+    if data.starts_with(b"CNIC")
+        && memmem::find(head64, b"bootoct").is_some()
+        && ei_class == 1
+        && ei_data == 2
+        && e_machine == 8
+        && !has_interp
+    {
+        let sample = data.get(idx..data.len().min(idx.saturating_add(MAX_MEMBER_BYTES))).unwrap_or(&[]);
+        const CRIBS: &[&[u8]] = &[b"/bin/sh", b"memfd_create", b"execveat", b"LD_PRELOAD", b"/dev/tcp/"];
+        return !CRIBS.iter().any(|&c| memmem::find(sample, c).is_some());
+    }
+    false
+}
+
 pub(super) fn carve_non_zero_magics(
     data: &[u8],
     vprefix: &str,
@@ -987,6 +1148,8 @@ pub(super) fn carve_non_zero_magics(
     let Some(slice) = data.get(..scan_len) else {
         return;
     };
+    let is_uefi_host = is_pe_uefi_host(data);
+    let uefi_pe_end = if is_uefi_host { pe_logical_end(data) } else { None };
     let ac = &finders().ac;
     let mut skip_until = 1usize;
     let prev_suppress = state.suppress_limits;
@@ -1002,7 +1165,16 @@ pub(super) fn carve_non_zero_magics(
         }
         match mat.pattern().as_usize() {
             0 if idx >= 4 && is_valid_elf_at(data, idx) => {
-                // Embedded ELF
+                // Embedded ELF (skip ET_REL, non-Linux DSP/MCU e_machine, verified firmware containers, and inside UEFI PE body)
+                let skip_uefi = is_uefi_host && uefi_pe_end.is_some_and(|pe_end| idx < pe_end);
+                if is_elf_et_rel_or_non_host_at(data, idx)
+                    || skip_uefi
+                    || is_verified_firmware_embedded_elf(data, idx)
+                {
+                    already_carved.insert(idx);
+                    skip_until = idx + 52;
+                    continue;
+                }
                 already_carved.insert(idx);
                 state.carved_objects += 1;
                 state.add_signal(

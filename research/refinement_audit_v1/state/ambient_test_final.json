@@ -1,0 +1,87 @@
+{
+  "split": "test",
+  "total_test_samples": 47424,
+  "total_m1_alerts": 0,
+  "total_m2_alerts": 0,
+  "pooled_m1_ci95_pct": [
+    0.0,
+    0.00778
+  ],
+  "pooled_calm_skip_pct": 71.17,
+  "lodo_all_zero_alerts": true,
+  "synthetic_ransomware_woke": true,
+  "synthetic_dropper_woke": true,
+  "roles": {
+    "dpkg-query": "pkg",
+    "cc1": "build",
+    "cc1plus": "build",
+    "collect2": "build",
+    "as": "build",
+    "ar": "build",
+    "ranlib": "build",
+    "tmp_spoof": "",
+    "traversal_spoof": ""
+  },
+  "per_distro": {
+    "debian-13.8-netinst": {
+      "n_test": 11856,
+      "m1_alerts": 0,
+      "m2_alerts": 0,
+      "m1_ci95_pct": [
+        0.0,
+        0.03111
+      ],
+      "calm_skip_pct": 69.42,
+      "mean_score": 0.01076,
+      "max_score": 0.01089,
+      "max_state_norm": 0.7834,
+      "p12_max_norm": 0.7559,
+      "p12_mean_score": 0.01072
+    },
+    "linuxmint-27-cinnamon": {
+      "n_test": 11856,
+      "m1_alerts": 0,
+      "m2_alerts": 0,
+      "m1_ci95_pct": [
+        0.0,
+        0.03111
+      ],
+      "calm_skip_pct": 71.46,
+      "mean_score": 0.01075,
+      "max_score": 0.01089,
+      "max_state_norm": 0.7836,
+      "p12_max_norm": 0.7561,
+      "p12_mean_score": 0.0107
+    },
+    "pop-os-26.04": {
+      "n_test": 11856,
+      "m1_alerts": 0,
+      "m2_alerts": 0,
+      "m1_ci95_pct": [
+        0.0,
+        0.03111
+      ],
+      "calm_skip_pct": 74.03,
+      "mean_score": 0.01074,
+      "max_score": 0.01089,
+      "max_state_norm": 0.7836,
+      "p12_max_norm": 0.7561,
+      "p12_mean_score": 0.0107
+    },
+    "ubuntu-26.04.1-desktop": {
+      "n_test": 11856,
+      "m1_alerts": 0,
+      "m2_alerts": 0,
+      "m1_ci95_pct": [
+        0.0,
+        0.03111
+      ],
+      "calm_skip_pct": 69.75,
+      "mean_score": 0.01075,
+      "max_score": 0.01089,
+      "max_state_norm": 0.7836,
+      "p12_max_norm": 0.7562,
+      "p12_mean_score": 0.01071
+    }
+  }
+}

@@ -856,7 +856,14 @@ def _compute_opinion(mal_evidence: float, benign_evidence: float, coverage_ratio
     op_raw: Any = None
     if rules is not None and hasattr(rules, "compute_subjective_opinion"):
         try:
-            op_raw = rules.compute_subjective_opinion(mal_evidence, benign_evidence, coverage_ratio, semantic_clarity, is_opaque_unpacked=is_opaque_unpacked)
+            op_raw = rules.compute_subjective_opinion(
+                mal_evidence,
+                benign_evidence,
+                coverage_ratio,
+                semantic_clarity,
+                is_opaque_unpacked=is_opaque_unpacked,
+                base_rate=DEFAULT_BASE_RATE,
+            )
         except Exception:
             op_raw = None
     if op_raw is not None:
@@ -992,7 +999,18 @@ def _fuse_and_build(
     else:
         score, tier = round(min(0.95, risk_100 / 10.0), 3), "T0"
 
-    microvm_rec = bool(opinion["u"] >= 0.65 and not provenance.get("verified") and (is_opaque or file_nature in ("elf_bin", "shared_lib", "archive_comp", "ml_artifact")))
+    microvm_rec = bool(
+        not provenance.get("verified")
+        and not provenance.get("tampered")
+        and opinion["u"] >= 0.65
+        and (
+            (is_opaque and (chameleon or file_nature in ("elf_bin", "shared_lib", "ml_artifact")))
+            or (
+                (detected or risk_100 >= 20.0 or float(opinion.get("dissonance", 0.0)) >= 0.35)
+                and file_nature in ("elf_bin", "shared_lib", "archive_comp", "ml_artifact")
+            )
+        )
+    )
     dedup_findings = sorted(set(_sanitize_text(f, max_len=128) for f in all_findings if f))
     dedup_specs, cov_pct = sorted(set(specialists)), round(cov * 100.0, 2)
     plain, zoom = _render_plain_english({

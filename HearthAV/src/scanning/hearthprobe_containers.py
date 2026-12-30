@@ -430,6 +430,25 @@ def safe_decompress_stream(
 # ---------------------------------------------------------------------------
 # Recursive Container Dispatcher
 # ---------------------------------------------------------------------------
+def _handle_ar_or_cpio(
+    data: bytes, vprefix: str, depth: int, state: _ScanState
+) -> bool:
+    """Handle offset-0 AR/DEB or CPIO archives; return True when fully consumed without carve fallback."""
+    if data.startswith(b"!<arch>\n"):
+        if 8 < len(data) < 68:
+            state.add_limit("archive:ar_record_truncated")
+        elif inspect_ar_bytes(data, vprefix, depth, state):
+            if "archive:ar_record_truncated" not in state.limits:
+                return True
+    if data.startswith((b"070701", b"070702")):
+        if len(data) < 110:
+            if all(c in b"0123456789abcdefABCDEF" for c in data[6:]):
+                state.add_limit("archive:cpio_header_truncated")
+        elif inspect_cpio_bytes(data, vprefix, depth, state):
+            return True
+    return False
+
+
 def _inspect_recursive(
     data: bytes,
     vprefix: str,
@@ -625,20 +644,9 @@ def _inspect_recursive(
         inspect_tar_bytes(data, vprefix, depth, state)
         return
 
-    # 5b. AR / Debian .deb (`!<arch>\n`) at offset 0
-    if not zip_handled and data.startswith(b"!<arch>\n"):
-        if 8 < len(data) < 68:
-            state.add_limit("archive:ar_record_truncated")
-        elif inspect_ar_bytes(data, vprefix, depth, state):
-            return
-
-    # 5c. CPIO SVR4 newc / crc (`070701` / `070702`) at offset 0
-    if not zip_handled and data.startswith((b"070701", b"070702")):
-        if len(data) < 110:
-            if all(c in b"0123456789abcdefABCDEF" for c in data[6:]):
-                state.add_limit("archive:cpio_header_truncated")
-        elif inspect_cpio_bytes(data, vprefix, depth, state):
-            return
+    # 5b–5c. AR / Debian .deb and CPIO SVR4 newc / crc at offset 0
+    if not zip_handled and _handle_ar_or_cpio(data, vprefix, depth, state):
+        return
 
     # 6. Multi-offset magic carving (only at depth 0 or non-ZIP blobs)
     if depth == 0 and not zip_handled:

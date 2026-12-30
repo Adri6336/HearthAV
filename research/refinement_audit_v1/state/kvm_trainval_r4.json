@@ -1,0 +1,1072 @@
+{
+  "rows_reprobed": 4616,
+  "strict_bfp_reprobed": 1685,
+  "old_py_bfp": 1430,
+  "new_py_bfp": 340,
+  "py_fp_reduction_pct": 76.22,
+  "old_rs_bfp": 1384,
+  "new_rs_bfp": 407,
+  "rs_fp_reduction_pct": 70.59,
+  "clean_sample_n": 1573,
+  "clean_sample_new_py_fp": 0,
+  "clean_sample_new_rs_fp": 0,
+  "est_py_fpr_pct": 0.0742,
+  "est_rs_fpr_pct": 0.089,
+  "est_py_ppv_1e4": 10.82,
+  "est_rs_ppv_1e4": 9.18,
+  "rt_off_reprobed": 179,
+  "old_rt_py_tp": 133,
+  "new_rt_py_tp": 132,
+  "rt_py_retention_pct": 99.25,
+  "old_rt_rs_tp": 165,
+  "new_rt_rs_tp": 164,
+  "rt_rs_retention_pct": 99.39,
+  "slice_kappa_old": 0.5605,
+  "slice_kappa_new": 0.6598,
+  "slice_parity_matrix_new": {
+    "both": 482,
+    "py_only": 130,
+    "rs_only": 265,
+    "neither": 3739
+  },
+  "slow250_n": 1057,
+  "old_py_slow_gt250": 1050,
+  "new_py_slow_gt250": 862,
+  "old_py_slow_p50_p95_p99_max": [
+    413.665,
+    1547.761,
+    2372.421,
+    3138.199
+  ],
+  "new_py_slow_p50_p95_p99_max": [
+    474.537,
+    1436.516,
+    2178.396,
+    3544.489
+  ],
+  "old_rs_slow_gt250": 112,
+  "new_rs_slow_gt250": 123,
+  "new_rs_slow_p50_p95_p99_max": [
+    51.537,
+    334.855,
+    539.76,
+    1135.517
+  ],
+  "deep_benign_n": 474,
+  "deep_benign_unowned_mean_risk": 6.19,
+  "deep_benign_unowned_mvm": 2,
+  "deep_off_n": 43,
+  "deep_off_unowned_mean_risk": 36.32,
+  "top_py_residual_sigs": [
+    [
+      "ACG_STAGED_REMOTE_EXEC",
+      109
+    ],
+    [
+      "ACG_OBFUSCATED_EXEC",
+      51
+    ],
+    [
+      "ACG_PERSIST_CLASSIC",
+      49
+    ],
+    [
+      "ACG_COVERT_DNS_EXFIL",
+      40
+    ],
+    [
+      "ACG_FILELESS_MEMFD_EXEC",
+      19
+    ],
+    [
+      "ACG_NETWORK_SHELL",
+      17
+    ],
+    [
+      "obf.shell_var_concat",
+      14
+    ],
+    [
+      "ACG_CRED_REMOTE_EXEC",
+      13
+    ],
+    [
+      "pyc.suspicious_exec_bytecode",
+      11
+    ],
+    [
+      "elf.rwx_segment_wx_violation",
+      10
+    ],
+    [
+      "ACG_PERSIST_UDEV_RULE",
+      10
+    ],
+    [
+      "ACG_PERSIST_SCHEDULED_LINK",
+      9
+    ]
+  ],
+  "top_rs_residual_sigs": [
+    [
+      "ACG_STAGED_REMOTE_EXEC",
+      123
+    ],
+    [
+      "ACG_OBFUSCATED_EXEC",
+      57
+    ],
+    [
+      "ACG_COVERT_DNS_EXFIL",
+      46
+    ],
+    [
+      "ACG_NETWORK_SHELL",
+      22
+    ],
+    [
+      "ACG_FILELESS_MEMFD_EXEC",
+      22
+    ],
+    [
+      "ACG_PERSIST_CLASSIC",
+      17
+    ],
+    [
+      "ACG_PERSIST_TRANSIENT_LOTL",
+      16
+    ],
+    [
+      "ACG_PERSIST_SCHEDULED_LINK",
+      12
+    ],
+    [
+      "ACG_CRED_REMOTE_EXEC",
+      11
+    ],
+    [
+      "pyc.suspicious_exec_bytecode",
+      11
+    ],
+    [
+      "ACG_PERSIST_UDEV_RULE",
+      10
+    ],
+    [
+      "elf.rwx_segment_wx_violation",
+      9
+    ]
+  ],
+  "top_py_residual_pkgs": [
+    [
+      "<unowned>",
+      40
+    ],
+    [
+      "perl-modules-5.40",
+      36
+    ],
+    [
+      "manpages-dev",
+      15
+    ],
+    [
+      "vim-runtime",
+      12
+    ],
+    [
+      "cloud-init-base",
+      12
+    ],
+    [
+      "openssh-client",
+      11
+    ],
+    [
+      "sudo",
+      11
+    ],
+    [
+      "linux-firmware",
+      10
+    ],
+    [
+      "gnupg",
+      8
+    ],
+    [
+      "dracut-core",
+      8
+    ],
+    [
+      "printer-driver-oki",
+      8
+    ],
+    [
+      "libhttp-message-perl",
+      6
+    ],
+    [
+      "linux-headers-7.0.0-48",
+      6
+    ],
+    [
+      "python3-apport",
+      6
+    ],
+    [
+      "linux-headers-7.2.15-76070215",
+      6
+    ],
+    [
+      "yelp-xsl",
+      6
+    ],
+    [
+      "linux-headers-7.0.0-30",
+      6
+    ],
+    [
+      "yt-dlp",
+      5
+    ],
+    [
+      "bash",
+      4
+    ],
+    [
+      "console-setup",
+      4
+    ]
+  ],
+  "top_rs_residual_pkgs": [
+    [
+      "<unowned>",
+      81
+    ],
+    [
+      "perl-modules-5.40",
+      36
+    ],
+    [
+      "systemd",
+      20
+    ],
+    [
+      "manpages-dev",
+      15
+    ],
+    [
+      "sudo",
+      15
+    ],
+    [
+      "vim-runtime",
+      14
+    ],
+    [
+      "openssh-client",
+      11
+    ],
+    [
+      "dracut-core",
+      9
+    ],
+    [
+      "gnupg",
+      8
+    ],
+    [
+      "linux-firmware",
+      8
+    ],
+    [
+      "cloud-init-base",
+      8
+    ],
+    [
+      "libpython3.14-stdlib",
+      6
+    ],
+    [
+      "linux-headers-7.0.0-48",
+      6
+    ],
+    [
+      "python3-apport",
+      6
+    ],
+    [
+      "python3-launchpadlib",
+      6
+    ],
+    [
+      "linux-headers-7.2.15-76070215",
+      6
+    ],
+    [
+      "linux-headers-7.0.0-30",
+      6
+    ],
+    [
+      "bash",
+      5
+    ],
+    [
+      "wget",
+      5
+    ],
+    [
+      "console-setup",
+      4
+    ]
+  ],
+  "top_py_residual_exts": [
+    [
+      ".gz",
+      79
+    ],
+    [
+      ".pm",
+      52
+    ],
+    [
+      ".py",
+      33
+    ],
+    [
+      ".pyc",
+      28
+    ],
+    [
+      "<none>",
+      25
+    ],
+    [
+      ".sh",
+      12
+    ],
+    [
+      ".html",
+      10
+    ],
+    [
+      ".pl",
+      9
+    ],
+    [
+      ".txt",
+      8
+    ],
+    [
+      ".service",
+      8
+    ],
+    [
+      ".ppd",
+      8
+    ],
+    [
+      ".zst",
+      6
+    ],
+    [
+      ".dat",
+      6
+    ],
+    [
+      ".xsl",
+      6
+    ],
+    [
+      ".bin",
+      5
+    ]
+  ],
+  "top_rs_residual_exts": [
+    [
+      ".gz",
+      118
+    ],
+    [
+      ".pm",
+      45
+    ],
+    [
+      ".py",
+      39
+    ],
+    [
+      ".pyc",
+      32
+    ],
+    [
+      "<none>",
+      28
+    ],
+    [
+      ".pl",
+      13
+    ],
+    [
+      ".sh",
+      12
+    ],
+    [
+      ".txt",
+      11
+    ],
+    [
+      ".html",
+      8
+    ],
+    [
+      ".service",
+      8
+    ],
+    [
+      ".zst",
+      6
+    ],
+    [
+      ".dat",
+      6
+    ],
+    [
+      ".bin",
+      5
+    ],
+    [
+      ".img",
+      4
+    ],
+    [
+      ".vim",
+      4
+    ]
+  ],
+  "top_parity_dis_pairs": [
+    {
+      "py": "CLEAN",
+      "rs": "ACG_OBFUSCATED_EXEC",
+      "count": 89
+    },
+    {
+      "py": "CLEAN",
+      "rs": "ACG_STAGED_REMOTE_EXEC",
+      "count": 77
+    },
+    {
+      "py": "ACG_PERSIST_CLASSIC",
+      "rs": "CLEAN",
+      "count": 44
+    },
+    {
+      "py": "CLEAN",
+      "rs": "ACG_PERSIST_TRANSIENT_LOTL",
+      "count": 20
+    },
+    {
+      "py": "ACG_OBFUSCATED_EXEC",
+      "rs": "CLEAN",
+      "count": 16
+    },
+    {
+      "py": "CLEAN",
+      "rs": "obf.xor_single_byte_recovered",
+      "count": 15
+    },
+    {
+      "py": "CLEAN",
+      "rs": "ACG_COVERT_DNS_EXFIL",
+      "count": 13
+    },
+    {
+      "py": "CLEAN",
+      "rs": "ACG_PERSIST_CLASSIC",
+      "count": 11
+    },
+    {
+      "py": "ACG_OBFUSCATED_EXEC,obf.compressed_encoded_payload",
+      "rs": "CLEAN",
+      "count": 9
+    },
+    {
+      "py": "obf.xor_multibyte_recovered",
+      "rs": "CLEAN",
+      "count": 8
+    },
+    {
+      "py": "CLEAN",
+      "rs": "ACG_NETWORK_SHELL",
+      "count": 7
+    },
+    {
+      "py": "ACG_STAGED_REMOTE_EXEC",
+      "rs": "CLEAN",
+      "count": 7
+    },
+    {
+      "py": "ACG_CRED_EXFIL",
+      "rs": "CLEAN",
+      "count": 7
+    },
+    {
+      "py": "CLEAN",
+      "rs": "ACG_PERSIST_LOADER_HIJACK",
+      "count": 6
+    },
+    {
+      "py": "CLEAN",
+      "rs": "ACG_LD_PRELOAD_ROOTKIT",
+      "count": 5
+    },
+    {
+      "py": "CLEAN",
+      "rs": "obf.xor_multibyte_recovered",
+      "count": 5
+    },
+    {
+      "py": "ACG_PERSIST_CLASSIC,obf.shell_var_concat",
+      "rs": "CLEAN",
+      "count": 5
+    },
+    {
+      "py": "ACG_OBFUSCATED_EXEC,obf.reversed_string",
+      "rs": "CLEAN",
+      "count": 4
+    },
+    {
+      "py": "CLEAN",
+      "rs": "ACG_FILELESS_MEMFD_EXEC",
+      "count": 4
+    },
+    {
+      "py": "CLEAN",
+      "rs": "ACG_SUPPLY_CHAIN_HOOK",
+      "count": 4
+    }
+  ],
+  "py_residual_sample": [
+    {
+      "rel_path": "/usr/share/doc/bash/NEWS.gz",
+      "pkg": "bash",
+      "sigs": [
+        "ACG_NETWORK_SHELL",
+        "obf.shell_var_concat"
+      ]
+    },
+    {
+      "rel_path": "/usr/bin/ckbcomp",
+      "pkg": "console-setup",
+      "sigs": [
+        "ACG_OBFUSCATED_EXEC"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/doc/dahdi-firmware-nonfree/README.gz",
+      "pkg": "dahdi-firmware-nonfree",
+      "sigs": [
+        "ACG_STAGED_REMOTE_EXEC"
+      ]
+    },
+    {
+      "rel_path": "/usr/sbin/debootstrap",
+      "pkg": "debootstrap-udeb",
+      "sigs": [
+        "ACG_STAGED_REMOTE_EXEC"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/debootstrap/functions",
+      "pkg": "debootstrap-udeb",
+      "sigs": [
+        "ACG_STAGED_REMOTE_EXEC",
+        "obf.shell_var_concat"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/doc/exim4-base/README.Debian.html",
+      "pkg": "exim4-base",
+      "sigs": [
+        "ACG_PERSIST_CLASSIC"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/finish-install.d/07speakup",
+      "pkg": "finish-install",
+      "sigs": [
+        "ACG_PERSIST_CLASSIC"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/firmware/ath12k/WCN7850/hw2.0/m3.bin",
+      "pkg": "firmware-atheros",
+      "sigs": [
+        "elf.rwx_segment_wx_violation"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/info/gnupg.info-1.gz",
+      "pkg": "gnupg",
+      "sigs": [
+        "ACG_COVERT_DNS_EXFIL"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/info/gnupg.info-2.gz",
+      "pkg": "gnupg",
+      "sigs": [
+        "ACG_COVERT_DNS_EXFIL"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/grub/i386-pc/kernel.img",
+      "pkg": "grub-pc-bin",
+      "sigs": [
+        "elf.rwx_segment_wx_violation"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/info/grub-dev.info.gz",
+      "pkg": "grub2-common",
+      "sigs": [
+        "ACG_STAGED_REMOTE_EXEC"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/x86_64-linux-gnu/perl/5.40.1/Data/Dumper.pm",
+      "pkg": "libperl5.40",
+      "sigs": [
+        "ACG_OBFUSCATED_EXEC"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/python3.13/ftplib.py",
+      "pkg": "libpython3.13-stdlib",
+      "sigs": [
+        "ACG_CRED_EXFIL"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/doc/libsgutils2-1.48/changelog.gz",
+      "pkg": "libsgutils2-1.48",
+      "sigs": [
+        "ACG_OBFUSCATED_EXEC",
+        "obf.reversed_string"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/doc/manpages/Changes.old.gz",
+      "pkg": "manpages",
+      "sigs": [
+        "ACG_FILELESS_MEMFD_EXEC"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/man/man2/execve.2.gz",
+      "pkg": "manpages-dev",
+      "sigs": [
+        "ACG_FILELESS_MEMFD_EXEC"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/man/man2/memfd_create.2.gz",
+      "pkg": "manpages-dev",
+      "sigs": [
+        "ACG_FILELESS_MEMFD_EXEC"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/man/man2/ptrace.2.gz",
+      "pkg": "manpages-dev",
+      "sigs": [
+        "ACG_CTYPES_DIRECT_SYSCALL"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/man/man2/recvmmsg.2.gz",
+      "pkg": "manpages-dev",
+      "sigs": [
+        "ACG_NETWORK_SHELL"
+      ]
+    }
+  ],
+  "rs_residual_sample": [
+    {
+      "rel_path": "/usr/share/doc/bash/CHANGES.gz",
+      "pkg": "bash",
+      "sig": "ACG_NETWORK_SHELL"
+    },
+    {
+      "rel_path": "/usr/share/doc/bash/NEWS.gz",
+      "pkg": "bash",
+      "sig": "ACG_NETWORK_SHELL"
+    },
+    {
+      "rel_path": "/usr/share/doc/bash-completion/changelog.gz",
+      "pkg": "bash-completion",
+      "sig": "ACG_COVERT_DNS_EXFIL"
+    },
+    {
+      "rel_path": "/usr/bin/ckbcomp",
+      "pkg": "console-setup",
+      "sig": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/doc/dahdi-firmware-nonfree/README.gz",
+      "pkg": "dahdi-firmware-nonfree",
+      "sig": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/sbin/debootstrap",
+      "pkg": "debootstrap-udeb",
+      "sig": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/debootstrap/functions",
+      "pkg": "debootstrap-udeb",
+      "sig": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/doc/e2fsprogs/NEWS.gz",
+      "pkg": "e2fsprogs",
+      "sig": "ACG_PERSIST_LOADER_HIJACK"
+    },
+    {
+      "rel_path": "/usr/share/doc/exim4-base/README.Debian.html",
+      "pkg": "exim4-base",
+      "sig": "ACG_PERSIST_CLASSIC"
+    },
+    {
+      "rel_path": "/usr/share/doc/findutils/changelog.gz",
+      "pkg": "findutils",
+      "sig": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/lib/finish-install.d/07speakup",
+      "pkg": "finish-install",
+      "sig": "ACG_PERSIST_CLASSIC"
+    },
+    {
+      "rel_path": "/usr/lib/firmware/ath12k/WCN7850/hw2.0/m3.bin",
+      "pkg": "firmware-atheros",
+      "sig": "elf.rwx_segment_wx_violation"
+    },
+    {
+      "rel_path": "/usr/share/info/gnupg.info-1.gz",
+      "pkg": "gnupg",
+      "sig": "ACG_COVERT_DNS_EXFIL"
+    },
+    {
+      "rel_path": "/usr/share/info/gnupg.info-2.gz",
+      "pkg": "gnupg",
+      "sig": "ACG_COVERT_DNS_EXFIL"
+    },
+    {
+      "rel_path": "/usr/lib/grub/i386-pc/kernel.img",
+      "pkg": "grub-pc-bin",
+      "sig": "elf.rwx_segment_wx_violation"
+    },
+    {
+      "rel_path": "/usr/share/info/grub-dev.info.gz",
+      "pkg": "grub2-common",
+      "sig": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/doc/libc6/NEWS.gz",
+      "pkg": "libc6",
+      "sig": "ACG_LD_PRELOAD_ROOTKIT"
+    },
+    {
+      "rel_path": "/usr/share/doc/libp11-kit0/changelog.gz",
+      "pkg": "libp11-kit0",
+      "sig": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/lib/x86_64-linux-gnu/perl/5.40.1/Encode/MIME/Header.pm",
+      "pkg": "libperl5.40",
+      "sig": "obf.xor_single_byte_recovered"
+    },
+    {
+      "rel_path": "/usr/lib/python3.13/zipimport.py",
+      "pkg": "libpython3.13-minimal",
+      "sig": "ACG_OBFUSCATED_EXEC"
+    }
+  ],
+  "py_parity_dis_sample": [
+    {
+      "rel_path": "/usr/share/doc/bash/CHANGES.gz",
+      "pkg": "bash",
+      "stratum": "benign_dev_docs",
+      "py": [],
+      "rs": "ACG_NETWORK_SHELL"
+    },
+    {
+      "rel_path": "/usr/share/doc/bash-completion/changelog.gz",
+      "pkg": "bash-completion",
+      "stratum": "benign_dev_docs",
+      "py": [],
+      "rs": "ACG_COVERT_DNS_EXFIL"
+    },
+    {
+      "rel_path": "/usr/share/doc/e2fsprogs/NEWS.gz",
+      "pkg": "e2fsprogs",
+      "stratum": "benign_dev_docs",
+      "py": [],
+      "rs": "ACG_PERSIST_LOADER_HIJACK"
+    },
+    {
+      "rel_path": "/usr/share/doc/findutils/changelog.gz",
+      "pkg": "findutils",
+      "stratum": "benign_dev_docs",
+      "py": [],
+      "rs": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/doc/libc6/NEWS.gz",
+      "pkg": "libc6",
+      "stratum": "benign_dev_docs",
+      "py": [],
+      "rs": "ACG_LD_PRELOAD_ROOTKIT"
+    },
+    {
+      "rel_path": "/usr/share/doc/libp11-kit0/changelog.gz",
+      "pkg": "libp11-kit0",
+      "stratum": "benign_dev_docs",
+      "py": [],
+      "rs": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/lib/x86_64-linux-gnu/perl/5.40.1/Data/Dumper.pm",
+      "pkg": "libperl5.40",
+      "stratum": "benign_os_base",
+      "py": [
+        "ACG_OBFUSCATED_EXEC"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/lib/x86_64-linux-gnu/perl/5.40.1/Encode/MIME/Header.pm",
+      "pkg": "libperl5.40",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "obf.xor_single_byte_recovered"
+    },
+    {
+      "rel_path": "/usr/lib/python3.13/zipimport.py",
+      "pkg": "libpython3.13-minimal",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/lib/python3.13/http/server.py",
+      "pkg": "libpython3.13-stdlib",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/doc/libsgutils2-1.48/changelog.gz",
+      "pkg": "libsgutils2-1.48",
+      "stratum": "benign_dev_docs",
+      "py": [
+        "ACG_OBFUSCATED_EXEC",
+        "obf.reversed_string"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/lib/modules/6.12.117+deb13-amd64/kernel/net/dccp/dccp.ko.xz",
+      "pkg": "linux-image-6.12.117+deb13-amd64",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/lib/modules/6.12.117+deb13-amd64/kernel/net/dccp/dccp_ipv4.ko.xz",
+      "pkg": "linux-image-6.12.117+deb13-amd64",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/lib/modules/6.12.117+deb13-amd64/kernel/net/dccp/dccp_ipv6.ko.xz",
+      "pkg": "linux-image-6.12.117+deb13-amd64",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/doc/lvm2/changelog.gz",
+      "pkg": "lvm2",
+      "stratum": "benign_dev_docs",
+      "py": [],
+      "rs": "ACG_PERSIST_TRANSIENT_LOTL"
+    },
+    {
+      "rel_path": "/usr/share/perl/5.40.1/perl5db.pl",
+      "pkg": "perl-modules-5.40",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "ACG_NETWORK_SHELL"
+    },
+    {
+      "rel_path": "/usr/share/perl/5.40.1/JSON/PP.pm",
+      "pkg": "perl-modules-5.40",
+      "stratum": "benign_os_base",
+      "py": [
+        "ACG_OBFUSCATED_EXEC"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/share/doc/python3-urllib3/changelog.gz",
+      "pkg": "python3-urllib3",
+      "stratum": "benign_dev_docs",
+      "py": [],
+      "rs": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/doc/python3.13/NEWS.gz",
+      "pkg": "python3.13",
+      "stratum": "benign_dev_docs",
+      "py": [],
+      "rs": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/doc/sudo/TROUBLESHOOTING.md.gz",
+      "pkg": "sudo",
+      "stratum": "benign_dev_docs",
+      "py": [],
+      "rs": "ACG_PERSIST_CLASSIC"
+    }
+  ],
+  "slow_residual_sample": [
+    {
+      "rel_path": "/usr/share/neo4j/lib/neo4j-browser-5.0.0.jar",
+      "pkg": "neo4j",
+      "sz": 7785246,
+      "py_ms": 3544.489,
+      "rs_ms": 606.124
+    },
+    {
+      "rel_path": "/usr/lib/thunderbird/distribution/extensions/langpack-en-US@thunderbird.mozilla.org.xpi",
+      "pkg": "thunderbird-locale-en",
+      "sz": 691620,
+      "py_ms": 2982.265,
+      "rs_ms": 521.642
+    },
+    {
+      "rel_path": "/usr/lib/firefox/browser/omni.ja",
+      "pkg": "firefox",
+      "sz": 55850751,
+      "py_ms": 2940.726,
+      "rs_ms": 76.387
+    },
+    {
+      "rel_path": "/usr/lib/firefox/omni.ja",
+      "pkg": "firefox",
+      "sz": 49783034,
+      "py_ms": 2873.831,
+      "rs_ms": 154.088
+    },
+    {
+      "rel_path": "/usr/lib/firefox/omni.ja",
+      "pkg": "firefox",
+      "sz": 50016886,
+      "py_ms": 2828.863,
+      "rs_ms": 139.494
+    },
+    {
+      "rel_path": "/usr/share/ghidra/Ghidra/Debug/Debugger-rmi-trace/pypkg/dist/psutil-5.9.8.tar.gz",
+      "pkg": "ghidra",
+      "sz": 503230,
+      "py_ms": 2703.091,
+      "rs_ms": 587.362
+    },
+    {
+      "rel_path": "/usr/share/ghidra/Ghidra/Debug/Debugger-rmi-trace/pypkg/dist/setuptools-80.9.0-py3-none-any.whl",
+      "pkg": "ghidra",
+      "sz": 1201420,
+      "py_ms": 2648.684,
+      "rs_ms": 256.348
+    },
+    {
+      "rel_path": "/usr/share/burpsuite/jre/lib/src.zip",
+      "pkg": "burpsuite",
+      "sz": 13395632,
+      "py_ms": 2635.711,
+      "rs_ms": 146.326
+    },
+    {
+      "rel_path": "/usr/lib/firefox/browser/omni.ja",
+      "pkg": "firefox",
+      "sz": 56778931,
+      "py_ms": 2567.397,
+      "rs_ms": 59.893
+    },
+    {
+      "rel_path": "/usr/share/python-wheels/setuptools-78.1.1-py3-none-any.whl",
+      "pkg": "python3-setuptools-whl",
+      "sz": 1257652,
+      "py_ms": 2565.608,
+      "rs_ms": 256.19
+    },
+    {
+      "rel_path": "/usr/share/ghidra/Ghidra/Features/Jython/data/jython-2.7.4/Lib/ensurepip/_bundled/pip-19.1-py2.py3-none-any.whl",
+      "pkg": "ghidra",
+      "sz": 1361813,
+      "py_ms": 2446.678,
+      "rs_ms": 238.381
+    },
+    {
+      "rel_path": "/usr/share/ghidra/Ghidra/Debug/Debugger-agent-dbgeng/pypkg/dist/pywin32-306-cp312-cp312-win_amd64.whl",
+      "pkg": "ghidra",
+      "sz": 9227409,
+      "py_ms": 2178.396,
+      "rs_ms": 175.61
+    },
+    {
+      "rel_path": "/usr/share/python-wheels/pip-25.1.1-py3-none-any.whl",
+      "pkg": "python3-pip-whl",
+      "sz": 1468105,
+      "py_ms": 2162.919,
+      "rs_ms": 178.866
+    },
+    {
+      "rel_path": "/usr/share/go-1.24/lib/fips140/v1.0.0.zip",
+      "pkg": "golang-1.24-src",
+      "sz": 650281,
+      "py_ms": 2160.815,
+      "rs_ms": 177.457
+    },
+    {
+      "rel_path": "/usr/share/ghidra/Ghidra/Framework/Docking/lib/Docking-src.zip",
+      "pkg": "ghidra",
+      "sz": 1560966,
+      "py_ms": 2100.387,
+      "rs_ms": 142.186
+    }
+  ],
+  "rt_drop_sample": [
+    {
+      "rel_path": "/usr/share/weevely/modules/audit/filesystem.py",
+      "pkg": "weevely",
+      "old_py": "ACG_PERSIST_CLASSIC",
+      "old_rs": "ACG_PERSIST_CLASSIC",
+      "new_py": false,
+      "new_rs": false
+    }
+  ],
+  "split": "trainval",
+  "distros": [
+    "debian-13.8-netinst",
+    "linuxmint-27-cinnamon",
+    "pop-os-26.04",
+    "ubuntu-26.04.1-desktop",
+    "parrot-security-7.5"
+  ],
+  "wall_elapsed_s": 1473.99
+}

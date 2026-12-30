@@ -527,6 +527,30 @@ def _alpha_ratio(buf: bytes) -> float:
     return len(sample.translate(None, _NON_ALPHA_BYTES)) / len(sample)
 
 
+def _is_valid_gettext_mo(data: bytes) -> bool:
+    """Structurally validate a GNU Gettext .mo binary catalog (anti-spoofing)."""
+    n = len(data)
+    if n < 28:
+        return False
+    magic = data[:4]
+    if magic == b"\xde\x12\x04\x95":
+        endian = "little"
+    elif magic == b"\x95\x04\x12\xde":
+        endian = "big"
+    else:
+        return False
+    rev = int.from_bytes(data[4:8], endian)
+    if rev > 1:
+        return False
+    nstrings = int.from_bytes(data[8:12], endian)
+    orig_off = int.from_bytes(data[12:16], endian)
+    trans_off = int.from_bytes(data[16:20], endian)
+    if orig_off < 28 or trans_off < 28 or nstrings > 1_000_000:
+        return False
+    tab_bytes = nstrings * 8
+    return orig_off + tab_bytes <= n and trans_off + tab_bytes <= n
+
+
 def _is_likely_binary_non_script(data: bytes) -> bool:
     """Quickly identify pure binary executables/archives/media/fonts that Stage 0/3 handle.
 
@@ -537,6 +561,8 @@ def _is_likely_binary_non_script(data: bytes) -> bool:
     n = len(data)
     if n < 16:
         return False
+    if _is_valid_gettext_mo(data):
+        return True
     # Unambiguous non-ASCII binary container/executable/bytecode signatures.
     if data.startswith((
         b"\x7fELF", b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff",
@@ -796,6 +822,25 @@ def _extract_short_key_literals(text: str) -> list[bytes]:
     return keys
 
 
+def _accept_crib_xor_candidate(
+    dec_full: bytes, clen: int, crib: bytes, klen: int
+) -> bool:
+    """Validate crib-assisted repeating-key XOR candidate against tail printability/crib gates."""
+    if dec_full[:clen] != crib:
+        return False
+    tail = dec_full[clen:]
+    return (
+        len(tail) >= 16
+        and _printable_ratio(dec_full) >= 0.88
+        and _printable_ratio(tail) >= 0.92
+        and _alpha_ratio(tail) >= 0.35
+        and (
+            _count_cribs(tail) >= 1
+            or (klen < 4 and clen >= 7 and _alpha_ratio(tail) >= 0.45)
+        )
+    )
+
+
 def _cryptanalyze_xor_blob(
     blob: bytes,
     candidate_keys: list[bytes],
@@ -860,19 +905,7 @@ def _cryptanalyze_xor_blob(
                     if len(set(dec_sample[:128])) < 12:
                         continue
                     dec_full = _xor_repeat(full_blob, cand_key)
-                    if dec_full[:clen] != crib:
-                        continue
-                    tail = dec_full[clen:]
-                    if (
-                        len(tail) >= 16
-                        and _printable_ratio(dec_full) >= 0.88
-                        and _printable_ratio(tail) >= 0.92
-                        and _alpha_ratio(tail) >= 0.35
-                        and (
-                            (klen < 4 and (clen - klen) >= 3)
-                            or _count_cribs(tail) >= 1
-                        )
-                    ):
+                    if _accept_crib_xor_candidate(dec_full, clen, crib, klen):
                         return f"xor_crib_len{klen}", cand_key, dec_full
 
     # Fast Path 3(ii): Column-frequency repeating-key XOR (key lengths 2..8, early abort, >= 2 cribs)
@@ -888,6 +921,13 @@ def _cryptanalyze_xor_blob(
                 best_k = -1
                 best_s = -10**9
                 for k in range(256):
+                    # Fast 8-byte prefix rejection using lookup table before summing histogram
+                    if (
+                        not _IS_PRINTABLE[col[0] ^ k]
+                        and len(col) > 1
+                        and not _IS_PRINTABLE[col[1] ^ k]
+                    ):
+                        continue
                     np_cnt = 0
                     for b, cnt in col_hist:
                         if not _IS_PRINTABLE[b ^ k]:

@@ -1,0 +1,105 @@
+{
+  "py_benign_fp": 0,
+  "py_benign_n": 23,
+  "py_benign_fpr_ci": [
+    0.0,
+    0.1481851289152244
+  ],
+  "rs_benign_fp": 0,
+  "rs_benign_n": 23,
+  "rs_benign_fpr_ci": [
+    0.0,
+    0.1481851289152244
+  ],
+  "py_off_tp": 17,
+  "py_off_n": 17,
+  "rs_off_tp": 17,
+  "rs_off_n": 17,
+  "kappa": 1.0,
+  "parity_matrix": {
+    "both": 17,
+    "py_only": 0,
+    "rs_only": 0,
+    "neither": 23
+  },
+  "py_stress_max_ms": 95.25,
+  "py_stress_detail_ms": {
+    "S01_minified_js_200k": 16.57,
+    "S02_json_300k": 33.36,
+    "S03_html_250k": 16.65,
+    "S04_zip_512_members": 95.25,
+    "S05_tar_bz2_256_members": 1.28
+  },
+  "rs_stress_detail_ms": {
+    "S01_minified_js_200k": 4.33,
+    "S02_json_300k": 10.31,
+    "S03_html_250k": 4.25,
+    "S04_zip_512_members": 10.44,
+    "S05_tar_bz2_256_members": 0.68
+  },
+  "benign_py_fps": [],
+  "benign_rs_fps": [],
+  "offensive_py_fns": [],
+  "offensive_rs_fns": [],
+  "deep": {
+    "benign_elf_iso": {
+      "risk_score_100": 15.69,
+      "microvm_recommended": false,
+      "verdict": null,
+      "file_nature": "elf_bin",
+      "dissonance": 0.0,
+      "detected": false
+    },
+    "benign_elf_unowned": {
+      "risk_score_100": 50.0,
+      "microvm_recommended": true,
+      "verdict": null,
+      "file_nature": "elf_bin",
+      "dissonance": 0.0,
+      "detected": false
+    },
+    "benign_elf_tampered_t4": {
+      "risk_score_100": 53.25,
+      "microvm_recommended": true,
+      "verdict": null,
+      "file_nature": "elf_bin",
+      "dissonance": 0.0,
+      "detected": true
+    },
+    "mo_unowned": {
+      "risk_score_100": 50.0,
+      "microvm_recommended": true,
+      "verdict": null,
+      "file_nature": "shared_lib",
+      "dissonance": 0.0,
+      "detected": false
+    },
+    "gem_unowned": {
+      "risk_score_100": 50.0,
+      "microvm_recommended": true,
+      "verdict": null,
+      "file_nature": "elf_bin",
+      "dissonance": 0.0,
+      "detected": false
+    },
+    "mal_script_unowned": {
+      "risk_score_100": 87.81,
+      "microvm_recommended": false,
+      "verdict": null,
+      "file_nature": "script",
+      "dissonance": 0.0,
+      "detected": true
+    },
+    "mal_script_iso": {
+      "risk_score_100": 58.23,
+      "microvm_recommended": false,
+      "verdict": null,
+      "file_nature": "script",
+      "dissonance": 0.0,
+      "detected": true
+    }
+  },
+  "ambient": {
+    "skipped": true
+  }
+}

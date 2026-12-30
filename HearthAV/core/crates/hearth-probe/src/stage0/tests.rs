@@ -322,3 +322,59 @@ fn compressed_wrapper_4mib_budget_completes_while_bomb_and_large_leaf_cap() -> s
     );
     Ok(())
 }
+
+fn make_ar_record(name: &str, payload: &[u8]) -> Vec<u8> {
+    // SVR4 ar header: name(16) mtime(12) uid(6) gid(6) mode(8) size(10) fmag(2)
+    let hdr = format!(
+        "{name:<16}{mtime:<12}{uid:<6}{gid:<6}{mode:<8}{size:<10}`\n",
+        mtime = 0,
+        uid = 0,
+        gid = 0,
+        mode = "100644",
+        size = payload.len()
+    );
+    let mut out = hdr.into_bytes();
+    out.extend_from_slice(payload);
+    if payload.len() % 2 == 1 {
+        out.push(b'\n');
+    }
+    out
+}
+
+#[test]
+fn gnu_ar_longnames_resolve_cleanly_and_flag_hidden_traversal() {
+    let mut elf_obj = vec![0x7f, b'E', b'L', b'F', 2, 1, 1, 0];
+    elf_obj.resize(64, 0);
+    if let Some(et) = elf_obj.get_mut(16..18) {
+        et.copy_from_slice(&1u16.to_le_bytes()); // ET_REL
+    }
+
+    // Benign GNU ar archive with `//` string table and embedded .o ELF
+    let strtab = b"very_long_benign_object_member_alpha.o/\n";
+    let mut benign = b"!<arch>\n".to_vec();
+    benign.extend_from_slice(&make_ar_record("//", strtab));
+    benign.extend_from_slice(&make_ar_record("/0", &elf_obj));
+    let res_ok = inspect_containers_and_carve(Path::new("libok.a"), &benign);
+    assert!(
+        !res_ok.signals.iter().any(|(c, _, _)| c == "archive.path_traversal" || c == "carve.embedded_elf"),
+        "benign GNU ar triggered FP: {:?}",
+        res_ok.signals
+    );
+
+    // Malicious GNU ar archive hiding traversal inside `//` string table
+    let bad_strtab = b"../../etc/cron.d/backdoor_long_name/\n";
+    let mut evil = b"!<arch>\n".to_vec();
+    evil.extend_from_slice(&make_ar_record("//", bad_strtab));
+    evil.extend_from_slice(&make_ar_record("/0", b"* * * * * root id\n"));
+    let res_bad = inspect_containers_and_carve(Path::new("libevil.a"), &evil);
+    assert!(
+        res_bad.signals.iter().any(|(c, _, _)| c == "archive.path_traversal"),
+        "expected archive.path_traversal for // hidden traversal, got {:?}",
+        res_bad.signals
+    );
+    assert!(
+        !res_bad.signals.iter().any(|(c, _, _)| c == "carve.embedded_elf"),
+        "should not fall through to carve on valid ar header: {:?}",
+        res_bad.signals
+    );
+}

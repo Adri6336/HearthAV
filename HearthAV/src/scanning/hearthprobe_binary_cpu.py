@@ -1709,6 +1709,34 @@ def _is_printable_context(
     )
 
 
+def _finalize_mbxor_hits(
+    sample: bytes, mb_hits: dict[bytes, tuple[list[str], int, int]]
+) -> tuple[str | None, list[str], bytes]:
+    """Select best repeating-key XOR candidate and verify printable context."""
+    n = len(sample)
+    best_key, (hits, first_p, first_clen) = max(
+        mb_hits.items(), key=lambda kv: (len(kv[1][0]), -len(kv[0]))
+    )
+    L = len(best_key)
+    w0 = max(0, first_p - 256)
+    w1 = min(n, first_p + 1792)
+    dec_win = bytes(sample[i] ^ best_key[i % L] for i in range(w0, w1))
+    strict_bounds = (first_clen - L) <= 4
+    src_slice = sample[first_p : first_p + first_clen]
+    src_printable = (
+        sum(1 for b in src_slice if b in (0, 9, 10, 13) or 32 <= b <= 126) / max(1, len(src_slice))
+    ) >= 0.85
+    if len(hits) >= 2 or (
+        not (L >= 5 and src_printable)
+        and _is_printable_context(
+            dec_win, first_p - w0, first_clen, strict_both_bounds=strict_bounds
+        )
+    ):
+        runs = _extract_ascii_runs(dec_win, min_len=4, max_runs=512)
+        return f"mbxor_{L}b_{best_key.hex()}", hits, b"\n".join(runs)
+    return None, [], b""
+
+
 def _recover_xor_rodata(
     rodata: bytes, tag_prefix: str
 ) -> tuple[str | None, list[str], bytes]:
@@ -1882,21 +1910,7 @@ def _recover_xor_rodata(
                     entry[0].append(name)
 
     if mb_hits:
-        # Prefer most distinct cribs matched; tie-break by shortest period
-        best_key, (hits, first_p, first_clen) = max(
-            mb_hits.items(), key=lambda kv: (len(kv[1][0]), -len(kv[0]))
-        )
-        L = len(best_key)
-        w0 = max(0, first_p - 256)
-        w1 = min(n, first_p + 1792)
-        dec_win = bytes(sample[i] ^ best_key[i % L] for i in range(w0, w1))
-        strict_bounds = (first_clen - L) <= 4
-        if len(hits) >= 2 or _is_printable_context(
-            dec_win, first_p - w0, first_clen, strict_both_bounds=strict_bounds
-        ):
-            runs = _extract_ascii_runs(dec_win, min_len=4, max_runs=512)
-            text_bytes = b"\n".join(runs)
-            return f"mbxor_{L}b_{best_key.hex()}", hits, text_bytes
+        return _finalize_mbxor_hits(sample, mb_hits)
 
     return None, [], b""
 

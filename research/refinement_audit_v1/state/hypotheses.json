@@ -1,0 +1,84 @@
+{
+  "hypotheses": [
+    {
+      "id": "H1",
+      "title": "Rust GNU ar // string-table parsing removes archive.path_traversal & carve.embedded_elf cascade",
+      "null_hypothesis": "Implementing SVR4 // long-name parsing and skipping carve_non_zero_magics on clean root ar archives does not eliminate benign ar traversal/carve FPs or breaks detection of // hidden ../ traversal.",
+      "cycle": "C1",
+      "status": "ACCEPTED",
+      "evidence": "B01 GNU ar // FP eliminated (Rs 17->16), O01/O02 traversal 100% detected, Tier-A kappa 0.7248->0.8276, cargo test gnu_ar_longnames OK."
+    },
+    {
+      "id": "H2",
+      "title": "ELF SHT_NOBITS .debug, Linux-host W^X e_machine, COM32R ABI & carved-ELF precision (Py\u2194Rs)",
+      "null_hypothesis": "Structural ELF/COM32R/UEFI gating fails to suppress detached .debug, DSP/MCU firmware, SYSLINUX COM32R, and ET_REL/UEFI carve FPs or reduces recall on Linux-host RWX / SHT_PROGBITS init_array / polyglot ELF payloads.",
+      "cycle": "C2",
+      "status": "ACCEPTED",
+      "evidence": "B02-B07 cleared in Py+Rs (17->11/23 FP), O03 init_array hijack caught in Rs too (17/17 Py+Rs TP), Tier-A kappa=1.0000, COM32R anti-spoofing verified, 42/42 cargo + 5/5 unittest OK."
+    },
+    {
+      "id": "H3",
+      "title": "Validated .mo magic gate, compressed stream virtual-path preservation & troff/doc suppression (Py\u2194Rs)",
+      "null_hypothesis": "Adding structural GNU Gettext .mo gating, fixing !gzip/!bz2/!xz/!zstd virtual-path extraction, and syncing troff/texinfo/changelog doc suppression fails to drop .mo/.gz manpage FPs or allows spoofed-header script evasion.",
+      "cycle": "C3",
+      "status": "ACCEPTED",
+      "evidence": "B08-B13 (.mo LE/BE, .gz manpages, texinfo, changelog) ALL cleared in Py+Rs (11->5/23 FP), 17/17 Py+Rs TP, kappa=1.0000, spoofed .mo & shebang manpage caught, 42/42 cargo + 7/7 unittest OK."
+    },
+    {
+      "id": "H4",
+      "title": "Declarative header/policy/packaging syntax gating + Stage 2 signal-name & Ruby/Perl parity (Py\u2194Rs)",
+      "null_hypothesis": "Call-syntax gating for memfd_create/fexecve/ptrace, write-verb gating for systemd_generator, declarative format guards, and Stage 2 signal-name/Ruby/Perl sync do not eliminate declarative FPs or diverge from offensive recall.",
+      "cycle": "C4",
+      "status": "ACCEPTED",
+      "evidence": "B14-B22 ALL cleared -> 0/23 Py FP, 0/23 Rs FP, 17/17 Py TP, 17/17 Rs TP, kappa=1.0000, anti-spoofing AppArmor/PPD/APT/ptrace/memfd verified, 34/34 Py + 42/42 Rs tests OK."
+    },
+    {
+      "id": "H5",
+      "title": "Stage 1 XOR precision hardening & bounded-time latency tail optimization (Py\u2194Rs)",
+      "null_hypothesis": "Hardening klen<4 XOR cribs, prefix-filtering CPython XOR loops, and bounding large-text/archive Stage 1 fan-out fail to achieve Py p99<50ms / Rs p99<15ms or miss real XOR-obfuscated payloads.",
+      "cycle": "C5",
+      "status": "ACCEPTED",
+      "evidence": "274/274 scanning tests OK; 0/23 Py+Rs FP, 17/17 Py+Rs TP, kappa=1.0; Py S04_zip_512 92.9->31.04ms (3x faster, all stress <34ms); Rs all stress <=10.0ms."
+    },
+    {
+      "id": "H6",
+      "title": "HearthProbe Deep v1 base-rate=0.05, MicroVM gating, .gem/.mo magic & dissonance routing",
+      "null_hypothesis": "Passing DEFAULT_BASE_RATE=0.05, requiring anomaly/high-dissonance for MicroVM on clean unowned files, suppressing redundant T4 tampered MicroVM, and adding ustar/.mo magic fail to reduce clean unowned risk<15 and MVM<1%.",
+      "cycle": "C6",
+      "status": "ACCEPTED",
+      "evidence": "56/56 Deep v1 tests OK; clean unowned risk 50.0->5.0, mvm True->False; T4 tampered mvm=False (detected=True); .mo->config_text, .gem->archive_comp; mal_script_unowned=76.83 detected=True."
+    },
+    {
+      "id": "H7",
+      "title": "HearthImmune ML v2 elapsed obs_ts decay, trusted rename calm-gate & HearthMesh role parity (Py\u2194Rs)",
+      "null_hypothesis": "Optional obs_ts elapsed-time ODE decay and trusted-origin rename_unlink_rate gate fail to bound P11/P12 max_state_norm<=0.45, fail to raise P02/P03/P08 calm-skip safely, or miss synthetic ransomware/dropper wakes.",
+      "cycle": "C7",
+      "status": "ACCEPTED",
+      "evidence": "75/75 immune + 34/34 mesh + 17/17 hearth-fusion OK; 233,844 ambient train+val: m1=0, m2=0, P11/12 max_state_norm 0.9948->0.7885 via obs_ts (TAU_S[12] preserved); P02/03/08 calm_skip=28.53% (P03 download=1.0 artifact kept trusted_quiet=False safely); all 7 roles synced Py+Rs, spoofs rejected."
+    },
+    {
+      "id": "H8",
+      "title": "Real SYSLINUX COM32R (__ctors_start/__dtors_start), Qualcomm MBN (PT_NULL 0x07000000/0x02200000) & non-Linux carved ELF",
+      "null_hypothesis": "Structural COM32R ctors, Qcom MBN ABI, and non-Linux carved e_machine gating fail to eliminate residual .c32/.mbn/firmware FPs or break spoofing checks.",
+      "cycle": "C8",
+      "status": "ACCEPTED",
+      "evidence": "KVM R2: elf.rwx_segment_wx_violation Py 102->59, Rs 98->55; carve.embedded_elf Py 49->31, Rs 25->15; 0 clean FPs."
+    },
+    {
+      "id": "H9",
+      "title": "UTF-8 non-ZW archive member fast-skip (.xpi/omni.ja) & Rust pure-container text skip",
+      "null_hypothesis": "Replacing blanket isascii() with explicit ZW/BiDi UTF-8 check fails to drop 4.8s .xpi/.ja tail or breaks UTF-8 smuggling detection.",
+      "cycle": "C8",
+      "status": "ACCEPTED",
+      "evidence": "KVM R2: Mint/Pop/Ubuntu wall time dropped ~30%; Py slow>250 1050->859 (max 4897->3370ms), Rs 169->124 (max 1632->1209ms). Residual: .xpi/.ja/.jar/.whl + %/http anchors."
+    },
+    {
+      "id": "H10",
+      "title": "Broadened project docs (CHANGES/NEWS/README/changelog) & Rust doc-prose sync",
+      "null_hypothesis": "Allowing named project docs without script declarations/spoof calls fails to reduce residual doc FPs or permits fake README evasion.",
+      "cycle": "C8",
+      "status": "REVISED",
+      "evidence": "KVM R2: Py FP 533->419, Rs FP 638->465; hardened in H12 (c5acb575) with has_decoded_stage1_layer & prose density."
+    }
+  ]
+}

@@ -383,6 +383,239 @@ pub(super) struct PtLoad {
     pub(super) is_writable: bool,
 }
 
+struct InitFiniAudit {
+    array_ptr_outside_exec: bool,
+    anomalous_init_ptrs: Vec<String>,
+    anomalous_fini_ptrs: Vec<String>,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn audit_init_fini_arrays(
+    data: &[u8],
+    wide: bool,
+    le: bool,
+    pt_loads: &[PtLoad],
+    sections: &HashMap<String, (u32, u64, usize, usize)>,
+    vaddr_to_offset: &dyn Fn(u64) -> Option<usize>,
+    init_array_va: u64,
+    init_array_sz: usize,
+    fini_array_va: u64,
+    fini_array_sz: usize,
+    preinit_array_va: u64,
+    preinit_array_sz: usize,
+) -> InitFiniAudit {
+    let ptr_sz = if wide { 8usize } else { 4usize };
+    let mut array_ptr_outside_exec = false;
+    let mut anomalous_init_ptrs: Vec<String> = Vec::new();
+    let mut anomalous_fini_ptrs: Vec<String> = Vec::new();
+    let mut check_fn_array = |sec_nm: &str, arr_off: usize, arr_sz: usize| {
+        if arr_off >= data.len() || arr_sz < ptr_sz {
+            return;
+        }
+        let is_fini = sec_nm == ".fini_array";
+        let cnt = (arr_sz / ptr_sz).min(32).min((data.len() - arr_off) / ptr_sz);
+        for k in 0..cnt {
+            let p_va = if wide {
+                r_u64(data, arr_off + k * 8, le).unwrap_or(0)
+            } else {
+                r_u32(data, arr_off + k * 4, le).unwrap_or(0) as u64
+            };
+            if p_va == 0 || p_va == u64::MAX || p_va == 0xFFFF_FFFF {
+                continue;
+            }
+            if !pt_loads.is_empty() {
+                let mut found_seg = false;
+                for seg in pt_loads {
+                    let seg_end = seg.vaddr.saturating_add(seg.memsz.max(seg.filesz) as u64);
+                    if p_va >= seg.vaddr && p_va < seg_end {
+                        found_seg = true;
+                        if !seg.is_exec {
+                            array_ptr_outside_exec = true;
+                            let entry = format!("{sec_nm}:{p_va:#x}->non_exec_segment");
+                            if is_fini { anomalous_fini_ptrs.push(entry); } else { anomalous_init_ptrs.push(entry); }
+                        }
+                        break;
+                    }
+                }
+                if !found_seg {
+                    array_ptr_outside_exec = true;
+                    let entry = format!("{sec_nm}:{p_va:#x}->unmapped_segment");
+                    if is_fini { anomalous_fini_ptrs.push(entry); } else { anomalous_init_ptrs.push(entry); }
+                }
+            }
+        }
+    };
+    for (sec_nm, dt_va, dt_sz) in [
+        (".fini_array", fini_array_va, fini_array_sz),
+        (".init_array", init_array_va, init_array_sz),
+        (".preinit_array", preinit_array_va, preinit_array_sz),
+    ] {
+        if let Some(&(s_type, _, s_off, s_sz)) = sections.get(sec_nm) {
+            if s_type != SHT_NOBITS {
+                check_fn_array(sec_nm, s_off, s_sz);
+            }
+        } else if dt_va > 0 && dt_sz >= ptr_sz {
+            if let Some(off) = vaddr_to_offset(dt_va) {
+                check_fn_array(sec_nm, off, dt_sz);
+            }
+        }
+    }
+    InitFiniAudit {
+        array_ptr_outside_exec,
+        anomalous_init_ptrs,
+        anomalous_fini_ptrs,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn is_qcom_mbn_firmware_elf(
+    data: &[u8],
+    wide: bool,
+    le: bool,
+    parsed_shnum: usize,
+    e_type: u16,
+    e_machine: u16,
+    has_interp: bool,
+    e_phoff: usize,
+    e_phentsize: usize,
+    e_phnum: usize,
+) -> bool {
+    let mut has_phdr_seg = false;
+    let mut has_hash_seg = false;
+    if parsed_shnum == 0
+        && matches!(data.get(7).copied(), Some(0 | 3))
+        && e_type == 2
+        && matches!(e_machine, 40 | 183 | 164)
+        && !has_interp
+    {
+        let ph_cnt = e_phnum.min(MAX_PHNUM);
+        for i in 0..ph_cnt {
+            let off = e_phoff.saturating_add(i.saturating_mul(e_phentsize));
+            if off.saturating_add(e_phentsize) > data.len() {
+                break;
+            }
+            let p_type = r_u32(data, off, le).unwrap_or(u32::MAX);
+            let p_flags = if wide {
+                r_u32(data, off + 4, le).unwrap_or(0)
+            } else {
+                r_u32(data, off + 24, le).unwrap_or(0)
+            };
+            if p_type == 0 {
+                if p_flags == 0x0700_0000 {
+                    has_phdr_seg = true;
+                } else if matches!(p_flags & 0x0FF0_0000, 0x0220_0000 | 0x0200_0000) {
+                    has_hash_seg = true;
+                }
+            }
+        }
+    }
+    let sample = data.get(..data.len().min(1_048_576)).unwrap_or(data);
+    has_phdr_seg
+        && has_hash_seg
+        && !RODATA_XOR_CRIBS.iter().any(|c| memmem::find(sample, c).is_some())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn is_com32r_exempt_elf(
+    data: &[u8],
+    wide: bool,
+    le: bool,
+    e_type: u16,
+    e_machine: u16,
+    has_interp: bool,
+    dt_needed: &[String],
+    pt_loads: &[PtLoad],
+    dynstr_slice: &[u8],
+    packed: bool,
+) -> bool {
+    let is_c32_32 = e_machine == EM_386 && !wide;
+    let is_c32_64 = e_machine == EM_X86_64 && wide;
+    if !(is_c32_32 || is_c32_64) || packed || e_type != 3 || has_interp {
+        return false;
+    }
+    let has_c32 = dt_needed.iter().any(|n| {
+        let nl = n.to_ascii_lowercase();
+        nl.ends_with(".c32") && !nl.contains('/') && !nl.contains("..")
+    });
+    let has_rwx_v0 = pt_loads.iter().any(|seg| seg.vaddr == 0 && seg.is_exec && seg.is_writable);
+    let sample_dyn = if !dynstr_slice.is_empty() {
+        dynstr_slice
+    } else {
+        data.get(..data.len().min(65536)).unwrap_or(data)
+    };
+    let has_ctors_abi = has_rwx_v0
+        && ((memmem::find(sample_dyn, b"__ctors_start\0").is_some()
+            && memmem::find(sample_dyn, b"__dtors_start\0").is_some())
+            || memmem::find(sample_dyn, b"__module_signature\0").is_some());
+    if !(has_c32 || has_ctors_abi) {
+        return false;
+    }
+    let mut local_exec: Vec<&[u8]> = Vec::new();
+    let mut local_vma: Vec<(u64, &[u8])> = Vec::new();
+    for seg in pt_loads {
+        if seg.is_exec && seg.filesz > 0 && seg.offset < data.len() {
+            let end = seg.offset.saturating_add(seg.filesz.min(MAX_EXEC_SCAN_BYTES)).min(data.len());
+            if let Some(sl) = data.get(seg.offset..end) {
+                local_exec.push(sl);
+                local_vma.push((seg.vaddr, sl));
+            }
+        }
+    }
+    if !local_exec.is_empty() {
+        if is_c32_64 {
+            let sc64 = slice_x64_syscalls_ext(&local_vma, data, pt_loads, le, 48, MAX_EXEC_SCAN_BYTES);
+            if sc64.iter().any(|&num| matches!(num, 59 | 101 | 41 | 42 | 10 | 311 | 319 | 322)) {
+                return false;
+            }
+        }
+        let sc = slice_ia32_syscalls(&local_exec, MAX_SYSCALL_SITES, MAX_EXEC_SCAN_BYTES);
+        // `slice_ia32_syscalls` returns mapped x86-64 syscall numbers via `map_ia32_to_x64`:
+        // execve(59), ptrace(101), socketcall(41), mprotect(10), process_vm_writev(311), memfd_create(319), execveat(322)
+        if sc.iter().any(|&num| matches!(num, 59 | 101 | 41 | 10 | 311 | 319 | 322)) {
+            return false;
+        }
+    }
+    let sample = data.get(..data.len().min(1_048_576)).unwrap_or(data);
+    !RODATA_XOR_CRIBS.iter().any(|c| memmem::find(sample, c).is_some())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn eval_rwx_and_wx_signals(
+    max_blk_ent: f64,
+    exec_entropy: f64,
+    max_expansion_ratio: f64,
+    has_symtab: bool,
+    import_count: usize,
+    is_com32r_exempt: &dyn Fn(bool) -> bool,
+    signals: &mut Vec<(String, f64, String, String)>,
+) {
+    let is_packed = max_blk_ent > 7.3 || exec_entropy > 7.0 || max_expansion_ratio >= 4.0;
+    if is_com32r_exempt(is_packed) {
+        return;
+    }
+    if is_packed {
+        signals.push((
+            "elf.rwx_packed_morphology".to_string(),
+            9.0,
+            "T1027.002".to_string(),
+            format!(
+                "RWX PT_LOAD segment with packed/high-entropy morphology (max_4k_H={max_blk_ent:.3}, exec_H={exec_entropy:.3}, mem_ratio={max_expansion_ratio:.2})"
+            ),
+        ));
+    } else {
+        let sev = if !has_symtab { 7.0 } else { 5.5 };
+        signals.push((
+            "elf.rwx_segment_wx_violation".to_string(),
+            sev,
+            "T1027.002".to_string(),
+            format!(
+                "ELF violates W^X with PF_W|PF_X PT_LOAD segment (stripped={}, imports={import_count})",
+                !has_symtab
+            ),
+        ));
+    }
+}
+
 pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
     let mut signals: Vec<(String, f64, String, String)> = Vec::new();
     let mut recovered_views: Vec<(String, Vec<u8>)> = Vec::new();
@@ -702,6 +935,7 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
             dyn_sz = dsz;
         }
     }
+    let mut dt_needed: Vec<String> = Vec::new();
     let mut dt_rpaths: Vec<String> = Vec::new();
     let mut dt_audit_libs: Vec<String> = Vec::new();
     let mut dt_auxiliary_libs: Vec<String> = Vec::new();
@@ -714,9 +948,11 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
     let mut fini_array_sz = 0usize;
     let mut preinit_array_va = 0u64;
     let mut preinit_array_sz = 0usize;
-    if let Some(&(_, _, _, ia_sz)) = sections.get(".init_array") {
-        let ptr_sz = if wide { 8 } else { 4 };
-        init_array_entries = ia_sz / ptr_sz;
+    if let Some(&(ia_type, _, _, ia_sz)) = sections.get(".init_array") {
+        if ia_type != SHT_NOBITS {
+            let ptr_sz = if wide { 8 } else { 4 };
+            init_array_entries = ia_sz / ptr_sz;
+        }
     }
 
     if dyn_sz > 0 && dyn_off > 0 && dyn_off < data.len() {
@@ -726,6 +962,7 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
             .min((data.len() - dyn_off) / dent);
         let mut strtab_va = 0u64;
         let mut strtab_sz = 0usize;
+        let mut needed_offs: Vec<usize> = Vec::new();
         let mut rpath_offs: Vec<usize> = Vec::new();
         let mut audit_offs: Vec<usize> = Vec::new();
         let mut aux_offs: Vec<usize> = Vec::new();
@@ -772,7 +1009,7 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
             } else if tag == DT_PREINIT_ARRAYSZ {
                 preinit_array_sz = val as usize;
             } else if tag == DT_NEEDED {
-                // tracked
+                needed_offs.push(val as usize);
             }
         }
         let mut strtab_off = if strtab_va > 0 {
@@ -796,6 +1033,12 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
                     .min(262144)
                     .min(data.len() - so);
                 dynstr_slice = data.get(so..so + cap).unwrap_or(&[]);
+                for no in needed_offs.into_iter().take(128) {
+                    let s = read_cstr(dynstr_slice, no, 256);
+                    if !s.is_empty() {
+                        dt_needed.push(s);
+                    }
+                }
                 for ro in rpath_offs.into_iter().take(32) {
                     let s = read_cstr(dynstr_slice, ro, 512);
                     if !s.is_empty() {
@@ -819,46 +1062,42 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
     }
 
     // Check .init_array / .fini_array / .preinit_array pointers against executable PT_LOAD bounds
-    let ptr_sz = if wide { 8usize } else { 4usize };
-    let mut array_ptr_outside_exec = false;
-    let mut check_fn_array = |arr_off: usize, arr_sz: usize| {
-        if arr_off >= data.len() || arr_sz < ptr_sz {
-            return;
-        }
-        let cnt = (arr_sz / ptr_sz).min(32).min((data.len() - arr_off) / ptr_sz);
-        for k in 0..cnt {
-            let p_va = if wide {
-                r_u64(data, arr_off + k * 8, le).unwrap_or(0)
-            } else {
-                r_u32(data, arr_off + k * 4, le).unwrap_or(0) as u64
-            };
-            if p_va == 0 || p_va == u64::MAX || p_va == 0xFFFF_FFFF {
-                continue;
-            }
-            for seg in &pt_loads {
-                let seg_end = seg.vaddr.saturating_add(seg.memsz.max(seg.filesz) as u64);
-                if p_va >= seg.vaddr && p_va < seg_end {
-                    if !seg.is_exec {
-                        array_ptr_outside_exec = true;
-                    }
-                    break;
-                }
-            }
-        }
-    };
-    for (sec_nm, dt_va, dt_sz) in [
-        (".fini_array", fini_array_va, fini_array_sz),
-        (".init_array", init_array_va, init_array_sz),
-        (".preinit_array", preinit_array_va, preinit_array_sz),
-    ] {
-        if let Some(&(_, _, s_off, s_sz)) = sections.get(sec_nm) {
-            check_fn_array(s_off, s_sz);
-        } else if dt_va > 0 && dt_sz >= ptr_sz {
-            if let Some(off) = vaddr_to_offset(dt_va) {
-                check_fn_array(off, dt_sz);
-            }
-        }
+    // Skip SHT_NOBITS sections (detached GNU .debug ELFs have zero-backed metadata headers).
+    let InitFiniAudit {
+        array_ptr_outside_exec,
+        anomalous_init_ptrs,
+        anomalous_fini_ptrs,
+    } = audit_init_fini_arrays(
+        data, wide, le, &pt_loads, &sections, &vaddr_to_offset,
+        init_array_va, init_array_sz, fini_array_va, fini_array_sz,
+        preinit_array_va, preinit_array_sz,
+    );
+    if !anomalous_init_ptrs.is_empty() {
+        signals.push((
+            "elf.anomalous_init_array".to_string(),
+            8.0,
+            "T1574.006".to_string(),
+            format!("Anomalous ELF constructor pointer(s) in init_array: {anomalous_init_ptrs:?}"),
+        ));
     }
+    if !anomalous_fini_ptrs.is_empty() {
+        signals.push((
+            "elf.anomalous_fini_array".to_string(),
+            8.0,
+            "T1574.006".to_string(),
+            format!("Anomalous ELF destructor pointer(s) in fini_array: {anomalous_fini_ptrs:?}"),
+        ));
+    }
+
+    let is_linux_host_em = matches!(e_machine, 3 | 8 | 20 | 21 | 22 | 40 | 62 | 183 | 243 | 258);
+    let is_qcom_mbn_firmware = is_qcom_mbn_firmware_elf(
+        data, wide, le, parsed_shnum, e_type, e_machine, has_interp, e_phoff, e_phentsize, e_phnum,
+    );
+    let is_com32r_exempt = |packed: bool| -> bool {
+        is_com32r_exempt_elf(
+            data, wide, le, e_type, e_machine, has_interp, &dt_needed, &pt_loads, dynstr_slice, packed,
+        )
+    };
 
     // Wave 3: PT_GNU_STACK RWX + DT_AUDIT/DT_AUXILIARY + out-of-exec .fini/.init/.preinit_array Fusion
     let has_dt_audit = !dt_audit_libs.is_empty();
@@ -885,7 +1124,7 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
                 "ELF dynamic-linker/memory anomalies (count={dyn_anomaly_cnt}): audit={dt_audit_libs:?}, aux={dt_auxiliary_libs:?}, array_ptr_non_exec={array_ptr_outside_exec}, exec_stack={has_exec_stack}"
             ),
         ));
-    } else if has_exec_stack {
+    } else if has_exec_stack && is_linux_host_em && !is_com32r_exempt(false) {
         let sev = if !has_symtab { 8.0 } else { 6.5 };
         signals.push((
             "elf.exec_stack_rwx".to_string(),
@@ -1122,28 +1361,11 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
         ));
     }
 
-    if has_rwx {
-        if max_blk_ent > 7.3 || exec_entropy > 7.0 || max_expansion_ratio >= 4.0 {
-            signals.push((
-                "elf.rwx_packed_morphology".to_string(),
-                9.0,
-                "T1027.002".to_string(),
-                format!(
-                    "RWX PT_LOAD segment with packed/high-entropy morphology (max_4k_H={max_blk_ent:.3}, exec_H={exec_entropy:.3}, mem_ratio={max_expansion_ratio:.2})"
-                ),
-            ));
-        } else {
-            let sev = if !has_symtab { 7.0 } else { 5.5 };
-            signals.push((
-                "elf.rwx_segment_wx_violation".to_string(),
-                sev,
-                "T1027.002".to_string(),
-                format!(
-                    "ELF violates W^X with PF_W|PF_X PT_LOAD segment (stripped={}, imports={import_count})",
-                    !has_symtab
-                ),
-            ));
-        }
+    if has_rwx && is_linux_host_em && !is_qcom_mbn_firmware {
+        eval_rwx_and_wx_signals(
+            max_blk_ent, exec_entropy, max_expansion_ratio,
+            has_symtab, import_count, &is_com32r_exempt, &mut signals,
+        );
     }
 
     let head_128k = data.get(..data.len().min(131072)).unwrap_or(data);
@@ -1255,12 +1477,16 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
     // + Wave 3 Algorithmic RC4-KSA / Crypto-Stub + Import-Starved High-Entropy .rodata Unknown-Threat Detector!
     let is_legit_shared_lib = e_type == 3
         && !anomalous_interp
+        && anomalous_init_ptrs.is_empty()
+        && anomalous_fini_ptrs.is_empty()
         && parsed_shnum >= 10
         && (export_count >= 50 || (has_soname && parsed_shnum >= 15 && (export_count >= 15 || import_count >= 15)))
         && !has_rwx
         && bad_rpaths.is_empty();
     let is_legit_dynamic_runtime = (has_interp
         && !anomalous_interp
+        && anomalous_init_ptrs.is_empty()
+        && anomalous_fini_ptrs.is_empty()
         && parsed_shnum >= 10
         && import_count > 20
         && !has_rwx

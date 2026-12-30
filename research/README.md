@@ -41,6 +41,7 @@ research/
 ├── SCIENTIFIC_METHODOLOGY_AND_TOOLKIT_GUIDE.md      # Complete methodology & tool handbook for future sessions
 │
 ├── papers/                                          # Formal dated technical monographs
+│   ├── 2026-12-29_HEARTHAV_REFINEMENT_AUDIT_V1_PAPER.md
 │   ├── 2026-12-28_HEARTHAUDIT_V1_EPISTEMIC_AUDITING_PAPER.md
 │   ├── 2026-12-27_HEARTHSCALE_V1_COMPLEXITY_GOVERNANCE_PAPER.md
 │   ├── 2026-12-27_HEARTHAV_LUNATUI_V1_DYNAMIC_WINDOWED_INSTALLER_PAPER.md
@@ -59,6 +60,13 @@ research/
 │   ├── 2026-12-25_HEARTHIMMUNE_ML_V2_LIQUID_BATTERY_PAPER.md
 │   ├── 2026-12-25_HEARTHSHELL_V3_BASH_INSPECTOR_RESEARCH_PAPER.md
 │   └── 2026-12-25_HEARTHSHELL_V4_MOVED_GOALPOST_DEFENSE_PAPER.md
+│
+├── refinement_audit_v1/                             # Refinement Audit v1: Static FP/Parity/Latency, Deep v1 & Immune ML v2 (H1–H17, ADR-0005)
+│   ├── FINAL_REPORT.md                              #   Executive outcomes, R1–R4 trajectory, held-out test metrology, gates & runtime-stress-v2 spec
+│   ├── SCIENTIFIC_REPORT.md                         #   IMRaD paper with three-tier overfixing/overfitting assessment
+│   ├── LAB_NOTEBOOK.md                              #   Chronological lab notebook (COMPLETE)
+│   ├── scripts/                                     #   KVM reprobe harness, ambient test evaluator, diagnostics & 34/34 Law 4/5 probes
+│   └── state/                                       #   Captured train+val (R1–R4, Kali), one-shot held-out test & red-team JSON ledgers
 │
 ├── auditing-methods/                                # Session 18: HearthAudit v1 Epistemic 72-Metric Auditing, SAV-Audit Ledger & Live Probes (H1–H12, C0→C_FINAL_KVM)
 │   ├── LITERATURE_REVIEW.md                         #   67-citation survey (Axelsson, Pendlebury TESSERACT, Vovk-Wang, Ramdas, RFC 6962, Böhme-Falk, Pillai, Maurer-Pontil)
@@ -264,6 +272,7 @@ research/
 
 | Date | Program | Release Target | Headline Verified Outcome (Air-Gapped KVM VM) | Paper |
 | :---: | :--- | :---: | :--- | :--- |
+| **2026-12-29** | **HearthAV Refinement Audit v1** | `main` | Zero-ClamAV, zero-allowlist TESSERACT audit (`H1`–`H17`, [ADR-0005](../HearthAV/docs/adr/0005-static-fp-parity-latency-and-deep-calibration.md), frozen `39088abb`) on `HearthAV-Research-Data` (`121b5a3`): held-out `test` (`N=67,606`, `4/4` RT) Py FPR **`0.0577%`** (`68.91%` cleared, `PPV@1e-4=13.50%`), Rs **`0.0991%`** (`37.50%`, McNemar $p=1.065\times10^{-3}$ APT/doc parity lag), `0/1,232` clean FPs, Kali OOD RT `106.53%` Py / `99.01%` Rs, Deep benign unowned MVM **`0/437` (`0.00%`, `10.7×` risk separation)**, Ambient ML v2 **`0/47,424`** alerts (`71.17%` calm-skip, `P12` norm `0.9948→0.7562`, synthetic wakes `true/true`), Law 4/5 `UNCONDITIONAL ACCEPT` (`34/34` probes, `100%` parity), three-tier overfixing verdict | [Read Paper](papers/2026-12-29_HEARTHAV_REFINEMENT_AUDIT_V1_PAPER.md) |
 | **2026-12-28** | **HearthAudit v1 (Session 18)** | `main` | Epistemic 72-metric auditing (`D1`–`D12`, `H1`–`H12`, zero-TCB `HearthAV/tools/audit_lab/` + `hearthaudit.py`, `+0` TCB LOC at `147,463`): `10/10` KPIs PASS (`H1=PASS`), live coverage `8.33% → 43.06%` (`31/72`), `mean_u 0.9201 → 0.6060` (`auto_mean_u = 0.0848`), anti-cheat `41.38% → 100.0%`, `H4` raw `1/14` falsified → `H4b` `14/14` (`0/34` twins FP), RFC 6962 Merkle `SAV-Audit` (`10/10` tamper caught, 50k+ Ville trials `CP95_U <= 0.005204`), Elder BTFR `0/33` (`0.00%`), CIRS `12/12` recall & `22.76×` mean speedup (`16.12 ms` warm `S0` p99), caught & fixed real `AM-23` $O(n^2)$ DoS (`hearthshell_words.py`, CogC `302 → 300`) + `AM-57` ZW bypass (`offline_report.py`, `+0` LOC), 3-round Law 4/5/5b Red-Team `188/188` (`100.00%`, `0` open findings), and turnkey [`benchmarks/systemwide-efficacy/`](../benchmarks/systemwide-efficacy/README.md) kit | [Read Paper](papers/2026-12-28_HEARTHAUDIT_V1_EPISTEMIC_AUDITING_PAPER.md) |
 | **2026-12-27** | **HearthScale v1 (Session 17)** | `research/hearthscale-v1` | Complexity governance (`O1`–`O4`, `A1`–`A4`): 12-unit 4-stratum DAG (`PC_sub 91.0% → 37.5%`, `max_SCC 9 → 1`, `upward 29 → 0`, `DL_DRH 0.1001 → 0.6231` [**6.22×**]), `CogC>50 FNR 98.24% → 0.00%`, polyglot ratchets `25% → 100%`, manual registration `11 → 1` (`100%` 5-ed. parity), ABI coverage `5.26% → 84.21%` (**`32/32` active core**, caught `A3-DIV-001`), TCB/legacy BPF SHA-256 freeze, `36.0×` context packs, `100%` CIRS HR recall (`25.7%` T0+T1 fast path), `26.5×` KVM cache speedup, and 3-round Law 4/5/5b `UNCONDITIONAL ACCEPT` (`218` unique items, `115/124` RT catch, `0/33` FP) | [Read Paper](papers/2026-12-27_HEARTHSCALE_V1_COMPLEXITY_GOVERNANCE_PAPER.md) |
 | **2026-12-27** | **HearthMesh v2 (Session 14)** | `main` | Battery-optimal, anytime-valid cross-subsystem orchestration against autonomous AI APTs & confused-deputy agents (`CTEG-2` `SessionCluster`, `OP-eFuse v2`, `EVSI-Cue v2`, `BenignRole` envelope revocation, `BPF_RB_NO_WAKEUP` + `<1 ms` push-wake, HMAC-SHA256 `CLOCK_BOOTTIME` checkpoints, `hearth_mesh_bridge.py`, `hearthd/mesh_orch.rs`): `34.37% → 98.44%`, `SwarmR 4.17% → 95.83%`, `BTFR 11.11% → 0.00%`, `FlashTTD 12,500 → 1.04 ms` (**12,019×**), `IdleWakes 5,400 → 240/hr` (**22.5×**), `Ville 100%` (`α̂₂₀=0.0051`), `Orch 100%`, `0.732 J/hr` KVM (**35.25×**↓ vs `M1`) / `1.142 J/hr` Rust (**22.59×**↓), `p50=0.024 µs` / `p99=1.849 µs` (`5k storm p99=3.34 µs`), `603,392 B`, `100%` Rust↔Python `EQ` parity (`42/42` corpus + `70/70` EVSI), `74`-probe 3-round+sign-off Law 4/5 UNCONDITIONAL `ACCEPT` (`23` RCs closed, `0` overlap) | [Read Paper](papers/2026-12-27_HEARTHMESH_V2_AUTONOMOUS_AI_APT_BATTERY_ORCHESTRATION_PAPER.md) |

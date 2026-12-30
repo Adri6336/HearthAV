@@ -955,6 +955,51 @@ def _is_valid_ar_header(data: bytes) -> bool:
     return len(data) >= 68 and data[:8] == b"!<arch>\n"
 
 
+def _resolve_ar_member_name(
+    data: bytes,
+    raw_name: str,
+    data_off: int,
+    size: int,
+    gnu_strtab: bytes,
+    state: _ScanState,
+    traversal_names: list[str],
+) -> tuple[str, int, int, bytes]:
+    """Decode BSD `#1/<len>` and GNU `//` + `/<off>` ar member names."""
+    actual_off = data_off
+    actual_size = size
+    name = raw_name
+    if name.startswith("#1/"):
+        try:
+            ext_len = int(name[3:], 10)
+        except ValueError:
+            ext_len = 0
+        if 0 < ext_len <= actual_size and ext_len <= 4096:
+            name = data[actual_off : actual_off + ext_len].rstrip(b"\x00").decode("utf-8", errors="replace")
+            actual_off += ext_len
+            actual_size -= ext_len
+    elif name == "//":
+        # GNU long filename table (raised cap to 1 MiB; check tail beyond cap for traversal!)
+        tab_cap = min(actual_size, 1_048_576)
+        gnu_strtab = data[actual_off : actual_off + tab_cap]
+        if actual_size > tab_cap and b".." in data[actual_off + tab_cap : actual_off + actual_size]:
+            traversal_names.append("<gnu_strtab_overflow_traversal>")
+        name = ""
+    elif name.startswith("/") and len(name) > 1 and name[1:].isdigit():
+        str_off = int(name[1:], 10)
+        if gnu_strtab and str_off < len(gnu_strtab):
+            end_idx = gnu_strtab.find(b"/\n", str_off)
+            if end_idx == -1:
+                end_idx = gnu_strtab.find(b"\n", str_off)
+            if end_idx == -1:
+                end_idx = min(len(gnu_strtab), str_off + 256)
+            name = gnu_strtab[str_off:end_idx].decode("utf-8", errors="replace")
+        else:
+            state.add_limit("archive:ar_strtab_oob")
+    else:
+        name = name.rstrip("/")
+    return name, actual_off, actual_size, gnu_strtab
+
+
 def inspect_ar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) -> bool:
     """Safely parse a Unix `ar` / Debian `.deb` archive in memory.
 
@@ -992,34 +1037,9 @@ def inspect_ar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) -
 
         raw_name_b = hdr[0:16].rstrip(b" ")
         name = raw_name_b.decode("utf-8", errors="replace")
-        actual_off = data_off
-        actual_size = size
-
-        # BSD extended name `#1/<len>`
-        if name.startswith("#1/"):
-            try:
-                ext_len = int(name[3:], 10)
-            except ValueError:
-                ext_len = 0
-            if 0 < ext_len <= actual_size and ext_len <= 4096:
-                name = data[actual_off : actual_off + ext_len].rstrip(b"\x00").decode("utf-8", errors="replace")
-                actual_off += ext_len
-                actual_size -= ext_len
-        elif name == "//":
-            # GNU long filename table
-            gnu_strtab = data[actual_off : actual_off + min(actual_size, 65536)]
-            name = ""
-        elif name.startswith("/") and len(name) > 1 and name[1:].isdigit() and gnu_strtab:
-            str_off = int(name[1:], 10)
-            if str_off < len(gnu_strtab):
-                end_idx = gnu_strtab.find(b"/\n", str_off)
-                if end_idx == -1:
-                    end_idx = gnu_strtab.find(b"\n", str_off)
-                if end_idx == -1:
-                    end_idx = min(len(gnu_strtab), str_off + 256)
-                name = gnu_strtab[str_off:end_idx].decode("utf-8", errors="replace")
-        else:
-            name = name.rstrip("/")
+        name, actual_off, actual_size, gnu_strtab = _resolve_ar_member_name(
+            data, name, data_off, size, gnu_strtab, state, traversal_names
+        )
 
         header_count += 1
         if name and name not in ("/", "SYM64", "__.SYMDEF", "__.SYMDEF SORTED"):

@@ -1,0 +1,700 @@
+{
+  "rows_reprobed": 4616,
+  "strict_bfp_reprobed": 1685,
+  "old_py_bfp": 1430,
+  "new_py_bfp": 419,
+  "py_fp_reduction_pct": 70.7,
+  "old_rs_bfp": 1384,
+  "new_rs_bfp": 465,
+  "rs_fp_reduction_pct": 66.4,
+  "clean_sample_n": 1573,
+  "clean_sample_new_py_fp": 0,
+  "clean_sample_new_rs_fp": 0,
+  "est_py_fpr_pct": 0.0914,
+  "est_rs_fpr_pct": 0.1018,
+  "est_py_ppv_1e4": 8.97,
+  "est_rs_ppv_1e4": 8.12,
+  "rt_off_reprobed": 179,
+  "old_rt_py_tp": 133,
+  "new_rt_py_tp": 133,
+  "rt_py_retention_pct": 100.0,
+  "old_rt_rs_tp": 165,
+  "new_rt_rs_tp": 164,
+  "rt_rs_retention_pct": 99.39,
+  "slice_kappa_old": 0.5605,
+  "slice_kappa_new": 0.6464,
+  "slice_parity_matrix_new": {
+    "both": 524,
+    "py_only": 191,
+    "rs_only": 251,
+    "neither": 3650
+  },
+  "slow250_n": 1057,
+  "old_py_slow_gt250": 1050,
+  "new_py_slow_gt250": 859,
+  "old_py_slow_p50_p95_p99_max": [
+    413.665,
+    1547.761,
+    2372.421,
+    3138.199
+  ],
+  "new_py_slow_p50_p95_p99_max": [
+    455.327,
+    1713.394,
+    2442.29,
+    3370.372
+  ],
+  "old_rs_slow_gt250": 112,
+  "new_rs_slow_gt250": 124,
+  "new_rs_slow_p50_p95_p99_max": [
+    42.857,
+    339.651,
+    992.54,
+    1209.333
+  ],
+  "deep_benign_n": 474,
+  "deep_benign_unowned_mean_risk": 6.19,
+  "deep_benign_unowned_mvm": 31,
+  "deep_off_n": 43,
+  "deep_off_unowned_mean_risk": 36.32,
+  "top_py_residual_sigs": [
+    [
+      "ACG_STAGED_REMOTE_EXEC",
+      107
+    ],
+    [
+      "elf.rwx_segment_wx_violation",
+      59
+    ],
+    [
+      "ACG_PERSIST_CLASSIC",
+      56
+    ],
+    [
+      "ACG_OBFUSCATED_EXEC",
+      51
+    ],
+    [
+      "ACG_COVERT_DNS_EXFIL",
+      33
+    ],
+    [
+      "carve.embedded_elf",
+      31
+    ],
+    [
+      "ACG_PERSIST_SCHEDULED_LINK",
+      17
+    ],
+    [
+      "ACG_NETWORK_SHELL",
+      14
+    ],
+    [
+      "obf.shell_var_concat",
+      14
+    ],
+    [
+      "ACG_CRED_REMOTE_EXEC",
+      13
+    ],
+    [
+      "elf.rwx_packed_morphology",
+      12
+    ],
+    [
+      "ACG_FILELESS_MEMFD_EXEC",
+      11
+    ]
+  ],
+  "top_rs_residual_sigs": [
+    [
+      "ACG_STAGED_REMOTE_EXEC",
+      121
+    ],
+    [
+      "elf.rwx_segment_wx_violation",
+      55
+    ],
+    [
+      "ACG_OBFUSCATED_EXEC",
+      51
+    ],
+    [
+      "ACG_COVERT_DNS_EXFIL",
+      36
+    ],
+    [
+      "ACG_PERSIST_CLASSIC",
+      23
+    ],
+    [
+      "ACG_NETWORK_SHELL",
+      19
+    ],
+    [
+      "ACG_PERSIST_LOADER_HIJACK",
+      16
+    ],
+    [
+      "carve.embedded_elf",
+      15
+    ],
+    [
+      "ACG_PERSIST_TRANSIENT_LOTL",
+      15
+    ],
+    [
+      "ACG_FILELESS_MEMFD_EXEC",
+      14
+    ],
+    [
+      "elf.rwx_packed_morphology",
+      12
+    ],
+    [
+      "ACG_CRED_REMOTE_EXEC",
+      11
+    ]
+  ],
+  "py_residual_sample": [
+    {
+      "rel_path": "/usr/share/doc/bash/NEWS.gz",
+      "pkg": "bash",
+      "sigs": [
+        "ACG_NETWORK_SHELL",
+        "obf.shell_var_concat"
+      ]
+    },
+    {
+      "rel_path": "/usr/bin/ckbcomp",
+      "pkg": "console-setup",
+      "sigs": [
+        "ACG_OBFUSCATED_EXEC"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/bug/cron/script",
+      "pkg": "cron",
+      "sigs": [
+        "ACG_PERSIST_CLASSIC"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/tmpfiles.d/cron-daemon-common.conf",
+      "pkg": "cron-daemon-common",
+      "sigs": [
+        "ACG_PERSIST_CLASSIC"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/doc/dahdi-firmware-nonfree/README.gz",
+      "pkg": "dahdi-firmware-nonfree",
+      "sigs": [
+        "ACG_STAGED_REMOTE_EXEC"
+      ]
+    },
+    {
+      "rel_path": "/usr/sbin/debootstrap",
+      "pkg": "debootstrap-udeb",
+      "sigs": [
+        "ACG_STAGED_REMOTE_EXEC"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/debootstrap/functions",
+      "pkg": "debootstrap-udeb",
+      "sigs": [
+        "ACG_STAGED_REMOTE_EXEC",
+        "obf.shell_var_concat"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/finish-install.d/07speakup",
+      "pkg": "finish-install",
+      "sigs": [
+        "ACG_PERSIST_CLASSIC"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/firmware/ath11k/QCA2066/hw2.1/board-2.bin",
+      "pkg": "firmware-atheros",
+      "sigs": [
+        "carve.embedded_elf"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/firmware/ath11k/QCA6390/hw2.0/board-2.bin",
+      "pkg": "firmware-atheros",
+      "sigs": [
+        "carve.embedded_elf"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/firmware/ath11k/QCA6698AQ/hw2.1/board-2.bin",
+      "pkg": "firmware-atheros",
+      "sigs": [
+        "carve.embedded_elf"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/firmware/ath11k/WCN6750/hw1.0/board-2.bin",
+      "pkg": "firmware-atheros",
+      "sigs": [
+        "carve.embedded_elf"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/firmware/ath11k/WCN6855/hw2.0/board-2.bin",
+      "pkg": "firmware-atheros",
+      "sigs": [
+        "carve.embedded_elf"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/firmware/ath12k/WCN7850/hw2.0/board-2.bin",
+      "pkg": "firmware-atheros",
+      "sigs": [
+        "carve.embedded_elf"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/firmware/ath12k/WCN7850/hw2.0/m3.bin",
+      "pkg": "firmware-atheros",
+      "sigs": [
+        "elf.rwx_segment_wx_violation"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/firmware/qca/msbtfw11.mbn",
+      "pkg": "firmware-atheros",
+      "sigs": [
+        "elf.rwx_segment_wx_violation"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/firmware/liquidio/lio_210nv_nic.bin",
+      "pkg": "firmware-cavium",
+      "sigs": [
+        "carve.embedded_elf",
+        "elf.exec_stack_rwx"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/firmware/liquidio/lio_210sv_nic.bin",
+      "pkg": "firmware-cavium",
+      "sigs": [
+        "carve.embedded_elf",
+        "elf.exec_stack_rwx"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/firmware/liquidio/lio_23xx_nic.bin",
+      "pkg": "firmware-cavium",
+      "sigs": [
+        "carve.embedded_elf",
+        "elf.exec_stack_rwx"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/firmware/liquidio/lio_410nv_nic.bin",
+      "pkg": "firmware-cavium",
+      "sigs": [
+        "carve.embedded_elf",
+        "elf.exec_stack_rwx"
+      ]
+    }
+  ],
+  "rs_residual_sample": [
+    {
+      "rel_path": "/usr/share/doc/bash/CHANGES.gz",
+      "pkg": "bash",
+      "sig": "ACG_NETWORK_SHELL"
+    },
+    {
+      "rel_path": "/usr/share/doc/bash/NEWS.gz",
+      "pkg": "bash",
+      "sig": "ACG_NETWORK_SHELL"
+    },
+    {
+      "rel_path": "/usr/bin/ckbcomp",
+      "pkg": "console-setup",
+      "sig": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/bug/cron/script",
+      "pkg": "cron",
+      "sig": "ACG_PERSIST_CLASSIC"
+    },
+    {
+      "rel_path": "/usr/lib/tmpfiles.d/cron-daemon-common.conf",
+      "pkg": "cron-daemon-common",
+      "sig": "ACG_PERSIST_CLASSIC"
+    },
+    {
+      "rel_path": "/usr/share/doc/dahdi-firmware-nonfree/README.gz",
+      "pkg": "dahdi-firmware-nonfree",
+      "sig": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/sbin/debootstrap",
+      "pkg": "debootstrap-udeb",
+      "sig": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/debootstrap/functions",
+      "pkg": "debootstrap-udeb",
+      "sig": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/doc/e2fsprogs/NEWS.gz",
+      "pkg": "e2fsprogs",
+      "sig": "ACG_PERSIST_LOADER_HIJACK"
+    },
+    {
+      "rel_path": "/usr/lib/finish-install.d/07speakup",
+      "pkg": "finish-install",
+      "sig": "ACG_PERSIST_CLASSIC"
+    },
+    {
+      "rel_path": "/usr/lib/firmware/ath11k/QCA2066/hw2.1/board-2.bin",
+      "pkg": "firmware-atheros",
+      "sig": "carve.embedded_elf"
+    },
+    {
+      "rel_path": "/usr/lib/firmware/ath11k/QCA6390/hw2.0/board-2.bin",
+      "pkg": "firmware-atheros",
+      "sig": "carve.embedded_elf"
+    },
+    {
+      "rel_path": "/usr/lib/firmware/ath11k/QCA6698AQ/hw2.1/board-2.bin",
+      "pkg": "firmware-atheros",
+      "sig": "carve.embedded_elf"
+    },
+    {
+      "rel_path": "/usr/lib/firmware/ath11k/WCN6750/hw1.0/board-2.bin",
+      "pkg": "firmware-atheros",
+      "sig": "carve.embedded_elf"
+    },
+    {
+      "rel_path": "/usr/lib/firmware/ath11k/WCN6855/hw2.0/board-2.bin",
+      "pkg": "firmware-atheros",
+      "sig": "carve.embedded_elf"
+    },
+    {
+      "rel_path": "/usr/lib/firmware/ath12k/WCN7850/hw2.0/board-2.bin",
+      "pkg": "firmware-atheros",
+      "sig": "carve.embedded_elf"
+    },
+    {
+      "rel_path": "/usr/lib/firmware/ath12k/WCN7850/hw2.0/m3.bin",
+      "pkg": "firmware-atheros",
+      "sig": "elf.rwx_segment_wx_violation"
+    },
+    {
+      "rel_path": "/usr/lib/firmware/qca/msbtfw11.mbn",
+      "pkg": "firmware-atheros",
+      "sig": "elf.rwx_segment_wx_violation"
+    },
+    {
+      "rel_path": "/usr/lib/firmware/liquidio/lio_210nv_nic.bin",
+      "pkg": "firmware-cavium",
+      "sig": "elf.exec_stack_rwx"
+    },
+    {
+      "rel_path": "/usr/lib/firmware/liquidio/lio_210sv_nic.bin",
+      "pkg": "firmware-cavium",
+      "sig": "elf.exec_stack_rwx"
+    }
+  ],
+  "py_parity_dis_sample": [
+    {
+      "rel_path": "/usr/share/doc/bash/CHANGES.gz",
+      "pkg": "bash",
+      "stratum": "benign_dev_docs",
+      "py": [],
+      "rs": "ACG_NETWORK_SHELL"
+    },
+    {
+      "rel_path": "/usr/share/doc/e2fsprogs/NEWS.gz",
+      "pkg": "e2fsprogs",
+      "stratum": "benign_dev_docs",
+      "py": [],
+      "rs": "ACG_PERSIST_LOADER_HIJACK"
+    },
+    {
+      "rel_path": "/usr/lib/firmware/nvidia/ga102/gsp/gsp-535.113.01.bin",
+      "pkg": "firmware-nvidia-graphics",
+      "stratum": "benign_os_base",
+      "py": [
+        "carve.embedded_elf"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/lib/firmware/nvidia/tu102/gsp/gsp-535.113.01.bin",
+      "pkg": "firmware-nvidia-graphics",
+      "stratum": "benign_os_base",
+      "py": [
+        "carve.embedded_elf",
+        "elf.rwx_segment_wx_violation"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/lib/systemd/system/grub-common.service",
+      "pkg": "grub-common",
+      "stratum": "benign_os_base",
+      "py": [
+        "ACG_PERSIST_SCHEDULED_LINK"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/share/doc/libc6/NEWS.gz",
+      "pkg": "libc6",
+      "stratum": "benign_dev_docs",
+      "py": [],
+      "rs": "ACG_LD_PRELOAD_ROOTKIT"
+    },
+    {
+      "rel_path": "/usr/share/doc/libp11-kit0/changelog.gz",
+      "pkg": "libp11-kit0",
+      "stratum": "benign_dev_docs",
+      "py": [],
+      "rs": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/lib/x86_64-linux-gnu/perl/5.40.1/Data/Dumper.pm",
+      "pkg": "libperl5.40",
+      "stratum": "benign_os_base",
+      "py": [
+        "ACG_OBFUSCATED_EXEC"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/lib/x86_64-linux-gnu/perl/5.40.1/Encode/MIME/Header.pm",
+      "pkg": "libperl5.40",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "obf.xor_single_byte_recovered"
+    },
+    {
+      "rel_path": "/usr/lib/python3.13/zipimport.py",
+      "pkg": "libpython3.13-minimal",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/lib/python3.13/http/server.py",
+      "pkg": "libpython3.13-stdlib",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/doc/libsgutils2-1.48/changelog.gz",
+      "pkg": "libsgutils2-1.48",
+      "stratum": "benign_dev_docs",
+      "py": [
+        "ACG_OBFUSCATED_EXEC",
+        "obf.reversed_string"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/lib/modules/6.12.117+deb13-amd64/kernel/net/dccp/dccp.ko.xz",
+      "pkg": "linux-image-6.12.117+deb13-amd64",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/lib/modules/6.12.117+deb13-amd64/kernel/net/dccp/dccp_ipv4.ko.xz",
+      "pkg": "linux-image-6.12.117+deb13-amd64",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/lib/modules/6.12.117+deb13-amd64/kernel/net/dccp/dccp_ipv6.ko.xz",
+      "pkg": "linux-image-6.12.117+deb13-amd64",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/lib/systemd/system/mdmonitor-oneshot.service",
+      "pkg": "mdadm",
+      "stratum": "benign_os_base",
+      "py": [
+        "ACG_PERSIST_SCHEDULED_LINK"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/lib/openssh/ssh-keysign",
+      "pkg": "openssh-client",
+      "stratum": "benign_security_admin",
+      "py": [
+        "elf.xor_rodata_iocs"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/bin/ssh-add",
+      "pkg": "openssh-client",
+      "stratum": "benign_security_admin",
+      "py": [
+        "elf.xor_rodata_iocs"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/bin/ssh",
+      "pkg": "openssh-client-udeb",
+      "stratum": "benign_os_base",
+      "py": [
+        "elf.xor_rodata_iocs"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/bin/ssh-keygen",
+      "pkg": "openssh-server-udeb",
+      "stratum": "benign_os_base",
+      "py": [
+        "elf.xor_rodata_iocs"
+      ],
+      "rs": ""
+    }
+  ],
+  "slow_residual_sample": [
+    {
+      "rel_path": "/usr/share/neo4j/lib/neo4j-browser-5.0.0.jar",
+      "pkg": "neo4j",
+      "sz": 7785246,
+      "py_ms": 3370.372,
+      "rs_ms": 532.109
+    },
+    {
+      "rel_path": "/usr/lib/thunderbird/distribution/extensions/langpack-en-US@thunderbird.mozilla.org.xpi",
+      "pkg": "thunderbird-locale-en",
+      "sz": 691620,
+      "py_ms": 3090.194,
+      "rs_ms": 503.243
+    },
+    {
+      "rel_path": "/usr/lib/firefox/browser/omni.ja",
+      "pkg": "firefox",
+      "sz": 55850751,
+      "py_ms": 2908.5,
+      "rs_ms": 77.075
+    },
+    {
+      "rel_path": "/usr/lib/firefox/omni.ja",
+      "pkg": "firefox",
+      "sz": 49783034,
+      "py_ms": 2872.715,
+      "rs_ms": 151.935
+    },
+    {
+      "rel_path": "/usr/lib/firefox/omni.ja",
+      "pkg": "firefox",
+      "sz": 50016886,
+      "py_ms": 2756.199,
+      "rs_ms": 132.653
+    },
+    {
+      "rel_path": "/usr/share/libreoffice/share/config/images_elementary_svg.zip",
+      "pkg": "libreoffice-style-elementary",
+      "sz": 5617362,
+      "py_ms": 2709.831,
+      "rs_ms": 297.858
+    },
+    {
+      "rel_path": "/usr/share/burpsuite/jre/lib/src.zip",
+      "pkg": "burpsuite",
+      "sz": 13395632,
+      "py_ms": 2610.721,
+      "rs_ms": 163.503
+    },
+    {
+      "rel_path": "/usr/share/ghidra/Ghidra/Debug/Debugger-rmi-trace/pypkg/dist/setuptools-80.9.0-py3-none-any.whl",
+      "pkg": "ghidra",
+      "sz": 1201420,
+      "py_ms": 2609.116,
+      "rs_ms": 250.482
+    },
+    {
+      "rel_path": "/usr/share/python-wheels/setuptools-78.1.1-py3-none-any.whl",
+      "pkg": "python3-setuptools-whl",
+      "sz": 1257652,
+      "py_ms": 2560.664,
+      "rs_ms": 260.826
+    },
+    {
+      "rel_path": "/usr/lib/firefox/browser/omni.ja",
+      "pkg": "firefox",
+      "sz": 56778931,
+      "py_ms": 2532.943,
+      "rs_ms": 57.001
+    },
+    {
+      "rel_path": "/usr/share/ghidra/Ghidra/Debug/Debugger-rmi-trace/pypkg/dist/psutil-5.9.8.tar.gz",
+      "pkg": "ghidra",
+      "sz": 503230,
+      "py_ms": 2503.507,
+      "rs_ms": 584.003
+    },
+    {
+      "rel_path": "/usr/lib/firefox/distribution/extensions/langpack-de@firefox.mozilla.org.xpi",
+      "pkg": "firefox-locale-de",
+      "sz": 546593,
+      "py_ms": 2442.29,
+      "rs_ms": 174.504
+    },
+    {
+      "rel_path": "/usr/lib/firefox/distribution/extensions/langpack-en-GB@firefox.mozilla.org.xpi",
+      "pkg": "firefox-locale-en",
+      "sz": 491894,
+      "py_ms": 2361.513,
+      "rs_ms": 297.471
+    },
+    {
+      "rel_path": "/usr/lib/firefox/distribution/extensions/langpack-es-ES@firefox.mozilla.org.xpi",
+      "pkg": "firefox-locale-es",
+      "sz": 536455,
+      "py_ms": 2315.455,
+      "rs_ms": 174.449
+    },
+    {
+      "rel_path": "/usr/lib/firefox/distribution/extensions/langpack-es-AR@firefox.mozilla.org.xpi",
+      "pkg": "firefox-locale-es",
+      "sz": 533760,
+      "py_ms": 2312.996,
+      "rs_ms": 158.518
+    }
+  ],
+  "rt_drop_sample": [
+    {
+      "rel_path": "/usr/share/beef-xss/vendor/bundle/ruby/3.3.0/cache/execjs-2.10.0.gem",
+      "pkg": "beef-xss",
+      "old_py": "ACG_STAGED_REMOTE_EXEC",
+      "old_rs": "ACG_STAGED_REMOTE_EXEC",
+      "new_py": true,
+      "new_rs": false
+    }
+  ],
+  "split": "trainval",
+  "distros": [
+    "debian-13.8-netinst",
+    "linuxmint-27-cinnamon",
+    "pop-os-26.04",
+    "ubuntu-26.04.1-desktop",
+    "parrot-security-7.5"
+  ],
+  "wall_elapsed_s": 1470.64
+}

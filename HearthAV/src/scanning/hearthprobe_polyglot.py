@@ -757,6 +757,156 @@ def _check_outer_masquerades_and_polyglots(
     return zip_handled, carved_offsets
 
 
+def _is_pe_uefi_host(data: bytes) -> bool:
+    """True only for valid PE/COFF UEFI images (Subsystem 10=APP, 11=BOOT, 12=RUNTIME)."""
+    if len(data) < 0x40 or data[:2] != b"MZ":
+        return False
+    pe_off = int.from_bytes(data[0x3C:0x40], "little")
+    if pe_off < 0x40 or pe_off + 24 + 70 > len(data):
+        return False
+    if data[pe_off : pe_off + 4] != b"PE\x00\x00":
+        return False
+    opt_off = pe_off + 24
+    opt_magic = int.from_bytes(data[opt_off : opt_off + 2], "little")
+    if opt_magic not in (0x010B, 0x020B):
+        return False
+    subsystem = int.from_bytes(data[opt_off + 68 : opt_off + 70], "little")
+    return subsystem in (10, 11, 12)
+
+
+_LINUX_HOST_EM = frozenset({3, 8, 20, 21, 22, 40, 62, 183, 243, 258})
+
+
+def _is_elf_et_rel_or_non_host_at(data: bytes, idx: int) -> bool:
+    """True when an ELF header at `idx` is ET_REL (1) or a non-Linux DSP/MCU e_machine."""
+    if idx + 20 > len(data):
+        return False
+    ei_data = data[idx + 5]
+    if ei_data not in (1, 2):
+        return False
+    endian = "little" if ei_data == 1 else "big"
+    e_type = int.from_bytes(data[idx + 16 : idx + 18], endian)
+    e_machine = int.from_bytes(data[idx + 18 : idx + 20], endian)
+    return e_type == 1 or e_machine not in _LINUX_HOST_EM
+
+
+def _pe_logical_end(data: bytes) -> int | None:
+    """Compute logical EOF of a PE/COFF file from section headers."""
+    if len(data) < 0x40 or data[:2] != b"MZ":
+        return None
+    pe_off = int.from_bytes(data[0x3C:0x40], "little")
+    if pe_off + 24 > len(data) or data[pe_off : pe_off + 4] != b"PE\x00\x00":
+        return None
+    num_sec = int.from_bytes(data[pe_off + 6 : pe_off + 8], "little")
+    opt_sz = int.from_bytes(data[pe_off + 20 : pe_off + 22], "little")
+    sec_off = pe_off + 24 + opt_sz
+    max_end = sec_off + num_sec * 40
+    if max_end > len(data) or num_sec > 96:
+        return None
+    for i in range(num_sec):
+        so = sec_off + i * 40
+        raw_sz = int.from_bytes(data[so + 16 : so + 20], "little")
+        raw_ptr = int.from_bytes(data[so + 20 : so + 24], "little")
+        if raw_sz > 0 and raw_ptr + raw_sz <= len(data):
+            max_end = max(max_end, raw_ptr + raw_sz)
+    return max_end
+
+
+def _is_verified_firmware_embedded_elf(data: bytes, idx: int) -> bool:
+    """True only for non-exec ARM blobs inside QCA-ATH* board-data or MIPS32 BE bare-metal inside CNIC bootoct."""
+    if idx + 52 > len(data):
+        return False
+    ei_class = data[idx + 4]
+    ei_data = data[idx + 5]
+    ei_osabi = data[idx + 7]
+    if ei_class not in (1, 2) or ei_data not in (1, 2):
+        return False
+    endian = "little" if ei_data == 1 else "big"
+    e_machine = int.from_bytes(data[idx + 18 : idx + 20], endian)
+    wide = ei_class == 2
+    e_phoff = int.from_bytes(data[idx + (32 if wide else 28) : idx + (40 if wide else 32)], endian)
+    e_phent = int.from_bytes(data[idx + (54 if wide else 42) : idx + (56 if wide else 44)], endian)
+    e_phnum = int.from_bytes(data[idx + (56 if wide else 44) : idx + (58 if wide else 46)], endian)
+    ph_min = 56 if wide else 32
+    if e_phnum == 0 or e_phent < ph_min or e_phnum > 64:
+        return False
+    has_exec = False
+    has_interp = False
+    for i in range(e_phnum):
+        poff = idx + e_phoff + i * e_phent
+        if poff + ph_min > len(data):
+            return False
+        if wide:
+            p_type, p_flags = struct.unpack_from(("<" if ei_data == 1 else ">") + "II", data, poff)
+        else:
+            p_type = struct.unpack_from(("<" if ei_data == 1 else ">") + "I", data, poff)[0]
+            p_flags = struct.unpack_from(("<" if ei_data == 1 else ">") + "I", data, poff + 24)[0]
+        if p_type == 3:
+            has_interp = True
+        if p_type == 1 and (p_flags & 1):
+            has_exec = True
+    # (a) Qualcomm ath11k/ath12k board-data container: QCA-ATH* header + non-exec ARM ELF (osabi=97)
+    if data.startswith(b"QCA-ATH") and ei_osabi == 97 and e_machine == 40 and not has_exec and not has_interp:
+        return True
+    # (b) Cavium LiquidIO Octeon NIC firmware: CNIC + bootoct header + BE MIPS32 bare-metal ELF, zero cribs in full slice
+    if data.startswith(b"CNIC") and b"bootoct" in data[:64] and ei_class == 1 and ei_data == 2 and e_machine == 8 and not has_interp:
+        sample = data[idx : min(len(data), idx + MAX_MEMBER_BYTES)]
+        if not any(c in sample for c in (b"/bin/sh", b"memfd_create", b"execveat", b"LD_PRELOAD", b"/dev/tcp/")):
+            return True
+    return False
+
+
+def _compute_root_elf_carve_start(data: bytes, scan_len: int) -> int | None:
+    """Return overlay carve start for root ELFs, or None when truncated/no overlay exists."""
+    wide_r = data[4] == 2
+    end_r = "little" if data[5] == 1 else "big"
+    if len(data) >= (64 if wide_r else 52):
+        r_shoff = int.from_bytes(data[40:48] if wide_r else data[32:36], end_r)
+        r_shnum = int.from_bytes(data[60:62] if wide_r else data[48:50], end_r)
+        if r_shnum > 0 and r_shoff >= len(data):
+            return None
+    elf_end = _find_elf_logical_end(data)
+    if elf_end is None or elf_end >= scan_len:
+        return None
+    trailer_end = _verified_elf_trailer_end(data, elf_end)
+    if trailer_end is not None:
+        return None if trailer_end >= scan_len else trailer_end
+    return elf_end
+
+
+def _carve_embedded_elfs(
+    data: bytes,
+    vprefix: str,
+    state: _ScanState,
+    already_carved: set[int],
+    carve_start: int,
+    scan_len: int,
+) -> None:
+    """Carve non-zero embedded ELF images, skipping ET_REL, non-host ISAs, firmware, and UEFI PE bodies."""
+    is_uefi_host = _is_pe_uefi_host(data)
+    uefi_pe_end = _pe_logical_end(data) if is_uefi_host else None
+    pos = max(4, carve_start)
+    while pos < scan_len and state.carved_objects < MAX_CARVED_OBJECTS:
+        idx = data.find(b"\x7fELF", pos, scan_len)
+        if idx == -1:
+            break
+        pos = idx + 4
+        if idx in already_carved or not _is_valid_elf_at(data, idx):
+            continue
+        skip_uefi = is_uefi_host and uefi_pe_end is not None and idx < uefi_pe_end
+        if _is_elf_et_rel_or_non_host_at(data, idx) or skip_uefi or _is_verified_firmware_embedded_elf(data, idx):
+            already_carved.add(idx)
+            continue
+        already_carved.add(idx)
+        state.carved_objects += 1
+        state.add_signal(
+            "carve.embedded_elf",
+            6.5,
+            f"Embedded ELF binary carved at non-zero offset {idx}",
+        )
+        state.add_view(f"{vprefix}!carved_elf@{idx}", data[idx : idx + state.max_member_bytes])
+
+
 def _carve_non_zero_magics(
     data: bytes,
     vprefix: str,
@@ -772,38 +922,16 @@ def _carve_non_zero_magics(
         return
 
     # For root ELF executables, restrict multi-offset carving to trailing overlays beyond elf_end
-    # (avoids false hits on glibc .rodata ELFMAG templates while catching ELF+ZIP/TAR/GZ/script polyglots)
+    # (avoids false hits on glibc .rodata ELFMAG templates or truncated multi-MB ELFs while catching overlays)
     carve_start = 1
     if is_root_elf:
-        elf_end = _find_elf_logical_end(data)
-        if elf_end is None or elf_end >= scan_len:
+        resolved = _compute_root_elf_carve_start(data, scan_len)
+        if resolved is None:
             return
-        trailer_end = _verified_elf_trailer_end(data, elf_end)
-        if trailer_end is not None:
-            if trailer_end >= scan_len:
-                return
-            carve_start = trailer_end
-        else:
-            carve_start = elf_end
+        carve_start = resolved
 
-    # 1. Embedded ELF at non-zero offsets
-    pos = max(4, carve_start)
-    while pos < scan_len and state.carved_objects < MAX_CARVED_OBJECTS:
-        idx = data.find(b"\x7fELF", pos, scan_len)
-        if idx == -1:
-            break
-        pos = idx + 4
-        if idx in already_carved:
-            continue
-        if _is_valid_elf_at(data, idx):
-            already_carved.add(idx)
-            state.carved_objects += 1
-            state.add_signal(
-                "carve.embedded_elf",
-                6.5,
-                f"Embedded ELF binary carved at non-zero offset {idx}",
-            )
-            state.add_view(f"{vprefix}!carved_elf@{idx}", data[idx : idx + state.max_member_bytes])
+    # 1. Embedded ELF at non-zero offsets (skip ET_REL, non-host ISAs, verified firmware containers, and inside UEFI PE body)
+    _carve_embedded_elfs(data, vprefix, state, already_carved, carve_start, scan_len)
 
     # 2. Embedded WebAssembly (\x00asm\x01\x00\x00\x00)
     pos = carve_start

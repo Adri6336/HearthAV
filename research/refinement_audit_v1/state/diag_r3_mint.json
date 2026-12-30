@@ -1,0 +1,525 @@
+[
+  {
+    "rel_path": "/usr/lib/syslinux/modules/efi32/lua.c32",
+    "sz": 6788,
+    "py_det": false,
+    "py_ms": 1.9197,
+    "py_sigs": [],
+    "rs_det": false,
+    "rs_sig": "",
+    "rs_ms": 0.669,
+    "elf": {
+      "cls": 1,
+      "osabi": 0,
+      "type": 3,
+      "mach": 3,
+      "phnum": 3,
+      "shnum": 14,
+      "ph": [
+        {
+          "t": 1,
+          "f": "0x7",
+          "va": "0x0",
+          "off": 0,
+          "fsz": 6128
+        },
+        {
+          "t": 2,
+          "f": "0x6",
+          "va": "0x1698",
+          "off": 5784,
+          "fsz": 160
+        },
+        {
+          "t": 1685382481,
+          "f": "0x6",
+          "va": "0x0",
+          "off": 0,
+          "fsz": 0
+        }
+      ],
+      "markers": [
+        "__ctors_start",
+        "__dtors_start",
+        "main"
+      ]
+    }
+  },
+  {
+    "rel_path": "/usr/lib/syslinux/modules/efi32/mboot.c32",
+    "sz": 11120,
+    "py_det": false,
+    "py_ms": 4.3375,
+    "py_sigs": [],
+    "rs_det": false,
+    "rs_sig": "",
+    "rs_ms": 0.234,
+    "elf": {
+      "cls": 1,
+      "osabi": 0,
+      "type": 3,
+      "mach": 3,
+      "phnum": 3,
+      "shnum": 15,
+      "ph": [
+        {
+          "t": 1,
+          "f": "0x7",
+          "va": "0x0",
+          "off": 0,
+          "fsz": 10416
+        },
+        {
+          "t": 2,
+          "f": "0x6",
+          "va": "0x2750",
+          "off": 10064,
+          "fsz": 152
+        },
+        {
+          "t": 1685382481,
+          "f": "0x6",
+          "va": "0x0",
+          "off": 0,
+          "fsz": 0
+        }
+      ],
+      "markers": [
+        "__ctors_start",
+        "__dtors_start",
+        "__syslinux",
+        "main"
+      ]
+    }
+  },
+  {
+    "rel_path": "/usr/lib/syslinux/modules/efi32/reboot.c32",
+    "sz": 1292,
+    "py_det": false,
+    "py_ms": 0.8325,
+    "py_sigs": [],
+    "rs_det": false,
+    "rs_sig": "",
+    "rs_ms": 0.085,
+    "elf": {
+      "cls": 1,
+      "osabi": 0,
+      "type": 3,
+      "mach": 3,
+      "phnum": 3,
+      "shnum": 11,
+      "ph": [
+        {
+          "t": 1,
+          "f": "0x7",
+          "va": "0x0",
+          "off": 0,
+          "fsz": 772
+        },
+        {
+          "t": 2,
+          "f": "0x6",
+          "va": "0x270",
+          "off": 624,
+          "fsz": 128
+        },
+        {
+          "t": 1685382481,
+          "f": "0x6",
+          "va": "0x0",
+          "off": 0,
+          "fsz": 0
+        }
+      ],
+      "markers": [
+        "__ctors_start",
+        "__dtors_start",
+        "main"
+      ]
+    }
+  },
+  {
+    "rel_path": "/usr/lib/syslinux/modules/efi32/rosh.c32",
+    "sz": 14112,
+    "py_det": false,
+    "py_ms": 5.5772,
+    "py_sigs": [],
+    "rs_det": false,
+    "rs_sig": "",
+    "rs_ms": 0.286,
+    "elf": {
+      "cls": 1,
+      "osabi": 0,
+      "type": 3,
+      "mach": 3,
+      "phnum": 3,
+      "shnum": 13,
+      "ph": [
+        {
+          "t": 1,
+          "f": "0x7",
+          "va": "0x0",
+          "off": 0,
+          "fsz": 13500
+        },
+        {
+          "t": 2,
+          "f": "0x6",
+          "va": "0x32c0",
+          "off": 12992,
+          "fsz": 160
+        },
+        {
+          "t": 1685382481,
+          "f": "0x6",
+          "va": "0x0",
+          "off": 0,
+          "fsz": 0
+        }
+      ],
+      "markers": [
+        "__ctors_start",
+        "__dtors_start",
+        "__syslinux",
+        "main"
+      ]
+    }
+  },
+  {
+    "rel_path": "/usr/share/perl/5.40.1/CPAN.pm",
+    "sz": 147971,
+    "py_det": true,
+    "py_ms": 212.0262,
+    "py_sigs": [
+      [
+        "ACG_NETWORK_SHELL",
+        "stage2",
+        "Network/reverse shell or exotic pipe-command primitive (perl): ['perl_socket_shell']"
+      ],
+      [
+        "ACG_STAGED_REMOTE_EXEC",
+        "stage2",
+        "Remote fetch and dynamic execution indicators in the same file: fetch=['curl', 'perl_http', 'perl_lwp_ua'], exec=['eval(', 'system(']"
+      ]
+    ],
+    "rs_det": true,
+    "rs_sig": "ACG_NETWORK_SHELL",
+    "rs_ms": 47.567
+  },
+  {
+    "rel_path": "/usr/share/perl/5.40.1/App/Cpan.pm",
+    "sz": 40635,
+    "py_det": true,
+    "py_ms": 85.5515,
+    "py_sigs": [
+      [
+        "ACG_STAGED_REMOTE_EXEC",
+        "stage2",
+        "Remote fetch and dynamic execution indicators in the same file: fetch=['perl_lwp'], exec=['eval(', 'eval_stmt', 'system(']"
+      ]
+    ],
+    "rs_det": true,
+    "rs_sig": "ACG_STAGED_REMOTE_EXEC",
+    "rs_ms": 3.91
+  },
+  {
+    "rel_path": "/usr/share/perl/5.40.1/CPAN/Distribution.pm",
+    "sz": 183256,
+    "py_det": true,
+    "py_ms": 296.5482,
+    "py_sigs": [
+      [
+        "ACG_STAGED_REMOTE_EXEC",
+        "stage2",
+        "Remote fetch and dynamic execution indicators in the same file: fetch=['perl_lwp_ua'], exec=['system(']"
+      ]
+    ],
+    "rs_det": true,
+    "rs_sig": "ACG_STAGED_REMOTE_EXEC",
+    "rs_ms": 18.715
+  },
+  {
+    "rel_path": "/usr/share/perl/5.40.1/CPAN/FTP.pm",
+    "sz": 49847,
+    "py_det": true,
+    "py_ms": 99.1931,
+    "py_sigs": [
+      [
+        "ACG_CRED_REMOTE_EXEC",
+        "stage2",
+        "Credential access combined with remote code execution: cred=['.netrc'], fetch=['curl', 'perl_http']"
+      ],
+      [
+        "ACG_STAGED_REMOTE_EXEC",
+        "stage2",
+        "Remote fetch and dynamic execution indicators in the same file: fetch=['curl', 'perl_http', 'perl_lwp_ua'], exec=['system(']"
+      ]
+    ],
+    "rs_det": true,
+    "rs_sig": "ACG_CRED_REMOTE_EXEC",
+    "rs_ms": 6.276
+  },
+  {
+    "rel_path": "/usr/share/perl/5.40.1/CPAN/FirstTime.pm",
+    "sz": 75644,
+    "py_det": true,
+    "py_ms": 107.1826,
+    "py_sigs": [
+      [
+        "ACG_PERSIST_CLASSIC",
+        "stage2",
+        "Write-gated OS persistence modification: ['profile_write', 'shell_rc_multiline_write']"
+      ],
+      [
+        "ACG_STAGED_REMOTE_EXEC",
+        "stage2",
+        "Remote fetch and dynamic execution indicators in the same file: fetch=['curl', 'perl_lwp_ua'], exec=['system(']"
+      ]
+    ],
+    "rs_det": true,
+    "rs_sig": "ACG_STAGED_REMOTE_EXEC",
+    "rs_ms": 23.361
+  },
+  {
+    "rel_path": "/usr/share/perl/5.40.1/JSON/PP.pm",
+    "sz": 100523,
+    "py_det": true,
+    "py_ms": 197.9722,
+    "py_sigs": [
+      [
+        "ACG_OBFUSCATED_EXEC",
+        "stage2",
+        "Decoding and dynamic execution indicators in the same file: decode=['pack_C*'], exec=['eval_stmt']"
+      ]
+    ],
+    "rs_det": false,
+    "rs_sig": "",
+    "rs_ms": 18.945
+  },
+  {
+    "rel_path": "/usr/share/perl/5.40.1/perl5db.pl",
+    "sz": 317649,
+    "py_det": false,
+    "py_ms": 378.5846,
+    "py_sigs": [],
+    "rs_det": true,
+    "rs_sig": "ACG_NETWORK_SHELL",
+    "rs_ms": 19.867
+  },
+  {
+    "rel_path": "/usr/share/bash-completion/completions/systemd-run",
+    "sz": 5886,
+    "py_det": false,
+    "py_ms": 7.9367,
+    "py_sigs": [],
+    "rs_det": true,
+    "rs_sig": "ACG_PERSIST_TRANSIENT_LOTL",
+    "rs_ms": 1.36
+  },
+  {
+    "rel_path": "/usr/share/doc/systemd/ENVIRONMENT.md.gz",
+    "sz": 14442,
+    "py_det": false,
+    "py_ms": 141.6243,
+    "py_sigs": [],
+    "rs_det": true,
+    "rs_sig": "ACG_PERSIST_TRANSIENT_LOTL",
+    "rs_ms": 17.279
+  },
+  {
+    "rel_path": "/usr/share/doc/systemd/NEWS.gz",
+    "sz": 375711,
+    "py_det": false,
+    "py_ms": 1168.4995,
+    "py_sigs": [],
+    "rs_det": true,
+    "rs_sig": "ACG_FILELESS_MEMFD_EXEC",
+    "rs_ms": 356.134
+  },
+  {
+    "rel_path": "/usr/share/man/man1/run0.1.gz",
+    "sz": 4465,
+    "py_det": false,
+    "py_ms": 33.5348,
+    "py_sigs": [],
+    "rs_det": false,
+    "rs_sig": "",
+    "rs_ms": 1.362
+  },
+  {
+    "rel_path": "/usr/share/man/man5/capsule@.service.5.gz",
+    "sz": 1842,
+    "py_det": false,
+    "py_ms": 12.6357,
+    "py_sigs": [],
+    "rs_det": true,
+    "rs_sig": "ACG_PERSIST_TRANSIENT_LOTL",
+    "rs_ms": 1.142
+  },
+  {
+    "rel_path": "/usr/share/doc/sudo/TROUBLESHOOTING.md.gz",
+    "sz": 6464,
+    "py_det": false,
+    "py_ms": 44.4694,
+    "py_sigs": [],
+    "rs_det": true,
+    "rs_sig": "ACG_PERSIST_CLASSIC",
+    "rs_ms": 9.333
+  },
+  {
+    "rel_path": "/usr/lib/firefox/browser/omni.ja",
+    "sz": 55850751,
+    "py_det": false,
+    "py_ms": 2936.0054,
+    "py_sigs": [],
+    "rs_det": false,
+    "rs_sig": "",
+    "rs_ms": 79.31,
+    "profile": {
+      "s0_ms": 51.4,
+      "total_views": 64,
+      "n_skip": 4,
+      "n_scanned": 60,
+      "s1_ms": 907.6,
+      "s2_ms": 810.5,
+      "s4b_ms": 222.7,
+      "bin_ms": 0.0,
+      "top_slow_members": [
+        [
+          "ntent/browser/urlbar/UrlbarInputBase.mjs",
+          228508,
+          167.4,
+          218.4,
+          28.6
+        ],
+        [
+          "me/browser/content/browser/browser.xhtml",
+          351661,
+          76.4,
+          95.8,
+          16.5
+        ],
+        [
+          "er/content/browser/urlbar/UrlbarView.mjs",
+          170240,
+          80.5,
+          79.2,
+          24.5
+        ],
+        [
+          "8173!zip:defaults/preferences/firefox.js",
+          104140,
+          47.0,
+          75.8,
+          21.2
+        ],
+        [
+          "ent/browser/tabbrowser/drag-and-drop.mjs",
+          106978,
+          54.0,
+          38.3,
+          18.7
+        ],
+        [
+          "/content/browser/urlbar/UrlbarShared.mjs",
+          68576,
+          32.1,
+          31.0,
+          16.3
+        ],
+        [
+          "rofiles/SelectableProfileService.sys.mjs",
+          72354,
+          30.3,
+          32.1,
+          12.1
+        ],
+        [
+          "/classic/browser/controlcenter/panel.css",
+          41399,
+          29.5,
+          29.4,
+          0.0
+        ]
+      ]
+    }
+  },
+  {
+    "rel_path": "/usr/lib/firefox/distribution/extensions/langpack-de@firefox.mozilla.org.xpi",
+    "sz": 546593,
+    "py_det": false,
+    "py_ms": 2451.7749,
+    "py_sigs": [],
+    "rs_det": false,
+    "rs_sig": "",
+    "rs_ms": 169.084,
+    "profile": {
+      "s0_ms": 27.7,
+      "total_views": 332,
+      "n_skip": 150,
+      "n_scanned": 182,
+      "s1_ms": 1442.6,
+      "s2_ms": 737.5,
+      "s4b_ms": 250.9,
+      "bin_ms": 0.0,
+      "top_slow_members": [
+        [
+          "wser/localization/de/browser/browser.ftl",
+          56750,
+          53.6,
+          72.0,
+          14.6
+        ],
+        [
+          "n/de/browser/preferences/preferences.ftl",
+          80201,
+          46.1,
+          57.3,
+          21.6
+        ],
+        [
+          "e/de/locale/de/global/dom/dom.properties",
+          44694,
+          32.7,
+          66.0,
+          17.9
+        ],
+        [
+          "ocalization/de/browser/newtab/newtab.ftl",
+          55399,
+          26.1,
+          19.5,
+          14.3
+        ],
+        [
+          "mozilla.org.xpi!zip:META-INF/manifest.mf",
+          63343,
+          15.2,
+          22.2,
+          11.4
+        ],
+        [
+          "ser/localization/de/preview/aiWindow.ftl",
+          30868,
+          19.0,
+          17.8,
+          5.1
+        ],
+        [
+          "ization/de/browser/newtab/onboarding.ftl",
+          33488,
+          18.8,
+          13.4,
+          8.6
+        ],
+        [
+          "e/de/devtools/client/debugger.properties",
+          20220,
+          20.7,
+          16.3,
+          2.5
+        ]
+      ]
+    }
+  }
+]

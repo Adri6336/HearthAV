@@ -2107,8 +2107,20 @@ pub(super) fn recover_xor_rodata_all(rodata: &[u8]) -> Option<RodataXorRecovery>
             let Some(&k0) = key.first() else {
                 continue;
             };
-            if key.iter().all(|&b| b == 0) || key.iter().all(|&b| b == k0) {
+            if key.iter().all(|&b| b == 0)
+                || key.iter().all(|&b| b == k0)
+                || key.iter().all(|&b| b == 0 || b == 0x20)
+            {
                 continue;
+            }
+            if p >= 5 {
+                let src_print = cand
+                    .iter()
+                    .filter(|&&b| b == 0 || matches!(b, 9 | 10 | 13) || (32..=126).contains(&b))
+                    .count();
+                if src_print * 100 >= cand.len() * 85 {
+                    continue;
+                }
             }
             let ctx_end = pos.saturating_add(clen + 24).min(n);
             let mut ctx_ok = 0usize;

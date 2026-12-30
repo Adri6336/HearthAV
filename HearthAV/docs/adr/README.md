@@ -11,6 +11,7 @@ This directory stores concise, immutable Architecture Decision Records (ADRs) do
 | [0002](0002-polyglot-three-regime-parity-and-tcb-freeze.md) | Polyglot Three-Regime Parity, TCB Freeze & Legacy BPF Sunset | Accepted | `O3` / `O4` | 2026-12-27 |
 | [0003](0003-decentralized-manifests-and-abi-contracts.md) | Decentralized Subsystem Manifests, Static Shipping Closure & ABI Contracts | Accepted | `A2` / `A3` | 2026-12-27 |
 | [0004](0004-hearthaudit-v1-epistemic-auditing.md) | HearthAudit v1 Epistemic Auditing, SAV-Audit Ledger & Zero-TCB Runner | Accepted | `D1–D12` / `H1–H12` | 2026-12-28 |
+| [0005](0005-static-fp-parity-latency-and-deep-calibration.md) | Static False-Positive Reduction, Py↔Rs Parity, Latency Bounds & Deep/Runtime Calibration | Accepted | CIRS T3 / Regime-3 | 2026-12-29 |
 
 ## Mandatory ADR Triggers (Pillar `O2`)
 

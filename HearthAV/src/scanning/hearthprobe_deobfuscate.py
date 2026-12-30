@@ -1069,6 +1069,60 @@ def _run_xor_cryptanalysis_pass(
                 state.add_view(f"norm:{vtag}", sub_norm, count_budget=True)
 
 
+def _enqueue_shell_words_view(
+    state: _DeobfState,
+    vtag: str,
+    src_text: str,
+    is_shell_path: bool,
+    depth: int,
+    worklist: deque[tuple[int, str, bytes]],
+    *,
+    track_depth: bool = False,
+) -> None:
+    """Fold POSIX shell words into a derived Stage 1 view when non-empty."""
+    shell_words = _fold_posix_shell_words(src_text, is_shell_path)
+    if not shell_words:
+        return
+    sw_bytes = shell_words.encode("utf-8", errors="ignore")
+    if state.add_view(vtag, sw_bytes, count_budget=True):
+        state.stats["layers_decoded"] = int(state.stats["layers_decoded"]) + 1
+        if track_depth:
+            state.stats["max_depth_reached"] = max(int(state.stats["max_depth_reached"]), depth)
+        worklist.append((depth, vtag, sw_bytes))
+
+
+def _enqueue_reversed_and_shifted(
+    state: _DeobfState,
+    text: str,
+    depth: int,
+    worklist: deque[tuple[int, str, bytes]],
+) -> None:
+    """Extract reversed and ROT/Caesar-shifted string payloads into the decode worklist."""
+    next_d = depth + 1
+    for rev_b in _extract_reversed_strings(text):
+        if state.add_view(f"reversed:L{next_d}", rev_b, count_budget=True):
+            state.stats["reversed_hits"] = int(state.stats["reversed_hits"]) + 1
+            state.stats["layers_decoded"] = int(state.stats["layers_decoded"]) + 1
+            state.stats["max_depth_reached"] = max(int(state.stats["max_depth_reached"]), next_d)
+            state.add_signal(
+                "obf.reversed_string",
+                3.5,
+                f"Recovered reversed command/payload string at layer {next_d}",
+            )
+            worklist.append((next_d, f"reversed:L{next_d}", rev_b))
+    for shift_tag, shifted_b in _extract_shifted_strings(text):
+        vtag = f"{shift_tag}:L{next_d}"
+        if state.add_view(vtag, shifted_b, count_budget=True):
+            state.stats["layers_decoded"] = int(state.stats["layers_decoded"]) + 1
+            state.stats["max_depth_reached"] = max(int(state.stats["max_depth_reached"]), next_d)
+            state.add_signal(
+                "obf.caesar_or_rot13",
+                3.5,
+                f"Recovered {shift_tag}-decoded payload ({len(shifted_b)}B) at layer {next_d}",
+            )
+            worklist.append((next_d, vtag, shifted_b))
+
+
 def deobfuscate_views(path: Path, data: bytes) -> dict:
     """Run Stage 1 gapless windowing, normalization, recursive multi-codec decoding, and XOR recovery.
 
@@ -1105,14 +1159,22 @@ def deobfuscate_views(path: Path, data: bytes) -> dict:
     if len(data) > LARGE_FILE_THRESHOLD:
         state.stats["windowed"] = True
         if len(data) <= MAX_VERBATIM_RAW_BYTES:
-            state.add_view("raw", data)
-        win_views, anchor_hits, win_truncated = _build_gapless_windows(data)
-        state.stats["anchors_hit"] = anchor_hits
-        if win_truncated:
-            state.add_limit("stage1:truncated")
-        for tag, chunk in win_views:
-            if state.add_view(tag, chunk):
-                seed_slices.append((tag, chunk))
+            if state.add_view("raw", data):
+                seed_slices.append(("raw", data))
+            win_views, anchor_hits, win_truncated = _build_gapless_windows(data)
+            state.stats["anchors_hit"] = anchor_hits
+            if win_truncated:
+                state.add_limit("stage1:truncated")
+            for tag, chunk in win_views:
+                state.add_view(tag, chunk)
+        else:
+            win_views, anchor_hits, win_truncated = _build_gapless_windows(data)
+            state.stats["anchors_hit"] = anchor_hits
+            if win_truncated:
+                state.add_limit("stage1:truncated")
+            for tag, chunk in win_views:
+                if state.add_view(tag, chunk):
+                    seed_slices.append((tag, chunk))
     else:
         if state.add_view("raw", data):
             seed_slices.append(("raw", data))
@@ -1140,16 +1202,13 @@ def deobfuscate_views(path: Path, data: bytes) -> dict:
             state.add_signal(c, sev, det)
         if norm_bytes:
             norm_bounded = norm_bytes[:MAX_NORM_INPUT_BYTES]
-            if state.add_view(f"norm:{tag}", norm_bounded, count_budget=False):
+            if norm_bounded != chunk and state.add_view(f"norm:{tag}", norm_bounded, count_budget=False):
                 worklist.append((0, f"norm:{tag}", norm_bounded))
         if _suffix not in _NON_SHELL_BIN_EXTS:
             shell_word_src = (norm_bytes or chunk)[:MAX_NORM_INPUT_BYTES].decode("utf-8", errors="ignore")
-            shell_words = _fold_posix_shell_words(shell_word_src, _is_shell_path)
-            if shell_words:
-                sw_bytes = shell_words.encode("utf-8", errors="ignore")
-                if state.add_view(f"norm_shell_words:{tag}", sw_bytes, count_budget=True):
-                    state.stats["layers_decoded"] = int(state.stats["layers_decoded"]) + 1
-                    worklist.append((1, f"norm_shell_words:{tag}", sw_bytes))
+            _enqueue_shell_words_view(
+                state, f"norm_shell_words:{tag}", shell_word_src, _is_shell_path, 1, worklist
+            )
         for ftag, fbytes in extra_folded:
             if state.add_view(ftag, fbytes, count_budget=True):
                 state.stats["layers_decoded"] = int(state.stats["layers_decoded"]) + 1
@@ -1185,37 +1244,17 @@ def deobfuscate_views(path: Path, data: bytes) -> dict:
             and not _src_tag.startswith("norm_shell_words:")
             and _suffix not in _NON_SHELL_BIN_EXTS
         ):
-            child_shell_words = _fold_posix_shell_words(text, True)
-            if child_shell_words:
-                sw_bytes = child_shell_words.encode("utf-8", errors="ignore")
-                if state.add_view(f"norm_shell_words:L{depth + 1}", sw_bytes, count_budget=True):
-                    state.stats["layers_decoded"] = int(state.stats["layers_decoded"]) + 1
-                    state.stats["max_depth_reached"] = max(int(state.stats["max_depth_reached"]), depth + 1)
-                    worklist.append((depth + 1, f"norm_shell_words:L{depth + 1}", sw_bytes))
+            _enqueue_shell_words_view(
+                state,
+                f"norm_shell_words:L{depth + 1}",
+                text,
+                True,
+                depth + 1,
+                worklist,
+                track_depth=True,
+            )
 
-        for rev_b in _extract_reversed_strings(text):
-            if state.add_view(f"reversed:L{depth + 1}", rev_b, count_budget=True):
-                state.stats["reversed_hits"] = int(state.stats["reversed_hits"]) + 1
-                state.stats["layers_decoded"] = int(state.stats["layers_decoded"]) + 1
-                state.stats["max_depth_reached"] = max(int(state.stats["max_depth_reached"]), depth + 1)
-                state.add_signal(
-                    "obf.reversed_string",
-                    3.5,
-                    f"Recovered reversed command/payload string at layer {depth + 1}",
-                )
-                worklist.append((depth + 1, f"reversed:L{depth + 1}", rev_b))
-
-        for shift_tag, shifted_b in _extract_shifted_strings(text):
-            vtag = f"{shift_tag}:L{depth + 1}"
-            if state.add_view(vtag, shifted_b, count_budget=True):
-                state.stats["layers_decoded"] = int(state.stats["layers_decoded"]) + 1
-                state.stats["max_depth_reached"] = max(int(state.stats["max_depth_reached"]), depth + 1)
-                state.add_signal(
-                    "obf.caesar_or_rot13",
-                    3.5,
-                    f"Recovered {shift_tag}-decoded payload ({len(shifted_b)}B) at layer {depth + 1}",
-                )
-                worklist.append((depth + 1, vtag, shifted_b))
+        _enqueue_reversed_and_shifted(state, text, depth, worklist)
 
         _decode_layer_candidates(
             state, depth, text, worklist, xor_blobs, allow_pem_strip=_allow_pem_strip
