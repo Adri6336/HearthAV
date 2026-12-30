@@ -129,3 +129,18 @@ passed at `5f2ccb61`. The latter marks one disposable fixture safe, checks
 the suppressed observation, undoes the decision and rescans. No system
 database or service was changed. The original full-suite result above
 includes the freshness failure.
+
+## Scanner walk and shield relay control
+
+The earlier readiness timeout had a separate cause on both `68b4324a`
+and the integrated scanner. The monitor fixture replaced `getpwuid`
+with a name-only object. The scanner's normal directory walk also reads
+the home field by index, which raised a `TypeError` in the worker before
+it could signal readiness.
+
+The [live review test](../../../HearthAV/tests/monitoring/test_fast_detection.py)
+now uses a complete `pwd.struct_passwd` for the disposable home and
+reports worker exceptions on startup failure. All five isolated repeats
+and the full 17-test module passed. The original readiness and latency
+limits, ledger integrity and notification assertions still apply. Neither
+the monitor nor the scanner's directory exclusions changed.
