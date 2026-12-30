@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Audit the joint C0 evidence in a normal Git checkout without a VM, Lean or network."""
+"""Regrade the joint C0 and C1 evidence in a full Git checkout without a VM, Lean or network."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import study_tracker
+import verify_c1
 
 HP = Path(__file__).resolve().parents[1]
 ROOT = HP.parents[1]
@@ -166,7 +167,7 @@ def registration(program):
               "acceptance_criteria", "mechanism")
     for old, new in zip(original["hypotheses"], registry["hypotheses"], strict=True):
         require(all(old[name] == new[name] for name in fields), "post-registration change")
-        status = "ACCEPTED" if old["id"] in {"H1", "H5a"} else old["status"]
+        status = "ACCEPTED" if old["id"] in {"H1", "H5a", *verify_c1.LEVEL} else old["status"]
         require(new["status"] == status, f"unsupported conclusion for {old['id']}")
 
 
@@ -190,6 +191,9 @@ def baselines():
 
 
 def main():
+    # Bind the additional decisions to independently graded, pinned inputs
+    # before accepting any change in status from the original registration.
+    verify_c1.verify()
     frozen()
     guest(proof_cases())
     diagnostics()

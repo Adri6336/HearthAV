@@ -1,40 +1,43 @@
 {
   "program": "HearthProof v1",
   "status": "COMPLETE",
-  "current_phase": "C0 and H1",
+  "current_phase": "C0 and C1 · H1 and H2",
   "git": {
-    "branch": "codex/hearthproof-unified-c0-h1",
+    "branch": "codex/hearthproof-h2-unified-h8-h9",
     "baseline": "68b4324a9787d6a86e5c2236fe0a1b555c6af09a",
     "evidence_commit": "46dc22f28b10ecb5cec3bf050ba98f7c508a2347",
-    "registration": "8828eae44166da408782ca37aa6d7eadfffdc286"
+    "registration": "8828eae44166da408782ca37aa6d7eadfffdc286",
+    "c1_base": "46fcaa8e293a316e6cc27fdb9e04b4a8e4c2beb2",
+    "c1_evidence_commit": "12a4d50ff7542e45f32a17c2aaac0453970adca7",
+    "scanner_integration": "955ad162f5eac03f29737307c6077e6f0919646e"
   },
   "vm_lab": {
     "smoke": "PASS",
     "kernel": "6.8.0-163-generic",
     "landlock_abi": 4,
     "counting_rule": "Retained scored boots only. Setup, diagnostics, retries and the shared smoke test are separate.",
-    "retained_boots": 6
+    "retained_boots": 12
   },
   "kpis": [
     {
-      "label": "P-A rejections",
-      "baseline": "Unmeasured",
+      "label": "P-A rejected",
+      "baseline": "32 / 32",
       "current": "32 / 32"
     },
     {
-      "label": "Valid controls",
+      "label": "H2 targets",
       "baseline": "Unmeasured",
-      "current": "10 / 10"
+      "current": "6 / 6"
     },
     {
-      "label": "Privileged lines",
-      "baseline": "147,461",
-      "current": "147,461"
+      "label": "P-B detected",
+      "baseline": "22 seeded",
+      "current": "22 / 22"
     },
     {
-      "label": "Warm S0 p99",
-      "baseline": "168.91 ms",
-      "current": "165.19 ms"
+      "label": "Longest run",
+      "baseline": "120 s limit",
+      "current": "43.16 s"
     }
   ],
   "agents": [
@@ -55,12 +58,37 @@
       "branch": "codex/hp-c0-replication",
       "revision": "e83d0882a574431ae060f2cb768e6e30f68b74c1",
       "status": "COMPLETE"
+    },
+    {
+      "role": "H2 solver and offline regression",
+      "revision": "1da150490e749052ce8902c21126bc50d9d93619",
+      "branch": "codex/hearthproof-h2",
+      "status": "COMPLETE"
+    },
+    {
+      "role": "Independent H2 review",
+      "revision": "bbbb6fecb13edfb19f36ce34ee816a01940978c1",
+      "branch": "codex/c1-review",
+      "status": "COMPLETE"
+    },
+    {
+      "role": "Composition proofs and kernel replay",
+      "revision": "9ccf7d8081da767b8060ffa2e6cd0734dde6b386",
+      "branch": "codex/hearthproof-h2-unified-h8-h9",
+      "status": "COMPLETE"
+    },
+    {
+      "role": "Supplementary review",
+      "revision": "e3386ba0b676c8670ceadfc4614afc40318bf1ee",
+      "branch": "codex/c1-review",
+      "status": "COMPLETE"
     }
   ],
-  "scope": "The recorded work covers C0 and the H1 part of C1. H2 and later studies remain open. No code has graduated to the endpoint.",
+  "scope": "C0, H1 and the bounded H2 study are complete. H2 covers six policy contracts on immutable inputs. The supplementary proofs and kernel checks have narrower scopes than deployment. H3 and later work remain open apart from the C0 H5a replication.",
   "sha256": {
-    "hypotheses.json": "d6e8739f83c31d6af3b0baf7b359d1c813987510088769e981a8d1616990a6d0",
-    "benchmarks.json": "1b5869d204f788c0c46f14d43465a24bceca0cb825b03aeb9cdc4d69fedf15d0",
-    "events.jsonl": "2bf7d6492444522400dbc913d7195793d9c39bcf637a670e152f9cbf000a99ed"
-  }
+    "hypotheses.json": "2fb17d2b4fe1c035cbc448f3f98b1fac233e3c8156ef1193bf433a48244995cd",
+    "benchmarks.json": "d4f29feff49e60397c693d28cd16f27979263aab86cda287cdf222488c1aa86d",
+    "events.jsonl": "093b40d39e5e6ea24c5b56ac2ed83c9640eb57bc2adc28419b4bc8f7396bac59"
+  },
+  "generation": 1
 }

@@ -1,40 +1,43 @@
 {
   "program": "Unified Threat Detection v1",
   "status": "COMPLETE",
-  "current_phase": "C0",
+  "current_phase": "C0 and C1 · H8 and H9",
   "git": {
-    "branch": "codex/hearthproof-unified-c0-h1",
+    "branch": "codex/hearthproof-h2-unified-h8-h9",
     "baseline": "68b4324a9787d6a86e5c2236fe0a1b555c6af09a",
     "evidence_commit": "46dc22f28b10ecb5cec3bf050ba98f7c508a2347",
-    "registration": "8828eae44166da408782ca37aa6d7eadfffdc286"
+    "registration": "8828eae44166da408782ca37aa6d7eadfffdc286",
+    "c1_base": "46fcaa8e293a316e6cc27fdb9e04b4a8e4c2beb2",
+    "c1_evidence_commit": "12a4d50ff7542e45f32a17c2aaac0453970adca7",
+    "scanner_integration": "955ad162f5eac03f29737307c6077e6f0919646e"
   },
   "vm_lab": {
     "smoke": "PASS",
     "kernel": "6.8.0-163-generic",
     "landlock_abi": 4,
     "counting_rule": "Retained scored boots only. Setup, diagnostics, retries and the shared smoke test are separate.",
-    "retained_boots": 2
+    "retained_boots": 6
   },
   "kpis": [
     {
-      "label": "Lab decisions",
-      "baseline": "12 cases",
-      "current": "8 / 12"
-    },
-    {
-      "label": "Transfer decisions",
+      "label": "C0 transferred",
       "baseline": "12 cases",
       "current": "0 / 12"
     },
     {
-      "label": "Matched prefixes",
-      "baseline": "305 compared",
-      "current": "305 / 305"
+      "label": "H8 graphs",
+      "baseline": "1,024",
+      "current": "1,024"
     },
     {
-      "label": "Frames parsed",
-      "baseline": "30 captured",
-      "current": "0 / 30"
+      "label": "H9 runs",
+      "baseline": "2,163",
+      "current": "2,163"
+    },
+    {
+      "label": "Public matches",
+      "baseline": "10,371",
+      "current": "10,371"
     }
   ],
   "agents": [
@@ -61,12 +64,37 @@
       "branch": "codex/hp-c0-replication",
       "revision": "e83d0882a574431ae060f2cb768e6e30f68b74c1",
       "status": "COMPLETE"
+    },
+    {
+      "role": "H8 and H9 adapters",
+      "revision": "b195f3c2d20f629dbadaa64e91c6e2d3b3136399",
+      "branch": "codex/unified-h8-h9",
+      "status": "COMPLETE"
+    },
+    {
+      "role": "Independent C1 review",
+      "revision": "5479db6daa42d8bfbc9aa4ead82f301f13e75a86",
+      "branch": "codex/c1-review",
+      "status": "COMPLETE"
+    },
+    {
+      "role": "Proof and scanner replay",
+      "revision": "0fced9dec1b7c9fb5f03a9a2c93bb1f4adbb5d6e",
+      "branch": "codex/hearthproof-h2-unified-h8-h9",
+      "status": "COMPLETE"
+    },
+    {
+      "role": "Supplementary review",
+      "revision": "bf12ca44b71a286e35b757370c5ddf768bf581cb",
+      "branch": "codex/c1-review",
+      "status": "COMPLETE"
     }
   ],
-  "scope": "Only the public observation baseline and the independent challenge commitments are complete. All seven hypotheses remain proposed. No unseen data were scored.",
+  "scope": "C1 covers the public H8 and H9 enumerations and 14 mathematical propositions. No sealed cases were opened. The C0 transfer gap remains. H10–H14, unseen generalization and production eligibility are open.",
   "sha256": {
-    "hypotheses.json": "b6ff1ba8d458e3ba24195fe845dc25d56d0db99c395c678fa7d38b4721f99018",
-    "benchmarks.json": "77cfc37eb1c07fb5e543cc225413e52d92edcaf36f17e84ecfe91c2585220006",
-    "events.jsonl": "6a569f8c9e2f3888db908bc2c7cb0c68d9074a717d5c0241a4d6073366285e19"
-  }
+    "hypotheses.json": "c1d81f48a7379f6b0272ebeef954df5e5fe5f33807d611d40840462cb187ec8e",
+    "benchmarks.json": "a496d9c93fede199674f6465e297889aafe432a21b03b990f0928404f6e38283",
+    "events.jsonl": "32ec8f4bf9dcefaeef2699a927530abbd05d365b3cbf1f48e7fb027305cd54be"
+  },
+  "generation": 1
 }

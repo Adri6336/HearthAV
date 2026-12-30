@@ -1,8 +1,8 @@
 {
   "program": "HearthProof v1",
-  "stage": "C0 and H1",
+  "stage": "C0 and C1 · H1 and H2",
   "baseline_revision": "68b4324a9787d6a86e5c2236fe0a1b555c6af09a",
-  "scope": "Registered C0 baseline and H1 verification",
+  "scope": "C0, H1 and the bounded H2 study are complete. H2 covers six policy contracts on immutable inputs. The supplementary proofs and kernel checks have narrower scopes than deployment. H3 and later work remain open apart from the C0 H5a replication.",
   "hypotheses": [
     {
       "id": "H1",
@@ -34,19 +34,31 @@
       "id": "H2",
       "cycle": "C1",
       "title": "Bit-precise host-vs-BPF equivalence of confinement/lsm/policy.h",
-      "owner_agent": "Unassigned",
-      "branch": "",
-      "status": "PROPOSED",
+      "owner_agent": "Bounded verification",
+      "branch": "codex/hearthproof-h2-unified-h8-h9",
+      "status": "ACCEPTED",
       "problem": "HearthAV/confinement/lsm/policy.h (425 LOC) compiles two distinct code paths (#ifdef __bpf__ branchless 8/4/2/1-byte chunks and volatile home_len reloads vs. #else byte loops tested on the host). Unit tests only exercise the #else path on sampled inputs, leaving unverified equivalence and boundary-case risk on the kernel path.",
       "hypothesis": "CBMC bit-precise bounded verification of policy.h will prove functional equivalence between the __bpf__ and host implementations of hearth_streq and home_prefix_match for all bounded inputs, and prove fail-closed safety invariants for unsafe_managed_image, is_quarantine_path, is_python_site_persist, and classify_access (or expose concrete counterexample traces).",
       "null_hypothesis": "CBMC cannot discharge the proofs within a 120 s CI budget, requires unsound abstractions that hide real boundary bugs, or fails to detect seeded off-by-one/NUL-termination/bitmask mutations.",
       "acceptance_criteria": "100% verification pass on all 6 target functions in policy.h within <= 120 s wall-clock on 4 cores; 100% mutation detection across >= 12 seeded C/BPF bugs (off-by-one len, missing NUL check, wrong mode mask, prefix confusion like /home/user2 vs /home/user/); 0 regressions on confinement/lsm host and KVM tests.",
       "mechanism": "Dual-compilation CBMC harness invoking both __bpf__ and host-mode bodies on symbolic byte arrays up to HOME_SIZE/PATH_MAX bounds, asserting bit-for-bit output equality, zero UB/OOB reads, and formal classification invariants.",
-      "commit_sha": "",
+      "commit_sha": "12a4d50ff7542e45f32a17c2aaac0453970adca7",
       "revert_cmd": "",
-      "vm_evidence": [],
-      "peer_review": "Pending",
-      "conclusion": ""
+      "vm_evidence": [
+        "h2/evidence/host/results.json",
+        "h2/evidence/regression/solver/results.json",
+        "h2/evidence/regression/regressions.json",
+        "h2/evidence/replays.json",
+        "h2/review/replay.json",
+        "h2/kernel/receipt.json",
+        "h2/bridge/extended.json",
+        "h2/review/SUPPLEMENT.md"
+      ],
+      "peer_review": "ACCEPT at bbbb6fec for the bounded solver and P-B controls. Supplemental review covers the composition statements and guest receipts. See h2/review/REPLAY.md and h2/review/SUPPLEMENT.md.",
+      "conclusion": "All six bounded C contracts passed. Five four-core runs completed in 31.19–43.16 s. All 22 P-B cases were detected, all 44 twin checks passed and four supplementary kernel guests met their expected outcomes. Eight Lean statements establish conditional composition. The correspondence between source fragments and model assumptions still requires review. No compiler or deployment guarantee.",
+      "verification_tier": "V1",
+      "challenge_ref": "h2/review/README.md",
+      "production_eligible": false
     },
     {
       "id": "H3",

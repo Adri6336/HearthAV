@@ -18,6 +18,47 @@
       "evidence": "evidence/summary.json",
       "failing_cases": [],
       "limits": "Static and diagnostic captures. No live transport, ground-truth feedback or actions."
+    },
+    {
+      "cycle_id": "C1_H8_H9",
+      "description": "Typed observations and capability correspondence",
+      "boots": 2,
+      "summary": "All 10,371 public replies matched the independent oracle. Six runs agreed. The 1,397 unknown results include 885 unsupported controls. A further 512 were invalid. All 7,200 measured batches stayed below 250 ms.",
+      "vm_kernel": "6.8.0-163-generic",
+      "categories": {
+        "public_requests": 10371,
+        "graphs": 1024,
+        "defects": 1024,
+        "timing_probes": 64,
+        "programs": 885,
+        "derivations": 2163,
+        "projections": 4326,
+        "unsupported": 885,
+        "unknown": 1397,
+        "invalid": 512,
+        "mathematical_propositions": 14,
+        "worst_batch_ms": 84.133312
+      },
+      "evidence": "c1/review/DECISION.md",
+      "failing_cases": [],
+      "limits": "Public finite tests only. The reviewer corrected an expected-order error in the extra probes. No candidate response changed. No Python-to-Lean proof."
+    },
+    {
+      "cycle_id": "C1_SCANNER_REPEAT",
+      "description": "Repeat on the RV-A-05 integration",
+      "boots": 2,
+      "summary": "Two new host processes and two guests in both modes matched the same responses, the same 885 static comparisons and the same timing workload. The maximum measured batch was 37.683 ms.",
+      "vm_kernel": "6.8.0-163-generic",
+      "categories": {
+        "public_requests": 10371,
+        "additional_cases": 0,
+        "static_rows": 885,
+        "stress_samples": 7200,
+        "worst_batch_ms": 37.682941
+      },
+      "evidence": "c1/postfix/README.md",
+      "failing_cases": [],
+      "limits": "Repeated public inputs give no additional independent evidence of field performance or speedup."
     }
   ]
 }

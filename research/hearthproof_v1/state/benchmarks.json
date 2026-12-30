@@ -47,6 +47,42 @@
       "evidence": "benchmarks/kvm.json",
       "failing_cases": [],
       "limits": "Only standalone replay ran in KVM. The sandboxed comparator ran on the host."
+    },
+    {
+      "cycle_id": "C1_H2",
+      "description": "Six bounded C contracts and P-B controls",
+      "boots": 2,
+      "summary": "Both raw CBMC archives regraded. Five matching solver receipts took 31.19–43.16 s. All 22 changes had attributable witnesses. Host and two guests passed the offline policy tests.",
+      "vm_kernel": "6.8.0-163-generic",
+      "categories": {
+        "targets": 6,
+        "jobs_per_run": 54,
+        "solver_runs": 5,
+        "retained_raw_runs": 2,
+        "properties_per_run": 31838,
+        "detected_cases": 22,
+        "attributed_arm_failures": 37,
+        "successful_twin_checks": 44,
+        "composition_propositions": 8
+      },
+      "evidence": "h2/README.md",
+      "failing_cases": [],
+      "limits": "The solver checks local C bodies and extracted fragments. Eight additional Lean results are conditional on the interface laws. V1 applies to the specified bounded obligations."
+    },
+    {
+      "cycle_id": "C1_H2_KERNEL",
+      "description": "Core policy installed only inside four fresh test guests",
+      "boots": 4,
+      "summary": "Two active boots reported the expected LSM decisions and denial counters. Two unavailable-hook boots refused unconfirmed protection. All four passed the sensor, job and watchdog controls.",
+      "vm_kernel": "6.8.0-163-generic",
+      "categories": {
+        "active": 2,
+        "unavailable": 2,
+        "guest_memory_mib": 512
+      },
+      "evidence": "h2/kernel/README.md",
+      "failing_cases": [],
+      "limits": "One Linux build, one C service configuration. Pilot staging failures are recorded separately. No installed host service changed."
     }
   ]
 }
