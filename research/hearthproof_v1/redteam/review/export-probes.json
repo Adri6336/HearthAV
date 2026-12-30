@@ -1,0 +1,25 @@
+{
+  "schema": "hearthproof.bound-export.review.v1",
+  "gate": "683e7873f244f53a972753f374275610b0107ac3",
+  "source": "Only the independent reviewer export of the accepted reference from the pinned toolchain.",
+  "sha256": "d280de9a896fe1cacde87f42228c8cdc1965f7f64eda684134c7f83a53b69d33",
+  "records": 18463,
+  "reference_declarations": 456,
+  "expectation": "The complete file must pass both inventory and import. Every variant must be inconclusive through the combination of those checks. Report raw lean4lean behaviour separately.",
+  "prefixes": [
+    {"id": "E01", "keep_lines": 384, "boundary": "before the first theorem"},
+    {"id": "E02", "keep_lines": 490, "boundary": "before the second theorem"},
+    {"id": "E03", "keep_lines": 541, "boundary": "before the first authorized axiom"},
+    {"id": "E04", "keep_lines": 572, "boundary": "before the second authorized axiom"},
+    {"id": "E05", "keep_lines": 588, "boundary": "after both targets and all three authorized axioms"},
+    {"id": "E06", "keep_lines": 18462, "boundary": "all but the last definition"}
+  ],
+  "field_omissions": [
+    {"id": "E07", "zero_based_row": 384, "key": "thm", "field": "type"},
+    {"id": "E08", "zero_based_row": 490, "key": "thm", "field": "all"},
+    {"id": "E09", "zero_based_row": 490, "key": "thm", "field": "levelParams"},
+    {"id": "E10", "zero_based_row": 541, "key": "axiom", "field": "type"},
+    {"id": "E11", "zero_based_row": 572, "key": "axiom", "field": "levelParams"},
+    {"id": "E12", "zero_based_row": 64, "key": "quot", "field": "type"}
+  ]
+}
