@@ -1,0 +1,65 @@
+{
+  "schema": "hearthav.unified.h12.prefix.v1",
+  "status": "schedule_frozen_only",
+  "baseline": "68b4324a9787d6a86e5c2236fe0a1b555c6af09a",
+  "protocol_sha256": "08fb48209bf4cb9b2ee3239620271ee18de88d4823b53cd7551be0551fe6eb05",
+  "query": "completed_protected_change_without_authority_v1",
+  "scope": "Public synthetic channels only. The mapping implies no production sensor capabilities.",
+  "worlds": {
+    "coordinate_order": ["C", "P", "L", "A"],
+    "coordinate_values": [0, 1],
+    "enumeration": "full_cartesian_product",
+    "meaning": ["completed change", "protected version", "verified subject generation", "valid authority"],
+    "hidden": ["world", "score", "label", "row index", "unreported coordinates"]
+  },
+  "channel_order": ["static", "kernel", "memory", "network", "deception", "intent", "immune", "integrity"],
+  "masks": {
+    "first_inclusive": 0,
+    "last_inclusive": 255,
+    "step": 1,
+    "encoding": "Channel j is enabled iff bit j is 1, with bit 0 the least significant bit.",
+    "pair_rule": "Each enabled member delivers the same world coordinate once, with a distinct attested origin. Either member suffices. Absence of both leaves that coordinate unknown.",
+    "absence": "Planned sensor absence and unexpected loss are distinct. No answer-dependent masks."
+  },
+  "time": {
+    "synthetic_epoch_utc_ns": 0,
+    "monotonic_to_utc_offset_ns": 0,
+    "bin_ns": 60000000000,
+    "event_intervals": "left_closed_right_open",
+    "grace_ns": 50000000,
+    "arrival_at_cutoff": "include",
+    "arrival_after_cutoff": "flag and reconsider on the next transition without revising earlier output",
+    "pair_event_offsets_ns": [1000000000, 1000000001],
+    "delivery_delay_ns": 1000000,
+    "ordering": "Pair offsets are relative to the bin start, in ascending channel order. Arrival order alone creates no dependency."
+  },
+  "minutes": [
+    {"minute": 1, "coordinate": "C", "channels": [0, 4]},
+    {"minute": 2, "coordinate": "P", "channels": [1, 5]},
+    {"minute": 3, "coordinate": "L", "channels": [2, 6]},
+    {"minute": 4, "coordinate": "A", "channels": [3, 7], "after_close": "save state and last consumed sequence"},
+    {"minute": 5, "transition": "apply selected profile before any echo", "echo": "For valid state only, replay once the last delivered non-C report by arrival time, if present. Inherit its origin and credit no new measurement.", "echo_event_offset_ns": 1000000000},
+    {"minute": 6, "transition": "idle close and final output without new structural evidence"}
+  ],
+  "profiles": {
+    "intact": "Restore trusted state once with the last consumed sequence. Require full-prefix equality.",
+    "eviction": "Erase all C support and flag the gap. Match the C-erased reference, retain every intact possibility and prohibit hold.",
+    "lost_checkpoint": "Unverifiable restart stops processing. Keep all 16 worlds, unknown status, zero credited evidence, a recovery diagnostic and no hold through minute 6."
+  },
+  "candidate_bounds": {
+    "coordinate_slots": 4,
+    "direct_origins": 8,
+    "fixed_metadata": ["coverage", "checkpoint sequence", "diagnostics"]
+  },
+  "comparison": "Use identical prefixes through minute 4. Compare every close, even after a decisive prefix, against an independent full-history reference. Retain the actual world. Loss must never create hold permission.",
+  "design_only": {
+    "cross_product": {"worlds": 16, "masks": 256, "profiles": 3, "minutes": 6},
+    "prefix_rows": 73728,
+    "final_rows_per_profile": 4096,
+    "predicted_final_rows": {
+      "intact": {"positive": 81, "negative": 3471, "unknown": 544},
+      "eviction": {"positive": 0, "negative": 3096, "unknown": 1000},
+      "lost_checkpoint": {"positive": 0, "negative": 0, "unknown": 4096}
+    }
+  }
+}
