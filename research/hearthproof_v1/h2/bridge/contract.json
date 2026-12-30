@@ -1,0 +1,18 @@
+{
+  "challenge_module": "H2.Challenge",
+  "solution_module": "H2.Solution",
+  "theorem_names": [
+    "HearthProof.H2.byteLoop",
+    "HearthProof.H2.blockLoop",
+    "HearthProof.H2.boundedComparison",
+    "HearthProof.H2.tagExact",
+    "HearthProof.H2.substitute",
+    "HearthProof.H2.prefixExtension",
+    "HearthProof.H2.readBounds"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ]
+}
