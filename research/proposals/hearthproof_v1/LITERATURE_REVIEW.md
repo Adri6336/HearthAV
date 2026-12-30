@@ -5,7 +5,8 @@
 - **Program:** Pre-Session Scientific Feasibility Proposal (`research/proposals/hearthproof_v1/`)
 - **Date:** December 29, 2026
 - **Baseline Revision:** `417518960b8bf2a3ec31dbdc8ebb2a855db59bb5` (post-`HearthAudit v1` / `HearthFleet v1` proposal)
-- **Scope:** 30 peer-reviewed and primary technical references spanning interactive theorem proving, independent kernel checking, Rust/C/eBPF verification, verified parsers, IEEE-754 numerical verification, and epistemic auditing limits.
+- **Scope:** 38 references spanning independent proof checking, Rust/C/eBPF verification, verified parsers, numerical analysis, sequential evidence and epistemic auditing.
+- **H5 revision, 30 December 2026 UTC** — [Report](SCIENTIFIC_REPORT_AND_PROPOSALS.md#h5-revision-and-proof-obligations) · [Replication protocol](STUDY_PROTOCOL.md#7-revised-h5-study) · [Register](hypotheses.json)
 
 ---
 
@@ -61,10 +62,16 @@ HearthAV's kernel enforcement layer (`HearthAV/confinement/lsm/policy.h`, `gate.
 17. **LangSec & Chameleon/Werewolf Differential Attacks (Jana & Shmatikov, IEEE S&P 2012; Sassaman et al., IEEE S&P Magazine 2013):** Parser differentials between an AV scanner and the OS/loader allow attackers to hide executable payloads inside valid-looking files. HearthAudit `AM-19` currently tests $N \ge 300$ differential pairs empirically.
 18. **EverParse (Ramananandro et al., USENIX Security 2019):** Generates verified zero-copy C parsers from declarative format specifications with machine-checked proofs of memory safety, parse/serialize invertibility, and **non-malleability** (canonical unique representation). Applied to HearthAV's binary header/wire parsers (`contracts/bpf_abi.json`, `contracts/native_ffi.json`, ELF/ZIP/PDF pre-filters), non-malleability mathematically eliminates entire classes of parser-differential evasion.
 19. **Rigorous Floating-Point Round-Off Verification — FPTaylor (Solovyev et al., ACM TOPLAS 2018) & Flocq (Boldo & Melquiond, IEEE ARITH 2011):** Proving a continuous-time ODE theorem over $\mathbb{R}$ (such as `HearthImmune ML v2` Theorem 2′ Bateman monotonicity or Theorem 3 zero-anchored Lyapunov stability) does *not* automatically imply the IEEE-754 `f64` implementation preserves strict monotonicity under cancellation or subnormal underflow. FPTaylor (symbolic Taylor expansions) and Flocq (formal IEEE-754 library) bridge the real-to-float gap with machine-checkable error bounds.
-20. **Monotone Networks & Anytime-Valid E-Processes (You et al., NeurIPS 2017; Ville, 1939; Vovk & Wang, Annals of Statistics 2021; Ramdas et al., Statistical Science 2023; Angelopoulos et al., ICLR 2024):** These form the mathematical core of `HearthImmune` (`M10f★`), `HearthMesh` (`OP-eFuse v2`), `HearthWall` (`e-TRW`), and `HearthAudit`. Lean 4 + Mathlib already contains extensive measure theory, probability, real analysis, and ODE foundations sufficient to formalize HearthAV's monotonicity, supermartingale, and e-merging proofs directly.
+20. **Monotonicity and statistical validity.** Monotone networks [36] motivate order-preservation tests for HearthImmune. Sequential evidence requires a different property. The expected value under every stated null law must satisfy the relevant bound. Increasing a ranking score with more observations alone gives no such guarantee [28, 35].
 21. **Tamper-Evident Merkle Logs (Crosby & Wallach, USENIX Security 2009; RFC 6962, Laurie et al., 2013):** `HearthAudit v1` (`audit_lab/ledger.py`) and `hearth-ledger` rely on domain-separated Merkle trees (`0x00` leaf / `0x01` internal) and odd-node handling to prevent second-preimage attacks (CVE-2012-2459). Structural Merkle binding and append-only consistency are compact, high-value deductive proof targets.
 
 ---
+
+### Implications for H5a–H5c
+
+- **H5a.** [Vovk and Wang](https://arxiv.org/abs/1912.06116) explain how to merge e-values with arbitrary dependence. Flooring at one can increase expectation, and products of dependent inputs can fail even without the floor. The [finite example](STUDY_PROTOCOL.md#h5a-exact-negative-controls) isolates these failures and also tests taking a maximum.
+- **H5b.** [Sequential merging](https://arxiv.org/abs/2007.06382) requires explicit information and timing assumptions. [Choe and Ramdas](https://arxiv.org/abs/2402.09698) explain the difficulty of moving a guarantee between filtrations. A cue or a sensor choice can depend on another plane's past. Require conditional bounds given that joint past before applying the [anytime-valid argument](https://arxiv.org/abs/2210.01948). A shared cause and statistical dependence are different questions. [H11](../unified_threat_detection_v1/SCIENTIFIC_REPORT_AND_PROPOSALS.md#h11-attribution-and-conservation-of-evidence) handles attribution.
+- **H5c.** A theorem about exact updates leaves rounding and recovery open. Compare both endpoints of a conservative interval to the exact reference [32]. Measure abstentions as well as decisions. Preserve the legacy OP-eFuse score separately for comparison.
 
 ## 7. Governance, Selective Verification & AI-Assisted Proof Engineering
 
@@ -80,7 +87,8 @@ HearthAV's kernel enforcement layer (`HearthAV/confinement/lsm/policy.h`, `gate.
 | Anti-Cheat Proof Separation | Lean 4 `lake comparator` + `lean4lean` | `HearthAV/proofs/` (Stratum 3, `+0` TCB LOC) | Prevents AI/human proof smuggling (`sorry`, custom axioms, weakened specs) |
 | Verification-Guided Policy (Cedar) | Lean 4 executable spec + differential fuzzing | `audit_policy/decisions.py`, `hearth-policy` | Proves Phase 3 fail-closed non-collapse & authorization invariants |
 | Bit-Precise C/BPF Verification | CBMC dual-mode equivalence harness | `confinement/lsm/policy.h`, `exec-gate/gate.c` | Proves `#ifdef __bpf__` $\equiv$ host-tested path & zero OOB/prefix bypasses |
-| Safe Rust Verification | Kani (CI) + Aeneas/Verus (deductive) | `hearth-policy`, `hearth-ledger`, `hearth-fusion/mesh/efuse.rs` | Proves panic-freedom, NaN-safety, and Regime-3 Rust/Python parity |
+| Safe Rust Verification | Kani + deductive verification | `hearth-policy`, `hearth-ledger`, fusion prototypes | Check panic and numeric safety within declared bounds. Verify code refinement separately. |
+| Sequential evidence | Exact enumeration, conditional proof, interval replay | H5a–H5c | Distinguish a counterexample to the ranking formula from a candidate bound and the accuracy of its implementations. |
 | Real-to-Float ODE Verification | Lean 4 + Mathlib + FPTaylor/interval bounds | `src/immune/hearth_immune_ml.py` (`M10f★`) | Upgrades Theorems 1, 2′, 3 from empirical (`0/900`) to machine-checked |
 | Non-Malleable Verified Parsers | EverParse / canonical parser specs | `contracts/*.json`, binary pre-filters (`AM-19`) | Closes parser-differential Chameleon/Werewolf classes beyond $N=300$ |
 | Epistemic Honesty Guard | `V0`–`V3` Stratum + Axiom A8 lock | `tools/audit_lab/{schema,ledger,runner}.py` | Reduces `u` on code/math without faking wild/hardware/human proof |
@@ -125,3 +133,5 @@ HearthAV's kernel enforcement layer (`HearthAV/confinement/lsm/policy.h`, `gate.
 34. Vishwanathan, H., Shachnai, M., Narayana, S., & Nagarakatte, S. (2023). *Verifying the Verifier: eBPF Range Analysis Verification (Agni).* CAV 2023, LNCS 13966, pp. 226–251.
 35. Vovk, V., & Wang, R. (2021). *E-values: Calibration, Combination and Applications.* Annals of Statistics, 49(3), 1736–1754.
 36. You, S., Ding, D., Canini, K., Pfeifer, J., & Gupta, M. (2017). *Deep Lattice Networks and Partial Monotonic Functions.* NeurIPS 2017, 30.
+37. Vovk, V., & Wang, R. (2020, revised 2024). [Merging sequential e-values via martingales](https://arxiv.org/abs/2007.06382).
+38. Choe, Y. J., & Ramdas, A. (2024, revised 2026). [Combining Evidence Across Filtrations](https://arxiv.org/abs/2402.09698).

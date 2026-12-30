@@ -6,7 +6,8 @@
 - **Date:** December 29, 2026
 - **Baseline Revision:** `417518960b8bf2a3ec31dbdc8ebb2a855db59bb5` (`Desktop 4.1.0~rc2~dev6.4.5`, `Unified Core 0.2.0`, Privileged-Kernel TCB frozen at `147,463` LOC)
 - **Scope:** Read-only architectural & target readiness audit across HearthAV's confinement, pure policy, mathematical ML/e-fusion, and auditing surfaces (`20,160` LOC audited across core verification candidates). **Zero production files under `HearthAV/` were modified.**
-- **Companion Dossiers:** [`LITERATURE_REVIEW.md`](LITERATURE_REVIEW.md) (36 references) · [`hypotheses.json`](hypotheses.json) (`H1`–`H7`) · [`STUDY_PROTOCOL.md`](STUDY_PROTOCOL.md) (step-by-step integration into the Scientific Toolkit)
+- **Companion dossiers** — [Literature review](LITERATURE_REVIEW.md) · [Hypotheses](hypotheses.json) · [Study protocol](STUDY_PROTOCOL.md)
+- **H5 revision, 30 December 2026 UTC** — The original H5 remains in the register as `REVISED`. H5a–H5c replace its acceptance criteria. Nine cards remain proposed. The [separate H8–H14 study](../unified_threat_detection_v1/SCIENTIFIC_REPORT_AND_PROPOSALS.md) defines what a sensor observation can support.
 
 ---
 
@@ -32,7 +33,7 @@ Most security projects cannot adopt formal methods without a multi-year rewrite 
 | Pure decision extraction | Phase 3 explicitly separates **Analysis**, **Policy**, **Presentation**, and **System Operations** | `HearthAV/docs/PHASE_3.md`, `src/audit_policy/decisions.py` (`311` LOC) |
 | Memory-safe, panic-free Rust core | `#![forbid(unsafe_code)]`, `#![deny(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]` | `HearthAV/core/crates/hearth-policy/src/lib.rs` (`532` LOC) |
 | Bounded C11 / eBPF policy surface | Fixed-bound loops (`HOME_SIZE`, `INTERPRETERS`, 256-byte leaf) & explicit `_Static_assert` ABI checks | `HearthAV/confinement/lsm/policy.h` (`425` LOC), `native/immune/hi_core.h` (`153` LOC) |
-| Explicit mathematical theorems | Named theorems (Theorems 1, 2′, 3 in `HearthImmune`; Vovk–Wang/Ville in `HearthMesh`; RFC 6962 in `HearthAudit`) | `src/immune/hearth_immune_ml.py` (`1,223` LOC), `core/crates/hearth-fusion/src/mesh/efuse.rs` |
+| Mathematical claims to audit | HearthImmune Theorems 1, 2′ and 3, the disputed OP-eFuse bound in H5a and HearthAudit ledger invariants | `src/immune/hearth_immune_ml.py` (`1,223` LOC), `core/crates/hearth-fusion/src/mesh/efuse.rs` |
 | Strict TCB freeze & stratum isolation | 12-unit 4-stratum DAG + Stratum 3 `build_release_qa` + `O_NOFOLLOW` shipping closure | ADR-0001, ADR-0002, `docs/subsystems/_governance.json` |
 | Selective diff-based risk routing | CIRS Tier `0–3` router + fail-closed escalation on escaping/TCB paths | `HearthAV/tools/arch/cirs_router.py` (`496` LOC), `tools/hearthscale.py` |
 | Epistemic anti-cheat metrology | `HearthAudit v1` schema, Axiom A8 external locks, RFC 6962 `SAV-Audit` ledger | ADR-0004, `HearthAV/tools/audit_lab/{schema,ledger,stats}.py` |
@@ -41,7 +42,23 @@ Most security projects cannot adopt formal methods without a multi-year rewrite 
 HearthAV's own published lab notebooks demonstrate why machine-checked math-to-code verification has concrete, measurable ROI:
 - In **`HearthImmune ML v2`** (`2026-12-25_HEARTHIMMUNE_ML_V2_LIQUID_BATTERY_PAPER.md`), Models `M8`–`M10e` passed internal benchmarks (`> 98.3%`), yet Law 5c–5g independent red-team rounds exposed **discrete-vs-continuous math breaks**: `15.9×` Bateman idle pumping (`L5E`), `+1.364` non-zero fast resting-bias drift while 100% idle (`L5F-RC2`), and missing `st.u_lat` in dormancy checks (`L5F-RC1`). Today, Theorems 1, 2′, and 3 in `M10f★` remain empirically spot-checked (`"verified to 1e-16"`, `"0 / 900 monotonicity drops"`, `"0 / 10,000"`).
 - In **`HearthAV/confinement/lsm/policy.h`**, `hearth_streq` and `home_prefix_match` compile **two completely different implementations**: `#ifdef __bpf__` uses branchless 8/4/2/1-byte `memcpy` XOR accumulators and `volatile` `home_len` reloads to satisfy the kernel eBPF verifier, while `#else` uses a simple byte-by-byte loop executed by host unit tests (`test_gate.c`, `test_managed.c`). Host tests never execute the `#ifdef __bpf__` branchless logic!
-- In **`HearthMesh` (`OP-eFuse v2`)**, Regime-3 dual implementations live in both Rust (`hearth-fusion/src/mesh/efuse.rs`) and Python (`src/monitoring/hearth_mesh.py`), where edge-case `f64` rounding, `NaN`/`Inf` handling, or dual-scale decay mismatch could silently break Ville's supermartingale bound $\mathbb{E}_{H_0}[E_t] \le 1$.
+- **HearthMesh** exposes a mathematical discrepancy even in exact arithmetic. [Python](../../../HearthAV/src/monitoring/hearth_mesh_rules.py#L909) floors input values at one. [Rust](../../../HearthAV/core/crates/hearth-fusion/src/mesh/efuse.rs#L708) floors log contributions at zero. Within a plane, [Python](../../../HearthAV/src/monitoring/hearth_mesh.py#L248) uses maxima and ordered products. An arithmetic-mean theorem alone cannot cover these operations. The [existing test](../../../HearthAV/tests/monitoring/test_hearth_mesh_v2.py#L352) counts live crossings but asserts bounds on a second expression without the floor.
+
+### H5 revision and proof obligations
+
+**H5a · Falsification.** Give each of eight planes an independent fair input of 0 or 2. Each has expectation one. For the current mixture the floor makes each input's mean $3/2$. Independence gives the exact fused expectation
+
+$$0.02 + 0.04(3/2) + 0.24(3/2)^2 + 0.70(3/2)^8 = 237571/12800.$$
+
+With five or more twos the product term alone reaches 22.4. With four or fewer the entire mixture is at most $0.02+0.08+0.96+11.2=12.26$. Exactly 93 of the 256 equally likely outcomes reach 20, above the 5% upper bound for a valid e-value. Local enumeration of the Python helper reproduced that count. This refutes its general input guarantee. It says nothing quantitative about the frequency of real user alerts. The independent replication and negative controls remain proposed.
+
+**H5b · Replacement theorem.** Preserve OP-eFuse as a heuristic ranking baseline. The new test excludes its maxima, positive-only floors and continuous-time decay. For one benign host on one UTC day, track one distinct test over 1,440 fixed minutes. Let $\mathcal F_{t-1}$ contain the entire observable prefix, including cue decisions, missingness, past scores, configuration and restart state. For every law in a declared benign family, require nonnegative factors $B_{i,t}$ with $\mathbb E[B_{i,t}\mid\mathcal F_{t-1}]\le1$. Fix weights $w_{i,t}\ge0$ summing to one from that same past. Define
+
+$$M_0=1,\qquad M_t=M_{t-1}\sum_{i=1}^8 w_{i,t} B_{i,t}.$$
+
+Conditional linearity gives $\mathbb E[M_t\mid\mathcal F_{t-1}]\le M_{t-1}$, even when same-minute observations are dependent. Ville's inequality gives $\Pr(\max_{t\le1440}M_t\ge100)\le0.01$. This is a proof sketch for a candidate under assumptions. The [protocol](STUDY_PROTOCOL.md#h5b-conditional-evidence) specifies a factor construction and tests against vacuous success. No calibration of real sensors is assumed. Further days, hosts, parallel tests or separate policies need their own error accounting. The statistic measures evidence against the specified benign law. Estimating the probability of a threat requires a separate model.
+
+**H5c · Implementation.** Compare the new reference and two offline prototypes on identical traces. Keep a second, separate record of differences from the legacy ranking score. Include decision thresholds, rounding, lost telemetry, duplicate causes, restarts and checkpoint continuity. The V2 target here applies only to the named research implementations. Production V2 would require its own numerical bounds and differential evidence. V3 requires a direct refinement argument. Record an unverified premise, changed baseline or timeout separately from a counterexample.
 
 ---
 
@@ -123,7 +140,7 @@ flowchart LR
 | **T2** | `src/immune/hearth_immune_ml.py` (`M10f★`) | `1,223` (core ~`250`) | `V2` (Lean 4 + FPTaylor) | 1. **Theorem 1** (partial-order dominance limit).<br>2. **Theorem 2′** (dual-scale Bateman exact discretization invariance & strict coordinate monotonicity $\forall \Delta t > 0$).<br>3. **Theorem 3** (zero-anchored Lyapunov resting equilibrium $h(0)=0 \implies$ zero idle upward drift).<br>4. IEEE-754 `f64` error envelope + $10^6$-input differential parity. |
 | **T3** | `src/audit_policy/decisions.py` + `core/crates/hearth-policy/src/lib.rs` | `311` + `532` | `V1` (Kani) + `V2/V3` (Lean 4 / Aeneas) | 1. Phase 3 fail-closed non-collapse (incomplete/stale/malformed $\neq$ benign clearance; no auto-containment on partial coverage).<br>2. Panic-freedom, canonical TOML serialization round-trip, default-deny profile monotonicity (`Lockdown`/`Strict` $\ge$ `Balanced`). |
 | **T4** | `core/crates/hearth-ledger/src/lib.rs` + `tools/audit_lab/ledger.py` | `377` + `605` | `V1` (Kani) + `V2` (Lean 4) | 1. RFC 6962 domain separation (`0x00` vs `0x01`) + odd-node handling eliminates CVE-2012-2459 second-preimage tree duplication.<br>2. Append-only prefix consistency & tamper detection soundness. |
-| **T5** | `core/crates/hearth-fusion/src/mesh/efuse.rs` + `src/monitoring/hearth_mesh.py` | ~`700` + ~`500` core | `V1` (Kani) + `V2/V3` (Lean 4) | 1. Vovk–Wang within-plane arithmetic merging preserves $\mathbb{E}_{H_0}[E] \le 1$ under arbitrary dependence.<br>2. Cross-plane multiplicative fusion + continuous-time decay contraction preserves Ville's inequality.<br>3. NaN/Inf fail-closed clamping + 3-way Lean/Rust/Python Regime-3 parity. |
+| **T5** | `mesh/{efuse,mod,cluster,checkpoint,voi}.rs` and `hearth_mesh{,_rules,_bridge}.py` as baselines | Scope by transition | V0 baseline, V1 bounded checks, V2 target for the offline model only | H5a reproduces the counterexample. H5b proves the conditional bound for a separate model. H5c compares research implementations and checks numerical decisions. |
 | **T6** | `contracts/{bpf_abi,ipc_protocols,native_ffi}.json` + binary pre-filters | `55 KiB` JSON | `V2` (EverParse-style canonical specs) | 1. Cross-language struct size/alignment/offset consistency.<br>2. Non-malleability of canonical header recognizers (closing LangSec `AM-19` classes beyond $N=300$). |
 
 ### Pillar 3 (`P3`): Native Integration into HearthAV's Scientific Toolkit (`Laws 1–7`, `HearthScale`, `HearthAudit`)
@@ -140,7 +157,7 @@ flowchart LR
 2. **CIRS-Coupled Selective Verification (`HearthScale v1` — `tools/arch/cirs_router.py`):**
    Add a declarative `proof_obligations` table to `HearthAV/docs/subsystems/_governance.json` mapping file globs to proof targets:
    - **CIRS Tier 0 / Tier 1** (docs, UI, non-verified helpers): **0 proof checks (`0 ms` overhead)**.
-   - **CIRS Tier 2** (edits touching `hearth_immune_ml.py`, `decisions.py`, `hearth-policy`, `efuse.rs`, `ledger.py`): run **only** the affected Kani/CBMC harness + cached `lake comparator` target ($\le 90\text{ s}$ target with content-addressed `.olean` cache).
+   - **CIRS Tier 2** (edits touching `hearth_immune_ml.py`, `decisions.py`, `hearth-policy`, `ledger.py`): run **only** the affected Kani/CBMC harness + cached `lake comparator` target ($\le 90\text{ s}$ target with content-addressed `.olean` cache). The proposed H5 watch list uses Tier 3.
    - **CIRS Tier 3** (edits touching `confinement/lsm/`, `contracts/*.json`, `Challenge.lean`, escaping `../` paths, or release tags): **fail-closed full suite** (`CBMC` + `Kani` + `lake comparator` + `lean4lean` + differential parity).
 
 3. **Honest Epistemic Reporting (`HearthAudit v1` — `tools/audit_lab/`):**
@@ -171,10 +188,10 @@ flowchart LR
 
 | Cycle | Focus | Hypotheses | Key Deliverable & Numeric Gate |
 |---|---|---|---|
-| **`C0`** | Baseline & Mutation Benchmark | *(Baseline)* | Freeze `C0` baseline: author 20 adversarial proof-smuggling vectors (Suite P-A), 12 seeded `policy.h` C/BPF mutations (Suite P-B), and 15 `schema.py` certificate-forgery / Axiom-A8 bypass vectors (Suite P-C). Measure current unmodified code = `0%` formal coverage. |
+| **`C0`** | Baseline & Mutation Benchmark | **H5a** | Freeze P-A (20), P-B (12), P-C (15) and the H5a independent enumeration, shared-input and maximum controls. Record baseline coverage. |
 | **`C1`** | Infrastructure + Kernel LSM Gate | **`H1`, `H2`** | Stand up `HearthAV/proofs/` + `lake comparator` + `lean4lean` gate (`20/20` smuggling vectors rejected, `+0` TCB LOC) and CBMC dual-mode equivalence proofs for `confinement/lsm/policy.h` (`12/12` seeded C/BPF bugs caught, $\le 120\text{ s}$). |
 | **`C2`** | Math Core + Phase 3 Policy/Ledger | **`H3`, `H4`** | Prove `HearthImmune` Theorems 1, 2′, 3 in Lean 4 + FPTaylor `f64` error bounds + $10^6$ differential trials (`0` discrepancies); verify `hearth-policy`, `hearth-ledger`, and `decisions.py` via Kani + Lean 4 (`0` panics, RFC 6962 & Phase 3 non-collapse proved). |
-| **`C3`** | Regime-3 `OP-eFuse` + CIRS Routing | **`H5`, `H6`** | Prove `OP-eFuse v2` Vovk–Wang/Ville contraction + 3-way Lean/Rust/Python parity (`500k` traces, `0` mismatches); wire `proof_obligations` into `cirs_router.py` (`12/12` recall on seeded proof breaks, `0 ms` Tier 0–1 overhead, $\le 90\text{ s}$ median Tier 2). |
+| **`C3`** | Evidence process and CIRS routing | **H5b, H5c, H6** | Prove the conditional model, then require ≥500,000 traces and ≥1,000,000 updates with zero decision or enclosure failures. H6 targets 12/12 seeded breaks, no proof runs at Tier 0–1 and ≤90 s median Tier 2. |
 | **`C4`** | HearthAudit Integration + Red-Team | **`H7`** | Integrate `V0`–`V3` & `formal_proof_attestation` into `audit_lab/schema.py` & `SAV-Audit` ledger (`15/15` forgery/Axiom-A8 bypasses rejected); Independent Red-Team Law 4/5 audit & ADR-0005 graduation. |
 
 ---
