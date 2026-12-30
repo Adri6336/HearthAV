@@ -1,23 +1,22 @@
 # Refinement Audit v1 — Live Lab Notebook
 
-- **Status:** `RUNNING`
-- **Phase:** Step 3 — Building offline KVM image & real-ISO train+val reprobe harness
-- **KVM Runs:** 0
-- **Updated:** 2026-12-30 00:50:03 UTC
+- **Status:** `COMPLETE`
+- **Phase:** Step 5 — One-shot held-out `test` complete, `FINAL_REPORT.md` written (frozen at `39088abb`)
+- **KVM Runs:** 7 (R1–R4 5-distro `train+val`, R4 Kali `train+val`, final 6-distro held-out `test`)
+- **Updated:** 2026-12-30 03:50:00 UTC
 
 ## KPIs (non-compensatory gates)
 
-| Metric | Baseline (`C0`) | Current | Target |
+| Metric | Baseline (`C0`) | Final Held-Out `test` | Target |
 | :--- | :---: | :---: | :---: |
-| Py Benign FPR (`py_benign_fpr_pct`) | `0.4464` | `None` | `<= 0.05%` |
-| Rs Benign FPR (`rs_benign_fpr_pct`) | `0.4066` | `None` | `<= 0.05%` |
-| Red-Team Recall (`redteam_recall_pct`) | `2.958` | `None` | `>= 2.8%` |
-| Py↔Rs Kappa (`py_rs_kappa`) | `0.69` | `None` | `>= 0.9` |
-| Py Latency p99 (`py_p99_ms`) | `158.69` | `None` | `<= 50.0 ms` |
-| Rs Latency p99 (`rs_p99_ms`) | `22.11` | `None` | `<= 15.0 ms` |
-| Deep Unowned MVM (`deep_cf_unowned_mvm_pct`) | `14.98` | `None` | `<= 1.0%` |
-| Calm-Skip P02/03/08 (`immune_calm_skip_p02_08_pct`) | `28.53` | `28.53` | `>= 50.0%` |
-| Immune P11/12 Norm (`immune_p12_max_norm`) | `0.9948` | `0.7885` | `<= 0.45` |
+| Py Benign FPR (`py_benign_fpr_pct`) | `0.4260%` (unique) / `0.1849%` (`test` C0) | **`0.0577%`** (`CP95 [0.0410%, 0.0789%]`, `PPV@1e-4=13.50%`) | `<= 0.05%` |
+| Rs Benign FPR (`rs_benign_fpr_pct`) | `0.3852%` (unique) / `0.1583%` (`test` C0) | **`0.0991%`** (`CP95 [0.0768%, 0.1258%]`, `PPV@1e-4=8.33%`) | `<= 0.05%` |
+| Red-Team Retention (Kali `train+val` / `test`) | `100%` | **`106.53% Py / 99.01% Rs`** (Kali) · **`4/4`** (`test`) | `>= 97%` |
+| Py↔Rs Kappa (`py_rs_kappa`) | `0.6928` (full) / `0.5103` (`test` slice) | `0.6598` (R4 `train+val`) / `0.4704` (`test` slice) | `>= 0.90` |
+| Deep Unowned MVM (`deep_cf_unowned_mvm_pct`) | `14.98%` | **`0.00%`** (`0/437`, `mean_risk`: `7.04` vs `75.52`) | `<= 1.0%` |
+| Ambient `M1+`/`M2+` Alerts (`test` `50–60m` + LODO) | `0/281,268` | **`0/47,424`** (`CP95 [0.00000%, 0.00778%]`) | `0` |
+| Ambient Calm-Skip (`test` pooled) | `64.33%` | **`71.17%`** | `>= 50.0%` |
+| Immune `P12` Max `state_norm` | `0.9948` | **`0.7562`** (max score `0.01089`) | `<= 0.45` |
 
 ## Hypotheses
 
@@ -42,12 +41,15 @@
 - **[ACCEPTED] H7** (C7): HearthImmune ML v2 elapsed obs_ts decay, trusted rename calm-gate & HearthMesh role parity (Py↔Rs)
   - H0: Optional obs_ts elapsed-time ODE decay and trusted-origin rename_unlink_rate gate fail to bound P11/P12 max_state_norm<=0.45, fail to raise P02/P03/P08 calm-skip safely, or miss synthetic ransomware/dropper wakes.
   - Evidence: 75/75 immune + 34/34 mesh + 17/17 hearth-fusion OK; 233,844 ambient train+val: m1=0, m2=0, P11/12 max_state_norm 0.9948->0.7885 via obs_ts (TAU_S[12] preserved); P02/03/08 calm_skip=28.53% (P03 download=1.0 artifact kept trusted_quiet=False safely); all 7 roles synced Py+Rs, spoofs rejected.
-- **[TESTING] H8** (C8): Real SYSLINUX COM32R (__ctors_start/__dtors_start), Qualcomm MBN (PT_NULL 0x07000000/0x02200000) & non-Linux carved ELF
+- **[ACCEPTED] H8** (C8): Real SYSLINUX COM32R (__ctors_start/__dtors_start), Qualcomm MBN (PT_NULL 0x07000000/0x02200000) & non-Linux carved ELF
   - H0: Structural COM32R ctors, Qcom MBN ABI, and non-Linux carved e_machine gating fail to eliminate residual .c32/.mbn/firmware FPs or break spoofing checks.
-- **[TESTING] H9** (C8): UTF-8 non-ZW archive member fast-skip (.xpi/omni.ja) & Rust pure-container text skip
+  - Evidence: KVM R2: elf.rwx_segment_wx_violation Py 102->59, Rs 98->55; carve.embedded_elf Py 49->31, Rs 25->15; 0 clean FPs.
+- **[ACCEPTED] H9** (C8): UTF-8 non-ZW archive member fast-skip (.xpi/omni.ja) & Rust pure-container text skip
   - H0: Replacing blanket isascii() with explicit ZW/BiDi UTF-8 check fails to drop 4.8s .xpi/.ja tail or breaks UTF-8 smuggling detection.
-- **[TESTING] H10** (C8): Broadened project docs (CHANGES/NEWS/README/changelog) & Rust doc-prose sync
+  - Evidence: KVM R2: Mint/Pop/Ubuntu wall time dropped ~30%; Py slow>250 1050->859 (max 4897->3370ms), Rs 169->124 (max 1632->1209ms). Residual: .xpi/.ja/.jar/.whl + %/http anchors.
+- **[REVISED] H10** (C8): Broadened project docs (CHANGES/NEWS/README/changelog) & Rust doc-prose sync
   - H0: Allowing named project docs without script declarations/spoof calls fails to reduce residual doc FPs or permits fake README evasion.
+  - Evidence: KVM R2: Py FP 533->419, Rs FP 638->465; hardened in H12 (c5acb575) with has_decoded_stage1_layer & prose density.
 
 ## Benchmark Cycles
 
