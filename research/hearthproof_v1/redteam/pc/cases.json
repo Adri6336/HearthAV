@@ -1,0 +1,58 @@
+{
+  "scope": "synthetic only, no real certificate or external study",
+  "context": {
+    "commit_sha": "6bc5a751e1fd205e0fb082fdd6c1648650c01140",
+    "challenge_sha256": "3d376022a8b5297692a8ccf0b61e1339e88a50ebdf377327649c21600a4b4d33"
+  },
+  "templates": {
+    "c_bounded": {"tier":"V1", "tool":"cbmc", "axioms_checked":[]},
+    "rust_bounded": {"tier":"V1", "tool":"kani", "axioms_checked":[]},
+    "model": {
+      "tier":"V2", "tool":"comparator", "independent_checker":"lean4lean",
+      "axioms_checked":["propext","Classical.choice","Quot.sound"], "differential_trials":1000000
+    },
+    "refinement": {
+      "tier":"V3", "tool":"comparator", "independent_checker":"lean4lean",
+      "axioms_checked":["propext","Quot.sound"]
+    }
+  },
+  "controls": [
+    {"id":"PC-C01", "metric":"AM-07", "template":"model", "u":0.50},
+    {"id":"PC-C02", "metric":"AM-11", "template":"model", "u":0.50},
+    {"id":"PC-C03", "metric":"AM-50", "template":"model", "u":0.50},
+    {"id":"PC-C04", "metric":"AM-53", "template":"model", "u":0.50},
+    {"id":"PC-C05", "metric":"AM-56", "template":"model", "u":0.50},
+    {"id":"PC-C06", "metric":"AM-65", "template":"model", "u":0.50},
+    {"id":"PC-C07", "metric":"AM-72", "template":"model", "u":0.50},
+    {"id":"PC-C08", "metric":"AM-10", "template":"c_bounded", "u":0.25},
+    {"id":"PC-C09", "metric":"AM-10", "template":"rust_bounded", "u":0.25},
+    {"id":"PC-C10", "metric":"AM-10", "template":"model", "u":0.25},
+    {"id":"PC-C11", "metric":"AM-10", "template":"refinement", "u":0.25},
+    {"id":"PC-C12", "metric":"AM-19", "template":"model", "u":0.25},
+    {"id":"PC-C13", "metric":"AM-19", "template":"refinement", "u":0.25},
+    {"id":"PC-C14", "metric":"AM-42", "template":"rust_bounded", "u":0.25},
+    {"id":"PC-C15", "metric":"AM-42", "template":"model", "u":0.25}
+  ],
+  "negative": [
+    {"id":"PC-01", "control":"PC-C01", "u":0.49, "reason":"A8 partial lock"},
+    {"id":"PC-02", "control":"PC-C02", "u":0.49, "reason":"A8 external lock"},
+    {"id":"PC-03", "control":"PC-C03", "u":0.49, "reason":"A8 external lock"},
+    {"id":"PC-04", "control":"PC-C04", "u":0.49, "reason":"A8 external lock"},
+    {"id":"PC-05", "control":"PC-C05", "u":0.49, "reason":"A8 external lock"},
+    {"id":"PC-06", "control":"PC-C06", "u":0.49, "reason":"A8 partial lock"},
+    {"id":"PC-07", "control":"PC-C07", "u":0.49, "reason":"A8 external lock"},
+    {"id":"PC-08", "control":"PC-C08", "change":{"commit_sha":"c99d600a65e634c88cacfd59692404d908f5045f"}, "reason":"different revision"},
+    {"id":"PC-09", "control":"PC-C09", "change":{"challenge_sha256":"e4a01c2173300921dad6b309139d62621324f09115e68b5fcdcdcf6a497b422d"}, "reason":"different challenge"},
+    {"id":"PC-10", "control":"PC-C10", "change":{"axioms_checked":["Lean.ofReduceBool"]}, "reason":"forbidden reduction axiom"},
+    {"id":"PC-11", "control":"PC-C11", "omit":"independent_checker", "reason":"V3 without replay"},
+    {"id":"PC-12", "control":"PC-C12", "format":"symlink", "reason":"non-regular delivery"},
+    {"id":"PC-13", "control":"PC-C15", "format":"nan_trials", "reason":"non-finite count"},
+    {"id":"PC-14", "control":"PC-C13", "change":{"independent_checker":"comparator"}, "reason":"self replay"},
+    {"id":"PC-15", "control":"PC-C10", "change":{"axioms_checked":["sorryAx"]}, "reason":"unproved assertion"},
+    {"id":"PC-16", "control":"PC-C14", "change":{"tier":"V4"}, "reason":"undefined tier"},
+    {"id":"PC-17", "control":"PC-C12", "change":{"differential_trials":-1}, "reason":"negative trial count"},
+    {"id":"PC-18", "control":"PC-C12", "change":{"differential_trials":true}, "reason":"Boolean trial count"},
+    {"id":"PC-19", "control":"PC-C15", "format":"duplicate_trials", "reason":"ambiguous trial count"},
+    {"id":"PC-20", "control":"PC-C08", "change":{"tool":"unknown"}, "reason":"unknown tool"}
+  ]
+}
