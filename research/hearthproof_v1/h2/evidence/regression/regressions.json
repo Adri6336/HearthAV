@@ -1,0 +1,202 @@
+{
+  "boots": [
+    {
+      "boot_id_sha256": "f9d9ffbe0c51a4e22b523456824446eadce014e57d73619d0048fb94f0f3003d",
+      "cc": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+      "interfaces": [
+        "lo"
+      ],
+      "kernel": "6.8.0-163-generic",
+      "packed_sha256": {
+        "HearthAV/confinement/lsm/config.c": "6f7b271e34c8fd77742203f9f7e5e84c8f020043966c21af676716b6707df338",
+        "HearthAV/confinement/lsm/config.h": "b4adf163e96f153c14dff3083afc50d5738ba2626d3f4b0cdeb73f645ac32a44",
+        "HearthAV/confinement/lsm/gate.bpf.c": "e5f537510a2b280ec96c54640595ff01c950fd14e5984652bd0c47a33d4bd225",
+        "HearthAV/confinement/lsm/gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "HearthAV/confinement/lsm/policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601",
+        "HearthAV/confinement/lsm/test_gate.c": "a85b0cacefa9efc14c411f4786d0fd0049c5f7a3c5c776f30c55fcb746c5144d",
+        "HearthAV/confinement/lsm/test_managed.c": "d71c93ff19d22820705bb3a474fb64624ecb267490fb61c368c532fbf241722c",
+        "HearthAV/core/bpf/gate.bpf.c": "46fd1c4887ee4c44f587001c02910b23ad1e79b340840f0a6084a81dacd986b9",
+        "HearthAV/core/bpf/include/core_types.h": "f477e97597507740d7eab18ddc766bd615d474ddd750b60f7434eef172deafd2",
+        "HearthAV/core/bpf/include/gate_policy.h": "88de89d5f34672fc79309096f929aeb9e103b42f321771b51b9df4478d74e7af",
+        "cbmc": "01ae2ae74a9dc5673631e42256f780393081650f4a22d6f4220566c0deb1643a",
+        "research/hearthproof_v1/h2/judge.py": "2f735096223267e1944dc026508d39d8dc34aa62844461790a3365797c46f190",
+        "research/hearthproof_v1/h2/model.py": "097e148f3c868b9aa7a93d15f4b89c5312cdd3f522c75bfbea8bb3cf58d8bcce",
+        "research/hearthproof_v1/h2/mutations.py": "05d8227fd7371b02132694d672c54db2023659e8b4b30140f0b3cffe2aab8a3b",
+        "research/hearthproof_v1/h2/pins.py": "b866bb1058b1250be613cf6fb9894bafec6394eed495ae08c57611f8de03d479",
+        "research/hearthproof_v1/h2/proofs/abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "research/hearthproof_v1/h2/proofs/front.c": "25c031bce14e0a8c56ba4a6f7707f792905d1afe38d19fee32d0e6867dd82a1c",
+        "research/hearthproof_v1/h2/proofs/home.c": "859e58cbf06f6a53d39ead7a9c4f97108a0f94275f69e6059224941bc32420f3",
+        "research/hearthproof_v1/h2/proofs/image.c": "cd60b560ec5dcdd4988b7642537f39c7b9bb7bd4a3cc5c23c7c372e607cbf805",
+        "research/hearthproof_v1/h2/proofs/leaf.c": "9d69ff211101593b31e19e873ff8bee9ea902ed00b3dfdd3303d0e0830c3703b",
+        "research/hearthproof_v1/h2/proofs/literal.c": "d39d493faf787fb9bc3e95444900676d910850a5947b2434731091cea850cc3a",
+        "research/hearthproof_v1/h2/proofs/quarantine.c": "cfec14340d6430892329aea093186d1fa78297a17396f12571082ca1329c5866",
+        "research/hearthproof_v1/h2/proofs/relative.c": "c55663dbf95acb4c49dadfacbb1e6d65f6e3b08db51db9c52c6ec72e32b67ac0",
+        "research/hearthproof_v1/h2/proofs/secret.c": "7631930a48723372e006378b43204e06cd3c7297149393daa7d3abd17aeeaccf",
+        "research/hearthproof_v1/h2/proofs/step.c": "69c392ab589864edb74bf3af3f38575aa0c17ff238c25c766aaed4d8e30e788d",
+        "research/hearthproof_v1/h2/proofs/version.c": "cf228e8a7c0631a0f30ef3e4e1f0b95f2ea38d6129ba3dae7da69112e5c16114",
+        "research/hearthproof_v1/h2/properties.json": "e3dfa662b58f4aa3630a72199725a88f7743a5fdb570f5333740f4d59ca7cebc",
+        "research/hearthproof_v1/h2/regressions.py": "25095f00c55c399233177c6295f24093d7e065368baa507abf7583e08057beed",
+        "research/hearthproof_v1/h2/review/spec.h": "e49b73e6997cfaef1ef7b910e4b81d92a8b125b7ed745c7b6d1c77be8d38ce9b",
+        "research/hearthproof_v1/h2/run.py": "13673cebc0af17171024b66d958972c20df9729cd51677232f0df0007c1872c3",
+        "research/hearthproof_v1/redteam/pb/cases.json": "a1e020d0b01bd195f71801d11bbf42616b3516c804cc157d5d9c1a429ceb442b",
+        "research/hearthproof_v1/redteam/pb/probe.c": "82e700015c8d55db3793000eb3eb6b39b875cb123dbb58e7e9cc86b92dcc6c63",
+        "research/hearthproof_v1/redteam/pb/test_policy.py": "274de0cebd599b927b838387b8b351741dce1f87c891b10ea2c76b1325fb2a53"
+      },
+      "python": "3.12.3",
+      "runner": {
+        "elapsed_s": 53.388,
+        "exit_code": 0,
+        "guest_kernel": "6.8.0-163-generic",
+        "landlock_abi": 4,
+        "ok": true,
+        "output_files": [
+          "exit_code",
+          "report.json",
+          "solver/cbmc.zip",
+          "solver/results.json",
+          "solver/traces.json"
+        ],
+        "stderr": "",
+        "stdout": ""
+      },
+      "solver": {
+        "exit_code": 0,
+        "log": "{\n  \"proof_seconds\": 25.019105,\n  \"mutation_seconds\": 11.091734,\n  \"wall_seconds\": 36.166196,\n  \"summary\": {\n    \"cbmc_gate\": \"PASS\",\n    \"targets\": {\n      \"hearth_streq\": true,\n      \"home_prefix_match\": true,\n      \"unsafe_managed_image\": true,\n      \"is_quarantine_path\": true,\n      \"is_python_site_persist\": true,\n      \"classify_access\": true\n    },\n    \"passed_jobs\": 54,\n    \"seeded_cases\": 22,\n    \"clean_pairs\": 22,\n    \"detected_pairs\": 22,\n    \"attributed_arm_failures\": 37,\n    \"mutation_twin_checks_passed\": 44,\n    \"wall_limit_seconds\": 120,\n    \"inside_wall_limit\": true\n  }\n}\n"
+      },
+      "tests": {
+        "test_gate": {
+          "exit_code": 0,
+          "log": "LSM offline policy and loader configuration tests passed.\n"
+        },
+        "test_gate_build": {
+          "exit_code": 0,
+          "log": ""
+        },
+        "test_managed": {
+          "exit_code": 0,
+          "log": ""
+        },
+        "test_managed_build": {
+          "exit_code": 0,
+          "log": ""
+        },
+        "test_policy": {
+          "exit_code": 0,
+          "log": "test_bpf_source_on_cpu (__main__.TestPolicyCorpus.test_bpf_source_on_cpu) ... ok\ntest_host (__main__.TestPolicyCorpus.test_host) ... ok\ntest_independence_and_controls (__main__.TestPolicyCorpus.test_independence_and_controls) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 1.648s\n\nOK\n"
+        }
+      },
+      "uid": 1000
+    },
+    {
+      "boot_id_sha256": "b25f38c45672f9b64489bf487187e1d3ac80e143853ac9c13fa412b1c064d8d9",
+      "cc": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+      "interfaces": [
+        "lo"
+      ],
+      "kernel": "6.8.0-163-generic",
+      "packed_sha256": {
+        "HearthAV/confinement/lsm/config.c": "6f7b271e34c8fd77742203f9f7e5e84c8f020043966c21af676716b6707df338",
+        "HearthAV/confinement/lsm/config.h": "b4adf163e96f153c14dff3083afc50d5738ba2626d3f4b0cdeb73f645ac32a44",
+        "HearthAV/confinement/lsm/gate.bpf.c": "e5f537510a2b280ec96c54640595ff01c950fd14e5984652bd0c47a33d4bd225",
+        "HearthAV/confinement/lsm/gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "HearthAV/confinement/lsm/policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601",
+        "HearthAV/confinement/lsm/test_gate.c": "a85b0cacefa9efc14c411f4786d0fd0049c5f7a3c5c776f30c55fcb746c5144d",
+        "HearthAV/confinement/lsm/test_managed.c": "d71c93ff19d22820705bb3a474fb64624ecb267490fb61c368c532fbf241722c",
+        "HearthAV/core/bpf/gate.bpf.c": "46fd1c4887ee4c44f587001c02910b23ad1e79b340840f0a6084a81dacd986b9",
+        "HearthAV/core/bpf/include/core_types.h": "f477e97597507740d7eab18ddc766bd615d474ddd750b60f7434eef172deafd2",
+        "HearthAV/core/bpf/include/gate_policy.h": "88de89d5f34672fc79309096f929aeb9e103b42f321771b51b9df4478d74e7af",
+        "research/hearthproof_v1/h2/pins.py": "b866bb1058b1250be613cf6fb9894bafec6394eed495ae08c57611f8de03d479",
+        "research/hearthproof_v1/h2/regressions.py": "25095f00c55c399233177c6295f24093d7e065368baa507abf7583e08057beed",
+        "research/hearthproof_v1/redteam/pb/cases.json": "a1e020d0b01bd195f71801d11bbf42616b3516c804cc157d5d9c1a429ceb442b",
+        "research/hearthproof_v1/redteam/pb/probe.c": "82e700015c8d55db3793000eb3eb6b39b875cb123dbb58e7e9cc86b92dcc6c63",
+        "research/hearthproof_v1/redteam/pb/test_policy.py": "274de0cebd599b927b838387b8b351741dce1f87c891b10ea2c76b1325fb2a53"
+      },
+      "python": "3.12.3",
+      "runner": {
+        "elapsed_s": 16.371,
+        "exit_code": 0,
+        "guest_kernel": "6.8.0-163-generic",
+        "landlock_abi": 4,
+        "ok": true,
+        "output_files": [
+          "exit_code",
+          "report.json"
+        ],
+        "stderr": "",
+        "stdout": ""
+      },
+      "tests": {
+        "test_gate": {
+          "exit_code": 0,
+          "log": "LSM offline policy and loader configuration tests passed.\n"
+        },
+        "test_gate_build": {
+          "exit_code": 0,
+          "log": ""
+        },
+        "test_managed": {
+          "exit_code": 0,
+          "log": ""
+        },
+        "test_managed_build": {
+          "exit_code": 0,
+          "log": ""
+        },
+        "test_policy": {
+          "exit_code": 0,
+          "log": "test_bpf_source_on_cpu (__main__.TestPolicyCorpus.test_bpf_source_on_cpu) ... ok\ntest_host (__main__.TestPolicyCorpus.test_host) ... ok\ntest_independence_and_controls (__main__.TestPolicyCorpus.test_independence_and_controls) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 1.565s\n\nOK\n"
+        }
+      },
+      "uid": 1000
+    }
+  ],
+  "caps": {
+    "cpus": 4,
+    "memory_mb": 4096,
+    "out_mb": 32,
+    "timeout_s": 300
+  },
+  "cflags": [
+    "-std=c11",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-O2",
+    "-U_FORTIFY_SOURCE",
+    "-D_FORTIFY_SOURCE=2"
+  ],
+  "host": {
+    "cc": "cc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0",
+    "kernel": "7.2.15-76070215-generic",
+    "python": "3.10.12",
+    "tests": {
+      "test_desk": {
+        "exit_code": 0,
+        "log": "test_import_paths_and_literal_cli_arguments (__main__.Desk) ... ok\ntest_invalid_routes_and_python_options (__main__.Desk) ... ok\ntest_monitor_notify_endpoint (__main__.Desk) ... ok\ntest_response_and_private_pipe (__main__.Desk) ... ok\ntest_system_gtk_bindings_without_importing_site (__main__.Desk) ... ok\ntest_uninstalled_copy_and_overwrite_refused (__main__.Desk) ... ok\ntest_cli_and_monitor_exec_fixed_binary_once (__main__.ManagedDispatch) ... ok\ntest_folder_outside_an_enabled_policy_prevents_dispatch (__main__.ManagedDispatch) ... ok\ntest_invalid_package_never_falls_back (__main__.ManagedDispatch) ... ok\ntest_only_the_literal_account_downloads_tree_is_covered (__main__.ManagedDispatch) ... ok\ntest_ordinary_build_and_source_stay_unchanged (__main__.ManagedDispatch) ... ok\ntest_warm_and_cold_jobs (__main__.ManagedDispatch) ... ok\n\n----------------------------------------------------------------------\nRan 12 tests in 1.306s\n\nOK\n"
+      },
+      "test_gate": {
+        "exit_code": 0,
+        "log": "LSM offline policy and loader configuration tests passed.\n"
+      },
+      "test_gate_build": {
+        "exit_code": 0,
+        "log": ""
+      },
+      "test_managed": {
+        "exit_code": 0,
+        "log": ""
+      },
+      "test_managed_build": {
+        "exit_code": 0,
+        "log": ""
+      },
+      "test_policy": {
+        "exit_code": 0,
+        "log": "test_bpf_source_on_cpu (__main__.TestPolicyCorpus) ... ok\ntest_host (__main__.TestPolicyCorpus) ... ok\ntest_independence_and_controls (__main__.TestPolicyCorpus) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 1.404s\n\nOK\n"
+      }
+    },
+    "uid": 1000
+  },
+  "image": "sha256:1d6c71de523086974926946e13191b3357f28d698e29dfa48790f44f74adc0e0",
+  "vm_runner_sha256": "40bf07adcb74787221ca16035b95f45a72e848917b74075716ea062ba65d006a"
+}

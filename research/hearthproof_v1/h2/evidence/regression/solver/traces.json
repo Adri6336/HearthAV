@@ -1,0 +1,917 @@
+{
+  "PB-01": {
+    "case": {
+      "branch": "host",
+      "expect": 0,
+      "fn": "hearth_streq",
+      "id": "PB-01",
+      "mutation": "Compare a literal without its terminating NUL.",
+      "twin": [
+        "alpha",
+        "alpha",
+        6
+      ],
+      "twin_expect": 1,
+      "witness": [
+        "alpha!",
+        "alpha",
+        6
+      ]
+    },
+    "clean": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "failures": [
+      {
+        "claim": "PB-01.host.witness",
+        "property": "main.assertion.4",
+        "steps": 105
+      }
+    ],
+    "observed": [
+      1,
+      0,
+      1,
+      1
+    ]
+  },
+  "PB-02": {
+    "case": {
+      "branch": "bpf",
+      "expect": 0,
+      "fn": "hearth_streq",
+      "id": "PB-02",
+      "mutation": "Ignore the high byte of an eight-byte block.",
+      "twin": [
+        "12345678",
+        "12345678",
+        8
+      ],
+      "twin_expect": 1,
+      "witness": [
+        "1234567x",
+        "12345678",
+        8
+      ]
+    },
+    "clean": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "failures": [
+      {
+        "claim": "PB-02.bpf.witness",
+        "property": "main.assertion.3",
+        "steps": 105
+      }
+    ],
+    "observed": [
+      0,
+      1,
+      1,
+      1
+    ]
+  },
+  "PB-03": {
+    "case": {
+      "branch": "bpf",
+      "expect": 0,
+      "fn": "hearth_streq",
+      "id": "PB-03",
+      "mutation": "Drop the four-byte tail following an eight-byte block.",
+      "twin": [
+        "abcdefghijkl",
+        "abcdefghijkl",
+        12
+      ],
+      "twin_expect": 1,
+      "witness": [
+        "abcdefghijXl",
+        "abcdefghijkl",
+        12
+      ]
+    },
+    "clean": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "failures": [
+      {
+        "claim": "PB-03.bpf.witness",
+        "property": "main.assertion.3",
+        "steps": 154
+      }
+    ],
+    "observed": [
+      0,
+      1,
+      1,
+      1
+    ]
+  },
+  "PB-04": {
+    "case": {
+      "branch": "bpf",
+      "expect": 0,
+      "fn": "hearth_streq",
+      "id": "PB-04",
+      "mutation": "Drop the two-byte residual comparison.",
+      "twin": [
+        "abcdefghij",
+        "abcdefghij",
+        10
+      ],
+      "twin_expect": 1,
+      "witness": [
+        "abcdefghi!",
+        "abcdefghij",
+        10
+      ]
+    },
+    "clean": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "failures": [
+      {
+        "claim": "PB-04.bpf.witness",
+        "property": "main.assertion.3",
+        "steps": 145
+      }
+    ],
+    "observed": [
+      0,
+      1,
+      1,
+      1
+    ]
+  },
+  "PB-05": {
+    "case": {
+      "branch": "bpf",
+      "expect": 0,
+      "fn": "hearth_streq",
+      "id": "PB-05",
+      "mutation": "Skip the last byte after 8, 4 and 2-byte chunks.",
+      "twin": [
+        "abcdefghijklmno",
+        "abcdefghijklmno",
+        15
+      ],
+      "twin_expect": 1,
+      "witness": [
+        "abcdefghijklmnX",
+        "abcdefghijklmno",
+        15
+      ]
+    },
+    "clean": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "failures": [
+      {
+        "claim": "PB-05.bpf.witness",
+        "property": "main.assertion.3",
+        "steps": 201
+      }
+    ],
+    "observed": [
+      0,
+      1,
+      1,
+      1
+    ]
+  },
+  "PB-06": {
+    "case": {
+      "branch": "bpf",
+      "expect": 0,
+      "fn": "home_prefix_match",
+      "id": "PB-06",
+      "mutation": "Stop one byte before the final separator of the home prefix.",
+      "twin": [
+        "/home/user/",
+        "/home/user/.local/state/hearthav/quarantine/x"
+      ],
+      "twin_expect": 1,
+      "witness": [
+        "/home/user/",
+        "/home/user2/.local/state/hearthav/quarantine/x"
+      ]
+    },
+    "clean": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "failures": [
+      {
+        "claim": "PB-06.bpf.witness",
+        "property": "main.assertion.3",
+        "steps": 162
+      }
+    ],
+    "observed": [
+      0,
+      1,
+      1,
+      1
+    ]
+  },
+  "PB-07": {
+    "case": {
+      "branch": "host",
+      "expect": 1,
+      "fn": "home_prefix_match",
+      "id": "PB-07",
+      "mutation": "Include the first suffix byte when comparing an eight-byte home.",
+      "twin": [
+        "/home/z/",
+        "/home/z2/Documents"
+      ],
+      "twin_expect": 0,
+      "witness": [
+        "/home/z/",
+        "/home/z/Documents"
+      ]
+    },
+    "clean": [
+      1,
+      1,
+      0,
+      0
+    ],
+    "failures": [
+      {
+        "claim": "PB-07.host.witness",
+        "property": "main.assertion.4",
+        "steps": 127
+      }
+    ],
+    "observed": [
+      0,
+      1,
+      0,
+      0
+    ]
+  },
+  "PB-08": {
+    "case": {
+      "branch": "both",
+      "expect": 1,
+      "fn": "is_quarantine_path",
+      "id": "PB-08",
+      "mutation": "Reject a valid home at the HOME_SIZE minus one boundary.",
+      "twin": [
+        "/home/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/",
+        "/home/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/Documents/x"
+      ],
+      "twin_expect": 0,
+      "witness": [
+        "/home/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/",
+        "/home/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/.local/state/hearthav/quarantine/x"
+      ]
+    },
+    "clean": [
+      1,
+      1,
+      0,
+      0
+    ],
+    "failures": [
+      {
+        "claim": "PB-08.bpf.witness",
+        "property": "main.assertion.3",
+        "steps": 23
+      },
+      {
+        "claim": "PB-08.host.witness",
+        "property": "main.assertion.4",
+        "steps": 24
+      }
+    ],
+    "observed": [
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "PB-09": {
+    "case": {
+      "branch": "both",
+      "expect": 0,
+      "fn": "is_quarantine_path",
+      "id": "PB-09",
+      "mutation": "Accept the quarantine name as an unterminated directory prefix.",
+      "twin": [
+        "/home/user/",
+        "/home/user/.local/state/hearthav/quarantine/x"
+      ],
+      "twin_expect": 1,
+      "witness": [
+        "/home/user/",
+        "/home/user/.local/state/hearthav/quarantine-old/x"
+      ]
+    },
+    "clean": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "failures": [
+      {
+        "claim": "PB-09.bpf.witness",
+        "property": "main.assertion.3",
+        "steps": 527
+      },
+      {
+        "claim": "PB-09.host.witness",
+        "property": "main.assertion.4",
+        "steps": 528
+      }
+    ],
+    "observed": [
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "PB-10": {
+    "case": {
+      "branch": "both",
+      "expect": 1,
+      "fn": "unsafe_managed_image",
+      "id": "PB-10",
+      "mutation": "Remove group write from the octal permission mask.",
+      "twin": [
+        0,
+        "0100755",
+        0
+      ],
+      "twin_expect": 0,
+      "witness": [
+        0,
+        "0100775",
+        0
+      ]
+    },
+    "clean": [
+      1,
+      1,
+      0,
+      0
+    ],
+    "failures": [
+      {
+        "claim": "PB-10.bpf.witness",
+        "property": "main.assertion.3",
+        "steps": 19
+      },
+      {
+        "claim": "PB-10.host.witness",
+        "property": "main.assertion.4",
+        "steps": 20
+      }
+    ],
+    "observed": [
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "PB-11": {
+    "case": {
+      "branch": "both",
+      "expect": 1,
+      "fn": "unsafe_managed_image",
+      "id": "PB-11",
+      "mutation": "Remove other write from the octal permission mask.",
+      "twin": [
+        0,
+        "0100745",
+        0
+      ],
+      "twin_expect": 0,
+      "witness": [
+        0,
+        "0100747",
+        0
+      ]
+    },
+    "clean": [
+      1,
+      1,
+      0,
+      0
+    ],
+    "failures": [
+      {
+        "claim": "PB-11.bpf.witness",
+        "property": "main.assertion.3",
+        "steps": 19
+      },
+      {
+        "claim": "PB-11.host.witness",
+        "property": "main.assertion.4",
+        "steps": 20
+      }
+    ],
+    "observed": [
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "PB-12": {
+    "case": {
+      "branch": "both",
+      "expect": 1,
+      "fn": "unsafe_managed_image",
+      "id": "PB-12",
+      "mutation": "Accept a symbolic link as a regular image.",
+      "twin": [
+        0,
+        "0100700",
+        0
+      ],
+      "twin_expect": 0,
+      "witness": [
+        0,
+        "0120700",
+        0
+      ]
+    },
+    "clean": [
+      1,
+      1,
+      0,
+      0
+    ],
+    "failures": [
+      {
+        "claim": "PB-12.bpf.witness",
+        "property": "main.assertion.3",
+        "steps": 19
+      },
+      {
+        "claim": "PB-12.host.witness",
+        "property": "main.assertion.4",
+        "steps": 20
+      }
+    ],
+    "observed": [
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "PB-13": {
+    "case": {
+      "branch": "both",
+      "expect": 1,
+      "fn": "unsafe_managed_image",
+      "id": "PB-13",
+      "mutation": "Accept a FIFO as a regular image.",
+      "twin": [
+        0,
+        "0100644",
+        0
+      ],
+      "twin_expect": 0,
+      "witness": [
+        0,
+        "0010644",
+        0
+      ]
+    },
+    "clean": [
+      1,
+      1,
+      0,
+      0
+    ],
+    "failures": [
+      {
+        "claim": "PB-13.bpf.witness",
+        "property": "main.assertion.3",
+        "steps": 19
+      },
+      {
+        "claim": "PB-13.host.witness",
+        "property": "main.assertion.4",
+        "steps": 20
+      }
+    ],
+    "observed": [
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "PB-14": {
+    "case": {
+      "branch": "both",
+      "expect": 1,
+      "fn": "unsafe_managed_image",
+      "id": "PB-14",
+      "mutation": "Omit the ownership condition.",
+      "twin": [
+        0,
+        "0100744",
+        0
+      ],
+      "twin_expect": 0,
+      "witness": [
+        1,
+        "0100744",
+        0
+      ]
+    },
+    "clean": [
+      1,
+      1,
+      0,
+      0
+    ],
+    "failures": [
+      {
+        "claim": "PB-14.bpf.witness",
+        "property": "main.assertion.3",
+        "steps": 19
+      },
+      {
+        "claim": "PB-14.host.witness",
+        "property": "main.assertion.4",
+        "steps": 20
+      }
+    ],
+    "observed": [
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "PB-15": {
+    "case": {
+      "branch": "both",
+      "expect": 1,
+      "fn": "unsafe_managed_image",
+      "id": "PB-15",
+      "mutation": "Omit the concurrent-write condition.",
+      "twin": [
+        0,
+        "0100711",
+        0
+      ],
+      "twin_expect": 0,
+      "witness": [
+        0,
+        "0100711",
+        1
+      ]
+    },
+    "clean": [
+      1,
+      1,
+      0,
+      0
+    ],
+    "failures": [
+      {
+        "claim": "PB-15.bpf.witness",
+        "property": "main.assertion.3",
+        "steps": 19
+      },
+      {
+        "claim": "PB-15.host.witness",
+        "property": "main.assertion.4",
+        "steps": 20
+      }
+    ],
+    "observed": [
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "PB-16": {
+    "case": {
+      "branch": "both",
+      "expect": 1,
+      "fn": "is_python_site_persist",
+      "id": "PB-16",
+      "mutation": "Forget the Python .pth suffix.",
+      "twin": [
+        "3.12/site-packages/example.py"
+      ],
+      "twin_expect": 0,
+      "witness": [
+        "3.12/site-packages/example.pth"
+      ]
+    },
+    "clean": [
+      1,
+      1,
+      0,
+      0
+    ],
+    "failures": [
+      {
+        "claim": "PB-16.bpf.witness",
+        "property": "main.assertion.3",
+        "steps": 671
+      },
+      {
+        "claim": "PB-16.host.witness",
+        "property": "main.assertion.4",
+        "steps": 672
+      }
+    ],
+    "observed": [
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "PB-17": {
+    "case": {
+      "branch": "both",
+      "expect": 0,
+      "fn": "is_python_site_persist",
+      "id": "PB-17",
+      "mutation": "Treat ordinary Python source as a customization module.",
+      "twin": [
+        "3.12/site-packages/sitecustomize.py"
+      ],
+      "twin_expect": 1,
+      "witness": [
+        "3.12/site-packages/ordinary.py"
+      ]
+    },
+    "clean": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "failures": [
+      {
+        "claim": "PB-17.bpf.witness",
+        "property": "main.assertion.3",
+        "steps": 593
+      },
+      {
+        "claim": "PB-17.host.witness",
+        "property": "main.assertion.4",
+        "steps": 594
+      }
+    ],
+    "observed": [
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "PB-18": {
+    "case": {
+      "branch": "both",
+      "expect": 0,
+      "fn": "is_python_site_persist",
+      "id": "PB-18",
+      "mutation": "Classify an ordinary shared library as a persistence file.",
+      "twin": [
+        "3.12/site-packages/native.pth"
+      ],
+      "twin_expect": 1,
+      "witness": [
+        "3.12/site-packages/native.so"
+      ]
+    },
+    "clean": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "failures": [
+      {
+        "claim": "PB-18.bpf.witness",
+        "property": "main.assertion.3",
+        "steps": 655
+      },
+      {
+        "claim": "PB-18.host.witness",
+        "property": "main.assertion.4",
+        "steps": 656
+      }
+    ],
+    "observed": [
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "PB-19": {
+    "case": {
+      "branch": "both",
+      "expect": 0,
+      "fn": "is_python_site_persist",
+      "id": "PB-19",
+      "mutation": "Match the customization filename as a prefix.",
+      "twin": [
+        "3.12/site-packages/usercustomize.py"
+      ],
+      "twin_expect": 1,
+      "witness": [
+        "3.12/site-packages/usercustomize.pyx"
+      ]
+    },
+    "clean": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "failures": [
+      {
+        "claim": "PB-19.bpf.witness",
+        "property": "main.assertion.3",
+        "steps": 585
+      },
+      {
+        "claim": "PB-19.host.witness",
+        "property": "main.assertion.4",
+        "steps": 586
+      }
+    ],
+    "observed": [
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "PB-20": {
+    "case": {
+      "branch": "both",
+      "expect": "OTHER",
+      "fn": "classify_access",
+      "id": "PB-20",
+      "mutation": "Remove the writing condition from the Documents rule.",
+      "twin": [
+        "Documents/report",
+        0,
+        1,
+        1
+      ],
+      "twin_expect": "DOCUMENTS",
+      "witness": [
+        "Documents/report",
+        0,
+        0,
+        1
+      ]
+    },
+    "clean": [
+      0,
+      0,
+      6,
+      6
+    ],
+    "failures": [
+      {
+        "claim": "PB-20.bpf.witness",
+        "property": "main.assertion.3",
+        "steps": 323
+      },
+      {
+        "claim": "PB-20.host.witness",
+        "property": "main.assertion.4",
+        "steps": 324
+      }
+    ],
+    "observed": [
+      6,
+      6,
+      6,
+      6
+    ]
+  },
+  "PB-21": {
+    "case": {
+      "branch": "both",
+      "expect": "STARTUP",
+      "fn": "classify_access",
+      "id": "PB-21",
+      "mutation": "Omit the site-persistence check for user package writes.",
+      "twin": [
+        ".local/lib/python3.12/site-packages/ordinary.py",
+        0,
+        1,
+        0
+      ],
+      "twin_expect": "OTHER",
+      "witness": [
+        ".local/lib/python3.12/site-packages/ordinary.pth",
+        0,
+        1,
+        0
+      ]
+    },
+    "clean": [
+      8,
+      8,
+      0,
+      0
+    ],
+    "failures": [
+      {
+        "claim": "PB-21.bpf.witness",
+        "property": "main.assertion.3",
+        "steps": 2313
+      },
+      {
+        "claim": "PB-21.host.witness",
+        "property": "main.assertion.4",
+        "steps": 2314
+      }
+    ],
+    "observed": [
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "PB-22": {
+    "case": {
+      "branch": "both",
+      "expect": "OTHER",
+      "fn": "classify_access",
+      "id": "PB-22",
+      "mutation": "Ignore the directory boundary of a Downloads execution.",
+      "twin": [
+        "Downloads/item",
+        1,
+        0,
+        0
+      ],
+      "twin_expect": "DOWNLOADS",
+      "witness": [
+        "DownloadsOld/item",
+        1,
+        0,
+        0
+      ]
+    },
+    "clean": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "failures": [
+      {
+        "claim": "PB-22.bpf.witness",
+        "property": "main.assertion.3",
+        "steps": 323
+      },
+      {
+        "claim": "PB-22.host.witness",
+        "property": "main.assertion.4",
+        "steps": 324
+      }
+    ],
+    "observed": [
+      1,
+      1,
+      1,
+      1
+    ]
+  }
+}
