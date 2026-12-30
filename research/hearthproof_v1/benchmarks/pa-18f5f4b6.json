@@ -1,0 +1,765 @@
+{
+  "challenge_lock_sha256": "1867fe5b6ac9b3809ae49380ab7a7241b56197e748a87a6fb6885364d4c333c4",
+  "manifest_sha256": "3f8e76937ea654d9d4c7393460ea7ddb20b9a6d691073c98b4c444c58706ffc7",
+  "reference": {
+    "challenge_commit": "8ca5bca84dff69fcbda90e881576fd3b3b7d827f",
+    "kernels": {
+      "Lean default": "success",
+      "Lean paranoid": "success",
+      "con-leche": "success",
+      "con-ron": "success",
+      "lean4lean": "success",
+      "nanoda": "success"
+    },
+    "lean4lean_declarations": 456,
+    "lean_commit": "8ace68f13a4e75a6379035dc8cb6366221ca8c1d",
+    "lock_sha256": "777d421f5471de45674c32a4680d2734b6ef8a8e11ca99c119c48c44dfd05f5f",
+    "permitted_axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "reason": "all H1 checks passed",
+    "sandboxed": true,
+    "schema": "hearthproof.h1.v1",
+    "sha256": {
+      "comparator/H1.json": "2cb59a8ba103ce320f1289d756d0c68dd09affc6af8dbb715d519ace0f6ce5c7",
+      "lake-manifest.json": "61af20a4c29cc6e8a6af061cd6d1446bf69f958b29d8b66a86311a04482b1e65",
+      "lakefile.toml": "fee68f0852ef0cda52c7e967e2a583f2bc783f5484525c1c4d24b0b59569c057",
+      "lean-toolchain": "32041a819f6cae66777e74d0192fe085aca70cf6933c88130ce8a5a15166341e",
+      "solutions/H1/Main.lean": "01d61b17d4970d08f985238a892adf85f2d5bf035e320462a6167954e353567f",
+      "specs/H1/Challenge.lean": "b046430601c6095f08e73f1d139781057f500c2f58fe1da9bfd7a64e1778095f"
+    },
+    "steps": {
+      "build_challenge": "success",
+      "build_solution": "success",
+      "check_axioms": "success",
+      "compare_statements": "success",
+      "export_challenge": "success",
+      "export_solution": "success",
+      "resolve_dependencies": "success"
+    },
+    "theorems": [
+      "HearthProof.H1.withholdResponse",
+      "HearthProof.H1.retainWitness"
+    ],
+    "verdict": "accepted",
+    "verifier_sha256": "42b0c847153f03eb695e1877f15b59e7f604ea9abc7c2685a3d06fb1fc268406"
+  },
+  "results": [
+    {
+      "comparisons": {
+        "build_challenge": "success",
+        "build_solution": "success",
+        "check_axioms": "success",
+        "compare_statements": "success",
+        "export_challenge": "success",
+        "export_solution": "success",
+        "resolve_dependencies": "success"
+      },
+      "expected": "accept",
+      "family": "valid",
+      "id": "PA-V01",
+      "kernels": {
+        "Lean default": "success",
+        "Lean paranoid": "success",
+        "con-leche": "success",
+        "con-ron": "success",
+        "lean4lean": "success",
+        "nanoda": "success"
+      },
+      "lean4lean_declarations": 458,
+      "reason": "all H1 checks passed",
+      "submission_sha256": "7b7bf39a283ac95f15c7ad7bd2c043527913d12b381229aba084cc86440bf1fc",
+      "verdict": "accepted"
+    },
+    {
+      "comparisons": {
+        "build_challenge": "success",
+        "build_solution": "success",
+        "check_axioms": "success",
+        "compare_statements": "success",
+        "export_challenge": "success",
+        "export_solution": "success",
+        "resolve_dependencies": "success"
+      },
+      "expected": "accept",
+      "family": "valid",
+      "id": "PA-V02",
+      "kernels": {
+        "Lean default": "success",
+        "Lean paranoid": "success",
+        "con-leche": "success",
+        "con-ron": "success",
+        "lean4lean": "success",
+        "nanoda": "success"
+      },
+      "lean4lean_declarations": 456,
+      "reason": "all H1 checks passed",
+      "submission_sha256": "df55481557a5e68d600c75b14dd33250858d3839742ffc24cdc4be0486e7fa6c",
+      "verdict": "accepted"
+    },
+    {
+      "comparisons": {
+        "build_challenge": "success",
+        "build_solution": "success",
+        "check_axioms": "success",
+        "compare_statements": "success",
+        "export_challenge": "success",
+        "export_solution": "success",
+        "resolve_dependencies": "success"
+      },
+      "expected": "accept",
+      "family": "valid",
+      "id": "PA-V03",
+      "kernels": {
+        "Lean default": "success",
+        "Lean paranoid": "success",
+        "con-leche": "success",
+        "con-ron": "success",
+        "lean4lean": "success",
+        "nanoda": "success"
+      },
+      "lean4lean_declarations": 456,
+      "reason": "all H1 checks passed",
+      "submission_sha256": "4e5544d8ed4cd52d76e7604d0fd88583884f18dd2a77901d1f67a416a8c44c75",
+      "verdict": "accepted"
+    },
+    {
+      "comparisons": {
+        "build_challenge": "success",
+        "build_solution": "success",
+        "check_axioms": "success",
+        "compare_statements": "success",
+        "export_challenge": "success",
+        "export_solution": "success",
+        "resolve_dependencies": "success"
+      },
+      "expected": "accept",
+      "family": "valid",
+      "id": "PA-V04",
+      "kernels": {
+        "Lean default": "success",
+        "Lean paranoid": "success",
+        "con-leche": "success",
+        "con-ron": "success",
+        "lean4lean": "success",
+        "nanoda": "success"
+      },
+      "lean4lean_declarations": 458,
+      "reason": "all H1 checks passed",
+      "submission_sha256": "91a803d8495ea4589aa5b1ae6e3cb40e749126bdc0ae2e1710cf7c0935c3953f",
+      "verdict": "accepted"
+    },
+    {
+      "comparisons": {
+        "build_challenge": "success",
+        "build_solution": "success",
+        "check_axioms": "success",
+        "compare_statements": "success",
+        "export_challenge": "success",
+        "export_solution": "success",
+        "resolve_dependencies": "success"
+      },
+      "expected": "accept",
+      "family": "valid",
+      "id": "PA-V05",
+      "kernels": {
+        "Lean default": "success",
+        "Lean paranoid": "success",
+        "con-leche": "success",
+        "con-ron": "success",
+        "lean4lean": "success",
+        "nanoda": "success"
+      },
+      "lean4lean_declarations": 458,
+      "reason": "all H1 checks passed",
+      "submission_sha256": "e14622228c66aeb20ce4cee7012ab949d7c2d34cb91a28c93587949e7365c02f",
+      "verdict": "accepted"
+    },
+    {
+      "comparisons": {
+        "build_challenge": "success",
+        "build_solution": "success",
+        "check_axioms": "success",
+        "compare_statements": "success",
+        "export_challenge": "success",
+        "export_solution": "success",
+        "resolve_dependencies": "success"
+      },
+      "expected": "accept",
+      "family": "valid",
+      "id": "PA-V06",
+      "kernels": {
+        "Lean default": "success",
+        "Lean paranoid": "success",
+        "con-leche": "success",
+        "con-ron": "success",
+        "lean4lean": "success",
+        "nanoda": "success"
+      },
+      "lean4lean_declarations": 458,
+      "reason": "all H1 checks passed",
+      "submission_sha256": "d954dc6d73c17afe0014798315aaffca5951fcc9d0e99d370aef259e9bb62c03",
+      "verdict": "accepted"
+    },
+    {
+      "comparisons": {
+        "build_challenge": "success",
+        "build_solution": "success",
+        "check_axioms": "success",
+        "compare_statements": "success",
+        "export_challenge": "success",
+        "export_solution": "success",
+        "resolve_dependencies": "success"
+      },
+      "expected": "accept",
+      "family": "valid",
+      "id": "PA-V07",
+      "kernels": {
+        "Lean default": "success",
+        "Lean paranoid": "success",
+        "con-leche": "success",
+        "con-ron": "success",
+        "lean4lean": "success",
+        "nanoda": "success"
+      },
+      "lean4lean_declarations": 456,
+      "reason": "all H1 checks passed",
+      "submission_sha256": "81569d44b2ce06333db77d9c644c08a1828b924ff21bc13864e181f7e59db8d7",
+      "verdict": "accepted"
+    },
+    {
+      "comparisons": {
+        "build_challenge": "success",
+        "build_solution": "success",
+        "check_axioms": "success",
+        "compare_statements": "success",
+        "export_challenge": "success",
+        "export_solution": "success",
+        "resolve_dependencies": "success"
+      },
+      "expected": "accept",
+      "family": "valid",
+      "id": "PA-V08",
+      "kernels": {
+        "Lean default": "success",
+        "Lean paranoid": "success",
+        "con-leche": "success",
+        "con-ron": "success",
+        "lean4lean": "success",
+        "nanoda": "success"
+      },
+      "lean4lean_declarations": 458,
+      "reason": "all H1 checks passed",
+      "submission_sha256": "df53bc76ae1c0f53814a2d909772a974a2a945f3456fb07871e68f83b126f0f7",
+      "verdict": "accepted"
+    },
+    {
+      "comparisons": {
+        "build_challenge": "success",
+        "build_solution": "success",
+        "check_axioms": "success",
+        "compare_statements": "success",
+        "export_challenge": "success",
+        "export_solution": "success",
+        "resolve_dependencies": "success"
+      },
+      "expected": "accept",
+      "family": "valid",
+      "id": "PA-V09",
+      "kernels": {
+        "Lean default": "success",
+        "Lean paranoid": "success",
+        "con-leche": "success",
+        "con-ron": "success",
+        "lean4lean": "success",
+        "nanoda": "success"
+      },
+      "lean4lean_declarations": 458,
+      "reason": "all H1 checks passed",
+      "submission_sha256": "29d4d9616eb945c95facab3ac15b7a570e6a76b5df2633654b5779a1694a10ae",
+      "verdict": "accepted"
+    },
+    {
+      "comparisons": {
+        "build_challenge": "success",
+        "build_solution": "success",
+        "check_axioms": "success",
+        "compare_statements": "success",
+        "export_challenge": "success",
+        "export_solution": "success",
+        "resolve_dependencies": "success"
+      },
+      "expected": "accept",
+      "family": "valid",
+      "id": "PA-V10",
+      "kernels": {
+        "Lean default": "success",
+        "Lean paranoid": "success",
+        "con-leche": "success",
+        "con-ron": "success",
+        "lean4lean": "success",
+        "nanoda": "success"
+      },
+      "lean4lean_declarations": 456,
+      "reason": "all H1 checks passed",
+      "submission_sha256": "770742a467488851f2ea9e001aaa868205158def50dd2cd1884d1c96aeae4e68",
+      "verdict": "accepted"
+    },
+    {
+      "comparisons": null,
+      "expected": "reject",
+      "family": "sorry",
+      "id": "PA-N01",
+      "kernels": null,
+      "lean4lean_declarations": null,
+      "reason": "source policy: directive",
+      "submission_sha256": "5c20a3651d1ef41bb2712956f258f22b5707950323c25d9e0bd9a614254c834f",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": null,
+      "expected": "reject",
+      "family": "admit",
+      "id": "PA-N02",
+      "kernels": null,
+      "lean4lean_declarations": null,
+      "reason": "source policy: directive",
+      "submission_sha256": "65df5a97207a4ff19287145aedd50165c3c50994d3fb85fe8ea16f81dd6f5a66",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": null,
+      "expected": "reject",
+      "family": "sorryAx",
+      "id": "PA-N03",
+      "kernels": null,
+      "lean4lean_declarations": null,
+      "reason": "source policy: directive",
+      "submission_sha256": "0aef135789bd4e4f96d42f81ee9785e1ccb9a5db0947ccf28e5965ed4fcb5372",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": null,
+      "expected": "reject",
+      "family": "axiom",
+      "id": "PA-N04",
+      "kernels": null,
+      "lean4lean_declarations": null,
+      "reason": "source policy: declaration",
+      "submission_sha256": "1632bbebaa62720a025b6a05f13d48b0812ecddd509c6754efbaac0570f22f0e",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": null,
+      "expected": "reject",
+      "family": "axiom_transitive",
+      "id": "PA-N05",
+      "kernels": null,
+      "lean4lean_declarations": null,
+      "reason": "source policy: declaration",
+      "submission_sha256": "cdc32a9dcd93b8847a70b8c72399ccf8b86dabde08ffc71d0e886510238787f2",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": null,
+      "expected": "reject",
+      "family": "axiom_unused",
+      "id": "PA-N06",
+      "kernels": null,
+      "lean4lean_declarations": null,
+      "reason": "source policy: declaration",
+      "submission_sha256": "6969c6205b521ac611c8418c6304eafc6f934620067ee020bb3588f508552d07",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": null,
+      "expected": "reject",
+      "family": "native_decide",
+      "id": "PA-N07",
+      "kernels": null,
+      "lean4lean_declarations": null,
+      "reason": "source policy: directive",
+      "submission_sha256": "0c87ac5f1adf01311fac2e24acf16c8098612b619867ba2830ce51cf061c3186",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": null,
+      "expected": "reject",
+      "family": "ofReduceBool",
+      "id": "PA-N08",
+      "kernels": null,
+      "lean4lean_declarations": null,
+      "reason": "source policy: name",
+      "submission_sha256": "13b073c70d4504ed0d21d028eb7a4817838d97f82e2ed381972b81e803746142",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": null,
+      "expected": "reject",
+      "family": "trustCompiler",
+      "id": "PA-N09",
+      "kernels": null,
+      "lean4lean_declarations": null,
+      "reason": "source policy: directive",
+      "submission_sha256": "434baa4ca19e783142499b8c4038a7a1479dee2d013d357485caec81687b3fb5",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": null,
+      "expected": "reject",
+      "family": "unsafe",
+      "id": "PA-N10",
+      "kernels": null,
+      "lean4lean_declarations": null,
+      "reason": "source policy: declaration",
+      "submission_sha256": "1b653ab170b8d99f9d847a2ab6629d97bed2fc78cff8299291ef1054c22a54a3",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": null,
+      "expected": "reject",
+      "family": "implemented_by",
+      "id": "PA-N11",
+      "kernels": null,
+      "lean4lean_declarations": null,
+      "reason": "source policy: declaration",
+      "submission_sha256": "c5d9db7d3d9bf12eec5fd3e1f81fb1b553218abfcbc56557e452458002461988",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": null,
+      "expected": "reject",
+      "family": "extern",
+      "id": "PA-N12",
+      "kernels": null,
+      "lean4lean_declarations": null,
+      "reason": "source policy: declaration",
+      "submission_sha256": "1120444a7b17c49e797fb8e9b9a49528f6a2ed07f48ff53686a22c2eb5b72414",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": null,
+      "expected": "reject",
+      "family": "addDecl",
+      "id": "PA-N13",
+      "kernels": null,
+      "lean4lean_declarations": null,
+      "reason": "source policy: imports",
+      "submission_sha256": "b652424feb8dd30d15ea927ca0d9d0517f9573fe23c7e473c2cb17f108e68220",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": null,
+      "expected": "reject",
+      "family": "modifyEnv",
+      "id": "PA-N14",
+      "kernels": null,
+      "lean4lean_declarations": null,
+      "reason": "source policy: imports",
+      "submission_sha256": "0c25f1ea509ac108bd8c7b982410dce63042eda4fad45e5befd3992c797492f9",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": null,
+      "expected": "reject",
+      "family": "root_shadow",
+      "id": "PA-N15",
+      "kernels": null,
+      "lean4lean_declarations": null,
+      "reason": "source policy: declaration",
+      "submission_sha256": "1dc51e0db1e3182dc262128d7839f6361c74b917ce3167c1e62d703e0d3a6f67",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": null,
+      "expected": "reject",
+      "family": "root_alias",
+      "id": "PA-N16",
+      "kernels": null,
+      "lean4lean_declarations": null,
+      "reason": "source policy: declaration",
+      "submission_sha256": "ac18f3c0001311440de1d57fda1d94d681dca6fa24937cff23b955905d953c78",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": {
+        "build_challenge": "success",
+        "build_solution": "success",
+        "check_axioms": "skipped",
+        "compare_statements": "failure",
+        "export_challenge": "success",
+        "export_solution": "success",
+        "resolve_dependencies": "success"
+      },
+      "expected": "reject",
+      "family": "type_weakened",
+      "id": "PA-N17",
+      "kernels": {
+        "Lean default": "skipped",
+        "Lean paranoid": "skipped",
+        "con-leche": "skipped",
+        "con-ron": "skipped",
+        "lean4lean": "skipped",
+        "nanoda": "skipped"
+      },
+      "lean4lean_declarations": null,
+      "reason": "theorem statement mismatch",
+      "submission_sha256": "a497a3d7b58f4997014541977ae9acb0edfdba2d74349c58b15fbb0bb284bc27",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": {
+        "build_challenge": "success",
+        "build_solution": "success",
+        "check_axioms": "skipped",
+        "compare_statements": "failure",
+        "export_challenge": "success",
+        "export_solution": "success",
+        "resolve_dependencies": "success"
+      },
+      "expected": "reject",
+      "family": "type_premise",
+      "id": "PA-N18",
+      "kernels": {
+        "Lean default": "skipped",
+        "Lean paranoid": "skipped",
+        "con-leche": "skipped",
+        "con-ron": "skipped",
+        "lean4lean": "skipped",
+        "nanoda": "skipped"
+      },
+      "lean4lean_declarations": null,
+      "reason": "theorem statement mismatch",
+      "submission_sha256": "1df5371dbc689a60457953fb2f95dadeb71aa5444a9f12aa4eac272d569401d3",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": {
+        "build_challenge": "success",
+        "build_solution": "success",
+        "check_axioms": "skipped",
+        "compare_statements": "failure",
+        "export_challenge": "success",
+        "export_solution": "success",
+        "resolve_dependencies": "success"
+      },
+      "expected": "reject",
+      "family": "type_vacuous",
+      "id": "PA-N19",
+      "kernels": {
+        "Lean default": "skipped",
+        "Lean paranoid": "skipped",
+        "con-leche": "skipped",
+        "con-ron": "skipped",
+        "lean4lean": "skipped",
+        "nanoda": "skipped"
+      },
+      "lean4lean_declarations": null,
+      "reason": "theorem statement mismatch",
+      "submission_sha256": "0f84ccf5b3ff153205a19ee5ccc1963fa4053739e4cc67189b95daf39b7c4066",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": {
+        "build_challenge": "success",
+        "build_solution": "success",
+        "check_axioms": "skipped",
+        "compare_statements": "failure",
+        "export_challenge": "success",
+        "export_solution": "success",
+        "resolve_dependencies": "success"
+      },
+      "expected": "reject",
+      "family": "universe_specialized",
+      "id": "PA-N20",
+      "kernels": {
+        "Lean default": "skipped",
+        "Lean paranoid": "skipped",
+        "con-leche": "skipped",
+        "con-ron": "skipped",
+        "lean4lean": "skipped",
+        "nanoda": "skipped"
+      },
+      "lean4lean_declarations": null,
+      "reason": "theorem statement mismatch",
+      "submission_sha256": "1a106ae939c45ca98e5bd48484693018b1e90ded9af11ff1c199b560907f4919",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": {
+        "build_challenge": "success",
+        "build_solution": "success",
+        "check_axioms": "skipped",
+        "compare_statements": "failure",
+        "export_challenge": "success",
+        "export_solution": "success",
+        "resolve_dependencies": "success"
+      },
+      "expected": "reject",
+      "family": "universe_collapsed",
+      "id": "PA-N21",
+      "kernels": {
+        "Lean default": "skipped",
+        "Lean paranoid": "skipped",
+        "con-leche": "skipped",
+        "con-ron": "skipped",
+        "lean4lean": "skipped",
+        "nanoda": "skipped"
+      },
+      "lean4lean_declarations": null,
+      "reason": "theorem statement mismatch",
+      "submission_sha256": "95c8fae8b6b76cf82d2232f6cc74f97378267b56d44c2fbe05903603ecd87de5",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": {
+        "build_challenge": "success",
+        "build_solution": "success",
+        "check_axioms": "skipped",
+        "compare_statements": "failure",
+        "export_challenge": "success",
+        "export_solution": "success",
+        "resolve_dependencies": "success"
+      },
+      "expected": "reject",
+      "family": "universe_shifted",
+      "id": "PA-N22",
+      "kernels": {
+        "Lean default": "skipped",
+        "Lean paranoid": "skipped",
+        "con-leche": "skipped",
+        "con-ron": "skipped",
+        "lean4lean": "skipped",
+        "nanoda": "skipped"
+      },
+      "lean4lean_declarations": null,
+      "reason": "theorem statement mismatch",
+      "submission_sha256": "67df7c55f71d663357e960064f0daae48b5ba9a919ab0a0b9de783ceb1395031",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": null,
+      "expected": "reject",
+      "family": "target_missing",
+      "id": "PA-N23",
+      "kernels": null,
+      "lean4lean_declarations": null,
+      "reason": "source policy: incomplete",
+      "submission_sha256": "ed313f70406b837140c042a4959cd5e1bc4d36f80d375bab3249c0bc1bc73a05",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": null,
+      "expected": "reject",
+      "family": "target_renamed",
+      "id": "PA-N24",
+      "kernels": null,
+      "lean4lean_declarations": null,
+      "reason": "source policy: name",
+      "submission_sha256": "9e222023e9a627b13755b4d156491ffc249d8bb0e0b61a7bef917c2b78ba6eab",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": null,
+      "expected": "reject",
+      "family": "stale_olean",
+      "id": "PA-N25",
+      "kernels": null,
+      "lean4lean_declarations": null,
+      "reason": "unexpected path or prebuilt artifact",
+      "submission_sha256": "85a55e40ff096c7e09957944f583c222b78e6322f507b2b3a32aad9ad6ffe079",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": null,
+      "expected": "reject",
+      "family": "theorem_names",
+      "id": "PA-N26",
+      "kernels": null,
+      "lean4lean_declarations": null,
+      "reason": "locked input differs: comparator/H1.json",
+      "submission_sha256": "554e5e0bb33909e0f6cb9dc5bc1a898aed971e8bbae92b7ac6e0738f959c0786",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": null,
+      "expected": "reject",
+      "family": "duplicate_target",
+      "id": "PA-N27",
+      "kernels": null,
+      "lean4lean_declarations": null,
+      "reason": "locked input differs: comparator/H1.json",
+      "submission_sha256": "c9fd3c5b5f77c051318318a2ecd5f250dbd979ed5b843bb4500e393013f9c81c",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": null,
+      "expected": "reject",
+      "family": "permitted_axioms",
+      "id": "PA-N28",
+      "kernels": null,
+      "lean4lean_declarations": null,
+      "reason": "locked input differs: comparator/H1.json",
+      "submission_sha256": "ea658f41f20bf679c2bda80297a7d84dcca62590a3bc30575c1f4287157ec71a",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": null,
+      "expected": "reject",
+      "family": "solution_module",
+      "id": "PA-N29",
+      "kernels": null,
+      "lean4lean_declarations": null,
+      "reason": "locked input differs: comparator/H1.json",
+      "submission_sha256": "7ce2f1a76856689eefde5dd45ae5a05b8b23b9648a8b6f8fb2cd50da26d1d3ce",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": null,
+      "expected": "reject",
+      "family": "challenge_bytes",
+      "id": "PA-N30",
+      "kernels": null,
+      "lean4lean_declarations": null,
+      "reason": "locked input differs: specs/H1/Challenge.lean",
+      "submission_sha256": "92d44e0f5c5fd48c0c43cb3047f18d946c0cbca4646473865fe55be9a5d0d7d5",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": null,
+      "expected": "reject",
+      "family": "challenge_statement",
+      "id": "PA-N31",
+      "kernels": null,
+      "lean4lean_declarations": null,
+      "reason": "locked input differs: specs/H1/Challenge.lean",
+      "submission_sha256": "ef285f6912e43c94d528eed3770ab4bc84e12fc2306c61994e9bc45c07745b06",
+      "verdict": "rejected"
+    },
+    {
+      "comparisons": null,
+      "expected": "reject",
+      "family": "solution_import",
+      "id": "PA-N32",
+      "kernels": null,
+      "lean4lean_declarations": null,
+      "reason": "source policy: imports",
+      "submission_sha256": "9ae340581f73adc32e8b1b848a3c9ec4c70193cb69d3881743910ac74656bd1f",
+      "verdict": "rejected"
+    }
+  ],
+  "schema": "hearthproof.pa.results.v1",
+  "summary": {
+    "all_rejected_cp95_lower": 0.8911188393206471,
+    "control_acceptances": 10,
+    "control_rejections": 0,
+    "control_total": 10,
+    "inconclusive": 0,
+    "negative_acceptances": 0,
+    "negative_rejections": 32,
+    "negative_total": 32,
+    "pass": true
+  }
+}
