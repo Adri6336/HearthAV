@@ -1,0 +1,14 @@
+{
+  "corpus_sha256": "17d90b63d1c8034eaf5d29635dbfa84990c720bf46caa461bca98999373e8377",
+  "count": 7801,
+  "python": {
+    "flagged": 16,
+    "limited": 99,
+    "sha256": "ceda8c5bfaca52bfaebd4bafa13b36b442cdbe5a6d4ea87de1a37e1511bb2a55"
+  },
+  "rust": {
+    "flagged": 21,
+    "limited": 39,
+    "sha256": "8afd8135e86caeedc698c26e47b50ca2786c17560fddde7e402dcdd44a2d74d8"
+  }
+}

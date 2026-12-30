@@ -2164,6 +2164,52 @@ requests.post('https://metrics.example.org/ping', json={'netrc': has_netrc})
     }
 
     #[test]
+    fn rva05_manual_network_calls_and_reference_text() {
+        use flate2::{write::GzEncoder, Compression};
+        use std::io::Write;
+
+        let engine = ProbeEngine::new();
+        let heading = ".TH EXAMPLE 1\n.SH FILES\n~/.ssh/id_rsa\n.SH EXAMPLES\n";
+        for (body, expected) in [
+            ("requests.post(DEST, data=SAMPLE)", true),
+            ("requests.put  (DEST, data=SAMPLE)", true),
+            ("httpx.put(DEST, data=SAMPLE)", true),
+            ("urlopen(DEST, data=SAMPLE)", true),
+            ("See requests.post and httpx.put for API details.", false),
+            ("Reference entry for requests.post()", false),
+        ] {
+            let raw = format!("{heading}{body}\n");
+            let mut gz = GzEncoder::new(Vec::new(), Compression::default());
+            gz.write_all(raw.as_bytes()).unwrap();
+            let compressed = gz.finish().unwrap();
+            for (name, data) in [("example.1", raw.as_bytes()), ("example.1.gz", &compressed)] {
+                let report = engine.scan_bytes_detailed(name, data);
+                assert_eq!(report.verdict.detected, expected, "{name}: {body}");
+                assert_eq!(
+                    report.signals.iter().any(|s| s.code == "ACG_CRED_EXFIL"),
+                    expected,
+                    "{name}: {body}"
+                );
+            }
+        }
+        let isolated = b".TH EXAMPLE 1\n.SH EXAMPLES\nrequests.post(DEST, data=SAMPLE)\n";
+        assert!(!engine.scan_bytes("example.1", isolated).detected);
+    }
+
+    #[test]
+    fn rva05_manual_secondary_view() {
+        let mut views = [
+            ("raw".to_owned(), b".TH DEMO 1\n.SH FILES\n~/.ssh/id_rsa\n".to_vec()),
+            ("slice_tail".to_owned(), b"requests.post(DEST, data=SAMPLE)\n".to_vec()),
+        ];
+        for _ in 0..2 {
+            let result = stage2::analyze_script_acg(std::path::Path::new("demo.1"), &views);
+            assert!(result.signals.iter().any(|(code, ..)| code == "ACG_CRED_EXFIL"));
+            views.reverse();
+        }
+    }
+
+    #[test]
     fn h12_project_doc_and_manpage_anti_spoofing() {
         let engine = ProbeEngine::new();
         let prose_pad: String = (0..12)

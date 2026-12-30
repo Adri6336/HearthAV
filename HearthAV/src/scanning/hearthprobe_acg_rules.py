@@ -1446,6 +1446,11 @@ _MANUAL_DOC_EXTENSIONS: frozenset[str] = frozenset({
     ".1", ".2", ".3", ".4", ".5", ".6", ".7", ".8", ".9", ".man", ".txt", ".mdoc",
 })
 _MANUAL_SECTION_EXT_RE = re.compile(r"^(?:\.[1-9][a-z]{0,2}|\.info-[0-9]{1,3})$")
+# Manuals routinely name APIs and show empty signatures. Only a call with
+# arguments vetoes document suppression. It never creates a signal by itself.
+_DOC_HTTP_CALL_RE = re.compile(
+    r"\b(?:(?:requests|httpx)\.(?:get|post|put|request)|urlopen|urlretrieve)\s{0,4}\(\s*[^)\s]"
+)
 _EXEC_CODE_SYNTAX_RE = re.compile(
     r"(?:\bimport\s+[A-Za-z_]|from\s+[A-Za-z_][\w.]*\s+import\b"
     r"|\b__import__\s*\(|\bexec\s*\(\s*[^\s)]|\beval\s*\(\s*[^\s)]"
