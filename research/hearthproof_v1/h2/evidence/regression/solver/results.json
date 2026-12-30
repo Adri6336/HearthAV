@@ -1,0 +1,3903 @@
+{
+  "cpu_affinity": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "date_utc": "2026-12-30T13:44:09+00:00",
+  "jobs": [
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "257"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 84
+      },
+      "elapsed_seconds": 24.925358,
+      "exit_code": 0,
+      "id": "leaf",
+      "kind": "proof",
+      "properties": [
+        {
+          "description": "H2.leaf",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#leaf.json",
+      "raw_sha256": "900c57d13bdc908d8159488ca4e2a4a6e0887bee54fb03dd31e988b2c12bbc69",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "leaf.inc": "6a6b5a7e9017d0ed4a31868432a0c2f335a15b54d363e4e320f43f2c3973930a",
+        "main.c": "9d69ff211101593b31e19e873ff8bee9ea902ed00b3dfdd3303d0e0830c3703b",
+        "names.inc": "1da2234e6c4bb5c39724988d8c33cf64b70580f7b2241a2598c5fc7adf6ae288",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601",
+        "spec.h": "e49b73e6997cfaef1ef7b910e4b81d92a8b125b7ed745c7b6d1c77be8d38ce9b"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "65"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 1329
+      },
+      "elapsed_seconds": 14.292924,
+      "exit_code": 0,
+      "id": "relative",
+      "kind": "proof",
+      "properties": [
+        {
+          "description": "H2.relative",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "H2.python_call",
+          "id": "observe_python.assertion.1",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#relative.json",
+      "raw_sha256": "1db984781fcd8137f86adaf91ec798ddf939236ea512c40e289d8f3bb4d6e81b",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "helpers.inc": "3ce2107c6ec511eca72890480bd908ae32aaf0a4d2c1c62f75ecaff107ef326c",
+        "main.c": "c55663dbf95acb4c49dadfacbb1e6d65f6e3b08db51db9c52c6ec72e32b67ac0",
+        "names.inc": "1da2234e6c4bb5c39724988d8c33cf64b70580f7b2241a2598c5fc7adf6ae288",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601",
+        "relative.inc": "066481f9ef252c78713da5fe3bfeb529664b39095c3fce46af072ee87a76babe",
+        "spec.h": "9b4077f96e93a4d46939859ff943ffd792ce9c4dd67627482d8f42acf4ce025d"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "129",
+        "--unwindset",
+        "host_hearth_streq.0:34,bpf_hearth_streq.0:5"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 511
+      },
+      "elapsed_seconds": 13.158354,
+      "exit_code": 0,
+      "id": "quarantine",
+      "kind": "proof",
+      "properties": [
+        {
+          "description": "H2.quarantine",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#quarantine.json",
+      "raw_sha256": "1f2a66899752e166f115d4d34b9429c10481782791c504a203fa19c161fd1c22",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "cfec14340d6430892329aea093186d1fa78297a17396f12571082ca1329c5866",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601",
+        "spec.h": "e49b73e6997cfaef1ef7b910e4b81d92a8b125b7ed745c7b6d1c77be8d38ce9b"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "33",
+        "--unwindset",
+        "host_hearth_streq.0:33,bpf_hearth_streq.0:5"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 459
+      },
+      "elapsed_seconds": 7.170028,
+      "exit_code": 0,
+      "id": "secret",
+      "kind": "proof",
+      "properties": [
+        {
+          "description": "H2.secret",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#secret.json",
+      "raw_sha256": "f268079d1bf2f518e5d6b5f4247cf1157aa7989135fe870934c4ecbab270101c",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "7631930a48723372e006378b43204e06cd3c7297149393daa7d3abd17aeeaccf",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601",
+        "spec.h": "e49b73e6997cfaef1ef7b910e4b81d92a8b125b7ed745c7b6d1c77be8d38ce9b"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "129",
+        "--unwindset",
+        "host_hearth_streq.0:17,bpf_hearth_streq.0:3",
+        "--arrays-uf-always"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 617
+      },
+      "elapsed_seconds": 5.693137,
+      "exit_code": 0,
+      "id": "front",
+      "kind": "proof",
+      "properties": [
+        {
+          "description": "H2.front",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "H2.owned_relative",
+          "id": "route.assertion.1",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#front.json",
+      "raw_sha256": "a081334978b40dc05c478fd22beeac81e3872c98f26db587e3001e6a6b7fe2ba",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "25c031bce14e0a8c56ba4a6f7707f792905d1afe38d19fee32d0e6867dd82a1c",
+        "policy.h": "0fd4f71468f6106b5286f5208930f8a7315254ebfcf2ae4afd784a0eedd55ece",
+        "spec.h": "58099c35fad6902c7de9d217495c2a7ab9e4d205218c16403e2f5fdc308faea7"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "129",
+        "--arrays-uf-always"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 150
+      },
+      "elapsed_seconds": 4.728667,
+      "exit_code": 0,
+      "id": "home",
+      "kind": "proof",
+      "properties": [
+        {
+          "description": "H2.home",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#home.json",
+      "raw_sha256": "245c1ed49b653365ce9bfba477bf7896da50e5fc8e796437409bca19407d315f",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "859e58cbf06f6a53d39ead7a9c4f97108a0f94275f69e6059224941bc32420f3",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601",
+        "spec.h": "e49b73e6997cfaef1ef7b910e4b81d92a8b125b7ed745c7b6d1c77be8d38ce9b"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "17",
+        "--unwindset",
+        "host_hearth_streq.0:17,bpf_hearth_streq.0:3",
+        "--arrays-uf-always"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 505
+      },
+      "elapsed_seconds": 0.919468,
+      "exit_code": 0,
+      "id": "version",
+      "kind": "proof",
+      "properties": [
+        {
+          "description": "H2.version",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "H2.owned_leaf",
+          "id": "observe_leaf.assertion.1",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#version.json",
+      "raw_sha256": "f390f994ba0861691891473863f30318b45234f03a5427221c6c5a19cd9063e4",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "cf228e8a7c0631a0f30ef3e4e1f0b95f2ea38d6129ba3dae7da69112e5c16114",
+        "policy.h": "844b93dbb53b59a53b42b0dc503c86d9608c43d4b8c7e1dba40fce408da7ca6a",
+        "spec.h": "efe2f9ff5ce80499cf268659a90aa50f9629a3b324389695361581aafcc343e3"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "9",
+        "--arrays-uf-always"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 358
+      },
+      "elapsed_seconds": 1.351494,
+      "exit_code": 0,
+      "id": "step",
+      "kind": "proof",
+      "properties": [
+        {
+          "description": "H2.progress",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "H2.step_equivalence",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "H2.advance",
+          "id": "transition.assertion.1",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#step.json",
+      "raw_sha256": "b42d16b992430e9a6d04444f57baa47112aebe96160f3e414f76e56e16660f3a",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "69c392ab589864edb74bf3af3f38575aa0c17ff238c25c766aaed4d8e30e788d",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601",
+        "spec.h": "e49b73e6997cfaef1ef7b910e4b81d92a8b125b7ed745c7b6d1c77be8d38ce9b",
+        "transition.inc": "ba25688ab7dea2216ae9397595a479c381058eef2b3fa013fa47065aac68906d"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "65",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 342
+      },
+      "elapsed_seconds": 1.081255,
+      "exit_code": 0,
+      "id": "literal",
+      "kind": "proof",
+      "properties": [
+        {
+          "description": "H2.literal",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#literal.json",
+      "raw_sha256": "51384b7a04642e21c4b52a3a300f518b3995bf3afce1b27330527c431aa3ed42",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "d39d493faf787fb9bc3e95444900676d910850a5947b2434731091cea850cc3a",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601",
+        "spec.h": "e49b73e6997cfaef1ef7b910e4b81d92a8b125b7ed745c7b6d1c77be8d38ce9b"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "1"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 1
+      },
+      "elapsed_seconds": 0.138193,
+      "exit_code": 0,
+      "id": "image",
+      "kind": "proof",
+      "properties": [
+        {
+          "description": "H2.image",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#image.json",
+      "raw_sha256": "5df44c78d9ded09417ad8073672742dbe8571a4b7b5f33dda01db06f98f2f43c",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "cd60b560ec5dcdd4988b7642537f39c7b9bb7bd4a3cc5c23c7c372e607cbf805",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601",
+        "spec.h": "e49b73e6997cfaef1ef7b910e4b81d92a8b125b7ed745c7b6d1c77be8d38ce9b"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "129",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 317
+      },
+      "elapsed_seconds": 0.221618,
+      "exit_code": 0,
+      "id": "PB-01-clean",
+      "kind": "clean",
+      "properties": [
+        {
+          "description": "PB-01.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-01.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-01.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-01.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-01-clean.json",
+      "raw_sha256": "60d13fc1087afcfeb3facba9fe5207ba03ba73ef42641d3fd4a0cff7ee2d2241",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "ddd93125c238ca177978213d47fe12e85994c065b3a52ba6e1b5bf9e911bc227",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "129",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "host",
+      "counts": {
+        "FAILURE": 1,
+        "SUCCESS": 317
+      },
+      "elapsed_seconds": 0.246457,
+      "exit_code": 10,
+      "id": "PB-01",
+      "kind": "mutation",
+      "properties": [
+        {
+          "description": "PB-01.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-01.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-01.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-01.host.witness",
+          "id": "main.assertion.4",
+          "status": "FAILURE"
+        }
+      ],
+      "raw": "cbmc.zip#PB-01.json",
+      "raw_sha256": "10c311d238303c0c0829b27c159dacf92374d1039259084f2ff0a81b90f21671",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "ddd93125c238ca177978213d47fe12e85994c065b3a52ba6e1b5bf9e911bc227",
+        "policy.h": "7c5e506fa947a4228b48d3c608aee6d310f0a256812a1c737052c36b4622421b"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "trace_file": "traces.json#PB-01"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "129",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 317
+      },
+      "elapsed_seconds": 0.218272,
+      "exit_code": 0,
+      "id": "PB-02-clean",
+      "kind": "clean",
+      "properties": [
+        {
+          "description": "PB-02.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-02.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-02.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-02.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-02-clean.json",
+      "raw_sha256": "a9e870cde0521ed7ab4a8bd586e36b7ad1ec5b36e8bf50e7c34e9eac1a1cdd4a",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "72737e7e2e69241e31769577130e8512970151feb7b446ff2020aa73e61dcdd8",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "129",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "bpf",
+      "counts": {
+        "FAILURE": 1,
+        "SUCCESS": 316
+      },
+      "elapsed_seconds": 0.207729,
+      "exit_code": 10,
+      "id": "PB-02",
+      "kind": "mutation",
+      "properties": [
+        {
+          "description": "PB-02.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-02.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-02.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "FAILURE"
+        },
+        {
+          "description": "PB-02.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-02.json",
+      "raw_sha256": "6cc8448e51dd3afe5e1e2ac8fa61d419776f32a96adba8dd6796dc90968b2964",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "72737e7e2e69241e31769577130e8512970151feb7b446ff2020aa73e61dcdd8",
+        "policy.h": "4de04c29926d306bc6b24eb0d05ac9bdf928ef83e50623f4dd3bda51053c3c12"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "trace_file": "traces.json#PB-02"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "129",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 317
+      },
+      "elapsed_seconds": 0.267145,
+      "exit_code": 0,
+      "id": "PB-03-clean",
+      "kind": "clean",
+      "properties": [
+        {
+          "description": "PB-03.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-03.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-03.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-03.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-03-clean.json",
+      "raw_sha256": "004195595cdae87a7b8fab07fd9c449cf2c13d6fb98bf94c0125ec1cf1f9912a",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "7be62c8e4a469bee2e545468f19bed07cfc476a88ef3d0222d901d9274675a85",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "129",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "bpf",
+      "counts": {
+        "FAILURE": 1,
+        "SUCCESS": 316
+      },
+      "elapsed_seconds": 0.247463,
+      "exit_code": 10,
+      "id": "PB-03",
+      "kind": "mutation",
+      "properties": [
+        {
+          "description": "PB-03.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-03.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-03.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "FAILURE"
+        },
+        {
+          "description": "PB-03.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-03.json",
+      "raw_sha256": "07300e3660fdc3aea72345af50f39f94e45d0c89cefb9b50f6c9c20f14f992b7",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "7be62c8e4a469bee2e545468f19bed07cfc476a88ef3d0222d901d9274675a85",
+        "policy.h": "c791986ff8311cdb45064f3bc3cda48480fd1f7463f99b120aff8cfc719738ed"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "trace_file": "traces.json#PB-03"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "129",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 317
+      },
+      "elapsed_seconds": 0.264022,
+      "exit_code": 0,
+      "id": "PB-04-clean",
+      "kind": "clean",
+      "properties": [
+        {
+          "description": "PB-04.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-04.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-04.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-04.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-04-clean.json",
+      "raw_sha256": "33bc14c9cba0e1d768f0c539d90f764a9c3d59aab710eaa8914ba0bfcf79fbf5",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "5a64b4e3b0ffcff36ecdf3a76c87da3cb6aee5aec1a548606621c403aa5c8593",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "129",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "bpf",
+      "counts": {
+        "FAILURE": 1,
+        "SUCCESS": 316
+      },
+      "elapsed_seconds": 0.290495,
+      "exit_code": 10,
+      "id": "PB-04",
+      "kind": "mutation",
+      "properties": [
+        {
+          "description": "PB-04.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-04.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-04.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "FAILURE"
+        },
+        {
+          "description": "PB-04.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-04.json",
+      "raw_sha256": "82fbf0cd411fc36117cb488e58457d2f5bbfbad7bcc38f2803b0cec988a858b5",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "5a64b4e3b0ffcff36ecdf3a76c87da3cb6aee5aec1a548606621c403aa5c8593",
+        "policy.h": "bb947ed0d4b9213d40c37db62bc1c4699eb49aea581775c4e04541b237319fd1"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "trace_file": "traces.json#PB-04"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "129",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 317
+      },
+      "elapsed_seconds": 0.320274,
+      "exit_code": 0,
+      "id": "PB-05-clean",
+      "kind": "clean",
+      "properties": [
+        {
+          "description": "PB-05.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-05.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-05.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-05.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-05-clean.json",
+      "raw_sha256": "3f03c36b00b72abeee93369f8307a023f217cb40a765e6a918a6012df85fc1e4",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "8c546aeb76ef94e3e91101e76e5e21432f2f2799e09dcd7e69389cc5084fb192",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "129",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "bpf",
+      "counts": {
+        "FAILURE": 1,
+        "SUCCESS": 292
+      },
+      "elapsed_seconds": 0.372744,
+      "exit_code": 10,
+      "id": "PB-05",
+      "kind": "mutation",
+      "properties": [
+        {
+          "description": "PB-05.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-05.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-05.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "FAILURE"
+        },
+        {
+          "description": "PB-05.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-05.json",
+      "raw_sha256": "ee461723175f4170707c3c1ba5cb1f756978a9b75c9bba7a87e25f8d4c01e102",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "8c546aeb76ef94e3e91101e76e5e21432f2f2799e09dcd7e69389cc5084fb192",
+        "policy.h": "c2239f047e5463a9a28a25cc013b1a5da7ac5284cc195d39df37f779b09b3c6d"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "trace_file": "traces.json#PB-05"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "129"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 127
+      },
+      "elapsed_seconds": 0.394973,
+      "exit_code": 0,
+      "id": "PB-06-clean",
+      "kind": "clean",
+      "properties": [
+        {
+          "description": "PB-06.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-06.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-06.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-06.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-06-clean.json",
+      "raw_sha256": "73eddaa20fafbcd78a4baa6446db5d713a4546e776f312fd313acb675fe13e6c",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "7c926fe4814c60b7b3f643ade5f4cde32ccea66c10da7ad108e64cb9eb3c0cd0",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "129"
+      ],
+      "arm": "bpf",
+      "counts": {
+        "FAILURE": 1,
+        "SUCCESS": 127
+      },
+      "elapsed_seconds": 0.361045,
+      "exit_code": 10,
+      "id": "PB-06",
+      "kind": "mutation",
+      "properties": [
+        {
+          "description": "PB-06.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-06.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-06.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "FAILURE"
+        },
+        {
+          "description": "PB-06.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-06.json",
+      "raw_sha256": "cf8cf23258b5a7b65871ff088eb8d56ec1f9d1d02b4e389905b5833324e8ede5",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "7c926fe4814c60b7b3f643ade5f4cde32ccea66c10da7ad108e64cb9eb3c0cd0",
+        "policy.h": "2255c46ceef0871a69661ad2c179d07713aff1bfed5f39fc838d19964fd4d017"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "trace_file": "traces.json#PB-06"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "129"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 127
+      },
+      "elapsed_seconds": 0.296624,
+      "exit_code": 0,
+      "id": "PB-07-clean",
+      "kind": "clean",
+      "properties": [
+        {
+          "description": "PB-07.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-07.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-07.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-07.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-07-clean.json",
+      "raw_sha256": "428163120f3224287b43e8bc97800979de41c3291356d51eb595985bea771eed",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "d5432732639b6d89148cd1f6d8a2dc678ae36b1f45fdbe6561d635b252575aaa",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "129"
+      ],
+      "arm": "host",
+      "counts": {
+        "FAILURE": 1,
+        "SUCCESS": 126
+      },
+      "elapsed_seconds": 0.254115,
+      "exit_code": 10,
+      "id": "PB-07",
+      "kind": "mutation",
+      "properties": [
+        {
+          "description": "PB-07.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-07.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-07.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-07.host.witness",
+          "id": "main.assertion.4",
+          "status": "FAILURE"
+        }
+      ],
+      "raw": "cbmc.zip#PB-07.json",
+      "raw_sha256": "aedd8289d8a27b01289a93fa898d04b7bcd4fc95209eaa9838c2abd3977d4596",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "d5432732639b6d89148cd1f6d8a2dc678ae36b1f45fdbe6561d635b252575aaa",
+        "policy.h": "fbac4ed06a38b4149b95bc4e4b9de8c5ace0d16f1948cf365af63d1bea65f112"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "trace_file": "traces.json#PB-07"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "129",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 470
+      },
+      "elapsed_seconds": 1.921428,
+      "exit_code": 0,
+      "id": "PB-08-clean",
+      "kind": "clean",
+      "properties": [
+        {
+          "description": "PB-08.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-08.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-08.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-08.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-08-clean.json",
+      "raw_sha256": "53f63f62cb4402561b547bb613e6dd9592b8532146a3535710bf032e319ce37e",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "99a58df19e49c42c5d75a06adee4f56fd4f3f6be831ac9a1be98ef7f47acd3bd",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "129",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "both",
+      "counts": {
+        "FAILURE": 2,
+        "SUCCESS": 468
+      },
+      "elapsed_seconds": 0.300422,
+      "exit_code": 10,
+      "id": "PB-08",
+      "kind": "mutation",
+      "properties": [
+        {
+          "description": "PB-08.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-08.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-08.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "FAILURE"
+        },
+        {
+          "description": "PB-08.host.witness",
+          "id": "main.assertion.4",
+          "status": "FAILURE"
+        }
+      ],
+      "raw": "cbmc.zip#PB-08.json",
+      "raw_sha256": "19f3a2225c9bf4cc8de7fd3826625b1bdc2176d4910181865674ffc9bfd6d71c",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "99a58df19e49c42c5d75a06adee4f56fd4f3f6be831ac9a1be98ef7f47acd3bd",
+        "policy.h": "919339d06984a52fd361b5d7deb4f1726bbc5acd218d4645c80bb1d6966ad686"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "trace_file": "traces.json#PB-08"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "129",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 470
+      },
+      "elapsed_seconds": 0.553619,
+      "exit_code": 0,
+      "id": "PB-09-clean",
+      "kind": "clean",
+      "properties": [
+        {
+          "description": "PB-09.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-09.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-09.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-09.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-09-clean.json",
+      "raw_sha256": "b5852c45eeeb75e5226dc170226fa7c37eb9e45f16d7b12fa90029e4a3be167e",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "f7523df9165d0983aa2757532fca6cf156564fd94983fc9a1936a674e14f7e66",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "129",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "both",
+      "counts": {
+        "FAILURE": 2,
+        "SUCCESS": 468
+      },
+      "elapsed_seconds": 0.70824,
+      "exit_code": 10,
+      "id": "PB-09",
+      "kind": "mutation",
+      "properties": [
+        {
+          "description": "PB-09.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-09.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-09.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "FAILURE"
+        },
+        {
+          "description": "PB-09.host.witness",
+          "id": "main.assertion.4",
+          "status": "FAILURE"
+        }
+      ],
+      "raw": "cbmc.zip#PB-09.json",
+      "raw_sha256": "34433f03542ca64de468a6d1169832f599ebd8e8a60019670b36d860838582e4",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "f7523df9165d0983aa2757532fca6cf156564fd94983fc9a1936a674e14f7e66",
+        "policy.h": "dd87b0c02422985da91a924c57c5c636583c4eab860ec3886373071cc605555b"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "trace_file": "traces.json#PB-09"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "1"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 4
+      },
+      "elapsed_seconds": 0.113252,
+      "exit_code": 0,
+      "id": "PB-10-clean",
+      "kind": "clean",
+      "properties": [
+        {
+          "description": "PB-10.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-10.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-10.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-10.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-10-clean.json",
+      "raw_sha256": "843651a2c46888195dea7a3e0b0a7cd97cf898108b5ad9caac3b07809366ee21",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "8ccc391cb73113d7082d46bdeb09e11d364c7f28b9ce36b564e5fae519f9a777",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "1"
+      ],
+      "arm": "both",
+      "counts": {
+        "FAILURE": 2,
+        "SUCCESS": 2
+      },
+      "elapsed_seconds": 0.088374,
+      "exit_code": 10,
+      "id": "PB-10",
+      "kind": "mutation",
+      "properties": [
+        {
+          "description": "PB-10.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-10.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-10.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "FAILURE"
+        },
+        {
+          "description": "PB-10.host.witness",
+          "id": "main.assertion.4",
+          "status": "FAILURE"
+        }
+      ],
+      "raw": "cbmc.zip#PB-10.json",
+      "raw_sha256": "dc37cadd7a369b7bc8a226128669afa004be12ea5b57061ae9b27b26569beca9",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "8ccc391cb73113d7082d46bdeb09e11d364c7f28b9ce36b564e5fae519f9a777",
+        "policy.h": "e2f5efe3bde9f1695dd30e2f714e85b6c6fe28244c27197b2515a00782203183"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "trace_file": "traces.json#PB-10"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "1"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 4
+      },
+      "elapsed_seconds": 0.11391,
+      "exit_code": 0,
+      "id": "PB-11-clean",
+      "kind": "clean",
+      "properties": [
+        {
+          "description": "PB-11.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-11.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-11.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-11.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-11-clean.json",
+      "raw_sha256": "3209974e9c9822533fc809b3ba6d8985854dc5c8678ecf3fbfa19271a8b3c94b",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "3d189349d388633ce54605c9d21d0ae61c974580469bc591b416451717a2bc8d",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "1"
+      ],
+      "arm": "both",
+      "counts": {
+        "FAILURE": 2,
+        "SUCCESS": 2
+      },
+      "elapsed_seconds": 0.130194,
+      "exit_code": 10,
+      "id": "PB-11",
+      "kind": "mutation",
+      "properties": [
+        {
+          "description": "PB-11.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-11.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-11.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "FAILURE"
+        },
+        {
+          "description": "PB-11.host.witness",
+          "id": "main.assertion.4",
+          "status": "FAILURE"
+        }
+      ],
+      "raw": "cbmc.zip#PB-11.json",
+      "raw_sha256": "13646b395538252fd9101a2c24dc0db6f09b461d97208308173f6bf930790cef",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "3d189349d388633ce54605c9d21d0ae61c974580469bc591b416451717a2bc8d",
+        "policy.h": "74de18617c8dfe49a98892f0a01ca95aa108e384219add15016576f3e0eb5da8"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "trace_file": "traces.json#PB-11"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "1"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 4
+      },
+      "elapsed_seconds": 0.089386,
+      "exit_code": 0,
+      "id": "PB-12-clean",
+      "kind": "clean",
+      "properties": [
+        {
+          "description": "PB-12.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-12.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-12.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-12.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-12-clean.json",
+      "raw_sha256": "70204592d1d283702eb07c3997d6d1d872f44e98f287d8aa9c29785214918cc6",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "2729ec968e6108f6a2c75be07b1f80e79b2b51a6e21a26597bfdca88c796227c",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "1"
+      ],
+      "arm": "both",
+      "counts": {
+        "FAILURE": 2,
+        "SUCCESS": 2
+      },
+      "elapsed_seconds": 0.132617,
+      "exit_code": 10,
+      "id": "PB-12",
+      "kind": "mutation",
+      "properties": [
+        {
+          "description": "PB-12.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-12.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-12.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "FAILURE"
+        },
+        {
+          "description": "PB-12.host.witness",
+          "id": "main.assertion.4",
+          "status": "FAILURE"
+        }
+      ],
+      "raw": "cbmc.zip#PB-12.json",
+      "raw_sha256": "bc6dd64c765f7715d6ba057b9b8a929cea85fa1b23a147737bce5ab1f1007738",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "2729ec968e6108f6a2c75be07b1f80e79b2b51a6e21a26597bfdca88c796227c",
+        "policy.h": "84b3f0ddf071ffb997014e7a1b1b4ac451edf3c472594be3213c07e5f63a0ebb"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "trace_file": "traces.json#PB-12"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "1"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 4
+      },
+      "elapsed_seconds": 0.093598,
+      "exit_code": 0,
+      "id": "PB-13-clean",
+      "kind": "clean",
+      "properties": [
+        {
+          "description": "PB-13.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-13.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-13.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-13.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-13-clean.json",
+      "raw_sha256": "224d349183745d675f92401f4d77e344e77f259082a7c14fa0bf7c0778feb974",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "1ffc34103139a8ea91655333222df882bb03a430d85d5cc0705599d3cdc2407e",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "1"
+      ],
+      "arm": "both",
+      "counts": {
+        "FAILURE": 2,
+        "SUCCESS": 2
+      },
+      "elapsed_seconds": 0.132318,
+      "exit_code": 10,
+      "id": "PB-13",
+      "kind": "mutation",
+      "properties": [
+        {
+          "description": "PB-13.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-13.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-13.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "FAILURE"
+        },
+        {
+          "description": "PB-13.host.witness",
+          "id": "main.assertion.4",
+          "status": "FAILURE"
+        }
+      ],
+      "raw": "cbmc.zip#PB-13.json",
+      "raw_sha256": "88592aacfced409033b665aa959a121f49b0d41c62c1dc25a6c09afcfbf92cf3",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "1ffc34103139a8ea91655333222df882bb03a430d85d5cc0705599d3cdc2407e",
+        "policy.h": "c4ae7d5fec0d9965e1cb393a6199ee8ef01ef6b183140019c355a26b7ea149b0"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "trace_file": "traces.json#PB-13"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "1"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 4
+      },
+      "elapsed_seconds": 0.090709,
+      "exit_code": 0,
+      "id": "PB-14-clean",
+      "kind": "clean",
+      "properties": [
+        {
+          "description": "PB-14.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-14.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-14.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-14.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-14-clean.json",
+      "raw_sha256": "093c2ea23a89c6d13737de7103c1c96e3fd49607551e553808c25b55aafed54d",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "b70368055326ec2f4cd3c5f581872f8253292d80cce38db216209839ca6db587",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "1"
+      ],
+      "arm": "both",
+      "counts": {
+        "FAILURE": 2,
+        "SUCCESS": 2
+      },
+      "elapsed_seconds": 0.090359,
+      "exit_code": 10,
+      "id": "PB-14",
+      "kind": "mutation",
+      "properties": [
+        {
+          "description": "PB-14.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-14.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-14.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "FAILURE"
+        },
+        {
+          "description": "PB-14.host.witness",
+          "id": "main.assertion.4",
+          "status": "FAILURE"
+        }
+      ],
+      "raw": "cbmc.zip#PB-14.json",
+      "raw_sha256": "183c668c27fe87911ef595807601c1c2c87f0d431bbdb03790f05769cfcba9e4",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "b70368055326ec2f4cd3c5f581872f8253292d80cce38db216209839ca6db587",
+        "policy.h": "a5a3062f9565d069f84036466b64e187ae01e66f5ae27b7ca375593b6d96c2df"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "trace_file": "traces.json#PB-14"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "1"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 4
+      },
+      "elapsed_seconds": 0.087475,
+      "exit_code": 0,
+      "id": "PB-15-clean",
+      "kind": "clean",
+      "properties": [
+        {
+          "description": "PB-15.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-15.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-15.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-15.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-15-clean.json",
+      "raw_sha256": "14417a156014c82b28b212968eb0464c563bc0528bc3928511424016d8c5994f",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "ce52243b11fea9c25486e2b63121bee6d5522fa12ec1c8409f65a7d2a851d2e3",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "1"
+      ],
+      "arm": "both",
+      "counts": {
+        "FAILURE": 2,
+        "SUCCESS": 2
+      },
+      "elapsed_seconds": 0.104647,
+      "exit_code": 10,
+      "id": "PB-15",
+      "kind": "mutation",
+      "properties": [
+        {
+          "description": "PB-15.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-15.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-15.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "FAILURE"
+        },
+        {
+          "description": "PB-15.host.witness",
+          "id": "main.assertion.4",
+          "status": "FAILURE"
+        }
+      ],
+      "raw": "cbmc.zip#PB-15.json",
+      "raw_sha256": "d0c3d7a00594991c3ec19e9a354ed715c7647a803e25b914bcc6aec70689a17c",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "ce52243b11fea9c25486e2b63121bee6d5522fa12ec1c8409f65a7d2a851d2e3",
+        "policy.h": "7cb9a2f90a04e64212aff0a9e88eac84f6e85ae1c1bfce4d1b640cd357813aeb"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "trace_file": "traces.json#PB-15"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "257",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 431
+      },
+      "elapsed_seconds": 0.768233,
+      "exit_code": 0,
+      "id": "PB-16-clean",
+      "kind": "clean",
+      "properties": [
+        {
+          "description": "PB-16.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-16.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-16.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-16.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-16-clean.json",
+      "raw_sha256": "e0a24a0508c29912bda5a8ad7590517c65ad4919648a0bd29ba6e687fff5ab4a",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "1aad212f357cd50e0867c3f0dcd1fad154bf032c309991f7cb21a36c7ebd7a3e",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "257",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "both",
+      "counts": {
+        "FAILURE": 2,
+        "SUCCESS": 429
+      },
+      "elapsed_seconds": 0.657516,
+      "exit_code": 10,
+      "id": "PB-16",
+      "kind": "mutation",
+      "properties": [
+        {
+          "description": "PB-16.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-16.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-16.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "FAILURE"
+        },
+        {
+          "description": "PB-16.host.witness",
+          "id": "main.assertion.4",
+          "status": "FAILURE"
+        }
+      ],
+      "raw": "cbmc.zip#PB-16.json",
+      "raw_sha256": "0f2a28daacff0c7ad02609deeb699b704ae43a72dcd21ba449159ce913897d88",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "1aad212f357cd50e0867c3f0dcd1fad154bf032c309991f7cb21a36c7ebd7a3e",
+        "policy.h": "3876c06626369be7c58cec29a8f75f2e9e795a0a8d6ea01dfb97586e1ce83f72"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "trace_file": "traces.json#PB-16"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "257",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 431
+      },
+      "elapsed_seconds": 0.535139,
+      "exit_code": 0,
+      "id": "PB-17-clean",
+      "kind": "clean",
+      "properties": [
+        {
+          "description": "PB-17.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-17.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-17.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-17.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-17-clean.json",
+      "raw_sha256": "803bf55e5dd8ff3ee5cf60608029e6701b0bbe359697c2d74aadda9b84b4e5a1",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "67ee756e18ed5046b984d754dbb4de260466225ecefecbd6e4e5fed41c8aece8",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "257",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "both",
+      "counts": {
+        "FAILURE": 2,
+        "SUCCESS": 429
+      },
+      "elapsed_seconds": 0.619633,
+      "exit_code": 10,
+      "id": "PB-17",
+      "kind": "mutation",
+      "properties": [
+        {
+          "description": "PB-17.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-17.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-17.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "FAILURE"
+        },
+        {
+          "description": "PB-17.host.witness",
+          "id": "main.assertion.4",
+          "status": "FAILURE"
+        }
+      ],
+      "raw": "cbmc.zip#PB-17.json",
+      "raw_sha256": "916eb1f1491efafea477b787bfa641db76ab4ee27edceb62bcde7bab192ab1be",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "67ee756e18ed5046b984d754dbb4de260466225ecefecbd6e4e5fed41c8aece8",
+        "policy.h": "bbfac42fbc21f88b41c686a81734f1319ea1cc5fd03f49047da682997cec0951"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "trace_file": "traces.json#PB-17"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "257",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 431
+      },
+      "elapsed_seconds": 0.575793,
+      "exit_code": 0,
+      "id": "PB-18-clean",
+      "kind": "clean",
+      "properties": [
+        {
+          "description": "PB-18.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-18.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-18.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-18.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-18-clean.json",
+      "raw_sha256": "00d7a51348bce836a261714f25a42c182706a4a2a855f99b70004a6763322bfe",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "2035d610390d6a18aabfc1f14d47a77ed1806d14d05648d0f417cd49ca93411c",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "257",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "both",
+      "counts": {
+        "FAILURE": 2,
+        "SUCCESS": 429
+      },
+      "elapsed_seconds": 1.026945,
+      "exit_code": 10,
+      "id": "PB-18",
+      "kind": "mutation",
+      "properties": [
+        {
+          "description": "PB-18.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-18.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-18.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "FAILURE"
+        },
+        {
+          "description": "PB-18.host.witness",
+          "id": "main.assertion.4",
+          "status": "FAILURE"
+        }
+      ],
+      "raw": "cbmc.zip#PB-18.json",
+      "raw_sha256": "37c8fbc37275a02d87313a57369c54cb1181b097bc823a5522c0582ef3deb72b",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "2035d610390d6a18aabfc1f14d47a77ed1806d14d05648d0f417cd49ca93411c",
+        "policy.h": "98b2eac12577a47914e6830af5ee91c4858df0472f1508ba721c2690ffad60f8"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "trace_file": "traces.json#PB-18"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "257",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 431
+      },
+      "elapsed_seconds": 0.8475,
+      "exit_code": 0,
+      "id": "PB-19-clean",
+      "kind": "clean",
+      "properties": [
+        {
+          "description": "PB-19.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-19.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-19.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-19.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-19-clean.json",
+      "raw_sha256": "928ed4d61871c3dd404a7cedd0845f574008cc3a191aa2e31234561431d85ab4",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "2126776e765ca88aeb719a66e846b00a1a1510c8883de628277584ab0dd53f9f",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "257",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "both",
+      "counts": {
+        "FAILURE": 2,
+        "SUCCESS": 429
+      },
+      "elapsed_seconds": 0.659776,
+      "exit_code": 10,
+      "id": "PB-19",
+      "kind": "mutation",
+      "properties": [
+        {
+          "description": "PB-19.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-19.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-19.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "FAILURE"
+        },
+        {
+          "description": "PB-19.host.witness",
+          "id": "main.assertion.4",
+          "status": "FAILURE"
+        }
+      ],
+      "raw": "cbmc.zip#PB-19.json",
+      "raw_sha256": "8f544acd3be03d23fa8489d36ca4405d97b59c048efd2e30f18a55cdba0c8dd9",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "2126776e765ca88aeb719a66e846b00a1a1510c8883de628277584ab0dd53f9f",
+        "policy.h": "70dabc4aa573c598590f19dd4aa3c070043ce0ab64793c14f0ca65567db9fcc1"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "trace_file": "traces.json#PB-19"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "257",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 3096
+      },
+      "elapsed_seconds": 2.274716,
+      "exit_code": 0,
+      "id": "PB-20-clean",
+      "kind": "clean",
+      "properties": [
+        {
+          "description": "PB-20.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-20.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-20.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-20.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-20-clean.json",
+      "raw_sha256": "285d4594032dc421fdca2734c5993f6caeb2e33ea3cddea5d258ca94f5ae93da",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "2a706f5804df3d175db19071708a2327122f384563fe42644a1950998d984163",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "257",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "both",
+      "counts": {
+        "FAILURE": 2,
+        "SUCCESS": 3094
+      },
+      "elapsed_seconds": 1.286666,
+      "exit_code": 10,
+      "id": "PB-20",
+      "kind": "mutation",
+      "properties": [
+        {
+          "description": "PB-20.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-20.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-20.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "FAILURE"
+        },
+        {
+          "description": "PB-20.host.witness",
+          "id": "main.assertion.4",
+          "status": "FAILURE"
+        }
+      ],
+      "raw": "cbmc.zip#PB-20.json",
+      "raw_sha256": "f408e5586e282b7a98f1425fa02c836dca55cf19dbad675990da9cd782363047",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "2a706f5804df3d175db19071708a2327122f384563fe42644a1950998d984163",
+        "policy.h": "f16ec1a36adc206b28cdfadb64321d96bf52e7c88872e6652a5dac9e24fab6cc"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "trace_file": "traces.json#PB-20"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "257",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 3096
+      },
+      "elapsed_seconds": 7.061861,
+      "exit_code": 0,
+      "id": "PB-21-clean",
+      "kind": "clean",
+      "properties": [
+        {
+          "description": "PB-21.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-21.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-21.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-21.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-21-clean.json",
+      "raw_sha256": "b7c004925d2137b14c5a569bad5f83b4a79f5b89d57117bac9eded9c97d1c23b",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "097059ae00bd032a0e770cd534aadc170066edf6b924b35ebcb568cf24571a00",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "257",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "both",
+      "counts": {
+        "FAILURE": 2,
+        "SUCCESS": 2968
+      },
+      "elapsed_seconds": 5.952072,
+      "exit_code": 10,
+      "id": "PB-21",
+      "kind": "mutation",
+      "properties": [
+        {
+          "description": "PB-21.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-21.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-21.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "FAILURE"
+        },
+        {
+          "description": "PB-21.host.witness",
+          "id": "main.assertion.4",
+          "status": "FAILURE"
+        }
+      ],
+      "raw": "cbmc.zip#PB-21.json",
+      "raw_sha256": "033a892b9c8954bfc25e66cc9b8e900d1706f0b5914552cd5cc701ab39c20b7e",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "097059ae00bd032a0e770cd534aadc170066edf6b924b35ebcb568cf24571a00",
+        "policy.h": "8e6fecd24132d62d5ad4cc5bdafd307801c66d8d40fcd906ebcc74f2e0f433d0"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "trace_file": "traces.json#PB-21"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "257",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "both",
+      "counts": {
+        "SUCCESS": 3096
+      },
+      "elapsed_seconds": 1.387045,
+      "exit_code": 0,
+      "id": "PB-22-clean",
+      "kind": "clean",
+      "properties": [
+        {
+          "description": "PB-22.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-22.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-22.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-22.host.witness",
+          "id": "main.assertion.4",
+          "status": "SUCCESS"
+        }
+      ],
+      "raw": "cbmc.zip#PB-22-clean.json",
+      "raw_sha256": "7ead200c3d54d86405cdda1ab9e29f47eabf6501a3aaf4d0904e6b483b3cca6c",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "62291fb2c691c578c4ee7dbe4769438898e4777495b383cc37405568d9657e9c",
+        "policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "args": [
+        "main.c",
+        "--c11",
+        "--arch",
+        "x86_64",
+        "--os",
+        "linux",
+        "--LP64",
+        "--little-endian",
+        "--bounds-check",
+        "--pointer-check",
+        "--pointer-primitive-check",
+        "--signed-overflow-check",
+        "--unsigned-overflow-check",
+        "--pointer-overflow-check",
+        "--enum-range-check",
+        "--undefined-shift-check",
+        "--div-by-zero-check",
+        "--unwinding-assertions",
+        "--object-bits",
+        "20",
+        "--no-array-field-sensitivity",
+        "--slice-formula",
+        "--trace",
+        "--json-ui",
+        "--unwind",
+        "257",
+        "--unwindset",
+        "host_hearth_streq.0:65,bpf_hearth_streq.0:9"
+      ],
+      "arm": "both",
+      "counts": {
+        "FAILURE": 2,
+        "SUCCESS": 3094
+      },
+      "elapsed_seconds": 1.277418,
+      "exit_code": 10,
+      "id": "PB-22",
+      "kind": "mutation",
+      "properties": [
+        {
+          "description": "PB-22.bpf.twin",
+          "id": "main.assertion.1",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-22.host.twin",
+          "id": "main.assertion.2",
+          "status": "SUCCESS"
+        },
+        {
+          "description": "PB-22.bpf.witness",
+          "id": "main.assertion.3",
+          "status": "FAILURE"
+        },
+        {
+          "description": "PB-22.host.witness",
+          "id": "main.assertion.4",
+          "status": "FAILURE"
+        }
+      ],
+      "raw": "cbmc.zip#PB-22.json",
+      "raw_sha256": "feab87616367dabd6dcd55e9130fbe110fe559150448c0b54303051f58c07a71",
+      "source_sha256": {
+        "abi.h": "0c3324ae2c25e0037e0d051b2068f6875420a746517d24fc5859f556941a5b9d",
+        "dual.h": "3373f5073d15d061ac11d0f38d5a23551d849a9ab340ad4d23b1929594c70d75",
+        "gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+        "main.c": "62291fb2c691c578c4ee7dbe4769438898e4777495b383cc37405568d9657e9c",
+        "policy.h": "47b9614da653ecc1a7481c34f6ca43d63968ae20399511c689015ad6479d5726"
+      },
+      "status": "PASS",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "trace_file": "traces.json#PB-22"
+    }
+  ],
+  "mutation_seconds": 11.091734,
+  "output_sha256": {
+    "cbmc.zip": "364e446c8d9a211d744275d53dce55480366dc224318dc9ceaec4ca63e37e018",
+    "traces.json": "8eab90b00876cbecee54543abaf4d1abc2a6a93f842cbe92151bda0019ed9b8e"
+  },
+  "pins": {
+    "baseline": "46fcaa8e293a316e6cc27fdb9e04b4a8e4c2beb2",
+    "driver": {
+      "judge.py": "2f735096223267e1944dc026508d39d8dc34aa62844461790a3365797c46f190",
+      "model.py": "097e148f3c868b9aa7a93d15f4b89c5312cdd3f522c75bfbea8bb3cf58d8bcce",
+      "mutations.py": "05d8227fd7371b02132694d672c54db2023659e8b4b30140f0b3cffe2aab8a3b",
+      "pins.py": "b866bb1058b1250be613cf6fb9894bafec6394eed495ae08c57611f8de03d479",
+      "properties.json": "e3dfa662b58f4aa3630a72199725a88f7743a5fdb570f5333740f4d59ca7cebc",
+      "run.py": "13673cebc0af17171024b66d958972c20df9729cd51677232f0df0007c1872c3"
+    },
+    "independent_spec": "93917e527942fcbe4e8922a9aab26625bb489f32",
+    "sources": {
+      "HearthAV/confinement/lsm/gate.h": "620fb58dba486890c34d9fbd6243d3a381c0824a76c578196173cd48fba47088",
+      "HearthAV/confinement/lsm/policy.h": "7bba447f1e745b9e8aa2937cae1c753f674d532cab24788cfa87afb2c52ca601",
+      "research/hearthproof_v1/h2/review/spec.h": "e49b73e6997cfaef1ef7b910e4b81d92a8b125b7ed745c7b6d1c77be8d38ce9b",
+      "research/hearthproof_v1/redteam/pb/cases.json": "a1e020d0b01bd195f71801d11bbf42616b3516c804cc157d5d9c1a429ceb442b"
+    }
+  },
+  "proof_seconds": 25.019105,
+  "schema": 1,
+  "summary": {
+    "attributed_arm_failures": 37,
+    "cbmc_gate": "PASS",
+    "clean_pairs": 22,
+    "detected_pairs": 22,
+    "inside_wall_limit": true,
+    "mutation_twin_checks_passed": 44,
+    "passed_jobs": 54,
+    "seeded_cases": 22,
+    "targets": {
+      "classify_access": true,
+      "hearth_streq": true,
+      "home_prefix_match": true,
+      "is_python_site_persist": true,
+      "is_quarantine_path": true,
+      "unsafe_managed_image": true
+    },
+    "wall_limit_seconds": 120
+  },
+  "tool": {
+    "gcc": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+    "kernel": "6.8.0-163-generic",
+    "machine": "x86_64",
+    "python": "3.12.3",
+    "sha256": "01ae2ae74a9dc5673631e42256f780393081650f4a22d6f4220566c0deb1643a",
+    "version": "6.11.0 (cbmc-6.11.0)"
+  },
+  "wall_seconds": 36.166196
+}
