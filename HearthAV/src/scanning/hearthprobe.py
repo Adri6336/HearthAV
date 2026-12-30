@@ -271,7 +271,9 @@ _ARCHIVE_MEMBER_FAST_SKIP_ANCHORS: tuple[bytes, ...] = (
     b"rot13", b"atob", b"fromchar", b"decompress", b"gzinflate", b"urllib", b"requests",
     b"ctypes", b"net::", b"lwp::", b"uri.open", b"system(", b"popen", b"passthru",
     b"require", b"open(", b"unlink", b"encrypt", b"fernet", b"aes", b"ignore previous",
-    b"<script", b"onload=", b"onerror=", b"javascript:", b"<!--", b"#!/", b"^", b"|",
+    b"<script", b"onload=", b"onerror=", b"onclick=", b"onmouseover=",
+    b"<foreignobject", b"<?xml-stylesheet", b"data:text/html",
+    b"javascript:", b"<!--", b"#!/", b"^", b"|",
     b"`", b"$(", b"%pipe%", b"\\x", b"\\u", b"0x",
 )
 _ARCHIVE_MEMBER_ALWAYS_SCAN_EXTS = frozenset({
@@ -301,7 +303,12 @@ _ARCHIVE_LONG_BLOB_RE = _re.compile(rb"[A-Za-z0-9+/=_-]{40}")
 _ZW_OR_BIDI_UTF8_BYTES: tuple[bytes, ...] = (
     b"\xe2\x80\x8b", b"\xe2\x80\x8c", b"\xe2\x80\x8d", b"\xef\xbb\xbf", b"\xc2\xad",
     b"\xe2\x80\xaa", b"\xe2\x80\xab", b"\xe2\x80\xac", b"\xe2\x80\xad", b"\xe2\x80\xae",
-    b"\xe2\x81\xa6", b"\xe2\x81\xa7", b"\xe2\x81\xa8", b"\xe2\x81\xa9",
+    b"\xe2\x81\xa0", b"\xe2\x81\xa6", b"\xe2\x81\xa7", b"\xe2\x81\xa8", b"\xe2\x81\xa9",
+    b"\xef\xb8\x80", b"\xef\xb8\x81", b"\xef\xb8\x82", b"\xef\xb8\x83",
+    b"\xef\xb8\x84", b"\xef\xb8\x85", b"\xef\xb8\x86", b"\xef\xb8\x87",
+    b"\xef\xb8\x88", b"\xef\xb8\x89", b"\xef\xb8\x8a", b"\xef\xb8\x8b",
+    b"\xef\xb8\x8c", b"\xef\xb8\x8d", b"\xef\xb8\x8e", b"\xef\xb8\x8f",
+    b"\xf3\xa0\x80", b"\xf3\xa0\x81",
 )
 _ARCHIVE_LOW_RISK_ASSET_EXTS = frozenset({
     ".ftl", ".dtd", ".properties", ".svg", ".css", ".png", ".jpg", ".jpeg", ".gif",
@@ -318,7 +325,10 @@ def _archive_member_has_no_anchors(vpath: Path, vbytes: bytes) -> bool:
     # reject any embedded script/shebang markers before skipping text deobfuscation.
     if ext in _ARCHIVE_PURE_BINARY_ASSET_EXTS and len(vbytes) <= 262144:
         low_b = vbytes.lower()
-        if not any(m in low_b for m in (b"#!/", b"<script", b"<?php", b"curl ", b"wget ", b"eval(", b"exec(")):
+        if not any(m in low_b for m in (
+            b"#!/", b"<script", b"<?php", b"curl ", b"wget ", b"eval(", b"eval ",
+            b"exec(", b"exec ", b"python", b"base64", b"onload=", b"javascript:",
+        )):
             return True
     max_len = 131072 if ext in _ARCHIVE_LOW_RISK_ASSET_EXTS else 8192
     if len(vbytes) > max_len:
@@ -535,17 +545,23 @@ def scan_bytes(
     # already unpacked the archive members into extracted_views.
     stage3_runs = 0
     reentry_queue: list[tuple[str, bytes]] = []
+    _has_comp_magic = (
+        data.startswith((b"PK\x03\x04", b"\x1f\x8b\x08", b"\xfd7zXZ\x00", b"\x28\xb5\x2f\xfd"))
+        or (len(data) >= 4 and data.startswith(b"BZh") and 49 <= data[3] <= 57)
+    )
     _pure_outer_archive = (
         bool(s0.get("extracted_views"))
-        and data.startswith((
-            b"PK\x03\x04", b"\x1f\x8b\x08", b"BZh", b"\xfd7zXZ\x00",
-            b"\x28\xb5\x2f\xfd", b"!<arch>\n", b"070701", b"070702",
-        ))
+        and (_has_comp_magic or data.startswith((b"!<arch>\n", b"070701", b"070702")))
+    )
+    _failed_comp_stream = (
+        not s0.get("extracted_views")
+        and _has_comp_magic
+        and any(lim.startswith("archive:") for lim in limits)
     )
     if _is_binary_or_bytecode(p, data):
         stage3_runs += 1
         _run_binary_pipeline(p, data, collected_signals, add_limit=_add_limit)
-    elif not _pure_outer_archive:
+    elif not _pure_outer_archive and not _failed_comp_stream:
         _run_text_pipeline(
             p,
             data,

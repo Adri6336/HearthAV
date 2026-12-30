@@ -1006,18 +1006,23 @@ def inspect_ar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) -
                 actual_off += ext_len
                 actual_size -= ext_len
         elif name == "//":
-            # GNU long filename table
-            gnu_strtab = data[actual_off : actual_off + min(actual_size, 65536)]
+            # GNU long filename table (raised cap to 1 MiB; check tail beyond cap for traversal!)
+            tab_cap = min(actual_size, 1_048_576)
+            gnu_strtab = data[actual_off : actual_off + tab_cap]
+            if actual_size > tab_cap and b".." in data[actual_off + tab_cap : actual_off + actual_size]:
+                traversal_names.append("<gnu_strtab_overflow_traversal>")
             name = ""
-        elif name.startswith("/") and len(name) > 1 and name[1:].isdigit() and gnu_strtab:
+        elif name.startswith("/") and len(name) > 1 and name[1:].isdigit():
             str_off = int(name[1:], 10)
-            if str_off < len(gnu_strtab):
+            if gnu_strtab and str_off < len(gnu_strtab):
                 end_idx = gnu_strtab.find(b"/\n", str_off)
                 if end_idx == -1:
                     end_idx = gnu_strtab.find(b"\n", str_off)
                 if end_idx == -1:
                     end_idx = min(len(gnu_strtab), str_off + 256)
                 name = gnu_strtab[str_off:end_idx].decode("utf-8", errors="replace")
+            else:
+                state.add_limit("archive:ar_strtab_oob")
         else:
             name = name.rstrip("/")
 

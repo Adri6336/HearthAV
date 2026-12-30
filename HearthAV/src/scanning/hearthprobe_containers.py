@@ -630,7 +630,8 @@ def _inspect_recursive(
         if 8 < len(data) < 68:
             state.add_limit("archive:ar_record_truncated")
         elif inspect_ar_bytes(data, vprefix, depth, state):
-            return
+            if "archive:ar_record_truncated" not in state.limits:
+                return
 
     # 5c. CPIO SVR4 newc / crc (`070701` / `070702`) at offset 0
     if not zip_handled and data.startswith((b"070701", b"070702")):

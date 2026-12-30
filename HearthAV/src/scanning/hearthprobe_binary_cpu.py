@@ -1891,8 +1891,12 @@ def _recover_xor_rodata(
         w1 = min(n, first_p + 1792)
         dec_win = bytes(sample[i] ^ best_key[i % L] for i in range(w0, w1))
         strict_bounds = (first_clen - L) <= 4
+        src_slice = sample[first_p : first_p + first_clen]
+        src_printable = (
+            sum(1 for b in src_slice if b in (0, 9, 10, 13) or 32 <= b <= 126) / max(1, len(src_slice))
+        ) >= 0.85
         if len(hits) >= 2 or (
-            not (L >= 5 and any(h.encode("ascii") in sample for h in hits))
+            not (L >= 5 and src_printable)
             and _is_printable_context(
                 dec_win, first_p - w0, first_clen, strict_both_bounds=strict_bounds
             )

@@ -907,7 +907,12 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
     let is_qcom_mbn_firmware = {
         let mut has_phdr_seg = false;
         let mut has_hash_seg = false;
-        if parsed_shnum == 0 && matches!(data.get(7).copied(), Some(0 | 3)) && e_type == 2 {
+        if parsed_shnum == 0
+            && matches!(data.get(7).copied(), Some(0 | 3))
+            && e_type == 2
+            && matches!(e_machine, 40 | 183 | 164)
+            && !has_interp
+        {
             let ph_cnt = e_phnum.min(MAX_PHNUM);
             for i in 0..ph_cnt {
                 let off = e_phoff.saturating_add(i.saturating_mul(e_phentsize));
@@ -929,7 +934,7 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
                 }
             }
         }
-        let sample = data.get(..data.len().min(262144)).unwrap_or(data);
+        let sample = data.get(..data.len().min(1_048_576)).unwrap_or(data);
         has_phdr_seg
             && has_hash_seg
             && !RODATA_XOR_CRIBS.iter().any(|c| memmem::find(sample, c).is_some())
@@ -966,11 +971,13 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
         }
         if !local_exec.is_empty() {
             let sc = slice_ia32_syscalls(&local_exec, MAX_SYSCALL_SITES, MAX_EXEC_SCAN_BYTES);
-            if sc.iter().any(|&num| matches!(num, 11 | 26 | 102 | 125 | 348 | 356 | 358)) {
+            // `slice_ia32_syscalls` returns mapped x86-64 syscall numbers via `map_ia32_to_x64`:
+            // execve(59), ptrace(101), socketcall(41), mprotect(10), process_vm_writev(311), memfd_create(319), execveat(322)
+            if sc.iter().any(|&num| matches!(num, 59 | 101 | 41 | 10 | 311 | 319 | 322)) {
                 return false;
             }
         }
-        let sample = data.get(..data.len().min(262144)).unwrap_or(data);
+        let sample = data.get(..data.len().min(1_048_576)).unwrap_or(data);
         if RODATA_XOR_CRIBS.iter().any(|c| memmem::find(sample, c).is_some()) {
             return false;
         }
@@ -1375,12 +1382,16 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
     // + Wave 3 Algorithmic RC4-KSA / Crypto-Stub + Import-Starved High-Entropy .rodata Unknown-Threat Detector!
     let is_legit_shared_lib = e_type == 3
         && !anomalous_interp
+        && anomalous_init_ptrs.is_empty()
+        && anomalous_fini_ptrs.is_empty()
         && parsed_shnum >= 10
         && (export_count >= 50 || (has_soname && parsed_shnum >= 15 && (export_count >= 15 || import_count >= 15)))
         && !has_rwx
         && bad_rpaths.is_empty();
     let is_legit_dynamic_runtime = (has_interp
         && !anomalous_interp
+        && anomalous_init_ptrs.is_empty()
+        && anomalous_fini_ptrs.is_empty()
         && parsed_shnum >= 10
         && import_count > 20
         && !has_rwx

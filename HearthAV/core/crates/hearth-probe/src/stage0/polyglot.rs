@@ -1028,6 +1028,36 @@ fn is_elf_et_rel_or_non_host_at(data: &[u8], idx: usize) -> bool {
     e_type == 1 || !matches!(e_machine, 3 | 8 | 20 | 21 | 22 | 40 | 62 | 183 | 243 | 258)
 }
 
+fn pe_logical_end(data: &[u8]) -> Option<usize> {
+    if data.len() < 0x40 || !data.starts_with(b"MZ") {
+        return None;
+    }
+    let pe_off = u32::from_le_bytes(data.get(0x3C..0x40)?.try_into().ok()?) as usize;
+    if data.get(pe_off..pe_off.checked_add(4)?) != Some(b"PE\x00\x00".as_slice()) {
+        return None;
+    }
+    let num_sec = u16::from_le_bytes(data.get(pe_off + 6..pe_off + 8)?.try_into().ok()?) as usize;
+    let opt_sz = u16::from_le_bytes(data.get(pe_off + 20..pe_off + 22)?.try_into().ok()?) as usize;
+    let sec_off = pe_off.checked_add(24)?.checked_add(opt_sz)?;
+    let mut max_end = sec_off.checked_add(num_sec.checked_mul(40)?)?;
+    if max_end > data.len() || num_sec > 96 {
+        return None;
+    }
+    for i in 0..num_sec {
+        let so = sec_off.saturating_add(i * 40);
+        let raw_sz = u32::from_le_bytes(data.get(so + 16..so + 20)?.try_into().ok()?) as usize;
+        let raw_ptr = u32::from_le_bytes(data.get(so + 20..so + 24)?.try_into().ok()?) as usize;
+        if raw_sz > 0 {
+            if let Some(end) = raw_ptr.checked_add(raw_sz) {
+                if end <= data.len() {
+                    max_end = max_end.max(end);
+                }
+            }
+        }
+    }
+    Some(max_end)
+}
+
 fn is_verified_firmware_embedded_elf(data: &[u8], idx: usize) -> bool {
     let Some(hdr) = data.get(idx..idx.saturating_add(52)) else {
         return false;
@@ -1091,11 +1121,12 @@ fn is_verified_firmware_embedded_elf(data: &[u8], idx: usize) -> bool {
     let head64 = data.get(..data.len().min(64)).unwrap_or(&[]);
     if data.starts_with(b"CNIC")
         && memmem::find(head64, b"bootoct").is_some()
+        && ei_class == 1
         && ei_data == 2
         && e_machine == 8
         && !has_interp
     {
-        let sample = data.get(idx..data.len().min(idx.saturating_add(262_144))).unwrap_or(&[]);
+        let sample = data.get(idx..data.len().min(idx.saturating_add(MAX_MEMBER_BYTES))).unwrap_or(&[]);
         const CRIBS: &[&[u8]] = &[b"/bin/sh", b"memfd_create", b"execveat", b"LD_PRELOAD", b"/dev/tcp/"];
         return !CRIBS.iter().any(|&c| memmem::find(sample, c).is_some());
     }
@@ -1118,6 +1149,7 @@ pub(super) fn carve_non_zero_magics(
         return;
     };
     let is_uefi_host = is_pe_uefi_host(data);
+    let uefi_pe_end = if is_uefi_host { pe_logical_end(data) } else { None };
     let ac = &finders().ac;
     let mut skip_until = 1usize;
     let prev_suppress = state.suppress_limits;
@@ -1133,9 +1165,10 @@ pub(super) fn carve_non_zero_magics(
         }
         match mat.pattern().as_usize() {
             0 if idx >= 4 && is_valid_elf_at(data, idx) => {
-                // Embedded ELF (skip ET_REL, non-Linux DSP/MCU e_machine, verified firmware containers, and UEFI hosts)
+                // Embedded ELF (skip ET_REL, non-Linux DSP/MCU e_machine, verified firmware containers, and inside UEFI PE body)
+                let skip_uefi = is_uefi_host && uefi_pe_end.is_some_and(|pe_end| idx < pe_end);
                 if is_elf_et_rel_or_non_host_at(data, idx)
-                    || is_uefi_host
+                    || skip_uefi
                     || is_verified_firmware_embedded_elf(data, idx)
                 {
                     already_carved.insert(idx);

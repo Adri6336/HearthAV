@@ -680,7 +680,9 @@ class LiquidImmuneSentinel:
             self._swarm_untrusted_enc.clear()
             self._swarm_global_enc_fams.clear()
 
-    def _should_skip_quiescent(self, st: _LineageState, xv: list[float], dt_f: float) -> bool:
+    def _should_skip_quiescent(
+        self, st: _LineageState, xv: list[float], dt_f: float, *, is_benign_hint: bool = False
+    ) -> bool:
         """Cliff-free risk-weighted Delta-LIF gate: skips calm & post-work idle ticks."""
         if st.last_active_x is None:
             return False
@@ -688,7 +690,13 @@ class LiquidImmuneSentinel:
             return False
         # Widen rename_unlink_rate gate strictly for verified trusted-origin quiet ticks
         # (prevents routine benign doc/SQLite renames from breaking calm-skip without dulling ransomware wake).
-        trusted_quiet = xv[0] <= 0.02 and xv[1] <= 0.02 and xv[2] <= 0.02 and xv[13] <= 0.030
+        trusted_quiet = (
+            is_benign_hint
+            and xv[0] <= 0.02
+            and xv[1] <= 0.02
+            and xv[2] <= 0.02
+            and xv[13] <= 0.030
+        )
         ren_limit = 0.080 if trusted_quiet else 0.010
         if (
             xv[0] > 0.02 or xv[1] > 0.02 or xv[2] > 0.02 or xv[4] > 0.05
@@ -926,7 +934,7 @@ class LiquidImmuneSentinel:
             st.ticks_seen += 1
             self._total_ticks += 1
 
-            if self._should_skip_quiescent(st, xv, dt_f):
+            if self._should_skip_quiescent(st, xv, dt_f, is_benign_hint=is_benign_hint):
                 self._skipped_ticks += 1
                 f_dec = math.exp(-dt_f / 120.0)
                 s_dec_e = math.exp(-dt_f / 3600.0)

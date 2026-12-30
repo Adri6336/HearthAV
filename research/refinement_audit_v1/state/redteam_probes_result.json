@@ -1,0 +1,263 @@
+{
+  "passed": 34,
+  "total": 34,
+  "failures": [],
+  "results": [
+    {
+      "id": "AS01_spoofed_mo_trunc",
+      "py": true,
+      "exp_py": true,
+      "rs": true,
+      "exp_rs": true,
+      "ok": true
+    },
+    {
+      "id": "AS02_com32r_ctors_execve",
+      "py": true,
+      "exp_py": true,
+      "rs": true,
+      "exp_rs": true,
+      "ok": true
+    },
+    {
+      "id": "AS03_qcom_mbn_x86_64_rwx",
+      "py": true,
+      "exp_py": true,
+      "rs": true,
+      "exp_rs": true,
+      "ok": true
+    },
+    {
+      "id": "AS04_qca_ath_exec_arm",
+      "py": true,
+      "exp_py": true,
+      "rs": true,
+      "exp_rs": true,
+      "ok": true
+    },
+    {
+      "id": "AS05_qca_ath_x86_64",
+      "py": true,
+      "exp_py": true,
+      "rs": true,
+      "exp_rs": true,
+      "ok": true
+    },
+    {
+      "id": "AS06_cnic_le_x86",
+      "py": true,
+      "exp_py": true,
+      "rs": true,
+      "exp_rs": true,
+      "ok": true
+    },
+    {
+      "id": "AS07_cnic_mips_late_crib",
+      "py": true,
+      "exp_py": true,
+      "rs": true,
+      "exp_rs": true,
+      "ok": true
+    },
+    {
+      "id": "AS08_uefi_appended_x86_elf",
+      "py": true,
+      "exp_py": true,
+      "rs": true,
+      "exp_rs": true,
+      "ok": true
+    },
+    {
+      "id": "AS09_readme_wget_dropper",
+      "py": true,
+      "exp_py": true,
+      "rs": true,
+      "exp_rs": true,
+      "ok": true
+    },
+    {
+      "id": "AS10_manpage_curl_pipe_sh",
+      "py": true,
+      "exp_py": true,
+      "rs": true,
+      "exp_rs": true,
+      "ok": true
+    },
+    {
+      "id": "AS11_news_b64_dropper",
+      "py": true,
+      "exp_py": true,
+      "rs": true,
+      "exp_rs": true,
+      "ok": true
+    },
+    {
+      "id": "AS12_ar_strtab_past_64k",
+      "py": true,
+      "exp_py": true,
+      "rs": true,
+      "exp_rs": true,
+      "ok": true
+    },
+    {
+      "id": "AS13_ar_trailing_elf_overlay",
+      "py": true,
+      "exp_py": true,
+      "rs": true,
+      "exp_rs": true,
+      "ok": true
+    },
+    {
+      "id": "AS14_apt_indented_curl_pipe",
+      "py": true,
+      "exp_py": true,
+      "rs": true,
+      "exp_rs": true,
+      "ok": true
+    },
+    {
+      "id": "AS15_apparmor_comment_spoof",
+      "py": true,
+      "exp_py": true,
+      "rs": true,
+      "exp_rs": true,
+      "ok": true
+    },
+    {
+      "id": "AS16_cron_quoted_redirect",
+      "py": true,
+      "exp_py": true,
+      "rs": true,
+      "exp_rs": true,
+      "ok": true
+    },
+    {
+      "id": "AS17_systemd_nc_exec",
+      "py": true,
+      "exp_py": true,
+      "rs": true,
+      "exp_rs": true,
+      "ok": true
+    },
+    {
+      "id": "AS18_zip_svg_foreignobj_zw",
+      "py": true,
+      "exp_py": true,
+      "rs": true,
+      "exp_rs": true,
+      "ok": true
+    },
+    {
+      "id": "AS18b_zip_png_eval_space",
+      "py": true,
+      "exp_py": true,
+      "rs": true,
+      "exp_rs": true,
+      "ok": true
+    },
+    {
+      "id": "AS19_mbxor_decoy_plaintext",
+      "py": true,
+      "exp_py": true,
+      "rs": true,
+      "exp_rs": true,
+      "ok": true
+    },
+    {
+      "id": "GN01_clean_mo_be",
+      "py": false,
+      "exp_py": false,
+      "rs": false,
+      "exp_rs": false,
+      "ok": true
+    },
+    {
+      "id": "GN02_clean_ar_static",
+      "py": false,
+      "exp_py": false,
+      "rs": false,
+      "exp_rs": false,
+      "ok": true
+    },
+    {
+      "id": "GN03_clean_deb_changelog",
+      "py": false,
+      "exp_py": false,
+      "rs": false,
+      "exp_rs": false,
+      "ok": true
+    },
+    {
+      "id": "GN04_clean_texinfo",
+      "py": false,
+      "exp_py": false,
+      "rs": false,
+      "exp_rs": false,
+      "ok": true
+    },
+    {
+      "id": "GN05_clean_troff",
+      "py": false,
+      "exp_py": false,
+      "rs": false,
+      "exp_rs": false,
+      "ok": true
+    },
+    {
+      "id": "GN06_clean_utf8_svg_ftl_zip",
+      "py": false,
+      "exp_py": false,
+      "rs": false,
+      "exp_rs": false,
+      "ok": true
+    },
+    {
+      "id": "GN07_clean_ppd",
+      "py": false,
+      "exp_py": false,
+      "rs": false,
+      "exp_rs": false,
+      "ok": true
+    },
+    {
+      "id": "GN08_mal_gz_script_vpath",
+      "py": true,
+      "exp_py": true,
+      "rs": true,
+      "exp_rs": true,
+      "ok": true
+    },
+    {
+      "id": "GN09_mal_man_xz_b64",
+      "py": true,
+      "exp_py": true,
+      "rs": true,
+      "exp_rs": true,
+      "ok": true
+    },
+    {
+      "id": "GN10_mal_perl_lwp_exfil",
+      "py": true,
+      "exp_py": true,
+      "rs": true,
+      "exp_rs": true,
+      "ok": true
+    },
+    {
+      "id": "GN11_mal_systemd_php",
+      "py": true,
+      "exp_py": true,
+      "rs": true,
+      "exp_rs": true,
+      "ok": true
+    },
+    {
+      "id": "GN12_mal_elf_init_array",
+      "py": true,
+      "exp_py": true,
+      "rs": true,
+      "exp_rs": true,
+      "ok": true
+    }
+  ]
+}

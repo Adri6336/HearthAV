@@ -242,6 +242,39 @@ _DECL_EXEC_SPOOF_TOKENS = (
 )
 
 
+_ACTIVE_ATTACK_PIPE_RE = re.compile(
+    r"(?:\|\s{0,4}(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b"
+    r"|\b(?:python3?|perl|ruby|node)\s+-[a-zA-Z]*[ce]\b"
+    r"|\bphp\s+-[a-zA-Z]*r\b"
+    r"|\b(?:ba|da|z)?sh\s+<\s*\("
+    r"|\b(?:nc|ncat|netcat)\s+[^\n]{0,40}-e\b"
+    r"|>>?\s{0,4}['\"]?/etc/cron\."
+    r"|>>?\s{0,4}['\"]?/var/spool/cron/)",
+    re.IGNORECASE,
+)
+_ACTIVE_ATTACK_SUBS: tuple[str, ...] = (
+    "base64 -d |", "base64 -d|", "base64 --decode", "b64decode(", "b85decode(",
+    "printenv |", "printenv|", "curl -x post", "curl -d ", "curl -f ", "curl -fssl",
+    "curl -o ", "wget -qo", "wget -o ", 'eval "$(curl', 'eval "$(wget',
+    "eval $(curl", "eval $(wget", "--upload-file", "/dev/tcp/", "/dev/udp/",
+    "memfd_create(", "fexecve(", "execveat(", "ptrace(", "chmod +x", "chmod 7",
+)
+
+
+def _has_active_attack_syntax(text: str) -> bool:
+    low = text.lower()
+    if any(tok in low for tok in _ACTIVE_ATTACK_SUBS):
+        return True
+    if _ACTIVE_ATTACK_PIPE_RE.search(low):
+        return True
+    # Catch multi-line `curl https://...\n| bash`
+    if ("http://" in low or "https://" in low) and re.search(
+        r"\|\s{0,4}(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b", low
+    ):
+        return True
+    return False
+
+
 def _is_non_exec_declarative_format(text: str) -> bool:
     """True for non-executable AppArmor, APT RFC-822, or Adobe PPD metadata files."""
     if not text:
@@ -254,7 +287,9 @@ def _is_non_exec_declarative_format(text: str) -> bool:
     if any(tok in low for tok in _DECL_EXEC_SPOOF_TOKENS):
         return False
     if trimmed.startswith('*PPD-Adobe:'):
-        return not any(t in low for t in ("curl -", "wget -", "| sh", "| bash"))
+        return not _has_active_attack_syntax(text) and not (
+            ("http://" in low or "https://" in low) and ("curl " in low or "wget " in low)
+        )
     if (
         "\nPackage: " in ("\n" + head)
         and (
@@ -262,7 +297,9 @@ def _is_non_exec_declarative_format(text: str) -> bool:
             or "\nDescription-md5: " in head
         )
     ):
-        # Reject spoofed RFC-822 headers followed by non-indented shell lines
+        # Reject spoofed RFC-822 headers followed by non-indented shell lines or active attack syntax
+        if _has_active_attack_syntax(text):
+            return False
         for line in text.splitlines():
             s = line.strip()
             if not s:
@@ -271,40 +308,38 @@ def _is_non_exec_declarative_format(text: str) -> bool:
                 continue
             return False
         return True
+    lines = text.splitlines()
+    has_real_aa_header = any(
+        (ln.startswith("abi <abi/") or ln.startswith("profile "))
+        for ln in lines[:80]
+    )
     if (
-        ("abi <abi/" in head or "\nprofile " in ("\n" + head))
+        has_real_aa_header
         and ("capability " in head or "deny " in head or "owner " in head)
         and "{" in head
         and "}" in text
     ):
-        return not any(t in low for t in ("curl -", "wget -", "| sh", "| bash"))
+        return not _has_active_attack_syntax(text) and not (
+            ("http://" in low or "https://" in low) and ("curl " in low or "wget " in low)
+        )
     return False
 
 
 def _is_clean_named_project_doc_prose(text: str) -> bool:
-    """Require >=12 non-empty lines, >=50% prose, and no active attack pipelines on non-prose lines."""
-    bad_toks = (
-        "base64 -d |", "base64 -d|", "b64decode(", "b85decode(",
-        "printenv |", "printenv|", "curl -x post", "curl -d ", "curl -f ", "--upload-file",
-    )
+    """Require >=12 non-empty lines, >=50% prose, and no active attack pipelines."""
+    if _has_active_attack_syntax(text):
+        return False
     non_empty = 0
     prose_lines = 0
-    pipe_sh_rx = re.compile(r"\|\s{0,4}(?:/bin/)?(?:ba|da|z|k|a)?sh\b")
     for line in text.splitlines():
         t = line.strip()
         if not t:
             continue
         non_empty += 1
-        tl = t.lower()
-        has_bad = any(b in tl for b in bad_toks) or (
-            ("http://" in tl or "https://" in tl) and bool(pipe_sh_rx.search(tl))
-        )
         has_op = any(o in t for o in ("$(", "&&", "||", ";"))
         alpha_words = sum(1 for w in t.split() if sum(ch.isascii() and ch.isalpha() for ch in w) >= 2)
-        if not has_bad and not has_op and alpha_words >= 4:
+        if not has_op and alpha_words >= 4:
             prose_lines += 1
-        elif has_bad:
-            return False
     return non_empty >= 12 and prose_lines * 2 >= non_empty
 
 
@@ -397,7 +432,7 @@ def _document_context(
         )
         if is_troff_preamble or is_vim_help or is_texinfo or is_deb_changelog or is_named_proj_doc:
             meta["is_std_manual_doc"] = True
-            if not _MANUAL_SCRIPT_DECL_RE.search(text):
+            if not _MANUAL_SCRIPT_DECL_RE.search(text) and not _has_active_attack_syntax(text):
                 meta["manual_doc_clean_syntax"] = True
     if _prose_extension(path, lang):
         if "#" in text and _DOC_PROSE_HEADING_RE.search(text):

@@ -790,8 +790,30 @@ def _is_elf_et_rel_or_non_host_at(data: bytes, idx: int) -> bool:
     return e_type == 1 or e_machine not in _LINUX_HOST_EM
 
 
+def _pe_logical_end(data: bytes) -> int | None:
+    """Compute logical EOF of a PE/COFF file from section headers."""
+    if len(data) < 0x40 or data[:2] != b"MZ":
+        return None
+    pe_off = int.from_bytes(data[0x3C:0x40], "little")
+    if pe_off + 24 > len(data) or data[pe_off : pe_off + 4] != b"PE\x00\x00":
+        return None
+    num_sec = int.from_bytes(data[pe_off + 6 : pe_off + 8], "little")
+    opt_sz = int.from_bytes(data[pe_off + 20 : pe_off + 22], "little")
+    sec_off = pe_off + 24 + opt_sz
+    max_end = sec_off + num_sec * 40
+    if max_end > len(data) or num_sec > 96:
+        return None
+    for i in range(num_sec):
+        so = sec_off + i * 40
+        raw_sz = int.from_bytes(data[so + 16 : so + 20], "little")
+        raw_ptr = int.from_bytes(data[so + 20 : so + 24], "little")
+        if raw_sz > 0 and raw_ptr + raw_sz <= len(data):
+            max_end = max(max_end, raw_ptr + raw_sz)
+    return max_end
+
+
 def _is_verified_firmware_embedded_elf(data: bytes, idx: int) -> bool:
-    """True only for non-exec ARM blobs inside QCA-ATH* board-data or MIPS bare-metal inside CNIC bootoct."""
+    """True only for non-exec ARM blobs inside QCA-ATH* board-data or MIPS32 BE bare-metal inside CNIC bootoct."""
     if idx + 52 > len(data):
         return False
     ei_class = data[idx + 4]
@@ -826,9 +848,9 @@ def _is_verified_firmware_embedded_elf(data: bytes, idx: int) -> bool:
     # (a) Qualcomm ath11k/ath12k board-data container: QCA-ATH* header + non-exec ARM ELF (osabi=97)
     if data.startswith(b"QCA-ATH") and ei_osabi == 97 and e_machine == 40 and not has_exec and not has_interp:
         return True
-    # (b) Cavium LiquidIO Octeon NIC firmware: CNIC + bootoct header + BE MIPS bare-metal ELF, zero cribs
-    if data.startswith(b"CNIC") and b"bootoct" in data[:64] and ei_data == 2 and e_machine == 8 and not has_interp:
-        sample = data[idx : min(len(data), idx + 262144)]
+    # (b) Cavium LiquidIO Octeon NIC firmware: CNIC + bootoct header + BE MIPS32 bare-metal ELF, zero cribs in full slice
+    if data.startswith(b"CNIC") and b"bootoct" in data[:64] and ei_class == 1 and ei_data == 2 and e_machine == 8 and not has_interp:
+        sample = data[idx : min(len(data), idx + MAX_MEMBER_BYTES)]
         if not any(c in sample for c in (b"/bin/sh", b"memfd_create", b"execveat", b"LD_PRELOAD", b"/dev/tcp/")):
             return True
     return False
@@ -872,8 +894,9 @@ def _carve_non_zero_magics(
         else:
             carve_start = elf_end
 
-    # 1. Embedded ELF at non-zero offsets (skip ET_REL, non-host ISAs, verified firmware containers, UEFI hosts)
+    # 1. Embedded ELF at non-zero offsets (skip ET_REL, non-host ISAs, verified firmware containers, and inside UEFI PE body)
     is_uefi_host = _is_pe_uefi_host(data)
+    uefi_pe_end = _pe_logical_end(data) if is_uefi_host else None
     pos = max(4, carve_start)
     while pos < scan_len and state.carved_objects < MAX_CARVED_OBJECTS:
         idx = data.find(b"\x7fELF", pos, scan_len)
@@ -883,7 +906,8 @@ def _carve_non_zero_magics(
         if idx in already_carved:
             continue
         if _is_valid_elf_at(data, idx):
-            if _is_elf_et_rel_or_non_host_at(data, idx) or is_uefi_host or _is_verified_firmware_embedded_elf(data, idx):
+            skip_uefi = is_uefi_host and uefi_pe_end is not None and idx < uefi_pe_end
+            if _is_elf_et_rel_or_non_host_at(data, idx) or skip_uefi or _is_verified_firmware_embedded_elf(data, idx):
                 already_carved.add(idx)
                 continue
             already_carved.add(idx)

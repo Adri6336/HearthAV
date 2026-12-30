@@ -485,7 +485,7 @@ _PERSIST_CLASSIC_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     )),
     ("cron_dir_write", "/etc/cron.", re.compile(r">>?\s{0,4}/etc/cron\.")),
     ("cron_spool_write", "/var/spool/cron/", re.compile(
-        r"(?:>>?\s{0,4}|\b(?:cp|mv|install|tee|cat|touch|ln|chmod|chown)\s[^\n]{0,120}|(?:open|File\.write|writeFile(?:Sync)?)\s*\([^\n]{0,120})/var/spool/cron/"
+        r"""(?:>>?\s{0,4}|\b(?:cp|mv|install|tee|cat|touch|ln|chmod|chown|sed\s+[^\n]{0,40}-i)\s[^\n]{0,120}|\bdd\s+[^\n]{0,80}of=|(?:open|File\.write|writeFile(?:Sync)?|write_text|write_bytes)\s*\([^\n]{0,120})['"]?/var/spool/cron/"""
     )),
     # Strictly exclude routine system-service `systemctl enable <pkg>.service` in OS installers;
     # flag user-level persistence (`--user enable|link|mask`) or enabling units from temp/home/hidden paths.
@@ -590,9 +590,9 @@ _SYSTEMD_ENABLE_SUSP_CTX_RE = re.compile(
 )
 _SYSTEMD_EXEC_LINE_RE = re.compile(r"(?mi)^[ \t]*Exec(?:Start|StartPre|StartPost|Reload)[ \t]*=[ \t]*([^\n]{1,300})")
 _SYSTEMD_EXEC_SUSP_RE = re.compile(
-    r"(?:/(?:tmp|var/tmp|dev/shm|run/shm)/|/\.[A-Za-z0-9_-]+|\b(?:curl|wget)\s+|\|\s*(?:ba)?sh\b"
+    r"(?:/(?:tmp|var/tmp|dev/shm|run/shm)/|/\.[A-Za-z0-9_-]+|\b(?:curl|wget)\s+|\|\s*(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b"
     r"|\b(?:base64|b64decode|nc|ncat|netcat|ld_preload|ld_audit)\b|/dev/(?:tcp|udp)/"
-    r"|\b(?:python3?|perl|ruby|node)\s+-[a-zA-Z]*[ce]\b|\bphp\s+-r\b)",
+    r"|\b(?:python3?|perl|ruby|node)\s+-[a-zA-Z]*[ce]\b|\bphp\s+-[a-zA-Z]*r\b)",
     re.IGNORECASE,
 )
 _BARE_PRELOAD_SO_RE = re.compile(r"^(?:/|\$ORIGIN/|\$\{ORIGIN\}/|\./)[^\s'\"#;]{1,180}\.so(?:\.[0-9]+)*$")

@@ -865,26 +865,7 @@ pub(super) fn extract_view_capabilities(
         for cap in s2().re_service_exec_line.captures_iter(txt).take(8) {
             if let Some(m) = cap.get(1) {
                 let val_low = m.as_str().trim().to_ascii_lowercase();
-                let susp_exec = val_low.contains("/tmp/")
-                    || val_low.contains("/var/tmp/")
-                    || val_low.contains("/dev/shm/")
-                    || val_low.contains("/run/shm/")
-                    || val_low.contains("/.")
-                    || val_low.contains("curl ")
-                    || val_low.contains("wget ")
-                    || val_low.contains("| sh")
-                    || val_low.contains("| bash")
-                    || val_low.contains("base64")
-                    || val_low.contains("b64decode")
-                    || val_low.contains("python -c")
-                    || val_low.contains("python3 -c")
-                    || val_low.contains("perl -e")
-                    || val_low.contains("ruby -e")
-                    || val_low.contains("node -e")
-                    || val_low.contains("php -r")
-                    || val_low.contains("/dev/tcp/")
-                    || val_low.contains("ld_preload")
-                    || val_low.contains("ld_audit");
+                let susp_exec = s2().re_systemd_exec_susp.is_match(&val_low);
                 if susp_exec {
                     add_cap(caps, meta, "PERSIST_SINK", "systemd_service_susp_exec", is_derived);
                     meta.systemd_unit_exec_hit = true;

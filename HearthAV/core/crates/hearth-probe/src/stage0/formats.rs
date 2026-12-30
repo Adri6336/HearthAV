@@ -1053,6 +1053,7 @@ pub(super) fn inspect_ar_bytes(data: &[u8], vprefix: &str, depth: usize, state: 
             break;
         };
         if hdr.get(58..60) != Some(b"`\n".as_slice()) {
+            state.add_limit("archive:ar_record_truncated".to_string());
             break;
         }
         members_seen += 1;
@@ -1081,12 +1082,25 @@ pub(super) fn inspect_ar_bytes(data: &[u8], vprefix: &str, depth: usize, state: 
 
         // Handle GNU SVR4 `//` string table, `/<offset>` long names, and BSD `#1/<len>` names safely
         let (final_name, payload_start) = if name_trimmed == "//" {
-            let cap_end = data_start.saturating_add(size.min(65536)).min(data_end);
+            let tab_cap = size.min(1_048_576);
+            let cap_end = data_start.saturating_add(tab_cap).min(data_end);
             gnu_strtab = data.get(data_start..cap_end).unwrap_or(&[]);
+            if size > tab_cap {
+                if let Some(tail) = data.get(cap_end..data_end) {
+                    if memmem::find(tail, b"..").is_some() {
+                        state.add_limit("archive:path_traversal_rejected".to_string());
+                        state.add_signal(
+                            "archive.path_traversal",
+                            2.0,
+                            "AR GNU string table beyond 1 MiB contains path traversal".to_string(),
+                        );
+                    }
+                }
+            }
             (String::new(), data_start)
         } else if let Some(off_str) = name_trimmed.strip_prefix('/') {
             if !off_str.is_empty() && off_str.bytes().all(|b| b.is_ascii_digit()) {
-                let resolved = off_str
+                let resolved_opt = off_str
                     .parse::<usize>()
                     .ok()
                     .and_then(|str_off| {
@@ -1097,8 +1111,14 @@ pub(super) fn inspect_ar_bytes(data: &[u8], vprefix: &str, depth: usize, state: 
                         let name_bytes = tail.get(..end)?;
                         let name_bytes = name_bytes.strip_suffix(b"/").unwrap_or(name_bytes);
                         Some(String::from_utf8_lossy(name_bytes).into_owned())
-                    })
-                    .unwrap_or_else(|| name_trimmed.trim_end_matches('/').to_string());
+                    });
+                let resolved = match resolved_opt {
+                    Some(r) => r,
+                    None => {
+                        state.add_limit("archive:ar_strtab_oob".to_string());
+                        name_trimmed.trim_end_matches('/').to_string()
+                    }
+                };
                 (resolved, data_start)
             } else {
                 (name_trimmed.trim_end_matches('/').to_string(), data_start)

@@ -413,10 +413,11 @@ fn has_executable_code_syntax(raw_text: &str, strict: bool) -> bool {
     false
 }
 
-fn is_clean_named_project_doc_prose(raw_text: &str) -> bool {
-    const ACTIVE_LINE_BAD: &[&str] = &[
+fn has_active_attack_syntax(raw_text: &str) -> bool {
+    const ACTIVE_SUBS: &[&str] = &[
         "base64 -d |",
         "base64 -d|",
+        "base64 --decode",
         "b64decode(",
         "b85decode(",
         "printenv |",
@@ -424,8 +425,38 @@ fn is_clean_named_project_doc_prose(raw_text: &str) -> bool {
         "curl -x post",
         "curl -d ",
         "curl -f ",
+        "curl -fssl",
+        "curl -o ",
+        "wget -qo",
+        "wget -o ",
+        "eval \"$(curl",
+        "eval \"$(wget",
+        "eval $(curl",
+        "eval $(wget",
         "--upload-file",
+        "/dev/tcp/",
+        "/dev/udp/",
+        "memfd_create(",
+        "fexecve(",
+        "execveat(",
+        "ptrace(",
+        "chmod +x",
+        "chmod 7",
     ];
+    let low = raw_text.to_ascii_lowercase();
+    if ACTIVE_SUBS.iter().any(|&b| low.contains(b)) {
+        return true;
+    }
+    if s2().re_active_attack_pipe.is_match(&low) {
+        return true;
+    }
+    (low.contains("http://") || low.contains("https://")) && s2().re_pipe_sh.is_match(&low)
+}
+
+fn is_clean_named_project_doc_prose(raw_text: &str) -> bool {
+    if has_active_attack_syntax(raw_text) {
+        return false;
+    }
     const PROSE_OPS: &[&str] = &["$(", "&&", "||", ";"];
     let mut non_empty = 0usize;
     let mut prose_lines = 0usize;
@@ -435,19 +466,13 @@ fn is_clean_named_project_doc_prose(raw_text: &str) -> bool {
             continue;
         }
         non_empty += 1;
-        let tl = t.to_ascii_lowercase();
-        let has_bad = ACTIVE_LINE_BAD.iter().any(|&b| tl.contains(b))
-            || (s2().re_url_literal.is_match(t) && s2().re_pipe_sh.is_match(&tl));
         let has_op = PROSE_OPS.iter().any(|&o| t.contains(o));
         let alpha_words = t
             .split_whitespace()
             .filter(|w| w.bytes().filter(u8::is_ascii_alphabetic).count() >= 2)
             .count();
-        let is_prose = !has_bad && !has_op && alpha_words >= 4;
-        if is_prose {
+        if !has_op && alpha_words >= 4 {
             prose_lines += 1;
-        } else if has_bad {
-            return false;
         }
     }
     non_empty >= 12 && prose_lines * 2 >= non_empty
@@ -693,6 +718,7 @@ fn is_defensive_documentation_prose(
     });
     if (is_troff_man || is_vim_help_manual || is_texinfo || is_deb_changelog || is_named_proj_doc)
         && !has_manual_script_decl
+        && !has_active_attack_syntax(raw_text)
     {
         return true;
     }
@@ -985,7 +1011,7 @@ fn is_inert_unit_test_fixture(
 }
 
 fn is_non_exec_declarative_format(raw_text: &str, meta: &AcgMeta) -> bool {
-    if meta.has_zw || !meta.derived_caps.is_empty() {
+    if meta.has_zw || meta.has_decoded_stage1_layer {
         return false;
     }
     let head = raw_text.get(..raw_text.len().min(4096)).unwrap_or(raw_text);
@@ -1001,9 +1027,9 @@ fn is_non_exec_declarative_format(raw_text: &str, meta: &AcgMeta) -> bool {
     if SPOOF_TOKENS.iter().any(|&t| low.contains(t)) {
         return false;
     }
-    let has_shell_pipe = ["curl -", "wget -", "| sh", "| bash"]
-        .iter()
-        .any(|&t| low.contains(t));
+    let has_fetch_url = (low.contains("http://") || low.contains("https://"))
+        && (low.contains("curl ") || low.contains("wget "));
+    let has_active = has_active_attack_syntax(raw_text);
     let has_script_decl = raw_text.lines().any(|line| {
         let tl = line.trim_start().to_ascii_lowercase();
         tl.starts_with("import ")
@@ -1018,13 +1044,16 @@ fn is_non_exec_declarative_format(raw_text: &str, meta: &AcgMeta) -> bool {
         return false;
     }
     if trimmed.starts_with("*PPD-Adobe:") {
-        return !has_shell_pipe;
+        return !has_active && !has_fetch_url;
     }
     let head_nl = format!("\n{head}");
     if head_nl.contains("\nPackage: ")
         && ((head.contains("\nArchitecture: ") && head.contains("\nVersion: "))
             || head.contains("\nDescription-md5: "))
     {
+        if has_active {
+            return false;
+        }
         return raw_text.lines().all(|line| {
             if line.trim().is_empty() || line.starts_with(' ') || line.starts_with('\t') {
                 return true;
@@ -1034,12 +1063,16 @@ fn is_non_exec_declarative_format(raw_text: &str, meta: &AcgMeta) -> bool {
             })
         });
     }
-    if (head.contains("abi <abi/") || head_nl.contains("\nprofile "))
+    let has_real_aa_header = raw_text
+        .lines()
+        .take(80)
+        .any(|ln| ln.starts_with("abi <abi/") || ln.starts_with("profile "));
+    if has_real_aa_header
         && (head.contains("capability ") || head.contains("deny ") || head.contains("owner "))
         && head.contains('{')
         && raw_text.contains('}')
     {
-        return !has_shell_pipe;
+        return !has_active && !has_fetch_url;
     }
     false
 }
@@ -1091,7 +1124,7 @@ pub fn analyze_script_acg(path: &Path, views: &[(String, Vec<u8>)]) -> Stage2Res
             .find(|(vn, b)| !b.is_empty() && (vn == "raw" || vn.starts_with("norm_l0")))
         {
             let capped = raw_bytes
-                .get(..raw_bytes.len().min(65536))
+                .get(..raw_bytes.len().min(262_144))
                 .unwrap_or(raw_bytes);
             let raw_doc = String::from_utf8_lossy(capped);
             if is_defensive_documentation_prose(path, &lang, &raw_doc, &meta)

@@ -783,7 +783,7 @@ def _build_nature_centroids() -> dict[str, list[float]]:
 _NATURE_CENTROIDS: dict[str, list[float]] = _build_nature_centroids()
 
 
-def _magic_nature(head: bytes, combined: bytes, low_name: str) -> str | None:
+def _magic_nature(head: bytes, combined: bytes, low_name: str, file_size: int = 0) -> str | None:
     if head.startswith(b"\x7fELF") and len(head) >= 18:
         e_type = struct.unpack_from("<H", head, 16)[0]
         if e_type == 3 and (".so" in low_name or b".dynsym" in combined or b".so." in combined):
@@ -811,7 +811,14 @@ def _magic_nature(head: bytes, combined: bytes, low_name: str) -> str | None:
             _n = int.from_bytes(head[8:12], _end)
             _oo = int.from_bytes(head[12:16], _end)
             _to = int.from_bytes(head[16:20], _end)
-            if _oo >= 28 and _to >= 28 and _n <= 1_000_000:
+            _eff_sz = file_size if file_size > 0 else len(combined)
+            if (
+                _oo >= 28
+                and _to >= 28
+                and _n <= 1_000_000
+                and _oo + _n * 8 <= _eff_sz
+                and _to + _n * 8 <= _eff_sz
+            ):
                 return "config_text"
     if head.startswith((b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"%PDF", b"OTTO", b"wOFF", b"wOF2", b"\x00\x01\x00\x00")):
         return "media_font"
@@ -933,7 +940,6 @@ def classify_file_nature(
     size: int = 0,
 ) -> dict[str, Any]:
     """3-window LangSec grammar + JS-divergence Chameleon file-nature classifier."""
-    del size  # reserved for callers passing file size metadata
     combined = _combine_windows(head, mid, tail)
     low_name = filename.lower()
     ext_nat = _file_ext_nature(filename)
@@ -942,7 +948,7 @@ def classify_file_nature(
         nat = ext_nat or "config_text"
         return {"nature": nat, "chameleon": False, "confidence": 0.1, "method": "empty_fallback", "scores": {}}
 
-    magic_nat = _magic_nature(head, combined, low_name)
+    magic_nat = _magic_nature(head, combined, low_name, int(size or 0))
     if magic_nat is not None:
         chameleon = bool(ext_nat is not None and ext_nat != magic_nat and {ext_nat, magic_nat} != {"elf_bin", "shared_lib"})
         return {

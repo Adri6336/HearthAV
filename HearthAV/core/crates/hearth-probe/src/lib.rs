@@ -469,7 +469,10 @@ fn archive_member_has_no_anchors(vpath: &Path, vbytes: &[u8]) -> bool {
     );
     if is_pure_bin && vbytes.len() <= 262_144 {
         let low: Vec<u8> = vbytes.iter().map(u8::to_ascii_lowercase).collect();
-        const BIN_M: &[&[u8]] = &[b"#!/", b"<script", b"<?php", b"curl ", b"wget ", b"eval(", b"exec("];
+        const BIN_M: &[&[u8]] = &[
+            b"#!/", b"<script", b"<?php", b"curl ", b"wget ", b"eval(", b"eval ",
+            b"exec(", b"exec ", b"python", b"base64", b"onload=", b"javascript:",
+        ];
         return !BIN_M.iter().any(|&m| memchr::memmem::find(&low, m).is_some());
     }
     let is_low_risk = is_pure_bin
@@ -484,7 +487,12 @@ fn archive_member_has_no_anchors(vpath: &Path, vbytes: &[u8]) -> bool {
     const ZW_BIDI: &[&[u8]] = &[
         b"\xe2\x80\x8b", b"\xe2\x80\x8c", b"\xe2\x80\x8d", b"\xef\xbb\xbf", b"\xc2\xad",
         b"\xe2\x80\xaa", b"\xe2\x80\xab", b"\xe2\x80\xac", b"\xe2\x80\xad", b"\xe2\x80\xae",
-        b"\xe2\x81\xa6", b"\xe2\x81\xa7", b"\xe2\x81\xa8", b"\xe2\x81\xa9",
+        b"\xe2\x81\xa0", b"\xe2\x81\xa6", b"\xe2\x81\xa7", b"\xe2\x81\xa8", b"\xe2\x81\xa9",
+        b"\xef\xb8\x80", b"\xef\xb8\x81", b"\xef\xb8\x82", b"\xef\xb8\x83",
+        b"\xef\xb8\x84", b"\xef\xb8\x85", b"\xef\xb8\x86", b"\xef\xb8\x87",
+        b"\xef\xb8\x88", b"\xef\xb8\x89", b"\xef\xb8\x8a", b"\xef\xb8\x8b",
+        b"\xef\xb8\x8c", b"\xef\xb8\x8d", b"\xef\xb8\x8e", b"\xef\xb8\x8f",
+        b"\xf3\xa0\x80", b"\xf3\xa0\x81",
     ];
     if ZW_BIDI.iter().any(|&z| memchr::memmem::find(vbytes, z).is_some()) {
         return false;
@@ -527,7 +535,9 @@ fn archive_member_has_no_anchors(vpath: &Path, vbytes: &[u8]) -> bool {
         b"rot13", b"atob", b"fromchar", b"decompress", b"gzinflate", b"urllib", b"requests",
         b"ctypes", b"net::", b"lwp::", b"uri.open", b"system(", b"popen", b"passthru",
         b"require", b"open(", b"unlink", b"encrypt", b"fernet", b"aes", b"ignore previous",
-        b"<script", b"onload=", b"onerror=", b"javascript:", b"<!--", b"#!/", b"^", b"|",
+        b"<script", b"onload=", b"onerror=", b"onclick=", b"onmouseover=",
+        b"<foreignobject", b"<?xml-stylesheet", b"data:text/html",
+        b"javascript:", b"<!--", b"#!/", b"^", b"|",
         b"`", b"$(", b"%pipe%", b"\\x", b"\\u", b"0x",
         b"lruc", b"tegw", b"hsab", b"lave", b"cexe", b"46esab",
     ];

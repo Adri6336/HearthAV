@@ -150,8 +150,14 @@ def _is_verified_com32r_exempt(ctx: _ElfContext, *, packed: bool = False) -> boo
 
 
 def _is_verified_qcom_mbn_firmware(ctx: _ElfContext) -> bool:
-    """True only for Qualcomm MBN bare-metal firmware ELFs (PT_NULL MI_PBT_* ABI)."""
-    if ctx.e_shnum != 0 or ctx.data[7] not in (0, 3) or ctx.e_type != 2:
+    """True only for Qualcomm MBN bare-metal firmware ELFs (ARM/ARM64/QDSP6, PT_NULL MI_PBT_* ABI)."""
+    if (
+        ctx.e_shnum != 0
+        or ctx.data[7] not in (0, 3)
+        or ctx.e_type != 2
+        or ctx.e_machine not in (40, 183, 164)
+        or ctx.has_interp
+    ):
         return False
     has_phdr_seg = False
     has_hash_seg = False
@@ -172,7 +178,7 @@ def _is_verified_qcom_mbn_firmware(ctx: _ElfContext) -> bool:
                 has_hash_seg = True
     if not (has_phdr_seg and has_hash_seg):
         return False
-    sample = ctx.data[: min(len(ctx.data), 262144)]
+    sample = ctx.data[: min(len(ctx.data), 1048576)]
     return not any(crib in sample for crib in _COM32R_RODATA_CRIBS)
 
 

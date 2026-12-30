@@ -336,6 +336,8 @@ pub(super) struct Stage2Compiled {
     pub(super) re_crontab_write: Regex,
     pub(super) re_cron_dir_write: Regex,
     pub(super) re_cron_spool_write: Regex,
+    pub(super) re_systemd_exec_susp: Regex,
+    pub(super) re_active_attack_pipe: Regex,
     pub(super) re_systemctl_enable: Regex,
     pub(super) re_autostart_write: Regex,
     pub(super) re_git_hooks_write: Regex,
@@ -511,7 +513,13 @@ pub(super) fn s2() -> &'static Stage2Compiled {
             re_crontab_write: c(r"(?:\|\s{0,4}crontab(?:\s{1,4}-)?(?:\s|$|;)|\bcrontab\s{1,4}/(?:tmp|var|dev|home)/|\bcrontab\s{1,4}-[reui])"),
             re_cron_dir_write: c(r">>?\s{0,4}/etc/cron\."),
             re_cron_spool_write: c(
-                r"(?:>>?\s{0,4}|\b(?:cp|mv|install|tee|cat|touch|ln|chmod|chown)\s[^\n]{0,120}|(?:open|File\.write|writeFile(?:Sync)?)\s*\([^\n]{0,120})/var/spool/cron/",
+                r#"(?:>>?\s{0,4}|\b(?:cp|mv|install|tee|cat|touch|ln|chmod|chown|sed\s+[^\n]{0,40}-i)\s[^\n]{0,120}|\bdd\s+[^\n]{0,80}of=|(?:open|File\.write|writeFile(?:Sync)?|write_text|write_bytes)\s*\([^\n]{0,120})['"]?/var/spool/cron/"#,
+            ),
+            re_systemd_exec_susp: c(
+                r"(?i)(?:/(?:tmp|var/tmp|dev/shm|run/shm)/|/\.[A-Za-z0-9_-]+|\b(?:curl|wget)\s+|\|\s*(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b|\b(?:base64|b64decode|nc|ncat|netcat|ld_preload|ld_audit)\b|/dev/(?:tcp|udp)/|\b(?:python3?|perl|ruby|node)\s+-[a-zA-Z]*[ce]\b|\bphp\s+-[a-zA-Z]*r\b)",
+            ),
+            re_active_attack_pipe: c(
+                r#"(?i)(?:\|\s{0,4}(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b|\b(?:python3?|perl|ruby|node)\s+-[a-zA-Z]*[ce]\b|\bphp\s+-[a-zA-Z]*r\b|\b(?:ba|da|z)?sh\s+<\s*\(|\b(?:nc|ncat|netcat)\s+[^\n]{0,40}-e\b|>>?\s{0,4}['"]?/etc/cron\.|>>?\s{0,4}['"]?/var/spool/cron/)"#,
             ),
             re_systemctl_enable: c(
                 r"\bsystemctl\s{1,4}(?:--user\s{1,4}(?:enable|link|mask)\b|(?:enable|link)\s{1,4}(?:--now\s{1,4})?(?:/tmp/|/var/tmp/|/dev/shm/|/home/|/root/|\.))",
