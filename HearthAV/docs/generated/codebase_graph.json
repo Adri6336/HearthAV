@@ -29258,7 +29258,7 @@
       "references": [
         {
           "kind": "runpy",
-          "line": 248,
+          "line": 253,
           "target": "tests/vm/core_guest.py"
         }
       ],
