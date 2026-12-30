@@ -1,9 +1,9 @@
 # Refinement Audit v1 — Live Lab Notebook
 
 - **Status:** `RUNNING`
-- **Phase:** Step 2 — Implementing H2 (R2+R3: ELF SHT_NOBITS, Linux-host W^X, COM32R, UEFI/ET_REL carve)
+- **Phase:** Step 2 — Implementing H3 (R4+R5: .mo gate, compressed vpath, troff/texinfo/changelog Py↔Rs)
 - **KVM Runs:** 0
-- **Updated:** 2026-12-30 00:37:02 UTC
+- **Updated:** 2026-12-30 00:40:18 UTC
 
 ## KPIs (non-compensatory gates)
 
@@ -24,8 +24,9 @@
 - **[ACCEPTED] H1** (C1): Rust GNU ar // string-table parsing removes archive.path_traversal & carve.embedded_elf cascade
   - H0: Implementing SVR4 // long-name parsing and skipping carve_non_zero_magics on clean root ar archives does not eliminate benign ar traversal/carve FPs or breaks detection of // hidden ../ traversal.
   - Evidence: B01 GNU ar // FP eliminated (Rs 17->16), O01/O02 traversal 100% detected, Tier-A kappa 0.7248->0.8276, cargo test gnu_ar_longnames OK.
-- **[PLANNED] H2** (C2): ELF SHT_NOBITS .debug, Linux-host W^X e_machine, COM32R ABI & carved-ELF precision (Py↔Rs)
+- **[ACCEPTED] H2** (C2): ELF SHT_NOBITS .debug, Linux-host W^X e_machine, COM32R ABI & carved-ELF precision (Py↔Rs)
   - H0: Structural ELF/COM32R/UEFI gating fails to suppress detached .debug, DSP/MCU firmware, SYSLINUX COM32R, and ET_REL/UEFI carve FPs or reduces recall on Linux-host RWX / SHT_PROGBITS init_array / polyglot ELF payloads.
+  - Evidence: B02-B07 cleared in Py+Rs (17->11/23 FP), O03 init_array hijack caught in Rs too (17/17 Py+Rs TP), Tier-A kappa=1.0000, COM32R anti-spoofing verified, 42/42 cargo + 5/5 unittest OK.
 - **[PLANNED] H3** (C3): Validated .mo magic gate, compressed stream virtual-path preservation & troff/doc suppression (Py↔Rs)
   - H0: Adding structural GNU Gettext .mo gating, fixing !gzip/!bz2/!xz/!zstd virtual-path extraction, and syncing troff/texinfo/changelog doc suppression fails to drop .mo/.gz manpage FPs or allows spoofed-header script evasion.
 - **[PLANNED] H4** (C4): Declarative header/policy/packaging syntax gating + Stage 2 signal-name & Ruby/Perl parity (Py↔Rs)
@@ -43,3 +44,5 @@
   - `calm_skip_p02_08=28.53`, `deep_unowned_risk=50.0`, `kappa=0.7248`, `p12_max_norm=0.9948`, `py_bfp=17/23`, `py_tp=17/17`, `py_zip512_ms=92.9`, `rs_bfp=17/23`, `rs_tp=16/17`
 - **H1_AR_STRTAB** (local): R1: Rust GNU ar // string table + clean root archive carve skip
   - `kappa=0.8276`, `py_bfp=17/23`, `py_tp=17/17`, `rs_bfp=16/23`, `rs_tp=16/17`
+- **H2_ELF_CARVE** (local): R2+R3: SHT_NOBITS .debug, LINUX_HOST_EM, anti-spoofing COM32R, UEFI/ET_REL carve, O03 unmapped_segment parity
+  - `kappa=1.0`, `py_bfp=11/23`, `py_tp=17/17`, `rs_bfp=11/23`, `rs_tp=17/17`

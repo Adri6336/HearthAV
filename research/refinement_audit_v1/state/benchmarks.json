@@ -29,6 +29,19 @@
         "rs_tp": "16/17",
         "kappa": 0.8276
       }
+    },
+    {
+      "cycle_id": "H2_ELF_CARVE",
+      "ts": "2026-12-30 00:40:18 UTC",
+      "env": "local",
+      "description": "R2+R3: SHT_NOBITS .debug, LINUX_HOST_EM, anti-spoofing COM32R, UEFI/ET_REL carve, O03 unmapped_segment parity",
+      "summary": {
+        "py_bfp": "11/23",
+        "rs_bfp": "11/23",
+        "py_tp": "17/17",
+        "rs_tp": "17/17",
+        "kappa": 1.0
+      }
     }
   ]
 }

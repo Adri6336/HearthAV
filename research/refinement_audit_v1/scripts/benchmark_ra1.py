@@ -381,7 +381,7 @@ def build_static_fixtures() -> tuple[list[dict[str, Any]], list[dict[str, Any]],
                 e_type=3,
                 e_machine=3,
                 is_32=True,
-                phdrs=rwx_ph32,
+                phdrs=[(1, 7, 0x0, 0x0, 0x400)],  # PT_LOAD covers header + PT_DYNAMIC + .dynstr (like real .c32)
                 dyn_needed=["libcom32.c32", "libutil.c32"],
                 extra_payload=b"\x90" * 128,
             ),

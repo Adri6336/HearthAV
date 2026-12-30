@@ -1,9 +1,9 @@
 {
   "program": "refinement_audit_v1",
   "status": "RUNNING",
-  "current_phase": "Step 2 \u2014 Implementing H2 (R2+R3: ELF SHT_NOBITS, Linux-host W^X, COM32R, UEFI/ET_REL carve)",
+  "current_phase": "Step 2 \u2014 Implementing H3 (R4+R5: .mo gate, compressed vpath, troff/texinfo/changelog Py\u2194Rs)",
   "vm_runs": 0,
-  "updated_at": "2026-12-30 00:37:02 UTC",
+  "updated_at": "2026-12-30 00:40:18 UTC",
   "kpis": [
     {
       "key": "py_benign_fpr_pct",
@@ -101,9 +101,10 @@
   ],
   "git": {
     "current_branch": "research/refinement-audit-v1",
-    "head_sha": "eb56733a",
-    "commits_ahead_of_main": 1,
+    "head_sha": "7efca6c7",
+    "commits_ahead_of_main": 2,
     "recent_commits": [
+      "7efca6c7 fix(hearth-probe): parse GNU ar // long names and skip clean archive carving (H1)",
       "eb56733a research(ra1): scaffold toolkit, ADR-0005, and C0_BASELINE harness"
     ]
   }

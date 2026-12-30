@@ -702,6 +702,7 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
             dyn_sz = dsz;
         }
     }
+    let mut dt_needed: Vec<String> = Vec::new();
     let mut dt_rpaths: Vec<String> = Vec::new();
     let mut dt_audit_libs: Vec<String> = Vec::new();
     let mut dt_auxiliary_libs: Vec<String> = Vec::new();
@@ -714,9 +715,11 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
     let mut fini_array_sz = 0usize;
     let mut preinit_array_va = 0u64;
     let mut preinit_array_sz = 0usize;
-    if let Some(&(_, _, _, ia_sz)) = sections.get(".init_array") {
-        let ptr_sz = if wide { 8 } else { 4 };
-        init_array_entries = ia_sz / ptr_sz;
+    if let Some(&(ia_type, _, _, ia_sz)) = sections.get(".init_array") {
+        if ia_type != SHT_NOBITS {
+            let ptr_sz = if wide { 8 } else { 4 };
+            init_array_entries = ia_sz / ptr_sz;
+        }
     }
 
     if dyn_sz > 0 && dyn_off > 0 && dyn_off < data.len() {
@@ -726,6 +729,7 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
             .min((data.len() - dyn_off) / dent);
         let mut strtab_va = 0u64;
         let mut strtab_sz = 0usize;
+        let mut needed_offs: Vec<usize> = Vec::new();
         let mut rpath_offs: Vec<usize> = Vec::new();
         let mut audit_offs: Vec<usize> = Vec::new();
         let mut aux_offs: Vec<usize> = Vec::new();
@@ -772,7 +776,7 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
             } else if tag == DT_PREINIT_ARRAYSZ {
                 preinit_array_sz = val as usize;
             } else if tag == DT_NEEDED {
-                // tracked
+                needed_offs.push(val as usize);
             }
         }
         let mut strtab_off = if strtab_va > 0 {
@@ -796,6 +800,12 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
                     .min(262144)
                     .min(data.len() - so);
                 dynstr_slice = data.get(so..so + cap).unwrap_or(&[]);
+                for no in needed_offs.into_iter().take(128) {
+                    let s = read_cstr(dynstr_slice, no, 256);
+                    if !s.is_empty() {
+                        dt_needed.push(s);
+                    }
+                }
                 for ro in rpath_offs.into_iter().take(32) {
                     let s = read_cstr(dynstr_slice, ro, 512);
                     if !s.is_empty() {
@@ -819,12 +829,16 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
     }
 
     // Check .init_array / .fini_array / .preinit_array pointers against executable PT_LOAD bounds
+    // Skip SHT_NOBITS sections (detached GNU .debug ELFs have zero-backed metadata headers).
     let ptr_sz = if wide { 8usize } else { 4usize };
     let mut array_ptr_outside_exec = false;
-    let mut check_fn_array = |arr_off: usize, arr_sz: usize| {
+    let mut anomalous_init_ptrs: Vec<String> = Vec::new();
+    let mut anomalous_fini_ptrs: Vec<String> = Vec::new();
+    let mut check_fn_array = |sec_nm: &str, arr_off: usize, arr_sz: usize| {
         if arr_off >= data.len() || arr_sz < ptr_sz {
             return;
         }
+        let is_fini = sec_nm == ".fini_array";
         let cnt = (arr_sz / ptr_sz).min(32).min((data.len() - arr_off) / ptr_sz);
         for k in 0..cnt {
             let p_va = if wide {
@@ -835,13 +849,24 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
             if p_va == 0 || p_va == u64::MAX || p_va == 0xFFFF_FFFF {
                 continue;
             }
-            for seg in &pt_loads {
-                let seg_end = seg.vaddr.saturating_add(seg.memsz.max(seg.filesz) as u64);
-                if p_va >= seg.vaddr && p_va < seg_end {
-                    if !seg.is_exec {
-                        array_ptr_outside_exec = true;
+            if !pt_loads.is_empty() {
+                let mut found_seg = false;
+                for seg in &pt_loads {
+                    let seg_end = seg.vaddr.saturating_add(seg.memsz.max(seg.filesz) as u64);
+                    if p_va >= seg.vaddr && p_va < seg_end {
+                        found_seg = true;
+                        if !seg.is_exec {
+                            array_ptr_outside_exec = true;
+                            let entry = format!("{sec_nm}:{p_va:#x}->non_exec_segment");
+                            if is_fini { anomalous_fini_ptrs.push(entry); } else { anomalous_init_ptrs.push(entry); }
+                        }
+                        break;
                     }
-                    break;
+                }
+                if !found_seg {
+                    array_ptr_outside_exec = true;
+                    let entry = format!("{sec_nm}:{p_va:#x}->unmapped_segment");
+                    if is_fini { anomalous_fini_ptrs.push(entry); } else { anomalous_init_ptrs.push(entry); }
                 }
             }
         }
@@ -851,14 +876,66 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
         (".init_array", init_array_va, init_array_sz),
         (".preinit_array", preinit_array_va, preinit_array_sz),
     ] {
-        if let Some(&(_, _, s_off, s_sz)) = sections.get(sec_nm) {
-            check_fn_array(s_off, s_sz);
+        if let Some(&(s_type, _, s_off, s_sz)) = sections.get(sec_nm) {
+            if s_type != SHT_NOBITS {
+                check_fn_array(sec_nm, s_off, s_sz);
+            }
         } else if dt_va > 0 && dt_sz >= ptr_sz {
             if let Some(off) = vaddr_to_offset(dt_va) {
-                check_fn_array(off, dt_sz);
+                check_fn_array(sec_nm, off, dt_sz);
             }
         }
     }
+    if !anomalous_init_ptrs.is_empty() {
+        signals.push((
+            "elf.anomalous_init_array".to_string(),
+            8.0,
+            "T1574.006".to_string(),
+            format!("Anomalous ELF constructor pointer(s) in init_array: {anomalous_init_ptrs:?}"),
+        ));
+    }
+    if !anomalous_fini_ptrs.is_empty() {
+        signals.push((
+            "elf.anomalous_fini_array".to_string(),
+            8.0,
+            "T1574.006".to_string(),
+            format!("Anomalous ELF destructor pointer(s) in fini_array: {anomalous_fini_ptrs:?}"),
+        ));
+    }
+
+    let is_linux_host_em = matches!(e_machine, 3 | 8 | 20 | 21 | 22 | 40 | 62 | 183 | 243 | 258);
+    let is_com32r_exempt = |packed: bool| -> bool {
+        if e_machine != EM_386 || wide || packed {
+            return false;
+        }
+        let has_c32 = dt_needed.iter().any(|n| {
+            let nl = n.to_ascii_lowercase();
+            nl.ends_with(".c32") && !nl.contains('/') && !nl.contains("..")
+        });
+        if !has_c32 {
+            return false;
+        }
+        let mut local_exec: Vec<&[u8]> = Vec::new();
+        for seg in &pt_loads {
+            if seg.is_exec && seg.filesz > 0 && seg.offset < data.len() {
+                let end = seg.offset.saturating_add(seg.filesz.min(MAX_EXEC_SCAN_BYTES)).min(data.len());
+                if let Some(sl) = data.get(seg.offset..end) {
+                    local_exec.push(sl);
+                }
+            }
+        }
+        if !local_exec.is_empty() {
+            let sc = slice_ia32_syscalls(&local_exec, MAX_SYSCALL_SITES, MAX_EXEC_SCAN_BYTES);
+            if sc.iter().any(|&num| matches!(num, 11 | 26 | 102 | 125 | 348 | 356 | 358)) {
+                return false;
+            }
+        }
+        let sample = data.get(..data.len().min(262144)).unwrap_or(data);
+        if RODATA_XOR_CRIBS.iter().any(|c| memmem::find(sample, c).is_some()) {
+            return false;
+        }
+        true
+    };
 
     // Wave 3: PT_GNU_STACK RWX + DT_AUDIT/DT_AUXILIARY + out-of-exec .fini/.init/.preinit_array Fusion
     let has_dt_audit = !dt_audit_libs.is_empty();
@@ -885,7 +962,7 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
                 "ELF dynamic-linker/memory anomalies (count={dyn_anomaly_cnt}): audit={dt_audit_libs:?}, aux={dt_auxiliary_libs:?}, array_ptr_non_exec={array_ptr_outside_exec}, exec_stack={has_exec_stack}"
             ),
         ));
-    } else if has_exec_stack {
+    } else if has_exec_stack && is_linux_host_em && !is_com32r_exempt(false) {
         let sev = if !has_symtab { 8.0 } else { 6.5 };
         signals.push((
             "elf.exec_stack_rwx".to_string(),
@@ -1122,27 +1199,30 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
         ));
     }
 
-    if has_rwx {
-        if max_blk_ent > 7.3 || exec_entropy > 7.0 || max_expansion_ratio >= 4.0 {
-            signals.push((
-                "elf.rwx_packed_morphology".to_string(),
-                9.0,
-                "T1027.002".to_string(),
-                format!(
-                    "RWX PT_LOAD segment with packed/high-entropy morphology (max_4k_H={max_blk_ent:.3}, exec_H={exec_entropy:.3}, mem_ratio={max_expansion_ratio:.2})"
-                ),
-            ));
-        } else {
-            let sev = if !has_symtab { 7.0 } else { 5.5 };
-            signals.push((
-                "elf.rwx_segment_wx_violation".to_string(),
-                sev,
-                "T1027.002".to_string(),
-                format!(
-                    "ELF violates W^X with PF_W|PF_X PT_LOAD segment (stripped={}, imports={import_count})",
-                    !has_symtab
-                ),
-            ));
+    if has_rwx && is_linux_host_em {
+        let is_packed = max_blk_ent > 7.3 || exec_entropy > 7.0 || max_expansion_ratio >= 4.0;
+        if !is_com32r_exempt(is_packed) {
+            if is_packed {
+                signals.push((
+                    "elf.rwx_packed_morphology".to_string(),
+                    9.0,
+                    "T1027.002".to_string(),
+                    format!(
+                        "RWX PT_LOAD segment with packed/high-entropy morphology (max_4k_H={max_blk_ent:.3}, exec_H={exec_entropy:.3}, mem_ratio={max_expansion_ratio:.2})"
+                    ),
+                ));
+            } else {
+                let sev = if !has_symtab { 7.0 } else { 5.5 };
+                signals.push((
+                    "elf.rwx_segment_wx_violation".to_string(),
+                    sev,
+                    "T1027.002".to_string(),
+                    format!(
+                        "ELF violates W^X with PF_W|PF_X PT_LOAD segment (stripped={}, imports={import_count})",
+                        !has_symtab
+                    ),
+                ));
+            }
         }
     }
 

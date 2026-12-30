@@ -757,6 +757,34 @@ def _check_outer_masquerades_and_polyglots(
     return zip_handled, carved_offsets
 
 
+def _is_pe_uefi_host(data: bytes) -> bool:
+    """True only for valid PE/COFF UEFI images (Subsystem 10=APP, 11=BOOT, 12=RUNTIME)."""
+    if len(data) < 0x40 or data[:2] != b"MZ":
+        return False
+    pe_off = int.from_bytes(data[0x3C:0x40], "little")
+    if pe_off < 0x40 or pe_off + 24 + 70 > len(data):
+        return False
+    if data[pe_off : pe_off + 4] != b"PE\x00\x00":
+        return False
+    opt_off = pe_off + 24
+    opt_magic = int.from_bytes(data[opt_off : opt_off + 2], "little")
+    if opt_magic not in (0x010B, 0x020B):
+        return False
+    subsystem = int.from_bytes(data[opt_off + 68 : opt_off + 70], "little")
+    return subsystem in (10, 11, 12)
+
+
+def _is_elf_et_rel_at(data: bytes, idx: int) -> bool:
+    """True when an ELF header at `idx` has e_type == ET_REL (1)."""
+    if idx + 18 > len(data):
+        return False
+    ei_data = data[idx + 5]
+    if ei_data not in (1, 2):
+        return False
+    endian = "little" if ei_data == 1 else "big"
+    return int.from_bytes(data[idx + 16 : idx + 18], endian) == 1
+
+
 def _carve_non_zero_magics(
     data: bytes,
     vprefix: str,
@@ -786,7 +814,8 @@ def _carve_non_zero_magics(
         else:
             carve_start = elf_end
 
-    # 1. Embedded ELF at non-zero offsets
+    # 1. Embedded ELF at non-zero offsets (skip ET_REL firmware objects and UEFI PE/COFF hosts)
+    is_uefi_host = _is_pe_uefi_host(data)
     pos = max(4, carve_start)
     while pos < scan_len and state.carved_objects < MAX_CARVED_OBJECTS:
         idx = data.find(b"\x7fELF", pos, scan_len)
@@ -796,6 +825,9 @@ def _carve_non_zero_magics(
         if idx in already_carved:
             continue
         if _is_valid_elf_at(data, idx):
+            if _is_elf_et_rel_at(data, idx) or is_uefi_host:
+                already_carved.add(idx)
+                continue
             already_carved.add(idx)
             state.carved_objects += 1
             state.add_signal(

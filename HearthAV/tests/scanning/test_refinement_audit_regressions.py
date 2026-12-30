@@ -1,0 +1,189 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Regression and anti-spoofing tests for Refinement Audit v1 (H1-H7)."""
+
+from __future__ import annotations
+
+import gzip
+import struct
+import sys
+import unittest
+from pathlib import Path
+
+_REPO = Path(__file__).resolve().parents[3]
+for _d in ("scanning", "hearthshell", "immune", "monitoring", "audit_policy"):
+    _p = str(_REPO / "HearthAV" / "src" / _d)
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import hearthprobe  # type: ignore[import-not-found]
+
+
+def _build_elf(
+    *,
+    e_type: int = 2,
+    e_machine: int = 62,
+    is_32: bool = False,
+    phdrs: list[tuple[int, int, int, int, int]] = (),
+    shdrs: list[tuple[str, int, int, int, int, bytes]] = (),
+    dyn_needed: list[str] = (),
+    extra: bytes = b"",
+) -> bytes:
+    ei_class = 1 if is_32 else 2
+    eh_sz = 52 if is_32 else 64
+    ph_ent = 32 if is_32 else 56
+    sh_ent = 40 if is_32 else 64
+    final_ph = list(phdrs) + ([(2, 4, 0, 0, 0)] if dyn_needed else [])
+    hdr_total = eh_sz + len(final_ph) * ph_ent
+    body = bytearray(b"\x00" * hdr_total)
+    if dyn_needed:
+        dynstr = bytearray(b"\x00")
+        offs = []
+        for nm in dyn_needed:
+            offs.append(len(dynstr))
+            dynstr.extend(nm.encode("ascii") + b"\x00")
+        dent = 8 if is_32 else 16
+        dyn_sz = (len(offs) + 3) * dent
+        dyn_start = len(body)
+        dynstr_off = dyn_start + dyn_sz
+        dyn_b = bytearray()
+        fmt = "<iI" if is_32 else "<qQ"
+        for so in offs:
+            dyn_b.extend(struct.pack(fmt, 1, so))
+        dyn_b.extend(struct.pack(fmt, 5, dynstr_off))
+        dyn_b.extend(struct.pack(fmt, 10, len(dynstr)))
+        dyn_b.extend(struct.pack(fmt, 0, 0))
+        body.extend(dyn_b)
+        body.extend(dynstr)
+        final_ph[-1] = (2, 4, dyn_start, dyn_start, len(dyn_b))
+    body.extend(extra)
+    sh_off = 0
+    shnum = 0
+    shstrndx = 0
+    if shdrs:
+        shstrtab = bytearray(b"\x00")
+        built = [(0, 0, 0, 0, 0, 0)]
+        for nm, st, sf, sa, smemsz, sdata in shdrs:
+            noff = len(shstrtab)
+            shstrtab.extend(nm.encode("ascii") + b"\x00")
+            off = len(body)
+            if st != 8:
+                body.extend(sdata)
+            built.append((noff, st, sf, sa, off, smemsz or len(sdata)))
+        sn = len(shstrtab)
+        shstrtab.extend(b".shstrtab\x00")
+        shstr_off = len(body)
+        body.extend(shstrtab)
+        built.append((sn, 3, 0, 0, shstr_off, len(shstrtab)))
+        shstrndx = len(built) - 1
+        sh_off = len(body)
+        shnum = len(built)
+        for noff, st, sf, sa, so, sz in built:
+            if is_32:
+                body.extend(struct.pack("<IIIIIIIIII", noff, st, sf, sa, so, sz, 0, 0, 4, 0))
+            else:
+                body.extend(struct.pack("<IIQQQQIIQQ", noff, st, sf, sa, so, sz, 0, 0, 8, 0))
+    e_ident = bytes([0x7F, ord("E"), ord("L"), ord("F"), ei_class, 1, 1, 0]) + b"\x00" * 8
+    eh = struct.pack(
+        "<16sHHIIIIIHHHHHH" if is_32 else "<16sHHIQQQIHHHHHH",
+        e_ident, e_type, e_machine, 1, 0x1000 if is_32 else 0x401000, eh_sz, sh_off, 0, eh_sz, ph_ent, len(final_ph), sh_ent, shnum, shstrndx,
+    )
+    body[:eh_sz] = eh
+    for idx, (pt, pf, poff, pv, psz) in enumerate(final_ph):
+        pos = eh_sz + idx * ph_ent
+        if is_32:
+            body[pos : pos + ph_ent] = struct.pack("<IIIIIIII", pt, poff, pv, pv, psz, psz, pf, 0x1000)
+        else:
+            body[pos : pos + ph_ent] = struct.pack("<IIQQQQQQ", pt, pf, poff, pv, pv, psz, psz, 0x1000)
+    return bytes(body)
+
+
+def _sig_codes(res: dict) -> set[str]:
+    return {s.get("code", "") for s in (res.get("signals") or [])}
+
+
+class TestH2ElfAndCarveRefinements(unittest.TestCase):
+    """Verify H2 root-cause ELF/COM32R/UEFI/ET_REL fixes and anti-spoofing."""
+
+    def test_detached_debug_nobits_init_fini_array_is_clean(self) -> None:
+        elf = _build_elf(
+            e_type=3,
+            e_machine=62,
+            shdrs=[
+                (".init_array", 8, 3, 0x600000, 16, b""),
+                (".fini_array", 8, 3, 0x600010, 16, b""),
+                (".text", 8, 6, 0x401000, 64, b""),
+            ],
+        )
+        res = hearthprobe.scan_bytes("abc.debug", elf)
+        codes = _sig_codes(res)
+        self.assertNotIn("elf.anomalous_init_array", codes)
+        self.assertNotIn("elf.anomalous_fini_array", codes)
+
+    def test_progbits_init_array_hijack_still_detected(self) -> None:
+        elf = _build_elf(
+            e_type=3,
+            e_machine=62,
+            phdrs=[(1, 5, 0x100, 0x401000, 0x100)],
+            shdrs=[
+                (".text", 1, 6, 0x401000, 0x100, b"\x90" * 0x100),
+                (".init_array", 14, 3, 0x600000, 8, struct.pack("<Q", 0x900000)),
+            ],
+        )
+        res = hearthprobe.scan_bytes("hijack.so", elf)
+        self.assertIn("elf.anomalous_init_array", _sig_codes(res))
+
+    def test_non_linux_dsp_mcu_rwx_exempt_while_linux_host_detected(self) -> None:
+        for em in (164, 1):  # EM_QDSP6, EM_M32
+            fw = _build_elf(e_type=2, e_machine=em, phdrs=[(1, 7, 0x100, 0x401000, 0x200)], extra=b"\x00" * 256)
+            self.assertNotIn("elf.rwx_segment_wx_violation", _sig_codes(hearthprobe.scan_bytes("fw.elf", fw)))
+        for em, is_32 in ((62, False), (183, False), (3, True), (243, False)):
+            mal = _build_elf(e_type=2, e_machine=em, is_32=is_32, phdrs=[(1, 7, 0x100, 0x1000, 0x200)], extra=b"\x90" * 128)
+            self.assertIn("elf.rwx_segment_wx_violation", _sig_codes(hearthprobe.scan_bytes("msf.bin", mal)))
+
+    def test_com32r_benign_exempt_but_spoofed_syscall_or_crib_detected(self) -> None:
+        benign_c32 = _build_elf(
+            e_type=3, e_machine=3, is_32=True,
+            phdrs=[(1, 7, 0, 0, 0x400)],
+            dyn_needed=["libcom32.c32", "libutil.c32"],
+            extra=b"\x90" * 128,
+        )
+        self.assertNotIn("elf.rwx_segment_wx_violation", _sig_codes(hearthprobe.scan_bytes("menu.c32", benign_c32)))
+
+        # Spoofed COM32R carrying IA32 execve (eax=11; int 0x80)
+        spoof_sc = _build_elf(
+            e_type=3, e_machine=3, is_32=True,
+            phdrs=[(1, 7, 0, 0, 0x400)],
+            dyn_needed=["libcom32.c32"],
+            extra=b"\xb8\x0b\x00\x00\x00\xcd\x80" + b"\x90" * 64,
+        )
+        self.assertIn("elf.rwx_segment_wx_violation", _sig_codes(hearthprobe.scan_bytes("fake.c32", spoof_sc)))
+
+        # Spoofed COM32R carrying suspicious rodata crib
+        spoof_crib = _build_elf(
+            e_type=3, e_machine=3, is_32=True,
+            phdrs=[(1, 7, 0, 0, 0x400)],
+            dyn_needed=["libcom32.c32"],
+            extra=b"memfd_create\x00" + b"\x90" * 64,
+        )
+        self.assertIn("elf.rwx_segment_wx_violation", _sig_codes(hearthprobe.scan_bytes("crib.c32", spoof_crib)))
+
+    def test_uefi_pe_and_et_rel_skip_carve_while_png_exec_elf_caught(self) -> None:
+        et_rel = _build_elf(e_type=1, e_machine=62, extra=b"\x90" * 64)
+        et_exec = _build_elf(e_type=2, e_machine=62, phdrs=[(1, 7, 0x100, 0x401000, 0x100)], extra=b"\x90" * 64)
+        dos = bytearray(0x80)
+        dos[0:2] = b"MZ"
+        struct.pack_into("<I", dos, 0x3C, 0x80)
+        coff = struct.pack("<HHIIIHH", 0x8664, 1, 0, 0, 0, 240, 0x0202)
+        opt = bytearray(240)
+        struct.pack_into("<H", opt, 0, 0x020B)
+        struct.pack_into("<H", opt, 68, 10)  # EFI_APPLICATION
+        uefi = bytes(dos) + b"PE\x00\x00" + coff + bytes(opt) + b"\x00" * 64 + et_rel
+        self.assertNotIn("carve.embedded_elf", _sig_codes(hearthprobe.scan_bytes("grubx64.efi", uefi)))
+        self.assertNotIn("carve.embedded_elf", _sig_codes(hearthprobe.scan_bytes("fw.bin", b"HDR\x00" * 16 + et_rel)))
+
+        png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde"
+        self.assertIn("carve.embedded_elf", _sig_codes(hearthprobe.scan_bytes("logo.png", png + b"\x00" * 32 + et_exec)))
+
+
+if __name__ == "__main__":
+    unittest.main()

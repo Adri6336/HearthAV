@@ -89,6 +89,44 @@ from hearthprobe_container_common import _is_verified_elf_trailer
 # ---------------------------------------------------------------------------
 # ELF & eBPF Structural Analyzer
 # ---------------------------------------------------------------------------
+# Linux-host ELF e_machine IDs for W^X / exec-stack rules (keeps all Metasploit
+# Linux payload templates covered while exempting non-Linux DSP/MCU firmware).
+_LINUX_HOST_EM: frozenset[int] = frozenset({3, 8, 20, 21, 22, 40, 62, 183, 243, 258})
+_COM32R_DANGER_IA32_SYSCALLS: frozenset[int] = frozenset({11, 26, 102, 125, 348, 356, 358})
+_COM32R_RODATA_CRIBS: tuple[bytes, ...] = (
+    b"memfd_create", b"execveat", b"/proc/self/fd/", b".ssh/id_", b".aws/credentials",
+    b"curl_easy_perform", b"169.254.169.254", b"LD_PRELOAD", b"process_vm_writev",
+    b"/dev/tcp/", b"metadata.google.internal",
+)
+
+
+def _is_verified_com32r_exempt(ctx: _ElfContext, *, packed: bool = False) -> bool:
+    """True only for benign SYSLINUX COM32R modules (anti-spoofing verified)."""
+    if ctx.e_machine != EM_386 or ctx.wide or packed:
+        return False
+    has_c32 = any(
+        n.lower().endswith(".c32") and "/" not in n and ".." not in n
+        for n in ctx.dt_needed
+    )
+    if not has_c32:
+        return False
+    chunks = ctx.exec_chunks
+    if not chunks and ctx.pt_loads:
+        chunks = [
+            ctx.data[seg["offset"] : min(len(ctx.data), seg["offset"] + min(seg["filesz"], MAX_EXEC_SCAN_BYTES))]
+            for seg in ctx.pt_loads
+            if (seg["flags"] & PF_X) and seg["filesz"] > 0 and seg["offset"] < len(ctx.data)
+        ]
+    if chunks:
+        sc = slice_ia32_syscalls(chunks)
+        if any(num in _COM32R_DANGER_IA32_SYSCALLS for num in sc):
+            return False
+    sample = ctx.data[: min(len(ctx.data), 262144)]
+    if any(crib in sample for crib in _COM32R_RODATA_CRIBS):
+        return False
+    return True
+
+
 _BENIGN_RPATH_DOT_SEGS: frozenset[str] = frozenset({
     ".local",
     ".venv",
@@ -589,8 +627,8 @@ def _check_elf_dynamic_hooks(
         if arr_off is not None and sz >= ptr_size:
             init_sources.append((dt_tag, arr_off, sz, is_fini))
         elif sec_name in ctx.sections:
-            _, _, s_off, s_sz = ctx.sections[sec_name]
-            if s_off < len(data) and s_sz >= ptr_size:
+            s_type, _, s_off, s_sz = ctx.sections[sec_name]
+            if s_type != SHT_NOBITS and s_off < len(data) and s_sz >= ptr_size:
                 init_sources.append((sec_name, s_off, s_sz, is_fini))
 
     for src_tag, arr_off, arr_sz, is_fini in init_sources:
@@ -676,7 +714,7 @@ def _check_elf_dynamic_hooks(
                 )
             )
 
-    if ctx.has_exec_stack:
+    if ctx.has_exec_stack and ctx.e_machine in _LINUX_HOST_EM and not _is_verified_com32r_exempt(ctx):
         sev = (
             8.0
             if (
@@ -926,27 +964,29 @@ def _analyze_elf_entropy_and_packers(ctx: _ElfContext) -> None:
             )
         )
 
-    # Rule B: RWX PT_LOAD Packed / W^X Violation
-    if ctx.has_rwx:
-        if ctx.max_blk_ent > 7.3 or ctx.exec_entropy > 7.0 or max_expansion_ratio >= 4.0:
-            ctx.signals.append(
-                (
-                    "elf.rwx_packed_morphology",
-                    9.0,
-                    "T1027.002",
-                    f"RWX PT_LOAD segment with packed/high-entropy morphology (max_4k_H={ctx.max_blk_ent:.3f}, exec_H={ctx.exec_entropy:.3f}, mem_ratio={max_expansion_ratio:.2f})",
+    # Rule B: RWX PT_LOAD Packed / W^X Violation (scoped to Linux-host ISAs & non-COM32R)
+    if ctx.has_rwx and ctx.e_machine in _LINUX_HOST_EM:
+        is_packed = ctx.max_blk_ent > 7.3 or ctx.exec_entropy > 7.0 or max_expansion_ratio >= 4.0
+        if not _is_verified_com32r_exempt(ctx, packed=is_packed):
+            if is_packed:
+                ctx.signals.append(
+                    (
+                        "elf.rwx_packed_morphology",
+                        9.0,
+                        "T1027.002",
+                        f"RWX PT_LOAD segment with packed/high-entropy morphology (max_4k_H={ctx.max_blk_ent:.3f}, exec_H={ctx.exec_entropy:.3f}, mem_ratio={max_expansion_ratio:.2f})",
+                    )
                 )
-            )
-        else:
-            sev = 7.0 if not ctx.has_symtab else 5.5
-            ctx.signals.append(
-                (
-                    "elf.rwx_segment_wx_violation",
-                    sev,
-                    "T1027.002",
-                    f"ELF violates W^X with simultaneous PF_W|PF_X PT_LOAD segment (stripped={not ctx.has_symtab}, imports={ctx.import_count})",
+            else:
+                sev = 7.0 if not ctx.has_symtab else 5.5
+                ctx.signals.append(
+                    (
+                        "elf.rwx_segment_wx_violation",
+                        sev,
+                        "T1027.002",
+                        f"ELF violates W^X with simultaneous PF_W|PF_X PT_LOAD segment (stripped={not ctx.has_symtab}, imports={ctx.import_count})",
+                    )
                 )
-            )
 
     # Rule C: Explicit UPX magic
     head_128k = data[:131072]

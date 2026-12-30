@@ -972,6 +972,62 @@ pub(super) fn check_outer_masquerades_and_polyglots(
 // ---------------------------------------------------------------------------
 // Single-Pass SIMD Aho-Corasick Multi-Offset Carver (Zero-Unsafe, Carve-Storm Budgeted)
 // ---------------------------------------------------------------------------
+fn is_pe_uefi_host(data: &[u8]) -> bool {
+    if data.len() < 0x40 || !data.starts_with(b"MZ") {
+        return false;
+    }
+    let Some(pe_off) = data
+        .get(0x3c..0x40)
+        .and_then(|s| <[u8; 4]>::try_from(s).ok())
+        .map(|b| u32::from_le_bytes(b) as usize)
+    else {
+        return false;
+    };
+    if pe_off < 0x40 || pe_off.saturating_add(94) > data.len() {
+        return false;
+    }
+    if data.get(pe_off..pe_off + 4) != Some(b"PE\x00\x00".as_slice()) {
+        return false;
+    }
+    let opt_off = pe_off + 24;
+    let Some(opt_magic) = data
+        .get(opt_off..opt_off + 2)
+        .and_then(|s| <[u8; 2]>::try_from(s).ok())
+        .map(u16::from_le_bytes)
+    else {
+        return false;
+    };
+    if opt_magic != 0x010b && opt_magic != 0x020b {
+        return false;
+    }
+    let Some(subsystem) = data
+        .get(opt_off + 68..opt_off + 70)
+        .and_then(|s| <[u8; 2]>::try_from(s).ok())
+        .map(u16::from_le_bytes)
+    else {
+        return false;
+    };
+    matches!(subsystem, 10 | 11 | 12)
+}
+
+fn is_elf_et_rel_at(data: &[u8], idx: usize) -> bool {
+    let Some(&ei_data) = data.get(idx + 5) else {
+        return false;
+    };
+    let Some(et_arr) = data
+        .get(idx + 16..idx + 18)
+        .and_then(|s| <[u8; 2]>::try_from(s).ok())
+    else {
+        return false;
+    };
+    let e_type = match ei_data {
+        1 => u16::from_le_bytes(et_arr),
+        2 => u16::from_be_bytes(et_arr),
+        _ => return false,
+    };
+    e_type == 1
+}
+
 pub(super) fn carve_non_zero_magics(
     data: &[u8],
     vprefix: &str,
@@ -987,6 +1043,7 @@ pub(super) fn carve_non_zero_magics(
     let Some(slice) = data.get(..scan_len) else {
         return;
     };
+    let is_uefi_host = is_pe_uefi_host(data);
     let ac = &finders().ac;
     let mut skip_until = 1usize;
     let prev_suppress = state.suppress_limits;
@@ -1002,7 +1059,12 @@ pub(super) fn carve_non_zero_magics(
         }
         match mat.pattern().as_usize() {
             0 if idx >= 4 && is_valid_elf_at(data, idx) => {
-                // Embedded ELF
+                // Embedded ELF (skip ET_REL firmware objects and UEFI PE/COFF hosts)
+                if is_elf_et_rel_at(data, idx) || is_uefi_host {
+                    already_carved.insert(idx);
+                    skip_until = idx + 52;
+                    continue;
+                }
                 already_carved.insert(idx);
                 state.carved_objects += 1;
                 state.add_signal(
