@@ -7,10 +7,10 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from campaign import OUTPUTS, bind, save
+from history import FIXED, FREEZE, fixed, original
 from sources import PUBLIC_SHA256, manifest
 from wire import canonical, digest
 
-FREEZE = "57e61fd8318c7ac8e0d8ac4ed7160233bb87a692"
 RUNS = ("host-1", "host-2", "guest-direct-1", "guest-phase2-1", "guest-direct-2", "guest-phase2-2")
 METADATA = ("manifest.json", "boot-1.json", "boot-2.json", *(f"{run}.json" for run in RUNS))
 
@@ -19,7 +19,13 @@ def commitment(raw):
     """Check all deterministic outputs and their ties to sources, runs and modes."""
     meta = {name: json.loads(raw[name]) for name in METADATA}
     pin = meta["manifest.json"]
-    if manifest() | {"head": pin["head"]} != pin:
+    if pin["head"] == FREEZE:
+        expected = original()
+    elif pin["baseline"] == FIXED:
+        expected = fixed(pin["head"])
+    else:
+        expected = manifest() | {"head": pin["head"]}
+    if expected != pin:
         raise ValueError("Source digests differ from the measured harness")
     contents = {name: raw[path] for name, path in OUTPUTS.items()}
     replies = {k: v.decode("ascii") for k, v in contents.items()}

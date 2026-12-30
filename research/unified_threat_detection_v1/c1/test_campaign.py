@@ -6,6 +6,7 @@ import json
 import unittest
 
 import campaign
+import history
 import sources
 import worker
 from wire import canonical, digest
@@ -20,7 +21,12 @@ class CampaignTests(unittest.TestCase):
         for path in sources.PACK:
             self.assertTrue(path.is_file())
             self.assertTrue({"review", "proofs", "evidence", "challenge"}.isdisjoint(path.parts))
-        sources._verify((*sources.PRODUCTION, *sources.LAB_FILES), sources.BASELINE)
+        prior = history.original()
+        paths = (*sources.PRODUCTION, *sources.LAB_FILES)
+        current = sources._verify(paths, history.FIXED)
+        self.assertEqual({k for k in current if current[k] != prior["production"][k]}, history.CHANGES)
+        with self.assertRaises(ValueError):
+            sources._verify(paths, sources.BASELINE)
         sources._verify(sources.CANDIDATES, sources.CANDIDATE)
         with patch("sources.subprocess.check_output", return_value=b"drift"):
             with self.assertRaises(ValueError):
