@@ -53,7 +53,7 @@ def history(slot):
         "reach": sorted([handle(a), handle(b)] for a, b in ("qr", "qs", "rt", "st", "qt")),
         "late": [handle("n")],
     }
-    stream = project(0, graph)
+    stream = deepcopy(project(0, graph))
     # Deliver repeated, identical evidence on every clean arm. Reverse the
     # last parent order to exercise canonicalization. Neither is a new fact.
     stream["events"][-1]["parents"].reverse()

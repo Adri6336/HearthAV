@@ -106,3 +106,35 @@ two fresh confined-lab boots. Preserve first discrepancies and report absent
 or unsupported layers. Assess the proofs and efficiency evidence separately.
 No score here alone establishes a proof, a deployed scanner claim, unseen
 generalization, or acceptance of H10–H14.
+
+## Supplementary probes and reviewer correction
+
+[Probe freeze](probes.py) `8d429b82` followed the complete candidate lock
+`57e61fd8` and preceded independent scoring. There are 12 H8 graph pairs
+with joining dependencies, deduplicated reports and multiple parent roots,
+plus 12 H9 pairs on syntax, order and visible records. The 12 valid H9 twins
+are necessarily reused public inputs. No H8 request or unsupported H9 case
+duplicates the public bytes. These are host-only regressions. They are
+excluded from unseen generalization and the registered primary counts.
+
+The [initial 36/48 comparison](results/probes-v1-failure.json) retained the
+complete list of differing fields and the digest of the original raw report.
+In v1 the test reversed an incoming parent list in place while that list was
+shared with the expected graph. All 12 differences were solely that order.
+The candidate's order was correct under the predeclared sorted-parent rule.
+V2 separates the projection before perturbation. [The retest](results/probes-v2.json)
+shows 48/48 in two fresh processes with **identical request and reply hashes**
+to v1. [Twelve additional reviewer controls](test_probes.py) exercise sorting
+and input independence. No adapter, public fixture, score rule or public
+answer was changed.
+
+```sh
+python3 -IBS "$review/test_probes.py" -v
+python3 -IBS "$review/probes.py" --output probes-v2.json
+```
+
+The replay reads only the three pinned adapter sources by Git object ID,
+compiles no fixture and passes canonical requests over standard input. It
+runs under the current host Python in two separate temporary directories.
+For the original raw reviewer output, use the same command on the
+`8d429b82` revision. The expected exit status on v1 is 1.

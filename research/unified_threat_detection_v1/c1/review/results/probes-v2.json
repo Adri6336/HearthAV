@@ -1,0 +1,20 @@
+{
+  "candidate": "57e61fd8318c7ac8e0d8ac4ed7160233bb87a692",
+  "deterministic": true,
+  "inputs": "bb5496fd4a60c222ab69173539be7142258dcdf5fc2d16fbbb36247f3c115287",
+  "public_h9_control_reuse": 12,
+  "rows": 48,
+  "runs": [
+    {
+      "failed": [],
+      "matched": 48,
+      "replies": "fe1400e7d293caef4ce61b9b64991b9ef808eff472119673fbc389d553a7dadc"
+    },
+    {
+      "failed": [],
+      "matched": 48,
+      "replies": "fe1400e7d293caef4ce61b9b64991b9ef808eff472119673fbc389d553a7dadc"
+    }
+  ],
+  "truth": "d04fd51501e8356f23587fd10371dfe6061a7fb2b85892624fd4d615dc129de4"
+}
