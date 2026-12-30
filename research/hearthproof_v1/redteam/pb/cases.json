@@ -1,0 +1,134 @@
+[
+  {
+    "id": "PB-01", "fn": "hearth_streq", "branch": "host",
+    "mutation": "Compare a literal without its terminating NUL.",
+    "witness": ["alpha!","alpha",6], "expect": 0,
+    "twin": ["alpha","alpha",6], "twin_expect": 1
+  },
+  {
+    "id": "PB-02", "fn": "hearth_streq", "branch": "bpf",
+    "mutation": "Ignore the high byte of an eight-byte block.",
+    "witness": ["1234567x","12345678",8], "expect": 0,
+    "twin": ["12345678","12345678",8], "twin_expect": 1
+  },
+  {
+    "id": "PB-03", "fn": "hearth_streq", "branch": "bpf",
+    "mutation": "Drop the four-byte tail following an eight-byte block.",
+    "witness": ["abcdefghijXl","abcdefghijkl",12], "expect": 0,
+    "twin": ["abcdefghijkl","abcdefghijkl",12], "twin_expect": 1
+  },
+  {
+    "id": "PB-04", "fn": "hearth_streq", "branch": "bpf",
+    "mutation": "Drop the two-byte residual comparison.",
+    "witness": ["abcdefghi!","abcdefghij",10], "expect": 0,
+    "twin": ["abcdefghij","abcdefghij",10], "twin_expect": 1
+  },
+  {
+    "id": "PB-05", "fn": "hearth_streq", "branch": "bpf",
+    "mutation": "Skip the last byte after 8, 4 and 2-byte chunks.",
+    "witness": ["abcdefghijklmnX","abcdefghijklmno",15], "expect": 0,
+    "twin": ["abcdefghijklmno","abcdefghijklmno",15], "twin_expect": 1
+  },
+  {
+    "id": "PB-06", "fn": "home_prefix_match", "branch": "bpf",
+    "mutation": "Stop one byte before the final separator of the home prefix.",
+    "witness": ["/home/user/","/home/user2/.local/state/hearthav/quarantine/x"], "expect": 0,
+    "twin": ["/home/user/","/home/user/.local/state/hearthav/quarantine/x"], "twin_expect": 1
+  },
+  {
+    "id": "PB-07", "fn": "home_prefix_match", "branch": "host",
+    "mutation": "Include the first suffix byte when comparing an eight-byte home.",
+    "witness": ["/home/z/","/home/z/Documents"], "expect": 1,
+    "twin": ["/home/z/","/home/z2/Documents"], "twin_expect": 0
+  },
+  {
+    "id": "PB-08", "fn": "is_quarantine_path", "branch": "both",
+    "mutation": "Reject a valid home at the HOME_SIZE minus one boundary.",
+    "witness": ["/home/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/","/home/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/.local/state/hearthav/quarantine/x"], "expect": 1,
+    "twin": ["/home/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/","/home/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/Documents/x"], "twin_expect": 0
+  },
+  {
+    "id": "PB-09", "fn": "is_quarantine_path", "branch": "both",
+    "mutation": "Accept the quarantine name as an unterminated directory prefix.",
+    "witness": ["/home/user/","/home/user/.local/state/hearthav/quarantine-old/x"], "expect": 0,
+    "twin": ["/home/user/","/home/user/.local/state/hearthav/quarantine/x"], "twin_expect": 1
+  },
+  {
+    "id": "PB-10", "fn": "unsafe_managed_image", "branch": "both",
+    "mutation": "Remove group write from the octal permission mask.",
+    "witness": [0,"0100775",0], "expect": 1,
+    "twin": [0,"0100755",0], "twin_expect": 0
+  },
+  {
+    "id": "PB-11", "fn": "unsafe_managed_image", "branch": "both",
+    "mutation": "Remove other write from the octal permission mask.",
+    "witness": [0,"0100747",0], "expect": 1,
+    "twin": [0,"0100745",0], "twin_expect": 0
+  },
+  {
+    "id": "PB-12", "fn": "unsafe_managed_image", "branch": "both",
+    "mutation": "Accept a symbolic link as a regular image.",
+    "witness": [0,"0120700",0], "expect": 1,
+    "twin": [0,"0100700",0], "twin_expect": 0
+  },
+  {
+    "id": "PB-13", "fn": "unsafe_managed_image", "branch": "both",
+    "mutation": "Accept a FIFO as a regular image.",
+    "witness": [0,"0010644",0], "expect": 1,
+    "twin": [0,"0100644",0], "twin_expect": 0
+  },
+  {
+    "id": "PB-14", "fn": "unsafe_managed_image", "branch": "both",
+    "mutation": "Omit the ownership condition.",
+    "witness": [1,"0100744",0], "expect": 1,
+    "twin": [0,"0100744",0], "twin_expect": 0
+  },
+  {
+    "id": "PB-15", "fn": "unsafe_managed_image", "branch": "both",
+    "mutation": "Omit the concurrent-write condition.",
+    "witness": [0,"0100711",1], "expect": 1,
+    "twin": [0,"0100711",0], "twin_expect": 0
+  },
+  {
+    "id": "PB-16", "fn": "is_python_site_persist", "branch": "both",
+    "mutation": "Forget the Python .pth suffix.",
+    "witness": ["3.12/site-packages/example.pth"], "expect": 1,
+    "twin": ["3.12/site-packages/example.py"], "twin_expect": 0
+  },
+  {
+    "id": "PB-17", "fn": "is_python_site_persist", "branch": "both",
+    "mutation": "Treat ordinary Python source as a customization module.",
+    "witness": ["3.12/site-packages/ordinary.py"], "expect": 0,
+    "twin": ["3.12/site-packages/sitecustomize.py"], "twin_expect": 1
+  },
+  {
+    "id": "PB-18", "fn": "is_python_site_persist", "branch": "both",
+    "mutation": "Classify an ordinary shared library as a persistence file.",
+    "witness": ["3.12/site-packages/native.so"], "expect": 0,
+    "twin": ["3.12/site-packages/native.pth"], "twin_expect": 1
+  },
+  {
+    "id": "PB-19", "fn": "is_python_site_persist", "branch": "both",
+    "mutation": "Match the customization filename as a prefix.",
+    "witness": ["3.12/site-packages/usercustomize.pyx"], "expect": 0,
+    "twin": ["3.12/site-packages/usercustomize.py"], "twin_expect": 1
+  },
+  {
+    "id": "PB-20", "fn": "classify_access", "branch": "both",
+    "mutation": "Remove the writing condition from the Documents rule.",
+    "witness": ["Documents/report",0,0,1], "expect": "OTHER",
+    "twin": ["Documents/report",0,1,1], "twin_expect": "DOCUMENTS"
+  },
+  {
+    "id": "PB-21", "fn": "classify_access", "branch": "both",
+    "mutation": "Omit the site-persistence check for user package writes.",
+    "witness": [".local/lib/python3.12/site-packages/ordinary.pth",0,1,0], "expect": "STARTUP",
+    "twin": [".local/lib/python3.12/site-packages/ordinary.py",0,1,0], "twin_expect": "OTHER"
+  },
+  {
+    "id": "PB-22", "fn": "classify_access", "branch": "both",
+    "mutation": "Ignore the directory boundary of a Downloads execution.",
+    "witness": ["DownloadsOld/item",1,0,0], "expect": "OTHER",
+    "twin": ["Downloads/item",1,0,0], "twin_expect": "DOWNLOADS"
+  }
+]
