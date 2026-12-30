@@ -910,7 +910,10 @@ pub(super) fn extract_view_capabilities(
     if hits[103] && s2().re_git_hooks_write.is_match(txt) {
         add_cap(caps, meta, "PERSIST_SINK", "git_hooks_write", is_derived);
     }
-    if hits[104] && (txt.contains("systemd/user-generators") || txt.contains("systemd/system-generators")) {
+    if hits[104]
+        && (txt.contains("systemd/user-generators") || txt.contains("systemd/system-generators"))
+        && has_systemd_generator_write_ctx(txt)
+    {
         add_cap(caps, meta, "PERSIST_SINK", "systemd_generator", is_derived);
     }
     // Wave 2 #18: install into /etc/cron.d/ or ln -sf into *.wants/
@@ -1135,10 +1138,10 @@ pub(super) fn extract_view_capabilities(
         && !txt.contains("syscall(");
     let has_memfd = !is_json_data_only
         && hits[112]
-        && contains_token_bounded(txt, "memfd_create", is_ident_byte, is_ident_byte);
+        && (contains_call_bounded(txt, "memfd_create") || txt.contains(".memfd_create("));
     let has_fexecve = !is_json_data_only
-        && ((hits[113] && contains_token_bounded(txt, "fexecve", is_ident_byte, is_ident_byte))
-            || (hits[114] && contains_token_bounded(txt, "execveat", is_ident_byte, is_ident_byte)));
+        && ((hits[113] && (contains_call_bounded(txt, "fexecve") || txt.contains(".fexecve(")))
+            || (hits[114] && (contains_call_bounded(txt, "execveat") || txt.contains(".execveat("))));
     let has_proc_fd = hits[115];
     if has_memfd {
         add_cap(caps, meta, "PRIV_MEM_LOADER", "memfd_create", is_derived);
@@ -1173,6 +1176,7 @@ pub(super) fn extract_view_capabilities(
         add_cap(caps, meta, "PRIV_MEM_LOADER", "ctypes_mmap_rwx_shellcode", is_derived);
     }
     if hits[174]
+        && (contains_call_bounded(&txt_low, "ptrace") || txt_low.contains(".ptrace("))
         && (s2().re_ptrace_inject.is_match(txt)
             || (hits[116]
                 && s2().re_ctypes_cdll.is_match(txt)
@@ -1246,6 +1250,29 @@ pub(super) fn extract_view_capabilities(
 
     // ----- 10. SUPPLY_CHAIN_OR_AGENT -----
     extract_supply_chain_and_agent(path, lang, &clean_zw, &code_text, has_zw, caps, meta);
+}
+
+pub(super) fn has_systemd_generator_write_ctx(txt: &str) -> bool {
+    for line in txt.lines() {
+        if !line.contains("systemd/user-generators") && !line.contains("systemd/system-generators") {
+            continue;
+        }
+        let low = line.to_ascii_lowercase();
+        if low.contains('>')
+            || low.contains("tee ")
+            || low.contains("install ")
+            || low.contains("cp ")
+            || low.contains("mv ")
+            || low.contains("ln ")
+            || low.contains("chmod ")
+            || low.contains("open(")
+            || low.contains("write")
+            || low.contains("cat ")
+        {
+            return true;
+        }
+    }
+    false
 }
 
 pub(super) fn is_defensive_prompt_doc(clean_zw: &str) -> bool {

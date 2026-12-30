@@ -1001,8 +1001,8 @@ vm.runInThisContext(_0x2b3c);
         let vh = engine.scan_bytes("/etc/ld.so.preload", preload);
         let vc = engine.scan_bytes("", preload_susp);
         let vb = engine.scan_bytes("", benign_so_list);
-        assert!(vh.detected && vh.top_signal == "ACG_PERSIST_LD_SO_PRELOAD", "got {:?}", vh);
-        assert!(vc.detected && vc.top_signal == "ACG_PERSIST_LD_SO_PRELOAD", "got {:?}", vc);
+        assert!(vh.detected && vh.top_signal == "ACG_PERSIST_LOADER_HIJACK", "got {:?}", vh);
+        assert!(vc.detected && vc.top_signal == "ACG_PERSIST_LOADER_HIJACK", "got {:?}", vc);
         assert!(!vb.detected, "benign .so list should not FP: {:?}", vb);
 
         // Content-only HTML page & emoji ZWJ README must NOT trigger ACG_AI_AGENT_HIJACK

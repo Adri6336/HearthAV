@@ -55,6 +55,19 @@
         "rs_tp": "17/17",
         "kappa": 1.0
       }
+    },
+    {
+      "cycle_id": "H4_DECLARATIVE_PARITY",
+      "ts": "2026-12-30 00:46:21 UTC",
+      "env": "local",
+      "description": "R6+R8: Call-syntax memfd/fexecve/ptrace, systemd_generator write verb, declarative format guards, Stage 2 signal-name & Ruby/Perl sync",
+      "summary": {
+        "py_bfp": "0/23",
+        "rs_bfp": "0/23",
+        "py_tp": "17/17",
+        "rs_tp": "17/17",
+        "kappa": 1.0
+      }
     }
   ]
 }

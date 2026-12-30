@@ -29,8 +29,8 @@
       "title": "Declarative header/policy/packaging syntax gating + Stage 2 signal-name & Ruby/Perl parity (Py\u2194Rs)",
       "null_hypothesis": "Call-syntax gating for memfd_create/fexecve/ptrace, write-verb gating for systemd_generator, declarative format guards, and Stage 2 signal-name/Ruby/Perl sync do not eliminate declarative FPs or diverge from offensive recall.",
       "cycle": "C4",
-      "status": "PLANNED",
-      "evidence": ""
+      "status": "ACCEPTED",
+      "evidence": "B14-B22 ALL cleared -> 0/23 Py FP, 0/23 Rs FP, 17/17 Py TP, 17/17 Rs TP, kappa=1.0000, anti-spoofing AppArmor/PPD/APT/ptrace/memfd verified, 34/34 Py + 42/42 Rs tests OK."
     },
     {
       "id": "H5",

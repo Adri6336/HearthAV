@@ -216,6 +216,7 @@ _REMOTE_FETCH_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     ("php_curl_exec", "curl_exec", re.compile(r"\bcurl_exec\s{0,4}\(")),
     ("perl_http", "http::tiny", re.compile(r"\bHTTP::Tiny\b")),
     ("perl_lwp", "lwp::simple", re.compile(r"\bLWP::Simple\b")),
+    ("perl_lwp_ua", "lwp::useragent", re.compile(r"\bLWP::UserAgent\b")),
     ("ruby_uri_open", "uri.open", re.compile(r"\bURI\.open\s{0,4}\(")),
     ("Net::HTTP", "net::http", re.compile(r"\bNet::HTTP\b")),
     ("HttpURLConnection", "httpurlconnection", re.compile(r"\bHttpURLConnection\b")),
@@ -501,7 +502,10 @@ _PERSIST_APT_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     ("git_hooks_write", ".git/hooks/", re.compile(
         r"(?:>>?|\btee\b|chmod\s{1,4}(?:\+x|7[0-7]{2})|\bopen\s{0,4}\(|\bwrite\b)[^\n]{0,120}\.git/hooks/(?:post-checkout|pre-commit|post-merge|pre-push|post-commit|post-rewrite)"
     )),
-    ("systemd_generator", "-generators", re.compile(r"systemd/(?:user|system)-generators")),
+    ("systemd_generator", "-generators", re.compile(
+        r"(?:>>?|\btee\b|\binstall\b|\bcp\b|\bmv\b|\bln\b|\bchmod\b|\bopen\s{0,4}\(|\bwrite|\bcat\b)[^\n]{0,160}systemd/(?:user|system)-generators"
+        r"|systemd/(?:user|system)-generators[^\n]{0,120}(?:chmod\s|\bwrite\b)"
+    )),
 )
 _UDEV_RUN_PLUS_RE = re.compile(r"RUN\s{0,4}\+=")
 _PAM_HOOK_RE = re.compile(r"\bpam_sm_[a-z_]+\b|/etc/pam\.d/")
@@ -728,8 +732,8 @@ _DOC_EXT_TARGETS_RE = re.compile(
 )
 
 # 8. PRIV_MEM_LOADER
-_MEMFD_CREATE_RE = re.compile(r"\bmemfd_create\b")
-_FEXECVE_RE = re.compile(r"\bfexecve\b|\bexecveat\b")
+_MEMFD_CREATE_RE = re.compile(r"\bmemfd_create\s{0,4}\(")
+_FEXECVE_RE = re.compile(r"\b(?:fexecve|execveat)\s{0,4}\(")
 _PROC_SELF_FD_RE = re.compile(r"/proc/self/fd/")
 _LD_PRELOAD_SET_RE = re.compile(r"(?:export\s{1,4}|\b)LD_PRELOAD\s{0,4}=|/etc/ld\.so\.preload\b")
 _DLSYM_RE = re.compile(r"\bdlsym\s{0,4}\(")
@@ -741,6 +745,7 @@ _CTYPES_CDLL_RE = re.compile(
 _CTYPES_RWX_EXEC_RE = re.compile(r"\b(?:ctypes\.)?(?:CFUNCTYPE|WINFUNCTYPE|memmove|cast|addressof)\b")
 _BARE_MEMFD_SYSCALL_RE = re.compile(r"(?<![A-Za-z0-9_.])syscall\s{0,4}\(\s{0,4}(319|322|356|358|279|281)\b")
 _PTRACE_INJECT_RE = re.compile(r"\bPTRACE_(?:POKETEXT|POKEDATA|SETREGS|SETREGSET)\b")
+_PTRACE_CALL_RE = re.compile(r"(?:\.|\b)ptrace\s{0,4}\(")
 _PERL_SOCK_DUP_RE = re.compile(r"(?:\bopen\s{0,4}\(\s{0,4}(?:STDIN|STDOUT|STDERR)\s{0,4},\s{0,4}['\"]>&|\bSTDIN->fdopen\s{0,4}\()")
 _RUBY_TCPSOCKET_RE = re.compile(r"\bTCPSocket\.(?:new|open)\s{0,4}\(")
 _RUBY_SHELL_EXEC_RE = re.compile(

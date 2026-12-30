@@ -236,6 +236,51 @@ _MANUAL_SCRIPT_DECL_RE = re.compile(
 )
 
 
+_DECL_EXEC_SPOOF_TOKENS = (
+    "memfd_create(", "fexecve(", "execveat(", "ptrace(", "chmod +x", "chmod 7",
+    "/dev/tcp/", "ld_preload=",
+)
+
+
+def _is_non_exec_declarative_format(text: str) -> bool:
+    """True for non-executable AppArmor, APT RFC-822, or Adobe PPD metadata files."""
+    if not text:
+        return False
+    head = text[:4096]
+    trimmed = head.lstrip()
+    if trimmed.startswith("#!"):
+        return False
+    low = text.lower()
+    if any(tok in low for tok in _DECL_EXEC_SPOOF_TOKENS):
+        return False
+    if trimmed.startswith('*PPD-Adobe:'):
+        return not any(t in low for t in ("curl -", "wget -", "| sh", "| bash"))
+    if (
+        "\nPackage: " in ("\n" + head)
+        and (
+            ("\nArchitecture: " in head and "\nVersion: " in head)
+            or "\nDescription-md5: " in head
+        )
+    ):
+        # Reject spoofed RFC-822 headers followed by non-indented shell lines
+        for line in text.splitlines():
+            s = line.strip()
+            if not s:
+                continue
+            if line[0] in (" ", "\t") or re.match(r"^[A-Za-z][A-Za-z0-9-]*:\s", line):
+                continue
+            return False
+        return True
+    if (
+        ("abi <abi/" in head or "\nprofile " in ("\n" + head))
+        and ("capability " in head or "deny " in head or "owner " in head)
+        and "{" in head
+        and "}" in text
+    ):
+        return not any(t in low for t in ("curl -", "wget -", "| sh", "| bash"))
+    return False
+
+
 def _document_context(
     text: str, path: Path, lang: str, meta: dict[str, object], multiple_views: bool
 ) -> None:
@@ -896,7 +941,8 @@ def _extract_persist_crypto_mem_net(
     if "mmap" in txt_low and "prot_exec" in txt_low and "prot_write" in txt_low and _CTYPES_RWX_EXEC_RE.search(txt):
         rec("PRIV_MEM_LOADER", "ctypes_mmap_rwx_shellcode")
     if "ptrace" in txt_low and ("ctypes" in txt_low or _PTRACE_INJECT_RE.search(txt)):
-        if _PTRACE_INJECT_RE.search(txt) or (_CTYPES_CDLL_RE.search(txt) and ".ptrace(" in txt_low and "ptrace_attach" in txt_low):
+        has_ptrace_call = "ptrace(" in txt_low or bool(re.search(r"(?:\.|\b)ptrace\s{0,4}\(", txt))
+        if has_ptrace_call and (_PTRACE_INJECT_RE.search(txt) or (_CTYPES_CDLL_RE.search(txt) and ".ptrace(" in txt_low and "ptrace_attach" in txt_low)):
             rec("PRIV_MEM_LOADER", "ctypes_ptrace_inject")
             meta["ctypes_direct_syscall"] = True
     if "ctypes" in txt_low and ".syscall" in txt_low and _CTYPES_CDLL_RE.search(txt):
@@ -1507,6 +1553,15 @@ def analyze_script_acg(
         if (not _is_derived_view(view_name) and not _is_bytecode_view(view_name)):
             doc_candidates.append(text)
 
+    if (
+        doc_candidates
+        and not meta["has_zw"]
+        and not meta["has_decoded_stage1_layer"]
+        and _is_non_exec_declarative_format(doc_candidates[0])
+        and not _MANUAL_SCRIPT_DECL_RE.search(doc_candidates[0])
+    ):
+        meta["is_non_exec_declarative"] = True
+
     # Defer expensive _document_context scanning until a prose/manual doc has prose-sensitive caps.
     if (
         doc_candidates
@@ -1517,6 +1572,13 @@ def analyze_script_acg(
         multi = len(doc_candidates) > 1
         for text in doc_candidates:
             _document_context(text, p, lang, meta, multi)
+
+    if meta.get("is_non_exec_declarative") and not meta.get("has_shebang") and not meta.get("has_decoded_stage1_layer"):
+        return {
+            "capabilities": {},
+            "signals": [],
+            "language_hint": lang,
+        }
 
     capabilities: dict[str, list[str]] = {
         cap: sorted(tokens)

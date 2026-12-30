@@ -143,7 +143,7 @@ fn synthesize_signals(
             .unwrap_or_default();
         if meta.ld_so_preload_file_hit {
             signals.push((
-                "ACG_PERSIST_LD_SO_PRELOAD".to_string(),
+                "ACG_PERSIST_LOADER_HIJACK".to_string(),
                 8.5,
                 "T1574.006".to_string(),
                 format!("/etc/ld.so.preload dynamic linker preload persistence: [{}]", sample("PERSIST_SINK", 4)),
@@ -157,7 +157,7 @@ fn synthesize_signals(
             ));
         } else if meta.lotl_transient_hit {
             signals.push((
-                "ACG_LOTL_TRANSIENT_UNIT".to_string(),
+                "ACG_PERSIST_TRANSIENT_LOTL".to_string(),
                 8.5,
                 "T1053.006".to_string(),
                 format!("Living-off-the-land systemd-run / D-Bus StartTransientUnit execution: [{}]", sample("PERSIST_SINK", 4)),
@@ -192,7 +192,7 @@ fn synthesize_signals(
             ));
         } else if meta.systemd_unit_exec_hit {
             signals.push((
-                "ACG_PERSIST_SYSTEMD_UNIT".to_string(),
+                "ACG_PERSIST_SCHEDULED_LINK".to_string(),
                 8.0,
                 "T1543.002".to_string(),
                 format!("Systemd service unit launching suspicious ExecStart target: [{}]", sample("PERSIST_SINK", 4)),
@@ -916,6 +916,66 @@ fn is_inert_unit_test_fixture(
     true
 }
 
+fn is_non_exec_declarative_format(raw_text: &str, meta: &AcgMeta) -> bool {
+    if meta.has_zw || !meta.derived_caps.is_empty() {
+        return false;
+    }
+    let head = raw_text.get(..raw_text.len().min(4096)).unwrap_or(raw_text);
+    let trimmed = head.trim_start();
+    if trimmed.starts_with("#!") {
+        return false;
+    }
+    let low = raw_text.to_ascii_lowercase();
+    const SPOOF_TOKENS: &[&str] = &[
+        "memfd_create(", "fexecve(", "execveat(", "ptrace(", "chmod +x", "chmod 7",
+        "/dev/tcp/", "ld_preload=",
+    ];
+    if SPOOF_TOKENS.iter().any(|&t| low.contains(t)) {
+        return false;
+    }
+    let has_shell_pipe = ["curl -", "wget -", "| sh", "| bash"]
+        .iter()
+        .any(|&t| low.contains(t));
+    let has_script_decl = raw_text.lines().any(|line| {
+        let tl = line.trim_start().to_ascii_lowercase();
+        tl.starts_with("import ")
+            || (tl.starts_with("from ") && tl.contains(" import "))
+            || tl.starts_with("def ")
+            || tl.starts_with("class ")
+            || tl.starts_with("function ")
+            || tl.starts_with("[service]")
+            || tl.starts_with("[desktop entry]")
+    });
+    if has_script_decl {
+        return false;
+    }
+    if trimmed.starts_with("*PPD-Adobe:") {
+        return !has_shell_pipe;
+    }
+    let head_nl = format!("\n{head}");
+    if head_nl.contains("\nPackage: ")
+        && ((head.contains("\nArchitecture: ") && head.contains("\nVersion: "))
+            || head.contains("\nDescription-md5: "))
+    {
+        return raw_text.lines().all(|line| {
+            if line.trim().is_empty() || line.starts_with(' ') || line.starts_with('\t') {
+                return true;
+            }
+            line.split_once(": ").is_some_and(|(k, _)| {
+                !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            })
+        });
+    }
+    if (head.contains("abi <abi/") || head_nl.contains("\nprofile "))
+        && (head.contains("capability ") || head.contains("deny ") || head.contains("owner "))
+        && head.contains('{')
+        && raw_text.contains('}')
+    {
+        return !has_shell_pipe;
+    }
+    false
+}
+
 /// Public entry point for Stage 2.
 pub fn analyze_script_acg(path: &Path, views: &[(String, Vec<u8>)]) -> Stage2Result {
     let lang = detect_language_hint(path, views);
@@ -967,6 +1027,7 @@ pub fn analyze_script_acg(path: &Path, views: &[(String, Vec<u8>)]) -> Stage2Res
                 .unwrap_or(raw_bytes);
             let raw_doc = String::from_utf8_lossy(capped);
             if is_defensive_documentation_prose(path, &lang, &raw_doc, &meta)
+                || is_non_exec_declarative_format(&raw_doc, &meta)
                 || is_inert_unit_test_fixture(&lang, &raw_doc, &capabilities, &meta)
             {
                 signals.clear();

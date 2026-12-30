@@ -1,9 +1,9 @@
 # Refinement Audit v1 — Live Lab Notebook
 
 - **Status:** `RUNNING`
-- **Phase:** Step 2 — Implementing H4 (R6+R8: Declarative syntax gating, Stage 2 signal names, Ruby/Perl parity)
+- **Phase:** Step 2 — Implementing H5 (R7: XOR precision & bounded latency tail optimization)
 - **KVM Runs:** 0
-- **Updated:** 2026-12-30 00:42:40 UTC
+- **Updated:** 2026-12-30 00:46:21 UTC
 
 ## KPIs (non-compensatory gates)
 
@@ -30,8 +30,9 @@
 - **[ACCEPTED] H3** (C3): Validated .mo magic gate, compressed stream virtual-path preservation & troff/doc suppression (Py↔Rs)
   - H0: Adding structural GNU Gettext .mo gating, fixing !gzip/!bz2/!xz/!zstd virtual-path extraction, and syncing troff/texinfo/changelog doc suppression fails to drop .mo/.gz manpage FPs or allows spoofed-header script evasion.
   - Evidence: B08-B13 (.mo LE/BE, .gz manpages, texinfo, changelog) ALL cleared in Py+Rs (11->5/23 FP), 17/17 Py+Rs TP, kappa=1.0000, spoofed .mo & shebang manpage caught, 42/42 cargo + 7/7 unittest OK.
-- **[PLANNED] H4** (C4): Declarative header/policy/packaging syntax gating + Stage 2 signal-name & Ruby/Perl parity (Py↔Rs)
+- **[ACCEPTED] H4** (C4): Declarative header/policy/packaging syntax gating + Stage 2 signal-name & Ruby/Perl parity (Py↔Rs)
   - H0: Call-syntax gating for memfd_create/fexecve/ptrace, write-verb gating for systemd_generator, declarative format guards, and Stage 2 signal-name/Ruby/Perl sync do not eliminate declarative FPs or diverge from offensive recall.
+  - Evidence: B14-B22 ALL cleared -> 0/23 Py FP, 0/23 Rs FP, 17/17 Py TP, 17/17 Rs TP, kappa=1.0000, anti-spoofing AppArmor/PPD/APT/ptrace/memfd verified, 34/34 Py + 42/42 Rs tests OK.
 - **[PLANNED] H5** (C5): Stage 1 XOR precision hardening & bounded-time latency tail optimization (Py↔Rs)
   - H0: Hardening klen<4 XOR cribs, prefix-filtering CPython XOR loops, and bounding large-text/archive Stage 1 fan-out fail to achieve Py p99<50ms / Rs p99<15ms or miss real XOR-obfuscated payloads.
 - **[PLANNED] H6** (C6): HearthProbe Deep v1 base-rate=0.05, MicroVM gating, .gem/.mo magic & dissonance routing
@@ -49,3 +50,5 @@
   - `kappa=1.0`, `py_bfp=11/23`, `py_tp=17/17`, `rs_bfp=11/23`, `rs_tp=17/17`
 - **H3_MO_DOCS** (local): R4+R5: Validated .mo magic, compressed vpath preservation, troff/texinfo/changelog doc suppression (Py↔Rs)
   - `kappa=1.0`, `py_bfp=5/23`, `py_tp=17/17`, `rs_bfp=5/23`, `rs_tp=17/17`
+- **H4_DECLARATIVE_PARITY** (local): R6+R8: Call-syntax memfd/fexecve/ptrace, systemd_generator write verb, declarative format guards, Stage 2 signal-name & Ruby/Perl sync
+  - `kappa=1.0`, `py_bfp=0/23`, `py_tp=17/17`, `rs_bfp=0/23`, `rs_tp=17/17`
