@@ -17,6 +17,8 @@ Check the entire input tree before building a fresh copy. Parse syntax in isolat
 
 The verifier trusts the host, system libraries, sandbox, trusted checkout and installed, reviewed Lean release, including its standard library. Hash checks on the release programs and shared libraries provide a drift check. The separate guest replay of exported declarations exercises the kernel in a second environment. The export remains part of the measurement chain.
 
+Keep evidence levels distinct. **V0** records finite observations, including the H1 challenge results. **V1** requires exhaustive model checking under explicit finite bounds. **V2** requires a deductive specification plus at least a million differential inputs and a justified numerical envelope where applicable. **V3** requires a machine-checked link from the implementation to its specification. An abstract theorem on its own gives no endpoint code a higher verification level. The privileged-kernel growth budget for this change is zero lines against `68b4324a`.
+
 ## Consequences
 
 - No proof dependency enters a shipping manifest, privileged service, scanner or IPC implementation. No proof result changes an audit score, local response or external evidence lock.
