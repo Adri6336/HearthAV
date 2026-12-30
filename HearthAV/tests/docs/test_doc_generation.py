@@ -10,6 +10,13 @@ GEN_DOCS = ROOT / "tools" / "gen_docs.py"
 MANIFEST = ROOT / "docs" / "subsystems.json"
 
 
+def _has_source_inventory(root):
+    """Keep checking damaged checkouts even if one source of inventory disappears."""
+    return any(marker.exists() for marker in (
+        root.parent / ".git", root / "core/Cargo.toml", root / "docs/generated",
+    ))
+
+
 class AutoDocumentationDrift(unittest.TestCase):
     @unittest.skipUnless(MANIFEST.is_file(), "Requires Rust sources")
     def test_listener_and_client_names_come_from_socket_calls(self):
@@ -189,9 +196,28 @@ class AutoDocumentationDrift(unittest.TestCase):
         _, errs = gen_docs.audit_size_budgets(base_manifest, clean_py, bad_rs)
         self.assertTrue(any("huge.rs exceeds modularity budget" in e for e in errs), errs)
 
+    def test_registry_alone_is_not_a_full_source_inventory(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "HearthAV"
+            (root / "docs").mkdir(parents=True)
+            (root / "docs/subsystems.json").touch()
+            self.assertFalse(_has_source_inventory(root))
+            for marker in (root.parent / ".git", root / "core/Cargo.toml", root / "docs/generated"):
+                with self.subTest(marker=marker.name):
+                    marker.parent.mkdir(exist_ok=True)
+                    marker.touch()
+                    self.assertTrue(_has_source_inventory(root))
+                    marker.unlink()
+
     def test_generated_docs_and_links_are_fresh(self):
-        if not GEN_DOCS.is_file() or not MANIFEST.is_file():
-            self.skipTest("Running outside full repository checkout (no docs/tools tree).")
+        # check-source runs --check before packaging. Its reduced test copy
+        # also contains the registry, verified in test_shipping_closure.
+        if not _has_source_inventory(ROOT):
+            self.skipTest("Reduced checkout without Git, Cargo workspace or generated ledgers.")
+        self.assertTrue(GEN_DOCS.is_file())
+        self.assertTrue(MANIFEST.is_file())
         res = subprocess.run(
             [sys.executable, "-IB", str(GEN_DOCS), "--check"],
             cwd=ROOT.parent,
