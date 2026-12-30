@@ -235,6 +235,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kernel", required=True)
     parser.add_argument("--qemu", default="qemu-system-x86_64")
+    parser.add_argument("--kvm", action="store_true", help="use the host's existing /dev/kvm access")
     parser.add_argument("--bios")
     parser.add_argument("--firmware")
     parser.add_argument("--lib-path")
@@ -257,7 +258,8 @@ def main():
         if args.core:
             extra = " lsm=landlock,yama hearth_vm_no_lsm" if args.no_bpf_lsm else " lsm=landlock,yama,bpf"
         cmd = [args.qemu, "-no-user-config", "-nodefaults", "-display", "none", "-serial", "stdio",
-               "-monitor", "none", "-nic", "none", "-accel", "tcg", "-cpu", "max", "-m", "512M",
+               "-monitor", "none", "-nic", "none", "-accel", "kvm" if args.kvm else "tcg",
+               "-cpu", "host" if args.kvm else "max", "-m", "512M",
                "-no-reboot", "-kernel", args.kernel, "-append",
                "console=ttyS0 root=/dev/vda rw init=/init panic=-1 loglevel=3 hearth_vm_fixture "
                "systemd.show_status=0 systemd.log_target=console" + extra,

@@ -29258,7 +29258,7 @@
       "references": [
         {
           "kind": "runpy",
-          "line": 253,
+          "line": 254,
           "target": "tests/vm/core_guest.py"
         }
       ],
@@ -29321,7 +29321,7 @@
       "references": [
         {
           "kind": "runpy",
-          "line": 182,
+          "line": 183,
           "target": "tests/vm/check-managed.py"
         }
       ],

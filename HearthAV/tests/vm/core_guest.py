@@ -12,6 +12,7 @@ ROOT = HERE.parents[1]
 CHECK = r"""#!/bin/sh
 set -eu
 grep -qw hearth_vm_fixture /proc/cmdline || exit 1
+echo "CORE_GUEST $(uname -r) $(cat /proc/sys/kernel/random/boot_id)"
 sensor=hearthav-sensor@1000.service
 gate=hearthav-protect@1000.service
 job=hearthav-job@1000.service
