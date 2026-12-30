@@ -4170,8 +4170,8 @@
       "py_high_cog_fns_gt_50": 287,
       "py_high_param_fns_gt_7": 112,
       "py_high_total_cog_modules": 93,
-      "py_orphan_modules": 2,
-      "py_untested_modules": 31,
+      "py_orphan_modules": 1,
+      "py_untested_modules": 30,
       "rust_long_fns_ge_300": 42,
       "rust_nontest_unwrap_tokens": 280,
       "rust_unsafe_tokens": 165,
@@ -4423,9 +4423,9 @@
       "by_privilege_tier": {
         "build-release": {
           "c_loc": 0,
-          "py_loc": 2870,
+          "py_loc": 2880,
           "rust_loc": 0,
-          "total_loc": 2870
+          "total_loc": 2880
         },
         "privileged-kernel": {
           "c_loc": 10013,
@@ -6273,13 +6273,13 @@
     "check-source": {
       "deep_nest_fns": [],
       "ffi_mode": "none",
-      "function_count": 3,
+      "function_count": 4,
       "has_typed_ffi": false,
       "high_cog_fns": [],
       "high_param_fns": [],
       "imported_by": [],
       "imports": [],
-      "loc": 178,
+      "loc": 188,
       "long_functions": [],
       "max_cog_c": 31,
       "max_nesting": 2,
@@ -6293,9 +6293,11 @@
         "_hearthav_policy.so"
       ],
       "summary": "Build and test the working sources without replacing signed release artifacts.",
-      "tests": [],
-      "total_cc": 43,
-      "total_cog_c": 48,
+      "tests": [
+        "tests/setup/test_source_bundle.py"
+      ],
+      "total_cc": 45,
+      "total_cog_c": 49,
       "uses_ctypes": false,
       "uses_subprocess": true
     },
@@ -28850,6 +28852,11 @@
           "kind": "runpy",
           "line": 273,
           "target": "packaging/release-sign.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 311,
+          "target": "packaging/check-source.py"
         }
       ],
       "role": "test"
@@ -30497,6 +30504,18 @@
       "target": "research/offline_rescue_v2/corpus/rescue_v2_corpus.json"
     },
     {
+      "reason": "Check that the offline scanner fixture is staged intact for tests and excluded from the installer.",
+      "source": "HearthAV/tests/setup/test_source_bundle.py",
+      "status": "allowlisted",
+      "target": "research/offline_rescue_v2/corpus/rescue_v2_corpus.json"
+    },
+    {
+      "reason": "Check that the cross-view reference reader is staged intact for tests and excluded from the installer.",
+      "source": "HearthAV/tests/setup/test_source_bundle.py",
+      "status": "allowlisted",
+      "target": "research/old/offline_boot/blue/hearthboot_crossview.py"
+    },
+    {
       "reason": "Reusable KVM VM lab packs the zero-dependency statistical metrology toolkit (exact Clopper-Pearson CIs, order-stat quantiles, veto aggregation) into ephemeral read-only guest workspaces.",
       "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
       "status": "allowlisted",
@@ -30609,6 +30628,12 @@
       "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
       "status": "allowlisted",
       "target": "research/silent_silicon_v1"
+    },
+    {
+      "reason": "After package creation, the offline scanner tests need a copy of the exact public JSON fixture in their disposable checkout.",
+      "source": "HearthAV/packaging/check-source.py",
+      "status": "allowlisted",
+      "target": "research/offline_rescue_v2/corpus/rescue_v2_corpus.json"
     },
     {
       "reason": "Cross-view interoperability test suite imports the reference snapshot reader during offline verification.",

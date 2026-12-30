@@ -13,6 +13,19 @@ _HERE = Path(__file__).resolve().parent
 ROOT = _HERE.parent if _HERE.name == "packaging" and (_HERE.parent / "hearthav").is_file() else _HERE
 
 
+def _stage_test_inputs(work: Path) -> None:
+    """Copy only the scanner registry and offline test fixtures after packaging."""
+    (work / "docs").mkdir(exist_ok=True)
+    shutil.copyfile(ROOT / "docs/subsystems.json", work / "docs/subsystems.json")
+    for relative in (
+        "research/old/offline_boot/blue/hearthboot_crossview.py",
+        "research/offline_rescue_v2/corpus/rescue_v2_corpus.json",
+    ):
+        target = work.parent / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT.parent / relative, target)
+
+
 def _verify_and_stage_tools(work: Path, env: dict[str, str], *, audit_s1: bool = False) -> None:
     """Verify generated docs, ABI contracts, and governance gates, then stage tools into work."""
     gen_docs = ROOT / "tools" / "gen_docs.py"
@@ -115,10 +128,6 @@ def main():
             src_script = ROOT.parent / top_script
             if src_script.is_file():
                 shutil.copy2(src_script, work.parent / top_script)
-        # The cross-view interoperability suite imports the reference reader.
-        reader = Path("research/old/offline_boot/blue/hearthboot_crossview.py")
-        (work.parent/reader.parent).mkdir(parents=True)
-        shutil.copy(ROOT.parent/reader, work.parent/reader)
         shutil.copytree(ROOT / "confinement", work / "confinement", ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copytree(ROOT / "boot_rescue", work / "boot_rescue", ignore=shutil.ignore_patterns("__pycache__"))
         env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
@@ -139,6 +148,7 @@ def main():
         run("./packaging/build-shield.sh")
         run(sys.executable, "-IB", "packaging/package.py")
         run("./hearthav", "self-test")
+        _stage_test_inputs(work)
         tests = [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests", "-p", "test*.py"]
         if display:
             # Only tests receive a display. Do not forward a user's desktop,

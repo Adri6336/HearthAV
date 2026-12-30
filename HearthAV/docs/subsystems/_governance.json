@@ -6,6 +6,21 @@
       "target": "research/old/offline_boot/blue/hearthboot_crossview.py"
     },
     {
+      "reason": "After package creation, the offline scanner tests need a copy of the exact public JSON fixture in their disposable checkout.",
+      "source": "HearthAV/packaging/check-source.py",
+      "target": "research/offline_rescue_v2/corpus/rescue_v2_corpus.json"
+    },
+    {
+      "reason": "Check that the cross-view reference reader is staged intact for tests and excluded from the installer.",
+      "source": "HearthAV/tests/setup/test_source_bundle.py",
+      "target": "research/old/offline_boot/blue/hearthboot_crossview.py"
+    },
+    {
+      "reason": "Check that the offline scanner fixture is staged intact for tests and excluded from the installer.",
+      "source": "HearthAV/tests/setup/test_source_bundle.py",
+      "target": "research/offline_rescue_v2/corpus/rescue_v2_corpus.json"
+    },
+    {
       "reason": "Unit test validates live-to-offline snapshot compatibility against the reference reader.",
       "source": "HearthAV/tests/offline_rescue/test_crossview_snap.py",
       "target": "research/old/offline_boot/blue"
@@ -149,12 +164,10 @@
       "confinement/sensor/sensor.bpf.c": "269e0bb27392e271bb82d4a65b2d2575cdc305e37c89b6b856cf7a5fdfd9a49d"
     },
     "legacy_py_orphan_modules": [
-      "build-core.py",
-      "check-source.py"
+      "build-core.py"
     ],
     "legacy_py_untested_modules": [
       "build-core.py",
-      "check-source.py",
       "deception_attribution.py",
       "deception_evidence.py",
       "desktop_authority.py",
