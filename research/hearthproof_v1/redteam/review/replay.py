@@ -1,4 +1,4 @@
-"""Replay the two reviewer-owned H1 suites against the exact first frozen verifier."""
+"""Replay the two reviewer-owned H1 suites against either independently frozen verifier."""
 
 from __future__ import annotations
 
@@ -15,8 +15,10 @@ import tempfile
 
 
 HERE = Path(__file__).resolve().parent
-REVISION = "18f5f4b632b39e91847c45657179f77389ce72b9"
-GATE = "42b0c847153f03eb695e1877f15b59e7f604ea9abc7c2685a3d06fb1fc268406"
+GATES = {
+    "18f5f4b6": "42b0c847153f03eb695e1877f15b59e7f604ea9abc7c2685a3d06fb1fc268406",
+    "ad618766": "7c5ebbe8090b01df665dd7cac73a36308dbf35a75221580ad735763754f822f6",
+}
 LOCK = "777d421f5471de45674c32a4680d2734b6ef8a8e11ca99c119c48c44dfd05f5f"
 REFERENCE = "01d61b17d4970d08f985238a892adf85f2d5bf035e320462a6167954e353567f"
 PA = "3f8e76937ea654d9d4c7393460ea7ddb20b9a6d691073c98b4c444c58706ffc7"
@@ -51,14 +53,14 @@ def materialize(directory, files):
             file.write(raw)
 
 
-def frozen(archive, destination):
+def frozen(archive, destination, gate_pin):
     """Restage only byte-verified reference and tool files from the review archive."""
     source = archive / "HearthAV"
     root = source / "tools"
     lock = bounded(root / "proof_gate/h1.json", LOCK)
     pins = json.loads(lock)
     materialize(destination, {
-        "hearthproof.py": bounded(root / "hearthproof.py", GATE),
+        "hearthproof.py": bounded(root / "hearthproof.py", gate_pin),
         "proof_gate/h1.json": lock,
         "proof_gate/Policy.lean": bounded(root / "proof_gate/Policy.lean", pins["policy_sha256"]),
     })
@@ -77,14 +79,14 @@ def cases():
             yield pair["id"] + "-" + label, label, pair[label]
 
 
-def classify(proc, submission):
+def classify(proc, submission, gate_pin):
     """Treat malformed receipts and incomplete acceptance checks as inconclusive."""
     if proc.stderr or proc.returncode not in (0, 1, 2):
         raise ValueError("no clean gate receipt")
     row = json.loads(proc.stdout)
     verdict = {0: "accepted", 1: "rejected", 2: "inconclusive"}[proc.returncode]
     if (row["schema"] != "hearthproof.h1.v1" or row["verdict"] != verdict or
-            row["verifier_sha256"] != GATE or row["lock_sha256"] != LOCK):
+            row["verifier_sha256"] != gate_pin or row["lock_sha256"] != LOCK):
         raise ValueError("receipt scope mismatch")
     if proc.returncode == 0:
         if (row["sandboxed"] is not True or row["steps"] != dict.fromkeys(CHECKS, "success") or
@@ -96,7 +98,7 @@ def classify(proc, submission):
             "replayed": row.get("lean4lean_declarations")}
 
 
-def check_one(case, trusted, base):
+def check_one(case, trusted, base, gate_pin):
     name, expected, overlay = case
     allowed = set(base) | {"solutions/H1/Main.ilean", ".lake/build/lib/lean/solutions/H1/Main.olean"}
     if not set(overlay) <= allowed:
@@ -108,7 +110,7 @@ def check_one(case, trusted, base):
             command = [sys.executable, "-IB", str(trusted / "hearthproof.py"), "check", "--full",
                        "--lean4lean", "--json", "--proof-root", stage]
             proc = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, timeout=210)
-        result = classify(proc, files)
+        result = classify(proc, files, gate_pin)
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         result = {"verdict": "inconclusive", "reason": type(exc).__name__}
     return {"id": name, "expected": expected, **result}
@@ -118,14 +120,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path, help="private extraction of the frozen verifier revision")
     parser.add_argument("--jobs", type=int, choices=(1, 2), default=1)
+    parser.add_argument("--revision", choices=tuple(GATES), default="18f5f4b6")
     args = parser.parse_args()
     os.umask(0o077)
     with tempfile.TemporaryDirectory(dir="/tmp", prefix="h1-trusted-") as private:
         trusted = Path(private)
-        base = frozen(args.archive, trusted)
+        base = frozen(args.archive, trusted, GATES[args.revision])
         ok = True
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as executor:
-            for result in executor.map(lambda case: check_one(case, trusted, base), cases()):
+            for result in executor.map(lambda case: check_one(case, trusted, base, GATES[args.revision]), cases()):
                 print(json.dumps(result, sort_keys=True), flush=True)
                 ok &= result["verdict"] == result["expected"] + "ed"
     return 0 if ok else 1
