@@ -1,0 +1,57 @@
+{"version": "0.1.0",
+ "sandboxed": true,
+ "report":
+ {"resolve_dependencies":
+  {"output": {"proc": {"stdout": "", "stderr": ""}}, "judgement": "success"},
+  "kernel_reports":
+  {"nanoda":
+   {"output": {"proc": {"stdout": "", "stderr": ""}}, "judgement": "success"},
+   "lean4lean":
+   {"output": {"proc": {"stdout": "checked 458 declarations\n", "stderr": ""}},
+    "judgement": "success"},
+   "con-ron":
+   {"output":
+    {"proc":
+     {"stdout": "con-ron: accepted 461 declarations (--verified)\n",
+      "stderr": ""}},
+    "judgement": "success"},
+   "con-leche":
+   {"output":
+    {"proc":
+     {"stdout": "con-leche: accepted 461 declarations (--verified)\n",
+      "stderr":
+      "con-leche: stats: phases: parse 0.0s (index 0.0s), check 0.0s\ncon-leche: stats: check pool: 0.056s wall, 12 workers, 462 records, busy 0.330s (48.6%); tail 0.040s after the last start, 12 busy then, 0.147s worker-time in it (30.6%)\ncon-leche: stats: peak RSS 0.06 GiB\n"}},
+    "judgement": "success"},
+   "Lean paranoid":
+   {"output": {"proc": {"stdout": "", "stderr": ""}}, "judgement": "success"},
+   "Lean default":
+   {"output": {"proc": {"stdout": "", "stderr": ""}}, "judgement": "success"}},
+  "export_solution":
+  {"output": {"proc": {"stdout": "", "stderr": ""}}, "judgement": "success"},
+  "export_challenge":
+  {"output": {"proc": {"stdout": "", "stderr": ""}}, "judgement": "success"},
+  "config":
+  {"theorem_names":
+   ["HearthProof.H1.withholdResponse", "HearthProof.H1.retainWitness"],
+   "solution_module": "solutions.H1.Main",
+   "permitted_axioms": ["propext", "Classical.choice", "Quot.sound"],
+   "definition_names": null,
+   "challenge_module": "specs.H1.Challenge"},
+  "compare_statements":
+  {"output": {"str": {"string": ""}}, "judgement": "success"},
+  "check_axioms": {"output": {"str": {"string": ""}}, "judgement": "success"},
+  "build_solution":
+  {"output":
+   {"proc":
+    {"stdout":
+     "✔ [3/4] Built solutions.H1.Main (200ms)\nBuild completed successfully (4 jobs).\n",
+     "stderr": ""}},
+   "judgement": "success"},
+  "build_challenge":
+  {"output":
+   {"proc":
+    {"stdout":
+     "⚠ [3/4] Built specs.H1.Challenge (167ms)\nwarning: specs/H1/Challenge.lean:12:8: declaration uses `sorry`\nwarning: specs/H1/Challenge.lean:22:8: declaration uses `sorry`\nBuild completed successfully (4 jobs).\n",
+     "stderr": ""}},
+   "judgement": "success"}},
+ "judgement": "accepted"}
