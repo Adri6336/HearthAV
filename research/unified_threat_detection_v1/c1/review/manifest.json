@@ -1,0 +1,29 @@
+{
+  "base": "46fcaa8e293a316e6cc27fdb9e04b4a8e4c2beb2",
+  "batches": {
+    "adapt": 2112,
+    "observe": 4326,
+    "realize": 2163,
+    "summarize": 1770
+  },
+  "counts": {
+    "defect": 1024,
+    "execution": 2163,
+    "full": 2163,
+    "graph": 1024,
+    "hidden": 2163,
+    "may": 885,
+    "timing": 64,
+    "unsupported": 885
+  },
+  "files": {
+    "challenge.py": "4129e819ba831d92f22ea6859c7a44005543266cb871042f90be5e379d5d60ea",
+    "h8_truth.py": "f6ee1fc375e1e75f8fd4690cc1b7c377350caddcf2bbc08fb67816e1ff533cf0",
+    "h9_truth.py": "fb8e2daf4f241f246baa2cfb70392602e6443fcc2bcc2763d78b48ca68438d1d",
+    "score.py": "9d73ea9a7a18be1aa78a31393a72b9a67980dee803faa0b0ebfefc6d3ce1e3f4"
+  },
+  "public_sha256": "ca7b97691a96a147c8fb09b0d7f397ba60787860d593d5a51ceecb514da2222c",
+  "rows": 10371,
+  "truth_sha256": "d85bdd1b47d58ccb2e3df965e600fa3105ea2a907cac8b2c5285fafae21e999f",
+  "version": 1
+}
