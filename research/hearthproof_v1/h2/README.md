@@ -6,15 +6,18 @@ changes and trace processing. The [independent review](review/REPLAY.md)
 and [guest replay](evidence/regression/solver/results.json) agree on all
 31,838 property outcomes. Every recorded offline regression below passed.
 The [H2 register](../../proposals/hearthproof_v1/hypotheses.json) also
-requires project-level LSM regression evidence, tracked separately by the
-integration team.
+requires project-level LSM regression evidence. [Four supplementary boots](kernel/README.md)
+passed the enforcement and unavailable-hook controls. [Eight Lean
+lemmas](bridge/README.md) check how the local contracts compose under the
+stated premises. The kernel and Lean runs have separate budgets.
 
 This is a research result for the pinned C11 source under an immutable
 unified policy. The complete argument combines ten CBMC checks with reviewed
 induction and composition steps. It makes no claim about kernel loading,
 concurrent policy updates, machine code, verification by the Linux eBPF
 verifier, path resolution on a live filesystem or deployment effectiveness.
-These tests never install a loader or attach a hook.
+The solver and CPU tests never install a loader or attach a hook. The
+supplementary kernel trials use disposable guests only.
 
 ## Reproduce
 
