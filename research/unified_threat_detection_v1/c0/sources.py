@@ -23,6 +23,7 @@ SOURCES = [
     *RUNTIME, *CONFINEMENT, MONITORING / "monitor.py", AV / "src/hearthshell/bash_inspector.py",
     AV / "core/Cargo.lock", AV / "core/Cargo.toml", AV / "core/bpf/sensor.bpf.c",
     AV / "core/crates/hearth-ipc/src/lib.rs", LAB / "vm_runner.py", LAB / "Dockerfile",
+    LAB / "guest_init.sh", LAB / "container_entrypoint.sh", LAB / "build_guest_artifacts.sh",
     AV / "native/hearthshell/hs_confinement.c",
     *(DAEMON / f"{name}.rs" for name in ("mesh_orch", "service", "wall", "defenses")),
     *(p for crate in ("hearth-fusion", "hearth-abi")
@@ -34,7 +35,7 @@ SOURCES = [
 def source_hashes():
     """Reject drift before loading any mesh code, including local changes off the baseline."""
     relative = [str(p.relative_to(ROOT)) for p in SOURCES]
-    subprocess.run(["git", "diff", "--exit-code", "--quiet", BASELINE, "--", "HearthAV"],
+    subprocess.run(["git", "diff", "--exit-code", "--quiet", BASELINE, "--", *relative],
                    cwd=ROOT, check=True)
     tracked = subprocess.check_output(["git", "ls-tree", "-r", "--name-only", BASELINE, "--", *relative],
                                       cwd=ROOT).decode().splitlines()

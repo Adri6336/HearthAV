@@ -13,7 +13,7 @@ class PublicTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(), public_bytes())
         rows = public_cases()
         self.assertEqual(len({r["id"] for r in rows}), 12)
-        self.assertEqual(Counter(r["expected"] for r in rows), positive_counts())
+        self.assertEqual(Counter(r["expected"] for r in rows), {"positive": 1, "negative": 7, "unknown": 4})
         for mask, expected in (("-", (1, 3, 0)), ("C", (0, 2, 2)), ("A", (0, 2, 2))):
             subset = [r for r in rows if r["mask"] == mask]
             counts = Counter(r["expected"] for r in subset)
@@ -36,7 +36,3 @@ class PublicTests(unittest.TestCase):
         self.assertEqual(context(relay=True)[1], dict(rows[0], independent_physical=False))
         for row in context(rename=True)[::3]:
             self.assertEqual((row["pid"], row["lineage_id"]), (202, 44))
-
-
-def positive_counts():
-    return {"positive": 1, "negative": 7, "unknown": 4}

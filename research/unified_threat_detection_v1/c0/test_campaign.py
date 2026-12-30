@@ -1,6 +1,8 @@
 """Stress bounds and checks that prevent unsupported transfer claims."""
 
 import copy
+import csv
+import io
 import json
 import sys
 import unittest
@@ -44,8 +46,15 @@ class FieldTests(unittest.TestCase):
         trace = self.data["transfer"][0]
         self.assertEqual(len(query_rows(trace, self.table)), 12)
         # Private control only. An actual supported negative would be decisive.
-        test_matrix = self.table.replace(b"no certified no-change,absent,absent,,absent,absent",
-                                         b"no certified no-change,absent,absent,,exact,exact")
+        reader = csv.DictReader(io.StringIO(self.table.decode()))
+        stream = io.StringIO()
+        writer = csv.DictWriter(stream, fieldnames=reader.fieldnames)
+        writer.writeheader()
+        for row in reader:
+            if row["field"] == "completed_change":
+                row["py_struct"] = row["rust_struct"] = "exact"
+            writer.writerow(row)
+        test_matrix = stream.getvalue().encode()
         modified = [dict(obs, completed_change=0) for obs in trace]
         self.assertEqual(label(project(modified, test_matrix)), "negative")
         with self.assertRaises(ValueError):

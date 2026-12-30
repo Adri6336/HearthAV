@@ -1,6 +1,8 @@
 """Construct inert Python observations, wire bytes and separately marked controls."""
 
+from contextlib import nullcontext
 from dataclasses import asdict, replace
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import hearth_mesh_bridge as bridge
@@ -27,10 +29,24 @@ def alert(rule, independent_physical=True, **fields):
 
 
 def packet(obs):
-    """Stop before socket creation. Match the serializer in _send_authenticated_wall_cue_frame."""
-    with patch.object(bridge, "_send_authenticated_wall_cue_frame",
-                      lambda payload, **_: canonical(payload).decode("ascii")):
-        return bridge.send_mesh_obs_ipc(obs)
+    """Capture the actual serializer bytes using a memory-only socket stand-in."""
+    captured = []
+
+    def send(frame, _flags):
+        captured.append(frame)
+        return len(frame)
+
+    sink = SimpleNamespace(setblocking=lambda _: None, connect=lambda _: None, send=send,
+                           recv=lambda _: b"ok")
+    socket = SimpleNamespace(AF_UNIX=1, SOCK_SEQPACKET=5, socket=lambda *_: nullcontext(sink))
+    ready = SimpleNamespace(select=lambda *_: ([sink], [], []))
+    path = SimpleNamespace(exists=lambda: True)
+    with patch.object(bridge, "socket", socket), patch.object(bridge, "select", ready), \
+            patch.object(bridge, "Path", lambda _: path):
+        if not bridge.send_mesh_obs_ipc(obs, uid=1000, sock_path="memory", verify_owner=False):
+            raise ValueError("Sender rejected the inert fixture")
+    frame, = captured
+    return frame.decode("ascii")
 
 
 def intent(tier=3, domains=()):

@@ -13,27 +13,27 @@ from sources import AV, DAEMON, MESH, MONITORING, extracts, function_block
 # Native observation fields, including units and the meaning of sentinels.
 # Types below are checked against the Rust declaration, names against both.
 FIELDS = {
-    "ts_ns": ("u64", "ns", "0 uses prior time or 1; Python BOOTTIME vs Rust monotonic"),
+    "ts_ns": ("u64", "ns", "0 uses prior time or 1, Python BOOTTIME vs Rust monotonic"),
     "plane": ("Plane", "enum", "Rust 0 is static, Python strings"),
     "tactic": ("Tactic", "enum", "Rust 0 is recon, Python strings"),
-    "e_value": ("f64", "dimensionless", "1 neutral; Python clamps 1000, Rust parser 50"),
+    "e_value": ("f64", "dimensionless", "1 neutral, Python clamps 1000, Rust parser 50"),
     "pid": ("u32", "PID", "0 unattributed, not a generation"),
-    "start_ns": ("u64", "ns or ticks", "0 unresolved; Python proc fallback returns field 22 ticks"),
+    "start_ns": ("u64", "ns or ticks", "0 unresolved, Python proc fallback returns field 22 ticks"),
     "lineage_id": ("u64", "token", "0 unattributed"),
-    "artifact_ino": ("u64", "token", "0 none; not an object version"),
-    "peer_hash": ("u64", "token", "0 none; no ownership assertion"),
-    "cause_key": ("u64", "token", "0 unkeyed; rule/PID/second key is not an origin"),
-    "edge_kind": ("EdgeKind", "enum", "empty or 0 none; no strict dependency certificate"),
+    "artifact_ino": ("u64", "token", "0 none, no object version"),
+    "peer_hash": ("u64", "token", "0 none, no ownership assertion"),
+    "cause_key": ("u64", "token", "0 unkeyed, rule/PID/second key lacks origin proof"),
+    "edge_kind": ("EdgeKind", "enum", "empty or 0 none, no strict dependency certificate"),
     "target_lineage": ("u64", "token", "0 none"),
-    "benign_role": ("BenignRole", "enum", "empty or None; never a grant"),
-    "hard_invariant": ("bool", "flag", "false default; parser restricts to verified deception"),
-    "verified_trap": ("bool", "flag", "false default; assertion only"),
-    "cue_nonce": ("u64", "sequence", "Rust cue_seq; 0 none"),
-    "independent_physical": ("bool", "flag", "true default; not an attestation"),
-    "telemetry_loss": ("bool", "flag", "false default; no interval certificate"),
-    "epistemic_u": ("f64", "fraction", "-1 unset; valid 0..1"),
-    "delta_u_exp": ("f64", "fraction", "-1 unset; valid 0..1"),
-    "dissonance": ("f64", "fraction", "0 default; valid 0..1"),
+    "benign_role": ("BenignRole", "enum", "empty or None, no authority evidence"),
+    "hard_invariant": ("bool", "flag", "false default, parser restricts to verified deception"),
+    "verified_trap": ("bool", "flag", "false default, assertion only"),
+    "cue_nonce": ("u64", "sequence", "Rust cue_seq, 0 none"),
+    "independent_physical": ("bool", "flag", "true default, no attestation"),
+    "telemetry_loss": ("bool", "flag", "false default, no interval certificate"),
+    "epistemic_u": ("f64", "fraction", "-1 unset, valid 0..1"),
+    "delta_u_exp": ("f64", "fraction", "-1 unset, valid 0..1"),
+    "dissonance": ("f64", "fraction", "0 default, valid 0..1"),
     "session_key": ("u64", "token", "0 disabled"),
     "taint_flags": ("u32", "bitmask", "0 no flags"),
     "out_of_envelope": ("bool", "flag", "false default"),
@@ -54,7 +54,7 @@ GAPS = {
     "grant_scope": "No operation-bound grant scope",
     "grant_interval": "No authority validity interval",
     "may_write": "No explicit effect set in MeshObservation",
-    "completed_change": "Activity need not complete; no certified no-change",
+    "completed_change": "Activity need not complete, no certified no-change",
     "protected_version": "No protection assertion on this object version",
     "verified_operation_generation": "No operation and epoch bound to this process",
     "valid_authority": "Neither complete denial nor validated grant",
@@ -84,6 +84,13 @@ def check_contract(data):
     codes = {name.lower(): int(raw) for name, raw in re.findall(r"(\w+) = (\d+),", plane)}
     if codes != {p: i for i, p in enumerate(PLANES)}:
         raise ValueError("Plane order drift")
+    role_table = function_block(MESH / "efuse.rs", "pub fn from_verified_path(path: &str)",
+                                "_ => Self::None").split("match base {")[1]
+    basenames = set(re.findall(r'"([^"]+)"', role_table))
+    expected_paths = {f"/usr/bin/{name}" for name in basenames}
+    sentinels = {"/usr/sbin/hearthd", "/usr/lib/hearthav/monitor", "/tmp/cargo", "/usr/bin/unknown"}
+    if set(data["roles"]) != expected_paths | sentinels:
+        raise ValueError("Unreviewed role table")
     for name in PLANES:
         if data["side"][name][0]["plane"] != name:
             raise ValueError(f"Unsupported plane {name}")
@@ -131,6 +138,19 @@ def submission(plane, field, value):
     return "absent", "absent"
 
 
+def wire_alignment(field):
+    """Compare declarations before parsing, without converting or repairing a frame."""
+    if field not in WIRE:
+        return "omitted"
+    if field not in PARSER:
+        return "unknown_key"
+    if WIRE[field] != PARSER[field]:
+        return "different_key"
+    if field in ("plane", "tactic"):
+        return "string_vs_u8"
+    return "same_key_and_sample_type"
+
+
 def matrix(data, native):
     check_contract(data)
     rows = []
@@ -148,18 +168,18 @@ def matrix(data, native):
                          canonical(sample[field]).decode(), "exact", "exact",
                          WIRE.get(field, ""), sent,
                          canonical(frame[WIRE[field]]).decode() if field in WIRE else "",
-                         PARSER.get(field, ""), parsed, "absent"])
+                         PARSER.get(field, ""), parsed, wire_alignment(field), "absent"])
         for field, meaning in GAPS.items():
             rows.append([plane, field, "", "", meaning, "absent", "absent", "", "absent", "absent",
-                         "", "absent", "", "", "absent", "absent"])
+                         "", "absent", "", "", "absent", "omitted", "absent"])
     header = ["plane", "field", "rust_type", "unit", "interpretation", "supplied_to_converter",
               "converted", "py_sample", "py_struct", "rust_struct", "sender_key", "sender",
-              "sent_value", "parser_key", "native_parser", "sent_to_parser"]
+              "sent_value", "parser_key", "native_parser", "wire_alignment", "sent_to_parser"]
     stream = io.StringIO()
     writer = csv.writer(stream, lineterminator="\n")
     writer.writerow(header)
     writer.writerows(rows)
     counts = {col: dict(Counter(row[header.index(col)] for row in rows))
               for col in ("converted", "py_struct", "rust_struct", "sender", "native_parser",
-                          "sent_to_parser")}
+                          "wire_alignment", "sent_to_parser")}
     return stream.getvalue().encode(), counts
