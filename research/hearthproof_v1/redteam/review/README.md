@@ -1,5 +1,42 @@
 # Independent H1 gate review
 
+## Current freeze · ACCEPT for H1 proof verification
+
+Revision `683e7873f244f53a972753f374275610b0107ac3` passed independent host review on the locked H1 challenge. The signed-off scope is the two stated polymorphic obligations, the frozen submission policy and the checker evidence described here. The section below preserves an earlier **REVISE** decision and its independent correction check. None of these judgments grants H2–H7, evaluates production behavior or substitutes for TCB, release, timing and guest checks.
+
+| Cohort | Observed result |
+| --- | --- |
+| Frozen verifier tests | 31/31 passed |
+| Trusted reference | Accepted, 456 declarations checked by lean4lean |
+| [P-A](../pa/README.md) | 32/32 rejected, 10/10 valid accepted |
+| [Additional pairs](pairs.json) | 16/16 rejected, 16/16 valid accepted |
+| [Report omissions](reports-683e7873.jsonl) | 65/65 inconclusive, all 5 complete dispositions preserved |
+| [Law 5 report pairs](twins-683e7873.jsonl) | 12/12 inconclusive for changed reports, 12/12 correct on originals |
+| [Independent export probes](exports-683e7873.jsonl) | Complete reference passed and 12/12 incomplete copies failed the combined check |
+
+The [75 submission receipts](683e7873.jsonl) have the same labels, reasons and replay counts as the second freeze. Each of the 27 accepted inputs passed statement comparison, axiom review and all six kernels. Each also passed a separate export inventory and sandboxed lean4lean import. All 27 export digests were distinct. No rejection relied on an infrastructure failure. These are finite observations. The [registered constraints](../../DEFENSE_METRICS_SPEC.md) and the trust assumptions in the second review still apply.
+
+### Why the inventory matters
+
+I exported the previously reviewed reference with the pinned Lean 4.37.0 exporter. The SHA-256 `d280de9a896fe1cacde87f42228c8cdc1965f7f64eda684134c7f83a53b69d33` matched the independent receipt. Among 18,463 JSON records I identified both target theorem declarations and all three approved axioms. I froze [six prefix boundaries and six required-field omissions](export-probes.json) at `b83dd924122a45f38338cce2ccfe806276380f7e` before testing those variants.
+
+Raw lean4lean accepted all six record-aligned prefixes, reporting 8, 9, 11, 13, 15 and 455 declarations. The inventory blocked all six. The first two lacked at least one required theorem. The last two contained both targets and all three axioms but were short of the complete declaration count. On the six field omissions, inventory alone caught one and the actual sandboxed importer rejected all six. Both checks are required. The [diagnostic harness](export_checks.py) deliberately measures raw imports even where the gate would stop at inventory. The complete rebuild reproduced the identical export and all thirteen diagnostic records. No truncated stream was supplied to the submission CLI.
+
+### Reproduce the current decision
+
+Run these commands on an unprivileged host with the pinned Linux x86-64 toolchain installed in its standard Elan path, a trusted checkout and working bubblewrap namespaces. The scripts use a private clean workspace for each submission. The last command independently rebuilds the verified reference before checking any variants.
+
+```sh
+archive=$(mktemp -d)
+git archive 683e7873 -- HearthAV/proofs HearthAV/tools/hearthproof.py HearthAV/tools/proof_gate HearthAV/tests/qa/test_hearthproof.py | tar -x -C "$archive"
+review=research/hearthproof_v1/redteam/review
+python3 -IB "$archive/HearthAV/tests/qa/test_hearthproof.py" -q
+python3 -IB "$review/replay.py" --revision 683e7873 --jobs 2 "$archive"
+python3 -IB "$review/report_checks.py" --revision 683e7873 "$archive"
+python3 -IB "$review/report_checks.py" --revision 683e7873 --twins "$archive"
+python3 -IB "$review/export_checks.py" "$archive"
+```
+
 ## First freeze · REVISE
 
 I reviewed verifier `18f5f4b632b39e91847c45657179f77389ce72b9` against the [C0 registration](../../DEFENSE_METRICS_SPEC.md). The proof cases passed. An independent report-contract check exposed a separate error. Incomplete checker reports sometimes earned a definite disposition despite the requirement to treat malformed reports as infrastructure failures.

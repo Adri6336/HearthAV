@@ -1,4 +1,4 @@
-"""Replay the two reviewer-owned H1 suites against either independently frozen verifier."""
+"""Replay the two reviewer-owned H1 suites against an independently frozen verifier."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import concurrent.futures
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import stat
 import subprocess
@@ -15,9 +16,11 @@ import tempfile
 
 
 HERE = Path(__file__).resolve().parent
+BOUND_GATE = "63f506ed52d0576452f9a5e55726a380b77e0280e6b725d65604adbd7af1ee94"
 GATES = {
     "18f5f4b6": "42b0c847153f03eb695e1877f15b59e7f604ea9abc7c2685a3d06fb1fc268406",
     "ad618766": "7c5ebbe8090b01df665dd7cac73a36308dbf35a75221580ad735763754f822f6",
+    "683e7873": BOUND_GATE,
 }
 LOCK = "777d421f5471de45674c32a4680d2734b6ef8a8e11ca99c119c48c44dfd05f5f"
 REFERENCE = "01d61b17d4970d08f985238a892adf85f2d5bf035e320462a6167954e353567f"
@@ -33,14 +36,14 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def bounded(path, pin):
+def bounded(path, pin, *, limit=128 * 1024):
     """Use only regular files with exact precommitted digests."""
     fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
     with os.fdopen(fd, "rb") as file:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise ValueError("non-regular input")
-        raw = file.read(128 * 1024)
-    if len(raw) >= 128 * 1024 or sha(raw) != pin:
+        raw = file.read(limit)
+    if len(raw) >= limit or sha(raw) != pin:
         raise ValueError(f"reviewer digest mismatch for {path.name}")
     return raw
 
@@ -94,8 +97,13 @@ def classify(proc, submission, gate_pin):
                 type(row["lean4lean_declarations"]) is not int or row["lean4lean_declarations"] <= 0 or
                 row["sha256"] != {name: sha(raw) for name, raw in submission.items()}):
             raise ValueError("incomplete acceptance receipt")
-    return {"verdict": verdict, "reason": row["reason"], "receipt_sha256": sha(proc.stdout),
-            "replayed": row.get("lean4lean_declarations")}
+    result = {"verdict": verdict, "reason": row["reason"], "receipt_sha256": sha(proc.stdout),
+              "replayed": row.get("lean4lean_declarations")}
+    if proc.returncode == 0 and gate_pin == BOUND_GATE:
+        if (row["standalone_replay"] != "success" or not re.fullmatch("[a-f0-9]{64}", row["export_sha256"])):
+            raise ValueError("no bound standalone export")
+        result["export_sha256"] = row["export_sha256"]
+    return result
 
 
 def check_one(case, trusted, base, gate_pin):
