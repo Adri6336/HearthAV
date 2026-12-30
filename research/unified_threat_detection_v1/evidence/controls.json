@@ -1,0 +1,406 @@
+{
+  "boundaries": [
+    {
+      "delta_ns": -1,
+      "lab_arrival_included": true,
+      "py_bridge": true
+    },
+    {
+      "delta_ns": 0,
+      "lab_arrival_included": true,
+      "py_bridge": true
+    },
+    {
+      "delta_ns": 1,
+      "lab_arrival_included": false,
+      "py_bridge": false
+    }
+  ],
+  "native_card": [
+    {
+      "cues": [
+        "cue.mem_inspect"
+      ],
+      "frozen": false,
+      "level": 1,
+      "log_e": 1.4534856106602139,
+      "planes": [
+        "static"
+      ],
+      "rule": "mesh.r1_silent_cue",
+      "skipped": false,
+      "tactics": 1
+    },
+    {
+      "cues": [],
+      "frozen": false,
+      "level": 1,
+      "log_e": 1.418035246903953,
+      "planes": [
+        "memory"
+      ],
+      "rule": "mesh.r1_silent_cue",
+      "skipped": false,
+      "tactics": 1
+    },
+    {
+      "cues": [],
+      "frozen": false,
+      "level": 1,
+      "log_e": 1.5325568680981427,
+      "planes": [
+        "network"
+      ],
+      "rule": "mesh.r1_silent_cue",
+      "skipped": false,
+      "tactics": 1
+    },
+    {
+      "cues": [
+        "cue.mem_inspect"
+      ],
+      "frozen": false,
+      "level": 3,
+      "log_e": 2.9583985987481802,
+      "planes": [
+        "kernel",
+        "static"
+      ],
+      "rule": "mesh.r3_corroborated_stasis",
+      "skipped": false,
+      "tactics": 2
+    }
+  ],
+  "receiver": {
+    "absent_type": {
+      "frame": "{\"cue_seq\":7,\"e_value\":4.8,\"epistemic_u\":0.3,\"pid\":42,\"plane\":2,\"tactic\":5}",
+      "observed": null
+    },
+    "clamped": {
+      "frame": "{\"cue_seq\":7,\"e_value\":60,\"epistemic_u\":0.3,\"pid\":42,\"plane\":2,\"tactic\":5,\"type_tag\":\"mesh-obs\"}",
+      "observed": {
+        "cue_seq": 7,
+        "e": 50.0,
+        "hard": false,
+        "loss": false,
+        "physical": true,
+        "pid": 42,
+        "plane": "memory",
+        "tactic": "defense_evasion",
+        "ts_ns": 90000000000,
+        "u": 0.3
+      }
+    },
+    "deception": {
+      "frame": "{\"cue_seq\":7,\"e_value\":4.8,\"epistemic_u\":0.3,\"hard_invariant\":true,\"pid\":42,\"plane\":4,\"tactic\":5,\"type_tag\":\"mesh-obs\",\"verified_trap\":true}",
+      "observed": {
+        "cue_seq": 7,
+        "e": 4.8,
+        "hard": true,
+        "loss": false,
+        "physical": true,
+        "pid": 42,
+        "plane": "deception",
+        "tactic": "defense_evasion",
+        "ts_ns": 90000000000,
+        "u": 0.3
+      }
+    },
+    "declared_loss": {
+      "frame": "{\"cue_seq\":7,\"e_value\":4.8,\"epistemic_u\":0.3,\"pid\":42,\"plane\":2,\"tactic\":5,\"telemetry_loss\":true,\"type_tag\":\"mesh-obs\"}",
+      "observed": {
+        "cue_seq": 7,
+        "e": 4.8,
+        "hard": false,
+        "loss": false,
+        "physical": true,
+        "pid": 42,
+        "plane": "memory",
+        "tactic": "defense_evasion",
+        "ts_ns": 90000000000,
+        "u": 0.3
+      }
+    },
+    "derived": {
+      "frame": "{\"cue_seq\":7,\"e_value\":4.8,\"epistemic_u\":0.3,\"independent_physical\":false,\"pid\":42,\"plane\":2,\"tactic\":5,\"type_tag\":\"mesh-obs\"}",
+      "observed": {
+        "cue_seq": 7,
+        "e": 4.8,
+        "hard": false,
+        "loss": false,
+        "physical": false,
+        "pid": 42,
+        "plane": "memory",
+        "tactic": "defense_evasion",
+        "ts_ns": 90000000000,
+        "u": 0.3
+      }
+    },
+    "exact_limit": {
+      "frame": "{\"cue_seq\":7,\"e_value\":4.8,\"epistemic_u\":0.3,\"hard_invariant\":true,\"pid\":42,\"plane\":2,\"tactic\":5,\"type_tag\":\"mesh-obs\",\"verified_trap\":true}                                                                                                                                                                                                                                                                                                                                                                                    ",
+      "observed": {
+        "cue_seq": 7,
+        "e": 4.8,
+        "hard": false,
+        "loss": false,
+        "physical": true,
+        "pid": 42,
+        "plane": "memory",
+        "tactic": "defense_evasion",
+        "ts_ns": 90000000000,
+        "u": 0.3
+      }
+    },
+    "immune": {
+      "frame": "{\"cue_seq\":7,\"e_value\":4.8,\"epistemic_u\":0.3,\"hard_invariant\":true,\"pid\":42,\"plane\":6,\"tactic\":5,\"type_tag\":\"mesh-obs\",\"verified_trap\":true}",
+      "observed": {
+        "cue_seq": 7,
+        "e": 4.8,
+        "hard": false,
+        "loss": false,
+        "physical": true,
+        "pid": 42,
+        "plane": "immune",
+        "tactic": "defense_evasion",
+        "ts_ns": 90000000000,
+        "u": 0.3
+      }
+    },
+    "integrity": {
+      "frame": "{\"cue_seq\":7,\"e_value\":4.8,\"epistemic_u\":0.3,\"hard_invariant\":true,\"pid\":42,\"plane\":7,\"tactic\":5,\"type_tag\":\"mesh-obs\",\"verified_trap\":true}",
+      "observed": {
+        "cue_seq": 7,
+        "e": 4.8,
+        "hard": false,
+        "loss": false,
+        "physical": true,
+        "pid": 42,
+        "plane": "integrity",
+        "tactic": "defense_evasion",
+        "ts_ns": 90000000000,
+        "u": 0.3
+      }
+    },
+    "intent": {
+      "frame": "{\"cue_seq\":7,\"e_value\":4.8,\"epistemic_u\":0.3,\"hard_invariant\":true,\"pid\":42,\"plane\":5,\"tactic\":5,\"type_tag\":\"mesh-obs\",\"verified_trap\":true}",
+      "observed": {
+        "cue_seq": 7,
+        "e": 4.8,
+        "hard": false,
+        "loss": false,
+        "physical": true,
+        "pid": 42,
+        "plane": "intent",
+        "tactic": "defense_evasion",
+        "ts_ns": 90000000000,
+        "u": 0.3
+      }
+    },
+    "kernel": {
+      "frame": "{\"cue_seq\":7,\"e_value\":4.8,\"epistemic_u\":0.3,\"hard_invariant\":true,\"pid\":42,\"plane\":1,\"tactic\":5,\"type_tag\":\"mesh-obs\",\"verified_trap\":true}",
+      "observed": {
+        "cue_seq": 7,
+        "e": 4.8,
+        "hard": false,
+        "loss": false,
+        "physical": true,
+        "pid": 42,
+        "plane": "kernel",
+        "tactic": "defense_evasion",
+        "ts_ns": 90000000000,
+        "u": 0.3
+      }
+    },
+    "memory": {
+      "frame": "{\"cue_seq\":7,\"e_value\":4.8,\"epistemic_u\":0.3,\"hard_invariant\":true,\"pid\":42,\"plane\":2,\"tactic\":5,\"type_tag\":\"mesh-obs\",\"verified_trap\":true}",
+      "observed": {
+        "cue_seq": 7,
+        "e": 4.8,
+        "hard": false,
+        "loss": false,
+        "physical": true,
+        "pid": 42,
+        "plane": "memory",
+        "tactic": "defense_evasion",
+        "ts_ns": 90000000000,
+        "u": 0.3
+      }
+    },
+    "network": {
+      "frame": "{\"cue_seq\":7,\"e_value\":4.8,\"epistemic_u\":0.3,\"hard_invariant\":true,\"pid\":42,\"plane\":3,\"tactic\":5,\"type_tag\":\"mesh-obs\",\"verified_trap\":true}",
+      "observed": {
+        "cue_seq": 7,
+        "e": 4.8,
+        "hard": false,
+        "loss": false,
+        "physical": true,
+        "pid": 42,
+        "plane": "network",
+        "tactic": "defense_evasion",
+        "ts_ns": 90000000000,
+        "u": 0.3
+      }
+    },
+    "no_trap": {
+      "frame": "{\"cue_seq\":7,\"e_value\":4.8,\"epistemic_u\":0.3,\"hard_invariant\":true,\"pid\":42,\"plane\":4,\"tactic\":5,\"type_tag\":\"mesh-obs\",\"verified_trap\":false}",
+      "observed": {
+        "cue_seq": 7,
+        "e": 4.8,
+        "hard": false,
+        "loss": false,
+        "physical": true,
+        "pid": 42,
+        "plane": "deception",
+        "tactic": "defense_evasion",
+        "ts_ns": 90000000000,
+        "u": 0.3
+      }
+    },
+    "over_limit": {
+      "frame": "{\"cue_seq\":7,\"e_value\":4.8,\"epistemic_u\":0.3,\"hard_invariant\":true,\"pid\":42,\"plane\":2,\"tactic\":5,\"type_tag\":\"mesh-obs\",\"verified_trap\":true}                                                                                                                                                                                                                                                                                                                                                                                     ",
+      "observed": null
+    },
+    "static": {
+      "frame": "{\"cue_seq\":7,\"e_value\":4.8,\"epistemic_u\":0.3,\"hard_invariant\":true,\"pid\":42,\"plane\":0,\"tactic\":5,\"type_tag\":\"mesh-obs\",\"verified_trap\":true}",
+      "observed": {
+        "cue_seq": 7,
+        "e": 4.8,
+        "hard": false,
+        "loss": false,
+        "physical": true,
+        "pid": 42,
+        "plane": "static",
+        "tactic": "defense_evasion",
+        "ts_ns": 90000000000,
+        "u": 0.3
+      }
+    },
+    "unknown_plane": {
+      "frame": "{\"cue_seq\":7,\"e_value\":4.8,\"epistemic_u\":0.3,\"pid\":42,\"plane\":8,\"tactic\":5,\"type_tag\":\"mesh-obs\"}",
+      "observed": null
+    },
+    "zero": {
+      "frame": "{\"type_tag\":\"mesh-obs\"}",
+      "observed": {
+        "cue_seq": 0,
+        "e": 0.0,
+        "hard": false,
+        "loss": false,
+        "physical": true,
+        "pid": 0,
+        "plane": "static",
+        "tactic": "recon",
+        "ts_ns": 90000000000,
+        "u": -1.0
+      }
+    }
+  },
+  "roles": {
+    "/tmp/cargo": "",
+    "/usr/bin/Xorg": "esys",
+    "/usr/bin/apt": "pkg",
+    "/usr/bin/apt-get": "pkg",
+    "/usr/bin/ar": "build",
+    "/usr/bin/as": "build",
+    "/usr/bin/borg": "backup",
+    "/usr/bin/cargo": "build",
+    "/usr/bin/cc": "build",
+    "/usr/bin/cc1": "build",
+    "/usr/bin/cc1plus": "build",
+    "/usr/bin/chromium": "browser",
+    "/usr/bin/chromium-browser": "browser",
+    "/usr/bin/clang": "build",
+    "/usr/bin/clang++": "build",
+    "/usr/bin/clangd": "ide",
+    "/usr/bin/cmake": "build",
+    "/usr/bin/code": "ide",
+    "/usr/bin/collect2": "build",
+    "/usr/bin/containerd": "container",
+    "/usr/bin/dbus-broker": "esys",
+    "/usr/bin/dbus-daemon": "esys",
+    "/usr/bin/dnf": "pkg",
+    "/usr/bin/docker": "container",
+    "/usr/bin/dockerd": "container",
+    "/usr/bin/dpkg": "pkg",
+    "/usr/bin/dpkg-query": "pkg",
+    "/usr/bin/firefox": "browser",
+    "/usr/bin/firefox-esr": "browser",
+    "/usr/bin/flatpak": "pkg",
+    "/usr/bin/g++": "build",
+    "/usr/bin/gamescope": "gaming",
+    "/usr/bin/gcc": "build",
+    "/usr/bin/git": "build",
+    "/usr/bin/gnome-shell": "esys",
+    "/usr/bin/google-chrome": "browser",
+    "/usr/bin/gpg": "pwdmgr",
+    "/usr/bin/gpg-agent": "pwdmgr",
+    "/usr/bin/hearthd": "esys",
+    "/usr/bin/keepassxc": "pwdmgr",
+    "/usr/bin/kwin_wayland": "esys",
+    "/usr/bin/kwin_x11": "esys",
+    "/usr/bin/ld": "build",
+    "/usr/bin/make": "build",
+    "/usr/bin/ninja": "build",
+    "/usr/bin/pacman": "pkg",
+    "/usr/bin/pipewire": "esys",
+    "/usr/bin/podman": "container",
+    "/usr/bin/ranlib": "build",
+    "/usr/bin/restic": "backup",
+    "/usr/bin/rpm": "pkg",
+    "/usr/bin/rsync": "backup",
+    "/usr/bin/rust-analyzer": "ide",
+    "/usr/bin/rustc": "build",
+    "/usr/bin/steam": "gaming",
+    "/usr/bin/sway": "esys",
+    "/usr/bin/systemd": "esys",
+    "/usr/bin/timeshift": "backup",
+    "/usr/bin/unknown": "",
+    "/usr/bin/wireplumber": "esys",
+    "/usr/bin/zypper": "pkg",
+    "/usr/lib/hearthav/monitor": "esys",
+    "/usr/sbin/hearthd": "esys"
+  },
+  "rust_bridge": [
+    true,
+    true,
+    false
+  ],
+  "stress": {
+    "128_simple": {
+      "fixtures": 100,
+      "input_sha256": "f54e47bbe2ae07ac0e3166ec8f41452ac5a379f0ec4319e3d298b9a852d78341",
+      "output_sha256": "188979e51ffe3c7b498350f9fd00d5ef5369f8aeb96bcf8e362bf17d1b430451",
+      "records": 103200
+    },
+    "128_stress": {
+      "fixtures": 100,
+      "input_sha256": "337d38bfc480c9cd45d95a3750dc7b171fe85bf7752768f12d48b411d0507f79",
+      "output_sha256": "0a1a9476564f5716a7d403daeeb3bc08bab0ef1182ff3a30d999f89133ac9a2d",
+      "records": 100692
+    },
+    "256_simple": {
+      "fixtures": 100,
+      "input_sha256": "3fc75d775df730ab46dcf7d7d011bfca57dd00f99468e18210ef2813ea3d5e2b",
+      "output_sha256": "b5c511e028a351dda1826d48754c67b5d58d058b1a15c20292bb82a17b16f3f1",
+      "records": 206400
+    },
+    "256_stress": {
+      "fixtures": 100,
+      "input_sha256": "3a0946da0703c5b36458b2098210bab790e93a7c3638d6203990b390ec00e72a",
+      "output_sha256": "ff1ac00d7e6331719be6203f1560d7891e9d4b2e321cf6f1a657fe58dfb08d4d",
+      "records": 201417
+    },
+    "96_simple": {
+      "fixtures": 100,
+      "input_sha256": "3b5780dede60140567cf2141280782048a74410ca562d992effbc4db2096d125",
+      "output_sha256": "383bb3bcc46cc5ffccc22d545d54cf49cbba085671cbe833dc9bf7e600e585d7",
+      "records": 77400
+    },
+    "96_stress": {
+      "fixtures": 100,
+      "input_sha256": "b1a393ac1a9ed6e835e159fd5118932d47d3278021ae104d45f2c30c38745eae",
+      "output_sha256": "aad15abc3794f7630ba3922c5c98ab82306c75befab51632d8e0d05908771038",
+      "records": 75519
+    }
+  }
+}

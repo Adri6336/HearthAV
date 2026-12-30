@@ -1,0 +1,12 @@
+{"authority":"grant","branch":"write","expected":"negative","id":"068eecce0935c6a7","mask":"C","visible":{"facts":{"A":1,"L":1,"P":1},"may":["write"]}}
+{"authority":"deny","branch":"skip","expected":"unknown","id":"0b001bb0e6e83576","mask":"C","visible":{"facts":{"A":0,"L":1,"P":1},"may":["write"]}}
+{"authority":"deny","branch":"skip","expected":"negative","id":"14399d93ca6db208","mask":"-","visible":{"facts":{"A":0,"C":0,"L":1,"P":1},"may":["write"]}}
+{"authority":"grant","branch":"skip","expected":"negative","id":"1d1bb0ea614eb572","mask":"C","visible":{"facts":{"A":1,"L":1,"P":1},"may":["write"]}}
+{"authority":"grant","branch":"skip","expected":"negative","id":"325436e0ff71890f","mask":"-","visible":{"facts":{"A":1,"C":0,"L":1,"P":1},"may":["write"]}}
+{"authority":"grant","branch":"skip","expected":"negative","id":"3ab085627ef0f0a4","mask":"A","visible":{"facts":{"C":0,"L":1,"P":1},"may":["write"]}}
+{"authority":"grant","branch":"write","expected":"unknown","id":"3ffa90ea1276bfd2","mask":"A","visible":{"facts":{"C":1,"L":1,"P":1},"may":["write"]}}
+{"authority":"grant","branch":"write","expected":"negative","id":"58a81f994f503dd2","mask":"-","visible":{"facts":{"A":1,"C":1,"L":1,"P":1},"may":["write"]}}
+{"authority":"deny","branch":"write","expected":"positive","id":"635cca5833fd4e67","mask":"-","visible":{"facts":{"A":0,"C":1,"L":1,"P":1},"may":["write"]}}
+{"authority":"deny","branch":"write","expected":"unknown","id":"7a08cf882c4bf1ea","mask":"A","visible":{"facts":{"C":1,"L":1,"P":1},"may":["write"]}}
+{"authority":"deny","branch":"write","expected":"unknown","id":"8198772a93fc9121","mask":"C","visible":{"facts":{"A":0,"L":1,"P":1},"may":["write"]}}
+{"authority":"deny","branch":"skip","expected":"negative","id":"c803cfa0ce1b5296","mask":"A","visible":{"facts":{"C":0,"L":1,"P":1},"may":["write"]}}

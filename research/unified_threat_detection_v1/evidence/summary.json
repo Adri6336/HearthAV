@@ -1,0 +1,112 @@
+{
+  "artifacts": {
+    "controls.json": "e788c763f31a23ba4b98a6f238dc4ca78f768cdbf8ce80bcfeda74925f511ac3",
+    "diagnostics.jsonl": "aec579451d2544b1ca1f21ff240324bd2773ac7aa6e584ee18f7496f3fda3390",
+    "fields.csv": "4c22dc707cf835f01aceea329c88f78ed6fa15074daa2b1b76e1551fb54e6548",
+    "latency.csv": "b12c42f9d4238d91690e7a3170082e957e04c36c666c09dbf28c05f5d7b76742",
+    "manifest.json": "8a713401bf7d12982e19dc9f4c143762ddb54a3f4a898e7e613eff10de406d60",
+    "prefixes.jsonl": "ed8b1ae064210c762b25e49d4340a19850ada18946ebee34e9ad00b40912f4af",
+    "queries.jsonl": "5b239f70a131a968583dc8d1843f888eb11cbf881ce2716f3e41402aacd7a918",
+    "runs.jsonl": "d936630e3ac92e38ffc88de3e8756c91b6dd362848f02fb6d93d2c38af61b131"
+  },
+  "diagnostics": {
+    "cases": 34,
+    "controls_parsed": 14,
+    "frames": 30,
+    "frames_parsed": 0,
+    "prefix_comparisons": 41,
+    "receiver_controls": 17,
+    "role_differences": 0,
+    "roles": 63,
+    "selector_to_final_changes": [
+      "cluster/2",
+      "cluster/3",
+      "cluster/4",
+      "deputy.1/1"
+    ]
+  },
+  "field_counts": {
+    "converted": {
+      "absent": 259,
+      "exact": 29,
+      "lossy": 40,
+      "unverified": 8
+    },
+    "native_parser": {
+      "absent": 184,
+      "exact": 136,
+      "lossy": 16
+    },
+    "py_struct": {
+      "absent": 144,
+      "exact": 192
+    },
+    "rust_struct": {
+      "absent": 144,
+      "exact": 192
+    },
+    "sender": {
+      "absent": 208,
+      "exact": 96,
+      "lossy": 32
+    },
+    "sent_to_parser": {
+      "absent": 336
+    },
+    "wire_alignment": {
+      "different_key": 64,
+      "omitted": 208,
+      "same_key_and_sample_type": 40,
+      "string_vs_u8": 16,
+      "unknown_key": 8
+    }
+  },
+  "public_sha256": "0a7a7327438412fa67bf7e94cd91967d8c8a6b5d16d2c83c5e89c75a818a6665",
+  "result_sha256": "f814adf05dffead1d09744e8bf92ddd5aabeebf4f26b97306ea6adbc936f4f9d",
+  "scoring": {
+    "inventory.py": "369340f15845383a3c5009b35611dcb9cd2ebb982ec76296c21f1945623ef415",
+    "report.py": "2f4b81580eb328372ee1aa257c5e378b43c3e1e4aed054a6948c238ca944faa8",
+    "score.py": "cb696ac73ce99210ac8ab2c1c11efa5ef418ff710f685ddf15333217fc8c14ee"
+  },
+  "stress": {
+    "at_or_above_250_ms": 0,
+    "max_ns": 109543885,
+    "runs": 6,
+    "timed_samples": 3600
+  },
+  "transfer": {
+    "already_ambiguous": 4,
+    "ambiguous_witness_ids": {
+      "negative": "58a81f994f503dd2",
+      "positive": "635cca5833fd4e67"
+    },
+    "attempted": 12,
+    "completed": 12,
+    "decisive": 0,
+    "expected": 12,
+    "first_missing": {
+      "A": 3,
+      "C": 5
+    },
+    "lab": {
+      "invalid": 0,
+      "negative": 7,
+      "positive": 1,
+      "unknown": 4
+    },
+    "last_level": 3,
+    "last_log_e": 2.6765,
+    "lost_decisions": 8,
+    "native_card_log_e": 2.9583985987481802,
+    "prefix_comparisons": 264,
+    "transferred": {
+      "invalid": 0,
+      "negative": 0,
+      "positive": 0,
+      "unknown": 12
+    },
+    "transformed_cases": 48,
+    "unsupported_complete_transactions": 12,
+    "unsupported_definite": 0
+  }
+}
