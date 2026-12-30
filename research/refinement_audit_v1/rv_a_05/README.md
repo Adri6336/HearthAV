@@ -84,13 +84,18 @@ git worktree remove "$work/base"
 ```
 
 The [paired receipt](sample.json) was byte-identical on both revisions.
+The original `rust` field covers full paths. The repeat also includes
+`rust_basename`. The original Python and full-path digests matched the
+earlier run. Removing only the echoed name from each Rust comparison
+left zero differences between the name conventions, on either revision.
 The measured input digest was
 `17d90b63d1c8034eaf5d29635dbfa84990c720bf46caa461bca98999373e8377`.
 
 | Scanner | Manuals per revision | Flagged before and after | Limited or incomplete | Changed outputs |
 | --- | ---: | ---: | ---: | ---: |
 | Python | 7,801 | 16 | 99 | 0 |
-| Rust | 7,801 | 21 | 39 | 0 |
+| Rust, full path | 7,801 | 21 | 39 | 0 |
+| Rust, basename | 7,801 | 21 | 39 | 0 |
 
 There were zero reported I/O errors. The sample is local and unlabelled.
 It cannot estimate population false-positive rates. A manual that actually
@@ -119,6 +124,26 @@ all fields except temporary file path and elapsed time. The two flag
 counts per engine use the refinement benchmark's predicate, with benign
 cases first. Report the eight observations per engine and revision, and
 their medians. There is no acceptance threshold or throughput claim.
+
+The [16 runs on CPU 1](timings.json) produced the same input and output
+digests. The 40 reference cases still yielded five benign flags and 17
+positive detections in each engine with explicit relative names. The
+following are medians in milliseconds rounded to two decimal places.
+
+| Workload | Python A | Python B | Rust A | Rust B |
+| --- | ---: | ---: | ---: | ---: |
+| Minified JavaScript | 23.04 | 23.15 | 5.56 | 5.59 |
+| JSON | 49.21 | 49.36 | 14.39 | 14.38 |
+| HTML | 21.89 | 21.87 | 5.03 | 5.03 |
+| ZIP with 512 entries | 67.40 | 67.73 | 13.55 | 13.96 |
+| Bzip2 tar with 256 entries | 1.29 | 1.29 | 0.62 | 0.62 |
+| Sum for 99 manuals | 2,625.99 | 2,628.98 | 76.31 | 76.40 |
+
+The median manual total rose by about 0.11% in both engines. The
+largest relative increase among the individual fixture medians was
+3.0% for the Rust ZIP scan. Times varied substantially within a revision.
+Baseline Python totals for the manuals ranged from 1.68 to 2.64 seconds.
+These differences cannot establish a speedup, a slowdown or equivalence.
 
 ## Repository checks on the fix
 
