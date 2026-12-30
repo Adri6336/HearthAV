@@ -1,0 +1,55 @@
+{
+  "claims": {
+    "HearthProof.H2.blockLoop": "HearthProof.H2.BlockLoop",
+    "HearthProof.H2.boundedComparison": "HearthProof.H2.BoundedComparison",
+    "HearthProof.H2.byteLoop": "HearthProof.H2.ByteLoop",
+    "HearthProof.H2.prefixExtension": "HearthProof.H2.PrefixExtension",
+    "HearthProof.H2.readBounds": "HearthProof.H2.ReadBounds",
+    "HearthProof.H2.substitute": "HearthProof.H2.Substitute",
+    "HearthProof.H2.tagExact": "HearthProof.H2.TagExact"
+  },
+  "claims_revision": "6ed4c9379f930900d18f889b156c0583d7aa2259",
+  "driver_sha256": "367960277dfcb57c96a8ea45b4200846132613c88ceb4fee750b8a03099d3b50",
+  "export_bytes": 5813318,
+  "export_sha256": "62edf701061ebca2a45e523ab8f4830a37017e7543790e4520c1c8a6fc041178",
+  "host_tool_sha256": "63f506ed52d0576452f9a5e55726a380b77e0280e6b725d65604adbd7af1ee94",
+  "kernels": {
+    "Lean default": "success",
+    "Lean paranoid": "success",
+    "con-leche": "success",
+    "con-ron": "success",
+    "lean4lean": "success",
+    "nanoda": "success"
+  },
+  "lean4lean_declarations": 1551,
+  "lean_commit": "8ace68f13a4e75a6379035dc8cb6366221ca8c1d",
+  "permitted_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "proofs_revision": "0bc962f1efa36361294c8e7afc8f9d545e7626ca",
+  "sandboxed": true,
+  "schema": "hearthproof.h2.bridge.v1",
+  "sha256": {
+    "H2/Challenge.lean": "58fe7f0f71550d474e46c73b45da81f199a0a1358dc63796e1065ee790e4ad9d",
+    "H2/Contract.lean": "f52964610ebce13e1f21c3fa388c45a675ab22158c5039ca512389540f2ff04e",
+    "H2/Solution.lean": "d6e5037cc0a6220a3f09fdbf230534ca582f3f97ca3c30a9feee85f2f2f81eff",
+    "contract.json": "14f2b35139a86e22ebeadc9285e6827334f03d901869e51e589a6b705480465c",
+    "lake-manifest.json": "61af20a4c29cc6e8a6af061cd6d1446bf69f958b29d8b66a86311a04482b1e65",
+    "lakefile.toml": "98fc84c779776412f6bc66aa2f53d92587571ecc71366fd6318fc303136e613a",
+    "lean-toolchain": "32041a819f6cae66777e74d0192fe085aca70cf6933c88130ce8a5a15166341e"
+  },
+  "shared_checker_sha256": "6e5a783294498316771608bbf6ecc25b1442eded319004bdb1147504f444a052",
+  "standalone_replay": "success",
+  "steps": {
+    "build_challenge": "success",
+    "build_solution": "success",
+    "check_axioms": "success",
+    "compare_statements": "success",
+    "export_challenge": "success",
+    "export_solution": "success",
+    "resolve_dependencies": "success"
+  },
+  "verdict": "accepted"
+}
