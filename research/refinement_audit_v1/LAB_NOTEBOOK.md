@@ -1,9 +1,9 @@
 # Refinement Audit v1 — Live Lab Notebook
 
 - **Status:** `RUNNING`
-- **Phase:** Step 2 — Implementing H1 (R1: Rust GNU ar // string table)
+- **Phase:** Step 2 — Implementing H2 (R2+R3: ELF SHT_NOBITS, Linux-host W^X, COM32R, UEFI/ET_REL carve)
 - **KVM Runs:** 0
-- **Updated:** 2026-12-30 00:34:45 UTC
+- **Updated:** 2026-12-30 00:37:02 UTC
 
 ## KPIs (non-compensatory gates)
 
@@ -21,8 +21,9 @@
 
 ## Hypotheses
 
-- **[PLANNED] H1** (C1): Rust GNU ar // string-table parsing removes archive.path_traversal & carve.embedded_elf cascade
+- **[ACCEPTED] H1** (C1): Rust GNU ar // string-table parsing removes archive.path_traversal & carve.embedded_elf cascade
   - H0: Implementing SVR4 // long-name parsing and skipping carve_non_zero_magics on clean root ar archives does not eliminate benign ar traversal/carve FPs or breaks detection of // hidden ../ traversal.
+  - Evidence: B01 GNU ar // FP eliminated (Rs 17->16), O01/O02 traversal 100% detected, Tier-A kappa 0.7248->0.8276, cargo test gnu_ar_longnames OK.
 - **[PLANNED] H2** (C2): ELF SHT_NOBITS .debug, Linux-host W^X e_machine, COM32R ABI & carved-ELF precision (Py↔Rs)
   - H0: Structural ELF/COM32R/UEFI gating fails to suppress detached .debug, DSP/MCU firmware, SYSLINUX COM32R, and ET_REL/UEFI carve FPs or reduces recall on Linux-host RWX / SHT_PROGBITS init_array / polyglot ELF payloads.
 - **[PLANNED] H3** (C3): Validated .mo magic gate, compressed stream virtual-path preservation & troff/doc suppression (Py↔Rs)
@@ -40,3 +41,5 @@
 
 - **C0_BASELINE** (local+trainval): Baseline Tier-A twins + Deep v1 + ambient-data train+val (233,844 samples)
   - `calm_skip_p02_08=28.53`, `deep_unowned_risk=50.0`, `kappa=0.7248`, `p12_max_norm=0.9948`, `py_bfp=17/23`, `py_tp=17/17`, `py_zip512_ms=92.9`, `rs_bfp=17/23`, `rs_tp=16/17`
+- **H1_AR_STRTAB** (local): R1: Rust GNU ar // string table + clean root archive carve skip
+  - `kappa=0.8276`, `py_bfp=17/23`, `py_tp=17/17`, `rs_bfp=16/23`, `rs_tp=16/17`

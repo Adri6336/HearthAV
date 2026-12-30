@@ -1054,8 +1054,16 @@ pub fn inspect_containers_and_carve(path: &Path, data: &[u8]) -> Stage0Result {
         }
     }
 
-    // 3. Multi-offset carving (skipped for root ELF executables & clean root ar/cpio/xz/bz2)
-    if !root_container_parsed || !state.limits.is_empty() {
+    // 3. Multi-offset carving (skipped for root ELF executables & structurally parsed root containers;
+    //    member-cap/traversal limits on a valid root archive do not mean it is a disguised polyglot!)
+    let has_parse_failure_limit = state.limits.iter().any(|l| {
+        l.contains("incomplete")
+            || l.contains("truncated")
+            || l.contains("invalid")
+            || l.contains("member_oob")
+            || l.contains("decode_failed")
+    });
+    if !root_container_parsed || has_parse_failure_limit {
         carve_non_zero_magics(
             data,
             root_name,

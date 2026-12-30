@@ -16,6 +16,19 @@
         "calm_skip_p02_08": 28.53,
         "p12_max_norm": 0.9948
       }
+    },
+    {
+      "cycle_id": "H1_AR_STRTAB",
+      "ts": "2026-12-30 00:37:02 UTC",
+      "env": "local",
+      "description": "R1: Rust GNU ar // string table + clean root archive carve skip",
+      "summary": {
+        "py_bfp": "17/23",
+        "rs_bfp": "16/23",
+        "py_tp": "17/17",
+        "rs_tp": "16/17",
+        "kappa": 0.8276
+      }
     }
   ]
 }

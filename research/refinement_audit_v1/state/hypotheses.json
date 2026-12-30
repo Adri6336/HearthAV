@@ -5,8 +5,8 @@
       "title": "Rust GNU ar // string-table parsing removes archive.path_traversal & carve.embedded_elf cascade",
       "null_hypothesis": "Implementing SVR4 // long-name parsing and skipping carve_non_zero_magics on clean root ar archives does not eliminate benign ar traversal/carve FPs or breaks detection of // hidden ../ traversal.",
       "cycle": "C1",
-      "status": "PLANNED",
-      "evidence": ""
+      "status": "ACCEPTED",
+      "evidence": "B01 GNU ar // FP eliminated (Rs 17->16), O01/O02 traversal 100% detected, Tier-A kappa 0.7248->0.8276, cargo test gnu_ar_longnames OK."
     },
     {
       "id": "H2",

@@ -11,3 +11,6 @@
 {"ts": "2026-12-30 00:34:44 UTC", "kind": "KPI", "actor": "coordinator", "message": "immune_p12_max_norm=base:0.9948"}
 {"ts": "2026-12-30 00:34:45 UTC", "kind": "BENCH", "actor": "C0_BASELINE", "message": "local+trainval: Baseline Tier-A twins + Deep v1 + ambient-data train+val (233,844 samples)"}
 {"ts": "2026-12-30 00:34:45 UTC", "kind": "PHASE", "actor": "coordinator", "message": "Step 2 \u2014 Implementing H1 (R1: Rust GNU ar // string table)"}
+{"ts": "2026-12-30 00:37:02 UTC", "kind": "HYP", "actor": "H1", "message": "[ACCEPTED] Rust GNU ar // string-table parsing removes archive.path_traversal & carve.embedded_elf cascade B01 GNU ar // FP eliminated (Rs 17->16), O01/O02 traversal 100% detected, Tier-A kappa 0.7248->0.8276, cargo test gnu_ar_longnames OK."}
+{"ts": "2026-12-30 00:37:02 UTC", "kind": "BENCH", "actor": "H1_AR_STRTAB", "message": "local: R1: Rust GNU ar // string table + clean root archive carve skip"}
+{"ts": "2026-12-30 00:37:02 UTC", "kind": "PHASE", "actor": "coordinator", "message": "Step 2 \u2014 Implementing H2 (R2+R3: ELF SHT_NOBITS, Linux-host W^X, COM32R, UEFI/ET_REL carve)"}
