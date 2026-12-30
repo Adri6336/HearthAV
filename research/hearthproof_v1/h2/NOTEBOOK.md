@@ -45,3 +45,53 @@ These are research checks on immutable in-memory values.
 * The first nine proof units completed in 28.893 s together on four CPU
   cores. Added a tenth direct check for the private-state helper called
   inside the classifier. This additional check is not a seventh target.
+
+## Driver freeze and controls
+
+* The production policy and layout match both `41751896` and `46fcaa8e`.
+  The reviewer's independent specification was frozen at `93917e52`.
+  Tool and source pins landed in `6d783e11`. Proof extraction and the
+  ten units landed in `03227a34`, followed by the P-B controls and
+  single-site CBMC-only changes in `2c23a32b`.
+* Four home-only jobs initially produced checker warnings for comparator
+  loop overrides that could never apply. Removed those overrides for
+  home-only jobs. A calibration run fixed the expected property inventory
+  by ID and description. Its statuses are excluded from the lock. A
+  38.046403 s preflight preceded the final consistency checks on elapsed
+  times, checker warnings and terminal statuses. Neither pilot supplies a
+  measured result. The candidate driver was frozen in `4cd80b13`.
+* Running the frozen literal unit with only `--unwind 1` in a separate
+  diagnostic produced checker exit 10, 339 successes and failed unwind
+  checks on `host_hearth_streq.0`, `bpf_hearth_streq.0` and
+  `spec_compare.0`. The named equality assertion alone succeeded.
+  The grade was INCONCLUSIVE, as required. This diagnostic did not add
+  a P-B case. [Grading tests](test_reports.py) also cover malformed
+  traces, missing properties and incorrect failure attribution.
+
+## Measured evidence · 30 December 2026 UTC
+
+1. At 13:39:45 the four-worker host run started on CPUs 0–3. It took
+   43.160406 s. All 54 jobs met their own criteria and all expected
+   differences were attributed to the designated seeded changes.
+   [Host raw evidence](evidence/host/results.json) landed in `ba5e06f6`.
+2. A first attempt at the existing desktop launcher suite under the
+   development sandbox failed in setup because the sandbox obscured the
+   ownership of system Python files. Preserved the original check and ran
+   as the ordinary host user in the normal environment. All 12 tests
+   passed, including a repeat during the two-boot experiment.
+3. The first fresh guest started its solver at 13:44:09. CBMC completed
+   in 36.166196 s. The runner reported 53.388 s including guest work and
+   boot. A second fresh boot repeated the two C programs and the original
+   P-B suite in 16.371 s including boot. Both had distinct boot ID hashes,
+   Landlock ABI 4, UID 1000 and only loopback. No live policy was changed.
+4. At 13:45:39 a fresh host repeat took 31.192684 s. The independent
+   grader at `da8f68da` confirmed identical semantic digests for both host
+   runs and the guest. [Receipts](evidence/replays.json), both boot logs
+   and the first guest's full checker output landed in `9afd6fd3`. Two
+   [independent replays](review/REPLAY.md) agree. Timing differences are
+   preserved without selecting a fastest run for the primary endpoint.
+
+The six bounded C contracts and frozen P-B suite met the numerical
+solver gate. The accepted interpretation includes a manual composition
+argument, described in [README.md](README.md). Kernel verification,
+service startup and enforcement have distinct evidence requirements.
