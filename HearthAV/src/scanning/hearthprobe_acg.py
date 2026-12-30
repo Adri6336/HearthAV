@@ -281,6 +281,33 @@ def _is_non_exec_declarative_format(text: str) -> bool:
     return False
 
 
+def _is_clean_named_project_doc_prose(text: str) -> bool:
+    """Require >=12 non-empty lines, >=50% prose, and no active attack pipelines on non-prose lines."""
+    bad_toks = (
+        "base64 -d |", "base64 -d|", "b64decode(", "b85decode(",
+        "printenv |", "printenv|", "curl -x post", "curl -d ", "curl -f ", "--upload-file",
+    )
+    non_empty = 0
+    prose_lines = 0
+    pipe_sh_rx = re.compile(r"\|\s{0,4}(?:/bin/)?(?:ba|da|z|k|a)?sh\b")
+    for line in text.splitlines():
+        t = line.strip()
+        if not t:
+            continue
+        non_empty += 1
+        tl = t.lower()
+        has_bad = any(b in tl for b in bad_toks) or (
+            ("http://" in tl or "https://" in tl) and bool(pipe_sh_rx.search(tl))
+        )
+        has_op = any(o in t for o in ("$(", "&&", "||", ";"))
+        alpha_words = sum(1 for w in t.split() if sum(ch.isascii() and ch.isalpha() for ch in w) >= 2)
+        if not has_bad and not has_op and alpha_words >= 4:
+            prose_lines += 1
+        elif has_bad:
+            return False
+    return non_empty >= 12 and prose_lines * 2 >= non_empty
+
+
 def _document_context(
     text: str, path: Path, lang: str, meta: dict[str, object], multiple_views: bool
 ) -> None:
@@ -363,9 +390,10 @@ def _document_context(
         is_named_proj_doc = (
             name_low.startswith(("changelog", "changes", "news", "readme", "faq", "spec.txt"))
             and path is not None
-            and path.suffix.lower() in ("", ".txt", ".md", ".rst", ".debian", ".html", ".gz", ".xz")
+            and path.suffix.lower() in ("", ".txt", ".rst", ".debian", ".html", ".gz", ".xz")
             and not _MANUAL_SCRIPT_DECL_RE.search(text)
             and not any(t in text.lower() for t in ("memfd_create(", "fexecve(", "execveat(", "ptrace(", "chmod +x"))
+            and _is_clean_named_project_doc_prose(text)
         )
         if is_troff_preamble or is_vim_help or is_texinfo or is_deb_changelog or is_named_proj_doc:
             meta["is_std_manual_doc"] = True

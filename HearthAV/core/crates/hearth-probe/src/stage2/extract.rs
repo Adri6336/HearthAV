@@ -40,6 +40,7 @@ pub(super) fn extract_view_capabilities(
         && !view_name.to_ascii_lowercase().starts_with("fold")
         && !view_name.eq_ignore_ascii_case("gapless_anchors")
     {
+        meta.has_decoded_stage1_layer = true;
         add_cap(
             caps,
             meta,

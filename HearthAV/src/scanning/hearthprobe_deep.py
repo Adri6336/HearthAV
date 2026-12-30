@@ -1004,7 +1004,7 @@ def _fuse_and_build(
         and not provenance.get("tampered")
         and opinion["u"] >= 0.65
         and (
-            is_opaque
+            (is_opaque and (chameleon or file_nature in ("elf_bin", "shared_lib", "ml_artifact")))
             or (
                 (detected or risk_100 >= 20.0 or float(opinion.get("dissonance", 0.0)) >= 0.35)
                 and file_nature in ("elf_bin", "shared_lib", "archive_comp", "ml_artifact")

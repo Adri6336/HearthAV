@@ -413,6 +413,46 @@ fn has_executable_code_syntax(raw_text: &str, strict: bool) -> bool {
     false
 }
 
+fn is_clean_named_project_doc_prose(raw_text: &str) -> bool {
+    const ACTIVE_LINE_BAD: &[&str] = &[
+        "base64 -d |",
+        "base64 -d|",
+        "b64decode(",
+        "b85decode(",
+        "printenv |",
+        "printenv|",
+        "curl -x post",
+        "curl -d ",
+        "curl -f ",
+        "--upload-file",
+    ];
+    const PROSE_OPS: &[&str] = &["$(", "&&", "||", ";"];
+    let mut non_empty = 0usize;
+    let mut prose_lines = 0usize;
+    for line in raw_text.lines() {
+        let t = line.trim();
+        if t.is_empty() {
+            continue;
+        }
+        non_empty += 1;
+        let tl = t.to_ascii_lowercase();
+        let has_bad = ACTIVE_LINE_BAD.iter().any(|&b| tl.contains(b))
+            || (s2().re_url_literal.is_match(t) && s2().re_pipe_sh.is_match(&tl));
+        let has_op = PROSE_OPS.iter().any(|&o| t.contains(o));
+        let alpha_words = t
+            .split_whitespace()
+            .filter(|w| w.bytes().filter(u8::is_ascii_alphabetic).count() >= 2)
+            .count();
+        let is_prose = !has_bad && !has_op && alpha_words >= 4;
+        if is_prose {
+            prose_lines += 1;
+        } else if has_bad {
+            return false;
+        }
+    }
+    non_empty >= 12 && prose_lines * 2 >= non_empty
+}
+
 fn has_high_markdown_prose_density(raw_text: &str) -> bool {
     let mut non_empty = 0usize;
     let mut non_heading = 0usize;
@@ -483,9 +523,9 @@ fn is_defensive_documentation_prose(
         .unwrap_or_default();
     let trimmed = raw_text.trim_start();
     // Never suppress executable shebang scripts or files with active smuggling/attack artifacts.
-    // Note: derived_caps populated solely by whitespace/quote normalization (`norm*`) is allowed on
-    // structurally verified man/texinfo/changelog/README docs (Wait: keep decoded b64/hex/xor blocked).
-    if trimmed.starts_with("#!") || meta.has_zw || meta.ai_agent_hijack {
+    // Decoded Stage 1 layers (b64/hex/xor/rot/zlib) always disable doc suppression; only
+    // whitespace/quote normalization (`norm*`) is permitted on structurally verified manuals.
+    if trimmed.starts_with("#!") || meta.has_zw || meta.ai_agent_hijack || meta.has_decoded_stage1_layer {
         return false;
     }
     let has_decoded_cap = !meta.derived_caps.is_empty();
@@ -597,9 +637,10 @@ fn is_defensive_documentation_prose(
         || name_low.starts_with("spec.txt"))
         && matches!(
             ext.as_str(),
-            "" | "txt" | "md" | "rst" | "debian" | "html" | "gz" | "xz"
+            "" | "txt" | "rst" | "debian" | "html" | "gz" | "xz"
         )
-        && !has_doc_spoof_call;
+        && !has_doc_spoof_call
+        && is_clean_named_project_doc_prose(raw_text);
     // (a) troff/groff man pages (optional comment/macro preamble + .TH/.SH within 80 lines)
     let is_troff_preamble = trimmed.starts_with(".TH ")
         || trimmed.starts_with(".\\\"")

@@ -313,6 +313,7 @@ def main() -> int:
     ap.add_argument("--split", choices=["trainval", "test"], required=True)
     ap.add_argument("--final-oneshot-confirm", action="store_true")
     ap.add_argument("--distros", default=",".join(DISTROS.keys()))
+    ap.add_argument("--timeout-s", type=int, default=900)
     ap.add_argument("--out-json", required=True)
     args = ap.parse_args()
 
@@ -341,7 +342,7 @@ def main() -> int:
                 iso_path=cfg["iso"],
                 output_dir=out_dir,
                 repo_root=REPO_ROOT,
-                timeout_s=900,
+                timeout_s=args.timeout_s,
                 memory_mb=8192,
                 cpus=8,
                 out_mb=256,

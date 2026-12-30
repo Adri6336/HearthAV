@@ -1785,6 +1785,7 @@ pub(super) struct AcgMeta {
     pub(super) strong_exec: bool,
     pub(super) has_url: bool,
     pub(super) has_zw: bool,
+    pub(super) has_decoded_stage1_layer: bool,
     pub(super) dyn_cred_assembly: bool,
     pub(super) covert_dns_exfil: bool,
     pub(super) obfuscated_imds: bool,
