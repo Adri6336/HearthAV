@@ -1,0 +1,102 @@
+# RV-A-05 · call evidence inside manual pages
+
+At `68b4324a` the unchanged Python RV-A-05 test failed on a formatted manual.
+Both engines could discard a composed signal even after finding the two
+capabilities. The [paired regression tests](../../../HearthAV/tests/scanning/test_refinement_audit_regressions.py)
+were added in `bd89f32d`. [ADR-0007](../../../HearthAV/docs/adr/0007-manual-http-call-evidence.md)
+records the design and `2d244aa6` contains the repair.
+
+The fix keeps evidence of supported calls with arguments when deciding
+whether to suppress a finding as documentation. This also covers a call in
+a separate raw slice, in either order. It adds no score for a call alone.
+An empty signature and an ordinary reference retain the exemption.
+Rust also follows Python's bounded whitespace rule for upload syntax. The
+Rust `requests` matcher now requires a word boundary, so a suffix of an
+unrelated identifier can lose a previous match. These are static checks.
+They cannot establish execution or intent.
+
+## Independent review and replay
+
+The reviewer generated 12 symbolic pairs in plain and gzip forms plus four
+ordinary documentation controls. Both engines matched 52/52 with full
+coverage twice, including 24 expected signals and 28 negatives. No fixture
+is executed. [replay.py](replay.py) reconstructs the checks from the public
+fixtures. The review receipt digest on this Python and zlib build was
+`44b78f58b5b1d4e0ebf80af1fe2e8e920f805da718e2806043156a56847c92da`.
+Gzip bytes can differ across toolchains. The assertions check outcomes
+independently of the printed digest.
+
+From the repository root, with a clean checkout and the locked Cargo
+dependencies available locally, run the following commands.
+
+```sh
+qa=research/refinement_audit_v1/rv_a_05
+work=$(mktemp -d)
+export CARGO_TARGET_DIR="$work/target"
+(cd HearthAV/core && cargo build --release --locked --offline -p hearth-probe --example probe_cli)
+cp "$work/target/release/examples/probe_cli" "$work/fixed"
+python3 -IB HearthAV/tests/setup/test_v2_reverify_py.py TestRVA05ProseDocExecSyntaxGuard -v
+python3 -B -m unittest discover -s HearthAV/tests/scanning
+(cd HearthAV/core && cargo test --locked --offline -p hearth-probe)
+python3 -IB "$qa/replay.py" "$work/fixed"
+python3 -IB research/refinement_audit_v1/scripts/benchmark_ra1.py \
+  --skip-ambient --probe-cli "$work/fixed" --out-json "$work/fixed.json"
+```
+
+The 40-case refinement benchmark gave unchanged paired classifications,
+17/17 expected detections and **five existing flags on 23 benign cases** per
+engine. Agreement between engines does not establish correctness.
+
+## Paired documentation sample
+
+[manuals.py](manuals.py) reads regular, non-symlink gzip files in the
+numbered system manual directories. Run it on the same machine with a trusted
+checkout and its matching executable on each side. Each output contains
+only aggregate counts and digests. The input digest covers sorted lines of
+`sha256(compressed bytes)`, two spaces, absolute path and LF. The comparison
+includes Python decisions, scores, signal codes and limits, and all Rust
+manifest fields except elapsed time.
+
+```sh
+git worktree add --detach "$work/base" 68b4324a
+(cd "$work/base/HearthAV/core" && CARGO_TARGET_DIR="$work/baseline-target" \
+  cargo build --release --locked --offline -p hearth-probe --example probe_cli)
+python3 -IB "$qa/manuals.py" "$work/base" "$work/baseline-target/release/examples/probe_cli" \
+  > "$work/before.json"
+python3 -IB "$qa/manuals.py" . "$work/fixed" --compare "$work/before.json"
+git worktree remove "$work/base"
+```
+
+The [paired receipt](sample.json) was byte-identical on both revisions.
+The measured input digest was
+`17d90b63d1c8034eaf5d29635dbfa84990c720bf46caa461bca98999373e8377`.
+
+| Scanner | Manuals per revision | Flagged before and after | Limited or incomplete | Changed outputs |
+| --- | ---: | ---: | ---: | ---: |
+| Python | 7,801 | 16 | 99 | 0 |
+| Rust | 7,801 | 21 | 39 | 0 |
+
+There were zero reported I/O errors. The sample is local and unlabelled.
+It cannot estimate population false-positive rates. A manual that actually
+contains code next to sensitive examples may still need review.
+
+## Repository checks on the fix
+
+- The original RV-A-05 guard, all 270 Python scanning tests and all 46
+  Rust probe tests passed. Two full Rust runs each passed 491 tests with
+  seven ignored. Strict Rust documentation built successfully.
+- Generated ledgers, compiled C contracts and architecture audit passed.
+  The privileged line count remained 147,461. S0 measured seven of 72
+  metrics and returned an inconclusive overall result.
+- Full Python discovery ran 2,744 tests with seven failures, one error and
+  one skip. Isolated replay on `68b4324a` and `2d244aa6` reproduced the
+  same six failures and one error on both. These concerned signature age,
+  two desktop layouts, the routing history threshold, a shell timing limit,
+  live monitor readiness and the rescue builder's mock. The additional
+  audit timing test passed on both isolated runs.
+- The native source check still stopped on the pre-existing ClamAV
+  expectation at [test_engine.c](../../../HearthAV/tests/native/test_engine.c).
+  No native policy or expected verdict was changed.
+
+The independent review accepted the scoped repair. Maintainer approval of
+the proposed ADR and release qualification remain separate.
