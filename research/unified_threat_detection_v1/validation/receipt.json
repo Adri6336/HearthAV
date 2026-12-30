@@ -1,0 +1,22 @@
+{
+  "attribution": {
+    "invalid": 64993,
+    "ok": 543
+  },
+  "checker_sha256": "9e4dd857bcc8081d1fd8c6d96956bfb1c8ee3d018d6bc19fb6370c78a63cb5cf",
+  "choices_and_masks": {
+    "executions": 2163,
+    "observations": 6125,
+    "unknown": 11112
+  },
+  "input_sha256": {
+    "h8.py": "57d7981666cdcb56e459e4d9851e6fa1c33c4fdc1ccdc14a6d2f742bbe4a6a28",
+    "h9.py": "24adbe902b8662d57b8feb44bda83102357e6e31923ad504d8eb599ba99acf53",
+    "review/h9_truth.py": "fb8e2daf4f241f246baa2cfb70392602e6443fcc2bcc2763d78b48ca68438d1d"
+  },
+  "operation": {
+    "invalid": 64993,
+    "ok": 543
+  },
+  "scope": "Public development checks outside the scored C1 campaigns"
+}
