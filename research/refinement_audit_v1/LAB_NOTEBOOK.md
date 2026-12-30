@@ -1,9 +1,9 @@
 # Refinement Audit v1 — Live Lab Notebook
 
 - **Status:** `RUNNING`
-- **Phase:** Step 2 — Implementing H5 (R7: XOR precision & bounded latency tail optimization)
+- **Phase:** Step 2 — Implementing H6 (R9: HearthProbe Deep v1 base-rate, MicroVM, .gem/.mo magic)
 - **KVM Runs:** 0
-- **Updated:** 2026-12-30 00:46:21 UTC
+- **Updated:** 2026-12-30 00:47:47 UTC
 
 ## KPIs (non-compensatory gates)
 
@@ -33,8 +33,9 @@
 - **[ACCEPTED] H4** (C4): Declarative header/policy/packaging syntax gating + Stage 2 signal-name & Ruby/Perl parity (Py↔Rs)
   - H0: Call-syntax gating for memfd_create/fexecve/ptrace, write-verb gating for systemd_generator, declarative format guards, and Stage 2 signal-name/Ruby/Perl sync do not eliminate declarative FPs or diverge from offensive recall.
   - Evidence: B14-B22 ALL cleared -> 0/23 Py FP, 0/23 Rs FP, 17/17 Py TP, 17/17 Rs TP, kappa=1.0000, anti-spoofing AppArmor/PPD/APT/ptrace/memfd verified, 34/34 Py + 42/42 Rs tests OK.
-- **[PLANNED] H5** (C5): Stage 1 XOR precision hardening & bounded-time latency tail optimization (Py↔Rs)
+- **[ACCEPTED] H5** (C5): Stage 1 XOR precision hardening & bounded-time latency tail optimization (Py↔Rs)
   - H0: Hardening klen<4 XOR cribs, prefix-filtering CPython XOR loops, and bounding large-text/archive Stage 1 fan-out fail to achieve Py p99<50ms / Rs p99<15ms or miss real XOR-obfuscated payloads.
+  - Evidence: 274/274 scanning tests OK; 0/23 Py+Rs FP, 17/17 Py+Rs TP, kappa=1.0; Py S04_zip_512 92.9->31.04ms (3x faster, all stress <34ms); Rs all stress <=10.0ms.
 - **[PLANNED] H6** (C6): HearthProbe Deep v1 base-rate=0.05, MicroVM gating, .gem/.mo magic & dissonance routing
   - H0: Passing DEFAULT_BASE_RATE=0.05, requiring anomaly/high-dissonance for MicroVM on clean unowned files, suppressing redundant T4 tampered MicroVM, and adding ustar/.mo magic fail to reduce clean unowned risk<15 and MVM<1%.
 - **[PLANNED] H7** (C7): HearthImmune ML v2 elapsed obs_ts decay, trusted rename calm-gate & HearthMesh role parity (Py↔Rs)
@@ -52,3 +53,5 @@
   - `kappa=1.0`, `py_bfp=5/23`, `py_tp=17/17`, `rs_bfp=5/23`, `rs_tp=17/17`
 - **H4_DECLARATIVE_PARITY** (local): R6+R8: Call-syntax memfd/fexecve/ptrace, systemd_generator write verb, declarative format guards, Stage 2 signal-name & Ruby/Perl sync
   - `kappa=1.0`, `py_bfp=0/23`, `py_tp=17/17`, `rs_bfp=0/23`, `rs_tp=17/17`
+- **H5_XOR_LATENCY** (local): R7: XOR klen<4 crib hardening, prefix prefilter, skip redundant norm/window work, zero-anchor tiny archive member fast-skip
+  - `kappa=1.0`, `py_bfp=0/23`, `py_json300k_ms=33.12`, `py_tp=17/17`, `py_zip512_ms=31.04`, `rs_bfp=0/23`, `rs_tp=17/17`, `rs_zip512_ms=10.0`

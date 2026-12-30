@@ -262,6 +262,43 @@ def _fuse_evidence(
 # ---------------------------------------------------------------------------
 # Unified Pipeline Helpers
 # ---------------------------------------------------------------------------
+_ARCHIVE_MEMBER_FAST_SKIP_ANCHORS: tuple[bytes, ...] = (
+    b"http", b"import", b"eval", b"exec", b"curl", b"wget", b"base64", b"b64", b"b85",
+    b"fromhex", b"memfd", b"ptrace", b"systemd", b"ld_", b"gconv", b".ssh", b".aws",
+    b".kube", b".gnupg", b"shadow", b"passwd", b"cron", b"autostart", b"proxycommand",
+    b"child_process", b"socket", b"subprocess", b"powershell", b"invoke-", b"pwsh",
+    b"rot13", b"atob", b"fromchar", b"decompress", b"gzinflate", b"urllib", b"requests",
+    b"ctypes", b"net::", b"lwp::", b"uri.open", b"system(", b"popen", b"passthru",
+    b"require", b"open(", b"unlink", b"encrypt", b"fernet", b"aes", b"ignore previous",
+    b"<script", b"<!--", b"#!/", b"^", b"|", b"`", b"$(", b"\xe2\x80\x8b", b"\xe2\x80\x8c",
+    b"\xe2\x80\x8d", b"\xef\xbb\xbf", b"\\x", b"\\u", b"0x", b"%",
+)
+_ARCHIVE_MEMBER_ALWAYS_SCAN_EXTS = frozenset({
+    ".sh", ".bash", ".dash", ".zsh", ".py", ".pyw", ".pl", ".pm", ".rb", ".php",
+    ".js", ".mjs", ".cjs", ".ts", ".ps1", ".bat", ".cmd", ".vbs", ".lua", ".tcl",
+    ".pth", ".service", ".timer", ".desktop", ".hook", ".rules", ".conf", ".preload",
+})
+
+
+import re as _re
+
+_ARCHIVE_LONG_BLOB_RE = _re.compile(rb"[A-Za-z0-9+/=_-]{40}")
+
+
+def _archive_member_has_no_anchors(vpath: Path, vbytes: bytes) -> bool:
+    """Fast O(n) pre-screen for tiny extracted archive text members with zero threat anchors."""
+    if len(vbytes) > 8192 or vpath.suffix.lower() in _ARCHIVE_MEMBER_ALWAYS_SCAN_EXTS:
+        return False
+    if not vbytes.isascii():
+        return False
+    low = vbytes.lower()
+    if any(tok in low for tok in _ARCHIVE_MEMBER_FAST_SKIP_ANCHORS):
+        return False
+    if any(rev in low for rev in (b"lruc", b"tegw", b"hsab", b"lave", b"cexe", b"46esab")):
+        return False
+    return _ARCHIVE_LONG_BLOB_RE.search(vbytes) is None
+
+
 def _run_text_pipeline(
     vpath: Path,
     data: bytes,
@@ -502,9 +539,12 @@ def scan_bytes(
             if take < len(vbytes):
                 _add_limit(f"engine:max_stage1_budget:{MAX_STAGE1_BUDGET_BYTES}")
             stage1_budget -= take
+            sliced = vbytes[:take]
+            if _archive_member_has_no_anchors(vpath, sliced):
+                continue
             _run_text_pipeline(
                 vpath,
-                vbytes[:take],
+                sliced,
                 len(vbytes),
                 collected_signals,
                 add_limit=_add_limit,

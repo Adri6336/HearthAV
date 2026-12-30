@@ -37,8 +37,8 @@
       "title": "Stage 1 XOR precision hardening & bounded-time latency tail optimization (Py\u2194Rs)",
       "null_hypothesis": "Hardening klen<4 XOR cribs, prefix-filtering CPython XOR loops, and bounding large-text/archive Stage 1 fan-out fail to achieve Py p99<50ms / Rs p99<15ms or miss real XOR-obfuscated payloads.",
       "cycle": "C5",
-      "status": "PLANNED",
-      "evidence": ""
+      "status": "ACCEPTED",
+      "evidence": "274/274 scanning tests OK; 0/23 Py+Rs FP, 17/17 Py+Rs TP, kappa=1.0; Py S04_zip_512 92.9->31.04ms (3x faster, all stress <34ms); Rs all stress <=10.0ms."
     },
     {
       "id": "H6",

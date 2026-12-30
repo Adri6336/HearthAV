@@ -1,9 +1,9 @@
 {
   "program": "refinement_audit_v1",
   "status": "RUNNING",
-  "current_phase": "Step 2 \u2014 Implementing H5 (R7: XOR precision & bounded latency tail optimization)",
+  "current_phase": "Step 2 \u2014 Implementing H6 (R9: HearthProbe Deep v1 base-rate, MicroVM, .gem/.mo magic)",
   "vm_runs": 0,
-  "updated_at": "2026-12-30 00:46:21 UTC",
+  "updated_at": "2026-12-30 00:47:47 UTC",
   "kpis": [
     {
       "key": "py_benign_fpr_pct",
@@ -101,9 +101,10 @@
   ],
   "git": {
     "current_branch": "research/refinement-audit-v1",
-    "head_sha": "e7e55e81",
-    "commits_ahead_of_main": 4,
+    "head_sha": "3c4e9693",
+    "commits_ahead_of_main": 5,
     "recent_commits": [
+      "3c4e9693 fix(scanning,hearth-probe): declarative syntax gating, Stage 2 signal-name and Ruby/Perl parity (H4)",
       "e7e55e81 fix(scanning,hearth-probe): validated .mo gate, compressed vpath, troff/texinfo/changelog parity (H3)",
       "8f613b2a fix(scanning,hearth-probe): ELF SHT_NOBITS, host W^X, COM32R, UEFI/ET_REL carve, init_array parity (H2)",
       "7efca6c7 fix(hearth-probe): parse GNU ar // long names and skip clean archive carving (H1)",

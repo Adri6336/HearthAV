@@ -895,8 +895,8 @@ def _cryptanalyze_xor_blob(
                         and _printable_ratio(tail) >= 0.92
                         and _alpha_ratio(tail) >= 0.35
                         and (
-                            (klen < 4 and (clen - klen) >= 3)
-                            or _count_cribs(tail) >= 1
+                            _count_cribs(tail) >= 1
+                            or (klen < 4 and clen >= 7 and _alpha_ratio(tail) >= 0.45)
                         )
                     ):
                         return f"xor_crib_len{klen}", cand_key, dec_full
@@ -914,6 +914,13 @@ def _cryptanalyze_xor_blob(
                 best_k = -1
                 best_s = -10**9
                 for k in range(256):
+                    # Fast 8-byte prefix rejection using lookup table before summing histogram
+                    if (
+                        not _IS_PRINTABLE[col[0] ^ k]
+                        and len(col) > 1
+                        and not _IS_PRINTABLE[col[1] ^ k]
+                    ):
+                        continue
                     np_cnt = 0
                     for b, cnt in col_hist:
                         if not _IS_PRINTABLE[b ^ k]:

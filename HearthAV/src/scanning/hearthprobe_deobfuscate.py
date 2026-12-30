@@ -1105,14 +1105,22 @@ def deobfuscate_views(path: Path, data: bytes) -> dict:
     if len(data) > LARGE_FILE_THRESHOLD:
         state.stats["windowed"] = True
         if len(data) <= MAX_VERBATIM_RAW_BYTES:
-            state.add_view("raw", data)
-        win_views, anchor_hits, win_truncated = _build_gapless_windows(data)
-        state.stats["anchors_hit"] = anchor_hits
-        if win_truncated:
-            state.add_limit("stage1:truncated")
-        for tag, chunk in win_views:
-            if state.add_view(tag, chunk):
-                seed_slices.append((tag, chunk))
+            if state.add_view("raw", data):
+                seed_slices.append(("raw", data))
+            win_views, anchor_hits, win_truncated = _build_gapless_windows(data)
+            state.stats["anchors_hit"] = anchor_hits
+            if win_truncated:
+                state.add_limit("stage1:truncated")
+            for tag, chunk in win_views:
+                state.add_view(tag, chunk)
+        else:
+            win_views, anchor_hits, win_truncated = _build_gapless_windows(data)
+            state.stats["anchors_hit"] = anchor_hits
+            if win_truncated:
+                state.add_limit("stage1:truncated")
+            for tag, chunk in win_views:
+                if state.add_view(tag, chunk):
+                    seed_slices.append((tag, chunk))
     else:
         if state.add_view("raw", data):
             seed_slices.append(("raw", data))
@@ -1140,7 +1148,7 @@ def deobfuscate_views(path: Path, data: bytes) -> dict:
             state.add_signal(c, sev, det)
         if norm_bytes:
             norm_bounded = norm_bytes[:MAX_NORM_INPUT_BYTES]
-            if state.add_view(f"norm:{tag}", norm_bounded, count_budget=False):
+            if norm_bounded != chunk and state.add_view(f"norm:{tag}", norm_bounded, count_budget=False):
                 worklist.append((0, f"norm:{tag}", norm_bounded))
         if _suffix not in _NON_SHELL_BIN_EXTS:
             shell_word_src = (norm_bytes or chunk)[:MAX_NORM_INPUT_BYTES].decode("utf-8", errors="ignore")
