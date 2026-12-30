@@ -1,5 +1,7 @@
 # HearthProof v1 · C0 and H1
 
+[Decision and limits](FINAL_REPORT.md) · [Validation results](VALIDATION.md) · [Joint research paper](../papers/2026-12-30_HEARTHPROOF_H1_AND_UNIFIED_C0.md)
+
 HearthProof checks whether a submitted proof establishes the precise mathematical claim a reviewer approved. The current gate covers **two logical implications about observations**. It runs on a build host. A successful run gives no detector, alert or audit metric additional authority.
 
 | Question | Evidence |

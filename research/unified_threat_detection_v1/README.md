@@ -1,5 +1,7 @@
 # Unified Threat Detection v1 · C0 baseline
 
+[C0 decision and proposed IPC repair](FINAL_REPORT.md) · [Joint research paper](../papers/2026-12-30_HEARTHPROOF_H1_AND_UNIFIED_C0.md)
+
 **The baseline justified 0 of 12 protected-change decisions.** The [public laboratory view](fixtures/discovery/transfer-v1.jsonl) justified eight. Every matched replay ended at the same R3 level for the target, including the grant and denial twins. R3 here is an observed recommendation. No action ran.
 
 This is a V0 observation on `68b4324a9787d6a86e5c2236fe0a1b555c6af09a`, using the [C0 registration](DEFENSE_METRICS_SPEC.md) and [unchanged study protocol](../proposals/unified_threat_detection_v1/STUDY_PROTOCOL.md#end-to-end-transfer-check). The results establish a reproducible comparison and identify missing evidence. H8–H14 remain proposed. Independent review, proofs and a separately controlled challenge are outside this public measurement. No field rate, endpoint effect or production policy change follows.
