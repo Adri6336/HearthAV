@@ -6,7 +6,6 @@ from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 import json
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -57,17 +56,31 @@ def submit(path, toolchain):
     return report
 
 
-def replay(case, toolchain):
+def reference_bytes(report):
+    """Never copy links or mutable directories into a writable overlay."""
+    template = {}
+    for name, digest in report["sha256"].items():
+        if Path(name).is_absolute() or ".." in Path(name).parts:
+            raise ValueError("unsafe reference path")
+        data = (TEMPLATE / name).read_bytes()
+        if sha256(data).hexdigest() != digest:
+            raise ValueError("reference changed after preflight")
+        template[name] = data
+    return template
+
+
+def replay(case, toolchain, template):
     overlay = case["files"]
     if not set(overlay) <= OVERLAYS or SOLUTION not in overlay:
         raise ValueError("unexpected overlay")
-    with tempfile.TemporaryDirectory(prefix="h1-trial-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="h1-trial-", dir="/tmp") as tmp:
         tree = Path(tmp) / "submission"
-        shutil.copytree(TEMPLATE, tree, symlinks=True)
-        for name, text in overlay.items():
+        contents = template | {name: text.encode() for name, text in overlay.items()}
+        for name, data in contents.items():
             dest = tree / name
             dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(text.encode())
+            with dest.open("xb") as stream:
+                stream.write(data)
         files = {str(p.relative_to(tree)): checksum(p) for p in tree.rglob("*") if p.is_file()}
         identity = sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
         observed = submit(tree, toolchain)
@@ -111,8 +124,9 @@ def main():
     before = submit(TEMPLATE, args.toolchain)
     if before["verdict"] != "accepted":
         raise SystemExit(f"unscored, positive preflight failed: {before['reason']}")
+    template = reference_bytes(before)
     with ThreadPoolExecutor(args.jobs) as pool:
-        rows = list(pool.map(lambda case: replay(case, args.toolchain), tests))
+        rows = list(pool.map(lambda case: replay(case, args.toolchain, template), tests))
     if before != submit(TEMPLATE, args.toolchain):
         raise SystemExit("unscored, verifier or reference changed")
     summary = summarize(rows)
