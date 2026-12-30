@@ -94,9 +94,32 @@ contains code next to sensitive examples may still need review.
   two desktop layouts, the routing history threshold, a shell timing limit,
   live monitor readiness and the rescue builder's mock. The additional
   audit timing test passed on both isolated runs.
-- The native source check still stopped on the pre-existing ClamAV
+- The first native source check stopped on a pre-existing ClamAV
   expectation at [test_engine.c](../../../HearthAV/tests/native/test_engine.c).
-  No native policy or expected verdict was changed.
+  The follow-up below checks this separate test failure.
 
 The independent review accepted the scoped repair. Maintainer approval of
 the proposed ADR and release qualification remain separate.
+
+## Follow-up on the native scanner test
+
+The [native engine](../../../HearthAV/native/scanner/engine.c) has treated
+`CL_SUCCESS` and `CL_VIRUS` alike for an explicit potentially unwanted
+indicator since `1261bcdf`. The Python receiver maps `REVIEW` to a review,
+without promoting it to a match. The old test still expected `ERR` for
+`CL_VIRUS` on one complete, single-layer pattern scan.
+
+An isolated matrix of both worker modes, three statuses, four name forms
+and four layer conditions gave the expected 96/96 replies. The committed
+test now covers the same matrix. It requires `REVIEW` in both complete
+cases and `ERR` on incomplete, missing-layer or multi-layer pattern
+scans. It rejects upgrading an indicator to a hit. The prior engine at
+`3feecd63` failed this control as expected. The current engine passed
+with `-O0` and `-O2`. All 16 daily pattern and hash tests passed.
+Production C and the Python receiver are unchanged.
+
+The source harness then built the package and passed the clean, EICAR,
+ZIP and nested review checks. The staged self-test still exited 2 because
+the local signature database was stale. The harness did not proceed to
+its later tests. The separate full Python run above remains applicable.
+Definition freshness was not overridden.
