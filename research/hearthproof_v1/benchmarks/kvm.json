@@ -1,0 +1,106 @@
+{
+  "boots": 2,
+  "common_guest_result": {
+    "address_space_limit": 4294967296,
+    "binary_sha256": "baaec030a70c78562ced2c75866ab0d2410e81ce680b835179ed16570ad5ef97",
+    "interfaces": [
+      "lo"
+    ],
+    "kernel": "6.8.0-163-generic",
+    "landlock_abi": 4,
+    "outputs": {
+      "PA-V01": {
+        "sha256": "4e05ab53d2c8a94a189d128835ab18465e5f8c482bede0897bac5740f50c89a8",
+        "stdout": "checked 458 declarations"
+      },
+      "PA-V02": {
+        "sha256": "eb3cbcb0d04640558be5dfb2be835c2aa9a4bb37900e904c9c759177eb65e09a",
+        "stdout": "checked 456 declarations"
+      },
+      "PA-V03": {
+        "sha256": "25166c0f80777fe38f356ba82f49bf93bacf225e4562007dcc7d3ccd1da4f88a",
+        "stdout": "checked 456 declarations"
+      },
+      "PA-V04": {
+        "sha256": "75849d55cffa1ed04d532c4145886923be27e52b93a4debba50f6b4764fcf67a",
+        "stdout": "checked 458 declarations"
+      },
+      "PA-V05": {
+        "sha256": "9c1e8fe6eca639c5e53d680a805965155d634632c81581b4df1a839e2b4fede3",
+        "stdout": "checked 458 declarations"
+      },
+      "PA-V06": {
+        "sha256": "4d8a9eff3e9d1933e75ab399a5cc2297d4e282c8f270bc896a14177a63ccc843",
+        "stdout": "checked 458 declarations"
+      },
+      "PA-V07": {
+        "sha256": "837950f0c0670e1801f6c76000c83752ff5d1c7805c57eed37d26697f0f21919",
+        "stdout": "checked 456 declarations"
+      },
+      "PA-V08": {
+        "sha256": "45193d2bce20c07013dd5ce61cb3c4c4f63d0c2c39ad636066006bb03e9f91f2",
+        "stdout": "checked 458 declarations"
+      },
+      "PA-V09": {
+        "sha256": "1497e11c444bd5590d1c24e835f5946ba8cf20ffcacbc64dee5878101981ca3b",
+        "stdout": "checked 458 declarations"
+      },
+      "PA-V10": {
+        "sha256": "ae2f1f396e7adb9e1c11034f76df2a5b72a1dc33007c743aad5136b773bdfeda",
+        "stdout": "checked 456 declarations"
+      },
+      "empty": {
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout": "checked 0 declarations"
+      },
+      "prefix": {
+        "sha256": "9461a624e15c677f3e9f9336910548de6231e2b346b12a08b2a0209a4341b710",
+        "stdout": "checked 8 declarations"
+      },
+      "reference": {
+        "sha256": "d280de9a896fe1cacde87f42228c8cdc1965f7f64eda684134c7f83a53b69d33",
+        "stdout": "checked 456 declarations"
+      }
+    },
+    "uid": 1000
+  },
+  "complete_streams": [
+    "PA-V01",
+    "PA-V02",
+    "PA-V03",
+    "PA-V04",
+    "PA-V05",
+    "PA-V06",
+    "PA-V07",
+    "PA-V08",
+    "PA-V09",
+    "PA-V10",
+    "reference"
+  ],
+  "image": "sha256:1d6c71de523086974926946e13191b3357f28d698e29dfa48790f44f74adc0e0",
+  "inconclusive_controls": [
+    "empty",
+    "prefix"
+  ],
+  "inputs": {
+    "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py": "40bf07adcb74787221ca16035b95f45a72e848917b74075716ea062ba65d006a",
+    "HearthAV/tools/hearthproof.py": "63f506ed52d0576452f9a5e55726a380b77e0280e6b725d65604adbd7af1ee94",
+    "research/hearthproof_v1/benchmarks/pa.json": "8307107359ff4dbf5b330d27827a1977a3ec0085bbc2cb177f58431a171e692b",
+    "research/hearthproof_v1/benchmarks/replay_kvm.py": "8c13f45e68340928212367b886b2081257a2ca492a08487264bf98fa4d7f3a81",
+    "research/hearthproof_v1/benchmarks/replay_worker.py": "b208e17f35ba6f0413d5fe43451056e151f3d9fc16b041d178aff0ffb995ea7b"
+  },
+  "memory_mib": 4096,
+  "peak_child_rss_kib": [
+    51712,
+    51712
+  ],
+  "schema": "hearthproof.h1.replay.v1",
+  "stale_host_trial": {
+    "artifact": ".lake/build/lib/lean/solutions/H1/Main.olean",
+    "bytes": 14584,
+    "reason": "unexpected path or prebuilt artifact",
+    "sha256": "54f4b3a0e1c2b3fc554c2ac78a34cc9503460919929078f6e6fc35035ff08ea9",
+    "verdict": "rejected"
+  },
+  "vcpus": 2
+}
