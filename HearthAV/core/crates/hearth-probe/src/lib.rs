@@ -144,12 +144,21 @@ impl ProbeEngine {
             collected_signals.push(Signal::new(code, sev, mitre, detail, "stage0"));
         }
 
-        // Primary buffer dispatch
+        // Primary buffer dispatch (skip running text pipeline on raw outer binary containers!)
+        let is_pure_outer_archive = !s0.extracted_views.is_empty()
+            && (data.starts_with(b"PK\x03\x04")
+                || data.starts_with(b"\x1f\x8b\x08")
+                || data.starts_with(b"BZh")
+                || data.starts_with(b"\xfd7zXZ\x00")
+                || data.starts_with(b"\x28\xb5\x2f\xfd")
+                || data.starts_with(b"!<arch>\n")
+                || data.starts_with(b"070701")
+                || data.starts_with(b"070702"));
         let mut stage3_runs = 0usize;
         if stage3::is_binary_or_bytecode(path, data) {
             stage3_runs += 1;
             run_binary_pipeline(path, data, &mut collected_signals, &mut coverage_gaps, "");
-        } else {
+        } else if !is_pure_outer_archive {
             run_text_pipeline(
                 path,
                 data,

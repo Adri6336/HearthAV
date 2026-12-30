@@ -359,7 +359,15 @@ def _document_context(
             re.match(r"^[A-Za-z0-9][A-Za-z0-9+._-]{0,63}\s+\([0-9][^)\n]{0,63}\)\s+[A-Za-z0-9._+-]{1,40};\s*urgency=", first_non_empty)
             and "\n -- " in text
         )
-        if is_troff_preamble or is_vim_help or is_texinfo or is_deb_changelog:
+        name_low = path.name.lower() if path is not None else ""
+        is_named_proj_doc = (
+            name_low.startswith(("changelog", "changes", "news", "readme", "faq", "spec.txt"))
+            and path is not None
+            and path.suffix.lower() in ("", ".txt", ".md", ".rst", ".debian", ".html", ".gz", ".xz")
+            and not _MANUAL_SCRIPT_DECL_RE.search(text)
+            and not any(t in text.lower() for t in ("memfd_create(", "fexecve(", "execveat(", "ptrace(", "chmod +x"))
+        )
+        if is_troff_preamble or is_vim_help or is_texinfo or is_deb_changelog or is_named_proj_doc:
             meta["is_std_manual_doc"] = True
             if not _MANUAL_SCRIPT_DECL_RE.search(text):
                 meta["manual_doc_clean_syntax"] = True

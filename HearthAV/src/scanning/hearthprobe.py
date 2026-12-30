@@ -285,12 +285,31 @@ import re as _re
 _ARCHIVE_LONG_BLOB_RE = _re.compile(rb"[A-Za-z0-9+/=_-]{40}")
 
 
+_ZW_OR_BIDI_UTF8_BYTES: tuple[bytes, ...] = (
+    b"\xe2\x80\x8b", b"\xe2\x80\x8c", b"\xe2\x80\x8d", b"\xef\xbb\xbf", b"\xc2\xad",
+    b"\xe2\x80\xaa", b"\xe2\x80\xab", b"\xe2\x80\xac", b"\xe2\x80\xad", b"\xe2\x80\xae",
+    b"\xe2\x81\xa6", b"\xe2\x81\xa7", b"\xe2\x81\xa8", b"\xe2\x81\xa9",
+)
+_ARCHIVE_LOW_RISK_ASSET_EXTS = frozenset({
+    ".ftl", ".dtd", ".properties", ".svg", ".css", ".png", ".jpg", ".jpeg", ".gif",
+    ".webp", ".ico", ".woff", ".woff2", ".ttf", ".otf", ".mo", ".po", ".json", ".xml",
+})
+
+
 def _archive_member_has_no_anchors(vpath: Path, vbytes: bytes) -> bool:
-    """Fast O(n) pre-screen for tiny extracted archive text members with zero threat anchors."""
-    if len(vbytes) > 8192 or vpath.suffix.lower() in _ARCHIVE_MEMBER_ALWAYS_SCAN_EXTS:
+    """Fast O(n) pre-screen for extracted archive text members with zero threat anchors."""
+    ext = vpath.suffix.lower()
+    max_len = 65536 if ext in _ARCHIVE_LOW_RISK_ASSET_EXTS else 8192
+    if len(vbytes) > max_len or ext in _ARCHIVE_MEMBER_ALWAYS_SCAN_EXTS:
+        return False
+    # Reject zero-width/BiDi smuggling bytes while allowing legitimate UTF-8 locale prose!
+    if any(zw in vbytes for zw in _ZW_OR_BIDI_UTF8_BYTES):
         return False
     if not vbytes.isascii():
-        return False
+        try:
+            vbytes.decode("utf-8")
+        except UnicodeDecodeError:
+            return False
     low = vbytes.lower()
     if any(tok in low for tok in _ARCHIVE_MEMBER_FAST_SKIP_ANCHORS):
         return False

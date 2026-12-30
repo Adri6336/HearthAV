@@ -1,0 +1,694 @@
+{
+  "rows_reprobed": 4666,
+  "strict_bfp_reprobed": 1709,
+  "old_py_bfp": 1454,
+  "new_py_bfp": 533,
+  "py_fp_reduction_pct": 63.34,
+  "old_rs_bfp": 1406,
+  "new_rs_bfp": 638,
+  "rs_fp_reduction_pct": 54.62,
+  "clean_sample_n": 1599,
+  "clean_sample_new_py_fp": 0,
+  "clean_sample_new_rs_fp": 0,
+  "est_py_fpr_pct": 0.1143,
+  "est_rs_fpr_pct": 0.1375,
+  "est_py_ppv_1e4": 7.3,
+  "est_rs_ppv_1e4": 6.14,
+  "rt_off_reprobed": 179,
+  "old_rt_py_tp": 133,
+  "new_rt_py_tp": 133,
+  "rt_py_retention_pct": 100.0,
+  "old_rt_rs_tp": 165,
+  "new_rt_rs_tp": 165,
+  "rt_rs_retention_pct": 100.0,
+  "slice_kappa_old": 0.5646,
+  "slice_kappa_new": 0.664,
+  "slice_parity_matrix_new": {
+    "both": 671,
+    "py_only": 173,
+    "rs_only": 324,
+    "neither": 3498
+  },
+  "slow250_n": 1057,
+  "old_py_slow_gt250": 1050,
+  "new_py_slow_gt250": 868,
+  "old_py_slow_p50_p95_p99_max": [
+    413.665,
+    1547.761,
+    2372.421,
+    3138.199
+  ],
+  "new_py_slow_p50_p95_p99_max": [
+    567.715,
+    2343.405,
+    3841.102,
+    4897.161
+  ],
+  "old_rs_slow_gt250": 112,
+  "new_rs_slow_gt250": 169,
+  "new_rs_slow_p50_p95_p99_max": [
+    51.248,
+    415.394,
+    1105.946,
+    1632.239
+  ],
+  "deep_benign_n": 486,
+  "deep_benign_unowned_mean_risk": 6.17,
+  "deep_benign_unowned_mvm": 63,
+  "deep_off_n": 43,
+  "deep_off_unowned_mean_risk": 36.32,
+  "top_py_residual_sigs": [
+    [
+      "ACG_STAGED_REMOTE_EXEC",
+      121
+    ],
+    [
+      "elf.rwx_segment_wx_violation",
+      102
+    ],
+    [
+      "ACG_PERSIST_CLASSIC",
+      70
+    ],
+    [
+      "ACG_OBFUSCATED_EXEC",
+      53
+    ],
+    [
+      "carve.embedded_elf",
+      49
+    ],
+    [
+      "ACG_COVERT_DNS_EXFIL",
+      34
+    ],
+    [
+      "elf.rwx_packed_morphology",
+      23
+    ],
+    [
+      "ACG_PERSIST_SCHEDULED_LINK",
+      17
+    ],
+    [
+      "ACG_NETWORK_SHELL",
+      15
+    ],
+    [
+      "obf.shell_var_concat",
+      15
+    ],
+    [
+      "ACG_PERSIST_UDEV_RULE",
+      14
+    ],
+    [
+      "ACG_CRED_REMOTE_EXEC",
+      14
+    ]
+  ],
+  "top_rs_residual_sigs": [
+    [
+      "ACG_STAGED_REMOTE_EXEC",
+      132
+    ],
+    [
+      "elf.rwx_segment_wx_violation",
+      98
+    ],
+    [
+      "ACG_PERSIST_CLASSIC",
+      92
+    ],
+    [
+      "ACG_OBFUSCATED_EXEC",
+      57
+    ],
+    [
+      "ACG_COVERT_DNS_EXFIL",
+      46
+    ],
+    [
+      "carve.embedded_elf",
+      25
+    ],
+    [
+      "elf.rwx_packed_morphology",
+      23
+    ],
+    [
+      "ACG_NETWORK_SHELL",
+      19
+    ],
+    [
+      "ACG_PERSIST_LOADER_HIJACK",
+      16
+    ],
+    [
+      "ACG_PERSIST_TRANSIENT_LOTL",
+      16
+    ],
+    [
+      "ACG_FILELESS_MEMFD_EXEC",
+      14
+    ],
+    [
+      "ACG_PERSIST_UDEV_RULE",
+      14
+    ]
+  ],
+  "py_residual_sample": [
+    {
+      "rel_path": "/usr/share/doc/bash/CHANGES.gz",
+      "pkg": "bash",
+      "sigs": [
+        "ACG_NETWORK_SHELL",
+        "obf.shell_var_concat"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/doc/bash/NEWS.gz",
+      "pkg": "bash",
+      "sigs": [
+        "ACG_NETWORK_SHELL",
+        "obf.shell_var_concat"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/doc/bash-completion/changelog.gz",
+      "pkg": "bash-completion",
+      "sigs": [
+        "ACG_STAGED_REMOTE_EXEC"
+      ]
+    },
+    {
+      "rel_path": "/usr/bin/ckbcomp",
+      "pkg": "console-setup",
+      "sigs": [
+        "ACG_OBFUSCATED_EXEC"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/bug/cron/script",
+      "pkg": "cron",
+      "sigs": [
+        "ACG_PERSIST_CLASSIC"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/doc/cron/README",
+      "pkg": "cron",
+      "sigs": [
+        "ACG_PERSIST_CLASSIC"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/doc/cron/README.Debian",
+      "pkg": "cron",
+      "sigs": [
+        "ACG_PERSIST_CLASSIC"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/tmpfiles.d/cron-daemon-common.conf",
+      "pkg": "cron-daemon-common",
+      "sigs": [
+        "ACG_PERSIST_CLASSIC"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/doc/cron-daemon-common/changelog.gz",
+      "pkg": "cron-daemon-common",
+      "sigs": [
+        "ACG_PERSIST_CLASSIC"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/doc/dahdi-firmware-nonfree/README.gz",
+      "pkg": "dahdi-firmware-nonfree",
+      "sigs": [
+        "ACG_STAGED_REMOTE_EXEC"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/doc/dahdi-firmware-nonfree/README.gz",
+      "pkg": "dahdi-firmware-nonfree",
+      "sigs": [
+        "ACG_STAGED_REMOTE_EXEC"
+      ]
+    },
+    {
+      "rel_path": "/usr/sbin/debootstrap",
+      "pkg": "debootstrap-udeb",
+      "sigs": [
+        "ACG_STAGED_REMOTE_EXEC"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/debootstrap/functions",
+      "pkg": "debootstrap-udeb",
+      "sigs": [
+        "ACG_STAGED_REMOTE_EXEC",
+        "obf.shell_var_concat"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/doc/e2fsprogs/NEWS.gz",
+      "pkg": "e2fsprogs",
+      "sigs": [
+        "ACG_PERSIST_LOADER_HIJACK"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/doc/exim4-base/README.Debian.html",
+      "pkg": "exim4-base",
+      "sigs": [
+        "ACG_PERSIST_CLASSIC"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/doc/exim4-base/spec.txt.gz",
+      "pkg": "exim4-base",
+      "sigs": [
+        "ACG_OBFUSCATED_EXEC",
+        "obf.escaped_payload"
+      ]
+    },
+    {
+      "rel_path": "/usr/share/doc/findutils/changelog.gz",
+      "pkg": "findutils",
+      "sigs": [
+        "ACG_STAGED_REMOTE_EXEC"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/finish-install.d/07speakup",
+      "pkg": "finish-install",
+      "sigs": [
+        "ACG_PERSIST_CLASSIC"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/firmware/ath11k/QCA2066/hw2.1/board-2.bin",
+      "pkg": "firmware-atheros",
+      "sigs": [
+        "carve.embedded_elf"
+      ]
+    },
+    {
+      "rel_path": "/usr/lib/firmware/ath11k/QCA6390/hw2.0/board-2.bin",
+      "pkg": "firmware-atheros",
+      "sigs": [
+        "carve.embedded_elf"
+      ]
+    }
+  ],
+  "rs_residual_sample": [
+    {
+      "rel_path": "/usr/share/doc/bash/CHANGES.gz",
+      "pkg": "bash",
+      "sig": "ACG_NETWORK_SHELL"
+    },
+    {
+      "rel_path": "/usr/share/doc/bash/NEWS.gz",
+      "pkg": "bash",
+      "sig": "ACG_NETWORK_SHELL"
+    },
+    {
+      "rel_path": "/usr/share/doc/bash-completion/changelog.gz",
+      "pkg": "bash-completion",
+      "sig": "ACG_COVERT_DNS_EXFIL"
+    },
+    {
+      "rel_path": "/usr/bin/ckbcomp",
+      "pkg": "console-setup",
+      "sig": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/bug/cron/script",
+      "pkg": "cron",
+      "sig": "ACG_PERSIST_CLASSIC"
+    },
+    {
+      "rel_path": "/usr/share/doc/cron/README",
+      "pkg": "cron",
+      "sig": "ACG_PERSIST_CLASSIC"
+    },
+    {
+      "rel_path": "/usr/share/doc/cron/README.Debian",
+      "pkg": "cron",
+      "sig": "ACG_PERSIST_CLASSIC"
+    },
+    {
+      "rel_path": "/usr/lib/tmpfiles.d/cron-daemon-common.conf",
+      "pkg": "cron-daemon-common",
+      "sig": "ACG_PERSIST_CLASSIC"
+    },
+    {
+      "rel_path": "/usr/share/doc/cron-daemon-common/changelog.gz",
+      "pkg": "cron-daemon-common",
+      "sig": "ACG_PERSIST_CLASSIC"
+    },
+    {
+      "rel_path": "/usr/share/doc/dahdi-firmware-nonfree/README.gz",
+      "pkg": "dahdi-firmware-nonfree",
+      "sig": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/doc/dahdi-firmware-nonfree/README.gz",
+      "pkg": "dahdi-firmware-nonfree",
+      "sig": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/sbin/debootstrap",
+      "pkg": "debootstrap-udeb",
+      "sig": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/debootstrap/functions",
+      "pkg": "debootstrap-udeb",
+      "sig": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/doc/e2fsprogs/NEWS.gz",
+      "pkg": "e2fsprogs",
+      "sig": "ACG_PERSIST_LOADER_HIJACK"
+    },
+    {
+      "rel_path": "/usr/share/doc/exim4-base/README.Debian.html",
+      "pkg": "exim4-base",
+      "sig": "ACG_PERSIST_CLASSIC"
+    },
+    {
+      "rel_path": "/usr/share/doc/findutils/changelog.gz",
+      "pkg": "findutils",
+      "sig": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/lib/finish-install.d/07speakup",
+      "pkg": "finish-install",
+      "sig": "ACG_PERSIST_CLASSIC"
+    },
+    {
+      "rel_path": "/usr/lib/firmware/ath11k/QCA2066/hw2.1/board-2.bin",
+      "pkg": "firmware-atheros",
+      "sig": "carve.embedded_elf"
+    },
+    {
+      "rel_path": "/usr/lib/firmware/ath11k/QCA6390/hw2.0/board-2.bin",
+      "pkg": "firmware-atheros",
+      "sig": "carve.embedded_elf"
+    },
+    {
+      "rel_path": "/usr/lib/firmware/ath11k/QCA6698AQ/hw2.1/board-2.bin",
+      "pkg": "firmware-atheros",
+      "sig": "carve.embedded_elf"
+    }
+  ],
+  "py_parity_dis_sample": [
+    {
+      "rel_path": "/usr/share/doc/exim4-base/spec.txt.gz",
+      "pkg": "exim4-base",
+      "stratum": "benign_dev_docs",
+      "py": [
+        "ACG_OBFUSCATED_EXEC",
+        "obf.escaped_payload"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/lib/firmware/nvidia/ga102/gsp/gsp-535.113.01.bin",
+      "pkg": "firmware-nvidia-graphics",
+      "stratum": "benign_os_base",
+      "py": [
+        "carve.embedded_elf"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/lib/firmware/nvidia/tu102/gsp/gsp-535.113.01.bin",
+      "pkg": "firmware-nvidia-graphics",
+      "stratum": "benign_os_base",
+      "py": [
+        "carve.embedded_elf",
+        "elf.rwx_segment_wx_violation"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/lib/firmware/nvidia/ga102/gsp/gsp-535.113.01.bin",
+      "pkg": "firmware-nvidia-graphics",
+      "stratum": "benign_os_base",
+      "py": [
+        "carve.embedded_elf"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/lib/firmware/nvidia/tu102/gsp/gsp-535.113.01.bin",
+      "pkg": "firmware-nvidia-graphics",
+      "stratum": "benign_os_base",
+      "py": [
+        "carve.embedded_elf",
+        "elf.rwx_segment_wx_violation"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/lib/systemd/system/grub-common.service",
+      "pkg": "grub-common",
+      "stratum": "benign_os_base",
+      "py": [
+        "ACG_PERSIST_SCHEDULED_LINK"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/share/doc/libp11-kit0/changelog.gz",
+      "pkg": "libp11-kit0",
+      "stratum": "benign_dev_docs",
+      "py": [],
+      "rs": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/lib/x86_64-linux-gnu/perl/5.40.1/Data/Dumper.pm",
+      "pkg": "libperl5.40",
+      "stratum": "benign_os_base",
+      "py": [
+        "ACG_OBFUSCATED_EXEC"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/lib/x86_64-linux-gnu/perl/5.40.1/Encode/MIME/Header.pm",
+      "pkg": "libperl5.40",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "obf.xor_single_byte_recovered"
+    },
+    {
+      "rel_path": "/usr/lib/python3.13/zipimport.py",
+      "pkg": "libpython3.13-minimal",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/lib/python3.13/http/server.py",
+      "pkg": "libpython3.13-stdlib",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "ACG_STAGED_REMOTE_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/doc/libsgutils2-1.48/changelog.gz",
+      "pkg": "libsgutils2-1.48",
+      "stratum": "benign_dev_docs",
+      "py": [
+        "ACG_OBFUSCATED_EXEC",
+        "obf.reversed_string"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/lib/modules/6.12.117+deb13-amd64/kernel/net/dccp/dccp.ko.xz",
+      "pkg": "linux-image-6.12.117+deb13-amd64",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/lib/modules/6.12.117+deb13-amd64/kernel/net/dccp/dccp_ipv4.ko.xz",
+      "pkg": "linux-image-6.12.117+deb13-amd64",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/lib/modules/6.12.117+deb13-amd64/kernel/net/dccp/dccp_ipv6.ko.xz",
+      "pkg": "linux-image-6.12.117+deb13-amd64",
+      "stratum": "benign_os_base",
+      "py": [],
+      "rs": "ACG_OBFUSCATED_EXEC"
+    },
+    {
+      "rel_path": "/usr/share/man/man5/login.defs.5.gz",
+      "pkg": "login.defs",
+      "stratum": "benign_dev_docs",
+      "py": [],
+      "rs": "ACG_PERSIST_CLASSIC"
+    },
+    {
+      "rel_path": "/usr/share/doc/lvm2/changelog.gz",
+      "pkg": "lvm2",
+      "stratum": "benign_dev_docs",
+      "py": [],
+      "rs": "ACG_PERSIST_TRANSIENT_LOTL"
+    },
+    {
+      "rel_path": "/usr/lib/systemd/system/mdmonitor-oneshot.service",
+      "pkg": "mdadm",
+      "stratum": "benign_os_base",
+      "py": [
+        "ACG_PERSIST_SCHEDULED_LINK"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/lib/openssh/ssh-keysign",
+      "pkg": "openssh-client",
+      "stratum": "benign_security_admin",
+      "py": [
+        "elf.xor_rodata_iocs"
+      ],
+      "rs": ""
+    },
+    {
+      "rel_path": "/usr/bin/ssh-add",
+      "pkg": "openssh-client",
+      "stratum": "benign_security_admin",
+      "py": [
+        "elf.xor_rodata_iocs"
+      ],
+      "rs": ""
+    }
+  ],
+  "slow_residual_sample": [
+    {
+      "rel_path": "/usr/lib/thunderbird/distribution/extensions/langpack-en-US@thunderbird.mozilla.org.xpi",
+      "pkg": "thunderbird-locale-en",
+      "sz": 691620,
+      "py_ms": 4897.161,
+      "rs_ms": 498.69
+    },
+    {
+      "rel_path": "/usr/lib/firefox/browser/omni.ja",
+      "pkg": "firefox",
+      "sz": 55850751,
+      "py_ms": 4244.253,
+      "rs_ms": 77.44
+    },
+    {
+      "rel_path": "/usr/lib/firefox/distribution/extensions/langpack-de@firefox.mozilla.org.xpi",
+      "pkg": "firefox-locale-de",
+      "sz": 546593,
+      "py_ms": 4150.244,
+      "rs_ms": 171.006
+    },
+    {
+      "rel_path": "/usr/lib/firefox/omni.ja",
+      "pkg": "firefox",
+      "sz": 49783034,
+      "py_ms": 4120.944,
+      "rs_ms": 155.767
+    },
+    {
+      "rel_path": "/usr/lib/firefox/distribution/extensions/langpack-es-AR@firefox.mozilla.org.xpi",
+      "pkg": "firefox-locale-es",
+      "sz": 533760,
+      "py_ms": 4076.315,
+      "rs_ms": 156.269
+    },
+    {
+      "rel_path": "/usr/lib/firefox/omni.ja",
+      "pkg": "firefox",
+      "sz": 50016886,
+      "py_ms": 4070.121,
+      "rs_ms": 186.6
+    },
+    {
+      "rel_path": "/usr/lib/firefox/distribution/extensions/langpack-fr@firefox.mozilla.org.xpi",
+      "pkg": "firefox-locale-fr",
+      "sz": 551405,
+      "py_ms": 4057.985,
+      "rs_ms": 163.431
+    },
+    {
+      "rel_path": "/usr/share/libreoffice/share/config/images_elementary_svg.zip",
+      "pkg": "libreoffice-style-elementary",
+      "sz": 5617362,
+      "py_ms": 4055.183,
+      "rs_ms": 420.517
+    },
+    {
+      "rel_path": "/usr/lib/firefox/distribution/extensions/langpack-it@firefox.mozilla.org.xpi",
+      "pkg": "firefox-locale-it",
+      "sz": 530600,
+      "py_ms": 3926.326,
+      "rs_ms": 152.916
+    },
+    {
+      "rel_path": "/usr/lib/firefox/distribution/extensions/langpack-es-CL@firefox.mozilla.org.xpi",
+      "pkg": "firefox-locale-es",
+      "sz": 533410,
+      "py_ms": 3922.756,
+      "rs_ms": 162.348
+    },
+    {
+      "rel_path": "/usr/lib/firefox/distribution/extensions/langpack-en-GB@firefox.mozilla.org.xpi",
+      "pkg": "firefox-locale-en",
+      "sz": 491894,
+      "py_ms": 3856.308,
+      "rs_ms": 307.065
+    },
+    {
+      "rel_path": "/usr/lib/firefox/distribution/extensions/langpack-pt-PT@firefox.mozilla.org.xpi",
+      "pkg": "firefox-locale-pt",
+      "sz": 536613,
+      "py_ms": 3841.102,
+      "rs_ms": 163.208
+    },
+    {
+      "rel_path": "/usr/lib/firefox/distribution/extensions/langpack-pt-BR@firefox.mozilla.org.xpi",
+      "pkg": "firefox-locale-pt",
+      "sz": 529198,
+      "py_ms": 3840.694,
+      "rs_ms": 168.515
+    },
+    {
+      "rel_path": "/usr/lib/firefox/distribution/extensions/langpack-nl@firefox.mozilla.org.xpi",
+      "pkg": "firefox-locale-nl",
+      "sz": 523763,
+      "py_ms": 3828.053,
+      "rs_ms": 158.358
+    },
+    {
+      "rel_path": "/usr/lib/firefox/distribution/extensions/langpack-en-CA@firefox.mozilla.org.xpi",
+      "pkg": "firefox-locale-en",
+      "sz": 491534,
+      "py_ms": 3798.491,
+      "rs_ms": 311.156
+    }
+  ],
+  "rt_drop_sample": [],
+  "split": "trainval",
+  "distros": [
+    "debian-13.8-netinst",
+    "linuxmint-27-cinnamon",
+    "pop-os-26.04",
+    "ubuntu-26.04.1-desktop",
+    "kali-2026.4-everything",
+    "parrot-security-7.5"
+  ],
+  "wall_elapsed_s": 2801.17
+}

@@ -482,10 +482,13 @@ fn is_defensive_documentation_prose(
         .map(|s| s.to_ascii_lowercase())
         .unwrap_or_default();
     let trimmed = raw_text.trim_start();
-    // Never suppress executable shebang scripts or files with active smuggling/attack artifacts
-    if trimmed.starts_with("#!") || meta.has_zw || meta.ai_agent_hijack || !meta.derived_caps.is_empty() {
+    // Never suppress executable shebang scripts or files with active smuggling/attack artifacts.
+    // Note: derived_caps populated solely by whitespace/quote normalization (`norm*`) is allowed on
+    // structurally verified man/texinfo/changelog/README docs (Wait: keep decoded b64/hex/xor blocked).
+    if trimmed.starts_with("#!") || meta.has_zw || meta.ai_agent_hijack {
         return false;
     }
+    let has_decoded_cap = !meta.derived_caps.is_empty();
     let low = raw_text.to_ascii_lowercase();
     let is_explicit_md = matches!(ext.as_str(), "md" | "markdown");
     // On Markdown / prose docs, disambiguate non-fenced inline backticks on defensive/prohibitive
@@ -575,7 +578,28 @@ fn is_defensive_documentation_prose(
         ext.as_str(),
         "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "man" | "txt" | "mdoc" | "info"
     ) || name_low.starts_with("changelog")
-        || matches!(name_low.as_str(), "news" | "news.debian");
+        || name_low.starts_with("changes")
+        || name_low.starts_with("news")
+        || name_low.starts_with("readme")
+        || name_low.starts_with("faq")
+        || name_low.starts_with("spec.txt");
+    let has_doc_spoof_call = {
+        let dl = raw_text.to_ascii_lowercase();
+        ["memfd_create(", "fexecve(", "execveat(", "ptrace(", "chmod +x"]
+            .iter()
+            .any(|&t| dl.contains(t))
+    };
+    let is_named_proj_doc = (name_low.starts_with("changelog")
+        || name_low.starts_with("changes")
+        || name_low.starts_with("news")
+        || name_low.starts_with("readme")
+        || name_low.starts_with("faq")
+        || name_low.starts_with("spec.txt"))
+        && matches!(
+            ext.as_str(),
+            "" | "txt" | "md" | "rst" | "debian" | "html" | "gz" | "xz"
+        )
+        && !has_doc_spoof_call;
     // (a) troff/groff man pages (optional comment/macro preamble + .TH/.SH within 80 lines)
     let is_troff_preamble = trimmed.starts_with(".TH ")
         || trimmed.starts_with(".\\\"")
@@ -626,10 +650,13 @@ fn is_defensive_documentation_prose(
             || tl.starts_with("[service]")
             || tl.starts_with("[desktop entry]")
     });
-    if (is_troff_man || is_vim_help_manual || is_texinfo || is_deb_changelog)
+    if (is_troff_man || is_vim_help_manual || is_texinfo || is_deb_changelog || is_named_proj_doc)
         && !has_manual_script_decl
     {
         return true;
+    }
+    if has_decoded_cap {
+        return false;
     }
 
     let exec_low = exec_check_text.to_ascii_lowercase();

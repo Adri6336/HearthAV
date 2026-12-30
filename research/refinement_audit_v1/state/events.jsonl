@@ -34,3 +34,6 @@
 {"ts": "2026-12-30 00:50:03 UTC", "kind": "KPI", "actor": "coordinator", "message": "immune_calm_skip_p02_08_pct=28.53"}
 {"ts": "2026-12-30 00:50:03 UTC", "kind": "BENCH", "actor": "H7_IMMUNE_MESH", "message": "local+trainval: R10+R11: obs_ts elapsed decay, trusted rename calm-gate, HearthMesh Py+Rs role sync"}
 {"ts": "2026-12-30 00:50:03 UTC", "kind": "PHASE", "actor": "coordinator", "message": "Step 3 \u2014 Building offline KVM image & real-ISO train+val reprobe harness"}
+{"ts": "2026-12-30 01:42:45 UTC", "kind": "HYP", "actor": "H8", "message": "[TESTING] Real SYSLINUX COM32R (__ctors_start/__dtors_start), Qualcomm MBN (PT_NULL 0x07000000/0x02200000) & non-Linux carved ELF "}
+{"ts": "2026-12-30 01:42:46 UTC", "kind": "HYP", "actor": "H9", "message": "[TESTING] UTF-8 non-ZW archive member fast-skip (.xpi/omni.ja) & Rust pure-container text skip "}
+{"ts": "2026-12-30 01:42:46 UTC", "kind": "HYP", "actor": "H10", "message": "[TESTING] Broadened project docs (CHANGES/NEWS/README/changelog) & Rust doc-prose sync "}

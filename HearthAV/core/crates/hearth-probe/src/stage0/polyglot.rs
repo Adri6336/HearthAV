@@ -1010,22 +1010,22 @@ fn is_pe_uefi_host(data: &[u8]) -> bool {
     matches!(subsystem, 10 | 11 | 12)
 }
 
-fn is_elf_et_rel_at(data: &[u8], idx: usize) -> bool {
+fn is_elf_et_rel_or_non_host_at(data: &[u8], idx: usize) -> bool {
     let Some(&ei_data) = data.get(idx + 5) else {
         return false;
     };
-    let Some(et_arr) = data
-        .get(idx + 16..idx + 18)
-        .and_then(|s| <[u8; 2]>::try_from(s).ok())
-    else {
+    let (Some(et_arr), Some(em_arr)) = (
+        data.get(idx + 16..idx + 18).and_then(|s| <[u8; 2]>::try_from(s).ok()),
+        data.get(idx + 18..idx + 20).and_then(|s| <[u8; 2]>::try_from(s).ok()),
+    ) else {
         return false;
     };
-    let e_type = match ei_data {
-        1 => u16::from_le_bytes(et_arr),
-        2 => u16::from_be_bytes(et_arr),
+    let (e_type, e_machine) = match ei_data {
+        1 => (u16::from_le_bytes(et_arr), u16::from_le_bytes(em_arr)),
+        2 => (u16::from_be_bytes(et_arr), u16::from_be_bytes(em_arr)),
         _ => return false,
     };
-    e_type == 1
+    e_type == 1 || !matches!(e_machine, 3 | 8 | 20 | 21 | 22 | 40 | 62 | 183 | 243 | 258)
 }
 
 pub(super) fn carve_non_zero_magics(
@@ -1059,8 +1059,8 @@ pub(super) fn carve_non_zero_magics(
         }
         match mat.pattern().as_usize() {
             0 if idx >= 4 && is_valid_elf_at(data, idx) => {
-                // Embedded ELF (skip ET_REL firmware objects and UEFI PE/COFF hosts)
-                if is_elf_et_rel_at(data, idx) || is_uefi_host {
+                // Embedded ELF (skip ET_REL, non-Linux DSP/MCU e_machine, and UEFI PE/COFF hosts)
+                if is_elf_et_rel_or_non_host_at(data, idx) || is_uefi_host {
                     already_carved.insert(idx);
                     skip_until = idx + 52;
                     continue;

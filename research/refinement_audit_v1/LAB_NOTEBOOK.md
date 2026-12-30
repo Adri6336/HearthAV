@@ -42,6 +42,12 @@
 - **[ACCEPTED] H7** (C7): HearthImmune ML v2 elapsed obs_ts decay, trusted rename calm-gate & HearthMesh role parity (Py↔Rs)
   - H0: Optional obs_ts elapsed-time ODE decay and trusted-origin rename_unlink_rate gate fail to bound P11/P12 max_state_norm<=0.45, fail to raise P02/P03/P08 calm-skip safely, or miss synthetic ransomware/dropper wakes.
   - Evidence: 75/75 immune + 34/34 mesh + 17/17 hearth-fusion OK; 233,844 ambient train+val: m1=0, m2=0, P11/12 max_state_norm 0.9948->0.7885 via obs_ts (TAU_S[12] preserved); P02/03/08 calm_skip=28.53% (P03 download=1.0 artifact kept trusted_quiet=False safely); all 7 roles synced Py+Rs, spoofs rejected.
+- **[TESTING] H8** (C8): Real SYSLINUX COM32R (__ctors_start/__dtors_start), Qualcomm MBN (PT_NULL 0x07000000/0x02200000) & non-Linux carved ELF
+  - H0: Structural COM32R ctors, Qcom MBN ABI, and non-Linux carved e_machine gating fail to eliminate residual .c32/.mbn/firmware FPs or break spoofing checks.
+- **[TESTING] H9** (C8): UTF-8 non-ZW archive member fast-skip (.xpi/omni.ja) & Rust pure-container text skip
+  - H0: Replacing blanket isascii() with explicit ZW/BiDi UTF-8 check fails to drop 4.8s .xpi/.ja tail or breaks UTF-8 smuggling detection.
+- **[TESTING] H10** (C8): Broadened project docs (CHANGES/NEWS/README/changelog) & Rust doc-prose sync
+  - H0: Allowing named project docs without script declarations/spoof calls fails to reduce residual doc FPs or permits fake README evasion.
 
 ## Benchmark Cycles
 

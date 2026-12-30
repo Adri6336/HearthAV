@@ -774,15 +774,20 @@ def _is_pe_uefi_host(data: bytes) -> bool:
     return subsystem in (10, 11, 12)
 
 
-def _is_elf_et_rel_at(data: bytes, idx: int) -> bool:
-    """True when an ELF header at `idx` has e_type == ET_REL (1)."""
-    if idx + 18 > len(data):
+_LINUX_HOST_EM = frozenset({3, 8, 20, 21, 22, 40, 62, 183, 243, 258})
+
+
+def _is_elf_et_rel_or_non_host_at(data: bytes, idx: int) -> bool:
+    """True when an ELF header at `idx` is ET_REL (1) or a non-Linux DSP/MCU e_machine."""
+    if idx + 20 > len(data):
         return False
     ei_data = data[idx + 5]
     if ei_data not in (1, 2):
         return False
     endian = "little" if ei_data == 1 else "big"
-    return int.from_bytes(data[idx + 16 : idx + 18], endian) == 1
+    e_type = int.from_bytes(data[idx + 16 : idx + 18], endian)
+    e_machine = int.from_bytes(data[idx + 18 : idx + 20], endian)
+    return e_type == 1 or e_machine not in _LINUX_HOST_EM
 
 
 def _carve_non_zero_magics(
@@ -825,7 +830,7 @@ def _carve_non_zero_magics(
         if idx in already_carved:
             continue
         if _is_valid_elf_at(data, idx):
-            if _is_elf_et_rel_at(data, idx) or is_uefi_host:
+            if _is_elf_et_rel_or_non_host_at(data, idx) or is_uefi_host:
                 already_carved.add(idx)
                 continue
             already_carved.add(idx)

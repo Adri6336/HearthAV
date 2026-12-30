@@ -102,13 +102,35 @@ _COM32R_RODATA_CRIBS: tuple[bytes, ...] = (
 
 def _is_verified_com32r_exempt(ctx: _ElfContext, *, packed: bool = False) -> bool:
     """True only for benign SYSLINUX COM32R modules (anti-spoofing verified)."""
-    if ctx.e_machine != EM_386 or ctx.wide or packed:
+    if ctx.e_machine != EM_386 or ctx.wide or packed or ctx.e_type != 3:
         return False
-    has_c32 = any(
+    has_c32_needed = any(
         n.lower().endswith(".c32") and "/" not in n and ".." not in n
         for n in ctx.dt_needed
     )
-    if not has_c32:
+    # Real SYSLINUX COM32R modules (e.g. cat.c32, chain.c32, menu.c32) frequently have NO DT_NEEDED;
+    # their structural ABI is ELF32 EM_386 ET_DYN with PT_LOAD(PF_RWX @ vaddr=0), PT_DYNAMIC(PF_W),
+    # and __ctors_start/__ctors_end/__dtors_start/__dtors_end (or __module_signature) in .dynstr.
+    has_rwx_v0 = any(
+        seg["vaddr"] == 0 and (seg["flags"] & (PF_W | PF_X)) == (PF_W | PF_X)
+        for seg in ctx.pt_loads
+    )
+    has_ctors_abi = False
+    if has_rwx_v0 and ".dynstr" in ctx.sections:
+        _st, _sf, ds_off, ds_sz = ctx.sections[".dynstr"]
+        if ds_off < len(ctx.data) and ds_sz > 0:
+            ds = ctx.data[ds_off : min(len(ctx.data), ds_off + min(ds_sz, 65536))]
+            has_ctors_abi = (
+                (b"__ctors_start\x00" in ds and b"__dtors_start\x00" in ds)
+                or b"__module_signature\x00" in ds
+            )
+    elif has_rwx_v0 and ctx.dyn_sz > 0:
+        sample_dyn = ctx.data[: min(len(ctx.data), 65536)]
+        has_ctors_abi = (
+            (b"__ctors_start\x00" in sample_dyn and b"__dtors_start\x00" in sample_dyn)
+            or b"__module_signature\x00" in sample_dyn
+        )
+    if not (has_c32_needed or has_ctors_abi):
         return False
     chunks = ctx.exec_chunks
     if not chunks and ctx.pt_loads:
@@ -125,6 +147,33 @@ def _is_verified_com32r_exempt(ctx: _ElfContext, *, packed: bool = False) -> boo
     if any(crib in sample for crib in _COM32R_RODATA_CRIBS):
         return False
     return True
+
+
+def _is_verified_qcom_mbn_firmware(ctx: _ElfContext) -> bool:
+    """True only for Qualcomm MBN bare-metal firmware ELFs (PT_NULL MI_PBT_* ABI)."""
+    if ctx.e_shnum != 0 or ctx.data[7] != 0 or ctx.e_type != 2:
+        return False
+    has_phdr_seg = False
+    has_hash_seg = False
+    ph_count = min(ctx.e_phnum, MAX_PHNUM)
+    for i in range(ph_count):
+        off = ctx.e_phoff + i * ctx.e_phentsize
+        if off + ctx.e_phentsize > len(ctx.data):
+            break
+        if ctx.wide:
+            p_type, p_flags = struct.unpack_from(ctx.endian + "II", ctx.data, off)
+        else:
+            p_type = struct.unpack_from(ctx.endian + "I", ctx.data, off)[0]
+            p_flags = struct.unpack_from(ctx.endian + "I", ctx.data, off + 24)[0]
+        if p_type == 0:
+            if p_flags == 0x07000000:
+                has_phdr_seg = True
+            elif (p_flags & 0x0FF00000) in (0x02200000, 0x02000000):
+                has_hash_seg = True
+    if not (has_phdr_seg and has_hash_seg):
+        return False
+    sample = ctx.data[: min(len(ctx.data), 262144)]
+    return not any(crib in sample for crib in _COM32R_RODATA_CRIBS)
 
 
 _BENIGN_RPATH_DOT_SEGS: frozenset[str] = frozenset({
@@ -964,8 +1013,8 @@ def _analyze_elf_entropy_and_packers(ctx: _ElfContext) -> None:
             )
         )
 
-    # Rule B: RWX PT_LOAD Packed / W^X Violation (scoped to Linux-host ISAs & non-COM32R)
-    if ctx.has_rwx and ctx.e_machine in _LINUX_HOST_EM:
+    # Rule B: RWX PT_LOAD Packed / W^X Violation (scoped to Linux-host ISAs & non-COM32R/non-Qcom-MBN)
+    if ctx.has_rwx and ctx.e_machine in _LINUX_HOST_EM and not _is_verified_qcom_mbn_firmware(ctx):
         is_packed = ctx.max_blk_ent > 7.3 or ctx.exec_entropy > 7.0 or max_expansion_ratio >= 4.0
         if not _is_verified_com32r_exempt(ctx, packed=is_packed):
             if is_packed:

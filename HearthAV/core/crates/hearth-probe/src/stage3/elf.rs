@@ -904,15 +904,55 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
     }
 
     let is_linux_host_em = matches!(e_machine, 3 | 8 | 20 | 21 | 22 | 40 | 62 | 183 | 243 | 258);
+    let is_qcom_mbn_firmware = {
+        let mut has_phdr_seg = false;
+        let mut has_hash_seg = false;
+        if parsed_shnum == 0 && data.get(7).copied() == Some(0) && e_type == 2 {
+            let ph_cnt = e_phnum.min(MAX_PHNUM);
+            for i in 0..ph_cnt {
+                let off = e_phoff.saturating_add(i.saturating_mul(e_phentsize));
+                if off.saturating_add(e_phentsize) > data.len() {
+                    break;
+                }
+                let p_type = r_u32(data, off, le).unwrap_or(u32::MAX);
+                let p_flags = if wide {
+                    r_u32(data, off + 4, le).unwrap_or(0)
+                } else {
+                    r_u32(data, off + 24, le).unwrap_or(0)
+                };
+                if p_type == 0 {
+                    if p_flags == 0x0700_0000 {
+                        has_phdr_seg = true;
+                    } else if matches!(p_flags & 0x0FF0_0000, 0x0220_0000 | 0x0200_0000) {
+                        has_hash_seg = true;
+                    }
+                }
+            }
+        }
+        let sample = data.get(..data.len().min(262144)).unwrap_or(data);
+        has_phdr_seg
+            && has_hash_seg
+            && !RODATA_XOR_CRIBS.iter().any(|c| memmem::find(sample, c).is_some())
+    };
     let is_com32r_exempt = |packed: bool| -> bool {
-        if e_machine != EM_386 || wide || packed {
+        if e_machine != EM_386 || wide || packed || e_type != 3 {
             return false;
         }
         let has_c32 = dt_needed.iter().any(|n| {
             let nl = n.to_ascii_lowercase();
             nl.ends_with(".c32") && !nl.contains('/') && !nl.contains("..")
         });
-        if !has_c32 {
+        let has_rwx_v0 = pt_loads.iter().any(|seg| seg.vaddr == 0 && seg.is_exec && seg.is_writable);
+        let sample_dyn = if !dynstr_slice.is_empty() {
+            dynstr_slice
+        } else {
+            data.get(..data.len().min(65536)).unwrap_or(data)
+        };
+        let has_ctors_abi = has_rwx_v0
+            && ((memmem::find(sample_dyn, b"__ctors_start\0").is_some()
+                && memmem::find(sample_dyn, b"__dtors_start\0").is_some())
+                || memmem::find(sample_dyn, b"__module_signature\0").is_some());
+        if !(has_c32 || has_ctors_abi) {
             return false;
         }
         let mut local_exec: Vec<&[u8]> = Vec::new();
@@ -1199,7 +1239,7 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
         ));
     }
 
-    if has_rwx && is_linux_host_em {
+    if has_rwx && is_linux_host_em && !is_qcom_mbn_firmware {
         let is_packed = max_blk_ent > 7.3 || exec_entropy > 7.0 || max_expansion_ratio >= 4.0;
         if !is_com32r_exempt(is_packed) {
             if is_packed {

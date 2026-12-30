@@ -55,6 +55,30 @@
       "cycle": "C7",
       "status": "ACCEPTED",
       "evidence": "75/75 immune + 34/34 mesh + 17/17 hearth-fusion OK; 233,844 ambient train+val: m1=0, m2=0, P11/12 max_state_norm 0.9948->0.7885 via obs_ts (TAU_S[12] preserved); P02/03/08 calm_skip=28.53% (P03 download=1.0 artifact kept trusted_quiet=False safely); all 7 roles synced Py+Rs, spoofs rejected."
+    },
+    {
+      "id": "H8",
+      "title": "Real SYSLINUX COM32R (__ctors_start/__dtors_start), Qualcomm MBN (PT_NULL 0x07000000/0x02200000) & non-Linux carved ELF",
+      "null_hypothesis": "Structural COM32R ctors, Qcom MBN ABI, and non-Linux carved e_machine gating fail to eliminate residual .c32/.mbn/firmware FPs or break spoofing checks.",
+      "cycle": "C8",
+      "status": "TESTING",
+      "evidence": ""
+    },
+    {
+      "id": "H9",
+      "title": "UTF-8 non-ZW archive member fast-skip (.xpi/omni.ja) & Rust pure-container text skip",
+      "null_hypothesis": "Replacing blanket isascii() with explicit ZW/BiDi UTF-8 check fails to drop 4.8s .xpi/.ja tail or breaks UTF-8 smuggling detection.",
+      "cycle": "C8",
+      "status": "TESTING",
+      "evidence": ""
+    },
+    {
+      "id": "H10",
+      "title": "Broadened project docs (CHANGES/NEWS/README/changelog) & Rust doc-prose sync",
+      "null_hypothesis": "Allowing named project docs without script declarations/spoof calls fails to reduce residual doc FPs or permits fake README evasion.",
+      "cycle": "C8",
+      "status": "TESTING",
+      "evidence": ""
     }
   ]
 }

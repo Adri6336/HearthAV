@@ -1552,11 +1552,14 @@ def _iter_html_comments(text: str, max_comments: int = 128, max_len: int = 2048)
         pos = end + 3
 
 
+_DOC_BASENAME_PREFIXES = ("changelog", "changes", "news", "readme", "faq", "todo", "authors", "release", "spec.txt")
+
+
 def _is_manual_doc_extension(path: Path | None) -> bool:
     if path is None:
         return False
     name_low = path.name.lower()
-    if name_low.startswith("changelog") or name_low in ("news", "news.debian"):
+    if name_low.startswith(_DOC_BASENAME_PREFIXES):
         return True
     suffix = path.suffix.lower()
     return suffix in _MANUAL_DOC_EXTENSIONS or suffix == ".info" or bool(_MANUAL_SECTION_EXT_RE.fullmatch(suffix))
