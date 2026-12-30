@@ -56,13 +56,14 @@ def cases():
         yield name + ".gz", gzip.compress(data, mtime=0), False
 
 
-def replay(cli: Path, scratch: Path):
+def replay(cli: Path, scratch: Path, *, full_path: bool = False):
     fixtures = list(cases())
     requests = []
     for name, body, _ in fixtures:
         file = scratch / name
         file.write_bytes(body)
-        requests.append(json.dumps({"path": str(file), "hint_name": name}) + "\n")
+        hint = str(file) if full_path else name
+        requests.append(json.dumps({"path": str(file), "hint": hint}) + "\n")
     out = subprocess.check_output(
         [str(cli.resolve(strict=True)), "--mode", "hinted", "--manifest-jsonl", "-"],
         input="".join(requests), text=True, timeout=60,
@@ -71,7 +72,9 @@ def replay(cli: Path, scratch: Path):
     for (name, body, expected), raw in zip(fixtures, out.splitlines(), strict=True):
         rs = json.loads(raw)
         py = hearthprobe.scan_bytes(name, body)
-        if (rs["path"] != str(scratch / name) or rs["bytes_scanned"] != len(body)
+        hint = str(scratch / name) if full_path else name
+        if (rs["path"] != str(scratch / name) or rs["hint_name"] != hint
+                or rs["bytes_scanned"] != len(body) or rs["size_bytes"] != len(body)
                 or rs.get("error") or py.get("limits")):
             raise ValueError(f"{name} incomplete or mismatched input")
         codes = [s["code"] for s in py["signals"]]
@@ -92,11 +95,13 @@ def main():
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="hearth-doc-") as tmp:
         rows = replay(args.cli, Path(tmp))
+        if replay(args.cli, Path(tmp), full_path=True) != rows:
+            raise ValueError("different results for basename and full-path hints")
     if len(rows) != 52 or sum(row["expect"] for row in rows) != 24:
         raise ValueError("changed control denominator")
     receipt = (json.dumps(rows, sort_keys=True, indent=2) + "\n").encode()
     digest = hashlib.sha256(receipt).hexdigest()
-    print(f"52/52 paired outputs matched. Receipt SHA-256 {digest}")
+    print(f"52/52 paired outputs matched. Both Rust hints verified. Receipt SHA-256 {digest}")
 
 
 if __name__ == "__main__":
