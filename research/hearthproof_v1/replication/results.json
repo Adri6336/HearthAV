@@ -1,0 +1,110 @@
+{
+  "columns": {
+    "guest_python": {
+      "crossings": 93,
+      "max_absolute_error": 9.43600753089413e-14,
+      "max_float_reference_error": 8.526512829121202e-14,
+      "score_sha256": "548ccc0c87a2012f89a8c6739ac605676a6eb0859d05b35d1f9adc7b8dad9bc7",
+      "worst_mask": 255
+    },
+    "guest_rust": {
+      "crossings": 93,
+      "max_absolute_error": 9.43600753089413e-14,
+      "max_float_reference_error": 8.526512829121202e-14,
+      "score_sha256": "24f24513f60ab2b793f0bb24334c5e577d2f2d40331dc09be93862563091a4aa",
+      "worst_mask": 255
+    },
+    "guest_rust_state": {
+      "crossings": 93,
+      "max_absolute_error": 9.43600753089413e-14,
+      "max_float_reference_error": 8.526512829121202e-14,
+      "score_sha256": "24f24513f60ab2b793f0bb24334c5e577d2f2d40331dc09be93862563091a4aa",
+      "worst_mask": 255
+    },
+    "host_python": {
+      "crossings": 93,
+      "max_absolute_error": 9.43600753089413e-14,
+      "max_float_reference_error": 8.526512829121202e-14,
+      "score_sha256": "24f24513f60ab2b793f0bb24334c5e577d2f2d40331dc09be93862563091a4aa",
+      "worst_mask": 255
+    },
+    "host_rust": {
+      "crossings": 93,
+      "max_absolute_error": 9.43600753089413e-14,
+      "max_float_reference_error": 8.526512829121202e-14,
+      "score_sha256": "24f24513f60ab2b793f0bb24334c5e577d2f2d40331dc09be93862563091a4aa",
+      "worst_mask": 255
+    },
+    "host_rust_state": {
+      "crossings": 93,
+      "max_absolute_error": 9.43600753089413e-14,
+      "max_float_reference_error": 8.526512829121202e-14,
+      "score_sha256": "24f24513f60ab2b793f0bb24334c5e577d2f2d40331dc09be93862563091a4aa",
+      "worst_mask": 255
+    }
+  },
+  "freeze_sha256": "fe030d63a2416164cb7cb76c6b2ad2d7608eca71fce1df397f06c8781d98591c",
+  "guest": {
+    "cc": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+    "interfaces": [
+      "lo"
+    ],
+    "kernel": "6.8.0-163-generic",
+    "machine": "x86_64",
+    "phase2": {
+      "baseline": {
+        "bpf_insn_count": 108,
+        "landlock_abi": 4,
+        "landlock_active": 1,
+        "mdwe_active": 1,
+        "no_new_privs": 1,
+        "observed": {
+          "NoNewPrivs": 1,
+          "Seccomp": 2,
+          "Seccomp_filters": 1
+        },
+        "open_errno": 1,
+        "parent_filters": 0,
+        "seccomp_active": 1,
+        "stdout_devnull": 1
+      },
+      "proposal": {
+        "bpf_insn_count": 108,
+        "landlock_abi": 4,
+        "landlock_active": 1,
+        "mdwe_active": 1,
+        "no_new_privs": 1,
+        "observed": {
+          "NoNewPrivs": 1,
+          "Seccomp": 2,
+          "Seccomp_filters": 1
+        },
+        "open_errno": 1,
+        "parent_filters": 0,
+        "seccomp_active": 1,
+        "stdout_devnull": 1
+      }
+    },
+    "python": "3.12.3",
+    "repeats_per_pin": 2,
+    "uid": 1000
+  },
+  "host": {
+    "kernel": "7.2.15-76070215-generic",
+    "machine": "x86_64",
+    "python": "3.10.12",
+    "repeats_per_pin": 2,
+    "uid": 1000
+  },
+  "observed_sha256": "1b3491acec820df76872482cc1f8023aa06b3bccb310b01dc2cdf0d2355ec289",
+  "programs": {
+    "baseline": {
+      "binary": "4d3dbe669351a1ffda6f5aa51d51d922c4016116063380faa130d6685f7d43ca",
+      "helper": "94e49a9d00f32b7cdb7f865737b1b77a54cb8e1f66ec21a3a366ce9f602e1c87"
+    },
+    "proposal": {
+      "binary": "4d3dbe669351a1ffda6f5aa51d51d922c4016116063380faa130d6685f7d43ca",
+      "helper": "ec8ecd3698428bee19ab2f07193599b1e84c07edf1a0fad33edb8b3ac8a7b16f"
+    }
+  }
+}

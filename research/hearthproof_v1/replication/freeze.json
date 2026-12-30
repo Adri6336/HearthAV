@@ -1,0 +1,103 @@
+{
+  "absolute_tolerance": "1/1000000000000",
+  "controls": {
+    "independent_max": [
+      {
+        "inputs": [
+          0,
+          0
+        ],
+        "score": 0
+      },
+      {
+        "inputs": [
+          0,
+          2
+        ],
+        "score": 2
+      },
+      {
+        "inputs": [
+          2,
+          0
+        ],
+        "score": 2
+      },
+      {
+        "inputs": [
+          2,
+          2
+        ],
+        "score": 2
+      }
+    ],
+    "maximum_mean": "3/2",
+    "shared_crossing_probability": "1/2",
+    "shared_raw": [
+      {
+        "crosses": false,
+        "input_each": 0,
+        "score": "1/50"
+      },
+      {
+        "crosses": true,
+        "input_each": 2,
+        "score": "9013/50"
+      }
+    ]
+  },
+  "design_sha256": {
+    "PLAN.md": "9fab674b43c77e8ec74f9078a64c6beab52e8862b463730f8fc7dd4e6bd3c814",
+    "freeze.py": "ace2f56e3b4e5b40bc8437bf9e120452b4666f1a1421aac68f74652bf72daac6",
+    "oracle.py": "012b4beea63c749d283628078005f88b9035bbad1f968dce8167a4a564ae2207",
+    "rust_probe.rs": "6d8f5d4a7f97ad4e295ad11251b61fd635fbe14a575f25fe19611acce59d8c41",
+    "worker.py": "3f2b9ba0d8a6f437276c73e0e3e0def9fdea9f5b907bf8ca8a2c88d6bd1e1bd6"
+  },
+  "experiment": "H5a",
+  "fixture_sha256": "e24308df12b2b5f57fda220fc15e66940980c4e8265efb5bb8676cf1c12d85be",
+  "host_python": "3.10.12",
+  "kvm_image": "sha256:1d6c71de523086974926946e13191b3357f28d698e29dfa48790f44f74adc0e0",
+  "mode": "known discovery, independent enumeration",
+  "pins": {
+    "baseline": {
+      "commit": "68b4324a9787d6a86e5c2236fe0a1b555c6af09a",
+      "python_except_roles_sha256": "2d1441e98f5174ff9dbb3f020117047163d81ee3e8a0bf3abdd1c74c48786244",
+      "python_helper_sha256": "d91a221d0c8aa57f033e77aad8927945a6f23153eb10cebfd15c309e98e4a01f",
+      "rust_except_roles_sha256": "8d822818394e72f57dd55027fddec498b349cfa37bbf34704930a28f5749c38e",
+      "rust_helper_sha256": "78bb99dec03bce64f0244481731873e4277fbce73488fcf5ce47dcdac4eba277",
+      "source_sha256": {
+        "HearthAV/core/crates/hearth-fusion/src/mesh/efuse.rs": "7f57ee6e04d84f5287ada409b023bc2786164a3d9849f9b9720c409d14eb67c0",
+        "HearthAV/src/monitoring/hearth_mesh_rules.py": "94e49a9d00f32b7cdb7f865737b1b77a54cb8e1f66ec21a3a366ce9f602e1c87",
+        "HearthAV/tests/monitoring/test_hearth_mesh_v2.py": "96d4958047f2265194a31af9e74ffb3928725e9dd20cc92a198709e4f417583a"
+      }
+    },
+    "proposal": {
+      "commit": "417518960b8bf2a3ec31dbdc8ebb2a855db59bb5",
+      "python_except_roles_sha256": "2d1441e98f5174ff9dbb3f020117047163d81ee3e8a0bf3abdd1c74c48786244",
+      "python_helper_sha256": "d91a221d0c8aa57f033e77aad8927945a6f23153eb10cebfd15c309e98e4a01f",
+      "rust_except_roles_sha256": "8d822818394e72f57dd55027fddec498b349cfa37bbf34704930a28f5749c38e",
+      "rust_helper_sha256": "78bb99dec03bce64f0244481731873e4277fbce73488fcf5ce47dcdac4eba277",
+      "source_sha256": {
+        "HearthAV/core/crates/hearth-fusion/src/mesh/efuse.rs": "2f8c20327da037e9c1ea555115529e9ecea792a37fe9ca845fedfb7d6055020e",
+        "HearthAV/src/monitoring/hearth_mesh_rules.py": "ec8ecd3698428bee19ab2f07193599b1e84c07edf1a0fad33edb8b3ac8a7b16f",
+        "HearthAV/tests/monitoring/test_hearth_mesh_v2.py": "96d4958047f2265194a31af9e74ffb3928725e9dd20cc92a198709e4f417583a"
+      }
+    }
+  },
+  "rustc": "1.94.0 (4a4ef493e 2026-03-02)",
+  "rustc_flags": [
+    "--edition=2021",
+    "-Dwarnings",
+    "-O",
+    "-Coverflow-checks=yes"
+  ],
+  "sampling": "exhaustive",
+  "seed": null,
+  "threshold": 20,
+  "tools_sha256": {
+    "HearthAV/native/hearthshell/hs_confinement.c": "68a3266e114b0b3773ecda2323ba5523170b6f03daeb08097d1e5751de169964",
+    "HearthAV/native/hearthshell/hs_confinement.h": "54a67588285cd60cd4357ad600c4e10e38ef1b909435b811e431c6c41042bc18",
+    "HearthAV/src/hearthshell/hearthshell_sandbox_worker.py": "3cc2b826b67ec9026321480cd70fe52c7740098d70d86a4edbd6e187293ca4b0",
+    "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py": "40bf07adcb74787221ca16035b95f45a72e848917b74075716ea062ba65d006a"
+  }
+}
