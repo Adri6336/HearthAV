@@ -26,6 +26,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
+from itertools import groupby
 import json
 import re
 import unicodedata
@@ -418,6 +419,32 @@ def _prepare_paste_lines(text: str, notes: set[str]) -> Iterator[str]:
         yield line
 
 
+def _join_paste_lines(lines: Iterator[str], notes: set[str]) -> str:
+    """Reuse line-local facts across adjacent copies. Advance the join state for every copy."""
+    groups: list[list[str]] = []
+    last_has_url_or_out = last_ends_slash = False
+    for line, copies in groupby(lines):
+        left, right = line.lstrip(), line.rstrip()
+        ends_slash = right.endswith("/")
+        starts_op = left.startswith(("| ", "&& ", "|| "))
+        operator = starts_op and not (left.startswith("|") and right.endswith("|") and MD_TABLE_ROW_RE.match(line))
+        can_continue = bool(left) and not line.startswith((" ", "\t"))
+        has_target = "http://" in line or "https://" in line or " -o " in line or " -O " in line
+        for _ in copies:
+            if groups and operator:
+                groups[-1].extend((" ", left))
+                last_has_url_or_out = last_has_url_or_out or has_target
+                notes.add("rejoined_wrapped_operator")
+            elif groups and can_continue and last_ends_slash and last_has_url_or_out:
+                groups[-1].append(left)
+                notes.add("rejoined_wrapped_path")
+            else:
+                groups.append([right if ends_slash or starts_op else line])
+                last_has_url_or_out = has_target
+            last_ends_slash = ends_slash
+    return "\n".join("".join(chunks) for chunks in groups)
+
+
 def normalize_broken_paste(text: str) -> tuple[str, list[str]]:
     """Produce a normalized analysis view of broken/formatted pastes in strict O(n) time."""
     notes: set[str] = set()
@@ -437,30 +464,8 @@ def normalize_broken_paste(text: str) -> tuple[str, list[str]]:
         cur = cur.replace("\\\n", "")
         notes.add("collapsed_line_continuations")
 
-    # O(n) chunk-list accumulation prevents O(n^2) concatenation on 40k+ wrapped lines.
-    groups: list[list[str]] = []
-    last_has_url_or_out = False
-    last_ends_slash = False
-    for ln in _prepare_paste_lines(cur, notes):
-        s = ln.lstrip()
-        if groups and s.startswith(("| ", "&& ", "|| ")) and not (s.startswith("|") and s.rstrip().endswith("|") and MD_TABLE_ROW_RE.match(ln)):
-            groups[-1].append(" ")
-            groups[-1].append(s)
-            if not last_has_url_or_out and ("http://" in s or "https://" in s or " -o " in s or " -O " in s):
-                last_has_url_or_out = True
-            last_ends_slash = s.endswith("/") or s.rstrip().endswith("/")
-            notes.add("rejoined_wrapped_operator")
-        elif groups and s and not ln.startswith((" ", "\t")) and last_ends_slash and last_has_url_or_out:
-            groups[-1].append(s)
-            last_ends_slash = s.endswith("/") or s.rstrip().endswith("/")
-            notes.add("rejoined_wrapped_path")
-        else:
-            r = ln.rstrip()
-            groups.append([r if (r.endswith("/") or s.startswith(("| ", "&& ", "|| "))) else ln])
-            last_has_url_or_out = "http://" in ln or "https://" in ln or " -o " in ln or " -O " in ln
-            last_ends_slash = r.endswith("/")
-
-    return "\n".join("".join(chunks) for chunks in groups), sorted(notes)
+    joined = _join_paste_lines(_prepare_paste_lines(cur, notes), notes)
+    return joined, sorted(notes)
 
 
 # ---------------------------------------------------------------------------
@@ -946,6 +951,15 @@ _MIXED_CONFUSABLE_RE = re.compile(
 )
 
 
+def _has_invisible_char(text: str) -> bool:
+    """Check each distinct codepoint once per bounded chunk. Runs and offsets do not matter here."""
+    for offset in range(0, len(text), 4096):
+        for ch in set(text[offset:offset + 4096]):
+            if ch in INVISIBLE_CHARS or unicodedata.category(ch) == "Cf":
+                return True
+    return False
+
+
 def _check_stage0_spoof(text: str) -> GateDecision | None:
     """Detect control-char, BiDi, tag, invisible-char, homoglyph, and offscreen spoofing."""
     norm = text.replace("\r\n", "\n") if "\r\n" in text else text
@@ -957,7 +971,7 @@ def _check_stage0_spoof(text: str) -> GateDecision | None:
 
     # Zero-width / Cf chars: normalize prompts before testing if cleaned text is CLI
     body = norm[1:] if norm.startswith("\ufeff") else norm
-    if not body.isascii() and any(ch in INVISIBLE_CHARS or unicodedata.category(ch) == "Cf" for ch in body):
+    if not body.isascii() and _has_invisible_char(body):
         de_invis = "".join(ch for ch in norm if ch not in INVISIBLE_CHARS and unicodedata.category(ch) != "Cf")
         de_invis_norm, _ = normalize_broken_paste(de_invis)
         if any(_inspect_line_bounded(ln)[0] for ln in de_invis_norm.split("\n")):
@@ -1008,6 +1022,9 @@ def _has_smuggled_fetch_linear(trimmed: str) -> bool:
     on the same non-comment line: because `i_min <= i < j`, checking ONLY the first fetch
     keyword per line guarantees at most 2 linear scans total even on 256 KiB single-line bombs.
     """
+    # A sink must occur somewhere. Only the per-line check below can confirm a pair.
+    if not SMUGGLED_FETCH_SINK_RE.search(trimmed):
+        return False
     pos = 0
     n = len(trimmed)
     while pos < n:
@@ -1152,7 +1169,7 @@ def _detect_source_code_veto(lines: list[str], joined: str) -> str | None:
 
 def _is_valid_yaml_document(trimmed: str, lines: list[str]) -> bool:
     """Validate whole-document YAML including `|`/`>` multiline block scalars & quoted strings."""
-    if len(lines) < 2 or ":" not in trimmed or "```" in trimmed or any(ln.lstrip().startswith("$ ") for ln in lines):
+    if len(lines) < 2 or ":" not in trimmed or "```" in trimmed:
         return False
     # Ignore `; ` inside quoted YAML string values (`summary: "keep; calm"`)
     unquoted = re.sub(r'"[^"\n]*"|\'[^\'\n]*\'', '""', trimmed)
@@ -1161,6 +1178,8 @@ def _is_valid_yaml_document(trimmed: str, lines: list[str]) -> bool:
     has_mapping = False
     block_indent: int | None = None
     for ln in lines:
+        if ln.lstrip().startswith("$ "):
+            return False
         if not ln.strip():
             continue
         indent = len(ln) - len(ln.lstrip(" "))
@@ -1356,6 +1375,8 @@ def _check_stage1_veto(text: str) -> str | None:
 
 def _filter_markdown_fences(text: str) -> tuple[list[tuple[str, bool]], bool]:
     """Return `[(line, in_shell_fence), ...]` excluding non-shell fenced blocks."""
+    if "```" not in text and "~~~" not in text:
+        return [(ln, False) for ln in text.split("\n")], False
     out: list[tuple[str, bool]] = []
     in_fence, fence_char, fence_len, non_shell, saw_non_shell = False, "", 0, False, False
     for ln in text.split("\n"):

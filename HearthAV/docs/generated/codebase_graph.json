@@ -4435,9 +4435,9 @@
         },
         "service-sandboxed": {
           "c_loc": 4791,
-          "py_loc": 62881,
+          "py_loc": 62902,
           "rust_loc": 0,
-          "total_loc": 67672
+          "total_loc": 67693
         },
         "unprivileged-user": {
           "c_loc": 3201,
@@ -11358,29 +11358,29 @@
     "hearthshell_gate": {
       "deep_nest_fns": [
         {
-          "end_line": 300,
-          "line": 249,
+          "end_line": 301,
+          "line": 250,
           "max_nesting": 5,
           "name": "_extract_first_shell_word",
           "qualname": "_extract_first_shell_word"
         },
         {
-          "end_line": 1433,
-          "line": 1379,
+          "end_line": 1454,
+          "line": 1400,
           "max_nesting": 5,
           "name": "_scan_filtered_lines",
           "qualname": "_scan_filtered_lines"
         }
       ],
       "ffi_mode": "none",
-      "function_count": 44,
+      "function_count": 46,
       "has_typed_ffi": false,
       "high_cog_fns": [
         {
           "cc": 71,
           "cog_c": 97,
-          "end_line": 879,
-          "line": 787,
+          "end_line": 884,
+          "line": 792,
           "loc": 93,
           "max_nesting": 4,
           "name": "_line_matches_bash",
@@ -11389,8 +11389,8 @@
         {
           "cc": 44,
           "cog_c": 72,
-          "end_line": 638,
-          "line": 587,
+          "end_line": 643,
+          "line": 592,
           "loc": 52,
           "max_nesting": 4,
           "name": "_line_matches_powershell",
@@ -11399,8 +11399,8 @@
         {
           "cc": 64,
           "cog_c": 64,
-          "end_line": 1296,
-          "line": 1229,
+          "end_line": 1315,
+          "line": 1248,
           "loc": 68,
           "max_nesting": 3,
           "name": "_check_config_and_log_vetoes",
@@ -11409,8 +11409,8 @@
         {
           "cc": 24,
           "cog_c": 55,
-          "end_line": 1433,
-          "line": 1379,
+          "end_line": 1454,
+          "line": 1400,
           "loc": 55,
           "max_nesting": 5,
           "name": "_scan_filtered_lines",
@@ -11419,8 +11419,8 @@
         {
           "cc": 59,
           "cog_c": 53,
-          "end_line": 734,
-          "line": 677,
+          "end_line": 739,
+          "line": 682,
           "loc": 58,
           "max_nesting": 2,
           "name": "_ambiguous_has_cli_args",
@@ -11429,8 +11429,8 @@
         {
           "cc": 23,
           "cog_c": 51,
-          "end_line": 300,
-          "line": 249,
+          "end_line": 301,
+          "line": 250,
           "loc": 52,
           "max_nesting": 5,
           "name": "_extract_first_shell_word",
@@ -11445,7 +11445,7 @@
       "imports": [
         "hearthshell_gate_rules"
       ],
-      "loc": 1513,
+      "loc": 1534,
       "long_functions": [],
       "max_cog_c": 97,
       "max_nesting": 5,
@@ -11463,8 +11463,8 @@
         "tests/hearthshell/test_hearthshell_h21_hardening.py",
         "tests/hearthshell/test_hearthshell_literal_spans.py"
       ],
-      "total_cc": 795,
-      "total_cog_c": 1005,
+      "total_cc": 797,
+      "total_cog_c": 1016,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -20790,7 +20790,7 @@
       "references": [
         {
           "kind": "module",
-          "line": 33,
+          "line": 34,
           "target": "src/hearthshell/hearthshell_gate_rules.py"
         }
       ],

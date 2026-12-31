@@ -124,6 +124,40 @@ class LiteralSpans(unittest.TestCase):
 
 
 class RepeatedPasteLines(unittest.TestCase):
+    def test_each_copy_sees_the_previous_join_state(self):
+        base = "echo https://example.invalid/"
+        self.assertEqual(gate.normalize_broken_paste(base + "\npiece\npiece"),
+                         (base + "piece\npiece", ["rejoined_wrapped_path"]))
+        self.assertEqual(gate.normalize_broken_paste("  | cat  \n  | cat  "),
+                         ("  | cat | cat  ", ["rejoined_wrapped_operator"]))
+        for tail in ("\n| ab | cd |\n| ab | cd |", "\n segment/\n segment/", "\n\n\npiece"):
+            self.assertEqual(gate.normalize_broken_paste("echo" + tail), ("echo" + tail, []))
+        source = "echo x\n| curl https://example.invalid/\npart/\npart/\na"
+        self.assertEqual(gate.normalize_broken_paste(source),
+                         ("echo x | curl https://example.invalid/part/part/a",
+                          ["rejoined_wrapped_operator", "rejoined_wrapped_path"]))
+
+    def test_unicode_chunks_preserve_late_format_characters(self):
+        for offset in (4095, 4096, 4097, 8192):
+            text = "é" * offset
+            self.assertFalse(gate._has_invisible_char(text))
+            for char in ("\u2060", "\u200b", "\u061c"):
+                self.assertTrue(gate._has_invisible_char(text + char + text))
+
+    def test_fence_and_fetch_checks_still_respect_line_boundaries(self):
+        self.assertEqual(gate._filter_markdown_fences("a\n\na\n"),
+                         ([("a", False), ("", False), ("a", False), ("", False)], False))
+        for marker in ("```", "~~~"):
+            text = f"one\n  {marker}bash\ntwo\n{marker}\nthree"
+            self.assertEqual(gate._filter_markdown_fences(text),
+                             ([("one", False), ("two", True), ("three", False)], False))
+        source = "curl https://example.invalid/"
+        self.assertFalse(gate._has_smuggled_fetch_linear(source + "\n-o file"))
+        self.assertTrue(gate._has_smuggled_fetch_linear(source + " -o file"))
+        self.assertTrue(gate._has_smuggled_fetch_linear(source + " --output\nmore"))
+        doc = "field: |\n  value\n  $ command"
+        self.assertFalse(gate._is_valid_yaml_document(doc, doc.split("\n")))
+
     def test_stateful_joins_keep_every_chunk_and_each_normalization_note(self):
         for src, expected, note in (
             ("$ echo a\n$ echo a", "echo a\necho a", "stripped_shell_prompt"),
