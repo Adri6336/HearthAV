@@ -25166,12 +25166,12 @@
         },
         {
           "kind": "deferred",
-          "line": 565,
+          "line": 574,
           "target": "src/hearthshell/hearthshell_provenance.py"
         },
         {
           "kind": "deferred",
-          "line": 566,
+          "line": 575,
           "target": "src/hearthshell/hearthshell_url_policy.py"
         }
       ],
