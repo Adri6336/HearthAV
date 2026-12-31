@@ -1,0 +1,22 @@
+{
+  "after": "56085b3675fb73fa9a70339d38ff4d462c453e2f",
+  "before": "b8de75e9e2499ec41856c4c77099b188c9fd58ab",
+  "cases": 28,
+  "comment_cases": 3,
+  "differences": {},
+  "expected_sha256": "2495f8b8d0cd925460850907c5bd901a3904db1d95bd8b22d414ad38f42d00e3",
+  "label_errors": {},
+  "output_sha256": {
+    "after": {
+      "bytes-reversed": "2495f8b8d0cd925460850907c5bd901a3904db1d95bd8b22d414ad38f42d00e3",
+      "text": "2495f8b8d0cd925460850907c5bd901a3904db1d95bd8b22d414ad38f42d00e3"
+    },
+    "before": {
+      "bytes-reversed": "2495f8b8d0cd925460850907c5bd901a3904db1d95bd8b22d414ad38f42d00e3",
+      "text": "2495f8b8d0cd925460850907c5bd901a3904db1d95bd8b22d414ad38f42d00e3"
+    }
+  },
+  "replay_sha256": "3649621bb2bfe76c3978dbef0e92d728161aa47e4d1451e6d281d9a6a44fab1a",
+  "sample_sha256": "d4fb9ef4a2a6b0c164d0f0c93cb4ab05432692cdf654270bb135ab2f276a3e7c",
+  "unclosed": 8
+}

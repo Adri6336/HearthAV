@@ -1,0 +1,1425 @@
+{
+  "cases_sha256": "f5ef7cfe6fa5783582b7b710e93b2050fd6dcef4f490504c9a5a24fc0217a5d2",
+  "review_sha256": "3e283ed7251da9cebb8525542b8c4cd897b0213d7a2fc6cc8d6a7283acbbba71",
+  "revisions": {
+    "after": {
+      "commit": "56085b3675fb73fa9a70339d38ff4d462c453e2f",
+      "complete_result_sha256": "ac9dbeee27ea841cde4dca3121b57b6293b442a2b049fae3e02144605d310a83",
+      "find_calls": {
+        "17:closed": [
+          1,
+          1
+        ],
+        "17:empty": [
+          0,
+          0
+        ],
+        "17:literal": [
+          0,
+          0
+        ],
+        "17:odd_end": [
+          1,
+          1
+        ],
+        "17:open": [
+          1,
+          1
+        ],
+        "2:closed": [
+          1,
+          1
+        ],
+        "2:empty": [
+          0,
+          0
+        ],
+        "2:literal": [
+          0,
+          0
+        ],
+        "2:odd_end": [
+          1,
+          1
+        ],
+        "2:open": [
+          1,
+          1
+        ],
+        "41:closed": [
+          1,
+          1
+        ],
+        "41:empty": [
+          0,
+          0
+        ],
+        "41:literal": [
+          0,
+          0
+        ],
+        "41:odd_end": [
+          1,
+          1
+        ],
+        "41:open": [
+          1,
+          1
+        ],
+        "4:closed": [
+          1,
+          1
+        ],
+        "4:empty": [
+          0,
+          0
+        ],
+        "4:literal": [
+          0,
+          0
+        ],
+        "4:odd_end": [
+          1,
+          1
+        ],
+        "4:open": [
+          1,
+          1
+        ],
+        "7:closed": [
+          1,
+          1
+        ],
+        "7:empty": [
+          0,
+          0
+        ],
+        "7:literal": [
+          0,
+          0
+        ],
+        "7:odd_end": [
+          1,
+          1
+        ],
+        "7:open": [
+          1,
+          1
+        ]
+      },
+      "modules": {
+        "hearthshell_ast.py": "b5a6d38e26740cd64814b9a831945308f1f2424e31e391adc5898e6cd25db1c4",
+        "hearthshell_lex.py": "1077ef91f5c1d6ee3418a577c6ef58902813b31f966c08fde62bcdbcce34fbef",
+        "hearthshell_parser.py": "420ba1f32e8183658f5b79e46308f0e69c87db9663053c815065b9f384eeaf2b",
+        "hearthshell_words.py": "469c5d1ce98ab55612c7f0f474ac00aa5b118aac83379756d6d8d4fda7faeeec"
+      }
+    },
+    "before": {
+      "commit": "b8de75e9e2499ec41856c4c77099b188c9fd58ab",
+      "complete_result_sha256": "ac9dbeee27ea841cde4dca3121b57b6293b442a2b049fae3e02144605d310a83",
+      "find_calls": {
+        "17:closed": [
+          18,
+          18
+        ],
+        "17:empty": [
+          17,
+          17
+        ],
+        "17:literal": [
+          17,
+          17
+        ],
+        "17:odd_end": [
+          18,
+          18
+        ],
+        "17:open": [
+          18,
+          18
+        ],
+        "2:closed": [
+          3,
+          3
+        ],
+        "2:empty": [
+          2,
+          2
+        ],
+        "2:literal": [
+          2,
+          2
+        ],
+        "2:odd_end": [
+          3,
+          3
+        ],
+        "2:open": [
+          3,
+          3
+        ],
+        "41:closed": [
+          42,
+          42
+        ],
+        "41:empty": [
+          41,
+          41
+        ],
+        "41:literal": [
+          41,
+          41
+        ],
+        "41:odd_end": [
+          42,
+          42
+        ],
+        "41:open": [
+          42,
+          42
+        ],
+        "4:closed": [
+          5,
+          5
+        ],
+        "4:empty": [
+          4,
+          4
+        ],
+        "4:literal": [
+          4,
+          4
+        ],
+        "4:odd_end": [
+          5,
+          5
+        ],
+        "4:open": [
+          5,
+          5
+        ],
+        "7:closed": [
+          8,
+          8
+        ],
+        "7:empty": [
+          7,
+          7
+        ],
+        "7:literal": [
+          7,
+          7
+        ],
+        "7:odd_end": [
+          8,
+          8
+        ],
+        "7:open": [
+          8,
+          8
+        ]
+      },
+      "modules": {
+        "hearthshell_ast.py": "b5a6d38e26740cd64814b9a831945308f1f2424e31e391adc5898e6cd25db1c4",
+        "hearthshell_lex.py": "1077ef91f5c1d6ee3418a577c6ef58902813b31f966c08fde62bcdbcce34fbef",
+        "hearthshell_parser.py": "420ba1f32e8183658f5b79e46308f0e69c87db9663053c815065b9f384eeaf2b",
+        "hearthshell_words.py": "ec462ec3cb2dcbee33331e8ee866813866c064d89d40966250c15f134b2838c5"
+      }
+    }
+  },
+  "shared": {
+    "17:closed": {
+      "anomalies": [],
+      "input_sha256": "7b52c66924d12d2a295d7494221682ecd9ab8f6b845aaefcc83e85d5b057d306",
+      "scan_end": 46,
+      "single_parts": 18,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          51,
+          1
+        ],
+        [
+          "OP",
+          52,
+          54,
+          2
+        ],
+        [
+          "NEWLINE",
+          54,
+          55,
+          2
+        ],
+        [
+          "WORD",
+          55,
+          61,
+          3
+        ],
+        [
+          "WORD",
+          62,
+          66,
+          3
+        ]
+      ],
+      "tree_sha256": "482168cf4a43e4b5c89dca44da4471e68d8afe31b6e9e5a37d72b080483b8119"
+    },
+    "17:empty": {
+      "anomalies": [],
+      "input_sha256": "cd1249d58cf8c07cfd81a04109a6dcaa8267caea58dc52cb2f87ecc05abaf19b",
+      "scan_end": 41,
+      "single_parts": 17,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          41,
+          1
+        ],
+        [
+          "OP",
+          41,
+          42,
+          1
+        ],
+        [
+          "WORD",
+          42,
+          48,
+          1
+        ],
+        [
+          "WORD",
+          49,
+          52,
+          1
+        ]
+      ],
+      "tree_sha256": "75276290bc39296e74979c1c36cbaadc913ff49be5dff5c9fd8bdf4e7d2d5a38"
+    },
+    "17:literal": {
+      "anomalies": [],
+      "input_sha256": "43d01ffa619a5e36bb81d4e4131bf0fee67c4e4e45d688a4fd72baee4228e4ff",
+      "scan_end": 41,
+      "single_parts": 17,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          42,
+          1
+        ],
+        [
+          "WORD",
+          43,
+          44,
+          1
+        ],
+        [
+          "NEWLINE",
+          53,
+          54,
+          1
+        ],
+        [
+          "WORD",
+          54,
+          60,
+          2
+        ],
+        [
+          "WORD",
+          61,
+          65,
+          2
+        ]
+      ],
+      "tree_sha256": "395e92b1ada27fee5c05203b2330dbe33980912b5fad1f35ac3e8977fc113c66"
+    },
+    "17:odd_end": {
+      "anomalies": [
+        "UNCLOSED_SINGLE_QUOTE"
+      ],
+      "input_sha256": "c55ee26e229f6802897a59af001673599a601249d7e86402ef5d33cfc8219f2a",
+      "scan_end": 42,
+      "single_parts": 18,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          42,
+          1
+        ]
+      ],
+      "tree_sha256": "6ac4d60d12ea7cf13b414d9791e5ff16ad550a7495e40313384efaa585c125e0"
+    },
+    "17:open": {
+      "anomalies": [
+        "UNCLOSED_SINGLE_QUOTE"
+      ],
+      "input_sha256": "03af15cbe969f74d7e527daa3e28520af164465e121dd9afdcf34424d175900c",
+      "scan_end": 56,
+      "single_parts": 18,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          56,
+          1
+        ]
+      ],
+      "tree_sha256": "7ed5dbe8b3baaedfcc784ca006d908c261b7b56bc829e0d5044eb928104cec05"
+    },
+    "2:closed": {
+      "anomalies": [],
+      "input_sha256": "144c4c61ae63413a03cb24c7e28c11ca0cdfabbf737d714e17a62b330e01047d",
+      "scan_end": 16,
+      "single_parts": 3,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          21,
+          1
+        ],
+        [
+          "OP",
+          22,
+          24,
+          2
+        ],
+        [
+          "NEWLINE",
+          24,
+          25,
+          2
+        ],
+        [
+          "WORD",
+          25,
+          31,
+          3
+        ],
+        [
+          "WORD",
+          32,
+          36,
+          3
+        ]
+      ],
+      "tree_sha256": "9c89299169287ad68ef164d88d3c8c2a9238391c641a9d945ee062aa24b56cde"
+    },
+    "2:empty": {
+      "anomalies": [],
+      "input_sha256": "35320a013166aa61741e06bccd7f82752ab4a010ba9d4f05e7b4a9a6eee5abd0",
+      "scan_end": 11,
+      "single_parts": 2,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          11,
+          1
+        ],
+        [
+          "OP",
+          11,
+          12,
+          1
+        ],
+        [
+          "WORD",
+          12,
+          18,
+          1
+        ],
+        [
+          "WORD",
+          19,
+          22,
+          1
+        ]
+      ],
+      "tree_sha256": "109c76d6741b3335d9807981a23c19e6fb89dff6ae34bd2fbf8f53c01cbb3adf"
+    },
+    "2:literal": {
+      "anomalies": [],
+      "input_sha256": "bcf1d84f9c0a6bbbf803ffa12576faac1d61674b79844bfe9aef555fd301d209",
+      "scan_end": 11,
+      "single_parts": 2,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          12,
+          1
+        ],
+        [
+          "WORD",
+          13,
+          14,
+          1
+        ],
+        [
+          "NEWLINE",
+          23,
+          24,
+          1
+        ],
+        [
+          "WORD",
+          24,
+          30,
+          2
+        ],
+        [
+          "WORD",
+          31,
+          35,
+          2
+        ]
+      ],
+      "tree_sha256": "8198ee7411872449a1ce5c2e5aba93e1ab51ae0302ff95b3d3c0dd6292e6f0f7"
+    },
+    "2:odd_end": {
+      "anomalies": [
+        "UNCLOSED_SINGLE_QUOTE"
+      ],
+      "input_sha256": "4e240c04d440c51785cfd2e59c8682e90fd90ffbf40d533d0a0b0035e4fc7b72",
+      "scan_end": 12,
+      "single_parts": 3,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          12,
+          1
+        ]
+      ],
+      "tree_sha256": "acc1c176dfc529dca791959e1b79a979bbff520ba2c1c29019d4f71cdd63d1e2"
+    },
+    "2:open": {
+      "anomalies": [
+        "UNCLOSED_SINGLE_QUOTE"
+      ],
+      "input_sha256": "774384c7ac4691193c0fbc5309f9395ba0521a3d51cbbc50095a50e5adf700c5",
+      "scan_end": 26,
+      "single_parts": 3,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          26,
+          1
+        ]
+      ],
+      "tree_sha256": "1cba84f255e9940e6e960ecacd21a2c9bbc1090f7dcfcea59b4805a74a2f7429"
+    },
+    "41:closed": {
+      "anomalies": [],
+      "input_sha256": "8645183e4b4b3bed0b23c6a210646bc7c6b10294942d80a59ae08669627b36eb",
+      "scan_end": 94,
+      "single_parts": 42,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          99,
+          1
+        ],
+        [
+          "OP",
+          100,
+          102,
+          2
+        ],
+        [
+          "NEWLINE",
+          102,
+          103,
+          2
+        ],
+        [
+          "WORD",
+          103,
+          109,
+          3
+        ],
+        [
+          "WORD",
+          110,
+          114,
+          3
+        ]
+      ],
+      "tree_sha256": "d6fa4b573cd6d96b5bc10081ebd57f4211d66b6be2fd6154a539e44c5073cb64"
+    },
+    "41:empty": {
+      "anomalies": [],
+      "input_sha256": "cd1f9c8d896a441208e85028e2efbc546921300ae3661df2463fdd028ce931fe",
+      "scan_end": 89,
+      "single_parts": 41,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          89,
+          1
+        ],
+        [
+          "OP",
+          89,
+          90,
+          1
+        ],
+        [
+          "WORD",
+          90,
+          96,
+          1
+        ],
+        [
+          "WORD",
+          97,
+          100,
+          1
+        ]
+      ],
+      "tree_sha256": "66d187c990fa27136fb63301618f57edbc0af0753ac90b093d3f226ba2ef5c20"
+    },
+    "41:literal": {
+      "anomalies": [],
+      "input_sha256": "5ef0ac695f6258213296aae0e4e3119f73dbff5f56d6c7d4edf177440ecd093b",
+      "scan_end": 89,
+      "single_parts": 41,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          90,
+          1
+        ],
+        [
+          "WORD",
+          91,
+          92,
+          1
+        ],
+        [
+          "NEWLINE",
+          101,
+          102,
+          1
+        ],
+        [
+          "WORD",
+          102,
+          108,
+          2
+        ],
+        [
+          "WORD",
+          109,
+          113,
+          2
+        ]
+      ],
+      "tree_sha256": "8cc289ac052649c20cb51b8e8b80123da1c865a931a47a1040ff8d6476323a54"
+    },
+    "41:odd_end": {
+      "anomalies": [
+        "UNCLOSED_SINGLE_QUOTE"
+      ],
+      "input_sha256": "054e5dff00f143d672d3e538bb679a4dab44ba4cdd4a93ca782e44a2df0c6a3e",
+      "scan_end": 90,
+      "single_parts": 42,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          90,
+          1
+        ]
+      ],
+      "tree_sha256": "5a1c9867bac89796033eaf953f7c4b28c55b54e64c3b5e54c539cb8c70c3f987"
+    },
+    "41:open": {
+      "anomalies": [
+        "UNCLOSED_SINGLE_QUOTE"
+      ],
+      "input_sha256": "91bf3d9c3dcf6568963307b114f2d5b39593de4485a847bdd3db68d239b9b456",
+      "scan_end": 104,
+      "single_parts": 42,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          104,
+          1
+        ]
+      ],
+      "tree_sha256": "e35945ea99b46c8d1e2c610336bd4065025c92c8de767a0b0f9ae17907a3a182"
+    },
+    "4:closed": {
+      "anomalies": [],
+      "input_sha256": "80ed06c1773d4184eaba9d2956144ffe1f472f729e90c82ae30f6f3b1d1e661f",
+      "scan_end": 20,
+      "single_parts": 5,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          25,
+          1
+        ],
+        [
+          "OP",
+          26,
+          28,
+          2
+        ],
+        [
+          "NEWLINE",
+          28,
+          29,
+          2
+        ],
+        [
+          "WORD",
+          29,
+          35,
+          3
+        ],
+        [
+          "WORD",
+          36,
+          40,
+          3
+        ]
+      ],
+      "tree_sha256": "2677d6ee2f0af3540c75ed3df9f9fab9ddbf712ae88cb70cbbe18e1ea43f2fc4"
+    },
+    "4:empty": {
+      "anomalies": [],
+      "input_sha256": "a019dfd9c783acb182c640c4e41a3cc2194b2872bcb95a6a95e2b2f8dee1c201",
+      "scan_end": 15,
+      "single_parts": 4,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          15,
+          1
+        ],
+        [
+          "OP",
+          15,
+          16,
+          1
+        ],
+        [
+          "WORD",
+          16,
+          22,
+          1
+        ],
+        [
+          "WORD",
+          23,
+          26,
+          1
+        ]
+      ],
+      "tree_sha256": "7382d0457fda4cbcad1ea5f7eb38a02c05be74873bf46cffb4ad1631d42af820"
+    },
+    "4:literal": {
+      "anomalies": [],
+      "input_sha256": "12887761551e526540b2f009083a1c1c8ca563083e77374ee7b99abf821931cf",
+      "scan_end": 15,
+      "single_parts": 4,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          16,
+          1
+        ],
+        [
+          "WORD",
+          17,
+          18,
+          1
+        ],
+        [
+          "NEWLINE",
+          27,
+          28,
+          1
+        ],
+        [
+          "WORD",
+          28,
+          34,
+          2
+        ],
+        [
+          "WORD",
+          35,
+          39,
+          2
+        ]
+      ],
+      "tree_sha256": "737a365a09c1de4ae721feb76280e1a18f1d90a535393860c6413049db256a1f"
+    },
+    "4:odd_end": {
+      "anomalies": [
+        "UNCLOSED_SINGLE_QUOTE"
+      ],
+      "input_sha256": "a7fdf914fd149f54bf0c8349433d273d0b7503ff08c37331ceb039d944b0d55e",
+      "scan_end": 16,
+      "single_parts": 5,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          16,
+          1
+        ]
+      ],
+      "tree_sha256": "9f03fca18e87591b0976ce36806157c8672b5610979106dd4a8edaaaca554c58"
+    },
+    "4:open": {
+      "anomalies": [
+        "UNCLOSED_SINGLE_QUOTE"
+      ],
+      "input_sha256": "1ec280aecb97b1acc6ab5377967180ee34ebaa2a99005f27827d0bce34a65e2d",
+      "scan_end": 30,
+      "single_parts": 5,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          30,
+          1
+        ]
+      ],
+      "tree_sha256": "6fd9f17334585231b5bf78b1b5c565b84fd04a007bd25747b37a5aa1c3651e42"
+    },
+    "7:closed": {
+      "anomalies": [],
+      "input_sha256": "4e75675efda6223844b0b0620a568abe2f1b0c4b35947d83786bc1e7da76630d",
+      "scan_end": 26,
+      "single_parts": 8,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          31,
+          1
+        ],
+        [
+          "OP",
+          32,
+          34,
+          2
+        ],
+        [
+          "NEWLINE",
+          34,
+          35,
+          2
+        ],
+        [
+          "WORD",
+          35,
+          41,
+          3
+        ],
+        [
+          "WORD",
+          42,
+          46,
+          3
+        ]
+      ],
+      "tree_sha256": "eeba3c30df4d0b2996b01987d59eb0a49ff419cf00afeb857c625ae01364247c"
+    },
+    "7:empty": {
+      "anomalies": [],
+      "input_sha256": "2305326e3c5cc292b5be47ea41e768882ad038d9531e5981f820c41ce8d7e0ec",
+      "scan_end": 21,
+      "single_parts": 7,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          21,
+          1
+        ],
+        [
+          "OP",
+          21,
+          22,
+          1
+        ],
+        [
+          "WORD",
+          22,
+          28,
+          1
+        ],
+        [
+          "WORD",
+          29,
+          32,
+          1
+        ]
+      ],
+      "tree_sha256": "95134e23fa2a866a36ac38e11f0585463255a1439daa6b6c380818873d803582"
+    },
+    "7:literal": {
+      "anomalies": [],
+      "input_sha256": "c5e961873beae473fcb4410950b2667d677e50ee1b029b66fbfe9047fe1ffd01",
+      "scan_end": 21,
+      "single_parts": 7,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          22,
+          1
+        ],
+        [
+          "WORD",
+          23,
+          24,
+          1
+        ],
+        [
+          "NEWLINE",
+          33,
+          34,
+          1
+        ],
+        [
+          "WORD",
+          34,
+          40,
+          2
+        ],
+        [
+          "WORD",
+          41,
+          45,
+          2
+        ]
+      ],
+      "tree_sha256": "7442823022e24cc864c11c6ac0fb75932ff9b3d43958f16a2d81ecf8803ed396"
+    },
+    "7:odd_end": {
+      "anomalies": [
+        "UNCLOSED_SINGLE_QUOTE"
+      ],
+      "input_sha256": "cae290849675df2932a44e4335bf8eed09dcce089f5ab26417058cbb14760d35",
+      "scan_end": 22,
+      "single_parts": 8,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          22,
+          1
+        ]
+      ],
+      "tree_sha256": "3655def6f22a0b2be44448ed53a37dd185ce7f9ac146a7520eb5fa7a492c9863"
+    },
+    "7:open": {
+      "anomalies": [
+        "UNCLOSED_SINGLE_QUOTE"
+      ],
+      "input_sha256": "dbcd2ed2f69c03710a043fe834f06375731cb428609f214ab5072e32644122cf",
+      "scan_end": 36,
+      "single_parts": 8,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          36,
+          1
+        ]
+      ],
+      "tree_sha256": "87541f4deb6e6452550d6aac6f34db42e22a8929b33d81fc8361c5315fcb0256"
+    },
+    "ansi": {
+      "anomalies": [],
+      "input_sha256": "29e12a94b56e0bcd790455c591f2a8887af213499abca9fb027798e9cabafc4c",
+      "single_parts": 2,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          21,
+          1
+        ],
+        [
+          "OP",
+          21,
+          22,
+          1
+        ],
+        [
+          "WORD",
+          22,
+          28,
+          1
+        ],
+        [
+          "WORD",
+          29,
+          32,
+          1
+        ]
+      ],
+      "tree_sha256": "8ba1845f54275e0aa0711ef98bceec51624a992a2a94a660e31c4e9c9924130a"
+    },
+    "double": {
+      "anomalies": [],
+      "input_sha256": "e9f955694dccf3b653e89142cf49ba2b2386ec4e66ad3c33e4a8ca2ee5d15126",
+      "single_parts": 2,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          17,
+          1
+        ],
+        [
+          "WORD",
+          18,
+          19,
+          1
+        ],
+        [
+          "NEWLINE",
+          28,
+          29,
+          1
+        ],
+        [
+          "WORD",
+          29,
+          35,
+          2
+        ],
+        [
+          "WORD",
+          36,
+          40,
+          2
+        ]
+      ],
+      "tree_sha256": "abee1ca82632036661af7030f92da0cbb42a2310303a6b93954819858dd3f8af"
+    },
+    "escaped": {
+      "anomalies": [],
+      "input_sha256": "237c9816ddae009fd984c80cec79b301f8d4e2b9fecd0a38cb4daabb784aa626",
+      "single_parts": 2,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          18,
+          1
+        ],
+        [
+          "OP",
+          19,
+          21,
+          1
+        ],
+        [
+          "NEWLINE",
+          21,
+          22,
+          1
+        ],
+        [
+          "WORD",
+          22,
+          28,
+          2
+        ],
+        [
+          "WORD",
+          29,
+          33,
+          2
+        ]
+      ],
+      "tree_sha256": "880af12c70afa28912fc5527f89ed5acffcbfce91124634038118fe1295894a9"
+    },
+    "multiline": {
+      "anomalies": [],
+      "input_sha256": "106788e67ad35d79cf55a6d4ffaaaefa4b9250ec05fb93551c2e0100347b1204",
+      "single_parts": 3,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          23,
+          1
+        ],
+        [
+          "WORD",
+          24,
+          25,
+          3
+        ],
+        [
+          "NEWLINE",
+          34,
+          35,
+          3
+        ],
+        [
+          "WORD",
+          35,
+          41,
+          4
+        ],
+        [
+          "WORD",
+          42,
+          46,
+          4
+        ]
+      ],
+      "tree_sha256": "6064ba4b4511653b6810369c04308a5a358fbf6ac496dd2398c16d1b649fb5d9"
+    },
+    "names": {
+      "anomalies": [],
+      "input_sha256": "babf5835ef1eb8d0d212ceab6a889ca39331cbc4c940a7d809a9d39263055679",
+      "single_parts": 4,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          22,
+          1
+        ],
+        [
+          "WORD",
+          23,
+          24,
+          1
+        ],
+        [
+          "NEWLINE",
+          33,
+          34,
+          1
+        ],
+        [
+          "WORD",
+          34,
+          40,
+          2
+        ],
+        [
+          "WORD",
+          41,
+          45,
+          2
+        ]
+      ],
+      "tree_sha256": "b61bbeb96f0188927df595bfad07f3510c2152abf99a0aa4126db83469e1e667"
+    },
+    "separate": {
+      "anomalies": [],
+      "input_sha256": "db2cd18bf0d4de83ef1cb6207c0694215021452282e0dd8e321744bc5011357b",
+      "single_parts": 4,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          23,
+          1
+        ],
+        [
+          "OP",
+          24,
+          26,
+          1
+        ],
+        [
+          "NEWLINE",
+          26,
+          27,
+          1
+        ],
+        [
+          "WORD",
+          27,
+          33,
+          2
+        ],
+        [
+          "WORD",
+          34,
+          38,
+          2
+        ]
+      ],
+      "tree_sha256": "98e9227628614c6e74034087e5816cafe3a0f68805bb224a586c2043133791ed"
+    },
+    "single_open": {
+      "anomalies": [
+        "UNCLOSED_SINGLE_QUOTE"
+      ],
+      "input_sha256": "0f24069ad9f5cf8185b887faff5f6c3cbf8a1a11406ac9a415c7d181c1589565",
+      "single_parts": 1,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          8,
+          1
+        ]
+      ],
+      "tree_sha256": "8ddd6601ef894dfb5def27deca1d3c3834da2bba99eaad56248b4a09b96e3d41"
+    },
+    "single_pair": {
+      "anomalies": [],
+      "input_sha256": "5e1955e971d25d186da0e5d3d6443fcd70e0628a415173c776aa9be209377d94",
+      "single_parts": 1,
+      "spans": [
+        [
+          "WORD",
+          0,
+          6,
+          1
+        ],
+        [
+          "WORD",
+          7,
+          9,
+          1
+        ],
+        [
+          "OP",
+          9,
+          10,
+          1
+        ],
+        [
+          "WORD",
+          10,
+          16,
+          1
+        ],
+        [
+          "WORD",
+          17,
+          20,
+          1
+        ]
+      ],
+      "tree_sha256": "a689bdd49066eceeabd3ea98591fdfd7037682a0b435554af9486d1ea0647a2d"
+    }
+  }
+}

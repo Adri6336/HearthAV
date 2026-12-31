@@ -1,0 +1,29 @@
+{
+  "before": "b8de75e9e2499ec41856c4c77099b188c9fd58ab",
+  "after": "56085b3675fb73fa9a70339d38ff4d462c453e2f",
+  "pairs": [2,4,7,17,41],
+  "tails": {
+    "empty": {"raw":"","parts":[],"after":"pipe"},
+    "literal": {"raw":"杏","parts":[["literal","杏"]],"after":"comment"},
+    "closed": {"raw":"'芽\n茶'$stem","parts":[["single","芽\n茶"],["variable","stem"]],"after":"and"},
+    "open": {"raw":"'plum tree\nleaf","parts":[["single","plum tree\nleaf"]],"after":"end","open":true},
+    "odd_end": {"raw":"'","parts":[["single",""]],"after":"end","open":true}
+  },
+  "contexts": {
+    "single_pair": {"raw":"''","parts":[["single",""]],"after":"pipe"},
+    "single_open": {"raw":"'","parts":[["single",""]],"after":"end","open":true},
+    "names": {"raw":"'fig''''''pear'","parts":[["single","fig"],["single",""],["single",""],["single","pear"]],"after":"comment"},
+    "escaped": {"raw":"p\\'''''tail","parts":[["literal","p'"],["single",""],["single",""],["literal","tail"]],"after":"and"},
+    "double": {"raw":"\"α''β\"''''","parts":[["double","α''β"],["single",""],["single",""]],"after":"comment"},
+    "ansi": {"raw":"$'a\\tb'''''bud","parts":[["ansi","a\tb"],["single",""],["single",""],["literal","bud"]],"after":"pipe"},
+    "separate": {"raw":"''oak''''$stem''","parts":[["single",""],["literal","oak"],["single",""],["single",""],["variable","stem"],["single",""]],"after":"and"},
+    "multiline": {"raw":"'tea\npot''''図\n芽'","parts":[["single","tea\npot"],["single",""],["single","図\n芽"]],"after":"comment"}
+  },
+  "following_tokens": {
+    "pipe":[["","OP","|"],["","WORD","printf"],[" ","WORD","bud"]],
+    "comment":[["\t","WORD","芽"],[" ","COMMENT","# garden"],["","NEWLINE","\n"],["","WORD","printf"],[" ","WORD","pear"]],
+    "and":[[" ","OP","&&"],["","NEWLINE","\n"],["","WORD","printf"],["\t","WORD","stem"]],
+    "end":[]
+  },
+  "missing_delimiter":"UNCLOSED_SINGLE_QUOTE"
+}
