@@ -1,0 +1,161 @@
+{
+  "after": {
+    "AM-38": {
+      "all_service_nnp": 21,
+      "all_service_strict": 19,
+      "direct": [
+        27,
+        22,
+        12,
+        12,
+        12,
+        1.0,
+        true,
+        true
+      ],
+      "missing_strict": [],
+      "unit_hash": "db725d735dd040aa7cbc0566e6b6be307408e90cea0c37d24cd91949f61bf4e7"
+    },
+    "census": {
+      "ci_high": 1.0,
+      "ci_low": 1.0,
+      "details": {
+        "apparmor_profiles": 2,
+        "cap_holding_services": 12,
+        "cap_nnp_yes": 12,
+        "cap_protect_system_strict": 12,
+        "non_aligned_cap_units": [],
+        "polkit_actions": 4,
+        "service_nnp_yes": 21,
+        "service_protect_system_strict": 19,
+        "service_units": 22,
+        "total_units": 27
+      },
+      "domain_id": "D7",
+      "epistemic_u": 0.0,
+      "evidence_note": "12/12 cap-holding services enforce NoNewPrivileges=yes (12/12 ProtectSystem=strict); 21/22 services NNP=yes, 19/22 ProtectSystem=strict across 27 total units; 4 Polkit actions, 2 AppArmor profiles.",
+      "id": "AM-38",
+      "oracle_id": "hearthaudit_trust_boundaries_census",
+      "oracle_trust_boundary": "static_manifest_oracle",
+      "sample_size": 27,
+      "target_pass": true,
+      "value": 1.0,
+      "veto_pass": true
+    },
+    "commit": "e7826f1957a9e83a8854b22ba38b0ef6ca56a606",
+    "compiled": {
+      "execution": "c01d9961618cb8bb547c6f71d1386b43873d86f77cb1f5c595530a0cb7763caf",
+      "shield": "d6c24e4ea28c6bd8189c076a1f767962924719945a729215c30ead63d32b1125"
+    },
+    "prebuilt_shield_sha256": "d6c24e4ea28c6bd8189c076a1f767962924719945a729215c30ead63d32b1125",
+    "sha256": {
+      "confinement/exec-gate/gate.c": "5d349946b4c9824b02dc8a93f319d0af3b2324b90f448a930c7672428f80861a",
+      "docs/generated/codebase_graph.json": "bd64047ca3797acc18110cc0af51e70d734a2e2abe8c10acb135d9fdfc39c7fc",
+      "docs/subsystems.json": "cf4ad365f2ee7ed37a10233bbcfa6eb53b3aab8fb6023f7bcba75aebeda6e595",
+      "native/shield/manager_root.h": "f1a995d3899b4bc350d3ac42258855bc3fc98239d18f47d90315ea245008b667",
+      "native/shield/shield.c": "d2a5d60381fbf81bfe404785f5bfcace3ef0c12ccb87f1f21a1c7b7079d32c0e",
+      "tools/audit_lab/static_census.py": "3f7cd85b83353323c797e825bb9bca71b3f8f0e1f6aea43171e98ec9cd5737da"
+    },
+    "shield_build_identical": true,
+    "source_lines": {
+      "outside_metric": [
+        "confinement/exec-gate/gate.c"
+      ],
+      "registered_privileged_c": 10012,
+      "registered_privileged_total": 147460,
+      "three_files_loc": {
+        "confinement/exec-gate/gate.c": 293,
+        "native/shield/manager_root.h": 25,
+        "native/shield/shield.c": 820
+      },
+      "three_files_sum": 1138
+    }
+  },
+  "before": {
+    "AM-38": {
+      "all_service_nnp": 21,
+      "all_service_strict": 17,
+      "direct": [
+        27,
+        22,
+        12,
+        12,
+        10,
+        1.0,
+        false,
+        true
+      ],
+      "missing_strict": [
+        "confinement/exec-gate/hearthav-exec-gate.service",
+        "system/hearthav-input@.service"
+      ],
+      "unit_hash": "318e1a03087c49ff1b41ee8d1953cd9a78ecf2ff3cfd44583bee1ae82cc3dd02"
+    },
+    "census": {
+      "ci_high": 1.0,
+      "ci_low": 1.0,
+      "details": {
+        "apparmor_profiles": 2,
+        "cap_holding_services": 12,
+        "cap_nnp_yes": 12,
+        "cap_protect_system_strict": 10,
+        "non_aligned_cap_units": [],
+        "polkit_actions": 4,
+        "service_nnp_yes": 21,
+        "service_protect_system_strict": 17,
+        "service_units": 22,
+        "total_units": 27
+      },
+      "domain_id": "D7",
+      "epistemic_u": 0.0,
+      "evidence_note": "12/12 cap-holding services enforce NoNewPrivileges=yes (10/12 ProtectSystem=strict); 21/22 services NNP=yes, 17/22 ProtectSystem=strict across 27 total units; 4 Polkit actions, 2 AppArmor profiles.",
+      "id": "AM-38",
+      "oracle_id": "hearthaudit_trust_boundaries_census",
+      "oracle_trust_boundary": "static_manifest_oracle",
+      "sample_size": 27,
+      "target_pass": false,
+      "value": 1.0,
+      "veto_pass": true
+    },
+    "commit": "6041cee670ec769768b95f9844b3054f9e5d0e89",
+    "compiled": {
+      "execution": "fc9036f894ff8d47532da41fa4b0d13761e656c68cfd5bf98e8f7b754307059d",
+      "shield": "def10b8fe98340a55565dd33ce30a0febc17b5d24a8bf8991d14b705e86a19f1"
+    },
+    "prebuilt_shield_sha256": "def10b8fe98340a55565dd33ce30a0febc17b5d24a8bf8991d14b705e86a19f1",
+    "sha256": {
+      "confinement/exec-gate/gate.c": "9a63cfb3044e8c2eaa8d3c1557abb06e895f77c0218a7170fcdde1eb37dca8ba",
+      "docs/generated/codebase_graph.json": "33849ee4018c447d4a7743ba3a0e7b081e839f786a9a22a5cce2652805776cc4",
+      "docs/subsystems.json": "805764326e2e482faae7eae3e352d12c1c246d93d242d01217872582b1992a96",
+      "native/shield/shield.c": "c5089025093c3c7fdf8da8370e57f4b35fc8bcb077789fd4373fc09ff2483bd6",
+      "tools/audit_lab/static_census.py": "3f7cd85b83353323c797e825bb9bca71b3f8f0e1f6aea43171e98ec9cd5737da"
+    },
+    "shield_build_identical": true,
+    "source_lines": {
+      "outside_metric": [
+        "confinement/exec-gate/gate.c"
+      ],
+      "registered_privileged_c": 10013,
+      "registered_privileged_total": 147461,
+      "three_files_loc": {
+        "confinement/exec-gate/gate.c": 290,
+        "native/shield/shield.c": 846
+      },
+      "three_files_sum": 1136
+    }
+  },
+  "compiler": "cc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0",
+  "controls_sha256": "778b5b7c8e2bdabf6524e31cb506b0ea0cc2cdd3ff7091da628ee797b7ff071d",
+  "service_changes": {
+    "confinement/exec-gate/hearthav-exec-gate.service": [
+      "ExecStart",
+      "ProtectSystem",
+      "StandardInput"
+    ],
+    "system/hearthav-input@.service": [
+      "ExecStart",
+      "ProtectSystem",
+      "StandardInput"
+    ]
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "boots": {
+    "bind": {
+      "exit": 0,
+      "log_sha256": "941ba9791eab98c8c3237c5961d53bf31f8487159585b8ecf340e5eeeba68da6",
+      "wall_ns": 82824888142
+    },
+    "dedicated": {
+      "exit": 0,
+      "log_sha256": "0e37fde333b06e9846627094a32cd978bf19fd48530fafb0d877a4981226f1e9",
+      "wall_ns": 78309549035
+    },
+    "execution": {
+      "exit": 0,
+      "log_sha256": "cb5a76b8d2737c206bd96d17349558a9b2a5c0c431e6c6ec46d20b66cb81a12c",
+      "wall_ns": 42452844618
+    },
+    "old-execution": {
+      "exit": 1,
+      "log_sha256": "0cda9b5016681961ce947e2535aa40bef44913ce4293aaea15c6ae18d2bb8a3b",
+      "wall_ns": 36264763017
+    },
+    "old-input": {
+      "exit": 0,
+      "log_sha256": "a81ff44fc01b970e10dbd892d3b440d8fc06ed6aa628f57c66227654f5390355",
+      "wall_ns": 77470256761
+    },
+    "shield": {
+      "exit": 0,
+      "log_sha256": "019b0e2cfdb06326801a293316028d297ddec3dfa37e8c6277d5035398605ad7",
+      "wall_ns": 5295923536
+    },
+    "strict-only": {
+      "exit": 1,
+      "log_sha256": "1656e652cb8e407c0ed552d34f84c307a7786fb4860a592f8722c0937bc9ff59",
+      "wall_ns": 38338429188
+    }
+  },
+  "identity": {
+    "baseline": "6041cee670ec769768b95f9844b3054f9e5d0e89",
+    "image": "sha256:1d6c71de523086974926946e13191b3357f28d698e29dfa48790f44f74adc0e0",
+    "kernel_sha256": "fd1bce36d1f445baf7e5c93bf05c0eb33ae48889dddc099401f7c7f3a90ceb65",
+    "revision": "fb458a0c949c4ec86cd37b43b5eb0055101899b7",
+    "runner_sha256": "04fcdeb44cb86cbc6aea10d2fd9d3181862c6bd4977eb41e18dd538c7fda3b8f",
+    "sandbox_sha256": "98138dd5336817322d45a6d145e357f61eebf87dfb0c1646e3351744ca883255",
+    "source_sha256": {
+      "6041cee670ec769768b95f9844b3054f9e5d0e89": "91aa943d01f5883acdff55fcb1e372e8eae91d2daae15cafb1fb0a28e50589e0",
+      "fb458a0c949c4ec86cd37b43b5eb0055101899b7": "5367db836c98113c97bb17e42b1de282675ed81ae87f2fd2601bb85b5e237f21"
+    }
+  },
+  "support": {
+    "/usr/bin/xxd": "77c860a7486748805ed632735550864f2ddb784316da58e80db92a2264326d88",
+    "/usr/lib/systemd/system/dbus.service": "adde08ddc005ff1ef105d2d274ac7061a07294b6a441e8b78b3eadac2071f5c3",
+    "/usr/lib/systemd/system/dbus.socket": "12b7aaec8d1e007047ec12fc85b1cc6db78565dfb896850cd9148dee0455fe7e",
+    "/usr/share/dbus-1/system.conf": "feb423af18264b32b714be75cdf1ff3bdd4b24a052a17bdebb3f1fcc9e19c135",
+    "/usr/share/dbus-1/system.d/org.freedesktop.systemd1.conf": "6f711204f4e14642a5ac4bf4b29ce14e9ff5ae8173da2a086179962c254d9af7",
+    "headers": "0aba67cf85879e9fc95541496fbceedbc0fa61e79660c0dbb5c7fe6f5bd6e554"
+  }
+}

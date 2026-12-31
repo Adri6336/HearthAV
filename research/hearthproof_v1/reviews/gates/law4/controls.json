@@ -1,0 +1,47 @@
+{
+  "before":"6041cee670ec769768b95f9844b3054f9e5d0e89",
+  "after":"e7826f1957a9e83a8854b22ba38b0ef6ca56a606",
+  "units": {
+    "exec": ["confinement/exec-gate/hearthav-exec-gate.service", "/usr/lib/hearthav/hearth-exec-gate", "4s", "CAP_SYS_ADMIN"],
+    "input": ["system/hearthav-input@.service", "/usr/lib/hearthav/hearth-shield --inputs %i", "6s", "CAP_SYS_ADMIN CAP_SETUID CAP_SETGID"]
+  },
+  "AM-38": {
+    "before": [27,22,12,12,10,1.0,false,true],
+    "after": [27,22,12,12,12,1.0,true,true]
+  },
+  "manager": {
+    "valid": 0, "preceded_by_other_mount": 0, "not_readonly": 2, "fd_missing": 2,
+    "no_root_isolation": 2, "host_id_missing": 2, "local_inode_missing": 2,
+    "different_device": 2, "different_inode": 2, "same_mount_id": 2,
+    "table_unavailable": 2, "other_mount_id": 2, "wrong_target": 2, "table_incomplete": 2
+  },
+  "exec_layout": {
+    "valid": 0, "xfs": 0, "btrfs": 0, "home_replaced": 2, "inode_changed": 2,
+    "nested_account": 2, "nested_downloads": 2, "misc_mount": 0,
+    "readonly_owner": 2, "unexpected_permissions": 2, "noexec": 2, "no_proc": 2
+  },
+  "input_layout": {
+    "valid": 0, "xfs": 0, "same_volume": 1, "no_nodev": 1, "no_nosuid": 1, "no_noexec": 1,
+    "other_fs": 1, "owner_mismatch": 1, "unexpected_permissions": 1, "volume_mismatch": 1,
+    "changed_ancestor": 1, "no_quarantine": 1
+  },
+  "events": {
+    "exec": {
+      "mask": "FAN_OPEN_EXEC_PERM", "read_limit": 768,
+      "paths": ["/home/fern/Downloads/leaf","/home/fern/Documents/leaf","/home/alba/Downloads/pine/seed"],
+      "decisions": ["deny","allow","deny"]
+    },
+    "input": {
+      "mask": "FAN_OPEN_PERM", "read_limit": 8192,
+      "paths": ["/usr/bin/dash","/usr/bin/less","/usr/bin/ruby3.2","/usr/bin/lua5.3 (deleted)","/usr/bin/head"],
+      "decisions": ["deny","allow","deny","deny","allow"]
+    },
+    "shield": {
+      "mask": "FAN_OPEN_EXEC_PERM", "read_limit": 16384,
+      "paths": ["rose","bluebell","cypress"], "decisions": ["deny","deny","deny"]
+    }
+  },
+  "event_sequences": ["regular","repeat","retry_write","cancel_first","overflow","interrupted","empty_queue","stale","stale_twice"],
+  "proc_status": {"readable_owner":"deny", "unreadable_owner":"deny", "unreadable_other":"allow",
+                  "departed":"allow", "no_link":"allow"}
+}

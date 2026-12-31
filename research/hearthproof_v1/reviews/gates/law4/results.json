@@ -1,0 +1,397 @@
+{
+  "after": {
+    "arguments": {
+      "exec_unit_after": 0,
+      "exec_unit_before": 2,
+      "input_unit_after": 0,
+      "input_unit_before": 2,
+      "ordinary_shield_route": 3,
+      "tested_source_sha256": "a06fbef8d106aa45d8d82ba8e90b7af4d71bbc7560e261e87344485859a6b8fd"
+    },
+    "candidate_setup": {
+      "exec_layout": {
+        "btrfs": 0,
+        "home_replaced": 2,
+        "inode_changed": 2,
+        "misc_mount": 0,
+        "nested_account": 2,
+        "nested_downloads": 2,
+        "no_proc": 2,
+        "noexec": 2,
+        "readonly_owner": 2,
+        "unexpected_permissions": 2,
+        "valid": 0,
+        "xfs": 0
+      },
+      "input_layout": {
+        "changed_ancestor": 1,
+        "no_nodev": 1,
+        "no_noexec": 1,
+        "no_nosuid": 1,
+        "no_quarantine": 1,
+        "other_fs": 1,
+        "owner_mismatch": 1,
+        "same_volume": 1,
+        "unexpected_permissions": 1,
+        "valid": 0,
+        "volume_mismatch": 1,
+        "xfs": 0
+      },
+      "manager": {
+        "different_device": 2,
+        "different_inode": 2,
+        "fd_missing": 2,
+        "host_id_missing": 2,
+        "local_inode_missing": 2,
+        "no_root_isolation": 2,
+        "not_readonly": 2,
+        "other_mount_id": 2,
+        "preceded_by_other_mount": 0,
+        "same_mount_id": 2,
+        "table_incomplete": 2,
+        "table_unavailable": 2,
+        "valid": 0,
+        "wrong_target": 2
+      },
+      "tested_source_sha256": "87749e8aa3552ee3e7b8c33da48e5da953f5089c1fa0b127b99529a04b3cad0c"
+    },
+    "commit": "e7826f1957a9e83a8854b22ba38b0ef6ca56a606",
+    "event_source_sha256": "e942d5582e2adb5276032299470e18ff1c7004a122729e1ddb6618f48fe03e2d",
+    "startup_source_order": "matched"
+  },
+  "before": {
+    "arguments": {
+      "exec_unit_after": 2,
+      "exec_unit_before": 0,
+      "input_unit_after": 2,
+      "input_unit_before": 0,
+      "ordinary_shield_route": 3,
+      "tested_source_sha256": "2a152a60876aad126617f98330b1b45015aa3b8cd6914522502c1bf6c051fa1c"
+    },
+    "commit": "6041cee670ec769768b95f9844b3054f9e5d0e89",
+    "event_source_sha256": "f5673c67e94372baf1f944c5abbf386af94d1f8bee063d8c3b7e5a2dab939230"
+  },
+  "controls_sha256": "778b5b7c8e2bdabf6524e31cb506b0ea0cc2cdd3ff7091da628ee797b7ff071d",
+  "identical_events": {
+    "exec/cancel_first": {
+      "allowed_counter": 1,
+      "attempts": 3,
+      "closes": 3,
+      "denied": 1,
+      "overflow": 0,
+      "reads": 1,
+      "replies": "XAD",
+      "unknown": 0
+    },
+    "exec/empty_queue": {
+      "allowed_counter": 0,
+      "attempts": 0,
+      "closes": 0,
+      "denied": 0,
+      "overflow": 0,
+      "reads": 1,
+      "replies": "",
+      "unknown": 0
+    },
+    "exec/interrupted": {
+      "allowed_counter": 0,
+      "attempts": 0,
+      "closes": 0,
+      "denied": 0,
+      "overflow": 0,
+      "reads": 1,
+      "replies": "",
+      "unknown": 0
+    },
+    "exec/overflow": {
+      "allowed_counter": 1,
+      "attempts": 3,
+      "closes": 3,
+      "denied": 2,
+      "overflow": 1,
+      "reads": 1,
+      "replies": "DAD",
+      "unknown": 0
+    },
+    "exec/regular": {
+      "allowed_counter": 1,
+      "attempts": 3,
+      "closes": 3,
+      "denied": 2,
+      "overflow": 0,
+      "reads": 1,
+      "replies": "DAD",
+      "unknown": 0
+    },
+    "exec/repeat": {
+      "allowed_counter": 2,
+      "attempts": 6,
+      "closes": 6,
+      "denied": 4,
+      "overflow": 0,
+      "reads": 2,
+      "replies": "DADDAD",
+      "unknown": 0
+    },
+    "exec/retry_write": {
+      "allowed_counter": 1,
+      "attempts": 4,
+      "closes": 3,
+      "denied": 2,
+      "overflow": 0,
+      "reads": 1,
+      "replies": "DAD",
+      "unknown": 0
+    },
+    "exec/stale": {
+      "allowed_counter": 0,
+      "attempts": 0,
+      "closes": 0,
+      "denied": 0,
+      "overflow": 0,
+      "reads": 1,
+      "replies": "",
+      "unknown": 1
+    },
+    "exec/stale_twice": {
+      "allowed_counter": 0,
+      "attempts": 0,
+      "closes": 0,
+      "denied": 0,
+      "overflow": 0,
+      "reads": 2,
+      "replies": "",
+      "unknown": 2
+    },
+    "input/cancel_first": {
+      "allowed_counter": 0,
+      "attempts": 5,
+      "closes": 5,
+      "denied": 2,
+      "overflow": 0,
+      "reads": 1,
+      "replies": "XADDA",
+      "unknown": 0
+    },
+    "input/departed": {
+      "allowed_counter": 0,
+      "attempts": 1,
+      "closes": 1,
+      "denied": 0,
+      "overflow": 0,
+      "reads": 1,
+      "replies": "A",
+      "unknown": 1
+    },
+    "input/empty_queue": {
+      "allowed_counter": 0,
+      "attempts": 0,
+      "closes": 0,
+      "denied": 0,
+      "overflow": 0,
+      "reads": 1,
+      "replies": "",
+      "unknown": 0
+    },
+    "input/interrupted": {
+      "allowed_counter": 0,
+      "attempts": 0,
+      "closes": 0,
+      "denied": 0,
+      "overflow": 0,
+      "reads": 1,
+      "replies": "",
+      "unknown": 0
+    },
+    "input/no_link": {
+      "allowed_counter": 0,
+      "attempts": 1,
+      "closes": 1,
+      "denied": 0,
+      "overflow": 0,
+      "reads": 1,
+      "replies": "A",
+      "unknown": 1
+    },
+    "input/overflow": {
+      "allowed_counter": 0,
+      "attempts": 5,
+      "closes": 5,
+      "denied": 3,
+      "overflow": 1,
+      "reads": 1,
+      "replies": "DADDA",
+      "unknown": 0
+    },
+    "input/readable_owner": {
+      "allowed_counter": 0,
+      "attempts": 1,
+      "closes": 1,
+      "denied": 1,
+      "overflow": 0,
+      "reads": 1,
+      "replies": "D",
+      "unknown": 0
+    },
+    "input/regular": {
+      "allowed_counter": 0,
+      "attempts": 5,
+      "closes": 5,
+      "denied": 3,
+      "overflow": 0,
+      "reads": 1,
+      "replies": "DADDA",
+      "unknown": 0
+    },
+    "input/repeat": {
+      "allowed_counter": 0,
+      "attempts": 10,
+      "closes": 10,
+      "denied": 6,
+      "overflow": 0,
+      "reads": 2,
+      "replies": "DADDADADDA",
+      "unknown": 0
+    },
+    "input/retry_write": {
+      "allowed_counter": 0,
+      "attempts": 6,
+      "closes": 5,
+      "denied": 3,
+      "overflow": 0,
+      "reads": 1,
+      "replies": "DADDA",
+      "unknown": 0
+    },
+    "input/stale": {
+      "allowed_counter": 0,
+      "attempts": 0,
+      "closes": 0,
+      "denied": 0,
+      "overflow": 0,
+      "reads": 1,
+      "replies": "",
+      "unknown": 1
+    },
+    "input/stale_twice": {
+      "allowed_counter": 0,
+      "attempts": 0,
+      "closes": 0,
+      "denied": 0,
+      "overflow": 0,
+      "reads": 2,
+      "replies": "",
+      "unknown": 2
+    },
+    "input/unreadable_other": {
+      "allowed_counter": 0,
+      "attempts": 1,
+      "closes": 1,
+      "denied": 0,
+      "overflow": 0,
+      "reads": 1,
+      "replies": "A",
+      "unknown": 1
+    },
+    "input/unreadable_owner": {
+      "allowed_counter": 0,
+      "attempts": 1,
+      "closes": 1,
+      "denied": 1,
+      "overflow": 0,
+      "reads": 1,
+      "replies": "D",
+      "unknown": 1
+    },
+    "shield/cancel_first": {
+      "allowed_counter": 0,
+      "attempts": 3,
+      "closes": 3,
+      "denied": 2,
+      "overflow": 0,
+      "reads": 1,
+      "replies": "XDD",
+      "unknown": 0
+    },
+    "shield/empty_queue": {
+      "allowed_counter": 0,
+      "attempts": 0,
+      "closes": 0,
+      "denied": 0,
+      "overflow": 0,
+      "reads": 1,
+      "replies": "",
+      "unknown": 0
+    },
+    "shield/interrupted": {
+      "allowed_counter": 0,
+      "attempts": 0,
+      "closes": 0,
+      "denied": 0,
+      "overflow": 0,
+      "reads": 1,
+      "replies": "",
+      "unknown": 0
+    },
+    "shield/overflow": {
+      "allowed_counter": 0,
+      "attempts": 3,
+      "closes": 3,
+      "denied": 3,
+      "overflow": 1,
+      "reads": 1,
+      "replies": "DDD",
+      "unknown": 0
+    },
+    "shield/regular": {
+      "allowed_counter": 0,
+      "attempts": 3,
+      "closes": 3,
+      "denied": 3,
+      "overflow": 0,
+      "reads": 1,
+      "replies": "DDD",
+      "unknown": 0
+    },
+    "shield/repeat": {
+      "allowed_counter": 0,
+      "attempts": 6,
+      "closes": 6,
+      "denied": 6,
+      "overflow": 0,
+      "reads": 2,
+      "replies": "DDDDDD",
+      "unknown": 0
+    },
+    "shield/retry_write": {
+      "allowed_counter": 0,
+      "attempts": 4,
+      "closes": 3,
+      "denied": 3,
+      "overflow": 0,
+      "reads": 1,
+      "replies": "DDD",
+      "unknown": 0
+    },
+    "shield/stale": {
+      "allowed_counter": 0,
+      "attempts": 0,
+      "closes": 0,
+      "denied": 0,
+      "overflow": 0,
+      "reads": 1,
+      "replies": "",
+      "unknown": 1
+    },
+    "shield/stale_twice": {
+      "allowed_counter": 0,
+      "attempts": 0,
+      "closes": 0,
+      "denied": 0,
+      "overflow": 0,
+      "reads": 2,
+      "replies": "",
+      "unknown": 1
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "base": "6041cee670ec769768b95f9844b3054f9e5d0e89",
+  "candidate": "e7826f1957a9e83a8854b22ba38b0ef6ca56a606",
+  "direct_pairs": [
+    ["/home/river/Documents/atlas", "/home/river/Downloads/atlas"],
+    ["/home/sage_17/Projects/chalk/ruler", "/home/sage_17/Downloads/chalk/ruler"],
+    ["/home/wren-24/Pictures/五月", "/home/wren-24/Downloads/五月"],
+    ["/home/goldleaf/Notes/shoreline map", "/home/goldleaf/Downloads/shoreline map"]
+  ],
+  "input_pairs": [
+    ["/usr/bin/evince","/usr/bin/dash"],
+    ["/usr/bin/atril","/usr/bin/tclsh8.6"],
+    ["/usr/bin/gedit","/usr/bin/fish"],
+    ["/usr/bin/eog","/usr/bin/ruby3.1"],
+    ["/usr/bin/inkscape","/usr/bin/perl"],
+    ["/usr/bin/xreader","/usr/bin/nodejs"]
+  ],
+  "manager_controls": ["valid","writable_service","unrelated_root","same_mount","missing_mount_id","wrong_target","manager_table_unavailable"],
+  "mount_ids": [413,739,1198],
+  "width_height": [[831,621],[967,673],[1087,713],[1291,749]],
+  "pixel_scales": [1,2],
+  "dpi_percent": [100,125],
+  "skins": ["classic","xp","tangerine"],
+  "action_order": ["Investigate","Deep Probe File","Export…","Quarantine…","Mark safe…","Dismiss","Restore…"],
+  "enabled": {"empty":"0000001","selected":"1111111","marked":"1110101","isolated":"1110011"},
+  "qa": "Direct and input pairs are [allow, deny]. Only valid manager evidence may pass. Preserve labels, mapped buttons, enabled states and focus. Compare horizontal scroller range, action fit and row wrapping at each size."
+}

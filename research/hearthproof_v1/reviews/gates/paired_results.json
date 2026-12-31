@@ -1,0 +1,2883 @@
+{
+  "activity": {
+    "base/1/100": {
+      "dpi": 96.0,
+      "gtk": [
+        3,
+        24,
+        33
+      ],
+      "observations": {
+        "classic/1087/empty": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "classic/1087/isolated": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "classic/1087/marked": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "classic/1087/selected": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "classic/1291/empty": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "classic/1291/isolated": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "classic/1291/marked": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "classic/1291/selected": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "classic/831/empty": [
+          18,
+          0,
+          1,
+          1,
+          31
+        ],
+        "classic/831/isolated": [
+          28,
+          1,
+          1,
+          1,
+          31
+        ],
+        "classic/831/marked": [
+          22,
+          1,
+          1,
+          1,
+          31
+        ],
+        "classic/831/selected": [
+          18,
+          0,
+          1,
+          1,
+          31
+        ],
+        "classic/967/empty": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "classic/967/isolated": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "classic/967/marked": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "classic/967/selected": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/1087/empty": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/1087/isolated": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/1087/marked": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/1087/selected": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/1291/empty": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/1291/isolated": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/1291/marked": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/1291/selected": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/831/empty": [
+          18,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/831/isolated": [
+          28,
+          1,
+          1,
+          1,
+          31
+        ],
+        "tangerine/831/marked": [
+          22,
+          1,
+          1,
+          1,
+          31
+        ],
+        "tangerine/831/selected": [
+          18,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/967/empty": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/967/isolated": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/967/marked": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/967/selected": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "xp/1087/empty": [
+          0,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/1087/isolated": [
+          0,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/1087/marked": [
+          0,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/1087/selected": [
+          0,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/1291/empty": [
+          0,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/1291/isolated": [
+          0,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/1291/marked": [
+          0,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/1291/selected": [
+          0,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/831/empty": [
+          14,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/831/isolated": [
+          24,
+          1,
+          1,
+          1,
+          34
+        ],
+        "xp/831/marked": [
+          18,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/831/selected": [
+          14,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/967/empty": [
+          0,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/967/isolated": [
+          0,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/967/marked": [
+          0,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/967/selected": [
+          0,
+          0,
+          1,
+          1,
+          34
+        ]
+      },
+      "scale": 1
+    },
+    "base/1/125": {
+      "dpi": 120.0,
+      "gtk": [
+        3,
+        24,
+        33
+      ],
+      "observations": {
+        "classic/1087/empty": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "classic/1087/isolated": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "classic/1087/marked": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "classic/1087/selected": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "classic/1291/empty": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "classic/1291/isolated": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "classic/1291/marked": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "classic/1291/selected": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "classic/831/empty": [
+          152,
+          2,
+          1,
+          1,
+          18
+        ],
+        "classic/831/isolated": [
+          164,
+          2,
+          1,
+          1,
+          18
+        ],
+        "classic/831/marked": [
+          156,
+          2,
+          1,
+          1,
+          18
+        ],
+        "classic/831/selected": [
+          152,
+          2,
+          1,
+          1,
+          18
+        ],
+        "classic/967/empty": [
+          34,
+          1,
+          1,
+          1,
+          18
+        ],
+        "classic/967/isolated": [
+          46,
+          1,
+          1,
+          1,
+          18
+        ],
+        "classic/967/marked": [
+          38,
+          1,
+          1,
+          1,
+          18
+        ],
+        "classic/967/selected": [
+          34,
+          1,
+          1,
+          1,
+          18
+        ],
+        "tangerine/1087/empty": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "tangerine/1087/isolated": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "tangerine/1087/marked": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "tangerine/1087/selected": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "tangerine/1291/empty": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "tangerine/1291/isolated": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "tangerine/1291/marked": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "tangerine/1291/selected": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "tangerine/831/empty": [
+          152,
+          2,
+          1,
+          1,
+          18
+        ],
+        "tangerine/831/isolated": [
+          164,
+          2,
+          1,
+          1,
+          18
+        ],
+        "tangerine/831/marked": [
+          156,
+          2,
+          1,
+          1,
+          18
+        ],
+        "tangerine/831/selected": [
+          152,
+          2,
+          1,
+          1,
+          18
+        ],
+        "tangerine/967/empty": [
+          34,
+          1,
+          1,
+          1,
+          18
+        ],
+        "tangerine/967/isolated": [
+          46,
+          1,
+          1,
+          1,
+          18
+        ],
+        "tangerine/967/marked": [
+          38,
+          1,
+          1,
+          1,
+          18
+        ],
+        "tangerine/967/selected": [
+          34,
+          1,
+          1,
+          1,
+          18
+        ],
+        "xp/1087/empty": [
+          0,
+          0,
+          1,
+          1,
+          38
+        ],
+        "xp/1087/isolated": [
+          0,
+          0,
+          1,
+          1,
+          38
+        ],
+        "xp/1087/marked": [
+          0,
+          0,
+          1,
+          1,
+          38
+        ],
+        "xp/1087/selected": [
+          0,
+          0,
+          1,
+          1,
+          38
+        ],
+        "xp/1291/empty": [
+          0,
+          0,
+          1,
+          1,
+          38
+        ],
+        "xp/1291/isolated": [
+          0,
+          0,
+          1,
+          1,
+          38
+        ],
+        "xp/1291/marked": [
+          0,
+          0,
+          1,
+          1,
+          38
+        ],
+        "xp/1291/selected": [
+          0,
+          0,
+          1,
+          1,
+          38
+        ],
+        "xp/831/empty": [
+          148,
+          2,
+          1,
+          1,
+          38
+        ],
+        "xp/831/isolated": [
+          160,
+          2,
+          1,
+          1,
+          38
+        ],
+        "xp/831/marked": [
+          152,
+          2,
+          1,
+          1,
+          38
+        ],
+        "xp/831/selected": [
+          148,
+          2,
+          1,
+          1,
+          38
+        ],
+        "xp/967/empty": [
+          30,
+          0,
+          1,
+          1,
+          38
+        ],
+        "xp/967/isolated": [
+          42,
+          1,
+          1,
+          1,
+          38
+        ],
+        "xp/967/marked": [
+          34,
+          1,
+          1,
+          1,
+          38
+        ],
+        "xp/967/selected": [
+          30,
+          0,
+          1,
+          1,
+          38
+        ]
+      },
+      "scale": 1
+    },
+    "base/2/100": {
+      "dpi": 96.0,
+      "gtk": [
+        3,
+        24,
+        33
+      ],
+      "observations": {
+        "classic/1087/empty": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "classic/1087/isolated": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "classic/1087/marked": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "classic/1087/selected": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "classic/1291/empty": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "classic/1291/isolated": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "classic/1291/marked": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "classic/1291/selected": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "classic/831/empty": [
+          18,
+          0,
+          1,
+          1,
+          31
+        ],
+        "classic/831/isolated": [
+          28,
+          1,
+          1,
+          1,
+          31
+        ],
+        "classic/831/marked": [
+          22,
+          1,
+          1,
+          1,
+          31
+        ],
+        "classic/831/selected": [
+          18,
+          0,
+          1,
+          1,
+          31
+        ],
+        "classic/967/empty": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "classic/967/isolated": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "classic/967/marked": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "classic/967/selected": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/1087/empty": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/1087/isolated": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/1087/marked": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/1087/selected": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/1291/empty": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/1291/isolated": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/1291/marked": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/1291/selected": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/831/empty": [
+          18,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/831/isolated": [
+          28,
+          1,
+          1,
+          1,
+          31
+        ],
+        "tangerine/831/marked": [
+          22,
+          1,
+          1,
+          1,
+          31
+        ],
+        "tangerine/831/selected": [
+          18,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/967/empty": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/967/isolated": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/967/marked": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "tangerine/967/selected": [
+          0,
+          0,
+          1,
+          1,
+          31
+        ],
+        "xp/1087/empty": [
+          0,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/1087/isolated": [
+          0,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/1087/marked": [
+          0,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/1087/selected": [
+          0,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/1291/empty": [
+          0,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/1291/isolated": [
+          0,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/1291/marked": [
+          0,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/1291/selected": [
+          0,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/831/empty": [
+          14,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/831/isolated": [
+          24,
+          1,
+          1,
+          1,
+          34
+        ],
+        "xp/831/marked": [
+          18,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/831/selected": [
+          14,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/967/empty": [
+          0,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/967/isolated": [
+          0,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/967/marked": [
+          0,
+          0,
+          1,
+          1,
+          34
+        ],
+        "xp/967/selected": [
+          0,
+          0,
+          1,
+          1,
+          34
+        ]
+      },
+      "scale": 2
+    },
+    "base/2/125": {
+      "dpi": 120.0,
+      "gtk": [
+        3,
+        24,
+        33
+      ],
+      "observations": {
+        "classic/1087/empty": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "classic/1087/isolated": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "classic/1087/marked": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "classic/1087/selected": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "classic/1291/empty": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "classic/1291/isolated": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "classic/1291/marked": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "classic/1291/selected": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "classic/831/empty": [
+          152,
+          2,
+          1,
+          1,
+          18
+        ],
+        "classic/831/isolated": [
+          164,
+          2,
+          1,
+          1,
+          18
+        ],
+        "classic/831/marked": [
+          156,
+          2,
+          1,
+          1,
+          18
+        ],
+        "classic/831/selected": [
+          152,
+          2,
+          1,
+          1,
+          18
+        ],
+        "classic/967/empty": [
+          34,
+          1,
+          1,
+          1,
+          18
+        ],
+        "classic/967/isolated": [
+          46,
+          1,
+          1,
+          1,
+          18
+        ],
+        "classic/967/marked": [
+          38,
+          1,
+          1,
+          1,
+          18
+        ],
+        "classic/967/selected": [
+          34,
+          1,
+          1,
+          1,
+          18
+        ],
+        "tangerine/1087/empty": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "tangerine/1087/isolated": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "tangerine/1087/marked": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "tangerine/1087/selected": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "tangerine/1291/empty": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "tangerine/1291/isolated": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "tangerine/1291/marked": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "tangerine/1291/selected": [
+          0,
+          0,
+          1,
+          1,
+          18
+        ],
+        "tangerine/831/empty": [
+          152,
+          2,
+          1,
+          1,
+          18
+        ],
+        "tangerine/831/isolated": [
+          164,
+          2,
+          1,
+          1,
+          18
+        ],
+        "tangerine/831/marked": [
+          156,
+          2,
+          1,
+          1,
+          18
+        ],
+        "tangerine/831/selected": [
+          152,
+          2,
+          1,
+          1,
+          18
+        ],
+        "tangerine/967/empty": [
+          34,
+          1,
+          1,
+          1,
+          18
+        ],
+        "tangerine/967/isolated": [
+          46,
+          1,
+          1,
+          1,
+          18
+        ],
+        "tangerine/967/marked": [
+          38,
+          1,
+          1,
+          1,
+          18
+        ],
+        "tangerine/967/selected": [
+          34,
+          1,
+          1,
+          1,
+          18
+        ],
+        "xp/1087/empty": [
+          0,
+          0,
+          1,
+          1,
+          38
+        ],
+        "xp/1087/isolated": [
+          0,
+          0,
+          1,
+          1,
+          38
+        ],
+        "xp/1087/marked": [
+          0,
+          0,
+          1,
+          1,
+          38
+        ],
+        "xp/1087/selected": [
+          0,
+          0,
+          1,
+          1,
+          38
+        ],
+        "xp/1291/empty": [
+          0,
+          0,
+          1,
+          1,
+          38
+        ],
+        "xp/1291/isolated": [
+          0,
+          0,
+          1,
+          1,
+          38
+        ],
+        "xp/1291/marked": [
+          0,
+          0,
+          1,
+          1,
+          38
+        ],
+        "xp/1291/selected": [
+          0,
+          0,
+          1,
+          1,
+          38
+        ],
+        "xp/831/empty": [
+          148,
+          2,
+          1,
+          1,
+          38
+        ],
+        "xp/831/isolated": [
+          160,
+          2,
+          1,
+          1,
+          38
+        ],
+        "xp/831/marked": [
+          152,
+          2,
+          1,
+          1,
+          38
+        ],
+        "xp/831/selected": [
+          148,
+          2,
+          1,
+          1,
+          38
+        ],
+        "xp/967/empty": [
+          30,
+          0,
+          1,
+          1,
+          38
+        ],
+        "xp/967/isolated": [
+          42,
+          1,
+          1,
+          1,
+          38
+        ],
+        "xp/967/marked": [
+          34,
+          1,
+          1,
+          1,
+          38
+        ],
+        "xp/967/selected": [
+          30,
+          0,
+          1,
+          1,
+          38
+        ]
+      },
+      "scale": 2
+    },
+    "candidate/1/100": {
+      "dpi": 96.0,
+      "gtk": [
+        3,
+        24,
+        33
+      ],
+      "observations": {
+        "classic/1087/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1087/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1087/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1087/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1291/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1291/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1291/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1291/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/831/empty": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "classic/831/isolated": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "classic/831/marked": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "classic/831/selected": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "classic/967/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/967/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/967/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/967/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1087/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1087/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1087/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1087/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1291/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1291/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1291/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1291/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/831/empty": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "tangerine/831/isolated": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "tangerine/831/marked": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "tangerine/831/selected": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "tangerine/967/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/967/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/967/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/967/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1087/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1087/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1087/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1087/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1291/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1291/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1291/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1291/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/831/empty": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "xp/831/isolated": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "xp/831/marked": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "xp/831/selected": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "xp/967/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/967/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/967/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/967/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ]
+      },
+      "scale": 1
+    },
+    "candidate/1/125": {
+      "dpi": 120.0,
+      "gtk": [
+        3,
+        24,
+        33
+      ],
+      "observations": {
+        "classic/1087/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1087/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1087/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1087/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1291/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1291/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1291/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1291/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/831/empty": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "classic/831/isolated": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "classic/831/marked": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "classic/831/selected": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "classic/967/empty": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "classic/967/isolated": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "classic/967/marked": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "classic/967/selected": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "tangerine/1087/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1087/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1087/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1087/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1291/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1291/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1291/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1291/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/831/empty": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "tangerine/831/isolated": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "tangerine/831/marked": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "tangerine/831/selected": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "tangerine/967/empty": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "tangerine/967/isolated": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "tangerine/967/marked": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "tangerine/967/selected": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "xp/1087/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1087/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1087/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1087/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1291/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1291/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1291/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1291/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/831/empty": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "xp/831/isolated": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "xp/831/marked": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "xp/831/selected": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "xp/967/empty": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "xp/967/isolated": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "xp/967/marked": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "xp/967/selected": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ]
+      },
+      "scale": 1
+    },
+    "candidate/2/100": {
+      "dpi": 96.0,
+      "gtk": [
+        3,
+        24,
+        33
+      ],
+      "observations": {
+        "classic/1087/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1087/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1087/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1087/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1291/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1291/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1291/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1291/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/831/empty": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "classic/831/isolated": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "classic/831/marked": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "classic/831/selected": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "classic/967/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/967/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/967/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/967/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1087/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1087/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1087/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1087/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1291/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1291/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1291/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1291/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/831/empty": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "tangerine/831/isolated": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "tangerine/831/marked": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "tangerine/831/selected": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "tangerine/967/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/967/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/967/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/967/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1087/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1087/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1087/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1087/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1291/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1291/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1291/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1291/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/831/empty": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "xp/831/isolated": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "xp/831/marked": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "xp/831/selected": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "xp/967/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/967/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/967/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/967/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ]
+      },
+      "scale": 2
+    },
+    "candidate/2/125": {
+      "dpi": 120.0,
+      "gtk": [
+        3,
+        24,
+        33
+      ],
+      "observations": {
+        "classic/1087/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1087/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1087/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1087/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1291/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1291/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1291/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/1291/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "classic/831/empty": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "classic/831/isolated": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "classic/831/marked": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "classic/831/selected": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "classic/967/empty": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "classic/967/isolated": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "classic/967/marked": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "classic/967/selected": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "tangerine/1087/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1087/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1087/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1087/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1291/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1291/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1291/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/1291/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "tangerine/831/empty": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "tangerine/831/isolated": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "tangerine/831/marked": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "tangerine/831/selected": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "tangerine/967/empty": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "tangerine/967/isolated": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "tangerine/967/marked": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "tangerine/967/selected": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "xp/1087/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1087/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1087/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1087/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1291/empty": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1291/isolated": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1291/marked": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/1291/selected": [
+          0,
+          0,
+          1,
+          1,
+          0
+        ],
+        "xp/831/empty": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "xp/831/isolated": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "xp/831/marked": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "xp/831/selected": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "xp/967/empty": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "xp/967/isolated": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "xp/967/marked": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ],
+        "xp/967/selected": [
+          0,
+          0,
+          2,
+          1,
+          0
+        ]
+      },
+      "scale": 2
+    }
+  },
+  "base": "6041cee670ec769768b95f9844b3054f9e5d0e89",
+  "candidate": "e7826f1957a9e83a8854b22ba38b0ef6ca56a606",
+  "controls_sha256": {
+    "paired_activity.py": "e0230d14613ad653b61700052c7246360701bfa50e587cffac970ee2feaadd64",
+    "paired_controls.json": "bae98a7cf72785f2555d8c9059d0701d3ad528bee86e8a7b9348bd72816deab5",
+    "paired_events.c": "1d7c34b484c66ad4e5460dcc8d50bf85f225075ba1c82ce81e2f0a7bb167aaef",
+    "paired_matrix.py": "cdf301954619036b7c92f3d5c6c437e9a9171763ac980591cd5b0a67f17e78bf",
+    "paired_review.py": "68c06d2f6b845e543bc94e0006512fe4b5355fa48155cfc73fdd206aaa45e34c"
+  },
+  "fields": [
+    "horizontal_scroll_px",
+    "buttons_outside_view",
+    "action_rows",
+    "tab_order_ok",
+    "search_hint_width_excess_px"
+  ],
+  "issues": [],
+  "native": {
+    "base/direct": {
+      "1198": [
+        "10",
+        "AAAADDDD"
+      ],
+      "413": [
+        "10",
+        "ADADADAD"
+      ],
+      "739": [
+        "10",
+        "DADADADA"
+      ]
+    },
+    "base/input": {
+      "1198": [
+        "AAAAAADDDDDD",
+        "classifier-only"
+      ],
+      "413": [
+        "ADADADADADAD",
+        "classifier-only"
+      ],
+      "739": [
+        "DADADADADADA",
+        "classifier-only"
+      ]
+    },
+    "candidate/direct": {
+      "1198": [
+        "10",
+        "AAAADDDD",
+        "1000000"
+      ],
+      "413": [
+        "10",
+        "ADADADAD",
+        "1000000"
+      ],
+      "739": [
+        "10",
+        "DADADADA",
+        "1000000"
+      ]
+    },
+    "candidate/input": {
+      "1198": [
+        "AAAAAADDDDDD",
+        "AAAAAADDDDDD",
+        "1000000"
+      ],
+      "413": [
+        "ADADADADADAD",
+        "ADADADADADAD",
+        "1000000"
+      ],
+      "739": [
+        "DADADADADADA",
+        "DADADADADADA",
+        "1000000"
+      ]
+    }
+  },
+  "source_sha256": {
+    "base": "348e85aacd722b87afede42291871197049ac437bac52b551e7586090dbff783",
+    "candidate": "5aecc19fb69929d1ba0be4c682bd8af5bf223aeeed9bb3f9f831f61cd3eb0c34"
+  },
+  "summary": {
+    "base": {
+      "actions_beyond_view": 54,
+      "hint_excess": 192,
+      "horizontal_scroll": 72,
+      "tab_order": 192,
+      "views": 192,
+      "wrapped": 0
+    },
+    "candidate": {
+      "actions_beyond_view": 0,
+      "hint_excess": 0,
+      "horizontal_scroll": 0,
+      "tab_order": 192,
+      "views": 192,
+      "wrapped": 72
+    }
+  }
+}
