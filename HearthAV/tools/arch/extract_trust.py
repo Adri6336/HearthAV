@@ -8,13 +8,12 @@ from __future__ import annotations
 
 import ast
 import collections
-import os
 from pathlib import Path
 import re
 from typing import Any
 import xml.etree.ElementTree as ET
 
-from .cache_store import CacheStore, read_and_hash
+from .cache_store import CacheStore, read_and_hash, source_directories
 
 
 def _rel_repo(path: Path, repo_root: Path) -> str:
@@ -157,13 +156,12 @@ def extract_trust_boundaries(hearth_root: Path, repo_root: Path, cache: CacheSto
     unit_suffixes = (".service", ".socket", ".timer", ".slice", ".target")
     unit_files: list[Path] = []
     policy_files: list[Path] = []
-    for root, dirs, files in os.walk(hearth_root):
-        dirs[:] = [d for d in dirs if d not in {"target", "__pycache__", "docs"}]
+    for root, files in source_directories(hearth_root, cache):
         for f in files:
             if f.endswith(unit_suffixes):
-                unit_files.append(Path(root) / f)
+                unit_files.append(root / f)
             elif f.endswith(".policy"):
-                policy_files.append(Path(root) / f)
+                policy_files.append(root / f)
     unit_files.sort()
     user_units = packaged_user_units(hearth_root, cache=cache)
     units: list[dict[str, Any]] = []

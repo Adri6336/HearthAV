@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .cache_store import CacheStore, read_and_hash
+from .cache_store import CacheStore, read_and_hash, source_directories
 from .extract_py import _resolve_py
 
 
@@ -21,6 +21,7 @@ def _source_role_and_owner(
     owners: dict[str, str],
     entrypoints: dict[str, str],
     folders: dict[str, str],
+    folder_owners: dict[Path, str | None],
     flat_set: set[str],
     shipments: dict[str, Any],
     is_test_fn: Any,
@@ -28,7 +29,10 @@ def _source_role_and_owner(
     path = Path(name)
     owner = (owners.get(path.name) if name in flat_set else owners.get(name)) or entrypoints.get(name)
     if not owner:
-        owner = next((folders[p.as_posix()] for p in path.parents if p.as_posix() in folders), None)
+        parent = path.parent
+        if parent not in folder_owners:
+            folder_owners[parent] = next((folders[p] for p in map(Path.as_posix, path.parents) if p in folders), None)
+        owner = folder_owners[parent]
     if is_test_fn(path):
         role = "test"
     elif not owner:
@@ -72,7 +76,8 @@ def cached_source_index(
                 raise ValueError(f"Duplicate directory owner for {folder}")
             folders[folder] = owner
 
-    names = python_graph_mod.python_paths(hearth_root, entrypoints)
+    directories = source_directories(hearth_root, cache) if cache and cache.enabled else None
+    names = python_graph_mod.python_paths(hearth_root, entrypoints, directories=directories)
     paths = set(names)
     flat = python_graph_mod.flat_module_index(paths)
     flat_set = set(flat.values())
@@ -93,9 +98,10 @@ def cached_source_index(
     contexts = {(): ({}, base_ctx)}
     sources: dict[str, dict[str, Any]] = {}
     active_keys: set[str] = set()
+    folder_owners: dict[Path, str | None] = {}
     for name in names:
         owner, role = _source_role_and_owner(
-            name, owners, entrypoints, folders, flat_set, shipments, python_graph_mod.is_test,
+            name, owners, entrypoints, folders, folder_owners, flat_set, shipments, python_graph_mod.is_test,
         )
         group_key = tuple(groups.get(name, ()))
         if group_key not in contexts:

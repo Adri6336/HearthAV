@@ -14,7 +14,7 @@ from pathlib import Path
 import re
 from typing import Any
 
-from .cache_store import CacheStore, read_and_hash
+from .cache_store import CacheStore, read_and_hash, source_directories
 from .extract_c_bpf import analyze_c_source
 from .extract_py import analyze_python_source
 from .extract_rust import analyze_rust_source
@@ -122,10 +122,8 @@ def audit_research_boundary(
     used_allow: set[tuple[str, str]] = set()
     active_keys: set[str] = set()
 
-    for root, dirs, files in os.walk(hearth_root):
-        dirs[:] = [d for d in dirs if d not in {"target", "__pycache__", "docs"}]
-        root_p = Path(root)
-        rel_dir = os.path.relpath(root, repo_root).replace(os.sep, "/")
+    for root_p, files in source_directories(hearth_root, cache):
+        rel_dir = os.path.relpath(root_p, repo_root).replace(os.sep, "/")
         for f in sorted(files):
             p = root_p / f
             if not f.endswith((".py", ".sh", ".rs", ".c", ".h")) and p not in entrypoints:

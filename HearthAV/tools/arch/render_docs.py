@@ -320,9 +320,14 @@ def render_subsystem_map(
         "Standard desktop package, portable tree (relative paths), single-file setup bundle (`HearthAV-Setup.run`), offline companion including its optional runtime, and live Rescue image. Units listed here invoke the file directly in ExecStart or ExecStartPre. Optional launchers and the supplemental data ISO are outside this table. The offline and Rescue scanners omit the deferred desktop memory check in `scan_preflight.py`.", "",
         "| Source | Desktop | Portable | Setup | Offline | Rescue | Direct unit |", "| --- | --- | --- | --- | --- | --- | --- |",
     ]
+    unit_commands = [
+        (u["unit"], {arg for cmd in (u["exec"], *u["exec_pre"]) for arg in cmd.split()})
+        for u in trust["units"]
+    ]
     for source, paths in sorted(shipments.items()):
         destinations = [paths.get(ed, "—") for ed in ("desktop", "portable", "setup", "offline", "rescue")]
-        units = [u["unit"] for u in trust["units"] if any(path in cmd.split() for cmd in [u["exec"], *u["exec_pre"]] for path in paths.values() if path.startswith("/"))]
+        absolute = {path for path in paths.values() if path.startswith("/")}
+        units = [name for name, args in unit_commands if not args.isdisjoint(absolute)]
         links = ", ".join(f"[`{Path(u).name}`](../../{u})" for u in units)
         lines.append(f"| [`{source}`](../../{source}) | " + " | ".join(destinations) + f" | {links or '—'} |")
     lines.append("")

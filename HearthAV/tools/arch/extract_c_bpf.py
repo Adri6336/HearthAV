@@ -12,7 +12,7 @@ from pathlib import Path
 import re
 from typing import Any
 
-from .cache_store import CacheStore, read_and_hash
+from .cache_store import CacheStore, read_and_hash, source_directories
 from .extract_rust import extract_ipc_sites_text
 
 _C_STRING = r'"(?:\\.|[^"\\])*"'
@@ -245,11 +245,10 @@ def extract_abi_bpf_ipc(
     """Extract eBPF hooks/maps, C ABI ``_Static_assert`` contracts, and Rust IPC sites."""
     contracts: dict[str, list[dict[str, Any]]] = {"bpf_hooks": [], "bpf_maps": [], "static_asserts": []}
     c_files: list[Path] = []
-    for root, dirs, files in os.walk(hearth_root):
-        dirs[:] = [d for d in dirs if d not in {"target", "__pycache__", "docs"}]
+    for root, files in source_directories(hearth_root, cache):
         for f in files:
             if f.endswith(".bpf.c") or (f.endswith((".c", ".h")) and not f.startswith("test_")):
-                c_files.append(Path(root) / f)
+                c_files.append(root / f)
     active_keys: set[str] = set()
     for cf in sorted(c_files):
         rel = os.path.relpath(cf, repo_root).replace(os.sep, "/")
@@ -302,9 +301,7 @@ def extract_c_and_bash_metrics(
     c_active: set[str] = set()
     sh_active: set[str] = set()
 
-    for root, dirs, files in os.walk(hearth_root):
-        dirs[:] = [d for d in dirs if d not in {"target", "__pycache__", "docs"}]
-        directory = Path(root)
+    for directory, files in source_directories(hearth_root, cache):
         for f in sorted(files):
             p = directory / f
             if f.endswith((".c", ".h")):

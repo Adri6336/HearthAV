@@ -12,11 +12,92 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _paths  # noqa: F401
 from tools import gen_docs
 from tools import python_graph as graph
-from tools.arch import ANALYZER_VERSION, cached_graph, fitness_gates
+from tools.arch import (ANALYZER_VERSION, cache_store, cached_graph, extract_c_bpf, extract_trust,
+                        fitness_gates, render_docs)
 from tools.arch.cache_store import CacheStore
 
 
 class PythonGraph(unittest.TestCase):
+    def test_one_source_walk_per_check_with_independent_markdown_scope(self):
+        manifest = {"subsystems": [
+            dict(id="main", subdirs=["pkg"], py_modules=["guard"], rust_crates=[], rust_bins=[]),
+            dict(id="child", subdirs=["pkg/a"], py_modules=[], rust_crates=[], rust_bins=[]),
+        ]}
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            root = repo / "HearthAV"
+            for name in ("pkg/a", "pkg/b", "docs", "pkg/target", "__pycache__"):
+                (root / name).mkdir(parents=True)
+            (root / "guard.py").write_text("")
+            (root / "pkg/main.service").write_text("[Service]\nExecStart=/bin/true\n")
+            (root / "pkg/channel.h").write_text("/* sample */\n")
+            for name in ("core/crates/hearth-ipc/src/lib.rs", "core/bins/hearthd/src/service.rs",
+                         "core/bins/hearthd/src/gate.rs"):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).touch()
+            for name in ("docs", "pkg/target", "__pycache__"):
+                (root / name / "other.service").touch()
+                (root / name / "other.py").touch()
+                (root / name / "guide.md").write_text("[note](missing)")
+            (root / "pkg/link").symlink_to(root / "docs", target_is_directory=True)
+
+            def check():
+                cache = CacheStore(repo / "cache.json", ANALYZER_VERSION)
+                with patch.object(cache_store.os, "walk", wraps=cache_store.os.walk) as walk:
+                    trust = extract_trust.extract_trust_boundaries(root, repo, cache)
+                    extract_c_bpf.extract_abi_bpf_ipc(root, repo, cache)
+                    sources = cached_graph.cached_source_index(root, manifest, {}, graph, cache)
+                    stats = extract_c_bpf.extract_c_and_bash_metrics(root, repo, cache)
+                    refs = fitness_gates.audit_research_boundary(manifest, root, repo, cache)
+                    walk.assert_called_once_with(root)
+                self.assertEqual([u["unit"] for u in trust["units"]], ["pkg/main.service"])
+                self.assertEqual([f["file"] for f in stats["c_files"]], ["pkg/channel.h"])
+                self.assertEqual(refs, ([], []))
+                self.assertEqual(sources, graph.source_index(root, manifest, {}))
+                count, broken = fitness_gates.audit_markdown_links(root, repo, cache)
+                self.assertEqual(count, 2)
+                self.assertEqual({f for f, _ in broken},
+                                 {"HearthAV/docs/guide.md", "HearthAV/__pycache__/guide.md"})
+                cache.save()
+                return {name: row["owner"] for name, row in sources.items()}
+
+            self.assertEqual(check(), {"guard.py": "main"})
+            first = root / "pkg/a/one.py"
+            second = root / "pkg/a/two.py"
+            first.touch()
+            second.touch()
+            self.assertEqual(check(), {"guard.py": "main", "pkg/a/one.py": "child", "pkg/a/two.py": "child"})
+            first.rename(root / "pkg/b/one.py")
+            second.unlink()
+            self.assertEqual(check(), {"guard.py": "main", "pkg/b/one.py": "main"})
+
+    def test_source_inventory_is_per_root_and_uncached_discovery_is_live(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            first, second = repo / "a", repo / "b"
+            for folder in (first, second):
+                folder.mkdir()
+                (folder / "unit").touch()
+            cache = CacheStore(repo / "cache.json", ANALYZER_VERSION)
+            for folder in (first, second):
+                self.assertEqual(cache_store.source_directories(folder, cache), ((folder, ("unit",)),))
+            cold = CacheStore(None, ANALYZER_VERSION, enabled=False)
+            self.assertEqual(cache_store.source_directories(first, cold), ((first, ("unit",)),))
+            (first / "unit").rename(first / "new")
+            self.assertEqual(cache_store.source_directories(first, cold), ((first, ("new",)),))
+
+    def test_service_links_match_whole_absolute_arguments_once_in_unit_order(self):
+        shipments = {"tool.py": {"desktop": "/opt/tool", "setup": "/opt/tool", "portable": "tool"}}
+        trust = {"units": [
+            {"unit": "z.service", "exec": "/bin/run /opt/tool", "exec_pre": ["/opt/tool"]},
+            {"unit": "a.service", "exec": "/bin/run", "exec_pre": ["/bin/run\t/opt/tool"]},
+            {"unit": "sub.service", "exec": "/opt/toolkit --config=/opt/tool", "exec_pre": []},
+            {"unit": "rel.service", "exec": "tool", "exec_pre": []},
+        ]}
+        output = render_docs.render_subsystem_map({"subsystems": []}, {}, {}, shipments, trust, Path(), Path())
+        self.assertEqual(output.splitlines()[-1].split(" | ")[-1],
+                         "[`z.service`](../../z.service), [`a.service`](../../a.service) |")
+
     def test_reference_walk_preserves_import_context_and_alias_order(self):
         src = """import importlib as il
 import builtins as bi

@@ -30,12 +30,19 @@ def flat_module_index(paths):
     return flat
 
 
-def python_paths(root: Path, entrypoints):
-    """Discover files independently of ownership so new paths cannot disappear."""
-    paths = set()
+def _source_directories(root: Path):
+    """Standalone discovery for callers without the documentation tool's inventory."""
     for folder, dirs, files in os.walk(root):
         dirs[:] = [d for d in dirs if d not in {"target", "__pycache__", "docs"}]
-        directory = Path(folder)
+        yield Path(folder), files
+
+
+def python_paths(root: Path, entrypoints, *, directories=None):
+    """Discover files independently of ownership so new paths cannot disappear."""
+    paths = set()
+    if directories is None:
+        directories = _source_directories(root)
+    for directory, files in directories:
         prefix = directory.relative_to(root)
         for name in files:
             if name.endswith(".py"):
