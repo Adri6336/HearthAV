@@ -48,6 +48,9 @@ preceding whitespace for token recognition after checking for comments.
 Keep the end of both searches on the same line. This is a correctness
 change, separate from the timing comparison.
 
+The [quote follow-up](0013-adjacent-single-quotes.md) covers the
+separate decision to recognise spans of empty quoted parts.
+
 ## Verification and trade-offs
 
 Use the [paired protocol](../../../research/hearthproof_v1/history/PROTOCOL.md),

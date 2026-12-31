@@ -4435,9 +4435,9 @@
         },
         "service-sandboxed": {
           "c_loc": 4791,
-          "py_loc": 62904,
+          "py_loc": 62917,
           "rust_loc": 0,
-          "total_loc": 67695
+          "total_loc": 67708
         },
         "unprivileged-user": {
           "c_loc": 3201,
@@ -13633,36 +13633,36 @@
     "hearthshell_words": {
       "deep_nest_fns": [
         {
-          "end_line": 598,
-          "line": 539,
+          "end_line": 599,
+          "line": 540,
           "max_nesting": 7,
           "name": "_scan_arith_embedded_substs",
           "qualname": "_scan_arith_embedded_substs"
         },
         {
-          "end_line": 396,
-          "line": 187,
+          "end_line": 397,
+          "line": 188,
           "max_nesting": 6,
           "name": "_scan_balanced_paren",
           "qualname": "_scan_balanced_paren"
         },
         {
-          "end_line": 800,
-          "line": 703,
+          "end_line": 801,
+          "line": 704,
           "max_nesting": 6,
           "name": "_decompose_double_quoted_parts",
           "qualname": "_decompose_double_quoted_parts"
         },
         {
-          "end_line": 1173,
-          "line": 932,
+          "end_line": 1186,
+          "line": 945,
           "max_nesting": 6,
           "name": "_decompose_word",
           "qualname": "_decompose_word"
         },
         {
-          "end_line": 844,
-          "line": 803,
+          "end_line": 845,
+          "line": 804,
           "max_nesting": 5,
           "name": "_try_parse_brace_expansion",
           "qualname": "_try_parse_brace_expansion"
@@ -13675,8 +13675,8 @@
         {
           "cc": 112,
           "cog_c": 299,
-          "end_line": 1173,
-          "line": 932,
+          "end_line": 1186,
+          "line": 945,
           "loc": 242,
           "max_nesting": 6,
           "name": "_decompose_word",
@@ -13685,8 +13685,8 @@
         {
           "cc": 95,
           "cog_c": 212,
-          "end_line": 396,
-          "line": 187,
+          "end_line": 397,
+          "line": 188,
           "loc": 210,
           "max_nesting": 6,
           "name": "_scan_balanced_paren",
@@ -13695,8 +13695,8 @@
         {
           "cc": 37,
           "cog_c": 103,
-          "end_line": 800,
-          "line": 703,
+          "end_line": 801,
+          "line": 704,
           "loc": 98,
           "max_nesting": 6,
           "name": "_decompose_double_quoted_parts",
@@ -13705,8 +13705,8 @@
         {
           "cc": 32,
           "cog_c": 75,
-          "end_line": 598,
-          "line": 539,
+          "end_line": 599,
+          "line": 540,
           "loc": 60,
           "max_nesting": 7,
           "name": "_scan_arith_embedded_substs",
@@ -13715,8 +13715,8 @@
         {
           "cc": 42,
           "cog_c": 55,
-          "end_line": 700,
-          "line": 601,
+          "end_line": 701,
+          "line": 602,
           "loc": 100,
           "max_nesting": 4,
           "name": "_parse_param_expansion",
@@ -13732,7 +13732,7 @@
       "imports": [
         "hearthshell_ast"
       ],
-      "loc": 1174,
+      "loc": 1187,
       "long_functions": [],
       "max_cog_c": 299,
       "max_nesting": 7,
@@ -13747,8 +13747,8 @@
       "tests": [
         "tests/hearthshell/test_hearthshell_literal_spans.py"
       ],
-      "total_cc": 492,
-      "total_cog_c": 1008,
+      "total_cc": 494,
+      "total_cog_c": 1013,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -21474,7 +21474,7 @@
       "references": [
         {
           "kind": "module",
-          "line": 8,
+          "line": 9,
           "target": "src/hearthshell/hearthshell_ast.py"
         }
       ],

@@ -152,7 +152,7 @@ flowchart LR
 | [`hearthshell_translate_rules.py`](../../src/hearthshell/hearthshell_translate_rules.py) | 1526 | 9 | 3 | — | 0 | HearthShell Pillar C effect constants, path/regex matchers, AST walkers, and effect IR model. |
 | [`hearthshell_translate_tools.py`](../../src/hearthshell/hearthshell_translate_tools.py) | 1747 | 2 | 4 | — | 0 | HearthShell Pillar C proxy/wrapper, build tool, interpreter, file-write, and container lowerers. |
 | [`hearthshell_url_policy.py`](../../src/hearthshell/hearthshell_url_policy.py) | 545 | 5 | 2 | — | 3 | HearthShell offline URL provenance classification rules (`P0`-`P2`). |
-| [`hearthshell_words.py`](../../src/hearthshell/hearthshell_words.py) | 1174 | 3 | 1 | — | 1 | HearthShell Pillar A Bash word decomposition, quoting, ANSI-C, and expansion scanners. |
+| [`hearthshell_words.py`](../../src/hearthshell/hearthshell_words.py) | 1187 | 3 | 1 | — | 1 | HearthShell Pillar A Bash word decomposition, quoting, ANSI-C, and expansion scanners. |
 
 ## 4. Packaging, Release Signing, Installers & VM QA (`build_release_qa`)
 

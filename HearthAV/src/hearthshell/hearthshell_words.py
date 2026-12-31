@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from itertools import repeat
 import re
 
 from hearthshell_ast import (
@@ -902,12 +903,24 @@ def _scan_bracket_part(
     return None, i + 1, rbracket_exhausted
 
 
+_ADJACENT_QUOTES = re.compile(r"'{2,}")
+
+
 def _scan_single_quotes(
     src: str, pos: int, ctx: _ParseContext, parts: list[Any] | None = None
 ) -> int:
     """Consume adjacent quotes, preserving every part, even an empty or unclosed one."""
     n = len(src)
     while pos < n and src[pos] == "'":
+        run = _ADJACENT_QUOTES.match(src, pos)
+        if run:
+            # Only complete pairs are empty parts. Leave an odd final quote
+            # to open the next part, which may contain text or be unclosed.
+            pairs = (run.end() - pos) // 2
+            if parts is not None:
+                parts.extend(map(SingleQuotedPart, repeat("", pairs)))
+            pos += 2 * pairs
+            continue
         end = src.find("'", pos + 1)
         if end == -1:
             ctx.add_anomaly("UNCLOSED_SINGLE_QUOTE")

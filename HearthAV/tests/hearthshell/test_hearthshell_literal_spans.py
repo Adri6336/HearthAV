@@ -76,6 +76,48 @@ class LiteralSpans(unittest.TestCase):
                 model.SingleQuotedPart(x) for x in ["foo", "b\\c", *expected]])
             self.assertEqual(result.parse_anomalies, issues)
 
+    def test_empty_quote_runs_preserve_parts_and_unmatched_tails(self):
+        for count in (1, 2, 3, 31, 128, 1025):
+            for suffix, last, closed in (("", [], True), ("'x\ny'", ["x\ny"], True),
+                                         ("'", [""], False), ("'end", ["end"], False)):
+                with self.subTest(count=count, suffix=suffix):
+                    source = r"z\'" + "''" * count + suffix
+                    result = parser.parse_bash(source)
+                    word, = result.statements[0].words
+                    self.assertEqual(word.raw, source)
+                    self.assertEqual(word.parts, [model.LiteralPart("z'")] + [
+                        model.SingleQuotedPart(part) for part in [""] * count + last])
+                    self.assertEqual(len({id(node) for node in word.parts}), len(word.parts))
+                    self.assertEqual(result.parse_anomalies, [] if closed else ["UNCLOSED_SINGLE_QUOTE"])
+
+    def test_quote_run_stops_before_following_syntax_and_keeps_offsets(self):
+        head = "'a'" + "''" * 23 + "'b\nc'" + "$tail"
+        tokens, ctx = tokenize(head + "&&\nnext")
+        self.assertEqual([(t.value, t.offset, t.line) for t in tokens],
+                         [(head, 0, 1), ("&&", len(head), 2), ("\n", len(head) + 2, 2),
+                          ("next", len(head) + 3, 3)])
+        self.assertFalse(ctx.anomalies)
+        parts = parser.parse_bash(head).statements[0].words[0].parts
+        self.assertEqual([p.text for p in parts[:-1]], ["a"] + [""] * 23 + ["b\nc"])
+        self.assertEqual(parts[-1].name, "tail")
+
+    def test_lexer_and_decomposer_avoid_a_search_per_empty_quote(self):
+        class CountingText(str):
+            calls = 0
+
+            def find(self, *args):
+                self.calls += 1
+                return super().find(*args)
+
+        for parts in (None, []):
+            raw = CountingText("''" * 4096 + "'last'next")
+            end = words._scan_single_quotes(raw, 0, model._ParseContext(), parts)
+            self.assertEqual(raw[end:], "next")
+            self.assertLessEqual(raw.calls, 2)
+            if parts is not None:
+                self.assertEqual(len(parts), 4097)
+                self.assertEqual(parts[-1], model.SingleQuotedPart("last"))
+
     def test_brace_only_literal_does_not_allocate_a_candidate_stack(self):
         raw = "{" * 64_000 + "}" * 64_000
         with patch.object(words, "_precompute_valid_braces", side_effect=AssertionError):
