@@ -1016,11 +1016,11 @@ def _is_comment_line_at(text: str, pos: int) -> bool:
 
 
 def _has_smuggled_fetch_linear(trimmed: str) -> bool:
-    """Strictly O(n) single-pass-per-line check for curl/wget fetch+sink smuggling.
+    """Check for a fetch command and a later sink on one non-comment line in O(n).
 
-    Mathematically equivalent to finding any `(curl|wget|...)` followed by a sink flag/pipe
-    on the same non-comment line: because `i_min <= i < j`, checking ONLY the first fetch
-    keyword per line guarantees at most 2 linear scans total even on 256 KiB single-line bombs.
+    The whole-text precheck can only rule out a sink. On each eligible line,
+    any sink following a fetch also follows the first fetch. This bounds the
+    remaining searches to one command search and at most one sink search per line.
     """
     # A sink must occur somewhere. Only the per-line check below can confirm a pair.
     if not SMUGGLED_FETCH_SINK_RE.search(trimmed):
@@ -1030,7 +1030,7 @@ def _has_smuggled_fetch_linear(trimmed: str) -> bool:
     while pos < n:
         nl = trimmed.find("\n", pos)
         end = n if nl == -1 else nl
-        # Skip leading whitespace / comment lines in O(1)
+        # Scan leading whitespace once and skip comment lines.
         i = pos
         while i < end and trimmed[i] in " \t":
             i += 1

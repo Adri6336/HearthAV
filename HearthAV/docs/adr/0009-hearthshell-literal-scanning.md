@@ -32,6 +32,16 @@ line check only for the existence test in spoof detection. Keep the
 original text for the positive result. Check necessary punctuation before
 trying the full INI, YAML, TSV and equation rules. No cache survives a call.
 
+The [clipboard follow-up](../../../research/hearthproof_v1/reviews/clipboard/PLAN.md)
+extends this decision to line joins. Reuse facts about equal adjacent
+lines and advance the join state for every occurrence. Test distinct code
+points in bounded chunks only for the presence of invisible characters.
+Preserve the original ordered input for removal and classification.
+A document without a sink can skip the line searches. This depends on
+the sink expression matching the same way before a newline as it does
+at the end of a line. Revisit that condition if the expression changes.
+Positive decisions still require the original same-line checks.
+
 ## Verification and trade-offs
 
 Use the [paired protocol](../../../research/hearthproof_v1/history/PROTOCOL.md),
