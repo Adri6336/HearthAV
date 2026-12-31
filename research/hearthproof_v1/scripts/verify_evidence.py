@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regrade the joint C0 and C1 evidence in a full Git checkout without a VM, Lean or network."""
+"""Regrade C0, C1 and the independent checks in a full Git checkout without a VM, Lean or network."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ import study_tracker
 import verify_c1
 import paired_baselines
 import static_reference
+from grading import schema
 
 HP = Path(__file__).resolve().parents[1]
 ROOT = HP.parents[1]
@@ -26,6 +27,7 @@ BASE = "68b4324a9787d6a86e5c2236fe0a1b555c6af09a"
 REGISTER = "8828eae44166da408782ca37aa6d7eadfffdc286"
 GATE = "683e7873f244f53a972753f374275610b0107ac3"
 BUNDLE = "46dc22f28b10ecb5cec3bf050ba98f7c508a2347"
+REVIEW_RECEIPT = "73a80b9ebc2107af9704dedc526c44088fe7c8bd"
 
 
 def require(ok, issue):
@@ -34,7 +36,46 @@ def require(ok, issue):
 
 
 def git(*args):
-    return subprocess.check_output(["git", *args], cwd=ROOT, timeout=60)
+    return subprocess.check_output(["git", "--no-replace-objects", *args], cwd=ROOT, timeout=60)
+
+
+def review_sources(folder):
+    """Show which earlier fixtures still cover the integrated product's exact sources."""
+    products = {title: (old, new) for title, old, new in paired_baselines.PRODUCT_PAIRS}
+    before, after = products["Integration"]
+    guests = read(folder / "gates/guests/receipt.json")["identity"]
+    desktop = read(folder / "gates/paired_results.json")
+    require(guests["baseline"] == desktop["base"] == before, "different service or desktop baseline")
+    require(set(read(folder / "docs/integration.json")["runs"]) == {before, after},
+            "different integrated documentation revisions")
+    for revision, paths in (
+        (desktop["candidate"], ("src/desktop_ui", "tests/desktop_ui")),
+        (guests["revision"], ("confinement", "native", "system", "prebuilt", "packaging", "tests/vm")),
+        (products["Quote runs"][1], ("src/hearthshell",)),
+    ):
+        git("merge-base", "--is-ancestor", revision, after)
+        git("diff", "--quiet", "--no-ext-diff", "--no-textconv", revision, after, "--",
+            *("HearthAV/" + path for path in paths))
+
+
+def review_archive():
+    """Bind each recorded input and replay program to Git before running any of them."""
+    folder = HP / "reviews"
+    git("merge-base", "--is-ancestor", REVIEW_RECEIPT, "HEAD")
+    names = git("ls-tree", "-rz", "--name-only", REVIEW_RECEIPT, "--", str(folder.relative_to(ROOT)))
+    checked = 0
+    for name in names.decode().split("\0"):
+        if not name or ROOT / name == folder / "README.md":
+            continue
+        expected = git("show", f"{REVIEW_RECEIPT}:{name}")
+        current = schema._read_regular_bytes(ROOT / name, 4 << 20)
+        require(current == expected, f"changed review evidence: {name}")
+        checked += 1
+    require(checked, "missing review archive")
+    review_sources(folder)
+    print(f"Verified {checked} original review files.", flush=True)
+    subprocess.run([sys.executable, "-IBS", folder / "replay.py", "--archive-only"],
+                   cwd=ROOT, check=True, timeout=120)
 
 
 def read(path):
@@ -199,6 +240,9 @@ def main():
     print(static_reference.summary(static_reference.replay()))
     for line in paired_baselines.verify_parser_followup(BASE):
         print(line)
+    for line in paired_baselines.describe_products():
+        print(line)
+    review_archive()
     frozen()
     guest(proof_cases())
     diagnostics()

@@ -22,6 +22,28 @@ class TamperTests(unittest.TestCase):
 
         return patch.object(evidence, "read", side_effect=altered)
 
+    def test_changed_reviews_stop_before_replay(self):
+        original = evidence.schema._read_regular_bytes
+        for filename in ("clipboard/check.py", "docs/integration.json", "gates/guests/receipt.json"):
+            def altered(path, limit):
+                raw = original(path, limit)
+                return raw + b" " if path == evidence.HP / "reviews" / filename else raw
+
+            with (self.subTest(filename=filename),
+                  patch.object(evidence.schema, "_read_regular_bytes", side_effect=altered),
+                  self.assertRaisesRegex(ValueError, "changed review evidence")):
+                evidence.review_archive()
+
+    def test_review_pins_cover_the_integrated_product(self):
+        folder = evidence.HP / "reviews"
+        evidence.review_sources(folder)
+        with (self.change("paired_results.json", lambda d: d.update(base="0" * 40)),
+              self.assertRaisesRegex(ValueError, "different service or desktop baseline")):
+            evidence.review_sources(folder)
+        with (self.change("integration.json", lambda d: d["runs"].popitem()),
+              self.assertRaisesRegex(ValueError, "different integrated documentation")):
+            evidence.review_sources(folder)
+
     def test_outage_does_not_count_as_a_rejection(self):
         with self.change("pa.json", lambda p: p["results"][0].update(verdict="inconclusive")):
             with self.assertRaises(ValueError):
