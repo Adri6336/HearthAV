@@ -5,6 +5,48 @@ the implementation. They worked independently of each other and the author.
 This is technical review only. Maintainers retain the decision to accept
 each proposed ADR and authorise a release.
 
+## Review outcomes
+
+The [validation record](VALIDATION.md) connects the engineering work to
+the [source comparisons](../history/README.md). The [Law 4 accounting review](law4/integrated-166b77c1.md)
+independently reconciled 42 additional bundles, including both lost
+paired targets. The optional build has a separate [14-bundle comparison](packaging/optional-pair.md).
+No decision card changed.
+
+| Review | What the check established |
+| --- | --- |
+| [AM-38 and Activity](gates/README.md) | Manager-visible mounts were necessary for the two permission services. Both historical misses are retained in seven guest logs. The Activity controls fit in all 192 candidate layouts. |
+| [Documentation](docs/README.md) | Independent checks found missing contract invalidation and unused cache keys. Both have regression tests. Timing receipts preserve each of the four comparisons. |
+| [Clipboard](clipboard/README.md) | A same-line helper missed one expectation in both revisions. Its correction passed the original nine labels. |
+| [Quote runs](quotes/README.md) | Parsing kept separate, editable parts for paired quotes. Two independent suites and the original parser controls checked preservation. |
+| [Optional packages](packaging/README.md) | Five editions preserve the source inventory. Independent fixtures, real builds, staged workers and a CPython 3.10 guest cover different parts of the change. |
+
+### Reproduce the checks
+
+From a trusted full checkout, run the archived checks without launching
+any service, guest, graphical session or performance measurement.
+
+```sh
+review=research/hearthproof_v1/reviews
+python3 -IBS "$review/replay.py" --archive-only
+python3 -IBS "$review/packaging/verify.py"
+python3 -IB research/hearthproof_v1/scripts/verify_evidence.py
+```
+
+The joint checker includes the archive regrade and the historical
+source comparisons. It requires a C compiler. For a fresh replay of
+the independent non-graphical fixtures, use the following command.
+
+```sh
+python3 -IBS research/hearthproof_v1/reviews/replay.py --followups
+python3 -IBS research/hearthproof_v1/reviews/packaging/verify.py --followups
+```
+
+This also regrades the stored timings and guest logs. It does not time
+the fixtures again or start a guest. See the [GTK reviewer’s notes](gates/paired_review.md)
+and the [guest protocol](gates/README.md) for their separate requirements.
+The public inputs cannot count again as blind evidence.
+
 ## Parser and documentation extractor at 6041cee6
 
 The [original integration record](../history/VALIDATION.md) identifies

@@ -19,7 +19,8 @@ to see the source revisions, scanner control, AM-23 medians, veto counts,
 missed targets and overall verdicts for either programme. The viewer
 regrades the paired source evidence in the background when you open
 the tab. A missing or altered record produces a warning. The other tabs
-remain available. The text tracker lists the same card comparisons.
+remain available. The text tracker also lists the four product comparisons
+and the AM-38 target separately from its scalar value.
 
 ```sh
 python3 -IB research/hearthproof_v1/gui/study_viewer.py
@@ -40,6 +41,36 @@ Its dedicated test caught the difference. Each pair had identical values
 on 28 non-timing S1 metrics. All 36 runs missed both the parser target
 and the strict service protection target. A passing scanner check grants
 no extra credit to the hypotheses or the other 41 unmeasured metrics.
+
+## Follow-up comparisons on 31 December 2026
+
+The [independent reviews](../reviews/README.md) and
+[validation record](../reviews/VALIDATION.md) accompany four additional
+comparisons. These rows describe engineering work. They leave the
+hypothesis decisions and the six earlier archives intact.
+
+| Scope | Source pair | AM-23 median of six maxima, ms | Runs above 100 ms | Lost paired targets |
+| --- | --- | ---: | ---: | --- |
+| [Clipboard](../reviews/clipboard/README.md) | [f930ee89 → 4201d1f5](archive/f930ee890e41-4201d1f56537/comparison.json) | 111.20 → 107.07 | 4 → 3 | Blocks 3 and 6 |
+| [Quote runs](../reviews/quotes/README.md) | [b8de75e9 → 56085b36](archive/b8de75e9e249-56085b3675fb/comparison.json) | 91.37 → 56.68 | 2 → 1 | Block 5 |
+| Integration | [6041cee6 → 71fc4e45](archive/6041cee670ec-71fc4e45e758/comparison.json) | 82.12 → 51.44 | 0 → 0 | None |
+| [Optional build](../reviews/packaging/README.md) | [71fc4e45 → 98822095](archive/71fc4e45e758-98822095612d/comparison.json) | 59.76 → 57.00 | 0 → 0 | None |
+
+All four comparisons kept RV-A-05 passing on both sides and had no
+AM-23 veto. The first two still flag a loss when an individual pair
+crosses the target. These series ran at different times. Compare
+revisions within a row. On integration the median within-pair change
+was −31.39 ms. All six candidate maxima were between 48.28 and 53.26 ms.
+
+The [service checks](../reviews/gates/README.md) explain the change in
+AM-38. No-new-privileges coverage stayed at 12/12. Strict protection
+rose from 10/12 to 12/12 of those services. The integrated target was
+met in 0/6 then 6/6 S1 runs. All 31 measured S1 targets passed on the
+integrated candidate. The optional build preserved all measured targets
+on both sides, including AM-38 in 6/6 runs each. That comparison uses a
+fresh set of measurements at the shared revision. Neither comparison
+establishes package size or startup behaviour. The full 72-metric verdict
+remained inconclusive.
 
 ## The original static audit
 
@@ -70,8 +101,9 @@ the scanner or parser. Use the paired S1 runs and scanner control above.
 ## Verify offline
 
 Use a full Git checkout with Python 3.10 or newer. The first command checks
-both notebooks and regrades the card comparisons. The second also checks
-the original static audit, parser follow-up and original programme evidence.
+both notebooks and regrades the card and product comparisons. The second
+also checks the original static audit, parser follow-up, archived reviews
+and original programme evidence.
 It needs a C compiler and runs the pinned research tools in private storage.
 Neither command runs a historical product, starts a VM or appends to the
 audit ledger. The history **tests** below also run trusted host workers
@@ -86,14 +118,34 @@ python3 -IB -m unittest discover -s research/hearthproof_v1/history
 python3 -IB -m unittest discover -s research/hearthproof_v1/scripts
 ```
 
+To check the [GTK comparison page](../gui/test_comparisons.py) on
+a private display, run the smoke check and switching test below.
+The test supplies a missing recording and a changed report at read
+time. It never edits the archived files. It also checks that a late
+failure from the previous programme cannot overwrite valid results.
+
+```sh
+(
+    set -e
+    gui=research/hearthproof_v1/gui
+    export GTK_THEME=Adwaita GDK_BACKEND=x11 NO_AT_BRIDGE=1 HEARTHAV_GTK_TESTS=1
+    display="-screen 0 1600x1000x24 -nolisten tcp -extension GLX"
+    xvfb-run -a -e /dev/stderr -s "$display" python3 -IB "$gui/study_viewer.py" --smoke
+    xvfb-run -a -e /dev/stderr -s "$display" python3 -IB "$gui/test_comparisons.py" -v
+)
+```
+
 The [joint C1 checker](../scripts/verify_c1.py) stages the scanner repeat's
 declared product files and original checker from `12a4d50f` in private
 storage. The frozen checker still rejects any byte change in those inputs.
 The standalone C1 commands inside the historical study expect that
 revision's product files. Use the joint checker on later worktrees.
 The [compatibility tests](test_c1_compatibility.py) also run the original
-C1 unit tests on their own sources and separately compare the new worker
-with its pre-change control.
+C1 unit tests on their own sources. They replay the locked 20-file
+worker on the 10,371 public rows at the original control, the first
+parser repair, integration and the optional build. That pack covers the parser
+and word reader. The [clipboard gate](../reviews/clipboard/README.md)
+has separate tests outside the pack.
 
 The readable `comparison.json` records per-metric ranges, sample sizes,
 median values, median within-pair deltas (after minus before) and one-based

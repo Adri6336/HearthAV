@@ -8,6 +8,9 @@ fresh host comparison on the same public requests. Use the joint checker
 below to regrade the original campaign after product changes. Open
 **Comparisons** in the [notebook viewer](../hearthproof_v1/gui/study_viewer.py)
 for the paired results.
+The [independent reviews](../hearthproof_v1/reviews/README.md) and
+[integrated checks](../hearthproof_v1/reviews/VALIDATION.md) track
+later product changes separately from the H8 and H9 decisions.
 
 [H8 and H9 replay](c1/README.md) · [C1 paper](../papers/2026-12-30_HEARTHPROOF_H2_AND_UNIFIED_H8_H9.md) · [C0 decision and proposed IPC repair](FINAL_REPORT.md) · [C0 paper](../papers/2026-12-30_HEARTHPROOF_H1_AND_UNIFIED_C0.md)
 
