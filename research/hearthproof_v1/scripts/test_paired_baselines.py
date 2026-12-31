@@ -1,7 +1,10 @@
 """Keep publication, card histories and shared comparison evidence aligned."""
 
 from copy import deepcopy
+import json
+import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -9,6 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import paired_baselines as history
+import snapshots
 import study_tracker as tracker
 
 
@@ -61,6 +65,46 @@ class BaselineTests(unittest.TestCase):
                 self.assertIn(card["id"], history.pairs(data)[base, candidate])
                 with self.assertRaisesRegex(ValueError, "before evidence"):
                     history.check_registration(data)
+
+    def test_registration_must_precede_product_changes_and_survive_the_evidence_commit(self):
+        """Exercise Git history, including a registration first published too late."""
+        with (tempfile.TemporaryDirectory() as tmp, patch.object(snapshots, "ROOT", Path(tmp)),
+              patch.dict(os.environ, {"HOME": tmp, "PATH": os.environ["PATH"],
+                                      "GIT_CONFIG_NOSYSTEM": "1"}, clear=True)):
+            def git(*args):
+                return subprocess.check_output(
+                    ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                     "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", *args],
+                    cwd=tmp, timeout=10)
+
+            def commit():
+                git("add", "--", "HearthAV", "STATE.json")
+                git("commit", "-qm", "fixture")
+                return git("rev-parse", "HEAD").decode().strip()
+
+            git("init", "-q", "--template=", "--object-format=sha1")
+            product = Path(tmp, "HearthAV")
+            product.mkdir()
+            source = product / "module"
+            source.write_text("before")
+            record = Path(tmp, "STATE.json")
+            record.write_text('{"git":{}}')
+            base = commit()
+            state = {"git": {"c2_base": base}}
+            record.write_text(json.dumps(state))
+            registration = commit()
+            source.write_text("candidate")
+            evidence = commit()
+            history.check_phase(state, {"cycle": "C2", "commit_sha": evidence}, record.name)
+            record.write_text(json.dumps({"git": {"c2_base": registration, "c3_base": base}}))
+            swapped = commit()
+            with self.assertRaisesRegex(ValueError, "changed phase baseline"):
+                history.check_phase(state, {"cycle": "C2", "commit_sha": swapped}, record.name)
+            source.write_text("later candidate")
+            late = commit()
+            with self.assertRaisesRegex(ValueError, "late phase baseline"):
+                history.check_phase({"git": {"c3_base": base}},
+                                    {"cycle": "C3", "commit_sha": late}, record.name)
 
     def test_missing_evidence_stops_publication_before_any_state_write(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(history.compare, "ARCHIVE", Path(tmp)):

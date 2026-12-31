@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import gzip
 import hashlib
 import io
@@ -78,11 +79,20 @@ def save(parent, data, before, after):
 def describe(report):
     src = report["metadata"]["sources"]
     guard = report["rv_a_05"]
-    row = report["S1"]["metrics"]["AM-23"]
+    audit = report["S1"]
+    metrics = audit["metrics"]
+    row = metrics["AM-23"]
+    misses = ", ".join(f"{mid} ({len(pair['after']['misses'])}/{audit['runs_per_side']})"
+                       for mid, pair in metrics.items() if pair["after"]["misses"])
+    counts = Counter(audit["verdicts"]["after"]["global_72_verdict"])
+    verdicts = ", ".join(f"{count} {name}" for name, count in sorted(counts.items()))
+    flags = ", ".join(report["review"])
     return (f"{src['before']['commit'][:12]} -> {src['after']['commit'][:12]}  "
             f"RV-A-05 {guard['before']} -> {guard['after']}  "
             f"AM-23 median {row['before']['median']:.2f} -> {row['after']['median']:.2f} ms  "
-            f"candidate flags {report['review']}")
+            f"review flags [{flags or 'none'}]\n"
+            f"  Candidate S1 measured {len(metrics)}/72  missed targets [{misses or 'none'}]  "
+            f"global verdicts [{verdicts}]")
 
 
 def main(argv=None):

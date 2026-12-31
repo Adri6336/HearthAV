@@ -69,7 +69,7 @@ def check_phase(state, card, path):
     first = changes[0].decode()
     git("merge-base", "--is-ancestor", base, first)
     require(objects(first, ["HearthAV"]) == objects(base, ["HearthAV"]), "late phase baseline")
-    for revision in (first, candidate + "^"):
+    for revision in (first, candidate + "^", candidate):
         recorded = json.loads(git("show", f"{revision}:{path}"))
         require(recorded["git"].get(key) == base, "changed phase baseline")
 

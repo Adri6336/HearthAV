@@ -34,6 +34,10 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(len(r["S1"]["unmeasured"]), 41)
         self.assertEqual(r["S1"]["runs_per_side"], 6)
         self.assertEqual(r["S1"]["metrics"]["AM-38"]["after"]["misses"], list(range(1, 7)))
+        summary = compare.describe(r)
+        for text in ("review flags [RV-A-05]", "measured 31/72", "AM-23 (6/6)", "AM-38 (6/6)",
+                     "6 EPISTEMICALLY_INCONCLUSIVE"):
+            self.assertIn(text, summary)
         self.assertFalse(any(v["changed_pairs"] for k, v in r["S1"]["metrics"].items()
                              if k not in grading.TIMINGS))
 
