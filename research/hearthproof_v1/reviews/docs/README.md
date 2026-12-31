@@ -113,20 +113,60 @@ reproduced the six public outputs independently. That worker bypasses
 the pruning paths. The [architecture review](adr-review-retention-66a5c76e.md)
 found no blocker and confined the earlier timings to their measured revisions.
 
+## Integrated confirmation
+
+The [confirmation plan](INTEGRATION_PLAN.md) covers the complete
+branch from `6041cee6` to `71fc4e45`. The new invariant check follows
+the shared open flags to both readers. A separate architecture review
+checked that the rule remains blocking, the old optional field had no
+other users and the runner matched the registration. The structural
+check supplements the tests that actually open the files.
+
+The [raw results](integration.json) include the registered runner
+digest and the recorded affinity of CPUs 4 and 10. The capture
+completed in one attempt. Both revision-specific graphs matched Git.
+The warm cache bytes stayed unchanged on each side.
+
+| Measurement | 6041cee6 | 71fc4e45 |
+| --- | ---: | ---: |
+| Uncached, seconds | 36.74 | 17.65 |
+| Empty cache fill, seconds | 40.82 | 19.53 |
+| Median of six wall time medians, ms | 538.96 | 416.00 |
+| Median of six CPU time medians, ms | 538.25 | 415.07 |
+| Blocks within 500 ms | 0/6 | 6/6 |
+| Individual processes within 500 ms | 0/18 | 17/18 |
+
+| Block | Order | Before, ms | After, ms |
+| ---: | --- | ---: | ---: |
+| 1 | AB | 541.49 | 407.34 |
+| 2 | BA | 551.41 | 411.57 |
+| 3 | AB | 518.43 | 426.33 |
+| 4 | BA | 530.50 | 420.44 |
+| 5 | AB | 536.43 | 402.85 |
+| 6 | BA | 801.69 | 436.73 |
+
+Each cell is the median of three fresh processes. The slowest candidate
+process took 625.23 ms. The repository budget applies to the median of
+three. This comparison includes changes to both the checker and its inputs.
+The earlier misses under load remain relevant to wall time variability.
+
 ## Reproduction
 
-To check all three sets of observations without retiming, run
+To check all four sets of observations without retiming, run
 `python3 -IBS research/hearthproof_v1/reviews/docs/measure.py` from a
 full checkout. A replay of observations only checks consistency.
 Repeated runs on a different or loaded host can have different latencies.
-The default command expects `initial.json`, `timings.json` and
-`inventory.json` beside the runner. To repeat the inventory check,
-provide clean, separate checkouts of `56085b36` and `341baea9` in
-that order. Choose a fresh output filename outside both trees.
+The default command expects `initial.json`, `timings.json`,
+`inventory.json` and `integration.json` beside the runner. For the
+opposite-generator check, use the clean inventory pair `56085b36` and
+`341baea9`. For the integrated comparison, supply clean, separate
+checkouts of `6041cee6` and `71fc4e45` in that order. Choose a fresh
+output filename outside both trees. To recapture the earlier inventory
+timing, use the runner at `5328d0d8` with the inventory pair.
 
 ```sh
 review=research/hearthproof_v1/reviews/docs
 python3 -IBS "$review/test_measure.py"
-python3 -IBS "$review/cross_check.py" "$before" "$after"
+python3 -IBS "$review/cross_check.py" "$inventory_before" "$inventory_after"
 taskset -c 4,10 python3 -IBS "$review/measure.py" --capture "$before" "$after" "$output"
 ```

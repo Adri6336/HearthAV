@@ -14,6 +14,21 @@ MEASURE = runpy.run_path(str(HERE / "measure.py"))
 
 
 class TimingEvidence(unittest.TestCase):
+    def test_integration_keeps_all_blocks_and_the_registered_runner(self):
+        raw = (HERE / "integration.json").read_bytes()
+        candidate = MEASURE["INTEGRATION"]
+        data = json.loads(raw)
+        self.assertIn(data["runner_sha256"], (HERE / "INTEGRATION_PLAN.md").read_text())
+        with redirect_stdout(io.StringIO()):
+            results = MEASURE["verify"](data, candidate)
+        self.assertEqual(list(results), [MEASURE["INTEGRATION_BASE"], candidate])
+        self.assertEqual([len(blocks) for blocks in results.values()], [6, 6])
+        with self.assertRaisesRegex(ValueError, "runner drift"):
+            MEASURE["verify"](data, MEASURE["INVENTORY"])
+        data["blocks"].pop()
+        with self.assertRaisesRegex(ValueError, "wrong block count"):
+            MEASURE["verify"](data, candidate)
+
     def test_inventory_pair_has_its_own_runner_and_frozen_endpoints(self):
         raw = (HERE / "inventory.json").read_bytes()
         second = json.loads((HERE / "timings.json").read_bytes())

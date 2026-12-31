@@ -24,6 +24,9 @@ AFTER = "f930ee890e415bba4515bedb4c6c2a143cd19fdd"
 SECOND_RUN = "27e179c84ec93b35dfa0276c5ee931a7e495b3bd"
 INVENTORY_BASE = "56085b3675fb73fa9a70339d38ff4d462c453e2f"
 INVENTORY = "341baea93e7ba61e78e5afd62b03e93d4d65b911"
+INVENTORY_RUN = "5328d0d870c4a61c08e138f5ae19b717e233307b"
+INTEGRATION_BASE = "6041cee670ec769768b95f9844b3054f9e5d0e89"
+INTEGRATION = "71fc4e45e758499505bcd88535f0d87059df44be"
 BUDGET_NS = 500_000_000
 GRAPH = "HearthAV/docs/generated/codebase_graph.json"
 
@@ -103,10 +106,11 @@ def collect(trees):
 
 
 def verify(record, candidate=AFTER):
-    require(candidate in (INITIAL, AFTER, INVENTORY), "unknown candidate")
-    before = INVENTORY_BASE if candidate == INVENTORY else BEFORE
+    baselines = {INITIAL: BEFORE, AFTER: BEFORE, INVENTORY: INVENTORY_BASE, INTEGRATION: INTEGRATION_BASE}
+    require(candidate in baselines, "unknown candidate")
+    before = baselines[candidate]
     source = Path(__file__).resolve()
-    previous = {INITIAL: FIRST_RUN, AFTER: SECOND_RUN}.get(candidate)
+    previous = {INITIAL: FIRST_RUN, AFTER: SECOND_RUN, INVENTORY: INVENTORY_RUN}.get(candidate)
     runner = (git(ROOT, "show", f"{previous}:{source.relative_to(ROOT)}")
               if previous else source.read_bytes())
     require(record["runner_sha256"] == sha(runner), "runner drift")
@@ -144,7 +148,7 @@ if __name__ == "__main__":
     if args.capture:
         first, second, output = args.capture
         require(not os.path.lexists(output), "choose a new receipt")
-        data = collect({INVENTORY_BASE: first.resolve(), INVENTORY: second.resolve()})
+        data = collect({INTEGRATION_BASE: first.resolve(), INTEGRATION: second.resolve()})
         with output.open("x") as stream:
             print(json.dumps(data, indent=2, sort_keys=True), file=stream)
     else:
@@ -153,5 +157,9 @@ if __name__ == "__main__":
         require(raw == git(ROOT, "show", f"{SECOND_RUN}:{HERE.relative_to(ROOT)}/timings.json"),
                 "second measurement drift")
         verify(json.loads(raw))
-        data = json.loads((HERE / "inventory.json").read_bytes())
-    verify(data, INVENTORY)
+        raw = (HERE / "inventory.json").read_bytes()
+        require(raw == git(ROOT, "show", f"{INVENTORY_RUN}:{HERE.relative_to(ROOT)}/inventory.json"),
+                "inventory measurement drift")
+        verify(json.loads(raw), INVENTORY)
+        data = json.loads((HERE / "integration.json").read_bytes())
+    verify(data, INTEGRATION)
