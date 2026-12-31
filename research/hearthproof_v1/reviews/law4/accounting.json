@@ -1,0 +1,896 @@
+{
+  "base": "b68164fa9272130dcae3da68a985ad665012b973",
+  "candidate": "6041cee670ec769768b95f9844b3054f9e5d0e89",
+  "diagnostics": {
+    "concurrent_package": {
+      "median_us": {
+        "after": 191.4218515,
+        "before": 186.40851625
+      },
+      "paired_delta_us": 6.650460624999994,
+      "slower": 5
+    },
+    "separate": {
+      "median_us": {
+        "after": 176.106398625,
+        "before": 166.602774
+      },
+      "paired_delta_us": 1.1768411249999957,
+      "slower": 5
+    },
+    "sha256": {
+      "parser_profile": "b6a72a66eef2539aebf03fde7d569607bf69b9c70df4719d5d4bdb9bf3c40b8f",
+      "parser_reference": "4ef6b61dea2cac5280e638248f587b500a989bf4d5aef091877b3e47bde45030",
+      "short_commands": "04383f55de5dc260c0b4847ec62a491eabd36cf7103c3f38a87d2cc4564221c8",
+      "supplementary": "5c7252b7fea928e3333e4b2224098ec6a467d8556d4bfe5d602a0d446cdfe0d0"
+    },
+    "short_digest": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+    "stage_median_ms": {
+      "after": {
+        "deep_braces_128k": {
+          "display": 2.494,
+          "gate": 44.717,
+          "parse": 1.233
+        },
+        "nested_parens_96k": {
+          "display": 2.053,
+          "gate": 3.609,
+          "parse": 13.722
+        },
+        "nested_quotes_96k": {
+          "display": 2.042,
+          "gate": 20.489,
+          "parse": 61.561
+        },
+        "redos_slashes_128k": {
+          "display": 2.534,
+          "gate": 5.584,
+          "parse": 1.199
+        },
+        "unicode_combining_128k": {
+          "display": 1.394,
+          "gate": 68.353,
+          "parse": 2.174
+        }
+      },
+      "before": {
+        "deep_braces_128k": {
+          "display": 2.467,
+          "gate": 44.322,
+          "parse": 204.127
+        },
+        "nested_parens_96k": {
+          "display": 2.087,
+          "gate": 3.676,
+          "parse": 13.786
+        },
+        "nested_quotes_96k": {
+          "display": 2.069,
+          "gate": 19.961,
+          "parse": 88.435
+        },
+        "redos_slashes_128k": {
+          "display": 2.478,
+          "gate": 5.382,
+          "parse": 67.726
+        },
+        "unicode_combining_128k": {
+          "display": 1.42,
+          "gate": 74.823,
+          "parse": 64.553
+        }
+      }
+    },
+    "supplementary": {
+      "after": {
+        "cache_median_ms": 493.82349999999997,
+        "cache_passes": 4,
+        "gate_median_ms": {
+          "mixed_script": 73.99000000000001,
+          "operators": 59.44,
+          "path": 91.6,
+          "spaces": 16.07
+        }
+      },
+      "before": {
+        "cache_median_ms": 500.991,
+        "cache_passes": 2,
+        "gate_median_ms": {
+          "mixed_script": 165.22,
+          "operators": 250.24,
+          "path": 162.28,
+          "spaces": 18.09
+        }
+      }
+    }
+  },
+  "pairs": {
+    "Cumulative": {
+      "S0": {
+        "changed": [],
+        "measured": 7,
+        "misses": {
+          "after": {
+            "AM-38": [
+              1
+            ]
+          },
+          "before": {
+            "AM-38": [
+              1
+            ]
+          }
+        }
+      },
+      "S1": {
+        "AM-23": {
+          "after": {
+            "median": 79.5456575,
+            "misses": [],
+            "range": [
+              77.286056,
+              84.040907
+            ],
+            "samples": [
+              5
+            ],
+            "vetoes": []
+          },
+          "before": {
+            "median": 247.325852,
+            "misses": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "range": [
+              235.117337,
+              279.390822
+            ],
+            "samples": [
+              5
+            ],
+            "vetoes": [
+              3,
+              5,
+              6
+            ]
+          },
+          "changed_pairs": 6,
+          "median_paired_delta": -166.6623705
+        },
+        "AM-51_median": {
+          "after": 0.149552,
+          "before": 0.139047
+        },
+        "case_median_ms": {
+          "after": [
+            79.5455,
+            18.906999999999996,
+            69.67699999999999,
+            8.9755,
+            47.902
+          ],
+          "before": [
+            106.566,
+            19.113999999999997,
+            137.84,
+            75.652,
+            247.326
+          ]
+        },
+        "changed": [
+          "AM-23",
+          "AM-51",
+          "AM-52",
+          "AM-65"
+        ],
+        "measured": 31,
+        "misses": {
+          "after": {
+            "AM-38": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "before": {
+            "AM-23": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "AM-38": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          }
+        }
+      },
+      "first_publication": "58f0819dbc7458a551768de7666f7d2a878a76e1",
+      "flags": [],
+      "report_sha256": "9ce4a4351c5427099a263ade5820fb36744d91421a0e21555e57ca70cbe1f05d",
+      "runs_sha256": "a2512608f0e05571ed7339107a2f2b9f60deb211fa884caa651b9ed7fa03b5ed",
+      "scanner": {
+        "after": "PASS",
+        "before": "FAIL"
+      },
+      "sources": {
+        "after": "d0c7636c46030d3334698098db47e3fb68020bca",
+        "before": "68b4324a9787d6a86e5c2236fe0a1b555c6af09a"
+      }
+    },
+    "H1": {
+      "S0": {
+        "changed": [],
+        "measured": 7,
+        "misses": {
+          "after": {
+            "AM-38": [
+              1
+            ]
+          },
+          "before": {
+            "AM-38": [
+              1
+            ]
+          }
+        }
+      },
+      "S1": {
+        "AM-23": {
+          "after": {
+            "median": 242.524883,
+            "misses": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "range": [
+              238.215611,
+              248.279099
+            ],
+            "samples": [
+              5
+            ],
+            "vetoes": []
+          },
+          "before": {
+            "median": 242.133076,
+            "misses": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "range": [
+              235.503742,
+              289.343955
+            ],
+            "samples": [
+              5
+            ],
+            "vetoes": [
+              2,
+              3
+            ]
+          },
+          "changed_pairs": 6,
+          "median_paired_delta": 0.0921765
+        },
+        "AM-51_median": {
+          "after": 0.13774,
+          "before": 0.134657
+        },
+        "case_median_ms": {
+          "after": [
+            107.456,
+            19.0955,
+            139.573,
+            75.63300000000001,
+            242.525
+          ],
+          "before": [
+            106.0495,
+            19.856,
+            140.5365,
+            75.987,
+            242.133
+          ]
+        },
+        "changed": [
+          "AM-23",
+          "AM-51",
+          "AM-65"
+        ],
+        "measured": 31,
+        "misses": {
+          "after": {
+            "AM-23": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "AM-38": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "before": {
+            "AM-23": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "AM-38": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          }
+        }
+      },
+      "first_publication": "c68901329a926ac4a493caa0c0a0e966dd015c5f",
+      "flags": [
+        "RV-A-05"
+      ],
+      "report_sha256": "c73481eb441da42ff4e8ffa326c823758ed8d37acc2cd7c33f3e503290727f4a",
+      "runs_sha256": "b6cf27752a181b279a79eff591dd5a3dbd1fb5629ae506a14d8fcf441219ee52",
+      "scanner": {
+        "after": "FAIL",
+        "before": "FAIL"
+      },
+      "sources": {
+        "after": "683e7873f244f53a972753f374275610b0107ac3",
+        "before": "68b4324a9787d6a86e5c2236fe0a1b555c6af09a"
+      }
+    },
+    "H2, H8, H9": {
+      "S0": {
+        "changed": [],
+        "measured": 7,
+        "misses": {
+          "after": {
+            "AM-38": [
+              1
+            ]
+          },
+          "before": {
+            "AM-38": [
+              1
+            ]
+          }
+        }
+      },
+      "S1": {
+        "AM-23": {
+          "after": {
+            "median": 242.010601,
+            "misses": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "range": [
+              238.583014,
+              249.434905
+            ],
+            "samples": [
+              5
+            ],
+            "vetoes": []
+          },
+          "before": {
+            "median": 243.396491,
+            "misses": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "range": [
+              234.23058,
+              259.973808
+            ],
+            "samples": [
+              5
+            ],
+            "vetoes": [
+              2
+            ]
+          },
+          "changed_pairs": 6,
+          "median_paired_delta": -0.9842635
+        },
+        "AM-51_median": {
+          "after": 0.1234545,
+          "before": 0.1461195
+        },
+        "case_median_ms": {
+          "after": [
+            106.6,
+            19.354999999999997,
+            139.582,
+            76.15,
+            242.01049999999998
+          ],
+          "before": [
+            106.44,
+            19.351,
+            141.192,
+            74.348,
+            243.3965
+          ]
+        },
+        "changed": [
+          "AM-23",
+          "AM-51",
+          "AM-65"
+        ],
+        "measured": 31,
+        "misses": {
+          "after": {
+            "AM-23": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "AM-38": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "before": {
+            "AM-23": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "AM-38": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          }
+        }
+      },
+      "first_publication": "c68901329a926ac4a493caa0c0a0e966dd015c5f",
+      "flags": [],
+      "report_sha256": "07d1587326e9de30a2a8c2834b220489291888b0c9548e7b1669fc2d1b468468",
+      "runs_sha256": "a82ebcecc8f0655511eda99c5600e9b2a04e8285c0723be1af55b8082e66aa67",
+      "scanner": {
+        "after": "PASS",
+        "before": "FAIL"
+      },
+      "sources": {
+        "after": "12a4d50ff7542e45f32a17c2aaac0453970adca7",
+        "before": "46fcaa8e293a316e6cc27fdb9e04b4a8e4c2beb2"
+      }
+    },
+    "H5a": {
+      "S0": {
+        "changed": [],
+        "measured": 7,
+        "misses": {
+          "after": {
+            "AM-38": [
+              1
+            ]
+          },
+          "before": {
+            "AM-38": [
+              1
+            ]
+          }
+        }
+      },
+      "S1": {
+        "AM-23": {
+          "after": {
+            "median": 233.779945,
+            "misses": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "range": [
+              229.509805,
+              240.663081
+            ],
+            "samples": [
+              5
+            ],
+            "vetoes": []
+          },
+          "before": {
+            "median": 235.6703275,
+            "misses": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "range": [
+              229.047064,
+              254.189328
+            ],
+            "samples": [
+              5
+            ],
+            "vetoes": [
+              1
+            ]
+          },
+          "changed_pairs": 6,
+          "median_paired_delta": 1.9597715
+        },
+        "AM-51_median": {
+          "after": 0.1071305,
+          "before": 0.1130185
+        },
+        "case_median_ms": {
+          "after": [
+            102.616,
+            19.2955,
+            134.61700000000002,
+            72.39250000000001,
+            233.78
+          ],
+          "before": [
+            104.178,
+            18.996,
+            131.815,
+            71.717,
+            235.67000000000002
+          ]
+        },
+        "changed": [
+          "AM-23",
+          "AM-51",
+          "AM-65"
+        ],
+        "measured": 31,
+        "misses": {
+          "after": {
+            "AM-23": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "AM-38": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "before": {
+            "AM-23": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "AM-38": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          }
+        }
+      },
+      "first_publication": "c68901329a926ac4a493caa0c0a0e966dd015c5f",
+      "flags": [
+        "RV-A-05"
+      ],
+      "report_sha256": "39c3933d4c4c00babebedd2738c5bd6c0ac3426bb267b0ae7e39f75f9a89f23f",
+      "runs_sha256": "68c21d5bbca7534399414aef5a37840a82d0c9d86053acae82b0d916555dbdc8",
+      "scanner": {
+        "after": "FAIL",
+        "before": "FAIL"
+      },
+      "sources": {
+        "after": "e9a1c8d0cb37de149923bb52f75cc49fc747bfbe",
+        "before": "68b4324a9787d6a86e5c2236fe0a1b555c6af09a"
+      }
+    },
+    "Immediate": {
+      "S0": {
+        "changed": [],
+        "measured": 7,
+        "misses": {
+          "after": {
+            "AM-38": [
+              1
+            ]
+          },
+          "before": {
+            "AM-38": [
+              1
+            ]
+          }
+        }
+      },
+      "S1": {
+        "AM-23": {
+          "after": {
+            "median": 81.686698,
+            "misses": [],
+            "range": [
+              80.108252,
+              89.576407
+            ],
+            "samples": [
+              5
+            ],
+            "vetoes": []
+          },
+          "before": {
+            "median": 243.7641715,
+            "misses": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "range": [
+              240.575316,
+              262.430326
+            ],
+            "samples": [
+              5
+            ],
+            "vetoes": [
+              1
+            ]
+          },
+          "changed_pairs": 6,
+          "median_paired_delta": -159.825967
+        },
+        "AM-51_median": {
+          "after": 0.1643675,
+          "before": 0.133811
+        },
+        "case_median_ms": {
+          "after": [
+            81.687,
+            19.9675,
+            72.63300000000001,
+            9.255500000000001,
+            49.424
+          ],
+          "before": [
+            107.42150000000001,
+            19.2255,
+            140.132,
+            77.4965,
+            243.764
+          ]
+        },
+        "changed": [
+          "AM-23",
+          "AM-51",
+          "AM-52",
+          "AM-65"
+        ],
+        "measured": 31,
+        "misses": {
+          "after": {
+            "AM-38": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "before": {
+            "AM-23": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "AM-38": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          }
+        }
+      },
+      "first_publication": "58f0819dbc7458a551768de7666f7d2a878a76e1",
+      "flags": [],
+      "report_sha256": "bba0835da9178be7c508a08dd49cb30dfbe17f85524775e0f33a5711651e108a",
+      "runs_sha256": "98425878b55cc712d4a4e74a25257fd1b3fd6b98a4b5dbb4d09729e5e470993a",
+      "scanner": {
+        "after": "PASS",
+        "before": "PASS"
+      },
+      "sources": {
+        "after": "d0c7636c46030d3334698098db47e3fb68020bca",
+        "before": "b68164fa9272130dcae3da68a985ad665012b973"
+      }
+    },
+    "Test only": {
+      "S0": {
+        "changed": [],
+        "measured": 7,
+        "misses": {
+          "after": {
+            "AM-38": [
+              1
+            ]
+          },
+          "before": {
+            "AM-38": [
+              1
+            ]
+          }
+        }
+      },
+      "S1": {
+        "AM-23": {
+          "after": {
+            "median": 81.212096,
+            "misses": [],
+            "range": [
+              80.220718,
+              87.851659
+            ],
+            "samples": [
+              5
+            ],
+            "vetoes": []
+          },
+          "before": {
+            "median": 80.185043,
+            "misses": [],
+            "range": [
+              77.078111,
+              84.194931
+            ],
+            "samples": [
+              5
+            ],
+            "vetoes": []
+          },
+          "changed_pairs": 6,
+          "median_paired_delta": 2.3289815
+        },
+        "AM-51_median": {
+          "after": 0.156076,
+          "before": 0.16183
+        },
+        "case_median_ms": {
+          "after": [
+            81.212,
+            19.4405,
+            70.1925,
+            9.1785,
+            47.7855
+          ],
+          "before": [
+            80.185,
+            19.4495,
+            70.11699999999999,
+            9.3415,
+            48.4715
+          ]
+        },
+        "changed": [
+          "AM-23",
+          "AM-51",
+          "AM-65"
+        ],
+        "measured": 31,
+        "misses": {
+          "after": {
+            "AM-38": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "before": {
+            "AM-38": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          }
+        }
+      },
+      "first_publication": "809f9fe4b2c09388ce04d52e8c311e0bb3f7aff5",
+      "flags": [],
+      "report_sha256": "f4fdbe967a29661f223e669c8e74bc83b6239b59201c7888a150daf9e178ec70",
+      "runs_sha256": "543e7a1e3df133b04ba758ad63a186890fa144fc99e8dc5c875a8d7c3489cd2c",
+      "scanner": {
+        "after": "PASS",
+        "before": "PASS"
+      },
+      "sources": {
+        "after": "6a20a2f4f56c438c5a2cd132c448925d7aef5df4",
+        "before": "d0c7636c46030d3334698098db47e3fb68020bca"
+      }
+    }
+  }
+}

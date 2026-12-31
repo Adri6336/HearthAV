@@ -1,0 +1,28 @@
+{
+  "shell": {
+    "count": 1583,
+    "ordered_sha256": "9d6babb10ff4e49995fdc4a115110bf1311b9dfdf2bada303ae834b0cfbad956",
+    "groups": {
+      "boundary": 224,
+      "bytes_limit": 9,
+      "heredoc_limit": 3,
+      "join": 27,
+      "quotes": 12,
+      "repeated": 540,
+      "subscript_limit": 3,
+      "token_limit": 3,
+      "unicode": 408,
+      "veto": 15,
+      "word": 336,
+      "words_limit": 3
+    }
+  },
+  "rust": {
+    "count": 109,
+    "ordered_sha256": "8cb2eb5ff32dfce20cbf119d50c72f1b6f30cba2674a02b475220b4d01b25ad6",
+    "groups": {
+      "context": 25,
+      "span": 84
+    }
+  }
+}

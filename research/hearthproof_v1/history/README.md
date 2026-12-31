@@ -11,6 +11,8 @@ The [parser follow-up](FINDINGS.md) measures the repaired implementation
 against both the integrated pre-change product and the programme baseline.
 It leaves the original decisions and their timings in place.
 See [integration results](VALIDATION.md) for package, GTK and cache checks.
+The [independent reviews](../reviews/README.md) record the subsequent
+Law 4, Law 5 and architecture decisions and their replay instructions.
 
 Open **Comparisons** in the [local GTK viewer](../gui/study_viewer.py)
 to see the source revisions, scanner control, AM-23 medians, veto counts,

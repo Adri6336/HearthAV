@@ -27,6 +27,20 @@ def tokenize(src):
 
 
 class LiteralSpans(unittest.TestCase):
+    def test_word_limit_records_the_last_item_then_stops(self):
+        # Both parsing paths have always flagged the item that reaches the limit.
+        self.assertEqual(model.MAX_CMD_WORDS, 2048)
+        for count in (2047, 2048, 2049):
+            words_text = " ".join(["tea"] * count)
+            for array in (False, True):
+                with self.subTest(count=count, array=array):
+                    result = parser.parse_bash(f"a=({words_text})" if array else words_text)
+                    command, = result.statements
+                    items = command.assignments[0].array_elements if array else command.words
+                    self.assertEqual(len(items), min(2048, count))
+                    self.assertEqual(result.budget_exceeded, count >= 2048)
+                    self.assertEqual(result.parse_anomalies, ["MAX_CMD_WORDS_EXCEEDED"] if count >= 2048 else [])
+
     def test_long_word_stops_at_all_separators_and_operators(self):
         prefix = "é#x" * 4096
         for sep in (" ", "\t", "\n", ";", "&&", "&", "||", "|", "(", ")", "<", ">", ">>", "<<<"):

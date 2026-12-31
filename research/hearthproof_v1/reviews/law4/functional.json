@@ -1,0 +1,288 @@
+{
+  "base": "b68164fa9272130dcae3da68a985ad665012b973",
+  "candidate": "6041cee670ec769768b95f9844b3054f9e5d0e89",
+  "controls_sha256": "6d5672523a592a7998329a2e7875f1b7a1b91ece43f7e3f835d0effde71e0e9d",
+  "differences": [],
+  "python": "3.10.12",
+  "results": {
+    "6041cee670ec769768b95f9844b3054f9e5d0e89": {
+      "absolute_misses": [
+        {
+          "cohort": "shell",
+          "expected": {
+            "budget": false
+          },
+          "failed_checks": [
+            "budget"
+          ],
+          "group": "words_limit",
+          "index": 1564,
+          "input_sha256": "43f8a2263e93c9e03846c451263f1d26302262d854ce9df02a2b7661a551ab26",
+          "observed": {
+            "anomalies": [
+              "MAX_CMD_WORDS_EXCEEDED"
+            ],
+            "budget": true,
+            "vetoes": [
+              "no_cli_signal"
+            ]
+          }
+        }
+      ],
+      "check_totals": {
+        "rust_checks": 564,
+        "shell_checks": 299
+      },
+      "groups": {
+        "boundary": {
+          "count": 224,
+          "paired_outputs_sha256": "0a7cc5c7ef38e98486fa7d42e1ac1334239ed653c05896888b4d5b66f0480de6"
+        },
+        "bytes_limit": {
+          "count": 9,
+          "paired_outputs_sha256": "07086f819d040ee1d88aec47ac58d929c162d4f28ee556dff606bfc90f29743b"
+        },
+        "context": {
+          "count": 25,
+          "paired_outputs_sha256": "411c707b352fb5bce3d05986f950fe5cd4c3996fc62b81493281ba82615da678"
+        },
+        "heredoc_limit": {
+          "count": 3,
+          "paired_outputs_sha256": "f3438d6a9b028427f5601fc1db6c9ac4ccf780602cd33c05ddc008356f77bf9e"
+        },
+        "join": {
+          "count": 27,
+          "paired_outputs_sha256": "02925f81255bc81e3a3ef7281a64f55053560685cb6348e931f4eda370527708"
+        },
+        "quotes": {
+          "count": 12,
+          "paired_outputs_sha256": "269551aa4adce27301d8f9accba1d2e169839690f4ebfa374167dfc354fbeedf"
+        },
+        "repeated": {
+          "count": 540,
+          "paired_outputs_sha256": "b3571e6185660c4b51f9f0a4d72d802550956503f6a172b733932c80f227022b"
+        },
+        "span": {
+          "count": 84,
+          "paired_outputs_sha256": "062abbae67a6cc6ecc14802c9069dc8368440d35658c25f99d73bee1cbaa7ef2"
+        },
+        "subscript_limit": {
+          "count": 3,
+          "paired_outputs_sha256": "a32068d7ae533ccfbfdd2499ef7f914753fd53a88f23654052925fbc8a2f482c"
+        },
+        "token_limit": {
+          "count": 3,
+          "paired_outputs_sha256": "069bc4becb569b29c9cb97c2231df6143ae56653660da48e28e54c0dc00b1ad0"
+        },
+        "unicode": {
+          "count": 408,
+          "paired_outputs_sha256": "8d2b78a71d89739e0a604ba19886321bdac6f32548b06ea9dbbfed665ba3de38"
+        },
+        "veto": {
+          "count": 15,
+          "paired_outputs_sha256": "a106d4fc57b2a4e6f1cd88260baefaca6f473465dc7ed602ba76cc6672e8a569"
+        },
+        "word": {
+          "count": 336,
+          "paired_outputs_sha256": "a1af582c188b15501f427093c098ddefa643ec1801ed07184cdc41f2042431e9"
+        },
+        "words_limit": {
+          "count": 3,
+          "paired_outputs_sha256": "bf8d0275afc63ae84acf24e71713035ca29e05a3203c51b5a2b6113fe682be38"
+        }
+      },
+      "public": {
+        "by_cohort": {
+          "document_triples": {
+            "distinct": 6859,
+            "overlap_with_fresh": []
+          },
+          "registered": {
+            "distinct": 5000,
+            "overlap_with_fresh": []
+          },
+          "short": {
+            "distinct": 16,
+            "overlap_with_fresh": []
+          }
+        },
+        "registered_hash": "860ef0ae019eda0e02e92691b24c9a1874bd7f6ca7796c873dea0fd9685895d4",
+        "registered_reproduced": 5000,
+        "short_hash": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+        "short_reproduced": 16
+      },
+      "staged": {
+        "paths": 275,
+        "paths_sha256": "da3c98805adf01635c71d90f8e4dc0eaa72b75994692dc2418e1ce802ef196ea",
+        "python_sha256": {
+          "HearthAV/src/hearthshell/hearthshell_ast.py": "b5a6d38e26740cd64814b9a831945308f1f2424e31e391adc5898e6cd25db1c4",
+          "HearthAV/src/hearthshell/hearthshell_gate.py": "d86d8d058b293e4ec4b2e3d706fde3a2df29bf1ae6c8b8024537c8f0fd8f6dad",
+          "HearthAV/src/hearthshell/hearthshell_gate_rules.py": "fa2a2068066cc0a104598aa97e11bfed869404af46256b2754a109e736ff406d",
+          "HearthAV/src/hearthshell/hearthshell_lex.py": "1077ef91f5c1d6ee3418a577c6ef58902813b31f966c08fde62bcdbcce34fbef",
+          "HearthAV/src/hearthshell/hearthshell_parser.py": "420ba1f32e8183658f5b79e46308f0e69c87db9663053c815065b9f384eeaf2b",
+          "HearthAV/src/hearthshell/hearthshell_words.py": "ec462ec3cb2dcbee33331e8ee866813866c064d89d40966250c15f134b2838c5",
+          "HearthAV/src/scanning/hearthprobe_deep_rules.py": "73721e0664e295a18e07983ffdae959f4ebb69cbb38c32e22babccb9085bca42",
+          "HearthAV/src/scanning/hearthprobe_explain.py": "4f9bfb984c977f5122d2955035f2e814443a8563ea3c2a25fec60a695df8aacc",
+          "HearthAV/src/scanning/inspection.py": "d1eac278f63017ac7eccf87b75f4739e2116f9fe40b6bac502aeb98e2ab5e39f",
+          "HearthAV/tools/arch/__init__.py": "34093065ed5c73906516a628299c13fdd9476ea8cf70c41d0c70778d7a4906a1",
+          "HearthAV/tools/arch/cache_store.py": "aaedb5a8fb011bd9c6dd4c756e5d8da68e556c04cbd79b1dfa124d29f5d4635d",
+          "HearthAV/tools/arch/extract_rust.py": "e253741567c827a93004b6eda60a32d05f5df7b0ddc3e3a5935cf887e666ce0e"
+        },
+        "reference_sha256": "90abe284a955c401c8a892d9065cc3bc8471b8d5a0129ddfd108e7e9e827bbcd"
+      },
+      "workspace": {
+        "file_count": 222,
+        "file_metrics_sha256": "0dc646bec0a1c2466ef280d8c201c34aeb5c2c0f691b2585d49ac04fb969446d",
+        "long_count": 42,
+        "uncached_crates_sha256": "c77c2f2c2a50d9f47a03a9df7b3e16a29db949d7e906cd3d3e006ec1af9590a8",
+        "uncached_info": {
+          "pub_doc": 1311,
+          "pub_total": 2330,
+          "rs_files": 222,
+          "rs_loc": 157382,
+          "rs_mod_doc": 202
+        }
+      }
+    },
+    "b68164fa9272130dcae3da68a985ad665012b973": {
+      "absolute_misses": [
+        {
+          "cohort": "shell",
+          "expected": {
+            "budget": false
+          },
+          "failed_checks": [
+            "budget"
+          ],
+          "group": "words_limit",
+          "index": 1564,
+          "input_sha256": "43f8a2263e93c9e03846c451263f1d26302262d854ce9df02a2b7661a551ab26",
+          "observed": {
+            "anomalies": [
+              "MAX_CMD_WORDS_EXCEEDED"
+            ],
+            "budget": true,
+            "vetoes": [
+              "no_cli_signal"
+            ]
+          }
+        }
+      ],
+      "check_totals": {
+        "rust_checks": 564,
+        "shell_checks": 299
+      },
+      "groups": {
+        "boundary": {
+          "count": 224,
+          "paired_outputs_sha256": "0a7cc5c7ef38e98486fa7d42e1ac1334239ed653c05896888b4d5b66f0480de6"
+        },
+        "bytes_limit": {
+          "count": 9,
+          "paired_outputs_sha256": "07086f819d040ee1d88aec47ac58d929c162d4f28ee556dff606bfc90f29743b"
+        },
+        "context": {
+          "count": 25,
+          "paired_outputs_sha256": "411c707b352fb5bce3d05986f950fe5cd4c3996fc62b81493281ba82615da678"
+        },
+        "heredoc_limit": {
+          "count": 3,
+          "paired_outputs_sha256": "f3438d6a9b028427f5601fc1db6c9ac4ccf780602cd33c05ddc008356f77bf9e"
+        },
+        "join": {
+          "count": 27,
+          "paired_outputs_sha256": "02925f81255bc81e3a3ef7281a64f55053560685cb6348e931f4eda370527708"
+        },
+        "quotes": {
+          "count": 12,
+          "paired_outputs_sha256": "269551aa4adce27301d8f9accba1d2e169839690f4ebfa374167dfc354fbeedf"
+        },
+        "repeated": {
+          "count": 540,
+          "paired_outputs_sha256": "b3571e6185660c4b51f9f0a4d72d802550956503f6a172b733932c80f227022b"
+        },
+        "span": {
+          "count": 84,
+          "paired_outputs_sha256": "062abbae67a6cc6ecc14802c9069dc8368440d35658c25f99d73bee1cbaa7ef2"
+        },
+        "subscript_limit": {
+          "count": 3,
+          "paired_outputs_sha256": "a32068d7ae533ccfbfdd2499ef7f914753fd53a88f23654052925fbc8a2f482c"
+        },
+        "token_limit": {
+          "count": 3,
+          "paired_outputs_sha256": "069bc4becb569b29c9cb97c2231df6143ae56653660da48e28e54c0dc00b1ad0"
+        },
+        "unicode": {
+          "count": 408,
+          "paired_outputs_sha256": "8d2b78a71d89739e0a604ba19886321bdac6f32548b06ea9dbbfed665ba3de38"
+        },
+        "veto": {
+          "count": 15,
+          "paired_outputs_sha256": "a106d4fc57b2a4e6f1cd88260baefaca6f473465dc7ed602ba76cc6672e8a569"
+        },
+        "word": {
+          "count": 336,
+          "paired_outputs_sha256": "a1af582c188b15501f427093c098ddefa643ec1801ed07184cdc41f2042431e9"
+        },
+        "words_limit": {
+          "count": 3,
+          "paired_outputs_sha256": "bf8d0275afc63ae84acf24e71713035ca29e05a3203c51b5a2b6113fe682be38"
+        }
+      },
+      "public": {
+        "by_cohort": {
+          "document_triples": {
+            "distinct": 6859,
+            "overlap_with_fresh": []
+          },
+          "registered": {
+            "distinct": 5000,
+            "overlap_with_fresh": []
+          },
+          "short": {
+            "distinct": 16,
+            "overlap_with_fresh": []
+          }
+        },
+        "registered_hash": "860ef0ae019eda0e02e92691b24c9a1874bd7f6ca7796c873dea0fd9685895d4",
+        "registered_reproduced": 5000,
+        "short_hash": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+        "short_reproduced": 16
+      },
+      "staged": {
+        "paths": 275,
+        "paths_sha256": "98ac7b0311c2f2e0ca6d79424e8f40cd5a9695c5af6c4d2aa9d85df494131681",
+        "python_sha256": {
+          "HearthAV/src/hearthshell/hearthshell_ast.py": "b5a6d38e26740cd64814b9a831945308f1f2424e31e391adc5898e6cd25db1c4",
+          "HearthAV/src/hearthshell/hearthshell_gate.py": "27baaed259ae8027357de137abd66fdc246d6046bcd8fa803d0c5fb84f60a110",
+          "HearthAV/src/hearthshell/hearthshell_gate_rules.py": "fa2a2068066cc0a104598aa97e11bfed869404af46256b2754a109e736ff406d",
+          "HearthAV/src/hearthshell/hearthshell_lex.py": "1077ef91f5c1d6ee3418a577c6ef58902813b31f966c08fde62bcdbcce34fbef",
+          "HearthAV/src/hearthshell/hearthshell_parser.py": "0a853958d5058c8ac11e7c5d9e967e1f451c14e6b28210443d3149907543c9f3",
+          "HearthAV/src/hearthshell/hearthshell_words.py": "206027ab3ea739d1c64e3be644095dd726e400838fa5e59a1b06fa403934ff07",
+          "HearthAV/src/scanning/hearthprobe_deep_rules.py": "73721e0664e295a18e07983ffdae959f4ebb69cbb38c32e22babccb9085bca42",
+          "HearthAV/src/scanning/hearthprobe_explain.py": "4f9bfb984c977f5122d2955035f2e814443a8563ea3c2a25fec60a695df8aacc",
+          "HearthAV/src/scanning/inspection.py": "d1eac278f63017ac7eccf87b75f4739e2116f9fe40b6bac502aeb98e2ab5e39f",
+          "HearthAV/tools/arch/__init__.py": "34093065ed5c73906516a628299c13fdd9476ea8cf70c41d0c70778d7a4906a1",
+          "HearthAV/tools/arch/cache_store.py": "aaedb5a8fb011bd9c6dd4c756e5d8da68e556c04cbd79b1dfa124d29f5d4635d",
+          "HearthAV/tools/arch/extract_rust.py": "f28ddb7577ba39c91f5531616616d18fae9af54be92d0ec9c216be7406d35bd7"
+        },
+        "reference_sha256": "90abe284a955c401c8a892d9065cc3bc8471b8d5a0129ddfd108e7e9e827bbcd"
+      },
+      "workspace": {
+        "file_count": 222,
+        "file_metrics_sha256": "0dc646bec0a1c2466ef280d8c201c34aeb5c2c0f691b2585d49ac04fb969446d",
+        "long_count": 42,
+        "uncached_crates_sha256": "c77c2f2c2a50d9f47a03a9df7b3e16a29db949d7e906cd3d3e006ec1af9590a8",
+        "uncached_info": {
+          "pub_doc": 1311,
+          "pub_total": 2330,
+          "rs_files": 222,
+          "rs_loc": 157382,
+          "rs_mod_doc": 202
+        }
+      }
+    }
+  },
+  "workspace_match": true
+}
