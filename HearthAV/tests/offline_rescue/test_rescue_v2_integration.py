@@ -120,6 +120,20 @@ class TestOfflineReportV2(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 reports.decode(_base_report(**bad), REQUEST)
 
+    def test_prose_boundaries_and_embedded_verdicts(self):
+        replacement = "[untrusted-claim]"
+        for claim in ("100%clean guaranteed", "Guaranteed SAFE", "completely safe",
+                      "definitely benign", "free of malware", "no malware found",
+                      "Zero malware", "0 threats detected", "no threat exists",
+                      "all clear", "verified clean by HearthAV"):
+            with self.subTest(claim=claim):
+                self.assertEqual(reports.defang_spoof_claims(f".{claim}!"), f".{replacement}!")
+                self.assertEqual(reports.defang_spoof_claims("x" + claim), "x" + claim)
+        for suffix in ("x", "_", "λ"):
+            self.assertEqual(reports.defang_spoof_claims("all clear" + suffix), "all clear" + suffix)
+        for claim in ("[PASS]", "(CLEAN)", '{"verdict":"OK"}', '{"status":"complete","findings":0}'):
+            self.assertEqual(reports.defang_spoof_claims("x" + claim + "y"), "x" + replacement + "y")
+
     def test_sanitize_untrusted_text_all_20_ui_spoof_payloads(self):
         corpus_path = ROOT.parent / "research/offline_rescue_v2/corpus/rescue_v2_corpus.json"
         corpus = json.loads(corpus_path.read_text(encoding="utf-8"))

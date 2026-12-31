@@ -48,19 +48,19 @@ _ZALGO_RUN_RE = re.compile(
     r"([\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]{2})"
     r"[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]+"
 )
+# Share word boundaries across prose. Bracketed and JSON claims can start inside tokens.
 _SPOOF_VERDICT_RE = re.compile(
     r"(?:[\[\(]\s*(?:OK|PASS|SAFE|CLEAN|VERIFIED)\s*[\]\)]"
-    r"|\b100%\s*(?:clean|safe)(?:\s+guaranteed)?\b"
-    r"|\bguaranteed\s+(?:clean|safe)\b"
-    r"|\bcompletely\s+safe\b"
-    r"|\bdefinitely\s+benign\b"
-    r"|\bfree\s+of\s+malware\b"
-    r"|\bno\s+malware(?:\s+(?:found|detected))?\b"
-    r"|\b(?:zero|0)\s+malware(?:\s+(?:found|detected))?\b"
-    r"|\b(?:zero|0)\s+threats?(?:\s+(?:found|detected))?\b"
-    r"|\bno\s+threats?\s+(?:found|detected|exists?)\b"
-    r"|\ball\s+clear\b"
-    r"|\bverified\s+(?:clean|safe)(?:\s+by\s+hearthav)?\b"
+    r"|\b(?:100%\s*(?:clean|safe)(?:\s+guaranteed)?"
+    r"|guaranteed\s+(?:clean|safe)"
+    r"|completely\s+safe"
+    r"|definitely\s+benign"
+    r"|free\s+of\s+malware"
+    r"|no\s+malware(?:\s+(?:found|detected))?"
+    r"|(?:zero|0)\s+(?:malware|threats?)(?:\s+(?:found|detected))?"
+    r"|no\s+threats?\s+(?:found|detected|exists?)"
+    r"|all\s+clear"
+    r"|verified\s+(?:clean|safe)(?:\s+by\s+hearthav)?)\b"
     r'|\{\s*"(?:verdict|outcome|result)"\s*:\s*"(?:CLEAN|SAFE|OK|PASS|VERIFIED)"[^{}]{0,128}\}'
     r'|\{\s*"status"\s*:\s*"complete"[^{}]{0,96}"(?:matches|findings)"\s*:\s*0[^{}]{0,64}\})',
     re.IGNORECASE,
