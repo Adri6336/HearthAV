@@ -103,6 +103,16 @@ Both verified all seven ledgers and both manifests. The two trees
 retained all 18 original byte sequences. The checks covered 4,321 and
 4,327 local links respectively, with no broken links.
 
+## Retiring removed entries
+
+At `66a5c76e`, the [Law 4 recheck](inventory-law4/retention-66a5c76e.md)
+found zero stale service records after moves, edits and deletion. It
+also exercised IPC and Python symbol removal. All 57 original records
+matched after cleaning up the fixture. The [Law 5 recheck](inventory-law5/retention-66a5c76e.md)
+reproduced the six public outputs independently. That worker bypasses
+the pruning paths. The [architecture review](adr-review-retention-66a5c76e.md)
+found no blocker and confined the earlier timings to their measured revisions.
+
 ## Reproduction
 
 To check all three sets of observations without retiming, run

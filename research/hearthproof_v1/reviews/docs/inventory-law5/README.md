@@ -24,8 +24,8 @@ That comparison cannot exclude partial or dynamically assembled overlap.
   Each cached result matched fresh discovery, and each source graph matched
   the standalone index. The final state reproduced the initial digest.
 
-Run `python3 -IBS replay.py --verify` from this directory inside a Git
-checkout containing both commits. The replay uses disposable exports,
+Run `python3 -IBS research/hearthproof_v1/reviews/docs/inventory-law5/replay.py --verify`
+from the root of a Git checkout containing both commits. The replay uses disposable exports,
 checks [results.json](results.json) and never runs the sample files.
 State hashes cover the graph, module and test data, statistics, research
 boundary output, parsed units, classification and rendered subsystem map.
