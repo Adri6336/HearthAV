@@ -23,9 +23,18 @@ on every invocation. Keep the original cache schema and version.
 Reuse directory paths, module names and ABI links during that invocation.
 Check each distinct Markdown target relative to its document directory.
 Count every occurrence, including duplicate broken links. Defer loading
-the contract checker until after checking its existing key, which includes
-the checker source and compiler availability. Continue generating all
-ledgers and checking their contents in full.
+the contract checker until after checking its key, which includes the
+checker source and compiler availability. Continue generating all ledgers
+and checking their contents in full.
+
+The independent review at `e96df52d` found an older omission in that
+key. It included `mesh/mod.rs` while the checker read `mesh/voi.rs`
+and `mesh/efuse.rs`. A warm check missed enum string changes in both
+files. Derive the Rust and Python source paths from the same IPC and
+FFI specification bytes used for hashing. Include the generated Rust
+file, literal checker inputs and C trees. A missing checker, missing
+source or invalid reference fails the check. The different input set
+invalidates the old contract result without discarding unrelated data.
 
 ## Consequences
 

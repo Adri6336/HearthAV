@@ -153,32 +153,56 @@ def render_cli_and_policy(cli: dict, manifest: dict) -> str:
     return _render.render_cli_and_policy(cli, manifest, REPO_ROOT, OUT_DIR)
 
 
+def _contract_sources(cdir: Path, cache) -> set[Path]:
+    """Read the IPC and FFI source references from the exact bytes used for hashing."""
+    sources = set()
+
+    def collect(obj):
+        if isinstance(obj, list):
+            for value in obj:
+                collect(value)
+        elif isinstance(obj, dict):
+            for key, value in obj.items():
+                if key in {"rust_source", "python_source", "source", "module"}:
+                    rel = Path(value) if isinstance(value, str) else Path()
+                    if rel.parts[:1] != ("HearthAV",) or ".." in rel.parts:
+                        raise ValueError(f"Invalid contract source path: {value!r}")
+                    path = REPO_ROOT / rel
+                    if not path.is_file():
+                        raise ValueError(f"Missing contract source: {rel}")
+                    sources.add(path)
+                else:
+                    collect(value)
+
+    for name in ("ipc_protocols.json", "native_ffi.json"):
+        spec = cdir / name
+        if spec.is_file():
+            raw, _, _ = cache.read_and_hash(spec) if cache else cache_store.read_and_hash(spec)
+            collect(json.loads(raw))
+    return sources
+
+
 def _check_contracts_cached(cache) -> list[str]:
     """Run hearth_contracts.check_all() keyed on content SHA-256 of every inspected file."""
     cdir = HEARTH_ROOT / "contracts"
     tool = HEARTH_ROOT / "tools" / "hearth_contracts.py"
     if not cdir.is_dir() or not tool.is_file():
-        return []
+        return ["Missing HearthAV/contracts or HearthAV/tools/hearth_contracts.py"]
     import hashlib
 
-    paths: list[Path] = [tool]
+    try:
+        paths = [tool, *_contract_sources(cdir, cache)]
+    except (OSError, ValueError) as error:
+        return [str(error)]
     for p in sorted(cdir.rglob("*")):
         if p.is_file() and p.suffix in (".json", ".c", ".h"):
             paths.append(p)
+    # Generated Rust output and the three literal paths in check_ipc_protocols.
     for rel in (
         "HearthAV/core/crates/hearth-abi/src/contracts.rs",
-        "HearthAV/core/crates/hearth-fusion/src/mesh/mod.rs",
         "HearthAV/core/bins/hearthd/src/defenses.rs",
         "HearthAV/core/bins/hearthd/src/wall.rs",
         "HearthAV/core/bins/hearthd/src/gate.rs",
-        "HearthAV/src/monitoring/hearth_mesh_rules.py",
-        "HearthAV/src/monitoring/hearth_mesh_bridge.py",
-        "HearthAV/src/audit_policy/core_alerts.py",
-        "HearthAV/src/audit_policy/preferences_store.py",
-        "HearthAV/src/hearthshell/hearthshell_lex.py",
-        "HearthAV/src/hearthshell/hearthshell_atlas.py",
-        "HearthAV/src/hearthshell/hearthshell_sandbox_worker.py",
-        "HearthAV/src/immune/hi_bindings.py",
     ):
         fp = REPO_ROOT / rel
         if fp.is_file():

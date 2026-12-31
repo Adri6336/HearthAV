@@ -5,16 +5,19 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT / "HearthAV" / "tools"))
 
 import hearth_contracts as hc  # noqa: E402
+import gen_docs  # noqa: E402
 
 
 class TestContractsLive(unittest.TestCase):
@@ -87,6 +90,63 @@ class TestContractsNegative(unittest.TestCase):
             dst = tmp / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(REPO_ROOT / rel, dst)
+
+    def test_warm_check_follows_declared_enum_sources(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            self._copy_fixture(root)
+            product = root / "HearthAV"
+            (product / "tools").mkdir()
+            shutil.copy2(hc.__file__, product / "tools")
+            for folder in ("core/bpf", "native", "confinement"):
+                for path in (REPO_ROOT / "HearthAV" / folder).rglob("*"):
+                    if path.suffix in (".c", ".h") and path.is_file():
+                        target = root / path.relative_to(REPO_ROOT)
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(path, target)
+
+            def check():
+                cache = gen_docs.cache_store.CacheStore(root / "cache.json", gen_docs.ANALYZER_VERSION)
+                with patch.object(gen_docs, "REPO_ROOT", root), patch.object(gen_docs, "HEARTH_ROOT", product), \
+                        patch.object(shutil, "which", return_value=None):
+                    errors = gen_docs._check_contracts_cached(cache)
+                cache.save()
+                return errors
+
+            self.assertEqual(check(), [])
+            with patch.object(hc, "check_all", side_effect=AssertionError("expected a cache hit")):
+                self.assertEqual(check(), [])
+            spec = product / "contracts/ipc_protocols.json"
+            ipc = json.loads(spec.read_bytes())
+
+            def check_edit(name):
+                enum = ipc["enums"][name]
+                path = root / enum["rust_source"]
+                before = path.read_bytes()
+                wire = b'=> "' + enum["variants"][0]["wire"].encode() + b'"'
+                after = before.replace(wire, wire[:-2] + b'!"', 1)
+                self.assertNotEqual(before, after)
+                st = path.stat()
+                path.write_bytes(after)
+                os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+                self.assertIn(f"Rust enum {name} wire strings drift", " ".join(check()))
+                path.write_bytes(before)
+                self.assertEqual(check(), [])
+
+            check_edit("CueKind")
+            check_edit("Plane")
+            cue = ipc["enums"]["CueKind"]
+            moved = product / "moved.rs"
+            (root / cue["rust_source"]).rename(moved)
+            cue["rust_source"] = "HearthAV/moved.rs"
+            spec.write_text(json.dumps(ipc))
+            self.assertEqual(check(), [])
+            check_edit("CueKind")
+            moved.unlink()
+            self.assertIn("Missing contract source", " ".join(check()))
+            cue["rust_source"] = "HearthAV/../external.rs"
+            spec.write_text(json.dumps(ipc))
+            self.assertIn("Invalid contract source path", " ".join(check()))
 
     def test_detects_four_byte_size_drift(self) -> None:
         bpf_spec, _, _ = hc.load_specs(REPO_ROOT)

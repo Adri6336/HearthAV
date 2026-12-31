@@ -317,7 +317,7 @@ Links lead to the first reference in each file. Test references include direct i
 | [`tools/audit_lab/stats.py`](../../tools/audit_lab/stats.py) | `build_release_qa` | build | [`tools/audit_lab/__init__.py`](../../tools/audit_lab/__init__.py#L9), [`tools/audit_lab/ledger.py`](../../tools/audit_lab/ledger.py#L24), [`tools/audit_lab/probes_detection.py`](../../tools/audit_lab/probes_detection.py#L21), [`tools/audit_lab/probes_langsec.py`](../../tools/audit_lab/probes_langsec.py#L28), [`tools/audit_lab/probes_safety_ux.py`](../../tools/audit_lab/probes_safety_ux.py#L27), [`tools/audit_lab/runner.py`](../../tools/audit_lab/runner.py#L22), [`tools/hearthaudit.py`](../../tools/hearthaudit.py#L26) | — |
 | [`tools/build_hs_atlas.py`](../../tools/build_hs_atlas.py) | `build_release_qa` | build | — | — |
 | [`tools/gen_docs.py`](../../tools/gen_docs.py) | `build_release_qa` | build | — | — |
-| [`tools/hearth_contracts.py`](../../tools/hearth_contracts.py) | `build_release_qa` | build | [`tools/gen_docs.py`](../../tools/gen_docs.py#L214) | — |
+| [`tools/hearth_contracts.py`](../../tools/hearth_contracts.py) | `build_release_qa` | build | [`tools/gen_docs.py`](../../tools/gen_docs.py#L238) | — |
 | [`tools/hearthaudit.py`](../../tools/hearthaudit.py) | `build_release_qa` | build | — | — |
 | [`tools/hearthproof.py`](../../tools/hearthproof.py) | `build_release_qa` | build | — | [`tests/qa/test_hearthproof.py`](../../tests/qa/test_hearthproof.py#L15) |
 | [`tools/hearthscale.py`](../../tools/hearthscale.py) | `build_release_qa` | build | — | — |
