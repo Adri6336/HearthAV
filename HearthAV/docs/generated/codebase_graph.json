@@ -4441,9 +4441,9 @@
         },
         "unprivileged-user": {
           "c_loc": 3201,
-          "py_loc": 76046,
+          "py_loc": 76058,
           "rust_loc": 29726,
-          "total_loc": 108973
+          "total_loc": 108985
         }
       },
       "privileged_kernel_c_loc": 10013,
@@ -7081,8 +7081,8 @@
     "desktop_review": {
       "deep_nest_fns": [
         {
-          "end_line": 850,
-          "line": 817,
+          "end_line": 862,
+          "line": 829,
           "max_nesting": 5,
           "name": "dismiss_major_alert",
           "qualname": "ReviewAndActivityMixin.dismiss_major_alert"
@@ -7094,7 +7094,7 @@
       "high_cog_fns": [],
       "high_param_fns": [
         {
-          "line": 852,
+          "line": 864,
           "name": "confirm",
           "params": 8,
           "qualname": "ReviewAndActivityMixin.confirm"
@@ -7114,7 +7114,7 @@
         "vault",
         "voices"
       ],
-      "loc": 1009,
+      "loc": 1021,
       "long_functions": [],
       "max_cog_c": 40,
       "max_nesting": 5,
@@ -7127,8 +7127,8 @@
       "so_targets": [],
       "summary": "Activity table, investigation review, decision, quarantine, and restore views for desktop.",
       "tests": [],
-      "total_cc": 324,
-      "total_cog_c": 385,
+      "total_cc": 325,
+      "total_cog_c": 386,
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -20028,7 +20028,7 @@
         },
         {
           "kind": "deferred",
-          "line": 251,
+          "line": 263,
           "target": "src/desktop_ui/desktop_processes.py"
         }
       ],

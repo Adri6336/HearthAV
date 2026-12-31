@@ -219,6 +219,42 @@ def verify_offline(window, key):
     print(f"{key}, {len(ratios)} offline labels, minimum contrast {min(ratios):.3f}", flush=True)
 
 
+def verify_activity(window):
+    """The filters and every action must fit, including the last action in each group."""
+    fits(window, window.activity, window.activity_scope, window.activity_search, window.limits,
+         window.needs_attention, window.all_activity, window.safe_list, window.inspect,
+         window.deep_probe_btn, window.activity_export, window.isolate, window.allow,
+         window.dismiss_btn, window.restore_btn)
+    for group in ((window.inspect, window.deep_probe_btn, window.activity_export),
+                  (window.isolate, window.allow, window.dismiss_btn, window.restore_btn)):
+        right = 0
+        for button in group:
+            x, y = button.translate_coordinates(window, 0, 0)
+            assert x >= right and button.get_allocated_width() >= button.get_preferred_width().minimum_width
+            assert y == group[0].translate_coordinates(window, 0, 0)[1]
+            right = x + button.get_allocated_width()
+
+
+def verify_reflow(window):
+    """Resize the same Activity page in both directions with keyboard focus and text."""
+    original = window.get_size()
+    window.show_page("Activity")
+    window.activity_search.set_text("sample")
+    window.activity_search.grab_focus()
+    for width, height, wrapped in ((800, 600, True), (1440, 900, False), (800, 600, True)):
+        window.resize(width, height)
+        settle(.16)
+        verify_activity(window)
+        first = window.inspect.translate_coordinates(window, 0, 0)[1]
+        second = window.isolate.translate_coordinates(window, 0, 0)[1]
+        assert (second > first) == wrapped, (width, first, second)
+        assert window.activity_search.get_text() == "sample"
+        assert window.get_focus() == window.activity_search
+    window.activity_search.set_text("")
+    window.resize(*original)
+    settle(.16)
+
+
 def verify_theme(window, key, measure):
     app = window.appearance
     window.nav["Appearance"].clicked()
@@ -297,8 +333,7 @@ def verify_theme(window, key, measure):
         verify_offline(window, key)
     window.nav["Activity"].clicked()
     settle(.07)
-    fits(window, window.inspect, window.activity_export, window.isolate, window.allow,
-         window.dismiss_btn, window.safe_list)
+    verify_activity(window)
     if measure:
         counts = []
         for mode in ("attention", "critical"):
@@ -515,6 +550,7 @@ def verify(options):
     verify_keys(window)
     verify_art(window)
     if tuple(options.size) == (980, 680) and options.scale == 1:
+        verify_reflow(window)
         verify_combinations(window)
     verify_sound(window)
     window.destroy()
