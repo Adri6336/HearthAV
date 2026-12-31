@@ -93,6 +93,7 @@ a temporary package. It must never use an actual user profile or host units.
 python3 -B -m unittest HearthAV.tests.confinement.test_input_service HearthAV.tests.confinement.test_shield
 python3 -IB HearthAV/tests/vm/check-managed.py --kernel "$KERNEL" --headers "$HEADERS" --kvm --race-only --system-gate
 python3 -IB HearthAV/tests/vm/check-managed.py --kernel "$KERNEL" --headers "$HEADERS" --kvm --race-only --inputs
+python3 -IB HearthAV/tests/vm/check-managed.py --kernel "$KERNEL" --headers "$HEADERS" --kvm --race-only --inputs --bind
 ```
 
 Check the `GATE_ISOLATED`, `GATE_BAD_ROOT_REFUSED`, mount loss and recovery

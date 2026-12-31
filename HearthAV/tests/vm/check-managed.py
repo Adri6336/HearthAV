@@ -41,8 +41,11 @@ install_root=/srv/hearthav/1000
 mkdir -p "$install_root"
 chmod 755 /srv /srv/hearthav
 chmod 700 "$install_root"
-test -b /dev/vdb
-mount -t ext4 -o noexec,nosuid,nodev /dev/vdb "$install_root"
+mount_inbox() {
+    test -b /dev/vdb
+    mount -t ext4 -o noexec,nosuid,nodev /dev/vdb "$install_root"
+}
+mount_inbox
 chmod 755 "$install_root"
 mkdir -m 0700 "$install_root"/Downloads "$install_root"/Quarantine
 chown 1000:1000 "$install_root"/Downloads "$install_root"/Quarantine
@@ -107,14 +110,14 @@ reject_bad_root() {
     grep -qw hearth_vm_fixture /proc/cmdline || exit 1
     overrides="/run/systemd/system/$unit.d"
     mkdir -p "$overrides"
-    for source in null file:/etc; do
-        printf '[Service]\nRestart=no\nStandardInput=%s\n' "$source" > "$overrides/test.conf"
+    for bad_input in null file:/etc; do
+        printf '[Service]\nRestart=no\nStandardInput=%s\n' "$bad_input" > "$overrides/test.conf"
         chmod 0644 "$overrides/test.conf"
         systemctl daemon-reload
         if systemctl start "$unit"; then exit 1; fi
         test "$(systemctl show "$unit" -p ExecMainStatus --value)" = 2
         systemctl reset-failed "$unit"
-        echo "GATE_BAD_ROOT_REFUSED $unit $source"
+        echo "GATE_BAD_ROOT_REFUSED $unit $bad_input"
     done
     rm "$overrides/test.conf"
     systemctl daemon-reload
@@ -268,10 +271,13 @@ BIND = r"""
 source=/var/lib/hearthav-inbox
 mkdir -m 0700 "$source"
 mkdir -m 0755 "$source"/1000
-mount --bind "$source"/1000 "$install_root"
-mount -o remount,bind,nodev,noexec,nosuid "$install_root"
-test "$(stat -c %d /)" = "$(stat -c %d "$install_root")"
-if as_user test -x "$source"; then exit 1; fi
+mount_inbox() {
+    mount --bind "$source"/1000 "$install_root"
+    mount -o remount,bind,nodev,noexec,nosuid "$install_root"
+    test "$(stat -c %d /)" = "$(stat -c %d "$install_root")"
+    if as_user test -x "$source"; then exit 1; fi
+}
+mount_inbox
 echo EXISTING_STORAGE
 """
 INPUTS = r"""
@@ -481,7 +487,7 @@ def prepare(base, guest, args):
     shutil.copy(HERE/"race.py", guest/"race.py")
     check = CHECK
     if args.bind:
-        start, end = check.index("test -b /dev/vdb"), check.index('chmod 755 "$install_root"')
+        start, end = check.index("mount_inbox() {"), check.index('chmod 755 "$install_root"')
         check = check[:start] + BIND + check[end:]
     if args.inputs or args.plain or args.session:
         for binary in ("/usr/bin/dash", "/usr/bin/bash"):
@@ -533,7 +539,8 @@ if systemctl start "$unit"; then exit 1; fi
 systemctl stop "$unit"
 echo INPUT_MOUNT_LOSS_REFUSED
 reject_bad_root
-mount -t ext4 -o noexec,nosuid,nodev /dev/vdb "$install_root"
+mount_inbox
+grep " $install_root " /proc/self/mountinfo | grep nosuid | grep nodev | grep noexec
 systemctl start "$unit"
 verify_gate
 as_user /usr/bin/python3 -IBS /inputs.py
