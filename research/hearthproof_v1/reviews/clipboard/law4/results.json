@@ -1,0 +1,1659 @@
+{
+  "cases_sha256": "732abba653e04566ff975848412198918c8c3d69d6d8fae57771183f2d835d28",
+  "review_sha256": "80e2c31251106099bc6b4a041ec179faaea415ba3b5b89918124cc924c9d9efe",
+  "revisions": {
+    "after": {
+      "commit": "4201d1f56537e45b7e04c76ade87e00f8cad7ef2",
+      "inputs": {
+        "hearthshell_ast.py": "b5a6d38e26740cd64814b9a831945308f1f2424e31e391adc5898e6cd25db1c4",
+        "hearthshell_gate.py": "244d9cbcd1ebcf8994736f34c951147d243740f6e713ebfd6934c47c67d3f63a",
+        "hearthshell_gate_rules.py": "fa2a2068066cc0a104598aa97e11bfed869404af46256b2754a109e736ff406d",
+        "hearthshell_lex.py": "1077ef91f5c1d6ee3418a577c6ef58902813b31f966c08fde62bcdbcce34fbef",
+        "hearthshell_parser.py": "420ba1f32e8183658f5b79e46308f0e69c87db9663053c815065b9f384eeaf2b",
+        "hearthshell_words.py": "ec462ec3cb2dcbee33331e8ee866813866c064d89d40966250c15f134b2838c5"
+      },
+      "outputs_sha256": "a988c1166a045464f47d2b37346916c95ee17b6cf6b2b51b2ac8d50b8235cca5"
+    },
+    "before": {
+      "commit": "f930ee890e415bba4515bedb4c6c2a143cd19fdd",
+      "inputs": {
+        "hearthshell_ast.py": "b5a6d38e26740cd64814b9a831945308f1f2424e31e391adc5898e6cd25db1c4",
+        "hearthshell_gate.py": "d86d8d058b293e4ec4b2e3d706fde3a2df29bf1ae6c8b8024537c8f0fd8f6dad",
+        "hearthshell_gate_rules.py": "fa2a2068066cc0a104598aa97e11bfed869404af46256b2754a109e736ff406d",
+        "hearthshell_lex.py": "1077ef91f5c1d6ee3418a577c6ef58902813b31f966c08fde62bcdbcce34fbef",
+        "hearthshell_parser.py": "420ba1f32e8183658f5b79e46308f0e69c87db9663053c815065b9f384eeaf2b",
+        "hearthshell_words.py": "ec462ec3cb2dcbee33331e8ee866813866c064d89d40966250c15f134b2838c5"
+      },
+      "outputs_sha256": "a988c1166a045464f47d2b37346916c95ee17b6cf6b2b51b2ac8d50b8235cca5"
+    }
+  },
+  "shared": {
+    "fetch": [
+      {
+        "decision": {
+          "confidence": 0.85,
+          "dialect": "bash",
+          "extracted_cli": "curl topic -o sheet",
+          "is_cli": true,
+          "reasons": [
+            "cli_ambiguous_cmd:curl"
+          ],
+          "spoof_triggered": false,
+          "vetoes": []
+        },
+        "expected": true,
+        "found": true,
+        "matched": true,
+        "normal": "curl topic -o sheet",
+        "notes": [],
+        "selected": "curl topic -o sheet"
+      },
+      {
+        "decision": {
+          "confidence": 0.95,
+          "dialect": "bash",
+          "extracted_cli": "wget topic -O sheet",
+          "is_cli": true,
+          "reasons": [
+            "cli_cmd:wget"
+          ],
+          "spoof_triggered": false,
+          "vetoes": []
+        },
+        "expected": true,
+        "found": true,
+        "matched": true,
+        "normal": "wget topic -O sheet",
+        "notes": [],
+        "selected": "wget topic -O sheet"
+      },
+      {
+        "decision": {
+          "confidence": 0.85,
+          "dialect": "bash",
+          "extracted_cli": "curl topic --output",
+          "is_cli": true,
+          "reasons": [
+            "cli_ambiguous_cmd:curl"
+          ],
+          "spoof_triggered": false,
+          "vetoes": []
+        },
+        "expected": true,
+        "found": true,
+        "matched": true,
+        "normal": "curl topic --output\nheading",
+        "notes": [],
+        "selected": "curl topic --output"
+      },
+      {
+        "decision": {
+          "confidence": 0.85,
+          "dialect": "bash",
+          "extracted_cli": "curl topic --output",
+          "is_cli": true,
+          "reasons": [
+            "cli_ambiguous_cmd:curl"
+          ],
+          "spoof_triggered": false,
+          "vetoes": []
+        },
+        "expected": true,
+        "found": true,
+        "matched": false,
+        "normal": "heading\ncurl topic --output",
+        "notes": [],
+        "selected": "curl topic --output"
+      },
+      {
+        "decision": {
+          "confidence": 0.0,
+          "dialect": "non_cli",
+          "extracted_cli": "",
+          "is_cli": false,
+          "reasons": [],
+          "spoof_triggered": false,
+          "vetoes": [
+            "no_cli_signal"
+          ]
+        },
+        "expected": false,
+        "found": false,
+        "matched": false,
+        "normal": "curl topic\n-O sheet",
+        "notes": [],
+        "selected": ""
+      },
+      {
+        "decision": {
+          "confidence": 0.0,
+          "dialect": "non_cli",
+          "extracted_cli": "",
+          "is_cli": false,
+          "reasons": [],
+          "spoof_triggered": false,
+          "vetoes": [
+            "no_cli_signal"
+          ]
+        },
+        "expected": false,
+        "found": false,
+        "matched": false,
+        "normal": "-o sheet\ncurl topic",
+        "notes": [],
+        "selected": ""
+      },
+      {
+        "decision": {
+          "confidence": 0.0,
+          "dialect": "non_cli",
+          "extracted_cli": "",
+          "is_cli": false,
+          "reasons": [],
+          "spoof_triggered": false,
+          "vetoes": [
+            "no_cli_signal"
+          ]
+        },
+        "expected": false,
+        "found": false,
+        "matched": false,
+        "normal": "  # library curl topic -o sheet",
+        "notes": [],
+        "selected": ""
+      },
+      {
+        "decision": {
+          "confidence": 0.0,
+          "dialect": "non_cli",
+          "extracted_cli": "",
+          "is_cli": false,
+          "reasons": [],
+          "spoof_triggered": false,
+          "vetoes": [
+            "no_cli_signal"
+          ]
+        },
+        "expected": false,
+        "found": false,
+        "matched": false,
+        "normal": "curl topic",
+        "notes": [],
+        "selected": ""
+      },
+      {
+        "decision": {
+          "confidence": 0.95,
+          "dialect": "bash",
+          "extracted_cli": "printf tea -o sheet",
+          "is_cli": true,
+          "reasons": [
+            "cli_cmd:printf"
+          ],
+          "spoof_triggered": false,
+          "vetoes": []
+        },
+        "expected": false,
+        "found": true,
+        "matched": false,
+        "normal": "printf tea -o sheet",
+        "notes": [],
+        "selected": "printf tea -o sheet"
+      }
+    ],
+    "fetch_label_disagreements": [
+      4
+    ],
+    "samples": {
+      "block_prompt": {
+        "decision": {
+          "confidence": 0.95,
+          "dialect": "bash",
+          "extracted_cli": "printf lemon",
+          "is_cli": true,
+          "reasons": [
+            "cli_cmd:printf",
+            "stripped_shell_prompt"
+          ],
+          "spoof_triggered": false,
+          "vetoes": []
+        },
+        "found": true,
+        "normal": "notes: |\n  orange\nprintf lemon",
+        "notes": [
+          "stripped_shell_prompt"
+        ],
+        "selected": "printf lemon",
+        "yaml": false
+      },
+      "indent_resets": {
+        "ast_sha256": "c5200637c96ec3ee5877217127d512839b60f91f7a7141907fa941e0f873619c",
+        "decision": {
+          "confidence": 0.95,
+          "dialect": "bash",
+          "extracted_cli": "printf -o bed/",
+          "is_cli": true,
+          "reasons": [
+            "cli_cmd:printf"
+          ],
+          "spoof_triggered": false,
+          "vetoes": []
+        },
+        "found": true,
+        "normal": "printf -o bed/\n  bed/\n  bed/\nfood",
+        "notes": [],
+        "selected": "printf -o bed/",
+        "spans": [
+          [
+            "WORD",
+            0,
+            6,
+            1
+          ],
+          [
+            "WORD",
+            7,
+            9,
+            1
+          ],
+          [
+            "WORD",
+            10,
+            14,
+            1
+          ]
+        ]
+      },
+      "line_breaks": {
+        "ast_sha256": "df5b3d676c849e70baa05573f47dea2e99264033412ab7c5411f07228fdb9b40",
+        "decision": {
+          "confidence": 0.95,
+          "dialect": "bash",
+          "extracted_cli": "printf red\nprintf red",
+          "is_cli": true,
+          "reasons": [
+            "cli_cmd:printf"
+          ],
+          "spoof_triggered": false,
+          "vetoes": []
+        },
+        "found": true,
+        "normal": "\n\nprintf red\n\nprintf red\n\n",
+        "notes": [],
+        "selected": "printf red\nprintf red",
+        "spans": [
+          [
+            "WORD",
+            0,
+            6,
+            1
+          ],
+          [
+            "WORD",
+            7,
+            10,
+            1
+          ],
+          [
+            "NEWLINE",
+            10,
+            11,
+            1
+          ],
+          [
+            "WORD",
+            11,
+            17,
+            2
+          ],
+          [
+            "WORD",
+            18,
+            21,
+            2
+          ]
+        ]
+      },
+      "line_continuation": {
+        "ast_sha256": "09874921a163768eccc1d0a5a8ff0012981d80b5512b7a9b2c681e9f32a8ae8d",
+        "decision": {
+          "confidence": 0.95,
+          "dialect": "bash",
+          "extracted_cli": "printf '\u9ea6' '\u82bd' && printf '\u8449' && printf '\u8449'",
+          "is_cli": true,
+          "reasons": [
+            "cli_cmd:printf",
+            "collapsed_line_continuations",
+            "rejoined_wrapped_operator"
+          ],
+          "spoof_triggered": false,
+          "vetoes": []
+        },
+        "found": true,
+        "normal": "printf '\u9ea6' '\u82bd' && printf '\u8449' && printf '\u8449'",
+        "notes": [
+          "collapsed_line_continuations",
+          "rejoined_wrapped_operator"
+        ],
+        "selected": "printf '\u9ea6' '\u82bd' && printf '\u8449' && printf '\u8449'",
+        "spans": [
+          [
+            "WORD",
+            0,
+            6,
+            1
+          ],
+          [
+            "WORD",
+            7,
+            10,
+            1
+          ],
+          [
+            "WORD",
+            11,
+            14,
+            1
+          ],
+          [
+            "OP",
+            15,
+            17,
+            1
+          ],
+          [
+            "WORD",
+            18,
+            24,
+            1
+          ],
+          [
+            "WORD",
+            25,
+            28,
+            1
+          ],
+          [
+            "OP",
+            29,
+            31,
+            1
+          ],
+          [
+            "WORD",
+            32,
+            38,
+            1
+          ],
+          [
+            "WORD",
+            39,
+            42,
+            1
+          ]
+        ]
+      },
+      "merged_prompt_copies": {
+        "ast_sha256": "3a9d5ffd6ba8c70cec4805c05fe3c4a7c2e75890140270ef4a8d6e611be600c7",
+        "decision": {
+          "confidence": 0.95,
+          "dialect": "bash",
+          "extracted_cli": "printf leaf\nprintf leaf\nprintf leaf",
+          "is_cli": true,
+          "reasons": [
+            "cli_cmd:printf",
+            "stripped_shell_prompt"
+          ],
+          "spoof_triggered": false,
+          "vetoes": []
+        },
+        "found": true,
+        "normal": "printf leaf\nprintf leaf\nprintf leaf",
+        "notes": [
+          "stripped_shell_prompt"
+        ],
+        "selected": "printf leaf\nprintf leaf\nprintf leaf",
+        "spans": [
+          [
+            "WORD",
+            0,
+            6,
+            1
+          ],
+          [
+            "WORD",
+            7,
+            11,
+            1
+          ],
+          [
+            "NEWLINE",
+            11,
+            12,
+            1
+          ],
+          [
+            "WORD",
+            12,
+            18,
+            2
+          ],
+          [
+            "WORD",
+            19,
+            23,
+            2
+          ],
+          [
+            "NEWLINE",
+            23,
+            24,
+            2
+          ],
+          [
+            "WORD",
+            24,
+            30,
+            3
+          ],
+          [
+            "WORD",
+            31,
+            35,
+            3
+          ]
+        ]
+      },
+      "mixed_dialects": {
+        "decision": {
+          "confidence": 0.95,
+          "dialect": "mixed",
+          "extracted_cli": "Get-Date\nprintf tea",
+          "is_cli": true,
+          "reasons": [
+            "powershell_cmdlet:get-date",
+            "cli_cmd:printf"
+          ],
+          "spoof_triggered": false,
+          "vetoes": []
+        },
+        "found": true,
+        "normal": "Get-Date\nprintf tea",
+        "notes": [],
+        "selected": "Get-Date\nprintf tea"
+      },
+      "operator_output": {
+        "ast_sha256": "6990307493a4a56bdad1da1cbf5f449e5d6fcc7b1dea29507f1972efac2c0cef",
+        "decision": {
+          "confidence": 0.95,
+          "dialect": "bash",
+          "extracted_cli": "printf x || printf -O trunk/bud/bud/sprout",
+          "is_cli": true,
+          "reasons": [
+            "cli_cmd:printf",
+            "rejoined_wrapped_operator",
+            "rejoined_wrapped_path"
+          ],
+          "spoof_triggered": false,
+          "vetoes": []
+        },
+        "found": true,
+        "normal": "printf x || printf -O trunk/bud/bud/sprout",
+        "notes": [
+          "rejoined_wrapped_operator",
+          "rejoined_wrapped_path"
+        ],
+        "selected": "printf x || printf -O trunk/bud/bud/sprout",
+        "spans": [
+          [
+            "WORD",
+            0,
+            6,
+            1
+          ],
+          [
+            "WORD",
+            7,
+            8,
+            1
+          ],
+          [
+            "OP",
+            9,
+            11,
+            1
+          ],
+          [
+            "WORD",
+            12,
+            18,
+            1
+          ],
+          [
+            "WORD",
+            19,
+            21,
+            1
+          ],
+          [
+            "WORD",
+            22,
+            42,
+            1
+          ]
+        ]
+      },
+      "path_then_stop": {
+        "ast_sha256": "eff8ba6b20cdb89e377045de3e1b00e3224e33c07feb7fb28ee5b39ac24e2c5e",
+        "decision": {
+          "confidence": 0.95,
+          "dialect": "bash",
+          "extracted_cli": "printf https://garden.invalid/leaf/leaf/seed",
+          "is_cli": true,
+          "reasons": [
+            "cli_cmd:printf",
+            "rejoined_wrapped_path"
+          ],
+          "spoof_triggered": false,
+          "vetoes": []
+        },
+        "found": true,
+        "normal": "printf https://garden.invalid/leaf/leaf/seed\nseed",
+        "notes": [
+          "rejoined_wrapped_path"
+        ],
+        "selected": "printf https://garden.invalid/leaf/leaf/seed",
+        "spans": [
+          [
+            "WORD",
+            0,
+            6,
+            1
+          ],
+          [
+            "WORD",
+            7,
+            44,
+            1
+          ]
+        ]
+      },
+      "plain": {
+        "decision": {
+          "confidence": 0.0,
+          "dialect": "non_cli",
+          "extracted_cli": "",
+          "is_cli": false,
+          "reasons": [],
+          "spoof_triggered": false,
+          "vetoes": [
+            "no_cli_signal"
+          ]
+        },
+        "found": false,
+        "normal": "The orchard has new leaves today.",
+        "notes": [],
+        "selected": ""
+      },
+      "powershell": {
+        "decision": {
+          "confidence": 0.95,
+          "dialect": "powershell",
+          "extracted_cli": "Get-Date\nGet-Date",
+          "is_cli": true,
+          "reasons": [
+            "powershell_cmdlet:get-date"
+          ],
+          "spoof_triggered": false,
+          "vetoes": []
+        },
+        "found": true,
+        "normal": "Get-Date\nGet-Date",
+        "notes": [],
+        "selected": "Get-Date\nGet-Date"
+      },
+      "slash_reset": {
+        "decision": {
+          "confidence": 0.95,
+          "dialect": "bash",
+          "extracted_cli": "printf -o x/ || printf more",
+          "is_cli": true,
+          "reasons": [
+            "cli_cmd:printf",
+            "rejoined_wrapped_operator"
+          ],
+          "spoof_triggered": false,
+          "vetoes": []
+        },
+        "found": true,
+        "normal": "printf -o x/ || printf more\nstem/\nseed",
+        "notes": [
+          "rejoined_wrapped_operator"
+        ],
+        "selected": "printf -o x/ || printf more"
+      },
+      "table": {
+        "decision": {
+          "confidence": 0.0,
+          "dialect": "non_cli",
+          "extracted_cli": "",
+          "is_cli": false,
+          "reasons": [],
+          "spoof_triggered": false,
+          "vetoes": [
+            "markdown_table"
+          ]
+        },
+        "found": false,
+        "normal": "| fruit | leaf |\n| fruit | leaf |",
+        "notes": [],
+        "selected": ""
+      },
+      "text_fence": {
+        "decision": {
+          "confidence": 0.0,
+          "dialect": "non_cli",
+          "extracted_cli": "",
+          "is_cli": false,
+          "reasons": [],
+          "spoof_triggered": false,
+          "vetoes": [
+            "non_shell_fenced_block"
+          ]
+        },
+        "found": false,
+        "normal": "```text\nprintf draft\n```",
+        "notes": [],
+        "selected": ""
+      },
+      "two_fences": {
+        "decision": {
+          "confidence": 0.95,
+          "dialect": "bash",
+          "extracted_cli": "printf loud",
+          "is_cli": true,
+          "reasons": [
+            "cli_cmd:printf"
+          ],
+          "spoof_triggered": false,
+          "vetoes": []
+        },
+        "found": true,
+        "normal": "~~~text\nprintf quiet\n~~~\n~~~sh\nprintf loud\n~~~\n",
+        "notes": [],
+        "selected": "printf loud"
+      },
+      "two_pipes": {
+        "ast_sha256": "fda2c852cdbd129e59e14a79440b51b73d3b205c34e612ee33837ed04af43d41",
+        "decision": {
+          "confidence": 0.95,
+          "dialect": "bash",
+          "extracted_cli": "printf fern | printf stem   | printf stem",
+          "is_cli": true,
+          "reasons": [
+            "cli_cmd:printf",
+            "rejoined_wrapped_operator"
+          ],
+          "spoof_triggered": false,
+          "vetoes": []
+        },
+        "found": true,
+        "normal": "printf fern | printf stem   | printf stem  ",
+        "notes": [
+          "rejoined_wrapped_operator"
+        ],
+        "selected": "printf fern | printf stem   | printf stem",
+        "spans": [
+          [
+            "WORD",
+            0,
+            6,
+            1
+          ],
+          [
+            "WORD",
+            7,
+            11,
+            1
+          ],
+          [
+            "OP",
+            12,
+            13,
+            1
+          ],
+          [
+            "WORD",
+            14,
+            20,
+            1
+          ],
+          [
+            "WORD",
+            21,
+            25,
+            1
+          ],
+          [
+            "OP",
+            28,
+            29,
+            1
+          ],
+          [
+            "WORD",
+            30,
+            36,
+            1
+          ],
+          [
+            "WORD",
+            37,
+            41,
+            1
+          ]
+        ]
+      },
+      "unicode_quotes": {
+        "ast_sha256": "63374f4d0f91ca5c6c82bfffaa27aab5217dc71743061a9189c58be36a583005",
+        "decision": {
+          "confidence": 0.95,
+          "dialect": "bash",
+          "extracted_cli": "printf \"t\u0113\" && printf '\u82bd'",
+          "is_cli": true,
+          "reasons": [
+            "cli_cmd:printf",
+            "normalized_smart_quotes",
+            "normalized_unicode_space",
+            "rejoined_wrapped_operator",
+            "stripped_bom",
+            "stripped_shell_prompt"
+          ],
+          "spoof_triggered": false,
+          "vetoes": []
+        },
+        "found": true,
+        "normal": "printf \"t\u0113\" && printf '\u82bd'",
+        "notes": [
+          "normalized_smart_quotes",
+          "normalized_unicode_space",
+          "rejoined_wrapped_operator",
+          "stripped_bom",
+          "stripped_shell_prompt"
+        ],
+        "selected": "printf \"t\u0113\" && printf '\u82bd'",
+        "spans": [
+          [
+            "WORD",
+            0,
+            6,
+            1
+          ],
+          [
+            "WORD",
+            7,
+            11,
+            1
+          ],
+          [
+            "OP",
+            12,
+            14,
+            1
+          ],
+          [
+            "WORD",
+            15,
+            21,
+            1
+          ],
+          [
+            "WORD",
+            22,
+            25,
+            1
+          ]
+        ]
+      },
+      "yaml_block": {
+        "decision": {
+          "confidence": 0.0,
+          "dialect": "non_cli",
+          "extracted_cli": "",
+          "is_cli": false,
+          "reasons": [],
+          "spoof_triggered": false,
+          "vetoes": [
+            "yaml_document"
+          ]
+        },
+        "found": false,
+        "normal": "notes: |\n  orange\n  lemon",
+        "notes": [],
+        "selected": "",
+        "yaml": true
+      },
+      "yaml_mapping": {
+        "decision": {
+          "confidence": 0.0,
+          "dialect": "non_cli",
+          "extracted_cli": "",
+          "is_cli": false,
+          "reasons": [],
+          "spoof_triggered": false,
+          "vetoes": [
+            "yaml_document"
+          ]
+        },
+        "found": false,
+        "normal": "orchard: west\nfruit: plum",
+        "notes": [],
+        "selected": "",
+        "yaml": true
+      },
+      "yaml_quote": {
+        "decision": {
+          "confidence": 0.0,
+          "dialect": "non_cli",
+          "extracted_cli": "",
+          "is_cli": false,
+          "reasons": [],
+          "spoof_triggered": false,
+          "vetoes": [
+            "yaml_document"
+          ]
+        },
+        "found": false,
+        "normal": "label: \"orange; lemon\"\ncount: 3",
+        "notes": [],
+        "selected": "",
+        "yaml": true
+      }
+    },
+    "unicode": [
+      {
+        "codepoint": "U+65E5",
+        "decision": {
+          "ast_sha256": "db2edcc90252e736d37256ea224833266a90b3ccec98b2b8f5d4406ee4ae4b3f",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              8,
+              1
+            ],
+            [
+              "WORD",
+              9,
+              12,
+              1
+            ]
+          ]
+        },
+        "dialect": "bash",
+        "input_sha256": "b65b8ff53265dc556dff2c18dee8a88ff52466368c7a52c626b1298dc57108df",
+        "output_sha256": "3f19b6bc26add1403475099c5f0f64313506e98b44207ce7050612a55e766818",
+        "position": 7,
+        "selected": {
+          "ast_sha256": "db2edcc90252e736d37256ea224833266a90b3ccec98b2b8f5d4406ee4ae4b3f",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              8,
+              1
+            ],
+            [
+              "WORD",
+              9,
+              12,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "codepoint": "U+2060",
+        "decision": {
+          "ast_sha256": "6aeb384ae9f9e8e6f263bfd3e33b5a6f0be6ca45fbe96df671988b5553131484",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              8,
+              11,
+              1
+            ]
+          ]
+        },
+        "dialect": "spoof",
+        "input_sha256": "7983c5e6da7cabf8e8f6e84a7c9fa4ccede0e9a41d7cff59c43759ac26dd745c",
+        "output_sha256": "8f132a2d0bbff505ab588b598f418df010df61cf2303bd77a289a42d5f50e1e4",
+        "position": 7,
+        "selected": {
+          "ast_sha256": "3969c548b82f03435d9a47fd5cc14708bd07154efa3e9c706e416cd4764120f1",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              8,
+              1
+            ],
+            [
+              "WORD",
+              9,
+              12,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "codepoint": "U+2063",
+        "decision": {
+          "ast_sha256": "6aeb384ae9f9e8e6f263bfd3e33b5a6f0be6ca45fbe96df671988b5553131484",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              8,
+              11,
+              1
+            ]
+          ]
+        },
+        "dialect": "spoof",
+        "input_sha256": "946b838bb148c1425f038670bed3d7c4d20ddd6faef5629fc13ba30b7a3c94f5",
+        "output_sha256": "d54a40533d24492e06270caef59f99cac8beec329fb2b47cf766303832bb8287",
+        "position": 7,
+        "selected": {
+          "ast_sha256": "e2dec6ce7e8a10c376e16438759941f3ad8d258fa3d98d1bd69fc050de363b53",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              8,
+              1
+            ],
+            [
+              "WORD",
+              9,
+              12,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "codepoint": "U+65E5",
+        "decision": {
+          "ast_sha256": "8670060d71b2f5d9bc36cd9a449390be3476ed3ba55f9f1588ffc081c671d5c3",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              4095,
+              1
+            ],
+            [
+              "WORD",
+              4096,
+              4099,
+              1
+            ]
+          ]
+        },
+        "dialect": "bash",
+        "input_sha256": "afa31b3394cdd83bb50c434f9309a4461863e31b9d4ac16c718fb692664ca856",
+        "output_sha256": "0762d0c8deee639eab8aba3310ef0b4756120662963c6c54953dd95265c39bd2",
+        "position": 4094,
+        "selected": {
+          "ast_sha256": "8670060d71b2f5d9bc36cd9a449390be3476ed3ba55f9f1588ffc081c671d5c3",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              4095,
+              1
+            ],
+            [
+              "WORD",
+              4096,
+              4099,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "codepoint": "U+2060",
+        "decision": {
+          "ast_sha256": "3ef3ae93748c3000cfa4b03136603afa74420299a04d176cbbf33ba2904bdc7b",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              4094,
+              1
+            ],
+            [
+              "WORD",
+              4095,
+              4098,
+              1
+            ]
+          ]
+        },
+        "dialect": "spoof",
+        "input_sha256": "9dd482e54d878f8c55eee5431019ce725894a016b2546d3d68e94c924080ce83",
+        "output_sha256": "6a29a988864fb8c4c7bea68aaba2dd7f8b12d0af497c3823816d122a40b718e9",
+        "position": 4094,
+        "selected": {
+          "ast_sha256": "3b8fcb999be5aee86a09642bf1bdd1075494fb919146a9226a22d157eb56852f",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              4095,
+              1
+            ],
+            [
+              "WORD",
+              4096,
+              4099,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "codepoint": "U+2063",
+        "decision": {
+          "ast_sha256": "3ef3ae93748c3000cfa4b03136603afa74420299a04d176cbbf33ba2904bdc7b",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              4094,
+              1
+            ],
+            [
+              "WORD",
+              4095,
+              4098,
+              1
+            ]
+          ]
+        },
+        "dialect": "spoof",
+        "input_sha256": "8247603b3ddd5fcd1cafe93412fcc698edbac2c422774ae9acdd26759fe890ae",
+        "output_sha256": "5d4c51b3f358d13fc9e1251a53e5030fb0df74bf79488164fabbed0356141280",
+        "position": 4094,
+        "selected": {
+          "ast_sha256": "99d35412b5a50f0d0b6c598af8362d8d4bd380481a92017f0f546825defe5efb",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              4095,
+              1
+            ],
+            [
+              "WORD",
+              4096,
+              4099,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "codepoint": "U+65E5",
+        "decision": {
+          "ast_sha256": "0ad4d00239927c6082565c13fca98d7e7907f9eefe961be6f3336f5cf2a3282a",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              4097,
+              1
+            ],
+            [
+              "WORD",
+              4098,
+              4101,
+              1
+            ]
+          ]
+        },
+        "dialect": "bash",
+        "input_sha256": "6a22c14eb056395f455ef5cca503890bf202df49bbce265ff91cacb980bd35f3",
+        "output_sha256": "3e1e7e690e87cde36e1896b4d1250cdd74ba5d45d2f6a3c41d64bdb88be94634",
+        "position": 4096,
+        "selected": {
+          "ast_sha256": "0ad4d00239927c6082565c13fca98d7e7907f9eefe961be6f3336f5cf2a3282a",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              4097,
+              1
+            ],
+            [
+              "WORD",
+              4098,
+              4101,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "codepoint": "U+2060",
+        "decision": {
+          "ast_sha256": "c8472ac138a486e571afd28bd6ddbf78b00057ae0562652f24083f7643fa3db0",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              4096,
+              1
+            ],
+            [
+              "WORD",
+              4097,
+              4100,
+              1
+            ]
+          ]
+        },
+        "dialect": "spoof",
+        "input_sha256": "ed790e327aa27f4420427b5d89311c3723e5dd285644142e089d1e794c5c5e9f",
+        "output_sha256": "ae15981d2b90a5849ccbe4c80d9d948102d7be26acc2f58a2c64a3fec0eedee6",
+        "position": 4096,
+        "selected": {
+          "ast_sha256": "65f795c071c902b23fb79218569cb8e2602a16d23c3fdcc5d23ee242f384c748",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              4097,
+              1
+            ],
+            [
+              "WORD",
+              4098,
+              4101,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "codepoint": "U+2063",
+        "decision": {
+          "ast_sha256": "c8472ac138a486e571afd28bd6ddbf78b00057ae0562652f24083f7643fa3db0",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              4096,
+              1
+            ],
+            [
+              "WORD",
+              4097,
+              4100,
+              1
+            ]
+          ]
+        },
+        "dialect": "spoof",
+        "input_sha256": "88993259ba6c2f057ba43b5d6984ce43aa9cfb2cd506eb36b2d5a74c0ce52c77",
+        "output_sha256": "19babb80ebb1dbaa400ca2698f60ca83e184ff054a75ef01a7d21216dc793a5b",
+        "position": 4096,
+        "selected": {
+          "ast_sha256": "5c44b42f3193a180729ef4c97cf5130060074373ee258c2123597a1161270507",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              4097,
+              1
+            ],
+            [
+              "WORD",
+              4098,
+              4101,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "codepoint": "U+65E5",
+        "decision": {
+          "ast_sha256": "ed26f57f63dc4904131444576e8f6a0390332bfc4190f543d36f3874b267add7",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              8192,
+              1
+            ],
+            [
+              "WORD",
+              8193,
+              8196,
+              1
+            ]
+          ]
+        },
+        "dialect": "bash",
+        "input_sha256": "96e568f96868c289c96efcc1c9d6b04bae6decfd6100f75847f67514a3af34b9",
+        "output_sha256": "3246a2804ce3722fac9ccc356e1e1f7b2ebd4a6e430a975cffa689f4aa91072c",
+        "position": 8191,
+        "selected": {
+          "ast_sha256": "ed26f57f63dc4904131444576e8f6a0390332bfc4190f543d36f3874b267add7",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              8192,
+              1
+            ],
+            [
+              "WORD",
+              8193,
+              8196,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "codepoint": "U+2060",
+        "decision": {
+          "ast_sha256": "aa66797d8783a5abbb865e33891b2f62cb5395d46b5f51433161db4751a9350c",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              8191,
+              1
+            ],
+            [
+              "WORD",
+              8192,
+              8195,
+              1
+            ]
+          ]
+        },
+        "dialect": "spoof",
+        "input_sha256": "bd701e0071693ee4a8b1425e5bf7fe2674a9af9104f7d5958f566248fc301ba3",
+        "output_sha256": "6025dcdbe0f858427fb02e11370c79e5b221ba5b5226ac77ee715395fa4a7749",
+        "position": 8191,
+        "selected": {
+          "ast_sha256": "e4f99e344aa06f1ea2488ecafffe22cb6678aeb12efa45e2acb367f15c95e2ae",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              8192,
+              1
+            ],
+            [
+              "WORD",
+              8193,
+              8196,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "codepoint": "U+2063",
+        "decision": {
+          "ast_sha256": "aa66797d8783a5abbb865e33891b2f62cb5395d46b5f51433161db4751a9350c",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              8191,
+              1
+            ],
+            [
+              "WORD",
+              8192,
+              8195,
+              1
+            ]
+          ]
+        },
+        "dialect": "spoof",
+        "input_sha256": "badbfef47d543d3a556a76b3cfa0c8448badfcdaf9e5895bdc51b0ab93d87a67",
+        "output_sha256": "e9c11ea05a3fe434851f79dc0db081564c5f635af5c97d2b2f2bcddac272f952",
+        "position": 8191,
+        "selected": {
+          "ast_sha256": "f7a94c33d3201d2f1a811ca14466b2c507e6873b80ab77ad7324e93b8f95e522",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              8192,
+              1
+            ],
+            [
+              "WORD",
+              8193,
+              8196,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "codepoint": "U+65E5",
+        "decision": {
+          "ast_sha256": "a64ed9d6b1959b8c09aaae421796d1905cbc1de2b4773a9bd055c7460b6963e0",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              8194,
+              1
+            ],
+            [
+              "WORD",
+              8195,
+              8198,
+              1
+            ]
+          ]
+        },
+        "dialect": "bash",
+        "input_sha256": "c685c3e723cf5704979de02ca02292c7f819fe05cf21c8a1e0379ceb3ed19b84",
+        "output_sha256": "2a4cd53f35439430b0a8233289242c6fe533a74049b02fa93fdcb74526df485e",
+        "position": 8193,
+        "selected": {
+          "ast_sha256": "a64ed9d6b1959b8c09aaae421796d1905cbc1de2b4773a9bd055c7460b6963e0",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              8194,
+              1
+            ],
+            [
+              "WORD",
+              8195,
+              8198,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "codepoint": "U+2060",
+        "decision": {
+          "ast_sha256": "64fb4622fe00fc894b2f15e05d3f9f1837931bc988447809875ca21823aa162f",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              8193,
+              1
+            ],
+            [
+              "WORD",
+              8194,
+              8197,
+              1
+            ]
+          ]
+        },
+        "dialect": "spoof",
+        "input_sha256": "22d6e367931e99e695157438394093eccaa73b08484bd9dafcbc6b1b7a061110",
+        "output_sha256": "c2f9ee098d8ee77ddf7b94e6f470292f5bdfb6ba689d82e1a03c367869c1a956",
+        "position": 8193,
+        "selected": {
+          "ast_sha256": "ec65833d2dc424e724c224a5b8fcd7df916e8a5def7869dda79969478a9acf92",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              8194,
+              1
+            ],
+            [
+              "WORD",
+              8195,
+              8198,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "codepoint": "U+2063",
+        "decision": {
+          "ast_sha256": "64fb4622fe00fc894b2f15e05d3f9f1837931bc988447809875ca21823aa162f",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              8193,
+              1
+            ],
+            [
+              "WORD",
+              8194,
+              8197,
+              1
+            ]
+          ]
+        },
+        "dialect": "spoof",
+        "input_sha256": "47b275aea16369e9d48c1675ba229820557d1b64a8ab0b8211c4721115d35587",
+        "output_sha256": "ded90b7f0e8821c34cd2c223bc976cef4437239878bce71d5697ae9b2d14b399",
+        "position": 8193,
+        "selected": {
+          "ast_sha256": "b5250cc52a37abb3aac47942f00ca7955e62658cd475616e2a4cb7a773bf8e57",
+          "spans": [
+            [
+              "WORD",
+              0,
+              6,
+              1
+            ],
+            [
+              "WORD",
+              7,
+              8194,
+              1
+            ],
+            [
+              "WORD",
+              8195,
+              8198,
+              1
+            ]
+          ]
+        }
+      }
+    ]
+  }
+}

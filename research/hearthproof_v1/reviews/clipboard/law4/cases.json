@@ -1,0 +1,128 @@
+{
+  "before": "f930ee890e415bba4515bedb4c6c2a143cd19fdd",
+  "after": "4201d1f56537e45b7e04c76ade87e00f8cad7ef2",
+  "samples": {
+    "path_then_stop": {
+      "text":"printf https://garden.invalid/\nleaf/\nleaf/\nseed\nseed",
+      "normal":"printf https://garden.invalid/leaf/leaf/seed\nseed",
+      "notes":["rejoined_wrapped_path"],
+      "selected":"printf https://garden.invalid/leaf/leaf/seed",
+      "tokens":["printf","https://garden.invalid/leaf/leaf/seed"]
+    },
+    "indent_resets": {
+      "text":"printf -o bed/  \n  bed/\n  bed/\nfood",
+      "normal":"printf -o bed/\n  bed/\n  bed/\nfood",
+      "selected":"printf -o bed/",
+      "tokens":["printf","-o","bed/"]
+    },
+    "two_pipes": {
+      "text":"printf fern\n  | printf stem  \n  | printf stem  ",
+      "normal":"printf fern | printf stem   | printf stem  ",
+      "notes":["rejoined_wrapped_operator"],
+      "selected":"printf fern | printf stem   | printf stem",
+      "tokens":["printf","fern","|","printf","stem","|","printf","stem"]
+    },
+    "operator_output": {
+      "text":"printf x\n|| printf -O trunk/\nbud/\nbud/\nsprout",
+      "normal":"printf x || printf -O trunk/bud/bud/sprout",
+      "notes":["rejoined_wrapped_operator","rejoined_wrapped_path"],
+      "tokens":["printf","x","||","printf","-O","trunk/bud/bud/sprout"]
+    },
+    "slash_reset": {
+      "text":"printf -o x/\n|| printf more\nstem/\nseed",
+      "normal":"printf -o x/ || printf more\nstem/\nseed",
+      "notes":["rejoined_wrapped_operator"],
+      "selected":"printf -o x/ || printf more"
+    },
+    "merged_prompt_copies": {
+      "text":"$ printf leaf\r\nprintf leaf\r\n$ printf leaf",
+      "normal":"printf leaf\nprintf leaf\nprintf leaf",
+      "notes":["stripped_shell_prompt"],
+      "tokens":["printf","leaf","\n","printf","leaf","\n","printf","leaf"]
+    },
+    "unicode_quotes": {
+      "text":"\ufeff$ printf\u2009“tē”\r\n&& printf '芽'",
+      "normal":"printf \"tē\" && printf '芽'",
+      "notes":["normalized_smart_quotes","normalized_unicode_space","rejoined_wrapped_operator","stripped_bom","stripped_shell_prompt"],
+      "tokens":["printf","\"tē\"","&&","printf","'芽'"]
+    },
+    "line_breaks": {
+      "text":"\n\nprintf red\n\nprintf red\n\n",
+      "selected":"printf red\nprintf red",
+      "tokens":["printf","red","\n","printf","red"]
+    },
+    "line_continuation": {
+      "text":"printf '麦' \\\n'芽'\n&& printf '葉'\n&& printf '葉'",
+      "normal":"printf '麦' '芽' && printf '葉' && printf '葉'",
+      "notes":["collapsed_line_continuations","rejoined_wrapped_operator"],
+      "tokens":["printf","'麦'","'芽'","&&","printf","'葉'","&&","printf","'葉'"]
+    },
+    "table": {
+      "text":"| fruit | leaf |\n| fruit | leaf |",
+      "veto":"markdown_table"
+    },
+    "two_fences": {
+      "text":"~~~text\nprintf quiet\n~~~\n~~~sh\nprintf loud\n~~~\n",
+      "selected":"printf loud",
+      "fences":[[["printf loud",true],["",false]],true]
+    },
+    "text_fence": {
+      "text":"\u0060\u0060\u0060text\nprintf draft\n\u0060\u0060\u0060",
+      "veto":"non_shell_fenced_block",
+      "fences":[[],true]
+    },
+    "mixed_dialects": {
+      "text":"Get-Date\nprintf tea",
+      "dialect":"mixed"
+    },
+    "powershell": {
+      "text":"Get-Date\nGet-Date",
+      "dialect":"powershell"
+    },
+    "yaml_mapping": {
+      "text":"orchard: west\nfruit: plum",
+      "yaml":true,
+      "veto":"yaml_document"
+    },
+    "yaml_quote": {
+      "text":"label: \"orange; lemon\"\ncount: 3",
+      "yaml":true,
+      "veto":"yaml_document"
+    },
+    "yaml_block": {
+      "text":"notes: |\n  orange\n  lemon",
+      "yaml":true,
+      "veto":"yaml_document"
+    },
+    "block_prompt": {
+      "text":"notes: |\n  orange\n  $ printf lemon",
+      "normal":"notes: |\n  orange\nprintf lemon",
+      "notes":["stripped_shell_prompt"],
+      "yaml":false,
+      "selected":"printf lemon"
+    },
+    "plain": {
+      "text":"The orchard has new leaves today.",
+      "veto":"no_cli_signal"
+    }
+  },
+  "fetch_labels": [
+    ["curl topic -o sheet",true],
+    ["wget topic -O sheet",true],
+    ["curl topic --output\nheading",true],
+    ["heading\ncurl topic --output",true],
+    ["curl topic\n-O sheet",false],
+    ["-o sheet\ncurl topic",false],
+    ["  # library curl topic -o sheet",false],
+    ["curl topic",false],
+    ["printf tea -o sheet",false]
+  ],
+  "unicode": {
+    "positions":[7,4094,4096,8191,8193],
+    "ordinary":"日",
+    "format":["\u2060","\u2063"],
+    "prefix":"printf ",
+    "fill":"芽",
+    "suffix":" tea"
+  }
+}

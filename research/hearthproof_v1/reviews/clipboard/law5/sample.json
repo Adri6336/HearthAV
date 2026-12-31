@@ -1,0 +1,28 @@
+{
+  "before": "f930ee890e415bba4515bedb4c6c2a143cd19fdd",
+  "after": "4201d1f56537e45b7e04c76ade87e00f8cad7ef2",
+  "schema": "Per pair, expected CLI flags are Y or N. Each side has one pattern and a line repeat count. Embedded newlines are literal.",
+  "pairs": [
+    ["voice", "NN", ["A curlew called from the salt marsh.", 1], ["A curlew called from the salt marsh.", 41]],
+    ["voice-order", "NN", ["Cormorants gather near the inlet.\nThe boardwalk opens in April.\nCormorants gather near the inlet.", 2], ["The boardwalk opens in April.\nCormorants gather near the inlet.\nThe boardwalk opens in April.", 2]],
+    ["lanterns", "YY", ["printf '%s' harbor07", 1], ["printf '%s' harbor07", 37]],
+    ["endpoints", "YY", ["$ printf '%s' jetty11\n$ printf '%s' jetty11\n$ printf '%s' jetty12", 8], ["$ printf '%s' jetty12\n$ printf '%s' jetty11\n$ printf '%s' jetty11", 8]],
+    ["mixed", "NY", ["The quay overlooks the reef.", 3], ["The quay overlooks the reef.\nThe quay overlooks the reef.\nThe quay overlooks the reef.\nprintf '%s' skiff", 1]],
+    ["gaps", "YY", ["printf '%s' gull\n\nprintf '%s' gull", 4], ["printf '%s' gull\n  \nprintf '%s' gull", 4]],
+    ["pipe", "YY", ["printf '%s' tide\n  | sort", 9], ["printf '%s' tide | sort", 9]],
+    ["punctuation", "YY", ["printf '%s' 'north; south'", 2], ["printf '%s' north; printf '%s' south", 2]],
+    ["tabular", "NN", ["station\tseason\tmeters\nwharf\tfall\t19", 5], ["station\tseason\tmeters\nwharf\tfall\t19\t21", 5]],
+    ["delimited", "NN", ["| buoy | tide |\n| east | low |", 4], ["| buoy | tide |\n| west | high |", 4]],
+    ["labels", "NN", ["lagoon: saltwater\nhorizon: golden", 3], ["[lagoon]\nhorizon = golden", 3]],
+    ["unicode-space", "YY", ["printf\u2009'%s'\u2009ferry", 6], ["printf '%s' ferry", 6]],
+    ["unicode-quote", "YY", ["$ printf ‘%s’ “estuary”", 7], ["$ printf '%s' \"estuary\"", 7]],
+    ["unicode-letters", "NN", ["The fog over São José lifted early.", 7], ["The fog over Sa\u0303o Jose\u0301 lifted early.", 7]],
+    ["multilingual", "NN", ["霧が晴れました。\nΠρωινό φως στη θάλασσα.", 3], ["Πρωινό φως στη θάλασσα.\n霧が晴れました。", 3]],
+    ["line-ending", "YY", ["printf '%s' shoal\r\nprintf '%s' shoal\r\n", 2], ["printf '%s' shoal\nprintf '%s' shoal\n", 2]],
+    ["dash", "YY", ["ls —color cove", 11], ["ls --color cove", 11]],
+    ["line-wrap", "YY", ["printf '%s' drift\\\nwood", 7], ["printf '%s' driftwood", 7]]
+  ],
+  "equal_normalized": ["pipe", "unicode-space", "unicode-quote", "dash", "line-wrap"],
+  "ordered_extraction": ["lanterns", "endpoints"],
+  "require_exact_decision_parity": true
+}
