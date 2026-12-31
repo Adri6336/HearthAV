@@ -7,6 +7,7 @@ Preserves all 7 historical generated outputs while adding the HearthScale v1
 from __future__ import annotations
 
 import collections
+from functools import cache
 import os
 from pathlib import Path
 from typing import Any
@@ -219,6 +220,11 @@ def render_abi_ipc_bpf(
     mapping: dict[str, dict[str, str]], repo_root: Path, out_dir: Path,
 ) -> str:
     """Render ``ABI_IPC_BPF_LEDGER.md``."""
+
+    @cache
+    def relative(path: str) -> str:
+        return os.path.relpath(repo_root / path, out_dir).replace(os.sep, "/")
+
     by_family = collections.Counter(h["family"] for h in abi["bpf_hooks"])
     lines = [
         GENERATED_HEADER, "# HearthAV Kernel ABI, eBPF Hooks, IPC & FFI Contract Ledger", "",
@@ -228,11 +234,11 @@ def render_abi_ipc_bpf(
         "| Section (`SEC(...)`) | Function | Source Location |", "| :--- | :--- | :--- |",
     ]
     for h in abi["bpf_hooks"]:
-        rel_link = os.path.relpath(repo_root / h["file"], out_dir).replace(os.sep, "/")
+        rel_link = relative(h["file"])
         lines.append(f"| `{h['section']}` | `{h['function']}` | [`{h['file']}:{h['line']}`]({rel_link}#L{h['line']}) |")
     lines += ["", "## 2. eBPF Maps", "", "| Map Declaration | Source Location |", "| :--- | :--- |"]
     for m in abi["bpf_maps"]:
-        rel_link = os.path.relpath(repo_root / m["file"], out_dir).replace(os.sep, "/")
+        rel_link = relative(m["file"])
         lines.append(f"| `{m['name']}` | [`{m['file']}:{m['line']}`]({rel_link}#L{m['line']}) |")
     lines += [
         "", "## 3. Compile-Time C ABI Contracts (`_Static_assert`)", "",
@@ -240,7 +246,7 @@ def render_abi_ipc_bpf(
         "| Contract Label | Assertion | Source Location |", "| :--- | :--- | :--- |",
     ]
     for a in abi["static_asserts"]:
-        rel_link = os.path.relpath(repo_root / a["file"], out_dir).replace(os.sep, "/")
+        rel_link = relative(a["file"])
         lines.append(f"| `{a['label']}` | `{a['assertion']}` | [`{a['file']}:{a['line']}`]({rel_link}#L{a['line']}) |")
     lines += [
         "", "## 4. Rust `hearth-ipc` Unix-Socket Boundary", "",
@@ -255,7 +261,7 @@ def render_abi_ipc_bpf(
     ipc = abi["ipc"]
     for endpoint in sorted(set(ipc["listeners"]) | {c["name"] for c in ipc["client_sites"]}):
         def _links(sites: list[dict[str, Any]]) -> str:
-            return ", ".join(f"[{Path(s['file'].split('/src/')[0]).name} L{s['line']}]({os.path.relpath(repo_root / s['file'], out_dir)}#L{s['line']})" for s in sites if s["name"] == endpoint) or "—"
+            return ", ".join(f"[{Path(s['file'].split('/src/')[0]).name} L{s['line']}]({relative(s['file'])}#L{s['line']})" for s in sites if s["name"] == endpoint) or "—"
         lines.append(f"| `{endpoint}` | {_links(ipc['listener_sites'])} | {_links(ipc['client_sites'])} |")
     lines += [
         "", "## 5. Python `ctypes` / `CDLL` Native FFI Bridges", "",

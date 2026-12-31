@@ -5,16 +5,104 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _paths  # noqa: F401
 from tools import gen_docs
 from tools import python_graph as graph
+from tools.arch import ANALYZER_VERSION, cached_graph, fitness_gates
+from tools.arch.cache_store import CacheStore
 
 
 class PythonGraph(unittest.TestCase):
+    def test_warm_sibling_groups_follow_edition_order_and_destination_changes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / "pkg"
+            folder.mkdir()
+            for name in ("one", "two", "reverse"):
+                (folder / f"{name}.py").write_text("import staged_alias\n")
+            for name in ("left", "right"):
+                (folder / f"{name}.py").write_text("# inert\n")
+
+            manifest = {"subsystems": [dict(id="fixture", subdirs=["pkg"], py_modules=[],
+                                            rust_crates=[], rust_bins=[])]}
+            shipments = {
+                "pkg/one.py": {"A": "usr/one.py", "B": "opt/one.py"},
+                "pkg/two.py": {"A": "usr/two.py", "B": "opt/two.py"},
+                "pkg/reverse.py": {"B": "opt/reverse.py", "A": "usr/reverse.py"},
+                "pkg/left.py": {"A": "usr/staged_alias.py"},
+                "pkg/right.py": {"B": "opt/staged_alias.py"},
+            }
+
+            def build():
+                cache = CacheStore(root / "cache.json", ANALYZER_VERSION)
+                result = cached_graph.cached_source_index(root, manifest, shipments, graph, cache)
+                cache.save()
+                return result
+
+            initial = graph.source_index(root, manifest, shipments)
+            self.assertEqual(build(), initial)
+            with patch.object(graph, "references", side_effect=AssertionError("unexpected reparse")):
+                self.assertEqual(build(), initial)
+            for name, target in (("one", "right"), ("two", "right"), ("reverse", "left")):
+                self.assertEqual(initial[f"pkg/{name}.py"]["references"][0]["target"], f"pkg/{target}.py")
+            # Identical input bytes, different peers at installation.
+            shipments["pkg/right.py"]["B"] = "elsewhere/staged_alias.py"
+            changed = build()
+            self.assertEqual(changed, graph.source_index(root, manifest, shipments))
+            self.assertEqual(changed["pkg/one.py"]["references"][0]["target"], "pkg/left.py")
+
+    def test_warm_links_keep_directory_and_multiplicity_and_recheck_targets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            docs = root / "HearthAV"
+            for name in ("a", "b"):
+                folder = docs / name
+                folder.mkdir(parents=True)
+                (folder / "index.md").write_text("[first](note) [second](note#section)")
+            target = docs / "a/note"
+            target.touch()
+
+            def check():
+                cache = CacheStore(root / "cache.json", ANALYZER_VERSION)
+                result = fitness_gates.audit_markdown_links(docs, root, cache)
+                cache.save()
+                return result
+
+            self.assertEqual(check(), (4, [("HearthAV/b/index.md", "note")] * 2))
+            target.rename(docs / "b/note")
+            self.assertEqual(check(), (4, [("HearthAV/a/index.md", "note")] * 2))
+            target.touch()
+            self.assertEqual(check(), (4, []))
+
+    def test_contract_cache_hashes_the_checker_before_deferred_import(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            product = root / "HearthAV"
+            (product / "contracts").mkdir(parents=True)
+            (product / "tools").mkdir()
+            tool = product / "tools/hearth_contracts.py"
+            tool.write_text("# change 1")
+            with patch.object(gen_docs, "HEARTH_ROOT", product), patch.object(gen_docs, "REPO_ROOT", root):
+                def check():
+                    cache = CacheStore(root / "cache.json", ANALYZER_VERSION)
+                    self.assertEqual(gen_docs._check_contracts_cached(cache), [])
+                    cache.save()
+
+                checker = Mock()
+                checker.check_all.return_value = {"c_verified": True}
+                with patch.dict(sys.modules, hearth_contracts=checker):
+                    check()
+                with patch.dict(sys.modules, hearth_contracts=None):
+                    check()
+                tool.write_text("# change 2")
+                with patch.dict(sys.modules, hearth_contracts=checker):
+                    check()
+                self.assertEqual(checker.check_all.call_count, 2)
+
     def test_extensionless_scripts_need_owners_and_research_review(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "HearthAV"

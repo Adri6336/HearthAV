@@ -304,8 +304,9 @@ def extract_c_and_bash_metrics(
 
     for root, dirs, files in os.walk(hearth_root):
         dirs[:] = [d for d in dirs if d not in {"target", "__pycache__", "docs"}]
+        directory = Path(root)
         for f in sorted(files):
-            p = Path(root) / f
+            p = directory / f
             if f.endswith((".c", ".h")):
                 rel = p.relative_to(hearth_root).as_posix()
                 key = f"c_met:{rel}"

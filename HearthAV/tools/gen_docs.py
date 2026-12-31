@@ -203,13 +203,15 @@ def _check_contracts_cached(cache) -> list[str]:
     bundle_digest = h.hexdigest()
     key = "contracts:check_all"
     import shutil
-    import hearth_contracts as _hc
     has_cc = bool(shutil.which("gcc") or shutil.which("clang"))
     cc_tag = "cc=1" if has_cc else "cc=0"
     if cache:
         cached = cache.get(key, len(seen), bundle_digest, cc_tag)
         if cached is not None and cached.get("ok") is True:
             return []
+    # The tool itself is included in bundle_digest. Load its compiler only
+    # for a cache miss or when explicitly running without the cache.
+    import hearth_contracts as _hc
     try:
         summary = _hc.check_all(REPO_ROOT, verify_c=has_cc)
     except _hc.ContractError as exc:

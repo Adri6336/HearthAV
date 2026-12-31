@@ -383,7 +383,9 @@ def audit_markdown_links(
     checked = 0
     broken: list[tuple[str, str]] = []
     active_keys: set[str] = set()
-    exists_memo: dict[str, bool] = {}
+    # Repeated links still count individually. Even a cached document must
+    # check its targets again on the next run, relative to its own directory.
+    exists_memo: dict[tuple[str, str], bool] = {}
     repo_root_str = str(repo_root)
     for mf in sorted(md_files):
         mf_str = str(mf)
@@ -404,11 +406,11 @@ def audit_markdown_links(
             targets = [t for m in _LINK_RE.finditer(txt) if (t := m.group(1).split("#")[0].strip()) and not t.startswith(("http://", "https://", "mailto:"))]
         for target in targets:
             checked += 1
-            resolved = os.path.normpath(os.path.join(parent_str, target))
-            ok = exists_memo.get(resolved)
+            location = parent_str, target
+            ok = exists_memo.get(location)
             if ok is None:
-                ok = os.path.exists(resolved)
-                exists_memo[resolved] = ok
+                ok = os.path.exists(os.path.normpath(os.path.join(parent_str, target)))
+                exists_memo[location] = ok
             if not ok:
                 broken.append((rel, target))
     if cache:

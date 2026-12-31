@@ -34,12 +34,15 @@ def python_paths(root: Path, entrypoints):
     paths = set()
     for folder, dirs, files in os.walk(root):
         dirs[:] = [d for d in dirs if d not in {"target", "__pycache__", "docs"}]
+        directory = Path(folder)
+        prefix = directory.relative_to(root)
         for name in files:
-            path = Path(folder) / name
-            rel = path.relative_to(root).as_posix()
             if name.endswith(".py"):
-                paths.add(rel)
-            elif not path.suffix and not path.is_symlink() and path.is_file():
+                paths.add((prefix / name).as_posix())
+                continue
+            path = directory / name
+            if not path.suffix and not path.is_symlink() and path.is_file():
+                rel = (prefix / name).as_posix()
                 with path.open("rb") as stream:
                     first = stream.readline(256)
                 if re.match(rb"^#!.*\bpython[0-9.]*(?:\s|$)", first):
@@ -359,11 +362,12 @@ def audit_dependencies(sources, manifest):
     runtime = {p for p, info in sources.items() if info["role"] not in {"test", "build"}}
     edges = {p: set() for p in runtime}
     eager = {p: set() for p in runtime}
+    names = {p: os.path.basename(p) for p in runtime}
     for path in sorted(runtime):
-        pname = Path(path).name
+        pname = names[path]
         for ref in sources[path]["references"]:
             target = ref["target"]
-            tname = Path(target).name
+            tname = os.path.basename(target)
             if pname == "guard.py" or (pname in {"scan_preflight.py", "gate_eligibility.py"} and tname != "guard.py"):
                 raise ValueError(f"{path}:{ref['line']}: forbidden local import {target}")
             if ref["kind"] == "type":
@@ -404,8 +408,8 @@ def audit_dependencies(sources, manifest):
         "hearthshell_url_policy.py": (False, {"hearthshell_provenance.py", "hearthshell_translate.py", "hearthshell_binary_explain.py"}),
     }
     for start_name, (deny_scanning, denied_names) in forbidden_by_name.items():
-        starts = [p for p in edges if Path(p).name == start_name]
-        denied = {p for p in runtime if Path(p).name in denied_names} | (scanning if deny_scanning else set())
+        starts = [p for p in edges if names[p] == start_name]
+        denied = {p for p in runtime if names[p] in denied_names} | (scanning if deny_scanning else set())
         for start in starts:
             violations = reachable(edges, start) & denied
             if violations:

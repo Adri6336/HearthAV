@@ -18,6 +18,7 @@ This directory stores concise, immutable Architecture Decision Records (ADRs) do
 | [0009](0009-hearthshell-literal-scanning.md) | Scan literal shell text in spans | Proposed | CIRS T3 / bash_inspector | 2026-12-31 |
 | [0010](0010-rust-function-span-bound.md) | Bound Rust function spans by the source line count | Proposed | CIRS T3 / build_release_qa | 2026-12-31 |
 | [0011](0011-manager-mount-permission-gates.md) | Pin the desktop mount before service isolation | Proposed | CIRS T3 / legacy_kernel_confinement | 2026-12-31 |
+| [0012](0012-documentation-warm-check.md) | Reuse path and shipment calculations within a documentation check | Proposed | CIRS T3 / build_release_qa | 2026-12-31 |
 
 ## Mandatory ADR Triggers (Pillar `O2`)
 

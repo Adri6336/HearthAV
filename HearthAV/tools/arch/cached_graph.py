@@ -77,31 +77,35 @@ def cached_source_index(
     flat = python_graph_mod.flat_module_index(paths)
     flat_set = set(flat.values())
     staged: dict[tuple[str, Path], dict[str, str]] = {}
+    groups: dict[str, list[tuple[str, Path]]] = {}
     for source, editions in shipments.items():
         if source not in paths:
             raise ValueError(f"Missing Python shipment source: {source}")
         for edition, dest in editions.items():
-            staged.setdefault((edition, Path(dest).parent), {})[Path(dest).name] = source
+            location = Path(dest)
+            group = (edition, location.parent)
+            staged.setdefault(group, {})[location.name] = source
+            groups.setdefault(source, []).append(group)
 
     base_ctx = hashlib.sha256("\n".join(names).encode("utf-8")).hexdigest()[:16]
-    sibling_ctx_memo: dict[tuple[tuple[str, str], ...], str] = {}
+    # All files in the same ordered set of edition directories see the same
+    # siblings. Hash the merged mapping as before, once per group this run.
+    contexts = {(): ({}, base_ctx)}
     sources: dict[str, dict[str, Any]] = {}
     active_keys: set[str] = set()
     for name in names:
         owner, role = _source_role_and_owner(
             name, owners, entrypoints, folders, flat_set, shipments, python_graph_mod.is_test,
         )
-        siblings: dict[str, str] = {}
-        for edition, dest in shipments.get(name, {}).items():
-            siblings.update(staged[edition, Path(dest).parent])
-        if not siblings:
-            ctx = base_ctx
-        else:
+        group_key = tuple(groups.get(name, ()))
+        if group_key not in contexts:
+            siblings: dict[str, str] = {}
+            for group in group_key:
+                siblings.update(staged[group])
             sib_key = tuple(sorted(siblings.items()))
-            ctx = sibling_ctx_memo.get(sib_key)
-            if ctx is None:
-                ctx = hashlib.sha256((base_ctx + repr(sib_key)).encode("utf-8")).hexdigest()[:16]
-                sibling_ctx_memo[sib_key] = ctx
+            ctx = hashlib.sha256((base_ctx + repr(sib_key)).encode("utf-8")).hexdigest()[:16]
+            contexts[group_key] = siblings, ctx
+        siblings, ctx = contexts[group_key]
         key = f"py_ref:{name}"
         active_keys.add(key)
         fpath = hearth_root / name
