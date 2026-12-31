@@ -1,0 +1,61 @@
+{
+  "revisions": ["56085b3675fb73fa9a70339d38ff4d462c453e2f", "341baea93e7ba61e78e5afd62b03e93d4d65b911"],
+  "files": {
+    "glance.py": "\"\"\"Meridian reading 311.\"\"\"\nimport lenskit\n",
+    "packaging/reticle.py": "\"\"\"Brass ring 702.\"\"\"\nimport parallax\n",
+    "src/dome/lenskit.py": "\"\"\"Finder 615.\"\"\"\nimport parallax\n",
+    "src/dome/more/bracket.py": "\"\"\"Holder 478.\"\"\"\n",
+    "bin/orbit-catalog": "#!/usr/bin/python3\n\"\"\"Orbit catalog 271.\"\"\"\n",
+    "tests/angles/test_north.py": "import glance as meridian_198\n",
+    "tests/angles/fitting.py": "\"\"\"Jig 155.\"\"\"\n",
+    "tests/angles/__pycache__/test_south.py": "\"\"\"Skippable 127.\"\"\"\n",
+    "docs/lenskit.py": "\"\"\"Sketch 987.\"\"\"\n",
+    "target/mirror.py": "\"\"\"Discarded 234.\"\"\"\n"
+  },
+  "units": {
+    "system/z/meridian.service": "[Service]\nUser=optician\nExecStartPre=/etc/astrolabe/pre\t/opt/optics/bell\nExecStartPre=/opt/copper/shared\nExecStart=/opt/optics/bell /opt/copper/shared /opt/optics/bell\n",
+    "system/a/meridian.service": "[Service]\nUser=optician\nExecStart=/opt/optics/bell.ext --line=/opt/optics/bell local/view\nExecStartPre=/opt/rescue/tick\n",
+    "system/tilt.service": "[Service]\nUser=optician\nExecStart=/opt/optics/bell\nExecStartPre=/opt/optics/bell\n",
+    "system/dawn.service": "[Service]\nUser=optician\nExecStart=/tmp/opt/copper/shared local/view --unit=/opt/rescue/tick\n"
+  },
+  "shipments": {
+    "src/dome/lenskit.py": {"desktop": "/opt/optics/bell", "setup": "/opt/copper/shared"},
+    "glance.py": {"offline": "/opt/copper/shared", "rescue": "/opt/rescue/tick"},
+    "packaging/reticle.py": {"portable": "local/view"}
+  },
+  "expected_links": {
+    "glance.py": ["system/z/meridian.service", "system/a/meridian.service"],
+    "packaging/reticle.py": [],
+    "src/dome/lenskit.py": ["system/z/meridian.service", "system/tilt.service"]
+  },
+  "unit_owners": {"system/a/meridian.service": "dome", "system/z/meridian.service": "brass", "system/tilt.service": "brass", "system/dawn.service": "dome"},
+  "stable_sources": {
+    "glance.py": ["brass", "runtime"],
+    "packaging/reticle.py": ["dome", "runtime"],
+    "src/dome/more/bracket.py": ["brass", "other"],
+    "bin/orbit-catalog": ["brass", "entrypoint"],
+    "tests/angles/test_north.py": [null, "test"],
+    "tests/angles/fitting.py": [null, "test"]
+  },
+  "folders": {"src/dome": "dome", "src/dome/more": "brass", "bin": "dome"},
+  "stable_modules": ["glance.py", "packaging/reticle.py", "src/dome/lenskit.py"],
+  "stable_tests": ["tests/angles/test_north.py"],
+  "new_content": "\"\"\"Transit 793.\"\"\"\n",
+  "new_test": "tests/angles/zenith/tests.py",
+  "new_test_content": "import parallax as pinion_860\n",
+  "stages": [
+    {"name":"initial", "lens_owner":"brass", "parallax":null, "test":false},
+    {"name":"repeat", "lens_owner":"brass", "parallax":null, "test":false},
+    {"name":"add", "lens_owner":"brass", "parallax":"src/dome/parallax.py", "test":true},
+    {"name":"transfer", "lens_owner":"dome", "parallax":"src/dome/parallax.py", "test":true},
+    {"name":"move", "lens_owner":"dome", "parallax":"packaging/parallax.py", "test":true},
+    {"name":"remove", "lens_owner":"brass", "parallax":null, "test":false}
+  ],
+  "stage_rules": {"parallax_owner":"brass", "parallax_role":"other", "parallax_importers":["lenskit","reticle"], "glance_import":"lenskit", "glance_test":"tests/angles/test_north.py", "lens_role":"runtime"},
+  "diagnostics": [
+    "Duplicate Python module in subsystems.json: glance",
+    "Duplicate systemd unit in subsystems.json: system/tilt.service",
+    "Unclassified root Python module: HearthAV/reticle.py — add it to HearthAV/docs/subsystems.json",
+    "Unclassified systemd unit: HearthAV/system/dawn.service — add it to HearthAV/docs/subsystems.json"
+  ]
+}

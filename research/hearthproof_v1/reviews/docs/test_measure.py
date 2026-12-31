@@ -14,6 +14,28 @@ MEASURE = runpy.run_path(str(HERE / "measure.py"))
 
 
 class TimingEvidence(unittest.TestCase):
+    def test_inventory_pair_has_its_own_runner_and_frozen_endpoints(self):
+        raw = (HERE / "inventory.json").read_bytes()
+        second = json.loads((HERE / "timings.json").read_bytes())
+        candidate = MEASURE["INVENTORY"]
+        with redirect_stdout(io.StringIO()):
+            medians = MEASURE["verify"](json.loads(raw), candidate)
+        self.assertEqual(list(medians), [MEASURE["INVENTORY_BASE"], candidate])
+        self.assertEqual([len(m) for m in medians.values()], [6, 6])
+        with self.assertRaisesRegex(ValueError, "runner drift"):
+            MEASURE["verify"](second, candidate)
+        with self.assertRaisesRegex(ValueError, "runner drift"):
+            MEASURE["verify"](json.loads(raw))
+        for issue, change in (
+            ("unexpected revision set", lambda d: d["runs"].update(second["runs"])),
+            ("wrong process order", lambda d: d["blocks"][0].reverse()),
+            ("invalid warm times", lambda d: d["blocks"][1][1]["warm_cpu_ns"].pop()),
+        ):
+            trial = json.loads(raw)
+            change(trial)
+            with self.subTest(issue=issue), self.assertRaisesRegex(ValueError, issue):
+                MEASURE["verify"](trial, candidate)
+
     def test_initial_record_stays_visible(self):
         with redirect_stdout(io.StringIO()):
             medians = MEASURE["verify_initial"]()

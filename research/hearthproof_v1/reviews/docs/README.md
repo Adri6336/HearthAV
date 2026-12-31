@@ -68,7 +68,55 @@ and fill value is a single observation. Both commits predate the later
 clipboard changes. The two revisions were measured in separate clean
 checkouts with different cache files. Other host activity varied.
 
-To check the recorded observations without retiming, run
+## Shared inventory
+
+The [follow-up plan](INVENTORY_PLAN.md) uses the implementation at
+`56085b36` as the immediate source baseline. The generator there
+matches `f930ee89`. [ADR 0014](../../../../HearthAV/docs/adr/0014-source-discovery.md)
+describes the shared walk. The [third measurement](inventory.json)
+used the same host, Python, logical CPUs, process order and budget.
+
+| Revision | Cold, s | Fill, s | Median of warm elapsed medians, ms | Median of warm CPU medians, ms | Blocks ≤ 500 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `56085b36` | 25.083 | 21.325 | 488.28 | 487.29 | 4/6 |
+| `341baea9` | 23.002 | 24.190 | 467.50 | 466.37 | 4/6 |
+
+The candidate had a lower median in five of six blocks. Both sides
+missed in block 1. The candidate also missed in block 3, at 511.30 ms.
+Block 1 took 630.79 ms on the candidate. The third experiment does
+not establish reliable timing under arbitrary load. Use comparisons
+within a measurement, since the host workload varied across runs.
+
+The [Law 4 review](inventory-law4/README.md) found one source walk
+instead of five, reuse of all 57 baseline entries, complete reads
+under three different short-read limits and identical public outputs
+in six states. Both implementations retained unused unit records after
+moves or removals. Neither listed an absent service. The [Law 5 review](inventory-law5/README.md)
+matched all six independently labelled states in both cache modes.
+The [ADR review](adr-review-0014-341baea9.md) also checked the updated
+measurement code and its binding to the two historical runners.
+
+The dependency graph and its Markdown table changed one import location
+from line 17 to line 16 in `extract_trust.py`. The [cross-check](cross_check.py)
+ran each generator without caching against the other source tree.
+Both verified all seven ledgers and both manifests. The two trees
+retained all 18 original byte sequences. The checks covered 4,321 and
+4,327 local links respectively, with no broken links.
+
+## Reproduction
+
+To check all three sets of observations without retiming, run
 `python3 -IBS research/hearthproof_v1/reviews/docs/measure.py` from a
 full checkout. A replay of observations only checks consistency.
 Repeated runs on a different or loaded host can have different latencies.
+The default command expects `initial.json`, `timings.json` and
+`inventory.json` beside the runner. To repeat the inventory check,
+provide clean, separate checkouts of `56085b36` and `341baea9` in
+that order. Choose a fresh output filename outside both trees.
+
+```sh
+review=research/hearthproof_v1/reviews/docs
+python3 -IBS "$review/test_measure.py"
+python3 -IBS "$review/cross_check.py" "$before" "$after"
+taskset -c 4,10 python3 -IBS "$review/measure.py" --capture "$before" "$after" "$output"
+```

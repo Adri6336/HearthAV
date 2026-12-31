@@ -1,0 +1,288 @@
+{
+  "cases_sha256": "90c150f31ef0f40b24ff23bc1e1bc8bf50794f6081ebb28574bb82e40493b570",
+  "review_sha256": "99fb4a0babff25bbee858417e9e2c72d5fa92b82a61bec902981e2aed858bb18",
+  "revisions": {
+    "after": {
+      "commit": "341baea93e7ba61e78e5afd62b03e93d4d65b911",
+      "fifo_nonblocking": [
+        true,
+        true
+      ],
+      "lifecycle": {
+        "disabled_cache_fresh": true,
+        "immutable_per_invocation": true,
+        "isolated_roots": true
+      },
+      "modules": {
+        "HearthAV/tools/arch/__init__.py": "34093065ed5c73906516a628299c13fdd9476ea8cf70c41d0c70778d7a4906a1",
+        "HearthAV/tools/arch/cache_store.py": "8d915b9a5d98e4b312a58c12b61583d8d85e905e5a11ad031ee57df6c4911b5f",
+        "HearthAV/tools/arch/cached_graph.py": "7e328a27d4e978a171ca458ce7517b2595f8deabab0ea4cb5558952352e2da9b",
+        "HearthAV/tools/arch/cirs_router.py": "7decb1be0e776ceeff3e618f707f5480025b44af9fd5f0ec7e0ea7a0966270cb",
+        "HearthAV/tools/arch/context_slicer.py": "cca72790e5e3657193b5f2c111f819e3673e73c41ccf41328dfa1b59f620629a",
+        "HearthAV/tools/arch/debt_thermostat.py": "8ca1448c2de09e566d07e533211a266ac4c8287206e0eb3eabb39b4599321249",
+        "HearthAV/tools/arch/dsm_metrics.py": "f1e185b9c68d34c83fec22b7e90e73fec90e17586d579312efb538ee4661d712",
+        "HearthAV/tools/arch/extract_c_bpf.py": "00c394958dfbe307d46bdd6cdcade4226856c9fd8198fbae96d14def002d0192",
+        "HearthAV/tools/arch/extract_py.py": "d53c135b68811ed66552358e9e5ce4a2ee016a8c3e6c6ba5733be4e770b8b8d5",
+        "HearthAV/tools/arch/extract_rust.py": "e253741567c827a93004b6eda60a32d05f5df7b0ddc3e3a5935cf887e666ce0e",
+        "HearthAV/tools/arch/extract_trust.py": "5c63dee87947a5c589af7567971f1aea618253b8a3abdf448a118435e66995cd",
+        "HearthAV/tools/arch/fitness_gates.py": "60962a9dcb22362bd816f82fa73e40c0bef6f52f15dd3ad6cf25090d7f9c1ca2",
+        "HearthAV/tools/arch/manifest_loader.py": "bad2a5cba3fe286a537c851d1842312a7baf6d2454f6ff56506ee096578d34e9",
+        "HearthAV/tools/arch/rc_compiler.py": "7bc40820c1c9dff70ff3fa24a19fbd10a204e574218af433471e20e6adb3eccf",
+        "HearthAV/tools/arch/render_docs.py": "dce8727f0cf4a5a15b6f3fbd03ecaff44004970ddedefb32e211351256e81e16",
+        "HearthAV/tools/arch/shipping_closure.py": "5e1b27a7d3412781be9ca7013ffda0e5a2afca735612bbfbd2b711edc6c223de",
+        "HearthAV/tools/python_graph.py": "fb15c73434023368583f104fe122f198cac731c039d5a3e509a00e46284f7dd1"
+      },
+      "old_cache_hits": 57,
+      "shared_sha256": "3ff9be98d43e5a61d0c582c555621814838ec7ab1f6997d1fd59c44c188ea06b",
+      "short_reads": {
+        "input_bytes": 27,
+        "input_sha256": "c1f7b60ac3048ee965f9f247cf9d527e504f53da3166769175c230f37a56a24b",
+        "observed": [
+          {
+            "bytes": 27,
+            "cap": 1,
+            "complete": true,
+            "sha256": "c1f7b60ac3048ee965f9f247cf9d527e504f53da3166769175c230f37a56a24b"
+          },
+          {
+            "bytes": 27,
+            "cap": 4,
+            "complete": true,
+            "sha256": "c1f7b60ac3048ee965f9f247cf9d527e504f53da3166769175c230f37a56a24b"
+          },
+          {
+            "bytes": 27,
+            "cap": 7,
+            "complete": true,
+            "sha256": "c1f7b60ac3048ee965f9f247cf9d527e504f53da3166769175c230f37a56a24b"
+          }
+        ]
+      },
+      "source_walks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "before": {
+      "commit": "56085b3675fb73fa9a70339d38ff4d462c453e2f",
+      "fifo_nonblocking": [
+        false,
+        false
+      ],
+      "lifecycle": {},
+      "modules": {
+        "HearthAV/tools/arch/__init__.py": "34093065ed5c73906516a628299c13fdd9476ea8cf70c41d0c70778d7a4906a1",
+        "HearthAV/tools/arch/cache_store.py": "aaedb5a8fb011bd9c6dd4c756e5d8da68e556c04cbd79b1dfa124d29f5d4635d",
+        "HearthAV/tools/arch/cached_graph.py": "387d54595c7e6df30df4440da89ed02645d44e8bb9d451c0c2e6321893de9388",
+        "HearthAV/tools/arch/cirs_router.py": "7decb1be0e776ceeff3e618f707f5480025b44af9fd5f0ec7e0ea7a0966270cb",
+        "HearthAV/tools/arch/context_slicer.py": "cca72790e5e3657193b5f2c111f819e3673e73c41ccf41328dfa1b59f620629a",
+        "HearthAV/tools/arch/debt_thermostat.py": "8ca1448c2de09e566d07e533211a266ac4c8287206e0eb3eabb39b4599321249",
+        "HearthAV/tools/arch/dsm_metrics.py": "f1e185b9c68d34c83fec22b7e90e73fec90e17586d579312efb538ee4661d712",
+        "HearthAV/tools/arch/extract_c_bpf.py": "e7f8f2ed45290395e4d5a968d24ad6b2a8eefa4d64b151ef04a96e6d05f1973d",
+        "HearthAV/tools/arch/extract_py.py": "d53c135b68811ed66552358e9e5ce4a2ee016a8c3e6c6ba5733be4e770b8b8d5",
+        "HearthAV/tools/arch/extract_rust.py": "e253741567c827a93004b6eda60a32d05f5df7b0ddc3e3a5935cf887e666ce0e",
+        "HearthAV/tools/arch/extract_trust.py": "4f3f337a1be302bd835618108c5137532469f0e7e7199e10a036af58dc95fc80",
+        "HearthAV/tools/arch/fitness_gates.py": "8eb9a6b7832fcc0644e5ac73a9cfa45a6650104d6494b7bd0fa3c7a67200178f",
+        "HearthAV/tools/arch/manifest_loader.py": "bad2a5cba3fe286a537c851d1842312a7baf6d2454f6ff56506ee096578d34e9",
+        "HearthAV/tools/arch/rc_compiler.py": "7bc40820c1c9dff70ff3fa24a19fbd10a204e574218af433471e20e6adb3eccf",
+        "HearthAV/tools/arch/render_docs.py": "d91d8049127bdc441e9649ca57448049c85e562fa1bdfacf1bfcb54f8bf8c486",
+        "HearthAV/tools/arch/shipping_closure.py": "5e1b27a7d3412781be9ca7013ffda0e5a2afca735612bbfbd2b711edc6c223de",
+        "HearthAV/tools/python_graph.py": "003578db0ca851c436bdf1e6492635656803d3d3eee1383e50bff38a7259093e"
+      },
+      "old_cache_hits": null,
+      "shared_sha256": "3ff9be98d43e5a61d0c582c555621814838ec7ab1f6997d1fd59c44c188ea06b",
+      "short_reads": {
+        "input_bytes": 27,
+        "input_sha256": "c1f7b60ac3048ee965f9f247cf9d527e504f53da3166769175c230f37a56a24b",
+        "observed": [
+          {
+            "bytes": 1,
+            "cap": 1,
+            "complete": false,
+            "sha256": "e6f207509afa3908da116ce61a7576954248d9fe64a3c652b493cca57ce36e2e"
+          },
+          {
+            "bytes": 4,
+            "cap": 4,
+            "complete": false,
+            "sha256": "749d304fb2a1c9221482dc004e2370e69607ab3c363ae7e7d7e6ebb97e1ca8cc"
+          },
+          {
+            "bytes": 7,
+            "cap": 7,
+            "complete": false,
+            "sha256": "ec5db435144a4f5a35cfd5b1c31798ee7461c788a39e462d2ab919c26caeaf7f"
+          }
+        ]
+      },
+      "source_walks": [
+        5,
+        5,
+        5,
+        5,
+        5,
+        5
+      ]
+    }
+  },
+  "shared": {
+    "analyzer": "hs1-arch-4",
+    "file_types": {
+      "directory": {
+        "cache_dropped": true,
+        "loaded": false,
+        "read": "nonregular"
+      },
+      "empty": {
+        "cache_dropped": true,
+        "loaded": false,
+        "read": "complete"
+      },
+      "fifo": {
+        "cache_dropped": true,
+        "loaded": false,
+        "read": "nonregular"
+      },
+      "malformed_cache": {
+        "cache_dropped": true,
+        "loaded": false,
+        "read": "complete"
+      },
+      "missing": {
+        "cache_dropped": false,
+        "loaded": false,
+        "read": "ENOENT"
+      },
+      "regular": {
+        "cache_dropped": false,
+        "loaded": true,
+        "read": "complete"
+      },
+      "symlink": {
+        "cache_dropped": true,
+        "loaded": false,
+        "read": "ELOOP"
+      }
+    },
+    "ownership_errors": {
+      "missing_entrypoint": "Missing Python entrypoints: ['garden/branch/launch']",
+      "non_owner_prefix": "Unclassified Python source: HearthAV/gardenish/item.py \u2014 update docs/subsystems.json",
+      "unregistered_entrypoint": "Declare Python entrypoint garden/new in docs/subsystems.json"
+    },
+    "rows": [
+      {
+        "broken_markdown_links": 4,
+        "cache_sha256": "25cab8fbbf8b7069434f2a2ccd208b3328eb8650c6b9545cac5d7e8fa56fd5d2",
+        "extra_folder": null,
+        "hits": 0,
+        "import": "leaf",
+        "inactive_unit_keys": [],
+        "misses": 57,
+        "outputs_sha256": "46b6c57048804c02d71e3034694560485e19a135ba152b60964a8452a93bbf53",
+        "phase": "fill",
+        "python": 11,
+        "units": 8,
+        "unshared_source_walks": {
+          "disabled": 5,
+          "uncached": 5
+        }
+      },
+      {
+        "broken_markdown_links": 4,
+        "cache_sha256": "25cab8fbbf8b7069434f2a2ccd208b3328eb8650c6b9545cac5d7e8fa56fd5d2",
+        "extra_folder": null,
+        "hits": 57,
+        "import": "leaf",
+        "inactive_unit_keys": [],
+        "misses": 0,
+        "outputs_sha256": "46b6c57048804c02d71e3034694560485e19a135ba152b60964a8452a93bbf53",
+        "phase": "warm",
+        "python": 11,
+        "units": 8,
+        "unshared_source_walks": {
+          "disabled": 5,
+          "uncached": 5
+        }
+      },
+      {
+        "broken_markdown_links": 5,
+        "cache_sha256": "d86353936bf74278dbc75ca16a2310e0828e5f089adf95fa67b257ef8f0c2e64",
+        "extra_folder": "garden/branch/inner/x",
+        "hits": 46,
+        "import": "leaf",
+        "inactive_unit_keys": [],
+        "misses": 20,
+        "outputs_sha256": "8fb6cc7969218e463ac225dc1f5f6f2f251f1b2064ae763cf15a39895d6da9b3",
+        "phase": "add",
+        "python": 12,
+        "units": 9,
+        "unshared_source_walks": {
+          "disabled": 5,
+          "uncached": 5
+        }
+      },
+      {
+        "broken_markdown_links": 5,
+        "cache_sha256": "c555d791aa0be4efd7a2574a8ca305bc4b79824c8170b8dd4b4b3a680eb48385",
+        "extra_folder": "garden/path",
+        "hits": 46,
+        "import": "leaf",
+        "inactive_unit_keys": [
+          "garden/branch/inner/x/item.service"
+        ],
+        "misses": 20,
+        "outputs_sha256": "74e5b492af93462ed310fe24c7967bff5e7356820bef66f065828e775de0b940",
+        "phase": "move",
+        "python": 12,
+        "units": 9,
+        "unshared_source_walks": {
+          "disabled": 5,
+          "uncached": 5
+        }
+      },
+      {
+        "broken_markdown_links": 5,
+        "cache_sha256": "121c91af7d007d7a4f667f7e8341cdfbed96465ce71a5bfd7bae1dc23e661a57",
+        "extra_folder": "garden/path",
+        "hits": 64,
+        "import": "twig",
+        "inactive_unit_keys": [
+          "garden/branch/inner/x/item.service"
+        ],
+        "misses": 2,
+        "outputs_sha256": "db01c1137ce1737fbafa58c8394b7ab8e511e49f37d251c5cc8ad75e609d2a3e",
+        "phase": "rewrite",
+        "python": 12,
+        "units": 9,
+        "unshared_source_walks": {
+          "disabled": 5,
+          "uncached": 5
+        }
+      },
+      {
+        "broken_markdown_links": 4,
+        "cache_sha256": "e47c36bef31e186a141ba1ee28fe01bf2e91796c66559db0c4722feeac08aeae",
+        "extra_folder": null,
+        "hits": 46,
+        "import": "twig",
+        "inactive_unit_keys": [
+          "garden/branch/inner/x/item.service",
+          "garden/path/item.service"
+        ],
+        "misses": 11,
+        "outputs_sha256": "4e09c6dbb38d5024acbbe7086a754128b8703b0b89a347f4873c40390b53a7d6",
+        "phase": "remove",
+        "python": 11,
+        "units": 8,
+        "unshared_source_walks": {
+          "disabled": 5,
+          "uncached": 5
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,101 @@
+{
+  "inputs_sha256": "22dbe2640a5afad3a66aea2a8a1383c79388589baba32a35f323bd8f2c7a5cf7",
+  "replay_sha256": "4d0744428606b513e9411733ed5fc8fcac56db9bb1709491af5c9901a6b5eb57",
+  "runs": {
+    "56085b3675fb73fa9a70339d38ff4d462c453e2f": {
+      "failures": [],
+      "state_sha256": {
+        "initial": "c5a29d1bf754bf857f30067467d23233fc58e91efcd0552e00ffbe5db7daad5f",
+        "repeat": "c5a29d1bf754bf857f30067467d23233fc58e91efcd0552e00ffbe5db7daad5f",
+        "add": "ad7db6884d987021b0905025eb6374d2625eb6314b6e2400c71e14088438bb0a",
+        "transfer": "eb1015d3a82dae30fe2c3fad1b7f41d7d95910a226fa7df97dc2157d468c4e40",
+        "move": "1de9e726a15ebdf630da5aa58f6d12bb4312b7bdfb4a886b116463f7094c8c04",
+        "remove": "c5a29d1bf754bf857f30067467d23233fc58e91efcd0552e00ffbe5db7daad5f"
+      },
+      "source_counts": {
+        "initial": 7,
+        "repeat": 7,
+        "add": 9,
+        "transfer": 9,
+        "move": 9,
+        "remove": 7
+      },
+      "states_with_cache_hits": [
+        "repeat",
+        "add",
+        "transfer",
+        "move",
+        "remove"
+      ],
+      "initial": {
+        "links": {
+          "glance.py": [
+            "system/z/meridian.service",
+            "system/a/meridian.service"
+          ],
+          "packaging/reticle.py": [],
+          "src/dome/lenskit.py": [
+            "system/z/meridian.service",
+            "system/tilt.service"
+          ]
+        },
+        "diagnostics": [
+          "Duplicate Python module in subsystems.json: glance",
+          "Duplicate systemd unit in subsystems.json: system/tilt.service",
+          "Unclassified root Python module: HearthAV/reticle.py — add it to HearthAV/docs/subsystems.json",
+          "Unclassified systemd unit: HearthAV/system/dawn.service — add it to HearthAV/docs/subsystems.json"
+        ]
+      },
+      "unique_fixture_bodies": 16,
+      "test_literal_matches": []
+    },
+    "341baea93e7ba61e78e5afd62b03e93d4d65b911": {
+      "failures": [],
+      "state_sha256": {
+        "initial": "c5a29d1bf754bf857f30067467d23233fc58e91efcd0552e00ffbe5db7daad5f",
+        "repeat": "c5a29d1bf754bf857f30067467d23233fc58e91efcd0552e00ffbe5db7daad5f",
+        "add": "ad7db6884d987021b0905025eb6374d2625eb6314b6e2400c71e14088438bb0a",
+        "transfer": "eb1015d3a82dae30fe2c3fad1b7f41d7d95910a226fa7df97dc2157d468c4e40",
+        "move": "1de9e726a15ebdf630da5aa58f6d12bb4312b7bdfb4a886b116463f7094c8c04",
+        "remove": "c5a29d1bf754bf857f30067467d23233fc58e91efcd0552e00ffbe5db7daad5f"
+      },
+      "source_counts": {
+        "initial": 7,
+        "repeat": 7,
+        "add": 9,
+        "transfer": 9,
+        "move": 9,
+        "remove": 7
+      },
+      "states_with_cache_hits": [
+        "repeat",
+        "add",
+        "transfer",
+        "move",
+        "remove"
+      ],
+      "initial": {
+        "links": {
+          "glance.py": [
+            "system/z/meridian.service",
+            "system/a/meridian.service"
+          ],
+          "packaging/reticle.py": [],
+          "src/dome/lenskit.py": [
+            "system/z/meridian.service",
+            "system/tilt.service"
+          ]
+        },
+        "diagnostics": [
+          "Duplicate Python module in subsystems.json: glance",
+          "Duplicate systemd unit in subsystems.json: system/tilt.service",
+          "Unclassified root Python module: HearthAV/reticle.py — add it to HearthAV/docs/subsystems.json",
+          "Unclassified systemd unit: HearthAV/system/dawn.service — add it to HearthAV/docs/subsystems.json"
+        ]
+      },
+      "unique_fixture_bodies": 16,
+      "test_literal_matches": []
+    }
+  },
+  "different_states": []
+}

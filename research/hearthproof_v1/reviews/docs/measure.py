@@ -21,6 +21,9 @@ BEFORE = "28cd3782734f23e70e15eb3b89225361bce961e1"
 INITIAL = "e96df52dd1240a208732aff0c70a81d0252e33e5"
 FIRST_RUN = "213813c0d146453c42ea7861a0fcb79968c0cf09"
 AFTER = "f930ee890e415bba4515bedb4c6c2a143cd19fdd"
+SECOND_RUN = "27e179c84ec93b35dfa0276c5ee931a7e495b3bd"
+INVENTORY_BASE = "56085b3675fb73fa9a70339d38ff4d462c453e2f"
+INVENTORY = "341baea93e7ba61e78e5afd62b03e93d4d65b911"
 BUDGET_NS = 500_000_000
 GRAPH = "HearthAV/docs/generated/codebase_graph.json"
 
@@ -38,8 +41,8 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def order(candidate):
-    return ((BEFORE, candidate), (candidate, BEFORE)) * 3
+def order(before, candidate):
+    return ((before, candidate), (candidate, before)) * 3
 
 
 def child_ns():
@@ -83,7 +86,7 @@ def collect(trees):
             record["runs"][rev] = dict(graph_sha256=expected, cold_ns=cold, fill_ns=fill,
                                        cache_sha256=sha(cache.read_bytes()))
             print(rev[:12], "cold and fill passed", flush=True)
-        for pair in order(AFTER):
+        for pair in order(*trees):
             block = []
             for rev in pair:
                 info = record["runs"][rev]
@@ -100,20 +103,22 @@ def collect(trees):
 
 
 def verify(record, candidate=AFTER):
-    require(candidate in (INITIAL, AFTER), "unknown candidate")
+    require(candidate in (INITIAL, AFTER, INVENTORY), "unknown candidate")
+    before = INVENTORY_BASE if candidate == INVENTORY else BEFORE
     source = Path(__file__).resolve()
-    runner = (git(ROOT, "show", f"{FIRST_RUN}:{source.relative_to(ROOT)}")
-              if candidate == INITIAL else source.read_bytes())
+    previous = {INITIAL: FIRST_RUN, AFTER: SECOND_RUN}.get(candidate)
+    runner = (git(ROOT, "show", f"{previous}:{source.relative_to(ROOT)}")
+              if previous else source.read_bytes())
     require(record["runner_sha256"] == sha(runner), "runner drift")
-    require(set(record["runs"]) == {BEFORE, candidate}, "unexpected revision set")
-    require(len(record["blocks"]) == len(order(candidate)), "wrong block count")
-    medians = {BEFORE: [], candidate: []}
+    require(set(record["runs"]) == {before, candidate}, "unexpected revision set")
+    require(len(record["blocks"]) == len(order(before, candidate)), "wrong block count")
+    medians = {before: [], candidate: []}
     for rev, item in record["runs"].items():
         require(item["graph_sha256"] == sha(git(ROOT, "show", rev + ":" + GRAPH)), "wrong graph")
         require(len(item["cache_sha256"]) == 64 and all(c in "0123456789abcdef" for c in item["cache_sha256"]),
                 "invalid cache hash")
         require(all(type(item[k]) is int and item[k] > 0 for k in ("cold_ns", "fill_ns")), "invalid time")
-    for block, pair in zip(record["blocks"], order(candidate)):
+    for block, pair in zip(record["blocks"], order(before, candidate)):
         require([r["revision"] for r in block] == list(pair), "wrong process order")
         for row in block:
             for key in (("warm_ns",) if candidate == INITIAL else ("warm_ns", "warm_cpu_ns")):
@@ -138,10 +143,15 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.capture:
         first, second, output = args.capture
-        data = collect({BEFORE: first.resolve(), AFTER: second.resolve()})
+        require(not os.path.lexists(output), "choose a new receipt")
+        data = collect({INVENTORY_BASE: first.resolve(), INVENTORY: second.resolve()})
         with output.open("x") as stream:
             print(json.dumps(data, indent=2, sort_keys=True), file=stream)
     else:
         verify_initial()
-        data = json.loads((HERE / "timings.json").read_bytes())
-    verify(data)
+        raw = (HERE / "timings.json").read_bytes()
+        require(raw == git(ROOT, "show", f"{SECOND_RUN}:{HERE.relative_to(ROOT)}/timings.json"),
+                "second measurement drift")
+        verify(json.loads(raw))
+        data = json.loads((HERE / "inventory.json").read_bytes())
+    verify(data, INVENTORY)

@@ -1,0 +1,42 @@
+{
+  "before": "56085b3675fb73fa9a70339d38ff4d462c453e2f",
+  "after": "341baea93e7ba61e78e5afd62b03e93d4d65b911",
+  "phases": ["fill", "warm", "add", "move", "rewrite", "remove"],
+  "excluded": ["garden/docs", "__pycache__", "garden/branch/target"],
+  "manifest": {
+    "subsystems": [
+      {"id":"flat","subdirs":[],"py_modules":["guard","leaf"],"py_entrypoints":["garden/branch/launch"],"rust_bins":[],"rust_crates":[]},
+      {"id":"garden","subdirs":["garden","src/zone"],"py_modules":[],"rust_bins":[],"rust_crates":[]},
+      {"id":"fruit","subdirs":["garden/branch"],"py_modules":[],"rust_bins":[],"rust_crates":[]},
+      {"id":"seed","subdirs":["garden/branch/inner"],"py_modules":[],"rust_bins":[],"rust_crates":[]}
+    ],
+    "allowlisted_research_refs":[{"source":"HearthAV/garden/branch/launch","target":"research_lab/apple.tsv","reason":"fixture"}]
+  },
+  "sources": {
+    "guard.py":["flat","other"],
+    "src/zone/leaf.py":["flat","runtime"],
+    "src/zone/twig.py":["garden","other"],
+    "garden/branch/first.py":["fruit","other"],
+    "garden/branch/second.py":["fruit","runtime"],
+    "garden/branch/launch":["flat","entrypoint"],
+    "garden/branch/inner/deep/a.py":["seed","other"],
+    "garden/branch/inner/deep/b.py":["seed","other"],
+    "garden/docs2/visible.py":["garden","other"],
+    "tests/test_free.py":[null,"test"],
+    "tests/test_peer.py":[null,"test"]
+  },
+  "shipments": {
+    "src/zone/leaf.py":{"desktop":"/opt/leaf","portable":"leaf","setup":"/opt/leaf","rescue":"/rescue/leaf"},
+    "garden/branch/second.py":{"desktop":"/opt/leaflet","portable":"leaflet"}
+  },
+  "direct_links_in_reverse_unit_order": {
+    "src/zone/leaf.py":["units/z.service","units/a.service"],
+    "garden/branch/second.py":["units/m.service"]
+  },
+  "extra_files": ["item.py","item.h","item.sh","item.service","item.md"],
+  "add_at":"garden/branch/inner/x",
+  "move_to":"garden/path",
+  "short_read_caps":[1,4,7],
+  "input_types":["regular","empty","directory","symlink","fifo","missing","malformed_cache"],
+  "additional_checks":["non_owner_prefix","unregistered_entrypoint","missing_entrypoint","isolated_roots","disabled_cache_fresh","immutable_per_invocation","prior_cache_reuse"]
+}

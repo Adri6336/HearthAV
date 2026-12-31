@@ -26,9 +26,10 @@ command arguments once per service. Only absolute destinations match.
 
 The listing stays in memory. Every invocation rediscovers sources,
 hashes regular inputs and compares all generated output. Keep the
-cache schema and version. Open inputs and the cache without following
-a final symlink or waiting for a FIFO writer. When a source read is
-short, read the remainder before computing its digest.
+cache schema and version. The two descriptor readers in `cache_store.py`
+open regular inputs and the cache without following a final symlink or
+waiting for a FIFO writer. When a source read is short, read the remainder
+before computing its digest. Other generator file reads remain unchanged.
 
 ## Consequences and controls
 
