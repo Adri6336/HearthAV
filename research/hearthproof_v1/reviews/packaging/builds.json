@@ -1,0 +1,114 @@
+{
+  "builds": {
+    "gate": [
+      {
+        "caches": 0,
+        "files": 191,
+        "sha256": "1a13b0c4ec63f8aceb839e91ac769c2dac182adbba559ea9f49ba81d5843e71c",
+        "size": 12093200,
+        "verified": true
+      },
+      {
+        "caches": 0,
+        "files": 191,
+        "repeat_sha256": "d6fb4f45c0847c9341c5faecd2b900a03d37ed756a38d269924b8b63d0789605",
+        "sha256": "d6fb4f45c0847c9341c5faecd2b900a03d37ed756a38d269924b8b63d0789605",
+        "size": 12093008,
+        "verified": true
+      }
+    ],
+    "lsm": [
+      {
+        "caches": 66,
+        "files": 259,
+        "sha256": "d0281e97d8cd559095ffe031b1702b14bbe12ac49af902aead46fcc945579313",
+        "size": 12892428,
+        "verified": false
+      },
+      {
+        "caches": 22,
+        "files": 215,
+        "repeat_sha256": "4c01d7012b2e676582f46cabde9151666ab39be9592c97e8d9a6d0dd5f280e11",
+        "sha256": "4c01d7012b2e676582f46cabde9151666ab39be9592c97e8d9a6d0dd5f280e11",
+        "size": 12461848,
+        "verified": true
+      }
+    ],
+    "ordinary": [
+      {
+        "caches": 0,
+        "files": 189,
+        "sha256": "4954ae9b35902fb40b12120dbca355886f6d870316df17ca1e5d51fae34b6f14",
+        "size": 12088444,
+        "verified": true
+      },
+      {
+        "caches": 0,
+        "files": 189,
+        "repeat_sha256": "f8a3fb4c2f2585432c5592fe617f1d11695e9bf336eacec328eab43d5a57661c",
+        "sha256": "f8a3fb4c2f2585432c5592fe617f1d11695e9bf336eacec328eab43d5a57661c",
+        "size": 12088400,
+        "verified": true
+      }
+    ],
+    "session": [
+      {
+        "caches": 66,
+        "files": 258,
+        "sha256": "cc9eb7c648dcea8c770ad3911cb9d7699bb44fadf23ab1933cf3c8882d7224b5",
+        "size": 12702924,
+        "verified": false
+      },
+      {
+        "caches": 22,
+        "files": 214,
+        "repeat_sha256": "d624d30756e6c0afd3439d820b003c88ad998a342eb65189b3eba36498133ca0",
+        "sha256": "d624d30756e6c0afd3439d820b003c88ad998a342eb65189b3eba36498133ca0",
+        "size": 12272164,
+        "verified": true
+      }
+    ],
+    "site": [
+      {
+        "caches": 66,
+        "files": 259,
+        "sha256": "44960c6fa0dfb154ee07fd533c8eb7c10dc349e78002dc4239e69bbb2e22f9c1",
+        "size": 12703412,
+        "verified": false
+      },
+      {
+        "caches": 22,
+        "files": 215,
+        "repeat_sha256": "0c705e9fd84a008f650885e1d7c29e858b448c5ffc8e7076377d22466d808b35",
+        "sha256": "0c705e9fd84a008f650885e1d7c29e858b448c5ffc8e7076377d22466d808b35",
+        "size": 12273220,
+        "verified": true
+      }
+    ]
+  },
+  "helpers": {
+    "after": {
+      "_hearthav_policy.so": "4e27c67110995442f883336d798fffc2844148aaf6df83a621ab6862ea500246",
+      "hearth-desk": "f5687e547eb3871d9b8018e8dcf6d73ab86df4e179a5691f00809e2d5a62606c",
+      "hearth-exec-gate": "c01d9961618cb8bb547c6f71d1386b43873d86f77cb1f5c595530a0cb7763caf",
+      "hearth-gate": "e95ac3610c4371536656792778686a95b4fab690776acefc8ab58dddc300a307",
+      "hearth-lsm.enabled": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+      "hearth-python3": "4b3241714313703b3d8a1fa701d2afc2a57e52db94e9bb6ca6abefcde0b3c74c",
+      "hearthav-session.profile": "d10a47b9ebf21e19b5f0e54d49077131956fc945147bf4dc26c704b41e065b8a"
+    },
+    "before": {
+      "_hearthav_policy.so": "4e27c67110995442f883336d798fffc2844148aaf6df83a621ab6862ea500246",
+      "hearth-desk": "f5687e547eb3871d9b8018e8dcf6d73ab86df4e179a5691f00809e2d5a62606c",
+      "hearth-exec-gate": "c01d9961618cb8bb547c6f71d1386b43873d86f77cb1f5c595530a0cb7763caf",
+      "hearth-gate": "e95ac3610c4371536656792778686a95b4fab690776acefc8ab58dddc300a307",
+      "hearth-lsm.enabled": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+      "hearth-python3": "4b3241714313703b3d8a1fa701d2afc2a57e52db94e9bb6ca6abefcde0b3c74c",
+      "hearthav-session.profile": "d10a47b9ebf21e19b5f0e54d49077131956fc945147bf4dc26c704b41e065b8a"
+    }
+  },
+  "revisions": [
+    "71fc4e45e758499505bcd88535f0d87059df44be",
+    "98822095612d5ed297bbb0d1c6c049d59547758b"
+  ],
+  "runner": "cbc6a2be90aaff82dfb890ce867523ae9dd9b253e35bb4d9e4b842d2d54d4616"
+}
