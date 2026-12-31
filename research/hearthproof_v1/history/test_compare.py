@@ -101,6 +101,18 @@ class ComparisonTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 compare.unpack(gzip.compress(payload))
 
+    def test_rewriting_both_the_recording_and_report_cannot_change_a_published_outcome(self):
+        data = deepcopy(self.data)
+        data["rv_a_05"]["after"] = "PASS"
+        with tempfile.TemporaryDirectory() as tmp:
+            replacement = Path(tmp) / self.folder.relative_to(compare.ROOT)
+            local = compare.save(replacement.parent, data, BASE, H5A)
+            self.assertEqual(local["rv_a_05"]["after"], "PASS")
+            # The replacement is internally consistent. Compare it to the first Git publication.
+            with patch.object(compare, "ROOT", Path(tmp)), self.assertRaisesRegex(
+                    ValueError, "changed registered comparison"):
+                compare.verify(replacement, BASE, H5A, registered=True)
+
     def test_reject_partial_tampered_linked_or_overwritten_results(self):
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / self.folder.name

@@ -55,6 +55,7 @@ def verify(directory, before, after, *, registered=False):
         added = git("log", "--reverse", "--format=%H", "--diff-filter=A", "--", relative + "/" + RAW)
         require(added, "commit comparison evidence before publishing a decision")
         first = added.splitlines()[0].decode()
+        git("merge-base", "--is-ancestor", pin(after), first)
         for filename, payload in ((RAW, raw), (REPORT, report)):
             require(git("show", f"{first}:{relative}/{filename}") == payload,
                     "changed registered comparison")

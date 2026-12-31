@@ -1,0 +1,373 @@
+{
+  "scope": "Supplementary local diagnostics only. These runs are separate from S1 and the hypothesis evidence.",
+  "documentation": {
+    "order": [
+      [
+        "before",
+        "after"
+      ],
+      [
+        "after",
+        "before"
+      ],
+      [
+        "before",
+        "after"
+      ],
+      [
+        "after",
+        "before"
+      ],
+      [
+        "before",
+        "after"
+      ],
+      [
+        "after",
+        "before"
+      ]
+    ],
+    "affinity": [
+      0,
+      1,
+      2,
+      6,
+      7,
+      8
+    ],
+    "observations": {
+      "before": {
+        "source": "b68164fa9272130dcae3da68a985ad665012b973",
+        "graph_sha256": "dc94b18a5031c0473f95b46dd64bc65682d9153381db5d1ce770b2be9fcf2efe",
+        "cold_ms": 27314.368,
+        "fill_ms": 27654.916,
+        "warm_checks": [
+          {
+            "block": 1,
+            "times_ms": [
+              501.722,
+              489.933,
+              504.013
+            ],
+            "median_ms": 501.722,
+            "pass": false
+          },
+          {
+            "block": 2,
+            "times_ms": [
+              488.06,
+              501.307,
+              496.532
+            ],
+            "median_ms": 496.532,
+            "pass": true
+          },
+          {
+            "block": 3,
+            "times_ms": [
+              500.274,
+              499.516,
+              500.26
+            ],
+            "median_ms": 500.26,
+            "pass": false
+          },
+          {
+            "block": 4,
+            "times_ms": [
+              492.474,
+              499.488,
+              492.865
+            ],
+            "median_ms": 492.865,
+            "pass": true
+          },
+          {
+            "block": 5,
+            "times_ms": [
+              516.18,
+              513.817,
+              622.873
+            ],
+            "median_ms": 516.18,
+            "pass": false
+          },
+          {
+            "block": 6,
+            "times_ms": [
+              529.775,
+              577.984,
+              539.481
+            ],
+            "median_ms": 539.481,
+            "pass": false
+          }
+        ]
+      },
+      "after": {
+        "source": "6a20a2f4f56c438c5a2cd132c448925d7aef5df4",
+        "graph_sha256": "33849ee4018c447d4a7743ba3a0e7b081e839f786a9a22a5cce2652805776cc4",
+        "cold_ms": 26925.344,
+        "fill_ms": 26668.515,
+        "warm_checks": [
+          {
+            "block": 1,
+            "times_ms": [
+              487.329,
+              492.292,
+              502.367
+            ],
+            "median_ms": 492.292,
+            "pass": true
+          },
+          {
+            "block": 2,
+            "times_ms": [
+              493.977,
+              503.789,
+              491.057
+            ],
+            "median_ms": 493.977,
+            "pass": true
+          },
+          {
+            "block": 3,
+            "times_ms": [
+              483.738,
+              497.514,
+              492.581
+            ],
+            "median_ms": 492.581,
+            "pass": true
+          },
+          {
+            "block": 4,
+            "times_ms": [
+              495.582,
+              479.532,
+              493.67
+            ],
+            "median_ms": 493.67,
+            "pass": true
+          },
+          {
+            "block": 5,
+            "times_ms": [
+              532.277,
+              522.393,
+              498.386
+            ],
+            "median_ms": 522.393,
+            "pass": false
+          },
+          {
+            "block": 6,
+            "times_ms": [
+              530.701,
+              506.668,
+              515.864
+            ],
+            "median_ms": 515.864,
+            "pass": false
+          }
+        ]
+      }
+    },
+    "test": "HearthAV/tests/docs/test_arch_fitness.py#test_cold_vs_warm_sha256_parity_and_warm_latency",
+    "limit_ms": 500
+  },
+  "gate": {
+    "test": "HearthAV/tests/hearthshell/test_hearthshell_gate.py#test_h2b_out_of_corpus_non_cli_precision_and_redos_bounds",
+    "limit_ms": 150,
+    "order": [
+      "before",
+      "after",
+      "after",
+      "before"
+    ],
+    "affinity": [
+      2
+    ],
+    "decision_hash": "SHA-256 of json.dumps(result.to_dict()).encode() on the last call in each group of four",
+    "observations": {
+      "before": {
+        "source": "b68164fa9272130dcae3da68a985ad665012b973",
+        "groups": [
+          [
+            {
+              "case": "spaces",
+              "ms": [
+                27.86,
+                19.66,
+                16.9,
+                17.72
+              ],
+              "last_decision_sha256": "ba34b582d9b601a0c676f80a941441b6424db2b74d0213d2d309ec0dd2f04d03"
+            },
+            {
+              "case": "operators",
+              "ms": [
+                260.59,
+                248.05,
+                252.43,
+                253.8
+              ],
+              "last_decision_sha256": "4395f73bef7621a0f11e05156a27f4a20b263408f042de9f9eef46253d23cf22"
+            },
+            {
+              "case": "path",
+              "ms": [
+                161.41,
+                162.18,
+                171.56,
+                162.38
+              ],
+              "last_decision_sha256": "50d24cd8a0f128e1da28806073a5cfbd91920e568bff317597419cd2dfcc1d8c"
+            },
+            {
+              "case": "mixed_script",
+              "ms": [
+                162.48,
+                165.65,
+                184.25,
+                173.78
+              ],
+              "last_decision_sha256": "ba34b582d9b601a0c676f80a941441b6424db2b74d0213d2d309ec0dd2f04d03"
+            }
+          ],
+          [
+            {
+              "case": "spaces",
+              "ms": [
+                20.8,
+                18.46,
+                16.39,
+                15.89
+              ],
+              "last_decision_sha256": "ba34b582d9b601a0c676f80a941441b6424db2b74d0213d2d309ec0dd2f04d03"
+            },
+            {
+              "case": "operators",
+              "ms": [
+                242.24,
+                248.03,
+                257.65,
+                242.25
+              ],
+              "last_decision_sha256": "4395f73bef7621a0f11e05156a27f4a20b263408f042de9f9eef46253d23cf22"
+            },
+            {
+              "case": "path",
+              "ms": [
+                165.05,
+                164.4,
+                157.73,
+                153.07
+              ],
+              "last_decision_sha256": "50d24cd8a0f128e1da28806073a5cfbd91920e568bff317597419cd2dfcc1d8c"
+            },
+            {
+              "case": "mixed_script",
+              "ms": [
+                164.79,
+                168.74,
+                163.41,
+                163.31
+              ],
+              "last_decision_sha256": "ba34b582d9b601a0c676f80a941441b6424db2b74d0213d2d309ec0dd2f04d03"
+            }
+          ]
+        ]
+      },
+      "after": {
+        "source": "d0c7636c46030d3334698098db47e3fb68020bca",
+        "groups": [
+          [
+            {
+              "case": "spaces",
+              "ms": [
+                20.49,
+                16.37,
+                15.56,
+                16.14
+              ],
+              "last_decision_sha256": "ba34b582d9b601a0c676f80a941441b6424db2b74d0213d2d309ec0dd2f04d03"
+            },
+            {
+              "case": "operators",
+              "ms": [
+                60.97,
+                59.03,
+                60.64,
+                58.07
+              ],
+              "last_decision_sha256": "4395f73bef7621a0f11e05156a27f4a20b263408f042de9f9eef46253d23cf22"
+            },
+            {
+              "case": "path",
+              "ms": [
+                92.0,
+                95.31,
+                94.04,
+                91.2
+              ],
+              "last_decision_sha256": "50d24cd8a0f128e1da28806073a5cfbd91920e568bff317597419cd2dfcc1d8c"
+            },
+            {
+              "case": "mixed_script",
+              "ms": [
+                77.63,
+                73.21,
+                81.45,
+                74.23
+              ],
+              "last_decision_sha256": "ba34b582d9b601a0c676f80a941441b6424db2b74d0213d2d309ec0dd2f04d03"
+            }
+          ],
+          [
+            {
+              "case": "spaces",
+              "ms": [
+                21.15,
+                16.0,
+                15.94,
+                15.91
+              ],
+              "last_decision_sha256": "ba34b582d9b601a0c676f80a941441b6424db2b74d0213d2d309ec0dd2f04d03"
+            },
+            {
+              "case": "operators",
+              "ms": [
+                58.83,
+                59.08,
+                59.8,
+                59.85
+              ],
+              "last_decision_sha256": "4395f73bef7621a0f11e05156a27f4a20b263408f042de9f9eef46253d23cf22"
+            },
+            {
+              "case": "path",
+              "ms": [
+                89.83,
+                92.59,
+                88.38,
+                88.14
+              ],
+              "last_decision_sha256": "50d24cd8a0f128e1da28806073a5cfbd91920e568bff317597419cd2dfcc1d8c"
+            },
+            {
+              "case": "mixed_script",
+              "ms": [
+                73.75,
+                73.59,
+                74.4,
+                71.95
+              ],
+              "last_decision_sha256": "ba34b582d9b601a0c676f80a941441b6424db2b74d0213d2d309ec0dd2f04d03"
+            }
+          ]
+        ]
+      }
+    }
+  }
+}
