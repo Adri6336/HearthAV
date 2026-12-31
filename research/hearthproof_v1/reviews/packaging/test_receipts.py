@@ -9,8 +9,10 @@ import unittest
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import build_matrix
+import policy_guests
 import site_guest
 import startup
+import verify
 
 
 class ReceiptTests(unittest.TestCase):
@@ -41,6 +43,37 @@ class ReceiptTests(unittest.TestCase):
             report["builds"]["site"][1].update(edit)
             with self.subTest(changed=list(edit)), self.assertRaises(ValueError):
                 build_matrix.validate(report)
+
+    def test_each_policy_requires_its_own_outcome(self):
+        for mode, marker in (("session", b"SESSION_COMPLAIN_REFUSED"),
+                             ("lsm", b"PLAIN_SCOPE_PASS"), ("lsm", b"PLAIN_UPGRADE_PASS"),
+                             ("unavailable", b"PLAIN_UNAVAILABLE_PASS")):
+            with gzip.open(HERE / "policies" / (mode + ".log.gz")) as stream:
+                raw = stream.read()
+            policy_guests.check_log(mode, raw)
+            self.assertIn(marker, raw)
+            with self.subTest(mode=mode, marker=marker), self.assertRaises(ValueError):
+                policy_guests.check_log(mode, raw.replace(marker, b"REMOVED", 1))
+
+    def test_independent_inventory_disagreement(self):
+        law4, law5 = verify.read("law4/results.json"), verify.read("law5/results.json")
+        builds, workers = verify.read("builds.json"), verify.read("startup.json")
+        law5["runs"][build_matrix.REV]["gate_cpython"]["all_selected_loads"] -= 1
+        with self.assertRaisesRegex(ValueError, "Law 5"):
+            verify.compare_inventories(builds, workers, law4, law5)
+        law4["editions"]["site"]["before"]["checked_caches"] -= 1
+        with self.assertRaisesRegex(ValueError, "Law 4"):
+            verify.compare_inventories(builds, workers, law4, law5)
+
+    def test_repeat_rejects_unrelated_changes(self):
+        builds, host = verify.read("builds.json"), verify.read("host/builds.json")
+        low, normal = verify.read("startup.json"), verify.read("host/worker.json")
+        normal["runs"][0]["confinement"]["landlock_active"] = False
+        with self.assertRaisesRegex(ValueError, "confinement"):
+            verify.compare_builders(builds, host, low, normal)
+        host["builds"]["site"][1]["size"] += 1
+        with self.assertRaisesRegex(ValueError, "package changes"):
+            verify.compare_builders(builds, host, low, normal)
 
     def test_startup_checks_every_row(self):
         for edit in (dict(side="before"), dict(startup_ns=6_000_000_001), dict(preload_count=36),

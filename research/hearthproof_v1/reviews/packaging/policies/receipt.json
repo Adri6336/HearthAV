@@ -1,0 +1,57 @@
+{
+  "boots": {
+    "lsm": {
+      "exit": 0,
+      "sha256": "48183c2d21c835000d5410aa5395bcc74ef2d4f438abf5817ffd8147217cdf96"
+    },
+    "session": {
+      "exit": 0,
+      "sha256": "fc5f07951dbe0c5778f4b66e9affc6d04f921632ecd0dc69bddcbdc29f11b3c3"
+    },
+    "unavailable": {
+      "exit": 0,
+      "sha256": "2e6ae1a22219876a2891d6bb18f07a9baa88d11cdfcd6ed73a214e2962720622"
+    }
+  },
+  "bundle": {
+    "hearth-desk": "f5687e547eb3871d9b8018e8dcf6d73ab86df4e179a5691f00809e2d5a62606c",
+    "hearth-gate": "b0649184f553ae08e8d8ac45b8038093cc703173301e9ca68a44baf7a8119f73",
+    "hearth-lsm.enabled": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+  },
+  "extra": {
+    "/etc/apparmor.d/abi/3.0": "a786a2fde512336f885805b557b0fc4df6e0c2e21e336bba8d6f9b3c8d637a66",
+    "/usr/bin/aa-exec": "5287e664ce5f5e3d4b43b7b4ebb8fbffb7716fbe5af4076a944c421eb9f183d6",
+    "/usr/lib/x86_64-linux-gnu/libpython3.10.so": "509a4c4e306e0525959f6f0a903bce11cac9c26d5a6b7dbb5ea13197cc5c62b5",
+    "/usr/lib/x86_64-linux-gnu/libpython3.10.so.1.0": "509a4c4e306e0525959f6f0a903bce11cac9c26d5a6b7dbb5ea13197cc5c62b5",
+    "/usr/sbin/apparmor_parser": "62e9417fdc3e544a957f26a5805d260e3db61a9d57b32a1582591685b129876b"
+  },
+  "identity": {
+    "runner_sha256": "97770b52452a543536473b65a6741c193eae0bd292a989b4fb140aa0b9fd13eb",
+    "site": {
+      "gate_sha256": "04fcdeb44cb86cbc6aea10d2fd9d3181862c6bd4977eb41e18dd538c7fda3b8f",
+      "image": "sha256:1d6c71de523086974926946e13191b3357f28d698e29dfa48790f44f74adc0e0",
+      "kernel_sha256": "fd1bce36d1f445baf7e5c93bf05c0eb33ae48889dddc099401f7c7f3a90ceb65",
+      "revision": "98822095612d5ed297bbb0d1c6c049d59547758b",
+      "runner_sha256": "b8f831ff22a9088aa41360d031c24af9b09a64c94c1dcc72089f2f99f2a892d7",
+      "sandbox_sha256": "98138dd5336817322d45a6d145e357f61eebf87dfb0c1646e3351744ca883255",
+      "source_sha256": "1b83ba897427338d8bc958c1e654fcd5ad6e963f335c7ee678fd04b727d442ef"
+    }
+  },
+  "support": {
+    "/usr/bin/python3.10": "badbe6a9bedb0a7c3ac0effa50119a7b55c20437fb921c67f871052f5d6467b9",
+    "/usr/bin/x86_64-linux-gnu-python3.10-config": "47580447cdc96f4d90b0d7314b2e0ce5c4f81193ad65a78a082097b67afecf24",
+    "/usr/bin/xxd": "77c860a7486748805ed632735550864f2ddb784316da58e80db92a2264326d88",
+    "/usr/include/python3.10": "877097615b142d9d39878f3897a0348e5abd2c005a81d884c41a894556bc97ef",
+    "/usr/include/x86_64-linux-gnu/python3.10": "845ea82ee0d5cce465a81f508d879c571f0ba6bc24da706c6f4f0dc30684f806",
+    "/usr/lib/python3.10": "53449c878c4e51c0420cbf2666175d1252ff4f53c597290b56010f1897dd901d",
+    "/usr/lib/systemd/system/dbus.service": "adde08ddc005ff1ef105d2d274ac7061a07294b6a441e8b78b3eadac2071f5c3",
+    "/usr/lib/systemd/system/dbus.socket": "12b7aaec8d1e007047ec12fc85b1cc6db78565dfb896850cd9148dee0455fe7e",
+    "/usr/share/dbus-1/system.conf": "feb423af18264b32b714be75cdf1ff3bdd4b24a052a17bdebb3f1fcc9e19c135",
+    "/usr/share/dbus-1/system.d/org.freedesktop.systemd1.conf": "6f711204f4e14642a5ac4bf4b29ce14e9ff5ae8173da2a086179962c254d9af7",
+    "usr/include/clamav-types.h": "f5fd99b9c83468acc6b50c01a9b9c28b5f7a913db346040dbe4597872558a8a2",
+    "usr/include/clamav-version.h": "4b36097a152861f7c206ca9d6d2c7efee11386e3f2ddd12a53ea0dd105815836",
+    "usr/include/clamav.h": "e37b83817aecf979edd721b3434b750dcc190e1b453a01a057fca7fc2eed6834",
+    "usr/include/openssl": "b0ae8a8cae8d501cb9e1c7ea6a552dd7e0a380b4940804b565785d21378f84c0",
+    "usr/include/x86_64-linux-gnu/openssl": "a1910711df924096691ab510d2de1a3a39893cdb8eba815a131f139b39f0c43f"
+  }
+}

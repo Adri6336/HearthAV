@@ -13,6 +13,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 sys.path.insert(0, str(HERE))
 import build_matrix as matrix
+import policy_guests
 import site_guest
 import startup
 
@@ -51,15 +52,36 @@ def compare_inventories(builds, workers, law4, law5):
     print("Verified the common source, launcher and cache counts against both independent reviews")
 
 
+def compare_builders(first, second, low, normal):
+    """Keep both measurements. Only the native LSM loader should change across toolchains."""
+    old, new = first["helpers"]["after"], second["helpers"]["after"]
+    matrix.require(set(old) == set(new) and {k for k in old if old[k] != new[k]} == {"hearth-gate"},
+                   "unexpected helper changes")
+    plan = (HERE / "HOST_PLAN.md").read_text()
+    matrix.require(all(new[k] in plan for k in ("hearth-gate", "hearth-desk")), "unregistered helpers")
+    changed = {k for k in matrix.EDITIONS if first["builds"][k] != second["builds"][k]}
+    matrix.require(changed == {"lsm"}, "unexpected package changes")
+    observed = low["runs"] + normal["runs"]
+    matrix.require(len({row["replies_sha256"] for row in observed}) == 1 and
+                   all(row["confinement"] == observed[0]["confinement"] for row in observed),
+                   "worker outputs or confinement differ")
+    print("Both toolchains agreed outside LSM. All worker replies and confinement checks matched.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--followups", action="store_true", help="also replay the two independent fixture suites")
     args = parser.parse_args()
-    builds, workers = read("builds.json"), read("startup.json")
-    matrix.validate(builds)
-    startup.verify(workers)
-    compare_inventories(builds, workers, read("law4/results.json"), read("law5/results.json"))
-    site_guest.verify(HERE / "guest", site_guest.sources())
+    first, second = read("builds.json"), read("host/builds.json")
+    low, normal = read("startup.json"), read("host/worker.json")
+    for builds, workers in ((first, low), (second, normal)):
+        matrix.validate(builds)
+        startup.verify(workers)
+        compare_inventories(builds, workers, read("law4/results.json"), read("law5/results.json"))
+    compare_builders(first, second, low, normal)
+    archive = site_guest.sources()
+    site_guest.verify(HERE / "guest", archive)
+    policy_guests.verify(HERE / "policies", archive)
     if args.followups:
         sys.path.insert(0, str(HERE.parent))
         import replay
