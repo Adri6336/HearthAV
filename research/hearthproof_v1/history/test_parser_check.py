@@ -23,6 +23,30 @@ class ParserCheckTests(unittest.TestCase):
                                          cwd=ROOT, timeout=90)
         self.assertEqual(check.encode(json.loads(result)), check.encode(reference))
 
+    def test_short_command_outputs_match_both_timing_series(self):
+        """Repeat the untimed pass only. Timing on a different host need not match."""
+        from audit_lab.probes_langsec import _ensure_hearthav_src_paths
+
+        with patch.object(sys, "path", list(sys.path)):
+            _ensure_hearthav_src_paths(ROOT)
+            from hearthshell_gate import classify_clipboard_text
+            from hearthshell_parser import parse_bash
+            from hearthprobe_deep_rules import sanitize_display_text
+
+        study = check.schema.read_bounded_json(Path(__file__).with_name("short_commands.json"))
+        self.assertEqual((len(study["commands"]), study["repeats"]), (16, 250))
+        outputs = [[classify_clipboard_text(s).to_dict(), parse_bash(s).to_dict(), sanitize_display_text(s)]
+                   for s in study["commands"]]
+        digest = hashlib.sha256(check.encode(outputs)).hexdigest()
+        self.assertEqual(digest, "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b")
+        self.assertEqual(set(study["observations"]), {"concurrent_package", "separate"})
+        for rows in study["observations"].values():
+            self.assertEqual([(r["pair"], r["side"]) for r in rows],
+                             [(i, side) for i, sides in enumerate(check.ORDER, 1) for side in sides])
+            for r in rows:
+                self.assertEqual((r["sha256"], r["calls"]), (digest, 4000))
+                self.assertGreater(min(r["cpu_ns"], r["elapsed_ns"]), 0)
+
     def test_three_line_documents_match_pre_change_paste_processing(self):
         """Supplementary check of line order, multiplicity, spoofing and formatting."""
         with patch.object(sys, "path", [str(ROOT / "HearthAV/src/hearthshell"), *sys.path]):

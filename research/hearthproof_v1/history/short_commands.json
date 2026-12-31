@@ -1,0 +1,229 @@
+{
+  "commands": [
+    "pwd",
+    "ls -a",
+    "git status --short",
+    "echo hello",
+    "printf '%s\\n' 'two words'",
+    "echo \"$HOME\"",
+    "date -u",
+    "du -sh ./notes",
+    "cat ./notes.txt | wc -l",
+    "head -n 5 ./file",
+    "echo caf\u00e9",
+    "echo {mon,tue}",
+    "sort names.txt | uniq",
+    "cd ./notes && pwd",
+    "for n in 1 2 3; do echo \"$n\"; done",
+    "printf \"%s\\n\" *.txt"
+  ],
+  "repeats": 250,
+  "sources": {
+    "before": "b68164fa9272130dcae3da68a985ad665012b973",
+    "after": "d0c7636c46030d3334698098db47e3fb68020bca"
+  },
+  "logical_cpus": [
+    2
+  ],
+  "observations": {
+    "concurrent_package": [
+      {
+        "pair": 1,
+        "side": "before",
+        "sha256": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+        "calls": 4000,
+        "cpu_ns": 732550506,
+        "elapsed_ns": 732734599
+      },
+      {
+        "pair": 1,
+        "side": "after",
+        "sha256": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+        "calls": 4000,
+        "cpu_ns": 769157840,
+        "elapsed_ns": 769339439
+      },
+      {
+        "pair": 2,
+        "side": "after",
+        "sha256": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+        "calls": 4000,
+        "cpu_ns": 761885705,
+        "elapsed_ns": 762035373
+      },
+      {
+        "pair": 2,
+        "side": "before",
+        "sha256": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+        "calls": 4000,
+        "cpu_ns": 746301570,
+        "elapsed_ns": 746352941
+      },
+      {
+        "pair": 3,
+        "side": "before",
+        "sha256": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+        "calls": 4000,
+        "cpu_ns": 740104405,
+        "elapsed_ns": 740269220
+      },
+      {
+        "pair": 3,
+        "side": "after",
+        "sha256": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+        "calls": 4000,
+        "cpu_ns": 756375970,
+        "elapsed_ns": 756868065
+      },
+      {
+        "pair": 4,
+        "side": "after",
+        "sha256": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+        "calls": 4000,
+        "cpu_ns": 747773760,
+        "elapsed_ns": 748016217
+      },
+      {
+        "pair": 4,
+        "side": "before",
+        "sha256": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+        "calls": 4000,
+        "cpu_ns": 796616160,
+        "elapsed_ns": 797020380
+      },
+      {
+        "pair": 5,
+        "side": "before",
+        "sha256": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+        "calls": 4000,
+        "cpu_ns": 744772912,
+        "elapsed_ns": 744915189
+      },
+      {
+        "pair": 5,
+        "side": "after",
+        "sha256": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+        "calls": 4000,
+        "cpu_ns": 793872125,
+        "elapsed_ns": 794084707
+      },
+      {
+        "pair": 6,
+        "side": "after",
+        "sha256": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+        "calls": 4000,
+        "cpu_ns": 905506888,
+        "elapsed_ns": 914760072
+      },
+      {
+        "pair": 6,
+        "side": "before",
+        "sha256": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+        "calls": 4000,
+        "cpu_ns": 749251438,
+        "elapsed_ns": 749259071
+      }
+    ],
+    "separate": [
+      {
+        "pair": 1,
+        "side": "before",
+        "sha256": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+        "calls": 4000,
+        "cpu_ns": 797521307,
+        "elapsed_ns": 797884406
+      },
+      {
+        "pair": 1,
+        "side": "after",
+        "sha256": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+        "calls": 4000,
+        "cpu_ns": 726721341,
+        "elapsed_ns": 726856017
+      },
+      {
+        "pair": 2,
+        "side": "after",
+        "sha256": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+        "calls": 4000,
+        "cpu_ns": 681654972,
+        "elapsed_ns": 681995172
+      },
+      {
+        "pair": 2,
+        "side": "before",
+        "sha256": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+        "calls": 4000,
+        "cpu_ns": 680101866,
+        "elapsed_ns": 680629533
+      },
+      {
+        "pair": 3,
+        "side": "before",
+        "sha256": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+        "calls": 4000,
+        "cpu_ns": 652158924,
+        "elapsed_ns": 652192659
+      },
+      {
+        "pair": 3,
+        "side": "after",
+        "sha256": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+        "calls": 4000,
+        "cpu_ns": 660220223,
+        "elapsed_ns": 660241749
+      },
+      {
+        "pair": 4,
+        "side": "after",
+        "sha256": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+        "calls": 4000,
+        "cpu_ns": 657309579,
+        "elapsed_ns": 657336630
+      },
+      {
+        "pair": 4,
+        "side": "before",
+        "sha256": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+        "calls": 4000,
+        "cpu_ns": 635529928,
+        "elapsed_ns": 635531599
+      },
+      {
+        "pair": 5,
+        "side": "before",
+        "sha256": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+        "calls": 4000,
+        "cpu_ns": 649123265,
+        "elapsed_ns": 649155944
+      },
+      {
+        "pair": 5,
+        "side": "after",
+        "sha256": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+        "calls": 4000,
+        "cpu_ns": 896641768,
+        "elapsed_ns": 897328509
+      },
+      {
+        "pair": 6,
+        "side": "after",
+        "sha256": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+        "calls": 4000,
+        "cpu_ns": 896254572,
+        "elapsed_ns": 896294080
+      },
+      {
+        "pair": 6,
+        "side": "before",
+        "sha256": "cc7b8a3f560f19e707524a2594c724ab9ec248f6a087cdf4dfc37ee7ffa9b60b",
+        "calls": 4000,
+        "cpu_ns": 895784605,
+        "elapsed_ns": 896008852
+      }
+    ]
+  },
+  "python": "3.10.12",
+  "scope": "Exploratory per-process totals in nanoseconds, including the loop. Each call classifies, parses and sanitizes the same string without execution.",
+  "digest": "SHA-256 of the warm-up pass, encoded as a JSON array of [decision.to_dict(), tree.to_dict(), display] for each input using sorted keys, compact separators and ASCII escapes."
+}
