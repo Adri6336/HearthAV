@@ -1035,7 +1035,9 @@ def _has_smuggled_fetch_linear(trimmed: str) -> bool:
         while i < end and trimmed[i] in " \t":
             i += 1
         if i < end and trimmed[i] != "#":
-            m_cmd = SMUGGLED_FETCH_CMD_RE.search(trimmed, i, end)
+            # ^ matches only the string start. Include the preceding indentation
+            # or newline so the pattern can see the first token's boundary.
+            m_cmd = SMUGGLED_FETCH_CMD_RE.search(trimmed, max(0, i - 1), end)
             if m_cmd is not None and SMUGGLED_FETCH_SINK_RE.search(trimmed, m_cmd.end(), end) is not None:
                 return True
         pos = end + 1

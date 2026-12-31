@@ -4435,9 +4435,9 @@
         },
         "service-sandboxed": {
           "c_loc": 4791,
-          "py_loc": 62902,
+          "py_loc": 62904,
           "rust_loc": 0,
-          "total_loc": 67693
+          "total_loc": 67695
         },
         "unprivileged-user": {
           "c_loc": 3201,
@@ -11365,8 +11365,8 @@
           "qualname": "_extract_first_shell_word"
         },
         {
-          "end_line": 1454,
-          "line": 1400,
+          "end_line": 1456,
+          "line": 1402,
           "max_nesting": 5,
           "name": "_scan_filtered_lines",
           "qualname": "_scan_filtered_lines"
@@ -11399,8 +11399,8 @@
         {
           "cc": 64,
           "cog_c": 64,
-          "end_line": 1315,
-          "line": 1248,
+          "end_line": 1317,
+          "line": 1250,
           "loc": 68,
           "max_nesting": 3,
           "name": "_check_config_and_log_vetoes",
@@ -11409,8 +11409,8 @@
         {
           "cc": 24,
           "cog_c": 55,
-          "end_line": 1454,
-          "line": 1400,
+          "end_line": 1456,
+          "line": 1402,
           "loc": 55,
           "max_nesting": 5,
           "name": "_scan_filtered_lines",
@@ -11445,7 +11445,7 @@
       "imports": [
         "hearthshell_gate_rules"
       ],
-      "loc": 1534,
+      "loc": 1536,
       "long_functions": [],
       "max_cog_c": 97,
       "max_nesting": 5,

@@ -158,6 +158,19 @@ class RepeatedPasteLines(unittest.TestCase):
         doc = "field: |\n  value\n  $ command"
         self.assertFalse(gate._is_valid_yaml_document(doc, doc.split("\n")))
 
+    def test_same_line_fetch_is_independent_of_position_and_indentation(self):
+        for prefix in ("", " ", "\t", "heading\n", "heading\n  ", "heading\r\n\t", "\n\n"):
+            for command in ("curl topic --output", "wget topic -O sheet"):
+                with self.subTest(prefix=prefix, command=command):
+                    self.assertTrue(gate._has_smuggled_fetch_linear(prefix + command))
+                    self.assertFalse(gate._has_smuggled_fetch_linear(prefix + "# " + command))
+                    self.assertFalse(gate._has_smuggled_fetch_linear(prefix + "prefix_" + command))
+            self.assertFalse(gate._has_smuggled_fetch_linear(prefix + "curl topic\n-O sheet"))
+            self.assertFalse(gate._has_smuggled_fetch_linear(prefix + "-o sheet\ncurl topic"))
+        text = "heading\ncurl topic --output"
+        self.assertEqual(gate.extract_cli_segments(text), ("curl topic --output", True))
+        self.assertEqual(gate.classify_clipboard_text(text).dialect, "bash")
+
     def test_stateful_joins_keep_every_chunk_and_each_normalization_note(self):
         for src, expected, note in (
             ("$ echo a\n$ echo a", "echo a\necho a", "stripped_shell_prompt"),

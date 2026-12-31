@@ -42,6 +42,12 @@ the sink expression matching the same way before a newline as it does
 at the end of a line. Revisit that condition if the expression changes.
 Positive decisions still require the original same-line checks.
 
+A [review case](../../../research/hearthproof_v1/reviews/clipboard/README.md)
+found a pre-existing miss at the start of a later line. Include the
+preceding whitespace for token recognition after checking for comments.
+Keep the end of both searches on the same line. This is a correctness
+change, separate from the timing comparison.
+
 ## Verification and trade-offs
 
 Use the [paired protocol](../../../research/hearthproof_v1/history/PROTOCOL.md),
