@@ -21,6 +21,7 @@ This directory stores concise, immutable Architecture Decision Records (ADRs) do
 | [0012](0012-documentation-warm-check.md) | Reuse path and shipment calculations within a documentation check | Proposed | CIRS T3 / build_release_qa | 2026-12-31 |
 | [0013](0013-adjacent-single-quotes.md) | Preserve separate nodes for adjacent empty quoted parts | Proposed | CIRS T3 / bash_inspector | 2026-12-31 |
 | [0014](0014-source-discovery.md) | Share source discovery during one documentation check | Proposed | CIRS T3 / build_release_qa | 2026-12-31 |
+| [0015](0015-optional-edition-bytecode.md) | Bound the optional bytecode inventory | Proposed | CIRS T3 / integrity_substrate | 2026-12-31 |
 
 ## Mandatory ADR Triggers (Pillar `O2`)
 
