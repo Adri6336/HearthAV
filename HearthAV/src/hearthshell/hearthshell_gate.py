@@ -23,6 +23,8 @@ Security invariant: Never executes untrusted input and never logs clipboard text
 
 from __future__ import annotations
 
+from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass
 import json
 import re
@@ -396,6 +398,26 @@ def _line_starts_known_cmd_for_dash_fix(line: str) -> bool:
 _SMART_QUOTES = frozenset(map(chr, SMART_QUOTE_TRANS))
 
 
+def _prepare_paste_lines(text: str, notes: set[str]) -> Iterator[str]:
+    """Prepare each line once per consecutive run, before any stateful joins."""
+    previous = None
+    line = ""
+    has_dashes = "\u2013" in text or "\u2014" in text
+    for raw in text.split("\n"):
+        if not raw.isascii() and BOX_BORDER_LINE_RE.match(raw):
+            notes.add("stripped_box_borders")
+            continue
+        if raw != previous:
+            previous = raw
+            line = _strip_prompt_and_gutter(raw, notes)
+            if has_dashes and ("\u2013" in line or "\u2014" in line) and _line_starts_known_cmd_for_dash_fix(line):
+                fixed = EM_DASH_FLAG_RE.sub("--", EN_DASH_FLAG_RE.sub("-", line))
+                if fixed != line:
+                    line = fixed
+                    notes.add("normalized_typographic_dash")
+        yield line
+
+
 def normalize_broken_paste(text: str) -> tuple[str, list[str]]:
     """Produce a normalized analysis view of broken/formatted pastes in strict O(n) time."""
     notes: set[str] = set()
@@ -419,19 +441,7 @@ def normalize_broken_paste(text: str) -> tuple[str, list[str]]:
     groups: list[list[str]] = []
     last_has_url_or_out = False
     last_ends_slash = False
-    has_dashes = (not is_ascii) and ("\u2013" in cur or "\u2014" in cur)
-
-    for raw_ln in cur.split("\n"):
-        if not is_ascii and not raw_ln.isascii() and BOX_BORDER_LINE_RE.match(raw_ln):
-            notes.add("stripped_box_borders")
-            continue
-        ln = _strip_prompt_and_gutter(raw_ln, notes)
-        if has_dashes and ("\u2013" in ln or "\u2014" in ln) and _line_starts_known_cmd_for_dash_fix(ln):
-            fixed = EM_DASH_FLAG_RE.sub("--", EN_DASH_FLAG_RE.sub("-", ln))
-            if fixed != ln:
-                ln = fixed
-                notes.add("normalized_typographic_dash")
-
+    for ln in _prepare_paste_lines(cur, notes):
         s = ln.lstrip()
         if groups and s.startswith(("| ", "&& ", "|| ")) and not (s.startswith("|") and s.rstrip().endswith("|") and MD_TABLE_ROW_RE.match(ln)):
             groups[-1].append(" ")
@@ -887,7 +897,7 @@ def _line_lacks_any_cli_hint(line: str) -> bool:
     s = line.lstrip()
     if not s:
         return True
-    if any(ch in _FAST_SYNTAX_CHARS for ch in s):
+    if not _FAST_SYNTAX_CHARS.isdisjoint(s):
         return False
     first = s.split(None, 1)[0]
     low = first.lower()
@@ -955,7 +965,7 @@ def _check_stage0_spoof(text: str) -> GateDecision | None:
 
     # Mixed-script Cyrillic/Greek homoglyphs inside ASCII tokens (single C-speed regex precheck)
     if not norm.isascii() and _MIXED_CONFUSABLE_RE.search(norm):
-        for ln in norm.split("\n"):
+        for ln in dict.fromkeys(norm.split("\n")):
             if not ln or ln.isascii() or not _MIXED_CONFUSABLE_RE.search(ln):
                 continue
             folded = ln.translate(CONFUSABLE_TRANS)
@@ -1073,10 +1083,9 @@ def _detect_source_code_veto(lines: list[str], joined: str) -> str | None:
     """Detect standalone Python, Rust, JS/TS, C/C++, Go, or Java source files."""
     if "```" in joined:
         return None
-    non_empty = [ln.strip() for ln in lines if ln.strip()]
-    if not non_empty:
+    first = next((s for ln in lines if (s := ln.strip())), "")
+    if not first:
         return None
-    first = non_empty[0]
     if "<<" in first or first.startswith("$ ") or USER_HOST_PROMPT_RE.match(first):
         return None
     first_tok = first.split(None, 1)[0].rsplit("/", 1)[-1]
@@ -1087,8 +1096,11 @@ def _detect_source_code_veto(lines: list[str], joined: str) -> str | None:
     ) or VERSIONED_OR_FAMILY_CMD_RE.match(first_tok):
         return None
 
+    # A source line can supply more than one hit when it occurs repeatedly.
+    # Match each spelling once, retaining the original multiplicities.
+    non_empty = Counter(s for ln in lines if (s := ln.strip()))
     py_hits = sum(
-        1 for ln in non_empty
+        count for ln, count in non_empty.items()
         if re.match(
             r"^(?:from\s+[A-Za-z_][\w.]*\s+import\s+|import\s+[A-Za-z_][\w.]*(?:\s+as\s+\w+)?\s*$|"
             r"(?:async\s+)?def\s+[A-Za-z_]\w*\s*\(|class\s+[A-Za-z_]\w*(?:\([^)]*\))?\s*:|"
@@ -1100,7 +1112,7 @@ def _detect_source_code_veto(lines: list[str], joined: str) -> str | None:
         return "source_code_python"
 
     rs_hits = sum(
-        1 for ln in non_empty
+        count for ln, count in non_empty.items()
         if re.match(
             r"^(?:use\s+[A-Za-z_][\w:]+.*?;|macro_rules!\s+[A-Za-z_]\w*\s*\{|"
             r"(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+[A-Za-z_]\w*|"
@@ -1140,7 +1152,7 @@ def _detect_source_code_veto(lines: list[str], joined: str) -> str | None:
 
 def _is_valid_yaml_document(trimmed: str, lines: list[str]) -> bool:
     """Validate whole-document YAML including `|`/`>` multiline block scalars & quoted strings."""
-    if len(lines) < 2 or "```" in trimmed or any(ln.lstrip().startswith("$ ") for ln in lines):
+    if len(lines) < 2 or ":" not in trimmed or "```" in trimmed or any(ln.lstrip().startswith("$ ") for ln in lines):
         return False
     # Ignore `; ` inside quoted YAML string values (`summary: "keep; calm"`)
     unquoted = re.sub(r'"[^"\n]*"|\'[^\'\n]*\'', '""', trimmed)
@@ -1173,7 +1185,7 @@ def _is_valid_yaml_document(trimmed: str, lines: list[str]) -> bool:
 
 def _is_valid_ini_toml(trimmed: str, non_empty: list[str]) -> bool:
     """Validate INI/TOML including multiline arrays while rejecting `[ ok ]` & `A=1 cmd`."""
-    if not any(INI_SECTION_RE.match(ln.strip()) for ln in non_empty):
+    if "[" not in trimmed or not any(INI_SECTION_RE.match(ln.strip()) for ln in non_empty):
         return False
     if any(op in trimmed for op in ("|", "&&", "||", "$(", "`")):
         return False
@@ -1203,6 +1215,17 @@ def _is_valid_ini_toml(trimmed: str, non_empty: list[str]) -> bool:
     return has_kv and not in_array
 
 
+def _is_tsv_table(trimmed: str, non_empty: list[str]) -> bool:
+    """Require consistent columns and exclude shell operators and commands."""
+    if len(non_empty) < 2 or (tabs := non_empty[0].count("\t")) < 2:
+        return False
+    if "\t" * 16 in trimmed or any(op in trimmed for op in ("|", "&&", ";", "$(", "`", ">", "<")):
+        return False
+    return all(ln.count("\t") == tabs for ln in non_empty) and not any(
+        _inspect_line_bounded(ln)[0] for ln in non_empty
+    )
+
+
 def _check_config_and_log_vetoes(trimmed: str, lines: list[str], non_empty: list[str]) -> str | None:
     """Detect diffs, TSV, stack traces, logs, INI/TOML, YAML, CSS, tables, math, and email."""
     first = non_empty[0].strip()
@@ -1214,12 +1237,8 @@ def _check_config_and_log_vetoes(trimmed: str, lines: list[str], non_empty: list
         if all(ln.startswith(DIFF_LINE_PREFIXES) or ln[0] in "+- " for ln in non_empty[1:]):
             return "git_diff"
 
-    # TSV table (consistent >=2 tabs per line, zero shell ops, AND no line is a valid CLI command)
-    if len(non_empty) >= 2 and not any(op in trimmed for op in ("|", "&&", "||", ";", "$(", "`", ">", "<")):
-        tab_counts = [ln.count("\t") for ln in non_empty]
-        if tab_counts[0] >= 2 and all(tc == tab_counts[0] for tc in tab_counts) and "\t" * 16 not in trimmed:
-            if not any(_inspect_line_bounded(ln)[0] for ln in non_empty):
-                return "tsv_table"
+    if _is_tsv_table(trimmed, non_empty):
+        return "tsv_table"
 
     # Stack traces: require whole-document frame coherence (not `goroutine ...\ncurl|bash`)
     if first == "Traceback (most recent call last):" and all(
@@ -1265,7 +1284,7 @@ def _check_config_and_log_vetoes(trimmed: str, lines: list[str], non_empty: list
 
     if all(MD_TABLE_ROW_RE.match(ln) for ln in non_empty):
         return "markdown_table"
-    if any(MATH_LINE_RE.match(ln.strip()) for ln in non_empty) and all(
+    if "=" in trimmed and any(MATH_LINE_RE.match(ln.strip()) for ln in non_empty) and all(
         MATH_LINE_RE.match(ln.strip()) or (len(non_empty) >= 2 and ln.strip().endswith(":") and not _is_known_command(ln.split()[0]))
         for ln in non_empty
     ):

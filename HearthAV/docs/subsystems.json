@@ -1172,7 +1172,7 @@
       "hearthshell_dsl.py:explain_sed": 68,
       "hearthshell_dsl.py:explain_transfer": 142,
       "hearthshell_gate.py:_ambiguous_has_cli_args": 53,
-      "hearthshell_gate.py:_check_config_and_log_vetoes": 79,
+      "hearthshell_gate.py:_check_config_and_log_vetoes": 64,
       "hearthshell_gate.py:_extract_first_shell_word": 51,
       "hearthshell_gate.py:_line_matches_bash": 97,
       "hearthshell_gate.py:_line_matches_powershell": 72,

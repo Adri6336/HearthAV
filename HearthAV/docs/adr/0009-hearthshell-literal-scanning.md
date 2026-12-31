@@ -2,7 +2,7 @@
 
 - **Status** — Proposed
 - **Date** — 2026-12-31
-- **Scope** — The HearthShell lexer and word parser
+- **Scope** — The HearthShell lexer, word parser and clipboard classification gate
 - **Trigger** — CIRS Tier 3 because of transitive reach. Extends the
   [AM-23 checks](0004-hearthaudit-v1-epistemic-auditing.md).
 
@@ -24,6 +24,14 @@ Keep the existing expansion scanner wherever they could hold. Preserve
 the AST, diagnostics, source offsets, token and byte limits, gate decisions
 and every watchdog. Add no runtime research dependency or native interface.
 
+The existing gate timing test also identified repeated prompt processing
+and source-format checks. Reuse prompt preparation for adjacent identical
+lines within one paste. Join every line in order. Count repeated Python
+and Rust source hits with their original multiplicities. Reuse a folded
+line check only for the existence test in spoof detection. Keep the
+original text for the positive result. Check necessary punctuation before
+trying the full INI, YAML, TSV and equation rules. No cache survives a call.
+
 ## Verification and trade-offs
 
 Use the [paired protocol](../../../research/hearthproof_v1/history/PROTOCOL.md),
@@ -31,4 +39,6 @@ direct boundary tests and the existing HearthShell suites. Check long
 prefixes followed by real syntax and escaped or unmatched delimiters.
 Run the unchanged HearthAudit workload in fresh processes. A future
 grammar extension must update the literal stop set and equivalence tests
-together. Retain independent review before merging.
+together. The per-paste line counts use memory proportional to distinct
+text within the existing input limit. Test repeated prompt, configuration,
+source and mixed-script cases. Retain independent review before merging.

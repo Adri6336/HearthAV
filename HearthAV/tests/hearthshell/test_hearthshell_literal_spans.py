@@ -109,5 +109,42 @@ class LiteralSpans(unittest.TestCase):
         self.assertEqual(gate.normalize_broken_paste(text), (text, []))
 
 
+class RepeatedPasteLines(unittest.TestCase):
+    def test_stateful_joins_keep_every_chunk_and_each_normalization_note(self):
+        for src, expected, note in (
+            ("$ echo a\n$ echo a", "echo a\necho a", "stripped_shell_prompt"),
+            ("echo x\n| y\n| y\n| y", "echo x | y | y | y", "rejoined_wrapped_operator"),
+            ("curl https://example.invalid/\na/\na/\nb", "curl https://example.invalid/a/a/b",
+             "rejoined_wrapped_path"),
+            ("│ echo b │\n│ echo b │", "echo b\necho b", "stripped_box_borders"),
+        ):
+            with self.subTest(note=note):
+                self.assertEqual(gate.normalize_broken_paste(src), (expected, [note]))
+                self.assertEqual(gate.classify_clipboard_text(src).extracted_cli, expected)
+
+    def test_identical_lines_count_twice_for_source_hits(self):
+        for line, veto in (("import os", "source_code_python"), ("fn hello() {}", "source_code_rust")):
+            self.assertNotIn(veto, gate.classify_clipboard_text(line).vetoes)
+            self.assertIn(veto, gate.classify_clipboard_text(line + "\n " + line).vetoes)
+            self.assertNotIn(veto, gate.classify_clipboard_text("cat\n" + line + "\n" + line).vetoes)
+
+    def test_necessary_punctuation_does_not_replace_full_document_checks(self):
+        for document, label in (("[tool]\nx=1\ny=2", "ini_toml_document"),
+                                ("first: red\nsecond: blue", "yaml_document"),
+                                ("x\tx\tx\ny\ty\ty", "tsv_table"),
+                                ("x = 4\ny = 3", "math_equations")):
+            with self.subTest(label=label):
+                self.assertIn(label, gate.classify_clipboard_text(document).vetoes)
+                self.assertNotIn(label, gate.classify_clipboard_text(document + "\necho test").vetoes)
+
+    def test_repeated_text_does_not_hide_a_later_mixed_script_prompt(self):
+        harmless = "x\u0430 " * 5 + "\n"
+        self.assertFalse(gate.classify_clipboard_text(harmless * 100).spoof_triggered)
+        text = harmless * 100 + "c\u0430t ./file"
+        decision = gate.classify_clipboard_text(text)
+        self.assertTrue(decision.spoof_triggered)
+        self.assertEqual(decision.extracted_cli, text.translate(rules.CONFUSABLE_TRANS))
+
+
 if __name__ == "__main__":
     unittest.main()
