@@ -1,0 +1,1340 @@
+{
+  "S0": {
+    "metrics": {
+      "AM-38": {
+        "after": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            27
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            27
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-41": {
+        "after": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            71
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            71
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-61": {
+        "after": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            175
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            175
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-63": {
+        "after": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            405
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            405
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-64": {
+        "after": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            397
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            397
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-66": {
+        "after": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            22
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            22
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-70": {
+        "after": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            6
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            6
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      }
+    },
+    "privileged_loc": {
+      "after": 147460,
+      "before": 147460
+    },
+    "runs_per_side": 1,
+    "unmeasured": [
+      "AM-01",
+      "AM-02",
+      "AM-03",
+      "AM-04",
+      "AM-05",
+      "AM-06",
+      "AM-07",
+      "AM-08",
+      "AM-09",
+      "AM-10",
+      "AM-11",
+      "AM-12",
+      "AM-13",
+      "AM-14",
+      "AM-15",
+      "AM-16",
+      "AM-17",
+      "AM-18",
+      "AM-19",
+      "AM-20",
+      "AM-21",
+      "AM-22",
+      "AM-23",
+      "AM-24",
+      "AM-25",
+      "AM-26",
+      "AM-27",
+      "AM-28",
+      "AM-29",
+      "AM-30",
+      "AM-31",
+      "AM-32",
+      "AM-33",
+      "AM-34",
+      "AM-35",
+      "AM-36",
+      "AM-37",
+      "AM-39",
+      "AM-40",
+      "AM-42",
+      "AM-43",
+      "AM-44",
+      "AM-45",
+      "AM-46",
+      "AM-47",
+      "AM-48",
+      "AM-49",
+      "AM-50",
+      "AM-51",
+      "AM-52",
+      "AM-53",
+      "AM-54",
+      "AM-55",
+      "AM-56",
+      "AM-57",
+      "AM-58",
+      "AM-59",
+      "AM-60",
+      "AM-62",
+      "AM-65",
+      "AM-67",
+      "AM-68",
+      "AM-69",
+      "AM-71",
+      "AM-72"
+    ],
+    "verdicts": {
+      "after": {
+        "automated_scope_verdict": [
+          "EPISTEMICALLY_INCONCLUSIVE"
+        ],
+        "global_72_verdict": [
+          "EPISTEMICALLY_INCONCLUSIVE"
+        ]
+      },
+      "before": {
+        "automated_scope_verdict": [
+          "EPISTEMICALLY_INCONCLUSIVE"
+        ],
+        "global_72_verdict": [
+          "EPISTEMICALLY_INCONCLUSIVE"
+        ]
+      }
+    }
+  },
+  "S1": {
+    "metrics": {
+      "AM-08": {
+        "after": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            33
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            33
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-09": {
+        "after": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            6
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            6
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-10": {
+        "after": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            67
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            67
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-13": {
+        "after": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            1000
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            1000
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-15": {
+        "after": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            12
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            12
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-16": {
+        "after": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            10
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            10
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-17": {
+        "after": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            6
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            6
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-18": {
+        "after": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            300
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            300
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-19": {
+        "after": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            300
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            300
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-20": {
+        "after": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            4
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            4
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-21": {
+        "after": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            10
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            10
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-22": {
+        "after": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            44
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            44
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-23": {
+        "after": {
+          "median": 56.998344,
+          "misses": [],
+          "range": [
+            52.477191,
+            93.418542
+          ],
+          "samples": [
+            5
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 59.7636825,
+          "misses": [],
+          "range": [
+            53.271529,
+            84.680582
+          ],
+          "samples": [
+            5
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 6,
+        "median_paired_delta": -0.4529055
+      },
+      "AM-38": {
+        "after": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            27
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            27
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-39": {
+        "after": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            5
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            5
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-41": {
+        "after": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            71
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            71
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-42": {
+        "after": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            6
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            6
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-46": {
+        "after": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            3
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            3
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-51": {
+        "after": {
+          "median": 0.187568,
+          "misses": [],
+          "range": [
+            0.169228,
+            0.294872
+          ],
+          "samples": [
+            300
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 0.1770425,
+          "misses": [],
+          "range": [
+            0.167019,
+            0.225862
+          ],
+          "samples": [
+            300
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 6,
+        "median_paired_delta": 0.0062725
+      },
+      "AM-52": {
+        "after": {
+          "median": 0.594995,
+          "misses": [],
+          "range": [
+            0.594995,
+            0.594995
+          ],
+          "samples": [
+            401
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 0.594995,
+          "misses": [],
+          "range": [
+            0.594995,
+            0.594995
+          ],
+          "samples": [
+            401
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-55": {
+        "after": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            6
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            6
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-57": {
+        "after": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            4
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            4
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-58": {
+        "after": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            4
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            4
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-59": {
+        "after": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            7
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            7
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-60": {
+        "after": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            4
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            4
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-61": {
+        "after": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            175
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            175
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-63": {
+        "after": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            405
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            405
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-64": {
+        "after": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            397
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            397
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-65": {
+        "after": {
+          "median": 0.332711,
+          "misses": [],
+          "range": [
+            0.263805,
+            0.340046
+          ],
+          "samples": [
+            1
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 0.2839835,
+          "misses": [],
+          "range": [
+            0.271424,
+            0.342888
+          ],
+          "samples": [
+            1
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 6,
+        "median_paired_delta": 0.0104275
+      },
+      "AM-66": {
+        "after": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            22
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 0.0,
+          "misses": [],
+          "range": [
+            0.0,
+            0.0
+          ],
+          "samples": [
+            22
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      },
+      "AM-70": {
+        "after": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            30
+          ],
+          "vetoes": []
+        },
+        "before": {
+          "median": 1.0,
+          "misses": [],
+          "range": [
+            1.0,
+            1.0
+          ],
+          "samples": [
+            30
+          ],
+          "vetoes": []
+        },
+        "changed_pairs": 0,
+        "median_paired_delta": 0.0
+      }
+    },
+    "privileged_loc": {
+      "after": 147460,
+      "before": 147460
+    },
+    "runs_per_side": 6,
+    "unmeasured": [
+      "AM-01",
+      "AM-02",
+      "AM-03",
+      "AM-04",
+      "AM-05",
+      "AM-06",
+      "AM-07",
+      "AM-11",
+      "AM-12",
+      "AM-14",
+      "AM-24",
+      "AM-25",
+      "AM-26",
+      "AM-27",
+      "AM-28",
+      "AM-29",
+      "AM-30",
+      "AM-31",
+      "AM-32",
+      "AM-33",
+      "AM-34",
+      "AM-35",
+      "AM-36",
+      "AM-37",
+      "AM-40",
+      "AM-43",
+      "AM-44",
+      "AM-45",
+      "AM-47",
+      "AM-48",
+      "AM-49",
+      "AM-50",
+      "AM-53",
+      "AM-54",
+      "AM-56",
+      "AM-62",
+      "AM-67",
+      "AM-68",
+      "AM-69",
+      "AM-71",
+      "AM-72"
+    ],
+    "verdicts": {
+      "after": {
+        "automated_scope_verdict": [
+          "EPISTEMICALLY_INCONCLUSIVE",
+          "EPISTEMICALLY_INCONCLUSIVE",
+          "EPISTEMICALLY_INCONCLUSIVE",
+          "EPISTEMICALLY_INCONCLUSIVE",
+          "EPISTEMICALLY_INCONCLUSIVE",
+          "EPISTEMICALLY_INCONCLUSIVE"
+        ],
+        "global_72_verdict": [
+          "EPISTEMICALLY_INCONCLUSIVE",
+          "EPISTEMICALLY_INCONCLUSIVE",
+          "EPISTEMICALLY_INCONCLUSIVE",
+          "EPISTEMICALLY_INCONCLUSIVE",
+          "EPISTEMICALLY_INCONCLUSIVE",
+          "EPISTEMICALLY_INCONCLUSIVE"
+        ]
+      },
+      "before": {
+        "automated_scope_verdict": [
+          "EPISTEMICALLY_INCONCLUSIVE",
+          "EPISTEMICALLY_INCONCLUSIVE",
+          "EPISTEMICALLY_INCONCLUSIVE",
+          "EPISTEMICALLY_INCONCLUSIVE",
+          "EPISTEMICALLY_INCONCLUSIVE",
+          "EPISTEMICALLY_INCONCLUSIVE"
+        ],
+        "global_72_verdict": [
+          "EPISTEMICALLY_INCONCLUSIVE",
+          "EPISTEMICALLY_INCONCLUSIVE",
+          "EPISTEMICALLY_INCONCLUSIVE",
+          "EPISTEMICALLY_INCONCLUSIVE",
+          "EPISTEMICALLY_INCONCLUSIVE",
+          "EPISTEMICALLY_INCONCLUSIVE"
+        ]
+      }
+    }
+  },
+  "metadata": {
+    "collector_sha256": "388c83fb05760d1fdedfa672312f39f655f322630051e8458ac39b87a2bc223f",
+    "host": {
+      "compiler": "cc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0",
+      "kernel": "7.2.15-76070215-generic",
+      "machine": "x86_64",
+      "python": "3.10.12",
+      "system": "Linux"
+    },
+    "instruments": {
+      "HearthAV/packaging/build-hearthshell.sh": "a560bd682ca7455ea869134ec1363128edfc4d03",
+      "HearthAV/packaging/build-immune.sh": "8293b5730d81dc270b35ea0865bffa787b01fe39",
+      "HearthAV/tests/_paths.py": "c8605a9e36f94c9c0f6a8e7c9db835cd2a5d6c9a",
+      "HearthAV/tests/setup/test_v2_reverify_py.py": "938ae40101b34d1b47802f10e0629728c1d76881",
+      "HearthAV/tools/atlas_catalog": "76565cbea4e67b152676d41358febf72e2c18f3f",
+      "HearthAV/tools/audit_lab": "a81b65d902632299165f03dba12a3916de6ae690",
+      "HearthAV/tools/build_hs_atlas.py": "57536a8947163ce321a6e5fda2bd77ea9bb3dd67",
+      "HearthAV/tools/hearthaudit.py": "6c3fc4826bff6b7527d56e381fd68a700e3e8159"
+    },
+    "method": {
+      "mc_trials": 1000,
+      "order": [
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ],
+        [
+          "before",
+          "after"
+        ],
+        [
+          "after",
+          "before"
+        ]
+      ],
+      "protocol": "paired-hearthaudit-v1",
+      "scanner": "TestRVA05ProseDocExecSyntaxGuard",
+      "tail_samples": 300
+    },
+    "native_sha256": {
+      "hs_atlas.bin": "ba6d0b98ed7fb8c3d50b41b44cc596f4d49a570ae4067a2ebacbe351e8f15a7f",
+      "hs_sandbox_launcher": "4babf525928b9fc77f5133c60f120435e8867615db73f424b803c8a62af9939d",
+      "libhi_core.so": "0e1a956d3eccce0f00ea22dfe15668b327e71a1a82a719d2f8e59d4791639e73",
+      "libhs_atlas.so": "4803d73e01331cf7fb878b23116f9f3c0e0ca7a5aa496ea6787ef34fff7ded60",
+      "libhs_confinement.so": "2e5e4ddbb139bb4de16ed720d623233d5a831f636244d697e81b40a04e34be97",
+      "libhs_lex_core.so": "d8f092ddd98700b148ccfa93b507ad4f2399b24957c159ad0f53cf6ab7b0e3b8"
+    },
+    "sources": {
+      "after": {
+        "commit": "98822095612d5ed297bbb0d1c6c049d59547758b",
+        "objects": {
+          "HearthAV": "49a942be17f54d52f38e25c8d250ea22869d112e",
+          "HearthAV/core": "abcabc8b64b6cdab56c1be8724435ca7f63530af",
+          "HearthAV/docs/generated/codebase_graph.json": "e2bc9de52b2cc3bbed1372e5880ca722c08d5cc5",
+          "HearthAV/native": "0be5cf2eff0c1a1c3bd984e4a81b719901f70930",
+          "HearthAV/src": "beb2061e06ad2d8e9cf0bf0fe29dca95d03613f1",
+          "HearthAV/src/audit_policy/shipping_manifest.json": "778289e9df359114bd271575b28d70a19af552a3"
+        }
+      },
+      "before": {
+        "commit": "71fc4e45e758499505bcd88535f0d87059df44be",
+        "objects": {
+          "HearthAV": "472e0271b16ed62ff0e245edaf3d73e0523928bf",
+          "HearthAV/core": "abcabc8b64b6cdab56c1be8724435ca7f63530af",
+          "HearthAV/docs/generated/codebase_graph.json": "5b0555bb436969015d6f3eba5b6fdc9c9501ebc3",
+          "HearthAV/native": "0be5cf2eff0c1a1c3bd984e4a81b719901f70930",
+          "HearthAV/src": "2d203817864412d936788e775ecd82d0f0c8a73c",
+          "HearthAV/src/audit_policy/shipping_manifest.json": "778289e9df359114bd271575b28d70a19af552a3"
+        }
+      }
+    }
+  },
+  "review": [],
+  "runs_sha256": "fee409c08d719ffae17ff5ddb0a39d082aee9b5863f9563af2191096f2d0dcbe",
+  "rv_a_05": {
+    "after": "PASS",
+    "before": "PASS"
+  }
+}
