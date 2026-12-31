@@ -15,6 +15,7 @@ This directory stores concise, immutable Architecture Decision Records (ADRs) do
 | [0006](0006-hearthproof-verification-boundary.md) | Keep formal verification outside the endpoint | Proposed | CIRS T3 / build_release_qa | 2026-12-30 |
 | [0007](0007-manual-http-call-evidence.md) | Retain HTTP call evidence in formatted manuals | Proposed | CIRS T3 / Regime-3 | 2026-12-30 |
 | [0008](0008-source-check-fixtures.md) | Keep scanner and rescue test data in the source check | Proposed | CIRS T3 / build_release_qa | 2026-12-30 |
+| [0009](0009-hearthshell-literal-scanning.md) | Scan literal shell text in spans | Proposed | CIRS T3 / bash_inspector | 2026-12-31 |
 
 ## Mandatory ADR Triggers (Pillar `O2`)
 
