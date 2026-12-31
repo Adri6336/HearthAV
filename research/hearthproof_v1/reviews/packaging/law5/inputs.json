@@ -1,0 +1,37 @@
+{
+  "baseline": "71fc4e45e758499505bcd88535f0d87059df44be",
+  "editions": {
+    "ordinary": {"gate": false, "policy": false, "bytecode": false, "pinned_minor": false},
+    "gate_only": {"gate": true, "policy": false, "bytecode": false, "pinned_minor": false},
+    "gate_cpython": {"gate": true, "policy": true, "bytecode": true, "pinned_minor": true}
+  },
+  "source_template": "MUSEUM_TEXT = 'Porcelain · {module} · shelf 0672'\n",
+  "prior_template": "MUSEUM_TEXT = 'Porcelain · {module} · shelf 0671'\n",
+  "load_samples": ["events.py", "hearthshell_words.py", "hearth_immune_shadow.py", "alloy.py"],
+  "also_load_first_cached_when_present": true,
+  "unlisted_cache": "porcelain_shelf_041",
+  "non_python": "Archive card 983\n",
+  "max_package_bytes": 12582912,
+  "max_file_bytes": 4194304,
+  "rules": [
+    "Keep all desktop Python sources and extensionless launcher from the frozen baseline shipping manifest.",
+    "Optional bytecode may vary in membership. Require at least one cache only in the CPython edition.",
+    "Expected cache paths use the running interpreter tag and each has a corresponding inventoried source.",
+    "Manifest entries and independently recomputed SHA-256 digests match all original payload files.",
+    "Each selected cache is fresh checked-hash bytecode for the exact current source, despite a prior same-size source cache.",
+    "Loading the fixed literal from an authenticated source or selected cache yields shelf 0672. Do not execute fixture code.",
+    "Changes are separate, each followed by restoration to a verified tree."
+  ],
+  "checks": {
+    "intact": "ok",
+    "replace_source_with_prior": "content",
+    "omit_source_digest": "manifest_invalid",
+    "add_unlisted_cache_ordinary": "unexpected_entries",
+    "add_unlisted_cache_gate_only": "unexpected_entries",
+    "add_unlisted_cache_gate_cpython": "unexpected_entries",
+    "replace_selected_cache_with_prior": "content",
+    "omit_selected_cache_digest": "manifest_invalid",
+    "remove_selected_cache": "missing",
+    "restore": "ok"
+  }
+}

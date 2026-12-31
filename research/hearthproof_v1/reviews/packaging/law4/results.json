@@ -1,0 +1,191 @@
+{
+  "base": "71fc4e45e758499505bcd88535f0d87059df44be",
+  "candidate": "98822095612d5ed297bbb0d1c6c049d59547758b",
+  "editions": {
+    "execution": {
+      "activation_checks": {
+        "altered_shell": "content",
+        "clean": "transition_requested",
+        "extra_cache_directory": "unexpected_entries",
+        "missing_shell": "missing",
+        "previous_tree": "wrong_manifest_digest",
+        "restored": "transition_requested"
+      },
+      "after": {
+        "checked_caches": 0,
+        "files_with_manifest": 191,
+        "inventory_sha256": "7e390eca16b26c7a8fd972bbaa5fd9bf4820b5bb31874635e0989e8278920e00",
+        "noncache_sha256": "07db6368b5252f78ec96f042bd67fd66fea45a42e390c9b071926c289332efd7",
+        "source_map_sha256": "f6ddd337f3ebf68259b1571c515c1addc7a5323f35c6768eb5ce9fe475350415"
+      },
+      "before": {
+        "checked_caches": 0,
+        "files_with_manifest": 191,
+        "inventory_sha256": "7e390eca16b26c7a8fd972bbaa5fd9bf4820b5bb31874635e0989e8278920e00",
+        "noncache_sha256": "f7e36c23d59dc166c97dd35222124d5da9d125c9d3d89983462b4c4834aa543e",
+        "source_map_sha256": "f6ddd337f3ebf68259b1571c515c1addc7a5323f35c6768eb5ce9fe475350415"
+      },
+      "changed": [
+        "usr/lib/hearthav/guard.py",
+        "usr/share/hearthav/integrity.json"
+      ],
+      "removed": 0,
+      "removed_paths_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "lsm": {
+      "activation_checks": {
+        "all_previous_shell_caches": "unexpected_entries",
+        "altered_hi_bindings_cache": "content",
+        "altered_scanner_cache": "content",
+        "altered_shell": "content",
+        "clean": "transition_requested",
+        "missing_shell": "missing",
+        "previous_cache": "unexpected_entries",
+        "previous_tree": "manifest_invalid",
+        "restored": "transition_requested"
+      },
+      "after": {
+        "checked_caches": 22,
+        "files_with_manifest": 215,
+        "inventory_sha256": "89074420714eb463f38fb348903478dcac9eccd8f3afa7b3d547781cfe9e423d",
+        "noncache_sha256": "b705fa05dbaa616220b4fd6c9ff4223097b5eb445d450a552089842bb682b1e9",
+        "source_map_sha256": "f93bc812b0ac53e5aff1c5a98f5a8fc6986ff2d4377db8d762ded525a5f008fd"
+      },
+      "before": {
+        "checked_caches": 66,
+        "files_with_manifest": 259,
+        "inventory_sha256": "d4c98c9084011adcec25fd7fdde88a4a92a18ef552c690c79565842447fb89cd",
+        "noncache_sha256": "9bda668145abb50ae1652bc9f191727f9205e523ed3788a7b4af35ed05e4a161",
+        "source_map_sha256": "f9ba70235e5341c66436275e790576366a103ee857555caa43d782c56a48b1c8"
+      },
+      "changed": [
+        "usr/lib/hearthav/guard.py",
+        "usr/share/hearthav/integrity.json"
+      ],
+      "removed": 44,
+      "removed_paths_sha256": "7e9ee82742796179efe026351000e855b5fe1b8f61c77c21c70e8cd8db1b25b8"
+    },
+    "ordinary": {
+      "activation_checks": {
+        "altered_shell": "content",
+        "clean": "transition_requested",
+        "extra_cache_directory": "unexpected_entries",
+        "missing_shell": "missing",
+        "previous_tree": "wrong_manifest_digest",
+        "restored": "transition_requested"
+      },
+      "after": {
+        "checked_caches": 0,
+        "files_with_manifest": 189,
+        "inventory_sha256": "cd5a04b83fbbe40291f44f9cec09449493d7ec4b0b6f36f891a53ed97e2625f6",
+        "noncache_sha256": "895713bc8d5ec15e0bf5db22ed08ee9a79f0cf50266d131a4d236ca2cf414b7c",
+        "source_map_sha256": "b40949074436751fa397bb82cdd6cf443427d02815e746192807db94de1d17de"
+      },
+      "before": {
+        "checked_caches": 0,
+        "files_with_manifest": 189,
+        "inventory_sha256": "cd5a04b83fbbe40291f44f9cec09449493d7ec4b0b6f36f891a53ed97e2625f6",
+        "noncache_sha256": "6292309c6c7fac4c474a2f271de6e00750ef23527ecb10eaddf935d941f8f9e0",
+        "source_map_sha256": "b40949074436751fa397bb82cdd6cf443427d02815e746192807db94de1d17de"
+      },
+      "changed": [
+        "usr/lib/hearthav/guard.py",
+        "usr/share/hearthav/integrity.json"
+      ],
+      "removed": 0,
+      "removed_paths_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "session": {
+      "activation_checks": {
+        "all_previous_shell_caches": "unexpected_entries",
+        "altered_hi_bindings_cache": "content",
+        "altered_scanner_cache": "content",
+        "altered_shell": "content",
+        "clean": "transition_requested",
+        "missing_shell": "missing",
+        "previous_cache": "unexpected_entries",
+        "previous_tree": "manifest_invalid",
+        "restored": "transition_requested"
+      },
+      "after": {
+        "checked_caches": 22,
+        "files_with_manifest": 214,
+        "inventory_sha256": "8d3f1bd2f671239046a872f7d3932e03448044a34654431f381344ee07003aeb",
+        "noncache_sha256": "ff81276ee32570a35de50497b5f9087c288d58d176c0a85c96bb10dc9d49d9ad",
+        "source_map_sha256": "a7d0edef58aa22194b7bbc6143e8068633bf96cfc27ef9c6368551375564e862"
+      },
+      "before": {
+        "checked_caches": 66,
+        "files_with_manifest": 258,
+        "inventory_sha256": "269ddf7545a5f3abd78773518ae1c7c3d832f71e3cfe70938fdfeeba5e3f8583",
+        "noncache_sha256": "5b7b76a829b63ef95f8d8dec1a9ab7235b078888411bd2b2273901e4f149d333",
+        "source_map_sha256": "76c6e5ce387c6b0fb04fa1fac887af2c04e70b4075e795f93756efc938ffb72c"
+      },
+      "changed": [
+        "usr/lib/hearthav/guard.py",
+        "usr/share/hearthav/integrity.json"
+      ],
+      "removed": 44,
+      "removed_paths_sha256": "7e9ee82742796179efe026351000e855b5fe1b8f61c77c21c70e8cd8db1b25b8"
+    },
+    "site": {
+      "activation_checks": {
+        "all_previous_shell_caches": "unexpected_entries",
+        "altered_hi_bindings_cache": "content",
+        "altered_scanner_cache": "content",
+        "altered_shell": "content",
+        "clean": "transition_requested",
+        "missing_shell": "missing",
+        "previous_cache": "unexpected_entries",
+        "previous_tree": "manifest_invalid",
+        "restored": "transition_requested"
+      },
+      "after": {
+        "checked_caches": 22,
+        "files_with_manifest": 215,
+        "inventory_sha256": "9f3db3c4ea828d50727d3bb579907157be1561e558aebf3dbea6d122c249ba63",
+        "noncache_sha256": "aa50637c2a534aa45b83821576dcf0210ea12557132e1853aab51b9dacdba4f0",
+        "source_map_sha256": "9279a43d25d1c94c65ca0b91eda85625b4fd2de3866ff30536ff5271316d5e84"
+      },
+      "before": {
+        "checked_caches": 66,
+        "files_with_manifest": 259,
+        "inventory_sha256": "6260cf472bd4613b6c8df342a3a62dc281efd521b027b89e36b6b25016c8944d",
+        "noncache_sha256": "7a3497b030377d57a49dc1ecb02fb40741b52d592a537e90a20ccf2b00f857c5",
+        "source_map_sha256": "1f925b4d7811539411f3020b17c1c2867b91bd3460e3ae6265c5dcfecd508466"
+      },
+      "changed": [
+        "usr/lib/hearthav/guard.py",
+        "usr/share/hearthav/integrity.json"
+      ],
+      "removed": 44,
+      "removed_paths_sha256": "7e9ee82742796179efe026351000e855b5fe1b8f61c77c21c70e8cd8db1b25b8"
+    }
+  },
+  "inputs_sha256": [
+    "c9dd49b7e1add7f1d969937da9b5691107091771c1362806088c096bde13b88f",
+    "35cc0e12e8687dcc888f0fac2a4ac1d03a3c4ec8dcfac500b876b6b5e5c42f21"
+  ],
+  "invalid_selectors": [
+    "0011",
+    "0100",
+    "0101",
+    "0110",
+    "0111",
+    "1001",
+    "1010",
+    "1011",
+    "1101",
+    "1110",
+    "1111"
+  ],
+  "shipping_counts": {
+    "desktop": 140,
+    "offline": 35,
+    "portable": 142,
+    "rescue": 40,
+    "setup": 164
+  },
+  "shipping_sha256": "6ace432c028f89c688763fb71a6d53c721ec0d34b9d50e9260b15a1968a973ee",
+  "worker_preloads": 37
+}

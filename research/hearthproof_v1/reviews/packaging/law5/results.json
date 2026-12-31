@@ -1,0 +1,231 @@
+{
+  "baseline": "71fc4e45e758499505bcd88535f0d87059df44be",
+  "candidate": "98822095612d5ed297bbb0d1c6c049d59547758b",
+  "inputs_sha256": "1ce2d0dd7b96dfb96a7177d727c746bb432043bc91732d52399a80b14b9e49a6",
+  "replay_sha256": "b84bad80c326cbf25cde48d84f155862ee180ac6f594ab5df234cc5b93d82e34",
+  "runs": {
+    "71fc4e45e758499505bcd88535f0d87059df44be": {
+      "gate_cpython": {
+        "all_selected_loads": 66,
+        "cache_count": 66,
+        "cache_sources": [
+          "bash_drawer.py",
+          "bash_gnome.py",
+          "bash_inspector.py",
+          "bash_wayland.py",
+          "decisions.py",
+          "events.py",
+          "hearth_immune.py",
+          "hearth_immune_ipc.py",
+          "hearth_immune_ml.py",
+          "hearth_immune_persist.py",
+          "hearth_immune_reflex.py",
+          "hearth_immune_shadow.py",
+          "hearth_immune_verify.py",
+          "hearthshell_actionable.py",
+          "hearthshell_ast.py",
+          "hearthshell_atlas.py",
+          "hearthshell_binary_explain.py",
+          "hearthshell_cert.py",
+          "hearthshell_chain_expand.py",
+          "hearthshell_deobf.py",
+          "hearthshell_deobf_builtins.py",
+          "hearthshell_deobf_cmds.py",
+          "hearthshell_deobf_emulators.py",
+          "hearthshell_deobf_env.py",
+          "hearthshell_deobf_expand.py",
+          "hearthshell_detonate.py",
+          "hearthshell_dsl.py",
+          "hearthshell_gate.py",
+          "hearthshell_gate_rules.py",
+          "hearthshell_killchain.py",
+          "hearthshell_lex.py",
+          "hearthshell_local_context.py",
+          "hearthshell_nlg.py",
+          "hearthshell_parser.py",
+          "hearthshell_pdg.py",
+          "hearthshell_polyglot_rt.py",
+          "hearthshell_polyglot_rules.py",
+          "hearthshell_powershell.py",
+          "hearthshell_powershell_rules.py",
+          "hearthshell_probe_bridge.py",
+          "hearthshell_probe_extract.py",
+          "hearthshell_provenance.py",
+          "hearthshell_python_ast.py",
+          "hearthshell_rating.py",
+          "hearthshell_sandbox.py",
+          "hearthshell_sandbox_worker.py",
+          "hearthshell_translate.py",
+          "hearthshell_translate_commands.py",
+          "hearthshell_translate_net.py",
+          "hearthshell_translate_rules.py",
+          "hearthshell_translate_tools.py",
+          "hearthshell_url_policy.py",
+          "hearthshell_words.py",
+          "hi_bindings.py",
+          "inspection.py",
+          "intake_policy.py",
+          "ledger.py",
+          "mountpolicy.py",
+          "notify.py",
+          "preferences.py",
+          "preferences_store.py",
+          "preservation.py",
+          "scan_files.py",
+          "scan_preflight.py",
+          "scanner.py",
+          "vault.py"
+        ],
+        "checks": {
+          "add_unlisted_cache_gate_cpython": "unexpected_entries",
+          "intact": "ok",
+          "omit_selected_cache_digest": "manifest_invalid",
+          "omit_source_digest": "manifest_invalid",
+          "remove_selected_cache": "missing",
+          "replace_selected_cache_with_prior": "content",
+          "replace_source_with_prior": "content",
+          "restore": "ok"
+        },
+        "literal_loads": {
+          "alloy.py": "source",
+          "bash_drawer.py": "checked_hash",
+          "events.py": "checked_hash",
+          "hearth_immune_shadow.py": "checked_hash",
+          "hearthshell_words.py": "checked_hash"
+        },
+        "source_control": "bash_drawer.py",
+        "source_count": 140
+      },
+      "gate_only": {
+        "all_selected_loads": 0,
+        "cache_count": 0,
+        "cache_sources": [],
+        "checks": {
+          "add_unlisted_cache_gate_only": "unexpected_entries",
+          "intact": "ok",
+          "omit_source_digest": "manifest_invalid",
+          "replace_source_with_prior": "content",
+          "restore": "ok"
+        },
+        "literal_loads": {
+          "alloy.py": "source",
+          "events.py": "source",
+          "hearth_immune_shadow.py": "source",
+          "hearthshell_words.py": "source"
+        },
+        "source_control": "events.py",
+        "source_count": 140
+      },
+      "ordinary": {
+        "all_selected_loads": 0,
+        "cache_count": 0,
+        "cache_sources": [],
+        "checks": {
+          "add_unlisted_cache_ordinary": "unexpected_entries",
+          "intact": "ok",
+          "omit_source_digest": "manifest_invalid",
+          "replace_source_with_prior": "content",
+          "restore": "ok"
+        },
+        "literal_loads": {
+          "alloy.py": "source",
+          "events.py": "source",
+          "hearth_immune_shadow.py": "source",
+          "hearthshell_words.py": "source"
+        },
+        "source_control": "events.py",
+        "source_count": 140
+      }
+    },
+    "98822095612d5ed297bbb0d1c6c049d59547758b": {
+      "gate_cpython": {
+        "all_selected_loads": 22,
+        "cache_count": 22,
+        "cache_sources": [
+          "decisions.py",
+          "events.py",
+          "hearth_immune.py",
+          "hearth_immune_ipc.py",
+          "hearth_immune_ml.py",
+          "hearth_immune_persist.py",
+          "hearth_immune_reflex.py",
+          "hearth_immune_shadow.py",
+          "hearth_immune_verify.py",
+          "hi_bindings.py",
+          "inspection.py",
+          "intake_policy.py",
+          "ledger.py",
+          "mountpolicy.py",
+          "notify.py",
+          "preferences.py",
+          "preferences_store.py",
+          "preservation.py",
+          "scan_files.py",
+          "scan_preflight.py",
+          "scanner.py",
+          "vault.py"
+        ],
+        "checks": {
+          "add_unlisted_cache_gate_cpython": "unexpected_entries",
+          "intact": "ok",
+          "omit_selected_cache_digest": "manifest_invalid",
+          "omit_source_digest": "manifest_invalid",
+          "remove_selected_cache": "missing",
+          "replace_selected_cache_with_prior": "content",
+          "replace_source_with_prior": "content",
+          "restore": "ok"
+        },
+        "literal_loads": {
+          "alloy.py": "source",
+          "decisions.py": "checked_hash",
+          "events.py": "checked_hash",
+          "hearth_immune_shadow.py": "checked_hash",
+          "hearthshell_words.py": "source"
+        },
+        "source_control": "decisions.py",
+        "source_count": 140
+      },
+      "gate_only": {
+        "all_selected_loads": 0,
+        "cache_count": 0,
+        "cache_sources": [],
+        "checks": {
+          "add_unlisted_cache_gate_only": "unexpected_entries",
+          "intact": "ok",
+          "omit_source_digest": "manifest_invalid",
+          "replace_source_with_prior": "content",
+          "restore": "ok"
+        },
+        "literal_loads": {
+          "alloy.py": "source",
+          "events.py": "source",
+          "hearth_immune_shadow.py": "source",
+          "hearthshell_words.py": "source"
+        },
+        "source_control": "events.py",
+        "source_count": 140
+      },
+      "ordinary": {
+        "all_selected_loads": 0,
+        "cache_count": 0,
+        "cache_sources": [],
+        "checks": {
+          "add_unlisted_cache_ordinary": "unexpected_entries",
+          "intact": "ok",
+          "omit_source_digest": "manifest_invalid",
+          "replace_source_with_prior": "content",
+          "restore": "ok"
+        },
+        "literal_loads": {
+          "alloy.py": "source",
+          "events.py": "source",
+          "hearth_immune_shadow.py": "source",
+          "hearthshell_words.py": "source"
+        },
+        "source_control": "events.py",
+        "source_count": 140
+      }
+    }
+  },
+  "shipping_sha256": "6c2789c2b583e05a6a2db71532e0e7b67cfbe69d20861eb03a64053e6b9e99ff"
+}
