@@ -8,12 +8,16 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "history"))
 import compare
-from snapshots import git, objects, pin, require
+from grading import schema
+from snapshots import ANCHOR, HERE, ROOT, git, objects, pin, require
 
 PROGRAMMES = {"HearthProof v1": "hearthproof_v1",
               "Unified Threat Detection v1": "unified_threat_detection_v1"}
 PUBLISHED = "86322a156a94add605d48106d0bfdd0d6335bfba"
 DECIDED = {"ACCEPTED", "REJECTED"}
+PARSER_REFERENCE = "cf212c42c2d8ba84ac047bcfb789ad722f0b08a9"
+PARSER_CANDIDATE = "d0c7636c46030d3334698098db47e3fb68020bca"
+PARSER_RECEIPT = "58f0819dbc7458a551768de7666f7d2a878a76e1"
 
 
 def pairs(data):
@@ -82,4 +86,32 @@ def verify(snapshots):
         folder = compare.ARCHIVE / compare.name(base, candidate)
         report = compare.verify(folder, base, candidate, registered=True)
         lines.append(f"{', '.join(cards)}  {compare.describe(report)}")
+    return lines
+
+
+def verify_parser_followup(programme_base):
+    """Regrade both follow-ups separately from the original hypothesis decisions."""
+    import parser_check
+
+    git("merge-base", "--is-ancestor", PARSER_REFERENCE, PARSER_CANDIDATE)
+    git("merge-base", "--is-ancestor", PARSER_CANDIDATE, PARSER_RECEIPT)
+    git("merge-base", "--is-ancestor", PARSER_RECEIPT, "HEAD")
+    folder = HERE.relative_to(ROOT).as_posix()
+    git("diff", "--quiet", "--no-ext-diff", PARSER_REFERENCE, "--",
+        f"{folder}/parser_check.py", f"{folder}/parser_reference.json")
+    raw = schema._read_regular_bytes(HERE / "parser_profile.json", 1 << 20)
+    require(raw == git("show", f"{PARSER_RECEIPT}:{folder}/parser_profile.json"),
+            "changed parser profile")
+    receipt = schema.parse_bounded_json_text(raw.decode("utf-8"))
+    timings = parser_check.regrade(receipt, PARSER_CANDIDATE)
+    lines = []
+    for label, base in (("Immediate", ANCHOR), ("Cumulative", programme_base)):
+        path = compare.ARCHIVE / compare.name(base, PARSER_CANDIDATE)
+        report = compare.verify(path, base, PARSER_CANDIDATE, registered=True)
+        if base == ANCHOR:
+            require(report["metadata"] == receipt["metadata"], "different parser environment")
+        lines.append(f"{label}  {compare.describe(report)}")
+    count = sum(r["count"] for r in receipt["fingerprints"]["before"].values())
+    lines.append(f"Verified {count} parser controls and {len(parser_check.PAIRS)} "
+                 f"stage pairs on {len(timings['after'])} AM-23 cases.")
     return lines

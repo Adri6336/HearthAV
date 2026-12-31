@@ -14,6 +14,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import study_tracker
 import verify_c1
+import paired_baselines
 
 HP = Path(__file__).resolve().parents[1]
 ROOT = HP.parents[1]
@@ -194,6 +195,8 @@ def main():
     # Bind the additional decisions to independently graded, pinned inputs
     # before accepting any change in status from the original registration.
     verify_c1.verify()
+    for line in paired_baselines.verify_parser_followup(BASE):
+        print(line)
     frozen()
     guest(proof_cases())
     diagnostics()

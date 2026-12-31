@@ -23,6 +23,20 @@ class BaselineTests(unittest.TestCase):
         for card, endpoint in (("H1", "683e7873"), ("H5a", "e9a1c8d0")):
             self.assertTrue(any(row.startswith(card + " ") and endpoint in row for row in lines))
 
+    def test_followup_is_bound_to_both_comparisons_and_original_stage_timings(self):
+        base = self.hp[0]["git"]["baseline"]
+        immediate, cumulative, profiles = history.verify_parser_followup(base)
+        self.assertIn("PASS -> PASS", immediate)
+        self.assertIn("FAIL -> PASS", cumulative)
+        self.assertIn("5000 parser controls and 12 stage pairs", profiles)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(history.compare, "ARCHIVE", Path(tmp)):
+            with self.assertRaises(FileNotFoundError):
+                history.verify_parser_followup(base)
+        raw = (history.HERE / "parser_profile.json").read_bytes()
+        with patch.object(history.schema, "_read_regular_bytes", return_value=raw + b" "):
+            with self.assertRaisesRegex(ValueError, "changed parser profile"):
+                history.verify_parser_followup(base)
+
     def test_relabeling_a_decision_or_phase_cannot_reuse_an_archive(self):
         for original in (self.hp, self.ut):
             for change in (lambda d: d[1]["hypotheses"][0].update(commit_sha=d[0]["git"]["baseline"]),

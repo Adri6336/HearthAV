@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 import hashlib
+import itertools
 import json
 from pathlib import Path
 import subprocess
@@ -21,6 +22,25 @@ class ParserCheckTests(unittest.TestCase):
         result = subprocess.check_output([sys.executable, "-IBS", check.__file__, "outputs"],
                                          cwd=ROOT, timeout=90)
         self.assertEqual(check.encode(json.loads(result)), check.encode(reference))
+
+    def test_three_line_documents_match_pre_change_paste_processing(self):
+        """Supplementary check of line order, multiplicity, spoofing and formatting."""
+        with patch.object(sys, "path", [str(ROOT / "HearthAV/src/hearthshell"), *sys.path]):
+            import hearthshell_gate as gate
+
+        lines = ("", "x = 1", "fn demo() {}", "import a", "  import a  ", "$ echo test",
+                 "│ echo b │", "p/", "| y", "curl https://example.invalid/", "x\tx\tx", "y\ty\ty",
+                 "[tool]", "name: red", "c\u0430t ./file", "echo —version", "a\u00a0b", "x=4", "\u200c")
+        digest = hashlib.sha256()
+        self.assertEqual(len(lines) ** 3, 6859)
+        for parts in itertools.product(lines, repeat=3):
+            text = "\n".join(parts)
+            row = [text, gate.classify_clipboard_text(text).to_dict(),
+                   gate.extract_cli_segments(text), gate.normalize_broken_paste(text)]
+            digest.update(check.encode(row) + b"\n")
+        # Calculated on the unmodified b68164fa product, separately from the frozen 5,000.
+        self.assertEqual(digest.hexdigest(),
+                         "b4eec42d384dd8c44931644f919e3e05a26c7a3512a101f05181ce34fd9ec80b")
 
     @patch.object(check, "validate_metadata")
     def test_bounds_order_control_identity_and_timing_integrity(self, _):
