@@ -238,7 +238,7 @@ def _check_contracts_cached(cache) -> list[str]:
     import hearth_contracts as _hc
     try:
         summary = _hc.check_all(REPO_ROOT, verify_c=has_cc)
-    except _hc.ContractError as exc:
+    except (_hc.ContractError, OSError) as exc:
         return [str(exc)]
     if cache and hasattr(cache, "put"):
         cache.put(key, len(seen), bundle_digest, {"ok": True, "c_verified": bool(summary.get("c_verified"))}, cc_tag)

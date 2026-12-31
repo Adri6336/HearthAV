@@ -23,6 +23,23 @@ import gen_docs  # noqa: E402
 class TestContractsLive(unittest.TestCase):
     """Verify the live repository passes every contract check with zero drift."""
 
+    def test_doc_cache_hashes_each_checker_text_input(self) -> None:
+        """Catch newly introduced dependencies, including literal paths outside the specs."""
+        reads = set()
+        read_text = Path.read_text
+
+        def remember(path, *args, **kwargs):
+            reads.add(path)
+            return read_text(path, *args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = gen_docs.cache_store.CacheStore(Path(tmp) / "cache.json", gen_docs.ANALYZER_VERSION)
+            with patch.object(cache, "hash_file", wraps=cache.hash_file) as hashed, \
+                    patch.object(Path, "read_text", remember), patch.object(shutil, "which", return_value=None):
+                self.assertEqual(gen_docs._check_contracts_cached(cache), [])
+            self.assertIn(REPO_ROOT / "HearthAV/contracts/ipc_protocols.json", reads)
+            self.assertFalse(reads.difference(call.args[0] for call in hashed.call_args_list))
+
     def test_check_all_passes_with_c_verify(self) -> None:
         summary = hc.check_all(REPO_ROOT, verify_c=True)
         self.assertTrue(summary["ok"])
@@ -135,6 +152,11 @@ class TestContractsNegative(unittest.TestCase):
 
             check_edit("CueKind")
             check_edit("Plane")
+            literal = product / "core/bins/hearthd/src/defenses.rs"
+            literal.unlink()
+            self.assertIn(str(literal), " ".join(check()))
+            shutil.copy2(REPO_ROOT / literal.relative_to(root), literal)
+            self.assertEqual(check(), [])
             cue = ipc["enums"]["CueKind"]
             moved = product / "moved.rs"
             (root / cue["rust_source"]).rename(moved)
