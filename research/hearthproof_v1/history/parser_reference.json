@@ -1,0 +1,37 @@
+{
+  "AM-23": {
+    "count": 5,
+    "display": "13d27399a616ff3444cbdb12c52f16a8d58e4c738da22e26e2072d967f743f62",
+    "gate": "8d9ff96437d7f41927596f0451043d53cf5a5a5c062f83ec49a3c7bb447d12be",
+    "input": "22b75150c4625bdb4aa30167e5462c82216e8183060afe18f337737450d1c481",
+    "parse": "7b28f84d55bfc016eada0be761935812ba9736dd391554be6d587c5427a77196"
+  },
+  "budgets": {
+    "count": 14,
+    "display": "e31170018e4b16e92ef012da235a9272f3de52a002f1c306572a0e94c7ab4cc4",
+    "gate": "ea8fea27bb3a8ecd8617124b4dfce8ed2e58a1a5f39302791e996ed8c9662f85",
+    "input": "3ba0766217be3ce1ae1e5260241650adad2ccc8c26b89df95a35ed8cabb2fcf2",
+    "parse": "d4636725859c66264493101b5110dba6fa4c1077a5f9bacdf9e53aaa5785d953"
+  },
+  "normalization": {
+    "count": 48,
+    "display": "de5f70ff25af9e7d6a508d7c59460ec8a9dcf58181b6df32faa286dcce5c7f28",
+    "gate": "372a890a408ae1f0875252b0ff9ecce943061ab7c5d017de8dc1cc505f55cbac",
+    "input": "ac20a97f0a3986113fc97497c5ee03d58c8a3078eab9272315f01e0a1c4c8a2f",
+    "parse": "940bb674d824adea55b62279d3f6780f4583a0b98ea931207ed2f4413a8a0966"
+  },
+  "short": {
+    "count": 4681,
+    "display": "a03a808c3aee8acec525b8cae02fab7d56fa17b350c34501dcf16026f85f7b90",
+    "gate": "10da0bed5b0328fcc0dc4bac373634c4bde2116e51b9d54d40fea7ba56a93c7e",
+    "input": "a03a808c3aee8acec525b8cae02fab7d56fa17b350c34501dcf16026f85f7b90",
+    "parse": "0ac87c97e901f799678f9406eeb93b2685eae379f291acbb2dc6526f8af67bc1"
+  },
+  "syntax": {
+    "count": 252,
+    "display": "6e2130324c4da40cd4f945eb9e86d0cb91cbd4edf02f38c35d8a8b313b195109",
+    "gate": "5cb2112ae5e15be3226351456781c437b2e6aaf5fad960bcbdfcbaf70ddcce88",
+    "input": "bce10707d69beb1da4c04b837ca9198cd2bbec77cd4b408894c2ef6ca2693060",
+    "parse": "5bcfeb720f20e3c975ef9b2ed762ff9a3146380382ac57630a304c139eb1237d"
+  }
+}
